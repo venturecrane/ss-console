@@ -138,6 +138,9 @@ connectors:
     adapter: smokeball
     backend: mcp:smokeball
     enabled: true
+    environment: staging # our own STAGING tenant (default; explicit for clarity)
+    # auth_mode defaults to client_credentials (live-verified). The auth-code
+    # rehearsal (ADR 0053) flips this to authorization_code temporarily.
     token_ref: 'infisical:/operator/pilot-smokeball/practice-management/smokeball-oauth'
     webhook_url: 'https://hermes-pilot-smokeball.fly.dev/webhooks/smokeball'
 
