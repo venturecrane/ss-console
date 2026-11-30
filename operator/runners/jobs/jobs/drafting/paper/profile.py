@@ -4,6 +4,7 @@ Learned by code at $0 from the firm's own finished papers (``learn.py``), one
 JSON per firm per type. Each field holds the values the firm was SEEN to use,
 measured off the read ``Paper``, never guessed:
 
+* ``definitions.present``: the paper has definitions (true/false);
 * ``definitions.numbered``: the firm numbers its definitions (true/false);
 * ``<region>.marker``: how a region's title is marked in Word, ``heading``
   (a heading style), ``bold`` (a bold-only paragraph), ``caps`` (a capitals
@@ -23,16 +24,20 @@ measured off the read ``Paper``, never guessed:
 A firm keeps more than one layout of a type (numbered definitions with curly
 quotes in one, unnumbered with straight quotes in the other), so the profile
 holds a list of ``Template``s: the learner groups the papers by their values
-on the ``CORE`` fields, and each group of at least ``MIN_TEMPLATE`` papers is
-a template whose fields hold one value where its papers agree. A paper in no
-such group is listed in ``lone`` and expects nothing.
+on the ``CORE`` fields (whether definitions are present at all, numbered or
+not, curly or straight quotes), and each group is a template whose fields hold
+one value where its papers agree. The corpus is the firm's own finished
+papers, so every layout in it is the firm's: a group of one paper is a
+template too, and the report shows each template's paper count.
 
 Read with a profile, a paper is held to ONE template: the one it fits on the
 most fields among those it fits on its core fields, and only that template's
 departures are reported (``Unread(region, block, "profile: <field> expected
 <v> got <w> (template <name>)")``). A paper that fits no template on its core
 fields, a mix of two templates included, is Unread naming the nearest
-template and every field it differs on. A field a template has no value for
+template and every field it differs on; the nearest is one that agrees on
+whether definitions are present, so a paper with definitions is never
+explained by a template without them (nor the reverse). A field a template has no value for
 (its papers never had a declaration, say) expects nothing. ``detectors``
 records which generic detector (``detect.TITLE``, ``detect.ITEMS``) read the
 templates' papers; the reader tries only those, in that order.
@@ -52,16 +57,16 @@ Value = str | int | bool
 #: One observation: the value and the block it was measured on.
 Seen = tuple[Value, str | None]
 
-SCHEMA = 2
-#: A layout is a template only when at least this many papers share it.
-MIN_TEMPLATE = 2
+SCHEMA = 3
 #: The fields that say which template a paper is: a paper whose values here
-#: fit no template is read as none of them.
-CORE = ("definitions.numbered", "term_quote.mark")
+#: fit no template is read as none of them. Presence comes first: a template
+#: without definitions never fits a paper with them, nor the reverse.
+CORE = ("definitions.present", "definitions.numbered", "term_quote.mark")
 _MARKED = ("definitions", "instructions", "front", *vocab.ATTACHMENTS)
 #: Every field, in the order a paper is checked against it.
 FIELDS = (
     "type",
+    "definitions.present",
     "definitions.numbered",
     *(f"{r}.marker" for r in _MARKED),
     "term_quote.mark",
@@ -128,11 +133,6 @@ class StyleProfile:
     #: templates' papers, in the order first seen: the reader's pin order.
     detectors: dict[str, list[str]] = field(default_factory=dict)
     templates: list[Template] = field(default_factory=list)
-    #: The core values of each paper that made no template: reported, never expected.
-    lone: list[dict[str, list[Value]]] = field(default_factory=list)
-    #: The file names of the lone papers, for the learn report; never written
-    #: to the profile JSON.
-    lone_names: list[str] = field(default_factory=list, compare=False, repr=False)
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -142,7 +142,6 @@ class StyleProfile:
             "documents": self.documents,
             "detectors": {k: _one_or_list(v) for k, v in self.detectors.items() if v},
             "templates": [t.to_json() for t in self.templates],
-            "lone": [_written(one) for one in self.lone],
         }
 
     @classmethod
@@ -155,7 +154,6 @@ class StyleProfile:
             documents=int(data.get("documents", 0)),
             detectors={k: _as_list(v) for k, v in data.get("detectors", {}).items()},
             templates=[Template.from_json(t) for t in data.get("templates", [])],
-            lone=[_known(one) for one in data.get("lone", [])],
         )
 
     def save(self, path: Path) -> None:
@@ -220,7 +218,10 @@ def _markers(paper: Paper, by_id: dict[str, Block], out: dict[str, list[Seen]]) 
 
 def _definitions(paper: Paper, out: dict[str, list[Seen]]) -> None:
     if not paper.definitions:
+        at = (paper.definitions_region.ids or paper.title.ids or [None])[0]
+        out["definitions.present"] = [(False, at)]
         return
+    out["definitions.present"] = [(True, paper.definitions[0].ids[0])]
     first = paper.definitions[0].ids[0]
     out["definitions.numbered"] = [(any(d.number is not None for d in paper.definitions), first)]
     out["term_quote.mark"] = [("curly" if d.quote != '"' else "straight", d.ids[0]) for d in paper.definitions]
@@ -324,6 +325,14 @@ def _best(fits: list[_Fit]) -> _Fit:
     return max(fits, key=lambda f: f.fits)
 
 
+def _nearness(f: _Fit) -> tuple[bool, int, int]:
+    """How near a template the paper fits on no core field is: agreeing on
+    whether definitions are present first, then the fewest core fields
+    differing, then the most fields fitted (the profile's order on a tie)."""
+    presence = not any(m.name == "definitions.present" for m in f.core_misses)
+    return presence, -len(f.core_misses), f.fits
+
+
 def check(profile: StyleProfile, paper: Paper) -> Unread | None:
     """The first way ``paper`` departs from the firm's style, or None (see the
     module docstring: one template, chosen on its core fields then on the
@@ -337,10 +346,10 @@ def check(profile: StyleProfile, paper: Paper) -> Unread | None:
     fits = [_fit(t, seen) for t in profile.templates]
     in_core = [f for f in fits if not f.core_misses]
     if not in_core:
-        near = max(fits, key=lambda f: (-len(f.core_misses), f.fits))
+        near = max(fits, key=_nearness)
         why = "; ".join(m.text() for m in near.misses)
         first = near.misses[0]
-        core = " and ".join(CORE)
+        core = ", ".join(CORE)
         return Unread(
             region_of(first.name),
             first.block,
@@ -368,13 +377,3 @@ def core_key(paper: Paper) -> tuple[tuple[str, ...] | None, ...]:
     """The paper's values on the ``CORE`` fields: papers sharing it are one layout."""
     seen = measure(paper)
     return tuple(tuple(sorted({_fmt(v) for v, _ in seen[n]})) if n in seen else None for n in CORE)
-
-
-def core_values(paper: Paper) -> dict[str, list[Value]]:
-    seen = measure(paper)
-    out: dict[str, list[Value]] = {}
-    for n in CORE:
-        for v, _ in seen.get(n, []):
-            if not _has(out.setdefault(n, []), v):
-                out[n].append(v)
-    return out

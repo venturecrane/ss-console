@@ -3,14 +3,16 @@
     python -m jobs.drafting.paper.learn <dir-of-docx> --type <type> --out profile.json [--firm <name>]
 
 Reads every .docx in the folder with the paper reader (no profile), groups the
-papers into templates by their values on ``profile.CORE`` (numbered or
-unnumbered definitions, curly or straight quotes), and records per template
-every value its papers show on each field of ``profile.FIELDS``: one value
-where they agree, every value where they do not, never one picked. A group of
-fewer than ``profile.MIN_TEMPLATE`` papers makes no template; the report lists
-it by file name. A paper the reader cannot read, or of another type, stops the
-learn: the fix is the reader, not a profile that skips it. Pure code, $0, no
-model call. Prints field values and file names only, never document text.
+papers into templates by their values on ``profile.CORE`` (definitions
+present or not, numbered or unnumbered, curly or straight quotes), and records
+per template every value its papers show on each field of ``profile.FIELDS``:
+one value where they agree, every value where they do not, never one picked.
+Every paper in the corpus is the firm's own finished work, so a layout only
+one paper shows is a template too: a firm variant is learned by adding its
+paper and relearning. The report gives each template's paper count. A paper
+the reader cannot read, or of another type, stops the learn: the fix is the
+reader, not a profile that skips it. Pure code, $0, no model call. Prints
+field values only, never document text.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from pathlib import Path
 
 from . import blocks as blocks_mod, read as read_mod
 from .model import Paper, Unread
-from .profile import FIELDS, MIN_TEMPLATE, StyleProfile, Template, add, core_key, core_values
+from .profile import FIELDS, StyleProfile, Template, add, core_key
 
 
 class LearnError(Exception):
@@ -55,10 +57,6 @@ def learn_papers(doc_type: str, papers: Iterable[tuple[str, Paper | Unread]], fi
     read_ok = _papers(doc_type, papers)
     prof = StyleProfile(type=doc_type, firm=firm, documents=len(read_ok))
     for group in _groups(read_ok):
-        if len(group) < MIN_TEMPLATE:
-            prof.lone += [core_values(p) for _, p in group]
-            prof.lone_names += [name for name, _ in group]
-            continue
         t = Template(f"t{len(prof.templates) + 1}")
         for _, p in group:
             add(t, p)
@@ -67,8 +65,6 @@ def learn_papers(doc_type: str, papers: Iterable[tuple[str, Paper | Unread]], fi
                 if det not in pinned:
                     pinned.append(det)
         prof.templates.append(t)
-    if not prof.templates:
-        raise LearnError(f"no layout is shared by {MIN_TEMPLATE} papers; lone: {', '.join(prof.lone_names)}")
     return prof
 
 
@@ -78,8 +74,8 @@ def learn(doc_type: str, paths: Iterable[Path], firm: str = "") -> StyleProfile:
 
 
 def describe(prof: StyleProfile) -> list[str]:
-    """One line per detector and template field; a field with variants says
-    so; the papers that made no template are listed."""
+    """One line per detector, template (with its paper count) and template
+    field; a field with variants says so."""
     out = [f"{prof.type}: {prof.documents} papers, {len(prof.templates)} templates"]
     for kind, names in prof.detectors.items():
         out.append(f"  detector {kind}: {', '.join(names)}")
@@ -90,9 +86,6 @@ def describe(prof: StyleProfile) -> list[str]:
             if vals:
                 shown = ", ".join(str(v) for v in vals)
                 out.append(f"    {name}: {'VARIANTS ' if len(vals) > 1 else ''}{shown}")
-    for name, core in zip(prof.lone_names, prof.lone, strict=True):
-        shown = "; ".join(f"{k} {', '.join(str(v) for v in vs)}" for k, vs in core.items()) or "no core values"
-        out.append(f"  in no template (fewer than {MIN_TEMPLATE} papers share its layout): {name}: {shown}")
     return out
 
 
