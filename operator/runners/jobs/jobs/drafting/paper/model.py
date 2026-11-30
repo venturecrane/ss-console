@@ -61,6 +61,12 @@ class Definition:
     punct_inside: bool = False
     #: The quote characters around the term: '"' or '“”'.
     quote: str = '"'
+    #: Where the punctuation after the term sits: "inside" the closing quote
+    #: ("TERM,"), "outside" it ("TERM",), or "none".
+    punct: str = "none"
+    #: How the plural is written: "or" ("X" or "XS"), "paren" ("X(S)"), or
+    #: "none" when the definition gives no plural.
+    plural_form: str = "none"
 
 
 @dataclass
@@ -95,6 +101,9 @@ class ReasonList:
     #: The noun before the list as written: "No.", "Nos.", "Numbers", ...
     noun: str
     id: str
+    #: True when the list holds a range ("1-20", "1 through 20") rather than
+    #: every number written out.
+    ranged: bool = False
 
 
 @dataclass

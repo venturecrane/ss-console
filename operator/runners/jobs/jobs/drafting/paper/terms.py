@@ -57,6 +57,12 @@ def _plural_after(text: str) -> str | None:
     return got[0].strip().rstrip(",.;:").strip() if got else None
 
 
+def _punct(inside: bool, after: str) -> str:
+    if inside:
+        return "inside"
+    return "outside" if after and after in ",.;:" else "none"
+
+
 def term_of(b: Block) -> Definition | None:
     """The definition this block opens, or None when it opens none."""
     lead = _LEAD.match(b.text)
@@ -72,8 +78,10 @@ def term_of(b: Block) -> Definition | None:
     if paren:
         term = paren.group(1).strip()
         plural: str | None = term + paren.group(2)
+        form = "paren"
     else:
         plural = _plural_after(b.text[past:])
+        form = "or" if plural else "none"
     return Definition(
         term=term,
         plural=plural,
@@ -81,6 +89,8 @@ def term_of(b: Block) -> Definition | None:
         ids=[b.id],
         punct_inside=punct_inside,
         quote="“”" if opener in "“‘" else '"',
+        plural_form=form,
+        punct=_punct(punct_inside, b.text[past : past + 1]),
     )
 
 

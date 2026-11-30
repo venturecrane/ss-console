@@ -13,7 +13,17 @@ holding; a profile may pin either. The invariants are the fail-closed test:
 
 When no pair holds, the Unread returned is the one from the pair that got
 furthest (items found, then regions assigned, then numbering, then the
-declaration), since that is the one that names the paper's real problem.
+declaration, then the profile), since that is the one that names the paper's
+real problem.
+
+With a ``profile.StyleProfile`` the reader tries only the detectors that read
+the firm's corpus, and every value the profile measured is an expectation: a
+paper that reads but departs from every value the firm was seen to use for a
+field (definitions numbered where the firm never numbers them, a term quoted
+another way, the count stated a different number of times) is
+``Unread(region, block, "profile: <field> expected <v> got <w>")``. With no
+profile the reader behaves exactly as without one. A plain dict still pins a
+detector by name (``{"items": "label"}``).
 """
 
 from __future__ import annotations
@@ -23,9 +33,10 @@ from dataclasses import dataclass
 
 from . import decl, detect, terms, vocab
 from .model import Block, Declaration, Item, Paper, Region, Unread
+from .profile import StyleProfile, check as check_profile
 
 #: How far a read got: an Unread from a later stage names the real problem.
-_FOUND, _ASSIGNED, _NUMBERED, _DECLARED = 1, 2, 3, 4
+_FOUND, _ASSIGNED, _NUMBERED, _DECLARED, _STYLED = 1, 2, 3, 4, 5
 #: A response block that objects: "Responding Party objects ..." or one opening "Objection(s)".
 _OBJECTS = re.compile(r"(?i)\bobjects?\b|^\W*objections?\b")
 _CITE = re.compile(r"(?i)\b(?:bates|exhibit|ex\.)\s*(?:no\.?\s*)?[\w-]*\d")
@@ -37,24 +48,39 @@ class _Failed(Exception):
     unread: Unread
 
 
-def read(blocks: list[Block], profile: dict[str, str] | None = None) -> Paper | Unread:
+def _pins(profile: StyleProfile | dict[str, str] | None) -> dict[str, list[str]]:
+    if isinstance(profile, StyleProfile):
+        return {k: v for k, v in profile.detectors.items() if v}
+    return {k: [v] for k, v in (profile or {}).items()}
+
+
+def read(blocks: list[Block], profile: StyleProfile | dict[str, str] | None = None) -> Paper | Unread:
     """The paper these blocks are, or why they could not be read."""
-    pins = profile or {}
-    title_names = [pins["title"]] if "title" in pins else _by_titles_found(blocks)
-    item_names = [pins["items"]] if "items" in pins else list(detect.ITEMS)
+    pins = _pins(profile)
+    style = profile if isinstance(profile, StyleProfile) else None
+    title_names = pins.get("title") or _by_titles_found(blocks)
+    item_names = pins.get("items") or list(detect.ITEMS)
     best: _Failed | None = None
     for t in title_names:
         for it in item_names:
             try:
-                return _read_with(blocks, t, it)
+                return _styled(_read_with(blocks, t, it), style)
             except _Failed as f:
                 if best is None or f.stage > best.stage:
                     best = f
     if best is not None and best.stage == _FOUND:
         alone = _index_alone(blocks)
         if alone is not None:
-            return alone
+            return alone if style is None else (check_profile(style, alone) or alone)
     return best.unread if best else Unread("items", None, "no detector to try")
+
+
+def _styled(paper: Paper, style: StyleProfile | None) -> Paper:
+    """The paper, when it keeps to the firm's measured style."""
+    departs = None if style is None else check_profile(style, paper)
+    if departs is not None:
+        raise _Failed(_STYLED, departs)
+    return paper
 
 
 def _index_alone(blocks: list[Block]) -> Paper | None:
