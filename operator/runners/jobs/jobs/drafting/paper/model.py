@@ -67,6 +67,10 @@ class Definition:
     #: How the plural is written: "or" ("X" or "XS"), "paren" ("X(S)"), or
     #: "none" when the definition gives no plural.
     plural_form: str = "none"
+    #: The word joining the two forms of an "or" plural as the paper writes
+    #: it ("X" and "XS" mean, "X" or "XS" means): "and", "or", "and/or"; ""
+    #: when there is no such plural.
+    plural_join: str = ""
 
 
 @dataclass
