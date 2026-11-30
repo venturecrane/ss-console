@@ -20,12 +20,22 @@ measured off the read ``Paper``, never guessed:
   ``signature.position`` (``after_last_item``, or ``absent``);
 * ``notes.title``: the title words of the notes for the attorney.
 
-A field whose value differed across the corpus holds every value seen (the
-firm keeps two templates of the type); none is silently picked. Read with a
-profile, a paper that departs from every value of a field is ``Unread``. A
-field with no value (the corpus never had a declaration, say) expects nothing.
-``detectors`` records which generic detector (``detect.TITLE``,
-``detect.ITEMS``) read the corpus; the reader tries only those.
+A firm keeps more than one layout of a type (numbered definitions with curly
+quotes in one, unnumbered with straight quotes in the other), so the profile
+holds a list of ``Template``s: the learner groups the papers by their values
+on the ``CORE`` fields, and each group of at least ``MIN_TEMPLATE`` papers is
+a template whose fields hold one value where its papers agree. A paper in no
+such group is listed in ``lone`` and expects nothing.
+
+Read with a profile, a paper is held to ONE template: the one it fits on the
+most fields among those it fits on its core fields, and only that template's
+departures are reported (``Unread(region, block, "profile: <field> expected
+<v> got <w> (template <name>)")``). A paper that fits no template on its core
+fields, a mix of two templates included, is Unread naming the nearest
+template and every field it differs on. A field a template has no value for
+(its papers never had a declaration, say) expects nothing. ``detectors``
+records which generic detector (``detect.TITLE``, ``detect.ITEMS``) read the
+templates' papers; the reader tries only those, in that order.
 """
 
 from __future__ import annotations
@@ -42,7 +52,12 @@ Value = str | int | bool
 #: One observation: the value and the block it was measured on.
 Seen = tuple[Value, str | None]
 
-SCHEMA = 1
+SCHEMA = 2
+#: A layout is a template only when at least this many papers share it.
+MIN_TEMPLATE = 2
+#: The fields that say which template a paper is: a paper whose values here
+#: fit no template is read as none of them.
+CORE = ("definitions.numbered", "term_quote.mark")
 _MARKED = ("definitions", "instructions", "front", *vocab.ATTACHMENTS)
 #: Every field, in the order a paper is checked against it.
 FIELDS = (
@@ -69,20 +84,55 @@ def region_of(name: str) -> str:
     return _REGION_OF.get(head, head)
 
 
-@dataclass
-class StyleProfile:
-    """What one firm's papers of one type look like."""
+def _known(values: dict[str, Any]) -> dict[str, list[Any]]:
+    unknown = sorted(set(values) - set(FIELDS))
+    if unknown:
+        raise ValueError(f"style profile names unknown fields {unknown}")
+    return {k: _as_list(v) for k, v in values.items()}
 
-    type: str
-    firm: str = ""
+
+def _written(values: dict[str, list[Value]]) -> dict[str, Any]:
+    return {k: _one_or_list(values[k]) for k in FIELDS if values.get(k)}
+
+
+@dataclass
+class Template:
+    """One layout the firm keeps for the type: the values its papers showed.
+    Where those papers agree a field holds one value."""
+
+    name: str
     documents: int = 0
-    #: Detector kind ("title", "items") to the detectors that read the corpus.
-    detectors: dict[str, list[str]] = field(default_factory=dict)
     #: Field (``FIELDS``) to the values seen, in the order first seen.
     values: dict[str, list[Value]] = field(default_factory=dict)
 
     def variants(self, name: str) -> list[Value]:
         return self.values.get(name, [])
+
+    def to_json(self) -> dict[str, Any]:
+        return {"name": self.name, "documents": self.documents, "values": _written(self.values)}
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> Template:
+        return cls(str(data["name"]), int(data.get("documents", 0)), _known(data.get("values", {})))
+
+
+@dataclass
+class StyleProfile:
+    """What one firm's papers of one type look like, one ``Template`` per
+    layout it keeps."""
+
+    type: str
+    firm: str = ""
+    documents: int = 0
+    #: Detector kind ("title", "items") to the detectors that read the
+    #: templates' papers, in the order first seen: the reader's pin order.
+    detectors: dict[str, list[str]] = field(default_factory=dict)
+    templates: list[Template] = field(default_factory=list)
+    #: The core values of each paper that made no template: reported, never expected.
+    lone: list[dict[str, list[Value]]] = field(default_factory=list)
+    #: The file names of the lone papers, for the learn report; never written
+    #: to the profile JSON.
+    lone_names: list[str] = field(default_factory=list, compare=False, repr=False)
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -91,22 +141,21 @@ class StyleProfile:
             "firm": self.firm,
             "documents": self.documents,
             "detectors": {k: _one_or_list(v) for k, v in self.detectors.items() if v},
-            "values": {k: _one_or_list(self.values[k]) for k in FIELDS if self.values.get(k)},
+            "templates": [t.to_json() for t in self.templates],
+            "lone": [_written(one) for one in self.lone],
         }
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> StyleProfile:
         if data.get("schema") != SCHEMA:
             raise ValueError(f"style profile schema {data.get('schema')!r}, expected {SCHEMA}")
-        unknown = sorted(set(data.get("values", {})) - set(FIELDS))
-        if unknown:
-            raise ValueError(f"style profile names unknown fields {unknown}")
         return cls(
             type=str(data["type"]),
             firm=str(data.get("firm", "")),
             documents=int(data.get("documents", 0)),
             detectors={k: _as_list(v) for k, v in data.get("detectors", {}).items()},
-            values={k: _as_list(v) for k, v in data.get("values", {}).items()},
+            templates=[Template.from_json(t) for t in data.get("templates", [])],
+            lone=[_known(one) for one in data.get("lone", [])],
         )
 
     def save(self, path: Path) -> None:
@@ -229,30 +278,103 @@ def _fmt(v: Value) -> str:
     return json.dumps(v, ensure_ascii=False) if isinstance(v, bool) else str(v)
 
 
-def check(profile: StyleProfile, paper: Paper) -> Unread | None:
-    """The first way ``paper`` departs from every value the profile saw for a
-    field, or None when it departs from none."""
-    seen = measure(paper)
-    for name in FIELDS:
-        want = profile.variants(name)
-        if not want:
+def _expected(want: list[Value]) -> str:
+    return _fmt(want[0]) if len(want) == 1 else "one of [" + ", ".join(_fmt(w) for w in want) + "]"
+
+
+@dataclass(frozen=True)
+class _Miss:
+    name: str
+    want: list[Value]
+    got: Value
+    block: str | None
+
+    def text(self) -> str:
+        return f"{self.name} expected {_expected(self.want)} got {_fmt(self.got)}"
+
+
+@dataclass(frozen=True)
+class _Fit:
+    template: Template
+    #: Fields the template holds every value of the paper's for.
+    fits: int
+    misses: list[_Miss]
+
+    @property
+    def core_misses(self) -> list[_Miss]:
+        return [m for m in self.misses if m.name in CORE]
+
+
+def _fit(t: Template, seen: dict[str, list[Seen]]) -> _Fit:
+    fits, misses = 0, []
+    for name in FIELDS[1:]:
+        want, obs = t.variants(name), seen.get(name, [])
+        if not want or not obs:
             continue
-        for value, bid in seen.get(name, []):
-            if not _has(want, value):
-                expected = _fmt(want[0]) if len(want) == 1 else "one of [" + ", ".join(_fmt(w) for w in want) + "]"
-                return Unread(region_of(name), bid, f"profile: {name} expected {expected} got {_fmt(value)}")
-    return None
+        bad = [(v, b) for v, b in obs if not _has(want, v)]
+        if bad:
+            misses.append(_Miss(name, want, bad[0][0], bad[0][1]))
+        else:
+            fits += 1
+    return _Fit(t, fits, misses)
 
 
-def merge(profile: StyleProfile, paper: Paper) -> None:
-    """Add what ``paper`` shows to ``profile``: a new value becomes a variant."""
-    profile.documents += 1
-    for kind, name in paper.detectors.items():
-        got = profile.detectors.setdefault(kind, [])
-        if name not in got:
-            got.append(name)
+def _best(fits: list[_Fit]) -> _Fit:
+    """The template fitting the most fields; the profile's order on a tie."""
+    return max(fits, key=lambda f: f.fits)
+
+
+def check(profile: StyleProfile, paper: Paper) -> Unread | None:
+    """The first way ``paper`` departs from the firm's style, or None (see the
+    module docstring: one template, chosen on its core fields then on the
+    most fields fitted)."""
+    seen = measure(paper)
+    got, at = seen["type"][0]
+    if got != profile.type:
+        return Unread("type", at, f"profile: type expected {profile.type} got {_fmt(got)}")
+    if not profile.templates:
+        return None
+    fits = [_fit(t, seen) for t in profile.templates]
+    in_core = [f for f in fits if not f.core_misses]
+    if not in_core:
+        near = max(fits, key=lambda f: (-len(f.core_misses), f.fits))
+        why = "; ".join(m.text() for m in near.misses)
+        first = near.misses[0]
+        core = " and ".join(CORE)
+        return Unread(
+            region_of(first.name),
+            first.block,
+            f"profile: fits no template on {core}; nearest {near.template.name}: {why}",
+        )
+    best = _best(in_core)
+    if not best.misses:
+        return None
+    m = best.misses[0]
+    return Unread(region_of(m.name), m.block, f"profile: {m.text()} (template {best.template.name})")
+
+
+def add(t: Template, paper: Paper) -> None:
+    """Add what ``paper`` shows to template ``t``: a value its papers have not
+    shown becomes a variant."""
+    t.documents += 1
     for name, obs in measure(paper).items():
-        got_v = profile.values.setdefault(name, [])
+        got = t.values.setdefault(name, [])
         for value, _ in obs:
-            if not _has(got_v, value):
-                got_v.append(value)
+            if not _has(got, value):
+                got.append(value)
+
+
+def core_key(paper: Paper) -> tuple[tuple[str, ...] | None, ...]:
+    """The paper's values on the ``CORE`` fields: papers sharing it are one layout."""
+    seen = measure(paper)
+    return tuple(tuple(sorted({_fmt(v) for v, _ in seen[n]})) if n in seen else None for n in CORE)
+
+
+def core_values(paper: Paper) -> dict[str, list[Value]]:
+    seen = measure(paper)
+    out: dict[str, list[Value]] = {}
+    for n in CORE:
+        for v, _ in seen.get(n, []):
+            if not _has(out.setdefault(n, []), v):
+                out[n].append(v)
+    return out
