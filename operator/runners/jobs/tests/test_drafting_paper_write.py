@@ -41,6 +41,8 @@ class Layout:
     trailer: bool = False
     #: A notes page for the attorney after the declaration.
     notes: bool = False
+    #: A section heading line after the last definition, before the requests.
+    heading: bool = False
 
 
 def _defs(doc, lay: Layout) -> None:
@@ -114,6 +116,8 @@ def firm_set(path: Path, lay: Layout | None = None) -> Path:
     doc = docx.Document()
     kit.caption(doc, lay.title, "ONE")
     _defs(doc, lay)
+    if lay.heading:
+        doc.add_paragraph("SPECIAL INTERROGATORIES")
     _items(doc, lay)
     kit.closing(doc, kit.SetSpec(signature=lay.signature))
     if lay.declaration:
@@ -122,6 +126,9 @@ def firm_set(path: Path, lay: Layout | None = None) -> Path:
         kit.bold(doc, "NOTES FOR THE ATTORNEY")
         doc.add_paragraph(f"These {lay.n} special interrogatories follow the invented outline.")
         doc.add_paragraph(f"Nos. {lay.n - 1} and {lay.n} ask about the invented damages; No. 3 is the invented fault.")
+        doc.add_paragraph(f"WHAT THIS IS: we served these {lay.n} interrogatories with {lay.n} invented exhibits.")
+        doc.add_paragraph("Nos. 1, 2, 3 set the invented scene.")
+        doc.add_paragraph(f"No. {lay.n} is the close of the invented outline.")
     doc.save(str(path))
     return path
 
@@ -365,20 +372,57 @@ def test_a_second_sense_of_a_defined_term_follows_its_definition(tmp_path: Path)
     by = {b.id: b.text for b in back.blocks}
     region = [by[i] for i in back.definitions_region.ids]
     at = next(k for k, t in enumerate(region) if t.startswith("“IDENTIFY,” when used in reference to a person"))
-    assert region[at + 1] == "“IDENTIFY”, when used in reference to a DOCUMENT, means to state its invented date."
+    # the set's majority puts the comma outside; a further sense opens as its first sense does
+    assert region[at + 1] == "“IDENTIFY,” when used in reference to a DOCUMENT, means to state its invented date."
     assert rev.said == ['added a sense of "IDENTIFY"']
+
+
+def test_a_last_definition_goes_before_a_heading_folded_into_the_one_before(tmp_path: Path) -> None:
+    src = firm_set(tmp_path / "s.docx", Layout(heading=True))
+    paper = _read(src)
+    assert _texts(paper, paper.definitions[-1].ids)[-1] == "SPECIAL INTERROGATORIES"  # the reader folds it in
+    back = _written(tmp_path, src, paper, ops.define(paper, "ZONE", "means the invented area."))
+    texts = [b.text for b in back.blocks]
+    assert texts.index("“ZONE,” means the invented area.") < texts.index("SPECIAL INTERROGATORIES")
+    assert texts.index("“YOU,” means Defendant RIVER CO.") < texts.index("“ZONE,” means the invented area.")
+
+
+def test_a_term_a_later_op_uses_is_defined_before_that_use(tmp_path: Path) -> None:
+    src = firm_set(tmp_path / "s.docx", Layout(defs="mixed"))
+    paper = _read(src)
+    sense = "IDENTIFY, when used in reference to a WRITING, means to state its invented date."
+    rev = ops.run(
+        paper,
+        [
+            {"op": "define", "term": "WRITING", "text": "means any invented paper."},
+            {"op": "define", "term": "IDENTIFY", "text": sense, "sense": True},
+        ],
+    )
+    back = _written(tmp_path, src, paper, rev)
+    assert [d.term for d in back.definitions][:2] == ["WRITING", "IDENTIFY"]
 
 
 # ---- the notes page for the attorney ---------------------------------------------------------------------------
 def test_the_notes_page_follows_the_new_numbering_and_its_sentences_stay(tmp_path: Path) -> None:
     src = firm_set(tmp_path / "s.docx", Layout(notes=True))
     paper = _read(src)
-    rev = ops.cut(paper, [6])
+    rev = ops.cut(paper, [5])
     back = _written(tmp_path, src, paper, rev)
     notes = _texts(back, back.notes.ids)
     assert "These 5 special interrogatories follow the invented outline." in notes
     assert "No. 5 asks about the invented damages; No. 3 is the invented fault." in notes
+    assert "WHAT THIS IS: we served these 5 interrogatories with 6 invented exhibits." in notes
+    assert "No. 5 is the close of the invented outline." in notes
     assert any("sentences were not changed" in s for s in rev.said)
+
+
+def test_a_notes_list_grown_from_one_number_joins_as_its_page_does(tmp_path: Path) -> None:
+    src = firm_set(tmp_path / "s.docx", Layout(notes=True))
+    paper = _read(src)
+    back = _written(tmp_path, src, paper, ops.add(paper, ["State the invented cost.", "State the invented loss."]))
+    notes = _texts(back, back.notes.ids)
+    assert "Nos. 6, 7, 8 are the close of the invented outline." in notes
+    assert "These 8 special interrogatories follow the invented outline." in notes
 
 
 # ---- the other ops and the holds ------------------------------------------------------------------------------
