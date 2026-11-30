@@ -46,7 +46,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
 from .. import set_items, sets
@@ -578,7 +578,10 @@ def _others(terms_: list[str], defs: list[Definition]) -> list[str]:
 def _caps_text(text: str, terms_: list[str], defs: list[Definition]) -> str:
     bases = sorted({pdef.base(t) for t in terms_}, key=len, reverse=True)
     others = _others(terms_, defs)
-    fn: Callable[[str], str] = lambda seg: pdef._caps(seg, bases, others)  # noqa: E731
+
+    def fn(seg: str) -> str:
+        return pdef._caps(seg, bases, others)
+
     return sets._outside(text, fn)
 
 
