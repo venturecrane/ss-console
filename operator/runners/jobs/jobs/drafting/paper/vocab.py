@@ -34,6 +34,17 @@ LABEL = re.compile(rf"(?i)^[^\w]*({_LABEL_ALT})\s+NOS?\.?\s*(\d+)(?![.\d]*\d)\s*
 RESPONSE = re.compile(
     rf"(?i)^[^\w]*(?:(?:SUPPLEMENTAL|AMENDED|FURTHER|VERIFIED)\s+)*RESPONSES?\s+TO\s+({_LABEL_ALT})\s+NOS?\.?\s*(\d+)"
 )
+#: A form interrogatory's dotted label, "FORM INTERROGATORY NO. 2.1:" (or a bare
+#: "INTERROGATORY NO. 1.1" under a form title): section, then subpart. The
+#: reader looks for it only where no whole-number label is found, so a paper
+#: numbered 1..n reads exactly as it does without it.
+_DOTTED_ALT = r"FORM\s+INTERROGATORY|" + _LABEL_ALT
+DOTTED_LABEL = re.compile(rf"(?i)^[^\w]*({_DOTTED_ALT})\s+NOS?\.?\s*(\d+)\.(\d+)(?![.\d]*\d)\s*[:.]?")
+#: "RESPONSE TO FORM INTERROGATORY NO. 2.1:", the heading under a dotted item.
+DOTTED_RESPONSE = re.compile(
+    rf"(?i)^[^\w]*(?:(?:SUPPLEMENTAL|AMENDED|FURTHER|VERIFIED)\s+)*RESPONSES?\s+TO\s+({_DOTTED_ALT})"
+    r"\s+NOS?\.?\s*(\d+)\.(\d+)"
+)
 
 #: Section titles by region. A block is a title when one of the reader's title
 #: detectors marks it AND its text (punctuation and "SET ONE"-style tails
@@ -98,6 +109,7 @@ LABEL_TYPES = {
     "DEMAND FOR INSPECTION": "requests_for_production",
     "REQUEST FOR ADMISSION": "requests_for_admission",
     "DEMAND": "requests_for_production",
+    "FORM INTERROGATORY": "form_interrogatories",
 }
 #: Labels that name no type ("REQUEST NO. 4", "INTERROGATORY NO. 4"): the
 #: paper's type comes from its title.
