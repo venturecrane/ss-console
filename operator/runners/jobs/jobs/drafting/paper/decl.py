@@ -29,6 +29,7 @@ _SEP = r"(?:\s*,\s*(?:and\s+)?|\s+and\s+)"
 _LIST = re.compile(rf"(?i)\b(Nos?\.|Numbers?|No\b)\s*({_ITEM}(?:{_SEP}{_ITEM})*)(?![A-Za-z0-9])")
 _NOT_ITEMS = re.compile(r"(?i)\b(case|set|bar|state\s+bar|dept|department|suite|ste)\.?\s*$")
 _REASON = re.compile(r"^\W*\(([A-E])\)")
+_RANGE = re.compile(r"(?i)\d\s*(?:-|–|—|through|thru|to)\s*\d")
 
 
 def expand(body: str) -> list[int]:
@@ -94,7 +95,9 @@ def lists(b: Block, reason: str | None) -> list[ReasonList]:
     for m in _LIST.finditer(b.text):
         if _NOT_ITEMS.search(b.text[: m.start()]):
             continue
-        out.append(ReasonList(reason=reason, numbers=expand(m.group(2)), noun=m.group(1), id=b.id))
+        body = m.group(2)
+        ranged = bool(_RANGE.search(body))
+        out.append(ReasonList(reason=reason, numbers=expand(body), noun=m.group(1), id=b.id, ranged=ranged))
     return out
 
 
