@@ -128,6 +128,7 @@ WORD_WRITERS = {
     f"{JOBS}/drafting/frontpage.py": "edits the rendered file in place (front-page spacing)",
     f"{JOBS}/drafting/briefpage.py": "edits the rendered file in place (brief page rules)",
     f"{JOBS}/drafting/revise/inplace.py": "a revision, edited in the filed document itself",
+    f"{JOBS}/drafting/paper/write.py": "a paper revision, edited in the filed document itself (shadow, slice 3)",
     f"{JOBS}/firmbase/adopt.py": "makes a firm base from a firm document (setup, a later piece); files nothing",
     f"{JOBS}/library_setup/make.py": (
         "makes the firm's library file from a document the administrator chose (drops its custom XML); "
