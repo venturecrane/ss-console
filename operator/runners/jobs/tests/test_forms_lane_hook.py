@@ -84,7 +84,7 @@ def test_two_agreeing_reads_and_the_pixel_read_give_the_checked_list(tmp_path: P
     assert (s["checked"], s["form"], s["form_revision"], s["definition_boxes"]) == (
         WANT, "DISC-001", "Rev. January 1, 2024", ["4(a)(1)"],
     )  # fmt: skip
-    assert json.loads((tmp_path / read_stage.RECORD).read_text())["outcome"] == "agreed"
+    assert read_stage.records(tmp_path)["0"]["outcome"] == "agreed"
     assert _read(tmp_path, Door(), None) == WANT  # never read twice
 
 
@@ -102,7 +102,7 @@ def test_a_disagreement_stops_form_unconfirmed_and_records_all_three_reads(tmp_p
     with pytest.raises(DraftingFailed, match=r"^form_unconfirmed: .*8\.1") as e:
         _read(_job(tmp_path), door, _mark(blank, [*WANT, "4(a)(1)"]))
     assert REASON.match(str(e.value))
-    rec = json.loads((tmp_path / read_stage.RECORD).read_text())
+    rec = read_stage.records(tmp_path)["0"]
     assert len(rec["reads"]) == 2 and rec["reads"][1]["read"]["checked"] == WANT[:-1]
     assert rec["pixel"]["ratios"]["8.1"] > checkbox.FILLED_MIN and rec["outcome"] == "form_unconfirmed"
     assert "checked" not in json.loads((tmp_path / "served.json").read_text())["sets"][0]

@@ -88,6 +88,8 @@ def template() -> dict[str, Any]:
 
 def _line(s: ServedSet) -> str:
     who = "the Operator drafts it" if s.drafted_by == OPERATOR else "SMD drafts it"
+    if s.request_count is None:
+        return f"{s.label}: held, no read counted its checked boxes, {who}"
     if not s.checked:
         return f"{s.label}: {s.request_count} requests, {who}"
     boxes = ", ".join(s.definition_boxes) or "none"

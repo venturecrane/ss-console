@@ -210,13 +210,55 @@ def test_a_form_in_a_folder_that_also_shows_what_came_in_stays_a_served_candidat
     assert [s.set_type for s in _found(jd)] == ["form_interrogatories"]
 
 
-def test_a_blank_text_form_the_pixel_read_cannot_read_stops_for_smd_never_a_guessed_count(tmp_path):
+#: A served demand for production beside the form: the second text set the Operator drafts.
+RFP_DOC = {"id": "p1", "name": "p.pdf", "pages": rfp(2)}
+RFP = {"DEMAND FOR PRODUCTION": values("requests_for_production", 2)}
+
+
+def _unreadable(tmp_path: Path, by_operator: bool = True) -> Path:
+    """2026-11-30 (invented values): a drawn-check form the $0 pixel read cannot
+    read and a text read that counts nothing, beside two text sets."""
     doc = {**_form_doc(tmp_path), "path": ""}  # no file on disk: no pixel read
-    data, jd = matter(tmp_path, [doc, SROG])
+    data, jd = matter(tmp_path, [doc, SROG, RFP_DOC])
     _caption(data)
-    fake = Fake({"DISC-001": BLANK, **SI})
+    served_find.find(data, jd, "Draft responses.", Fake({"DISC-001": BLANK, **SI, **RFP}).reader(),
+                     clients=[CLIENT], other_side=[DEF], form_by_operator=by_operator)  # fmt: skip
+    return jd
+
+
+@pytest.mark.parametrize("by_operator", [True, False])
+def test_a_form_no_read_can_count_is_held_for_smd_and_the_text_sets_still_draft(tmp_path, by_operator):
+    jd = _unreadable(tmp_path, by_operator)
+    got = served.read(jd, [CLIENT], form_by_operator=by_operator)
+    assert [(s.set_type, s.drafted_by) for s in got] == [
+        ("form_interrogatories", "smd"), ("special_interrogatories", "operator"), ("requests_for_production", "operator"),
+    ]  # fmt: skip
+    (form_set,) = [s for s in got if s.set_type == "form_interrogatories"]
+    assert form_set.request_count is None and form_set.source == "f1"  # never a guessed count
+    raw = json.loads((jd / served.FILE).read_text())["sets"][0]
+    assert "request_count" not in raw
+    assert "pixel read could not read" in _row(jd, "f1")["held_for_smd"]  # the reason, for SMD
+
+
+def test_a_held_form_set_is_named_in_the_reply_as_being_prepared_never_dropped(tmp_path):
+    jd = _unreadable(tmp_path)
+    got = served.read(jd, [CLIENT], form_by_operator=True)
+    plan = served.plan_units(got)
+    names = {p["key"]: f"draft {p['key']}" for p in plan}
+    lines = served.reply_lines(served.outcomes(got, plan, names))
+    assert lines[0] == f"Responses to Form Interrogatories, Set One: {served.BEING_PREPARED}."
+    assert all("filed as" in x for x in lines[1:]) and len(lines) == 3
+    assert not [p for p in plan if p.get("served") == 0]  # the Operator drafts nothing of the held set
+
+
+def test_a_form_no_read_can_count_with_nothing_else_to_draft_still_stops_for_smd(tmp_path):
+    """A guard, not a change: a job whose only set is held has nothing to draft, so it stops as before."""
+    doc = {**_form_doc(tmp_path), "path": ""}
+    data, jd = matter(tmp_path, [doc])
+    _caption(data)
     with pytest.raises(served_find.Stop) as exc:
-        served_find.find(data, jd, "Draft responses.", fake.reader(), clients=[CLIENT], other_side=[DEF])
+        served_find.find(data, jd, "Draft responses.", Fake({"DISC-001": BLANK}).reader(), clients=[CLIENT],
+                         other_side=[DEF], form_by_operator=True)  # fmt: skip
     assert exc.value.code == "served_ambiguous" and "pixel read could not read" in str(exc.value)
     assert not (jd / served.FILE).exists()
 
