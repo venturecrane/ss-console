@@ -83,6 +83,14 @@ class Item:
     #: The response heading block ("RESPONSE TO ... NO. n:") on a response.
     response_head: str | None = None
     parent: int | None = None
+    #: The subpart of a dotted form interrogatory number ("2.1": number 2,
+    #: sub 1); None for a whole number.
+    sub: int | None = None
+
+    @property
+    def key(self) -> str:
+        """The number as filed: "4", or "2.1" for a dotted number."""
+        return str(self.number) if self.sub is None else f"{self.number}.{self.sub}"
 
 
 @dataclass
