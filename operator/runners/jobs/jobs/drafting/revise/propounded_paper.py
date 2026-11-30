@@ -120,19 +120,12 @@ def revise_all(
     """Every set in scope asked and its changes proven on the paper: each
     ``Result`` carries its paper ops (``Result.ops``) and the reply's lines.
     Raises ``Held`` or ``Refused``; nothing is written here (``render``)."""
-    ops = ps.near_terms(ops, scoped, mds)
     out: dict[int, ps.Result] = {}
     for k in sorted({k for ks in scoped for k in ks}):
         mine = [o for o, ks in zip(ops, scoped) if k in ks]
         prof = profile_for(profile, units[k].set_type)
         out[k] = _unit(filed_paths[k], mds[k], units[k], mine, oracle, ps.foreign_refs(units, mds, k), prof)
-    for op, ks in zip(ops, scoped):
-        if op.op == "define" and ks and all(op.quote in out[k].unused for k in ks):
-            raise Held(
-                "revise_scope_unclear",
-                f'"{op.quote}": no filed set uses "{op.term.upper()}", so code cannot confirm the term; '
-                "nothing was filed",
-            )
+    ps.unused_defines(ops, scoped, mds, out)
     for k, res in out.items():
         if res.moved:
             _no_citations_move(units, mds, out, k)
@@ -159,7 +152,7 @@ def load_profile(path: Path, set_type: str) -> StyleProfile:
     not read holds the set as unsupported (never an unnamed crash)."""
     try:
         return StyleProfile.load(path)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise Held(
             "revise_set_unsupported",
             f"the {set_type} style profile does not read ({exc.__class__.__name__}); nothing was filed",

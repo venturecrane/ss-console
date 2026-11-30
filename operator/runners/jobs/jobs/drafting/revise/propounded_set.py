@@ -11,7 +11,6 @@ Sets served on a different party never protect or rewrite each other.
 
 from __future__ import annotations
 
-import dataclasses
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -19,7 +18,7 @@ from .. import render, set_items
 from .propounded import ADD_TYPES, Held, Op, Oracle, Refused, Unit, add, add_count, capitalize, cut, cut_drop
 from .propounded import _LEAD_LABEL, FOLLOW_UP, define, follow_ups, references
 from .propounded_decl import decl_block, declaration
-from .propounded_define import near_term, spelled_in, term_form
+from .propounded_define import near_words, spelled_in, term_form
 
 
 @dataclass
@@ -309,16 +308,18 @@ def foreign_refs(units: list[Unit], mds: list[str], k: int) -> dict[int, list[st
     return out
 
 
-def near_terms(ops: list[Op], scoped: list[list[int]], mds: list[str]) -> list[Op]:
-    """Each define op's term in the sets' own spelling when the email misspells
-    it by one letter and exactly one word of the sets in its scope is that near
-    (``near_term``); its quote stays the email's words. Any other term is kept,
-    and holds as before when no set uses it."""
-    out = []
+def unused_defines(ops: list[Op], scoped: list[list[int]], mds: list[str], out: dict[int, Result]) -> None:
+    """Holds on a define no set in its scope uses, naming the near words the
+    sets do use: code never changes the client's word for one of its own."""
     for op, ks in zip(ops, scoped):
-        got = near_term(op.term, [mds[k] for k in ks]) if op.op == "define" and ks else None
-        out.append(dataclasses.replace(op, term=got) if got else op)
-    return out
+        if op.op == "define" and ks and all(op.quote in out[k].unused for k in ks):
+            near = near_words(op.term, [mds[k] for k in ks])
+            also = f"; the sets use {', '.join(near)}" if near else ""
+            raise Held(
+                "revise_scope_unclear",
+                f'"{op.quote}": no filed set uses "{op.term.upper()}"{also}, so code cannot confirm the term; '
+                "nothing was filed",
+            )
 
 
 def revise_all(
@@ -327,18 +328,11 @@ def revise_all(
     """Every set's ops, then every other file's citations of a renumbered set
     rewritten: the results by unit index, a file changed only by its
     citations included. Raises ``Held`` or ``Refused`` as ``revise_unit``."""
-    ops = near_terms(ops, scoped, mds)
     out: dict[int, Result] = {}
     for k in sorted({k for ks in scoped for k in ks}):
         mine = [o for o, ks in zip(ops, scoped) if k in ks]
         out[k] = revise_unit(mds[k], units[k], mine, oracle, foreign_refs(units, mds, k))
-    for op, ks in zip(ops, scoped):
-        if op.op == "define" and ks and all(op.quote in out[k].unused for k in ks):
-            raise Held(
-                "revise_scope_unclear",
-                f'"{op.quote}": no filed set uses "{op.term.upper()}", so code cannot confirm the term; '
-                "nothing was filed",
-            )
+    unused_defines(ops, scoped, mds, out)
     for k, res in list(out.items()):
         if res.moved:
             _rewrite_citations(units, mds, out, k)

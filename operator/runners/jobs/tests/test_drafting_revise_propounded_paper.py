@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -354,7 +355,11 @@ def test_a_job_started_before_the_switch_keeps_the_markdown_writer(tmp_path: Pat
 def test_a_profile_that_does_not_read_holds_by_name(tmp_path: Path) -> None:
     """FALSIFIER: load a missing or broken profile bare, and the job crashes unnamed."""
     (tmp_path / "bad.json").write_text("{not json")
-    for path in (tmp_path / "missing.json", tmp_path / "bad.json"):
+    paths = [tmp_path / "missing.json", tmp_path / "bad.json"]
+    for k, shape in enumerate(("[]", '"a string"', "3", "null")):  # JSON that is not an object
+        paths.append(tmp_path / f"shape{k}.json")
+        paths[-1].write_text(shape)
+    for path in paths:
         with pytest.raises(pp.Held) as e:
             ppr.load_profile(path, SROG)
         assert e.value.code == "revise_set_unsupported"
@@ -376,27 +381,70 @@ def test_a_writer_error_is_a_named_layout_loss(tmp_path: Path, monkeypatch: pyte
     assert e.value.code == "revise_base_unproven"
 
 
-# ---- a misspelled term ------------------------------------------------------------------------------------
-def test_a_term_one_letter_short_is_defined_in_the_sets_spelling(tmp_path: Path) -> None:
-    """FALSIFIER: confirm the term only as the email spells it, and one missing
-    letter holds the whole job."""
+# ---- a term no set uses: held, the near words named, never swapped in ---------------------------------------
+#: A deliberate new term, and a request that uses a different real word one edit from it.
+NEAR = [
+    ("FORM", "Identify the firm that inspected it.", "FIRM"),
+    ("POLICY", "Identify the police report.", "POLICE"),
+    ("PROPERTY", "Describe each properly maintained item.", "PROPERLY"),
+    ("LOSS", "Describe what was lost.", "LOST"),
+    ("DEVICE", "Describe how you devise each plan.", "DEVISE"),
+    ("PARTY", "Identify all parts replaced.", "PARTS"),
+    ("HIRE", "Describe the fire.", "FIRE"),
+]
+
+
+def _with(md: str, words: str) -> str:
+    assert "State each fact about invented topic 2." in md
+    return md.replace("State each fact about invented topic 2.", words)
+
+
+@pytest.mark.parametrize(("term", "words", "near"), NEAR)
+def test_a_term_one_edit_from_another_word_holds_and_names_it(tmp_path: Path, term: str, words: str, near: str) -> None:
+    """FALSIFIER: swap in the sets' near word, and the set files a definition of
+    a word the client never asked for and capitalises it throughout."""
+    _f, md, unit = _kit_set(tmp_path)
+    md = re.sub(r"(?i)\bpart(?:y|ies)\b", "side", md)  # the caption's "Propounding Party" would use PARTY
+    with pytest.raises(pp.Held) as e:
+        ps.revise_all([unit], [_with(md, words)], [pp.Op("define", f"define {term.lower()}", term=term)], [[0]],
+                      Fixed())  # fmt: skip
+    assert e.value.code == "revise_scope_unclear"
+    assert f'no filed set uses "{term}"; the sets use ' in e.value.why and near in e.value.why
+
+
+def test_a_typo_holds_on_both_writers_and_names_the_sets_word(tmp_path: Path) -> None:
+    """FALSIFIER: correct the email's spelling in code, and a client's word is changed with no one asked."""
     f, md, unit = _kit_set(tmp_path)
     ops = [pp.Op("define", "please define topc", term="TOPC")]
-    paper = ppr.revise_all([unit], [md], [f], ops, [[0]], Fixed())
-    for got in (ps.revise_all([unit], [md], ops, [[0]], Fixed()), paper):
-        (d,) = [o for o in got[0].ops if o["op"] == "define"]
-        assert d["term"] == "TOPIC" and d["text"].startswith('"TOPIC" means')
-        assert 'Added the definition of "TOPIC".' in got[0].lines
-    assert ops[0].term == "TOPC" and ops[0].quote == "please define topc"  # the email's own words are kept
+    for run in (lambda: ps.revise_all([unit], [md], ops, [[0]], Fixed()),
+                lambda: ppr.revise_all([unit], [md], [f], ops, [[0]], Fixed())):  # fmt: skip
+        with pytest.raises(pp.Held) as e:
+            run()
+        assert e.value.code == "revise_scope_unclear" and 'uses "TOPC"; the sets use TOPIC,' in e.value.why
 
 
-def test_a_term_two_set_words_are_near_holds(tmp_path: Path) -> None:
-    """FALSIFIER: take the first near word, and the set defines a term the email may not mean."""
+def test_a_term_with_no_near_word_holds_as_before(tmp_path: Path) -> None:
+    """FALSIFIER: name candidates that are not there, and the hold reads as if the set had one."""
+    _f, md, unit = _kit_set(tmp_path)
+    with pytest.raises(pp.Held) as e:
+        ps.revise_all([unit], [md], [pp.Op("define", "define zeppelin", term="ZEPPELIN")], [[0]], Fixed())
+    assert e.value.why == (
+        '"define zeppelin": no filed set uses "ZEPPELIN", so code cannot confirm the term; nothing was filed'
+    )
+
+
+@pytest.mark.parametrize(("term", "words"), [("PARTY", "Identify the parties."), ("POLICY", "Identify all policies."),
+                                             ("INJURY", "Describe your injuries."),
+                                             ("WITNESS", "Identify the witnesses.")])  # fmt: skip
+def test_a_term_the_sets_use_in_a_plural_is_used(tmp_path: Path, term: str, words: str) -> None:
+    """FALSIFIER: count only a plural in "s", and a set that writes "parties" or
+    "witnesses" holds as never using PARTY or WITNESS."""
     from jobs.drafting.revise import propounded_define as pdef
 
     _f, md, unit = _kit_set(tmp_path)
-    md = md.replace("invented topic 3.", "invented tonic 3.")
-    assert pdef.near_term("TOXIC", [md]) is None and pdef.near_term("TONC", [md]) == "TONIC"
-    with pytest.raises(pp.Held) as e:
-        ps.revise_all([unit], [md], [pp.Op("define", "define toxic", term="TOXIC")], [[0]], Fixed())
-    assert e.value.code == "revise_scope_unclear"
+    md = re.sub(r"(?i)\bparty\b", "side", md)  # the caption's "Propounding Party" would use PARTY
+    assert not pdef.spelled_in(term, md)
+    md = _with(md, words)
+    assert pdef.spelled_in(term, md)
+    got = ps.revise_all([unit], [md], [pp.Op("define", f"define {term.lower()}", term=term)], [[0]], Fixed())
+    assert [o["term"] for o in got[0].ops if o["op"] == "define"] == [term]

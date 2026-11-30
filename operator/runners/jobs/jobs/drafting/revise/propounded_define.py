@@ -94,28 +94,31 @@ def _distance(a: str, b: str) -> int:
     return row[-1]
 
 
-def near_term(term: str, mds: list[str]) -> str | None:
-    """``term`` in the sets' own spelling, or None: when no set uses it as
-    written and each of its words no set uses is one edit from exactly one word
-    the sets use outside their Definitions (case aside; a word and its plural in
-    "s" count once, the nearer kept). Zero or several candidates: None."""
-    if not _words(base(term)) or any(spelled_in(term, md) for md in mds):
-        return None
+def _plurals(w: str) -> tuple[str, ...]:
+    """A word's plural spellings a set may use: +s, +es, and y to ies."""
+    return (w + "s", w + "es") + ((w[:-1] + "ies",) if w.endswith("y") else ())
+
+
+def _used(w: str, have: set[str]) -> bool:
+    return w in have or any(p in have for p in _plurals(w))
+
+
+def _set_words(md: str) -> set[str]:
+    span = defs_region(md)
+    return set(_words(md if span is None else md[: span[0]] + md[span[1] :]))
+
+
+def near_words(term: str, mds: list[str]) -> list[str]:
+    """For a term no set uses: the words the sets do use (outside their
+    Definitions) one edit from a word of it no set uses, case aside, in
+    capitals. Named in the hold so SMD settles it; code never swaps one in."""
     have: set[str] = set()
     for md in mds:
-        span = defs_region(md)
-        have |= set(_words(md if span is None else md[: span[0]] + md[span[1] :]))
-    out = term
+        have |= _set_words(md)
+    out: list[str] = []
     for w in _words(base(term)):
-        if w in have or w + "s" in have:
-            continue
-        near = {h: _distance(w, h) for h in have if len(h) >= 4 and _distance(w, h) <= 1}
-        near = {h: d for h, d in near.items() if not (h.endswith("s") and near.get(h[:-1], 9) <= d)}
-        near = {h: d for h, d in near.items() if not (h + "s" in near and near[h + "s"] < d)}
-        if len(near) != 1:
-            return None
-        (fix,) = near
-        out = re.sub(rf"(?i)(?<![A-Za-z]){re.escape(w)}(?![A-Za-z'-])", fix.upper(), out, count=1)
+        if not _used(w, have):
+            out += sorted(h.upper() for h in have if len(h) >= 3 and _distance(w, h) <= 1 and h.upper() not in out)
     return out
 
 
@@ -130,10 +133,8 @@ def term_ok(term: str, email: str) -> bool:
 def spelled_in(term: str, md: str) -> bool:
     """The term's words are used in the set's own text outside its Definitions:
     the correction is a real word of this set, not one the model made up."""
-    span = defs_region(md)
-    text = md if span is None else md[: span[0]] + md[span[1] :]
-    have = set(_words(text))
-    return all(w in have or w + "s" in have for w in _words(base(term)))
+    have = _set_words(md)
+    return all(_used(w, have) for w in _words(base(term)))
 
 
 def definition_ok(term: str, text: str) -> str | None:
@@ -276,6 +277,6 @@ __all__ = [
     "defs_region",
     "spelled_in",
     "term_form",
-    "near_term",
+    "near_words",
     "term_ok",
 ]
