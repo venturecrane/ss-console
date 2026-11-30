@@ -5,11 +5,15 @@ Five ops, each ``op(paper, ..., profile=None) -> Revised``: the new paper, the
 block edits that make it in the filed file (``write.write``), and lines for
 the reply.
 
-* ``define(term, text)``: a definition, placed alphabetically when the set's
-  definitions are in that order, else after the last; numbered (and the ones
-  after it renumbered) only when they are; its term in capitals in the firm's
-  quote marks, comma placement and plural form; every use of the term after
-  it put in capitals, inside the other definitions too.
+* ``define(term, text)``: a definition, placed directly before the first
+  definition whose text uses the term (defined before first use), else
+  alphabetically when the set's definitions are in that order, else after the
+  last; numbered (and the ones after it renumbered) only when they are; its
+  term in capitals in the quote marks, comma placement, plural form and plural
+  join ("X" or "XS", "X" and "XS") most of the set's definitions show; every
+  use of the term put in capitals, inside the other definitions too.
+  ``define(term, text, sense=True)``: a further sense of a term the set
+  already defines, its own paragraph directly after that definition.
 * ``add(items)``: requests after the last, labelled as the last is.
 * ``cut(numbers)``: those requests removed; a request that stays and cites one
   holds.
@@ -17,48 +21,41 @@ the reply.
 * ``reword(n, text)``: No. ``n``'s words replaced.
 
 Code decides every number (Law 18): the labels and the set's own citations
-(``set_items.remap``), the declaration's count wherever it states it, each
-reason list carried through the new numbering (``propounded_decl._carry``,
-``_compress``), "No."/"Nos." and the verb after a list in the number the list
-now has (``propounded_decl._verb``). Where the firm's style profile records a
-layout value the op follows it (definitions numbered or not, the quote mark
-and comma placement, the plural form, written-out or ranged lists, the noun
-before a list); where it records none, or no profile is given, the op copies
-the neighbour (the definition or list beside the new one).
+(``set_items.remap``), and through ``carry.py`` the declaration's count
+wherever it states it, each reason list carried through the new numbering,
+"No."/"Nos." and the verb after a list in the number the list now has, and
+the same counts and item-number lists on the notes page for the attorney
+(whose sentences are left as written and reported so).
+
+A filed set was approved by filing, so its own measured layout (``own``) is
+the template every op holds it to: each value the set shows, the result keeps.
+The firm's style profile fills only what the set shows nothing of; with no
+profile, the op copies the neighbour (the definition or list beside the new
+one). ``read_filed`` reads a filed set with the firm's detectors but never
+holds it to the firm's style.
 
 Every op re-reads its result with the same detectors: the paper must read,
-its declaration must state the count as many times as before, and under a
-profile it must still fit the firm's template. Otherwise ``Refused``; the job
-holds and nothing is filed. Items Word numbers itself are refused: the number
-is not in the text for code to write. Shadow only: nothing live calls this.
+its declaration must state the count as many times as before, and every
+layout value must be one the set showed (or, for a value it never showed, the
+firm's template records). Otherwise ``Refused``; the job holds and nothing is
+filed. Items Word numbers itself are refused: the number is not in the text
+for code to write. Shadow only: nothing live calls this.
 """
 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from .. import set_items, sets
-from ..counts import STATUTORY_LIMIT
-from ..revise import propounded_decl as pdecl, propounded_define as pdef
-from ..revise.propounded import Held
-from ..revise.propounded_numbers import crosses
-from . import decl, read as read_mod, vocab, write
-from .model import Definition, Item, Paper, Unread
-from .profile import CORE, StyleProfile, Template, check, measure
+from ..revise import propounded_define as pdef
+from . import read as read_mod, vocab, write
+from .carry import LIMITED, Refused, carry, spelled
+from .model import Block, Definition, Item, Paper, Unread
+from .profile import CORE, StyleProfile, Template, Value, measure
 from .write import Insert, PaperEdit, Remove, SetText
-
-#: The types section 2030.030 / 2033.030 limits to 35 without a declaration.
-LIMITED = frozenset({"special_interrogatories", "requests_for_admission"})
-
-
-class Refused(ValueError):
-    """The op would leave a paper code cannot vouch for: held, nothing filed."""
-
-    def __init__(self, code: str, why: str) -> None:
-        super().__init__(f"{code}: {why}")
-        self.code, self.why = code, why
 
 
 @dataclass
@@ -68,30 +65,60 @@ class Revised:
     said: list[str] = field(default_factory=list)
 
 
-# ---- the profile ------------------------------------------------------------------------------------
+# ---- the layout: the set's own, the firm's where the set shows none ---------------------------------
+def _has(values: list[Value], v: Value) -> bool:
+    return any(v == w and type(v) is type(w) for w in values)
+
+
 def template(profile: StyleProfile | None, paper: Paper) -> Template | None:
-    """The firm's template this paper fits: on every core field, then on the
-    most fields (the profile's order on a tie)."""
+    """The firm's template nearest this paper: one it fits on every core
+    field if there is one, then the most fields (the profile's order on a
+    tie). A filed set may fit none (it was approved by filing); the nearest
+    still fills what the set does not show."""
     if profile is None:
         return None
     seen = measure(paper)
-    best: Template | None = None
-    best_fits = -1
+    best: tuple[bool, int] | None = None
+    out: Template | None = None
     for t in profile.templates:
         fits, core_ok = 0, True
         for name, obs in seen.items():
-            want = t.variants(name)
-            if name == "type" or not want:
+            got = t.variants(name)
+            if name == "type" or not got:
                 continue
-            ok = all(any(v == w and type(v) is type(w) for w in want) for v, _ in obs)
+            ok = all(_has(got, v) for v, _ in obs)
             core_ok = core_ok and (ok or name not in CORE)
             fits += ok
-        if core_ok and fits > best_fits:
-            best, best_fits = t, fits
-    return best
+        if best is None or (core_ok, fits) > best:
+            best, out = (core_ok, fits), t
+    return out
 
 
-def want(tpl: Template | None, name: str) -> str | int | bool | None:
+def read_filed(blocks: list[Block], profile: StyleProfile | None = None) -> Paper | Unread:
+    """A filed set read for revising: with the firm's detectors when a profile
+    is given, but never held to its style. Filing approved the set's own
+    layout; the ops hold the revision to that (``own``)."""
+    titles = profile.detectors.get("title", []) if profile else []
+    items = profile.detectors.get("items", []) if profile else []
+    for pin in ({"title": t, "items": i} for t in titles for i in items):
+        got = read_mod.read(blocks, pin)
+        if isinstance(got, Paper):
+            return got
+    return read_mod.read(blocks)
+
+
+def own(paper: Paper) -> Template:
+    """The set's own measured layout as a template: what every op holds it to."""
+    t = Template("own", 1)
+    for name, obs in measure(paper).items():
+        t.values[name] = []
+        for v, _ in obs:
+            if not _has(t.values[name], v):
+                t.values[name].append(v)
+    return t
+
+
+def want(tpl: Template | None, name: str) -> Value | None:
     """The one value the template records for ``name`` ("none" aside, which a
     paper shows on a definition with no plural), or None when it records none
     or several."""
@@ -111,9 +138,18 @@ class _Ctx:
     _next: int = 0
 
     def __post_init__(self) -> None:
-        self.by_id = {b.id: b for b in self.paper.blocks}
+        self.by_id: dict[str, Block] = {b.id: b for b in self.paper.blocks}
+        self.own = own(self.paper)
         taken = [int(b.id[1:]) for b in self.paper.blocks if re.fullmatch(r"n\d+", b.id)]
         self._next = max(taken, default=0) + 1
+
+    def want(self, name: str) -> Value | None:
+        """The set's own value for ``name``; None when it shows several (the
+        caller takes the set's majority); the firm's only when it shows none."""
+        mine = [v for v in self.own.variants(name) if v != "none"]
+        if mine:
+            return mine[0] if len(mine) == 1 else None
+        return want(self.tpl, name)
 
     def text(self, bid: str) -> str:
         return self.texts.get(bid, self.by_id[bid].text)
@@ -135,9 +171,20 @@ def _ctx(paper: Paper, profile: StyleProfile | None) -> _Ctx:
     return _Ctx(paper, template(profile, paper), profile)
 
 
+def _keeps_layout(ctx: _Ctx, new: Paper) -> None:
+    """The revised set keeps every layout value the filed set shows; a value
+    it never showed must be one the firm's template records, when it has one."""
+    for name, obs in measure(new).items():
+        allowed = ctx.own.variants(name) or (ctx.tpl.variants(name) if ctx.tpl else [])
+        bad = next((v for v, _ in obs if allowed and not _has(allowed, v)), None)
+        if bad is not None:
+            shown = ", ".join(str(v) for v in allowed)
+            raise Refused("revise_style", f"{name} would be {bad}; the set shows {shown}")
+
+
 def _finish(ctx: _Ctx) -> Revised:
     """The edits made, re-read with the paper's own detectors, and held to the
-    invariants, the declaration's count mentions and the firm's template."""
+    invariants, the declaration's count mentions and the set's own layout."""
     sets_ = [SetText(bid, t) for bid, t in ctx.texts.items() if t != ctx.by_id[bid].text]
     edits = sets_ + ctx.edits
     old = ctx.paper
@@ -148,10 +195,7 @@ def _finish(ctx: _Ctx) -> Revised:
         a, b = len(old.declaration.count_mentions), len(new.declaration.count_mentions)
         if a != b:
             raise Refused("revise_declaration", f"the declaration stated the count {a} times and would state it {b}")
-    if ctx.profile is not None and check(ctx.profile, old) is None:
-        miss = check(ctx.profile, new)
-        if miss is not None:
-            raise Refused("revise_style", f"the revised set departs from the firm's style ({miss.why})")
+    _keeps_layout(ctx, new)
     return Revised(new, edits, ctx.said)
 
 
@@ -259,7 +303,7 @@ def _renumber(ctx: _Ctx, entries: list[_Entry], removed: list[Item]) -> None:
         ctx.edits.append(Remove(it.ids[0]))
         ctx.edits += [Remove(bid) for bid in it.ids[1:]]
     _remap(ctx, variant, [e.old for e in entries if e.old is not None], numbers)
-    _carry_declaration(ctx, variant, len(entries), numbers, kids)
+    carry(ctx, variant, len(entries), numbers, kids)
     before = [it.number for it in ctx.paper.items if it.number in numbers]
     note = set_items.Renumbered("", before, [numbers[b] for b in before], {}, [])
     ctx.said += set_items.numbers_note(note, variant)
@@ -276,160 +320,6 @@ def _remap(ctx: _Ctx, variant: str, kept: list[Item], numbers: dict[int, int]) -
                     f"No. {it.number} cites No. {left[0]}, which the revision removes or cannot renumber",
                 )
             ctx.set(bid, text)
-
-
-# ---- the declaration -----------------------------------------------------------------------------------------
-_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
-_ONES += "seventeen eighteen nineteen"
-_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
-
-
-def spelled(n: int) -> str:
-    """``n`` (0 to 199) in words, as a declaration writes it: "forty-one"."""
-    ones = _ONES.split()
-    if n >= 100:
-        return "one hundred" + (f" {spelled(n - 100)}" if n > 100 else "")
-    if n < 20:
-        return ones[n]
-    return _TENS[n // 10] + (f"-{ones[n % 10]}" if n % 10 else "")
-
-
-def _cased(like: str, words: str) -> str:
-    if like.isupper():
-        return words.upper()
-    return words[0].upper() + words[1:] if like[:1].isupper() else words
-
-
-_EDIT = tuple[int, int, str]
-
-
-@dataclass
-class _Decl:
-    ctx: _Ctx
-    old: int
-    new: int
-    numbers: Mapping[int, int]
-    kids: Mapping[int, list[int]]
-    have: set[int]
-
-    def lists(self) -> list[tuple[str, str]]:
-        """(noun, body) of every list in the declaration, as filed."""
-        d = self.ctx.paper.declaration
-        out: list[tuple[str, str]] = []
-        for bid in d.ids if d else []:
-            text = self.ctx.by_id[bid].text
-            out += [(m.group(1), m.group(2)) for m in _lists(text)]
-        return out
-
-    def style_body(self, body: str) -> tuple[str, bool]:
-        """A body whose separators show the style the rewritten list takes, and
-        whether that style is ranges: the profile's, else this list's own, else
-        its neighbours'."""
-        style = want(self.ctx.tpl, "declaration.list_style")
-        mine = len(decl.expand(body)) > 1
-        if style is None and mine:
-            return body, bool(decl._RANGE.search(body))
-        ranged: dict[bool, list[str]] = {True: [], False: []}
-        for _noun, b in self.lists():
-            if len(decl.expand(b)) > 1:
-                ranged[bool(decl._RANGE.search(b))].append(b)
-        if style is None:
-            style = "ranges" if ranged[True] and not ranged[False] else "written"
-        is_ranged = style == "ranges"
-        if (not mine and not is_ranged) or (mine and bool(decl._RANGE.search(body)) == is_ranged):
-            return body, is_ranged  # a single number grown, written out, reads "4 and 5"
-        return (ranged[is_ranged] or ["1-3" if is_ranged else "1, 2"])[0], is_ranged
-
-    def written(self, nums: list[int], body: str) -> str:
-        """``nums`` in the style ``body`` shows; a ranged firm's run of two is a
-        range too, since a list written out is not its layout."""
-        tmpl, is_ranged = self.style_body(body)
-        out = pdecl._compress(nums, tmpl)
-        dash = pdecl._RANGE_SEP.search(tmpl)
-        if is_ranged and dash and len(nums) == 2 and nums[1] == nums[0] + 1:
-            return f"{nums[0]}{dash.group(0)}{nums[1]}"
-        return out
-
-    def noun(self, noun: str, one: bool) -> str:
-        """The noun before a list that now has one number or several: the
-        profile's, else a neighbour list's of that size, else the noun put in
-        that number (``propounded_decl._number``)."""
-        got = want(self.ctx.tpl, "declaration.list_noun_one" if one else "declaration.list_noun_many")
-        if isinstance(got, str):
-            return got
-        same = [n for n, b in self.lists() if (len(decl.expand(b)) == 1) == one]
-        return same[0] if same else pdecl._number(noun, one)
-
-    def list_edit(self, text: str, m: re.Match[str]) -> _EDIT:
-        try:
-            carried = pdecl._carry(m.group(2), self.numbers, self.kids, self.have)
-        except Held as h:
-            raise Refused(h.code, h.why) from h
-        nums = decl.expand(carried)
-        was, now = len(decl.expand(m.group(2))) == 1, len(nums) == 1
-        body = self.written(nums, m.group(2))
-        if was == now:
-            return m.start(2), m.end(2), body
-        out = self.noun(m.group(1), now) + text[m.end(1) : m.start(2)] + body
-        v = pdecl._VERB.match(text, m.end(2))
-        verb = pdecl._verb(v.group(1), now) if v else None
-        if v is None or verb is None:
-            return m.start(1), m.end(2), out
-        return m.start(1), v.end(1), out + text[m.end(2) : v.start(1)] + verb
-
-    def count_edits(self, text: str, skip: list[tuple[int, int]]) -> list[_EDIT]:
-        """This set's count, wherever a sentence that is not about earlier
-        sets states it, and its words beside it ("forty (40)")."""
-        out: list[_EDIT] = []
-        if self.old == self.new:
-            return out
-        for at, sent, prior in decl._sentences(text):
-            if prior:
-                continue
-            for m in re.finditer(rf"(?<![\d.]){self.old}(?!\d|\.\d)", sent):
-                a, b = at + m.start(), at + m.end()
-                if any(x <= a < y for x, y in skip) or decl._is_limit(sent, m.start(), m.end()):
-                    continue
-                out.append(self.spelled_edit(text, a, b))
-        return out
-
-    def spelled_edit(self, text: str, a: int, b: int) -> _EDIT:
-        words = re.search(rf"({re.escape(spelled(self.old))})\s*\($", text[:a], re.I)
-        if words and text[b : b + 1] == ")":
-            return words.start(1), b, _cased(words.group(1), spelled(self.new)) + text[words.end(1) : a] + str(self.new)
-        if pdecl._SPELLED.search(text[max(0, a - 40) : b + 40]):
-            raise Refused("revise_declaration", f"the declaration writes this set's count in words beside {self.old}")
-        return a, b, str(self.new)
-
-    def block(self, text: str) -> str:
-        edits = [self.list_edit(text, m) for m in _lists(text)]
-        edits += self.count_edits(text, [(a, b) for a, b, _ in edits])
-        for a, b, words in sorted(edits, reverse=True):
-            text = text[:a] + words + text[b:]
-        return text
-
-
-def _lists(text: str) -> list[re.Match[str]]:
-    return [m for m in decl._LIST.finditer(text) if not decl._NOT_ITEMS.search(text[: m.start()])]
-
-
-def _carry_declaration(
-    ctx: _Ctx, variant: str, new: int, numbers: Mapping[int, int], kids: Mapping[int, list[int]]
-) -> None:
-    old = len(ctx.paper.items)
-    d = ctx.paper.declaration
-    if variant in LIMITED and crosses(old, new):
-        way = "over" if new > STATUTORY_LIMIT else "under"
-        raise Refused("revise_declaration", f"the set goes from {old} to {new}, {way} {STATUTORY_LIMIT}")
-    if d is None:
-        if variant in LIMITED and new > STATUTORY_LIMIT:
-            raise Refused("revise_declaration", f"the set has {new} and no declaration code can read")
-        return
-    work = _Decl(ctx, old, new, numbers, kids, {it.number for it in ctx.paper.items})
-    for bid in d.ids:
-        ctx.set(bid, work.block(ctx.text(bid)))
-    if old != new:
-        ctx.said.append(f"the declaration's count of this set is now {new} (was {old})")
 
 
 # ---- the ops: requests ---------------------------------------------------------------------------------------
@@ -504,6 +394,7 @@ class _DefLayout:
     punct: str  # "inside", "outside" or "none"
     mark: str  # the comma or period it places
     plural: str  # "or", "paren"
+    join: str  # the word between the two forms of an "or" plural: "or", "and"
     numbered: bool
     number_sep: str | None  # "1. " -> ". "; None when Word numbers them or they are not numbered
 
@@ -511,32 +402,41 @@ class _DefLayout:
 _LEAD_NUMBER = re.compile(r"^\W*?(\d+)([.)]\s*)")
 
 
+def _most(values: list[str], default: str) -> str:
+    """The value most of the set's definitions show; the first seen on a tie."""
+    return Counter(values).most_common(1)[0][0] if values else default
+
+
 def _def_layout(ctx: _Ctx, defs: list[Definition], near: Definition) -> _DefLayout:
-    tpl = ctx.tpl
-    mark = want(tpl, "term_quote.mark") or ("curly" if near.quote != '"' else "straight")
-    punct = want(tpl, "term_quote.punct") or next((d.punct for d in [near, *defs] if d.punct != "none"), "none")
-    plural = want(tpl, "plural_form") or next((d.plural_form for d in [near, *defs] if d.plural_form != "none"), "or")
-    numbered = want(tpl, "definitions.numbered")
+    """The new definition's layout: what most of the set's own definitions
+    show, so one odd definition never decides it; the firm's profile only
+    for what the set shows nothing of."""
+    marks = ["curly" if d.quote != '"' else "straight" for d in defs]
+    single = [d.punct for d in defs if d.plural_form != "or"] or [d.punct for d in defs]
+    plurals = [d.plural_form for d in defs if d.plural_form != "none"]
+    joins = [d.plural_join for d in defs if d.plural_join]
+    numbered = ctx.want("definitions.numbered")
     numbered = near.number is not None if numbered is None else bool(numbered)
     lead = _LEAD_NUMBER.match(ctx.text(near.ids[0]))
     return _DefLayout(
-        quote=("“", "”") if mark == "curly" else ('"', '"'),
-        punct=str(punct),
+        quote=("“", "”") if _most(marks, str(ctx.want("term_quote.mark") or "straight")) == "curly" else ('"', '"'),
+        punct=_most(single, "none"),
         mark=_punct_mark(ctx, defs),
-        plural=str(plural),
+        plural=_most(plurals, str(ctx.want("plural_form") or "or")),
+        join=_most(joins, str(ctx.want("plural_join") or "or")),
         numbered=numbered,
         number_sep=lead.group(2) if numbered and lead else None,
     )
 
 
 def _punct_mark(ctx: _Ctx, defs: list[Definition]) -> str:
-    """The mark the firm puts at its terms: "," unless every one it shows is a period."""
-    found = {m for d in defs for m in re.findall(r"[,.](?=[”\"])|(?<=[”\"])[,.]", ctx.text(d.ids[0])[:120])}
-    return "." if found == {"."} else ","
+    """The mark most of the set's terms carry, "," or "."."""
+    found = [m for d in defs for m in re.findall(r"[,.](?=[”\"])|(?<=[”\"])[,.]", ctx.text(d.ids[0])[:120])]
+    return _most(found, ",")
 
 
 def _opening(lay: _DefLayout, term: str) -> str:
-    """The quoted term(s) a definition opens with, in the firm's layout."""
+    """The quoted term(s) a definition opens with, in the set's layout."""
     o, c = lay.quote
 
     def q(word: str, last: bool) -> str:
@@ -550,18 +450,29 @@ def _opening(lay: _DefLayout, term: str) -> str:
     base = m.group(1).strip()
     if lay.plural == "paren":
         return q(f"{base}({m.group(2)})", True)
-    return f"{q(base, False)} or {q(base + m.group(2), True)}"
+    return f"{q(base, False)} {lay.join} {q(base + m.group(2), True)}"
 
 
-_OPENING = re.compile(r"^\W*(?:\d+[.)]\s*)?[\"“][^\"”]*[\"”][,.]?\s*(?:or\s+[\"“][^\"”]*[\"”][,.]?\s*)?")
+_OPENING = re.compile(r"^\W*(?:\d+[.)]\s*)?[\"“][^\"”]*[\"”][,.]?\s*(?:(?:or|and)\s+[\"“][^\"”]*[\"”][,.]?\s*)?")
 
 
-def _body(text: str) -> str:
-    """The model's definition with any quoted term it opened with taken off."""
-    return _OPENING.sub("", " ".join(text.split()), count=1)
+def _body(text: str, term: str = "") -> str:
+    """The model's definition with any quoted term it opened with taken off,
+    or the bare term ("IDENTIFY, when used ...") when ``term`` is given."""
+    out = _OPENING.sub("", " ".join(text.split()), count=1)
+    if term:
+        out = re.sub(rf"(?i)^{re.escape(pdef.base(term))}\s*,?\s*", "", out, count=1)
+    return out
 
 
-def _at(defs: list[Definition], term: str) -> int:
+def _at(ctx: _Ctx, defs: list[Definition], term: str) -> int:
+    """Where a new definition goes: before the first definition that uses
+    the term (defined before its first use), else in alphabetical place when
+    the definitions are alphabetical, else last."""
+    uses = sets._term_pattern(pdef.base(term))
+    for k, d in enumerate(defs):
+        if uses.search(_OPENING.sub("", " ".join(ctx.by_id[i].text for i in d.ids), count=1)):
+            return k
     keys = [pdef.base(d.term).replace("(", "").casefold() for d in defs]
     if keys != sorted(keys):
         return len(defs)
@@ -580,10 +491,18 @@ def _check_numbering(defs: list[Definition]) -> list[int]:
 
 
 def define(
-    paper: Paper, term: str, text: str, profile: StyleProfile | None = None, email: str | None = None
+    paper: Paper,
+    term: str,
+    text: str,
+    profile: StyleProfile | None = None,
+    email: str | None = None,
+    sense: bool = False,
 ) -> Revised:
     """``term`` defined by ``text`` (the model's words, after any quoted term
-    it opened with), in the firm's layout; every use of it put in capitals."""
+    it opened with), in the set's layout; every use of it put in capitals.
+    ``sense``: a further sense of a term the set already defines ("IDENTIFY,
+    when used in reference to a DOCUMENT, means ..."), a paragraph of its own
+    directly after that term's definition."""
     ctx = _ctx(paper, profile)
     key = " ".join(term.split()).upper()
     defs = paper.definitions
@@ -591,20 +510,25 @@ def define(
         raise Refused("revise_define", f'"{key}" was not added: the set has no definitions code can read')
     if email is not None and not pdef.term_ok(key, email):
         raise Refused("revise_define", f'"{key}" is not a word of the email')
-    if any(pdef.base(d.term) == pdef.base(key) for d in defs):
+    have = next((k for k, d in enumerate(defs) if pdef.base(d.term) == pdef.base(key)), None)
+    if have is not None and not sense:
         return Revised(paper, [], [f'"{key}" is already defined; left as written'])
     nums = _check_numbering(defs)
-    at = _at(defs, key)
-    near = defs[min(at, len(defs) - 1)]
+    at = have + 1 if have is not None else _at(ctx, defs, key)
+    near = defs[have if have is not None else min(at, len(defs) - 1)]
     lay = _def_layout(ctx, defs, near)
-    _capitalize(ctx, [key], defs)
+    if have is None:
+        _capitalize(ctx, [key], defs)
     number = f"{nums[0] + at if nums else at + 1}{lay.number_sep}" if lay.number_sep else ""
     for d in defs[at:] if lay.number_sep else []:
         ctx.set(d.ids[0], _bump(ctx.text(d.ids[0])))
-    words = _caps_text(_body(text), [key], defs)
+    if have is not None:
+        opening, words = _opening(lay, pdef.base(defs[have].term)), _body(text, key)
+    else:
+        opening, words = _opening(lay, key), _caps_text(_body(text), [key], defs)
     after = defs[at - 1].ids[-1] if at else _before(paper, defs[0].ids[0])
-    ctx.insert(after, near.ids[0], f"{number}{_opening(lay, key)} {words}")
-    ctx.said.append(f'defined "{pdef.base(key)}"')
+    ctx.insert(after, near.ids[0], f"{number}{opening} {words}")
+    ctx.said.append(f'added a sense of "{pdef.base(key)}"' if have is not None else f'defined "{pdef.base(key)}"')
     return _finish(ctx)
 
 
@@ -657,7 +581,8 @@ def _one(paper: Paper, op: Mapping[str, object], profile: StyleProfile | None) -
     kind = op.get("op")
     if kind == "define":
         email = op.get("email")
-        return define(paper, str(op["term"]), str(op["text"]), profile, str(email) if email is not None else None)
+        mail = str(email) if email is not None else None
+        return define(paper, str(op["term"]), str(op["text"]), profile, mail, sense=bool(op.get("sense")))
     if kind == "add":
         items = op.get("items")
         return add(paper, [str(x) for x in items] if isinstance(items, list) else [], profile)

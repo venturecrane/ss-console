@@ -12,6 +12,8 @@ measured off the read ``Paper``, never guessed:
 * ``term_quote.mark`` (``straight`` / ``curly``) and ``term_quote.punct``
   (the comma ``inside`` or ``outside`` the closing quote, or ``none``);
 * ``plural_form``: ``or`` ("X" or "XS"), ``paren`` ("X(S)") or ``none``;
+  ``plural_join``: the word between the two forms of an ``or`` plural as
+  written, ``or`` ("X" or "XS" means) or ``and`` ("X" and "XS" mean);
 * ``declaration.count_mentions``: how many times the declaration states the
   count; ``declaration.reason_lists``: ``lettered``, ``whole``, ``both`` or
   ``none``; ``declaration.list_style`` (``written`` out or ``ranges``) and the
@@ -72,6 +74,7 @@ FIELDS = (
     "term_quote.mark",
     "term_quote.punct",
     "plural_form",
+    "plural_join",
     "declaration.count_mentions",
     "declaration.reason_lists",
     "declaration.list_style",
@@ -81,7 +84,8 @@ FIELDS = (
     "signature.position",
     "notes.title",
 )
-_REGION_OF = {"term_quote": "definitions", "plural_form": "definitions", "signature": "closing"}
+_REGION_OF = {"term_quote": "definitions", "plural_form": "definitions", "plural_join": "definitions"}
+_REGION_OF["signature"] = "closing"
 
 
 def region_of(name: str) -> str:
@@ -227,6 +231,9 @@ def _definitions(paper: Paper, out: dict[str, list[Seen]]) -> None:
     out["term_quote.mark"] = [("curly" if d.quote != '"' else "straight", d.ids[0]) for d in paper.definitions]
     out["term_quote.punct"] = [(d.punct, d.ids[0]) for d in paper.definitions]
     out["plural_form"] = [(d.plural_form, d.ids[0]) for d in paper.definitions]
+    joins: list[Seen] = [(d.plural_join, d.ids[0]) for d in paper.definitions if d.plural_join]
+    if joins:
+        out["plural_join"] = joins
 
 
 def _declaration(paper: Paper, out: dict[str, list[Seen]]) -> None:

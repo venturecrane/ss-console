@@ -3,7 +3,8 @@
     python -m jobs.drafting.paper.revise_rehearse --doc <docx> --ops <json> [--profile <json>] \\
         --out <docx> [--expect <docx>]
 
-Reads the filed set (under the firm's style profile when given), runs the ops
+Reads the filed set (with the firm's detectors when a profile is given, held
+to the set's own layout, never the firm's), runs the ops
 in order (``ops.run``), writes them into the filed file in place
 (``write.write``) and saves it to ``--out``. The ops file is a list:
 
@@ -30,7 +31,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import blocks as blocks_mod, ops, read as read_mod, write
+from . import blocks as blocks_mod, ops, write
 from .model import Paper, Unread
 from .profile import StyleProfile
 
@@ -91,7 +92,7 @@ def compare(got: Paper, want: Paper) -> list[str]:
 
 
 def _read(path: Path, profile: StyleProfile | None) -> Paper:
-    got = read_mod.read(blocks_mod.read_docx(path), profile)
+    got = ops.read_filed(blocks_mod.read_docx(path), profile)
     if isinstance(got, Unread):
         raise ops.Refused("layout_unread", f"{path.name}: {got.region} {got.block_id}: {got.why}")
     return got
