@@ -406,6 +406,8 @@ class Drafter:
         # set misnumbered).
         self._own_defs = own_definitions(audited)
         self._total = max((len(split_items(b)[1]) for _h, b in secs), default=0)
+        # A set continuing an earlier set's numbering (26 to 50) starts past 1.
+        self._first = min((min(split_items(b)[1], default=1) for _h, b in secs), default=1)
         dsha = sha(draft)[:8] + ("f" if full else "")
         prev = None if full else self._prior(version)
         if (
@@ -501,9 +503,10 @@ class Drafter:
     def _framed(self, chunk: list[str], body: str) -> str:
         """A chunk of requests with what it is read against, marked as context."""
         nums = [int(m.group(1)) for t in chunk for m in [_ITEM.search(t)] if m]
+        first = getattr(self, "_first", 1)
         where = (
             f"These are requests {min(nums)} to {max(nums)} of this set's {getattr(self, '_total', 0) or max(nums)}, "
-            "numbered from 1; the rest are read separately."
+            f"numbered from {first}; the rest are read separately."
             if nums
             else ""
         )

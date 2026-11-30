@@ -68,15 +68,18 @@ def _clean(text: str, running: set[str] | None = None) -> str:
 
 def _bare_start(body: str, kind: str) -> int:
     """Where the bare-numbered run begins: past the last section heading (a
-    short title line) that a "1." line follows; else the start of the body."""
-    best = 0
+    short title line) that a "1." line follows; with none, past the last such
+    heading any numbered line follows (a later set continuing an earlier one's
+    numbering, "26."; 2026-11-30); else the start of the body."""
+    best = later = 0
     for m in TITLE[kind].finditer(body):
         line_end = body.find("\n", m.end())
         line = body[body.rfind("\n", 0, m.start()) + 1 : line_end if line_end >= 0 else len(body)]
         first = _BARE.search(body, m.end())
-        if len(line.strip()) <= 80 and "SET" not in line.upper().split() and first and first.group(1) == "1":
-            best = line_end if line_end >= 0 else len(body)
-    return best
+        if len(line.strip()) <= 80 and "SET" not in line.upper().split() and first:
+            at = line_end if line_end >= 0 else len(body)
+            best, later = (at, later) if first.group(1) == "1" else (best, at)
+    return best or later
 
 
 def slice_requests(pages: dict[int, str], kind: str) -> tuple[str, str]:

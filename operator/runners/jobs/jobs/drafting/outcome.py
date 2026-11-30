@@ -92,7 +92,8 @@ REASON_CODES = (
     # The finder (served_find.py), each failed and resumable before any large spend, SMD paged with
     # smd-needs.json and found-report.json: no served set in the file; only no-text discovery files in a
     # discovery folder; two sets code cannot tell apart, a read value not on the page, or a response it
-    # cannot pair; requests that do not number 1 to the count; more than the finder reads or its cap;
+    # cannot pair; requests that do not number one unbroken run of the count (1 to N, or a later set
+    # continuing an earlier one's numbering, 26 to 50); more than the finder reads or its cap;
     # a prior Operator draft of a set still owed (a revision); a request for amended, further or
     # supplemental responses (always SMD's).
     "served_none",
