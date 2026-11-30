@@ -39,7 +39,8 @@ its declaration must state the count as many times as before, and every
 layout value must be one the set showed (or, for a value it never showed, the
 firm's template records). Otherwise ``Refused``; the job holds and nothing is
 filed. Items Word numbers itself are refused: the number is not in the text
-for code to write. Shadow only: nothing live calls this.
+for code to write. A seat's set revision calls this under
+``logic_in_code.paper_revise`` (``revise/propounded_paper.py``).
 """
 
 from __future__ import annotations

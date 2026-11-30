@@ -12,6 +12,7 @@ customer.yaml on every call (ADR 0104).
       status_from_events: observe     # or enforce
       layout_into_library: observe    # or enforce
       rules_by_hand: observe          # or enforce
+      paper_revise: observe           # or enforce
 
 WHY THE SWITCH EXISTS. A merge reaches a client seat without a person, in the
 ring before the pilot. Anything that can refuse an act or change what a firm
@@ -93,6 +94,13 @@ LAYOUT_INTO_LIBRARY = "layout_into_library"
 #: or unreadable is the behavior before it existed. Removed when rule
 #: confirmation by reply ships.
 RULES_BY_HAND = "rules_by_hand"
+#: Whether a revision of filed propounded sets is written by the paper writer
+#: (``jobs/drafting/revise/propounded_paper.py``): the set read as a paper and
+#: each change made in its own blocks, held to the set's own layout. Observe:
+#: the markdown writer files as before, and each job records what the paper
+#: writer would have done. Only an exact ``enforce`` turns it on; observe,
+#: absent or unreadable is the behavior before it existed.
+PAPER_REVISE = "paper_revise"
 KEYS = (
     PRINTED_SOURCE_CHECK,
     POST_RECORD_DERIVATION,
@@ -104,6 +112,7 @@ KEYS = (
     STATUS_FROM_EVENTS,
     LAYOUT_INTO_LIBRARY,
     RULES_BY_HAND,
+    PAPER_REVISE,
 )
 
 #: The same file by either name: the entrypoint exports both, the gateway and
@@ -188,6 +197,7 @@ __all__ = [
     "LIBRARY_SETUP",
     "MODES",
     "OBSERVE",
+    "PAPER_REVISE",
     "PATH_ENVS",
     "POST_RECORD_DERIVATION",
     "PRINTED_SOURCE_CHECK",

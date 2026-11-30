@@ -16,7 +16,7 @@ from typing import Any
 
 from .. import render, set_items
 from .propounded import ADD_TYPES, Held, Op, Oracle, Refused, Unit, add, add_count, capitalize, cut, cut_drop
-from .propounded import FOLLOW_UP, define, follow_ups, references
+from .propounded import _LEAD_LABEL, FOLLOW_UP, define, follow_ups, references
 from .propounded_decl import decl_block, declaration
 from .propounded_define import spelled_in, term_form
 
@@ -35,6 +35,11 @@ class Result:
     #: The define asks (their quotes) this set does not use: left, and held
     #: only when no set in their scope uses them (``revise_all``).
     unused: list[str] = field(default_factory=list)
+    #: The same changes as paper ops (``paper/ops.run``), in the order the
+    #: paper writer makes them: numbers as the paper reads after the ops before.
+    ops: list[dict[str, Any]] = field(default_factory=list)
+    #: What ``close`` carries: the first number and each request's numbers now.
+    carry: tuple[int, Any] | None = field(default=None, repr=False)
 
     @property
     def changed(self) -> bool:
@@ -71,12 +76,14 @@ def _define(md: str, ops: list[Op], oracle: Oracle, res: Result) -> tuple[str, l
             res.left.append(f'it does not use "{term}", so no definition was added to it')
             res.unused.append(op.quote)
             continue
-        new, why = define(md, term, oracle.definition(term, op.quote), plural)
+        text = oracle.definition(term, op.quote)
+        new, why = define(md, term, text, plural)
         if why:
             res.left.append(why)
             continue
         md = new
         terms.append(term)
+        res.ops.append({"op": "define", "term": op.term, "text": text})
         res.lines.insert(len(terms) - 1, f'Added the definition of "{term}".')  # the reply leads with them
     return md, terms
 
@@ -95,8 +102,10 @@ def _add(md: str, unit: Unit, ops: list[Op], oracle: Oracle, res: Result) -> str
         if not n:
             res.left.append(f'"{op.quote}": the set already has that many; nothing was added')
             continue
-        md, added = add(md, v, oracle.additions(f"{unit.name}#{i}", md, v, n, op.quote)[:n])
+        items = oracle.additions(f"{unit.name}#{i}", md, v, n, op.quote)[:n]
+        md, added = add(md, v, items)
         if added:
+            res.ops.append({"op": "add", "items": list(items)})
             res.lines.append(f"Added {len(added)} {plural if len(added) > 1 else one}, {_span(added)}.")
     return md
 
@@ -144,7 +153,19 @@ def _pass(md: str, unit: Unit, start: int) -> tuple[str, dict[int, int]]:
     return r.doc + decl, dict(zip(r.before, r.after))
 
 
-def _follow(md: str, unit: Unit, ops: list[Op], oracle: Oracle, start: int, nums: _Numbers) -> str:
+def _follow_ops(pairs: list[tuple[int, str]]) -> list[dict[str, Any]]:
+    """One paper ``follow_up`` per pair, each placed directly after its parent:
+    parents from the last, so an insert never moves a parent still to come, and
+    one parent's texts reversed, so each lands before the ones already placed."""
+    by: dict[int, list[str]] = {}
+    for n, text in pairs:
+        by.setdefault(n, []).append(text)
+    return [{"op": "follow_up", "n": n, "text": t} for n in sorted(by, reverse=True) for t in reversed(by[n])]
+
+
+def _follow(
+    md: str, unit: Unit, ops: list[Op], oracle: Oracle, start: int, nums: _Numbers, res: Result | None = None
+) -> str:
     """Each follow-up ask: the model's follow-ups, each keyed to a request, put
     directly after it, then the set numbered again; any number of them when the
     email names none, the declaration's count holding a crossing."""
@@ -155,7 +176,12 @@ def _follow(md: str, unit: Unit, ops: list[Op], oracle: Oracle, start: int, nums
         n = add_count(op.number_quote, set_items.count(md, v)) if op.number_quote else None
         if n == 0:
             continue
-        md, parents = follow_ups(md, v, oracle.follow_ups(f"{unit.name}#{i}", md, v, n, op.quote))
+        pairs = oracle.follow_ups(f"{unit.name}#{i}", md, v, n, op.quote)
+        have = {it.number for it in set_items.read(md, v)}
+        md, parents = follow_ups(md, v, pairs)
+        if res is not None:  # the words as ``follow_ups`` places them
+            said = [(p, " ".join(_LEAD_LABEL.sub("", t).split())) for p, t in pairs]
+            res.ops += _follow_ops([(p, t) for p, t in said if p in have and t])
         md, moved = _pass(md, unit, start)
         nums.carry(moved, parents)
     return md
@@ -165,6 +191,7 @@ def _cut(md: str, unit: Unit, ops: list[Op], oracle: Oracle, protected: set[int]
     """Each cut, after the follow-ups: a request goes with its follow-ups, and
     the target counts them, as SMD's own cuts do."""
     v = unit.set_type
+    gone: list[int] = []  # removed by an earlier cut: the paper numbers on after each
     for i, op in enumerate(ops):
         if op.op != "cut":
             continue
@@ -182,6 +209,8 @@ def _cut(md: str, unit: Unit, ops: list[Op], oracle: Oracle, protected: set[int]
         if len(dropped) < drop:
             raise Refused("revise_unchecked", f"{unit.name}: only {len(dropped)} of {drop} requests could be removed")
         md = new
+        res.ops.append({"op": "cut", "numbers": sorted(d - sum(g < d for g in gone) for d in dropped)})
+        gone += dropped
         was = {c: o for o, c in nums.cur.items()}
         res.lines.append(f"Removed former {_span(sorted(was[d] for d in dropped if d in was))}.")
     return md
@@ -218,7 +247,7 @@ def revise_unit(
     start = orig[0]  # a set whose first request is cut still begins here
     md = _add(md, unit, ops, oracle, res)
     nums = _Numbers({it.number: it.number for it in set_items.read(md, v)})  # the additions numbered on
-    md = _follow(md, unit, ops, oracle, start, nums)
+    md = _follow(md, unit, ops, oracle, start, nums, res)
     md, terms = _define(md, ops, oracle, res)  # after the additions: a term only they use is used
     md = _cut(md, unit, ops, oracle, set(foreign or {}), nums, res)
     md = _close(md, unit, start, nums, res)
@@ -230,6 +259,33 @@ def revise_unit(
         if decl:
             res.lines.append(decl[0].upper() + decl[1:] + ".")
     res.md = md
+    return res
+
+
+def ask_unit(md: str, unit: Unit, ops: list[Op], oracle: Oracle, foreign: dict[int, list[str]] | None = None) -> Result:
+    """The model asked for ``ops`` in one filed set exactly as ``revise_unit``
+    asks (the same prompts, so the same recordings answer), stopping before the
+    renumbering, the capitals and the declaration: ``Result.ops`` holds the
+    changes for the paper writer, ``close`` the reply's numbers."""
+    v = unit.set_type
+    res = Result(md, unit.count, unit.count)
+    start = [it.number for it in set_items.read(md, v)][0]
+    md = _add(md, unit, ops, oracle, res)
+    nums = _Numbers({it.number: it.number for it in set_items.read(md, v)})
+    md = _follow(md, unit, ops, oracle, start, nums, res)
+    md, _terms = _define(md, ops, oracle, res)
+    md = _cut(md, unit, ops, oracle, set(foreign or {}), nums, res)
+    res.md, res.carry = md, (start, nums)
+    return res
+
+
+def close(res: Result, unit: Unit) -> Result:
+    """An ``ask_unit`` result's numbering settled: each kept request's number
+    before to after, the follow-up and numbers lines, and its count after."""
+    assert res.carry is not None
+    start, nums = res.carry
+    res.md = _close(res.md, unit, start, nums, res)
+    res.after = set_items.count(res.md, unit.set_type)
     return res
 
 
@@ -343,4 +399,14 @@ def sentences(left: list[str]) -> list[str]:
     return [w[:1].upper() + w[1:] + ("" if w.endswith(".") else ".") for w in left]
 
 
-__all__ = ["Result", "foreign_refs", "one_line", "revise_all", "revise_unit", "sentences", "summary"]
+__all__ = [
+    "Result",
+    "ask_unit",
+    "close",
+    "foreign_refs",
+    "one_line",
+    "revise_all",
+    "revise_unit",
+    "sentences",
+    "summary",
+]

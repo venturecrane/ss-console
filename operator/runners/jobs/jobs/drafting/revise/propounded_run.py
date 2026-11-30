@@ -21,6 +21,13 @@ staff saved meanwhile, ``versions.json`` on resume. A rebase here re-makes the
 same values only when the file reads exactly as before; otherwise it holds,
 never writes over the staff's words.
 
+Behind ``logic_in_code.paper_revise`` (read once when the job first starts
+and kept in ``state.json``, so a resume is the same mode): ``enforce`` makes
+the changes with the paper writer (``propounded_paper.py``), each set's paper
+ops kept in ``units/<k>/paper-ops.json``; otherwise the markdown writer files
+as before and each changed set records what the paper writer would have done
+(``units/<k>/paper-shadow.json``).
+
 It never pulls, transcribes or digests the matter file. Reached only when the
 broker names a propounded request's filed sets as ``units`` (a root
 ``revise_of`` today; the broker's switch is its own change).
@@ -30,10 +37,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 from typing import Any
 
+from .. import paper_profiles
 from ..outcome import DraftingFailed, DraftingHold, Verdict
+from ..paper.profile import StyleProfile
 from . import book_run as br, prior, propounded as pp, propounded_ask as pa, propounded_set as ps, set_units as su
+from . import propounded_paper as ppr
 from .set_run import NOTES, REBASES, ReviseSetRun
 
 STAGES = ("destination", "revise-base", "revise-estimate", "revise-plan", "revise-edit", "manifest")
@@ -45,6 +56,20 @@ _NEWER = "Revised on the version as the firm last saved it, not as delivered."
 
 
 class PropoundedSetRun(ReviseSetRun):
+    # ---- the writer: frozen per job ----------------------------------------------------------
+    def _paper(self) -> bool:
+        """Whether this job writes with the paper writer: the seat's switch,
+        read when the job first starts and kept in its state."""
+        mode = self._state().get(ppr.SWITCH)
+        if mode is None:
+            mode = ppr.current_mode(self.log)
+            self._put(ppr.SWITCH, mode)
+        return mode == ppr.ENFORCE
+
+    def _profile(self, set_type: str) -> StyleProfile | None:
+        path = paper_profiles.path_for(self.firm.root, self.firm.data, set_type)
+        return StyleProfile.load(path) if path else None
+
     # ---- the filed sets ----------------------------------------------------------------
     def _hint(self, k: int) -> str:
         return str(self.units[k].get("set_type") or "")
@@ -53,17 +78,22 @@ class PropoundedSetRun(ReviseSetRun):
         u, d = self.units[k], self._udir(k)
         before = self._fetch(k)
         md = prior.docx_to_md(d / "filed.docx")
-        ed, diffs = su.edit_file(d / "filed.docx", md, d / "base-roundtrip.docx")
-        if diffs or ed.touched or ed.removed:
-            raise DraftingFailed(
-                f"revise_base_unproven: {u['name']} does not read back element for element ("
-                + "; ".join(diffs or [f"{len(ed.touched)} element(s) moved"])[:300]
-                + "); nothing was edited or filed"
-            )
+        if not self._paper():
+            ed, diffs = su.edit_file(d / "filed.docx", md, d / "base-roundtrip.docx")
+            if diffs or ed.touched or ed.removed:
+                raise DraftingFailed(
+                    f"revise_base_unproven: {u['name']} does not read back element for element ("
+                    + "; ".join(diffs or [f"{len(ed.touched)} element(s) moved"])[:300]
+                    + "); nothing was edited or filed"
+                )
         try:
             unit = pp.read_unit(u["name"], self._hint(k), md)
+            if self._paper() and unit.supported:
+                ppr.proven(d / "filed.docx", u["name"], self._profile(unit.set_type))
         except pp.Refused as exc:
             raise DraftingFailed(f"{exc.code}: {exc.why}; nothing was edited or filed") from None
+        except pp.Held as exc:
+            raise DraftingHold(str(exc)[:480]) from None
         (d / "base.md").write_text(md, encoding="utf-8")
         sha = hashlib.sha256((d / "filed.docx").read_bytes()).hexdigest()
         prev = self._ujson(k, "base.json") or {}
@@ -130,10 +160,14 @@ class PropoundedSetRun(ReviseSetRun):
         plan = self._json(PLAN)
         ops = [pp.Op(o["op"], o["quote"], tuple(o["set_types"]), o["party_quote"], o["term"], o["number_quote"])
                for o in plan["ops"]]  # fmt: skip
+        sets, mds = self._sets(), [self._md(k) for k in range(len(self.units))]
         try:
-            return ps.revise_all(
-                self._sets(), [self._md(k) for k in range(len(self.units))], ops, plan["scope"], self._oracle()
-            )
+            if self._paper():
+                filed = [self._udir(k) / "filed.docx" for k in range(len(self.units))]
+                profiles = {s.set_type: self._profile(s.set_type) for s in sets if s.supported}
+                got = {t: p for t, p in profiles.items() if p is not None}
+                return ppr.revise_all(sets, mds, filed, ops, plan["scope"], self._oracle(), got)
+            return ps.revise_all(sets, mds, ops, plan["scope"], self._oracle())
         except pp.Held as exc:
             raise DraftingHold(str(exc)[:480]) from None
         except pp.Refused as exc:
@@ -143,7 +177,9 @@ class PropoundedSetRun(ReviseSetRun):
         """Unit ``k``'s revised text (``revised.md``) made in its filed file, proven."""
         d = self._udir(k)
         rec: dict[str, Any] = {"out": None}
-        if (d / REVISED).is_file():
+        if (d / ppr.OPS_FILE).is_file():
+            rec = self._render_paper(k)
+        elif (d / REVISED).is_file():
             md = (d / REVISED).read_text(encoding="utf-8")
             out = d / "out" / self.units[k]["name"]
             ed, diffs = su.edit_file(d / "filed.docx", md, out)
@@ -162,12 +198,40 @@ class PropoundedSetRun(ReviseSetRun):
         self._uwrite(k, "render.json", rec)
         return rec
 
+    def _render_paper(self, k: int) -> dict[str, Any]:
+        """Unit ``k``'s paper ops made in its filed file, proven, format-checked."""
+        d, name = self._udir(k), self.units[k]["name"]
+        prof = self._profile(self._ujson(k, "base.json")["set_type"])
+        try:
+            rec = ppr.render(d / "filed.docx", self._ujson(k, ppr.OPS_FILE), prof, d / "out" / name)
+        except pp.Held as exc:
+            raise DraftingHold(str(exc)[:480]) from None
+        except pp.Refused as exc:
+            raise DraftingFailed(f"{exc.code}: {exc.why}"[:480]) from None
+        new = su.new_findings(d / "filed.docx", Path(rec["out"]), self.cls, self._fmt())
+        if new:
+            raise DraftingFailed(f"format_check: {name}: the revision brings in: " + "; ".join(new)[:300])
+        return rec
+
+    def _shadow(self, k: int, res: ps.Result) -> None:
+        """What the paper writer would have made of set ``k``'s changes; never fails the job."""
+        try:
+            prof = self._profile(self._ujson(k, "base.json")["set_type"])
+            self._uwrite(k, ppr.SHADOW_FILE, ppr.shadow(self._udir(k) / "filed.docx", res.ops, prof))
+        except Exception as exc:  # noqa: BLE001 - the shadow is a record, never a reason to stop
+            self.log(f"  {self.units[k]['name']}: no paper shadow ({exc.__class__.__name__})")
+
     def _edit(self) -> None:
         results = self._revise()
+        paper = self._paper()
         for k, res in results.items():
             self._uwrite(k, RESULT, res.to_dict())
-            if res.md != self._md(k):
+            if paper and res.ops:
+                self._uwrite(k, ppr.OPS_FILE, res.ops)
+            elif not paper and res.md != self._md(k):
                 (self._udir(k) / REVISED).write_text(res.md, encoding="utf-8")
+            if not paper and res.ops:
+                self._shadow(k, res)
         for k in results:
             self._render_unit(k)
         self._write_notes()
@@ -267,6 +331,7 @@ class PropoundedSetRun(ReviseSetRun):
 
     # ---- the walk -------------------------------------------------------------------------------
     def _walk(self) -> Verdict:
+        self._paper()  # the writer frozen at the job's first start
         if self._is_done("manifest"):
             return self._file()
         self._stage("destination", self._destination)
