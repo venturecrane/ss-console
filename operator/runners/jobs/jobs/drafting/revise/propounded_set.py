@@ -84,7 +84,8 @@ def _define(md: str, ops: list[Op], oracle: Oracle, res: Result) -> tuple[str, l
             continue
         md = new
         terms.append(term)
-        res.ops.append({"op": "define", "term": term, "text": text})
+        # The plan's own term, its "(S)" kept: the paper writer quotes the plural from it.
+        res.ops.append({"op": "define", "term": op.term, "text": text})
         res.lines.insert(len(terms) - 1, f'Added the definition of "{term}".')  # the reply leads with them
     return md, terms
 

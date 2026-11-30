@@ -325,15 +325,14 @@ def test_an_add_records_the_texts_markdown_adds_not_the_models_labels(tmp_path: 
 
 
 @pytest.mark.parametrize("term", ["topic", "Topic(s)"])
-def test_a_define_records_the_term_as_markdown_writes_it(tmp_path: Path, term: str) -> None:
-    """FALSIFIER: record the plan's raw term, and the paper writes a "(S)" mark
-    or a case the markdown writer would not."""
-    from jobs.drafting.revise import propounded_define as pdef
-
+def test_a_define_records_the_plans_term_with_its_plural_mark(tmp_path: Path, term: str) -> None:
+    """FALSIFIER: record the term as markdown writes it (term_form strips "(S)"),
+    and the paper writer drops the plural the firm's definition opens with
+    (the $0 replay of 11-30, all 12 define sets)."""
     _f, md, unit = _kit_set(tmp_path)
     res = ps.ask_unit(md, unit, [pp.Op("define", f"define {term}", term=term)], Fixed())
     (d,) = [o for o in res.ops if o["op"] == "define"]
-    assert d["term"] == pdef.term_form(md, term)[0] == term.upper()
+    assert d["term"] == term
 
 
 def test_a_job_started_before_the_switch_keeps_the_markdown_writer(tmp_path: Path, monkeypatch) -> None:
