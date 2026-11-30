@@ -14,6 +14,15 @@ holding; a profile may pin either. The invariants are the fail-closed test:
 When no pair holds, the Unread returned is the one from the pair that got
 furthest (items found, then regions assigned, then numbering, then the
 declaration), since that is the one that names the paper's real problem.
+
+With a ``profile.StyleProfile`` the reader reads with each of the profile's
+detector pairs, keeps one reading by a fixed rule (the first, in the
+profile's order, whose type agrees with its items), and holds that reading to
+the firm's templates (``profile.check``): a departure is
+``Unread(region, block, "profile: ...")``. When only an unpinned detector can
+read the paper, the Unread names the pin ("profile: title detector caps not
+among [bold]"). With no profile the reader behaves exactly as without one. A
+plain dict still pins a detector by name (``{"items": "label"}``).
 """
 
 from __future__ import annotations
@@ -23,6 +32,7 @@ from dataclasses import dataclass
 
 from . import decl, detect, terms, vocab
 from .model import Block, Declaration, Item, Paper, Region, Unread
+from .profile import StyleProfile, check as check_profile
 
 #: How far a read got: an Unread from a later stage names the real problem.
 _FOUND, _ASSIGNED, _NUMBERED, _DECLARED = 1, 2, 3, 4
@@ -37,8 +47,10 @@ class _Failed(Exception):
     unread: Unread
 
 
-def read(blocks: list[Block], profile: dict[str, str] | None = None) -> Paper | Unread:
+def read(blocks: list[Block], profile: StyleProfile | dict[str, str] | None = None) -> Paper | Unread:
     """The paper these blocks are, or why they could not be read."""
+    if isinstance(profile, StyleProfile):
+        return _read_profiled(blocks, profile)
     pins = profile or {}
     title_names = [pins["title"]] if "title" in pins else _by_titles_found(blocks)
     item_names = [pins["items"]] if "items" in pins else list(detect.ITEMS)
@@ -54,6 +66,51 @@ def read(blocks: list[Block], profile: dict[str, str] | None = None) -> Paper | 
         alone = _index_alone(blocks)
         if alone is not None:
             return alone
+    return best.unread if best else Unread("items", None, "no detector to try")
+
+
+def _agrees(paper: Paper) -> bool:
+    """The type the title gave agrees with the items: a response has response
+    headings under its items, a set has none."""
+    return paper.type.startswith("responses_to_") == any(it.response_head for it in paper.items)
+
+
+def _read_profiled(blocks: list[Block], prof: StyleProfile) -> Paper | Unread:
+    """Read with only the profile's detectors, then hold the paper to the
+    profile. Every pinned pair is read, and the reading kept is chosen by a
+    fixed rule that no edit to the body's wording can flip: the first whose
+    type agrees with its items, in the profile's detector order, else the
+    first. Its style departures are reported; another pair is never tried
+    because this one departed."""
+    titles = prof.detectors.get("title") or _by_titles_found(blocks)
+    items = prof.detectors.get("items") or list(detect.ITEMS)
+    readings: list[Paper] = []
+    best: _Failed | None = None
+    for t in titles:
+        for it in items:
+            try:
+                readings.append(_read_with(blocks, t, it))
+            except _Failed as f:
+                if best is None or f.stage > best.stage:
+                    best = f
+    if readings:
+        chosen = next((p for p in readings if _agrees(p)), readings[0])
+        return check_profile(prof, chosen) or chosen
+    return _unread_pinned(blocks, prof, best)
+
+
+def _unread_pinned(blocks: list[Block], prof: StyleProfile, best: _Failed | None) -> Paper | Unread:
+    """No pinned pair read the paper. When an unpinned detector does, the pin
+    is the reason, and the Unread says so rather than citing a later region."""
+    plain = read(blocks)
+    if isinstance(plain, Paper):
+        if plain.type == "index_of_exhibits":
+            return check_profile(prof, plain) or plain
+        for kind in ("title", "items"):
+            pinned = prof.detectors.get(kind) or []
+            got = plain.detectors.get(kind)
+            if pinned and got not in pinned:
+                return Unread(kind, None, f"profile: {kind} detector {got} not among [{', '.join(pinned)}]")
     return best.unread if best else Unread("items", None, "no detector to try")
 
 
