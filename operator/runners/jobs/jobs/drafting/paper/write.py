@@ -15,8 +15,11 @@ the id the reader gave it (``blocks.Block.id``):
   set as ``SetText`` sets them. ``new_id`` names it to later edits.
 * ``Remove(id)``: the paragraph goes.
 
-A table row is never rewritten or removed here (a signature table stays the
-firm's own); an insert may follow one. ``apply`` makes the same edits on the
+A table row is never removed or cloned here (a signature table stays the
+firm's own); an insert may follow one. ``SetText`` on a row (its text the
+cells joined by " | ", as the reader gives it) sets the words of each cell
+that changed, when that cell holds one paragraph of words; the row's cells
+and their layout stay the filed XML. ``apply`` makes the same edits on the
 block list, so an op can re-read its result (``ops.py``) and the writer can
 check the saved file reads back as exactly those blocks.
 
@@ -229,6 +232,16 @@ def _element(body: list[Any], bid: str) -> Any:
     return top
 
 
+def _row_runs(j: int) -> re.Pattern[str]:
+    """The leaves a cell edit of row ``j`` may change: its cell paragraphs' runs."""
+    return re.compile(rf"^tbl/tr\[{j}\]/tc\[\d+\]/p\[\d+\]/(r|hyperlink|ins|del|proofErr)\[\d+\]")
+
+
+def _cell_text(cell: Any) -> str:
+    """A cell's words as the reader joins them into its row's text."""
+    return " ".join("".join(t.text or "" for t in cell.iter(f"{_W}t")).split())
+
+
 def _strip_marks(el: Any) -> Any:
     for mark in list(el.iter(f"{_W}bookmarkStart", f"{_W}bookmarkEnd")):
         mark.getparent().remove(mark)
@@ -257,8 +270,31 @@ class _Writer:
             raise WriteRefused(f"{what} names {bid}, which is not a paragraph")
         return el
 
+    def row(self, e: SetText) -> None:
+        """The cells of row ``e.id`` whose words ``e.text`` changes, each set
+        in its one paragraph of words."""
+        m = _ROW.match(e.id)
+        assert m is not None
+        rows = list(self.el(e.id).iterchildren(f"{_W}tr"))
+        if int(m.group(2)) >= len(rows):
+            raise WriteRefused(f"no block {e.id} in the filed file")
+        cells = [c for c in rows[int(m.group(2))].iter(f"{_W}tc") if _cell_text(c)]
+        new = _norm(e.text).split(" | ")
+        if len(new) != len(cells):
+            raise WriteRefused(f"an edit of table row {e.id} gives {len(new)} cells for its {len(cells)}")
+        for cell, words in zip(cells, new, strict=True):
+            if _cell_text(cell) == words:
+                continue
+            paras = [p for p in cell.iter(f"{_W}p") if "".join(t.text or "" for t in p.iter(f"{_W}t")).strip()]
+            if len(paras) != 1:
+                raise WriteRefused(f"an edit of table row {e.id} names a cell of {len(paras)} paragraphs")
+            set_words(paras[0], words)
+            self.ed.mark(paras[0], _row_runs(int(m.group(2))))
+
     def apply(self, e: PaperEdit) -> None:
-        if isinstance(e, SetText):
+        if isinstance(e, SetText) and _ROW.match(e.id):
+            self.row(e)
+        elif isinstance(e, SetText):
             p = self.paragraph(e.id, "an edit")
             set_words(p, e.text)
             self.ed.mark(p, Allow.RUNS)
