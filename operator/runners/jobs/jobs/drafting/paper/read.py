@@ -99,7 +99,7 @@ def _fail(stage: int, region: str, block: Block | None, why: str) -> _Failed:
 
 def _read_with(blocks: list[Block], title_det: str, item_det: str) -> Paper:
     titles = detect.titles(title_det, blocks)
-    titles.update({i: "notes" for i, b in enumerate(blocks) if detect.plain_title(b) == "notes"})
+    titles.update({i: "notes" for i, b in enumerate(blocks) if detect.notes_title(b)})
     front_titles = [i for i, r in titles.items() if r in vocab.FRONT]
     found = detect.heads(item_det, blocks, max(front_titles, default=-1))
     if not found:
@@ -257,7 +257,12 @@ def _type(blocks: list[Block], title: Region, items: list[Item]) -> str:
         raise _fail(_NUMBERED, "type", b, why)
     base = by_title or next((vocab.LABEL_TYPES[it.label] for it in typed), None)
     if base is None:
-        base = next((vocab.LABEL_TYPES[it.label] for it in items if it.label in vocab.LABEL_TYPES), "unknown")
+        base = next((vocab.LABEL_TYPES[it.label] for it in items if it.label in vocab.LABEL_TYPES), None)
+    if base is None:  # neither the title nor a label names a type: never a read
+        b = next((x for x in blocks if x.id in set(title.ids)), None) or next(
+            x for x in blocks if x.id == items[0].ids[0]
+        )
+        raise _fail(_NUMBERED, "type", b, "type_unknown: neither the title nor any item label names a type")
     response = "RESPONSE" in text or any(it.response_head for it in items)
     return f"responses_to_{base}" if response else base
 

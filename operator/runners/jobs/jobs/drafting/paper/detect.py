@@ -109,3 +109,10 @@ def plain_title(b: Block) -> str | None:
     titles a firm may type as a plain line (notes for the attorney, an exhibit
     index filed alone)."""
     return vocab.title_region(b.text) if _short(b) else None
+
+
+def notes_title(b: Block) -> bool:
+    """A line opening with the notes title, bold or not and at any length: a
+    firm may write the title and a sentence in one paragraph ("Notes for the
+    Attorney - not part of the set, remove this page before service")."""
+    return not b.in_table and vocab.title_region(b.text) == "notes"

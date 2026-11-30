@@ -46,7 +46,14 @@ def _is_limit(text: str, start: int, end: int) -> bool:
 #: The statutory prior-sets statement (CCP 2030.050, 2033.050): "I have
 #: previously propounded a total of N ..., of which M were not form". Its
 #: numbers count earlier sets, never this one.
-_PRIOR = re.compile(r"(?i)\b(?:previously|prior(?:ly)?|earlier|already)\s+(?:been\s+)?(?:propounded|served)\b")
+#: Also a past-tense active statement of a count ("Defendant propounded
+#: forty-nine (49) special interrogatories on Plaintiff"): this set is the one
+#: the declarant IS propounding, so a count someone propounded is another set.
+_PRIOR = re.compile(
+    r"(?i)\b(?:previously|prior(?:ly)?|earlier|already)\s+(?:been\s+)?(?:propounded|served)\b"
+    r"|\b(?:propounded|served)\s+(?:a\s+total\s+of\s+|over\s+|more\s+than\s+)?(?:[a-z]+(?:-[a-z]+)?\s+)?\(?\d{1,3}\)?"
+    r"\s+(?:additional\s+|more\s+)?(?:specially\s+prepared\s+|special\s+|form\s+)?(?:interrogatories|requests)\b"
+)
 _PRIOR_TAIL = re.compile(r"(?i)^\W*(?:of\s+(?:which|these|those|that\s+total))\b")
 _SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z(])")
 _NUMBER = re.compile(r"(?<![\d.])\(?(\d{1,3})\)?(?![\d.]?\d)")
