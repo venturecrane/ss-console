@@ -96,3 +96,6 @@ differences:
   # ---- spend ----
   - path: personas[slug=operator].cron
     why: "only the hourly sign-in check, which never wakes a model; A&P's model-waking cron rows are absent so the twin spends nothing on its own (Captain, 2026-11-10). Every skill is still exercised by the release self-test"
+  # ---- rollout: a switch reaches the twin before the client ----
+  - path: logic_in_code.paper_revise
+    why: 'the paper writer for set revisions (PR #4266) runs here first; the change that turns it on for ashton-price removes this difference'
