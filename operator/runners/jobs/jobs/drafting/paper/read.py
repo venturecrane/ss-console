@@ -218,15 +218,17 @@ def _attachments(blocks: list[Block], starts: list[int], titles: dict[int, str])
 
 def _item(blocks: list[Block], head: detect.Head, end: int) -> Item:
     own = blocks[head.index : end]
-    it = Item(number=head.number, label=head.label, ids=[b.id for b in own])
-    resp = next((k for k, b in enumerate(own) if vocab.RESPONSE.match(b.text)), None)
+    it = Item(number=head.number, label=head.label, ids=[b.id for b in own], sub=head.sub)
+    pattern = vocab.RESPONSE if head.sub is None else vocab.DOTTED_RESPONSE
+    resp = next((k for k, b in enumerate(own) if pattern.match(b.text)), None)
     if resp is None:
         it.request = list(it.ids)
         return it
-    m = vocab.RESPONSE.match(own[resp].text)
+    m = pattern.match(own[resp].text)
     assert m is not None
-    if int(m.group(2)) != head.number:
-        raise _fail(_NUMBERED, "items", own[resp], f"response heading No. {m.group(2)} under item {head.number}")
+    named = str(int(m.group(2))) if head.sub is None else f"{int(m.group(2))}.{int(m.group(3))}"
+    if named != it.key:
+        raise _fail(_NUMBERED, "items", own[resp], f"response heading No. {named} under item {it.key}")
     it.request = [b.id for b in own[:resp]]
     it.response_head = own[resp].id
     rest = own[resp + 1 :]
@@ -256,6 +258,8 @@ def _type(blocks: list[Block], title: Region, items: list[Item]) -> str:
         why = f"type_conflict: the title names {by_title}, item {clash.number} is labelled {clash.label}"
         raise _fail(_NUMBERED, "type", b, why)
     base = by_title or next((vocab.LABEL_TYPES[it.label] for it in typed), None)
+    if base is None and any(it.sub is not None for it in items):
+        base = "form_interrogatories"  # a dotted number is a form interrogatory's
     if base is None:
         base = next((vocab.LABEL_TYPES[it.label] for it in items if it.label in vocab.LABEL_TYPES), None)
     if base is None:  # neither the title nor a label names a type: never a read
@@ -298,6 +302,9 @@ def _check_numbers(paper: Paper, by_id: dict[str, Block], set_no: int | None, pa
     only rise. A repeat or a fall is never read."""
     nums = [it.number for it in paper.items]
     start = nums[0]
+    if any(it.sub is not None for it in paper.items):
+        _check_dotted(paper, by_id)
+        return
     if partial:
         for prev, it in zip(paper.items, paper.items[1:], strict=False):
             if it.number <= prev.number:
@@ -310,6 +317,16 @@ def _check_numbers(paper: Paper, by_id: dict[str, Block], set_no: int | None, pa
         if it.number != prev.number + 1:
             why = "a repeat" if it.number <= prev.number else "a gap"
             raise _fail(_NUMBERED, "items", by_id[it.ids[0]], f"item {it.number} follows item {prev.number}: {why}")
+
+
+def _check_dotted(paper: Paper, by_id: dict[str, Block]) -> None:
+    """A form interrogatory paper answers only the form numbers served, so its
+    numbers may skip; they rise by (section, subpart). A repeat or a fall is
+    never read."""
+    for prev, it in zip(paper.items, paper.items[1:], strict=False):
+        if (it.number, it.sub or 0) <= (prev.number, prev.sub or 0):
+            why = f"item {it.key} follows item {prev.key}: a repeat or a fall"
+            raise _fail(_NUMBERED, "items", by_id[it.ids[0]], why)
 
 
 def _check_declaration(d: Declaration, items: list[Item], by_id: dict[str, Block]) -> None:

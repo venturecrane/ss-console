@@ -25,6 +25,7 @@ the rule the live lane uses, so a disagreement in the shadow comparison
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -43,6 +44,9 @@ _OBJECTS = re.compile(r"(?i)\bobjects?\b|^\W*objections?\b")
 _EXHIBIT = re.compile(r"^\W*(?i:EXHIBIT)\s+([A-Z]{1,2})\b\s*[:.\-–—]?\s*(.*)$")
 #: An index table's first cell naming an exhibit: "A", "EXHIBIT A", "Exhibit AA".
 _EXHIBIT_CELL = re.compile(r"^\W*(?:(?i:EXHIBIT)\s+)?([A-Z]{1,2})\W*$")
+#: Label punctuation left at the front of a request when the label's colon sat
+#: outside the label's run or Word's numbering: ": Produce ...".
+_LEAD_PUNCT = re.compile(r"^[\s:.;,\-–—]+")
 
 
 class NotResponses(ValueError):
@@ -50,11 +54,16 @@ class NotResponses(ValueError):
 
 
 class NotAnswered(ValueError):
-    """Numbers asked for that the paper does not answer."""
+    """Numbers asked for that the paper does not answer, as filed ("4", "2.1")."""
 
-    def __init__(self, numbers: list[int]) -> None:
-        super().__init__(f"the paper does not answer No(s). {', '.join(str(n) for n in numbers)}")
+    def __init__(self, numbers: list[str]) -> None:
+        super().__init__(f"the paper does not answer No(s). {', '.join(numbers)}")
         self.numbers = numbers
+
+
+def order(key: str) -> tuple[int, ...]:
+    """A number as filed in filing order: "2.10" after "2.9", "3" after "2.10"."""
+    return tuple(int(p) for p in key.split(".") if p.isdigit())
 
 
 @dataclass(frozen=True)
@@ -84,6 +93,16 @@ class Response:
     answer_ids: tuple[str, ...]
     #: The answer blocks the reader marked as citing (Bates, an exhibit).
     cite_ids: tuple[str, ...]
+    #: The subpart of a dotted form interrogatory number; None when whole.
+    sub: int | None = None
+    #: The item carries no "RESPONSE TO ... NO. n" heading: its response was
+    #: taken from the blocks after its request, for a later step to flag.
+    heading_missing: bool = False
+
+    @property
+    def key(self) -> str:
+        """The number as filed: "4", or "2.1"."""
+        return str(self.number) if self.sub is None else f"{self.number}.{self.sub}"
 
     @property
     def answered(self) -> bool:
@@ -109,7 +128,15 @@ class Responses:
         return [r.number for r in self.items]
 
     def by_number(self) -> dict[int, Response]:
+        """By whole number; a dotted paper is read with :meth:`by_key`."""
         return {r.number: r for r in self.items}
+
+    @property
+    def keys(self) -> list[str]:
+        return [r.key for r in self.items]
+
+    def by_key(self) -> dict[str, Response]:
+        return {r.key: r for r in self.items}
 
     @property
     def is_index(self) -> bool:
@@ -125,10 +152,10 @@ def of(paper: Paper) -> Responses:
     if not is_response_type(paper.type):
         raise NotResponses(f"a {paper.type} paper holds no responses")
     by_id = {b.id: b for b in paper.blocks}
-    items = tuple(_response(it, by_id) for it in paper.items)
-    if paper.type.startswith(RESPONSE_PREFIX) and any(r.head_id is None for r in items):
-        missing = next(r.number for r in items if r.head_id is None)
-        raise NotResponses(f"item {missing} carries no response heading")
+    responding = paper.type.startswith(RESPONSE_PREFIX)
+    items = tuple(
+        _headless(it, by_id) if responding and it.response_head is None else _response(it, by_id) for it in paper.items
+    )
     title = " ".join(by_id[i].text for i in paper.title.ids if i in by_id)
     amended = paper.type == AMENDED or bool(vocab.PARTIAL.search(vocab.norm(title)))
     return Responses(paper.type, amended, items, index_rows([by_id[i] for i in paper.index.ids if i in by_id]))
@@ -150,22 +177,27 @@ def _texts(ids: list[str], by_id: dict[str, Block]) -> list[str]:
     return [by_id[i].text for i in ids if i in by_id]
 
 
-def _drop_label(text: str) -> str:
-    """A request's words with its label ("SPECIAL INTERROGATORY NO. 3:") off the front."""
-    m = vocab.LABEL.match(text)
-    return text[m.end() :].strip() if m else text.strip()
+def _label_match(text: str) -> re.Match[str] | None:
+    return vocab.LABEL.match(text) or vocab.DOTTED_LABEL.match(text)
+
+
+def drop_label(text: str) -> str:
+    """A request's words with its label ("SPECIAL INTERROGATORY NO. 3:") and
+    any label punctuation left after it (": ") off the front."""
+    m = _label_match(text)
+    return _LEAD_PUNCT.sub("", text[m.end() :] if m else text).strip()
 
 
 def _head_words(block: Block | None) -> str:
     """The words a response heading carries after "RESPONSE TO ... NO. n:"."""
     if block is None:
         return ""
-    m = vocab.RESPONSE.match(block.text)
+    m = vocab.RESPONSE.match(block.text) or vocab.DOTTED_RESPONSE.match(block.text)
     return block.text[m.end() :].lstrip(" :.").strip() if m else ""
 
 
 def _response(it: Item, by_id: dict[str, Block]) -> Response:
-    request = _drop_label(" ".join(_texts(it.request, by_id)))
+    request = drop_label(" ".join(_texts(it.request, by_id)))
     objections, answer = _texts(it.objections, by_id), _texts(it.answer, by_id)
     inline = _head_words(by_id.get(it.response_head or ""))
     if inline and _OBJECTS.search(inline):
@@ -185,7 +217,39 @@ def _response(it: Item, by_id: dict[str, Block]) -> Response:
         objection_ids=tuple(it.objections),
         answer_ids=tuple(it.answer),
         cite_ids=tuple(it.cites),
+        sub=it.sub,
     )
+
+
+def _headless(it: Item, by_id: dict[str, Block]) -> Response:
+    """An item on a response paper with no "RESPONSE TO" heading (a firm's
+    last item, typed without one): its request is the label line, and the
+    next block when the label line holds no words of its own; the blocks after
+    that, up to the next item or the closing, are its response, split as the
+    reader splits one (leading objections, then the answer). ``NotResponses``
+    when nothing follows the request, or when a following block carries an
+    item label, since then the blocks are not one item's response."""
+    own = [by_id[i] for i in it.request if i in by_id]
+    cut = 1 if own and drop_label(own[0].text) else 2
+    rest = own[cut:]
+    if not rest:
+        raise NotResponses(f"item {it.key} carries no response heading and no response after its request")
+    if any(_label_match(b.text) for b in rest):
+        raise NotResponses(f"item {it.key} carries no response heading and another item's label follows it")
+    k = 0
+    while k < len(rest) and _OBJECTS.search(rest[k].text):
+        k += 1
+    head = Item(
+        number=it.number,
+        label=it.label,
+        ids=it.ids,
+        request=[b.id for b in own[:cut]],
+        objections=[b.id for b in rest[:k]],
+        answer=[b.id for b in rest[k:]],
+        cites=[b.id for b in rest[k:] if letters_in(b.text)],
+        sub=it.sub,
+    )
+    return replace(_response(head, by_id), heading_missing=True)
 
 
 # ---- the index of exhibits ---------------------------------------------------------------------
@@ -226,12 +290,14 @@ def index_rows(region: list[Block]) -> tuple[IndexRow, ...]:
 # ---- amended operations ------------------------------------------------------------------------
 
 
-def subset(rs: Responses, numbers: list[int]) -> Responses:
-    """The amended paper's items: only the challenged ``numbers``, in rising
-    order, each as served. ``NotAnswered`` names a challenged number the paper
-    does not answer, so a letter's number is never invented an answer."""
-    by = rs.by_number()
-    want = sorted(set(numbers))
+def subset(rs: Responses, numbers: Iterable[int | str]) -> Responses:
+    """The amended paper's items: only the challenged ``numbers`` (4, "2.1"),
+    in filing order, each as served. ``NotAnswered`` names a challenged number
+    the paper does not answer, so a letter's number is never invented an answer."""
+    by = rs.by_key()
+    want = sorted(
+        {".".join(str(int(p)) if p.isdigit() else p for p in str(n).strip().split(".")) for n in numbers}, key=order
+    )
     missing = [n for n in want if n not in by]
     if missing:
         raise NotAnswered(missing)
@@ -242,13 +308,13 @@ def _same(a: Response, b: Response) -> bool:
     return vocab.norm(a.words) == vocab.norm(b.words)
 
 
-def carry_over(prior: Responses, amended: Responses) -> list[int]:
-    """The numbers of the amended paper whose response is the one served
-    before, word for word (case, spacing and punctuation aside): the items
-    whose old answer carried over. ``NotAnswered`` when the amended paper
-    answers a number the prior paper did not."""
-    before = prior.by_number()
-    missing = [r.number for r in amended.items if r.number not in before]
+def carry_over(prior: Responses, amended: Responses) -> list[str]:
+    """The numbers (as filed) of the amended paper whose response is the one
+    served before, word for word (case, spacing and punctuation aside): the
+    items whose old answer carried over. ``NotAnswered`` when the amended
+    paper answers a number the prior paper did not."""
+    before = prior.by_key()
+    missing = [r.key for r in amended.items if r.key not in before]
     if missing:
         raise NotAnswered(missing)
-    return [r.number for r in amended.items if _same(r, before[r.number])]
+    return [r.key for r in amended.items if _same(r, before[r.key])]

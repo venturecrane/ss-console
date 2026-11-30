@@ -19,28 +19,35 @@ RFP = "REQUEST FOR PRODUCTION"
 
 def _response_file(
     path: Path,
-    answers: dict[int, list[str]],
+    answers: dict[int, list[str]] | dict[str, list[str]],
     title: str = "DEFENDANT'S RESPONSES TO SPECIAL INTERROGATORIES, SET ONE",
     label: str = SROG,
     index: str = "",
     inline: bool = False,
+    headless_last: bool = False,
+    head_label: str | None = None,
 ) -> Path:
     """A response paper: per number the request, a heading, then the given
     paragraphs. ``index``: "" none, "lines" an index in paragraphs before the
     closing (as the drafting lane writes it), "table" an index table after
-    the signature."""
+    the signature. ``headless_last``: the last item's "RESPONSE TO" heading is
+    left out. ``head_label``: the label the response headings carry, when it
+    differs from the request label."""
     doc = Document()
     kit.caption(doc, title, "ONE", responding=True)
     kit.bold(doc, "PRELIMINARY STATEMENT")
     doc.add_paragraph("Responding Party has not completed its investigation of the invented facts.")
+    last = list(answers)[-1]
     for n, paras in answers.items():
         kit.bold(doc, f"{label} NO. {n}:")
         doc.add_paragraph(f"Produce each invented record about topic {n}.")
-        if inline:
-            kit.bold(doc, f"RESPONSE TO {label} NO. {n}: {paras[0]}")
+        if headless_last and n == last:
+            pass
+        elif inline:
+            kit.bold(doc, f"RESPONSE TO {head_label or label} NO. {n}: {paras[0]}")
             paras = paras[1:]
         else:
-            kit.bold(doc, f"RESPONSE TO {label} NO. {n}:")
+            kit.bold(doc, f"RESPONSE TO {head_label or label} NO. {n}:")
         for p in paras:
             doc.add_paragraph(p)
     if index == "lines":
@@ -176,7 +183,7 @@ def test_subset_and_carry_over(tmp_path: Path) -> None:
     assert sub.amended and sub.numbers == [2, 5]
     with pytest.raises(responses.NotAnswered) as e:
         responses.subset(prior, [2, 9])
-    assert e.value.numbers == [9]
+    assert e.value.numbers == ["9"]
     answers = {
         2: [
             "Responding Party objects to this interrogatory as vague and overbroad.",
@@ -185,7 +192,7 @@ def test_subset_and_carry_over(tmp_path: Path) -> None:
         5: ["Responding Party answers further: a new invented answer."],
     }
     amended = _read(_response_file(tmp_path / "a.docx", answers, title=AMENDED_TITLE))
-    assert responses.carry_over(prior, amended) == [2]
+    assert responses.carry_over(prior, amended) == ["2"]
     with pytest.raises(responses.NotAnswered):
         responses.carry_over(amended, prior)
 
@@ -198,6 +205,117 @@ def test_heading_one_off_its_request_is_unread(tmp_path: Path) -> None:
 def test_a_set_holds_no_responses(tmp_path: Path) -> None:
     got = responses.read_docx(kit.set_docx(tmp_path / "s.docx", kit.SetSpec(n=3, declaration=False)))
     assert isinstance(got, Unread) and got.region == "type"
+
+
+# ---- form interrogatory responses: dotted numbers ----------------------------------------------
+
+FROG_TITLE = "PLAINTIFF'S RESPONSES TO FORM INTERROGATORIES, SET ONE"
+FROG = "FORM INTERROGATORY"
+
+
+def _frog_answers(*keys: str) -> dict[str, list[str]]:
+    return {k: [f"Invented answer for form {k}."] for k in keys}
+
+
+def test_form_responses_read_dotted_numbers_with_gaps(tmp_path: Path) -> None:
+    rs = _read(_response_file(tmp_path / "f.docx", _frog_answers("1.1", "2.1", "2.5", "2.10", "4.1"), FROG_TITLE, FROG))
+    assert rs.type == "responses_to_form_interrogatories"
+    assert rs.keys == ["1.1", "2.1", "2.5", "2.10", "4.1"]
+    assert rs.items[1].number == 2 and rs.items[1].sub == 1
+    assert rs.items[3].request == "Produce each invented record about topic 2.10."
+    assert rs.items[3].answer == ("Invented answer for form 2.10.",)
+    assert responses.subset(rs, ["4.1", "2.1"]).keys == ["2.1", "4.1"]
+
+
+def test_bare_interrogatory_dotted_under_a_form_title(tmp_path: Path) -> None:
+    path = _response_file(tmp_path / "f.docx", _frog_answers("1.1", "3.2"), FROG_TITLE, "INTERROGATORY")
+    rs = _read(path)
+    assert rs.type == "responses_to_form_interrogatories" and rs.keys == ["1.1", "3.2"]
+    assert responses_rehearse.compare(path).agrees
+
+
+def test_form_label_names_the_type_without_a_title(tmp_path: Path) -> None:
+    rs = _read(_response_file(tmp_path / "f.docx", _frog_answers("1.1"), "PLAINTIFF'S RESPONSES, SET ONE", FROG))
+    assert rs.type == "responses_to_form_interrogatories"
+
+
+@pytest.mark.parametrize(("keys", "why"), [(("2.5", "2.1"), "a repeat or a fall"), (("2.1", "2.1"), "a repeat")])
+def test_form_numbers_that_fall_or_repeat_are_unread(tmp_path: Path, keys: tuple[str, str], why: str) -> None:
+    doc = Document()
+    kit.caption(doc, FROG_TITLE, "ONE", responding=True)
+    for k in keys:
+        kit.bold(doc, f"{FROG} NO. {k}:")
+        doc.add_paragraph("Invented request.")
+        kit.bold(doc, f"RESPONSE TO {FROG} NO. {k}:")
+        doc.add_paragraph("Invented answer.")
+    doc.save(str(tmp_path / "f.docx"))
+    got = responses.read_docx(tmp_path / "f.docx")
+    assert isinstance(got, Unread) and why in got.why
+
+
+def test_form_heading_naming_another_subpart_is_unread(tmp_path: Path) -> None:
+    doc = Document()
+    kit.caption(doc, FROG_TITLE, "ONE", responding=True)
+    kit.bold(doc, f"{FROG} NO. 2.1:")
+    doc.add_paragraph("Invented request.")
+    kit.bold(doc, f"RESPONSE TO {FROG} NO. 2.2:")
+    doc.add_paragraph("Invented answer.")
+    doc.save(str(tmp_path / "f.docx"))
+    got = responses.read_docx(tmp_path / "f.docx")
+    assert isinstance(got, Unread) and "response heading No. 2.2 under item 2.1" in got.why
+
+
+def test_a_dotted_reference_in_a_whole_numbered_paper_changes_nothing(tmp_path: Path) -> None:
+    answers = {1: ["Form Interrogatory No. 2.1 asks the same; invented answer."], 2: ["Invented answer two."]}
+    rs = _read(_response_file(tmp_path / "r.docx", answers))
+    assert rs.type == "responses_to_special_interrogatories" and rs.keys == ["1", "2"]
+
+
+def test_form_label_on_special_whole_numbers_is_still_a_type_conflict(tmp_path: Path) -> None:
+    got = responses.read_docx(_response_file(tmp_path / "r.docx", _frog_answers("1.1"), title=FROG_TITLE, label=SROG))
+    assert isinstance(got, Unread) and "type_conflict" in got.why
+
+
+# ---- the request text and the missing heading --------------------------------------------------
+
+
+def test_request_text_drops_the_colon_left_outside_the_label(tmp_path: Path) -> None:
+    """The label in Word's numbering, its colon typed in the paragraph."""
+    doc = Document()
+    kit.caption(doc, "DEFENDANT'S RESPONSES TO SPECIAL INTERROGATORIES, SET ONE", "ONE", responding=True)
+    nid = kit.add_numbering(doc, f"{SROG} NO. %1")
+    for n in (1, 2):
+        kit.number(doc.add_paragraph(f": Produce each invented record about topic {n}."), nid)
+        kit.bold(doc, f"RESPONSE TO {SROG} NO. {n}:")
+        doc.add_paragraph(f"Invented answer {n}.")
+    doc.save(str(tmp_path / "r.docx"))
+    rs = _read(tmp_path / "r.docx")
+    assert [r.request for r in rs.items] == [
+        "Produce each invented record about topic 1.",
+        "Produce each invented record about topic 2.",
+    ]
+    assert responses.drop_label("SPECIAL INTERROGATORY NO. 3 : Invented.") == "Invented."
+
+
+def test_last_item_without_its_response_heading(tmp_path: Path) -> None:
+    answers = {
+        2: ["Invented answer two."],
+        5: [OBJ, "Without waiving these objections, Responding Party will produce Exhibit A."],
+    }
+    rs = _read(_response_file(tmp_path / "a.docx", answers, title=AMENDED_TITLE, headless_last=True))
+    two, five = rs.items
+    assert not two.heading_missing and five.heading_missing and five.head_id is None
+    assert five.request == "Produce each invented record about topic 5."
+    assert five.objections == (OBJ,)
+    assert five.answer == ("Without waiving these objections, Responding Party will produce Exhibit A.",)
+    assert five.cites == ("A",) and len(five.cite_ids) == 1
+
+
+def test_last_item_without_heading_or_response_stays_unread(tmp_path: Path) -> None:
+    got = responses.read_docx(
+        _response_file(tmp_path / "a.docx", {2: ["Invented answer two."], 5: []}, AMENDED_TITLE, headless_last=True)
+    )
+    assert isinstance(got, Unread) and "no response after its request" in got.why
 
 
 # ---- the shadow comparison ---------------------------------------------------------------------

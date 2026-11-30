@@ -52,9 +52,7 @@ def _key(text: str) -> str:
 
 
 def _old_request(doc: old_mod.Document, r: old_mod.Response) -> str:
-    text = old_mod.plain(doc.request_of(r))
-    m = vocab.LABEL.match(text)
-    return text[m.end() :] if m else text
+    return new_mod.drop_label(old_mod.plain(doc.request_of(r)))
 
 
 def _old_words(doc: old_mod.Document, r: old_mod.Response) -> str:
@@ -72,8 +70,8 @@ def _numbers(field_name: str, old: list[str], new: list[str]) -> list[str]:
 
 
 def _compare_items(doc: old_mod.Document, rs: new_mod.Responses) -> list[str]:
-    out = _numbers("item numbers", doc.numbers, [str(n) for n in rs.numbers])
-    new_by = {str(r.number): r for r in rs.items}
+    out = _numbers("item numbers", doc.numbers, rs.keys)
+    new_by = rs.by_key()
     for r in doc.responses:
         n = new_by.get(r.number)
         if n is None:
@@ -116,8 +114,8 @@ def _compare_rfp(md: str, rs: new_mod.Responses) -> list[str]:
 def _compare_amended(md: str, set_type: str, rs: new_mod.Responses) -> list[str]:
     """``amended.our_responses``: the amended lane's numbers and response presence."""
     got = amended_mod.our_responses(md, set_type)
-    out = _numbers("item numbers (amended)", list(got), [str(n) for n in rs.numbers])
-    by = {str(r.number): r for r in rs.items}
+    out = _numbers("item numbers (amended)", list(got), rs.keys)
+    by = rs.by_key()
     for n, words in got.items():
         if n in by and bool(words) != by[n].answered:
             out.append(f"item {n}: answer presence (amended)")
