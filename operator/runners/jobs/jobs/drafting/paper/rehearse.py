@@ -1,6 +1,6 @@
 """$0 rehearsal of the paper reader on a folder of filed Word files.
 
-    python -m jobs.drafting.paper.rehearse <dir-of-docx> [--key <answer-key.json>]
+    python -m jobs.drafting.paper.rehearse <dir-of-docx> [--key <answer-key.json>] [--profile <profile.json>]
 
 Reads every .docx in the folder and prints, per file, the type guess, the
 item count, whether numbering holds, the defined terms, the declaration's
@@ -11,7 +11,9 @@ answer's text. With ``--key`` it compares each file against an answer key:
     {"<file name>": {"items": 40, "terms": ["YOU", "INCIDENT"],
                      "declaration": {"counts": [40, 40, 40], "lists": {"A": [1, 2], "": [1, 40]}}}}
 
-(a list under no reason letter is keyed ""). Exit 0 when every file reads and
+(a list under no reason letter is keyed ""). With ``--profile`` each file is
+read under the firm's style profile (``learn.py``), so a paper that departs
+from the firm's measured style prints as UNREAD with the field. Exit 0 when every file reads and
 matches its key, 1 otherwise. No model call, no network, no seat.
 """
 
@@ -25,6 +27,7 @@ from typing import Any
 
 from . import blocks as blocks_mod, read as read_mod
 from .model import Paper, Unread
+from .profile import StyleProfile
 
 
 def _lists(d: Any) -> dict[str, list[int]]:
@@ -84,14 +87,14 @@ def _line(name: str, got: dict[str, Any]) -> str:
     )
 
 
-def rehearse(folder: Path, key: dict[str, Any] | None) -> int:
+def rehearse(folder: Path, key: dict[str, Any] | None, profile: StyleProfile | None = None) -> int:
     files = sorted(folder.glob("*.docx"))
     if not files:
         print(f"no .docx files in {folder}")
         return 1
     bad = 0
     for f in files:
-        got = read_mod.read(blocks_mod.read_docx(f))
+        got = read_mod.read(blocks_mod.read_docx(f), profile)
         if isinstance(got, Unread):
             print(f"{f.name}: UNREAD region={got.region} block={got.block_id} why={got.why}")
             bad += 1
@@ -110,9 +113,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m jobs.drafting.paper.rehearse")
     ap.add_argument("folder", type=Path)
     ap.add_argument("--key", type=Path)
+    ap.add_argument("--profile", type=Path)
     a = ap.parse_args(argv)
     key = json.loads(a.key.read_text(encoding="utf-8")) if a.key else None
-    return rehearse(a.folder, key)
+    profile = StyleProfile.load(a.profile) if a.profile else None
+    return rehearse(a.folder, key, profile)
 
 
 if __name__ == "__main__":
