@@ -49,7 +49,12 @@ already in the job directory, the finder does nothing.
   interrogatories), else the job's caption record, else the read's value
   marked for SMD to confirm. Sets served with it that name different parties,
   or one the caption record does not name, stop `served_ambiguous`, as does
-  anything else no source settles.
+  anything else no source settles. One exception: a form whose checks no read
+  can count (the pixel read cannot read them and the read gave no count) is
+  held for SMD, marked `smd` with no `request_count`, and the job drafts the
+  other sets; the reply lists the form set as being prepared by us, SMD is
+  paged `served_owed`, and `found-report.json` gives the reason under
+  `held_for_smd`. Only a job with no other set to draft still stops.
 - **Narrows to the request**: "responses to the special interrogatories"
   plans only those; otherwise every unanswered set. Only a sentence that asks
   for responses to be drafted narrows; a kind named in passing, or in a
@@ -83,9 +88,13 @@ Form sets are SMD's until the lead turns on the one switch,
 (off). With it on, the finder marks a found form set `operator`, and the same
 `find` stage reads its checked boxes three ways (two model reads and the
 pixel read, `forms/read_stage.py`), writing `form`, `form_revision` and
-`checked` into `served.json` and every read into `form-read.json`. Each stop
-below is a failed job before the transcription is paid, resumable; the
-attorney hears nothing more.
+`checked` into `served.json` and every read into `form-read.json`. When the
+read of a form set stops `form_incomplete` or `form_unconfirmed` and the job
+has another set to draft, the form set is held for SMD instead (marked `smd`
+in `served.json`, its reads in `form-read.json`) and the job drafts the rest;
+the reply lists it as being prepared by us. Otherwise each stop below is a
+failed job before the transcription is paid, resumable; the attorney hears
+nothing more.
 
 | Code               | What it means                                                                                       | What staff do                                                                        |
 | ------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |

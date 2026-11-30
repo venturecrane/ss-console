@@ -196,8 +196,10 @@ def read_found(
     that names its matter document (``source``) but no ``checked`` yet is read
     by ``read_served_form``, so ``served.json`` carries ``form``,
     ``form_revision`` and ``checked`` before the plan. Off (``by_operator``
-    False): nothing is read and nothing is spent; a form set stays SMD's.
-    Returns the indexes read, in order."""
+    False): nothing is read and nothing is spent; a form set stays SMD's. A
+    form set whose read stops (``form_incomplete`` / ``form_unconfirmed``) is
+    held for SMD (``_hold``) when the job has another set to draft; only a job
+    with none left stops. Returns the indexes read, in order."""
     p = Path(job_dir) / SERVED
     if not by_operator or not p.is_file():
         return []
@@ -209,6 +211,33 @@ def read_found(
         pdf = paths.get(str(s["source"]))
         if pdf is None or not pdf.is_file():
             raise _stop(job_dir, {"set": i}, "form_incomplete", f"the served form's file {s['source']} is not on disk")
-        read_served_form(pdf, job_dir, i, doorway, model, log=log)
+        try:
+            read_served_form(pdf, job_dir, i, doorway, model, log=log)
+        except DraftingFailed as exc:
+            if not _others_drafted(sets, i):
+                raise
+            _hold(job_dir, i)
+            log(f"  form read: set {i + 1} held for SMD, the job drafts the other sets ({exc})")
+            continue
         done.append(i)
     return done
+
+
+def _others_drafted(sets: list[Any], i: int) -> bool:
+    """Whether the job has a set besides ``i`` the Operator drafts that needs no
+    box read still to come: a text set, or a form set whose boxes are read."""
+    return any(
+        isinstance(s, dict) and s.get("drafted_by") == "operator" and not s.get("prior_draft")
+        and not _unread_operator_form(s)
+        for j, s in enumerate(sets) if j != i
+    )  # fmt: skip
+
+
+def _hold(job_dir: Path, index: int) -> None:
+    """A served form set no read could confirm is SMD's (``drafted_by`` smd): the
+    job drafts the other sets and the reply lists this one as being prepared by
+    us; ``form-read.json`` keeps every read and the reason (2026-11-30: one
+    unreadable form set must not stop a job before any draft)."""
+    raw = json.loads((Path(job_dir) / SERVED).read_text(encoding="utf-8"))
+    raw["sets"][index]["drafted_by"] = "smd"
+    _write(Path(job_dir) / SERVED, raw)

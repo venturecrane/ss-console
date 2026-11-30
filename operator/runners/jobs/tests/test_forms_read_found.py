@@ -62,6 +62,42 @@ def test_a_missing_file_stops_form_incomplete(tmp_path: Path, monkeypatch: pytes
         read_stage.read_found(data, tmp_path, None, "m", by_operator=True, log=print)
 
 
+def _unconfirmed(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The box read of a drawn-check form no read can confirm (2026-11-30, invented values)."""
+    calls: list[int] = []
+
+    def read(pdf: Any, jd: Any, i: int, door: Any, model: Any, **kw: Any) -> None:
+        calls.append(i)
+        raise DraftingFailed("form_unconfirmed: the pixel read could not register form page(s) 1, 2")
+
+    monkeypatch.setattr(read_stage, "read_served_form", read)
+    return calls
+
+
+def test_a_form_no_read_confirms_is_held_for_smd_and_the_text_sets_still_draft(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data, _ = _job(tmp_path, "operator")
+    calls = _unconfirmed(monkeypatch)
+    assert read_stage.read_found(data, tmp_path, None, "m", by_operator=True, log=print) == [] and calls == [1]
+    sets = json.loads((tmp_path / "served.json").read_text())["sets"]
+    assert [s["drafted_by"] for s in sets] == ["operator", "smd"]  # the reply lists it as being prepared by us
+
+
+def test_a_form_no_read_confirms_with_nothing_else_to_draft_still_stops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A guard, not a change: a job whose only Operator set is the form has nothing else to draft."""
+    data, _ = _job(tmp_path, "operator")
+    raw = json.loads((tmp_path / "served.json").read_text())
+    raw["sets"][0]["drafted_by"] = "smd"
+    (tmp_path / "served.json").write_text(json.dumps(raw))
+    _unconfirmed(monkeypatch)
+    with pytest.raises(DraftingFailed, match="^form_unconfirmed: "):
+        read_stage.read_found(data, tmp_path, None, "m", by_operator=True, log=print)
+    assert json.loads((tmp_path / "served.json").read_text())["sets"][1]["drafted_by"] == "operator"
+
+
 def test_one_revision_printed_with_two_spaces_on_one_page_is_still_one_revision() -> None:
     """L5 (2026-11-20 replay): the dedupe ran before whitespace was collapsed, so every real form
     read as two revisions and stopped form_unconfirmed."""
