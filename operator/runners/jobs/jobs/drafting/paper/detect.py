@@ -41,6 +41,8 @@ class Head:
     index: int
     number: int
     label: str
+    #: The subpart of a dotted number ("2.1": number 2, sub 1); None when whole.
+    sub: int | None = None
 
 
 def _by_label(blocks: list[Block]) -> list[Head]:
@@ -49,6 +51,17 @@ def _by_label(blocks: list[Block]) -> list[Head]:
         m = None if b.in_table or b.in_textbox else vocab.LABEL.match(b.text)
         if m:
             out.append(Head(i, int(m.group(2)), vocab.label_word(m.group(1))))
+    return out or _by_dotted_label(blocks)
+
+
+def _by_dotted_label(blocks: list[Block]) -> list[Head]:
+    """A form interrogatory paper's dotted labels, looked for only when the
+    paper has no whole-number label at all."""
+    out = []
+    for i, b in enumerate(blocks):
+        m = None if b.in_table or b.in_textbox else vocab.DOTTED_LABEL.match(b.text)
+        if m:
+            out.append(Head(i, int(m.group(2)), vocab.label_word(m.group(1)), int(m.group(3))))
     return out
 
 
