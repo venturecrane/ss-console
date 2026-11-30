@@ -48,16 +48,18 @@ from typing import Any, Protocol, Sequence
 
 from .. import render, set_items
 from ..counts import STATUTORY_LIMIT
+from ..paper import catalog
 from .propounded_define import capitalize, declaration_span, define, definition_ok, term_ok
 from .propounded_numbers import DEFAULT_ADD, add_count, crosses, cut_drop, parse_number
 from .set_units import named_set_types
 
 #: The set types this revision edits: the ones whose requests carry numbered labels.
 VARIANTS = tuple(set_items.WORDS)
-#: The types section 2030.030 / 2033.030 limits to 35 without a declaration.
-LIMITED = frozenset({"special_interrogatories", "requests_for_admission"})
-#: The types requests are added to (the approved design: special interrogatories).
-ADD_TYPES = frozenset({"special_interrogatories"})
+#: The types section 2030.030 / 2033.030 limits to 35 without a declaration,
+#: and the types requests are added to (special interrogatories): the PI
+#: catalog's (``paper/catalog.py``), their one home.
+LIMITED = catalog.LIMITED
+ADD_TYPES = catalog.ADDABLE
 #: Requests added when the email names no number.
 OPS = ("define", "add", "cut")
 #: Every set type a filed unit may be (``drafting/job.py``); form interrogatories are a form, never edited here.
