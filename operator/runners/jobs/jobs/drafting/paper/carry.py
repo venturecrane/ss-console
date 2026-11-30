@@ -79,8 +79,8 @@ def _cased(like: str, words: str) -> str:
 
 _EDIT = tuple[int, int, str]
 #: The set's noun or its short form after a count on the notes page: "68
-#: interrogatories", "these 68 special interrogatories", "12 requests for admission".
-_NOUN = r"\s+(?:[A-Za-z]+\s+){0,2}?(?:interrogator(?:y|ies)|requests?|admissions?)\b"
+#: interrogatories", "these 68 special interrogatories", "12 requests for admission", "68 items".
+_NOUN = r"\s+(?:[A-Za-z]+\s+){0,2}?(?:interrogator(?:y|ies)|requests?|admissions?|items?)\b"
 
 
 def lists(text: str) -> list[re.Match[str]]:

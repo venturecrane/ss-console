@@ -469,11 +469,12 @@ def _at(ctx: _Ctx, defs: list[Definition], term: str) -> int:
     """Where a new definition goes: before the first definition that uses
     the term (defined before its first use), else in alphabetical place when
     the definitions are alphabetical, else last. A further sense that uses it
-    puts it before that term's first sense, keeping the senses together."""
+    gets it directly before that sense, as the firm's hand versions place it
+    (DOCUMENT between IDENTIFY and IDENTIFY's document sense)."""
     uses = sets._term_pattern(pdef.base(term))
     for k, d in enumerate(defs):
         if uses.search(_OPENING.sub("", " ".join(ctx.by_id[i].text for i in _own_ids(ctx, d)), count=1)):
-            return next(j for j, e in enumerate(defs) if pdef.base(e.term) == pdef.base(d.term))
+            return k
     keys = [pdef.base(d.term).replace("(", "").casefold() for d in defs]
     if keys != sorted(keys):
         return len(defs)
