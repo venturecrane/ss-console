@@ -21,7 +21,7 @@ from .model import Block, Definition
 _PAIRS = {'"': '"”', "“": '”"', "'": "'’", "‘": "’'"}
 _SINGLE = "'’"
 _LEAD = re.compile(r"^[^\w\"“'‘]*(?:(\d+)[.)]\s*)?")
-_OR = re.compile(r"^\s*,?\s*(?:or|and/or|and)\s+")
+_OR = re.compile(r"^\s*,?\s*(or|and/or|and)\s+")
 _PAREN_PLURAL = re.compile(r"^(.*?)\((E?S)\)$", re.IGNORECASE)
 _MAX_TERM = 80
 
@@ -75,6 +75,7 @@ def term_of(b: Block) -> Definition | None:
     punct_inside = raw[-1:] in ",.;:"
     term = raw.rstrip(",.;:").strip()
     paren = _PAREN_PLURAL.match(term)
+    joined = ""
     if paren:
         term = paren.group(1).strip()
         plural: str | None = term + paren.group(2)
@@ -82,6 +83,8 @@ def term_of(b: Block) -> Definition | None:
     else:
         plural = _plural_after(b.text[past:])
         form = "or" if plural else "none"
+        join = _OR.match(b.text[past:])
+        joined = join.group(1) if plural and join else ""
     return Definition(
         term=term,
         plural=plural,
@@ -90,6 +93,7 @@ def term_of(b: Block) -> Definition | None:
         punct_inside=punct_inside,
         quote="“”" if opener in "“‘" else '"',
         plural_form=form,
+        plural_join=joined,
         punct=_punct(punct_inside, b.text[past : past + 1]),
     )
 

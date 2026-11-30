@@ -39,6 +39,8 @@ class Layout:
     declaration: bool = True
     #: A paragraph of the set's own after its last request (a production set's time and place).
     trailer: bool = False
+    #: A notes page for the attorney after the declaration.
+    notes: bool = False
 
 
 def _defs(doc, lay: Layout) -> None:
@@ -48,6 +50,15 @@ def _defs(doc, lay: Layout) -> None:
         doc.add_paragraph("“INCIDENT,” means the invented collision involving the vehicle on the invented road.")
         doc.add_paragraph("“VEHICLE” or “VEHICLES,” means any invented car.")
         doc.add_paragraph("“YOU,” means Defendant RIVER CO.")
+    elif lay.defs == "and":  # the plural joined by "and": "X" and "XS" mean
+        doc.add_paragraph("“INCIDENT,” means the invented collision.")
+        doc.add_paragraph("“VEHICLE” and “VEHICLES,” mean any invented car.")
+        doc.add_paragraph("“YOU,” means Defendant RIVER CO.")
+    elif lay.defs == "mixed":  # one definition with the comma inside, the rest outside
+        doc.add_paragraph("“IDENTIFY,” when used in reference to a person, means to state the invented name.")
+        doc.add_paragraph("“INCIDENT”, means the invented collision.")
+        doc.add_paragraph("“VEHICLE”, means any invented car.")
+        doc.add_paragraph("“YOU”, means Defendant RIVER CO.")
     else:
         doc.add_paragraph('1. "INCIDENT", means the invented collision involving the witness.')
         doc.add_paragraph('2. "PERSON(S)", means any invented person.')
@@ -107,6 +118,10 @@ def firm_set(path: Path, lay: Layout | None = None) -> Path:
     kit.closing(doc, kit.SetSpec(signature=lay.signature))
     if lay.declaration:
         _declaration(doc, lay)
+    if lay.notes:
+        kit.bold(doc, "NOTES FOR THE ATTORNEY")
+        doc.add_paragraph(f"These {lay.n} special interrogatories follow the invented outline.")
+        doc.add_paragraph(f"Nos. {lay.n - 1} and {lay.n} ask about the invented damages; No. 3 is the invented fault.")
     doc.save(str(path))
     return path
 
@@ -185,9 +200,9 @@ def test_write_refuses_a_block_that_is_not_there(tmp_path: Path) -> None:
 def test_reason_unnumbered_definitions_under_a_bold_title(tmp_path: Path) -> None:
     src = firm_set(tmp_path / "s.docx")
     paper = _read(src)
-    rev = ops.define(paper, "ROAD", '"ROAD" means the invented highway.')
+    rev = ops.define(paper, "LANE", '"LANE" means the invented highway.')
     back = _written(tmp_path, src, paper, rev)
-    assert [d.term for d in back.definitions] == ["INCIDENT", "ROAD", "VEHICLE", "YOU"]
+    assert [d.term for d in back.definitions] == ["INCIDENT", "LANE", "VEHICLE", "YOU"]
     assert all(d.number is None for d in back.definitions)
     assert _texts(back, back.definitions_region.ids)[0] == "DEFINITIONS"
 
@@ -261,8 +276,8 @@ def test_reason_capitals_inside_definitions(tmp_path: Path) -> None:
     src = firm_set(tmp_path / "s.docx", Layout(defs="numbered"))
     paper = _read(src)
     back = _written(tmp_path, src, paper, ops.define(paper, "WITNESS", "means any invented person who saw it."))
-    assert _def_text(back, "INCIDENT") == '1. "INCIDENT", means the invented collision involving the WITNESS.'
-    assert _def_text(back, "WITNESS") == '3. "WITNESS", means any invented person who saw it.'
+    assert _def_text(back, "WITNESS") == '1. "WITNESS", means any invented person who saw it.'
+    assert _def_text(back, "INCIDENT") == '2. "INCIDENT", means the invented collision involving the WITNESS.'
     assert _def_text(back, "YOU") == '4. "YOU", means Defendant RIVER CO.'
     assert [d.number for d in back.definitions] == [1, 2, 3, 4]
 
@@ -289,8 +304,81 @@ def test_profile_plural_form_wins_over_the_default(tmp_path: Path) -> None:
     prof = _profile(tmp_path, Layout(defs="numbered"))
     src = firm_set(tmp_path / "s.docx", Layout(n=40, defs="numbered"))
     paper = _read(src, prof)
-    back = _written(tmp_path, src, paper, ops.define(paper, "WITNESS(ES)", "means any invented person.", prof))
-    assert _def_text(back, "WITNESS") == '3. "WITNESS(ES)", means any invented person.'
+    back = _written(tmp_path, src, paper, ops.define(paper, "VEHICLE(S)", "means any invented car.", prof))
+    assert _def_text(back, "VEHICLE") == '3. "VEHICLE(S)", means any invented car.'
+
+
+def test_a_filed_set_is_held_to_its_own_layout_not_the_firms(tmp_path: Path) -> None:
+    """The firm's template ranges its lists; this filed set writes them out.
+    Filing approved the set's own layout, so a grown list stays written out."""
+    prof = _profile(tmp_path, Layout(lists="ranges"))
+    src = firm_set(tmp_path / "s.docx", Layout(n=40))
+    paper = _read(src)
+    back = _written(tmp_path, src, paper, ops.follow_up(paper, 2, "State the invented witness's name.", prof))
+    assert "(A) The complexity of the invented issues: Nos. 1, 2, 3, 4." in _decl(back)
+
+
+def test_a_filed_set_outside_every_firm_template_still_revises(tmp_path: Path) -> None:
+    """Curly quotes and a signature table fit no template of a firm that numbers
+    its definitions in straight quotes; the set revises, in its own layout."""
+    prof = _profile(tmp_path, Layout(defs="numbered", signature="lines"))
+    pf, opsf, out = tmp_path / "p.json", tmp_path / "ops.json", tmp_path / "o.docx"
+    prof.save(pf)
+    src = firm_set(tmp_path / "s.docx")
+    assert not isinstance(read.read(blocks.read_docx(src), prof), Paper)  # the firm's style check refuses it
+    opsf.write_text(json.dumps([{"op": "define", "term": "LANE", "text": "means the invented highway."}]))
+    assert revise_rehearse.main(["--doc", str(src), "--ops", str(opsf), "--profile", str(pf), "--out", str(out)]) == 0
+    assert _def_text(_read(out), "LANE") == "“LANE,” means the invented highway."
+
+
+# ---- where a new definition goes, and its opening --------------------------------------------------------
+def test_a_new_definition_goes_before_the_first_definition_that_uses_it(tmp_path: Path) -> None:
+    src = firm_set(tmp_path / "s.docx")
+    paper = _read(src)
+    back = _written(tmp_path, src, paper, ops.define(paper, "ROAD", "means the invented highway."))
+    assert [d.term for d in back.definitions] == ["ROAD", "INCIDENT", "VEHICLE", "YOU"]
+    assert "on the invented ROAD." in _def_text(back, "INCIDENT")
+
+
+def test_a_plural_joined_by_and_follows_the_sets_join(tmp_path: Path) -> None:
+    src = firm_set(tmp_path / "s.docx", Layout(defs="and"))
+    paper = _read(src)
+    assert next(d for d in paper.definitions if d.term == "VEHICLE").plural_join == "and"
+    back = _written(tmp_path, src, paper, ops.define(paper, "WITNESS(ES)", "means any invented person."))
+    assert _def_text(back, "WITNESS") == "“WITNESS” and “WITNESSES,” means any invented person."
+
+
+def test_comma_placement_is_the_sets_majority_not_its_first(tmp_path: Path) -> None:
+    src = firm_set(tmp_path / "s.docx", Layout(defs="mixed"))
+    paper = _read(src)
+    back = _written(tmp_path, src, paper, ops.define(paper, "HOME", "means the invented house."))
+    assert [d.term for d in back.definitions][0] == "HOME"
+    assert _def_text(back, "HOME") == "“HOME”, means the invented house."
+
+
+def test_a_second_sense_of_a_defined_term_follows_its_definition(tmp_path: Path) -> None:
+    src = firm_set(tmp_path / "s.docx", Layout(defs="mixed"))
+    paper = _read(src)
+    text = "IDENTIFY, when used in reference to a DOCUMENT, means to state its invented date."
+    rev = ops.run(paper, [{"op": "define", "term": "IDENTIFY", "text": text, "sense": True}])
+    back = _written(tmp_path, src, paper, rev)
+    by = {b.id: b.text for b in back.blocks}
+    region = [by[i] for i in back.definitions_region.ids]
+    at = next(k for k, t in enumerate(region) if t.startswith("“IDENTIFY,” when used in reference to a person"))
+    assert region[at + 1] == "“IDENTIFY”, when used in reference to a DOCUMENT, means to state its invented date."
+    assert rev.said == ['added a sense of "IDENTIFY"']
+
+
+# ---- the notes page for the attorney ---------------------------------------------------------------------------
+def test_the_notes_page_follows_the_new_numbering_and_its_sentences_stay(tmp_path: Path) -> None:
+    src = firm_set(tmp_path / "s.docx", Layout(notes=True))
+    paper = _read(src)
+    rev = ops.cut(paper, [6])
+    back = _written(tmp_path, src, paper, rev)
+    notes = _texts(back, back.notes.ids)
+    assert "These 5 special interrogatories follow the invented outline." in notes
+    assert "No. 5 asks about the invented damages; No. 3 is the invented fault." in notes
+    assert any("sentences were not changed" in s for s in rev.said)
 
 
 # ---- the other ops and the holds ------------------------------------------------------------------------------

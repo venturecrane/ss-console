@@ -140,6 +140,7 @@ def test_learned_profile_has_the_firms_measured_values(tmp_path: Path) -> None:
         "term_quote.mark": ["curly"],
         "term_quote.punct": ["inside", "none"],
         "plural_form": ["none", "or"],
+        "plural_join": ["or"],
         "declaration.count_mentions": [4],
         "declaration.reason_lists": ["lettered"],
         "declaration.list_style": ["written"],
