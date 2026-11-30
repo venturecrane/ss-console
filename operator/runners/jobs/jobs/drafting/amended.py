@@ -161,7 +161,7 @@ def _row(rec: dict[str, Any], set_type: str, set_number: int) -> dict[str, Any]:
 
 
 def served_numbers(s: ServedSet) -> tuple[str, ...]:
-    return tuple(s.checked) if s.checked else tuple(str(n) for n in range(1, s.request_count + 1))
+    return tuple(s.checked) if s.checked else tuple(str(n) for n in range(1, (s.request_count or 0) + 1))
 
 
 # ---- the challenge stage (inside the find stage, before the plan) --------------------------

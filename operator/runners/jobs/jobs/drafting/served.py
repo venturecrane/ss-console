@@ -21,7 +21,9 @@ in the job directory, and nothing else (no paper reader, no breakdown)::
                                                   the matter (never drafted again)
     ]}
 
-Closed keys at both levels. The endings, each before anything is paid (the
+Closed keys at both levels. One set may leave ``request_count`` out: a form
+set the finder found and held for SMD because no read could count its drawn
+checks (``held``); the job drafts the other sets and the reply lists it. The endings, each before anything is paid (the
 check runs just after preflight, ``run._walk``), each a FAILED job: the firm
 hears only the acknowledgment it already had, SMD is paged, and the job is
 resumable once SMD writes or fixes the file (the broker's
@@ -139,7 +141,17 @@ KEYS = (
     "prior_job",
     *served_form.FORM_KEYS,
 )
-_REQUIRED = ("set_type", "set_number", "propounding_party", "responding_party", "request_count", "drafted_by")
+COUNT = "request_count"
+_REQUIRED = ("set_type", "set_number", "propounding_party", "responding_party", COUNT, "drafted_by")
+
+
+def held(raw: dict[str, Any]) -> bool:
+    """A served form set the finder found and HELD for SMD: no source could read
+    its count (``served_formset.HELD``, 2026-11-30), so it carries none. SMD
+    drafts it; the job drafts the other sets and the reply lists it."""
+    return raw.get("set_type") == "form_interrogatories" and raw.get("drafted_by") == SMD and bool(raw.get("source"))
+
+
 _NUMBERS = "One Two Three Four Five Six Seven Eight Nine Ten".split()
 #: A numbered request in the served text: a line that starts "<label> NO. n"
 #: ("REQUEST NO. 3:", "SPECIAL INTERROGATORY NO. 3."), its text the lines after.
@@ -152,7 +164,8 @@ class ServedSet:
     set_number: int
     propounding_party: str
     responding_party: str
-    request_count: int
+    #: None only for a found form set held for SMD (``held``): no source read its count.
+    request_count: int | None
     request_text: str
     drafted_by: str
     #: The set's own name, for a set of type ``other`` only.
@@ -311,7 +324,7 @@ def _one(
         problems.append(f"set {i}: not an object")
         return None
     problems += [f"set {i}: unknown key {k!r} (closed key set)" for k in raw if k not in KEYS]
-    problems += [f"set {i}: {k} required" for k in _REQUIRED if k not in raw]
+    problems += [f"set {i}: {k} required" for k in _REQUIRED if k not in raw and not (k == COUNT and held(raw))]
     before = len(problems)
     st = _kind(i, raw, problems, other)
     if st is None and len(problems) == before:
@@ -342,7 +355,7 @@ def _one(
         raw["set_number"],
         raw["propounding_party"].strip(),
         raw["responding_party"].strip(),
-        raw["request_count"],
+        raw.get(COUNT),
         text,
         raw["drafted_by"],
         str(raw.get("label") or "").strip(),
@@ -551,6 +564,7 @@ def to_file(found: list[ServedSet]) -> str:
     for s in found:
         drop = {"other_label", "source", "request_text", *([] if s.form else served_form.FORM_KEYS)}
         drop |= set() if s.prior_draft else {"prior_draft", "prior_job"}
+        drop |= set() if s.request_count is not None else {COUNT}  # a held form set (``held``)
         raw = {k: (list(v) if isinstance(v, tuple) else v) for k, v in asdict(s).items() if k not in drop}
         raw.update({"request_text": s.request_text} if s.request_text else {})
         raw.update({"label": s.other_label} if s.set_type == OTHER else {})

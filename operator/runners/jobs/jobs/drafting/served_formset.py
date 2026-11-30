@@ -8,7 +8,12 @@ count and parties are not in what it reads, and requiring them stopped every
 job with a served form set. For a form candidate:
 
 * the count is the $0 pixel read's checked numbers (``served_papers.form_checked``),
-  else the read's count when it gave one; neither: ``served_ambiguous``;
+  else the read's count when it gave one; neither: the set is HELD for SMD
+  (``drafted_by`` smd, no count) and the job drafts the other sets; only a
+  job with no other set to draft stops ``served_ambiguous``. 2026-11-30: a
+  served form whose checks the pixel read could not read stopped a whole job
+  of text sets at the finder. The paid box read (``forms/read_stage.py``)
+  cannot settle it: it uses the boxes only when the pixel read agrees;
 * the set number is the read's (``served_find`` checks it against the SET
   lines when the text has any), else one SET line's, else the file name's
   ("Set Two"), else, for the matter's only form candidate with no served form
@@ -26,11 +31,12 @@ Every value says where it came from in ``found-report.json``.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from . import parties
 from . import served_papers as papers
+from .served import SMD, ServedSet, found_drafted_by
 
 FORM = "form_interrogatories"
 _NAME_SET = re.compile(r"(?i)\bSet[\s_-]+(?:No\.?\s*)?([A-Za-z]+|\d+)\b")
@@ -107,14 +113,43 @@ class Context:
         return cls(served_kinds.count(FORM) == 1, FORM in response_kinds, set(form_drafts))
 
 
-def resolve(name: str, path: str, v: dict[str, Any], on_text: list[int], ctx: Context) -> tuple[int, int, dict]:
-    """(set number, count, where each came from) for one form candidate; ``Unresolved`` when either has no source."""
+#: The report key naming why a found form set is held for SMD (``resolve``).
+HELD = "held_for_smd"
+
+
+def resolve(name: str, path: str, v: dict[str, Any], on_text: list[int], ctx: Context) -> tuple[int, int | None, dict]:
+    """(set number, count, where each came from) for one form candidate;
+    ``Unresolved`` when the set number has no source. A count with no source is
+    None, and the report names why (``HELD``): the set is SMD's, never a guess."""
     n, n_src = set_number(name, v["set_number"], on_text, only_form=ctx.only_form,
                           form_responses=ctx.form_responses, form_drafts=ctx.form_drafts)  # fmt: skip
+    if n is None:
+        raise Unresolved(n_src)
     c, c_src = count(path, v["request_count"])
-    if n is None or c is None:
-        raise Unresolved(n_src if n is None else c_src)
-    return n, c, {"set_number_source": n_src, "request_count": c_src}
+    return n, c, {"set_number_source": n_src, "request_count": c_src, **({HELD: c_src} if c is None else {})}
+
+
+def drafter(count: int | None, form_by_operator: bool = False) -> str:
+    """Who drafts a served form set: SMD when no source holds its count (``HELD``),
+    else whoever the firm's form switch names."""
+    return found_drafted_by("form_interrogatories", form_by_operator) if count is not None else SMD
+
+
+def switched(s: ServedSet, form_by_operator: bool) -> ServedSet:
+    """The firm's form switch, applied once every set is found; a held set stays SMD's."""
+    if s.set_type != "form_interrogatories":
+        return s
+    return replace(s, drafted_by=drafter(s.request_count, form_by_operator))
+
+
+def held_alone(keep: list[ServedSet], rows: list[dict[str, Any]], operator: str) -> str | None:
+    """Why the job must stop when every set left to draft is a held form set:
+    never a job with nothing to draft (``served_ambiguous``, as before). None otherwise."""
+    ids = {s.source for s in keep if s.request_count is None}
+    held = [r for r in rows if r.get(HELD) and r.get("id") in ids]
+    if not held or any(s.drafted_by == operator and not s.prior_draft for s in keep):
+        return None
+    return "; ".join(f"{r['name']!r}: {r[HELD]}" for r in held)
 
 
 @dataclass(frozen=True)

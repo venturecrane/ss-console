@@ -269,8 +269,8 @@ def _form_set(d: Doc, v: dict, clients: list[str], other: list[str], ctx: formse
         n, count, extra = formset.resolve(d.name, d.path, v, set_numbers(d.text), ctx)
     except formset.Unresolved as exc:
         raise Stop("served_ambiguous", f"{d.name!r}: {exc}") from None
-    s = ServedSet("form_interrogatories", n, asking, answering, count, "", found_drafted_by("form_interrogatories"),
-                  source=d.id)  # fmt: skip
+    # A count no source holds: the set is SMD's (``served_formset.HELD``); the job drafts the rest.
+    s = ServedSet("form_interrogatories", n, asking, answering, count, "", formset.drafter(count), source=d.id)
     return s, {"values": v, "party_source": src, **extra}
 
 
@@ -527,9 +527,7 @@ def _read_all(
         kept.append((i, s, when or d.listed))
         f.note(d, "served", True, "served on our client", set_type=kind, label=s.label, **extra)
     for _i, s, when in sorted(kept, key=lambda x: x[0]):  # the matter file's order, as before
-        if s.set_type == "form_interrogatories":
-            s = replace(s, drafted_by=found_drafted_by(s.set_type, f.form_by_operator))
-        f.keep.append(s)
+        f.keep.append(formset.switched(s, f.form_by_operator))
         f.dates.append(when)
 
 
@@ -640,6 +638,8 @@ def _walk(
     delivered = earlier.delivered_drafts(ledger) if ledger is not None else []
     f.keep, notes = earlier.apply(with_priors(f, prior, delivered), got.drafts, delivered)
     f.notes += notes
+    if why := formset.held_alone(f.keep, f.rows, OPERATOR):  # never a job with nothing to draft
+        raise Stop("served_ambiguous", why)
     _account(f)
 
 
