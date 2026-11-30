@@ -120,6 +120,7 @@ def revise_all(
     """Every set in scope asked and its changes proven on the paper: each
     ``Result`` carries its paper ops (``Result.ops``) and the reply's lines.
     Raises ``Held`` or ``Refused``; nothing is written here (``render``)."""
+    ops = ps.near_terms(ops, scoped, mds)
     out: dict[int, ps.Result] = {}
     for k in sorted({k for ks in scoped for k in ks}):
         mine = [o for o, ks in zip(ops, scoped) if k in ks]
@@ -153,6 +154,18 @@ def _no_citations_move(units: list[Unit], mds: list[str], out: dict[int, ps.Resu
         )
 
 
+def load_profile(path: Path, set_type: str) -> StyleProfile:
+    """The firm's style profile for ``set_type``; one that is missing or does
+    not read holds the set as unsupported (never an unnamed crash)."""
+    try:
+        return StyleProfile.load(path)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise Held(
+            "revise_set_unsupported",
+            f"the {set_type} style profile does not read ({exc.__class__.__name__}); nothing was filed",
+        ) from None
+
+
 def render(filed: Path, ops_json: list[dict[str, Any]], profile: StyleProfile | None, out: Path) -> dict[str, Any]:
     """The ops made in the filed file and saved to ``out``, proven: the
     ``render.json`` record (out, sha256, bytes, touched: the block edits)."""
@@ -160,11 +173,12 @@ def render(filed: Path, ops_json: list[dict[str, Any]], profile: StyleProfile | 
     paper = read(filed, name, profile)
     try:
         rev = paper_ops.run(paper, ops_json, profile)
-        written = paper_write.write(paper, rev.edits, filed)
     except paper_ops.Refused as exc:
         raise refusal(name, exc.code, exc.why) from None
-    except paper_write.WriteRefused as exc:
-        raise refusal(name, "revise_layout_lost", str(exc)) from None
+    try:
+        written = paper_write.write(paper, rev.edits, filed)
+    except Exception as exc:  # noqa: BLE001 - any writer error is a named layout loss, never a crash
+        raise refusal(name, "revise_layout_lost", f"{exc.__class__.__name__}: {exc}"[:300]) from None
     if written.problems:
         raise refusal(name, "revise_layout_lost", "; ".join(written.problems)[:300])
     written.save(out)
@@ -182,8 +196,8 @@ def proven(filed: Path, name: str, profile: StyleProfile | None) -> None:
     paper = read(filed, name, profile)
     try:
         problems = paper_write.write(paper, [], filed).problems
-    except paper_write.WriteRefused as exc:
-        problems = [str(exc)]
+    except Exception as exc:  # noqa: BLE001 - any writer error fails the base proof by name, never a crash
+        problems = [f"{exc.__class__.__name__}: {exc}"]
     if problems:
         raise Refused(
             "revise_base_unproven",

@@ -11,6 +11,7 @@ Sets served on a different party never protect or rewrite each other.
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -18,7 +19,7 @@ from .. import render, set_items
 from .propounded import ADD_TYPES, Held, Op, Oracle, Refused, Unit, add, add_count, capitalize, cut, cut_drop
 from .propounded import _LEAD_LABEL, FOLLOW_UP, define, follow_ups, references
 from .propounded_decl import decl_block, declaration
-from .propounded_define import spelled_in, term_form
+from .propounded_define import near_term, spelled_in, term_form
 
 
 @dataclass
@@ -83,7 +84,7 @@ def _define(md: str, ops: list[Op], oracle: Oracle, res: Result) -> tuple[str, l
             continue
         md = new
         terms.append(term)
-        res.ops.append({"op": "define", "term": op.term, "text": text})
+        res.ops.append({"op": "define", "term": term, "text": text})
         res.lines.insert(len(terms) - 1, f'Added the definition of "{term}".')  # the reply leads with them
     return md, terms
 
@@ -105,7 +106,9 @@ def _add(md: str, unit: Unit, ops: list[Op], oracle: Oracle, res: Result) -> str
         items = oracle.additions(f"{unit.name}#{i}", md, v, n, op.quote)[:n]
         md, added = add(md, v, items)
         if added:
-            res.ops.append({"op": "add", "items": list(items)})
+            # What ``add`` put in the set: a text's own label off, an empty one dropped.
+            said = [t for t in (" ".join(_LEAD_LABEL.sub("", x).split()) for x in items) if t]
+            res.ops.append({"op": "add", "items": said})
             res.lines.append(f"Added {len(added)} {plural if len(added) > 1 else one}, {_span(added)}.")
     return md
 
@@ -154,13 +157,16 @@ def _pass(md: str, unit: Unit, start: int) -> tuple[str, dict[int, int]]:
 
 
 def _follow_ops(pairs: list[tuple[int, str]]) -> list[dict[str, Any]]:
-    """One paper ``follow_up`` per pair, each placed directly after its parent:
-    parents from the last, so an insert never moves a parent still to come, and
-    one parent's texts reversed, so each lands before the ones already placed."""
+    """One paper ``follow_up`` per pair, in the answer's order within a parent.
+    ``ops.follow_up`` puts a request directly after the number it is given, so
+    a parent's first text goes after the parent and each next one after the
+    text before it (the parent's number plus how many are already placed): the
+    ops read, and the set files, in the answer's order. Parents run from the
+    last, so an insert never moves a parent still to come."""
     by: dict[int, list[str]] = {}
     for n, text in pairs:
         by.setdefault(n, []).append(text)
-    return [{"op": "follow_up", "n": n, "text": t} for n in sorted(by, reverse=True) for t in reversed(by[n])]
+    return [{"op": "follow_up", "n": n + k, "text": t} for n in sorted(by, reverse=True) for k, t in enumerate(by[n])]
 
 
 def _follow(
@@ -302,12 +308,25 @@ def foreign_refs(units: list[Unit], mds: list[str], k: int) -> dict[int, list[st
     return out
 
 
+def near_terms(ops: list[Op], scoped: list[list[int]], mds: list[str]) -> list[Op]:
+    """Each define op's term in the sets' own spelling when the email misspells
+    it by one letter and exactly one word of the sets in its scope is that near
+    (``near_term``); its quote stays the email's words. Any other term is kept,
+    and holds as before when no set uses it."""
+    out = []
+    for op, ks in zip(ops, scoped):
+        got = near_term(op.term, [mds[k] for k in ks]) if op.op == "define" and ks else None
+        out.append(dataclasses.replace(op, term=got) if got else op)
+    return out
+
+
 def revise_all(
     units: list[Unit], mds: list[str], ops: list[Op], scoped: list[list[int]], oracle: Oracle
 ) -> dict[int, Result]:
     """Every set's ops, then every other file's citations of a renumbered set
     rewritten: the results by unit index, a file changed only by its
     citations included. Raises ``Held`` or ``Refused`` as ``revise_unit``."""
+    ops = near_terms(ops, scoped, mds)
     out: dict[int, Result] = {}
     for k in sorted({k for ks in scoped for k in ks}):
         mine = [o for o, ks in zip(ops, scoped) if k in ks]

@@ -23,7 +23,6 @@ from test_drafting_revise_propounded_run import world  # noqa: F401 - the seat f
 
 from jobs.drafting import set_items
 from jobs.drafting.paper import blocks, ops as paper_ops, write as paper_write
-from jobs.drafting.paper.model import Paper
 from jobs.drafting.revise import (
     prior,
     propounded as pp,
@@ -65,31 +64,30 @@ def _labels(path: Path) -> list[str]:
 
 
 # ---- the follow-up ops ------------------------------------------------------------------------------
-def test_follow_up_ops_run_from_the_last_parent_and_reverse_one_parents_words(tmp_path: Path) -> None:
-    """FALSIFIER: emit the pairs in the model's order, and the second follow-up
-    on No. 2 lands before the first, or No. 3's lands after a request that moved."""
-    f, md, unit = _kit_set(tmp_path)
-    res = ps.ask_unit(md, unit, [pp.Op("add", "add follow-up questions")], Fixed())
-    assert res.ops == [
-        {"op": "follow_up", "n": 3, "text": "Follow-up on three."},
-        {"op": "follow_up", "n": 2, "text": "Follow-up B on two."},
-        {"op": "follow_up", "n": 2, "text": "Follow-up A on two."},
-    ]
-    paper = paper_ops.read_filed(blocks.read_docx(f))
-    assert isinstance(paper, Paper)
-    rev = paper_ops.run(paper, res.ops)
-    text = [b.text for b in rev.paper.blocks]
-    at = text.index("State each fact about invented topic 2.")
-    assert text[at + 1 : at + 7] == [
-        "SPECIAL INTERROGATORY NO. 3:", "Follow-up A on two.", "SPECIAL INTERROGATORY NO. 4:", "Follow-up B on two.",
-        "SPECIAL INTERROGATORY NO. 5:", "State each fact about invented topic 3.",
+#: Three follow-ups on each of two parents, the answer naming them interleaved.
+SIX = [(2, "Follow-up A on two."), (4, "Follow-up A on four."), (2, "Follow-up B on two."),
+       (4, "Follow-up B on four."), (2, "Follow-up C on two."), (4, "Follow-up C on four.")]  # fmt: skip
+
+
+def test_the_filed_follow_ups_read_in_the_answers_order(tmp_path: Path) -> None:
+    """FALSIFIER: place each of one parent's texts directly after the parent in
+    the answer's order, and the set files them backwards; run the first parent
+    first, and the second parent's follow-ups land after a request that moved."""
+    f, md, unit = _kit_set(tmp_path, n=6)
+    res = ps.ask_unit(md, unit, [pp.Op("add", "add follow-up questions")], Fixed(SIX))
+    assert [o["text"] for o in res.ops] == [t for n in (4, 2) for p, t in SIX if p == n]
+    ppr.render(f, res.ops, None, tmp_path / "out.docx")
+    text = _labels(tmp_path / "out.docx")
+    words = [t for t in text if t.startswith(("Follow-up", "State each fact"))]
+    assert words == [
+        "State each fact about invented topic 1.", "State each fact about invented topic 2.",
+        "Follow-up A on two.", "Follow-up B on two.", "Follow-up C on two.",
+        "State each fact about invented topic 3.", "State each fact about invented topic 4.",
+        "Follow-up A on four.", "Follow-up B on four.", "Follow-up C on four.",
+        "State each fact about invented topic 5.", "State each fact about invented topic 6.",
     ]  # fmt: skip
-    assert "Follow-up on three." in text[at + 7 : at + 10]
-    assert ps._follow_ops([(1, "a"), (4, "b"), (1, "c")]) == [
-        {"op": "follow_up", "n": 4, "text": "b"},
-        {"op": "follow_up", "n": 1, "text": "c"},
-        {"op": "follow_up", "n": 1, "text": "a"},
-    ]
+    labels = [t for t in text if t.startswith("SPECIAL INTERROGATORY NO.")]
+    assert labels == [f"SPECIAL INTERROGATORY NO. {k}:" for k in range(1, 13)]
 
 
 def test_a_second_cut_is_numbered_as_the_paper_reads_after_the_first(tmp_path: Path) -> None:
@@ -205,7 +203,7 @@ def test_under_enforce_the_paper_writer_files_with_the_same_proof_keys(world, mo
     (world / "f.docx").write_bytes(filed)
     ppr.render(world / "f.docx", ops, None, world / "want.docx")
     assert _parts(seat.files["file-0001"][-1]) == _parts((world / "want.docx").read_bytes())
-    assert {"changes", "set_lines", "sets_left"} <= set(v.proof)
+    assert v.proof is not None and {"changes", "set_lines", "sets_left"} <= set(v.proof)
     assert v.proof["changes"][0] == f"{NAMES[SROG]} (4 special interrogatories, now 6):"
     (line,) = v.proof["set_lines"]
     assert "Added 2 special interrogatories, Nos. 5, 6." in line and v.proof["sets_left"] == []
@@ -303,3 +301,103 @@ def test_rehearse_answers_whose_quote_is_not_the_email_fail(tmp_path: Path) -> N
     units = _units_dir(tmp_path)
     rep = reh.rehearse(units, EMAIL, tmp_path / "none.jsonl", answers=_answers("add twelve more"), writer="paper")
     assert rep["ok"] is False and rep["request"]["outcome"] == "held"
+
+
+# ---- review round: what the paper records matches what markdown does --------------------------------------
+class Labeled(Fixed):
+    """Additions written with their own labels, one of them a label alone."""
+
+    def additions(self, unit: str, md: str, variant: str, n: int, quote: str) -> list[str]:
+        return ["Special Interrogatory No. 5: Describe the invented repair.", "SPECIAL INTERROGATORY NO. 6:"]
+
+
+def test_an_add_records_the_texts_markdown_adds_not_the_models_labels(tmp_path: Path) -> None:
+    """FALSIFIER: record the model's raw texts, and the paper adds a label as a
+    request and holds ("item 5 follows item 5") where markdown adds one request."""
+    f, md, unit = _kit_set(tmp_path)
+    ops = [pp.Op("add", "add two more", number_quote="two more")]
+    res = ps.ask_unit(md, unit, ops, Labeled())
+    assert res.ops == [{"op": "add", "items": ["Describe the invented repair."]}]
+    got = ppr.revise_all([unit], [md], [f], ops, [[0]], Labeled())
+    ppr.render(f, got[0].ops, None, tmp_path / "out.docx")
+    assert _labels(tmp_path / "out.docx").count("Describe the invented repair.") == 1
+    assert got[0].after == ps.revise_unit(md, unit, ops, Labeled()).after == 5
+
+
+@pytest.mark.parametrize("term", ["topic", "Topic(s)"])
+def test_a_define_records_the_term_as_markdown_writes_it(tmp_path: Path, term: str) -> None:
+    """FALSIFIER: record the plan's raw term, and the paper writes a "(S)" mark
+    or a case the markdown writer would not."""
+    from jobs.drafting.revise import propounded_define as pdef
+
+    _f, md, unit = _kit_set(tmp_path)
+    res = ps.ask_unit(md, unit, [pp.Op("define", f"define {term}", term=term)], Fixed())
+    (d,) = [o for o in res.ops if o["op"] == "define"]
+    assert d["term"] == pdef.term_form(md, term)[0] == term.upper()
+
+
+def test_a_job_started_before_the_switch_keeps_the_markdown_writer(tmp_path: Path, monkeypatch) -> None:
+    """FALSIFIER: read the switch on a resume whose state has no key, and a
+    job begun before this release changes writers half way."""
+    from jobs.drafting.revise.propounded_run import STAGES, PropoundedSetRun
+
+    monkeypatch.setattr(ppr, "current_mode", lambda log: ppr.ENFORCE)
+    for done, want in ((True, ppr.OBSERVE), (False, ppr.ENFORCE)):
+        run = PropoundedSetRun.__new__(PropoundedSetRun)
+        run.data = tmp_path / str(done)
+        run.data.mkdir()
+        run.log = lambda m: None
+        (run.data / "state.json").write_text(json.dumps({STAGES[0]: {"status": "done"}} if done else {}))
+        assert run._paper() is (want == ppr.ENFORCE)
+        assert json.loads((run.data / "state.json").read_text())[ppr.SWITCH] == want
+
+
+def test_a_profile_that_does_not_read_holds_by_name(tmp_path: Path) -> None:
+    """FALSIFIER: load a missing or broken profile bare, and the job crashes unnamed."""
+    (tmp_path / "bad.json").write_text("{not json")
+    for path in (tmp_path / "missing.json", tmp_path / "bad.json"):
+        with pytest.raises(pp.Held) as e:
+            ppr.load_profile(path, SROG)
+        assert e.value.code == "revise_set_unsupported"
+
+
+def test_a_writer_error_is_a_named_layout_loss(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FALSIFIER: catch only WriteRefused, and any other writer error crashes the job unnamed."""
+    f, _md, _u = _kit_set(tmp_path)
+
+    def broken(*a: Any, **k: Any) -> Any:
+        raise RuntimeError("an invented writer fault")
+
+    monkeypatch.setattr(paper_write, "write", broken)
+    with pytest.raises(pp.Refused) as e:
+        ppr.render(f, [{"op": "add", "items": ["Invented."]}], None, tmp_path / "out.docx")
+    assert e.value.code == "revise_layout_lost" and "RuntimeError" in e.value.why
+    with pytest.raises(pp.Refused) as e:
+        ppr.proven(f, "filed.docx", None)
+    assert e.value.code == "revise_base_unproven"
+
+
+# ---- a misspelled term ------------------------------------------------------------------------------------
+def test_a_term_one_letter_short_is_defined_in_the_sets_spelling(tmp_path: Path) -> None:
+    """FALSIFIER: confirm the term only as the email spells it, and one missing
+    letter holds the whole job."""
+    f, md, unit = _kit_set(tmp_path)
+    ops = [pp.Op("define", "please define topc", term="TOPC")]
+    paper = ppr.revise_all([unit], [md], [f], ops, [[0]], Fixed())
+    for got in (ps.revise_all([unit], [md], ops, [[0]], Fixed()), paper):
+        (d,) = [o for o in got[0].ops if o["op"] == "define"]
+        assert d["term"] == "TOPIC" and d["text"].startswith('"TOPIC" means')
+        assert 'Added the definition of "TOPIC".' in got[0].lines
+    assert ops[0].term == "TOPC" and ops[0].quote == "please define topc"  # the email's own words are kept
+
+
+def test_a_term_two_set_words_are_near_holds(tmp_path: Path) -> None:
+    """FALSIFIER: take the first near word, and the set defines a term the email may not mean."""
+    from jobs.drafting.revise import propounded_define as pdef
+
+    _f, md, unit = _kit_set(tmp_path)
+    md = md.replace("invented topic 3.", "invented tonic 3.")
+    assert pdef.near_term("TOXIC", [md]) is None and pdef.near_term("TONC", [md]) == "TONIC"
+    with pytest.raises(pp.Held) as e:
+        ps.revise_all([unit], [md], [pp.Op("define", "define toxic", term="TOXIC")], [[0]], Fixed())
+    assert e.value.code == "revise_scope_unclear"

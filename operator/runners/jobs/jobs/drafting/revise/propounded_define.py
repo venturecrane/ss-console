@@ -94,6 +94,31 @@ def _distance(a: str, b: str) -> int:
     return row[-1]
 
 
+def near_term(term: str, mds: list[str]) -> str | None:
+    """``term`` in the sets' own spelling, or None: when no set uses it as
+    written and each of its words no set uses is one edit from exactly one word
+    the sets use outside their Definitions (case aside; a word and its plural in
+    "s" count once, the nearer kept). Zero or several candidates: None."""
+    if not _words(base(term)) or any(spelled_in(term, md) for md in mds):
+        return None
+    have: set[str] = set()
+    for md in mds:
+        span = defs_region(md)
+        have |= set(_words(md if span is None else md[: span[0]] + md[span[1] :]))
+    out = term
+    for w in _words(base(term)):
+        if w in have or w + "s" in have:
+            continue
+        near = {h: _distance(w, h) for h in have if len(h) >= 4 and _distance(w, h) <= 1}
+        near = {h: d for h, d in near.items() if not (h.endswith("s") and near.get(h[:-1], 9) <= d)}
+        near = {h: d for h, d in near.items() if not (h + "s" in near and near[h + "s"] < d)}
+        if len(near) != 1:
+            return None
+        (fix,) = near
+        out = re.sub(rf"(?i)(?<![A-Za-z]){re.escape(w)}(?![A-Za-z'-])", fix.upper(), out, count=1)
+    return out
+
+
 def term_ok(term: str, email: str) -> bool:
     """The term is the email's own word, or each of its words is within two
     letters of one of the email's (case aside, a plural "(S)" allowed)."""
@@ -251,5 +276,6 @@ __all__ = [
     "defs_region",
     "spelled_in",
     "term_form",
+    "near_term",
     "term_ok",
 ]

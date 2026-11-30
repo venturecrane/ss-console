@@ -470,6 +470,9 @@ top_level:
       src/lib/operator/customer-yaml/sections-logic-in-code.ts (ADR 0104). Absent is
       observe, an unreadable value is enforce. Rebuild-class in the config applier. The jobs
       runner reads status_from_events and paper_revise through the connector's copy in its own venv.
+      paper_revise is the exception to the unreadable rule: its caller
+      (revise/propounded_paper.py current_mode) writes with the paper writer only on an
+      exact enforce, so an unreadable paper_revise value observes.
   gmail_push:
     status: inert
     materializer: src/lib/operator/customer-yaml/sections-gmail-push.ts (validation only)

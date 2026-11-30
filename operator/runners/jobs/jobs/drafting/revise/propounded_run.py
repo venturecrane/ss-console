@@ -60,15 +60,18 @@ class PropoundedSetRun(ReviseSetRun):
     def _paper(self) -> bool:
         """Whether this job writes with the paper writer: the seat's switch,
         read when the job first starts and kept in its state."""
-        mode = self._state().get(ppr.SWITCH)
+        st = self._state()
+        mode = st.get(ppr.SWITCH)
         if mode is None:
-            mode = ppr.current_mode(self.log)
+            # A job that started before the switch existed keeps the writer it started with.
+            started = any(st.get(s, {}).get("status") == "done" for s in STAGES)
+            mode = ppr.OBSERVE if started else ppr.current_mode(self.log)
             self._put(ppr.SWITCH, mode)
         return mode == ppr.ENFORCE
 
     def _profile(self, set_type: str) -> StyleProfile | None:
         path = paper_profiles.path_for(self.firm.root, self.firm.data, set_type)
-        return StyleProfile.load(path) if path else None
+        return ppr.load_profile(path, set_type) if path else None
 
     # ---- the filed sets ----------------------------------------------------------------
     def _hint(self, k: int) -> str:
@@ -201,8 +204,8 @@ class PropoundedSetRun(ReviseSetRun):
     def _render_paper(self, k: int) -> dict[str, Any]:
         """Unit ``k``'s paper ops made in its filed file, proven, format-checked."""
         d, name = self._udir(k), self.units[k]["name"]
-        prof = self._profile(self._ujson(k, "base.json")["set_type"])
         try:
+            prof = self._profile(self._ujson(k, "base.json")["set_type"])
             rec = ppr.render(d / "filed.docx", self._ujson(k, ppr.OPS_FILE), prof, d / "out" / name)
         except pp.Held as exc:
             raise DraftingHold(str(exc)[:480]) from None
