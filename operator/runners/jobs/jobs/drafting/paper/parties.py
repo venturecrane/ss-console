@@ -7,9 +7,13 @@ ONE") and in its declaration ("I am propounding to Defendant Y ..."), each a
 ``PLACES`` key the values may give their own wording for. A place the values
 give nothing for takes the identification line's party when the frame's
 wording there is that party's; a place naming a party any other way holds
-(``draft_party``), as does any block the draft keeps from the frame that still
-names the frame's party after every swap. A title written in a caption table
-row is only its own cell (``title_span``): the row's parties line is caption.
+(``draft_party``). Every block the draft keeps from the frame then has the
+frame's party names, wherever they stand ("DEFENDANT X" in the body or the
+proof of service, a name run into the case number), replaced as whole names
+by the values' party of the same role (``Parties.replace``); a frame party
+whose role the values do not give holds (``draft_values``). A title written
+in a caption table row is only its own cell for the ``PLACES`` search
+(``title_span``): the row's parties line is caption.
 """
 
 from __future__ import annotations
@@ -81,6 +85,11 @@ def named_in(paper: Paper, text: Any = None) -> dict[str, tuple[str, int, int]]:
     return out
 
 
+def _whole(name: str) -> str:
+    """``name`` as a whole name: no letter just before it, no letter or digit just after."""
+    return rf"(?<![A-Za-z]){re.escape(name)}(?![A-Za-z0-9])"
+
+
 def _cased_like(old: str, new: str) -> str:
     return new.upper() if old.isupper() and not new.isupper() else new
 
@@ -93,7 +102,6 @@ class Parties:
         self.lines = ident_lines(ctx.paper)
         self.frame = {ln.role: ln.value for ln in self.lines if ln.role in ("propounding", "responding") and ln.value}
         self.swaps: list[tuple[str, str]] = []
-        self.gone: set[str] = set(self.frame.values())
 
     def party(self, line: IdentLine) -> str:
         new = self.parties.get(str(line.role))
@@ -128,30 +136,31 @@ class Parties:
                 )
             if not new:
                 raise Refused("draft_party", f"the frame's {key} names {old!r} and the values give no {key}")
-            self.gone.add(old)
+            if old.casefold() != new.casefold():
+                self.swaps.append((old, new))
             self.ctx.set(bid, text[:a] + new + text[b:])
 
-    def swap(self, bid: str) -> None:
-        text = self.ctx.text(bid)
-        a, b = _span(self.ctx.paper, bid, text)
-        own = text[a:b]
-        for old, new in self.swaps:
-            own = own.replace(old, new)
-        self.ctx.set(bid, text[:a] + own + text[b:])
+    def replace(self, text: str) -> str:
+        """``text`` with each of the frame's party names, as a whole name
+        (any case, a digit before it allowed: "00CV000000DEFENDANT X"), the
+        values' party of its role, cased as the frame's was. A name inside
+        one of the values' own names is theirs and stays."""
+        mine = [w for v in self.parties.values() for w in (v, bare(v)) if w]
+        held = [(m.start(), m.end()) for w in mine for m in re.finditer(_whole(w), text, re.I)]
+        found: list[tuple[int, int, str]] = []
+        for old, new in sorted(self.swaps, key=lambda s: -len(s[0])):
+            for m in re.finditer(_whole(old), text, re.I):
+                a, b = m.span()
+                inside = any(x <= a and b <= y for x, y in held)
+                if not inside and not any(a < y and x < b for x, y, _ in found):
+                    found.append((a, b, _cased_like(m.group(0), new)))
+        for a, b, new in sorted(found, reverse=True):
+            text = text[:a] + new + text[b:]
+        return text
 
-    def check(self, ids: list[str]) -> None:
-        """Holds when a block the draft keeps from the frame still names its party."""
-        mine = {w.casefold() for w in [*self.parties.values(), *self.named.values()] for w in (w, bare(w))}
-        names = {w for o in self.gone for w in (o, bare(o)) if len(w) > 3 and w.casefold() not in mine}
-        for bid in ids:
-            text = self.ctx.text(bid)
-            a, b = _span(self.ctx.paper, bid, text)
-            low = text[a:b].casefold()
-            hit = next((n for n in names if n.casefold() in low), None)
-            if hit:
-                raise Refused(
-                    "draft_party", f"block {bid} names the frame's party {hit!r} and the draft cannot replace it"
-                )
+    def swap(self, bid: str) -> None:
+        """Block ``bid`` with the frame's party names replaced (``replace``)."""
+        self.ctx.set(bid, self.replace(self.ctx.text(bid)))
 
 
 __all__ = ["PLACES", "Parties", "bare", "named_in", "title_span"]

@@ -8,7 +8,9 @@ sentence (what the complaint names, what the issues include) with its lists
 holding the values' numbers, written in the firm's list style with
 "No."/"Nos." and the verb in agreement. The frame's reason sentences are
 another matter's and are never kept; a whole-set list under no reason, when
-the values give no reasons, is the frame's own wording. A frame with a
+the values give no reasons, is the frame's own wording. The prior-sets
+sentence follows the values: the frame's is dropped when they give no prior
+sets, and theirs is written when the frame states none. A frame with a
 declaration the draft does not need loses it; a draft that needs one from a
 frame without one holds.
 """
@@ -21,7 +23,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from . import carry, catalog, decl, ops
-from .model import ReasonList
+from .model import Declaration, ReasonList
 from .parties import Parties
 
 Refused = carry.Refused
@@ -57,6 +59,9 @@ class Asked(Protocol):
 
     @property
     def prior_propounded(self) -> int: ...
+
+    @property
+    def prior_text(self) -> str | None: ...
 
 
 class _Lists:
@@ -126,6 +131,34 @@ def _decl_block(work: carry.Carry, text: str, got: list[Reason], prior: Iterator
     return text
 
 
+def _prior_sentence(ctx: ops._Ctx, d: Declaration, v: Asked, removes: list[str]) -> set[str]:
+    """The prior-sets sentence as the values have it: the frame's dropped
+    when this matter has no prior sets (a paragraph left empty goes, and its
+    id is returned), the values' written after the frame's first count
+    paragraph when the frame states none. Both stating it: the caller sets
+    its numbers."""
+    if bool(d.prior_counts) == (v.prior is not None):
+        return set()
+    if d.prior_counts:
+        gone: set[str] = set()
+        for bid in dict.fromkeys(c.id for c in d.prior_counts):
+            rest = " ".join(s.strip() for _, s, is_prior in decl._sentences(ctx.text(bid)) if not is_prior)
+            if rest.strip():
+                ctx.set(bid, rest.strip())
+            else:
+                removes.append(bid)
+                gone.add(bid)
+        return gone
+    if not v.prior_text:
+        raise _bad("the values give prior sets and no sentence stating them")
+    text = v.prior_text
+    for a, b, words in sorted(_prior_edits(text, iter(v.prior or [])), reverse=True):
+        text = text[:a] + words + text[b:]
+    after = next((c.id for c in d.count_mentions), d.ids[0])
+    ctx.insert(after, after, text)
+    return set()
+
+
 def declaration(ctx: ops._Ctx, rec: catalog.Recipe, v: Asked, parties: Parties, removes: list[str]) -> list[str]:
     """The declaration written or dropped; the frame paragraphs it keeps
     (empty when the draft has none)."""
@@ -137,13 +170,13 @@ def declaration(ctx: ops._Ctx, rec: catalog.Recipe, v: Asked, parties: Parties, 
     if d is None:
         why = f"{n} {rec.type} need the declaration ({rec.declaration_statute}) and the frame has none to write it in"
         raise Refused("draft_declaration", why)
-    if bool(d.prior_counts) != (v.prior is not None):
-        raise _bad("the frame's declaration and the values disagree on whether it states the prior sets")
     work = carry.Carry(ctx, len(ctx.paper.items), n, {}, {}, set())
-    lists, prior = _Lists(v, n), iter(v.prior or [])
+    lists = _Lists(v, n)
+    prior = iter(v.prior or []) if d.prior_counts else iter([])
     parties.places("declaration")
+    gone = _prior_sentence(ctx, d, v, removes)
     kept = []
-    for bid in d.ids:
+    for bid in [b for b in d.ids if b not in gone]:
         got = [lists.take(r) for r in d.reason_lists if r.id == bid]
         if not got or got[0].text is None:
             parties.swap(bid)

@@ -118,7 +118,9 @@ def _definitions(paper: Paper) -> dict[str, object | None]:
     lead = ops._LEAD_NUMBER.match(ctx.text(defs[0].ids[0]))
     return {
         "quote": _most("curly" if d.quote != '"' else "straight" for d in defs),
-        "punct": _most([d.punct for d in defs if d.plural_form != "or"] or [d.punct for d in defs]),
+        # a term opening copies the set's majority among its definitions of one
+        # term: a plural's comma ("PERSON(S)", "X" or "XS,") sits by its own rule
+        "punct": _most([d.punct for d in defs if d.plural_form == "none"] or [d.punct for d in defs]),
         "mark": ops._punct_mark(ctx, defs),
         "plural": _most(d.plural_form for d in defs if d.plural_form != "none"),
         "join": _most(d.plural_join for d in defs if d.plural_join),

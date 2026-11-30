@@ -11,27 +11,32 @@ values carry is written as authored, never re-cased; every layout choice the
 firm's template leaves open comes from ``style`` (``style.py``), never from
 the frame, which is only another matter's filing:
 
+* the caption's party block and case-number lines, from the values
+  (``caption.py``; a real draft takes them from the matter's newest filed
+  paper, ``caption.caption_of``);
 * the identification lines (propounding party, responding party, set number)
   and the set number in the title, in the style's set-number form; the party
-  wording wherever the title, front, closing or declaration names a party
-  (``PLACES``: the title's "X'S ... TO Y", the declaration's "propounding to
-  Y"), from the values; a frame naming a party the draft cannot replace
-  holds (``draft_party``). A title written in a caption table row keeps the
-  row's other cells ("A, Plaintiff, v. B, Defendant"): they are caption;
+  wording wherever the title or declaration names a party (``PLACES``: the
+  title's "X'S ... TO Y", the declaration's "propounding to Y"), from the
+  values, a place the draft cannot fill holding (``draft_party``); then in
+  every block kept from the frame, the frame's party names replaced as whole
+  names by the values' party of each role (``Parties.replace``);
 * the definitions in the order the values give them, each a clone of the
   frame's first, laid out in the style (quote mark, comma, plural form and
   join, numbering), the template filling only what the style leaves open; a
   definition of several terms ("A," "B," and "C" mean) keeps them all;
 * the requests, numbered by code from ``first``, labelled in the style's
   label words; the frame's filler lines ("/ / /") inside its requests go, and
-  filler is written only after the requests the values give it for; a
-  paragraph of the set's own after the last request stays;
+  filler is written only after the requests the values give it for; every
+  paragraph the reader gives a request is the values' (the last request's
+  "The DOCUMENTS shall be produced ..." too), never the frame's;
 * the declaration for additional discovery, only when the catalog says the
   type is limited and the set is over 35 to that party: the frame's
   declaration with this set's count wherever it states it and each reason
   paragraph the values' own sentence (what the complaint names, what the
   issues include), its lists holding the values' numbers in the firm's list
-  style. The frame's reason sentences are another matter's and never kept. A
+  style, and the prior-sets sentence written or dropped as the values have
+  it. The frame's reason sentences are another matter's and never kept. A
   draft that needs a declaration from a frame without one holds.
 
 ``values``::
@@ -44,7 +49,10 @@ the frame, which is only another matter's filing:
      "filler": [{"after": 40, "text": "/ / /"}],
      "declaration": {"reasons": [{"reason": "A", "numbers": [1, 2],
                                   "text": "(A) The complaint names ...: Nos. 1, 2."}],
-                     "prior": [12, 12], "prior_propounded": 0}}
+                     "prior": [12, 12], "prior_propounded": 0,
+                     "prior_text": "I have previously propounded a total of 12 ..."},
+     "caption": {"party": ["A,", "Plaintiff,", "v.", "B,", "Defendant."],
+                 "case": ["Case No. ...", "Judge: ..."]}}
 
 The frame is read as a filed set (``ops.read_filed``). The edits go through
 the in-place writer (``write.write``) and its proof. Every result is re-read
@@ -58,7 +66,6 @@ filed. Shadow only: nothing on a seat calls this.
 from __future__ import annotations
 
 import io
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -68,38 +75,14 @@ from ..revise import propounded_define as pdef
 from . import blocks as blocks_mod, carry, catalog, ops, vocab, write
 from .model import Paper, Unread
 from .profile import StyleProfile, check, measure
+from .caption import write_caption
 from .declare import Reason, declaration
 from .parties import PLACES, Parties, bare, named_in, title_span
 from .style import TITLE_SET, IdentLine, Style, ident_lines, set_word
+from .values import Term, Values, filler, parse_values
 from .write import PaperEdit, Remove, SetText, Written
 
 Refused = carry.Refused
-_FILLER = re.compile(r"(?:/\s*){3,}|_{3,}")
-
-
-@dataclass(frozen=True)
-class Term:
-    term: str
-    text: str
-    plural: str | None = None
-    #: Further terms the definition defines ("A," "B," and "C" mean).
-    also: tuple[str, ...] = ()
-    also_join: str = "and"
-
-
-@dataclass(frozen=True)
-class Values:
-    parties: dict[str, str]
-    set_number: int
-    items: list[str]
-    definitions: list[Term] = field(default_factory=list)
-    first: int = 1
-    named: dict[str, str] = field(default_factory=dict)
-    #: Filler lines written after a request, by its number.
-    filler: dict[int, list[str]] = field(default_factory=dict)
-    reasons: list[Reason] | None = None
-    prior: list[int] | None = None
-    prior_propounded: int = 0
 
 
 @dataclass
@@ -107,106 +90,6 @@ class Drafted:
     paper: Paper
     written: Written
     said: list[str] = field(default_factory=list)
-
-
-# ---- values -----------------------------------------------------------------------------------------
-def _bad(why: str) -> ops.Refused:
-    return Refused("draft_values", why)
-
-
-def _ints(raw: Any, what: str) -> list[int]:
-    if not isinstance(raw, list) or not raw or not all(isinstance(x, int) and not isinstance(x, bool) for x in raw):
-        raise _bad(f"{what} is not a list of numbers")
-    return list(raw)
-
-
-def _terms(raw: Any) -> list[Term]:
-    if not isinstance(raw, list):
-        raise _bad("definitions is not a list")
-    out = []
-    for d in raw:
-        if not isinstance(d, Mapping) or not str(d.get("term", "")).strip() or not str(d.get("text", "")).strip():
-            raise _bad("a definition needs a term and a text")
-        plural, also = d.get("plural"), d.get("also") or []
-        if not isinstance(also, list):
-            raise _bad("a definition's also is not a list of terms")
-        out.append(
-            Term(
-                " ".join(str(d["term"]).split()).upper(),
-                str(d["text"]),
-                str(plural) if plural else None,
-                tuple(" ".join(str(a).split()) for a in also),
-                str(d.get("also_join", "and")),
-            )
-        )
-    return out
-
-
-def _reasons(raw: Any) -> list[Reason] | None:
-    if raw is None:
-        return None
-    if not isinstance(raw, list) or not all(isinstance(r, Mapping) for r in raw):
-        raise _bad("declaration reasons is not a list of {reason, numbers, text}")
-    return [
-        Reason(
-            str(r["reason"]) if r.get("reason") else None,
-            _ints(r.get("numbers"), "a reason's numbers"),
-            str(r["text"]) if r.get("text") else None,
-        )
-        for r in raw
-    ]
-
-
-def _filler(raw: Any) -> dict[int, list[str]]:
-    out: dict[int, list[str]] = {}
-    for f in raw or []:
-        if (
-            not isinstance(f, Mapping)
-            or not isinstance(f.get("after"), int)
-            or not _FILLER.fullmatch(str(f.get("text", "")).strip())
-        ):
-            raise _bad("filler is not a list of {after, text} filler lines")
-        out.setdefault(int(f["after"]), []).append(str(f["text"]))
-    return out
-
-
-def _named(raw: Any) -> dict[str, str]:
-    if not isinstance(raw, Mapping) or any(k not in PLACES for k in raw):
-        raise _bad(f"named is not an object of {', '.join(PLACES)}")
-    return {str(k): " ".join(str(v).split()) for k, v in raw.items() if v}
-
-
-def parse_values(raw: Mapping[str, Any]) -> Values:
-    """The values, checked: a draft is never made from a guess at one."""
-    parties = raw.get("parties")
-    if not isinstance(parties, Mapping):
-        raise _bad("parties is not {propounding, responding}")
-    items = raw.get("items")
-    if not isinstance(items, list) or not items or not all(isinstance(t, str) and t.strip() for t in items):
-        raise _bad("items is not a list of request texts")
-    set_number = raw.get("set_number")
-    if not isinstance(set_number, int) or isinstance(set_number, bool) or set_number < 1:
-        raise _bad("set_number is not a number")
-    d = raw.get("declaration") or {}
-    if not isinstance(d, Mapping):
-        raise _bad("declaration is not an object")
-    return Values(
-        parties={str(k): " ".join(str(v).split()) for k, v in parties.items() if v},
-        set_number=set_number,
-        items=[str(t) for t in items],
-        definitions=_terms(raw.get("definitions") or []),
-        first=int(raw.get("first") or 1),
-        named=_named(raw.get("named") or {}),
-        filler=_filler(raw.get("filler")),
-        reasons=_reasons(d.get("reasons")),
-        prior=_ints(d["prior"], "the prior-sets numbers") if d.get("prior") is not None else None,
-        prior_propounded=int(d.get("prior_propounded") or 0),
-    )
-
-
-def filler(text: str) -> bool:
-    """A line that only fills the page: "/ / /", "///", "____"."""
-    return bool(_FILLER.fullmatch(text.strip()))
 
 
 # ---- the style a value the template leaves open takes --------------------------------------------------
@@ -349,7 +232,7 @@ def _items(ctx: ops._Ctx, v: Values, style: Style | None, removes: list[str]) ->
     rest = [b for b in rest if not filler(ctx.text(b))]
     more_like = rest[0] if rest and len(frame.items) > 1 else words
     fills = [b for it in frame.items for b in it.ids if filler(ctx.text(b))]
-    anchor = ops._own(frame, frame.items[-1])[-1]
+    anchor = frame.items[-1].ids[-1]
     for k, text in enumerate(v.items):
         n = v.first + k
         paras = [p for p in text.split("\n") if p.strip()]
@@ -358,7 +241,7 @@ def _items(ctx: ops._Ctx, v: Values, style: Style | None, removes: list[str]) ->
             anchor = ctx.insert(anchor, more_like, extra)
         for line in v.filler.get(n, []):
             anchor = ctx.insert(anchor, fills[0] if fills else more_like, line)
-    removes += [bid for it in frame.items for bid in ops._own(frame, it)] + fills
+    removes += [bid for it in frame.items for bid in it.ids if bid not in fills] + fills
 
 
 # ---- the set ---------------------------------------------------------------------------------------------------
@@ -432,6 +315,16 @@ def _reread(blob: bytes, ctx: ops._Ctx, rec: catalog.Recipe, v: Values, declared
     return got
 
 
+def _kept(frame: Paper, declared: list[str]) -> list[str]:
+    """The frame blocks the draft keeps, its own words, not the values': all
+    but the definitions, the requests, the notes and the declaration's value
+    paragraphs (``declared`` is the declaration's kept ones)."""
+    values = {*(b for d in frame.definitions for b in d.ids), *(b for it in frame.items for b in it.ids)}
+    values |= set(frame.notes.ids)
+    values |= set(frame.declaration.ids if frame.declaration else []) - set(declared)
+    return [b.id for b in frame.blocks if b.id not in values]
+
+
 def _edits(ctx: ops._Ctx, removes: list[str]) -> list[PaperEdit]:
     sets_: list[PaperEdit] = [SetText(b, t) for b, t in ctx.texts.items() if t != ctx.by_id[b].text]
     return sets_ + ctx.edits + [Remove(b) for b in dict.fromkeys(removes)]
@@ -457,17 +350,17 @@ def new_set(
     ctx = ops._ctx(frame, profile)
     removes: list[str] = []
     parties = Parties(ctx, v.parties, v.named)
+    write_caption(ctx, blob, v.caption, removes)
     frame_set = _ident(ctx, parties, v, style)
     if not _title(ctx, v, frame_set, style) and frame_set is None:  # neither the title nor an ident line
         raise Refused("draft_frame", "the frame shows its set number nowhere the draft can write it")
     parties.places("title")
-    kept = [*frame.title.ids, *frame.front.ids, *frame.instructions.ids, *frame.closing.ids]
-    for bid in kept:
-        parties.swap(bid)
     _definitions(ctx, v.definitions, style, removes)
     _items(ctx, v, style, removes)
-    kept += declaration(ctx, rec, v, parties, removes)
-    parties.check([b for b in kept if b not in removes])
+    kept = declaration(ctx, rec, v, parties, removes)
+    for bid in _kept(frame, kept):
+        if bid not in removes:
+            parties.swap(bid)
     removes += frame.notes.ids
     try:
         written = write.write(frame, _edits(ctx, removes), blob)
