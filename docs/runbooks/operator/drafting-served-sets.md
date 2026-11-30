@@ -88,11 +88,13 @@ Form sets are SMD's until the lead turns on the one switch,
 (off). With it on, the finder marks a found form set `operator`, and the same
 `find` stage reads its checked boxes three ways (two model reads and the
 pixel read, `forms/read_stage.py`), writing `form`, `form_revision` and
-`checked` into `served.json` and every read into `form-read.json`. When the
-read of a form set stops `form_incomplete` or `form_unconfirmed` and the job
-has another set to draft, the form set is held for SMD instead (marked `smd`
-in `served.json`, its reads in `form-read.json`) and the job drafts the rest;
-the reply lists it as being prepared by us. Otherwise each stop below is a
+`checked` into `served.json` and every read into `form-read.json`, one record
+per set under `sets`, keyed by the set's index. Every form set is read first.
+Then each one whose read stopped `form_incomplete` (its file missing too) or
+`form_unconfirmed` is held for SMD when the job still has another set to
+draft: marked `smd` in `served.json`, its record in `form-read.json` keeping
+its reads and why under `held_for_smd`, and the job drafts the rest; the
+reply lists it as being prepared by us. Otherwise the first stop below is a
 failed job before the transcription is paid, resumable; the attorney hears
 nothing more.
 
