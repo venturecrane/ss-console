@@ -129,9 +129,7 @@ def filed(path: Path, f: Filing) -> Path:
     doc = docx.Document()
     doc.add_paragraph("Alex Example, Esq. (SBN 000001)")
     kit.bold(doc, "SUPERIOR COURT OF THE STATE OF CALIFORNIA", align_center=True)
-    t = doc.add_table(rows=1, cols=2)
-    t.cell(0, 0).text = "INVENTED CASE"
-    t.cell(0, 1).text = "Case No. 00CV000000"
+    _caption(doc, f)
     first, second = _parties(f)
     title = f"PLAINTIFF'S {_KIND[f.type][1]}, SET {f.set_no}"
     if f.title_parties:
@@ -153,6 +151,19 @@ def filed(path: Path, f: Filing) -> Path:
         doc.add_paragraph(f"Confirm invented fact {f.seed} with the client before serving these {f.n} requests.")
     doc.save(str(path))
     return path
+
+
+def _caption(doc: Any, f: Filing) -> None:
+    """The matter's caption table: its party block one paragraph a line, and
+    its case number and judge, each its own matter's."""
+    s = f.seed
+    t = doc.add_table(rows=1, cols=2)
+    party, case = t.cell(0, 0), t.cell(0, 1)
+    party.text = f"PAT SAMPLE{s},"
+    for line in ("Plaintiff,", "v.", f"RIVER{s} CO.,", "Defendant."):
+        party.add_paragraph(line)
+    case.text = f"Case No. {s:02d}CV0000{s}"
+    case.add_paragraph(f"Judge: Hon. Invented Judge {s}")
 
 
 def _ident(doc: Any, f: Filing, lines: list[tuple[str, str]]) -> None:
@@ -307,12 +318,35 @@ def test_a_filing_rebuilt_in_another_filings_frame_matches_region_by_region(tmp_
     assert not any(ln.strip().startswith("notes:") for ln in lines)
 
 
-def test_the_title_rows_parties_line_is_kept_from_the_frame(tmp_path: Path) -> None:
+def test_the_caption_and_the_title_rows_parties_line_are_written_and_scored(tmp_path: Path) -> None:
     paths = _corpus(tmp_path / "corpus", Filing(title_row=True))
-    lines, _ = rebuild.run(tmp_path / "corpus", SROG, _profile(paths, SROG))
-    assert "  title: same" in lines
-    kept = [ln for ln in lines if ln.startswith("  title parties line:")]
-    assert kept and all(ln.endswith("(kept from the frame)") for ln in kept), "\n".join(lines)
+    lines, code = rebuild.run(tmp_path / "corpus", SROG, _profile(paths, SROG))
+    assert code == 0 and "  caption: same" in lines and "  title: same" in lines, "\n".join(lines)
+    assert not any("kept from the frame" in ln and ln.strip().startswith(("caption", "title")) for ln in lines)
+    values = rebuild.recorded(_read(paths[0]), paths[0])
+    assert values["caption"] == {
+        "party": ["PAT SAMPLE1,", "Plaintiff,", "v.", "RIVER1 CO.,", "Defendant."],
+        "case": ["Case No. 01CV00001", "Judge: Hon. Invented Judge 1"],
+    }
+
+
+def test_a_caption_kept_from_the_frame_fails_the_proof(tmp_path: Path) -> None:
+    paths = _corpus(tmp_path / "corpus", Filing())
+    prof = _profile(paths, SROG)
+    values = rebuild.recorded(_read(paths[0]))  # no file: no caption facts
+    lines, ok = rebuild.rebuild_one(SROG, _read(paths[0], prof), paths[1], prof, values)
+    assert not ok and any(ln.startswith("caption: differ") for ln in lines), "\n".join(lines)
+
+
+def test_the_caption_gains_and_loses_lines_with_the_values(tmp_path: Path) -> None:
+    frame, prof = _frame(tmp_path, Filing())
+    party = ["LEE INVENTED,", "an invented person,", "Plaintiff,", "v.", "HILL INVENTED LLC,", "Defendant."]
+    values = _values(40, caption={"party": party, "case": ["Case No. 99CV99999", "Dept. 7"]})
+    got = draft.new_set(SROG, frame, prof, values, _style(frame))
+    doc = docx.Document(_bio(got.written.blob))
+    cells = [[p.text for p in c.paragraphs if p.text] for c in doc.tables[0].rows[0].cells]
+    # the judge line has no value: it goes; the department line is new: it follows the case number
+    assert cells == [party, ["Case No. 99CV99999", "Dept. 7"]]
 
 
 def test_the_rebuild_reports_only_the_words_that_differ(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -336,7 +370,9 @@ def test_the_rebuild_reports_only_the_words_that_differ(tmp_path: Path, capsys: 
 def test_a_filing_with_no_other_of_its_template_is_not_proven(tmp_path: Path) -> None:
     paths = _corpus(tmp_path / "corpus", Filing(), sizes=(40,))
     lines, code = rebuild.run(tmp_path / "corpus", SROG, _profile(paths, SROG))
-    assert code == 2 and lines[0] == "filing0.docx: no other filed set of its template to frame it"
+    assert code == 2 and lines[0] == (
+        f"filing0.docx: no other filed {SROG} set of its template, with its regions, to frame it"
+    )
 
 
 def test_a_frame_is_chosen_for_the_regions_the_rebuild_needs(tmp_path: Path) -> None:

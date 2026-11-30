@@ -17,9 +17,12 @@ the id the reader gave it (``blocks.Block.id``):
 
 A table row is never removed or cloned here (a signature table stays the
 firm's own); an insert may follow one. ``SetText`` on a row (its text the
-cells joined by " | ", as the reader gives it) sets the words of each cell
-that changed, when that cell holds one paragraph of words; the row's cells
-and their layout stay the filed XML. ``apply`` makes the same edits on the
+cells joined by " | ", as the reader gives it, or every cell, empty ones
+included; a line break inside a cell names its paragraphs) sets the words of
+each cell that changed: paragraph by paragraph, a paragraph added like its
+neighbour or dropped where the count differs, and one line for a cell of
+several paragraphs shared among them. A cell that does not change is never
+touched; the row's cells and their properties stay the filed XML. ``apply`` makes the same edits on the
 block list, so an op can re-read its result (``ops.py``) and the writer can
 check the saved file reads back as exactly those blocks.
 
@@ -84,7 +87,7 @@ def apply(blocks: list[Block], edits: list[PaperEdit]) -> list[Block]:
         at = {b.id: k for k, b in enumerate(out)}
         if isinstance(e, SetText):
             k = _at(at, e.id)
-            out[k] = dataclasses.replace(out[k], text=_norm(e.text))
+            out[k] = dataclasses.replace(out[k], text=row_text(e.text) if _ROW.match(e.id) else _norm(e.text))
         elif isinstance(e, Remove):
             del out[_at(at, e.id)]
         else:
@@ -237,9 +240,42 @@ def _row_runs(j: int) -> re.Pattern[str]:
     return re.compile(rf"^tbl/tr\[{j}\]/tc\[\d+\]/p\[\d+\]/(r|hyperlink|ins|del|proofErr)\[\d+\]")
 
 
-def _cell_text(cell: Any) -> str:
-    """A cell's words as the reader joins them into its row's text."""
-    return " ".join("".join(t.text or "" for t in cell.iter(f"{_W}t")).split())
+def _cell_paras(j: int, c: int | None) -> re.Pattern[str]:
+    """The leaves a cell edit that adds or drops paragraphs in cell ``c`` of
+    row ``j`` may change: that cell's paragraphs and their order, never its
+    properties."""
+    cell = r"\d+" if c is None else str(c)
+    return re.compile(rf"^tbl/tr\[{j}\]/tc\[{cell}\]/(p\[\d+\](/.*|@)?|order)$")
+
+
+def cells_of(text: str) -> list[list[str]]:
+    """A row edit's text as its cells, each as its paragraphs' words: cells
+    split at "|", a cell's paragraphs at a line break. An empty cell is an
+    empty list."""
+    return [[_norm(line) for line in part.split("\n") if _norm(line)] for part in re.split(r"[ \t]*\|[ \t]*", text)]
+
+
+def row_text(text: str) -> str:
+    """What a row edit's text reads back as: the reader's row text, its empty
+    cells dropped and a cell's paragraphs joined by a space."""
+    return " | ".join(" ".join(lines) for lines in cells_of(text) if lines)
+
+
+def _share(old: list[str], new: str) -> list[str]:
+    """``new``'s words shared among the cell's paragraphs ``old``, each word
+    going to the paragraph whose word it matches or replaces, so a cell keeps
+    its paragraphs and each keeps its look."""
+    owner = [(k, w) for k, words in enumerate(old) for w in words.split()]
+    words = new.split()
+    if not owner:
+        return [" ".join(words)] + [""] * (len(old) - 1)
+    out: list[list[str]] = [[] for _ in old]
+    sm = difflib.SequenceMatcher(a=[w for _, w in owner], b=words, autojunk=False)
+    for _op, i1, i2, j1, j2 in sm.get_opcodes():
+        for j in range(j1, j2):
+            i = i1 + (j - j1) * (i2 - i1) // (j2 - j1) if i2 > i1 else max(i1 - 1, 0)
+            out[owner[i][0]].append(words[j])
+    return [" ".join(w) for w in out]
 
 
 def _strip_marks(el: Any) -> Any:
@@ -271,25 +307,71 @@ class _Writer:
         return el
 
     def row(self, e: SetText) -> None:
-        """The cells of row ``e.id`` whose words ``e.text`` changes, each set
-        in its one paragraph of words."""
+        """The cells of row ``e.id`` whose words ``e.text`` changes. The text
+        gives every cell, empty ones included, or only the cells that hold
+        words (the row's text as read). A cell that does not change is never
+        touched."""
         m = _ROW.match(e.id)
         assert m is not None
+        j = int(m.group(2))
         rows = list(self.el(e.id).iterchildren(f"{_W}tr"))
-        if int(m.group(2)) >= len(rows):
+        if j >= len(rows):
             raise WriteRefused(f"no block {e.id} in the filed file")
-        cells = [c for c in rows[int(m.group(2))].iter(f"{_W}tc") if _cell_text(c)]
-        new = _norm(e.text).split(" | ")
-        if len(new) != len(cells):
+        cells = list(rows[j].iter(f"{_W}tc"))
+        full = [c for c in cells if blocks_mod.cell_text(c)]
+        new = cells_of(e.text)
+        if len(new) not in (len(cells), len(full)):
             raise WriteRefused(f"an edit of table row {e.id} gives {len(new)} cells for its {len(cells)}")
-        for cell, words in zip(cells, new, strict=True):
-            if _cell_text(cell) == words:
+        own = list(rows[j].iterchildren(f"{_W}tc"))
+        for cell, lines in zip(cells if len(new) == len(cells) else full, new, strict=True):
+            self.cell(cell, lines, explicit=len(lines) > 1, j=j, c=own.index(cell) if cell in own else None)
+
+    def cell(self, cell: Any, lines: list[str], *, explicit: bool, j: int, c: int | None) -> None:
+        """One cell's paragraphs made ``lines``. Lines given one per paragraph
+        set the paragraphs that differ, adding a paragraph like its neighbour
+        or dropping one where the count differs; one line for a cell of
+        several paragraphs shares its words among them."""
+        paras = blocks_mod.cell_paragraphs(cell)
+        old = [words for _, words in paras]
+        if old == lines or (not explicit and " ".join(old) == " ".join(lines)):
+            return
+        if not paras:  # an empty cell: its first paragraph takes the words
+            first = next(cell.iterchildren(f"{_W}p"), None)
+            if first is None:
+                raise WriteRefused(f"cell {c} of table row {j} has no paragraph to write in")
+            paras, old = [(first, "")], [""]
+        if not explicit:
+            lines = _share(old, " ".join(lines)) if lines else [""] * len(old)
+        if len(lines) == len(old):
+            for (p, was), now in zip(paras, lines, strict=True):
+                if was != now:
+                    set_words(p, now)
+                    self.ed.mark(p, _row_runs(j))
+            return
+        self._restructure([p for p, _ in paras], old, lines)
+        self.ed.mark(cell, _cell_paras(j, c))
+
+    def _restructure(self, paras: list[Any], old: list[str], lines: list[str]) -> None:
+        last: Any = None
+        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=old, b=lines, autojunk=False).get_opcodes():
+            if op == "equal":
+                last = paras[i2 - 1]
                 continue
-            paras = [p for p in cell.iter(f"{_W}p") if "".join(t.text or "" for t in p.iter(f"{_W}t")).strip()]
-            if len(paras) != 1:
-                raise WriteRefused(f"an edit of table row {e.id} names a cell of {len(paras)} paragraphs")
-            set_words(paras[0], words)
-            self.ed.mark(paras[0], _row_runs(int(m.group(2))))
+            n = min(i2 - i1, j2 - j1)
+            for k in range(n):
+                set_words(paras[i1 + k], lines[j1 + k])
+                last = paras[i1 + k]
+            for p in paras[i1 + n : i2]:
+                p.getparent().remove(p)
+            for line in lines[j1 + n : j2]:
+                like = last if last is not None else paras[i2]
+                clone = _strip_marks(copy.deepcopy(like))
+                set_words(clone, line)
+                if last is not None:
+                    last.addnext(clone)
+                else:
+                    like.addprevious(clone)
+                last = clone
 
     def apply(self, e: PaperEdit) -> None:
         if isinstance(e, SetText) and _ROW.match(e.id):

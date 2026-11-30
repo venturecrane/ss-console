@@ -3,31 +3,34 @@
     python -m jobs.drafting.paper.rebuild <dir> --type <type> --profile <json>
 
 For each filed set in ``dir`` (every .docx), read under the firm's profile:
-take its own requests, definitions and facts (parties and the wording its
-title and declaration name them by, set number, first number, filler lines,
-each declaration reason's own sentence and numbers, prior-sets numbers) as
-recorded values, and its own measured layout as the style (``style.style_of``:
-the proof is "same values, same chosen style"), rebuild it with
-``draft.new_set`` in a DIFFERENT filed set of the same template (the first
-after it, in name order, that the profile places in the same template and that
-has the regions the rebuild needs: a declaration, definitions), and compare the
+take its own requests (every paragraph of each), definitions and facts
+(parties and the wording its title and declaration name them by, its
+caption's party block and case-number lines, set number, first number, filler
+lines, each declaration reason's own sentence and numbers, the prior-sets
+numbers and their sentence) as recorded values, and its own measured layout
+as the style (``style.style_of``: the proof is "same values, same chosen
+style"), rebuild it with ``draft.new_set`` in a DIFFERENT filed set of the
+same template (the first after it, in name order, that the profile places in
+the same template, that reads as a propounded set of the type, and that has
+the regions the rebuild needs: a declaration, definitions), and compare the
 two region by region (``revise_rehearse.compare``). A file the rebuild
 reproduces in every region the draft writes proves the type's structure, the
-firm's wording and its layout on that paper.
+firm's wording and its layout on that paper. A filed set whose definitions
+region holds blocks and no term that reads holds (``rebuild_definitions``):
+it is never rebuilt without its definitions.
 
 Each region prints ``same`` or ``differ`` with the first block that differs
-and only the words that differ. The regions the draft keeps from the frame
-(caption, front, instructions, closing, verification, index, service, and the
-parties line of a title written in a caption table row) are compared and
-printed too, marked "kept from the frame": on a frame from another matter they
-differ by that matter's facts (the caption, the date), which the draft does
-not write, so they do not fail the proof. The notes page is never scored: the
-draft writes none, by design.
+and only the words that differ. The caption and title are scored. The regions
+the draft keeps from the frame (front, instructions, closing, verification,
+index, service) are compared and printed too, marked "kept from the frame":
+on a frame from another matter they may differ by that matter's facts (a
+date), which the draft does not write, so they do not fail the proof. The
+notes page is never scored: the draft writes none, by design.
 
 Exit 0 when every file rebuilds the same in every region the draft writes, 1
-when a region differs, 2 when a file does not read, has no other file of its
-template to frame it, or its rebuild holds. No model call, no network, no
-seat; nothing is written to disk.
+when a region differs, 2 when a file does not read, has no other file to
+frame it, or its rebuild holds. No model call, no network, no seat; nothing
+is written to disk.
 """
 
 from __future__ import annotations
@@ -39,25 +42,26 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from . import blocks as blocks_mod, catalog, draft, ops, revise_rehearse, terms as terms_mod, vocab
-from .model import Block, Paper, Region, Unread
+from . import blocks as blocks_mod, catalog, decl, draft, ops, revise_rehearse, terms as terms_mod, vocab
+from .caption import caption_of
+from .model import Paper, Region, Unread
 from .profile import StyleProfile
 from .style import TITLE_SET, style_of
 
 #: Regions the draft carries from the frame unchanged.
-FRAME_REGIONS = frozenset({"caption", "front", "instructions", "closing", "verification", "index", "service"})
+FRAME_REGIONS = frozenset({"front", "instructions", "closing", "verification", "index", "service"})
 
 
-def _item_text(ctx: ops._Ctx, paper: Paper, it: Any) -> str:
-    """A request's words as written, one line per paragraph, its label and
-    any filler lines off."""
-    own = set(ops._own(paper, it))
+def _item_text(ctx: ops._Ctx, it: Any) -> str:
+    """A request's words as written, one line per paragraph (the last
+    request's later paragraphs too: "The DOCUMENTS shall be produced ..."),
+    its label and any filler lines off."""
     words, rest = ops._words_of(ctx, it)
     first = ctx.text(words)
     if ops._label(ctx, it).inline:
         m = vocab.LABEL.match(first)
         first = first[m.end() :].strip() if m else first
-    return "\n".join([first, *(ctx.text(b) for b in rest if b in own and not draft.filler(ctx.text(b)))])
+    return "\n".join([first, *(ctx.text(b) for b in rest if not draft.filler(ctx.text(b)))])
 
 
 _JOIN = re.compile(r"\s*,?\s*(?:(and/or|and|or)\s+)?")
@@ -111,15 +115,30 @@ def _declaration(paper: Paper) -> dict[str, Any] | None:
         return None
     by = {b.id: b.text for b in paper.blocks}
     prior = [c.value for c in d.prior_counts]
+    said = [s for bid in dict.fromkeys(c.id for c in d.prior_counts) for _, s, p in decl._sentences(by[bid]) if p]
     return {
         "reasons": [{"reason": r.reason, "numbers": r.numbers, "text": by[r.id]} for r in d.reason_lists],
         "prior": prior or None,
         "prior_propounded": prior[-1] if prior else 0,
+        "prior_text": " ".join(" ".join(said).split()) or None,
     }
 
 
-def recorded(paper: Paper) -> dict[str, Any]:
-    """The values ``draft.new_set`` would need to make ``paper`` again."""
+def _terms_read(paper: Paper) -> None:
+    """Holds when the filed set's definitions region holds definitions and
+    none was read: a set is never rebuilt without its definitions."""
+    region = paper.definitions_region.ids
+    if region and not paper.definitions:
+        raise ops.Refused(
+            "rebuild_definitions",
+            f"the definitions region holds {len(region)} blocks ({region[0]} to {region[-1]}) and no term was read",
+        )
+
+
+def recorded(paper: Paper, source: Path | bytes | None = None) -> dict[str, Any]:
+    """The values ``draft.new_set`` would need to make ``paper`` again;
+    with ``source``, the file it was read from, its caption facts too."""
+    _terms_read(paper)
     ctx = ops._ctx(paper, None)
     parties, set_no, named = _parties(paper)
     values: dict[str, Any] = {
@@ -128,13 +147,16 @@ def recorded(paper: Paper) -> dict[str, Any]:
         "named": named,
         "first": paper.items[0].number,
         "definitions": [_definition(ctx, d) for d in paper.definitions],
-        "items": [_item_text(ctx, paper, it) for it in paper.items],
+        "items": [_item_text(ctx, it) for it in paper.items],
         "filler": [
             {"after": it.number, "text": ctx.text(b)} for it in paper.items for b in it.ids if draft.filler(ctx.text(b))
         ],
     }
     if (d := _declaration(paper)) is not None:
         values["declaration"] = d
+    cap = caption_of(source, paper) if source is not None else None
+    if cap is not None:
+        values["caption"] = {"party": list(cap.party), "case": list(cap.case)}
     return values
 
 
@@ -151,46 +173,27 @@ def _frame_for(
     templates: dict[str, str | None],
     papers: dict[str, Paper | Unread],
     needs: tuple[bool, bool],
+    doc_type: str,
 ) -> str | None:
     """The first file after ``names[k]`` (wrapping) in the same template that
-    has the regions the rebuild needs (a declaration, definitions); else the
-    first of the same template, which holds."""
-    mine = templates[names[k]]
+    reads as a propounded set of ``doc_type`` (never a responses paper) with
+    the regions the rebuild needs (a declaration, definitions); else None."""
+    mine, want = templates[names[k]], catalog.recipe(doc_type).type
     same = [n for j in range(1, len(names)) if mine is not None and templates[n := names[(k + j) % len(names)]] == mine]
     fit = [
         n
         for n in same
-        if isinstance(p := papers[n], Paper) and (p.declaration or not needs[0]) and (p.definitions or not needs[1])
+        if isinstance(p := papers[n], Paper)
+        and p.type == want
+        and (p.declaration or not needs[0])
+        and (p.definitions or not needs[1])
     ]
-    return (fit or same or [None])[0]
+    return (fit or [None])[0]
 
 
 def _scored(paper: Paper) -> Paper:
-    """``paper`` as the proof scores it: no notes page (the draft writes none
-    by design), and a title block only its own title (the parties line of a
-    caption row is caption, kept)."""
-    title = set(paper.title.ids)
-
-    def own(b: Block) -> Block:
-        a, z = draft.title_span(b.text)
-        return replace(b, text=b.text[a:z]) if b.id in title else b
-
-    return replace(paper, notes=Region("notes", []), blocks=[own(b) for b in paper.blocks])
-
-
-def _kept_title(got: Paper, want: Paper) -> list[str]:
-    """The title block's caption cells, compared: kept from the frame."""
-
-    def rest(p: Paper) -> list[str]:
-        out = []
-        for b in p.blocks:
-            if b.id in p.title.ids:
-                a, z = draft.title_span(b.text)
-                out.append((b.text[:a] + b.text[z:]).strip(" |"))
-        return out
-
-    diff = revise_rehearse._region_diff(rest(got), rest(want))
-    return [] if diff is None else [f"title parties line: differ, {diff} (kept from the frame)"]
+    """``paper`` as the proof scores it: no notes page (the draft writes none, by design)."""
+    return replace(paper, notes=Region("notes", []))
 
 
 def _marked(lines: list[str]) -> tuple[list[str], bool]:
@@ -213,8 +216,7 @@ def rebuild_one(
 ) -> tuple[list[str], bool]:
     """``paper`` rebuilt from its own values in its own style in ``frame``, compared."""
     got = draft.new_set(doc_type, frame, profile, values or recorded(paper), style_of(paper)).paper
-    lines, ok = _marked(revise_rehearse.compare(_scored(got), _scored(paper)))
-    return lines + _kept_title(got, paper), ok
+    return _marked(revise_rehearse.compare(_scored(got), _scored(paper)))
 
 
 def _read_all(files: list[Path], profile: StyleProfile) -> dict[str, Paper | Unread]:
@@ -255,10 +257,10 @@ def _one(
         return [f"{name}: UNREAD {p.region} {p.block_id}: {p.why}"], None
     frame = None
     try:
-        values = recorded(p)
-        frame = _frame_for(k, names, templates, papers, _needs(doc_type, values))
+        values = recorded(p, folder / name)
+        frame = _frame_for(k, names, templates, papers, _needs(doc_type, values), doc_type)
         if frame is None:
-            return [f"{name}: no other filed set of its template to frame it"], None
+            return [f"{name}: no other filed {doc_type} set of its template, with its regions, to frame it"], None
         lines, ok = rebuild_one(doc_type, p, folder / frame, profile, values)
     except ops.Refused as e:
         return [f"{name} (frame {frame}): HELD {e.code}: {e.why}"], None

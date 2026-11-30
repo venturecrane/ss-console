@@ -3,7 +3,7 @@
 Read straight from the document XML (python-docx opens the package, lxml walks
 it), never through markdown: a block keeps what Word stores and markdown
 drops. Each non-empty body paragraph is a block; each table row is one block
-(its cells joined by " | ", ``in_table``); each paragraph inside a text box is
+(its cells joined by " | ", a cell's paragraphs by a space, ``in_table``); each paragraph inside a text box is
 a block of its own placed after its anchor paragraph (``in_textbox``), and its
 text is not counted in the anchor's. Bold, caps and alignment are resolved the
 way Word resolves them: the run or paragraph first, then the style chain.
@@ -257,8 +257,26 @@ def _textboxes(p: Any) -> list[Any]:
     return out
 
 
+def cell_paragraphs(cell: Any) -> list[tuple[Any, str]]:
+    """A table cell's paragraphs that hold words, each with its words
+    (whitespace collapsed), in order. A paragraph is the nearest one holding
+    the text, so a text box inside a cell reads as a paragraph of its own."""
+    groups: dict[Any, list[str]] = {}
+    for t in cell.iter(f"{_W}t"):
+        p = next(t.iterancestors(f"{_W}p"), cell)
+        groups.setdefault(p, []).append(t.text or "")
+    out = [(p, " ".join("".join(texts).split())) for p, texts in groups.items()]
+    return [(p, words) for p, words in out if words]
+
+
+def cell_text(cell: Any) -> str:
+    """A cell's words as its row's text gives them: its paragraphs joined by a
+    space, so a caption cell's "Plaintiff," and "v." lines stay two words."""
+    return " ".join(words for _, words in cell_paragraphs(cell))
+
+
 def _row_block(bid: str, row: Any) -> Block | None:
-    cells = [" ".join("".join(t.text or "" for t in c.iter(f"{_W}t")).split()) for c in row.iter(f"{_W}tc")]
+    cells = [cell_text(c) for c in row.iter(f"{_W}tc")]
     text = " | ".join(c for c in cells if c)
     if not text:
         return None
