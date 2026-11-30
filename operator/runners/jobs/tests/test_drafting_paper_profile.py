@@ -31,6 +31,9 @@ class Firm:
     numbered_defs: bool = False
     quote: str = "curly"  # "curly" | "straight"
     counts: int = 4
+    definitions: bool = True
+    #: The signature form; "" for the template's own (a table in A, lines in B).
+    signature: str = ""
 
 
 def _title(doc, text: str, template: str) -> None:
@@ -89,10 +92,11 @@ def firm_set(path: Path, f: Firm | None = None) -> Path:
     f = f or Firm()
     doc = Document()
     kit.caption(doc, "PLAINTIFF'S SPECIAL INTERROGATORIES, SET ONE", "ONE")
-    _definitions(doc, f)
+    if f.definitions:
+        _definitions(doc, f)
     for k in range(1, f.n + 1):
         doc.add_paragraph(f"SPECIAL INTERROGATORY NO. {k}: State each fact about invented topic {k}.")
-    kit.closing(doc, kit.SetSpec(signature="table" if f.template == "A" else "lines"))
+    kit.closing(doc, kit.SetSpec(signature=f.signature or ("table" if f.template == "A" else "lines")))
     _declaration(doc, f)
     if f.template == "A":
         doc.add_paragraph("Notes for the Attorney")
@@ -117,16 +121,17 @@ def _read(path: Path, profile: StyleProfile | None = None) -> Paper | Unread:
 
 NUMBERED_CURLY = Firm(numbered_defs=True, quote="curly")
 PLAIN_STRAIGHT = Firm(quote="straight")
-CORE_WHY = "profile: fits no template on definitions.numbered and term_quote.mark; nearest"
+CORE_WHY = "profile: fits no template on definitions.present, definitions.numbered, term_quote.mark; nearest"
 
 
 def test_learned_profile_has_the_firms_measured_values(tmp_path: Path) -> None:
     prof = _profile(tmp_path)
     assert prof.documents == 3 and prof.type == "special_interrogatories"
     assert prof.detectors == {"title": ["bold"], "items": ["label"]}
-    assert [t.name for t in prof.templates] == ["t1"] and prof.templates[0].documents == 3 and prof.lone == []
+    assert [t.name for t in prof.templates] == ["t1"] and prof.templates[0].documents == 3
     assert prof.templates[0].values == {
         "type": ["special_interrogatories"],
+        "definitions.present": [True],
         "definitions.numbered": [False],
         "definitions.marker": ["bold"],
         "declaration.marker": ["bold"],
@@ -157,7 +162,7 @@ def test_profile_json_round_trip_writes_one_value_as_a_scalar(tmp_path: Path) ->
 
 
 def test_unknown_field_or_schema_is_refused() -> None:
-    bad = {"schema": 2, "type": "x", "templates": [{"name": "t1", "values": {"definitions.colour": "red"}}]}
+    bad = {"schema": 3, "type": "x", "templates": [{"name": "t1", "values": {"definitions.colour": "red"}}]}
     with pytest.raises(ValueError, match="unknown fields"):
         StyleProfile.from_json(bad)
     with pytest.raises(ValueError, match="schema"):
@@ -196,8 +201,8 @@ def test_a_paper_of_another_type_is_unread_under_the_profile(tmp_path: Path) -> 
     assert got.why == "profile: type expected special_interrogatories got responses_to_special_interrogatories"
 
 
-def _two_templates(tmp_path: Path, lone: list[Firm] | None = None) -> StyleProfile:
-    firms = [NUMBERED_CURLY, PLAIN_STRAIGHT, NUMBERED_CURLY, PLAIN_STRAIGHT, *(lone or [])]
+def _two_templates(tmp_path: Path, extra: list[Firm] | None = None) -> StyleProfile:
+    firms = [NUMBERED_CURLY, PLAIN_STRAIGHT, NUMBERED_CURLY, PLAIN_STRAIGHT, *(extra or [])]
     return learn.learn("special_interrogatories", _corpus(tmp_path / "corpus", firms))
 
 
@@ -236,27 +241,46 @@ def test_a_departure_is_reported_against_the_matching_template_only(tmp_path: Pa
     assert got.why == "profile: declaration.count_mentions expected 4 got 3 (template t2)"
 
 
-def test_a_lone_paper_makes_no_template_and_the_report_lists_it(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    prof = _two_templates(tmp_path, lone=[Firm(numbered_defs=True, quote="straight")])
-    assert len(prof.templates) == 2 and prof.documents == 5
-    assert prof.lone == [{"definitions.numbered": [True], "term_quote.mark": ["straight"]}]
-    assert prof.lone_names == ["4.docx"]
-    # a paper in the lone paper's layout is still held to the real templates
-    got = _read(firm_set(tmp_path / "like-lone.docx", Firm(numbered_defs=True, quote="straight")), prof)
-    assert isinstance(got, Unread) and got.why.startswith(CORE_WHY)
+NO_DEFINITIONS = Firm(definitions=False, signature="lines")
+
+
+def test_a_template_without_definitions_never_explains_a_paper_with_them(tmp_path: Path) -> None:
+    """The firm also files the type with no definitions at all. A paper WITH
+    definitions that fits neither definitions template is explained by the
+    definitions template it differs from least, never held for some unrelated
+    field (its signature) against the template that has no definitions."""
+    prof = _two_templates(tmp_path, extra=[NO_DEFINITIONS, NO_DEFINITIONS])
+    assert [t.variants("definitions.present") for t in prof.templates] == [[True], [True], [False]]
+    got = _read(firm_set(tmp_path / "mixed.docx", Firm(numbered_defs=True, quote="straight")), prof)
+    assert isinstance(got, Unread)
+    assert got.region == "definitions" and got.why == f"{CORE_WHY} t1: term_quote.mark expected curly got straight"
+    plain = _read(firm_set(tmp_path / "none.docx", Firm(n=10, definitions=False, signature="lines")), prof)
+    assert isinstance(plain, Paper), plain
+
+
+def test_a_paper_without_definitions_never_fits_a_definitions_template(tmp_path: Path) -> None:
+    prof = _two_templates(tmp_path)
+    got = _read(firm_set(tmp_path / "none.docx", NO_DEFINITIONS), prof)
+    assert isinstance(got, Unread) and got.region == "definitions"
+    assert got.why.startswith(f"{CORE_WHY} t1: definitions.present expected true got false")
+
+
+def test_a_layout_only_one_firm_paper_shows_is_a_template(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Every corpus paper is the firm's own, so a variant is learned by adding
+    its paper and relearning: one paper makes a template, shown with its count."""
+    variant = Firm(numbered_defs=True, quote="straight")
+    prof = _two_templates(tmp_path, extra=[variant])
+    assert [(t.name, t.documents) for t in prof.templates] == [("t1", 2), ("t2", 2), ("t3", 1)]
+    got = _read(firm_set(tmp_path / "like-variant.docx", Firm(n=10, numbered_defs=True, quote="straight")), prof)
+    assert isinstance(got, Paper), got
     out = tmp_path / "p.json"
     assert learn.main([str(tmp_path / "corpus"), "--type", "special_interrogatories", "--out", str(out)]) == 0
-    printed = capsys.readouterr().out
-    assert "in no template (fewer than 2 papers share its layout): 4.docx" in printed
-    assert "4.docx" not in out.read_text()  # file names never enter the profile
+    assert "template t3: 1 papers" in capsys.readouterr().out
 
 
-def test_learn_refuses_a_corpus_with_no_template(tmp_path: Path) -> None:
-    paths = _corpus(tmp_path / "corpus", [NUMBERED_CURLY, PLAIN_STRAIGHT])
-    with pytest.raises(learn.LearnError, match="no layout is shared by 2 papers; lone: 0.docx, 1.docx"):
-        learn.learn("special_interrogatories", paths)
+def test_a_corpus_of_distinct_layouts_learns_one_template_each(tmp_path: Path) -> None:
+    prof = learn.learn("special_interrogatories", _corpus(tmp_path / "corpus", [NUMBERED_CURLY, PLAIN_STRAIGHT]))
+    assert [(t.name, t.documents) for t in prof.templates] == [("t1", 1), ("t2", 1)]
 
 
 def test_an_unread_caused_by_the_detector_pin_names_the_pin(tmp_path: Path) -> None:
