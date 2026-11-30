@@ -27,11 +27,12 @@ from ..counts import STATUTORY_LIMIT
 from ..revise import propounded_decl as pdecl
 from ..revise.propounded import Held
 from ..revise.propounded_numbers import crosses
-from . import decl
+from . import catalog, decl
 from .model import Block, Paper
 
-#: The types section 2030.030 / 2033.030 limits to 35 without a declaration.
-LIMITED = frozenset({"special_interrogatories", "requests_for_admission"})
+#: The types section 2030.030 / 2033.030 limits to 35 without a declaration:
+#: the PI catalog's (``catalog.py``), their one home.
+LIMITED = catalog.LIMITED
 
 
 class Refused(ValueError):
@@ -166,7 +167,11 @@ class Carry:
             carried = pdecl._carry(m.group(2), self.numbers, self.kids, self.have)
         except Held as h:
             raise Refused(h.code, h.why) from h
-        nums = decl.expand(carried)
+        return self.put(text, m, decl.expand(carried))
+
+    def put(self, text: str, m: re.Match[str], nums: list[int]) -> _EDIT:
+        """The list ``m`` written as ``nums``: in the list style, the noun
+        before it and the verb after it in the number it now has."""
         was, now = len(decl.expand(m.group(2))) == 1, len(nums) == 1
         body = self.written(nums, m.group(2))
         if was == now:
