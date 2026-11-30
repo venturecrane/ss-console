@@ -21,7 +21,7 @@ from docx import Document
 
 from jobs.drafting.paper import blocks, learn, read, rehearse
 from jobs.drafting.paper.model import Paper, Unread
-from jobs.drafting.paper.profile import StyleProfile, check, measure
+from jobs.drafting.paper.profile import StyleProfile, Template, check, measure
 
 
 @dataclass
@@ -79,7 +79,10 @@ def _declaration(doc, f: Firm) -> None:
     else:
         doc.add_paragraph("(A) The complexity of the invented issues: Nos. 1-3.")
         doc.add_paragraph(f"(E) The need for invented facts: Nos. 4 through {n}.")
-    doc.add_paragraph("I declare under penalty of perjury that the foregoing is true and correct.")
+    # longer than a closing line, so only a reading that finds the declaration title can place it
+    doc.add_paragraph(
+        "I declare under penalty of perjury that the foregoing is true and correct, executed on an invented date."
+    )
 
 
 def firm_set(path: Path, f: Firm | None = None) -> Path:
@@ -112,11 +115,17 @@ def _read(path: Path, profile: StyleProfile | None = None) -> Paper | Unread:
     return read.read(blocks.read_docx(path), profile)
 
 
+NUMBERED_CURLY = Firm(numbered_defs=True, quote="curly")
+PLAIN_STRAIGHT = Firm(quote="straight")
+CORE_WHY = "profile: fits no template on definitions.numbered and term_quote.mark; nearest"
+
+
 def test_learned_profile_has_the_firms_measured_values(tmp_path: Path) -> None:
     prof = _profile(tmp_path)
     assert prof.documents == 3 and prof.type == "special_interrogatories"
     assert prof.detectors == {"title": ["bold"], "items": ["label"]}
-    assert prof.values == {
+    assert [t.name for t in prof.templates] == ["t1"] and prof.templates[0].documents == 3 and prof.lone == []
+    assert prof.templates[0].values == {
         "type": ["special_interrogatories"],
         "definitions.numbered": [False],
         "definitions.marker": ["bold"],
@@ -140,17 +149,19 @@ def test_profile_json_round_trip_writes_one_value_as_a_scalar(tmp_path: Path) ->
     prof = _profile(tmp_path)
     prof.save(tmp_path / "p.json")
     data = json.loads((tmp_path / "p.json").read_text())
-    assert data["values"]["declaration.count_mentions"] == 4
-    assert data["values"]["term_quote.punct"] == ["inside", "none"]
+    values = data["templates"][0]["values"]
+    assert values["declaration.count_mentions"] == 4
+    assert values["term_quote.punct"] == ["inside", "none"]
     assert data["detectors"] == {"title": "bold", "items": "label"}
     assert StyleProfile.load(tmp_path / "p.json") == prof
 
 
 def test_unknown_field_or_schema_is_refused() -> None:
+    bad = {"schema": 2, "type": "x", "templates": [{"name": "t1", "values": {"definitions.colour": "red"}}]}
     with pytest.raises(ValueError, match="unknown fields"):
-        StyleProfile.from_json({"schema": 1, "type": "x", "values": {"definitions.colour": "red"}})
+        StyleProfile.from_json(bad)
     with pytest.raises(ValueError, match="schema"):
-        StyleProfile.from_json({"schema": 9, "type": "x"})
+        StyleProfile.from_json({"schema": 1, "type": "x"})
 
 
 def test_a_paper_in_the_firms_style_reads_under_the_profile(tmp_path: Path) -> None:
@@ -162,9 +173,9 @@ def test_a_paper_in_the_firms_style_reads_under_the_profile(tmp_path: Path) -> N
 @pytest.mark.parametrize(
     "altered,region,why",
     [
-        (Firm(numbered_defs=True), "definitions", "profile: definitions.numbered expected false got true"),
-        (Firm(quote="straight"), "definitions", "profile: term_quote.mark expected curly got straight"),
-        (Firm(counts=2), "declaration", "profile: declaration.count_mentions expected 4 got 2"),
+        (Firm(numbered_defs=True), "definitions", f"{CORE_WHY} t1: definitions.numbered expected false got true"),
+        (Firm(quote="straight"), "definitions", f"{CORE_WHY} t1: term_quote.mark expected curly got straight"),
+        (Firm(counts=2), "declaration", "profile: declaration.count_mentions expected 4 got 2 (template t1)"),
     ],
 )
 def test_an_altered_paper_is_unread_under_the_profile_and_reads_without(
@@ -185,22 +196,123 @@ def test_a_paper_of_another_type_is_unread_under_the_profile(tmp_path: Path) -> 
     assert got.why == "profile: type expected special_interrogatories got responses_to_special_interrogatories"
 
 
-def test_two_template_corpus_keeps_variants_and_both_templates_read(tmp_path: Path) -> None:
-    paths = _corpus(tmp_path / "corpus", [Firm(n=10), Firm(n=11, template="B"), Firm(n=12)])
-    prof = learn.learn("special_interrogatories", paths)
-    assert prof.detectors["title"] == ["bold", "caps"]
-    assert prof.variants("definitions.marker") == ["bold", "caps"]
-    assert prof.variants("term_quote.mark") == ["curly", "straight"]
-    assert prof.variants("term_quote.punct") == ["inside", "none", "outside"]
-    assert prof.variants("plural_form") == ["none", "or", "paren"]
-    assert prof.variants("declaration.count_mentions") == [4]
-    assert prof.variants("declaration.list_style") == ["written", "ranges"]
-    assert prof.variants("signature.form") == ["table", "lines"]
-    for k, template in enumerate(("A", "B")):
-        got = _read(firm_set(tmp_path / f"t{k}.docx", Firm(n=10, template=template)), prof)
+def _two_templates(tmp_path: Path, lone: list[Firm] | None = None) -> StyleProfile:
+    firms = [NUMBERED_CURLY, PLAIN_STRAIGHT, NUMBERED_CURLY, PLAIN_STRAIGHT, *(lone or [])]
+    return learn.learn("special_interrogatories", _corpus(tmp_path / "corpus", firms))
+
+
+def test_two_template_corpus_learns_two_templates_each_with_single_core_values(tmp_path: Path) -> None:
+    prof = _two_templates(tmp_path)
+    assert [(t.name, t.documents) for t in prof.templates] == [("t1", 2), ("t2", 2)]
+    t1, t2 = prof.templates
+    assert t1.variants("definitions.numbered") == [True] and t1.variants("term_quote.mark") == ["curly"]
+    assert t2.variants("definitions.numbered") == [False] and t2.variants("term_quote.mark") == ["straight"]
+    for k, f in enumerate((NUMBERED_CURLY, PLAIN_STRAIGHT)):
+        got = _read(firm_set(tmp_path / f"t{k}.docx", Firm(n=10, numbered_defs=f.numbered_defs, quote=f.quote)), prof)
         assert isinstance(got, Paper), got
-    got = _read(firm_set(tmp_path / "c.docx", Firm(n=10, counts=3)), prof)
-    assert isinstance(got, Unread) and "expected 4 got 3" in got.why
+
+
+@pytest.mark.parametrize(
+    "mixed,why",
+    [
+        # numbered (template t1) with straight quotes (template t2): fits neither
+        (Firm(numbered_defs=True, quote="straight"), "t1: term_quote.mark expected curly got straight"),
+        (Firm(numbered_defs=False, quote="curly"), "t1: definitions.numbered expected true got false"),
+    ],
+)
+def test_a_paper_mixing_two_templates_is_unread_naming_the_nearest(tmp_path: Path, mixed: Firm, why: str) -> None:
+    """Against one whole-type profile both values of each core field are
+    variants and the mix passes; against templates it fits neither."""
+    prof = _two_templates(tmp_path)
+    got = _read(firm_set(tmp_path / "mixed.docx", mixed), prof)
+    assert isinstance(got, Unread), "a paper mixing two templates must not read"
+    assert got.region == "definitions" and got.why == f"{CORE_WHY} {why}" and got.block_id
+
+
+def test_a_departure_is_reported_against_the_matching_template_only(tmp_path: Path) -> None:
+    prof = _two_templates(tmp_path)
+    got = _read(firm_set(tmp_path / "c.docx", Firm(quote="straight", counts=3)), prof)
+    assert isinstance(got, Unread)
+    assert got.why == "profile: declaration.count_mentions expected 4 got 3 (template t2)"
+
+
+def test_a_lone_paper_makes_no_template_and_the_report_lists_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prof = _two_templates(tmp_path, lone=[Firm(numbered_defs=True, quote="straight")])
+    assert len(prof.templates) == 2 and prof.documents == 5
+    assert prof.lone == [{"definitions.numbered": [True], "term_quote.mark": ["straight"]}]
+    assert prof.lone_names == ["4.docx"]
+    # a paper in the lone paper's layout is still held to the real templates
+    got = _read(firm_set(tmp_path / "like-lone.docx", Firm(numbered_defs=True, quote="straight")), prof)
+    assert isinstance(got, Unread) and got.why.startswith(CORE_WHY)
+    out = tmp_path / "p.json"
+    assert learn.main([str(tmp_path / "corpus"), "--type", "special_interrogatories", "--out", str(out)]) == 0
+    printed = capsys.readouterr().out
+    assert "in no template (fewer than 2 papers share its layout): 4.docx" in printed
+    assert "4.docx" not in out.read_text()  # file names never enter the profile
+
+
+def test_learn_refuses_a_corpus_with_no_template(tmp_path: Path) -> None:
+    paths = _corpus(tmp_path / "corpus", [NUMBERED_CURLY, PLAIN_STRAIGHT])
+    with pytest.raises(learn.LearnError, match="no layout is shared by 2 papers; lone: 0.docx, 1.docx"):
+        learn.learn("special_interrogatories", paths)
+
+
+def test_an_unread_caused_by_the_detector_pin_names_the_pin(tmp_path: Path) -> None:
+    """Template B marks its titles in capitals; a profile pinned to bold
+    cannot read it, and must say so rather than cite a later region."""
+    path = firm_set(tmp_path / "b.docx", Firm(template="B"))
+    plain = _read(path)
+    assert isinstance(plain, Paper) and plain.detectors["title"] == "caps"
+    prof = learn.learn("special_interrogatories", _corpus(tmp_path / "corpus", [Firm(n=10), Firm(n=11)]))
+    got = _read(path, prof)
+    assert isinstance(got, Unread)
+    assert got.region == "title" and got.why == "profile: title detector caps not among [bold]"
+
+
+def _two_readings(path: Path, quote: str) -> Path:
+    """A paper two pinned title detectors read differently: under bold its
+    title is a bold line saying RESPONSES (yet no item has a response), under
+    caps its title is the caption cell naming the set, which agrees."""
+    o, c = ("“", "”") if quote == "curly" else ('"', '"')
+    doc = Document()
+    doc.add_paragraph("Alex Example, Esq. (SBN 000001)")
+    t = doc.add_table(rows=1, cols=2)
+    t.cell(0, 0).text = "PAT SAMPLE, Plaintiff, v. RIVER CO., Defendant."
+    t.cell(0, 1).text = "PLAINTIFF'S SPECIAL INTERROGATORIES"
+    doc.add_paragraph("DEFINITIONS")  # capitals, not bold
+    doc.add_paragraph(f"{o}YOU,{c} means Defendant RIVER CO.")
+    doc.add_paragraph(f"{o}INCIDENT,{c} means the invented event.")
+    kit.bold(doc, "Responses to Special Interrogatories, Set One")
+    for k in range(1, 4):
+        doc.add_paragraph(f"SPECIAL INTERROGATORY NO. {k}: State invented fact {k}.")
+    doc.add_paragraph("Dated: a day")
+    doc.save(str(path))
+    return path
+
+
+def test_the_reading_kept_is_the_one_whose_type_agrees_whatever_the_wording(tmp_path: Path) -> None:
+    """Both pairs read; the kept one is chosen by a fixed rule (type agrees
+    with the items, then the profile's order), so a quote edit to the body
+    changes the departure reported, never which reading is held."""
+    prof = StyleProfile(
+        type="special_interrogatories",
+        documents=2,
+        detectors={"title": ["bold", "caps"], "items": ["label"]},
+        templates=[
+            Template(
+                "t1",
+                2,
+                {"type": ["special_interrogatories"], "definitions.numbered": [False], "term_quote.mark": ["curly"]},
+            )
+        ],
+    )
+    curly = _read(_two_readings(tmp_path / "curly.docx", "curly"), prof)
+    assert isinstance(curly, Paper) and curly.type == "special_interrogatories" and curly.detectors["title"] == "caps"
+    straight = _read(_two_readings(tmp_path / "straight.docx", "straight"), prof)
+    assert isinstance(straight, Unread)
+    assert straight.why == f"{CORE_WHY} t1: term_quote.mark expected curly got straight"
 
 
 def test_no_profile_and_empty_profile_read_alike(tmp_path: Path) -> None:
@@ -227,7 +339,8 @@ def test_learn_and_rehearse_commands(tmp_path: Path, capsys: pytest.CaptureFixtu
     out = tmp_path / "profile.json"
     assert learn.main([str(tmp_path / "corpus"), "--type", "special_interrogatories", "--out", str(out)]) == 0
     printed = capsys.readouterr().out
-    assert "special_interrogatories: 3 papers" in printed and "term_quote.punct: VARIANTS inside, none" in printed
+    assert "special_interrogatories: 3 papers, 1 templates" in printed
+    assert "term_quote.punct: VARIANTS inside, none" in printed
     assert "invented topic" not in printed
     check_dir = tmp_path / "check"
     _corpus(check_dir, [Firm(n=13), Firm(n=13, counts=2)])
@@ -236,5 +349,5 @@ def test_learn_and_rehearse_commands(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert rehearse.main([str(check_dir), "--profile", str(out)]) == 1
     printed = capsys.readouterr().out
     assert "1.docx: UNREAD region=declaration" in printed
-    assert "profile: declaration.count_mentions expected 4 got 2" in printed
+    assert "profile: declaration.count_mentions expected 4 got 2 (template t1)" in printed
     assert "2 files, 1 read, 1 not" in printed
