@@ -78,6 +78,9 @@ def _cased(like: str, words: str) -> str:
 
 
 _EDIT = tuple[int, int, str]
+#: The set's noun or its short form after a count on the notes page: "68
+#: interrogatories", "these 68 special interrogatories", "12 requests for admission".
+_NOUN = r"\s+(?:[A-Za-z]+\s+){0,2}?(?:interrogator(?:y|ies)|requests?|admissions?)\b"
 
 
 def lists(text: str) -> list[re.Match[str]]:
@@ -92,17 +95,28 @@ class Carry:
     numbers: Mapping[int, int]
     kids: Mapping[int, list[int]]
     have: set[int]
-    #: Rewrite only a count beside the set's own noun ("40 special
-    #: interrogatories"): the notes page, whose other numbers are the attorney's.
+    #: Rewrite only a count beside the set's noun or its short form ("40
+    #: special interrogatories", "40 interrogatories"): the notes page, whose
+    #: other numbers are the attorney's.
     strict: bool = False
 
-    def lists(self) -> list[tuple[str, str]]:
-        """(noun, body) of every list in the declaration, as filed."""
+    def lists(self, notes: bool = False) -> list[tuple[str, str]]:
+        """(noun, body) of every list in the declaration (or the notes page), as filed."""
         d = self.ctx.paper.declaration
+        ids = self.ctx.paper.notes.ids if notes else d.ids if d else []
         out: list[tuple[str, str]] = []
-        for bid in d.ids if d else []:
+        for bid in ids:
             out += [(m.group(1), m.group(2)) for m in lists(self.ctx.by_id[bid].text)]
         return out
+
+    def joined_like(self) -> str | None:
+        """A list of several numbers written out on this page (the notes page
+        first when carrying it, then the declaration): how the set joins one."""
+        pages = [True, False] if self.strict else [False]
+        for b in (b for notes in pages for _n, b in self.lists(notes)):
+            if len(decl.expand(b)) > 2 and not decl._RANGE.search(b):
+                return b
+        return None
 
     def style_body(self, body: str) -> tuple[str, bool]:
         """A body whose separators show the style the rewritten list takes, and
@@ -126,6 +140,9 @@ class Carry:
         """``nums`` in the style ``body`` shows; a ranged set's run of two is a
         range too, since a list written out is not its layout."""
         tmpl, is_ranged = self.style_body(body)
+        like = self.joined_like() if len(decl.expand(body)) == 1 and len(nums) > 2 else None
+        if like is not None and not is_ranged:
+            tmpl = like  # one number become three or more joins as the set's other lists do: "17, 18, 19"
         out = pdecl._compress(nums, tmpl)
         dash = pdecl._RANGE_SEP.search(tmpl)
         if is_ranged and dash and len(nums) == 2 and nums[1] == nums[0] + 1:
@@ -164,8 +181,7 @@ class Carry:
     def _counted(self, sent: str) -> list[tuple[int, int]]:
         """Where ``sent`` states this set's count."""
         if self.strict:
-            pat = decl._COUNTS[0]
-            return [(m.start(1), m.end(1)) for m in pat.finditer(sent) if int(m.group(1)) == self.old]
+            return [(m.start(), m.end()) for m in re.finditer(rf"(?<![\d.]){self.old}(?=\)?{_NOUN})", sent)]
         found = re.finditer(rf"(?<![\d.]){self.old}(?!\d|\.\d)", sent)
         return [(m.start(), m.end()) for m in found if not decl._is_limit(sent, m.start(), m.end())]
 
@@ -176,7 +192,7 @@ class Carry:
         if self.old == self.new:
             return out
         for at, sent, prior in decl._sentences(text):
-            if prior:
+            if prior and not self.strict:  # on the notes page "we served these 68 interrogatories" is this set
                 continue
             for a, b in self._counted(sent):
                 if not any(x <= at + a < y for x, y in skip):

@@ -47,7 +47,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .. import set_items, sets
 from ..revise import propounded_define as pdef
@@ -468,11 +468,12 @@ def _body(text: str, term: str = "") -> str:
 def _at(ctx: _Ctx, defs: list[Definition], term: str) -> int:
     """Where a new definition goes: before the first definition that uses
     the term (defined before its first use), else in alphabetical place when
-    the definitions are alphabetical, else last."""
+    the definitions are alphabetical, else last. A further sense that uses it
+    puts it before that term's first sense, keeping the senses together."""
     uses = sets._term_pattern(pdef.base(term))
     for k, d in enumerate(defs):
-        if uses.search(_OPENING.sub("", " ".join(ctx.by_id[i].text for i in d.ids), count=1)):
-            return k
+        if uses.search(_OPENING.sub("", " ".join(ctx.by_id[i].text for i in _own_ids(ctx, d)), count=1)):
+            return next(j for j, e in enumerate(defs) if pdef.base(e.term) == pdef.base(d.term))
     keys = [pdef.base(d.term).replace("(", "").casefold() for d in defs]
     if keys != sorted(keys):
         return len(defs)
@@ -523,13 +524,37 @@ def define(
     for d in defs[at:] if lay.number_sep else []:
         ctx.set(d.ids[0], _bump(ctx.text(d.ids[0])))
     if have is not None:
+        lay = _like(lay, defs[have])
         opening, words = _opening(lay, pdef.base(defs[have].term)), _body(text, key)
     else:
         opening, words = _opening(lay, key), _caps_text(_body(text), [key], defs)
-    after = defs[at - 1].ids[-1] if at else _before(paper, defs[0].ids[0])
+    after = _own_ids(ctx, defs[at - 1])[-1] if at else _before(paper, defs[0].ids[0])
     ctx.insert(after, near.ids[0], f"{number}{opening} {words}")
     ctx.said.append(f'added a sense of "{pdef.base(key)}"' if have is not None else f'defined "{pdef.base(key)}"')
     return _finish(ctx)
+
+
+def _like(lay: _DefLayout, d: Definition) -> _DefLayout:
+    """``lay`` with the quote mark and comma placement of ``d``'s own opening:
+    a further sense of a term opens as its first sense does."""
+    quote = ("“", "”") if d.quote != '"' else ('"', '"')
+    return replace(lay, quote=quote, punct=d.punct if d.punct != "none" else lay.punct)
+
+
+def _heading(b: Block) -> bool:
+    """A section heading the reader folded into the definition before it
+    ("SPECIAL INTERROGATORIES"): bold, a heading style, or a short capitals line."""
+    t = b.text.strip()
+    shouting = t.upper() == t and any(c.isalpha() for c in t) and len(t) < 80 and t[:1] not in "\"“'‘"
+    return b.bold or b.caps or b.style.lower().startswith("heading") or shouting
+
+
+def _own_ids(ctx: _Ctx, d: Definition) -> list[str]:
+    """``d``'s own paragraphs: its blocks up to any heading folded in after them."""
+    ids = list(d.ids)
+    while len(ids) > 1 and _heading(ctx.by_id[ids[-1]]):
+        ids.pop()
+    return ids
 
 
 def _bump(text: str) -> str:
@@ -568,13 +593,37 @@ def _capitalize(ctx: _Ctx, terms_: list[str], defs: list[Definition]) -> None:
 
 # ---- many ops ----------------------------------------------------------------------------------------------------
 def run(paper: Paper, ops: list[dict[str, object]], profile: StyleProfile | None = None) -> Revised:
-    """Each op in order, on the paper the last left: its edits in order."""
+    """Each op in order, on the paper the last left: its edits in order. The
+    definitions are placed once every op is known: a term a later definition
+    uses is defined after that one is added, so it lands before its first use."""
     edits: list[PaperEdit] = []
     said: list[str] = []
-    for op in ops:
+    for op in _defines_ordered(ops):
         got = _one(paper, op, profile)
         paper, edits, said = got.paper, edits + got.edits, said + got.said
     return Revised(paper, edits, said)
+
+
+def _defines_ordered(ops: list[dict[str, object]]) -> list[dict[str, object]]:
+    """``ops`` with the define ops, in their own slots, ordered so that one
+    whose term another define's text uses runs after it (the order given when
+    neither uses the other's)."""
+    slots = [k for k, op in enumerate(ops) if op.get("op") == "define"]
+    left = [ops[k] for k in slots]
+    done: list[dict[str, object]] = []
+
+    def used(op: dict[str, object]) -> bool:
+        pat = sets._term_pattern(pdef.base(" ".join(str(op.get("term", "")).split()).upper()))
+        return any(o is not op and pat.search(str(o.get("text", ""))) for o in left)
+
+    while left:
+        nxt = next((op for op in left if not used(op)), left[0])
+        done.append(nxt)
+        left.remove(nxt)
+    out = list(ops)
+    for k, op in zip(slots, done, strict=True):
+        out[k] = op
+    return out
 
 
 def _one(paper: Paper, op: Mapping[str, object], profile: StyleProfile | None) -> Revised:
