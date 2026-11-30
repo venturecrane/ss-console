@@ -127,6 +127,7 @@ def firm_set(path: Path, lay: Layout | None = None) -> Path:
         doc.add_paragraph(f"These {lay.n} special interrogatories follow the invented outline.")
         doc.add_paragraph(f"Nos. {lay.n - 1} and {lay.n} ask about the invented damages; No. 3 is the invented fault.")
         doc.add_paragraph(f"WHAT THIS IS: we served these {lay.n} interrogatories with {lay.n} invented exhibits.")
+        doc.add_paragraph(f"THE SET: to Defendant RIVER CO., {lay.n} items, drafted from your invented email.")
         doc.add_paragraph("Nos. 1, 2, 3 set the invented scene.")
         doc.add_paragraph(f"No. {lay.n} is the close of the invented outline.")
     doc.save(str(path))
@@ -399,7 +400,10 @@ def test_a_term_a_later_op_uses_is_defined_before_that_use(tmp_path: Path) -> No
         ],
     )
     back = _written(tmp_path, src, paper, rev)
-    assert [d.term for d in back.definitions][:2] == ["WRITING", "IDENTIFY"]
+    terms = [d.term for d in back.definitions]
+    # as the firm's hand versions place it: directly before the sense that uses it
+    k = terms.index("WRITING")
+    assert terms[k + 1] == "IDENTIFY" and "IDENTIFY" in terms[:k]
 
 
 # ---- the notes page for the attorney ---------------------------------------------------------------------------
@@ -412,6 +416,7 @@ def test_the_notes_page_follows_the_new_numbering_and_its_sentences_stay(tmp_pat
     assert "These 5 special interrogatories follow the invented outline." in notes
     assert "No. 5 asks about the invented damages; No. 3 is the invented fault." in notes
     assert "WHAT THIS IS: we served these 5 interrogatories with 6 invented exhibits." in notes
+    assert "THE SET: to Defendant RIVER CO., 5 items, drafted from your invented email." in notes
     assert "No. 5 is the close of the invented outline." in notes
     assert any("sentences were not changed" in s for s in rev.said)
 
