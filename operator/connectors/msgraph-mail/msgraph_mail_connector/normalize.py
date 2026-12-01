@@ -11,62 +11,11 @@ plausible guess.
 
 from __future__ import annotations
 
-import html
-from html.parser import HTMLParser
 from typing import Any
 
+from .mail_text import html_to_text
+
 PROVIDER = "msgraph"
-
-# Tags whose text content is not body copy (drop it entirely).
-_DROP_CONTENT_TAGS = {"script", "style", "head", "title"}
-# Tags that imply a line break in the flattened text.
-_BREAK_TAGS = {"br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6"}
-
-
-class _TextExtractor(HTMLParser):
-    """Collect visible text from an HTML fragment, dropping script/style content
-    and inserting newlines at block boundaries. ``convert_charrefs=True`` (the
-    default) means entities arrive already decoded in ``handle_data``."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self._parts: list[str] = []
-        self._skip_depth = 0
-
-    def handle_starttag(self, tag: str, attrs: Any) -> None:
-        if tag in _DROP_CONTENT_TAGS:
-            self._skip_depth += 1
-        elif tag in _BREAK_TAGS:
-            self._parts.append("\n")
-
-    def handle_startendtag(self, tag: str, attrs: Any) -> None:
-        if tag in _BREAK_TAGS:
-            self._parts.append("\n")
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in _DROP_CONTENT_TAGS and self._skip_depth:
-            self._skip_depth -= 1
-        elif tag in _BREAK_TAGS:
-            self._parts.append("\n")
-
-    def handle_data(self, data: str) -> None:
-        if not self._skip_depth:
-            self._parts.append(data)
-
-    def get_text(self) -> str:
-        return "".join(self._parts)
-
-
-def html_to_text(raw_html: str) -> str:
-    """Strip an HTML mail body to plain text (stdlib only): block boundaries become
-    line breaks, empty lines are dropped, and each line is trimmed; entities are
-    decoded. The result is content, not a layout-faithful render."""
-    parser = _TextExtractor()
-    parser.feed(raw_html)
-    parser.close()
-    text = html.unescape(parser.get_text())
-    lines = [ln.strip() for ln in text.splitlines()]
-    return "\n".join(ln for ln in lines if ln)
 
 
 def _bare_address(recipient: Any) -> str | None:
