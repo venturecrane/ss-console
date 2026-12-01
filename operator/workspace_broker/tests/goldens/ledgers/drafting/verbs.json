@@ -113,6 +113,26 @@
     "message": "job 01KTJ0BX000000000000000001 is submitted; only a held or failed job is finished",
     "ok": false
   },
+  "drafting_job_finish_resume | gateway | empty": {
+    "error": "PermissionError",
+    "message": "drafting_job_finish_resume is not permitted for this caller",
+    "ok": false
+  },
+  "drafting_job_finish_resume | gateway | known job": {
+    "error": "PermissionError",
+    "message": "drafting_job_finish_resume is not permitted for this caller",
+    "ok": false
+  },
+  "drafting_job_finish_resume | root | empty": {
+    "error": "bad_request",
+    "message": "job_id is required",
+    "ok": false
+  },
+  "drafting_job_finish_resume | root | known job": {
+    "error": "not_eligible",
+    "message": "job 01KTJ0BX000000000000000001 is submitted; only a held or failed job is finished",
+    "ok": false
+  },
   "drafting_job_record | gateway | empty": {
     "error": "PermissionError",
     "message": "drafting_job_record is not permitted for this caller",

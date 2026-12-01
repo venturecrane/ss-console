@@ -486,15 +486,47 @@ describe('finisher-seat', () => {
       readFileSync(join(root, 'request-1.json'), 'utf8')
     )
     expect(status(root)).toMatchObject({ submits: 1, accepted: true })
-    // Pending past the bound: recorded by its code, one submit.
+    // Pending past the bound: the daemon finishes a filing it started from its own record,
+    // so it is recorded as filing_pending (never a hold, never a mail). One submit.
+    // MUTATION: end it as a seat error and the attempt is held and SMD mailed while it files.
     const late = ready([pending, pending, pending, pending, pending])
-    expect(seat(late.root, ['submit', JOB_A, late.f]).status).toBe(3)
+    const r = seat(late.root, ['submit', JOB_A, late.f])
+    expect(r.status).toBe(0)
+    expect(r.out).toMatch(/^FILING_PENDING/)
     expect(readFileSync(join(late.root, 'calls'), 'utf8').trim()).toBe('4')
     expect(status(late.root)).toMatchObject({
       submits: 1,
       accepted: false,
-      codes: ['finish_pending'],
+      pending: true,
+      codes: ['filing_pending'],
     })
+  })
+
+  it('submit takes the asks beside the rows and sends them', () => {
+    const asks = [{ i: 1, quote: 'Please change thirty days to forty-five days.' }]
+    const root = seatRoot('running')
+    mkdirSync(jobDir(root))
+    const f = join(jobDir(root), 'edits.json')
+    writeFileSync(join(root, 'answer-1.json'), JSON.stringify({ ok: true, accepted: true }))
+    writeFileSync(f, JSON.stringify({ asks, rows: [ROW_OK] }))
+    expect(seat(root, ['submit', JOB_A, f]).out).toBe('ACCEPTED')
+    const sent = JSON.parse(readFileSync(join(root, 'request-1.json'), 'utf8'))
+    expect(sent).toMatchObject({ action: 'drafting_job_finish', asks, edits: [ROW_OK] })
+    // A malformed ask never leaves.
+    const bad = seatRoot('running')
+    mkdirSync(jobDir(bad))
+    const g = join(jobDir(bad), 'edits.json')
+    for (const a of [
+      [],
+      [{ i: 0, quote: 'x' }],
+      [{ i: 1, text: 'x' }],
+      [{ i: 1, quote: ' ' }],
+      'x',
+    ]) {
+      writeFileSync(g, JSON.stringify({ asks: a, rows: [ROW_OK] }))
+      expect(seat(bad, ['submit', JOB_A, g]).out).toMatch(/^REFUSED_SHAPE/)
+    }
+    expect(existsSync(join(bad, 'calls'))).toBe(false)
   })
 
   it('a job already delivered is the end the finisher exists for', () => {
@@ -732,8 +764,15 @@ describe('ops-finisher-run', () => {
     const first = attempt({ line: 'FINISHER_SESSION rc=0 cap=none cost=3.25' })
     expect(first).toMatchObject({ budget: '8', spent: ['3.25'] })
     expect(attempt({ second: true, spend: '3.25\n' }).budget).toBe('4.75')
-    expect(attempt({ second: true, spend: 'unknown\n' }).budget).toBe('4')
-    expect(attempt({ second: true }).budget).toBe('4')
+    // A spend never reported counts as the whole $8: the job never costs more than $8.
+    // MUTATION: give an unknown spend a fixed remainder and the worst case is $12.
+    for (const spend of ['unknown\n', '3.25\nunknown\n', undefined]) {
+      expect(attempt({ second: true, spend })).toMatchObject({
+        state: 'held',
+        reason: 'budget_exhausted',
+        budget: null,
+      })
+    }
     const spent = attempt({ second: true, spend: '7.80\n' })
     expect(spent).toMatchObject({ state: 'held', reason: 'budget_exhausted', budget: null })
   })
@@ -743,6 +782,14 @@ describe('ops-finisher-run', () => {
       state: 'done',
       reason: 'accepted',
     })
+  })
+
+  it('a filing still pending past the bound of the wrapper ends done, never held', () => {
+    // MUTATION: drop the pending branch and the claim ends no_submit, held, and SMD is mailed.
+    const rec = attempt({
+      status: { submits: 1, accepted: false, pending: true, codes: ['filing_pending'] },
+    })
+    expect(rec).toMatchObject({ state: 'done', reason: 'filing_pending' })
   })
 
   it('two refused submits end it held, with the gate codes', () => {

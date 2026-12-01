@@ -127,12 +127,12 @@ REASON_CODES = (
     "index_unpaired",
     "challenge_unread",
     "prior_draft_routed",
-    # The finisher (drafting/finisher/finish.py): its accepted rows were not filed because the filed
-    # document moved after the finisher read it (a newer version was saved), or the filing could not be
-    # proven. Failed, resumable, SMD alerted, the firm told nothing; the finisher runs again on the newest.
-    "finisher_base_changed",
+    # The finisher (drafting/finisher/flight.py). ``finisher_unfiled``: its accepted rows were not
+    # filed and NOTHING was sent (the file moved, or the filing stopped before a send); run it again
+    # or finish by hand. ``finisher_partial``: a new version IS on the matter and the delivery is not
+    # recorded; only drafting_job_finish_resume finishes it, never the finisher or the lane again.
     "finisher_unfiled",
-    "finisher_error",
+    "finisher_partial",
 )
 REASON = re.compile(r"^(" + "|".join(REASON_CODES) + r"): ")
 

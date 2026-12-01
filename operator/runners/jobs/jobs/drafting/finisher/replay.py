@@ -254,7 +254,7 @@ def _transposed(prior: bytes, request: str, rows: list[dict[str, Any]], sources:
     if moved is None:
         return _skipped("transposition", "accepted_and_shown", "no date or number outside the edited blocks")
     row, value = moved
-    got = gate.accept(prior, request, [row], sources, coverage=False)
+    got = gate.accept(prior, request, [row], sources, coverage=False, dates=DATES)
     v = _verdict(got)
     out = {"case": "transposition", "expect": "accepted_and_shown", "moved": value, **v}
     if isinstance(got, gate.Accepted):
@@ -286,12 +286,14 @@ def seeds(prior: bytes, request: str, rows: list[dict[str, Any]], sources: dict[
         bad = {**r0, "new": r0["new"] + SEED_FACTS}
         out.append(
             _refused_for(
-                "new_fact_no_source", "unsourced_fact", gate.accept(prior, request, [bad], sources, coverage=False)
+                "new_fact_no_source",
+                "unsourced_fact",
+                gate.accept(prior, request, [bad], sources, coverage=False, dates=DATES),
             )
         )
         quoted = {**bad, "source": {"file": SEED_FILE, "page": 1, "quote": SEED_QUOTE}}
         other = {**sources, SEED_FILE: "an unrelated ledger page with no such entry on it at all"}
-        got = gate.accept(prior, request, [quoted], other, coverage=False)
+        got = gate.accept(prior, request, [quoted], other, coverage=False, dates=DATES)
         out.append(_refused_for("source_quote_not_in_file", "source_quote_not_in_file", got))
     dup = _duplicate(prior)
     if dup is None:
@@ -325,7 +327,7 @@ def regions_seeded(prior: bytes) -> dict[str, Any]:
             cases.append(_skipped(f"delete_{region.split()[0]}", "delete_protected", f"no {region} read"))
             continue
         row = {"op": "delete", "region": f"block:{blocks[0] + 1}", "old": ed_mod.block_text(paras, blocks[0])}
-        got = gate.accept(prior, "", [row], {}, coverage=False)
+        got = gate.accept(prior, "", [row], {}, coverage=False, dates=DATES)
         cases.append(_refused_for(f"delete_{region.split()[0]}", "delete_protected", got))
     out["seeded"] = cases
     return out
@@ -338,7 +340,7 @@ def nowhere(prior: bytes, rows: list[dict[str, Any]], request: str, sources: dic
     if o is None or why:
         return None
     own = asks_mod.own_text(request)
-    corpus = facts.Corpus("\n".join(x.text for x in o.paras), own, sources)
+    corpus = facts.Corpus("\n".join(x.text for x in o.paras), own, sources, dates=DATES)
     raw = [(s.edit, gate._with(s, o.rows[s.edit].new), s.para.block) for s in o.spots]
     raw += [(p.edit, o.rows[p.edit].new, p.block) for p in o.places if p.op == "insert"]
     out: dict[str, Any] = {}
@@ -387,6 +389,10 @@ def _differing(a: list[str], b: list[str]) -> int:
     return sum(max(i2 - i1, j2 - j1) for op, i1, i2, j1, j2 in ops if op != "equal")
 
 
+#: The request email's days, from --request-date.
+DATES: list = []
+
+
 def replay(prior: bytes, final: bytes, request: str, sources: dict[str, str]) -> dict[str, Any]:
     rows, cannot = derive(prior, final)
     rep: dict[str, Any] = {"mode": "final", "rows": len(rows), "not_expressible": cannot}
@@ -403,7 +409,7 @@ def replay(prior: bytes, final: bytes, request: str, sources: dict[str, str]) ->
     rep["text_equal_blanks_aside"] = done and [t for t in _texts(mech.docx_bytes) if t.strip()] == [
         t for t in _texts(final) if t.strip()
     ]
-    full = gate.accept(prior, request, rows, sources, coverage=False)
+    full = gate.accept(prior, request, rows, sources, coverage=False, dates=DATES)
     rep["full_gate"] = _verdict(full)
     reasons = getattr(full, "reasons", [])
     unsourced = [r.as_dict() for r in reasons if r.code in _FACT_CODES]
@@ -430,7 +436,7 @@ def replay_wrong(prior: bytes, final: bytes, wrong: bytes, request: str, sources
     rows, cannot = derive(prior, wrong)
     rep: dict[str, Any] = {"mode": "wrong", "rows": len(rows), "not_expressible": cannot}
     rep["gate"] = (
-        _verdict(gate.accept(prior, request, rows, sources, coverage=False))
+        _verdict(gate.accept(prior, request, rows, sources, coverage=False, dates=DATES))
         if rows
         else {"accepted": False, "note": "no rows"}
     )
@@ -447,7 +453,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--request", type=Path, required=True)
     ap.add_argument("--sources", type=Path)
     ap.add_argument("--wrong", type=Path)
+    ap.add_argument(
+        "--request-date", action="append", default=[], help="YYYY-MM-DD the request email was sent (repeatable)"
+    )
     a = ap.parse_args(argv)
+    import datetime as dt
+
+    DATES[:] = [dt.date.fromisoformat(x) for x in a.request_date]
     sources, skipped = read_sources(a.sources)
     request = a.request.read_text(encoding="utf-8", errors="replace")
     prior, final = a.prior.read_bytes(), a.final.read_bytes()

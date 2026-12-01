@@ -1,4 +1,5 @@
-"""``drafting_job_finish_inputs`` and ``drafting_job_finish``: the broker's half of
+"""``drafting_job_finish_inputs``, ``drafting_job_finish`` and
+``drafting_job_finish_resume``: the broker's half of
 the finisher (2026-11-30; the root daemon's half, and why the act exists, are in
 ``runners/jobs/jobs/drafting/finisher/finish.py``).
 
@@ -11,9 +12,14 @@ same reason.
 
 * ``drafting_job_finish_inputs {job_id}``: ``{ok, job_id, kind, request_text,
   asks, base {name, docx_b64}, blocks [{n, text}], sources [{file, text}]}``.
-* ``drafting_job_finish {job_id, edits}``: accepted ``{ok, accepted: true,
-  ...}``; refused ``{ok, accepted: false, reasons [{code, edit, detail}]}``;
-  anything else ``{ok: false, error, message}``.
+* ``drafting_job_finish {job_id, edits, asks?}``: ``asks`` the email's own
+  lines the agent treats as requests, each ``{i, quote}`` (verbatim); accepted
+  ``{ok, accepted: true, ...}``; refused ``{ok, accepted: false, reasons
+  [{code, edit, detail}]}``; anything else ``{ok: false, error, message}``.
+* ``drafting_job_finish_resume {job_id}``: no edits. Finishes a filing in
+  flight from the daemon's own record (``finisher/flight.py``): one that sent
+  nothing is handed back as it was; one that sent is filed (no file twice),
+  recorded and replied to once. The only way past ``finisher_partial``.
 
 The gate, the filing and the reply are the daemon's. A finish answers once per
 (job, edits); a wait that ends before the daemon answers says ``finish_pending``
@@ -47,10 +53,30 @@ POLL_SECONDS = 0.25
 FINISHABLE = ("held", "failed", "delivered")
 INPUTS_FROM = ("held", "failed")
 MAX_EDITS = 400
+MAX_ASKS = 200
+#: The ledger states a flight may hold a job in: ``running`` while it files.
+RESUMABLE = ("held", "failed", "running")
 
 
-def key_of(job_id: str, edits: Any) -> str:
-    blob = json.dumps(edits, sort_keys=True, separators=(",", ":"))
+#: ``drafting/outcome.py``'s code for a finisher filing that sent and did not record.
+FINISHER_PARTIAL = "finisher_partial"
+
+
+def refuse_partial(job_id: str, row: dict[str, Any]) -> None:
+    """``drafting_job_resume``'s refusal of a ``finisher_partial`` job: a new
+    version is on the matter, and the lane run again would file a second one
+    and send a second reply."""
+    if str(row.get("reason") or "").startswith(f"{FINISHER_PARTIAL}:"):
+        raise ValueError(
+            f"job {job_id} has a finisher filing on the matter that is not recorded; "
+            "run drafting_job_finish_resume, never drafting_job_resume"
+        )
+
+
+def key_of(job_id: str, edits: Any, asks: Any = None) -> str:
+    """``finisher/finish.key_of``'s twin (a test pins them together)."""
+    sub = edits if asks is None else {"asks": asks, "rows": edits}
+    blob = json.dumps(sub, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(f"{job_id}\n{blob}".encode("utf-8")).hexdigest()[:32]
 
 
@@ -113,15 +139,33 @@ def finish(db: DraftingLedger, request: dict[str, Any], *, wait: float = FINISH_
     edits = request.get("edits")
     if not isinstance(edits, list) or not edits or len(edits) > MAX_EDITS:
         return _err("bad_request", f"edits is a list of 1 to {MAX_EDITS} rows")
-    key = key_of(job_id, edits)
+    asks = request.get("asks")
+    if asks is not None and (not isinstance(asks, list) or len(asks) > MAX_ASKS):
+        return _err("bad_request", f"asks is a list of at most {MAX_ASKS} {{i, quote}} objects")
+    key = key_of(job_id, edits, asks)
     marker = {"op": "finish", "job_id": job_id, "key": key, "edits": edits}
+    if asks is not None:
+        marker["asks"] = asks
     got = ask_daemon(db.queue_dir, job_id, key, marker, wait)
     if got is None:
         return _err("finish_pending", "the daemon is still filing or checking; call again with the same edits")
     return got
 
 
-VERBS = ("drafting_job_finish_inputs", "drafting_job_finish")
+def resume(db: DraftingLedger, request: dict[str, Any], *, wait: float = FINISH_WAIT_SECONDS) -> dict[str, Any]:
+    """Finish a filing in flight from the daemon's record; the daemon answers
+    ``no_flight`` when there is none."""
+    job_id, bad = _job(db, request, RESUMABLE)
+    if bad is not None:
+        return bad
+    key = hashlib.sha256(f"{job_id}\nresume\n{time.time_ns()}".encode("utf-8")).hexdigest()[:32]
+    got = ask_daemon(db.queue_dir, job_id, key, {"op": "resume", "job_id": job_id, "key": key}, wait)
+    if got is None:
+        return _err("finish_pending", "the daemon is still filing; call drafting_job_finish_resume again")
+    return got
+
+
+VERBS = ("drafting_job_finish_inputs", "drafting_job_finish", "drafting_job_finish_resume")
 
 
 def handle(verbs: Any, action: str, request: dict[str, Any]) -> dict[str, Any]:
@@ -129,6 +173,8 @@ def handle(verbs: Any, action: str, request: dict[str, Any]) -> dict[str, Any]:
     waits on the verbs object (``finish_inputs_wait``, ``finish_wait``)."""
     if action == "drafting_job_finish_inputs":
         return inputs(verbs._db, request, wait=getattr(verbs, "finish_inputs_wait", INPUTS_WAIT_SECONDS))
+    if action == "drafting_job_finish_resume":
+        return resume(verbs._db, request, wait=getattr(verbs, "finish_wait", FINISH_WAIT_SECONDS))
     return finish(verbs._db, request, wait=getattr(verbs, "finish_wait", FINISH_WAIT_SECONDS))
 
 
@@ -149,5 +195,8 @@ __all__ = [
     "MARKER_PREFIX",
     "finish",
     "inputs",
+    "FINISHER_PARTIAL",
     "key_of",
+    "refuse_partial",
+    "resume",
 ]

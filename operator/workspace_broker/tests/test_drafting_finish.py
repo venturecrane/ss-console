@@ -111,12 +111,17 @@ def _job(broker: Broker, end: str = "failed") -> str:
     return job_id
 
 
-def test_both_verbs_are_root_only() -> None:
+def test_the_finishers_verbs_are_root_only() -> None:
     gates = {v.name: v.auth for v in verbs.VERBS}
-    assert gates["drafting_job_finish"] == gates["drafting_job_finish_inputs"] == gates["drafting_job_resume"]
+    assert (
+        gates["drafting_job_finish"]
+        == gates["drafting_job_finish_inputs"]
+        == gates["drafting_job_finish_resume"]
+        == gates["drafting_job_resume"]
+    )
 
 
-@pytest.mark.parametrize("action", ["drafting_job_finish_inputs", "drafting_job_finish"])
+@pytest.mark.parametrize("action", ["drafting_job_finish_inputs", "drafting_job_finish", "drafting_job_finish_resume"])
 def test_the_gateway_and_the_agent_are_refused(seat: Any, action: str) -> None:
     broker, _db, _queue = seat
     with pytest.raises(PermissionError):
@@ -198,3 +203,54 @@ def test_a_delivered_record_carries_finished_by_to_the_audit_row_only(seat: Any)
         conn.close()
     assert len(rows) == 1 and json.loads(rows[0][1])["finished_by"] == "operator"
     assert "finished_by" not in json.dumps(call(broker, "drafting_job_status", job_id=job_id))
+
+
+ASKS = [{"i": 1, "quote": "Please change routine to brief."}]
+
+
+def test_asks_ride_to_the_daemon_and_into_the_key(seat: Any, daemon: list[dict[str, Any]]) -> None:
+    broker, _db, _queue = seat
+    job_id = _job(broker)
+    assert call(broker, "drafting_job_finish", job_id=job_id, edits=ROWS, asks=ASKS)["ok"]
+    assert daemon[0]["asks"] == ASKS and daemon[0]["key"] == drafting_finish.key_of(job_id, ROWS, ASKS)
+    assert drafting_finish.key_of(job_id, ROWS, ASKS) != drafting_finish.key_of(job_id, ROWS)
+
+
+@pytest.mark.parametrize("asks", ["the asks", [{}] * (drafting_finish.MAX_ASKS + 1)])
+def test_asks_must_be_a_short_list(seat: Any, daemon: list, asks: Any) -> None:
+    broker, _db, _queue = seat
+    out = call(broker, "drafting_job_finish", job_id=_job(broker), edits=ROWS, asks=asks)
+    assert out["error"] == "bad_request" and daemon == []
+
+
+@pytest.mark.parametrize("end", ["failed", "held"])
+def test_finish_resume_asks_the_daemon_with_no_edits(seat: Any, daemon: list[dict[str, Any]], end: str) -> None:
+    broker, _db, _queue = seat
+    job_id = _job(broker, end)
+    assert call(broker, "drafting_job_finish_resume", job_id=job_id)["ok"]
+    assert daemon[0]["op"] == "resume" and "edits" not in daemon[0]
+
+
+def test_finish_resume_reaches_a_running_job(seat: Any, daemon: list[dict[str, Any]]) -> None:
+    """A crash mid-filing leaves the row at running: the root verb still reaches the daemon."""
+    broker, _db, _queue = seat
+    job_id = _job(broker)
+    call(broker, "drafting_job_record", job_id=job_id, state="running", fields={})
+    assert call(broker, "drafting_job_finish_resume", job_id=job_id)["ok"] and daemon[0]["op"] == "resume"
+
+
+def test_the_lane_resume_refuses_a_partial_finisher_filing(seat: Any) -> None:
+    """MUTATION: drop ``refuse_partial`` from ``drafting_job_resume`` and the lane files a second version."""
+    broker, _db, queue = seat
+    job_id = _job(broker)
+    call(broker, "drafting_job_record", job_id=job_id, state="running", fields={})
+    call(
+        broker,
+        "drafting_job_record",
+        job_id=job_id,
+        state="failed",
+        fields={"reason": "finisher_partial: the notes did not read back"},
+    )
+    with pytest.raises(ValueError, match="drafting_job_finish_resume"):
+        call(broker, "drafting_job_resume", job_id=job_id, reason="by hand")
+    assert not list(queue.glob(f".resume-{job_id}*"))

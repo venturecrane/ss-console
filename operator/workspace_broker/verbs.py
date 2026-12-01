@@ -254,6 +254,7 @@ VERBS: tuple[Verb, ...] = (
     # The finisher (drafting_finish.py): the ops workspace's wrapper, as uid 0.
     Verb("drafting_job_finish_inputs", _only(ROOT), drafting_verbs.drafting_dispatch),
     Verb("drafting_job_finish", _only(ROOT), drafting_verbs.drafting_dispatch),
+    Verb("drafting_job_finish_resume", _only(ROOT), drafting_verbs.drafting_dispatch),
     # "Set up our ..." (library_setup_verbs.py): the drafting lane's second kind
     # of job. Its status and record ride the drafting verbs above.
     Verb("library_setup_submit", GATEWAY_OR_ROOT, library_setup_verbs.dispatch),

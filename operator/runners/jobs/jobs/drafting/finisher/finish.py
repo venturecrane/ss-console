@@ -18,15 +18,31 @@ reasons go back to the agent.
 WHICH JOBS. A job held or failed whose reason's code is SMD's to finish
 (``endings.ENDINGS``: owner ``smd``, never a delivered ending): the hourly
 triage's ``smd_resume``, ``smd_fix``, ``smd_hand``, ``smd_check``,
-``smd_request`` and ``finisher_held`` (a test pins the two lists together).
+``smd_request`` and ``finisher_unfiled`` (a test pins the two lists together).
 
 THE BASE. The filed draft of a revise job, by file id, read now from the
 matter: Smokeball serves a file's current version only, so the newest filed
 version is that one (``accept.newest`` over what the seat reports). Its sha and
 version are kept at ``inputs`` time; ``finish`` refuses ``base_changed`` when
 the file moved since, and the filing's own compare-and-stop refuses a move
-after that (``finisher_base_changed``). A draft job with no filed document has
-no base yet: ``no_filed_base``.
+after that (``finisher_unfiled``: nothing was sent). A draft job with no filed
+document has no base yet: ``no_filed_base``.
+
+THE FLIGHT. Once the gate and the reader accept, the filing keeps one record,
+``finisher/flight.json`` (``flight.py``), and every path that could act on the
+job reads it: here a flight refuses ``filing_in_flight``. Only
+``flight.advance`` (the daemon's scan, or the root verb
+``drafting_job_finish_resume``) finishes it, from the record alone.
+
+THE NOTES. Every finished job files attorney notes beside the draft: they are
+where the attorney sees each line of his email, each value changed and each
+paragraph added or removed (``notes.py``). A job whose filed draft has no
+notes file is refused ``no_notes_file``.
+
+THE READER. After the gate accepts and before anything is filed, a second
+model reads the base, the revision and the email (``reader.py``, hold-only):
+its refusal goes back to the agent like any refusal; a reader that fails holds
+(``reader_failed``, nothing filed).
 
 SOURCES are the matter texts the job (and the job it revises) already pulled
 (``data/extracted.jsonl``). Nothing is pulled here: a pull is paid, and a fact
@@ -47,7 +63,7 @@ from ... import hand_notify
 from ...matter import pull as matter_pull
 from .. import endings, outcome
 from ..evidence import extract
-from . import accept as gate, asks as asks_mod, edits as ed_mod
+from . import accept as gate, asks as asks_mod, edits as ed_mod, flight
 
 logger = logging.getLogger("jobs.daemon")
 
@@ -72,9 +88,11 @@ class Stop(Exception):
 
 
 def eligible_code(code: str | None) -> bool:
-    """A reason code SMD finishes: owner ``smd`` and never a delivered ending."""
+    """A reason code SMD finishes: owner ``smd`` and never a delivered ending,
+    and never ``finisher_partial`` (a version is already on the matter: only
+    ``drafting_job_finish_resume`` finishes it)."""
     e = endings.ENDINGS.get(code or "")
-    return e is not None and e.owner == "smd" and "delivered" not in e.ends
+    return e is not None and e.owner == "smd" and "delivered" not in e.ends and code != flight.PARTIAL
 
 
 def _code(reason: Any) -> str | None:
@@ -87,38 +105,33 @@ def queued(d: Any, job_id: str) -> bool:
     return (d.queue / f"{job_id}.json").exists() or (d.queue / f".resume-{job_id}.json").exists()
 
 
-def _row(d: Any, job_id: str, *, resuming: bool = False) -> dict[str, Any]:
-    """The ledger row of a job the finisher may touch. ``resuming``: this
-    finish's own filing has a sent intent (``in_flight``), so a ``running``
-    row whose daemon state ended is that filing's own half-finished write."""
+def _row(d: Any, job_id: str) -> dict[str, Any]:
+    """The ledger row of a job the finisher may touch: held or failed by a
+    reason SMD finishes, not queued, and no filing in flight (``flight.py``)."""
     row = d.broker.status(job_id)
     if row is None:
         raise Stop("no_such_job", f"there is no drafting job {job_id}")
+    fl = flight.read(d, job_id)
+    if fl is not None:
+        msg = (
+            f"job {job_id} has a filing in flight ({fl['phase']}); drafting_job_finish_resume finishes it. "
+            "Never run the finisher or the lane on it again"
+        )
+        raise Stop("filing_in_flight", msg)
     if row.get("state") == "delivered":
         raise Stop("already_delivered", f"job {job_id} is already delivered; nothing was filed")
-    own = resuming and row.get("state") == "running" and d._daemon_state(job_id).get("state") in ENDED_DAEMON
-    if row.get("state") not in LEDGER_STATES and not own:
+    if row.get("state") not in LEDGER_STATES:
         raise Stop("not_eligible", f"job {job_id} is {row.get('state')}; only a held or failed job is finished")
-    if not own and not eligible_code(_code(row.get("reason"))):
+    if not eligible_code(_code(row.get("reason"))):
         raise Stop("not_eligible", f"job {job_id}'s reason is not one SMD finishes ({_code(row.get('reason'))})")
     if queued(d, job_id):
         raise Stop("not_eligible", f"job {job_id} is queued to run again; finishing it too would answer it twice")
     return row
 
 
-def sent(work: Path) -> bool:
-    """A filing in ``work`` wrote its intent to send a new version (``revise/versions``)."""
-    try:
-        state = json.loads((work / "versions.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return isinstance(state, dict) and any(isinstance(r, dict) and r.get("sent") for r in state.values())
-
-
-def in_flight(d: Any, job_id: str) -> list[str]:
-    """The keys of this job's finishes whose filing recorded a send."""
-    here = d.job_dir(job_id) / DIR
-    return sorted(p.name for p in here.iterdir() if p.is_dir() and sent(p)) if here.is_dir() else []
+def in_flight(d: Any, job_id: str) -> bool:
+    """A filing of this job is in flight (``flight.py``)."""
+    return flight.read(d, job_id) is not None
 
 
 def _envelope(d: Any, job_id: str) -> dict[str, Any]:
@@ -129,14 +142,20 @@ def _envelope(d: Any, job_id: str) -> dict[str, Any]:
     return env if isinstance(env, dict) else {}
 
 
-def _target(env: dict[str, Any], job_id: str) -> tuple[str, dict[str, Any], dict[str, Any] | None]:
-    """(the matter it files on, the filed draft, the filed notes or None)."""
+def _target(env: dict[str, Any], job_id: str) -> tuple[str, dict[str, Any], dict[str, Any]]:
+    """(the matter it files on, the filed draft, the filed notes)."""
     rev = env.get("revise") if isinstance(env.get("revise"), dict) else None
     files = [f for f in (rev or {}).get("files") or [] if isinstance(f, dict)]
     drafts = [f for f in files if f.get("role") == "draft"]
     if rev is None or len(drafts) != 1 or not rev.get("folder_id"):
         raise Stop("no_filed_base", f"job {job_id} names no one filed draft to finish; finish it by hand")
     notes = next((f for f in files if f.get("role") == "attorney_notes"), None)
+    if notes is None:
+        msg = (
+            f"job {job_id}'s filed draft has no attorney notes file, where each change would be listed for the "
+            "attorney; finish it by hand"
+        )
+        raise Stop("no_notes_file", msg)
     return str(env.get("file_to_matter_id") or env.get("matter_id") or ""), drafts[0], notes
 
 
@@ -214,13 +233,8 @@ def inputs(
 ) -> dict[str, Any]:
     """What the finisher reads: the request, its asks, the base and its blocks,
     the sources. Records the base it handed out (``finish`` holds the rows to it).
-    Refused while a finish of this job has sent a version and not ended: only
-    that finish, called again with the same edits, completes it (``finish``)."""
+    Refused while a filing of this job is in flight (``flight.py``)."""
     _row(d, job_id)
-    flying = in_flight(d, job_id)
-    if flying:
-        msg = f"job {job_id} has a filing in flight; call drafting_job_finish again with the same edits to finish it"
-        raise Stop("filing_in_flight", msg)
     env = _envelope(d, job_id)
     matter, draft, _notes = _target(env, job_id)
     here = d.job_dir(job_id) / DIR
@@ -234,7 +248,7 @@ def inputs(
         "job_id": job_id,
         "kind": kind_of(env),
         "request_text": request,
-        "asks": asks_mod.listed(asks_mod.split(request)),
+        "asks": asks_mod.listed_lines(request),
         "base": {"name": str(draft.get("name") or "draft.docx"), "docx_b64": base64.b64encode(cur["bytes"]).decode()},
         "blocks": blocks_of(cur["bytes"]),
         "sources": [{"file": k, "text": v} for k, v in sources.items()],
@@ -243,9 +257,15 @@ def inputs(
 
 
 # ---- finish -----------------------------------------------------------------------------
-def key_of(job_id: str, edits: Any) -> str:
+def submitted(edits: Any, asks: Any = None) -> Any:
+    """What the agent submitted, as one value: the rows alone (an old wrapper),
+    or the asks it quoted beside them."""
+    return edits if asks is None else {"asks": asks, "rows": edits}
+
+
+def key_of(job_id: str, edits: Any, asks: Any = None) -> str:
     """The marker key, computed on both sides (the broker cannot read the base)."""
-    blob = json.dumps(edits, sort_keys=True, separators=(",", ":"))
+    blob = json.dumps(submitted(edits, asks), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(f"{job_id}\n{blob}".encode("utf-8")).hexdigest()[:32]
 
 
@@ -258,15 +278,76 @@ def handed_sha(d: Any, job_id: str) -> str:
     return str(got.get("sha256") or "") if isinstance(got, dict) else ""
 
 
-def work_key(job_id: str, edits: Any, base_sha: str) -> str:
-    """One finish: the job, the rows and the base they were written against.
-    Its work dir (the filing's intent) and its kept answer are under this key,
-    so the same rows against a newer base are a new finish."""
-    return hashlib.sha256(f"{key_of(job_id, edits)}\n{base_sha}".encode("utf-8")).hexdigest()[:32]
+def work_key(job_id: str, edits: Any, base_sha: str, asks: Any = None) -> str:
+    """One finish: the job, the submission and the base it was written against.
+    Its work dir and kept answer are under this key, so the same rows against a
+    newer base are a new finish. Recovery never needs it: the flight names its
+    own work dir."""
+    return hashlib.sha256(f"{key_of(job_id, edits, asks)}\n{base_sha}".encode("utf-8")).hexdigest()[:32]
 
 
 def refused(reasons: list[dict[str, Any]]) -> dict[str, Any]:
     return {"ok": True, "accepted": False, "reasons": reasons}
+
+
+def reader_ask(d: Any, job_id: str) -> Callable[[str, str, str, int], str]:
+    """The reader's model call (``revise.edit.Ask``): the firm's review model,
+    through the paid doorway, recorded on the job's own usage ledger, so the
+    delivered row's cents include it (``spend.recorded_cents``)."""
+    from ...ledger import Ledger
+    from ...llm import Doorway
+    from ...paid import LEDGER_NAME
+    from .. import firm as firm_mod, review
+
+    model = review.model_for(firm_mod.load(d.inputs_dir))
+    data = d.job_dir(job_id) / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    door = Doorway(ledger=Ledger(data / LEDGER_NAME), log=logger.info)
+
+    def ask(stage: str, system: str, user: str, max_tokens: int) -> str:
+        msgs = [{"role": "user", "content": user}]
+        return door.call(stage, model=model, system=system, messages=msgs, max_tokens=max_tokens).text
+
+    return ask
+
+
+#: The reader's code for a reading that did not happen: a hold, not a round.
+READER_UNREAD = "reader_unread"
+
+
+_CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+
+def request_days(job_id: str, now: Any = None) -> list[Any]:
+    """The days a revision note may name though the email's text does not: the
+    day the job was made (its ULID's time; the request arrived then), in UTC and
+    Pacific, and today's. The envelope carries no email date."""
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    out = []
+    now = now or dt.datetime.now(dt.timezone.utc)
+    stamps = [now]
+    try:
+        ms = 0
+        for c in str(job_id)[:10].upper():
+            ms = ms * 32 + _CROCKFORD.index(c)
+        stamps.append(dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc))
+    except ValueError:
+        pass
+    for t in stamps:
+        out += [t.date(), t.astimezone(ZoneInfo("America/Los_Angeles")).date()]
+    return sorted(set(out))
+
+
+def read_check(base: bytes, got: Any, request: str, sources: dict[str, str], *, ask: Any) -> list[Any]:
+    """The hold-only reader (``reader.check``): its refusal reasons, or []. A
+    tree without the reader fails closed (``reader_unread``): nothing files unread."""
+    try:
+        from .reader import check
+    except ImportError:
+        return [ed_mod.Reason("reader_unread", None, "the reader is not installed on this seat; nothing was filed")]
+    return list(check(base, got, request, sources, ask=ask))
 
 
 def finish(
@@ -274,22 +355,17 @@ def finish(
     job_id: str,
     edits: Any,
     *,
+    asks: Any = None,
     seat_factory: Callable[[], Any] = hand_notify._seat_client,
     firm_name: Callable[[], str] | None = None,
+    ask_factory: Callable[[Any, str], Any] | None = None,
 ) -> dict[str, Any]:
     """Accepted and filed, refused with reasons, or a ``Stop``. Answers once per
-    (job, edits, base): ``serve`` keeps the answer and gives it again on a repeat.
-
-    A finish whose filing already sent a version (``sent``: the intent in its
-    work dir) is never gated or compared again: the file moved because WE moved
-    it. It goes straight to the filing, which resumes from that intent."""
+    (job, submission, base): ``serve`` keeps the answer and gives it again on a
+    repeat. A filing in flight is never redone here: ``_row`` refuses it, and
+    ``flight.advance`` finishes it from its own record."""
     here = d.job_dir(job_id) / DIR
-    work = here / work_key(job_id, edits, handed_sha(d, job_id))
-    if sent(work):
-        _row(d, job_id, resuming=True)
-        from . import filing
-
-        return filing.resume(d, job_id, _envelope(d, job_id), work, seat_factory())
+    work = here / work_key(job_id, edits, handed_sha(d, job_id), asks)
     _row(d, job_id)
     env = _envelope(d, job_id)
     matter, draft, notes = _target(env, job_id)
@@ -308,9 +384,21 @@ def finish(
         return refused([{"code": "base_changed", "edit": None, "detail": detail}])
     sources, _omitted = sources_for(d, job_id, env)
     request = str(env.get("request_text") or "")
-    got = gate.accept(base, request, edits, sources, notes_file=notes is not None)
+    got = gate.accept(base, request, edits, sources, asks=asks, notes_file=True, dates=request_days(job_id))
     if isinstance(got, gate.Refused):
         return refused([r.as_dict() for r in got.reasons])
+    try:
+        why = read_check(base, got, request, sources, ask=(ask_factory or reader_ask)(d, job_id))
+    except Exception as exc:
+        logger.exception("the finisher's reader for job %s failed", job_id)
+        raise Stop("reader_failed", f"the reader did not finish ({type(exc).__name__}); nothing was filed") from None
+    unread = [r for r in why if r.code == READER_UNREAD]
+    if unread:  # the reading itself failed: held, never a round for the agent to talk past
+        raise Stop(
+            "reader_failed", f"the reader did not read the revision ({unread[0].detail[:200]}); nothing was filed"
+        )
+    if why:
+        return refused([r.as_dict() for r in why])
     from . import filing
 
     return filing.file_and_record(d, job_id, env, matter, draft, notes, got, handed, work, seat, firm_name=firm_name)
@@ -327,8 +415,10 @@ __all__ = [
     "key_of",
     "kind_of",
     "queued",
+    "read_check",
+    "reader_ask",
     "refused",
-    "sent",
     "sources_for",
+    "submitted",
     "work_key",
 ]

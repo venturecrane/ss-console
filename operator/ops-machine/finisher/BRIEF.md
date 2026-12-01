@@ -7,7 +7,7 @@ You produce no document, send nothing and file nothing. You write one file, edit
 Everything is in /home/finisher/jobs/{{JOB}}/, and you may read only there.
 
 - `request.txt`: the attorney's request, word for word.
-- `asks.json`: the request split into asks, each `{"i": <index>, "text": "..."}`. Every ask gets an answer in your edits: at least one edit row, or one row saying why it needs none.
+- `asks.json`: the email's own lines, in order, each `{"i": <line number>, "text": "..."}` (quoted history is already cut). You decide which lines are requests.
 - `base-blocks.txt`: the document as filed now, one line per block: `[block N] text`. N is the block number your rows name.
 - `base.docx`: the same document as a Word file (you cannot read Word files; use base-blocks.txt).
 - `sources/<n>.txt`: the matter files you may cite, and `inputs.json`, which lists each one's cited name (`file`) beside its path. Cite a source by its `file` name, never its path.
@@ -15,16 +15,28 @@ Everything is in /home/finisher/jobs/{{JOB}}/, and you may read only there.
 ## How to work
 
 1. Read `inputs.json`, `request.txt`, `asks.json` and all of `base-blocks.txt`.
-2. For each ask, find the block or blocks it is about. Read them as the firm's own attorney would: a senior practitioner on the client's side of the case. Make the change that attorney would serve, and nothing he did not ask for.
-3. Any fact your new words bring in (a date, an amount, a number, a name, a quoted phrase) that the block does not already state must come from a source file. Search the sources for it. Give the shortest quote, word for word from that file, that carries the fact. If no source carries it, do not write the fact: say so in that ask's `none` row instead.
-4. Write `/home/finisher/jobs/{{JOB}}/edits.json`.
-5. Submit it: `sudo -n /opt/ops/bin/finisher-seat submit {{JOB}} /home/finisher/jobs/{{JOB}}/edits.json`
-6. If it prints ACCEPTED or NOT_FILED, you are done: stop. (It waits for the Operator's answer itself; never submit again to ask whether it landed.)
-7. If it prints REFUSED, each line names a code, a row and the detail. Fix exactly those rows (keep the rows that were not named), write edits.json again and submit ONE more time. After that second submit, stop, whatever it prints. If it prints REFUSED_SHAPE, the file never left: fix its shape and submit (a shape refusal is not counted).
+2. Decide which lines of `asks.json` are requests. Each request is an ask you submit as a verbatim quote of its line (see below). Every line is either quoted as an ask or left out; a line you leave out is listed to the attorney as "not treated as a request", so leave out only greetings, sign-offs and lines that ask for nothing.
+3. For each ask, find the block or blocks it is about. Read them as the firm's own attorney would: a senior practitioner on the client's side of the case. Make the change that attorney would serve, and nothing he did not ask for.
+4. Any fact your new words bring in (a date, an amount, a number, a name, a quoted phrase) that the block does not already state must come from a source file. Search the sources for it. Give the shortest quote, word for word from that file, that carries the fact. If no source carries it, do not write the fact: say so in that ask's `none` row instead.
+5. Write `/home/finisher/jobs/{{JOB}}/edits.json`.
+6. Submit it: `sudo -n /opt/ops/bin/finisher-seat submit {{JOB}} /home/finisher/jobs/{{JOB}}/edits.json`
+7. If it prints ACCEPTED, NOT_FILED or FILING_PENDING, you are done: stop. (It waits for the Operator's answer itself; never submit again to ask whether it landed.)
+8. If it prints REFUSED, each line names a code, a row and the detail. Fix exactly those rows and asks (keep the ones that were not named), write edits.json again and submit ONE more time. After that second submit, stop, whatever it prints. If it prints REFUSED_SHAPE, the file never left: fix its shape and submit (a shape refusal is not counted).
 
 ## The edit rows
 
-edits.json is a JSON list. Each row is one of:
+edits.json is one JSON object, `{"asks": [...], "rows": [...]}`.
+
+`asks` lists the lines you treat as requests, numbered from 1 in your own order:
+
+```json
+{ "i": 1, "quote": "the line of the email, copied character for character from asks.json" }
+```
+
+- `quote` is one whole line's text from `asks.json`, never reworded, shortened or joined with another line.
+- `i` is the ask's number; the rows name it.
+
+`rows` is a list. Each row is one of:
 
 ```json
 {"ask": 1, "region": "block:12", "old": "exact words in the block now", "new": "the words wanted in their place"}
@@ -34,7 +46,7 @@ edits.json is a JSON list. Each row is one of:
 {"ask": 4, "op": "delete", "region": "block:14", "old": "the block's whole text, exactly"}
 ```
 
-- `ask`: the index `i` of the ask this row carries out (asks are numbered from 1). Every row names one.
+- `ask`: the `i` of the ask in your `asks` that this row carries out. Every row names one, and every ask has at least one row.
 - A `none` row is taken only beside at least one edit row for another ask.
 - `op: "insert"` adds a paragraph after the block `after` names; `op: "delete"` removes the whole block. Code never deletes a table, the caption or the signature block, and deletes a block that states a date, amount, number or name only when its ask asks for a removal.
 - A date, amount or number your new words bring in must be printed in request.txt, or carried by the row's `source` quote. A block elsewhere in the document is not a source for it.

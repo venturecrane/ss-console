@@ -59,17 +59,17 @@ A kind is the job's `document_class` for a new draft (`discovery_response`,
 The email reads `[SMD Ops] Finisher held: <workspace> drafting job <ref>` and
 names the job id, its kind, the attempts used and why it held:
 
-| Reason                                 | Meaning                                                                                      |
-| -------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `refused_twice:<codes>`                | The code refused both rounds of edits; the codes are the gate's reasons.                     |
-| `refused_then_stopped:<codes>`         | One round was refused and the session ended without a second.                                |
-| `wall_clock`, `turn_cap`, `budget_cap` | The session reached a cap.                                                                   |
-| `budget_exhausted`                     | Attempt 1 spent the job's dollars; attempt 2 was not started.                                |
-| `no_submit`                            | The session ended without submitting anything.                                               |
-| `pull_failed`, `not_on_volume`         | The inputs could not be fetched, or the job dir is not on the volume.                        |
-| `no_tool_key`                          | The workspace has no tool key in `~/.ops-secrets`.                                           |
-| `expired`                              | Two attempts were cut off (the Machine stopped or the runner died) without recording an end. |
-| `crash_rc<N>`                          | The session exited with code N.                                                              |
+| Reason                                 | Meaning                                                                                                              |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `refused_twice:<codes>`                | The code refused both rounds of edits; the codes are the gate's reasons.                                             |
+| `refused_then_stopped:<codes>`         | One round was refused and the session ended without a second.                                                        |
+| `wall_clock`, `turn_cap`, `budget_cap` | The session reached a cap.                                                                                           |
+| `budget_exhausted`                     | Attempt 1 spent the job's dollars, or did not report its spend (counted as the whole $8); attempt 2 was not started. |
+| `no_submit`                            | The session ended without submitting anything.                                                                       |
+| `pull_failed`, `not_on_volume`         | The inputs could not be fetched, or the job dir is not on the volume.                                                |
+| `no_tool_key`                          | The workspace has no tool key in `~/.ops-secrets`.                                                                   |
+| `expired`                              | Two attempts were cut off (the Machine stopped or the runner died) without recording an end.                         |
+| `crash_rc<N>`                          | The session exited with code N.                                                                                      |
 
 Read the claims and the attempt's log on the workspace (codes and ids only):
 
@@ -84,6 +84,31 @@ dir is removed when its session ends, so the inputs are not left on the
 workspace. To see what the finisher saw, a root shell on the workspace can
 fetch them again only while a claim is running; for a held job, read the job
 on the seat instead.
+
+## A filing in flight
+
+Once the code accepts the rows and the reader passes them, the Operator writes
+one record on the seat before it touches the ledger:
+`<job dir>/finisher/flight.json` (the key, the planned files, the report and
+the ledger state before). Everything else reads it: while it stands, the hand
+delivery tool, `drafting_job_resume` and a second finisher round are all
+refused for that job. Whether anything was sent is read from the filing's own
+intent record, never from the flight.
+
+- **The seat restarted mid-filing.** Nothing to do. Within a minute of the
+  daemon's next tick it finishes the flight: one that sent nothing puts the job
+  back exactly as it was, and one that sent files only what is missing (never
+  a file twice), records the delivery and sends the one reply.
+- **`filing_pending`** (the claim ended `done`, no email). The wrapper stopped
+  waiting while the Operator was still filing. The flight finishes it.
+- **`finisher_unfiled`** on the job. Nothing was filed. Run the finisher again
+  or finish by hand.
+- **`finisher_partial`** on the job. A new version IS on the matter; the
+  delivery is not recorded. Do not run the finisher or the lane again (the
+  lane's resume refuses it). Run, as root on the seat,
+  `drafting_job_finish_resume {"job_id": "<id>"}`: it files what is missing,
+  records the delivery and replies once. If it refuses, read the matter and
+  record by hand ([drafting-deliver-by-smd](drafting-deliver-by-smd.md)).
 
 ## Stop it
 

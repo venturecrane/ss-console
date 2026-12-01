@@ -33,11 +33,13 @@ STEPS: dict[str, str] = {
         "Held: code could not tell what to draft from the request. Read the request and the reason on the seat, "
         "then queue it again with what it needs, or draft it by hand; the firm hears only the delivery."
     ),
-    # The finisher (runners/jobs/jobs/drafting/finisher/finish.py) proposed rows the Operator's code
-    # accepted, and the filing did not happen: nothing was filed and the requester was told nothing.
-    "finisher_held": (
-        "Finisher held: its edits were accepted but not filed (the reason names why). Run the finisher again on "
-        "the newest filed version, or finish it by hand; the firm hears only the delivery."
+    # The finisher (runners/jobs/jobs/drafting/finisher/flight.py): its accepted rows were not filed and
+    # nothing was sent; the requester was told nothing.
+    "finisher_unfiled": "Nothing was filed. Run the finisher again or finish by hand.",
+    # A new version is on the matter and the delivery is not recorded: running anything again files twice.
+    "finisher_partial": (
+        "A new version IS on the matter; the delivery is not recorded. Do not run the finisher or the lane "
+        "again. Run drafting_job_finish_resume; if it refuses, read the matter and record by hand."
     ),
 }
 
@@ -103,9 +105,8 @@ TRIAGE: dict[str, str] = {
     "index_unpaired": "smd_resume",
     "challenge_unread": "smd_resume",
     "prior_draft_routed": "firm_told",
-    "finisher_base_changed": "finisher_held",
-    "finisher_unfiled": "finisher_held",
-    "finisher_error": "finisher_held",
+    "finisher_unfiled": "finisher_unfiled",
+    "finisher_partial": "finisher_partial",
 }
 
 

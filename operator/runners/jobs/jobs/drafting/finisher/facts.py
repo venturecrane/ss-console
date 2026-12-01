@@ -47,6 +47,19 @@ _OPEN = re.compile(r"\{\{\s*(?:(?:ATTORNEY|NOT IN RECORD|CLIENT)\s*:?)?")
 _CLOSE = re.compile(r"\}\}")
 #: A typed label opening a paragraph: "3." "3)" "(3)" "b." "(b)".
 _LABEL = re.compile(r"^\s*(?:\((\d{1,3}|[A-Za-z])\)|(\d{1,3}|[A-Za-z])[.)])(?=\s)")
+#: An ellipsis splicing a quotation, and the fewest words each spliced piece needs.
+_ELLIPSIS = re.compile(r"\s*(?:\.\s?\.\s?\.|\u2026)\s*")
+_SPLICE_MIN = 4
+_WORD = re.compile(r"[a-z0-9]+")
+#: A request's own number in a restated label ("REQUEST NO. 7"); newfacts blanks
+#: these before it reads numbers, so a moved one would be invisible.
+_REQUEST_NO = re.compile(r"(?i)\bnos?\.?\s*(\d+)\b")
+
+
+def _words(text: str) -> list[str]:
+    return _WORD.findall(unwrap(text).lower())
+
+
 #: newfacts.read is read a piece at a time: its blanking is per fact, so one
 #: piece of a 3 MB source would be quadratic.
 _PIECE = 20_000
@@ -81,7 +94,17 @@ def strip_label(text: str, neighbours: Iterable[str]) -> str:
 def new_in_block(text: str, block_text: str) -> list[tuple[str, str]]:
     """(kind, as printed) for each fact ``text`` states that its block does not,
     marker contents read on both sides."""
-    return newfacts.new_facts(unwrap(text), newfacts.known(unwrap(block_text)))
+    found = newfacts.new_facts(unwrap(text), newfacts.known(unwrap(block_text)))
+    if _all_capitals(text):
+        found = [f for f in found if f[0] != "name"]
+    return found
+
+
+def _all_capitals(text: str) -> bool:
+    """A heading written in capitals: its words are not read as names (a
+    capitalised ordinary word is not one). Captions are protected regions."""
+    letters = [c for c in unwrap(text) if c.isalpha()]
+    return len(letters) >= 4 and all(c.isupper() for c in letters)
 
 
 #: The kinds compared by value.
@@ -105,6 +128,7 @@ class Stated:
 
     def __init__(self, text: str) -> None:
         t = unwrap(text)
+        self.text = t
         self.dates: set[Any] = set()
         self.month_days: set[Any] = set()
         self.money: set[Any] = set()
@@ -141,12 +165,16 @@ class Corpus:
     """Where a new fact may already be: the base document, the request's own
     text, each source. Values by value; names and quotations as whole words."""
 
-    def __init__(self, document: str, request: str, sources: Mapping[str, str]) -> None:
+    def __init__(self, document: str, request: str, sources: Mapping[str, str], *, dates: Iterable[Any] = ()) -> None:
         texts = [("document", document), ("request", request)]
+        stamped = sorted({d.strftime("%B %d, %Y") for d in dates})
+        if stamped:
+            texts.append(("request date", "\n".join(stamped)))
         texts += [(f"source:{name}", text) for name, text in sources.items()]
         self._texts = texts
         self._stated: dict[str, Stated] = {}
         self.places = [(name, _norm(unwrap(t))) for name, t in texts]
+        self._words: list[tuple[str, str]] | None = None
 
     def stated(self, name: str) -> Stated:
         if name not in self._stated:
@@ -159,7 +187,22 @@ class Corpus:
         n = _norm(raw)
         if not n:
             return None
-        return next((name for name, hay in self.places if f" {n} " in f" {hay} "), None)
+        hit = next((name for name, hay in self.places if f" {n} " in f" {hay} "), None)
+        if hit is None and kind == "quoted string":
+            hit = self._quote_by_words(raw)
+        return hit
+
+    def _quote_by_words(self, raw: str) -> str | None:
+        """A quotation whose WORDS are in one text in order (punctuation,
+        dashes and spacing aside); one spliced with an ellipsis when each piece
+        of at least ``_SPLICE_MIN`` words is."""
+        if self._words is None:
+            self._words = [(name, f" {' '.join(_words(t))} ") for name, t in self._texts]
+        pieces = [p for p in _ELLIPSIS.split(raw) if p.strip()]
+        want = [" ".join(_words(p)) for p in pieces]
+        if not want or not want[0] or (len(want) > 1 and min(len(w.split()) for w in want) < _SPLICE_MIN):
+            return None
+        return next((name for name, hay in self._words if all(f" {w} " in hay for w in want)), None)
 
 
 def _said(facts: list[tuple[str, str]]) -> str:
@@ -209,6 +252,7 @@ def _typed(text: str) -> list[tuple[str, Any, str]]:
     out += [("dollar figure", v, raw) for v, raw in f.money]
     out += [("number", n, raw) for n, raw in f.numbers]
     out += [("name", w, raw) for w, raw in f.names]
+    out += [("request number", m.group(1), m.group(0)) for m in _REQUEST_NO.finditer(unwrap(text))]
     return list(dict.fromkeys(out))
 
 
@@ -219,6 +263,8 @@ def _states(s: Stated, kind: str, v: Any) -> bool:
         return s.has_money(v)
     if kind == "number":
         return s.has_number(v)
+    if kind == "request number":
+        return v in {m.group(1) for m in _REQUEST_NO.finditer(s.text)}
     return s.has_word(v)
 
 
@@ -250,7 +296,7 @@ def changed_values(
         new_keys = {(k, v) for k, v, _ in after}
         lost = [x for x in before if (x[0], x[1]) not in new_keys]
         got = [x for x in after if (x[0], x[1]) not in old_keys]
-        for kind in ("date", "dollar figure", "number", "name"):
+        for kind in ("date", "dollar figure", "number", "request number", "name"):
             ls = [x for x in lost if x[0] == kind]
             gs = [x for x in got if x[0] == kind]
             for k in range(max(len(ls), len(gs))):

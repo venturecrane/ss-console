@@ -11,6 +11,9 @@
 # /var/lib/smd-finisher/<job>.json, written by bin/finisher-seat on every
 # submit ({"submits": n, "accepted": bool, "codes": [...]}).
 #   accepted                    -> done, "accepted"
+#   pending past the wrapper's bound -> done, "filing_pending" (the daemon
+#                                  finishes a filing it started from its own
+#                                  record; nothing is held, nobody is mailed)
 #   otherwise held, with the first that applies:
 #   refused on its last submit  -> "refused_twice:<codes>" (2 submits) or
 #                                  "refused_then_stopped:<codes>" (1)
@@ -37,16 +40,19 @@ export ANTHROPIC_API_KEY
 
 # One budget per JOB across its attempts: each attempt's spend, as the CLI
 # reported it, is kept here (outside the finisher's reach), and attempt 2 gets
-# the dollars left. A spend that was not reported (a crash, an expired claim)
-# leaves attempt 2 the fixed $UNKNOWN_LEFT instead.
-JOB_BUDGET=8 UNKNOWN_LEFT=4
+# the dollars left. A spend that was not reported (a crash, an expired claim,
+# no spend file at all) counts as the whole $JOB_BUDGET: the worst case is
+# $JOB_BUDGET a job, never more.
+JOB_BUDGET=8
 spend="$HOME/finisher/claims/$job.spend"
 budget=$JOB_BUDGET
 if [ "$attempt" = 2 ]; then
-  if [ -f "$spend" ] && grep -qxE '[0-9]+(\.[0-9]+)?' "$spend" && ! grep -qvxE '[0-9]+(\.[0-9]+)?' "$spend"; then
-    budget=$(awk -v cap="$JOB_BUDGET" '{ s += $1 } END { b = cap - s; printf "%.2f", (b < 0 ? 0 : b) }' "$spend")
+  if [ -s "$spend" ]; then
+    budget=$(awk -v cap="$JOB_BUDGET" '
+      /^[0-9]+(\.[0-9]+)?$/ { s += $1; next } { s += cap }
+      END { b = cap - s; printf "%.2f", (b < 0 ? 0 : b) }' "$spend")
   else
-    budget=$UNKNOWN_LEFT
+    budget=0
   fi
   if awk -v b="$budget" 'BEGIN { exit !(b < 0.5) }'; then end held budget_exhausted; exit 0; fi
 fi
@@ -66,9 +72,11 @@ printf '%s\n' "${cost:-unknown}" >> "$spend"
 status="$STATUS_DIR/$job.json"
 accepted=$(jq -r '.accepted // false' "$status" 2>/dev/null || echo false)
 submits=$(jq -r '.submits // 0' "$status" 2>/dev/null || echo 0)
+pending=$(jq -r '.pending // false' "$status" 2>/dev/null || echo false)
 codes=$(jq -r '(.codes // []) | join(",")' "$status" 2>/dev/null | tr -cd 'a-z0-9_,' | cut -c1-150)
 
 if [ "$accepted" = true ]; then end "done" accepted; exit 0; fi
+if [ "$pending" = true ]; then end "done" filing_pending; exit 0; fi
 if [ "${submits:-0}" -ge 2 ]; then end held "refused_twice:${codes:-none}"; exit 0; fi
 case "$cap" in
   wall_clock|turn_cap|budget_cap|pull_failed|not_on_volume) end held "$cap"; exit 0 ;;

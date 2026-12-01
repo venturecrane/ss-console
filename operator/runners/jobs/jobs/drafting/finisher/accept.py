@@ -54,7 +54,7 @@ import io
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from ..revise import inplace, xmlproof
 from . import asks as asks_mod, edits as ed_mod, facts, structure
@@ -121,12 +121,13 @@ def check_facts(
     *,
     places: list[structure.Place] = (),  # type: ignore[assignment]
     request_text: str = "",
+    dates: Iterable[Any] = (),
 ) -> tuple[list[Reason], list[dict[str, Any]]]:
     """(refusals, the sourced facts with where each was found) for each row's
     new facts against its block (``facts.py``), list labels not read as facts."""
     why: list[Reason] = []
     sourced: list[dict[str, Any]] = []
-    corpus = facts.Corpus("\n".join(x.text for x in paras), request_text, sources)
+    corpus = facts.Corpus("\n".join(x.text for x in paras), request_text, sources, dates=dates)
     for i, text, block in _labelled(edits, spots, paras, list(places)):
         bad, got = facts.check(i, edits[i], text, ed_mod.block_text(paras, block), corpus, sources)
         why += bad
@@ -357,6 +358,7 @@ def accept(
     asks: Any = None,
     coverage: bool = True,
     notes_file: bool = True,
+    dates: Iterable[Any] = (),
 ) -> Accepted | Refused:
     """The rows applied and proven, every new fact found or sourced, nothing
     deleted or inserted inside a protected region (``structure.protect``), and
@@ -367,6 +369,8 @@ def accept(
     ``{"asks": [...], "rows": [...]}``; with ``coverage`` and none it is
     ``asks_missing``. A declaration needs an attorney-notes file to show it
     (``notes_file``): without one it is ``none_without_notes``.
+    ``dates`` are the request's own days (the email's, the filing's), which
+    a revision note may state though the email's text does not.
     ``coverage=False`` is the replay's: a hand revision's derived rows name no
     ask. The report carries ``lines``, ``values``, ``inserted``, ``deleted``
     and ``reader`` (what ``reader.check`` reads)."""
@@ -394,7 +398,9 @@ def accept(
     if why or got is None:
         return Refused(why)
     own_text = "\n".join(own)
-    fact_why, sourced = check_facts(got.rows, got.spots, got.paras, sources, places=got.places, request_text=own_text)
+    fact_why, sourced = check_facts(
+        got.rows, got.spots, got.paras, sources, places=got.places, request_text=own_text, dates=dates
+    )
     if fact_why:
         return Refused(fact_why)
     report = _report(got, asked, declared, own, found)  # read from the base, before the rows are made
