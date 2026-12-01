@@ -69,6 +69,7 @@ def from_client(client: Any, matter_id: str) -> dict[str, Any]:
     layout = _safe(errors, "layouts", lambda: flf.matter_layout_values(client, matter_id), {})
     emails: list[str] = []
     names: list[str] = []
+    dobs: list[str] = []
     for cid in [c for c in (matter.get("clientIds") or []) if isinstance(c, str)]:
         contact = _safe(errors, "client contact", lambda cid=cid: flf.fetch_contact(client, cid), {})
         e = flf.contact_email(contact)
@@ -77,6 +78,7 @@ def from_client(client: Any, matter_id: str) -> dict[str, Any]:
         n = flf.contact_name(contact)
         if n:
             names.append(n)
+        dobs.append(birth_date(contact))
     parties = _safe(errors, "roles", lambda: flf.read_parties(client, matter_id), None)
     insurer = None
     if parties is not None:
@@ -103,7 +105,19 @@ def from_client(client: Any, matter_id: str) -> dict[str, Any]:
         "signer": (signer.get("name").value if signer.get("name") else None),
         "medicals": _safe(errors, "medicals", lambda: _medicals(layout), []),
         "errors": errors,
+        # The first client's date of birth (ISO), as ``client_name`` is the
+        # first client's: what an exhibit page is confirmed against. Absent
+        # when the contact carries none; never a guess.
+        **({"client_dob": dobs[0]} if dobs and dobs[0] else {}),
     }
+
+
+def birth_date(contact: Any) -> str:
+    """A contact's birth date as YYYY-MM-DD, or "" (the tenant keeps it at
+    ``person.birthDate`` as ``1981-03-14T00:00:00``): the resolver's own read."""
+    from smokeball_connector.matter_resolution import _birth_date
+
+    return _birth_date(contact) if isinstance(contact, dict) else ""
 
 
 #: The reads whose failure HOLDS the job (review of #3074): the privilege wall

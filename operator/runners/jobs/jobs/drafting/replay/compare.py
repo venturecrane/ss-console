@@ -13,6 +13,9 @@ from typing import Any
 
 from .key import ITEM_LISTS, Key, KeyItem, KeySet, number
 
+#: The decisions that put a page in an exhibit (``exhibits.KEPT``).
+KEPT = frozenset({"keep", "keep_named"})
+
 #: How much of a sliced request the key's ``request_head`` holds.
 HEAD = 80
 _WS = re.compile(r"\s+")
@@ -309,3 +312,51 @@ def _kind_row(sec: Section, label: str, want: str, r: dict[str, Any] | None) -> 
         sec.mismatches.append(f"{label}: the response's kind could not be read")
     elif got != want:
         sec.mismatches.append(f"{label}: kind {got}, {want} in the key")
+
+
+def exhibit_pages(key: Key, rows: list[dict[str, Any]]) -> Section:
+    """The decided pages (``exhibits.decide``'s rows) against the hand-corrected
+    exhibits, both ways: a page the key left out that is kept here, a page the
+    key kept that is not kept here, and a page kept here that the key holds in
+    no exhibit, each a mismatch. A page still needing a read is counted, not
+    compared; a left-out page whose class differs is a note."""
+    sec = Section("exhibit pages vs key")
+    if not key.exhibit_pages:
+        sec.notes.append("the key has no exhibit_pages; nothing compared")
+        return sec
+    got = {(str(r.get("sha256") or "").lower(), int(r["page"])): r for r in rows}
+    kept_key = {(sha, n) for e in key.exhibit_pages for sha, kept in e.documents for n in kept}
+    left_key = {(sha, n): c for e in key.exhibit_pages for sha, n, c in e.excluded}
+    waiting = 0
+    for e in key.exhibit_pages:
+        agree = 0
+        for sha, kept in e.documents:
+            for n in kept:
+                r = got.get((sha, n))
+                if r is not None and r.get("decision") == "needs_read":
+                    waiting += 1
+                elif r is not None and r.get("decision") in KEPT:
+                    agree += 1
+                else:
+                    why = "no row" if r is None else str(r.get("decision"))
+                    sec.mismatches.append(f"{sha[:12]} p.{n}: kept in the key (Exhibit {e.letter}), {why} here")
+        sec.rows.append({"exhibit": e.letter, "documents": len(e.documents), "kept_agree": agree,
+                         "excluded_key": len(e.excluded)})  # fmt: skip
+    for (sha, n), r in sorted(got.items()):
+        d = r.get("decision")
+        if (sha, n) in left_key:
+            if d in KEPT:
+                sec.mismatches.append(f"{sha[:12]} p.{n}: left out in the key ({left_key[(sha, n)]}), kept here")
+            elif d == "needs_read":
+                waiting += 1
+            elif left_key[(sha, n)] and _class(r) != left_key[(sha, n)]:
+                sec.notes.append(f"{sha[:12]} p.{n}: left out as {_class(r)}, {left_key[(sha, n)]} in the key")
+        elif d in KEPT and (sha, n) not in kept_key:
+            sec.mismatches.append(f"{sha[:12]} p.{n}: kept here, in no exhibit of the key")
+    if waiting:
+        sec.notes.append(f"{waiting} pages need a picture read and were not compared")
+    return sec.finish()
+
+
+def _class(r: dict[str, Any]) -> str:
+    return "other" if r.get("whose") == "other" else str(r.get("kind") or "")

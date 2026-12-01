@@ -22,6 +22,9 @@ instead of failing on an ImportError:
 * ``exhibits``: ``exhibit_plan.place(files, table, walled) -> {"exhibits",
   "left_out", "walled"}`` over the scope step's record; with a production
   response, ``exhibit_index.index_lines`` gives each index line's request numbers.
+* ``exhibit-pages``: ``exhibits.read_pages(data, firm_data, facts)`` then
+  ``exhibits.decide(data, rows, firm_data)`` over the placement, every page of
+  every placed file read from the saved ``raw/`` and decided by code.
 
 A produced body's per-response kind is read only from a JSON body (the answer
 stage's own output); a text or .docx body's kinds are reported unread.
@@ -43,6 +46,7 @@ EXPECTED: dict[str, tuple[str, str]] = {
     "cost": ("jobs.drafting.response_cost", "project"),
     "form-read": ("jobs.drafting.forms.read_stage", "pixel_read"),
     "exhibits": ("jobs.drafting.exhibit_plan", "place"),
+    "exhibit-pages": ("jobs.drafting.exhibits", "decide"),
 }
 
 

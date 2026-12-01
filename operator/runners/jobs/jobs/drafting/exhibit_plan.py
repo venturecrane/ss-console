@@ -21,6 +21,7 @@ as before (dark)::
         never:                                          # optional
           - {reason: an insurance letter, names: [<regex>], folders: [...], categories: [...]}
         index_alone: true                               # optional: the index as its own document
+        build: true                                     # optional: build the exhibit PDFs (exhibits.py)
 
 Placement, per file of the scope step's record (``scope.json``), in order:
 
@@ -45,6 +46,9 @@ from pathlib import Path
 from typing import Any
 
 FILE = "exhibits.json"
+#: The page decisions ``exhibits.decide`` writes; when present, :func:`load`
+#: drops a document none of whose pages is kept or still being read.
+PAGE_MAP = "exhibit_pages.json"
 KEY = "exhibits"
 #: The set type whose responses produce documents, and so carry an index.
 PRODUCTION = "requests_for_production"
@@ -106,13 +110,18 @@ def _matchers(where: str, raw: dict[str, Any], categories: tuple[str, ...]) -> l
 
 
 def validate(body: object, categories: tuple[str, ...], where: str = f"response_scope.{KEY}") -> list[str]:
-    """The table's closed shape: ``{letters: [...], never: [...], index_alone: bool}``
-    (``never`` and ``index_alone`` optional)."""
-    if not isinstance(body, dict) or "letters" not in body or not set(body) <= {"letters", "never", ALONE}:
-        return [f"{where}: expected {{letters: [...], never: [...], {ALONE}: true|false}} (never, {ALONE} optional)"]
+    """The table's closed shape: ``{letters: [...], never: [...], index_alone: bool, build: bool}``
+    (``never``, ``index_alone`` and ``build`` optional)."""
+    if not isinstance(body, dict) or "letters" not in body or not set(body) <= {"letters", "never", ALONE, "build"}:
+        return [
+            f"{where}: expected {{letters: [...], never: [...], {ALONE}: true|false, build: true|false}}"
+            f" (never, {ALONE}, build optional)"
+        ]
     out: list[str] = []
     if ALONE in body and not isinstance(body[ALONE], bool):
         out.append(f"{where}.{ALONE}: expected true or false")
+    if "build" in body and not isinstance(body["build"], bool):
+        out.append(f"{where}.build: true or false (whether the exhibit PDFs are built)")
     letters = body["letters"]
     if not isinstance(letters, list) or not letters:
         return [f"{where}.letters: expected a list of one or more exhibits"]
@@ -240,14 +249,40 @@ def run(data: Path, firm_data: dict[str, Any] | None, plan: list[dict[str, Any]]
     return rec
 
 
-def load(data: Path) -> dict[str, Any] | None:
+#: The words a left-out page's class prints as, in the attorney notes.
+_CLASS_WORDS = {"other": "another person's", "word_file": "a Word file", "request_letter": "request letter",
+                "vendor_index": "vendor index", "correspondence": "correspondence"}  # fmt: skip
+
+
+def _unkept(data: Path) -> dict[str, str]:
+    """File id -> why it leaves its exhibit: every one of its pages was read
+    and left out (the page map). {} when there is no page map."""
+    p = Path(data) / PAGE_MAP
+    if not p.is_file():
+        return {}
+    out = {}
+    for fid, f in json.loads(p.read_text(encoding="utf-8"))["files"].items():
+        if not f.get("kept") and not f.get("needs_read"):
+            left = ", ".join(f"{n} {_CLASS_WORDS.get(c, c.replace('_', ' '))}" for c, n in sorted(f["left"].items()))
+            out[str(fid)] = f"no page kept when its pages were read ({left})"
+    return out
+
+
+def load(data: Path, pages: bool = True) -> dict[str, Any] | None:
     """The job's exhibit plan as it stands now, or None when it has none. The
     privilege wall moves printed emails out after transcription, later than the
-    plan is made: a file walled since leaves its exhibit here and is counted."""
+    plan is made: a file walled since leaves its exhibit here and is counted.
+    With the page map written (``exhibits.decide``), a document with no page
+    kept leaves its exhibit too, with its reason in ``left_out``; ``pages``
+    False reads the placement alone (what the page read reads)."""
     p = Path(data) / FILE
     if not p.is_file():
         return None
     rec = json.loads(p.read_text(encoding="utf-8"))
+    gone = _unkept(data) if pages else {}
+    for e in rec["exhibits"]:
+        rec["left_out"] += [{**f, "reason": gone[str(f.get("id"))]} for f in e["files"] if str(f.get("id")) in gone]
+        e["files"] = [f for f in e["files"] if str(f.get("id")) not in gone]
     walled = walled_ids(data)
     for e in rec["exhibits"]:
         keep = [f for f in e["files"] if str(f.get("id")) not in walled]

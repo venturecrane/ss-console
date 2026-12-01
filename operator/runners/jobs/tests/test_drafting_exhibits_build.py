@@ -86,7 +86,7 @@ def test_the_index_lists_exactly_the_documents_the_exhibits_hold_in_order(built)
     held = {b["letter"]: [str(d["id"]) for d in b["documents"]] for b in out}
     assert {k: v for k, v in _letters(plan).items() if v} == held
     text, rec = xi.write(K.PRODUCTION + K.CLOSE, plan)
-    listed = {e["letter"]: [f["name"] for f in e["files"]] for e in rec["listed"]}
+    listed = {e["letter"]: list(e["files"]) for e in rec["listed"]}
     assert listed == {k: [m.files[i].name for i in v] for k, v in held.items()}
     assert "Inpatient chart.pdf" not in text and "Records request packet.pdf" not in text
 
