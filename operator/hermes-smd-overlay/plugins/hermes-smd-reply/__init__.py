@@ -2044,12 +2044,7 @@ def _deliver_job_reply(session_id: str) -> str:
     none. Never raises."""
     sources = binding.TURN_SOURCES
     wake = job_reply.owed(sources.wake_job(session_id), sources.scheduled(session_id))
-    # Settled per TURN, never per job: a job's later wake (its delivery after a
-    # failed run, A&P 201617, 2026-11-30) is a new session and owes its own
-    # reply. Keyed on the job alone, the failure wake's settle made the
-    # delivery wake skip its send until a restart.
-    turn = f"{session_id}:{wake[1]}" if wake is not None else ""
-    if wake is None or _JOB_REPLIES.settled(turn):
+    if wake is None or _JOB_REPLIES.settled(turn := job_reply.turn_key(session_id, wake)):
         return "none"
     try:
         try:

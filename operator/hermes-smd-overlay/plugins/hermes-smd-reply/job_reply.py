@@ -95,6 +95,16 @@ class JobReplies:
             self._settled.clear()
 
 
+def turn_key(session_id: str, wake: tuple[str, str] | None) -> str:
+    """The :class:`JobReplies` key for one turn's wake: session and job.
+
+    Never the job alone: a job's later wake (its delivery after a failed run,
+    A&P 201617, 2026-11-30) is a new session and owes its own reply. Keyed on
+    the job, the failure wake's settle made the delivery wake skip its send
+    until a gateway restart."""
+    return f"{session_id}:{wake[1]}" if wake is not None else ""
+
+
 def owed(wake: tuple[str, str] | None, scheduled: bool) -> tuple[str, str] | None:
     """(kind, job id) when this turn is a code-sent job's request wake."""
     if not wake or scheduled or wake[0] not in CODE_SENT_KINDS:
@@ -186,4 +196,5 @@ __all__ = [
     "deliver",
     "owed",
     "plain_html",
+    "turn_key",
 ]
