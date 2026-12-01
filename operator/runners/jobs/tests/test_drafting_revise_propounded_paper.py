@@ -433,18 +433,16 @@ def test_a_term_with_no_near_word_holds_as_before(tmp_path: Path) -> None:
     )
 
 
-@pytest.mark.parametrize(("term", "words"), [("PARTY", "Identify the parties."), ("POLICY", "Identify all policies."),
-                                             ("INJURY", "Describe your injuries."),
-                                             ("WITNESS", "Identify the witnesses.")])  # fmt: skip
-def test_a_term_the_sets_use_in_a_plural_is_used(tmp_path: Path, term: str, words: str) -> None:
-    """FALSIFIER: count only a plural in "s", and a set that writes "parties" or
-    "witnesses" holds as never using PARTY or WITNESS."""
+@pytest.mark.parametrize(("term", "words"), [("PAN", "Identify the window panes."), ("CAR", "State who cares for it."),
+                                             ("PLAN", "Identify the planes."), ("POLICY", "Identify all policies.")])  # fmt: skip
+def test_another_words_es_or_ies_form_is_not_a_use_of_the_term(tmp_path: Path, term: str, words: str) -> None:
+    """FALSIFIER: count "+es" or "y to ies" as a plural, and PAN is defined off
+    "panes" (the request then reads "window PANES"), or POLICY is defined while
+    "policies" stays lower case, a definition attached to nothing (review of 11-30)."""
     from jobs.drafting.revise import propounded_define as pdef
 
     _f, md, unit = _kit_set(tmp_path)
-    md = re.sub(r"(?i)\bparty\b", "side", md)  # the caption's "Propounding Party" would use PARTY
-    assert not pdef.spelled_in(term, md)
     md = _with(md, words)
-    assert pdef.spelled_in(term, md)
-    got = ps.revise_all([unit], [md], [pp.Op("define", f"define {term.lower()}", term=term)], [[0]], Fixed())
-    assert [o["term"] for o in got[0].ops if o["op"] == "define"] == [term]
+    assert not pdef.spelled_in(term, md)
+    with pytest.raises(pp.Held):
+        ps.revise_all([unit], [md], [pp.Op("define", f"define {term.lower()}", term=term)], [[0]], Fixed())

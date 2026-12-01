@@ -95,8 +95,11 @@ def _distance(a: str, b: str) -> int:
 
 
 def _plurals(w: str) -> tuple[str, ...]:
-    """A word's plural spellings a set may use: +s, +es, and y to ies."""
-    return (w + "s", w + "es") + ((w[:-1] + "ies",) if w.endswith("y") else ())
+    """A word's plural a set may use: +s only, as the capitalizer writes it.
+    "+es" and "y to ies" were tried and removed (review of 11-30): "+es" counts
+    another word ("panes" for PAN, "cares" for CAR), and the capitalizer
+    leaves an "ies" form in lower case, so the definition fits no use."""
+    return (w + "s",)
 
 
 def _used(w: str, have: set[str]) -> bool:
