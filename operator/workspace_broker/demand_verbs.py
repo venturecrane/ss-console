@@ -189,7 +189,8 @@ class DemandVerbs:
             anchor, effective_from = cycle_from_customer_yaml(self.customer_yaml)
         except AnchorInvalid as exc:
             return {"ok": True, "authored": False, "invalid": True, "reason": str(exc)}
-        exclude = str(request.get("exclude_job_id") or "")
+        # The clock read once, before the allowance's own writes move a test's clock.
+        exclude, now = str(request.get("exclude_job_id") or ""), self._now()
         # The job asking (the runner, before a paid stage) is excluded from the
         # count as well as from the spend: it must not take its own slot.
         state = self._db.allowance(
@@ -198,8 +199,11 @@ class DemandVerbs:
             effective_from=effective_from,
             exclude=exclude,
         )
-        month, cents = self._cents_this_month(exclude)
+        month, cents = self._cents_this_month(exclude, now)
         return {"ok": True, **state, "cents_used": cents, "cents_month": month}
+
+    #: The clock the spend month is read on (a test fixes it on the instance).
+    _now = staticmethod(lambda: datetime.now(timezone.utc))
 
     def _cents_this_month(self, exclude: str, now: datetime | None = None) -> tuple[str, int]:
         """("YYYY-MM", SUM(cents)) of the demand jobs created in the current
@@ -212,7 +216,7 @@ class DemandVerbs:
         spend budget is ours. Cents are dated when the runner WROTE them
         (``demand_spend``), not when the job began, and stored in UTC, so the
         Pacific month's two midnights are converted to UTC bounds."""
-        local = (now or datetime.now(timezone.utc)).astimezone(_PACIFIC)
+        local = (now or self._now()).astimezone(_PACIFIC)
         start = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         nxt = (start + timedelta(days=32)).replace(day=1)
 

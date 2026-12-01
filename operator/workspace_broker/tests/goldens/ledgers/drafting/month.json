@@ -7,7 +7,7 @@
       "reply": {
         "allowance": null,
         "authored": false,
-        "cents_month": "2026-11",
+        "cents_month": "2026-10",
         "cents_used": 100,
         "cycle": "2026-10",
         "cycle_start": "2026-10-01T00:00:00.000Z",
@@ -24,8 +24,8 @@
       "reply": {
         "allowance": null,
         "authored": false,
-        "cents_month": "2026-11",
-        "cents_used": 100,
+        "cents_month": "2026-10",
+        "cents_used": 0,
         "cycle": "2026-10",
         "cycle_start": "2026-10-01T00:00:00.000Z",
         "enabled_classes": [],
@@ -41,7 +41,7 @@
       "reply": {
         "allowance": null,
         "authored": false,
-        "cents_month": "2026-11",
+        "cents_month": "2026-10",
         "cents_used": 100,
         "cycle": "2026-11",
         "cycle_start": "2026-11-01T00:00:00.000Z",
@@ -58,8 +58,8 @@
       "reply": {
         "allowance": null,
         "authored": false,
-        "cents_month": "2026-11",
-        "cents_used": 100,
+        "cents_month": "2026-10",
+        "cents_used": 0,
         "cycle": "2026-11",
         "cycle_start": "2026-11-01T00:00:00.000Z",
         "enabled_classes": [],
@@ -143,8 +143,8 @@
       "reply": {
         "allowance": null,
         "authored": false,
-        "cents_month": "2026-11",
-        "cents_used": 100,
+        "cents_month": "2026-12",
+        "cents_used": 0,
         "cycle": "2026-12",
         "cycle_start": "2026-12-01T00:00:00.000Z",
         "enabled_classes": [],
@@ -160,8 +160,8 @@
       "reply": {
         "allowance": null,
         "authored": false,
-        "cents_month": "2026-11",
-        "cents_used": 100,
+        "cents_month": "2026-12",
+        "cents_used": 0,
         "cycle": "2026-12",
         "cycle_start": "2026-12-01T00:00:00.000Z",
         "enabled_classes": [],
