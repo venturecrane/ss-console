@@ -48,15 +48,17 @@ SELF=$(git -C "$TREE" rev-parse --show-toplevel 2>/dev/null) || exit 0
 #
 # The lock files are written by Claude Code itself when a session enters a
 # worktree; nothing in this repo writes them. They carry a pid, which is the
-# only liveness signal available, and a dead pid means an abandoned worktree
-# rather than a peer. Unlocked worktrees are reported without a pid because
-# a session may hold one without the harness having locked it.
+# only liveness signal available. Only a worktree whose lock names a running
+# pid is listed: on 2026-12-01 the full list was 224 worktrees (about 16KB of
+# every session's startup context), nearly all of them abandoned or unlocked,
+# and the few live peers were lost in it. Everything else is one count line.
 # Each worktree's path comes from its own `gitdir` file, which records the
 # absolute path of its .git link. Deriving it from the current tree instead
 # (as a sibling directory) is only correct when read FROM a worktree and
 # silently finds nothing when read from the primary, where the worktrees live
 # under .claude/worktrees/ rather than alongside.
 PEERS=""
+OTHERS=0
 for d in "$COMMON"/worktrees/*/; do
   [ -d "$d" ] || continue
   name=$(basename "$d")
@@ -65,24 +67,24 @@ for d in "$COMMON"/worktrees/*/; do
   [ -n "$wt" ] && [ -d "$wt" ] || continue
   [ "$wt" = "$SELF" ] && continue
 
-  branch=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
+  pid=""
   if [ -f "$d/locked" ]; then
     pid=$(sed -n 's/.*(pid \([0-9][0-9]*\).*/\1/p' "$d/locked" 2>/dev/null)
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-      PEERS="${PEERS}  ${name} on ${branch} (pid ${pid}, live)
+  fi
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    branch=$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
+    PEERS="${PEERS}  ${name} on ${branch} (pid ${pid}, live)
 "
-    else
-      PEERS="${PEERS}  ${name} on ${branch} (locked by pid ${pid:-?}, NOT running -- abandoned)
-"
-    fi
   else
-    PEERS="${PEERS}  ${name} on ${branch} (unlocked)
-"
+    OTHERS=$((OTHERS + 1))
   fi
 done
 
 if [ -n "$PEERS" ]; then
-  printf '[peers] Other worktrees on this repo. They cannot see you and you cannot see their work in progress:\n%s' "$PEERS"
+  printf '[peers] Live sessions in other worktrees on this repo. They cannot see you and you cannot see their work in progress:\n%s' "$PEERS"
+fi
+if [ "$OTHERS" -gt 0 ]; then
+  echo "[peers] ${OTHERS} other worktrees not listed (no running session holds them)."
 fi
 
 # --- Board stub --------------------------------------------------------------

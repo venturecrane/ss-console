@@ -1,0 +1,21 @@
+#!/bin/bash
+#
+# lanes -- the lane table: per client seat and job lane, how real requests
+# ended over a window (request cards, migration 0122 onward).
+#
+#   .claude/bin/lanes [--since 30d|48h] [--all] [--json]
+#
+# Default: client seats, last 30 days. --all adds release twins, demo,
+# internal and retired seats. Numbers and keys only (ADR 0052 s5); what a
+# client asked lives on the seat (ops-requests <client>).
+#
+# Runs scripts/lanes.ts under the repo's pinned tsx, resolved from the
+# checkout this script lives in, never an `npx` download.
+set -u
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+TSX="$ROOT/node_modules/.bin/tsx"
+if [ ! -x "$TSX" ]; then
+  echo "lanes: $TSX is missing; run \`npm ci\` in this checkout first." >&2
+  exit 1
+fi
+exec "$TSX" "$ROOT/scripts/lanes.ts" "$@"
