@@ -341,7 +341,7 @@ def test_a_clause_for_some_numbers_is_refused_on_another():
     assert any("for response(s) 2 only" in p for p in grid.check(raw, [only2], _own(), BOOK)[1])
 
 
-def test_the_grid_is_asked_once_more_then_refused_and_cached_when_kept(tmp_path):
+def test_the_grid_is_asked_three_times_then_refused_and_cached_when_kept(tmp_path):
     calls = []
 
     def bad(stage, system, user, max_tokens):
@@ -350,12 +350,63 @@ def test_the_grid_is_asked_once_more_then_refused_and_cached_when_kept(tmp_path)
 
     with pytest.raises(grid.GridRefused):
         grid.ask(tmp_path, CLAUSES, _doc(), _own(), BOOK, bad)
-    assert len(calls) == 2
+    assert len(calls) == grid.ASKS == 3
     first = grid.ask(tmp_path, CLAUSES, _doc(), _own(), BOOK, says(_items()))
     assert grid.ask(tmp_path, CLAUSES, _doc(), _own(), BOOK, None) == first
     with pytest.raises(grid.GridRefused):
         grid.ask(tmp_path / "other", CLAUSES, _doc(), _own(), BOOK, None)
     assert grid.ask(tmp_path, [], _doc(), _own(), BOOK, None) == []
+
+
+def _row_of(n: str) -> dict:
+    return next(r for r in _items()["items"] if r["item"] == n)
+
+
+def test_a_miscounted_row_is_asked_again_alone_and_the_rows_that_passed_are_kept(tmp_path):
+    """A marks string one short on response 1 refused the whole document after
+    one retry. FALSIFIER: discard the good row, or re-ask every response, and
+    the asks below differ."""
+    short = {"item": "1", "marks": "YN", "cells": {"1": {"state": "apply", "keys": ["privacy"]}}}
+    answers = [{"items": [short, _row_of("2")]}, {"items": [short]}, {"items": [_row_of("1")]}]
+    asked: list[str] = []
+
+    def ask(stage, system, user, max_tokens):
+        asked.append(user)
+        return json.dumps(answers[len(asked) - 1])
+
+    cells = grid.ask(tmp_path, CLAUSES, _doc(), _own(), BOOK, ask)
+    assert cells == grid.check(_items(), CLAUSES, _own(), BOOK)[0]
+    assert "REQUEST 2 ===" in asked[0] and "REQUEST 2 ===" not in asked[1] and "REQUEST 1 ===" in asked[1]
+    assert "Answer for responses 1 only" in asked[2] and "marks is 3 characters" in asked[2]
+
+
+def test_a_final_refusal_names_its_count_and_saves_every_answer_for_a_free_replay(tmp_path):
+    """FALSIFIER: cut the reason to a list and lose the answers, and the next
+    refusal cannot be replayed without paying for the model again."""
+    short = {"item": "1", "marks": "YN"}
+    answers = [json.dumps({"items": [short, _row_of("2")]}), json.dumps({"items": [short]}), "not json"]
+
+    def ask(stage, system, user, max_tokens):
+        return answers.pop(0)
+
+    with pytest.raises(grid.GridRefused) as exc:
+        grid.ask(tmp_path / "rulebook", CLAUSES, _doc(), _own(), BOOK, ask)
+    saved = exc.value.saved
+    assert str(exc.value).startswith("1 of 2 responses refused after 3 asks")
+    assert saved.startswith("rulebook/grid-") and saved.endswith(".refused.json") and saved in str(exc.value)
+    body = json.loads((tmp_path / saved).read_text(encoding="utf-8"))
+    assert body["refused"] == ["1"] and body["kept"] == ["2"]
+    assert [a["answer"] for a in body["asks"]][2] == "not json" and body["asks"][0]["responses"] == ["1", "2"]
+    assert "marks is 3 characters" in body["asks"][1]["problems"][0]
+    # A valid row is unchanged: the row that passed is checked by the same rules.
+    assert grid.check({"items": [short, _row_of("2")]}, CLAUSES, _own(), BOOK)[0] == [
+        c for c in grid.check(_items(), CLAUSES, _own(), BOOK)[0] if c.item == "2"
+    ]
+
+
+def test_the_estimate_covers_three_asks():
+    one = len(grid.SYSTEM) + len(grid.user(CLAUSES, _doc(), BOOK)) + 5 * 80 * 2 * 3
+    assert grid.plan_chars(CLAUSES, _doc(), BOOK) == 3 * one
 
 
 # ---- makers -------------------------------------------------------------------------------

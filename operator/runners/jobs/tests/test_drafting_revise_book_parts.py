@@ -359,3 +359,129 @@ def test_an_emailed_objection_may_name_a_ground_the_book_lacks_but_only_in_his_w
     old = {"instructions": {"01": [{"source": "email", "quote": "q", "numbers": ["9"], "doc_type": "",
                                     "act": "add_objection", "keys": ["privacy"]}]}}  # fmt: skip
     assert ins.Read.from_dict(old).instructions["01"][0].grounds == ()
+
+
+# ---- a matter number, a series, two sets in one sentence (2026-12-01) ---------------------------
+@pytest.mark.parametrize(
+    "text, want",
+    [
+        ("Matter No. 482913", ()),
+        ("Case No. 24-01877", ()),
+        ("Our File No. 482913, please add relevance to No. 4", ("4",)),
+        ("Claim #12/3: for RFP 6 add privacy.", ("6",)),
+        ("No. 9", ("9",)),
+        ("No.4 needs it.", ("4",)),
+        ("Form interrogatory 10.1 and 12.1-12.3 should be shorter.", ("10.1", "12.1", "12.2", "12.3")),
+        ("Fill in the 8 series. Also, 10.1 should say more.", ("8.*", "10.1")),
+        ("Nos. 8.x and all of No. 9 need it.", ("8.*", "9.*")),
+        ("He worked 3.5 hours on RFP 6.", ("6",)),
+    ],
+)
+def test_a_number_is_read_whole_and_a_matter_number_is_no_response(text, want) -> None:
+    """FALSIFIER: drop the digit boundary and "No. 482913" reads as response 482,
+    and the email is refused as naming a response no instruction covers."""
+    assert num.numbers_in(text) == want
+
+
+def test_an_email_headed_with_its_matter_number_is_not_refused_for_it() -> None:
+    email = "Re: Example v. Example, Matter No. 482913\nFor RFP No. 9 add a privacy objection."
+    raw = {"items": [_item(quote="For RFP No. 9 add a privacy objection", numbers=["9"], keys=["privacy"])]}
+    got, problems = ins.check(raw, email, DOCS, BOOK)
+    assert problems == [] and got.instructions["01"][0].numbers == ("9",)
+
+
+SERIES_DOCS = [
+    ins.Doc("00", "special_interrogatories", ("1", "2", "3")),
+    ins.Doc("02", "form_interrogatories", ("1.1", "8.1", "8.2", "8.3", "10.1")),
+]
+SERIES_EMAIL = (
+    "Thanks. For the responses to form interrogatories, add a relevance objection to the 8 series. "
+    "Also, 10.1 should include a relevance objection. For the special interrogatory responses, "
+    "Answer #2 should include a privacy objection.\nExample"
+)
+
+
+@pytest.mark.parametrize("eight", [["8"], ["8.x"], ["8.1", "8.2", "8.3"]])
+def test_a_series_and_a_bare_dotted_number_after_it_are_read(eight) -> None:
+    """The model may name a series as its head or as its responses.
+    FALSIFIER: read no series, or no bare 10.1, and the email is refused."""
+    raw = {"items": [
+        _item(quote="add a relevance objection to the 8 series", numbers=eight, set_type="form_interrogatories",
+              keys=["relevance"]),
+        _item(quote="Also, 10.1 should include a relevance objection", numbers=["10.1"], keys=["relevance"]),
+        _item(quote="Answer #2 should include a privacy objection", numbers=["2"],
+              set_type="special_interrogatories", keys=["privacy"]),
+    ]}  # fmt: skip
+    got, problems = ins.check(raw, SERIES_EMAIL, SERIES_DOCS, BOOK)
+    assert problems == []
+    assert [i.numbers for i in got.instructions["02"]] == [("8.1", "8.2", "8.3"), ("10.1",)]
+    assert got.instructions["00"][0].numbers == ("2",)
+
+
+def test_a_quote_naming_two_sets_is_split_by_code() -> None:
+    """FALSIFIER: keep one instruction per quote and this is refused as numbers
+    in different documents."""
+    email = (
+        "For the form interrogatories, add a relevance objection to the 8 series and 10.1, "
+        "and for the special interrogatories to #2."
+    )
+    quote = email[:-1]
+    raw = {"items": [_item(quote=quote, numbers=["8", "10.1", "2"], keys=["relevance"])]}
+    got, problems = ins.check(raw, email, SERIES_DOCS, BOOK)
+    assert problems == []
+    (form,), (special,) = got.instructions["02"], got.instructions["00"]
+    assert (form.numbers, form.doc_type, form.quote) == (("8.1", "8.2", "8.3", "10.1"), "form_interrogatories", quote)
+    assert (special.numbers, special.doc_type) == (("2",), "special_interrogatories")
+
+
+@pytest.mark.parametrize(
+    "email, item, fragment",
+    [
+        # A series the model returns only part of: not his instruction.
+        (SERIES_EMAIL, _item(quote="add a relevance objection to the 8 series", numbers=["8.1"],
+                             set_type="form_interrogatories", keys=["relevance"]), "the quote names responses"),
+        # A series no document in scope has.
+        ("For form interrogatories, add a relevance objection to the 9 series.",
+         _item(quote="For form interrogatories, add a relevance objection to the 9 series", numbers=["9"],
+               keys=["relevance"]), "the 9 series is in no document in scope"),
+        # A number before any set is named: not split, and its numbers span two documents.
+        ("For #2 and 10.1 in the special interrogatories and the form interrogatories, add a relevance objection.",
+         _item(quote="For #2 and 10.1 in the special interrogatories and the form interrogatories, add a relevance "
+                     "objection", numbers=["2", "10.1"], keys=["relevance"]), "different documents"),
+    ],
+)  # fmt: skip
+def test_a_series_or_split_code_cannot_place_is_still_refused(email, item, fragment) -> None:
+    got, problems = ins.check({"items": [item]}, email, SERIES_DOCS, BOOK)
+    assert not got.instructions and any(fragment in p for p in problems), problems
+
+
+def test_a_refused_read_is_saved_and_replays_at_no_cost(tmp_path, capsys) -> None:
+    import json
+
+    from jobs.drafting.revise import instructions_replay as rp
+
+    def ask(stage, system, user, max_tokens):
+        return json.dumps({"items": []})
+
+    with pytest.raises(ins.InstructionsRefused) as exc:
+        ins.read("For RFP No. 9 add a privacy objection.", DOCS, BOOK, ask)
+    assert exc.value.answers == ['{"items": []}'] * 2
+    saved = tmp_path / rp.REFUSED
+    rp.keep(saved, "For RFP No. 9 add a privacy objection.", DOCS, exc.value)
+    book = tmp_path / "book.json"
+    rows = [
+        {"key": k, "kind": e.kind, "text": e.text, "names": list(e.names), "sets": [], "source": "invented"}
+        for k, e in BOOK.entries.items()
+    ]
+    book.write_text(json.dumps(rows), encoding="utf-8")
+    assert rp.main(["--refused", str(saved), "--book", str(book)]) == 1
+    assert "REPLAY REFUSED" in capsys.readouterr().out
+    answer = tmp_path / "answer.json"
+    item = _item(quote="For RFP No. 9 add a privacy objection", numbers=["9"], keys=["privacy"])
+    answer.write_text(json.dumps({"items": [item]}), encoding="utf-8")
+    email, docs = tmp_path / "email.txt", tmp_path / "docs.json"
+    email.write_text("For RFP No. 9 add a privacy objection.", encoding="utf-8")
+    docs.write_text(json.dumps(json.loads(saved.read_text(encoding="utf-8"))["docs"]), encoding="utf-8")
+    argv = ["--email", str(email), "--answer", str(answer), "--docs", str(docs), "--book", str(book)]
+    assert rp.main(argv) == 0
+    assert "KEPT 01 requests_for_production 9 add_objection" in capsys.readouterr().out

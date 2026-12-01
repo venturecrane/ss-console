@@ -6,6 +6,7 @@ stage: what code writes, what it leaves and names, and every hold.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -150,8 +151,12 @@ def test_a_conflict_holds_the_document(tmp_path):
 
 
 def test_a_refused_grid_or_rule_read_holds_unchecked(tmp_path):
-    with pytest.raises(DraftingFailed, match="^rule_unchecked: the rule grid"):
+    with pytest.raises(DraftingFailed, match="^rule_unchecked: the rule grid") as exc:
         stage.run(_job(tmp_path / "g", Model(**{grid.STAGE: "{}"})), _doc())
+    # The reason counts the refused responses and names the saved answers, never a cut list.
+    saved = re.search(r"rulebook/grid-[0-9a-f]{16}\.refused\.json$", str(exc.value))
+    assert "2 of 2 responses refused after 3 asks" in str(exc.value) and saved
+    assert (tmp_path / "g" / saved.group(0)).is_file()
     with pytest.raises(DraftingFailed, match="^rule_unchecked: the firm's rules could not be read"):
         stage.run(_job(tmp_path / "r", Model(**{reading.STAGE: "{}"})), _doc())
 
