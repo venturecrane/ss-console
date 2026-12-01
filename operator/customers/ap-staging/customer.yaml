@@ -862,7 +862,7 @@ logic_in_code:
   wording_rules: enforce
   # Mirrors ashton-price (2026-11-23): rules are recorded by SMD, no read-back loop.
   rules_by_hand: enforce
-  # 2026-11-30: a revise of a filed propounded set writes through the paper
+  # A revise of a filed propounded set writes through the paper
   # writer (PR #4266). On the twin first; ashton-price follows once a proof
   # job here files (the difference in twin.yaml goes with that change).
   paper_revise: enforce
