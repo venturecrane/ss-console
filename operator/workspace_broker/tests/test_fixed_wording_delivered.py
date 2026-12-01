@@ -313,6 +313,23 @@ def test_a_drafted_document_lists_its_markers_and_caption_findings_as_recorded()
     assert 'Case number: the court paper says "23CV1"; the practice-management record says "23CV10".' in text
 
 
+def test_several_drafted_files_are_named_in_the_plural() -> None:
+    """A discovery set's responses are several files; the attorney read "The
+    document ... is filed" over a list of six (A&P, November)."""
+    files = [{"role": "draft", "name": n} for n in ("A.docx", "B.docx")]
+    files.append({"role": "attorney_notes", "name": "Notes.docx"})
+    row = {
+        "state": "delivered",
+        "matter_number": "900201",
+        "matter_id": MATTER,
+        "file_to_matter_id": MATTER,
+        "delivery_json": json.dumps({"files": files}),
+    }
+    (text,) = fixed_wording.render("drafting_job", row)
+    assert text.startswith("The documents for matter 900201 are filed in the client matter")
+    assert 'review: "A.docx" and "B.docx". The attorney notes are filed beside them as "Notes.docx".' in text
+
+
 def test_a_response_job_lists_every_served_set_as_filed_or_being_prepared_by_us() -> None:
     srog, rfp = "Responses to Special Interrogatories, Set One", "Responses to Requests for Production, Set One"
     delivery = {
