@@ -247,6 +247,8 @@ def test_the_real_yaml_holds_the_cross_process_copies() -> None:
         "operator/workspace_broker/logic_in_code.py",
         "operator/connectors/smokeball/smokeball_connector/logic_in_code.py",
         "operator/connectors/msgraph-mail/msgraph_mail_connector/staff_mailbox_rule.py",
+        "operator/workspace_broker/mail_text.py",
+        "operator/connectors/msgraph-mail/msgraph_mail_connector/mail_text.py",
         "operator/runners/jobs/jobs/wording_rules_store.py",
         "operator/runners/jobs/jobs/drafting/layout_store.py",
         "operator/runners/jobs/jobs/attorneys/roster.py",
