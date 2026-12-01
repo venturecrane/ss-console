@@ -275,13 +275,20 @@ def test_accepted_rows_are_filed_recorded_and_replied_to(world: Any) -> None:
     texts = [p.text for p in docx.Document(io.BytesIO(seat.blobs["D1"])).paragraphs]
     assert texts == ["EXAMPLE RESPONSES", "The responding party states that the visit was brief."]
     notes = "\n".join(p.text for p in docx.Document(io.BytesIO(seat.blobs["N1"])).paragraphs)
-    assert "Notes for the example draft." in notes and "every new figure" in notes.lower()
-    # The proof first, then the ledger, then the DELIVER wake: the lane's own order.
+    assert "Notes for the example draft." in notes and "every new date, figure or number" in notes.lower()
+    # An ask a row served is "edited", never "measured": code did not measure it (C6),
+    # and the deleted block is named by its first words (C1).
+    nd = docx.Document(io.BytesIO(seat.blobs["N1"]))
+    cells = " ".join(c.text for t in nd.tables for r in t.rows for c in r.cells)
+    assert "edited (the edit names this request)" in cells and "measured" not in cells + notes
+    assert "Removed the block that began: The responding party reserves every objection" in notes
+    # The job in hand (running) before anything is filed; then the proof before the
+    # delivered record, then the DELIVER wake: the lane's own order.
     proof = [c for c in lane.broker.client.calls if c["action"] == "delivery_proof_record"]
     assert len(proof) == 1 and proof[0]["review"] == "code_only"
     assert [s for s, _f in lane.broker.records] == ["running", "delivered"]
     writes = [o for o in lane.broker.order if o.startswith("record:") or o == "delivery_proof_record"]
-    assert writes == ["delivery_proof_record", "record:running", "record:delivered"]
+    assert writes == ["record:running", "delivery_proof_record", "record:delivered"]
     delivered = lane.broker.records[-1][1]
     assert delivered["finished_by"] == "operator" and delivered["folder_id"] == FOLDER
     assert [f["role"] for f in delivered["delivery"]["files"]] == ["draft", "attorney_notes"]
@@ -292,11 +299,17 @@ def test_accepted_rows_are_filed_recorded_and_replied_to(world: Any) -> None:
 def test_a_held_job_moves_to_failed_first(world: Any) -> None:
     lane, seat = world
     lane.broker.row.update(state="held", reason="request_incomplete: no kind named")
-    lane.states[JOB]["state"] = "held"
+    # The job's earlier hold wake was already consumed (its reply went out).
+    lane.states[JOB].update(state="held", wake={"pending": False, "task": "Outcome: held."})
     finish.inputs(lane, JOB, **_kw(seat))
     got = finish.finish(lane, JOB, ROWS, **_kw(seat))
     assert got["filed"], got
     assert [s for s, _f in lane.broker.records] == ["failed", "running", "delivered"]
+    # The daemon's half: a fresh pending wake for the delivery, after the job's
+    # earlier one. The reply plugin's half (it sends a second wake's reply for
+    # the same job) is the reply plugin's own test, in PR #4272.
+    wake = lane.states[JOB]["wake"]
+    assert wake["pending"] and "Outcome: delivered." in wake["task"] and wake["attempts"] == 0
 
 
 def test_a_declared_ask_is_listed_in_the_notes(world: Any) -> None:

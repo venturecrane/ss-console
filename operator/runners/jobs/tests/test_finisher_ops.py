@@ -76,7 +76,12 @@ def test_split_reads_list_lines_and_later_additions() -> None:
         "Two things:\n- fix the date in No. 4\n- drop the last objection\n\n"
         "Added by pat@example.test at 10:00, in the same email thread:\nAnd bold the heading please."
     )
-    assert asks.split(text) == ["fix the date in No. 4", "drop the last objection", "And bold the heading please."]
+    assert asks.split(text) == [
+        "Two things:",
+        "fix the date in No. 4",
+        "drop the last objection",
+        "And bold the heading please.",
+    ]
 
 
 def test_every_ask_served_is_accepted_and_the_report_lists_them() -> None:
@@ -157,11 +162,11 @@ def test_delete_removes_exactly_its_block() -> None:
     assert len(_texts(got.docx_bytes)) == len(_texts(BASE)) - 1 and got.report["deleted"] == 1
 
 
-def test_delete_a_table_block() -> None:
+def test_a_table_block_is_never_deleted() -> None:
+    """MUTATION: drop the table test in ``structure.protect`` and the table goes."""
     row = {"ask": 2, "op": "delete", "region": "block:5", "old": "Provider\nExampletown Clinic of record"}
     got = _accept([ROW1, row])
-    assert isinstance(got, gate.Accepted), got
-    assert docx.Document(io.BytesIO(got.docx_bytes)).tables == []
+    assert isinstance(got, gate.Refused) and got.codes == ["delete_protected"], got
 
 
 @pytest.mark.parametrize(
@@ -222,12 +227,21 @@ def test_the_expected_text_check_covers_inserts(monkeypatch: pytest.MonkeyPatch)
 
 
 # ---- facts: where each is found -------------------------------------------------------------
-def test_a_fact_elsewhere_in_the_document_needs_no_source() -> None:
-    row = {**ROW1, "new": "billed by Exampletown Clinic on March 3, 2024"}
+def test_a_name_elsewhere_in_the_document_needs_no_source() -> None:
+    row = {**ROW1, "new": "billed by Exampletown Clinic"}
     got = _accept([row, INS2])
     assert isinstance(got, gate.Accepted), got
     where = {f["fact"]: f["found_in"] for f in got.report["sourced_facts"][0]["facts"]}
     assert set(where.values()) == {"document"}
+
+
+def test_a_date_elsewhere_in_the_document_is_a_transposition_and_needs_a_quote() -> None:
+    """MUTATION: let ``facts.Corpus.where`` look values up in the document and
+    the date block 4 states moves into block 2 unchallenged."""
+    row = {**ROW1, "new": "billed by Exampletown Clinic on March 3, 2024"}
+    got = _accept([row, INS2])
+    assert isinstance(got, gate.Refused) and got.codes == ["unsourced_fact"], got
+    assert "March 3, 2024" in got.reasons[0].detail
 
 
 def test_a_fact_only_in_the_request_needs_no_source() -> None:

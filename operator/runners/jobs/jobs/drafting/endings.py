@@ -134,6 +134,8 @@ ENDINGS: dict[str, Ending] = {
     # The finisher's rows were accepted and not filed (finisher/finish.py): SMD's, run again.
     "finisher_base_changed": _f(),
     "finisher_unfiled": _f(),
+    # A fault after the finisher sent a version: resumed from its intent, never redone.
+    "finisher_error": _f(),
 }
 
 

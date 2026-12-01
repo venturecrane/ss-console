@@ -116,9 +116,9 @@ def test_sourced_fact_is_accepted_and_reported() -> None:
     rep = got.report["sourced_facts"][0]
     assert rep["file"] == FILE and rep["page"] == 2
     where = {f["fact"]: f["found_in"] for f in rep["facts"]}
-    # The figure is printed as the ledger prints it: found there, no quote needed.
-    # The date is printed differently: only the row's quote carries it (by value).
-    assert where == {"3/3/2024": f"quote:{FILE}", "$1,250.00": f"source:{FILE}"}
+    # A new date or figure is sourced only by the request or the row's quote,
+    # compared by value: the quote prints "March 3, 2024", the row "3/3/2024".
+    assert where == {"3/3/2024": f"quote:{FILE}", "$1,250.00": f"quote:{FILE}"}
 
 
 def test_a_fact_already_in_the_block_needs_no_source() -> None:
@@ -273,12 +273,12 @@ def _save(path: Path, paragraphs: list[str]) -> Path:
 PRIOR = [
     "RESPONSE TO INTERROGATORY NO. 1: The responding party saw Exampletown Clinic once.",
     "RESPONSE TO INTERROGATORY NO. 2: The responding party paid the bill in full.",
-    "RESPONSE TO INTERROGATORY NO. 3: The responding party has no further records.",
+    "RESPONSE TO INTERROGATORY NO. 3: The responding party has no further records after June 1, 2029.",
 ]
 FINAL = [
     "RESPONSE TO INTERROGATORY NO. 1: The responding party saw Exampletown Clinic twice.",
     "RESPONSE TO INTERROGATORY NO. 2: The responding party paid the bill of $1,250.00 in full.",
-    "RESPONSE TO INTERROGATORY NO. 3: The responding party has no further records.",
+    "RESPONSE TO INTERROGATORY NO. 3: The responding party has no further records after June 1, 2029.",
 ]
 
 
@@ -292,16 +292,33 @@ def test_replay_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
     rep = json.loads(capsys.readouterr().out)
     assert rep["mechanics"]["accepted"] and rep["text_equal_to_final"]
     assert rep["rows"] == 2 and rep["not_expressible"] == []
-    # The final's new figure is printed in the supplied ledger: found there, no quote needed.
-    assert rep["unsourced_facts_in_hand_final"]["rows"] == 0 and rep["full_gate"]["accepted"]
+    # The final's new figure is printed in the ledger, but a new figure needs the
+    # request or a quote: a hand final cites none, so it is reported as evidence.
+    assert rep["unsourced_facts_in_hand_final"]["rows"] == 1 and not rep["full_gate"]["accepted"]
     assert {s["case"]: s["refused_for_it"] for s in rep["seeded"]} == {
         "old_not_in_base": True,
         "old_twice": True,
         "new_fact_no_source": True,
         "source_quote_not_in_file": True,
         "neighbour_changed": True,
+        "transposition": True,
     }
-    assert rep["counts"]["seeded_refused_for_reason"] == 5 and rep["sources"]["read"] == [FILE]
+    moved = next(s for s in rep["seeded"] if s["case"] == "transposition")
+    assert moved["moved"] == "June 1, 2029"
+    assert rep["counts"]["seeded_refused_for_reason"] == 6 and rep["sources"]["read"] == [FILE]
+
+
+def test_replay_transposition_is_refused_for_the_moved_value(tmp_path: Path) -> None:
+    """MUTATION: let ``facts.Corpus.where`` find a value anywhere in the
+    document and the transposed row is accepted (``refused_for_it`` False)."""
+    prior = _save(tmp_path / "p.docx", PRIOR).read_bytes()
+    rows = [{"region": "block:2", "old": "the bill in", "new": "the bill of $1,250.00 in"}]
+    row, value = replay.transposition(prior, "Please give the amount.", rows) or ({}, "")
+    assert value == "June 1, 2029" and row["new"] == "the bill of June 1, 2029 in"
+    got = [s for s in replay.seeds(prior, "Please give the amount.", rows, {}) if s["case"] == "transposition"]
+    assert got[0]["refused_for_it"] is True
+    # A value the request itself states is no transposition: none is seeded.
+    assert replay.transposition(prior, "Please say June 1, 2029.", rows) is None
 
 
 def test_replay_wrong_round(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

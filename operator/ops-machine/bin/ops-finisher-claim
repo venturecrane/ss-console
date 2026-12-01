@@ -27,14 +27,19 @@
 #
 # Settings (environment): OPS_FINISHER_DISK_FLOOR_MB (default 4096),
 # OPS_FINISHER_WALL_SECONDS (default 2700, the session's wall clock; a claim
-# expires 900 s after it). Test seams: OPS_FINISHER_NOW (epoch seconds),
+# expires GRACE, 2190 s, after it). Test seams: OPS_FINISHER_NOW (epoch seconds),
 # OPS_FINISHER_FREE_MB (free space), OPS_FINISHER_LAUNCH (the command run in
 # place of the detached `ops-job ops-finisher-run <job> <attempt>`).
 set -uo pipefail
 CLAIMS="$HOME/finisher/claims"
 FLOOR="${OPS_FINISHER_DISK_FLOOR_MB:-4096}"
 WALL="${OPS_FINISHER_WALL_SECONDS:-2700}"
-GRACE=900
+# A live attempt can outlast the wall clock: the pull before it (finisher-seat
+# call_seat, 900 s), the kill-after (30 s), and a submit still asking the seat
+# after the session was killed (finisher-seat POLL_DEADLINE_SECONDS, 1200 s).
+# The grace covers all three and a minute more, so an expiry never takes a
+# claim whose attempt is still alive (tests/ops-finisher.test.ts pins the sum).
+GRACE=$((900 + 30 + 1200 + 60))
 MAX_ATTEMPTS=2
 now="${OPS_FINISHER_NOW:-$(date +%s)}"
 

@@ -11,9 +11,16 @@ refused with named reasons. Code decides; the model only proposed.
 * an ask of the request no row serves and no ``{"ask": N, "none": ...}``
   declares (``ask_uncovered``), an ask number the request does not have
   (``ask_unknown``), an ask both edited and declared or declared twice
-  (``ask_conflict``), or only declarations (``nothing_to_file``): ``asks.py``;
-* a fact the new words bring into their block that is found nowhere in the base
-  document, the request or a source file, when the row cites no source
+  (``ask_conflict``), a row naming no ask (``ask_missing``), a request of more
+  asks than are finished (``asks_too_many``), no row serving an undeclared ask
+  (``nothing_to_file``), or a declaration on a job with no attorney notes to
+  show it (``none_without_notes``): ``asks.py``;
+* a delete of a table, the caption or the signature block
+  (``delete_protected``), or of a block stating a fact its ask does not ask to
+  remove (``delete_states_facts``): ``structure.protect``;
+* a new date, figure or number not in the request's own lines, or a new name
+  or quotation found nowhere in the base document, the request or a source
+  file, when the row cites no source
   (``unsourced_fact``), cites a file not supplied (``source_file_unknown``), a
   quote too short to place (``source_quote_short``) or not word for word in
   that file (``source_quote_not_in_file``), or a quote that does not carry the
@@ -228,24 +235,31 @@ def accept(
     sources: Mapping[str, str],
     *,
     coverage: bool = True,
+    notes_file: bool = True,
 ) -> Accepted | Refused:
-    """The rows applied and proven, every new fact found or sourced, and (with
-    ``coverage``) every ask of the request answered by a row or a declaration
-    (``asks.py``); or refused. ``coverage=False`` is the replay's: a hand
+    """The rows applied and proven, every new fact found or sourced, no
+    protected or fact-bearing block deleted unasked (``structure.protect``),
+    and (with ``coverage``) every ask of the request answered by a row naming
+    it or a declaration (``asks.py``); or refused. A declaration needs an
+    attorney-notes file to show it (``notes_file``): without one it is refused
+    (``none_without_notes``). ``coverage=False`` is the replay's: a hand
     revision's derived rows name no ask."""
     rows, declared, why = asks_mod.take_declarations(edits)
     asked = asks_mod.split(request_text) if coverage else []
+    if declared and not notes_file:
+        why.append(Reason("none_without_notes", None, "this job files no attorney notes, so no ask may be declared"))
     if coverage and not why and isinstance(rows, list) and not rows and declared:
         return Refused([Reason("nothing_to_file", None, "every ask is declared as needing no change")])
     got, more = _open(base_docx_bytes, rows)
     why += more
     if got is not None and coverage:
         why += asks_mod.coverage(asked, [e.ask for e in got.rows], declared)
+    if got is not None:
+        why += structure.protect(got.rows, got.places, got.tops, got.paras, asked)
     if why or got is None:
         return Refused(why)
-    fact_why, sourced = check_facts(
-        got.rows, got.spots, got.paras, sources, places=got.places, request_text=request_text
-    )
+    own = asks_mod.own_text(request_text)
+    fact_why, sourced = check_facts(got.rows, got.spots, got.paras, sources, places=got.places, request_text=own)
     if fact_why:
         return Refused(fact_why)
     out = _made(got, base_docx_bytes, None)
@@ -254,6 +268,7 @@ def accept(
         out.report.update(
             sourced_facts=sourced,
             request_chars=len(request_text),
+            deleted_first_words=structure.first_words(got.places, got.paras),
             asks=[
                 {"i": k, "text": t, "edited": k in served, "none": next((d.why for d in declared if d.ask == k), None)}
                 for k, t in enumerate(asked, start=1)

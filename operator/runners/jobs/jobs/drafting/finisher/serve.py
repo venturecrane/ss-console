@@ -9,12 +9,15 @@ every other marker, so it must never block it: each marker is answered on a
 thread of its own (a finish files and reads back for minutes). One finish per
 job at a time; a second key while one runs answers ``finish_underway``.
 
-ONCE PER (job, edits). A finish's answer is kept in the job dir
-(``finisher/<key>/answer.json``) when it is the gate's (accepted or refused),
-and the same edits asked again get the same answer: the broker's wait can end
-before a filing does, and the agent calls again with the same rows. A key is
-the sha256 of the job id and the canonical rows, computed on both sides; this
-side's is the one it keeps.
+ONCE PER (job, edits, base). A finish's answer is kept in the job dir
+(``finisher/<work key>/answer.json``) when it is the gate's refusal or a
+filing that happened (``keepable``), and the same edits asked again get the
+same answer: the broker's wait can end before a filing does, and the agent
+calls again with the same rows. The marker key is the sha256 of the job id and
+the canonical rows, computed on both sides; the kept answer's key adds the
+sha256 of the base ``inputs`` handed out (``finish.work_key``), so rows against
+a newer base are asked afresh. ``base_changed`` and ``filed: false`` are never
+kept: the first may pass on the newest base, the second resumes its filing.
 """
 
 from __future__ import annotations
@@ -50,6 +53,15 @@ def _kept(d: Any, job_id: str, key: str) -> Path:
     return d.job_dir(job_id) / finish_mod.DIR / key / ANSWER
 
 
+def keepable(out: dict[str, Any]) -> bool:
+    """An answer given again on a repeat: the gate's refusal, or a filing that
+    happened. Never ``base_changed`` (the newest base may take the same rows)
+    nor ``filed: false`` (the same call resumes the filing)."""
+    if not out.get("ok") or out.get("filed") is False:
+        return False
+    return not any(isinstance(r, dict) and r.get("code") == "base_changed" for r in out.get("reasons") or [])
+
+
 def answer(d: Any, req: dict[str, Any], **kw: Any) -> dict[str, Any]:
     """One marker's answer. Never raises."""
     job_id = str(req.get("job_id") or "")
@@ -57,13 +69,13 @@ def answer(d: Any, req: dict[str, Any], **kw: Any) -> dict[str, Any]:
         if req.get("op") == "inputs":
             return finish_mod.inputs(d, job_id, **kw)
         edits = req.get("edits")
-        key = finish_mod.key_of(job_id, edits)
+        key = finish_mod.work_key(job_id, edits, finish_mod.handed_sha(d, job_id))
         try:
             return json.loads(_kept(d, job_id, key).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
         out = finish_mod.finish(d, job_id, edits, **kw)
-        if out.get("ok"):
+        if keepable(out):
             p = _kept(d, job_id, key)
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(json.dumps(out, default=str), encoding="utf-8")

@@ -132,6 +132,7 @@ REASON_CODES = (
     # proven. Failed, resumable, SMD alerted, the firm told nothing; the finisher runs again on the newest.
     "finisher_base_changed",
     "finisher_unfiled",
+    "finisher_error",
 )
 REASON = re.compile(r"^(" + "|".join(REASON_CODES) + r"): ")
 

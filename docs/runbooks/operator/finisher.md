@@ -64,6 +64,7 @@ names the job id, its kind, the attempts used and why it held:
 | `refused_twice:<codes>`                | The code refused both rounds of edits; the codes are the gate's reasons.                     |
 | `refused_then_stopped:<codes>`         | One round was refused and the session ended without a second.                                |
 | `wall_clock`, `turn_cap`, `budget_cap` | The session reached a cap.                                                                   |
+| `budget_exhausted`                     | Attempt 1 spent the job's dollars; attempt 2 was not started.                                |
 | `no_submit`                            | The session ended without submitting anything.                                               |
 | `pull_failed`, `not_on_volume`         | The inputs could not be fetched, or the job dir is not on the volume.                        |
 | `no_tool_key`                          | The workspace has no tool key in `~/.ops-secrets`.                                           |

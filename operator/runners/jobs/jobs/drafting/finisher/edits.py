@@ -20,7 +20,8 @@ and makes the inserts and deletes):
   fact ``new`` brings in.
 
 ``parse`` is the shape: anything else is ``Malformed``. ``locate`` is the
-place: each ``old`` occurs exactly once in the whole body and that once is
+place: each ``old`` occurs exactly once in the whole body (overlapping
+occurrences counted, on word boundaries: ``occurrences``) and that once is
 inside the named block, within one paragraph and on its words (``old`` holds no
 tab or line break, so it never spans one); two rows never overlap. A row that fails is a named
 reason, never a guess.
@@ -259,6 +260,16 @@ def region_block(region: str, tops: list[Any], paras: list[Para]) -> int | None:
     return hits.pop() if len(hits) == 1 else None
 
 
+def occurrences(old: str, text: str) -> list[int]:
+    """Where ``old`` starts in ``text``: every occurrence, overlapping ones
+    counted, and only on word boundaries (an ``old`` that starts or ends with a
+    letter or digit never lands inside a longer word: "routine" is not in
+    "routines")."""
+    head = r"(?<!\w)" if old[:1].isalnum() or old[:1] == "_" else ""
+    tail = r"(?!\w)" if old[-1:].isalnum() or old[-1:] == "_" else ""
+    return [m.start() for m in re.finditer(f"(?={head}{re.escape(old)}{tail})", text)]
+
+
 def locate(edits: list[Edit], tops: list[Any], paras: list[Para]) -> tuple[list[Spot], list[Reason]]:
     spots: list[Spot] = []
     why: list[Reason] = []
@@ -269,7 +280,7 @@ def locate(edits: list[Edit], tops: list[Any], paras: list[Para]) -> tuple[list[
         if block is None:
             why.append(Reason("region_unknown", i, f"{e.region[:80]!r} names no one block"))
             continue
-        hits = [(x, m.start()) for x in paras for m in re.finditer(re.escape(e.old), x.text)]
+        hits = [(x, at) for x in paras for at in occurrences(e.old, x.text)]
         if not hits:
             why.append(Reason("old_not_found", i, f"{e.old[:80]!r} is not in the document"))
         elif len(hits) > 1:
@@ -296,6 +307,7 @@ __all__ = [
     "Spot",
     "block_text",
     "locate",
+    "occurrences",
     "paragraphs",
     "parse",
     "region_block",

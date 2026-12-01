@@ -19,7 +19,7 @@ Everything is in /home/finisher/jobs/{{JOB}}/, and you may read only there.
 3. Any fact your new words bring in (a date, an amount, a number, a name, a quoted phrase) that the block does not already state must come from a source file. Search the sources for it. Give the shortest quote, word for word from that file, that carries the fact. If no source carries it, do not write the fact: say so in that ask's `none` row instead.
 4. Write `/home/finisher/jobs/{{JOB}}/edits.json`.
 5. Submit it: `sudo -n /opt/ops/bin/finisher-seat submit {{JOB}} /home/finisher/jobs/{{JOB}}/edits.json`
-6. If it prints ACCEPTED, you are done: stop.
+6. If it prints ACCEPTED or NOT_FILED, you are done: stop. (It waits for the Operator's answer itself; never submit again to ask whether it landed.)
 7. If it prints REFUSED, each line names a code, a row and the detail. Fix exactly those rows (keep the rows that were not named), write edits.json again and submit ONE more time. After that second submit, stop, whatever it prints. If it prints REFUSED_SHAPE, the file never left: fix its shape and submit (a shape refusal is not counted).
 
 ## The edit rows
@@ -27,12 +27,17 @@ Everything is in /home/finisher/jobs/{{JOB}}/, and you may read only there.
 edits.json is a JSON list. Each row is one of:
 
 ```json
-{"ask": 0, "region": "block:12", "old": "exact words in the block now", "new": "the words wanted in their place"}
-{"ask": 0, "region": "block:12", "old": "...", "new": "...", "source": {"file": "<file name from inputs.json>", "page": 3, "quote": "the words in that file that carry the fact"}}
-{"ask": 1, "none": "why this ask needs no edit, or why it could not be done from the files"}
+{"ask": 1, "region": "block:12", "old": "exact words in the block now", "new": "the words wanted in their place"}
+{"ask": 1, "region": "block:12", "old": "...", "new": "...", "source": {"file": "<file name from inputs.json>", "page": 3, "quote": "the words in that file that carry the fact"}}
+{"ask": 2, "none": "why this ask needs no edit, or why it could not be done from the files"}
+{"ask": 3, "op": "insert", "after": "block:12", "new": "a new paragraph's words"}
+{"ask": 4, "op": "delete", "region": "block:14", "old": "the block's whole text, exactly"}
 ```
 
-- `ask`: the index `i` of the ask this row carries out.
+- `ask`: the index `i` of the ask this row carries out (asks are numbered from 1). Every row names one.
+- A `none` row is taken only beside at least one edit row for another ask.
+- `op: "insert"` adds a paragraph after the block `after` names; `op: "delete"` removes the whole block. Code never deletes a table, the caption or the signature block, and deletes a block that states a date, amount, number or name only when its ask asks for a removal.
+- A date, amount or number your new words bring in must be printed in request.txt, or carried by the row's `source` quote. A block elsewhere in the document is not a source for it.
 - `region`: `block:N` (N from base-blocks.txt), or `anchor:TEXT`, the one block whose text holds TEXT.
 - `old`: the exact words in that block now, copied character for character, never empty. They must occur exactly once in the whole document and lie inside one paragraph: no tab and no line break. Take enough words to be unique, and no more.
 - `new`: the words wanted in their place. Empty removes them. No tab or line break.

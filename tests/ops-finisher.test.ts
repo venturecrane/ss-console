@@ -186,7 +186,23 @@ const launched = (home: string) =>
     ? readFileSync(join(home, 'launched'), 'utf8').trim().split('\n')
     : []
 
+/** The wall clock plus the grace: the pull (900 s), the kill-after (30 s), a
+ * submit still asking the seat after the kill (1200 s) and a minute more. */
+const WALL = 2700
+const EXPIRY = WALL + 900 + 30 + 1200 + 60
+
 describe('ops-finisher-claim', () => {
+  it('a claim is never expired while its attempt can still be alive', () => {
+    // MUTATION: GRACE=900 (the old value) and the claim is taken again mid-submit.
+    const h = claimHome()
+    claim(h, ['start', JOB_A, 'memo'])
+    const longest = 1_000_000 + 900 + WALL + 30 + 1200 // pull + wall + kill-after + submit tail
+    expect(claim(h, ['start', JOB_A, 'memo'], { now: longest }).out).toBe(`BUSY ${JOB_A} attempt 1`)
+    expect(claim(h, ['start', JOB_A, 'memo'], { now: 1_000_000 + EXPIRY + 1 }).out).toBe(
+      `STARTED ${JOB_A} attempt 2`
+    )
+  })
+
   it('claims and starts once; a second start while it runs is refused', () => {
     const h = claimHome()
     expect(claim(h, ['start', JOB_A, 'memo']).out).toBe(`STARTED ${JOB_A} attempt 1`)
@@ -209,7 +225,7 @@ describe('ops-finisher-claim', () => {
     claim(h, ['start', JOB_A, 'memo'])
     // Another tick took attempt 2 of the expired claim and has not written the record yet.
     writeFileSync(join(h, 'finisher', 'claims', `${JOB_A}.attempt2`), '1004000\n')
-    const later = 1_000_000 + 2700 + 901
+    const later = 1_000_000 + EXPIRY + 1
     expect(claim(h, ['start', JOB_A, 'memo'], { now: later }).out).toBe(
       `BUSY ${JOB_A} attempt 2 (claimed by another tick)`
     )
@@ -219,11 +235,11 @@ describe('ops-finisher-claim', () => {
   it('an expired claim is taken again once, and after the second it ends held', () => {
     const h = claimHome()
     claim(h, ['start', JOB_A, 'memo'])
-    const later = 1_000_000 + 2700 + 901
+    const later = 1_000_000 + EXPIRY + 1
     expect(claim(h, ['start', JOB_A, 'memo'], { now: later }).out).toBe(
       `STARTED ${JOB_A} attempt 2`
     )
-    expect(claim(h, ['start', JOB_A, 'memo'], { now: later + 3601 }).out).toBe(
+    expect(claim(h, ['start', JOB_A, 'memo'], { now: later + EXPIRY + 1 }).out).toBe(
       `ENDED ${JOB_A} held expired`
     )
     expect(claim(h, ['start', JOB_A, 'memo'], { now: later + 9999 }).out).toBe(
@@ -295,20 +311,23 @@ printf 'FINISHER_RESULT %s\\n' "$(cat "${root}/answer-$n.json")"
   return root
 }
 
-function seat(root: string, args: string[]) {
+function seat(root: string, args: string[], extra: Record<string, string> = {}) {
   const r = spawnSync('python3', ['-I', SEAT, ...args], {
     encoding: 'utf8',
     env: {
       PATH: process.env.PATH ?? '/usr/bin:/bin',
       FINISHER_SEAT_ROOT: root,
       FINISHER_SEAT_FAKE: join(root, 'fake-seat'),
+      FINISHER_SEAT_NO_MOUNT: '1',
+      FINISHER_SEAT_POLL_PAUSE: '0',
+      ...extra,
     },
   })
   return { out: r.stdout.trim(), status: r.status }
 }
 
 const jobDir = (root: string) => join(root, 'home', 'finisher', 'jobs', JOB_A)
-const ROW_OK = { ask: 0, region: 'block:3', old: 'thirty days', new: 'forty-five days' }
+const ROW_OK = { ask: 1, region: 'block:3', old: 'thirty days', new: 'forty-five days' }
 
 describe('finisher-seat', () => {
   it('has two subcommands and takes a job id, never a path', () => {
@@ -363,7 +382,8 @@ describe('finisher-seat', () => {
     for (const bad of [
       [],
       [{ region: 'block:1', old: 'a', new: 'b' }],
-      [{ ask: 0, none: '' }],
+      [{ ask: 1, none: '' }],
+      [{ ...ROW_OK, ask: 0 }],
       [{ ...ROW_OK, extra: 1 }],
     ]) {
       writeFileSync(f, JSON.stringify(bad))
@@ -389,7 +409,7 @@ describe('finisher-seat', () => {
     const root = seatRoot('running')
     mkdirSync(jobDir(root))
     const f = join(jobDir(root), 'edits.json')
-    writeFileSync(f, JSON.stringify([ROW_OK, { ask: 1, none: 'nothing in the files supports it' }]))
+    writeFileSync(f, JSON.stringify([ROW_OK, { ask: 2, none: 'nothing in the files supports it' }]))
     const refused = JSON.stringify({
       ok: true,
       accepted: false,
@@ -430,6 +450,103 @@ describe('finisher-seat', () => {
       '#!/bin/bash\ncat >/dev/null; echo "Error: ssh failed"\n'
     )
     expect(seat(root, ['pull', JOB_A]).status).toBe(3)
+  })
+
+  const status = (root: string) =>
+    JSON.parse(readFileSync(join(root, 'var', 'lib', 'smd-finisher', `${JOB_A}.json`), 'utf8'))
+  const ready = (answers: object[]) => {
+    const root = seatRoot('running')
+    mkdirSync(jobDir(root))
+    const f = join(jobDir(root), 'edits.json')
+    writeFileSync(f, JSON.stringify([ROW_OK]))
+    answers.forEach((a, i) => writeFileSync(join(root, `answer-${i + 1}.json`), JSON.stringify(a)))
+    return { root, f }
+  }
+
+  it('accepted means filed: rows that passed and a filing that did not happen are held by code', () => {
+    // MUTATION: accepted = resp.accepted alone, and the attempt ends done with nothing filed.
+    const { root, f } = ready([
+      { ok: true, accepted: true, filed: false, reason: 'finisher_unfiled' },
+    ])
+    expect(seat(root, ['submit', JOB_A, f]).out).toMatch(/^NOT_FILED finisher_unfiled/)
+    expect(status(root)).toMatchObject({ submits: 1, accepted: false, codes: ['finisher_unfiled'] })
+  })
+
+  it('a "still on it" answer is asked again by the wrapper with the same rows, within a bound', () => {
+    // MUTATION: drop the poll loop and the first pending answer ends the submit.
+    const pending = { ok: false, error: 'finish_pending', message: 'call again' }
+    const { root, f } = ready([
+      pending,
+      { ...pending, error: 'finish_underway' },
+      { ok: true, accepted: true },
+    ])
+    expect(seat(root, ['submit', JOB_A, f]).out).toBe('ACCEPTED')
+    expect(readFileSync(join(root, 'calls'), 'utf8').trim()).toBe('3')
+    expect(readFileSync(join(root, 'request-3.json'), 'utf8')).toBe(
+      readFileSync(join(root, 'request-1.json'), 'utf8')
+    )
+    expect(status(root)).toMatchObject({ submits: 1, accepted: true })
+    // Pending past the bound: recorded by its code, one submit.
+    const late = ready([pending, pending, pending, pending, pending])
+    expect(seat(late.root, ['submit', JOB_A, late.f]).status).toBe(3)
+    expect(readFileSync(join(late.root, 'calls'), 'utf8').trim()).toBe('4')
+    expect(status(late.root)).toMatchObject({
+      submits: 1,
+      accepted: false,
+      codes: ['finish_pending'],
+    })
+  })
+
+  it('a job already delivered is the end the finisher exists for', () => {
+    // MUTATION: treat every ok:false as a seat error and the attempt ends held.
+    const { root, f } = ready([{ ok: false, error: 'already_delivered', message: 'delivered' }])
+    expect(seat(root, ['submit', JOB_A, f]).out).toBe('ACCEPTED (already delivered)')
+    expect(status(root)).toMatchObject({ accepted: true, codes: ['already_delivered'] })
+  })
+
+  it('a second submit while one is in flight is refused and not counted', () => {
+    // MUTATION: drop the per-job flock and the nested submit is sent too.
+    const { root, f } = ready([
+      { ok: true, accepted: false, reasons: [{ code: 'old_not_found', edit: 0 }] },
+    ])
+    writeFileSync(
+      join(root, 'fake-seat'),
+      `#!/bin/bash
+echo 1 > "${root}/calls"
+cat > /dev/null
+python3 -I "${SEAT}" submit ${JOB_A} "${f}" > "${root}/nested.out"
+printf 'FINISHER_RESULT %s\\n' "$(cat "${root}/answer-1.json")"
+`
+    )
+    expect(seat(root, ['submit', JOB_A, f]).out).toContain('REFUSED (1 submit left)')
+    expect(readFileSync(join(root, 'nested.out'), 'utf8')).toMatch(/submit in flight/)
+    expect(status(root)).toMatchObject({ submits: 1 })
+  })
+
+  it('the job root must be the mounted volume, never a link', () => {
+    // MUTATION: drop the mount or the link test in _jobs_root.
+    const root = seatRoot('running')
+    expect(seat(root, ['pull', JOB_A], { FINISHER_SEAT_NO_MOUNT: '' }).out).toMatch(
+      /^REFUSED_HERE the job root is not the mounted volume/
+    )
+    const real = join(root, 'elsewhere')
+    mkdirSync(real)
+    rmSync(join(root, 'home', 'finisher', 'jobs'), { recursive: true })
+    symlinkSync(real, join(root, 'home', 'finisher', 'jobs'))
+    expect(seat(root, ['pull', JOB_A]).out).toMatch(/^REFUSED_HERE the job root is a link/)
+  })
+
+  it('no link anywhere on the edits path is followed, even one that stays in the job dir', () => {
+    // MUTATION: the old realpath prefix check accepts a linked folder inside the job dir.
+    const { root } = ready([{ ok: true, accepted: true }])
+    mkdirSync(join(jobDir(root), 'real'))
+    writeFileSync(join(jobDir(root), 'real', 'edits.json'), JSON.stringify([ROW_OK]))
+    symlinkSync(join(jobDir(root), 'real'), join(jobDir(root), 'linked'))
+    const r = seat(root, ['submit', JOB_A, join(jobDir(root), 'linked', 'edits.json')])
+    expect(r.out).toMatch(/^REFUSED_HERE cannot open the edits file/)
+    expect(seat(root, ['submit', JOB_A, join(jobDir(root), 'real', 'edits.json')]).out).toBe(
+      'ACCEPTED'
+    )
   })
 })
 
@@ -554,13 +671,20 @@ describe('ops-finisher-run', () => {
    * the fake session prints its last line, and root's status file is written by
    * the test. The real ops-finisher-claim records the ending.
    */
-  function attempt(opts: { status?: object; line?: string; rc?: number; key?: boolean }) {
+  function attempt(opts: {
+    status?: object
+    line?: string
+    rc?: number
+    key?: boolean
+    second?: boolean
+    spend?: string
+  }) {
     const home = tmp('fin-run-')
     for (const d of ['fakebin', 'bin', 'status']) mkdirSync(join(home, d))
     symlinkSync(CLAIM, join(home, 'bin', 'ops-finisher-claim'))
     writeFileSync(
       join(home, 'bin', 'finisher-session'),
-      `#!/bin/bash\necho "FINISHER_SESSION rc=0 cap=budget_cap (model words that must not decide)" >&2\necho "${opts.line ?? 'FINISHER_SESSION rc=0 cap=none'}"\nexit ${opts.rc ?? 0}\n`
+      `#!/bin/bash\necho "$2" > "$HOME/budget"\necho "FINISHER_SESSION rc=0 cap=budget_cap (model words that must not decide)" >&2\necho "${opts.line ?? 'FINISHER_SESSION rc=0 cap=none'}"\nexit ${opts.rc ?? 0}\n`
     )
     writeFileSync(
       join(home, 'fakebin', 'sudo'),
@@ -579,10 +703,40 @@ describe('ops-finisher-run', () => {
       OPS_FINISHER_LAUNCH: 'true',
       OPS_FINISHER_FREE_MB: '50000',
     }
-    execFileSync('bash', [CLAIM, 'start', JOB_A, 'memo'], { env })
-    execFileSync('bash', [join(BIN, 'ops-finisher-run'), JOB_A, '1'], { env })
-    return JSON.parse(readFileSync(join(home, 'finisher', 'claims', `${JOB_A}.json`), 'utf8'))
+    const claims = join(home, 'finisher', 'claims')
+    execFileSync('bash', [CLAIM, 'start', JOB_A, 'memo'], {
+      env: { ...env, OPS_FINISHER_NOW: '1000000' },
+    })
+    if (opts.second) {
+      const now = String(1_000_000 + EXPIRY + 1)
+      execFileSync('bash', [CLAIM, 'start', JOB_A, 'memo'], {
+        env: { ...env, OPS_FINISHER_NOW: now },
+      })
+    }
+    if (opts.spend !== undefined) writeFileSync(join(claims, `${JOB_A}.spend`), opts.spend)
+    execFileSync('bash', [join(BIN, 'ops-finisher-run'), JOB_A, opts.second ? '2' : '1'], { env })
+    const rec = JSON.parse(readFileSync(join(claims, `${JOB_A}.json`), 'utf8'))
+    const budget = existsSync(join(home, 'budget'))
+      ? readFileSync(join(home, 'budget'), 'utf8').trim()
+      : null
+    const spent = existsSync(join(claims, `${JOB_A}.spend`))
+      ? readFileSync(join(claims, `${JOB_A}.spend`), 'utf8')
+          .trim()
+          .split('\n')
+      : []
+    return { ...rec, budget, spent }
   }
+
+  it('one budget per job: attempt 2 gets the dollars attempt 1 left, from the CLI-reported spend', () => {
+    // MUTATION: drop the spend ledger and attempt 2 runs on a fresh $8.
+    const first = attempt({ line: 'FINISHER_SESSION rc=0 cap=none cost=3.25' })
+    expect(first).toMatchObject({ budget: '8', spent: ['3.25'] })
+    expect(attempt({ second: true, spend: '3.25\n' }).budget).toBe('4.75')
+    expect(attempt({ second: true, spend: 'unknown\n' }).budget).toBe('4')
+    expect(attempt({ second: true }).budget).toBe('4')
+    const spent = attempt({ second: true, spend: '7.80\n' })
+    expect(spent).toMatchObject({ state: 'held', reason: 'budget_exhausted', budget: null })
+  })
 
   it('an accepted submit, as root recorded it, ends the claim done', () => {
     expect(attempt({ status: { submits: 1, accepted: true, codes: [] } })).toMatchObject({
@@ -605,6 +759,15 @@ describe('ops-finisher-run', () => {
     expect(attempt({ line: 'FINISHER_SESSION rc=124 cap=wall_clock' }).reason).toBe('wall_clock')
     expect(attempt({}).reason).toBe('no_submit')
     expect(attempt({ line: 'FINISHER_SESSION rc=1 cap=none', rc: 1 }).reason).toBe('crash_rc1')
+  })
+
+  it('the session takes a lower budget from its caller, never a higher one', () => {
+    // MUTATION: drop the budget check in finisher-session and $9 or "8; rm" pass.
+    for (const bad of ['9', '0', '8; rm', 'x']) {
+      const r = spawnSync('bash', [join(BIN, 'finisher-session'), JOB_A, bad], { encoding: 'utf8' })
+      expect(r.status).toBe(2)
+      expect(r.stderr).toMatch(/budget is a dollar figure/)
+    }
   })
 
   it('no tool key: held before any session starts', () => {

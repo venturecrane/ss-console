@@ -16,6 +16,7 @@
 #                                  "refused_then_stopped:<codes>" (1)
 #   the session's own cap line  -> "wall_clock", "turn_cap", "budget_cap",
 #                                  "pull_failed", "not_on_volume"
+#   no budget left for attempt 2 -> "budget_exhausted" (before any session)
 #   no submit at all            -> "no_submit"
 #   anything else               -> "crash_rc<N>"
 set -uo pipefail
@@ -34,14 +35,33 @@ end() { "$BIN/ops-finisher-claim" end "$job" "$attempt" "$1" "$2" | tee -a "$log
 if [ -z "${ANTHROPIC_API_KEY:-}" ]; then end held no_tool_key; exit 0; fi
 export ANTHROPIC_API_KEY
 
-# The session prints its own last line, "FINISHER_SESSION rc=<n> cap=<word>";
-# everything the model said stays in the session's job dir, which the session
-# removes when it ends.
-out=$(sudo -n -u finisher "$BIN/finisher-session" "$job" 2>>"$log")
+# One budget per JOB across its attempts: each attempt's spend, as the CLI
+# reported it, is kept here (outside the finisher's reach), and attempt 2 gets
+# the dollars left. A spend that was not reported (a crash, an expired claim)
+# leaves attempt 2 the fixed $UNKNOWN_LEFT instead.
+JOB_BUDGET=8 UNKNOWN_LEFT=4
+spend="$HOME/finisher/claims/$job.spend"
+budget=$JOB_BUDGET
+if [ "$attempt" = 2 ]; then
+  if [ -f "$spend" ] && grep -qxE '[0-9]+(\.[0-9]+)?' "$spend" && ! grep -qvxE '[0-9]+(\.[0-9]+)?' "$spend"; then
+    budget=$(awk -v cap="$JOB_BUDGET" '{ s += $1 } END { b = cap - s; printf "%.2f", (b < 0 ? 0 : b) }' "$spend")
+  else
+    budget=$UNKNOWN_LEFT
+  fi
+  if awk -v b="$budget" 'BEGIN { exit !(b < 0.5) }'; then end held budget_exhausted; exit 0; fi
+fi
+
+# The session prints its own last line, "FINISHER_SESSION rc=<n> cap=<word>
+# cost=<usd|unknown>"; everything the model said stays in the session's job
+# dir, which the session removes when it ends.
+out=$(sudo -n -u finisher "$BIN/finisher-session" "$job" "$budget" 2>>"$log")
 rc=$?
 line=$(printf '%s\n' "$out" | grep '^FINISHER_SESSION ' | tail -1)
-printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no session line}" >> "$log"
+printf '%s rc=%s budget=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "$budget" "${line:-no session line}" >> "$log"
 cap=$(printf '%s' "$line" | sed -n 's/.* cap=\([a-z_]*\).*/\1/p')
+cost=$(printf '%s' "$line" | sed -n 's/.* cost=\([0-9][0-9.]*\).*/\1/p')
+mkdir -p "$(dirname "$spend")"
+printf '%s\n' "${cost:-unknown}" >> "$spend"
 
 status="$STATUS_DIR/$job.json"
 accepted=$(jq -r '.accepted // false' "$status" 2>/dev/null || echo false)

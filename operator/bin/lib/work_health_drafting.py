@@ -105,6 +105,7 @@ TRIAGE: dict[str, str] = {
     "prior_draft_routed": "firm_told",
     "finisher_base_changed": "finisher_held",
     "finisher_unfiled": "finisher_held",
+    "finisher_error": "finisher_held",
 }
 
 

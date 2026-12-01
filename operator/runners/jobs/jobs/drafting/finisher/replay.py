@@ -12,10 +12,12 @@ occurs once in the prior), then
 * the rows go through the whole gate (``accept``) with ``--sources``: a hand
   final's new facts usually cite no file there, so each such fact is reported as
   "unsourced facts in the hand final" (evidence, not a failure of the run);
-* five seeded WRONG variants of the same rows each must be refused, with the
+* six seeded WRONG variants of the same rows each must be refused, with the
   reason expected: an ``old`` not in the base, an ``old`` that occurs twice, a
   new date, figure and name with no source, the same with a quote its file does
-  not hold, and the rows applied with a neighbouring paragraph changed too.
+  not hold, the rows applied with a neighbouring paragraph changed too, and a
+  TRANSPOSITION: a row's date or number replaced by one another block of the
+  same document states (the wrong response's date moved into this one).
 
 ``--wrong``: rows are derived prior -> wrong (a first round a later round
 corrected) and go through ``accept``; the report says which reasons fired, or
@@ -38,7 +40,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import accept as gate, edits as ed_mod
+from .. import newfacts
+from . import accept as gate, asks as asks_mod, edits as ed_mod, facts
 
 _TOKEN = re.compile(r"\s+|\w+|[^\w\s]")
 _FACT_CODES = {
@@ -64,7 +67,7 @@ def _texts(blob: bytes) -> list[str]:
 
 
 def _count(old: str, paras: list[ed_mod.Para]) -> int:
-    return sum(len(re.findall(re.escape(old), x.text)) for x in paras)
+    return sum(len(ed_mod.occurrences(old, x.text)) for x in paras)
 
 
 def _row(a: ed_mod.Para, b: ed_mod.Para, paras: list[ed_mod.Para]) -> tuple[dict[str, Any] | None, str]:
@@ -140,6 +143,38 @@ def _neighbour_tamper(rows: list[dict[str, Any]]) -> Any:
     return tamper
 
 
+def _values(text: str) -> list[str]:
+    """The dates, figures and numbers ``text`` states, as printed."""
+    f = newfacts.read(text)
+    return [raw for _v, raw in [*f.dates, *f.money, *f.numbers]]
+
+
+def transposition(prior: bytes, request: str, rows: list[dict[str, Any]]) -> tuple[dict[str, Any], str] | None:
+    """A row whose ``new`` carries a date or number taken from ANOTHER block of
+    the same document (in place of its own, or added when it states none), and
+    the value moved; None when the document states no value outside the rows'
+    blocks that the request does not state too."""
+    paras = [x for x in _paras(prior) if x.block >= 0]
+    asked = facts.Stated(asks_mod.own_text(request))
+    for r in rows:
+        own = {x.text for x in paras if f"block:{x.block + 1}" == r["region"]}
+        mine = set(_values(" ".join(own)))
+        elsewhere = [
+            v
+            for x in paras
+            if x.text not in own
+            for v in _values(x.text)
+            if v not in mine and newfacts.new_facts(v, asked)
+        ]
+        if not elsewhere:
+            continue
+        moved = elsewhere[0]
+        have = [v for v in _values(r["new"]) if v != moved]
+        new = r["new"].replace(have[0], moved, 1) if have else f"{r['new']} on {moved}"
+        return {**r, "new": new}, moved
+    return None
+
+
 def seeds(prior: bytes, request: str, rows: list[dict[str, Any]], sources: dict[str, str]) -> list[dict[str, Any]]:
     """Each seeded wrong variant, the reason it must be refused for, and what the gate said."""
     r0 = rows[0]
@@ -170,10 +205,19 @@ def seeds(prior: bytes, request: str, rows: list[dict[str, Any]], sources: dict[
     dup = _duplicate(prior)
     if dup is not None:
         cases.insert(1, ("old_twice", "old_not_unique", lambda: gate.prove_rows(prior, [dup])))
+    moved = transposition(prior, request, rows)
     out = []
     for name, want, run in cases:
         v = _verdict(run())
         out.append({"case": name, "expect": want, "refused_for_it": want in v.get("codes", []), **v})
+    if moved is not None:  # refused for the moved value itself, never for another row's fact
+        row, value = moved
+        v = _verdict(gate.accept(prior, request, [row], sources, coverage=False))
+        hit = any(r["code"] == "unsourced_fact" and value in r["detail"] for r in v.get("reasons", []))
+        out.append({"case": "transposition", "expect": "unsourced_fact", "refused_for_it": hit, "moved": value, **v})
+    else:
+        note = "the document states no date or number outside the edited blocks"
+        out.append({"case": "transposition", "expect": "unsourced_fact", "refused_for_it": None, "note": note})
     if dup is None:
         out.append(
             {"case": "old_twice", "expect": "old_not_unique", "refused_for_it": None, "note": "no repeated word"}

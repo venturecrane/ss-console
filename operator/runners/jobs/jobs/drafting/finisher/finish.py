@@ -82,19 +82,43 @@ def _code(reason: Any) -> str | None:
     return m.group(1) if m else None
 
 
-def _row(d: Any, job_id: str) -> dict[str, Any]:
+def queued(d: Any, job_id: str) -> bool:
+    """The job is queued to run again (by the daemon, or a hand resume)."""
+    return (d.queue / f"{job_id}.json").exists() or (d.queue / f".resume-{job_id}.json").exists()
+
+
+def _row(d: Any, job_id: str, *, resuming: bool = False) -> dict[str, Any]:
+    """The ledger row of a job the finisher may touch. ``resuming``: this
+    finish's own filing has a sent intent (``in_flight``), so a ``running``
+    row whose daemon state ended is that filing's own half-finished write."""
     row = d.broker.status(job_id)
     if row is None:
         raise Stop("no_such_job", f"there is no drafting job {job_id}")
     if row.get("state") == "delivered":
         raise Stop("already_delivered", f"job {job_id} is already delivered; nothing was filed")
-    if row.get("state") not in LEDGER_STATES:
+    own = resuming and row.get("state") == "running" and d._daemon_state(job_id).get("state") in ENDED_DAEMON
+    if row.get("state") not in LEDGER_STATES and not own:
         raise Stop("not_eligible", f"job {job_id} is {row.get('state')}; only a held or failed job is finished")
-    if not eligible_code(_code(row.get("reason"))):
+    if not own and not eligible_code(_code(row.get("reason"))):
         raise Stop("not_eligible", f"job {job_id}'s reason is not one SMD finishes ({_code(row.get('reason'))})")
-    if (d.queue / f"{job_id}.json").exists() or (d.queue / f".resume-{job_id}.json").exists():
+    if queued(d, job_id):
         raise Stop("not_eligible", f"job {job_id} is queued to run again; finishing it too would answer it twice")
     return row
+
+
+def sent(work: Path) -> bool:
+    """A filing in ``work`` wrote its intent to send a new version (``revise/versions``)."""
+    try:
+        state = json.loads((work / "versions.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(state, dict) and any(isinstance(r, dict) and r.get("sent") for r in state.values())
+
+
+def in_flight(d: Any, job_id: str) -> list[str]:
+    """The keys of this job's finishes whose filing recorded a send."""
+    here = d.job_dir(job_id) / DIR
+    return sorted(p.name for p in here.iterdir() if p.is_dir() and sent(p)) if here.is_dir() else []
 
 
 def _envelope(d: Any, job_id: str) -> dict[str, Any]:
@@ -189,8 +213,14 @@ def inputs(
     d: Any, job_id: str, *, seat_factory: Callable[[], Any] = hand_notify._seat_client, **_: Any
 ) -> dict[str, Any]:
     """What the finisher reads: the request, its asks, the base and its blocks,
-    the sources. Records the base it handed out (``finish`` holds the rows to it)."""
+    the sources. Records the base it handed out (``finish`` holds the rows to it).
+    Refused while a finish of this job has sent a version and not ended: only
+    that finish, called again with the same edits, completes it (``finish``)."""
     _row(d, job_id)
+    flying = in_flight(d, job_id)
+    if flying:
+        msg = f"job {job_id} has a filing in flight; call drafting_job_finish again with the same edits to finish it"
+        raise Stop("filing_in_flight", msg)
     env = _envelope(d, job_id)
     matter, draft, _notes = _target(env, job_id)
     here = d.job_dir(job_id) / DIR
@@ -214,8 +244,25 @@ def inputs(
 
 # ---- finish -----------------------------------------------------------------------------
 def key_of(job_id: str, edits: Any) -> str:
+    """The marker key, computed on both sides (the broker cannot read the base)."""
     blob = json.dumps(edits, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(f"{job_id}\n{blob}".encode("utf-8")).hexdigest()[:32]
+
+
+def handed_sha(d: Any, job_id: str) -> str:
+    """The sha256 of the base ``inputs`` handed out, or "" when none was."""
+    try:
+        got = json.loads((d.job_dir(job_id) / DIR / "inputs.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return str(got.get("sha256") or "") if isinstance(got, dict) else ""
+
+
+def work_key(job_id: str, edits: Any, base_sha: str) -> str:
+    """One finish: the job, the rows and the base they were written against.
+    Its work dir (the filing's intent) and its kept answer are under this key,
+    so the same rows against a newer base are a new finish."""
+    return hashlib.sha256(f"{key_of(job_id, edits)}\n{base_sha}".encode("utf-8")).hexdigest()[:32]
 
 
 def refused(reasons: list[dict[str, Any]]) -> dict[str, Any]:
@@ -231,11 +278,21 @@ def finish(
     firm_name: Callable[[], str] | None = None,
 ) -> dict[str, Any]:
     """Accepted and filed, refused with reasons, or a ``Stop``. Answers once per
-    (job, edits): ``serve`` keeps the answer and gives it again on a repeat."""
+    (job, edits, base): ``serve`` keeps the answer and gives it again on a repeat.
+
+    A finish whose filing already sent a version (``sent``: the intent in its
+    work dir) is never gated or compared again: the file moved because WE moved
+    it. It goes straight to the filing, which resumes from that intent."""
+    here = d.job_dir(job_id) / DIR
+    work = here / work_key(job_id, edits, handed_sha(d, job_id))
+    if sent(work):
+        _row(d, job_id, resuming=True)
+        from . import filing
+
+        return filing.resume(d, job_id, _envelope(d, job_id), work, seat_factory())
     _row(d, job_id)
     env = _envelope(d, job_id)
     matter, draft, notes = _target(env, job_id)
-    here = d.job_dir(job_id) / DIR
     try:
         handed = json.loads((here / "inputs.json").read_text(encoding="utf-8"))
         base = (here / "base.docx").read_bytes()
@@ -244,8 +301,6 @@ def finish(
     if hashlib.sha256(base).hexdigest() != handed.get("sha256"):
         raise Stop("inputs_first", "the base read at inputs time is not on disk as read; read the inputs again")
     seat = seat_factory()
-    key = key_of(job_id, edits)
-    work = here / key
     now = _current(seat, matter, str(draft["file_id"]), work / "readback" / "now.docx")
     versions = [{k: v for k, v in x.items() if k != "bytes"} for x in (now, handed)]
     if not gate.still_newest(str(handed["sha256"]), versions) or now["sha256"] != handed["sha256"]:
@@ -253,7 +308,7 @@ def finish(
         return refused([{"code": "base_changed", "edit": None, "detail": detail}])
     sources, _omitted = sources_for(d, job_id, env)
     request = str(env.get("request_text") or "")
-    got = gate.accept(base, request, edits, sources)
+    got = gate.accept(base, request, edits, sources, notes_file=notes is not None)
     if isinstance(got, gate.Refused):
         return refused([r.as_dict() for r in got.reasons])
     from . import filing
@@ -261,4 +316,19 @@ def finish(
     return filing.file_and_record(d, job_id, env, matter, draft, notes, got, handed, work, seat, firm_name=firm_name)
 
 
-__all__ = ["Stop", "blocks_of", "eligible_code", "finish", "inputs", "key_of", "kind_of", "refused", "sources_for"]
+__all__ = [
+    "Stop",
+    "blocks_of",
+    "eligible_code",
+    "finish",
+    "handed_sha",
+    "in_flight",
+    "inputs",
+    "key_of",
+    "kind_of",
+    "queued",
+    "refused",
+    "sent",
+    "sources_for",
+    "work_key",
+]

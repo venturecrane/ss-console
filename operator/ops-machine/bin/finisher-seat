@@ -13,19 +13,28 @@ pull <job>
     read by the broker from the job: no argument names it.
 
 submit <job> <edits.json>
-    Checks the file (inside that job dir, a regular file, at most 2 MB, a JSON
-    list whose every row is ``{ask, region, old, new, source?}`` or exactly
+    Checks the file (inside that job dir, opened by a walk that follows no
+    link, a regular file, at most 2 MB, a JSON list whose every row names its
+    ask, from 1: ``{ask, region, old, new, source?}``, an op row
+    ``{ask, op, region|after, like?, old?, new?, source?}``, or exactly
     ``{ask, none}``), then sends it to the broker (``drafting_job_finish``),
-    which applies the edit gate, files and replies. Prints ACCEPTED, or REFUSED
-    with each reason (code, row, detail) so the session can make ONE more round.
-    At most two submits per job, counted here, root-side.
+    which applies the edit gate, files and replies. A "still on it" answer
+    (``finish_pending``, ``finish_underway``) is asked again with the same rows
+    by this wrapper, never the model, within a fixed bound. Prints ACCEPTED
+    (filed, or already delivered), NOT_FILED (passed, the filing did not
+    happen: the attempt ends), or REFUSED with each reason (code, row, detail)
+    so the session can make ONE more round. At most two submits per job,
+    counted here, root-side, under a per-job lock: a second submit while one
+    is in flight is refused.
 
 Both refuse a job whose claim on this workspace
-(/home/ops/finisher/claims/<job>.json) is not running.
+(/home/ops/finisher/claims/<job>.json) is not running, and a job root that is
+a link or not the mounted volume.
 
 Every submit is recorded in /var/lib/smd-finisher/<job>.json, codes only:
-{"submits": n, "accepted": bool, "codes": [...], "at": epoch}. That file, not
-the session's words, is how bin/ops-finisher-run learns the ending.
+{"submits": n, "accepted": bool, "codes": [...], "at": epoch}; accepted means
+filed. That file, not the session's words, is how bin/ops-finisher-run learns
+the ending.
 
 The seat is reached as root over ``fly ssh console`` with the workspace's seat
 token, from /etc/smd-finisher/seat.env (root 0600, written by the entrypoint):
@@ -37,12 +46,15 @@ Exit: 0 done (ACCEPTED or REFUSED printed), 2 refused here (arguments, claim,
 shape, submit cap), 3 the seat could not be reached or answered no JSON.
 Test seams (never set on a workspace; sudo resets the environment):
 FINISHER_SEAT_ROOT (prefix for every path), FINISHER_SEAT_FAKE (a command
-that stands in for the seat: request JSON on stdin, the response line out).
+that stands in for the seat: request JSON on stdin, the response line out),
+and, only with ROOT, FINISHER_SEAT_NO_MOUNT=1 (skip the mount test) and
+FINISHER_SEAT_POLL_PAUSE (seconds between re-asks).
 """
 
 from __future__ import annotations
 
 import base64
+import fcntl
 import json
 import os
 import pwd
@@ -61,6 +73,13 @@ MAX_EDITS_BYTES = 2 * 1024 * 1024
 MAX_BASE_BYTES = 25 * 1024 * 1024
 MAX_SUBMITS = 2
 ROW_KEYS = {"ask", "region", "old", "new", "source"}
+OP_KEYS = {"ask", "op", "region", "after", "like", "old", "new", "source"}
+#: The broker's answers that mean "the daemon is still on it": the same rows are
+#: sent again, by this wrapper, at most this many times within this many seconds.
+PENDING = ("finish_pending", "finish_underway")
+MAX_POLLS = 3
+POLL_DEADLINE_SECONDS = 1200
+POLL_PAUSE_SECONDS = float(os.environ.get("FINISHER_SEAT_POLL_PAUSE", "20")) if ROOT else 20.0
 SOCKET_ENV = "SMD_WORKSPACE_BROKER_SOCKET"
 SEAT_PYTHON = "/opt/jobs/.venv/bin/python"
 
@@ -89,7 +108,18 @@ def _job(value: str) -> str:
     return value
 
 
+def _jobs_root() -> None:
+    """The job root is the encrypted volume's bind mount, never a link the
+    finisher user could have put in its place (a test run says it is not root
+    and may skip the mount test with FINISHER_SEAT_NO_MOUNT=1)."""
+    if os.path.islink(JOBS):
+        raise Refused("the job root is a link, not the volume")
+    if not (ROOT and os.environ.get("FINISHER_SEAT_NO_MOUNT") == "1") and not os.path.ismount(JOBS):
+        raise Refused("the job root is not the mounted volume")
+
+
 def _claim_running(job: str) -> None:
+    _jobs_root()
     try:
         with open(f"{CLAIMS}/{job}.json", encoding="utf-8") as f:
             rec = json.load(f)
@@ -112,13 +142,13 @@ def _seat_env() -> tuple[str, str]:
     return app, vals["FLY_API_TOKEN"]
 
 
-def call_seat(req: dict) -> dict:
+def call_seat(req: dict, timeout: float = 900) -> dict:
     """One broker request on the seat; the parsed response, or exit 3."""
     line = ""
     try:
         fake = os.environ.get("FINISHER_SEAT_FAKE")
         if fake:
-            p = subprocess.run([fake], input=json.dumps(req), capture_output=True, text=True, timeout=60)
+            p = subprocess.run([fake], input=json.dumps(req), capture_output=True, text=True, timeout=min(60, timeout))
         else:
             app, token = _seat_env()
             script = f"PAYLOAD = {base64.b64encode(json.dumps(req).encode()).decode()!r}\n" + SEAT_SCRIPT
@@ -126,7 +156,7 @@ def call_seat(req: dict) -> dict:
             p = subprocess.run(
                 ["fly", "ssh", "console", "-a", app, "--pty=false",
                  "-C", f"env -i PATH=/usr/bin:/bin {SEAT_PYTHON} -"],
-                input=script, capture_output=True, text=True, timeout=900, env=env,
+                input=script, capture_output=True, text=True, timeout=timeout, env=env,
             )
         for out in p.stdout.splitlines():
             if out.startswith("FINISHER_RESULT "):
@@ -203,34 +233,48 @@ def pull(job: str) -> int:
 
 def check_rows(rows: object) -> list[str]:
     """The shape this wrapper checks before anything leaves; the broker's
-    gate (finisher/edits.py, accept.py) is the real one."""
+    gate (finisher/edits.py, accept.py) is the real one. Asks are numbered
+    from 1, as asks.json numbers them."""
     if not isinstance(rows, list) or not rows or len(rows) > 500:
         return ["the edits are a list of 1 to 500 rows"]
     why = []
     for i, r in enumerate(rows):
-        if not isinstance(r, dict) or not isinstance(r.get("ask"), int) or isinstance(r.get("ask"), bool) or r["ask"] < 0:
-            why.append(f"row {i}: every row is an object with an integer ask")
+        ask = r.get("ask") if isinstance(r, dict) else None
+        if not isinstance(ask, int) or isinstance(ask, bool) or ask < 1:
+            why.append(f"row {i}: every row is an object with the number (1 or more) of the ask it serves")
             continue
         if set(r) == {"ask", "none"}:
             if not isinstance(r["none"], str) or not r["none"].strip():
                 why.append(f"row {i}: none gives the reason the ask needs no edit")
             continue
-        if not set(r) <= ROW_KEYS or not all(isinstance(r.get(k), str) for k in ("region", "old", "new")):
-            why.append(f"row {i}: a row is {{ask, region, old, new, source?}} or exactly {{ask, none}}")
+        keys = OP_KEYS if "op" in r else ROW_KEYS
+        texts = [k for k in ("op", "region", "after", "like", "old", "new") if k in r]
+        shaped = set(r) <= keys and all(isinstance(r[k], str) for k in texts)
+        if not shaped or ("op" not in r and not {"region", "old", "new"} <= set(r)):
+            why.append(f"row {i}: a row is {{ask, region, old, new, source?}}, an op row, or exactly {{ask, none}}")
         elif "source" in r and not isinstance(r["source"], dict):
             why.append(f"row {i}: source is an object")
     return why
 
 
 def _read_edits(job: str, path: str) -> object:
-    d = os.path.realpath(f"{JOBS}/{job}")
-    real = os.path.realpath(path)
-    if not real.startswith(d + os.sep):
+    """The edits file, opened by a walk from the job root with every component
+    opened O_NOFOLLOW: no link anywhere on the path is followed, whoever made it."""
+    base = f"{JOBS}/{job}/"
+    parts = [p for p in path[len(base):].split("/") if p] if path.startswith(base) else []
+    if not parts or any(p in (".", "..") for p in parts):
         raise Refused("the edits file is not in this job's dir")
+    fds: list[int] = []
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fds.append(os.open(JOBS, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW))
+        for p in [job, *parts[:-1]]:
+            fds.append(os.open(p, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fds[-1]))
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fds[-1])
     except OSError as exc:
         raise Refused(f"cannot open the edits file: {exc.strerror}") from None
+    finally:
+        for d in fds:
+            os.close(d)
     with os.fdopen(fd, "rb") as f:
         st = os.fstat(f.fileno())
         if not (st.st_mode & 0o170000 == 0o100000) or st.st_size > MAX_EDITS_BYTES:
@@ -260,8 +304,50 @@ def _save_status(job: str, s: dict) -> None:
     os.replace(tmp, f"{STATUS}/{job}.json")
 
 
+def _lock(job: str) -> int:
+    """One submit per job at a time: the count is read and written under it."""
+    os.makedirs(STATUS, mode=0o755, exist_ok=True)
+    fd = os.open(f"{STATUS}/.{job}.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        raise Refused(f"{job} has a submit in flight") from None
+    return fd
+
+
+def _send(job: str, rows: list) -> dict:
+    """The broker's answer to the rows. A "still on it" answer is asked again
+    with the same rows by this wrapper, never by the model, within a bound:
+    at most MAX_POLLS more calls, all inside POLL_DEADLINE_SECONDS."""
+    deadline = time.monotonic() + POLL_DEADLINE_SECONDS
+    req = {"action": "drafting_job_finish", "job_id": job, "edits": rows}
+    resp = call_seat(req, timeout=POLL_DEADLINE_SECONDS)
+    for _ in range(MAX_POLLS):
+        if resp.get("ok") is True or resp.get("error") not in PENDING:
+            break
+        left = deadline - time.monotonic() - POLL_PAUSE_SECONDS
+        if left <= 1:
+            break
+        time.sleep(POLL_PAUSE_SECONDS)
+        resp = call_seat(req, timeout=left)
+    return resp
+
+
+def _code(value: object) -> str:
+    return re.sub(r"[^a-z0-9_]", "", str(value or ""))[:60]
+
+
 def submit(job: str, path: str) -> int:
     _claim_running(job)
+    lock = _lock(job)
+    try:
+        return _submit(job, path)
+    finally:
+        os.close(lock)
+
+
+def _submit(job: str, path: str) -> int:
     st = _status(job)
     if st.get("accepted"):
         raise Refused(f"{job} was already accepted")
@@ -274,18 +360,34 @@ def submit(job: str, path: str) -> int:
         for w in why[:50]:
             print(f"- {w}")
         return 2
-    resp = call_seat({"action": "drafting_job_finish", "job_id": job, "edits": rows})
+    assert isinstance(rows, list)
+    submits = int(st.get("submits") or 0) + 1
+    resp = _send(job, rows)
     if resp.get("ok") is not True:
-        print(f"SEAT_ERROR {str(resp.get('error'))[:80]}: {str(resp.get('message'))[:300]}")
+        err = _code(resp.get("error")) or "seat_error"
+        # Delivered already is the end the finisher exists for; anything else,
+        # a pending answer past the bound included, is recorded by its code.
+        done = err == "already_delivered"
+        _save_status(job, {"submits": submits, "accepted": done, "codes": [err], "at": int(time.time())})
+        if done:
+            print("ACCEPTED (already delivered)")
+            return 0
+        print(f"SEAT_ERROR {err}: {str(resp.get('message'))[:300]}")
         return 3
     reasons = [r for r in resp.get("reasons") or [] if isinstance(r, dict)]
-    accepted = resp.get("accepted") is True
-    codes = sorted({re.sub(r"[^a-z0-9_]", "", str(r.get("code") or "")) for r in reasons} - {""})
-    _save_status(job, {"submits": int(st.get("submits") or 0) + 1, "accepted": accepted, "codes": codes, "at": int(time.time())})
+    # Accepted means filed: rows that passed and a filing that did not happen are held, by its code.
+    accepted = resp.get("accepted") is True and resp.get("filed") is not False
+    codes = sorted({_code(r.get("code")) for r in reasons} - {""})
+    if resp.get("accepted") is True and not accepted:
+        codes = [_code(resp.get("reason")) or "finisher_unfiled"]
+    _save_status(job, {"submits": submits, "accepted": accepted, "codes": codes, "at": int(time.time())})
     if accepted:
         print("ACCEPTED")
         return 0
-    left = MAX_SUBMITS - int(st.get("submits") or 0) - 1
+    if resp.get("accepted") is True:
+        print(f"NOT_FILED {codes[0]}: the edits passed and the filing did not happen; stop here")
+        return 0
+    left = MAX_SUBMITS - submits
     print(f"REFUSED ({left} submit{'s' if left != 1 else ''} left)")
     for r in reasons[:100]:
         print(f"- {r.get('code')} row {r.get('edit')}: {str(r.get('detail') or '')[:400]}")
