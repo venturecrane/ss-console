@@ -1,0 +1,369 @@
+"""Shared fixtures for the exhibit-build answer key (``jobs.drafting.exhibits``).
+
+Tiny synthetic PDFs made with pymupdf, laid out as the pull and the scope step
+leave a response job's data directory: ``raw/<file>`` the pulled bytes,
+``corpus.json`` the pull's rows (``path``, ``sha256``), ``scope.json`` every
+file's category, and ``exhibits.json`` from the real ``exhibit_plan.run``.
+Every name, date and number here is invented.
+
+The client is ``CLIENT`` (date of birth ``CLIENT_DOB``, record number
+``CLIENT_MRN``); another person, ``OTHER``, has a chart of their own in the
+same folder and one consent form inside the client's chart. The firm is the
+drafting test kit's "Example & Example, LLP".
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from drafting_testkit import firm_data
+
+from jobs.drafting import exhibit_plan as xp, response_scope as rs
+
+CLIENT = "Avery Q. Testerman"
+CLIENT_DOB = "03/14/1981"
+CLIENT_DOB_ISO = "1981-03-14"
+CLIENT_MRN = "CL-55021"
+OTHER = "Jordan Placeholder"
+OTHER_DOB = "07/22/1964"
+OTHER_MRN = "OT-88310"
+FIRM_NAME = "Example & Example, LLP"
+
+TABLE: dict[str, Any] = {
+    "letters": [
+        {"letter": "A", "title": "Medical Records", "categories": ["medical_records"]},
+        {"letter": "B", "title": "MEDICAL BILLS", "categories": ["billing"]},
+        {"letter": "D", "title": "INCIDENT DOCUMENTS", "categories": ["incident_report", "photographs"]},
+        {"letter": "E", "title": "WAGE LOSS", "categories": ["employment_wage"]},
+    ],
+    "never": [{"reason": "an insurance letter", "names": [r"(?i)letter.*(farmers|insur)"]}],
+}
+PLAN = [{"key": "set-1", "variant": "requests_for_production", "label": "x", "served": 0}]
+#: The matter's facts as ``demand.facts`` writes them, with the client's date of
+#: birth the build adds (ISO, from the contact's ``person.birthDate``).
+FACTS: dict[str, Any] = {
+    "client_name": CLIENT,
+    "client_names": [CLIENT],
+    "client_dob": CLIENT_DOB_ISO,
+    "matter_number": "M-0001",
+    "errors": [],
+}
+
+
+def firm(build: bool | None = True, **over: Any) -> dict[str, Any]:
+    """The drafting firm file with the exhibit table; ``build`` None leaves the key out."""
+    table = dict(TABLE)
+    if build is not None:
+        table["build"] = build
+    return firm_data(response_scope={"exhibits": table}, **over)
+
+
+# ---- page text -----------------------------------------------------------------------------
+def record(n: int, name: str = CLIENT, dob: str | None = CLIENT_DOB, mrn: str | None = CLIENT_MRN) -> str:
+    ids = f"Patient: {name}" + (f"   DOB: {dob}" if dob else "") + (f"   MRN: {mrn}" if mrn else "")
+    return (
+        "VALLEY ORTHOPAEDICS CLINIC - OFFICE VISIT\n"
+        f"{ids}\n"
+        f"Date of service: 0{(n % 9) + 1}/1{n % 9}/2025\n"
+        "Chief complaint: neck pain and low back pain after a motor vehicle collision.\n"
+        f"History: the patient reports pain rated {n % 10}/10, worse with lifting and sitting.\n"
+        "Exam: tenderness over the paraspinal muscles, range of motion reduced by a third.\n"
+        "Assessment: cervical strain; lumbar strain.\n"
+        f"Plan: physical therapy twice a week, follow up in {n + 2} weeks. Visit note {n}.\n"
+    )
+
+
+def other_page(n: int) -> str:
+    return (
+        "DESERT VALLEY HOSPITAL - INPATIENT RECORD\n"
+        f"Patient: {OTHER}   DOB: {OTHER_DOB}   MRN: {OTHER_MRN}\n"
+        f"Nursing note {n}: the patient was resting comfortably, vital signs within normal limits.\n"
+        "Medications were given as ordered and the plan of care was reviewed with the family.\n"
+    )
+
+
+def other_consent() -> str:
+    return (
+        "CONSENT FOR TREATMENT\n"
+        f"Patient: {OTHER}   DOB: {OTHER_DOB}\n"
+        "I consent to the examination and treatment recommended by my physician and the clinic staff.\n"
+        "Signature of patient ____________________   Date 02/02/2025\n"
+    )
+
+
+def other_mrn_only() -> str:
+    """A progress note carrying only the other person's record number."""
+    return (
+        "DESERT VALLEY HOSPITAL - PROGRESS NOTE\n"
+        f"MRN: {OTHER_MRN}\n"
+        "Subjective: the patient is improving and walking the hallway with assistance.\n"
+        "Objective: incision clean and dry, no drainage. Plan: discharge planning with case management.\n"
+    )
+
+
+def unidentified_statement() -> str:
+    """A billing page code cannot tie to anyone: an account number only."""
+    return (
+        "STATEMENT OF CHARGES\n"
+        "Account No. 77-1203\n"
+        "Office visit, established patient          $150.00\n"
+        "Physical therapy evaluation               $210.00\n"
+        "Balance due                               $360.00\n"
+    )
+
+
+def fax_cover() -> str:
+    return (
+        "FAX COVER SHEET\n"
+        f"To: {FIRM_NAME}\n"
+        "From: Valley Orthopaedics Clinic, Health Information Management\n"
+        "Date: 05/02/2026     Pages including cover: 13\n"
+        "Re: records you requested. Confidential health information enclosed.\n"
+    )
+
+
+def request_letter() -> str:
+    return (
+        f"{FIRM_NAME}\n"
+        "100 Example Avenue, Suite 200, Exampletown\n"
+        "April 3, 2026\n"
+        "Custodian of Records\n"
+        "Re: Request for Medical Records and Billing\n"
+        f"Our client: {CLIENT}   Date of Birth: {CLIENT_DOB}\n"
+        "Dear Custodian of Records:\n"
+        "This office represents the above named client. Please provide complete copies of all medical\n"
+        "records and itemized billing. A signed authorization is enclosed.\n"
+        f"Sincerely,\n{FIRM_NAME}\n"
+    )
+
+
+def authorization() -> str:
+    return (
+        "AUTHORIZATION FOR RELEASE OF PROTECTED HEALTH INFORMATION\n"
+        "(HIPAA, 45 CFR 164.508)\n"
+        f"Patient Name: {CLIENT}   Date of Birth: {CLIENT_DOB}\n"
+        f"I authorize Valley Orthopaedics Clinic to release my records to {FIRM_NAME}.\n"
+        "This authorization expires one year from the date signed.\n"
+        "Signature of patient or representative ____________________\n"
+    )
+
+
+def word_index(part: int) -> str:
+    terms = [
+        "abdomen", "abrasion", "ache", "acute", "allergy", "ambulate", "analgesic", "ankle", "anterior",
+        "anxiety", "arm", "assessment", "back", "bilateral", "blood", "brace", "bruise", "cervical",
+    ]  # fmt: skip
+    lines = [
+        f"{t} {part}:{i + 3}, {part + 1}:{(i * 7) % 25 + 1}, {part + 4}:{(i * 3) % 25 + 2}" for i, t in enumerate(terms)
+    ]
+    return "WORD INDEX\nThis list is computer generated\n" + "\n".join(lines) + "\n"
+
+
+def garbled() -> str:
+    """A text layer that is not the page's words: letter-digit soup, no common word."""
+    toks = ["xq7rz", "b4kkt", "pl9vw", "zz3qm", "kr8tn", "wq2xp", "mn5vb", "tr6pq", "gh1zx", "vb0kl"]
+    return "\n".join(" ".join(toks[(i + j) % len(toks)] for j in range(9)) for i in range(10)) + "\n"
+
+
+def incident_report() -> str:
+    return (
+        "TRAFFIC COLLISION REPORT\n"
+        f"Party 1: {CLIENT}   DOB: {CLIENT_DOB}\n"
+        "Location: Example Road at First Street. Vehicle 2 failed to stop and struck vehicle 1 from behind.\n"
+        "Officer narrative: both drivers were interviewed at the scene; party 1 reported neck pain.\n"
+    )
+
+
+# ---- PDFs ------------------------------------------------------------------------------------
+#: A page spec: text, or one of the markers below.
+BLANK = object()
+SCANNED = object()  # a picture of a page, no text layer
+
+
+def pdf(pages: list[Any]) -> bytes:
+    import pymupdf
+
+    doc = pymupdf.open()
+    for spec in pages:
+        page = doc.new_page()
+        if spec is BLANK:
+            continue
+        if spec is SCANNED:
+            src = pymupdf.open()
+            s = src.new_page()
+            s.insert_text((72, 72), "CONSENT FOR TREATMENT\nPatient signature on file", fontsize=11)
+            pix = s.get_pixmap(dpi=60)
+            src.close()
+            page.insert_image(page.rect, pixmap=pix)
+            continue
+        page.insert_text((40, 60), str(spec), fontsize=8)
+    data = doc.tobytes(no_new_id=True)
+    doc.close()
+    return data
+
+
+def jpg() -> bytes:
+    import pymupdf
+
+    src = pymupdf.open()
+    s = src.new_page(width=200, height=150)
+    s.insert_text((20, 40), "scene", fontsize=14)
+    data = s.get_pixmap(dpi=40).tobytes("jpeg")
+    src.close()
+    return data
+
+
+def page_texts(path: Path) -> list[str]:
+    import pymupdf
+
+    with pymupdf.open(str(path)) as doc:
+        return [p.get_text() for p in doc]
+
+
+def norm(text: str) -> str:
+    return " ".join(text.split())
+
+
+# ---- the data directory ------------------------------------------------------------------------
+@dataclass
+class File:
+    id: str
+    name: str
+    folder: str
+    category: str
+    pages: list[Any] = field(default_factory=list)
+    blob: bytes | None = None  # an image file's bytes instead of a PDF
+
+
+@dataclass
+class Matter:
+    data: Path
+    files: dict[str, File]
+    sha: dict[str, str]
+    paths: dict[str, Path]
+
+
+def make(tmp_path: Path, files: list[File], firm_body: dict[str, Any] | None = None) -> Matter:
+    """The data directory as pull, scope and ``exhibit_plan.run`` leave it."""
+    data = tmp_path / "data"
+    raw = data / "raw"
+    raw.mkdir(parents=True)
+    corpus, listed, sha, paths = [], [], {}, {}
+    for f in files:
+        blob = f.blob if f.blob is not None else pdf(f.pages)
+        ext = Path(f.name).suffix.lower()
+        p = raw / f"{f.id}{ext}"
+        p.write_bytes(blob)
+        sha[f.id] = hashlib.sha256(blob).hexdigest()
+        paths[f.id] = p
+        n = 1 if f.blob is not None else len(f.pages)
+        corpus.append({"id": f.id, "name": f.name, "folder": f.folder, "ext": ext, "ok": True, "kind": "file",
+                       "path": str(p), "sha256": sha[f.id], "pages": n})  # fmt: skip
+        listed.append({"id": f.id, "name": f.name, "folder": f.folder, "category": f.category, "pages": n,
+                       "read": False})  # fmt: skip
+    (data / "corpus.json").write_text(json.dumps(corpus, indent=1))
+    (data / rs.SCOPE).write_text(json.dumps({"needed": [], "files": listed}, indent=1))
+    xp.run(data, firm_body if firm_body is not None else firm(), PLAN)
+    return Matter(data, {f.id: f for f in files}, sha, paths)
+
+
+#: The main matter. Page numbers below are 1-based, per file.
+CHART = [
+    fax_cover(),  # 1 cover
+    request_letter(),  # 2 the firm's request letter
+    authorization(),  # 3 authorization
+    record(1),  # 4
+    record(2),  # 5
+    record(2),  # 6 a duplicate scan of page 5
+    word_index(1),  # 7 vendor word index, interior
+    word_index(2),  # 8
+    BLANK,  # 9
+    other_consent(),  # 10 another person's consent form
+    other_mrn_only(),  # 11 another person's record number only
+    record(3, name="Avery R. Testerman"),  # 12 a different middle initial, the client's DOB
+    record(4, name="Avery Oldname", dob=None, mrn=None),  # 13 a maiden surname, nothing else
+]
+#: (file id, page) -> the decision PR 1 code makes.
+CHART_DECISIONS = {
+    1: "leave_out", 2: "leave_out", 3: "leave_out", 4: "keep", 5: "keep", 6: "leave_out", 7: "leave_out",
+    8: "leave_out", 9: "leave_out", 10: "leave_out", 11: "leave_out", 12: "keep",
+}  # fmt: skip
+#: Page 13 may be confirmed or kept and named; never left out.
+KEPT_EITHER_WAY = {"keep", "keep_named"}
+
+
+def main_files() -> list[File]:
+    return [
+        File("1", "Valley Ortho records.pdf", "/Medical/Valley Ortho", "medical_records", CHART),
+        File("2", "Inpatient chart.pdf", "/Medical/Valley Ortho", "medical_records", [other_page(n) for n in range(5)]),
+        File("3", "Desert Imaging report.pdf", "/Medical/Desert Imaging", "medical_records", [record(7), record(8)]),
+        File("4", "Valley Ortho ledger.pdf", "/Medical/Valley Ortho", "billing",
+             [record(9).replace("OFFICE VISIT", "ITEMIZED BILL"), unidentified_statement()]),
+        File("5", "Records request packet.pdf", "/Medical", "medical_records", [request_letter(), authorization()]),
+        File("6", "Letter to Farmers 3-2.pdf", "/Insurance", "insurance", [record(10)]),
+        File("7", "Incident report.pdf", "/Incident", "incident_report", [incident_report()]),
+        File("8", "Wage request packet.pdf", "/Wage", "employment_wage", [request_letter(), authorization()]),
+    ]  # fmt: skip
+
+
+#: What each exhibit holds after the decide step, in Index order: (file id, kept source pages).
+WANT = {
+    "A": [("1", [4, 5, 12, 13]), ("3", [1, 2])],
+    "B": [("4", [1, 2])],
+    "D": [("7", [1])],
+}
+
+PRODUCTION = """PLAINTIFF'S RESPONSES TO REQUESTS FOR PRODUCTION, SET ONE
+
+REQUEST FOR PRODUCTION NO. 1:
+
+All medical records.
+
+RESPONSE TO REQUEST FOR PRODUCTION NO. 1:
+
+Responding Party will produce the records attached as Exhibit A.
+
+REQUEST FOR PRODUCTION NO. 2:
+
+All bills.
+
+RESPONSE TO REQUEST FOR PRODUCTION NO. 2:
+
+Responding Party will produce Exhibits A and B.
+
+REQUEST FOR PRODUCTION NO. 3:
+
+All documents about the incident.
+
+RESPONSE TO REQUEST FOR PRODUCTION NO. 3:
+
+Responding Party will produce Exhibit D.
+"""
+OBJECTIONS = """PLAINTIFF'S RESPONSES TO REQUESTS FOR PRODUCTION, SET TWO
+
+REQUEST FOR PRODUCTION NO. 1:
+
+All social media posts.
+
+RESPONSE TO REQUEST FOR PRODUCTION NO. 1:
+
+Responding Party objects to this request as overbroad and not reasonably limited in time.
+"""
+CLOSE = "\nDATED: December 1, 2026\n\nALPHA EXAMPLE\n"
+
+
+def decided(m: Matter, firm_body: dict[str, Any] | None = None, facts: dict[str, Any] | None = None) -> list[dict]:
+    """read_pages then decide, through the module's public steps."""
+    from jobs.drafting import exhibits as X
+
+    body = firm_body if firm_body is not None else firm()
+    rows = X.read_pages(m.data, body, facts if facts is not None else FACTS)
+    return X.decide(m.data, rows, body)
+
+
+def by_page(rows: list[dict]) -> dict[tuple[str, int], dict]:
+    return {(str(r["id"]), int(r["page"])): r for r in rows}
