@@ -239,6 +239,7 @@ connectors:
 #   library_edit_notice: observe      # a reply says the firm's own library-file save was not used
 #   status_from_events: observe       # a defendant's status worked out from its events
 #   layout_into_library: observe      # a layout rule is written into the firm's library file
+#   paper_revise: observe             # a filed set's revision is written by the paper writer
 
 # ---- SCOPE ----
 scope:

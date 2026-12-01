@@ -21,7 +21,8 @@ block list, so an op can re-read its result (``ops.py``) and the writer can
 check the saved file reads back as exactly those blocks.
 
 ``write(read(doc), [], doc)`` is the filed XML: the proof holds it to that.
-Shadow only: nothing on a seat calls this yet.
+A seat's set revision calls this under ``logic_in_code.paper_revise``
+(``revise/propounded_paper.py``).
 """
 
 from __future__ import annotations

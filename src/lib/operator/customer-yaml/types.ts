@@ -999,6 +999,7 @@ export interface LogicInCode {
   status_from_events?: LogicInCodeMode
   layout_into_library?: LogicInCodeMode
   rules_by_hand?: LogicInCodeMode
+  paper_revise?: LogicInCodeMode
 }
 
 /**

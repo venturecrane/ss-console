@@ -94,6 +94,37 @@ def _distance(a: str, b: str) -> int:
     return row[-1]
 
 
+def _plurals(w: str) -> tuple[str, ...]:
+    """A word's plural a set may use: +s only, as the capitalizer writes it.
+    "+es" and "y to ies" were tried and removed (review of 11-30): "+es" counts
+    another word ("panes" for PAN, "cares" for CAR), and the capitalizer
+    leaves an "ies" form in lower case, so the definition fits no use."""
+    return (w + "s",)
+
+
+def _used(w: str, have: set[str]) -> bool:
+    return w in have or any(p in have for p in _plurals(w))
+
+
+def _set_words(md: str) -> set[str]:
+    span = defs_region(md)
+    return set(_words(md if span is None else md[: span[0]] + md[span[1] :]))
+
+
+def near_words(term: str, mds: list[str]) -> list[str]:
+    """For a term no set uses: the words the sets do use (outside their
+    Definitions) one edit from a word of it no set uses, case aside, in
+    capitals. Named in the hold so SMD settles it; code never swaps one in."""
+    have: set[str] = set()
+    for md in mds:
+        have |= _set_words(md)
+    out: list[str] = []
+    for w in _words(base(term)):
+        if not _used(w, have):
+            out += sorted(h.upper() for h in have if len(h) >= 3 and _distance(w, h) <= 1 and h.upper() not in out)
+    return out
+
+
 def term_ok(term: str, email: str) -> bool:
     """The term is the email's own word, or each of its words is within two
     letters of one of the email's (case aside, a plural "(S)" allowed)."""
@@ -105,10 +136,8 @@ def term_ok(term: str, email: str) -> bool:
 def spelled_in(term: str, md: str) -> bool:
     """The term's words are used in the set's own text outside its Definitions:
     the correction is a real word of this set, not one the model made up."""
-    span = defs_region(md)
-    text = md if span is None else md[: span[0]] + md[span[1] :]
-    have = set(_words(text))
-    return all(w in have or w + "s" in have for w in _words(base(term)))
+    have = _set_words(md)
+    return all(_used(w, have) for w in _words(base(term)))
 
 
 def definition_ok(term: str, text: str) -> str | None:
@@ -251,5 +280,6 @@ __all__ = [
     "defs_region",
     "spelled_in",
     "term_form",
+    "near_words",
     "term_ok",
 ]
