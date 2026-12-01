@@ -39,6 +39,7 @@ from .. import format_check
 from .. import review as review_mod
 from ..outcome import DraftingFailed, DraftingHold, Verdict, markers
 from ..forms import revise_hook as form_revise
+from ..finisher.handback import BY as HANDOFF_BY, cautions_for as handoff_cautions
 from ..run import DraftingRun
 from . import checklist as ck, checks, core, filed as filed_mod, inplace, layout as lay, prior as prior_mod
 from . import sections as sec, versions
@@ -49,6 +50,8 @@ REVISE_CAP_USD = 10.0
 #: the projection counts the section plan itself (``core.plan_reads``).
 CHECKLIST_READS = 2
 FIXED_USD = 0.5
+#: The review a hand-back's proof carries (``finisher/handback.py`` marks the edit stage ``HANDOFF_BY``).
+HANDOFF_REVIEW = "handoff_check"
 STAGES = (
     "destination",
     "revise-base",
@@ -357,6 +360,8 @@ class ReviseRun(DraftingRun):
             items=self._items(),
             revision=self._json("revision.json"),
             markers=list(self._state().get("render", {}).get("markers") or []),
+            across=notes_mod.HANDOFF_ACROSS if self._handed() else notes_mod.ACROSS,
+            cautions=handoff_cautions(self.data.parent) if self._handed() else None,
             prior_notes=(self._base_dir / "notes.md").read_text(encoding="utf-8")
             if (self._base_dir / "notes.md").is_file()
             else "",
@@ -398,7 +403,9 @@ class ReviseRun(DraftingRun):
             "readback": "confirmed",
             "folder_id": self.revise["folder_id"],
             "files": proven,
-            "review": "passed",
+            # A hand-back's edit was checked by the finisher's gate and reader, not
+            # the lane's own reading: the proof says so (review ``handoff_check``).
+            "review": HANDOFF_REVIEW if self._handed() else "passed",
             "review_model": model,
             "mode": "revise",
             "revise_of": self.revise["prior_job_id"],
@@ -406,8 +413,21 @@ class ReviseRun(DraftingRun):
         return Verdict("delivered", stage="file", folder_id=self.revise["folder_id"], files=files, proof=proof)
 
     # ---- the walk ---------------------------------------------------------------
+    def _handed(self) -> dict[str, Any] | None:
+        """The ``revise-edit`` stage's mark when the finisher wrote its artifact
+        (``finisher/handback.py``), else None."""
+        mark = self._state().get("revise-edit") or {}
+        return mark if mark.get("status") == "done" and mark.get("by") == HANDOFF_BY else None
+
     def _walk(self) -> Verdict:
         rec = form_revise.record_for(self)  # a form set the Operator drafted: revised from its saved values
+        handed = self._handed()
+        if handed is not None and (rec is not None) != bool(handed.get("form_set")):
+            raise DraftingFailed(
+                "handoff_mismatch: the finisher took this revision as "
+                + ("a form set" if handed.get("form_set") else "no form set")
+                + " and this run reads it otherwise; nothing was filed"
+            )
         if rec is not None:
             return form_revise.walk(self, rec)
         if self._is_done("manifest"):

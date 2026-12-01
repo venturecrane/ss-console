@@ -1,18 +1,17 @@
-"""The finisher's daemon half (drafting/finisher/finish.py, filing.py, serve.py):
-the inputs it hands the agent, and an accepted revision filed, recorded and
-replied to as the lane delivers one; every refusal files nothing and sends
-nothing.
+"""The finisher's daemon half (drafting/finisher/finish.py, handback.py, serve.py):
+the inputs it hands the agent, and accepted rows handed back to the revise lane
+as its own edit artifact with its resume marker; the finisher files nothing and
+sends nothing, and every refusal writes nothing.
 
 Lifecycle cells (the drafting lane's lifecycle evidence is these fakes and the
 host-matrix goldens; ``lifecycle_matrix.py`` is the chronology's):
 
-* failed  + accepted rows          -> running -> delivered, proof first, DELIVER wake pending
-* held    + accepted rows          -> failed -> running -> delivered
-* failed  + filing compare-and-stop -> running -> failed ``finisher_unfiled`` (nothing sent)
-* failed  + no read-back           -> running -> failed ``finisher_partial`` (a version sent)
-* any     + refused rows / base moved / reader refused -> no record, no file, no wake
+* failed + accepted rows -> handed back: revise-edit written, resume marker, no record
+* held   + accepted rows -> failed, handed back (the lane resumes a failed job)
+* any    + refused rows / base moved / reader refused -> nothing written
 
-The crash matrix (every write point, then one recovery) is ``test_finisher_flight.py``.
+The lane's own run of a handed-back job (render, notes, filing, reply) is
+``test_finisher_hands_back.py``.
 
 Every name, matter, date and figure is invented; no test makes a network call.
 """
@@ -30,8 +29,7 @@ import pytest
 
 from bin.lib import work_health_drafting as triage
 from jobs.drafting import endings
-from jobs.drafting.finisher import filing, finish, serve
-from jobs.drafting.outcome import DraftingFailed, DraftingHold
+from jobs.drafting.finisher import finish, handback, serve
 
 MATTER = "b041dd06-30a4-4c1f-912b-27724bd77a64"
 FOLDER = "folder-1"
@@ -44,7 +42,8 @@ NOTES_NAME = "Example Notes.docx"
 
 def _docx(paras: list[str]) -> bytes:
     d = docx.Document()
-    for t in paras:
+    d.add_heading(paras[0], 1)  # the lane's checklist targets a headed section
+    for t in paras[1:]:
         d.add_paragraph(t)
     buf = io.BytesIO()
     d.save(buf)
@@ -59,6 +58,19 @@ BASE = _docx(
     ]
 )
 NOTES = _docx(["Notes for the example draft.", "Every response was read against the example file."])
+#: The revise lane's checklist for REQUEST, as its checklist stage leaves it.
+CHECKLIST = {
+    "items": [
+        {
+            "id": "c1",
+            "quote": "Please change routine to brief in the second paragraph.",
+            "kind": "replace_text",
+            "target": "Example Responses",
+            "params": {"old": "routine", "new": "brief"},
+        },
+        {"id": "c2", "quote": "Also remove the reservation sentence.", "kind": "other", "target": "Example Responses"},
+    ]
+}
 
 
 class Seat:
@@ -196,6 +208,11 @@ def world(tmp_path: Path) -> tuple[Lane, Seat]:
     (data / "text" / "ex1.txt").write_text("Exampletown Clinic billed $412.50 for the visit.", encoding="utf-8")
     row1 = {"name": "EX-1 Example Ledger.pdf", "text_path": str(data / "text" / "ex1.txt")}
     (data / "extracted.jsonl").write_text(json.dumps(row1) + "\n", encoding="utf-8")
+    own = lane.job_dir(JOB) / "data"
+    own.mkdir()
+    done = {"status": "done"}
+    (own / "state.json").write_text(json.dumps({"destination": done, "revise-base": done, "revise-checklist": done}))
+    (own / "checklist.json").write_text(json.dumps(CHECKLIST), encoding="utf-8")
     return lane, Seat()
 
 
@@ -292,70 +309,127 @@ def test_a_draft_job_with_nothing_filed_has_no_base(world: Any) -> None:
 
 def test_the_eligible_codes_are_the_triage_classes_smd_finishes() -> None:
     classes = {triage.TRIAGE[c] for c in endings.ENDINGS if finish.eligible_code(c)}
-    assert classes == {"smd_resume", "smd_fix", "smd_hand", "smd_check", "smd_request", "finisher_unfiled"}
+    assert classes == {"smd_resume", "smd_fix", "smd_hand", "smd_check", "smd_request"}
     assert not finish.eligible_code("revise_unchanged") and not finish.eligible_code("phrase_missing")
-    # A version already on the matter is never finished again (MUTATION: drop the PARTIAL test).
-    assert not finish.eligible_code("finisher_partial") and finish.eligible_code("finisher_unfiled")
 
 
 # ---- finish --------------------------------------------------------------------------------
-def test_accepted_rows_are_filed_recorded_and_replied_to(world: Any) -> None:
+def _marker_path(lane: Lane) -> Path:
+    return lane.queue / f".resume-{JOB}.json"
+
+
+def _data(lane: Lane) -> Path:
+    return lane.job_dir(JOB) / "data"
+
+
+def test_accepted_rows_are_handed_back_to_the_lane(world: Any) -> None:
     lane, seat = world
     finish.inputs(lane, JOB, **_kw(seat))
     got = _fin(lane, seat)
-    assert got["ok"] and got["accepted"] and got["filed"], got
-    assert seat.sent == ["D1", "N1"] and seat.version == {"D1": 2, "N1": 2}
-    texts = [p.text for p in docx.Document(io.BytesIO(seat.blobs["D1"])).paragraphs]
-    assert texts == ["EXAMPLE RESPONSES", "The responding party states that the visit was brief."]
-    notes = "\n".join(p.text for p in docx.Document(io.BytesIO(seat.blobs["N1"])).paragraphs)
-    assert "Notes for the example draft." in notes and "each new value is listed below" in notes.lower()
-    # V1: each line of the email, what was done by block; never "met" or "verified" (code did not judge it).
-    nd = docx.Document(io.BytesIO(seat.blobs["N1"]))
-    cells = " ".join(c.text for t in nd.tables for r in t.rows for c in r.cells)
-    assert "Please change routine to brief" in cells and "Edited (block 2)" in cells and "Edited (block 3)" in cells
-    assert not any(w in (cells + notes).lower() for w in ("measured", "verified", " met "))
-    # V3: the removed paragraph by its first words.
-    assert 'Removed block 3, which began: "The responding party reserves every objection' in notes
-    assert not (lane.job_dir(JOB) / "finisher" / "flight.json").exists()  # the flight goes with the delivery
-    # The job in hand (running) before anything is filed; then the proof before the
-    # delivered record, then the DELIVER wake: the lane's own order.
-    proof = [c for c in lane.broker.client.calls if c["action"] == "delivery_proof_record"]
-    assert len(proof) == 1 and proof[0]["review"] == "code_only"
-    assert [s for s, _f in lane.broker.records] == ["running", "delivered"]
-    writes = [o for o in lane.broker.order if o.startswith("record:") or o == "delivery_proof_record"]
-    assert writes == ["record:running", "delivery_proof_record", "record:delivered"]
-    delivered = lane.broker.records[-1][1]
-    assert delivered["finished_by"] == "operator" and delivered["folder_id"] == FOLDER
-    assert [f["role"] for f in delivered["delivery"]["files"]] == ["draft", "attorney_notes"]
-    st = lane.states[JOB]
-    assert st["state"] == "delivered" and st["wake"]["pending"] and "Outcome: delivered." in st["wake"]["task"]
+    assert got == {"ok": True, "accepted": True, "outcome": "handed_back", "job_id": JOB}, got
+    # The finisher files nothing, records nothing and wakes nobody: the lane does all three.
+    assert seat.sent == [] and lane.broker.records == [] and not lane.states[JOB]["wake"]["pending"]
+    assert not [c for c in lane.broker.client.calls if c["action"] == "delivery_proof_record"]
+    marker = json.loads(_marker_path(lane).read_text())
+    assert marker["job_id"] == JOB and marker["redo"] == []
+    revised = (_data(lane) / "revised.md").read_text()
+    assert "visit was brief" in revised and "reserves every objection" not in revised
+    rev = json.loads((_data(lane) / "revision.json").read_text())
+    assert [s["status"] for s in rev["statuses"]] == ["met", "met"] and rev["by"] == "finisher"
+    st = json.loads((_data(lane) / "state.json").read_text())
+    assert st["revise-edit"]["by"] == "finisher" and st["revise-edit"]["form_set"] is False
+    assert all(st[s]["status"] == "done" for s in handback.HANDED)
+    # The base pinned to the file read at inputs: the lane renders and compares against it.
+    pin = json.loads((_data(lane) / "base" / "base.json").read_text())
+    assert pin["filed"]["draft"] == hashlib.sha256(BASE).hexdigest() and pin["versions"]["draft"] == "v1"
+    assert (_data(lane) / "base" / "draft.docx").read_bytes() == BASE
 
 
-def test_a_held_job_moves_to_failed_first(world: Any) -> None:
+def test_a_held_job_moves_to_failed_and_is_handed_back(world: Any) -> None:
     lane, seat = world
     lane.broker.row.update(state="held", reason="request_incomplete: no kind named")
-    # The job's earlier hold wake was already consumed (its reply went out).
     lane.states[JOB].update(state="held", wake={"pending": False, "task": "Outcome: held."})
     finish.inputs(lane, JOB, **_kw(seat))
     got = _fin(lane, seat)
-    assert got["filed"], got
-    assert [s for s, _f in lane.broker.records] == ["failed", "running", "delivered"]
-    # The daemon's half: a fresh pending wake for the delivery, after the job's
-    # earlier one. The reply plugin's half (it sends a second wake's reply for
-    # the same job) is the reply plugin's own test, in PR #4272.
-    wake = lane.states[JOB]["wake"]
-    assert wake["pending"] and "Outcome: delivered." in wake["task"] and wake["attempts"] == 0
+    assert got["outcome"] == "handed_back", got
+    assert [s for s, _f in lane.broker.records] == ["failed"]  # the lane resumes a failed job
+    assert lane.broker.records[0][1]["reason"] == "request_incomplete: no kind named"
+    assert _marker_path(lane).is_file() and seat.sent == []
 
 
-def test_a_declared_ask_is_listed_in_the_notes(world: Any) -> None:
+def test_an_item_the_lanes_own_checks_find_not_made_is_refused(world: Any) -> None:
+    """The gate reads the email; the lane's own checks read its checklist. A
+    revision the lane would refuse is refused here, with nothing written.
+    MUTATION: drop the ``not_made`` test in ``handback.apply`` and the lane
+    is handed an edit its own checks refuse."""
+    lane, seat = world
+    items = json.loads(json.dumps(CHECKLIST))
+    items["items"][0]["params"]["new"] = "short"
+    (_data(lane) / "checklist.json").write_text(json.dumps(items))
+    finish.inputs(lane, JOB, **_kw(seat))
+    got = _fin(lane, seat)
+    assert got["accepted"] is False and [r["code"] for r in got["reasons"]] == ["not_made"], got
+    assert not _marker_path(lane).exists() and not (_data(lane) / "revised.md").exists()
+
+
+@pytest.mark.parametrize("record", [{"draft": {"sent": True, "proven": False}}, "not json"])
+def test_a_version_the_lane_may_have_sent_is_never_taken(world: Any, record: Any) -> None:
+    """MUTATION: drop ``may_have_been_sent`` in ``finish._row``."""
+    lane, seat = world
+    body = record if isinstance(record, str) else json.dumps(record)
+    (_data(lane) / "versions.json").write_text(body)
+    for call in (lambda: finish.inputs(lane, JOB, **_kw(seat)), lambda: _fin(lane, seat)):
+        with pytest.raises(finish.Stop) as exc:
+            call()
+        assert exc.value.error == "may_have_been_sent"
+    assert not (lane.job_dir(JOB) / "finisher" / "inputs.json").exists() and not _marker_path(lane).exists()
+
+
+def test_a_job_with_no_checklist_is_refused(world: Any) -> None:
+    lane, seat = world
+    (_data(lane) / "checklist.json").unlink()
+    with pytest.raises(finish.Stop) as exc:
+        finish.inputs(lane, JOB, **_kw(seat))
+    assert exc.value.error == "no_checklist" and not (lane.job_dir(JOB) / "finisher").exists()
+
+
+def test_a_hand_back_cut_short_writes_its_marker_once(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The marker never landed: the same rows again write the marker only and
+    answer as before, with no second paid read. MUTATION: drop the kept-record
+    path in ``finish.finish`` and the reader is paid again and every file is
+    written again."""
+    lane, seat = world
+    reads: list[str] = []
+
+    def counted(_d: Any, _j: str) -> Any:
+        def ask(stage: str, system: str, user: str, max_tokens: int) -> str:
+            reads.append(stage)
+            return MET
+
+        return ask
+
+    finish.inputs(lane, JOB, **_kw(seat))
+    real = handback._marker
+    monkeypatch.setattr(handback, "_marker", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        _fin(lane, seat, ask_factory=counted)
+    assert not _marker_path(lane).exists() and len(reads) == 1
+    monkeypatch.setattr(handback, "_marker", real)
+    state = (_data(lane) / "state.json").read_bytes()
+    got = _fin(lane, seat, ask_factory=counted)
+    assert got["outcome"] == "handed_back" and _marker_path(lane).is_file()
+    assert (_data(lane) / "state.json").read_bytes() == state and len(reads) == 1  # nothing done twice
+
+
+def test_a_declared_ask_is_handed_back_unchanged(world: Any) -> None:
     lane, seat = world
     finish.inputs(lane, JOB, **_kw(seat))
     rows = [ROWS[0], {"ask": 2, "none": "the reservation sentence is required by the firm's standard"}]
+    items = {"items": CHECKLIST["items"][:1]}  # the lane's checklist named only the first ask
+    (_data(lane) / "checklist.json").write_text(json.dumps(items))
     got = _fin(lane, seat, rows)
-    assert got["filed"], got
-    nd = docx.Document(io.BytesIO(seat.blobs["N1"]))
-    cells = " ".join(c.text for t in nd.tables for r in t.rows for c in r.cells)
-    assert "No change: the reservation sentence is required by the firm's standard" in cells
+    assert got["outcome"] == "handed_back", got
+    assert "reserves every objection" in (_data(lane) / "revised.md").read_text()
 
 
 def test_refused_rows_file_nothing_and_send_nothing(world: Any) -> None:
@@ -365,6 +439,7 @@ def test_refused_rows_file_nothing_and_send_nothing(world: Any) -> None:
     assert got == {"ok": True, "accepted": False, "reasons": [got["reasons"][0]]}
     assert got["reasons"][0]["code"] == "ask_uncovered"
     assert seat.sent == [] and lane.broker.records == [] and not lane.states[JOB]["wake"]["pending"]
+    assert not _marker_path(lane).exists()
 
 
 def test_a_file_saved_after_inputs_is_base_changed(world: Any) -> None:
@@ -373,7 +448,7 @@ def test_a_file_saved_after_inputs_is_base_changed(world: Any) -> None:
     seat.save_by_hand("D1", _docx(["EXAMPLE RESPONSES", "Saved by hand since."]))
     got = _fin(lane, seat)
     assert not got["accepted"] and [r["code"] for r in got["reasons"]] == ["base_changed"]
-    assert seat.sent == [] and lane.broker.records == []
+    assert seat.sent == [] and lane.broker.records == [] and not _marker_path(lane).exists()
 
 
 def test_finish_before_inputs_is_refused(world: Any) -> None:
@@ -381,48 +456,6 @@ def test_finish_before_inputs_is_refused(world: Any) -> None:
     with pytest.raises(finish.Stop) as exc:
         _fin(lane, seat)
     assert exc.value.error == "inputs_first"
-
-
-@pytest.mark.parametrize(
-    "raised",
-    [
-        DraftingHold("filing_refused: the filed draft changed after the revision read it"),
-        DraftingFailed("stage_unfinished: file: a new version did not read back"),
-        RuntimeError("the vendor dropped the connection"),
-    ],
-)
-def test_a_filing_that_sent_nothing_is_unfiled_and_hands_the_job_back(
-    world: Any, monkeypatch: pytest.MonkeyPatch, raised: Exception
-) -> None:
-    lane, seat = world
-    finish.inputs(lane, JOB, **_kw(seat))
-
-    def boom(*a: Any, **k: Any) -> Any:
-        raise raised
-
-    monkeypatch.setattr(filing.versions, "file_versions", boom)
-    got = _fin(lane, seat)
-    assert got == {"ok": True, "accepted": True, "filed": False, "reason": "finisher_unfiled"}
-    assert [s for s, _f in lane.broker.records] == ["running", "failed"]
-    assert lane.broker.records[-1][1]["reason"].startswith("finisher_unfiled: ")
-    assert not [c for c in lane.broker.client.calls if c["action"] == "delivery_proof_record"]
-    assert not (lane.job_dir(JOB) / "finisher" / "flight.json").exists()
-    assert triage.TRIAGE["finisher_unfiled"] == "finisher_unfiled" and finish.eligible_code("finisher_unfiled")
-
-
-def test_a_version_sent_that_never_reads_back_is_partial(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    """MUTATION: label every filing failure ``finisher_unfiled`` and triage says "run again" (a second filing)."""
-    lane, seat = world
-    finish.inputs(lane, JOB, **_kw(seat))
-    seat.lost = True
-    monkeypatch.setattr(filing.versions, "PAUSE_SECONDS", 0)
-    real = filing.versions.file_versions
-    monkeypatch.setattr(filing.versions, "file_versions", lambda *a, **k: real(*a, **{**k, "tries": 2, "pause": 0}))
-    got = _fin(lane, seat)
-    assert got["reason"] == "finisher_partial" and seat.sent == ["D1"]
-    assert lane.broker.records[-1][1]["reason"].startswith("finisher_partial: ")
-    assert (lane.job_dir(JOB) / "finisher" / "flight.json").exists()  # kept for drafting_job_finish_resume
-    assert "drafting_job_finish_resume" in triage.next_step("drafting", "finisher_partial")
 
 
 def test_a_base_changed_on_disk_since_inputs_is_read_again(world: Any) -> None:
@@ -456,10 +489,11 @@ def test_markers_are_answered_and_a_repeat_gets_the_kept_answer(world: Any) -> N
     _marker(lane, {"op": "finish", "job_id": JOB, "key": key, "edits": ROWS, "asks": ASKS})
     serve.take(lane, spawn=_inline, **_kw(seat))
     first = _answer(lane, key)
-    assert first["filed"] and seat.sent == ["D1", "N1"]
+    assert first["outcome"] == "handed_back" and seat.sent == []
+    state = (_data(lane) / "state.json").read_bytes()
     _marker(lane, {"op": "finish", "job_id": JOB, "key": key, "edits": ROWS, "asks": ASKS})
     serve.take(lane, spawn=_inline, **_kw(seat))
-    assert _answer(lane, key) == first and seat.sent == ["D1", "N1"]  # nothing filed twice
+    assert _answer(lane, key) == first and (_data(lane) / "state.json").read_bytes() == state  # handed back once
 
 
 def test_a_second_finish_while_one_runs_is_underway(world: Any) -> None:

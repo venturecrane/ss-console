@@ -10,7 +10,7 @@ A verdict saying ``delivered`` is the runner's claim. The block it must carry::
           | "nothing_to_file": true,               # or a run with nothing to file
         "already_current": {...},         # a chronology update that found nothing
                                           # new: readback "nothing_filed", no file
-        "review": "passed" | "released" | "code_only",
+        "review": "passed" | "released" | "code_only" | "handoff_check",
         "review_cents": 123,              # what the review cost (P7)
         "review_model": "model-id",       # "" for a code-only review
         "alerts": ["review_held", ...],   # optional: codes from CODES to page

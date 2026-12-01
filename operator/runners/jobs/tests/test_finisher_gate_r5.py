@@ -24,7 +24,7 @@ from typing import Any
 
 import docx
 
-from jobs.drafting.finisher import accept as gate, asks as asks_mod, notes, reader, replay
+from jobs.drafting.finisher import accept as gate, asks as asks_mod, reader, replay
 
 
 def _doc(paras: list[str]) -> bytes:
@@ -63,10 +63,6 @@ def _refused(got: Any, code: str) -> bool:
     return isinstance(got, gate.Refused) and got.codes == [code]
 
 
-def _notes(report: dict[str, Any]) -> str:
-    return notes.write(title="Declaration", job_tail="X1", requester="Pat", report=report, prior_notes="")
-
-
 # ---- 1. capitals ------------------------------------------------------------------------------
 CAPS = {"region": "block:1", "old": "ALMA QUILL", "new": "BRYCE ZANDERFELL"}
 MET = {"asks": [{"i": 1, "met": True, "why": "done"}], "residue_instruction": False}
@@ -75,18 +71,14 @@ MET = {"asks": [{"i": 1, "met": True, "why": "done"}], "residue_instruction": Fa
 def test_a_fabricated_capitals_name_is_listed_and_reaches_the_reader() -> None:
     """Round 6: a capitals word found nowhere is not refused (real headings hold
     ordinary words found nowhere) but listed as a possible name, put to the
-    reader and printed in the notes. MUTATION: drop ``possible_names`` from the
-    report (or the reader's input, or ``_unfound_lines`` from the notes) and the
-    invented name files unseen."""
+    reader. MUTATION: drop ``possible_names`` from the report (or the reader's
+    input) and the invented name files unseen."""
     got = _accept([CAPS])
     assert isinstance(got, gate.Accepted), got
     maybe = [v["new"] for v in got.report["values"] if v["kind"] == "possible name"]
     assert maybe == ["BRYCE", "ZANDERFELL"]
     assert [m["word"] for m in got.report["reader"]["possible_names"]] == ["BRYCE", "ZANDERFELL"]
     assert "BRYCE" in reader.user(got.report["reader"])
-    md = _notes(got.report)
-    assert '## Words not found in the file\n\n- Block 1: "BRYCE"\n- Block 1: "ZANDERFELL"' in md
-    assert '"ALMA" is now' not in md
 
 
 def test_a_reader_naming_a_possible_name_holds() -> None:
@@ -203,8 +195,7 @@ def test_splice_pieces_out_of_order_are_refused() -> None:
 
 
 def test_an_accepted_splice_is_listed_with_the_words_it_leaves_out() -> None:
-    """MUTATION: drop ``quotes`` from the report (or ``_quote_lines`` from the notes) and the
-    left-out words are shown nowhere."""
+    """MUTATION: drop ``quotes`` from the report and the left-out words are shown nowhere."""
     src = {"depo.txt": "The witness testified that on the morning in question she saw the driver run the red light."}
     q = "the witness testified that ... she saw the driver run the red light"
     got = _accept([_quote_row(q)], sources=src)
@@ -212,18 +203,15 @@ def test_an_accepted_splice_is_listed_with_the_words_it_leaves_out() -> None:
     assert got.report["quotes"] == [
         {"quote": q, "found_in": "source:depo.txt", "omits": ["on the morning in question"]}
     ]
-    md = _notes(got.report)
-    assert 'leaves out: "on the morning in question"' in md and "(from depo.txt)" in md
 
 
 # ---- 5. where else a value appears ------------------------------------------------------------
-def test_the_notes_say_the_new_value_also_appears_elsewhere() -> None:
-    """MUTATION: print ``also`` as "The old value still appears" in ``notes._value_lines``."""
+def test_the_report_says_the_new_value_also_appears_elsewhere() -> None:
+    """MUTATION: fill ``old_also`` for a value whose old figure is gone."""
     got = _accept([{"region": "block:4", "old": "$40.00", "new": "$90.00"}])
     assert isinstance(got, gate.Accepted), got
-    md = _notes(got.report)
-    assert '"$40.00" is now "$90.00". The new value also appears in block 5.' in md
-    assert "The old value" not in md
+    row = next(v for v in got.report["values"] if v.get("new") == "$90.00")
+    assert row["also"] == [5] and row["old_also"] == []
 
 
 def test_a_removed_value_names_the_blocks_still_holding_it_after_every_edit() -> None:
@@ -234,7 +222,6 @@ def test_a_removed_value_names_the_blocks_still_holding_it_after_every_edit() ->
     assert isinstance(got, gate.Accepted), got
     row = next(v for v in got.report["values"] if v["kind"] == "number")
     assert row["old"] == "40" and row["new"] == "" and row["old_also"] == [5]
-    assert '"40" is removed. The old value still appears in block 5.' in _notes(got.report)
     both = _accept([one, {"region": "block:5", "old": " in 40 days", "new": ""}])
     assert isinstance(both, gate.Accepted), both
     assert all(v["old_also"] == [] for v in both.report["values"] if v["kind"] == "number")

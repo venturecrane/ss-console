@@ -25,6 +25,14 @@ ACROSS = (
     "The tables are unchanged unless your email asked about them.",
 )
 
+#: What holds across the brief when the finisher's edit was handed back to the
+#: lane (``finisher/handback.py``): what its gate checked (``finisher/accept.py``).
+HANDOFF_ACROSS = (
+    "Every part of the brief no edit named is unchanged, word for word.",
+    "Every figure, date, name or quotation the revision adds is in your email, the filed brief or a document "
+    "in the matter file, word for word.",
+)
+
 
 def _cell(s: str) -> str:
     return " ".join(str(s or "").replace("|", "/").split())
@@ -40,9 +48,12 @@ def write(
     markers: list[dict[str, str]],
     prior_notes: str,
     across: tuple[str, ...] = ACROSS,
+    cautions: list[tuple[str, list[str]]] | None = None,
 ) -> str:
     """``across``: what holds across the whole brief, as checked by the caller
-    (the revise lane's own by default; the finisher states what its gate checked)."""
+    (the revise lane's own by default; the finisher states what its gate checked).
+    ``cautions``: (heading, lines) the finisher's gate computed by code for a
+    handed-back edit (``finisher/cautions.py``), listed after it."""
     statuses = {s["id"]: s for s in revision.get("statuses") or []}
     lines = [
         f"# Revision of the filed {title} (Operator {job_tail})",
@@ -63,6 +74,8 @@ def write(
     if not_done:
         lines += ["", "## Not made, and why", "", *not_done]
     lines += ["", "## Across the brief", "", *(f"- {line}" for line in across)]
+    for heading, rows in cautions or []:
+        lines += ["", f"## {heading}", "", *(f"- {r}" for r in rows)]
     if markers:
         lines += ["", "## Still for you in the brief", ""]
         lines += [f"- {m.get('kind')}: {_cell(m.get('text') or '')}" for m in markers]

@@ -134,6 +134,8 @@ def _record_proven(d: Any, job_id: str, outcomes: list[Any]) -> bool:
         rows += int(proof.get("rows") or 0)
         if proof.get("review") == "released":
             review = "released"
+        elif proof.get("review") == "handoff_check" and review != "released":
+            review = "handoff_check"  # never said passed: the lane's own review did not read it
         elif proof.get("review") == "code_only" and review == "passed":
             review = "code_only"
         model = model or str(proof.get("review_model") or "")

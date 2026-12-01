@@ -504,6 +504,20 @@ describe('finisher-seat', () => {
     return { root, f }
   }
 
+  it('a hand-back is accepted and recorded by its code; the old filed answer is accepted too', () => {
+    // MUTATION: read "accepted" from filed alone and a hand-back ends held, mailed as SMD's to finish.
+    const handed = ready([{ ok: true, accepted: true, outcome: 'handed_back', job_id: JOB_A }])
+    expect(seat(handed.root, ['submit', JOB_A, handed.f]).out).toMatch(/^ACCEPTED \(handed back/)
+    expect(status(handed.root)).toMatchObject({
+      submits: 1,
+      accepted: true,
+      codes: ['handed_back'],
+    })
+    const filed = ready([{ ok: true, accepted: true, filed: true }])
+    expect(seat(filed.root, ['submit', JOB_A, filed.f]).out).toBe('ACCEPTED')
+    expect(status(filed.root)).toMatchObject({ submits: 1, accepted: true, codes: [] })
+  })
+
   it('accepted means filed: rows that passed and a filing that did not happen are held by code', () => {
     // MUTATION: accepted = resp.accepted alone, and the attempt ends done with nothing filed.
     const { root, f } = ready([
@@ -630,6 +644,7 @@ printf 'FINISHER_RESULT %s\\n' "$(cat "${root}/answer-1.json")"
     // in_flight and a filing the reader refused is never retried.
     const answers: [object, string][] = [
       [{ ok: false, error: 'already_delivered' }, 'SETTLED delivered'],
+      [{ ok: false, error: 'handed_back' }, 'SETTLED delivered'],
       [{ ok: false, error: 'filing_in_flight' }, 'SETTLED in_flight'],
       [{ ok: false, error: 'finish_underway' }, 'SETTLED in_flight'],
       [{ ok: true, kind: 'revise_memo' }, 'SETTLED unfiled'],
@@ -645,6 +660,36 @@ printf 'FINISHER_RESULT %s\\n' "$(cat "${root}/answer-1.json")"
       })
     }
     expect(seat(seatRoot('running'), ['settle', JOB_A]).out).toMatch(/is not pending/)
+  })
+
+  it('a job handed back answers its kept answer at settle, pull and submit: done, never mailed', () => {
+    // The submit timed out (pending), the Operator's lane took the hand-back and is running
+    // it, delivered it or held it again: the seat answers the kept handed_back answer.
+    // MUTATION: drop the outcome test in settle and the claim ends "unfiled", retried and
+    // then held pending_unfiled, mailed to SMD.
+    const kept = { ok: true, accepted: true, outcome: 'handed_back', job_id: JOB_A }
+    const pending = seatRoot('pending')
+    writeFileSync(join(pending, 'answer-1.json'), JSON.stringify(kept))
+    expect(seat(pending, ['settle', JOB_A]).out).toBe('SETTLED delivered')
+    expect(status(pending)).toMatchObject({
+      accepted: true,
+      pending: false,
+      codes: ['handed_back'],
+    })
+
+    const pulled = seatRoot('running')
+    writeFileSync(join(pulled, 'answer-1.json'), JSON.stringify(kept))
+    const p = seat(pulled, ['pull', JOB_A])
+    expect([p.status, p.out]).toEqual([0, expect.stringMatching(/^ACCEPTED \(handed back/)])
+    expect(status(pulled)).toMatchObject({ accepted: true, codes: ['handed_back'] })
+
+    const unreadable = ready([
+      { ok: false, error: 'handed_back', message: 'handed back once already' },
+    ])
+    expect(seat(unreadable.root, ['submit', JOB_A, unreadable.f]).out).toMatch(
+      /^ACCEPTED \(handed back/
+    )
+    expect(status(unreadable.root)).toMatchObject({ accepted: true, codes: ['handed_back'] })
   })
 
   it('the job root must be the mounted volume, never a link', () => {
@@ -785,12 +830,30 @@ esac
       const t = run({ cands: '', report: `HELD ${JOB_B} memo 1 ${reason}\n`, started: true })
       const body = t.read('sent-body')
       expect(body).toContain('Do not finish by hand')
-      expect(body).toContain('drafting_job_finish_resume')
+      expect(body).not.toContain('drafting_job_finish_resume') // the verb is gone
       expect(body).not.toContain("SMD's to finish by hand")
       expect(t.read('settled')).not.toBe('') // pending claims are settled first
     }
     const plain = run({ cands: '', report: `HELD ${JOB_B} memo 1 no_submit\n`, started: true })
     expect(plain.read('sent-body')).toContain("SMD's to finish by hand")
+  })
+
+  it('a version the Operator may have sent is mailed "do not resend"; a double refusal says nothing went', () => {
+    // MUTATION: mail may_have_been_sent as SMD's to finish by hand and SMD sends a second version.
+    const sent = run({
+      cands: '',
+      report: `HELD ${JOB_B} memo 1 may_have_been_sent\n`,
+      started: true,
+    })
+    const body = sent.read('sent-body')
+    expect(body).toContain('Read the thread and the matter first; do not resend.')
+    expect(body).not.toContain("SMD's to finish by hand")
+    const twice = run({
+      cands: '',
+      report: `HELD ${JOB_B} memo 2 refused_twice:old_not_found\n`,
+      started: true,
+    })
+    expect(twice.read('sent-body')).toContain('nothing was written, filed or sent')
   })
 
   it('a send that fails is not acknowledged, so the next tick mails it', () => {
@@ -933,6 +996,16 @@ describe('ops-finisher-run', () => {
       line: 'FINISHER_SESSION rc=0 cap=pull_failed',
     })
     expect(flying).toMatchObject({ state: 'held', reason: 'filing_in_flight' })
+    // The Operator's own filing may have sent: refused at the pull or at the submit.
+    const pulled = attempt({
+      status: { submits: 0, accepted: false, codes: [], pull_error: 'may_have_been_sent' },
+      line: 'FINISHER_SESSION rc=0 cap=pull_failed',
+    })
+    expect(pulled).toMatchObject({ state: 'held', reason: 'may_have_been_sent' })
+    const submitted = attempt({
+      status: { submits: 1, accepted: false, codes: ['may_have_been_sent'] },
+    })
+    expect(submitted).toMatchObject({ state: 'held', reason: 'may_have_been_sent' })
   })
 
   it("an earlier attempt's answer is never this attempt's", () => {

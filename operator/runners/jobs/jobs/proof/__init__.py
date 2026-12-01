@@ -28,6 +28,8 @@ from __future__ import annotations
 PROOF_KEY = "proof"
 #: The review statuses a delivered outcome may carry. ``code_only``: the lane's
 #: output is data, not prose (a negotiation row), and code settled it.
-REVIEW_PASSED = frozenset({"passed", "released", "code_only"})
+#: ``handoff_check``: the edit was made in SMD's ops workspace and checked by the
+#: finisher's gate and reader, never the lane's own review (``drafting/finisher/``).
+REVIEW_PASSED = frozenset({"passed", "released", "code_only", "handoff_check"})
 
 __all__ = ["PROOF_KEY", "REVIEW_PASSED"]

@@ -22,10 +22,11 @@ Peer gating, per verb (identical to demand):
     drafting_job_add_to_request  gateway PID (the words are read from the seat's
                            request index for the turn's verified email, never
                            from the model) OR uid 0; see drafting_additions.py.
-    drafting_job_finish_inputs, drafting_job_finish, drafting_job_finish_resume
+    drafting_job_finish_inputs, drafting_job_finish
                            uid 0 only: the finisher
                            (drafting_finish.py), the ops workspace's agent
-                           finishing a held or failed job by checked edit rows.
+                           handing a held or failed revision back to the lane
+                           by checked edit rows.
 
 THE SUBMIT CHECKS, in order, none of which spends anything:
 1. the envelope is exactly ``drafting_ledger.validate_envelope``'s shape;
@@ -608,7 +609,6 @@ class DraftingVerbs:
             raise ValueError(f"no such job {job_id}")
         if row["state"] != "failed":
             raise ValueError(f"job {job_id} is {row['state']}, not failed; only a failed job resumes")
-        drafting_finish.refuse_partial(job_id, row)  # a finisher version on the matter, unrecorded
         twin = self._db.active_on_matter(row["matter_id"], row["document_class"])
         if twin is not None and twin != job_id:
             raise ValueError(f"job {twin} is already underway on this matter; resuming {job_id} would run it twice")

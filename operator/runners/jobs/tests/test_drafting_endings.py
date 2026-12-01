@@ -33,8 +33,6 @@ def test_every_reason_code_has_a_triage_row_that_agrees_with_its_ending(code):
     assert cls in triage.STEPS, f"{code}: no triage row"
     if e.ends == ("failed",):
         allowed = {"smd_resume", "smd_hand"} if e.resumable else {"smd_fix"}
-        if code.startswith("finisher_"):  # the finisher's own, each its own line (finisher/flight.py)
-            allowed = {code}
     else:
         allowed = _ALLOWED[(e.owner, e.ends)]
     assert cls in allowed, (code, e, cls)
