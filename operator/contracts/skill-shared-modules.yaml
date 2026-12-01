@@ -130,11 +130,15 @@ modules:
 
   # An HTML mail body as text: the seat reads a Graph email with it, and the
   # broker's signature-block seed (sender_block) learns from the same mailbox
-  # with it, so his signature reads the same lines in both (2026-11-20).
+  # with it, so his signature reads the same lines in both (2026-11-20). The
+  # msgraph-mail connector reads an inbound email's HTML body with it too, in
+  # place of the hand-kept converter it carried in normalize.py (2026-12-01).
+  # This list, not the source's docstring, is the record of every copy.
   mail_text:
     source: operator/hermes-smd-overlay/shared/mail_text.py
     copies:
       - operator/workspace_broker/mail_text.py
+      - operator/connectors/msgraph-mail/msgraph_mail_connector/mail_text.py
 
   # The staff-mailbox read rule: the gateway (mail_spool_message) and the
   # msgraph-mail connector (list_staff_messages, read_staff_message) must refuse
