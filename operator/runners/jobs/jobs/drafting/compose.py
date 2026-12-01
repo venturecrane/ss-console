@@ -24,7 +24,7 @@ from typing import Any
 from ..demand import draft as d
 from ..demand.gapaudit import output_max
 from ..demand.summarize import sha
-from . import quote_tail, response_scope
+from . import audit_accept, quote_tail, response_scope
 
 AUDIT_MAX_TOKENS = 32_000
 #: A served set's requests are read this many at a time (``Drafter._chunked``).
@@ -387,7 +387,12 @@ class Drafter:
         # The quotation check reads the document, never the drafter's notes
         # under it: on 2026-10-14 three "quotations not found" were the notes
         # quoting the draft's own earlier wording.
-        mech = d.mechanical_checks(corpus_text, draft.partition("=== ATTORNEY NOTES ===")[0])
+        # The firm's own sentences quoted in a question to the attorney are not
+        # quotations of the record (2026-11-30, ``audit_accept``).
+        doc = audit_accept.unquote_firm_phrases(
+            draft.partition("=== ATTORNEY NOTES ===")[0], audit_accept.firm_phrases(self.firm, self.data)
+        )
+        mech = d.mechanical_checks(corpus_text, doc)
         system = (
             self.firm.prompt(self.cls, "audit")
             + "\n\n---\n\n## THE SKELETON (its standing boilerplate is not a claim)\n\n"
@@ -429,16 +434,14 @@ class Drafter:
 
         # The first section alone writes the cached system block the rest read.
         results = dict(d.cache_first_map(one, list(enumerate(secs)), self.workers))
+        if self.cls in STRICT_CLASSES:  # a response's own title form is no drift (``audit_accept``)
+            results = {i: audit_accept.accept_title_rows(t) for i, t in results.items()}
         body = "\n\n".join(results[i] for i in sorted(results))
         tallies = tally(body)
         nf = [f"- {c['quote']}" for c in mech["quotes"] if not c["found"]]
         # A served set's quotations also may not carry the record's next words
         # on with a word changed (2026-11-09, "where the [alleged] incident").
-        tails = (
-            quote_tail.findings(corpus_text, draft.partition("=== ATTORNEY NOTES ===")[0])
-            if self.cls in STRICT_CLASSES
-            else []
-        )
+        tails = quote_tail.findings(corpus_text, doc) if self.cls in STRICT_CLASSES else []
         nf += quote_tail.lines(tails)
         nf_block = (
             ("## MECHANICAL: quotations not found verbatim in the corpus\n" + "\n".join(nf) + "\n\n") if nf else ""

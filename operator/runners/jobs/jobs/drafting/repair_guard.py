@@ -167,7 +167,7 @@ class Guard:
         if isinstance(sources, str):
             text = sources
             sources = newfacts.index(lambda: (text,), job_root(data))
-        self.data, self.sources = data, sources
+        self.data, self.sources = data, with_given(sources, job_root(data))
         p = data / STATE
         st = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
         self.rejected: list[dict[str, Any]] = list(st.get("rejected") or [])
@@ -249,8 +249,37 @@ def job_root(data: Path) -> Path:
 
 
 def sources_text(digest: str, corpus: str) -> str:
-    """What a repair is checked against, as every call site passes it."""
+    """The job index's text, as every call site passes it (and the key of its
+    cached index, ``prebuild``). What a repair is checked against is this
+    and what compose was given besides it (``given``): ``Guard`` adds that."""
     return digest + "\n" + corpus
+
+
+def given(job_data: Path) -> str:
+    """What compose was given from ``caption.json`` (``caption_stage.context``:
+    the court's caption fields and the firm's authored attorney block), or "".
+
+    A source like the record: on 2026-11-30 an audit asked a repair to add the
+    attorney block compose had been given; the guard, checking the digest and
+    the record only, read its bar number as an invented fact, put the preamble
+    back, and the unit failed. Read on each ``Guard``, never into the cached
+    job index: the caption stage runs after that index is built."""
+    p = job_data / "caption.json"
+    if not p.is_file():
+        return ""
+    from . import caption_stage  # the caption stage's own reader of what compose receives
+
+    try:
+        cap = json.loads(p.read_text(encoding="utf-8"))
+        return "\n".join(caption_stage.context(cap)) if isinstance(cap, dict) else ""
+    except (ValueError, KeyError, TypeError):
+        return ""
+
+
+def with_given(base: newfacts.Known | newfacts.Both, job_data: Path) -> newfacts.Known | newfacts.Both:
+    """``base`` and what compose was given (``given``) read as one source."""
+    text = given(job_data)
+    return newfacts.Both(base, newfacts.known(text)) if text.strip() else base
 
 
 def prebuild(data: Path, digest: str, corpus: str, log: Callable[[str], None] = print) -> None:
@@ -304,7 +333,7 @@ def replay(job_data: Path, show: bool = False) -> list[str]:
     # listed order), so the replay reads and writes the SAME cached index the
     # job built, never a second one under another key (2026-11-06).
     text = sources_text(digest, "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in files))
-    base = newfacts.index(lambda: (text,), job_data)
+    base = with_given(newfacts.index(lambda: (text,), job_data), job_data)
     size = sum(f.stat().st_size for f in files)
     out = [f"sources: digest {len(digest):,} chars; record text {len(files)} of {listed} files, {size:,} bytes"]
     units = sorted(p for p in job_data.glob("set-*") if p.is_dir()) or [job_data]

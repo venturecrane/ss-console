@@ -62,6 +62,10 @@ CASE_KEY = "Matter/CaseDetails/StandardCaseDetails/CaseNumber"
 HEAD_CHARS = 6000
 #: Ranked: a complaint over an answer over a summons over a court notice over a filing's paperwork.
 RANKS = {"pleading": 4, "answer": 3, "summons": 2, "notice": 1, "filing": 0}
+#: A discovery set served on our client (``served_documents``): read only when no court paper
+#: carries a caption, below every kind in ``RANKS``. Its attorney block is the propounding side's,
+#: and it is the other side's paper, never the court's: it corrects nothing in the matter record.
+SERVED = "served"
 
 Report = Callable[..., None]
 
@@ -125,6 +129,51 @@ def source_documents(data: Path) -> list[dict[str, Any]]:
         if kind:
             cands.append((RANKS[kind], _dated(r), name, {**r, "kind": kind}))
     return [c[3] for c in sorted(cands, key=lambda c: (c[0], c[1], c[2]), reverse=True)]
+
+
+def _served_sources(data: Path) -> list[str]:
+    """The extracted-document ids of the served sets the job planned, a form
+    interrogatory set last (its page 1 is a form, not pleading paper). Read
+    from the raw plan, ``source`` and ``set_type`` only: nothing else in a set
+    row is relied on, so a row another release reshapes still reads. The
+    frozen plan first, else the hand (or finder's) file it is frozen from."""
+    from .served import FILE, PLAN  # here: served imports parties, which imports this module
+
+    for p in (data / PLAN, data.parent / FILE):
+        if not p.is_file():
+            continue
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError:
+            return []
+        sets = doc.get("sets") if isinstance(doc, dict) else None
+        rows = [
+            s for s in sets or [] if isinstance(s, dict) and isinstance(s.get("source"), str) and s["source"].strip()
+        ]
+        rows.sort(key=lambda s: s.get("set_type") == "form_interrogatories")
+        return list(dict.fromkeys(str(s["source"]).strip() for s in rows))
+    return []
+
+
+def served_documents(data: Path) -> list[dict[str, Any]]:
+    """The served discovery sets of a discovery response job whose page 1 can
+    be rendered, in the plan's order, each of kind ``SERVED``. A matter with no
+    court paper (an uninsured-motorist arbitration, 2026-11-30) prints its
+    caption only on the papers served on our client; the caption stage reads
+    them only when ``source_documents`` finds none."""
+    ids = _served_sources(data)
+    p = data / "extracted.jsonl"
+    if not ids or not p.is_file():
+        return []
+    rows = (json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip())
+    by_id = {str(r.get("id")): r for r in rows if isinstance(r, dict)}
+    out = []
+    for i in ids:
+        r = by_id.get(i)
+        src = str((r or {}).get("source_path") or "")
+        if r and src.lower().endswith(RENDERABLE) and Path(src).is_file():
+            out.append({**r, "kind": SERVED})
+    return out
 
 
 def _court(s: str) -> list[str]:
