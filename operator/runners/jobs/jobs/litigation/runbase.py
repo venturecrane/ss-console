@@ -4,11 +4,13 @@ per-matter artifacts, the progress line, and the per-call hook. Split from
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import time
 from pathlib import Path
 from typing import Any, Callable
 
+from .. import paid
 from ..limits import LimitHold
 from ..matter import paid as matter_paid
 from . import eventmode, extract as extract_mod, fetch as fetch_mod, inventory
@@ -17,18 +19,59 @@ from .progress import Progress
 from .tools import dump
 
 
-class RunBase:
+class RunPlumbing:
+    """What every run of this family keeps the same way (litigation, deadlines,
+    case file): its seat, opened on first use; its staged state file; and the
+    firm's day, frozen when the job first starts so a resume keeps its date."""
+
     data: Path
+    job: Any
+    firm: Any
+    _seat_factory: Callable[[], Any] | None = None
+    _seat: Any = None
+
+    @property
+    def seat(self) -> Any:
+        if self._seat is None:
+            if self._seat_factory is None:
+                from ..seat import open_seat
+
+                self._seat = open_seat(self.job.slug)
+            else:
+                self._seat = self._seat_factory()
+        return self._seat
+
+    def _state(self) -> dict[str, Any]:
+        p = self.data / "state.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+
+    def _put(self, key: str, value: Any) -> None:
+        st = self._state()
+        st[key] = value
+        dump(self.data / "state.json", st)
+
+    def _frozen_today(self, today: Callable[[], dt.date] | None) -> dt.date:
+        stamp = self._state().get("today")
+        if not stamp:
+            if today is not None:
+                d = today()
+            else:
+                from zoneinfo import ZoneInfo
+
+                d = dt.datetime.now(ZoneInfo(str(self.firm.get("timezone")))).date()
+            stamp = d.isoformat()
+            self._put("today", stamp)
+        return dt.date.fromisoformat(stamp)
+
+
+class RunBase(RunPlumbing):
     log: Callable[[str], None]
     limits: Any
     budget: Any
     doorway: Any
-    firm: Any
     cache: Any = None
     #: The store of paid page text (``matter/store.PageStore``); None reads without it.
     page_store: Any = None
-    #: The run's seat, opened on first use (``LitigationRun.seat``).
-    seat: Any
     _progress: Progress | None = None
     #: Set while a read stage runs matters at once (``workers.in_parallel``).
     _halt: Any = None
@@ -101,14 +144,31 @@ class RunBase:
                 halt.trip(hold)
             raise
 
-    def _state(self) -> dict[str, Any]:
-        p = self.data / "state.json"
-        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
-
-    def _put(self, key: str, value: Any) -> None:
-        st = self._state()
-        st[key] = value
-        dump(self.data / "state.json", st)
+    def _open_paid(
+        self,
+        *,
+        pricing: str | None,
+        client: Any,
+        log: Callable[[str], None],
+    ) -> None:
+        """The job's paid session, capped by the job's own caps or else the
+        firm's, every request passing ``_before_call`` first."""
+        cap = self.job.per_job_cap_usd or float(self.firm.data["per_job_cap_usd"])
+        monthly = self.job.monthly_budget_usd or float(self.firm.data["monthly_budget_usd"])
+        session = paid.open_session(
+            self.data,
+            paid.Caps(cap_usd=cap, monthly_budget_usd=monthly, month_cents_used=self.job.month_cents_used),
+            pricing=pricing,
+            client=client,
+            log=log,
+            before_request=self._before_call,
+        )
+        self.pricing, self.budget, self.limits, self.doorway = (
+            session.pricing,
+            session.budget,
+            session.limits,
+            session.doorway,
+        )
 
     def _frozen_events_mode(self) -> bool:
         """The seat's ``status_from_events`` switch, read fresh when a job first
