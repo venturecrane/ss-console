@@ -543,6 +543,27 @@ def index(chunks: Callable[[], Iterable[str]], cache_dir: Path) -> Known:
     return got
 
 
+_ELLIPSIS = re.compile(r"\.\s*\.\s*\.|…")
+
+
+def elided_in(quote: str, text: str) -> bool:
+    """``quote`` is shortened with an ellipsis ("...", "…", ". . .") and every
+    piece between ellipses is in ``text``, in order (flattened as a quotation
+    is: case, whitespace and quote marks loosened). 2026-11-30: a response
+    quoted its own request as "all documents ... relating to", and the
+    repair guard read the shortened quotation as a fact no source holds."""
+    if not _ELLIPSIS.search(quote):
+        return False
+    hay, at = _flat(_strip(text)), -1
+    for piece in (_flat(p) for p in _ELLIPSIS.split(quote)):
+        if piece:
+            i = hay.find(piece, max(at, 0))
+            if i < 0:
+                return False
+            at = i + len(piece)
+    return at >= 0
+
+
 def new_facts(text: str, base: Known | Both) -> list[tuple[str, str]]:
     """(kind, as printed) for every fact ``text`` states that ``base`` does not hold."""
     f = read(text)
@@ -556,4 +577,4 @@ def new_facts(text: str, base: Known | Both) -> list[tuple[str, str]]:
     return list(dict.fromkeys(out))
 
 
-__all__ = ["Both", "Builder", "Doc", "Found", "Known", "index", "known", "new_facts", "read"]
+__all__ = ["Both", "Builder", "Doc", "Found", "Known", "elided_in", "index", "known", "new_facts", "read"]

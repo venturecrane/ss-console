@@ -42,7 +42,7 @@ from . import caption_stage, citefix, compose, converge, format_check, gate, nes
 from . import base_lay, counts, firm_frame, library_pick, pleading, prerender, render
 from . import review as review_mod, sets
 from . import grounding, notes as notes_mod, parties as parties_mod, settle as settle_mod
-from . import amended, exhibit_index, exhibit_plan, repair_budget, repair_guard, served as served_mod
+from . import amended, exhibit_index, exhibit_plan, repair_budget, repair_guard, served as served_mod, set_hold
 from .meetconfer import memo as mc_memo
 from .forms import lane_hook as form_hook
 from .rulebook import hook as rule_hook
@@ -134,7 +134,7 @@ class Finish(FinishReview):
     # ---- units ----------------------------------------------------------------------
     def units(self) -> list[Unit]:
         if getattr(self, "_units", None) is not None:
-            return self._units  # type: ignore[has-type]
+            return set_hold.kept(self.data, self._units)  # type: ignore[has-type]
         plan = self._state().get("units")
         if plan is None:
             plan = self._plan()  # served_plan.py: the sets, the parties, the served sets
@@ -164,7 +164,7 @@ class Finish(FinishReview):
             instr = counts.instruction(self, p.get("variant"), instr)  # the firm's number for the set (counts.py)
             out.append(Unit(p["key"], title or self._title, p["variant"], instr, d, p.get("party")))
         self._units = out
-        return out
+        return set_hold.kept(self.data, out)  # a held served set drops out of everything after the loop (set_hold.py)
 
     def _served_on(self) -> list[str]:
         """``parties.served_on``; a name that is none of the matter's parties
@@ -524,6 +524,7 @@ class Finish(FinishReview):
         recorded as they finish (a resume skips them). When units fail, the
         units not yet started are cancelled, the running ones finish, and the
         job ends with the failure of the earliest failed unit in plan order."""
+        set_hold.clear(self.data)  # a resumed job drafts its held sets again
         units = self.units()
         self.corpus()  # the shared caches, filled once before any thread reads them
         parties: set[str | None] = set()
@@ -532,7 +533,7 @@ class Finish(FinishReview):
             (rest if u.party in parties else first).append(u)
             parties.add(u.party)
         for u in first:
-            self._one(u, digest)
+            set_hold.one(self, u, digest)
         if not rest:
             return
         at_once = min(UNITS_AT_ONCE, len(rest))
@@ -540,7 +541,7 @@ class Finish(FinishReview):
         failed: dict[str, BaseException] = {}
         try:
             with ThreadPoolExecutor(max_workers=at_once, thread_name_prefix="unit") as pool:
-                futures = {pool.submit(self._one, u, digest): u for u in rest}
+                futures = {pool.submit(set_hold.one, self, u, digest): u for u in rest}
                 for f in as_completed(futures):
                     exc = None if f.cancelled() else f.exception()
                     if exc is None:
@@ -556,6 +557,7 @@ class Finish(FinishReview):
     def _finish(self, digest: str) -> None:
         """Every unit rendered, then notes, review, manifest."""
         self._draft_units(digest)
+        set_hold.settle(self)  # every set held: the job ends audit_unrepaired, as before
         notes_md = self._notes(digest)
         rec = self._review(digest, notes_md)
         notes_md = self._notes(digest)  # as reviewed (a notes rewrite replaced it)
