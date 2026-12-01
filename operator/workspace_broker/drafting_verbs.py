@@ -609,6 +609,7 @@ class DraftingVerbs:
             raise ValueError(f"no such job {job_id}")
         if row["state"] != "failed":
             raise ValueError(f"job {job_id} is {row['state']}, not failed; only a failed job resumes")
+        drafting_finish.refuse_partial(job_id, row)  # LEGACY: a job the old finisher left
         twin = self._db.active_on_matter(row["matter_id"], row["document_class"])
         if twin is not None and twin != job_id:
             raise ValueError(f"job {twin} is already underway on this matter; resuming {job_id} would run it twice")

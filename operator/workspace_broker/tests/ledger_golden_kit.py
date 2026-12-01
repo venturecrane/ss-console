@@ -304,6 +304,11 @@ class Seat:
             v = getattr(self.broker, lane)
             if hasattr(v, "_now"):
                 mp.setattr(v, "_now", self.clock.now)
+        # No runner daemon answers here: the finisher's verbs (drafting_finish.py) reach the daemon
+        # in every state and would wait their full bound for an answer that never comes.
+        drafting = getattr(self.broker, "drafting", None)
+        if drafting is not None:
+            drafting.finish_inputs_wait = drafting.finish_wait = 0.0
         self.audit_mark = 0
 
     def call(self, request: dict[str, Any], *, gateway: bool = False) -> dict[str, Any]:

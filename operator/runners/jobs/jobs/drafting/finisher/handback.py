@@ -7,37 +7,47 @@ stages then render, write the attorney notes, file the new versions (with its
 compare-and-stop and read-back) and send the one normal reply, as for any
 revision it finishes alone.
 
-THE ORDER, under the finisher's lock (``flight.guard``, the lock a resume and a
-claim take), so the lane never takes a job half handed back:
+THE ORDER, under the finisher's lock (``flight.guard``: an exclusive ``flock``
+on the lane's queue directory, which a resume, a claim and ``hand_delivery``
+take too, in any process), so the lane never takes a job half handed back:
 
 1. the checks again: the job not queued, the lane not holding it, the ledger
    held or failed, no hand-back the lane has taken;
-2. the BASE PIN: the filed draft and notes ``inputs`` handed out (their bytes,
+2. FIRST WRITE, the lane's ``revise-edit`` and every stage after it cleared
+   (``_clear``): a run started meanwhile by anyone re-edits, never renders an
+   older ``revised.md``;
+3. the BASE PIN: the filed draft and notes ``inputs`` handed out (their bytes,
    sha256 and version) become the lane's base (``data/base/``), so the lane
    renders from the file the rows were checked against and its filing's
    compare-and-stop holds when the firm saved the file since;
-3. the artifact: ``data/revised.md`` (the accepted Word file read as
+4. the artifact: ``data/revised.md`` (the accepted Word file read as
    markdown, as the lane reads its base) and ``data/revision.json`` (one status
    per checklist item, by the lane's own code checks);
-4. LAST, the stage marks: every stage through ``revise-edit`` done (that one
-   marked ``by: finisher``, with the form-set decision taken at inputs), and
-   the stages after it cleared, so they run again;
-5. a held ledger row moved to failed (the lane resumes a failed job);
-6. the hand-back record (``finisher/handback.json``: the key, the answer, the
+5. LAST, the stage marks: every stage through ``revise-edit`` done (that one
+   marked ``by: finisher``, with the form-set decision taken at inputs); the
+   stages after it stay cleared, so they run again;
+6. a held ledger row moved to failed (the lane resumes a failed job);
+7. the hand-back record (``finisher/handback.json``: the key, the answer, the
    gate's code-computed cautions for the lane's notes (``cautions.py``), the
+   sha256 of the text checked (the lane files nothing whose rendered text
+   differs, ``checked_for``), the
    daemon's resume count before), then the lane's resume marker.
 
 A crash before the marker leaves no marker: the same rows asked again find the
 record and write the marker only (``kept``), as does any later re-ask: every
 re-ask (inputs, finish, an ops settle) hears the kept ``handed_back`` answer,
-whatever the ledger says since; a crash before the record
-leaves stage marks the next acceptance writes again, from the same pinned base.
+whatever the ledger says since. A crash before the record leaves marks the next
+acceptance writes again, from the same pinned base; a run a person starts on
+them meanwhile files nothing (no record, so no checked text:
+``revise_unchecked``). A crash before the marks leaves the edit cleared: such
+a run re-edits against the pinned base, as the lane's own run.
 One hand-back per job: once the lane has taken it, the finisher never takes the
 job again (``taken``).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -55,7 +65,8 @@ HANDED = ("destination", "revise-base", "revise-estimate", "revise-checklist", "
 AFTER = ("revise-render", "revise-notes", "manifest", "render", "current")
 #: The lane's stages that must be done before the finisher takes a revision.
 BEFORE = ("destination", "revise-base")
-READ_DETAIL = "read against your request before filing"
+#: How an item the session declared not made (or left untouched) is recorded (``revise/notes.py``).
+DECLARED = "declared"
 
 
 class Busy(Exception):
@@ -122,17 +133,41 @@ def has_checklist(data: Path) -> bool:
     return done and isinstance(items, list) and bool(items)
 
 
-def statuses(base_md: str, revised_md: str, items: list[ck.Item]) -> tuple[list[dict[str, Any]], list[str]]:
-    """(one status per checklist item by the lane's own code checks, the items
-    code found not made). An item code cannot decide was read against the
-    request by the finisher's reader, which accepted the revision."""
+def _norm(t: str) -> str:
+    return " ".join(str(t or "").lower().replace("\u201c", '"').replace("\u201d", '"').split()).strip(" .")
+
+
+def _declared(item: ck.Item, asks: list[dict[str, Any]]) -> str | None:
+    """Why the session left this item's ask unmade (its ``{ask, none}`` row),
+    or that no edit touched it; None when an ask of its words was edited, or no
+    ask carries its words (code then decides it). Matched by words: the item's
+    quote within the ask's, or the ask's within the item's."""
+    q = _norm(item.quote)
+    if item.kind == "formatting" or not q:  # settled by the lane on the rendered file (``_render_revise``)
+        return None
+    mine = [a for a in asks if (t := _norm(a.get("text") or "")) and (q in t or t in q)]
+    if not mine or any(a.get("edited") for a in mine):
+        return None
+    return "; ".join(str(a["none"]) for a in mine if a.get("none")) or "no edit was made for it"
+
+
+def statuses(
+    base_md: str, revised_md: str, items: list[ck.Item], asks: list[dict[str, Any]] | None = None
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """(one status per checklist item, the items code found not made). The
+    lane's own code checks decide; an item code cannot decide stays ``read``
+    (the lane's notes list it to be read, with why). An item whose ask the
+    session declared not made (``{ask, none}``), or left untouched, is
+    ``not_met`` by ``declared`` with the stated reason: never "made"."""
     prior, edited = sec.split(base_md), sec.split(revised_md)
     out: list[dict[str, Any]] = []
     not_made: list[str] = []
     for it in items:
+        why = _declared(it, asks or [])
+        if why is not None:
+            out.append({"id": it.id, "status": "not_met", "how": DECLARED, "detail": why})
+            continue
         st = checks.check_item(it, prior, edited).to_dict()
-        if st["status"] == "read" and st["how"] == "reading":
-            st.update(status="met", detail=READ_DETAIL)
         if st["status"] == "not_met":
             not_made.append(f"{it.id} ({it.kind}): {st['detail']}")
         out.append(st)
@@ -184,12 +219,22 @@ def _pin(data: Path, here: Path, handed: dict[str, Any], base_md: str, delivered
     _json(base / "base.json", rec)
 
 
+def _clear(data: Path) -> None:
+    """The FIRST write: the lane's own ``revise-edit`` and every stage after it
+    cleared, so a run started by anyone before the marks land re-edits against
+    whatever base is pinned, never renders an older ``revised.md`` as checked."""
+    p = data / "state.json"
+    st = json.loads(p.read_text(encoding="utf-8"))
+    for s in ("revise-edit", *AFTER):
+        st.pop(s, None)
+    _json(p, st)
+
+
 def _marks(data: Path, key: str, form_set: bool) -> None:
+    """The LAST write before the record: the stages through the edit done."""
     p = data / "state.json"
     st = json.loads(p.read_text(encoding="utf-8"))
     at = time.strftime("%Y-%m-%dT%H:%M:%S")
-    for s in AFTER:
-        st.pop(s, None)
     for s in HANDED:
         if (st.get(s) or {}).get("status") != "done":
             st[s] = {"status": "done", "at": at, "by": BY}
@@ -215,12 +260,14 @@ def apply(
     delivered_sha: str,
     answer: dict[str, Any],
     cautions: list[dict[str, Any]] | None = None,
+    asks: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Write the hand-back (the module's order) and return ``answer``. Raises
     ``Busy`` with nothing written when the job is no longer the finisher's,
     and ``NotMade`` when the lane's own checks find an item not made.
     ``cautions``: the gate's code-computed cautions (``cautions.sections``),
-    kept in the record for the lane's notes (``cautions_for``)."""
+    kept in the record for the lane's notes (``cautions_for``); ``asks``: the
+    gate report's asks (``{i, text, edited, none}``), for ``statuses``."""
     data = d.job_dir(job_id) / "data"
     here = _dir(d, job_id)
     work = here / key
@@ -229,7 +276,7 @@ def apply(
     revised_md = prior_mod.docx_to_md(work / "revised.docx")
     base_md = prior_mod.docx_to_md(here / "base.docx")
     items = [ck.Item(**i) for i in json.loads((data / "checklist.json").read_text(encoding="utf-8"))["items"]]
-    sts, not_made = statuses(base_md, revised_md, items)
+    sts, not_made = statuses(base_md, revised_md, items, asks)
     if not_made:
         raise NotMade(not_made)
     revision = {
@@ -242,8 +289,9 @@ def apply(
         "blocking": [],
         "by": BY,
     }
-    with flight._lock:
+    with flight.guard(d, job_id):
         _check(d, job_id)
+        _clear(data)
         _pin(data, here, handed, base_md, delivered_sha)
         _atomic(data / "revised.md", revised_md.encode("utf-8"))
         _json(data / "revision.json", revision)
@@ -254,6 +302,7 @@ def apply(
             "key": key,
             "answer": answer,
             "cautions": list(cautions or []),
+            "checked_sha256": checked_sha(revised_md),
             "resumes_before": _resumes(d, job_id),
             "at": time.time(),
         }
@@ -273,10 +322,29 @@ def kept(d: Any, job_id: str) -> dict[str, Any] | None:
     rec = record(d, job_id)
     if rec is None or rec.get("unreadable") or not isinstance(rec.get("answer"), dict):
         return None
-    with flight._lock:
+    with flight.guard(d, job_id):
         if not taken(d, job_id, rec) and (d.broker.status(job_id) or {}).get("state") in ("held", "failed"):
             _marker(d, job_id)
     return dict(rec["answer"])
+
+
+def checked_sha(md: str) -> str:
+    """The sha256 of a revision's text as checked: the markdown read from its
+    Word file, whitespace collapsed per line, blank lines dropped."""
+    lines = (" ".join(x.split()) for x in str(md or "").splitlines())
+    return hashlib.sha256("\n".join(x for x in lines if x).encode("utf-8")).hexdigest()
+
+
+def checked_for(job_dir: Path) -> str | None:
+    """The sha256 of the text the finisher's gate and reader checked, kept
+    with the hand-back; None when there is no readable record (the lane then
+    files nothing: an edit marked handed back with no record is unchecked)."""
+    try:
+        rec = json.loads((job_dir / "finisher" / RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    got = rec.get("checked_sha256") if isinstance(rec, dict) else None
+    return got if isinstance(got, str) and got else None
 
 
 def cautions_for(job_dir: Path) -> list[tuple[str, list[str]]]:
@@ -306,6 +374,8 @@ __all__ = [
     "RECORD",
     "apply",
     "cautions_for",
+    "checked_for",
+    "checked_sha",
     "has_checklist",
     "kept",
     "may_have_been_sent",

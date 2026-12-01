@@ -39,10 +39,16 @@ from .. import format_check
 from .. import review as review_mod
 from ..outcome import DraftingFailed, DraftingHold, Verdict, markers
 from ..forms import revise_hook as form_revise
-from ..finisher.handback import BY as HANDOFF_BY, cautions_for as handoff_cautions
+from ..finisher.handback import (
+    BY as HANDOFF_BY,
+    cautions_for as handoff_cautions,
+    checked_for as handoff_checked,
+    checked_sha as handoff_sha,
+)
 from ..run import DraftingRun
 from . import checklist as ck, checks, core, filed as filed_mod, inplace, layout as lay, prior as prior_mod
 from . import sections as sec, versions
+from .basefile import base_unproven, edit_filed
 
 #: The ceiling on one revision's model spend, whatever the firm's per-job cap.
 REVISE_CAP_USD = 10.0
@@ -113,14 +119,9 @@ class ReviseRun(DraftingRun):
     def _edit_in_place(self, md: str, layout: dict[str, Any], out: Path) -> tuple[inplace.Edit, list[str]]:
         """``md`` and ``layout`` made in the filed file, saved to ``out``:
         (the edit, where the result differs from the filed XML beyond it)."""
-        ed = inplace.open_filed(self._filed_path)
-        before = inplace.snapshot(ed)
         from ..house import rules_for
 
-        inplace.edit_content(ed, md, rules_for(self._fmt(), self.cls))
-        inplace.edit_layout(ed, layout)
-        blob = inplace.save(ed, out)
-        return ed, inplace.prove(ed, before, self._filed_path.read_bytes(), blob, md)
+        return edit_filed(self._filed_path, md, rules_for(self._fmt(), self.cls), layout, out)
 
     # ---- stages -----------------------------------------------------------------
     def _download(self, role: str) -> Path | None:
@@ -138,15 +139,13 @@ class ReviseRun(DraftingRun):
         draft = self._download("draft")
         assert draft is not None
         notes = self._download("attorney_notes")
-        # The base is the filed file read as markdown, and only that: the
-        # revision is made IN this file, block for element, so the proof is
-        # that reading it and writing it back unchanged touches nothing.
-        md = prior_mod.docx_to_md(draft)
-        ed, diffs = self._edit_in_place(md, {}, self._base_dir / "base-roundtrip.docx")
-        if diffs or ed.touched or ed.removed:
+        from ..house import rules_for
+
+        md, why = base_unproven(draft, rules_for(self._fmt(), self.cls), self._base_dir / "base-roundtrip.docx")
+        if why:
             raise DraftingFailed(
                 "revise_base_unproven: the filed brief does not read back element for element ("
-                + "; ".join(diffs or [f"{len(ed.touched)} element(s) moved on a round trip"])[:360]
+                + "; ".join(why)[:360]
                 + "); nothing was edited or filed"
             )
         (self._base_dir / "base.md").write_text(md, encoding="utf-8")
@@ -309,6 +308,8 @@ class ReviseRun(DraftingRun):
         layout = self._layout()
         path = deliver.out_dir(self.data) / name
         ed, lost = self._edit_in_place(md, layout, path)
+        if self._handed():
+            self._filed_is_checked(path)
         if not ed.touched and not ed.removed:
             self._hold_if_unchanged(text_changed=False, diff_empty=True)
         if lost:
@@ -411,6 +412,20 @@ class ReviseRun(DraftingRun):
             "revise_of": self.revise["prior_job_id"],
         }
         return Verdict("delivered", stage="file", folder_id=self.revise["folder_id"], files=files, proof=proof)
+
+    def _filed_is_checked(self, path: Path) -> None:
+        """A handed-back edit files only the text the finisher's gate and reader
+        checked: the rendered brief read back must be it (the render's own
+        changes, a settlement figure reserved for the attorney among them,
+        were never checked). Anything else, or no record of what was checked,
+        fails closed: nothing is filed."""
+        want = handoff_checked(self.data.parent)
+        if want is None or handoff_sha(prior_mod.docx_to_md(path)) != want:
+            raise DraftingFailed(
+                "revise_unchecked: the rendered brief is not the text the finisher's checks read"
+                + (" (no record of what was checked)" if want is None else "")
+                + "; nothing was filed"
+            )
 
     # ---- the walk ---------------------------------------------------------------
     def _handed(self) -> dict[str, Any] | None:

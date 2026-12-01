@@ -29,6 +29,7 @@ import pytest
 
 from bin.lib import work_health_drafting as triage
 from jobs.drafting import endings
+from drafting_testkit import make_inputs
 from jobs.drafting.finisher import finish, handback, serve
 
 MATTER = "b041dd06-30a4-4c1f-912b-27724bd77a64"
@@ -200,6 +201,7 @@ def _envelope(notes: bool = True) -> dict[str, Any]:
 def world(tmp_path: Path) -> tuple[Lane, Seat]:
     row = {"id": JOB, "state": "failed", "reason": "revise_unchecked: the checklist was refused", "cents": 120}
     lane = Lane(tmp_path, row)
+    lane.inputs_dir = str(make_inputs(tmp_path / "inputs"))  # the firm file: the base proof reads its format
     jd = lane.job_dir(JOB)
     jd.mkdir(parents=True)
     (jd / "envelope.json").write_text(json.dumps(_envelope()), encoding="utf-8")
@@ -311,6 +313,7 @@ def test_the_eligible_codes_are_the_triage_classes_smd_finishes() -> None:
     classes = {triage.TRIAGE[c] for c in endings.ENDINGS if finish.eligible_code(c)}
     assert classes == {"smd_resume", "smd_fix", "smd_hand", "smd_check", "smd_request"}
     assert not finish.eligible_code("revise_unchanged") and not finish.eligible_code("phrase_missing")
+    assert not finish.eligible_code("handoff_mismatch")  # finished by hand, never handed back again
 
 
 # ---- finish --------------------------------------------------------------------------------
@@ -335,7 +338,9 @@ def test_accepted_rows_are_handed_back_to_the_lane(world: Any) -> None:
     revised = (_data(lane) / "revised.md").read_text()
     assert "visit was brief" in revised and "reserves every objection" not in revised
     rev = json.loads((_data(lane) / "revision.json").read_text())
-    assert [s["status"] for s in rev["statuses"]] == ["met", "met"] and rev["by"] == "finisher"
+    # Code decides the first; the second code cannot decide, so it stays to be read (never "made").
+    assert [(s["status"], s["how"]) for s in rev["statuses"]] == [("met", "code"), ("read", "reading")]
+    assert rev["by"] == "finisher"
     st = json.loads((_data(lane) / "state.json").read_text())
     assert st["revise-edit"]["by"] == "finisher" and st["revise-edit"]["form_set"] is False
     assert all(st[s]["status"] == "done" for s in handback.HANDED)

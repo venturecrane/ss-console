@@ -429,7 +429,8 @@ class DraftingLane(Daemon):
         return "\n".join(lines)
 
     def flight_guard(self, job_id: str) -> Any:
-        """The finisher's lock for this job (``drafting/finisher/flight.guard``):
+        """The finisher's lock for this job (``drafting/finisher/flight.guard``,
+        an ``flock`` on the queue directory that holds across processes):
         taken by ``hand_delivery``, ``resume`` and the claim without a core
         module importing a lane."""
         from .drafting.finisher import flight

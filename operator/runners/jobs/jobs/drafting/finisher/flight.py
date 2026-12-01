@@ -4,11 +4,19 @@ THE LOCK (``guard``). The finisher's hand-back (``handback.py``) writes the
 revise lane's artifacts, its stage marks and its resume marker for a job the
 lane has ended. Every path that could start the lane on the job takes this
 same lock around its own check and write: ``resume.take_requests`` around its
-re-queue, ``Daemon.claim_next`` around its claim, ``hand_delivery.check_job``
-around its queue check. So a hand-back never writes into a job the lane has
-just taken, and the lane never takes a job half handed back. The guard yields
-nothing: nothing of the finisher stands between ticks (2026-12-01: the
-finisher files nothing; the lane files, by its own stages).
+re-queue, ``Daemon.claim_next`` around its claim, ``hand_delivery`` around its
+look for a waiting resume marker, ``handback.apply`` and ``handback.kept``
+around their writes. So a hand-back never writes into a job the lane has just
+taken, and the lane never takes a job half handed back.
+
+The lock is an exclusive ``flock`` on the lane's queue directory, opened read
+only for the section: ``hand_delivery`` runs in a process of its own, which a
+thread lock never excluded, and an ``flock`` on two descriptors excludes two
+threads of one process as well. It creates no file, so a lane with no finisher
+job is unchanged on disk; a lane with no queue directory yet has nothing to
+race and takes none. Not re-entrant: no holder takes it again. The guard
+yields nothing (2026-12-01: the finisher files nothing; the lane files, by its
+own stages).
 
 THE LANE HOLDS A JOB (``lane_holds``) when its daemon state is not an ended
 one (``claim_next`` writes ``submitted``, a run ``running``), or the envelope
@@ -19,13 +27,10 @@ claimed). A job the lane holds is never handed back.
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import json
-import threading
+import os
 from typing import Any, Iterator
-
-#: Held by ``guard``: a hand-back's checks and writes, and a resume's or a
-#: claim's check and write, never interleave.
-_lock = threading.RLock()
 
 #: The daemon states of a job that has ended: only such a job is the finisher's.
 ENDED_DAEMON = frozenset({"failed", "held", "stopped_by_smd"})
@@ -64,9 +69,18 @@ def lane_holds(d: Any, job_id: str) -> str | None:
 
 @contextlib.contextmanager
 def guard(d: Any, job_id: str) -> Iterator[None]:
-    """The lock, held while a caller checks and writes. Yields nothing."""
-    with _lock:
+    """The lock (an exclusive ``flock`` on ``d.queue``), held while a caller
+    checks and writes. Yields nothing."""
+    try:
+        fd = os.open(d.queue, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    except FileNotFoundError:  # no queue directory: nothing is queued, nothing to race
         yield None
+        return
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield None
+    finally:
+        os.close(fd)  # closing the descriptor releases the lock
 
 
 __all__ = ["ENDED_DAEMON", "guard", "lane_holds", "queued"]
