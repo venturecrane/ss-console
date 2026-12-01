@@ -34,7 +34,7 @@ Run `.claude/bin/tier <paths the change will touch>`, adding `--new` when the wo
 
 Before any design, write three things.
 
-1. **Build or answer.** If the client or the Captain can have what they need today from what already exists, say so, with its time and cost, and stop until he chooses.
+1. **Build or answer.** If the client or the Captain can have what they need today from what already exists, say so, with its time and cost. Stop for his choice only when the choice turns on spend, client wording or scope; otherwise make it and say which.
 2. **The words.** Quote what was asked. For a client, quote what they were told: the letter, the site, the welcome message, `.claude/bin/register list --client <slug>`. Cite the path and line; never paste client text into this repo.
 3. **Corrections on file.** Search memory for the topic (`crane_memory` recall, and the memory index) and list the standing corrections that apply. A correction already given is a requirement.
 
