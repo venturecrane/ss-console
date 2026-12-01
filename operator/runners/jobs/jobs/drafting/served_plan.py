@@ -17,12 +17,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
-from . import amended, challenge, parties, provenance, served_find, set_package, sets
+from . import amended, caption as caption_mod, challenge, parties, provenance, served_find, served_foreign
+from . import set_package, sets
 from .forms import lane_hook, read_stage
 from .outcome import DraftingFailed
 from .served import PLAN_STOPS, PLANNED_CLASSES, clients_of, frozen, has_plan, outcomes, plan_units, review_map
 from ..attorneys.seat import roster_for
 from .served import stop_note
+from .served_docs import load
 from .served_find import other_side
 
 
@@ -35,6 +37,7 @@ class DiscoveryPlan:
         data: Path
         job: Any
         firm: Any
+        seat: Any
         doorway: Any
         budget: Any
         pricing: Any
@@ -90,6 +93,7 @@ class DiscoveryPlan:
             cents = chars / 3 * rate.input_per_million_cents + served_find.MAX_TOKENS * rate.output_per_million_cents
             return cents / 1e8
 
+        self._matter_record()
         served_find.find(
             self.data,
             self.job.job_dir,
@@ -112,6 +116,20 @@ class DiscoveryPlan:
             # key), and the other side's letters are read before the plan.
             amended.mark_envelope(self.job.job_dir)
             amended.challenge_stage(self.data, self.job.job_dir, amended.asker(self))
+
+    def _matter_record(self) -> None:
+        """The matter record's case number and parties for the finder, read once
+        (``served_foreign.py``: another case's paper is dropped). A record that
+        cannot be read leaves that rule off; the caption stage still reads it."""
+        if (self.data / served_foreign.FILE).is_file() or (self.data / "caption.json").is_file():
+            return
+        try:
+            facts = load(self.data / "facts.json", {})
+            record = caption_mod.read_record(self.seat, self.job.matter_id, facts)
+        except Exception as exc:  # noqa: BLE001 - "could not look" only leaves the misfiled-paper rule off
+            self.log(f"  matter record for the finder: {type(exc).__name__}: {str(exc)[:200]}")
+            return
+        served_foreign.write_record(self.data, record)
 
     def _freeze_plan(self, plan: list[dict[str, Any]]) -> None:
         self._put("units", plan)

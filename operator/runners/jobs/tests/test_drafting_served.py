@@ -381,6 +381,9 @@ def test_responses_with_no_served_set_in_the_file_end_served_none_with_nothing_s
     note = json.loads((r.job.job_dir / served.STOP_NOTE).read_text())
     assert note["code"] == "served_none" and note["wording_rules"] == frozen
     assert note["write"]["file"] == served.FILE
+    # The finder was given the matter record's case number and parties (served_foreign.py).
+    rec = json.loads((r.data / "matter-record.json").read_text())
+    assert rec["case_number"] == "CV-0010" and {"side": "other", "name": "Delta Example"} in rec["parties"]
 
 
 def _set(set_type, n, by, number=1, text=None):

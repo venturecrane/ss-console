@@ -25,7 +25,10 @@ What code decides, and what the one model call per set returns:
    paper: ours (our client responding) answers a served set; the other side's
    is its answer to OUR discovery and is ignored. A set our client propounded
    is not served on us and is dropped before any call, and so is a form set
-   code shows is our side's (``served_formset.ours_form``).
+   code shows is our side's (``served_formset.ours_form``). A paper from
+   another case misfiled in the matter (another case number, or parties none
+   of which is on this matter) is listed and dropped before any of this
+   (``served_foreign.py``).
 3. One capped call per served candidate (``FIND_MAX`` sets, ``FIND_CAP_USD``)
    returns ONLY values (``VALUE_KEYS``); code checks each against the page:
    the type is code's own title match, each party is on the page, the set
@@ -60,7 +63,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable
 
-from . import amended, parties, provenance, served_earlier as earlier
+from . import amended, parties, provenance, served_earlier as earlier, served_foreign
 from . import served as served_mod
 from .outcome import DraftingFailed
 from .served import OPERATOR, OTHER, SET_TYPES, ServedSet, found_drafted_by
@@ -593,7 +596,7 @@ def candidates(f: Found, data: Path, request: str, clients: list[str]) -> Sorted
     """The code half up to the first read: sorted, narrowed, and every
     before-spend stop raised. ``got.served`` is exactly what will be read."""
     kinds = request_kinds(request)
-    got = sort_docs(f, docs(data), clients)
+    got = sort_docs(f, served_foreign.kept(f, docs(data), clients, served_foreign.matter_of(data, clients)), clients)
     _narrow(f, got, kinds)
     if papers.asks_amended(request) and not (got.responses and amended.proven()):
         # Amended, further or supplemental responses are drafted only from a served
