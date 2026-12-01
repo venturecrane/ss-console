@@ -187,6 +187,20 @@ def test_a_failed_drafting_job_gets_its_reason_codes_triage_line():
     assert failed("not_a_drafting_code: an invented sentence")[0].todo.startswith("Decide: rerun")
 
 
+def test_a_hand_back_the_lane_refused_is_flagged_as_finish_by_hand():
+    """``handoff_unchecked`` (the rendered brief is not what the finisher checked): flagged as a
+    failed job whose line says finish by hand, never resume. MUTATION: map it to ``smd_resume``."""
+    from bin.lib import work_health_drafting as triage
+
+    rows = [
+        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="201208"),
+        _job("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="handoff_unchecked: an invented sentence"),
+    ]
+    items = wh.job_items(SEAT, rows, CFG, NOW)
+    assert _kinds(items) == ["job_failed"] and "handoff_unchecked" in items[0].what
+    assert items[0].todo == triage.STEPS["handback_by_hand"] != triage.STEPS["smd_resume"]
+
+
 def test_a_bad_ending_answered_by_a_later_delivery_on_the_matter_drops_off():
     rows = [
         _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3), job_id="A", matter_number="201208"),

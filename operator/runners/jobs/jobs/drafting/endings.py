@@ -135,6 +135,9 @@ ENDINGS: dict[str, Ending] = {
     # (drafting/finisher/handback.py): nothing filed; SMD's, finished by hand. Not resumable: a
     # resume walks the same handed-back edit and fails the same way.
     "handoff_mismatch": _f(False),
+    # A handed-back revision whose rendered brief is not the text the finisher checked: nothing
+    # filed; a resume renders the same edit and fails the same way, so finished by hand.
+    "handoff_unchecked": _f(False),
 }
 
 

@@ -31,8 +31,8 @@ def test_every_reason_code_has_a_triage_row_that_agrees_with_its_ending(code):
     e = endings.ending(code)
     cls = triage.TRIAGE.get(code)
     assert cls in triage.STEPS, f"{code}: no triage row"
-    if code == "handoff_mismatch":  # finished by hand, its own line (finisher/handback.py)
-        allowed = {code}
+    if code in ("handoff_mismatch", "handoff_unchecked"):  # finished by hand (finisher/handback.py)
+        allowed = {"handback_by_hand"}
     elif e.ends == ("failed",):
         allowed = {"smd_resume", "smd_hand"} if e.resumable else {"smd_fix"}
     else:
@@ -66,12 +66,14 @@ def test_triage_falls_back_for_another_lane_or_an_unknown_code():
     assert triage.next_step("drafting", "served_amended") == triage.STEPS["smd_hand"]
 
 
-def test_a_handoff_mismatch_is_finished_by_hand_never_resumed():
-    """MUTATION: put ``handoff_mismatch`` back on ``smd_resume`` and the triage tells SMD to
-    resume a job whose resume fails the same way."""
-    line = triage.next_step("drafting", "handoff_mismatch")
+@pytest.mark.parametrize("code", ["handoff_mismatch", "handoff_unchecked"])
+def test_a_failed_hand_back_is_finished_by_hand_never_resumed(code):
+    """MUTATION: put either code on ``smd_resume`` (or make it resumable) and the triage tells
+    SMD to resume a job whose resume fails the same way."""
+    line = triage.next_step("drafting", code)
+    assert line != triage.STEPS["smd_resume"]
     assert "by hand" in line and "Do not resume" in line
-    assert endings.ending("handoff_mismatch").resumable is False
+    assert endings.ending(code).resumable is False
 
 
 @pytest.mark.parametrize("code", ["finisher_partial", "finisher_unfiled"])

@@ -28,9 +28,9 @@ STEPS: dict[str, str] = {
     ),
     "firm_told": "Held, and the requester was told why: confirm the reply went, then close it.",
     "smd_noted": "Delivered with a part left for SMD and named in the notes: finish that part.",
-    # A handed-back revision the lane failed closed on (handoff_mismatch): a resume walks the same
-    # handed-back edit and fails the same way, so it is finished by hand.
-    "handoff_mismatch": (
+    # A handed-back revision the lane failed closed on (handoff_mismatch, handoff_unchecked): a resume
+    # walks the same handed-back edit and fails the same way, so it is finished by hand.
+    "handback_by_hand": (
         "Nothing was filed. Do not resume it (a resume fails the same way) or hand it back again: "
         "finish the revision by hand and file it."
     ),
@@ -111,7 +111,8 @@ TRIAGE: dict[str, str] = {
     "challenge_unread": "smd_resume",
     "prior_draft_routed": "firm_told",
     # A handed-back revision the lane failed closed on (drafting/finisher/handback.py): finished by hand.
-    "handoff_mismatch": "handoff_mismatch",
+    "handoff_mismatch": "handback_by_hand",
+    "handoff_unchecked": "handback_by_hand",
 }
 
 #: LEGACY reason codes no runner writes any more, kept so a row written before their removal still

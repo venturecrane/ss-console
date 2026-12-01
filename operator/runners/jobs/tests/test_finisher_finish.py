@@ -314,6 +314,7 @@ def test_the_eligible_codes_are_the_triage_classes_smd_finishes() -> None:
     assert classes == {"smd_resume", "smd_fix", "smd_hand", "smd_check", "smd_request"}
     assert not finish.eligible_code("revise_unchanged") and not finish.eligible_code("phrase_missing")
     assert not finish.eligible_code("handoff_mismatch")  # finished by hand, never handed back again
+    assert not finish.eligible_code("handoff_unchecked")
 
 
 # ---- finish --------------------------------------------------------------------------------

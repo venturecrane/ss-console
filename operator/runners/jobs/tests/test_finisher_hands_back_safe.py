@@ -119,6 +119,25 @@ def test_an_item_code_cannot_decide_stays_to_be_read() -> None:
     assert (sts[1]["status"], sts[1]["detail"]) == ("not_met", "no edit was made for it")
 
 
+def test_a_short_declared_ask_inside_another_items_words_leaves_that_item_to_code() -> None:
+    """A declared ask whose few words sit inside a changed item's quote is not
+    that item's ask: the item stays decided by code ("met"). MUTATION: match by
+    substring again and the changed item is printed "left as filed"."""
+    from jobs.drafting.revise import checklist as ck
+    from test_drafting_revise import BRIEF
+
+    edited = BRIEF.replace("recognize the strength of her case", "value her case fairly")
+    item = ck.Item(**KEY["items"][0])
+    short = " ".join(item.quote.split()[:2])
+    assert short and short != item.quote
+    declared = [{"i": 2, "text": short, "edited": False, "none": "an invented reason"}]
+    sts, _ = handback.statuses(BRIEF, edited, [item], declared)
+    assert (sts[0]["status"], sts[0]["how"]) == ("met", "code"), sts
+    exact = [{"i": 2, "text": item.quote.upper() + ".", "edited": False, "none": "an invented reason"}]
+    sts, _ = handback.statuses(BRIEF, edited, [item], exact)
+    assert (sts[0]["status"], sts[0]["how"], sts[0]["detail"]) == ("not_met", "declared", "an invented reason")
+
+
 def test_the_handed_back_notes_claim_nothing_the_cautions_contradict() -> None:
     """The unconditional "every value is word for word in your email, the brief
     or the file" is gone: the cautions list unfound words and shortened
@@ -181,7 +200,7 @@ def test_a_figure_the_render_reserves_is_never_filed_as_checked(world: World) ->
     """The rows put a settlement figure in the attorney's value section; the
     lane's render reserves it for the attorney (``render.reserve_judgment``), so
     the rendered brief is not the text the finisher's gate and reader checked:
-    failed closed (``revise_unchecked``), nothing filed, nothing sent.
+    failed closed (``handoff_unchecked``), nothing filed, nothing sent.
     MUTATION: drop ``_filed_is_checked`` in ``ReviseRun._render_revise`` and a
     brief nobody checked files."""
     w = world
@@ -193,5 +212,5 @@ def test_a_figure_the_render_reserves_is_never_filed_as_checked(world: World) ->
     kept = json.loads((w.lane.job_dir(jid) / "finisher" / "handback.json").read_text())["checked_sha256"]
     assert kept == handback.checked_sha((w.data(jid) / "revised.md").read_text())
     assert lane_runs(w, jid) == "failed"
-    assert w.row(jid)["reason"].startswith("revise_unchecked: the rendered brief is not the text"), w.row(jid)
+    assert w.row(jid)["reason"].startswith("handoff_unchecked: the rendered brief is not the text"), w.row(jid)
     assert w.matter.uploads == 0 and w.audits("DELIVERY_PROVEN", jid) == []

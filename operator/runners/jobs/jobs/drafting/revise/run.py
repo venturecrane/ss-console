@@ -422,7 +422,7 @@ class ReviseRun(DraftingRun):
         want = handoff_checked(self.data.parent)
         if want is None or handoff_sha(prior_mod.docx_to_md(path)) != want:
             raise DraftingFailed(
-                "revise_unchecked: the rendered brief is not the text the finisher's checks read"
+                "handoff_unchecked: the rendered brief is not the text the finisher's checks read"
                 + (" (no record of what was checked)" if want is None else "")
                 + "; nothing was filed"
             )
