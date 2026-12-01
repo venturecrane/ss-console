@@ -83,7 +83,7 @@
     "undici": "^7.30.1",
     "js-cookie": "^3.0.7",
     "esbuild": "0.28.1",
-    "ws": "8.21.0",
+    "ws": "8.23.0",
     "yaml": "$yaml",
     "brace-expansion": "^5.0.12",
     "js-yaml": "^4.3.2",
