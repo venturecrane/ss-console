@@ -112,7 +112,9 @@ def jobs(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def candidates(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime, hours: int) -> list[tuple[str, str, str]]:
+def candidates(
+    rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime, hours: int
+) -> list[tuple[str, str, str]]:
     """(job_id, kind, reason code) for each job the finisher may take."""
     out = []
     for job_id, job in jobs(rows).items():

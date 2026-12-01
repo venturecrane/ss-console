@@ -57,7 +57,7 @@ one JSON request line to the broker socket, sent by the jobs venv's own
 
 Exit: 0 done (ACCEPTED or REFUSED printed), 2 refused here (arguments, claim,
 shape, submit cap), 3 the seat could not be reached or answered no JSON.
-Test seams (never set on a workspace; sudo resets the environment):
+Test seams (ignored when running as root; sudo also resets the environment):
 FINISHER_SEAT_ROOT (prefix for every path), FINISHER_SEAT_FAKE (a command
 that stands in for the seat: request JSON on stdin, the response line out),
 and, only with ROOT, FINISHER_SEAT_NO_MOUNT=1 (skip the mount test) and
@@ -76,7 +76,11 @@ import subprocess
 import sys
 import time
 
-ROOT = os.environ.get("FINISHER_SEAT_ROOT", "")
+# The seams are honoured only when not running as root: on a workspace the
+# wrapper always runs as root through sudo, so a seam set there is ignored even
+# if a sudo rule ever kept the environment (Semgrep, 2026-11-30).
+_SEAMS = os.geteuid() != 0
+ROOT = os.environ.get("FINISHER_SEAT_ROOT", "") if _SEAMS else ""
 JOBS = ROOT + "/home/finisher/jobs"
 CLAIMS = ROOT + "/home/ops/finisher/claims"
 STATUS = ROOT + "/var/lib/smd-finisher"
@@ -162,21 +166,25 @@ def call_seat(req: dict, timeout: float = 900) -> dict:
     """One broker request on the seat; the parsed response, or exit 3."""
     line = ""
     try:
-        fake = os.environ.get("FINISHER_SEAT_FAKE")
+        fake = os.environ.get("FINISHER_SEAT_FAKE") if _SEAMS else None
         if fake:
+            # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
             p = subprocess.run([fake], input=json.dumps(req), capture_output=True, text=True, timeout=min(60, timeout))
         else:
             app, token = _seat_env()
             script = f"PAYLOAD = {base64.b64encode(json.dumps(req).encode()).decode()!r}\n" + SEAT_SCRIPT
             env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/root", "FLY_API_TOKEN": token}
             p = subprocess.run(
-                ["fly", "ssh", "console", "-a", app, "--pty=false",
-                 "-C", f"env -i PATH=/usr/bin:/bin {SEAT_PYTHON} -"],
-                input=script, capture_output=True, text=True, timeout=timeout, env=env,
+                ["fly", "ssh", "console", "-a", app, "--pty=false", "-C", f"env -i PATH=/usr/bin:/bin {SEAT_PYTHON} -"],
+                input=script,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                env=env,
             )
         for out in p.stdout.splitlines():
             if out.startswith("FINISHER_RESULT "):
-                line = out[len("FINISHER_RESULT "):]
+                line = out[len("FINISHER_RESULT ") :]
         resp = json.loads(line)
         if not isinstance(resp, dict):
             raise ValueError("not an object")
@@ -311,7 +319,7 @@ def _read_edits(job: str, path: str) -> object:
     """The edits file, opened by a walk from the job root with every component
     opened O_NOFOLLOW: no link anywhere on the path is followed, whoever made it."""
     base = f"{JOBS}/{job}/"
-    parts = [p for p in path[len(base):].split("/") if p] if path.startswith(base) else []
+    parts = [p for p in path[len(base) :].split("/") if p] if path.startswith(base) else []
     if not parts or any(p in (".", "..") for p in parts):
         raise Refused("the edits file is not in this job's dir")
     fds: list[int] = []
@@ -417,14 +425,30 @@ def _submit(job: str, path: str) -> int:
     # Counted BEFORE the send: a send whose answer never comes back (the seat went
     # away mid-call, exit 3) may still have filed, so it is never "no submit" and
     # never "finish by hand" (bin/ops-finisher-run: held sent_unanswered).
-    _save_status(job, {"submits": submits, "accepted": False, "pending": SENT_UNANSWERED,
-                       "codes": [SENT_UNANSWERED], "at": int(time.time())})
+    _save_status(
+        job,
+        {
+            "submits": submits,
+            "accepted": False,
+            "pending": SENT_UNANSWERED,
+            "codes": [SENT_UNANSWERED],
+            "at": int(time.time()),
+        },
+    )
     resp = _send(job, rows, asks)
     if resp.get("ok") is not True and resp.get("error") in PENDING:
         # Past the bound, the daemon is still on it: a filing it started is finished from
         # its own record (finisher/flight.py), so this is no hold and nobody is mailed.
-        _save_status(job, {"submits": submits, "accepted": False, "pending": True,
-                           "codes": ["filing_pending"], "at": int(time.time())})
+        _save_status(
+            job,
+            {
+                "submits": submits,
+                "accepted": False,
+                "pending": True,
+                "codes": ["filing_pending"],
+                "at": int(time.time()),
+            },
+        )
         print("FILING_PENDING: the Operator is still checking or filing; stop here")
         return 0
     if resp.get("ok") is not True:
