@@ -9,7 +9,11 @@ sentences it replaces or removes, copied, and the exhibits by title, never a
 letter. Code refuses an answer with an item missing, repeated or unknown, a
 marks string of the wrong length, a ``Y`` with no cell, a key or ground the
 clause does not carry, a sentence that is not one of that response's own, or a
-letter for an exhibit; asked once more, then :class:`GridRefused`.
+letter for an exhibit. Rows that pass are kept; only the refused responses
+are asked again, told what failed, up to three asks in all, the last naming
+the still-refused responses alone. Refused then, :class:`GridRefused`, and
+every ask's problems and raw answer are saved beside the cache
+(``grid-<sha16>.refused.json``) so the refusal replays at $0.
 
 Clauses decided by code (``when`` ``always`` or ``numbers``) are never sent.
 Answers are cached by the sha of what was asked, so a re-render asks nothing.
@@ -32,6 +36,8 @@ from .types import Ask, Cell, Clause, Part
 
 STAGE = "rulebook-grid"
 MAX_TOKENS = 12_000
+#: Asks per document: the whole document, then its refused responses twice.
+ASKS = 3
 STATES = ("apply", "complies", "conflict")
 _LETTER = re.compile(r"^(?:exhibits?\s+)?[A-Z]{1,2}$", re.I)
 
@@ -53,7 +59,14 @@ def judged(clauses: list[Clause]) -> list[Clause]:
     return [c for c in clauses if c.when == "judged"]
 
 
-def user(clauses: list[Clause], doc: rs.Document, book: Book, problems: list[str] | None = None) -> str:
+def user(
+    clauses: list[Clause],
+    doc: rs.Document,
+    book: Book,
+    problems: list[str] | None = None,
+    only: list[str] | None = None,
+) -> str:
+    """The ask. ``only``: a re-ask naming just these responses (the rest were kept)."""
     lines = ["THE RULE CLAUSES:"]
     for n, c in enumerate(clauses, 1):
         lines.append(f"\n[{n}] ({c.act}) {c.quote}")
@@ -63,11 +76,18 @@ def user(clauses: list[Clause], doc: rs.Document, book: Book, problems: list[str
     lines += [f"- {t}" for t in doc.exhibit_titles()] or ["(none)"]
     lines.append("\nTHE RESPONSES:")
     for r in doc.responses:
+        if only is not None and r.number not in only:
+            continue
         lines.append(
             f"\n=== REQUEST {r.number} ===\n{doc.request_of(r)}\n--- RESPONSE {r.number} ---\n{doc.text_of(r)}"
         )
     if problems:
         lines.append("\nYOUR LAST ANSWER WAS REFUSED BY CODE FOR:\n" + "\n".join(f"- {p}" for p in problems))
+    if only is not None:
+        lines.append(
+            f"\nAnswer for responses {', '.join(only)} only. There are {len(clauses)} clauses, so each marks "
+            f"string is exactly {len(clauses)} characters, each Y or N."
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -134,33 +154,57 @@ def _row(row: Any, clauses: list[Clause], own: dict[str, tuple[Part, ...]], book
     return out, problems
 
 
+def rows(
+    raw: Any, clauses: list[Clause], own: dict[str, tuple[Part, ...]], book: Book
+) -> tuple[dict[str, list[Cell]], dict[str, list[str]], list[str]]:
+    """(per response whose row passed, its cells; per response refused, why;
+    problems with no response of ``own`` to hold them). A response with two
+    rows is refused: neither is kept on a guess."""
+    got = raw.get("items") if isinstance(raw, dict) else None
+    if not isinstance(got, list):
+        return {}, {n: ['the answer is an object {"items": [...]}'] for n in own}, []
+    passed: dict[str, list[Cell]] = {}
+    refused: dict[str, list[str]] = {}
+    stray: list[str] = []
+    for row in got:
+        item = str(row.get("item") or "").strip() if isinstance(row, dict) else ""
+        if item not in own:
+            stray.append(f"item {item!r} is not one of the document's responses, or is listed twice")
+        elif item in passed or item in refused:
+            passed.pop(item, None)
+            refused[item] = [f"item {item!r} is not one of the document's responses, or is listed twice"]
+        else:
+            cells, bad = _row(row, clauses, own, book)
+            if bad:
+                refused[item] = bad
+            else:
+                passed[item] = cells
+    for n in own:
+        if n not in passed and n not in refused:
+            refused[n] = [f"item {n}: missing from the answer"]
+    return passed, refused, stray
+
+
 def check(
     raw: Any, clauses: list[Clause], own: dict[str, tuple[Part, ...]], book: Book
 ) -> tuple[list[Cell], list[str]]:
-    """(the cells of every ``Y``, problems): nothing kept on a guess."""
-    rows = raw.get("items") if isinstance(raw, dict) else None
-    if not isinstance(rows, list):
-        return [], ['the answer is an object {"items": [...]}']
-    seen: list[str] = []
-    cells: list[Cell] = []
-    problems: list[str] = []
-    for row in rows:
-        item = str(row.get("item") or "").strip() if isinstance(row, dict) else ""
-        if item not in own or item in seen:
-            problems.append(f"item {item!r} is not one of the document's responses, or is listed twice")
-            continue
-        seen.append(item)
-        got, bad = _row(row, clauses, own, book)
-        cells += got
-        problems += bad
-    problems += [f"item {n}: missing from the answer" for n in own if n not in seen]
-    return cells, problems
+    """(the cells of every ``Y`` of the rows that passed, problems)."""
+    passed, refused, stray = rows(raw, clauses, own, book)
+    problems = stray + [p for n in own if n in refused for p in refused[n]]
+    return [c for n in own if n in passed for c in passed[n]], problems
 
 
 class GridRefused(ValueError):
-    def __init__(self, problems: list[str]) -> None:
-        super().__init__("; ".join(problems)[:480])
+    """``saved``: the file holding every problem and raw answer, when one was written."""
+
+    def __init__(self, problems: list[str], saved: str = "", refused: int = 0, of: int = 0) -> None:
+        if saved:
+            msg = f"{refused} of {of} responses refused after {ASKS} asks; every problem and answer: {saved}"
+        else:
+            msg = "; ".join(problems)[:480]
+        super().__init__(msg)
         self.problems = problems
+        self.saved = saved
 
 
 def _from_dict(d: dict[str, Any]) -> Cell:
@@ -175,27 +219,37 @@ def _cell_dict(c: Cell) -> dict[str, Any]:
 def ask(
     cache: Path, clauses: list[Clause], doc: rs.Document, own: dict[str, tuple[Part, ...]], book: Book, call: Ask | None
 ) -> list[Cell]:
-    """The cells for one document; ``GridRefused`` after the one retry."""
+    """The cells for one document; ``GridRefused`` after ``ASKS`` asks."""
     if not clauses:
         return []
-    asked = user(clauses, doc, book)
-    sha = hashlib.sha256(asked.encode("utf-8")).hexdigest()
+    sha = hashlib.sha256(user(clauses, doc, book).encode("utf-8")).hexdigest()
     p = cache / f"grid-{sha[:16]}.json"
     if p.is_file():
         return [_from_dict(d) for d in json.loads(p.read_text(encoding="utf-8"))]
     if call is None:
         raise GridRefused(["the document is unchecked and no model call is available"])
+    kept: dict[str, list[Cell]] = {}
+    log: list[dict[str, Any]] = []
     problems: list[str] | None = None
-    for _ in range(2):
-        cells, problems = check(
-            parse_json(call(STAGE, SYSTEM, user(clauses, doc, book, problems), MAX_TOKENS)), clauses, own, book
-        )
-        if not problems:
+    waiting: list[str] = list(own)
+    for n in range(ASKS):
+        only = None if n == 0 else waiting
+        answer = call(STAGE, SYSTEM, user(clauses, doc, book, problems, only), MAX_TOKENS)
+        passed, refused, stray = rows(parse_json(answer), clauses, {i: own[i] for i in waiting}, book)
+        kept.update(passed)
+        waiting = [i for i in waiting if i not in passed]
+        problems = stray + [x for i in waiting for x in refused.get(i, [])]
+        log.append({"ask": n + 1, "responses": only or list(own), "problems": problems, "answer": answer})
+        if not waiting:
+            cells = [c for i in own for c in kept[i]]
             save(p, json.dumps([_cell_dict(c) for c in cells], indent=1))
             return cells
-    raise GridRefused(problems or ["no answer"])
+    bad = cache / f"grid-{sha[:16]}.refused.json"
+    save(bad, json.dumps({"refused": waiting, "kept": sorted(kept), "asks": log}, indent=1))
+    raise GridRefused(problems or ["no answer"], f"{cache.name}/{bad.name}", len(waiting), len(own))
 
 
 def plan_chars(clauses: list[Clause], doc: rs.Document, book: Book) -> int:
-    """One document's calls, priced before any: its read, the retry, the answer."""
-    return 2 * (len(SYSTEM) + len(user(clauses, doc, book)) + 5 * 80 * len(doc.responses) * max(1, len(clauses)))
+    """One document's calls, priced before any: its read, each re-ask (priced
+    as the whole document, a bound), the answers."""
+    return ASKS * (len(SYSTEM) + len(user(clauses, doc, book)) + 5 * 80 * len(doc.responses) * max(1, len(clauses)))
