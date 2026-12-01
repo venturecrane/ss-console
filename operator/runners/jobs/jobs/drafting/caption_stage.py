@@ -1,4 +1,6 @@
-"""The ``caption`` stage: choose the court document, read its caption, compare
+"""The ``caption`` stage: choose the court document (for a response job with no
+court paper in the file, a served discovery set: ``caption.served_documents``),
+read its caption, compare
 it to the matter record, correct what the court's paper settles, and write
 ``caption.json`` (what compose, the attorney notes and the verdict read).
 
@@ -68,9 +70,13 @@ def choose(
     the next one too (at most ``MORE`` more), keeping the read that omits the
     fewest; a document that could not be read never replaces one that was."""
     best: tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, Any], int] = (None, None, {}, 0)
-    for doc in caption_mod.source_documents(data)[: 1 + MORE]:
+    # No court paper (an arbitration): the served sets' own caption, ranked below every court paper.
+    docs = caption_mod.source_documents(data) or caption_mod.served_documents(data)
+    for doc in docs[: 1 + MORE]:
         got = read(doc)
-        fields = caption_read.fields(got, firm_domains, doc["kind"] != "answer") if "caption" in got else {}
+        # An answer's or a served set's attorney block is the other side's: never used as ours.
+        ours = doc["kind"] not in ("answer", caption_mod.SERVED)
+        fields = caption_read.fields(got, firm_domains, ours) if "caption" in got else {}
         miss = len(missing(fields, record, request)) if fields and request else 0
         if best[0] is None or (fields and miss < best[3]):
             best = (doc, got, fields, miss)
@@ -140,6 +146,9 @@ def run(
     doc, got, fields = choose(data, lambda d: _read(data, doorway, model, d, log), record, request, firm_domains)
     name = str(doc.get("name")) if doc else None
     diffs, compared = caption_mod.compare(fields, record, name or "") if fields else ([], [])
+    if doc and doc["kind"] == caption_mod.SERVED:
+        for d in diffs:  # the other side's paper, not the court's: reported, never written to the record
+            d.pop("fix", None)
     earlier = _journaled(data)
     try:
         corrections, diffs, alarms = caption_fix.apply(getattr(seat, "client", None), matter_id, diffs, data)

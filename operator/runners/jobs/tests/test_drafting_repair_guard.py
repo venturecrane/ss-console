@@ -500,6 +500,39 @@ def test_a_guard_given_text_uses_the_jobs_cached_index(tmp_path):
     assert repair_guard.Guard(_data(tmp_path) / "set-1", SOURCE).sources is g.sources
 
 
+def _preamble(lines: list[str]) -> str:
+    head = "\n".join(lines)
+    return f"# CAPTION\n\n{head}\n\n# REQUESTS FOR ADMISSION\n\nREQUEST FOR ADMISSION NO. 1\n\nAdmit that YOU owned the store.\n"
+
+
+def test_a_repair_adding_the_attorney_block_compose_was_given_is_kept(tmp_path):
+    """2026-11-30: the audit asked a repair to add the attorney block compose
+    had been given from ``caption.json``; the guard, reading the digest and the
+    record only, refused its bar number as invented and the unit failed. What
+    compose was given is a source; a fact in none of them is still refused."""
+    data = _data(tmp_path)
+    (data / "set-1").mkdir()
+    block = ["Omega Example (SBN 424242)", "Example & Example, LLP", "omega@firm.example"]
+    cap = {
+        "source": "Respondent's Requests 10-1-26.pdf",
+        "fields": {"case_number": {"value": "ARB-9090-EX"}, "court_name": {"value": "BEFORE THE ARBITRATOR"}},
+        "attorney_block": {"email": "omega@firm.example", "lines": block},
+    }
+    before = _preamble(["{{NOT IN RECORD: attorney block}}"])
+    after = _preamble([*block, "BEFORE THE ARBITRATOR", "Case No. ARB-9090-EX"])
+    refused = repair_guard.Guard(data / "set-1", SOURCE).check(before, after, "", "v1")[1]
+    assert refused and {k for r in refused for k, _ in r.facts} >= {"number"}  # without caption.json: refused
+    (data / "set-1" / repair_guard.STATE).unlink()
+    (data / "caption.json").write_text(json.dumps(cap), encoding="utf-8")
+    vetted, refused = repair_guard.Guard(data / "set-1", SOURCE).check(before, after, "", "v1")
+    assert refused == [] and vetted == after
+    invented = _preamble([*block, "Case No. ARB-9090-EX", "Kappa Example (SBN 515151)"])
+    vetted, refused = repair_guard.Guard(data / "set-1", SOURCE).check(before, invented, "", "v1")
+    facts = [f for r in refused for f in r.facts]
+    assert ("number", "515151") in facts or any("515151" in raw for _k, raw in facts)
+    assert "515151" not in vetted and "Kappa" not in vetted
+
+
 def test_the_replay_lists_the_copy_once_and_never_searches_per_file(tmp_path, monkeypatch):
     data = tmp_path / "data"
     (data / "set-1").mkdir(parents=True)
