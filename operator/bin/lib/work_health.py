@@ -294,6 +294,9 @@ class Job:
     #: files-pulled count changed, 2026-11-24). A long pull that keeps moving is
     #: not stuck; one whose count froze is, from the last move. Not a state.
     moved: Optional[datetime] = None
+    #: Who finished a job delivered after a hold or failure: "operator" when the
+    #: finisher filed it (``finished_by`` on its DELIVERED row), else a person.
+    finished_by: Optional[str] = None
 
     @property
     def submitted_at(self) -> datetime:
@@ -362,6 +365,8 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
             job.resumes.append(ts)
             continue
         job.events.append((ts, state, reason_token(md.get("reason"))))
+        if state == "DELIVERED":
+            job.finished_by = "operator" if md.get("finished_by") == "operator" else None
         if isinstance(md.get("matter_number"), str) and md["matter_number"]:
             job.matter = md["matter_number"][:40]
         if md.get("trigger") == "scheduled" or str(md.get("request_ref") or "").startswith("scheduled:"):
@@ -585,8 +590,12 @@ def _hand_step_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) 
         "job_hand_step",
         f"{job.lane}:{job.job_id}:DELIVERED",
         ts,
-        f"The {name} delivered at {hhmm(ts)}, but only after a person stepped in "
-        f"{len(steps)} time{'s' if len(steps) != 1 else ''}: {'; '.join(steps)}.",
+        (
+            f"The {name} was finished by the Operator at {hhmm(ts)} after it stopped"
+            if job.finished_by == "operator"
+            else f"The {name} delivered at {hhmm(ts)}, but only after a person stepped in"
+        )
+        + f" {len(steps)} time{'s' if len(steps) != 1 else ''}: {'; '.join(steps)}.",
         "Find why each step was needed and make it code, proven at $0 on this job's saved inputs; "
         "the next job like it will stop the same way.",
         job=job.job_id,
