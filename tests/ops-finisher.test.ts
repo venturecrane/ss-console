@@ -280,6 +280,47 @@ describe('ops-finisher-claim', () => {
     expect(claim(h, ['end', JOB_A, '2', 'done', 'accepted']).out).toBe(`STALE ${JOB_A} attempt 2`)
   })
 
+  it('a pending claim never expires; settle ends it from the seat, freeing attempt 2', () => {
+    // MUTATION: let a pending claim expire and a filing still running is started over;
+    // end it done and a filing the reader refused is never tried again.
+    const settleWith = (h: string, line: string) => {
+      writeFileSync(join(h, 'settle'), `#!/bin/bash\necho "noise"\necho "${line}"\n`)
+      chmodSync(join(h, 'settle'), 0o755)
+      const r = spawnSync('bash', [CLAIM, 'settle'], {
+        encoding: 'utf8',
+        env: {
+          PATH: process.env.PATH ?? '/usr/bin:/bin',
+          HOME: h,
+          OPS_FINISHER_NOW: '1100000',
+          OPS_FINISHER_SETTLE: join(h, 'settle'),
+        },
+      })
+      return r.stdout.trim()
+    }
+    const h = claimHome()
+    claim(h, ['start', JOB_A, 'memo'])
+    expect(claim(h, ['end', JOB_A, '1', 'pending', 'filing_pending']).out).toBe(
+      `ENDED ${JOB_A} pending filing_pending`
+    )
+    expect(claim(h, ['start', JOB_A, 'memo'], { now: 9_999_999 }).out).toBe(`PENDING ${JOB_A}`)
+    expect(settleWith(h, 'SETTLED in_flight')).toBe(`SETTLED ${JOB_A} pending`)
+    expect(settleWith(h, 'SETTLED unfiled')).toBe(`SETTLED ${JOB_A} retry pending_unfiled`)
+    expect(claim(h, ['report']).out).toBe('')
+    expect(claim(h, ['start', JOB_A, 'memo'], { now: 1_100_060 }).out).toBe(
+      `STARTED ${JOB_A} attempt 2`
+    )
+    expect(launched(h)).toEqual([`${JOB_A} 1`, `${JOB_A} 2`])
+    // After the last attempt, a filing that did not land is held and mailed.
+    claim(h, ['end', JOB_A, '2', 'pending', 'filing_pending'])
+    expect(settleWith(h, 'SETTLED unfiled')).toBe(`SETTLED ${JOB_A} held pending_unfiled`)
+    expect(claim(h, ['report']).out).toBe(`HELD ${JOB_A} memo 2 pending_unfiled`)
+    // A delivered one ends done.
+    const g = claimHome()
+    claim(g, ['start', JOB_B, 'memo'])
+    claim(g, ['end', JOB_B, '1', 'pending', 'filing_pending'])
+    expect(settleWith(g, 'SETTLED delivered')).toBe(`SETTLED ${JOB_B} done accepted_after_pending`)
+  })
+
   it('refuses a malformed job id or kind', () => {
     const h = claimHome()
     expect(claim(h, ['start', 'not-a-job', 'memo']).status).toBe(2)
@@ -555,6 +596,57 @@ printf 'FINISHER_RESULT %s\\n' "$(cat "${root}/answer-1.json")"
     expect(status(root)).toMatchObject({ submits: 1 })
   })
 
+  it('a submit is counted before it is sent: a seat lost mid-send is sent_unanswered', () => {
+    // MUTATION: save the status only after the answer and a send whose seat went away
+    // (exit 3) records no submit: the attempt ends no_submit and is mailed as finish by hand.
+    const { root, f } = ready([])
+    writeFileSync(
+      join(root, 'fake-seat'),
+      '#!/bin/bash\ncat >/dev/null; echo "Error: ssh dropped"\n'
+    )
+    expect(seat(root, ['submit', JOB_A, f]).status).toBe(3)
+    expect(status(root)).toMatchObject({
+      submits: 1,
+      accepted: false,
+      pending: 'sent_unanswered',
+      codes: ['sent_unanswered'],
+    })
+  })
+
+  it('a pull the seat refused is recorded by its code, and cleared by a pull that worked', () => {
+    // MUTATION: drop _pull_error and a pull refused for a filing in flight ends pull_failed,
+    // mailed as finish by hand.
+    const root = seatRoot('running')
+    writeFileSync(
+      join(root, 'answer-1.json'),
+      JSON.stringify({ ok: false, error: 'filing_in_flight', message: 'in flight' })
+    )
+    expect(seat(root, ['pull', JOB_A]).status).toBe(3)
+    expect(status(root)).toMatchObject({ pull_error: 'filing_in_flight' })
+  })
+
+  it('settle reads where a pending claim stands, and only a pending one', () => {
+    // MUTATION: drop settle's state test and ops looks at any job; map an eligible job to
+    // in_flight and a filing the reader refused is never retried.
+    const answers: [object, string][] = [
+      [{ ok: false, error: 'already_delivered' }, 'SETTLED delivered'],
+      [{ ok: false, error: 'filing_in_flight' }, 'SETTLED in_flight'],
+      [{ ok: false, error: 'finish_underway' }, 'SETTLED in_flight'],
+      [{ ok: true, kind: 'revise_memo' }, 'SETTLED unfiled'],
+      [{ ok: false, error: 'not_eligible' }, 'SETTLED held not_eligible'],
+    ]
+    for (const [answer, line] of answers) {
+      const root = seatRoot('pending')
+      writeFileSync(join(root, 'answer-1.json'), JSON.stringify(answer))
+      expect(seat(root, ['settle', JOB_A]).out).toBe(line)
+      expect(JSON.parse(readFileSync(join(root, 'request-1.json'), 'utf8'))).toEqual({
+        action: 'drafting_job_finish_inputs',
+        job_id: JOB_A,
+      })
+    }
+    expect(seat(seatRoot('running'), ['settle', JOB_A]).out).toMatch(/is not pending/)
+  })
+
   it('the job root must be the mounted volume, never a link', () => {
     // MUTATION: drop the mount or the link test in _jobs_root.
     const root = seatRoot('running')
@@ -588,9 +680,10 @@ describe('ops-finisher-tick', () => {
    * send; fly reports the workspace stopped until `machine start`, then
    * answers ssh with canned claim output. Every fly call is logged.
    */
-  function run(opts: { cands: string; report: string; mailOk?: boolean }) {
+  function run(opts: { cands: string; report: string; mailOk?: boolean; started?: boolean }) {
     const home = tmp('fin-tick-')
     for (const d of ['bin', 'fakebin', 'opsbin']) mkdirSync(join(home, d))
+    if (opts.started) writeFileSync(join(home, 'started'), '')
     writeFileSync(join(home, 'ws.json'), JSON.stringify(workspaces(['memo'])))
     writeFileSync(join(home, 'cands.txt'), opts.cands)
     writeFileSync(join(home, 'report.txt'), opts.report)
@@ -615,6 +708,7 @@ case "$1 $2" in
       "echo finisher-awake") echo finisher-awake ;;
       *"ops-finisher-claim start"*) echo "STARTED \${cmd##*start }" ;;
       *"ops-finisher-claim report"*) cat "$HOME/report.txt" ;;
+      *"ops-finisher-claim settle"*) echo settle >> "$HOME/settled" ;;
       *"ops-finisher-claim ack"*) echo "$cmd" >> "$HOME/acked" ;;
     esac ;;
 esac
@@ -685,6 +779,20 @@ esac
     expect(t.read('acked')).toContain(`ops-finisher-claim ack ${JOB_B}`)
   })
 
+  it('a hold where a filing may be on the matter is mailed "do not finish by hand"', () => {
+    // MUTATION: mail every hold as SMD's to finish by hand and SMD files beside the Operator.
+    for (const reason of ['finisher_partial', 'filing_in_flight', 'sent_unanswered']) {
+      const t = run({ cands: '', report: `HELD ${JOB_B} memo 1 ${reason}\n`, started: true })
+      const body = t.read('sent-body')
+      expect(body).toContain('Do not finish by hand')
+      expect(body).toContain('drafting_job_finish_resume')
+      expect(body).not.toContain("SMD's to finish by hand")
+      expect(t.read('settled')).not.toBe('') // pending claims are settled first
+    }
+    const plain = run({ cands: '', report: `HELD ${JOB_B} memo 1 no_submit\n`, started: true })
+    expect(plain.read('sent-body')).toContain("SMD's to finish by hand")
+  })
+
   it('a send that fails is not acknowledged, so the next tick mails it', () => {
     const t = run({
       cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tunexpected\n`,
@@ -705,6 +813,7 @@ describe('ops-finisher-run', () => {
    */
   function attempt(opts: {
     status?: object
+    prior?: object
     line?: string
     rc?: number
     key?: boolean
@@ -716,7 +825,7 @@ describe('ops-finisher-run', () => {
     symlinkSync(CLAIM, join(home, 'bin', 'ops-finisher-claim'))
     writeFileSync(
       join(home, 'bin', 'finisher-session'),
-      `#!/bin/bash\necho "$2" > "$HOME/budget"\necho "FINISHER_SESSION rc=0 cap=budget_cap (model words that must not decide)" >&2\necho "${opts.line ?? 'FINISHER_SESSION rc=0 cap=none'}"\nexit ${opts.rc ?? 0}\n`
+      `#!/bin/bash\necho "$2" > "$HOME/budget"\n[ -f "$HOME/status-next.json" ] && cp "$HOME/status-next.json" "$HOME/status/$1.json"\necho "FINISHER_SESSION rc=0 cap=budget_cap (model words that must not decide)" >&2\necho "${opts.line ?? 'FINISHER_SESSION rc=0 cap=none'}"\nexit ${opts.rc ?? 0}\n`
     )
     writeFileSync(
       join(home, 'fakebin', 'sudo'),
@@ -725,8 +834,18 @@ describe('ops-finisher-run', () => {
     for (const f of ['bin/finisher-session', 'fakebin/sudo']) chmodSync(join(home, f), 0o755)
     if (opts.key !== false)
       writeFileSync(join(home, '.ops-secrets'), "export ANTHROPIC_API_KEY='invented-key'\n")
+    // Root writes the status during the session (the fake session copies it in);
+    // `prior` is what an earlier attempt left there before this one started.
     if (opts.status)
-      writeFileSync(join(home, 'status', `${JOB_A}.json`), JSON.stringify(opts.status))
+      writeFileSync(
+        join(home, 'status-next.json'),
+        JSON.stringify({ at: 2_000_000, ...opts.status })
+      )
+    if (opts.prior)
+      writeFileSync(
+        join(home, 'status', `${JOB_A}.json`),
+        JSON.stringify({ at: 1_500_000, ...opts.prior })
+      )
     const env = {
       PATH: `${join(home, 'fakebin')}:${process.env.PATH ?? '/usr/bin:/bin'}`,
       HOME: home,
@@ -784,12 +903,47 @@ describe('ops-finisher-run', () => {
     })
   })
 
-  it('a filing still pending past the bound of the wrapper ends done, never held', () => {
-    // MUTATION: drop the pending branch and the claim ends no_submit, held, and SMD is mailed.
+  it('a filing still pending past the bound of the wrapper ends pending, never held or done', () => {
+    // MUTATION: end it done and a filing the reader then refused leaves a done claim and no
+    // retry; drop the branch and the claim ends no_submit, held, and SMD is mailed while it files.
     const rec = attempt({
       status: { submits: 1, accepted: false, pending: true, codes: ['filing_pending'] },
     })
-    expect(rec).toMatchObject({ state: 'done', reason: 'filing_pending' })
+    expect(rec).toMatchObject({ state: 'pending', reason: 'filing_pending' })
+  })
+
+  it('a filing that may be on the matter ends with its own reason, never a hand-finish one', () => {
+    // MUTATION: drop these branches and each ends refused_then_stopped, pull_failed or
+    // no_submit, mailed as SMD's to finish by hand while a version may be on the matter.
+    const sent = attempt({
+      status: {
+        submits: 1,
+        accepted: false,
+        pending: 'sent_unanswered',
+        codes: ['sent_unanswered'],
+      },
+    })
+    expect(sent).toMatchObject({ state: 'held', reason: 'sent_unanswered' })
+    const partial = attempt({
+      status: { submits: 1, accepted: false, codes: ['finisher_partial'] },
+    })
+    expect(partial).toMatchObject({ state: 'held', reason: 'finisher_partial' })
+    const flying = attempt({
+      status: { submits: 1, accepted: false, codes: ['x'], pull_error: 'filing_in_flight' },
+      line: 'FINISHER_SESSION rc=0 cap=pull_failed',
+    })
+    expect(flying).toMatchObject({ state: 'held', reason: 'filing_in_flight' })
+  })
+
+  it("an earlier attempt's answer is never this attempt's", () => {
+    // MUTATION: read the status without checking it moved and attempt 2 with no submit ends
+    // refused_then_stopped on attempt 1's codes.
+    const rec = attempt({
+      second: true,
+      spend: '1.00\n',
+      prior: { submits: 1, accepted: false, codes: ['old_not_found'] },
+    })
+    expect(rec).toMatchObject({ state: 'held', reason: 'no_submit' })
   })
 
   it('two refused submits end it held, with the gate codes', () => {
@@ -815,6 +969,62 @@ describe('ops-finisher-run', () => {
       expect(r.status).toBe(2)
       expect(r.stderr).toMatch(/budget is a dollar figure/)
     }
+  })
+
+  it("the session's own config dir is outside everything it may write, and goes with the job", () => {
+    // MUTATION: CLAUDE_CONFIG_DIR="$dir/.claude" (inside the Write/Edit scope) and the session
+    // could write the settings it runs under; bare Grep/Glob read outside the job dir.
+    const root = tmp('fin-sess-')
+    for (const d of ['bin', 'usr/local/bin', 'opt/ops/finisher', 'home/finisher/jobs'])
+      mkdirSync(join(root, d), { recursive: true })
+    writeFileSync(join(root, 'opt/ops/finisher/BRIEF.md'), 'Finish job {{JOB}}.\n')
+    writeFileSync(join(root, 'opt/ops/finisher/settings.json'), '{}\n')
+    writeFileSync(
+      join(root, 'bin', 'sudo'),
+      `#!/bin/bash\n[ "$3" = pull ] && mkdir -p "${root}/home/finisher/jobs/$4"\n`
+    )
+    writeFileSync(
+      join(root, 'usr/local/bin/claude'),
+      `#!/bin/bash\nprintf '%s\\n' "$@" > "${root}/claude-args"\n` +
+        `{ echo "$CLAUDE_CONFIG_DIR"; [ -d "$CLAUDE_CONFIG_DIR" ] && echo exists; } > "${root}/claude-conf"\n` +
+        `echo '{"total_cost_usd": 0.42}'\n`
+    )
+    // `timeout --kill-after=30 <wall> <cmd...>`: run the command (macOS has no timeout).
+    writeFileSync(join(root, 'bin', 'timeout'), '#!/bin/bash\nshift 2\nexec "$@"\n')
+    for (const f of ['bin/sudo', 'bin/timeout', 'usr/local/bin/claude'])
+      chmodSync(join(root, f), 0o755)
+    const r = spawnSync('bash', [join(BIN, 'finisher-session'), JOB_A, '2'], {
+      encoding: 'utf8',
+      env: { FINISHER_SESSION_ROOT: root, FINISHER_SESSION_NO_MOUNT: '1' },
+    })
+    expect(r.stdout.trim().split('\n').pop()).toBe('FINISHER_SESSION rc=0 cap=none cost=0.42')
+    const jobs = join(root, 'home/finisher/jobs')
+    const dir = join(jobs, JOB_A)
+    const [conf, made] = readFileSync(join(root, 'claude-conf'), 'utf8').trim().split('\n')
+    expect(conf).toBe(join(jobs, `.config-${JOB_A}`))
+    expect(made).toBe('exists')
+    expect(conf.startsWith(`${dir}/`)).toBe(false)
+    const args = readFileSync(join(root, 'claude-args'), 'utf8').trim().split('\n')
+    const allowed = args.slice(
+      args.indexOf('--allowedTools') + 1,
+      args.indexOf('--disallowedTools')
+    )
+    const denied = args.slice(
+      args.indexOf('--disallowedTools') + 1,
+      args.indexOf('--output-format')
+    )
+    for (const tool of ['Read', 'Write', 'Edit', 'Grep', 'Glob'])
+      expect(allowed).toContain(`${tool}(/${dir}/**)`)
+    expect(allowed).not.toContain('Grep')
+    expect(allowed).not.toContain('Glob')
+    expect(allowed.some((a) => a.includes('.config-'))).toBe(false)
+    for (const tool of ['Write', 'Edit']) {
+      expect(denied).toContain(`${tool}(/${conf}/**)`)
+      expect(denied).toContain(`${tool}(/${dir}/.claude/**)`)
+    }
+    // Both go when the session ends: the transcript holds matter text.
+    expect(existsSync(dir)).toBe(false)
+    expect(existsSync(conf)).toBe(false)
   })
 
   it('no tool key: held before any session starts', () => {

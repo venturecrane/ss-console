@@ -15,23 +15,23 @@ by default.
 
 ## The parts
 
-| Part                                         | Where it runs                    | What it does                                                                                                                                                                                                                                                                                                      |
-| -------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `operator/ops-machine/bin/ops-finisher-tick` | smd-ops, cron every 10 minutes   | No model. Lists the candidates (`finisher/candidates.py`, the seat's ledger read through the runtime-read seam), wakes each workspace that has one, hands each job to `ops-finisher-claim start`, and mails each held claim once. Log: `~/logs/finisher-tick.log` on smd-ops.                                     |
-| `finisher/candidates.py`                     | smd-ops                          | A job is a candidate when its newest state row is `DRAFTING_JOB_HELD` or `DRAFTING_JOB_FAILED` in the last 48 hours, its reason code's class in `operator/bin/lib/work_health_drafting.py` is `smd_resume`, `smd_fix`, `smd_hand`, `smd_check` or `smd_request` (never `firm_told`), and its kind is switched on. |
-| `bin/ops-finisher-claim`                     | the workspace, as ops            | Claims: disk floor (4096 MB free on `/home/ops`), one claim per job, at most 2 attempts, a claim older than the wall clock plus 15 minutes is expired. Starts the attempt under `ops-job`, so the idle stop leaves the Machine up.                                                                                |
-| `bin/ops-finisher-run`                       | the workspace, as ops            | One attempt: runs the session as the user `finisher` with the client's tool key, then records the ending from what root recorded (`/var/lib/smd-finisher/<job>.json`), never from the session's words.                                                                                                            |
-| `bin/finisher-session`                       | the workspace, as finisher       | Pulls the inputs, runs `claude -p` on `finisher/BRIEF.md` with `finisher/settings.json`, caps of 45 minutes, 60 turns and $8, and removes the job dir when it ends.                                                                                                                                               |
-| `bin/finisher-seat`                          | the workspace, as root, via sudo | The finisher's only way out: `pull <job>` (broker verb `drafting_job_finish_inputs`) and `submit <job> <edits.json>` (broker verb `drafting_job_finish`, at most 2 per job). Both refuse a job whose claim is not running.                                                                                        |
+| Part                                         | Where it runs                    | What it does                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `operator/ops-machine/bin/ops-finisher-tick` | smd-ops, cron every 10 minutes   | No model. Lists the candidates (`finisher/candidates.py`, the seat's ledger read through the runtime-read seam), wakes each workspace that has one, hands each job to `ops-finisher-claim start`, settles each claim a filing left pending (`ops-finisher-claim settle`), and mails each held claim once. Log: `~/logs/finisher-tick.log` on smd-ops.                                                                                |
+| `finisher/candidates.py`                     | smd-ops                          | A job is a candidate when its newest state row is `DRAFTING_JOB_HELD` or `DRAFTING_JOB_FAILED` in the last 48 hours, its reason code's class in `operator/bin/lib/work_health_drafting.py` is `smd_resume`, `smd_fix`, `smd_hand`, `smd_check` or `smd_request` (never `firm_told`), and its kind is switched on.                                                                                                                    |
+| `bin/ops-finisher-claim`                     | the workspace, as ops            | Claims: disk floor (4096 MB free on `/home/ops`), one claim per job, at most 2 attempts, a running claim older than the wall clock plus its grace is expired. A `pending` claim (a filing still on it) never expires: `settle` ends it from the seat's answer, done when delivered, `retry` (attempt 2 starts next tick) or held when nothing was filed. Starts the attempt under `ops-job`, so the idle stop leaves the Machine up. |
+| `bin/ops-finisher-run`                       | the workspace, as ops            | One attempt: runs the session as the user `finisher` with the client's tool key, then records the ending from what root recorded (`/var/lib/smd-finisher/<job>.json`), never from the session's words.                                                                                                                                                                                                                               |
+| `bin/finisher-session`                       | the workspace, as finisher       | Pulls the inputs, runs `claude -p` on `finisher/BRIEF.md` with `finisher/settings.json`, caps of 45 minutes, 60 turns and $8, and removes the job dir when it ends.                                                                                                                                                                                                                                                                  |
+| `bin/finisher-seat`                          | the workspace, as root, via sudo | The finisher's only way out: `pull <job>` (broker verb `drafting_job_finish_inputs`) and `submit <job> <edits.json>` (broker verb `drafting_job_finish`, at most 2 per job, counted before the send). Both refuse a job whose claim is not running. `settle <job>`, the one subcommand ops may run, looks at a pending claim's job (`drafting_job_finish_inputs`, no model).                                                         |
 
 **The walls.** The finisher is a separate unix user. `/home/ops` is 0700, so
 it cannot read the Captain's Claude login, the seat token or anything else
 there. `fly` and `gh` are 0750 root:ops, so it cannot run them. Its sudo rule
-(`finisher/sudoers`) allows the wrapper's two subcommands and nothing else,
+(`finisher/sudoers`) allows the wrapper's `pull` and `submit` and nothing else (ops alone may run `settle`),
 and the wrapper checks every argument itself. It runs on the client's own tool
 key (`OPS_TOOL_ANTHROPIC_API_KEY`), metered, never the Max login. Its job dir,
 `/home/finisher/jobs`, is a bind mount of `/home/ops/finisher-jobs`, so the
-matter text it reads stays on the encrypted volume. Without the mount it
+matter text it reads stays on the encrypted volume. Claude's own config dir (its settings, state and transcript) is `/home/finisher/jobs/.config-<job>`, beside the job dir and removed with it, outside every path the session may write; Write and Edit on it and on any `.claude/` path are denied. Without the mount it
 refuses to run. `ops-selftest` proves each wall as the finisher user (its
 `finisher:` lines); run it before switching a kind on.
 
@@ -59,17 +59,22 @@ A kind is the job's `document_class` for a new draft (`discovery_response`,
 The email reads `[SMD Ops] Finisher held: <workspace> drafting job <ref>` and
 names the job id, its kind, the attempts used and why it held:
 
-| Reason                                 | Meaning                                                                                                              |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `refused_twice:<codes>`                | The code refused both rounds of edits; the codes are the gate's reasons.                                             |
-| `refused_then_stopped:<codes>`         | One round was refused and the session ended without a second.                                                        |
-| `wall_clock`, `turn_cap`, `budget_cap` | The session reached a cap.                                                                                           |
-| `budget_exhausted`                     | Attempt 1 spent the job's dollars, or did not report its spend (counted as the whole $8); attempt 2 was not started. |
-| `no_submit`                            | The session ended without submitting anything.                                                                       |
-| `pull_failed`, `not_on_volume`         | The inputs could not be fetched, or the job dir is not on the volume.                                                |
-| `no_tool_key`                          | The workspace has no tool key in `~/.ops-secrets`.                                                                   |
-| `expired`                              | Two attempts were cut off (the Machine stopped or the runner died) without recording an end.                         |
-| `crash_rc<N>`                          | The session exited with code N.                                                                                      |
+| Reason                                 | Meaning                                                                                                               |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `refused_twice:<codes>`                | The code refused both rounds of edits; the codes are the gate's reasons.                                              |
+| `refused_then_stopped:<codes>`         | One round was refused and the session ended without a second.                                                         |
+| `wall_clock`, `turn_cap`, `budget_cap` | The session reached a cap.                                                                                            |
+| `budget_exhausted`                     | Attempt 1 spent the job's dollars, or did not report its spend (counted as the whole $8); attempt 2 was not started.  |
+| `no_submit`                            | The session ended without submitting anything.                                                                        |
+| `pull_failed`, `not_on_volume`         | The inputs could not be fetched, or the job dir is not on the volume.                                                 |
+| `no_tool_key`                          | The workspace has no tool key in `~/.ops-secrets`.                                                                    |
+| `expired`                              | Two attempts were cut off (the Machine stopped or the runner died) without recording an end.                          |
+| `crash_rc<N>`                          | The session exited with code N.                                                                                       |
+| `pending_unfiled`                      | A filing still on it past the wrapper's bound, settled later: nothing was filed, and no attempt was left.             |
+| `pending_<code>`                       | A pending claim the seat refused to look at, by its code.                                                             |
+| `sent_unanswered`                      | DO NOT FINISH BY HAND. A submit was sent and no answer came back: the filing may be on the matter.                    |
+| `finisher_partial`                     | DO NOT FINISH BY HAND. A version is on the matter and the delivery is not recorded: run `drafting_job_finish_resume`. |
+| `filing_in_flight`                     | DO NOT FINISH BY HAND. The Operator holds a filing of this job (a submit or a pull was refused for it).               |
 
 Read the claims and the attempt's log on the workspace (codes and ids only):
 
@@ -78,7 +83,11 @@ fly ssh console -a ops-<slug> -u ops -C "/opt/ops/bin/ops-finisher-claim list"
 fly ssh console -a ops-<slug> -u ops -C "tail -20 /home/ops/logs/finisher-<job>-a<attempt>.log"
 ```
 
-A held claim is final: it is never tried again. Finish the job by hand
+A held claim is final: it is never tried again. For `sent_unanswered`,
+`finisher_partial` and `filing_in_flight` (the email says "Do not finish by
+hand"), check the ledger and the matter first: a hand delivery would file
+beside the Operator's; for a partial filing run `drafting_job_finish_resume`
+("A filing in flight", below). Every other reason: finish the job by hand
 ([drafting-deliver-by-smd](drafting-deliver-by-smd.md)). The finisher's job
 dir is removed when its session ends, so the inputs are not left on the
 workspace. To see what the finisher saw, a root shell on the workspace can
@@ -99,8 +108,11 @@ intent record, never from the flight.
   daemon's next tick it finishes the flight: one that sent nothing puts the job
   back exactly as it was, and one that sent files only what is missing (never
   a file twice), records the delivery and sends the one reply.
-- **`filing_pending`** (the claim ended `done`, no email). The wrapper stopped
-  waiting while the Operator was still filing. The flight finishes it.
+- **`filing_pending`** (the claim ends `pending`, no email). The wrapper stopped
+  waiting while the Operator was still checking or filing. Each tick settles
+  it: delivered ends it `done`; still on it leaves it; not filed (the reader
+  or the base stopped it) starts attempt 2 if one is left, else holds it
+  `pending_unfiled` and mails it.
 - **`finisher_unfiled`** on the job. Nothing was filed. Run the finisher again
   or finish by hand.
 - **`finisher_partial`** on the job. A new version IS on the matter; the

@@ -31,14 +31,23 @@ submit <job> <edits.json>
     round. At most two submits per job, counted here, root-side, under a
     per-job lock: a second submit while one is in flight is refused.
 
-Both refuse a job whose claim on this workspace
+settle <job>
+    Run by ops (the sudo rule names this subcommand alone for ops), for a
+    claim that ended ``pending``: asks the seat for the job's inputs (no model)
+    and prints SETTLED delivered | in_flight | unfiled | held <code>, which
+    bin/ops-finisher-claim settle turns into the claim's ending.
+
+pull and submit refuse a job whose claim on this workspace
 (/home/ops/finisher/claims/<job>.json) is not running, and a job root that is
 a link or not the mounted volume.
 
 Every submit is recorded in /var/lib/smd-finisher/<job>.json, codes only:
-{"submits": n, "accepted": bool, "pending": bool, "codes": [...], "at": epoch};
-accepted means filed, pending means the daemon was still on it past the bound. That file, not the session's words, is how bin/ops-finisher-run learns
-the ending.
+{"submits": n, "accepted": bool, "pending": bool | "sent_unanswered", "codes":
+[...], "pull_error"?: code, "at": epoch}; accepted means filed, pending true
+means the daemon was still on it past the bound, and "sent_unanswered" is
+written BEFORE each send and stays when no answer came back (the send may have
+filed). A pull the seat refused records its code as pull_error. That file, not
+the session's words, is how bin/ops-finisher-run learns the ending.
 
 The seat is reached as root over ``fly ssh console`` with the workspace's seat
 token, from /etc/smd-finisher/seat.env (root 0600, written by the entrypoint):
@@ -85,6 +94,8 @@ PENDING = ("finish_pending", "finish_underway")
 MAX_POLLS = 3
 POLL_DEADLINE_SECONDS = 1200
 POLL_PAUSE_SECONDS = float(os.environ.get("FINISHER_SEAT_POLL_PAUSE", "20")) if ROOT else 20.0
+#: The status a submit records before it sends: replaced by the answer, kept when none came.
+SENT_UNANSWERED = "sent_unanswered"
 SOCKET_ENV = "SMD_WORKSPACE_BROKER_SOCKET"
 SEAT_PYTHON = "/opt/jobs/.venv/bin/python"
 
@@ -204,12 +215,24 @@ def _fresh_dir(job: str) -> str:
     return d
 
 
+def _pull_error(job: str, code: str | None) -> None:
+    """The seat's refusal of a pull, by code, for bin/ops-finisher-run (a filing
+    in flight is not a job to finish by hand); cleared by a pull that worked."""
+    st = {k: v for k, v in _status(job).items() if k != "pull_error"}
+    if code:
+        st.update(pull_error=code, at=int(time.time()))
+    _save_status(job, st)
+
+
 def pull(job: str) -> int:
     _claim_running(job)
     resp = call_seat({"action": "drafting_job_finish_inputs", "job_id": job})
     if resp.get("ok") is not True:
+        _pull_error(job, _code(resp.get("error")) or "seat_error")
         print(f"REFUSED_BY_SEAT {resp.get('error')}")
         return 3
+    if "pull_error" in _status(job):
+        _pull_error(job, None)
     base = resp.get("base") or {}
     try:
         blob = base64.b64decode(str(base.get("docx_b64") or ""), validate=True)
@@ -391,6 +414,11 @@ def _submit(job: str, path: str) -> int:
         return 2
     assert isinstance(rows, list)
     submits = int(st.get("submits") or 0) + 1
+    # Counted BEFORE the send: a send whose answer never comes back (the seat went
+    # away mid-call, exit 3) may still have filed, so it is never "no submit" and
+    # never "finish by hand" (bin/ops-finisher-run: held sent_unanswered).
+    _save_status(job, {"submits": submits, "accepted": False, "pending": SENT_UNANSWERED,
+                       "codes": [SENT_UNANSWERED], "at": int(time.time())})
     resp = _send(job, rows, asks)
     if resp.get("ok") is not True and resp.get("error") in PENDING:
         # Past the bound, the daemon is still on it: a filing it started is finished from
@@ -430,13 +458,51 @@ def _submit(job: str, path: str) -> int:
     return 0
 
 
+#: The broker's answers to a settle's look that mean the daemon still holds the job.
+STILL_ON_IT = ("filing_in_flight", *PENDING)
+
+
+def settle(job: str) -> int:
+    """A claim left ``pending`` (a filing still on it past the bound): ask the
+    seat for the job's inputs, which costs no model, and say where it stands.
+    Delivered ends it; a filing still in flight or a finish still running leaves
+    it; a job still eligible, with no flight and no delivery, was not filed."""
+    try:
+        with open(f"{CLAIMS}/{job}.json", encoding="utf-8") as f:
+            rec = json.load(f)
+    except (OSError, ValueError):
+        raise Refused(f"no claim for {job} on this workspace") from None
+    if not isinstance(rec, dict) or rec.get("job") != job or rec.get("state") != "pending":
+        raise Refused(f"the claim for {job} is not pending")
+    lock = _lock(job)
+    try:
+        resp = call_seat({"action": "drafting_job_finish_inputs", "job_id": job})
+        err = _code(resp.get("error"))
+        st = _status(job)
+        if err == "already_delivered":
+            _save_status(job, {**st, "accepted": True, "pending": False, "codes": [err], "at": int(time.time())})
+            print("SETTLED delivered")
+        elif err in STILL_ON_IT:
+            print("SETTLED in_flight")
+        elif resp.get("ok") is True:
+            _save_status(job, {**st, "pending": False, "codes": ["pending_unfiled"], "at": int(time.time())})
+            print("SETTLED unfiled")
+        else:
+            print(f"SETTLED held {err or 'seat_error'}")
+        return 0
+    finally:
+        os.close(lock)
+
+
 def main(argv: list[str]) -> int:
     try:
         if len(argv) == 2 and argv[0] == "pull":
             return pull(_job(argv[1]))
         if len(argv) == 3 and argv[0] == "submit":
             return submit(_job(argv[1]), argv[2])
-        raise Refused("usage: finisher-seat pull <job> | submit <job> <edits.json>")
+        if len(argv) == 2 and argv[0] == "settle":
+            return settle(_job(argv[1]))
+        raise Refused("usage: finisher-seat pull <job> | submit <job> <edits.json> | settle <job>")
     except Refused as exc:
         print(f"REFUSED_HERE {exc}")
         return 2

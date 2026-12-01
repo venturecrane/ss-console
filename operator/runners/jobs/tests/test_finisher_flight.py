@@ -344,6 +344,7 @@ def test_a_planned_flight_is_handed_back_as_it_was(world: Any) -> None:
         JOB,
         {
             "key": "k0",
+            "moved": True,  # in_hand marks the flight before it moves the ledger
             "owner": flight.OWNER,
             "plan": [{"role": "draft"}],
             "report": {},
@@ -382,6 +383,7 @@ def test_the_daemons_tick_runs_the_scan(world: Any) -> None:
         JOB,
         {
             "key": "k0",
+            "moved": True,  # in_hand marks the flight before it moves the ledger
             "owner": flight.OWNER,
             "plan": [{"role": "draft"}],
             "report": {},
@@ -400,3 +402,142 @@ def test_only_the_root_verb_advances_a_partial_flight(world: Any, monkeypatch: p
     _flying(lane, seat, monkeypatch)
     out = flight.advance(lane, JOB, lambda: seat)
     assert out["error"] == flight.PARTIAL and seat.sent == ["D1"]
+
+
+# ---- two filers: the lane's claim and the finisher's flight (review 2026-11-30) ----------------
+def test_a_flight_is_refused_once_the_lane_has_claimed_the_job(world: Any) -> None:
+    """MUTATION: drop ``lane_holds`` from ``flight.write`` and a flight is written over a job
+    ``claim_next`` has moved into its job dir to run: the lane and the finisher both file."""
+    lane, _seat = world
+    lane.states[JOB].update(state="submitted", claimed=True)  # what claim_next writes
+    with pytest.raises(flight.Queued, match="lane holds"):
+        flight.write(lane, JOB, {"key": "k", "owner": flight.OWNER, "plan": []})
+    assert flight.read(lane, JOB) is None
+
+
+def test_a_lane_with_no_daemon_state_reader_is_read_from_its_job_dir(tmp_path: Any) -> None:
+    """The reviewer's probe: an envelope claimed into the job dir, no ended daemon state.
+    MUTATION: treat a missing daemon state as ended and the flight is written."""
+
+    class Bare:
+        queue = tmp_path / "queue"
+        jobs = tmp_path / "jobs"
+
+        def job_dir(self, j: str) -> Any:
+            return self.jobs / j
+
+    d = Bare()
+    d.queue.mkdir()
+    d.job_dir(JOB).mkdir(parents=True)
+    (d.job_dir(JOB) / "envelope.json").write_text("{}")
+    with pytest.raises(flight.Queued):
+        flight.write(d, JOB, {"key": "k", "owner": flight.OWNER, "plan": []})
+    (d.job_dir(JOB) / "daemon.json").write_text(json.dumps({"state": "failed"}))
+    flight.write(d, JOB, {"key": "k", "owner": flight.OWNER, "plan": []})
+    assert flight.read(d, JOB) is not None
+
+
+def test_an_envelope_newer_than_the_jobs_end_is_the_lanes(world: Any) -> None:
+    """MUTATION: drop the envelope-age test and a re-claimed envelope whose state write was lost
+    reads as an ended job."""
+    lane, _seat = world
+    lane.states[JOB].update(finished_at=10.0)  # the epoch's first seconds: the envelope is newer
+    with pytest.raises(flight.Queued, match="claimed again"):
+        flight.write(lane, JOB, {"key": "k", "owner": flight.OWNER, "plan": []})
+
+
+def test_a_resume_claimed_while_the_finisher_plans_is_never_filed(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The interleaving: the checks pass, ``_plan`` downloads, and meanwhile the daemon's main
+    thread takes a resume and claims it (the envelope moves into the job dir, no queue file is
+    left). MUTATION: drop ``lane_holds`` from ``flight.write`` and both file."""
+    lane, seat = world
+    finish.inputs(lane, JOB, **tf._kw(seat))
+    real = filing._plan
+
+    def plan_while_the_lane_resumes(*a: Any, **k: Any) -> Any:
+        out = real(*a, **k)
+        (lane.queue / f".resume-{JOB}.json").write_text(json.dumps({"job_id": JOB, "reason": "by hand"}))
+        assert resume.take_requests(lane) == [JOB]
+        (lane.queue / f"{JOB}.json").replace(lane.job_dir(JOB) / "envelope.json")  # claim_next
+        lane._write_state(JOB, claimed=True, state="submitted")
+        return out
+
+    monkeypatch.setattr(filing, "_plan", plan_while_the_lane_resumes)
+    got = tf._fin(lane, seat)
+    assert got["error"] == "queued_meanwhile", got
+    assert seat.sent == [] and lane.broker.records == [] and flight.read(lane, JOB) is None
+
+
+def test_the_checks_run_again_under_the_flights_lock(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """MUTATION: drop ``check`` from ``flight.write`` and a twin that went live while ``_plan``
+    downloaded is filed beside."""
+    lane, seat = world
+    finish.inputs(lane, JOB, **tf._kw(seat))
+    real = filing._checked
+    calls = {"n": 0}
+
+    def twin_on_the_second_look(*a: Any, **k: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise finish.Stop("not_eligible", "job 01JOBTWIN is live for the same request email")
+        return real(*a, **k)
+
+    monkeypatch.setattr(filing, "_checked", twin_on_the_second_look)
+    with pytest.raises(finish.Stop):
+        tf._fin(lane, seat)
+    assert calls["n"] == 2 and seat.sent == [] and lane.broker.records == [] and flight.read(lane, JOB) is None
+
+
+def test_fail_and_restore_touch_only_a_row_the_flight_moved(world: Any) -> None:
+    """MUTATION: drop ``_ours`` from ``flight.fail`` / ``flight.restore`` and they stamp the lane's
+    own running row ``finisher_unfiled`` or hand it back to its old state."""
+    lane, _seat = world
+    flight.write(lane, JOB, {"key": "k1", "owner": flight.OWNER, "plan": [], "prior": {"state": "failed"}})
+    lane.broker.row.update(state="running", reason=None)  # a running row the flight never moved
+    flight.fail(lane, JOB, flight.UNFILED, "nothing was filed", "k1")
+    flight.restore(lane, JOB, {"state": "failed", "reason": "x: y"}, "k1")
+    assert lane.broker.records == [] and lane.broker.row["state"] == "running"
+    flight.in_hand(lane, JOB, "k1")  # marks the flight moved (the row is already running)
+    flight.fail(lane, JOB, flight.UNFILED, "nothing was filed", "another-key")
+    assert lane.broker.records == []
+    flight.fail(lane, JOB, flight.UNFILED, "nothing was filed", "k1")
+    assert [s for s, _f in lane.broker.records] == ["failed"]
+
+
+def test_claim_next_sets_aside_an_envelope_while_a_flight_stands(tmp_path: Any) -> None:
+    """MUTATION: drop the flight guard from ``Daemon.claim_next`` and the lane runs a job the
+    finisher is filing: a second version and a second reply."""
+    import test_drafting_lane as drafting_t
+
+    from jobs import smd_stop
+
+    dl, client = drafting_t._lane(tmp_path)
+    jid = drafting_t._submit(dl, client)
+    p = flight.path(dl, jid)
+    p.parent.mkdir(parents=True)
+    p.write_text(json.dumps({"key": "k", "owner": flight.OWNER, "plan": []}))
+    assert dl.claim_next() is None
+    assert not (dl.queue / f"{jid}.json").exists() and (dl.queue / smd_stop.ENDED_DIR / f"{jid}.json").exists()
+    assert dl._daemon_state(jid).get("state") != "submitted"
+    p.unlink()
+    drafting_t._submit(dl, client, "01DRAFTJ0B000000000000000B")
+    assert dl.claim_next() == "01DRAFTJ0B000000000000000B"  # a job with no flight is claimed
+
+
+def test_a_job_reads_at_most_its_rounds_of_distinct_submissions(world: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """MUTATION: drop ``_round`` from ``serve.answer`` and a caller that varies its rows pays the
+    reader without bound; count a repeat as a new round and the wrapper's re-ask is refused."""
+    lane, seat = world
+    finish.inputs(lane, JOB, **tf._kw(seat))
+    ran: list[Any] = []
+
+    def counted(d: Any, job_id: str, edits: Any, **k: Any) -> dict[str, Any]:
+        ran.append(edits)
+        return {"ok": False, "error": "reader_failed", "message": "invented"}  # never kept
+
+    monkeypatch.setattr(serve.finish_mod, "finish", counted)
+    ask = lambda n: serve.answer(lane, {"op": "finish", "job_id": JOB, "edits": [{"ask": 1, "none": f"r{n}"}]})  # noqa: E731
+    assert ask(1)["error"] == "reader_failed" and ask(1)["error"] == "reader_failed"  # a repeat is no new round
+    assert ask(2)["error"] == "reader_failed"
+    third = ask(3)
+    assert third["error"] == "rounds_spent" and len(ran) == 3, third

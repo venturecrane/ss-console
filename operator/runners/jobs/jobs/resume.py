@@ -112,7 +112,7 @@ def take_requests(d: Any) -> list[str]:
             if run_record.on(d):
                 _record_refused(d, job_id, req)
             continue
-        with _guard(d, job_id) as flying:
+        with flight_guard(d, job_id) as flying:
             if flying is not None:
                 # The finisher is filing this job (drafting/finisher/flight.py): a run
                 # now would file a second version and send a second reply. The
@@ -127,9 +127,10 @@ def take_requests(d: Any) -> list[str]:
     return resumed
 
 
-def _guard(d: Any, job_id: str) -> Any:
+def flight_guard(d: Any, job_id: str) -> Any:
     """The lane's flight guard (a lane with no finisher has none): the re-queue
-    runs inside it, so no flight can be written between this check and it."""
+    here, and ``Daemon.claim_next``'s claim, run inside it, so no flight can be
+    written between their check and their write."""
     guard = getattr(d, "flight_guard", None)
     return guard(job_id) if guard is not None else contextlib.nullcontext(None)
 

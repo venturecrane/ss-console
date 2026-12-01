@@ -18,6 +18,8 @@ the canonical rows, computed on both sides; the kept answer's key adds the
 sha256 of the base ``inputs`` handed out (``finish.work_key``), so rows against
 a newer base are asked afresh. ``base_changed`` and ``filed: false`` are never
 kept: the first may pass on the newest base; the second is the flight's to finish.
+A job reads at most ``MAX_ROUNDS`` distinct submissions (``rounds.json`` in its
+finisher dir): the reader is paid per read, and the bound holds whatever asks.
 
 THE SCAN. Each ``take`` also advances, at most once a minute, every filing in
 flight (``flight.py``) that no thread here holds: a crash or a restart
@@ -83,6 +85,9 @@ def answer(d: Any, req: dict[str, Any], **kw: Any) -> dict[str, Any]:
             return json.loads(_kept(d, job_id, key).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
+        spent = _round(d, job_id, key)
+        if spent is not None:
+            return spent
         out = finish_mod.finish(d, job_id, edits, asks=asks, **kw)
         if keepable(out):
             p = _kept(d, job_id, key)
@@ -94,6 +99,35 @@ def answer(d: Any, req: dict[str, Any], **kw: Any) -> dict[str, Any]:
     except Exception as exc:  # the agent hears that it failed, never that it landed
         logger.exception("the finisher's %s for job %s failed", req.get("op"), job_id)
         return {"ok": False, "error": "finisher_error", "message": type(exc).__name__}
+
+
+#: Distinct submissions a job may have read (the reader is paid per read): the
+#: wrapper's own cap, ``finisher-seat`` MAX_SUBMITS. A repeat of a key already
+#: counted is not a new round.
+MAX_ROUNDS = 2
+ROUNDS = "rounds.json"
+
+
+def _round(d: Any, job_id: str, key: str) -> dict[str, Any] | None:
+    """Count ``key`` as one of the job's rounds, or the refusal when they are spent."""
+    p = d.job_dir(job_id) / finish_mod.DIR / ROUNDS
+    try:
+        keys = json.loads(p.read_text(encoding="utf-8"))
+        keys = [str(k) for k in keys] if isinstance(keys, list) else []
+    except FileNotFoundError:
+        keys = []
+    except (OSError, ValueError):
+        keys = [""] * MAX_ROUNDS  # a count that cannot be read is spent: never an unbounded reader
+    if key in keys:
+        return None
+    if len(keys) >= MAX_ROUNDS:
+        msg = f"job {job_id} has had its {MAX_ROUNDS} submissions read; nothing was filed"
+        return {"ok": False, "error": "rounds_spent", "message": msg}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".tmp-{ROUNDS}")
+    tmp.write_text(json.dumps([*keys, key]), encoding="utf-8")
+    tmp.replace(p)
+    return None
 
 
 #: The keyword arguments ``inputs`` takes (``finish`` takes the rest too).

@@ -11,7 +11,9 @@ THE ORDER, each the lane's own:
    paragraph added or removed, the filed notes beneath;
 3. the FLIGHT (``flight.json``: the plan, each file's bytes, sha and base, the
    report, the ledger state and reason before), written atomically under the
-   lock a resume takes, and refused when the job is queued to run again;
+   lock a resume and the daemon's claim take, and refused when the job is
+   queued to run again or the lane has claimed it (``flight.lane_holds``);
+   step 1's checks run again under that lock (``_plan`` downloads meanwhile);
 4. the ledger moved to ``running`` (held -> failed -> running, or failed ->
    running): a hand tool that reads the ledger sees a job in hand;
 5. the queue checked again right before the filing: a resume asked meanwhile
@@ -150,20 +152,25 @@ def file_and_record(
         "prior": {"state": row.get("state"), "reason": row.get("reason")},
     }
     try:
-        flight.write(d, job_id, rec)
-    except flight.Queued:
-        return _queued_answer(job_id)
-    flight.in_hand(d, job_id)
+        # The checks run again under the flight's lock, with the queue and the lane's
+        # claim: ``_plan`` downloads, and a resume claimed meanwhile is the lane's job.
+        flight.write(d, job_id, rec, check=lambda: _checked(d, job_id, d.broker.status(job_id) or {}))
+    except flight.Queued as exc:
+        return _queued_answer(job_id, str(exc))
+    try:
+        flight.in_hand(d, job_id, rec["key"])
+    except flight.Queued as exc:
+        return _queued_answer(job_id, str(exc))
     if flight.queued(d, job_id):  # a resume asked before anything was sent: the job goes back as it was
-        flight.restore(d, job_id, rec["prior"])
+        flight.restore(d, job_id, rec["prior"], rec["key"])
         flight.remove(d, job_id)
         return _queued_answer(job_id)
     return flight.complete(d, job_id, rec, seat)
 
 
-def _queued_answer(job_id: str) -> dict[str, Any]:
-    msg = f"job {job_id} was queued to run again while the finisher held it; nothing was filed"
-    return {"ok": False, "error": "queued_meanwhile", "message": msg}
+def _queued_answer(job_id: str, why: str = "") -> dict[str, Any]:
+    msg = f"job {job_id} was queued or claimed to run again while the finisher held it; nothing was filed"
+    return {"ok": False, "error": "queued_meanwhile", "message": f"{msg} ({why})" if why else msg}
 
 
 def file_plan(seat: Any, env: dict[str, Any], plan: list[dict[str, Any]], work: Path) -> list[dict[str, Any]]:

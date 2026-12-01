@@ -16,15 +16,30 @@
 # a higher one.
 #
 # --canary: prove, as this user, the walls ops-selftest checks (bin/ops-selftest).
+#
+# Claude's own config dir (CLAUDE_CONFIG_DIR: its user settings, its state and
+# the transcript, which holds the matter text it read) is a SIBLING of the job
+# dir, /home/finisher/jobs/.config-<job>: on the volume, removed with the job
+# dir, and outside the Write/Edit scope, with Write and Edit on it and on any
+# .claude/ path denied (here and in finisher/settings.json), so the session
+# cannot write the settings it runs under (review, 2026-11-30).
+#
+# Test seam (tests/ops-finisher.test.ts): FINISHER_SESSION_ROOT prefixes every
+# path and puts $ROOT/bin first on PATH; with it, FINISHER_SESSION_NO_MOUNT=1
+# skips the mount test and the user test. sudo's environment reset keeps both
+# out of a session ops starts; run directly, the script has only its caller's
+# own rights.
 set -uo pipefail
-export HOME=/home/finisher
-export PATH=/usr/local/bin:/usr/bin:/bin
+R="${FINISHER_SESSION_ROOT:-}"
+export HOME="$R/home/finisher"
+export PATH="${R:+$R/bin:}/usr/local/bin:/usr/bin:/bin"
 export DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
-JOBS=/home/finisher/jobs
+JOBS="$R/home/finisher/jobs"
 SEAT=/opt/ops/bin/finisher-seat
 WALL=2700 TURNS=60 BUDGET=8
-CLAUDE=/usr/local/bin/claude
-FIN=/opt/ops/finisher
+CLAUDE="$R/usr/local/bin/claude"
+FIN="$R/opt/ops/finisher"
+seamed() { [ -n "$R" ] && [ "${FINISHER_SESSION_NO_MOUNT:-}" = 1 ]; }
 
 canary() {
   local rc=0
@@ -60,26 +75,29 @@ if [ -n "${2:-}" ]; then
     || { echo "budget is a dollar figure above 0 and at most $BUDGET" >&2; exit 2; }
   BUDGET="$2"
 fi
-[ "$(id -un)" = finisher ] || { echo "finisher-session runs as finisher only" >&2; exit 2; }
+seamed || [ "$(id -un)" = finisher ] || { echo "finisher-session runs as finisher only" >&2; exit 2; }
 # Client documents land only on the encrypted volume: no bind mount, no run.
-mountpoint -q "$JOBS" || finish 0 not_on_volume
+seamed || mountpoint -q "$JOBS" || finish 0 not_on_volume
 dir="$JOBS/$job"
-trap 'rm -rf "$dir"' EXIT
+conf="$JOBS/.config-$job"
+trap 'rm -rf "$dir" "$conf"' EXIT
 sudo -n "$SEAT" pull "$job" >/dev/null 2>&1 || finish 0 pull_failed
 [ -d "$dir" ] && [ ! -L "$dir" ] || finish 0 pull_failed
 cd "$dir" || finish 0 pull_failed
-# Claude's own state (the transcript holds the matter text it read) lives in the
-# job dir too, so it is on the volume and goes with the dir.
-export CLAUDE_CONFIG_DIR="$dir/.claude"
+# Claude's own state lives beside the job dir, never in it: on the volume, gone
+# with the job, and outside every path the session may write.
+rm -rf "$conf" && mkdir -m 0700 "$conf" || finish 0 pull_failed
+export CLAUDE_CONFIG_DIR="$conf"
 
 brief=$(sed "s/{{JOB}}/$job/g" "$FIN/BRIEF.md")
 timeout --kill-after=30 "$WALL" "$CLAUDE" -p "$brief" \
   --settings "$FIN/settings.json" \
   --permission-mode default \
   --max-turns "$TURNS" --max-budget-usd "$BUDGET" \
-  --allowedTools "Read(//home/finisher/jobs/$job/**)" "Write(//home/finisher/jobs/$job/**)" \
-    "Edit(//home/finisher/jobs/$job/**)" "Grep" "Glob" \
+  --allowedTools "Read(/$dir/**)" "Write(/$dir/**)" "Edit(/$dir/**)" \
+    "Grep(/$dir/**)" "Glob(/$dir/**)" \
     "Bash(sudo -n /opt/ops/bin/finisher-seat submit $job:*)" \
+  --disallowedTools "Write(/$conf/**)" "Edit(/$conf/**)" "Write(/$dir/.claude/**)" "Edit(/$dir/.claude/**)" \
   --output-format json > "$dir/session.log" 2>&1
 rc=$?
 # The CLI's own figure for what the session spent (its JSON result line).

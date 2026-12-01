@@ -72,7 +72,7 @@ DIR = "finisher"
 MAX_SOURCE_CHARS = 3_000_000
 LEDGER_STATES = ("held", "failed")
 #: The daemon states of a job that has ended (``deliver_by_smd.ENDED_DAEMON`` and a hold's own).
-ENDED_DAEMON = frozenset({"failed", "held", "stopped_by_smd"})
+ENDED_DAEMON = flight.ENDED_DAEMON
 REPLY_KIND = "drafting_job"
 
 

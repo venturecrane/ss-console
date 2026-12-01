@@ -10,9 +10,19 @@
 #                        older than the wall clock plus a grace is expired: it
 #                        is taken again as attempt 2, or after attempt 2 it ends
 #                        held, "expired". Prints one line: STARTED, SKIP, BUSY,
-#                        DONE, HELD or ENDED.
-#   end <job> <attempt> done|held <reason>
+#                        DONE, HELD, PENDING or ENDED. A `retry` claim starts its
+#                        next attempt at once.
+#   end <job> <attempt> done|held|pending <reason>
 #                        record how an attempt ended (bin/ops-finisher-run).
+#                        `pending`: a filing was still on it past the wrapper's
+#                        bound; it never expires, only `settle` ends it.
+#   settle               for each pending claim, ask root's wrapper where the
+#                        job stands (`sudo -n finisher-seat settle <job>`, no
+#                        model): delivered -> done "accepted_after_pending"; a
+#                        filing or finish still on it -> left pending; not filed
+#                        -> `retry` when an attempt is left (the next tick starts
+#                        it), else held "pending_unfiled"; refused by the seat ->
+#                        held "pending_<code>". Prints one line per claim.
 #   report               "HELD <job> <kind> <attempt> <reason>" for each held
 #                        claim not yet acknowledged (bin/ops-finisher-tick mails
 #                        each one, then acks it).
@@ -27,7 +37,8 @@
 #
 # Settings (environment): OPS_FINISHER_DISK_FLOOR_MB (default 4096),
 # OPS_FINISHER_WALL_SECONDS (default 2700, the session's wall clock; a claim
-# expires GRACE, 2190 s, after it). Test seams: OPS_FINISHER_NOW (epoch seconds),
+# expires GRACE, 2190 s, after it). Test seams: OPS_FINISHER_SETTLE (the
+# command run in place of `sudo -n finisher-seat settle`), OPS_FINISHER_NOW (epoch seconds),
 # OPS_FINISHER_FREE_MB (free space), OPS_FINISHER_LAUNCH (the command run in
 # place of the detached `ops-job ops-finisher-run <job> <attempt>`).
 set -uo pipefail
@@ -84,8 +95,12 @@ cmd_start() {
     case "$state" in
       done) echo "DONE $job"; return 0 ;;
       held) echo "HELD $job $(field "$job" reason)"; return 0 ;;
+      # A filing still on it: only `settle` ends this claim, never an expiry.
+      pending) echo "PENDING $job"; return 0 ;;
     esac
-    if [ $((now - ${started:-0})) -le $((WALL + GRACE)) ]; then
+    if [ "$state" = retry ]; then
+      : # `settle` found the pending filing did not land: the next attempt starts now
+    elif [ $((now - ${started:-0})) -le $((WALL + GRACE)) ]; then
       echo "BUSY $job attempt $attempt"; return 0
     fi
     if [ "${attempt:-0}" -ge "$MAX_ATTEMPTS" ]; then
@@ -116,10 +131,10 @@ cmd_start() {
 }
 
 cmd_end() {
-  [ $# -eq 4 ] || die "usage: ops-finisher-claim end <job> <attempt> done|held <reason>"
+  [ $# -eq 4 ] || die "usage: ops-finisher-claim end <job> <attempt> done|held|pending <reason>"
   local job="$1" attempt="$2" ending="$3" reason="$4"
   job_ok "$job"
-  [[ "$ending" =~ ^(done|held)$ ]] || die "ending is done or held"
+  [[ "$ending" =~ ^(done|held|pending)$ ]] || die "ending is done, held or pending"
   [[ "$reason" =~ ^[a-z0-9_.:,-]{1,200}$ ]] || die "reason is a code"
   [ -f "$(rec "$job")" ] || die "no claim for $job"
   # Only the attempt that still holds the claim may end it.
@@ -155,12 +170,45 @@ cmd_list() {
   done
 }
 
+cmd_settle() {
+  local f job attempt out word code
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    [ "$(jq -r '.state // empty' "$f" 2>/dev/null)" = pending ] || continue
+    job=$(jq -r '.job // empty' "$f"); attempt=$(jq -r '.attempt // 0' "$f")
+    [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
+    out=$(${OPS_FINISHER_SETTLE:-sudo -n /opt/ops/bin/finisher-seat settle} "$job" 2>/dev/null | grep '^SETTLED ' | tail -1)
+    read -r _ word code <<<"$out"
+    case "$word" in
+      delivered)
+        write "$job" '.state = "done" | .reason = "accepted_after_pending" | .ended_at = $t' --argjson t "$now"
+        echo "SETTLED $job done accepted_after_pending" ;;
+      in_flight) echo "SETTLED $job pending" ;;
+      unfiled)
+        if [ "${attempt:-0}" -lt "$MAX_ATTEMPTS" ]; then
+          write "$job" '.state = "retry" | .reason = "pending_unfiled" | .ended_at = $t' --argjson t "$now"
+          echo "SETTLED $job retry pending_unfiled"
+        else
+          write "$job" '.state = "held" | .reason = "pending_unfiled" | .ended_at = $t | .reported = false' --argjson t "$now"
+          echo "SETTLED $job held pending_unfiled"
+        fi ;;
+      held)
+        code=$(printf '%s' "$code" | tr -cd 'a-z0-9_' | cut -c1-60)
+        write "$job" '.state = "held" | .reason = $r | .ended_at = $t | .reported = false' \
+          --arg r "pending_${code:-seat_error}" --argjson t "$now"
+        echo "SETTLED $job held pending_${code:-seat_error}" ;;
+      *) echo "SETTLED $job pending (the seat did not answer)" ;;
+    esac
+  done
+}
+
 sub="${1:-}"; shift || true
 case "$sub" in
   start) cmd_start "$@" ;;
   end) cmd_end "$@" ;;
+  settle) cmd_settle ;;
   report) cmd_report ;;
   ack) cmd_ack "$@" ;;
   list) cmd_list ;;
-  *) die "usage: ops-finisher-claim start|end|report|ack|list" ;;
+  *) die "usage: ops-finisher-claim start|end|settle|report|ack|list" ;;
 esac
