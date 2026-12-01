@@ -30,8 +30,6 @@ from typing import Any
 
 AUDIT_TYPE = "DRAFTING_JOB_PROGRESS"
 NOTE_FIELDS = frozenset({"stage", "progress", "expected_finish", "stage_seconds"})
-#: What an ending record may carry onto the row.
-KEPT_FIELDS = ("expected_finish", "stage_seconds")
 _STAGE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,59}$")
 _PROGRESS_RE = re.compile(r"^\d{1,7}/\d{1,7}$")
 _FINISH_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$")

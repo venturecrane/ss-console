@@ -110,11 +110,11 @@ CREATE_ATTEMPTS_SQL = (
 OWED_COLUMNS = ("id", "created_at", "kind", "request_ref", "document_class", "matter_number", "refusal_code", "detail")
 
 _OPEN_SQL_NO_JOBS = (
-    "SELECT id, created_at, kind, request_ref, document_class, matter_number, refusal_code, detail "
+    f"SELECT {', '.join(OWED_COLUMNS)} "  # noqa: S608 - a fixed tuple of column names
     "FROM smd_owed WHERE closed_at IS NULL ORDER BY created_at"
 )
 _OPEN_SQL = (
-    "SELECT id, created_at, kind, request_ref, document_class, matter_number, refusal_code, detail "
+    f"SELECT {', '.join(OWED_COLUMNS)} "  # noqa: S608 - a fixed tuple of column names
     "FROM smd_owed WHERE closed_at IS NULL "
     "AND id NOT IN (SELECT id FROM drafting_jobs WHERE state='delivered') ORDER BY created_at"
 )
