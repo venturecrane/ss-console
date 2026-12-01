@@ -240,15 +240,17 @@ def _pull_error(job: str, code: str | None) -> None:
 def pull(job: str) -> int:
     _claim_running(job)
     resp = call_seat({"action": "drafting_job_finish_inputs", "job_id": job})
-    if resp.get("ok") is not True:
-        _pull_error(job, _code(resp.get("error")) or "seat_error")
-        print(f"REFUSED_BY_SEAT {resp.get('error')}")
-        return 3
-    if resp.get("outcome") == HANDED_BACK:  # handed back already: the Operator's lane files and replies
+    # Handed back already (the kept answer, or the error of a record that cannot be
+    # read): done like a submit's, never a pull failure; the Operator's lane files.
+    if resp.get("outcome") == HANDED_BACK or _code(resp.get("error")) == HANDED_BACK:
         st = {k: v for k, v in _status(job).items() if k != "pull_error"}
         _save_status(job, {**st, "accepted": True, "pending": False, "codes": [HANDED_BACK], "at": int(time.time())})
         print("ACCEPTED (handed back to the Operator already, which files and replies); stop here")
         return 0
+    if resp.get("ok") is not True:
+        _pull_error(job, _code(resp.get("error")) or "seat_error")
+        print(f"REFUSED_BY_SEAT {resp.get('error')}")
+        return 3
     if "pull_error" in _status(job):
         _pull_error(job, None)
     base = resp.get("base") or {}

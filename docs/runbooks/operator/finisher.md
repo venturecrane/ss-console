@@ -123,11 +123,43 @@ words it leaves out); the run lists them in the attorney notes.
 
 Once the record is written, every later ask about the job (a re-pull, a
 re-submit, the tick's settle) gets the same answer, handed back, whatever the
-job is doing since: running, delivered, or stopped again. The claim ends
-`done` and nobody is mailed.
+job is doing since: running, delivered, or stopped again. The broker passes
+every such ask to the seat's runner, which judges the job's state. The claim
+ends `done` and nobody is mailed.
+
+The attorney notes say "Yes" only for an item the code checked as made. An
+item the code cannot decide is listed to be read against the request, and an
+ask the session declared needs no change (or left untouched) is "No", left as
+filed, with the reason it gave.
+
+**Release order.** smd-ops (the ops scripts, `ops-finisher-tick`,
+`ops-finisher-claim`, `finisher-seat` on each workspace) takes this change
+BEFORE any client seat does. An older settle reads the seat's new `handed_back`
+answer as nothing filed and mails a held claim.
 
 - **The seat restarted mid-hand-back.** Nothing to do: the next ask about the
-  job writes the marker if it is missing and gives the same answer.
+  job writes the marker if it is missing and gives the same answer. The first
+  write clears the run's edit stage, so a run anyone starts on a hand-back cut
+  short edits afresh from the pinned base, and a run on stage marks with no
+  record files nothing (`revise_unchecked`). The same rows asked again reuse
+  the reader's verdict kept in `<job dir>/finisher/<key>/reader.json`: one
+  reading is paid once.
+- **The filed draft does not read back** (`revise_base_unproven` at the pull).
+  The Operator's own base proof ran on the file before it was handed out, and
+  nothing was kept. The claim holds on the pull; finish it by hand.
+- **The rendered brief is not what was checked** (`revise_unchecked`, "the
+  rendered brief is not the text the finisher's checks read"). The run renders
+  the handed-back text and compares it with the text the code and the reader
+  checked (its sha256 is in the record); a render that changed it (a
+  settlement figure reserved for the attorney, say) files nothing. Finish it
+  by hand.
+- **`handoff_mismatch`** (the resumed run reads the form-set decision otherwise
+  than the finisher took it). Nothing was filed. Do not resume it: a resume
+  walks the same handed-back edit and fails the same way. Finish it by hand.
+- **`finisher_partial`, `finisher_unfiled`** on a job's ledger row are left by
+  the finisher that filed (before 2026-12-01). `drafting_job_resume` refuses a
+  job with either reason, and the triage gives each its own line: read the
+  matter and finish or record it by hand.
 - **`filing_pending`** (the claim ends `pending`, no email). The wrapper stopped
   waiting while the Operator was still checking. Each tick settles it: handed
   back or delivered ends it `done`; still on it leaves it; not handed back

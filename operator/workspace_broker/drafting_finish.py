@@ -3,7 +3,7 @@ the finisher (2026-11-30; the root daemon's half, and why the act exists, are in
 ``runners/jobs/jobs/drafting/finisher/finish.py``).
 
 Root only: the ops workspace's wrapper calls the seat's socket as uid 0. Both
-verbs check what the broker can (the job, its state), then ask the root daemon,
+verbs check what the broker can (the job exists), then ask the root daemon,
 the only process that can read a job dir and the matter, by a marker in the
 drafting queue (``.finish-<job>-<key>.json``), and wait for its answer
 (``.finished-<job>-<key>.json``): the ``drafting_additions`` split, for the
@@ -22,8 +22,9 @@ The gate and the hand-back are the daemon's; the filing and the reply are the
 lane's own stages (2026-12-01: the finisher files nothing). A finish answers
 once per (job, edits); a wait that ends before the daemon answers says
 ``finish_pending`` and the same call made again gets the daemon's kept answer.
-A delivered job's finish still reaches the daemon, which gives the kept answer
-of the call that handed it back, or ``already_delivered``.
+Every state reaches the daemon (2026-12-01): a job handed back answers its kept
+answer whatever its ledger says now (running, delivered, held again), so an ops
+settle never reads a job the lane has as not eligible; the daemon refuses the rest.
 
 No audit row of its own: the lane's own records (DELIVERY_PROVEN with review
 ``handoff_check``, DRAFTING_JOB_DELIVERED) record the delivery.
@@ -47,11 +48,26 @@ ANSWER_PREFIX = ".finished-"
 INPUTS_WAIT_SECONDS = 180.0
 FINISH_WAIT_SECONDS = 540.0
 POLL_SECONDS = 0.25
-#: A finish reaches the daemon from these; a delivered job's reaches it only for a kept answer.
-FINISHABLE = ("held", "failed", "delivered")
-INPUTS_FROM = ("held", "failed")
 MAX_EDITS = 400
 MAX_ASKS = 200
+
+
+#: LEGACY reason codes of the finisher that filed (removed 2026-12-01). A job whose ledger row
+#: carries one may have a version on the matter that is not recorded; the lane run again would file
+#: a second one and send a second reply. Remove ``refuse_partial`` and this tuple when no seat's
+#: ledger holds a job with either reason (probe each seat's drafting ledger for the two prefixes).
+LEGACY_REASONS = ("finisher_partial", "finisher_unfiled")
+
+
+def refuse_partial(job_id: str, row: dict[str, Any]) -> None:
+    """``drafting_job_resume``'s refusal of a job the old finisher left (``LEGACY_REASONS``):
+    finished by hand, never by the lane."""
+    reason = str(row.get("reason") or "")
+    if any(reason.startswith(f"{code}:") for code in LEGACY_REASONS):
+        raise ValueError(
+            f"job {job_id} was left by the old finisher ({reason.split(':', 1)[0]}); a version may be on the "
+            "matter unrecorded: read the matter and finish or record it by hand, never drafting_job_resume"
+        )
 
 
 def key_of(job_id: str, edits: Any, asks: Any = None) -> str:
@@ -90,22 +106,21 @@ def ask_daemon(queue: Path, job_id: str, key: str, marker: dict[str, Any], wait:
         time.sleep(POLL_SECONDS)
 
 
-def _job(db: DraftingLedger, request: dict[str, Any], states: tuple[str, ...]) -> tuple[str, dict[str, Any] | None]:
+def _job(db: DraftingLedger, request: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
+    """The job, if the ledger has it. Its state is the daemon's to judge, in
+    every state: a job handed back answers its kept answer while the lane
+    runs it, after it delivers and after it holds it again (``handback.kept``),
+    and ``finish._row`` refuses every other job not held or failed."""
     job_id = str(request.get("job_id") or "").strip()
     if not job_id:
         return job_id, _err("bad_request", "job_id is required")
-    row = db.read(job_id)
-    if row is None:
+    if db.read(job_id) is None:
         return job_id, _err("no_such_job", f"there is no drafting job {job_id}")
-    if row["state"] not in states:
-        if row["state"] == "delivered":
-            return job_id, _err("already_delivered", f"job {job_id} is already delivered; nothing was filed")
-        return job_id, _err("not_eligible", f"job {job_id} is {row['state']}; only a held or failed job is finished")
     return job_id, None
 
 
 def inputs(db: DraftingLedger, request: dict[str, Any], *, wait: float = INPUTS_WAIT_SECONDS) -> dict[str, Any]:
-    job_id, bad = _job(db, request, INPUTS_FROM)
+    job_id, bad = _job(db, request)
     if bad is not None:
         return bad
     key = hashlib.sha256(f"{job_id}\ninputs\n{time.time_ns()}".encode("utf-8")).hexdigest()[:32]
@@ -114,7 +129,7 @@ def inputs(db: DraftingLedger, request: dict[str, Any], *, wait: float = INPUTS_
 
 
 def finish(db: DraftingLedger, request: dict[str, Any], *, wait: float = FINISH_WAIT_SECONDS) -> dict[str, Any]:
-    job_id, bad = _job(db, request, FINISHABLE)
+    job_id, bad = _job(db, request)
     if bad is not None:
         return bad
     edits = request.get("edits")
@@ -163,4 +178,6 @@ __all__ = [
     "finish",
     "inputs",
     "key_of",
+    "LEGACY_REASONS",
+    "refuse_partial",
 ]

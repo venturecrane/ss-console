@@ -89,8 +89,8 @@
     "ok": false
   },
   "drafting_job_finish | root | known job": {
-    "error": "not_eligible",
-    "message": "job 01KTJ0BX000000000000000001 is submitted; only a held or failed job is finished",
+    "error": "bad_request",
+    "message": "edits is a list of 1 to 400 rows",
     "ok": false
   },
   "drafting_job_finish_inputs | gateway | empty": {
@@ -109,8 +109,8 @@
     "ok": false
   },
   "drafting_job_finish_inputs | root | known job": {
-    "error": "not_eligible",
-    "message": "job 01KTJ0BX000000000000000001 is submitted; only a held or failed job is finished",
+    "error": "inputs_pending",
+    "message": "the daemon did not answer in time; call again",
     "ok": false
   },
   "drafting_job_record | gateway | empty": {

@@ -15,6 +15,7 @@ HOW = {
     "code": "measured in the revised brief",
     "reading": "read against your request",
     "not checked": "not checked",
+    "declared": "left as filed, for the reason given below",
 }
 
 
@@ -29,8 +30,7 @@ ACROSS = (
 #: lane (``finisher/handback.py``): what its gate checked (``finisher/accept.py``).
 HANDOFF_ACROSS = (
     "Every part of the brief no edit named is unchanged, word for word.",
-    "Every figure, date, name or quotation the revision adds is in your email, the filed brief or a document "
-    "in the matter file, word for word.",
+    "Each new value is listed below with where else it appears.",
 )
 
 

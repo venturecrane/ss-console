@@ -134,21 +134,20 @@ def test_inputs_and_finish_reach_the_daemon(seat: Any, daemon: list[dict[str, An
     assert daemon[1]["edits"] == ROWS and daemon[1]["key"] == drafting_finish.key_of(job_id, ROWS)
 
 
-@pytest.mark.parametrize(
-    "end,action,error",
-    [
-        ("submitted", "drafting_job_finish_inputs", "not_eligible"),
-        ("submitted", "drafting_job_finish", "not_eligible"),
-        ("delivered", "drafting_job_finish_inputs", "already_delivered"),
-    ],
-)
-def test_the_wrong_state_is_refused_before_the_daemon(
-    seat: Any, daemon: list[dict[str, Any]], end: str, action: str, error: str
+@pytest.mark.parametrize("end", ["submitted", "running", "delivered"])
+@pytest.mark.parametrize("action", ["drafting_job_finish_inputs", "drafting_job_finish"])
+def test_every_state_reaches_the_daemon_which_judges_it(
+    seat: Any, daemon: list[dict[str, Any]], end: str, action: str
 ) -> None:
+    """A job handed back is running, queued or delivered when ops settles it;
+    only the daemon can read its hand-back and answer the kept answer.
+    MUTATION: refuse a state here and an ops settle mails SMD about a job the
+    lane has."""
     broker, _db, _queue = seat
     job_id = _job(broker, end)
-    out = call(broker, action, job_id=job_id, edits=ROWS)
-    assert out["ok"] is False and out["error"] == error and daemon == []
+    if end == "running":
+        call(broker, "drafting_job_record", job_id=job_id, state="running", fields={})
+    assert call(broker, action, job_id=job_id, edits=ROWS)["ok"] is True and len(daemon) == 1
 
 
 def test_a_delivered_jobs_finish_still_asks_the_daemon_for_its_kept_answer(seat: Any, daemon: list) -> None:
@@ -217,3 +216,22 @@ def test_asks_must_be_a_short_list(seat: Any, daemon: list, asks: Any) -> None:
     broker, _db, _queue = seat
     out = call(broker, "drafting_job_finish", job_id=_job(broker), edits=ROWS, asks=asks)
     assert out["error"] == "bad_request" and daemon == []
+
+
+@pytest.mark.parametrize("code", drafting_finish.LEGACY_REASONS)
+def test_the_lane_resume_refuses_a_job_the_old_finisher_left(seat: Any, code: str) -> None:
+    """MUTATION: drop ``refuse_partial`` from ``drafting_job_resume`` and a legacy job the old
+    finisher may have filed is re-queued, so the lane files a second version."""
+    broker, _db, queue = seat
+    job_id = _job(broker, end="running")
+    call(broker, "drafting_job_record", job_id=job_id, state="running", fields={})
+    call(broker, "drafting_job_record", job_id=job_id, state="failed", fields={"reason": f"{code}: a legacy row"})
+    with pytest.raises(ValueError, match="by hand, never drafting_job_resume"):
+        call(broker, "drafting_job_resume", job_id=job_id, reason="by hand")
+    assert not list(queue.glob(f".resume-{job_id}*"))
+
+
+def test_the_lane_resume_still_resumes_any_other_failed_job(seat: Any) -> None:
+    broker, _db, queue = seat
+    job_id = _job(broker)
+    assert call(broker, "drafting_job_resume", job_id=job_id, reason="fixed the cause")["ok"]

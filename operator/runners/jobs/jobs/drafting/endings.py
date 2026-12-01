@@ -132,8 +132,9 @@ ENDINGS: dict[str, Ending] = {
     # A set with a hand-filed draft goes to revision; the reply names the draft.
     "prior_draft_routed": Ending("firm", ("delivered",), False, "prior_draft_routed"),
     # A handed-back revision whose resumed run disagrees with the finisher's form-set decision
-    # (drafting/finisher/handback.py): nothing filed; SMD's, never handed back again.
-    "handoff_mismatch": _f(),
+    # (drafting/finisher/handback.py): nothing filed; SMD's, finished by hand. Not resumable: a
+    # resume walks the same handed-back edit and fails the same way.
+    "handoff_mismatch": _f(False),
 }
 
 

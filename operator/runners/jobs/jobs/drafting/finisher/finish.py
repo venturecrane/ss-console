@@ -63,7 +63,7 @@ from ... import hand_notify
 from ...matter import pull as matter_pull
 from .. import endings, outcome
 from ..evidence import extract
-from . import accept as gate, asks as asks_mod, cautions as cautions_mod, edits as ed_mod, handback
+from . import accept as gate, asks as asks_mod, cautions as cautions_mod, edits as ed_mod, handback, reading
 
 logger = logging.getLogger("jobs.daemon")
 
@@ -85,9 +85,11 @@ class Stop(Exception):
 
 
 def eligible_code(code: str | None) -> bool:
-    """A reason code SMD finishes: owner ``smd`` and never a delivered ending."""
+    """A reason code SMD finishes: owner ``smd`` and never a delivered ending.
+    Never ``handoff_mismatch``: a hand-back the lane already failed closed on is
+    finished by hand (its triage line), never handed back again."""
     e = endings.ENDINGS.get(code or "")
-    return e is not None and e.owner == "smd" and "delivered" not in e.ends
+    return e is not None and e.owner == "smd" and "delivered" not in e.ends and code != "handoff_mismatch"
 
 
 def _code(reason: Any) -> str | None:
@@ -258,6 +260,31 @@ def _write(path: Path, data: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+def _prove_base(d: Any, env: dict[str, Any], here: Path) -> None:
+    """The lane's own base proof (``revise/basefile.base_unproven``) on the
+    file about to be handed out, before anything is recorded: the hand-back
+    pins this file as the lane's base, past its ``revise-base`` stage. A file
+    that does not read back element for element is refused
+    ``revise_base_unproven`` and the downloads are removed: nothing is kept."""
+    from .. import firm as firm_mod
+    from ..house import rules_for
+    from ..revise.basefile import base_unproven
+
+    fmt = firm_mod.load(d.inputs_dir).data["format"]
+    out = here / "base-roundtrip.docx"
+    try:
+        _md, why = base_unproven(here / "base.docx", rules_for(fmt, str(env.get("document_class") or "")), out)
+    finally:
+        out.unlink(missing_ok=True)
+    if why:
+        for name in ("base.docx", "notes.docx"):
+            (here / name).unlink(missing_ok=True)
+        raise Stop(
+            "revise_base_unproven",
+            "the filed draft does not read back element for element (" + "; ".join(why)[:300] + "); finish it by hand",
+        )
+
+
 def inputs(
     d: Any, job_id: str, *, seat_factory: Callable[[], Any] = hand_notify._seat_client, **_: Any
 ) -> dict[str, Any]:
@@ -274,6 +301,7 @@ def inputs(
     here = d.job_dir(job_id) / DIR
     seat = seat_factory()
     cur = _current(seat, matter, str(draft["file_id"]), here / "base.docx")
+    _prove_base(d, env, here)
     base = gate.newest([{k: v for k, v in cur.items() if k != "bytes"}])
     note = _current(seat, matter, str(notes["file_id"]), here / "notes.docx")
     kept = {k: v for k, v in note.items() if k != "bytes"}
@@ -329,31 +357,6 @@ def refused(reasons: list[dict[str, Any]]) -> dict[str, Any]:
     return {"ok": True, "accepted": False, "reasons": reasons}
 
 
-def reader_ask(d: Any, job_id: str) -> Callable[[str, str, str, int], str]:
-    """The reader's model call (``revise.edit.Ask``): the firm's review model,
-    through the paid doorway, recorded on the job's own usage ledger, so the
-    delivered row's cents include it (``spend.recorded_cents``)."""
-    from ...ledger import Ledger
-    from ...llm import Doorway
-    from ...paid import LEDGER_NAME
-    from .. import firm as firm_mod, review
-
-    model = review.model_for(firm_mod.load(d.inputs_dir))
-    data = d.job_dir(job_id) / "data"
-    data.mkdir(parents=True, exist_ok=True)
-    door = Doorway(ledger=Ledger(data / LEDGER_NAME), log=logger.info)
-
-    def ask(stage: str, system: str, user: str, max_tokens: int) -> str:
-        msgs = [{"role": "user", "content": user}]
-        return door.call(stage, model=model, system=system, messages=msgs, max_tokens=max_tokens).text
-
-    return ask
-
-
-#: The reader's code for a reading that did not happen: a hold, not a round.
-READER_UNREAD = "reader_unread"
-
-
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 
@@ -377,16 +380,6 @@ def request_days(job_id: str, now: Any = None) -> list[Any]:
     for t in stamps:
         out += [t.date(), t.astimezone(ZoneInfo("America/Los_Angeles")).date()]
     return sorted(set(out))
-
-
-def read_check(base: bytes, got: Any, request: str, sources: dict[str, str], *, ask: Any) -> list[Any]:
-    """The hold-only reader (``reader.check``): its refusal reasons, or []. A
-    tree without the reader fails closed (``reader_unread``): nothing files unread."""
-    try:
-        from .reader import check
-    except ImportError:
-        return [ed_mod.Reason("reader_unread", None, "the reader is not installed on this seat; nothing was filed")]
-    return list(check(base, got, request, sources, ask=ask))
 
 
 def finish(
@@ -435,18 +428,13 @@ def finish(
     got = gate.accept(base, request, edits, sources, asks=asks, notes_file=True, dates=request_days(job_id))
     if isinstance(got, gate.Refused):
         return refused([r.as_dict() for r in got.reasons])
-    try:
-        why = read_check(base, got, request, sources, ask=(ask_factory or reader_ask)(d, job_id))
-    except Exception as exc:
-        logger.exception("the finisher's reader for job %s failed", job_id)
-        raise Stop("reader_failed", f"the reader did not finish ({type(exc).__name__}); nothing was written") from None
-    unread = [r for r in why if r.code == READER_UNREAD]
-    if unread:  # the reading itself failed: held, never a round for the agent to talk past
-        raise Stop(
-            "reader_failed", f"the reader did not read the revision ({unread[0].detail[:200]}); nothing was written"
-        )
+    why = reading.read_once(
+        job_id,
+        work,
+        lambda: reading.read_check(base, got, request, sources, ask=(ask_factory or reading.reader_ask)(d, job_id)),
+    )
     if why:
-        return refused([r.as_dict() for r in why])
+        return refused(why)
     answer = {"ok": True, "accepted": True, "outcome": HANDED_BACK, "job_id": job_id}
     delivered = str(draft.get("sha256") or "")
     try:
@@ -460,6 +448,7 @@ def finish(
                 delivered_sha=delivered,
                 answer=answer,
                 cautions=cautions_mod.sections(got.report),
+                asks=[a for a in got.report.get("asks") or [] if isinstance(a, dict)],
             )
         )
     except handback.NotMade as exc:  # the lane's own code checks: an asked change the edits did not make
@@ -490,8 +479,6 @@ __all__ = [
     "key_of",
     "kind_of",
     "queued",
-    "read_check",
-    "reader_ask",
     "refused",
     "sources_for",
     "submitted",

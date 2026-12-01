@@ -683,6 +683,18 @@ printf 'FINISHER_RESULT %s\\n' "$(cat "${root}/answer-1.json")"
     expect([p.status, p.out]).toEqual([0, expect.stringMatching(/^ACCEPTED \(handed back/)])
     expect(status(pulled)).toMatchObject({ accepted: true, codes: ['handed_back'] })
 
+    // A hand-back record the seat cannot read is refused handed_back: done too, never
+    // pull_failed. MUTATION: test the outcome alone and this pull ends pull_failed, mailed.
+    const unread = seatRoot('running')
+    writeFileSync(
+      join(unread, 'answer-1.json'),
+      JSON.stringify({ ok: false, error: 'handed_back' })
+    )
+    const u = seat(unread, ['pull', JOB_A])
+    expect([u.status, u.out]).toEqual([0, expect.stringMatching(/^ACCEPTED \(handed back/)])
+    expect(status(unread)).toMatchObject({ accepted: true, codes: ['handed_back'] })
+    expect(status(unread).pull_error).toBeUndefined()
+
     const unreadable = ready([
       { ok: false, error: 'handed_back', message: 'handed back once already' },
     ])

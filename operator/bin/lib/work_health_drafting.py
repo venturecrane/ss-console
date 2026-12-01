@@ -28,6 +28,19 @@ STEPS: dict[str, str] = {
     ),
     "firm_told": "Held, and the requester was told why: confirm the reply went, then close it.",
     "smd_noted": "Delivered with a part left for SMD and named in the notes: finish that part.",
+    # A handed-back revision the lane failed closed on (handoff_mismatch): a resume walks the same
+    # handed-back edit and fails the same way, so it is finished by hand.
+    "handoff_mismatch": (
+        "Nothing was filed. Do not resume it (a resume fails the same way) or hand it back again: "
+        "finish the revision by hand and file it."
+    ),
+    # LEGACY (the finisher that filed, removed 2026-12-01): rows written before then may still carry
+    # these codes. Remove both rows when no seat's ledger holds a finisher_partial or finisher_unfiled job.
+    "finisher_unfiled": "Nothing was filed. Finish it by hand.",
+    "finisher_partial": (
+        "A new version IS on the matter; the delivery is not recorded. Do not run the lane again. "
+        "Read the matter and record the delivery by hand."
+    ),
     # The requester is never asked (no client loops, 2026-11-23): SMD settles it.
     "smd_request": (
         "Held: code could not tell what to draft from the request. Read the request and the reason on the seat, "
@@ -97,8 +110,15 @@ TRIAGE: dict[str, str] = {
     "index_unpaired": "smd_resume",
     "challenge_unread": "smd_resume",
     "prior_draft_routed": "firm_told",
-    # A handed-back revision the lane failed closed on (drafting/finisher/handback.py).
-    "handoff_mismatch": "smd_resume",
+    # A handed-back revision the lane failed closed on (drafting/finisher/handback.py): finished by hand.
+    "handoff_mismatch": "handoff_mismatch",
+}
+
+#: LEGACY reason codes no runner writes any more, kept so a row written before their removal still
+#: gets its own line (see STEPS). Remove with their STEPS rows.
+LEGACY: dict[str, str] = {
+    "finisher_unfiled": "finisher_unfiled",
+    "finisher_partial": "finisher_partial",
 }
 
 
@@ -107,5 +127,5 @@ def next_step(lane: str, code: Optional[str]) -> Optional[str]:
     or a code with no row (the caller prints its generic line)."""
     if lane != LANE or not code:
         return None
-    cls = TRIAGE.get(code)
+    cls = TRIAGE.get(code) or LEGACY.get(code)
     return STEPS[cls] if cls else None
