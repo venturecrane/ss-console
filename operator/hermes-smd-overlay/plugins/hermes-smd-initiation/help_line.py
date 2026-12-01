@@ -36,22 +36,6 @@ def block(line: str) -> str:
     )
 
 
-#: The draft tools whose body can carry the help line (the reply relay's set).
-_DRAFT_TOOLS = frozenset(
-    {"mcp_agentmail_create_draft", "agentmail:create_draft", "mcp_msgraph_mail_create_draft"}
-)
-
-
-def _draft_text(args: Any) -> str:
-    if not isinstance(args, dict):
-        return ""
-    return " ".join(
-        str(args.get(k) or "")
-        for k in ("text", "body_text", "html")
-        if isinstance(args.get(k), str)
-    )
-
-
 def on_post_tool_call(**kwargs: Any) -> None:
     """A drafted reply records nothing (review 2026-11-19): the relay may hold
     it. The offered mark is written by :func:`on_reply_sent`, when it is sent."""
