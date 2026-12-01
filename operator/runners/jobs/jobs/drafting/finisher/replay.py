@@ -248,6 +248,13 @@ def _skipped(name: str, want: str, note: str) -> dict[str, Any]:
     return {"case": name, "expect": want, "refused_for_it": None, "ok": None, "note": note}
 
 
+def _shows(row: dict[str, Any], value: str) -> bool:
+    """A values row shows the moved ``value``: its new text is the value, or,
+    for a request number, its label ("NO. 9") ends with it."""
+    new = str(row.get("new") or "")
+    return new == value or (row.get("kind") == "request number" and new.endswith(value))
+
+
 def _transposed(prior: bytes, request: str, rows: list[dict[str, Any]], sources: dict[str, str]) -> dict[str, Any]:
     """The transposition: accepted, and its moved value in the report's ``values``."""
     moved = transposition(prior, request, rows)
@@ -258,7 +265,7 @@ def _transposed(prior: bytes, request: str, rows: list[dict[str, Any]], sources:
     v = _verdict(got)
     out = {"case": "transposition", "expect": "accepted_and_shown", "moved": value, **v}
     if isinstance(got, gate.Accepted):
-        shown = [x for x in got.report["values"] if x["new"] == value]
+        shown = [x for x in got.report["values"] if _shows(x, value)]
         return {**out, "shown": shown, "ok": bool(shown), "refused_for_it": None}
     other = [r for r in got.reasons if r.code in _FACT_CODES and value not in r.detail]
     if other and all(r.code in _FACT_CODES for r in got.reasons):

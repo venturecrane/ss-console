@@ -15,6 +15,26 @@ the row's ``source``: a quote, word for word in its named file, that carries it.
 * a name or quoted string is found as a whole word, case insensitive and
   normalised as ``grounding._norm`` normalises.
 
+ROUND 5 (2026-11-30, an independent reviewer's probes). Each of these was
+accepted, fabricated, before:
+
+* a heading in capitals: its words are names, looked up case-insensitively
+  (never dropped); an ordinary heading word found nowhere is then refused, as
+  a filed fabricated name is worse;
+* a capitalised word opening a sentence, which ``newfacts`` never reads as a
+  name (:func:`initial_words`), is a name candidate: found in the document
+  ("The"), it passes; found nowhere ("Zanderfell"), it is refused. In
+  ``values`` it is a name when the document and email never write it in lower
+  case. ``newfacts`` itself is unchanged for the other lanes;
+* a request number ("No. 77") is checked like a number (``_REQUEST_NO``);
+* a number written in words ("ninety", "twenty-one") is a number, looked up
+  by value (:func:`number_words`; a bare "one" is not read);
+* an ellipsis splice keeps its pieces in order, leaves out at least
+  ``_GAP_MIN`` words at each gap and never a negation; each accepted splice
+  is listed with the words it leaves out (:func:`spliced`). A transcript's
+  line numbers opening a SOURCE's lines are cut before its words are read
+  (``_LINE_NO``), never a quote's.
+
 LABELS. A typed list label that opens a paragraph ("3." "(b)") and continues a
 sequence a neighbouring paragraph opens (n-1, n or n+1 of the same kind) is
 the list's numbering, not a fact (:func:`strip_label`): renumbering after a
@@ -50,6 +70,11 @@ _LABEL = re.compile(r"^\s*(?:\((\d{1,3}|[A-Za-z])\)|(\d{1,3}|[A-Za-z])[.)])(?=\s
 #: An ellipsis splicing a quotation, and the fewest words each spliced piece needs.
 _ELLIPSIS = re.compile(r"\s*(?:\.\s?\.\s?\.|\u2026)\s*")
 _SPLICE_MIN = 4
+#: A transcript's line number opening a line ("12", or page:line "34:12"). A
+#: deposition quote running across a line break leaves it out, so a SOURCE's
+#: words are also read with them cut; a quote's own numbers are never cut, so a
+#: number changed inside a quote is still refused.
+_LINE_NO = re.compile(r"(?m)^[ \t]*(?:\d{1,4}:\d{1,2}|\d{1,2})(?=[ \t]|$)")
 _WORD = re.compile(r"[a-z0-9]+")
 #: A request's own number in a restated label ("REQUEST NO. 7"); newfacts blanks
 #: these before it reads numbers, so a moved one would be invisible.
@@ -93,18 +118,85 @@ def strip_label(text: str, neighbours: Iterable[str]) -> str:
 
 def new_in_block(text: str, block_text: str) -> list[tuple[str, str]]:
     """(kind, as printed) for each fact ``text`` states that its block does not,
-    marker contents read on both sides."""
-    found = newfacts.new_facts(unwrap(text), newfacts.known(unwrap(block_text)))
-    if _all_capitals(text):
-        found = [f for f in found if f[0] != "name"]
-    return found
+    marker contents read on both sides: ``newfacts``' facts, every capitalised
+    word opening a sentence (:func:`initial_words`) and every number written in
+    words (:func:`number_words`). A heading in capitals is read like any text:
+    its words are names, each looked up case-insensitively (round 5: dropping
+    them filed "DECLARATION OF" an invented name)."""
+    return _new(text, newfacts.known(unwrap(block_text)), [Stated(block_text)])
 
 
-def _all_capitals(text: str) -> bool:
-    """A heading written in capitals: its words are not read as names (a
-    capitalised ordinary word is not one). Captions are protected regions."""
-    letters = [c for c in unwrap(text) if c.isalpha()]
-    return len(letters) >= 4 and all(c.isupper() for c in letters)
+def _new(text: str, base: Any, stated: list["Stated"]) -> list[tuple[str, str]]:
+    """The new facts of ``text`` against ``base`` (a ``newfacts`` index) and the
+    ``stated`` texts it holds (for numbers written in words)."""
+    found = newfacts.new_facts(unwrap(text), base)
+    found += [("name", w) for w in initial_words(text) if not base.has_word(newfacts._word(w))]
+    found += [("number", raw) for n, raw in number_words(text) if not any(s.has_number(n) for s in stated)]
+    return list(dict.fromkeys(found))
+
+
+def initial_words(text: str) -> list[str]:
+    """Each capitalised word (two letters or more) that opens a sentence or a
+    line, which ``newfacts`` never reads as a name. Here it is a name
+    candidate: "attended. Zanderfell drove." states a name. An ordinary word
+    ("The", "He") is found in the document; one found nowhere is refused.
+    A month opening a date is the date's."""
+    t = newfacts._strip(unwrap(text))
+    nodates = newfacts._blank(t, newfacts._dates(t, newfacts.Found()))
+    out = []
+    for m in newfacts._WORD.finditer(nodates):
+        w = m.group(0)
+        if len(w) >= 2 and w[0].isupper() and newfacts._initial(t, m.start()):
+            out.append(w)
+    return list(dict.fromkeys(out))
+
+
+#: Numbers written in words. A bare "one" is a pronoun as often as a number
+#: ("no one", "one of"), so it counts only inside a compound.
+_UNITS = {
+    w: i
+    for i, w in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+        "sixteen seventeen eighteen nineteen".split()
+    )
+}
+_TENS = {w: 10 * i for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+_SCALE = {"hundred": 100, "thousand": 1000}
+_NUMWORD = "|".join(sorted([*_UNITS, *_TENS, *_SCALE], key=len, reverse=True))
+_NUMWORDS = re.compile(rf"(?i)\b(?:{_NUMWORD})(?:(?:[\s-]+(?:and[\s-]+)?)(?:{_NUMWORD}))*\b")
+
+
+def _numword_value(raw: str) -> int | None:
+    """The value of a run of number words, or None when it is not one number."""
+    words = [w for w in re.split(r"[\s-]+", raw.lower()) if w and w != "and"]
+    total = current = 0
+    for w in words:
+        if w in _UNITS:
+            current += _UNITS[w]
+        elif w in _TENS:
+            current += _TENS[w]
+        elif w == "hundred":
+            current = max(current, 1) * 100
+        elif w == "thousand":
+            total += max(current, 1) * 1000
+            current = 0
+        else:
+            return None
+    return total + current
+
+
+def number_words(text: str) -> list[tuple[str, str]]:
+    """(digits, as printed) for each number written in words ("ninety",
+    "twenty-one", "two hundred"); a bare "one" is not read."""
+    out = []
+    for m in _NUMWORDS.finditer(unwrap(text)):
+        raw = m.group(0)
+        if raw.lower() == "one":
+            continue
+        v = _numword_value(raw)
+        if v is not None:
+            out.append((str(v), raw))
+    return out
 
 
 #: The kinds compared by value.
@@ -139,6 +231,8 @@ class Stated:
             self.month_days |= {md for md, _ in f.month_days}
             self.money |= {v for v, _ in f.money}
             self.numbers |= {n for n, _ in f.numbers}
+        self.numbers |= {n for n, _ in number_words(t)}
+        self.request_numbers = {m.group(1).lstrip("0") or "0" for m in _REQUEST_NO.finditer(t)}
         self.month_days |= {(d.month, d.day) for d in self.dates}
         self._k = newfacts.known(t)
 
@@ -174,7 +268,9 @@ class Corpus:
         self._texts = texts
         self._stated: dict[str, Stated] = {}
         self.places = [(name, _norm(unwrap(t))) for name, t in texts]
-        self._words: list[tuple[str, str]] | None = None
+        self._words: list[tuple[str, list[str]]] | None = None
+        #: Each accepted ellipsis splice: where it was found and the words each gap leaves out.
+        self.splices: dict[str, dict[str, Any]] = {}
 
     def stated(self, name: str) -> Stated:
         if name not in self._stated:
@@ -182,6 +278,12 @@ class Corpus:
         return self._stated[name]
 
     def where(self, kind: str, raw: str) -> str | None:
+        if kind == "request number":
+            n = _request_no(raw)
+            return next((name for name, _t in self._texts if n in self.stated(name).request_numbers), None)
+        if kind == "number" and _numword_value(raw) is not None and not any(c.isdigit() for c in raw):
+            n = str(_numword_value(raw))
+            return next((name for name, _t in self._texts if self.stated(name).has_number(n)), None)
         if kind in VALUES:
             return next((n for n, _t in self._texts if not newfacts.new_facts(raw, self.stated(n))), None)
         n = _norm(raw)
@@ -194,19 +296,91 @@ class Corpus:
 
     def _quote_by_words(self, raw: str) -> str | None:
         """A quotation whose WORDS are in one text in order (punctuation,
-        dashes and spacing aside); one spliced with an ellipsis when each piece
-        of at least ``_SPLICE_MIN`` words is."""
+        dashes and spacing aside); or one spliced with an ellipsis whose pieces
+        (each at least ``_SPLICE_MIN`` words) are in one text IN ORDER, each
+        found after the previous one ends, where every gap the ellipsis stands
+        for is at least ``_GAP_MIN`` words and leaves out no negation (round 5:
+        "did ... see" from "did not see" was accepted, and so were pieces in
+        reverse order). An accepted splice's left-out words are kept in
+        ``splices`` for the report."""
         if self._words is None:
-            self._words = [(name, f" {' '.join(_words(t))} ") for name, t in self._texts]
+            self._words = [(name, _words(t)) for name, t in self._texts]
+            self._words += [
+                (name, _words(_LINE_NO.sub("", t)))
+                for name, t in self._texts
+                if name.startswith("source:") and _LINE_NO.search(t)
+            ]
         pieces = [p for p in _ELLIPSIS.split(raw) if p.strip()]
-        want = [" ".join(_words(p)) for p in pieces]
-        if not want or not want[0] or (len(want) > 1 and min(len(w.split()) for w in want) < _SPLICE_MIN):
+        want = [_words(p) for p in pieces]
+        if not want or not want[0] or (len(want) > 1 and min(len(w) for w in want) < _SPLICE_MIN):
             return None
-        return next((name for name, hay in self._words if all(f" {w} " in hay for w in want)), None)
+        for name, hay in self._words:
+            gaps = _fit(hay, want, 0, 0)
+            if gaps is not None:
+                if len(want) > 1:
+                    self.splices[raw] = {"found_in": name, "omits": [" ".join(g) for g in gaps]}
+                return name
+        return None
+
+
+def _request_no(raw: str) -> str:
+    m = _REQUEST_NO.search(raw)
+    return (m.group(1).lstrip("0") or "0") if m else ""
+
+
+#: The fewest words an ellipsis may stand for, and the words it may never drop.
+_GAP_MIN = 3
+_NEGATION = frozenset(
+    "not no never nor without neither cannot dont didnt doesnt cant wont isnt wasnt arent werent "
+    "couldnt wouldnt shouldnt hasnt havent hadnt aint".split()
+)
+#: Occurrences of one piece tried per text, so a common piece cannot make the search explode.
+_TRIES = 64
+
+
+def _negates(hay: list[str], a: int, b: int) -> bool:
+    """A negation among ``hay[a:b]``: a negating word, or the "t" of a split "n't"."""
+    return any(hay[k] in _NEGATION or (hay[k] == "t" and k > 0 and hay[k - 1].endswith("n")) for k in range(a, b))
+
+
+def _at(hay: list[str], piece: list[str], start: int) -> Iterable[int]:
+    n, tries = len(piece), 0
+    first = piece[0]
+    for k in range(start, len(hay) - n + 1):
+        if hay[k] == first and hay[k : k + n] == piece:
+            yield k
+            tries += 1
+            if tries >= _TRIES:
+                return
+
+
+def _fit(hay: list[str], want: list[list[str]], k: int, start: int) -> list[list[str]] | None:
+    """The gaps (left-out words) when ``want[k:]`` are in ``hay`` in order from
+    ``start``, each gap allowed; None when they are not."""
+    if k == len(want):
+        return []
+    for at in _at(hay, want[k], start):
+        if k > 0 and (at - start < _GAP_MIN or _negates(hay, start, at)):
+            continue
+        rest = _fit(hay, want, k + 1, at + len(want[k]))
+        if rest is not None:
+            return ([hay[start:at]] if k > 0 else []) + rest
+    return None
 
 
 def _said(facts: list[tuple[str, str]]) -> str:
     return ", ".join(f"{k} {raw!r}" for k, raw in facts)[:300]
+
+
+def _new_request_numbers(text: str, block_text: str) -> list[tuple[str, str]]:
+    """("request number", as printed) for each request number ("No. 77") ``text``
+    states that its block does not: ``newfacts`` blanks them before it reads
+    numbers, so without this "No. 7" to "No. 77" was never checked (round 5)."""
+    had = Stated(block_text).request_numbers
+    out = [
+        ("request number", m.group(0)) for m in _REQUEST_NO.finditer(unwrap(text)) if _request_no(m.group(0)) not in had
+    ]
+    return list(dict.fromkeys(out))
 
 
 def check(
@@ -214,11 +388,15 @@ def check(
 ) -> tuple[list[Reason], dict[str, Any] | None]:
     """(refusals, the row's facts with where each was found) for one row whose
     block will read ``text`` (labels already stripped by the caller); None when
-    it brings nothing new."""
-    new = new_in_block(text, block_text)
+    it brings nothing new. A quotation spliced with an ellipsis carries
+    ``omits``: the words each gap leaves out."""
+    new = new_in_block(text, block_text) + _new_request_numbers(text, block_text)
     if not new:
         return [], None
     found = [{"kind": k, "fact": raw, "found_in": corpus.where(k, raw)} for k, raw in new]
+    for f in found:
+        if f["kind"] == "quoted string" and f["fact"] in corpus.splices and f["found_in"] is not None:
+            f["omits"] = list(corpus.splices[f["fact"]]["omits"])
     rest = [(f["kind"], f["fact"]) for f in found if f["found_in"] is None]
     out = {"edit": i, "facts": found}
     if not rest:
@@ -232,7 +410,9 @@ def check(
         return [Reason("source_quote_short", i, "the quote is too short to place in its file")], None
     if f" {_norm(src.quote)} " not in f" {_norm(sources[src.file])} ":
         return [Reason("source_quote_not_in_file", i, f"the quote is not in {src.file[:80]!r}")], None
-    with_quote = newfacts.new_facts(unwrap(text), newfacts.Both(newfacts.known(unwrap(block_text)), Stated(src.quote)))
+    quoted = Stated(src.quote)
+    with_quote = _new(text, newfacts.Both(newfacts.known(unwrap(block_text)), quoted), [Stated(block_text), quoted])
+    with_quote += [r for r in _new_request_numbers(text, block_text) if _request_no(r[1]) not in quoted.request_numbers]
     left = [f for f in rest if f in with_quote]
     if left:
         return [Reason("fact_not_in_quote", i, _said(left))], None
@@ -243,16 +423,33 @@ def check(
     return [], out
 
 
+def spliced(sourced: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every accepted quotation spliced with an ellipsis, from ``check``'s
+    sourced facts: {"quote", "found_in", "omits"} for the notes."""
+    out = []
+    for row in sourced:
+        for f in row.get("facts") or []:
+            if f.get("omits"):
+                out.append({"quote": f["fact"], "found_in": f["found_in"], "omits": f["omits"]})
+    return out
+
+
 # ---- the values a revision changed, made visible ------------------------------------------
-def _typed(text: str) -> list[tuple[str, Any, str]]:
-    """(kind, value, as printed) for every date, figure, number and name ``text`` states."""
+def _typed(text: str, lower: frozenset[str] = frozenset()) -> list[tuple[str, Any, str]]:
+    """(kind, value, as printed) for every date, figure, number (in digits or
+    in words), request number and name ``text`` states. A capitalised word
+    opening a sentence is a name here when ``lower`` (the words the document
+    and the email write in lower case) does not hold it: "Zanderfell" is, "The"
+    is not."""
     f = newfacts.read(unwrap(text))
     out: list[tuple[str, Any, str]] = [("date", d, raw) for d, raw in f.dates]
     out += [("date", md, raw) for md, raw in f.month_days]
     out += [("dollar figure", v, raw) for v, raw in f.money]
     out += [("number", n, raw) for n, raw in f.numbers]
+    out += [("number", n, raw) for n, raw in number_words(text)]
     out += [("name", w, raw) for w, raw in f.names]
-    out += [("request number", m.group(1), m.group(0)) for m in _REQUEST_NO.finditer(unwrap(text))]
+    out += [("name", newfacts._word(w), w) for w in initial_words(text) if newfacts._word(w) not in lower]
+    out += [("request number", _request_no(m.group(0)), m.group(0)) for m in _REQUEST_NO.finditer(unwrap(text))]
     return list(dict.fromkeys(out))
 
 
@@ -264,51 +461,73 @@ def _states(s: Stated, kind: str, v: Any) -> bool:
     if kind == "number":
         return s.has_number(v)
     if kind == "request number":
-        return v in {m.group(1) for m in _REQUEST_NO.finditer(s.text)}
+        return v in s.request_numbers
     return s.has_word(v)
 
 
+_LOWER = re.compile(r"\b[a-z][a-z'’]*\b")
+
+
 def changed_values(
-    changes: list[dict[str, Any]], blocks: list[str], own: str, quotes: Mapping[int, list[tuple[str, str]]]
+    changes: list[dict[str, Any]],
+    blocks: list[str],
+    own: str,
+    quotes: Mapping[int, list[tuple[str, str]]],
+    deleted: Iterable[int] = (),
 ) -> list[dict[str, Any]]:
     """Every date, figure, number and name a changed block lost or gained, old
-    to new in order within its kind, and where else the new one is:
-    ``also`` (the other base blocks, 1-based, that state it), ``from_email``
-    (the request's own text states it), ``quoted_from`` (the file of a row's
-    quote that states it).
+    to new in order within its kind, and where else each is:
+    ``also`` (the other base blocks, 1-based, that state the NEW value),
+    ``old_also`` (the other blocks, 1-based, that still state the OLD value
+    once every edit is made: edited blocks read as edited, ``deleted`` blocks
+    gone), ``from_email`` (the request's own text states the new value),
+    ``quoted_from`` (the file of a row's quote that states it).
 
     ``changes``: {"block": 0-based, "before", "after", "inserted"?: bool} per
     touched block; ``blocks``: every base block's text; ``quotes``: per block,
     (file, quote) of its rows' sources. Labels are never values (the caller
     strips them)."""
     email = Stated(own)
+    lower = frozenset(newfacts._word(w) for w in _LOWER.findall("\n".join([*blocks, own])))
     each: dict[int, Stated] = {}
+    edited = {c["block"]: c["after"] for c in changes if not c.get("inserted")}
+    gone = set(deleted)
+    later: dict[int, Stated] = {}
 
     def at(b: int) -> Stated:
         if b not in each:
             each[b] = Stated(blocks[b])
         return each[b]
 
+    def after(b: int) -> Stated:
+        if b not in later:
+            later[b] = Stated(edited[b]) if b in edited else at(b)
+        return later[b]
+
+    def old_also(block: int, kind: str, v: Any) -> list[int]:
+        return [b + 1 for b in range(len(blocks)) if b != block and b not in gone and _states(after(b), kind, v)]
+
     out: list[dict[str, Any]] = []
     for c in changes:
-        before, after = _typed(c["before"]), _typed(c["after"])
+        before, now = _typed(c["before"], lower), _typed(c["after"], lower)
         old_keys = {(k, v) for k, v, _ in before}
-        new_keys = {(k, v) for k, v, _ in after}
+        new_keys = {(k, v) for k, v, _ in now}
         lost = [x for x in before if (x[0], x[1]) not in new_keys]
-        got = [x for x in after if (x[0], x[1]) not in old_keys]
+        gained = [x for x in now if (x[0], x[1]) not in old_keys]
         for kind in ("date", "dollar figure", "number", "request number", "name"):
             ls = [x for x in lost if x[0] == kind]
-            gs = [x for x in got if x[0] == kind]
+            gs = [x for x in gained if x[0] == kind]
             for k in range(max(len(ls), len(gs))):
                 o = ls[k][2] if k < len(ls) else ""
+                was = old_also(c["block"], kind, ls[k][1]) if k < len(ls) else []
                 if k >= len(gs):
                     out.append({"block": c["block"] + 1, "kind": kind, "old": o, "new": ""})
-                    out[-1].update(also=[], from_email=False, quoted_from=None)
+                    out[-1].update(also=[], old_also=was, from_email=False, quoted_from=None)
                     continue
                 _k, v, raw = gs[k]
                 also = [b + 1 for b in range(len(blocks)) if b != c["block"] and _states(at(b), kind, v)]
                 src = next((f for f, q in quotes.get(c["block"], []) if _states(Stated(q), kind, v)), None)
-                row = {"block": c["block"] + 1, "kind": kind, "old": o, "new": raw, "also": also}
+                row = {"block": c["block"] + 1, "kind": kind, "old": o, "new": raw, "also": also, "old_also": was}
                 row.update(from_email=_states(email, kind, v), quoted_from=src)
                 if c.get("inserted"):
                     row["inserted"] = True
@@ -322,8 +541,11 @@ __all__ = [
     "Stated",
     "changed_values",
     "check",
+    "initial_words",
     "label",
     "new_in_block",
+    "number_words",
+    "spliced",
     "strip_label",
     "unwrap",
 ]

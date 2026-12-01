@@ -19,6 +19,9 @@ session submits its asks alongside its rows:
   ask the session decides needs no change is declared, with its reason, as
   ``{"ask": N, "none": "<why>"}`` among the rows; an ask with neither is
   ``ask_uncovered``;
+* a quote whose words occur more than once in the own text is
+  ``ask_ambiguous`` (quote more of the line so it occurs once): it cannot
+  say which line it answers, and it is credited to none;
 * the RESIDUE (:func:`residue`) is every run of the own text's words that no
   quote covers. Code cannot tell a greeting from an instruction, so it does
   not try: the residue goes to the hold-only reader (``reader.py``), which may
@@ -180,6 +183,17 @@ def coverage(asks: list[Ask], own: str, served: list[int | None], declared: list
         for a in asks
         if not _quoted(a.quote, own)
     ]
+    words = [t[3] for t in _tokens(own.split("\n"))]
+    why += [
+        Reason(
+            "ask_ambiguous",
+            None,
+            f"ask {a.i}'s quote occurs more than once in the email; quote more of the line so it occurs once: "
+            f"{a.quote[:120]!r}",
+        )
+        for a in asks
+        if len(_places(words, a.quote)) > 1
+    ]
     for i, a in enumerate(served):
         if a is None:
             why.append(Reason("ask_missing", i, "every row names the ask it serves"))
@@ -208,20 +222,29 @@ def _tokens(lines: list[str]) -> list[tuple[int, int, int, str]]:
     return [(n, m.start(), m.end(), m.group(0).lower()) for n, x in enumerate(lines) for m in _WORD.finditer(x)]
 
 
+def _places(words: list[str], quote: str) -> list[int]:
+    """Where the quote's words start among ``words``, every occurrence."""
+    q = [w.lower() for w in _WORD.findall(quote)]
+    if not q:
+        return []
+    return [s for s in range(len(words) - len(q) + 1) if words[s : s + len(q)] == q]
+
+
 def _cover(lines: list[str], asks: list[Ask]) -> list[set[int]]:
-    """Per word of the own lines, the asks whose quote covers it (every
-    occurrence of the quote's words, in order)."""
+    """Per word of the own lines, the ask whose quote covers it. Only a quote
+    placed once covers anything: one occurring twice (``ask_ambiguous``) is
+    credited to no line, so no line reads as edited for an ask that may have
+    meant another (round 5)."""
     toks = _tokens(lines)
     words = [t[3] for t in toks]
     by: list[set[int]] = [set() for _ in toks]
     for a in asks:
-        q = [w.lower() for w in _WORD.findall(a.quote)]
-        if not q:
+        at = _places(words, a.quote)
+        if len(at) != 1:
             continue
-        for s in range(len(words) - len(q) + 1):
-            if words[s : s + len(q)] == q:
-                for k in range(s, s + len(q)):
-                    by[k].add(a.i)
+        n = len(_WORD.findall(a.quote))
+        for k in range(at[0], at[0] + n):
+            by[k].add(a.i)
     return by
 
 

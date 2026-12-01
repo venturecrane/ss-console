@@ -9,7 +9,8 @@ refused with named reasons. Code decides; the model only proposed.
   (``delete_text_mismatch``, ``template_not_paragraph``): ``structure.locate``;
 * the submitted asks (``asks_missing``, ``asks_malformed``,
   ``asks_too_many``), a quote not in the email's own lines
-  (``ask_not_in_email``), an ask no row serves and no ``{"ask": N, "none":
+  (``ask_not_in_email``) or occurring there more than once
+  (``ask_ambiguous``), an ask no row serves and no ``{"ask": N, "none":
   ...}`` declares (``ask_uncovered``), a row or declaration naming no
   submitted ask (``ask_missing``, ``ask_unknown``), an ask both edited and
   declared or declared twice (``ask_conflict``), no row serving an undeclared
@@ -17,9 +18,11 @@ refused with named reasons. Code decides; the model only proposed.
   to show it (``none_without_notes``): ``asks.py``;
 * a delete of a table, of a paragraph ending a section, or of a block in a
   region a reader returns (caption, signature block, title, declaration,
-  verification, service, index), or an insert inside one
+  verification, service, index), an insert inside one, or a replace row
+  there that empties its block or takes out a name it states
   (``delete_protected``): ``structure.protect``;
-* a new date, figure, number, name or quotation found nowhere in the base
+* a new date, figure, number (in digits or words), request number, name
+  (capitals and sentence openers included) or quotation found nowhere in the base
   document, the request's own text or a source file, when the row cites no
   source (``unsourced_fact``), cites a file not supplied
   (``source_file_unknown``), a quote too short to place
@@ -295,7 +298,8 @@ def _values(o: _Opened, own: str) -> list[dict[str, Any]]:
         changes.append({"block": p.block, "before": "", "after": after, "inserted": True})
         if e.source is not None:
             quotes.setdefault(p.block, []).append((e.source.file, e.source.quote))
-    return facts.changed_values(changes, blocks, own, quotes)
+    gone = [p.block for p in o.places if p.op == "delete"]
+    return facts.changed_values(changes, blocks, own, quotes, deleted=gone)
 
 
 def _reader_input(
@@ -394,7 +398,7 @@ def accept(
     found = structure.Regions()
     if got is not None:
         found = structure.regions(got.doc, got.tops)
-        why += structure.protect(got.places, got.tops, found)
+        why += structure.protect(got.places, got.tops, found, spots=got.spots, edits=got.rows, paras=got.paras)
     if why or got is None:
         return Refused(why)
     own_text = "\n".join(own)
@@ -409,6 +413,7 @@ def accept(
         out.report.update(
             report,
             sourced_facts=sourced,
+            quotes=facts.spliced(sourced),
             request_chars=len(request_text),
             deleted_first_words=[d["first_words"] for d in out.report["deleted"]],
         )

@@ -148,13 +148,13 @@ def test_insert_copies_the_formatting_of_the_block_it_follows() -> None:
 def test_insert_like_another_block_and_two_inserts_keep_row_order() -> None:
     rows = [
         ROW1,
-        {**INS2, "after": "block:1", "like": "block:3", "new": "First added sentence of the example."},
-        {**INS2, "after": "block:1", "like": "block:3", "new": "Second added sentence of the example."},
+        {**INS2, "after": "block:1", "like": "block:3", "new": "The first added sentence of the example."},
+        {**INS2, "after": "block:1", "like": "block:3", "new": "The second added sentence of the example."},
     ]
     got = _accept(rows)
     assert isinstance(got, gate.Accepted), got
     t = _texts(got.docx_bytes)
-    assert t[1:3] == ["First added sentence of the example.", "Second added sentence of the example."]
+    assert t[1:3] == ["The first added sentence of the example.", "The second added sentence of the example."]
     assert docx.Document(io.BytesIO(got.docx_bytes)).paragraphs[1].style.name == "Normal"
 
 

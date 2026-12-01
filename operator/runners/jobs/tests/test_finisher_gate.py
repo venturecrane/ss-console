@@ -127,6 +127,7 @@ def test_a_value_moved_from_another_block_is_accepted_and_shown() -> None:
             "old": "",
             "new": "March 3, 2024",
             "also": [4],
+            "old_also": [],
             "from_email": False,
             "quoted_from": None,
         }

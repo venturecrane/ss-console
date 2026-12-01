@@ -16,7 +16,8 @@ own words no ask quoted. It answers JSON only; code parses it and maps:
 * any ask ``met: false`` -> ``reader_not_met``;
 * ``residue_instruction: true`` -> ``reader_residue_ask`` (the residue asks
   for a change no ask covers);
-* no answer, no parse, an ask missing from the answer, or no model -> ``reader_unread``.
+* no answer, no parse, an ask missing from the answer or answered twice, or
+  no model -> ``reader_unread``.
 
 It can ONLY REFUSE: a ``met: true`` never turns a code refusal into a pass,
 because it is called only on an ``Accepted``. Its ``why`` goes to the
@@ -91,6 +92,8 @@ def decide(reading: Mapping[str, Any], answer: Any) -> list[Reason]:
         return [Reason("reader_unread", None, "the reading did not answer in the expected shape")]
     got: dict[Any, dict[str, Any]] = {}
     for v in answer.get("asks") or []:
+        if isinstance(v, dict) and v.get("i") in got:
+            return [Reason("reader_unread", None, f"the reading answered ask {v.get('i')!r} twice")]
         if isinstance(v, dict) and isinstance(v.get("met"), bool):
             got[v.get("i")] = v
     missing = [i for i in want if i not in got]

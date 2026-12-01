@@ -7,7 +7,9 @@ comparing documents:
 * V1, his email line by line, in order: each "Edited (blocks N, ...)",
   "No change: <the reason given>" or "Not treated as a request";
 * V2, every value that changed, old to new, by block, with the other blocks
-  where the old value still appears;
+  where the new value also appears and where the old value still appears
+  once every edit is made; every quotation shortened with an ellipsis, with
+  the words each gap leaves out;
 * V3, every paragraph added (after which block, by its first words) and
   removed (which block, by its first words).
 
@@ -81,14 +83,44 @@ def _value_lines(report: dict[str, Any]) -> list[str]:
             where.append("the value is in your email")
         if v.get("quoted_from"):
             where.append(f"the edit cites {_cell(v['quoted_from'])}")
-        also = [str(n) for n in v.get("also") or [] if isinstance(n, int)]
-        rest = (
-            f"The old value still appears in block{'s' if len(also) > 1 else ''} {', '.join(also)}."
-            if also
-            else "The old value appears in no other block."
-        )
         cites = f" ({'; '.join(where)})" if where else ""
-        out.append(f'Block {v.get("block")}: "{_cell(v.get("old"))}" is now "{_cell(v.get("new"))}"{cites}. {rest}')
+        rest = " ".join(_elsewhere(v))
+        now = f'is now "{_cell(v.get("new"))}"' if _cell(v.get("new")) else "is removed"
+        out.append(f'Block {v.get("block")}: "{_cell(v.get("old"))}" {now}{cites}.{" " + rest if rest else ""}')
+    return out
+
+
+def _nums(v: dict[str, Any], key: str) -> list[str]:
+    return [str(n) for n in v.get(key) or [] if isinstance(n, int) and not isinstance(n, bool)]
+
+
+def _elsewhere(v: dict[str, Any]) -> list[str]:
+    """Where else the values appear: ``also`` holds the blocks stating the NEW
+    value, ``old_also`` those still stating the OLD value once every edit is
+    made (round 5: the notes called ``also`` the old value's blocks)."""
+    out = []
+    also, was = _nums(v, "also"), _nums(v, "old_also")
+    if _cell(v.get("new")):
+        out.append(
+            f"The new value also appears in block{'s' if len(also) > 1 else ''} {', '.join(also)}."
+            if also
+            else "The new value appears in no other block."
+        )
+    if _cell(v.get("old")) and was:
+        out.append(f"The old value still appears in block{'s' if len(was) > 1 else ''} {', '.join(was)}.")
+    return out
+
+
+def _quote_lines(report: dict[str, Any]) -> list[str]:
+    """Each quotation shortened with an ellipsis, and the words it leaves out."""
+    out = []
+    for q in report.get("quotes") or []:
+        if not isinstance(q, dict):
+            continue
+        gaps = "; ".join(f'"{_cell(g)}"' for g in q.get("omits") or [])
+        where = str(q.get("found_in") or "")
+        src = f" (from {_cell(where.split(':', 1)[-1])})" if where else ""
+        out.append(f'"{_cell(q.get("quote"))}"{src} leaves out: {gaps}')
     return out
 
 
@@ -131,6 +163,9 @@ def write(*, title: str, job_tail: str, requester: str, report: dict[str, Any], 
     values = _value_lines(report)
     lines += ["", "## Values changed", ""]
     lines += [f"- {v}" for v in values] if values else ["- No value was changed."]
+    quotes = _quote_lines(report)
+    if quotes:
+        lines += ["", "## Quotations shortened", "", *(f"- {q}" for q in quotes)]
     structure = _structure_lines(report)
     if structure:
         lines += ["", "## Paragraphs added and removed", "", *(f"- {s}" for s in structure)]

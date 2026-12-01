@@ -253,11 +253,51 @@ def regions(doc: Any, tops: list[Any]) -> Regions:
     return found
 
 
-def protect(places: list[Place], tops: list[Any], found: Regions) -> list[Reason]:
+def _names(text: str) -> set[str]:
+    """The names a block states: ``newfacts``' names and every capitalised word
+    opening a sentence or a line ("By: Alma" opens one)."""
+    from .. import newfacts
+    from .facts import initial_words
+
+    got = {w for w, _raw in newfacts.read(text).names}
+    return got | {newfacts._word(w) for w in initial_words(text)}
+
+
+def _replaced(spots: list[Spot], edits: list[Edit], paras: list[Para], found: Regions) -> list[Reason]:
+    """``delete_protected`` for replace rows in a protected region that leave
+    the block with no words, or take out a name the block had (round 5: a
+    signature line blanked by a replace row went through)."""
+    from .facts import _words
+
+    why: list[Reason] = []
+    for b in sorted({s.para.block for s in spots if s.para.block in found.of}):
+        rows = sorted({s.edit for s in spots if s.para.block == b})
+        before = ed_mod.block_text(paras, b)
+        after = "\n".join(after_text(x, edits, spots) for x in paras if x.block == b)
+        where = f"block {b + 1} is in the {found.of[b]}"
+        if _words(before) and not _words(after):
+            why.append(Reason("delete_protected", rows[0], f"{where}; a replace never empties it"))
+            continue
+        lost = sorted(_names(before) - _names(after))
+        if lost:
+            why.append(Reason("delete_protected", rows[0], f"{where}; a replace never takes out its name {lost[0]!r}"))
+    return why
+
+
+def protect(
+    places: list[Place],
+    tops: list[Any],
+    found: Regions,
+    *,
+    spots: list[Spot] = (),  # type: ignore[assignment]
+    edits: list[Edit] = (),  # type: ignore[assignment]
+    paras: list[Para] = (),  # type: ignore[assignment]
+) -> list[Reason]:
     """``delete_protected``: a delete of a table, of a paragraph ending a
     section or of a block in a protected region; an insert between two blocks
-    of one region."""
-    why: list[Reason] = []
+    of one region; a replace row (``spots``) in a protected region that leaves
+    its block with no words or takes out a name it had."""
+    why: list[Reason] = _replaced(list(spots), list(edits), list(paras), found) if spots else []
     for pl in places:
         if pl.op == "delete":
             what = None

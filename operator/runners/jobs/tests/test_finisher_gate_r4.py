@@ -1,6 +1,6 @@
 """The round-4 replay fixes (2026-11-30): the request's own day is a source, a
 quotation is matched by its words and its ellipsis pieces, a capitalised
-heading word is not a name, and a moved request number is shown in ``values``.
+heading word the document uses passes (round 5: looked up, no longer dropped), and a moved request number is shown in ``values``.
 
 Each test names the mutation that makes it fail. Every value is invented.
 """
@@ -84,9 +84,12 @@ def test_an_ellipsis_splice_of_source_pieces_is_found_but_an_invented_piece_is_n
     assert isinstance(got, gate.Refused) and got.codes == ["unsourced_fact"]
 
 
-def test_a_capitalised_heading_word_is_not_a_name() -> None:
-    """MUTATION: drop ``_all_capitals`` and the heading word is read as an unsourced name."""
-    row = {"region": "block:6", "old": "NOTES", "new": "NOTES ON THE SECOND PASS"}
+def test_a_capitalised_heading_word_found_in_the_document_passes() -> None:
+    """Round 5 replaced the round-4 drop of every capitals word: each is looked
+    up case-insensitively, so heading words the document uses pass (a word
+    found nowhere is refused: ``test_finisher_gate_r5``). MUTATION: compare
+    capitals words case-sensitively and the heading is refused."""
+    row = {"region": "block:6", "old": "NOTES", "new": "NOTES FOR THE INVOICES"}
     assert isinstance(_accept(row), gate.Accepted)
 
 
