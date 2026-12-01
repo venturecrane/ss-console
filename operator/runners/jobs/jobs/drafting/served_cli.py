@@ -26,6 +26,7 @@ import os
 import re
 import secrets
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -152,9 +153,33 @@ def _validated(source: Path, jd: Path) -> list[ServedSet]:
     try:
         # An Operator form set is accepted here; the job re-checks it against the
         # firm's form policy when it freezes the plan (served.frozen).
-        return parse(Path(source).read_bytes(), Path(source).resolve().parent, clients_of(jd / "data"), True)
+        found = parse(Path(source).read_bytes(), Path(source).resolve().parent, clients_of(jd / "data"), True)
     except DraftingFailed as exc:
         raise SystemExit(f"served: not written: {exc}") from None
+    return _sourced(found, jd / "data" / "extracted.jsonl")
+
+
+def _sourced(found: list[ServedSet], listing: Path) -> list[ServedSet]:
+    """Each set's ``source`` as the matter file's document id. SMD may name
+    the paper by its file name: it is resolved to the one document of that name
+    the job pulled; a name of none or of two is refused. With nothing pulled
+    yet, the file is written as given (2026-11-30: hand files carried no
+    source, so the caption stage could not find the served paper)."""
+    if not listing.is_file() or not any(s.source for s in found):
+        return found
+    rows = [json.loads(ln) for ln in listing.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    ids = {str(r.get("id")) for r in rows}
+    out = []
+    for i, s in enumerate(found, 1):
+        if not s.source or s.source in ids:
+            out.append(s)
+            continue
+        hits = {str(r.get("id")) for r in rows if str(r.get("name") or "").strip().casefold() == s.source.casefold()}
+        if len(hits) != 1:
+            why = "no document" if not hits else f"{len(hits)} documents"
+            raise SystemExit(f"served: not written: set {i}: source {s.source!r} names {why} in the job's file")
+        out.append(replace(s, source=hits.pop()))
+    return out
 
 
 def write(job_id: str, source: Path, jd: Path | None = None, client: Any = None) -> list[str]:
