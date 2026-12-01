@@ -154,7 +154,8 @@ class _Saved:
 
     def __init__(self, data: Path, env: dict[str, Any]) -> None:
         self.data = data
-        rev = env.get("revise") if isinstance(env.get("revise"), dict) else {}
+        rev = env.get("revise")
+        rev = rev if isinstance(rev, dict) else {}
         self._files = [f for f in rev.get("files") or [] if isinstance(f, dict)]
 
     def _file_entry(self, role: str) -> dict[str, Any] | None:
