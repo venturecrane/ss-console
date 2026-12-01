@@ -680,10 +680,38 @@ describe('ops-finisher-tick', () => {
    * send; fly reports the workspace stopped until `machine start`, then
    * answers ssh with canned claim output. Every fly call is logged.
    */
-  function run(opts: { cands: string; report: string; mailOk?: boolean; started?: boolean }) {
+  type TickOpts = {
+    cands: string
+    report: string
+    mailOk?: boolean
+    started?: boolean
+    /** The workspace token sits only in ~/.fly-tokens, and fly refuses without it. */
+    tokenInFile?: boolean
+    /** The environment cron gives: HOME, PATH and the test seams, nothing else. */
+    cleanEnv?: boolean
+    /** `fly machine list` fails ("fail"), prints no JSON ("garbage") or an empty list ("empty"). */
+    list?: 'fail' | 'garbage' | 'empty'
+    args?: string[]
+  }
+  function setup(opts: TickOpts) {
     const home = tmp('fin-tick-')
     for (const d of ['bin', 'fakebin', 'opsbin']) mkdirSync(join(home, d))
     if (opts.started) writeFileSync(join(home, 'started'), '')
+    // No `export`: the tick hands the workspace token to fly itself.
+    if (opts.tokenInFile)
+      writeFileSync(join(home, '.fly-tokens'), 'OPS_FLY_TOKEN__ACME_LAW=fake-ws-token\n')
+    const tokenGate = opts.tokenInFile
+      ? `[ "\${FLY_API_TOKEN:-}" = fake-ws-token ] || { echo "Error: no access token available. Please login with 'flyctl auth login'" >&2; exit 1; }\n`
+      : ''
+    const listBody =
+      opts.list === 'fail'
+        ? `echo "Error: token FlyV1 fm2_SeCrEtVaLuE,fm2_MoRe expired" >&2; exit 1`
+        : opts.list === 'garbage'
+          ? `echo "<html>bad gateway</html>"`
+          : opts.list === 'empty'
+            ? `echo "[]"`
+            : `if [ -f "$HOME/started" ]; then s=started; else s=stopped; fi
+    echo "[{\\"id\\":\\"m1\\",\\"state\\":\\"$s\\"}]"`
     writeFileSync(join(home, 'ws.json'), JSON.stringify(workspaces(['memo'])))
     writeFileSync(join(home, 'cands.txt'), opts.cands)
     writeFileSync(join(home, 'report.txt'), opts.report)
@@ -699,9 +727,8 @@ exit 99
       join(home, 'fakebin', 'fly'),
       `#!/bin/bash
 echo "$*" >> "$HOME/fly.log"
-case "$1 $2" in
-  "machine list") if [ -f "$HOME/started" ]; then s=started; else s=stopped; fi
-    echo "[{\\"id\\":\\"m1\\",\\"state\\":\\"$s\\"}]" ;;
+${tokenGate}case "$1 $2" in
+  "machine list") ${listBody} ;;
   "machine start") touch "$HOME/started" ;;
   "ssh console") cmd="\${@: -1}"
     case "$cmd" in
@@ -719,8 +746,15 @@ esac
     for (const s of ['ops-finisher-tick', 'ops-triage'])
       symlinkSync(join(BIN, s), join(home, 'opsbin', s))
     const env: Record<string, string> = {}
-    for (const [k, v] of Object.entries(process.env))
-      if (v !== undefined && !k.startsWith('GIT_') && !k.startsWith('OPS_FLY_TOKEN')) env[k] = v
+    if (!opts.cleanEnv)
+      for (const [k, v] of Object.entries(process.env))
+        if (
+          v !== undefined &&
+          !k.startsWith('GIT_') &&
+          !k.startsWith('OPS_FLY_TOKEN') &&
+          k !== 'FLY_API_TOKEN'
+        )
+          env[k] = v
     Object.assign(env, {
       HOME: home,
       PATH: `${join(home, 'fakebin')}:${process.env.PATH ?? '/usr/bin:/bin'}`,
@@ -728,11 +762,89 @@ esac
       OPS_REPO: REPO_ROOT,
       OPS_FINISHER_SLEEP: '0',
     })
-    execFileSync('bash', [join(home, 'opsbin', 'ops-finisher-tick')], { env, stdio: 'pipe' })
     const read = (f: string) =>
       existsSync(join(home, f)) ? readFileSync(join(home, f), 'utf8') : ''
-    return { home, read, log: read('logs/finisher-tick.log') }
+    return { home, env, read }
   }
+  function run(opts: TickOpts) {
+    const t = setup(opts)
+    execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick'), ...(opts.args ?? [])], {
+      env: t.env,
+      stdio: 'pipe',
+    })
+    return { ...t, log: t.read('logs/finisher-tick.log') }
+  }
+
+  it('under cron, with the token only in ~/.fly-tokens, it reaches the workspace', () => {
+    // MUTATION: drop the ~/.fly-tokens line and fly refuses, so nothing is started.
+    const t = run({
+      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tunexpected\n`,
+      report: '',
+      tokenInFile: true,
+      cleanEnv: true,
+    })
+    expect(t.log).not.toContain('cannot list Machines')
+    expect(t.log).not.toContain('has no Machine')
+    expect(t.read('fly.log')).toContain('machine start m1 -a ops-acme-law')
+    expect(t.log).toContain(`acme-law ${JOB_A} memo (unexpected): STARTED`)
+  })
+
+  it('a failed Machine list says fly failed, masks the token, and wakes nothing', () => {
+    for (const list of ['fail', 'garbage'] as const) {
+      const t = run({
+        cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tunexpected\n`,
+        report: `HELD ${JOB_B} memo 1 no_submit\n`,
+        list,
+      })
+      expect(t.log).toContain('acme-law: cannot list Machines for ops-acme-law (fly failed:')
+      expect(t.log).not.toContain('has no Machine')
+      expect(t.log).not.toContain('SeCrEtVaLuE')
+      expect(t.log).not.toContain('fm2_')
+      // Counted down: no start, no ssh, no report read, and listed once, not twice.
+      expect(t.read('fly.log')).not.toContain('machine start')
+      expect(t.read('fly.log')).not.toContain('ssh console')
+      expect(t.log.match(/cannot list Machines/g)).toHaveLength(1)
+    }
+    const f = run({
+      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tx\n`,
+      report: '',
+      list: 'fail',
+    })
+    expect(f.log).toContain('rc=1 Error: token FlyV1 <masked> expired')
+  })
+
+  it('a successful empty Machine list still says "has no Machine"', () => {
+    const t = run({
+      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tunexpected\n`,
+      report: '',
+      list: 'empty',
+    })
+    expect(t.log).toContain('acme-law: ops-acme-law has no Machine')
+    expect(t.log).not.toContain('cannot list Machines')
+  })
+
+  it('--probe lists each enabled workspace under a cron environment, FAIL when fly fails', () => {
+    const ok = setup({ cands: '', report: '', tokenInFile: true, cleanEnv: true })
+    const pass = spawnSync('bash', [join(ok.home, 'opsbin', 'ops-finisher-tick'), '--probe'], {
+      env: ok.env,
+      encoding: 'utf8',
+    })
+    expect(pass.status).toBe(0)
+    expect(pass.stdout.trim()).toBe('PASS finisher lists Machines for ops-acme-law')
+    expect(ok.read('logs/finisher-tick.log')).toBe('') // a probe is not a tick
+    expect(ok.read('fly.log')).not.toContain('ssh console')
+
+    const bad = setup({ cands: '', report: '', cleanEnv: true, list: 'fail' })
+    const fail = spawnSync('bash', [join(bad.home, 'opsbin', 'ops-finisher-tick'), '--probe'], {
+      env: bad.env,
+      encoding: 'utf8',
+    })
+    expect(fail.status).toBe(1)
+    expect(fail.stdout).toContain(
+      'FAIL finisher acme-law: cannot list Machines for ops-acme-law (fly failed: rc=1'
+    )
+    expect(fail.stdout).not.toContain('fm2_')
+  })
 
   it('wakes a stopped workspace and hands it each candidate', () => {
     const t = run({
