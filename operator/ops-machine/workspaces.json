@@ -10,7 +10,7 @@
       "vm_size": "performance-8x",
       "memory_mb": 16384,
       "finisher": {
-        "enabled_kinds": []
+        "enabled_kinds": ["revise_discovery_response", "revise_discovery_set"]
       }
     }
   }
