@@ -112,7 +112,6 @@ const EXPECTED_VERBS = [
   'drafting_job_add_to_request',
   'drafting_job_finish_inputs',
   'drafting_job_finish',
-  'drafting_job_finish_resume',
   'drafting_job_record',
   'drafting_job_resume',
   'drafting_job_status',

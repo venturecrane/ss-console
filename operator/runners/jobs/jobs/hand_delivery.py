@@ -74,7 +74,6 @@ def check_job(
     requester_keys: tuple[str, str],
     reply_kind: str,
     finishable: Callable[[dict[str, Any]], bool] | None = None,
-    owner: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """(ledger row, daemon state, envelope) of a job this tool may record. Raises Refused.
 
@@ -88,14 +87,11 @@ def check_job(
     row = d.broker.status(job_id)
     if row is None:
         raise Refused(f"there is no {noun} job {job_id}")
-    fl = in_flight(d, job_id)
-    if fl is not None and fl.get("owner") != owner:
-        # The finisher holds the ledger at `running` while it files, with the daemon's
-        # state still ended: read below, that looks like this tool's own half-finished
-        # write. It is not; recording now would file beside it.
-        raise Refused(
-            f"job {job_id} has a finisher filing in flight; run drafting_job_finish_resume. Nothing was written."
-        )
+    if _resume_waits(d, job_id):
+        # A resume marker the daemon has not taken yet (a finisher's hand-back, or
+        # SMD's own resume): the lane is about to run the job; recording it by hand
+        # now would file beside it.
+        raise Refused(f"job {job_id} is asked to run again (a resume is waiting); nothing was written")
     st = d._daemon_state(job_id)
     # `running` is accepted only as this tool's own half-finished write (the
     # ledger moved, the delivered record did not land): the daemon's state for
@@ -131,14 +127,14 @@ def check_job(
     return row, st, env
 
 
-def in_flight(d: Any, job_id: str) -> dict[str, Any] | None:
-    """The job's filing in flight, read through the lane's hook (a lane with no
-    finisher has none): the one reader, ``drafting/finisher/flight.read``."""
-    guard = getattr(d, "flight_guard", None)
-    if guard is None:
-        return None
-    with guard(job_id) as fl:
-        return fl
+def _resume_waits(d: Any, job_id: str) -> bool:
+    """A ``.resume-`` marker waits for this job, read under the lane's finisher
+    lock (a lane with no finisher has none), so a hand-back that is writing its
+    marker is seen whole or not at all."""
+    from .resume import MARKER_PREFIX, flight_guard
+
+    with flight_guard(d, job_id):
+        return (d.queue / f"{MARKER_PREFIX}{job_id}.json").exists()
 
 
 def proof_request(d: Any, job_id: str, files: list[dict[str, Any]], *, review: str, attempt: int) -> dict[str, Any]:
@@ -259,4 +255,4 @@ def run_cli(
     return 0
 
 
-__all__ = ["Refused", "apply", "check_job", "checked_file", "client", "digest", "in_flight", "proof_request", "run_cli"]
+__all__ = ["Refused", "apply", "check_job", "checked_file", "client", "digest", "proof_request", "run_cli"]

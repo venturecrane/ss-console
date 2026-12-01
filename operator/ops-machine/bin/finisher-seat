@@ -10,7 +10,9 @@ pull <job>
     request.txt, asks.json, base.docx, base-blocks.txt ("[block N] text"),
     sources/<n>.txt and inputs.json (the index: kind, base name, the asks, and
     each source's cited name beside its path). The matter is the job's own,
-    read by the broker from the job: no argument names it.
+    read by the broker from the job: no argument names it. A job already
+    handed back answers its kept ``handed_back`` answer instead: recorded
+    accepted, ACCEPTED printed, nothing written.
 
 submit <job> <edits.json>
     Checks the file (inside that job dir, opened by a walk that follows no
@@ -95,6 +97,9 @@ MAX_ASKS = 200
 #: The broker's answers that mean "the daemon is still on it": the same rows are
 #: sent again, by this wrapper, at most this many times within this many seconds.
 PENDING = ("finish_pending", "finish_underway")
+#: The seat's answer when the finisher handed the job back to the Operator's own lane:
+#: done, and nobody is mailed (the lane files and replies; work health watches it).
+HANDED_BACK = "handed_back"
 MAX_POLLS = 3
 POLL_DEADLINE_SECONDS = 1200
 POLL_PAUSE_SECONDS = float(os.environ.get("FINISHER_SEAT_POLL_PAUSE", "20")) if ROOT else 20.0
@@ -239,6 +244,11 @@ def pull(job: str) -> int:
         _pull_error(job, _code(resp.get("error")) or "seat_error")
         print(f"REFUSED_BY_SEAT {resp.get('error')}")
         return 3
+    if resp.get("outcome") == HANDED_BACK:  # handed back already: the Operator's lane files and replies
+        st = {k: v for k, v in _status(job).items() if k != "pull_error"}
+        _save_status(job, {**st, "accepted": True, "pending": False, "codes": [HANDED_BACK], "at": int(time.time())})
+        print("ACCEPTED (handed back to the Operator already, which files and replies); stop here")
+        return 0
     if "pull_error" in _status(job):
         _pull_error(job, None)
     base = resp.get("base") or {}
@@ -437,8 +447,8 @@ def _submit(job: str, path: str) -> int:
     )
     resp = _send(job, rows, asks)
     if resp.get("ok") is not True and resp.get("error") in PENDING:
-        # Past the bound, the daemon is still on it: a filing it started is finished from
-        # its own record (finisher/flight.py), so this is no hold and nobody is mailed.
+        # Past the bound, the daemon is still checking the rows (its reader is a model
+        # call): the next tick's settle reads where the job stands; nobody is mailed.
         _save_status(
             job,
             {
@@ -449,28 +459,31 @@ def _submit(job: str, path: str) -> int:
                 "at": int(time.time()),
             },
         )
-        print("FILING_PENDING: the Operator is still checking or filing; stop here")
+        print("FILING_PENDING: the Operator is still checking the edits; stop here")
         return 0
     if resp.get("ok") is not True:
         err = _code(resp.get("error")) or "seat_error"
         # Delivered already is the end the finisher exists for; anything else,
         # a pending answer past the bound included, is recorded by its code.
-        done = err == "already_delivered"
+        done = err in ("already_delivered", HANDED_BACK)
         _save_status(job, {"submits": submits, "accepted": done, "codes": [err], "at": int(time.time())})
         if done:
-            print("ACCEPTED (already delivered)")
+            print("ACCEPTED (already delivered)" if err == "already_delivered" else "ACCEPTED (handed back already)")
             return 0
         print(f"SEAT_ERROR {err}: {str(resp.get('message'))[:300]}")
         return 3
     reasons = [r for r in resp.get("reasons") or [] if isinstance(r, dict)]
-    # Accepted means filed: rows that passed and a filing that did not happen are held, by its code.
+    # Accepted: handed back to the Operator, which files and replies on its own run
+    # (outcome "handed_back"), or, from a seat on a release before the hand-back,
+    # filed. Rows that passed and a filing that did not happen are held, by its code.
     accepted = resp.get("accepted") is True and resp.get("filed") is not False
-    codes = sorted({_code(r.get("code")) for r in reasons} - {""})
+    handed = accepted and resp.get("outcome") == HANDED_BACK
+    codes = [HANDED_BACK] if handed else sorted({_code(r.get("code")) for r in reasons} - {""})
     if resp.get("accepted") is True and not accepted:
         codes = [_code(resp.get("reason")) or "finisher_unfiled"]
     _save_status(job, {"submits": submits, "accepted": accepted, "codes": codes, "at": int(time.time())})
     if accepted:
-        print("ACCEPTED")
+        print("ACCEPTED (handed back to the Operator, which files and replies)" if handed else "ACCEPTED")
         return 0
     if resp.get("accepted") is True:
         print(f"NOT_FILED {codes[0]}: the edits passed and the filing did not happen; stop here")
@@ -482,7 +495,8 @@ def _submit(job: str, path: str) -> int:
     return 0
 
 
-#: The broker's answers to a settle's look that mean the daemon still holds the job.
+#: The broker's answers to a settle's look that mean the daemon still holds the job
+#: (``filing_in_flight``: a seat on a release before the hand-back).
 STILL_ON_IT = ("filing_in_flight", *PENDING)
 
 
@@ -490,7 +504,10 @@ def settle(job: str) -> int:
     """A claim left ``pending`` (a filing still on it past the bound): ask the
     seat for the job's inputs, which costs no model, and say where it stands.
     Delivered ends it; a filing still in flight or a finish still running leaves
-    it; a job still eligible, with no flight and no delivery, was not filed."""
+    it; a job still eligible, with no flight and no delivery, was not filed.
+    A job handed back answers its kept ``handed_back`` answer, whatever its
+    ledger says now (the lane running it, delivered, held again): done, and
+    nobody is mailed."""
     try:
         with open(f"{CLAIMS}/{job}.json", encoding="utf-8") as f:
             rec = json.load(f)
@@ -503,7 +520,8 @@ def settle(job: str) -> int:
         resp = call_seat({"action": "drafting_job_finish_inputs", "job_id": job})
         err = _code(resp.get("error"))
         st = _status(job)
-        if err == "already_delivered":
+        if err in ("already_delivered", HANDED_BACK) or resp.get("outcome") == HANDED_BACK:
+            err = err or HANDED_BACK
             _save_status(job, {**st, "accepted": True, "pending": False, "codes": [err], "at": int(time.time())})
             print("SETTLED delivered")
         elif err in STILL_ON_IT:

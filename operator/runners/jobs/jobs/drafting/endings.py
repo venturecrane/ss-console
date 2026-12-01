@@ -131,11 +131,9 @@ ENDINGS: dict[str, Ending] = {
     "challenge_unread": _f(),
     # A set with a hand-filed draft goes to revision; the reply names the draft.
     "prior_draft_routed": Ending("firm", ("delivered",), False, "prior_draft_routed"),
-    # The finisher's rows were accepted and nothing was sent (finisher/flight.py): SMD's, run again.
-    "finisher_unfiled": _f(),
-    # A version IS on the matter, the delivery is not recorded: never resumed by the lane
-    # (drafting_job_resume refuses it), finished only by drafting_job_finish_resume.
-    "finisher_partial": _f(False),
+    # A handed-back revision whose resumed run disagrees with the finisher's form-set decision
+    # (drafting/finisher/handback.py): nothing filed; SMD's, never handed back again.
+    "handoff_mismatch": _f(),
 }
 
 

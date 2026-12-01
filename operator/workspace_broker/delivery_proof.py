@@ -41,6 +41,9 @@ AUDIT_TYPE = "DELIVERY_PROOF_FAILED"
 PROVEN_TYPE = "DELIVERY_PROVEN"
 #: Every job lane writes a delivery-proof row (operator/contracts/job-lanes.yaml).
 LANES = frozenset(job_lanes.JOB_LANES)
+#: The review statuses a proof row may carry (``jobs/proof/__init__.py`` REVIEW_PASSED):
+#: ``handoff_check`` when the finisher's gate and reader checked the edit, not the lane's review.
+REVIEWS = ("passed", "released", "code_only", "handoff_check")
 #: Mirrors ``jobs/proof/gate.py`` CODES: the wire vocabulary.
 CODES = frozenset(
     {
@@ -171,8 +174,8 @@ def record_verb(
     if lane not in LANES:
         raise ValueError(f"lane must be one of {sorted(LANES)}")
     review = str(request.get("review") or "")
-    if review not in ("passed", "released", "code_only"):
-        raise ValueError("review must be passed, released or code_only")
+    if review not in REVIEWS:
+        raise ValueError("review must be passed, released, code_only or handoff_check")
     cents = request.get("review_cents", 0)
     if not isinstance(cents, int) or isinstance(cents, bool) or cents < 0:
         raise ValueError("review_cents must be a non-negative integer")

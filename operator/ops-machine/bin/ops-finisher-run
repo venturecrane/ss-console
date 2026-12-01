@@ -12,16 +12,19 @@
 # submit ({"submits": n, "accepted": bool, "codes": [...]}).
 # Only what root recorded DURING this attempt counts (its "at" moved): an
 # earlier attempt's answer is never this one's.
-#   accepted                    -> done, "accepted"
+#   accepted (handed back to the Operator's lane, or filed by a seat on an
+#     older release)           -> done, "accepted"; nobody is mailed
 #   pending past the wrapper's bound -> pending, "filing_pending" (the daemon
-#                                  finishes a filing it started from its own
-#                                  record; nobody is mailed; the next tick's
-#                                  `ops-finisher-claim settle` ends the claim
-#                                  from the seat: delivered, or not filed)
+#                                  is still checking; nobody is mailed; the
+#                                  next tick's `ops-finisher-claim settle` ends
+#                                  the claim from the seat: handed back or
+#                                  delivered, or not)
+#   the Operator's own filing may have sent a version -> held,
+#     "may_have_been_sent", mailed "read the thread and the matter first; do not resend"
 #   a filing that may be on the matter, held and mailed "do not finish by hand":
 #     a send with no answer     -> "sent_unanswered"
-#     a filing failed after a send -> "finisher_partial"
-#     a filing in flight (submit or pull refused) -> "filing_in_flight"
+#     (a seat on a release before the hand-back:) "finisher_partial",
+#     "filing_in_flight"
 #   otherwise held, with the first that applies:
 #   refused on its last submit  -> "refused_twice:<codes>" (2 submits) or
 #                                  "refused_then_stopped:<codes>" (1)
@@ -95,6 +98,7 @@ if [ "$accepted" = true ]; then end "done" accepted; exit 0; fi
 # A filing may be on the matter: these are never "finish by hand" (ops-finisher-tick).
 if [ "$pending" = true ]; then end pending filing_pending; exit 0; fi
 if [ "$pending" = sent_unanswered ]; then end held sent_unanswered; exit 0; fi
+case ",$codes,$pull_error," in *,may_have_been_sent,*) end held may_have_been_sent; exit 0 ;; esac
 case ",$codes," in *,finisher_partial,*) end held finisher_partial; exit 0 ;; esac
 case ",$codes,$pull_error," in *,filing_in_flight,*) end held filing_in_flight; exit 0 ;; esac
 if [ "${submits:-0}" -ge 2 ]; then end held "refused_twice:${codes:-none}"; exit 0; fi

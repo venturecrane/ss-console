@@ -1,48 +1,48 @@
 """The root daemon's half of the finisher: what a drafting agent reads to finish
-a held or failed drafting job (``inputs``), and the filing of its edit rows
-once the gate accepts them (``finish``).
+a revision the revise lane stopped (``inputs``), and the hand-back of its edit
+rows to the lane once the gate and the reader accept them (``finish``).
 
-THE ACT (2026-11-30). A drafting request the lane could not finish is finished
-by an agent in the ops workspace (the "finisher"). It reads the job through the
-broker verb ``drafting_job_finish_inputs`` and proposes edit rows through
+THE ACT (2026-12-01, step A of the handoff plan). A revision of a filed draft
+the lane could not finish is finished by an agent in the ops workspace (the
+"finisher"). It reads the job through the broker verb
+``drafting_job_finish_inputs`` and proposes edit rows through
 ``drafting_job_finish``; the broker cannot read a job dir, so both reach this
 module through markers (``serve.py``). The agent only proposes: the gate
-(``accept.py``) decides, and on its yes this module files the new version on
-the matter by the revise lane's own filing and read-back
-(``revise/versions.file_versions``), records the delivery as the lane records
-one (the proof first, then the ledger, then the daemon state with the lane's
-own DELIVER wake), and the normal delivered reply goes out by the existing path
-with no new wording. On a refusal nothing is filed and nothing is emailed: the
-reasons go back to the agent.
+(``accept.py``) and the reader decide, and on their yes ``handback.py``
+writes the accepted edits as the lane's own ``revise-edit`` artifact and asks
+the lane to run the job again. The finisher files nothing and sends nothing:
+the lane renders, writes the attorney notes, files and replies, as for any
+revision it finishes alone. On a refusal nothing is written: the reasons go
+back to the agent.
 
-WHICH JOBS. A job held or failed whose reason's code is SMD's to finish
-(``endings.ENDINGS``: owner ``smd``, never a delivered ending): the hourly
-triage's ``smd_resume``, ``smd_fix``, ``smd_hand``, ``smd_check``,
-``smd_request`` and ``finisher_unfiled`` (a test pins the two lists together).
+WHICH JOBS. A revision held or failed whose reason's code is SMD's to finish
+(``endings.ENDINGS``: owner ``smd``, never a delivered ending), not queued,
+whose lane read the filed draft and made its checklist (else ``no_checklist``),
+whose own filing never sent a version (else ``may_have_been_sent``), that is
+no form set (``form_set``), and that was never handed back before. A job
+handed back answers its kept ``handed_back`` answer to every later inputs and
+finish, whatever the rows and whatever its ledger says now (the lane running
+it, delivered, held again): ``handback.kept``, before any of these checks, so
+an ops settle or a re-ask never mails SMD about a job the lane has. One whose
+hand-back record cannot be read is refused ``handed_back``.
+
+THE CAUTIONS. The gate's code-computed cautions (``cautions.py``: values
+changed and where else they appear, words that may be names found nowhere,
+shortened quotations and what they leave out) are kept with the hand-back and
+listed in the lane's attorney notes.
 
 THE BASE. The filed draft of a revise job, by file id, read now from the
-matter: Smokeball serves a file's current version only, so the newest filed
-version is that one (``accept.newest`` over what the seat reports). Its sha and
-version are kept at ``inputs`` time; ``finish`` refuses ``base_changed`` when
-the file moved since, and the filing's own compare-and-stop refuses a move
-after that (``finisher_unfiled``: nothing was sent). A draft job with no filed
-document has no base yet: ``no_filed_base``.
+matter, and its attorney notes beside it: Smokeball serves a file's current
+version only, so the newest filed version is that one (``accept.newest`` over
+what the seat reports). Their bytes, sha and version are kept at ``inputs``
+time; ``finish`` refuses ``base_changed`` when the draft moved since, and the
+hand-back pins the lane's base to them, so the lane's own compare-and-stop
+holds when the firm saves a file after it.
 
-THE FLIGHT. Once the gate and the reader accept, the filing keeps one record,
-``finisher/flight.json`` (``flight.py``), and every path that could act on the
-job reads it: here a flight refuses ``filing_in_flight``. Only
-``flight.advance`` (the daemon's scan, or the root verb
-``drafting_job_finish_resume``) finishes it, from the record alone.
-
-THE NOTES. Every finished job files attorney notes beside the draft: they are
-where the attorney sees each line of his email, each value changed and each
-paragraph added or removed (``notes.py``). A job whose filed draft has no
-notes file is refused ``no_notes_file``.
-
-THE READER. After the gate accepts and before anything is filed, a second
+THE READER. After the gate accepts and before anything is written, a second
 model reads the base, the revision and the email (``reader.py``, hold-only):
 its refusal goes back to the agent like any refusal; a reader that fails holds
-(``reader_failed``, nothing filed).
+(``reader_failed``, nothing written).
 
 SOURCES are the matter texts the job (and the job it revises) already pulled
 (``data/extracted.jsonl``). Nothing is pulled here: a pull is paid, and a fact
@@ -63,7 +63,7 @@ from ... import hand_notify
 from ...matter import pull as matter_pull
 from .. import endings, outcome
 from ..evidence import extract
-from . import accept as gate, asks as asks_mod, edits as ed_mod, flight
+from . import accept as gate, asks as asks_mod, cautions as cautions_mod, edits as ed_mod, handback
 
 logger = logging.getLogger("jobs.daemon")
 
@@ -71,9 +71,6 @@ DIR = "finisher"
 #: What one answer may carry of the matter's texts (a broker frame is 6 MB).
 MAX_SOURCE_CHARS = 3_000_000
 LEDGER_STATES = ("held", "failed")
-#: The daemon states of a job that has ended (``deliver_by_smd.ENDED_DAEMON`` and a hold's own).
-ENDED_DAEMON = flight.ENDED_DAEMON
-REPLY_KIND = "drafting_job"
 
 
 class Stop(Exception):
@@ -88,11 +85,9 @@ class Stop(Exception):
 
 
 def eligible_code(code: str | None) -> bool:
-    """A reason code SMD finishes: owner ``smd`` and never a delivered ending,
-    and never ``finisher_partial`` (a version is already on the matter: only
-    ``drafting_job_finish_resume`` finishes it)."""
+    """A reason code SMD finishes: owner ``smd`` and never a delivered ending."""
     e = endings.ENDINGS.get(code or "")
-    return e is not None and e.owner == "smd" and "delivered" not in e.ends and code != flight.PARTIAL
+    return e is not None and e.owner == "smd" and "delivered" not in e.ends
 
 
 def _code(reason: Any) -> str | None:
@@ -107,21 +102,25 @@ def queued(d: Any, job_id: str) -> bool:
 
 def _row(d: Any, job_id: str) -> dict[str, Any]:
     """The ledger row of a job the finisher may touch: held or failed by a
-    reason SMD finishes, not queued, and no filing in flight (``flight.py``)."""
+    reason SMD finishes, never handed back before, no version of its own
+    possibly on the matter, and not queued."""
     row = d.broker.status(job_id)
     if row is None:
         raise Stop("no_such_job", f"there is no drafting job {job_id}")
-    fl = flight.read(d, job_id)
-    if fl is not None:
-        msg = (
-            f"job {job_id} has a filing in flight ({fl['phase']}); drafting_job_finish_resume finishes it. "
-            "Never run the finisher or the lane on it again"
-        )
-        raise Stop("filing_in_flight", msg)
     if row.get("state") == "delivered":
         raise Stop("already_delivered", f"job {job_id} is already delivered; nothing was filed")
     if row.get("state") not in LEDGER_STATES:
         raise Stop("not_eligible", f"job {job_id} is {row.get('state')}; only a held or failed job is finished")
+    rec = handback.record(d, job_id)
+    if rec is not None and handback.taken(d, job_id, rec):
+        msg = f"job {job_id} was handed back to the Operator once already; it is never taken again"
+        raise Stop("handed_back", msg)
+    if handback.may_have_been_sent(d.job_dir(job_id) / "data"):
+        msg = (
+            f"job {job_id}'s own filing sent a version that was never confirmed (or its record cannot be read); "
+            "a version may be on the matter. Read the thread and the matter first; do not resend"
+        )
+        raise Stop("may_have_been_sent", msg)
     if not eligible_code(_code(row.get("reason"))):
         raise Stop("not_eligible", f"job {job_id}'s reason is not one SMD finishes ({_code(row.get('reason'))})")
     if queued(d, job_id):
@@ -129,9 +128,40 @@ def _row(d: Any, job_id: str) -> dict[str, Any]:
     return row
 
 
-def in_flight(d: Any, job_id: str) -> bool:
-    """A filing of this job is in flight (``flight.py``)."""
-    return flight.read(d, job_id) is not None
+def check(d: Any, job_id: str) -> dict[str, Any]:
+    """The envelope of a job the finisher may take, read from the job dir alone
+    (no matter call, no model): ``_row``, then a revision of one filed draft
+    with its notes, whose lane made its checklist, that is no form set."""
+    _row(d, job_id)
+    env = _envelope(d, job_id)
+    _target(env, job_id)
+    if not handback.has_checklist(d.job_dir(job_id) / "data"):
+        msg = f"job {job_id} stopped before its checklist was made; there is no revision here to finish"
+        raise Stop("no_checklist", msg)
+    if form_set(d, job_id, env):
+        raise Stop("form_set", f"job {job_id} revises a form set, revised from its saved values; finish it by hand")
+    return env
+
+
+class _Saved:
+    """What ``forms.revise_hook.record_for`` reads of a run: its data dir and the filed draft's entry."""
+
+    def __init__(self, data: Path, env: dict[str, Any]) -> None:
+        self.data = data
+        rev = env.get("revise") if isinstance(env.get("revise"), dict) else {}
+        self._files = [f for f in rev.get("files") or [] if isinstance(f, dict)]
+
+    def _file_entry(self, role: str) -> dict[str, Any] | None:
+        return next((f for f in self._files if f.get("role") == role), None)
+
+
+def form_set(d: Any, job_id: str, env: dict[str, Any]) -> bool:
+    """The revision is a form set the Operator drafted (the lane revises it from
+    its saved values, ``forms/revise_hook.py``). Decided when the job is taken;
+    the lane's resumed run fails closed when it reads otherwise."""
+    from ..forms import revise_hook
+
+    return revise_hook.record_for(_Saved(d.job_dir(job_id) / "data", env)) is not None
 
 
 def _envelope(d: Any, job_id: str) -> dict[str, Any]:
@@ -232,15 +262,25 @@ def inputs(
     d: Any, job_id: str, *, seat_factory: Callable[[], Any] = hand_notify._seat_client, **_: Any
 ) -> dict[str, Any]:
     """What the finisher reads: the request, its asks, the base and its blocks,
-    the sources. Records the base it handed out (``finish`` holds the rows to it).
-    Refused while a filing of this job is in flight (``flight.py``)."""
-    _row(d, job_id)
-    env = _envelope(d, job_id)
-    matter, draft, _notes = _target(env, job_id)
+    the sources. Records the base it handed out, the filed notes beside it and
+    the form-set decision (``finish`` holds the rows to them; the hand-back
+    pins the lane's base to them). A job already handed back answers its kept
+    ``handed_back`` answer instead, whatever its ledger says now."""
+    got = handback.kept(d, job_id)
+    if got is not None:
+        return got
+    env = check(d, job_id)
+    matter, draft, notes = _target(env, job_id)
     here = d.job_dir(job_id) / DIR
-    cur = _current(seat_factory(), matter, str(draft["file_id"]), here / "base.docx")
+    seat = seat_factory()
+    cur = _current(seat, matter, str(draft["file_id"]), here / "base.docx")
     base = gate.newest([{k: v for k, v in cur.items() if k != "bytes"}])
-    _write(here / "inputs.json", {"file_id": draft["file_id"], "matter": matter, **base})
+    note = _current(seat, matter, str(notes["file_id"]), here / "notes.docx")
+    kept = {k: v for k, v in note.items() if k != "bytes"}
+    _write(
+        here / "inputs.json",
+        {"file_id": draft["file_id"], "matter": matter, **base, "notes": kept, "form_set": form_set(d, job_id, env)},
+    )
     sources, omitted = sources_for(d, job_id, env)
     request = str(env.get("request_text") or "")
     return {
@@ -281,8 +321,7 @@ def handed_sha(d: Any, job_id: str) -> str:
 def work_key(job_id: str, edits: Any, base_sha: str, asks: Any = None) -> str:
     """One finish: the job, the submission and the base it was written against.
     Its work dir and kept answer are under this key, so the same rows against a
-    newer base are a new finish. Recovery never needs it: the flight names its
-    own work dir."""
+    newer base are a new finish."""
     return hashlib.sha256(f"{key_of(job_id, edits, asks)}\n{base_sha}".encode("utf-8")).hexdigest()[:32]
 
 
@@ -360,23 +399,32 @@ def finish(
     firm_name: Callable[[], str] | None = None,
     ask_factory: Callable[[Any, str], Any] | None = None,
 ) -> dict[str, Any]:
-    """Accepted and filed, refused with reasons, or a ``Stop``. Answers once per
-    (job, submission, base): ``serve`` keeps the answer and gives it again on a
-    repeat. A filing in flight is never redone here: ``_row`` refuses it, and
-    ``flight.advance`` finishes it from its own record."""
+    """Accepted and handed back, refused with reasons, or a ``Stop``. Answers
+    once per (job, submission, base): ``serve`` keeps the answer and gives it
+    again on a repeat. A job already handed back answers its kept answer, any
+    rows, whatever its ledger says now. ``firm_name`` is unused (the lane
+    writes the notes)."""
+    got_back = handback.kept(d, job_id)
+    if got_back is not None:
+        return got_back
     here = d.job_dir(job_id) / DIR
-    work = here / work_key(job_id, edits, handed_sha(d, job_id), asks)
-    _row(d, job_id)
-    env = _envelope(d, job_id)
+    key = work_key(job_id, edits, handed_sha(d, job_id), asks)
+    env = check(d, job_id)
     matter, draft, notes = _target(env, job_id)
     try:
         handed = json.loads((here / "inputs.json").read_text(encoding="utf-8"))
         base = (here / "base.docx").read_bytes()
+        notes_blob = (here / "notes.docx").read_bytes()
     except (OSError, ValueError) as exc:
         raise Stop("inputs_first", "read the job with drafting_job_finish_inputs first") from exc
-    if hashlib.sha256(base).hexdigest() != handed.get("sha256"):
+    if (
+        hashlib.sha256(base).hexdigest() != handed.get("sha256")
+        or hashlib.sha256(notes_blob).hexdigest() != (handed.get("notes") or {}).get("sha256")
+        or handed.get("form_set") is not False
+    ):
         raise Stop("inputs_first", "the base read at inputs time is not on disk as read; read the inputs again")
     seat = seat_factory()
+    work = here / key
     now = _current(seat, matter, str(draft["file_id"]), work / "readback" / "now.docx")
     versions: list[Mapping[str, Any]] = [{k: v for k, v in x.items() if k != "bytes"} for x in (now, handed)]
     if not gate.still_newest(str(handed["sha256"]), versions) or now["sha256"] != handed["sha256"]:
@@ -391,26 +439,53 @@ def finish(
         why = read_check(base, got, request, sources, ask=(ask_factory or reader_ask)(d, job_id))
     except Exception as exc:
         logger.exception("the finisher's reader for job %s failed", job_id)
-        raise Stop("reader_failed", f"the reader did not finish ({type(exc).__name__}); nothing was filed") from None
+        raise Stop("reader_failed", f"the reader did not finish ({type(exc).__name__}); nothing was written") from None
     unread = [r for r in why if r.code == READER_UNREAD]
     if unread:  # the reading itself failed: held, never a round for the agent to talk past
         raise Stop(
-            "reader_failed", f"the reader did not read the revision ({unread[0].detail[:200]}); nothing was filed"
+            "reader_failed", f"the reader did not read the revision ({unread[0].detail[:200]}); nothing was written"
         )
     if why:
         return refused([r.as_dict() for r in why])
-    from . import filing
+    answer = {"ok": True, "accepted": True, "outcome": HANDED_BACK, "job_id": job_id}
+    delivered = str(draft.get("sha256") or "")
+    try:
+        return _handed(
+            lambda: handback.apply(
+                d,
+                job_id,
+                key=key,
+                revised_docx=got.docx_bytes,
+                handed=handed,
+                delivered_sha=delivered,
+                answer=answer,
+                cautions=cautions_mod.sections(got.report),
+            )
+        )
+    except handback.NotMade as exc:  # the lane's own code checks: an asked change the edits did not make
+        return refused([{"code": "not_made", "edit": None, "detail": d_[:400]} for d_ in exc.items])
 
-    return filing.file_and_record(d, job_id, env, matter, draft, notes, got, handed, work, seat, firm_name=firm_name)
+
+#: The answer's outcome when the edits were handed back to the lane (the ops wrapper reads it).
+HANDED_BACK = "handed_back"
+
+
+def _handed(fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    try:
+        return fn()
+    except handback.Busy as exc:
+        raise Stop("queued_meanwhile", f"{exc}; nothing was handed back") from None
 
 
 __all__ = [
+    "HANDED_BACK",
     "Stop",
     "blocks_of",
+    "check",
     "eligible_code",
     "finish",
+    "form_set",
     "handed_sha",
-    "in_flight",
     "inputs",
     "key_of",
     "kind_of",

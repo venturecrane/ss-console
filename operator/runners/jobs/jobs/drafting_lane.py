@@ -359,6 +359,10 @@ class DraftingLane(Daemon):
             edit = library_edit_handoff.delivery_note(self.job_dir(job_id) / "data")
             if edit is not None:
                 fields["delivery"]["library_edit"] = edit
+            if (v.get("proof") or {}).get("review") == "handoff_check":
+                # A revision the finisher handed back (drafting/finisher/handback.py):
+                # finished with nobody at SMD stepping in (its audit row only, work health).
+                fields["finished_by"] = "operator"
         if state != "delivered" and _uploads_started(self.job_dir(job_id) / "data" / "versions.json"):
             # A revision that ended after sending a new version: the broker never
             # starts the same email again (it is resumed), ``drafting_ledger.uploads_started``.
@@ -425,9 +429,9 @@ class DraftingLane(Daemon):
         return "\n".join(lines)
 
     def flight_guard(self, job_id: str) -> Any:
-        """The finisher's filing in flight for this job, under its write lock
-        (``drafting/finisher/flight.guard``): read by ``hand_delivery`` and
-        ``resume`` without a core module importing a lane."""
+        """The finisher's lock for this job (``drafting/finisher/flight.guard``):
+        taken by ``hand_delivery``, ``resume`` and the claim without a core
+        module importing a lane."""
         from .drafting.finisher import flight
 
         return flight.guard(self, job_id)

@@ -17,9 +17,12 @@
 #    or not filed, which frees attempt 2), then is asked for held claims not yet
 #    reported (`ops-finisher-claim report`); each one is mailed to team@
 #    through ops-triage's sender, then acknowledged, so it mails once. A failed
-#    send is not acknowledged and is tried again next tick. A hold where a
-#    filing may be on the matter (finisher_partial, filing_in_flight,
-#    sent_unanswered) is mailed "do not finish by hand".
+#    send is not acknowledged and is tried again next tick. A hold where the
+#    Operator's own filing may have sent a version (may_have_been_sent) is
+#    mailed "read the thread and the matter first; do not resend"; one where a
+#    finisher send may be on the matter (sent_unanswered, and from a seat on
+#    an older release finisher_partial, filing_in_flight) "do not finish by
+#    hand". A job the finisher handed back ends done and is never mailed.
 #
 # Every line it logs is ids and codes; it never reads request or document text.
 # Log: ~/logs/finisher-tick.log. Test seams: OPS_WORKSPACES_JSON, OPS_REPO,
@@ -96,10 +99,17 @@ while IFS=$'\t' read -r ws app; do
     body="$HOME/state/finisher-held-$job.txt"
     {
       case "$reason" in
+        may_have_been_sent)
+          # The lane's own filing sent a version it never confirmed: a second send would file twice.
+          echo "A finisher stopped on a drafting job on the $ws workspace: the Operator's own filing may have sent a version."
+          echo "Read the thread and the matter first; do not resend." ;;
+        refused_twice:*)
+          echo "A finisher could not finish a drafting job on the $ws workspace, so it is SMD's to finish by hand."
+          echo "Its edits were refused twice: nothing was written, filed or sent." ;;
         finisher_partial|filing_in_flight|sent_unanswered)
           # A filing may already be on the matter: a hand delivery would file beside it.
           echo "A finisher stopped on a drafting job on the $ws workspace while a filing may be on the matter."
-          echo "Do not finish by hand: check the ledger and the matter first; for a partial filing run drafting_job_finish_resume." ;;
+          echo "Do not finish by hand: check the ledger and the matter first." ;;
         *)
           echo "A finisher could not finish a drafting job on the $ws workspace, so it is SMD's to finish by hand." ;;
       esac
