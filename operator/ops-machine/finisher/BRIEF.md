@@ -34,6 +34,7 @@ edits.json is one JSON object, `{"asks": [...], "rows": [...]}`.
 ```
 
 - `quote` is one whole line's text from `asks.json`, never reworded, shortened or joined with another line.
+- A quote must occur once in the email. If its words also appear elsewhere in the email (two lines saying the same thing), it is refused `ask_ambiguous`: quote more of the email around it, that line together with the next, so it occurs once.
 - `i` is the ask's number; the rows name it.
 
 `rows` is a list. Each row is one of:
@@ -48,7 +49,9 @@ edits.json is one JSON object, `{"asks": [...], "rows": [...]}`.
 
 - `ask`: the `i` of the ask in your `asks` that this row carries out. Every row names one, and every ask has at least one row.
 - A `none` row is taken only beside at least one edit row for another ask.
-- `op: "insert"` adds a paragraph after the block `after` names; `op: "delete"` removes the whole block. Code never deletes a table, the caption or the signature block, and deletes a block that states a date, amount, number or name only when its ask asks for a removal.
+- `op: "insert"` adds a paragraph after the block `after` names; `op: "delete"` removes the whole block. Code never deletes a table, the caption or the signature block, and deletes a block that states a date, amount, number or name only when its ask asks for a removal. A replace row in the caption, signature block, declaration, verification or service never empties its block and never takes out a name the block states.
+- A name your new words bring in inside a sentence must be found in the document, request.txt or a source; so must a number written in words ("ninety"). A request number ("No. 12") must be found, or continue the set's numbering (the next number after the set's last, or after another new request you add). A word in capitals or opening a sentence that is found nowhere is not refused, but it is listed to the attorney under "Words not found in the file", and a revision is held if a separate reading takes it for a person's, party's or entity's name: never bring in a name no file states.
+- A quotation shortened with "..." keeps its pieces in the source's order and never leaves out a "not", "no", "never", "none", "nothing", "without", "cannot", "n't" or "denied"; the attorney notes list the words it leaves out.
 - A date, amount or number your new words bring in must be printed in request.txt, or carried by the row's `source` quote. A block elsewhere in the document is not a source for it.
 - `region`: `block:N` (N from base-blocks.txt), or `anchor:TEXT`, the one block whose text holds TEXT.
 - `old`: the exact words in that block now, copied character for character, never empty. They must occur exactly once in the whole document and lie inside one paragraph: no tab and no line break. Take enough words to be unique, and no more.

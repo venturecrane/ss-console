@@ -68,10 +68,46 @@ def _notes(report: dict[str, Any]) -> str:
 
 
 # ---- 1. capitals ------------------------------------------------------------------------------
-def test_an_invented_name_in_a_capitals_heading_is_refused() -> None:
-    """MUTATION: drop the names of all-capitals text in ``facts.new_in_block`` (round 4's
-    ``_all_capitals``) and the invented name is filed."""
-    row = {"region": "block:1", "old": "ALMA QUILL", "new": "BRYCE ZANDERFELL"}
+CAPS = {"region": "block:1", "old": "ALMA QUILL", "new": "BRYCE ZANDERFELL"}
+MET = {"asks": [{"i": 1, "met": True, "why": "done"}], "residue_instruction": False}
+
+
+def test_a_fabricated_capitals_name_is_listed_and_reaches_the_reader() -> None:
+    """Round 6: a capitals word found nowhere is not refused (real headings hold
+    ordinary words found nowhere) but listed as a possible name, put to the
+    reader and printed in the notes. MUTATION: drop ``possible_names`` from the
+    report (or the reader's input, or ``_unfound_lines`` from the notes) and the
+    invented name files unseen."""
+    got = _accept([CAPS])
+    assert isinstance(got, gate.Accepted), got
+    maybe = [v["new"] for v in got.report["values"] if v["kind"] == "possible name"]
+    assert maybe == ["BRYCE", "ZANDERFELL"]
+    assert [m["word"] for m in got.report["reader"]["possible_names"]] == ["BRYCE", "ZANDERFELL"]
+    assert "BRYCE" in reader.user(got.report["reader"])
+    md = _notes(got.report)
+    assert '## Words not found in the file\n\n- Block 1: "BRYCE"\n- Block 1: "ZANDERFELL"' in md
+    assert '"ALMA" is now' not in md
+
+
+def test_a_reader_naming_a_possible_name_holds() -> None:
+    """MUTATION: drop the ``possible_names`` check in ``reader.decide`` and a read name files."""
+    reading = _accept([CAPS]).report["reader"]
+    yes = {**MET, "possible_names": [{"word": "ZANDERFELL", "is_name": True}]}
+    assert [r.code for r in reader.decide(reading, yes)] == ["reader_possible_name"]
+    no = {**MET, "possible_names": [{"word": "ZANDERFELL", "is_name": False}]}
+    assert reader.decide(reading, no) == [] and reader.decide(reading, MET) == []
+
+
+def test_a_reader_that_never_answers_holds_a_possible_name() -> None:
+    """MUTATION: pass a reading with possible names when the model gives no answer."""
+    reading = _accept([CAPS]).report["reader"]
+    assert [r.code for r in reader.read(reading, lambda *a: "not json")] == ["reader_unread"]
+    assert [r.code for r in reader.read(reading, None)] == ["reader_unread"]
+
+
+def test_a_mixed_case_name_inside_a_sentence_is_still_refused() -> None:
+    """MUTATION: make every name found nowhere a possible name and "Dr. Zanderfell" files."""
+    row = {"region": "block:2", "old": "routine", "new": "routine and Dr. Zanderfell attended"}
     assert _refused(_accept([row]), "unsourced_fact")
 
 
@@ -86,10 +122,13 @@ def test_a_capitals_name_the_email_gives_passes() -> None:
 
 
 # ---- 2. a name opening a sentence -------------------------------------------------------------
-def test_a_new_name_opening_a_sentence_is_refused() -> None:
-    """MUTATION: drop ``initial_words`` from ``facts._new`` and "Zanderfell drove" is filed."""
+def test_a_new_name_opening_a_sentence_is_a_possible_name() -> None:
+    """MUTATION: drop ``initial_words`` from ``facts._new`` and "Zanderfell drove" files unlisted."""
     row = {"region": "block:2", "old": "attended.", "new": "attended. Zanderfell drove."}
-    assert _refused(_accept([row]), "unsourced_fact")
+    got = _accept([row])
+    assert isinstance(got, gate.Accepted), got
+    assert [(v["block"], v["kind"], v["new"]) for v in got.report["values"]] == [(2, "possible name", "Zanderfell")]
+    assert got.report["reader"]["possible_names"] == [{"block": 2, "word": "Zanderfell"}]
 
 
 def test_a_sourced_name_opening_a_sentence_is_listed_in_values() -> None:
@@ -139,10 +178,20 @@ def test_a_splice_dropping_a_negation_is_refused() -> None:
     assert _refused(_accept([_quote_row(q)], sources=src), "unsourced_fact")
 
 
-def test_a_splice_leaving_out_fewer_than_three_words_is_refused() -> None:
-    """MUTATION: drop the ``_GAP_MIN`` test in ``facts._fit`` and a one-word gap passes."""
+def test_a_splice_leaving_out_one_word_passes() -> None:
+    """Round 6 dropped the three-word minimum gap (it refused a good quote).
+    MUTATION: require a minimum gap in ``facts._fit`` and the one-word gap is refused."""
     src = {"depo.txt": "The witness testified that she did really see the driver run the red light at all."}
     q = "the witness testified that she did ... see the driver run the red light"
+    got = _accept([_quote_row(q)], sources=src)
+    assert isinstance(got, gate.Accepted), got
+    assert got.report["quotes"][0]["omits"] == ["really"]
+
+
+def test_a_splice_leaving_out_denied_is_refused() -> None:
+    """MUTATION: drop "denied" from ``facts._NEGATION`` and the splice reverses the testimony."""
+    src = {"depo.txt": "The witness testified that she denied that she saw the driver run the red light."}
+    q = "the witness testified that she ... saw the driver run the red light"
     assert _refused(_accept([_quote_row(q)], sources=src), "unsourced_fact")
 
 
@@ -195,6 +244,53 @@ def test_a_removed_value_names_the_blocks_still_holding_it_after_every_edit() ->
 def test_an_invented_request_number_is_refused() -> None:
     """MUTATION: drop ``_new_request_numbers`` from ``facts.check`` and "No. 77" is filed."""
     assert _refused(_accept([{"region": "block:3", "old": "No. 7", "new": "No. 77"}]), "unsourced_fact")
+
+
+SET = _doc(
+    [
+        "EXAMPLE RESPONSES TO REQUESTS FOR PRODUCTION",
+        "REQUEST FOR PRODUCTION NO. 8:",
+        "Responding party will produce the invoices.",
+        "REQUEST FOR PRODUCTION NO. 9:",
+        "Responding party has no such documents.",
+        "Responding party produced 12 pages on the stated day.",
+    ]
+)
+
+
+def _set(rows: list[dict[str, Any]]) -> Any:
+    return gate.accept(SET, REQ, [{"ask": 1, **r} for r in rows], {}, asks=[{"i": 1, "quote": REQ}])
+
+
+def _ins(after: int, text: str) -> dict[str, Any]:
+    return {"op": "insert", "after": f"block:{after}", "new": text}
+
+
+def test_follow_up_requests_numbered_on_from_the_set_pass() -> None:
+    """Round 6: hand finals add requests numbered on from the set's last (194
+    false refusals). MUTATION: drop ``facts.continue_sets`` (or the chain through
+    the rows' own new numbers) and "NO. 11" after a new "NO. 10" is refused."""
+    rows = [
+        _ins(5, "REQUEST FOR PRODUCTION NO. 10:"),
+        _ins(5, "Responding party will produce the photographs."),
+        _ins(5, "REQUEST FOR PRODUCTION NO. 11:"),
+    ]
+    got = _set(rows)
+    assert isinstance(got, gate.Accepted), got
+
+
+def test_a_request_number_that_continues_nothing_is_refused() -> None:
+    """MUTATION: accept any request number above the set's last and "NO. 77" files."""
+    assert _refused(_set([_ins(5, "REQUEST FOR PRODUCTION NO. 77:")]), "unsourced_fact")
+
+
+def test_a_bare_number_moved_into_a_label_is_accepted_and_shown() -> None:
+    """The replay's transposition seed. MUTATION: look request numbers up only among
+    request numbers in ``Corpus.where`` and "NO. 12" (a bare 12 elsewhere) is refused."""
+    got = _set([{"region": "block:4", "old": "NO. 9", "new": "NO. 12"}])
+    assert isinstance(got, gate.Accepted), got
+    moved = [v for v in got.report["values"] if v["kind"] == "request number"]
+    assert moved and replay._shows(moved[0], "12")
 
 
 def test_a_request_number_the_email_gives_passes() -> None:

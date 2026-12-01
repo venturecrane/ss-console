@@ -18,19 +18,22 @@ the row's ``source``: a quote, word for word in its named file, that carries it.
 ROUND 5 (2026-11-30, an independent reviewer's probes). Each of these was
 accepted, fabricated, before:
 
-* a heading in capitals: its words are names, looked up case-insensitively
-  (never dropped); an ordinary heading word found nowhere is then refused, as
-  a filed fabricated name is worse;
-* a capitalised word opening a sentence, which ``newfacts`` never reads as a
-  name (:func:`initial_words`), is a name candidate: found in the document
-  ("The"), it passes; found nowhere ("Zanderfell"), it is refused. In
-  ``values`` it is a name when the document and email never write it in lower
-  case. ``newfacts`` itself is unchanged for the other lanes;
-* a request number ("No. 77") is checked like a number (``_REQUEST_NO``);
+* a heading in capitals: its words are looked up case-insensitively (never
+  dropped), and a capitalised word opening a sentence (:func:`initial_words`,
+  which ``newfacts`` never reads as a name) is looked up too. Round 6: one
+  found nowhere is a POSSIBLE NAME, not a refusal ("PASS" in a heading and a
+  revision verb in a capitals note refused 4 real good finals): it is listed
+  in ``values`` and the notes and put to the reader, whose "yes, a name"
+  holds. A mixed-case name inside a sentence found nowhere is still refused.
+  ``newfacts`` itself is unchanged for the other lanes;
+* a request number ("No. 77") is checked like a number (``_REQUEST_NO``).
+  Round 6: one continuing the set's numbering (n-1 a request number of the
+  base or of the rows' own continued numbers, :func:`continue_sets`) or found
+  anywhere as a number is sourced; a jump continuing nothing is refused;
 * a number written in words ("ninety", "twenty-one") is a number, looked up
   by value (:func:`number_words`; a bare "one" is not read);
-* an ellipsis splice keeps its pieces in order, leaves out at least
-  ``_GAP_MIN`` words at each gap and never a negation; each accepted splice
+* an ellipsis splice keeps its pieces in order and never leaves out a
+  negation (round 6 dropped a three-word minimum gap); each accepted splice
   is listed with the words it leaves out (:func:`spliced`). A transcript's
   line numbers opening a SOURCE's lines are cut before its words are read
   (``_LINE_NO``), never a quote's.
@@ -130,9 +133,26 @@ def _new(text: str, base: Any, stated: list["Stated"]) -> list[tuple[str, str]]:
     """The new facts of ``text`` against ``base`` (a ``newfacts`` index) and the
     ``stated`` texts it holds (for numbers written in words)."""
     found = newfacts.new_facts(unwrap(text), base)
-    found += [("name", w) for w in initial_words(text) if not base.has_word(newfacts._word(w))]
+    if _all_capitals(text):
+        found = [(POSSIBLE if k == "name" else k, raw) for k, raw in found]
+    found += [(POSSIBLE, w) for w in initial_words(text) if not base.has_word(newfacts._word(w))]
     found += [("number", raw) for n, raw in number_words(text) if not any(s.has_number(n) for s in stated)]
     return list(dict.fromkeys(found))
+
+
+#: A word that may be a name and may be an ordinary word: one in text written
+#: in capitals, or a capitalised word opening a sentence. Found nowhere, it is
+#: not refused (round 6: "PASS" in a heading and a revision verb in a capitals
+#: note were refused on real good finals); it is listed in ``values``, put to
+#: the reader as a question (``reader.py``: a yes holds) and printed in the
+#: notes. A mixed-case name inside a sentence found nowhere is still refused.
+POSSIBLE = "possible name"
+
+
+def _all_capitals(text: str) -> bool:
+    """Text written in capitals (four letters or more, none lower case)."""
+    letters = [c for c in unwrap(text) if c.isalpha()]
+    return len(letters) >= 4 and all(c.isupper() for c in letters)
 
 
 def initial_words(text: str) -> list[str]:
@@ -269,6 +289,9 @@ class Corpus:
         self._stated: dict[str, Stated] = {}
         self.places = [(name, _norm(unwrap(t))) for name, t in texts]
         self._words: list[tuple[str, list[str]]] | None = None
+        #: New request numbers that continue a set ("No. 10" after the base's "No. 9", or after
+        #: another row's "No. 10"): ``continue_sets`` fills it from every row before any check.
+        self.continued: set[str] = set()
         #: Each accepted ellipsis splice: where it was found and the words each gap leaves out.
         self.splices: dict[str, dict[str, Any]] = {}
 
@@ -280,7 +303,10 @@ class Corpus:
     def where(self, kind: str, raw: str) -> str | None:
         if kind == "request number":
             n = _request_no(raw)
-            return next((name for name, _t in self._texts if n in self.stated(name).request_numbers), None)
+            if n in self.continued:
+                return "continues the set"
+            st = [(name, self.stated(name)) for name, _t in self._texts]
+            return next((name for name, x in st if n in x.request_numbers or x.has_number(n)), None)
         if kind == "number" and _numword_value(raw) is not None and not any(c.isdigit() for c in raw):
             n = str(_numword_value(raw))
             return next((name for name, _t in self._texts if self.stated(name).has_number(n)), None)
@@ -298,10 +324,10 @@ class Corpus:
         """A quotation whose WORDS are in one text in order (punctuation,
         dashes and spacing aside); or one spliced with an ellipsis whose pieces
         (each at least ``_SPLICE_MIN`` words) are in one text IN ORDER, each
-        found after the previous one ends, where every gap the ellipsis stands
-        for is at least ``_GAP_MIN`` words and leaves out no negation (round 5:
-        "did ... see" from "did not see" was accepted, and so were pieces in
-        reverse order). An accepted splice's left-out words are kept in
+        found after the previous one ends, where no gap the ellipsis stands
+        for leaves out a negation (round 5: "did ... see" from "did not see"
+        was accepted, and so were pieces in reverse order; round 6 dropped the
+        three-word minimum gap, which refused a good quote). An accepted splice's left-out words are kept in
         ``splices`` for the report."""
         if self._words is None:
             self._words = [(name, _words(t)) for name, t in self._texts]
@@ -328,11 +354,10 @@ def _request_no(raw: str) -> str:
     return (m.group(1).lstrip("0") or "0") if m else ""
 
 
-#: The fewest words an ellipsis may stand for, and the words it may never drop.
-_GAP_MIN = 3
+#: The words an ellipsis may never leave out ("n't" is read in ``_negates``).
 _NEGATION = frozenset(
-    "not no never nor without neither cannot dont didnt doesnt cant wont isnt wasnt arent werent "
-    "couldnt wouldnt shouldnt hasnt havent hadnt aint".split()
+    "not no never nor neither none nothing without cannot deny denied denies dont didnt doesnt cant wont "
+    "isnt wasnt arent werent couldnt wouldnt shouldnt hasnt havent hadnt aint".split()
 )
 #: Occurrences of one piece tried per text, so a common piece cannot make the search explode.
 _TRIES = 64
@@ -360,7 +385,7 @@ def _fit(hay: list[str], want: list[list[str]], k: int, start: int) -> list[list
     if k == len(want):
         return []
     for at in _at(hay, want[k], start):
-        if k > 0 and (at - start < _GAP_MIN or _negates(hay, start, at)):
+        if k > 0 and _negates(hay, start, at):
             continue
         rest = _fit(hay, want, k + 1, at + len(want[k]))
         if rest is not None:
@@ -383,6 +408,25 @@ def _new_request_numbers(text: str, block_text: str) -> list[tuple[str, str]]:
     return list(dict.fromkeys(out))
 
 
+def continue_sets(corpus: "Corpus", document: str, texts: Iterable[tuple[str, str]]) -> None:
+    """Mark in ``corpus.continued`` each new request number (``texts``: each
+    row's text and its block's) that continues a set: n is continued when n-1
+    is a request number of the base ``document`` or a continued new one.
+    Round 6: hand finals add follow-up requests numbered on from the set's last
+    (194 false refusals across 4 documents); a jump (77 after 9) continues
+    nothing and stays refused unless the number is found."""
+    have = {int(n) for n in Stated(document).request_numbers}
+    new = {int(_request_no(raw)) for text, block in texts for _k, raw in _new_request_numbers(text, block)}
+    grew = True
+    while grew:
+        grew = False
+        for n in sorted(new - have):
+            if n - 1 in have:
+                have.add(n)
+                corpus.continued.add(str(n))
+                grew = True
+
+
 def check(
     i: int, e: Edit, text: str, block_text: str, corpus: Corpus, sources: Mapping[str, str]
 ) -> tuple[list[Reason], dict[str, Any] | None]:
@@ -397,7 +441,7 @@ def check(
     for f in found:
         if f["kind"] == "quoted string" and f["fact"] in corpus.splices and f["found_in"] is not None:
             f["omits"] = list(corpus.splices[f["fact"]]["omits"])
-    rest = [(f["kind"], f["fact"]) for f in found if f["found_in"] is None]
+    rest = [(f["kind"], f["fact"]) for f in found if f["found_in"] is None and f["kind"] != POSSIBLE]
     out = {"edit": i, "facts": found}
     if not rest:
         return [], out
@@ -417,10 +461,23 @@ def check(
     if left:
         return [Reason("fact_not_in_quote", i, _said(left))], None
     for f in found:
-        if f["found_in"] is None:
+        if f["found_in"] is None and f["kind"] != POSSIBLE:
             f["found_in"] = f"quote:{src.file}"
     out.update(file=src.file, page=src.page)
     return [], out
+
+
+def possible_names(sourced: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every possible name found nowhere, from ``check``'s facts: {"block"
+    (1-based, when the caller set it), "word"}, once per block and word."""
+    out: list[dict[str, Any]] = []
+    for row in sourced:
+        for f in row.get("facts") or []:
+            if f.get("kind") == POSSIBLE and f.get("found_in") is None:
+                x = {"block": row.get("block"), "word": f["fact"]}
+                if x not in out:
+                    out.append(x)
+    return out
 
 
 def spliced(sourced: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -536,15 +593,18 @@ def changed_values(
 
 
 __all__ = [
+    "POSSIBLE",
     "VALUES",
     "Corpus",
     "Stated",
     "changed_values",
     "check",
+    "continue_sets",
     "initial_words",
     "label",
     "new_in_block",
     "number_words",
+    "possible_names",
     "spliced",
     "strip_label",
     "unwrap",

@@ -9,7 +9,9 @@ comparing documents:
 * V2, every value that changed, old to new, by block, with the other blocks
   where the new value also appears and where the old value still appears
   once every edit is made; every quotation shortened with an ellipsis, with
-  the words each gap leaves out;
+  the words each gap leaves out; every word in capitals or opening a
+  sentence that may be a name and is found nowhere in the file, under "Words
+  not found in the file";
 * V3, every paragraph added (after which block, by its first words) and
   removed (which block, by its first words).
 
@@ -27,6 +29,7 @@ from typing import Any
 
 from .. import wording
 from ..outcome import DraftingFailed
+from .facts import POSSIBLE
 
 #: What the gate checked across the brief, as the notes state it.
 ACROSS = (
@@ -76,7 +79,7 @@ def _line_rows(report: dict[str, Any]) -> list[tuple[str, str]]:
 def _value_lines(report: dict[str, Any]) -> list[str]:
     out = []
     for v in report.get("values") or []:
-        if not isinstance(v, dict):
+        if not isinstance(v, dict) or v.get("kind") == POSSIBLE:
             continue
         where = []
         if v.get("from_email"):
@@ -108,6 +111,16 @@ def _elsewhere(v: dict[str, Any]) -> list[str]:
         )
     if _cell(v.get("old")) and was:
         out.append(f"The old value still appears in block{'s' if len(was) > 1 else ''} {', '.join(was)}.")
+    return out
+
+
+def _unfound_lines(report: dict[str, Any]) -> list[str]:
+    """Each word the revision brought in that may be a name and is found
+    nowhere in the file (``facts.POSSIBLE``), by block."""
+    out = []
+    for v in report.get("values") or []:
+        if isinstance(v, dict) and v.get("kind") == POSSIBLE and _cell(v.get("new")):
+            out.append(f'Block {v.get("block")}: "{_cell(v.get("new"))}"')
     return out
 
 
@@ -163,6 +176,9 @@ def write(*, title: str, job_tail: str, requester: str, report: dict[str, Any], 
     values = _value_lines(report)
     lines += ["", "## Values changed", ""]
     lines += [f"- {v}" for v in values] if values else ["- No value was changed."]
+    unfound = _unfound_lines(report)
+    if unfound:
+        lines += ["", "## Words not found in the file", "", *(f"- {u}" for u in unfound)]
     quotes = _quote_lines(report)
     if quotes:
         lines += ["", "## Quotations shortened", "", *(f"- {q}" for q in quotes)]

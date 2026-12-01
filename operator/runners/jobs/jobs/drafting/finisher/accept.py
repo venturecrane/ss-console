@@ -21,8 +21,9 @@ refused with named reasons. Code decides; the model only proposed.
   verification, service, index), an insert inside one, or a replace row
   there that empties its block or takes out a name it states
   (``delete_protected``): ``structure.protect``;
-* a new date, figure, number (in digits or words), request number, name
-  (capitals and sentence openers included) or quotation found nowhere in the base
+* a new date, figure, number (in digits or words), request number (one
+  continuing the set's numbering is found), mixed-case name inside a sentence
+  or quotation found nowhere in the base
   document, the request's own text or a source file, when the row cites no
   source (``unsourced_fact``), cites a file not supplied
   (``source_file_unknown``), a quote too short to place
@@ -130,11 +131,15 @@ def check_facts(
     new facts against its block (``facts.py``), list labels not read as facts."""
     why: list[Reason] = []
     sourced: list[dict[str, Any]] = []
-    corpus = facts.Corpus("\n".join(x.text for x in paras), request_text, sources, dates=dates)
-    for i, text, block in _labelled(edits, spots, paras, list(places)):
+    document = "\n".join(x.text for x in paras)
+    corpus = facts.Corpus(document, request_text, sources, dates=dates)
+    rows = _labelled(edits, spots, paras, list(places))
+    facts.continue_sets(corpus, document, [(text, ed_mod.block_text(paras, block)) for _i, text, block in rows])
+    for i, text, block in rows:
         bad, got = facts.check(i, edits[i], text, ed_mod.block_text(paras, block), corpus, sources)
         why += bad
         if got is not None:
+            got["block"] = block + 1
             sourced.append(got)
     return why, sourced
 
@@ -345,6 +350,26 @@ def _report(
     }
 
 
+def _with_possible(values: list[dict[str, Any]], maybe: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``values`` with each possible name (``facts.POSSIBLE``) found nowhere
+    shown as one: a name row of the same block and word relabelled, else a
+    row added."""
+    want = {(m["block"], m["word"].lower()) for m in maybe}
+    out = []
+    for v in values:
+        key = (v.get("block"), str(v.get("new") or "").lower())
+        out.append({**v, "kind": facts.POSSIBLE} if v.get("kind") == "name" and key in want else v)
+    shown = {(v.get("block"), str(v.get("new") or "").lower()) for v in out if v.get("kind") == facts.POSSIBLE}
+    for m in maybe:
+        if (m["block"], m["word"].lower()) not in shown:
+            out.append(
+                {"block": m["block"], "kind": facts.POSSIBLE, "old": "", "new": m["word"], "also": [], "old_also": []}
+                | {"from_email": False, "quoted_from": None}
+            )
+            shown.add((m["block"], m["word"].lower()))
+    return out
+
+
 def _take(edits: Any, asks: Any) -> tuple[Any, Any]:
     """(rows, asks) from ``edits``: a row list, or the tool's whole answer
     ``{"asks": [...], "rows": [...]}``; ``asks`` given wins."""
@@ -410,6 +435,10 @@ def accept(
     report = _report(got, asked, declared, own, found)  # read from the base, before the rows are made
     out = _made(got, base_docx_bytes, None)
     if isinstance(out, Accepted):
+        maybe = facts.possible_names(sourced)
+        report["values"] = _with_possible(report["values"], maybe)
+        report["possible_names"] = maybe
+        report["reader"]["possible_names"] = maybe
         out.report.update(
             report,
             sourced_facts=sourced,

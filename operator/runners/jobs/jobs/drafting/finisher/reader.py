@@ -16,6 +16,12 @@ own words no ask quoted. It answers JSON only; code parses it and maps:
 * any ask ``met: false`` -> ``reader_not_met``;
 * ``residue_instruction: true`` -> ``reader_residue_ask`` (the residue asks
   for a change no ask covers);
+* a POSSIBLE NAME (a word in capitals or opening a sentence that is found
+  nowhere in the document, the email or a source: ``facts.POSSIBLE``) read
+  as a person, party or entity name -> ``reader_possible_name``. Round 6:
+  code refused these, and 4 real good finals with it ("PASS" in a heading),
+  so the word is now listed and asked about; a "no", or no answer about it,
+  passes it;
 * no answer, no parse, an ask missing from the answer or answered twice, or
   no model -> ``reader_unread``.
 
@@ -50,7 +56,10 @@ SYSTEM = (
     "quoted. residue_instruction is true only when the residue asks for a change to the document; greetings, "
     "thanks, signatures and context are not instructions. Return ONLY JSON: "
     '{"asks": [{"i": <number>, "met": true|false, "why": <one sentence>}], "residue_instruction": true|false, '
-    '"residue_why": <one sentence>}'
+    '"residue_why": <one sentence>, "possible_names": [{"word": <the word>, "is_name": true|false}]}. '
+    "POSSIBLE NAMES are words the revision brought in that appear nowhere in the document, the email or the "
+    "sources. For each, is_name is true when, as used in its paragraph, it is a person's, a party's or an "
+    "entity's name; false when it is an ordinary word. Answer [] when there are none."
 )
 
 
@@ -76,11 +85,18 @@ def user(reading: Mapping[str, Any]) -> str:
             entry["no_change_because"] = a["none"]
         asks.append(entry)
     residue = [_cut(r.get("text", "")) for r in reading.get("residue") or []]
+    maybe = [
+        {"word": m.get("word"), "paragraph": m.get("block")}
+        for m in reading.get("possible_names") or []
+        if isinstance(m, dict)
+    ]
     return (
         "THE ASKS AND WHAT THE REVISION DID:\n"
         + json.dumps(asks, indent=1, ensure_ascii=False)
         + "\n\nRESIDUE (the email's words no ask quoted):\n"
         + json.dumps(residue, indent=1, ensure_ascii=False)
+        + "\n\nPOSSIBLE NAMES (found nowhere in the file; is any of these a person, party or entity name?):\n"
+        + json.dumps(maybe, indent=1, ensure_ascii=False)
     )
 
 
@@ -106,6 +122,14 @@ def decide(reading: Mapping[str, Any], answer: Any) -> list[Reason]:
     ]
     if answer["residue_instruction"]:
         why.append(Reason("reader_residue_ask", None, str(answer.get("residue_why") or "")[:300]))
+    asked_about = {str(m.get("word") or "").lower() for m in reading.get("possible_names") or [] if isinstance(m, dict)}
+    named = [
+        str(v.get("word") or "")
+        for v in answer.get("possible_names") or []
+        if isinstance(v, dict) and v.get("is_name") is True and str(v.get("word") or "").lower() in asked_about
+    ]
+    if named:
+        why.append(Reason("reader_possible_name", None, f"read as a name found nowhere: {', '.join(named)[:280]}"))
     return why
 
 
