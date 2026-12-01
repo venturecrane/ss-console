@@ -55,6 +55,12 @@ class Owned:
     frame: Any = None  # firm_frame.Frame
     values: dict[str, str] = field(default_factory=dict)  # date and signer, for the frame's marks
     variant: str = ""
+    # what code writes the head from (``for_unit``; ``impose`` keeps what it was given)
+    cap: dict[str, Any] | None = None  # caption.json
+    form: str | None = None  # the firm's title form
+    form_state: str = "none"  # response_title.form_state: ok, none, unreadable
+    block: list[str] = field(default_factory=list)  # the firm's attorney block
+    rec: dict[str, Any] | None = None  # what the last impose wrote (``RECORD``)
 
     # ---- where things are -------------------------------------------------------------
     def _req(self) -> re.Pattern[str]:
@@ -93,28 +99,45 @@ class Owned:
         heads = [i for i, ln in enumerate(lines) if _SECTION.match(ln)]
         return min(heads[0], first_item) if heads and heads[0] < first_item else 0
 
-    def _framed(self, lines: list[str]) -> list[tuple[int, int]]:
-        """The line ranges the firm's frame will replace in this draft."""
+    def _framed(self, lines: list[str]) -> dict[str, tuple[int, int]]:
+        """The line ranges the firm's frame will replace in this draft, by name
+        (``firm_frame.FRONT_NAME``, ``CLOSING_NAME``)."""
         if self.frame is None:
-            return []
+            return {}
         doc = "\n".join(lines)
         _d, said = firm_frame.apply(doc, self.frame, {**firm_frame.draft_values(doc, "", ""), **self.values},
                                     self.variant)  # fmt: skip
         where = firm_frame.regions(lines)
         if where is None:
-            return []
-        out = []
+            return {}
+        out = {}
         for name, span in ((firm_frame.FRONT_NAME, where.front), (firm_frame.CLOSING_NAME, where.closing)):
             if any(s.startswith(f"the {name} is") for s in said) and span[1] > span[0]:
-                out.append(span)
+                out[name] = span
         return out
+
+    def owned_head(self, lines: list[str]) -> set[int]:
+        """The head lines code wrote this time, per ``rec`` (WHY 2026-11-30
+        review: a title or caption line code left as drafted stays under the
+        audit and can be repaired; only what code wrote is left out)."""
+        rec, cut, out = self.rec or {}, self.head_end(lines), set()
+        at = next((i for i in range(cut) if _ATTORNEYS_FOR.match(_plain(lines[i]))), None)
+        if rec.get("attorney_block") and at is not None:
+            out |= set(range(at))
+        ids, cap = rec.get("identification") or [], rec.get("caption") or []
+        for i in range(cut):
+            if response_title.id_key(lines[i]) in ids or response_title.caption_row_owned(lines[i], cap):
+                out.add(i)
+        court = response_title.court_line(lines, cut) if "court_name" in cap else None
+        title = response_title.title_line(lines, cut) if rec.get("title") == "set" else None
+        return out | {i for i in (court, title) if i is not None}
 
     # ---- the views ---------------------------------------------------------------------
     def _view(self, doc: str, keep_request: bool) -> str:
         body, sep, notes = doc.partition("=== ATTORNEY NOTES ===")
         lines = body.splitlines()
-        drop = set(range(self.head_end(lines)))
-        for a, b in self._framed(lines):
+        drop = self.owned_head(lines)
+        for a, b in self._framed(lines).values():
             drop |= set(range(a, b))
         repl: dict[int, list[str]] = {}
         for i, j, _n, _inline in self.restated(lines):
@@ -153,24 +176,28 @@ class Owned:
         return lines, sorted(changed)
 
     def transplant(self, before: str, after: str) -> str:
-        """``after`` with every code region as it is in ``before``."""
+        """``after`` with every code region as it is in ``before``: the restated
+        requests by number, the frame's regions by name, and the head written
+        again by code line by line (never a block of lines copied across, so a
+        repair that moved or dropped the identification block cannot leave two
+        heads)."""
         bbody = before.partition("=== ATTORNEY NOTES ===")[0].splitlines()
         abody, sep, notes = after.partition("=== ATTORNEY NOTES ===")
         lines = abody.splitlines()
-        # the restated requests, by number
         given = {n: "\n".join([x for x in [inl] if x.strip()] + bbody[i + 1 : j]).strip("\n")
                  for i, j, n, inl in self.restated(bbody)}  # fmt: skip
         lines, _ = self.put_requests(lines, given)
-        # the frame's regions, the later first
-        for (a, b), (c, d) in sorted(zip(self._framed(lines), self._framed(bbody)), reverse=True):
-            lines[a:b] = bbody[c:d]
-        # the head
-        lines[: self.head_end(lines)] = bbody[: self.head_end(bbody)]
-        return "\n".join(lines).rstrip("\n") + "\n" + ("\n" + sep + notes if sep else "")
+        was, now = self._framed(bbody), self._framed(lines)
+        for name, (a, b) in sorted(now.items(), key=lambda kv: kv[1], reverse=True):  # the later first
+            if name in was:
+                lines[a:b] = bbody[was[name][0] : was[name][1]]
+        out = "\n".join(lines).rstrip("\n") + "\n" + ("\n" + sep + notes if sep else "")
+        return self.impose(out, self.cap, self.form, self.block)[0] if self.rec is not None else out
 
     def impose(self, doc: str, cap: dict[str, Any] | None, form: str | None, block: list[str]) -> tuple[str, dict]:
         """``doc`` with the head and the restated requests written by code, and
-        what was set or left (``RECORD``)."""
+        what was set or left (``RECORD``, also kept as ``rec``)."""
+        self.cap, self.form, self.block = cap, form, list(block)
         body, sep, notes = doc.partition("=== ATTORNEY NOTES ===")
         lines = body.splitlines()
         lines, requests = self.put_requests(lines, served_mod.numbered(self.served.request_text))
@@ -180,8 +207,11 @@ class Owned:
         rec["caption"] = response_title.put_caption(lines, cut, (cap or {}).get("fields") or {})
         rec["identification"] = _ids(lines, cut, self.served)
         new = response_title.title(form, self.served) if form else None
-        rec["title"] = "no_form" if not form else ("set" if new and response_title.put_title(lines, cut, new) else
-                                                   "left")  # fmt: skip
+        if form:
+            rec["title"] = "set" if new and response_title.put_title(lines, cut, new) else "left"
+        else:
+            rec["title"] = "unreadable" if self.form_state == "unreadable" else "no_form"
+        self.rec = rec
         out = "\n".join(lines).rstrip("\n") + "\n"
         return out + ("\n" + sep + notes if sep else ""), rec
 
@@ -202,10 +232,9 @@ def _put_block(lines: list[str], cut: int, block: list[str]) -> bool:
     above = [i for i in range(at) if lines[i].strip()]
     if any(_TABLE.match(lines[i]) or _SECTION.match(lines[i]) for i in above):
         return False
-    if [_plain(lines[i]) for i in above] == [_plain(x) for x in block]:
-        return False
-    lines[:at] = [*block]
-    return True
+    if [_plain(lines[i]) for i in above] != [_plain(x) for x in block]:
+        lines[:at] = [*block]
+    return True  # the lines above "Attorneys for" are the firm's authored block
 
 
 def served_of(run: Any, unit: Any) -> Any:
@@ -230,7 +259,13 @@ def for_unit(run: Any, unit: Any) -> Owned | None:
 
     frame = firm_frame.read(library_pick.pick_base(run).styles)
     lines = run._block_lines()
-    return Owned(s, frame, {"date": run._long_date(), "signer": lines[0] if lines else ""}, unit.variant or "")
+    cp, rp = Path(run.data) / "caption.json", Path(unit.data) / RECORD
+    state, form = response_title.form_state(run.firm.skeleton(run.cls))
+    return Owned(
+        s, frame, {"date": run._long_date(), "signer": lines[0] if lines else ""}, unit.variant or "",
+        cap=json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None, form=form, form_state=state,
+        block=list(lines), rec=json.loads(rp.read_text(encoding="utf-8")) if rp.is_file() else None,
+    )  # fmt: skip
 
 
 def impose(run: Any, unit: Any, doc: str, owned: Owned | None = None) -> str:
@@ -239,21 +274,25 @@ def impose(run: Any, unit: Any, doc: str, owned: Owned | None = None) -> str:
     owned = owned or for_unit(run, unit)
     if owned is None:
         return doc
-    cp = Path(run.data) / "caption.json"
-    cap = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None
-    form = response_title.title_form(run.firm.skeleton(run.cls))
-    out, rec = owned.impose(doc, cap, form, run._block_lines())
-    tmp = Path(unit.data) / f".{RECORD}.tmp"
-    tmp.write_text(json.dumps(rec, indent=1), encoding="utf-8")
-    tmp.replace(Path(unit.data) / RECORD)
+    out, rec = owned.impose(doc, owned.cap, owned.form, owned.block)
+    _put(Path(unit.data) / RECORD, rec)
+    if rec.get("title") == "unreadable":  # SMD paged after the child (response_title.alert_unreadable)
+        _put(Path(run.data) / response_title.UNREADABLE_FILE, {"why": "the skeleton names a filed form code cannot read"})
     return out
 
 
+def _put(p: Path, obj: Any) -> None:
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps(obj, indent=1), encoding="utf-8")
+    tmp.replace(p)
+
+
 def notes(unit_data: Path) -> list[str]:
-    """What the attorney is told about the code regions: only a title left as drafted."""
+    """What the attorney is told about the code regions: a title code did not set."""
     p = Path(unit_data) / RECORD
     rec = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
-    return [response_title.NO_FORM_NOTE] if rec.get("title") == "no_form" else []
+    note = response_title.NOTES.get(str(rec.get("title") or ""))
+    return [note] if note else []
 
 
 __all__ = ["CONTEXT", "RECORD", "Owned", "for_unit", "impose", "notes", "served_of"]

@@ -126,14 +126,19 @@ def _page_stopped(d: Any, job_id: str, kind: str, row: dict[str, Any], why: str,
 
 def owed_sets(rows: Any) -> list[str]:
     """What SMD still owes on a delivered response job (``drafting/served.py``
-    rows): each set still being prepared by us, and each set SMD filed whose
-    attorney has not been told (``told: false``, ``drafting/served_deliver.py``)."""
+    rows): each set still being prepared by us, each held paper still to review
+    (a row with ``review``: the paper, why, and that it needs review, never
+    "draft it"), and each set SMD filed whose attorney has not been told
+    (``told: false``, ``drafting/served_deliver.py``). A reviewed paper
+    (``status: reviewed``, ``deliver_by_smd --set ... --reviewed``) is owed nothing."""
     out = []
     for r in rows or []:
-        if not isinstance(r, dict) or not str(r.get("set") or "").strip():
+        if not isinstance(r, dict) or not str(r.get("set") or "").strip() or r.get("status") == "reviewed":
             continue
-        if r.get("status") != "filed":
-            out.append(str(r["set"]))
+        if r.get("status") != "filed" and r.get("review"):
+            out.append(f"review {r['review']} before any response ({r.get('reason') or 'held for SMD'})")
+        elif r.get("status") != "filed":  # a set held after its audit names why (``unit_holds.mark``)
+            out.append(str(r["set"]) + (f" (held: {r['held']})" if r.get("held") else ""))
         elif r.get("told") is False:
             out.append(f'tell the attorney: {r["set"]} filed as "{r.get("document") or ""}"')
     return out

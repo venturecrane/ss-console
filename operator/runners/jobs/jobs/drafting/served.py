@@ -75,7 +75,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
 
@@ -135,6 +135,8 @@ def found_drafted_by(kind: str, form_by_operator: bool = False) -> str:
 
 
 BEING_PREPARED = "being prepared by us"
+#: A held paper SMD reviewed (``deliver_by_smd --set ... --reviewed``): its ``outcome`` line is what the attorney is told.
+REVIEWED = "reviewed"
 #: An outcome row's key naming a held paper we review before any response (``served_holds.review_row``).
 REVIEW = "review"
 FILED = "filed"
@@ -231,12 +233,14 @@ class ServedSet:
 
     @property
     def label(self) -> str:
-        """``Responses to Special Interrogatories, Set One``."""
+        """``Responses to Special Interrogatories, Set One``; a held paper's adds its file
+        name (``..., Set One ("<file>")``), so each held row's label is its own."""
         kind = self.other_label if self.set_type == OTHER else SET_TYPES[self.set_type][0]
+        paper = f' ("{self.paper}")' if self.paper and self.set_type != OTHER else ""
         if self.set_number < 1:  # a held set whose number code could not read
-            return f"Responses to {kind}" + ("" if self.set_type == OTHER else " (set number not read)")
+            return f"Responses to {kind}" + ("" if self.set_type == OTHER else " (set number not read)") + paper
         n = _NUMBERS[self.set_number - 1] if self.set_number <= len(_NUMBERS) else str(self.set_number)
-        return f"Responses to {kind}, Set {n}"
+        return f"Responses to {kind}, Set {n}{paper}"
 
     @property
     def numbers(self) -> list[int]:
@@ -504,9 +508,10 @@ def parse(raw: bytes, base: Path, clients: list[str] | None = None, form_by_oper
             'with its "label", drafted by smd)',
         )
     # Two held papers may share a label (two papers under one label are both held): told apart by source.
-    keys = [(s.set_type, s.other_label.lower(), s.set_number, s.responding_party.lower(), s.held and s.source)
-            for s in out]  # fmt: skip
-    problems += [f"{t} set {n} to {r} is named twice" for (t, _l, n, r, _h) in {k for k in keys if keys.count(k) > 1}]
+    keys = [(s.set_type, s.other_label.lower(), s.set_number, s.responding_party.lower(),
+             " ".join(s.propounding_party.lower().split()), s.held and s.source) for s in out]  # fmt: skip
+    problems += [f"{t} set {n} from {a} to {r} is named twice"
+                 for (t, _l, n, r, a, _h) in {k for k in keys if keys.count(k) > 1}]  # fmt: skip
     if problems:
         raise _fail("served_invalid", f"{FILE}: " + "; ".join(problems)[:400])
     if not any(s.drafted_by == OPERATOR for s in out):
@@ -536,10 +541,23 @@ def clients_of(data: Path) -> list[str]:
 
 def plan_text(got: list[ServedSet]) -> str:
     """``served-plan.json``'s text: every set's fields, ``first_number`` only
-    where it is not 1 (so a plan of sets numbered from 1 is byte for byte what
-    it was before the field existed; ``ServedSet`` reads it absent as 1)."""
-    rows = [{k: v for k, v in asdict(s).items() if not (k == FIRST and v == 1)} for s in got]
+    where it is not 1 and ``held``/``paper`` only when set (so a plan with no
+    holds, numbered from 1, is byte for byte what it was before those fields
+    existed, and a rollback reads it; ``ServedSet`` reads each absent as its default)."""
+    rows = [{k: v for k, v in asdict(s).items() if not (k == FIRST and v == 1) and not (k in _NEW and not v)}
+            for s in got]  # fmt: skip
     return json.dumps({"sets": rows}, indent=1)
+
+
+#: Fields added after plans were first frozen: written only when set (``plan_text``).
+_NEW = (HELD, PAPER)
+
+
+def from_plan(raw: dict[str, Any]) -> ServedSet:
+    """A frozen plan row as a ``ServedSet``, keys this code does not know dropped (a plan
+    written by a newer release still reads after a rollback)."""
+    names = {f.name for f in fields(ServedSet)}
+    return ServedSet(**{k: v for k, v in raw.items() if k in names})
 
 
 def _write_plan(data: Path, got: list[ServedSet]) -> None:
@@ -555,7 +573,7 @@ def frozen(data: Path, job_dir: Path, form_by_operator: bool = False) -> list[Se
     and freeze them."""
     p = Path(data) / PLAN
     if p.is_file():
-        return [ServedSet(**s) for s in json.loads(p.read_text(encoding="utf-8"))["sets"]]
+        return [from_plan(s) for s in json.loads(p.read_text(encoding="utf-8"))["sets"]]
     got = read(job_dir, clients_of(data), form_by_operator)
     _write_plan(data, got)
     return got
@@ -655,7 +673,7 @@ def reply_lines(rows: list[dict[str, Any]]) -> list[str]:
         if r.get(PRIOR)
         else f'{r["set"]}: filed as "{r["document"]}".'
         if r["status"] == FILED
-        else f"We are reviewing {r[REVIEW]} before any response: {r['reason']}"
+        else f"We are reviewing {r[REVIEW]} before any response."
         if r.get(REVIEW)
         else f"{r['set']}: {BEING_PREPARED}."
         for r in rows

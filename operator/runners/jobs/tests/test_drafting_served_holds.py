@@ -69,7 +69,7 @@ def test_a_held_row_may_leave_out_what_code_could_not_read_and_only_smd_holds(tm
     got = served.parse(json.dumps({"sets": [good, held]}).encode(), tmp_path, [CLIENT])
     assert got[1].label == 'Responses to the paper "x.pdf"' and got[1].set_number == 0
     reply = served.reply_lines(served.outcomes(got, served.plan_units(got), {}))
-    assert reply[1] == f'We are reviewing the paper "x.pdf" before any response: {holds.LOOSE}'
+    assert reply[1] == 'We are reviewing the paper "x.pdf" before any response.'
     bad = {**good, "held": "a reason"}  # an Operator set is never held
     assert stop_of_parse(tmp_path, [bad]) == "served_invalid"
 
@@ -288,7 +288,7 @@ def test_our_own_response_paper_held_as_not_ours_is_reviewed_never_being_prepare
     held = next(s for s in _sets(jd) if s["source"] == "o1")
     assert held["held"] == holds.NOT_OURS and held["paper"] == "Our Responses Set One.pdf"
     lines = _reply(jd)
-    assert f'We are reviewing "Our Responses Set One.pdf" before any response: {holds.NOT_OURS}' in lines
+    assert 'We are reviewing "Our Responses Set One.pdf" before any response.' in lines
     assert not any("being prepared" in ln for ln in lines if "Special Interrogatories" in ln or "Our Resp" in ln)
     assert any(ln.startswith("Responses to Requests for Production") for ln in lines)
 
@@ -297,7 +297,7 @@ def test_a_held_served_set_to_our_client_is_still_being_prepared_by_us(tmp_path)
     data, jd = matter(tmp_path, [{"id": "s1", "name": "s.pdf", "pages": srog(4)},
                                  {"id": "p1", "name": "p.pdf", "pages": rfp()}])  # fmt: skip
     run(data, jd, Fake({"SPECIAL": values("special_interrogatories", 5), **RFP_READ}))  # UNNUMBERED
-    assert "Responses to Special Interrogatories, Set One: being prepared by us." in _reply(jd)
+    assert 'Responses to Special Interrogatories, Set One ("s.pdf"): being prepared by us.' in _reply(jd)
 
 
 def test_the_summary_names_a_held_sets_own_reason_not_the_form_box_line(tmp_path):
@@ -309,4 +309,86 @@ def test_the_summary_names_a_held_sets_own_reason_not_the_form_box_line(tmp_path
     lines = served_cli.summary(served.read(jd, [CLIENT]))
     assert f'Responses to the paper "Def_RFAs-Set_One.pdf": held for SMD. {holds.SCAN}' in lines
     assert not any("checked boxes" in ln for ln in lines)
-    assert f'We are reviewing "Def_RFAs-Set_One.pdf" before any response: {holds.SCAN}' in _reply(jd)
+    assert 'We are reviewing "Def_RFAs-Set_One.pdf" before any response.' in _reply(jd)
+
+
+# ---- the second review (2026-11-30) ------------------------------------------------------------
+
+
+def test_a_paper_whose_parties_were_never_checked_is_reviewed_never_promised():
+    """READ, CHECK and GENERIC fire before the parties are checked against our client."""
+    assert all(holds.reviewing(r) for r in (holds.READ, holds.CHECK, holds.GENERIC.format(word="x", role="y")))
+    assert not any(holds.reviewing(r) for r in (holds.UNNUMBERED, holds.FORM, holds.FORM_COUNT))
+
+
+def test_review_reasons_never_promise_to_prepare_responses():
+    for r in holds.REVIEW:
+        assert "preparing these responses" not in r and "prepares any responses" not in r
+
+
+def test_a_bare_plaintiff_when_our_client_is_the_defendant_is_not_ours_never_generic():
+    paper = served_find.Doc("x", "x.pdf", "/", {1: "PROPOUNDING PARTY: Defendant OMEGA\nRESPONDING PARTY: Plaintiff\n"},
+                            None, None)  # fmt: skip
+    v = {"propounding_party": "Defendant OMEGA", "responding_party": "Plaintiff"}
+    assert holds.generic_reason("Plaintiff", "defendant") == ""
+    assert served_find._check_parties(paper, v, [CLIENT], "defendant")[1] == holds.NOT_OURS
+    assert served_find._check_parties(paper, v, [CLIENT], "")[1].startswith('The paper names the responding party')
+    assert served_find._check_parties(paper, v, [CLIENT, "Epsilon"], "plaintiff")[1].startswith("The paper names")
+
+
+def test_a_case_number_reads_whole_in_any_case_with_colons_inside():
+    assert holds.case_numbers("Case No. 23-cv-01234\n") == {holds.case_key("23-cv-01234"): "23-cv-01234"}
+    assert list(holds.case_numbers("CASE NO.: 2:23-cv-01234-ABC\n").values()) == ["2:23-cv-01234-ABC"]
+    assert holds.case_key("23CV01234") == holds.case_key("23-cv-1234") == holds.case_key("23-CV-01234")
+    assert holds.case_key("2:23-cv-01234-ABC") != holds.case_key("23-cv-01234")
+
+
+def test_two_defendants_each_serving_set_one_are_both_kept(tmp_path):
+    text = "\n".join(f"SPECIAL INTERROGATORY NO. {i}:\nState example fact {i}." for i in range(1, 3))
+    one = {"set_type": "special_interrogatories", "set_number": 1, "responding_party": CLIENT, "request_count": 2,
+           "request_text": text, "drafted_by": "operator"}  # fmt: skip
+    got = served.parse(json.dumps({"sets": [{**one, "propounding_party": "Defendant ALPHA SAMPLE"},
+                                            {**one, "propounding_party": "Defendant BETA SAMPLE"}]}).encode(),
+                       tmp_path, [CLIENT])  # fmt: skip
+    assert [s.propounding_party for s in got] == ["Defendant ALPHA SAMPLE", "Defendant BETA SAMPLE"]
+    assert stop_of_parse(tmp_path, [{**one, "propounding_party": "Defendant ALPHA SAMPLE"}] * 2) == "served_invalid"
+
+
+def test_a_foreign_set_one_beside_the_real_one_has_its_own_label_and_row(tmp_path):
+    foreign = srog(3)[0].replace("Case No. 30-0001", "Case No. 99-0042").replace(DEF, "ETA SAMPLE INC.")
+    foreign = foreign.replace("GAMMA EXAMPLE", "ZETA SAMPLE")
+    docs = [{"id": "s1", "name": "s.pdf", "pages": srog(3)}, {"id": "p1", "name": "p.pdf", "pages": rfp()},
+            {"id": "x1", "name": "Other Case SROGs.pdf", "pages": [foreign, *srog(3)[1:]]}]  # fmt: skip
+    data, jd = matter(tmp_path, docs)
+    run(data, jd, Fake({"SPECIAL": values("special_interrogatories", 3), **RFP_READ}))
+    got = {s.source: s for s in served.read(jd, [CLIENT])}
+    assert got["s1"].label == "Responses to Special Interrogatories, Set One" and got["s1"].drafted_by == "operator"
+    assert got["x1"].label == 'Responses to Special Interrogatories, Set One ("Other Case SROGs.pdf")'
+    rows = served.outcomes(list(got.values()), served.plan_units(list(got.values())), {})
+    assert len({r["set"] for r in rows}) == len(rows)
+
+
+def test_amended_responses_still_draft_beside_a_no_text_discovery_scan(tmp_path, monkeypatch):
+    """Every served set is answered and the meet-and-confer letter is on file; a no-text
+    discovery file is no served set and neither keeps the amended lane off nor stops it."""
+    from test_drafting_served_find import response
+
+    from jobs.drafting import amended
+
+    monkeypatch.setattr(amended, "proven", lambda *a: True)
+    body = "MEET AND CONFER. Your response to Special Interrogatory No. 1 is evasive; further responses are due."
+    docs = [
+        {"id": "s1", "name": "Def SROGs Set One.pdf", "pages": srog()},
+        {"id": "r1", "name": "Resp SROGs.pdf", "pages": response("SPECIAL INTERROGATORIES"),
+         "created": "2026-10-30T09:00:00"},
+        {"id": "L1", "name": "DEF-SROGS1-M&C.pdf", "folder": "/Discovery/DEF", "pages": [body],
+         "created": "2026-11-05T09:00:00"},
+        {"id": "x1", "name": "Def_RFAs-Set_One.pdf", "pages": [""], "folder": "/Discovery"},
+    ]  # fmt: skip
+    data, jd = matter(tmp_path, docs)
+    served_find.find(data, jd, "They sent a meet and confer on our rogs, see attached.",
+                     Fake({"SPECIAL INTERROGATORIES, SET": values("special_interrogatories", 22)}).reader(),
+                     clients=[CLIENT])  # fmt: skip
+    assert amended.load(data)["letters"] == ["L1"]
+    assert [s.source for s in served.read(jd, [CLIENT])] == ["s1"]
+    assert any("Def_RFAs-Set_One.pdf" in n and holds.SCAN in n for n in _report(jd)["attorney_notes"])

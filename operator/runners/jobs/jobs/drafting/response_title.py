@@ -64,6 +64,24 @@ NO_FORM_NOTE = (
     "The title is as the draft wrote it: the firm has no title form on file for responses, "
     "so code did not set it. Check it against the firm's filed form."
 )
+UNREADABLE_NOTE = (
+    "The title is as the draft wrote it: the firm's title form could not be read, "
+    "so code did not set it. Check it against the firm's filed form."
+)
+LEFT_NOTE = (
+    "The title is as the draft wrote it: code could not fill the firm's title form from the served set "
+    "(a party line without its role, or no title line in the draft). Check it against the firm's filed form."
+)
+#: A title's state in ``response_owned.RECORD`` -> what the attorney is told; "set" says nothing.
+NOTES = {"no_form": NO_FORM_NOTE, "unreadable": UNREADABLE_NOTE, "left": LEFT_NOTE}
+_FILED_FORM = re.compile(r"(?i)\bfiled\s+form\b")
+#: The job-level file a run leaves when the firm's title form could not be read;
+#: the daemon pages SMD from it after the child (``alert_unreadable``).
+UNREADABLE_FILE = "title-form-unreadable.json"
+#: The page's code. The closed proof vocabulary (``proof/gate.py``) has no code
+#: of its own for a firm's title form; this is a firm-authored input that is
+#: present and not to be believed, as an unusable rule store is.
+UNREADABLE_CODE = "rule_store_unusable"
 
 
 def title_form(skeleton: str) -> str | None:
@@ -76,6 +94,54 @@ def title_form(skeleton: str) -> str | None:
     if not places or any(_place(p) is None for p in places):
         return None
     return form
+
+
+def form_state(skeleton: str) -> tuple[str, str | None]:
+    """("ok", the form), ("none", None) when the skeleton names no filed form,
+    or ("unreadable", None) when it names one this module cannot read."""
+    form = title_form(skeleton)
+    if form:
+        return "ok", form
+    return ("unreadable" if _FILED_FORM.search(skeleton or "") else "none"), None
+
+
+def alert_unreadable(lane: Any, job_id: str) -> None:
+    """After the child runs: SMD paged once when the run could not read the
+    firm's title form (the attorney is told in the notes, the firm nothing more)."""
+    import json
+
+    from ..proof import watch
+
+    p = lane.job_dir(job_id) / "data" / UNREADABLE_FILE
+    if not p.is_file():
+        return
+    try:
+        why = str(json.loads(p.read_text(encoding="utf-8")).get("why") or "")
+    except (OSError, ValueError, AttributeError):
+        why = ""
+    detail = f"job {job_id}: the firm's response title form could not be read" + (f": {why}" if why else "")
+    if watch.alert(lane, job_id, UNREADABLE_CODE, detail[:400]):
+        p.replace(p.with_name(UNREADABLE_FILE + ".alerted"))
+
+
+def title_line(lines: list[str], cut: int) -> int | None:
+    """The head's title line, or None."""
+    return next((i for i in range(cut) if _TITLE.search(lines[i]) and not _ITEM_HEAD.match(lines[i])), None)
+
+
+def court_line(lines: list[str], cut: int) -> int | None:
+    """The head's one court line (outside the caption table), or None."""
+    found = [i for i in range(cut) if _COURT_LINE.search(lines[i]) and "|" not in lines[i]]
+    return found[0] if len(found) == 1 else None
+
+
+def caption_row_owned(line: str, done: list[str]) -> bool | None:
+    """None for a line carrying no caption value; else whether code wrote every
+    caption value on it (``put_caption``'s keys)."""
+    case, parties = bool(_CASE_NO.search(line)), bool(re.search(r"\svs?\.\s", line))
+    if not case and not parties:
+        return None
+    return (not case or "case_number" in done) and (not parties or "parties" in done)
 
 
 def _place(p: str) -> str | None:
@@ -152,6 +218,15 @@ def put_title(lines: list[str], cut: int, new: str) -> bool:
     return False
 
 
+def id_key(line: str) -> str | None:
+    """An identification line's key (``propounding_party``, ``responding_party``,
+    ``set_number``), or None."""
+    m = firm_frame.ID_LINE.search(line)
+    if not m:
+        return None
+    return f"{m.group(1).lower()}_party" if m.group(1) else "set_number"
+
+
 def put_identification(lines: list[str], served: Any) -> list[str]:
     """The identification block's values as ``served.json`` states them; the keys set."""
     want = {
@@ -162,9 +237,9 @@ def put_identification(lines: list[str], served: Any) -> list[str]:
     done: list[str] = []
     for i, ln in enumerate(lines):
         m = firm_frame.ID_LINE.search(ln)
-        if not m:
+        key = id_key(ln)
+        if not m or key is None:
             continue
-        key = f"{m.group(1).lower()}_party" if m.group(1) else "set_number"
         value = " ".join(str(want.get(key) or "").split())
         if not value or key in done:
             continue

@@ -14,6 +14,11 @@ each by hand and records it here, on the same job:
   his thread), the set is marked ``told: true``. Until then the set stays
   listed by work health ("tell the attorney: <set> filed as <name>"), unless a
   reply in his request's thread went after it was recorded.
+* ``plan_reviewed``: a held paper the attorney was told we are reviewing
+  (its row names ``review``). SMD reviews it, sends the attorney the outcome
+  line as an SMD note in his request's thread (as for ``--told``), then records
+  it: the row becomes ``status: reviewed`` with that ``outcome`` and ``told:
+  true``, and leaves what is owed and work health.
 
 Root only, on the seat, like ``deliver_by_smd`` itself.
 """
@@ -86,6 +91,8 @@ def _hit(job_id: str, rows: list[dict[str, Any]], set_label: str) -> dict[str, A
     hit = [r for r in rows if str(r.get("set") or "") == set_label]
     if not hit:
         raise Refused(f"job {job_id} has no served set {set_label!r}; its sets: {[r.get('set') for r in rows]}")
+    if len(hit) > 1:  # never pick one of two rows: the wrong set would be marked filed or told
+        raise Refused(f"job {job_id} has {len(hit)} served sets named {set_label!r}; nothing was written")
     return hit[0]
 
 
@@ -185,10 +192,41 @@ def plan_told(d: Any, job_id: str, set_label: str) -> dict[str, Any]:
     }
 
 
+def plan_reviewed(d: Any, job_id: str, set_label: str, outcome: str) -> dict[str, Any]:
+    """``--reviewed '<outcome line>'``: a held paper SMD reviewed, its outcome sent to the
+    attorney as an SMD note in his request's thread. Refused for a set that is not a
+    review row, one already filed or reviewed, or an empty outcome line."""
+    line = " ".join((outcome or "").split())
+    if not line:
+        raise Refused("--reviewed takes the outcome line the attorney was sent; nothing was written")
+    row, rows = _delivered(d, job_id)
+    hit = _hit(job_id, rows, set_label)
+    if not hit.get("review"):
+        raise Refused(f"{set_label} on job {job_id} is not a held paper under review; record a set with --set")
+    if hit.get("status") in (served_mod.FILED, served_mod.REVIEWED):
+        raise Refused(f"{set_label} on job {job_id} is already {hit.get('status')}; nothing was written")
+    at = time.strftime("%Y-%m-%dT%H:%M:%S")
+    done = {**hit, "status": served_mod.REVIEWED, "outcome": line, "told": True, "recorded_at": at}
+    new_rows = [done if r is hit else r for r in rows]
+    cents = spend.recorded_cents(d.job_dir(job_id), d.LANE, int(row.get("cents") or 0))
+    return {
+        "job_id": job_id,
+        "set": set_label,
+        "outcome": line,
+        "records": [("delivered", {"cents": cents, "delivery": {"served_sets": new_rows}})],
+        "served_sets": new_rows,
+        "still_owed": owed(new_rows),
+    }
+
+
 def apply_told(d: Any, p: dict[str, Any]) -> None:
     for state, fields in p["records"]:
         d.broker.record(p["job_id"], state, fields)
     served_mod.write_outcomes(Path(d.job_dir(p["job_id"])) / "data", p["served_sets"])
 
 
-__all__ = ["PROOF_FILES", "apply_set", "apply_told", "filed_proof", "owed", "plan_set", "plan_told"]
+#: ``--reviewed`` writes as ``--told`` does: the delivered record, then the job's own copy.
+apply_reviewed = apply_told
+
+__all__ = ["PROOF_FILES", "apply_reviewed", "apply_set", "apply_told", "filed_proof", "owed", "plan_reviewed",
+           "plan_set", "plan_told"]  # fmt: skip

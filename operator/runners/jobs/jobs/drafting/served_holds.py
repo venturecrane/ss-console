@@ -50,10 +50,11 @@ from .served_slice import ASKING, PARTY_SHAPED, PARTY_WORDS, RESPONDING
 # ---- the reasons, each a sentence the attorney reads -----------------------------------------
 
 _SMD = "so SMD is preparing these responses."
-READ = "The Operator could not read this paper's set number, parties and request count, " + _SMD
+_REVIEWS = "so SMD reviews it before any response."
+READ = "The Operator could not read this paper's set number, parties and request count, " + _REVIEWS
 CHECK = (
     "What the Operator read from this paper (its kind of set, set number, parties or date served) is not printed "
-    "on the paper itself, " + _SMD
+    "on the paper itself, " + _REVIEWS
 )
 NOT_OURS = "The paper does not show our client as the party who must respond, so SMD checks it before any response."
 GENERIC = (
@@ -65,7 +66,7 @@ FORM = (
     "The set number or asking party on this form is drawn, not typed, and nothing else in the file settles it, " + _SMD
 )
 FORM_COUNT = "The boxes checked on this form are drawn, not typed, and the Operator could not read them, " + _SMD
-OTHER_KIND = "This paper is a kind of discovery the Operator does not draft responses to, " + _SMD
+OTHER_KIND = "This paper is a kind of discovery the Operator does not draft responses to, so SMD reviews it before any response."
 TWO = "Two different papers in the matter file are both {label} from {party}, so SMD checks which one was served."
 UNPAIRED = (
     'A served response of ours ("{name}") is in the matter file and the Operator cannot tell which set it answers, so SMD '
@@ -89,14 +90,19 @@ UNKNOWN_HEADER = 'The first page carries a party heading the Operator does not r
 TITLE_ONLY = (
     'The first page reads as a served set ("{line}") but the Operator could not read it as one, so SMD reviews it.'
 )
-SCAN = "This paper has no readable text (a scan), so SMD reviews it and prepares any responses it needs."
+SCAN = "This paper has no readable text (a scan), so SMD reviews it before any response."
 
-#: The holds whose paper may not be a set served on our client: the firm reply says we
-#: are reviewing it before any response (``served.review_line``), never that we are
-#: preparing responses. Every other hold is a served set to our client code could not
-#: settle, and the reply says it is being prepared by us.
-REVIEW = (NOT_OURS, UNPAIRED, UNDATED, LOOSE, OTHER_KIND, FOREIGN, UNKNOWN_HEADER, TITLE_ONLY, SCAN)
-PREPARED = (READ, CHECK, UNNUMBERED, FORM, FORM_COUNT, SET_TWICE, GENERIC, TWO, HAND_DRAFT)
+#: The holds whose paper may not be a set served on our client, which includes every
+#: hold made before its parties were checked against our client (READ, CHECK, GENERIC):
+#: the firm is told only "We are reviewing "<paper>" before any response." (``served.
+#: reply_lines``), never that we are preparing responses; the reason goes to the attorney
+#: notes, SMD's pages and work health. Every other hold is a set whose parties checked
+#: as served on our client, and the firm is told it is being prepared by us.
+REVIEW = (READ, CHECK, GENERIC, NOT_OURS, UNPAIRED, UNDATED, LOOSE, OTHER_KIND, FOREIGN, UNKNOWN_HEADER,
+          TITLE_ONLY, SCAN)  # fmt: skip
+PREPARED = (UNNUMBERED, FORM, FORM_COUNT, SET_TWICE, TWO, HAND_DRAFT)
+#: Review holds that are not a served set at all: never what keeps the amended lane from drafting.
+NOT_A_SET = (SCAN, OTHER_KIND, LOOSE, UNKNOWN_HEADER, TITLE_ONLY, FOREIGN)
 
 
 def _fixed(template: str) -> str:
@@ -109,10 +115,16 @@ def reviewing(reason: str) -> bool:
     return any(reason.startswith(_fixed(t)) for t in REVIEW)
 
 
+def not_a_set(reason: str) -> bool:
+    """Whether a hold's reason is one of ``NOT_A_SET`` (a paper that is no served set)."""
+    return any(reason.startswith(_fixed(t)) for t in NOT_A_SET)
+
+
 def review_row(s: ServedSet) -> dict[str, str]:
     """The outcome row's extra keys for a held paper that may not be a set served
-    on our client: the reply says "We are reviewing <paper> before any response:
-    <reason>" (``served.reply_lines``), never that we are preparing responses."""
+    on our client: the firm is told "We are reviewing <paper> before any response."
+    (``served.reply_lines``, the broker's ``served_review``); ``reason`` is for SMD's
+    pages and work health only, never the firm."""
     if not (s.held and reviewing(s.held)):
         return {}
     what = f'"{s.paper}"' if s.paper else s.label.removeprefix("Responses to ")  # a hand row names no file
@@ -245,14 +257,18 @@ def confirm(value: str, clients: list[str], our_role: str) -> str:
     return one if role and one and our_role == role else ""
 
 
-def generic_reason(value: str) -> str:
+def generic_reason(value: str, our_role: str = "") -> str:
+    """GENERIC when ``value`` is a bare role word that may be our side's (it matches
+    our side's role, or that role is unknown); "" otherwise: a bare "Plaintiff" when
+    our client is the defendant names the other side (NOT_OURS)."""
     role = bare_role(value)
-    return GENERIC.format(word=value.strip(), role=role) if role else ""
+    return GENERIC.format(word=value.strip(), role=role) if role and our_role in ("", role) else ""
 
 
 # ---- a paper from another case ---------------------------------------------------------------
 
-_CASE_NO = re.compile(r"(?i:\bcase\s+(?:no|number)\b\.?\s*:?\s*)([A-Z0-9][A-Z0-9./-]*(?:[ ][0-9][0-9./-]*)?)")
+#: "Case No. 23-cv-01234", "CASE NO.: 2:23-cv-01234-ABC": the whole number, any case, colons inside.
+_CASE_NO = re.compile(r"(?i)\bcase\s+(?:no|number)\b\.?\s*:?\s*([A-Z0-9][A-Z0-9.:/-]*(?:[ ][0-9][0-9.:/-]*)?)")
 
 
 def case_key(number: str) -> str:
@@ -262,7 +278,8 @@ def case_key(number: str) -> str:
 
 def case_numbers(text: str) -> dict[str, str]:
     """The case numbers a page prints: normalised -> as printed."""
-    return {case_key(m.group(1)): m.group(1) for m in _CASE_NO.finditer(text or "") if re.search(r"\d", m.group(1))}
+    found = (m.group(1).rstrip(".:/-") for m in _CASE_NO.finditer(text or ""))
+    return {case_key(n): n for n in found if re.search(r"\d", n)}
 
 
 def matter_cases(data: Path, docs: list[Doc]) -> dict[str, str]:

@@ -535,6 +535,7 @@ class Finish(FinishReview):
         recorded as they finish (a resume skips them). When units fail, the
         units not yet started are cancelled, the running ones finish, and the
         job ends with the failure of the earliest failed unit in plan order."""
+        unit_holds.clear(self.data)  # a resume drafts a held set again (the remedy once a fix is deployed)
         units = self.units()
         self.corpus()  # the shared caches, filled once before any thread reads them
         parties: set[str | None] = set()

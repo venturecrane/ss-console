@@ -115,9 +115,10 @@ SENTENCES: dict[str, dict[str, str]] = {
         "served_lead": "The responses to each set of discovery served on this matter:",
         "served_filed": '{set}: filed as "{document}".',
         "served_ours": "{set}: being prepared by us.",
-        # A held paper that may not be a set served on our client: named with
-        # the runner's reason (served_holds.REVIEW), and no promise to draft.
-        "served_review": "We are reviewing {paper} before any response: {reason}",
+        # A held paper that may not be a set served on our client (served_holds.REVIEW):
+        # named, with no promise to draft and no reason. The reason names SMD and what
+        # the Operator could not do, so it stays in the attorney notes and SMD's pages.
+        "served_review": "We are reviewing {paper} before any response.",
         # The runner's served.prior_line (endings.FIRM_MESSAGES "prior_draft_routed"), word for word.
         "served_prior": (
             '{set}, "{document}": a draft of these responses is already on the matter, so no new one was made; '
@@ -482,8 +483,8 @@ def _served_sets(delivery: dict[str, Any]) -> str:
             out.append(_s("drafting", "served_prior", set=_text(r["set"]), document=name))
         elif name:
             out.append(_s("drafting", "served_filed", set=_text(r["set"]), document=name))
-        elif _text(r.get("review")) and _text(r.get("reason")):
-            out.append(_s("drafting", "served_review", paper=_text(r["review"]), reason=_text(r["reason"])))
+        elif _text(r.get("review")):
+            out.append(_s("drafting", "served_review", paper=_text(r["review"])))
         else:
             out.append(_s("drafting", "served_ours", set=_text(r["set"])))
     return lines(_s("drafting", "served_lead"), *out)

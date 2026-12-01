@@ -390,7 +390,11 @@ def _owes_a_set(row: sqlite3.Row) -> bool:
         sets = (json.loads(row["delivery_json"] or "{}") or {}).get("served_sets") or []
     except ValueError:
         return True  # unreadable: listed, never silently dropped
-    return any(isinstance(s, dict) and (s.get("status") != "filed" or s.get("told") is not True) for s in sets)
+    # A reviewed held paper (``deliver_by_smd --reviewed``) was told its outcome: owed nothing.
+    return any(
+        isinstance(s, dict) and s.get("status") != "reviewed" and (s.get("status") != "filed" or s.get("told") is not True)
+        for s in sets
+    )
 
 
 def record_verb(

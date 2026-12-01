@@ -184,8 +184,8 @@ def test_a_set_numbered_from_1_writes_and_says_exactly_what_it_did_before(tmp_pa
     got = served.parse(json.dumps({"sets": [_set("special_interrogatories", 25, "operator")]}).encode(), tmp_path)
     s = got[0]
     assert s.first_number == 1
-    # the frozen plan, byte for byte the pre-field shape
-    before = [{k: v for k, v in asdict(x).items() if k != "first_number"} for x in got]
+    # the frozen plan, byte for byte the pre-field shape (no first_number of 1, no empty held or paper)
+    before = [{k: v for k, v in asdict(x).items() if k not in ("first_number", "held", "paper")} for x in got]
     assert served.plan_text(got) == json.dumps({"sets": before}, indent=1)
     assert "first_number" not in served.to_file(got)
     assert "numbered as served from 1 to 25, one to each request" in served.instruction(s, [])

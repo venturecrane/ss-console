@@ -95,17 +95,17 @@ def served_numbers(records: list[dict[str, Any]], name: str, set_type: str) -> l
     """The request numbers served for the set this file answers, from the prior
     jobs' kept served sets (``forms/saved.SERVED_FILES``): the set the file was
     filed for by name, else the one set of its type. None when none is known."""
-    from ..served import ServedSet, numbering
+    from ..served import from_plan, numbering
 
     stem = name[:-5] if name.lower().endswith(".docx") else name
     for rec in records:
-        sets = [ServedSet(**s) for s in rec.get("served") or []]
+        sets = [from_plan(s) for s in rec.get("served") or []]
         by_label = {s.label: s for s in sets}
         for row in rec.get("served_outcomes") or []:
             doc = str(row.get("document") or "")
             if doc in (name, stem) and row.get("set") in by_label:
                 return numbering(by_label[row["set"]].request_text)
-    of_type = [ServedSet(**s) for rec in records for s in rec.get("served") or [] if s.get("set_type") == set_type]
+    of_type = [from_plan(s) for rec in records for s in rec.get("served") or [] if s.get("set_type") == set_type]
     return numbering(of_type[0].request_text) if len(of_type) == 1 else None
 
 
