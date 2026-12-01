@@ -1,0 +1,202 @@
+"""Code owns a discovery response's fixed regions; the model owns its responses
+(``jobs/drafting/response_owned.py``, ``response_title.py``).
+
+The 2026-11-30 stop: the guard refused a repair that printed the firm's
+attorney block (its bar number read as a new fact), the audit read the firm's
+own text as the model's, and the title was the served set's wording. Every
+value here is invented.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from jobs.demand import draft as d
+from jobs.drafting import compose, firm as drafting_firm, repair_guard, response_owned, response_title, served
+from jobs.llm import Doorway
+from jobs.ledger import Ledger
+from drafting_testkit import make_inputs
+from test_drafting_audit_cache_once import CacheClient
+
+#: The firm's title slot as the response skeleton words it (engagements #363).
+SKELETON = (
+    "| | **`{{FILL: the response title in the firm's filed form: <OUR PARTY ROLE>'S RESPONSES TO "
+    "<PROPOUNDING PARTY ROLE>'S <ORDINAL> SET OF <SPECIAL INTERROGATORIES / FORM INTERROGATORIES / "
+    "REQUESTS FOR ADMISSION / REQUESTS FOR PRODUCTION>, for example PLAINTIFF'S RESPONSES TO DEFENDANT'S "
+    "FIRST SET OF REQUESTS FOR PRODUCTION (CLAIMANT and RESPONDENT in an arbitration); never the served "
+    "set's own title wording | served set}}`** |\n"
+)
+SERVED_TEXT = "\n\n".join(
+    f"REQUEST FOR PRODUCTION NO. {n}: All documents about the {w} shipment." for n, w in ((25, "first"), (26, "second"))
+)
+BLOCK = ["Jordan Sample (SBN 287654)", "Sample Law Group", "100 Example Way, Testville, CA 90000"]
+
+
+def _served(first: int = 25, text: str = SERVED_TEXT) -> served.ServedSet:
+    return served.ServedSet(
+        set_type="requests_for_production",
+        set_number=2,
+        propounding_party="Respondent BETA EXAMPLE INC.",
+        responding_party="Claimant ALPHA EXAMPLE",
+        request_count=2,
+        request_text=text,
+        drafted_by="operator",
+        first_number=first,
+    )
+
+
+def _draft(block: list[str] | None = None, r25: str = "All documents about the first shipment.",
+           a25: str = "Responding party will produce the documents in its possession.") -> str:  # fmt: skip
+    head = block if block is not None else ["`{{FILL: attorney name and State Bar number | THE ATTORNEY BLOCK}}`"]
+    return "\n".join(
+        [
+            *head,
+            "Attorneys for Claimant ALPHA EXAMPLE",
+            "",
+            "| | |",
+            "| --- | --- |",
+            "| ALPHA EXAMPLE, Claimant, v. BETA EXAMPLE INC., Respondent. | Case No. 01-26-0000-0001 |",
+            "| | **CLAIMANT ALPHA EXAMPLE'S RESPONSES TO RESPONDENT'S REQUESTS FOR PRODUCTION, SET TWO** |",
+            "",
+            "| | |",
+            "| --- | --- |",
+            "| PROPOUNDING PARTY: | Respondent |",
+            "| RESPONDING PARTY: | Claimant |",
+            "| SET NO.: | 2 |",
+            "",
+            "# RESPONSES",
+            "",
+            "**REQUEST FOR PRODUCTION NO. 25:**",
+            "",
+            r25,
+            "",
+            "**RESPONSE TO REQUEST FOR PRODUCTION NO. 25:**",
+            "",
+            a25,
+            "",
+            "**REQUEST FOR PRODUCTION NO. 26:**",
+            "",
+            "All documents about the second shipment.",
+            "",
+            "**RESPONSE TO REQUEST FOR PRODUCTION NO. 26:**",
+            "",
+            "Responding party will produce the documents in its possession.",
+            "",
+            "Dated: {{ATTORNEY: date}}",
+            "",
+        ]
+    )
+
+
+# ---- the title --------------------------------------------------------------------------------
+
+
+def test_the_title_is_the_firms_form_with_the_roles_as_served_and_the_set_number_as_an_ordinal():
+    form = response_title.title_form(SKELETON)
+    assert form is not None
+    assert response_title.title(form, _served()) == (
+        "CLAIMANT'S RESPONSES TO RESPONDENT'S SECOND SET OF REQUESTS FOR PRODUCTION"
+    )
+
+
+def test_an_arbitration_with_no_court_gets_its_title_caption_and_identification_with_no_court_field():
+    cap = {"fields": {"case_number": {"value": "01-26-0000-0099"}, "plaintiffs": [{"value": "ALPHA EXAMPLE"}],
+                      "defendants": [{"value": "BETA EXAMPLE INC."}]}}  # fmt: skip
+    out, rec = response_owned.Owned(_served()).impose(_draft(), cap, response_title.title_form(SKELETON), BLOCK)
+    assert "| | **CLAIMANT'S RESPONSES TO RESPONDENT'S SECOND SET OF REQUESTS FOR PRODUCTION** |" in out
+    assert "Case No. 01-26-0000-0099" in out and rec["caption"] == ["case_number", "parties"]
+    assert "| PROPOUNDING PARTY: | Respondent BETA EXAMPLE INC. |" in out
+    assert "| RESPONDING PARTY: | Claimant ALPHA EXAMPLE |" in out
+    assert "| SET NO.: | Two |" in out
+    assert out.splitlines()[:3] == BLOCK and rec["attorney_block"] is True
+    assert rec["title"] == "set"
+
+
+def test_a_firm_with_no_title_form_keeps_the_drafted_title_and_the_attorney_is_told(tmp_path):
+    out, rec = response_owned.Owned(_served()).impose(_draft(), None, response_title.title_form("# SKELETON\n"), [])
+    assert "CLAIMANT ALPHA EXAMPLE'S RESPONSES TO RESPONDENT'S REQUESTS FOR PRODUCTION, SET TWO" in out
+    assert rec["title"] == "no_form"
+    (tmp_path / response_owned.RECORD).write_text(json.dumps(rec))
+    assert response_owned.notes(tmp_path) == [response_title.NO_FORM_NOTE]
+
+
+# ---- the restated requests --------------------------------------------------------------------
+
+
+def test_a_set_numbered_from_25_keeps_its_printed_numbers_and_a_rewritten_request_is_the_served_text_again():
+    bad = _draft(r25="All documents about the first shipment, including emails.")
+    out, rec = response_owned.Owned(_served()).impose(bad, None, None, [])
+    assert rec["requests_restated"] == [25]
+    assert "including emails" not in out
+    assert "**REQUEST FOR PRODUCTION NO. 25:**\n\nAll documents about the first shipment.\n" in out
+    assert "**REQUEST FOR PRODUCTION NO. 26:**" in out and "NO. 1:" not in out
+    again, rec2 = response_owned.Owned(_served()).impose(out, None, None, [])
+    assert again == out and rec2["requests_restated"] == []  # idempotent
+
+
+# ---- the views and the guard ------------------------------------------------------------------
+
+
+def _data(tmp_path: Path) -> Path:
+    p = tmp_path / "data" / "set-1"
+    p.mkdir(parents=True)
+    return p
+
+
+SOURCE = "The record: ALPHA EXAMPLE shipped goods to BETA EXAMPLE INC."
+
+
+def test_a_repair_that_prints_the_firms_attorney_block_draws_no_guard_finding(tmp_path):
+    """The pre-#4268 path: no caption.json, so the block is no source. The
+    block is code's, so the repair cannot change it and the guard never reads
+    it. MUTATION: build the Guard without ``owned`` and the bar number and the
+    name are refused as new facts."""
+    before, after = _draft(), _draft(block=BLOCK)
+    g = repair_guard.Guard(_data(tmp_path), SOURCE, response_owned.Owned(_served()))
+    vetted, rejected = g.check(before, after, "", "v1")
+    assert rejected == [] and g.rejected == []
+    assert vetted.splitlines()[0].startswith("`{{FILL: attorney name")  # code's region, as code left it
+
+
+def test_without_the_span_restriction_the_same_repair_is_refused(tmp_path):
+    """The falsifier for the test above: the guard as it was."""
+    g = repair_guard.Guard(_data(tmp_path), SOURCE)
+    _vetted, rejected = g.check(_draft(), _draft(block=BLOCK), "", "v1")
+    assert rejected and rejected[0].key[0] == "PREAMBLE"
+
+
+def test_a_response_that_invents_a_fact_is_still_refused(tmp_path):
+    invented = "Responding party met Officer Quill on March 3, 2026 and will produce nothing."
+    g = repair_guard.Guard(_data(tmp_path), SOURCE, response_owned.Owned(_served()))
+    vetted, rejected = g.check(_draft(), _draft(a25=invented), "", "v1")
+    assert [r.key for r in rejected] == [("RESPONSES", 25)]
+    assert "Officer Quill" not in vetted
+
+
+class _Recording(CacheClient):
+    def __init__(self) -> None:
+        super().__init__(latency=0.0)
+        self.users: list[str] = []
+
+    def _answer(self, params: dict[str, Any]) -> Any:
+        self.users.append(json.dumps(params.get("messages")))
+        return super()._answer(params)
+
+
+def test_the_audit_reads_the_responses_not_the_firms_head_and_a_bad_phrase_in_a_response_is_read(tmp_path):
+    firm = drafting_firm.load(make_inputs(tmp_path / "inputs"))
+    data = _data(tmp_path)
+    bad = "Responding party guarantees the shipment was never late, as everyone knows."
+    (data / "draft-v1.md").write_text(_draft(block=BLOCK, a25=bad), encoding="utf-8")
+    client = _Recording()
+    door = Doorway(ledger=Ledger(data / "usage-ledger.jsonl"), client=client, log=lambda _m: None)
+    dr = compose.Drafter(data, door, firm, "discovery_response", "the request", [], 2, lambda _m: None)
+    dr.owned = response_owned.Owned(_served())
+    dr.audit(1, "## DIGEST\n\nThe digest.", SOURCE)
+    sent = "\n".join(client.users)
+    assert "guarantees the shipment was never late" in sent  # the model's span is audited
+    assert "SBN 287654" not in sent and "RESPONSES TO RESPONDENT" not in sent  # the head is not
+    assert "context, not under audit" in sent  # the served request rides along as context
+    assert [h for h, _ in d.sections(dr._audited(dr._read("draft-v1.md")))] == ["RESPONSES"]
