@@ -38,7 +38,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..served import SET_TYPES, run_start
+from ..served import SET_TYPES
 from . import inplace
 
 #: The request label a response heading carries -> its set type.
@@ -315,7 +315,7 @@ def read(md: str, set_type: str | None = None) -> Document:
 
 
 def numbered_as_served(doc: Document, served_numbers: list[int] | None) -> list[str]:
-    """Where the responses do not number as served (or, unserved, one unbroken run in
+    """Where the responses do not number as served (or, unserved, 1 to N in
     order for a set numbered by whole numbers); empty is a pin."""
     got = doc.numbers
     if served_numbers is not None:
@@ -325,9 +325,10 @@ def numbered_as_served(doc: Document, served_numbers: list[int] | None) -> list[
             if got == want
             else [f"the responses number {', '.join(got)[:120]}; the served set {', '.join(want)[:120]}"]
         )
-    if all(n.isdigit() for n in got) and got and run_start([int(n) for n in got], len(got)) is None:
-        # one unbroken run: 1 to N, or a later set continuing an earlier one's numbering (26 to 50)
-        return [f"the responses number {', '.join(got)[:160]}, not one unbroken run of {len(got)} in order"]
+    # Unserved, a set numbered by whole numbers numbers 1 to N: only a served
+    # record can say a set continues an earlier one's numbering (26 to 50).
+    if all(n.isdigit() for n in got) and got != [str(n) for n in range(1, len(got) + 1)]:
+        return [f"the responses number {', '.join(got)[:160]}, not 1 to {len(got)} in order"]
     return []
 
 

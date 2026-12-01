@@ -257,7 +257,7 @@ def read_set(
         raise Stop("served_ambiguous", f"{d.name!r}: {why}")
     text, style = slice_requests(d, kind)
     found = served_mod.numbering(text)
-    first = served_mod.run_start(found, v["request_count"])
+    first = served_mod.run_start(found, v["request_count"], v["set_number"])
     if first is None:
         raise Stop("served_unnumbered", f"{d.name!r}: the read counts {v['request_count']} requests and the text "
                    f"numbers {found[:6]}{'...' if len(found) > 6 else ''} ({style or 'no numbered requests'})")  # fmt: skip

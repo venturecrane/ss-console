@@ -69,21 +69,33 @@ def test_a_continued_set_with_a_gap_still_stops_served_unnumbered(tmp_path):
     assert not (jd / served.FILE).exists()
 
 
+def test_a_set_one_missing_its_first_requests_still_stops_served_unnumbered(tmp_path):
+    # Set One's text numbers 4 to 25 (22 requests, the read counts 22): Nos. 1 to 3
+    # are missing from the text, so it is not a continuation and must not draft.
+    pages = [head("SPECIAL INTERROGATORIES"), _continued(4, 22), END]
+    data, jd = matter(tmp_path, [{"id": "s1", "name": "Def SROGs Set One.pdf", "pages": pages}])
+    fake = Fake({"SPECIAL": values("special_interrogatories", 22, set_number=1)})
+    assert stop_of(lambda: run(data, jd, fake)) == "served_unnumbered"
+    assert not (jd / served.FILE).exists()
+
+
 @pytest.mark.parametrize(
-    "found, count, start",
+    "found, count, set_number, start",
     [
-        (list(range(1, 26)), 25, 1),
-        (list(range(26, 51)), 25, 26),
-        ([26, 27, 29], 3, None),  # a gap
-        ([26, 26, 27], 3, None),  # a repeat
-        ([27, 26, 28], 3, None),  # out of order
-        (list(range(26, 51)), 24, None),  # a count off the run
-        ([0, 1, 2], 3, None),  # never from 0
-        ([], 3, None),
+        (list(range(1, 26)), 25, 1, 1),
+        (list(range(26, 51)), 25, 2, 26),
+        (list(range(4, 26)), 22, 1, None),  # Set One must start at 1
+        (list(range(26, 51)), 25, 1, None),
+        ([26, 27, 29], 3, 2, None),  # a gap
+        ([26, 26, 27], 3, 2, None),  # a repeat
+        ([27, 26, 28], 3, 2, None),  # out of order
+        (list(range(26, 51)), 24, 2, None),  # a count off the run
+        ([0, 1, 2], 3, 2, None),  # never from 0
+        ([], 3, 2, None),
     ],
 )
-def test_run_start_takes_one_unbroken_run_only(found, count, start):
-    assert served.run_start(found, count) == start
+def test_run_start_takes_one_unbroken_run_only(found, count, set_number, start):
+    assert served.run_start(found, count, set_number) == start
 
 
 # ---- the hand file and the plan ---------------------------------------------------------------
@@ -104,13 +116,54 @@ def test_a_hand_file_naming_first_number_26_is_accepted_and_a_wrong_one_refused(
         served.read(jd, [CLIENT])
 
 
+#: A file needs one Operator set; an SMD set under test rides with this one.
+_OURS = _set("requests_for_admission", 3, "operator")
+
+
+def _set_one(by: str, first: int, n: int) -> dict:
+    body = "\n\n".join(f"SPECIAL INTERROGATORY NO. {i}: Example request {i}." for i in range(first, first + n))
+    return _set("special_interrogatories", n, by, number=1, text=body)
+
+
+def test_a_set_one_hand_file_must_number_from_1(tmp_path):
+    jd = tmp_path / "job"
+    jd.mkdir()
+    _write_served(jd, [_set_one("operator", 4, 22)])  # Nos. 1 to 3 missing from the text
+    with pytest.raises(DraftingFailed, match="served_invalid: .*4, 5, 6, 7, 8, 9...; .* 1 to 22"):
+        served.read(jd, [CLIENT])
+    _write_served(jd, [{**_set_one("smd", 4, 22), "first_number": 4}, _OURS])
+    with pytest.raises(DraftingFailed, match="served_invalid: .*first_number is 4 but Set One is numbered from 1"):
+        served.read(jd, [CLIENT])
+    _write_served(jd, [_set_one("smd", 4, 22), _OURS])  # SMD's, no first_number: Set One stays at 1
+    assert served.read(jd, [CLIENT])[0].first_number == 1
+
+
+def test_an_smd_set_first_number_must_match_its_texts_run(tmp_path):
+    jd = tmp_path / "job"
+    jd.mkdir()
+    two = {**_set_two(), "drafted_by": "smd"}  # text numbers 26 to 50
+    _write_served(jd, [{**two, "first_number": 30}, _OURS])
+    with pytest.raises(
+        DraftingFailed, match="served_invalid: .*first_number is 30 but the request text numbers 26 to 50"
+    ):
+        served.read(jd, [CLIENT])
+    _write_served(jd, [{**two, "first_number": 26}, _OURS])
+    assert served.read(jd, [CLIENT])[0].first_number == 26
+    # no readable run (a gap): SMD's given number stands, as SMD numbers it by hand
+    gap = {**_set_two(numbers=[26, 27, 29, *range(30, 52)]), "drafted_by": "smd", "first_number": 26}
+    _write_served(jd, [gap, _OURS])
+    assert served.read(jd, [CLIENT])[0].first_number == 26
+
+
 def test_served_write_accepts_a_hand_file_with_first_number_26(tmp_path, monkeypatch, capsys):
     jd, src, one = _cli_job(tmp_path, monkeypatch)
     (src / "srog.txt").write_text("\n\n".join(f"SPECIAL INTERROGATORY NO. {i}: Example {i}." for i in range(26, 51)))
-    (src / "served.json").write_text(json.dumps({"sets": [{**one, "request_count": 25, "first_number": 26}]}))
+    (src / "served.json").write_text(
+        json.dumps({"sets": [{**one, "set_number": 2, "request_count": 25, "first_number": 26}]})
+    )
     assert served.main(["write", JID, "--from", str(src / "served.json")], client=_Broker()) == 0
     said = capsys.readouterr().out
-    assert "Set One: 25 requests (numbered 26 to 50), the Operator drafts it" in said
+    assert "Set Two: 25 requests (numbered 26 to 50), the Operator drafts it" in said
     assert served.read(jd)[0].first_number == 26
     assert json.loads((jd / served.FILE).read_text())["sets"][0]["first_number"] == 26
     assert served_cli.summary(served.read(jd)) == [x for x in said.splitlines() if "requests" in x]
@@ -167,14 +220,16 @@ def test_the_review_checks_a_continued_set_against_26_to_50(tmp_path):
     assert amended.served_numbers(got[0]) == tuple(str(n) for n in range(26, 51))
 
 
-def test_a_revision_pins_a_continued_set_and_still_refuses_a_broken_run():
+def test_a_revision_pins_a_continued_set_only_from_its_served_record():
     doc = rs.read(_responses(list(range(26, 51))), "special_interrogatories")
-    assert rs.numbered_as_served(doc, None) == []  # no served record: one unbroken run is a pin
-    assert rs.numbered_as_served(doc, list(range(26, 51))) == []
-    broken = rs.read(_responses([26, 27, 29]), "special_interrogatories")
-    assert rs.numbered_as_served(broken, None) == [
-        "the responses number 26, 27, 29, not one unbroken run of 3 in order"
+    assert rs.numbered_as_served(doc, list(range(26, 51))) == []  # the served record says 26 to 50
+    # no served record: a filed document must number from 1 (2 to 25 could be Set One missing No. 1)
+    assert rs.numbered_as_served(doc, None) == [
+        f"the responses number {', '.join(map(str, range(26, 51)))}, not 1 to 25 in order"
     ]
+    two_on = rs.read(_responses(list(range(2, 26))), "special_interrogatories")
+    assert rs.numbered_as_served(two_on, None) != []
+    assert rs.numbered_as_served(rs.read(_responses(list(range(1, 25))), "special_interrogatories"), None) == []
 
 
 def test_a_continued_hand_file_plans_and_instructs_compose_with_26_to_50(tmp_path, pricing):

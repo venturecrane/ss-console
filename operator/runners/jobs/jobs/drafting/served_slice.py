@@ -14,9 +14,12 @@ import re
 
 from .served import SET_TYPES
 
-RESPONDING = re.compile(r"(?im)^[ \t]*RESPONDING[ \t]+PART(?:Y|IES)[ \t]*:[ \t]*(.*)$")
+#: "PARTY:", "PARTIES:", or both as one label, "PARTY/PARTIES:" (measured 2026-11-30: both
+#: of a real job's request-for-production sets print it so, and were never found).
+_PARTY = r"PART(?:Y|IES)(?:[ \t]*/[ \t]*PART(?:Y|IES))?"
+RESPONDING = re.compile(rf"(?im)^[ \t]*RESPONDING[ \t]+{_PARTY}[ \t]*:[ \t]*(.*)$")
 #: The asking party's line (measured 2026-11-20: half the real sets say REQUESTING).
-ASKING = re.compile(r"(?im)^[ \t]*(?:PROPOUNDING|REQUESTING|DEMANDING)[ \t]+PART(?:Y|IES)[ \t]*:[ \t]*(.*)$")
+ASKING = re.compile(rf"(?im)^[ \t]*(?:PROPOUNDING|REQUESTING|DEMANDING)[ \t]+{_PARTY}[ \t]*:[ \t]*(.*)$")
 #: The closed title list, upper case as a caption prints it (never body prose).
 TITLES = {
     "form_interrogatories": r"FORM\s+INTERROGATOR(?:Y|IES)",

@@ -249,12 +249,13 @@ def numbering(text: str) -> list[int]:
 _numbering = numbering
 
 
-def run_start(found: list[int], count: int | None) -> int | None:
+def run_start(found: list[int], count: int | None, set_number: int) -> int | None:
     """The first number of ``found`` when it is ONE run of ``count`` numbers in
     order, each once, from 1 or more (1 to 25; 26 to 50 for a set continuing an
     earlier one's numbering); None for a gap, a repeat, an out-of-order
-    number or a count that does not match."""
-    if not count or not found or found[0] < 1:
+    number or a count that does not match. Only Set Two or later may start past
+    1: a Set One whose run starts at 4 is missing Nos. 1 to 3, so it is None."""
+    if not count or not found or found[0] < 1 or (found[0] > 1 and set_number < 2):
         return None
     return found[0] if found == list(range(found[0], found[0] + count)) else None
 
@@ -403,17 +404,27 @@ def _first(i: int, raw: dict[str, Any], text: str, problems: list[str]) -> int:
     """The set's first request number. An Operator set's text must number ONE
     run of its count (``run_start``), from ``first_number`` when the file
     names it; a file that names none takes the run's own start (1 for every
-    set numbered from 1). An SMD set is not numbered by code: the file's
-    ``first_number``, else the text's run where it reads as one, else 1."""
+    set numbered from 1). An SMD set is not drafted by code, but a given
+    ``first_number`` must match the text's run where it reads as one; else the
+    file's ``first_number``, else the text's run, else 1. Set One always starts
+    at 1."""
     given = raw.get(FIRST)
     if raw.get("set_type") == served_form.FORM_TYPE:
         return 1
+    if isinstance(given, int) and given > 1 and raw["set_number"] < 2:
+        problems.append(f"set {i}: first_number is {given} but Set One is numbered from 1")
+        return 1
     found = _numbering(text)
-    start = run_start(found, raw.get(COUNT))
+    start = run_start(found, raw.get(COUNT), raw["set_number"])
     if raw["drafted_by"] != OPERATOR:
+        if isinstance(given, int) and start is not None and given != start:
+            problems.append(f"set {i}: first_number is {given} but the request text numbers {start} to "
+                            f"{start + raw[COUNT] - 1}")  # fmt: skip
+            return 1
         return given if isinstance(given, int) else start or 1
     if start is None or (given is not None and start != given):
-        want = f"{given} to {given + raw[COUNT] - 1}" if isinstance(given, int) else "one run from 1 or more"
+        from_ = given if isinstance(given, int) else 1 if raw["set_number"] < 2 else None
+        want = f"{from_} to {from_ + raw[COUNT] - 1}" if from_ else "one run from 1 or more"
         shown = ", ".join(map(str, found[:6])) + ("..." if len(found) > 6 else "")
         problems.append(
             f"set {i}: request_count is {raw[COUNT]} but the request text numbers {len(found)} requests "
