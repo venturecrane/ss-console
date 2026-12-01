@@ -17,9 +17,12 @@ reader arrives with the wiring, in the lane's next change).
 Steps, each a public function so the replay and the tests drive the real ones:
 
 1. :func:`read_pages`: one row per page with ``whose`` and ``kind``.
-   Usable text is ``matter/readable``'s tests (``vision_pages``,
-   ``garbled``, ``junk_page``, ``litigation_garbled``); another person's date
-   of birth is ``medchron/gates/foreign_identity.findings``.
+   Usable text is ``matter/readable``'s tests (``vision_pages``, restated per
+   page in :func:`_pictured`, ``garbled``, ``junk_page``,
+   ``litigation_garbled``); another person's date of birth is
+   ``medchron/gates/foreign_identity.findings``; a second copy is a repeated
+   file or a run of ``exhibit_pages_rules.DUPLICATE_RUN`` identical pages,
+   never repeated words.
 2. :func:`decide`: ``decision`` per row by one fixed map, the firm's ``never``
    rows applied to each page's heading, and the page map ``exhibit_plan.load``
    reads (a document with no page kept leaves its exhibit and the Index).
@@ -48,6 +51,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -75,24 +79,91 @@ def _source(data: Path, row: dict[str, Any]) -> Path | None:
     return None
 
 
-def _layers(path: Path) -> list[dict[str, Any]] | None:
-    """Each page's text, image flag and usable verdict; None when the PDF does not open."""
-    from ..matter import pdf
-    from ..matter.readable import garbled, junk_page, litigation_garbled, vision_pages
+_DO = re.compile(rb"/([^\s/\[\]()<>{}%]+)\s+Do\b")
 
+
+def _xobject(doc: Any, xref: int, name: str) -> int:
+    """The xref a page's ``/<name> Do`` draws: the page's resources, then its
+    parents' (inherited resources). One dictionary lookup per level, never the
+    page's whole image list (see :func:`_layers`)."""
+    for _ in range(16):
+        kind, val = doc.xref_get_key(xref, f"Resources/XObject/{name}")
+        if kind == "xref":
+            return int(val.split()[0])
+        kind, val = doc.xref_get_key(xref, "Parent")
+        if kind != "xref":
+            return 0
+        xref = int(val.split()[0])
+    return 0
+
+
+def _print(doc: Any, page: Any, streams: dict[int, str]) -> str:
+    """The page's content fingerprint: its drawing instructions and the raw
+    bytes of every object it draws (pictures, forms), each hashed once per file."""
+    body = page.read_contents() or b""
+    h = hashlib.sha256(body)
+    for name in _DO.findall(body):
+        x = _xobject(doc, page.xref, name.decode("latin-1"))
+        if x and x not in streams:
+            streams[x] = hashlib.sha256(doc.xref_stream_raw(x) or b"").hexdigest()
+        h.update(streams[x].encode() if x else b"?" + name)
+    return h.hexdigest()
+
+
+def _pictured(page: Any, text: str, boxes: list[Any]) -> bool:
+    """``readable.vision_pages`` for one page, with the page's drawn pictures
+    (``boxes``) in place of its image list: the same candidates (thin, garbled
+    or short text) and the same tests (``thin``, ``garbled``, picture cover,
+    ``drawn_text``)."""
+    from ..matter import readable as R
+
+    thin_or_bad = R.thin(text) or R.garbled(text)
+    if not (thin_or_bad or len(re.sub(r"\s", "", text or "")) < R.DRAWN_TEXT_CHARS):
+        return False
+    if boxes:
+        area = abs(page.rect)
+        cover = sum(abs(b & page.rect) for b in boxes) / area if area else 0.0
+        return thin_or_bad or (R._body_chars(text) < R.IMAGE_PAGE_CHARS and cover >= R.IMAGE_PAGE_AREA)
+    return R.drawn_text(page)
+
+
+def _layers(path: Path) -> list[dict[str, Any]] | None:
+    """Each page's text, picture flag, usable verdict and content fingerprint;
+    None when the PDF does not open.
+
+    WHY one open and no image list (2026-12-01): ``pdf.record_layers`` and
+    ``readable.vision_pages`` ask each page for ``get_images()`` (and
+    ``get_image_rects`` per image), which walks the page's whole resource
+    dictionary. A scanner that puts every page's picture in one dictionary
+    shared by all pages makes that walk as long as the file: a 1,531-page
+    file took about 40 minutes. Here each page is run once through MuPDF's
+    bounding-box device (``get_bboxlog``: the pictures it actually draws and
+    where), so the work per page does not grow with the file."""
+    import pymupdf
+
+    from .. import unopened
+    from ..matter import pdf
+    from ..matter.readable import garbled, junk_page, litigation_garbled
+
+    pages: list[dict[str, Any]] = []
     try:
-        pages = pdf.record_layers(path)
-        pictured = set(vision_pages(path, [(p["page"], p["text"]) for p in pages]))
+        with pymupdf.open(str(path)) as doc:
+            unopened.refuse_locked(doc)
+            streams: dict[int, str] = {}
+            for i, page in enumerate(doc, 1):
+                text = page.get_text() or ""
+                boxes = [pymupdf.Rect(b) for k, b in page.get_bboxlog() if k in ("fill-image", "fill-imgmask")]
+                t = text.strip()
+                pictured = _pictured(page, text, boxes)
+                pages.append({
+                    "page": i, "text": text, "has_image": bool(boxes), "print": _print(doc, page, streams),
+                    "usable": bool(t) and not pictured and not (litigation_garbled(t) or garbled(t) or junk_page(t)),
+                    "blank": not t and not pictured and not boxes,
+                })  # fmt: skip
     except Exception:  # noqa: BLE001 - a PDF that does not open is read by a person or a picture read
         return None
     finally:
         pdf.release()
-    for p in pages:
-        t = p["text"].strip()
-        p["usable"] = (
-            bool(t) and p["page"] not in pictured and not (litigation_garbled(t) or garbled(t) or junk_page(t))
-        )
-        p["blank"] = not t and p["page"] not in pictured and not p["has_image"]
     return pages
 
 
@@ -108,6 +179,7 @@ def read_pages(data: Path, firm_data: dict[str, Any] | None, facts: dict[str, An
     rows: list[dict[str, Any]] = []
     sig: dict[int, dict[str, Any]] = {}
     texts: dict[int, str] = {}
+    prints: dict[int, str] = {}
     for letter, f in _placed(data):
         c = corpus.get(str(f["id"])) or {}
         base = {"id": str(f["id"]), "letter": letter, "sha256": str(c.get("sha256") or "")}
@@ -120,38 +192,32 @@ def read_pages(data: Path, firm_data: dict[str, Any] | None, facts: dict[str, An
             rows.append({**base, "page": 1, "whose": "unconfirmed", "kind": "record", "needs_read": not word,
                          "unbuildable": word, "ids": {}})  # fmt: skip
             continue
-        doc = "\n".join(p["text"] for p in pages)
+        doc = P.surnames_named("\n".join(p["text"] for p in pages), who)
         for p in pages:
             t = p["text"]
             row = {**base, "page": p["page"], "whose": "unconfirmed", "needs_read": not p["usable"] and not p["blank"],
                    "ids": {k: len(r.findall(t)) for k, r in P.IDS.items() if r.search(t)} if p["usable"] else {}}  # fmt: skip
             row["kind"] = "blank" if p["blank"] else P.kind_of(t, firm) if p["usable"] else "record"
             rows.append(row)
+            prints[len(rows) - 1] = p["print"]
             if p["usable"]:
                 sig[len(rows) - 1] = P.signals(t, doc, who)
                 texts[len(rows) - 1] = t
     P.whose(rows, sig)
-    _duplicates(rows, texts)
+    _duplicates(rows, prints)
     for i, t in texts.items():
         rows[i]["heading"] = P.heading(t)
     return rows
 
 
-def _duplicates(rows: list[dict[str, Any]], texts: dict[int, str]) -> None:
-    """A record page whose text repeats an earlier page of the same exhibit
-    (``exhibit_merge.text_sig``: whitespace-normalised text, 40 characters or
-    more). Called on page text alone: ``content_dupes`` needs a chronology run."""
-    from ..stages.exhibit_merge import text_sig
-
-    seen: set[tuple[str, str]] = set()
-    for i, t in texts.items():
-        s = text_sig(t)
-        if s is None or rows[i]["kind"] != "record":
-            continue
-        key = (str(rows[i]["letter"]), s)
-        if key in seen:
-            rows[i]["kind"] = "duplicate"
-        seen.add(key)
+def _duplicates(rows: list[dict[str, Any]], prints: dict[int, str]) -> None:
+    """A second copy (``exhibit_pages_rules.duplicates``: a repeated file or a
+    run of ``DUPLICATE_RUN`` identical pages, never repeated text) is left out;
+    it needs no paid read, since its first copy is the one that counts. Blank
+    and the firm's own paper keep their kind."""
+    for i in P.duplicates(rows, prints):
+        if rows[i]["kind"] == "record" and not rows[i].get("unbuildable"):
+            rows[i]["kind"], rows[i]["needs_read"] = "duplicate", False
 
 
 # ---- deciding -------------------------------------------------------------------------------

@@ -180,7 +180,7 @@ def test_the_check_holds_the_exhibits_when_they_disagree_with_the_index(built, t
 def _key(m: K.Matter) -> key_mod.Key:
     excluded = [
         {"sha256": m.sha["1"], "page": n, "class": c}
-        for n, c in [(1, "cover"), (2, "request_letter"), (3, "authorization"), (6, "duplicate"),
+        for n, c in [(1, "cover"), (2, "request_letter"), (3, "authorization"),
                      (7, "vendor_index"), (8, "vendor_index"), (9, "blank"), (10, "other"), (11, "other")]
     ] + [{"sha256": m.sha["2"], "page": n, "class": "other"} for n in range(1, 6)]  # fmt: skip
     excluded += [{"sha256": m.sha["5"], "page": 1, "class": "request_letter"},

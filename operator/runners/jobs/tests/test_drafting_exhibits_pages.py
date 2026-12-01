@@ -126,12 +126,15 @@ def test_leading_cover_request_letter_and_authorization_are_left_out(main):
     assert rows[("1", 4)]["kind"] == "record"
 
 
-def test_an_interior_vendor_index_run_a_blank_and_a_duplicate_scan_are_left_out(main):
+def test_an_interior_vendor_index_run_and_a_blank_are_left_out_and_a_repeated_page_is_kept(main):
+    """Page 6 has page 5's words: one repeated page is the client's record, not
+    a second scan (the duplicate rule's tests are at the end of this file)."""
     _m, rows = main
-    assert rows[("1", 6)]["kind"] == "duplicate" and rows[("1", 5)]["kind"] == "record"  # the first copy stays
+    assert rows[("1", 6)]["kind"] == rows[("1", 5)]["kind"] == "record"
+    assert rows[("1", 6)]["decision"] == "keep"
     assert rows[("1", 7)]["kind"] == rows[("1", 8)]["kind"] == "vendor_index"
     assert rows[("1", 9)]["kind"] == "blank"
-    assert all(rows[("1", n)]["decision"] in LEFT for n in (6, 7, 8, 9))
+    assert all(rows[("1", n)]["decision"] in LEFT for n in (7, 8, 9))
 
 
 def test_every_decision_on_the_clients_chart_is_the_answer_key(main):
@@ -175,3 +178,81 @@ def test_a_blank_page_is_not_mistaken_for_a_scan(main):
     """No text and no picture is blank; no text over a picture is a read."""
     _m, rows = main
     assert rows[("1", 9)]["decision"] != "needs_read"
+
+
+# ---- a second copy is a repeated file or a long repeated run, never repeated words ---------------------
+
+
+def _form() -> str:
+    """A provider's form whose printed words are the same at every visit."""
+    return (
+        "VALLEY ORTHOPAEDICS CLINIC - PAIN QUESTIONNAIRE\n"
+        f"Patient: {K.CLIENT}   DOB: {K.CLIENT_DOB}   MRN: {K.CLIENT_MRN}\n"
+        "Rate your pain today. Mark the areas that hurt. Describe what makes it better or worse.\n"
+        "Patient signature ____________________   Date ____________\n"
+    )
+
+
+def _one(tmp_path: Path, pages: list) -> dict:
+    chart = K.File("1", "Valley Ortho records.pdf", "/Medical/Valley Ortho", "medical_records", pages)
+    return K.by_page(K.decided(K.make(tmp_path, [chart])))
+
+
+def test_two_pages_with_the_same_form_words_and_different_values_are_both_kept(tmp_path):
+    """Defect 1 (2026-12-01): a text-equality rule dropped 316 pages the hand key
+    kept. Pages 3 and 9 print the same form; what was filled in differs."""
+    pages: list = [K.record(n) for n in range(1, 11)]
+    pages[2], pages[8] = K.Stamped(_form(), seed=3), K.Stamped(_form(), seed=9)
+    rows = _one(tmp_path, pages)
+    for n in (3, 9):
+        assert rows[("1", n)]["kind"] == "record" and rows[("1", n)]["decision"] == "keep", rows[("1", n)]
+
+
+def test_a_short_repeated_form_packet_is_kept(tmp_path):
+    """The same static pages given at two visits, shorter than DUPLICATE_RUN: kept."""
+    from jobs.drafting import exhibit_pages_rules as P
+
+    packet = [K.Stamped(_form(), seed=0)] * (P.DUPLICATE_RUN - 1)
+    rows = _one(tmp_path, [K.record(1), *packet, K.record(2), *packet, K.record(3)])
+    assert all(r["kind"] != "duplicate" and r["decision"] == "keep" for r in rows.values()), rows
+
+
+def test_a_long_repeated_run_is_a_second_copy_and_the_first_copy_stays(tmp_path):
+    from jobs.drafting import exhibit_pages_rules as P
+
+    n = P.DUPLICATE_RUN
+    run = [K.record(p) for p in range(1, n + 1)]
+    rows = _one(tmp_path, [*run, K.record(40), *run])
+    assert all(rows[("1", p)]["decision"] == "keep" for p in range(1, n + 2))
+    assert all(rows[("1", p)]["kind"] == "duplicate" and rows[("1", p)]["decision"] in LEFT
+               for p in range(n + 2, 2 * n + 2))  # fmt: skip
+
+
+def test_a_byte_identical_rescan_of_a_file_is_left_out_and_the_first_file_kept(tmp_path):
+    pages = [K.record(7), K.record(8)]
+    m = K.make(tmp_path, [
+        K.File("3", "Desert Imaging report.pdf", "/Medical/Desert Imaging", "medical_records", pages),
+        K.File("13", "Desert Imaging report (2).pdf", "/Medical/Desert Imaging", "medical_records", pages),
+    ])  # fmt: skip
+    assert m.sha["3"] == m.sha["13"]
+    rows = K.by_page(K.decided(m))
+    assert [rows[("3", p)]["decision"] for p in (1, 2)] == ["keep", "keep"]
+    assert all(rows[("13", p)]["kind"] == "duplicate" and rows[("13", p)]["decision"] in LEFT for p in (1, 2))
+
+
+def test_a_scanned_rescan_needs_no_read(tmp_path):
+    """A second copy of a scanned file is left out without a paid read; the first copy is still read."""
+    pages = [K.SCANNED, K.record(8)]
+    m = K.make(tmp_path, [
+        K.File("3", "Desert Imaging scan.pdf", "/Medical/Desert Imaging", "medical_records", pages),
+        K.File("13", "Desert Imaging scan (2).pdf", "/Medical/Desert Imaging", "medical_records", pages),
+    ])  # fmt: skip
+    rows = K.by_page(K.decided(m))
+    assert rows[("3", 1)]["decision"] == "needs_read" and rows[("13", 1)]["decision"] == "leave_out"
+
+
+def test_a_low_text_page_equal_to_an_earlier_one_is_never_a_duplicate(tmp_path):
+    sig = "Patient signature on file. Reviewed by front desk staff.\n"  # over the old rule's 40 characters
+    rows = _one(tmp_path, [K.record(1), sig, K.record(2), sig, K.record(3)])
+    for n in (2, 4):
+        assert rows[("1", n)]["kind"] != "duplicate" and rows[("1", n)]["decision"] not in LEFT, rows[("1", n)]

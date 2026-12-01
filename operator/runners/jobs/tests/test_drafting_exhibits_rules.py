@@ -99,7 +99,7 @@ def test_the_replay_stage_decides_the_saved_pages_without_touching_the_saved_mat
     scoped = {"record": json.loads((m.data / "scope.json").read_text())}
     rows = real.exhibit_pages(matter, work, scoped, K.firm())
     key = key_mod.parse({"served_sets": [{"type": "rfp", "set": "One"}], "exhibit_pages": [
-        {"letter": "A", "documents": [{"sha256": m.sha["1"], "kept": [4, 5, 12, 13]}],
+        {"letter": "A", "documents": [{"sha256": m.sha["1"], "kept": [4, 5, 6, 12, 13]}],
          "excluded": [{"sha256": m.sha["2"], "page": n, "class": "other"} for n in range(1, 6)]}]})  # fmt: skip
     sec = compare.exhibit_pages(key, rows)
     assert sec.status == "mismatch"  # Desert Imaging and the other exhibits are kept but not in this short key
@@ -115,7 +115,66 @@ def test_the_workspace_command_prints_counts_and_no_page_text(tmp_path, capsys):
     assert X.main([str(m.data), "--firm", str(tmp_path / "firm.yaml"), "--work", str(tmp_path / "w")]) == 0
     out = capsys.readouterr().out
     a = json.loads(out.splitlines()[0])
-    assert a["letter"] == "A" and a["documents"][0] == {"id": "1", "kept": "4-5, 12-13"}
+    assert a["letter"] == "A" and a["documents"][0] == {"id": "1", "kept": "4-6, 12-13"}
     assert a["left_out"]["other"] == 7
     assert K.OTHER not in out and K.CLIENT not in out and "Patient" not in out
     assert not (m.data / xp.PAGE_MAP).exists()
+
+
+# ---- reading is linear in the pages (defect 2, 2026-12-01: 1,531 pages took about 40 minutes) -----------
+
+
+def _shared(tmp_path: Path, n: int) -> K.Matter:
+    return K.make(tmp_path, [K.File("1", "Scanned records.pdf", "/Medical/X", "medical_records",
+                                    blob=K.shared_scan_pdf(n))])  # fmt: skip
+
+
+def test_reading_never_asks_a_page_for_its_image_list(tmp_path, monkeypatch):
+    """``get_images`` and ``get_image_rects`` walk the page's whole resource
+    dictionary; when every page shares one, that walk is as long as the file."""
+    import pymupdf
+
+    calls: list[str] = []
+    for name in ("get_images", "get_image_rects", "get_image_info"):
+        real_fn = getattr(pymupdf.Page, name)
+
+        def spy(self, *a, _n=name, _f=real_fn, **k):
+            calls.append(_n)
+            return _f(self, *a, **k)
+
+        monkeypatch.setattr(pymupdf.Page, name, spy)
+    m = _shared(tmp_path, 40)
+    calls.clear()
+    rows = X.read_pages(m.data, K.firm(), K.FACTS)
+    assert len(rows) == 40 and calls == []
+
+
+def test_reading_time_grows_linearly_with_the_pages(tmp_path):
+    """Four times the pages in under eight times the time (the quadratic took 15x)."""
+    import time
+
+    def secs(n: int) -> float:
+        m = _shared(tmp_path / str(n), n)
+        t = time.perf_counter()
+        X.read_pages(m.data, K.firm(), K.FACTS)
+        return time.perf_counter() - t
+
+    secs(20)  # warm the imports
+    small, large = secs(100), secs(400)
+    assert large < 8 * small + 0.5, (small, large)
+
+
+def test_the_one_page_picture_test_agrees_with_the_shared_one(tmp_path):
+    """``exhibits._layers`` re-states ``readable.vision_pages`` per page without
+    the image list; on an ordinary file the two pick the same pages."""
+    from jobs.matter.readable import vision_pages
+
+    short = "VALLEY ORTHOPAEDICS CLINIC\nFollow up in two weeks.\n"
+    pages = [K.record(1), K.SCANNED, short, K.Stamped(short, 1), K.Stamped(K.record(2), 2), K.BLANK, K.garbled()]
+    m = K.make(tmp_path, [_chart(pages)])
+    layers = X._layers(m.paths["1"])  # pyright: ignore[reportPrivateUsage]
+    assert layers is not None
+    pictured = set(vision_pages(m.paths["1"], [(p["page"], p["text"]) for p in layers]))
+    assert pictured == {2, 4}
+    assert {p["page"] for p in layers if not p["usable"] and not p["blank"]} == {2, 4, 7}
+    assert [p["page"] for p in layers if p["blank"]] == [6]

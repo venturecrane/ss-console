@@ -106,7 +106,19 @@ def _dobs(text: str) -> set[str]:
     return out
 
 
+def surnames_named(doc: str, who: tuple[set[str], set[str], str | None]) -> str:
+    """The client's surnames the whole document names, as one short string.
+
+    ``foreign_identity.findings`` looks for the client's surname in its
+    ``context``; handing it the whole document scanned the document once per
+    first-name-only "Patient:" line, which is quadratic in the document's size.
+    This string answers the same question (is a surname named anywhere in the
+    document) and is computed once per document."""
+    return " ".join(sorted(s for s in who[0] if re.search(rf"(?i)(?<![A-Za-z]){re.escape(s)}(?![A-Za-z])", doc)))
+
+
 def signals(text: str, doc: str, who: tuple[set[str], set[str], str | None]) -> dict[str, Any]:
+    """``doc``: the document's :func:`surnames_named` (any text naming them works)."""
     from ..medchron.gates.foreign_identity import findings
 
     sur, firsts, dob = who
@@ -141,3 +153,89 @@ def whose(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]]) -> None:
             continue
         shared = s["head"] and (rows[i]["id"], s["head"]) in client_heads and s["head"] not in other_heads
         rows[i]["whose"] = "client" if shared and not s["conflict"] else "unconfirmed"
+
+
+# ---- a second copy of a document --------------------------------------------------------------
+#: Consecutive pages that must repeat an earlier run of the same exhibit, page
+#: for page and in order, with identical content (the page's drawing
+#: instructions and the bytes of every picture it draws), to be a second copy
+#: of that run. WHY (2026-12-01): the first rule called any page whose TEXT
+#: repeated an earlier page a duplicate, and a $0 replay on six matters found
+#: it dropping 316 pages the hand-built key kept: medical records repeat a
+#: form's text across visits (templated pages, header-only pages, signature
+#: pages), so the same words are not the same page. The key's own duplicate is
+#: a second scan of the same document: a whole file, or a long run, repeated.
+#: Five because a repeated page or a short repeated form packet (two to four
+#: static pages given at each visit) is the client's record and stays; a run
+#: of five or more identical pages in the same order is a reprint or a rescan.
+DUPLICATE_RUN = 5
+
+
+def duplicates(rows: list[dict[str, Any]], prints: dict[int, str]) -> set[int]:
+    """Rows that are a second copy, per exhibit, in Index order: every page of
+    a file whose bytes (``sha256``) or whose page contents, all of them, in
+    order, repeat an earlier file's; and every page of a run of
+    :data:`DUPLICATE_RUN` or more consecutive pages of one file that repeats an
+    earlier run page for page. ``prints``: row index -> the page's content
+    fingerprint; a row without one (a Word file) never matches by content and
+    breaks a run. Text is never compared: a page whose words repeat an earlier
+    page's is kept. One pass with dictionaries: linear in the pages."""
+    out: set[int] = set()
+    files: dict[tuple[str, str], list[int]] = {}
+    for i, r in enumerate(rows):
+        files.setdefault((str(r["letter"]), str(r["id"])), []).append(i)
+    seen_sha: set[tuple[str, str]] = set()
+    seen_seq: set[tuple[str, tuple[str, ...]]] = set()
+    for (letter, _fid), idx in files.items():
+        sha = str(rows[idx[0]].get("sha256") or "")
+        seq = tuple(prints.get(i, "") for i in idx)
+        whole = (sha and (letter, sha) in seen_sha) or (all(seq) and (letter, seq) in seen_seq)
+        if whole:
+            out.update(idx)
+        if sha:
+            seen_sha.add((letter, sha))
+        if all(seq):
+            seen_seq.add((letter, seq))
+    out |= _runs(rows, prints)
+    return out
+
+
+def _runs(rows: list[dict[str, Any]], prints: dict[int, str]) -> set[int]:
+    """Runs of :data:`DUPLICATE_RUN` or more pages repeating an earlier run.
+
+    For each page, the earlier page it repeats is the one after the page the
+    previous page repeated, when that one has the same print and lies in the
+    same file (the run goes on); else the first page with that print (a run
+    may start). A run never continues across files, on either side."""
+    out: set[int] = set()
+    first: dict[tuple[str, str], int] = {}
+    match: dict[int, int] = {}
+    length: dict[int, int] = {}
+
+    def same_file(a: int, b: int) -> bool:
+        return rows[a]["id"] == rows[b]["id"] and rows[a]["letter"] == rows[b]["letter"]
+
+    def close(end: int) -> None:
+        n = length.get(end, 0)
+        if n >= DUPLICATE_RUN:
+            out.update(range(end - n + 1, end + 1))
+
+    for i in range(len(rows)):
+        fp = prints.get(i)
+        q = match.get(i - 1) if i and same_file(i - 1, i) else None  # the page the previous page repeats
+        if fp is None:
+            if i:
+                close(i - 1)
+            continue
+        key = (str(rows[i]["letter"]), fp)
+        if q is not None and q + 1 < i and same_file(q + 1, q) and prints.get(q + 1) == fp:
+            match[i], length[i] = q + 1, length[i - 1] + 1
+        else:
+            if i:
+                close(i - 1)
+            if key in first:
+                match[i], length[i] = first[key], 1
+        first.setdefault(key, i)
+    if rows:
+        close(len(rows) - 1)
+    return out

@@ -184,6 +184,27 @@ BLANK = object()
 SCANNED = object()  # a picture of a page, no text layer
 
 
+@dataclass(frozen=True)
+class Stamped:
+    """A typed page with a small picture on it (a logo, a stamp, a filled-in
+    value drawn as an image): two pages with the same ``text`` and a different
+    ``seed`` carry the same words and a different picture."""
+
+    text: str
+    seed: int
+
+
+def _stamp(seed: int) -> Any:
+    import pymupdf
+
+    src = pymupdf.open()
+    s = src.new_page(width=120, height=40)
+    s.insert_text((6, 26), f"value {seed}", fontsize=14)
+    pix = s.get_pixmap(dpi=40)
+    src.close()
+    return pix
+
+
 def pdf(pages: list[Any]) -> bytes:
     import pymupdf
 
@@ -200,7 +221,46 @@ def pdf(pages: list[Any]) -> bytes:
             src.close()
             page.insert_image(page.rect, pixmap=pix)
             continue
+        if isinstance(spec, Stamped):
+            page.insert_image(pymupdf.Rect(400, 700, 520, 740), pixmap=_stamp(spec.seed))
+            spec = spec.text
         page.insert_text((40, 60), str(spec), fontsize=8)
+    data = doc.tobytes(no_new_id=True)
+    doc.close()
+    return data
+
+
+def shared_scan_pdf(n: int) -> bytes:
+    """``n`` pages, every other one a scanned picture with a one-line text
+    layer, the rest typed records, with every page's picture listed in ONE
+    resource dictionary all pages share (as some scanners write a file): a
+    page's image list is then as long as the file."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    for i in range(n):
+        p = doc.new_page()
+        if i % 2:
+            p.insert_image(p.rect, pixmap=_stamp(i))
+            p.insert_text((40, 60), f"Scanned page {i}", fontsize=8)
+        else:
+            p.insert_text((40, 60), record(i), fontsize=8)
+    names: dict[str, int] = {}
+    for i in range(n):
+        page = doc[i]
+        for img in page.get_images(full=True):
+            name = f"{img[7]}p{i}"
+            names[name] = img[0]
+            for cx in page.get_contents():
+                doc.update_stream(cx, doc.xref_stream(cx).replace(img[7].encode(), name.encode()))
+    shared = doc.get_new_xref()
+    doc.update_object(shared, "<<" + " ".join(f"/{k} {v} 0 R" for k, v in names.items()) + ">>")
+    for i in range(n):
+        kind, val = doc.xref_get_key(doc[i].xref, "Resources")
+        if kind == "xref":
+            doc.xref_set_key(int(val.split()[0]), "XObject", f"{shared} 0 R")
+        else:
+            doc.xref_set_key(doc[i].xref, "Resources/XObject", f"{shared} 0 R")
     data = doc.tobytes(no_new_id=True)
     doc.close()
     return data
@@ -278,7 +338,7 @@ CHART = [
     authorization(),  # 3 authorization
     record(1),  # 4
     record(2),  # 5
-    record(2),  # 6 a duplicate scan of page 5
+    record(2),  # 6 the same words as page 5: a repeated page is the client's record, kept
     word_index(1),  # 7 vendor word index, interior
     word_index(2),  # 8
     BLANK,  # 9
@@ -289,7 +349,7 @@ CHART = [
 ]
 #: (file id, page) -> the decision PR 1 code makes.
 CHART_DECISIONS = {
-    1: "leave_out", 2: "leave_out", 3: "leave_out", 4: "keep", 5: "keep", 6: "leave_out", 7: "leave_out",
+    1: "leave_out", 2: "leave_out", 3: "leave_out", 4: "keep", 5: "keep", 6: "keep", 7: "leave_out",
     8: "leave_out", 9: "leave_out", 10: "leave_out", 11: "leave_out", 12: "keep",
 }  # fmt: skip
 #: Page 13 may be confirmed or kept and named; never left out.
@@ -312,7 +372,7 @@ def main_files() -> list[File]:
 
 #: What each exhibit holds after the decide step, in Index order: (file id, kept source pages).
 WANT = {
-    "A": [("1", [4, 5, 12, 13]), ("3", [1, 2])],
+    "A": [("1", [4, 5, 6, 12, 13]), ("3", [1, 2])],
     "B": [("4", [1, 2])],
     "D": [("7", [1])],
 }
