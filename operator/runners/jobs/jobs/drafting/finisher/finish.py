@@ -57,7 +57,7 @@ import io
 import json
 import logging
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 from ... import hand_notify
 from ...matter import pull as matter_pull
@@ -378,7 +378,7 @@ def finish(
         raise Stop("inputs_first", "the base read at inputs time is not on disk as read; read the inputs again")
     seat = seat_factory()
     now = _current(seat, matter, str(draft["file_id"]), work / "readback" / "now.docx")
-    versions = [{k: v for k, v in x.items() if k != "bytes"} for x in (now, handed)]
+    versions: list[Mapping[str, Any]] = [{k: v for k, v in x.items() if k != "bytes"} for x in (now, handed)]
     if not gate.still_newest(str(handed["sha256"]), versions) or now["sha256"] != handed["sha256"]:
         detail = "the filed draft was saved again after the finisher read it; read the inputs again"
         return refused([{"code": "base_changed", "edit": None, "detail": detail}])

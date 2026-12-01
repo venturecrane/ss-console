@@ -536,7 +536,7 @@ def test_a_job_reads_at_most_its_rounds_of_distinct_submissions(world: Any, monk
         return {"ok": False, "error": "reader_failed", "message": "invented"}  # never kept
 
     monkeypatch.setattr(serve.finish_mod, "finish", counted)
-    ask = lambda n: serve.answer(lane, {"op": "finish", "job_id": JOB, "edits": [{"ask": 1, "none": f"r{n}"}]})  # noqa: E731
+    ask = lambda n: serve.answer(lane, {"op": "finish", "job_id": JOB, "edits": [{"ask": 1, "none": f"r{n}"}]})  # noqa: E731 - a one-line local helper that submits round n of the same finish
     assert ask(1)["error"] == "reader_failed" and ask(1)["error"] == "reader_failed"  # a repeat is no new round
     assert ask(2)["error"] == "reader_failed"
     third = ask(3)

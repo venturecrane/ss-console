@@ -96,7 +96,7 @@ def phase_of(work: Path, plan: list[dict[str, Any]]) -> str:
         return SENDING  # an intent file that exists but cannot be read: something may have been sent
     if not isinstance(state, dict):
         return SENDING
-    recs = [state.get(k) if isinstance(state.get(k), dict) else {} for k in _keys(plan)]
+    recs = [r if isinstance(r := state.get(k), dict) else {} for k in _keys(plan)]
     if not any(r.get("sent") or r.get("proven") for r in recs):
         return PLANNED
     return FILED if recs and all(r.get("proven") for r in recs) else SENDING

@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypeGuard
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _REGION = re.compile(r"^(block:[1-9]\d*|anchor:\S.*)$", re.S)
@@ -96,7 +96,7 @@ def _source(src: Any) -> Source | str | None:
     return Source(f, q, page)
 
 
-def _region_ok(v: Any) -> bool:
+def _region_ok(v: Any) -> TypeGuard[str]:
     return isinstance(v, str) and bool(_REGION.match(v))
 
 
@@ -127,7 +127,7 @@ def _structural(row: dict[str, Any], ask: int | None) -> Edit | str:
 
 
 def _row(i: int, row: Any) -> tuple[Edit | None, list[Reason]]:
-    bad = lambda d: (None, [Reason("edit_malformed", i, d)])  # noqa: E731
+    bad = lambda d: (None, [Reason("edit_malformed", i, d)])  # noqa: E731 - a one-line local builder of the malformed-edit result
     if not isinstance(row, dict):
         return bad("a row is an object")
     ask = row.get("ask")

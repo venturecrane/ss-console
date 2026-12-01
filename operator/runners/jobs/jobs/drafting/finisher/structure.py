@@ -336,6 +336,7 @@ def apply(ed: Any, edits: list[Edit], places: list[Place], tops: list[Any]) -> N
     """Every insert (in row order after its block), then every delete."""
     last: dict[int, Any] = {}
     for pl in sorted((p for p in places if p.op == "insert"), key=lambda p: p.edit):
+        assert pl.like is not None  # locate() builds every insert Place with its template block
         el = new_paragraph(tops[pl.like], edits[pl.edit].new)
         last.get(pl.block, tops[pl.block]).addnext(el)
         ed.added.add(el)

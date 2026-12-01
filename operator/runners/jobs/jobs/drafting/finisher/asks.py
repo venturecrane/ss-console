@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeGuard
 
 from ..revise.checklist import _words
 from .edits import Reason
@@ -123,13 +123,13 @@ class NoChange:
     why: str
 
 
-def _index(v: Any) -> bool:
+def _index(v: Any) -> TypeGuard[int]:
     return isinstance(v, int) and not isinstance(v, bool) and v >= 1
 
 
 def take_asks(raw: Any) -> tuple[list[Ask], list[Reason]]:
     """The submitted asks, or ``asks_malformed`` / ``asks_too_many``."""
-    bad = lambda d: ([], [Reason("asks_malformed", None, d)])  # noqa: E731
+    bad = lambda d: ([], [Reason("asks_malformed", None, d)])  # noqa: E731 - a one-line local builder of the malformed-asks result
     if not isinstance(raw, list) or not raw:
         return bad('asks are a non-empty list of {"i": N, "quote": "<the email\'s words>"}')
     if len(raw) > MAX_ASKS:

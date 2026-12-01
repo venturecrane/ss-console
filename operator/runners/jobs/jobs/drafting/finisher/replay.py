@@ -454,7 +454,9 @@ def replay_wrong(prior: bytes, final: bytes, wrong: bytes, request: str, sources
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m jobs.drafting.finisher.replay", description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(
+        prog="python -m jobs.drafting.finisher.replay", description=(__doc__ or "").split("\n")[0]
+    )
     ap.add_argument("--prior", type=Path, required=True)
     ap.add_argument("--final", type=Path, required=True)
     ap.add_argument("--request", type=Path, required=True)

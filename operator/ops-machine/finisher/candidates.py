@@ -43,7 +43,7 @@ OPERATOR = Path(__file__).resolve().parents[2]
 if str(OPERATOR) not in sys.path:
     sys.path.insert(0, str(OPERATOR))
 
-from bin.lib import work_health_drafting  # noqa: E402  (pure data, no I/O)
+from bin.lib import work_health_drafting  # noqa: E402 - imported after the sys.path entry above; pure data, no I/O
 
 #: The triage classes whose stop is SMD's to finish (work_health_drafting.STEPS).
 OWNED = frozenset({"smd_resume", "smd_fix", "smd_hand", "smd_check", "smd_request"})
