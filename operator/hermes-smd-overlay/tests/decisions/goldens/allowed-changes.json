@@ -1,5 +1,5 @@
 {
-  "_why": "Paths (dotted, list indexes as numbers) that may differ from the decision corpus, per golden (synthetic/<decision>.<family> or existing/<test file stem>). A split of _relay_draft or _evaluate_tool_call that changes no decision names nothing here; a reviewed behaviour change names each path it moves, and the list is cleared once it merges. This change (2026-11-24): the relay holds a reply that states a limit of the Operator's own (limit_named, turn_says.limit_hold), so the new limit_named case and every pair and raise with it hold where the base sent; test_reply's decline test now redrafts to the owner's sentence before it sends, and test_matter_file_reply's outsider redraft says that sentence instead of a decline. This change (2026-11-25): tests/test_reply_waiting_owed.py joins the replayed tests (a reply stamped could_not writes an owed item); its golden is new, and no other decision moves.",
+  "_why": "Paths (dotted, list indexes as numbers) that may differ from the decision corpus, per golden (synthetic/<decision>.<family> or existing/<test file stem>). A split of _relay_draft or _evaluate_tool_call that changes no decision names nothing here; a reviewed behaviour change names each path it moves, and the list is cleared once it merges. This change (2026-11-24): the relay holds a reply that states a limit of the Operator's own (limit_named, turn_says.limit_hold), so the new limit_named case and every pair and raise with it hold where the base sent; test_reply's decline test now redrafts to the owner's sentence before it sends, and test_matter_file_reply's outsider redraft says that sentence instead of a decline. This change (2026-11-25): tests/test_reply_waiting_owed.py joins the replayed tests (a reply stamped could_not writes an owed item); its golden is new, and no other decision moves. This change (2026-11-30): the reply plugin keys its in-process JobReplies guard on the turn (session:job) instead of the job, so a job's later wake sends its own reply; only the _JOB_REPLIES._settled register key moves in test_job_reply_sent_by_seat and test_reply_binding, and no decision changes.",
   "existing/test_champion_audience": [],
   "existing/test_champion_wall": [],
   "synthetic/relay.guard": [
@@ -12,7 +12,24 @@
     "limit_named.0.values",
     "limit_named.1.returned"
   ],
-  "existing/test_reply_binding": [],
+  "existing/test_reply_binding": [
+    "tests/test_reply_binding.py::test_a_bound_delivery_discards_its_working_draft.timeline.2.registers._JOB_REPLIES._settled.ulid#1",
+    "tests/test_reply_binding.py::test_a_bound_delivery_discards_its_working_draft.timeline.2.registers._JOB_REPLIES._settled.wake-1:ulid#1",
+    "tests/test_reply_binding.py::test_a_drafting_delivery_reply_naming_the_job_never_goes_out.timeline.2.registers._JOB_REPLIES._settled.ulid#1",
+    "tests/test_reply_binding.py::test_a_drafting_delivery_reply_naming_the_job_never_goes_out.timeline.2.registers._JOB_REPLIES._settled.wake-1:ulid#1",
+    "tests/test_reply_binding.py::test_a_drafting_wake_replies_through_a_drafting_binding.timeline.2.registers._JOB_REPLIES._settled.ulid#1",
+    "tests/test_reply_binding.py::test_a_drafting_wake_replies_through_a_drafting_binding.timeline.2.registers._JOB_REPLIES._settled.wake-1:ulid#1",
+    "tests/test_reply_binding.py::test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart.timeline.4.registers._JOB_REPLIES._settled.ulid#2",
+    "tests/test_reply_binding.py::test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart.timeline.4.registers._JOB_REPLIES._settled.wake-1:ulid#2",
+    "tests/test_reply_binding.py::test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery.timeline.4.registers._JOB_REPLIES._settled.ulid#2",
+    "tests/test_reply_binding.py::test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery.timeline.4.registers._JOB_REPLIES._settled.wake-1:ulid#2",
+    "tests/test_reply_binding.py::test_an_ordinary_turn_after_a_bound_delivery_still_holds.timeline.2.registers._JOB_REPLIES._settled.ulid#1",
+    "tests/test_reply_binding.py::test_an_ordinary_turn_after_a_bound_delivery_still_holds.timeline.2.registers._JOB_REPLIES._settled.wake-1:ulid#1",
+    "tests/test_reply_binding.py::test_the_same_reply_in_the_firms_terms_goes.timeline.2.registers._JOB_REPLIES._settled.ulid#1",
+    "tests/test_reply_binding.py::test_the_same_reply_in_the_firms_terms_goes.timeline.2.registers._JOB_REPLIES._settled.wake-1:ulid#1",
+    "tests/test_reply_binding.py::test_two_drafts_in_one_job_wake_send_once.timeline.2.registers._JOB_REPLIES._settled.ulid#1",
+    "tests/test_reply_binding.py::test_two_drafts_in_one_job_wake_send_once.timeline.2.registers._JOB_REPLIES._settled.wake-1:ulid#1"
+  ],
   "synthetic/relay.pair": [
     "champion_wall+limit_named.0.steps",
     "champion_wall+limit_named.1.returned.$str",
@@ -183,5 +200,9 @@
   ],
   "existing/test_reply_waiting_owed": [
     "<file>"
+  ],
+  "existing/test_job_reply_sent_by_seat": [
+    "tests/test_job_reply_sent_by_seat.py::test_the_models_own_words_are_never_sent_the_brokers_are.timeline.2.registers._JOB_REPLIES._settled.ulid#1",
+    "tests/test_job_reply_sent_by_seat.py::test_the_models_own_words_are_never_sent_the_brokers_are.timeline.2.registers._JOB_REPLIES._settled.wake-1:ulid#1"
   ]
 }
