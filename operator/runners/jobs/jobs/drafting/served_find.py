@@ -30,9 +30,11 @@ What code decides, and what the one model call per set returns:
    returns ONLY values (``VALUE_KEYS``); code checks each against the page:
    the type is code's own title match, each party is on the page, the set
    number is on a SET line, the responding party is our client, the date is
-   on the page, and the requests sliced by code number 1..N (labelled
-   "<label> NO. n" or a bare unbroken "n." run under the section heading) with
-   N the call's count. A form set carries no request text: its ``source`` is
+   on the page, and the requests sliced by code number one unbroken run of N
+   (labelled "<label> NO. n" or a bare unbroken "n." run under the section
+   heading) with N the call's count: 1..N, or a later set that continues an
+   earlier set's numbering (26..50 for a Set Two after Set One's 1..25), its
+   ``first_number`` (``served.run_start``). A form set carries no request text: its ``source`` is
    the file, its checked numbers the form reader's, and the values its text
    layer cannot hold (drawn, not typed) are ``served_formset.py``'s; text sets
    are read first, so a form's asking party can come from those served with it.
@@ -255,11 +257,12 @@ def read_set(
         raise Stop("served_ambiguous", f"{d.name!r}: {why}")
     text, style = slice_requests(d, kind)
     found = served_mod.numbering(text)
-    if found != list(range(1, v["request_count"] + 1)):
+    first = served_mod.run_start(found, v["request_count"], v["set_number"])
+    if first is None:
         raise Stop("served_unnumbered", f"{d.name!r}: the read counts {v['request_count']} requests and the text "
                    f"numbers {found[:6]}{'...' if len(found) > 6 else ''} ({style or 'no numbered requests'})")  # fmt: skip
     s = ServedSet(kind, v["set_number"], v["propounding_party"], v["responding_party"], v["request_count"], text,
-                  drafted, source=d.id)  # fmt: skip
+                  drafted, source=d.id, first_number=first)  # fmt: skip
     return s, {"values": v, "numbered_as": style}
 
 

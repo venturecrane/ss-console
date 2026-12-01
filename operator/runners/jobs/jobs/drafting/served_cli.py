@@ -26,14 +26,13 @@ import os
 import re
 import secrets
 import time
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from . import served_form
 from .forms.checked import compact
 from .outcome import DraftingFailed
-from .served import FILE, OPERATOR, PLAN, STOP_NOTE, ServedSet, clients_of, parse, read, to_file
+from .served import FILE, OPERATOR, PLAN, STOP_NOTE, ServedSet, clients_of, parse, plan_text, read, to_file
 
 USAGE = (__doc__ or "").split("\n\n")[1]
 from ..daemon import RUN_DIR_ENV, SOCKET_ENV  # noqa: E402 - the daemon's own names, one home
@@ -91,7 +90,8 @@ def _line(s: ServedSet) -> str:
     if s.request_count is None:
         return f"{s.label}: held, no read counted its checked boxes, {who}"
     if not s.checked:
-        return f"{s.label}: {s.request_count} requests, {who}"
+        nums = f" (numbered {s.first_number} to {s.last_number})" if s.first_number != 1 else ""
+        return f"{s.label}: {s.request_count} requests{nums}, {who}"
     boxes = ", ".join(s.definition_boxes) or "none"
     extra = "; extra interrogatories attached" if s.additions else ""
     return (
@@ -193,7 +193,7 @@ def replan(job_id: str, source: Path, by: str, why: str, jd: Path | None = None,
         raise SystemExit(f"served: {data} is not the job's own data directory; not written")
     found = _validated(source, jd)
     _write_root(jd, FILE, to_file(found))
-    _write_root(data, PLAN, json.dumps({"sets": [asdict(s) for s in found]}, indent=1))
+    _write_root(data, PLAN, plan_text(found))
     state = data / "state.json"
     if state.is_file() and not state.is_symlink():
         st = json.loads(state.read_text(encoding="utf-8"))

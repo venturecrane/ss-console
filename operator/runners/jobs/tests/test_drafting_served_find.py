@@ -208,6 +208,17 @@ def test_labelled_requests_with_blank_response_lines_slice_and_number(tmp_path):
     assert served.numbering(p.request_text) == list(range(1, 12)) and "RESPONSE TO" not in p.request_text
 
 
+def test_a_set_whose_party_lines_read_party_parties_is_found(tmp_path):
+    # Both request-for-production sets of one real job print "PROPOUNDING PARTY/PARTIES:" and
+    # "RESPONDING PARTY/PARTIES:" (2026-11-30); the page read as no served set at all.
+    top = head("REQUESTS FOR PRODUCTION", "PROPOUNDING").replace(" PARTY:", " PARTY/PARTIES:")
+    assert "PROPOUNDING PARTY/PARTIES:" in top and "RESPONDING PARTY/PARTIES:" in top
+    data, jd = matter(tmp_path, [{"id": "p1", "name": "p.pdf", "pages": [top, labelled(4), END]}])
+    run(data, jd, Fake({"REQUEST FOR PRODUCTION NO. 1": values("requests_for_production", 4)}))
+    got = served.read(jd, [CLIENT])
+    assert [(s.set_type, s.request_count) for s in got] == [("requests_for_production", 4)]
+
+
 # ---- answered, prior drafts, the request ------------------------------------------------------
 
 

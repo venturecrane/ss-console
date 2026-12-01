@@ -625,7 +625,7 @@ def plan_units(found: list[Any], who: list[str], keyed: bool = False) -> list[di
 # ---- the unit's party, written into the set by code -----------------------------------
 
 _RESP = re.compile(
-    r"(?im)^(\|?[ \t]*\**[ \t]*RESPONDING PARTY[ \t]*:?[ \t]*\**[ \t]*\|?[ \t]*)([^|\n]*?)([ \t]*\|?[ \t]*)$"
+    r"(?im)^(\|?[ \t]*\**[ \t]*RESPONDING PARTY(?:[ \t]*/[ \t]*PARTIES)?[ \t]*:?[ \t]*\**[ \t]*\|?[ \t]*)([^|\n]*?)([ \t]*\|?[ \t]*)$"
 )
 _TITLE = re.compile(r"(?i)\b(?:interrogator(?:y|ies)|admissions?|production)\b.*\bto\b|\bto\b.*\bset\b")
 PARTY_TERMS = frozenset({"YOU", "YOUR", "RESPONDING PARTY", "DEFENDANT"})

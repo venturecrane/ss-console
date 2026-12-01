@@ -34,7 +34,9 @@ already in the job directory, the finder does nothing.
   served. Code checks every value against the paper: the kind against the
   title, each party on the page, the set number on a SET line, the responding
   party our client, the date on the page, and the requests cut from the file
-  numbering 1 to the count (labelled "REQUEST FOR PRODUCTION NO. 3:" or a bare
+  numbering one unbroken run of the count, 1 to the count or, for a later set
+  that continues an earlier set's numbering, on from its first number (Set Two
+  numbered 26 to 50 after Set One's 1 to 25) (labelled "REQUEST FOR PRODUCTION NO. 3:" or a bare
   "3." under the section heading; blank "RESPONSE:" lines are removed). A form
   set carries no request text: its `source` names the file, and its parties
   come from the form's text or the matter record (the report says which). A
@@ -75,7 +77,7 @@ hears nothing more. Read `found-report.json` in the job directory first.
 | `served_none`        | No served set in the matter file (or every one is answered, or none of the kinds asked)                                      | Check the file. Name the sets with `write` and resume, or tell the attorney through an SMD note |
 | `served_scan`        | Nothing read as text, and a no-text discovery file sits in a discovery folder                                                | Read the scan, name the set with `write` and resume, or draft by hand                           |
 | `served_ambiguous`   | Two different sets of one kind, number and asking party; a read value not on the paper; or a response paper code cannot pair | Decide from the papers, name the sets with `write`, resume                                      |
-| `served_unnumbered`  | The requests do not number 1 to the count                                                                                    | Put the requests in a text file numbered as served, `write`, resume                             |
+| `served_unnumbered`  | The requests do not number one unbroken run of the count                                                                     | Put the requests in a text file numbered as served, `write`, resume                             |
 | `served_many`        | More than 12 served sets, or the stage would pass its 0.50 USD cap                                                           | Name the sets with `write`, resume                                                              |
 | `served_prior_draft` | An Operator draft of a set still owed is already on the matter                                                               | It is a revision: draft the change by hand                                                      |
 | `served_amended`     | The request asks for amended, further or supplemental responses (whether or not a served response is on file)                | Draft the amended responses by hand                                                             |
@@ -143,7 +145,10 @@ frozen for this job, so a set SMD drafts by hand follows the same rules.
   requests it carries.
 - The requests, word for word, in a text file beside the served-sets file.
   Each request starts its own line with its label and number ("SPECIAL
-  INTERROGATORY NO. 3:"); the numbers must run 1 to the count.
+  INTERROGATORY NO. 3:"); the numbers must run 1 to the count, in order. A set
+  that continues an earlier set's numbering (Set Two numbered 26 to 50) runs
+  from its first number instead; add `"first_number": 26` to name it (without
+  it, the run's own first number is taken).
 - Who drafts it: `operator` or `smd`. A form interrogatory set is `smd` for
   now. At least one set must be `operator`.
 
@@ -188,8 +193,8 @@ document has been composed it refuses; draft the change by hand.
 
 The job drafts one document per `operator` set, each with that set's requests
 word for word, and checks in code before anything is filed that each document
-restates every request as served, answers each once, numbered 1 to the set's
-count, in order. A document that does not is held for SMD (`review_held`).
+restates every request as served, answers each once, numbered as served (1 to
+the set's count, or 26 to 50 for a set continuing an earlier one), in order. A document that does not is held for SMD (`review_held`).
 The firm's reply lists every served set: the ones filed, by document name, and
 the others as "being prepared by us". SMD is paged `served_owed` for those, and
 the hourly work-health triage lists each until it is filed and the attorney is

@@ -13,6 +13,10 @@ in the job directory, and nothing else (no paper reader, no breakdown)::
        "propounding_party": "<as served>",
        "responding_party": "<as served>",
        "request_count": 22,                       a whole number, 1 or more
+       "first_number": 26,                        optional: the first request's printed
+                                                  number when the set continues an earlier
+                                                  set's numbering (absent: read from the
+                                                  text, 1 for a set numbered from 1)
        "request_text": "<the requests, verbatim>"  or "request_text_path":
                                                   "<a file inside the job dir>"
        "drafted_by": "operator",                  "operator" or "smd"
@@ -35,7 +39,9 @@ resumable once SMD writes or fixes the file (the broker's
   reply still names it.
 * ``served_invalid``: anything else malformed, or no set marked ``operator``;
   an ``operator`` set whose numbered requests ("<label> NO. n" lines) are not
-  1 to its ``request_count``, whose responding party is not our client in the
+  one run of its ``request_count`` numbers in order, each once (``run_start``:
+  1 to the count, or a later set that continues an earlier one's numbering,
+  e.g. 26 to 50, its ``first_number``), whose responding party is not our client in the
   job's record, or that is a form interrogatory set (answered by SMD until the
   drafting answers dotted numbers, ``FORM_SETS_BY_OPERATOR``). A form set's
   own keys (form, revision, checked numbers, definition boxes, additions) are
@@ -132,6 +138,7 @@ KEYS = (
     "propounding_party",
     "responding_party",
     "request_count",
+    "first_number",
     "request_text",
     "request_text_path",
     "drafted_by",
@@ -142,6 +149,7 @@ KEYS = (
     *served_form.FORM_KEYS,
 )
 COUNT = "request_count"
+FIRST = "first_number"
 _REQUIRED = ("set_type", "set_number", "propounding_party", "responding_party", COUNT, "drafted_by")
 
 
@@ -188,6 +196,13 @@ class ServedSet:
     checked: tuple[str, ...] = ()
     definition_boxes: tuple[str, ...] = ()
     additions: bool = False
+    #: The first request's printed number: 1, or where a later set continues an
+    #: earlier set's numbering (California practice: Special Interrogatories,
+    #: Set Two, numbered 26 to 50 after Set One's 1 to 25; 2026-11-30). Its
+    #: requests and responses are numbered as printed (``numbers``). Absent
+    #: from a file or a frozen plan: 1, so every file written before it reads
+    #: as it did.
+    first_number: int = 1
 
     def __post_init__(self) -> None:
         # a frozen plan reads lists back from JSON
@@ -200,6 +215,15 @@ class ServedSet:
         n = _NUMBERS[self.set_number - 1] if self.set_number <= len(_NUMBERS) else str(self.set_number)
         kind = self.other_label if self.set_type == OTHER else SET_TYPES[self.set_type][0]
         return f"Responses to {kind}, Set {n}"
+
+    @property
+    def numbers(self) -> list[int]:
+        """The request numbers as served: ``first_number`` on, ``request_count`` of them."""
+        return list(range(self.first_number, self.first_number + (self.request_count or 0)))
+
+    @property
+    def last_number(self) -> int:
+        return self.first_number + (self.request_count or 1) - 1
 
     @property
     def request_label(self) -> str:
@@ -223,6 +247,17 @@ def numbering(text: str) -> list[int]:
 
 
 _numbering = numbering
+
+
+def run_start(found: list[int], count: int | None, set_number: int) -> int | None:
+    """The first number of ``found`` when it is ONE run of ``count`` numbers in
+    order, each once, from 1 or more (1 to 25; 26 to 50 for a set continuing an
+    earlier one's numbering); None for a gap, a repeat, an out-of-order
+    number or a count that does not match. Only Set Two or later may start past
+    1: a Set One whose run starts at 4 is missing Nos. 1 to 3, so it is None."""
+    if not count or not found or found[0] < 1 or (found[0] > 1 and set_number < 2):
+        return None
+    return found[0] if found == list(range(found[0], found[0] + count)) else None
 
 
 def _fail(code: str, why: str) -> DraftingFailed:
@@ -294,7 +329,7 @@ def _ours(i: int, responding: str, clients: list[str] | None, problems: list[str
 
 def _values(i: int, raw: dict[str, Any], problems: list[str]) -> None:
     """The plain values' shapes: counts, parties, the drafter and the source."""
-    for k in ("set_number", "request_count"):
+    for k in ("set_number", "request_count", FIRST):
         if k in raw and not _whole(raw[k]):
             problems.append(f"set {i}: {k} must be a whole number, 1 or more")
     for k in ("propounding_party", "responding_party"):
@@ -336,17 +371,15 @@ def _one(
     form = served_form.fields(i, raw, problems, by_operator=form_by_operator)
     if problems:
         return None
+    if FIRST in raw and st == served_form.FORM_TYPE:
+        problems.append(f"set {i}: first_number is for a set numbered by whole numbers, not a form set")
+        return None
+    first = _first(i, raw, text, problems)
     if raw["drafted_by"] == OPERATOR and st == served_form.FORM_TYPE:
         _ours(i, raw["responding_party"].strip(), clients, problems)
         if problems:
             return None
     elif raw["drafted_by"] == OPERATOR:
-        found = _numbering(text)
-        if found != list(range(1, raw["request_count"] + 1)):
-            problems.append(
-                f"set {i}: request_count is {raw['request_count']} but the request text numbers {len(found)} "
-                'requests (each must start its line "<label> NO. <n>", 1 to the count, in order)'
-            )
         _ours(i, raw["responding_party"].strip(), clients, problems)
         if problems:
             return None
@@ -363,7 +396,42 @@ def _one(
         str(raw.get("prior_draft") or "").strip(),
         str(raw.get("prior_job") or "").strip(),
         **form,
+        first_number=first,
     )
+
+
+def _first(i: int, raw: dict[str, Any], text: str, problems: list[str]) -> int:
+    """The set's first request number. An Operator set's text must number ONE
+    run of its count (``run_start``), from ``first_number`` when the file
+    names it; a file that names none takes the run's own start (1 for every
+    set numbered from 1). An SMD set is not drafted by code, but a given
+    ``first_number`` must match the text's run where it reads as one; else the
+    file's ``first_number``, else the text's run, else 1. Set One always starts
+    at 1."""
+    given = raw.get(FIRST)
+    if raw.get("set_type") == served_form.FORM_TYPE:
+        return 1
+    if isinstance(given, int) and given > 1 and raw["set_number"] < 2:
+        problems.append(f"set {i}: first_number is {given} but Set One is numbered from 1")
+        return 1
+    found = _numbering(text)
+    start = run_start(found, raw.get(COUNT), raw["set_number"])
+    if raw["drafted_by"] != OPERATOR:
+        if isinstance(given, int) and start is not None and given != start:
+            problems.append(f"set {i}: first_number is {given} but the request text numbers {start} to "
+                            f"{start + raw[COUNT] - 1}")  # fmt: skip
+            return 1
+        return given if isinstance(given, int) else start or 1
+    if start is None or (given is not None and start != given):
+        from_ = given if isinstance(given, int) else 1 if raw["set_number"] < 2 else None
+        want = f"{from_} to {from_ + raw[COUNT] - 1}" if from_ else "one run from 1 or more"
+        shown = ", ".join(map(str, found[:6])) + ("..." if len(found) > 6 else "")
+        problems.append(
+            f"set {i}: request_count is {raw[COUNT]} but the request text numbers {len(found)} requests "
+            f'({shown or "none"}; each must start its line "<label> NO. <n>", {want}, in order, each once)'
+        )
+        return 1
+    return start
 
 
 def read(job_dir: Path, clients: list[str] | None = None, form_by_operator: bool = False) -> list[ServedSet]:
@@ -433,10 +501,18 @@ def clients_of(data: Path) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def plan_text(got: list[ServedSet]) -> str:
+    """``served-plan.json``'s text: every set's fields, ``first_number`` only
+    where it is not 1 (so a plan of sets numbered from 1 is byte for byte what
+    it was before the field existed; ``ServedSet`` reads it absent as 1)."""
+    rows = [{k: v for k, v in asdict(s).items() if not (k == FIRST and v == 1)} for s in got]
+    return json.dumps({"sets": rows}, indent=1)
+
+
 def _write_plan(data: Path, got: list[ServedSet]) -> None:
     p = Path(data) / PLAN
     tmp = p.with_name(f".{PLAN}.tmp")
-    tmp.write_text(json.dumps({"sets": [asdict(s) for s in got]}, indent=1), encoding="utf-8")
+    tmp.write_text(plan_text(got), encoding="utf-8")
     tmp.replace(p)
 
 
@@ -463,8 +539,8 @@ def instruction(s: ServedSet, others: list[str]) -> str:
     return (
         f"THIS DOCUMENT (set by the job, from the served sets SMD named): draft ONLY the {s.label}, as one complete "
         f"paper: {s.responding_party}'s responses to the {SET_TYPES[s.set_type][0]}, Set {s.set_number}, served by "
-        f"{s.propounding_party}. It carries exactly {s.request_count} responses, numbered as served from 1 to "
-        f"{s.request_count}, one to each request below and in its order; each request is restated verbatim before "
+        f"{s.propounding_party}. It carries exactly {s.request_count} responses, numbered as served from {s.first_number} to "
+        f"{s.last_number}, one to each request below and in its order; each request is restated verbatim before "
         f"its response, each labeled as the firm's own responses label them (where they show none: "
         f'"{s.request_label} NO. <n>:" and "RESPONSE TO {s.request_label} NO. <n>:").'
         + also
@@ -494,8 +570,14 @@ def review_map(served: list[ServedSet], plan: list[dict[str, Any]]) -> dict[str,
             "set_type": served[p["served"]].set_type,
             "count": served[p["served"]].request_count,
             "requests": numbered(served[p["served"]].request_text),
-            # An amended set answers only its challenged numbers (amended.py).
+            # An amended set answers only its challenged numbers (amended.py);
+            # a set continuing an earlier set's numbering answers its own (26 to 50).
             **({"numbers": list(p["numbers"])} if p.get("numbers") else {}),
+            **(
+                {"numbers": served[p["served"]].numbers}
+                if not p.get("numbers") and served[p["served"]].first_number != 1
+                else {}
+            ),
             **_form_review(served[p["served"]]),
         }
         for p in plan
@@ -565,6 +647,7 @@ def to_file(found: list[ServedSet]) -> str:
         drop = {"other_label", "source", "request_text", *([] if s.form else served_form.FORM_KEYS)}
         drop |= set() if s.prior_draft else {"prior_draft", "prior_job"}
         drop |= set() if s.request_count is not None else {COUNT}  # a held form set (``held``)
+        drop |= {FIRST} if s.first_number == 1 else set()  # absent reads as 1
         raw = {k: (list(v) if isinstance(v, tuple) else v) for k, v in asdict(s).items() if k not in drop}
         raw.update({"request_text": s.request_text} if s.request_text else {})
         raw.update({"label": s.other_label} if s.set_type == OTHER else {})
@@ -593,6 +676,8 @@ SHAPE = {
             "propounding_party": "as served",
             "responding_party": "as served",
             "request_count": "1 or more",
+            "first_number": "optional: the first request's printed number when the set continues an earlier "
+            "set's numbering (26 for a Set Two numbered 26 to 50); absent: 1",
             "request_text": "the requests verbatim (or request_text_path: a file in the job dir)",
             "drafted_by": f"one of {list(DRAFTERS)}",
             "form, form_revision, checked, definition_boxes, additions": (
@@ -638,8 +723,8 @@ def stop_note(job_dir: Path, data: Path, reason: str, *, served_shape: bool) -> 
 PLANNED_CLASSES = ("discovery_response",)
 #: The finder's stops (``served_find.py``), each before any large spend: no
 #: candidate; only scans; two sets code cannot tell apart, a value it cannot
-#: confirm, or a response paper it cannot pair; requests that do not number 1 to
-#: the count; more than the finder reads; a prior draft of a set (a revision);
+#: confirm, or a response paper it cannot pair; requests that do not number one
+#: run of the count (1 to N, or N numbers continuing an earlier set's); more than the finder reads; a prior draft of a set (a revision);
 #: amended, further or supplemental responses asked for (always SMD's).
 FIND_STOPS = (
     "served_none",

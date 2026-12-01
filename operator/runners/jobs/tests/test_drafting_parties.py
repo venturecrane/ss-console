@@ -167,6 +167,15 @@ def test_the_unit_party_is_written_into_its_identification_block_title_and_you()
     assert again == out and none == []
 
 
+def test_a_responding_party_parties_line_gets_the_unit_party():
+    # Some served sets print one label for both, "RESPONDING PARTY/PARTIES:" (2026-11-30).
+    doc = _to(RFA, CITY).split("=== ATTORNEY")[0]
+    doc = doc.replace(f"| RESPONDING PARTY: | {CITY} |", "| RESPONDING PARTY/PARTIES: | |")
+    assert "| RESPONDING PARTY/PARTIES: | |" in doc
+    out, _notes, _problems = parties.bind(doc, DISTRICT, [DISTRICT, CITY])
+    assert any(ln.startswith("| RESPONDING PARTY/PARTIES: |") and DISTRICT in ln for ln in out.splitlines())
+
+
 def test_a_definition_of_you_still_naming_another_party_is_a_problem():
     # Markup inside the name: the swap cannot reach it, the check still reads it.
     doc = _to(RFA, DISTRICT).replace(f'"YOU" means {DISTRICT}.', '"YOU" means **CITY** OF EXAMPLETOWN.')
