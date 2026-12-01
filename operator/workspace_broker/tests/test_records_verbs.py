@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 import sqlite3
@@ -22,7 +23,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import verbs
+from workspace_broker import records_store, verbs
 from workspace_broker.audit_ledger import LedgerWriter
 from workspace_broker.records_store import HOLD_SQL, RecordsLedger
 from workspace_broker.records_verbs import RecordsVerbs, acknowledgement, staff_list
@@ -68,6 +69,11 @@ def seat(tmp_path, monkeypatch):
     broker._escalation_lock = threading.Lock()
     broker.records = RecordsVerbs(RecordsLedger(db, queue), customer_yaml=str(yaml_path), audit_append=writer.append)
     broker.records._now = lambda: datetime(2026, 11, 3, 18, 0, tzinfo=timezone.utc)
+    # The rows the ledger writes are dated on the same fixed day, so the month
+    # the budget reads holds them whatever the real date (they fell out of it
+    # when the real Pacific month turned to December).
+    tick = itertools.count()
+    monkeypatch.setattr(records_store, "_iso_utc", lambda: f"2026-11-03T18:{next(tick) % 60:02d}:00.000Z")
     # Decisions count when "root" wrote them; in a test, root is the test's own uid.
     broker.records._decision_uid = os.getuid()
     monkeypatch.setenv("SMD_MATTER_FILE_DECISIONS_DIR", str(tmp_path / "decisions"))
