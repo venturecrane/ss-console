@@ -101,5 +101,13 @@ else
       FLY_API_TOKEN="$FLY_API_TOKEN" fly status -a "$app" >/dev/null 2>&1 && ok "fly status $app" || bad "fly status $app"
     done
   fi
+  # The finisher trigger's own Machine lookup, in the empty environment cron
+  # gives it (2026-12-01: under cron it never loaded ~/.fly-tokens, and every
+  # tick said "has no Machine" for a started workspace).
+  probe=$(env -i HOME="$HOME" PATH="$PATH" /opt/ops/bin/ops-finisher-tick --probe 2>&1)
+  prc=$?
+  printf '%s\n' "$probe" | grep -E '^(PASS|FAIL) '
+  printf '%s\n' "$probe" | grep -qE '^(PASS|FAIL) finisher' || bad "finisher probe printed no result ($(printf '%s' "$probe" | head -1 | cut -c1-80))"
+  [ "$prc" -eq 0 ] || rc=1
 fi
 exit "$rc"
