@@ -72,7 +72,10 @@ ENTRY = (
     "Responding Party is unable to comply because the documents have never been in the possession, custody, "
     "or control of Responding Party, and believes they are held by the treating clinic."
 )
-CLAUSE = "the documents have never been in the possession, custody, or control of Responding Party"
+CLAUSE = (
+    "Responding Party is unable to comply because the documents have never been in the possession, "
+    "custody, or control of Responding Party"
+)
 
 
 def test_a_clause_of_a_firm_sentence_is_a_firm_phrase(tmp_path):
@@ -97,8 +100,11 @@ def test_a_clause_one_word_off_is_still_flagged(tmp_path):
 
 def test_a_clause_cut_mid_word_is_still_flagged(tmp_path):
     phrases = aa.firm_phrases(_Firm(tmp_path, texts=[ENTRY]), None)
-    assert aa.is_firm_phrase(CLAUSE[4:], phrases)  # "documents have never ..."
-    assert not aa.is_firm_phrase(CLAUSE[5:], phrases)  # "ocuments have never ..."
+    # Only a whole clause is the firm's words: a piece that starts inside one
+    # is flagged, whether it starts on a word or mid-word.
+    inside = CLAUSE.index("the documents")
+    assert not aa.is_firm_phrase(CLAUSE[inside:], phrases)  # "the documents have never ..."
+    assert not aa.is_firm_phrase(CLAUSE[inside + 5 :], phrases)  # "ocuments have never ..."
 
 
 def test_a_non_firm_sentence_in_a_marker_is_still_a_finding(tmp_path):
@@ -138,3 +144,24 @@ def test_a_forbidding_rules_quoted_words_are_still_findings(tmp_path):
     _rules(tmp_path, {"rule_id": "r2", "text": text, "wording": [text]})
     doc = f'X\n\n{{{{ATTORNEY: may we say "{banned}"?}}}}\n'
     assert len(_unfound(doc, _Firm(tmp_path, texts=[], book=False), tmp_path)) == 1
+
+
+def test_a_piece_cut_from_inside_a_clause_is_not_the_firms_words():
+    # Invented firm sentences. A piece that drops a "not" or an "except" says
+    # the opposite of the firm's sentence, so it stays flagged.
+    from jobs.drafting.rulebook import book
+
+    phrases = frozenset(
+        book.fold(t)
+        for t in (
+            "Responding Party will not produce documents in response to this demand.",
+            "Responding Party does not object to this request except as to documents protected by the privilege.",
+            "Subject to these objections, Responding Party responds as follows.",
+        )
+    )
+    assert not aa.is_firm_phrase("produce documents in response to this demand", phrases)
+    assert not aa.is_firm_phrase("Responding Party does not object to this request", phrases)
+    assert not aa.is_firm_phrase("not object to this request except as to documents", phrases)
+    assert aa.is_firm_phrase("Responding Party will not produce documents in response to this demand", phrases)
+    assert aa.is_firm_phrase("Responding Party responds as follows", phrases)
+    assert aa.is_firm_phrase("Subject to these objections", phrases)

@@ -95,10 +95,14 @@ def unquote_firm_phrases(draft: str, phrases: frozenset[str]) -> str:
 
 
 def is_firm_phrase(span: str, phrases: frozenset[str]) -> bool:
-    """``span``, folded, is at least ``MIN_CHARS`` long and sits whole, on word
-    boundaries, inside one of the firm's (folded) sentences."""
+    """``span``, folded, is at least ``MIN_CHARS`` long and is one or more whole
+    clauses of one of the firm's (folded) sentences: it starts where the
+    sentence or a clause starts and ends where it or a clause ends. A piece cut
+    from inside a clause ("produce documents ..." without its "will not", or
+    "does not object ..." without its "except ...") can say the opposite of the
+    firm's sentence, so it is never the firm's words."""
     want = book_mod.bare(span)
     if len(want) < MIN_CHARS:
         return False
-    at = re.compile(rf"(?<!\w){re.escape(want)}(?!\w)")
+    at = re.compile(rf"(?:^|(?<=[.;:,!?]\s)){re.escape(want)}(?=[.;:,!?]|\s*$)")
     return any(at.search(p) for p in phrases)
