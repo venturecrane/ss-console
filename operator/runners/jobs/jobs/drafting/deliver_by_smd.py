@@ -246,12 +246,24 @@ def _recordable_row(d: Any, job_id: str, facts: dict[str, Any], files: list[dict
 apply = hand_delivery.apply
 
 #: A served set SMD owed on a delivered response job (``served_deliver.py``).
-from .served_deliver import apply_set, apply_told, plan_set, plan_told  # noqa: E402 - served_deliver imports names defined above, so it loads after them
+from .served_deliver import apply_reviewed, apply_set, apply_told, plan_reviewed, plan_set, plan_told  # noqa: E402 - served_deliver imports names defined above, so it loads after them
 
 
 def _run_set(d: Any, a: Any) -> int:
     """``--set``: the dry run and the confirmed live run, as for a whole job;
-    with ``--told``, the attorney was told and the set is marked so."""
+    with ``--told``, the attorney was told and the set is marked so; with
+    ``--reviewed '<line>'``, a held paper was reviewed and its outcome line sent."""
+    if a.reviewed is not None:
+        return hand_delivery.run_cli(
+            d,
+            lambda lane: plan_reviewed(lane, a.job_id, a.set_label, a.reviewed),
+            dry_run=a.dry_run,
+            confirm=a.confirm,
+            use_digest=True,
+            partial=(BrokerError,),
+            done=f"marked {a.set_label} reviewed on {a.job_id}; the attorney was sent its outcome line",
+            applier=apply_reviewed,
+        )
     if a.told:
         return hand_delivery.run_cli(
             d,
@@ -295,9 +307,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--confirm", default=None, help="the digest the dry run printed")
     ap.add_argument("--set", dest="set_label", default=None, help="a served set SMD owed on a delivered response job")
     ap.add_argument("--told", action="store_true", help="with --set: the attorney was told the set is filed")
+    ap.add_argument(
+        "--reviewed",
+        default=None,
+        metavar="OUTCOME",
+        help="with --set: a held paper was reviewed; the outcome line sent to the attorney as an SMD note",
+    )
     a = ap.parse_args(argv)
-    if not a.record and not (a.set_label and a.told):
-        ap.error("the record is required (only --set ... --told takes none)")
+    if a.reviewed is not None and (not a.set_label or a.told or a.record):
+        ap.error("--reviewed goes with --set only (no record, no --told)")
+    if not a.record and not (a.set_label and (a.told or a.reviewed is not None)):
+        ap.error("the record is required (only --set ... --told or --reviewed takes none)")
     if a.notify and (a.quiet or a.set_label):
         ap.error("--notify is for a whole job's record, and never with --quiet")
     names = (*ENV, *hand_notify.ENV_NAMES) if a.notify else ENV

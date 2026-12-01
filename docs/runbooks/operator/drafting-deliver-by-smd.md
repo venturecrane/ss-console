@@ -174,6 +174,40 @@ this order, on the same job:
    <name>"), unless a reply in his request's thread went out after the set was
    recorded.
 
+A set held after its quality check could not be repaired is listed the same
+way, with why on its owed line ("<set> (held: its quality check could not be
+repaired, see set-<k>/audit-vN.md)"). Read that audit file, draft the set, and
+close it with the same three steps.
+
+**A held paper the attorney was told we are reviewing.** A response job may
+hold a paper that may not be a set served on our client: our own response, a
+paper carrying another case's number, a scan, a kind of discovery the Operator
+does not draft, or one whose parties could not be checked against our client.
+The attorney's reply says only `We are reviewing "<paper>" before any
+response.`, with no reason and no promise to draft. SMD's page and the
+work-health line name the paper, why it was held, and that it needs review.
+The set's label carries the paper's file name (`... Set One ("<file>")`), so
+it never collides with the real set of the same name.
+
+1. Review the paper. If it is a set served on our client after all, draft and
+   file the responses, and record them with `--set` as above.
+2. Otherwise send the attorney the outcome as an SMD note in his request's
+   thread ([smd-note](smd-note.md)), for example `"<paper>" was served in
+   another case; no response is owed on this matter.` Then record it with that
+   same line:
+
+   ```bash
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --set '<set>' --reviewed '<the outcome line you sent>' --dry-run"
+   fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --set '<set>' --reviewed '<the outcome line you sent>' --confirm <digest>"
+   ```
+
+   The set becomes `reviewed` with that outcome and leaves the page and the
+   work-health list. It refuses a set that is not a held paper under review,
+   one already filed or reviewed, and an empty outcome line.
+
+Two served sets under one label are refused by `--set`, `--told` and
+`--reviewed` alike. Nothing is written, so the wrong set is never marked.
+
 **A request refused on our side, which never became a job.** When the broker
 refuses a drafting request for a cause on SMD's side (`filing_target`,
 `lane_not_enabled`, `admins_unreadable` and the rest of

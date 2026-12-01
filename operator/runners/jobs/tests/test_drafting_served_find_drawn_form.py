@@ -251,7 +251,8 @@ def test_a_held_form_set_is_named_in_the_reply_as_being_prepared_never_dropped(t
     plan = served.plan_units(got)
     names = {p["key"]: f"draft {p['key']}" for p in plan}
     lines = served.reply_lines(served.outcomes(got, plan, names))
-    assert lines[0] == f"Responses to Form Interrogatories, Set One: {served.BEING_PREPARED}."
+    # A held set's label carries its paper's name: each held row is its own (two may share a label).
+    assert lines[0] == f'Responses to Form Interrogatories, Set One ("SM_REQ FOR FI.pdf"): {served.BEING_PREPARED}.'
     assert all("filed as" in x for x in lines[1:]) and len(lines) == 3
     assert not [p for p in plan if p.get("served") == 0]  # the Operator drafts nothing of the held set
 

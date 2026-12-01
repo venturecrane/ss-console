@@ -91,7 +91,7 @@ def test_a_corrected_response_with_only_its_name_is_held_never_answered(tmp_path
     data, jd = matter(tmp_path, _the_mix(corrected_title=""))
     fake = Fake({**RFP_READ, "Gamma Example will produce": values("requests_for_production", 1)})
     run(data, jd, fake)
-    _held(jd, CORRECTED, "so SMD is preparing these responses")  # the read's checks failed: held, never a guess
+    _held(jd, CORRECTED, "is not printed on the paper itself")  # the read's checks failed: held, never a guess
 
 
 def test_whose_reads_each_replayed_file():
@@ -505,7 +505,7 @@ def test_the_replay_and_the_seat_classify_the_same_paper_the_same_way(tmp_path):
     blind.mkdir()
     served_find.find(data, blind, "Draft responses.", Fake(reads).reader(), clients=[CLIENT])
     assert _report(blind)["candidates"] != seat["candidates"]
-    assert held_one(blind, "w1", "so SMD is preparing these responses")
+    assert held_one(blind, "w1", "is not printed on the paper itself")
 
 
 # ---- the final review (5ea80cd1c): narrowing, near names, and the deliberate costs ------------------

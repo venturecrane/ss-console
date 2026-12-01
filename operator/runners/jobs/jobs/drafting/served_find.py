@@ -208,7 +208,7 @@ def _check_parties(d: Doc, v: dict[str, Any], clients: list[str], our_role: str 
             return f"{k} {v[k][:80]!r} is not on the paper", holds.CHECK
     if not _answering(v["responding_party"], clients, our_role):
         why = f"the responding party {v['responding_party'][:80]!r} is not our client on this matter"
-        return why, holds.generic_reason(v["responding_party"]) or holds.NOT_OURS
+        return why, holds.generic_reason(v["responding_party"], our_role) or holds.NOT_OURS
     return "", ""
 
 
@@ -227,7 +227,7 @@ def _form_parties(
     mine = _answering(named, clients, our_role) if named else formset.answering(clients)
     if not mine:
         raise Stop("served_ambiguous", f"{d.name!r}: the read cannot establish our client as the responding party "
-                   f"({named[:80]!r})", holds.generic_reason(named) or holds.NOT_OURS)  # fmt: skip
+                   f"({named[:80]!r})", holds.generic_reason(named, our_role) or holds.NOT_OURS)  # fmt: skip
     asking = v["propounding_party"] if on_page(v["propounding_party"], d.text) else ""
     answering = mine
     if asking:
@@ -668,15 +668,19 @@ def _amended(f: Found, data: Path, request: str) -> bool:
     it names is answered by a served response of ours and a later letter from the
     other side is in the pull. The job then drafts the answered sets; the
     letters are read in the next step (``served_plan``). A stop is ``served_amended``;
-    a paper held on the way stops it too (the amended lane drafts no held set)."""
+    a served set held on the way stops it too (the amended lane drafts no held set).
+    A held paper that is no served set (a scan, a kind outside the list:
+    ``served_holds.NOT_A_SET``) neither keeps the lane from drafting nor stops it:
+    it is named in the attorney notes."""
     letters = amended.find_letters(data, f.answered) if f.answered else []
-    verdict = amended.decide(request, bool(f.keep), f.answered, letters)
+    verdict = amended.decide(request, any(not s.held for s in f.keep), f.answered, letters)
     if verdict == amended.NOT:
         return False
     if verdict != amended.AMENDED:
         raise Stop("served_amended", verdict)
-    if got := holds.all_held([s for s in f.keep if s.held], f.why):
+    if got := holds.all_held([s for s in f.keep if s.held and not holds.not_a_set(s.held)], f.why):
         raise Stop(*got)
+    f.notes += [holds.note_line(s.paper or s.label, s.held) for s in f.keep if s.held]
     amended.write(data, f.answered, letters, "asked" if papers.asks_amended(request) else "file")
     f.keep, f.dates = amended.keep_sets(f.answered), [d.listed for _s, d in f.answered]
     for d in letters:

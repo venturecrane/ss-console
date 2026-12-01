@@ -371,8 +371,10 @@ def test_a_held_paper_that_may_not_be_ours_to_answer_is_named_for_review_never_p
         "delivery_json": json.dumps(delivery),
     }
     (text,) = fixed_wording.render("drafting_job", row)
-    assert f'We are reviewing "Our Responses.pdf" before any response: {reason}\n' in text
-    assert "being prepared" not in text
+    assert 'We are reviewing "Our Responses.pdf" before any response.\n' in text
+    # The reason is for SMD and the attorney notes, never the firm: it names SMD and what could not be done.
+    assert "being prepared" not in text and reason not in text
+    assert "SMD" not in text and "could not" not in text
 
 
 def test_a_notice_and_a_note_are_their_recorded_words_and_the_sign_off() -> None:

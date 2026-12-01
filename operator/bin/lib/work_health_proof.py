@@ -331,17 +331,40 @@ def served_owed_items(
             continue
         matter = str(job.get("matter_number") or "")[:40]
         on = parse_ts(job.get("updated_at")) or now
-        for r in _served_sets(job):
+        sets = _served_sets(job)
+        labels = [str(r["set"]) for r in sets]
+        for i, r in enumerate(sets):
             label = str(r["set"])
-            if r.get("status") != "filed":
+            key = f"proof:{job_id}:{OWED}:{label}" + (f"#{i}" if labels.count(label) > 1 else "")  # one per row
+            if r.get("status") == "reviewed":
+                continue  # reviewed, and the attorney was told its outcome (``--reviewed``)
+            if r.get("status") != "filed" and r.get("review"):
                 out.append(
                     item(
                         seat,
                         "job_hand_step",
-                        f"proof:{job_id}:{OWED}:{label}",
+                        key,
                         on,
-                        f"SMD owes {label} on matter {matter} (ref {job_id[-8:]}); the attorney was told it is being "
-                        "prepared by us.",
+                        f"SMD owes a review of {r['review']} on matter {matter} (ref {job_id[-8:]}): "
+                        f"{r.get('reason') or 'held for SMD'} The attorney was told we are reviewing it before any "
+                        "response.",
+                        "Review the paper, send the attorney its outcome as an SMD note in his request's thread "
+                        "(for example, that no response is owed, or that responses are being prepared), then record "
+                        f"it: python -m jobs.drafting.deliver_by_smd {job_id} --set '{label}' --reviewed "
+                        "'<the outcome line you sent>'.",
+                        job=job_id,
+                    )
+                )
+            elif r.get("status") != "filed":
+                out.append(
+                    item(
+                        seat,
+                        "job_hand_step",
+                        key,
+                        on,
+                        f"SMD owes {label} on matter {matter} (ref {job_id[-8:]})"
+                        + (f" (held: {r['held']})" if r.get("held") else "")
+                        + "; the attorney was told it is being prepared by us.",
                         "Draft it, file it on the matter, and record it with "
                         f"python -m jobs.drafting.deliver_by_smd {job_id} <record.json> --set '{label}'.",
                         job=job_id,
@@ -353,7 +376,7 @@ def served_owed_items(
                     item(
                         seat,
                         "job_hand_step",
-                        f"proof:{job_id}:{OWED}:{label}:told",
+                        f"{key}:told",
                         parse_ts(r.get("recorded_at")) or on,
                         f"{label} on matter {matter} is filed (ref {job_id[-8:]}), and the attorney has not been told.",
                         f'Tell the attorney: {label}: filed as "{doc}". Send it as an SMD note in his request\'s '

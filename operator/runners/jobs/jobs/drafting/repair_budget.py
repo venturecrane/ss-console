@@ -93,6 +93,9 @@ class Plan:
     #: Any set's priced calls by its key (``finish.Finish.unit_spent``), for the
     #: open windows of the other sets drafting at once; None: ``spent`` for all.
     meter: Callable[[str], float] | None = None
+    #: The job's served sets: each set's own share of ``cap_usd`` is
+    #: ``cap_usd / sets``, plus what finished sets left of theirs (``allowance``).
+    sets: int = 1
 
     # ---- the dollars --------------------------------------------------------------------
     def _spend(self) -> dict[str, Any]:
@@ -116,17 +119,30 @@ class Plan:
                 st[self.key] = row
                 _write(self.job_data / SPEND, st)
 
-    def repair_usd(self) -> float:
-        """Every set's spend inside its own repair window, summed. A keyed set's
-        meter is its own calls (``unit_spent``), so sets drafting at once never
-        count each other's spend. A window from a meter a resume no longer
-        reads (a deploy between) counts as nothing, never as negative."""
+    def _windows(self) -> dict[str, tuple[float, bool]]:
+        """Each set's spend inside its own repair window, and whether it ended.
+        A keyed set's meter is its own calls (``unit_spent``), so sets drafting
+        at once never count each other's spend. A window from a meter a resume
+        no longer reads (a deploy between) counts as nothing, never as negative."""
         meter = self.meter or (lambda _key: self.spent())
-        return sum(
-            max(0.0, float(r["end"] if "end" in r else meter(k)) - float(r["start"]))
+        return {
+            k: (max(0.0, float(r["end"] if "end" in r else meter(k)) - float(r["start"])), "end" in r)
             for k, r in self._spend().items()
             if "start" in r
-        )
+        }
+
+    def repair_usd(self) -> float:
+        """Every set's repair spend, summed."""
+        return sum(usd for usd, _ended in self._windows().values())
+
+    def allowance(self) -> float:
+        """This set's share of the job's cap (``cap_usd / sets``) plus what the
+        sets already finished left unspent of theirs (WHY 2026-11-30: one set's
+        repairs spent the whole job cap and every later set got none)."""
+        share = self.cap_usd / max(1, self.sets)
+        win = self._windows()
+        pool = sum(max(0.0, share - usd) for k, (usd, ended) in win.items() if ended and k != self.key)
+        return share + pool
 
     def over(self, version: int) -> str | None:
         """Why no further round may start, or None."""
@@ -135,6 +151,9 @@ class Plan:
         usd = self.repair_usd()
         if usd >= self.cap_usd:
             return f"after {version - 1} repair(s), with the job's ${self.cap_usd:.2f} repair cap spent"
+        mine, allow = self._windows().get(self.key, (0.0, False))[0], self.allowance()
+        if self.sets > 1 and mine >= allow:
+            return f"after {version - 1} repair(s), with this set's ${allow:.2f} share of the job's repair cap spent"
         return None
 
     # ---- the ending ---------------------------------------------------------------------
@@ -196,6 +215,7 @@ def plan(run: Any, unit: Any, default_rounds: int = DEFAULT_ROUNDS) -> Plan:
         label=unit.label,
         job_id=str(run.job.job_id),
         meter=by_set,
+        sets=max(1, len([u for u in (getattr(run, "_units", None) or []) if u.key])) if unit.key else 1,
     )
 
 
