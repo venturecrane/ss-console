@@ -127,6 +127,12 @@ REASON_CODES = (
     "index_unpaired",
     "challenge_unread",
     "prior_draft_routed",
+    # The finisher (drafting/finisher/flight.py). ``finisher_unfiled``: its accepted rows were not
+    # filed and NOTHING was sent (the file moved, or the filing stopped before a send); run it again
+    # or finish by hand. ``finisher_partial``: a new version IS on the matter and the delivery is not
+    # recorded; only drafting_job_finish_resume finishes it, never the finisher or the lane again.
+    "finisher_unfiled",
+    "finisher_partial",
 )
 REASON = re.compile(r"^(" + "|".join(REASON_CODES) + r"): ")
 

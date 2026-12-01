@@ -1,0 +1,18 @@
+# /etc/sudoers.d/smd-finisher (Dockerfile; checked with visudo -cf at build).
+# The finisher's only sudo rules (docs/runbooks/operator/finisher.md):
+#  * ops starts the session as the unix user finisher, handing it the client's
+#    tool key (ANTHROPIC_API_KEY) and nothing else from its environment;
+#  * finisher runs the root wrapper, for its two subcommands only;
+#  * ops runs the root wrapper for `settle` alone: where a claim left pending
+#    stands (a look at the seat that costs no model and writes no client text).
+#    The wrapper checks every argument itself; sudo's environment reset keeps
+#    the caller's variables out of it.
+Cmnd_Alias FINISHER_SESSION = /opt/ops/bin/finisher-session
+Cmnd_Alias FINISHER_SEAT = /opt/ops/bin/finisher-seat pull *, /opt/ops/bin/finisher-seat submit *
+Cmnd_Alias FINISHER_SETTLE = /opt/ops/bin/finisher-seat settle *
+Defaults!FINISHER_SESSION env_reset, env_keep = "ANTHROPIC_API_KEY"
+Defaults!FINISHER_SEAT env_reset
+Defaults!FINISHER_SETTLE env_reset
+ops ALL=(finisher) NOPASSWD: FINISHER_SESSION
+ops ALL=(root) NOPASSWD: FINISHER_SETTLE
+finisher ALL=(root) NOPASSWD: FINISHER_SEAT

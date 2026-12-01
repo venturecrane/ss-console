@@ -289,6 +289,9 @@ restated:
   - file: operator/templates/seat-layout-probe.py
     ids: [hermes_python3, jobs_python, broker_python, broker_root]
     why: the boot smoke sends this file over ssh, so it cannot import a tree's module
+  - file: operator/ops-machine/bin/finisher-seat
+    ids: [jobs_python]
+    why: runs on a client's ops workspace, which carries no seat tree to import; it names the seat's python for its fly ssh command
   - file: operator/templates/Dockerfile
     ids: [jobs_bundle]
     why: an image RUN line that makes the bundle's mount target, in a layer built before the one that COPYs the generated file

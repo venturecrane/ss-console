@@ -424,8 +424,19 @@ class DraftingLane(Daemon):
             lines.append(f"Reason: stopped at {stage or 'the runner (no verdict)'}.")
         return "\n".join(lines)
 
+    def flight_guard(self, job_id: str) -> Any:
+        """The finisher's filing in flight for this job, under its write lock
+        (``drafting/finisher/flight.guard``): read by ``hand_delivery`` and
+        ``resume`` without a core module importing a lane."""
+        from .drafting.finisher import flight
+
+        return flight.guard(self, job_id)
+
     def poll_requests(self) -> None:
         request_additions.take(self)
+        from .drafting.finisher import serve as finisher_serve  # each answer runs on its own thread
+
+        finisher_serve.take(self)
 
 
 def build_lane(d: Daemon) -> DraftingLane | None:

@@ -16,6 +16,7 @@ can never be claimed as an envelope and run as a job named `.resume-...`.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import signal
@@ -111,36 +112,58 @@ def take_requests(d: Any) -> list[str]:
             if run_record.on(d):
                 _record_refused(d, job_id, req)
             continue
-        # SMD chose to run a job it once stopped: the old stop is spent. Its
-        # state goes back to the ledger's own word for it, ``failed``, which a
-        # resume revives; left at ``stopped_by_smd``, ``smd_stop.stale_envelope``
-        # sets the re-queued envelope aside and the job never runs (A&P update
-        # 01M7WYTT, 2026-11-21: resume accepted, envelope moved to ended).
-        smd_stop.clear(d.job_dir(job_id))
-        (d.queue / f"{job_id}.json").write_text(env.read_text(encoding="utf-8"), encoding="utf-8")
-        unstopped = {"state": "failed"} if st.get("state") == smd_stop.STATE else {}
-        d._write_state(
-            job_id,
-            **unstopped,
-            finished_at=None,
-            wake=None,
-            resumes=int(st.get("resumes") or 0) + 1,
-            resume_reason=str(req.get("reason") or "")[:500],
-            resume_redo=[str(s) for s in (req.get("redo") or [])],
-            # SMD's release of a review hold (proof/review.py): carried to the
-            # attempt it is for, consumed there like ``resume_redo``.
-            resume_release=bool(req.get("release_review")),
-            # SMD's release of a ledger brief held before it filed
-            # (drafting/review_first.py): files the held bytes, writes no notes.
-            resume_release_held=bool(req.get("release_held")),
-            resume_release_by=str(req.get("by") or "")[:120],
-        )
-        if run_record.on(d):
-            d._write_state(job_id, run_pending=run_record.block(run_record.marker_event(req), by=_by(req)))
-        marker.unlink(missing_ok=True)
-        logger.info("resume %s: re-queued, redo=%s", job_id, req.get("redo") or [])
+        with flight_guard(d, job_id) as flying:
+            if flying is not None:
+                # The finisher is filing this job (drafting/finisher/flight.py): a run
+                # now would file a second version and send a second reply. The
+                # flight's own recovery finishes it; the resume is refused, removed.
+                logger.error("resume %s refused: a finisher filing is in flight (%s)", job_id, flying.get("phase"))
+                marker.unlink(missing_ok=True)
+                if run_record.on(d):
+                    _record_refused(d, job_id, req)
+                continue
+            _requeue(d, job_id, env, st, req, marker)
         resumed.append(job_id)
     return resumed
+
+
+def flight_guard(d: Any, job_id: str) -> Any:
+    """The lane's flight guard (a lane with no finisher has none): the re-queue
+    here, and ``Daemon.claim_next``'s claim, run inside it, so no flight can be
+    written between their check and their write."""
+    guard = getattr(d, "flight_guard", None)
+    return guard(job_id) if guard is not None else contextlib.nullcontext(None)
+
+
+def _requeue(d: Any, job_id: str, env: Any, st: dict[str, Any], req: dict[str, Any], marker: Any) -> None:
+    # SMD chose to run a job it once stopped: the old stop is spent. Its
+    # state goes back to the ledger's own word for it, ``failed``, which a
+    # resume revives; left at ``stopped_by_smd``, ``smd_stop.stale_envelope``
+    # sets the re-queued envelope aside and the job never runs (A&P update
+    # 01M7WYTT, 2026-11-21: resume accepted, envelope moved to ended).
+    smd_stop.clear(d.job_dir(job_id))
+    (d.queue / f"{job_id}.json").write_text(env.read_text(encoding="utf-8"), encoding="utf-8")
+    unstopped = {"state": "failed"} if st.get("state") == smd_stop.STATE else {}
+    d._write_state(
+        job_id,
+        **unstopped,
+        finished_at=None,
+        wake=None,
+        resumes=int(st.get("resumes") or 0) + 1,
+        resume_reason=str(req.get("reason") or "")[:500],
+        resume_redo=[str(s) for s in (req.get("redo") or [])],
+        # SMD's release of a review hold (proof/review.py): carried to the
+        # attempt it is for, consumed there like ``resume_redo``.
+        resume_release=bool(req.get("release_review")),
+        # SMD's release of a ledger brief held before it filed
+        # (drafting/review_first.py): files the held bytes, writes no notes.
+        resume_release_held=bool(req.get("release_held")),
+        resume_release_by=str(req.get("by") or "")[:120],
+    )
+    if run_record.on(d):
+        d._write_state(job_id, run_pending=run_record.block(run_record.marker_event(req), by=_by(req)))
+    marker.unlink(missing_ok=True)
+    logger.info("resume %s: re-queued, redo=%s", job_id, req.get("redo") or [])
 
 
 def _by(req: dict[str, Any]) -> str:

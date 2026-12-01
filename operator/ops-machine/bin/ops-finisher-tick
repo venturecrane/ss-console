@@ -1,0 +1,124 @@
+#!/bin/bash
+# ops-finisher-tick (cron on smd-ops, every 10 minutes; no model): start a
+# finisher for each drafting job that stopped on SMD's side, on the workspaces
+# that switched the job's kind on, and mail SMD once for each finisher attempt
+# that ended held (docs/runbooks/operator/finisher.md).
+#
+# 1. finisher/candidates.py (under ss-env, the same seam read work-health
+#    uses) lists "CAND <workspace> <app> <job> <kind> <reason>" for jobs that
+#    ended held or failed on an SMD-owned stop, of a kind in the workspace's
+#    workspaces.json `finisher.enabled_kinds` (empty or absent: off).
+# 2. Each workspace with a candidate is woken (its Machine started if stopped,
+#    then probed until it answers over ssh), and each candidate is handed to
+#    `ops-finisher-claim start` there, which checks the disk floor, claims the
+#    job (O_EXCL, at most 2 attempts) and starts the session under ops-job.
+# 3. Every enabled workspace that is running first settles each claim a
+#    filing left pending (`ops-finisher-claim settle`: delivered, still on it,
+#    or not filed, which frees attempt 2), then is asked for held claims not yet
+#    reported (`ops-finisher-claim report`); each one is mailed to team@
+#    through ops-triage's sender, then acknowledged, so it mails once. A failed
+#    send is not acknowledged and is tried again next tick. A hold where a
+#    filing may be on the matter (finisher_partial, filing_in_flight,
+#    sent_unanswered) is mailed "do not finish by hand".
+#
+# Every line it logs is ids and codes; it never reads request or document text.
+# Log: ~/logs/finisher-tick.log. Test seams: OPS_WORKSPACES_JSON, OPS_REPO,
+# OPS_FINISHER_SLEEP (seconds between ssh probes, default 5).
+set -uo pipefail
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+reg="${OPS_WORKSPACES_JSON:-$REPO/operator/ops-machine/workspaces.json}"
+here="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$HOME/logs" "$HOME/state"
+exec >>"$HOME/logs/finisher-tick.log" 2>&1
+stamp() { date -u +%FT%TZ; }
+
+# One tick at a time: a slow wake must not overlap the next run.
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$HOME/state/finisher-tick.lock"
+  flock -n 9 || { echo "$(stamp) previous tick still running"; exit 0; }
+fi
+
+# fly, with the workspace-scoped token when smd-ops holds one
+# (OPS_FLY_TOKEN__<SUFFIX>, as bin/ops-workspace-size reads it).
+wfly() {
+  local ws="$1"; shift
+  local tv; tv="OPS_FLY_TOKEN__$(printf '%s' "$ws" | tr 'a-z-' 'A-Z_')"
+  if [ -n "${!tv:-}" ]; then FLY_API_TOKEN="${!tv}" fly "$@" </dev/null; else fly "$@" </dev/null; fi
+}
+wssh() { local ws="$1" app="$2"; shift 2; wfly "$ws" ssh console -a "$app" -u ops --pty=false -C "$*" 2>/dev/null | tr -d '\r'; }
+machine_state() { wfly "$1" machine list -a "$2" --json 2>/dev/null | jq -r '.[0].state // empty'; }
+
+# wake <ws> <app>: start the Machine when it is not started, then probe ssh.
+wake() {
+  local ws="$1" app="$2" id state
+  state=$(machine_state "$ws" "$app")
+  if [ "$state" != started ]; then
+    id=$(wfly "$ws" machine list -a "$app" --json 2>/dev/null | jq -r '.[0].id // empty')
+    [ -n "$id" ] || { echo "$(stamp) $ws: $app has no Machine"; return 1; }
+    wfly "$ws" machine start "$id" -a "$app" >/dev/null 2>&1 || true
+  fi
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    [ "$(wssh "$ws" "$app" echo finisher-awake | tail -1)" = finisher-awake ] && return 0
+    sleep "${OPS_FINISHER_SLEEP:-5}"
+  done
+  echo "$(stamp) $ws: $app did not answer over ssh"; return 1
+}
+
+cands=$("$HOME/bin/ss-env" python3 "$REPO/operator/ops-machine/finisher/candidates.py" --workspaces "$reg" 2>/dev/null)
+rc=$?
+[ "$rc" -eq 0 ] || echo "$(stamp) candidates exited $rc"
+printf '%s\n' "$cands" | grep '^UNREAD' | sed "s/^/$(stamp) /"
+
+# Which workspaces this tick woke: " <ws>=up <ws>=down" (bash 3 has no maps).
+woke=" "
+woke_of() { local w="${woke##* $1=}"; [ "$w" = "$woke" ] && return 0; printf '%s' "${w%% *}"; }
+while IFS=$'\t' read -r tag ws app job kind reason; do
+  [ "$tag" = CAND ] || continue
+  if ! [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ && "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ && "$app" =~ ^ops-[a-z0-9-]+$ ]]; then
+    echo "$(stamp) $ws: refused a malformed candidate line"; continue
+  fi
+  if [ -z "$(woke_of "$ws")" ]; then
+    if wake "$ws" "$app"; then woke="$woke$ws=up "; else woke="$woke$ws=down "; fi
+  fi
+  [ "$(woke_of "$ws")" = up ] || continue
+  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED) ' | tail -1)
+  echo "$(stamp) $ws $job $kind ($reason): ${out:-no answer from ops-finisher-claim}"
+done <<<"$cands"
+
+# Held claims, from every enabled workspace that is running now.
+jq -r '.workspaces | to_entries[] | select((.value.finisher.enabled_kinds // []) | length > 0) | "\(.key)\t\(.value.app)"' "$reg" 2>/dev/null |
+while IFS=$'\t' read -r ws app; do
+  [ "$(woke_of "$ws")" = up ] || [ "$(machine_state "$ws" "$app")" = started ] || continue
+  # Claims a filing left pending: ended from where the seat says the job stands.
+  wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim settle" | grep '^SETTLED ' | sed "s/^/$(stamp) $ws /"
+  wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim report" | grep '^HELD ' | while read -r _ job kind attempt reason; do
+    [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
+    body="$HOME/state/finisher-held-$job.txt"
+    {
+      case "$reason" in
+        finisher_partial|filing_in_flight|sent_unanswered)
+          # A filing may already be on the matter: a hand delivery would file beside it.
+          echo "A finisher stopped on a drafting job on the $ws workspace while a filing may be on the matter."
+          echo "Do not finish by hand: check the ledger and the matter first; for a partial filing run drafting_job_finish_resume." ;;
+        *)
+          echo "A finisher could not finish a drafting job on the $ws workspace, so it is SMD's to finish by hand." ;;
+      esac
+      echo
+      echo "Job: $job (ref ${job: -8})"
+      echo "Kind: $kind"
+      echo "Attempts: $attempt of 2 (it is not tried again)"
+      echo "Why it held: $reason"
+      echo
+      echo "Read the claim and its log on the workspace, then follow"
+      echo "docs/runbooks/operator/finisher.md, \"A held claim\", for this reason."
+    } > "$body"
+    if "$here/ops-triage" --mail "[SMD Ops] Finisher held: $ws drafting job ${job: -8}" "$body"; then
+      wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim ack $job" >/dev/null
+      echo "$(stamp) $ws $job held ($reason): mailed"
+    else
+      echo "$(stamp) $ws $job held ($reason): mail not sent; tried again next tick"
+    fi
+    rm -f "$body"
+  done
+done
+exit 0

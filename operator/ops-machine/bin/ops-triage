@@ -12,6 +12,15 @@
 # Runs as ops under the Captain's Claude login, capped per run. The email body
 # never leaves SMD (Resend to team@), the same path work-health uses.
 set -uo pipefail
+# `ops-triage --mail <subject> <body file>`: send one email through this
+# script's own sender (send_email, below) and do nothing else: no window, no
+# heartbeat, no agent. bin/ops-finisher-tick mails a held finisher job this way,
+# so the Machine keeps one sender.
+if [ "${1:-}" = --mail ]; then
+  [ $# -eq 3 ] && [ -f "$3" ] || { echo "usage: ops-triage --mail <subject> <body file>" >&2; exit 2; }
+  eval "$(sed -n '/^send_email() {$/,/^}$/p' "$0")"
+  send_email "$2" "$3"; exit $?
+fi
 STATE="$HOME/state"; mkdir -p "$STATE" "$HOME/logs"
 REPO="$HOME/dev/ss-console"
 now=$(date -u +%Y%m%dT%H%M)

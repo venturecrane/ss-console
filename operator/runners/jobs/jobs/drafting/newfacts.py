@@ -38,6 +38,7 @@ from datetime import date
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
+from typing import Protocol
 from typing import Callable, Iterable
 
 from . import howell, sets
@@ -268,6 +269,18 @@ def _stream_of(text: str) -> bytes:
     return b" " + b" ".join(out) + b" "
 
 
+class Facts(Protocol):
+    """What ``new_facts`` and ``Both`` read of a base: the six ``has_*`` lookups.
+    ``Known`` and ``Doc`` are two; the finisher's ``Stated`` is another."""
+
+    def has_date(self, d: date) -> bool: ...
+    def has_month_day(self, md: tuple[int, int]) -> bool: ...
+    def has_money(self, v: Decimal) -> bool: ...
+    def has_number(self, n: str) -> bool: ...
+    def has_word(self, w: str) -> bool: ...
+    def has_quote(self, q: str) -> bool: ...
+
+
 class Known:
     """What a source holds, by kind: normalized tokens, never its text (a
     small text, a draft being repaired, also keeps its flattened text).
@@ -416,7 +429,7 @@ class Doc:
 class Both:
     """Two ``Known`` read as one, without copying either."""
 
-    def __init__(self, a: Known | Both, b: Known | Doc) -> None:
+    def __init__(self, a: Facts | Both, b: Facts) -> None:
         self.a, self.b = a, b
 
     def __getattr__(self, name: str):  # the has_* lookups
@@ -543,7 +556,7 @@ def index(chunks: Callable[[], Iterable[str]], cache_dir: Path) -> Known:
     return got
 
 
-def new_facts(text: str, base: Known | Both) -> list[tuple[str, str]]:
+def new_facts(text: str, base: Facts | Both) -> list[tuple[str, str]]:
     """(kind, as printed) for every fact ``text`` states that ``base`` does not hold."""
     f = read(text)
     out: list[tuple[str, str]] = []

@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "deny": [
+      "WebFetch",
+      "WebSearch",
+      "NotebookEdit",
+      "Task",
+      "Agent",
+      "Read(//home/ops/**)",
+      "Read(//etc/**)",
+      "Read(//proc/**)",
+      "Read(//var/lib/**)",
+      "Read(//opt/**)",
+      "Write(**/.claude/**)",
+      "Edit(**/.claude/**)",
+      "Write(//home/finisher/jobs/.config-*/**)",
+      "Edit(//home/finisher/jobs/.config-*/**)",
+      "Write(//home/finisher/.claude/**)",
+      "Edit(//home/finisher/.claude/**)",
+      "Write(//home/finisher/.claude.json)",
+      "Edit(//home/finisher/.claude.json)",
+      "Bash(curl:*)",
+      "Bash(wget:*)",
+      "Bash(env:*)",
+      "Bash(printenv:*)",
+      "Bash(sudo -n /opt/ops/bin/finisher-seat pull:*)"
+    ]
+  },
+  "env": {
+    "DISABLE_AUTOUPDATER": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  }
+}

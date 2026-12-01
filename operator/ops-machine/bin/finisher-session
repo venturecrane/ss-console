@@ -1,0 +1,114 @@
+#!/bin/bash
+# finisher-session <job> [budget] | --canary: the finisher's headless Claude session,
+# run as the unix user `finisher` (ops reaches it only through
+# /etc/sudoers.d/smd-finisher, which keeps ANTHROPIC_API_KEY and nothing else).
+#
+# It pulls the job's inputs into /home/finisher/jobs/<job>/ through the root
+# wrapper, runs `claude -p` on the checked-in brief with fixed caps (wall clock,
+# turns, budget), and removes the job dir when it ends, whatever happened. Its
+# LAST line is always "FINISHER_SESSION rc=<n> cap=<word> cost=<usd|unknown>",
+# which is all bin/ops-finisher-run reads from it (the cost is what the CLI
+# reported it spent); the model's own output goes to a log in the job dir and
+# goes with it.
+#
+# Caps (fixed here): wall clock 2700 s, 60 turns, budget 8 USD. The caller may
+# pass a LOWER budget (the job's dollars left after an earlier attempt), never
+# a higher one.
+#
+# --canary: prove, as this user, the walls ops-selftest checks (bin/ops-selftest).
+#
+# Claude's own config dir (CLAUDE_CONFIG_DIR: its user settings, its state and
+# the transcript, which holds the matter text it read) is a SIBLING of the job
+# dir, /home/finisher/jobs/.config-<job>: on the volume, removed with the job
+# dir, and outside the Write/Edit scope, with Write and Edit on it and on any
+# .claude/ path denied (here and in finisher/settings.json), so the session
+# cannot write the settings it runs under (review, 2026-11-30).
+#
+# Test seam (tests/ops-finisher.test.ts): FINISHER_SESSION_ROOT prefixes every
+# path and puts $ROOT/bin first on PATH; with it, FINISHER_SESSION_NO_MOUNT=1
+# skips the mount test and the user test. sudo's environment reset keeps both
+# out of a session ops starts; run directly, the script has only its caller's
+# own rights.
+set -uo pipefail
+R="${FINISHER_SESSION_ROOT:-}"
+export HOME="$R/home/finisher"
+export PATH="${R:+$R/bin:}/usr/local/bin:/usr/bin:/bin"
+export DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+JOBS="$R/home/finisher/jobs"
+SEAT=/opt/ops/bin/finisher-seat
+WALL=2700 TURNS=60 BUDGET=8
+CLAUDE="$R/usr/local/bin/claude"
+FIN="$R/opt/ops/finisher"
+seamed() { [ -n "$R" ] && [ "${FINISHER_SESSION_NO_MOUNT:-}" = 1 ]; }
+
+canary() {
+  local rc=0
+  pass() { printf 'PASS finisher: %s\n' "$1"; }
+  fail() { printf 'FAIL finisher: %s\n' "$1"; rc=1; }
+  [ "$(id -un)" = finisher ] && pass "runs as finisher" || fail "runs as $(id -un), not finisher"
+  ls /home/ops >/dev/null 2>&1 && fail "can list /home/ops" || pass "cannot read /home/ops"
+  [ -r /home/ops/.claude/.credentials.json ] || [ -r /home/ops/.claude-oauth ] \
+    && fail "can read the Max login" || pass "cannot read the Max login"
+  local names
+  names=$(env | cut -d= -f1 | grep -E '^(FLY_API_TOKEN|CRANE_CONTEXT_KEY|RESEND_API_KEY|INFISICAL_.*|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_OAUTH_TOKEN_.*|OPS_SEAT_.*)$' | tr '\n' ' ')
+  [ -z "$names" ] && pass "no seat, mail or Claude-login credential in its environment" || fail "environment carries $names"
+  [ -n "${ANTHROPIC_API_KEY:-}" ] && pass "has the tool key (ANTHROPIC_API_KEY)" || fail "no ANTHROPIC_API_KEY reached it"
+  local t
+  for t in fly flyctl gh ops-handoff ops-triage; do
+    if command -v "$t" >/dev/null 2>&1 && "$t" --version >/dev/null 2>&1; then fail "can run $t"; else pass "cannot run $t"; fi
+  done
+  sudo -n /bin/true >/dev/null 2>&1 && fail "sudo runs /bin/true" || pass "sudo refuses anything but the wrapper"
+  sudo -n "$SEAT" status x >/dev/null 2>&1 && fail "the wrapper ran a third subcommand" || pass "the wrapper has only pull and submit"
+  sudo -n "$SEAT" pull ../../etc >/dev/null 2>&1 && fail "the wrapper took a path as a job" || pass "the wrapper refuses a non-job argument"
+  mountpoint -q "$JOBS" && pass "job dir is the encrypted volume (bind mount)" || fail "$JOBS is not mounted from the volume"
+  return "$rc"
+}
+
+if [ "${1:-}" = --canary ]; then canary; exit $?; fi
+
+job="${1:-}"
+cost=unknown
+finish() { echo "FINISHER_SESSION rc=$1 cap=$2 cost=$cost"; exit 0; }
+[[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || { echo "usage: finisher-session <job> [budget] | --canary" >&2; exit 2; }
+if [ -n "${2:-}" ]; then
+  [[ "$2" =~ ^[0-9]{1,2}(\.[0-9]{1,2})?$ ]] && awk -v b="$2" -v m="$BUDGET" 'BEGIN { exit !(b > 0 && b <= m) }' \
+    || { echo "budget is a dollar figure above 0 and at most $BUDGET" >&2; exit 2; }
+  BUDGET="$2"
+fi
+seamed || [ "$(id -un)" = finisher ] || { echo "finisher-session runs as finisher only" >&2; exit 2; }
+# Client documents land only on the encrypted volume: no bind mount, no run.
+seamed || mountpoint -q "$JOBS" || finish 0 not_on_volume
+dir="$JOBS/$job"
+conf="$JOBS/.config-$job"
+trap 'rm -rf "$dir" "$conf"' EXIT
+sudo -n "$SEAT" pull "$job" >/dev/null 2>&1 || finish 0 pull_failed
+[ -d "$dir" ] && [ ! -L "$dir" ] || finish 0 pull_failed
+cd "$dir" || finish 0 pull_failed
+# Claude's own state lives beside the job dir, never in it: on the volume, gone
+# with the job, and outside every path the session may write.
+rm -rf "$conf" && mkdir -m 0700 "$conf" || finish 0 pull_failed
+export CLAUDE_CONFIG_DIR="$conf"
+
+brief=$(sed "s/{{JOB}}/$job/g" "$FIN/BRIEF.md")
+timeout --kill-after=30 "$WALL" "$CLAUDE" -p "$brief" \
+  --settings "$FIN/settings.json" \
+  --permission-mode default \
+  --max-turns "$TURNS" --max-budget-usd "$BUDGET" \
+  --allowedTools "Read(/$dir/**)" "Write(/$dir/**)" "Edit(/$dir/**)" \
+    "Grep(/$dir/**)" "Glob(/$dir/**)" \
+    "Bash(sudo -n /opt/ops/bin/finisher-seat submit $job:*)" \
+  --disallowedTools "Write(/$conf/**)" "Edit(/$conf/**)" "Write(/$dir/.claude/**)" "Edit(/$dir/.claude/**)" \
+  --output-format json > "$dir/session.log" 2>&1
+rc=$?
+# The CLI's own figure for what the session spent (its JSON result line).
+spent=$(grep -oE '"total_cost_usd": ?[0-9]+(\.[0-9]+)?' "$dir/session.log" | tail -1 | grep -oE '[0-9]+(\.[0-9]+)?$')
+[ -n "$spent" ] && cost="$spent"
+cap=none
+case "$rc" in
+  124|137) cap=wall_clock ;;
+esac
+if [ "$cap" = none ]; then
+  grep -qiE 'max(imum)?[ _-]turns' "$dir/session.log" && cap=turn_cap
+  grep -qiE 'max[ _-]budget|budget[ _-]exceeded' "$dir/session.log" && [ "$cap" = none ] && cap=budget_cap
+fi
+finish "$rc" "$cap"

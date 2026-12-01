@@ -18,6 +18,14 @@ HOW = {
 }
 
 
+#: What the revise lane's checks hold across the brief.
+ACROSS = (
+    "Every section your email did not name is unchanged, word for word.",
+    "No figure, date, quotation or citation was added that the filed brief or your email does not carry.",
+    "The tables are unchanged unless your email asked about them.",
+)
+
+
 def _cell(s: str) -> str:
     return " ".join(str(s or "").replace("|", "/").split())
 
@@ -31,7 +39,10 @@ def write(
     revision: dict[str, Any],
     markers: list[dict[str, str]],
     prior_notes: str,
+    across: tuple[str, ...] = ACROSS,
 ) -> str:
+    """``across``: what holds across the whole brief, as checked by the caller
+    (the revise lane's own by default; the finisher states what its gate checked)."""
     statuses = {s["id"]: s for s in revision.get("statuses") or []}
     lines = [
         f"# Revision of the filed {title} (Operator {job_tail})",
@@ -51,14 +62,7 @@ def write(
             not_done.append(f"- {i.id}: {_cell(st.get('detail') or 'not made')}")
     if not_done:
         lines += ["", "## Not made, and why", "", *not_done]
-    lines += [
-        "",
-        "## Across the brief",
-        "",
-        "- Every section your email did not name is unchanged, word for word.",
-        "- No figure, date, quotation or citation was added that the filed brief or your email does not carry.",
-        "- The tables are unchanged unless your email asked about them.",
-    ]
+    lines += ["", "## Across the brief", "", *(f"- {line}" for line in across)]
     if markers:
         lines += ["", "## Still for you in the brief", ""]
         lines += [f"- {m.get('kind')}: {_cell(m.get('text') or '')}" for m in markers]

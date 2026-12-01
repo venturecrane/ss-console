@@ -68,6 +68,20 @@ if [ -f /etc/smd-ops-workspace ]; then
       "$HOME/.claude/settings.json" >/dev/null 2>&1 && ok "claude auto-mode rules name $OPS_SEAT_APP" \
       || bad "no autoMode rules for $OPS_SEAT_APP in ~/.claude/settings.json (the entrypoint installs them at boot; check its log)"
   fi
+  # The finisher's walls (docs/runbooks/operator/finisher.md), proven as the
+  # finisher user through the same sudo rule its sessions run under: it cannot
+  # read /home/ops or the Max login, holds no seat, mail or login credential,
+  # cannot run fly, gh or the mail tools, and sudo gives it the wrapper's pull
+  # and submit only. Each wall prints its own PASS or FAIL line.
+  if id finisher >/dev/null 2>&1; then
+    canary=$(ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" sudo -n -u finisher /opt/ops/bin/finisher-session --canary 2>&1)
+    crc=$?
+    printf '%s\n' "$canary" | grep -E '^(PASS|FAIL) '
+    printf '%s\n' "$canary" | grep -q '^PASS finisher: runs as finisher' || bad "finisher canary did not run (sudo -u finisher: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
+    [ "$crc" -eq 0 ] || rc=1
+  else
+    bad "no finisher user in this image"
+  fi
   for r in ss-console engagements; do
     [ -d "$HOME/dev/$r/.git" ] && ok "repo $r cloned" || bad "repo $r missing (run ops-bootstrap)"
   done

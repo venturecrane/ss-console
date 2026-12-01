@@ -1,0 +1,214 @@
+#!/bin/bash
+# ops-finisher-claim: the finisher's claims on a client workspace, run as ops
+# (docs/runbooks/operator/finisher.md). One claim per drafting job, at most two
+# attempts, ids and codes only (never request or document text).
+#
+#   start <job> <kind>   claim the job and start its finisher session, unless:
+#                        free space on the home volume is under the floor
+#                        ("SKIP <job> disk ..."), a live claim holds it ("BUSY"),
+#                        or it already ended ("DONE" / "HELD"). A running claim
+#                        older than the wall clock plus a grace is expired: it
+#                        is taken again as attempt 2, or after attempt 2 it ends
+#                        held, "expired". Prints one line: STARTED, SKIP, BUSY,
+#                        DONE, HELD, PENDING or ENDED. A `retry` claim starts its
+#                        next attempt at once.
+#   end <job> <attempt> done|held|pending <reason>
+#                        record how an attempt ended (bin/ops-finisher-run).
+#                        `pending`: a filing was still on it past the wrapper's
+#                        bound; it never expires, only `settle` ends it.
+#   settle               for each pending claim, ask root's wrapper where the
+#                        job stands (`sudo -n finisher-seat settle <job>`, no
+#                        model): delivered -> done "accepted_after_pending"; a
+#                        filing or finish still on it -> left pending; not filed
+#                        -> `retry` when an attempt is left (the next tick starts
+#                        it), else held "pending_unfiled"; refused by the seat ->
+#                        held "pending_<code>". Prints one line per claim.
+#   report               "HELD <job> <kind> <attempt> <reason>" for each held
+#                        claim not yet acknowledged (bin/ops-finisher-tick mails
+#                        each one, then acks it).
+#   ack <job>            mark a held claim reported.
+#   list                 every claim: job, kind, attempt, state, reason, start.
+#
+# The claim itself is the attempt marker ~/finisher/claims/<job>.attempt<N>,
+# created with O_EXCL (bash noclobber): of two ticks racing for the same
+# attempt, exactly one creates it. The record ~/finisher/claims/<job>.json
+# (job, kind, attempt, started_at, state, reason, ended_at, reported) is
+# rewritten whole through a temporary file and a rename.
+#
+# Settings (environment): OPS_FINISHER_DISK_FLOOR_MB (default 4096),
+# OPS_FINISHER_WALL_SECONDS (default 2700, the session's wall clock; a claim
+# expires GRACE, 2190 s, after it). Test seams: OPS_FINISHER_SETTLE (the
+# command run in place of `sudo -n finisher-seat settle`), OPS_FINISHER_NOW (epoch seconds),
+# OPS_FINISHER_FREE_MB (free space), OPS_FINISHER_LAUNCH (the command run in
+# place of the detached `ops-job ops-finisher-run <job> <attempt>`).
+set -uo pipefail
+CLAIMS="$HOME/finisher/claims"
+FLOOR="${OPS_FINISHER_DISK_FLOOR_MB:-4096}"
+WALL="${OPS_FINISHER_WALL_SECONDS:-2700}"
+# A live attempt can outlast the wall clock: the pull before it (finisher-seat
+# call_seat, 900 s), the kill-after (30 s), and a submit still asking the seat
+# after the session was killed (finisher-seat POLL_DEADLINE_SECONDS, 1200 s).
+# The grace covers all three and a minute more, so an expiry never takes a
+# claim whose attempt is still alive (tests/ops-finisher.test.ts pins the sum).
+GRACE=$((900 + 30 + 1200 + 60))
+MAX_ATTEMPTS=2
+now="${OPS_FINISHER_NOW:-$(date +%s)}"
+
+die() { echo "$*" >&2; exit 2; }
+job_ok() { [[ "$1" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || die "not a job id: $1"; }
+rec() { printf '%s/%s.json' "$CLAIMS" "$1"; }
+field() { jq -r --arg k "$2" '.[$k] // empty' "$(rec "$1")" 2>/dev/null; }
+
+# write <job> <jq filter> [jq args...]: rewrite the record through a rename.
+write() {
+  local job="$1" filter="$2"; shift 2
+  local cur="{}" tmp
+  [ -f "$(rec "$job")" ] && cur=$(cat "$(rec "$job")")
+  tmp="$CLAIMS/.$job.$$.tmp"
+  printf '%s' "$cur" | jq "$@" "$filter" > "$tmp" && mv -f "$tmp" "$(rec "$job")"
+}
+
+free_mb() {
+  if [ -n "${OPS_FINISHER_FREE_MB:-}" ]; then echo "$OPS_FINISHER_FREE_MB"; return; fi
+  df -Pk "$HOME" | awk 'NR == 2 {print int($4 / 1024)}'
+}
+
+launch() {
+  local job="$1" attempt="$2"
+  if [ -n "${OPS_FINISHER_LAUNCH:-}" ]; then
+    $OPS_FINISHER_LAUNCH "$job" "$attempt"
+    return
+  fi
+  # Detached, under ops-job: its lock keeps ops-idle-stop from stopping the
+  # Machine mid-session, whoever is or is not attached.
+  setsid nohup /opt/ops/bin/ops-job /opt/ops/bin/ops-finisher-run "$job" "$attempt" </dev/null >/dev/null 2>&1 &
+}
+
+cmd_start() {
+  [ $# -eq 2 ] || die "usage: ops-finisher-claim start <job> <kind>"
+  local job="$1" kind="$2" attempt=1 state started free
+  job_ok "$job"
+  [[ "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ ]] || die "not a kind: $kind"
+  mkdir -p "$CLAIMS" && chmod 0700 "$HOME/finisher" "$CLAIMS"
+  if [ -f "$(rec "$job")" ]; then
+    state=$(field "$job" state); attempt=$(field "$job" attempt); started=$(field "$job" started_at)
+    case "$state" in
+      done) echo "DONE $job"; return 0 ;;
+      held) echo "HELD $job $(field "$job" reason)"; return 0 ;;
+      # A filing still on it: only `settle` ends this claim, never an expiry.
+      pending) echo "PENDING $job"; return 0 ;;
+    esac
+    if [ "$state" = retry ]; then
+      : # `settle` found the pending filing did not land: the next attempt starts now
+    elif [ $((now - ${started:-0})) -le $((WALL + GRACE)) ]; then
+      echo "BUSY $job attempt $attempt"; return 0
+    fi
+    if [ "${attempt:-0}" -ge "$MAX_ATTEMPTS" ]; then
+      write "$job" '.state = "held" | .reason = "expired" | .ended_at = $t | .reported = false' --argjson t "$now"
+      echo "ENDED $job held expired"; return 0
+    fi
+    attempt=$((attempt + 1))
+  elif [ -f "$CLAIMS/$job.attempt1" ]; then
+    # A tick that created the marker and stopped before writing the record.
+    started=$(head -1 "$CLAIMS/$job.attempt1" 2>/dev/null)
+    if [ $((now - ${started:-0})) -le $((WALL + GRACE)) ]; then
+      echo "BUSY $job attempt 1"; return 0
+    fi
+    attempt=2
+  fi
+  free=$(free_mb)
+  if [ "${free:-0}" -lt "$FLOOR" ]; then
+    echo "SKIP $job disk ${free:-0}MB free, floor ${FLOOR}MB"; return 0
+  fi
+  # The claim: O_EXCL on the attempt marker. Losing the race is not an error.
+  if ! (set -o noclobber; printf '%s\n' "$now" > "$CLAIMS/$job.attempt$attempt") 2>/dev/null; then
+    echo "BUSY $job attempt $attempt (claimed by another tick)"; return 0
+  fi
+  write "$job" '{job: $j, kind: $k, attempt: $a, started_at: $t, state: "running", reason: null, ended_at: null, reported: false}' \
+    --arg j "$job" --arg k "$kind" --argjson a "$attempt" --argjson t "$now"
+  launch "$job" "$attempt"
+  echo "STARTED $job attempt $attempt"
+}
+
+cmd_end() {
+  [ $# -eq 4 ] || die "usage: ops-finisher-claim end <job> <attempt> done|held|pending <reason>"
+  local job="$1" attempt="$2" ending="$3" reason="$4"
+  job_ok "$job"
+  [[ "$ending" =~ ^(done|held|pending)$ ]] || die "ending is done, held or pending"
+  [[ "$reason" =~ ^[a-z0-9_.:,-]{1,200}$ ]] || die "reason is a code"
+  [ -f "$(rec "$job")" ] || die "no claim for $job"
+  # Only the attempt that still holds the claim may end it.
+  if [ "$(field "$job" attempt)" != "$attempt" ] || [ "$(field "$job" state)" != running ]; then
+    echo "STALE $job attempt $attempt"; return 0
+  fi
+  write "$job" '.state = $s | .reason = $r | .ended_at = $t | .reported = false' \
+    --arg s "$ending" --arg r "$reason" --argjson t "$now"
+  echo "ENDED $job $ending $reason"
+}
+
+cmd_report() {
+  local f
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    jq -r 'select(.state == "held" and (.reported | not)) | "HELD \(.job) \(.kind) \(.attempt) \(.reason)"' "$f" 2>/dev/null
+  done
+}
+
+cmd_ack() {
+  [ $# -eq 1 ] || die "usage: ops-finisher-claim ack <job>"
+  job_ok "$1"
+  [ "$(field "$1" state)" = held ] || die "$1 is not held"
+  write "$1" '.reported = true'
+  echo "ACKED $1"
+}
+
+cmd_list() {
+  local f
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    jq -r '"\(.job) \(.kind) attempt \(.attempt) \(.state) \(.reason // "-") started \(.started_at | todate)"' "$f" 2>/dev/null
+  done
+}
+
+cmd_settle() {
+  local f job attempt out word code
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    [ "$(jq -r '.state // empty' "$f" 2>/dev/null)" = pending ] || continue
+    job=$(jq -r '.job // empty' "$f"); attempt=$(jq -r '.attempt // 0' "$f")
+    [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
+    out=$(${OPS_FINISHER_SETTLE:-sudo -n /opt/ops/bin/finisher-seat settle} "$job" 2>/dev/null | grep '^SETTLED ' | tail -1)
+    read -r _ word code <<<"$out"
+    case "$word" in
+      delivered)
+        write "$job" '.state = "done" | .reason = "accepted_after_pending" | .ended_at = $t' --argjson t "$now"
+        echo "SETTLED $job done accepted_after_pending" ;;
+      in_flight) echo "SETTLED $job pending" ;;
+      unfiled)
+        if [ "${attempt:-0}" -lt "$MAX_ATTEMPTS" ]; then
+          write "$job" '.state = "retry" | .reason = "pending_unfiled" | .ended_at = $t' --argjson t "$now"
+          echo "SETTLED $job retry pending_unfiled"
+        else
+          write "$job" '.state = "held" | .reason = "pending_unfiled" | .ended_at = $t | .reported = false' --argjson t "$now"
+          echo "SETTLED $job held pending_unfiled"
+        fi ;;
+      held)
+        code=$(printf '%s' "$code" | tr -cd 'a-z0-9_' | cut -c1-60)
+        write "$job" '.state = "held" | .reason = $r | .ended_at = $t | .reported = false' \
+          --arg r "pending_${code:-seat_error}" --argjson t "$now"
+        echo "SETTLED $job held pending_${code:-seat_error}" ;;
+      *) echo "SETTLED $job pending (the seat did not answer)" ;;
+    esac
+  done
+}
+
+sub="${1:-}"; shift || true
+case "$sub" in
+  start) cmd_start "$@" ;;
+  end) cmd_end "$@" ;;
+  settle) cmd_settle ;;
+  report) cmd_report ;;
+  ack) cmd_ack "$@" ;;
+  list) cmd_list ;;
+  *) die "usage: ops-finisher-claim start|end|settle|report|ack|list" ;;
+esac
