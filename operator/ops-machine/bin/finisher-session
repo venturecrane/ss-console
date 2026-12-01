@@ -1,0 +1,85 @@
+#!/bin/bash
+# finisher-session <job> | --canary: the finisher's headless Claude session,
+# run as the unix user `finisher` (ops reaches it only through
+# /etc/sudoers.d/smd-finisher, which keeps ANTHROPIC_API_KEY and nothing else).
+#
+# It pulls the job's inputs into /home/finisher/jobs/<job>/ through the root
+# wrapper, runs `claude -p` on the checked-in brief with fixed caps (wall clock,
+# turns, budget), and removes the job dir when it ends, whatever happened. Its
+# LAST line is always "FINISHER_SESSION rc=<n> cap=<word>", which is all
+# bin/ops-finisher-run reads from it; the model's own output goes to a log in
+# the job dir and goes with it.
+#
+# Caps (fixed here, not by the caller): FINISHER_WALL_SECONDS 2700,
+# FINISHER_MAX_TURNS 60, FINISHER_BUDGET_USD 8.
+#
+# --canary: prove, as this user, the walls ops-selftest checks (bin/ops-selftest).
+set -uo pipefail
+export HOME=/home/finisher
+export PATH=/usr/local/bin:/usr/bin:/bin
+export DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+JOBS=/home/finisher/jobs
+SEAT=/opt/ops/bin/finisher-seat
+WALL=2700 TURNS=60 BUDGET=8
+CLAUDE=/usr/local/bin/claude
+FIN=/opt/ops/finisher
+
+canary() {
+  local rc=0
+  pass() { printf 'PASS finisher: %s\n' "$1"; }
+  fail() { printf 'FAIL finisher: %s\n' "$1"; rc=1; }
+  [ "$(id -un)" = finisher ] && pass "runs as finisher" || fail "runs as $(id -un), not finisher"
+  ls /home/ops >/dev/null 2>&1 && fail "can list /home/ops" || pass "cannot read /home/ops"
+  [ -r /home/ops/.claude/.credentials.json ] || [ -r /home/ops/.claude-oauth ] \
+    && fail "can read the Max login" || pass "cannot read the Max login"
+  local names
+  names=$(env | cut -d= -f1 | grep -E '^(FLY_API_TOKEN|CRANE_CONTEXT_KEY|RESEND_API_KEY|INFISICAL_.*|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_OAUTH_TOKEN_.*|OPS_SEAT_.*)$' | tr '\n' ' ')
+  [ -z "$names" ] && pass "no seat, mail or Claude-login credential in its environment" || fail "environment carries $names"
+  [ -n "${ANTHROPIC_API_KEY:-}" ] && pass "has the tool key (ANTHROPIC_API_KEY)" || fail "no ANTHROPIC_API_KEY reached it"
+  local t
+  for t in fly flyctl gh ops-handoff ops-triage; do
+    if command -v "$t" >/dev/null 2>&1 && "$t" --version >/dev/null 2>&1; then fail "can run $t"; else pass "cannot run $t"; fi
+  done
+  sudo -n /bin/true >/dev/null 2>&1 && fail "sudo runs /bin/true" || pass "sudo refuses anything but the wrapper"
+  sudo -n "$SEAT" status x >/dev/null 2>&1 && fail "the wrapper ran a third subcommand" || pass "the wrapper has only pull and submit"
+  sudo -n "$SEAT" pull ../../etc >/dev/null 2>&1 && fail "the wrapper took a path as a job" || pass "the wrapper refuses a non-job argument"
+  mountpoint -q "$JOBS" && pass "job dir is the encrypted volume (bind mount)" || fail "$JOBS is not mounted from the volume"
+  return "$rc"
+}
+
+if [ "${1:-}" = --canary ]; then canary; exit $?; fi
+
+job="${1:-}"
+finish() { echo "FINISHER_SESSION rc=$1 cap=$2"; exit 0; }
+[[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || { echo "usage: finisher-session <job> | --canary" >&2; exit 2; }
+[ "$(id -un)" = finisher ] || { echo "finisher-session runs as finisher only" >&2; exit 2; }
+# Client documents land only on the encrypted volume: no bind mount, no run.
+mountpoint -q "$JOBS" || finish 0 not_on_volume
+dir="$JOBS/$job"
+trap 'rm -rf "$dir"' EXIT
+sudo -n "$SEAT" pull "$job" >/dev/null 2>&1 || finish 0 pull_failed
+[ -d "$dir" ] && [ ! -L "$dir" ] || finish 0 pull_failed
+cd "$dir" || finish 0 pull_failed
+# Claude's own state (the transcript holds the matter text it read) lives in the
+# job dir too, so it is on the volume and goes with the dir.
+export CLAUDE_CONFIG_DIR="$dir/.claude"
+
+brief=$(sed "s/{{JOB}}/$job/g" "$FIN/BRIEF.md")
+timeout --kill-after=30 "$WALL" "$CLAUDE" -p "$brief" \
+  --settings "$FIN/settings.json" \
+  --permission-mode default \
+  --max-turns "$TURNS" --max-budget-usd "$BUDGET" \
+  --allowedTools "Read(//home/finisher/jobs/$job/**)" "Write(//home/finisher/jobs/$job/**)" \
+    "Edit(//home/finisher/jobs/$job/**)" "Grep" "Glob" \
+    "Bash(sudo -n /opt/ops/bin/finisher-seat submit $job:*)" \
+  --output-format text > "$dir/session.log" 2>&1
+rc=$?
+cap=none
+case "$rc" in
+  124|137) cap=wall_clock ;;
+esac
+if [ "$cap" = none ] && [ "$rc" -ne 0 ]; then
+  grep -qiE 'max(imum)?[ -]turns' "$dir/session.log" && cap=turn_cap
+  grep -qiE 'budget' "$dir/session.log" && [ "$cap" = none ] && cap=budget_cap
+fi
+finish "$rc" "$cap"

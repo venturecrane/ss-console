@@ -1,6 +1,14 @@
 """The edit-row contract, and where each row lands in the filed document.
 
-A row is ``{region, old, new, source?}`` and nothing else:
+A row is ``{ask?, region, old, new, source?}`` (a replace, the default),
+``{ask?, op: "insert", after, new, like?, source?}`` (a new paragraph after the
+block ``after`` names, formatted as the block ``like`` names, or as ``after``
+when it is a paragraph, else the nearest paragraph before it) or
+``{ask?, op: "delete", region, old}`` (the block removed; ``old`` is its whole
+text as the inputs verb lists it), and nothing else (``structure.py`` places
+and makes the inserts and deletes):
+
+* ``ask``: the request's ask the row serves, numbered from 1 (``asks.split``);
 
 * ``region``: ``"block:N"``, the N-th block (1-based) as the revise code reads
   the filed body (``revise.inplace.filed_blocks``: one block per non-empty
@@ -26,7 +34,10 @@ from typing import Any
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _REGION = re.compile(r"^(block:[1-9]\d*|anchor:\S.*)$", re.S)
-_ROW_KEYS = {"region", "old", "new", "source"}
+_ROW_KEYS = {"region", "old", "new", "source", "ask"}
+_INSERT_KEYS = {"op", "after", "new", "like", "source", "ask"}
+_DELETE_KEYS = {"op", "region", "old", "ask"}
+OPS = ("replace", "insert", "delete")
 _SOURCE_KEYS = {"file", "page", "quote"}
 #: Text a paragraph holds outside its words: a nested paragraph's (a text box).
 _SKIP = {f"{_W}txbxContent", f"{_W}del", f"{_W}moveFrom"}
@@ -41,10 +52,15 @@ class Source:
 
 @dataclass(frozen=True)
 class Edit:
+    """One row. An insert's ``region`` is its ``after`` and its ``old`` is empty."""
+
     region: str
     old: str
     new: str
     source: Source | None = None
+    ask: int | None = None
+    op: str = "replace"
+    like: str | None = None
 
 
 @dataclass(frozen=True)
@@ -65,15 +81,68 @@ class Malformed(ValueError):
         self.reasons = reasons
 
 
+def _source(src: Any) -> Source | str | None:
+    """The row's source, None, or the sentence saying why it is not one."""
+    if src is None:
+        return None
+    if not isinstance(src, dict) or set(src) - _SOURCE_KEYS:
+        return f"source has only {sorted(_SOURCE_KEYS)}"
+    f, q, page = src.get("file"), src.get("quote"), src.get("page")
+    if not isinstance(f, str) or not f or not isinstance(q, str) or not q.strip():
+        return "source names a file and a quote"
+    if page is not None and (isinstance(page, bool) or not isinstance(page, int)):
+        return "source page is a number"
+    return Source(f, q, page)
+
+
+def _region_ok(v: Any) -> bool:
+    return isinstance(v, str) and bool(_REGION.match(v))
+
+
+def _structural(row: dict[str, Any], ask: int | None) -> Edit | str:
+    """An insert or a delete row, or why it is not one."""
+    op = row["op"]
+    keys = _INSERT_KEYS if op == "insert" else _DELETE_KEYS
+    if set(row) - keys:
+        return f"unknown keys {sorted(set(row) - keys)} for op {op!r}"
+    if op == "delete":
+        old = row.get("old")
+        if not _region_ok(row.get("region")):
+            return "region is 'block:N' or 'anchor:TEXT'"
+        if not isinstance(old, str) or not old.strip():
+            return "a delete's old is the block's whole text"
+        return Edit(row["region"], old, "", None, ask, "delete")
+    after, new, like = row.get("after"), row.get("new"), row.get("like")
+    if not _region_ok(after):
+        return "after is 'block:N' or 'anchor:TEXT'"
+    if like is not None and not _region_ok(like):
+        return "like is 'block:N' or 'anchor:TEXT'"
+    if not isinstance(new, str) or not new.strip() or any(c in new for c in "\t\n\r"):
+        return "an insert's new is the words of one paragraph: no tab or line break"
+    src = _source(row.get("source"))
+    if isinstance(src, str):
+        return src
+    return Edit(after, "", new, src, ask, "insert", like)
+
+
 def _row(i: int, row: Any) -> tuple[Edit | None, list[Reason]]:
     bad = lambda d: (None, [Reason("edit_malformed", i, d)])  # noqa: E731
     if not isinstance(row, dict):
         return bad("a row is an object")
-    extra = set(row) - _ROW_KEYS
+    ask = row.get("ask")
+    if ask is not None and (isinstance(ask, bool) or not isinstance(ask, int) or ask < 1):
+        return bad("ask is the number of the ask the row serves, from 1")
+    op = row.get("op", "replace")
+    if op not in OPS:
+        return bad(f"op is one of {list(OPS)}")
+    if op != "replace":
+        got = _structural(row, ask)
+        return (got, []) if isinstance(got, Edit) else bad(got)
+    extra = set(row) - _ROW_KEYS - {"op"}
     if extra:
         return bad(f"unknown keys {sorted(extra)}")
     region, old, new = row.get("region"), row.get("old"), row.get("new")
-    if not isinstance(region, str) or not _REGION.match(region):
+    if not _region_ok(region):
         return bad("region is 'block:N' or 'anchor:TEXT'")
     if not isinstance(old, str) or not old:
         return bad("old is the non-empty current text")
@@ -83,17 +152,10 @@ def _row(i: int, row: Any) -> tuple[Edit | None, list[Reason]]:
         return bad("old and new are the same")
     if any(c in s for s in (old, new) for c in "\t\n\r"):
         return bad("old and new are words in one paragraph: no tab or line break")
-    src = row.get("source")
-    if src is None:
-        return Edit(region, old, new), []
-    if not isinstance(src, dict) or set(src) - _SOURCE_KEYS:
-        return bad(f"source has only {sorted(_SOURCE_KEYS)}")
-    f, q, page = src.get("file"), src.get("quote"), src.get("page")
-    if not isinstance(f, str) or not f or not isinstance(q, str) or not q.strip():
-        return bad("source names a file and a quote")
-    if page is not None and (isinstance(page, bool) or not isinstance(page, int)):
-        return bad("source page is a number")
-    return Edit(region, old, new, Source(f, q, page)), []
+    src = _source(row.get("source"))
+    if isinstance(src, str):
+        return bad(src)
+    return Edit(region, old, new, src, ask), []
 
 
 def parse(rows: Any) -> list[Edit]:
@@ -188,7 +250,7 @@ class Spot:
     end: int
 
 
-def _region_block(region: str, tops: list[Any], paras: list[Para]) -> int | None:
+def region_block(region: str, tops: list[Any], paras: list[Para]) -> int | None:
     if region.startswith("block:"):
         n = int(region.split(":", 1)[1]) - 1
         return n if n < len(tops) else None
@@ -201,7 +263,9 @@ def locate(edits: list[Edit], tops: list[Any], paras: list[Para]) -> tuple[list[
     spots: list[Spot] = []
     why: list[Reason] = []
     for i, e in enumerate(edits):
-        block = _region_block(e.region, tops, paras)
+        if e.op != "replace":
+            continue  # an insert or a delete: ``structure.locate``
+        block = region_block(e.region, tops, paras)
         if block is None:
             why.append(Reason("region_unknown", i, f"{e.region[:80]!r} names no one block"))
             continue
@@ -222,4 +286,17 @@ def locate(edits: list[Edit], tops: list[Any], paras: list[Para]) -> tuple[list[
     return spots, why
 
 
-__all__ = ["Edit", "Malformed", "Para", "Reason", "Source", "Spot", "block_text", "locate", "paragraphs", "parse"]
+__all__ = [
+    "OPS",
+    "Edit",
+    "Malformed",
+    "Para",
+    "Reason",
+    "Source",
+    "Spot",
+    "block_text",
+    "locate",
+    "paragraphs",
+    "parse",
+    "region_block",
+]

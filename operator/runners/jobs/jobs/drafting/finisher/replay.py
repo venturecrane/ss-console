@@ -148,7 +148,7 @@ def seeds(prior: bytes, request: str, rows: list[dict[str, Any]], sources: dict[
         (
             "new_fact_no_source",
             "unsourced_fact",
-            lambda: gate.accept(prior, request, [{**r0, "new": r0["new"] + SEED_FACTS}], sources),
+            lambda: gate.accept(prior, request, [{**r0, "new": r0["new"] + SEED_FACTS}], sources, coverage=False),
         ),
         (
             "source_quote_not_in_file",
@@ -158,14 +158,15 @@ def seeds(prior: bytes, request: str, rows: list[dict[str, Any]], sources: dict[
                 request,
                 [{**r0, "new": r0["new"] + SEED_FACTS, "source": {"file": SEED_FILE, "page": 1, "quote": SEED_QUOTE}}],
                 {**sources, SEED_FILE: "an unrelated ledger page with no such entry on it at all"},
+                coverage=False,
             ),
         ),
-        (
-            "neighbour_changed",
-            "outside_edit",
-            lambda: gate.prove_rows(prior, rows, after_apply=_neighbour_tamper(rows)),
-        ),
     ]
+    touched = {r["region"] for r in rows}
+    spare = any(x.block >= 0 and f"block:{x.block + 1}" not in touched and x.text for x in _paras(prior))
+    if spare:  # a document whose every block the rows edit has no neighbour to change
+        tamper = _neighbour_tamper(rows)
+        cases.append(("neighbour_changed", "outside_edit", lambda: gate.prove_rows(prior, rows, after_apply=tamper)))
     dup = _duplicate(prior)
     if dup is not None:
         cases.insert(1, ("old_twice", "old_not_unique", lambda: gate.prove_rows(prior, [dup])))
@@ -177,6 +178,9 @@ def seeds(prior: bytes, request: str, rows: list[dict[str, Any]], sources: dict[
         out.append(
             {"case": "old_twice", "expect": "old_not_unique", "refused_for_it": None, "note": "no repeated word"}
         )
+    if not spare:
+        note = "every block is edited: no neighbour to change"
+        out.append({"case": "neighbour_changed", "expect": "outside_edit", "refused_for_it": None, "note": note})
     return out
 
 
@@ -210,7 +214,7 @@ def replay(prior: bytes, final: bytes, request: str, sources: dict[str, str]) ->
     mech = gate.prove_rows(prior, rows)
     rep["mechanics"] = _verdict(mech)
     rep["text_equal_to_final"] = isinstance(mech, gate.Accepted) and _texts(mech.docx_bytes) == _texts(final)
-    full = gate.accept(prior, request, rows, sources)
+    full = gate.accept(prior, request, rows, sources, coverage=False)
     rep["full_gate"] = _verdict(full)
     unsourced = [r.as_dict() for r in getattr(full, "reasons", []) if r.code in _FACT_CODES]
     rep["unsourced_facts_in_hand_final"] = {"rows": len(unsourced), "detail": unsourced}
@@ -230,7 +234,9 @@ def replay_wrong(prior: bytes, final: bytes, wrong: bytes, request: str, sources
     rows, cannot = derive(prior, wrong)
     rep: dict[str, Any] = {"mode": "wrong", "rows": len(rows), "not_expressible": cannot}
     rep["gate"] = (
-        _verdict(gate.accept(prior, request, rows, sources)) if rows else {"accepted": False, "note": "no rows"}
+        _verdict(gate.accept(prior, request, rows, sources, coverage=False))
+        if rows
+        else {"accepted": False, "note": "no rows"}
     )
     rep["verdict"] = "accepted" if rep["gate"].get("accepted") else rep["gate"].get("codes", [])
     tw, tf = _texts(wrong), _texts(final)

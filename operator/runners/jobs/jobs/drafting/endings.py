@@ -131,6 +131,9 @@ ENDINGS: dict[str, Ending] = {
     "challenge_unread": _f(),
     # A set with a hand-filed draft goes to revision; the reply names the draft.
     "prior_draft_routed": Ending("firm", ("delivered",), False, "prior_draft_routed"),
+    # The finisher's rows were accepted and not filed (finisher/finish.py): SMD's, run again.
+    "finisher_base_changed": _f(),
+    "finisher_unfiled": _f(),
 }
 
 

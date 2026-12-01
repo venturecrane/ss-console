@@ -22,6 +22,9 @@ Peer gating, per verb (identical to demand):
     drafting_job_add_to_request  gateway PID (the words are read from the seat's
                            request index for the turn's verified email, never
                            from the model) OR uid 0; see drafting_additions.py.
+    drafting_job_finish_inputs, drafting_job_finish  uid 0 only: the finisher
+                           (drafting_finish.py), the ops workspace's agent
+                           finishing a held or failed job by checked edit rows.
 
 THE SUBMIT CHECKS, in order, none of which spends anything:
 1. the envelope is exactly ``drafting_ledger.validate_envelope``'s shape;
@@ -54,7 +57,8 @@ from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
-from . import delivery_proof, drafting_additions, drafting_progress, library_setup_verbs, page_store_meta, smd_owed
+from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
+from . import page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -111,6 +115,8 @@ VERBS = (
     "drafting_job_record",
     "drafting_job_resume",
     "drafting_job_add_to_request",
+    "drafting_job_finish_inputs",
+    "drafting_job_finish",
 )
 
 
@@ -553,6 +559,7 @@ class DraftingVerbs:
                 self._audit(PROGRESS_AUDIT_TYPE, note, row["matter_id"])
             return {"ok": True, "job": DraftingLedger.project(row)}
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
+        by = drafting_finish.take_finished_by(state, fields)  # audit-only (drafting_finish.py)
         row = self._db.record(job_id, state, dict(fields))
         if row.get("prev_state") == state:
             return {"ok": True, "job": DraftingLedger.project(row)}
@@ -578,7 +585,7 @@ class DraftingVerbs:
             for key in REPORT_LISTS:
                 if isinstance(delivery.get(key), list):
                     meta[f"{key}_count"] = len(delivery[key])
-        self._audit(AUDIT_TYPES[state], page_store_meta.add(meta, store), row["matter_id"])
+        self._audit(AUDIT_TYPES[state], page_store_meta.add({**meta, **by}, store), row["matter_id"])
         return {"ok": True, "job": DraftingLedger.project(row)}
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -648,6 +655,8 @@ def drafting_dispatch(
     if action in ("drafting_job_status", "drafting_job_record") and library_setup_verbs.owns(verbs, request):
         # A "set up our ..." job: the drafting lane's second kind, its own table.
         return library_setup_verbs.handle(verbs, action, request, peer_uid)
+    if action in drafting_finish.VERBS:  # the finisher's two verbs (drafting_finish.py)
+        return drafting_finish.handle(verbs, action, request)
     envelope = request.get("envelope")
     if action == "drafting_job_submit" and isinstance(envelope, dict) and "request_graph_id" in envelope:
         # Root only; the drafting lane's copy of the demand lane's resolution.

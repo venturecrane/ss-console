@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "deny": [
+      "WebFetch",
+      "WebSearch",
+      "NotebookEdit",
+      "Task",
+      "Agent",
+      "Read(//home/ops/**)",
+      "Read(//etc/**)",
+      "Read(//proc/**)",
+      "Read(//var/lib/**)",
+      "Read(//opt/**)",
+      "Bash(curl:*)",
+      "Bash(wget:*)",
+      "Bash(env:*)",
+      "Bash(printenv:*)",
+      "Bash(sudo -n /opt/ops/bin/finisher-seat pull:*)"
+    ]
+  },
+  "env": {
+    "DISABLE_AUTOUPDATER": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  }
+}

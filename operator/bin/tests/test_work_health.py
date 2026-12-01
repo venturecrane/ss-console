@@ -289,6 +289,24 @@ def test_a_delivery_after_the_lane_gate_hold_counts_as_a_hand_step():
     assert [i.kind for i in items] == ["job_hand_step"] and "lane proof" in items[0].what
 
 
+def test_a_job_the_finisher_delivered_says_the_operator_finished_it():
+    """The finisher (runners/jobs/jobs/drafting/finisher/) files a held or failed
+    job; its DELIVERED row carries ``finished_by``. MUTATION: drop the field's
+    read in ``read_jobs`` and the line says a person stepped in."""
+    rows = [
+        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3), job_id="D1"),
+        _job("DRAFTING", "RUNNING", NOW - timedelta(hours=3), job_id="D1"),
+        _job("DRAFTING", "FAILED", NOW - timedelta(hours=2), job_id="D1", reason="revise_unchecked: x"),
+        _job("DRAFTING", "RUNNING", NOW - timedelta(hours=1), job_id="D1"),
+        _job("DRAFTING", "DELIVERED", NOW - timedelta(minutes=50), job_id="D1", finished_by="operator"),
+    ]
+    items = wh.job_items(SEAT, rows, CFG, NOW)
+    assert [i.kind for i in items] == ["job_hand_step"]
+    assert "was finished by the Operator" in items[0].what and "person stepped in" not in items[0].what
+    rows[-1] = _job("DRAFTING", "DELIVERED", NOW - timedelta(minutes=50), job_id="D1")
+    assert "only after a person stepped in" in wh.job_items(SEAT, rows, CFG, NOW)[0].what
+
+
 def test_a_resume_whose_job_rows_are_outside_the_window_is_ignored():
     rows = [_job("LITIGATION", "RESUME_REQUESTED", NOW - timedelta(hours=1), job_id="L1")]
     assert wh.job_items(SEAT, rows, CFG, NOW) == []

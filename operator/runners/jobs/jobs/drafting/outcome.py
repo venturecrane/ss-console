@@ -127,6 +127,11 @@ REASON_CODES = (
     "index_unpaired",
     "challenge_unread",
     "prior_draft_routed",
+    # The finisher (drafting/finisher/finish.py): its accepted rows were not filed because the filed
+    # document moved after the finisher read it (a newer version was saved), or the filing could not be
+    # proven. Failed, resumable, SMD alerted, the firm told nothing; the finisher runs again on the newest.
+    "finisher_base_changed",
+    "finisher_unfiled",
 )
 REASON = re.compile(r"^(" + "|".join(REASON_CODES) + r"): ")
 

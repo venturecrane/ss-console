@@ -55,13 +55,13 @@ def _texts(blob: bytes) -> list[str]:
 
 
 def _ok(rows: list[dict[str, Any]], sources: dict[str, str] | None = None) -> gate.Accepted:
-    got = gate.accept(BASE, "Please fix the second paragraph.", rows, sources or {})
+    got = gate.accept(BASE, "Please fix the second paragraph.", rows, sources or {}, coverage=False)
     assert isinstance(got, gate.Accepted), got
     return got
 
 
 def _codes(rows: Any, sources: dict[str, str] | None = None) -> list[str]:
-    got = gate.accept(BASE, "request", rows, sources or {})
+    got = gate.accept(BASE, "request", rows, sources or {}, coverage=False)
     assert isinstance(got, gate.Refused), got
     return got.codes
 
@@ -109,12 +109,16 @@ def test_sourced_fact_is_accepted_and_reported() -> None:
     row = {
         "region": "block:2",
         "old": "visit was routine",
-        "new": "visit on March 3, 2024 cost $1,250.00",
+        "new": "visit on 3/3/2024 cost $1,250.00",
         "source": {"file": FILE, "page": 2, "quote": QUOTE},
     }
     got = _ok([row], {FILE: LEDGER})
-    assert got.report["sourced_facts"][0]["file"] == FILE
-    assert "March 3, 2024" in got.report["sourced_facts"][0]["facts"]
+    rep = got.report["sourced_facts"][0]
+    assert rep["file"] == FILE and rep["page"] == 2
+    where = {f["fact"]: f["found_in"] for f in rep["facts"]}
+    # The figure is printed as the ledger prints it: found there, no quote needed.
+    # The date is printed differently: only the row's quote carries it (by value).
+    assert where == {"3/3/2024": f"quote:{FILE}", "$1,250.00": f"source:{FILE}"}
 
 
 def test_a_fact_already_in_the_block_needs_no_source() -> None:
@@ -178,7 +182,8 @@ def test_old_across_a_tab_is_refused() -> None:
     assert tabbed.text == "Example Left\tExample Right" and tabbed.chars[12] is None
 
 
-SRC = {"region": "block:2", "old": "visit was routine", "new": "visit on March 3, 2024 cost $1,250.00"}
+#: The date is printed as no source prints it, so only a quote can source it.
+SRC = {"region": "block:2", "old": "visit was routine", "new": "visit on 3/3/2024 cost $1,250.00"}
 
 
 @pytest.mark.parametrize(
@@ -287,7 +292,8 @@ def test_replay_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -
     rep = json.loads(capsys.readouterr().out)
     assert rep["mechanics"]["accepted"] and rep["text_equal_to_final"]
     assert rep["rows"] == 2 and rep["not_expressible"] == []
-    assert rep["unsourced_facts_in_hand_final"]["rows"] == 1
+    # The final's new figure is printed in the supplied ledger: found there, no quote needed.
+    assert rep["unsourced_facts_in_hand_final"]["rows"] == 0 and rep["full_gate"]["accepted"]
     assert {s["case"]: s["refused_for_it"] for s in rep["seeded"]} == {
         "old_not_in_base": True,
         "old_twice": True,

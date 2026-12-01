@@ -1,0 +1,58 @@
+#!/bin/bash
+# ops-finisher-run <job> <attempt>: one finisher attempt on a client workspace,
+# run as ops under ops-job (started by `ops-finisher-claim start`, detached).
+#
+# It hands the client's own tool key (~/.ops-secrets ANTHROPIC_API_KEY, the
+# workspace's OPS_TOOL_ANTHROPIC_API_KEY: metered, never the Max login) to the
+# session, which runs as the unix user `finisher` through the one sudo rule ops
+# has (/etc/sudoers.d/smd-finisher), then records the ending on the claim.
+#
+# The ending is read from what root recorded, never from the session's words:
+# /var/lib/smd-finisher/<job>.json, written by bin/finisher-seat on every
+# submit ({"submits": n, "accepted": bool, "codes": [...]}).
+#   accepted                    -> done, "accepted"
+#   otherwise held, with the first that applies:
+#   refused on its last submit  -> "refused_twice:<codes>" (2 submits) or
+#                                  "refused_then_stopped:<codes>" (1)
+#   the session's own cap line  -> "wall_clock", "turn_cap", "budget_cap",
+#                                  "pull_failed", "not_on_volume"
+#   no submit at all            -> "no_submit"
+#   anything else               -> "crash_rc<N>"
+set -uo pipefail
+job="${1:-}"; attempt="${2:-}"
+[[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] && [[ "$attempt" =~ ^[12]$ ]] \
+  || { echo "usage: ops-finisher-run <job> <attempt 1|2>" >&2; exit 2; }
+BIN="${OPS_FINISHER_BIN:-/opt/ops/bin}"
+STATUS_DIR="${OPS_FINISHER_STATUS_DIR:-/var/lib/smd-finisher}"
+log="$HOME/logs/finisher-$job-a$attempt.log"
+mkdir -p "$HOME/logs"
+
+end() { "$BIN/ops-finisher-claim" end "$job" "$attempt" "$1" "$2" | tee -a "$log"; }
+
+# shellcheck disable=SC1091
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+if [ -z "${ANTHROPIC_API_KEY:-}" ]; then end held no_tool_key; exit 0; fi
+export ANTHROPIC_API_KEY
+
+# The session prints its own last line, "FINISHER_SESSION rc=<n> cap=<word>";
+# everything the model said stays in the session's job dir, which the session
+# removes when it ends.
+out=$(sudo -n -u finisher "$BIN/finisher-session" "$job" 2>>"$log")
+rc=$?
+line=$(printf '%s\n' "$out" | grep '^FINISHER_SESSION ' | tail -1)
+printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no session line}" >> "$log"
+cap=$(printf '%s' "$line" | sed -n 's/.* cap=\([a-z_]*\).*/\1/p')
+
+status="$STATUS_DIR/$job.json"
+accepted=$(jq -r '.accepted // false' "$status" 2>/dev/null || echo false)
+submits=$(jq -r '.submits // 0' "$status" 2>/dev/null || echo 0)
+codes=$(jq -r '(.codes // []) | join(",")' "$status" 2>/dev/null | tr -cd 'a-z0-9_,' | cut -c1-150)
+
+if [ "$accepted" = true ]; then end "done" accepted; exit 0; fi
+if [ "${submits:-0}" -ge 2 ]; then end held "refused_twice:${codes:-none}"; exit 0; fi
+case "$cap" in
+  wall_clock|turn_cap|budget_cap|pull_failed|not_on_volume) end held "$cap"; exit 0 ;;
+esac
+if [ "${submits:-0}" -ge 1 ]; then end held "refused_then_stopped:${codes:-none}"; exit 0; fi
+if [ "$rc" -eq 0 ]; then end held no_submit; else end held "crash_rc$rc"; fi
+exit 0

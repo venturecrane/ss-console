@@ -426,6 +426,9 @@ class DraftingLane(Daemon):
 
     def poll_requests(self) -> None:
         request_additions.take(self)
+        from .drafting.finisher import serve as finisher_serve  # each answer runs on its own thread
+
+        finisher_serve.take(self)
 
 
 def build_lane(d: Daemon) -> DraftingLane | None:

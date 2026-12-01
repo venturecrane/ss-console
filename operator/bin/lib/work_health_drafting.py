@@ -33,6 +33,12 @@ STEPS: dict[str, str] = {
         "Held: code could not tell what to draft from the request. Read the request and the reason on the seat, "
         "then queue it again with what it needs, or draft it by hand; the firm hears only the delivery."
     ),
+    # The finisher (runners/jobs/jobs/drafting/finisher/finish.py) proposed rows the Operator's code
+    # accepted, and the filing did not happen: nothing was filed and the requester was told nothing.
+    "finisher_held": (
+        "Finisher held: its edits were accepted but not filed (the reason names why). Run the finisher again on "
+        "the newest filed version, or finish it by hand; the firm hears only the delivery."
+    ),
 }
 
 #: Reason code -> triage class.
@@ -97,6 +103,8 @@ TRIAGE: dict[str, str] = {
     "index_unpaired": "smd_resume",
     "challenge_unread": "smd_resume",
     "prior_draft_routed": "firm_told",
+    "finisher_base_changed": "finisher_held",
+    "finisher_unfiled": "finisher_held",
 }
 
 

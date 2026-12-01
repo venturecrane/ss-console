@@ -1,0 +1,308 @@
+#!/usr/bin/python3 -I
+"""finisher-seat pull <job> | submit <job> <edits.json>: the finisher's only
+way out of its sandbox. Root-owned, run as root through sudo by the unix user
+``finisher`` and nobody else (/etc/sudoers.d/smd-finisher), with exactly these
+two subcommands (docs/runbooks/operator/finisher.md).
+
+pull <job>
+    Asks the seat's broker for the job's inputs (``drafting_job_finish_inputs``)
+    and writes them, owned by finisher, into /home/finisher/jobs/<job>/:
+    request.txt, asks.json, base.docx, base-blocks.txt ("[block N] text"),
+    sources/<n>.txt and inputs.json (the index: kind, base name, the asks, and
+    each source's cited name beside its path). The matter is the job's own,
+    read by the broker from the job: no argument names it.
+
+submit <job> <edits.json>
+    Checks the file (inside that job dir, a regular file, at most 2 MB, a JSON
+    list whose every row is ``{ask, region, old, new, source?}`` or exactly
+    ``{ask, none}``), then sends it to the broker (``drafting_job_finish``),
+    which applies the edit gate, files and replies. Prints ACCEPTED, or REFUSED
+    with each reason (code, row, detail) so the session can make ONE more round.
+    At most two submits per job, counted here, root-side.
+
+Both refuse a job whose claim on this workspace
+(/home/ops/finisher/claims/<job>.json) is not running.
+
+Every submit is recorded in /var/lib/smd-finisher/<job>.json, codes only:
+{"submits": n, "accepted": bool, "codes": [...], "at": epoch}. That file, not
+the session's words, is how bin/ops-finisher-run learns the ending.
+
+The seat is reached as root over ``fly ssh console`` with the workspace's seat
+token, from /etc/smd-finisher/seat.env (root 0600, written by the entrypoint):
+one JSON request line to the broker socket, sent by the jobs venv's own
+``jobs.broker_socket`` (the path from the jobs daemon's environment,
+``jobs.hand_delivery.daemon_env``).
+
+Exit: 0 done (ACCEPTED or REFUSED printed), 2 refused here (arguments, claim,
+shape, submit cap), 3 the seat could not be reached or answered no JSON.
+Test seams (never set on a workspace; sudo resets the environment):
+FINISHER_SEAT_ROOT (prefix for every path), FINISHER_SEAT_FAKE (a command
+that stands in for the seat: request JSON on stdin, the response line out).
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import time
+
+ROOT = os.environ.get("FINISHER_SEAT_ROOT", "")
+JOBS = ROOT + "/home/finisher/jobs"
+CLAIMS = ROOT + "/home/ops/finisher/claims"
+STATUS = ROOT + "/var/lib/smd-finisher"
+SEAT_ENV = ROOT + "/etc/smd-finisher/seat.env"
+ULID = re.compile(r"\A[0-9A-HJKMNP-TV-Z]{26}\Z")
+MAX_EDITS_BYTES = 2 * 1024 * 1024
+MAX_BASE_BYTES = 25 * 1024 * 1024
+MAX_SUBMITS = 2
+ROW_KEYS = {"ask", "region", "old", "new", "source"}
+SOCKET_ENV = "SMD_WORKSPACE_BROKER_SOCKET"
+SEAT_PYTHON = "/opt/jobs/.venv/bin/python"
+
+#: Runs on the seat as root, with PAYLOAD prepended: one request to the broker.
+SEAT_SCRIPT = f"""
+import base64, json
+from jobs import broker_socket, hand_delivery
+req = json.loads(base64.b64decode(PAYLOAD))
+path = hand_delivery.daemon_env([{SOCKET_ENV!r}]).get({SOCKET_ENV!r})
+if not path:
+    out = {{"ok": False, "error": "no_socket", "message": "no jobs daemon environment on the seat"}}
+else:
+    buf = broker_socket.send_frame(path, broker_socket.encode(req, sort_keys=True, separators=(",", ":")), timeout=600)
+    out = json.loads(bytes(buf).decode() or "{{}}")
+print("FINISHER_RESULT " + json.dumps(out))
+"""
+
+
+class Refused(Exception):
+    pass
+
+
+def _job(value: str) -> str:
+    if not ULID.match(value or ""):
+        raise Refused(f"not a job id: {value[:40]!r}")
+    return value
+
+
+def _claim_running(job: str) -> None:
+    try:
+        with open(f"{CLAIMS}/{job}.json", encoding="utf-8") as f:
+            rec = json.load(f)
+    except (OSError, ValueError):
+        raise Refused(f"no claim for {job} on this workspace") from None
+    if not isinstance(rec, dict) or rec.get("job") != job or rec.get("state") != "running":
+        raise Refused(f"the claim for {job} is not running")
+
+
+def _seat_env() -> tuple[str, str]:
+    vals: dict[str, str] = {}
+    with open(SEAT_ENV, encoding="utf-8") as f:
+        for line in f:
+            k, sep, v = line.rstrip("\n").partition("=")
+            if sep and k in ("OPS_SEAT_APP", "FLY_API_TOKEN"):
+                vals[k] = v
+    app = vals.get("OPS_SEAT_APP", "")
+    if not re.fullmatch(r"hermes-[a-z0-9-]{1,60}", app) or not vals.get("FLY_API_TOKEN"):
+        raise OSError("seat.env lacks the seat app or token")
+    return app, vals["FLY_API_TOKEN"]
+
+
+def call_seat(req: dict) -> dict:
+    """One broker request on the seat; the parsed response, or exit 3."""
+    line = ""
+    try:
+        fake = os.environ.get("FINISHER_SEAT_FAKE")
+        if fake:
+            p = subprocess.run([fake], input=json.dumps(req), capture_output=True, text=True, timeout=60)
+        else:
+            app, token = _seat_env()
+            script = f"PAYLOAD = {base64.b64encode(json.dumps(req).encode()).decode()!r}\n" + SEAT_SCRIPT
+            env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/root", "FLY_API_TOKEN": token}
+            p = subprocess.run(
+                ["fly", "ssh", "console", "-a", app, "--pty=false",
+                 "-C", f"env -i PATH=/usr/bin:/bin {SEAT_PYTHON} -"],
+                input=script, capture_output=True, text=True, timeout=900, env=env,
+            )
+        for out in p.stdout.splitlines():
+            if out.startswith("FINISHER_RESULT "):
+                line = out[len("FINISHER_RESULT "):]
+        resp = json.loads(line)
+        if not isinstance(resp, dict):
+            raise ValueError("not an object")
+        return resp
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f"SEAT_UNREACHABLE {type(exc).__name__}")
+        sys.exit(3)
+
+
+def _own(path: str, mode: int) -> None:
+    if ROOT:  # a test run is not root
+        os.chmod(path, mode)
+        return
+    pw = pwd.getpwnam("finisher")
+    os.chown(path, pw.pw_uid, pw.pw_gid, follow_symlinks=False)
+    os.chmod(path, mode)
+
+
+def _write(path: str, data: bytes) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    _own(path, 0o600)
+
+
+def _fresh_dir(job: str) -> str:
+    d = f"{JOBS}/{job}"
+    if os.path.lexists(d):
+        if os.path.islink(d) or not os.path.isdir(d):
+            raise Refused(f"{job}: the job dir is not a plain directory")
+        subprocess.run(["rm", "-rf", "--", d], check=True)
+    os.mkdir(d, 0o700)
+    os.mkdir(f"{d}/sources", 0o700)
+    _own(d, 0o700)
+    _own(f"{d}/sources", 0o700)
+    return d
+
+
+def pull(job: str) -> int:
+    _claim_running(job)
+    resp = call_seat({"action": "drafting_job_finish_inputs", "job_id": job})
+    if resp.get("ok") is not True:
+        print(f"REFUSED_BY_SEAT {resp.get('error')}")
+        return 3
+    base = resp.get("base") or {}
+    try:
+        blob = base64.b64decode(str(base.get("docx_b64") or ""), validate=True)
+    except ValueError:
+        blob = b""
+    if not blob or len(blob) > MAX_BASE_BYTES:
+        print("REFUSED_BY_SEAT base_missing_or_too_large")
+        return 3
+    d = _fresh_dir(job)
+    asks = [a for a in resp.get("asks") or [] if isinstance(a, dict)]
+    blocks = [b for b in resp.get("blocks") or [] if isinstance(b, dict)]
+    _write(f"{d}/request.txt", str(resp.get("request_text") or "").encode())
+    _write(f"{d}/asks.json", json.dumps(asks, indent=1).encode())
+    _write(f"{d}/base.docx", blob)
+    _write(f"{d}/base-blocks.txt", "".join(f"[block {b.get('n')}] {b.get('text', '')}\n" for b in blocks).encode())
+    sources = []
+    for i, s in enumerate(x for x in resp.get("sources") or [] if isinstance(x, dict)):
+        rel = f"sources/{i + 1}.txt"
+        _write(f"{d}/{rel}", str(s.get("text") or "").encode())
+        sources.append({"file": str(s.get("file") or ""), "path": rel})
+    index = {"job_id": job, "kind": resp.get("kind"), "base_name": base.get("name"), "asks": asks, "sources": sources}
+    _write(f"{d}/inputs.json", json.dumps(index, indent=1).encode())
+    print(f"PULLED {job} asks={len(asks)} blocks={len(blocks)} sources={len(sources)}")
+    return 0
+
+
+def check_rows(rows: object) -> list[str]:
+    """The shape this wrapper checks before anything leaves; the broker's
+    gate (finisher/edits.py, accept.py) is the real one."""
+    if not isinstance(rows, list) or not rows or len(rows) > 500:
+        return ["the edits are a list of 1 to 500 rows"]
+    why = []
+    for i, r in enumerate(rows):
+        if not isinstance(r, dict) or not isinstance(r.get("ask"), int) or isinstance(r.get("ask"), bool) or r["ask"] < 0:
+            why.append(f"row {i}: every row is an object with an integer ask")
+            continue
+        if set(r) == {"ask", "none"}:
+            if not isinstance(r["none"], str) or not r["none"].strip():
+                why.append(f"row {i}: none gives the reason the ask needs no edit")
+            continue
+        if not set(r) <= ROW_KEYS or not all(isinstance(r.get(k), str) for k in ("region", "old", "new")):
+            why.append(f"row {i}: a row is {{ask, region, old, new, source?}} or exactly {{ask, none}}")
+        elif "source" in r and not isinstance(r["source"], dict):
+            why.append(f"row {i}: source is an object")
+    return why
+
+
+def _read_edits(job: str, path: str) -> object:
+    d = os.path.realpath(f"{JOBS}/{job}")
+    real = os.path.realpath(path)
+    if not real.startswith(d + os.sep):
+        raise Refused("the edits file is not in this job's dir")
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError as exc:
+        raise Refused(f"cannot open the edits file: {exc.strerror}") from None
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        if not (st.st_mode & 0o170000 == 0o100000) or st.st_size > MAX_EDITS_BYTES:
+            raise Refused("the edits file is not a regular file of at most 2 MB")
+        data = f.read(MAX_EDITS_BYTES + 1)
+    try:
+        return json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise Refused("the edits file is not JSON") from None
+
+
+def _status(job: str) -> dict:
+    try:
+        with open(f"{STATUS}/{job}.json", encoding="utf-8") as f:
+            s = json.load(f)
+        return s if isinstance(s, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_status(job: str, s: dict) -> None:
+    os.makedirs(STATUS, mode=0o755, exist_ok=True)
+    tmp = f"{STATUS}/.{job}.{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(s, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, f"{STATUS}/{job}.json")
+
+
+def submit(job: str, path: str) -> int:
+    _claim_running(job)
+    st = _status(job)
+    if st.get("accepted"):
+        raise Refused(f"{job} was already accepted")
+    if int(st.get("submits") or 0) >= MAX_SUBMITS:
+        raise Refused(f"{job} has had its {MAX_SUBMITS} submits")
+    rows = _read_edits(job, path)
+    why = check_rows(rows)
+    if why:
+        print("REFUSED_SHAPE (not sent, not counted)")
+        for w in why[:50]:
+            print(f"- {w}")
+        return 2
+    resp = call_seat({"action": "drafting_job_finish", "job_id": job, "edits": rows})
+    if resp.get("ok") is not True:
+        print(f"SEAT_ERROR {str(resp.get('error'))[:80]}: {str(resp.get('message'))[:300]}")
+        return 3
+    reasons = [r for r in resp.get("reasons") or [] if isinstance(r, dict)]
+    accepted = resp.get("accepted") is True
+    codes = sorted({re.sub(r"[^a-z0-9_]", "", str(r.get("code") or "")) for r in reasons} - {""})
+    _save_status(job, {"submits": int(st.get("submits") or 0) + 1, "accepted": accepted, "codes": codes, "at": int(time.time())})
+    if accepted:
+        print("ACCEPTED")
+        return 0
+    left = MAX_SUBMITS - int(st.get("submits") or 0) - 1
+    print(f"REFUSED ({left} submit{'s' if left != 1 else ''} left)")
+    for r in reasons[:100]:
+        print(f"- {r.get('code')} row {r.get('edit')}: {str(r.get('detail') or '')[:400]}")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    try:
+        if len(argv) == 2 and argv[0] == "pull":
+            return pull(_job(argv[1]))
+        if len(argv) == 3 and argv[0] == "submit":
+            return submit(_job(argv[1]), argv[2])
+        raise Refused("usage: finisher-seat pull <job> | submit <job> <edits.json>")
+    except Refused as exc:
+        print(f"REFUSED_HERE {exc}")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -5,21 +5,27 @@ refused with named reasons. Code decides; the model only proposed.
 
 * the row's shape (``edit_malformed``) or place (``region_unknown``,
   ``old_not_found``, ``old_not_unique``, ``old_outside_region``,
-  ``edits_overlap``): ``edits.locate``;
-* a fact the new words bring in (a date, dollar figure, number, name or quoted
-  string, read by ``newfacts``, the reader the repair guard already trusts) that
-  the block does not already state, when the row cites no source
+  ``edits_overlap``): ``edits.locate``; an insert's or a delete's
+  (``delete_text_mismatch``, ``block_holds_section``,
+  ``template_not_paragraph``): ``structure.locate``;
+* an ask of the request no row serves and no ``{"ask": N, "none": ...}``
+  declares (``ask_uncovered``), an ask number the request does not have
+  (``ask_unknown``), an ask both edited and declared or declared twice
+  (``ask_conflict``), or only declarations (``nothing_to_file``): ``asks.py``;
+* a fact the new words bring into their block that is found nowhere in the base
+  document, the request or a source file, when the row cites no source
   (``unsourced_fact``), cites a file not supplied (``source_file_unknown``), a
   quote too short to place (``source_quote_short``) or not word for word in
-  that file (``source_quote_not_in_file``, normalised as ``grounding`` does), or
-  a quote that does not carry the fact (``fact_not_in_quote``);
+  that file (``source_quote_not_in_file``), or a quote that does not carry the
+  fact (``fact_not_in_quote``): ``facts.py``;
 * any change beyond the text of the runs the rows edit (``outside_edit``): the
   edit is made in the filed runs themselves (the first run of ``old`` takes the
   new words, so they wear its formatting; the runs after it give up theirs; no
   run is added or removed) and ``firmbase.xmlproof`` holds every element and
   every other part of the package to exactly those ``w:t`` leaves;
 * a saved file that does not read back as the base with the rows' words
-  replaced (``text_mismatch``).
+  replaced, the inserted paragraphs in and the deleted blocks out
+  (``text_mismatch``).
 
 Which blocks a request may touch is the model's choice and is not judged here:
 the report lists every block touched, for whoever reads it.
@@ -36,10 +42,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
 
-from .. import newfacts
-from ..grounding import MIN_QUOTE, _norm
 from ..revise import inplace, xmlproof
-from . import edits as ed_mod
+from . import asks as asks_mod, edits as ed_mod, facts, structure
 from .edits import Edit, Reason, Spot
 
 _XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
@@ -60,47 +64,32 @@ class Refused:
         return sorted({r.code for r in self.reasons})
 
 
-def _in(small: str, big: str) -> bool:
-    return f" {_norm(small)} " in f" {_norm(big)} "
-
-
 def _with(spot: Spot, new: str) -> str:
     t = spot.para.text
     return t[: spot.start] + new + t[spot.end :]
 
 
 def check_facts(
-    edits: list[Edit], spots: list[Spot], paras: list[ed_mod.Para], sources: Mapping[str, str]
+    edits: list[Edit],
+    spots: list[Spot],
+    paras: list[ed_mod.Para],
+    sources: Mapping[str, str],
+    *,
+    places: list[structure.Place] = (),  # type: ignore[assignment]
+    request_text: str = "",
 ) -> tuple[list[Reason], list[dict[str, Any]]]:
-    """(refusals, the sourced facts) for each row's new facts against its block."""
+    """(refusals, the sourced facts with where each was found) for each row's
+    new facts against its block (``facts.py``)."""
     why: list[Reason] = []
     sourced: list[dict[str, Any]] = []
-    for s in spots:
-        e = edits[s.edit]
-        region = newfacts.known(ed_mod.block_text(paras, s.para.block))
-        text = _with(s, e.new)
-        new = newfacts.new_facts(text, region)
-        if not new:
-            continue
-        said = ", ".join(f"{k} {raw!r}" for k, raw in new)[:300]
-        src = e.source
-        if src is None:
-            why.append(Reason("unsourced_fact", s.edit, f"new facts with no source: {said}"))
-            continue
-        if src.file not in sources:
-            why.append(Reason("source_file_unknown", s.edit, f"no source file {src.file[:80]!r}"))
-            continue
-        if len(_norm(src.quote)) < MIN_QUOTE:
-            why.append(Reason("source_quote_short", s.edit, "the quote is too short to place in its file"))
-            continue
-        if not _in(src.quote, sources[src.file]):
-            why.append(Reason("source_quote_not_in_file", s.edit, f"the quote is not in {src.file[:80]!r}"))
-            continue
-        left = newfacts.new_facts(text, region.plus(src.quote))
-        if left:
-            why.append(Reason("fact_not_in_quote", s.edit, ", ".join(f"{k} {raw!r}" for k, raw in left)[:300]))
-            continue
-        sourced.append({"edit": s.edit, "facts": [raw for _k, raw in new], "file": src.file, "page": src.page})
+    corpus = facts.Corpus("\n".join(x.text for x in paras), request_text, sources)
+    todo = [(s.edit, _with(s, edits[s.edit].new), s.para.block) for s in spots]
+    todo += [(p.edit, edits[p.edit].new, p.block) for p in places if p.op == "insert"]
+    for i, text, block in sorted(todo, key=lambda t: t[0]):
+        bad, got = facts.check(i, edits[i], text, ed_mod.block_text(paras, block), corpus, sources)
+        why += bad
+        if got is not None:
+            sourced.append(got)
     return why, sourced
 
 
@@ -152,60 +141,64 @@ def apply_rows(ed: inplace.Edit, edits: list[Edit], spots: list[Spot]) -> list[A
     return list(dict.fromkeys(changed))
 
 
-def _expected(paras: list[ed_mod.Para], edits: list[Edit], spots: list[Spot]) -> list[str]:
-    out = []
-    for x in paras:
-        t = x.text
-        for s in sorted((s for s in spots if s.para is x), key=lambda s: -s.start):
-            t = t[: s.start] + edits[s.edit].new + t[s.end :]
-        out.append(t)
-    return out
+def _expected(
+    paras: list[ed_mod.Para],
+    edits: list[Edit],
+    spots: list[Spot],
+    places: list[structure.Place] = (),  # type: ignore[assignment]
+) -> list[str]:
+    return structure.expected(paras, edits, spots, list(places))
 
 
-def _open(base: bytes, edits: list[Any]) -> tuple[Any, list[Edit], list[ed_mod.Para], list[Spot], list[Reason]]:
+@dataclass
+class _Opened:
+    doc: Any
+    rows: list[Edit]
+    tops: list[Any]
+    paras: list[ed_mod.Para]
+    spots: list[Spot]
+    places: list[structure.Place]
+
+
+def _open(base: bytes, edits: list[Any]) -> tuple[_Opened | None, list[Reason]]:
     import docx
 
     try:
         rows = edits if edits and all(isinstance(e, Edit) for e in edits) else ed_mod.parse(edits)
     except ed_mod.Malformed as exc:
-        return None, [], [], [], exc.reasons
+        return None, exc.reasons
     doc = docx.Document(io.BytesIO(base))
     tops, paras = ed_mod.paragraphs(doc)
     spots, why = ed_mod.locate(rows, tops, paras)
-    return doc, rows, paras, spots, why
+    places, more = structure.locate(rows, tops, paras, spots)
+    return _Opened(doc, rows, tops, paras, spots, places), why + more
 
 
 def prove_rows(
     base_docx_bytes: bytes, edits: list[Any], *, after_apply: Callable[[Any], None] | None = None
 ) -> Accepted | Refused:
-    """The rows placed, applied and proven, facts aside: ``accept``'s mechanics,
-    and what the replay runs on a hand revision whose new facts cite nothing.
-    ``after_apply`` is the replay's seam only: it changes the open document
-    after the rows, to prove the proof refuses an edit made outside them."""
-    doc, rows, paras, spots, why = _open(base_docx_bytes, edits)
-    if why:
+    """The rows placed, applied and proven, facts and asks aside: ``accept``'s
+    mechanics, and what the replay runs on a hand revision whose new facts cite
+    nothing. ``after_apply`` is the replay's seam only: it changes the open
+    document after the rows, to prove the proof refuses an edit made outside them."""
+    got, why = _open(base_docx_bytes, edits)
+    if why or got is None:
         return Refused(why)
-    return _made(doc, base_docx_bytes, rows, paras, spots, after_apply)
+    return _made(got, base_docx_bytes, after_apply)
 
 
-def _made(
-    doc: Any,
-    base: bytes,
-    rows: list[Edit],
-    paras: list[ed_mod.Para],
-    spots: list[Spot],
-    after_apply: Callable[[Any], None] | None,
-) -> Accepted | Refused:
+def _made(o: _Opened, base: bytes, after_apply: Callable[[Any], None] | None) -> Accepted | Refused:
     import docx
 
-    want = _expected(paras, rows, spots)
-    ed = inplace.Edit(doc)
+    want = _expected(o.paras, o.rows, o.spots, o.places)
+    ed = inplace.Edit(o.doc)
     before = inplace.snapshot(ed)
-    changed = apply_rows(ed, rows, spots)
+    changed = apply_rows(ed, o.rows, o.spots)
+    structure.apply(ed, o.rows, o.places, o.tops)
     if after_apply is not None:
-        after_apply(doc)
+        after_apply(o.doc)
     buf = io.BytesIO()
-    doc.save(buf)
+    o.doc.save(buf)
     out = buf.getvalue()
     diffs = xmlproof.prove_body(ed, before, base, out)
     diffs += [f"{n} changed" for n in xmlproof.parts_differ(base, out)]
@@ -214,32 +207,59 @@ def _made(
     _t, got = ed_mod.paragraphs(docx.Document(io.BytesIO(out)))
     if [x.text for x in got] != want:
         return Refused([Reason("text_mismatch", None, "the saved file does not read as the rows applied")])
-    touched = sorted({s.para.block for s in spots})
+    touched = sorted({s.para.block for s in o.spots} | {p.block for p in o.places})
     return Accepted(
         out,
         {
-            "edits": len(rows),
+            "edits": len(o.rows),
+            "inserted": sum(1 for p in o.places if p.op == "insert"),
+            "deleted": sum(1 for p in o.places if p.op == "delete"),
             "touched_blocks": [f"block:{b + 1}" for b in touched],
-            "touched_regions": sorted({rows[s.edit].region for s in spots}),
+            "touched_regions": sorted({o.rows[s.edit].region for s in o.spots}),
             "changed_text_leaves": len(changed),
         },
     )
 
 
 def accept(
-    base_docx_bytes: bytes, request_text: str, edits: list[Any], sources: Mapping[str, str]
+    base_docx_bytes: bytes,
+    request_text: str,
+    edits: list[Any],
+    sources: Mapping[str, str],
+    *,
+    coverage: bool = True,
 ) -> Accepted | Refused:
-    """The rows applied and proven with every new fact sourced, or refused."""
-    doc, rows, paras, spots, why = _open(base_docx_bytes, edits)
-    if why or doc is None:
+    """The rows applied and proven, every new fact found or sourced, and (with
+    ``coverage``) every ask of the request answered by a row or a declaration
+    (``asks.py``); or refused. ``coverage=False`` is the replay's: a hand
+    revision's derived rows name no ask."""
+    rows, declared, why = asks_mod.take_declarations(edits)
+    asked = asks_mod.split(request_text) if coverage else []
+    if coverage and not why and isinstance(rows, list) and not rows and declared:
+        return Refused([Reason("nothing_to_file", None, "every ask is declared as needing no change")])
+    got, more = _open(base_docx_bytes, rows)
+    why += more
+    if got is not None and coverage:
+        why += asks_mod.coverage(asked, [e.ask for e in got.rows], declared)
+    if why or got is None:
         return Refused(why)
-    fact_why, sourced = check_facts(rows, spots, paras, sources)
+    fact_why, sourced = check_facts(
+        got.rows, got.spots, got.paras, sources, places=got.places, request_text=request_text
+    )
     if fact_why:
         return Refused(fact_why)
-    got = _made(doc, base_docx_bytes, rows, paras, spots, None)
-    if isinstance(got, Accepted):
-        got.report.update(sourced_facts=sourced, request_chars=len(request_text))
-    return got
+    out = _made(got, base_docx_bytes, None)
+    if isinstance(out, Accepted):
+        served = {e.ask for e in got.rows if e.ask is not None}
+        out.report.update(
+            sourced_facts=sourced,
+            request_chars=len(request_text),
+            asks=[
+                {"i": k, "text": t, "edited": k in served, "none": next((d.why for d in declared if d.ask == k), None)}
+                for k, t in enumerate(asked, start=1)
+            ],
+        )
+    return out
 
 
 # ---- the base version ---------------------------------------------------------------------
