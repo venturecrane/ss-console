@@ -84,12 +84,16 @@ class Stop(Exception):
         return {"ok": False, "error": self.error, "message": self.message[:400]}
 
 
+#: Hand-back failures the lane closed on: finished by hand, never handed back again.
+HAND_ONLY = ("handoff_mismatch", "handoff_unchecked")
+
+
 def eligible_code(code: str | None) -> bool:
     """A reason code SMD finishes: owner ``smd`` and never a delivered ending.
-    Never ``handoff_mismatch``: a hand-back the lane already failed closed on is
+    Never a ``HAND_ONLY`` code: a hand-back the lane already failed closed on is
     finished by hand (its triage line), never handed back again."""
     e = endings.ENDINGS.get(code or "")
-    return e is not None and e.owner == "smd" and "delivered" not in e.ends and code != "handoff_mismatch"
+    return e is not None and e.owner == "smd" and "delivered" not in e.ends and code not in HAND_ONLY
 
 
 def _code(reason: Any) -> str | None:

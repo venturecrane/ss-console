@@ -16,7 +16,10 @@ threads of one process as well. It creates no file, so a lane with no finisher
 job is unchanged on disk; a lane with no queue directory yet has nothing to
 race and takes none. Not re-entrant: no holder takes it again. The guard
 yields nothing (2026-12-01: the finisher files nothing; the lane files, by its
-own stages).
+own stages). The only blocking calls a holder makes are broker reads and
+records (``handback.apply`` and ``kept``): each is bounded by the broker
+client's own socket timeout (``BrokerClient``, 5 s per connect, send and
+receive), so a slow broker holds the lock that long, never forever.
 
 THE LANE HOLDS A JOB (``lane_holds``) when its daemon state is not an ended
 one (``claim_next`` writes ``submitted``, a run ``running``), or the envelope

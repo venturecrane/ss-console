@@ -128,8 +128,10 @@ REASON_CODES = (
     "challenge_unread",
     "prior_draft_routed",
     # A revision the finisher handed back (drafting/finisher/handback.py) whose resumed run reads
-    # the form-set decision otherwise than the finisher took it: failed closed, nothing filed.
+    # the form-set decision otherwise than the finisher took it, or whose render is not the text the
+    # finisher checked (handoff_unchecked): failed closed, nothing filed.
     "handoff_mismatch",
+    "handoff_unchecked",
 )
 REASON = re.compile(r"^(" + "|".join(REASON_CODES) + r"): ")
 

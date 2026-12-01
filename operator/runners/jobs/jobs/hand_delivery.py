@@ -6,7 +6,10 @@ own ``_report`` would have handed the broker. Everything else is the same for
 every lane and lives here:
 
 * the job checks: the ledger row exists and ended in a state the lane names,
-  nothing for it is queued, its job dir keeps the envelope that names the
+  nothing for it is queued and no ``.resume-`` marker waits for it (a
+  deliberate change of 2026-12-01, on every lane: a hand record used to go
+  ahead beside a waiting resume, and the lane would then run the job and file
+  again), its job dir keeps the envelope that names the
   requester and the request email, no wake is still to go, no delivered wake
   was already written, and no delivered reply was already claimed;
 * a file read back from the matter, checked: its id and size (and, where the

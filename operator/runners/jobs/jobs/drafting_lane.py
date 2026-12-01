@@ -319,6 +319,27 @@ class DraftingLane(Daemon):
 
         return preexec
 
+    def _delivered_fields(self, job_id: str, v: dict[str, Any], cents: int, fields: dict[str, Any]) -> None:
+        """A delivered verdict's ledger fields, added to ``fields``."""
+        form_saved.keep(self.run_dir, job_id, self.job_dir(job_id) / "data")  # what a change revises
+        fields["folder_id"] = str(v.get("folder_id") or "")
+        fields["delivery"] = {"files": list(v.get("files") or []), "cents": cents}
+        if v.get("served_sets"):
+            # A response job's served sets, filed or being prepared by us (drafting/served.py).
+            fields["delivery"]["served_sets"] = list(v["served_sets"])
+        for key in ("set_lines", "sets_left"):
+            # A propounded revision's one line per set, changed or left (revise/propounded_run.py).
+            got = (v.get("proof") or {}).get(key)
+            if isinstance(got, list) and got:
+                fields["delivery"][key] = [str(x) for x in got]
+        edit = library_edit_handoff.delivery_note(self.job_dir(job_id) / "data")
+        if edit is not None:
+            fields["delivery"]["library_edit"] = edit
+        if (v.get("proof") or {}).get("review") == "handoff_check":
+            # A revision the finisher handed back (drafting/finisher/handback.py):
+            # finished with nobody at SMD stepping in (its audit row only, work health).
+            fields["finished_by"] = "operator"
+
     def _report(self, job_id: str, code: int, out: str) -> str:
         outcomes = verdict_mod.read(self.job_dir(job_id), out)
         v = outcomes[0] if outcomes and isinstance(outcomes[0], dict) else None
@@ -345,24 +366,7 @@ class DraftingLane(Daemon):
             with (Path(self.run_dir) / RELEASES).open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row) + "\n")
         if state == "delivered":
-            form_saved.keep(self.run_dir, job_id, self.job_dir(job_id) / "data")  # what a change revises
-            fields["folder_id"] = str(v.get("folder_id") or "")
-            fields["delivery"] = {"files": list(v.get("files") or []), "cents": cents}
-            if v.get("served_sets"):
-                # A response job's served sets, filed or being prepared by us (drafting/served.py).
-                fields["delivery"]["served_sets"] = list(v["served_sets"])
-            for key in ("set_lines", "sets_left"):
-                # A propounded revision's one line per set, changed or left (revise/propounded_run.py).
-                got = (v.get("proof") or {}).get(key)
-                if isinstance(got, list) and got:
-                    fields["delivery"][key] = [str(x) for x in got]
-            edit = library_edit_handoff.delivery_note(self.job_dir(job_id) / "data")
-            if edit is not None:
-                fields["delivery"]["library_edit"] = edit
-            if (v.get("proof") or {}).get("review") == "handoff_check":
-                # A revision the finisher handed back (drafting/finisher/handback.py):
-                # finished with nobody at SMD stepping in (its audit row only, work health).
-                fields["finished_by"] = "operator"
+            self._delivered_fields(job_id, v, cents, fields)
         if state != "delivered" and _uploads_started(self.job_dir(job_id) / "data" / "versions.json"):
             # A revision that ended after sending a new version: the broker never
             # starts the same email again (it is resumed), ``drafting_ledger.uploads_started``.

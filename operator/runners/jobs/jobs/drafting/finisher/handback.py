@@ -39,7 +39,7 @@ re-ask (inputs, finish, an ops settle) hears the kept ``handed_back`` answer,
 whatever the ledger says since. A crash before the record leaves marks the next
 acceptance writes again, from the same pinned base; a run a person starts on
 them meanwhile files nothing (no record, so no checked text:
-``revise_unchecked``). A crash before the marks leaves the edit cleared: such
+``handoff_unchecked``). A crash before the marks leaves the edit cleared: such
 a run re-edits against the pinned base, as the lane's own run.
 One hand-back per job: once the lane has taken it, the finisher never takes the
 job again (``taken``).
@@ -48,6 +48,7 @@ job again (``taken``).
 from __future__ import annotations
 
 import hashlib
+import re
 import json
 import time
 from pathlib import Path
@@ -134,18 +135,22 @@ def has_checklist(data: Path) -> bool:
 
 
 def _norm(t: str) -> str:
-    return " ".join(str(t or "").lower().replace("\u201c", '"').replace("\u201d", '"').split()).strip(" .")
+    """Words only: quotes, dashes, case and spacing differ between a mail client
+    and a model's copy; the words do not."""
+    return " ".join(re.findall(r"\w+", str(t or "").lower()))
 
 
 def _declared(item: ck.Item, asks: list[dict[str, Any]]) -> str | None:
     """Why the session left this item's ask unmade (its ``{ask, none}`` row),
     or that no edit touched it; None when an ask of its words was edited, or no
-    ask carries its words (code then decides it). Matched by words: the item's
-    quote within the ask's, or the ask's within the item's."""
+    ask is its quote (code then decides it). An item carries no ask number, so
+    an ask is the item's only when its whole quote is the ask's, word for word:
+    never a part of one, or a short ask's words inside another item would mark
+    a changed item "left as filed"."""
     q = _norm(item.quote)
     if item.kind == "formatting" or not q:  # settled by the lane on the rendered file (``_render_revise``)
         return None
-    mine = [a for a in asks if (t := _norm(a.get("text") or "")) and (q in t or t in q)]
+    mine = [a for a in asks if _norm(a.get("text") or "") == q]
     if not mine or any(a.get("edited") for a in mine):
         return None
     return "; ".join(str(a["none"]) for a in mine if a.get("none")) or "no edit was made for it"
