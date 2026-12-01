@@ -90,11 +90,6 @@ def runs_of(stream: tuple[str | None, ...]) -> list[tuple[str | None, ...]]:
     return [r for i in range(len(stream) - RUN + 1) if None not in (r := stream[i : i + RUN])]
 
 
-def bag_of(text: str) -> Counter[str]:
-    """The text's tokens as a multiset (``stream_of`` less its stamp marks)."""
-    return Counter(t for t in stream_of(text) if t is not None)
-
-
 @dataclass(frozen=True)
 class Facts:
     doc: int

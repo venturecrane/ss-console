@@ -13,7 +13,7 @@ delivered exhibit PDFs are what the firm holds, and they are the page truth.
   re-filed copy of a record the delivery read. A later report on the same
   template is read.
 * A TEXT page that is a REFILED COPY of a page of an EARLIER new document
-  (``Earlier.copy_of``: COVERED_FRAC of its shingles, and every date, word and
+  (``Earlier.by_shingles`` or ``Earlier.contained``: COVERED_FRAC of its shingles, and every date, word and
   clinical value it states, fax and print lines aside) is EXCLUDED: the second
   copy costs a compose read and yields a duplicate entry. Template visits
   differ in a date or a word and are both read; pages within one document are
@@ -368,9 +368,6 @@ class Earlier:
 
     def contained(self, text: str, near: int | None = None) -> tuple[int, int] | None:
         return self.pool.find(CT.facts(self.doc, text), skip=self.doc, near=near)
-
-    def copy_of(self, text: str) -> bool:
-        return self.by_shingles(text) is not None or self.contained(text) is not None
 
 
 #: {page: ("delivered" | "earlier", window start, window end, held by
