@@ -3,30 +3,38 @@
     python -m jobs.drafting.finisher.replay --prior p.docx --final f.docx --request r.txt [--sources dir]
     python -m jobs.drafting.finisher.replay --prior p.docx --final f.docx --wrong w.docx --request r.txt
 
-Default mode: edit rows are derived from the prior -> final difference (one row
-per changed paragraph, the smallest run of words that differs, widened until it
-occurs once in the prior), then
+Default mode: edit rows are derived from the prior -> final difference (a
+replace row per changed paragraph, the smallest run of words that differs,
+widened until it occurs once in the prior; a delete row per removed block and
+an insert row per added paragraph), then
 
 * the rows go through the gate's mechanics (``prove_rows``): expected accepted,
-  and the result's paragraph texts equal to the final's;
-* the rows go through the whole gate (``accept``) with ``--sources``: a hand
-  final's new facts usually cite no file there, so each such fact is reported as
-  "unsourced facts in the hand final" (evidence, not a failure of the run);
-* six seeded WRONG variants of the same rows each must be refused, with the
-  reason expected: an ``old`` not in the base, an ``old`` that occurs twice, a
-  new date, figure and name with no source, the same with a quote its file does
-  not hold, the rows applied with a neighbouring paragraph changed too, and a
-  TRANSPOSITION: a row's date or number replaced by one another block of the
-  same document states (the wrong response's date moved into this one).
+  and the result's paragraph texts equal to the final's; what rows cannot say
+  is listed and counted by kind (``not_expressible_by_kind``);
+* the rows go through the whole gate (``accept``, no asks) with ``--sources``:
+  each new fact found NOWHERE (base, request, sources) is reported, counted
+  with typed list labels read as facts and with them excluded
+  (``nowhere_facts``); a delete or insert refused as protected is counted
+  (``protected_refusals``: a hand final's, so the target is 0);
+* the protected regions the readers find (``regions``; ``regions_read: false``
+  when none reads), and a seeded delete of the caption's and the signature
+  block's first block, each refused ``delete_protected`` where a reader found it;
+* the request's own lines quoted one per ask: the quotes and the residue must
+  reassemble the own text (``asks``);
+* five seeded WRONG variants, each refused for its reason (an ``old`` not in
+  the base, an ``old`` that occurs twice, new facts found nowhere with no
+  source, the same with a quote its file does not hold, a neighbouring
+  paragraph changed), and a TRANSPOSITION (a value from another block moved
+  into a row) that must be ACCEPTED and shown in the report's ``values``: code
+  cannot tell it from a good revision; the hold-only reader reads it.
 
 ``--wrong``: rows are derived prior -> wrong (a first round a later round
 corrected) and go through ``accept``; the report says which reasons fired, or
-"accepted" (a finding, not a failure), and how many paragraphs of the wrong
-round differ from the final.
+"accepted", and how many paragraphs of the wrong round differ from the final.
 
 No model, no network, nothing written: a JSON report on stdout. Exit 1 only when
-a seeded wrong variant is not refused for its reason, or the default mode's
-mechanics refuse a hand revision they can express.
+a seed's outcome is not its expected one, or the mechanics refuse a hand
+revision the rows can express.
 """
 
 from __future__ import annotations
@@ -41,7 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import newfacts
-from . import accept as gate, asks as asks_mod, edits as ed_mod, facts
+from . import accept as gate, asks as asks_mod, edits as ed_mod, facts, structure
 
 _TOKEN = re.compile(r"\s+|\w+|[^\w\s]")
 _FACT_CODES = {
@@ -56,10 +64,14 @@ SEED_QUOTE = "paid on March 3, 2031 the sum of $9,999.00 to Zebulon Quarry"
 SEED_FILE = "seeded-source"
 
 
-def _paras(blob: bytes) -> list[ed_mod.Para]:
+def _doc(blob: bytes) -> tuple[list[Any], list[ed_mod.Para]]:
     import docx
 
-    return ed_mod.paragraphs(docx.Document(io.BytesIO(blob)))[1]
+    return ed_mod.paragraphs(docx.Document(io.BytesIO(blob)))
+
+
+def _paras(blob: bytes) -> list[ed_mod.Para]:
+    return _doc(blob)[1]
 
 
 def _texts(blob: bytes) -> list[str]:
@@ -71,9 +83,9 @@ def _count(old: str, paras: list[ed_mod.Para]) -> int:
 
 
 def _row(a: ed_mod.Para, b: ed_mod.Para, paras: list[ed_mod.Para]) -> tuple[dict[str, Any] | None, str]:
-    """One row turning paragraph ``a`` into ``b``, or (None, why it cannot)."""
+    """One row turning paragraph ``a`` into ``b``, or (None, the kind it cannot be)."""
     if a.block < 0:
-        return None, "a paragraph no block reads"
+        return None, "an empty paragraph given words"
     ta, tb = _TOKEN.findall(a.text), _TOKEN.findall(b.text)
     ops = [o for o in difflib.SequenceMatcher(a=ta, b=tb, autojunk=False).get_opcodes() if o[0] != "equal"]
     i1, i2, j1, j2 = ops[0][1], ops[-1][2], ops[0][3], ops[-1][4]
@@ -88,12 +100,50 @@ def _row(a: ed_mod.Para, b: ed_mod.Para, paras: list[ed_mod.Para]) -> tuple[dict
         if i2 < len(ta):
             i2, j2 = i2 + 1, j2 + 1
     if any(c in s for s in (old, new) for c in "\t\n\r"):
-        return None, "the change crosses a tab or a line break"
+        return None, "a change across a tab or a line break"
     return {"region": f"block:{a.block + 1}", "old": old, "new": new}, ""
 
 
+def _removed(pa: list[ed_mod.Para], i1: int, i2: int) -> tuple[list[dict[str, Any]], list[tuple[int, str]]]:
+    """Delete rows for prior paragraphs ``i1:i2``; each one that cannot be (its kind)."""
+    rows: list[dict[str, Any]] = []
+    cannot: list[tuple[int, str]] = []
+    whole = {}
+    for k in range(i1, i2):
+        whole.setdefault(pa[k].block, []).append(k)
+    for k in range(i1, i2):
+        x = pa[k]
+        if x.block < 0:
+            cannot.append((k, "an empty paragraph removed"))
+        elif len(whole[x.block]) != sum(1 for y in pa if y.block == x.block):
+            cannot.append((k, "part of a block removed (a table row or cell)"))
+        elif whole[x.block][0] == k:
+            rows.append({"op": "delete", "region": f"block:{x.block + 1}", "old": ed_mod.block_text(pa, x.block)})
+    return rows, cannot
+
+
+def _added(pa: list[ed_mod.Para], i1: int, texts: list[str]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Insert rows for ``texts`` added before prior paragraph ``i1``; each that cannot be (its kind)."""
+    prev = next((pa[k] for k in range(i1 - 1, -1, -1) if pa[k].block >= 0), None)
+    nxt = pa[i1] if i1 < len(pa) else None
+    rows: list[dict[str, Any]] = []
+    cannot: list[str] = []
+    for t in texts:
+        if not t.strip():
+            cannot.append("an empty paragraph added")
+        elif prev is None:
+            cannot.append("a paragraph added before the first block")
+        elif nxt is not None and nxt.block == prev.block:
+            cannot.append("a paragraph added inside a table")
+        elif any(c in t for c in "\t\n\r"):
+            cannot.append("an added paragraph holding a tab or a line break")
+        else:
+            rows.append({"op": "insert", "after": f"block:{prev.block + 1}", "new": t})
+    return rows, cannot
+
+
 def derive(prior: bytes, target: bytes) -> tuple[list[dict[str, Any]], list[str]]:
-    """(the rows prior -> target, what the rows cannot say)."""
+    """(the rows prior -> target, what the rows cannot say as "<where>: <kind>")."""
     pa, pb = _paras(prior), _paras(target)
     rows: list[dict[str, Any]] = []
     cannot: list[str] = []
@@ -108,16 +158,26 @@ def derive(prior: bytes, target: bytes) -> tuple[list[dict[str, Any]], list[str]
                 rows.append(r)
             else:
                 cannot.append(f"paragraph {i1 + k + 1}: {why}")
-        if (i2 - i1) - n:
-            cannot.append(f"{(i2 - i1) - n} paragraph(s) removed at {i1 + n + 1}: rows only change words")
-        if (j2 - j1) - n:
-            cannot.append(f"{(j2 - j1) - n} paragraph(s) added at {i1 + n + 1}: rows only change words")
+        gone, bad = _removed(pa, i1 + n, i2)
+        rows += gone
+        cannot += [f"paragraph {k + 1}: {why}" for k, why in bad]
+        new, bad2 = _added(pa, i2, [x.text for x in pb[j1 + n : j2]])
+        rows += new
+        cannot += [f"before paragraph {i2 + 1}: {why}" for why in bad2]
     return rows, cannot
+
+
+def by_kind(cannot: list[str]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for c in cannot:
+        k = c.split(": ", 1)[-1]
+        out[k] = out.get(k, 0) + 1
+    return out
 
 
 def _verdict(got: Any) -> dict[str, Any]:
     if isinstance(got, gate.Accepted):
-        return {"accepted": True, "report": got.report}
+        return {"accepted": True, "report": {k: v for k, v in got.report.items() if k != "reader"}}
     return {"accepted": False, "codes": got.codes, "reasons": [r.as_dict() for r in got.reasons]}
 
 
@@ -130,8 +190,12 @@ def _duplicate(prior: bytes) -> dict[str, Any] | None:
     return None
 
 
+def _touched(rows: list[dict[str, Any]]) -> set[str]:
+    return {r.get("region") or r.get("after") for r in rows}  # type: ignore[misc]
+
+
 def _neighbour_tamper(rows: list[dict[str, Any]]) -> Any:
-    touched = {r["region"] for r in rows}
+    touched = _touched(rows)
 
     def tamper(doc: Any) -> None:
         for x in ed_mod.paragraphs(doc)[1]:
@@ -150,13 +214,12 @@ def _values(text: str) -> list[str]:
 
 
 def transposition(prior: bytes, request: str, rows: list[dict[str, Any]]) -> tuple[dict[str, Any], str] | None:
-    """A row whose ``new`` carries a date or number taken from ANOTHER block of
-    the same document (in place of its own, or added when it states none), and
-    the value moved; None when the document states no value outside the rows'
-    blocks that the request does not state too."""
+    """A replace row whose ``new`` carries a date or number taken from ANOTHER
+    block of the same document (in place of its own, or added when it states
+    none), and the value moved; None when no such value exists."""
     paras = [x for x in _paras(prior) if x.block >= 0]
     asked = facts.Stated(asks_mod.own_text(request))
-    for r in rows:
+    for r in (r for r in rows if r.get("op", "replace") == "replace"):
         own = {x.text for x in paras if f"block:{x.block + 1}" == r["region"]}
         mine = set(_values(" ".join(own)))
         elsewhere = [
@@ -175,57 +238,132 @@ def transposition(prior: bytes, request: str, rows: list[dict[str, Any]]) -> tup
     return None
 
 
-def seeds(prior: bytes, request: str, rows: list[dict[str, Any]], sources: dict[str, str]) -> list[dict[str, Any]]:
-    """Each seeded wrong variant, the reason it must be refused for, and what the gate said."""
-    r0 = rows[0]
-    cases: list[tuple[str, str, Any]] = [
-        ("old_not_in_base", "old_not_found", lambda: gate.prove_rows(prior, [{**r0, "old": r0["old"] + " Zqxv"}])),
-        (
-            "new_fact_no_source",
-            "unsourced_fact",
-            lambda: gate.accept(prior, request, [{**r0, "new": r0["new"] + SEED_FACTS}], sources, coverage=False),
-        ),
-        (
-            "source_quote_not_in_file",
-            "source_quote_not_in_file",
-            lambda: gate.accept(
-                prior,
-                request,
-                [{**r0, "new": r0["new"] + SEED_FACTS, "source": {"file": SEED_FILE, "page": 1, "quote": SEED_QUOTE}}],
-                {**sources, SEED_FILE: "an unrelated ledger page with no such entry on it at all"},
-                coverage=False,
-            ),
-        ),
-    ]
-    touched = {r["region"] for r in rows}
-    spare = any(x.block >= 0 and f"block:{x.block + 1}" not in touched and x.text for x in _paras(prior))
-    if spare:  # a document whose every block the rows edit has no neighbour to change
-        tamper = _neighbour_tamper(rows)
-        cases.append(("neighbour_changed", "outside_edit", lambda: gate.prove_rows(prior, rows, after_apply=tamper)))
-    dup = _duplicate(prior)
-    if dup is not None:
-        cases.insert(1, ("old_twice", "old_not_unique", lambda: gate.prove_rows(prior, [dup])))
+def _refused_for(name: str, want: str, got: Any) -> dict[str, Any]:
+    v = _verdict(got)
+    hit = want in v.get("codes", [])
+    return {"case": name, "expect": want, "refused_for_it": hit, "ok": hit, **v}
+
+
+def _skipped(name: str, want: str, note: str) -> dict[str, Any]:
+    return {"case": name, "expect": want, "refused_for_it": None, "ok": None, "note": note}
+
+
+def _transposed(prior: bytes, request: str, rows: list[dict[str, Any]], sources: dict[str, str]) -> dict[str, Any]:
+    """The transposition: accepted, and its moved value in the report's ``values``."""
     moved = transposition(prior, request, rows)
-    out = []
-    for name, want, run in cases:
-        v = _verdict(run())
-        out.append({"case": name, "expect": want, "refused_for_it": want in v.get("codes", []), **v})
-    if moved is not None:  # refused for the moved value itself, never for another row's fact
-        row, value = moved
-        v = _verdict(gate.accept(prior, request, [row], sources, coverage=False))
-        hit = any(r["code"] == "unsourced_fact" and value in r["detail"] for r in v.get("reasons", []))
-        out.append({"case": "transposition", "expect": "unsourced_fact", "refused_for_it": hit, "moved": value, **v})
+    if moved is None:
+        return _skipped("transposition", "accepted_and_shown", "no date or number outside the edited blocks")
+    row, value = moved
+    got = gate.accept(prior, request, [row], sources, coverage=False)
+    v = _verdict(got)
+    out = {"case": "transposition", "expect": "accepted_and_shown", "moved": value, **v}
+    if isinstance(got, gate.Accepted):
+        shown = [x for x in got.report["values"] if x["new"] == value]
+        return {**out, "shown": shown, "ok": bool(shown), "refused_for_it": None}
+    other = [r for r in got.reasons if r.code in _FACT_CODES and value not in r.detail]
+    if other and all(r.code in _FACT_CODES for r in got.reasons):
+        return {**out, "ok": None, "refused_for_it": None, "note": "the row's other facts are unsourced"}
+    return {**out, "ok": False, "refused_for_it": None}
+
+
+def seeds(prior: bytes, request: str, rows: list[dict[str, Any]], sources: dict[str, str]) -> list[dict[str, Any]]:
+    """Each seeded variant, the outcome it must have, and what the gate said."""
+    r0 = next((r for r in rows if r.get("op", "replace") == "replace"), None)
+    out: list[dict[str, Any]] = []
+    if r0 is None:
+        for name, want in (
+            ("old_not_in_base", "old_not_found"),
+            ("new_fact_no_source", "unsourced_fact"),
+            ("source_quote_not_in_file", "source_quote_not_in_file"),
+        ):
+            out.append(_skipped(name, want, "no replace row to seed"))
     else:
-        note = "the document states no date or number outside the edited blocks"
-        out.append({"case": "transposition", "expect": "unsourced_fact", "refused_for_it": None, "note": note})
-    if dup is None:
         out.append(
-            {"case": "old_twice", "expect": "old_not_unique", "refused_for_it": None, "note": "no repeated word"}
+            _refused_for(
+                "old_not_in_base", "old_not_found", gate.prove_rows(prior, [{**r0, "old": r0["old"] + " Zqxv"}])
+            )
         )
-    if not spare:
-        note = "every block is edited: no neighbour to change"
-        out.append({"case": "neighbour_changed", "expect": "outside_edit", "refused_for_it": None, "note": note})
+        bad = {**r0, "new": r0["new"] + SEED_FACTS}
+        out.append(
+            _refused_for(
+                "new_fact_no_source", "unsourced_fact", gate.accept(prior, request, [bad], sources, coverage=False)
+            )
+        )
+        quoted = {**bad, "source": {"file": SEED_FILE, "page": 1, "quote": SEED_QUOTE}}
+        other = {**sources, SEED_FILE: "an unrelated ledger page with no such entry on it at all"}
+        got = gate.accept(prior, request, [quoted], other, coverage=False)
+        out.append(_refused_for("source_quote_not_in_file", "source_quote_not_in_file", got))
+    dup = _duplicate(prior)
+    if dup is None:
+        out.append(_skipped("old_twice", "old_not_unique", "no repeated word"))
+    else:
+        out.append(_refused_for("old_twice", "old_not_unique", gate.prove_rows(prior, [dup])))
+    touched = _touched(rows)
+    spare = any(x.block >= 0 and f"block:{x.block + 1}" not in touched and x.text for x in _paras(prior))
+    if spare:
+        got = gate.prove_rows(prior, rows, after_apply=_neighbour_tamper(rows))
+        out.append(_refused_for("neighbour_changed", "outside_edit", got))
+    else:
+        out.append(_skipped("neighbour_changed", "outside_edit", "every block is edited: no neighbour to change"))
+    out.append(_transposed(prior, request, rows, sources))
     return out
+
+
+def regions_seeded(prior: bytes) -> dict[str, Any]:
+    """The regions the readers find, and a delete of the first block of the
+    caption and of the signature block, each refused ``delete_protected``."""
+    import docx
+
+    doc = docx.Document(io.BytesIO(prior))
+    tops, paras = ed_mod.paragraphs(doc)
+    found = structure.regions(doc, tops)
+    out: dict[str, Any] = {"regions": found.report(), "regions_read": bool(found.of), "readers_failed": found.failed}
+    cases = []
+    for region in ("caption", "signature block"):
+        blocks = [b for b, n in sorted(found.of.items()) if n == region and tops[b].tag.endswith("}p")]
+        if not blocks:
+            cases.append(_skipped(f"delete_{region.split()[0]}", "delete_protected", f"no {region} read"))
+            continue
+        row = {"op": "delete", "region": f"block:{blocks[0] + 1}", "old": ed_mod.block_text(paras, blocks[0])}
+        got = gate.accept(prior, "", [row], {}, coverage=False)
+        cases.append(_refused_for(f"delete_{region.split()[0]}", "delete_protected", got))
+    out["seeded"] = cases
+    return out
+
+
+def nowhere(prior: bytes, rows: list[dict[str, Any]], request: str, sources: dict[str, str]) -> dict[str, Any] | None:
+    """New facts found nowhere (base, request's own text, sources), with typed
+    list labels read as facts and with them excluded; None when the rows do not place."""
+    o, why = gate._open(prior, rows)
+    if o is None or why:
+        return None
+    own = asks_mod.own_text(request)
+    corpus = facts.Corpus("\n".join(x.text for x in o.paras), own, sources)
+    raw = [(s.edit, gate._with(s, o.rows[s.edit].new), s.para.block) for s in o.spots]
+    raw += [(p.edit, o.rows[p.edit].new, p.block) for p in o.places if p.op == "insert"]
+    out: dict[str, Any] = {}
+    for name, todo in (("with_labels", raw), ("labels_excluded", gate._labelled(o.rows, o.spots, o.paras, o.places))):
+        left = []
+        for _i, text, block in todo:
+            for k, f in facts.new_in_block(text, ed_mod.block_text(o.paras, block)):
+                if corpus.where(k, f) is None:
+                    left.append(f"{k} {f!r}")
+        out[name] = {"facts": len(left), "detail": left[:40]}
+    return out
+
+
+def asks_check(request: str) -> dict[str, Any]:
+    """Each own-text line quoted as an ask: the quotes and the residue must
+    reassemble the own text, and every quote is found in it."""
+    own = asks_mod.own_lines(request)
+    quoted = [asks_mod.Ask(k, t) for k, t in enumerate(own, start=1)]
+    found = not asks_mod.coverage(quoted, "\n".join(own), [a.i for a in quoted], [])
+    return {
+        "own_lines": len(own),
+        "reassembles": asks_mod.reassembles(own, quoted),
+        "residue": len(asks_mod.residue(own, quoted)),
+        "quotes_found": found,
+    }
 
 
 def read_sources(folder: Path | None) -> tuple[dict[str, str], list[str]]:
@@ -252,24 +390,38 @@ def _differing(a: list[str], b: list[str]) -> int:
 def replay(prior: bytes, final: bytes, request: str, sources: dict[str, str]) -> dict[str, Any]:
     rows, cannot = derive(prior, final)
     rep: dict[str, Any] = {"mode": "final", "rows": len(rows), "not_expressible": cannot}
+    rep["not_expressible_by_kind"] = by_kind(cannot)
+    rep["asks"] = asks_check(request)
+    rep["regions"] = regions_seeded(prior)
     if not rows:
         rep["mechanics"] = {"accepted": False, "note": "no rows derived"}
         return rep
     mech = gate.prove_rows(prior, rows)
     rep["mechanics"] = _verdict(mech)
-    rep["text_equal_to_final"] = isinstance(mech, gate.Accepted) and _texts(mech.docx_bytes) == _texts(final)
+    done = isinstance(mech, gate.Accepted)
+    rep["text_equal_to_final"] = done and _texts(mech.docx_bytes) == _texts(final)
+    rep["text_equal_blanks_aside"] = done and [t for t in _texts(mech.docx_bytes) if t.strip()] == [
+        t for t in _texts(final) if t.strip()
+    ]
     full = gate.accept(prior, request, rows, sources, coverage=False)
     rep["full_gate"] = _verdict(full)
-    unsourced = [r.as_dict() for r in getattr(full, "reasons", []) if r.code in _FACT_CODES]
+    reasons = getattr(full, "reasons", [])
+    unsourced = [r.as_dict() for r in reasons if r.code in _FACT_CODES]
     rep["unsourced_facts_in_hand_final"] = {"rows": len(unsourced), "detail": unsourced}
+    protected = [r.as_dict() for r in reasons if r.code == "delete_protected"]
+    rep["protected_refusals"] = {"rows": len(protected), "detail": protected}
+    rep["nowhere_facts"] = nowhere(prior, rows, request, sources)
     rep["seeded"] = seeds(prior, request, rows, sources)
-    done = [s for s in rep["seeded"] if s["refused_for_it"] is not None]
+    run = [s for s in rep["seeded"] + rep["regions"]["seeded"] if s["ok"] is not None]
     rep["counts"] = {
-        "seeded": len(done),
-        "seeded_refused_for_reason": sum(1 for s in done if s["refused_for_it"]),
+        "seeded": len(run),
+        "seeded_as_expected": sum(1 for s in run if s["ok"]),
         "rows": len(rows),
+        "inserts": sum(1 for r in rows if r.get("op") == "insert"),
+        "deletes": sum(1 for r in rows if r.get("op") == "delete"),
         "not_expressible": len(cannot),
         "rows_with_unsourced_facts": len(unsourced),
+        "protected_refusals": len(protected),
     }
     return rep
 
@@ -304,7 +456,8 @@ def main(argv: list[str] | None = None) -> int:
         bad = False
     else:
         rep = replay(prior, final, request, sources)
-        bad = any(s["refused_for_it"] is False for s in rep.get("seeded", []))
+        seeded = rep.get("seeded", []) + rep["regions"]["seeded"]
+        bad = any(s["ok"] is False for s in seeded) or not rep["asks"]["reassembles"]
         bad = bad or (not rep["not_expressible"] and not rep["mechanics"].get("accepted"))
     rep["sources"] = {"read": sorted(sources), "skipped": skipped}
     json.dump(rep, sys.stdout, indent=1, default=str)

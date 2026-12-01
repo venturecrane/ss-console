@@ -55,31 +55,43 @@ def _texts(blob: bytes) -> list[str]:
     return [p.text for p in docx.Document(io.BytesIO(blob)).paragraphs]
 
 
-def _accept(rows: list[dict[str, Any]], request: str = REQUEST, sources: dict[str, str] | None = None) -> Any:
-    return gate.accept(BASE, request, rows, sources or {})
+ASKS = [
+    {"i": 1, "quote": 'Please change "routine" to "brief" in the second paragraph.'},
+    {"i": 2, "quote": "Also add a sentence saying the responding party will supplement."},
+]
+
+
+def _accept(
+    rows: list[dict[str, Any]], request: str = REQUEST, sources: dict[str, str] | None = None, asks: Any = None
+) -> Any:
+    return gate.accept(BASE, request, rows, sources or {}, asks=ASKS if asks is None else asks)
 
 
 ROW1 = {"ask": 1, "region": "block:2", "old": "routine", "new": "brief"}
 INS2 = {"ask": 2, "op": "insert", "after": "block:3", "new": "The responding party will supplement this response."}
 
 
-# ---- the asks -------------------------------------------------------------------------------
-def test_split_keeps_the_emails_own_asks_only() -> None:
-    assert asks.split(REQUEST) == [
+# ---- the asks ---------------------------------------------------------------------------
+def test_own_lines_keep_the_emails_lines_and_cut_the_history() -> None:
+    assert asks.own_lines(REQUEST) == [
+        "Hi Example,",
         'Please change "routine" to "brief" in the second paragraph.',
         "Also add a sentence saying the responding party will supplement.",
+        "Thanks,",
+        "Pat",
     ]
+    assert "remove everything" not in asks.own_text(REQUEST)
 
 
-def test_split_reads_list_lines_and_later_additions() -> None:
+def test_own_lines_drop_the_attributed_line_and_keep_the_later_email() -> None:
     text = (
         "Two things:\n- fix the date in No. 4\n- drop the last objection\n\n"
         "Added by pat@example.test at 10:00, in the same email thread:\nAnd bold the heading please."
     )
-    assert asks.split(text) == [
+    assert asks.own_lines(text) == [
         "Two things:",
-        "fix the date in No. 4",
-        "drop the last objection",
+        "- fix the date in No. 4",
+        "- drop the last objection",
         "And bold the heading please.",
     ]
 
@@ -127,7 +139,10 @@ def test_insert_copies_the_formatting_of_the_block_it_follows() -> None:
     new = d.paragraphs[2]
     assert new.text == INS2["new"] and new.style.name == "List Number"
     assert new.runs[0].font.size == Pt(13)
-    assert got.report["inserted"] == 1 and got.report["touched_blocks"] == ["block:2"]
+    assert got.report["inserted"] == [
+        {"after": 2, "first_words": "The responding party will supplement this response."}
+    ]
+    assert got.report["touched_blocks"] == ["block:2"]
 
 
 def test_insert_like_another_block_and_two_inserts_keep_row_order() -> None:
@@ -159,7 +174,10 @@ def test_delete_removes_exactly_its_block() -> None:
     got = _accept([ROW1, row])
     assert isinstance(got, gate.Accepted), got
     assert "The responding party reserves every objection stated above." not in _texts(got.docx_bytes)
-    assert len(_texts(got.docx_bytes)) == len(_texts(BASE)) - 1 and got.report["deleted"] == 1
+    assert len(_texts(got.docx_bytes)) == len(_texts(BASE)) - 1
+    assert got.report["deleted"] == [
+        {"block": 3, "first_words": "The responding party reserves every objection stated above."}
+    ]
 
 
 def test_a_table_block_is_never_deleted() -> None:
@@ -207,8 +225,10 @@ def test_a_section_break_paragraph_is_never_deleted() -> None:
     buf = io.BytesIO()
     d.save(buf)
     old = "The responding party reserves every objection stated above."
-    got = gate.accept(buf.getvalue(), REQUEST, [ROW1, {"ask": 2, "op": "delete", "region": "block:3", "old": old}], {})
-    assert isinstance(got, gate.Refused) and "block_holds_section" in got.codes, got
+    rows = [ROW1, {"ask": 2, "op": "delete", "region": "block:3", "old": old}]
+    got = gate.accept(buf.getvalue(), REQUEST, rows, {}, asks=ASKS)
+    assert isinstance(got, gate.Refused) and got.codes == ["delete_protected"], got
+    assert "ending a section" in got.reasons[0].detail
 
 
 def test_an_insert_whose_neighbour_also_changed_is_refused() -> None:
@@ -235,19 +255,24 @@ def test_a_name_elsewhere_in_the_document_needs_no_source() -> None:
     assert set(where.values()) == {"document"}
 
 
-def test_a_date_elsewhere_in_the_document_is_a_transposition_and_needs_a_quote() -> None:
-    """MUTATION: let ``facts.Corpus.where`` look values up in the document and
-    the date block 4 states moves into block 2 unchallenged."""
+def test_a_date_elsewhere_in_the_document_is_found_and_shown_in_values() -> None:
+    """v4: a value found elsewhere in the base is not refused (a good revision
+    copies values too, 21 of 22 real good finals); it is shown in ``values``
+    with where else it appears, for the reader. MUTATION: restore the v3
+    "values only from the request" branch in ``facts.Corpus.where`` and this
+    is refused ``unsourced_fact``."""
     row = {**ROW1, "new": "billed by Exampletown Clinic on March 3, 2024"}
     got = _accept([row, INS2])
-    assert isinstance(got, gate.Refused) and got.codes == ["unsourced_fact"], got
-    assert "March 3, 2024" in got.reasons[0].detail
+    assert isinstance(got, gate.Accepted), got
+    v = [x for x in got.report["values"] if x["new"] == "March 3, 2024"]
+    assert v and v[0]["block"] == 2 and v[0]["also"] == [4] and not v[0]["from_email"]
 
 
 def test_a_fact_only_in_the_request_needs_no_source() -> None:
     request = REQUEST.replace("Also add", "Also say the visit cost $412.50 and add")
     row = {**ROW1, "new": "brief and cost $412.50"}
-    got = gate.accept(BASE, request, [row, INS2], {})
+    asks_ = [ASKS[0], {"i": 2, "quote": "Also say the visit cost $412.50 and add a sentence"}]
+    got = gate.accept(BASE, request, [row, INS2], {}, asks=asks_)
     assert isinstance(got, gate.Accepted), got
     assert got.report["sourced_facts"][0]["facts"][0]["found_in"] == "request"
 

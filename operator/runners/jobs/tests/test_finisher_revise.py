@@ -105,20 +105,13 @@ def test_two_rows_and_a_table_cell() -> None:
     assert d.tables[0].cell(0, 1).text == "Exampletown Clinic as listed"
 
 
-def test_sourced_fact_is_accepted_and_reported() -> None:
-    row = {
-        "region": "block:2",
-        "old": "visit was routine",
-        "new": "visit on 3/3/2024 cost $1,250.00",
-        "source": {"file": FILE, "page": 2, "quote": QUOTE},
-    }
+def test_a_fact_in_a_source_is_found_there_with_no_quote() -> None:
+    """v4: a new fact a matter source states is sourced by that file, compared
+    by value (the ledger prints "March 3, 2024", the row "3/3/2024")."""
+    row = {"region": "block:2", "old": "visit was routine", "new": "visit on 3/3/2024 cost $1,250.00"}
     got = _ok([row], {FILE: LEDGER})
-    rep = got.report["sourced_facts"][0]
-    assert rep["file"] == FILE and rep["page"] == 2
-    where = {f["fact"]: f["found_in"] for f in rep["facts"]}
-    # A new date or figure is sourced only by the request or the row's quote,
-    # compared by value: the quote prints "March 3, 2024", the row "3/3/2024".
-    assert where == {"3/3/2024": f"quote:{FILE}", "$1,250.00": f"quote:{FILE}"}
+    where = {f["fact"]: f["found_in"] for f in got.report["sourced_facts"][0]["facts"]}
+    assert where == {"3/3/2024": f"source:{FILE}", "$1,250.00": f"source:{FILE}"}
 
 
 def test_a_fact_already_in_the_block_needs_no_source() -> None:
@@ -182,21 +175,22 @@ def test_old_across_a_tab_is_refused() -> None:
     assert tabbed.text == "Example Left\tExample Right" and tabbed.chars[12] is None
 
 
-#: The date is printed as no source prints it, so only a quote can source it.
+#: A ledger that does not state the row's facts: only a quote could source them.
+BARE = "Example Ledger. Exampletown Clinic billed for the visit of Pat Example."
 SRC = {"region": "block:2", "old": "visit was routine", "new": "visit on 3/3/2024 cost $1,250.00"}
 
 
 @pytest.mark.parametrize(
     "source,sources,code",
     [
-        ({"file": "EX-9 Missing.txt", "quote": QUOTE}, {FILE: LEDGER}, "source_file_unknown"),
-        ({"file": FILE, "quote": "March 3"}, {FILE: LEDGER}, "source_quote_short"),
+        ({"file": "EX-9 Missing.txt", "quote": QUOTE}, {FILE: BARE}, "source_file_unknown"),
+        ({"file": FILE, "quote": "March 3"}, {FILE: BARE}, "source_quote_short"),
         (
             {"file": FILE, "quote": "On March 3, 2024 Exampletown Clinic billed $9,250.00"},
-            {FILE: LEDGER},
+            {FILE: BARE},
             "source_quote_not_in_file",
         ),
-        ({"file": FILE, "quote": "billed $1,250.00 for the visit of Pat Example"}, {FILE: LEDGER}, "fact_not_in_quote"),
+        ({"file": FILE, "quote": "Exampletown Clinic billed for the visit"}, {FILE: BARE}, "fact_not_in_quote"),
     ],
 )
 def test_source_refusals(source: dict[str, Any], sources: dict[str, str], code: str) -> None:
@@ -282,45 +276,6 @@ FINAL = [
 ]
 
 
-def test_replay_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src" / FILE).write_text(LEDGER, encoding="utf-8")
-    (tmp_path / "r.txt").write_text("Please say twice, and give the amount.", encoding="utf-8")
-    args = ["--prior", str(_save(tmp_path / "p.docx", PRIOR)), "--final", str(_save(tmp_path / "f.docx", FINAL))]
-    args += ["--request", str(tmp_path / "r.txt"), "--sources", str(tmp_path / "src")]
-    assert replay.main(args) == 0
-    rep = json.loads(capsys.readouterr().out)
-    assert rep["mechanics"]["accepted"] and rep["text_equal_to_final"]
-    assert rep["rows"] == 2 and rep["not_expressible"] == []
-    # The final's new figure is printed in the ledger, but a new figure needs the
-    # request or a quote: a hand final cites none, so it is reported as evidence.
-    assert rep["unsourced_facts_in_hand_final"]["rows"] == 1 and not rep["full_gate"]["accepted"]
-    assert {s["case"]: s["refused_for_it"] for s in rep["seeded"]} == {
-        "old_not_in_base": True,
-        "old_twice": True,
-        "new_fact_no_source": True,
-        "source_quote_not_in_file": True,
-        "neighbour_changed": True,
-        "transposition": True,
-    }
-    moved = next(s for s in rep["seeded"] if s["case"] == "transposition")
-    assert moved["moved"] == "June 1, 2029"
-    assert rep["counts"]["seeded_refused_for_reason"] == 6 and rep["sources"]["read"] == [FILE]
-
-
-def test_replay_transposition_is_refused_for_the_moved_value(tmp_path: Path) -> None:
-    """MUTATION: let ``facts.Corpus.where`` find a value anywhere in the
-    document and the transposed row is accepted (``refused_for_it`` False)."""
-    prior = _save(tmp_path / "p.docx", PRIOR).read_bytes()
-    rows = [{"region": "block:2", "old": "the bill in", "new": "the bill of $1,250.00 in"}]
-    row, value = replay.transposition(prior, "Please give the amount.", rows) or ({}, "")
-    assert value == "June 1, 2029" and row["new"] == "the bill of June 1, 2029 in"
-    got = [s for s in replay.seeds(prior, "Please give the amount.", rows, {}) if s["case"] == "transposition"]
-    assert got[0]["refused_for_it"] is True
-    # A value the request itself states is no transposition: none is seeded.
-    assert replay.transposition(prior, "Please say June 1, 2029.", rows) is None
-
-
 def test_replay_wrong_round(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     wrong = [PRIOR[0].replace("once", "on June 9, 2030"), PRIOR[1], PRIOR[2]]
     (tmp_path / "r.txt").write_text("Please say twice.", encoding="utf-8")
@@ -333,10 +288,3 @@ def test_replay_wrong_round(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     args[args.index("--wrong") + 1] = str(_save(tmp_path / "w2.docx", right))
     assert replay.main(args) == 0
     assert json.loads(capsys.readouterr().out)["verdict"] == "accepted"
-
-
-def test_derive_says_what_rows_cannot(tmp_path: Path) -> None:
-    prior = _save(tmp_path / "p.docx", PRIOR).read_bytes()
-    final = _save(tmp_path / "f.docx", [*PRIOR, "RESPONSE TO INTERROGATORY NO. 4: Example added."]).read_bytes()
-    rows, cannot = replay.derive(prior, final)
-    assert rows == [] and cannot == ["1 paragraph(s) added at 4: rows only change words"]

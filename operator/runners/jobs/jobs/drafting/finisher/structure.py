@@ -14,11 +14,21 @@ say, so only 1 of 22 finals was reproduced. These two ops say it.
   nearest body paragraph at or before ``after`` that is not a heading (then
   the nearest after it).
 * ``delete``: block ``region`` removed whole. ``old`` must be the block's whole
-  text (spacing aside), so a wrong number deletes nothing; a block holding a
-  section break is refused (``block_holds_section``): its removal would change
-  the page layout of everything before it. A table, the caption and the
-  signature or attorney block are never deleted, and a block that states a
-  fact only when its ask names a removal (``protect``).
+  text (spacing aside), so a wrong number deletes nothing.
+
+PROTECTED BY STRUCTURE (``protect``, 2026-11-30 v4). A delete of a table, of a
+paragraph that ends a section (its removal changes the page layout of all
+before it), or of a block inside a region the existing readers return, and an
+insert landing between two blocks of one such region, is ``delete_protected``.
+The regions are read, never guessed: the caption (``frontpage._front``: the
+paragraphs before the caption table and the table, when a court line is among
+them), the last signature block (``briefpage._block``: "Dated:" through the
+name lines under "By:"), and the paper reader's caption, title, declaration,
+verification, service and index (``paper.read``). A document no reader reads
+has nothing protected but its tables and section breaks. The keyword rules
+this replaces ("Plaintiff" or "Case No." in the first 15 blocks, "Esq." or
+"Dated:" anywhere, a fact-stating block deleted only when its ask said
+"remove") refused real good finals on two review rounds.
 
 The proof is the same as for every row (``firmbase.xmlproof.prove_body``): an
 inserted element is one the edit made (``Edit.added``), a deleted one is counted
@@ -29,10 +39,9 @@ from __future__ import annotations
 
 import copy
 import re
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from typing import Any, Callable
 
-from .. import newfacts
 from . import edits as ed_mod
 from .edits import Edit, Para, Reason, Spot
 
@@ -45,17 +54,8 @@ _KEEP_PPR = {f"{_W}pStyle", f"{_W}spacing", f"{_W}ind", f"{_W}jc"}
 #: Run properties an inserted paragraph never copies from its template's first run.
 _DROP_RPR = {f"{_W}b", f"{_W}bCs", f"{_W}u"}
 _HEADING_STYLE = re.compile(r"(?i)^(?:heading|title|subtitle)")
-#: The blocks a delete row never removes: the caption, and the signature or attorney block.
-_CAPTION = re.compile(
-    r"(?i)\b(?:case\s+no|superior\s+court|district\s+court|court\s+of|plaintiffs?|defendants?|petitioners?|"
-    r"respondents?|cross-complainants?|v\.|vs\.)(?![a-z])"
-)
-_SIGNATURE = re.compile(
-    r"(?i)(?:\battorneys?\s+for\b|\bdated:|\brespectfully\s+submitted\b|/s/|\bstate\s+bar\s+no|\bbar\s+no\.|\besq\.)"
-)
-#: The caption is read in the document's first blocks only.
-CAPTION_BLOCKS = 15
-_DELETE_WORD = re.compile(r"(?i)\b(?:remove|delete|drop|strike|cut|omit|eliminate|take\s+out|get\s+rid\s+of)\b")
+#: A paper block id's body position: "p12", "t7.r0", "p3.x1".
+_BODY_AT = re.compile(r"^[pt](\d+)")
 
 
 @dataclass(frozen=True)
@@ -108,8 +108,6 @@ def locate(
             text = ed_mod.block_text(paras, block)
             if " ".join(e.old.split()) != " ".join(text.split()):
                 why.append(Reason("delete_text_mismatch", i, f"{e.old[:80]!r} is not the whole text of {e.region}"))
-            elif tops[block].find(f".//{_W}sectPr") is not None:
-                why.append(Reason("block_holds_section", i, f"{e.region} carries a section break"))
             else:
                 places.append(Place(i, "delete", block))
             continue
@@ -162,43 +160,136 @@ def new_paragraph(template: Any, text: str) -> Any:
     return p
 
 
-def _states_facts(text: str) -> bool:
-    f = newfacts.read(text)
-    return bool(f.dates or f.month_days or f.money or f.numbers or f.names)
+# ---- the protected regions, as the existing readers read them -------------------------------
+def _caption(doc: Any) -> dict[str, list[Any]]:
+    """The caption: the paragraphs before the caption table and the table, as
+    ``frontpage._front`` reads them, only when a court line is among them (the
+    reader's own test before it treats the table as the caption)."""
+    from .. import frontpage
+
+    paras, table = frontpage._front(doc)
+    if table is None or not any(p.text.strip() and frontpage._COURT.search(p.text) for p in paras):
+        return {}
+    return {"caption": [p._p for p in paras] + [table]}
 
 
-def protect(
-    edits: list[Edit], places: list[Place], tops: list[Any], paras: list[Para], asks: list[str]
-) -> list[Reason]:
-    """A delete never removes a table, the caption or the signature or
-    attorney block (``delete_protected``), and removes a block that states a
-    fact (a date, amount, number or name) only when the words of the ask it
-    serves name a deletion ("remove", "delete", "strike", ...):
-    ``delete_states_facts``."""
-    why: list[Reason] = []
-    for pl in (p for p in places if p.op == "delete"):
-        text = ed_mod.block_text(paras, pl.block)
-        what = None
-        if not _is_p(tops[pl.block]):
-            what = "a table"
-        elif pl.block < CAPTION_BLOCKS and _CAPTION.search(text):
-            what = "the caption"
-        elif _SIGNATURE.search(text):
-            what = "the signature or attorney block"
-        if what is not None:
-            why.append(Reason("delete_protected", pl.edit, f"block {pl.block + 1} is {what}; it is never deleted"))
+def _signature(doc: Any) -> dict[str, list[Any]]:
+    """The last signature block as ``briefpage._block`` reads it: from its
+    "Dated:" line (or the "By:" line holding it) through the name lines."""
+    from .. import briefpage
+
+    got = briefpage._block(doc)
+    if got is None:
+        return {}
+    paras, dated, by = got
+    start = by if dated < 0 else dated
+    end = by + len(briefpage._name_lines(paras, by))
+    return {"signature block": [p._p for p in paras[start : end + 1]]}
+
+
+#: The paper reader's regions a delete or insert never touches.
+PAPER_REGIONS = ("caption", "title", "verification", "service", "index")
+
+
+def _paper(doc: Any) -> dict[str, list[Any]]:
+    """The paper reader's protected regions (``paper.read``), by body element;
+    nothing when it does not read the document."""
+    from ..paper import blocks as pblocks, read as pread
+    from ..paper.model import Paper
+
+    got = pread.read(pblocks.from_document(doc))
+    if not isinstance(got, Paper):
+        return {}
+    at = dict(enumerate(doc.element.body.iterchildren()))
+    ids = {name: list(getattr(got, name).ids) for name in PAPER_REGIONS}
+    ids["declaration"] = list(got.declaration.ids) if got.declaration is not None else []
+    out: dict[str, list[Any]] = {}
+    for name, bids in ids.items():
+        m = [_BODY_AT.match(b) for b in bids]
+        els = [at[int(x.group(1))] for x in m if x is not None and int(x.group(1)) in at]
+        if els:
+            out[name] = els
+    return out
+
+
+#: (name, reader) for every region reader; a reader that raises reads nothing, and is named.
+READERS: tuple[tuple[str, Callable[[Any], dict[str, list[Any]]]], ...] = (
+    ("caption", _caption),
+    ("signature", _signature),
+    ("paper", _paper),
+)
+
+
+@dataclass
+class Regions:
+    """Each block (0-based) a reader put in a protected region, and its name;
+    the readers that raised."""
+
+    of: dict[int, str] = field(default_factory=dict)
+    failed: list[str] = field(default_factory=list)
+
+    def report(self) -> dict[str, list[int]]:
+        out: dict[str, list[int]] = {}
+        for b, name in sorted(self.of.items()):
+            out.setdefault(name, []).append(b + 1)
+        return out
+
+
+def regions(doc: Any, tops: list[Any]) -> Regions:
+    """The protected regions the existing readers return. A block no reader
+    places is protected by nothing: there is no guess."""
+    where = {el: i for i, el in enumerate(tops)}
+    found = Regions()
+    for name, read in READERS:
+        try:
+            got = read(doc)
+        except Exception:  # noqa: BLE001 - a reader that cannot read protects nothing, and is named
+            found.failed.append(name)
             continue
-        n = edits[pl.edit].ask
-        asked = asks[n - 1] if n is not None and 0 < n <= len(asks) else ""
-        if _states_facts(text) and not _DELETE_WORD.search(asked):
-            detail = f"block {pl.block + 1} states facts and its ask does not ask for a removal"
-            why.append(Reason("delete_states_facts", pl.edit, detail))
+        for region, els in got.items():
+            for el in els:
+                if el in where:
+                    found.of.setdefault(where[el], region)
+    return found
+
+
+def protect(places: list[Place], tops: list[Any], found: Regions) -> list[Reason]:
+    """``delete_protected``: a delete of a table, of a paragraph ending a
+    section or of a block in a protected region; an insert between two blocks
+    of one region."""
+    why: list[Reason] = []
+    for pl in places:
+        if pl.op == "delete":
+            what = None
+            if not _is_p(tops[pl.block]):
+                what = "a table"
+            elif tops[pl.block].find(f".//{_W}sectPr") is not None:
+                what = "a paragraph ending a section"
+            elif pl.block in found.of:
+                what = f"in the {found.of[pl.block]}"
+            if what is not None:
+                why.append(Reason("delete_protected", pl.edit, f"block {pl.block + 1} is {what}; it is never deleted"))
+            continue
+        here = found.of.get(pl.block)
+        if here is not None and found.of.get(pl.block + 1) == here:
+            detail = f"an insert after block {pl.block + 1} lands inside the {here}"
+            why.append(Reason("delete_protected", pl.edit, detail))
     return why
 
 
-def first_words(places: list[Place], paras: list[Para], n: int = 8) -> list[str]:
-    """Each deleted block's first words, for the attorney notes."""
-    return [" ".join(ed_mod.block_text(paras, p.block).split()[:n]) for p in places if p.op == "delete"]
+def first_words(places: list[Place], paras: list[Para], edits: list[Edit], n: int = 8) -> dict[str, list[Any]]:
+    """Each inserted paragraph's and each deleted block's first words, for the notes."""
+    ins = [
+        {"after": p.block + 1, "first_words": " ".join(edits[p.edit].new.split()[:n])}
+        for p in sorted(places, key=lambda p: p.edit)
+        if p.op == "insert"
+    ]
+    dels = [
+        {"block": p.block + 1, "first_words": " ".join(ed_mod.block_text(paras, p.block).split()[:n])}
+        for p in places
+        if p.op == "delete"
+    ]
+    return {"inserted": ins, "deleted": dels}
 
 
 def apply(ed: Any, edits: list[Edit], places: list[Place], tops: list[Any]) -> None:
@@ -223,17 +314,33 @@ def expected(paras: list[Para], edits: list[Edit], spots: list[Spot], places: li
         adds.setdefault(pl.block, []).append(edits[pl.edit].new)
     out: list[str] = []
     for k, x in enumerate(paras):
-        if x.block in gone:
-            pass
-        else:
-            t = x.text
-            for s in sorted((s for s in spots if s.para is x), key=lambda s: -s.start):
-                t = t[: s.start] + edits[s.edit].new + t[s.end :]
-            out.append(t)
+        if x.block not in gone:
+            out.append(after_text(x, edits, spots))
         nxt = paras[k + 1].block if k + 1 < len(paras) else None
         if x.block >= 0 and nxt != x.block:  # the last paragraph of its block
             out += adds.get(x.block, [])
     return out
 
 
-__all__ = ["Place", "apply", "expected", "first_words", "locate", "new_paragraph", "protect"]
+def after_text(x: Para, edits: list[Edit], spots: list[Spot]) -> str:
+    """Paragraph ``x``'s text with every replace row on it made."""
+    t = x.text
+    for s in sorted((s for s in spots if s.para is x), key=lambda s: -s.start):
+        t = t[: s.start] + edits[s.edit].new + t[s.end :]
+    return t
+
+
+__all__ = [
+    "PAPER_REGIONS",
+    "READERS",
+    "Place",
+    "Regions",
+    "after_text",
+    "apply",
+    "expected",
+    "first_words",
+    "locate",
+    "new_paragraph",
+    "protect",
+    "regions",
+]

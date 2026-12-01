@@ -1,23 +1,29 @@
-"""The request's asks, read by code, and the check that every one is answered.
+"""The request's asks, as the finisher quotes them, and the check that every
+one is answered.
 
 WHY (2026-11-30). The redo census of the drafting lane's later rounds found the
 top real failure was an ask the earlier round missed (9 of 20), and never a
-wrong fact (0). So the finisher's edits must answer the request ask by ask:
-each row names the ask it serves (``ask``, numbered from 1 as :func:`split`
-numbers them), and an ask the session decides needs no change is declared, with
-its reason, as ``{"ask": N, "none": "<why>"}`` among the rows. An ask with
-neither is refused (``ask_uncovered``); the declared ones are listed in the
-attorney notes.
+wrong fact (0). So the finisher's edits answer the request ask by ask.
 
-THE SPLIT ($0, no model). The revise lane reads instructions with a model
-(``revise/instructions.py``, ``revise/checklist.py``); the finisher's split is
-code, so the asks the agent cites are the same every time it asks. The email
-as the job carries it: quoted history cut first (``strip_history``), then the
-signature (only when what follows a closing reads as one), salutation lines
-and whole-sentence thanks dropped, then one ask per sentence or list line. A
-request past ``MAX_ASKS`` is refused (``asks_too_many``), never truncated. It over-splits rather
-than under-splits on purpose: a sentence that asks nothing costs one
-declaration, and a missed ask is what this check exists to catch.
+THE CONTRACT (v4). Code no longer splits the email into sentences: two review
+rounds of splitting rules broke real requests ("Cal. Civ. Proc. Code
+§ 2030.300" cut at its periods, a "P.S." under the signature dropped). The
+session submits its asks alongside its rows:
+``asks: [{"i": 1, "quote": "<verbatim from the email's own lines>"}]``.
+
+* a quote must be in the email's own text (quoted history cut,
+  :func:`strip_history`), compared as ``revise.checklist`` compares a quote:
+  words only, so curly and straight quotes, dashes and spacing do not matter
+  (``ask_not_in_email``);
+* every row names a submitted ask (``ask_missing`` / ``ask_unknown``), and an
+  ask the session decides needs no change is declared, with its reason, as
+  ``{"ask": N, "none": "<why>"}`` among the rows; an ask with neither is
+  ``ask_uncovered``;
+* the RESIDUE (:func:`residue`) is every run of the own text's words that no
+  quote covers. Code cannot tell a greeting from an instruction, so it does
+  not try: the residue goes to the hold-only reader (``reader.py``), which may
+  only refuse, and the report lists every own-text line with what answered it
+  (:func:`lines`).
 """
 
 from __future__ import annotations
@@ -26,6 +32,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from ..revise.checklist import _words
 from .edits import Reason
 
 #: Where the quoted history of a reply starts: nothing below it is this email's
@@ -37,32 +44,13 @@ _HISTORY = re.compile(
 #: "On <date>, <name>" whose "wrote:" wraps onto the next line.
 _ON = re.compile(r"^\s*on\s.{3,200}$", re.I)
 _WROTE = re.compile(r"^.{0,200}\bwrote:\s*$", re.I)
-#: A line that may close the email: what follows is cut only when it looks
-#: like a signature block (``_signature``); the line itself asks nothing.
-_CLOSING = re.compile(
-    r"^\s*(?:--\s*|thanks|thank you|thanks so much|many thanks|best|best regards|regards|sincerely|cheers)[\s,.!]*$",
-    re.I,
-)
-_GREETING_WORD = re.compile(r"^\s*(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))\b", re.I)
-#: A sentence that only thanks or greets, WHOLE, asks nothing ("Thanks for
-#: this, please change ..." is an ask).
-_COURTESY = re.compile(
-    r"^\s*(?:thanks|thank you|thx|much appreciated|appreciate it|hope you(?:'re| are) well|have a good \w+)"
-    r"(?:\s+(?:so much|again|in advance|very much|for (?:this|that|your help|everything)))?[\s,.!]*$",
-    re.I,
-)
-_BULLET = re.compile(r"^\s*(?:[-*•]|\(?\d{1,3}[.)])\s+")
-#: A sentence ends at . ! or ? before a capital or a quote, never after an
-#: abbreviation a request uses mid-sentence ("No. 4", "Dr. Example", "e.g.").
-_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[\"'(\[A-Z])")
-_ABBREV = re.compile(r"(?i)(?:\b(?:nos?|dr|mr|mrs|ms|v|vs|st|inc|co|corp|jr|sr|e\.g|i\.e|cf|ex|p|pp)\.)$")
-#: The attributed line ``request_additions.attributed`` puts above a later email's words.
+#: The attributed line ``request_additions.attributed`` puts above a later
+#: email's words: ours, not the attorney's, so never part of the own text.
 _ADDED = re.compile(r"^\s*Added by .{1,200} in the same email thread:\s*$")
-MIN_WORDS = 2
+_WORD = re.compile(r"\w+")
 MAX_ASKS = 60
+MAX_QUOTE = 2_000
 MAX_NONE = 500
-#: A signature block: a few short lines, none a sentence that asks.
-_SIG_LINES, _SIG_WORDS = 8, 8
 
 
 def strip_history(text: str) -> list[str]:
@@ -87,88 +75,41 @@ def strip_history(text: str) -> list[str]:
     return out
 
 
-def _is_salutation(line: str) -> bool:
-    s = line.strip()
-    return bool(_GREETING_WORD.match(s)) and s.endswith((",", ":")) and len(s.split()) <= 4
-
-
-def _signature(rest: list[str]) -> bool:
-    """The lines after a closing read as a signature block: at most a few
-    short lines, none a sentence (a line of more than three words ending in
-    . ! or ?)."""
-    body = [x.strip() for x in rest if x.strip()]
-    if len(body) > _SIG_LINES:
-        return False
-    for x in body:
-        n = len(x.split())
-        if n > _SIG_WORDS or (x.endswith(("?", "!")) or (x.endswith(".") and n > 3)):
-            return False
-    return True
-
-
-def _own_lines(text: str) -> list[str]:
-    """The email's own lines: quoted history cut first, then each email's
-    signature (a closing line followed by what reads as a signature block)
-    and every salutation and closing line dropped."""
-    lines = strip_history(text)
-    out: list[str] = []
-    skipping = False
-    for i, line in enumerate(lines):
-        if _ADDED.match(line):
-            skipping = False
-            continue
-        if skipping or _is_salutation(line):
-            continue
-        if _CLOSING.match(line):
-            nxt = next((k for k in range(i + 1, len(lines)) if _ADDED.match(lines[k])), len(lines))
-            skipping = _signature(lines[i + 1 : nxt])
-            continue
-        out.append(line)
-    return out
+def own_lines(request_text: str) -> list[str]:
+    """The email's own lines that hold a word, in order: history cut, the
+    attributed lines dropped, nothing else (a signature, a P.S., a greeting
+    all stay; the reader judges what asks)."""
+    return [x.strip() for x in strip_history(request_text) if not _ADDED.match(x) and _WORD.search(x)]
 
 
 def own_text(request_text: str) -> str:
-    """The request's own words, quoted history and signature cut: what a new
-    date, figure or number in an edit may be sourced from (``facts.py``)."""
-    return "\n".join(_own_lines(request_text))
+    """The request's own words, quoted history cut: where a new fact may be
+    found (``facts.py``)."""
+    return "\n".join(own_lines(request_text))
 
 
-def _sentences(text: str) -> list[str]:
-    out: list[str] = []
-    at = 0
-    for m in _SENTENCE.finditer(text):
-        if _ABBREV.search(text[at : m.start()]):
-            continue
-        out.append(text[at : m.start()])
-        at = m.end()
-    return [*out, text[at:]]
+def listed_lines(request_text: str) -> list[dict[str, Any]]:
+    """The own lines as the inputs verb hands them to the session, numbered
+    from 1: each is a quote the session may submit as an ask as it is."""
+    return [{"i": k, "text": t} for k, t in enumerate(own_lines(request_text), start=1)]
 
 
+#: Deprecated: the inputs verb's old name. It now returns the own lines, never sentences.
 def split(request_text: str) -> list[str]:
-    """The asks, in order, each the attorney's own words. Numbered from 1."""
-    asks: list[str] = []
-    para: list[str] = []
+    return own_lines(request_text)
 
-    def flush() -> None:
-        if para:
-            for s in _sentences(" ".join(para)):
-                s = " ".join(s.split())
-                if len(re.findall(r"\w+", s)) >= MIN_WORDS and not _COURTESY.match(s):
-                    asks.append(s)
-            para.clear()
 
-    for line in _own_lines(request_text):
-        if not line.strip():
-            flush()
-            continue
-        if _BULLET.match(line):
-            flush()
-            para.append(_BULLET.sub("", line, count=1))
-            flush()
-            continue
-        para.append(line.strip())
-    flush()
-    return asks
+def listed(asks: list[str]) -> list[dict[str, Any]]:
+    """Deprecated: the old inputs shape over :func:`split`."""
+    return [{"i": k, "text": t} for k, t in enumerate(asks, start=1)]
+
+
+@dataclass(frozen=True)
+class Ask:
+    """One ask the session submitted: its number and the attorney's words."""
+
+    i: int
+    quote: str
 
 
 @dataclass(frozen=True)
@@ -177,6 +118,30 @@ class NoChange:
 
     ask: int
     why: str
+
+
+def _index(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 1
+
+
+def take_asks(raw: Any) -> tuple[list[Ask], list[Reason]]:
+    """The submitted asks, or ``asks_malformed`` / ``asks_too_many``."""
+    bad = lambda d: ([], [Reason("asks_malformed", None, d)])  # noqa: E731
+    if not isinstance(raw, list) or not raw:
+        return bad('asks are a non-empty list of {"i": N, "quote": "<the email\'s words>"}')
+    if len(raw) > MAX_ASKS:
+        return [], [Reason("asks_too_many", None, f"{len(raw)} asks; at most {MAX_ASKS} are finished")]
+    out: list[Ask] = []
+    for k, a in enumerate(raw):
+        if not isinstance(a, dict) or set(a) != {"i", "quote"} or not _index(a.get("i")):
+            return bad(f'ask {k + 1} is exactly {{"i": N, "quote": "..."}}')
+        q = a["quote"]
+        if not isinstance(q, str) or not _WORD.search(q) or len(q) > MAX_QUOTE:
+            return bad(f"ask {a['i']}'s quote is the email's words, at most {MAX_QUOTE} characters")
+        out.append(Ask(a["i"], q))
+    if len({a.i for a in out}) != len(out):
+        return bad("two asks share a number")
+    return out, []
 
 
 def take_declarations(rows: Any) -> tuple[Any, list[NoChange], list[Reason]]:
@@ -201,43 +166,129 @@ def take_declarations(rows: Any) -> tuple[Any, list[NoChange], list[Reason]]:
     return edits, decl, why
 
 
-def _index(v: Any) -> bool:
-    return isinstance(v, int) and not isinstance(v, bool) and v >= 1
+def _quoted(quote: str, own: str) -> bool:
+    q = _words(quote)
+    return bool(q) and f" {q} " in f" {_words(own)} "
 
 
-def coverage(asks: list[str], served: list[int | None], declared: list[NoChange]) -> list[Reason]:
-    """Every ask answered once: by at least one row, or by one declaration;
-    every row names the ask it serves (``ask_missing``); a request of more
-    than ``MAX_ASKS`` asks is refused whole (``asks_too_many``), never cut."""
-    n = len(asks)
-    if n > MAX_ASKS:
-        return [Reason("asks_too_many", None, f"the request reads as {n} asks; at most {MAX_ASKS} are finished")]
-    why: list[Reason] = []
+def coverage(asks: list[Ask], own: str, served: list[int | None], declared: list[NoChange]) -> list[Reason]:
+    """Every quote in the email's own text; every row and declaration naming a
+    submitted ask; every ask answered by a row or by one declaration."""
+    ids = {a.i for a in asks}
+    why = [
+        Reason("ask_not_in_email", None, f"ask {a.i}'s quote is not in the email's own lines: {a.quote[:120]!r}")
+        for a in asks
+        if not _quoted(a.quote, own)
+    ]
     for i, a in enumerate(served):
         if a is None:
             why.append(Reason("ask_missing", i, "every row names the ask it serves"))
-        elif a > n:
-            why.append(Reason("ask_unknown", i, f"ask {a} is not one of the request's {n} asks"))
+        elif a not in ids:
+            why.append(Reason("ask_unknown", i, f"ask {a} is not one of the submitted asks"))
     seen: set[int] = set()
     for d in declared:
-        if d.ask > n:
-            why.append(Reason("ask_unknown", None, f"ask {d.ask} is not one of the request's {n} asks"))
+        if d.ask not in ids:
+            why.append(Reason("ask_unknown", None, f"ask {d.ask} is not one of the submitted asks"))
         elif d.ask in seen:
             why.append(Reason("ask_conflict", None, f"ask {d.ask} is declared twice"))
         elif d.ask in served:
             why.append(Reason("ask_conflict", None, f"ask {d.ask} has edits and is also declared as needing none"))
         seen.add(d.ask)
-    if declared and not any(a is not None and a not in seen for a in served):
+    if not any(a is not None and a in ids and a not in seen for a in served):
         why.append(Reason("nothing_to_file", None, "no row serves an ask that is not declared as needing none"))
-    for k, text in enumerate(asks, start=1):
-        if k not in served and k not in seen:
-            why.append(Reason("ask_uncovered", None, f"ask {k} has no edit and no declaration: {text[:160]!r}"))
+    for a in asks:
+        if a.i not in served and a.i not in seen:
+            why.append(Reason("ask_uncovered", None, f"ask {a.i} has no edit and no declaration: {a.quote[:160]!r}"))
     return why
 
 
-def listed(asks: list[str]) -> list[dict[str, Any]]:
-    """The asks as the inputs verb hands them to the session."""
-    return [{"i": k, "text": t} for k, t in enumerate(asks, start=1)]
+# ---- the residue and the lines --------------------------------------------------------------
+def _tokens(lines: list[str]) -> list[tuple[int, int, int, str]]:
+    """(line, start, end, lowercased word) for every word of the own lines."""
+    return [(n, m.start(), m.end(), m.group(0).lower()) for n, x in enumerate(lines) for m in _WORD.finditer(x)]
 
 
-__all__ = ["NoChange", "coverage", "listed", "own_text", "split", "strip_history", "take_declarations"]
+def _cover(lines: list[str], asks: list[Ask]) -> list[set[int]]:
+    """Per word of the own lines, the asks whose quote covers it (every
+    occurrence of the quote's words, in order)."""
+    toks = _tokens(lines)
+    words = [t[3] for t in toks]
+    by: list[set[int]] = [set() for _ in toks]
+    for a in asks:
+        q = [w.lower() for w in _WORD.findall(a.quote)]
+        if not q:
+            continue
+        for s in range(len(words) - len(q) + 1):
+            if words[s : s + len(q)] == q:
+                for k in range(s, s + len(q)):
+                    by[k].add(a.i)
+    return by
+
+
+def residue(lines: list[str], asks: list[Ask]) -> list[dict[str, Any]]:
+    """Every run of own-text words no quote covers: {"line": n (1-based), "text"}."""
+    toks, by = _tokens(lines), _cover(lines, asks)
+    out: list[dict[str, Any]] = []
+    run: list[int] = []
+
+    def flush() -> None:
+        if run:
+            n = toks[run[0]][0]
+            out.append({"line": n + 1, "text": lines[n][toks[run[0]][1] : toks[run[-1]][2]]})
+            run.clear()
+
+    for k, t in enumerate(toks):
+        if by[k] and run:
+            flush()
+        if not by[k]:
+            if run and toks[run[-1]][0] != t[0]:
+                flush()
+            run.append(k)
+    flush()
+    return out
+
+
+def reassembles(lines: list[str], asks: list[Ask]) -> bool:
+    """Every own-text word is covered by a quote or in the residue, once."""
+    by = _cover(lines, asks)
+    covered = sum(1 for b in by if b)
+    left = sum(len(_WORD.findall(r["text"])) for r in residue(lines, asks))
+    return covered + left == len(by)
+
+
+def lines(
+    own: list[str], asks: list[Ask], blocks_by_ask: dict[int, list[int]], declared: list[NoChange]
+) -> list[dict[str, Any]]:
+    """Each own-text line, in order, with what answered it: ``edited`` (the
+    blocks the rows of its asks touched), ``none`` (its asks were declared,
+    and why) or ``not_asked`` (no quote covers a word of it)."""
+    toks, by = _tokens(own), _cover(own, asks)
+    why = {d.ask: d.why for d in declared}
+    out: list[dict[str, Any]] = []
+    for n, text in enumerate(own):
+        hit = set().union(*[by[k] for k, t in enumerate(toks) if t[0] == n] or [set()])
+        edited = sorted({b for a in hit for b in blocks_by_ask.get(a, [])})
+        nones = [why[a] for a in sorted(hit) if a in why]
+        status = "edited" if edited else ("none" if nones else "not_asked")
+        out.append(
+            {"i": n + 1, "text": text, "status": status, "blocks": edited, "none": "; ".join(nones) if nones else None}
+        )
+    return out
+
+
+__all__ = [
+    "Ask",
+    "NoChange",
+    "coverage",
+    "lines",
+    "listed",
+    "listed_lines",
+    "own_lines",
+    "own_text",
+    "reassembles",
+    "residue",
+    "split",
+    "strip_history",
+    "take_asks",
+    "take_declarations",
+]

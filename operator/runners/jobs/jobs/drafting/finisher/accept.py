@@ -6,25 +6,27 @@ refused with named reasons. Code decides; the model only proposed.
 * the row's shape (``edit_malformed``) or place (``region_unknown``,
   ``old_not_found``, ``old_not_unique``, ``old_outside_region``,
   ``edits_overlap``): ``edits.locate``; an insert's or a delete's
-  (``delete_text_mismatch``, ``block_holds_section``,
-  ``template_not_paragraph``): ``structure.locate``;
-* an ask of the request no row serves and no ``{"ask": N, "none": ...}``
-  declares (``ask_uncovered``), an ask number the request does not have
-  (``ask_unknown``), an ask both edited and declared or declared twice
-  (``ask_conflict``), a row naming no ask (``ask_missing``), a request of more
-  asks than are finished (``asks_too_many``), no row serving an undeclared ask
-  (``nothing_to_file``), or a declaration on a job with no attorney notes to
-  show it (``none_without_notes``): ``asks.py``;
-* a delete of a table, the caption or the signature block
-  (``delete_protected``), or of a block stating a fact its ask does not ask to
-  remove (``delete_states_facts``): ``structure.protect``;
-* a new date, figure or number not in the request's own lines, or a new name
-  or quotation found nowhere in the base document, the request or a source
-  file, when the row cites no source
-  (``unsourced_fact``), cites a file not supplied (``source_file_unknown``), a
-  quote too short to place (``source_quote_short``) or not word for word in
-  that file (``source_quote_not_in_file``), or a quote that does not carry the
-  fact (``fact_not_in_quote``): ``facts.py``;
+  (``delete_text_mismatch``, ``template_not_paragraph``): ``structure.locate``;
+* the submitted asks (``asks_missing``, ``asks_malformed``,
+  ``asks_too_many``), a quote not in the email's own lines
+  (``ask_not_in_email``), an ask no row serves and no ``{"ask": N, "none":
+  ...}`` declares (``ask_uncovered``), a row or declaration naming no
+  submitted ask (``ask_missing``, ``ask_unknown``), an ask both edited and
+  declared or declared twice (``ask_conflict``), no row serving an undeclared
+  ask (``nothing_to_file``), or a declaration on a job with no attorney notes
+  to show it (``none_without_notes``): ``asks.py``;
+* a delete of a table, of a paragraph ending a section, or of a block in a
+  region a reader returns (caption, signature block, title, declaration,
+  verification, service, index), or an insert inside one
+  (``delete_protected``): ``structure.protect``;
+* a new date, figure, number, name or quotation found nowhere in the base
+  document, the request's own text or a source file, when the row cites no
+  source (``unsourced_fact``), cites a file not supplied
+  (``source_file_unknown``), a quote too short to place
+  (``source_quote_short``) or not word for word in that file
+  (``source_quote_not_in_file``), or a quote that does not carry the fact
+  (``fact_not_in_quote``): ``facts.py``; a typed list label continuing its
+  neighbours' sequence is not a fact;
 * any change beyond the text of the runs the rows edit (``outside_edit``): the
   edit is made in the filed runs themselves (the first run of ``old`` takes the
   new words, so they wear its formatting; the runs after it give up theirs; no
@@ -33,6 +35,11 @@ refused with named reasons. Code decides; the model only proposed.
 * a saved file that does not read back as the base with the rows' words
   replaced, the inserted paragraphs in and the deleted blocks out
   (``text_mismatch``).
+
+What code cannot judge it makes visible: the report's ``lines`` (each own
+line of the email and what answered it), ``values`` (every changed value, old
+to new, and where else it appears) and ``reader`` (the input of the hold-only
+model check, ``reader.py``, which can only refuse).
 
 Which blocks a request may touch is the model's choice and is not judged here:
 the report lists every block touched, for whoever reads it.
@@ -76,6 +83,36 @@ def _with(spot: Spot, new: str) -> str:
     return t[: spot.start] + new + t[spot.end :]
 
 
+def _near(paras: list[ed_mod.Para], k: int, edits: list[Edit], spots: list[Spot]) -> list[str]:
+    """The nearest worded paragraphs before and after ``paras[k]``, as filed and as edited."""
+    out: list[str] = []
+    for rng in (range(k - 1, -1, -1), range(k + 1, len(paras))):
+        j = next((j for j in rng if paras[j].text.strip()), None)
+        if j is not None:
+            out += [paras[j].text, structure.after_text(paras[j], edits, spots)]
+    return out
+
+
+def _labelled(
+    edits: list[Edit], spots: list[Spot], paras: list[ed_mod.Para], places: list[structure.Place]
+) -> list[tuple[int, str, int]]:
+    """(row, the text its block's paragraph will read with a list label that
+    continues its neighbours' sequence cut, block) per replace and insert row."""
+    at = {id(x): k for k, x in enumerate(paras)}
+    out = []
+    for s in spots:
+        near = _near(paras, at[id(s.para)], edits, spots)
+        out.append((s.edit, facts.strip_label(_with(s, edits[s.edit].new), near), s.para.block))
+    for p in places:
+        if p.op != "insert":
+            continue
+        last = max((k for k, x in enumerate(paras) if x.block == p.block), default=None)
+        near = [] if last is None else [paras[last].text, *_near(paras, last, edits, spots)]
+        near += [edits[q.edit].new for q in places if q.op == "insert" and q.block == p.block and q.edit != p.edit]
+        out.append((p.edit, facts.strip_label(edits[p.edit].new, near), p.block))
+    return sorted(out, key=lambda t: t[0])
+
+
 def check_facts(
     edits: list[Edit],
     spots: list[Spot],
@@ -86,13 +123,11 @@ def check_facts(
     request_text: str = "",
 ) -> tuple[list[Reason], list[dict[str, Any]]]:
     """(refusals, the sourced facts with where each was found) for each row's
-    new facts against its block (``facts.py``)."""
+    new facts against its block (``facts.py``), list labels not read as facts."""
     why: list[Reason] = []
     sourced: list[dict[str, Any]] = []
     corpus = facts.Corpus("\n".join(x.text for x in paras), request_text, sources)
-    todo = [(s.edit, _with(s, edits[s.edit].new), s.para.block) for s in spots]
-    todo += [(p.edit, edits[p.edit].new, p.block) for p in places if p.op == "insert"]
-    for i, text, block in sorted(todo, key=lambda t: t[0]):
+    for i, text, block in _labelled(edits, spots, paras, list(places)):
         bad, got = facts.check(i, edits[i], text, ed_mod.block_text(paras, block), corpus, sources)
         why += bad
         if got is not None:
@@ -219,8 +254,7 @@ def _made(o: _Opened, base: bytes, after_apply: Callable[[Any], None] | None) ->
         out,
         {
             "edits": len(o.rows),
-            "inserted": sum(1 for p in o.places if p.op == "insert"),
-            "deleted": sum(1 for p in o.places if p.op == "delete"),
+            **structure.first_words(o.places, o.paras, o.rows),
             "touched_blocks": [f"block:{b + 1}" for b in touched],
             "touched_regions": sorted({o.rows[s.edit].region for s in o.spots}),
             "changed_text_leaves": len(changed),
@@ -228,51 +262,149 @@ def _made(o: _Opened, base: bytes, after_apply: Callable[[Any], None] | None) ->
     )
 
 
+def _block_after(o: _Opened, b: int) -> str:
+    """Block ``b``'s text with every replace row on it made."""
+    return "\n".join(structure.after_text(x, o.rows, o.spots) for x in o.paras if x.block == b)
+
+
+def _unlabelled(o: _Opened, b: int, text: str) -> str:
+    near: list[str] = []
+    for n in (b - 1, b + 1):
+        if 0 <= n < len(o.tops):
+            near += [ed_mod.block_text(o.paras, n), _block_after(o, n)]
+    return facts.strip_label(text, near)
+
+
+def _values(o: _Opened, own: str) -> list[dict[str, Any]]:
+    """The values each changed and inserted block lost or gained (``facts.changed_values``)."""
+    blocks = [ed_mod.block_text(o.paras, b) for b in range(len(o.tops))]
+    quotes: dict[int, list[tuple[str, str]]] = {}
+    changes: list[dict[str, Any]] = []
+    for b in sorted({s.para.block for s in o.spots}):
+        changes.append(
+            {"block": b, "before": _unlabelled(o, b, blocks[b]), "after": _unlabelled(o, b, _block_after(o, b))}
+        )
+    for s in o.spots:
+        src = o.rows[s.edit].source
+        if src is not None:
+            quotes.setdefault(s.para.block, []).append((src.file, src.quote))
+    for p in sorted((p for p in o.places if p.op == "insert"), key=lambda p: p.edit):
+        e = o.rows[p.edit]
+        after = facts.strip_label(e.new, [blocks[p.block], _block_after(o, p.block)])
+        changes.append({"block": p.block, "before": "", "after": after, "inserted": True})
+        if e.source is not None:
+            quotes.setdefault(p.block, []).append((e.source.file, e.source.quote))
+    return facts.changed_values(changes, blocks, own, quotes)
+
+
+def _reader_input(
+    o: _Opened, asked: list[asks_mod.Ask], declared: list[asks_mod.NoChange], residue: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """What the hold-only reader reads (``reader.py``): per ask its quote and
+    the before and after of every block its rows touched; the residue."""
+    why = {d.ask: d.why for d in declared}
+    out = []
+    for a in asked:
+        blocks: list[dict[str, Any]] = []
+        for s in sorted((s for s in o.spots if o.rows[s.edit].ask == a.i), key=lambda s: s.para.block):
+            b = s.para.block
+            if not any(x.get("block") == b + 1 for x in blocks):
+                blocks.append({"block": b + 1, "before": ed_mod.block_text(o.paras, b), "after": _block_after(o, b)})
+        for p in sorted((p for p in o.places if o.rows[p.edit].ask == a.i), key=lambda p: p.edit):
+            if p.op == "insert":
+                blocks.append({"after_block": p.block + 1, "before": "", "after": o.rows[p.edit].new})
+            else:
+                blocks.append({"block": p.block + 1, "before": ed_mod.block_text(o.paras, p.block), "after": ""})
+        out.append({"i": a.i, "quote": a.quote, "blocks": blocks, "none": why.get(a.i)})
+    return {"asks": out, "residue": residue}
+
+
+def _report(
+    o: _Opened, asked: list[asks_mod.Ask], declared: list[asks_mod.NoChange], own: list[str], found: structure.Regions
+) -> dict[str, Any]:
+    by_ask: dict[int, list[int]] = {}
+    for i, b in [(s.edit, s.para.block) for s in o.spots] + [(p.edit, p.block) for p in o.places]:
+        a = o.rows[i].ask
+        if a is not None:
+            by_ask.setdefault(a, []).append(b + 1)
+    why = {d.ask: d.why for d in declared}
+    residue = asks_mod.residue(own, asked) if asked else []
+    return {
+        "lines": asks_mod.lines(own, asked, by_ask, declared) if asked else [],
+        "values": _values(o, "\n".join(own)),
+        "asks": [{"i": a.i, "text": a.quote, "edited": a.i in by_ask, "none": why.get(a.i)} for a in asked],
+        "residue": residue,
+        "reader": _reader_input(o, asked, declared, residue),
+        "regions": found.report(),
+        "regions_unread": found.failed,
+    }
+
+
+def _take(edits: Any, asks: Any) -> tuple[Any, Any]:
+    """(rows, asks) from ``edits``: a row list, or the tool's whole answer
+    ``{"asks": [...], "rows": [...]}``; ``asks`` given wins."""
+    if isinstance(edits, dict) and edits and set(edits) <= {"asks", "rows"}:
+        return edits.get("rows"), (edits.get("asks") if asks is None else asks)
+    return edits, asks
+
+
 def accept(
     base_docx_bytes: bytes,
     request_text: str,
-    edits: list[Any],
+    edits: Any,
     sources: Mapping[str, str],
     *,
+    asks: Any = None,
     coverage: bool = True,
     notes_file: bool = True,
 ) -> Accepted | Refused:
-    """The rows applied and proven, every new fact found or sourced, no
-    protected or fact-bearing block deleted unasked (``structure.protect``),
-    and (with ``coverage``) every ask of the request answered by a row naming
-    it or a declaration (``asks.py``); or refused. A declaration needs an
-    attorney-notes file to show it (``notes_file``): without one it is refused
-    (``none_without_notes``). ``coverage=False`` is the replay's: a hand
-    revision's derived rows name no ask."""
+    """The rows applied and proven, every new fact found or sourced, nothing
+    deleted or inserted inside a protected region (``structure.protect``), and
+    (with ``coverage``) every submitted ask quoted from the email's own lines
+    and answered by a row naming it or a declaration (``asks.py``); or refused.
+
+    ``asks`` is ``[{"i": N, "quote": "..."}]``, or rides in ``edits`` as
+    ``{"asks": [...], "rows": [...]}``; with ``coverage`` and none it is
+    ``asks_missing``. A declaration needs an attorney-notes file to show it
+    (``notes_file``): without one it is ``none_without_notes``.
+    ``coverage=False`` is the replay's: a hand revision's derived rows name no
+    ask. The report carries ``lines``, ``values``, ``inserted``, ``deleted``
+    and ``reader`` (what ``reader.check`` reads)."""
+    edits, asks = _take(edits, asks)
     rows, declared, why = asks_mod.take_declarations(edits)
-    asked = asks_mod.split(request_text) if coverage else []
+    asked: list[asks_mod.Ask] = []
+    if coverage and asks is None:
+        why.append(Reason("asks_missing", None, 'submit the asks: [{"i": N, "quote": "<the email\'s words>"}]'))
+    elif coverage:
+        asked, bad = asks_mod.take_asks(asks)
+        why += bad
     if declared and not notes_file:
         why.append(Reason("none_without_notes", None, "this job files no attorney notes, so no ask may be declared"))
     if coverage and not why and isinstance(rows, list) and not rows and declared:
         return Refused([Reason("nothing_to_file", None, "every ask is declared as needing no change")])
     got, more = _open(base_docx_bytes, rows)
     why += more
-    if got is not None and coverage:
-        why += asks_mod.coverage(asked, [e.ask for e in got.rows], declared)
+    own = asks_mod.own_lines(request_text)
+    if got is not None and asked:
+        why += asks_mod.coverage(asked, "\n".join(own), [e.ask for e in got.rows], declared)
+    found = structure.Regions()
     if got is not None:
-        why += structure.protect(got.rows, got.places, got.tops, got.paras, asked)
+        found = structure.regions(got.doc, got.tops)
+        why += structure.protect(got.places, got.tops, found)
     if why or got is None:
         return Refused(why)
-    own = asks_mod.own_text(request_text)
-    fact_why, sourced = check_facts(got.rows, got.spots, got.paras, sources, places=got.places, request_text=own)
+    own_text = "\n".join(own)
+    fact_why, sourced = check_facts(got.rows, got.spots, got.paras, sources, places=got.places, request_text=own_text)
     if fact_why:
         return Refused(fact_why)
+    report = _report(got, asked, declared, own, found)  # read from the base, before the rows are made
     out = _made(got, base_docx_bytes, None)
     if isinstance(out, Accepted):
-        served = {e.ask for e in got.rows if e.ask is not None}
         out.report.update(
+            report,
             sourced_facts=sourced,
             request_chars=len(request_text),
-            deleted_first_words=structure.first_words(got.places, got.paras),
-            asks=[
-                {"i": k, "text": t, "edited": k in served, "none": next((d.why for d in declared if d.ask == k), None)}
-                for k, t in enumerate(asked, start=1)
-            ],
+            deleted_first_words=[d["first_words"] for d in out.report["deleted"]],
         )
     return out
 
