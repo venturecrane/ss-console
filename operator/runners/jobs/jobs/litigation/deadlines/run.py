@@ -30,6 +30,7 @@ from typing import Any, Callable
 from ... import proof_mode
 from .. import deliver, firm as firm_mod, job as job_mod, people
 from ..outcome import REASON, LitigationFailed, LitigationHold, Verdict
+from ..runbase import RunPlumbing
 from ..tools import dump
 from . import book, pull
 
@@ -61,7 +62,7 @@ def review(blob: bytes, expected: dict[str, int]) -> list[str]:
     return out
 
 
-class DeadlinesRun:
+class DeadlinesRun(RunPlumbing):
     def __init__(
         self,
         job_dir: Path,
@@ -84,39 +85,6 @@ class DeadlinesRun:
         self.readback_pause = readback_pause
 
     # ---- plumbing --------------------------------------------------------------
-    @property
-    def seat(self) -> Any:
-        if self._seat is None:
-            if self._seat_factory is None:
-                from ...seat import open_seat
-
-                self._seat = open_seat(self.job.slug)
-            else:
-                self._seat = self._seat_factory()
-        return self._seat
-
-    def _state(self) -> dict[str, Any]:
-        p = self.data / "state.json"
-        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
-
-    def _put(self, key: str, value: Any) -> None:
-        st = self._state()
-        st[key] = value
-        dump(self.data / "state.json", st)
-
-    def _frozen_today(self, today: Callable[[], dt.date] | None) -> dt.date:
-        stamp = self._state().get("today")
-        if not stamp:
-            if today is not None:
-                d = today()
-            else:
-                from zoneinfo import ZoneInfo
-
-                d = dt.datetime.now(ZoneInfo(str(self.firm.get("timezone")))).date()
-            stamp = d.isoformat()
-            self._put("today", stamp)
-        return dt.date.fromisoformat(stamp)
-
     def _pulled(self) -> dict[str, Any]:
         with gzip.open(self.data / pull.PULL_NAME, "rt", encoding="utf-8") as fh:
             return json.load(fh)

@@ -131,6 +131,9 @@ class _ListingCache:
 
 
 class RecordsRun(RunBase):
+    #: A records job reads no seat: a plain None, shadowing ``RunPlumbing.seat``.
+    seat: Any = None
+
     def __init__(
         self,
         job_dir: Path,

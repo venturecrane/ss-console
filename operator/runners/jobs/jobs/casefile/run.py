@@ -29,7 +29,7 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import limits as limits_mod, paid, proof_mode, request_size, stop_request
+from .. import limits as limits_mod, proof_mode, request_size, stop_request
 from .. import textcache
 from ..litigation.runbase import RunBase
 from ..litigation.tools import ReadIncomplete, dump
@@ -104,22 +104,7 @@ class CasefileRun(DeliverMixin, RunBase):
         self.data.mkdir(parents=True, exist_ok=True)
         self.state = state_mod.state_dir(state_dir)
         self.log = log
-        cap = self.job.per_job_cap_usd or float(self.firm.data["per_job_cap_usd"])
-        monthly = self.job.monthly_budget_usd or float(self.firm.data["monthly_budget_usd"])
-        session = paid.open_session(
-            self.data,
-            paid.Caps(cap_usd=cap, monthly_budget_usd=monthly, month_cents_used=self.job.month_cents_used),
-            pricing=pricing,
-            client=client,
-            log=log,
-            before_request=self._before_call,
-        )
-        self.pricing, self.budget, self.limits, self.doorway = (
-            session.pricing,
-            session.budget,
-            session.limits,
-            session.doorway,
-        )
+        self._open_paid(pricing=pricing, client=client, log=log)
         self._seat_factory, self._seat = seat_factory, None
         self.today = self._frozen_today(today)
         self.readback_pause = readback_pause
@@ -132,30 +117,6 @@ class CasefileRun(DeliverMixin, RunBase):
         )
 
     # ---- plumbing -------------------------------------------------------------
-    @property
-    def seat(self) -> Any:
-        if self._seat is None:
-            if self._seat_factory is None:
-                from ..seat import open_seat
-
-                self._seat = open_seat(self.job.slug)
-            else:
-                self._seat = self._seat_factory()
-        return self._seat
-
-    def _frozen_today(self, today: Callable[[], dt.date] | None) -> dt.date:
-        stamp = self._state().get("today")
-        if not stamp:
-            if today is not None:
-                d = today()
-            else:
-                from zoneinfo import ZoneInfo
-
-                d = dt.datetime.now(ZoneInfo(str(self.firm.get("timezone")))).date()
-            stamp = d.isoformat()
-            self._put("today", stamp)
-        return dt.date.fromisoformat(stamp)
-
     def stop_check(self) -> None:
         stop_request.check("casefile")
 
