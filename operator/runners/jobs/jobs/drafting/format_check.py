@@ -69,6 +69,31 @@ class Result:
         self.content.append(finding)
 
 
+_COUNT = re.compile(r"\d+(?:\.\d+)?")
+
+
+def kind(finding: str) -> str:
+    """Which check a finding is, without how many items it failed on: the
+    finding with its counts removed ("font: 249 run(s) are not ..." and "font:
+    214 run(s) are not ..." are one kind). The message the attorney reads is
+    unchanged; this is only how two runs of the check are compared."""
+    return _COUNT.sub("#", finding)
+
+
+def brought_in(filed: list[str], revised: list[str]) -> list[str]:
+    """The findings of ``revised`` of a kind ``filed`` did not have.
+
+    A revision is made in the attorney's filed file, so a fault the filed file
+    already has is his document as he has it, not the revision's to fix. The
+    edit copies a rewritten paragraph's formatting from the filed one, so the
+    same fault can fail on fewer runs, or on more when words are added to a
+    paragraph that already fails it; either way it is the filed fault, and
+    neither stops the filing. Only a check the filed file passed and the
+    revision fails is brought in."""
+    had = {kind(f) for f in filed}
+    return [f for f in revised if kind(f) not in had]
+
+
 def _style_flag(run: Any, para: Any, attr: str) -> bool:
     v = getattr(run, attr)
     if v is not None:
