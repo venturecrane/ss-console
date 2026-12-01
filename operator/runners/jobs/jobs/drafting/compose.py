@@ -434,8 +434,6 @@ class Drafter:
 
         # The first section alone writes the cached system block the rest read.
         results = dict(d.cache_first_map(one, list(enumerate(secs)), self.workers))
-        if self.cls in STRICT_CLASSES:  # a response's own title form is no drift (``audit_accept``)
-            results = {i: audit_accept.accept_title_rows(t) for i, t in results.items()}
         body = "\n\n".join(results[i] for i in sorted(results))
         tallies = tally(body)
         nf = [f"- {c['quote']}" for c in mech["quotes"] if not c["found"]]

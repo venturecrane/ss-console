@@ -1047,6 +1047,25 @@ def test_the_cli_writes_a_validated_served_file_and_names_the_resume(tmp_path, m
         served.main(["show", "../../etc"])
 
 
+def test_the_cli_resolves_a_source_named_by_file_name_to_the_documents_id(tmp_path, monkeypatch):
+    """2026-11-30: hand files carried no source, so the caption stage could not
+    find the served paper. SMD may name it by file name; write stores its id."""
+    jd, src, one = _cli_job(tmp_path, monkeypatch)
+    name = "Respondent's Special Interrogatories, Set One.pdf"
+    rows = [{"id": "d42", "name": name}, {"id": "d43", "name": "ER Record.pdf"}]
+    (jd / "data" / "extracted.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    (src / "named.json").write_text(json.dumps({"sets": [{**one, "source": name.upper()}]}))
+    assert served.main(["write", JID, "--from", str(src / "named.json")], client=_Broker()) == 0
+    assert served.read(jd)[0].source == "d42"
+    (src / "by-id.json").write_text(json.dumps({"sets": [{**one, "source": "d43"}]}))
+    assert served.main(["write", JID, "--from", str(src / "by-id.json")], client=_Broker()) == 0
+    assert served.read(jd)[0].source == "d43"  # an id stays as given
+    (src / "none.json").write_text(json.dumps({"sets": [{**one, "source": "Nothing Like It.pdf"}]}))
+    with pytest.raises(SystemExit, match="names no document"):
+        served.main(["write", JID, "--from", str(src / "none.json")], client=_Broker())
+    assert served.read(jd)[0].source == "d43"  # refused: nothing written
+
+
 @pytest.mark.parametrize("state", ["running", "delivered"])
 def test_the_cli_refuses_a_running_or_delivered_job(tmp_path, monkeypatch, state):
     _jd, src, _one = _cli_job(tmp_path, monkeypatch)

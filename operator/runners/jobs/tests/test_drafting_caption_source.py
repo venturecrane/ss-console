@@ -170,7 +170,7 @@ RFP_PAGE = (
     "BEFORE THE EXAMPLE ARBITRATION FORUM\nIn the Matter of the Arbitration Between\n"
     "GAMMA EXAMPLE,\nClaimant,\nv.\nEPSILON MUTUAL INSURANCE COMPANY,\nRespondent.\nCase No. ARB-0042-EX\n"
     "RESPONDENT'S REQUEST FOR PRODUCTION OF DOCUMENTS, SET ONE\n"
-    "PROPOUNDING PARTY: Respondent EPSILON MUTUAL INSURANCE COMPANY\nRESPONDING PARTY: Claimant GAMMA EXAMPLE\n"
+    "PROPOUNDING PARTY: Respondent EPSILON MUTUAL INSURANCE COMPANY\nRESPONDING PARTY: Claimant GAMMA EXAMPLE\nSET NO.: ONE\n"
 )
 #: The record's other side is the uninsured driver, a person the served set's caption never names.
 UM_RECORD = {
@@ -264,6 +264,40 @@ def test_a_complaint_in_the_file_still_wins_over_a_served_set(tmp_path):
     cap = _stage(tmp_path, data)
     assert cap["source"] == "Complaint 2-1-26.pdf" and cap["kind"] == "pleading"
     assert cap["fields"]["case_number"]["value"] == "CV-0001"
+
+
+def _hand_plan(data: Path) -> None:
+    """A plan frozen from SMD's hand file: no set names its paper (the real job, 2026-11-30)."""
+    from jobs.drafting import served
+
+    sets = [
+        {"set_type": "requests_for_production", "set_number": 1, "source": "", "request_count": 3},
+        {"set_type": "special_interrogatories", "set_number": 2, "source": "", "request_count": 5},
+    ]
+    (data / served.PLAN).write_text(json.dumps({"sets": sets}), encoding="utf-8")
+
+
+def test_a_hand_plan_with_no_source_finds_the_one_served_paper_of_that_kind_and_number(tmp_path):
+    data = _arbitration(tmp_path)
+    _hand_plan(data)
+    # The RFP, Set One, is read off its own page by the finder's code; no paper is a SROG, Set Two.
+    assert [d["id"] for d in caption.served_documents(data)] == ["rfp1"]
+    cap = _stage(tmp_path, data)
+    assert cap["source"] == RFP_NAME and cap["kind"] == caption.SERVED
+    assert cap["fields"]["case_number"]["value"] == "ARB-0042-EX"
+
+
+def test_two_papers_that_could_be_the_set_give_no_fallback_for_it(tmp_path):
+    data = _arbitration(tmp_path)
+    _hand_plan(data)
+    rows = [json.loads(ln) for ln in (data / "extracted.jsonl").read_text().splitlines()]
+    copy, txt = data / "rfp2.pdf", data / "rfp2.txt"
+    copy.write_bytes(b"%PDF")
+    txt.write_text(RFP_PAGE + "\nServed by email.", encoding="utf-8")  # other bytes: not folded as a copy
+    rows.append({"id": "rfp2", "name": "Emailed copy.pdf", "text_path": str(txt), "source_path": str(copy)})
+    (data / "extracted.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    assert caption.served_documents(data) == []
+    assert _stage(tmp_path, data)["source"] is None
 
 
 def test_no_served_plan_and_no_court_paper_reads_nothing(tmp_path):
