@@ -347,6 +347,34 @@ def test_a_response_job_lists_every_served_set_as_filed_or_being_prepared_by_us(
     assert "served on this matter" not in fixed_wording.render("drafting_job", plain)[0]
 
 
+def test_a_held_paper_that_may_not_be_ours_to_answer_is_named_for_review_never_promised() -> None:
+    reason = "The paper does not show our client as the party who must respond, so SMD checks it before any response."
+    delivery = {
+        "files": [{"role": "draft", "name": "A.docx"}],
+        "served_sets": [
+            {"set": "Responses to Special Interrogatories, Set One", "status": "filed", "document": "A.docx"},
+            {
+                "set": 'Responses to the paper "x.pdf"',
+                "drafted_by": "smd",
+                "status": "being prepared by us",
+                "review": '"Our Responses.pdf"',
+                "reason": reason,
+            },
+        ],
+    }
+    row = {
+        "state": "delivered",
+        "matter_number": "900201",
+        "matter_id": MATTER,
+        "file_to_matter_id": MATTER,
+        "document_class": "discovery_response",
+        "delivery_json": json.dumps(delivery),
+    }
+    (text,) = fixed_wording.render("drafting_job", row)
+    assert f'We are reviewing "Our Responses.pdf" before any response: {reason}\n' in text
+    assert "being prepared" not in text
+
+
 def test_a_notice_and_a_note_are_their_recorded_words_and_the_sign_off() -> None:
     notice = {"state": "delivered", "notice": True, "text": "New offer on matter 200123: $25,000."}
     assert fixed_wording.render("negotiation_job", notice) == ["New offer on matter 200123: $25,000.\n\nThanks,"]

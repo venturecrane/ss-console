@@ -21,13 +21,19 @@ in the job directory, and nothing else (no paper reader, no breakdown)::
                                                   "<a file inside the job dir>"
        "drafted_by": "operator",                  "operator" or "smd"
        "prior_draft": "<file name>",              optional, with prior_job: the draft of this
-       "prior_job": "<job id>"}                   set an Operator job delivered, on
+       "prior_job": "<job id>",                   set an Operator job delivered, on
                                                   the matter (never drafted again)
+       "held": "<why, a plain sentence>",         optional: a paper the finder HELD for SMD
+       "paper": "<its file name>"}                optional, with held: the paper, as the reply names it
     ]}
 
-Closed keys at both levels. One set may leave ``request_count`` out: a form
-set the finder found and held for SMD because no read could count its drawn
-checks (``held``); the job drafts the other sets and the reply lists it. The endings, each before anything is paid (the
+Closed keys at both levels. A set the finder HELD for SMD (``held``, 2026-11-30:
+one paper it cannot settle no longer stops the whole job) names why in
+``held``, is drafted by ``smd``, names its ``source``, and may leave out what
+code could not read (``request_count``, ``set_number``, the parties, the
+requests); the job drafts the other sets and the reply lists it. A form set
+held before the ``held`` key existed (``smd``, a ``source``, no count) still
+reads. The endings, each before anything is paid (the
 check runs just after preflight, ``run._walk``), each a FAILED job: the firm
 hears only the acknowledgment it already had, SMD is paged, and the job is
 resumable once SMD writes or fixes the file (the broker's
@@ -129,6 +135,8 @@ def found_drafted_by(kind: str, form_by_operator: bool = False) -> str:
 
 
 BEING_PREPARED = "being prepared by us"
+#: An outcome row's key naming a held paper we review before any response (``served_holds.review_row``).
+REVIEW = "review"
 FILED = "filed"
 #: A served-set row whose draft was already on the matter (``outcomes``).
 PRIOR = "prior_draft"
@@ -146,18 +154,26 @@ KEYS = (
     "source",
     "prior_draft",
     "prior_job",
+    "held",
+    "paper",
     *served_form.FORM_KEYS,
 )
 COUNT = "request_count"
 FIRST = "first_number"
+HELD = "held"
+PAPER = "paper"
 _REQUIRED = ("set_type", "set_number", "propounding_party", "responding_party", COUNT, "drafted_by")
+#: What a held set may leave out: what code could not read off its paper.
+_HELD_OPTIONAL = ("set_number", "propounding_party", "responding_party", COUNT)
 
 
 def held(raw: dict[str, Any]) -> bool:
-    """A served form set the finder found and HELD for SMD: no source could read
-    its count (``served_formset.HELD``, 2026-11-30), so it carries none. SMD
-    drafts it; the job drafts the other sets and the reply lists it."""
-    return raw.get("set_type") == "form_interrogatories" and raw.get("drafted_by") == SMD and bool(raw.get("source"))
+    """A served set the finder found and HELD for SMD (``held`` names why), or
+    a form set held before that key existed (no source could read its count,
+    2026-11-30). SMD drafts it; the job drafts the other sets and the reply lists it."""
+    if raw.get("drafted_by") != SMD or not raw.get("source"):
+        return False
+    return bool(raw.get(HELD)) or raw.get("set_type") == "form_interrogatories"
 
 
 _NUMBERS = "One Two Three Four Five Six Seven Eight Nine Ten".split()
@@ -203,6 +219,10 @@ class ServedSet:
     #: from a file or a frozen plan: 1, so every file written before it reads
     #: as it did.
     first_number: int = 1
+    #: Why the finder HELD this set for SMD, a plain sentence for the attorney; "" otherwise.
+    held: str = ""
+    #: A held set's paper, by its file name in the matter (the reply names it); "" otherwise.
+    paper: str = ""
 
     def __post_init__(self) -> None:
         # a frozen plan reads lists back from JSON
@@ -212,8 +232,10 @@ class ServedSet:
     @property
     def label(self) -> str:
         """``Responses to Special Interrogatories, Set One``."""
-        n = _NUMBERS[self.set_number - 1] if self.set_number <= len(_NUMBERS) else str(self.set_number)
         kind = self.other_label if self.set_type == OTHER else SET_TYPES[self.set_type][0]
+        if self.set_number < 1:  # a held set whose number code could not read
+            return f"Responses to {kind}" + ("" if self.set_type == OTHER else " (set number not read)")
+        n = _NUMBERS[self.set_number - 1] if self.set_number <= len(_NUMBERS) else str(self.set_number)
         return f"Responses to {kind}, Set {n}"
 
     @property
@@ -270,8 +292,10 @@ def _whole(v: Any) -> bool:
 
 def _text(job_dir: Path, i: int, raw: dict[str, Any], problems: list[str]) -> str:
     has_text, has_path = "request_text" in raw, "request_text_path" in raw
-    if not (has_text or has_path) and raw.get("set_type") == "form_interrogatories" and raw.get("source"):
-        return ""  # a form set the finder found: its checked numbers are the form reader's, not text
+    if not (has_text or has_path) and (
+        held(raw) or (raw.get("set_type") == served_form.FORM_TYPE and raw.get("source"))
+    ):
+        return ""  # a form set the finder found (its checked numbers are the form reader's), or a held set
     if has_text == has_path:
         problems.append(f"set {i}: exactly one of request_text or request_text_path")
         return ""
@@ -344,6 +368,10 @@ def _values(i: int, raw: dict[str, Any], problems: list[str]) -> None:
             problems.append(f"set {i}: {k} must name the delivered draft's file and its job")
     if ("prior_draft" in raw) != ("prior_job" in raw):
         problems.append(f"set {i}: prior_draft and prior_job go together")
+    if HELD in raw and (not isinstance(raw[HELD], str) or not raw[HELD].strip() or not held(raw)):
+        problems.append(f'set {i}: "held" names why, on a set drafted by smd that names its source')
+    if PAPER in raw and (not isinstance(raw[PAPER], str) or not raw[PAPER].strip() or not raw.get(HELD)):
+        problems.append(f'set {i}: "paper" names a held set\'s file')
 
 
 def _one(
@@ -359,7 +387,8 @@ def _one(
         problems.append(f"set {i}: not an object")
         return None
     problems += [f"set {i}: unknown key {k!r} (closed key set)" for k in raw if k not in KEYS]
-    problems += [f"set {i}: {k} required" for k in _REQUIRED if k not in raw and not (k == COUNT and held(raw))]
+    loose = (_HELD_OPTIONAL if raw.get(HELD) else (COUNT,)) if held(raw) else ()
+    problems += [f"set {i}: {k} required" for k in _REQUIRED if k not in raw and k not in loose]
     before = len(problems)
     st = _kind(i, raw, problems, other)
     if st is None and len(problems) == before:
@@ -385,9 +414,9 @@ def _one(
             return None
     return ServedSet(
         st,
-        raw["set_number"],
-        raw["propounding_party"].strip(),
-        raw["responding_party"].strip(),
+        raw.get("set_number", 0),
+        str(raw.get("propounding_party") or "").strip(),
+        str(raw.get("responding_party") or "").strip(),
         raw.get(COUNT),
         text,
         raw["drafted_by"],
@@ -397,6 +426,8 @@ def _one(
         str(raw.get("prior_job") or "").strip(),
         **form,
         first_number=first,
+        held=str(raw.get(HELD) or "").strip(),
+        paper=str(raw.get(PAPER) or "").strip(),
     )
 
 
@@ -411,11 +442,11 @@ def _first(i: int, raw: dict[str, Any], text: str, problems: list[str]) -> int:
     given = raw.get(FIRST)
     if raw.get("set_type") == served_form.FORM_TYPE:
         return 1
-    if isinstance(given, int) and given > 1 and raw["set_number"] < 2:
+    if isinstance(given, int) and given > 1 and raw.get("set_number", 0) < 2:
         problems.append(f"set {i}: first_number is {given} but Set One is numbered from 1")
         return 1
     found = _numbering(text)
-    start = run_start(found, raw.get(COUNT), raw["set_number"])
+    start = run_start(found, raw.get(COUNT), raw.get("set_number", 0))
     if raw["drafted_by"] != OPERATOR:
         if isinstance(given, int) and start is not None and given != start:
             problems.append(f"set {i}: first_number is {given} but the request text numbers {start} to "
@@ -472,8 +503,10 @@ def parse(raw: bytes, base: Path, clients: list[str] | None = None, form_by_oper
             "the served sets include a kind outside the list: " + ", ".join(other) + ' (record it as type "other" '
             'with its "label", drafted by smd)',
         )
-    keys = [(s.set_type, s.other_label.lower(), s.set_number, s.responding_party.lower()) for s in out]
-    problems += [f"{t} set {n} to {r} is named twice" for (t, _l, n, r) in {k for k in keys if keys.count(k) > 1}]
+    # Two held papers may share a label (two papers under one label are both held): told apart by source.
+    keys = [(s.set_type, s.other_label.lower(), s.set_number, s.responding_party.lower(), s.held and s.source)
+            for s in out]  # fmt: skip
+    problems += [f"{t} set {n} to {r} is named twice" for (t, _l, n, r, _h) in {k for k in keys if keys.count(k) > 1}]
     if problems:
         raise _fail("served_invalid", f"{FILE}: " + "; ".join(problems)[:400])
     if not any(s.drafted_by == OPERATOR for s in out):
@@ -607,7 +640,10 @@ def outcomes(served: list[ServedSet], plan: list[dict[str, Any]], names: dict[st
         elif s.drafted_by == OPERATOR and key in names:
             out.append({"set": s.label, "drafted_by": s.drafted_by, "status": FILED, "document": names[key]})
         else:
-            out.append({"set": s.label, "drafted_by": s.drafted_by, "status": BEING_PREPARED, "document": None})
+            from .served_holds import review_row  # a held paper that may not be a set served on us
+
+            row = {"set": s.label, "drafted_by": s.drafted_by, "status": BEING_PREPARED, "document": None}
+            out.append({**row, **review_row(s)})
     return out
 
 
@@ -619,6 +655,8 @@ def reply_lines(rows: list[dict[str, Any]]) -> list[str]:
         if r.get(PRIOR)
         else f'{r["set"]}: filed as "{r["document"]}".'
         if r["status"] == FILED
+        else f"We are reviewing {r[REVIEW]} before any response: {r['reason']}"
+        if r.get(REVIEW)
         else f"{r['set']}: {BEING_PREPARED}."
         for r in rows
     ]
@@ -648,6 +686,7 @@ def to_file(found: list[ServedSet]) -> str:
         drop |= set() if s.prior_draft else {"prior_draft", "prior_job"}
         drop |= set() if s.request_count is not None else {COUNT}  # a held form set (``held``)
         drop |= {FIRST} if s.first_number == 1 else set()  # absent reads as 1
+        drop |= {k for k in (HELD, PAPER, "set_number", "propounding_party", "responding_party") if not getattr(s, k)}
         raw = {k: (list(v) if isinstance(v, tuple) else v) for k, v in asdict(s).items() if k not in drop}
         raw.update({"request_text": s.request_text} if s.request_text else {})
         raw.update({"label": s.other_label} if s.set_type == OTHER else {})
