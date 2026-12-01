@@ -122,6 +122,20 @@ intent record, never from the flight.
   records the delivery and replies once. If it refuses, read the matter and
   record by hand ([drafting-deliver-by-smd](drafting-deliver-by-smd.md)).
 
+## Troubleshooting: the tick cannot reach a workspace
+
+Read `~/logs/finisher-tick.log` on smd-ops. Two lines look alike and mean
+different things:
+
+| Line                                                                   | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<ws>: cannot list Machines for ops-<slug> (fly failed: rc=N <error>)` | `fly machine list` failed or printed no list, so the tick does not know whether the workspace is up. It is counted down for that tick: nothing is started and no held claim is read. The text after `rc=` is fly's own error with any token masked. "no access token available" means the tick ran without `OPS_FLY_TOKEN__<SUFFIX>`: check that `~/.fly-tokens` holds it; an expired or revoked token reads as a fly auth error. |
+| `<ws>: ops-<slug> has no Machine`                                      | fly answered and the app has no Machine at all. The workspace was destroyed or never created: check `fly machine list -a ops-<slug>` and the workspace's entry in `workspaces.json`.                                                                                                                                                                                                                                              |
+
+`ops-selftest` on smd-ops runs the same lookup in the empty environment cron
+gives the tick (`ops-finisher-tick --probe`) and prints a `PASS` or `FAIL
+finisher` line for each workspace with a kind switched on.
+
 ## Stop it
 
 - **One workspace, one kind:** remove the kind from `enabled_kinds` (above).

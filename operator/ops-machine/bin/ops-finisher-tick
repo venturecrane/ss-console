@@ -24,19 +24,20 @@
 # Every line it logs is ids and codes; it never reads request or document text.
 # Log: ~/logs/finisher-tick.log. Test seams: OPS_WORKSPACES_JSON, OPS_REPO,
 # OPS_FINISHER_SLEEP (seconds between ssh probes, default 5).
+#
+# `ops-finisher-tick --probe` only lists each enabled workspace's Machines, the
+# lookup a tick does first, and prints a PASS or FAIL line for each (exit 1 on
+# any FAIL); bin/ops-selftest runs it under a cron-like empty environment.
 set -uo pipefail
+# The workspace tokens (OPS_FLY_TOKEN__<SUFFIX>) live in ~/.fly-tokens, which
+# cron never loads; load it as bin/ss-env and bin/ops-session do. Without it
+# every `fly machine list` failed and each tick said "has no Machine" (2026-12-01).
+# shellcheck disable=SC1091
+[ -f "$HOME/.fly-tokens" ] && . "$HOME/.fly-tokens"
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 reg="${OPS_WORKSPACES_JSON:-$REPO/operator/ops-machine/workspaces.json}"
 here="$(cd "$(dirname "$0")" && pwd)"
-mkdir -p "$HOME/logs" "$HOME/state"
-exec >>"$HOME/logs/finisher-tick.log" 2>&1
 stamp() { date -u +%FT%TZ; }
-
-# One tick at a time: a slow wake must not overlap the next run.
-if command -v flock >/dev/null 2>&1; then
-  exec 9>"$HOME/state/finisher-tick.lock"
-  flock -n 9 || { echo "$(stamp) previous tick still running"; exit 0; }
-fi
 
 # fly, with the workspace-scoped token when smd-ops holds one
 # (OPS_FLY_TOKEN__<SUFFIX>, as bin/ops-workspace-size reads it).
@@ -46,14 +47,33 @@ wfly() {
   if [ -n "${!tv:-}" ]; then FLY_API_TOKEN="${!tv}" fly "$@" </dev/null; else fly "$@" </dev/null; fi
 }
 wssh() { local ws="$1" app="$2"; shift 2; wfly "$ws" ssh console -a "$app" -u ops --pty=false -C "$*" 2>/dev/null | tr -d '\r'; }
-machine_state() { wfly "$1" machine list -a "$2" --json 2>/dev/null | jq -r '.[0].state // empty'; }
+
+# Fly's error text as one line, anything shaped like a Fly token masked.
+mask() { tr '\n' ' ' | sed -E 's#FlyV1[[:space:]]+[^[:space:]]+#FlyV1 <masked>#g; s#fm[0-9]_[A-Za-z0-9_+/=.,-]+#<masked>#g' | cut -c1-120; }
+
+# mlist <ws> <app>: the app's Machine list, as JSON on stdout. When fly fails
+# or prints something that is not a list, it says so on stderr and returns 2,
+# so a failed lookup is never read as "no Machine".
+mlist() {
+  local ws="$1" app="$2" out rc errf
+  errf=$(mktemp)
+  out=$(wfly "$ws" machine list -a "$app" --json 2>"$errf"); rc=$?
+  if [ "$rc" -ne 0 ] || ! printf '%s' "$out" | jq -e 'type == "array"' >/dev/null 2>&1; then
+    echo "$(stamp) $ws: cannot list Machines for $app (fly failed: rc=$rc $(mask <"$errf"))" >&2
+    rm -f "$errf"; return 2
+  fi
+  rm -f "$errf"
+  printf '%s' "$out"
+}
+machine_state() { local l; l=$(mlist "$1" "$2") || return 2; jq -r '.[0].state // empty' <<<"$l"; }
 
 # wake <ws> <app>: start the Machine when it is not started, then probe ssh.
 wake() {
-  local ws="$1" app="$2" id state
-  state=$(machine_state "$ws" "$app")
+  local ws="$1" app="$2" id state list
+  list=$(mlist "$ws" "$app") || return 1
+  state=$(jq -r '.[0].state // empty' <<<"$list")
   if [ "$state" != started ]; then
-    id=$(wfly "$ws" machine list -a "$app" --json 2>/dev/null | jq -r '.[0].id // empty')
+    id=$(jq -r '.[0].id // empty' <<<"$list")
     [ -n "$id" ] || { echo "$(stamp) $ws: $app has no Machine"; return 1; }
     wfly "$ws" machine start "$id" -a "$app" >/dev/null 2>&1 || true
   fi
@@ -63,6 +83,33 @@ wake() {
   done
   echo "$(stamp) $ws: $app did not answer over ssh"; return 1
 }
+
+# The workspaces with a kind switched on: "<ws>\t<app>" lines.
+enabled() { jq -r '.workspaces | to_entries[] | select((.value.finisher.enabled_kinds // []) | length > 0) | "\(.key)\t\(.value.app)"' "$reg" 2>/dev/null; }
+
+if [ "${1:-}" = --probe ]; then
+  prc=0; n=0
+  while IFS=$'\t' read -r ws app; do
+    [ -n "$ws" ] || continue
+    n=$((n + 1))
+    if msg=$(mlist "$ws" "$app" 2>&1 >/dev/null); then
+      echo "PASS finisher lists Machines for $app"
+    else
+      echo "FAIL finisher ${msg#* }"; prc=1
+    fi
+  done < <(enabled)
+  [ "$n" -gt 0 ] || echo "PASS finisher: no workspace has a kind switched on"
+  exit "$prc"
+fi
+
+mkdir -p "$HOME/logs" "$HOME/state"
+exec >>"$HOME/logs/finisher-tick.log" 2>&1
+
+# One tick at a time: a slow wake must not overlap the next run.
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$HOME/state/finisher-tick.lock"
+  flock -n 9 || { echo "$(stamp) previous tick still running"; exit 0; }
+fi
 
 cands=$("$HOME/bin/ss-env" python3 "$REPO/operator/ops-machine/finisher/candidates.py" --workspaces "$reg" 2>/dev/null)
 rc=$?
@@ -86,9 +133,14 @@ while IFS=$'\t' read -r tag ws app job kind reason; do
 done <<<"$cands"
 
 # Held claims, from every enabled workspace that is running now.
-jq -r '.workspaces | to_entries[] | select((.value.finisher.enabled_kinds // []) | length > 0) | "\(.key)\t\(.value.app)"' "$reg" 2>/dev/null |
+# A workspace this tick could not wake (or list) is down: not asked again.
+enabled |
 while IFS=$'\t' read -r ws app; do
-  [ "$(woke_of "$ws")" = up ] || [ "$(machine_state "$ws" "$app")" = started ] || continue
+  case "$(woke_of "$ws")" in
+    up) ;;
+    down) continue ;;
+    *) [ "$(machine_state "$ws" "$app")" = started ] || continue ;;
+  esac
   # Claims a filing left pending: ended from where the seat says the job stands.
   wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim settle" | grep '^SETTLED ' | sed "s/^/$(stamp) $ws /"
   wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim report" | grep '^HELD ' | while read -r _ job kind attempt reason; do
