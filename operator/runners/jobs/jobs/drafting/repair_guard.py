@@ -94,6 +94,17 @@ def pieces(doc: str) -> list[str]:
     return out
 
 
+_RESPONSE = re.compile(r"(?im)^\W*RESPONSE\b")
+
+
+def served_request(item: str | None) -> str:
+    """A response item's served request, as the item restates it (the review
+    checks the restatement word for word, ``review.response_findings``): its
+    text before its RESPONSE heading; "" for an item with none."""
+    m = _RESPONSE.search(item or "")
+    return (item or "")[: m.start()] if m else ""
+
+
 @dataclass
 class Rejection:
     key: Key
@@ -135,7 +146,12 @@ def vet(before: str, after: str, base: newfacts.Known | newfacts.Both, frozen: s
                 if (head, n) in frozen:
                     body, changed = body.replace(text, was or "", 1), True
                     continue
-                new = newfacts.new_facts(text, known)
+                req = served_request(was)
+                new = [
+                    f
+                    for f in newfacts.new_facts(text, known)
+                    if not (f[0] == "quoted string" and newfacts.elided_in(f[1], req))
+                ]
                 if new:
                     rejected.append(Rejection((head, n), was or "", new))
                     body, changed = body.replace(text, was or "", 1), True

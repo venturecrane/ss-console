@@ -17,6 +17,7 @@ from . import (
     render,
     review as review_mod,
     served_earlier,
+    set_hold,
     set_package,
     wording,
 )
@@ -131,7 +132,13 @@ class FinishReview:
         basis = set_package.note(self._state().get(set_package.BASIS_KEY), [str(u.variant) for u in self.units()])
         # The finder's own lines: files left out of the served sets, earlier papers of ours (served_earlier.py).
         found = served_earlier.attorney_lines(Path(self.job.job_dir) / FOUND_REPORT)
-        render_notes = [self._block_note(), *([basis] if basis else []), *found, *render_notes]
+        render_notes = [
+            self._block_note(),
+            *([basis] if basis else []),
+            *found,
+            *set_hold.notes(self.data),
+            *render_notes,
+        ]
         md = notes_mod.attorney_notes(self.data, self._title, self._located_markers(), render_notes, end_tables, units)
         md = form_hook.with_cite_tables(self, md)  # each form set's cite table, by code
         # SMD's hand-written sections of the notes this replaces, carried by

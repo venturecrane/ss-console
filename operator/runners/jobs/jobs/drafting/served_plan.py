@@ -17,7 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
-from . import amended, challenge, parties, provenance, served_find, set_package, sets
+from . import amended, challenge, parties, provenance, served_find, set_hold, set_package, sets
 from .forms import lane_hook, read_stage
 from .outcome import DraftingFailed
 from .served import PLAN_STOPS, PLANNED_CLASSES, clients_of, frozen, has_plan, outcomes, plan_units, review_map
@@ -149,9 +149,8 @@ class DiscoveryPlan:
         if not has_plan(plan):
             return None
         names = {u.key: self._names(u)["draft"] for u in self.units()}
-        return amended.relabel(
-            outcomes(frozen(self.data, self.job.job_dir, lane_hook.by_operator(self.firm.data)), plan, names), self.data
-        )
+        rows = outcomes(frozen(self.data, self.job.job_dir, lane_hook.by_operator(self.firm.data)), plan, names)
+        return amended.relabel(set_hold.mark(rows, plan, self.data), self.data)
 
     def served_review(self) -> dict[str, dict[str, Any]] | None:
         """What the review's response checks count against; None without a served plan."""
