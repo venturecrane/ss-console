@@ -101,9 +101,18 @@ class Rejection:
     facts: list[tuple[str, str]]  # (kind, as printed): kept on the seat, never in an alert
 
 
-def vet(before: str, after: str, base: newfacts.Known | newfacts.Both, frozen: set[Key]) -> tuple[str, list[Rejection]]:
+def vet(
+    before: str,
+    after: str,
+    base: newfacts.Known | newfacts.Both,
+    frozen: set[Key],
+    spans: Callable[[str], str] | None = None,
+) -> tuple[str, list[Rejection]]:
     """``after`` with every request or section whose change adds a fact put
-    back as it was in ``before``, and every change to a frozen one undone."""
+    back as it was in ``before``, and every change to a frozen one undone.
+    ``spans``: the model's own words of a piece (``response_owned.model_only``);
+    only they are read for new facts."""
+    own = spans or (lambda t: t)
     bdoc, after_doc = before.partition(NOTES)[0], after.partition(NOTES)
     adoc, sep, tail = after_doc
     known = newfacts.Both(base, newfacts.Doc(pieces(bdoc), bdoc))
@@ -117,7 +126,7 @@ def vet(before: str, after: str, base: newfacts.Known | newfacts.Both, frozen: s
             out.append(body)
             continue
         if prev is None:
-            new = newfacts.new_facts(body, known)
+            new = newfacts.new_facts(own(body), known)
             if new:
                 rejected.append(Rejection((head, None), "", new))
                 changed = True
@@ -135,7 +144,7 @@ def vet(before: str, after: str, base: newfacts.Known | newfacts.Both, frozen: s
                 if (head, n) in frozen:
                     body, changed = body.replace(text, was or "", 1), True
                     continue
-                new = newfacts.new_facts(text, known)
+                new = newfacts.new_facts(own(text), known)
                 if new:
                     rejected.append(Rejection((head, n), was or "", new))
                     body, changed = body.replace(text, was or "", 1), True
@@ -145,7 +154,7 @@ def vet(before: str, after: str, base: newfacts.Known | newfacts.Both, frozen: s
             out.append(prev)
             changed = True
             continue
-        new = newfacts.new_facts(body, known)
+        new = newfacts.new_facts(own(body), known)
         if new:
             rejected.append(Rejection((head, None), prev, new))
             out.append(prev)
@@ -161,9 +170,12 @@ def vet(before: str, after: str, base: newfacts.Known | newfacts.Both, frozen: s
 class Guard:
     """One unit's frozen requests and the findings parked on them."""
 
-    def __init__(self, data: Path, sources: str | newfacts.Known) -> None:
+    def __init__(self, data: Path, sources: str | newfacts.Known, owned: Any = None) -> None:
         """``sources``: the job's index, or the text to index (the digest and
-        the record text, read once per job and cached: ``newfacts.index``)."""
+        the record text, read once per job and cached: ``newfacts.index``).
+        ``owned``: a discovery response's code regions (``response_owned.Owned``):
+        a repair never changes them and they are never read for facts."""
+        self.owned = owned
         if isinstance(sources, str):
             text = sources
             sources = newfacts.index(lambda: (text,), job_root(data))
@@ -184,7 +196,10 @@ class Guard:
     def check(self, before: str, after: str, audit_md: str, where: str) -> tuple[str, list[Rejection]]:
         """The repair ``after`` of ``before``, vetted; rejections recorded
         (with the findings ``audit_md`` had on each) BEFORE the caller commits."""
-        vetted, rejected = vet(before, after, self.sources, self.frozen)
+        spans = None
+        if self.owned is not None:
+            after, spans = self.owned.transplant(before, after), self.owned.model_only
+        vetted, rejected = vet(before, after, self.sources, self.frozen, spans)
         if rejected:
             found = rows(audit_md)
             for r in rejected:
