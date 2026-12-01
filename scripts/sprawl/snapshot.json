@@ -1,30 +1,30 @@
 {
-  "measuredAt": "2026-11-17T02:20:31.438Z",
-  "commit": "67afc0fafdb826ba52b9efb362465dc4ed4f4e69",
+  "measuredAt": "2026-12-01T17:10:53.783Z",
+  "commit": "b3fa1b0913ba101302cdb29de266ad542af6d90c",
   "instruments": {
     "jscpd": "jscpd@4.3.0",
     "vulture": "vulture==2.14",
     "couplingWindow": "6.months",
-    "commits": 2419
+    "commits": 2367
   },
   "clones": {
-    "duplicatedPct": 3.29,
+    "duplicatedPct": 2.97,
     "copiedFiles": 4,
     "copiedLines": 1414,
-    "partialClones": 197,
-    "partialLines": 3239,
+    "partialClones": 196,
+    "partialLines": 3170,
     "byArea": [
       {
         "area": "operator/runners",
-        "lines": 620
+        "lines": 584
       },
       {
         "area": "operator/workspace_broker",
-        "lines": 501
+        "lines": 506
       },
       {
         "area": "operator/hermes-smd-overlay",
-        "lines": 474
+        "lines": 445
       },
       {
         "area": "src/pages",
@@ -64,7 +64,7 @@
       },
       {
         "area": "operator/bin",
-        "lines": 43
+        "lines": 34
       },
       {
         "area": "operator/skills/litigation-status",
@@ -202,6 +202,19 @@
         }
       },
       {
+        "lines": 37,
+        "a": {
+          "name": "operator/hermes-smd-overlay/shared/msgraph_client.py",
+          "start": 165,
+          "end": 201
+        },
+        "b": {
+          "name": "operator/connectors/msgraph-mail/msgraph_mail_connector/normalize.py",
+          "start": 35,
+          "end": 66
+        }
+      },
+      {
         "lines": 34,
         "a": {
           "name": "operator/skills/deadline-miss-escalator/broker_writer.py",
@@ -215,19 +228,6 @@
         }
       },
       {
-        "lines": 34,
-        "a": {
-          "name": "operator/hermes-smd-overlay/shared/msgraph_client.py",
-          "start": 218,
-          "end": 251
-        },
-        "b": {
-          "name": "operator/connectors/msgraph-mail/msgraph_mail_connector/normalize.py",
-          "start": 86,
-          "end": 117
-        }
-      },
-      {
         "lines": 33,
         "a": {
           "name": "operator/skills/operator-help/pre_run.py",
@@ -237,20 +237,7 @@
         "b": {
           "name": "operator/skills/statute-watch/pre_run.py",
           "start": 55,
-          "end": 96
-        }
-      },
-      {
-        "lines": 32,
-        "a": {
-          "name": "operator/hermes-smd-overlay/shared/msgraph_client.py",
-          "start": 159,
-          "end": 190
-        },
-        "b": {
-          "name": "operator/connectors/msgraph-mail/msgraph_mail_connector/normalize.py",
-          "start": 31,
-          "end": 63
+          "end": 103
         }
       },
       {
@@ -277,6 +264,19 @@
           "name": "src/lib/oauth/providers/ms-graph.ts",
           "start": 59,
           "end": 88
+        }
+      },
+      {
+        "lines": 31,
+        "a": {
+          "name": "operator/templates/msgraph-read-app-cannot-read-staff-probe.py",
+          "start": 225,
+          "end": 255
+        },
+        "b": {
+          "name": "operator/templates/msgraph-read-app-cannot-send-probe.py",
+          "start": 63,
+          "end": 93
         }
       }
     ]
@@ -324,7 +324,7 @@
       "literal": "CUSTOMER_SLUG",
       "kind": "env",
       "files": 51,
-      "testFiles": 26,
+      "testFiles": 27,
       "languages": [
         "python",
         "shell",
@@ -343,7 +343,7 @@
       "literal": "SMD_WORKSPACE_BROKER_SOCKET",
       "kind": "env",
       "files": 49,
-      "testFiles": 18,
+      "testFiles": 19,
       "languages": [
         "config",
         "python",
@@ -362,7 +362,7 @@
       "literal": "REPO_ROOT",
       "kind": "env",
       "files": 31,
-      "testFiles": 53,
+      "testFiles": 58,
       "languages": [
         "python",
         "shell",
@@ -419,7 +419,7 @@
       "literal": "SMD_CUSTOMER_YAML_PATH",
       "kind": "env",
       "files": 24,
-      "testFiles": 81,
+      "testFiles": 87,
       "languages": [
         "config",
         "python",
@@ -457,7 +457,7 @@
       "literal": "SMD_SPEC_DIR",
       "kind": "env",
       "files": 24,
-      "testFiles": 14,
+      "testFiles": 15,
       "languages": [
         "config",
         "python",
@@ -681,7 +681,7 @@
       "literal": "ANTHROPIC_API_KEY",
       "kind": "env",
       "files": 14,
-      "testFiles": 26,
+      "testFiles": 29,
       "languages": [
         "python",
         "shell",
@@ -940,7 +940,7 @@
       "literal": "HERMES_TIMEZONE",
       "kind": "env",
       "files": 9,
-      "testFiles": 6,
+      "testFiles": 8,
       "languages": [
         "config",
         "python",
@@ -1217,7 +1217,7 @@
       "literal": "SMOKEBALL_CLIENT_ID",
       "kind": "env",
       "files": 8,
-      "testFiles": 10,
+      "testFiles": 11,
       "languages": [
         "config",
         "python",
@@ -2347,7 +2347,7 @@
       "a": "operator/contracts/overlay-pairs.json",
       "b": "operator/observability/heartbeat-fields.json",
       "shared": 162,
-      "degree": 68
+      "degree": 67
     },
     {
       "a": "operator/observability/heartbeat-fields.json",
@@ -2370,8 +2370,14 @@
     {
       "a": "package-lock.json",
       "b": "package.json",
-      "shared": 36,
-      "degree": 83
+      "shared": 34,
+      "degree": 82
+    },
+    {
+      "a": "operator/adapter/audit_log.py",
+      "b": "src/lib/portal/operator/audit.ts",
+      "shared": 26,
+      "degree": 87
     },
     {
       "a": "operator/contracts/output-classes.yaml",
@@ -2380,40 +2386,28 @@
       "degree": 77
     },
     {
-      "a": "operator/adapter/audit_log.py",
-      "b": "src/lib/portal/operator/audit.ts",
-      "shared": 23,
-      "degree": 85
-    },
-    {
       "a": "operator/contracts/audit-action-type-producers.json",
       "b": "src/lib/portal/operator/audit.ts",
-      "shared": 22,
-      "degree": 71
+      "shared": 25,
+      "degree": 74
     },
     {
       "a": "operator/adapter/audit_log.py",
       "b": "operator/contracts/audit-action-type-producers.json",
-      "shared": 21,
-      "degree": 75
+      "shared": 24,
+      "degree": 77
     },
     {
       "a": "operator/contracts/audit-action-type-producers.json",
       "b": "src/lib/portal/operator/activity-language.ts",
-      "shared": 21,
-      "degree": 68
+      "shared": 24,
+      "degree": 71
     },
     {
       "a": "operator/adapter/audit_log.py",
       "b": "src/lib/portal/operator/activity-language.ts",
-      "shared": 20,
-      "degree": 74
-    },
-    {
-      "a": "src/lib/admin/fleet-status.ts",
-      "b": "src/pages/api/internal/heartbeat.ts",
-      "shared": 9,
-      "degree": 58
+      "shared": 23,
+      "degree": 77
     },
     {
       "a": "operator/skills/client-verification-tracker/pre_run.py",
@@ -2444,6 +2438,12 @@
       "b": "operator/roles/couples/role.yaml",
       "shared": 8,
       "degree": 84
+    },
+    {
+      "a": "src/lib/admin/fleet-status.ts",
+      "b": "src/pages/api/internal/heartbeat.ts",
+      "shared": 8,
+      "degree": 55
     },
     {
       "a": "operator/skills/client-verification-tracker/escalation_ledger.py",
@@ -2512,28 +2512,22 @@
       "degree": 86
     },
     {
-      "a": "operator/skills/litigation-status/references/reply-shapes.md",
-      "b": "operator/workspace_broker/litigation_verbs.py",
+      "a": "operator/runners/jobs/jobs/proof/gate.py",
+      "b": "operator/workspace_broker/delivery_proof.py",
       "shared": 6,
-      "degree": 63
-    },
-    {
-      "a": "src/components/portal/PortalHeader.astro",
-      "b": "src/pages/portal/index.astro",
-      "shared": 6,
-      "degree": 63
+      "degree": 67
     },
     {
       "a": "src/components/OperatorHero.astro",
       "b": "src/pages/index.astro",
       "shared": 6,
-      "degree": 63
+      "degree": 67
     },
     {
-      "a": "operator/skills/document-drafter/SKILL.md",
-      "b": "operator/workspace_broker/drafting_ledger.py",
+      "a": "operator/skills/litigation-status/references/reply-shapes.md",
+      "b": "operator/workspace_broker/litigation_verbs.py",
       "shared": 6,
-      "degree": 55
+      "degree": 63
     },
     {
       "a": "operator/contracts/env-consumption.yaml",
@@ -2542,10 +2536,40 @@
       "degree": 55
     },
     {
-      "a": "operator/connectors/smokeball/smokeball_connector/medicals_tools.py",
-      "b": "operator/skills/combined-post-intake/SKILL.md",
-      "shared": 6,
-      "degree": 50
+      "a": "operator/connectors/smokeball/smokeball_connector/logic_in_code.py",
+      "b": "operator/hermes-smd-overlay/shared/logic_in_code.py",
+      "shared": 5,
+      "degree": 100
+    },
+    {
+      "a": "operator/connectors/smokeball/smokeball_connector/logic_in_code.py",
+      "b": "operator/workspace_broker/logic_in_code.py",
+      "shared": 5,
+      "degree": 100
+    },
+    {
+      "a": "operator/connectors/smokeball/smokeball_connector/logic_in_code.py",
+      "b": "src/lib/operator/customer-yaml/sections-logic-in-code.ts",
+      "shared": 5,
+      "degree": 100
+    },
+    {
+      "a": "operator/hermes-smd-overlay/shared/logic_in_code.py",
+      "b": "operator/workspace_broker/logic_in_code.py",
+      "shared": 5,
+      "degree": 100
+    },
+    {
+      "a": "operator/hermes-smd-overlay/shared/logic_in_code.py",
+      "b": "src/lib/operator/customer-yaml/sections-logic-in-code.ts",
+      "shared": 5,
+      "degree": 100
+    },
+    {
+      "a": "operator/workspace_broker/logic_in_code.py",
+      "b": "src/lib/operator/customer-yaml/sections-logic-in-code.ts",
+      "shared": 5,
+      "degree": 100
     },
     {
       "a": "operator/skills/daily-needs-you-digest/pre_run.py",
@@ -2728,6 +2752,24 @@
       "degree": 83
     },
     {
+      "a": "operator/connectors/smokeball/smokeball_connector/logic_in_code.py",
+      "b": "operator/hermes-smd-overlay/bootstrap/validate.py",
+      "shared": 5,
+      "degree": 71
+    },
+    {
+      "a": "operator/hermes-smd-overlay/bootstrap/validate.py",
+      "b": "operator/workspace_broker/logic_in_code.py",
+      "shared": 5,
+      "degree": 71
+    },
+    {
+      "a": "operator/hermes-smd-overlay/bootstrap/validate.py",
+      "b": "src/lib/operator/customer-yaml/sections-logic-in-code.ts",
+      "shared": 5,
+      "degree": 71
+    },
+    {
       "a": "operator/skills/discovery-response-tracker/SKILL.md",
       "b": "operator/skills/motion-calendar-tracker/SKILL.md",
       "shared": 5,
@@ -2740,16 +2782,16 @@
       "degree": 71
     },
     {
-      "a": "operator/runners/jobs/jobs/proof/gate.py",
-      "b": "operator/workspace_broker/delivery_proof.py",
-      "shared": 5,
-      "degree": 63
-    },
-    {
       "a": "operator/runners/medchron/medchron/litigation/job.py",
       "b": "operator/workspace_broker/litigation_verbs.py",
       "shared": 5,
       "degree": 63
+    },
+    {
+      "a": "operator/runners/jobs/jobs/drafting/job.py",
+      "b": "operator/workspace_broker/drafting_verbs.py",
+      "shared": 5,
+      "degree": 59
     },
     {
       "a": "operator/skills/litigation-status/references/reply-shapes.md",
@@ -2764,20 +2806,14 @@
       "degree": 56
     },
     {
-      "a": "src/components/booking/IntakeIntroCard.astro",
-      "b": "src/pages/api/intake/send.ts",
-      "shared": 5,
-      "degree": 56
-    },
-    {
       "a": "src/lib/db/subscriptions.ts",
       "b": "src/pages/admin/clients/[id].astro",
       "shared": 5,
       "degree": 53
     },
     {
-      "a": "scripts/request-cards.ts",
-      "b": "src/lib/operator/request-card.ts",
+      "a": "operator/hermes-smd-overlay/shared/heartbeat.py",
+      "b": "operator/runners/jobs/jobs/proof/gate.py",
       "shared": 5,
       "degree": 50
     },
@@ -2793,7 +2829,7 @@
       "a": ".claude/hooks/reflex-primer.sh",
       "b": "docs/doctrine/agent-operating-doctrine.md",
       "shared": 17,
-      "degree": 65
+      "degree": 62
     },
     {
       "a": "docs/adr/0096-release-controller-and-fleet-credentials.md",
@@ -2804,32 +2840,26 @@
     {
       "a": "docs/handbook/connectors-channels.md",
       "b": "operator/connectors/smokeball/smokeball_connector/attachment_tools.py",
-      "shared": 12,
-      "degree": 59
+      "shared": 13,
+      "degree": 60
     },
     {
-      "a": "docs/specs/ai-employee/customer-yaml-schema.md",
-      "b": "src/lib/ai-employee/customer-yaml/types.ts",
+      "a": "docs/handbook/work-health.md",
+      "b": "operator/bin/lib/work_health.py",
       "shared": 8,
-      "degree": 70
+      "degree": 62
+    },
+    {
+      "a": "docs/handbook/work-health.md",
+      "b": "operator/bin/work-health.py",
+      "shared": 8,
+      "degree": 59
     },
     {
       "a": "docs/specs/operator/decommission-customer.md",
       "b": "operator/bin/lib/decommission_cli.py",
       "shared": 7,
       "degree": 93
-    },
-    {
-      "a": "docs/specs/ai-employee/customer-yaml-schema.md",
-      "b": "src/lib/portal/ai-employee/customer-yaml-editor.ts",
-      "shared": 7,
-      "degree": 67
-    },
-    {
-      "a": "docs/specs/ai-employee/customer-yaml-schema.md",
-      "b": "src/lib/ai-employee/customer-yaml/validator.ts",
-      "shared": 7,
-      "degree": 67
     },
     {
       "a": "docs/specs/operator/decommission-customer.md",
@@ -2844,28 +2874,16 @@
       "degree": 80
     },
     {
-      "a": "docs/handbook/work-health.md",
-      "b": "operator/bin/lib/work_health.py",
-      "shared": 6,
-      "degree": 63
-    },
-    {
-      "a": "docs/handbook/work-health.md",
-      "b": "operator/bin/work-health.py",
-      "shared": 6,
-      "degree": 60
-    },
-    {
       "a": "docs/specs/operator/decommission-customer.md",
       "b": "operator/bin/decommission-customer.sh",
       "shared": 5,
       "degree": 83
     },
     {
-      "a": "docs/adr/0102-matter-files-on-a-staff-reply.md",
-      "b": "operator/hermes-smd-overlay/shared/matter_file_review.py",
+      "a": "docs/runbooks/operator/drafting-served-sets.md",
+      "b": "operator/runners/jobs/jobs/drafting/served_find.py",
       "shared": 5,
-      "degree": 77
+      "degree": 71
     },
     {
       "a": "docs/adr/0080-connector-outage-alerting.md",
@@ -2880,26 +2898,26 @@
       "degree": 71
     },
     {
+      "a": "docs/adr/0102-matter-files-on-a-staff-reply.md",
+      "b": "operator/hermes-smd-overlay/shared/matter_file_review.py",
+      "shared": 5,
+      "degree": 71
+    },
+    {
       "a": "docs/design/operator/mcp-clerk-setup.md",
       "b": "src/lib/operator/mcp/customer-resolution.ts",
       "shared": 5,
       "degree": 59
-    },
-    {
-      "a": "docs/handbook/ops-machine.md",
-      "b": "operator/ops-machine/bin/ops-start",
-      "shared": 5,
-      "degree": 50
     }
   ],
   "dead": {
-    "candidates": 369,
+    "candidates": 384,
     "byKind": {
-      "variable": 106,
+      "variable": 119,
       "property": 3,
-      "method": 59,
+      "method": 56,
       "attribute": 95,
-      "function": 106
+      "function": 111
     }
   }
 }

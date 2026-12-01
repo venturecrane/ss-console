@@ -193,8 +193,11 @@ def normalize_message(raw: dict[str, Any], *, mailbox: str) -> dict[str, Any]:
 
     ``provider_refs`` is opaque and carries the Graph ids the reply transport
     needs (``graph_message_id`` + ``conversation_id``). Missing fields degrade to
-    empty/None, never a guess. Byte-compatible with the connector's
-    ``normalize_message`` so the seam DTO is identical whichever path produced it.
+    empty/None, never a guess. The connector's ``normalize_message``
+    (``msgraph_mail_connector/normalize.py``) builds the same core fields, but
+    this one also carries ``internet_message_id`` and ``reply_text``, so the two
+    DTOs are not identical. The HTML body is read by the one shared
+    ``mail_text.html_to_text`` in both.
     """
     message_id = raw.get("id") or ""
     conversation_id = raw.get("conversationId")
