@@ -332,6 +332,19 @@ describe('premise-gate: measured rows accept the units a probe counts', () => {
   })
 })
 
+// 2026-12-01: a critiqued plan opens with the Captain's page. Invented values.
+const CAPTAIN_PAGE = [
+  '## For the Captain',
+  'They will be able to: ask for a summary letter and get a draft back in the same thread.',
+  'Why now: the drafting row of the work table, 4 requests held this month.',
+  'Requests covered:',
+  '- the summary letter: yes',
+  '- the cover sheet: no',
+  'Steps: three changes; the first drafts one letter from a saved request.',
+  'Not covered: the cover sheet, about a tenth of the job.',
+  'Your call: none.',
+].join('\n')
+
 // Wave 2 PR 2 (2026-11-09, PREV-3): when /critique saved critics beside the
 // plan file, the plan must carry a "## Critic findings not adopted" section
 // naming each of them with its own verdict. The control fixture is modeled on
@@ -347,6 +360,7 @@ describe('premise-gate: overruled critic findings are shown in the plan', () => 
 
   const MODELED_ON_LIBRARY_PLAN = [
     '# Document library design',
+    CAPTAIN_PAGE,
     '## What a firm experiences',
     'Prose.',
     EVIDENCED,
@@ -402,14 +416,22 @@ describe('premise-gate: overruled critic findings are shown in the plan', () => 
     expect(permission(viaPath(planPath))).toBeNull()
   })
 
-  it('passes once the section names every critic with its own verdict', () => {
-    const planPath = writePlan(`# Document library design\n${SECTION}\n${EVIDENCED}`, CRITICS)
+  it('passes once the section names every critic with its own verdict, at the END of the plan', () => {
+    const planPath = writePlan(
+      `# Document library design\n${CAPTAIN_PAGE}\n${EVIDENCED}\n${SECTION}`,
+      CRITICS
+    )
+    expect(permission(viaPath(planPath))).toBeNull()
+  })
+
+  it('still passes with the section right after the Captain page (anywhere is fine)', () => {
+    const planPath = writePlan(`# Plan\n${CAPTAIN_PAGE}\n${SECTION}\n${EVIDENCED}`, CRITICS)
     expect(permission(viaPath(planPath))).toBeNull()
   })
 
   it('denies a section that omits one critic', () => {
     const oneRow = SECTION.split('\n').slice(0, 4).join('\n')
-    const planPath = writePlan(`# Plan\n${oneRow}\n${EVIDENCED}`, CRITICS)
+    const planPath = writePlan(`# Plan\n${CAPTAIN_PAGE}\n${EVIDENCED}\n${oneRow}`, CRITICS)
     const r = viaPath(planPath)
     expect(permission(r)).toBe('deny')
     expect(r.stdout).toMatch(/omits critic\(s\): simplifier/)
@@ -417,21 +439,26 @@ describe('premise-gate: overruled critic findings are shown in the plan', () => 
 
   it("denies a row that paraphrases the critic's verdict", () => {
     const paraphrased = SECTION.replace('Reconsider approach', 'Revise; fewer pieces')
-    const planPath = writePlan(`# Plan\n${paraphrased}\n${EVIDENCED}`, CRITICS)
+    const planPath = writePlan(`# Plan\n${CAPTAIN_PAGE}\n${EVIDENCED}\n${paraphrased}`, CRITICS)
     const r = viaPath(planPath)
     expect(permission(r)).toBe('deny')
     expect(r.stdout).toMatch(/simplifier \(reconsider approach\)/)
   })
 
   it('passes the exact none line', () => {
-    const planPath = writePlan(`# Plan\nCritic findings not adopted: none\n${EVIDENCED}`, CRITICS)
+    const planPath = writePlan(
+      `# Plan\n${CAPTAIN_PAGE}\n${EVIDENCED}\nCritic findings not adopted: none`,
+      CRITICS
+    )
     expect(permission(viaPath(planPath))).toBeNull()
   })
 
   it('reads the plan text from tool_input.plan and the critics beside planFilePath', () => {
     const planPath = writePlan('# stale copy on disk', CRITICS)
     expect(permission(viaPath(planPath, MODELED_ON_LIBRARY_PLAN))).toBe('deny')
-    expect(permission(viaPath(planPath, `# Plan\n${SECTION}\n${EVIDENCED}`))).toBeNull()
+    expect(
+      permission(viaPath(planPath, `# Plan\n${CAPTAIN_PAGE}\n${EVIDENCED}\n${SECTION}`))
+    ).toBeNull()
   })
 
   it('finds the plan file through the transcript when planFilePath is absent', () => {
@@ -443,7 +470,7 @@ describe('premise-gate: overruled critic findings are shown in the plan', () => 
     const transcriptPath = join(dir, 't.jsonl')
     writeFileSync(transcriptPath, JSON.stringify({ text: `Plan File Info: ${planPath}` }) + '\n')
     expect(permission(runHook(payload({ transcript_path: transcriptPath })))).toBe('deny')
-    writeFileSync(planPath, `# Plan\n${SECTION}\n${EVIDENCED}`)
+    writeFileSync(planPath, `# Plan\n${CAPTAIN_PAGE}\n${EVIDENCED}\n${SECTION}`)
     expect(permission(runHook(payload({ transcript_path: transcriptPath })))).toBeNull()
   })
 
@@ -452,5 +479,134 @@ describe('premise-gate: overruled critic findings are shown in the plan', () => 
     const r = viaPath(planPath)
     expect(r.stdout).toMatch(/## Premises/)
     expect(r.stdout).toMatch(/Critic findings not adopted/)
+  })
+})
+
+// 2026-12-01 (auto-build research): the Captain approved a median 2,056-word
+// plan in 29 seconds, and 24 of 37 approved plans opened with the critics'
+// table. A critiqued plan now opens with "## For the Captain" in a fixed
+// shape. Plans with no critics directory are not checked.
+describe('premise-gate: a critiqued plan opens with the Captain page', () => {
+  const EVIDENCED = [
+    '## Premises',
+    '| Premise | Evidence |',
+    '|---|---|',
+    '| the resolver reads the library | read `operator/runners/jobs/jobs/example.py:12` |',
+  ].join('\n')
+  const NONE = 'Critic findings not adopted: none'
+  const CRITIC = {
+    'devils-advocate.md': "## Devil's Advocate Critique\n\n**Verdict**: Proceed as-is\n",
+  }
+
+  function gate(plan: string, critics: Record<string, string> | null = CRITIC) {
+    const planPath = join(dir, 'plans', 'page.md')
+    mkdirSync(join(dir, 'plans'), { recursive: true })
+    writeFileSync(planPath, plan)
+    if (critics) {
+      mkdirSync(join(dir, 'plans', 'page.critics'), { recursive: true })
+      for (const [f, t] of Object.entries(critics))
+        writeFileSync(join(dir, 'plans', 'page.critics', f), t)
+    }
+    return runHook(payload({ tool_input: { planFilePath: planPath } }))
+  }
+  const plan = (page: string) => `# Plan\n${page}\n${EVIDENCED}\n${NONE}`
+
+  it('passes the page in its shape', () => {
+    expect(permission(gate(plan(CAPTAIN_PAGE)))).toBeNull()
+  })
+
+  it('accepts list and bold marks on the labelled lines', () => {
+    const marked = CAPTAIN_PAGE.replace('Why now:', '- **Why now:**').replace(
+      'Steps:',
+      '**Steps:**'
+    )
+    expect(permission(gate(plan(marked)))).toBeNull()
+  })
+
+  it('DENIES a critiqued plan with no Captain page (control)', () => {
+    const r = gate(`# Plan\n${EVIDENCED}\n${NONE}`)
+    expect(r.status).toBe(0)
+    expect(permission(r)).toBe('deny')
+    expect(r.stdout).toMatch(
+      /first ## section that is \\"## Premises\\", not \\"## For the Captain\\"/
+    )
+  })
+
+  it('denies the page when it is not the first ## section', () => {
+    const r = gate(`# Plan\n${EVIDENCED}\n${CAPTAIN_PAGE}\n${NONE}`)
+    expect(permission(r)).toBe('deny')
+    expect(r.stdout).toMatch(/not \\"## For the Captain\\"/)
+  })
+
+  it('denies the page over 150 words', () => {
+    const long = CAPTAIN_PAGE.replace('Your call: none.', `Your call: ${'word '.repeat(120)}`)
+    const r = gate(plan(long))
+    expect(permission(r)).toBe('deny')
+    expect(r.stdout).toMatch(/of 1\d\d words, over the 150-word limit/)
+  })
+
+  it('request lines do not count toward the word limit', () => {
+    const many = Array.from(
+      { length: 40 },
+      (_, i) => `- request number ${i + 1} for the letter: yes`
+    )
+    const page = CAPTAIN_PAGE.replace(
+      'Requests covered:',
+      ['Requests covered:', ...many].join('\n')
+    )
+    expect(permission(gate(plan(page)))).toBeNull()
+    // the same 40 lines under a counted label do count
+    const counted = CAPTAIN_PAGE.replace(
+      'Not covered:',
+      [...many, 'Not covered:'].join('\n')
+    ).replace('Requests covered:', 'Steps covered elsewhere.')
+    expect(permission(gate(plan(counted)))).toBe('deny')
+  })
+
+  it('denies a backtick', () => {
+    const r = gate(plan(CAPTAIN_PAGE.replace('Your call: none.', 'Your call: run `lanes` first.')))
+    expect(permission(r)).toBe('deny')
+    expect(r.stdout).toMatch(/with a backtick/)
+  })
+
+  for (const p of [
+    'the gate in .claude/hooks/plan-premise-gate.mjs',
+    'the config in operator/customers/template',
+    'the reader.py change',
+    'the file at ~/plans',
+  ]) {
+    it(`denies a path: ${p}`, () => {
+      const r = gate(
+        plan(CAPTAIN_PAGE.replace('Steps: three changes;', `Steps: three changes to ${p};`))
+      )
+      expect(permission(r)).toBe('deny')
+      expect(r.stdout).toMatch(/naming a file path/)
+    })
+  }
+
+  it('"yes/no" and "spend/scope" are prose, not paths', () => {
+    const page = CAPTAIN_PAGE.replace('Your call: none.', 'Your call: a yes/no on spend/scope.')
+    expect(permission(gate(plan(page)))).toBeNull()
+  })
+
+  for (const label of [
+    'They will be able to:',
+    'Why now:',
+    'Steps:',
+    'Not covered:',
+    'Your call:',
+  ]) {
+    it(`denies a page missing "${label}"`, () => {
+      const page = CAPTAIN_PAGE.split('\n')
+        .filter((l) => !l.startsWith(label))
+        .join('\n')
+      const r = gate(plan(page))
+      expect(permission(r)).toBe('deny')
+      expect(r.stdout).toContain(`missing the line(s) \\"${label}\\"`)
+    })
+  }
+
+  it('a plan with no critics directory needs no Captain page (other plan-mode exits unchanged)', () => {
+    expect(permission(gate(`# Plan\n${EVIDENCED}`, null))).toBeNull()
   })
 })

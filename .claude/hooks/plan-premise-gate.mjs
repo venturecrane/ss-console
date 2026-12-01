@@ -14,7 +14,12 @@
  *
  * Since 2026-11-09 it also checks overruled critic findings: when /critique
  * saved its critics beside the plan file (`<plan>.critics/`), the plan must
- * carry a "## Critic findings not adopted" section naming each of them.
+ * carry a "## Critic findings not adopted" section naming each of them,
+ * anywhere in the plan (/critique puts it at the end since 2026-12-01).
+ *
+ * Since 2026-12-01 a critiqued plan (one with `<plan>.critics/`, which every
+ * /auto-build plan has) must also open with the Captain's page, "## For the
+ * Captain": see captainPageOk.
  *
  * Plan text source, in order (per the 2026-08-01 critique consensus -- a
  * cross-session file hunt can silently gate one session on another session's
@@ -156,7 +161,7 @@ const CRITIC_SECTION_RE =
 const CANONICAL_VERDICTS = ['proceed as-is', 'proceed with fixes', 'reconsider approach']
 
 const CRITIC_TEACH =
-  "Overruled critic findings (wave 2, PREV-3): /critique saved its critics beside this plan, so the plan must show what they said. Add as the plan's FIRST section:\n" +
+  "Overruled critic findings (wave 2, PREV-3): /critique saved its critics beside this plan, so the plan must show what they said. Add at the end of the plan:\n" +
   '## Critic findings not adopted\n' +
   "| Critic | Verdict (the critic's own line) | Finding not adopted | Reply |\n|---|---|---|---|\n| <perspective> | <its Verdict line, verbatim> | <its top issue title> | <why not adopted> |\n" +
   'one row per file in the .critics/ directory, or the exact line "Critic findings not adopted: none" when every finding was adopted.'
@@ -248,6 +253,91 @@ export function criticFindingsOk(planText, critics) {
     }
   }
   return { ok: true, mode: 'critics-section', critics: critics.length }
+}
+
+/**
+ * The Captain's page (2026-12-01, the auto-build research of that date). He
+ * approved a median 2,056-word plan in 29 seconds, and 24 of 37 approved plans
+ * opened with the technical critic table, because /critique and this gate's
+ * teach text put it first. A plan that opened with a short plain paragraph got
+ * a judgment on substance. So a critiqued plan's first `##` section is
+ * "## For the Captain": the labelled lines below, at most 150 words not
+ * counting the lines under "Requests covered:", and no backtick or file path.
+ * No banned-word list: the shape is checked, the wording is the author's.
+ */
+const CAPTAIN_HEADING = 'For the Captain'
+const CAPTAIN_LABELS = ['They will be able to:', 'Why now:', 'Steps:', 'Not covered:', 'Your call:']
+const REQUESTS_LABEL = 'Requests covered:'
+const CAPTAIN_WORD_LIMIT = 150
+// A path: two or more slashes, or a leading /, ~/ or ./ ("yes/no" is prose).
+const PATH_RE = /(^|[\s(])(~?\.?\/[\w.-]|[\w.-]+\/[\w.-]+\/[\w.-])/
+const EXT_RE = /\w\.(ts|tsx|js|mjs|cjs|py|ya?ml|json|md|sh|astro|toml|sql)\b/i
+const CAPTAIN_TEACH =
+  'The plan must open with "## For the Captain": at most 150 words not counting the lines under "Requests covered:", plain words with no backticks, file paths or code, and the lines "They will be able to:", "Why now:", "Steps:", "Not covered:" and "Your call:" (.claude/skills/auto-build/SKILL.md, Step 3).'
+
+/** A line with list and emphasis marks removed, so "- **Why now:**" reads "Why now:". */
+function plainLine(line) {
+  return line
+    .replace(/[*_]/g, '')
+    .replace(/^\s*(?:[-+]\s+|\d+[.)]\s+)?/, '')
+    .trim()
+}
+
+const startsWithLabel = (line, label) => plainLine(line).toLowerCase().startsWith(label.toLowerCase())
+
+/** Words on the Captain's page, skipping the request lines (the label line and those under it). */
+export function captainWordCount(sectionBody) {
+  let inRequests = false
+  let words = 0
+  for (const line of String(sectionBody).split('\n')) {
+    if (startsWithLabel(line, REQUESTS_LABEL)) {
+      inRequests = true
+      continue
+    }
+    if (CAPTAIN_LABELS.some((l) => startsWithLabel(line, l))) inRequests = false
+    if (inRequests) continue
+    words += line.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length
+  }
+  return words
+}
+
+const captainSection = `"## ${CAPTAIN_HEADING}" section`
+
+/** The plan opens with the Captain's page, in its shape. */
+export function captainPageOk(planText) {
+  const text = String(planText ?? '')
+  const first = text.match(/^##(?!#)\s*(.*?)\s*$/m)
+  const heading = first ? first[1].replace(/[*_]/g, '').trim() : ''
+  if (!first || heading.toLowerCase() !== CAPTAIN_HEADING.toLowerCase()) {
+    const found = first ? `"## ${first[1]}"` : 'no ## section'
+    return { ok: false, why: `a first ## section that is ${found}, not "## ${CAPTAIN_HEADING}"` }
+  }
+  const rest = text.slice(first.index + first[0].length)
+  const next = rest.search(/^#{1,2}(?!#)\s/m)
+  const body = next === -1 ? rest : rest.slice(0, next)
+  const lines = body.split('\n')
+  const missing = CAPTAIN_LABELS.filter((l) => !lines.some((line) => startsWithLabel(line, l)))
+  if (missing.length > 0) {
+    return { ok: false, why: `a ${captainSection} missing the line(s) ${missing.map((m) => `"${m}"`).join(', ')}` }
+  }
+  if (body.includes('`')) {
+    return { ok: false, why: `a ${captainSection} with a backtick; it is plain words, no code` }
+  }
+  const pathLine = lines.find((l) => PATH_RE.test(l) || EXT_RE.test(l))
+  if (pathLine) {
+    return {
+      ok: false,
+      why: `a ${captainSection} naming a file path ("${pathLine.trim().slice(0, 80)}"); say what the change does instead`,
+    }
+  }
+  const words = captainWordCount(body)
+  if (words > CAPTAIN_WORD_LIMIT) {
+    return {
+      ok: false,
+      why: `a ${captainSection} of ${words} words, over the ${CAPTAIN_WORD_LIMIT}-word limit (request lines not counted)`,
+    }
+  }
+  return { ok: true, words }
 }
 
 function log(entry) {
@@ -352,13 +442,27 @@ function main() {
   const { teach, ...check } = premisesOk(planText)
   log({ event: 'evaluated', source, ...check })
 
-  const critic = criticCheck(planText, planFilePath(payload))
-  if (critic) log({ event: 'critics-evaluated', ...critic })
-
-  const reasons = []
-  if (!check.ok) reasons.push(`This plan has ${check.why}. ${teach ?? TEACH}`)
-  if (critic && !critic.ok) reasons.push(`This plan has ${critic.why}. ${CRITIC_TEACH}`)
+  const { captain, critic } = critiquedPlanReasons(planText, planFilePath(payload))
+  const premises = check.ok ? null : `This plan has ${check.why}. ${teach ?? TEACH}`
+  const reasons = [captain, premises, critic].filter(Boolean)
   if (reasons.length > 0) deny(`[premise-gate] ${reasons.join('\n\n')}`)
+}
+
+/**
+ * The two checks that apply only to a critiqued plan (critics saved beside
+ * it, as every /auto-build plan has): its critics are shown, and it opens with
+ * the Captain's page. Each is a deny reason, or null. Other plans get neither.
+ */
+function critiquedPlanReasons(planText, planPath) {
+  const critic = criticCheck(planText, planPath)
+  if (!critic) return { captain: null, critic: null }
+  log({ event: 'critics-evaluated', ...critic })
+  const captain = captainPageOk(planText)
+  log({ event: 'captain-page-evaluated', ...captain })
+  return {
+    captain: captain.ok ? null : `This plan has ${captain.why}. ${CAPTAIN_TEACH}`,
+    critic: critic.ok ? null : `This plan has ${critic.why}. ${CRITIC_TEACH}`,
+  }
 }
 
 /** The critic check, or null when there is no plan path or no critics beside it. */
