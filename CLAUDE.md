@@ -16,15 +16,13 @@ This file provides guidance for Claude Code agents working in this repository.
 
 ## What This Repo Is For
 
-This repo is the operational hub for the SMD Services venture. It holds:
+This repo holds the product and the business that sells it.
 
-- Business collateral (assessment scripts, proposals, SOW templates, pricing)
-- Client delivery templates (SOP templates, checklist frameworks, communication playbooks)
-- Marketing materials (landing page copy, outreach templates, case study frameworks)
-- The venture website (smd.services) when built
-- Process documentation for how we run engagements
-
-This is NOT a product codebase. There is no app to build (yet). The primary output of agent work here is **documents, templates, and strategy** — not code.
+- **The Operator.** The main thing SMD sells (`docs/handbook/the-operator.md`, ADR 0037): an AI worker that does a business's coordinator and paralegal-style work inside that business's own systems, within limits the client sets. Each client's Operator runs on its own seat. The runtime, the job lanes (the kinds of document and back-office job an Operator produces), the connectors and each seat's configuration live under `operator/`. This is a product codebase, and most agent work here is code.
+- **How the Operator is doing.** `.claude/bin/lanes` prints, for each client seat and job lane, how many real requests arrived in the last 30 days and how each ended: delivered first time, delivered after someone stepped in, failed, or still open. Read it before designing a change to a lane, and name the line the change is meant to move.
+- **The website, admin console and client portal** (`src/`, one Astro app on Cloudflare Workers).
+- **Business collateral and delivery templates** for the consulting engagements (assessment scripts, proposals, SOW templates, pricing, outreach).
+- **The handbook** (`docs/handbook/`) for how the business runs.
 
 ## Session Start
 
