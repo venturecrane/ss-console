@@ -16,9 +16,9 @@ from typing import Any
 
 from .. import render, set_items
 from .propounded import ADD_TYPES, Held, Op, Oracle, Refused, Unit, add, add_count, capitalize, cut, cut_drop
-from .propounded import FOLLOW_UP, define, follow_ups, references
+from .propounded import _LEAD_LABEL, FOLLOW_UP, define, follow_ups, references
 from .propounded_decl import decl_block, declaration
-from .propounded_define import spelled_in, term_form
+from .propounded_define import near_words, spelled_in, term_form
 
 
 @dataclass
@@ -35,6 +35,11 @@ class Result:
     #: The define asks (their quotes) this set does not use: left, and held
     #: only when no set in their scope uses them (``revise_all``).
     unused: list[str] = field(default_factory=list)
+    #: The same changes as paper ops (``paper/ops.run``), in the order the
+    #: paper writer makes them: numbers as the paper reads after the ops before.
+    ops: list[dict[str, Any]] = field(default_factory=list)
+    #: What ``close`` carries: the first number and each request's numbers now.
+    carry: tuple[int, Any] | None = field(default=None, repr=False)
 
     @property
     def changed(self) -> bool:
@@ -71,12 +76,15 @@ def _define(md: str, ops: list[Op], oracle: Oracle, res: Result) -> tuple[str, l
             res.left.append(f'it does not use "{term}", so no definition was added to it')
             res.unused.append(op.quote)
             continue
-        new, why = define(md, term, oracle.definition(term, op.quote), plural)
+        text = oracle.definition(term, op.quote)
+        new, why = define(md, term, text, plural)
         if why:
             res.left.append(why)
             continue
         md = new
         terms.append(term)
+        # The plan's own term, its "(S)" kept: the paper writer quotes the plural from it.
+        res.ops.append({"op": "define", "term": op.term, "text": text})
         res.lines.insert(len(terms) - 1, f'Added the definition of "{term}".')  # the reply leads with them
     return md, terms
 
@@ -95,8 +103,12 @@ def _add(md: str, unit: Unit, ops: list[Op], oracle: Oracle, res: Result) -> str
         if not n:
             res.left.append(f'"{op.quote}": the set already has that many; nothing was added')
             continue
-        md, added = add(md, v, oracle.additions(f"{unit.name}#{i}", md, v, n, op.quote)[:n])
+        items = oracle.additions(f"{unit.name}#{i}", md, v, n, op.quote)[:n]
+        md, added = add(md, v, items)
         if added:
+            # What ``add`` put in the set: a text's own label off, an empty one dropped.
+            said = [t for t in (" ".join(_LEAD_LABEL.sub("", x).split()) for x in items) if t]
+            res.ops.append({"op": "add", "items": said})
             res.lines.append(f"Added {len(added)} {plural if len(added) > 1 else one}, {_span(added)}.")
     return md
 
@@ -144,7 +156,22 @@ def _pass(md: str, unit: Unit, start: int) -> tuple[str, dict[int, int]]:
     return r.doc + decl, dict(zip(r.before, r.after))
 
 
-def _follow(md: str, unit: Unit, ops: list[Op], oracle: Oracle, start: int, nums: _Numbers) -> str:
+def _follow_ops(pairs: list[tuple[int, str]]) -> list[dict[str, Any]]:
+    """One paper ``follow_up`` per pair, in the answer's order within a parent.
+    ``ops.follow_up`` puts a request directly after the number it is given, so
+    a parent's first text goes after the parent and each next one after the
+    text before it (the parent's number plus how many are already placed): the
+    ops read, and the set files, in the answer's order. Parents run from the
+    last, so an insert never moves a parent still to come."""
+    by: dict[int, list[str]] = {}
+    for n, text in pairs:
+        by.setdefault(n, []).append(text)
+    return [{"op": "follow_up", "n": n + k, "text": t} for n in sorted(by, reverse=True) for k, t in enumerate(by[n])]
+
+
+def _follow(
+    md: str, unit: Unit, ops: list[Op], oracle: Oracle, start: int, nums: _Numbers, res: Result | None = None
+) -> str:
     """Each follow-up ask: the model's follow-ups, each keyed to a request, put
     directly after it, then the set numbered again; any number of them when the
     email names none, the declaration's count holding a crossing."""
@@ -155,7 +182,12 @@ def _follow(md: str, unit: Unit, ops: list[Op], oracle: Oracle, start: int, nums
         n = add_count(op.number_quote, set_items.count(md, v)) if op.number_quote else None
         if n == 0:
             continue
-        md, parents = follow_ups(md, v, oracle.follow_ups(f"{unit.name}#{i}", md, v, n, op.quote))
+        pairs = oracle.follow_ups(f"{unit.name}#{i}", md, v, n, op.quote)
+        have = {it.number for it in set_items.read(md, v)}
+        md, parents = follow_ups(md, v, pairs)
+        if res is not None:  # the words as ``follow_ups`` places them
+            said = [(p, " ".join(_LEAD_LABEL.sub("", t).split())) for p, t in pairs]
+            res.ops += _follow_ops([(p, t) for p, t in said if p in have and t])
         md, moved = _pass(md, unit, start)
         nums.carry(moved, parents)
     return md
@@ -165,6 +197,7 @@ def _cut(md: str, unit: Unit, ops: list[Op], oracle: Oracle, protected: set[int]
     """Each cut, after the follow-ups: a request goes with its follow-ups, and
     the target counts them, as SMD's own cuts do."""
     v = unit.set_type
+    gone: list[int] = []  # removed by an earlier cut: the paper numbers on after each
     for i, op in enumerate(ops):
         if op.op != "cut":
             continue
@@ -182,6 +215,8 @@ def _cut(md: str, unit: Unit, ops: list[Op], oracle: Oracle, protected: set[int]
         if len(dropped) < drop:
             raise Refused("revise_unchecked", f"{unit.name}: only {len(dropped)} of {drop} requests could be removed")
         md = new
+        res.ops.append({"op": "cut", "numbers": sorted(d - sum(g < d for g in gone) for d in dropped)})
+        gone += dropped
         was = {c: o for o, c in nums.cur.items()}
         res.lines.append(f"Removed former {_span(sorted(was[d] for d in dropped if d in was))}.")
     return md
@@ -218,7 +253,7 @@ def revise_unit(
     start = orig[0]  # a set whose first request is cut still begins here
     md = _add(md, unit, ops, oracle, res)
     nums = _Numbers({it.number: it.number for it in set_items.read(md, v)})  # the additions numbered on
-    md = _follow(md, unit, ops, oracle, start, nums)
+    md = _follow(md, unit, ops, oracle, start, nums, res)
     md, terms = _define(md, ops, oracle, res)  # after the additions: a term only they use is used
     md = _cut(md, unit, ops, oracle, set(foreign or {}), nums, res)
     md = _close(md, unit, start, nums, res)
@@ -230,6 +265,33 @@ def revise_unit(
         if decl:
             res.lines.append(decl[0].upper() + decl[1:] + ".")
     res.md = md
+    return res
+
+
+def ask_unit(md: str, unit: Unit, ops: list[Op], oracle: Oracle, foreign: dict[int, list[str]] | None = None) -> Result:
+    """The model asked for ``ops`` in one filed set exactly as ``revise_unit``
+    asks (the same prompts, so the same recordings answer), stopping before the
+    renumbering, the capitals and the declaration: ``Result.ops`` holds the
+    changes for the paper writer, ``close`` the reply's numbers."""
+    v = unit.set_type
+    res = Result(md, unit.count, unit.count)
+    start = [it.number for it in set_items.read(md, v)][0]
+    md = _add(md, unit, ops, oracle, res)
+    nums = _Numbers({it.number: it.number for it in set_items.read(md, v)})
+    md = _follow(md, unit, ops, oracle, start, nums, res)
+    md, _terms = _define(md, ops, oracle, res)
+    md = _cut(md, unit, ops, oracle, set(foreign or {}), nums, res)
+    res.md, res.carry = md, (start, nums)
+    return res
+
+
+def close(res: Result, unit: Unit) -> Result:
+    """An ``ask_unit`` result's numbering settled: each kept request's number
+    before to after, the follow-up and numbers lines, and its count after."""
+    assert res.carry is not None
+    start, nums = res.carry
+    res.md = _close(res.md, unit, start, nums, res)
+    res.after = set_items.count(res.md, unit.set_type)
     return res
 
 
@@ -246,6 +308,20 @@ def foreign_refs(units: list[Unit], mds: list[str], k: int) -> dict[int, list[st
     return out
 
 
+def unused_defines(ops: list[Op], scoped: list[list[int]], mds: list[str], out: dict[int, Result]) -> None:
+    """Holds on a define no set in its scope uses, naming the near words the
+    sets do use: code never changes the client's word for one of its own."""
+    for op, ks in zip(ops, scoped):
+        if op.op == "define" and ks and all(op.quote in out[k].unused for k in ks):
+            near = near_words(op.term, [mds[k] for k in ks])
+            also = f"; the sets use {', '.join(near)}" if near else ""
+            raise Held(
+                "revise_scope_unclear",
+                f'"{op.quote}": no filed set uses "{op.term.upper()}"{also}, so code cannot confirm the term; '
+                "nothing was filed",
+            )
+
+
 def revise_all(
     units: list[Unit], mds: list[str], ops: list[Op], scoped: list[list[int]], oracle: Oracle
 ) -> dict[int, Result]:
@@ -256,13 +332,7 @@ def revise_all(
     for k in sorted({k for ks in scoped for k in ks}):
         mine = [o for o, ks in zip(ops, scoped) if k in ks]
         out[k] = revise_unit(mds[k], units[k], mine, oracle, foreign_refs(units, mds, k))
-    for op, ks in zip(ops, scoped):
-        if op.op == "define" and ks and all(op.quote in out[k].unused for k in ks):
-            raise Held(
-                "revise_scope_unclear",
-                f'"{op.quote}": no filed set uses "{op.term.upper()}", so code cannot confirm the term; '
-                "nothing was filed",
-            )
+    unused_defines(ops, scoped, mds, out)
     for k, res in list(out.items()):
         if res.moved:
             _rewrite_citations(units, mds, out, k)
@@ -343,4 +413,14 @@ def sentences(left: list[str]) -> list[str]:
     return [w[:1].upper() + w[1:] + ("" if w.endswith(".") else ".") for w in left]
 
 
-__all__ = ["Result", "foreign_refs", "one_line", "revise_all", "revise_unit", "sentences", "summary"]
+__all__ = [
+    "Result",
+    "ask_unit",
+    "close",
+    "foreign_refs",
+    "one_line",
+    "revise_all",
+    "revise_unit",
+    "sentences",
+    "summary",
+]

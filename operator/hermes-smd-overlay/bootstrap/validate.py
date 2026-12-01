@@ -1458,6 +1458,7 @@ LOGIC_IN_CODE_SWITCHES = (
     "status_from_events",
     "layout_into_library",
     "rules_by_hand",
+    "paper_revise",
 )
 LOGIC_IN_CODE_MODES = ("observe", "enforce")
 
@@ -1475,10 +1476,8 @@ def _validate_logic_in_code(cfg: dict[str, Any], errors: list[str]) -> None:
         return
     for key, raw in block.items():
         if key not in LOGIC_IN_CODE_SWITCHES:
-            _err(
-                f"logic_in_code.{key}: unknown switch; expected one of {list(LOGIC_IN_CODE_SWITCHES)}",
-                errors,
-            )
+            expected = list(LOGIC_IN_CODE_SWITCHES)
+            _err(f"logic_in_code.{key}: unknown switch; expected one of {expected}", errors)
         elif raw is not None and raw not in LOGIC_IN_CODE_MODES:
             _err(f"logic_in_code.{key}: must be one of {list(LOGIC_IN_CODE_MODES)}", errors)
 

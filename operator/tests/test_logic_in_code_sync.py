@@ -38,6 +38,7 @@ _FOUR = (
     "status_from_events",
     "layout_into_library",
     "rules_by_hand",
+    "paper_revise",
 )
 
 
