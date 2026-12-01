@@ -107,7 +107,17 @@ SENTENCES: dict[str, dict[str, str]] = {
             "The document for matter {number} is filed in the firm's library matter, not the client matter, in the "
             "firm's house style and ready for attorney review."
         ),
+        # More than one drafted file (a discovery set's responses): the same sentences in the plural.
+        "lead_client_many": (
+            "The documents for matter {number} are filed in the client matter, in the firm's house style and ready "
+            "for attorney review: {drafts}."
+        ),
+        "lead_library_many": (
+            "The documents for matter {number} are filed in the firm's library matter, not the client matter, in "
+            "the firm's house style and ready for attorney review: {drafts}."
+        ),
         "notes": "The attorney notes are filed beside it as {notes}.",
+        "notes_many": "The attorney notes are filed beside them as {notes}.",
         "attorney": "For the attorney, marked in the draft: {items}.",
         "not_in_record": "Not in the file, marked in the draft: {items}.",
         "client": "Only the client knows, marked in the draft: {items}.",
@@ -500,13 +510,14 @@ def drafting(row: dict[str, Any]) -> str:
     where = "client" if _in_client_matter(row) else "library"
     drafts = [f'"{n}"' for n in names(files, "draft")]
     notes = [f'"{n}"' for n in names(files, "attorney_notes")]
+    many = "_many" if len(drafts) > 1 else ""
     return compose(
         paragraph(
             first(
-                _s("drafting", f"lead_{where}", number=_number(row), drafts=and_list(drafts) or None),
+                _s("drafting", f"lead_{where}{many}", number=_number(row), drafts=and_list(drafts) or None),
                 _s("drafting", f"lead_{where}_bare", number=_number(row)),
             ),
-            _s("drafting", "notes", notes=and_list(notes) or None),
+            _s("drafting", f"notes{many}", notes=and_list(notes) or None),
         ),
         _served_sets(delivery),
         lines(
