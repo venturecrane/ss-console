@@ -2044,7 +2044,12 @@ def _deliver_job_reply(session_id: str) -> str:
     none. Never raises."""
     sources = binding.TURN_SOURCES
     wake = job_reply.owed(sources.wake_job(session_id), sources.scheduled(session_id))
-    if wake is None or _JOB_REPLIES.settled(wake[1]):
+    # Settled per TURN, never per job: a job's later wake (its delivery after a
+    # failed run, A&P 201617, 2026-11-30) is a new session and owes its own
+    # reply. Keyed on the job alone, the failure wake's settle made the
+    # delivery wake skip its send until a restart.
+    turn = f"{session_id}:{wake[1]}" if wake is not None else ""
+    if wake is None or _JOB_REPLIES.settled(turn):
         return "none"
     try:
         try:
@@ -2067,11 +2072,11 @@ def _deliver_job_reply(session_id: str) -> str:
             on_sent=lambda o, text, sent_id: _job_reply_sent(session_id, o, text, sent_id),
             on_failed=lambda o: _job_reply_failed(session_id, wake[0], o),
         )
-        _JOB_REPLIES.settle(wake[1], out.word)
+        _JOB_REPLIES.settle(turn, out.word)
         return out.word
     except Exception as exc:  # noqa: BLE001 - never raises out of a hook
         logger.error("hermes-smd-reply: job reply delivery failed", exc_info=True)
-        _JOB_REPLIES.settle(wake[1], "failed")
+        _JOB_REPLIES.settle(turn, "failed")
         why = f"the seat's delivery raised {type(exc).__name__}"
         _job_reply_failed(session_id, wake[0], job_reply.Outcome("failed", wake[1], why=why))
         return "failed"

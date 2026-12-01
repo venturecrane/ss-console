@@ -69,9 +69,11 @@ class Outcome:
 
 
 class JobReplies:
-    """In-process once-only per job: the relay's inline send and both
-    end-of-turn hooks may all arrive for one job. The broker's durable claim is
-    the rule across restarts; this only stops a second bind round trip."""
+    """In-process once-only per turn: the relay's inline send and both
+    end-of-turn hooks may all arrive for one job's wake. The caller keys it on
+    the turn (session and job), so a job's later wake still sends. The broker's
+    durable claim is the once-only rule across turns and restarts; this only
+    stops a second bind round trip within one turn."""
 
     def __init__(self, max_jobs: int = 512) -> None:
         self._max = max_jobs
