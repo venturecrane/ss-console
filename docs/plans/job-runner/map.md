@@ -48,6 +48,20 @@ Step 1 went live on the client seat on 2026-12-02 with the firm's settings switc
 
 What the automatic hand-off's rehearsals showed, read on 2026-12-02 before step 4 is designed (eight runs on 22 real hand-finished documents and 22 real wrong attempts). It accepted between 7 and 15 of the 22 wrong attempts, so it cannot yet tell a wrong revision from a right one. It takes only documents with headed sections, and 21 of the 22 real documents have none. Of 17 revisions that did not finish in 30 days, 9 were stopped by SMD by hand, which it never takes. Its walls, its proof that no other word changed, and the Operator doing the filing are sound. It stays switched off on the ops machine until it passes a no-cost rehearsal on the kinds it is switched on for. Step 4 starts from the 22 wrong attempts: what tells wrong from right comes first.
 
+What the night of 2026-12-02 settled about rules, read from the seat and the code.
+
+- Every rule the firm had stated is recorded. The count of "seventeen waiting" was wrong: they were open reminders, and recording a rule did not close its reminder. That is fixed and live: a rule seen installed closes its own reminder, one per rule, and a rule that is in the store is never reported as failed.
+- The Operator does not yet record a rule by itself. The parts a model would supply (which sentence is the rule, which kind of document it covers) cannot be proven before a real request, and a wrong recording changes every later document. It is designed and its critique is done; it is built behind a switch as the next rule step.
+- The next rule step, in this order: store the kind of document set with each rule; let a narrower restatement replace a wider rule (today both stay and the wider one still applies); refuse a rule that cannot stand alone; then the switch that lets the Operator record. Dates the firm reads are shown in the firm's own time, not UTC.
+- The seat accepts 50 rules of each type for a firm and refuses the next one. This firm's largest type holds 33. A firm that keeps stating rules reaches the limit, so the step above also needs an answer for it.
+
+What the night settled about releasing while a job runs (piece 0a).
+
+- Built: a release that changes only the job-running code asks a running drafting job or chronology to pause at a safe point, where its paid work is saved; the job resumes after the restart. Nothing is killed, and a document being filed or sent finishes first.
+- A job pauses only when the release leaves that kind of job's own code unchanged.
+- A release that replaces the whole seat image still waits, because drafting uses a checker and a converter that live in the image. In November about a third of releases changed only the job-running code. Counting the image-side pieces a job uses is the next step on this piece, and it is what lets most releases stop waiting.
+- Records and case file jobs do not pause yet: a pause would make them pay again for work they had not saved.
+
 After step 1 one real first draft runs. Its rule read is the first that has ever existed, and steps 2 to 5 are designed from it.
 
 Two calls are the Captain's before steps 2 and 4: recording a rule without a confirmation question, with one line in the attorney's notes; and letting the workspace's helper edit a document file.
@@ -57,7 +71,7 @@ Two calls are the Captain's before steps 2 and 4: recording a rule without a con
 | Part                                 | Today                                                                                                                      |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | Works by the firm's rules and finals | Rules are recorded; some are applied by no code. The document check measures the paper, not the firm's finished documents. |
-| Workspace helps when stuck           | Done by hand. The automatic hand-off was built and failed its rehearsal.                                                   |
+| Workspace helps when stuck           | Done by hand. The automatic hand-off is kept and switched off until it passes a rehearsal.                                 |
 | Misses captured                      | Partly: the hourly check writes fix reports; the job record a seat posts drops the reason a job stopped.                   |
 | Misses fixed continuously            | No. Fix reports pile up; nothing turns a miss into a test case.                                                            |
 
