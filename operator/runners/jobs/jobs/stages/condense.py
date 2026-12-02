@@ -12,6 +12,10 @@ shorter. An entry failing any of these keeps its long form. Pre-incident
 routine entries are never condensed: the scope stage drops them or the
 summary collapses them.
 
+A REDO (``medchron/redo_seed``, 2026-12-02) reuses the delivered job's short
+form for an entry whose text before condensing is unchanged (keyed by its
+sha256), so only an entry the merge changed is sent.
+
 entries_condensed.md is written unconditionally, byte for byte the source
 when nothing condensed: a stale file from an earlier run once carried old
 exhibit numbering into every stage after it.
@@ -23,7 +27,7 @@ import re
 import time
 
 from .. import llm
-from ..medchron import form as FORM, prompts
+from ..medchron import form as FORM, prompts, redo_seed
 from ..limits import LimitHold
 from .base import StageRun
 from ..text_rules import ENTRY_START as ENTRY, EXHIBIT_CITE_PLAIN as CITE
@@ -80,6 +84,13 @@ def accept(orig: str, new: str) -> str | None:
     return None
 
 
+def _prior(sr: StageRun) -> dict[str, str]:
+    """A redo's delivered short forms by entry text; {} for any other job."""
+    if not getattr(sr.job, "redo_of", None):
+        return {}
+    return redo_seed.condensed_by_text(sr.slug_dir, sr.unit.unit)
+
+
 def condense(sr: StageRun, src: str, incident: str, pause: float = PAUSE_SECONDS) -> tuple[str, dict]:
     preamble, entries = split_entries(src)
     routine = [i for i, e in enumerate(entries) if is_routine(e) and len(e.split()) > MIN_WORDS]
@@ -94,9 +105,14 @@ def condense(sr: StageRun, src: str, incident: str, pause: float = PAUSE_SECONDS
         llm.model_for(sr.cfg, "mechanical"),
         prompts.load("condense-system", sr.cfg, admin_pages=FORM.of(sr)),
     )
-    kept_long = condensed = failed = 0
+    kept_long = condensed = failed = reused = 0
+    prior = _prior(sr)
     for n, i in enumerate(routine, 1):
         orig = entries[i]
+        if redo_seed.text_key(orig) in prior:
+            out[i] = prior[redo_seed.text_key(orig)]
+            reused += 1
+            continue
         try:
             r = sr.doorway.call(
                 "condense",
@@ -122,7 +138,8 @@ def condense(sr: StageRun, src: str, incident: str, pause: float = PAUSE_SECONDS
             sr.log(f"  [{n}] kept long ({why}): {orig.splitlines()[0]}")
         if pause:
             time.sleep(pause)
-    body = "\n\n".join(([preamble] if preamble else []) + out) if condensed else src
+    changed = condensed or any(out[i] != entries[i] for i in routine)
+    body = "\n\n".join(([preamble] if preamble else []) + out) if changed else src
     lens = sorted(len(e.split()) for e in out)
     stats = {
         "entries": len(entries),
@@ -130,6 +147,7 @@ def condense(sr: StageRun, src: str, incident: str, pause: float = PAUSE_SECONDS
         "condensed": condensed,
         "kept_long": kept_long,
         "failed": failed,
+        "reused": reused,
         "words_before": sum(len(e.split()) for e in entries),
         "words_after": sum(lens),
         "lens": lens,
@@ -145,7 +163,7 @@ def run(sr: StageRun) -> int:
     src = src_p.read_text(encoding="utf-8")
     body, s = condense(sr, src, sr.job.incident_date)
     (d / "entries_condensed.md").write_text(body, encoding="utf-8")
-    sr.log(f"condensed {s['condensed']}, kept long {s['kept_long']}, failed {s['failed']}")
+    sr.log(f"condensed {s['condensed']}, kept long {s['kept_long']}, failed {s['failed']}, reused {s['reused']}")
     if s["words_before"] and s["lens"]:
         sr.log(
             f"words {s['words_before']} -> {s['words_after']} ({s['words_after'] / s['words_before'] * 100:.0f}%); "

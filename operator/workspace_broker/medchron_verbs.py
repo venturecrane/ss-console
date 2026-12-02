@@ -36,6 +36,7 @@ Peer gating, per verb:
                            record had every cited exhibit uncovered. An update
                            skips what the record covers, so a conversation
                            must never reach it.
+                           A ``redo`` (``medchron_redo``) is uid 0 only.
     medchron_job_resume    uid 0 only, and with NO agent tool (ss#2903). Asks the
                            runner daemon to re-run a FAILED job from the stages
                            its state file has not finished, instead of paying for
@@ -79,6 +80,7 @@ from . import (
     medchron_credits,
     medchron_identity,
     medchron_progress,
+    medchron_redo,
     page_store_meta,
     run_meta,
 )
@@ -385,7 +387,7 @@ class MedchronVerbs:
         if action == "medchron_allowance_credit":
             return self._credit(request)
         if action == "medchron_job_submit":
-            return self._submit(request)
+            return self._submit(request, peer_uid)
         if action == "medchron_job_record":
             return self._record(request)
         if action == "medchron_backfill_covered":
@@ -445,6 +447,7 @@ class MedchronVerbs:
             # (`jobs.medchron.allowance credit --job`), 0 when none. The
             # Operator says the waiver sentence only when this is > 0.
             job["smd_page_credit_pages"] = self._db.job_credited_pages(job_id)
+            job.update({"redo_of": row["redo_of"]} if row.get("redo_of") else {})  # the seat sends its reply
             return {"ok": True, "job": job}
         if matter_id:
             matter = self._db.delivered_coverage(matter_id)
@@ -529,14 +532,21 @@ class MedchronVerbs:
         self._audit("MEDCHRON_JOB_RUNNING", meta, row["matter_id"])
         return {"ok": True, "job_id": job_id, "queued": True, "redo": [s.strip() for s in redo]}
 
-    def _submit(self, request: dict[str, Any]) -> dict[str, Any]:
+    def _submit(self, request: dict[str, Any], peer_uid: int | None = None) -> dict[str, Any]:
+        refused = medchron_redo.refusal_for_caller(request, peer_uid)
+        if refused is not None:
+            return {"ok": True, "accepted": False, "reason": refused}
         try:
+            # A redo (root only, 2026-12-02) rebuilds the delivered job's
+            # envelope from the ledger; ``redo_of`` rides it after validation.
+            redo = medchron_redo.parse(request)
             # An update names the client and takes the date of birth from the
             # delivered job's own units (medchron_identity, 2026-10-29).
-            raw = request.get("envelope") or {}
-            envelope = validate_envelope(medchron_identity.fill_update_dobs(self._db, raw))
+            raw = medchron_redo.raw_envelope(self._db, redo, request.get("envelope") or {})
+            valid = validate_envelope(medchron_identity.fill_update_dobs(self._db, raw))
+            envelope = medchron_redo.mark(valid, redo)
             dob_sources = medchron_progress.dob_sources(raw)
-        except EnvelopeError as exc:
+        except (EnvelopeError, medchron_redo.RedoRefused) as exc:
             return {"ok": True, "accepted": False, "reason": str(exc)}
         try:
             anchor, effective_from = cycle_from_customer_yaml(self.customer_yaml)
@@ -571,10 +581,16 @@ class MedchronVerbs:
         # run queued on a client matter). Refused with the update shape so the
         # agent resubmits in the same turn. After the duplicate check, so a live
         # twin is still named by its job id.
-        routed = delivered_refusal(envelope, lambda mid, clients: delivered_count(self._db, mid, clients))
+        routed = delivered_refusal(
+            envelope,
+            lambda mid, clients: delivered_count(self._db, mid, clients),
+            medchron_redo.target_refusal(self._db, redo) if redo is not None else None,
+        )
         if routed is not None:
             return {"ok": True, "accepted": False, "reason": routed}
-        if state["remaining"] <= 0:
+        # A redo is not charged to the cycle allowance (its pages are credited
+        # at its delivery), so a spent allowance does not refuse it.
+        if state["remaining"] <= 0 and redo is None:
             return {
                 "ok": True,
                 "accepted": False,
@@ -588,6 +604,7 @@ class MedchronVerbs:
         earlier = self._earlier_attempt(envelope)
         job_id = self._db.submit(envelope, remaining=state["remaining"])
         medchron_identity.remember(self._db, job_id, envelope)
+        medchron_redo.remember_work(self._db, job_id, envelope)
         self._audit_submitted(job_id, envelope, state["remaining"], earlier, dob_sources)
         return {
             "ok": True,
@@ -619,6 +636,7 @@ class MedchronVerbs:
             "requested_by": envelope.get("requested_by"),
             "request_ref": envelope.get("request_ref"),
         }
+        meta.update({"redo_of": envelope["redo_of"]} if envelope.get("redo_of") else {})
         self._audit(AUDIT_TYPE["submitted"], run_meta.add(meta, replaces), envelope["matter"]["id"])
 
     def _earlier_attempt(self, envelope: dict[str, Any]) -> str | None:
@@ -689,6 +707,9 @@ class MedchronVerbs:
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py)
         row = self._db.record(job_id, state, fields)
+        # A redo's delivery supersedes the chronology it rebuilt (once) and
+        # credits any pages read past its first credit (``medchron_redo``).
+        redone = medchron_redo.on_delivered(self._db, row, self._audit) if state == "delivered" else None
         if medchron_progress.is_stage_note(state, fields):
             # Progress, not a transition: the row's stage moves, and the audit
             # chain keeps one RUNNING row per start, as it always has.
@@ -704,6 +725,8 @@ class MedchronVerbs:
         }
         if isinstance(wake, dict):
             meta["wake"] = {k: wake.get(k) for k in ("wake_failed", "outcome")}
+        if redone is not None:
+            meta["redo"] = redone
         if state == "delivered" and isinstance(fields.get("delivery"), dict):
             d = fields["delivery"]
             meta["files"] = [

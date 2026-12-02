@@ -27,6 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
+from . import redo as _redo
 from .dag_check import stages_from as stages_from, validate as _validate
 from .dag_visit_once import rehearse as _visit_once_rehearse, run as _visit_once_run, unpaid as _visit_once_unpaid
 from .job import Job, Unit
@@ -149,15 +150,7 @@ STAGES: tuple[Stage, ...] = (
         scope="slug",
         runner=_listing.run,
         external=True,
-        exit_map={
-            _listing.DELIVERED_EXIT: (
-                REFUSED,
-                "list_matter: this matter already holds a delivered chronology, so the request is an update "
-                'into it, not a run; nothing was read or charged. Resubmit with update: {"into": '
-                '"delivered_chronology", "chronology_file_id": "<the delivered document id>"} and '
-                "selection.include_file_ids naming only the documents the delivery did not cover",
-            )
-        },
+        exit_map=dict(_listing.EXITS),
     ),
     Stage("decide_selection", "", _slug, scope="slug", requires=("list_matter",), decision="selection"),
     Stage(
@@ -302,7 +295,7 @@ STAGES: tuple[Stage, ...] = (
         requires=("assemble",),
         # A redone merge rewrites merged_union.md, which visit_once composes from.
         invalidates=("visit_once",),
-        runner=_merge.run,
+        runner=_redo.merge_recorded,
         rehearse=_merge.rehearse,
         exit_map={
             1: (FAILED, "merge: the model could not merge a routed cluster"),
@@ -549,7 +542,7 @@ STAGES: tuple[Stage, ...] = (
         ],
         requires=("audit",),
         runner=_render.run,
-        exit_map={1: (FAILED, "render: the limitations section produced no paragraphs")},
+        exit_map={1: (FAILED, "render: the limitations section produced no paragraphs"), **_render.REDO_EXITS},
     ),
     Stage(
         "manifest",
