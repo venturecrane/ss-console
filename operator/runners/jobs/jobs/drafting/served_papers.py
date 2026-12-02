@@ -7,8 +7,8 @@ matters). Each rule answers a question the finder asked wrongly there:
   response answers a set. SMD's own drafts awaiting attorney review and the
   firm's unserved drafts are Word response papers too (8 across the three
   matters), and counting them ended all three ``served_none``. A proof of
-  service counts only when executed (:func:`executed_proof`): a firm's own
-  drafts carry a blank template one (D8, 2026-11-26).
+  service that is still SMD's own unfilled template (:func:`our_blank_proof`)
+  shows nothing was served (D8, 2026-11-26).
 * :func:`draft_name` and :func:`draft_of`: a file named as a draft never
   answers, and a draft of a set still owed makes the job a revision.
 * :func:`form_signature`: two copies of one served FORM set (an emailed copy
@@ -22,6 +22,8 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
+from smokeball_connector.docgrammar import MARKER_RE
+
 from . import sets
 from .served_slice import TITLES
 
@@ -29,40 +31,18 @@ _MONTHS = "January|February|March|April|May|June|July|August|September|October|N
 _DATE = rf"(?:(?:{_MONTHS})\.?\s+\d{{1,2}},?\s+\d{{4}}|\d{{1,2}}/\d{{1,2}}/\d{{2,4}})"
 #: A proof of service heading, as a caption prints it.
 _PROOF = re.compile(r"(?m)^[ \t|]*PROOF\s+OF\s+(?:ELECTRONIC\s+)?SERVICE\b")
+#: SMD's own proof of service before anyone fills it in. The firm's authored form
+#: (``drafting-firm.yaml`` ``attachments.pos``) leaves the server's date, method and
+#: name as ``{{FILL: ... | at service}}`` slots (``render.fill_pos``), and the Word
+#: renderer keeps every ``{{...}}`` marker verbatim (``docgrammar.MARKER_RE``); SMD's
+#: earlier hand copies wrote the same slots as "attorney to confirm" or "left blank
+#: for staff" (the 2026-12-01 replay: all five unserved papers it found were these).
+#: No other side's proof carries either, so nothing else is read as a template.
+_OUR_SLOT = re.compile(rf"{MARKER_RE.pattern}|(?i:\battorney\s+to\s+confirm\b|\bleft\s+blank\s+for\s+staff\b)", re.S)
 #: "Dated: March 3, 2026" or "served on 3/3/2026", with a date.
 _DATED = re.compile(rf"(?i)\b(?:dated|served)\b[^\n]{{0,40}}?{_DATE}")
-#: A "By:" signature line; the group is what is written on it ("/s/ Jane Example", "____").
-_BY = re.compile(r"(?i)^[ \t|]*By:(?P<rest>.*)$")
-#: "Attorneys for Plaintiff": the line that closes a signature block.
-_ATTORNEYS = re.compile(r"(?i)\bAttorneys?\s+for\b")
-#: A typed name on its line: two to five capitalized words, ", Esq." allowed, then
-#: perhaps the signature blank or a Word table cell beside it ("Maria Lopez ____",
-#: "| Maria Lopez | ____ |"). A firm, a caption or a template label is not a name.
-_NAME_LINE = re.compile(
-    r"(?m)^[ \t|]*(?!.*\b(?i:LLP|LLC|APC|LAW|GROUP|FIRM|OFFICES?|STATE|COUNTY|PROOF|SERVICE|PRINT|TYPE|NAME"
-    r"|SIGNATURE|DECLARANT)\b)[A-Z][A-Za-z.'’-]+(?:,?[ \t]+[A-Z][A-Za-z.'’-]*){1,4}[ \t]*(?:[_|][ \t_|]*)?$"
-)
-_METHOD = (
-    r"BY\s+(?:U\.?S\.?\s+)?(?:FIRST[\s-]+CLASS\s+)?"
-    r"(?:MAIL|FAX|FACSIMILE|PERSONAL\s+(?:SERVICE|DELIVERY)|OVERNIGHT|FEDERAL\s+EXPRESS|E[\s-]?MAIL|ELECTRONIC)"
-)
-#: A service-method line marked as chosen: "[X] BY MAIL", "x By Electronic Mail",
-#: "☒ BY FAX", or the method in capitals first on its line, no blank leader ("BY MAIL.").
-#: A "____ BY MAIL.", "[ ] BY MAIL" or "☐ BY MAIL" line is a template's unchosen option.
-_MARKED = re.compile(
-    rf"(?m)^[ \t|]*(?:\[\s*[Xx✓✔]\s*\]|\(\s*[Xx✓✔]\s*\)|[Xx✓✔☒☑])[ \t._:(-]*(?i:{_METHOD})|^[ \t|]*{_METHOD}"
-)
-#: "Served by email on October 30, 2026": a statement that service was made.
-_SERVED_BY = re.compile(
-    r"(?i)\bserved\s+(?:by|via)\s+(?:e-?mail|electronic\s+(?:mail|service)|(?:u\.?s\.?\s+)?mail|fax|facsimile"
-    rf"|personal\s+(?:service|delivery)|overnight\s+\w+)\b[^\n]{{0,40}}?\bon\s+{_DATE}"
-)
-#: "/s/ Jane Example": an electronic signature with a name after it, never "/s/ ____".
-_S_SIGNED = re.compile(r"/s/[ \t]*[A-Za-z]")
-#: "Executed on November 17, 2026" or "Executed this 17th day of November, 2026": a real date, never a blank.
-_EXECUTED = re.compile(
-    rf"(?i)\bExecuted\s+(?:on\s+{_DATE}|(?:this|on\s+the)\s+\d{{1,2}}(?:st|nd|rd|th)?\s+day\s+of\s+(?:{_MONTHS}),?\s+\d{{4}})"
-)
+#: A signature block after the date: "/s/", "By:", or "Attorneys for".
+_SIGNED = re.compile(r"(?i)/s/|^[ \t|]*By:|\bAttorneys?\s+for\b", re.M)
 #: A file NAMED as SMD's or the Operator's: "DRAFT ..." first, "for attorney review"
 #: (``ours_written``: never wider than this, 2026-11-24 review).
 _DRAFT_START = re.compile(r"(?i)^\s*DRAFT\b|for\s+attorney\s+review")
@@ -97,67 +77,33 @@ def draft_name(name: str) -> bool:
     return bool(_DRAFT_NAME.search(spaced) or STAMP.search(spaced))
 
 
-def executed_proof(text: str) -> bool:
-    """A proof of service that shows service MADE, not the firm's blank template
-    (D8, 2026-11-26: two of a firm's own response drafts carried "PROOF OF
-    SERVICE ... I served the foregoing document" with every "____ BY MAIL." line
-    blank and no signature, and counting them dropped two owed sets). Executed
-    means, after the heading: a method line marked ("[X] BY ELECTRONIC MAIL",
-    "X BY MAIL", "BY MAIL." with no blank leader), a "served by <method> on
-    <date>" statement, an "/s/" signature, or "Executed on <date>" (or "Executed
-    this <n> day of <month>, <year>") with a typed declarant name after it, a name
-    that may sit beside its signature blank or in a table cell. A real proof has
-    signature lines too, so execution is read from what is filled in, never from
-    the absence of blanks."""
-    for m in _PROOF.finditer(text or ""):
-        tail = text[m.end() :]
-        if _MARKED.search(tail) or _SERVED_BY.search(tail) or _S_SIGNED.search(tail):
-            return True
-        executed = _EXECUTED.search(tail)
-        if executed and _NAME_LINE.search(tail, executed.end(), executed.end() + 400):
-            return True
-    return False
-
-
 def was_served(name: str, text: str) -> bool:
-    """A response paper that shows it was served: an executed proof of service
-    (:func:`executed_proof`), or, with no proof of service heading on it, a dated
-    ("Dated"/"served" with a date) signature block. A draft by name never is.
-    A paper whose only proof of service is a blank template is not served: its
-    proof says what was done, and nothing was."""
+    """A response paper that shows it was served: a proof of service, or a dated
+    ("Dated"/"served" with a date) signature block. A draft by name never is,
+    nor a paper whose proof of service is SMD's own unfilled template."""
     if draft_name(name):
         return False
     if _PROOF.search(text or ""):
-        return executed_proof(text)
+        return not our_blank_proof(text)
     dated = _DATED.search(text or "")
-    return bool(dated and signed_after(text, dated.end()))
+    return bool(dated and _SIGNED.search(text, dated.end()))
 
 
-def signed_after(text: str, pos: int) -> bool:
-    """A real signature after ``pos``: "/s/ <name>", a "By:" line with a name typed
-    on it or on one of the three lines under it, or a typed name just above an
-    "Attorneys for" line (a wet-signed scan). A "By: ____" line with no name near
-    it is the template's blank signature (D8, 2026-11-26: a firm's own draft read
-    "Dated: November 17, 2026 / <FIRM> LLP / By: ______" and counted as served)."""
-    if _S_SIGNED.search(text, pos):
-        return True
-    lines = text[pos:].split("\n")
-    for i, line in enumerate(lines):
-        if by := _BY.match(line):
-            if re.search(r"[A-Za-z]", by.group("rest").replace("/s/", "")):
-                return True
-            for below in lines[i + 1 : i + 4]:
-                if _ATTORNEYS.search(below):
-                    break
-                if _NAME_LINE.match(below):
-                    return True
-        elif _ATTORNEYS.search(line):
-            for above in reversed(lines[max(0, i - 3) : i]):
-                if _BY.match(above):
-                    break
-                if _NAME_LINE.match(above):
-                    return True
-    return False
+def our_blank_proof(text: str) -> bool:
+    """Every proof of service on the paper is SMD's own template with a slot
+    still unfilled (``_OUR_SLOT``, read from each heading to the next). Only
+    that is read as unserved; any other proof reads as service, as before
+    (D8, 2026-11-26: two attempts to prove execution from the text read 17
+    really served papers as unserved, 2026-12-01)."""
+    heads = [m.start() for m in _PROOF.finditer(text or "")]
+    ends = [*heads[1:], len(text or "")]
+    return bool(heads) and all(_OUR_SLOT.search(text, a, b) for a, b in zip(heads, ends))
+
+
+def has_proof(text: str) -> bool:
+    """The paper carries a proof of service heading, whoever served it, other
+    than SMD's own unfilled template (:func:`our_blank_proof`)."""
+    return bool(_PROOF.search(text or "")) and not our_blank_proof(text)
 
 
 def asks_amended(request: str) -> bool:
