@@ -163,7 +163,9 @@ def rows(audit_md: str, doc: str, unit: Mapping[str, Any] | None) -> str:
     label = _ROW_LABEL.get(kind, "FORM" if kind == FORM else "")
     named = _named(audit_md)
     found = [(MISSING, x, f"no response to served No. {x}") for x in (g.missing if g else ())]
-    found += [(UNASKED, x, f"a response to No. {x}, which the served set does not ask") for x in (g.unasked if g else ())]
+    found += [
+        (UNASKED, x, f"a response to No. {x}, which the served set does not ask") for x in (g.unasked if g else ())
+    ]
     found += [(NOT_VERBATIM, str(n), f"No. {n} is not restated as served") for n in repair_code.restated_off(doc, unit)]
     new = []
     for verdict, x, why in found:
