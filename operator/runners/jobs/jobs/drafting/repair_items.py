@@ -34,9 +34,13 @@ if TYPE_CHECKING:
 NOTES = "=== ATTORNEY NOTES ==="
 #: The verdict that asks for a request the response does not carry.
 MISSING = "MISSING_ITEM"
+#: With a missing response: a response left under this request may answer a
+#: different one (a misnumbered heading); the model must not renumber it into
+#: this one (2026-12-02 review: the old code renumbering, done by the model).
+OTHER_ANSWER = "(If the response under this request answers a different request, write a new response to THIS request.)"
 #: The served text this module hands the model (one folded line), echoed back: never document text.
 _GIVEN = re.compile(
-    r"\n*\((?:The served request No\. \d+ reads, word for word:|MISSING from this document[^)\n]*)\)\n[^\n]*"
+    r"\n*\((?:The served request No\. \d+ reads, word for word:|MISSING from this document[^)\n]*)\)\n[^\n]*|\n*\(If the response under this request answers a different request[^)\n]*\)"
 )
 
 
@@ -101,6 +105,8 @@ def prompt(
                 text = f"(MISSING from this document. The served request No. {n} reads:)\n{served[n]}"
             else:
                 return None
+            if any(compose.row_verdict(ln) == MISSING for ln in lines):
+                text += f"\n\n{OTHER_ANSWER}"
             parts.append(
                 f"## REQUEST TO REPAIR: section {head}, No. {n}\n\n{text}\n\n"
                 f"### AUDIT FINDINGS FOR THIS REQUEST\n" + "\n".join(lines)

@@ -200,6 +200,22 @@ def test_a_missing_response_is_handed_over_with_its_served_text_and_inserted_in_
     assert out.index("NO. 1:") < out.index("NO. 2:") < out.index("NO. 3:")
 
 
+def test_a_missing_number_repair_tells_the_model_not_to_renumber_another_requests_answer():
+    """The review's residual (2026-12-02): request 2 still carries the
+    misplaced response to No. 3; the item repair must write a new response to
+    No. 2, not renumber 3's answer. FALSIFIER: the prompt without the line."""
+    body = f"# REQUESTS\n\n{LABEL} NO. 2:\nItem 2.\n\nRESPONSE TO {LABEL} NO. 3:\nAnswer to three."
+    flagged = [("REQUESTS", body, "- `SI 2` | MISSING_ITEM | no response to No. 2")]
+    by = repair_items.scope(flagged)
+    assert by is not None
+    user = repair_items.prompt(flagged, by, {2: "Served request two."})
+    assert user is not None and repair_items.OTHER_ANSWER in user
+    echoed = f"{LABEL} NO. 2:\nItem 2.\n\n{repair_items.OTHER_ANSWER}\n\nRESPONSE TO {LABEL} NO. 2:\nNew."
+    assert "If the response" not in repair_items.returned(echoed)[2]  # the line never enters the document
+    drifted = [("REQUESTS", body, "- `SI 2: x` | INVENTED | no source")]
+    assert repair_items.OTHER_ANSWER not in (repair_items.prompt(drifted, repair_items.scope(drifted) or {}, {}) or "")
+
+
 # ---- end to end, through the real response lane ---------------------------------------------------
 
 
