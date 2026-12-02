@@ -10,8 +10,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
-from .. import unopened
+from .. import unopened, wording
 from ..filing import shown
+from ..medchron import left_out as LO
 from .base import read_json
 
 
@@ -74,6 +75,18 @@ def _map_unread_lines(d: Path, unit: str | None) -> list[str]:
             for name, ps in sorted(files.items())
         ]
     return o
+
+
+def _admin_left_out_lines(d: Path, unit: str | None) -> list[str]:
+    """The administrative pages the maps left out by the firm's setting
+    (``chronology.admin_pages: omit``), naming only the classes the maps'
+    LEFT-OUT records actually hold (``medchron/left_out``). Nothing when they
+    hold none, so the sentence never claims an omission that did not happen."""
+    runs = d / "runs"
+    dirs = [runs / unit] if unit is not None else sorted(p for p in runs.glob("*") if p.is_dir())
+    got = {c for r in dirs for c in LO.classes_left_out(r)}
+    named = [say for c, say in wording.ADMIN_LEFT_OUT_CLASSES.items() if c in got]
+    return ["", wording.ADMIN_LEFT_OUT.format(classes="; ".join(named))] if named else []
 
 
 def _rendered_lines(d: Path, unit: str | None) -> list[str]:

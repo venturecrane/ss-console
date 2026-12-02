@@ -58,7 +58,8 @@ from typing import Any, Callable
 from ..deadline import is_transient
 from ..limits import LimitHold
 from ..medchron.audit.run import AuditPaths, run_pool
-from ..medchron.config import DEFAULT_AUDIT_WORKERS
+from ..medchron import form as FORM, left_out as LO
+from ..medchron.config import DEFAULT_AUDIT_WORKERS, ADMIN_INCLUDE, ADMIN_OMIT
 from ..medchron.page_mode import Modes
 from ..medchron.update import entry_confirm as EC, entry_read as ER, review_pages as RV, review_repair as RR
 from . import audit_loop, entry_audit_apply as AP, entry_audit_io as IO
@@ -88,6 +89,10 @@ class Ctx:
     client: str
     workers: int
     npages: Callable[[int], int]
+    #: The unit's admin-pages form (``medchron/form``) and, in the omit form,
+    #: the exhibit pages the map left out (``left_out.exhibit_pages``).
+    form: str = ADMIN_INCLUDE
+    left_out: frozenset[tuple[int, int]] = frozenset()
 
 
 def rehearse(sr: StageRun) -> list[str]:
@@ -120,7 +125,9 @@ def _start(sr: StageRun) -> int:
     workers = int(sr.cfg.get("levers", "audit_workers") or DEFAULT_AUDIT_WORKERS)
     modes = Modes.open(sr.slug_dir, sr.unit.unit)
     ask = IO.Asker(sr, IO.model(sr.cfg), rd / IO.DIR, IO.replaying())
-    c = Ctx(sr, ask, _image_source(sr), modes, _client(sr), workers, pl.npages)
+    form = FORM.of(sr)
+    gone = frozenset(LO.exhibit_pages(sr.slug_dir, sr.unit.unit)) if form == ADMIN_OMIT else frozenset()
+    c = Ctx(sr, ask, _image_source(sr), modes, _client(sr), workers, pl.npages, form, gone)
     try:
         return _run(c, doc, md, pl)
     finally:
@@ -189,7 +196,7 @@ def _check_cost(c: Ctx, proposals: list[EC.Proposal]) -> None:
 
 # ---- read ---------------------------------------------------------------------------
 def _parses(unit: ER.Unit, lenient: bool) -> IO.Valid:
-    def ok(text: str) -> bool:
+    def ok(text: str) -> bool:  # whether it parses: the left-out filter drops findings, never a reply
         try:
             ER.parse(text, unit, lenient=lenient)
         except RR.ReplyUnparsed:
@@ -201,12 +208,12 @@ def _parses(unit: ER.Unit, lenient: bool) -> IO.Valid:
 
 def _saved(c: Ctx, unit: ER.Unit, name: str, lenient: bool) -> ER.Parsed | None:
     """A good answer on file for either attempt of this read, or None."""
-    system, content = ER.request(unit, c.sr.cfg, c.client, c.images, c.modes)
+    system, content = ER.request(unit, c.sr.cfg, c.client, c.images, c.modes, admin_pages=c.form)
     for attempt in (1, 2):
         lax = lenient and attempt == 2
         text = c.ask.peek(name, f"read{attempt}", system, content, _parses(unit, lax))
         if text is not None and _parses(unit, lax)(text):
-            return ER.parse(text, unit, lenient=lax)
+            return ER.parse(text, unit, lenient=lax, left_out=c.left_out)
     return None
 
 
@@ -216,7 +223,7 @@ def _read_once(c: Ctx, unit: ER.Unit, name: str, lenient: bool) -> ER.Parsed | N
     got = _saved(c, unit, name, lenient)
     if got is not None:
         return got
-    system, content = ER.request(unit, c.sr.cfg, c.client, c.images, c.modes)
+    system, content = ER.request(unit, c.sr.cfg, c.client, c.images, c.modes, admin_pages=c.form)
     for attempt in (1, 2):
         lax = lenient and attempt == 2
         text, stop = c.ask.ask(name, f"read{attempt}", system, content, _parses(unit, lax))
@@ -224,7 +231,7 @@ def _read_once(c: Ctx, unit: ER.Unit, name: str, lenient: bool) -> ER.Parsed | N
             c.sr.log(f"  {name}: the reply ran out")
             continue
         try:
-            return ER.parse(text, unit, lenient=lax)
+            return ER.parse(text, unit, lenient=lax, left_out=c.left_out)
         except RR.ReplyUnparsed as exc:
             c.sr.log(f"  {name}: {exc}")
     return None

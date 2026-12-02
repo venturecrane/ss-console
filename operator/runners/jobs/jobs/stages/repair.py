@@ -37,9 +37,20 @@ from pathlib import Path
 
 from .. import llm
 from ..limits import LimitHold
+from ..medchron import left_out as LO
 from .base import StageRun, append_jsonl, read_json
 from .chunking import MIN_YIELD, split_chunk
-from .compose import UNREAD, INFRA_EXIT, narrower, outputs_for, read_usage, record_unread, well_formed, writer_system
+from .compose import (
+    UNREAD,
+    INFRA_EXIT,
+    narrower,
+    omits,
+    outputs_for,
+    read_usage,
+    record_unread,
+    well_formed,
+    writer_system,
+)
 
 
 def _run_part(
@@ -78,26 +89,30 @@ def _run_part(
     return r.text, r.stop_reason
 
 
-def _status(body: str | None, stop: str, text: str) -> str:
-    """'ok', 'error', 'truncated' or 'empty' (shapeless and implausibly short)."""
+def _status(body: str | None, stop: str, text: str, omit: bool = False) -> str:
+    """'ok', 'error', 'truncated' or 'empty' (shapeless and implausibly short,
+    or, in the omit form, with no account of what it left out: ``left_out.problem``)."""
     if body is None:
         return "error"
     if stop == "max_tokens":
         return "truncated"
     if len(body) < len(text) * MIN_YIELD and not well_formed(body):
         return "empty"
+    if omit and LO.problem(body):
+        return "empty"
     return "ok"
 
 
 class _Repair:
-    def __init__(self, sr: StageRun, d: Path, model: str, system: str, max_tokens: int) -> None:
+    def __init__(self, sr: StageRun, d: Path, model: str, system: str, max_tokens: int, omit: bool = False) -> None:
         self.sr, self.d, self.model, self.system, self.max_tokens = sr, d, model, system, max_tokens
+        self.omit = omit  # the unit's maps are in the omit form (``medchron/form``)
         self.calls = 0
 
     def part(self, text: str, label: str) -> tuple[str | None, str]:
         self.calls += 1
         body, stop = _run_part(self.sr, self.d, self.model, self.system, text, label, self.max_tokens)
-        return body, _status(body, stop, text)
+        return body, _status(body, stop, text, self.omit)
 
     def settle(self, text: str, body: str | None, status: str, label: str) -> list[tuple[str, str | None, str]]:
         """[(text, body, status)] covering `text`: 'ok' with its body, a
@@ -210,7 +225,7 @@ def _repair_chunk(rep: _Repair, t: _Target) -> str:
         name = f"map-{t.c:02d}-{n}.md"
         written.append(n)
         if status == "ok" and body:
-            (d / name).write_text(body, encoding="utf-8")
+            LO.write_map(d, name, body, rep.omit)
         elif status in ("truncated", "empty") and not infra:
             rows = record_unread(d, f"{t.c}.{n}", p, status, name)
             sr.log(f"  part {t.c}.{n} {status} at one page; named as unread: " + "; ".join(r["file"] for r in rows))
@@ -255,7 +270,8 @@ def run(sr: StageRun) -> int:
         return 0
     sr.log(f"truncated chunks: {[t.label for t in targets]}")
     max_tokens = int(sr.cfg.get("levers", "compose_max_tokens", 128000))
-    rep = _Repair(sr, d, llm.model_for(sr.cfg, "composition"), writer_system(sr), max_tokens)
+    system = writer_system(sr)
+    rep = _Repair(sr, d, llm.model_for(sr.cfg, "composition"), system, max_tokens, omit=omits(sr))
     outcomes = [_repair_chunk(rep, t) for t in targets]
     # An unrepaired chunk blocks assembly (which refuses over it), so say so
     # here with the exit code rather than a line only a person reads.

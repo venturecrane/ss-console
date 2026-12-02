@@ -55,6 +55,24 @@ NOT_LEGIBLE = "not legible"
 MARKED_AS_SHOWN = "marked as shown on the page"
 AS_WRITTEN = "as written on the page"
 
+#: Records Reviewed and Limitations (``stages/limitations_rules``), written by
+#: code in the omit form (``chronology.admin_pages``) only for the classes
+#: the maps actually left out (``medchron/left_out``), never by a model.
+ADMIN_LEFT_OUT = "As the firm asked, administrative pages were left out of the entries: {classes}."
+#: Each class of administrative page the depth rule leaves out in the omit
+#: form (``prompts/depth-rule-admin-omitted.md``), as that sentence names it,
+#: in the order it names them. Clinical content (nursing and flowsheet records,
+#: medication lists, after-care instructions, diagnosis lists) is never one:
+#: the firm asked for it kept (2026-12-02).
+ADMIN_LEFT_OUT_CLASSES: dict[str, str] = {
+    "consent": "consent forms",
+    "registration": "registration, intake and demographic forms",
+    "insurance_financial": "insurance and financial-responsibility forms",
+    "privacy_release": "privacy acknowledgements and authorizations to release records",
+    "signature_attestation": "signature and attestation pages",
+    "patient_rights": "patient-rights notices and similar administrative forms",
+}
+
 #: map-system.md -> merge-system.md: a fragment that runs on into the next chunk.
 CONTINUES = "[entry may continue in next chunk]"
 

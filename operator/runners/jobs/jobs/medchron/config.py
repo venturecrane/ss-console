@@ -128,6 +128,14 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # 2026-11-21); `full` is one per signing clinician per date, the form
         # every chronology before then was written in. Absent means full.
         "entry_detail": ("str", False),
+        # omit | include. Whether entries state what administrative pages
+        # record: consent, registration and intake, insurance and financial
+        # responsibility, privacy and release forms, signature and attestation
+        # pages, patient-rights notices. Clinical content stays either way.
+        # `omit` leaves them out (``prompts/depth-rule-admin-omitted.md``) and
+        # the map lists what it left out (``medchron/left_out``); absent means
+        # `include`, the form every chronology before 2026-12-02 was written in.
+        "admin_pages": ("str", False),
     },
     "budget": {
         "per_job_cap_usd": ("float", True),
@@ -173,6 +181,10 @@ NO_FORCED_TOOL_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5
 PRE_INCIDENT_ITEMIZE_ALL = "itemize_all"
 PRE_INCIDENT_POLICIES = {"include", "summarize_only", PRE_INCIDENT_ITEMIZE_ALL}
 ENTRY_DETAILS = {"standard", "full"}
+#: `chronology.admin_pages`: `include` is the depth rule chronologies were
+#: written to before it existed, `omit` the one that leaves administrative pages out (``prompts.depth_rule``).
+ADMIN_INCLUDE, ADMIN_OMIT = "include", "omit"
+ADMIN_PAGES_FORMS = {ADMIN_INCLUDE, ADMIN_OMIT}
 
 
 @dataclass(frozen=True)
@@ -216,6 +228,12 @@ class FirmConfig:
         """`chronology.entry_detail`, absent meaning `full` (the form written
         before the setting existed)."""
         return str(self.get("chronology", "entry_detail") or "full")
+
+    @property
+    def admin_pages(self) -> str:
+        """`chronology.admin_pages`, absent meaning `include` (the form
+        written before the setting existed)."""
+        return str(self.get("chronology", "admin_pages") or ADMIN_INCLUDE)
 
     @property
     def itemize_all_pre_incident(self) -> bool:
@@ -342,6 +360,8 @@ def _semantic_checks(data: dict[str, Any]) -> list[str]:
         out.append(f"chronology.pre_incident_history: expected one of {sorted(PRE_INCIDENT_POLICIES)}")
     if chron.get("entry_detail") not in (None, *ENTRY_DETAILS):
         out.append(f"chronology.entry_detail: expected one of {sorted(ENTRY_DETAILS)}")
+    if chron.get("admin_pages") not in (None, *ADMIN_PAGES_FORMS):
+        out.append(f"chronology.admin_pages: expected one of {sorted(ADMIN_PAGES_FORMS)}")
     out.extend(_model_tier_checks(data))
     for section, key in (("providers", "aliases"), ("coverage", "exclusions")):
         for i, entry in enumerate((data.get(section) or {}).get(key) or []):

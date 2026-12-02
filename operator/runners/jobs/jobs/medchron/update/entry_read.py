@@ -23,6 +23,11 @@ reply says is applied here: ``entry_confirm`` verifies and decides that.
   finding, and one on an ``unreadable`` line or page, is dropped and
   counted. At most MAX_FINDINGS per unit are kept, MAX_OMITTED of them
   ``omitted``; the rest are counted.
+* In the omit form (``chronology.admin_pages``, ``medchron/form``) the read
+  carries the depth rule that leaves administrative pages out, and an ``omitted`` finding on a page the
+  map listed as left out (``medchron/left_out``) is discarded and counted
+  (``left_out``), so a reviewer cannot add back what the rule left out
+  (2026-12-02).
 """
 
 from __future__ import annotations
@@ -214,9 +219,16 @@ def _page_list(pages: list[tuple[int, int]]) -> str:
 
 
 def request(
-    unit: Unit, cfg: Any, client: str, images: Images, modes: RV.Modes | None = None
+    unit: Unit,
+    cfg: Any,
+    client: str,
+    images: Images,
+    modes: RV.Modes | None = None,
+    *,
+    admin_pages: str | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
-    """(system prompt, user content) for one unit's read."""
+    """(system prompt, user content) for one unit's read, in the job's
+    admin-pages form (``medchron/form``)."""
     split = f" (part {unit.part} of {unit.parts}: only the pages below are shown)" if unit.parts > 1 else ""
     split = split or (" (only the pages below are shown)" if unit.sub else "")
     kind = "PRIOR HISTORY BLOCK" if unit.record_only else "ENTRY"
@@ -230,7 +242,7 @@ def request(
     for ex, pg in unit.pages:
         label = " (cited by this entry)" if (ex, pg) in cited else " (a page next to a cited page)"
         out += RV.page_blocks(ex, pg, label, images, modes)
-    return load(PROMPT, cfg), out
+    return load(PROMPT, cfg, admin_pages=admin_pages), out
 
 
 def _only(unit: Unit) -> str:
@@ -323,10 +335,14 @@ def _dark(obj: dict[str, Any]) -> set[tuple[int, int]]:
 _PAGE_NAME = re.compile(r"Exhibit\s*(\d+)\D+?(\d+)", re.I)
 
 
-def parse(reply: str, unit: Unit, *, lenient: bool = False) -> Parsed:
+def parse(
+    reply: str, unit: Unit, *, lenient: bool = False, left_out: frozenset[tuple[int, int]] = frozenset()
+) -> Parsed:
     """The read's verdicts and findings, each finding checked against the
     unit. Raises ``review_repair.ReplyUnparsed`` when the reply is not one
-    complete JSON object or skips a line (``_reply``)."""
+    complete JSON object or skips a line (``_reply``). An ``omitted`` finding
+    whose page is in `left_out` (the administrative pages the map left out by the omit-form
+    rule, ``left_out.exhibit_pages``) is dropped as ``left_out``."""
     obj = _reply(reply, unit, lenient)
     verdicts = {lb: str(obj["lines"][lb]) for lb in unit.labels}
     out = Parsed([], lines=verdicts)
@@ -335,6 +351,8 @@ def parse(reply: str, unit: Unit, *, lenient: bool = False) -> Parsed:
         got = _one(item, unit, verdicts, dark)
         if isinstance(got, str):
             out.dropped[got] += 1
+        elif got.klass == "omitted" and (got.exhibit, got.page) in left_out:
+            out.dropped["left_out"] += 1
         elif got.klass == "omitted" and sum(f.klass == "omitted" for f in out.findings) >= MAX_OMITTED:
             out.omitted_over_cap += 1
         elif len(out.findings) >= MAX_FINDINGS:

@@ -7,14 +7,25 @@ ordered). ``{{DEPTH_RULE}}`` is filled the same way, from ``depth-rule.md``:
 the writer and the reviewers carry one text for how much of a record an entry
 states (2026-11-18: the writer was told to keep routine visits brief and the
 reviewer to report anything left out, and omitted content was 56 and 80
-percent of the must-fix findings on two real updates)."""
+percent of the must-fix findings on two real updates).
+
+The rule has two forms (``chronology.admin_pages``, recorded per job by
+``medchron/form``): `include` is ``depth-rule.md``, `omit` is
+``depth-rule-admin-omitted.md``, which leaves administrative pages out. In the omit form
+every prompt in DEPTH_PROMPTS carries that rule, the entry read, the
+update finisher and the condenser included, so no reviewer adds the left-out
+pages back (2026-12-02); and the map prompt asks for the LEFT-OUT block
+(``medchron/left_out``). In the include form every prompt is byte-identical to
+what it was before the setting existed: the prompts in INCLUDE_SILENT never
+carried the rule then and carry nothing now."""
 
 from __future__ import annotations
 
 from importlib import resources
 
 from ... import wording
-from ..config import FirmConfig
+from ..config import ADMIN_INCLUDE, ADMIN_OMIT, FirmConfig
+from ..left_out import INSTRUCTION as LEFT_OUT_INSTRUCTION
 
 
 def raw(name: str) -> str:
@@ -23,20 +34,28 @@ def raw(name: str) -> str:
 
 
 DEPTH_TOKEN = "{{DEPTH_RULE}}"
-# The prompts that carry the rule: the writer, and the reviewer that can report
-# content as missing. ``tests/test_depth_rule.py`` holds them to it.
-DEPTH_PROMPTS = ("map-system", "update-review-system")
+LEFT_OUT_TOKEN = "{{LEFT_OUT_BLOCK}}"
+# The prompts that carry the rule: the writer, the reviewers that can report
+# content as missing, the finisher that can add it, and the condenser.
+# ``tests/test_depth_rule.py`` holds them to it.
+DEPTH_PROMPTS = ("map-system", "update-review-system", "entry-read-system", "update-finish-system", "condense-system")
+#: The prompts that carry the rule in the omit form only: before the setting
+#: they carried none, and the include form leaves them byte-identical.
+INCLUDE_SILENT = ("entry-read-system", "update-finish-system", "condense-system")
+#: The rule file for each ``chronology.admin_pages`` form.
+DEPTH_FILES = {ADMIN_INCLUDE: "depth-rule", ADMIN_OMIT: "depth-rule-admin-omitted"}
 
 
-def depth_rule() -> str:
-    return raw("depth-rule").strip()
+def depth_rule(detail: str = ADMIN_INCLUDE) -> str:
+    """The depth rule for one admin-pages form (`include` or `omit`)."""
+    return raw(DEPTH_FILES[detail]).strip()
 
 
 def entry_grain(detail: str) -> dict[str, str]:
     """The writer's rule for how many entries a record makes and whom the
     provider line names, for one ``chronology.entry_detail`` value. ``full``
     reproduces the prompt as it stood before the setting existed, byte for
-    byte; ``standard`` is one entry per facility per date, the density the
+    byte; ``standard`` is one entry per facility per date of service, the density the
     firm asked for (2026-08-19) and the vendor chronologies it holds show."""
     out: dict[str, str] = {}
     for line in raw(f"entry-grain-{detail}").splitlines():
@@ -46,9 +65,22 @@ def entry_grain(detail: str) -> dict[str, str]:
     return out
 
 
-def load(name: str, cfg: FirmConfig, *, entry_detail: str | None = None) -> str:
+def _depth(name: str, text: str, detail: str) -> str:
+    if detail == ADMIN_INCLUDE and name in INCLUDE_SILENT:
+        return text.replace("\n" + DEPTH_TOKEN, "")
+    return text.replace(DEPTH_TOKEN, depth_rule(detail))
+
+
+def load(name: str, cfg: FirmConfig, *, entry_detail: str | None = None, admin_pages: str | None = None) -> str:
+    """The prompt `name` filled for this firm. `admin_pages` is the job's
+    recorded form (``medchron/form``); None reads the firm's setting, which a
+    stage carrying the rule never relies on (a job keeps the form it began in)."""
+    detail = admin_pages or cfg.admin_pages
+    if detail not in DEPTH_FILES:
+        raise ValueError(f"unknown admin_pages form {detail!r}")
     menu = " / ".join(str(h) for h in (cfg.get("format", "subsections") or []))
-    text = raw(name).replace(DEPTH_TOKEN, depth_rule())
+    text = _depth(name, raw(name), detail)
+    text = text.replace(LEFT_OUT_TOKEN, LEFT_OUT_INSTRUCTION if detail == ADMIN_OMIT else "")
     for token, value in entry_grain(entry_detail or cfg.entry_detail).items():
         text = text.replace(token, value)
     return wording.fill(text.replace("{{HEADING_MENU}}", menu))
