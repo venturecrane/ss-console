@@ -136,20 +136,11 @@ def drafter(count: int | None, form_by_operator: bool = False) -> str:
 
 
 def switched(s: ServedSet, form_by_operator: bool) -> ServedSet:
-    """The firm's form switch, applied once every set is found; a held set stays SMD's."""
-    if s.set_type != "form_interrogatories":
+    """The firm's form switch, applied once every set is found; a held set stays
+    SMD's (a job whose every set is held stops: ``served_holds.all_held``)."""
+    if s.set_type != "form_interrogatories" or s.held:
         return s
     return replace(s, drafted_by=drafter(s.request_count, form_by_operator))
-
-
-def held_alone(keep: list[ServedSet], rows: list[dict[str, Any]], operator: str) -> str | None:
-    """Why the job must stop when every set left to draft is a held form set:
-    never a job with nothing to draft (``served_ambiguous``, as before). None otherwise."""
-    ids = {s.source for s in keep if s.request_count is None}
-    held = [r for r in rows if r.get(HELD) and r.get("id") in ids]
-    if not held or any(s.drafted_by == operator and not s.prior_draft for s in keep):
-        return None
-    return "; ".join(f"{r['name']!r}: {r[HELD]}" for r in held)
 
 
 @dataclass(frozen=True)

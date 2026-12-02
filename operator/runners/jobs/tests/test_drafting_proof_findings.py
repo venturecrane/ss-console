@@ -192,7 +192,8 @@ class AuditClient(Client):
         text = super()._answer(params)
         if "REPAIR-PROMPT" in system and self.repair_fix:
             text = text.replace(*self.repair_fix)
-        if "REPAIR-PROMPT" in system and "SCOPED REPAIR" in json.dumps(params.get("messages")) and self.fixes:
+        scoped = any(k in json.dumps(params.get("messages")) for k in ("SCOPED REPAIR", "ITEM REPAIR"))
+        if "REPAIR-PROMPT" in system and scoped and self.fixes:
             text = text.replace(*self.fixes.pop(0))
         return text
 
@@ -803,8 +804,10 @@ def test_one_full_read_finds_assumed_facts_planted_across_several_chunks_of_sixt
     r, v, _ = _run(tmp_path, pricing, client)
     assert v.outcome == "delivered", (v.stage, v.reason)
     assert seen == {"5", "30", "55"}
-    repairs = [c for c in client.calls if "SCOPED REPAIR" in json.dumps(c.get("messages"))]
+    repairs = [c for c in client.calls if "ITEM REPAIR" in json.dumps(c.get("messages"))]
     assert len(repairs) == 1  # found together on one full read, cleared by one repair
+    # handed the three flagged requests only, never the other fifty-seven (repair_items)
+    assert json.dumps(repairs[0]["messages"]).count("REQUEST TO REPAIR") == 3
     assert "WRONGLOT" not in (r.data / "set-1" / "draft-final.md").read_text()
 
 
