@@ -17,7 +17,7 @@ import {
   installWorkerdPolyfills,
 } from '@venturecrane/crane-test-harness'
 import path from 'node:path'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { env as testEnv } from 'cloudflare:workers'
 import { seedMachineCredential } from './helpers/machine-credential'
 import { POST } from '../src/pages/api/internal/operator-request-card'
@@ -156,7 +156,7 @@ describe('parseRequestCard: the wire contract', () => {
     if (r.ok) {
       expect(r.card.kind).toBe('held_reply')
       expect(r.card.requestOpening).toBe(WROTE)
-      expect(r.card.job).toEqual(held)
+      expect(r.card.job).toEqual({ ...held, kind: null })
     }
     const bad = [
       heldReplyBody({ job: null }),
@@ -176,6 +176,28 @@ describe('parseRequestCard: the wire contract', () => {
       })
     )
     expect(done.ok && done.card.job?.id).toBeNull()
+  })
+
+  it('a job card may name its request kind; absent or null reads as null (2026-12-01)', () => {
+    // FALSIFIER: drop `kind` from parseJob and the first card's job.kind is
+    // undefined, so recordCard writes NULL and the lane table cannot count kinds.
+    const base = { card_key: `${HASH}:job_done:delivered-1`, kind: 'job_done' }
+    const job = { lane: 'drafting', state: 'delivered', reason: null }
+    const named = parsed({ ...base, job: { ...job, kind: 'document-drafter.discovery_response' } })
+    expect(named.job?.kind).toBe('document-drafter.discovery_response')
+    expect(parsed({ ...base, job }).job?.kind).toBeNull()
+    expect(parsed({ ...base, job: { ...job, kind: null } }).job?.kind).toBeNull()
+    // An unknown extra field in job is ignored, as before.
+    expect(parsed({ ...base, job: { ...job, attempt_note: 'anything' } }).job).toEqual({
+      ...job,
+      id: null,
+      kind: null,
+    })
+    for (const bad of ['Document Drafter', 'a'.repeat(65), `x.${'y'.repeat(41)}`, '', 7, {}]) {
+      const r = parseRequestCard(body({ ...base, job: { ...job, kind: bad } }))
+      expect(r.ok).toBe(false)
+      if (!r.ok) expect(r.field).toBe('job')
+    }
   })
 
   it('strips line breaks and bidi controls and caps display text', () => {
@@ -739,6 +761,62 @@ describe('POST /api/internal/operator-request-card', () => {
     const byKey = Object.fromEntries((await rows()).map((r) => [r.card_key, r.could_not]))
     expect(byKey[`${declined}:replied`]).toBe('cannot_attach')
     expect(byKey[`${HASH}:replied`]).toBeNull()
+  })
+
+  it('a job card stores its request kind in lane_key; one without stays NULL (2026-12-01)', async () => {
+    // FALSIFIER: write lane_key from card.lane only (as before) and the first
+    // row's lane_key is NULL.
+    const kinded = 'a'.repeat(64)
+    const job = { lane: 'drafting', state: 'delivered', reason: null }
+    const done = { kind: 'job_done', reply_opening: null }
+    const k = 'document-drafter.discovery_response'
+    expect(
+      (
+        await post(
+          body({ ...done, card_key: `${kinded}:job_done:delivered-1`, job: { ...job, kind: k } })
+        )
+      ).status
+    ).toBe(200)
+    expect(
+      (await post(body({ ...done, card_key: `${HASH}:job_done:delivered-1`, job }))).status
+    ).toBe(200)
+    // A lane_unproven card still writes its own key.
+    expect((await post(laneBody())).status).toBe(200)
+    // A malformed kind is a 400 naming the field, and nothing is stored.
+    const bad = await post(
+      body({ ...done, card_key: `${'b'.repeat(64)}:job_done`, job: { ...job, kind: 'Not A Key' } })
+    )
+    expect(bad.status).toBe(400)
+    expect(await bad.json()).toMatchObject({ field: 'job' })
+    const byKey = Object.fromEntries((await rows()).map((r) => [r.card_key, r.lane_key]))
+    expect(byKey).toEqual({
+      [`${kinded}:job_done:delivered-1`]: k,
+      [`${HASH}:job_done:delivered-1`]: null,
+      [`${HASH}:lane_unproven:document-drafter.discovery_set`]: 'document-drafter.discovery_set',
+    })
+  })
+
+  it('every payload the seat posts with a request kind is accepted and stores it (wire fixture)', async () => {
+    // tests/fixtures/request-card-job-kind.json is written by the seat side
+    // (overlay shared/request_cards.py): the cards exactly as a seat POSTs them.
+    const fixture = path.join(path.resolve(__dirname), 'fixtures/request-card-job-kind.json')
+    if (!existsSync(fixture)) {
+      throw new Error(`missing ${fixture}: the seat side writes it; run once both sides are built`)
+    }
+    const payloads = JSON.parse(readFileSync(fixture, 'utf8')) as Record<string, unknown>[]
+    expect(payloads.length).toBeGreaterThan(0)
+    for (const payload of payloads) {
+      const r = parseRequestCard(payload)
+      expect(r.ok, JSON.stringify(r)).toBe(true)
+      expect((await post(payload)).status).toBe(200)
+    }
+    const stored = Object.fromEntries((await rows()).map((r) => [r.card_key, r.lane_key]))
+    const jobCards = payloads.filter((p) => p.kind === 'job_done')
+    expect(jobCards.some((p) => (p.job as { kind?: unknown } | null)?.kind)).toBe(true)
+    for (const payload of jobCards) {
+      const job = payload.job as { kind?: string | null } | null
+      expect(stored[String(payload.card_key)]).toBe(job?.kind ?? null)
+    }
   })
 
   it('a refused send is 502, stays pending, and the retry sends', async () => {

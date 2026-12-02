@@ -15,6 +15,7 @@ import {
   attemptOf,
   build,
   enabledLanesOf,
+  KIND_LINES,
   laneOfKey,
   laneOfTool,
   main,
@@ -178,6 +179,151 @@ describe('scheduled lanes and failure codes', () => {
   it('keeps every line within 100 characters', () => {
     const cards = [replied(h('o'), 'drafting')]
     const [report] = build({ cards, shortfalls: [] }, [seat], LANES, false)
+    for (const line of renderTable([report], 'then').split('\n')) {
+      expect(line.length).toBeLessThanOrEqual(100)
+    }
+  })
+})
+
+// A request ending in a lane, carrying the request kind its seat named (2026-12-01).
+const endedAs = (
+  rid: string,
+  lane: string,
+  state: string,
+  attempt: number,
+  at: string,
+  kind: string | null
+) => ({
+  ...ended(rid, lane, state, attempt, at),
+  lane_key: kind,
+})
+
+function noKindCards(): Card[] {
+  return [
+    replied(h('a'), 'drafting'),
+    ended(h('a'), 'drafting', 'delivered', 1, '2026-11-02T11:00:00Z'),
+    replied(h('b'), 'drafting'),
+    ended(h('b'), 'drafting', 'failed', 1, '2026-11-02T11:00:00Z'),
+    ended(h('b'), 'drafting', 'delivered', 2, '2026-11-02T12:00:00Z'),
+    replied(h('c'), 'medchron'),
+    ended(h('c'), 'medchron', 'delivered', 1, '2026-11-02T11:00:00Z'),
+    replied(h('d'), 'medchron'),
+    card(h('g'), 'lane_unproven:document-drafter.memo', { lane_key: 'document-drafter.memo' }),
+    replied(h('g'), 'drafting'),
+    replied(h('k'), '', { could_not: 'cannot_find' }),
+  ]
+}
+
+// renderTable's output for noKindCards, captured from scripts/lanes.ts BEFORE
+// request kinds existed (main at 101b05f33). No ending carries a kind, so the
+// table must be byte-for-byte what it was.
+const BEFORE_KINDS =
+  'Lanes since then: requests per seat and job lane, and how each ended.\n\ntest-seat (client): 6 requests, 1 answered with no job, 1 said it could not\n  lane          jobs  first  after  failed  open  new kind     top failure\n  medchron         2      1      0       0     1  -            -\n  drafting         3      1      1       0     1  1 (1 job)    y_failed x2\n  litigation*   not visible: scheduled runs post no card\n\nfirst: one ending, delivered at attempt 1. after: delivered after a step-in or retry.\nopen: held, or no ending carded yet. new kind: asks of an unproven kind (later got a job).\n* also runs on a schedule; scheduled runs post no card and are not counted.\nDelivered first time is an upper bound: a hand fix during a run is not recorded.\nWho stepped in (finisher, workspace or a person) is not recorded outside chronology.\nTwo jobs of one lane from one request share a card key and count as one job.'
+
+describe('request kinds on job endings (2026-12-01)', () => {
+  const seat: SeatInfo = { ...SEAT, enabledLanes: ['litigation'] }
+  const shortfalls = [
+    { customer_slug: 'test-seat', tool: 'drafting_job_status', code: 'y_failed', n: 2 },
+  ]
+  const DISC = 'document-drafter.discovery_response'
+  const REVISE = 'document-drafter.revise_mediation_brief'
+
+  it('with no kind on any ending, the table is byte-identical to before', () => {
+    const reports = build({ cards: noKindCards(), shortfalls }, [seat], LANES, false)
+    expect(renderTable(reports, 'then')).toBe(BEFORE_KINDS)
+    expect(reports[0].lanes.every((l) => l.kinds.length === 0)).toBe(true)
+  })
+
+  it('counts each kind under its lane, with first judged per request', () => {
+    const cards = [
+      // (1) discovery responses delivered first time
+      replied(h('a'), 'drafting'),
+      endedAs(h('a'), 'drafting', 'delivered', 1, '2026-11-02T11:00:00Z', DISC),
+      // (2) a revision that failed, then delivered at attempt 2
+      replied(h('b'), 'drafting'),
+      endedAs(h('b'), 'drafting', 'failed', 1, '2026-11-02T11:00:00Z', REVISE),
+      endedAs(h('b'), 'drafting', 'delivered', 2, '2026-11-02T12:00:00Z', REVISE),
+      // (3) a chronology with no kind: the medchron line as today, no kind lines
+      replied(h('c'), 'medchron'),
+      ended(h('c'), 'medchron', 'delivered', 1, '2026-11-02T11:00:00Z'),
+      // (4) an older seat's ending with no kind, in a lane that has kinds
+      replied(h('d'), 'drafting'),
+      ended(h('d'), 'drafting', 'delivered', 1, '2026-11-02T11:00:00Z'),
+    ]
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
+    const drafting = report.lanes.find((l) => l.lane === 'drafting')
+    expect(drafting).toMatchObject({ jobs: 3, first: 2, after: 1 })
+    expect(drafting?.kinds).toEqual([
+      { kind: DISC, jobs: 1, first: 1, after: 0, failed: 0, open: 0, proof: 0 },
+      { kind: REVISE, jobs: 1, first: 0, after: 1, failed: 0, open: 0, proof: 0 },
+      { kind: null, jobs: 1, first: 1, after: 0, failed: 0, open: 0, proof: 0 },
+    ])
+    expect(report.lanes.find((l) => l.lane === 'medchron')?.kinds).toEqual([])
+    const text = renderTable([report], 'then')
+    expect(text).toMatch(/\n {4}document-drafter\.discovery_response\s+1\s+1\s+0\s+0\s+0\n/)
+    expect(text).toMatch(/\n {4}document-drafter\.revise_mediation_brief\s+1\s+0\s+1\s+0\s+0\n/)
+    expect(text).toMatch(/\n {4}kind not recorded\s+1\s+1\s+0\s+0\s+0\n/)
+    expect(text).toContain('Indented: the request kind on its latest ending')
+    for (const line of text.split('\n')) expect(line.length).toBeLessThanOrEqual(100)
+  })
+
+  it('a retry under the same kind is after, never first, even when each ending is its own job', () => {
+    // FALSIFIER: count first per ending or per kind line and the attempt-2
+    // delivery reads as a first-time delivery.
+    const cards = [
+      replied(h('e'), 'drafting'),
+      endedAs(h('e'), 'drafting', 'failed', 1, '2026-11-02T11:00:00Z', REVISE),
+      endedAs(h('e'), 'drafting', 'delivered', 1, '2026-11-02T12:00:00Z', REVISE),
+    ]
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
+    expect(report.lanes[0].kinds).toEqual([
+      { kind: REVISE, jobs: 1, first: 0, after: 1, failed: 0, open: 0, proof: 0 },
+    ])
+  })
+
+  it('counts a request under the kind of its latest ending only', () => {
+    const cards = [
+      replied(h('f'), 'drafting'),
+      endedAs(h('f'), 'drafting', 'failed', 1, '2026-11-02T11:00:00Z', DISC),
+      endedAs(h('f'), 'drafting', 'delivered', 2, '2026-11-02T12:00:00Z', REVISE),
+    ]
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
+    expect(report.lanes[0].kinds.map((k) => [k.kind, k.jobs])).toEqual([[REVISE, 1]])
+  })
+
+  it('marks proof when the same request also raised a new-kind card for the key', () => {
+    const memo = 'document-drafter.memo'
+    const cards = [
+      card(h('p'), `lane_unproven:${memo}`, { lane_key: memo }),
+      replied(h('p'), 'drafting'),
+      endedAs(h('p'), 'drafting', 'delivered', 1, '2026-11-02T11:00:00Z', memo),
+    ]
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
+    expect(report.lanes[0]).toMatchObject({ unproven: 1, unprovenGotJob: 1 })
+    expect(report.lanes[0].kinds[0]).toMatchObject({ kind: memo, proof: 1 })
+    expect(renderTable([report], 'then')).toMatch(/document-drafter\.memo .* {2}proof 1\n/)
+  })
+
+  it(`shows at most ${KIND_LINES} kinds per lane, then how many more`, () => {
+    const cards: Card[] = []
+    for (let i = 0; i < KIND_LINES + 3; i++) {
+      const rid = i.toString(16).padStart(64, '0')
+      cards.push(
+        replied(rid, 'drafting'),
+        endedAs(rid, 'drafting', 'delivered', 1, 'T1', `document-drafter.kind_${i}`)
+      )
+    }
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
+    const text = renderTable([report], 'then')
+    expect(text.match(/\n {4}document-drafter\.kind_/g)).toHaveLength(KIND_LINES)
+    expect(text).toContain('\n    3 more kinds (3 jobs)\n')
+    for (const line of text.split('\n')) expect(line.length).toBeLessThanOrEqual(100)
+  })
+
+  it('a kind as long as the column allows still fits a phone', () => {
+    const long = `${'a'.repeat(64)}.${'b'.repeat(40)}`
+    const cards = [replied(h('q'), 'drafting'), endedAs(h('q'), 'drafting', 'held', 1, 'T1', long)]
+    const [report] = build({ cards, shortfalls: [] }, [SEAT], LANES, false)
     for (const line of renderTable([report], 'then').split('\n')) {
       expect(line.length).toBeLessThanOrEqual(100)
     }

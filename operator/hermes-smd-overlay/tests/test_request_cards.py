@@ -340,7 +340,7 @@ def test_a_queued_job_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> Non
     ledger.conn.commit()
     cards = _decide(ledger, [_request(60)])
     assert _kinds(cards) == ["job_done"]
-    assert cards[0]["job"] == {"lane": "demand", "state": "failed", "reason": "quote"}
+    assert cards[0]["job"] == {"lane": "demand", "state": "failed", "reason": "quote", "kind": None}
     assert cards[0]["minutes"] == 55 and cards[0]["matter"] == "2024-0042"
     assert "page 4" not in json.dumps(cards[0])  # free-text reason never leaves
 
@@ -361,7 +361,12 @@ def test_a_drafting_job_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> N
     ledger.conn.commit()
     cards = _decide(ledger, [_request(60)])
     assert _kinds(cards) == ["job_done"]
-    assert cards[0]["job"] == {"lane": "drafting", "state": "delivered", "reason": None}
+    assert cards[0]["job"] == {
+        "lane": "drafting",
+        "state": "delivered",
+        "reason": None,
+        "kind": None,
+    }
     assert cards[0]["matter"] == "2024-0042"
 
 
@@ -394,7 +399,12 @@ def test_a_litigation_job_suppresses_the_alarm_and_cards_when_it_ends(ledger) ->
     ledger.conn.commit()
     cards = _decide(ledger, [_request(60)])
     assert _kinds(cards) == ["job_done"]
-    assert cards[0]["job"] == {"lane": "litigation", "state": "delivered", "reason": None}
+    assert cards[0]["job"] == {
+        "lane": "litigation",
+        "state": "delivered",
+        "reason": None,
+        "kind": None,
+    }
     assert cards[0]["matter"] is None
 
 
@@ -470,7 +480,12 @@ def test_a_records_job_suppresses_the_alarm_and_cards_with_its_matter(ledger) ->
     ledger.conn.commit()
     held = _decide(ledger, [_request(60)])
     assert _kinds(held) == ["job_done"]
-    assert held[0]["job"] == {"lane": "records", "state": "held", "reason": "matter_files_review"}
+    assert held[0]["job"] == {
+        "lane": "records",
+        "state": "held",
+        "reason": "matter_files_review",
+        "kind": None,
+    }
     assert held[0]["matter"] == "900201"
     # SMD released it: the delivered card follows the held one.
     ledger.conn.execute("UPDATE records_jobs SET state='delivered', updated_at=?", (_ts(4),))
@@ -526,7 +541,12 @@ def test_a_limit_hold_leaves_as_its_setting(ledger) -> None:
         reason="drafting_monthly_budget_cents: the month's spend reached the budget during compose",
     )
     job = _decide(ledger, [_request(60)])[0]["job"]
-    assert job == {"lane": "drafting", "state": "failed", "reason": "drafting_monthly_budget_cents"}
+    assert job == {
+        "lane": "drafting",
+        "state": "failed",
+        "reason": "drafting_monthly_budget_cents",
+        "kind": None,
+    }
 
 
 def test_a_seat_with_only_the_older_job_tables_still_decides(tmp_path) -> None:

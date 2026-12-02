@@ -4,7 +4,7 @@ Every item class has a falsifier: a fixture where the thing went wrong (the item
 must appear) beside the nearest fixture where it did not (it must not). The two
 properties pinned hardest are the ones the email exists for: a request with no
 reply is reported EVEN WHEN a job row exists (the seat's own NO REPLY card goes
-quiet there, overlay request_cards.py:428), and a seat that could not be read is
+quiet there, overlay request_cards.py, the no_reply rule in decide), and a seat that could not be read is
 an item, so a failed read can never become an all-clear.
 """
 

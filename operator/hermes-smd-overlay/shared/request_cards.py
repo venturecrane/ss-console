@@ -75,7 +75,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from shared import lane_proofs, request_index
+from shared import lane_proofs, request_card_kind, request_index
 from shared.action_classes import TOOL_ACTION_CLASS_MAP
 
 logger = logging.getLogger(__name__)
@@ -401,7 +401,7 @@ def _job_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[s
             if "no such table" in str(exc):
                 continue
             raise
-        for ref, state, reason, matter, updated_at, attempt, job_id in rows:
+        for ref, state, reason, matter, updated_at, attempt, job_class, job_id in rows:
             if ref not in wanted:
                 continue
             out[str(ref)] = {
@@ -412,19 +412,17 @@ def _job_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[s
                 "updated_at": updated_at,
                 "attempt": attempt if isinstance(attempt, int) and attempt > 0 else 1,
                 "id": job_id if isinstance(job_id, str) and _JOB_ID_RE.match(job_id) else None,
+                "kind": request_card_kind.kind_of(lane, job_class),
             }
     return out
 
 
 def _lane_rows(conn: sqlite3.Connection, lane: str, horizon: str) -> list:
-    """One lane's job rows with their ``attempt``. A ledger older than the
+    """One lane's job rows with their ``attempt`` and class, the id last. A
+    ledger older than the class column has no class; one older than the
     attempt column (or a lane that never resumes) reads as attempt 1."""
-    try:
-        return conn.execute(_JOB_SQL[lane], (horizon,)).fetchall()
-    except sqlite3.OperationalError as exc:
-        if "no such column" not in str(exc):
-            raise
-        return conn.execute(_JOB_SQL_NO_ATTEMPT[lane], (horizon,)).fetchall()
+    fallbacks = (_JOB_SQL[lane], _JOB_SQL_NO_ATTEMPT[lane])
+    return request_card_kind.lane_rows(conn, lane, horizon, fallbacks)
 
 
 #: The rows a lane-proof hold notes, one fixed statement per lane. A held job
@@ -756,11 +754,7 @@ def decide(
                     "replies": len(sent),
                     "refused": 0,
                     "failed": 0,
-                    "job": {
-                        "lane": job["lane"],
-                        "state": job["state"],
-                        "reason": _reason_token(job["reason"]),
-                    },
+                    "job": _job_done_body(job),
                 }
             )
     cards.extend(_held_reply_cards(requests, jobs, done))
@@ -770,6 +764,17 @@ def decide(
         cards.extend(_in_turn_cards(requests, sent_by_vid, calls_by_session, proofs, done, now))
     cards.sort(key=lambda c: (c["event_at"], c["card_key"]))
     return _named(cards, name_of)
+
+
+def _job_done_body(job: dict) -> dict:
+    """A ``job_done`` card's ``job``: its lane, ending, reason token, and kind
+    (its lane-proof key, ``shared.request_card_kind``; None when unknown)."""
+    return {
+        "lane": job["lane"],
+        "state": job["state"],
+        "reason": _reason_token(job["reason"]),
+        "kind": job["kind"],
+    }
 
 
 def _named(cards: list[dict], name_of: Callable[[str], str | None] | None) -> list[dict]:
