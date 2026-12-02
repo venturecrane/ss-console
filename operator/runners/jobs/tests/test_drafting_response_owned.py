@@ -125,15 +125,36 @@ def test_a_firm_with_no_title_form_keeps_the_drafted_title_and_the_attorney_is_t
 # ---- the restated requests --------------------------------------------------------------------
 
 
-def test_a_set_numbered_from_25_keeps_its_printed_numbers_and_a_rewritten_request_is_the_served_text_again():
-    bad = _draft(r25="All documents about the first shipment, including emails.")
+def test_a_set_numbered_from_25_keeps_its_printed_numbers_and_a_restatement_differing_in_case_or_punctuation_is_set_back():
+    bad = _draft(r25="all documents about the first shipment")
     out, rec = response_owned.Owned(_served()).impose(bad, None, None, [])
     assert rec["requests_restated"] == [25]
-    assert "including emails" not in out
     assert "**REQUEST FOR PRODUCTION NO. 25:**\n\nAll documents about the first shipment.\n" in out
     assert "**REQUEST FOR PRODUCTION NO. 26:**" in out and "NO. 1:" not in out
     again, rec2 = response_owned.Owned(_served()).impose(out, None, None, [])
     assert again == out and rec2["requests_restated"] == []  # idempotent
+
+
+def test_a_restatement_with_a_word_added_is_left_as_drafted():
+    added = _draft(r25="All documents about the first shipment, including emails.")
+    out, rec = response_owned.Owned(_served()).impose(added, None, None, [])
+    assert rec["requests_restated"] == [] and "including emails" in out
+
+
+def test_a_dropped_not_is_never_set_back_under_an_answer_to_the_opposite():
+    """2026-12-02 review (the quality check's case): the served request reads
+    "Admit that YOU were NOT wearing a seatbelt"; the draft restated it without
+    NOT and answered "Admit". Set back, the filed paper admits the opposite and
+    the finding that would hold the set is gone. FALSIFIER: the earlier rule
+    (60% of the words kept) sets it back."""
+    text = "REQUEST FOR PRODUCTION NO. 25:\nAdmit that YOU were NOT wearing a seatbelt.\n" \
+           "REQUEST FOR PRODUCTION NO. 26:\nAll documents about the second shipment."  # fmt: skip
+    owned = response_owned.Owned(_served(text=text))
+    draft = _draft(r25="Admit that YOU were wearing a seatbelt.", a25="Admit.")
+    out, rec = owned.impose(draft, None, None, [])
+    assert rec["requests_restated"] == [] and "Admit that YOU were wearing a seatbelt." in out
+    assert "NOT wearing" not in out
+    assert "Admit that YOU were wearing a seatbelt." in owned.audit_view(out)  # the audit reads it as drafted
 
 
 def test_a_restatement_that_reads_like_no_served_request_is_left_for_the_audit_to_hold():

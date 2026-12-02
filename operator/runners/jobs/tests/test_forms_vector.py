@@ -152,6 +152,24 @@ def test_the_finder_counts_the_form_from_the_drawn_lines_so_it_is_never_held(tmp
     assert got is not None and set(got[0]) == set(WANT) and got[1] == REV
 
 
+def test_the_plan_stage_reads_a_word_retyped_form_and_the_set_is_the_operators(tmp_path: Path) -> None:
+    """Where the shifted-box hold happened (2026-12-02, main): the plan stage's
+    ``read_found`` (``served_plan._find_served``). The drawn-line read is its third
+    read, so both readers and it agree and ``served.json`` carries the checks.
+    FALSIFIER: without ``vector.fill`` every page is unregistered, the box read
+    runs, and this door answers it nothing (the set is held)."""
+    import json
+
+    pdf = word_form(tmp_path)
+    data, jd = tmp_path / "data", _job(tmp_path)
+    data.mkdir()
+    (data / "corpus.json").write_text(json.dumps([{"id": "f1", "path": str(pdf)}]))
+    door = Door([_reply(WANT), _reply(WANT)], MARKED)
+    done = read_stage.read_found(data, jd, door, "model-x", by_operator=True, log=lambda _m: None)
+    s = json.loads((jd / "served.json").read_text())["sets"][0]
+    assert done == [0] and s["checked"] == WANT and door.calls == list(read_stage.STAGES)
+
+
 def test_a_partial_read_gives_the_finder_no_count(tmp_path: Path) -> None:
     """A page left unread makes the count partial: the finder takes none, the set
     is held for its count, and the read stage settles every page (2026-12-02 review)."""

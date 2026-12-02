@@ -26,6 +26,7 @@ def _firm_told(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(served_holds, "TELL_FIRM", True)
 
+
 SI = "Responses to Special Interrogatories, Set One"
 RFP = "Responses to Requests for Production, Set One"
 CLEAN = "- claim | SUPPORTED | cite\nSUPPORTED=1 DRIFTS=0 INVENTED=0 ARITHMETIC=0"
@@ -95,7 +96,7 @@ def test_every_set_unrepaired_ends_the_job_held_with_every_reason_named(tmp_path
     v = r.run()
     assert v.outcome == "failed", (v.stage, v.reason)
     assert v.reason.startswith("audit_unrepaired: every served set was held for SMD: "), v.reason
-    assert SI in v.reason and RFP in v.reason and v.reason.count("audit finding(s) (DRIFTS)") == 2
+    assert SI in v.reason and RFP in v.reason and len(re.findall(r"audit finding\(s\) \(DRIFTS\b", v.reason)) == 2
     assert v.files == [] and not (r.data / served.OUTCOMES).exists()
     assert (
         not (r.data / repair_budget.EXHAUSTED).exists()

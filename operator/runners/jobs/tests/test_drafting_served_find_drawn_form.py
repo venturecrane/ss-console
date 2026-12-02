@@ -33,6 +33,7 @@ def _firm_told(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(served_holds, "TELL_FIRM", True)
 
+
 #: What the text read of a blank form returns: nothing the form's drawn fill-ins hold.
 BLANK = values(
     "form_interrogatories", 1, date=None, set_number=None, request_count=None,

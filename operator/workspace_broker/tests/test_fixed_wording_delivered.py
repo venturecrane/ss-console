@@ -392,6 +392,45 @@ def test_a_held_paper_that_may_not_be_ours_to_answer_is_named_for_review_never_p
     assert "being prepared" not in text
 
 
+def test_a_held_set_the_firm_is_not_told_of_says_nothing_in_the_reply() -> None:
+    """The runner marks a held set ``firm: false`` while ``served_holds.TELL_FIRM``
+    is off: the other sets deliver with their lines only (2026-12-02)."""
+    delivery = {
+        "files": [{"role": "draft", "name": "A.docx"}],
+        "served_sets": [
+            {"set": "Responses to Special Interrogatories, Set One", "status": "filed", "document": "A.docx"},
+            {
+                "set": "Responses to Form Interrogatories, Set One",
+                "drafted_by": "smd",
+                "status": "being prepared by us",
+                "firm": False,
+            },  # fmt: skip
+            {
+                "set": 'Responses to the paper "x.pdf"',
+                "drafted_by": "smd",
+                "status": "being prepared by us",
+                "review": '"x.pdf"',
+                "reason": "The Operator could not tell what this paper is, so SMD is reviewing it.",
+                "firm": False,
+            },  # fmt: skip
+        ],
+    }
+    row = {
+        "state": "delivered",
+        "matter_number": "900201",
+        "matter_id": MATTER,
+        "file_to_matter_id": MATTER,
+        "document_class": "discovery_response",
+        "delivery_json": json.dumps(delivery),
+    }
+    (text,) = fixed_wording.render("drafting_job", row)
+    assert 'Responses to Special Interrogatories, Set One: filed as "A.docx".' in text
+    assert "Form Interrogatories" not in text and "x.pdf" not in text and "SMD" not in text
+    only_held = {**delivery, "served_sets": delivery["served_sets"][1:]}
+    (text2,) = fixed_wording.render("drafting_job", {**row, "delivery_json": json.dumps(only_held)})
+    assert "served on this matter" not in text2  # no heading over nothing
+
+
 def test_a_notice_and_a_note_are_their_recorded_words_and_the_sign_off() -> None:
     notice = {"state": "delivered", "notice": True, "text": "New offer on matter 200123: $25,000."}
     assert fixed_wording.render("negotiation_job", notice) == ["New offer on matter 200123: $25,000.\n\nThanks,"]
