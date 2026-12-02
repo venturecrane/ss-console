@@ -289,6 +289,35 @@ def _left_envelope(row: dict[str, Any], ref: str, by: str, words: str) -> dict[s
     }
 
 
+def _by_kind(
+    db: DraftingLedger,
+    row: dict[str, Any],
+    email: tuple[str, str, str],
+    result: str,
+    filed: bool,
+    keep: Callable[[dict[str, Any], str], str] | None,
+    owe_left: Callable[[dict[str, Any]], bool] | None,
+) -> dict[str, Any]:
+    """What an addition's answer adds, by its ``email_kind``. Past the read,
+    this lane owns the email unless the thread holds filed documents: then the
+    overlay submits an ASK as their revision, and an OTHER is SMD's here,
+    quietly (code submits only a named response). ``email`` is (ref, by, words)."""
+    ref, by, words = email
+    kind = email_kind(words) if result == "compose_started" or (filed and result == "applied") else ""
+    if not kind:
+        return {}
+    out: dict[str, Any] = {"email_kind": kind}  # the overlay's also-submit runs only an ASK
+    own = kind == ASK and result == "compose_started" and not filed
+    queued = keep_waiting(db, row, ref, by, words, keep) if own else ""
+    if queued:
+        out["queued_job_id"] = queued
+    elif own or (kind == OTHER and (filed or result == "compose_started")):
+        # An ASK that could not wait (told), or an OTHER (SMD's, nothing said).
+        owed = bool(owe_left is not None and owe_left(_left_envelope(row, ref, by, words)))
+        out["smd_told" if kind == ASK else "smd_noted"] = owed
+    return out
+
+
 def add_to_request(
     db: DraftingLedger,
     audit: Callable[[str, dict[str, Any], str | None], None],
@@ -360,21 +389,7 @@ def add_to_request(
     digest = str(answer.get("envelope_digest") or "")
     if result == "compose_started" and not about and drafting_new_ask.asks_new(words, [row]):
         result = "new_ask"
-    filed = bool(named.get("filed_in_thread"))
-    kind = email_kind(words) if result == "compose_started" or (filed and result == "applied") else ""
-    # Past the read, this lane owns the email unless the thread holds filed
-    # documents: then the overlay submits an ASK as their revision, and an
-    # OTHER is SMD's here, quietly (code submits only a named response).
-    own = kind == ASK and result == "compose_started" and not filed
-    queued = keep_waiting(db, row, ref, by, words, keep) if own else ""
-    if kind:
-        named = {**named, "email_kind": kind}  # the overlay's also-submit runs only an ASK
-    if queued:
-        named = {**named, "queued_job_id": queued}
-    elif own or (kind == OTHER and (filed or result == "compose_started")):
-        # An ASK that could not wait (told), or an OTHER (SMD's, nothing said).
-        owed = bool(owe_left is not None and owe_left(_left_envelope(row, ref, by, words)))
-        named = {**named, ("smd_told" if kind == ASK else "smd_noted"): owed}
+    named = {**named, **_by_kind(db, row, (ref, by, words), result, bool(named.get("filed_in_thread")), keep, owe_left)}
     note_addition(db, job_id, key=key, digest=digest, at=at, by=by, words=None)
     audit(
         AUDIT_TYPE,
