@@ -38,7 +38,7 @@ from ..outcome import DraftingFailed, DraftingHold
 from ..rulebook import book as book_mod, hook as rule_hook, reading as rule_reading, stage as rule_stage
 from ..rulebook.types import SET_DOC, Applied, Finding, Instruction, Left, StageDoc, StageJob, StageResult
 from . import blocks, fetch_filed, index_fix, instructions as ins_mod, markers, notes_book, prior as prior_mod
-from . import instructions_replay as replay, responses as rs, sections, set_units as su
+from . import instructions_replay as replay, responses as rs, set_units as su, staff_kept
 
 INSTRUCTIONS = "instructions.json"
 STAGE_FILE = "stage.json"
@@ -299,46 +299,6 @@ def _facts(run: Any, k: int, doc: rs.Document, bodies: dict[str, list[str]], pla
         plan["why_changed"].setdefault(f.number, []).append("email")
 
 
-#: The version a unit's plan was first made on, kept by ``set_run._rebase``
-#: before staff's newer save is read over it.
-PREV_MD = "base.prev.md"
-
-
-def _said(text: str) -> list[str]:
-    """A response's sentences as a reader sees them, without their end marks."""
-    return [x.rstrip(".!?").strip() for x in sections.sentences(rs.plain(text))]
-
-
-def _staff_kept(run: Any, k: int, doc: rs.Document, bodies: dict[str, list[str]], plan: dict[str, Any]) -> None:
-    """Review r9: staff saved the document while the change was made, and the
-    change rewrites a response they edited. CODE checks every sentence they
-    wrote in it is still there; a response that would lose one is named in
-    ``held_for_smd`` and the job stops before any upload (``set_run._plan``),
-    the firm told nothing. FALSIFIER: the test with a plan that rewrites the
-    staff's response files it without their sentence."""
-    p = run._udir(k) / PREV_MD
-    if not p.is_file():
-        return
-    try:
-        was_doc: rs.Document | None = rs.read(p.read_text(encoding="utf-8"), run._hint(k))
-    except rs.ResponsesUnread:
-        was_doc = None  # unread: every sentence of the response counts as the staff's
-    was = was_doc.by_number() if was_doc else {}
-    for r in doc.responses:
-        if r.number not in bodies:
-            continue
-        before = set(_said(was_doc.text_of(was[r.number]))) if was_doc and r.number in was else set()
-        now = rs.plain(" ".join(rs.plain(b) for b in bodies[r.number]))
-        lost = [x for x in _said(doc.text_of(r)) if x not in before and x not in now]
-        if lost:
-            del bodies[r.number]
-            plan["why_changed"].pop(r.number, None)
-            plan.setdefault("held_for_smd", []).append(r.number)
-            run.log(
-                f"  {run.units[k]['name']}: response {r.number} left as staff saved it; the change would lose their edit"
-            )
-
-
 def _index_target(run: Any, k: int, doc: rs.Document) -> tuple[int, rs.Document] | None:
     if doc.index is not None:
         return k, doc
@@ -365,7 +325,7 @@ def render(run: Any, k: int) -> dict[str, Any]:
         bodies = _stage_bodies(doc, res, hint, plan["why_changed"])
         _settle(run, k, doc, bodies, plan)
         _facts(run, k, doc, bodies, plan)
-        _staff_kept(run, k, doc, bodies, plan)
+        staff_kept.check(run, k, doc, bodies, plan)
         after = rs.read(blocks.build(doc, bodies), hint)
         target = _index_target(run, k, doc)
         edits: dict[int, str] = {}
