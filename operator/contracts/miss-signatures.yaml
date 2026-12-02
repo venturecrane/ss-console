@@ -124,6 +124,13 @@ codes:
       addition_not_kept,
       compose_started,
       addition_job_ended,
+      # The hand census's own first_stop codes for a request the ledger shows no
+      # job ending for (bin/lib/miss_history.py CENSUS_STOP_CODES): no job was
+      # made at intake, intake recorded no stop, the Operator asked the sender
+      # back in its turn. No lane writes them; the census does.
+      no_job_created,
+      'none',
+      asked_back,
     ]
   # Codes ANY lane may end with: the shared daemon (sticky stop "seat paused",
   # retention's "expired"), the limits (limits.py settings), the proof watch
@@ -149,6 +156,13 @@ codes:
       readback_mismatch,
       readback_unproven,
       dry_run_reported,
+      # A request ended without a lane ending: a code-sent job stopped on our
+      # side (proof/gate.py CODES job_stopped), a second reply held by the
+      # reply relay (hermes-smd-reply duplicate_reply), a job closed on purpose
+      # because a later one replaced it (work_health._CLOSED_REASONS superseded).
+      job_stopped,
+      duplicate_reply,
+      superseded,
     ]
   # The chronology lane: every stage name (a stage that raises ends
   # "<stage>: the stage stopped on an unexpected ...", unit_proof.crash_reason),
@@ -233,11 +247,48 @@ codes:
       medchron_provenance_gate,
       unit,
       'no',
+      # From the chronology PRs not yet on main (2026-12-02): #4315 the redo
+      # (render exit 2 render_unmeasured fails; render exit 3 redo_no_collapse
+      # holds and pages SMD; list_matter exit 4 redo_unseeded; the submit-side
+      # refusal redo_refused, sub-coded below), #4316 the merge (exit 6
+      # merge_lost_fact). #4316's merge exits 3 to 5 go here when their
+      # strings are final.
+      render_unmeasured,
+      redo_no_collapse,
+      redo_unseeded,
+      redo_refused,
+      merge_lost_fact,
     ]
-  # The demand lane: demand/run.py's coded reasons and limit settings. Its
-  # other holds are prose ("the filing destination's id ...": uncoded) or an
-  # exception's class name: the class name reads NEW CAUSE, as it should.
-  demand: [demand_allowance_per_cycle, final_pass_unsettled, review_unfinished, filing]
+  # The demand lane: demand/outcome.py REASON_CODES (every reason opens with
+  # one since 2026-12-02; the catch-all is "crashed: <ExceptionClass>: ...",
+  # sub-coded below) and `filing`, the head of "filing refused: ..." rows
+  # written before then.
+  demand:
+    [
+      facts_unread,
+      matter_mismatch,
+      file_to_unauthored,
+      destination_mismatch,
+      re_block_mismatch,
+      format_refused,
+      gate_refused,
+      gate_quotes_left,
+      wall_held,
+      demand_kind_unclear,
+      no_format_for_kind,
+      not_an_attorney,
+      no_signature,
+      figure_unclear,
+      roster_unreadable,
+      library_unavailable,
+      batch_pending,
+      filing_refused,
+      crashed,
+      final_pass_unsettled,
+      review_unfinished,
+      demand_allowance_per_cycle,
+      filing,
+    ]
   # The negotiation lane: negotiation/run.py inventory_unreadable; its other
   # endings deliver with per-offer statuses, never a stop code.
   negotiation: [inventory_unreadable]
@@ -357,6 +408,49 @@ sub_codes:
       duplicate: stopped because another job was already doing the same request
       proof_or_test: stopped a proof run, test or rehearsal
       other: stopped for a reason none of the others names
+  crashed:
+    # demand/run.py's catch-all: "crashed: <ExceptionClass>: <message>". The
+    # sub is the lane's own error class the words name; a builtin or any
+    # other class leaves it split.
+    subs: [render_error, draft_error, audit_incomplete, gap_audit_error, pull_error, config_error, model_api]
+    emitted_by: {}
+    derived_by:
+      render_error: "the class RenderError (demand/house*.py)"
+      draft_error: "the class DraftError (demand/draft.py)"
+      audit_incomplete: "the class AuditIncomplete (demand/draft.py)"
+      gap_audit_error: "the class GapAuditError (demand/gapaudit.py)"
+      pull_error: "the class PullError (demand/pull.py)"
+      config_error: "the class DemandConfigError or DemandJobError (demand/firm.py, job.py)"
+      model_api: "a model API class (requeue.MODEL_API's names)"
+    words:
+      render_error: '\Acrashed: rendererror\b'
+      draft_error: '\Acrashed: drafterror\b'
+      audit_incomplete: '\Acrashed: auditincomplete\b'
+      gap_audit_error: '\Acrashed: gapauditerror\b'
+      pull_error: '\Acrashed: pullerror\b'
+      config_error: '\Acrashed: (?:demandconfigerror|demandjoberror)\b'
+      model_api: '\Acrashed: (?:apiconnectionerror|apitimeouterror|internalservererror|overloadederror|serviceunavailableerror|ratelimiterror)\b'
+  redo_refused:
+    # #4315 (not yet on main): every redo refusal reads
+    # "redo_refused:<sub>: <sentence>" (medchron redo, CODE = "redo_refused").
+    subs: [not_root, not_delivered, superseded, update_row, not_newest, other_client, bad_request]
+    emitted_by: {}
+    derived_by:
+      not_root: "the redo was a submission, not SMD's act on the seat"
+      not_delivered: "the job named is not a delivered chronology, or the document measured is not its filing"
+      superseded: "the job named was already redone"
+      update_row: "the job named was an update or a run on named files"
+      not_newest: "a newer chronology was delivered for these clients"
+      other_client: "the job named is on another matter or for other clients"
+      bad_request: "the redo block is malformed"
+    words:
+      not_root: '\bredo_refused:not_root\b'
+      not_delivered: '\bredo_refused:not_delivered\b'
+      superseded: '\bredo_refused:superseded\b'
+      update_row: '\bredo_refused:update_row\b'
+      not_newest: '\bredo_refused:not_newest\b'
+      other_client: '\bredo_refused:other_client\b'
+      bad_request: '\bredo_refused:bad_request\b'
   update_held:
     # The chronology's update hold (medchron/update/*, dag_update.py exit 2).
     # Its causes are the needles proof/holds.py _UPDATE_HELD classifies; a

@@ -61,6 +61,11 @@ from bin.lib import work_health as wh
 FIELDS = {"id": "row_id", "jobs": "job_ids", "kind": "kind", "stop": "first_stop", "request": "request_ref",
           "hand": "hand_causes", "action": "person_action"}  # fmt: skip
 CENSUS_CAUSES = tuple(f"c{n:02d}" for n in range(1, 24))
+#: The census's own first_stop codes for a request whose ledger shows no job
+#: ending (2026-12-02 history run): no job made at intake, intake recorded no
+#: stop, the Operator asked the sender back. No lane writes them; the registry
+#: lists them under drafting, and a test reads this tuple.
+CENSUS_STOP_CODES = ("no_job_created", "none", "asked_back")
 DESIGN_FLOOR = 12
 
 
@@ -160,10 +165,12 @@ def mark_hand_done(requests: list[Request], actions: set[str]) -> int:
     return n
 
 
-def request_misses(req: Request, by_job: dict[str, list[ms.Miss]], by_ref: dict[str, list[ms.Miss]]) -> list[ms.Miss]:
+def request_misses(
+    req: Request, by_job: dict[str, list[ms.Miss]], by_ref: dict[str, list[ms.Miss]], census_always: bool = False
+) -> list[ms.Miss]:
     out = [m for j in req.jobs for m in by_job.get(j, [])] + list(by_ref.get(req.request, []) if req.request else [])
     extra = _census_stop(req) if req.stop else None
-    if extra is not None and not any(m.code == extra.code for m in out):
+    if extra is not None and (census_always or not any(m.code == extra.code for m in out)):
         out.append(extra)
     stop = next((m for m in out if m.event in ("stop", "held", "refused")), None)
     if req.hand_done and stop is not None and not any(m.event == "helped" for m in out):
@@ -172,7 +179,9 @@ def request_misses(req: Request, by_job: dict[str, list[ms.Miss]], by_ref: dict[
     return out or [ms.Miss("drafting", req.kind or "drafting", "unrecorded", request=req.id)]
 
 
-def signatures(requests: list[Request], misses: list[ms.Miss]) -> dict[str, dict[str, ms.Miss]]:
+def signatures(
+    requests: list[Request], misses: list[ms.Miss], census_always: bool = False
+) -> dict[str, dict[str, ms.Miss]]:
     """request id -> {slug: one miss of that signature}."""
     by_job: dict[str, list[ms.Miss]] = {}
     by_ref: dict[str, list[ms.Miss]] = {}
@@ -181,7 +190,7 @@ def signatures(requests: list[Request], misses: list[ms.Miss]) -> dict[str, dict
             by_job.setdefault(m.job, []).append(m)
         elif m.request:
             by_ref.setdefault(m.request, []).append(m)
-    return {r.id: {m.slug: m for m in request_misses(r, by_job, by_ref)} for r in requests}
+    return {r.id: {m.slug: m for m in request_misses(r, by_job, by_ref, census_always)} for r in requests}
 
 
 @dataclass
@@ -217,6 +226,11 @@ def judge(requests: list[Request], sigs: dict[str, dict[str, ms.Miss]]) -> tuple
             v = "PARTIAL" if own else "SHARED"
         out.append(Verdict(c, len(mine), own, v, shares))
     return out, carriers
+
+
+def own_slugs(requests: list[Request], sigs: dict[str, dict[str, ms.Miss]], r: Request, cause: str) -> list[str]:
+    """The signatures on ``r`` that are ``cause``'s own (every request carrying one has the cause)."""
+    return sorted(s for s, m in sigs[r.id].items() if m.event != "unrecorded" and _all_have(requests, sigs, s, cause))
 
 
 def _all_have(requests: list[Request], sigs: dict[str, dict[str, ms.Miss]], slug: str, cause: str) -> bool:
@@ -330,6 +344,7 @@ def self_check(requests: list[Request], misses: list[ms.Miss], reg: ms.Registry)
 
 
 __all__ = [
+    "CENSUS_STOP_CODES",
     "FIELDS",
     "Request",
     "adopt_kinds",
@@ -337,6 +352,7 @@ __all__ = [
     "judge",
     "mark_hand_done",
     "new_lines",
+    "own_slugs",
     "read_census",
     "read_key",
     "read_ledger",

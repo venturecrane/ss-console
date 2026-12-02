@@ -24,7 +24,7 @@ queue (``bin/lib/miss_channel.py``). Codes and ids only.
 
 ``miss-collect.py --history --ledger <audit.db> --census <rows.jsonl>
 --key <key.jsonl> [--field role=key] [--files <matter-files.jsonl>]
-[--hand-action <code>...] [--classify off|on|recorded --answers <file>
+[--hand-action <code>...] [--attribute] [--classify off|on|recorded --answers <file>
 --cap-usd <n> --model <id>]`` (in the client's ops workspace). The proof over
 saved history (``bin/lib/miss_history.py``), $0 unless ``--classify on``. No
 seat access. Prints counts, signatures and census ids only.
@@ -51,6 +51,7 @@ from typing import Any, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from bin.lib import miss_attribute as ma
 from bin.lib import miss_channel as ch
 from bin.lib import miss_classify as mc
 from bin.lib import miss_derive as md
@@ -84,15 +85,21 @@ def history(args: argparse.Namespace) -> int:
     requests = mh.read_census(Path(args.census), _fields(args.field))
     if args.key:
         requests = mh.read_key(Path(args.key), requests)
-    d = md.Deriver(reg).feed(mh.read_ledger(Path(args.ledger)))
+    rows = mh.read_ledger(Path(args.ledger))
+    d = md.Deriver(reg).feed(rows)
     misses = d.misses()
     mh.adopt_kinds(requests, {j.job_id: j.kind for j in d.jobs.values()})
-    inferred = mx.hand_finishes(misses, d.facts(), mx.read_files(Path(args.files))) if args.files else []
+    files = mx.read_files(Path(args.files)) if args.files else None
+    inferred = mx.hand_finishes(misses, d.facts(), files) if files is not None else []
     marked = mh.mark_hand_done(requests, set(args.hand_action))
     outcome = mc.classify(reg, [(m, d.why.get((m.job or m.request, m.code), "")) for m in misses], _settings(args))
     lines, bars_ok = mh.report(requests, misses + inferred, reg)
     lines += mh.derived_lines(misses, SPLIT_CODES)
     lines += [f"HANDFINISH from_files={len(inferred)} from_census={marked}", outcome.line()]
+    if args.attribute:
+        lines += ma.attribute(
+            reg, rows, requests, lambda dv, ms_: mx.hand_finishes(ms_, dv.facts(), files) if files is not None else []
+        )
     checks, checks_ok = mh.self_check(requests, misses, reg)
     print("\n".join(lines + checks))
     if not checks_ok:
@@ -202,6 +209,11 @@ def _parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         help="history: a census person_action code that means a person finished it by hand",
+    )
+    ap.add_argument(
+        "--attribute",
+        action="store_true",
+        help="history: which collector change moved each cause (bin/lib/miss_attribute.py)",
     )
     ap.add_argument("--classify", choices=mc.MODES, default="off", help="history: the sub classifier (default off)")
     ap.add_argument("--answers", help="classifier recordings (prompt sha256 -> answer)")

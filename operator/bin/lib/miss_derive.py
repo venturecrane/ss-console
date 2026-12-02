@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from bin.lib import miss_subs as subs
 from bin.lib import work_health as wh
@@ -110,8 +110,23 @@ def _release(md: dict[str, Any]) -> Optional[str]:
     return None
 
 
-def _code(run: dict[str, Any], reason: Any) -> str:
-    return clean("code", run.get("code")) or clean("code", subs.reason_code(reason)) or "uncoded"
+def _code(run: dict[str, Any], reason: Any, rule: Callable[[Any], str] = subs.reason_code) -> str:
+    return clean("code", run.get("code")) or clean("code", rule(reason)) or "uncoded"
+
+
+@dataclass(frozen=True)
+class Rules:
+    """How a reason becomes a code. The default is the lanes' own rule; the
+    history proof's ``--attribute`` runs the rule the collector used before
+    2026-12-02 beside it, to say which change moved a cause."""
+
+    code: Callable[[Any], str] = subs.reason_code
+    #: Before 2026-12-02 an owed refusal's code was its detail's leading word
+    #: (the document class) and its kind the row's document_class or drafting.
+    refused_lead_word: bool = False
+    #: Proposed, measured by ``--attribute`` only: a reason the lane wrote as
+    #: ``refused: <code>: ...`` is a ``refused`` event, not a stop or a hold.
+    refused_event: bool = False
 
 
 def _add(misses: list[Miss], m: Miss) -> None:
@@ -122,8 +137,9 @@ def _add(misses: list[Miss], m: Miss) -> None:
 class Deriver:
     """One pass over one seat's rows."""
 
-    def __init__(self, registry: Registry) -> None:
+    def __init__(self, registry: Registry, rules: Optional[Rules] = None) -> None:
         self.reg = registry
+        self.rules = rules or Rules()
         self.jobs: dict[tuple[str, str], _Job] = {}
         self.loose: list[Miss] = []
         self.latest = UNKNOWN_RELEASE  # the newest release any row named
@@ -136,7 +152,7 @@ class Deriver:
 
     def _stop(self, job: _Job, ts: str, state: str, md: dict[str, Any]) -> None:
         run = _run(md)
-        code = _code(run, md.get("reason"))
+        code = _code(run, md.get("reason"), self.rules.code)
         sub = self._sub(code, run, md) or subs.derive(self.reg, code, str(md.get("reason") or ""))
         why = subs.why_sentence(code, md.get("reason"))
         if why:
@@ -146,7 +162,10 @@ class Deriver:
             if run.get("by") in ("smd", "firm", "code")
             else ("smd" if code == "stopped_by_smd" else "code")
         )
-        _add(job.misses, Miss(job.lane, job.kind or _kind(job.lane, md), "stop" if state == "FAILED" else "held",
+        event = "stop" if state == "FAILED" else "held"
+        if self.rules.refused_event and str(md.get("reason") or "").strip().lower().startswith("refused: "):
+            event = "refused"
+        _add(job.misses, Miss(job.lane, job.kind or _kind(job.lane, md), event,
                               stage_token(run.get("stage")) or job.stage, code, sub,
                               job.job_id, job.request, job.release, ts, str(by)))  # fmt: skip
 
@@ -193,6 +212,9 @@ class Deriver:
             kind = (
                 clean("kind", md.get("document_class")) or subs.refused_kind(str(md.get("kind")), detail) or "drafting"
             )
+            if self.rules.refused_lead_word:
+                code = clean("code", wh.reason_token(detail)) or "uncoded"
+                kind = clean("kind", md.get("document_class")) or "drafting"
             self.loose.append(Miss(clean("lane", md.get("lane")) or "drafting", kind, "refused", "", code,
                                    self._sub(code, {}, md), job_id_of(md.get("job_id")),
                                    ref(md.get("request_ref")), UNKNOWN_RELEASE, ts, "code"))  # fmt: skip
@@ -256,4 +278,4 @@ def misses_from_rows(rows: list[dict], registry: Registry) -> list[Miss]:
     return Deriver(registry).feed(rows).misses()
 
 
-__all__ = ["Deriver", "Pass", "job_id_of", "misses_from_rows", "ref", "stage_token"]
+__all__ = ["Rules", "Deriver", "Pass", "job_id_of", "misses_from_rows", "ref", "stage_token"]

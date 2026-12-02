@@ -70,7 +70,16 @@ from operator_connector_sdk.library.resolver import replace_status
 from .. import library_edit
 from ..attorneys.seat import roster_for
 from . import house_crabtree, terms
-from .outcome import DemandFailed, DemandHold
+from .outcome import (
+    FIGURE_UNCLEAR,
+    LIBRARY_UNAVAILABLE,
+    NO_FORMAT_FOR_KIND,
+    NO_SIGNATURE,
+    NOT_AN_ATTORNEY,
+    DemandFailed,
+    DemandHold,
+    coded,
+)
 from .signers import signer_for, who_signs
 
 KIND = "demand_letter"
@@ -115,8 +124,11 @@ def _reader(run: Any) -> dict[str, Any]:
 def _stop(run: Any, res: Resolution) -> DemandFailed:
     write_record(run.data, build_record(DEMAND_JOB, res, BaseUsed(NOT_STARTED), reader=_reader(run)))
     return DemandFailed(
-        f"the firm's document library cannot give this demand's file ({res.status}: {res.reason}); "
-        "it was not written on another file. Nothing was spent."
+        coded(
+            LIBRARY_UNAVAILABLE,
+            f"the firm's document library cannot give this demand's file ({res.status}: {res.reason}); "
+            "it was not written on another file. Nothing was spent.",
+        )
     )
 
 
@@ -142,28 +154,39 @@ def select(run: Any, variant: str) -> tuple[Any, Path | None]:
     signs = signer_for(firm, who, roster)
     if roster.status == roster_mod.OK and not roster.is_attorney(who):
         raise DemandHold(
-            f"the {'requested' if named else 'responsible'} attorney ({who or 'none on the matter'}) is not an attorney on the firm's roster; "
-            "a demand is never signed for someone who is not. Nothing was spent."
+            coded(
+                NOT_AN_ATTORNEY,
+                f"the {'requested' if named else 'responsible'} attorney ({who or 'none on the matter'}) is not an attorney on the firm's roster; "
+                "a demand is never signed for someone who is not. Nothing was spent.",
+            )
         )
     # The format is the responsible attorney's when their row names one
     # (2026-10-14); unmapped, the firm's default.
     if variant not in firm.variants_for(signs):
         whose = f"{who}'s demands" if (signs or {}).get("format") else "the firm"
         raise DemandHold(
-            f"this is a {variant.replace('_', '-')} demand and no {variant.replace('_', '-')} format is "
-            f"authored for {whose}. Nothing was spent."
+            coded(
+                NO_FORMAT_FOR_KIND,
+                f"this is a {variant.replace('_', '-')} demand and no {variant.replace('_', '-')} format is "
+                f"authored for {whose}. Nothing was spent.",
+            )
         )
     if not signs:
         raise DemandHold(
-            f"no signature is authored for the {'requested' if named else 'responsible'} attorney ({who or 'none on the matter'}); "
-            "a demand is never signed for an attorney who has not been mapped. Nothing was spent."
+            coded(
+                NO_SIGNATURE,
+                f"no signature is authored for the {'requested' if named else 'responsible'} attorney ({who or 'none on the matter'}); "
+                "a demand is never signed for an attorney who has not been mapped. Nothing was spent.",
+            )
         )
     figure = None
     if firm.variants_for(signs)[variant].get("layout") == "crabtree":
         try:
             figure = terms.demand_figure(request)
         except terms.FigureUnclear as exc:
-            raise DemandHold(f"{exc}; which one is the demand is the attorney's call. Nothing was spent.") from None
+            raise DemandHold(
+                coded(FIGURE_UNCLEAR, f"{exc}; which one is the demand is the attorney's call. Nothing was spent.")
+            ) from None
     run.firm = firm.select(variant, signs, figure)
     run.firm.data["_who"] = who
     return run.firm, pick_reference(run)

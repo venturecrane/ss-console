@@ -70,7 +70,7 @@
           "cents": 0,
           "folder_id": null,
           "job_id": "<ULID1>",
-          "reason": "the runner exited 1 without a verdict",
+          "reason": "no_verdict: the runner exited 1 without a verdict",
           "state": "failed"
         },
         "skill": "demand-letter-drafter"
@@ -134,7 +134,7 @@
         "deferrals": 0,
         "finished_at": "<CLOCK+0.0>",
         "held_paused": false,
-        "reason": "the runner exited 1 without a verdict",
+        "reason": "no_verdict: the runner exited 1 without a verdict",
         "resume_redo": [],
         "resume_release": false,
         "resume_release_held": false,
@@ -300,7 +300,7 @@
             "id": "<ULID1>",
             "matter_id": "0f0f0f0f-0000-4000-8000-000000000001",
             "matter_number": "100001",
-            "reason": "the runner exited 1 without a verdict",
+            "reason": "no_verdict: the runner exited 1 without a verdict",
             "reply_sent_at": null,
             "requester": "admin@firm.example",
             "state": "failed",
@@ -312,7 +312,7 @@
           "action": "demand_job_record",
           "fields": {
             "cents": 0,
-            "reason": "the runner exited 1 without a verdict"
+            "reason": "no_verdict: the runner exited 1 without a verdict"
           },
           "job_id": "<ULID1>",
           "state": "failed"
@@ -332,7 +332,7 @@
         "deferrals": 0,
         "finished_at": "<CLOCK+0.0>",
         "held_paused": false,
-        "reason": "the runner exited 1 without a verdict",
+        "reason": "no_verdict: the runner exited 1 without a verdict",
         "resume_redo": [],
         "resume_release": false,
         "resume_release_held": false,

@@ -57,6 +57,7 @@ def _lane_codes() -> dict[str, set[str]]:
     from jobs import limits, retention
     from jobs import run_record as rr
     from jobs.casefile import outcome as casefile_out
+    from jobs.demand import outcome as demand_out
     from jobs.demand import run as demand_run
     from jobs.litigation import outcome as litigation_out
     from jobs.proof import holds, watch
@@ -68,7 +69,7 @@ def _lane_codes() -> dict[str, set[str]]:
     return {
         ms.ANY_LANE: shared,
         "medchron": _medchron_codes(),
-        "demand": {demand_run.FINAL_PASS_UNSETTLED, "demand_allowance_per_cycle", "review_unfinished", "filing"},
+        "demand": set(demand_out.REASON_CODES) | {demand_run.FINAL_PASS_UNSETTLED},
         "negotiation": {"inventory_unreadable"},
         "litigation": set(litigation_out.REASON_CODES) | set(holds._LITIGATION),
         "casefile": set(casefile_out.REASON_CODES) | set(holds._CASEFILE),
@@ -126,3 +127,63 @@ def test_a_words_entry_for_a_sub_the_code_does_not_have_is_refused(tmp_path):
     (tmp_path / "r.yaml").write_text(yaml.safe_dump(doc))
     with pytest.raises(ms.RegistryError):
         ms.load(tmp_path / "r.yaml")
+
+
+# -- the request endings the second history run read as NEW (2026-12-02) ---------------------
+
+#: The reply relay's hold codes, read from the overlay plugin's own hint table.
+REPLY_HINTS = OPERATOR / "hermes-smd-overlay" / "plugins" / "hermes-smd-reply" / "notice.py"
+
+
+def _reply_holds() -> set[str]:
+    import ast
+
+    tree = ast.parse(REPLY_HINTS.read_text(encoding="utf-8"))
+    for n in ast.walk(tree):
+        if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "_REASON_HINTS":
+            assert isinstance(n.value, ast.Dict)
+            return {k.value for k in n.value.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+    return set()
+
+
+def _request_ending_codes() -> dict[str, set[str]]:
+    _jobs_import()
+    from bin.lib import miss_history as mh
+    from bin.lib import work_health as wh
+    from jobs.proof import gate
+
+    return {
+        ms.ANY_LANE: ({"job_stopped"} & set(gate.CODES)) | ({"duplicate_reply"} & _reply_holds())
+        | ({"superseded"} & set(wh._CLOSED_REASONS)),
+        "drafting": set(mh.CENSUS_STOP_CODES),
+    }  # fmt: skip
+
+
+def test_the_request_endings_the_second_run_read_as_new_are_known(reg):
+    codes = _request_ending_codes()
+    assert codes[ms.ANY_LANE] == {"job_stopped", "duplicate_reply", "superseded"}  # each still in its source
+    assert codes["drafting"] == {"no_job_created", "none", "asked_back"}
+    assert sorted(c for cs in codes.values() for c in cs if not reg.known("drafting", c)) == []
+    assert all(reg.known(lane, c) for lane in LANES for c in codes[ms.ANY_LANE])
+
+
+# -- chronology codes from PRs not yet on main ----------------------------------------------
+
+#: Sent by the chronology session 2026-12-02. A code missing from the registry
+#: FAILS (never skips); once its PR merges, ``_medchron_codes`` recomputes what
+#: the DAG emits. #4316's merge exits 3 to 5 join this list when final.
+PENDING_MEDCHRON = {"render_unmeasured": "#4315", "redo_no_collapse": "#4315", "redo_unseeded": "#4315",
+                    "redo_refused": "#4315", "merge_lost_fact": "#4316"}  # fmt: skip
+REDO_SUBS = ("not_root", "not_delivered", "superseded", "update_row", "not_newest", "other_client", "bad_request")
+
+
+def test_every_pending_chronology_code_is_registered(reg):
+    assert sorted(c for c in PENDING_MEDCHRON if not reg.known("medchron", c)) == []
+    assert reg.sub_codes["redo_refused"] == frozenset(REDO_SUBS)
+
+
+def test_a_redo_refusal_takes_its_sub_from_its_own_head(reg):
+    for sub in REDO_SUBS:
+        assert mx.words_sub(reg, "redo_refused", f"redo_refused:{sub}: the job named is x") == sub
+    assert mx.reason_code("redo_refused:not_root: x") == "redo_refused"
+    assert mx.words_sub(reg, "redo_refused", "redo_refused: no sub named") == ""
