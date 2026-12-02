@@ -21,7 +21,20 @@ prints what will be recorded and a digest; the live run repeats it with
 
 ``--probe`` prints the rule's state, its install run, ``installed_at``, and
 whether ``classes/work_product/wording.json`` (the store the drafting and
-demand lanes read) carries it under a manifest that vouches for the file.
+demand lanes read) carries it under a manifest that vouches for the file. A
+rule the store carries is installed, and the item SMD owed for it is closed
+(``owed_closed``, ``rule_owed_close``).
+
+The dry run prints each property's count of installed rules and what this one
+makes it (``adjustments``); one past the applier's ceiling is refused before
+anything is written.
+
+A RULE THAT MAY NOT STAND ALONE (2026-12-02). A rule whose first word is
+"this", "that", "these", "it" or "same" may point at a sentence before it and
+mean nothing by itself. The dry run warns; ``--confirm`` then needs
+``--stands-alone "<why it reads alone>"``, kept on the rule's
+``RULE_RECORDED_BY_SMD`` audit row. A warning, never a refusal: "This firm
+never ..." is a whole rule.
 
 Exit status: 0 recorded (or a clean dry run, or already recorded), 2 refused,
 3 the broker could not be reached.
@@ -30,7 +43,6 @@ Exit status: 0 recorded (or a clean dry run, or already recorded), 2 refused,
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import sys
@@ -38,32 +50,11 @@ from pathlib import Path
 from typing import Any
 
 from . import ops_close, seat_layout
+from .rule_record_verbs import POINTING_WORDS, may_not_stand_alone  # noqa: F401 - one rule, the verb's; the CLI warns early
+from .rule_store_read import WORDING_REL, wording_rules  # noqa: F401 - re-exported: the tests and --probe read them here
 
 VERB = "rule_record_by_smd"
 PROBE = "rule_record_probe"
-WORDING_REL = "classes/work_product/wording.json"
-
-
-def wording_rules(spec_dir: str | Path) -> tuple[list[dict[str, Any]] | None, str]:
-    """The installed wording rules, or ``(None, why)`` when the store cannot be
-    trusted. The lanes' reader's checks, stdlib only: the manifest names the
-    file and its digest matches."""
-    root = Path(spec_dir)
-    try:
-        manifest = json.loads((root / "manifest.json").read_text("utf-8"))
-        blob = (root / WORDING_REL).read_bytes()
-    except FileNotFoundError:
-        return [], "no wording store yet"
-    except (OSError, ValueError) as exc:
-        return None, f"the wording store cannot be read: {type(exc).__name__}"
-    entry = ((manifest.get("wordings") or {}) if isinstance(manifest, dict) else {}).get(WORDING_REL)
-    if not isinstance(entry, dict) or entry.get("sha256") != hashlib.sha256(blob).hexdigest():
-        return None, "wording.json does not match the digest its manifest names"
-    try:
-        rules = json.loads(blob.decode("utf-8")).get("rules")
-    except (ValueError, AttributeError):
-        return None, "wording.json is not valid JSON"
-    return (rules if isinstance(rules, list) else []), "ok"
 
 
 def _read_arg(value: str | None, path: str | None, name: str) -> str:
@@ -88,6 +79,7 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--attorney", help="only this attorney's documents (optional)")
     ap.add_argument("--by", dest="recorded_by", help="the SMD address recording it")
     ap.add_argument("--reason", help="why SMD records it (kept off the ledger)")
+    ap.add_argument("--stands-alone", help="why a rule opening 'this'/'that'/'it'... reads by itself (audited)")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--confirm", help="the digest the dry run printed")
@@ -116,6 +108,18 @@ def _probe(a: argparse.Namespace) -> int:
     return 0
 
 
+def _print_counts(adjustments: Any) -> None:
+    """Every property's installed rule count, and what this record makes its own."""
+    if not isinstance(adjustments, dict):
+        return
+    for key, count in (adjustments.get("installed") or {}).items():
+        print(f"rules installed: {key} {'unreadable' if count is None else count}", file=sys.stderr)
+    print(
+        f"{adjustments.get('property')} after this record: {adjustments.get('after')} of {adjustments.get('cap')}",
+        file=sys.stderr,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     a = _parser().parse_args(argv)
     if a.probe:
@@ -125,6 +129,13 @@ def main(argv: list[str] | None = None) -> int:
         print("REFUSED: need --" + ", --".join(m.replace("_", "-") for m in missing) + " and --dry-run or --confirm")
         return 2
     text = _read_arg(a.text, a.text_file, "text")
+    pointing = may_not_stand_alone(text)
+    if pointing and a.confirm and not (a.stands_alone or "").strip():
+        print(
+            'REFUSED: this rule may not stand alone; confirm it with --stands-alone "<why it reads by itself>"',
+            file=sys.stderr,
+        )
+        return 2
     kinds = [k.strip() for k in a.doc_kinds.split(",") if k.strip()]
     subject: dict[str, Any] = {"output_class": a.output_class, "property": a.property, "doc_kinds": kinds}
     if a.attorney:
@@ -140,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
         "dry_run": bool(a.dry_run),
         "confirm": a.confirm or "",
     }
+    if a.stands_alone:
+        request["stands_alone"] = a.stands_alone
     reply = _call(request, a.socket)
     if reply is None:
         return 3
@@ -148,6 +161,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(json.dumps(reply, indent=1, sort_keys=True))
     if a.dry_run:
+        _print_counts(reply.get("adjustments"))
+        if pointing:
+            print(
+                "WARNING: this rule opens with a word that may point at an earlier sentence, so it may not "
+                'stand alone; if it reads by itself, add --stands-alone "<why>" to --confirm',
+                file=sys.stderr,
+            )
         print(f"dry run: nothing was written; record it with --confirm {reply['digest']}", file=sys.stderr)
     elif reply.get("already_recorded"):
         print(f"already recorded as rule {reply['proposal_id']}; nothing was written", file=sys.stderr)

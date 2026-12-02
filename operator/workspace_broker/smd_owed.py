@@ -420,9 +420,10 @@ def owe_not_fulfilled(
     db_path: str | None, append: Callable[[dict[str, Any]], Any] | None, request_ref: str, code: Any
 ) -> bool:
     """Record a reply that left the person waiting, once per email: when any
-    item is already open for the same email (a help question, a rule, an
-    earlier could-not reply) the person is already owed, and True is answered
-    without a second row. Never raises."""
+    item is already open for the same email (a help question, an earlier
+    could-not reply) the person is already owed, and True is answered without
+    a second row. A stated rule is no such item: it closes on its own install
+    (``_open_for``). Never raises."""
     found = str(code or "")
     if not _CODE.match(found):
         found = "other"
@@ -433,11 +434,15 @@ def owe_not_fulfilled(
 
 
 def _open_for(db_path: str, request_ref: str) -> bool:
+    """An item already owes this email's ask. A stated rule and its install
+    failure do not: they close when the rule installs, and an ask beside the
+    rule would then be owed nowhere (review 2026-12-02)."""
     try:
         conn = _connect(db_path)
         try:
             row = conn.execute(
-                "SELECT 1 FROM smd_owed WHERE request_ref=? AND closed_at IS NULL LIMIT 1", (request_ref,)
+                "SELECT 1 FROM smd_owed WHERE request_ref=? AND closed_at IS NULL AND kind NOT IN (?, ?) LIMIT 1",
+                (request_ref, KIND_RULE, KIND_INSTALL),
             ).fetchone()
         finally:
             conn.close()
