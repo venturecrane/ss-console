@@ -26,7 +26,7 @@ phrase ends at "Exhibit", the letter is filled by code from the document's own
 index, by the exhibit's title (:func:`fill`).
 
 WHAT A CHANGE ASKS (one path, step 2). Every change this step makes is one of
-six closed kinds (:data:`ASK_KINDS`), each with a closed mode and part, and
+eight closed kinds (:data:`ASK_KINDS`), each with a closed mode and part, and
 code holds one invariant per mode (``carry.prove``): ``add`` keeps every
 sentence the part had; ``remove`` writes no sentence the part did not have;
 ``replace`` may rewrite the part. In every mode the request as restated is
@@ -421,6 +421,9 @@ ASK_KINDS: dict[str, tuple[str, str]] = {
     "remove_objection": ("remove", "objections"),
     "remove_sentence": ("remove", "whole"),
     "insert_attorney_stated_fact": ("add", "answer"),
+    # Written by the first draft's writer from the matter's records (``unit_writer``).
+    "answer_from_records": ("replace", "answer"),  # its add check is write_asks', which lets a marker be filled
+    "rewrite_answer": ("replace", "answer"),
 }
 MODES = ("add", "replace", "remove")
 PARTS = ("objections", "answer", "whole")
@@ -431,6 +434,8 @@ ACT_KINDS = {
     "remove_objection": "remove_objection",
     "remove_sentence": "remove_sentence",
     "add_fact": "insert_attorney_stated_fact",
+    "answer_from_records": "answer_from_records",
+    "rewrite_answer": "rewrite_answer",
 }
 
 
@@ -472,8 +477,9 @@ HELD = "held_for_smd"
 #: not have, numbered other than served, a request restated other than
 #: served); ``unread``: the file, or a part to change, does not read (Word's
 #: tracked changes in it); ``over_cap``: the change costs more than the job's
-#: cap; ``staff_edit``: the change would lose a sentence staff saved mid-job.
-HOLDS = ("region_change", "structure_change", "unread", "over_cap", "staff_edit")
+#: cap; ``staff_edit``: the change would lose a sentence staff saved mid-job;
+#: ``check_failed``: an answer written from the records failed its check twice.
+HOLDS = ("region_change", "structure_change", "unread", "over_cap", "staff_edit", "check_failed")
 #: The instructions reader's words for a response number no document in scope has.
 NOT_IN_FILE = "is in no document in scope"
 #: A fixed part an ask names when it names no response.

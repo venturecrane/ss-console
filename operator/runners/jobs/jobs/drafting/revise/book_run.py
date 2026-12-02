@@ -40,7 +40,7 @@ from ..rulebook import book as book_mod, hook as rule_hook, reading as rule_read
 from ..rulebook.types import SET_DOC, Applied, Finding, Instruction, Left, StageDoc, StageJob, StageResult
 from ..paper import carry, target as tg
 from . import fetch_filed, index_fix, instructions as ins_mod, markers, notes_book, prior as prior_mod
-from . import instructions_replay as replay, set_units as su, staff_kept
+from . import instructions_replay as replay, set_units as su, staff_kept, write_asks
 
 INSTRUCTIONS = "instructions.json"
 STAGE_FILE = "stage.json"
@@ -149,6 +149,7 @@ def values(run: Any) -> None:
         _structure(run, got)
         run._write(INSTRUCTIONS, got.to_dict())
     read = _read(run)
+    write_asks.precheck(run)  # a write with no records holds before the stage or any write is paid
     for k in run._scoped():
         if (run._udir(k) / STAGE_FILE).is_file():
             continue  # a resume: this document went through the stage already
@@ -352,6 +353,7 @@ def render(run: Any, k: int) -> dict[str, Any]:
         bodies = _stage_bodies(doc, res, hint, plan["why_changed"])
         _settle(run, k, doc, bodies, plan)
         _facts(run, k, doc, bodies, plan)
+        write_asks.apply(run, k, doc, bodies, plan)  # answers written from the records (one path, 3b)
         staff_kept.check(run, k, doc, bodies, plan)
         after = tg.read(carry.build(doc, bodies), hint)
         target = _index_target(run, k, doc)
