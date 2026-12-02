@@ -15,12 +15,14 @@ This read uses no geometry from the official form, so a reflowed page reads:
 * it is keyed by the first word to its right on the same line ("1.1", "2.13";
   "(1)" and "(2)" for the Sec. 4(a) boxes), which must be one of the catalogue's
   numbers on that form page;
-* it is marked when two diagonal strokes of opposite slope span it (the Word X),
-  or a curve or a fill sits inside it.
+* it is marked when diagonal strokes of both slopes lie in it and together span
+  it (the Word X, or a check drawn as a V), or a curve or a fill sits inside it;
+* it is blank when nothing but its own outline is drawn in it. A box with any
+  other stroke in it (one slash, a short tick) is neither: its page is unread.
 
-A form page reads only when every catalogue box on it is found exactly once and
-nothing else on it looks like a box; any other page is left unread (never
-guessed), and the closed-list picture read (``box_read.py``) is its fallback.
+A form page reads only when every catalogue box on it is found exactly once,
+each marked or blank, and nothing else on it looks like a box; any other page
+is left unread (never guessed), and the closed-list picture read (``box_read.py``) is its fallback.
 It fills only the pages the pixel read could not register (:func:`fill`).
 """
 
@@ -37,7 +39,8 @@ from .checkbox import PixelRead, form_page, geometry
 SIDE = (7.5, 12.0)  # a box's side, in points
 SQUARE = 1.2  # most a box's width and height may differ, in points
 REACH = 1.5  # how far outside a box a mark's stroke may start or end, in points
-SPAN = 0.5  # a diagonal must cross at least this share of the box each way
+SPAN = 0.5  # a mark's diagonals together cross at least this share of the box each way
+TICK = 0.15  # a stroke shorter than this share of the box each way is not a diagonal
 LABEL_GAP = 40.0  # furthest the box's label may start to its right, in points
 _DEF = re.compile(r"^\((\d)\)$")
 
@@ -62,26 +65,48 @@ def _within(pt: Any, box: tuple[float, float, float, float]) -> bool:
     return box[0] - REACH <= pt.x <= box[2] + REACH and box[1] - REACH <= pt.y <= box[3] + REACH
 
 
-def _marked(box: tuple[float, float, float, float], paths: Iterable[Mapping[str, Any]]) -> bool:
-    """Two diagonals of opposite slope across the box, or a curve or fill inside it."""
+def _edge(a: Any, b: Any, box: tuple[float, float, float, float]) -> bool:
+    """A straight stroke along one of the box's own sides."""
+    if abs(a.x - b.x) <= 0.5:
+        return min(abs(a.x - box[0]), abs(a.x - box[2])) <= REACH
+    if abs(a.y - b.y) <= 0.5:
+        return min(abs(a.y - box[1]), abs(a.y - box[3])) <= REACH
+    return False
+
+
+def _marked(box: tuple[float, float, float, float], paths: Iterable[Mapping[str, Any]]) -> bool | None:
+    """True for a mark (diagonals of both slopes that together span the box, or a
+    curve or fill inside it), False for nothing drawn in it but its outline, None
+    for any other stroke in it: a mark code cannot settle."""
     side = box[2] - box[0]
     slopes: set[bool] = set()
+    xs: list[float] = []
+    ys: list[float] = []
+    stray = False
     for path in paths:
         r = path["rect"]
         if path.get("fill") is not None and _within(r.tl, box) and _within(r.br, box) and r.width < side:
             return True  # a filled mark inside the box (never the box's own outline)
         for item in path.get("items") or []:
             pts = [p for p in item[1:] if hasattr(p, "x")]
-            if not pts or not all(_within(p, box) for p in pts):
+            if not pts or not all(_within(p, box) for p in pts) or _square(path) is not None:
                 continue
             if item[0] == "c":
                 return True
-            if item[0] == "l":
-                a, b = item[1], item[2]
-                dx, dy = b.x - a.x, b.y - a.y
-                if abs(dx) >= SPAN * side and abs(dy) >= SPAN * side:
-                    slopes.add((dx > 0) == (dy > 0))
-    return len(slopes) == 2
+            a, b = pts[0], pts[-1]
+            dx, dy = b.x - a.x, b.y - a.y
+            if _edge(a, b, box):
+                continue  # the box's own outline, drawn as separate lines
+            if abs(dx) >= TICK * side and abs(dy) >= TICK * side:
+                slopes.add((dx > 0) == (dy > 0))
+                xs += [a.x, b.x]
+                ys += [a.y, b.y]
+            else:
+                stray = True
+    spans = bool(xs) and max(xs) - min(xs) >= SPAN * side and max(ys) - min(ys) >= SPAN * side
+    if len(slopes) == 2 and spans:
+        return True
+    return None if (slopes or stray) else False
 
 
 def _label(box: tuple[float, float, float, float], words: list[tuple]) -> str:
@@ -111,7 +136,10 @@ def read_page(page: Any, expected: set[str]) -> dict[str, float] | None:
         key = _key(_label(box, words), expected)
         if key is None or key in out:
             return None
-        out[key] = 1.0 if _marked(box, paths) else 0.0
+        mark = _marked(box, paths)
+        if mark is None:
+            return None
+        out[key] = 1.0 if mark else 0.0
     return out if set(out) == expected else None
 
 

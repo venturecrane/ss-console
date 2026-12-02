@@ -129,6 +129,9 @@ def found_drafted_by(kind: str, form_by_operator: bool = False) -> str:
 
 
 BEING_PREPARED = "being prepared by us"
+#: An outcome row's key: ``False`` on a held set the firm is not told of
+#: (``served_holds.TELL_FIRM``); the reply says nothing of it, SMD's list does.
+FIRM = "firm"
 #: An outcome row's key naming a held paper we review before any response (``served_holds.review_row``).
 REVIEW = "review"
 FILED = "filed"
@@ -636,8 +639,10 @@ def outcomes(served: list[ServedSet], plan: list[dict[str, Any]], names: dict[st
         else:
             from .served_holds import review_row  # a held paper that may not be a set served on us
 
+            from .served_holds import firm_row
+
             row = {"set": s.label, "drafted_by": s.drafted_by, "status": BEING_PREPARED, "document": None}
-            out.append({**row, **review_row(s)})
+            out.append({**row, **review_row(s), **firm_row(bool(s.held))})
     return out
 
 
@@ -653,6 +658,7 @@ def reply_lines(rows: list[dict[str, Any]]) -> list[str]:
         if r.get(REVIEW)
         else f"{r['set']}: {BEING_PREPARED}."
         for r in rows
+        if r.get(FIRM) is not False  # a held set the firm is not told of (served_holds.TELL_FIRM)
     ]
 
 

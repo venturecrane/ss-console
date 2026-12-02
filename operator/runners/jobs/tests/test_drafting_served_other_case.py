@@ -87,6 +87,28 @@ def test_a_paper_naming_a_party_of_record_is_never_set_aside_for_its_number(tmp_
     assert "t1" in _sources(jd) and _row(jd, "t1")["kind"] != "other_case"
 
 
+def test_our_number_printed_with_a_suffix_and_names_abbreviated_is_held_visibly_never_set_aside(
+    tmp_path: Path,
+) -> None:
+    """The review's input (2026-12-02): the matter's number printed with a court
+    suffix, and each party's name abbreviated so no full name is on the paper.
+    The numbers share their digits and a name's word is there: not certain, so
+    the set is held for SMD where the firm sees it, never dropped unseen."""
+    cap = (
+        "SUPERIOR COURT OF THE STATE OF CALIFORNIA\nG. EXAMPLE, Plaintiff,\nv.\nDELTA EX. CORP., Defendant.\n"
+        "CASE NO.: 30-0001-CU-PA\n"
+    )
+    paper = {
+        "id": "t2",
+        "name": "RFAs to Plaintiff.pdf",
+        "pages": _set(cap, "Defendant DELTA EX.", "Plaintiff G. EXAMPLE"),
+    }
+    jd, _fake = _find(tmp_path, [paper], {"REQUESTS FOR ADMISSION": values("requests_for_admission", 2)})
+    assert _row(jd, "t2")["kind"] != "other_case"
+    held = [s for s in json.loads((jd / served.FILE).read_text())["sets"] if s["source"] == "t2"]
+    assert held and served.held(held[0])  # kept as a set SMD prepares: in the reply, not set aside
+
+
 def test_another_cases_served_response_does_not_answer_our_set(tmp_path: Path) -> None:
     """A served response from an unrelated case, same kind, set and asking party
     on its face, must not drop the matter's owed set as already answered."""

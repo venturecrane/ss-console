@@ -482,6 +482,8 @@ def _served_sets(delivery: dict[str, Any]) -> str:
     name, or being prepared by us (the runner's ``served.outcomes``). Nothing
     for a job without them, so every other reply is unchanged."""
     rows = [r for r in delivery.get("served_sets") or [] if isinstance(r, dict) and _text(r.get("set"))]
+    # A held set the firm is not told of (the runner's served_holds.TELL_FIRM) says nothing here.
+    rows = [r for r in rows if r.get("firm") is not False]
     if not rows:
         return ""
     out = []

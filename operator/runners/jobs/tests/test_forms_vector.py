@@ -13,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pymupdf
+import pytest
 
 from jobs.drafting.forms import checkbox, read_stage, vector
 from jobs.drafting.forms.catalog import load
@@ -27,7 +28,8 @@ def _label(key: str) -> str:
     return {"4(a)(1)": "(1)", "4(a)(2)": "(2)"}.get(key, key)
 
 
-def word_form(tmp: Path, marked: set[str] = MARKED, *, drop: str = "", extra_page: int = -1, slash: str = "") -> Path:
+def word_form(tmp: Path, marked: set[str] = MARKED, *, drop: str = "", extra_page: int = -1, slash: str = "",
+              vee: str = "") -> Path:  # fmt: skip
     """A DISC-001 retyped in Word: eight form pages and a proof of service page."""
     cat = load()
     doc = pymupdf.open()
@@ -54,6 +56,10 @@ def word_form(tmp: Path, marked: set[str] = MARKED, *, drop: str = "", extra_pag
             page.draw_line(r.bl, r.tr, color=(0, 0, 0), width=0.48)
         elif key == slash:  # one stroke only: not an X
             page.draw_line(r.bl, r.tr, color=(0, 0, 0), width=0.48)
+        elif key == vee:  # a check: a short leg down, a long leg up
+            low = pymupdf.Point(r.x0 + 3.5, r.y1 - 1)
+            page.draw_polyline([pymupdf.Point(r.x0 + 1.2, r.y1 - 3.6), low, pymupdf.Point(r.x1 - 0.5, r.y0 + 0.5)],
+                               color=(0, 0, 0), width=0.48)  # fmt: skip
     pos = doc.new_page(width=612, height=792)
     pos.insert_text((72, 72), "PROOF OF SERVICE", fontsize=12)
     out = tmp / "form.pdf"
@@ -99,9 +105,17 @@ def test_a_page_with_a_box_no_number_names_is_left_unread(tmp_path: Path) -> Non
     assert px.unreadable_pages == (3,)
 
 
-def test_one_stroke_is_not_an_x(tmp_path: Path) -> None:
+def test_one_stroke_in_a_box_leaves_its_page_unread_never_guessed(tmp_path: Path) -> None:
+    """One slash is neither an X nor blank: code cannot settle it, the box read does."""
+    geo = checkbox.geometry(load())
     px = vector.vector_read(word_form(tmp_path, slash="17.1"), load())
-    assert "17.1" in px.ratios and "17.1" not in px.checked()
+    assert px.unreadable_pages == (geo["17.1"].page,) and "17.1" not in px.ratios
+
+
+def test_a_check_drawn_as_a_v_is_a_mark(tmp_path: Path) -> None:
+    """A check of two strokes, its short leg under half the box (2026-12-02 review)."""
+    px = vector.vector_read(word_form(tmp_path, vee="17.1"), load())
+    assert px.unreadable_pages == () and _checked(px) == MARKED | {"17.1"}
 
 
 def test_fill_takes_only_the_pages_the_pixel_read_could_not_register(tmp_path: Path) -> None:
@@ -125,6 +139,7 @@ def test_the_read_stage_agrees_from_the_drawn_lines_with_no_picture_read(tmp_pat
     assert got == WANT and door.calls == list(read_stage.STAGES)
     (record,) = read_stage.records(tmp_path).values()
     assert record["boxes"] is None and record["pixel"]["unreadable_pages"] == []
+    assert record["seen"]["ratios"]["2.1"] == 1.0  # what the $0 reads saw is kept in the record
 
 
 def test_the_finder_counts_the_form_from_the_drawn_lines_so_it_is_never_held(tmp_path: Path) -> None:
@@ -135,3 +150,25 @@ def test_the_finder_counts_the_form_from_the_drawn_lines_so_it_is_never_held(tmp
     pdf = word_form(tmp_path)
     got = served_papers._pixel(str(pdf), None)
     assert got is not None and set(got[0]) == set(WANT) and got[1] == REV
+
+
+def test_a_partial_read_gives_the_finder_no_count(tmp_path: Path) -> None:
+    """A page left unread makes the count partial: the finder takes none, the set
+    is held for its count, and the read stage settles every page (2026-12-02 review)."""
+    from jobs.drafting import served_papers
+
+    assert served_papers._pixel(str(word_form(tmp_path, drop="6.4")), None) is None
+
+
+def test_a_model_with_no_rate_holds_the_set_never_crashes_the_job(tmp_path: Path) -> None:
+    from jobs.budget import BudgetError
+    from jobs.drafting.outcome import DraftingFailed
+
+    def price(_stage: str, _tin: int, _tout: int) -> None:
+        raise BudgetError("model 'model-x' has no row")
+
+    door = Door([_reply(WANT), _reply(WANT)], MARKED)
+    with pytest.raises(DraftingFailed, match="form_unconfirmed"):
+        read_stage.read_served_form(word_form(tmp_path), _job(tmp_path), 0, door, "model-x",
+                                    encode=lambda _i: b"png", price=price)  # fmt: skip
+    assert door.calls == []  # nothing paid

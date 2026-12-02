@@ -136,6 +136,20 @@ def test_a_set_numbered_from_25_keeps_its_printed_numbers_and_a_rewritten_reques
     assert again == out and rec2["requests_restated"] == []  # idempotent
 
 
+def test_a_restatement_that_reads_like_no_served_request_is_left_for_the_audit_to_hold():
+    """2026-12-02 (the quality check's case): a response drafted under a different
+    question is never filed under the served one. Code does not set it back, and
+    the views keep it, so the audit flags it NOT_VERBATIM and the set holds.
+    FALSIFIER: set back every restatement and strip it from the views, and the
+    wrong question is silently replaced."""
+    odd = _draft(r25="A different question altogether.")
+    owned = response_owned.Owned(_served())
+    out, rec = owned.impose(odd, None, None, [])
+    assert rec["requests_restated"] == [] and "A different question altogether." in out
+    assert "A different question altogether." in owned.model_only(out)
+    assert "All documents about the first shipment." not in owned.model_only(out)  # an exact one is still code's
+
+
 # ---- the views and the guard ------------------------------------------------------------------
 
 

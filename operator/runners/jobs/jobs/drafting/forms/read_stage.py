@@ -47,6 +47,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from ...budget import BudgetError
 from ...limits import LimitHold
 from ...matter import pdf as pdf_mod
 from .. import served as served_mod
@@ -157,10 +158,11 @@ def served_set(job_dir: Path, index: int) -> dict[str, Any]:
 def pricer(pricing: Any, model: str, budget: Any, limits: Any) -> Price:
     """The job's own check before a paid read (``limits.check_before_paid``):
     the read's projected tokens at the model's rate, against the job's cap and
-    the month with what the job has spent so far. ``LimitHold`` when it would pass."""
-    rate = pricing.rate_for(model)
+    the month with what the job has spent so far. ``LimitHold`` when it would pass,
+    ``BudgetError`` when the model has no rate (the set is held, never priced at zero)."""
 
     def price(stage: str, tokens_in: int, tokens_out: int) -> None:
+        rate = pricing.rate_for(model)
         cents = tokens_in * rate.input_per_million_cents + tokens_out * rate.output_per_million_cents
         limits.check_before_paid(projected_usd=cents / 1e8, spent_usd=float(budget.refresh()), stage=stage)
 
@@ -201,12 +203,15 @@ def read_served_form(
         raise _stop(job_dir, record, "form_unconfirmed", f"the form's revision ({rev}) is not one we carry") from None
     images = images if images is not None else checkbox.form_pages(Path(pdf or "").read_bytes())
     # A page the pixel read cannot register is read from the PDF's drawn lines (``vector.py``).
-    pixel, blind = _blind_pages(vector.fill(checkbox.pixel_read(images, cat=cat), pdf, cat), cat)
+    seen = vector.fill(checkbox.pixel_read(images, cat=cat), pdf, cat)
+    pixel, blind = _blind_pages(seen, cat)
     if price is not None:
         try:
             price(box_read.STAGE if blind else STAGES[0], *plan_tokens(len(blind)))
         except LimitHold as exc:
             raise _stop(job_dir, record, "form_unconfirmed", f"reading its boxes would pass the cap ({exc.reason})")
+        except BudgetError as exc:
+            raise _stop(job_dir, record, "form_unconfirmed", f"reading its boxes cannot be priced ({exc})") from None
     pngs = [encode(images[n]) for n in range(PAGES) if n in images]
     reads = [_one_read(doorway, st, model, pngs, cat) for st in STAGES]
     seed = f"{s.get('source') or ''}:{index}"
@@ -215,6 +220,8 @@ def read_served_form(
     record.update(
         reads=[{"stage": st, "reply": raw, "read": asdict(r) if r else None} for st, (r, raw) in zip(STAGES, reads)],
         pixel={"ratios": dict(pixel.ratios), "unreadable_pages": [p + 1 for p in pixel.unreadable_pages]},
+        # What the $0 reads saw before a read that saw nothing checked was set aside (``_blind_pages``).
+        seen={"ratios": dict(seen.ratios), "unreadable_pages": [p + 1 for p in seen.unreadable_pages]},
         boxes=None if boxes is None else _boxes_record(boxes),
         reconciled=asdict(rec),
     )
