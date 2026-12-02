@@ -17,7 +17,7 @@ import docx
 
 from jobs.drafting import firm_rules, format_check, render
 from jobs.drafting.revise import checks
-from test_drafting_standalone_index import _checker, _run, pricing  # noqa: F401  (fixtures)
+from test_drafting_standalone_index import _checker, _run, pricing  # noqa: F401 - pricing is a pytest fixture, used by name
 from test_drafting_subpart_indent import _LETTERED, CLS, KEY, TWIPS, _fmt, _left, _paragraphs
 
 _MIXED = "\n\n".join(
