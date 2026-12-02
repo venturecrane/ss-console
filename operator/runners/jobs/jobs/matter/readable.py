@@ -249,32 +249,35 @@ def vision_pages(path: Path, pages: list[tuple[int, str]]) -> list[int]:
     every image-free page whose text layer is short, thin or not: a print
     header and a URL line carried 285 characters over a drawn office visit
     (2026-11-09)."""
-    text = dict(pages)
-    short = {n for n, t in pages if len(re.sub(r"\s", "", t or "")) < DRAWN_TEXT_CHARS}
-    cand = [n for n, t in pages if thin(t) or garbled(t) or n in short]
+    cand = [(n, t) for n, t in pages if vision_candidate(t)]
     if not cand:
         return []
     import pymupdf
 
     from .pdf import PageImages
 
-    out: list[int] = []
     with pymupdf.open(str(path)) as doc:
         images = PageImages(doc)
-        for n in cand:
-            if not 1 <= n <= len(doc):
-                continue
-            page = doc[n - 1]
-            if images.listed(page):
-                if (
-                    thin(text[n])
-                    or garbled(text[n])
-                    or (_body_chars(text[n]) < IMAGE_PAGE_CHARS and _pictured(page, images))
-                ):
-                    out.append(n)
-            elif drawn_text(page):
-                out.append(n)
-    return out
+        return [n for n, t in cand if vision_page(doc, images, n, t)]
+
+
+def vision_candidate(text: str) -> bool:
+    """A page :func:`vision_pages` looks at: a thin, garbled or short text layer."""
+    return thin(text) or garbled(text) or len(re.sub(r"\s", "", text or "")) < DRAWN_TEXT_CHARS
+
+
+def vision_page(doc: Any, images: Any, n: int, text: str) -> bool:
+    """One candidate page (:func:`vision_candidate`) of an open document is a
+    picture to read (:func:`vision_pages`); ``images`` is the document's
+    ``pdf.PageImages``. Its own function so a caller that also renders the
+    page (the exhibit build's ink test) asks both of one open document, which
+    keeps the page's decoded pictures for the second question."""
+    if not 1 <= n <= len(doc):
+        return False
+    page = doc[n - 1]
+    if images.listed(page):
+        return bool(thin(text) or garbled(text) or (_body_chars(text) < IMAGE_PAGE_CHARS and _pictured(page, images)))
+    return drawn_text(page)
 
 
 # ---- demand ---------------------------------------------------------------------------------

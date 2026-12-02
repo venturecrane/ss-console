@@ -373,8 +373,8 @@ def test_a_pdf_that_does_not_open_holds_before_anything_is_paid(tmp_path):
     files = [*K.main_files(), K.File("9", "Broken scan.pdf", "/Medical/Clinic", "medical_records", blob=b"not a pdf")]
     door = Doorway(looks=LOOKS)
     m, run, rec = _stage(tmp_path, door, files)
-    assert S.held(m.data) == ("exhibit_hold: 1 document(s) placed in an exhibit do not open as a PDF or picture: "
-                              "Broken scan.pdf")  # fmt: skip
+    assert S.held(m.data) == ("exhibit_hold: 1 document(s) placed in an exhibit do not open as a PDF or picture "
+                              "and their page count cannot be read: Broken scan.pdf")  # fmt: skip
     assert rec is None and door.calls == []
 
 
@@ -669,7 +669,9 @@ def test_a_picture_saved_with_a_pdf_name_holds_by_name_and_never_ends_the_proces
     files = [*K.main_files(), K.File("9", "Photo of the scene.pdf", "/Medical/Clinic", "medical_records", blob=png)]
     door = Doorway(looks=LOOKS)
     m, run, rec = _stage(tmp_path, door, files)
-    assert rec is None and str(S.held(m.data)).endswith("do not open as a PDF or picture: Photo of the scene.pdf")
+    assert rec is None and str(S.held(m.data)).endswith(
+        "do not open as a PDF or picture (1 page(s) for a person to read): Photo of the scene.pdf"
+    )
     assert door.calls == []
 
 

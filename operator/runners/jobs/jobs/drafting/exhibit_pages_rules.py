@@ -376,28 +376,36 @@ def _neighbours(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]], idx:
 
 
 # ---- a second copy of a document --------------------------------------------------------------
-def duplicates(rows: list[dict[str, Any]], prints: dict[int, str]) -> set[int]:
+def duplicates(rows: list[dict[str, Any]], prints: dict[int, str], sigs: dict[int, str | None]) -> set[int]:
     """Rows that are a second copy, per exhibit, in Index order: every page of
-    a file whose bytes (``sha256``) or whose page-image fingerprints, all of
-    them, in order, equal an earlier whole file's. ``prints``: row index -> the
-    page's content fingerprint; a row without one (a Word file) never matches.
+    a file whose bytes (``sha256``) equal an earlier file's, or whose pages,
+    all of them in order, carry both the same page-image fingerprints
+    (``prints``: row index -> the page's content fingerprint) and the same
+    words (``sigs``: row index -> ``matter.page_sig.text_sig``, the
+    chronology's same-page test) as an earlier whole file's. A page with no
+    fingerprint (a Word file) or no text signature (a scan, a near-empty page)
+    never matches, so two image-only files that look alike are both kept.
     WHY (2026-12-02): repeated pages are the client's record. A run of five
     identical pages took out 10 pages the hand kept, and 316 pages whose text
     repeats an earlier page were kept by the hand; only a whole repeated
-    document was a second copy."""
+    document was a second copy. Rehearsal 5 (2026-12-02): a 10-page scan whose
+    fingerprints matched an earlier scan, with no text on either and not the
+    same bytes, was left out; the hand kept both."""
     out: set[int] = set()
     files: dict[tuple[str, str], list[int]] = {}
     for i, r in enumerate(rows):
         files.setdefault((str(r["letter"]), str(r["id"])), []).append(i)
     seen_sha: set[tuple[str, str]] = set()
-    seen_seq: set[tuple[str, tuple[str, ...]]] = set()
+    seen_seq: set[tuple[str, tuple[str, ...], tuple[str, ...]]] = set()
     for (letter, _fid), idx in files.items():
         sha = str(rows[idx[0]].get("sha256") or "")
         seq = tuple(prints.get(i, "") for i in idx)
-        if (sha and (letter, sha) in seen_sha) or (all(seq) and (letter, seq) in seen_seq):
+        words = tuple(sigs.get(i) or "" for i in idx)
+        same = all(seq) and all(words)
+        if (sha and (letter, sha) in seen_sha) or (same and (letter, seq, words) in seen_seq):
             out.update(idx)
         if sha:
             seen_sha.add((letter, sha))
-        if all(seq):
-            seen_seq.add((letter, seq))
+        if same:
+            seen_seq.add((letter, seq, words))
     return out

@@ -64,6 +64,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from ..matter.page_sig import text_sig
 from . import exhibit_firm_pages as FP, exhibit_pages_rules as P, exhibit_plan as xp
 
 PAGE_MAP = xp.PAGE_MAP
@@ -157,28 +158,43 @@ def _layers(path: Path) -> list[dict[str, Any]] | None:
     (``pdf.page_prints``); None when the PDF does not open. The page reads are
     the shared ones, linear in the file (``pdf.PageImages`` says why)."""
     from ..matter import pdf
-    from ..matter.readable import garbled, junk_page, litigation_garbled, vision_pages
 
     try:
         prints = pdf.page_prints(path)  # first: a file that is not a PDF stops here (pdf.NotPdf), held by name
         pages = pdf.record_layers(path)
-        pictured = set(vision_pages(path, [(p["page"], p["text"]) for p in pages]))
+        _looked(path, pages, prints)
     except Exception:  # noqa: BLE001 - a PDF that does not open is read by a person or a picture read
         return None
     finally:
         pdf.release()
-    for p, fp in zip(pages, prints):
-        t = p["text"].strip()
-        p["usable"] = (
-            bool(t) and p["page"] not in pictured and not (litigation_garbled(t) or garbled(t) or junk_page(t))
-        )
-        p["blank"] = (not t or P.header_only(t)) and p["page"] not in pictured and not p["has_image"]
-        p["print"] = fp
-    unread = [p for p in pages if not p["usable"] and not p["blank"]]
-    if unread:
-        for p, ink in zip(unread, _ink(path, [p["page"] for p in unread])):
-            p["blank"] = p["by_ink"] = ink < BLANK_INK
     return pages
+
+
+def _looked(path: Path, pages: list[dict[str, Any]], prints: list[str]) -> None:
+    """Each page's picture check (``matter.readable.vision_page``) and, for a
+    page code cannot read, its ink test, page by page in ONE open document.
+    WHY (rehearsal 5, 2026-12-02): a 6,000-page matter did not finish in 20
+    minutes; two thirds of the time was the ink test drawing each scan and a
+    quarter the picture check decoding the same scan's picture again in a
+    second open document. In one document the picture the check decoded is
+    still held when the ink test draws the page (measured: 2.2 s for 20
+    scans, against 3.3 s apart). The answers are the same calls in the same
+    order, so every verdict is unchanged."""
+    import pymupdf
+
+    from ..matter.pdf import PageImages
+    from ..matter.readable import garbled, junk_page, litigation_garbled, vision_candidate, vision_page
+
+    with pymupdf.open(str(path)) as doc:
+        images = PageImages(doc)
+        for p, fp in zip(pages, prints):
+            n, t = p["page"], p["text"].strip()
+            pictured = vision_candidate(p["text"]) and vision_page(doc, images, n, p["text"])
+            p["usable"] = bool(t) and not pictured and not (litigation_garbled(t) or garbled(t) or junk_page(t))
+            p["blank"] = (not t or P.header_only(t)) and not pictured and not p["has_image"]
+            p["print"] = fp
+            if not p["usable"] and not p["blank"]:
+                p["blank"] = p["by_ink"] = _ink_of(doc, n) < BLANK_INK
 
 
 #: A page picture is blank to code when fewer than this share of its pixels,
@@ -202,27 +218,31 @@ INK_DPI, INK_MARGIN, INK_DARK = 150, 0.05, 200
 
 def _ink(path: Path, pages: list[int]) -> list[float]:
     """Each page's dark-pixel share inside its margins (1.0 when it will not render)."""
+    import pymupdf
+
+    with pymupdf.open(str(path)) as doc:
+        return [_ink_of(doc, n) for n in pages]
+
+
+def _ink_of(doc: Any, n: int) -> float:
+    """Page ``n`` of an open document: its dark-pixel share inside its margins
+    (1.0 when it will not render)."""
     import numpy as np
     import pymupdf
 
-    out: list[float] = []
-    with pymupdf.open(str(path)) as doc:
-        for n in pages:
-            try:
-                pix = doc[n - 1].get_pixmap(dpi=INK_DPI, colorspace=pymupdf.csGRAY, alpha=False)
-            except Exception:  # noqa: BLE001 - a page that will not render is read, never called blank
-                out.append(1.0)
-                continue
-            # The picture's own bytes, counted in place. WHY (6,102-page
-            # matter, 2026-12-02): ``pix.samples`` copies the whole picture on
-            # every access, and it was taken once per pixel row, about 1,650
-            # copies of a 150 dpi page, about a second a scanned page.
-            w, h = pix.width, pix.height
-            x0, y0 = int(w * INK_MARGIN), int(h * INK_MARGIN)
-            grid = np.frombuffer(pix.samples_mv, dtype=np.uint8).reshape(h, pix.stride)[y0 : h - y0, x0 : w - x0]
-            area, dark = int(grid.size), int(np.count_nonzero(grid < INK_DARK))
-            out.append(dark / area if area else 1.0)
-    return out
+    try:
+        pix = doc[n - 1].get_pixmap(dpi=INK_DPI, colorspace=pymupdf.csGRAY, alpha=False)
+    except Exception:  # noqa: BLE001 - a page that will not render is read, never called blank
+        return 1.0
+    # The picture's own bytes, counted in place. WHY (6,102-page matter,
+    # 2026-12-02): ``pix.samples`` copies the whole picture on every access,
+    # and it was taken once per pixel row, about 1,650 copies of a 150 dpi
+    # page, about a second a scanned page.
+    w, h = pix.width, pix.height
+    x0, y0 = int(w * INK_MARGIN), int(h * INK_MARGIN)
+    grid = np.frombuffer(pix.samples_mv, dtype=np.uint8).reshape(h, pix.stride)[y0 : h - y0, x0 : w - x0]
+    area, dark = int(grid.size), int(np.count_nonzero(grid < INK_DARK))
+    return dark / area if area else 1.0
 
 
 def _placed(data: Path) -> list[tuple[str, dict[str, Any]]]:
@@ -262,6 +282,35 @@ def _opens(path: Path) -> bool:
         return False
 
 
+def _unopened(base: dict[str, Any], name: str, path: Path | None, ext: str) -> list[dict[str, Any]]:
+    """The rows of a file code cannot read: a missing file or a Word file is
+    one row; a PDF or picture that would not open is one row per page it
+    reports (:func:`_page_count`), each for a person to read and never left
+    out, or one ``uncounted`` row that holds the job when no count is read."""
+    word = ext not in IMAGES and ext != ".pdf"
+    broken = path is not None and not word
+    count = _page_count(path) if broken and path is not None else None
+    return [{**base, "page": n, "whose": "unconfirmed", "kind": "record", "needs_read": not word,
+             "unbuildable": word, "ids": {}, "missing": path is None and not word, "unopenable": broken,
+             "uncounted": broken and not count, "name": name}
+            for n in range(1, (count or 1) + 1)]  # fmt: skip
+
+
+def _page_count(path: Path) -> int | None:
+    """The pages a PDF says it has when its pages cannot be read: a file locked
+    with a password still reports its page count without the password. None
+    when not even that can be read (a damaged file).
+    WHY (rehearsal 5, 2026-12-02): a locked 10-page file got one row, so nine
+    of its pages, two of them pages the hand kept, had no row at all."""
+    import pymupdf
+
+    try:
+        with pymupdf.open(str(path)) as doc:
+            return int(doc.page_count) or None
+    except Exception:  # noqa: BLE001 - a file that does not open at all has no page count to read
+        return None
+
+
 def cannot_read(rows: list[dict[str, Any]]) -> str | None:
     """Why the exhibits cannot be read at all, before anything is paid: a
     placed file that was not pulled, or a PDF or picture that does not open.
@@ -271,8 +320,14 @@ def cannot_read(rows: list[dict[str, Any]]) -> str | None:
     broken = sorted({str(r.get("name") or r["id"]) for r in rows if r.get("unopenable")})
     if missing:
         return f"{len(missing)} document(s) placed in an exhibit were not pulled: {', '.join(missing)}"
+    uncounted = sorted({str(r.get("name") or r["id"]) for r in rows if r.get("uncounted")})
+    if uncounted:
+        return (f"{len(uncounted)} document(s) placed in an exhibit do not open as a PDF or picture and their "
+                f"page count cannot be read: {', '.join(uncounted)}")  # fmt: skip
     if broken:
-        return f"{len(broken)} document(s) placed in an exhibit do not open as a PDF or picture: {', '.join(broken)}"
+        pages = sum(1 for r in rows if r.get("unopenable"))
+        return (f"{len(broken)} document(s) placed in an exhibit do not open as a PDF or picture "
+                f"({pages} page(s) for a person to read): {', '.join(broken)}")  # fmt: skip
     return None
 
 
@@ -307,6 +362,7 @@ def read_pages(
     sig: dict[int, dict[str, Any]] = {}
     said: dict[int, str] = {}
     prints: dict[int, str] = {}
+    words: dict[int, str | None] = {}
     for done, (letter, f) in enumerate(placed, 1):
         progress(done - 1)
         c = corpus.get(str(f["id"])) or {}
@@ -320,11 +376,7 @@ def read_pages(
         if pages is not None:
             _read_in(pages, base["id"], texts)
         if pages is None:
-            # A PDF or picture that would not open, a missing file, or a Word file: one row.
-            word = ext not in IMAGES and ext != ".pdf"
-            rows.append({**base, "page": 1, "whose": "unconfirmed", "kind": "record", "needs_read": not word,
-                         "unbuildable": word, "ids": {}, "missing": path is None and not word,
-                         "unopenable": path is not None and not word, "name": str(f.get("name") or "")})  # fmt: skip
+            rows.extend(_unopened(base, str(f.get("name") or ""), path, ext))
             continue
         doc = P.surnames_named("\n".join(p["text"] for p in pages), who)
         for p in pages:
@@ -343,12 +395,14 @@ def read_pages(
             if p["print"]:
                 prints[len(rows) - 1] = p["print"]
             if p["usable"]:
+                words[len(rows) - 1] = text_sig(t)
+            if p["usable"]:
                 sig[len(rows) - 1] = {**P.signals(t, doc, who), "pic": bool(p.get("has_image")) and not p.get("read")}
                 said[len(rows) - 1] = t
         _transcript(rows[len(rows) - len(pages) :], pages)
     progress(len(placed), final=True)
     P.whose(rows, sig)
-    _duplicates(rows, prints)
+    _duplicates(rows, prints, words)
     for i, t in said.items():
         rows[i]["heading"] = P.heading(t)
     return rows
@@ -374,12 +428,12 @@ def _transcript(rows: list[dict[str, Any]], pages: list[dict[str, Any]]) -> None
             r["kind"] = "question_answer"
 
 
-def _duplicates(rows: list[dict[str, Any]], prints: dict[int, str]) -> None:
+def _duplicates(rows: list[dict[str, Any]], prints: dict[int, str], words: dict[int, str | None]) -> None:
     """A second copy (``exhibit_pages_rules.duplicates``: a whole repeated
     file, never repeated pages or text) is left out;
     it needs no paid read, since its first copy is the one that counts. Blank
     and the firm's own paper keep their kind."""
-    for i in P.duplicates(rows, prints):
+    for i in P.duplicates(rows, prints, words):
         if rows[i]["kind"] == "record" and not rows[i].get("unbuildable"):
             rows[i]["kind"], rows[i]["needs_read"] = "duplicate", False
 

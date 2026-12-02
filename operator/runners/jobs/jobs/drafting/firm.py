@@ -344,7 +344,8 @@ def _firm_bases(bases: dict[str, Any]) -> list[str]:
     return out
 
 
-def _semantics(data: dict[str, Any]) -> list[str]:
+def _budget(data: dict[str, Any]) -> list[str]:
+    """The budget's numbers, and the exhibits' job cap against them."""
     out: list[str] = []
     for key in ("per_job_cap_usd", "monthly_budget_usd", "usd_per_million_chars", "usd_per_scanned_page"):
         if float(data["budget"][key]) <= 0:
@@ -363,6 +364,11 @@ def _semantics(data: dict[str, Any]) -> list[str]:
         data["budget"]["repair_rounds"]
     ):
         out.append("budget.repair_rounds: a whole number")
+    return out
+
+
+def _semantics(data: dict[str, Any]) -> list[str]:
+    out = _budget(data)
     out += _format(data["format"])
     out += _models(data["models"])
     for p in data["selection"]["exclude_folder_patterns"] + data["selection"]["exclude_name_patterns"]:

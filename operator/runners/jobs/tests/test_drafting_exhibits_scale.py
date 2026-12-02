@@ -120,7 +120,9 @@ def test_ten_times_the_pages_take_at_most_about_fifteen_times_the_time(matters):
     assert large < 15 * small, (round(small, 2), round(large, 2))
 
 
-def _signals(m: K.Matter, rows: list[dict[str, Any]]) -> tuple[dict[int, dict[str, Any]], dict[int, str]]:
+def _signals(
+    m: K.Matter, rows: list[dict[str, Any]]
+) -> tuple[dict[int, dict[str, Any]], dict[int, str], dict[int, str | None]]:
     """Each typed page's signals and each page's print, as ``read_pages``
     computes them, so the passes after the read can be timed alone."""
     from jobs.drafting import exhibit_pages_rules as P
@@ -130,13 +132,16 @@ def _signals(m: K.Matter, rows: list[dict[str, Any]]) -> tuple[dict[int, dict[st
     texts = {fid: pdf.page_texts(p) for fid, p in m.paths.items()}
     prints = {fid: pdf.page_prints(p) for fid, p in m.paths.items()}
     docs = {fid: P.surnames_named("\n".join(t), who) for fid, t in texts.items()}
-    sig, at = {}, {}
+    from jobs.matter.page_sig import text_sig
+
+    sig, at, words = {}, {}, {}
     for i, r in enumerate(rows):
         t = texts[r["id"]][int(r["page"]) - 1]
         at[i] = prints[r["id"]][int(r["page"]) - 1]
+        words[i] = text_sig(t)
         if t.strip():
             sig[i] = {**P.signals(t, docs[r["id"]], who), "pic": False}
-    return sig, at
+    return sig, at, words
 
 
 def _passes(m: K.Matter) -> float:
@@ -148,13 +153,13 @@ def _passes(m: K.Matter) -> float:
     from jobs.drafting import exhibit_pages_rules as P
 
     rows = X.read_pages(m.data, K.firm(), K.FACTS)
-    sig, prints = _signals(m, rows)
+    sig, prints, words = _signals(m, rows)
     best = float("inf")
     for _ in range(3):
         fresh = [{**r, "whose": "unconfirmed"} for r in rows]
         t = time.process_time()
         P.whose(fresh, sig)
-        P.duplicates(fresh, prints)
+        P.duplicates(fresh, prints, words)
         S.counts(fresh)
         done = [{**r, "decision": X.decision_of(r)} for r in fresh]
         S._lost(done)
