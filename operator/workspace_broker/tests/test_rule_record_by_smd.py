@@ -460,20 +460,26 @@ def test_an_open_twin_of_the_same_rule_is_the_row_committed(tmp_path: Path) -> N
     assert rb._rows(broker, "RULE_CLOSED_BY_SMD") == []
 
 
-@pytest.mark.parametrize(
-    "subject,for_admin",
-    [({**SUBJECT, "doc_kinds": ["memo"]}, False), (SUBJECT, True)],
-)
-def test_an_open_twin_under_another_subject_or_on_an_admin_is_refused_untouched(
-    tmp_path: Path, subject: dict, for_admin: bool
-) -> None:
+def test_an_open_twin_on_an_admin_is_refused_untouched(tmp_path: Path) -> None:
     broker, _ = _seat(tmp_path)
-    twin = _open_twin(broker, subject=subject, for_admin=for_admin)
+    twin = _open_twin(broker, subject=SUBJECT, for_admin=True)
     out = _record(broker)
     assert out["accepted"] is False and twin in out["reason"] and "rule_close" in out["reason"]
     row = broker.establishment.pending.get(twin)
     assert row["consumed_at"] is None and row["smd_closed_at"] is None and row["lapsed_at"] is None
     assert _runs(broker) == []
+
+
+def test_an_open_proposal_under_another_subject_is_not_a_twin(tmp_path: Path) -> None:
+    """Review 2026-12-02: an open proposal is a duplicate only at the same reach,
+    so the record is a rule of its own and the other proposal is left untouched."""
+    broker, _ = _seat(tmp_path)
+    other = _open_twin(broker, subject={**SUBJECT, "doc_kinds": ["memo"]})
+    out = _record(broker)
+    assert out["accepted"] is True and out["proposal_id"] != other and out["open_twin_committed"] is False, out
+    row = broker.establishment.pending.get(other)
+    assert row["consumed_at"] is None and row["smd_closed_at"] is None and row["lapsed_at"] is None
+    assert len(_runs(broker)) == 1
 
 
 # -- the command ---------------------------------------------------------------

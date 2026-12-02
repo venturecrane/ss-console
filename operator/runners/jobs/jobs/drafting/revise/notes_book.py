@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ... import firm_wording
 from .. import wording
 from ..endings import FIRM_MESSAGES
 from ..outcome import DraftingFailed
@@ -57,7 +58,7 @@ def source_label(source: str, rules: dict[str, dict[str, Any]]) -> str:
         return "the other side's letter"
     if source.startswith("rule:"):
         rid = source.split(":", 1)[1]
-        at = str((rules.get(rid) or {}).get("at") or "")[:10]
+        at = firm_wording.stated(rules.get(rid) or {})
         return f"the firm's rule {rid}" + (f" of {at}" if at else "")
     if source in ("email", "attorney"):
         return "your request"

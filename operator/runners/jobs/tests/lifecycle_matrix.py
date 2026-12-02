@@ -1000,6 +1000,10 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # The code is the answer key's ``REASON`` (the builder may rename it in both places).
     ("rule_without_code_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
      "test_drafting_uncoded_rule_stop.py::test_a_two_set_request_where_one_set_carries_the_rule_stops_the_whole_job"),
+    # The rule step (item 1): a rule scoped to set types frozen while a planned set is of no type
+    # code knows stops the whole job before spend, the same ending, so the firm reads nothing new.
+    ("scoped_rule_on_a_set_of_no_known_type_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_rule_set_types.py::test_the_stop_ends_the_real_job_failed_before_any_call_with_smds_note"),
     # Example 7 / Named risk 7: the first real rule read refused by its own check fails as today.
     ("first_rule_read_refused", "rule_unchecked", "smd", ("failed",), "", "smd_resume",
      "test_drafting_rulebook_first_draft.py::test_a_refused_topic_answer_holds_unchecked"),
@@ -1012,6 +1016,10 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # Example 6 / Named risk 4: revise pairs an index inside an older response, and a separate one per response.
     ("revise_pairs_both_index_forms", "", "firm", ("delivered",), "", "",
      "test_drafting_standalone_index.py::test_two_production_responses_each_pair_with_their_own_index_file"),
+    # Cause 23 (2026-12-02): a change request with one change no standard change writes files the rest.
+    ("revise_files_what_it_can_and_leaves_the_rest_for_smd", "revise_item_left", "smd", ("delivered",),
+     "{item}: left as filed", "smd_noted",
+     "test_drafting_revise_book.py::test_a_change_no_standard_change_writes_is_left_and_the_rest_is_filed"),
 )  # fmt: skip
 
 

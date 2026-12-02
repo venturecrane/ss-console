@@ -20,11 +20,16 @@ the listed rule is frozen for this job (``wording-rules.json``), ends: failed,
 the firm), SMD alerted and finishing it by hand, the firm told nothing new. A
 listed rule this job did not freeze stops nothing; a firm with no list, nothing.
 The reason names rule ids and set types only, never rule text.
+
+A recorded rule may name the set types it covers (its own ``set_types``, read
+by ``firm_wording.covers``). A listed rule then stops only the set types the
+frozen rule itself covers, and a job that froze such a rule while a planned
+set is of no type code knows stops the same way, so the rule is never left off
+that set in silence.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
@@ -59,37 +64,69 @@ def validate(body: Any) -> list[str]:
     return out
 
 
-def carried(listed: Any, frozen_ids: set[str], set_types: list[str]) -> list[tuple[str, str]]:
-    """(rule id, set type) for each listed rule frozen for this job on a set type it drafts."""
+def carried(
+    listed: Any, frozen: dict[str, list[dict[str, Any]]], set_types: list[str], kind: Any = None
+) -> list[tuple[str, str]]:
+    """(rule id, set type) for each listed rule frozen for this job on a set type
+    it drafts AND the frozen rule itself covers (its own ``set_types``,
+    ``firm_wording.covers``): a hand-listed id whose rule was replaced by a
+    narrower one stops only the sets the narrower rule covers."""
+    from .. import firm_wording
+
     out: list[tuple[str, str]] = []
     for e in listed or []:
+        rules = frozen.get(str(e.get("rule_id"))) or []
         for t in e.get("set_types") or []:
-            if e.get("rule_id") in frozen_ids and t in set_types and (e["rule_id"], t) not in out:
+            if t in set_types and any(firm_wording.covers(r, kind, t) for r in rules) and (e["rule_id"], t) not in out:
                 out.append((e["rule_id"], t))
     return out
 
 
-def _frozen_ids(data: Path) -> set[str]:
+def _frozen_by_id(data: Path) -> dict[str, list[dict[str, Any]]]:
+    """Each id the job's frozen rules answer to -> the rules answering to it.
+
+    A rule the store held twice is folded to its oldest id, the others kept as
+    ``aliases`` (``firm_wording.fold``), and a rule that replaced another keeps
+    the replaced id as an alias: a listed id matches any of them."""
     from .. import firm_wording
 
-    p = Path(data) / firm_wording.FILE
-    rules = json.loads(p.read_text(encoding="utf-8")).get("rules") if p.is_file() else None
-    # A rule the store held twice is folded to its oldest id, the others kept as
-    # ``aliases`` (``firm_wording.fold``): a listed id matches any of them.
-    out: set[str] = set()
-    for r in rules or []:
+    out: dict[str, list[dict[str, Any]]] = {}
+    for r in firm_wording.frozen(data):
         if isinstance(r, dict):
-            out |= {str(r.get("rule_id")), *(str(a) for a in r.get("aliases") or [])}
+            for rid in {str(r.get("rule_id")), *(str(a) for a in r.get("aliases") or [])}:
+                out.setdefault(rid, []).append(r)
     return out
 
 
+def _unknown_set(run: Any) -> None:
+    """A job that froze a rule scoped to set types, with a planned set whose
+    type code does not know, stops: the rule would otherwise be silently left
+    off that set. The same ending as an uncoded rule, so the firm reads nothing new."""
+    from .. import firm_wording
+
+    ids = firm_wording.scoped_ids(run.data)
+    if not ids:
+        return
+    unknown = [u for u in run.units() if getattr(u, "variant", None) not in SET_TYPES]
+    if unknown:
+        raise DraftingFailed(
+            f"{REASON}: the firm's rule(s) {', '.join(ids)} cover only some kinds of set, and "
+            f"{len(unknown)} planned set(s) are of no kind code knows; stopped before drafting"
+        )
+
+
 def before_spend(run: Any) -> None:
-    """Raise ``rule_uncoded`` when a planned set carries a listed rule frozen for this job."""
+    """Raise ``rule_uncoded`` when a planned set carries a listed rule frozen for
+    this job, or a set-scoped rule is frozen and a planned set has no known type."""
+    _unknown_set(run)
     listed = (getattr(getattr(run, "firm", None), "data", None) or {}).get(KEY)
     if not listed:
         return
+    from .. import firm_wording
+
     types = [str(getattr(u, "variant", "") or "") for u in run.units()]
-    hits = carried(listed, _frozen_ids(run.data), types)
+    kind = (firm_wording.record(run.data) or {}).get("kind")
+    hits = carried(listed, _frozen_by_id(run.data), types, kind)
     if hits:
         named = ", ".join(f"{rid} on {t}" for rid, t in hits)
         raise DraftingFailed(f"{REASON}: the firm's rule(s) {named} have no code yet; stopped before drafting")

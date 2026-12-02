@@ -36,6 +36,10 @@ Row provenance, per verb:
     directly; the client refuses a write whose intent row did not land.
     Locked to SMOKEBALL_WRITE, rebuilt from bounded fields, and an "operator"
     attribution is accepted only when the peer's parent is the gateway.
+``hand_filing_none_append`` (2026-12-02)
+    Root only: SMD records that a drafting job it stopped gets no hand filing,
+    with a reason from a closed list. Locked to HAND_FILING_NONE and rebuilt
+    from the job id and the reason only.
 ``audit_append`` (OP-P1-4)
     The generic append, gateway-PID-gated: only the gateway may write;
     execute_code/terminal children get a different peer PID. The broker
@@ -106,6 +110,35 @@ def config_write_append(
     table, action_type pinned here, so no caller can mint any other row.
     """
     return _append_pinned(broker, action, request, "CONFIG_WRITE")
+
+
+#: Why a stopped drafting job gets no hand filing (``hand_filing_none_append``).
+HAND_FILING_NONE_REASONS = ("withdrawn", "answered_by_email", "redone_by_operator")
+_JOB_ID = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
+
+
+def hand_filing_none_append(
+    broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
+) -> dict[str, Any]:
+    """HAND_FILING_NONE (2026-12-02): SMD records that a drafting job it stopped
+    gets no hand filing, and why, from the closed list. Root only (a person on
+    the seat, ``jobs.drafting.deliver_by_smd --no-hand-filing``). THE ROW IS
+    REBUILT: only the job id and the reason are read off the request, so the
+    note gate (``jobs/hand_filing_gate.py``) reads exactly these fields."""
+    job_id = str(request.get("job_id") or "")
+    reason = str(request.get("reason") or "")
+    if not _JOB_ID.match(job_id):
+        raise ValueError("hand_filing_none_append requires a job_id")
+    if reason not in HAND_FILING_NONE_REASONS:
+        raise ValueError(f"hand_filing_none_append: reason must be one of {list(HAND_FILING_NONE_REASONS)}")
+    meta = {"lane": "drafting", "job_id": job_id, "reason": reason}
+    row = {
+        "action_type": "HAND_FILING_NONE",
+        "actor": "smd",
+        "actor_role": "root",
+        "metadata": json.dumps(meta, sort_keys=True, separators=(",", ":")),
+    }
+    return {"ok": True, "id": _ledger(broker).append(row)}
 
 
 def correction_propose(

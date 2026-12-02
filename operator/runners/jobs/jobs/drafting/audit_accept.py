@@ -24,14 +24,24 @@ two things:
   span pulled from a rule's text, which may be words the rule forbids.
 
 Any other quotation, inside a marker or out, is checked as before.
+
+A response's restated requests are the other side's words (2026-12-02):
+:func:`unquote_served` takes the marks off a quotation only where it sits
+inside a WHOLE restated request (the served text, word for word, whitespace
+loosened). The same words quoted anywhere else, as testimony or as a record's
+words, are checked against the record as before (2026-12-02 review: a quote
+that copied a served request's wording skipped the check). The restatement is checked
+against the served text by code (``review.response_findings``,
+``repair_code``); checking the other side's quotation against our record
+held responses on a finding no repair could clear without changing the
+served words.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from .rulebook import book as book_mod
 
@@ -62,14 +72,15 @@ def firm_phrases(firm: Any, data: Path | None) -> frozenset[str]:
 
 
 def _rule_phrases(data: Path | None) -> list[str]:
-    from ..firm_wording import FILE
+    from .. import firm_wording
     from .repair_guard import job_root
 
     if not data:
         return []
-    p = job_root(Path(data)) / FILE
+    # Every frozen rule, unfiltered: a phrase is the firm's own words in any
+    # set, so a rule scoped to other set types still never reads as invented.
     try:
-        rules = json.loads(p.read_text(encoding="utf-8")).get("rules") or []
+        rules = firm_wording.frozen(job_root(Path(data)))
     except (OSError, ValueError, AttributeError):
         return []
     out: list[str] = []
@@ -92,6 +103,23 @@ def unquote_firm_phrases(draft: str, phrases: frozenset[str]) -> str:
         )
 
     return MARKER.sub(marker, draft)
+
+
+#: Any quotation, as the mechanical check finds one (``demand.draft.mechanical_checks``).
+_ANY_QUOTE = re.compile(r'(["“])([^"“”\n|]{3,600})(["”])')
+_QUOTE_MARKS = re.compile(r'["“”]')
+
+
+def unquote_served(doc: str, served: Mapping[int, str] | None) -> str:
+    """``doc`` with the quotation marks taken off inside each whole restated
+    served request (its words in order, whitespace loosened); nowhere else."""
+    for t in (served or {}).values():
+        words = str(t).split()
+        if not words or not _ANY_QUOTE.search(str(t)):
+            continue
+        whole = re.compile(r"\s+".join(re.escape(w) for w in words))
+        doc = whole.sub(lambda m: _QUOTE_MARKS.sub("", m.group(0)), doc)
+    return doc
 
 
 def is_firm_phrase(span: str, phrases: frozenset[str]) -> bool:

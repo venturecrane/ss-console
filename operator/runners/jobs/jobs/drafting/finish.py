@@ -43,6 +43,7 @@ from . import base_lay, counts, firm_frame, library_pick, pleading, prerender, r
 from . import review as review_mod, sets
 from . import grounding, notes as notes_mod, parties as parties_mod, settle as settle_mod
 from . import amended, exhibit_index, exhibit_plan, repair_budget, repair_guard, served as served_mod
+from . import response_owned, unit_holds
 from .meetconfer import memo as mc_memo
 from .forms import lane_hook as form_hook
 from .rulebook import hook as rule_hook
@@ -134,7 +135,7 @@ class Finish(FinishReview):
     # ---- units ----------------------------------------------------------------------
     def units(self) -> list[Unit]:
         if getattr(self, "_units", None) is not None:
-            return self._units  # type: ignore[has-type]
+            return unit_holds.live(self.data, self._units)  # type: ignore[has-type]
         plan = self._state().get("units")
         if plan is None:
             plan = self._plan()  # served_plan.py: the sets, the parties, the served sets
@@ -164,7 +165,7 @@ class Finish(FinishReview):
             instr = counts.instruction(self, p.get("variant"), instr)  # the firm's number for the set (counts.py)
             out.append(Unit(p["key"], title or self._title, p["variant"], instr, d, p.get("party")))
         self._units = out
-        return out
+        return unit_holds.live(self.data, out)  # a set held for SMD is not drafted (unit_holds.py)
 
     def _served_on(self) -> list[str]:
         """``parties.served_on``; a name that is none of the matter's parties
@@ -270,7 +271,8 @@ class Finish(FinishReview):
             self.log,
             skeleton=caption_stage.fill_skeleton(self.firm.skeleton(self.cls), cap),
         )
-        return firm_wording.attach(d, self.data)
+        d.owned = response_owned.for_unit(self, u)  # a response's code regions (response_owned.py)
+        return firm_wording.attach(d, self.data, u.variant)  # this unit's set type's rules
 
     def _draft(self, u: Unit, digest: str) -> str:
         if form_hook.takes(self, u):
@@ -294,6 +296,12 @@ class Finish(FinishReview):
             if fronted != doc:
                 self._uatomic(u, "draft-v1.md", self._join(fronted, end))
             counts.after_compose(self, u, d, digest)  # one "more requests" pass below the firm's minimum
+        if d.owned is not None:  # a response's head and restated requests, by code, BEFORE the audit
+            first = u.data / "draft-v1.md"
+            was = first.read_text(encoding="utf-8")
+            now = response_owned.impose(self, u, was, d.owned)
+            if now != was:
+                self._uatomic(u, "draft-v1.md", now)
         corpus = self._corpus_text()
         strict = self.cls in compose.STRICT_CLASSES
         version = self._converge(u, d, digest, corpus) if strict else self._repair_rounds(d, digest, corpus)
@@ -365,6 +373,7 @@ class Finish(FinishReview):
             doc, marked = sets.compound_markers(doc)
             doc = counts.at_gate(self, u, doc)  # numbered in order; counts.json (counts.py)
             self._uwrite(u, "caps.json", caps + fronted + marked)
+        doc = response_owned.impose(self, u, doc)  # a response's code regions, again after the repairs
         if amended.is_unit(u.label):
             doc, _titled = amended.retitle(doc)  # the title reads AMENDED, by code (amended.py)
         md = self._join(doc, notes)
@@ -496,6 +505,7 @@ class Finish(FinishReview):
                     *laid,
                     *self.rule_notes,
                     *exhibit_index.notes(u.data),
+                    *response_owned.notes(u.data),
                     *(amended.unit_notes(self.data, u.key) if amended.is_unit(u.label) else []),
                 ],
                 "render_report": report.get("notes", []),
@@ -542,7 +552,8 @@ class Finish(FinishReview):
         return out
 
     def _one(self, u: Unit, digest: str) -> None:
-        self._render_unit(u, self._gate(u, self._draft(u, digest)), digest)
+        # A served set whose audit ends unrepaired is held for SMD; the others go on (unit_holds.py).
+        unit_holds.guarded(self, u, lambda: self._render_unit(u, self._gate(u, self._draft(u, digest)), digest))
 
     def _draft_units(self, digest: str) -> None:
         """Every unit drafted, gated and rendered (2026-11-23: a 12-set request ran
@@ -586,6 +597,7 @@ class Finish(FinishReview):
     def _finish(self, digest: str) -> None:
         """Every unit rendered, then notes, review, manifest."""
         self._draft_units(digest)
+        unit_holds.after(self)  # every set held: the job holds, every reason named
         notes_md = self._notes(digest)
         rec = self._review(digest, notes_md)
         notes_md = self._notes(digest)  # as reviewed (a notes rewrite replaced it)
