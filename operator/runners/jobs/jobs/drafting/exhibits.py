@@ -494,7 +494,41 @@ def decide(data: Path, rows: list[dict[str, Any]], firm_data: dict[str, Any] | N
     out = [{k: v for k, v in r.items() if k != "heading"} for r in rows]
     for r in out:
         r["decision"] = decision_of(r)
+    inside_blanks(out)
     return write_map(data, out)
+
+
+def _is_blank(row: dict[str, Any]) -> bool:
+    return row["kind"] == "blank" and row["decision"] not in KEPT and row["decision"] != "needs_read"
+
+
+def inside_blanks(rows: list[dict[str, Any]]) -> None:
+    """A blank page inside a document stays with it: a run of blank pages
+    whose nearest other pages on both sides are kept, or are kept or wait on a
+    read in a document none of whose other pages is left out, is kept
+    (``inside``). Blank pages at a document's start or end, and a document
+    that is all blank, are left out as blank.
+    WHY (rehearsal 6, 2026-12-02): the one blank page the hand kept in five
+    matters was page 15 of 19 of a document it kept whole (ink 0.0, only
+    hole-punch shadows); a page torn out of the middle of a kept record reads
+    as a missing page."""
+    files: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        files.setdefault(str(r["id"]), []).append(r)
+    for pages in files.values():
+        pages = sorted(pages, key=lambda r: int(r["page"]))
+        others = [r for r in pages if not _is_blank(r)]
+        whole = all(r["decision"] in KEPT or r["decision"] == "needs_read" for r in others)
+        for i, r in enumerate(pages):
+            if not _is_blank(r):
+                continue
+            before = next((q for q in reversed(pages[:i]) if not _is_blank(q)), None)
+            after = next((q for q in pages[i + 1 :] if not _is_blank(q)), None)
+            if before is None or after is None:
+                continue
+            sides = (before["decision"], after["decision"])
+            if all(d in KEPT for d in sides) or (whole and all(d in KEPT or d == "needs_read" for d in sides)):
+                r["decision"], r["inside"] = "keep", True
 
 
 def write_map(data: Path, out: list[dict[str, Any]]) -> list[dict[str, Any]]:

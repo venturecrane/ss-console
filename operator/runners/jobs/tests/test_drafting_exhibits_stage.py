@@ -399,6 +399,28 @@ def test_a_placed_file_that_was_not_pulled_holds_at_the_price_before_spend(tmp_p
     assert not (m.data / S.PRICE).exists() and door.calls == []
 
 
+def test_a_locked_file_holds_at_the_price_before_spend_naming_its_pages(tmp_path):
+    """Rehearsal 6 (2026-12-02): a placed file that does not open holds the
+    job at the price, before any read, look or price is written, with a row
+    per page for the person who reads it. FALSIFIER: without the price's
+    ``cannot_read`` check the locked file's pages are priced as reads."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    for n in range(4):
+        doc.new_page().insert_text((50, 50), f"VALLEY CLINIC page {n + 1}")
+    locked = doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, owner_pw="o-invented", user_pw="u-invented")
+    doc.close()
+    files = [*K.main_files(), K.File("9", "Clinic export.pdf", "/Medical/Clinic", "medical_records", blob=locked)]
+    m = K.make(tmp_path, files)
+    door = Doorway(looks=LOOKS)
+    run = _run(m, tmp_path, door)
+    assert S.price(run, {"usd": 1.0}, K.PLAN) is None
+    assert S.held(m.data) == ("exhibit_hold: 1 document(s) placed in an exhibit do not open as a PDF or picture "
+                              "(4 page(s) for a person to read): Clinic export.pdf")  # fmt: skip
+    assert not (m.data / S.PRICE).exists() and door.calls == []
+
+
 def test_an_empty_read_of_a_marked_picture_is_kept_and_looked_at_not_a_hold(tmp_path):
     """Finding 6b: a picture whose read comes back empty (a photo, a faint
     form) is kept and looked at, never a hold and never called blank on a

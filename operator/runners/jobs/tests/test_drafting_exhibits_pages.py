@@ -247,9 +247,11 @@ def test_another_patients_faxed_chart_naming_the_firm_is_looked_at_and_left_out(
     ],
 )
 def test_each_narrow_rule_leaves_its_page_out(tmp_path, page, kind):
-    rows = _one(tmp_path, [K.record(1), page, K.record(2)])
-    assert rows[("1", 2)]["kind"] == kind and rows[("1", 2)]["decision"] == "leave_out", rows[("1", 2)]
-    assert rows[("1", 1)]["decision"] == rows[("1", 3)]["decision"] == "keep"
+    """At the document's end: a blank page inside a kept document stays with it
+    (``exhibits.inside_blanks``, tests/test_drafting_exhibits_inside_blanks.py)."""
+    rows = _one(tmp_path, [K.record(1), K.record(2), page])
+    assert rows[("1", 3)]["kind"] == kind and rows[("1", 3)]["decision"] == "leave_out", rows[("1", 3)]
+    assert rows[("1", 1)]["decision"] == rows[("1", 2)]["decision"] == "keep"
 
 
 @pytest.mark.parametrize(
@@ -275,10 +277,10 @@ def test_a_blank_page_that_prints_only_its_footer_is_blank(tmp_path):
     footer = f"Printed 05/02/2026 10:14  {K.CLIENT}  DOB {K.CLIENT_DOB}  Page 3 of 9\n"
     banner = "05/02/2026 10:14 FAX FROM: VALLEY ORTHO HIM  P.004/009\n"
     note = "Patient sent home at 10:14 with ice and rest.\n"
-    rows = _one(tmp_path, [K.record(1), footer, banner + footer, note, K.record(2)])
-    for n in (2, 3):
+    rows = _one(tmp_path, [K.record(1), note, K.record(2), footer, banner + footer])  # blanks at the end
+    for n in (4, 5):
         assert rows[("1", n)]["kind"] == "blank" and rows[("1", n)]["decision"] == "leave_out", rows[("1", n)]
-    assert rows[("1", 4)]["kind"] != "blank" and rows[("1", 4)]["decision"] in K.KEPT_EITHER_WAY
+    assert rows[("1", 2)]["kind"] != "blank" and rows[("1", 2)]["decision"] in K.KEPT_EITHER_WAY
 
 
 def test_a_recorded_statement_is_left_out_whole_title_page_too(tmp_path):
