@@ -38,11 +38,15 @@ The first design tied applying a rule to shipping code and decided each rule aga
 
 | Step | What it is                                                                                                                                                                                              | State               |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| 1    | One release: a first draft can read the firm's rules; the two rules promised on 2026-12-01 are applied by code; a set carrying a rule nothing can apply stops before any spend and SMD finishes it      | approved            |
+| 1    | One release: a first draft can read the firm's rules; the two rules promised on 2026-12-01 are applied by code; a set carrying a rule nothing can apply stops before any spend and SMD finishes it      | live 2026-12-02     |
 | 2    | Rule intake: a rule is recorded the moment the firm states it and sorted once into a closed class stored with the rule; the stating request takes its own rules; the seventeen waiting rules go through | designed in outline |
 | 3    | Word rules ("never say X") are checked by code                                                                                                                                                          | not started         |
 | 4    | The ops workspace applies a rule we have no code for to the finished file; code proves no word changed; the Operator files; the miss becomes the fix that writes permanent code                         | not started         |
 | 5    | A second check on wording that needs judgment, only after its error is measured on real answers                                                                                                         | not started         |
+
+Step 1 went live on the client seat on 2026-12-02 with the firm's settings switched on. The firm named no measure for the subpart indent, so half an inch was chosen, the only value two of its own finished documents share. A fourth rule recorded with the two promised ones, lead-in phrases for form interrogatory responses, is a word rule and belongs to step 3.
+
+What the automatic hand-off's rehearsals showed, read on 2026-12-02 before step 4 is designed (eight runs on 22 real hand-finished documents and 22 real wrong attempts). It accepted between 7 and 15 of the 22 wrong attempts, so it cannot yet tell a wrong revision from a right one. It takes only documents with headed sections, and 21 of the 22 real documents have none. Of 17 revisions that did not finish in 30 days, 9 were stopped by SMD by hand, which it never takes. Its walls, its proof that no other word changed, and the Operator doing the filing are sound. It stays switched off on the ops machine until it passes a no-cost rehearsal on the kinds it is switched on for. Step 4 starts from the 22 wrong attempts: what tells wrong from right comes first.
 
 After step 1 one real first draft runs. Its rule read is the first that has ever existed, and steps 2 to 5 are designed from it.
 
