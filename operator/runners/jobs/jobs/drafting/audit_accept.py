@@ -26,8 +26,11 @@ two things:
 Any other quotation, inside a marker or out, is checked as before.
 
 A response's restated requests are the other side's words (2026-12-02):
-:func:`unquote_served` takes the marks off a quoted span that sits, whitespace
-folded, in one of the unit's served requests. The restatement is checked
+:func:`unquote_served` takes the marks off a quotation only where it sits
+inside a WHOLE restated request (the served text, word for word, whitespace
+loosened). The same words quoted anywhere else, as testimony or as a record's
+words, are checked against the record as before (2026-12-02 review: a quote
+that copied a served request's wording skipped the check). The restatement is checked
 against the served text by code (``review.response_findings``,
 ``repair_code``); checking the other side's quotation against our record
 held responses on a finding no repair could clear without changing the
@@ -104,20 +107,19 @@ def unquote_firm_phrases(draft: str, phrases: frozenset[str]) -> str:
 
 #: Any quotation, as the mechanical check finds one (``demand.draft.mechanical_checks``).
 _ANY_QUOTE = re.compile(r'(["“])([^"“”\n|]{3,600})(["”])')
+_QUOTE_MARKS = re.compile(r'["“”]')
 
 
 def unquote_served(doc: str, served: Mapping[int, str] | None) -> str:
-    """``doc`` with the quotation marks taken off each quoted span of at least
-    ``MIN_CHARS`` that sits, whitespace folded, inside one served request."""
-    texts = [" ".join(str(t).split()) for t in (served or {}).values()]
-    if not texts:
-        return doc
-
-    def one(q: re.Match[str]) -> str:
-        span = " ".join(q.group(2).split())
-        return q.group(2) if len(span) >= MIN_CHARS and any(span in t for t in texts) else q.group(0)
-
-    return _ANY_QUOTE.sub(one, doc)
+    """``doc`` with the quotation marks taken off inside each whole restated
+    served request (its words in order, whitespace loosened); nowhere else."""
+    for t in (served or {}).values():
+        words = str(t).split()
+        if not words or not _ANY_QUOTE.search(str(t)):
+            continue
+        whole = re.compile(r"\s+".join(re.escape(w) for w in words))
+        doc = whole.sub(lambda m: _QUOTE_MARKS.sub("", m.group(0)), doc)
+    return doc
 
 
 def is_firm_phrase(span: str, phrases: frozenset[str]) -> bool:

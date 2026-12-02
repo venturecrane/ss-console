@@ -67,6 +67,7 @@ CLASSES = {
     "ARITHMETIC": WRONG,  # a wrong figure
     "NOT_VERBATIM": WRONG,  # a restatement that is not the served request
     "MISSING_ITEM": WRONG,  # a served request with no response
+    "UNASKED": WRONG,  # a response to a number the served set does not ask (``asked``)
     "MECHANICAL": WRONG,  # a quotation the record does not hold, or words after it changed
     "COMPOUND": FORM,  # one request asking more than one thing
     "UNDEFINED": FORM,  # a capitalized term the set does not define

@@ -215,15 +215,58 @@ def _names(nodates: str, t: str) -> list[tuple[str, str]]:
     return out
 
 
+#: The fewest words each piece of an elided quotation must carry.
+ELIDED_WORDS = 4
+
+
+def _in_order(hay: str, pieces: list[str]) -> bool:
+    at = 0
+    for p in pieces:
+        i = hay.find(p, at)
+        if i < 0:
+            return False
+        at = i + len(p.rstrip())  # a stream word's closing space opens the next piece
+    return True
+
+
+def _elided_in(base: object, pieces: list[str]) -> bool:
+    """Every piece, in order, inside ONE source: a small text or draft as
+    written, or one document's line of the job record's phrase stream."""
+    if isinstance(base, Both):
+        return _elided_in(base.a, pieces) or _elided_in(base.b, pieces)
+    if isinstance(base, Doc):
+        base.has_quote(pieces[0])  # builds its flattened text
+        return base._flat is not None and _in_order(base._flat, pieces)
+    if isinstance(base, Known):
+        if base.flat is not None:
+            return _in_order(base.flat, pieces)
+        words = [b" " + " ".join(_TOK.findall(p)).encode("ascii", "replace") + b" " for p in pieces]
+        s = base.stream()
+        i = s.find(words[0])
+        while i >= 0:
+            end = s.find(b"\n", i)
+            line = s[i : end if end >= 0 else len(s)]
+            if _in_order(line.decode("ascii", "replace"), [w.decode() for w in words]):
+                return True
+            i = s.find(words[0], i + 1)
+        return False
+    return False  # any other base (the finisher's): an elided quote is never known there
+
+
 def _quote_known(q: str, base: Facts | Both) -> bool:
-    """``q`` (flattened) is known whole, or, elided ("A ... B"), every piece of
-    it is known as a phrase (2026-12-01: an objection quoting the served
-    request with an ellipsis was refused though each piece was verbatim)."""
+    """``q`` (flattened) is known whole, or, elided ("A ... B"), each piece of
+    at least ``ELIDED_WORDS`` words is found in order in one source
+    (2026-12-01: an objection quoting the served request with an ellipsis was
+    refused though each piece was verbatim; 2026-12-02 review: pieces from
+    different places, or a word or two each, could stitch a statement nobody
+    made)."""
     if base.has_quote(q):
         return True
     pieces = [p.strip(" ,.;:") for p in _ELLIPSIS.split(q)]
     pieces = [p for p in pieces if _TOK.search(p)]
-    return len(pieces) > 1 and all(base.has_quote(p) for p in pieces)
+    if len(pieces) < 2 or any(len(_TOK.findall(p)) < ELIDED_WORDS for p in pieces):
+        return False
+    return _elided_in(base, pieces)
 
 
 def read(text: str) -> Found:

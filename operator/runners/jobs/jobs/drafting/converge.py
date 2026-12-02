@@ -62,23 +62,23 @@ NOTES = "=== ATTORNEY NOTES ==="
 
 def code_repair(dr: Drafter, version: int, served: dict | None) -> list[int]:
     """Code's own repairs of ``draft-v<version>`` before it is audited
-    (``repair_code``): restatements set back to the served text, response
-    headings numbered as their requests. The request numbers it touched."""
+    (``repair_code``): restatements that differ from the served text only in
+    spacing, punctuation or case set back to it. The request numbers it touched."""
     if not repair_code.applies(served):
         return []
     name = f"draft-v{version}.md"
     doc, sep, tail = dr._read(name).partition(NOTES)
     doc, restored = repair_code.restore(doc, served)
-    doc, aligned = repair_code.align(doc, served)
-    if restored or aligned:
+    if restored:
         dr._commit(name, doc + sep + tail)
-    return sorted({*restored, *aligned})
+    return restored
 
 
 def audited(dr: Drafter, version: int, digest: str, corpus: str, served: dict | None, full: bool = False) -> None:
     """``dr.audit`` of ``draft-v<version>``, then the rows code answers exactly
     settled in its file (``repair_code.settle``) and a row added for each
-    asked number the draft does not answer (``asked.missing_rows``)."""
+    asked number the draft does not answer, response to an unasked one and
+    restatement not in the served words (``asked.rows``)."""
     dr.audit(version, digest, corpus, full=full)
     if not served:
         return
@@ -87,7 +87,7 @@ def audited(dr: Drafter, version: int, digest: str, corpus: str, served: dict | 
     now, _done = repair_code.settle(audit, doc, served)
     # Every asked number answered, by code (``asked``): a gap is a finding the
     # item repair drafts, and holds the set if the repairs leave it.
-    now = asked.missing_rows(now, doc, served)
+    now = asked.rows(now, doc, served)
     if now != audit:
         dr._commit(f"audit-v{version}.md", now)
 
