@@ -226,6 +226,7 @@ describe('a change to a check gets its own review line', () => {
     expect(j.checkReview).toBeNull()
   })
 
+  // Eight node processes in a row: past vitest's 5 s default on a loaded laptop.
   it('a docs, test or client-lane change does not', () => {
     for (const set of [DOCS_ONLY, TEST_ONLY, CLIENT_LANE, FLEET_ONLY]) {
       const j = tierJson(set)
@@ -233,7 +234,7 @@ describe('a change to a check gets its own review line', () => {
       expect(j.checkChanges).toEqual([])
       expect(tier(set).lines).not.toContain(CHECK_LINE)
     }
-  })
+  }, 30_000)
 
   it('beside release tooling both review lines print', () => {
     const r = tier([...FLEET_ONLY, '.husky/pre-push'])

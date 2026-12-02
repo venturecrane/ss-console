@@ -7,7 +7,12 @@ WHY (2026-12-02). Of 75 real discovery requests, 73 were finished by hand and
 none was delivered clean. Each cause was found by a person reading the ledger,
 and causes called fixed came back. The signature and its closed sub-code
 vocabulary: ``bin/lib/miss_signature.py`` and
-``operator/contracts/miss-signatures.yaml``. No model is called anywhere.
+``operator/contracts/miss-signatures.yaml``. A signature whose code the
+registry does not list is a NEW CAUSE, in its own report. A model is called
+only by ``--history --classify on`` in the client's ops workspace
+(``bin/lib/miss_classify.py``: it may only pick a registered sub or say
+``new``, priced before any call, under a hard cap); the hourly run never calls
+one.
 
 Three modes:
 
@@ -18,8 +23,11 @@ every miss it has not counted, and updates ``~/state/fixes/`` and the workspace
 queue (``bin/lib/miss_channel.py``). Codes and ids only.
 
 ``miss-collect.py --history --ledger <audit.db> --census <rows.jsonl>
---key <key.jsonl> [--field role=key]`` (in the client's ops workspace). The $0
-proof over saved history (``bin/lib/miss_history.py``). No seat access.
+--key <key.jsonl> [--field role=key] [--files <matter-files.jsonl>]
+[--hand-action <code>...] [--classify off|on|recorded --answers <file>
+--cap-usd <n> --model <id>]`` (in the client's ops workspace). The proof over
+saved history (``bin/lib/miss_history.py``), $0 unless ``--classify on``. No
+seat access. Prints counts, signatures and census ids only.
 
 ``miss-collect.py --replay-argv <case dir>`` (in the workspace, from
 ``ops-case-replay``). Prints the registered replay's argv as JSON for the case's
@@ -44,13 +52,17 @@ from typing import Any, Optional
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bin.lib import miss_channel as ch
+from bin.lib import miss_classify as mc
 from bin.lib import miss_derive as md
 from bin.lib import miss_history as mh
 from bin.lib import miss_signature as ms
+from bin.lib import miss_subs as mx
 
 EXIT_OK, EXIT_BAR, EXIT_ARGS, EXIT_SELFCHECK, EXIT_NO_REPLAY = 0, 1, 2, 3, 4
 REPO = Path(__file__).resolve().parents[2]
 WORKSPACES = REPO / "operator" / "ops-machine" / "workspaces.json"
+#: The codes the 2026-12-02 history run found split; ``DERIVED`` says what code told apart.
+SPLIT_CODES = ("stopped_by_smd", "audit_unrepaired", "lane_unproven")
 
 
 def _fields(pairs: list[str]) -> dict[str, str]:
@@ -63,14 +75,25 @@ def _fields(pairs: list[str]) -> dict[str, str]:
     return out
 
 
+def _settings(args: argparse.Namespace) -> mc.Settings:
+    return mc.Settings(args.classify, args.model, args.cap_usd, Path(args.answers) if args.answers else None)
+
+
 def history(args: argparse.Namespace) -> int:
     reg = ms.load(Path(args.registry))
     requests = mh.read_census(Path(args.census), _fields(args.field))
     if args.key:
         requests = mh.read_key(Path(args.key), requests)
-    misses = md.misses_from_rows(mh.read_ledger(Path(args.ledger)), reg)
-    lines, bars_ok = mh.report(requests, misses, reg)
-    checks, checks_ok = mh.self_check(requests, misses)
+    d = md.Deriver(reg).feed(mh.read_ledger(Path(args.ledger)))
+    misses = d.misses()
+    mh.adopt_kinds(requests, {j.job_id: j.kind for j in d.jobs.values()})
+    inferred = mx.hand_finishes(misses, d.facts(), mx.read_files(Path(args.files))) if args.files else []
+    marked = mh.mark_hand_done(requests, set(args.hand_action))
+    outcome = mc.classify(reg, [(m, d.why.get((m.job or m.request, m.code), "")) for m in misses], _settings(args))
+    lines, bars_ok = mh.report(requests, misses + inferred, reg)
+    lines += mh.derived_lines(misses, SPLIT_CODES)
+    lines += [f"HANDFINISH from_files={len(inferred)} from_census={marked}", outcome.line()]
+    checks, checks_ok = mh.self_check(requests, misses, reg)
     print("\n".join(lines + checks))
     if not checks_ok:
         return EXIT_SELFCHECK
@@ -104,6 +127,15 @@ def _seats(path: Path) -> list[str]:
     return sorted(out)
 
 
+def _seat_misses(slug: str, rows: list[dict], reg: ms.Registry, files: dict[str, str]) -> ch.Seat:
+    """One seat's misses, with a hand finish inferred where its matter file feed is given."""
+    d = md.Deriver(reg).feed(rows)
+    misses = d.misses()
+    if slug in files:
+        misses += mx.hand_finishes(misses, d.facts(), mx.read_files(Path(files[slug])))
+    return ch.Seat(misses, d.passes(), d.latest)
+
+
 def _seat_rows(slug: str, offline: dict[str, str], since: datetime) -> list[dict]:
     if slug in offline:
         return json.loads(Path(offline[slug]).read_text(encoding="utf-8"))
@@ -134,6 +166,7 @@ def collect(args: argparse.Namespace, now: Optional[datetime] = None) -> int:
     state_dir.mkdir(parents=True, exist_ok=True)
     reg = ms.load(Path(args.registry))
     offline = dict(p.split("=", 1) for p in args.offline)
+    files = dict(p.split("=", 1) for p in args.seat_files)
     seats: dict[str, ch.Seat] = {}
     unread = 0
     for slug in args.seat or _seats(Path(args.workspaces)):
@@ -143,8 +176,7 @@ def collect(args: argparse.Namespace, now: Optional[datetime] = None) -> int:
             print(f"UNREAD {slug} {type(exc).__name__}")
             unread += 1
             continue
-        d = md.Deriver(reg).feed(rows)
-        seats[slug] = ch.Seat(d.misses(), d.passes(), d.latest)
+        seats[slug] = _seat_misses(slug, rows, reg, files)
     state = ch.State.load(state_dir / "miss-seen.json")
     queue = _jsonl(state_dir / "miss-queue.jsonl")
     results = _jsonl(state_dir / "miss-results.jsonl")
@@ -164,9 +196,21 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--census")
     ap.add_argument("--key", "--hand-key", dest="key", help="the verified per-request key (jsonl)")
     ap.add_argument("--field", action="append", default=[], help="census role=key (roles: " + " ".join(mh.FIELDS) + ")")
+    ap.add_argument("--files", help="history: the workspace's matter file events (jsonl: matter, at, ours)")
+    ap.add_argument(
+        "--hand-action",
+        action="append",
+        default=[],
+        help="history: a census person_action code that means a person finished it by hand",
+    )
+    ap.add_argument("--classify", choices=mc.MODES, default="off", help="history: the sub classifier (default off)")
+    ap.add_argument("--answers", help="classifier recordings (prompt sha256 -> answer)")
+    ap.add_argument("--cap-usd", type=float, default=mc.DEFAULT_CAP_USD, help="classifier hard spend cap")
+    ap.add_argument("--model", default=mc.DEFAULT_MODEL)
     ap.add_argument("--replay-argv", metavar="CASE_DIR")
     ap.add_argument("--seat", action="append", default=[])
     ap.add_argument("--offline", action="append", default=[], help="slug=rows.json, instead of the seam")
+    ap.add_argument("--seat-files", action="append", default=[], help="slug=matter-files.jsonl (hand finishes)")
     ap.add_argument("--workspaces", default=str(WORKSPACES))
     ap.add_argument("--state", default=str(home / "state"))
     ap.add_argument("--fixes", default=str(home / "state" / "fixes"))

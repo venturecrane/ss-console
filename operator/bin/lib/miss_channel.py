@@ -15,6 +15,12 @@ STATE on smd-ops, codes and ids only:
 * ``~/state/miss-results.jsonl``: ``{"job", "exit", "release"}`` per replay the
   workspace ran.
 
+NEW OR KNOWN. A report whose signature the registry does not know (its code is
+listed for no lane, ``miss_signature.Registry.known``) is ``new`` and stays NEW
+CAUSE until the registry names the code or a fix names the signature: it is
+never folded into a known report. A known signature's first report is ``open``.
+The counts say ``opened`` (a report file begun this run) and ``new_cause``.
+
 REPLAYS are asked only for the cases of a signature whose fix has entered the
 seat's release, once per (job, fix): never every saved case on every release.
 
@@ -101,7 +107,10 @@ class Run:
         rep = reports.get(m.slug)
         if rep is None:
             rep = reports[m.slug] = mf.Report.of(m)
-            self._bump("new")
+            rep.status = "open" if self.reg.known(m.lane, m.code, m.sub) else "new"
+            self._bump("opened")
+            if rep.status == "new":
+                self._bump("new_cause")
         else:
             self._bump("added")
         rep.count += 1
@@ -119,15 +128,19 @@ class Run:
             _queue(self.queue, "save", seat, m)
             rep.replay = f"ops-case-replay {m.lane} {m.job}" if self.reg.replay_for(m) else "none"
 
-    def settle(self, rep: mf.Report, fresh: bool) -> None:
+    def known(self, rep: mf.Report) -> bool:
+        sig = {k: ("" if v == ms.EMPTY else v) for k, v in rep.sig.items()}
+        return self.reg.known(sig.get("lane", ""), sig.get("code", ""), sig.get("sub", ""))
+
+    def settle(self, rep: mf.Report) -> None:
         """Status from the fix, for a report this run did not mark recurred."""
         fix = self.fix(rep.slug) or ""
         if rep.status == "recurred" and fix == rep.fixed_in:
             return
         if fix:
             rep.status = "fix_pending"
-        elif rep.status != "new" or not fresh:
-            rep.status = "open"
+        else:
+            rep.status = "open" if self.known(rep) else "new"
         rep.fixed_in = fix
 
     def ask_replays(self, rep: mf.Report, seats: dict[str, Seat]) -> None:
@@ -191,7 +204,6 @@ def run_once(
     """One hour: take every new miss, settle each report against its fix, ask
     replays, fold results, close what code can close, write the rest."""
     reports, bad = mf.read_all(fixes)
-    before = set(reports)
     run = Run(reg, git, state, queue)
     for seat, s in seats.items():
         for m in s.misses:
@@ -201,7 +213,7 @@ def run_once(
                 run.take(seat, m, reports)
     fold_results(reports, results)
     for slug, rep in reports.items():
-        run.settle(rep, fresh=slug not in before)
+        run.settle(rep)
         run.ask_replays(rep, seats)
         rep.queued = [f"{q['op']}:{q['job']}(waiting-on-workspace)" for q in queue
                       if q.get("job") in rep.jobs and q.get("op") in ("save", "replay")]  # fmt: skip

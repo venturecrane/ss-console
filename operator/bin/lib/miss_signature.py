@@ -51,6 +51,9 @@ EVENTS = frozenset({"stop", "held", "refused", "helped", "added_dropped", "corre
 FIX_TRAILER = "Miss-fixed:"
 #: The sub the classifier gives when no registered sub fits: a NEW CAUSE.
 NEW_SUB = "new"
+#: The ``codes`` key whose codes any lane may end with (the shared daemon,
+#: limits, proof watch and verdict plumbing every lane runs on).
+ANY_LANE = "any"
 
 TOKEN = {
     "lane": re.compile(r"\A[a-z][a-z0-9_]{0,31}\Z"),
@@ -108,6 +111,10 @@ class Registry:
     replays: list[dict[str, Any]]
     codes: dict[str, frozenset[str]] = field(default_factory=dict)
     means: dict[str, dict[str, str]] = field(default_factory=dict)
+    #: code -> ((pattern, sub), ...): the reason's fixed words that name a sub.
+    words: dict[str, tuple[tuple[re.Pattern[str], str], ...]] = field(default_factory=dict)
+    #: code -> a pattern whose match means the reason names several endings: no sub.
+    words_none: dict[str, re.Pattern[str]] = field(default_factory=dict)
 
     def sub(self, code: str, value: Any) -> str:
         """``value`` when the registry holds it for ``code``, else "". :data:`NEW_SUB`
@@ -120,7 +127,11 @@ class Registry:
         and the classifier did not call it new. Anything else is a NEW CAUSE."""
         if sub == NEW_SUB:
             return False
-        return code in self.sub_codes or code in self.codes.get(lane, frozenset())
+        return (
+            code in self.sub_codes
+            or code in self.codes.get(lane, frozenset())
+            or code in self.codes.get(ANY_LANE, frozenset())
+        )
 
     def split(self, code: str, sub: str) -> bool:
         """One code covering several causes, with no sub to tell them apart."""
@@ -162,12 +173,34 @@ def load(path: Path = REGISTRY) -> Registry:
         codes[str(lane)] = frozenset(values)
     means = {str(c): {str(k): str(v) for k, v in ((e or {}).get("means") or {}).items() if k in subs[str(c)]}
              for c, e in (doc.get("sub_codes") or {}).items()}  # fmt: skip
+    words, words_none = _words(doc.get("sub_codes") or {}, subs)
     replays = []
     for r in doc.get("replays") or []:
         if not (isinstance(r, dict) and TOKEN["lane"].match(str(r.get("lane"))) and isinstance(r.get("module"), str)):
             raise RegistryError(f"replays: malformed entry {str(r)[:60]}")
         replays.append(r)
-    return Registry(subs, replays, codes, {c: m for c, m in means.items() if m})
+    return Registry(subs, replays, codes, {c: m for c, m in means.items() if m}, words, words_none)
+
+
+def _words(entries: dict[str, Any], subs: dict[str, frozenset[str]]) -> tuple[dict, dict]:
+    """Each sub-coded code's ``words`` (sub -> regex) and ``words_none`` (regex)."""
+    words: dict[str, tuple[tuple[re.Pattern[str], str], ...]] = {}
+    none: dict[str, re.Pattern[str]] = {}
+    for code, entry in entries.items():
+        for sub, pattern in ((entry or {}).get("words") or {}).items():
+            if sub not in subs[str(code)]:
+                raise RegistryError(f"sub_codes.{code}.words: {sub!r} is not one of its subs")
+            words[str(code)] = (*words.get(str(code), ()), (_regex(code, pattern), str(sub)))
+        if (entry or {}).get("words_none"):
+            none[str(code)] = _regex(code, entry["words_none"])
+    return words, none
+
+
+def _regex(code: Any, pattern: Any) -> re.Pattern[str]:
+    try:
+        return re.compile(str(pattern))
+    except re.error as exc:
+        raise RegistryError(f"sub_codes.{code}.words: {exc}") from None
 
 
 # ---------------------------------------------------------------------------

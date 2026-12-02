@@ -116,7 +116,10 @@ def test_every_registered_sub_names_a_site_that_exists(reg):
     jobs = OPERATOR / "runners" / "jobs" / "jobs"
     for code, entry in doc["sub_codes"].items():
         sites = entry["emitted_by"]
-        assert set(sites) == set(entry["subs"]) or set(sites) == {"all"}, code
+        derived = set(entry.get("derived_by") or {})
+        named = set(sites) | derived
+        assert named >= set(entry["subs"]) or "all" in sites, code
+        assert derived <= set(entry["subs"]) and set(entry.get("means") or {}) <= set(entry["subs"]), code
         for where in sites.values():
             name = where.split(":")[0].split(" ")[0]
             assert list(jobs.rglob(Path(name).name)), f"{code}: {name} is not a file in the runner"
@@ -174,7 +177,8 @@ def test_a_stop_takes_its_kind_stage_code_and_registered_sub_and_never_its_words
 def test_request_level_endings_and_our_own_hand_filing_are_misses_and_nothing_is_inferred(reg):
     rows = [
         _row("DELIVERY_PROOF_FAILED", 1, lane="drafting", code="smd_owed", kind="drafting_refused",
-             detail="prior_filed_by_smd: nothing queued", request_ref="<a@x>", document_class="discovery_response"),
+             detail=f"discovery_response for matter 9 refused on our side: prior_filed_by_smd ({SECRET})",
+             request_ref="<a@x>"),
         _row("DELIVERY_PROOF_FAILED", 2, lane="operator", code="smd_owed", kind="rule_stated", detail="a rule"),
         _row("REQUEST_CARD_ENDED", 3, request_ref="<b@x>", document_class="discovery_set",
              run={"event": "stop", "by": "code", "code": "lane_unproven"}),
@@ -238,8 +242,8 @@ def test_one_report_per_signature_and_a_repeat_read_counts_nothing_twice(tmp_pat
     (tmp_path / "fixes").mkdir()
     (tmp_path / "fixes" / "20261201T0900.txt").write_text("triage's own proposal\n")
     out, reps, state, q = _hour(tmp_path, repo, {"seat-a": seat})
-    assert out == {"new": 3} and len(reps) == 3
-    assert {r.status for r in reps.values()} == {"new"}
+    assert out == {"opened": 3} and len(reps) == 3
+    assert {r.status for r in reps.values()} == {"open"}  # every code is registered: known causes
     assert sum(1 for i in q if i["op"] == "save") == 3
     out, reps, _, _ = _hour(tmp_path, repo, {"seat-a": seat}, state=state, queue=q)
     assert out == {} and {r.status for r in reps.values()} == {"open"}
@@ -303,7 +307,8 @@ def _history_inputs(tmp: Path) -> None:
         *_job(J2, "audit_unrepaired: b", t=10),
         *_job(J3, "audit_unrepaired: c", t=20),
         _row("DELIVERY_PROOF_FAILED", 30, lane="drafting", code="smd_owed", kind="drafting_refused",
-             detail="not_admin: sender", request_ref="<n@x>", document_class="discovery_response"),
+             detail="discovery_response for matter 123 refused on our side: prior_filed_by_smd (sender)",
+             request_ref="<n@x>", document_class="discovery_response"),
     ]  # fmt: skip
     (tmp / "ledger.json").write_text(json.dumps(rows))
     census = [
@@ -336,10 +341,13 @@ def test_history_keeps_apart_what_the_signature_separates_and_names_what_needs_a
     assert "CAUSE c08 hand=1 own=0 SHARED with c09" in out  # one code, no sub: two causes look alike
     assert "SPLIT drafting--discovery_response--stop--audit--audit_unrepaired--x causes=c08,c09" in out
     assert "emit its registered sub-codes" in out
+    assert "DERIVED audit_unrepaired with_sub=1/3 stalled=1" in out
+    assert "NEW causes=0 requests=0" in out and "CLASSIFIER mode=off eligible=2 asked=0" in out
     assert "CAUSE c18 hand=1 own=1 SEPARATED" in out and "CAUSE c11 hand=1 own=1 SEPARATED" in out
     assert "CAUSE c10 hand=1 own=0 UNSEEN" in out and "UNRECORDED requests=1" in out
     assert "SELFCHECK planted 3 invented signatures: 3/3 separated PASS" in out
     assert "SELFCHECK one code, two subs: with subs SEPARATED/SEPARATED, without SHARED/SHARED PASS" in out
+    assert "SELFCHECK an unlisted code prints NEW PASS" in out
     assert "BAR causes separated 3/23 DESIGN COMES BACK" in out and rc == 1
     assert SECRET not in out and "sender" not in out
 

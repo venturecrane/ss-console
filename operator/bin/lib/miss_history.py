@@ -23,13 +23,22 @@ do (the line names the causes it shares with), UNSEEN when its requests carry
 nothing but ``unrecorded``. A shared signature whose code covers more than one
 cause prints as ``SPLIT``: the stopping site must emit a sub-code.
 
+A signature that is no cause's own (no hand cause is on every request that
+carries it) and whose code covers several causes prints as ``SPLIT``. One that
+IS some cause's own is not split, even when its requests carry other causes
+too (a request is counted under every cause that hit it).
+
+A signature the registry does not know (its code is listed for no lane, or the
+classifier answered ``new``) prints as ``NEW``: its own line, never folded into
+a known one.
+
 THE BARS: no request dropped; at least 12 of the 23 census causes SEPARATED,
 else the design comes back.
 
 THE SELF-CHECKS make the check able to fail: three invented requests with
-invented signatures must each come out SEPARATED, and two invented requests that
+invented signatures must each come out SEPARATED, two invented requests that
 differ only by sub-code must come out SEPARATED with their subs and SHARED
-without them.
+without them, and an invented code the registry does not list must print NEW.
 """
 
 from __future__ import annotations
@@ -50,7 +59,7 @@ from bin.lib import work_health as wh
 #: mail request ref today, so request-level ledger rows join only through
 #: ``--field request=<key>`` when a census names one.
 FIELDS = {"id": "row_id", "jobs": "job_ids", "kind": "kind", "stop": "first_stop", "request": "request_ref",
-          "hand": "hand_causes"}  # fmt: skip
+          "hand": "hand_causes", "action": "person_action"}  # fmt: skip
 CENSUS_CAUSES = tuple(f"c{n:02d}" for n in range(1, 24))
 DESIGN_FLOOR = 12
 
@@ -64,6 +73,8 @@ class Request:
     request: str = ""
     hand: set[str] = field(default_factory=set)
     missing: bool = False  # named by the key, absent from the census
+    actions: set[str] = field(default_factory=set)  # the census's person_action codes
+    hand_done: bool = False
 
 
 def read_ledger(path: Path) -> list[dict]:
@@ -104,7 +115,8 @@ def read_census(path: Path, fields: dict[str, str]) -> list[Request]:
         if isinstance(rid, (str, int)):
             out.append(Request(str(rid), _as_list(row.get(fields["jobs"])), ms.clean("kind", row.get(fields["kind"])),
                                _stop(row.get(fields["stop"])), md.ref(row.get(fields["request"])),
-                               set(_as_list(row.get(fields["hand"])))))  # fmt: skip
+                               set(_as_list(row.get(fields["hand"]))),
+                               actions=set(_as_list(row.get(fields["action"])))))  # fmt: skip
     return out
 
 
@@ -131,11 +143,32 @@ def _census_stop(req: Request) -> Optional[ms.Miss]:
     return ms.Miss("drafting", req.kind or "drafting", "stop", md.stage_token(stage), code, request=req.id)
 
 
+def adopt_kinds(requests: list[Request], job_kinds: dict[str, str]) -> None:
+    """A request's kind from its job's own SUBMITTED row (document class,
+    ``.revise``) where the ledger has one: the census label is coarser."""
+    for r in requests:
+        found = next((job_kinds[j] for j in r.jobs if job_kinds.get(j)), "")
+        r.kind = found or r.kind
+
+
+def mark_hand_done(requests: list[Request], actions: set[str]) -> int:
+    """Requests whose census person_action names a hand finish (``--hand-action``)."""
+    n = 0
+    for r in requests:
+        r.hand_done = bool(actions & r.actions)
+        n += r.hand_done
+    return n
+
+
 def request_misses(req: Request, by_job: dict[str, list[ms.Miss]], by_ref: dict[str, list[ms.Miss]]) -> list[ms.Miss]:
     out = [m for j in req.jobs for m in by_job.get(j, [])] + list(by_ref.get(req.request, []) if req.request else [])
     extra = _census_stop(req) if req.stop else None
     if extra is not None and not any(m.code == extra.code for m in out):
         out.append(extra)
+    stop = next((m for m in out if m.event in ("stop", "held", "refused")), None)
+    if req.hand_done and stop is not None and not any(m.event == "helped" for m in out):
+        out.append(ms.Miss(stop.lane, stop.kind, "helped", stop.stage, stop.code, stop.sub, stop.job, req.id,
+                           by="census"))  # fmt: skip
     return out or [ms.Miss("drafting", req.kind or "drafting", "unrecorded", request=req.id)]
 
 
@@ -206,12 +239,8 @@ def report(requests: list[Request], misses: list[ms.Miss], reg: ms.Registry) -> 
     for v in verdicts:
         tail = f" with {','.join(v.shares)}" if v.verdict in ("SHARED", "PARTIAL") and v.shares else ""
         lines.append(f"CAUSE {v.cause} hand={v.hand} own={v.own} {v.verdict}{tail}")
-    for slug in sorted(count):
-        hands = carriers[slug] - {"-"}
-        m = sample[slug]
-        if len(hands) > 1 and m.event != "unrecorded" and not m.sub:
-            how = "emit its registered sub-codes" if m.code in reg.sub_codes else "no sub-codes registered yet"
-            lines.append(f"SPLIT {slug} causes={','.join(sorted(hands))} code={m.code}: {how}")
+    lines += split_lines(requests, sigs, count, carriers, sample, reg)
+    lines += new_lines(count, sample, reg)
     unrec = sum(1 for per in sigs.values() if all(m.event == "unrecorded" for m in per.values()))
     lines.append(f"UNRECORDED requests={unrec}")
     separated = sum(1 for v in verdicts if v.verdict == "SEPARATED" and v.cause in CENSUS_CAUSES)
@@ -223,13 +252,56 @@ def report(requests: list[Request], misses: list[ms.Miss], reg: ms.Registry) -> 
     return lines, dropped == 0 and design_ok
 
 
+def split_lines(
+    requests: list[Request],
+    sigs: dict[str, dict[str, ms.Miss]],
+    count: dict[str, int],
+    carriers: dict[str, set[str]],
+    sample: dict[str, ms.Miss],
+    reg: ms.Registry,
+) -> list[str]:
+    """A signature no cause owns that covers several causes: SPLIT, with what would split it."""
+    out: list[str] = []
+    for slug in sorted(count):
+        hands = carriers[slug] - {"-"}
+        m = sample[slug]
+        if len(hands) < 2 or m.event == "unrecorded" or m.sub:
+            continue
+        if any(_all_have(requests, sigs, slug, c) for c in hands):
+            continue
+        how = "emit its registered sub-codes" if m.code in reg.sub_codes else "no sub-codes registered yet"
+        out.append(f"SPLIT {slug} causes={','.join(sorted(hands))} code={m.code}: {how}")
+    return out
+
+
+def new_lines(count: dict[str, int], sample: dict[str, ms.Miss], reg: ms.Registry) -> list[str]:
+    """Every signature the registry does not know, each on its own line, then the total."""
+    new = sorted(s for s, m in sample.items() if m.event != "unrecorded" and not reg.known(m.lane, m.code, m.sub))
+    out = [f"NEW {slug} requests={count[slug]}" for slug in new]
+    return out + [f"NEW causes={len(new)} requests={sum(count[s] for s in new)}"]
+
+
+def derived_lines(misses: list[ms.Miss], codes: tuple[str, ...]) -> list[str]:
+    """For each split code: how many of its misses carry a sub, and which subs."""
+    out = []
+    for code in codes:
+        mine = [m for m in misses if m.code == code]
+        subs: dict[str, int] = {}
+        for m in mine:
+            if m.sub:
+                subs[m.sub] = subs.get(m.sub, 0) + 1
+        got = " ".join(f"{k}={v}" for k, v in sorted(subs.items())) or "-"
+        out.append(f"DERIVED {code} with_sub={sum(subs.values())}/{len(mine)} {got}")
+    return out
+
+
 def _plant(n: int, code: str, sub: str, cause: str) -> tuple[Request, ms.Miss]:
     job = f"PLANT{n:021d}"
     m = ms.Miss("drafting", "planted", "stop", "planted", code, sub, job=job, request=f"plant-{n}")
     return Request(f"plant-{n}", [job], "planted", hand={cause}), m
 
 
-def self_check(requests: list[Request], misses: list[ms.Miss]) -> tuple[list[str], bool]:
+def self_check(requests: list[Request], misses: list[ms.Miss], reg: ms.Registry) -> tuple[list[str], bool]:
     """The two falsifiers, on invented requests beside the real ones."""
     plants = [_plant(i, f"planted_{x}", "", f"p{i}") for i, x in ((1, "a"), (2, "b"), (3, "c"))]
     reqs = requests + [r for r, _ in plants]
@@ -250,7 +322,25 @@ def self_check(requests: list[Request], misses: list[ms.Miss]) -> tuple[list[str
     )
     lines.append(f"SELFCHECK one code, two subs: with subs {with_sub.get('p4')}/{with_sub.get('p5')}, without "
                  f"{without.get('p4')}/{without.get('p5')} {'PASS' if ok_split else 'FAIL'}")  # fmt: skip
-    return lines, ok_plant and ok_split
+    req6, m6 = _plant(6, "planted_unknown", "", "p6")
+    got6, _ = report(requests + [req6], misses + [m6], reg)
+    ok_new = f"NEW {m6.slug} requests=1" in got6
+    lines.append(f"SELFCHECK an unlisted code prints NEW {'PASS' if ok_new else 'FAIL'}")
+    return lines, ok_plant and ok_split and ok_new
 
 
-__all__ = ["FIELDS", "Request", "judge", "read_census", "read_key", "read_ledger", "report", "self_check", "signatures"]
+__all__ = [
+    "FIELDS",
+    "Request",
+    "adopt_kinds",
+    "derived_lines",
+    "judge",
+    "mark_hand_done",
+    "new_lines",
+    "read_census",
+    "read_key",
+    "read_ledger",
+    "report",
+    "self_check",
+    "signatures",
+]

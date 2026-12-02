@@ -111,7 +111,7 @@ def _release(md: dict[str, Any]) -> Optional[str]:
 
 
 def _code(run: dict[str, Any], reason: Any) -> str:
-    return clean("code", run.get("code")) or clean("code", wh.reason_token(str(reason or ""))) or "uncoded"
+    return clean("code", run.get("code")) or clean("code", subs.reason_code(reason)) or "uncoded"
 
 
 def _add(misses: list[Miss], m: Miss) -> None:
@@ -190,7 +190,9 @@ class Deriver:
                 return
             detail = str(md.get("detail") or "")
             code = subs.refused_code(str(md.get("kind")), detail) or "uncoded"
-            kind = clean("kind", md.get("document_class")) or clean("kind", wh.reason_token(detail)) or "drafting"
+            kind = (
+                clean("kind", md.get("document_class")) or subs.refused_kind(str(md.get("kind")), detail) or "drafting"
+            )
             self.loose.append(Miss(clean("lane", md.get("lane")) or "drafting", kind, "refused", "", code,
                                    self._sub(code, {}, md), job_id_of(md.get("job_id")),
                                    ref(md.get("request_ref")), UNKNOWN_RELEASE, ts, "code"))  # fmt: skip

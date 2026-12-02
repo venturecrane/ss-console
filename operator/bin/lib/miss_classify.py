@@ -37,7 +37,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
@@ -45,13 +44,14 @@ from typing import Callable, Optional
 from bin.lib.miss_signature import NEW_SUB, Miss, Registry
 
 MODES = ("off", "on", "recorded")
-DEFAULT_MODEL = "claude-sonnet-5-5"
+#: No default model: whoever turns the classifier on names it (``--model``), and
+#: a model with no row in the pricing file is refused before any call.
+DEFAULT_MODEL = ""
 DEFAULT_CAP_USD = 1.00
 MAX_ANSWER_TOKENS = 12
 CHARS_PER_TOKEN = 3
 PRICING = Path(__file__).resolve().parents[2] / "hermes-smd-overlay" / "shared" / "anthropic_pricing.json"
 WORKSPACES = Path(__file__).resolve().parents[2] / "ops-machine" / "workspaces.json"
-API = "https://api.anthropic.com/v1/messages"
 
 #: (prompt, model) -> (answer text, input tokens, output tokens)
 Caller = Callable[[str, str], tuple[str, int, int]]
@@ -143,18 +143,14 @@ def in_workspace(env: Optional[dict[str, str]] = None, registry: Path = WORKSPAC
 
 
 def api_caller(text: str, model: str) -> tuple[str, int, int]:  # pragma: no cover - the one paid seam
-    key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if not key:
-        raise RuntimeError("no ANTHROPIC_API_KEY in this environment")
-    body = json.dumps({"model": model, "max_tokens": MAX_ANSWER_TOKENS,
-                       "messages": [{"role": "user", "content": text}]}).encode("utf-8")  # fmt: skip
-    req = urllib.request.Request(API, data=body, method="POST", headers={
-        "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})  # fmt: skip
-    with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - fixed https API url
-        doc = json.loads(resp.read().decode("utf-8"))
-    answer = "".join(b.get("text", "") for b in doc.get("content") or [] if b.get("type") == "text")
-    usage = doc.get("usage") or {}
-    return answer, int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0)
+    """One Messages call through the Anthropic SDK (the jobs venv's; it reads its own key from the environment)."""
+    import anthropic  # the workspace runs this with operator/runners/jobs/.venv's python
+
+    msg = anthropic.Anthropic().messages.create(
+        model=model, max_tokens=MAX_ANSWER_TOKENS, messages=[{"role": "user", "content": text}]
+    )
+    answer = "".join(getattr(b, "text", "") for b in msg.content if getattr(b, "type", "") == "text")
+    return answer, int(msg.usage.input_tokens or 0), int(msg.usage.output_tokens or 0)
 
 
 def _recorded(path: Optional[Path]) -> dict[str, str]:
@@ -167,6 +163,8 @@ def _recorded(path: Optional[Path]) -> dict[str, str]:
 def _refusal(s: Settings, total: float, env: Optional[dict[str, str]]) -> str:
     if s.mode not in MODES:
         return "bad_mode"
+    if s.mode == "on" and not s.model:
+        return "no_model"
     if s.mode == "on" and not in_workspace(env):
         return "not_a_client_workspace"
     if s.mode == "on" and total > s.cap_usd:
@@ -184,7 +182,7 @@ def classify(reg: Registry, items: list[tuple[Miss, str]], s: Settings, call: Op
     out.eligible = len(asks)
     if s.mode == "off" or not asks:
         return out
-    out.estimate_usd = sum(estimate_usd(s.model, t) for _, t in asks) if s.mode == "on" else 0.0
+    out.estimate_usd = sum(estimate_usd(s.model, t) for _, t in asks) if s.mode == "on" and s.model else 0.0
     out.refused = _refusal(s, out.estimate_usd, env)
     if out.refused:
         return out

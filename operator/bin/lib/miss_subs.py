@@ -15,7 +15,9 @@ carried one. What the ledger can still tell apart, code tells apart here:
   words name the ending: ``persisting``, ``unplaced``, ``stalled``,
   ``budget``, and ``guard_any`` for a refused repair (which fact kind it added
   was never written). A reason naming several held sets, or none of the words,
-  derives nothing.
+  derives nothing. The chronology's ``update_held`` is read the same way. The
+  words live in the registry (``sub_codes.<code>.words``), so a lane's new
+  sub-codes are a registry line, not code (:func:`words_sub`).
 * ``stopped_by_smd``: the ledger shows two of its causes by structure:
   ``duplicate`` (the stopped job is a later job of the same request and kind
   as one submitted before it) and ``add_to_request`` (an added ask reached the job before it).
@@ -48,15 +50,10 @@ from typing import Any, Optional
 
 from bin.lib.miss_signature import Miss, Registry, clean
 
-#: audit_unrepaired's ending words (drafting/converge.py, repair_budget.py) -> sub.
-AUDIT_WORDS = (
-    (re.compile(r"\bon a full read\b"), "persisting"),
-    (re.compile(r"\bcould not place\b"), "unplaced"),
-    (re.compile(r"\bdid not reduce\b"), "stalled"),
-    (re.compile(r"\brepair cap\b|\bafter \d+ repairs\b"), "budget"),
-    (re.compile(r"\brefused for adding a fact\b"), "guard_any"),
-)
-_SEVERAL = re.compile(r"\bevery served set was held\b")
+_TAIL = "; last output:"
+_REASON_HEAD = re.compile(r"\A[a-z][a-z0-9_.-]{0,47}")
+_PREFIXES = ("refused: ", "proof run: ")
+_ARTICLES = frozenset({"a", "an", "the"})
 _REFUSED = re.compile(r"\brefused on our side: ([a-z][a-z0-9_]{0,47})\b")
 _ADDITION = re.compile(r"\bjob \S+ had ended\b")
 _STOP_WHY = re.compile(r"\Astopped_by_smd:\s*(?:by [^:]{0,120}:\s*)?(.*?)(?:; spend unknown.*)?\Z", re.S)
@@ -64,19 +61,36 @@ OURS_WINDOW = timedelta(minutes=30)
 HAND_CODE_EVENTS = frozenset({"stop", "held"})
 
 
-def audit_sub(reason: str) -> str:
-    """The audit_unrepaired sub its reason's fixed words name, or ""."""
-    text = (reason or "").lower()
-    if _SEVERAL.search(text):
+def reason_code(reason: Any) -> str:
+    """A reason's code, by the rule the lanes write it with
+    (``runners/jobs/jobs/run_record.code_of``, a test pins the two): the
+    leading token after a ``refused: `` or ``proof run: `` prefix, ``uncoded``
+    when there is none or it is an article (``the runner exited ...``)."""
+    text = str(reason or "").strip().lower()
+    for prefix in _PREFIXES:
+        if text.startswith(prefix):
+            text = text[len(prefix) :]
+    found = _REASON_HEAD.match(text)
+    code = found.group(0).rstrip(".-") if found else ""
+    return code if code and code not in _ARTICLES else "uncoded"
+
+
+def words_sub(reg: Registry, code: str, reason: str) -> str:
+    """The sub the reason's fixed words name (the registry's ``words``), or ""
+    when none or more than one do, or ``words_none`` matches. A stage's last
+    output after ``; last output:`` is never read."""
+    text = (reason or "").split(_TAIL, 1)[0].lower()
+    none = reg.words_none.get(code)
+    if none is not None and none.search(text):
         return ""
-    found = {sub for pat, sub in AUDIT_WORDS if pat.search(text)}
+    found = {sub for pat, sub in reg.words.get(code, ()) if pat.search(text)}
     return found.pop() if len(found) == 1 else ""
 
 
 def derive(reg: Registry, code: str, reason: str, *, duplicate: bool = False, added: bool = False) -> str:
     """The sub a ledger tells for ``code`` without the stopping site's help, or ""."""
-    if code == "audit_unrepaired":
-        return reg.sub(code, audit_sub(reason))
+    if code in reg.words:
+        return reg.sub(code, words_sub(reg, code, reason))
     if code == "stopped_by_smd":
         return reg.sub(code, "duplicate" if duplicate else "add_to_request" if added else "")
     return ""
@@ -90,6 +104,16 @@ def refused_code(kind: str, detail: str) -> str:
         return "addition_job_ended"
     found = _REFUSED.search(text)
     return clean("code", found.group(1)) if found else ""
+
+
+_ADDED_TO = re.compile(r"\Aaddition to the ([a-z][a-z0-9_]{0,63})\b")
+_LEAD = re.compile(r"\A([a-z][a-z0-9_]{0,63})\b")
+
+
+def refused_kind(kind: str, detail: str) -> str:
+    """The document class an owed row's detail opens with ("" when none)."""
+    found = (_ADDED_TO if kind == "drafting_addition" else _LEAD).match((detail or "").strip().lower())
+    return clean("kind", found.group(1)) if found else ""
 
 
 def why_sentence(code: str, reason: Any) -> str:
@@ -168,15 +192,16 @@ def hand_finishes(misses: list[Miss], jobs: dict[str, JobFacts], files: list[Fil
 
 
 __all__ = [
-    "AUDIT_WORDS",
     "OURS_WINDOW",
     "FileEvent",
     "JobFacts",
-    "audit_sub",
     "derive",
     "hand_finishes",
     "parse_ts",
+    "reason_code",
     "read_files",
     "refused_code",
+    "refused_kind",
     "why_sentence",
+    "words_sub",
 ]

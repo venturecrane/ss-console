@@ -24,6 +24,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parse as parseYaml } from 'yaml'
 import { classifyPaths } from './lib/touch-map.mjs'
 
 /** The repo this script lives in; an absolute path is read relative to it. */
@@ -76,23 +77,17 @@ const CHECK_REVIEW_LINE =
   'this changes a check; show what it caught before still fails (replay a past failure)'
 
 /**
- * The job lanes, as operator/contracts/job-lanes.yaml names them (a test pins
- * the two together). A change under a lane's runner, broker or template paths
+ * The job lanes, read from operator/contracts/job-lanes.yaml (their one
+ * declaration; never restated here). A change under a lane's runner, broker or template paths
  * prints that lane's open miss causes from the miss collector
  * (`.claude/bin/ops-fixes causes <lane>`, operator/bin/miss-collect.py), each
  * with the replay that proves a fix, so a change to a lane starts from what
  * that lane is actually missing. This is the one place that path map lives.
  */
-export const LANES = [
-  'medchron',
-  'demand',
-  'drafting',
-  'litigation',
-  'casefile',
-  'negotiation',
-  'note',
-  'records',
-]
+export const LANES = Object.keys(
+  parseYaml(readFileSync(resolve(CHECKOUT, 'operator/contracts/job-lanes.yaml'), 'utf8')).lanes ??
+    {}
+)
 const LANE_PATH_RE =
   /^operator\/(?:runners\/jobs\/jobs\/([a-z]+)(?:\/|_lane\.py$)|workspace_broker\/([a-z]+)_[^/]+\.py$|templates\/([a-z]+)\/)/
 const OPS_FIXES = resolve(CHECKOUT, '.claude/bin/ops-fixes')

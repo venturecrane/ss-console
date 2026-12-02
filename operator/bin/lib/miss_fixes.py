@@ -17,7 +17,9 @@ ops triage hands these files to a model.
 
 HEADLINE (the first ``- `` line), from :data:`HEADS`:
 
-* ``NEW CAUSE``: a signature no report held until this run.
+* ``NEW CAUSE``: a signature the registry does not know (its code is listed
+  for no lane, or the classifier said ``new``); it stays so until the
+  registry names it.
 * ``RECURRED``: a miss of this signature on a release that contains its fix.
 * ``FIX PENDING``: a fix names this signature; it is not proven on the seat yet.
 * ``OPEN``: more misses of a signature with no fix yet.
