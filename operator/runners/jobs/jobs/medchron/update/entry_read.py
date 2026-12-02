@@ -23,6 +23,11 @@ reply says is applied here: ``entry_confirm`` verifies and decides that.
   finding, and one on an ``unreadable`` line or page, is dropped and
   counted. At most MAX_FINDINGS per unit are kept, MAX_OMITTED of them
   ``omitted``; the rest are counted.
+* In the omit form (``chronology.admin_pages``, ``medchron/form``) the read
+  carries the paragraph that leaves administrative pages out (2026-12-02).
+  Its findings are never filtered by what the map listed as left out: an
+  ``omitted`` finding names a clinical fact, which the rule keeps wherever
+  it is printed.
 """
 
 from __future__ import annotations
@@ -214,9 +219,16 @@ def _page_list(pages: list[tuple[int, int]]) -> str:
 
 
 def request(
-    unit: Unit, cfg: Any, client: str, images: Images, modes: RV.Modes | None = None
+    unit: Unit,
+    cfg: Any,
+    client: str,
+    images: Images,
+    modes: RV.Modes | None = None,
+    *,
+    admin_pages: str | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
-    """(system prompt, user content) for one unit's read."""
+    """(system prompt, user content) for one unit's read, in the job's
+    admin-pages form (``medchron/form``)."""
     split = f" (part {unit.part} of {unit.parts}: only the pages below are shown)" if unit.parts > 1 else ""
     split = split or (" (only the pages below are shown)" if unit.sub else "")
     kind = "PRIOR HISTORY BLOCK" if unit.record_only else "ENTRY"
@@ -230,7 +242,7 @@ def request(
     for ex, pg in unit.pages:
         label = " (cited by this entry)" if (ex, pg) in cited else " (a page next to a cited page)"
         out += RV.page_blocks(ex, pg, label, images, modes)
-    return load(PROMPT, cfg), out
+    return load(PROMPT, cfg, admin_pages=admin_pages), out
 
 
 def _only(unit: Unit) -> str:

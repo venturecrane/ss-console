@@ -79,7 +79,8 @@ def staged_fields(env: dict[str, Any], run_dir: Path, job_id: str) -> dict[str, 
     if env.get("update") is None:
         return {}
     out: dict[str, Any] = {"prior_delivered": prior_delivered(Path(run_dir) / "jobs", str(env["matter"]["id"]), job_id)}
-    for key in ("delivered_cited", "delivered_files"):  # ``delivered_files``: 2026-11-17, ``update_supersede``
+    # ``delivered_files``: 2026-11-17, ``update_supersede``; ``delivered_forms``: 2026-12-02, ``medchron/form``
+    for key in ("delivered_cited", "delivered_files", "delivered_forms"):
         if isinstance(env.get(key), dict) and env[key]:
             out[key] = env[key]
     if isinstance(env.get("matter_clients"), list) and env["matter_clients"]:  # 2026-11-17, ``billing_update``
