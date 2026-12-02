@@ -22,13 +22,17 @@ MISSING_ITEM finding (``rows``), the item repair drafts that one response,
 and a gap left after the repairs holds the set with its numbers in the reason
 (``repair_budget``). A response to an unasked number is an UNASKED finding,
 and a restatement in other words than the served text a NOT_VERBATIM one,
-the same way; a form set's rows name the dotted number in their text. What this cannot see: a checked number the
+the same way; a form set's rows name the dotted number in their text. A form
+heading is read with or without its colon, and a number the form itself says
+not to answer after a "No" (8.1's "do not answer 8.2 through 8.8", read from
+the catalogue's own text) is not a gap. What this cannot see: a checked number the
 form reader itself missed (then the asked list is short, and only a second
 read of the served form finds it).
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -79,14 +83,60 @@ def asked(unit: Mapping[str, Any]) -> list[str] | None:
     return [str(i) for i in range(1, n + 1)] if n > 0 else None
 
 
+#: A form heading as a hand-filed paper may print it: bold or not, any case,
+#: a colon, a period or nothing after the number (2026-12-02: a filed set with
+#: no colons read as all 63 checked numbers unanswered).
+_FORM_HEAD = re.compile(
+    r"(?i)^[\W_]*(response\s+to\s+)?form\s+interrogatory\s+no\.?\s*(\d{1,3}\.\d{1,2})\s*[:.]?[\W_]*$"
+)
+#: The form's own instruction to skip a run of interrogatories on a "no"
+#: (DISC-001's 6.1 and 8.1), read from the catalogue's text.
+_SKIP_ON_NO = re.compile(
+    r"\(If your answer is\W+no\W+do not answer interrogatories (\d{1,3}\.\d{1,2}) through (\d{1,3}\.\d{1,2})\)",
+    re.I,
+)
+
+
+def _form_heads(text: str) -> str:
+    """``text`` with each form heading in the lane's own label shape."""
+    from .forms.render_body import LABEL, RESPONSE_LABEL
+
+    def one(ln: str) -> str:
+        m = _FORM_HEAD.match(ln.strip())
+        if not m:
+            return ln
+        return (RESPONSE_LABEL if m.group(1) else LABEL).replace("{n}", m.group(2))
+
+    return "\n".join(one(ln) for ln in text.splitlines())
+
+
+def _skipped(text: str, cat: Any) -> set[str]:
+    """The numbers the form itself says not to answer, given the answers in
+    ``text`` (a "No" to 8.1 skips 8.2 through 8.8)."""
+    from .forms import checks
+    from .forms.render_body import LABEL, RESPONSE_LABEL
+
+    said = {e.number: e.response for e in checks._parse(text, LABEL, RESPONSE_LABEL)[0] if e.response}
+    out: set[str] = set()
+    for it in cat.interrogatories:
+        m = _SKIP_ON_NO.search(it.stem)
+        first = re.findall(r"[a-z]+", " ".join(said.get(it.number) or []).lower())[:1]
+        if m and first == ["no"] and cat.has(m.group(1)) and cat.has(m.group(2)):
+            lo, hi = cat.position(m.group(1)), cat.position(m.group(2))
+            out |= {n for n in cat.numbers if lo <= cat.position(n) <= hi}
+    return out
+
+
 def _form_gaps(text: str, unit: Mapping[str, Any], want: list[str]) -> Gaps:
     from .forms import catalog, checks
 
     cat = catalog.load(unit.get("form") or catalog.DISC_001, unit.get("form_revision") or catalog.CURRENT)
+    text = _form_heads(text)
     found = checks.structure(text, want, cat)
+    skip = _skipped(text, cat)
     missing = {f.number for f in found if f.code in ("missing", "no_response") and f.number in want}
     unasked = {f.number for f in found if f.code == "unchecked"}
-    return Gaps(tuple(sorted(missing, key=_key)), tuple(sorted(unasked, key=_key)))
+    return Gaps(tuple(sorted(missing - skip, key=_key)), tuple(sorted(unasked, key=_key)))
 
 
 def gaps(text: str, unit: Mapping[str, Any]) -> Gaps | None:

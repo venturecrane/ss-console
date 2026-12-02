@@ -579,10 +579,12 @@ class Drafter:
         if self.cls in STRICT_CLASSES:
             from . import repair_items  # one request at a time where every finding sits on one (it imports this module)
 
-            got = repair_items.repair(self, draft, flagged, digest_part, version)
+            got, flagged = repair_items.repair(self, draft, flagged, digest_part, version)
             if got is not None:
-                self._commit(out, got)
-                return got
+                draft = got
+                if not flagged:
+                    self._commit(out, got)
+                    return got
         mech = re.search(r"## MECHANICAL:.*?(?=\n## |\Z)", audit, flags=re.S)
         parts = [
             f"## SECTION TO REPAIR: {h}\n\n{b}\n\n### AUDIT FINDINGS FOR THIS SECTION\n{a or '(none)'}"
