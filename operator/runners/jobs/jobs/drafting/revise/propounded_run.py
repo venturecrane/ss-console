@@ -44,7 +44,7 @@ from .. import paper_profiles
 from ..outcome import DraftingFailed, DraftingHold, Verdict
 from ..paper.profile import StyleProfile
 from . import book_run as br, prior, propounded as pp, propounded_ask as pa, propounded_set as ps, set_units as su
-from . import propounded_paper as ppr
+from . import fetch_filed, propounded_paper as ppr
 from .set_run import NOTES, REBASES, ReviseSetRun
 
 STAGES = ("destination", "revise-base", "revise-estimate", "revise-plan", "revise-edit", "manifest")
@@ -98,7 +98,7 @@ class PropoundedSetRun(ReviseSetRun):
         except pp.Held as exc:
             raise DraftingHold(str(exc)[:480]) from None
         (d / "base.md").write_text(md, encoding="utf-8")
-        sha = hashlib.sha256((d / "filed.docx").read_bytes()).hexdigest()
+        sha = fetch_filed.matter_sha(d / "filed.docx")
         prev = self._ujson(k, "base.json") or {}
         self._uwrite(
             k,
@@ -198,8 +198,12 @@ class PropoundedSetRun(ReviseSetRun):
                 )
             blob = out.read_bytes()
             rec.update(out=str(out), sha256=hashlib.sha256(blob).hexdigest(), bytes=len(blob), touched=len(ed.touched))
+        rec["base_sha256"] = (self._ujson(k, "base.json") or {}).get("sha256")  # ``set_run._stale``
         self._uwrite(k, "render.json", rec)
         return rec
+
+    def _rerender(self, k: int) -> None:
+        self._render_unit(k)  # a propounded set is never the firm-rules stage's (``book_run.rebase``)
 
     def _render_paper(self, k: int) -> dict[str, Any]:
         """Unit ``k``'s paper ops made in its filed file, proven, format-checked."""
