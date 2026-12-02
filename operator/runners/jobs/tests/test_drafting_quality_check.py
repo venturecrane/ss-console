@@ -186,6 +186,96 @@ def test_an_item_repair_is_scoped_to_the_flagged_requests_and_merged_by_number()
 def test_a_finding_outside_any_request_repairs_the_section_whole_as_before():
     flagged = [("REQUESTS", _section(), "- `the definitions` | DRIFTS | PREMISES misdefined")]
     assert repair_items.scope(flagged) is None
+    assert repair_items.split(flagged)[1] == flagged
+
+
+def test_each_row_naming_its_request_is_repaired_alone_and_only_the_rest_go_whole():
+    """The real RFP shape (2026-12-02, invented values): rows that name their
+    request by a kind word, "No. n", "RESPONSE NO. n" or a range, and one row
+    that names none. FALSIFIER: the all-or-nothing scope (one unnamed row sent
+    every row to the whole-section repair: None)."""
+    rows = "\n".join(
+        [
+            "- `SI 1: x` | DRIFTS | off",
+            "- `No. 2: the date` | INVENTED | no source",
+            "- RESPONSE NO. 3 states a figure | DRIFTS | off",
+            "- `Nos. 3 to 4` | DRIFTS | the same premise",
+            "- `the definitions` | DRIFTS | PREMISES misdefined",
+            "- no 2 witnesses are named | DRIFTS | off",
+        ]
+    )
+    flagged = [("REQUESTS", _section(), rows)]
+    by, rest = repair_items.split(flagged)
+    assert sorted(by["REQUESTS"]) == [1, 2, 3, 4]
+    assert len(by["REQUESTS"][3]) == 2 and by["REQUESTS"][4] == ["- `Nos. 3 to 4` | DRIFTS | the same premise"]
+    assert [r for _h, _b, r in rest] == [
+        "- `the definitions` | DRIFTS | PREMISES misdefined\n- no 2 witnesses are named | DRIFTS | off"
+    ]
+    assert repair_items.row_items("- `Nos. 1 to 90` | DRIFTS | w") == []  # no request-wide range
+
+
+def test_a_number_after_an_exhibit_a_policy_or_a_lowercase_no_names_no_request():
+    """The review's inputs (2026-12-02). FALSIFIER: QC_OFF=loosereader (the
+    first reader: any "No" and any single number in the detail)."""
+    items = {i: f"{LABEL} NO. {i}:\nRequest {i}." for i in range(1, 31)}
+    for row in [
+        "- `Definitions` | INVENTED | the response cites Exhibit No. 4, which the record does not hold",
+        "- `objection paragraph` | DRIFTS | incorporates its response to No. 3 but misstates the date",
+        "- `Bates range` | INVENTED | documents Bates No. 12 through 15 are not in the file",
+        "- `No 3 witnesses named` | DRIFTS | x",
+        "- `there is no. 7 here` | DRIFTS | x",
+        "- `Policy No. 9` | INVENTED | x",
+        "- `Nos. 1 to 30` | COMPOUND | x",
+    ]:
+        assert repair_items._on(row, items) == [], row
+    assert repair_items._on("- `Response No. 5, 6 pages` | DRIFTS | x", items) == [5]
+    assert repair_items._on("- `Request No. 4` | DRIFTS | x", items) == [4]
+    assert repair_items._on("- claim | DRIFTS | contradicts RESPONSE NO. 9", items) == [9]
+    # a detail that names a second request, even loosely, decides nothing
+    assert repair_items._on("- claim | DRIFTS | quotes Request No. 12 inside response 14", items) == []
+
+
+def test_the_section_repair_gets_only_the_unfound_quotations_its_sections_hold():
+    """The review's optional item: a quotation the item repair handled is not
+    sent again with the sections left. FALSIFIER: the whole MECHANICAL block."""
+    audit = (
+        "# Audit\n\n## AUDIT: REQUESTS\n\n- row | DRIFTS | x\n\n## MECHANICAL: quotations\n"
+        "- the preamble says this exactly | INVENTED\n- request two quotes these words | INVENTED\n"
+    )
+    left = [("REQUESTS", "# REQUESTS\n\nIt reads: the preamble says this exactly, and more.", "- row | DRIFTS | x")]
+    out = repair_items.mechanical_for(audit, left)
+    assert "the preamble says this exactly" in out and "request two quotes" not in out
+    assert out.startswith("# Audit") and "## MECHANICAL: quotations" in out
+
+
+class _Dr:
+    served_requests: dict = {}
+    cls = "discovery_response"
+
+    class firm:
+        @staticmethod
+        def prompt(cls, what):
+            return "REPAIR-PROMPT"
+
+    def compose_system(self):
+        return "system"
+
+    def _call(self, stage, system, user, key):
+        class R:
+            text = f"{LABEL} NO. 2:\nRequest 2 fixed."
+
+        return R()
+
+
+def test_the_rows_left_go_to_the_whole_section_repair_as_the_section_reads_after_the_item_repair():
+    draft = _section() + "\n\n=== ATTORNEY NOTES ===\n\nnotes\n"
+    rows = "- `No. 2: x` | INVENTED | no source\n- `the definitions` | DRIFTS | off"
+    got, rest = repair_items.repair(_Dr(), draft, [("REQUESTS", _section(), rows)], "digest", 1)
+    assert got is not None and "Request 2 fixed." in got and "Request 3 as drafted." in got
+    assert rest == [("REQUESTS", rest[0][1], "- `the definitions` | DRIFTS | off")]
+    assert "Request 2 fixed." in rest[0][1]
+    only = repair_items.repair(_Dr(), draft, [("REQUESTS", _section(), "- `the definitions` | DRIFTS | off")], "", 1)
+    assert only[0] is None and only[1][0][2] == "- `the definitions` | DRIFTS | off"
 
 
 def test_a_missing_response_is_handed_over_with_its_served_text_and_inserted_in_order():
@@ -491,3 +581,83 @@ def test_a_number_no_repair_answers_holds_the_set_with_the_number_in_its_reason(
     assert v.outcome == "failed" and v.reason.startswith("audit_unrepaired: "), (v.stage, v.reason)
     assert "MISSING_ITEM at No. 2" in v.reason
     assert not [s for s in seat.sent if str(s["name"]).endswith(".docx")]
+
+
+def _form_body(nums, cat, answer=lambda n: "Responds.", colon=":", bold=False):
+    mark = "**" if bold else ""
+    return "\n\n".join(
+        f"{mark}FORM INTERROGATORY NO. {n}{colon}{mark}\n{cat.get(n).text}\n\n"
+        f"{mark}RESPONSE TO FORM INTERROGATORY NO. {n}{colon}{mark}\n{answer(n)}"
+        for n in nums
+    )
+
+
+def test_a_form_heading_without_its_colon_is_still_a_response():
+    """The real shape (2026-12-02): bold headings with no colon read as every
+    checked number unanswered. FALSIFIER: QC_OFF=formheads."""
+    from jobs.drafting.forms import catalog
+
+    cat = catalog.load(catalog.DISC_001, catalog.CURRENT)
+    nums = ["1.1", "2.1", "2.2"]
+    form = {"set_type": "form_interrogatories", "count": 3, "checked": nums}
+    for colon in ("", "."):
+        assert asked.gaps(_form_body(nums, cat, colon=colon, bold=True), form) == asked.Gaps((), ())
+    assert asked.gaps(_form_body(nums[:2], cat, colon=""), form) == asked.Gaps(("2.2",), ())
+
+
+def test_a_no_to_8_1_means_8_2_through_8_8_are_not_gaps_and_a_yes_means_they_are():
+    """The form's own instruction (8.1: if "no", do not answer 8.2 through
+    8.8), read from the catalogue. FALSIFIER: QC_OFF=skipno."""
+    from jobs.drafting.forms import catalog
+
+    cat = catalog.load(catalog.DISC_001, catalog.CURRENT)
+    run = [n for n in cat.numbers if n.startswith("8.")]
+    assert run[0] == "8.1" and len(run) == 8
+    form = {"set_type": "form_interrogatories", "count": 8, "checked": run}
+    no = _form_body(["8.1"], cat, answer=lambda n: "No.")
+    assert asked.gaps(no, form) == asked.Gaps((), ())
+    yes = _form_body(["8.1"], cat, answer=lambda n: "Yes. Responding party attributes a loss of income.")
+    assert asked.gaps(yes, form) == asked.Gaps(tuple(run[1:]), ())
+    nothing = _form_body(["8.1"], cat, answer=lambda n: "Not applicable at this time.")
+    assert asked.gaps(nothing, form) == asked.Gaps(tuple(run[1:]), ())  # only a "No" skips
+
+
+def test_a_no_that_goes_on_to_answer_the_run_skips_nothing():
+    """The review's inputs: a response that opens "No objection" and then says
+    yes, and a "No." that goes on to describe what 6.2 asks. FALSIFIER:
+    QC_OFF=firstword (the first build: the first word is "no")."""
+    from jobs.drafting.forms import catalog
+
+    cat = catalog.load(catalog.DISC_001, catalog.CURRENT)
+    form = {"set_type": "form_interrogatories", "count": 3, "checked": ["6.1", "6.2", "6.3"]}
+    for said in (
+        "No objection to this interrogatory. Yes, neck and back.",
+        "No. The injuries to the neck and back are described in 6.2.",
+    ):
+        assert asked.gaps(_form_body(["6.1"], cat, answer=lambda n, s=said: s), form) == asked.Gaps(("6.2", "6.3"), ())
+    assert asked.gaps(_form_body(["6.1"], cat, answer=lambda n: "NO"), form) == asked.Gaps((), ())
+
+
+def _review(text: str, checked: list[str]):
+    from jobs.drafting import review
+
+    paper = review.Paper(key="set-1", label="Form Interrogatories, Set One", text=text, paper="pleading")
+    unit = {"set_type": "form_interrogatories", "count": len(checked), "checked": checked}
+    return [f for f in review.response_findings([paper], {"set-1": unit}) if "response numbering" in str(f)]
+
+
+def test_the_review_delivers_a_correct_no_draft_and_holds_a_no_that_goes_on_to_say_yes():
+    """The Operator's own form review reads a form response as the hand-filing
+    check does (``asked.form_structure``): a plain "No" to 6.1 with 6.2 and
+    6.3 skipped, under bold headings with no colon, is not held; "No
+    objection ... Yes" without 6.2 and 6.3 still is. FALSIFIER: QC_OFF=review
+    (the review on ``forms.checks.structure`` alone)."""
+    from jobs.drafting.forms import catalog
+
+    cat = catalog.load(catalog.DISC_001, catalog.CURRENT)
+    checked = ["6.1", "6.2", "6.3"]
+    no = _form_body(["6.1"], cat, answer=lambda n: "No.", colon="", bold=True)
+    assert _review(no, checked) == []
+    yes = _form_body(["6.1"], cat, answer=lambda n: "No objection to this interrogatory. Yes, neck and back.")
+    held = _review(yes, checked)
+    assert any("6.2" in str(f) for f in held) and any("6.3" in str(f) for f in held)
