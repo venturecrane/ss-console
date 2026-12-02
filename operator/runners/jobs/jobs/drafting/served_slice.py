@@ -17,9 +17,24 @@ from .served import SET_TYPES
 #: "PARTY:", "PARTIES:", or both as one label, "PARTY/PARTIES:" (measured 2026-11-30: both
 #: of a real job's request-for-production sets print it so, and were never found).
 _PARTY = r"PART(?:Y|IES)(?:[ \t]*/[ \t]*PART(?:Y|IES))?"
-RESPONDING = re.compile(rf"(?im)^[ \t]*RESPONDING[ \t]+{_PARTY}[ \t]*:[ \t]*(.*)$")
-#: The asking party's line (measured 2026-11-20: half the real sets say REQUESTING).
-ASKING = re.compile(rf"(?im)^[ \t]*(?:PROPOUNDING|REQUESTING|DEMANDING)[ \t]+{_PARTY}[ \t]*:[ \t]*(.*)$")
+#: THE party-line vocabulary, one table: the word before PARTY on each side's
+#: line (measured 2026-11-20: half the real sets say REQUESTING). A first-page
+#: line shaped like a party line whose word is not here is held for SMD, never
+#: skipped (``served_holds.unread_paper``).
+PARTY_WORDS = {"asking": ("PROPOUNDING", "REQUESTING", "DEMANDING"), "responding": ("RESPONDING",)}
+
+
+def _party_line(side: str) -> re.Pattern[str]:
+    words = "|".join(PARTY_WORDS[side])
+    return re.compile(rf"(?im)^[ \t]*(?:{words})[ \t]+{_PARTY}[ \t]*:[ \t]*(.*)$")
+
+
+RESPONDING = _party_line("responding")
+ASKING = _party_line("asking")
+#: Any line shaped like a party line: one or two capitalised words, PARTY or PARTIES, a colon.
+PARTY_SHAPED = re.compile(
+    rf"(?m)^[ \t|]*([A-Z][A-Z'’&-]{{1,20}}(?:[ \t]+[A-Z][A-Z'’&-]{{1,20}})?)[ \t]+{_PARTY}[ \t]*:"
+)
 #: The closed title list, upper case as a caption prints it (never body prose).
 TITLES = {
     "form_interrogatories": r"FORM\s+INTERROGATOR(?:Y|IES)",
