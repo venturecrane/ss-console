@@ -29,6 +29,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 reg="${OPS_WORKSPACES_JSON:-$here/workspaces.json}"
+UP_ALERT_H="${OPS_UP_ALERT_HOURS:-24}"
 cmd="${1:-}"; shift || true
 
 die() { echo "$*" >&2; exit 2; }
@@ -67,7 +68,8 @@ fly_for() {
   if [ -n "${!tv:-}" ]; then FLY_API_TOKEN="${!tv}" fly "$@" </dev/null; else fly "$@" </dev/null; fi
 }
 
-# One line per Machine of <slug>: "<id> <state> <cpu_kind> <cpus> <memory_mb>",
+# One line per Machine of <slug>: "<id> <state> <cpu_kind> <cpus> <memory_mb>
+# <last start, epoch ms or 0>",
 # or the reason it could not be read and status 1.
 machines() {
   local slug="$1" app out
@@ -77,19 +79,31 @@ machines() {
     return 1
   fi
   printf '%s' "$out" | jq -r '.[] | [.id, (.state // "?"), (.config.guest.cpu_kind // "?"),
-      (.config.guest.cpus // "?" | tostring), (.config.guest.memory_mb // "?" | tostring)] | join(" ")' 2>/dev/null \
+      (.config.guest.cpus // "?" | tostring), (.config.guest.memory_mb // "?" | tostring),
+      ([.events[]? | select(.type == "start" and .status == "started") | .timestamp] | max // 0 | tostring)] | join(" ")' 2>/dev/null \
     || { echo "fly machine list -a $app did not print a Machine list"; return 1; }
 }
 
 # PASS/FAIL lines for one workspace; returns 1 on any FAIL.
 check_one() {
-  local slug="$1" w vm mem kind cpus app rows rc=0 id state gk gc gm
+  local slug="$1" w vm mem kind cpus app rows rc=0 id state gk gc gm started up_h
   if ! w=$(want "$slug" 2>&1); then echo "FAIL size $slug: $w"; return 1; fi
   read -r vm mem kind cpus <<<"$w"
   app=$(app_of "$slug")
   rows=$(machines "$slug") || { echo "FAIL size $app: $rows"; return 1; }
   [ -n "$rows" ] || { echo "FAIL size $app: no Machine"; return 1; }
-  while read -r id state gk gc gm; do
+  while read -r id state gk gc gm started; do
+    # Up too long: the idle stop is not stopping it. From 2026-10-22 to
+    # 2026-12-01 the A&P workspace never stopped (ops-idle-stop counted three
+    # idle processes as work) and November's bill showed it, not a check. The
+    # line carries the limit, not the hours, so it emails once, not hourly.
+    if [ "$state" = started ] && [ "${started:-0}" -gt 0 ] 2>/dev/null; then
+      up_h=$(( ( ${OPS_NOW_MS:-$(date +%s)000} - started ) / 3600000 ))
+      if [ "$up_h" -ge "$UP_ALERT_H" ]; then
+        echo "FAIL uptime $app $id: up more than ${UP_ALERT_H}h straight, so the idle stop is not stopping it; read ~/logs/idle-stop.log on the workspace for what it counts as busy"
+        rc=1
+      fi
+    fi
     if [ "$gk" = "$kind" ] && [ "$gc" = "$cpus" ] && [ "$gm" = "$mem" ]; then
       echo "PASS size $app $id ($state): $vm, $mem MB as authored"
     else
@@ -119,7 +133,7 @@ case "$cmd" in
     app=$(app_of "$slug")
     rows=$(machines "$slug") || { echo "FAIL size $app: $rows"; exit 1; }
     ids=(); states=()
-    while read -r id state gk gc gm; do
+    while read -r id state gk gc gm _; do
       [ -n "$id" ] || continue
       if [ "$gk" != "$kind" ] || [ "$gc" != "$cpus" ] || [ "$gm" != "$mem" ]; then ids+=("$id"); states+=("$state"); fi
     done <<<"$rows"

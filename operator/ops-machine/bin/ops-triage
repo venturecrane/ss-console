@@ -71,12 +71,12 @@ if [ -z "$size_fail" ]; then
   rm -f "$STATE/workspace-size-reported"
 elif [ "$size_fail" != "$(cat "$STATE/workspace-size-reported" 2>/dev/null)" ]; then
   size_mail="$STATE/workspace-size-email-$now.txt"
-  { echo "A client ops workspace is not at the size authored for it in operator/ops-machine/workspaces.json,"
+  { echo "A client ops workspace is not at the size authored for it in operator/ops-machine/workspaces.json, has been up too long for its idle stop to be working,"
     echo "or this Machine could not read it. A session fixes a wrong size with the command on its line"
     echo "(a restart of that workspace: check nobody is mid-work in it first)."
     echo; printf '%s\n' "$size_fail"; } > "$size_mail"
   n_size=$(printf '%s\n' "$size_fail" | grep -c '^FAIL')
-  if send_email "[SMD Ops] Workspace size: $n_size wrong or unread" "$size_mail"; then
+  if send_email "[SMD Ops] Workspace size or uptime: $n_size wrong or unread" "$size_mail"; then
     printf '%s' "$size_fail" > "$STATE/workspace-size-reported"
   else
     echo "workspace size email not sent; tried again next hour"

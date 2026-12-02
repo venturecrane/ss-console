@@ -47,12 +47,22 @@ interface Guest {
   cpu_kind: string
   cpus: number
   memory_mb: number
+  /** When the Machine last started, epoch ms (Fly's start event). */
+  started_ms?: number
 }
 
 const machine = (g: Guest) => ({
   id: g.id,
   state: g.state,
   config: { guest: { cpu_kind: g.cpu_kind, cpus: g.cpus, memory_mb: g.memory_mb } },
+  events:
+    g.started_ms === undefined
+      ? []
+      : [
+          { type: 'start', status: 'started', timestamp: g.started_ms },
+          { type: 'start', status: 'starting', timestamp: g.started_ms - 1000 },
+          { type: 'exit', status: 'stopped', timestamp: g.started_ms - 9_000_000 },
+        ],
 })
 
 const AUTHORED = {
@@ -182,6 +192,54 @@ describe('ops-workspace-size want', () => {
       })
       expect(out).toMatch(/^(shared-cpu|performance)-\d+x \d+ (shared|performance) \d+\n$/)
     }
+  })
+})
+
+describe('ops-workspace-size check, uptime', () => {
+  const NOW = 1_796_200_000_000
+  const H = 3_600_000
+  const at = { OPS_NOW_MS: String(NOW) }
+
+  it('fails a workspace up past the limit (24h by default): its idle stop is not working', () => {
+    // 2026-10-22 to 2026-12-01: the A&P workspace never stopped and the bill said so first.
+    const { run } = setup({ machines: [{ ...AT_SIZE, started_ms: NOW - 30 * H }] })
+    const r = run(SIZE, ['check'], at)
+    expect(r.rc).toBe(1)
+    expect(r.out).toContain('FAIL uptime ops-ashton-price m1: up more than 24h straight')
+  })
+
+  it('the line carries the limit, not the hours, so the hourly triage emails it once', () => {
+    const a = setup({ machines: [{ ...AT_SIZE, started_ms: NOW - 30 * H }] }).run(
+      SIZE,
+      ['check'],
+      at
+    )
+    const b = setup({ machines: [{ ...AT_SIZE, started_ms: NOW - 31 * H }] }).run(
+      SIZE,
+      ['check'],
+      at
+    )
+    expect(a.out).toBe(b.out)
+  })
+
+  it('passes a workspace up a few hours, and a stopped one however long ago it started', () => {
+    const up = setup({ machines: [{ ...AT_SIZE, started_ms: NOW - 3 * H }] }).run(
+      SIZE,
+      ['check'],
+      at
+    )
+    expect(up.rc).toBe(0)
+    expect(up.out).not.toContain('FAIL')
+    const stopped = setup({
+      machines: [{ ...AT_SIZE, state: 'stopped', started_ms: NOW - 300 * H }],
+    }).run(SIZE, ['check'], at)
+    expect(stopped.rc).toBe(0)
+  })
+
+  it('the limit is OPS_UP_ALERT_HOURS when set', () => {
+    const { run } = setup({ machines: [{ ...AT_SIZE, started_ms: NOW - 5 * H }] })
+    const r = run(SIZE, ['check'], { ...at, OPS_UP_ALERT_HOURS: '4' })
+    expect(r.out).toContain('FAIL uptime ops-ashton-price m1: up more than 4h straight')
   })
 })
 
