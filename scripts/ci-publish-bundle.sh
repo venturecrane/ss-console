@@ -19,7 +19,7 @@
 #   fleet/bundles/jobs/<version>.tar.zst   root: jobs/ and connectors/smokeball/
 #   fleet/bundles/jobs/<version>.json      {"name","version","sha256","size","layout",
 #                                           "ss_console_sha","ss_console_seq",
-#                                           "base_image_ref","python"}
+#                                           "base_image_ref","python","lane_fingerprints"}
 #   fleet/bundles/jobs/layout-<n>/latest.json
 #                                          {"version","manifest_key","manifest_sha256"}
 #
@@ -32,6 +32,14 @@
 # a seat whose pointer names another layout's bundle boots this one instead
 # (bundle_installer.decide), which is what lets an image and its bundle change
 # layout in one release.
+#
+# lane_fingerprints is {"<lane>": "<sha256>"} for each lane that runs a job
+# child (operator/bin/lib/lane_fingerprints.py): what in this tree shapes that
+# lane's saved stage outputs and resume path. The same map, byte for byte, is
+# jobs/lane-fingerprints.json in the tarball (/opt/jobs on a seat), so a seat
+# reads it from the mounted bundle (jobs.lane_fingerprint) and the release
+# controller from the manifest: a running job is paused and resumed on a new
+# bundle only while its own lane's fingerprint is unchanged.
 #
 # ss_console_seq is AFTER_SHA's commit number (`fleet commit-seq`, rev-list
 # --count, refused on a shallow clone). A seat has no git, so its self-test
@@ -76,6 +84,10 @@ assert_bundle_key() {
 SEQ="$(cd "$REPO_ROOT" && operator/bin/fleet commit-seq --sha "$AFTER")"
 [[ "$SEQ" =~ ^[1-9][0-9]*$ ]] || { echo "::error::fleet commit-seq answered ${SEQ}, not a commit number"; exit 1; }
 
+# ---------- each lane's fingerprint, from this merge's tree ----------
+mkdir -p "${work}/out"
+python3 "${REPO_ROOT}/operator/bin/lib/lane_fingerprints.py" --repo "$REPO_ROOT" --out "${work}/out/lane-fingerprints.json"
+
 # ---------- the image to build in ----------
 BASE_IMAGE="$(cd "$REPO_ROOT" && operator/bin/fleet bundle-base --sha "$AFTER")"
 [[ "$BASE_IMAGE" =~ ^registry\.fly\.io/hermes-fleet[:@] ]] \
@@ -90,7 +102,6 @@ docker pull --quiet --platform linux/amd64 "$BASE_IMAGE" >/dev/null
 # `uv pip install` may write build files beside its source. The runner's path is
 # the merge's own generated seat layout (operator/contracts/seat-layout.yaml),
 # read inside the build from the mounted tree: the base image may predate it.
-mkdir -p "${work}/out"
 docker run --rm --platform linux/amd64 --user 0 --entrypoint /bin/sh \
   -v "${REPO_ROOT}/operator:/src:ro" -v "${work}/out:/out" "$BASE_IMAGE" -c '
     set -eu
@@ -101,6 +112,8 @@ docker run --rm --platform linux/amd64 --user 0 --entrypoint /bin/sh \
     export SRC=/tmp/src
     sh /tmp/src/templates/jobs-runtime.sh connector smokeball
     PRICING_JSON=/src/adapter/cost_telemetry/anthropic_pricing.json sh /tmp/src/templates/jobs-runtime.sh jobs
+    cp /out/lane-fingerprints.json "$SMD_LAYOUT_JOBS_BUNDLE/lane-fingerprints.json"
+    chmod 0644 "$SMD_LAYOUT_JOBS_BUNDLE/lane-fingerprints.json"
     "$SMD_LAYOUT_JOBS_PYTHON" -c "import platform; print(platform.python_version())" > /out/python
     tar --numeric-owner -C /opt -cf /out/bundle.tar jobs connectors/smokeball
   '
@@ -121,15 +134,25 @@ for entry in "${guaranteed[@]}"; do
          grep -F "$(basename "${entry}")" "${work}/listing.txt" | head -5 || true
          exit 1; }
 done
+# The fingerprint file rides inside the bundle: the bytes the manifest carries.
+grep -qxF "jobs/lane-fingerprints.json" "${work}/listing.txt" \
+  || { echo "::error::the tarball holds no jobs/lane-fingerprints.json"; exit 1; }
+tar -xOf "${work}/out/bundle.tar" jobs/lane-fingerprints.json > "${work}/fingerprints-in-tarball.json"
+cmp -s "${work}/fingerprints-in-tarball.json" "${work}/out/lane-fingerprints.json" \
+  || { echo "::error::jobs/lane-fingerprints.json in the tarball is not the map this build computed"; exit 1; }
 zstd -q -19 -T0 "${work}/out/bundle.tar" -o "${work}/bundle.tar.zst"
 SHA256="$(sha256sum "${work}/bundle.tar.zst" | awk '{print $1}')"
 SIZE="$(wc -c < "${work}/bundle.tar.zst" | tr -d ' ')"
 
-python3 - "$NAME" "$VERSION" "$SHA256" "$SIZE" "$LAYOUT" "$AFTER" "$SEQ" "$BASE_IMAGE" "$PYTHON_VERSION" > "${work}/manifest.json" <<'PY'
+python3 - "$NAME" "$VERSION" "$SHA256" "$SIZE" "$LAYOUT" "$AFTER" "$SEQ" "$BASE_IMAGE" "$PYTHON_VERSION" \
+  "${work}/out/lane-fingerprints.json" > "${work}/manifest.json" <<'PY'
 import json, sys
-name, version, sha, size, layout, src, seq, base, python = sys.argv[1:]
+name, version, sha, size, layout, src, seq, base, python, prints = sys.argv[1:]
+with open(prints, encoding="utf-8") as fh:
+    lane_fingerprints = json.load(fh)
 print(json.dumps({"name": name, "version": version, "sha256": sha, "size": int(size), "layout": int(layout),
-                  "ss_console_sha": src, "ss_console_seq": int(seq), "base_image_ref": base, "python": python},
+                  "ss_console_sha": src, "ss_console_seq": int(seq), "base_image_ref": base, "python": python,
+                  "lane_fingerprints": lane_fingerprints},
                  indent=1, sort_keys=True))
 PY
 MANIFEST_SHA256="$(sha256sum "${work}/manifest.json" | awk '{print $1}')"

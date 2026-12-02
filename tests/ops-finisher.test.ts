@@ -690,7 +690,7 @@ describe('ops-finisher-tick', () => {
     /** The environment cron gives: HOME, PATH and the test seams, nothing else. */
     cleanEnv?: boolean
     /** `fly machine list` fails ("fail"), prints no JSON ("garbage") or an empty list ("empty"). */
-    list?: 'fail' | 'garbage' | 'empty'
+    list?: 'fail' | 'garbage' | 'empty' | 'moved'
     args?: string[]
   }
   function setup(opts: TickOpts) {
@@ -710,7 +710,10 @@ describe('ops-finisher-tick', () => {
           ? `echo "<html>bad gateway</html>"`
           : opts.list === 'empty'
             ? `echo "[]"`
-            : `if [ -f "$HOME/started" ]; then s=started; else s=stopped; fi
+            : opts.list === 'moved'
+              ? `if [ -f "$HOME/started" ]; then s=started; else s=stopped; fi
+    echo "[{\\"id\\":\\"old\\",\\"state\\":\\"stopped\\",\\"created_at\\":\\"2026-10-17T18:47:49Z\\"},{\\"id\\":\\"m2\\",\\"state\\":\\"$s\\",\\"created_at\\":\\"2026-12-02T14:39:26Z\\"}]"`
+              : `if [ -f "$HOME/started" ]; then s=started; else s=stopped; fi
     echo "[{\\"id\\":\\"m1\\",\\"state\\":\\"$s\\"}]"`
     writeFileSync(join(home, 'ws.json'), JSON.stringify(workspaces(['memo'])))
     writeFileSync(join(home, 'cands.txt'), opts.cands)
@@ -786,6 +789,18 @@ esac
     expect(t.log).not.toContain('cannot list Machines')
     expect(t.log).not.toContain('has no Machine')
     expect(t.read('fly.log')).toContain('machine start m1 -a ops-acme-law')
+    expect(t.log).toContain(`acme-law ${JOB_A} memo (unexpected): STARTED`)
+  })
+
+  it('wakes the newest Machine, not the first listed (the workspace moved Machines 2026-12-02)', () => {
+    // MUTATION: pick the first listed and it starts "old", which Fly cannot place.
+    const t = run({
+      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tunexpected\n`,
+      report: '',
+      list: 'moved',
+    })
+    expect(t.read('fly.log')).toContain('machine start m2 -a ops-acme-law')
+    expect(t.read('fly.log')).not.toContain('machine start old')
     expect(t.log).toContain(`acme-law ${JOB_A} memo (unexpected): STARTED`)
   })
 

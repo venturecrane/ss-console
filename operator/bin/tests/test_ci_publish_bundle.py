@@ -10,14 +10,18 @@ lacks any.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
+
+from bin.lib import job_lanes, lane_fingerprints
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "ci-publish-bundle.sh"
 
@@ -65,6 +69,8 @@ mkdir -p "$tree/jobs/.venv/bin" "$tree/connectors/smokeball/.venv/bin"
 for f in jobs/.venv/bin/jobs jobs/.venv/bin/python connectors/smokeball/.venv/bin/smokeball-mcp \\
          connectors/smokeball/.venv/bin/python; do echo x > "$tree/$f"; done
 echo 3.13.9 > "$out/python"
+cp "$out/lane-fingerprints.json" "$tree/jobs/lane-fingerprints.json"
+[ -z "$TAMPER_PRINTS" ] || echo '{}' > "$tree/jobs/lane-fingerprints.json"
 [ -z "$SKIP_ENTRY" ] || rm "$tree/$SKIP_ENTRY"
 tar -C "$tree" -cf "$out/bundle.tar" jobs connectors/smokeball
 """
@@ -108,6 +114,13 @@ def _publish(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[st
     fakes.mkdir()
     shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
     shutil.copy(SCRIPT.parents[1] / "operator" / "templates" / "jobs-bundle-paths.txt", repo / "operator" / "templates")
+    # What the fingerprint step reads, linked from the real tree (read only).
+    real = SCRIPT.parents[1]
+    (repo / "operator" / "bin" / "lib").mkdir()
+    shutil.copy(real / "operator/bin/lib/lane_fingerprints.py", repo / "operator/bin/lib")
+    (repo / "operator" / "templates" / "jobs-runtime.sh").symlink_to(real / "operator/templates/jobs-runtime.sh")
+    for part in ("runners", "connectors", "requirements", "contracts", "adapter"):
+        (repo / "operator" / part).symlink_to(real / "operator" / part)
     # The real home (r2, r2_uri), with only the credential derivation stubbed,
     # so the script's aws calls are the ones a CI run makes, without a network.
     (repo / "scripts" / "lib" / "r2-creds.sh").write_text(
@@ -180,4 +193,35 @@ def test_a_tarball_missing_a_guaranteed_entry_publishes_nothing(tmp_path: Path, 
     proc, prefix, events = _publish(tmp_path, SKIP_ENTRY=entry)
     assert proc.returncode != 0
     assert f"the tarball holds no {entry}" in proc.stdout + proc.stderr
+    assert events == [] and not list(prefix.glob("*.json"))
+
+
+def _tarball_member(prefix: Path, member: str) -> bytes:
+    (tarball,) = prefix.glob("*.tar.zst")
+    raw = subprocess.run(  # noqa: S603 - fixed argv, the tarball under test
+        ["zstd", "-dc", str(tarball)], capture_output=True, check=True
+    ).stdout
+    with tarfile.open(fileobj=io.BytesIO(raw)) as tf:
+        handle = tf.extractfile(member)
+        assert handle is not None, member
+        return handle.read()
+
+
+def test_the_manifest_and_the_bundle_carry_the_same_lane_fingerprints(tmp_path: Path) -> None:
+    """FALSIFIER: a seat reads the file, the release controller the manifest; if
+    they differ, the controller pauses a job the seat then refuses to resume."""
+    proc, prefix, _events = _publish(tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    (manifest_path,) = prefix.glob("*.json")
+    manifest = json.loads(manifest_path.read_bytes())
+    in_bundle = json.loads(_tarball_member(prefix, "jobs/lane-fingerprints.json"))
+    assert manifest["lane_fingerprints"] == in_bundle
+    assert set(in_bundle) == set(job_lanes.LANE_CHILD_PID)
+    assert in_bundle == lane_fingerprints.compute(SCRIPT.parents[1])[0]
+
+
+def test_a_bundle_whose_fingerprint_file_differs_publishes_nothing(tmp_path: Path) -> None:
+    proc, prefix, events = _publish(tmp_path, TAMPER_PRINTS="1")
+    assert proc.returncode != 0
+    assert "is not the map this build computed" in proc.stdout + proc.stderr
     assert events == [] and not list(prefix.glob("*.json"))
