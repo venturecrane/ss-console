@@ -131,21 +131,6 @@ def _section(doc: str) -> str | None:
     return best
 
 
-def _restated_off(doc: str, unit: Mapping[str, Any]) -> list[int]:
-    """The requests ``doc`` restates in words other than the served text."""
-    from . import repair_code
-
-    if not repair_code.applies(unit):
-        return []
-    want = repair_code._requests(unit)
-    out = []
-    for r in repair_code.scan(doc, str(unit["set_type"])):
-        n = r["n"]
-        if r["kind"] == "request" and n in want and " ".join(doc[r["start"] : r["end"]].split()) != want[n]:
-            out.append(n)
-    return sorted(set(out))
-
-
 def _named(audit_md: str) -> set[str]:
     """Each finding row already in ``audit_md``, as (verdict, request) text."""
     from . import compose
@@ -168,6 +153,8 @@ def rows(audit_md: str, doc: str, unit: Mapping[str, Any] | None) -> str:
     text (NOT_VERBATIM: code checks it, never only the model's audit, which
     may be shown the restatements as context only). No row a row already
     names; wrong content, so whatever is left after the repairs holds."""
+    from . import repair_code
+
     g = gaps(doc, unit) if unit else None
     head = _section(doc)
     if unit is None or head is None:
@@ -177,7 +164,7 @@ def rows(audit_md: str, doc: str, unit: Mapping[str, Any] | None) -> str:
     named = _named(audit_md)
     found = [(MISSING, x, f"no response to served No. {x}") for x in (g.missing if g else ())]
     found += [(UNASKED, x, f"a response to No. {x}, which the served set does not ask") for x in (g.unasked if g else ())]
-    found += [(NOT_VERBATIM, str(n), f"No. {n} is not restated as served") for n in _restated_off(doc, unit)]
+    found += [(NOT_VERBATIM, str(n), f"No. {n} is not restated as served") for n in repair_code.restated_off(doc, unit)]
     new = []
     for verdict, x, why in found:
         claim = f"{label} {x}"

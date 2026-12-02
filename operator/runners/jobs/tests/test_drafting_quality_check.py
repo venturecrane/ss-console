@@ -146,6 +146,18 @@ def test_a_quotation_inside_a_served_request_is_not_checked_against_our_record()
     assert audit_accept.unquote_served(doc, None) == doc
 
 
+def test_the_served_wording_quoted_as_testimony_is_still_checked_against_our_record():
+    """The review's input (2026-12-02): a response presents the served
+    request's quoted words as what a witness said. Only a WHOLE restated
+    request loses its marks. FALSIFIER: unquote any 20+ character span found
+    inside a served request (the first build)."""
+    served = {1: 'IDENTIFY each DOCUMENT that states "the floor was wet at the time of the INCIDENT" in full.'}
+    said = 'At deposition the manager testified "the floor was wet at the time of the INCIDENT" and left.'
+    assert audit_accept.unquote_served(said, served) == said
+    record = 'The incident report reads: "the floor was wet at the time of the INCIDENT".'
+    assert audit_accept.unquote_served(record, served) == record
+
+
 # ---- 2. a repair changes only the requests its findings sit on ------------------------------------
 
 
@@ -366,9 +378,63 @@ def test_a_missing_number_becomes_one_finding_row_under_the_responses_section():
     from jobs.drafting import converge
 
     doc = _doc({1: SERVED["requests"][1], 3: SERVED["requests"][3]})
-    out = asked.missing_rows(_audit("- claim | SUPPORTED | cite"), doc, SERVED)
+    out = asked.rows(_audit("- claim | SUPPORTED | cite"), doc, SERVED)
     assert converge.finding_ids(out) == {("RESPONSES", 2, "MISSING_ITEM")}
-    assert asked.missing_rows(out, doc, SERVED) == out  # one row per number, never two
+    assert asked.rows(out, doc, SERVED) == out  # one row per number, never two
+
+
+def test_a_response_to_an_unasked_number_is_a_finding_that_holds():
+    """The review's input: answered-but-unasked was reported and never acted
+    on. FALSIFIER: QC_OFF=unasked (gaps report no unasked number)."""
+    from jobs.drafting import converge
+
+    doc = _doc({**SERVED["requests"], 4: "An extra one."})
+    out = asked.rows(_audit("- claim | SUPPORTED | cite"), doc, SERVED)
+    assert converge.finding_ids(out) == {("RESPONSES", 4, "UNASKED")}
+    assert repair_budget.decide({"UNASKED"}) == "hold"
+
+
+def test_a_restatement_in_other_words_is_a_finding_by_code_whatever_the_audit_saw():
+    """The integration collision (2026-12-02): the model audit may read the
+    restatements as context only, so code flags one that is not the served
+    text. FALSIFIER: QC_OFF=restated."""
+    from jobs.drafting import converge
+
+    doc = _doc({1: SERVED["requests"][1], 2: "A reworded request two.", 3: SERVED["requests"][3]})
+    out = asked.rows(_audit("- claim | SUPPORTED | cite"), doc, SERVED)
+    assert converge.finding_ids(out) == {("RESPONSES", 2, "NOT_VERBATIM")}
+    flagged = _audit("- `SI 2: reworded` | NOT_VERBATIM | not the served words")
+    assert asked.rows(flagged, doc, SERVED) == flagged  # the audit's own row is not doubled
+
+
+def test_a_form_set_missing_a_checked_number_gets_a_finding_row():
+    """The review's input: the rows skipped form sets. FALSIFIER: the
+    ``_ROW_LABEL`` skip (no row for a form set)."""
+    from jobs.drafting.forms import catalog
+
+    cat = catalog.load(catalog.DISC_001, catalog.CURRENT)
+    nums = ["1.1", "2.1", "2.2"]
+    body = "# RESPONSES\n\n" + "\n\n".join(
+        f"FORM INTERROGATORY NO. {n}:\n{cat.get(n).text}\n\nRESPONSE TO FORM INTERROGATORY NO. {n}:\nResponds."
+        for n in nums[:2]
+    )
+    form = {"set_type": "form_interrogatories", "count": 3, "checked": nums}
+    out = asked.rows(_audit("- claim | SUPPORTED | cite"), body, form)
+    assert "`FORM 2.2` | MISSING_ITEM | no response to served No. 2.2" in out
+    assert asked.rows(out, body, form) == out
+
+
+def test_a_restatement_no_auditor_flags_still_holds_by_code(tmp_path, pricing):
+    """The collision repro: an auditor that never flags anything, a
+    restatement that reads like no served request. FALSIFIER: QC_OFF=restated
+    (the set delivers under the wrong question)."""
+    compose = _response_doc(LABEL, "SPECIAL INTERROGATORIES", 2).replace(
+        "Example request 1.", "A different question altogether."
+    )
+    client = _Flagging(compose, lambda body: False)
+    r, _seat, _ = _run(tmp_path, pricing, [_set(SPECIAL, 2, "operator")], None, [], client=client)
+    v = r.run()
+    assert v.outcome == "failed" and "NOT_VERBATIM at No. 1" in v.reason, (v.stage, v.reason)
 
 
 def _audit_clean(params) -> bool:
@@ -393,7 +459,7 @@ class _Fills(ResponsesClient):
 
 
 def test_a_response_missing_one_number_is_drafted_by_an_item_repair_and_delivers(tmp_path, pricing):
-    """FALSIFIER: without ``asked.missing_rows`` the audit is clean, the
+    """FALSIFIER: without ``asked.rows`` the audit is clean, the
     review holds the set on its numbering and nothing is filed."""
     client = _Fills(True)
     r, _seat, _ = _run(tmp_path, pricing, [_set(SPECIAL, 2, "operator")], None, [], client=client)
