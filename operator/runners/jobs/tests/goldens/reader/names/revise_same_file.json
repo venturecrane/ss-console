@@ -1,12 +1,12 @@
 {
   "cell": [
     {
-      "x.pdf": false,
+      "x.pdf": true,
       "x.pdf.pdf": true
     },
     {
       "x.pdf": true,
-      "x.pdf.pdf": false
+      "x.pdf.pdf": true
     },
     {
       "Clinic Note 01-20-26.docx": true,
@@ -20,8 +20,8 @@
     },
     {
       "Scan.PDF.PDF": true,
-      "x.pdf": false,
-      "x.pdf.pdf": false
+      "x.pdf": true,
+      "x.pdf.pdf": true
     }
   ],
   "env_stores": {

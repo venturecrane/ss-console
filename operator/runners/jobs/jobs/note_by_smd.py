@@ -68,7 +68,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import note_lane, seat_layout
+from . import hand_filing_gate, note_lane, seat_layout
 from .broker_client import BrokerClient, BrokerError
 from .daemon import CHILD_ENV_PASS, DEFAULT_RUN_DIR, RUN_DIR_ENV, SOCKET_ENV
 from . import seat_config
@@ -206,6 +206,19 @@ def recent(db_path: str, *, match: str = "", now: float | None = None) -> list[d
         received = datetime.fromtimestamp(float(at), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         out.append({"graph_message_id": gid, "received_at": received, "sender": sender, "subject": subject})
     return out
+
+
+def _needs_record(a: argparse.Namespace, audit_db: str | None, request_db: str | None) -> None:
+    """A note in the thread of a job SMD filed by hand waits for its record (``hand_filing_gate``)."""
+    if not a.graph_id:
+        return
+    job = hand_filing_gate.unrecorded(
+        request_db or os.environ.get(REQUEST_INDEX_ENV) or DEFAULT_REQUEST_INDEX,
+        audit_db or os.environ.get(AUDIT_DB_ENV) or DEFAULT_AUDIT_DB,
+        a.graph_id,
+    )
+    if job is not None:
+        raise Refused(hand_filing_gate.refusal(job))
 
 
 # -- the wake -----------------------------------------------------------------------
@@ -382,7 +395,9 @@ def run(
     clock: Callable[[], float] = time.time,
     audit_db: str | None = None,
     matter_client: Callable[[], Any] = _default_matter_client,
+    request_db: str | None = None,
 ) -> int:
+    _needs_record(a, audit_db, request_db)
     text = _text(a)
     base = _base(a, text, client, matter_client)
     if a.dry_run:

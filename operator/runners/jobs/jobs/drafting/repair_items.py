@@ -15,8 +15,13 @@ stays exactly as it was (the round then changed nothing, and ``converge``
 ends it as before). A served request a response skips (MISSING_ITEM) is handed
 over with its served text and inserted in number order.
 
-A section with a finding on its text outside any request (the definitions,
-the preamble) is repaired whole, as before.
+Scope is per row (2026-12-02, a real RFP set: 31 blocking rows, 0 repaired
+one at a time because 4 named no request and 19 named theirs as "No. 27" or
+"RESPONSE NO. 15", which the row reader did not read). A row names its
+request by a kind word, a "No.", a range or a list (``row_items``); the rows
+that do are repaired one request at a time, and only the rows that name no
+request of their section (the definitions, the preamble) send that section
+whole, after the item repair.
 """
 
 from __future__ import annotations
@@ -48,42 +53,141 @@ def _flat(s: str) -> str:
     return " ".join(s.split())
 
 
-def _lines_on(lines: str, items: dict[int, str]) -> dict[int, list[str]] | None:
-    """Each finding line of a section by the request it is on, or None when a
-    line names no request this section carries (a missing one aside)."""
-    on: dict[int, list[str]] = {}
-    for ln in lines.splitlines():
-        if not compose.FINDING.search(ln):
+#: "No." as audits print it: a capital N and its period ("No.", "NO.", "Nos.").
+#: Never the word "no", never "No" without its period ("No 3 witnesses").
+_NO = r"(?:No|NO|Nos|NOS)\."
+#: The kind words a request number may follow besides ``compose.row_item``'s,
+#: each only with its "No.": "Request No. 4", "Interrogatory No. 2",
+#: "RESPONSE NO. 15", "Response to Request No. 3". Anything else before a
+#: "No." (an exhibit, a Bates page, a policy, a claim, a case) names no request.
+_KIND = (
+    r"(?i:responses?\s+to\s+(?:special\s+)?(?:interrogator(?:y|ies)|requests?(?:\s+for\s+\w+)?)"
+    r"|responses?|requests?|interrogator(?:y|ies))"
+)
+#: A request named in a claim: after a kind word, or a bare "No." the claim opens with.
+_START = re.compile(rf"\b{_KIND}\s+{_NO}\s*(\d+)\b|^[\s`*_-]*{_NO}\s*(\d+)\b")
+#: A further number in a list ("Nos. 3, 4 and 5"): one followed by a word
+#: ends the list ("Response No. 5, 6 pages").
+_MORE = re.compile(rf"\s*(?:,|&|(?i:\band\b))\s*(?:{_NO}\s*)?(\d+)(?=\s*(?:$|[^\sA-Za-z]|(?i:and|to|through|thru)\b))")
+_RANGE = re.compile(rf"\s*(?:-|\u2013|(?i:\bto\b|\bthrough\b|\bthru\b))\s*(?:{_NO}\s*)?(\d+)\b")
+#: Any number after a kind word, with or without its "No." (the detail fallback's ambiguity test).
+_LOOSE = re.compile(r"(?i)\b(?:requests?|responses?|interrogator(?:y|ies)|RFP|RFA|SI)\s+(?:nos?\.?\s*)?(\d+)\b")
+#: A range wider than this is not one request's finding: the row repairs its section whole.
+RANGE_MAX = 12
+
+
+def _numbers(text: str, opening: bool = True) -> list[int]:
+    """The requests ``text`` names after a kind word (or, with ``opening``, a
+    "No." it opens with), with every list item and range after it ("Nos.
+    19-22 and 23-25", "Nos. 3-5, 9 and 12-14" take the union); [] when they
+    come to more than ``RANGE_MAX`` requests or a range runs backwards."""
+    out: set[int] = set()
+    for m in _START.finditer(text):
+        if m.group(2) and not opening:
             continue
-        n = compose.row_item(ln)
-        if n is None:
-            m = compose.FINDING.search(ln)
-            q = quote_tail.anchor(_flat(ln[m.end() :])) if m else ""
-            hits = [k for k, t in items.items() if q and q in _flat(t)]
-            n = hits[0] if len(hits) == 1 else None
-        if n is None:
-            return None
-        if n not in items and compose.row_verdict(ln) != MISSING:
-            return None
-        on.setdefault(n, []).append(ln.strip())
-    return on or None
+        last, at = int(m.group(1) or m.group(2)), m.end()
+        out.add(last)
+        while True:
+            r = _RANGE.match(text, at)
+            if r:
+                end = int(r.group(1))
+                if not last <= end <= last + RANGE_MAX:
+                    return []
+                out |= set(range(last, end + 1))
+                at = r.end()
+            x = _MORE.match(text, at)
+            if x is None:
+                break
+            last, at = int(x.group(1)), x.end()
+            out.add(last)
+    return sorted(out) if len(out) <= RANGE_MAX else []
+
+
+#: A quotation in a finding row: straight or curly marks, at least 12 characters inside.
+_QUOTED = re.compile(r'["\u201c\u201d]([^"\u201c\u201d|]{12,600})["\u201c\u201d]')
+_DASHES = str.maketrans({"\u2013": "-", "\u2014": "-", "\u2018": "'", "\u2019": "'"})
+
+
+def _plain(text: str) -> str:
+    """Text as a quotation is matched: quote marks and dashes made plain,
+    case and whitespace folded."""
+    return " ".join(text.translate(_DASHES).replace("\u201c", '"').replace("\u201d", '"').lower().split())
+
+
+def _quoted_in(ln: str, items: dict[int, str]) -> list[int]:
+    """The one request whose text holds the row's quotation (any quoted span
+    in the row, or a MECHANICAL line's leading quote); [] for none or several."""
+    spans = [_plain(q) for q in _QUOTED.findall(ln)]
+    spans += [_plain(quote_tail.anchor(_flat(_parts(ln)[1])))]
+    plain = {k: _plain(t) for k, t in items.items()}
+    # every span found anywhere must sit under the same one request: spans
+    # under two requests decide nothing (the finding may be about either)
+    hits = {k for q in spans if len(q) >= 12 for k, t in plain.items() if q in t}
+    return sorted(hits) if len(hits) == 1 else []
+
+
+def _parts(line: str) -> tuple[str, str]:
+    m = compose.FINDING.search(line)
+    return (line[: m.start()], line[m.end() :]) if m else (line, "")
+
+
+def row_items(line: str) -> list[int]:
+    """The requests a finding row's claim names: a kind word
+    (``compose.row_item``, or one with its "No."), a "No." the claim opens
+    with, a list or a range; [] for none."""
+    n = compose.row_item(line)
+    return [n] if n is not None else _numbers(_parts(line)[0])
+
+
+def _on(ln: str, items: dict[int, str]) -> list[int]:
+    """The requests of this section a finding row sits on ([] for none): its
+    claim's; else the one request holding its quotation; else the one request
+    its detail names after a kind word."""
+    ns = row_items(ln)
+    detail = _parts(ln)[1]
+    if not ns:
+        ns = _quoted_in(ln, items)
+    if not ns:
+        once = _numbers(detail, opening=False)
+        # any other request the detail names, even loosely ("inside response 14"), makes it undecided
+        loose = {int(x) for x in _LOOSE.findall(detail)}
+        ns = once if len(once) == 1 and loose <= set(once) else []
+    missing = compose.row_verdict(ln) == MISSING
+    return ns if ns and all(n in items or missing for n in ns) else []
+
+
+def split(flagged: list[tuple[str, str, str]]) -> tuple[dict[str, dict[int, list[str]]], list[tuple[str, str, str]]]:
+    """Each flagged section's finding rows by the request they sit on (the item
+    repair's), and the rows that sit on no request of their section, by
+    section (repaired whole). A request number flagged in two sections goes
+    whole in the later one (the reply is merged by number)."""
+    by: dict[str, dict[int, list[str]]] = {}
+    rest: list[tuple[str, str, str]] = []
+    seen: set[int] = set()
+    for head, body, lines in flagged:
+        items = compose.split_items(body)[1]
+        on: dict[int, list[str]] = {}
+        left: list[str] = []
+        for ln in lines.splitlines():
+            if not compose.FINDING.search(ln):
+                continue
+            ns = _on(ln, items) if items else []
+            if not ns or seen & set(ns):
+                left.append(ln.strip())
+                continue
+            for n in ns:
+                on.setdefault(n, []).append(ln.strip())
+        seen |= set(on)
+        if on:
+            by[head] = on
+        if left:
+            rest.append((head, body, "\n".join(left)))
+    return by, rest
 
 
 def scope(flagged: list[tuple[str, str, str]]) -> dict[str, dict[int, list[str]]] | None:
-    """For each flagged section, its findings by request; None unless every
-    flagged section is a requests section whose findings all sit on requests,
-    and no request number is flagged in two sections (the reply is merged by
-    number)."""
-    out: dict[str, dict[int, list[str]]] = {}
-    seen: set[int] = set()
-    for head, body, lines in flagged:
-        _pre, items = compose.split_items(body)
-        on = _lines_on(lines, items) if items else None
-        if on is None or seen & set(on):
-            return None
-        seen |= set(on)
-        out[head] = on
-    return out
+    """The finding rows that sit on requests, by section and request; None when none do."""
+    return split(flagged)[0] or None
 
 
 def prompt(
@@ -94,7 +198,7 @@ def prompt(
     parts = []
     for head, body, _lines in flagged:
         items = compose.split_items(body)[1]
-        for n, lines in by[head].items():
+        for n, lines in by.get(head, {}).items():
             if n in items:
                 text = items[n]
                 # A restatement with a word off: the model gets the served words to
@@ -158,21 +262,40 @@ def merge(draft: str, by: dict[str, dict[int, list[str]]], got: dict[int, str]) 
     return "\n".join(out) + (sep + tail if sep else "")
 
 
-def repair(dr: Drafter, draft: str, flagged: list[tuple[str, str, str]], digest_part: str, version: int) -> str | None:
-    """The item repair of ``draft`` (``draft-v<version>``), or None when its
-    findings do not all sit on requests (the caller repairs whole sections)."""
-    by = scope(flagged)
-    if by is None:
-        return None
+def repair(
+    dr: Drafter, draft: str, flagged: list[tuple[str, str, str]], digest_part: str, version: int
+) -> tuple[str | None, list[tuple[str, str, str]]]:
+    """The item repair of ``draft`` (``draft-v<version>``) for the rows that
+    sit on requests, and what is left for the whole-section repair (each
+    section as it reads after the item repair); (None, ``flagged``) when no
+    row sits on a request."""
+    by, rest = split(flagged)
     served: Mapping[int, str] = getattr(dr, "served_requests", None) or {}
-    user = prompt(flagged, by, served)
+    user = prompt(flagged, by, served) if by else None
     if user is None:
-        return None
+        return None, flagged
     user += f"\n\n---\n\n## THE RECORD DIGEST (the documents the findings cite)\n\n{digest_part}"
     system = dr.compose_system() + "\n\n---\n\n" + dr.firm.prompt(dr.cls, "repair")
     r: Any = dr._call("repair", system, user, f"irepair-{version}-{sha(user)[:8]}")
     got = {n: t for n, t in returned(r.text).items() if any(n in on for on in by.values())}
-    return merge(draft, by, got)
+    merged = merge(draft, by, got)
+    now = dict(d.sections(merged.partition(NOTES)[0]))
+    return merged, [(h, now.get(h, b), rows) for h, b, rows in rest]
+
+
+def mechanical_for(audit: str, flagged: list[tuple[str, str, str]]) -> str:
+    """``audit`` with its MECHANICAL block cut to the unfound quotations that
+    sit in ``flagged``'s sections (the rest went to the item repair)."""
+    m = re.search(r"## MECHANICAL:.*?(?=\n## |\Z)", audit, flags=re.S)
+    if not m:
+        return audit
+    flat = " ".join(_flat(b) for _h, b, _a in flagged)
+    keep = [
+        ln
+        for ln in m.group(0).splitlines()
+        if not ln.startswith("- ") or (quote_tail.anchor(ln[2:].strip()) or "\0") in flat
+    ]
+    return audit[: m.start()] + "\n".join(keep) + audit[m.end() :]
 
 
 def served_requests(served: Mapping[str, Any] | None) -> dict[int, str]:
@@ -186,4 +309,4 @@ def served_requests(served: Mapping[str, Any] | None) -> dict[int, str]:
     return out
 
 
-__all__ = ["merge", "prompt", "repair", "returned", "scope", "served_requests"]
+__all__ = ["mechanical_for", "merge", "prompt", "repair", "returned", "row_items", "scope", "served_requests", "split"]

@@ -80,7 +80,7 @@ import sqlite3
 from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
-from . import drafting_attachments, drafting_new_ask, drafting_progress
+from . import drafting_attachments, drafting_new_ask, drafting_progress, drafting_waiting
 from .cycle_window import cycle_window
 from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord, require_cents
 
@@ -349,6 +349,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
             conn.execute(ADD_REVISE_SQL)
         drafting_progress.ensure(conn)  # the progress note's columns (2026-11-24)
         drafting_new_ask.ensure(conn)  # the request's words, to tell a new ask from a change
+        drafting_waiting.ensure(conn)  # a change kept waiting for a draft still running (2026-12-02)
 
     # -- the cycle's count -------------------------------------------------
     def allowance(
@@ -503,7 +504,9 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         # A revision of filed documents is not a second draft: a fresh draft of
         # the same class running on the matter does not hold it back (the
         # attorney's change to the delivered sets would otherwise land only in
-        # the running draft, 2026-11-24). Only another revision in flight does.
+        # the running draft, 2026-11-24). Only another revision in flight does,
+        # and then the change is not refused: the broker keeps it waiting for
+        # that revision and runs it when it ends (``drafting_waiting``).
         twin = conn.execute(
             "SELECT id FROM drafting_jobs WHERE matter_id=? AND document_class=? "
             "AND state NOT IN ('delivered','failed','held') AND (? = 0 OR revise_of IS NOT NULL) "

@@ -61,6 +61,12 @@ claimed; another live job for the same request email and class (the ledger's
 unique index would refuse the move part way); a job dir with no envelope; a
 record missing its folder or any file's id, name, size or sha256. The live run
 must repeat the dry run's digest.
+
+THE ANSWERS MATCH THE SERVED SET (2026-12-02). Every record is checked
+against the job's served sets before anything is written, and what was not
+checked is stored and printed: ``filed_answers.py``. A stopped job that gets
+no hand filing at all is recorded so with ``--no-hand-filing <reason>``:
+``no_hand_filing.py``.
 """
 
 from __future__ import annotations
@@ -75,6 +81,8 @@ from .. import budget, daemon as daemon_mod, drafting_lane, hand_delivery, hand_
 from ..broker_client import BrokerError
 from ..hand_delivery import Refused
 from ..proof import watch
+from . import no_hand_filing
+from .filed_answers import NO_FILING_REASONS, _Answers, check_answers
 
 REPLY_KIND = "drafting_job"
 #: The ledger state a hand delivery is recorded from: a job that failed, or one
@@ -157,6 +165,7 @@ def plan(
     quiet: bool = False,
     seat_factory: Any = None,
     now: Any = None,
+    unchecked_reason: str | None = None,
 ) -> dict[str, Any]:
     """Every check, and what would be written. Raises Refused. No wake unless
     ``notify``; ``quiet`` is the old flag and changes nothing."""
@@ -164,6 +173,8 @@ def plan(
     facts = parse_record(rec)
     files = [{"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in facts["files"]]
     row = _recordable_row(d, job_id, facts, files)
+    answers = check_answers(d.job_dir(job_id), rec, unchecked_reason=unchecked_reason)
+    stored = {k: v for k, v in answers.items() if k != "why"}  # codes and SMD's reason; the lines are printed only
     cents = spend.recorded_cents(d.job_dir(job_id), d.LANE, int(row.get("cents") or 0))
     records: list[tuple[str, dict[str, Any]]] = []
     if row.get("state") == "failed":
@@ -172,7 +183,7 @@ def plan(
         delivered = {
             "cents": cents,
             "folder_id": facts["folder_id"],
-            "delivery": {"files": files, "cents": cents},
+            "delivery": {"files": files, "cents": cents, "answers": stored},
             **run_record.fields_for(d, "hand_delivery", by="smd", with_release=True),
         }
         records.append(("delivered", delivered))
@@ -196,6 +207,7 @@ def plan(
     return {
         "job_id": job_id,
         "from_state": row.get("state"),
+        "answers": answers,  # whether the served-set answer check covered every draft, and why not
         **email,
         "proof_first": True,
         "records": records,
@@ -249,6 +261,20 @@ apply = hand_delivery.apply
 from .served_deliver import apply_set, apply_told, plan_set, plan_told  # noqa: E402 - served_deliver imports names defined above, so it loads after them
 
 
+def _run_none(d: Any, a: Any) -> int:
+    """``--no-hand-filing``: one audit row, after a confirmed dry run."""
+    return hand_delivery.run_cli(
+        d,
+        lambda lane: no_hand_filing.plan(lane, a.job_id, a.no_hand_filing),
+        dry_run=a.dry_run,
+        confirm=a.confirm,
+        use_digest=True,
+        partial=(BrokerError,),
+        done=f"recorded {a.job_id}: no hand filing ({a.no_hand_filing}); a note in its thread now goes on",
+        applier=no_hand_filing.apply,
+    )
+
+
 def _run_set(d: Any, a: Any) -> int:
     """``--set``: the dry run and the confirmed live run, as for a whole job;
     with ``--told``, the attorney was told and the set is marked so."""
@@ -263,20 +289,32 @@ def _run_set(d: Any, a: Any) -> int:
             done=f"marked {a.set_label} told on {a.job_id}",
             applier=apply_told,
         )
-    return hand_delivery.run_cli(
-        d,
-        lambda lane: plan_set(lane, a.job_id, hand_delivery.read_record(a.record), a.set_label, quiet=a.quiet),
-        dry_run=a.dry_run,
-        confirm=a.confirm,
-        use_digest=True,
-        partial=(BrokerError,),
-        done=f"recorded {a.set_label} on {a.job_id}; "
-        + (
-            "no reply (--quiet)"
-            if a.quiet
-            else "now send the reply line above to the attorney as an SMD note, then run this again with --told"
-        ),
-        applier=apply_set,
+    seen = _Answers()
+    return seen.say(
+        hand_delivery.run_cli(
+            d,
+            lambda lane: seen.keep(
+                plan_set(
+                    lane,
+                    a.job_id,
+                    hand_delivery.read_record(a.record),
+                    a.set_label,
+                    quiet=a.quiet,
+                    unchecked_reason=a.unchecked_reason,
+                )
+            ),
+            dry_run=a.dry_run,
+            confirm=a.confirm,
+            use_digest=True,
+            partial=(BrokerError,),
+            done=f"recorded {a.set_label} on {a.job_id}; "
+            + (
+                "no reply (--quiet)"
+                if a.quiet
+                else "now send the reply line above to the attorney as an SMD note, then run this again with --told"
+            ),
+            applier=apply_set,
+        )
     )
 
 
@@ -295,8 +333,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--confirm", default=None, help="the digest the dry run printed")
     ap.add_argument("--set", dest="set_label", default=None, help="a served set SMD owed on a delivered response job")
     ap.add_argument("--told", action="store_true", help="with --set: the attorney was told the set is filed")
+    ap.add_argument(
+        "--unchecked-reason",
+        default=None,
+        help="file a form interrogatory set whose checked boxes are not on record; says what was checked by "
+        "hand, and the record keeps it",
+    )
+    ap.add_argument(
+        "--no-hand-filing",
+        choices=NO_FILING_REASONS,
+        default=None,
+        help="record that this stopped job gets no hand filing, and why (no record file)",
+    )
     a = ap.parse_args(argv)
-    if not a.record and not (a.set_label and a.told):
+    if a.no_hand_filing and (a.record or a.set_label or a.notify):
+        ap.error("--no-hand-filing takes the job id only")
+    if not a.record and not (a.set_label and a.told) and not a.no_hand_filing:
         ap.error("the record is required (only --set ... --told takes none)")
     if a.notify and (a.quiet or a.set_label):
         ap.error("--notify is for a whole job's record, and never with --quiet")
@@ -304,6 +356,8 @@ def main(argv: list[str] | None = None) -> int:
     for k, v in hand_delivery.daemon_env([n for n in names if not os.environ.get(n)]).items():
         os.environ[k] = v
     d = drafting_lane.build_lane(daemon_mod.build())
+    if a.no_hand_filing:
+        return _run_none(d, a)
     if a.set_label:
         return _run_set(d, a)
     after = (
@@ -311,14 +365,25 @@ def main(argv: list[str] | None = None) -> int:
         if a.notify
         else "no wake and no email (tell the attorney by hand, or record with --notify)"
     )
-    return hand_delivery.run_cli(
-        d,
-        lambda lane: plan(lane, a.job_id, hand_delivery.read_record(a.record), notify=a.notify),
-        dry_run=a.dry_run,
-        confirm=a.confirm,
-        use_digest=True,
-        partial=(BrokerError,),
-        done=f"recorded {a.job_id} delivered; {after}",
+    seen = _Answers()
+    return seen.say(
+        hand_delivery.run_cli(
+            d,
+            lambda lane: seen.keep(
+                plan(
+                    lane,
+                    a.job_id,
+                    hand_delivery.read_record(a.record),
+                    notify=a.notify,
+                    unchecked_reason=a.unchecked_reason,
+                )
+            ),
+            dry_run=a.dry_run,
+            confirm=a.confirm,
+            use_digest=True,
+            partial=(BrokerError,),
+            done=f"recorded {a.job_id} delivered; {after}",
+        )
     )
 
 

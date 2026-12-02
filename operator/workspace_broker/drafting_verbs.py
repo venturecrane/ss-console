@@ -59,7 +59,7 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
-from . import page_store_meta, smd_owed
+from . import drafting_waiting, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -156,8 +156,11 @@ def enabled_classes_of(settings: dict[str, Any] | None) -> frozenset[str]:
 
 
 #: A change email that met a revision of the same filed documents still running
-#: (2026-11-26): that run reads only its own email, so this one is SMD's to make
-#: after it, owed, never "underway" (nothing would carry it in).
+#: (2026-11-26): owed to SMD. Since 2026-12-02 the broker no longer answers it:
+#: the change waits for that revision and runs after it (``drafting_waiting``).
+#: A change a running job could not take and that could not wait for it: SMD's.
+ADDITION_LEFT = "addition_not_kept"
+#: Kept so an owed item recorded under it still reads, and the overlay's list.
 REVISION_UNDERWAY = "revision_underway"
 #: The same email's revision failed after filing some new versions: SMD resumes
 #: it; a fresh job would make the same edits twice.
@@ -196,23 +199,6 @@ REFUSAL_HAND_CODES = frozenset({FILED_BY_SMD, SEVERAL_DRAFTS, REVISION_UNDERWAY,
 #: The same request email already queued a job: not a refusal of the request.
 REFUSAL_DUPLICATE_CODE = "already_queued"
 REFUSAL_CODES = REFUSAL_FIRM_CODES | REFUSAL_OUR_CODES | {REFUSAL_DUPLICATE_CODE}
-
-
-def _queued_facts(db: Any, job_id: str) -> dict[str, str]:
-    """The job an email already queued, as the overlay words its reply from:
-    its matter, where it stands, and whether it revises a filed draft (review
-    2026-11-19: the sentence must be true for that job). Never its id."""
-    queued = db.read(job_id) or {}
-    conn = db._connect()
-    try:
-        row = conn.execute("SELECT revise_of FROM drafting_jobs WHERE id = ?", (job_id,)).fetchone()
-    finally:
-        conn.close()
-    return {
-        "queued_matter_number": str(queued.get("matter_number") or ""),
-        "queued_state": str(queued.get("state") or ""),
-        "queued_mode": "revise" if row and row[0] else "draft",
-    }
 
 
 class DraftingVerbs:
@@ -300,8 +286,10 @@ class DraftingVerbs:
             return self._resume(request)
         if action == "drafting_job_add_to_request":
             return drafting_additions.add_to_request(
-                self._db, self._audit, request, wait=self.add_wait_seconds, now=_iso_utc, owe=self._owe_addition
-            )
+                self._db, self._audit, request, wait=self.add_wait_seconds, now=_iso_utc, owe=self._owe_addition,
+                owe_left=lambda env: smd_owed.owe_drafting(self._db._db_path, self._audit_append, env, ADDITION_LEFT),
+                keep=functools.partial(drafting_waiting.keep, self),
+            )  # fmt: skip
         raise ValueError(f"unsupported drafting action: {action}")
 
     # -- allowance ------------------------------------------------------------
@@ -464,6 +452,7 @@ class DraftingVerbs:
         revise = self._route(envelope, revise_of, peer_uid)
         if isinstance(revise, RouteRefused):
             return refused(str(revise), revise.code, **(also if revise.code in REFUSAL_HAND_CODES else {}))
+        asked = envelope  # as he sent it: a change kept waiting is carried again when it runs
         if revise is not None:
             envelope = drafting_additions.with_carried_words(envelope, self._db.read(revise["prior_job_id"]))
         # A revision is the delivered draft finished as asked: no draft is
@@ -479,27 +468,26 @@ class DraftingVerbs:
                 envelope, allowance=state["allowance"], anchor_day=anchor, effective_from=effective_from, revise=revise
             )
         except SubmitRefused as exc:
-            return self._ledger_refused(refused, exc, revising=revise is not None)
+            return self._ledger_refused(refused, exc, asked if revise is not None else None)
         # A job for the same email and class answers an owed item recorded for it.
         smd_owed.close_for_job(self._db._db_path, envelope["request_ref"], klass, envelope["matter"]["number"], job_id)
         out = self._accepted(job_id, envelope, state["remaining"], revise)
         return {**out, **also} if revise is not None else out
 
     def _ledger_refused(
-        self, refused: Callable[..., dict[str, Any]], exc: SubmitRefused, *, revising: bool = False
+        self, refused: Callable[..., dict[str, Any]], exc: SubmitRefused, revision: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """The ledger's own refusal, decided in its write transaction."""
+        """The ledger's own refusal, decided in its write transaction.
+        ``revision``: the change email as he sent it, when it was routed as one."""
+        if exc.underway and revision is not None:
+            # Another revision of the same filed documents is running: this
+            # change waits for it and runs on what it files (``drafting_waiting``).
+            return drafting_waiting.accepted(
+                drafting_waiting.keep(self, revision, str(exc.job_id)), revision, exc.job_id
+            )
         extra: dict[str, Any] = {"job_id": exc.job_id} if exc.job_id else {}
         if exc.partly_filed:
             return refused(f"{exc}; nothing new was queued", PARTLY_FILED)
-        if exc.underway and revising:
-            # The twin is a revision (the ledger holds a revision back only for
-            # another revision): this change is SMD's to make after it, owed.
-            return refused(
-                f"a revision of the same filed documents is still running as job {exc.job_id}, so SMD makes this "
-                "email's change after it; nothing new was queued",
-                REVISION_UNDERWAY,
-            )
         if exc.underway:
             code = "underway"
             extra["underway"] = True
@@ -508,7 +496,7 @@ class DraftingVerbs:
             # The matter that email's draft is queued on: the same matter is
             # the same request, another is a second request one email cannot
             # start (the overlay says which; the ledger's rule is unchanged).
-            extra.update(_queued_facts(self._db, exc.job_id))
+            extra.update(drafting_waiting.queued_facts(self._db, exc.job_id))
         else:
             code = "allowance_spent"  # the ledger's own re-check
         return refused(f"{exc}; nothing new was queued", code, **extra)
@@ -566,6 +554,7 @@ class DraftingVerbs:
         by = drafting_finish.take_finished_by(state, fields)  # audit-only (drafting_finish.py)
         row = self._db.record(job_id, state, dict(fields))
         if row.get("prev_state") == state:
+            drafting_waiting.run_after(self, row)  # a retried record finishes a release a raise cut short
             return {"ok": True, "job": DraftingLedger.project(row)}
         meta: dict[str, Any] = {
             "job_id": job_id,
@@ -590,6 +579,7 @@ class DraftingVerbs:
                 if isinstance(delivery.get(key), list):
                     meta[f"{key}_count"] = len(delivery[key])
         self._audit(AUDIT_TYPES[state], page_store_meta.add({**meta, **by}, store), row["matter_id"])
+        drafting_waiting.run_after(self, row)
         return {"ok": True, "job": DraftingLedger.project(row)}
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -629,6 +619,7 @@ class DraftingVerbs:
             encoding="utf-8",
         )
         self._audit(RESUME_AUDIT_TYPE, {"job_id": job_id, "reason": reason[:500], **held}, row["matter_id"])
+        drafting_waiting.resumed(self._db, job_id)  # its waiting changes run again when it delivers
         return {"ok": True, "job_id": job_id, "queued": True}
 
 
