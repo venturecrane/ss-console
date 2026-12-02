@@ -53,7 +53,19 @@ refused naming it (end it with ``rule_close`` first).
 
 THE AUDIT ROW, ``RULE_RECORDED_BY_SMD``: ids and digests only (proposal, run,
 recorder, who stated it, the email's ids, the rule's digest, the subject,
-``has_reason``). Never the rule or the reason.
+``has_reason``). Never the rule or the reason. The one sentence of SMD's own it
+may carry is ``stands_alone_reason``: why a rule opening "this"/"that"/"it"...
+reads by itself, which the hand tool requires for such a rule (2026-12-02).
+
+THE CEILING (2026-12-02). A property past the applier's ``MAX_ADJUSTMENTS``
+refuses the whole spec document, which would stop every rule on the seat
+applying. The dry run and the live record count the property's rules as they
+would stand after this one (an installed duplicate folds and adds none) and
+refuse before writing anything when that passes the ceiling (``_ceiling``).
+
+WHAT IT CLOSES. A rule observed installed (its run's result, or the store
+carrying it, ``rule_owed_close``) closes the one ``rule_stated`` item of its
+email and any ``rule_install_failed`` item naming it.
 """
 
 from __future__ import annotations
@@ -66,7 +78,7 @@ import sqlite3
 import time
 from typing import Any
 
-from . import msgraph_lookup, own_rule_verbs
+from . import msgraph_lookup, own_rule_verbs, rule_owed_close, rule_store_read
 from .mailbox_keeper_classify import _QUOTE_START
 from .broker_context import BrokerContext
 from .establishment_validation import (
@@ -258,6 +270,7 @@ def preview(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
         "text": text,
         "email": email,
         "digest": digest,
+        "stands_alone": normalize_outcome_reason(request.get("stands_alone")),
     }
 
 
@@ -296,8 +309,13 @@ def _install_state(broker: BrokerContext, row: dict[str, Any], *, settle: bool) 
         done = None
     finally:
         conn.close()
-    # A settled watch on a row never stamped installed is an install that failed.
-    return "failed" if done is not None and done[0] is not None else "pending"
+    if done is None or done[0] is None:
+        return "pending"
+    # A settled watch on a row never stamped installed: the store decides
+    # (2026-12-02). A rule it carries is installed (stamped on the live record),
+    # one it cannot vouch for now is pending, and only an absent rule failed.
+    verdict = rule_owed_close.judge(broker, pending, row["proposal_id"], write=settle)
+    return {rule_owed_close.INSTALLED: "installed", rule_owed_close.RETRY: "pending"}.get(verdict, "failed")
 
 
 def _existing(broker: BrokerContext, p: dict[str, Any], *, settle: bool = True) -> dict[str, Any] | None:
@@ -327,6 +345,52 @@ def _existing(broker: BrokerContext, p: dict[str, Any], *, settle: bool = True) 
             "the triage list); fix the cause. Nothing was recorded"
         )
     return pending.get(done["proposal_id"]) or done
+
+
+def _in_flight(broker: BrokerContext, key: str) -> set[str]:
+    """Rules of this property committed and not yet installed, whose install
+    has not been settled: they will be adjustments too."""
+    pending = _store(broker).pending
+    conn = own_rule_verbs._connect(pending)
+    try:
+        ids = conn.execute(
+            "SELECT p.proposal_id FROM pending_rules p LEFT JOIN own_rule_install_watch w "
+            "ON w.run_id = p.consumed_run_id WHERE p.scope=? AND p.consumed_at IS NOT NULL "
+            "AND p.installed_at IS NULL AND p.declined_at IS NULL AND w.done_at IS NULL",
+            (SCOPE,),
+        ).fetchall()
+    finally:
+        conn.close()
+    out = set()
+    for (proposal_id,) in ids:
+        subject = (pending.get(str(proposal_id)) or {}).get("subject") or {}
+        if f"{subject.get('output_class')}.{subject.get('property')}" == key:
+            out.add(str(proposal_id))
+    return out
+
+
+def _ceiling(broker: BrokerContext, p: dict[str, Any], *, folds: bool) -> dict[str, Any]:
+    """The property's adjustments after this record, against the applier's
+    ceiling (``spec_applier.applier.MAX_ADJUSTMENTS``): one over it refuses the
+    whole spec document, so every rule on the seat would stop applying. Raises
+    ``RecordRefused`` before anything is written. Counts only."""
+    cap = rule_store_read.adjustment_cap()
+    if cap is None:
+        raise RecordRefused("the applier's adjustment ceiling cannot be read on this seat; nothing was recorded")
+    installed = rule_store_read.read_store()
+    key = f"{p['subject']['output_class']}.{p['subject']['property']}"
+    have = installed.props.get(key, frozenset())
+    if not installed.usable or have is None:
+        raise RecordRefused(
+            f"the installed rules of {key} cannot be counted now ({installed.why}); try again. Nothing was recorded"
+        )
+    after = len(set(have) | _in_flight(broker, key)) + (0 if folds else 1)
+    if after > cap:
+        raise RecordRefused(
+            f"{key} would carry {after} standing rules with this one, over the applier's ceiling of {cap} "
+            "(one over it stops every rule on this seat applying); nothing was recorded"
+        )
+    return {"property": key, "after": after, "cap": cap, "installed": installed.counts()}
 
 
 def _proposal_for(broker: BrokerContext, p: dict[str, Any], source_ref: str) -> tuple[str, bool]:
@@ -374,6 +438,7 @@ def _record(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
                 "run_id": done.get("consumed_run_id"),
                 "installed_at": done.get("installed_at"),
             }
+        _ceiling(broker, p, folds=False)
         proposal_id, was_twin = _proposal_for(broker, p, source_ref)
         submitted = store.submit(
             {"scope": SCOPE, "proposal_id": proposal_id, "instructed_by": p["recorded_by"], "source_ref": source_ref},
@@ -397,6 +462,7 @@ def _record(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
                         "text_sha256": hashlib.sha256(p["text"].encode("utf-8")).hexdigest(),
                         "open_twin_committed": was_twin,
                         "has_reason": True,
+                        **({"stands_alone_reason": p["stands_alone"]} if p.get("stands_alone") else {}),
                         **p["subject"],
                     },
                     sort_keys=True,
@@ -433,7 +499,9 @@ def record_verb(
         p = preview(broker, request)
         if dry_run:
             done = _existing(broker, p, settle=False)
+            ceiling = _ceiling(broker, p, folds=done is not None)
             return {
+                "adjustments": ceiling,
                 "ok": True,
                 "accepted": True,
                 "dry_run": True,
@@ -461,6 +529,9 @@ def _settle(broker: BrokerContext, proposal_id: str, run_id: str) -> str | None:
     why = own_rule_verbs._verdict(store, run_id, 0.0)
     if why == "wait":
         return None
+    verdict = rule_owed_close.judge(broker, store.pending, proposal_id) if why else rule_owed_close.INSTALLED
+    if verdict == rule_owed_close.RETRY:
+        return None  # the store cannot be trusted now; the install check reads it again
     conn = own_rule_verbs._connect(store.pending)
     try:
         with conn:
@@ -470,15 +541,22 @@ def _settle(broker: BrokerContext, proposal_id: str, run_id: str) -> str | None:
             )
     finally:
         conn.close()
-    if why:
-        own_rule_verbs._owe_install(broker, store.pending, proposal_id, why)
+    if not why:
+        rule_owed_close.on_installed(broker, proposal_id)
+    if verdict == rule_owed_close.INSTALLED:
+        return ""
+    if not rule_owed_close.owe_failed(broker, proposal_id, why):
+        own_rule_verbs.logger.error("rule_record: an install failure of %s could not be recorded", proposal_id)
     return why
 
 
 def probe_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
-    """Where one rule stands. Reads its install result when one is waiting."""
+    """Where one rule stands. Reads its install result when one is waiting; a
+    rule the store carries is installed, and what SMD owed for it is closed,
+    also for a row the table no longer keeps. ``owed_closed``: every item
+    closed for this rule's install."""
     store = _store(broker)
     if store is None or store.pending is None:
         raise ValueError("rule_record_probe needs the establishment spool and its rule store")
@@ -486,13 +564,23 @@ def probe_verb(
     with broker._establish_lock:
         row = store.pending.get(proposal_id)
         if row is None:
-            return {"ok": True, "found": False, "proposal_id": proposal_id}
+            present = rule_store_read.read_store().presence(proposal_id) == rule_store_read.PRESENT
+            if present:
+                rule_owed_close.on_installed(broker, proposal_id)
+            closed = rule_owed_close.closed_for(broker.audit_db_path, proposal_id)
+            return {"ok": True, "found": False, "proposal_id": proposal_id, "in_store": present, "owed_closed": closed}
         failed = None
         run_id = row.get("consumed_run_id")
         if run_id and row.get("installed_at") is None:
             failed = _settle(broker, proposal_id, str(run_id))
+            if failed is None:
+                rule_owed_close.judge(broker, store.pending, proposal_id)
             row = store.pending.get(proposal_id) or row
+        if row.get("installed_at") is not None:
+            rule_owed_close.on_installed(broker, proposal_id)
+        closed = rule_owed_close.closed_for(broker.audit_db_path, proposal_id)
     return {
+        "owed_closed": closed,
         "ok": True,
         "found": True,
         "proposal_id": proposal_id,

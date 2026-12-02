@@ -562,11 +562,14 @@ class PendingRuleStore:
         Returns the proposal id this stamped, or ``""`` when it stamped nothing
         (no committed row carries that run, or one already does).
 
-        THE ONLY WRITER IS :meth:`EstablishmentStore.status`, on the path where
-        the broker has just read a root-authored result whose status is
-        ``installed``. Nothing the agent says reaches this: the word comes off a
-        file the intake wrote as root, and the run id comes off the row the
-        broker itself stamped at commit. That is what lets the seat's sweeper
+        TWO WRITERS, both reading root-authored files: :meth:`EstablishmentStore.status`,
+        on the path where the broker has just read a result whose status is
+        ``installed``, and ``rule_owed_close.judge`` (2026-12-02), when the
+        installed spec store carries the rule under a manifest that vouches for
+        the file (the run's one-shot result was read elsewhere, or never said
+        installed). Nothing the agent says reaches this: the evidence comes off
+        files root wrote, and the run id comes off the row the broker itself
+        stamped at commit. That is what lets the seat's sweeper
         treat the column as grounds to tell somebody their rule is in force.
 
         Conditional, like every other mark here, so two reads of one result

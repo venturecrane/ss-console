@@ -42,7 +42,7 @@ from .establishment_validation import (
     _require_proposal_id,
     require_address,
 )
-from . import readback_bindings, smd_owed
+from . import readback_bindings, rule_owed_close
 from .readback_bindings import _open_own_rule, _pending_store
 
 logger = logging.getLogger(__name__)
@@ -226,17 +226,20 @@ def _verdict(store: Any, run_id: str, age: float, pending: Any = None, proposal_
     return "it is still not installed" if age >= INSTALL_GIVE_UP_S else "wait"
 
 
-def _owe_install(broker: BrokerContext, pending: Any, proposal_id: str, why: str) -> None:
-    """The person was told the rule is recorded and its install failed: work SMD
-    owes, recorded here so the triage lists it until closed (review 2026-11-19).
-    Keyed on the email that confirmed it (the proposal's source_ref)."""
-    row = pending.get(proposal_id) or {}
-    detail = f"rule {proposal_id} was confirmed and recorded, but {why}"
-    append = broker.ledger.append if broker.ledger is not None else None
-    if not smd_owed.record(
-        broker.audit_db_path, append, smd_owed.KIND_INSTALL, str(row.get("source_ref") or ""), detail
-    ):
+def _owe_install(broker: BrokerContext, pending: Any, proposal_id: str, why: str) -> str:
+    """The person was told the rule is recorded and its install did not say so.
+    The store is read first (``rule_owed_close.judge``, 2026-12-02): a rule it
+    carries is installed (stamped, and what was owed for it closed), a store
+    that cannot be trusted is read again on the next check (``retry``), and only
+    a rule absent from a usable store is work SMD owes, recorded here so the
+    triage lists it until closed (review 2026-11-19). Keyed on the email the
+    proposal came from. Returns ``installed``, ``retry`` or ``failed``."""
+    verdict = rule_owed_close.judge(broker, pending, proposal_id)
+    if verdict != rule_owed_close.FAILED:
+        return verdict
+    if not rule_owed_close.owe_failed(broker, proposal_id, why):
         logger.error("own_rule_verbs: an install failure of %s could not be recorded as owed", proposal_id)
+    return verdict
 
 
 def install_check(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
@@ -259,10 +262,14 @@ def install_check(broker: BrokerContext, request: dict[str, Any]) -> dict[str, A
         why = _verdict(store, str(run_id), now - float(committed_at), pending, str(proposal_id))
         if why == "wait":
             continue
-        settled.append(str(run_id))
-        if why:
+        verdict = _owe_install(broker, pending, str(proposal_id), why) if why else rule_owed_close.INSTALLED
+        if verdict == rule_owed_close.RETRY:
+            continue
+        if not why:
+            rule_owed_close.on_installed(broker, str(proposal_id))
+        elif verdict == rule_owed_close.FAILED:
             failed.append({"proposal_id": str(proposal_id), "run_id": str(run_id), "why": why})
-            _owe_install(broker, pending, str(proposal_id), why)
+        settled.append(str(run_id))
     if settled:
         conn = _connect(pending)
         try:
