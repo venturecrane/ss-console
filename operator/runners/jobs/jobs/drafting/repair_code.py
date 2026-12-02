@@ -177,6 +177,16 @@ def _verbatim(doc: str, served: Mapping[str, Any]) -> tuple[dict[int, bool], set
     return same, set(answered(doc, served["set_type"])), bool(same)
 
 
+def restated_off(doc: str, served: Mapping[str, Any] | None) -> list[int]:
+    """The served numbers ``doc`` restates in other words than the served text
+    (case, spacing and punctuation aside: ``restore`` has set those back)."""
+    if not applies(served):
+        return []
+    want = _requests(served)  # type: ignore[arg-type]
+    same = _verbatim(doc, served)[0]  # type: ignore[arg-type]
+    return sorted(n for n, ok in same.items() if n in want and not ok)
+
+
 def _settled(n: int | None, kind: str, facts: tuple[dict[int, bool], set[int], bool], want: set[int]) -> bool:
     same, answered, restates = facts
     if kind == "NOT_VERBATIM":
@@ -211,4 +221,4 @@ def settle(audit_md: str, doc: str, served: Mapping[str, Any] | None) -> tuple[s
     return "".join(out), done
 
 
-__all__ = ["CODE_KINDS", "SETTLED", "answered", "applies", "restore", "scan", "settle"]
+__all__ = ["CODE_KINDS", "SETTLED", "answered", "applies", "restated_off", "restore", "scan", "settle"]
