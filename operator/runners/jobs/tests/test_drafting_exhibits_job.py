@@ -84,9 +84,11 @@ def _production(produces: bool) -> str:
     return doc
 
 
-def _run(tmp_path: Path, pricing: Path, produces: bool = True, build: bool = True):
+def _run(tmp_path: Path, pricing: Path, produces: bool = True, build: bool = True, job_cap: float | None = None):
     table = copy.deepcopy(TABLE)
     table["build"] = build
+    if job_cap is not None:
+        table["job_cap_usd"] = job_cap
     make_inputs(tmp_path / "inputs", response_scope={"exhibits": table})
     jd = make_job(tmp_path / "job", cls="discovery_response")
     doc = json.loads((jd / "job.json").read_text())
@@ -272,3 +274,25 @@ def test_a_job_that_builds_its_exhibits_reads_its_own_proof_key():
     env = {"document_class": "discovery_response"}
     assert lane_proof.lane_key("drafting", {**env, "exhibits": True}) == exhibit_stage.KEY
     assert lane_proof.lane_key("drafting", env) == "document-drafter.discovery_response"
+
+
+def test_a_job_that_builds_exhibits_runs_under_the_exhibit_cap_in_every_process(tmp_path, pricing):
+    """The firm's exhibit job cap (the kit's ordinary cap is 100) is the cap of
+    every check once the exhibits are priced in: the estimate's, every paid
+    call's, and a later process's of the same job (a restart or a release
+    pause, ``DraftingRun.__init__``). FALSIFIER: without ``resume_cap`` in the
+    constructor the second process runs at 100."""
+    r, _seat, _client = _run(tmp_path, pricing, job_cap=150)
+    v = r.run()
+    assert v.outcome == "delivered", (v.stage, v.reason)
+    assert r.limits.cap_usd == 150 and r.budget.cap_usd == 150
+    again = DraftingRun(r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), pricing=str(pricing),
+                        log=lambda _m: None)  # fmt: skip
+    assert again.limits.cap_usd == 150 and again.budget.cap_usd == 150
+
+
+def test_a_job_with_no_exhibits_keeps_the_ordinary_cap_with_the_exhibit_cap_authored(tmp_path, pricing):
+    r, _seat, _client = _run(tmp_path, pricing, build=False, job_cap=150)
+    v = r.run()
+    assert v.outcome == "delivered", (v.stage, v.reason)
+    assert r.limits.cap_usd == 100

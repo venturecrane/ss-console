@@ -208,15 +208,25 @@ def test_the_replay_scores_the_decided_pages_clean_against_the_key(built):
     assert sec.status == "ok", sec.mismatches
 
 
-def test_the_replay_fails_a_page_the_hand_left_out_kept_without_a_name(built):
-    """Pass line (c): the firm's request letter the hand left out is fine kept
-    and named; kept and not named, it fails."""
+def test_a_page_the_hand_left_out_kept_here_never_fails_the_matter(built):
+    """The hand set is not matched page for page (lead, 2026-12-02): the firm's
+    request letter the hand left out passes kept, named or not.
+    FALSIFIER: the old pass line (c) failed it kept and not named."""
     m, rows, _out = built
-    unnamed = [{**r, "decision": "keep"} if (r["id"], r["page"]) == ("1", 2) else r for r in rows]
-    sec = compare.exhibit_pages(_key(m), unnamed)
-    assert sec.mismatches == [
-        f"(c) {m.sha['1'][:12]} p.2: left out in the key (request_letter), kept here and not named"
-    ]
+    for decision in ("keep", "keep_named"):
+        kept = [{**r, "decision": decision} if (r["id"], r["page"]) == ("1", 2) else r for r in rows]
+        sec = compare.exhibit_pages(_key(m), kept)
+        assert sec.status == "ok", (decision, sec.mismatches)
+
+
+def test_a_hand_kept_page_left_out_and_listed_passes_and_is_printed(built):
+    """Pass line (b): a client page left out but named for review is listed, so
+    it never fails; the note prints it. FALSIFIER: the old line (b) failed it."""
+    m, rows, _out = built
+    listed = [{**r, "decision": "leave_out_named"} if (r["id"], r["page"]) == ("1", 4) else r for r in rows]
+    sec = compare.exhibit_pages(_key(m), listed)
+    assert sec.status == "ok", sec.mismatches
+    assert any(f"{m.sha['1'][:12]} p.4: kept in the key, left out here and listed" in x for x in sec.notes)
 
 
 def test_the_replay_fails_a_hand_kept_page_left_out_unless_it_is_a_listed_exception(built):

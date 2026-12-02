@@ -209,6 +209,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             session.limits,
             session.doorway,
         )
+        # A job whose exhibits were priced in runs under the firm's exhibit job cap (exhibit_stage.py).
+        exhibit_stage.resume_cap(self)
         self._seat_factory, self._seat = seat_factory, None
         self.date_stamp = self._frozen_date(today())
         self.readback_pause = readback_pause

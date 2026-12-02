@@ -125,6 +125,67 @@ def _joint(facts: dict[str, Any]) -> bool:
     return len([n for n in facts.get("client_names") or [] if str(n).strip()]) > 1
 
 
+# ---- the job's cap -------------------------------------------------------------------------
+#: The price file's record of the cap the job runs under, written when the
+#: exhibits are priced in (:func:`price`) and read back by every later process
+#: of the job (:func:`resume_cap`). Absent: the job's ordinary cap.
+CAP_FIELD = "job_cap_usd"
+
+
+def _capped(run: Any, cap: float | None) -> Any:
+    """The job's limits under the firm's exhibit job cap: the whole job's cap,
+    the responses' spend inside it, never an amount added on top. Unchanged
+    with no authored cap, or when SMD set this job's own cap (root's act)."""
+    if cap is None or getattr(run.job, "cap_cents", None) is not None:
+        return run.limits
+    return run.limits.with_cap(cap)
+
+
+def use_cap(run: Any, cap: float) -> None:
+    """The job runs under ``cap`` from here on: every check reads ``run.limits``
+    (the estimate, the looks, every paid call's ``check_each_call``)."""
+    run.limits = _capped(run, cap)
+    run.budget.cap_usd = run.limits.cap_usd
+
+
+def resume_cap(run: Any) -> None:
+    """A later process of a job whose exhibits were priced in runs under the
+    cap they were priced under. Kept when the exhibits are held after that:
+    what the readings spent stays inside it."""
+    priced = X._read(Path(run.data) / PRICE)
+    cap = priced.get(CAP_FIELD) if isinstance(priced, dict) else None
+    if isinstance(cap, (int, float)) and not isinstance(cap, bool):
+        use_cap(run, float(cap))
+
+
+def drop_cap(run: Any) -> None:
+    """The exhibits held after the cap was raised: the job goes back to the
+    firm's ordinary per-job cap for whatever remains, recorded first (the price
+    file loses ``job_cap_usd``) so a restart agrees. WHY (lead, 2026-12-02,
+    release review note 1): a job whose exhibits are not built does not build
+    exhibits, so only the ordinary cap applies to its responses."""
+    from . import response_cost
+
+    data = Path(run.data)
+    priced = X._read(data / PRICE)
+    if not isinstance(priced, dict) or CAP_FIELD not in priced:
+        return
+    X._atomic(data / PRICE, {k: v for k, v in priced.items() if k != CAP_FIELD})
+    ordinary = float(run.firm.data["budget"]["per_job_cap_usd"])
+    est = X._read(data / response_cost.FILE)
+    if isinstance(est, dict):
+        X._atomic(data / response_cost.FILE, {**est, "per_job_cap_usd": ordinary,
+                                               "over_cap": float(est.get("usd") or 0) > ordinary})  # fmt: skip
+    use_cap(run, ordinary)
+    run.log(f"  exhibits held: the job's cap is the ordinary per-job cap again ({ordinary:.2f} USD)")
+
+
+def _held(run: Any, why: str) -> None:
+    """A hold in the stage: the cap first, then the hold (a restart between agrees)."""
+    drop_cap(run)
+    hold(Path(run.data), why, run.log)
+
+
 # ---- the price, at scope ------------------------------------------------------------------
 def ceiling(run: Any, data: Path, start: float) -> Callable[[], None]:
     """Raises ``ReadFailed`` (``over_price``) once the job has spent more since
@@ -211,9 +272,10 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
     priced = R.price(run.pricing, float(run.limits.usd_per_scanned_page), whose_page.DEFAULT_MODEL, **counts(rows))
     X._atomic(data / PRICE, priced)
     spent = run.budget.refresh()
+    cap = xp.job_cap(run.firm.data)
     try:
-        run.limits.check_before_paid(projected_usd=max(0.0, float(est["usd"]) + priced["usd"] - spent),
-                                     spent_usd=spent, stage="the exhibits")  # fmt: skip
+        _capped(run, cap).check_before_paid(projected_usd=max(0.0, float(est["usd"]) + priced["usd"] - spent),
+                                            spent_usd=spent, stage="the exhibits")  # fmt: skip
     except LimitHold as h:
         try:
             run.limits.check_before_paid(projected_usd=max(0.0, float(est["usd"]) - spent), spent_usd=spent,
@@ -222,7 +284,12 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
             return priced  # the job itself is over: the estimate stage holds it, as without exhibits
         hold(data, f"over the cap before spend ({priced['usd']:.2f} USD for the exhibits; {h.setting})", run.log)
         return None
-    response_cost.add_exhibits(data, priced, run.log)
+    raised = cap if cap is not None and _capped(run, cap) is not run.limits else None
+    if raised is not None:
+        priced = {**priced, CAP_FIELD: raised}
+        X._atomic(data / PRICE, priced)
+        use_cap(run, raised)
+    response_cost.add_exhibits(data, priced, run.log, cap=raised)
     return priced
 
 
@@ -321,7 +388,7 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
         return None
     priced = X._read(data / PRICE)
     if not isinstance(priced, dict):
-        hold(data, "the exhibits were not priced at scope", run.log)
+        _held(run, "the exhibits were not priced at scope")
         return None
     facts = run._json("facts.json")
     try:
@@ -346,16 +413,16 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
         if big:
             raise Held(f"Exhibit {big[0]['letter']} is larger than the upload size this lane files")
     except R.ReadFailed as exc:
-        hold(data, f"{exc.code}: {exc}", run.log)
+        _held(run, f"{exc.code}: {exc}")
         return None
     except LimitHold as exc:
-        hold(data, f"over the cap during the readings ({exc.setting})", run.log)
+        _held(run, f"over the cap during the readings ({exc.setting})")
         return None
     except Held as exc:
-        hold(data, str(exc), run.log)
+        _held(run, str(exc))
         return None
     except Exception as exc:  # noqa: BLE001 - the exhibits never take the responses down: any error is SMD's hold
-        hold(data, f"the exhibit stage stopped on {type(exc).__name__}", run.log)
+        _held(run, f"the exhibit stage stopped on {type(exc).__name__}")
         return None
     rec = {
         "built": built,
@@ -517,5 +584,5 @@ def built_record(data: Path) -> dict[str, Any] | None:
 
 
 __all__ = ["HELD_MAP", "HELD_PLAN", "LOST_SHARE", "MAX_EXHIBIT_BYTES", "PRICE", "WHOSE_OF", "Held",
-           "built_record", "counts", "delivery", "held", "hold", "manifest_rows", "price", "reprice", "stage",
+           "built_record", "counts", "delivery", "held", "hold", "manifest_rows", "price", "reprice", "resume_cap", "stage",
            "wanted"]  # fmt: skip

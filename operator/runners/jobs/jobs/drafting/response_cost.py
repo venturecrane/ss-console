@@ -17,7 +17,9 @@ priced from that, once the scope step has run and before the transcription:
 * **The job.** The attorney notes and the independent review over every pack
   and draft.
 
-The cap is the firm's own ``budget.per_job_cap_usd``; nothing here adds one.
+The cap is the firm's own ``budget.per_job_cap_usd``, or for a job that builds
+exhibits its ``response_scope.exhibits.job_cap_usd`` (``add_exhibits``,
+``exhibit_stage.price``); nothing here adds one.
 ``run.py`` checks ``usd`` against it with the lane's limit hold, writes the
 finish time at that moment, and runs the units cheapest first
 (``cheapest_first``). Every constant says whether it is measured or a guess
@@ -258,14 +260,20 @@ def scope_and_estimate(
     return est
 
 
-def add_exhibits(data: Path, priced: dict[str, Any], log: Callable[[str], None] = print) -> dict[str, Any]:
+def add_exhibits(
+    data: Path, priced: dict[str, Any], log: Callable[[str], None] = print, cap: float | None = None
+) -> dict[str, Any]:
     """The exhibit readings' price (``exhibit_stage.price``) added to the saved
-    estimate: its own line under ``parts`` and in the total the cap is held to."""
+    estimate: its own line under ``parts`` and in the total the cap is held to.
+    ``cap``: the job's cap from here on (the firm's exhibit job cap, when it
+    authored one), recorded as the estimate's ``per_job_cap_usd``."""
     p = Path(data) / FILE
     est = json.loads(p.read_text(encoding="utf-8"))
     est["parts"]["exhibits"] = round(float(priced["usd"]), 2)
     est["exhibit_readings"] = dict(priced["pages"])
     est["usd"] = round(float(est["usd"]) + float(priced["usd"]), 2)
+    if cap is not None:
+        est["per_job_cap_usd"] = float(cap)
     cap = float(est.get("per_job_cap_usd") or 0)
     est["over_cap"] = bool(cap) and est["usd"] > cap
     p.write_text(json.dumps(est, indent=1), encoding="utf-8")

@@ -320,11 +320,15 @@ def exhibit_pages(key: Key, rows: list[dict[str, Any]]) -> Section:
     equality with the hand set:
 
     (a) no page of another person (``other`` in the key) is kept;
-    (b) no page the key kept is left out here, except the key's
-        ``exhibit_exceptions`` (each a narrow rule's measured exception,
-        printed), and only when the page is left out by THAT rule's class;
-    (c) every page kept here that the key left out, or holds in no exhibit,
-        is kept and named for review (``keep_named``), never kept unnamed.
+    (b) no page the key kept is left out here unlisted: a page left out and
+        named for review (``leave_out_named``) is listed; one a narrow rule
+        left out unnamed passes only as the key's ``exhibit_exceptions`` (each
+        that rule's measured exception, printed) and only by THAT rule's class.
+
+    A page kept here that the key left out for any reason but another
+    person's never fails a matter, named or not (lead, 2026-12-02: the hand
+    set is not matched page for page; a kept page costs the attorney a look,
+    a lost or another person's page costs the client).
 
     A page still needing a read is counted, not compared; when such pages are
     most of the pages, the section is ``not_decided`` with the counts, never a
@@ -346,6 +350,8 @@ def exhibit_pages(key: Key, rows: list[dict[str, Any]]) -> Section:
                     waiting += 1
                 elif r is not None and r.get("decision") in KEPT:
                     agree += 1
+                elif r is not None and r.get("decision") == "leave_out_named":
+                    sec.notes.append(f"{sha[:12]} p.{n}: kept in the key, left out here and listed ({_class(r)})")
                 elif r is not None and key.exhibit_exceptions.get((sha, n)) == _class(r):
                     sec.notes.append(f"{sha[:12]} p.{n}: kept in the key, left out here as {_class(r or {})}: "
                                      f"an exception of the {key.exhibit_exceptions[(sha, n)]} rule")  # fmt: skip
@@ -359,13 +365,8 @@ def exhibit_pages(key: Key, rows: list[dict[str, Any]]) -> Section:
         if d == "needs_read" and (sha, n) not in kept_key:
             waiting += 1
             continue
-        if d not in KEPT or (sha, n) in kept_key:
-            continue
-        cls = left_key.get((sha, n), "in no exhibit")
-        if cls == "other":
+        if d in KEPT and (sha, n) not in kept_key and left_key.get((sha, n)) == "other":
             sec.mismatches.append(f"(a) {sha[:12]} p.{n}: another person's page in the key, kept here")
-        elif d != "keep_named":
-            sec.mismatches.append(f"(c) {sha[:12]} p.{n}: left out in the key ({cls}), kept here and not named")
     total = len(got.keys() | kept_key)
     sec.rows.append({"pages": total, "waiting": waiting})
     if waiting:

@@ -164,7 +164,8 @@ def test_the_replay_stage_decides_the_saved_pages_without_touching_the_saved_mat
         {"letter": "A", "documents": [{"sha256": m.sha["1"], "kept": [4, 5, 6, 12, 13]}],
          "excluded": [{"sha256": m.sha["2"], "page": n, "class": "other"} for n in range(1, 6)]}]})  # fmt: skip
     sec = compare.exhibit_pages(key, rows)
-    assert sec.status == "mismatch"  # Desert Imaging and the other exhibits are kept but not in this short key
+    # Pages kept here that this short key holds in no exhibit never fail (lead, 2026-12-02).
+    assert sec.status == "ok", sec.mismatches
     assert not any(m.sha["2"][:12] in x for x in sec.mismatches) and not any(
         m.sha["1"][:12] in x for x in sec.mismatches
     )

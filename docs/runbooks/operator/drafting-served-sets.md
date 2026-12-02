@@ -135,6 +135,19 @@ before any response is drafted, it makes those readings,
 decides every page by code and builds and checks each exhibit
 (`exhibits-built.json`, the PDFs under `data/exhibits/`).
 
+A job that builds exhibits runs under the firm's exhibit job cap,
+`response_scope.exhibits.job_cap_usd` (a number of USD, at least
+`budget.per_job_cap_usd` and at most `budget.monthly_budget_usd`), in place of `budget.per_job_cap_usd`. It is the
+whole job's cap: the responses' own spend counts inside it, it is never added
+on top. It applies only once the exhibits are priced in at scope; the job
+records it in `exhibits-price.json` (`job_cap_usd`) and every later process of
+the job reads it back, so a restart or a release pause keeps it. A job with no
+exhibits to build, or whose exhibits were held at the price, keeps the
+ordinary cap. Exhibits held later, during the readings, keep the exhibit cap
+for the rest of the job: what the readings spent is inside it, so the
+responses may then run past the ordinary cap; a cap SMD set for the job (`cap_cents`) is never raised by it.
+Absent, every job runs under `budget.per_job_cap_usd`.
+
 Every page is kept unless a narrow rule leaves it out. Code leaves a page out
 when its own words or bytes say it is not a record: a fax cover title, an
 e-signature or authorization title, a page that says it is intentionally
@@ -166,7 +179,7 @@ document.
 
 Turn it on, and take it off, in this order:
 
-1. Author the firm's new settings (`build`, `pages`, `coded_by`) only after
+1. Author the firm's new settings (`build`, `pages`, `coded_by`, `job_cap_usd`) only after
    the seat reports the release that contains this code.
 2. Before any revert of the code, take those settings off first.
 
