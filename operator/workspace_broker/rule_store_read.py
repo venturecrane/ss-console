@@ -96,15 +96,20 @@ class Store:
     usable: bool = True
     why: str = "ok"
 
-    def presence(self, proposal_id: str) -> str:
-        """PRESENT if any vouched file carries the id; UNUSABLE if it is not
-        found and some file could not be trusted; ABSENT otherwise."""
+    def presence(self, proposal_id: str, key: str = "") -> str:
+        """PRESENT if any vouched file carries the id. Not found: with ``key``
+        (the rule's own ``<class>.<property>``) only that body decides, so a
+        different property mid-rewrite never holds the answer back (review
+        2026-12-02); without it any file that could not be trusted does.
+        UNUSABLE then, ABSENT otherwise."""
         sets = [*self.props.values(), self.wording]
         if any(ids is not None and proposal_id in ids for ids in sets):
             return PRESENT
-        if not self.usable or any(ids is None for ids in sets):
+        if not self.usable:
             return UNUSABLE
-        return ABSENT
+        if key:
+            return UNUSABLE if self.props.get(key, frozenset()) is None else ABSENT
+        return UNUSABLE if any(ids is None for ids in sets) else ABSENT
 
     def counts(self) -> dict[str, int | None]:
         """Installed adjustments per property; ``None`` for one mid-rewrite."""

@@ -43,12 +43,18 @@ from typing import Any
 from . import rule_store_read, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
+from .establishment_validation import build_result_row
 
 logger = logging.getLogger(__name__)
 
 INSTALLED = "installed"
 RETRY = "retry"
 FAILED = "failed"
+#: RETRY past :data:`RETRY_GIVE_UP_S`: owed as a failure naming the store.
+UNREADABLE = "unreadable"
+#: Twice ``own_rule_verbs.INSTALL_GIVE_UP_S`` (a test pins it): how long a
+#: store that cannot vouch for a rule is read again before that is owed.
+RETRY_GIVE_UP_S = 50 * 60
 
 #: The detail ``rules_by_hand.record`` writes for a stated rule (the overlay's
 #: ``propose_answer``), as opposed to "reply about a rule".
@@ -63,6 +69,15 @@ def install_failed_detail(proposal_id: str, why: str) -> str:
 
 def closed_why(proposal_id: str) -> str:
     return f"rule {proposal_id} installed"
+
+
+def restated_why(proposal_id: str) -> str:
+    return f"rule {proposal_id} installed; stated again in a later email"
+
+
+def unreadable_why(age: float) -> str:
+    """The failure owed when the store could not vouch for a rule past the deadline."""
+    return f"the spec store could not be read to confirm it for {int(age // 60)} minutes"
 
 
 def norm_ref(ref: Any) -> str:
@@ -92,22 +107,50 @@ def _proposed(conn: sqlite3.Connection, proposal_id: str | None = None) -> Itera
     return out
 
 
+def _recorded(conn: sqlite3.Connection) -> dict[str, str]:
+    """Proposal id to the email SMD recorded it from (``RULE_RECORDED_BY_SMD``),
+    newest last. An open twin committed by a later email keeps its older
+    ``RULE_PROPOSED`` row, so this row names the email the commit answered."""
+    from .rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE  # here: rule_record_verbs imports this module
+
+    try:
+        rows = conn.execute(
+            "SELECT metadata FROM audit_log WHERE action_type=? ORDER BY ts", (RULE_RECORDED_BY_SMD_ACTION_TYPE,)
+        ).fetchall()
+    except sqlite3.Error:
+        return {}
+    out: dict[str, str] = {}
+    for (raw,) in rows:
+        try:
+            meta = json.loads(raw or "{}")
+        except ValueError:
+            continue
+        if isinstance(meta, dict) and meta.get("proposal_id") and meta.get("source_internet_message_id"):
+            out[str(meta["proposal_id"])] = str(meta["source_internet_message_id"])
+    return out
+
+
 def proposal_ref(db_path: str, proposal_id: str) -> str:
-    """The email a proposal's evidence came from, or ``""``."""
+    """The email a proposal's evidence came from, or ``""``: the email SMD
+    recorded it from when there is one, else its ``RULE_PROPOSED`` row's."""
     try:
         conn = sqlite3.connect(db_path, timeout=5.0)
     except sqlite3.Error:
         return ""
     try:
-        found = list(_proposed(conn, proposal_id))
+        recorded = _recorded(conn).get(proposal_id)
+        found = [] if recorded else list(_proposed(conn, proposal_id))
     finally:
         conn.close()
+    if recorded:
+        return recorded
     return str(found[0].get("source_ref") or "") if found else ""
 
 
 def refs_by_proposal(conn: sqlite3.Connection) -> dict[str, str]:
-    """Every rule proposal's email (the replay's read)."""
-    return {str(m["proposal_id"]): str(m.get("source_ref") or "") for m in _proposed(conn)}
+    """Every rule proposal's email (the replay's read), as ``proposal_ref`` picks it."""
+    refs = {str(m["proposal_id"]): str(m.get("source_ref") or "") for m in _proposed(conn)}
+    return {**refs, **_recorded(conn)}
 
 
 def _open_stated(conn: sqlite3.Connection, ref: str) -> list[sqlite3.Row]:
@@ -157,6 +200,37 @@ def close_for_installed(db_path: str | None, proposal_id: str, ref: str) -> list
     return closed
 
 
+def close_restated(db_path: str | None, proposal_id: str, ref: str) -> list[str]:
+    """A later email stated an installed rule again: close one open stated
+    item of THAT email, once (review 2026-12-02). Returns the ids closed."""
+    if not db_path or not ref:
+        return []
+    why = restated_why(proposal_id)
+    want = norm_ref(ref)
+    try:
+        conn = smd_owed._connect(db_path)
+        try:
+            with conn:
+                done = conn.execute(
+                    "SELECT request_ref FROM smd_owed WHERE kind=? AND closed_why IN (?, ?)",
+                    (smd_owed.KIND_RULE, why, closed_why(proposal_id)),
+                ).fetchall()
+                stated = [] if any(norm_ref(r[0]) == want for r in done) else _open_stated(conn, ref)
+                closed = [str(stated[0]["id"])] if stated else []
+                conn.executemany(
+                    "UPDATE smd_owed SET closed_at=?, closed_why=? WHERE id=? AND closed_at IS NULL",
+                    [(_iso_utc(), why, owed_id) for owed_id in closed],
+                )
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        logger.exception("rule_owed_close: the item of a restated rule %s could not be closed", proposal_id)
+        return []
+    if closed:
+        logger.info("rule %s stated again and already installed: closed owed item %s", proposal_id, closed[0])
+    return closed
+
+
 def closed_for(db_path: str | None, proposal_id: str) -> list[str]:
     """Every owed item closed for this rule's install, whenever it was."""
     if not db_path:
@@ -164,7 +238,10 @@ def closed_for(db_path: str | None, proposal_id: str) -> list[str]:
     try:
         conn = smd_owed._connect(db_path)
         try:
-            rows = conn.execute("SELECT id FROM smd_owed WHERE closed_why=? ORDER BY id", (closed_why(proposal_id),))
+            rows = conn.execute(
+                "SELECT id FROM smd_owed WHERE closed_why IN (?, ?) ORDER BY id",
+                (closed_why(proposal_id), restated_why(proposal_id)),
+            )
             return [str(r[0]) for r in rows.fetchall()]
         finally:
             conn.close()
@@ -178,21 +255,61 @@ def on_installed(broker: BrokerContext, proposal_id: str) -> list[str]:
     return close_for_installed(db, proposal_id, proposal_ref(db, proposal_id) if db else "")
 
 
-def judge(broker: BrokerContext, pending: Any, proposal_id: str, *, write: bool = True) -> str:
+def _key(row: dict[str, Any]) -> str:
+    subject = row.get("subject") or {}
+    cls, prop = subject.get("output_class"), subject.get("property")
+    return f"{cls}.{prop}" if cls and prop else ""
+
+
+def _stamp(broker: BrokerContext, pending: Any, row: dict[str, Any]) -> None:
+    """Stamp the rule installed on the store's word, and leave the evidence in
+    the ledger the way ``EstablishmentStore.status`` does for a run's result:
+    one ``ESTABLISHMENT_RESULT`` row whose phase names the store read."""
+    run_id = str(row.get("consumed_run_id") or "")
+    if not run_id or row.get("for_admin") or not pending.mark_installed(run_id):
+        return
+    if broker.ledger is None:
+        return
+    result = {"status": INSTALLED, "phase": "observed_in_spec_store", "scope": row.get("scope")}
+    result.update({k: (row.get("subject") or {}).get(k) for k in ("output_class", "property")})
+    try:
+        broker.ledger.append(build_result_row(run_id, result))
+    except Exception:  # the stamp stands; a lost evidence row is logged, never raised
+        logger.exception("rule %s stamped installed but its evidence row could not be written", row.get("proposal_id"))
+
+
+def judge(
+    broker: BrokerContext, pending: Any, proposal_id: str, *, write: bool = True, age: float | None = None
+) -> str:
     """Whether a rule whose run did not say installed is installed after all:
-    INSTALLED (stamped and closed, when ``write``), RETRY or FAILED."""
-    state = rule_store_read.read_store().presence(proposal_id)
+    INSTALLED (stamped, its evidence row written and what was owed closed,
+    when ``write``), RETRY, FAILED, or UNREADABLE (RETRY at ``age`` past
+    :data:`RETRY_GIVE_UP_S`). Presence is judged on the rule's own property."""
+    row = pending.get(proposal_id) or {}
+    store = rule_store_read.read_store()
+    state = store.presence(proposal_id, _key(row))
     if state == rule_store_read.UNUSABLE:
+        if age is not None and age >= RETRY_GIVE_UP_S:
+            logger.error("rule %s: the spec store could not vouch for it in %ds (%s)", proposal_id, age, store.why)
+            return UNREADABLE
+        logger.warning(
+            "rule %s: the spec store cannot vouch for %s now (%s); read again",
+            proposal_id,
+            _key(row) or "it",
+            store.why,
+        )
         return RETRY
     if state == rule_store_read.ABSENT:
         return FAILED
     if write:
-        row = pending.get(proposal_id) or {}
-        run_id = str(row.get("consumed_run_id") or "")
-        if run_id and not row.get("for_admin"):
-            pending.mark_installed(run_id)
+        _stamp(broker, pending, {"proposal_id": proposal_id, **row})
         on_installed(broker, proposal_id)
     return INSTALLED
+
+
+def owed_why(verdict: str, why: str, age: float) -> str:
+    """What a FAILED or UNREADABLE verdict is owed as."""
+    return unreadable_why(age) if verdict == UNREADABLE else why
 
 
 def owe_failed(broker: BrokerContext, proposal_id: str, why: str) -> bool:
@@ -207,7 +324,10 @@ __all__ = [
     "FAILED",
     "INSTALLED",
     "RETRY",
+    "RETRY_GIVE_UP_S",
+    "UNREADABLE",
     "close_for_installed",
+    "close_restated",
     "closed_for",
     "closed_why",
     "install_failed_detail",
@@ -215,6 +335,9 @@ __all__ = [
     "norm_ref",
     "on_installed",
     "owe_failed",
+    "owed_why",
     "proposal_ref",
     "refs_by_proposal",
+    "restated_why",
+    "unreadable_why",
 ]

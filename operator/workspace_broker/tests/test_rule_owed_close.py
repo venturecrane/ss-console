@@ -321,3 +321,124 @@ def test_the_replay_reports_each_item_and_writes_nothing(tmp_path: Path, specs: 
     assert "2 would close" in out
     for rule in RULES:
         assert rule not in out
+
+
+# -- review 2026-12-02: five findings, each pinned --------------------------------
+
+IMID2 = "<CB9z8y7x@mail.firm.example>"
+
+
+def _owe_ref(broker, ref: str) -> None:
+    assert smd_owed.record(broker.audit_db_path, broker.ledger.append, smd_owed.KIND_RULE, ref, STATED)
+
+
+def _open_of(broker, ref: str) -> list[dict]:
+    return [r for r in _open(broker) if r["request_ref"] == ref]
+
+
+def _second_body(root: Path, *, bad: bool) -> None:
+    """Another property's body beside the voice body, its digest true or not."""
+    rel = "classes/work_product/format.md"
+    body = b"Format.\n"
+    (root / rel).write_bytes(body)
+    manifest = json.loads((root / "manifest.json").read_text())
+    digest = "0" * 64 if bad else hashlib.sha256(body).hexdigest()
+    manifest["specs"][rel] = {"class": "work_product", "property": "format", "sha256": digest}
+    (root / "manifest.json").write_text(json.dumps(manifest))
+
+
+def test_1_a_rule_and_an_unfulfilled_ask_in_one_email_are_owed_apart(tmp_path: Path, specs: Path) -> None:
+    broker, _ = _seat(tmp_path, rr.RULE)
+    _owe(broker)
+    assert smd_owed.owe_not_fulfilled(broker.audit_db_path, broker.ledger.append, rb.IMID, "other")
+    assert len(_open(broker)) == 1 and len(_open(broker, smd_owed.KIND_NOT_FULFILLED)) == 1
+    rr._installed(broker, rr._record(broker))
+    assert _open(broker) == [] and len(_open(broker, smd_owed.KIND_NOT_FULFILLED)) == 1
+
+
+def test_2_a_rule_stated_again_in_a_later_email_closes_that_emails_item(tmp_path: Path, specs: Path) -> None:
+    broker, box = _seat(tmp_path, rr.RULE)
+    _owe(broker)
+    out = rr._record(broker)
+    rr._installed(broker, out)
+    _owe_ref(broker, IMID2)
+    box.message["internetMessageId"] = IMID2
+    again = rr._record(broker)
+    assert again["already_recorded"] is True and len(again["owed_closed"]) == 1
+    assert _open(broker) == []
+    [row] = [r for r in _owed(broker) if r["request_ref"] == IMID2]
+    assert row["closed_why"] == f"rule {out['proposal_id']} installed; stated again in a later email"
+    _owe_ref(broker, IMID2)
+    assert rr._record(broker)["owed_closed"] == [] and len(_open_of(broker, IMID2)) == 1
+
+
+def test_2_an_open_twin_committed_from_a_later_email_closes_that_emails_item(tmp_path: Path, specs: Path) -> None:
+    broker, _ = _seat(tmp_path, rr.RULE)
+    rr._open_twin(broker)  # proposed from an older email, "msg-1"
+    _owe(broker)
+    out = rr._record(broker)
+    assert out["open_twin_committed"] is True
+    rr._installed(broker, out)
+    assert _open(broker) == []
+
+
+def test_3_an_unrelated_body_mid_rewrite_does_not_hold_the_answer_back(
+    tmp_path: Path, specs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broker, _ = _seat(tmp_path, rr.RULE)
+    out = rr._record(broker)
+    _lost(broker, out)
+    _store(specs, ["0badc0de"])
+    _second_body(specs, bad=True)
+    assert [f["proposal_id"] for f in _check(broker, monkeypatch)["failed"]] == [out["proposal_id"]]
+    assert len(_open(broker, smd_owed.KIND_INSTALL)) == 1
+
+
+def test_3_a_store_that_never_vouches_is_owed_after_the_deadline(
+    tmp_path: Path, specs: Path, monkeypatch: pytest.MonkeyPatch, caplog
+) -> None:
+    from workspace_broker import rule_owed_close
+
+    assert rule_owed_close.RETRY_GIVE_UP_S == 2 * own_rule_verbs.INSTALL_GIVE_UP_S
+    broker, _ = _seat(tmp_path, rr.RULE)
+    out = rr._record(broker)
+    _lost(broker, out)
+    _store(specs, [out["proposal_id"]], bad_body=True)
+    assert _check(broker, monkeypatch)["failed"] == [] and _watch(broker)[0][1] is None
+    assert "cannot vouch for work_product.voice" in caplog.text
+    monkeypatch.setattr(rule_owed_close, "RETRY_GIVE_UP_S", 0)
+    [failed] = _check(broker, monkeypatch)["failed"]
+    assert failed["why"].startswith("the spec store could not be read")
+    [install] = _open(broker, smd_owed.KIND_INSTALL)
+    assert "the spec store could not be read" in install["detail"] and _watch(broker)[0][1] is not None
+
+
+@pytest.mark.parametrize("text", ['"This applies to us."', "“This one, always.”", "(It must be bold.)"])
+def test_4_a_pointing_word_behind_a_quote_or_bracket_is_seen(text: str) -> None:
+    assert rule_record.may_not_stand_alone(text)
+
+
+def test_4_the_broker_verb_refuses_a_pointing_rule_with_no_reason(tmp_path: Path, specs: Path) -> None:
+    broker, _ = _seat(tmp_path, POINTING)
+    req = rr._request(text=POINTING)
+    digest = rr._root(broker, **{**req, "dry_run": True})["digest"]
+    live = rr._root(broker, **{**req, "confirm": digest})
+    assert live["accepted"] is False and "stands_alone" in live["reason"]
+    rr._nothing_written(broker)
+    ok = rr._root(broker, **{**req, "confirm": digest, "stands_alone": "It names the firm; it reads alone."})
+    assert ok["accepted"] is True
+
+
+def test_5_a_stamp_from_the_store_leaves_its_evidence_row(
+    tmp_path: Path, specs: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broker, _ = _seat(tmp_path, rr.RULE)
+    out = rr._record(broker)
+    _lost(broker, out)
+    _store(specs, [out["proposal_id"]])
+    _check(broker, monkeypatch)
+    [row] = [m for m in rb._rows(broker, "ESTABLISHMENT_RESULT") if m["run_id"] == out["run_id"]]
+    assert row["verdict"] == "installed" and row["phase"] == "observed_in_spec_store"
+    assert row["output_class"] == "work_product" and row["property"] == "voice"
+    _check(broker, monkeypatch)  # read again: stamped once, one row
+    assert len([m for m in rb._rows(broker, "ESTABLISHMENT_RESULT") if m["run_id"] == out["run_id"]]) == 1

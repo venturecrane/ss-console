@@ -55,17 +55,22 @@ THE AUDIT ROW, ``RULE_RECORDED_BY_SMD``: ids and digests only (proposal, run,
 recorder, who stated it, the email's ids, the rule's digest, the subject,
 ``has_reason``). Never the rule or the reason. The one sentence of SMD's own it
 may carry is ``stands_alone_reason``: why a rule opening "this"/"that"/"it"...
-reads by itself, which the hand tool requires for such a rule (2026-12-02).
+reads by itself, which the live record refuses such a rule without, here
+and in the hand tool alike (2026-12-02; ``may_not_stand_alone``).
 
 THE CEILING (2026-12-02). A property past the applier's ``MAX_ADJUSTMENTS``
 refuses the whole spec document, which would stop every rule on the seat
 applying. The dry run and the live record count the property's rules as they
 would stand after this one (an installed duplicate folds and adds none) and
 refuse before writing anything when that passes the ceiling (``_ceiling``).
+A second guard: the root intake already refuses the adjustment over the
+ceiling and writes nothing; this one stops it before a proposal exists.
 
 WHAT IT CLOSES. A rule observed installed (its run's result, or the store
 carrying it, ``rule_owed_close``) closes the one ``rule_stated`` item of its
-email and any ``rule_install_failed`` item naming it.
+email and any ``rule_install_failed`` item naming it; the rule stated again
+in a later email closes one stated item of that email too (``close_restated``).
+Install evidence read off the store leaves an ``ESTABLISHMENT_RESULT`` row.
 """
 
 from __future__ import annotations
@@ -274,6 +279,18 @@ def preview(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+#: First words that may point at an earlier sentence ("this", "same" ...).
+POINTING_WORDS = frozenset({"this", "that", "these", "it", "same"})
+_FIRST_WORD = re.compile(r"[^A-Za-z]*([A-Za-z]+)")
+
+
+def may_not_stand_alone(text: str) -> bool:
+    """True when the rule's first word, past any quote, bracket or other mark,
+    may point elsewhere (review 2026-12-02: a quoted "This applies" slipped by)."""
+    first = _FIRST_WORD.match(text)
+    return bool(first) and first.group(1).casefold() in POINTING_WORDS
+
+
 def _canon(subject: dict[str, Any]) -> dict[str, Any]:
     """A subject as two are compared: its document kinds in sorted order."""
     kinds = subject.get("doc_kinds")
@@ -430,7 +447,11 @@ def _record(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
         store.sweep()
         done = _existing(broker, p)
         if done is not None:
+            # Stated again in a later email: that email's own item closes too
+            # (review 2026-12-02); the first email's closed when it installed.
+            closed = rule_owed_close.close_restated(broker.audit_db_path, done["proposal_id"], source_ref)
             return {
+                "owed_closed": closed,
                 "ok": True,
                 "accepted": True,
                 "already_recorded": True,
@@ -509,6 +530,11 @@ def record_verb(
                 "existing_proposal_id": done["proposal_id"] if done else None,
                 **{k: p[k] for k in ("sender", "recorded_by", "reason", "subject", "text", "email", "digest")},
             }
+        if may_not_stand_alone(p["text"]) and not p["stands_alone"]:
+            return _refusal(
+                "this rule opens with a word that may point at an earlier sentence; say why it reads alone "
+                "(stands_alone) or record the whole rule. Nothing was recorded"
+            )
         if str(request.get("confirm") or "").strip() != p["digest"]:
             return _refusal(
                 "confirm does not match a fresh dry run of this rule (the words, the email or the subject "
@@ -529,9 +555,10 @@ def _settle(broker: BrokerContext, proposal_id: str, run_id: str) -> str | None:
     why = own_rule_verbs._verdict(store, run_id, 0.0)
     if why == "wait":
         return None
-    verdict = rule_owed_close.judge(broker, store.pending, proposal_id) if why else rule_owed_close.INSTALLED
+    age = _age(store, run_id)
+    verdict = rule_owed_close.judge(broker, store.pending, proposal_id, age=age) if why else rule_owed_close.INSTALLED
     if verdict == rule_owed_close.RETRY:
-        return None  # the store cannot be trusted now; the install check reads it again
+        return None  # the store cannot vouch for it now; the install check reads it again
     conn = own_rule_verbs._connect(store.pending)
     try:
         with conn:
@@ -545,9 +572,20 @@ def _settle(broker: BrokerContext, proposal_id: str, run_id: str) -> str | None:
         rule_owed_close.on_installed(broker, proposal_id)
     if verdict == rule_owed_close.INSTALLED:
         return ""
+    why = rule_owed_close.owed_why(verdict, why, age or 0.0)
     if not rule_owed_close.owe_failed(broker, proposal_id, why):
         own_rule_verbs.logger.error("rule_record: an install failure of %s could not be recorded", proposal_id)
     return why
+
+
+def _age(store: Any, run_id: str) -> float | None:
+    """Seconds since the run's rule was committed, from its install watch."""
+    conn = own_rule_verbs._connect(store.pending)
+    try:
+        row = conn.execute("SELECT committed_at FROM own_rule_install_watch WHERE run_id=?", (run_id,)).fetchone()
+    finally:
+        conn.close()
+    return time.time() - float(row[0]) if row else None
 
 
 def probe_verb(

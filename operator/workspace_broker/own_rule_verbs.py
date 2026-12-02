@@ -226,18 +226,19 @@ def _verdict(store: Any, run_id: str, age: float, pending: Any = None, proposal_
     return "it is still not installed" if age >= INSTALL_GIVE_UP_S else "wait"
 
 
-def _owe_install(broker: BrokerContext, pending: Any, proposal_id: str, why: str) -> str:
+def _owe_install(broker: BrokerContext, pending: Any, proposal_id: str, why: str, age: float) -> str:
     """The person was told the rule is recorded and its install did not say so.
     The store is read first (``rule_owed_close.judge``, 2026-12-02): a rule it
     carries is installed (stamped, and what was owed for it closed), a store
-    that cannot be trusted is read again on the next check (``retry``), and only
-    a rule absent from a usable store is work SMD owes, recorded here so the
-    triage lists it until closed (review 2026-11-19). Keyed on the email the
-    proposal came from. Returns ``installed``, ``retry`` or ``failed``."""
-    verdict = rule_owed_close.judge(broker, pending, proposal_id)
-    if verdict != rule_owed_close.FAILED:
+    that cannot vouch for it is read again on the next check (``retry``) until
+    ``RETRY_GIVE_UP_S``, and then that is owed (``unreadable``, review
+    2026-12-02); a rule absent from a usable store is owed (``failed``). Owed
+    here so the triage lists it until closed (review 2026-11-19), keyed on the
+    email the proposal came from."""
+    verdict = rule_owed_close.judge(broker, pending, proposal_id, age=age)
+    if verdict in (rule_owed_close.INSTALLED, rule_owed_close.RETRY):
         return verdict
-    if not rule_owed_close.owe_failed(broker, proposal_id, why):
+    if not rule_owed_close.owe_failed(broker, proposal_id, rule_owed_close.owed_why(verdict, why, age)):
         logger.error("own_rule_verbs: an install failure of %s could not be recorded as owed", proposal_id)
     return verdict
 
@@ -259,16 +260,18 @@ def install_check(broker: BrokerContext, request: dict[str, Any]) -> dict[str, A
     failed: list[dict[str, str]] = []
     settled: list[str] = []
     for run_id, proposal_id, committed_at in due:
-        why = _verdict(store, str(run_id), now - float(committed_at), pending, str(proposal_id))
+        age = now - float(committed_at)
+        why = _verdict(store, str(run_id), age, pending, str(proposal_id))
         if why == "wait":
             continue
-        verdict = _owe_install(broker, pending, str(proposal_id), why) if why else rule_owed_close.INSTALLED
+        verdict = _owe_install(broker, pending, str(proposal_id), why, age) if why else rule_owed_close.INSTALLED
         if verdict == rule_owed_close.RETRY:
             continue
         if not why:
             rule_owed_close.on_installed(broker, str(proposal_id))
-        elif verdict == rule_owed_close.FAILED:
-            failed.append({"proposal_id": str(proposal_id), "run_id": str(run_id), "why": why})
+        elif verdict != rule_owed_close.INSTALLED:
+            owed = rule_owed_close.owed_why(verdict, why, age)
+            failed.append({"proposal_id": str(proposal_id), "run_id": str(run_id), "why": owed})
         settled.append(str(run_id))
     if settled:
         conn = _connect(pending)

@@ -45,25 +45,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 from pathlib import Path
 from typing import Any
 
 from . import ops_close, seat_layout
+from .rule_record_verbs import POINTING_WORDS, may_not_stand_alone  # noqa: F401 - one rule, the verb's; the CLI warns early
 from .rule_store_read import WORDING_REL, wording_rules  # noqa: F401 - re-exported: the tests and --probe read them here
 
 VERB = "rule_record_by_smd"
 PROBE = "rule_record_probe"
-#: First words that may point at an earlier sentence ("this", "same" ...).
-POINTING_WORDS = frozenset({"this", "that", "these", "it", "same"})
-_FIRST_WORD = re.compile(r"[A-Za-z]+")
-
-
-def may_not_stand_alone(text: str) -> bool:
-    """True when the rule opens with a word that may point elsewhere."""
-    first = _FIRST_WORD.match(text.strip())
-    return bool(first) and first.group(0).casefold() in POINTING_WORDS
 
 
 def _read_arg(value: str | None, path: str | None, name: str) -> str:
