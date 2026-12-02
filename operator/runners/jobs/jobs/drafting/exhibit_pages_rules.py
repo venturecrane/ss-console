@@ -216,14 +216,28 @@ def surnames_named(doc: str, who: tuple[set[str], set[str], str | None]) -> str:
     return " ".join(sorted(s for s in who[0] if re.search(rf"(?i)(?<![A-Za-z]){re.escape(s)}(?![A-Za-z])", doc)))
 
 
+def _full_name(sur: set[str], firsts: set[str]) -> re.Pattern[str] | None:
+    """The client's first name and surname together, either order ("Jane Doe",
+    "Jane Q. Doe", "DOE, JANE"), as words; None without both."""
+    if not sur or not firsts:
+        return None
+    f = "|".join(re.escape(w) for w in sorted(firsts))
+    s = "|".join(re.escape(w) for w in sorted(sur))
+    return re.compile(rf"(?i)(?<![A-Za-z])(?:(?:{f})\s+(?:[A-Za-z]\.?\s+)?(?:{s})|(?:{s})\s*,\s*(?:{f}))(?![A-Za-z])")
+
+
 def signals(text: str, doc: str, who: tuple[set[str], set[str], str | None]) -> dict[str, Any]:
     """``doc``: the document's :func:`surnames_named` (any text naming them works)."""
-    from ..medchron.gates.foreign_identity import findings
+    from ..medchron.gates.foreign_identity import PATIENT_LABEL, RELATIVE, findings
 
     sur, firsts, dob = who
     found = findings(text, sur, {dob} if dob else set(), firsts, context=doc)
     named = any(re.search(rf"(?i)(?<![A-Za-z]){re.escape(w)}(?![A-Za-z])", text) for w in sur | firsts)
+    full = _full_name(sur, firsts)
     return {
+        "full": bool(full and full.search(text)),
+        "relative": bool(RELATIVE.search(text)),
+        "label_other": any(not (full and full.search(m.group(1))) for m in PATIENT_LABEL.finditer(text)),
         "other_dob": any(f.startswith("a date of birth") for f in found),
         "client_dob": bool(dob) and dob in _dobs(text) and named,
         "conflict": any(f.startswith("a patient name") for f in found),
@@ -281,8 +295,13 @@ def whose(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]]) -> None:
 def _neighbours(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]], idx: list[int], mine: set[str]) -> None:
     """A page code left unconfirmed is the client's, with no look, when all hold:
 
-    1. its text names the client and carries no other date of birth, no other
-       patient's name, and no record number but the client's;
+    1. its text names the client by first name and surname together
+       (``full``), names no relative or payer (guarantor, insured, parent...),
+       labels no patient but the client by full name, and carries no other
+       date of birth, no other patient's name, and no record number but the
+       client's (review round 8: "Patient: <other first> <client surname>",
+       "Patient: <client first> <other surname>" and a guarantor line naming
+       the client each passed a rule that took any one name);
     2. the nearest page before it and the nearest page after it in the same
        file that code tied to someone are both the client's;
     3. no page of the file shows anyone else (another date of birth or
@@ -300,7 +319,8 @@ def _neighbours(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]], idx:
     anchors = [i for i in idx if rows[i]["whose"] == "client"]
     for i in idx:
         s = sig[i]
-        if rows[i]["whose"] != "unconfirmed" or not s["named"] or s.get("pic") or not s["mrns"] <= mine:
+        plain = s.get("full") and not s.get("relative") and not s.get("label_other")
+        if rows[i]["whose"] != "unconfirmed" or not plain or s.get("pic") or not s["mrns"] <= mine:
             continue
         if any(a < i for a in anchors) and any(a > i for a in anchors):
             rows[i]["whose"] = "client"

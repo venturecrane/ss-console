@@ -423,3 +423,37 @@ def test_a_low_text_page_equal_to_an_earlier_one_is_never_a_duplicate(tmp_path):
     rows = _one(tmp_path, [K.record(1), sig, K.record(2), sig, K.record(3)])
     for n in (2, 4):
         assert rows[("1", n)]["kind"] != "duplicate" and rows[("1", n)]["decision"] not in LEFT, rows[("1", n)]
+
+
+def test_two_scans_whose_pictures_cannot_be_followed_are_never_copies_of_each_other(tmp_path):
+    """Review round 8: a picture name that does not resolve printed as a shared
+    "?", so two different damaged scans of the same length printed the same and
+    the second was left out as a copy, silently. FALSIFIER: the old print
+    leaves file 13 out as a duplicate."""
+    from jobs.matter import pdf
+
+    one, two = K.unresolved_scan_pdf("first", 2), K.unresolved_scan_pdf("second", 2)
+    assert one != two
+    a, b = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    a.write_bytes(one)
+    b.write_bytes(two)
+    assert not set(pdf.page_prints(a)) & set(pdf.page_prints(b))
+    m = K.make(tmp_path / "m", [
+        K.File("3", "Clinic scan.pdf", "/Medical/Clinic", "medical_records", blob=one),
+        K.File("13", "Clinic scan B.pdf", "/Medical/Clinic", "medical_records", blob=two),
+    ])  # fmt: skip
+    rows = K.by_page(K.decided(m))
+    assert all(rows[("13", p)]["kind"] != "duplicate" for p in (1, 2)), rows
+
+
+def test_a_page_whose_form_draws_an_unresolved_name_prints_as_its_own(tmp_path):
+    """Review round 8: a name that does not resolve INSIDE a drawn form gives
+    the page a print no other page has, in the same file or another.
+    FALSIFIER: hashed as a shared "?", every such page prints the same."""
+    from jobs.matter import pdf
+
+    a, b = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    a.write_bytes(K.unresolved_form_scan_pdf("first", 3))
+    b.write_bytes(K.unresolved_form_scan_pdf("second", 3))
+    prints = pdf.page_prints(a) + pdf.page_prints(b)
+    assert len(set(prints)) == 6

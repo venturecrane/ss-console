@@ -338,6 +338,7 @@ def incident_report() -> str:
 BLANK = object()
 SCANNED = object()  # a picture of a page, no text layer
 BLANK_SCAN = object()  # a picture of an empty page (a duplex scan's back), no text layer
+PEN_SCAN = object()  # the same, with one thin 60%-grey pen line (a lone signature or note)
 
 
 @dataclass(frozen=True)
@@ -369,10 +370,12 @@ def pdf(pages: list[Any]) -> bytes:
         page = doc.new_page()
         if spec is BLANK:
             continue
-        if spec is BLANK_SCAN:
+        if spec is BLANK_SCAN or spec is PEN_SCAN:
             white = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 170, 220), False)
             white.set_rect(white.irect, (255, 255, 255))
             page.insert_image(page.rect, pixmap=white)
+            if spec is PEN_SCAN:  # an inch and a half, three-quarters of a point wide
+                page.draw_line((200, 500), (308, 500), color=(0.6, 0.6, 0.6), width=0.75)
             continue
         if spec is SCANNED:
             src = pymupdf.open()
@@ -441,6 +444,39 @@ def form_scan_pdf(seed: int, n: int) -> bytes:
     for i in range(n):
         pg = doc.new_page()
         pg.show_pdf_page(pg.rect, src, i)
+    data = doc.tobytes(no_new_id=True)
+    doc.close()
+    src.close()
+    return data
+
+
+def unresolved_scan_pdf(title: str, n: int) -> bytes:
+    """``n`` pages that each draw a picture by a name the page does not define
+    (a damaged scan): the drawing words are the same in every such file, and
+    only ``title`` makes the files' bytes differ."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    for _ in range(n):
+        pg = doc.new_page()
+        pg.insert_text((72, 72), " ")  # gives the page a contents stream to rewrite
+        doc.update_stream(pg.get_contents()[0], b"q 600 0 0 800 0 0 cm /Ghost Do Q")
+    doc.set_metadata({"title": title})
+    data = doc.tobytes(no_new_id=True)
+    doc.close()
+    return data
+
+
+def unresolved_form_scan_pdf(title: str, n: int) -> bytes:
+    """``n`` pages each drawn as a form whose picture name does not resolve
+    inside the form (:func:`unresolved_scan_pdf`, wrapped as a scanner wraps)."""
+    import pymupdf
+
+    src = pymupdf.open(stream=unresolved_scan_pdf(title, n), filetype="pdf")
+    doc = pymupdf.open()
+    for i in range(n):
+        doc.new_page().show_pdf_page(doc[i].rect, src, i)
+    doc.set_metadata({"title": title})
     data = doc.tobytes(no_new_id=True)
     doc.close()
     src.close()

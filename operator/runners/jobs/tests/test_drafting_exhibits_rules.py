@@ -300,9 +300,11 @@ def test_a_page_the_replay_has_no_saved_look_for_waits_never_decided_unlooked(tm
 # ---- the neighbour rule (rehearsal 2, 2026-12-02) ----------------------------------------------
 
 
-def _sig(named=True, mrns=(), pic=False, other_dob=False, conflict=False, client_dob=False) -> dict:
+def _sig(named=True, mrns=(), pic=False, other_dob=False, conflict=False, client_dob=False, full=None,
+         relative=False, label_other=False) -> dict:  # fmt: skip
     return {"named": named, "mrns": set(mrns), "pic": pic, "other_dob": other_dob, "conflict": conflict,
-            "client_dob": client_dob, "head": ""}  # fmt: skip
+            "client_dob": client_dob, "head": "", "full": named if full is None else full, "relative": relative,
+            "label_other": label_other}  # fmt: skip
 
 
 def _neigh(middle: dict, *, before=True, after=True, other_page: dict | None = None) -> str:
@@ -323,7 +325,8 @@ def test_a_page_naming_the_client_between_two_of_the_clients_pages_is_the_client
 @pytest.mark.parametrize(
     "case",
     ["names no one", "a picture code did not read", "another record number", "no client page after",
-     "no client page before", "another date of birth in the file", "another patient's name in the file"],
+     "no client page before", "another date of birth in the file", "another patient's name in the file",
+     "one of the client's names only", "a relative or payer named", "another patient labelled"],
 )  # fmt: skip
 def test_the_neighbour_rule_leaves_the_page_to_the_look_when_any_condition_fails(case):
     """Each condition alone sends the page to the look."""
@@ -335,5 +338,8 @@ def test_the_neighbour_rule_leaves_the_page_to_the_look_when_any_condition_fails
         "no client page before": lambda: _neigh(_sig(), before=False),
         "another date of birth in the file": lambda: _neigh(_sig(), other_page=_sig(other_dob=True, named=False)),
         "another patient's name in the file": lambda: _neigh(_sig(), other_page=_sig(conflict=True)),
+        "one of the client's names only": lambda: _neigh(_sig(full=False)),
+        "a relative or payer named": lambda: _neigh(_sig(relative=True)),
+        "another patient labelled": lambda: _neigh(_sig(label_other=True)),
     }[case]()
     assert got == "unconfirmed"

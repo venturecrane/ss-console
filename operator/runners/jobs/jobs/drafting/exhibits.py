@@ -144,18 +144,22 @@ def _layers(path: Path) -> list[dict[str, Any]] | None:
     unread = [p for p in pages if not p["usable"] and not p["blank"]]
     if unread:
         for p, ink in zip(unread, _ink(path, [p["page"] for p in unread])):
-            p["blank"] = ink < BLANK_INK
+            p["blank"] = p["by_ink"] = ink < BLANK_INK
     return pages
 
 
 #: A page picture is blank to code when fewer than this share of its pixels,
-#: inside :data:`INK_MARGIN` of each edge (a scanner's dark border), are dark.
-#: WHY (rehearsal 2, 2026-12-02): a duplex scan's blank backs were each paid a
-#: read, a kind answer and a look to learn they were blank. A guard of ours,
-#: not measured on the firm's pages: at :data:`INK_DPI` one short handwritten
-#: word is several times this share, so a page with a mark is read.
-BLANK_INK = 0.0003
-INK_DPI, INK_MARGIN, INK_DARK = 50, 0.05, 128
+#: inside :data:`INK_MARGIN` of each edge (a scanner's dark border), are darker
+#: than :data:`INK_DARK`. WHY (rehearsal 2, 2026-12-02): a duplex scan's blank
+#: backs were each paid a read, a kind answer and a look to learn they were
+#: blank. At 150 dpi a pencil or ballpoint stroke stays darker than 200; at
+#: 50 dpi it averaged to about 170 against a 128 line and a handwritten page
+#: counted as empty (review round 8). A guard of ours, NOT measured on the
+#: firm's pages: about 100 pixels, a pen stroke two-thirds of an inch long.
+#: A page called blank this way is left out NAMED (``by_ink``) and counted
+#: toward the hold (:func:`certain`) until the line is measured on real scans.
+BLANK_INK = 0.00005
+INK_DPI, INK_MARGIN, INK_DARK = 150, 0.05, 200
 _DARK = bytes(range(INK_DARK))
 
 
@@ -269,6 +273,8 @@ def read_pages(
                    "needs_read": not p["usable"] and not p["blank"] and not p.get("unread"),
                    "ids": {k: len(r.findall(t)) for k, r in P.IDS.items() if r.search(t)} if p["usable"] else {}}  # fmt: skip
             row["kind"] = "blank" if p["blank"] else P.kind_of(t, firm, firm_rules) if p["usable"] else "record"
+            if p.get("by_ink"):
+                row["by_ink"] = True
             if p["usable"] and not p["blank"] and FP.class_of(t, firm_rules):
                 row["by_firm_rule"] = True
             if p.get("read"):
@@ -322,13 +328,14 @@ def decision_of(row: dict[str, Any]) -> str:
     """The fixed map from (needs a read, whose, kind) to a decision: keep by
     default. Left out: another person's page (named), or a narrow rule's kind
     (:data:`LEAVE_OUT`), a read page's text going through the same rules as a
-    typed page's. Kept: the client's record; every other page is kept and
+    typed page's. A scan code called blank from its ink alone (``by_ink``) is
+    left out named. Kept: the client's record; every other page is kept and
     named for review (:data:`REVIEW` and unconfirmed pages)."""
     if row.get("unbuildable"):
         return "leave_out_named"
     if row.get("needs_read"):
         return "needs_read"
-    if row["whose"] == "other":
+    if row["whose"] == "other" or row.get("by_ink"):
         return "leave_out_named"
     if row["kind"] in LEAVE_OUT:
         return "leave_out"
@@ -342,8 +349,10 @@ def certain(row: dict[str, Any]) -> bool:
     hold, including a page the FIRM's page rules left out (``by_firm_rule``):
     a firm rule that matches too widely (a vendor's name printed on every page
     it delivers) stops the set for SMD, never empties a client document
-    silently (re-read 2026-12-02)."""
-    if row["whose"] == "other" or row.get("by_firm_rule"):
+    silently (re-read 2026-12-02). A scan called blank from its ink alone
+    (``by_ink``) counts too, until the ink line is measured on the firm's
+    scans (review round 8, 2026-12-02)."""
+    if row["whose"] == "other" or row.get("by_firm_rule") or row.get("by_ink"):
         return False
     return row["kind"] in LEAVE_OUT
 

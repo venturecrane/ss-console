@@ -246,12 +246,13 @@ def test_a_look_that_does_not_come_back_holds_the_exhibits(tmp_path):
     assert rec is None and str(S.held(m.data)).startswith("exhibit_hold: look_failed:")
 
 
-def test_a_look_answer_off_the_list_is_asked_twice_then_kept_and_named(tmp_path):
-    """The second ask is inside the price (one ask priced): the page is kept and
-    named as unreadable to the look, never left out."""
+def test_a_look_answer_off_the_list_is_asked_once_as_priced_then_kept_and_named(tmp_path):
+    """Review round 8: a look is priced as one ask, so it is asked once; an
+    answer off the list keeps the page and names it, never left out.
+    FALSIFIER: two asks spend past the price."""
     m, run, rec, door = _scanned(tmp_path, K.unidentified_statement(), looks={("1", 3): "off_list"})
     assert rec is not None and rec["hold"] is None, run.logs
-    assert sum(c.startswith("exhibit-look-1-p3") for c in door.calls) == 2
+    assert sum(c.startswith("exhibit-look-1-p3") for c in door.calls) == 1
     assert _rows(m)[3]["decision"] == "keep_named"
 
 
@@ -418,15 +419,57 @@ def test_another_persons_pages_the_look_finds_count_toward_the_hold(tmp_path):
     assert rec is None and "Exhibit A would lose 3 of the 5 pages" in str(S.held(m.data)), run.logs
 
 
-def test_a_duplex_scans_blank_backs_are_blank_at_no_cost_and_do_not_count_toward_the_hold(tmp_path):
-    """Re-read residual A, and rehearsal 2 (2026-12-02): a blank back is found
-    from the picture's ink by code, with no read and no look, and is not a
-    client page lost. FALSIFIER: counted, three blank backs beside one record
-    page hold the set; without the ink check each is read and looked at."""
+def test_a_blank_scan_is_found_from_its_ink_at_no_cost_and_left_out_named(tmp_path):
+    """Rehearsal 2 (2026-12-02): a blank back is found from the picture's ink by
+    code, with no read and no look. Review round 8: until the ink line is
+    measured on real scans, it is named and counts toward the hold like any
+    left-out page. FALSIFIER: without the ink check the page is read."""
     door = Doorway()
-    m, run, rec = _chart(tmp_path, [K.record(1), K.BLANK_SCAN, K.BLANK_SCAN, K.BLANK_SCAN], door)
-    assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1], run.logs
-    assert door.calls == [] and rec["delivery"]["left_out"] == {"blank": 3}
+    m, run, rec = _chart(tmp_path, [K.record(1), K.record(2), K.record(3), K.BLANK_SCAN], door)
+    assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1, 2, 3], run.logs
+    assert door.calls == [] and rec["delivery"]["left_out"] == {"blank": 1}
+    row = _rows(m)[4]
+    assert (row["decision"], row["by_ink"], X.certain(row)) == ("leave_out_named", True, False)
+
+
+def test_ink_blanks_count_toward_the_hold_until_measured(tmp_path):
+    """Three ink-blank backs beside one record page are three of four pages
+    lost: the set holds for SMD. FALSIFIER: ``certain`` true for ``by_ink``
+    builds the one page with no hold."""
+    m, run, rec = _chart(tmp_path, [K.record(1), K.BLANK_SCAN, K.BLANK_SCAN, K.BLANK_SCAN], Doorway())
+    assert rec is None and str(S.held(m.data)).startswith("exhibit_hold"), run.logs
+
+
+def test_a_scan_with_one_thin_grey_pen_line_is_not_blank_and_is_read(tmp_path):
+    """Review round 8: at 50 dpi a pen stroke averaged lighter than the dark
+    line and a handwritten page counted as empty. FALSIFIER: at 50 dpi and
+    128 this page is blank, left out, and never read."""
+    door = Doorway(texts={("1", 2): K.record(2)})
+    m, run, rec = _chart(tmp_path, [K.record(1), K.PEN_SCAN, K.record(3)], door)
+    assert "exhibit-read-1-p2" in door.calls and not _rows(m)[2].get("by_ink"), run.logs
+    assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        # Another person sharing the client's surname, labelled as the patient, no date of birth.
+        "PROGRESS NOTE\nPatient: Jordan Testerman\nSeen for a sore throat. Rest and fluids.\n",
+        # The client's first name with another surname, labelled as the patient.
+        "PROGRESS NOTE\nPatient: Avery Mullins\nSeen for a sore throat. Rest and fluids.\n",
+        # Another person's page whose only mention of the client is as guarantor.
+        f"MULLINS, ROWAN\nGuarantor: {K.CLIENT}\nSeen for a sore throat. Rest and fluids.\n",
+    ],
+    ids=["other-first-client-surname", "client-first-other-surname", "client-as-guarantor"],
+)
+def test_a_page_naming_the_client_only_in_part_or_as_a_payer_is_looked_at_not_kept_by_neighbours(tmp_path, page):
+    """Review round 8: the neighbour rule took any one of the client's names, so
+    each of these, between two of the client's pages, was kept unlooked.
+    FALSIFIER: with ``named`` as condition 1, no look is asked."""
+    door = Doorway(looks={("1", 2): "other"})
+    m, run, rec = _chart(tmp_path, [K.record(1), page, K.record(3)], door)
+    assert "exhibit-look-1-p2-1" in door.calls, (door.calls, _rows(m)[2])
+    assert not _rows(m)[2].get("by_neighbours")
 
 
 def test_a_firm_never_pattern_never_removes_a_record_page_by_its_heading(tmp_path):

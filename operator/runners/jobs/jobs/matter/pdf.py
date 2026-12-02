@@ -252,24 +252,35 @@ def page_prints(path: Path) -> list[str]:
     WHY (rehearsal 2026-12-02): a scan whose every page is a form wrapping its
     picture hashed the form's few drawing words only, so two different scanned
     files of the same length printed the same and the second was left out as a
-    copy (10 pages the hand kept)."""
+    copy (10 pages the hand kept). A page that draws a name that does not
+    resolve, on the page or inside any form it draws, prints as its own (file
+    path and page number): a page whose pictures cannot be followed is never
+    taken as a copy (review round 8, 2026-12-02)."""
     import hashlib
 
     import pymupdf
 
     out: list[str] = []
-    streams: dict[int, str] = {}
+    #: Each drawn object's hash, and whether it (or anything it draws) names an
+    #: object that does not resolve.
+    streams: dict[int, tuple[str, bool]] = {}
 
-    def obj(doc: Any, x: int, depth: int) -> str:
+    def obj(doc: Any, x: int, depth: int) -> tuple[str, bool]:
         if x not in streams:
-            streams[x] = "?"  # a form that draws itself stops here
-            h = hashlib.sha256(doc.xref_stream_raw(x) or b"")
+            streams[x] = ("?", False)  # a form that draws itself stops here
+            h, broken = hashlib.sha256(doc.xref_stream_raw(x) or b""), False
             if depth < FORM_DEPTH and doc.xref_get_key(x, "Subtype")[1] == "/Form":
                 body = doc.xref_stream(x) or b""
                 for name in _DO.findall(body):
                     kind, val = doc.xref_get_key(x, f"Resources/XObject/{name.decode('latin-1')}")
-                    h.update(obj(doc, int(val.split()[0]), depth + 1).encode() if kind == "xref" else b"?" + name)
-            streams[x] = h.hexdigest()
+                    if kind != "xref":
+                        broken = True
+                        h.update(b"?" + name)
+                        continue
+                    inner, bad = obj(doc, int(val.split()[0]), depth + 1)
+                    h.update(inner.encode())
+                    broken = broken or bad
+            streams[x] = (h.hexdigest(), broken)
         return streams[x]
 
     with pymupdf.open(str(path)) as doc:
@@ -277,10 +288,14 @@ def page_prints(path: Path) -> list[str]:
         refuse_not_pdf(doc)
         for page in doc:
             body = page.read_contents() or b""
-            h = hashlib.sha256(body)
+            h, broken = hashlib.sha256(body), False
             for name in _DO.findall(body):
                 x = _xobject(doc, page.xref, name.decode("latin-1"))
-                h.update(obj(doc, x, 0).encode() if x else b"?" + name)
+                inner, bad = obj(doc, x, 0) if x else ("?" + name.decode("latin-1"), True)
+                h.update(inner.encode())
+                broken = broken or bad
+            if broken:  # unique to this page: never a copy of any other
+                h.update(f"?{path}#{page.number}".encode())
             out.append(h.hexdigest())
     return out
 

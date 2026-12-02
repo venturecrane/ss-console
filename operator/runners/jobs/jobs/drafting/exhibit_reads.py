@@ -49,10 +49,10 @@ LOOKS = "exhibit-looks.json"
 #: The ledger stage every exhibit reading is priced under.
 STAGE = "exhibits"
 CONCURRENCY = 4
-#: Each look is asked at most this many times (an answer off the list is asked
-#: again). The price counts one ask; the second is made only inside the price
-#: (``exhibit_stage.ceiling``), never past the cap (rehearsal 2, 2026-12-02).
-TRIES = 2
+#: Each look is asked this many times, as priced. An answer off the list is
+#: ``UNREADABLE``: the page stays unconfirmed, kept and named. WHY (review round
+#: 8, 2026-12-02): a second ask past a one-ask price could spend and then hold.
+TRIES = 1
 #: Page pictures rendered at most at once for reads and looks (each up to about
 #: 1.5 MB as base64): a fixed bound whatever the matter's size.
 CHUNK = CONCURRENCY * 4
