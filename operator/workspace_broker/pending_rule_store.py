@@ -46,6 +46,15 @@ from .establishment_validation import (  # noqa: F401 — `import *` skips _name
 
 from . import rule_lapse_record
 from .participant_fence import MESSAGE_KINDS, FenceRefused, parse_anchor
+from .rule_reach import canon_subject
+
+
+def _same_reach(rows: list[dict[str, Any]], subject: Any) -> dict[str, Any] | None:
+    """The first row, or the first at ``subject``'s reach when one is given."""
+    if subject is not None:
+        rows = [r for r in rows if canon_subject(r["subject"]) == canon_subject(subject)]
+    return rows[0] if rows else None
+
 
 logger = logging.getLogger(__name__)
 
@@ -453,9 +462,10 @@ class PendingRuleStore:
             conn.close()
 
     def find_open_duplicate(
-        self, *, instructed_by: str, scope: str, text: str, now: float | None = None
+        self, *, instructed_by: str, scope: str, text: str, now: float | None = None, subject: Any = None
     ) -> dict[str, Any] | None:
-        """An OPEN row this same person already stated, word for word.
+        """An OPEN row this same person already stated, word for word (and, given
+        ``subject``, at that same reach: review 2026-12-02).
 
         Matched on the normalized text's digest rather than the text, so
         "same rule" means here what it means everywhere else in this module.
@@ -470,17 +480,25 @@ class PendingRuleStore:
         now = time.time() if now is None else now
         conn = self._connect()
         try:
-            row = conn.execute(
+            rows = conn.execute(
                 "SELECT * FROM pending_rules WHERE instructed_by = ? AND scope = ? "
                 "AND text_sha256 = ? AND consumed_at IS NULL AND declined_at IS NULL "
-                "AND lapsed_at IS NULL AND expires_at >= ? ORDER BY created_at ASC LIMIT 1",
+                "AND lapsed_at IS NULL AND expires_at >= ? ORDER BY created_at ASC",
                 (instructed_by, scope, _hash_text(text), now),
-            ).fetchone()
+            ).fetchall()
         finally:
             conn.close()
-        return self._hydrate(row) if row is not None else None
+        return _same_reach([self._hydrate(r) for r in rows], subject)
 
-    def find_committed_duplicate(self, *, instructed_by: str, scope: str, text: str) -> dict[str, Any] | None:
+    def find_committed_duplicate(
+        self,
+        *,
+        instructed_by: str,
+        scope: str,
+        text: str,
+        exclude: frozenset[str] = frozenset(),
+        subject: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
         """A RULE this same person stated word for word and already COMMITTED.
 
         Why (2026-11-21, the A&P seat): a yes in one thread recorded two rules;
@@ -488,18 +506,25 @@ class PendingRuleStore:
         proposed the same sentences again as new rules, asking for a yes to a
         rule already in force. :meth:`find_open_duplicate` saw only open rows.
         A committed row is kept for ``TERMINAL_RETENTION_SECONDS``, which bounds
-        how far back this looks."""
+        how far back this looks.
+
+        A row a later rule replaced (``replaced_by``, 2026-12-02) is not in force
+        and is never returned; neither is one in ``exclude`` (the rows the
+        caller's own record is about to replace). Given ``subject``, only a row
+        of that same reach (``rule_reach.canon_subject``) is a duplicate: the
+        same sentence for every set is not the rule narrowed to form
+        interrogatories (review 2026-12-02)."""
         conn = self._connect()
         try:
-            row = conn.execute(
+            rows = conn.execute(
                 "SELECT * FROM pending_rules WHERE instructed_by = ? AND scope = ? AND text_sha256 = ? "
                 "AND kind = 'rule' AND consumed_at IS NOT NULL AND declined_at IS NULL "
-                "ORDER BY consumed_at DESC LIMIT 1",
+                "AND replaced_by IS NULL ORDER BY consumed_at DESC",
                 (instructed_by, scope, _hash_text(text)),
-            ).fetchone()
+            ).fetchall()
         finally:
             conn.close()
-        return self._hydrate(row) if row is not None else None
+        return _same_reach([self._hydrate(r) for r in rows if r["proposal_id"] not in exclude], subject)
 
     def decline(self, proposal_id: str, declined_by: str) -> bool:
         """Refuse one proposal on an administrator's word. True iff THIS call
@@ -837,6 +862,9 @@ class PendingRuleStore:
             "notify_claimed_by": _column(row, "notify_claimed_by"),
             # ops_close_by_smd (2026-10-13); same tolerance again.
             "smd_closed_at": _column(row, "smd_closed_at"),
+            # 2026-12-02; same tolerance again: absent is "standing".
+            "replaced_by": _column(row, "replaced_by"),
+            "replaced_at": _column(row, "replaced_at"),
             # The participant fence; NULL on a row written before it existed.
             "origin": _decoded_origin(_column(row, "origin_json")),
         }

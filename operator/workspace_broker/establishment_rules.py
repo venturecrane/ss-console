@@ -51,7 +51,14 @@ def person_readback(proposal_id: str, text: str, kind: str = "rule") -> str:
     return readback_for(proposal_id, text, kind)
 
 
-def duplicate_answer(pending: Any, instructed_by: str, scope: str, text: str) -> dict[str, Any] | None:
+def duplicate_answer(
+    pending: Any,
+    instructed_by: str,
+    scope: str,
+    text: str,
+    exclude: frozenset[str] = frozenset(),
+    subject: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
     """The answer to a proposal of a sentence this person already stated, or None.
 
     OPEN (ss-console#2546): hand back the row they already have and write
@@ -62,7 +69,7 @@ def duplicate_answer(pending: Any, instructed_by: str, scope: str, text: str) ->
     proposed again as a new rule asking for a yes to a rule already in force.
     Nothing is proposed: ``already_recorded``.
     """
-    existing = pending.find_open_duplicate(instructed_by=instructed_by, scope=scope, text=text)
+    existing = pending.find_open_duplicate(instructed_by=instructed_by, scope=scope, text=text, subject=subject)
     if existing is not None:
         return {
             "ok": True,
@@ -74,7 +81,9 @@ def duplicate_answer(pending: Any, instructed_by: str, scope: str, text: str) ->
             "expires_at": existing["expires_at"],
             "readback": person_readback(existing["proposal_id"], existing["text"]),
         }
-    done = pending.find_committed_duplicate(instructed_by=instructed_by, scope=scope, text=text)
+    done = pending.find_committed_duplicate(
+        instructed_by=instructed_by, scope=scope, text=text, exclude=exclude, subject=subject
+    )
     if done is None:
         return None
     return {
@@ -92,8 +101,13 @@ def duplicate_answer(pending: Any, instructed_by: str, scope: str, text: str) ->
 class RuleProposals(ProposalLifecycle):
     """propose / decline / lapse_notified / pending_rules (ss-console#2529, #2546)."""
 
-    def propose(self, request: dict[str, Any], *, by_smd: bool = False) -> dict[str, Any]:
+    def propose(
+        self, request: dict[str, Any], *, by_smd: bool = False, replacing: frozenset[str] = frozenset()
+    ) -> dict[str, Any]:
         """Record one spoken rule as PENDING and return the readback to send.
+
+        ``replacing`` (SMD's recorder, 2026-12-02): committed rules the caller's
+        record replaces, which are not duplicates of it.
 
         Nothing is installed here and nothing is in effect. What the caller gets
         back is the exact block to put in front of the person, plus the id they
@@ -138,12 +152,13 @@ class RuleProposals(ProposalLifecycle):
                 )
             subject: dict[str, Any] = {"person": person}
         else:
-            subject = firm_subject(subject_raw)
+            # set_types only from SMD's recorder, which checked them against the email.
+            subject = firm_subject(subject_raw, set_types_checked=by_smd)
 
         text = normalize_rule_text(request.get("text"))
         # The same person, the same sentence, already waiting or already
         # committed: hand back that row and write NOTHING (:func:`duplicate_answer`).
-        if (same := duplicate_answer(pending, instructed_by, scope, text)) is not None:
+        if (same := duplicate_answer(pending, instructed_by, scope, text, replacing, subject)) is not None:
             return same
         row = pending.create(
             scope=scope,

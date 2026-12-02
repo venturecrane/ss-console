@@ -32,6 +32,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ... import firm_wording
 from ...demand import deliver
 from ...matter import pull as matter_pull
 from ..outcome import DraftingFailed, DraftingHold
@@ -204,12 +205,13 @@ def _stage_bodies(
     return out
 
 
-def _standing_grounds(run: Any, bk: Any, set_type: str) -> set[str]:
+def _standing_grounds(run: Any, bk: Any, set_type: str, planned: str | None = None) -> set[str]:
     """The objection keys the firm's STANDING rules ask for in this kind of
     document, from the stage's own reading of them (``rule-read.json``): a
     rule's one-matter segment ("Response #9: add privacy") never reaches
     another response's marker. A rule the stage did not read names none."""
-    rules = run._rules_in_force()
+    # The rules of the set type the plan delivered (the one compose used), else the one read.
+    rules = firm_wording.covering(run._rules_in_force(), run.cls, planned or set_type)
     if not rules:
         return set()
     try:
@@ -235,8 +237,9 @@ def _allowed_keys(run: Any, bk: Any, ins: tuple[Instruction, ...], number: str, 
 def _settle(run: Any, k: int, doc: rs.Document, bodies: dict[str, list[str]], plan: dict[str, Any]) -> None:
     bk, st = book(run), run._ujson(k, "base.json")["set_type"]
     ins = _read(run).instructions.get(f"{k:02d}", ())
-    standing = _standing_grounds(run, bk, st)
-    adopt_own = markers.adopts(run._rules_in_force() or [])
+    planned = run._hint(k)  # the plan's set type, the one compose used
+    standing = _standing_grounds(run, bk, st, planned)
+    adopt_own = markers.adopts(firm_wording.covering(run._rules_in_force() or [], run.cls, planned or st))
     for r in doc.responses:
         cur = bodies.get(r.number) or [doc.blocks[i] for i in r.editable]
         if not any(markers.spans(b) for b in cur):

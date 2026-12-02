@@ -83,7 +83,7 @@ import sqlite3
 import time
 from typing import Any
 
-from . import msgraph_lookup, own_rule_verbs, rule_owed_close, rule_store_read
+from . import msgraph_lookup, own_rule_verbs, rule_owed_close, rule_record_replace, rule_store_read
 from .mailbox_keeper_classify import _QUOTE_START
 from .broker_context import BrokerContext
 from .establishment_validation import (
@@ -95,7 +95,10 @@ from .establishment_validation import (
 )
 from .msgraph_ops import MsGraphRefused
 from .recipient_policy import authored_policy
+from .rule_reach import canon_subject as _canon
 from .rule_reach import firm_subject
+from .rule_record_words import RecordRefused, may_not_stand_alone, said, stated_at
+from .rule_record_words import fold as _fold
 
 VERB_RECORD = "rule_record_by_smd"
 VERB_PROBE = "rule_record_probe"
@@ -131,16 +134,6 @@ _FORWARD_LINE = re.compile(r"^(?:-{2,}.*forwarded|from:\s|>)", re.IGNORECASE)
 SCOPE = "firm_adjust"
 _GRAPH_ID = re.compile(r"^[A-Za-z0-9=_-]{16,512}$")
 _SOURCE_SELECT = "id,subject,body,uniqueBody"
-_CURLY = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', " ": " "})
-
-
-class RecordRefused(ValueError):
-    """The rule cannot be recorded. The message is the sentence for SMD."""
-
-
-def _fold(text: str) -> str:
-    """Whitespace, case and curly quotes folded: how the rule is found in the email."""
-    return " ".join(text.translate(_CURLY).split()).casefold()
 
 
 def _plain(body: Any) -> str:
@@ -202,8 +195,9 @@ def _rule_of(raw: Any) -> str:
     return text
 
 
-def _evidence(broker: BrokerContext, sender: str, gid: str, text: str) -> dict[str, str]:
-    """Every check on the client's email, fresh from the mailbox. Raises ``RecordRefused``."""
+def _evidence(broker: BrokerContext, sender: str, gid: str) -> tuple[dict[str, str], str]:
+    """Every check on the client's email, fresh from the mailbox, and what he
+    wrote in it (his own words). Raises ``RecordRefused``."""
     if not authored_policy(broker.customer_path).allows_reply_to(sender):
         raise RecordRefused(f"{sender} is not on this seat's roster (scope.inbound_allow_from)")
     if not _GRAPH_ID.match(gid):
@@ -227,15 +221,21 @@ def _evidence(broker: BrokerContext, sender: str, gid: str, text: str) -> dict[s
     subject = str(source.get("subject") or "")
     if _FORWARD_SUBJECT.match(subject):
         raise RecordRefused("that email is a forward; a rule is recorded from the email its author sent")
-    own = _own_words(_plain(source.get("uniqueBody")) or _plain(source.get("body")))
-    if _fold(text) not in _fold(own):
-        raise RecordRefused("the rule's text does not appear in what the sender wrote; copy it from the email exactly")
-    return {
+    email = {
         "graph_message_id": gid,
         "internet_message_id": found["internet_message_id"],
         "received_at": found["received_at"],
         "subject": subject,
     }
+    return email, _own_words(_plain(source.get("uniqueBody")) or _plain(source.get("body")))
+
+
+def _digest(p: dict[str, Any]) -> str:
+    """What a live record must repeat: the email, the words, the reach, who and
+    why, the sentence referred to and the rules replaced."""
+    fields = {k: p[k] for k in ("sender", "text", "subject", "recorded_by", "reason", "refers_to")}
+    fields |= {"message_id": p["email"]["graph_message_id"], "replaces": [r["proposal_id"] for r in p["replacing"]]}
+    return hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def preview(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
@@ -249,52 +249,35 @@ def preview(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
         raise RecordRefused("reason is required: say why SMD records this rule on the client's instruction")
     subject_raw = request.get("subject")
     if not isinstance(subject_raw, dict):
-        raise RecordRefused("subject must be {output_class, property, doc_kinds[, attorney]}")
-    subject = firm_subject(subject_raw)
-    text = _rule_of(request.get("text"))
-    email = _evidence(broker, sender, str(request.get("message_id") or "").strip(), text)
-    digest = hashlib.sha256(
-        json.dumps(
-            {
-                "sender": sender,
-                "message_id": email["graph_message_id"],
-                "text": text,
-                "subject": subject,
-                "recorded_by": recorded_by,
-                "reason": reason,
-            },
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode()
-    ).hexdigest()
-    return {
+        raise RecordRefused("subject must be {output_class, property, doc_kinds[, attorney, set_types]}")
+    subject = firm_subject(subject_raw, set_types_checked=True)
+    refers_to = "" if request.get("refers_to") is None else normalize_rule_text(request.get("refers_to"))
+    part = normalize_rule_text(request.get("text"))
+    text = _rule_of(f"{refers_to} {part}" if refers_to else part)
+    email, own = _evidence(broker, sender, str(request.get("message_id") or "").strip())
+    said(own, part, refers_to, subject.get("set_types"))
+    p = {
         "sender": sender,
         "recorded_by": recorded_by,
         "reason": reason,
         "subject": subject,
         "text": text,
+        "own_part": part,
+        "refers_to": refers_to,
+        "replaces": rule_record_replace.replace_ids(request.get("replaces")),
         "email": email,
-        "digest": digest,
         "stands_alone": normalize_outcome_reason(request.get("stands_alone")),
     }
+    p["replacing"] = _replacing(broker, p)
+    p["digest"] = _digest(p)
+    return p
 
 
-#: First words that may point at an earlier sentence ("this", "same" ...).
-POINTING_WORDS = frozenset({"this", "that", "these", "it", "same"})
-_FIRST_WORD = re.compile(r"[^A-Za-z]*([A-Za-z]+)")
-
-
-def may_not_stand_alone(text: str) -> bool:
-    """True when the rule's first word, past any quote, bracket or other mark,
-    may point elsewhere (review 2026-12-02: a quoted "This applies" slipped by)."""
-    first = _FIRST_WORD.match(text)
-    return bool(first) and first.group(1).casefold() in POINTING_WORDS
-
-
-def _canon(subject: dict[str, Any]) -> dict[str, Any]:
-    """A subject as two are compared: its document kinds in sorted order."""
-    kinds = subject.get("doc_kinds")
-    return {**subject, **({"doc_kinds": sorted(kinds)} if kinds else {})}
+def _replacing(broker: BrokerContext, p: dict[str, Any]) -> list[dict[str, Any]]:
+    """The rules this record replaces (``rule_record_replace``), read without settling anything."""
+    return rule_record_replace.replacing(
+        _store(broker).pending, p, SCOPE, lambda row: _install_state(broker, row, settle=False)
+    )
 
 
 def _peek(broker: BrokerContext, run_id: str) -> str:
@@ -335,13 +318,20 @@ def _install_state(broker: BrokerContext, row: dict[str, Any], *, settle: bool) 
     return {rule_owed_close.INSTALLED: "installed", rule_owed_close.RETRY: "pending"}.get(verdict, "failed")
 
 
+def _replaced_ids(p: dict[str, Any]) -> frozenset[str]:
+    return frozenset(r["proposal_id"] for r in p["replacing"])
+
+
 def _existing(broker: BrokerContext, p: dict[str, Any], *, settle: bool = True) -> dict[str, Any] | None:
     """The INSTALLED rule this would duplicate, or None. The same words
-    committed under another subject, or committed and not installed, refuse."""
+    committed under another subject, or committed and not installed, refuse.
+    A rule this record replaces is no duplicate (2026-12-02)."""
     pending = broker.establishment.pending if broker.establishment else None
     if pending is None:
         raise RecordRefused("this broker has no rule store configured; nothing was recorded")
-    done = pending.find_committed_duplicate(instructed_by=p["sender"], scope=SCOPE, text=p["text"])
+    done = pending.find_committed_duplicate(
+        instructed_by=p["sender"], scope=SCOPE, text=p["text"], exclude=_replaced_ids(p)
+    )
     if done is None:
         return None
     if _canon(done["subject"]) != _canon(p["subject"]):
@@ -390,7 +380,9 @@ def _ceiling(broker: BrokerContext, p: dict[str, Any], *, folds: bool) -> dict[s
     """The property's adjustments after this record, against the applier's
     ceiling (``spec_applier.applier.MAX_ADJUSTMENTS``): one over it refuses the
     whole spec document, so every rule on the seat would stop applying. Raises
-    ``RecordRefused`` before anything is written. Counts only."""
+    ``RecordRefused`` before anything is written. Counts only, net of the rules
+    this one replaces; ``slots_left`` is what the installed property has room
+    for after it."""
     cap = rule_store_read.adjustment_cap()
     if cap is None:
         raise RecordRefused("the applier's adjustment ceiling cannot be read on this seat; nothing was recorded")
@@ -401,13 +393,13 @@ def _ceiling(broker: BrokerContext, p: dict[str, Any], *, folds: bool) -> dict[s
         raise RecordRefused(
             f"the installed rules of {key} cannot be counted now ({installed.why}); try again. Nothing was recorded"
         )
-    after = len(set(have) | _in_flight(broker, key)) + (0 if folds else 1)
+    after = len((set(have) | _in_flight(broker, key)) - _replaced_ids(p)) + (0 if folds else 1)
     if after > cap:
         raise RecordRefused(
             f"{key} would carry {after} standing rules with this one, over the applier's ceiling of {cap} "
             "(one over it stops every rule on this seat applying); nothing was recorded"
         )
-    return {"property": key, "after": after, "cap": cap, "installed": installed.counts()}
+    return {"property": key, "after": after, "cap": cap, "slots_left": cap - after, "installed": installed.counts()}
 
 
 def _proposal_for(broker: BrokerContext, p: dict[str, Any], source_ref: str) -> tuple[str, bool]:
@@ -423,16 +415,16 @@ def _proposal_for(broker: BrokerContext, p: dict[str, Any], source_ref: str) -> 
             "for_admin": False,
         },
         by_smd=True,
+        replacing=_replaced_ids(p),
     )
     if proposed.get("already_recorded"):
         raise RecordRefused(f"rule {proposed['proposal_id']} changed while recording; nothing was recorded")
     twin = proposed.get("duplicate_of")
     if twin is None:
         return proposed["proposal_id"], False
-    if _canon(proposed["subject"]) != _canon(p["subject"]) or proposed["for_admin"]:
-        waits = ", waiting on an administrator" if proposed["for_admin"] else ""
+    if proposed["for_admin"]:  # an open twin is always at this reach (find_open_duplicate)
         raise RecordRefused(
-            f"an open proposal {twin} of these words exists for {json.dumps(proposed['subject'])}{waits}; "
+            f"an open proposal {twin} of these words exists, waiting on an administrator; "
             f"end it with `python -m workspace_broker.rule_close {twin}` and record again. Nothing was recorded"
         )
     return str(twin), True
@@ -445,6 +437,9 @@ def _record(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
     source_ref = email["internet_message_id"][:200] or email["graph_message_id"][:200]
     with broker._establish_lock:
         store.sweep()
+        replacing = [r["proposal_id"] for r in _replacing(broker, p)]
+        if replacing != [r["proposal_id"] for r in p["replacing"]]:
+            raise RecordRefused("the rules this one replaces changed since the dry run; run the dry run again")
         done = _existing(broker, p)
         if done is not None:
             # Stated again in a later email: that email's own item closes too
@@ -461,9 +456,13 @@ def _record(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
             }
         _ceiling(broker, p, folds=False)
         proposal_id, was_twin = _proposal_for(broker, p, source_ref)
+        # Noted before the submit: a crash between them cannot leave a replaced rule
+        # unstamped, and nothing is stamped until the new rule is seen installed.
+        rule_record_replace.note_replaces(store.pending, proposal_id, replacing)
         submitted = store.submit(
             {"scope": SCOPE, "proposal_id": proposal_id, "instructed_by": p["recorded_by"], "source_ref": source_ref},
             by_smd=True,
+            extra={"stated_at": stated_at(email["received_at"]), "replaces": replacing, "refers_to": p["refers_to"]},
         )
         run_id = submitted["run_id"]
         own_rule_verbs.install_watch(broker, {"proposal_id": proposal_id, "run_id": run_id})
@@ -483,6 +482,8 @@ def _record(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
                         "text_sha256": hashlib.sha256(p["text"].encode("utf-8")).hexdigest(),
                         "open_twin_committed": was_twin,
                         "has_reason": True,
+                        "has_refers_to": bool(p["refers_to"]),
+                        "replaces": replacing,
                         **({"stands_alone_reason": p["stands_alone"]} if p.get("stands_alone") else {}),
                         **p["subject"],
                     },
@@ -528,12 +529,13 @@ def record_verb(
                 "dry_run": True,
                 "already_recorded": done is not None,
                 "existing_proposal_id": done["proposal_id"] if done else None,
+                "replaces": p["replacing"],
                 **{k: p[k] for k in ("sender", "recorded_by", "reason", "subject", "text", "email", "digest")},
             }
         if may_not_stand_alone(p["text"]) and not p["stands_alone"]:
             return _refusal(
-                "this rule opens with a word that may point at an earlier sentence; say why it reads alone "
-                "(stands_alone) or record the whole rule. Nothing was recorded"
+                "this rule opens with a word that may point at an earlier sentence; give that sentence "
+                "(refers_to) or say why it reads alone (stands_alone). Nothing was recorded"
             )
         if str(request.get("confirm") or "").strip() != p["digest"]:
             return _refusal(
