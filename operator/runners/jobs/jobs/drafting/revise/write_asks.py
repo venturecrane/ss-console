@@ -163,11 +163,13 @@ def br_read(run: Any) -> ins_mod.Read:
 
 def precheck(run: Any) -> None:
     """Every document's writes have their records, before any write is paid."""
+    read = br_read(run)
     for k in run._scoped():
-        doc = run._doc(k)
+        if not _asks(read, k):
+            continue
+        doc = tg.read((run._udir(k) / "base.md").read_text(encoding="utf-8"), run._hint(k))
         parts, asks = _touched_parts(run, k, doc, {})
-        if asks:
-            _packs(run, k, parts, asks)
+        _packs(run, k, parts, asks)
 
 
 def _lost(old: str, new: str) -> bool:
