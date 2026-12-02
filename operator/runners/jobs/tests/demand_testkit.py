@@ -352,6 +352,10 @@ def _echo_sections(user: str) -> str:
             # the model writes each section under its own heading line; the
             # preamble has none, so it echoes the request's line (draft_run.py)
             out.append(f"{head}\n\n{body}" if head.endswith(": PREAMBLE") else body)
+        elif "## REQUEST TO REPAIR: " in part:
+            # a served paper's item repair (drafting/repair_items.py): each request back, under its own label
+            part = part[part.index("## REQUEST TO REPAIR: ") :]
+            out.append(part.split("\n\n### AUDIT FINDINGS", 1)[0].partition("\n\n")[2])
     return "\n\n".join(out)
 
 

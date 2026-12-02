@@ -32,9 +32,10 @@ AUDIT_CHUNK_ITEMS = 12
 AUDIT_EFFORT = "high"
 #: Verdicts a class's audit prompt may add to demand's four (the discovery
 #: classes: a compound or undefined-term request; a response that does not
-#: restate the served item verbatim, or skips one). Each blocks like INVENTED:
+#: restate the served item verbatim, or skips one; code's own row for a response
+#: to a number the served set does not ask, ``asked``). Each blocks like INVENTED:
 #: it drives a repair, and whatever survives the repairs goes to the attorney.
-EXTRA_VERDICTS = ("COMPOUND", "UNDEFINED", "NOT_VERBATIM", "MISSING_ITEM")
+EXTRA_VERDICTS = ("COMPOUND", "UNDEFINED", "NOT_VERBATIM", "MISSING_ITEM", "UNASKED")
 FINDING = re.compile(r"\|\s*(DRIFTS|INVENTED|ARITHMETIC|" + "|".join(EXTRA_VERDICTS) + r")\s*\|", re.I)
 
 
@@ -274,6 +275,9 @@ class Drafter:
     #: A discovery response's code-written regions (``response_owned.Owned``),
     #: set by the lane after construction (``finish._drafter``); None otherwise.
     owned: Any = None
+    #: A response unit's served requests by number (``repair_items.served_requests``),
+    #: set by ``converge.served``; None for every other unit.
+    served_requests: dict[int, str] | None = None
 
     def __init__(
         self,
@@ -399,6 +403,8 @@ class Drafter:
         # a frame the gate lays) are not the model's words (``response_owned``).
         owned = getattr(self, "owned", None)
         doc = owned.model_only(doc) if owned is not None else doc
+        # The served request a response restates is the other side's words (2026-12-02, ``audit_accept``).
+        doc = audit_accept.unquote_served(doc, self.served_requests)
         mech = d.mechanical_checks(corpus_text, doc)
         system = (
             self.firm.prompt(self.cls, "audit")
@@ -586,6 +592,13 @@ class Drafter:
         if not flagged:
             self._commit(out, draft)
             return draft
+        if self.cls in STRICT_CLASSES:
+            from . import repair_items  # one request at a time where every finding sits on one (it imports this module)
+
+            got = repair_items.repair(self, draft, flagged, digest_part, version)
+            if got is not None:
+                self._commit(out, got)
+                return got
         mech = re.search(r"## MECHANICAL:.*?(?=\n## |\Z)", audit, flags=re.S)
         parts = [
             f"## SECTION TO REPAIR: {h}\n\n{b}\n\n### AUDIT FINDINGS FOR THIS SECTION\n{a or '(none)'}"
