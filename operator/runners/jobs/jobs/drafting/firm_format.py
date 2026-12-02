@@ -46,6 +46,9 @@ LAYOUT_KEYS = {
     "signature_single_spaced": "bool",
     "signature_gap_lines": "lines",
     "front_court_gap_lines": "lines",
+    # Lettered subparts "(a)", "(b)" of a form interrogatory response indented
+    # this many inches (subparts.py; one of the two rules promised 2026-12-01).
+    "subpart_indent_in": "indent",  # 0 to 3 inches, as the revise checklist
 }
 
 #: Where each firm-authored format key belongs (ADR 0083 amendment 2026-11-10).
@@ -97,6 +100,7 @@ FORMAT_KEY_HOME: dict[str, str] = {
             "signature_gap_lines",
             "caption_rule_below",  # a rule drawn to the caption grid's vertical line
             "signature_date_beside",  # one block placed beside another
+            "subpart_indent_in",  # a paragraph chosen by its "(a)" text
         )
     },
 }
@@ -118,6 +122,8 @@ def _layout_value_ok(value: object, kind: str) -> bool:
         return isinstance(value, list) and len(value) == 3 and all(num(v) for v in value)
     if kind == "pt":
         return num(value) and 8 <= float(value) <= 20  # type: ignore[arg-type]
+    if kind == "indent":
+        return num(value) and float(value) <= 3  # type: ignore[arg-type]
     if kind == "border":
         return num(value) and 0.25 <= float(value) <= 6  # type: ignore[arg-type]
     if kind == "rule":

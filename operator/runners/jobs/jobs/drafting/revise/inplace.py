@@ -16,7 +16,8 @@ in meaning:
   table), and a removed one is removed.
 * LAYOUT: each formatting key (``checklist.LAYOUT_KEYS``) edits only the
   elements it names (body or heading paragraphs, the charts, the caption,
-  the first page, the signature lines), every element in its schema's order.
+  the first page, the signature lines, the lettered subparts), every element
+  in its schema's order.
 
 ``Edit`` records each top-level element it touched with the leaves that edit
 may change, so ``prove`` holds the result to them (``xmlproof``): inside a
@@ -506,10 +507,26 @@ def _front(ed: Edit, key: str, v: Any) -> None:
         ed.added.add(blank)
 
 
+#: A lettered subpart's left indent and nothing else in its paragraph.
+_INDENT = re.compile(r"^p/pPr\[0\](/ind\[0\]@?)?$")
+
+
+def _subparts(ed: Edit, v: Any) -> None:
+    from docx.shared import Inches
+
+    from .. import subparts
+
+    for p in subparts.lettered(ed.doc.paragraphs):
+        p.paragraph_format.left_indent = Inches(float(v))
+        ed.mark(p._p, _INDENT)
+
+
 def edit_layout(ed: Edit, layout: dict[str, Any]) -> None:
     """Each asked layout key made on the filed elements it names."""
     for key, v in layout.items():
-        if key in lay.FRONT_KEYS:
+        if key == "subpart_indent_in":
+            _subparts(ed, v)
+        elif key in lay.FRONT_KEYS:
             _front(ed, key, v)
         elif key.startswith("table_"):
             _tables(ed, key, v)

@@ -45,6 +45,8 @@ SITES: dict[str, str] = {
     "demand/deliver.py::render_demand": "layer:renders on the reference its caller resolved",
     # Delivered documents.
     "drafting/finish.py::_render_unit": "library:ranked",
+    # The stand-alone Index of Exhibits, laid in the file its response was.
+    "drafting/finish.py::_alone_index": "via:drafting/finish.py::_render_unit:ranked",
     "drafting/placing.py::_place_unit": "library:pick_base",
     "demand/run.py::_build_deliverables": "via:demand/run.py::_select_format:select",
     # Probes and rehearsals: nothing reaches a firm.

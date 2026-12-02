@@ -53,6 +53,8 @@ LAYOUT_KEYS: dict[str, tuple[Any, Any, Any]] = {
     "signature_date_beside": (bool, None, None),
     "signature_single_spaced": (bool, None, None),
     "signature_gap_lines": (int, 0, 10),
+    # Lettered subparts of a form interrogatory response, in inches (subparts.py).
+    "subpart_indent_in": (float, 0.0, 3.0),
 }
 _HEX = re.compile(r"^[0-9A-Fa-f]{6}$")
 MAX_ITEMS = 40

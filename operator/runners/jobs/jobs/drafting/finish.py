@@ -408,7 +408,11 @@ class Finish(FinishReview):
         if exhibit_index.applies(self.data, u.variant):
             # The Index of Exhibits, by code from the firm's exhibit plan (exhibit_index.py).
             body, end = render.split_notes(staged)
-            body, rec = exhibit_index.write(body, exhibit_plan.load(self.data) or {})
+            plan = exhibit_plan.load(self.data) or {}
+            if exhibit_plan.index_alone(self.firm.data):  # the firm's index as its own document
+                body, rec = exhibit_index.alone(body, plan, u.data)
+            else:
+                body, rec = exhibit_index.write(body, plan)
             exhibit_index.keep(u.data, rec)
             staged = self._join(body, end)
         if staged != md:
@@ -474,6 +478,7 @@ class Finish(FinishReview):
             raise DraftingFailed(
                 "format_check: the format check refused the rendered document: " + "; ".join(res.fails)[:400]
             )
+        index = self._alone_index(u, dest, fmt, paper, made_in, digest, cites)
         self._uwrite(
             u,
             "rendered.json",
@@ -494,9 +499,34 @@ class Finish(FinishReview):
                     *(amended.unit_notes(self.data, u.key) if amended.is_unit(u.label) else []),
                 ],
                 "render_report": report.get("notes", []),
+                **index,
             },
         )
         self._done(u.stage("rendered"))
+
+    def _alone_index(
+        self, u: Unit, dest: Path, fmt: dict[str, Any], paper: str, made_in: Any, digest: str, cites: Any
+    ) -> dict[str, str]:
+        """The firm's stand-alone Index of Exhibits (``exhibit_index.alone``), laid
+        out as its response is and held to the same format check; ``{}`` when
+        the unit has none."""
+        alone = u.data / exhibit_index.ALONE_MD
+        if not alone.is_file() or not exhibit_plan.index_alone(self.firm.data):
+            return {}
+        out = dest.with_name(exhibit_index.alone_name(dest.name))
+        md = alone.read_text(encoding="utf-8")
+        path, _r, _laid, checked = base_lay.lay_out(
+            md, out, self.cls, fmt, paper, made_in.held, made_in.rules, styles=made_in.styles
+        )
+        attachments = self.firm.data["attachments"]
+        res = format_check.check(
+            path, self.cls, checked, digest, self.corpus(), paper, cites, attachments, requests=False
+        )
+        if not res.ok:
+            raise DraftingFailed(
+                "format_check: the format check refused the rendered document: " + "; ".join(res.fails)[:400]
+            )
+        return {"index_path": str(path)}
 
     def _rendered(self, u: Unit) -> dict[str, Any]:
         return json.loads((u.data / "rendered.json").read_text(encoding="utf-8"))
@@ -573,7 +603,13 @@ class Finish(FinishReview):
         out, nm = deliver.out_dir(self.data), self._names()
         notes_md = notes_md.rstrip("\n") + "\n" + "\n".join(review_mod.notes_section(rec)) + "\n"
         notes = deliver.render_plain(notes_md, out, nm["notes"], str(self.firm.get("firm", "display_name")))
-        files = [("draft", Path(self._rendered(u)["path"])) for u in self.units()]
+        alone = exhibit_plan.index_alone(self.firm.data)  # the switch as it is now, at filing
+        files = [
+            ("draft", Path(p))
+            for u in self.units()
+            for p in (self._rendered(u)["path"], self._rendered(u).get("index_path") if alone else None)
+            if p
+        ]
         memo = mc_memo.build(self)  # an amended job's meet-and-confer memo (meetconfer/memo.py); None otherwise
         files += ([("draft", memo)] if memo else []) + [("attorney_notes", notes)]
         deliver.write_manifest(out, nm["folder"], files)

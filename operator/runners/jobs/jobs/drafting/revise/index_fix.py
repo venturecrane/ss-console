@@ -19,8 +19,9 @@ whose last number would come off is left as filed and named, never written as
 list is named (``exhibit_unresolved``), never invented.
 
 The index may be the production document's own last region, or a file of its
-own (4 of 7 real requests, 2026-11-23). A file of its own pairs with the
-request's ONE production document; none or two is ``index_unpaired``.
+own (4 of 7 real requests, 2026-11-23). A file of its own pairs with its
+production document (``pair``): the request's one, or, of several, the one its
+file name names; none, or no single match, is ``index_unpaired``.
 """
 
 from __future__ import annotations
@@ -124,11 +125,25 @@ def recompute(index_doc: rs.Document, before: dict[str, set[str]], after: dict[s
 
 def pair(units: list[dict[str, Any]], k: int) -> tuple[int | None, str]:
     """The production document an index file ``k`` belongs to: (its unit
-    number, "") or (None, why). ``units``: each unit's base record."""
+    number, "") or (None, why). ``units``: each unit's base record. One
+    production document takes it; of several, the one whose file name gives
+    the index's name exactly (``exhibit_index.alone_name``: a stand-alone index
+    is named after its response; a base record carries ``name``,
+    ``revise/set_run.py``); none, or more than one, is ``index_unpaired``."""
     prods = [j for j, b in enumerate(units) if j != k and b.get("set_type") == PRODUCTION and not b.get("index")]
+    if len(prods) > 1:
+        prods = _by_name(units, k, prods) or prods
     if len(prods) != 1:
         return None, f"{UNPAIRED}: the index file belongs to one production document; the request filed {len(prods)}"
     return prods[0], ""
+
+
+def _by_name(units: list[dict[str, Any]], k: int, prods: list[int]) -> list[int]:
+    """The production documents whose stand-alone index name is index ``k``'s, exactly."""
+    from ..exhibit_index import alone_name
+
+    name = str(units[k].get("name") or "")
+    return [j for j in prods if name and alone_name(str(units[j].get("name") or "")) == name]
 
 
 __all__ = ["IndexChange", "PRODUCTION", "UNPAIRED", "letters", "line_numbers", "pair", "produced", "recompute"]

@@ -20,6 +20,7 @@ as before (dark)::
              folders: [<regex>], names: [<regex>]}      # one or more of the three
         never:                                          # optional
           - {reason: an insurance letter, names: [<regex>], folders: [...], categories: [...]}
+        index_alone: true                               # optional: the index as its own document
 
 Placement, per file of the scope step's record (``scope.json``), in order:
 
@@ -49,6 +50,10 @@ KEY = "exhibits"
 PRODUCTION = "requests_for_production"
 _LETTER = re.compile(r"^[A-Z]$")
 _MATCH_KEYS = ("categories", "folders", "names")
+#: ``response_scope.exhibits.index_alone``: true, the Index of Exhibits is its own
+#: document beside the production response (exhibit_index.alone); absent or false,
+#: it is written inside the response, as before.
+ALONE = "index_alone"
 
 
 @dataclass(frozen=True)
@@ -101,10 +106,13 @@ def _matchers(where: str, raw: dict[str, Any], categories: tuple[str, ...]) -> l
 
 
 def validate(body: object, categories: tuple[str, ...], where: str = f"response_scope.{KEY}") -> list[str]:
-    """The table's closed shape: ``{letters: [...], never: [...]}`` (``never`` optional)."""
-    if not isinstance(body, dict) or "letters" not in body or not set(body) <= {"letters", "never"}:
-        return [f"{where}: expected {{letters: [...], never: [...]}} (never optional)"]
+    """The table's closed shape: ``{letters: [...], never: [...], index_alone: bool}``
+    (``never`` and ``index_alone`` optional)."""
+    if not isinstance(body, dict) or "letters" not in body or not set(body) <= {"letters", "never", ALONE}:
+        return [f"{where}: expected {{letters: [...], never: [...], {ALONE}: true|false}} (never, {ALONE} optional)"]
     out: list[str] = []
+    if ALONE in body and not isinstance(body[ALONE], bool):
+        out.append(f"{where}.{ALONE}: expected true or false")
     letters = body["letters"]
     if not isinstance(letters, list) or not letters:
         return [f"{where}.letters: expected a list of one or more exhibits"]
@@ -140,6 +148,15 @@ def validate(body: object, categories: tuple[str, ...], where: str = f"response_
 
 def _pats(raw: dict[str, Any], k: str) -> tuple[re.Pattern[str], ...]:
     return tuple(re.compile(p, re.I) for p in raw.get(k) or ())
+
+
+def index_alone(firm_data: dict[str, Any] | None) -> bool:
+    """Whether the firm asked for the Index of Exhibits as its own document."""
+    from .response_scope import KEY as SCOPE
+
+    scope = (firm_data or {}).get(SCOPE)
+    body = scope.get(KEY) if isinstance(scope, dict) else None
+    return isinstance(body, dict) and body.get(ALONE) is True
 
 
 def table(firm_data: dict[str, Any] | None) -> Table | None:

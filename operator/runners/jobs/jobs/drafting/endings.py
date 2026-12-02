@@ -115,6 +115,8 @@ ENDINGS: dict[str, Ending] = {
     "form_unconfirmed": _f(),
     "policy_missing": _f(),
     "rule_unplaced": _f(),
+    # A served set carrying a firm rule no code applies yet (rules_uncoded.py): the whole job, by hand.
+    "rule_uncoded": _f(),
     "request_too_large": _f(),
     "request_door_unopenable": _f(),
     # The firm-rules stage (rulebook/): its item grid refused after a retry; a clause

@@ -333,7 +333,22 @@ def check_docx(
         bad = [t for t in tables if _border_sz(t) != want_sz] if tables else [None]
         if bad:
             out.append(f"{len(bad)} table(s) without {layout['table_border_pt']} pt borders")
+    out += _subparts(d, layout)
     return out
+
+
+def _subparts(d: Any, layout: dict[str, Any]) -> list[str]:
+    from docx.shared import Inches
+
+    from .. import subparts
+
+    if subparts.KEY not in layout:
+        return []
+    want = Inches(float(layout[subparts.KEY]))
+    paras = subparts.lettered(d.paragraphs)
+    bad = [p for p in paras if p.paragraph_format.left_indent != want]
+    # A document with no lettered subpart under a form label has nothing to indent: it passes.
+    return [f"{len(bad)} of {len(paras)} lettered subpart(s) not indented {layout[subparts.KEY]} inch"] if bad else []
 
 
 def _heading_space(heads: list[Any], layout: dict[str, Any]) -> list[str]:

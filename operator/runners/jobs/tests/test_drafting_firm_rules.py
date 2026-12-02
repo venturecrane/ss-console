@@ -98,6 +98,7 @@ def test_every_compiled_key_has_an_in_place_applier():
                 "heading_line_spacing_pt",
                 "heading_space_before_pt",
                 "heading_space_after_pt",
+                "subpart_indent_in",  # inplace._subparts
             )
         ), key
 

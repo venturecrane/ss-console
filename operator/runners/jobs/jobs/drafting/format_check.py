@@ -443,6 +443,7 @@ def check(
     paper: str = "plain",
     cites: Any = None,
     attachments: Any = None,
+    requests: bool = True,
 ) -> Result:
     """``digest`` carries the DISCOVERY-SETS index and ``corpus`` the document
     texts the cumulative section 2030.050 rule reads (``render.decl_decision``,
@@ -450,7 +451,10 @@ def check(
     for pleading paper (``pleading.py``): the paper's own geometry and line
     pitch are checked in place of the plain-paper spacing rules.
     ``attachments`` is the firm's authored attachment keys; without them a
-    section 2033.050 declaration is never required."""
+    section 2033.050 declaration is never required. ``requests`` False checks a
+    document of the class that carries no requests (the firm's stand-alone Index
+    of Exhibits, ``exhibit_index.alone``): every page, type and wording check,
+    without the per-request structure it cannot have."""
     from . import pleading
     import docx
 
@@ -483,7 +487,7 @@ def check(
     res.fails += citations.check(doc_text(doc), cites, corpus if isinstance(corpus, dict) else {})
     if cls == "mediation_brief":
         check_mediation(doc, fmt, res)
-    if cls in ("discovery_set", "discovery_response"):
+    if requests and cls in ("discovery_set", "discovery_response"):
         check_discovery(doc, cls, fmt, rules, res, digest, corpus, pitch, attachments)
     if cls in wording_served():
         check_wording(doc, cls, res)
