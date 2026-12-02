@@ -89,11 +89,16 @@ def _hit(job_id: str, rows: list[dict[str, Any]], set_label: str) -> dict[str, A
     return hit[0]
 
 
-def plan_set(d: Any, job_id: str, rec: dict[str, Any], set_label: str, *, quiet: bool) -> dict[str, Any]:
+def plan_set(
+    d: Any, job_id: str, rec: dict[str, Any], set_label: str, *, quiet: bool, unchecked_reason: str | None = None
+) -> dict[str, Any]:
     """Every check first; nothing is written here. Raises Refused."""
     from .deliver_by_smd import parse_record
+    from .filed_answers import check_answers
 
     facts = parse_record(rec)
+    # the numbers answered are the numbers the served set asks
+    answers = check_answers(d.job_dir(job_id), rec, unchecked_reason=unchecked_reason, whole_job=False)
     row, rows = _delivered(d, job_id)
     hit = _hit(job_id, rows, set_label)
     if any(f["role"] != "draft" for f in facts["files"]):
@@ -106,6 +111,7 @@ def plan_set(d: Any, job_id: str, rec: dict[str, Any], set_label: str, *, quiet:
         "set": set_label,
         "email": NO_EMAIL,
         "reply": None if quiet else served_mod.added_line(set_label, names),
+        "answers": answers,
     }
     if hit.get("status") == served_mod.FILED:
         local = _local_rows(jd)
