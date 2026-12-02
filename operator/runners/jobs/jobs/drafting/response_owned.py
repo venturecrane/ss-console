@@ -166,15 +166,33 @@ class Owned:
             changed.append(n)
         return lines, sorted(changed)
 
+    def _given(self, bbody: list[str]) -> dict[int, str]:
+        """The restated requests of ``bbody`` that are the served text, by number."""
+        want = self.want()
+        return {n: "\n".join([x for x in [inl] if x.strip()] + bbody[i + 1 : j]).strip("\n")
+                for i, j, n, inl in self.restated(bbody) if _same(_text(bbody, i, j, inl), want.get(n))}  # fmt: skip
+
+    def reworded(self, given: dict[int, str], lines: list[str]) -> list[int]:
+        """The numbers whose restatement a repair changed beyond case, spacing or
+        punctuation from the served text ``given``. Such a repair is refused whole,
+        never written over: the answer under it may answer the changed words
+        (2026-12-02 review: No. 25 verbatim and answered "Deny"; the repair drops
+        NOT and answers "Admit"; set back, the filed paper admits the opposite).
+        A verbatim restatement the repair deleted or renumbered counts too: code
+        could not set it back, and the answer would sit under no request or the wrong one."""
+        have = {n: _text(lines, i, j, inl) for i, j, n, inl in self.restated(lines)}
+        return sorted(n for n in given if n not in have or not _near(have[n], given[n]))
+
     def transplant(self, before: str, after: str) -> str:
-        """``after`` with every code region as it is in ``before``."""
+        """``after`` with every code region as it is in ``before``; ``before`` itself
+        (the repair refused) when the repair changed the words of a request code
+        restated verbatim (:meth:`reworded`)."""
         bbody = before.partition("=== ATTORNEY NOTES ===")[0].splitlines()
         abody, sep, notes = after.partition("=== ATTORNEY NOTES ===")
         lines = abody.splitlines()
-        # the restated requests, by number
-        want = self.want()
-        given = {n: "\n".join([x for x in [inl] if x.strip()] + bbody[i + 1 : j]).strip("\n")
-                 for i, j, n, inl in self.restated(bbody) if _same(_text(bbody, i, j, inl), want.get(n))}  # fmt: skip
+        given = self._given(bbody)
+        if self.reworded(given, lines):
+            return before
         lines, _ = self.put_requests(lines, given)
         # the frame's regions, the later first
         for (a, b), (c, d) in sorted(zip(self._framed(lines), self._framed(bbody)), reverse=True):
