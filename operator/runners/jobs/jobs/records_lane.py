@@ -184,6 +184,8 @@ class RecordsLane(DraftingLane):
     chown: Callable[[str, int, int], None] = os.chown
     gateway_ids: Callable[[], tuple[int, int]] = _gateway_ids
     LANE = "records"
+    #: Not paused for a release: a pause re-asks the match of every (record, file) pair it does not save.
+    DRAINS_FOR_RELEASE = False
     HEARTBEAT = "records-heartbeat"
     LOGGER = "jobs.records"
     DRAFTING_STEPS = False

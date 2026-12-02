@@ -50,7 +50,7 @@ from .matter.store import ENV as PAGE_STORE_ENV
 from .seat_probes import CGROUP_ROOT, memory_cap_mode, sticky_level
 
 from . import child as child_mod, job_lanes, lane_proof, proof_run, quiesce, requeue, rewake, smd_stop, wake_grace
-from . import resume as resume_mod, retention, run_record, spend, verdict as verdict_mod
+from . import release_drain, resume as resume_mod, retention, run_record, spend, verdict as verdict_mod
 from .back_off import BackOff
 from .proof import watch as proof_watch
 from . import seat_layout
@@ -135,6 +135,9 @@ class Daemon(BackOff):
     drain_seconds: float = field(default_factory=child_mod.drain_seconds)
     #: The quiesce lines this lane already logged (``quiesce.py``: once each).
     _quiesce_logged: set[str] = field(default_factory=set)
+    #: Job id -> the lane fingerprint a release asked it to pause under
+    #: (``release_drain.py``), until its child exits.
+    release_drains: dict[str, str] = field(default_factory=dict)
     gate_url: str = field(default_factory=lambda: os.environ.get(GATE_URL_ENV) or DEFAULT_GATE_URL)
     wake_secret: str = field(default_factory=lambda: os.environ.get(WAKE_SECRET_ENV, ""))
     #: What a lane names itself by: the wake's handoff id prefix, the memory
@@ -162,6 +165,11 @@ class Daemon(BackOff):
     #: Any other lane takes its due requeued job first and clears a pause hold
     #: when the pause lifts.
     CLAIMS = True
+    #: A lane whose job a release may pause (``release_drain.py``): its
+    #: checkpoints keep everything paid for, and none sits between a document
+    #: filed and its delivery recorded. Any other lane's job runs on while the
+    #: release waits.
+    DRAINS_FOR_RELEASE = False
     BACKS_OFF = False
     #: A backing-off lane's log lines: the word naming its job, and the line a
     #: refused resume of a held job logs (it takes the job id).
@@ -214,6 +222,7 @@ class Daemon(BackOff):
             "wakes_pending": len(self._wakes_pending()),
             "wakes_failed": self.wakes_failed,
             "quiesced": quiesce.active(self),
+            "paused_for_release": release_drain.listed(self, TERMINAL),
         }
         tmp = self.run_dir / f".{self.HEARTBEAT}.tmp"
         try:
@@ -340,7 +349,9 @@ class Daemon(BackOff):
             )
         self.jobs_run += 1
         self._after_child(job_id)
-        if not self._ended(job_id, out or "") and resume_mod.cut_short_by_stop(self, job_id, code, out or ""):
+        cut = not self._ended(job_id, out or "") and resume_mod.cut_short_by_stop(self, job_id, code, out or "")
+        release_drain.settle(self, job_id, cut_short=cut, terminal=TERMINAL)
+        if cut:
             self._after_ending(job_id)
             return "interrupted"
         state = self._report(job_id, code, out or "")
@@ -400,6 +411,10 @@ class Daemon(BackOff):
 
     def _before_child(self, job_id: str) -> None:
         """HOOK. What the lane checks just before its child starts (an alert)."""
+
+    def _note_paused(self, job_id: str) -> None:
+        """HOOK. Note on the ledger row that the job paused for a release
+        (``release_drain.settle``); a lane with no progress note has none."""
 
     def _after_child(self, job_id: str) -> None:
         """HOOK. What the lane reads from its child's work before the ending."""
@@ -625,6 +640,10 @@ class Daemon(BackOff):
         self.heartbeat(running=job_id)
         if job_id is None:
             return None
+        if quiesce.read(self) is None:
+            # Its turn with no release waiting: not paused, even when this turn
+            # ends before a child starts (a deferral), so no release waits on it.
+            release_drain.clear(self, job_id)
         if self._paused(job_id):
             return "paused"
         if self.BACKS_OFF:
