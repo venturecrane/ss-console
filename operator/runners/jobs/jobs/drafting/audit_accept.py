@@ -24,13 +24,21 @@ two things:
   span pulled from a rule's text, which may be words the rule forbids.
 
 Any other quotation, inside a marker or out, is checked as before.
+
+A response's restated requests are the other side's words (2026-12-02):
+:func:`unquote_served` takes the marks off a quoted span that sits, whitespace
+folded, in one of the unit's served requests. The restatement is checked
+against the served text by code (``review.response_findings``,
+``repair_code``); checking the other side's quotation against our record
+held responses on a finding no repair could clear without changing the
+served words.
 """
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from .rulebook import book as book_mod
 
@@ -92,6 +100,24 @@ def unquote_firm_phrases(draft: str, phrases: frozenset[str]) -> str:
         )
 
     return MARKER.sub(marker, draft)
+
+
+#: Any quotation, as the mechanical check finds one (``demand.draft.mechanical_checks``).
+_ANY_QUOTE = re.compile(r'(["“])([^"“”\n|]{3,600})(["”])')
+
+
+def unquote_served(doc: str, served: Mapping[int, str] | None) -> str:
+    """``doc`` with the quotation marks taken off each quoted span of at least
+    ``MIN_CHARS`` that sits, whitespace folded, inside one served request."""
+    texts = [" ".join(str(t).split()) for t in (served or {}).values()]
+    if not texts:
+        return doc
+
+    def one(q: re.Match[str]) -> str:
+        span = " ".join(q.group(2).split())
+        return q.group(2) if len(span) >= MIN_CHARS and any(span in t for t in texts) else q.group(0)
+
+    return _ANY_QUOTE.sub(one, doc)
 
 
 def is_firm_phrase(span: str, phrases: frozenset[str]) -> bool:

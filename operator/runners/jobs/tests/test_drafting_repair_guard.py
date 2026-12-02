@@ -197,6 +197,7 @@ def test_running_out_on_form_findings_files_them_as_open_items_and_records_one_a
             "kinds": ["COMPOUND"],
             "count": 1,
             "why": "after 8 repairs",
+            "where": "COMPOUND at No. 1",
         }
     ]
 
@@ -227,9 +228,32 @@ def test_running_out_on_a_finding_that_changes_what_a_request_asks_holds_with_th
     audit = _audit("- `RFA 1: owned` | DRIFTS | the file says otherwise\n- `RFA 1: owned` | COMPOUND | two")
     with pytest.raises(DraftingFailed) as e:
         p.close(g, audit, _doc({1: "Admit that YOU owned the store."}), 3, "after 8 repairs")
-    assert str(e.value).startswith("audit_unrepaired: 2 audit finding(s) (COMPOUND, DRIFTS) in the Requests")
-    assert "store" not in str(e.value)  # kinds and counts only: a reason reaches SMD's alerts
+    assert str(e.value).startswith(
+        "audit_unrepaired: 2 audit finding(s) (COMPOUND at No. 1; DRIFTS at No. 1) in the Requests"
+    )
+    assert "store" not in str(e.value)  # kinds and request numbers only: a reason reaches SMD's alerts
     assert not (tmp_path / repair_budget.OPEN).exists()
+    # The reason a set held is kept on the seat by class, kind, request and section (2026-12-02).
+    rec = json.loads((tmp_path / repair_budget.REFUSED).read_text())
+    assert rec == [
+        {
+            "set": RFA,
+            "version": 3,
+            "why": "after 8 repairs",
+            "findings": [
+                {"class": "wrong content", "kind": "DRIFTS", "item": 1, "section": "REQUESTS FOR ADMISSION"},
+                {"class": "form", "kind": "COMPOUND", "item": 1, "section": "REQUESTS FOR ADMISSION"},
+            ],
+        }
+    ]
+
+
+def test_a_reason_names_each_kind_with_its_requests_and_never_more_than_it_can_carry():
+    f = [("S", n, "INVENTED") for n in range(1, 13)] + [("S", None, "DRIFTS"), ("MECHANICAL", None, "a quote")]
+    said = repair_budget.where(f)
+    assert said == "DRIFTS at 1 outside a request; INVENTED at Nos. 1, 2, 3, 4, 5, 6, 7, 8 and more; MECHANICAL x1"
+    assert "a quote" not in said
+    assert repair_budget.CLASSES.keys() == repair_budget.HOLD_KINDS | repair_budget.FILE_KINDS
 
 
 def test_the_lane_pages_once_naming_the_job_the_set_and_the_kinds(tmp_path, monkeypatch):
@@ -321,7 +345,9 @@ def test_a_repair_that_invents_a_premise_is_refused_not_retried_and_the_set_held
         repair_fix=("YOU owned the WRONGSTORE.", "YOU met Officer Diaz on April 9, 2026 about the PREMISES."),
     )
     r, v, seat = _run(tmp_path, pricing, client)
-    assert v.outcome == "failed" and v.reason.startswith("audit_unrepaired: 1 audit finding(s) (DRIFTS)"), v.reason
+    assert v.outcome == "failed" and v.reason.startswith("audit_unrepaired: 1 audit finding(s) (DRIFTS at No. 2)"), (
+        v.reason
+    )
     assert "refused for adding a fact" in v.reason and "Diaz" not in v.reason
     assert client.count("REPAIR-PROMPT") == 1
     assert seat.created == [] and seat.sent == []
