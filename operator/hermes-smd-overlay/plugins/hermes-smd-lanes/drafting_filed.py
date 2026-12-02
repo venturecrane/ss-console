@@ -79,8 +79,8 @@ def also_submit(
     unchanged when nothing more was due or the submit gave nothing to say."""
     if resp.get("filed_in_thread") is not True or str(resp.get("result")) not in _CARRIED:
         return added
-    if resp.get("email_kind") == THANKS:
-        return added  # only a thank-you: no revision of the filed documents
+    if resp.get("email_kind") not in (None, ASK):
+        return added  # a thank-you is nothing; anything else is SMD's (the broker owed it)
     args = {
         "matter_id": str(resp.get("matter_id") or ""),
         "matter_number": str(resp.get("matter_number") or ""),
