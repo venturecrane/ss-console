@@ -310,3 +310,38 @@ def test_one_window_stating_an_event_on_two_pages_keeps_both(hd: mf.Headings) ->
     for sigs in ({}, MC.page_sigs(RK._pages({1: 10}))):
         out, col = merge_stage.collapse_single(s, "2026-01-02", "exampleclinic", hd, sigs)
         assert out == s and col.drops == [], out
+
+
+# ---- the word order holds the code's drops, never the model's wording ---------------------
+REORDER_SRC = RK._cluster(
+    [
+        [(C, f"Neck pain rated 6 of 10 after the collision. {RK.E1}")],
+        [(C, f"Neck pain rated 8 of 10 after the collision. {RK.E2}")],
+    ]
+)
+REORDERED = (
+    f"03/14/2026\nExample Hospital | {C}\n\nAfter the collision, neck pain rated 6 of 10. {RK.E1}\n\n"
+    f"Neck pain rated 8 of 10 after the collision. {RK.E2}\n"
+)
+
+
+def test_reordered_wording_is_refused_from_the_code_and_passed_from_the_model(hd: mf.Headings) -> None:
+    rc, rep = mf.check(REORDER_SRC, REORDERED, hd)
+    assert rc == 6 and any("word order" in ln for ln in rep), "a code drop must keep the sentence's order"
+    rc, rep = mf.check(REORDER_SRC, REORDERED, hd, code=())
+    assert rc == 0, rep
+
+
+def test_the_merge_stage_holds_a_model_merged_cluster_only_to_the_checks_it_had(
+    job_dir: Path, firm_headings: Path, data_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cluster routes (6 vs 8 of 10); the model returns it with one
+    sentence's words reordered; the stage passes it."""
+    sr = _sr(job_dir, firm_headings, data_root)
+    d = sr.slug_dir / "runs" / sr.unit.unit
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "clusters.md").write_text(REORDER_SRC)
+    monkeypatch.setattr(merge_stage.merge_model, "merge_blocks", lambda *_a: [REORDERED])
+    assert merge_stage.run(sr) == 0
+    assert json.loads((d / "merge_route.json").read_text())["routed"], "the cluster went to the model"
+    assert "After the collision, neck pain rated 6 of 10." in (d / "merged.md").read_text()

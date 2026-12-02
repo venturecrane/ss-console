@@ -84,7 +84,7 @@ def _run_batch(
                 },
             )
         if r.stop_reason != "max_tokens":
-            rc, rep = mf.check(text, r.text, hd)
+            rc, rep = mf.check(text, r.text, hd, code=())  # the model's wording: checks 3 to 5
             entries = mf.parse_entries(r.text) if rc == 0 else []
             if rc == 0 and len(entries) == len(parts):
                 sr.log(f"  merge {label} ok ({r.usage.output_tokens} out)")

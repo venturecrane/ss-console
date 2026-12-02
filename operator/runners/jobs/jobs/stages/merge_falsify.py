@@ -31,6 +31,7 @@ what a heading line is.
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -422,17 +423,27 @@ def restates(b: str, a: str, same_source: bool) -> bool:
     return t is not None and t != CLINICAL_REFUSED
 
 
-def restated_lost(clusters_text: str, merged_text: str, hd: Headings) -> list[str]:
+def restated_lost(
+    clusters_text: str, merged_text: str, hd: Headings, *, code: Collection[int] | None = None
+) -> list[str]:
     """One line per sentence of the clusters whose numbers, content words or
     negation no surviving sentence of its entry bearing its citation carries;
     [] when nothing was lost. The independent falsifier (`merge_lost`)."""
     from . import merge_lost as ML  # merge_lost reads this module's parse
 
-    return ML.restated_lost(clusters_text, merged_text, hd)
+    return ML.restated_lost(clusters_text, merged_text, hd, code=code)
 
 
-def check(clusters_text: str, merged_text: str, hd: Headings) -> tuple[int, list[str]]:
-    """(rc, report). rc 0 = the merge is not falsified."""
+def check(
+    clusters_text: str, merged_text: str, hd: Headings, *, code: Collection[int] | None = None
+) -> tuple[int, list[str]]:
+    """(rc, report). rc 0 = the merge is not falsified.
+
+    `code`: the clusters (1-based, in order) whose entry the code collapse
+    wrote; None is every cluster. A cluster the model merged is checked as
+    before the collapse existed (checks 3 to 5, same-citation credit only):
+    check 6 and its word order hold the code's drops, never the model's
+    wording (2026-12-02)."""
     from . import merge_lost as ML
 
     clusters = parse_clusters(clusters_text)
@@ -447,8 +458,12 @@ def check(clusters_text: str, merged_text: str, hd: Headings) -> tuple[int, list
     if lost:
         rc = rc or 3
     n_in = n_collapse = 0
-    for c, ents in zip(clusters, ML.paired(clusters, entries)):
-        n_in += len(distinct_paragraphs(c["body"], hd))
+    for i, (c, ents) in enumerate(zip(clusters, ML.paired(clusters, entries)), 1):
+        pairs = distinct_paragraphs(c["body"], hd)
+        n_in += len(pairs)
+        if code is not None and i not in code:
+            n_collapse += containment_collapses(pairs)
+            continue
         n_collapse += ML.carried_collapses(c, [u for e in ents for u in ML.block_units(e["body"], hd)], hd)
     n_out = sum(len(distinct_paragraphs(e["body"], hd)) for e in entries)
     floor = n_in - n_collapse
@@ -462,7 +477,7 @@ def check(clusters_text: str, merged_text: str, hd: Headings) -> tuple[int, list
     rep.append(f"entries: {len(clusters)} clusters in, {len(entries)} out")
     if len(entries) != len(clusters):
         rc = rc or 5
-    gone = ML.restated_lost(clusters_text, merged_text, hd)
+    gone = ML.restated_lost(clusters_text, merged_text, hd, code=code)
     rep.append(f"restated sentences: {len(gone)} lost")
     rep.extend(f"   {x}" for x in gone[:20])
     if gone:

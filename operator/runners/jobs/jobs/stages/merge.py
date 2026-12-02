@@ -393,6 +393,7 @@ def run(sr: StageRun) -> int:
         json.dumps({"clusters": n, "code": sorted(code), "routed": route}, indent=1), encoding="utf-8"
     )
     model: dict[int, str] = {}
+    by_code = set(code)  # clusters the code collapse wrote; the model's are held to checks 3 to 5
     if route:
         blocks = [b for b in mf.CLUSTER_SPLIT.split(src.strip()) if b.strip()]
         picked = [blocks[r["id"] - 1] for r in route]
@@ -402,6 +403,7 @@ def run(sr: StageRun) -> int:
         # entry. 2026-09-23: one unmergeable cluster used to fail the stage;
         # 2026-11-19: it still discarded every other batch's accepted result.
         salvaged = [r for r, e in zip(route, got) if e is None]
+        by_code |= {r["id"] for r in salvaged}
         if salvaged:
             sr.log(f"salvaging {len(salvaged)} of {len(route)} routed cluster(s) in code")
         for r, e in zip(route, got):
@@ -409,7 +411,7 @@ def run(sr: StageRun) -> int:
         (d / "merged_model.md").write_text("\n\n".join(e.rstrip() for e in got if e is not None), encoding="utf-8")
     parts = [code.get(i) or model.get(i) or "" for i in range(1, n + 1)]
     (d / "merged.md").write_text("\n\n".join(p.rstrip() for p in parts), encoding="utf-8")
-    rc, rep = mf.check(src, (d / "merged.md").read_text(encoding="utf-8"), hd)
+    rc, rep = mf.check(src, (d / "merged.md").read_text(encoding="utf-8"), hd, code=by_code)
     for line in rep:
         sr.log(line)
     return rc

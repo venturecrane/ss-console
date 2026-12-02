@@ -16,6 +16,7 @@ stage, whatever rule made it (2026-12-02 critique, issue 3; review, issue 1).
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -122,14 +123,17 @@ def _distinct_raw(c: dict[str, Any], hd: Headings) -> dict[tuple[str, str], str]
     return out
 
 
-def restated_lost(clusters_text: str, merged_text: str, hd: Headings) -> list[str]:
+def restated_lost(
+    clusters_text: str, merged_text: str, hd: Headings, *, code: Collection[int] | None = None
+) -> list[str]:
     """One line per sentence of the clusters whose numbers, content words or
     negation no surviving sentence of its entry bearing its citation
-    carries; [] when nothing was lost."""
+    carries; [] when nothing was lost. Only the clusters in `code` (1-based;
+    None is all): what the model merged is never held to this."""
     clusters = parse_clusters(clusters_text)
     lines: list[str] = []
-    for c, ents in zip(clusters, paired(clusters, parse_entries(merged_text))):
-        if c["date"] is None:
+    for i, (c, ents) in enumerate(zip(clusters, paired(clusters, parse_entries(merged_text))), 1):
+        if c["date"] is None or (code is not None and i not in code):
             continue
         out = [u for e in ents for u in block_units(e["body"], hd)]
         written = stated(c, hd)
