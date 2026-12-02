@@ -215,6 +215,14 @@ def off_pitch(doc: Any, fmt: dict[str, Any], cls: str) -> list[Any]:
     )
 
 
+def _indent_subparts(paras: list[Any], inches: float) -> None:
+    """The firm's left indent on the lettered subparts ``subparts.lettered`` chose."""
+    from docx.shared import Inches
+
+    for p in paras:
+        p.paragraph_format.left_indent = Inches(inches)
+
+
 def apply(path: Path, fmt: dict[str, Any], cls: str, pitch_pt: float | None = None, move: bool = True) -> None:
     """Set the authored first page and signature block on the file at ``path``, in place,
     and the firm's lettered-subpart indent (``subparts``) in the same open and save."""
@@ -228,7 +236,7 @@ def apply(path: Path, fmt: dict[str, Any], cls: str, pitch_pt: float | None = No
 
     doc = docx.Document(str(path))
     if indent is not None:
-        subparts.indent(doc, indent)
+        _indent_subparts(subparts.lettered(doc.paragraphs), indent)
     if o["front_single_spaced"]:
         _single(front_paragraphs(doc))
     tbl = _caption_table(doc)
