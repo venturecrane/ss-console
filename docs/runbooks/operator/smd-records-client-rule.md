@@ -89,3 +89,56 @@ Code: `operator/workspace_broker/rule_record_verbs.py` (the two verbs) and
 `operator/workspace_broker/rule_record.py` (the command). Tests:
 `operator/workspace_broker/tests/test_rule_record_by_smd.py` and
 `tests/activity-language.test.ts`.
+
+## A rule stored twice: SMD retires the duplicate
+
+When the store holds the same rule twice (the second time as a sentence that
+only points back at the first), SMD takes the duplicate out. `rule_close`
+cannot (it refuses a committed rule), and a new record replaces only the same
+person's same words. Name the rule that stays with `--duplicate-of`; it must be
+installed under the same property and reach every document the duplicate did
+(the same document kinds or more, every set type the duplicate named or none,
+and no narrower attorney or reader). Find both ids in the firm's rule list or
+with `rule_record --probe`.
+
+```bash
+PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
+  -m workspace_broker.rule_retire <duplicate id> --duplicate-of <surviving id> \
+  --by scott@smd.services --reason "<why it is a duplicate>"
+PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
+  -m workspace_broker.rule_retire <duplicate id> --duplicate-of <surviving id> \
+  --by scott@smd.services --reason "<why it is a duplicate>" --confirm
+```
+
+Without `--confirm` it is a dry run: both rules' reach, and nothing written.
+With it, the broker checks again and queues the retire; the root intake checks
+both rules once more on the vault's own copy, removes the duplicate, and the
+seat's store converges the way it does when a rule is recorded. Then, a minute
+or two after:
+
+```bash
+PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
+  -m workspace_broker.rule_retire <duplicate id> --duplicate-of <surviving id> --probe --run <run id>
+```
+
+`retired: true` means the store no longer carries the duplicate and still
+carries the survivor; the duplicate's own row is then marked replaced, so no
+later record finds it as a duplicate. A job already running keeps the rules it
+started with (each job freezes them when it starts); the next job reads the
+store without the duplicate. A drafting-file `rules_without_code` entry naming
+the retired id stops nothing from then on.
+
+Refused, with nothing written: an unknown id, a survivor missing or under
+another property, a survivor that reaches fewer documents, the same id twice,
+or any caller but root. One `RULE_RETIRED_BY_SMD` audit row records the two
+ids, the property, the run, who retired it and the reason (SMD's own words;
+never put the firm's rule text in it). The firm's activity feed does not show
+it: the rule the firm stated stays, so nothing the firm sees changed.
+
+Code: `operator/workspace_broker/rule_retire_verbs.py`,
+`operator/workspace_broker/rule_retire.py` and
+`operator/hermes-smd-overlay/establish_intake/retire.py`. Tests:
+`operator/workspace_broker/tests/test_rule_retire_by_smd.py` (end to end on the
+real intake and applier) and
+`operator/hermes-smd-overlay/tests/test_establish_intake_retire.py`, and
+`tests/activity-language.test.ts` (kept off the firm's feed).
