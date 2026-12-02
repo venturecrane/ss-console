@@ -508,21 +508,26 @@ def test_a_staff_save_during_the_revision_is_kept_and_the_plan_made_again_on_it(
 STAFF = "Responding party answers item 2. No documents exist. Staff added this line."
 
 
-@pytest.mark.parametrize("keeps", [True, False])
-def test_a_staff_edit_inside_a_response_the_change_rewrites_is_never_lost(world, stage, monkeypatch, keeps) -> None:
+@pytest.mark.parametrize("keeps, part_sent", [(True, False), (False, False), (False, True), ("folded", False)])
+def test_a_staff_edit_inside_a_response_the_change_rewrites_is_never_lost(
+    world, stage, monkeypatch, keeps, part_sent
+) -> None:
     """Review r9: staff saved the document while the change was made, editing
     the very response the change rewrites. CODE checks every sentence they
     wrote is still there. A change that would lose one stops the job before
     any upload (``held_for_smd``, the response named by number), the firm told
     nothing and nothing filed; one that keeps it delivers. FALSIFIER: drop
-    ``_staff_kept`` and the rewrite files response 2 without the staff's
-    sentence."""
+    ``staff_kept.check`` and the rewrite files response 2 without the staff's
+    sentence. ``part_sent``: the other document was filed before an earlier
+    hold and resume; the stop names it, so SMD knows what is at the firm."""
     from jobs.drafting.revise import set_run
 
     def plan(doc):
         md = doc.md.replace("answers item 2. No documents exist.", "answers item 2. None.", 1)
         if not keeps:
             md = md.replace(" Staff added this line.", "", 1)
+        elif keeps == "folded":  # the staff's words survive only inside a longer sentence of ours
+            md = md.replace(" Staff added this line.", " Staff added this line, as amended.", 1)
         return StageResult(md=md, applied=(Applied("rule:wr-plain", "2"),))
 
     stage.plans["requests_for_production"] = plan
@@ -534,17 +539,21 @@ def test_a_staff_edit_inside_a_response_the_change_rewrites_is_never_lost(world,
         if not saved["n"]:
             saved["n"] = 1
             _SEATS["seat"].staff_save("file-rfp", response_doc("rfp", {"2": STAFF}))
+            if part_sent:  # every unit but this one filed before the earlier hold
+                other = [k for k, u in enumerate(self.units) if u["file_id"] != "file-rfp"]
+                (self.data / "versions.json").write_text(json.dumps({f"unit-{k}": {"sent": True} for k in other}))
 
     monkeypatch.setattr(set_run.ReviseSetRun, "_manifest_set", manifest_then_save)
     v, _c, jd = _run(world, _two())
     filed = "\n".join(text_of(_sent(world, "file-rfp")))
     assert "Staff added this line." in filed
-    if keeps:
+    if keeps is True:
         assert v.outcome == "delivered", v.reason
         assert "Responding party answers item 2. None. Staff added this line." in filed
     else:
         assert v.outcome == "failed" and v.reason.startswith("held_for_smd: staff_edit: unit "), v.reason
-        assert "response(s) 2;" in v.reason and "nothing was filed" in v.reason
+        assert "response(s) 2" in v.reason and v.reason.endswith("nothing more was filed")
+        assert ("already filed before this stop: unit " in v.reason) is part_sent, v.reason
         assert _SEATS["seat"].sent == []  # nothing uploaded, the staff's save untouched
         assert "answers item 2. None." not in filed
 
