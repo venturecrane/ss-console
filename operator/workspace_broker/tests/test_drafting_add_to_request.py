@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "jobs"))
 
 from jobs import request_additions as ra
-from workspace_broker import delivered_matter, drafting_additions, smd_owed, verbs
+from workspace_broker import delivered_matter, drafting_additions, drafting_waiting, smd_owed, verbs
 from workspace_broker.audit_ledger import LedgerWriter
 from workspace_broker.drafting_ledger import DraftingLedger
 from workspace_broker.drafting_verbs import DraftingVerbs
@@ -173,14 +173,7 @@ def test_the_audit_row_carries_no_words(seat, daemon) -> None:
     assert rows and all(WORDS not in r[0] for r in rows)
 
 
-def test_after_compose_the_words_are_kept_and_the_delivery_reply_names_them(seat, daemon) -> None:
-    broker, _db, queue = seat
-    job_id = _job(broker)
-    jd = _past_compose(broker, daemon, queue, job_id)
-    assert _add(broker, job_id)["result"] == "compose_started"
-    assert WORDS not in (jd / "envelope.json").read_text()
-    seen = call(broker, "drafting_job_status", job_id=job_id)["job"]
-    assert seen["additions_not_covered"][0]["words"] == WORDS
+def _deliver(broker, job_id) -> None:
     call(broker, "drafting_job_record", uid=0, job_id=job_id, state="running", fields={})
     call(
         broker,
@@ -190,18 +183,50 @@ def test_after_compose_the_words_are_kept_and_the_delivery_reply_names_them(seat
         state="delivered",
         fields={"delivery": {"files": [{"name": "Set.docx", "role": "draft"}]}, "folder_id": "f"},
     )
-    reply = delivered_matter.drafting(broker.drafting.ledger.read(job_id))
-    assert WORDS in reply and "not in this document" in reply
 
 
-def test_a_held_reply_names_them_without_a_filed_document_to_change(seat, daemon) -> None:
-    broker, _db, queue = seat
+def _queued(queue: Path) -> list[dict]:
+    return [json.loads(p.read_text()) for p in sorted(queue.glob("*.json")) if not p.name.startswith(".")]
+
+
+def test_after_compose_the_words_wait_and_run_when_the_draft_delivers(seat, daemon, monkeypatch) -> None:
+    """Cause 7 (2026-12-01, the closed-door drop): words that reach a job after
+    it read its request are kept as a change waiting for it, and submitted as a
+    revision of it the moment it delivers, with nobody at SMD involved.
+    FALSIFIER: keep them only on the row and the delivery reply names them as
+    not made, and nothing ever makes them."""
+    broker, db, queue = seat
+    revised = {}
+
+    def route(_db, _lookup, envelope, revise_of, peer_uid):
+        revised.update(revise_of=revise_of, peer_uid=peer_uid, text=envelope["request_text"])
+        return {"prior_job_id": revise_of, "units": []}
+
+    monkeypatch.setattr(broker.drafting, "_route", lambda env, rev, uid: route(None, None, env, rev, uid))
+    job_id = _job(broker)
+    jd = _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id)
+    assert answer["result"] == "compose_started" and answer["queued_job_id"]
+    assert WORDS not in (jd / "envelope.json").read_text()
+    assert "additions_not_covered" not in call(broker, "drafting_job_status", job_id=job_id)["job"]
+    _deliver(broker, job_id)
+    (job,) = _queued(queue)
+    assert job["request_text"] == WORDS and job["message_ref"] == LATER and job["revise"]["prior_job_id"] == job_id
+    assert revised == {"revise_of": job_id, "peer_uid": 0, "text": WORDS}
+    assert WORDS not in delivered_matter.drafting(broker.drafting.ledger.read(job_id))
+    assert _owed(db) == []
+
+
+def test_after_compose_a_held_draft_owes_the_words_and_keeps_them_waiting(seat, daemon) -> None:
+    """FALSIFIER: drop the waiting change on a hold and a resumed draft that
+    delivers never makes them; skip the owed item and nobody is told of them."""
+    broker, db, queue = seat
     job_id = _job(broker)
     _past_compose(broker, daemon, queue, job_id)
     assert _add(broker, job_id)["result"] == "compose_started"
     call(broker, "drafting_job_record", uid=0, job_id=job_id, state="held", fields={"reason": "gate_refused: x"})
-    reply = delivered_matter.drafting(broker.drafting.ledger.read(job_id))
-    assert WORDS in reply and "filed document" not in reply
+    assert [o["request_ref"] for o in _owed(db)] == [LATER]
+    assert [w["request_ref"] for w in drafting_waiting.waiting_on(broker.drafting.ledger, job_id)] == [LATER]
 
 
 def test_a_repeat_after_compose_is_kept_once(seat, daemon) -> None:
@@ -210,7 +235,7 @@ def test_a_repeat_after_compose_is_kept_once(seat, daemon) -> None:
     _past_compose(broker, daemon, queue, job_id)
     assert _add(broker, job_id)["result"] == "compose_started"
     assert _add(broker, job_id)["result"] == "compose_started"
-    assert len(call(broker, "drafting_job_status", job_id=job_id)["job"]["additions_not_covered"]) == 1
+    assert len(drafting_waiting.waiting_on(broker.drafting.ledger, job_id)) == 1
 
 
 def test_a_different_sender_is_refused_and_nothing_is_written(seat, daemon) -> None:
@@ -302,7 +327,10 @@ def test_a_revision_carries_the_words_the_first_draft_did_not_cover(seat, daemon
     broker, _db, queue = seat
     job_id = _job(broker)
     _past_compose(broker, daemon, queue, job_id)
-    assert _add(broker, job_id)["result"] == "compose_started"
+    row = broker.drafting.ledger.read(job_id)
+    drafting_additions.note_addition(
+        broker.drafting.ledger, job_id, key="k", digest="", at="t", by=ADMIN, words=WORDS
+    )  # a job filed to another matter keeps them here (``keep_waiting`` cannot)
     row = broker.drafting.ledger.read(job_id)
     out = drafting_additions.with_carried_words({"request_text": "Please add them."}, row)
     assert out["request_text"].startswith("Please add them.") and out["request_text"].endswith(WORDS)

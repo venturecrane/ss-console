@@ -38,13 +38,22 @@ class _Client:
         }
         self.calls: list[dict] = []
         self.submitted: list[dict] = []
+        self.submit_answer: dict | None = None
+        self.job: dict | None = None
 
     def drafting_add_to_request(self, **fields):
         self.calls.append(fields)
         return self.answer
 
+    def drafting_status(self, job_id=None):
+        if self.job is None:
+            raise AssertionError("no status asked")
+        return {"ok": True, "job": {**self.job, "id": job_id}}
+
     def drafting_submit(self, envelope):
         self.submitted.append(envelope)
+        if self.submit_answer is not None:
+            return self.submit_answer
         return {
             "ok": True,
             "accepted": False,
@@ -297,13 +306,61 @@ def test_no_fixed_sentence_the_lane_says_to_the_firm_names_our_side(seat) -> Non
         assert not any(w in sentence.lower() for w in _OURS), sentence
 
 
-def test_a_delivered_job_goes_to_submit_with_nothing_to_say(seat) -> None:
+DELIVERED = {"state": "delivered", **MATTER, "document_class": "discovery_response"}
+
+
+def test_an_addition_to_a_delivered_draft_is_submitted_by_code(seat) -> None:
+    """The email is about the filed document: code submits it with the
+    delivered job's matter and class, and the reply is the submit's sentence.
+    FALSIFIER: answer ``next`` and the change lands only if the model makes a
+    second call; when it does not, the ask is dropped (cause 7, 2026-12-02)."""
     mod, client = seat
-    client.answer.update({"result": "job_ended", "state": "delivered"})
+    client.answer.update({"result": "job_ended", "state": "delivered", "job_id": JOB})
+    client.job = DELIVERED
+    client.submit_answer = {"ok": True, "accepted": True, "job_id": "01J1", "mode": "revise",
+                            "matter_number": "900201", "document_class": "discovery_response"}  # fmt: skip
     _indexed()
     _email()
     out = _ask(mod)
-    assert out["next"] == "drafting_job_submit" and "say" not in out
+    (env,) = client.submitted
+    assert env["matter"] == {"id": MATTER["matter_id"], "number": "900201"}
+    assert env["document_class"] == "discovery_response" and env["request_text"] == WORDS
+    assert out["say"] == mod.acknowledgment("discovery_response", "900201", revising=True)
+    assert "next" not in out and "job_id" not in json.dumps(out)
+
+
+def test_a_delivered_draft_that_cannot_be_read_falls_back_to_the_models_submit(
+    seat, monkeypatch
+) -> None:
+    mod, client = seat
+    client.answer.update({"result": "job_ended", "state": "delivered", "job_id": JOB})
+
+    def down(_job_id=None):
+        raise mod.JobsBrokerError("down")
+
+    monkeypatch.setattr(client, "drafting_status", down)
+    _indexed()
+    _email()
+    out = _ask(mod)
+    assert out["next"] == "drafting_job_submit" and "say" not in out and client.submitted == []
+
+
+def test_a_closed_door_addition_the_broker_queued_gets_the_revise_acknowledgment(seat) -> None:
+    """FALSIFIER: say "not in this draft ... ask for the change then" and the
+    firm is asked to repeat a change already queued (cause 7, c9-22 shape)."""
+    mod, client = seat
+    client.answer.update(
+        {
+            "result": "compose_started",
+            "queued_job_id": "01J2",
+            "document_class": "discovery_response",
+        }
+    )
+    _indexed()
+    _email()
+    out = _ask(mod)
+    assert out["say"] == mod.acknowledgment("discovery_response", "900201", revising=True)
+    assert "01J2" not in json.dumps(out)
 
 
 def test_a_submit_that_collides_with_a_running_draft_carries_the_words_there(seat) -> None:

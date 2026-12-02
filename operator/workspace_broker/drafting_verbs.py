@@ -53,13 +53,14 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
-from . import page_store_meta, smd_owed
+from . import drafting_waiting, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -94,6 +95,7 @@ AUDIT_TYPES = {
     "delivered": "DRAFTING_JOB_DELIVERED",
     "failed": "DRAFTING_JOB_FAILED",
 }
+logger = logging.getLogger(__name__)
 #: A person asked the runner to re-run a failed job. NOT a transition.
 RESUME_AUDIT_TYPE = "DRAFTING_JOB_RESUME_REQUESTED"
 #: A running job's progress note moved its stage or count. NOT a transition.
@@ -156,8 +158,9 @@ def enabled_classes_of(settings: dict[str, Any] | None) -> frozenset[str]:
 
 
 #: A change email that met a revision of the same filed documents still running
-#: (2026-11-26): that run reads only its own email, so this one is SMD's to make
-#: after it, owed, never "underway" (nothing would carry it in).
+#: (2026-11-26): owed to SMD. Since 2026-12-02 the broker no longer answers it:
+#: the change waits for that revision and runs after it (``drafting_waiting``).
+#: Kept so an owed item recorded under it still reads, and the overlay's list.
 REVISION_UNDERWAY = "revision_underway"
 #: The same email's revision failed after filing some new versions: SMD resumes
 #: it; a fresh job would make the same edits twice.
@@ -464,6 +467,7 @@ class DraftingVerbs:
         revise = self._route(envelope, revise_of, peer_uid)
         if isinstance(revise, RouteRefused):
             return refused(str(revise), revise.code, **(also if revise.code in REFUSAL_HAND_CODES else {}))
+        asked = envelope  # as he sent it: a change kept waiting is carried again when it runs
         if revise is not None:
             envelope = drafting_additions.with_carried_words(envelope, self._db.read(revise["prior_job_id"]))
         # A revision is the delivered draft finished as asked: no draft is
@@ -479,27 +483,24 @@ class DraftingVerbs:
                 envelope, allowance=state["allowance"], anchor_day=anchor, effective_from=effective_from, revise=revise
             )
         except SubmitRefused as exc:
-            return self._ledger_refused(refused, exc, revising=revise is not None)
+            return self._ledger_refused(refused, exc, asked if revise is not None else None)
         # A job for the same email and class answers an owed item recorded for it.
         smd_owed.close_for_job(self._db._db_path, envelope["request_ref"], klass, envelope["matter"]["number"], job_id)
         out = self._accepted(job_id, envelope, state["remaining"], revise)
         return {**out, **also} if revise is not None else out
 
     def _ledger_refused(
-        self, refused: Callable[..., dict[str, Any]], exc: SubmitRefused, *, revising: bool = False
+        self, refused: Callable[..., dict[str, Any]], exc: SubmitRefused, revision: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """The ledger's own refusal, decided in its write transaction."""
+        """The ledger's own refusal, decided in its write transaction.
+        ``revision``: the change email as he sent it, when it was routed as one."""
+        if exc.underway and revision is not None:
+            # Another revision of the same filed documents is running: this
+            # change waits for it and runs on what it files (``drafting_waiting``).
+            return self._waiting(drafting_waiting.add(self._db, revision, str(exc.job_id)), revision, exc.job_id)
         extra: dict[str, Any] = {"job_id": exc.job_id} if exc.job_id else {}
         if exc.partly_filed:
             return refused(f"{exc}; nothing new was queued", PARTLY_FILED)
-        if exc.underway and revising:
-            # The twin is a revision (the ledger holds a revision back only for
-            # another revision): this change is SMD's to make after it, owed.
-            return refused(
-                f"a revision of the same filed documents is still running as job {exc.job_id}, so SMD makes this "
-                "email's change after it; nothing new was queued",
-                REVISION_UNDERWAY,
-            )
         if exc.underway:
             code = "underway"
             extra["underway"] = True
@@ -512,6 +513,36 @@ class DraftingVerbs:
         else:
             code = "allowance_spent"  # the ledger's own re-check
         return refused(f"{exc}; nothing new was queued", code, **extra)
+
+    def _waiting(self, wid: str, envelope: dict[str, Any], after: str | None) -> dict[str, Any]:
+        """A change kept waiting for job ``after``: accepted, as a revision. Its
+        audit row is the job's own, written when it runs (``_release_waiting``)."""
+        return {
+            "ok": True,
+            "accepted": True,
+            "state": "waiting",
+            "job_id": wid,
+            "waiting_for": after,
+            "mode": "revise",
+            "document_class": envelope["document_class"],
+            "matter_number": envelope["matter"]["number"],
+        }
+
+    def _submit_waiting(self, envelope: dict[str, Any], prior: str) -> dict[str, Any]:
+        """A waiting change, submitted as a revision of the job it waited for:
+        named by the broker itself (root's ``revise_of``), never read off the
+        thread again, so words meant for that draft never start a new one."""
+        return self._submit({"envelope": {**envelope, "revise_of": prior}}, peer_uid=0)
+
+    def _owe_refused(self, envelope: dict[str, Any], code: str) -> bool:
+        """A waiting change its submit refused and did not owe: owed with its envelope."""
+        return smd_owed.owe_drafting(self._db._db_path, self._audit_append, envelope, code)
+
+    def _release_waiting(self, row: dict[str, Any]) -> None:
+        """A job ended: the changes waiting for it run now, or are owed to SMD."""
+        got = drafting_waiting.release(self._db, row, self._submit_waiting, self._owe_addition, self._owe_refused)
+        if got:
+            logger.info("drafting: job %s ended %s; its waiting changes: %s", row["id"], row["state"], got)
 
     def _accepted(
         self, job_id: str, envelope: dict[str, Any], remaining: int, revise: dict[str, Any] | None
@@ -590,6 +621,7 @@ class DraftingVerbs:
                 if isinstance(delivery.get(key), list):
                     meta[f"{key}_count"] = len(delivery[key])
         self._audit(AUDIT_TYPES[state], page_store_meta.add({**meta, **by}, store), row["matter_id"])
+        self._release_waiting(row)
         return {"ok": True, "job": DraftingLedger.project(row)}
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:

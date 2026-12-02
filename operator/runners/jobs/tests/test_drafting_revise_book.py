@@ -149,7 +149,9 @@ def test_switched_on_a_rule_with_no_quoted_words_is_applied_not_held(world, stag
                                                    "answers item 2. No responsive documents exist.", "2")  # fmt: skip
     v, client, jd = _run(world, _two())
     assert v.outcome == "delivered", (v.stage, v.reason)
-    assert client.calls == []  # the email names no response: no instruction read
+    # The email is read even when it names no response (a change with no number
+    # is a change, 2026-12-02); this one asks for none, so the rules alone apply.
+    assert len(client.calls) == 1
     rfp = text_of(_sent(world, "file-rfp"))
     assert "Responding party answers item 2. No responsive documents exist." in rfp
     assert "Responding party answers item 1. No documents exist." in rfp  # untouched

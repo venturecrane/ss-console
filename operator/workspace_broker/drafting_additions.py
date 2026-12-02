@@ -27,7 +27,18 @@ answers ``filed_in_thread``. Then the job's own thread and requester are not
 required; instead the email's thread must hold a filed job of the target's class
 on the target's matter that the sender asked for (``filed_job``).
 
-WORDS THE DOOR REFUSED are kept on the job's row (``additions_not_covered`` in
+WORDS THE DOOR REFUSED WAIT FOR THE JOB (2026-12-02). A running job reads its
+request once, early (a change job about 30 seconds in); words that arrive after
+that are kept as a WAITING change of this job (``drafting_waiting``) and run as
+its revision when it delivers, so they are made, not only named in the reply.
+The answer then carries ``queued_job_id`` and the overlay says the revise
+acknowledgment. Only when the change cannot be kept (a job filed to another
+matter, whose filing target the row does not hold) are the words, as before,
+kept on the job's row (``additions_not_covered`` in the delivery report, the
+same place the markers live), so the delivery reply names them and a revision
+in the same thread can carry them. An audit row never holds them.
+
+WORDS THE DOOR REFUSED, BEFORE: kept on the job's row (``additions_not_covered`` in
 the delivery report, the same place the markers live), so the delivery reply
 names them and a revision in the same thread can carry them. An audit row never
 holds them.
@@ -41,8 +52,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import drafting_new_ask
-from .drafting_ledger import MAX_REQUEST_TEXT, DraftingLedger
+from . import drafting_new_ask, drafting_waiting
+from .drafting_ledger import MAX_REQUEST_TEXT, DraftingLedger, EnvelopeError, validate_envelope
 
 #: What a request email can hold in one go (the index keeps about 4,000).
 MAX_WORDS = 6_000
@@ -173,6 +184,27 @@ def _whose(
     return "new_ask" if drafting_new_ask.asks_new(words, [db.read(filed) or {}]) else ""
 
 
+def keep_waiting(db: DraftingLedger, row: dict[str, Any], ref: str, by: str, words: str) -> str:
+    """Keep words the running job can no longer take as a change waiting for
+    it (``drafting_waiting``): its id, or "" when the change cannot be kept."""
+    if row.get("file_to_matter_id") not in (None, "", row["matter_id"]):
+        return ""  # filed to another matter: the row does not hold that matter's number
+    try:
+        env = validate_envelope(
+            {
+                "matter": {"id": row["matter_id"], "number": row["matter_number"]},
+                "file_to": None,
+                "requested_by": by,
+                "request_ref": ref,
+                "request_text": words,
+                "document_class": row["document_class"],
+            }
+        )
+    except EnvelopeError:
+        return ""
+    return drafting_waiting.add(db, env, str(row["id"]))
+
+
 def add_to_request(
     db: DraftingLedger,
     audit: Callable[[str, dict[str, Any], str | None], None],
@@ -226,9 +258,11 @@ def add_to_request(
     answer = ask_runner(db.queue_dir, job_id, key, marker, wait) or {"result": "not_confirmed"}
     result = str(answer.get("result") or "not_confirmed")
     digest = str(answer.get("envelope_digest") or "")
-    note_addition(
-        db, job_id, key=key, digest=digest, at=at, by=by, words=words if result == "compose_started" else None
-    )
+    queued = keep_waiting(db, row, ref, by, words) if result == "compose_started" else ""
+    if queued:
+        named = {**named, "queued_job_id": queued}
+    left = words if result == "compose_started" and not queued else None
+    note_addition(db, job_id, key=key, digest=digest, at=at, by=by, words=left)
     audit(
         AUDIT_TYPE,
         {"job_id": job_id, "result": result, "request_ref": ref, "envelope_digest": digest},
@@ -267,5 +301,6 @@ __all__ = [
     "add_to_request",
     "carried_words",
     "filed_job",
+    "keep_waiting",
     "with_carried_words",
 ]

@@ -117,11 +117,28 @@ def test_an_attorney_fact_carries_only_his_words() -> None:
     assert problems and "is not in the attorney's words" in problems[0]
 
 
-def test_an_email_naming_no_response_makes_no_call() -> None:
+def test_an_email_with_no_words_of_its_own_makes_no_call() -> None:
     def never(*_a):
         raise AssertionError("no call")
 
-    assert ins.read("Please apply all new rules to the responses.", DOCS, BOOK, never).instructions == {}
+    assert ins.read("  \n ", DOCS, BOOK, never) == ins.Read({})
+    assert ins.plan_chars("", DOCS, BOOK) == 0
+
+
+def test_an_email_naming_no_response_is_still_read() -> None:
+    """A rules-only email reads to nothing, in one call.
+    FALSIFIER: skip the call when no number is named and a change with no
+    number is never seen (the 12-01 confirmed fact)."""
+    import json
+
+    calls = []
+
+    def ask(stage, system, user, max_tokens):
+        calls.append(user)
+        return json.dumps({"items": []})
+
+    assert ins.read("Please apply all new rules to the responses.", DOCS, BOOK, ask) == ins.Read({})
+    assert len(calls) == 1 and ins.plan_chars("Please apply all new rules.", DOCS, BOOK) > 0
 
 
 def test_a_refused_answer_is_asked_once_more_then_refused() -> None:
@@ -293,7 +310,11 @@ def test_the_rehearsal_runs_the_jobs_own_functions_and_scores_against_the_key(tm
         md = doc.md.replace("Responding party answers item 2.", NODOCS, 1)
         return StageResult(md=md, applied=(Applied("rule:wr-x", "2"),))
 
+    def read(text, docs, bk, _ask, real=ins.read):  # the email read, answered "no changes" with no recording
+        return real(text, docs, bk, lambda *_a: json.dumps({"items": []}))
+
     monkeypatch.setattr(book_run.rule_stage, "run", stage)
+    monkeypatch.setattr(book_run.ins_mod, "read", read)
     unit = tmp_path / "units" / "special"
     unit.mkdir(parents=True)
     _filed(PARAS, unit).rename(unit / "base.docx")
@@ -359,3 +380,227 @@ def test_an_emailed_objection_may_name_a_ground_the_book_lacks_but_only_in_his_w
     old = {"instructions": {"01": [{"source": "email", "quote": "q", "numbers": ["9"], "doc_type": "",
                                     "act": "add_objection", "keys": ["privacy"]}]}}  # fmt: skip
     assert ins.Read.from_dict(old).instructions["01"][0].grounds == ()
+
+
+# ---- a matter number, a series, two sets in one sentence (2026-12-01) ---------------------------
+@pytest.mark.parametrize(
+    "text, want",
+    [
+        ("Matter No. 482913", ()),
+        ("Case No. 24-01877", ()),
+        ("Our File No. 482913, please add relevance to No. 4", ("4",)),
+        ("Claim #12/3: for RFP 6 add privacy.", ("6",)),
+        ("No. 9", ("9",)),
+        ("No.4 needs it.", ("4",)),
+        ("Form interrogatory 10.1 and 12.1-12.3 should be shorter.", ("10.1", "12.1", "12.2", "12.3")),
+        ("Fill in the 8 series. Also, 10.1 should say more.", ("8.*", "10.1")),
+        ("Nos. 8.x and all of No. 9 need it.", ("8.*", "9.*")),
+        ("He worked 3.5 hours on RFP 6.", ("6",)),
+    ],
+)
+def test_a_number_is_read_whole_and_a_matter_number_is_no_response(text, want) -> None:
+    """FALSIFIER: drop the digit boundary and "No. 482913" reads as response 482,
+    and the email is refused as naming a response no instruction covers."""
+    assert num.numbers_in(text) == want
+
+
+def test_an_email_headed_with_its_matter_number_is_not_refused_for_it() -> None:
+    email = "Re: Example v. Example, Matter No. 482913\nFor RFP No. 9 add a privacy objection."
+    raw = {"items": [_item(quote="For RFP No. 9 add a privacy objection", numbers=["9"], keys=["privacy"])]}
+    got, problems = ins.check(raw, email, DOCS, BOOK)
+    assert problems == [] and got.instructions["01"][0].numbers == ("9",)
+
+
+SERIES_DOCS = [
+    ins.Doc("00", "special_interrogatories", ("1", "2", "3")),
+    ins.Doc("02", "form_interrogatories", ("1.1", "8.1", "8.2", "8.3", "10.1")),
+]
+SERIES_EMAIL = (
+    "Thanks. For the responses to form interrogatories, add a relevance objection to the 8 series. "
+    "Also, 10.1 should include a relevance objection. For the special interrogatory responses, "
+    "Answer #2 should include a privacy objection.\nExample"
+)
+
+
+@pytest.mark.parametrize("eight", [["8"], ["8.x"], ["8.1", "8.2", "8.3"]])
+def test_a_series_and_a_bare_dotted_number_after_it_are_read(eight) -> None:
+    """The model may name a series as its head or as its responses.
+    FALSIFIER: read no series, or no bare 10.1, and the email is refused."""
+    raw = {"items": [
+        _item(quote="add a relevance objection to the 8 series", numbers=eight, set_type="form_interrogatories",
+              keys=["relevance"]),
+        _item(quote="Also, 10.1 should include a relevance objection", numbers=["10.1"], keys=["relevance"]),
+        _item(quote="Answer #2 should include a privacy objection", numbers=["2"],
+              set_type="special_interrogatories", keys=["privacy"]),
+    ]}  # fmt: skip
+    got, problems = ins.check(raw, SERIES_EMAIL, SERIES_DOCS, BOOK)
+    assert problems == []
+    assert [i.numbers for i in got.instructions["02"]] == [("8.1", "8.2", "8.3"), ("10.1",)]
+    assert got.instructions["00"][0].numbers == ("2",)
+
+
+def test_a_quote_naming_two_sets_is_split_by_code() -> None:
+    """FALSIFIER: keep one instruction per quote and this is refused as numbers
+    in different documents."""
+    email = (
+        "For the form interrogatories, add a relevance objection to the 8 series and 10.1, "
+        "and for the special interrogatories to #2."
+    )
+    quote = email[:-1]
+    raw = {"items": [_item(quote=quote, numbers=["8", "10.1", "2"], keys=["relevance"])]}
+    got, problems = ins.check(raw, email, SERIES_DOCS, BOOK)
+    assert problems == []
+    (form,), (special,) = got.instructions["02"], got.instructions["00"]
+    assert (form.numbers, form.doc_type, form.quote) == (("8.1", "8.2", "8.3", "10.1"), "form_interrogatories", quote)
+    assert (special.numbers, special.doc_type) == (("2",), "special_interrogatories")
+
+
+@pytest.mark.parametrize(
+    "email, item, fragment",
+    [
+        # A series the model returns only part of: not his instruction.
+        (SERIES_EMAIL, _item(quote="add a relevance objection to the 8 series", numbers=["8.1"],
+                             set_type="form_interrogatories", keys=["relevance"]), "the quote names responses"),
+        # A series no document in scope has.
+        ("For form interrogatories, add a relevance objection to the 9 series.",
+         _item(quote="For form interrogatories, add a relevance objection to the 9 series", numbers=["9"],
+               keys=["relevance"]), "the 9 series is in no document in scope"),
+        # A number before any set is named: not split, and its numbers span two documents.
+        ("For #2 and 10.1 in the special interrogatories and the form interrogatories, add a relevance objection.",
+         _item(quote="For #2 and 10.1 in the special interrogatories and the form interrogatories, add a relevance "
+                     "objection", numbers=["2", "10.1"], keys=["relevance"]), "different documents"),
+    ],
+)  # fmt: skip
+def test_a_series_or_split_code_cannot_place_is_still_refused(email, item, fragment) -> None:
+    got, problems = ins.check({"items": [item]}, email, SERIES_DOCS, BOOK)
+    assert not got.instructions and any(fragment in p for p in problems), problems
+
+
+def test_a_refused_read_is_saved_and_replays_at_no_cost(tmp_path, capsys) -> None:
+    import json
+
+    from jobs.drafting.revise import instructions_replay as rp
+
+    def ask(stage, system, user, max_tokens):
+        return json.dumps({"items": []})
+
+    with pytest.raises(ins.InstructionsRefused) as exc:
+        ins.read("For RFP No. 9 add a privacy objection.", DOCS, BOOK, ask)
+    assert exc.value.answers == ['{"items": []}'] * 2
+    saved = tmp_path / rp.REFUSED
+    rp.keep(saved, "For RFP No. 9 add a privacy objection.", DOCS, exc.value)
+    book = tmp_path / "book.json"
+    rows = [
+        {"key": k, "kind": e.kind, "text": e.text, "names": list(e.names), "sets": [], "source": "invented"}
+        for k, e in BOOK.entries.items()
+    ]
+    book.write_text(json.dumps(rows), encoding="utf-8")
+    assert rp.main(["--refused", str(saved), "--book", str(book)]) == 1
+    assert "REPLAY REFUSED" in capsys.readouterr().out
+    answer = tmp_path / "answer.json"
+    item = _item(quote="For RFP No. 9 add a privacy objection", numbers=["9"], keys=["privacy"])
+    answer.write_text(json.dumps({"items": [item]}), encoding="utf-8")
+    email, docs = tmp_path / "email.txt", tmp_path / "docs.json"
+    email.write_text("For RFP No. 9 add a privacy objection.", encoding="utf-8")
+    docs.write_text(json.dumps(json.loads(saved.read_text(encoding="utf-8"))["docs"]), encoding="utf-8")
+    argv = ["--email", str(email), "--answer", str(answer), "--docs", str(docs), "--book", str(book)]
+    assert rp.main(argv) == 0
+    assert "KEPT 01 requests_for_production 9 add_objection" in capsys.readouterr().out
+
+
+# ---- every change is an item, in his order (2026-12-02) -----------------------------------------
+#: The 12-01 shape, invented: two paragraphs, four changes over two sets, in
+#: four styles (a series, a bare dotted number after "Also,", no number, a hash).
+MULTI_EMAIL = (
+    "For the responses to form interrogatories, are you able to fill in the 8 series regarding the "
+    "Example Topic based on the records now in the file?\u00a0 Also, 10.1 should include the earlier "
+    "condition as documented in the records.\n\n"
+    "For the responses to special interrogatories, we have confirmed client never went to Example Clinic "
+    "and only went to Sample Care.\u00a0 Answer #2 regarding the manager \u2013 it should be one or both of "
+    "the people listed.\nExample Attorney\nExample Law Office"
+)
+MULTI_ANSWER = {
+    "items": [
+        _item(quote="are you able to fill in the 8 series regarding the Example Topic based on the records now "
+              "in the file", numbers=["8"], set_type="form_interrogatories", action="other"),
+        _item(quote="Also, 10.1 should include the earlier condition as documented in the records",
+              numbers=["10.1"], action="other"),
+        _item(quote="we have confirmed client never went to Example Clinic and only went to Sample Care",
+              action="add_fact", text="Responding party never went to Example Clinic."),
+        _item(quote="Answer #2 regarding the manager \u2013 it should be one or both of the people listed",
+              numbers=["2"], set_type="special_interrogatories", action="other"),
+    ]
+}  # fmt: skip
+
+
+def test_every_change_of_a_multi_item_email_is_an_item_in_his_order() -> None:
+    """Nothing refused, nothing dropped: four changes, four ``Left`` in the
+    email's order, and every number he named accounted for.
+    FALSIFIER: refuse an ``other`` or a change with no number and the read is
+    refused twice and filed nothing (the 12-01 stop); drop it and a fact he
+    confirmed is silently not made."""
+    got, problems = ins.check(MULTI_ANSWER, MULTI_EMAIL, SERIES_DOCS, BOOK)
+    assert problems == []
+    assert got.instructions == {} and got.facts == ()
+    assert [x.why for x in got.left] == [
+        "no_standard_change", "no_standard_change", "no_response_named", "no_standard_change"
+    ]  # fmt: skip
+    assert [x.numbers for x in got.left] == [("8" + num.SERIES,), ("10.1",), (), ("2",)]
+    assert ins.Read.from_dict(got.to_dict()) == got
+
+
+def test_a_change_code_cannot_write_stops_the_read_in_one_call_and_files_nothing() -> None:
+    """A writable change beside one code cannot write: nothing is kept, the
+    stop names each change in order, and the model is asked once.
+    FALSIFIER: return the kept change and the revision files half of what he
+    asked as if it were all of it."""
+    import json
+
+    email = "For RFP No. 9 add a privacy objection. We have confirmed the client had no other visits."
+    answer = {"items": [
+        _item(quote="We have confirmed the client had no other visits", action="add_fact",
+              text="Responding party had no other visits."),
+        _item(quote="For RFP No. 9 add a privacy objection", numbers=["9"], keys=["privacy"]),
+    ]}  # fmt: skip
+    calls = []
+
+    def ask(stage, system, user, max_tokens):
+        calls.append(user)
+        return json.dumps(answer)
+
+    with pytest.raises(ins.InstructionsLeft) as exc:
+        ins.read(email, DOCS, BOOK, ask)
+    assert len(calls) == 1
+    assert exc.value.problems == [
+        "change 1 ('We have confirmed the client had no other visits'): code reads no response it names"
+    ]
+    assert exc.value.read.instructions["01"][0].numbers == ("9",)
+    assert isinstance(exc.value, ins.InstructionsRefused)  # the job's existing stop catches it
+
+
+def test_a_fact_for_several_responses_is_left_not_refused() -> None:
+    """FALSIFIER: refuse it and the read is asked again for nothing, then refused."""
+    email = "On special rog Nos. 1 and 2, the client did not have UM coverage."
+    item = _item(quote="On special rog Nos. 1 and 2, the client did not have UM coverage", numbers=["1", "2"],
+                 action="add_fact", text="Responding party did not have UM coverage.")  # fmt: skip
+    got, problems = ins.check({"items": [item]}, email, DOCS, BOOK)
+    assert problems == [] and [(x.why, x.numbers) for x in got.left] == [("fact_spans_responses", ("1", "2"))]
+
+
+def test_changes_to_one_document_are_kept_in_the_order_he_wrote_them() -> None:
+    """FALSIFIER: keep the model's order and a later change to a response is
+    applied before an earlier one."""
+    email = "For RFP No. 9 add a privacy objection. Then for RFP No. 3 add a relevance objection."
+    raw = {"items": [
+        _item(quote="for RFP No. 3 add a relevance objection", numbers=["3"], keys=["relevance"]),
+        _item(quote="For RFP No. 9 add a privacy objection", numbers=["9"], keys=["privacy"]),
+    ]}  # fmt: skip
+    got, problems = ins.check(raw, email, DOCS, BOOK)
+    assert problems == [] and [i.numbers for i in got.instructions["01"]] == [("9",), ("3",)]
+
+
+def test_the_model_is_told_to_list_every_change_and_may_answer_other() -> None:
+    """FALSIFIER: tell it to leave out what names no number and it does."""
+    assert "List EVERY change" in ins.SYSTEM and '"other"' in ins.SYSTEM
+    assert "leave out general rules that name none" not in ins.SYSTEM
+    assert ins.MODEL_ACTS == (*ins.ACTS, ins.OTHER)
