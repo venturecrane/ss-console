@@ -17,8 +17,10 @@ from jobs.stages import (
     exhibit_merge as EM,
     merge as merge_stage,
     merge_falsify as mf,
+    merge_collapse as MC,
     merge_rehearse,
 )
+import test_merge_restates as RK
 from test_compose_stages import _seed_map, _sr, firm_headings  # noqa: F401 - firm_headings is a pytest fixture
 
 C = "Patient Complaints & Limitations"
@@ -128,11 +130,21 @@ MRI of the cervical spine shows a disc bulge at C5-6. (FILE: mri report.pdf, p. 
 """
 
 
-def test_assemble_states_a_single_fragment_visit_once(job_dir: Path, firm_headings: Path, data_root: Path) -> None:
+@pytest.mark.parametrize("reprint", [True, False])
+def test_assemble_states_a_single_fragment_visit_once(
+    reprint: bool, job_dir: Path, firm_headings: Path, data_root: Path
+) -> None:
+    """One window citing two pages: one statement when the pages read the same
+    (a reprint), two events when they differ (2026-12-02 review, issue 5)."""
     sr = _sr(job_dir, firm_headings, data_root)
     d = _seed_map(sr, text=SINGLE, usage=[{"chunk": 1, "stop": "end_turn"}])
+    (sr.slug_dir / "text").mkdir(exist_ok=True)
+    (sr.slug_dir / "text" / "a.txt").write_text(_text([PAGE, PAGE if reprint else _distinct(2)[1]]))
     assert assemble_stage.run(sr) == 0
     entries = (d / "entries.md").read_text()
+    if not reprint:
+        assert entries.count("Neck pain after the collision.") == 2, entries
+        return
     assert entries.count("Neck pain after the collision.") == 1, entries
     assert "Neck pain after the collision. (Exhibit 1 - p. 1) (Exhibit 1 - p. 2)" in entries, entries
     # an entry with nothing restated is written exactly as the map wrote it
@@ -156,6 +168,7 @@ def _saved_job(tmp: Path, *, with_text: bool = True) -> Path:
     slug = tmp / "job" / "data" / "example-matter"
     one, two = _distinct(3), _distinct(4)
     one[1] = two[2] = PAGE
+    one[0] = one[2] = "EXAMPLE CLINIC NOTE, printed twice in the file. Neck pain after the collision. Plan rest."
     _job(slug, "alpha", {"ed note": one, "ed note copy": two})
     if not with_text:
         (slug / "text" / "f2.txt").unlink()
@@ -213,3 +226,87 @@ def test_a_lost_restated_fact_has_its_own_exit_and_reason(hd: mf.Headings) -> No
     rc, rep = mf.check(src, bad, hd)
     assert rc == 6 and any("shoulder" in ln for ln in rep), rep
     assert 6 in next(s for s in dag.STAGES if s.name == "merge").exit_map
+
+
+# ---- 2026-12-02 review: five wrong collapses, each reproduced, each kept ------------------
+@pytest.mark.parametrize(
+    "a,b",
+    [
+        ("Denies neck pain, reports headache.", "Reports neck pain, denies headache."),
+        ("Patient rear-ended the other driver.", "The other driver rear-ended the patient."),
+        (
+            "X-ray of the cervical spine and MRI of the lumbar spine.",
+            "X-ray of the lumbar spine and MRI of the cervical spine.",
+        ),
+    ],
+)
+def test_a_word_order_swap_across_sources_keeps_both(a: str, b: str, hd: mf.Headings) -> None:
+    """Issue 1: the same words in another order is another fact; only one
+    citation (a reword in place) may collapse a reordering."""
+    assert mf.restates_tier(b, a, False, across=True) is None
+    src = RK._cluster([[(C, f"{a} {RK.E1}")], [(C, f"{b} {RK.E2}")]])
+    entry = RK._merge(src, hd, None)
+    assert RK._count(entry, hd, a) == 1 and RK._count(entry, hd, b) == 1, entry
+    bad = f"03/14/2026\nExample Hospital | {C}\n\n{a} {RK.E1} {RK.E2}\n"
+    assert any("word order" in ln for ln in mf.restated_lost(src, bad, hd)), "the falsifier catches the swap"
+
+
+@pytest.mark.parametrize(
+    "a",
+    [
+        "Rib fracture unlikely on CT.",
+        "Rib fracture excluded.",
+        "Rib fracture considered.",
+        "Concern for rib fracture.",
+        "Rib fracture questionable.",
+        "Rib fracture doubtful.",
+        "Contusion versus rib fracture.",
+        "Differential includes rib fracture.",
+        "Query rib fracture.",
+        "Differential Dx. Rib fracture.",
+    ],
+)
+@pytest.mark.parametrize("identical", [False, True])
+def test_a_hedged_survivor_never_absorbs_a_plain_finding(a: str, identical: bool, hd: mf.Headings) -> None:
+    """Issue 2: "Rib fracture." is not stated by a sentence that doubts it."""
+    src, pages = RK._pair(a, "Rib fracture.", identical=identical)
+    entry = RK._merge(src, hd, pages)
+    assert f"Rib fracture. {RK.E2}" in entry.splitlines(), entry
+
+
+def test_two_records_that_differ_still_route_before_any_collapse(hd: mf.Headings) -> None:
+    """Issue 3: the near-duplicate check reads the paragraphs as the windows
+    wrote them, so a collapse of their shared sentence cannot hide that the
+    vitals differ."""
+    tail = " Patient reports neck pain after the collision with headache, dizziness and nausea since the crash."
+    src = RK._cluster(
+        [[(C, f"Vitals BP 120/80, pulse 72.{tail} {RK.E1}")], [(C, f"Vitals BP 130/85, pulse 72.{tail} {RK.E2}")]]
+    )
+    text, reasons = merge_stage.merge_cluster(mf.parse_clusters(src)[0], hd)
+    assert text is None and any("near-duplicate" in r for r in reasons), reasons
+
+
+def test_the_copy_test_reads_each_sentences_own_pages(hd: mf.Headings) -> None:
+    """Issue 4: a paragraph citing the copied page (p. 2) and another (p. 9)
+    makes its p. 9 dose no copy of the other exhibit's p. 3 dose."""
+    pages = RK._pages({1: 12, 2: 5}, {(1, 2): RK.ED_PAGE, (2, 3): RK.ED_PAGE})
+    src = RK._cluster(
+        [
+            [(C, f"Patient seen in ED. (Exhibit 1 - p. 2) {DOSE} (Exhibit 1 - p. 9)")],
+            [(C, f"{DOSE} (Exhibit 2 - p. 3)")],
+        ]
+    )
+    entry = RK._merge(src, hd, pages)
+    assert RK._count(entry, hd, DOSE) == 2, entry
+
+
+def test_one_window_stating_an_event_on_two_pages_keeps_both(hd: mf.Headings) -> None:
+    """Issue 5: one writer, two different pages: two events."""
+    s = (
+        f"01/02/2026\nExample Clinic | {C}\n\nPatient vomited. (Exhibit 1 - p. 3)\n\n"
+        "Ondansetron given. (Exhibit 1 - p. 3)\n\nPatient vomited. (Exhibit 1 - p. 7)\n\n"
+        "Ondansetron given. (Exhibit 1 - p. 7)\n"
+    )
+    for sigs in ({}, MC.page_sigs(RK._pages({1: 10}))):
+        out, col = merge_stage.collapse_single(s, "2026-01-02", "exampleclinic", hd, sigs)
+        assert out == s and col.drops == [], out
