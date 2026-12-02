@@ -276,6 +276,24 @@ def test_a_held_set_the_box_read_cannot_settle_stays_smds(tmp_path: Path, blank:
     assert raw["drafted_by"] == "smd" and "request_count" not in raw
 
 
+def test_a_set_this_job_already_held_is_not_read_again_on_a_resume(tmp_path: Path) -> None:
+    """2026-12-02 review: a finder-held set whose box read failed keeps its
+    finder row, so every resume read it again, and paid again. Its own
+    ``form-read.json`` record says it was held: the read stage skips it.
+    FALSIFIER: drop the record check and the doorway is called."""
+    jd = _job(tmp_path, held=True, count=None)
+    other = {"set": 0, "held_for_smd": "form_unconfirmed: invented", "source": "another-paper"}
+    assert not read_stage._held_before(other, json.loads((jd / "served.json").read_text())["sets"][0])
+    read_stage.save_record(jd, {**other, "source": SEED_SOURCE})
+
+    class Never:
+        def __getattr__(self, _name: str) -> Any:
+            raise AssertionError("the held set was read again")
+
+    got = read_stage.read_found(tmp_path, jd, Never(), "model-x", by_operator=True, log=lambda _m: None)
+    assert got == []
+
+
 # ---- priced before spend --------------------------------------------------------------------
 
 

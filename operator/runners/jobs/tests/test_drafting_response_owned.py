@@ -237,6 +237,18 @@ def test_a_repair_that_only_recases_a_verbatim_request_keeps_its_answer_and_the_
     assert "Admit that YOU were NOT wearing a seatbelt." in out and "Denied." in out
 
 
+def test_a_repair_that_renumbers_or_deletes_a_verbatim_request_is_refused_whole() -> None:
+    """2026-12-02 review: code cannot set back a restatement that is gone from
+    under its number, so the answer would sit under no request or the wrong one."""
+    owned = response_owned.Owned(_served())
+    before = _draft()
+    renumbered = before.replace("**REQUEST FOR PRODUCTION NO. 25:**", "**REQUEST FOR PRODUCTION NO. 27:**")
+    deleted = before.replace("**REQUEST FOR PRODUCTION NO. 25:**\n\nAll documents about the first shipment.\n", "")
+    assert renumbered != before and deleted != before
+    assert owned.transplant(before, renumbered) == before
+    assert owned.transplant(before, deleted) == before
+
+
 class _Recording(CacheClient):
     def __init__(self) -> None:
         super().__init__(latency=0.0)
