@@ -270,7 +270,7 @@ class Finish(FinishReview):
             self.log,
             skeleton=caption_stage.fill_skeleton(self.firm.skeleton(self.cls), cap),
         )
-        return firm_wording.attach(d, self.data)
+        return firm_wording.attach(d, self.data, u.variant)  # this unit's set type's rules
 
     def _draft(self, u: Unit, digest: str) -> str:
         if form_hook.takes(self, u):

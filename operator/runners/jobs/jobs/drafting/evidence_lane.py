@@ -290,7 +290,7 @@ class EvidenceLane:
             skeleton=self._skeleton(),
         )
         d.compose_prompt = self.evidence.compose_prompt
-        return firm_wording.attach(d, self.data)
+        return firm_wording.attach(d, self.data, u.variant)  # this unit's set type's rules
 
     def _skeleton(self) -> str:
         cp = self.data / "caption.json"

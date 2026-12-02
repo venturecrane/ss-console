@@ -690,8 +690,9 @@ def stop_note(job_dir: Path, data: Path, reason: str, *, served_shape: bool) -> 
     served-set ending), and the job's frozen firm wording rules, for a set SMD
     drafts by hand. Never raises: the page is told the reason either way."""
     try:
-        wp = Path(data) / firm_wording.FILE
-        rules = json.loads(wp.read_text(encoding="utf-8")) if wp.is_file() else None
+        # The whole record, unfiltered: SMD drafts the set by hand from it, and
+        # each rule carries its own ``set_types`` (absent: every set).
+        rules = firm_wording.record(data)
         note: dict[str, Any] = {
             "code": reason.split(":", 1)[0],
             "reason": reason,

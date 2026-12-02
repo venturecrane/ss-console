@@ -97,6 +97,30 @@ READERS: tuple[str, ...] = (
     "court",
 )
 
+#: The served set types a discovery-response rule may be limited to: the keys
+#: of the drafting lane's ``drafting/set_types.py`` ``SET_TYPES``, in its order
+#: (a runner test pins the two equal). A rule with no ``set_types`` covers every
+#: set, exactly as before they were recorded.
+SET_TYPES: tuple[str, ...] = (
+    "special_interrogatories",
+    "requests_for_production",
+    "form_interrogatories",
+    "requests_for_admission",
+)
+
+#: The document kinds whose units carry a set type, so the only kinds a
+#: ``set_types`` limit may ride on. A rule naming set types and no such kind
+#: is refused: the limit would bind nothing.
+SET_TYPE_KINDS: tuple[str, ...] = ("discovery_response",)
+
+#: How each set type is said to a person.
+SET_TYPE_WORDS: dict[str, str] = {
+    "special_interrogatories": "special interrogatories",
+    "requests_for_production": "requests for production",
+    "form_interrogatories": "form interrogatories",
+    "requests_for_admission": "requests for admission",
+}
+
 #: How each reader is said to a person.
 READER_WORDS: dict[str, str] = {
     "client": "the client",
@@ -156,6 +180,24 @@ def _rule_problems(rule: Any) -> list[str]:
     reader = rule.get("reader")
     if reader is not None and reader not in READERS:
         return [f"rule {rid} names no known reader"]
+    return _later_problems(rid, rule)
+
+
+def _later_problems(rid: str, rule: dict[str, Any]) -> list[str]:
+    """The keys recorded since the first schema, each optional: ``set_types``
+    (known set types), ``replaces`` and ``aliases`` (rule ids), ``stated_on``
+    (the date the firm reads). A reader older than these ignores them."""
+    set_types = rule.get("set_types")
+    if set_types is not None and (
+        not _strings(set_types) or not set_types or any(t not in SET_TYPES for t in set_types)
+    ):
+        return [f"rule {rid} names no known set type"]
+    for key in ("replaces", "aliases"):
+        if rule.get(key) is not None and not _strings(rule[key]):
+            return [f"rule {rid} has a malformed {key} list"]
+    stated_on = rule.get("stated_on")
+    if stated_on is not None and (not isinstance(stated_on, str) or not stated_on.strip()):
+        return [f"rule {rid} has a malformed stated_on"]
     return []
 
 
@@ -273,6 +315,9 @@ __all__ = [
     "READER_WORDS",
     "RULE_CLASS",
     "SCHEMA_VERSION",
+    "SET_TYPES",
+    "SET_TYPE_KINDS",
+    "SET_TYPE_WORDS",
     "UNUSABLE",
     "WORDING_NAME",
     "WORDING_REL",

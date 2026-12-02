@@ -4,7 +4,7 @@ the firm's words by code, check again (design C).
 ``run`` for a response document, drafted (``first_draft``, at the end of the
 gate) or filed (``revise``), the same steps:
 
-1. the job's frozen rules (``firm_wording.FILE``); none, the document as given;
+1. the job's frozen rules for the document's set type (``firm_wording.rules_for``); none, the document as given;
 2. the rule read (``reading.read``: one call per job, cached), the book grown
    by the rules' own words;
 3. the clauses for this document: standing, of its type, an act code makes;
@@ -94,9 +94,19 @@ def by(c: Clause) -> str:
     return ASKED_BY.get(c.rule) or f"by rule {c.rule.removeprefix('rule:')}"
 
 
-def frozen(data: Path) -> list[dict[str, Any]]:
-    p = Path(data) / firm_wording.FILE
-    return list(json.loads(p.read_text(encoding="utf-8")).get("rules") or []) if p.is_file() else []
+def frozen(data: Path, set_type: str | None) -> list[dict[str, Any]]:
+    """The job's frozen rules that bind a document of ``set_type``
+    (``firm_wording.rules_for``): a rule scoped to other set types never
+    reaches this document."""
+    return firm_wording.rules_for(data, set_type or None)
+
+
+def _set_type(doc: StageDoc, read: str | None) -> str | None:
+    """The set type a document's rules are chosen by: the plan's, the one its
+    compose used (``StageDoc.hint``: the unit's variant on a first draft, the
+    delivered set type on a revision); what its headings read only when the
+    plan names none."""
+    return doc.hint or read or None
 
 
 #: An instruction's act (``revise/instructions.ACTS``) as the clause act code makes.
@@ -313,19 +323,23 @@ def run(job: StageJob, doc: StageDoc) -> StageResult:
     Unchanged with no frozen rule and no instruction, or for a document that
     reads as neither numbered responses nor a propounded set. A propounded set
     is checked only: its findings go back to the set lane (``sets_check``)."""
-    rules = frozen(job.data)
-    if job.mode not in MODES or not (rules or doc.instructions):
+    if job.mode not in MODES or not (firm_wording.frozen(job.data) or doc.instructions):
         return StageResult(md=doc.md)
     try:
         base = rs.read(doc.md, doc.hint)
     except rs.ResponsesUnread:
         base = None
     if base is None or not base.responses:
-        if not rules or not sets_check.requests(doc.md)[1]:
+        set_type, reqs = sets_check.requests(doc.md)
+        rules = frozen(job.data, _set_type(doc, set_type))
+        if not rules or not reqs:
             return StageResult(md=doc.md)
         res = sets_check.run(job.data, doc.md, _read_rules(job, rules)[0], job.ask)
         _keep(job, doc, res)
         return res
+    rules = frozen(job.data, _set_type(doc, base.set_type))
+    if not (rules or doc.instructions):
+        return StageResult(md=doc.md)
     return _responses(job, doc, rules, base)
 
 
@@ -357,19 +371,25 @@ def plan_chars(job: StageJob, docs: Iterable[StageDoc]) -> int:
     """The characters the stage would send for these documents, for the
     estimate before spend: the rule read when uncached, and per document its
     grid with the retry. A rule not yet read counts as one clause."""
-    rules = frozen(job.data) if job.mode in MODES else []
-    if not rules:
+    every = firm_wording.frozen(job.data) if job.mode in MODES else []
+    if not every:
         return 0
     book = book_mod.load(job.firm) or Book()
-    total = reading.plan_chars(rules, book, Path(job.data))
+    types: list[str | None] = [None]  # an unscoped rule is read whatever the documents are
+    total = 0
     for doc in docs:
         try:
             base = rs.read(doc.md, doc.hint)
         except rs.ResponsesUnread:
+            types.append(_set_type(doc, sets_check.requests(doc.md)[0]))
             continue
+        types.append(_set_type(doc, base.set_type))
+        rules = frozen(job.data, types[-1])
         stand_in = [Clause(str(r["rule_id"]), 1, reading.rule_text(r), True, (), "add_objection") for r in rules]
-        total += grid.plan_chars(stand_in, base, book)
-    return total
+        total += grid.plan_chars(stand_in, base, book) if rules else 0
+    kind = (firm_wording.record(job.data) or {}).get("kind")
+    read = [r for r in every if any(firm_wording.covers(r, kind, t) for t in types)]
+    return reading.plan_chars(read, book, Path(job.data)) + total
 
 
 def fresh(data: Path, cls: str, facts: dict[str, Any]) -> Fresh:
