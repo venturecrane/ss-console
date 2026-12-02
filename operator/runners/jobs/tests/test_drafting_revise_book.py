@@ -588,7 +588,10 @@ def test_a_staff_edit_inside_a_response_the_change_rewrites_is_never_lost(world,
     held = [json.loads(p.read_text()).get("held_for_smd") for p in (jd / "data" / "units").glob("*/render.json")]
     if keeps:
         assert v.outcome == "delivered", v.reason
-        assert "Responding party answers item 2. None. Staff added this line." in filed, (held, [ln for ln in filed.splitlines() if "item 2" in ln])
+        assert "Responding party answers item 2. None. Staff added this line." in filed, (
+            held,
+            [ln for ln in filed.splitlines() if "item 2" in ln],
+        )
         assert not any(held)
     else:
         assert ["2"] in held, held
