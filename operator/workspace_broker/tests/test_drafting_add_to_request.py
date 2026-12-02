@@ -27,7 +27,7 @@ AGENT_UID = 10000
 ADMIN = "admin@firm.example"
 ORIGINAL = "<asked-1@mail.firm.example>"
 LATER = "<later-1@mail.firm.example>"
-WORDS = "All appropriate topics, including those listed."
+WORDS = "For No. 4, all appropriate topics, including those listed."
 YAML = """
 scope:
   admins:
@@ -227,6 +227,122 @@ def test_after_compose_a_held_draft_owes_the_words_and_keeps_them_waiting(seat, 
     call(broker, "drafting_job_record", uid=0, job_id=job_id, state="held", fields={"reason": "gate_refused: x"})
     assert [o["request_ref"] for o in _owed(db)] == [LATER]
     assert [w["request_ref"] for w in drafting_waiting.waiting_on(broker.drafting.ledger, job_id)] == [LATER]
+
+
+def test_after_compose_a_change_that_cannot_wait_is_owed_and_never_bounced_to_the_firm(
+    seat, daemon, monkeypatch
+) -> None:
+    """A change the running job cannot take and that cannot wait for it (a job
+    filed to another matter) is work SMD owes, recorded in the same step, and
+    stays owed after that job delivers. FALSIFIER: keep the words on the row
+    and the delivery reply tells the firm to reply again to have them added."""
+    broker, db, queue = seat
+    monkeypatch.setattr(drafting_additions, "keep_waiting", lambda *a, **k: "")
+    job_id = _job(broker)
+    _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id)
+    assert answer["result"] == "compose_started" and answer["smd_told"] is True and "queued_job_id" not in answer
+    (row,) = _owed(db)
+    assert row["kind"] == smd_owed.KIND_DRAFTING and row["request_ref"] == LATER
+    assert row["detail"].endswith(f"refused on our side: addition_not_kept")
+    assert "additions_not_covered" not in call(broker, "drafting_job_status", job_id=job_id)["job"]
+    _deliver(broker, job_id)
+    reply = delivered_matter.drafting(broker.drafting.ledger.read(job_id))
+    assert WORDS not in reply and "Reply here if you want it added" not in reply
+    assert [o["request_ref"] for o in _owed(db)] == [LATER]
+
+
+def test_new_documents_asked_after_compose_are_a_new_request_never_a_queued_change(seat, daemon) -> None:
+    """Review 2026-12-02, finding 2. FALSIFIER: keep it waiting and the new set
+    is run as a paid revision of the running draft, and never drafted."""
+    broker, db, queue = seat
+    job_id = _job(broker)
+    _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id, words="Please also draft requests for admission to the defendant.")
+    assert answer["result"] == "new_ask" and "queued_job_id" not in answer and "smd_told" not in answer
+    assert drafting_waiting.waiting_on(broker.drafting.ledger, job_id) == []
+    assert _owed(db) == []
+
+
+def test_an_email_also_submitted_for_its_filed_documents_is_never_also_queued(seat, daemon, monkeypatch) -> None:
+    """Review finding 3: the thread holds filed documents of the class, so the
+    overlay submits this email as their revision. FALSIFIER: queue it too and one
+    email is made twice."""
+    broker, _db, queue = seat
+    monkeypatch.setattr(drafting_additions, "filed_job", lambda *_a, **_k: "01JFILED")
+    job_id = _job(broker)
+    _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id)
+    assert answer["result"] == "compose_started" and answer["filed_in_thread"] is True
+    assert "queued_job_id" not in answer and "smd_told" not in answer  # the overlay's submit owns it
+    assert drafting_waiting.waiting_on(broker.drafting.ledger, job_id) == []
+    assert _owed(broker.drafting.ledger._db_path) == []  # owed too, and a waiting submit makes it twice
+
+
+@pytest.mark.parametrize(
+    "words, kind",
+    [
+        ("Thanks, looks good.", "thanks"),
+        ("Thank you!", "thanks"),
+        ("Great, thanks!", "thanks"),
+        ("Looks good to me. Thanks!", "thanks"),
+        ("Thanks - looks good", "thanks"),
+        ("Thanks, see you Tuesday", "other"),
+        ("I will move the hearing.", "other"),
+        ("Re: Matter No. 2024-11 fine", "other"),
+        ("Response 3 looks good, thanks", "other"),
+        ("the 8 series is fine, thanks", "other"),
+        ("Our File No. 482913, please add relevance to No. 4", "ask"),
+        ("Please make it less formal", "other"),
+        ("Thanks for the responses, looks good.", "other"),
+        ("Thank you. I have additional questions for the client", "other"),
+        ("Got it, I will move the hearing.", "other"),
+        ("Looks good, please include it in the file.", "other"),
+        ("Thanks?", "other"),
+        ("Please add a relevance objection to No. 4.", "ask"),
+        ("Response 7 should be shorter.", "ask"),
+        ("The 8 series needs privacy too.", "ask"),
+        ("Fix 8.x please", "ask"),
+    ],
+)
+def test_an_email_about_a_delivered_draft_is_an_ask_a_thank_you_or_the_models(seat, words, kind) -> None:
+    """Review 2026-12-02, finding 6, three ways. FALSIFIER: a word list as the
+    gate drops "Please make it less formal" and submits "Thanks for the
+    responses, looks good" by code as a paid change."""
+    broker, _db, _queue = seat
+    job_id = _job(broker)
+    call(broker, "drafting_job_record", uid=0, job_id=job_id, state="running", fields={})
+    call(broker, "drafting_job_record", uid=0, job_id=job_id, state="delivered", fields={"folder_id": "f"})
+    assert _add(broker, job_id, words=words)["email_kind"] == kind
+
+
+def test_a_thank_you_after_compose_is_neither_kept_nor_owed(seat, daemon) -> None:
+    """FALSIFIER: keep "Thanks, looks good" waiting and it runs as a paid
+    revision, and the firm hears "We'll make those changes"."""
+    broker, db, queue = seat
+    job_id = _job(broker)
+    _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id, words="Thanks, looks good.")
+    assert answer["result"] == "compose_started" and "queued_job_id" not in answer and "smd_told" not in answer
+    assert answer["email_kind"] == "thanks"  # the overlay's also-submit reads it
+    assert drafting_waiting.waiting_on(broker.drafting.ledger, job_id) == []
+    assert _owed(db) == []
+
+
+@pytest.mark.parametrize(
+    "words", ["Please make it less formal", "I will move the hearing.", "Thanks for the responses, looks good."]
+)
+def test_an_email_naming_no_response_after_compose_is_smds_quietly_never_code_run(seat, daemon, words) -> None:
+    """Re-reads 2 and 3. FALSIFIER: keep it waiting and code runs "I will move the
+    hearing." as a paid revision and the firm hears "We'll make those changes";
+    gate it on a word list and "Please make it less formal" vanishes."""
+    broker, db, queue = seat
+    job_id = _job(broker)
+    _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id, words=words)
+    assert "queued_job_id" not in answer and "smd_told" not in answer and answer["smd_noted"] is True
+    assert drafting_waiting.waiting_on(broker.drafting.ledger, job_id) == []
+    assert [o["request_ref"] for o in _owed(db)] == [LATER]
 
 
 def test_a_repeat_after_compose_is_kept_once(seat, daemon) -> None:

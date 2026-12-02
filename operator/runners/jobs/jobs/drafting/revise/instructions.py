@@ -48,10 +48,12 @@ refused twice, and the third was dropped with nothing able to notice. Now:
 * code keeps such a change as ``Left`` (never refused, never asked again): an
   ``other``, a change in which code reads no response number, a stated fact
   for more than one response. Its numbers count as accounted for;
-* a read with any ``Left`` files nothing: ``InstructionsLeft`` names each,
-  in order, and the job stops for SMD's finisher, which answers the email ask
-  by ask from the filed base. Never a revision that files some changes and
-  silently not the rest;
+* a read with any ``Left`` raises ``InstructionsLeft``, naming each in order.
+  When code can make the rest, they are filed and every ``Left`` is SMD's
+  (``book_run``: the reason ``revise_item_left`` names each, numbered or not,
+  for SMD's list, and each numbered one reads "left as filed" in the notes);
+  when it can make none, nothing is filed. Never a revision that files some
+  changes and leaves the rest unnamed to SMD;
 * what is kept is in the email's order per document, so two changes to one
   response apply in the order he wrote them.
 

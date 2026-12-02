@@ -29,9 +29,10 @@ What this module does, all by code:
   it for SMD), and the reply says the submit's sentence. Until then the tool
   answered ``next: drafting_job_submit`` and the change landed only if the
   model made that second call.
-* An addition that met a closed door (``compose_started``) on a broker that
-  queued it as a revision of the running draft (``queued_job_id``): the
-  revise acknowledgment, never "ask for the change then" (``queued_say``).
+* An addition that met a closed door (``compose_started``): the revise
+  acknowledgment when the broker queued it as a revision of the running draft
+  (``queued_job_id``) or recorded it as work SMD owes (``smd_told``), else
+  nothing. Never "ask for the change then" (``queued_say``).
 """
 
 from __future__ import annotations
@@ -78,6 +79,8 @@ def also_submit(
     unchanged when nothing more was due or the submit gave nothing to say."""
     if resp.get("filed_in_thread") is not True or str(resp.get("result")) not in _CARRIED:
         return added
+    if resp.get("email_kind") == THANKS:
+        return added  # only a thank-you: no revision of the filed documents
     args = {
         "matter_id": str(resp.get("matter_id") or ""),
         "matter_number": str(resp.get("matter_number") or ""),
@@ -98,6 +101,9 @@ def also_submit(
     return out
 
 
+#: ss-console ``drafting_additions`` email kinds: code submits only an ``ASK``
+#: (an email naming a response or a series); nothing follows a ``THANKS``.
+ASK, THANKS = "ask", "thanks"
 #: What an addition to a delivered draft answered until the submit was code's.
 NEXT_SUBMIT = "drafting_job_submit"
 
@@ -113,8 +119,8 @@ def submit_delivered(
     ``submit(args)`` the drafting submit. The submit's answer is the reply's;
     ``added`` (``next``) is returned unchanged when the job cannot be read or
     the submit gave nothing to say."""
-    if added.get("next") != NEXT_SUBMIT:
-        return added
+    if added.get("next") != NEXT_SUBMIT or resp.get("email_kind") not in (None, ASK):
+        return added  # not a named response or series: the model decides, as before
     job = job_of(str(resp.get("job_id") or "").strip())
     if not isinstance(job, dict) or job.get("state") != "delivered":
         return added
@@ -134,11 +140,15 @@ def submit_delivered(
     return {"result": added.get("result"), "applied": False, **sub}
 
 
-def queued_say(resp: dict[str, Any], acknowledgment: Callable[..., str]) -> str | None:
-    """The revise acknowledgment for a closed-door addition the broker queued
-    as a revision of the running draft (``queued_job_id``), else None."""
-    if resp.get("result") != "compose_started" or not str(resp.get("queued_job_id") or "").strip():
+def queued_say(resp: dict[str, Any], acknowledgment: Callable[..., str], none: str) -> str | None:
+    """What a closed-door addition is answered with: the revise acknowledgment
+    when the broker queued it as a revision of the running draft
+    (``queued_job_id``) or owed it to SMD (``smd_told``), else ``none``; None
+    for any other result. The firm is never told to ask for the change again."""
+    if resp.get("result") != "compose_started":
         return None
+    if not str(resp.get("queued_job_id") or "").strip() and resp.get("smd_told") is not True:
+        return none
     return acknowledgment(
         str(resp.get("document_class") or ""), str(resp.get("matter_number") or ""), revising=True
     )

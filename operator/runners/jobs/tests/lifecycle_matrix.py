@@ -953,6 +953,10 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # Example 6 / Named risk 4: revise pairs an index inside an older response, and a separate one per response.
     ("revise_pairs_both_index_forms", "", "firm", ("delivered",), "", "",
      "test_drafting_standalone_index.py::test_two_production_responses_each_pair_with_their_own_index_file"),
+    # Cause 23 (2026-12-02): a change request with one change no standard change writes files the rest.
+    ("revise_files_what_it_can_and_leaves_the_rest_for_smd", "revise_item_left", "smd", ("delivered",),
+     "{item}: left as filed", "smd_noted",
+     "test_drafting_revise_book.py::test_a_change_no_standard_change_writes_is_left_and_the_rest_is_filed"),
 )  # fmt: skip
 
 

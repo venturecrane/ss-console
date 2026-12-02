@@ -252,6 +252,52 @@ def test_an_email_instruction_reaches_only_its_own_document(world, stage) -> Non
     assert "Response 3: changed, per your request." in _notes(jd)
 
 
+_LEFT_EMAIL = "For RFP No. 3 add a privacy objection. For RFP No. 2 move the answer into a table."
+_ADD_3 = {"quote": "For RFP No. 3 add a privacy objection", "numbers": ["3"], "set_type": "",
+          "action": "add_objection", "keys": ["privacy"]}  # fmt: skip
+_OTHER_2 = {"quote": "For RFP No. 2 move the answer into a table", "numbers": ["2"], "set_type": "",
+            "action": "other", "keys": []}  # fmt: skip
+
+
+def test_a_change_no_standard_change_writes_is_left_and_the_rest_is_filed(world, stage) -> None:
+    """Cause 23 (2026-12-02): one change of two is one no standard change writes.
+    The other is made and filed; the job ends delivered with the left one named
+    for SMD by number and why, never his words. FALSIFIER: keep the whole-job
+    stop and the change code can make is never filed (revise_unchecked)."""
+    stage.plans["requests_for_production"] = lambda doc: StageResult(
+        md=doc.md.replace("Responding party answers item 3.", f"{PRIVACY} Responding party answers item 3."),
+        applied=(Applied("rule:email", "3"),),
+    )
+    v, client, jd = _run(world, _two(), [_ADD_3, _OTHER_2], request=_LEFT_EMAIL)
+    assert v.outcome == "delivered", v.reason
+    assert (
+        v.reason == "revise_item_left: 1 change(s) the request asks are left for SMD: responses 2 (no_standard_change)"
+    )
+    assert "table" not in v.reason and len(client.calls) == 1
+    assert PRIVACY in " ".join(text_of(_sent(world, "file-rfp")))
+    notes = _notes(jd)
+    assert "Response 3: changed, per your request." in notes and "- Response 2: left as filed" in notes
+    assert "table" not in notes
+
+
+def test_a_request_whose_every_change_is_left_files_nothing(world, stage) -> None:
+    """FALSIFIER: go ahead with nothing to make and the firm is told no response would change."""
+    email = "For RFP No. 2 move the answer into a table."
+    v, _client, _jd = _run(world, _two(), [_OTHER_2], request=email)
+    assert v.outcome == "failed" and v.reason.startswith("revise_unchecked: the request asks changes"), v.reason
+    assert stage.seen == [] and _SEATS["seat"].sent == []
+
+
+def test_a_left_change_beside_changes_that_change_nothing_is_smds_not_the_firms(world, stage) -> None:
+    """The change code can make changes no response and one is left: SMD's,
+    failed. FALSIFIER: end held revise_unchanged and the firm is told nothing
+    would change while a change it asked is still owed."""
+    stage.plans["requests_for_production"] = lambda doc: StageResult(md=doc.md)
+    v, _client, _jd = _run(world, _two(), [_ADD_3, _OTHER_2], request=_LEFT_EMAIL)
+    assert v.outcome == "failed" and "left for SMD; nothing was filed" in v.reason, v.reason
+    assert _SEATS["seat"].sent == []
+
+
 def test_an_instruction_code_cannot_verify_files_nothing(world, stage) -> None:
     """Refused twice (the quote is not his words): nothing filed, the stage never runs."""
     email = "For RFP No. 3 add a privacy objection."
