@@ -367,9 +367,10 @@ def read_found(
         return []
     sets = json.loads(p.read_text(encoding="utf-8")).get("sets") or []
     paths, done, failed = _source_paths(data), [], []
+    held = records(job_dir)
     for i, s in enumerate(sets):
-        if not _to_read(job_dir, s):
-            continue
+        if not _to_read(job_dir, s) or held.get(str(i), {}).get("held_for_smd"):
+            continue  # a set this job already held for SMD is never read (and paid for) again on a resume
         try:
             read_served_form(_form_file(paths, job_dir, i, s), job_dir, i, doorway, model, log=log, price=price)
         except DraftingFailed as exc:
@@ -413,8 +414,11 @@ def _hold(job_dir: Path, index: int, why: str) -> None:
     """A served form set no read could confirm is SMD's (``drafted_by`` smd): the
     job drafts the other sets and the reply lists this one as being prepared by
     us; its ``form-read.json`` record keeps every read and why it was held
-    (2026-11-30: one unreadable form set must not stop a job before any draft)."""
+    (2026-11-30: one unreadable form set must not stop a job before any draft).
+    It names why (``served.HELD``) like every other hold, so with
+    ``served_holds.TELL_FIRM`` off the firm reads no line for it (2026-12-02 review)."""
     raw = json.loads((Path(job_dir) / SERVED).read_text(encoding="utf-8"))
     raw["sets"][index]["drafted_by"] = "smd"
+    raw["sets"][index][served_mod.HELD] = " ".join(why.split())[:300] or "No read could confirm the form's boxes."
     _write(Path(job_dir) / SERVED, raw)
     save_record(job_dir, {"set": index, "held_for_smd": why[:300]})
