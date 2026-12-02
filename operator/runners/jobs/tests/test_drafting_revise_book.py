@@ -150,9 +150,7 @@ def test_switched_on_a_rule_with_no_quoted_words_is_applied_not_held(world, stag
                                                    "answers item 2. No responsive documents exist.", "2")  # fmt: skip
     v, client, jd = _run(world, _two())
     assert v.outcome == "delivered", (v.stage, v.reason)
-    # The email is read even when it names no response (a change with no number
-    # is a change, 2026-12-02); this one asks for none, so the rules alone apply.
-    assert len(client.calls) == 1
+    assert client.calls == []  # the email names no response: no instruction read
     rfp = text_of(_sent(world, "file-rfp"))
     assert "Responding party answers item 2. No responsive documents exist." in rfp
     assert "Responding party answers item 1. No documents exist." in rfp  # untouched
@@ -251,52 +249,6 @@ def test_an_email_instruction_reaches_only_its_own_document(world, stage) -> Non
     (doc,) = stage.seen  # the email names the production set: the special responses are not in scope
     assert doc.doc_type == "requests_for_production" and doc.instructions[0].numbers == ("3",)
     assert "Response 3: changed, per your request." in _notes(jd)
-
-
-_LEFT_EMAIL = "For RFP No. 3 add a privacy objection. For RFP No. 2 move the answer into a table."
-_ADD_3 = {"quote": "For RFP No. 3 add a privacy objection", "numbers": ["3"], "set_type": "",
-          "action": "add_objection", "keys": ["privacy"]}  # fmt: skip
-_OTHER_2 = {"quote": "For RFP No. 2 move the answer into a table", "numbers": ["2"], "set_type": "",
-            "action": "other", "keys": []}  # fmt: skip
-
-
-def test_a_change_no_standard_change_writes_is_left_and_the_rest_is_filed(world, stage) -> None:
-    """Cause 23 (2026-12-02): one change of two is one no standard change writes.
-    The other is made and filed; the job ends delivered with the left one named
-    for SMD by number and why, never his words. FALSIFIER: keep the whole-job
-    stop and the change code can make is never filed (revise_unchecked)."""
-    stage.plans["requests_for_production"] = lambda doc: StageResult(
-        md=doc.md.replace("Responding party answers item 3.", f"{PRIVACY} Responding party answers item 3."),
-        applied=(Applied("rule:email", "3"),),
-    )
-    v, client, jd = _run(world, _two(), [_ADD_3, _OTHER_2], request=_LEFT_EMAIL)
-    assert v.outcome == "delivered", v.reason
-    assert (
-        v.reason == "revise_item_left: 1 change(s) the request asks are left for SMD: responses 2 (no_standard_change)"
-    )
-    assert "table" not in v.reason and len(client.calls) == 1
-    assert PRIVACY in " ".join(text_of(_sent(world, "file-rfp")))
-    notes = _notes(jd)
-    assert "Response 3: changed, per your request." in notes and "- Response 2: left as filed" in notes
-    assert "table" not in notes
-
-
-def test_a_request_whose_every_change_is_left_files_nothing(world, stage) -> None:
-    """FALSIFIER: go ahead with nothing to make and the firm is told no response would change."""
-    email = "For RFP No. 2 move the answer into a table."
-    v, _client, _jd = _run(world, _two(), [_OTHER_2], request=email)
-    assert v.outcome == "failed" and v.reason.startswith("revise_unchecked: the request asks changes"), v.reason
-    assert stage.seen == [] and _SEATS["seat"].sent == []
-
-
-def test_a_left_change_beside_changes_that_change_nothing_is_smds_not_the_firms(world, stage) -> None:
-    """The change code can make changes no response and one is left: SMD's,
-    failed. FALSIFIER: end held revise_unchanged and the firm is told nothing
-    would change while a change it asked is still owed."""
-    stage.plans["requests_for_production"] = lambda doc: StageResult(md=doc.md)
-    v, _client, _jd = _run(world, _two(), [_ADD_3, _OTHER_2], request=_LEFT_EMAIL)
-    assert v.outcome == "failed" and "left for SMD; nothing was filed" in v.reason, v.reason
-    assert _SEATS["seat"].sent == []
 
 
 def test_an_instruction_code_cannot_verify_files_nothing(world, stage) -> None:
@@ -425,11 +377,12 @@ def test_a_restart_between_the_document_and_its_index_renders_files_a_matching_i
     seat = SetSeat({"file-rfp": (NAMES["rfp"], _prod(ANS, None)),
                     "file-idx": ("Index of Exhibits, Set One.docx", _index_file())})  # fmt: skip
 
-    def to_b(doc):  # the change lands on whichever response still cites Exhibit A alone
-        number = "2" if "Documents will be produced." in doc.md else "1"
-        return _swap("found at Exhibit A.", "found at Exhibit B.", number)(doc)
+    def plan(doc):  # after the staff's save the change lands on No. 2, never on a sentence staff wrote
+        if "Staff note." in doc.md:
+            return _swap("found at Exhibits A and B.", "found at Exhibit A.", "2")(doc)
+        return _swap("found at Exhibit A.", "found at Exhibit B.", "1")(doc)
 
-    stage.plans["requests_for_production"] = to_b
+    stage.plans["requests_for_production"] = plan
     real_manifest, real_index = set_run.ReviseSetRun._manifest_set, book_run.render_index
     state = {"n": 0}
 
@@ -437,8 +390,7 @@ def test_a_restart_between_the_document_and_its_index_renders_files_a_matching_i
         real_manifest(self)
         if not state["n"]:
             state["n"] = 1
-            # Staff answered No. 1 another way, so the change now lands on No. 2.
-            staff = {"1": "Documents will be produced.", "2": "Documents can be found at Exhibit A."}
+            staff = {**ANS, "3": "Staff note."}  # staff answered No. 3; the change now lands on No. 2
             _SEATS["seat"].staff_save("file-rfp", _prod(staff, None))
 
     def stop_once(run, k):
@@ -560,9 +512,11 @@ STAFF = "Responding party answers item 2. No documents exist. Staff added this l
 def test_a_staff_edit_inside_a_response_the_change_rewrites_is_never_lost(world, stage, monkeypatch, keeps) -> None:
     """Review r9: staff saved the document while the change was made, editing
     the very response the change rewrites. CODE checks every sentence they
-    wrote is still there; a response that would lose one is left as they saved
-    it, named in the notes and for SMD. FALSIFIER: drop ``_staff_kept`` and the
-    rewrite files response 2 without the staff's sentence."""
+    wrote is still there. A change that would lose one stops the job before
+    any upload (``held_for_smd``, the response named by number), the firm told
+    nothing and nothing filed; one that keeps it delivers. FALSIFIER: drop
+    ``_staff_kept`` and the rewrite files response 2 without the staff's
+    sentence."""
     from jobs.drafting.revise import set_run
 
     def plan(doc):
@@ -585,18 +539,14 @@ def test_a_staff_edit_inside_a_response_the_change_rewrites_is_never_lost(world,
     v, _c, jd = _run(world, _two())
     filed = "\n".join(text_of(_sent(world, "file-rfp")))
     assert "Staff added this line." in filed
-    held = [json.loads(p.read_text()).get("held_for_smd") for p in (jd / "data" / "units").glob("*/render.json")]
     if keeps:
         assert v.outcome == "delivered", v.reason
-        assert "Responding party answers item 2. None. Staff added this line." in filed, (
-            held,
-            [ln for ln in filed.splitlines() if "item 2" in ln],
-        )
-        assert not any(held)
+        assert "Responding party answers item 2. None. Staff added this line." in filed
     else:
-        assert ["2"] in held, held
+        assert v.outcome == "failed" and v.reason.startswith("held_for_smd: staff_edit: unit "), v.reason
+        assert "response(s) 2;" in v.reason and "nothing was filed" in v.reason
+        assert _SEATS["seat"].sent == []  # nothing uploaded, the staff's save untouched
         assert "answers item 2. None." not in filed
-        assert "Response 2: left as your office last saved it" in _notes(jd)
 
 
 class Restarted(BaseException):
