@@ -157,8 +157,13 @@ def _layers(path: Path) -> list[dict[str, Any]] | None:
 #: counted as empty (review round 8). A guard of ours, NOT measured on the
 #: firm's pages: about 100 pixels, a pen stroke two-thirds of an inch long.
 #: A page called blank this way is left out NAMED (``by_ink``) and counted
-#: toward the hold (:func:`certain`) until the line is measured on real scans.
+#: toward the hold (:func:`certain`) while :data:`INK_BLANK_TRUSTED` is False.
 BLANK_INK = 0.00005
+#: False until :data:`BLANK_INK` is measured on the firm's saved scans (every
+#: hand-kept scan above it, every blank back below): an ink-blank page then
+#: counts toward the hold like any left-out page of a client document. Turning
+#: it True, after that measurement, is the only change (review round 8).
+INK_BLANK_TRUSTED = False
 INK_DPI, INK_MARGIN, INK_DARK = 150, 0.05, 200
 _DARK = bytes(range(INK_DARK))
 
@@ -352,7 +357,7 @@ def certain(row: dict[str, Any]) -> bool:
     silently (re-read 2026-12-02). A scan called blank from its ink alone
     (``by_ink``) counts too, until the ink line is measured on the firm's
     scans (review round 8, 2026-12-02)."""
-    if row["whose"] == "other" or row.get("by_firm_rule") or row.get("by_ink"):
+    if row["whose"] == "other" or row.get("by_firm_rule") or (row.get("by_ink") and not INK_BLANK_TRUSTED):
         return False
     return row["kind"] in LEAVE_OUT
 

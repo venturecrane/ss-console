@@ -434,10 +434,20 @@ def test_a_blank_scan_is_found_from_its_ink_at_no_cost_and_left_out_named(tmp_pa
 
 def test_ink_blanks_count_toward_the_hold_until_measured(tmp_path):
     """Three ink-blank backs beside one record page are three of four pages
-    lost: the set holds for SMD. FALSIFIER: ``certain`` true for ``by_ink``
-    builds the one page with no hold."""
+    lost: with ``INK_BLANK_TRUSTED`` False the set holds for SMD."""
+    assert X.INK_BLANK_TRUSTED is False
     m, run, rec = _chart(tmp_path, [K.record(1), K.BLANK_SCAN, K.BLANK_SCAN, K.BLANK_SCAN], Doorway())
     assert rec is None and str(S.held(m.data)).startswith("exhibit_hold"), run.logs
+
+
+def test_trusted_ink_blanks_do_not_count_toward_the_hold(tmp_path, monkeypatch):
+    """After the measurement, flipping the one constant is the whole change:
+    the same three backs are left out named and the page is built."""
+    monkeypatch.setattr(X, "INK_BLANK_TRUSTED", True)
+    m, run, rec = _chart(tmp_path, [K.record(1), K.BLANK_SCAN, K.BLANK_SCAN, K.BLANK_SCAN], Doorway())
+    assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1], run.logs
+    assert rec["delivery"]["left_out"] == {"blank": 3}
+    assert {(_rows(m)[n]["decision"], X.certain(_rows(m)[n])) for n in (2, 3, 4)} == {("leave_out_named", True)}
 
 
 def test_a_scan_with_one_thin_grey_pen_line_is_not_blank_and_is_read(tmp_path):
@@ -459,13 +469,25 @@ def test_a_scan_with_one_thin_grey_pen_line_is_not_blank_and_is_read(tmp_path):
         "PROGRESS NOTE\nPatient: Avery Mullins\nSeen for a sore throat. Rest and fluids.\n",
         # Another person's page whose only mention of the client is as guarantor.
         f"MULLINS, ROWAN\nGuarantor: {K.CLIENT}\nSeen for a sore throat. Rest and fluids.\n",
+        # Round 9: a hyphenated surname that continues the client's, either order.
+        K.client_note(2, "Patient: Avery Testerman-Mullins"),
+        K.client_note(2, "Mullins-Testerman, Avery"),
+        # Round 9: the client's whole name, but not as the page's subject.
+        K.other_note("MULLINS, ROWAN", f"cc: {K.CLIENT}"),
+        K.other_note("MULLINS, ROWAN", f"Referred by: {K.CLIENT}"),
+        K.other_note("TESTERMAN, JORDAN", f"Responsible party: {K.CLIENT}"),
+        K.other_note("TESTERMAN, JORDAN", f"Accompanied by {K.CLIENT}"),
+        K.other_note("TESTERMAN, JORDAN", f"Guardian: {K.CLIENT}"),
     ],
-    ids=["other-first-client-surname", "client-first-other-surname", "client-as-guarantor"],
-)
+    ids=["other-first-client-surname", "client-first-other-surname", "client-as-guarantor",
+         "hyphenated-after", "hyphenated-before", "cc", "referred-by", "responsible-party",
+         "accompanied-by", "guardian"],
+)  # fmt: skip
 def test_a_page_naming_the_client_only_in_part_or_as_a_payer_is_looked_at_not_kept_by_neighbours(tmp_path, page):
-    """Review round 8: the neighbour rule took any one of the client's names, so
-    each of these, between two of the client's pages, was kept unlooked.
-    FALSIFIER: with ``named`` as condition 1, no look is asked."""
+    """Review rounds 8 and 9: the neighbour rule took any one of the client's
+    names, then the full name anywhere, so each of these, between two of the
+    client's pages, was kept unlooked. The client must be the page's own
+    subject. FALSIFIER: the round-8 rule asks no look for each round-9 input."""
     door = Doorway(looks={("1", 2): "other"})
     m, run, rec = _chart(tmp_path, [K.record(1), page, K.record(3)], door)
     assert "exhibit-look-1-p2-1" in door.calls, (door.calls, _rows(m)[2])
@@ -734,11 +756,13 @@ def test_looks_a_read_adds_inside_the_cap_raise_the_price_and_the_estimate_then_
     assert X._read(m.data / S.PRICE)["usd"] == 0.08
 
 
-def test_a_typed_note_naming_the_client_between_the_clients_pages_is_kept_with_no_look(tmp_path):
+@pytest.mark.parametrize("head", [f"Patient: {K.CLIENT}", "TESTERMAN, AVERY Q."], ids=["patient-label", "header"])
+def test_a_typed_note_naming_the_client_between_the_clients_pages_is_kept_with_no_look(tmp_path, head):
     """Rehearsal 2 (2026-12-02): up to 436 looks a matter went to typed pages
-    that name the client without a date of birth. FALSIFIER: without the
-    neighbour rule page 2 is looked at."""
+    that name the client without a date of birth. A page whose subject is the
+    client, by a Patient label or as its header (middle initial and all),
+    still qualifies. FALSIFIER: without the neighbour rule page 2 is looked at."""
     door = Doorway()
-    m, run, rec = _chart(tmp_path, [K.record(1), K.client_note(2), K.record(3)], door)
+    m, run, rec = _chart(tmp_path, [K.record(1), K.client_note(2, head), K.record(3)], door)
     assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1, 2, 3], run.logs
     assert door.calls == [] and _rows(m)[2]["whose"] == "client" and _rows(m)[2]["decision"] == "keep"

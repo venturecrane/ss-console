@@ -218,26 +218,68 @@ def surnames_named(doc: str, who: tuple[set[str], set[str], str | None]) -> str:
 
 def _full_name(sur: set[str], firsts: set[str]) -> re.Pattern[str] | None:
     """The client's first name and surname together, either order ("Jane Doe",
-    "Jane Q. Doe", "DOE, JANE"), as words; None without both."""
+    "Jane Q. Doe", "DOE, JANE"), as a WHOLE name: a hyphen or apostrophe
+    continues a name, so "Jane Doe-Smith" and "Smith-Doe, Jane" are not the
+    client (review round 9). None without both."""
     if not sur or not firsts:
         return None
     f = "|".join(re.escape(w) for w in sorted(firsts))
     s = "|".join(re.escape(w) for w in sorted(sur))
-    return re.compile(rf"(?i)(?<![A-Za-z])(?:(?:{f})\s+(?:[A-Za-z]\.?\s+)?(?:{s})|(?:{s})\s*,\s*(?:{f}))(?![A-Za-z])")
+    return re.compile(
+        rf"(?i)(?<![A-Za-z'-])(?:(?:{f})\s+(?:[A-Za-z]\.?\s+)?(?:{s})|(?:{s})\s*,\s*(?:{f})(?:\s+[A-Za-z]\.?)?)(?![A-Za-z'-])"
+    )
+
+
+#: Words that tie a page to a person other than its subject: anyone named
+#: beside them is a relative, a payer, a companion or a copy's recipient. The
+#: shared ``RELATIVE`` list, and these (review round 9, 2026-12-02).
+NOT_SUBJECT = re.compile(r"(?i)\b(?:guardian|responsible|accompanied|son|daughter|child|husband|wife|cc|referred)\b")
+#: A top line that names its subject: "Name:", "Patient:" or "Re:" before a
+#: name, or a name alone ("DOE, JANE", "Jane Q. Doe").
+_SUBJECT_LABEL = re.compile(r"(?i)^(?:re|name|patient(?:\s+name)?)\s*[:#]\s*")
+#: A heading in "LAST, FIRST" form: another person's when it is not the client.
+_LAST_FIRST = re.compile(r"^[A-Z][A-Za-z'-]+,\s*[A-Z][A-Za-z'-]+(?:\s+[A-Z]\.?)?$")
+#: After the subject's name on its line: nothing, or a gap, punctuation or a label.
+_NAME_ENDS = re.compile(r"^(?:\s*$|\s*[,;:|(]|\s{2,}|\s+(?:DOB|D\.O\.B|MRN|Date|Age|Sex)\b)", re.I)
+
+
+def _subject(text: str, full: re.Pattern[str] | None) -> tuple[bool, bool]:
+    """(the client is this page's own subject, another person is): the client's
+    whole name in a Patient label or alone as a top line's name (after an
+    optional Name/Patient/Re label); another name in either place makes the
+    page another person's subject. A name anywhere else (cc, referred by,
+    responsible party) is neither (review round 9, 2026-12-02)."""
+    from ..medchron.gates.foreign_identity import PATIENT_LABEL
+
+    mine = other = False
+    for m in PATIENT_LABEL.finditer(text):
+        if full and full.search(m.group(1)):
+            mine = True
+        else:
+            other = True
+    for line in _top(text):
+        rest = _SUBJECT_LABEL.sub("", line)
+        labelled = rest != line
+        m = full.match(rest) if full else None
+        if m and _NAME_ENDS.match(rest[m.end() :]):
+            mine = True
+        elif _LAST_FIRST.match(rest) or (labelled and re.match(r"[A-Z][A-Za-z'-]+[ ,]+[A-Z]", rest)):
+            other = True
+    return mine, other
 
 
 def signals(text: str, doc: str, who: tuple[set[str], set[str], str | None]) -> dict[str, Any]:
     """``doc``: the document's :func:`surnames_named` (any text naming them works)."""
-    from ..medchron.gates.foreign_identity import PATIENT_LABEL, RELATIVE, findings
+    from ..medchron.gates.foreign_identity import RELATIVE, findings
 
     sur, firsts, dob = who
     found = findings(text, sur, {dob} if dob else set(), firsts, context=doc)
     named = any(re.search(rf"(?i)(?<![A-Za-z]){re.escape(w)}(?![A-Za-z])", text) for w in sur | firsts)
-    full = _full_name(sur, firsts)
+    mine, other = _subject(text, _full_name(sur, firsts))
     return {
-        "full": bool(full and full.search(text)),
-        "relative": bool(RELATIVE.search(text)),
-        "label_other": any(not (full and full.search(m.group(1))) for m in PATIENT_LABEL.finditer(text)),
+        "subject": mine,
+        "other_subject": other,
+        "relative": bool(RELATIVE.search(text) or NOT_SUBJECT.search(text)),
         "other_dob": any(f.startswith("a date of birth") for f in found),
         "client_dob": bool(dob) and dob in _dobs(text) and named,
         "conflict": any(f.startswith("a patient name") for f in found),
@@ -295,13 +337,16 @@ def whose(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]]) -> None:
 def _neighbours(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]], idx: list[int], mine: set[str]) -> None:
     """A page code left unconfirmed is the client's, with no look, when all hold:
 
-    1. its text names the client by first name and surname together
-       (``full``), names no relative or payer (guarantor, insured, parent...),
-       labels no patient but the client by full name, and carries no other
-       date of birth, no other patient's name, and no record number but the
-       client's (review round 8: "Patient: <other first> <client surname>",
-       "Patient: <client first> <other surname>" and a guarantor line naming
-       the client each passed a rule that took any one name);
+    1. a POSITIVE match: the client's whole name is the page's own subject
+       (``subject``: in a Patient label, or as the name of one of its top
+       lines), and no other person is (``other_subject``); then, as a second
+       guard, the page names no relative, payer, companion or copy recipient
+       (``relative``), and carries no other date of birth, no other patient's
+       name and no record number but the client's. The client's name anywhere
+       else on a page (cc, referred by, responsible party) never qualifies it.
+       WHY (review rounds 8 and 9): a rule that took any one name, then any
+       place the full name appeared, kept another person's page twice; when
+       in doubt the page gets a look;
     2. the nearest page before it and the nearest page after it in the same
        file that code tied to someone are both the client's;
     3. no page of the file shows anyone else (another date of birth or
@@ -319,7 +364,7 @@ def _neighbours(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]], idx:
     anchors = [i for i in idx if rows[i]["whose"] == "client"]
     for i in idx:
         s = sig[i]
-        plain = s.get("full") and not s.get("relative") and not s.get("label_other")
+        plain = s.get("subject") and not s.get("other_subject") and not s.get("relative")
         if rows[i]["whose"] != "unconfirmed" or not plain or s.get("pic") or not s["mrns"] <= mine:
             continue
         if any(a < i for a in anchors) and any(a > i for a in anchors):

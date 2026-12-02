@@ -142,14 +142,22 @@ def settlement_statement() -> str:
     )
 
 
-def client_note(n: int) -> str:
-    """A nurse's continuation page that names the client and carries no date
-    of birth, record number or heading shared with another page."""
+def client_note(n: int, head: str = f"Patient: {CLIENT}") -> str:
+    """A nurse's continuation page whose subject line names the client
+    (``head``) and that carries no date of birth, record number or heading
+    shared with another page."""
     return (
         f"NURSING NOTE {n} CONTINUED\n"
-        f"{CLIENT} was seen walking in the hall and tolerated the exercises.\n"
+        f"{head}\n"
+        "Seen walking in the hall and tolerated the exercises.\n"
         "Ice applied for twenty minutes. Will continue the plan of care.\n"
     )
+
+
+def other_note(head: str, line: str) -> str:
+    """Another person's continuation page (headed ``head``) naming the client
+    whole on one line (``line``), as a copy recipient, referrer or guardian."""
+    return f"{head}\nNURSING NOTE CONTINUED\n{line}\nSeen for a sore throat. Rest and fluids.\n"
 
 
 def unidentified_statement() -> str:
