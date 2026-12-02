@@ -8,12 +8,23 @@ composed. Every value here is invented.
 
 from __future__ import annotations
 
+import pytest
+
 import json
 import re
 
 from jobs.drafting import repair_budget, served, unit_holds
 from test_drafting_served import ResponsesClient, _response_doc, _response_run, _set, _write_served
 from test_drafting_proof_findings import _checker, pricing  # noqa: F401 - pytest fixtures (the checker is autouse)
+
+
+@pytest.fixture(autouse=True)
+def _firm_told(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests read the lines a held set gives the firm: the switch on
+    (``served_holds.TELL_FIRM``; off is ``test_drafting_hold_firm_switch.py``)."""
+    from jobs.drafting import served_holds
+
+    monkeypatch.setattr(served_holds, "TELL_FIRM", True)
 
 SI = "Responses to Special Interrogatories, Set One"
 RFP = "Responses to Requests for Production, Set One"

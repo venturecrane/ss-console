@@ -112,7 +112,12 @@ def after(run: Any) -> None:
 
 
 def note_lines(data: Path) -> list[str]:
-    """One plain line per held set, for the attorney notes."""
+    """One plain line per held set, for the attorney notes; none while the
+    firm is not told of holds (``served_holds.TELL_FIRM``)."""
+    from .served_holds import TELL_FIRM
+
+    if not TELL_FIRM:
+        return []
     return [
         f"{r['label']}: not in this delivery. Our review of the draft left a point the repairs could not settle, "
         "so we are preparing this set and will send it separately."
@@ -123,11 +128,12 @@ def note_lines(data: Path) -> list[str]:
 def mark(rows: list[dict[str, Any]], plan: list[dict[str, Any]], data: Path) -> list[dict[str, Any]]:
     """The served-set rows with each held set as being prepared by SMD."""
     from .served import BEING_PREPARED, SMD
+    from .served_holds import firm_row
 
     held = load(data)
     idx = {p["served"] for p in plan if p.get("key") in held and isinstance(p.get("served"), int)}
     return [
-        {**r, "drafted_by": SMD, "status": BEING_PREPARED, "document": None} if i in idx else r
+        {**r, "drafted_by": SMD, "status": BEING_PREPARED, "document": None, **firm_row(True)} if i in idx else r
         for i, r in enumerate(rows)
     ]
 

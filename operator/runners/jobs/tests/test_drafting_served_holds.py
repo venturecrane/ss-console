@@ -7,12 +7,23 @@ Every name, number and date is invented; the read is injected (no model).
 
 from __future__ import annotations
 
+import pytest
+
 import json
 from pathlib import Path
 
 from test_drafting_served_find import CAPTION, CLIENT, DEF, END, Fake, head, matter, rfp, run, srog, stop_of, values
 
 from jobs.drafting import served, served_find, served_holds as holds
+
+
+@pytest.fixture(autouse=True)
+def _firm_told(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests read the lines a held set gives the firm: the switch on
+    (``served_holds.TELL_FIRM``; off is ``test_drafting_hold_firm_switch.py``)."""
+    from jobs.drafting import served_holds
+
+    monkeypatch.setattr(served_holds, "TELL_FIRM", True)
 
 
 def _report(jd: Path) -> dict:

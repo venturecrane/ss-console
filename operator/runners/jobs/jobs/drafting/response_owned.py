@@ -117,7 +117,10 @@ class Owned:
         for a, b in self._framed(lines):
             drop |= set(range(a, b))
         repl: dict[int, list[str]] = {}
-        for i, j, _n, _inline in self.restated(lines):
+        want = self.want()
+        for i, j, n, _inline in self.restated(lines):
+            if not _same(_text(lines, i, j, _inline), want.get(n)):
+                continue  # not the served text: the drafter's words, read like any other
             label = lines[i][: self._req().match(lines[i]).end()].rstrip()  # type: ignore[union-attr]
             text = [x for x in [_inline, *lines[i + 1 : j]] if x.strip()]
             repl[i] = [label, "", *(([CONTEXT, *text, ""]) if keep_request else [])]
@@ -137,15 +140,23 @@ class Owned:
         return self._view(doc, keep_request=False)
 
     # ---- writing the regions -------------------------------------------------------------
-    def put_requests(self, lines: list[str], given: dict[int, str]) -> tuple[list[str], list[int]]:
-        """Each restated request's text set to ``given[number]``; the numbers changed."""
+    def want(self) -> dict[int, str]:
+        """The served requests by printed number (``served.numbered``)."""
+        return served_mod.numbered(self.served.request_text)
+
+    def put_requests(self, lines: list[str], given: dict[int, str], near: bool = False) -> tuple[list[str], list[int]]:
+        """Each restated request's text set to ``given[number]``; the numbers changed.
+        ``near``: only a restatement that drifted a little (:func:`_near`). One that
+        reads like no served request is left as drafted, so the audit flags it and
+        the set holds (2026-12-02: a response under a different question must
+        never be filed under the served one)."""
         changed: list[int] = []
         for i, j, n, inline in reversed(self.restated(lines)):
             want = given.get(n)
             if want is None:
                 continue
-            have = " ".join(" ".join([inline, *lines[i + 1 : j]]).split())
-            if have == " ".join(want.split()):
+            have = _text(lines, i, j, inline)
+            if _same(have, want) or (near and not _near(have, want)):
                 continue
             label = lines[i][: self._req().match(lines[i]).end()].rstrip()  # type: ignore[union-attr]
             lines[i:j] = [label, "", want, ""]
@@ -158,8 +169,9 @@ class Owned:
         abody, sep, notes = after.partition("=== ATTORNEY NOTES ===")
         lines = abody.splitlines()
         # the restated requests, by number
+        want = self.want()
         given = {n: "\n".join([x for x in [inl] if x.strip()] + bbody[i + 1 : j]).strip("\n")
-                 for i, j, n, inl in self.restated(bbody)}  # fmt: skip
+                 for i, j, n, inl in self.restated(bbody) if _same(_text(bbody, i, j, inl), want.get(n))}  # fmt: skip
         lines, _ = self.put_requests(lines, given)
         # the frame's regions, the later first
         for (a, b), (c, d) in sorted(zip(self._framed(lines), self._framed(bbody)), reverse=True):
@@ -173,7 +185,7 @@ class Owned:
         what was set or left (``RECORD``)."""
         body, sep, notes = doc.partition("=== ATTORNEY NOTES ===")
         lines = body.splitlines()
-        lines, requests = self.put_requests(lines, served_mod.numbered(self.served.request_text))
+        lines, requests = self.put_requests(lines, self.want(), near=True)
         rec: dict[str, Any] = {"requests_restated": requests}
         rec["attorney_block"] = _put_block(lines, self.head_end(lines), block)
         cut = self.head_end(lines)  # after the block: it may change the line count
@@ -184,6 +196,23 @@ class Owned:
                                                    "left")  # fmt: skip
         out = "\n".join(lines).rstrip("\n") + "\n"
         return out + ("\n" + sep + notes if sep else ""), rec
+
+
+NEAR = 0.6  # the share of a served request's words a drifted restatement must keep
+
+
+def _text(lines: list[str], i: int, j: int, inline: str) -> str:
+    return " ".join(" ".join([inline, *lines[i + 1 : j]]).split())
+
+
+def _same(have: str, want: str | None) -> bool:
+    return want is not None and have.strip("*_ ") == " ".join(want.split())
+
+
+def _near(have: str, want: str) -> bool:
+    """A restatement that keeps most of the served request's words: a drift code sets back."""
+    words = set(re.findall(r"[a-z0-9]+", want.lower()))
+    return bool(words) and len(words & set(re.findall(r"[a-z0-9]+", have.lower()))) >= NEAR * len(words)
 
 
 def _ids(lines: list[str], cut: int, served: Any) -> list[str]:

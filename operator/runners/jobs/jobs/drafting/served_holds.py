@@ -42,7 +42,7 @@ from typing import Any, Iterable
 
 from . import parties, served_formset as formset, served_papers as papers
 from .outcome import DraftingFailed
-from .served import OPERATOR, OTHER, SET_TYPES, SMD, ServedSet
+from .served import FIRM, OPERATOR, OTHER, SET_TYPES, SMD, ServedSet
 from .served_docs import Doc, load
 from .served_page import norm, on_page, response_type, set_numbers, title_type
 from .served_slice import ASKING, PARTY_SHAPED, PARTY_WORDS, RESPONDING
@@ -90,6 +90,28 @@ TITLE_ONLY = (
     'The first page reads as a served set ("{line}") but the Operator could not read it as one, so SMD reviews it.'
 )
 SCAN = "This paper has no readable text (a scan), so SMD reviews it and prepares any responses it needs."
+
+#: Whether a held set is told to the firm: its reply line ("being prepared by us",
+#: "We are reviewing ...") and its attorney-notes line. Off (owner's call pending,
+#: 2026-12-02): the other sets deliver with the delivery lines only, and a held set
+#: is SMD's alone: its row stays in the delivered record marked ``firm: false``
+#: (``served.FIRM``), so SMD's owed list still names it (``job_notes.owed_sets``,
+#: the ``served_owed`` page and work health's ``smd_owed_open``), and in
+#: ``found-report.json``.
+TELL_FIRM = False
+
+
+def firm_row(held: bool) -> dict[str, bool]:
+    """The outcome row's mark for a held set the firm is not told of."""
+    return {FIRM: False} if held and not TELL_FIRM else {}
+
+
+def hold_notes(keep: list[ServedSet], docs: dict) -> list[str]:
+    """The attorney-notes line of each held set; none while ``TELL_FIRM`` is off."""
+    if not TELL_FIRM:
+        return []
+    return [note_line(docs[s.source].name if s.source in docs else s.label, s.held) for s in keep if s.held]
+
 
 #: The holds whose paper may not be a set served on our client: the firm reply says we
 #: are reviewing it before any response (``served.review_line``), never that we are
@@ -296,13 +318,62 @@ def foreign(d: Doc, matter: dict[str, str], names: list[str]) -> str:
     return FOREIGN.format(theirs=", ".join(nums.values()), ours=", ".join(matter.values()))
 
 
+#: Words of a party's name that say nothing about which party it is.
+_NAME_FILLER = {
+    "INC",
+    "LLC",
+    "LLP",
+    "LTD",
+    "CORP",
+    "CORPORATION",
+    "COMPANY",
+    "THE",
+    "AND",
+    "DOES",
+    "DBA",
+    "AKA",
+    "TRUST",
+}
+
+
+def _digits(key: str) -> tuple[str, ...]:
+    return tuple(t for t in key.split("-") if t.isdigit())
+
+
+def unrelated(nums: Iterable[str], matter: Iterable[str]) -> bool:
+    """Every case number on the paper differs from every one of the matter's in its
+    digit runs, neither a leading part of the other ("30-2025-0141" and
+    "30-2025-0141-CU-PA" are one case, printed short)."""
+    ours = [_digits(k) for k in matter]
+    for k in nums:
+        theirs = _digits(k)
+        if any(theirs[: len(o)] == o[: len(theirs)] for o in ours):
+            return False
+    return bool(ours)
+
+
+def name_words(names: list[str]) -> set[str]:
+    """The words of the parties' names that could name one of them (three letters or more)."""
+    return {w for n in names for w in re.findall(r"[A-Z]{3,}", n.upper())} - _NAME_FILLER
+
+
+def _certain(d: Doc, matter: dict[str, str], names: list[str], words: set[str]) -> bool:
+    if not foreign(d, matter, names) or not unrelated(case_numbers(d.first), matter):
+        return False
+    return not words & set(re.findall(r"[A-Z]+", d.pages.get(1, "").upper()))  # page 1: the caption and party lines
+
+
 def set_aside_foreign(f: Any, got: Any, data: Path, names: list[str]) -> None:
-    """Another case's paper (:func:`foreign`) is not a candidate (2026-12-02, 3
-    requests): not a served set, not a response that answers one of ours, not a
-    hold and never in the firm's reply. It is noted in the finder's report only.
-    A paper naming any party of record is never set aside here."""
+    """Another case's paper is set aside only on positive evidence (2026-12-02,
+    3 requests): its case numbers are unrelated to the matter's (:func:`unrelated`)
+    AND no word of any party's name is on its first page (the caption and the
+    propounding and responding lines). Then it is not a candidate,
+    not a hold and never in the firm's reply, only a row in the finder's report.
+    A served paper :func:`foreign` names on less (a number printed with another
+    suffix, an abbreviated name) stays a visible hold (``FOREIGN``), never dropped."""
     matter = matter_cases(data, list(f.docs.values()))
-    gone = {d.id for d in f.docs.values() if foreign(d, matter, names)}
+    words = name_words(names)
+    gone = {d.id for d in f.docs.values() if _certain(d, matter, names, words)}
     for d in (d for d in f.docs.values() if d.id in gone):
         theirs, ours = ", ".join(case_numbers(d.first).values()), ", ".join(matter.values())
         f.note(d, "other_case", False, f"another case's paper ({theirs}; the matter's is {ours}; it names no party "
@@ -313,6 +384,11 @@ def set_aside_foreign(f: Any, got: Any, data: Path, names: list[str]) -> None:
     got.unpaired = [x for x in got.unpaired if x[0].id not in gone]
     got.unread = [x for x in got.unread if x[0].id not in gone]
     got.others = [d for d in got.others if d.id not in gone]
+    for d, kind in list(got.served):  # less certain: held, visible; the other sets still draft
+        why = foreign(d, matter, names)
+        if why:
+            got.served.remove((d, kind))
+            f.add_held(d, kind, why, "served_ambiguous", "its case number is not this matter's")
 
 
 # ---- a first page shaped like a served set that code cannot read ------------------------------

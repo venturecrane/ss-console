@@ -24,6 +24,15 @@ from jobs.drafting.forms import read_stage
 
 from test_drafting_served_find import CLIENT, DEF, THREE, Fake, form, held_one, matter, rfp, run, srog, stop_of, values
 
+
+@pytest.fixture(autouse=True)
+def _firm_told(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests read the lines a held set gives the firm: the switch on
+    (``served_holds.TELL_FIRM``; off is ``test_drafting_hold_firm_switch.py``)."""
+    from jobs.drafting import served_holds
+
+    monkeypatch.setattr(served_holds, "TELL_FIRM", True)
+
 #: What the text read of a blank form returns: nothing the form's drawn fill-ins hold.
 BLANK = values(
     "form_interrogatories", 1, date=None, set_number=None, request_count=None,

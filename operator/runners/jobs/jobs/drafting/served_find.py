@@ -632,8 +632,7 @@ def _walk(
     f.notes += notes
     _account(f)
     f.notes += holds.unserved_notes(f.keep, [s for s, _d in f.answered], f.docs)
-    f.notes += [holds.note_line(f.docs[s.source].name if s.source in f.docs else s.label, s.held)
-                for s in f.keep if s.held]  # fmt: skip
+    f.notes += holds.hold_notes(f.keep, f.docs)  # none while the firm is not told of holds (TELL_FIRM)
     if got_ := holds.all_held(f.keep, f.why, f.form_by_operator):  # never a job with nothing to draft
         raise Stop(*got_)
 
