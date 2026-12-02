@@ -67,15 +67,6 @@ def _served_review(job_dir: Path) -> dict[str, dict[str, Any]]:
     return served.review_map(served.frozen(data, Path(job_dir)), plan)
 
 
-def _docx_text(path: Path) -> str:
-    """Every paragraph of the document, body and table cells alike, in order read."""
-    import docx
-
-    doc = docx.Document(str(path))
-    cells = [p.text for t in doc.tables for row in t.rows for c in row.cells for p in c.paragraphs]
-    return "\n".join([*(p.text for p in doc.paragraphs), *cells])
-
-
 def _verdict(codes: list[str], lines: list[str], unchecked_reason: str | None) -> dict[str, Any]:
     """What the record stores (``answers_checked``, the reason codes, SMD's
     reason for filing unchecked) and the lines SMD reads (``why``, printed only)."""
@@ -133,7 +124,9 @@ def _filed_text(name: str, f: dict[str, Any]) -> str:
         raise Refused(f"record.files {name}: path must be the local copy filed, to check its answers")
     if hashlib.sha256(path.read_bytes()).hexdigest() != f.get("sha256"):
         raise Refused(f"record.files {name}: the file at path is not the one filed (sha256 differs)")
-    return _docx_text(path)
+    from ..stages.review import docx_text  # the one Word reader: body paragraphs and each table cell once
+
+    return docx_text(path)
 
 
 def check_answers(
