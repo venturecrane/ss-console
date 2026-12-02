@@ -81,6 +81,9 @@ ENTRY_POINTS = {
 THROUGH = {
     (f"{JOBS}/drafting/render.py", "render"): "base",
     (f"{JOBS}/drafting/base_lay.py", "lay_out"): "styles",
+    # The stand-alone Index of Exhibits, laid in the file its response was:
+    # ``made_in`` is what ``_render_unit`` got from ``library_pick.ranked``.
+    (f"{JOBS}/drafting/finish.py", "_alone_index"): "made_in",
     (f"{JOBS}/demand/deliver.py", "render_demand"): "reference",
 }
 #: Chain ends that are not a firm's document made from a library file, each with its reason.

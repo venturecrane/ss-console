@@ -95,6 +95,7 @@ TRIAGE: dict[str, str] = {
     "form_unconfirmed": "smd_resume",
     "policy_missing": "smd_resume",
     "rule_unplaced": "smd_resume",
+    "rule_uncoded": "smd_hand",
     "request_too_large": "smd_resume",
     "request_door_unopenable": "smd_resume",
     "rule_unchecked": "smd_resume",

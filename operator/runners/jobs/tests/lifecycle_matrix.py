@@ -924,6 +924,34 @@ __all__ = [
 ]
 
 
+# ---- the drafting lane's rows (plan 2026-12-01, "first drafts with the firm's rules") -------------
+# The cells above are the CHRONOLOGY lane's (states x events, graded against
+# goldens/lifecycle/medchron.json). The drafting lane has no state machine here;
+# its new endings are rows checked against the lane's own tables (outcome.py
+# REASON_CODES, endings.py, bin/lib/work_health_drafting.py) and against the
+# test that runs each path end to end. Kept out of ``cells()`` and the golden.
+# Each row: (name, reason code or "" for a delivered path, owner, how it ends,
+# what the firm is told ("" = nothing), work-health class, the test that runs it).
+DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] = (
+    # Example 5 / Named risk 5: a set carrying a rule with no code stops the whole job before spend.
+    # The code is the answer key's ``REASON`` (the builder may rename it in both places).
+    ("rule_without_code_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_uncoded_rule_stop.py::test_a_two_set_request_where_one_set_carries_the_rule_stops_the_whole_job"),
+    # Example 7 / Named risk 7: the first real rule read refused by its own check fails as today.
+    ("first_rule_read_refused", "rule_unchecked", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_rulebook_first_draft.py::test_a_refused_topic_answer_holds_unchecked"),
+    # Example 2 / PR #4258: a first draft with a firm rule attached gets past the rule gate.
+    ("first_draft_passes_the_rule_gate", "", "firm", ("delivered",), "", "",
+     "test_drafting_rulebook_first_draft.py::test_a_first_draft_reads_its_unread_rules_through_its_own_doorway"),
+    # Example 4 / Named risk 3: the stand-alone index delivers as its own file, or none when no exhibit.
+    ("standalone_index_delivers", "", "firm", ("delivered",), "", "",
+     "test_drafting_standalone_index.py::test_with_the_switch_on_the_index_is_its_own_document_and_the_response_holds_none"),
+    # Example 6 / Named risk 4: revise pairs an index inside an older response, and a separate one per response.
+    ("revise_pairs_both_index_forms", "", "firm", ("delivered",), "", "",
+     "test_drafting_standalone_index.py::test_two_production_responses_each_pair_with_their_own_index_file"),
+)  # fmt: skip
+
+
 def _write() -> int:
     """Every cell under ``JOBS_WRITE_LIFECYCLE_GOLDENS`` (parallel), then the combine."""
     import os

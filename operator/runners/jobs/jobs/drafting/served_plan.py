@@ -17,7 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
-from . import amended, challenge, parties, provenance, served_find, set_package, sets
+from . import amended, challenge, parties, provenance, rules_uncoded, served_find, set_package, sets
 from .forms import lane_hook, read_stage
 from .outcome import DraftingFailed
 from .served import PLAN_STOPS, PLANNED_CLASSES, clients_of, frozen, has_plan, outcomes, plan_units, review_map
@@ -61,11 +61,13 @@ class DiscoveryPlan:
             # served.json, when there, is the override (served_find.py).
             self._stage("find", self._find_served)
             self._stage("plan", self.units)
+            rules_uncoded.before_spend(self)  # a set carrying a firm rule no code applies (rules_uncoded.py)
             lane_hook.before_spend(self)  # a served form set's policy, rules and boxes (forms/lane_hook.py)
         except DraftingFailed as exc:
             code = str(exc).split(":", 1)[0]
-            if code in PLAN_STOPS or code in lane_hook.STOPS or code == "challenge_unread":
-                stop_note(self.job.job_dir, self.data, str(exc), served_shape=code not in lane_hook.POLICY_STOPS)
+            if code in PLAN_STOPS or code in lane_hook.STOPS or code in ("challenge_unread", rules_uncoded.REASON):
+                hand = code in lane_hook.POLICY_STOPS or code == rules_uncoded.REASON
+                stop_note(self.job.job_dir, self.data, str(exc), served_shape=not hand)
             raise
 
     def _find_served(self) -> None:

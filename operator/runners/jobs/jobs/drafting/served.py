@@ -76,6 +76,7 @@ from typing import Any
 from .. import firm_wording
 from . import parties, served_form
 from .outcome import DraftingFailed
+from .set_types import SET_TYPES as SET_TYPES  # set type -> (set label, request label)
 
 FILE = "served.json"
 PLAN = "served-plan.json"
@@ -83,13 +84,6 @@ OUTCOMES = "served-outcomes.json"
 #: What SMD's page reads for a job stopped before spend (here and ``parties``).
 STOP_NOTE = "smd-needs.json"
 
-#: set type -> (the set's label, the request label a response restates).
-SET_TYPES: dict[str, tuple[str, str]] = {
-    "special_interrogatories": ("Special Interrogatories", "SPECIAL INTERROGATORY"),
-    "requests_for_production": ("Requests for Production", "REQUEST FOR PRODUCTION"),
-    "form_interrogatories": ("Form Interrogatories", "FORM INTERROGATORY"),
-    "requests_for_admission": ("Requests for Admission", "REQUEST FOR ADMISSION"),
-}
 DRAFTERS = ("operator", "smd")
 OPERATOR, SMD = DRAFTERS
 #: A served set of a kind outside ``SET_TYPES``, named by its own ``label``:
