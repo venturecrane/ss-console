@@ -297,9 +297,7 @@ STAGES: tuple[Stage, ...] = (
         rehearse=_merge.rehearse,
         exit_map={
             1: (FAILED, "merge: the model could not merge a routed cluster"),
-            3: (REFUSED, "merge falsifier: a citation was lost"),
-            4: (REFUSED, "merge falsifier: a paragraph was lost"),
-            5: (REFUSED, "merge falsifier: an entry was lost"),
+            **{rc: (REFUSED, why) for rc, why in _merge.FALSIFIED.items()},
         },
     ),
     Stage("group", "", _slug_unit, requires=("merge",), runner=_group.run),

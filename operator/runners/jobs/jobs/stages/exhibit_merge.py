@@ -279,6 +279,7 @@ def kept_pre(sr: StageRun, pm: list[dict[str, Any]], counts: dict[int, int]) -> 
 
 
 # ---- the documents ---------------------------------------------------------------
+REPEATED_CITE = re.compile(r"(\(Exhibit \d+[^()\n]*\))(?:[ \t]*\1)+")
 TABLE_REF = re.compile(r"(?<=\|)(\s*)Exhibit (\d+)(?: - p\. (" + PAGESPEC + r"))?(?=[^|\n]*\|)")
 
 
@@ -310,7 +311,10 @@ def rewrite(text: str, plan: Plan, page_fn: Callable[[int, int], int | None]) ->
             return f"{lead}Exhibit {plan.new(ex)}" + (f" - p. {spec}" if spec else "")
         return f"{lead}Exhibit {plan.new(ex)} - p. {pages(ex, spec)}"
 
-    out = CITE.sub(prose, text)
+    # A dropped exhibit re-pointed onto the one it copies can leave a sentence
+    # citing one page twice, "(Exhibit 3 - p. 5) (Exhibit 3 - p. 5)": the
+    # merge placed both sources after the sentence they support. Once is enough.
+    out = REPEATED_CITE.sub(r"\1", CITE.sub(prose, text))
     return "\n".join(TABLE_REF.sub(cell, ln) if ln.lstrip().startswith("|") else ln for ln in out.split("\n")), misses
 
 

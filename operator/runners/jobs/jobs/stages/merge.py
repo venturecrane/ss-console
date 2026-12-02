@@ -1,11 +1,11 @@
 """`merge`: same-date, same-provider fragments become one entry. Code merges
 what is set arithmetic over text the map pass already wrote (union the
-paragraphs, keep every citation verbatim, collapse only what
-`merge_falsify.yields_to` says -- an exact repeat, a strict substring, or a
-`same_fact` rewording with identical numbers AND identical content words, same
-citation -- headings
-in canonical order, fullest provider wording), and routes to the model only
-the clusters code will not decide:
+paragraphs, keep every citation, headings in canonical order, fullest
+provider wording) and states each sentence of the visit once: a sentence
+another sentence of the same entry and heading restates
+(`merge_falsify.restates`, applied by `merge_collapse`) is dropped and its
+citations placed right after the sentence that survives it. It routes to the
+model only the clusters code will not decide:
 
   * a cluster it cannot parse exactly (unknown heading, uncited paragraph, a
     fragment whose date or provider disagrees with the cluster header, a
@@ -15,33 +15,49 @@ the clusters code will not decide:
     writes that marker).
 
 THE MODEL NEVER DELETES TEXT. It arranges and marks. The one rule for what may
-be dropped lives in `merge_falsify`, imported here for the code merge and used
-there to credit the floor, so the two cannot disagree. They did once
-(2026-09-15): a same-citation reworded pair was routed to the model, the
-prompt told it to collapse, the falsifier refused the collapse, and a client's
-run died at $62 on twenty-nine such clusters.
+be dropped lives in `merge_falsify`, beside the falsifier that must agree with
+it. They disagreed once (2026-09-15): a same-citation reworded pair was routed
+to the model, the prompt told it to collapse, the falsifier refused the
+collapse, and a client's run died at $62 on twenty-nine such clusters.
+
+2026-12-02 (chron-visit-once): the collapse was same-citation only, so a visit
+printed in two exhibits, or read in two windows, was stated once per window
+(47% of a delivered chronology's words). It now works across citations,
+sentence by sentence, with page text deciding which pages are copies
+(`page_texts`). Single-fragment visits run the same collapse at assemble.
 
 Thirteen ledgers priced the model doing all of this at 8% of a run. Whatever
 merged the cluster, the falsifier proves nothing was lost before the stage
-exits 0; a lost citation, paragraph or entry is exit 3, 4 or 5.
+exits 0; a lost citation, paragraph, entry or restated fact is exit 3, 4, 5
+or 6.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import sys
+from pathlib import Path
 from typing import Any
 
-from . import merge_falsify as mf, merge_model
+from . import merge_collapse as MC, merge_falsify as mf, merge_model
 from .assemble import norm_provider
-from .base import StageRun
+from .base import StageRun, read_json
 
 # Routing thresholds are the ROUTER's: they decide what the model is asked to
-# mark. The collapse rule (what code may drop) is `merge_falsify.yields_to`.
+# mark. The collapse rule (what code may drop) is `merge_falsify.restates`.
 JACCARD_ROUTE = 0.8
 NUMBER_ROUTE = 0.5  # number-set Jaccard that marks two paragraphs as the
 NUMBER_SHARED = 3  # same measurements, when they share this many
 NUMBER = mf.NUMBER
+#: Why the falsifier refused, per exit code (`merge_falsify.check`): the dag's
+#: REFUSED reasons for this stage.
+FALSIFIED = {
+    3: "merge falsifier: a citation was lost",
+    4: "merge falsifier: a paragraph was lost",
+    5: "merge falsifier: an entry was lost",
+    6: "merge falsifier: a fact of a sentence stated once was lost",
+}
 
 
 class RouteError(Exception):
@@ -69,7 +85,7 @@ def parse_fragment(text: str, cluster: dict[str, Any], hd: mf.Headings) -> dict[
     first_h = hd.canon_heading(first)
     if first_h is None:
         raise RouteError(f"unknown first heading {first[:40]!r}")
-    paras: list[tuple[str, str, str]] = []
+    paras: list[tuple[str, str, str, str]] = []
     buf: list[str] = []
     cur = first_h
     for raw in lines[2:]:
@@ -94,8 +110,9 @@ def parse_fragment(text: str, cluster: dict[str, Any], hd: mf.Headings) -> dict[
                 raise RouteError(f"unknown heading {line[:40]!r}")
         buf.append(line)
         if mf.CITE_END.search(line):
-            prose, cite = mf.split_cited(" ".join(buf))
-            paras.append((cur, prose, cite))
+            joined = " ".join(buf)
+            prose, cite = mf.split_cited(joined)
+            paras.append((cur, prose, cite, joined))
             buf = []
     if buf:
         raise RouteError(f"uncited paragraph: {' '.join(buf)[:60]!r}")
@@ -104,22 +121,17 @@ def parse_fragment(text: str, cluster: dict[str, Any], hd: mf.Headings) -> dict[
     return {"label": label, "provider": provider, "first_heading": first_h, "paras": paras}
 
 
-def merge_cluster(cluster: dict[str, Any], hd: mf.Headings, *, force: bool = False) -> tuple[str | None, list[str]]:
-    """(entry_text, reasons); entry_text is None when routed to the model.
-
-    `force` keeps the entry instead of routing when the ONLY thing stopping the
-    code is a near-duplicate it will not adjudicate. Both paragraphs are kept,
-    unmarked, exactly as the same-citation case below already does: the code
-    declines to decide which of two readings is right, and leaving both is
-    lossless. It never forces past a STRUCTURAL problem (an unparsed header, a
-    fragment count that disagrees, a fragment that will not parse, or differing
-    date labels) - those would produce a wrong entry, not a verbose one.
-    """
-    reasons: list[str] = []
+def merge_detail(
+    cluster: dict[str, Any], hd: mf.Headings, *, force: bool = False, sigs: MC.Sigs | None = None
+) -> tuple[str | None, list[str], MC.Collapse]:
+    """`merge_cluster` with what the collapse dropped and what the clinical
+    values rule kept (for the log and the rehearsal)."""
+    col = MC.Collapse()
     if cluster["date"] is None:
-        return None, ["cluster header did not parse"]
+        return None, ["cluster header did not parse"], col
     if len(cluster["fragments"]) != cluster["n"]:
-        return None, [f"header says {cluster['n']} fragments, found {len(cluster['fragments'])}"]
+        return None, [f"header says {cluster['n']} fragments, found {len(cluster['fragments'])}"], col
+    reasons: list[str] = []
     frags = []
     for f in cluster["fragments"]:
         try:
@@ -127,31 +139,31 @@ def merge_cluster(cluster: dict[str, Any], hd: mf.Headings, *, force: bool = Fal
         except RouteError as exc:
             reasons.append(str(exc))
     if reasons:
-        return None, reasons
+        return None, reasons, col
     labels = {f["label"] for f in frags}
     if len(labels) > 1:
-        return None, [f"date labels differ: {sorted(labels)}"]
+        return None, [f"date labels differ: {sorted(labels)}"], col
     label = labels.pop()
-    by_heading: dict[str, list[tuple[str, str, str]]] = {}
+    by_heading: dict[str, list[MC.Para]] = {}
     seen: set[tuple[str, str]] = set()
-    for f in frags:
-        for h, prose, cite in f["paras"]:
+    pos = 0
+    for fi, f in enumerate(frags):
+        for h, prose, cite, raw in f["paras"]:
             k = (mf.norm_text(prose), cite)
             if k in seen:
-                continue
+                continue  # the same paragraph with the same citation: one statement
             seen.add(k)
-            by_heading.setdefault(h, []).append((prose, cite, k[0]))
-    for h, plist in by_heading.items():  # the one collapse rule, same citation only
-        by_heading[h] = [
-            (prose, cite, n)
-            for i, (prose, cite, n) in enumerate(plist)
-            if not any(j != i and c2 == cite and mf.yields_to(n, n2) for j, (_, c2, n2) in enumerate(plist))
-        ]
-    for h, plist in by_heading.items():  # near-duplicates the code will not adjudicate
+            p = MC.para(h, prose, cite, raw, fi, pos)
+            pos += len(p.sents) + 1
+            by_heading.setdefault(h, []).append(p)
+    col = MC.collapse(by_heading, sigs or {})
+    kept = {h: [t for p in ps if (t := MC.render(p))] for h, ps in by_heading.items()}
+    kept = {h: ts for h, ts in kept.items() if ts}
+    for h, texts in kept.items():  # near-duplicates the code will not adjudicate
+        plist = [mf.split_cited(t) for t in texts]
         for i in range(len(plist)):
             for j in range(i + 1, len(plist)):
-                pa, ca, _ = plist[i]
-                pb, cb, _ = plist[j]
+                (pa, ca), (pb, cb) = plist[i], plist[j]
                 jac = mf.jaccard(mf.tokens(pa), mf.tokens(pb))
                 na, nb = set(NUMBER.findall(pa)), set(NUMBER.findall(pb))
                 njac = mf.jaccard(na, nb) if (na or nb) else 1.0
@@ -161,15 +173,13 @@ def merge_cluster(cluster: dict[str, Any], hd: mf.Headings, *, force: bool = Fal
                         f"{h}: near-duplicate (J={jac:.2f}, numbers J={njac:.2f}) with different "
                         f"numbers/dates ({ca} vs {cb})"
                     )
-                # A same-citation pair that is one sentence reworded never reaches
-                # here: `yields_to` collapsed it above. Any other same-citation
-                # pair -- a content word differs, or one carries a number the
-                # other lacks with no two-sided conflict -- is kept as two
-                # paragraphs, unmarked. Nothing is lost; nothing is adjudicated.
+                # Any other pair -- a content word differs, or one carries a
+                # number the other lacks with no two-sided conflict -- is kept
+                # as two paragraphs, unmarked. Nothing is lost or adjudicated.
     if reasons and not force:
-        return None, reasons
+        return None, reasons, col
     provider = max((f["provider"] for f in frags), key=len)
-    headings = sorted(by_heading, key=hd.index)
+    headings = sorted(kept, key=hd.index)
     first = headings[0]
     out = [
         f"{cluster['date'][5:7]}/{cluster['date'][8:10]}/{cluster['date'][:4]}" + (f" {label}" if label else ""),
@@ -179,23 +189,50 @@ def merge_cluster(cluster: dict[str, Any], hd: mf.Headings, *, force: bool = Fal
     for h in headings:
         if h != first:
             out += [h, ""]
-        for prose, cite, _ in by_heading[h]:
-            out += [f"{prose} {cite}", ""]
-    return "\n".join(out).rstrip() + "\n", []
+        for t in kept[h]:
+            out += [t, ""]
+    return "\n".join(out).rstrip() + "\n", [], col
 
 
-def salvage_entry(cluster: dict[str, Any], hd: mf.Headings) -> str:
+def merge_cluster(
+    cluster: dict[str, Any],
+    hd: mf.Headings,
+    *,
+    force: bool = False,
+    pages: MC.Pages | None = None,
+    sigs: MC.Sigs | None = None,
+) -> tuple[str | None, list[str]]:
+    """(entry_text, reasons); entry_text is None when routed to the model.
+
+    `pages`: exhibit number -> that exhibit's page texts (index 0 is p. 1),
+    what decides which cited pages are copies (`merge_collapse`); None is
+    tier 1 only. `sigs` is the same, precomputed once per stage.
+
+    `force` keeps the entry instead of routing when the ONLY thing stopping the
+    code is a near-duplicate it will not adjudicate. Both paragraphs are kept,
+    unmarked: the code declines to decide which of two readings is right, and
+    leaving both is lossless. It never forces past a STRUCTURAL problem (an
+    unparsed header, a fragment count that disagrees, a fragment that will not
+    parse, or differing date labels) - those would produce a wrong entry, not
+    a verbose one.
+    """
+    text, reasons, _ = merge_detail(cluster, hd, force=force, sigs=sigs if sigs is not None else MC.page_sigs(pages))
+    return text, reasons
+
+
+def salvage_entry(
+    cluster: dict[str, Any], hd: mf.Headings, pages: MC.Pages | None = None, *, sigs: MC.Sigs | None = None
+) -> str:
     """One entry for a cluster the model could not merge. Never None.
 
-    Order of preference: the in-code union with near-duplicates kept (`force`),
-    then a plain concatenation of the cluster's fragments under a single date
-    line. Both keep every paragraph and every citation, which is what the
-    falsifier measures; what they give up is the DEDUPLICATION, so the entry
-    may carry a near-duplicate twice. That is a verbose chronology, and a
-    verbose chronology beats no chronology - the alternative this replaces was
-    returning nothing for the whole matter.
+    Order of preference: the in-code union with near-duplicates kept (`force`,
+    restated sentences still stated once), then a plain concatenation of the
+    cluster's fragments under a single date line. Both keep every citation and
+    every fact, which is what the falsifier measures; what the second gives up
+    is the DEDUPLICATION. A verbose chronology beats no chronology - the
+    alternative this replaces was returning nothing for the whole matter.
     """
-    entry, _ = merge_cluster(cluster, hd, force=True)
+    entry, _ = merge_cluster(cluster, hd, force=True, pages=pages, sigs=sigs)
     if entry:
         return entry
     frags = [f for f in cluster["fragments"] if f.strip()]
@@ -217,35 +254,105 @@ def salvage_entry(cluster: dict[str, Any], hd: mf.Headings) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def merge_all(clusters_text: str, hd: mf.Headings) -> tuple[list[dict], dict[int, str], list[dict]]:
+def merge_all_detail(
+    clusters_text: str, hd: mf.Headings, sigs: MC.Sigs
+) -> tuple[list[dict], dict[int, str], list[dict], MC.Collapse]:
     clusters = mf.parse_clusters(clusters_text)
     code: dict[int, str] = {}
     route: list[dict[str, Any]] = []
+    total = MC.Collapse()
     for i, c in enumerate(clusters, 1):
-        entry, reasons = merge_cluster(c, hd)
+        entry, reasons, col = merge_detail(c, hd, sigs=sigs)
         if entry is None:
             route.append({"id": i, "date": c["date"], "key": c["key"], "reasons": reasons})
         else:
             code[i] = entry
+            total.drops += col.drops
+            total.refused += col.refused
+    return clusters, code, route, total
+
+
+def merge_all(
+    clusters_text: str, hd: mf.Headings, pages: MC.Pages | None = None
+) -> tuple[list[dict], dict[int, str], list[dict]]:
+    clusters, code, route, _ = merge_all_detail(clusters_text, hd, MC.page_sigs(pages))
     return clusters, code, route
 
 
-def rehearse(sr: StageRun) -> list[str]:
-    """The $0 half, for `jobs rehearse`: what the code merge decides and
-    what would go to the model, read off `clusters.md`. Calls nothing, writes
-    nothing (not even merge_route.json). The reason histogram is keyed with
-    the quoted fragments and numbers blanked, so it counts kinds, not clusters.
+def collapse_single(text: str, date: str, key: str, hd: mf.Headings, sigs: MC.Sigs) -> tuple[str, MC.Collapse]:
+    """A single-fragment visit through the same collapse, at assemble. The
+    entry comes back unchanged when nothing restates (so its layout is the
+    map's), when it will not parse as a cluster of one, or when the
+    falsifier finds a fact the collapse lost."""
+    src = f"##### CLUSTER {date} | {key} (1 fragment)\n{text.strip()}\n\n"
+    parsed = mf.parse_clusters(src)
+    if len(parsed) != 1:
+        return text, MC.Collapse()
+    out, _, col = merge_detail(parsed[0], hd, force=True, sigs=sigs)
+    if out is None or not col.drops or mf.check(src, out, hd)[0] != 0:
+        return text, MC.Collapse()
+    return out.rstrip(), col
+
+
+def page_texts(slug_dir: Path, unit: str, exhibit: dict[str, int] | None = None) -> dict[int, list[str]]:
+    """Exhibit number -> its page texts (index 0 is p. 1), from the job's
+    page-marked text files (text/<id>.txt) mapped through the exhibit map.
+
+    The pages clusters.md cites are these per-file pages: merge runs right
+    after assemble, which writes the map writer's own "(FILE: name, p. N)"
+    page numbers through `assemble.substitute` unchanged; the windows were
+    cut from text/<id>.txt at its [p.N] markers (`chunking.py`). Page strip
+    and the exhibit merge renumber pages only later (`strip`, `exhibit_merge`).
+    A file whose name two records share is left out (no page text: tier 1).
     """
+    from ..medchron.update.select import pages_of_text  # lazy: select imports the stage tree
+    from .coverage import file_key
+
+    if exhibit is None:
+        exhibit = read_json(slug_dir / "runs" / unit / "exhibit_map.json", {})
+    recs: dict[str, list[dict[str, Any]]] = {}
+    for f in read_json(slug_dir / "units" / f"{unit}.json", []):
+        if isinstance(f, dict) and f.get("id") and f.get("name"):
+            recs.setdefault(file_key(f), []).append(f)  # the name assemble's exhibit map is keyed by
+    out: dict[int, list[str]] = {}
+    for name, ex in (exhibit or {}).items():
+        rs = recs.get(name) or []
+        if len(rs) != 1:
+            continue
+        tp = slug_dir / "text" / f"{rs[0]['id']}.txt"
+        if not tp.is_file() and rs[0].get("text_path"):
+            tp = Path(str(rs[0]["text_path"]))
+        if not tp.is_file():
+            continue
+        pg = pages_of_text(tp.read_text(encoding="utf-8", errors="replace"))
+        if pg:
+            out[int(ex)] = [pg.get(i, "") for i in range(1, max(pg) + 1)]
+    return out
+
+
+def rehearse(target: StageRun | str | Path) -> list[str]:
+    """The $0 half. Given a StageRun (`jobs rehearse`): what the code merge
+    decides and what would go to the model, read off `clusters.md`; calls
+    nothing, writes nothing. Given a saved job directory: the collapse
+    rehearsal (`merge_rehearse`), which writes only its drops file."""
+    if not isinstance(target, StageRun):
+        from . import merge_rehearse
+
+        return merge_rehearse.rehearse(Path(target))[1]
+    sr = target
     p = sr.slug_dir / "runs" / sr.unit.unit / "clusters.md"
     if not p.is_file():
         return ["no clusters.md yet (assemble has not run)"]
     src = p.read_text(encoding="utf-8")
     if not src.strip():
         return ["no clusters to merge"]
-    clusters, code, route = merge_all(src, mf.Headings.from_config(sr.cfg))
+    clusters, code, route, col = merge_all_detail(
+        src, mf.Headings.from_config(sr.cfg), MC.page_sigs(page_texts(sr.slug_dir, sr.unit.unit))
+    )
     n = len(clusters)
     out = [
-        f"{n} clusters: {len(code)} merged in code, {len(route)} routed to the model ({100 * len(route) // max(n, 1)}%)"
+        f"{n} clusters: {len(code)} merged in code, {len(route)} routed to the model ({100 * len(route) // max(n, 1)}%)",
+        f"  {len(col.drops)} restated sentence(s) collapsed, {len(col.refused)} kept by the clinical-values rule",
     ]
     hist: dict[str, int] = {}
     for r in route:
@@ -268,9 +375,15 @@ def run(sr: StageRun) -> int:
         sr.log("no clusters to merge")
         return 0
     hd = mf.Headings.from_config(sr.cfg)
-    clusters, code, route = merge_all(src, hd)
+    pages = page_texts(sr.slug_dir, sr.unit.unit)
+    sigs = MC.page_sigs(pages)
+    clusters, code, route, col = merge_all_detail(src, hd, sigs)
     n = len(clusters)
     sr.log(f"{n} clusters: {len(code)} merged in code, {len(route)} routed to the model ({len(route) / n * 100:.0f}%)")
+    sr.log(
+        f"  page text for {len(pages)} exhibit(s); {len(col.drops)} restated sentence(s) stated once, "
+        f"{len(col.refused)} kept by the clinical-values rule"
+    )
     for r in route:
         sr.log(f"  route #{r['id']} {r['date']} {r['key']}: {'; '.join(r['reasons'])[:140]}")
     (d / "merged_code.md").write_text("\n".join(code[i] for i in sorted(code)), encoding="utf-8")
@@ -290,7 +403,7 @@ def run(sr: StageRun) -> int:
         if salvaged:
             sr.log(f"salvaging {len(salvaged)} of {len(route)} routed cluster(s) in code")
         for r, e in zip(route, got):
-            model[r["id"]] = e if e is not None else salvage_entry(clusters[r["id"] - 1], hd)
+            model[r["id"]] = e if e is not None else salvage_entry(clusters[r["id"] - 1], hd, sigs=sigs)
         (d / "merged_model.md").write_text("\n\n".join(e.rstrip() for e in got if e is not None), encoding="utf-8")
     parts = [code.get(i) or model.get(i) or "" for i in range(1, n + 1)]
     (d / "merged.md").write_text("\n\n".join(p.rstrip() for p in parts), encoding="utf-8")
@@ -298,3 +411,11 @@ def run(sr: StageRun) -> int:
     for line in rep:
         sr.log(line)
     return rc
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[1] == "rehearse":
+        from . import merge_rehearse
+
+        sys.exit(merge_rehearse.main(sys.argv[2:]))
+    sys.exit("usage: python -m jobs.stages.merge rehearse <job_dir> [--unit U] [--config firm.yaml] [--out FILE]")
