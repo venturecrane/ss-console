@@ -17,10 +17,12 @@ check that seat and console agree. Regenerate it with
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import os
 import sqlite3
 import sys
+import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -32,31 +34,46 @@ from shared import request_cards as rc
 from shared.audit_contract import CREATE_TABLE_SQL
 
 _OPERATOR = Path(__file__).resolve().parents[2]
-# Appended, never prepended: operator/ holds a ``tests`` package of its own.
-for _path in (_OPERATOR, _OPERATOR / "runners" / "jobs"):
-    if str(_path) not in sys.path:
-        sys.path.append(str(_path))
+#: The broker's ledgers and the runner's lane_proof, loaded per module by
+#: :func:`_trees`. Not imported at module level: operator/runners/jobs holds a
+#: ``tools`` directory with no ``__init__.py``, a namespace package that shadows
+#: Hermes' own ``tools`` for the rest of the session if it is ever imported
+#: while that path is on sys.path (2026-12-01, PR #4295's overlay job).
+_M = types.SimpleNamespace()
 
-from jobs import lane_proof  # noqa: E402 - needs the sys.path lines above
-from workspace_broker import drafting_ledger  # noqa: E402
-from workspace_broker.casefile_store import CasefileLedger  # noqa: E402
-from workspace_broker.demand_ledger import DemandLedger  # noqa: E402
-from workspace_broker.drafting_ledger import DraftingLedger  # noqa: E402
-from workspace_broker.litigation_ledger import LitigationLedger  # noqa: E402
-from workspace_broker.medchron_ledger import MedchronLedger  # noqa: E402
-from workspace_broker.records_store import RecordsLedger  # noqa: E402
+
+@pytest.fixture(scope="module", autouse=True)
+def _trees():
+    """Put the broker and runner trees on sys.path for this module's tests
+    only, then restore sys.path and drop every module the imports added."""
+    saved_path = list(sys.path)
+    saved_modules = dict(sys.modules)
+    sys.path.extend([str(_OPERATOR), str(_OPERATOR / "runners" / "jobs")])
+    try:
+        _M.lane_proof = importlib.import_module("jobs.lane_proof")
+        _M.drafting_ledger = importlib.import_module("workspace_broker.drafting_ledger")
+        _M.ledgers = (
+            _M.drafting_ledger.DraftingLedger,
+            importlib.import_module("workspace_broker.litigation_ledger").LitigationLedger,
+            importlib.import_module("workspace_broker.casefile_store").CasefileLedger,
+            importlib.import_module("workspace_broker.medchron_ledger").MedchronLedger,
+            importlib.import_module("workspace_broker.demand_ledger").DemandLedger,
+            importlib.import_module("workspace_broker.records_store").RecordsLedger,
+        )
+        yield
+    finally:
+        added = set(sys.modules) - set(saved_modules)
+        for name in added:
+            del sys.modules[name]
+        sys.modules.update(saved_modules)
+        sys.path[:] = saved_path
+        _M.__dict__.clear()
+    assert "tools" not in added and not any(n.startswith("tools.") for n in added)
+
 
 FIXTURE = _OPERATOR.parent / "tests" / "fixtures" / "request-card-job-kind.json"
 #: A fixed clock: the decider is pure, and the fixture must not move.
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
-_LEDGERS = (
-    DraftingLedger,
-    LitigationLedger,
-    CasefileLedger,
-    MedchronLedger,
-    DemandLedger,
-    RecordsLedger,
-)
 
 
 def _ts(minutes_ago: float) -> str:
@@ -67,14 +84,14 @@ def _ulid(n: int) -> str:
     return f"01JQ{n:022d}"
 
 
-def _seat(tmp_path: Path, *, ledgers=_LEDGERS) -> Path:
+def _seat(tmp_path: Path, *, ledgers=None) -> Path:
     """An audit db with the real audit_log DDL and each lane's REAL tables."""
     db = tmp_path / "audit.db"
     conn = sqlite3.connect(db)
     conn.execute(CREATE_TABLE_SQL)
     conn.commit()
     conn.close()
-    for ledger in ledgers:
+    for ledger in ledgers if ledgers is not None else _M.ledgers:
         ledger(str(db))
     return db
 
@@ -215,7 +232,7 @@ def test_each_job_done_card_names_its_lane_proof_key(tmp_path):
         assert card["job"]["kind"] == kind, (n, lane)
         if envelope is not None:
             # The kind IS the key the lane-proof gate gives the same job.
-            assert kind == lane_proof.lane_key(lane, envelope)
+            assert kind == _M.lane_proof.lane_key(lane, envelope)
 
 
 def test_nothing_else_on_the_card_changes(tmp_path):
@@ -251,7 +268,7 @@ def test_an_old_drafting_table_without_revise_of_still_cards_once(tmp_path):
     db = tmp_path / "audit.db"
     conn = sqlite3.connect(db)
     conn.execute(CREATE_TABLE_SQL)
-    conn.execute(drafting_ledger.CREATE_SQL)  # the table before the ALTER
+    conn.execute(_M.drafting_ledger.CREATE_SQL)  # the table before the ALTER
     conn.commit()
     conn.close()
     _insert(db, "drafting_old", 1, document_class="discovery_response")
@@ -309,7 +326,7 @@ def test_the_heartbeat_still_finds_each_jobs_request(tmp_path):
 
 
 def test_a_seat_without_a_lane_table_reads_the_rest(tmp_path):
-    db = _seat(tmp_path, ledgers=(DraftingLedger,))
+    db = _seat(tmp_path, ledgers=(_M.drafting_ledger.DraftingLedger,))
     _insert(db, "drafting", 1, document_class="memo")
     [card] = _decide(db, [_request(1)])
     assert card["job"]["kind"] == "document-drafter.memo"
