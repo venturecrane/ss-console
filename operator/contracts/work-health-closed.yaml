@@ -163,3 +163,27 @@ closed:
     closed_by: SMD request session
     reason: >-
       The rule the attorney stated is carried by two rules recorded by hand from his own emails (2026-12-01 and 2026-12-02), both read back installed.
+  - seat: ashton-price
+    job: 01M8SBX4PMCSP2CMZCMQ2FXT1E
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The change this email asked for, refused while a revision of the same documents ran, was made and filed in the same thread 43 minutes later.
+  - seat: ashton-price
+    job: 01M8SBX91TQ7JH255FFB18AT96
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The reply that only said the Operator was looking into it was followed in the same thread by the filed work the attorney asked for.
+  - seat: ashton-price
+    job: 01M8T7XQKCHGSF9KNRRQGJTA1A
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The reply that only said the Operator was looking into it was followed in the same thread by the filed document the attorney asked for.
+  - seat: ashton-price
+    job: 01M8T8F9TGRCTR2Q71T6JMPZF0
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The reply that only said the Operator was looking into it was followed in the same thread by a full answer and the revised documents filed.
