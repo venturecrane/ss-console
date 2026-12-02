@@ -100,21 +100,22 @@ def test_each_reply_on_the_filed_sets_reaches_the_propounded_runner_with_every_s
     assert all(u["prior_job_id"] == prior and u["sha256"] == "e" * 64 for u in revise["units"])
 
 
-def test_the_second_email_while_the_cut_is_being_made_is_owed_by_smd(tmp_path) -> None:
+def test_the_second_email_while_the_cut_is_being_made_waits_for_it(tmp_path) -> None:
     """An unfinished revision in the thread holds the next email ("Sorry, I meant
-    120-125"): never a second revision of the same files, and never "underway"
-    (the running revision reads only its own email, so nothing carries it in).
-    It is work SMD owes, recorded in the same step. FALSIFIER: answer it
-    ``underway`` and the change is dropped with the attorney told it will be made."""
+    120-125"): never a second revision of the same files at once, and never
+    "underway" (the running revision reads only its own email, so nothing
+    carries it in). It waits for the cut and revises what the cut files
+    (``drafting_waiting``, 2026-12-02); nobody at SMD is asked to make it.
+    FALSIFIER: answer it ``underway`` and the change is dropped with the
+    attorney told it will be made; owe it and a person makes it by hand."""
     broker, db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _delivered(broker, writer)
     first = call(broker, "drafting_job_submit", envelope=_sets(CUT, REPLIES[2][1]))
     assert first["mode"] == "revise"
     again = call(broker, "drafting_job_submit", envelope=_sets(SORRY, "Sorry, I meant 120-125."))
-    assert again["accepted"] is False and again["code"] == "revision_underway"
-    assert again["smd_told"] is True and "underway" not in again and first["job_id"] in again["reason"]
-    owed = smd_owed.open_items(db)["owed"]
-    assert [(o["request_ref"], o["refusal_code"]) for o in owed] == [(SORRY, "revision_underway")]
+    assert again["accepted"] is True and again["state"] == "waiting" and again["waiting_for"] == first["job_id"]
+    assert "underway" not in again and "smd_told" not in again
+    assert smd_owed.open_items(db)["owed"] == []
 
 
 def test_the_next_reply_revises_the_newest_filing_of_each_set(tmp_path) -> None:

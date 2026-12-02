@@ -39,7 +39,7 @@ from ..outcome import DraftingFailed, DraftingHold
 from ..rulebook import book as book_mod, hook as rule_hook, reading as rule_reading, stage as rule_stage
 from ..rulebook.types import SET_DOC, Applied, Finding, Instruction, Left, StageDoc, StageJob, StageResult
 from . import blocks, index_fix, instructions as ins_mod, markers, notes_book, prior as prior_mod
-from . import responses as rs, set_units as su
+from . import instructions_replay as replay, responses as rs, set_units as su
 
 INSTRUCTIONS = "instructions.json"
 STAGE_FILE = "stage.json"
@@ -140,10 +140,14 @@ def values(run: Any) -> None:
         try:
             got = ins_mod.read(str(run.job.request_text or ""), _docs(run), bk, run._ask(run.firm.model("audit")))
         except ins_mod.InstructionsRefused as exc:
-            raise DraftingFailed(
-                f"revise_unchecked: the instructions in the request could not be read so that every response it "
-                f"names is accounted for: {exc}"[:480]
-            ) from None
+            replay.keep(run.data / replay.REFUSED, str(run.job.request_text or ""), _docs(run), exc)
+            what = (
+                "the request asks changes no standard change writes, so none was filed"
+                if isinstance(exc, ins_mod.InstructionsLeft)
+                else "the instructions in the request could not be read so that every response it names is "
+                "accounted for"
+            )
+            raise DraftingFailed(f"revise_unchecked: {what}: {exc}"[:480]) from None
         run._write(INSTRUCTIONS, got.to_dict())
     read = _read(run)
     for k in run._scoped():
