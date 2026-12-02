@@ -65,15 +65,19 @@ mlist() {
   rm -f "$errf"
   printf '%s' "$out"
 }
-machine_state() { local l; l=$(mlist "$1" "$2") || return 2; jq -r '.[0].state // empty' <<<"$l"; }
+# LIVE: the Machine to act on, a started one, else the newest, never the first
+# listed: on 2026-12-02 the workspace moved to a new Machine and Fly listed the
+# old, unstartable one first.
+LIVE='((map(select(.state == "started")) | first) // (sort_by(.created_at) | last))'
+machine_state() { local l; l=$(mlist "$1" "$2") || return 2; jq -r "$LIVE.state // empty" <<<"$l"; }
 
 # wake <ws> <app>: start the Machine when it is not started, then probe ssh.
 wake() {
   local ws="$1" app="$2" id state list
   list=$(mlist "$ws" "$app") || return 1
-  state=$(jq -r '.[0].state // empty' <<<"$list")
+  state=$(jq -r "$LIVE.state // empty" <<<"$list")
   if [ "$state" != started ]; then
-    id=$(jq -r '.[0].id // empty' <<<"$list")
+    id=$(jq -r "$LIVE.id // empty" <<<"$list")
     [ -n "$id" ] || { echo "$(stamp) $ws: $app has no Machine"; return 1; }
     wfly "$ws" machine start "$id" -a "$app" >/dev/null 2>&1 || true
   fi

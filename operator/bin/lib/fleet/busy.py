@@ -55,7 +55,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import ids
+from . import drain, ids
 from .fly import Fly
 from .runner import ToolingError, looks_like_transport_failure
 
@@ -232,13 +232,17 @@ def decide(
     stale_after: float = STALE_AFTER_S,
     ahead: float = CRON_AHEAD_S,
     behind: float = CRON_BEHIND_S,
+    target: dict[str, str] | None = None,
 ) -> Verdict:
+    """Busy for a forward release. ``target``: the release's lane fingerprints, which
+    decide whether a job paused for a release may count as idle (drain.paused_reasons)."""
     reasons = _child_reasons(facts)
     for lane in facts.get("lanes") or []:
         reasons.extend(_lane_reasons(lane, stale_after))
     for cron in facts.get("crons") or []:
         reasons.extend(_cron_reasons(cron, ahead, behind))
     reasons += _gateway_reasons(facts) + _starting_reasons(facts) + _turn_reasons(facts)
+    reasons += drain.paused_reasons(facts, target)
     for err in facts.get("errors") or []:
         reasons.append(f"cannot evaluate: {err}")
     return Verdict(bool(reasons), reasons, facts, _stale_notes(facts))
@@ -268,8 +272,19 @@ def parse_probe(stdout: str) -> dict[str, Any]:
 MARKER_PREFIX = "fleet:"
 
 
-def quiesce_source(action: str, by: str, until: float = 0.0, reason: str = "", prefix: str | None = None) -> str:
-    args = {"action": action, "by": by, "until": until, "reason": reason, "prefix": prefix}
+def quiesce_source(
+    action: str,
+    by: str,
+    until: float = 0.0,
+    reason: str = "",
+    prefix: str | None = None,
+    drain_lanes: dict[str, str] | None = None,
+) -> str:
+    """The seat-side marker writer with its ARGS. ``drain_lanes`` non-empty adds the marker's
+    ``drain`` key, ``{"<lane>": "<target fingerprint>"}`` (drain.py)."""
+    args: dict[str, Any] = {"action": action, "by": by, "until": until, "reason": reason, "prefix": prefix}
+    if drain_lanes:
+        args["drain"] = dict(drain_lanes)
     body = (HERE / "remote_quiesce.py").read_text(encoding="utf-8")
     # A JSON string literal is also a valid Python string literal.
     return "import json\nARGS = json.loads(" + json.dumps(json.dumps(args)) + ")\n" + body
@@ -279,15 +294,55 @@ class BusyGate:
     """Probe, quiesce, wait. One instance per rollout."""
 
     def __init__(
-        self, fly: Fly, holder: str, sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.time
+        self,
+        fly: Fly,
+        holder: str,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.time,
+        drain_lanes: frozenset[str] | None = None,
     ) -> None:
         self.fly = fly
         self.holder = MARKER_PREFIX + holder
         self.sleep = sleep
         self.clock = clock
         self.probe_source = (HERE / "remote_busy_probe.py").read_text(encoding="utf-8")
+        # The lanes a release may pause (operator/fleet/drain-lanes.yaml), read when first needed.
+        self._drain_lanes = drain_lanes
+        # Per seat, until clear(): the release's lane fingerprints, and the drain the marker carries.
+        self._target: dict[str, dict[str, str]] = {}
+        self._drain: dict[str, dict[str, str]] = {}
+        self._drain_at: dict[str, float] = {}
+        # Per seat, until taken: the line saying a job paused for this release (take_pause_note).
+        self._pause_note: dict[str, str] = {}
 
-    def probe(self, seat: str, judge: Callable[[dict[str, Any]], Verdict] = decide) -> Verdict:
+    def take_pause_note(self, seat: str) -> str:
+        """ "" or one line naming each job that paused for this release: its lane, its job id
+        and the seconds from the pause request to the idle read. The release puts it in the
+        seat's outcome, so the tick summary and `fleet status` show every pause and resume."""
+        return self._pause_note.pop(seat, "")
+
+    def _note_pause(self, seat: str, verdict: Verdict, log: Callable[[str], None]) -> None:
+        asked = self._drain.get(seat)
+        if not asked or seat not in self._drain_at:
+            return
+        took = self.clock() - self._drain_at[seat]
+        jobs = [j for j in drain.paused_jobs(verdict.facts)[0] if j["lane"] in asked]
+        if not jobs:
+            return  # the job ended on its own after the ask: nothing paused, nothing to say
+        named = ", ".join(f"{j['lane']} job {j['job_id']}" for j in jobs)
+        self._pause_note[seat] = f"paused for this release: {named}, idle {took:.0f}s after the pause was asked"
+        log(f"{seat}: {self._pause_note[seat]}")
+
+    def set_target(self, seat: str, fingerprints: dict[str, str]) -> None:
+        """The lane fingerprints of the bundle this release leaves the seat on (drain.lane_fingerprints)."""
+        self._target[seat] = dict(fingerprints)
+
+    def _judge(self, seat: str) -> Callable[[dict[str, Any]], Verdict]:
+        target = self._target.get(seat)
+        return lambda facts: decide(facts, target=target)
+
+    def probe(self, seat: str, judge: Callable[[dict[str, Any]], Verdict] | None = None) -> Verdict:
+        judge = judge or self._judge(seat)
         if not self.fly.machines(ids.app_name(seat)):
             return Verdict(False, [NO_MACHINE_REASON], {"machines": 0})
         res = self.fly.run_python(ids.app_name(seat), self.probe_source)
@@ -298,7 +353,7 @@ class BusyGate:
         return judge(parse_probe(res.stdout))
 
     def quiesce(self, seat: str, reason: str, ttl: float = QUIESCE_TTL_S) -> None:
-        src = quiesce_source("set", self.holder, self.clock() + ttl, reason)
+        src = quiesce_source("set", self.holder, self.clock() + ttl, reason, drain_lanes=self._drain.get(seat))
         res = self.fly.run_python(ids.app_name(seat), src)
         if "SMD_QUIESCE set" not in res.stdout and "SMD_QUIESCE no-run-dir" not in res.stdout:
             if not res.ok and looks_like_transport_failure(res):
@@ -306,7 +361,11 @@ class BusyGate:
             raise ToolingError(f"could not write the quiesce marker on {seat}: {res.text.strip()[-300:]}")
 
     def clear(self, seat: str) -> None:
-        """Best effort: a new boot ignores an expired marker anyway."""
+        """Best effort: a new boot ignores an expired marker anyway. Ends the seat's drain too:
+        a job asked to pause carries on once the marker is gone."""
+        self._target.pop(seat, None)
+        self._drain.pop(seat, None)
+        self._drain_at.pop(seat, None)
         try:
             self.fly.run_python(ids.app_name(seat), quiesce_source("clear", self.holder))
         except ToolingError:
@@ -340,7 +399,7 @@ class BusyGate:
         keeps a live fleet marker across the stop). A seat with no Machine has
         nothing to mark and nothing running.
         """
-        return self._wait(seat, max_wait, log, decide)
+        return self._wait(seat, max_wait, log, self._judge(seat), drains=True)
 
     def wait_rollback(self, seat: str, max_wait: float, log: Callable[[str], None]) -> Verdict:
         """The gate before a ROLLBACK restart: busy only per ``decide_rollback``.
@@ -363,11 +422,42 @@ class BusyGate:
         except ToolingError as exc:
             log(f"{seat}: could not renew the quiesce marker ({exc}); it stands until its expiry")
 
+    def _redrain(self, seat: str, verdict: Verdict, log: Callable[[str], None], quiesce: Callable[[], None]) -> None:
+        """After a busy forward probe: ask the seat to pause its running jobs, or stop asking.
+
+        The marker carries ``drain`` only while the probe shows nothing but
+        pausable jobs (drain.drain_for); any other reason withdraws it, so a job
+        is never paused for a release that will wait anyway.
+        """
+        if self._drain_lanes is None:
+            self._drain_lanes = drain.load_lanes()
+        target = self._target.get(seat)
+        want = drain.drain_for(verdict.facts, self._drain_lanes, target, lambda f: decide(f, target=target))
+        if want == self._drain.get(seat, {}):
+            return
+        if want:
+            self._drain[seat] = want
+            self._drain_at.setdefault(seat, self.clock())
+            log(f"{seat}: asking {', '.join(want)} to pause at its next safe point (its lane code is unchanged)")
+        else:
+            self._drain.pop(seat, None)
+            self._drain_at.pop(seat, None)
+            log(f"{seat}: no longer asking a job to pause: the seat is busy with other work too")
+        quiesce()
+
     def _wait(
-        self, seat: str, max_wait: float, log: Callable[[str], None], judge: Callable[[dict[str, Any]], Verdict]
+        self,
+        seat: str,
+        max_wait: float,
+        log: Callable[[str], None],
+        judge: Callable[[dict[str, Any]], Verdict],
+        drains: bool = False,
     ) -> Verdict:
         def probe() -> Verdict:
-            return self._riding_transport(seat, "busy probe", lambda: self.probe(seat, judge), log)
+            verdict = self._riding_transport(seat, "busy probe", lambda: self.probe(seat, judge), log)
+            if drains and verdict.busy:
+                self._redrain(seat, verdict, log, quiesce)
+            return verdict
 
         def quiesce() -> None:
             reason = f"fleet release by {self.holder}"
@@ -389,5 +479,16 @@ class BusyGate:
             verdict = probe()
             if not verdict.busy:
                 log(f"{seat}: idle")
+                if drains:
+                    self._note_pause(seat, verdict, log)
                 return verdict
+        # What the gate can know: it asked, and the probe never showed the job paused.
+        # A seat declines (its lane code changes, its jobs bundle cannot pause yet)
+        # exactly as it would look with no safe point reached.
+        paused = {j["lane"] for j in drain.paused_jobs(verdict.facts)[0]}
+        for lane in [x for x in self._drain.get(seat, {}) if x not in paused] if drains else []:
+            verdict.reasons.append(
+                f"{lane}: the seat did not pause it in {max_wait:.0f}s (no safe point reached, its code "
+                "changes in this release, or the seat cannot pause yet); waited as before"
+            )
         return verdict

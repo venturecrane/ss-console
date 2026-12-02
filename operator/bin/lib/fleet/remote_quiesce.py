@@ -7,7 +7,7 @@ ARGS["prefix"], if any fleet run wrote it; a marker the seat's own supervisor
 wrote is never removed from here).
 
 The marker is the contract the runner lanes honor (WS3): a root-owned
-/run/smd-jobs/quiesce {"until": epoch, "by", "reason"}; while it exists and
+/run/smd-jobs/quiesce {"until": epoch, "by", "reason"[, "drain"]}; while it exists and
 ``until`` is in the future, no lane claims new work. An expired marker is
 ignored by the lanes, so a laptop that dies mid-rollout never starves a queue
 for longer than the expiry. Written atomically (temp + rename), 0644 root:root.
@@ -33,6 +33,12 @@ def set_marker():
         print("SMD_QUIESCE no-run-dir")
         return
     body = {"until": float(ARGS["until"]), "by": str(ARGS["by"]), "reason": str(ARGS["reason"]), "set_at": time.time()}
+    drain = ARGS.get("drain")
+    if isinstance(drain, dict) and drain:
+        # {"<lane>": "<target fingerprint>"}: pause that lane's running job at its
+        # next safe point, if the seat's own fingerprint for the lane is equal
+        # (fleet drain.py). A seat before this ignores the key and keeps working.
+        body["drain"] = {str(k): str(v) for k, v in drain.items()}
     tmp = RUN + "/.quiesce.tmp"
     with open(tmp, "w") as fh:
         json.dump(body, fh)

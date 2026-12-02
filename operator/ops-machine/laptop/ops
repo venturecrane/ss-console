@@ -17,8 +17,13 @@ app=$(jq -r --arg a "$1" '.workspaces | to_entries[] | select(.key==$a or (.valu
 
 ops_wake() {  # start the Machine if needed and wait until ssh answers
   local id state i
-  id=$(fly machine list -a "$app" --json 2>/dev/null | jq -r '.[0].id // empty')
-  state=$(fly machine list -a "$app" --json 2>/dev/null | jq -r '.[0].state // empty')
+  # The live Machine: a started one, else the newest. Never `.[0]`: on
+  # 2026-12-02 the workspace was moved to a new Machine (its host had no room
+  # left) and Fly listed the old, unstartable one first.
+  local pick
+  pick=$(fly machine list -a "$app" --json 2>/dev/null \
+    | jq -r '((map(select(.state == "started")) | first) // (sort_by(.created_at) | last)) // empty | "\(.id) \(.state)"')
+  id=${pick%% *}; state=${pick#* }
   [ -n "$id" ] || { echo "$app has no machine (fly status -a $app)"; return 1; }
   if [ "$state" != "started" ]; then
     echo "starting $app..."
