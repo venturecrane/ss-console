@@ -22,12 +22,28 @@ A piece is the whole loop for one kind of job, end to end. The first piece build
 | #   | Piece                                                                  | Once it exists, a real request can...                                                                                                                                                                     | State        |
 | --- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | 0   | Known faults cleared                                                   | get a first draft when the firm has a rule on file; name a party by its short name; get a proof of service with no blank; have the right chronology updated; get records sent without a hold              | partly built |
-| 1   | The loop, thin: first-draft discovery response                         | be answered by the Operator using the firm's rules and finished documents; get help from the workspace when the Operator is stuck; be delivered with nobody at SMD; and leave its miss captured and fixed | not started  |
+| 1   | The loop, thin: first-draft discovery response                         | be answered by the Operator using the firm's rules and finished documents; get help from the workspace when the Operator is stuck; be delivered with nobody at SMD; and leave its miss captured and fixed | in progress  |
 | 2   | The loop for revisions                                                 | ask for a change to a delivered document and get that change by the same loop                                                                                                                             | not started  |
 | 3   | The loop for propounded sets and exhibits                              | the same, for those kinds                                                                                                                                                                                 | not started  |
 | 4   | The loop for chronology and its updates                                | the same                                                                                                                                                                                                  | not started  |
 | 5   | The loop for records, demand, case file, litigation, negotiation, note | the same, each kind in order of how often firms ask                                                                                                                                                       | not started  |
 | 6   | Kinds of document the Operator cannot produce yet                      | ask for a new kind and have it enter the same loop, most-requested first                                                                                                                                  | not started  |
+
+## Inside piece 1 (changed 2026-12-01 after its design and critique)
+
+The first design tied applying a rule to shipping code and decided each rule again on every job. The Captain asked for a rule to take effect at once, and the critic found the same fault from the code. Piece 1 is now five steps, each designed only after the one before it has run.
+
+| Step | What it is                                                                                                                                                                                              | State               |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 1    | One release: a first draft can read the firm's rules; the two rules promised on 2026-12-01 are applied by code; a set carrying a rule nothing can apply stops before any spend and SMD finishes it      | approved            |
+| 2    | Rule intake: a rule is recorded the moment the firm states it and sorted once into a closed class stored with the rule; the stating request takes its own rules; the seventeen waiting rules go through | designed in outline |
+| 3    | Word rules ("never say X") are checked by code                                                                                                                                                          | not started         |
+| 4    | The ops workspace applies a rule we have no code for to the finished file; code proves no word changed; the Operator files; the miss becomes the fix that writes permanent code                         | not started         |
+| 5    | A second check on wording that needs judgment, only after its error is measured on real answers                                                                                                         | not started         |
+
+After step 1 one real first draft runs. Its rule read is the first that has ever existed, and steps 2 to 5 are designed from it.
+
+Two calls are the Captain's before steps 2 and 4: recording a rule without a confirmation question, with one line in the attorney's notes; and letting the workspace's helper edit a document file.
 
 ## Where each part of the loop stands today
 
