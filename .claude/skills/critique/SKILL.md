@@ -216,7 +216,7 @@ Present the revised plan clearly:
 1. {What was raised, why it wasn't adopted}
 ```
 
-**When a plan file is in use, write the not-adopted findings into the plan file as its LAST section** (the plan opens with the Captain's page, `/auto-build` Step 3), in this shape:
+**When a plan file is in use, write the not-adopted findings into the plan file as its LAST section** (the plan opens with the Captain's page, `/auto-build` Step 4), in this shape:
 
 ```
 ## Critic findings not adopted
