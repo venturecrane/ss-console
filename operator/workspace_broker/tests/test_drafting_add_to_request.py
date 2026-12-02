@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "jobs"))
 
 from jobs import request_additions as ra
-from workspace_broker import delivered_matter, drafting_additions, smd_owed, verbs
+from workspace_broker import delivered_matter, drafting_additions, drafting_waiting, smd_owed, verbs
 from workspace_broker.audit_ledger import LedgerWriter
 from workspace_broker.drafting_ledger import DraftingLedger
 from workspace_broker.drafting_verbs import DraftingVerbs
@@ -27,7 +27,7 @@ AGENT_UID = 10000
 ADMIN = "admin@firm.example"
 ORIGINAL = "<asked-1@mail.firm.example>"
 LATER = "<later-1@mail.firm.example>"
-WORDS = "All appropriate topics, including those listed."
+WORDS = "For No. 4, all appropriate topics, including those listed."
 YAML = """
 scope:
   admins:
@@ -173,14 +173,7 @@ def test_the_audit_row_carries_no_words(seat, daemon) -> None:
     assert rows and all(WORDS not in r[0] for r in rows)
 
 
-def test_after_compose_the_words_are_kept_and_the_delivery_reply_names_them(seat, daemon) -> None:
-    broker, _db, queue = seat
-    job_id = _job(broker)
-    jd = _past_compose(broker, daemon, queue, job_id)
-    assert _add(broker, job_id)["result"] == "compose_started"
-    assert WORDS not in (jd / "envelope.json").read_text()
-    seen = call(broker, "drafting_job_status", job_id=job_id)["job"]
-    assert seen["additions_not_covered"][0]["words"] == WORDS
+def _deliver(broker, job_id) -> None:
     call(broker, "drafting_job_record", uid=0, job_id=job_id, state="running", fields={})
     call(
         broker,
@@ -190,18 +183,166 @@ def test_after_compose_the_words_are_kept_and_the_delivery_reply_names_them(seat
         state="delivered",
         fields={"delivery": {"files": [{"name": "Set.docx", "role": "draft"}]}, "folder_id": "f"},
     )
-    reply = delivered_matter.drafting(broker.drafting.ledger.read(job_id))
-    assert WORDS in reply and "not in this document" in reply
 
 
-def test_a_held_reply_names_them_without_a_filed_document_to_change(seat, daemon) -> None:
-    broker, _db, queue = seat
+def _queued(queue: Path) -> list[dict]:
+    return [json.loads(p.read_text()) for p in sorted(queue.glob("*.json")) if not p.name.startswith(".")]
+
+
+def test_after_compose_the_words_wait_and_run_when_the_draft_delivers(seat, daemon, monkeypatch) -> None:
+    """Cause 7 (2026-12-01, the closed-door drop): words that reach a job after
+    it read its request are kept as a change waiting for it, and submitted as a
+    revision of it the moment it delivers, with nobody at SMD involved.
+    FALSIFIER: keep them only on the row and the delivery reply names them as
+    not made, and nothing ever makes them."""
+    broker, db, queue = seat
+    revised = {}
+
+    def route(_db, _lookup, envelope, revise_of, peer_uid):
+        revised.update(revise_of=revise_of, peer_uid=peer_uid, text=envelope["request_text"])
+        return {"prior_job_id": revise_of, "units": []}
+
+    monkeypatch.setattr(broker.drafting, "_route", lambda env, rev, uid: route(None, None, env, rev, uid))
+    job_id = _job(broker)
+    jd = _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id)
+    assert answer["result"] == "compose_started" and answer["queued_job_id"]
+    assert WORDS not in (jd / "envelope.json").read_text()
+    assert "additions_not_covered" not in call(broker, "drafting_job_status", job_id=job_id)["job"]
+    _deliver(broker, job_id)
+    (job,) = _queued(queue)
+    assert job["request_text"] == WORDS and job["message_ref"] == LATER and job["revise"]["prior_job_id"] == job_id
+    assert revised == {"revise_of": job_id, "peer_uid": 0, "text": WORDS}
+    assert WORDS not in delivered_matter.drafting(broker.drafting.ledger.read(job_id))
+    assert _owed(db) == []
+
+
+def test_after_compose_a_held_draft_owes_the_words_and_keeps_them_waiting(seat, daemon) -> None:
+    """FALSIFIER: drop the waiting change on a hold and a resumed draft that
+    delivers never makes them; skip the owed item and nobody is told of them."""
+    broker, db, queue = seat
     job_id = _job(broker)
     _past_compose(broker, daemon, queue, job_id)
     assert _add(broker, job_id)["result"] == "compose_started"
     call(broker, "drafting_job_record", uid=0, job_id=job_id, state="held", fields={"reason": "gate_refused: x"})
+    assert [o["request_ref"] for o in _owed(db)] == [LATER]
+    assert [w["request_ref"] for w in drafting_waiting.waiting_on(broker.drafting.ledger, job_id)] == [LATER]
+
+
+def test_after_compose_a_change_that_cannot_wait_is_owed_and_never_bounced_to_the_firm(
+    seat, daemon, monkeypatch
+) -> None:
+    """A change the running job cannot take and that cannot wait for it (a job
+    filed to another matter) is work SMD owes, recorded in the same step, and
+    stays owed after that job delivers. FALSIFIER: keep the words on the row
+    and the delivery reply tells the firm to reply again to have them added."""
+    broker, db, queue = seat
+    monkeypatch.setattr(drafting_additions, "keep_waiting", lambda *a, **k: "")
+    job_id = _job(broker)
+    _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id)
+    assert answer["result"] == "compose_started" and answer["smd_told"] is True and "queued_job_id" not in answer
+    (row,) = _owed(db)
+    assert row["kind"] == smd_owed.KIND_DRAFTING and row["request_ref"] == LATER
+    assert row["detail"].endswith(f"refused on our side: addition_not_kept")
+    assert "additions_not_covered" not in call(broker, "drafting_job_status", job_id=job_id)["job"]
+    _deliver(broker, job_id)
     reply = delivered_matter.drafting(broker.drafting.ledger.read(job_id))
-    assert WORDS in reply and "filed document" not in reply
+    assert WORDS not in reply and "Reply here if you want it added" not in reply
+    assert [o["request_ref"] for o in _owed(db)] == [LATER]
+
+
+def test_new_documents_asked_after_compose_are_a_new_request_never_a_queued_change(seat, daemon) -> None:
+    """Review 2026-12-02, finding 2. FALSIFIER: keep it waiting and the new set
+    is run as a paid revision of the running draft, and never drafted."""
+    broker, db, queue = seat
+    job_id = _job(broker)
+    _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id, words="Please also draft requests for admission to the defendant.")
+    assert answer["result"] == "new_ask" and "queued_job_id" not in answer and "smd_told" not in answer
+    assert drafting_waiting.waiting_on(broker.drafting.ledger, job_id) == []
+    assert _owed(db) == []
+
+
+def test_an_email_also_submitted_for_its_filed_documents_is_never_also_queued(seat, daemon, monkeypatch) -> None:
+    """Review finding 3: the thread holds filed documents of the class, so the
+    overlay submits this email as their revision. FALSIFIER: queue it too and one
+    email is made twice."""
+    broker, _db, queue = seat
+    monkeypatch.setattr(drafting_additions, "filed_job", lambda *_a, **_k: "01JFILED")
+    job_id = _job(broker)
+    _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id)
+    assert answer["result"] == "compose_started" and answer["filed_in_thread"] is True
+    assert "queued_job_id" not in answer and "smd_told" not in answer  # the overlay's submit owns it
+    assert drafting_waiting.waiting_on(broker.drafting.ledger, job_id) == []
+    assert _owed(broker.drafting.ledger._db_path) == []  # owed too, and a waiting submit makes it twice
+
+
+@pytest.mark.parametrize(
+    "words, kind",
+    [
+        ("Thanks, looks good.", "thanks"),
+        ("Thank you!", "thanks"),
+        ("Great, thanks!", "thanks"),
+        ("Looks good to me. Thanks!", "thanks"),
+        ("Thanks - looks good", "thanks"),
+        ("Thanks, see you Tuesday", "other"),
+        ("I will move the hearing.", "other"),
+        ("Re: Matter No. 2024-11 fine", "other"),
+        ("Response 3 looks good, thanks", "other"),
+        ("the 8 series is fine, thanks", "other"),
+        ("Our File No. 482913, please add relevance to No. 4", "ask"),
+        ("Please make it less formal", "other"),
+        ("Thanks for the responses, looks good.", "other"),
+        ("Thank you. I have additional questions for the client", "other"),
+        ("Got it, I will move the hearing.", "other"),
+        ("Looks good, please include it in the file.", "other"),
+        ("Thanks?", "other"),
+        ("Please add a relevance objection to No. 4.", "ask"),
+        ("Response 7 should be shorter.", "ask"),
+        ("The 8 series needs privacy too.", "ask"),
+        ("Fix 8.x please", "ask"),
+    ],
+)
+def test_an_email_about_a_delivered_draft_is_an_ask_a_thank_you_or_the_models(seat, words, kind) -> None:
+    """Review 2026-12-02, finding 6, three ways. FALSIFIER: a word list as the
+    gate drops "Please make it less formal" and submits "Thanks for the
+    responses, looks good" by code as a paid change."""
+    broker, _db, _queue = seat
+    job_id = _job(broker)
+    call(broker, "drafting_job_record", uid=0, job_id=job_id, state="running", fields={})
+    call(broker, "drafting_job_record", uid=0, job_id=job_id, state="delivered", fields={"folder_id": "f"})
+    assert _add(broker, job_id, words=words)["email_kind"] == kind
+
+
+def test_a_thank_you_after_compose_is_neither_kept_nor_owed(seat, daemon) -> None:
+    """FALSIFIER: keep "Thanks, looks good" waiting and it runs as a paid
+    revision, and the firm hears "We'll make those changes"."""
+    broker, db, queue = seat
+    job_id = _job(broker)
+    _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id, words="Thanks, looks good.")
+    assert answer["result"] == "compose_started" and "queued_job_id" not in answer and "smd_told" not in answer
+    assert answer["email_kind"] == "thanks"  # the overlay's also-submit reads it
+    assert drafting_waiting.waiting_on(broker.drafting.ledger, job_id) == []
+    assert _owed(db) == []
+
+
+@pytest.mark.parametrize(
+    "words", ["Please make it less formal", "I will move the hearing.", "Thanks for the responses, looks good."]
+)
+def test_an_email_naming_no_response_after_compose_is_smds_quietly_never_code_run(seat, daemon, words) -> None:
+    """Re-reads 2 and 3. FALSIFIER: keep it waiting and code runs "I will move the
+    hearing." as a paid revision and the firm hears "We'll make those changes";
+    gate it on a word list and "Please make it less formal" vanishes."""
+    broker, db, queue = seat
+    job_id = _job(broker)
+    _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id, words=words)
+    assert "queued_job_id" not in answer and "smd_told" not in answer and answer["smd_noted"] is True
+    assert drafting_waiting.waiting_on(broker.drafting.ledger, job_id) == []
+    assert [o["request_ref"] for o in _owed(db)] == [LATER]
 
 
 def test_a_repeat_after_compose_is_kept_once(seat, daemon) -> None:
@@ -210,7 +351,7 @@ def test_a_repeat_after_compose_is_kept_once(seat, daemon) -> None:
     _past_compose(broker, daemon, queue, job_id)
     assert _add(broker, job_id)["result"] == "compose_started"
     assert _add(broker, job_id)["result"] == "compose_started"
-    assert len(call(broker, "drafting_job_status", job_id=job_id)["job"]["additions_not_covered"]) == 1
+    assert len(drafting_waiting.waiting_on(broker.drafting.ledger, job_id)) == 1
 
 
 def test_a_different_sender_is_refused_and_nothing_is_written(seat, daemon) -> None:
@@ -302,7 +443,10 @@ def test_a_revision_carries_the_words_the_first_draft_did_not_cover(seat, daemon
     broker, _db, queue = seat
     job_id = _job(broker)
     _past_compose(broker, daemon, queue, job_id)
-    assert _add(broker, job_id)["result"] == "compose_started"
+    row = broker.drafting.ledger.read(job_id)
+    drafting_additions.note_addition(
+        broker.drafting.ledger, job_id, key="k", digest="", at="t", by=ADMIN, words=WORDS
+    )  # a job filed to another matter keeps them here (``keep_waiting`` cannot)
     row = broker.drafting.ledger.read(job_id)
     out = drafting_additions.with_carried_words({"request_text": "Please add them."}, row)
     assert out["request_text"].startswith("Please add them.") and out["request_text"].endswith(WORDS)

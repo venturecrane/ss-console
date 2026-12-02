@@ -23,6 +23,16 @@ What this module does, all by code:
 * The broker holding an email for SMD's hand (``HAND_CODES``): the one sentence
   SMD's own follow-up gets, "Let me look into that. I'll reply in this thread.",
   only when the broker recorded it as work SMD owes; else nothing about it.
+* An addition to a draft whose job had already ended DELIVERED (2026-12-02,
+  ``submit_delivered``): the email is about the filed document, so code submits
+  it with that job's matter and class (the broker revises it in place, or holds
+  it for SMD), and the reply says the submit's sentence. Until then the tool
+  answered ``next: drafting_job_submit`` and the change landed only if the
+  model made that second call.
+* An addition that met a closed door (``compose_started``): the revise
+  acknowledgment when the broker queued it as a revision of the running draft
+  (``queued_job_id``) or recorded it as work SMD owes (``smd_told``), else
+  nothing. Never "ask for the change then" (``queued_say``).
 """
 
 from __future__ import annotations
@@ -69,6 +79,8 @@ def also_submit(
     unchanged when nothing more was due or the submit gave nothing to say."""
     if resp.get("filed_in_thread") is not True or str(resp.get("result")) not in _CARRIED:
         return added
+    if resp.get("email_kind") == THANKS:
+        return added  # only a thank-you: no revision of the filed documents
     args = {
         "matter_id": str(resp.get("matter_id") or ""),
         "matter_number": str(resp.get("matter_number") or ""),
@@ -89,6 +101,59 @@ def also_submit(
     return out
 
 
+#: ss-console ``drafting_additions`` email kinds: code submits only an ``ASK``
+#: (an email naming a response or a series); nothing follows a ``THANKS``.
+ASK, THANKS = "ask", "thanks"
+#: What an addition to a delivered draft answered until the submit was code's.
+NEXT_SUBMIT = "drafting_job_submit"
+
+
+def submit_delivered(
+    added: dict[str, Any],
+    resp: dict[str, Any],
+    job_of: Callable[[str], dict[str, Any] | None],
+    submit: Callable[[dict[str, Any]], str],
+) -> dict[str, Any]:
+    """An addition to a draft that had ended delivered, submitted by code:
+    ``job_of(job_id)`` is the broker's status row (None when unreadable) and
+    ``submit(args)`` the drafting submit. The submit's answer is the reply's;
+    ``added`` (``next``) is returned unchanged when the job cannot be read or
+    the submit gave nothing to say."""
+    if added.get("next") != NEXT_SUBMIT or resp.get("email_kind") not in (None, ASK):
+        return added  # not a named response or series: the model decides, as before
+    job = job_of(str(resp.get("job_id") or "").strip())
+    if not isinstance(job, dict) or job.get("state") != "delivered":
+        return added
+    args = {k: str(job.get(k) or "") for k in ("matter_id", "matter_number", "document_class")}
+    if not all(args.values()):
+        return added
+    try:
+        sub = json.loads(submit(args))
+    except ValueError:
+        return added
+    if not isinstance(sub, dict) or not isinstance(sub.get("say"), str) or not sub["say"]:
+        return added
+    logger.info(
+        "drafting: an addition to a delivered draft was submitted: %s",
+        sub.get("code") or "accepted",
+    )
+    return {"result": added.get("result"), "applied": False, **sub}
+
+
+def queued_say(resp: dict[str, Any], acknowledgment: Callable[..., str], none: str) -> str | None:
+    """What a closed-door addition is answered with: the revise acknowledgment
+    when the broker queued it as a revision of the running draft
+    (``queued_job_id``) or owed it to SMD (``smd_told``), else ``none``; None
+    for any other result. The firm is never told to ask for the change again."""
+    if resp.get("result") != "compose_started":
+        return None
+    if not str(resp.get("queued_job_id") or "").strip() and resp.get("smd_told") is not True:
+        return none
+    return acknowledgment(
+        str(resp.get("document_class") or ""), str(resp.get("matter_number") or ""), revising=True
+    )
+
+
 def hand_say(code: str, smd_told: bool, none: str) -> str | None:
     """The sentence for an SMD-hand hold, ``none`` when it was not recorded as
     owed, or None for any other code."""
@@ -97,4 +162,13 @@ def hand_say(code: str, smd_told: bool, none: str) -> str | None:
     return LOOK_INTO_SAY if smd_told else none
 
 
-__all__ = ["HAND_CODES", "LOOK_INTO_SAY", "also_submit", "hand_say", "reach_underway"]
+__all__ = [
+    "HAND_CODES",
+    "LOOK_INTO_SAY",
+    "NEXT_SUBMIT",
+    "also_submit",
+    "hand_say",
+    "queued_say",
+    "reach_underway",
+    "submit_delivered",
+]

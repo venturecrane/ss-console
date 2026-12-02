@@ -39,7 +39,7 @@ from ..outcome import DraftingFailed, DraftingHold
 from ..rulebook import book as book_mod, hook as rule_hook, reading as rule_reading, stage as rule_stage
 from ..rulebook.types import SET_DOC, Applied, Finding, Instruction, Left, StageDoc, StageJob, StageResult
 from . import blocks, index_fix, instructions as ins_mod, markers, notes_book, prior as prior_mod
-from . import responses as rs, set_units as su
+from . import instructions_replay as replay, responses as rs, set_units as su
 
 INSTRUCTIONS = "instructions.json"
 STAGE_FILE = "stage.json"
@@ -47,6 +47,9 @@ INDEX_PLAN = "index-plan.json"
 NOTES_DIR = "notes"
 #: Why a response changed when the change is a proposed objection taken.
 MARKER_SOURCE = "marker"
+#: The delivered ending of a request some of whose changes no standard change
+#: writes: the rest are made and filed, these are SMD's (``endings``).
+LEFT = "revise_item_left"
 
 
 def on(run: Any) -> bool:
@@ -140,10 +143,8 @@ def values(run: Any) -> None:
         try:
             got = ins_mod.read(str(run.job.request_text or ""), _docs(run), bk, run._ask(run.firm.model("audit")))
         except ins_mod.InstructionsRefused as exc:
-            raise DraftingFailed(
-                f"revise_unchecked: the instructions in the request could not be read so that every response it "
-                f"names is accounted for: {exc}"[:480]
-            ) from None
+            replay.keep(run.data / replay.REFUSED, str(run.job.request_text or ""), _docs(run), exc)
+            got = _doable(exc)
         run._write(INSTRUCTIONS, got.to_dict())
     read = _read(run)
     for k in run._scoped():
@@ -151,6 +152,36 @@ def values(run: Any) -> None:
             continue  # a resume: this document went through the stage already
         res = rule_stage.run(_job(run), _stage_doc(run, k, read))
         run._uwrite(k, STAGE_FILE, _result_to(res))
+
+
+def _doable(exc: ins_mod.InstructionsRefused) -> ins_mod.Read:
+    """A request some of whose changes no standard change writes: the changes
+    code can make go ahead, and the rest are SMD's (``LEFT``, ``left_reason``).
+    A read refused outright, or one with nothing code can make, files nothing."""
+    if isinstance(exc, ins_mod.InstructionsLeft):
+        if any(exc.read.instructions.values()) or exc.read.facts:
+            return exc.read
+        what = "the request asks changes no standard change writes, so none was filed"
+    else:
+        what = "the instructions in the request could not be read so that every response it names is accounted for"
+    raise DraftingFailed(f"revise_unchecked: {what}: {exc}"[:480])
+
+
+def _left(run: Any) -> tuple[ins_mod.Left, ...]:
+    """The changes the request asks that code left for SMD (``_doable``)."""
+    return _read(run).left if (run.data / INSTRUCTIONS).is_file() else ()
+
+
+def left_reason(run: Any) -> str | None:
+    """A delivered verdict's reason when changes were left for SMD (``LEFT``):
+    their response numbers and why, never the email's words; None otherwise."""
+    left = _left(run)
+    if not left:
+        return None
+    said = [
+        f"responses {', '.join(x.numbers)} ({x.why})" if x.numbers else f"no response named ({x.why})" for x in left
+    ]
+    return f"{LEFT}: {len(left)} change(s) the request asks are left for SMD: {'; '.join(said)}"[:480]
 
 
 def _result_to(res: StageResult) -> dict[str, Any]:
@@ -287,6 +318,8 @@ def render(run: Any, k: int) -> dict[str, Any]:
     res = _result_from(run._ujson(k, STAGE_FILE))
     plan: dict[str, Any] = {"why_changed": {}, "facts": [], "left": [], "index_did": []}
     plan["left"] += [[x.item, x.reason, x.source] for x in res.left]
+    if k == run._scoped()[0]:  # each response a change was left on, named once in the notes
+        plan["left"] += [[n, LEFT, ""] for n in dict.fromkeys(n for x in _left(run) for n in x.numbers)]
     # An objection the firm's book has no sentence for, written for this request (S amendment): named as such.
     plan["written"] = [n for n in res.notes if n in _written_lines(res)]
     try:
@@ -348,6 +381,13 @@ def render_set(run: Any) -> dict[int, dict[str, Any]]:
     for k in range(len(run.units)):
         if (run._ujson(k, "base.json") or {}).get("index"):
             recs[k] = render_index(run, k)
+    if _left(run) and not any(r.get("out") for r in recs.values()):
+        # Nothing code made changed a response, and the request asks changes it
+        # cannot make: the whole request is SMD's, the firm told nothing.
+        raise DraftingFailed(
+            "revise_unchecked: the changes code makes changed no response and the rest are left for SMD; "
+            "nothing was filed"
+        )
     return recs
 
 
@@ -413,4 +453,16 @@ def hold_rebase(run: Any, k: int) -> None:
     )
 
 
-__all__ = ["estimate", "hold_rebase", "notes", "notes_base", "notes_plan", "on", "pair_indexes", "render_set", "values"]
+__all__ = [
+    "LEFT",
+    "estimate",
+    "hold_rebase",
+    "left_reason",
+    "notes",
+    "notes_base",
+    "notes_plan",
+    "on",
+    "pair_indexes",
+    "render_set",
+    "values",
+]

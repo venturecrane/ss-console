@@ -399,7 +399,10 @@ class ReviseSetRun(ReviseRun):
             "revise_of": self.revise["prior_job_id"],
             "documents": len(self.units),
         }
-        return Verdict("delivered", stage="file", folder_id=self.revise["folder_id"], files=files, proof=proof)
+        left = br.left_reason(self) if br.on(self) else None  # changes left for SMD, named for the triage
+        return Verdict(
+            "delivered", stage="file", folder_id=self.revise["folder_id"], files=files, proof=proof, reason=left
+        )
 
     # ---- the walk ---------------------------------------------------------------
     def _walk(self) -> Verdict:

@@ -41,6 +41,8 @@ FIRM_MESSAGES: dict[str, str] = {
         "{item}: left as drafted and marked for you; the firm's standard wording has no sentence for this objection"
     ),
     "exhibit_unresolved": "{item}: the exhibit it names could not be matched to a file, so it is left as drafted",
+    # The notes line already used for a response left as filed (``revise/notes_book.REASONS``).
+    "revise_item_left": "{item}: left as filed",
     # A statement, never a question (no client loops, 2026-11-23): a change sent in
     # reply to the delivery is made to that draft (``workspace_broker/drafting_route``).
     "prior_draft_routed": (
@@ -127,6 +129,8 @@ ENDINGS: dict[str, Ending] = {
     # Filed with the response left as drafted and named in the notes, SMD paged.
     "phrase_missing": Ending("smd", ("delivered",), False, "phrase_missing"),
     "exhibit_unresolved": Ending("smd", ("delivered",), False, "exhibit_unresolved"),
+    # A change the request asks that no standard change writes: the rest filed, this one SMD's.
+    "revise_item_left": Ending("smd", ("delivered",), False, "revise_item_left"),
     # The index recompute could not pair the index file with its responses.
     "index_unpaired": _f(),
     # The other side's letter names no request code can verify (meetconfer/).

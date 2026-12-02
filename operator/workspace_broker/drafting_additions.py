@@ -27,7 +27,19 @@ answers ``filed_in_thread``. Then the job's own thread and requester are not
 required; instead the email's thread must hold a filed job of the target's class
 on the target's matter that the sender asked for (``filed_job``).
 
-WORDS THE DOOR REFUSED are kept on the job's row (``additions_not_covered`` in
+WORDS THE DOOR REFUSED WAIT FOR THE JOB (2026-12-02). A running job reads its
+request once, early (a change job about 30 seconds in); words that arrive after
+that are kept as a WAITING change of this job (``drafting_waiting``) and run as
+its revision when it delivers, so they are made, not only named in the reply.
+The answer then carries ``queued_job_id`` and the overlay says the revise
+acknowledgment. When the change cannot be kept (a job filed to another
+matter, whose filing target the row does not hold, or words that do not make a
+request) it is work SMD owes, recorded in the same step with its envelope
+(``owe_left``, ``smd_owed.owe_drafting``), and the answer says whether it was
+(``smd_told``): the firm is never told to ask for the change again, by this
+answer or by the delivery reply. An audit row never holds the words.
+
+WORDS THE DOOR REFUSED, BEFORE: kept on the job's row (``additions_not_covered`` in
 the delivery report, the same place the markers live), so the delivery reply
 names them and a revision in the same thread can carry them. An audit row never
 holds them.
@@ -37,12 +49,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import drafting_new_ask
-from .drafting_ledger import MAX_REQUEST_TEXT, DraftingLedger
+from . import drafting_new_ask, drafting_waiting
+from .drafting_ledger import MAX_REQUEST_TEXT, DraftingLedger, EnvelopeError, validate_envelope
 
 #: What a request email can hold in one go (the index keeps about 4,000).
 MAX_WORDS = 6_000
@@ -173,6 +186,109 @@ def _whose(
     return "new_ask" if drafting_new_ask.asks_new(words, [db.read(filed) or {}]) else ""
 
 
+#: What code decides about an email to a draft, three ways (review 2026-12-02;
+#: the firm writes in its own words, so no word list decides whether it asked):
+#: ``ASK`` names a response or a series, submitted by code; ``THANKS`` is only a
+#: short thank-you, which nothing follows; ``OTHER`` is everything else, which
+#: takes the path it always did (the model decides; a running draft keeps it or
+#: owes it to SMD), never a drop.
+ASK, THANKS, OTHER = "ask", "thanks", "other"
+_NAMES_RESPONSE = re.compile(
+    r"(?i)\b(?:nos?\.?|#|rogs?|rfps?|rfas?|responses?|requests?|interrogator(?:y|ies)|series)\s*\d+"
+    r"|\b\d{1,3}\.(?:x|\*)(?!\w)|\b\d{1,3}\s+series\b"
+)
+#: Words that make the number after them the matter's ("Matter No. 2024-11").
+_LABEL = re.compile(r"(?i)\b(?:matter|case|file|claim|policy|docket)\b[^.\n]{0,6}$")
+_TRAILING_ID = re.compile(r"[-/]\d")
+#: The only parts (between . ! , ; - and new lines, in any order) a thank-you is made of.
+_THANKS_PART = re.compile(
+    r"(?i)(?:ok(?:ay)?|great|perfect|wonderful|excellent|awesome|good|cool|all good|will do|got it|received"
+    r"|(?:many )?thanks?(?: you)?(?: (?:so|very) much)?(?: again)?|much appreciated|(?:i )?appreciate (?:it|that)"
+    r"|(?:(?:the|this|that|it|they|these|all|everything) )?(?:is|are|looks?|seems?|sounds?) "
+    r"(?:good|great|fine|perfect|ok(?:ay)?)(?: to me)?(?: now)?|(?:this is|that'?s) (?:great|perfect|fine))"
+)
+_PARTS = re.compile(r"[.!,;:\n]+|\s[-–—]+\s")
+#: A thank-you is short: a longer email says something more.
+THANKS_WORDS = 12
+
+
+def _parts(text: str) -> list[str]:
+    return [" ".join(p.split()) for p in _PARTS.split(text) if p.strip()]
+
+
+def _response_named(words: str) -> list[tuple[int, int]]:
+    """Where ``words`` names a response or series, never a matter's number."""
+    out = []
+    for m in _NAMES_RESPONSE.finditer(words):
+        if _LABEL.search(words[max(0, m.start() - 30) : m.start()]) or _TRAILING_ID.match(words, m.end()):
+            continue
+        out.append(m.span())
+    return out
+
+
+def email_kind(words: str) -> str:
+    """``ASK``, ``THANKS`` or ``OTHER`` for an email's own words (above). A
+    response named with nothing but praise beside it ("Response 3 looks good,
+    thanks") is no ask: it is the model's, never code's."""
+    named = _response_named(words)
+    if named:
+        rest = words
+        for s, e in reversed(named):
+            rest = rest[:s] + " " + rest[e:]
+        if any(not _THANKS_PART.fullmatch(p) for p in _parts(rest)):
+            return ASK
+        return OTHER
+    parts = _parts(words)
+    plain = "?" not in words and not re.search(r"\d", words) and len(words.split()) <= THANKS_WORDS
+    if plain and parts and all(_THANKS_PART.fullmatch(p) for p in parts):
+        return THANKS
+    return OTHER
+
+
+def keep_waiting(
+    db: DraftingLedger,
+    row: dict[str, Any],
+    ref: str,
+    by: str,
+    words: str,
+    keep: Callable[[dict[str, Any], str], str] | None = None,
+) -> str:
+    """Keep words the running job can no longer take as a change waiting for
+    it (``drafting_waiting``): its id, or "" when the change cannot be kept.
+    ``keep(envelope, job_id)`` keeps it and releases it at once when that job
+    has already ended (``drafting_waiting.keep``)."""
+    if row.get("file_to_matter_id") not in (None, "", row["matter_id"]):
+        return ""  # filed to another matter: the row does not hold that matter's number
+    try:
+        env = validate_envelope(
+            {
+                "matter": {"id": row["matter_id"], "number": row["matter_number"]},
+                "file_to": None,
+                "requested_by": by,
+                "request_ref": ref,
+                "request_text": words,
+                "document_class": row["document_class"],
+            }
+        )
+    except EnvelopeError:
+        return ""
+    if keep is not None:
+        return keep(env, str(row["id"]))
+    return drafting_waiting.add(db, env, str(row["id"]))[0]
+
+
+def _left_envelope(row: dict[str, Any], ref: str, by: str, words: str) -> dict[str, Any]:
+    """A change that could not be kept waiting, as SMD's owed item carries it."""
+    return {
+        "matter": {"id": row["matter_id"], "number": row["matter_number"]},
+        "document_class": row["document_class"],
+        "requested_by": by,
+        "request_ref": ref,
+        "request_text": words,
+        "after_job_id": str(row["id"]),
+    }
+
+
 def add_to_request(
     db: DraftingLedger,
     audit: Callable[[str, dict[str, Any], str | None], None],
@@ -181,10 +297,24 @@ def add_to_request(
     wait: float = WAIT_SECONDS,
     now: Callable[[], str],
     owe: Callable[[dict[str, Any], str, str], bool] | None = None,
+    owe_left: Callable[[dict[str, Any]], bool] | None = None,
+    keep: Callable[[dict[str, Any], str], str] | None = None,
 ) -> dict[str, Any]:
     """The result decides what the requester is told. A job that had ended
     ``failed`` answers ``smd_told``: whether ``owe(row, request_ref, state)``
-    recorded the addition as work SMD owes (``smd_owed.owe_addition``)."""
+    recorded the addition as work SMD owes (``smd_owed.owe_addition``). A change
+    the running job can no longer take and that cannot wait for it answers
+    ``smd_told`` from ``owe_left(envelope)``. An addition to a delivered draft
+    answers ``email_kind``: code submits it only for ``ASK``, nothing follows a
+    ``THANKS``, and ``OTHER`` is the model's to submit. Past a running draft's
+    read only an ``ASK`` is kept waiting (code runs it); an ``OTHER`` is owed to
+    SMD by name and answers ``smd_noted``, so nothing is said to the firm and
+    code never makes it; a ``THANKS`` is neither kept nor owed.
+    Words asking for NEW documents (``drafting_new_ask``) that reach a running
+    draft past its read answer ``new_ask``: a request of their own, never a
+    change to that draft. Words whose thread also holds filed documents of the
+    class are never kept waiting: the overlay submits them as their revision
+    (``filed_in_thread``), and one email is never both."""
     job_id = str(request.get("job_id") or "").strip()
     ref = str(request.get("request_ref") or "").strip()
     by = str(request.get("requested_by") or "").strip().lower()
@@ -217,6 +347,8 @@ def add_to_request(
             # The addition cannot reach a failed draft. It is work SMD owes,
             # recorded in this step, and the answer says whether it was.
             extra["smd_told"] = bool(owe is not None and owe(row, ref, "failed"))
+        if state == "delivered":
+            extra["email_kind"] = email_kind(words)
         return out("job_ended", state=state, **extra, **named)
 
     if row["state"] not in IN_FLIGHT:
@@ -226,9 +358,19 @@ def add_to_request(
     answer = ask_runner(db.queue_dir, job_id, key, marker, wait) or {"result": "not_confirmed"}
     result = str(answer.get("result") or "not_confirmed")
     digest = str(answer.get("envelope_digest") or "")
-    note_addition(
-        db, job_id, key=key, digest=digest, at=at, by=by, words=words if result == "compose_started" else None
-    )
+    if result == "compose_started" and not about and drafting_new_ask.asks_new(words, [row]):
+        result = "new_ask"
+    kind = email_kind(words) if result == "compose_started" else ""
+    own = kind in (ASK, OTHER) and not named.get("filed_in_thread")  # else the overlay's submit owns it
+    queued = keep_waiting(db, row, ref, by, words, keep) if own and kind == ASK else ""
+    if kind:
+        named = {**named, "email_kind": kind}  # the overlay's also-submit skips a thank-you
+    if queued:
+        named = {**named, "queued_job_id": queued}
+    elif own:  # an ASK that could not wait (told), or an OTHER (SMD's, nothing said)
+        owed = bool(owe_left is not None and owe_left(_left_envelope(row, ref, by, words)))
+        named = {**named, ("smd_told" if kind == ASK else "smd_noted"): owed}
+    note_addition(db, job_id, key=key, digest=digest, at=at, by=by, words=None)
     audit(
         AUDIT_TYPE,
         {"job_id": job_id, "result": result, "request_ref": ref, "envelope_digest": digest},
@@ -267,5 +409,6 @@ __all__ = [
     "add_to_request",
     "carried_words",
     "filed_job",
+    "keep_waiting",
     "with_carried_words",
 ]
