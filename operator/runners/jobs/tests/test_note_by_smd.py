@@ -320,6 +320,63 @@ def test_a_reply_under_another_key_is_not_this_notes(tmp_path: Path, capsys) -> 
     assert "reply: sent+located" not in capsys.readouterr().out
 
 
+# ---- a hand filing is recorded before its note (cause 16, 2026-12-02) ----------------------------
+HAND_JOB = "01JHANDJOBAAAAAAAAAAAAAAAA"
+
+
+def _stores(tmp_path: Path, *, proven: bool, none_reason: str | None = None) -> tuple[str, str]:
+    req, audit = tmp_path / "requests.db", tmp_path / "audit.db"
+    with sqlite3.connect(req) as c:
+        c.execute("CREATE TABLE requests (vendor_message_id TEXT PRIMARY KEY, received_at REAL, thread_ref TEXT)")
+        c.executemany("INSERT INTO requests VALUES (?, 0, ?)", [("ASKED-1", "conv-1"), (GID, "conv-1")])
+    with sqlite3.connect(audit) as c:
+        c.execute("CREATE TABLE drafting_jobs (id TEXT, request_ref TEXT, state TEXT, reason TEXT, created_at REAL)")
+        c.execute("INSERT INTO drafting_jobs VALUES (?, 'ASKED-1', 'failed', 'stopped_by_smd: by smd', 1)", (HAND_JOB,))
+        c.execute("CREATE TABLE audit_log (action_type TEXT, metadata TEXT)")
+        if proven:
+            c.execute("INSERT INTO audit_log VALUES ('DELIVERY_PROVEN', ?)",
+                      (json.dumps({"lane": "drafting", "job_id": HAND_JOB}),))  # fmt: skip
+        if none_reason:
+            c.execute("INSERT INTO audit_log VALUES ('HAND_FILING_NONE', ?)",
+                      (json.dumps({"lane": "drafting", "job_id": HAND_JOB, "reason": none_reason}),))  # fmt: skip
+    return str(req), str(audit)
+
+
+def test_a_note_in_the_thread_of_an_unrecorded_hand_filing_is_refused(tmp_path: Path) -> None:
+    """FALSIFIER (cause 16): without the check the note goes out, the filing
+    stays unrecorded, and every change he asks next is refused as SMD's
+    (``prior_filed_by_smd``)."""
+    req, audit = _stores(tmp_path, proven=False)
+    client = FakeClient()
+    with pytest.raises(nbs.Refused, match=f"deliver_by_smd {HAND_JOB}"):
+        nbs.run(_args(dry_run=True), client=client, lane=_lane(tmp_path, client), audit_db=audit, request_db=req)
+
+
+def test_a_note_after_the_hand_filing_is_recorded_goes_on(tmp_path: Path) -> None:
+    from jobs import hand_filing_gate
+
+    req, audit = _stores(tmp_path, proven=True)
+    assert hand_filing_gate.unrecorded(req, audit, GID) is None
+    (tmp_path / "other").mkdir()
+    req2, audit2 = _stores(tmp_path / "other", proven=False)
+    assert hand_filing_gate.unrecorded(req2, audit2, "ANOTHER-THREAD") is None
+    assert hand_filing_gate.unrecorded(req2, audit2, GID) == HAND_JOB
+
+
+def test_a_job_marked_no_hand_filing_never_blocks_its_thread(tmp_path: Path) -> None:
+    """FALSIFIER: a stopped job that gets no filing (withdrawn, answered by
+    email, redone by the Operator) refused every note in its thread forever."""
+    from jobs import hand_filing_gate
+
+    req, audit = _stores(tmp_path, proven=False, none_reason="withdrawn")
+    assert hand_filing_gate.unrecorded(req, audit, GID) is None
+    (tmp_path / "unsettled").mkdir()
+    req2, audit2 = _stores(tmp_path / "unsettled", proven=False)
+    client = FakeClient()
+    with pytest.raises(nbs.Refused, match="--no-hand-filing withdrawn"):  # the refusal names the way out
+        nbs.run(_args(dry_run=True), client=client, lane=_lane(tmp_path, client), audit_db=audit2, request_db=req2)
+
+
 def test_the_command_reads_no_secret_and_prints_none(tmp_path: Path, capsys, monkeypatch) -> None:
     """The command holds no wake secret at all; with one in its environment it
     still never appears in its output or in any file it writes."""

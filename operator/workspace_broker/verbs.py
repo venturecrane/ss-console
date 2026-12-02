@@ -167,6 +167,8 @@ VERBS: tuple[Verb, ...] = (
     # CONFIG_WRITE from the root config and skills appliers, which are not the
     # gateway and so had every generic append refused (2026-10-20).
     Verb("config_write_append", _only(ROOT), audit_verbs.config_write_append),
+    # SMD records that a stopped drafting job gets no hand filing, and why (2026-12-02).
+    Verb("hand_filing_none_append", _only(ROOT), audit_verbs.hand_filing_none_append),
     Verb("escalation_event_append", _only(AGENT), _escalation),
     # Case-manager casework ledger (proposals, verdicts, task writes).
     Verb("casework_event_append", _only(AGENT), casework_verbs.append_casework_event),
