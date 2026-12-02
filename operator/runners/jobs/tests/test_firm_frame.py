@@ -725,3 +725,56 @@ def test_a_paper_whose_front_keeps_nothing_is_refused():
     d.save(buf)
     none, answer = ST.made_for("discovery_response", buf.getvalue(), IDENTITY, BLOCKS)
     assert none is None and answer["code"] == "standard_wording_not_kept"
+
+
+# ---- the frame's role words in this draft's roles (2026-12-02: a claimant's papers said "Plaintiff") ----
+
+CLAIMANT_DRAFT = DRAFT.replace("Plaintiff JORDAN SAMPLE", "Claimant JORDAN SAMPLE").replace(
+    "Defendant OTHERCO SAMPLE", "Respondent OTHERCO SAMPLE"
+)
+
+
+def _plaintiffs_frame() -> F.Frame:
+    return F.Frame(
+        "special_interrogatories",
+        {
+            F.FRONT: [("Plaintiff, [[v.responding_name]], responds to Defendant's set.", False)],
+            F.CLOSING: [
+                ("DATED: [[v.date]]", False),
+                ("[[v.signer]]", False),
+                ("Attorneys for Plaintiff", False),
+                ("I, [[v.responding_name]], declare: I am the Plaintiff in this action.", False),
+            ],
+        },
+    )
+
+
+def test_a_claimants_name_reads_without_its_role_word():
+    assert F.name_of("Claimant ALPHA EXAMPLE") == "ALPHA EXAMPLE"
+    values, _end = F.identification(CLAIMANT_DRAFT.splitlines())
+    assert values["responding_name"] == "JORDAN SAMPLE" and values["propounding_name"] == "OTHERCO SAMPLE"
+
+
+def test_a_plaintiffs_frame_on_a_claimants_paper_says_claimant_and_respondent():
+    values = F.draft_values(CLAIMANT_DRAFT, "November 24, 2026", "Attorney 1, Esq.")
+    out, _notes = F.apply(CLAIMANT_DRAFT, _plaintiffs_frame(), values, "special_interrogatories")
+    assert "Attorneys for Claimant" in out and "I am the Claimant in this action" in out
+    assert "Claimant, JORDAN SAMPLE, responds to Respondent's set." in out
+    body = out.split("**SPECIAL INTERROGATORY NO. 1:**")
+    assert "Plaintiff" not in body[0].split("SET NO.")[1] and "Plaintiff" not in body[1]
+
+
+def test_a_plaintiffs_frame_on_a_defendants_paper_trades_the_two_roles():
+    draft = DRAFT.replace("Plaintiff JORDAN SAMPLE", "Defendant JORDAN SAMPLE").replace(
+        "Defendant OTHERCO SAMPLE", "Plaintiff OTHERCO SAMPLE"
+    )
+    values = F.draft_values(draft, "November 24, 2026", "Attorney 1, Esq.")
+    out, _notes = F.apply(draft, _plaintiffs_frame(), values, "special_interrogatories")
+    assert "Defendant, JORDAN SAMPLE, responds to Plaintiff's set." in out
+    assert "Attorneys for Defendant" in out and "I am the Defendant in this action" in out
+
+
+def test_a_frame_whose_roles_are_the_drafts_is_unchanged():
+    frame = _plaintiffs_frame()
+    assert F.swap_roles(frame, F.draft_values(DRAFT, "", "")) is frame
+    assert F.frame_roles(frame) == {"responding": "PLAINTIFF", "propounding": "DEFENDANT"}

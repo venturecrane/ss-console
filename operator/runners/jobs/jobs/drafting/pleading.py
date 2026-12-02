@@ -162,12 +162,25 @@ def title_of(doc: Any) -> str:
     """The paper's title as its caption prints it: the first bold line naming
     a discovery set, in the caption table or alone above it. Never body prose:
     on 2026-11-04 a brief's first paragraph that mentioned a request for
-    admission was printed in its footer as the brief's title."""
+    admission was printed in its footer as the brief's title.
+
+    Never an item's label ("RESPONSE TO FORM INTERROGATORY NO. 2.1:"), the
+    responses' section heading ("RESPONSES TO ...") or an unfilled slot, and,
+    when the paper has a caption table, never a line below it: on 2026-12-02 a
+    caption whose title cell was still a slot put the first item's label in
+    3 of 3 footers."""
     pat = re.compile(r"(?i)interrogatories|requests?\s+for\s+(admission|production)|responses?\s+to")
 
     def titled(p: Any) -> bool:
         runs = [r for r in p.runs if r.text.strip()]
-        return bool(runs) and pat.search(p.text) is not None and all(r.bold for r in runs) and len(p.text) <= 200
+        text = p.text.strip()
+        return (
+            bool(runs)
+            and pat.search(text) is not None
+            and all(r.bold for r in runs)
+            and len(text) <= 200
+            and not NOT_A_TITLE.search(text)
+        )
 
     for t in doc.tables:
         for row in t.rows:
@@ -175,7 +188,23 @@ def title_of(doc: Any) -> str:
                 for p in cell.paragraphs:
                     if titled(p):
                         return " ".join(p.text.split())
-    return next((" ".join(p.text.split()) for p in doc.paragraphs if titled(p)), "")
+    from docx.text.paragraph import Paragraph
+
+    above: list[Any] = []
+    for el in doc.element.body.iterchildren():
+        if el.tag.endswith("}tbl"):
+            break  # a caption table: only a title alone above it is the paper's
+        if el.tag.endswith("}p"):
+            above.append(Paragraph(el, doc))
+    return next((" ".join(p.text.split()) for p in above if titled(p) and not SECTION_HEAD.match(p.text)), "")
+
+
+#: What reads like a title and is not one: an item's label ("SPECIAL
+#: INTERROGATORY NO. 3:", "RESPONSE TO FORM INTERROGATORY NO. 2.1:") or an unfilled slot.
+NOT_A_TITLE = re.compile(r"(?i)\bNO\.?\s*\d+(?:\.\d+)?\s*[:.]?\s*$|\{\{")
+#: The responses' own section heading ("RESPONSES TO SPECIAL INTERROGATORIES"),
+#: never a title outside the caption table (a title there names its party first).
+SECTION_HEAD = re.compile(r"(?i)^[\W_]*RESPONSES?\s+TO\b")
 
 
 def paper_for(fmt: dict[str, Any], cls: str, request_text: str) -> str:
@@ -233,7 +262,12 @@ def retitle_footer(path: Path, fmt: dict[str, Any], cls: str) -> list[str]:
     one the pleading-paper footer writes (``authored_title``, else
     ``title_of``), in the line's own first run, so the firm's footer layout,
     fonts and page number stay. With no title found the stale one is cleared,
-    never kept: a wrong title is worse than none. In place; returns notes."""
+    never kept: a wrong title is worse than none. In place; returns notes.
+
+    A footer with no title line at all, whose page number is followed by an
+    empty line (the firm's base as stocked: its source's title cleared), gets
+    the title on that empty line, in the line's own font (2026-12-02: 5 of 5
+    renders on such a base printed no title)."""
     import docx
 
     doc = docx.Document(str(path))
@@ -244,13 +278,19 @@ def retitle_footer(path: Path, fmt: dict[str, Any], cls: str) -> list[str]:
         for part in parts:
             if part.is_linked_to_previous:
                 continue
+            titled = False
             for p in part.paragraphs:
                 runs = [r for r in p.runs if r.text]
+                if runs and p.text.strip() == title:
+                    titled = True
                 if not runs or not RUNNING_TITLE.search(p.text) or p.text.strip() == title:
                     continue
                 runs[0].text = title
                 for r in runs[1:]:
                     r.text = ""
+                changed += 1
+                titled = True
+            if title and not titled and _title_below_page_number(part.paragraphs, title):
                 changed += 1
     if not changed:
         return []
@@ -261,6 +301,29 @@ def retitle_footer(path: Path, fmt: dict[str, Any], cls: str) -> list[str]:
     part_path.replace(path)
     what = "this draft's title" if title else "nothing (no title found for this draft)"
     return [f"the firm's footer: {changed} running-title line(s) from its example replaced with {what}"]
+
+
+_PAGE_FIELD = re.compile(r"(?i)<w:instrText\b[^>]*>\s*PAGE\b|<w:fldSimple\b[^>]*w:instr=\"\s*PAGE\b")
+
+
+def _title_below_page_number(paras: list[Any], title: str) -> bool:
+    """``title`` written on the empty line just below the footer's page number,
+    in that line's own font (its paragraph mark's); False when there is none."""
+    import copy
+
+    from docx.oxml.ns import qn
+
+    for k, p in enumerate(paras[:-1]):
+        nxt = paras[k + 1]
+        if not _PAGE_FIELD.search(p._p.xml) or nxt.text.strip() or _PAGE_FIELD.search(nxt._p.xml):
+            continue
+        run = nxt.add_run(title)
+        ppr = nxt._p.pPr
+        mark = ppr.find(qn("w:rPr")) if ppr is not None else None
+        if mark is not None:
+            run._r.insert(0, copy.deepcopy(mark))
+        return True
+    return False
 
 
 _ATTACHMENT_TITLE = re.compile(r"(?i)^\s*(proof of service|declaration for additional discovery)\b")

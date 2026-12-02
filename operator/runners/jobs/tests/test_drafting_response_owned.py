@@ -274,3 +274,70 @@ def test_the_audit_reads_the_responses_not_the_firms_head_and_a_bad_phrase_in_a_
     assert "SBN 287654" not in sent and "RESPONSES TO RESPONDENT" not in sent  # the head is not
     assert "context, not under audit" in sent  # the served request rides along as context
     assert [h for h, _ in d.sections(dr._audited(dr._read("draft-v1.md")))] == ["RESPONSES"]
+
+
+# ---- a served set's parties made whole (2026-12-02: a bare name, and a set with no party) ----
+
+COURT_CAP = {"fields": {"plaintiffs": [{"value": "ALPHA EXAMPLE"}], "defendants": [{"value": "BETA EXAMPLE INC."}]},
+             "parties": [{"side": "client", "name": "Alpha Example"}, {"side": "other", "name": "Beta Example Inc."}]}  # fmt: skip
+
+
+def _bare(responding: str = "ALPHA EXAMPLE", propounding: str = "BETA EXAMPLE INC.", text: str = SERVED_TEXT):
+    import dataclasses
+
+    return dataclasses.replace(_served(text=text), responding_party=responding, propounding_party=propounding)
+
+
+def test_a_bare_served_name_takes_the_role_of_the_caption_side_that_prints_it_and_the_title_is_set():
+    whole = response_title.with_parties(_bare(), COURT_CAP, {})
+    assert (whole.responding_party, whole.propounding_party) == (
+        "Plaintiff ALPHA EXAMPLE",
+        "Defendant BETA EXAMPLE INC.",
+    )
+    form = response_title.title_form(SKELETON)
+    assert form is not None and response_title.title(form, _bare()) is None
+    assert (
+        response_title.title(form, whole)
+        == "PLAINTIFF'S RESPONSES TO DEFENDANT'S SECOND SET OF REQUESTS FOR PRODUCTION"
+    )
+
+
+def test_an_arbitrations_bare_names_are_claimant_and_respondent():
+    cap = {**COURT_CAP, "fields": {**COURT_CAP["fields"], "court_name": {"value": "Example Arbitration Forum"}}}
+    whole = response_title.with_parties(_bare(), cap, {})
+    assert (whole.responding_party, whole.propounding_party) == (
+        "Claimant ALPHA EXAMPLE",
+        "Respondent BETA EXAMPLE INC.",
+    )
+
+
+def test_a_set_with_no_parties_takes_them_from_its_own_identification_block_then_the_caption():
+    text = "PROPOUNDING PARTY: Respondent BETA EXAMPLE INC.\nRESPONDING PARTY: Claimant ALPHA EXAMPLE\n\n" + SERVED_TEXT
+    whole = response_title.with_parties(_bare("", "", text), None, None)
+    assert (whole.responding_party, whole.propounding_party) == (
+        "Claimant ALPHA EXAMPLE",
+        "Respondent BETA EXAMPLE INC.",
+    )
+    whole = response_title.with_parties(_bare("", ""), COURT_CAP, {})
+    assert (whole.responding_party, whole.propounding_party) == (
+        "Plaintiff ALPHA EXAMPLE",
+        "Defendant BETA EXAMPLE INC.",
+    )
+
+
+def test_a_set_whose_parties_nothing_names_stops_before_anything_is_paid(tmp_path):
+    import pytest
+    from jobs.drafting.outcome import DraftingFailed
+
+    class _Run:
+        data = tmp_path
+
+    with pytest.raises(DraftingFailed, match=r"^served_invalid: .*names no responding party and no propounding party"):
+        response_owned.parties_of(_Run(), _bare("", ""))
+    (tmp_path / "caption.json").write_text(json.dumps(COURT_CAP), encoding="utf-8")
+    assert response_owned.parties_of(_Run(), _bare("", "")).responding_party == "Plaintiff ALPHA EXAMPLE"
+
+
+def test_a_served_set_with_whole_party_lines_is_kept_as_it_is():
+    s = _served()
+    assert response_title.with_parties(s, COURT_CAP, {}) is s

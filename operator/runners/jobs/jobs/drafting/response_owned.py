@@ -270,6 +270,32 @@ def served_of(run: Any, unit: Any) -> Any:
     return served_mod.frozen(run.data, run.job.job_dir, lane_hook.by_operator(run.firm.data))[p["served"]]
 
 
+def _json(data: Any, name: str) -> dict[str, Any]:
+    p = Path(data) / name
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    except ValueError:
+        doc = {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def parties_of(run: Any, s: Any) -> Any:
+    """The served set with both party lines whole (``response_title.with_parties``,
+    from its own identification block and ``caption.json``); a side still empty
+    stops the unit before anything is paid: code writes the identification block,
+    the title and the caption from these lines, and never leaves the model's."""
+    from .outcome import DraftingFailed
+
+    whole = response_title.with_parties(s, _json(run.data, "caption.json"), _json(run.data, "facts.json"))
+    gone = [k.replace("_", " ") for k in ("responding_party", "propounding_party") if not getattr(whole, k)]
+    if gone:
+        raise DraftingFailed(
+            f"served_invalid: {s.label} names no {' and no '.join(gone)}, and neither its own identification "
+            "block nor the caption names one; SMD names the party in served.json"
+        )
+    return whole
+
+
 def for_unit(run: Any, unit: Any) -> Owned | None:
     """A discovery response unit's regions, or None for anything else."""
     if run.cls != "discovery_response" or not unit.key:
@@ -277,6 +303,7 @@ def for_unit(run: Any, unit: Any) -> Owned | None:
     s = served_of(run, unit)
     if s is None or s.set_type not in _RESPONSE_LABELS or s.set_type not in response_title.KINDS:
         return None
+    s = parties_of(run, s)
     from . import library_pick
 
     frame = firm_frame.read(library_pick.pick_base(run).styles)

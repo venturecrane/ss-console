@@ -99,9 +99,30 @@ SERVICE = re.compile(
     re.I,
 )
 _ROLE = re.compile(
-    r"(?i)^(?:\s*(?:plaintiffs?|defendants?|cross[- ](?:complainants?|defendants?)|petitioners?|respondents?)"
+    r"(?i)^(?:\s*(?:plaintiffs?|defendants?|cross[- ](?:complainants?|defendants?)|petitioners?|respondents?|claimants?)"
     r"\s*(?:and|,)?\s*)+"
 )
+#: A party's role word in the frame's fixed text, singular or plural, any case.
+_R = r"\b(cross[- ](?:complainant|defendant)|plaintiff|defendant|claimant|respondent|petitioner)(s)?\b"
+ROLE_WORD = re.compile("(?i)" + _R)
+#: Each role's other side, for a side the frame does not name by its role.
+OPPOSITE = {
+    "PLAINTIFF": "DEFENDANT",
+    "DEFENDANT": "PLAINTIFF",
+    "CLAIMANT": "RESPONDENT",
+    "RESPONDENT": "CLAIMANT",
+    "PETITIONER": "RESPONDENT",
+    "CROSS-COMPLAINANT": "CROSS-DEFENDANT",
+    "CROSS-DEFENDANT": "CROSS-COMPLAINANT",
+}
+#: Where a frame names a side by its role: next to the side's marked name, after
+#: "Attorneys for", in the declarant's "I am the <role>", after "propounded by".
+_SIDE_AT = {
+    "responding": re.compile(
+        rf"(?i){_R},?\s*\[\[v\.responding_name\]\]|\bAttorneys\s+for\s+{_R}|\bI\s+am\s+(?:the|a|an)\s+{_R}"
+    ),
+    "propounding": re.compile(rf"(?i){_R},?\s*\[\[v\.propounding_name\]\]|\bpropounded\s+by\s+{_R}"),
+}
 
 
 def name_of(value: str) -> str:
@@ -170,6 +191,70 @@ class Frame:
 
     def marks(self, region: str) -> set[str]:
         return {m for text, _h in self.blocks[region] for m in VALUE.findall(text)}
+
+
+def _role_of(word: str) -> str:
+    """One role, upper case: "Plaintiffs" -> "PLAINTIFF", "cross defendant" -> "CROSS-DEFENDANT"."""
+    w = " ".join(word.upper().replace("-", " ").split()).replace("CROSS ", "CROSS-")
+    return w[:-1] if w.endswith("S") else w
+
+
+def _cased(like: str, role: str, plural: bool) -> str:
+    """``role`` in the case the frame printed its own role word (``like``)."""
+    out = role + ("S" if plural else "")
+    if like.isupper():
+        return out
+    if like[:1].isupper():
+        return "-".join(p.capitalize() for p in out.split("-"))
+    return out.lower()
+
+
+def frame_roles(frame: Frame) -> dict[str, str]:
+    """The role the frame's source paper gave each side ({"responding":
+    "PLAINTIFF"}), read where the frame names a side by its role; a side it
+    never names so is the named side's opposite."""
+    text = "\n".join(t for region in frame.blocks.values() for t, _h in region)
+    out: dict[str, str] = {}
+    for side, at in _SIDE_AT.items():
+        m = at.search(text)
+        word = next((g for g in (m.groups() if m else ()) if g and ROLE_WORD.fullmatch(g)), "")
+        if word:
+            out[side] = _role_of(word)
+    for side, other in (("responding", "propounding"), ("propounding", "responding")):
+        if side not in out and out.get(other) in OPPOSITE:
+            out[side] = OPPOSITE[out[other]]
+    return out
+
+
+def swap_roles(frame: Frame, values: dict[str, str]) -> Frame:
+    """The frame with its source paper's role words in this draft's roles.
+
+    WHY (2026-12-02, 2 of 2 arbitration papers): a frame made from a plaintiff's
+    filed paper keeps "Plaintiff" as a fixed word ("Attorneys for Plaintiff",
+    "I am the Plaintiff in this action"), so a claimant's papers said
+    "Attorneys for Plaintiff". The draft's roles are its identification block's
+    (``role`` of each party line, as served). Only the two roles the frame's own
+    paper gave its sides are swapped, both at once, so a plaintiff's frame on a
+    defendant's paper trades the two words. Done here, when the frame is laid,
+    so a frame already stocked on a seat needs no new library file."""
+    from .response_title import role
+
+    have = frame_roles(frame)
+    want = {s: _role_of(role(values.get(f"{s}_party", ""))) if role(values.get(f"{s}_party", "")) else ""
+            for s in ("responding", "propounding")}  # fmt: skip
+    for side, other in (("responding", "propounding"), ("propounding", "responding")):
+        if not want[side] and want[other] in OPPOSITE:
+            want[side] = OPPOSITE[want[other]]
+    swap = {have[s]: want[s] for s in have if want[s] and want[s] != have[s]}
+    if not swap:
+        return frame
+
+    def one(m: re.Match[str]) -> str:
+        new = swap.get(_role_of(m.group(1)))
+        return _cased(m.group(1), new, bool(m.group(2))) if new else m.group(0)
+
+    blocks = {r: [(t if t == HOLE else ROLE_WORD.sub(one, t), h) for t, h in b] for r, b in frame.blocks.items()}
+    return Frame(frame.set_type, blocks)
 
 
 def _body_texts(blob: bytes) -> list[str]:
@@ -284,6 +369,7 @@ def apply(doc: str, frame: Frame, values: dict[str, str], variant: str | None = 
     notes: list[str] = []
     if frame.set_type and kind and kind != frame.set_type:
         notes.append(f"the firm's standard wording is from its {frame.set_type} paper, worded for this {kind} set")
+    frame = swap_roles(frame, values)
     out = list(lines)
     named = {FRONT: FRONT_NAME, CLOSING: CLOSING_NAME}
     for region, (a, b) in ((CLOSING, where.closing), (FRONT, where.front)):  # the later block first: indices hold

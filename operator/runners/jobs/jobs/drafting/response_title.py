@@ -99,6 +99,62 @@ def role(party: str) -> str:
     return " ".join(m.group(1).upper().replace("-", " ").split()).replace("CROSS ", "CROSS-") if m else ""
 
 
+#: A caption side's role word in a court, and in an arbitration.
+_SIDE_ROLE = {"plaintiffs": ("Plaintiff", "Claimant"), "defendants": ("Defendant", "Respondent")}
+_OTHER_SIDE = {"plaintiffs": "defendants", "defendants": "plaintiffs"}
+
+
+def _caption_names(cap: dict[str, Any], side: str) -> list[str]:
+    fields = (cap or {}).get("fields") or {}
+    return [" ".join(str(v.get("value") or "").split()) for v in fields.get(side) or [] if isinstance(v, dict)]
+
+
+def _side_of(name: str, cap: dict[str, Any], facts: dict[str, Any], ours: bool) -> str:
+    """The caption side ("plaintiffs" or "defendants") that prints ``name``;
+    failing that, our client's side (``ours``) or the other one; "" when the
+    caption says neither."""
+    from . import parties
+
+    bare = firm_frame.name_of(name)
+    hit = [s for s in _SIDE_ROLE if bare and any(parties.same(bare, n) for n in _caption_names(cap, s))]
+    if len(hit) == 1:
+        return hit[0]
+    ours_side = parties.client_side(cap or {}, facts or {})
+    return ours_side if ours else _OTHER_SIDE.get(ours_side, "")
+
+
+def with_parties(served: Any, cap: dict[str, Any] | None, facts: dict[str, Any] | None) -> Any:
+    """``served`` with each party line whole: a party the served set left empty
+    taken from its own identification block, else the caption's one party on
+    that side; a bare name given the role of the caption side that prints it.
+
+    WHY (2026-12-02): a served read that gave a bare name ("JANE DOE") left
+    ``title`` no role to fill (2 of 2 form jobs), and a set with no party wrote
+    no identification row, title or caption by code, so the model's text stood.
+    A side still empty after this stops the unit (``response_owned.for_unit``)."""
+    import dataclasses
+
+    from . import parties
+
+    cap, facts = cap or {}, facts or {}
+    own, _end = firm_frame.identification(str(served.request_text or "").splitlines())
+    arbitration = bool(re.search(r"(?i)arbitrat", _value(cap.get("fields") or {}, "court_name")))
+    ours = parties.client_side(cap, facts)
+    out: dict[str, str] = {}
+    for key, is_ours in (("responding_party", True), ("propounding_party", False)):
+        value = " ".join(str(getattr(served, key) or "").split()) or own.get(key, "")
+        side = ours if is_ours else _OTHER_SIDE.get(ours, "")
+        if not value and side and len(_caption_names(cap, side)) == 1:
+            value = _caption_names(cap, side)[0]
+        if value and not role(value):
+            at = _side_of(value, cap, facts, is_ours)
+            value = f"{_SIDE_ROLE[at][int(arbitration)]} {value}" if at else value
+        out[key] = value
+    if all(out[k] == getattr(served, k) for k in out):
+        return served
+    return dataclasses.replace(served, **out)
+
+
 def _possessive(word: str) -> str:
     return word + ("'" if word.endswith("S") else "'S")
 
