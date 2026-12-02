@@ -31,6 +31,7 @@ def _firm_told(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(served_holds, "TELL_FIRM", True)
 
+
 PARTY_LINES = f"PROPOUNDING PARTY: Defendant {DEF}\nRESPONDING PARTY: Plaintiff GAMMA EXAMPLE\nSET NO.: ONE\n"
 SERVED_TITLE = "Defendant Delta Example Corporation's Request for Production of Documents, Set One\n"
 DRAFT = "Responses to Delta RFP Set One DRAFT 2026-09-23 by A&P Operator Agent.docx"

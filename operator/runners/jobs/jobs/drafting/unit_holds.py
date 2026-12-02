@@ -73,7 +73,8 @@ def _page(run: Any, unit: Any, reason: str) -> None:
     row = {
         "job_id": str(run.job.job_id),
         "set": unit.label,
-        "kinds": [*(m.group(2).replace(" ", "").split(",") if m else []), "held for SMD"],
+        # Each finding kind's name, however the reason words its places ("DRIFTS at No. 2").
+        "kinds": [*(dict.fromkeys(re.findall(r"\b[A-Z][A-Z_]{2,}\b", m.group(2))) if m else []), "held for SMD"],
         "count": int(m.group(1)) if m else 1,
         "why": _WHY,
     }

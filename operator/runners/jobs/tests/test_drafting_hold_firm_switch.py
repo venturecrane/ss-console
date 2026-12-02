@@ -29,7 +29,9 @@ def _job(tmp_path: Path) -> tuple[Path, list[dict]]:
     run(data, jd, Fake({"SPECIAL": values("special_interrogatories", 5), **RFP_READ}))
     got = served.read(jd, [CLIENT])
     plan = served.plan_units(got)
-    names = {p["key"]: "Responses to Requests for Production.docx" for p in plan if got[p["served"]].label != HELD_LABEL}
+    names = {
+        p["key"]: "Responses to Requests for Production.docx" for p in plan if got[p["served"]].label != HELD_LABEL
+    }
     return jd, served.outcomes(got, plan, names)
 
 

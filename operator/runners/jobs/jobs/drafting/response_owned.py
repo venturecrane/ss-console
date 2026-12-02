@@ -146,10 +146,13 @@ class Owned:
 
     def put_requests(self, lines: list[str], given: dict[int, str], near: bool = False) -> tuple[list[str], list[int]]:
         """Each restated request's text set to ``given[number]``; the numbers changed.
-        ``near``: only a restatement that drifted a little (:func:`_near`). One that
-        reads like no served request is left as drafted, so the audit flags it and
-        the set holds (2026-12-02: a response under a different question must
-        never be filed under the served one)."""
+        ``near``: only a restatement whose words ARE the served words, differing in
+        case, spacing or punctuation alone (:func:`_near`, the quality check's own
+        rule, ``repair_code.restore``). A word added, dropped or changed is left as
+        drafted, so the audit flags it and the set holds: the response under it
+        answered what was restated (2026-12-02 review: "Admit that you were NOT
+        wearing a seatbelt" restated without NOT and answered "Admit"; set back,
+        the filed paper admits the opposite)."""
         changed: list[int] = []
         for i, j, n, inline in reversed(self.restated(lines)):
             want = given.get(n)
@@ -198,9 +201,6 @@ class Owned:
         return out + ("\n" + sep + notes if sep else ""), rec
 
 
-NEAR = 0.6  # the share of a served request's words a drifted restatement must keep
-
-
 def _text(lines: list[str], i: int, j: int, inline: str) -> str:
     return " ".join(" ".join([inline, *lines[i + 1 : j]]).split())
 
@@ -209,10 +209,14 @@ def _same(have: str, want: str | None) -> bool:
     return want is not None and have.strip("*_ ") == " ".join(want.split())
 
 
+def _words(s: str) -> str:
+    """Words only: case, punctuation and spacing gone (``repair_code._norm``)."""
+    return " ".join(re.findall(r"[a-z0-9]+", s.lower()))
+
+
 def _near(have: str, want: str) -> bool:
-    """A restatement that keeps most of the served request's words: a drift code sets back."""
-    words = set(re.findall(r"[a-z0-9]+", want.lower()))
-    return bool(words) and len(words & set(re.findall(r"[a-z0-9]+", have.lower()))) >= NEAR * len(words)
+    """The same words in the same order: only case, spacing or punctuation differ."""
+    return bool(_words(want)) and _words(have) == _words(want)
 
 
 def _ids(lines: list[str], cut: int, served: Any) -> list[str]:
