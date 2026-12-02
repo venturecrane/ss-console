@@ -31,10 +31,17 @@ _DATE = rf"(?:(?:{_MONTHS})\.?\s+\d{{1,2}},?\s+\d{{4}}|\d{{1,2}}/\d{{1,2}}/\d{{2
 _PROOF = re.compile(r"(?m)^[ \t|]*PROOF\s+OF\s+(?:ELECTRONIC\s+)?SERVICE\b")
 #: "Dated: March 3, 2026" or "served on 3/3/2026", with a date.
 _DATED = re.compile(rf"(?i)\b(?:dated|served)\b[^\n]{{0,40}}?{_DATE}")
-#: A "By:" signature line and what is written on it ("By: /s/ Jane Example", "By: ____").
-_BY_LINE = re.compile(r"(?im)^[ \t|]*By:(?P<rest>[^\n]*)\n?(?P<next>(?:[ \t|]*\n)?[^\n]*)")
-#: A typed name on its own line: two to four capitalized words, ", Esq." allowed.
-_NAME_LINE = re.compile(r"(?m)^[ \t|]*[A-Z][A-Za-z.'’-]+(?:,?[ \t]+[A-Z][A-Za-z.'’-]*){1,4}[ \t]*$")
+#: A "By:" signature line; the group is what is written on it ("/s/ Jane Example", "____").
+_BY = re.compile(r"(?i)^[ \t|]*By:(?P<rest>.*)$")
+#: "Attorneys for Plaintiff": the line that closes a signature block.
+_ATTORNEYS = re.compile(r"(?i)\bAttorneys?\s+for\b")
+#: A typed name on its line: two to five capitalized words, ", Esq." allowed, then
+#: perhaps the signature blank or a Word table cell beside it ("Maria Lopez ____",
+#: "| Maria Lopez | ____ |"). A firm, a caption or a template label is not a name.
+_NAME_LINE = re.compile(
+    r"(?m)^[ \t|]*(?!.*\b(?i:LLP|LLC|APC|LAW|GROUP|FIRM|OFFICES?|STATE|COUNTY|PROOF|SERVICE|PRINT|TYPE|NAME"
+    r"|SIGNATURE|DECLARANT)\b)[A-Z][A-Za-z.'’-]+(?:,?[ \t]+[A-Z][A-Za-z.'’-]*){1,4}[ \t]*(?:[_|][ \t_|]*)?$"
+)
 _METHOD = (
     r"BY\s+(?:U\.?S\.?\s+)?(?:FIRST[\s-]+CLASS\s+)?"
     r"(?:MAIL|FAX|FACSIMILE|PERSONAL\s+(?:SERVICE|DELIVERY)|OVERNIGHT|FEDERAL\s+EXPRESS|E[\s-]?MAIL|ELECTRONIC)"
@@ -43,7 +50,7 @@ _METHOD = (
 #: "☒ BY FAX", or the method in capitals first on its line, no blank leader ("BY MAIL.").
 #: A "____ BY MAIL.", "[ ] BY MAIL" or "☐ BY MAIL" line is a template's unchosen option.
 _MARKED = re.compile(
-    rf"(?m)^[ \t|]*(?:\[\s*[Xx✓✔]\s*\]|\(\s*[Xx✓✔]\s*\)|[Xx✓✔☒☑])[ \t._:-]*(?i:{_METHOD})|^[ \t|]*{_METHOD}"
+    rf"(?m)^[ \t|]*(?:\[\s*[Xx✓✔]\s*\]|\(\s*[Xx✓✔]\s*\)|[Xx✓✔☒☑])[ \t._:(-]*(?i:{_METHOD})|^[ \t|]*{_METHOD}"
 )
 #: "Served by email on October 30, 2026": a statement that service was made.
 _SERVED_BY = re.compile(
@@ -52,8 +59,10 @@ _SERVED_BY = re.compile(
 )
 #: "/s/ Jane Example": an electronic signature with a name after it, never "/s/ ____".
 _S_SIGNED = re.compile(r"/s/[ \t]*[A-Za-z]")
-#: "Executed on November 17, 2026": a real date, never a blank.
-_EXECUTED = re.compile(rf"(?i)\bExecuted\s+on\s+{_DATE}")
+#: "Executed on November 17, 2026" or "Executed this 17th day of November, 2026": a real date, never a blank.
+_EXECUTED = re.compile(
+    rf"(?i)\bExecuted\s+(?:on\s+{_DATE}|(?:this|on\s+the)\s+\d{{1,2}}(?:st|nd|rd|th)?\s+day\s+of\s+(?:{_MONTHS}),?\s+\d{{4}})"
+)
 #: A file NAMED as SMD's or the Operator's: "DRAFT ..." first, "for attorney review"
 #: (``ours_written``: never wider than this, 2026-11-24 review).
 _DRAFT_START = re.compile(r"(?i)^\s*DRAFT\b|for\s+attorney\s+review")
@@ -95,8 +104,11 @@ def executed_proof(text: str) -> bool:
     blank and no signature, and counting them dropped two owed sets). Executed
     means, after the heading: a method line marked ("[X] BY ELECTRONIC MAIL",
     "X BY MAIL", "BY MAIL." with no blank leader), a "served by <method> on
-    <date>" statement, an "/s/" signature, or "Executed on <date>" with a typed
-    declarant name after it."""
+    <date>" statement, an "/s/" signature, or "Executed on <date>" (or "Executed
+    this <n> day of <month>, <year>") with a typed declarant name after it, a name
+    that may sit beside its signature blank or in a table cell. A real proof has
+    signature lines too, so execution is read from what is filled in, never from
+    the absence of blanks."""
     for m in _PROOF.finditer(text or ""):
         tail = text[m.end() :]
         if _MARKED.search(tail) or _SERVED_BY.search(tail) or _S_SIGNED.search(tail):
@@ -122,17 +134,29 @@ def was_served(name: str, text: str) -> bool:
 
 
 def signed_after(text: str, pos: int) -> bool:
-    """A real signature after ``pos``: "/s/ <name>", or a "By:" line with a name
-    typed on it or on the line under it. A "By: ____" line with nothing else is
-    the template's blank signature (D8, 2026-11-26: a firm's own draft read
+    """A real signature after ``pos``: "/s/ <name>", a "By:" line with a name typed
+    on it or on one of the three lines under it, or a typed name just above an
+    "Attorneys for" line (a wet-signed scan). A "By: ____" line with no name near
+    it is the template's blank signature (D8, 2026-11-26: a firm's own draft read
     "Dated: November 17, 2026 / <FIRM> LLP / By: ______" and counted as served)."""
     if _S_SIGNED.search(text, pos):
         return True
-    for m in _BY_LINE.finditer(text, pos):
-        if re.search(r"[A-Za-z]", m.group("rest").replace("/s/", "")) or _NAME_LINE.match(
-            m.group("next").split("\n")[-1]
-        ):
-            return True
+    lines = text[pos:].split("\n")
+    for i, line in enumerate(lines):
+        if by := _BY.match(line):
+            if re.search(r"[A-Za-z]", by.group("rest").replace("/s/", "")):
+                return True
+            for below in lines[i + 1 : i + 4]:
+                if _ATTORNEYS.search(below):
+                    break
+                if _NAME_LINE.match(below):
+                    return True
+        elif _ATTORNEYS.search(line):
+            for above in reversed(lines[max(0, i - 3) : i]):
+                if _BY.match(above):
+                    break
+                if _NAME_LINE.match(above):
+                    return True
     return False
 
 

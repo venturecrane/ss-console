@@ -125,3 +125,45 @@ def test_the_same_draft_with_its_proof_executed_answers_the_set(tmp_path):
     data, jd = matter(tmp_path, docs)
     run(data, jd, Fake(THREE))
     assert [s.set_type for s in served.read(jd, [CLIENT])] == ["requests_for_production", "form_interrogatories"]
+
+
+# Review of the D8 fix (2026-12-01): real, executed proofs and signature blocks,
+# each read as served before the fix, must still read as served. Execution is read
+# from a filled date and a typed name or a marked method, not from the absence of
+# blanks, since a real proof has signature lines too.
+REAL_PROOFS = {
+    "x_method_and_name_beside_the_line": "X (BY ELECTRONIC SERVICE) I caused it to be sent.\n"
+    "Executed on November 3, 2026, at Example City, California.\nMaria Lopez ____________________\n",
+    "executed_this_day_of": "Executed this 3rd day of November, 2026, at Example City, California.\n"
+    "______________________\nMaria Lopez\n",
+    "name_in_a_table_row": "Executed on November 3, 2026, at Example City, California.\n"
+    "| Maria Lopez | ____________________ |\n",
+}
+SIGNED = "RESPONSE TO SPECIAL INTERROGATORY NO. 1: Gamma Example.\nDated: November 3, 2026\n"
+REAL_BLOCKS = {
+    "dated_name_attorneys_no_by": "____________________\nJane Example\nAttorneys for Defendant\n",
+    "by_blank_name_two_lines_below": "KAPPA EXAMPLE LLP\nBy: ____________________\n(signature)\nJane Example\n",
+    "wet_signed_name_then_attorneys_for": "KAPPA EXAMPLE LLP\n\nJane Example, Esq.\nAttorneys for Plaintiff\n",
+}
+
+
+@pytest.mark.parametrize("key", list(REAL_PROOFS))
+def test_a_real_executed_proof_is_service(key):
+    text = BODY + HEADING + REAL_PROOFS[key]
+    assert served_papers.executed_proof(text)
+    assert served_papers.was_served("Resp SROGs.docx", text)
+
+
+@pytest.mark.parametrize("key", list(REAL_BLOCKS))
+def test_a_real_dated_signature_block_is_service(key):
+    assert served_papers.was_served("Resp SROGs.docx", SIGNED + REAL_BLOCKS[key])
+
+
+def test_the_blank_template_still_is_not_service_beside_the_real_ones():
+    assert not served_papers.was_served("Resp SROGs.docx", BODY + proof())
+    blank = "Executed on ____________, at ____________, California.\n____________________\n"
+    labels = "Print Name ____________________\n(Type or Print Name) (Signature)\n"
+    assert not served_papers.executed_proof(BODY + HEADING + blank + labels)
+    assert not served_papers.was_served(
+        "Resp SROGs.docx", SIGNED + "KAPPA EXAMPLE LAW\n____\nAttorneys for Defendant\n"
+    )
