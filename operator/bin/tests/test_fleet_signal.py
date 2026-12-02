@@ -94,15 +94,21 @@ def test_the_workflow_shell_forwards_cancellation_to_fleet(tmp_path: Path) -> No
         "#!/usr/bin/env bash\n"
         f"trap 'echo 1 > {tmp_path}/got-term; exit 143' TERM\n"
         f"echo 1 > {tmp_path}/ready\n"
-        "while :; do sleep 0.1; done\n"
+        "for _ in $(seq 600); do sleep 0.1; done\n"  # bounded: a failed run must not leave it looping for weeks
     )
     fake.chmod(0o755)
     step = tmp_path / "step.sh"
     step.write_text("set -euo pipefail\n" + _run_fleet_function() + "set +e\nrun_fleet release latest --tick\nrc=$?\n"
                     f"echo \"$rc\" > {tmp_path}/rc\n")  # fmt: skip
     proc = subprocess.Popen(["bash", str(step)], cwd=tmp_path, start_new_session=True)  # noqa: S603 - the workflow function in a tmp_path script
-    _wait_for(tmp_path / "ready")
-    os.kill(proc.pid, signal.SIGINT)  # what the runner sends first, to the step's shell only
-    proc.wait(timeout=10)
+    try:
+        _wait_for(tmp_path / "ready")
+        os.kill(proc.pid, signal.SIGINT)  # what the runner sends first, to the step's shell only
+        proc.wait(timeout=10)
+    finally:
+        try:  # the step and the fake fleet share one session; leave nothing running if the test fails
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
     assert (tmp_path / "got-term").exists()
     assert (tmp_path / "rc").read_text().strip() == "143"
