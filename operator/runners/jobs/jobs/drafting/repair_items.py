@@ -21,6 +21,7 @@ the preamble) is repaired whole, as before.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any, Mapping
 
 from ..demand import draft as d
@@ -33,6 +34,10 @@ if TYPE_CHECKING:
 NOTES = "=== ATTORNEY NOTES ==="
 #: The verdict that asks for a request the response does not carry.
 MISSING = "MISSING_ITEM"
+#: The served text this module hands the model (one folded line), echoed back: never document text.
+_GIVEN = re.compile(
+    r"\n*\((?:The served request No\. \d+ reads, word for word:|MISSING from this document[^)\n]*)\)\n[^\n]*"
+)
 
 
 def _flat(s: str) -> str:
@@ -88,6 +93,10 @@ def prompt(
         for n, lines in by[head].items():
             if n in items:
                 text = items[n]
+                # A restatement with a word off: the model gets the served words to
+                # restate, and the response under it to check against them.
+                if n in served and any(compose.row_verdict(ln) == "NOT_VERBATIM" for ln in lines):
+                    text += f"\n\n(The served request No. {n} reads, word for word:)\n{served[n]}"
             elif n in served:
                 text = f"(MISSING from this document. The served request No. {n} reads:)\n{served[n]}"
             else:
@@ -107,7 +116,7 @@ def prompt(
 def returned(reply: str) -> dict[int, str]:
     """The requests a reply returned, by number; the drafter's notes and any
     heading cut off."""
-    text = reply.split(NOTES, 1)[0]
+    text = _GIVEN.sub("", reply.split(NOTES, 1)[0])
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
     return {n: t.strip() for n, t in compose.split_items(text)[1].items() if t.strip()}
 

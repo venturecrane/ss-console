@@ -4,10 +4,11 @@ Eleven real discovery requests (10-08 to 12-01) ended with a draft that
 failed its own audit after its repairs, so a person drafted by hand. Three
 changes, each with a falsifier here:
 
-1. Code repairs a response's restatements and response numbers, and settles
-   the audit rows it can answer exactly (``repair_code``): a restatement a few
-   words off the served request is set back to it, a NOT_VERBATIM or
-   MISSING_ITEM row code finds untrue is settled. Before, both went to the
+1. Code repairs a response's restatements, and settles
+   the audit rows it can answer exactly (``repair_code``): a restatement off
+   the served request only in case, spacing or punctuation is set back to it
+   (never one with a word changed), a NOT_VERBATIM or MISSING_ITEM row code
+   finds untrue is settled (a heading with nothing under it is no response). Before, both went to the
    model and, unrepaired, held the job.
 2. A model repair is handed only the requests its findings sit on and can
    change only those (``repair_items``). Before, a set's whole section went
@@ -52,11 +53,11 @@ def _doc(restated: dict[int, str], headings: dict[int, int] | None = None) -> st
 # ---- 1. code repairs and settles ---------------------------------------------------------------
 
 
-def test_a_restatement_a_few_words_off_is_set_back_to_the_served_text_keeping_its_lines():
+def test_a_restatement_off_only_in_case_spacing_or_punctuation_is_set_back_keeping_its_lines():
     doc = _doc(
         {
-            1: "State the date of INCIDENT.",
-            2: "IDENTIFY each witness to the INCIDENT, including:\n(a) name;  (b) adress.",
+            1: "State the date of the incident",
+            2: "IDENTIFY each witness to the INCIDENT, including:\n(a) name;  (b) address",
             3: "Describe each injury YOU claim.",
         }
     )
@@ -67,18 +68,42 @@ def test_a_restatement_a_few_words_off_is_set_back_to_the_served_text_keeping_it
     assert repair_code.restore(out, SERVED) == (out, [])  # idempotent
 
 
-def test_a_restatement_that_reads_like_another_request_or_none_is_never_rewritten():
-    """FALSIFIER: set back whatever restatement differs, and a response that
-    answers request 3 under No. 1 goes out restating request 1."""
-    doc = _doc({1: "Describe each injury YOU claim.", 2: "Something else entirely.", 3: SERVED["requests"][3]})
-    assert repair_code.restore(doc, SERVED) == (doc, [])
+def test_a_restatement_with_a_word_added_dropped_or_changed_is_never_rewritten():
+    """2026-12-02 review: the served request says NOT; the draft dropped it
+    and admits. Set back, the document would admit the opposite. FALSIFIER: a
+    similarity threshold, which set this one back."""
+    served = {
+        "set_type": "requests_for_admission",
+        "count": 1,
+        "requests": {1: "Admit that YOU were NOT wearing a seatbelt."},
+    }
+    doc = "# RESPONSES\n\nREQUEST FOR ADMISSION NO. 1:\nAdmit that YOU were wearing a seatbelt.\n\nRESPONSE TO REQUEST FOR ADMISSION NO. 1:\nAdmit.\n"
+    assert repair_code.restore(doc, served) == (doc, [])
+    doc2 = _doc({1: "Describe each injury YOU claim.", 2: "Something else entirely.", 3: SERVED["requests"][3]})
+    assert repair_code.restore(doc2, SERVED) == (doc2, [])
 
 
-def test_a_response_heading_takes_the_number_of_the_request_restated_above_it():
+def test_a_response_heading_numbered_for_another_request_is_never_renumbered_and_is_a_gap():
+    """2026-12-02 review: the answer under "NO. 3" may be request 3's. FALSIFIER:
+    renumber it to the request above, and request 3's answer reads as 2's."""
     doc = _doc({n: t for n, t in SERVED["requests"].items()}, headings={2: 3})
-    out, aligned = repair_code.align(doc, SERVED)
-    assert aligned == [2]
-    assert f"RESPONSE TO {LABEL} NO. 2:" in out and out.count(f"RESPONSE TO {LABEL} NO. 3:") == 1
+    assert not hasattr(repair_code, "align")
+    assert repair_code.restore(doc, SERVED) == (doc, [])
+    g = asked.gaps(doc, SERVED)
+    assert g is not None and g.missing == ("2",)
+
+
+def test_a_heading_with_nothing_under_it_is_not_a_response():
+    """2026-12-02 review. FALSIFIER: count headings, and a blank response
+    settles the model's MISSING_ITEM row and is delivered."""
+    doc = _doc(dict(SERVED["requests"])).replace(
+        f"RESPONSE TO {LABEL} NO. 2:**\nResponding party responds.", f"RESPONSE TO {LABEL} NO. 2:**\n\n"
+    )
+    assert repair_code.answered(doc, SPECIAL) == [1, 3]
+    out, done = repair_code.settle(_audit("- `SI 2` | MISSING_ITEM | blank"), doc, SERVED)
+    assert done == [] and "| MISSING_ITEM |" in out
+    g = asked.gaps(doc, SERVED)
+    assert g is not None and g.missing == ("2",)
 
 
 def _audit(*rows: str) -> str:
@@ -190,13 +215,13 @@ class _Flagging(ResponsesClient):
 
 
 def _drifted() -> str:
-    return _response_doc(LABEL, "SPECIAL INTERROGATORIES", 2).replace("Example request 1.", "Example reqest 1.")
+    return _response_doc(LABEL, "SPECIAL INTERROGATORIES", 2).replace("Example request 1.", "EXAMPLE REQUEST 1")
 
 
 def test_a_drifted_restatement_is_set_back_by_code_and_the_response_delivers_with_no_repair(tmp_path, pricing):
     """FALSIFIER: without ``repair_code.restore`` the auditor flags No. 1, the
     repair echoes it unchanged and the job ends ``audit_unrepaired``."""
-    client = _Flagging(_drifted(), lambda body: "Example reqest 1." in body)
+    client = _Flagging(_drifted(), lambda body: "EXAMPLE REQUEST 1" in body)
     r, seat, _ = _run(tmp_path, pricing, [_set(SPECIAL, 2, "operator")], None, [], client=client)
     v = r.run()
     assert v.outcome == "delivered", (v.stage, v.reason)
@@ -236,9 +261,10 @@ def test_a_restatement_code_cannot_set_back_still_holds_and_names_the_request(tm
 
 
 def _index(tmp_path, src: str):
+    """The job record index of ``src``, each line one document (as the lane feeds it)."""
     data = tmp_path / "data"
-    data.mkdir(exist_ok=True)
-    return newfacts.index(lambda: (src,), data)
+    data.mkdir(parents=True, exist_ok=True)
+    return newfacts.index(lambda: tuple(src.splitlines()), data)
 
 
 def test_an_identifier_the_record_prints_whole_is_known_and_an_invented_one_is_not(tmp_path):
@@ -264,6 +290,27 @@ def test_an_elided_quotation_is_known_when_each_piece_is(tmp_path):
     assert ("quoted string", "any and all photographs or videos of ... the officers involved in the event,") in (
         newfacts.new_facts(bad, rec)
     )
+
+
+def test_an_elided_quotation_cannot_be_stitched_from_short_or_scattered_pieces(tmp_path):
+    """2026-12-02 review: "I was not ... at fault" from a record saying the
+    opposite. FALSIFIER: accept any elided quote whose pieces are each known."""
+    src = "I was not wearing my glasses that night. Later the driver was at fault for the crash."
+    rec = _index(tmp_path, src)
+    assert newfacts.new_facts('She said "I was not ... at fault".', rec)  # pieces too short
+    two = _index(
+        tmp_path / "b", "first page: the driver left the scene quickly\nsecond page: before the police officer arrived"
+    )
+    stitched = 'It reads "the driver left the scene ... before the police officer arrived".'
+    assert newfacts.new_facts(stitched, two)  # pieces from two documents
+    assert (
+        newfacts.new_facts(
+            stitched, _index(tmp_path / "c", "the driver left the scene quickly before the police officer arrived")
+        )
+        == []
+    )
+    backwards = 'It reads "before the police officer arrived ... the driver left the scene".'
+    assert newfacts.new_facts(backwards, newfacts.known("the driver left the scene before the police officer arrived"))
 
 
 # ---- every asked number answered, by code (asked.py) ----------------------------------------------

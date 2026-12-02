@@ -32,9 +32,10 @@ AUDIT_CHUNK_ITEMS = 12
 AUDIT_EFFORT = "high"
 #: Verdicts a class's audit prompt may add to demand's four (the discovery
 #: classes: a compound or undefined-term request; a response that does not
-#: restate the served item verbatim, or skips one). Each blocks like INVENTED:
+#: restate the served item verbatim, or skips one; code's own row for a response
+#: to a number the served set does not ask, ``asked``). Each blocks like INVENTED:
 #: it drives a repair, and whatever survives the repairs goes to the attorney.
-EXTRA_VERDICTS = ("COMPOUND", "UNDEFINED", "NOT_VERBATIM", "MISSING_ITEM")
+EXTRA_VERDICTS = ("COMPOUND", "UNDEFINED", "NOT_VERBATIM", "MISSING_ITEM", "UNASKED")
 FINDING = re.compile(r"\|\s*(DRIFTS|INVENTED|ARITHMETIC|" + "|".join(EXTRA_VERDICTS) + r")\s*\|", re.I)
 
 

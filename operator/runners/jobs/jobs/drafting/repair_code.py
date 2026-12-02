@@ -10,19 +10,22 @@ clear them, held the job (``repair_budget``) although code holds the served
 text and can count the responses itself. Now, for a response unit whose
 served requests code read (``served.review_map``):
 
-* ``restore``: a restated request that differs from its served text in a few
-  words only (spacing, a dropped word, OCR noise: at least ``CLOSE`` alike and
-  more like its own served request than any other) is set back to the served
-  text by code. A restatement that reads like ANOTHER request, or like none,
-  is never rewritten: the response under it may answer something else, and
-  that is a defect for the drafter, not for code.
-* ``align``: a response heading numbered differently from the request
-  restated just above it takes that request's number (the restatement, set to
-  the served text, says which request the response answers).
+* ``restore``: a restated request that differs from its served text only in
+  spacing, punctuation or letter case is set back to the served text by code.
+  A restatement with a word added, dropped or changed is never rewritten
+  (2026-12-02 review: a dropped "not" set back would flip what the response
+  admits): it stays a NOT_VERBATIM finding, and the item repair is handed the
+  served text with the response under it (``repair_items``).
 * ``settle``: a NOT_VERBATIM row on a request whose restatement IS the served
-  text, and a MISSING_ITEM row on a request that has its response, are marked
-  settled by code (``SETTLED``, not a finding verdict) in the audit file; the
-  model's opinion on a question code answers exactly is not a defect.
+  text, and a MISSING_ITEM row on a request whose response heading has text
+  under it, are marked settled by code (``SETTLED``, not a finding verdict) in
+  the audit file; the model's opinion on a question code answers exactly is
+  not a defect. A heading with nothing under it is not a response.
+
+A response heading numbered differently from the request above it is never
+renumbered by code: the answer under it may be the other request's. The
+asked numbers check (``asked``) reports the gap and the review holds a
+duplicate.
 
 A form interrogatory set (dotted numbers, answered in code by ``forms/``) and
 a unit with no served text are left as they were.
@@ -36,9 +39,6 @@ from typing import Any, Mapping
 
 from . import compose, review
 
-#: How alike (difflib ratio, whitespace folded) a restatement must be to its
-#: own served request for code to set it back to the served text.
-CLOSE = 0.85
 #: The verdict an audit row settled by code carries: never a finding verdict
 #: (``compose.FINDING``), so no count, repair or ending reads it.
 SETTLED = "SETTLED_BY_CODE"
@@ -76,13 +76,13 @@ def scan(doc: str, set_type: str) -> list[dict[str, Any]]:
     heading) and a response's is its heading line's number."""
     label = _label_re(set_type)
     out: list[dict[str, Any]] = []
-    pos, cur = 0, None
+    pos, cur, resp = 0, None, None
     for ln in doc.splitlines(keepends=True):
         body = ln.rstrip("\r\n")
         m = label.match(body)
         head = review._heading(body) if m is None else None
         if m or head is not None or body.lstrip().startswith("#"):
-            cur = None
+            cur = resp = None
         if m:
             num = m.group(1)
             cur = {"kind": "request", "n": int(num) if num.isdigit() else None, "start": pos + m.end(), "end": 0}
@@ -92,23 +92,39 @@ def scan(doc: str, set_type: str) -> list[dict[str, Any]]:
             hm = review._RESPONSE_HEAD.match(body)
             n = hm.group("n") if hm else ""
             span = (pos + hm.start("n"), pos + hm.end("n")) if hm else (pos, pos)
-            out.append({"kind": "response", "n": int(n) if n.isdigit() else None, "start": span[0], "end": span[1]})
+            # A heading line carries no answer (``review._RESPONSE_HEAD`` ends at
+            # the line's end): the response is the text under it, if any.
+            resp = {"kind": "response", "n": int(n) if n.isdigit() else None, "start": span[0], "end": span[1]}
+            resp["text"] = False
+            out.append(resp)
         elif cur is not None and body.strip():
             cur["end"] = pos + len(body)
+        elif resp is not None and re.search(r"[A-Za-z0-9]", body):
+            resp["text"] = True
         pos += len(ln)
     return out
 
 
-def _best(text: str, n: int, want: dict[int, str]) -> bool:
-    """``text`` is at least ``CLOSE`` like request ``n`` and like no other more."""
-    own = difflib.SequenceMatcher(None, text, want[n], autojunk=False).ratio()
-    if own < CLOSE:
-        return False
-    for k, t in want.items():
-        sm = difflib.SequenceMatcher(None, text, t, autojunk=False)
-        if k != n and sm.quick_ratio() > own and sm.ratio() > own:
-            return False
-    return True
+def answered(doc: str, set_type: str) -> list[int]:
+    """The request numbers ``doc`` answers, in document order: each response
+    heading with text under it, by its own number or, bare ("RESPONSE:"), the
+    number of the request restated above it. A heading with nothing under it
+    answers nothing (2026-12-02 review)."""
+    out: list[int] = []
+    last: int | None = None
+    for r in scan(doc, set_type):
+        if r["kind"] == "request":
+            last = r["n"]
+        elif r.get("text"):
+            n = r["n"] if r["n"] is not None else last
+            if n is not None:
+                out.append(n)
+    return out
+
+
+def _norm(s: str) -> str:
+    """Words only: case, punctuation and spacing gone."""
+    return " ".join(re.findall(r"[a-z0-9]+", s.lower()))
 
 
 _TOKEN = re.compile(r"(\S+)(\s*)")
@@ -133,8 +149,8 @@ def _patch(region: str, want: str) -> str:
 
 
 def restore(doc: str, served: Mapping[str, Any] | None) -> tuple[str, list[int]]:
-    """``doc`` with each restatement that drifted a little set back to its
-    served text; the request numbers set back."""
+    """``doc`` with each restatement that differs from its served text only in
+    spacing, punctuation or case set back to it; the request numbers set back."""
     if not applies(served):
         return doc, []
     want = _requests(served)  # type: ignore[arg-type]
@@ -142,31 +158,11 @@ def restore(doc: str, served: Mapping[str, Any] | None) -> tuple[str, list[int]]
     for r in reversed([x for x in scan(doc, served["set_type"]) if x["kind"] == "request"]):  # type: ignore[index]
         n = r["n"]
         text = _fold(doc[r["start"] : r["end"]])
-        if n not in want or text == want[n] or not text or not _best(text, n, want):
+        if n not in want or text == want[n] or not text or _norm(text) != _norm(want[n]):
             continue
         doc = doc[: r["start"]] + _patch(doc[r["start"] : r["end"]], want[n]) + doc[r["end"] :]
         fixed.append(n)
     return doc, sorted(fixed)
-
-
-def align(doc: str, served: Mapping[str, Any] | None) -> tuple[str, list[int]]:
-    """``doc`` with each response heading numbered as the request restated
-    right above it, when that restatement is the served text."""
-    if not applies(served):
-        return doc, []
-    want = _requests(served)  # type: ignore[arg-type]
-    marks = scan(doc, served["set_type"])  # type: ignore[index]
-    edits: list[tuple[int, int, int]] = []
-    for prev, r in zip([None, *marks], marks):
-        if r["kind"] != "response" or prev is None or prev["kind"] != "request" or r["n"] is None:
-            continue
-        n = prev["n"]
-        if n is None or n == r["n"] or want.get(n) != _fold(doc[prev["start"] : prev["end"]]):
-            continue
-        edits.append((r["start"], r["end"], n))
-    for start, end, n in reversed(edits):
-        doc = doc[:start] + str(n) + doc[end:]
-    return doc, sorted(n for _s, _e, n in edits)
 
 
 def _verbatim(doc: str, served: Mapping[str, Any]) -> tuple[dict[int, bool], set[int], bool]:
@@ -178,16 +174,7 @@ def _verbatim(doc: str, served: Mapping[str, Any]) -> tuple[dict[int, bool], set
     for r in marks:
         if r["kind"] == "request" and r["n"] is not None:
             same[r["n"]] = same.get(r["n"], True) and want.get(r["n"]) == _fold(doc[r["start"] : r["end"]])
-    answered: set[int] = set()
-    last: int | None = None
-    for r in marks:
-        if r["kind"] == "request":
-            last = r["n"]
-        elif r["kind"] == "response":
-            n = r["n"] if r["n"] is not None else last
-            if n is not None:
-                answered.add(n)
-    return same, answered, bool(same)
+    return same, set(answered(doc, served["set_type"])), bool(same)
 
 
 def _settled(n: int | None, kind: str, facts: tuple[dict[int, bool], set[int], bool], want: set[int]) -> bool:
@@ -224,4 +211,4 @@ def settle(audit_md: str, doc: str, served: Mapping[str, Any] | None) -> tuple[s
     return "".join(out), done
 
 
-__all__ = ["CLOSE", "CODE_KINDS", "SETTLED", "align", "applies", "restore", "scan", "settle"]
+__all__ = ["CODE_KINDS", "SETTLED", "answered", "applies", "restore", "scan", "settle"]
