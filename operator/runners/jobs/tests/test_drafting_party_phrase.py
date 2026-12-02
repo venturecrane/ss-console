@@ -12,6 +12,8 @@ planned a third party, the Doe defendants, so three extra sets.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from jobs.drafting import parties
@@ -82,3 +84,56 @@ def test_the_defense_plans_the_two_real_parties_never_the_does(value):
     """FALSIFIER: on e50de3a32 the Doe range was a third party (9 sets, not 6)."""
     assert parties.entities(value) == ["ALPHA CORP", "BETA LLC"]
     assert parties.resolve("Please prepare discovery to the defense.", [value]).planned == ["ALPHA CORP", "BETA LLC"]
+
+
+# ---- review of #4260: ordinary sentence text after a named party never stops ---------------
+
+TWO = ["ALPHA CORP", "BETA LLC"]
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        "Please prepare discovery to Alpha Corp, Monday is fine.",
+        "Please prepare discovery to Alpha Corp and I need it by Friday.",
+        "Please prepare discovery to Alpha Corp and Chris will review it.",
+        "Please prepare discovery directed to Alpha Corp and Calendar the deadline.",
+    ],
+)
+def test_sentence_text_after_a_named_party_delivers_to_that_party(ask):
+    """FALSIFIER: on the #4260 head each stopped party_unknown on the sentence text."""
+    assert parties.resolve(ask, TWO).planned == ["ALPHA CORP"]
+
+
+@pytest.mark.parametrize("said", ["Mr. Smith", "Smith", "Dr. Smith"])
+def test_a_surname_naming_one_caption_person_plans_both(said):
+    """FALSIFIER: on the #4260 head "Mr. Smith" stopped naming "Mr"."""
+    ask = f"Please prepare discovery to Alpha Corp and {said}."
+    assert parties.resolve(ask, ["ALPHA CORP", "JOHN SMITH"]).planned == ["ALPHA CORP", "JOHN SMITH"]
+
+
+@pytest.mark.parametrize(
+    ("said", "other"),
+    [("Beta", "BETA LLC"), ("Uber", "UBER TECHNOLOGIES, INC."), ("the County", "RIVERTON COUNTY")],
+)
+def test_a_leading_word_or_entity_word_naming_one_caption_party_plans_both(said, other):
+    ask = f"Please prepare discovery to Alpha Corp and {said}."
+    planned = parties.resolve(ask, ["ALPHA CORP", other]).planned
+    assert planned[0] == "ALPHA CORP" and len(planned) == 2 and other.startswith(planned[1])
+
+
+@pytest.mark.parametrize(
+    ("said", "values"),
+    [
+        ("Mr. Jones", ["ALPHA CORP", "JOHN SMITH"]),
+        ("Mr. Smith", ["ALPHA CORP", "JOHN SMITH", "MARY SMITH"]),
+        ("Gamma Inc", TWO),
+        ("Delta LLP", TWO),
+        ("the County", TWO),
+        ("Beta", ["ALPHA CORP", "BETA LLC", "BETA HOLDINGS INC"]),
+    ],
+)
+def test_a_party_like_item_naming_no_caption_party_or_several_stops_naming_it(said, values):
+    ask = f"Please prepare discovery to Alpha Corp and {said}."
+    with pytest.raises(parties.PartyUnknown, match=re.escape(f'"{said}"')):
+        parties.resolve(ask, values)

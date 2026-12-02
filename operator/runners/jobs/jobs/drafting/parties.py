@@ -542,7 +542,7 @@ def resolve(request: str, values: list[str], ours_defend: bool = False) -> Resol
     cands = candidates(values)
     found = named_in(request, cands)
     near_misses(request, cands, found)
-    party_phrase.unnamed(request, cands, found)  # never fewer parties than the request names
+    found += party_phrase.unnamed(request, cands, found)  # never fewer parties than the request names
     named = _distinct(found)
     scoped = _scope(request, cands)
     if scoped is not None:

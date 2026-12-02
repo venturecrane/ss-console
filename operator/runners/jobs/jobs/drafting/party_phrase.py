@@ -29,19 +29,40 @@ School" (no "district"), and "Northfield Union School District" never names
 there): that spelling stays a near miss, and stops.
 
 **The backstop (``unnamed``).** When an item of a sending list names a party
-and another item of the same list reads as a party (capitalized, or ending in
-an entity word; never a set, a role such as counsel or plaintiff, "all
-defendants", or a description) yet names none, the job stops
-``party_unknown``. Never a plan with fewer parties than the request names.
+and another item of the same list is one word that names exactly one caption
+party (a surname, after a title or bare: "Mr. Smith"; a name's leading word:
+"Beta"; an entity word in it: "the County"), that party is planned too. An item
+that reads as a party (an entity word or suffix last, a title and a surname, a
+caption party's leading word first) yet names none, or several, stops
+``party_unknown`` quoting it. Anything else is sentence text ("Monday is fine",
+"and I need it by Friday") and never stops: capitals alone are no party (the
+#4260 review). Never a plan with fewer parties than the request names.
 """
 
 from __future__ import annotations
 
 import re
 
-from .parties import _ENTITY, _STOP, Candidate, PartyUnknown, _aliases, _hits, _noise, _tokens, _words
+from .parties import (
+    _ENTITY,
+    _STOP,
+    Candidate,
+    PartyUnknown,
+    _aliases,
+    _hits,
+    _noise,
+    _related,
+    _surname_first,
+    _tokens,
+    _words,
+    _words_all,
+)
 
 SENDING = frozenset({"to", "on", "upon"})
+#: A person's title before a surname ("Mr. Smith"): its period never ends a list.
+TITLES = frozenset("mr mrs ms miss dr".split())
+#: Words that end a party's name: an entity word or a corporate suffix.
+ENDS = _ENTITY | frozenset("llp lp ltd co pc".split())
 _JOIN = frozenset({"and", "or"})
 #: Text between two words that ends a sending list.
 _LIST_END = re.compile(r"[.;:!?()\[\]\n]")
@@ -70,7 +91,7 @@ def _lists(text: str) -> list[list[list[Tok]]]:
         items: list[list[Tok]] = [[]]
         for m in range(k + 1, len(toks)):
             gap = text[toks[m - 1][2] : toks[m][1]]
-            if _LIST_END.search(gap):
+            if _LIST_END.search(gap) and not (gap.strip() == "." and toks[m - 1][0] in TITLES):
                 break
             word = toks[m][0]
             if word in SENDING and not (m > k + 1 and toks[m - 1][0] in _JOIN):
@@ -79,7 +100,7 @@ def _lists(text: str) -> list[list[list[Tok]]]:
                 items.append([])
             if word not in _JOIN:
                 items[-1].append(toks[m])
-        out.append([_bare(i) for i in items if _bare(i)])
+        out.append([i for i in items if _bare(i)])  # as written; ``_bare`` drops "the" where a name is read
     return out
 
 
@@ -124,34 +145,76 @@ def _short(item: list[Tok], singles: list[Candidate]) -> tuple[int, int, Candida
 def hits(text: str, cands: list[Candidate]) -> list[tuple[int, int, Candidate]]:
     """Where ``text``'s sending lists name a caption party in a shorter spelling."""
     singles = [c for c in cands if c.pieces == 1]
-    found = [_short(item, singles) for items in _lists(text) for item in items]
+    found = [_short(_bare(item), singles) for items in _lists(text) for item in items]
     return [h for h in found if h is not None]
 
 
-def _party_like(text: str, item: list[Tok]) -> bool:
-    words = [t[0] for t in item]
-    if any(w in NOT_PARTY for w in words) or _noise(text[item[0][1] : item[-1][2]]):
-        return False
-    return text[item[0][1]].isupper() or words[-1] in _ENTITY
+def _person(c: Candidate) -> list[str] | None:
+    """A caption person's words, surname last; None for an entity."""
+    got = _surname_first(c.text)
+    words = _words_all(f"{got[0]} {got[1]}" if got else c.text)
+    return None if any(w in ENDS or w in _STOP for w in words) else words
 
 
-def unnamed(text: str, cands: list[Candidate], found: list[Candidate]) -> None:
-    """``PartyUnknown`` when a sending list names a party in one item and, in
-    another, something that reads as a party but is none of the caption's."""
+def _matches(words: list[str], titled: bool, parties: list[Candidate]) -> dict[frozenset[str], Candidate]:
+    """The caption parties a one-word item names: a surname (after a title,
+    only that), the leading word of a name, or an entity word in it ("the County")."""
+    w, out = words[0], {}
+    for c in parties:
+        person, mine = _person(c), _words(c.text)
+        hit = bool(person) and person[-1] == w
+        if not titled:
+            hit = hit or (bool(mine) and mine[0] == w) or (w in _ENTITY and w in _words_all(c.text))
+        if hit:
+            out.setdefault(_aliases(c.text) or frozenset({c.text.lower()}), c)
+    return out
+
+
+def _item(text: str, it: list[Tok], parties: list[Candidate]) -> Candidate | None:
+    """The party an item beside a named one names, None when it is ordinary
+    sentence text, ``PartyUnknown`` when it reads as a party (an entity word
+    last, a title and a surname, a caption party's leading word) yet names no
+    caption party, or several."""
+    bare = _bare(it)
+    words = [t[0] for t in bare]
+    if any(w in NOT_PARTY for w in words) or _noise(text[bare[0][1] : bare[-1][2]]):
+        return None
+    titled = words[0] in TITLES
+    words = words[1:] if titled else words
+    if not words:
+        return None
+    hit = _matches(words, titled, parties) if len(words) == 1 else {}
+    if len(hit) == 1:
+        return next(iter(hit.values()))
+    leads = {m[0] for c in parties if (m := _words(c.text))}
+    if hit or titled or words[-1] in ENDS or (len(words) > 1 and words[0] in leads):
+        start = next(t[1] for t in it if t[0] not in SENDING)
+        raise PartyUnknown(
+            f'the request names "{text[start : it[-1][2]][:80]}" beside a caption party, and '
+            f"{'more than one caption party' if hit else 'no caption party'} is named so; "
+            "the plan would serve fewer parties than the request names"
+        )
+    return None
+
+
+def unnamed(text: str, cands: list[Candidate], found: list[Candidate]) -> list[Candidate]:
+    """The parties a sending list names beside a found one by surname, leading
+    word or entity word (``_item``); ``PartyUnknown`` for an item that reads as
+    a party yet names none. Sentence text ("Monday is fine") is never a party."""
     from . import party_tail
 
     if not found:
-        return
+        return []
     spans = [(a, b) for c in found for a, b, _c in _hits(text, c)]
     spans += [(a, b) for a, b, c in party_tail.hits(text, cands) + hits(text, cands) if c in found]
+    parties = [c for c in cands if c.pieces == 1 or _surname_first(c.text)]
+    extra: list[Candidate] = []
     for items in _lists(text):
         covered = [any(a < it[-1][2] and it[0][1] < b for a, b in spans) for it in items]
         if len(items) < 2 or not any(covered):
             continue
-        for it, ok in zip(items, covered):
-            if not ok and _party_like(text, it):
-                said = text[it[0][1] : it[-1][2]][:80]
-                raise PartyUnknown(
-                    f'the request names "{said}" beside a caption party, and no caption party is named so; '
-                    "the plan would serve fewer parties than the request names"
-                )
+        for it in (it for it, ok in zip(items, covered) if not ok):
+            got = _item(text, it, parties)
+            if got and not any(_related(got, o) or _aliases(got.text) & _aliases(o.text) for o in found + extra):
+                extra.append(got)
+    return extra
