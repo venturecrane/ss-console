@@ -48,6 +48,9 @@ from typing import Any
 
 #: The job kinds whose reply the seat sends in code (the broker's set).
 CODE_SENT_KINDS = frozenset({"drafting_job"})
+#: Kinds code-sent for some rows only: a chronology redo's one fixed sentence
+#: (ss-console ``workspace_broker/medchron_redo``, 2026-12-02).
+ROW_CHECKED_KINDS = frozenset({"medchron_job"})
 #: The REPLY_FAILED reason prefix the heartbeat pages on.
 UNDELIVERED = "job_reply_undelivered"
 #: Broker refusal codes that are not an alert (reply_binding.BindingRefused).
@@ -105,11 +108,37 @@ def turn_key(session_id: str, wake: tuple[str, str] | None) -> str:
     return f"{session_id}:{wake[1]}" if wake is not None else ""
 
 
-def owed(wake: tuple[str, str] | None, scheduled: bool) -> tuple[str, str] | None:
-    """(kind, job id) when this turn is a code-sent job's request wake."""
-    if not wake or scheduled or wake[0] not in CODE_SENT_KINDS:
+def owed(
+    wake: tuple[str, str] | None,
+    scheduled: bool,
+    row_code_sent: Callable[[tuple[str, str]], bool] | None = None,
+) -> tuple[str, str] | None:
+    """(kind, job id) when this turn is a code-sent job's request wake.
+
+    A kind in :data:`ROW_CHECKED_KINDS` is code-sent for some rows only (a
+    chronology REDO, ss-console ``reply_text.code_sent``): ``row_code_sent``
+    asks the broker. A read that fails counts as owed: could not ask is never
+    "not owed", and the broker's once-only claim stops a second send."""
+    if not wake or scheduled:
         return None
-    return wake
+    if wake[0] in CODE_SENT_KINDS:
+        return wake
+    if wake[0] not in ROW_CHECKED_KINDS or row_code_sent is None:
+        return None
+    try:
+        return wake if row_code_sent(wake) else None
+    except Exception:  # noqa: BLE001 - could not ask is never "nothing owed"
+        return wake
+
+
+def redo_row(wake: tuple[str, str]) -> bool:
+    """A chronology job's row is a redo (its reply is code-sent; ss-console
+    ``medchron_verbs`` puts ``redo_of`` on the status read only for one).
+    Raises when the broker cannot be read (:func:`owed` counts that owed)."""
+    from shared.workspace_broker import request
+
+    job = request({"action": "medchron_job_status", "job_id": wake[1]}).get("job")
+    return isinstance(job, dict) and bool(job.get("redo_of"))
 
 
 def plain_html(text: str) -> str:
@@ -190,11 +219,13 @@ def deliver(
 
 __all__ = [
     "CODE_SENT_KINDS",
+    "ROW_CHECKED_KINDS",
     "UNDELIVERED",
     "JobReplies",
     "Outcome",
     "deliver",
     "owed",
     "plain_html",
+    "redo_row",
     "turn_key",
 ]

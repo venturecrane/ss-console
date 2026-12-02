@@ -180,10 +180,13 @@ class MedchronLane(Daemon):
             "requested_by",
             "request_ref",
             "update",
+            "redo_of",  # 2026-12-02: SMD's redo (``medchron/redo.py``)
         ):
             if env.get(key) is not None:
                 doc[key] = env[key]
         doc.update(vision_seed.staged_fields(env, self.run_dir, job_id))
+        if env.get("redo_of"):
+            self._seed_redo(env, data_root / self.customer_slug)
         # The month's state is read FRESH here, on every run and every resume,
         # never taken from the envelope: the envelope's copy was true when the
         # job was submitted and is stale the moment any other job records cents.
@@ -229,6 +232,35 @@ class MedchronLane(Daemon):
             fields.update(delivery_fields(worst, outcomes))
         return state, fields, stage
 
+    def _seed_redo(self, env: dict[str, Any], slug_dir: Path) -> None:
+        """A redo's work is the delivered job's, staged by ``redo_form``, seeded
+        once, every stage from the merge on reopened (``redo_seed``). A redo
+        with nothing staged is refused by the driver before it reads anything."""
+        from . import dag, redo_seed
+
+        try:
+            redo_seed.seed(
+                redo_seed.staging(self.run_dir, str(env["redo_of"])),
+                slug_dir,
+                [str(u["unit"]) for u in env["units"]],
+                [s.name for s in dag.stages_from(redo_seed.FROM_STAGE)],
+            )
+        except redo_seed.SeedMissing as exc:
+            logger.error("redo %s not seeded: %s", env["redo_of"], exc)
+
+    def _redo_fields(self, job_id: str, fields: dict[str, Any]) -> None:
+        """A redo's delivered row carries both documents' measured pages
+        (``redo.delivery_block``), which its one-sentence reply states."""
+        from . import redo
+
+        try:
+            env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        block = redo.delivery_block(env, self.job_dir(job_id) / "data" / self.customer_slug)
+        if block is not None and isinstance(fields.get("delivery"), dict):
+            fields["delivery"]["redo"] = block
+
     def _report(self, job_id: str, code: int, out: str) -> str:
         outcomes = verdict_mod.read(self.job_dir(job_id), out)
         stage: str | None = None
@@ -237,6 +269,8 @@ class MedchronLane(Daemon):
             state, fields = "failed", {"reason": verdict_mod.lost(code)[:500]}
         else:
             state, fields, stage = self._ledger_fields(outcomes)
+        if state == "delivered":
+            self._redo_fields(job_id, fields)
         # What the job spent (``spend.py``): a lost verdict still records its
         # usage, and adds no figure at all when there is none to add.
         reported = fields.get("cents")

@@ -24313,6 +24313,29 @@
         }
       }
     ],
+    "medchron_job_submit": [
+      {
+        "reply": {
+          "accepted": false,
+          "ok": true,
+          "reason": "matter.id and matter.number are required"
+        },
+        "request": {
+          "action": "medchron_job_submit"
+        }
+      },
+      {
+        "reply": {
+          "accepted": false,
+          "ok": true,
+          "reason": "matter.id and matter.number are required"
+        },
+        "request": {
+          "action": "medchron_job_submit",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "medchron_units_backfill": [
       {
         "reply": {
@@ -27422,6 +27445,24 @@
         {
           "action": "str",
           "job_id": "str"
+        }
+      ]
+    },
+    "medchron_job_submit": {
+      "replies": [
+        {
+          "accepted": "bool",
+          "ok": "bool",
+          "reason": "str"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
         }
       ]
     },
