@@ -250,13 +250,18 @@ def test_two_production_responses_each_pair_with_their_own_index_file():
     """Named risk 4, "one row each": a request with two production sets now files
     two index files (one per response). FALSIFIER today: ``pair`` finds two
     production documents and refuses both index files ``index_unpaired``.
-    The pairing key used here is ``set_number`` on each base record; the builder
-    may pair by another field the base records carry (say so in the PR)."""
+    The pairing key is ``name``, the field a real base record carries
+    (``revise/set_run.py``; no record carries a set number): each index file is
+    named after its response (``exhibit_index.alone_name``)."""
+    from jobs.drafting.exhibit_index import alone_name
+
+    one = "Responses - Production Set One - 100001 - 12-01-26.docx"
+    two = "Responses - Production Set Two - 100001 - 12-01-26.docx"
     units = [
-        {"set_type": index_fix.PRODUCTION, "set_number": 1},
-        {"index": True, "set_number": 1},
-        {"set_type": index_fix.PRODUCTION, "set_number": 2},
-        {"index": True, "set_number": 2},
+        {"set_type": index_fix.PRODUCTION, "name": one},
+        {"index": True, "set_type": "", "name": alone_name(one)},
+        {"set_type": index_fix.PRODUCTION, "name": two},
+        {"index": True, "set_type": "", "name": alone_name(two)},
     ]
     assert index_fix.pair(units, 1) == (0, "")
     assert index_fix.pair(units, 3) == (2, "")

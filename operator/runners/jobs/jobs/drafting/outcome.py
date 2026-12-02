@@ -111,6 +111,10 @@ REASON_CODES = (
     "form_unconfirmed",
     "policy_missing",
     "rule_unplaced",
+    # A served set carrying a firm rule no code applies yet (rules_uncoded.py, the firm file's
+    # rules_without_code): before anything is paid, the WHOLE job failed, SMD finishes it by hand,
+    # smd-needs.json with the frozen rules, the firm told nothing new.
+    "rule_uncoded",
     # A model request too large for its model, never sent and never billed (request_size.py):
     # failed, resumable, SMD alerted with the stage, size and limit, the firm told nothing.
     "request_too_large",

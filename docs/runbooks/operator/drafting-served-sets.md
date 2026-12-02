@@ -107,6 +107,15 @@ nothing more.
 | `policy_missing`   | The firm authored no form-response policy, or its shell lacks the body slot                         | Author `form_responses` in `drafting-firm.yaml`, then resume                         |
 | `rule_unplaced`    | A frozen wording rule the policy neither applies to form sets nor excludes                          | Place it in `form_responses.rules`, then resume                                      |
 
+One more stop runs for every response job, beside these: `rule_uncoded`. The
+firm file's optional `rules_without_code` list names recorded rules no code
+applies yet, each with the set types it rides on
+(`[{rule_id, set_types: [...]}]`). When a set the job would draft is of a
+listed type and the listed rule is frozen for this job, the whole job fails
+before anything is paid, the firm hears nothing more, and `smd-needs.json`
+carries the frozen rules: draft the request by hand. A listed rule the job did
+not freeze stops nothing. Remove a rule's entry once code applies it.
+
 A delivered form set's answers are kept in the lane's store,
 `<run dir>/drafting-form-answers/<job id>.json`, so a change request revises
 them. A delivered response job's served sets (the requests as served) and what

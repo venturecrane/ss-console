@@ -176,6 +176,7 @@ DRAFTING_NEXT = {
     "form_unconfirmed": "confirm the checked boxes (form-read.json; jobs.drafting.served write), then resume",
     "policy_missing": "author the firm's form_responses policy in drafting-firm.yaml, then resume",
     "rule_unplaced": "place the wording rule in form_responses.rules (apply or not), then resume",
+    "rule_uncoded": "a rule the firm recorded has no code yet; finish this request by hand",
 }
 
 

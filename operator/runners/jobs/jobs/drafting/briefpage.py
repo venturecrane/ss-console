@@ -216,13 +216,19 @@ def off_pitch(doc: Any, fmt: dict[str, Any], cls: str) -> list[Any]:
 
 
 def apply(path: Path, fmt: dict[str, Any], cls: str, pitch_pt: float | None = None, move: bool = True) -> None:
-    """Set the authored first page and signature block on the file at ``path``, in place."""
+    """Set the authored first page and signature block on the file at ``path``, in place,
+    and the firm's lettered-subpart indent (``subparts``) in the same open and save."""
+    from . import subparts
+
     o = opts(fmt, cls)
-    if not any(o.values()):
+    indent = subparts.indent_of(fmt, cls)
+    if not any(o.values()) and indent is None:
         return
     import docx
 
     doc = docx.Document(str(path))
+    if indent is not None:
+        subparts.indent(doc, indent)
     if o["front_single_spaced"]:
         _single(front_paragraphs(doc))
     tbl = _caption_table(doc)
