@@ -15,10 +15,11 @@ from __future__ import annotations
 import json
 
 import pytest
-from test_drafting_served_find import CAPTION, CLIENT, DEF, END, THREE, Fake, _delivered, matter, run, stop_of
+from test_drafting_served_find import CAPTION, CLIENT, DEF, END, THREE, Fake, _delivered, held_one, matter, run, stop_of
 from test_drafting_served_find import bare, response, srog, three_docs, values
 
 from jobs.drafting import provenance, served, served_earlier, served_find, served_page, served_papers
+from jobs.drafting import served_holds as holds
 from jobs.drafting.served_docs import Doc
 
 PARTY_LINES = f"PROPOUNDING PARTY: Defendant {DEF}\nRESPONDING PARTY: Plaintiff GAMMA EXAMPLE\nSET NO.: ONE\n"
@@ -83,14 +84,14 @@ def test_the_replayed_mix_finds_one_served_rfp_and_leaves_our_two_responses_out(
     assert "Requests for Production, Set One" in notes[0]
 
 
-def test_a_corrected_response_with_only_its_name_holds_the_job(tmp_path):
+def test_a_corrected_response_with_only_its_name_is_held_never_answered(tmp_path):
     """Weak evidence only ("Resp" in a name, no title, no stamp, no record): never dropped as ours.
     It reads as a served RFP candidate, and code's checks of the read fail on it (here its values
-    are not on the paper), so the job holds for SMD before drafting: a hold, never a guess."""
+    are not on the paper), so that paper is held for SMD and the served set drafts: a hold, never a guess."""
     data, jd = matter(tmp_path, _the_mix(corrected_title=""))
     fake = Fake({**RFP_READ, "Gamma Example will produce": values("requests_for_production", 1)})
-    assert stop_of(lambda: run(data, jd, fake)) in ("served_ambiguous", "served_unnumbered")
-    assert CORRECTED in _report(jd)["reason"] and not (jd / served.FILE).exists()
+    run(data, jd, fake)
+    _held(jd, CORRECTED, "so SMD is preparing these responses")  # the read's checks failed: held, never a guess
 
 
 def test_whose_reads_each_replayed_file():
@@ -281,8 +282,9 @@ def test_a_leftover_of_another_kind_beside_served_sets_holds_and_keeps_its_note(
     other = {"id": "o1", "name": "Defendant Discovery Set 2.pdf",
              "pages": [CAPTION + "Defendant's Notice of Deposition and Demand\n" + PARTY_LINES, "1. Example.\n", END]}  # fmt: skip
     data, jd = matter(tmp_path, [*three_docs(), other])
-    assert stop_of(lambda: run(data, jd, Fake(THREE))) == "served_other_set"
-    note = f'"{other["name"]}": {UNREAD}'
+    run(data, jd, Fake(THREE))
+    held = _held(jd, other["name"], holds.OTHER_KIND)
+    note = f'"{other["name"]}": held for SMD. {held["held"]}'
     assert _report(jd)["attorney_notes"] == [note] == served_earlier.attorney_lines(jd / served_find.REPORT)
 
 
@@ -364,10 +366,16 @@ def _hunt(tmp_path, docs, **sib):
     return data, jd
 
 
-def _held(jd, name: str) -> None:
+def _held(jd, name: str, reason: str = holds.LOOSE) -> dict:
+    """The paper is held for SMD (2026-11-30: a hold, never a whole-job stop) and NEVER an Operator
+    set: a paper that may be our own is never answered by the Operator. The rest still drafts."""
     rep = _report(jd)
-    assert rep["stop"] == "served_other_set" and name in rep["reason"]
-    assert f'"{name}": {UNREAD}' in rep["attorney_notes"]
+    assert rep["stop"] is None
+    (rid,) = {r["id"] for r in rep["candidates"] if r.get("name") == name}
+    held = held_one(jd, rid, reason)
+    assert all(s.source != rid for s in served.read(jd, [CLIENT]) if s.drafted_by == "operator")
+    assert f'"{name}": held for SMD. {held["held"]}' in rep["attorney_notes"]
+    return held
 
 
 @pytest.mark.parametrize(
@@ -380,7 +388,7 @@ def test_b6_a_mistitled_served_set_with_a_proof_of_service_beside_an_srog_holds(
     """Titled as a response, our client responding, a proof of service: it answers no set read here."""
     paper = {"id": "p1", "name": "DIS RFP1.pdf", "pages": [CAPTION + title + PARTY_LINES, _labelled(3), END]}
     data, jd = _hunt(tmp_path, [SROG, paper])
-    assert stop_of(lambda: run(data, jd, Fake(HUNT_READ))) == "served_other_set"
+    run(data, jd, Fake(HUNT_READ))
     _held(jd, "DIS RFP1.pdf")
 
 
@@ -394,21 +402,21 @@ def test_b7_a_proven_file_id_later_holding_their_served_set_is_read_as_served(tm
 def test_b7_backstop_a_proven_id_and_sha_on_a_paper_with_a_proof_of_service_still_holds(tmp_path):
     """Even our own filing record does not let a paper carrying a proof of service and answering nothing vanish."""
     data, jd = _hunt(tmp_path, [SROG, {"id": "p1", "name": "DIS RFP1.pdf", "pages": SERVED}], proof=[("p1", "p1")])
-    assert stop_of(lambda: run(data, jd, Fake(HUNT_READ))) == "served_other_set"
+    run(data, jd, Fake(HUNT_READ))
     _held(jd, "DIS RFP1.pdf")
 
 
 def test_b8_a_delivered_name_colliding_with_a_served_set_holds(tmp_path):
     data, jd = _hunt(tmp_path, [SROG, {"id": "p1", "name": "DIS RFP1.pdf", "pages": SERVED}], delivered="DIS RFP1.pdf")
-    assert stop_of(lambda: run(data, jd, Fake(HUNT_READ))) == "served_other_set"
+    run(data, jd, Fake(HUNT_READ))
     _held(jd, "DIS RFP1.pdf")
 
 
 def test_a_stamped_name_on_a_paper_with_a_proof_of_service_holds(tmp_path):
     name = "DIS RFP1 forwarded by A&P Operator Agent.pdf"
     data, jd = _hunt(tmp_path, [SROG, {"id": "p1", "name": name, "pages": SERVED}])
-    assert stop_of(lambda: run(data, jd, Fake(HUNT_READ))) == "served_other_set"
-    _held(jd, name)
+    run(data, jd, Fake(HUNT_READ))
+    _held(jd, name, holds.OTHER_KIND if name == "Def discovery.pdf" else holds.LOOSE)
 
 
 def test_a_stamp_in_the_text_never_makes_a_served_set_ours(tmp_path):
@@ -491,11 +499,13 @@ def test_the_replay_and_the_seat_classify_the_same_paper_the_same_way(tmp_path):
     assert served.read(jd, [CLIENT]) == served.read(work, [CLIENT])
     assert [s.source for s in served.read(jd, [CLIENT])] == ["s1", "p1"]
     assert served_find.planned_reads(data, "x", [CLIENT], None, jd) != served_find.planned_reads(data, "x", [CLIENT])
-    # The falsifier: a replay without the saved job's ledger reads the paper as a served set.
+    # The falsifier: a replay without the saved job's ledger reads the paper as a served set; its
+    # read does not check, so it is held for SMD (never answered by the Operator) and differs from the seat.
     blind = tmp_path / "blind"
     blind.mkdir()
-    with pytest.raises(served_find.Stop):
-        served_find.find(data, blind, "Draft responses.", Fake(reads).reader(), clients=[CLIENT])
+    served_find.find(data, blind, "Draft responses.", Fake(reads).reader(), clients=[CLIENT])
+    assert _report(blind)["candidates"] != seat["candidates"]
+    assert held_one(blind, "w1", "so SMD is preparing these responses")
 
 
 # ---- the final review (5ea80cd1c): narrowing, near names, and the deliberate costs ------------------
@@ -535,7 +545,7 @@ def test_our_served_response_that_answers_no_set_read_here_holds(tmp_path, sub):
     else:
         docs = [*three_docs(), dict(RESP_SROG, created="2026-10-01T00:00:00")]
     data, jd = matter(tmp_path, docs)
-    assert _outcome(data, jd) == "served_other_set"
+    assert _outcome(data, jd) == "ok"
     _held(jd, "Resp SROGs.pdf")
 
 
@@ -545,7 +555,7 @@ def test_known_cost_a_served_response_to_an_earlier_set_that_is_a_no_text_scan_h
     scan = {"id": "s9", "name": "Def SROGs Set One scan.pdf", "pages": [""]}
     docs = [d for d in three_docs() if d["id"] not in ("s1", "s1b")] + [scan, RESP_SROG]
     data, jd = matter(tmp_path, docs)
-    assert _outcome(data, jd) == "served_other_set"
+    assert _outcome(data, jd) == "ok"
     _held(jd, "Resp SROGs.pdf")
     assert next(r for r in _report(jd)["candidates"] if r.get("id") == "s9")["kind"] == "scan"
 
@@ -557,8 +567,8 @@ GARBLED = [CAPTION + "DEFENDANT'S REQUESTS F0R PR0DUCTI0N, SET ONE\n" + PARTY_LI
 def test_a_garbled_set_beside_other_sets_is_never_narrowed_away(tmp_path, name):
     """Narrowing settles only a set whose kind its title gives; a garbled one, or one typed by its name, holds."""
     data, jd = matter(tmp_path, [*three_docs(), {"id": "g1", "name": name, "pages": GARBLED}])
-    assert _outcome(data, jd, RFP_ONLY) == "served_other_set"
-    assert name in _report(jd)["reason"]
+    assert _outcome(data, jd, RFP_ONLY) == "ok"
+    _held(jd, name, holds.OTHER_KIND if name == "Def discovery.pdf" else holds.LOOSE)
 
 
 def test_a_set_titled_in_capitals_of_a_kind_not_asked_for_is_narrowed_out(tmp_path):
@@ -586,5 +596,5 @@ def test_a_set_asked_by_a_near_name_of_our_client_holds(tmp_path):
     pages = [p.replace("REQUESTING PARTY: Defendant " + DEF, "REQUESTING PARTY: Defendant GAMMA EXAMPLE TRUST")
              .replace("DELTA EXAMPLE CORPORATION'S SPECIAL", "GAMMA EXAMPLE TRUST'S SPECIAL") for p in srog(5)]  # fmt: skip
     data, jd = matter(tmp_path, [*three_docs(), {"id": "t1", "name": "Trust SROGs Set One.pdf", "pages": pages}])
-    assert _outcome(data, jd) == "served_other_set"
+    assert _outcome(data, jd) == "ok"
     _held(jd, "Trust SROGs Set One.pdf")
