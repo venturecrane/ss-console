@@ -136,7 +136,7 @@ def draft_of(name: str) -> tuple[str, int] | None:
 
 def _pixel(path: str, read: Callable[[Path], Any] | None) -> tuple[list[str], str] | None:
     """The $0 pixel read's (checked numbers, form revision); None when the file
-    is not on disk, the read fails, or it finds nothing checked."""
+    is not on disk, the read fails, it finds nothing checked, or a page went unread."""
     if not path or not Path(path).is_file():
         return None
     if read is None:
@@ -149,7 +149,10 @@ def _pixel(path: str, read: Callable[[Path], Any] | None) -> tuple[list[str], st
         return None
     checked = got.get("checked") if isinstance(got, dict) else None
     rev = got.get("form_revision") if isinstance(got, dict) else None
-    if not isinstance(checked, list) or not checked or not rev:
+    # A page left unread makes the count partial: no count, so the set is held for
+    # its count and the read stage settles every page (2026-12-02 review).
+    blind = got.get("unreadable_pages") if isinstance(got, dict) else None
+    if not isinstance(checked, list) or not checked or not rev or blind:
         return None
     return [str(x) for x in checked], str(rev)
 

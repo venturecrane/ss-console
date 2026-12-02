@@ -271,6 +271,9 @@ class Drafter:
     #: (``jobs/firm_wording.py``), set by the lane after construction; ``""``
     #: sends the model exactly what it was sent before the rules were read.
     wording: str = ""
+    #: A discovery response's code-written regions (``response_owned.Owned``),
+    #: set by the lane after construction (``finish._drafter``); None otherwise.
+    owned: Any = None
 
     def __init__(
         self,
@@ -392,6 +395,10 @@ class Drafter:
         doc = audit_accept.unquote_firm_phrases(
             draft.partition("=== ATTORNEY NOTES ===")[0], audit_accept.firm_phrases(self.firm, self.data)
         )
+        # A discovery response's code regions (its head, its restated requests,
+        # a frame the gate lays) are not the model's words (``response_owned``).
+        owned = getattr(self, "owned", None)
+        doc = owned.model_only(doc) if owned is not None else doc
         mech = d.mechanical_checks(corpus_text, doc)
         system = (
             self.firm.prompt(self.cls, "audit")
@@ -403,7 +410,7 @@ class Drafter:
         # A served set's audit reads the document only. The drafter's end tables
         # under it are written again from the final documents (review.final_notes);
         # on 2026-10-14 two cites in them held a set past four repairs.
-        audited = draft.partition("=== ATTORNEY NOTES ===")[0] if self.cls in STRICT_CLASSES else draft
+        audited = self._audited(draft)
         secs = d.auditable(d.sections(audited))
         # What a chunk of requests is read against: the set's own Definitions
         # and where the chunk sits (2026-10-14: a chunk without them read
@@ -456,6 +463,15 @@ class Drafter:
         self._commit(f"audit-v{version}.json", json.dumps(out, indent=1))
         return out
 
+    def _audited(self, draft: str) -> str:
+        """What the model audit reads of ``draft``: a strict class's document
+        only, a response's model-owned spans only (``response_owned``)."""
+        if self.cls not in STRICT_CLASSES:
+            return draft
+        doc = draft.partition("=== ATTORNEY NOTES ===")[0]
+        owned = getattr(self, "owned", None)
+        return owned.audit_view(doc) if owned is not None else doc
+
     def _prior(self, version: int) -> tuple[dict[str, str], dict[str, str]] | None:
         """The previous round's sections and their audits, for a strict
         class's delta audit; None in the first round or another class."""
@@ -465,7 +481,7 @@ class Drafter:
             draft, audit = self._read(f"draft-v{version - 1}.md"), self._read(f"audit-v{version - 1}.md")
         except OSError:
             return None
-        return dict(d.sections(draft.partition("=== ATTORNEY NOTES ===")[0])), d.audit_sections(audit)
+        return dict(d.sections(self._audited(draft))), d.audit_sections(audit)
 
     def _section_audit(
         self, system: str, key: str, head: str, body: str, prev: tuple[dict[str, str], dict[str, str]] | None
