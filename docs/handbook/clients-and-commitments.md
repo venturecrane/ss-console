@@ -27,7 +27,7 @@ The table below is generated from the seat folders in the repository, so it cann
 
 <!-- BEGIN GENERATED: seat roster. Regenerate with `npm run handbook:roster -- --write`; tests/handbook-integrity.test.ts fails while it is stale. -->
 
-Seats declared in the repository (`operator/customers/`). Whether each one is running right now is on the Operator fleet page in the admin console (`/admin/operator`), not here.
+Seats declared in the repository (`operator/customers/`). Whether each one is running right now is on the Operator fleet page in the admin console (`/admin/operator`), not here. A seat marked "stopped on purpose" has a `paused:` line in its `seat.yaml` saying why: its Machine is off by choice, and every monitor skips it by name until the line is removed.
 
 **Client seats**
 
@@ -35,8 +35,8 @@ Seats declared in the repository (`operator/customers/`). Whether each one is ru
 |---|---|---|---|---|
 | `ashton-price` | client | operator | none | law-firm |
 | `ashton-price-marketing` | client | operator | marketing | law-firm |
-| `brokery` | client | hosted-agent | none | real-estate |
-| `captain-mark` | client | hosted-agent | couples | mixed |
+| `brokery` | client, stopped on purpose | hosted-agent | none | real-estate |
+| `captain-mark` | client, stopped on purpose | hosted-agent | couples | mixed |
 
 **SMD's own: pre-production**
 
@@ -48,14 +48,14 @@ Seats declared in the repository (`operator/customers/`). Whether each one is ru
 
 | Seat | Purpose | Product | Role | Vertical |
 |---|---|---|---|---|
-| `pilot-smokeball` | demo | operator | none | law-firm |
+| `pilot-smokeball` | demo, stopped on purpose | operator | none | law-firm |
 
 **SMD's own: internal**
 
 | Seat | Purpose | Product | Role | Vertical |
 |---|---|---|---|---|
-| `smd-guide` | internal | operator | guide | mixed |
-| `smd-office` | internal | hosted-agent | none | mixed |
+| `smd-guide` | internal, stopped on purpose | operator | guide | mixed |
+| `smd-office` | internal, stopped on purpose | hosted-agent | none | mixed |
 
 <!-- END GENERATED: seat roster -->
 

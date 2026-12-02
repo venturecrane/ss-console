@@ -55,6 +55,7 @@ const SEAT_YAML_KEYS = new Set([
   'authored',
   'client',
   'bake_minutes',
+  'paused',
 ])
 
 /**
@@ -117,6 +118,13 @@ export interface Seat {
    * ring bakes for the longest value any of its seats authors.
    */
   bakeMinutes?: number | null
+  /**
+   * Why this seat is deliberately stopped, or null when it is running. A paused
+   * seat keeps its Fly app and its config, but its Machine is stopped on
+   * purpose, so every monitor skips it by name rather than reading its ledger
+   * (a read would fail, or wake it) and alarming on the silence.
+   */
+  paused?: string | null
 }
 
 export class SeatInventoryError extends Error {}
@@ -176,7 +184,22 @@ function parseSeat(slug: string, raw: unknown): Seat {
     authored,
     client,
     bakeMinutes: parseBake(slug, doc),
+    paused: parsePaused(slug, doc),
   }
+}
+
+/**
+ * `paused`: optional; one line saying why the seat is stopped and how to bring
+ * it back. One line because the Python readers (operator/bin/lib/seat_dirs.py
+ * `paused_slugs`) read seat.yaml as text, with no YAML parser.
+ */
+function parsePaused(slug: string, doc: Record<string, unknown>): string | null {
+  if (!('paused' in doc)) return null
+  const reason = doc.paused
+  if (typeof reason !== 'string' || !reason.trim() || /[\r\n]/.test(reason.trim()))
+    fail(slug, 'paused, when authored, is one line saying why the seat is stopped')
+  if (doc.fly_app === null) fail(slug, 'paused is only for a seat with a Fly app (fly_app is null)')
+  return reason.trim()
 }
 
 /** `purpose` (required) and `twin_of` (exactly when purpose is release-twin). */

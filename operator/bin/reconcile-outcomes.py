@@ -715,7 +715,9 @@ def seat_slugs() -> list[str]:
     # credentials to do that with, and an unreachable seat only sets that seat's
     # `held` here rather than failing the run, so it is left as-is deliberately.
     # Which dirs are seats is bin/lib/seat_dirs.py (no scaffold, no tombstone).
-    return seat_dirs.seat_slugs(customers_dir())
+    # A seat stopped on purpose (seat.yaml `paused:`) is left out and named on
+    # stderr: its ledger cannot be read while it is off, and a read could wake it.
+    return seat_dirs.without_paused(seat_dirs.seat_slugs(customers_dir()), customers_dir(), "reconcile-outcomes")
 
 
 def main(argv: Optional[list[str]] = None) -> int:
