@@ -78,24 +78,52 @@ RANGE_MAX = 12
 
 def _numbers(text: str, opening: bool = True) -> list[int]:
     """The requests ``text`` names after a kind word (or, with ``opening``, a
-    "No." it opens with), with their lists and ranges; [] when a range is too wide."""
-    out: list[int] = []
+    "No." it opens with), with every list item and range after it ("Nos.
+    19-22 and 23-25", "Nos. 3-5, 9 and 12-14" take the union); [] when they
+    come to more than ``RANGE_MAX`` requests or a range runs backwards."""
+    out: set[int] = set()
     for m in _START.finditer(text):
         if m.group(2) and not opening:
             continue
-        got, at = [int(m.group(1) or m.group(2))], m.end()
-        r = _RANGE.match(text, at)
-        if r:
-            last = int(r.group(1))
-            if not got[0] <= last <= got[0] + RANGE_MAX:
-                return []
-            got = list(range(got[0], last + 1))
-        else:
-            while (x := _MORE.match(text, at)) is not None:
-                got.append(int(x.group(1)))
-                at = x.end()
-        out += got
-    return sorted(set(out))
+        last, at = int(m.group(1) or m.group(2)), m.end()
+        out.add(last)
+        while True:
+            r = _RANGE.match(text, at)
+            if r:
+                end = int(r.group(1))
+                if not last <= end <= last + RANGE_MAX:
+                    return []
+                out |= set(range(last, end + 1))
+                at = r.end()
+            x = _MORE.match(text, at)
+            if x is None:
+                break
+            last, at = int(x.group(1)), x.end()
+            out.add(last)
+    return sorted(out) if len(out) <= RANGE_MAX else []
+
+
+#: A quotation in a finding row: straight or curly marks, at least 12 characters inside.
+_QUOTED = re.compile(r'["\u201c\u201d]([^"\u201c\u201d|]{12,600})["\u201c\u201d]')
+_DASHES = str.maketrans({"\u2013": "-", "\u2014": "-", "\u2018": "'", "\u2019": "'"})
+
+
+def _plain(text: str) -> str:
+    """Text as a quotation is matched: quote marks and dashes made plain,
+    case and whitespace folded."""
+    return " ".join(text.translate(_DASHES).replace("\u201c", '"').replace("\u201d", '"').lower().split())
+
+
+def _quoted_in(ln: str, items: dict[int, str]) -> list[int]:
+    """The one request whose text holds the row's quotation (any quoted span
+    in the row, or a MECHANICAL line's leading quote); [] for none or several."""
+    spans = [_plain(q) for q in _QUOTED.findall(ln)]
+    spans += [_plain(quote_tail.anchor(_flat(_parts(ln)[1])))]
+    plain = {k: _plain(t) for k, t in items.items()}
+    # every span found anywhere must sit under the same one request: spans
+    # under two requests decide nothing (the finding may be about either)
+    hits = {k for q in spans if len(q) >= 12 for k, t in plain.items() if q in t}
+    return sorted(hits) if len(hits) == 1 else []
 
 
 def _parts(line: str) -> tuple[str, str]:
@@ -118,9 +146,7 @@ def _on(ln: str, items: dict[int, str]) -> list[int]:
     ns = row_items(ln)
     detail = _parts(ln)[1]
     if not ns:
-        q = quote_tail.anchor(_flat(detail))
-        hits = [k for k, t in items.items() if q and q in _flat(t)]
-        ns = hits if len(hits) == 1 else []
+        ns = _quoted_in(ln, items)
     if not ns:
         once = _numbers(detail, opening=False)
         # any other request the detail names, even loosely ("inside response 14"), makes it undecided
