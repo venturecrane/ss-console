@@ -133,3 +133,33 @@ closed:
       The second discovery-response ask in the same thread, refused as
       prior_filed_by_smd; answered by hand (job HAND-200618D), sent copy
       confirmed in the mailbox's sent items.
+  - seat: ashton-price
+    job: 01M84SDRC034YYST8WWG35BYJB
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The install of a rule the attorney stated reported failed, but the rule is in the firm's installed wording store (read on the seat 2026-12-02). Nothing is owed.
+  - seat: ashton-price
+    job: 01M8SCDTWH3HRV32J1DCJRFMGN
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The attorney restated a standing rule already recorded in the firm's wording store; no new rule. Its earlier close was staged but never applied.
+  - seat: ashton-price
+    job: 01M8STNRZ25AMTH5B9FCK8N61W
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The rule the attorney stated was recorded by hand from his own email on 2026-12-01 and read back installed in the firm's wording store.
+  - seat: ashton-price
+    job: 01M8SD0ZFAW8JE6CVV7CW00Z6V
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The rule the attorney stated was recorded by hand from his own email on 2026-12-02 and read back installed in the firm's wording store.
+  - seat: ashton-price
+    job: 01M8SEG08JB5JAZHCJ2S4QKRK2
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The rule the attorney stated is carried by two rules recorded by hand from his own emails (2026-12-01 and 2026-12-02), both read back installed.
