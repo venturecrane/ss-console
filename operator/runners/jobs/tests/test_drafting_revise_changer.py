@@ -116,14 +116,16 @@ def test_an_old_format_save_stops_coded_and_is_never_converted(tmp_path, blob: b
     """FALSIFIER (review, 2026-12-02): converting it reads the firm's .doc or
     RTF as a .docx and files .docx bytes over it as a new version."""
     dest = tmp_path / "filed.docx"
+    fetch_filed.fetch(FetchSeat([blob]), "m", "f", dest, "Responses.docx", pause=0)  # downloaded as stored
     with pytest.raises(DraftingFailed, match=f"^revise_base_unproven: Responses.docx was last saved as {what}"):
-        fetch_filed.fetch(FetchSeat([blob]), "m", "f", dest, "Responses.docx", pause=0)
+        fetch_filed.word_only(dest, "Responses.docx")
     assert [p.name for p in tmp_path.iterdir()] == ["filed.docx"] and dest.read_bytes() == blob
 
 
 def test_other_bytes_end_coded(tmp_path) -> None:
+    fetch_filed.fetch(FetchSeat([b"%PDF-1.7 ..."]), "m", "f", tmp_path / "b.docx", "Responses.docx", pause=0)
     with pytest.raises(DraftingFailed, match="^revise_base_unproven: Responses.docx is not a Word file"):
-        fetch_filed.fetch(FetchSeat([b"%PDF-1.7 ..."]), "m", "f", tmp_path / "b.docx", "Responses.docx", pause=0)
+        fetch_filed.word_only(tmp_path / "b.docx", "Responses.docx")
 
 
 def test_a_change_to_a_file_saved_as_doc_stops_at_revise_base_before_spend(world) -> None:

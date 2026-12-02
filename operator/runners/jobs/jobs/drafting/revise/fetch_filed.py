@@ -58,8 +58,9 @@ def _lag(path: Path) -> bool:
 def fetch(
     seat: Any, matter_id: str, file_id: str, dest: Path, name: str, *, tries: int = TRIES, pause: float = PAUSE_SECONDS
 ) -> None:
-    """The file by id at ``dest`` as a .docx python-docx opens. Raises
-    ``DraftingFailed`` (``stage_unfinished`` or ``revise_base_unproven``)."""
+    """The file by id at ``dest``, its bytes as stored (a lagging read taken
+    again). Raises ``DraftingFailed`` (``stage_unfinished``). What the bytes
+    are is ``word_only``'s, asked by each caller once the download is done."""
     for attempt in range(tries):
         url = matter_pull.mint_one(seat, matter_id, file_id).get("url")
         if not url:
@@ -71,6 +72,10 @@ def fetch(
             time.sleep(pause)
     else:
         raise DraftingFailed(f"stage_unfinished: revise-base: {name} could not be downloaded as a file")
+
+
+def word_only(dest: Path, name: str) -> None:
+    """The downloaded file is a .docx python-docx opens, or ``revise_base_unproven``."""
     head = dest.read_bytes()[:16]
     if head.startswith(ZIP):
         return
@@ -85,4 +90,4 @@ def fetch(
     )
 
 
-__all__ = ["PAUSE_SECONDS", "TRIES", "fetch", "matter_sha"]
+__all__ = ["PAUSE_SECONDS", "TRIES", "fetch", "matter_sha", "word_only"]
