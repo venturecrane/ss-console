@@ -13,8 +13,10 @@
 # Finished means BOTH:
 #   * the task wrote its outbox file (ops-start names it ~/outbox/task-*-<pid>.md
 #     after its own pid, which is the tmux pane's pid), and
-#   * the window has shown no output for TASK_REAP_HOURS (default 12), so a
-#     session the Captain is still talking to is never closed.
+#   * the window has shown no output for TASK_REAP_HOURS (default 2; 12 until
+#     2026-12-02, which kept a finished task's session, and the Machine, up
+#     half a day), so a session the Captain is still talking to is not closed.
+#     A closed one resumes with claude --resume.
 # Under memory pressure (MemAvailable below TASK_REAP_FLOOR_MB, default 600) the
 # quiet period drops to TASK_REAP_PRESSURE_MINUTES (default 30), oldest first.
 #
@@ -31,7 +33,7 @@
 # <window_activity_epoch>" lines in place of tmux, OPS_REAP_MEM_MB stands in for
 # MemAvailable, and OPS_REAP_DRY=1 prints the decisions instead of acting.
 set -uo pipefail
-HOURS="${TASK_REAP_HOURS:-12}"
+HOURS="${TASK_REAP_HOURS:-2}"
 FLOOR="${TASK_REAP_FLOOR_MB:-600}"
 PRESSURE_MIN="${TASK_REAP_PRESSURE_MINUTES:-30}"
 S="$HOME/state"; mkdir -p "$S"

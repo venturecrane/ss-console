@@ -7,7 +7,7 @@
       "aliases": ["ap"],
       "region": "sjc",
       "volume_gb": 150,
-      "vm_size": "performance-8x",
+      "vm_size": "shared-cpu-8x",
       "memory_mb": 16384,
       "finisher": {
         "enabled_kinds": ["revise_discovery_response", "revise_discovery_set"]

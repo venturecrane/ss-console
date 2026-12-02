@@ -49,12 +49,13 @@ function run(panes: string[], outboxPids: string[], memMb: number): string {
 
 describe('ops-reap-tasks', () => {
   it('closes a reported task whose window has been quiet past the period', () => {
-    const out = run([`101 3 ${now - 13 * HOUR}`], ['101'], 3000)
+    // 2 hours (12 until 2026-12-02, which kept the Machine up half a day per task).
+    const out = run([`101 3 ${now - 3 * HOUR}`], ['101'], 3000)
     expect(out).toContain('would: tmux kill-window -t main:3')
   })
 
   it('keeps a reported task the Captain is still talking to', () => {
-    const out = run([`102 4 ${now - 2 * HOUR}`], ['102'], 3000)
+    const out = run([`102 4 ${now - 1 * HOUR}`], ['102'], 3000)
     expect(out).not.toContain('kill-window')
   })
 

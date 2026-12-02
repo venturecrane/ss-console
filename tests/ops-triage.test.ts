@@ -247,7 +247,7 @@ describe('ops-triage workspace size', () => {
 
   it('emails a wrong size once, with the fix line, and not again while it stays the same', () => {
     const home = runTriageSilently(QUIET, '', { size: WRONG })
-    expect(sentAll(home)).toEqual(['[SMD Ops] Workspace size: 1 wrong or unread'])
+    expect(sentAll(home)).toEqual(['[SMD Ops] Workspace size or uptime: 1 wrong or unread'])
     expect(readFileSync(join(home, 'sent-body'), 'utf8')).toContain('ops-workspace resize x')
     runTriageSilently(QUIET, '', { size: WRONG, home })
     expect(sentAll(home)).toHaveLength(1)
@@ -263,14 +263,14 @@ describe('ops-triage workspace size', () => {
 
   it('treats a check that fails without a FAIL line as unread, never as all clear', () => {
     const home = runTriageSilently(QUIET, '', { size: { out: '', rc: 2 } })
-    expect(sentAll(home)).toEqual(['[SMD Ops] Workspace size: 1 wrong or unread'])
+    expect(sentAll(home)).toEqual(['[SMD Ops] Workspace size or uptime: 1 wrong or unread'])
     expect(readFileSync(join(home, 'sent-body'), 'utf8')).toContain('exited 2 and said nothing')
   })
 
   it('still runs and emails the work-health triage beside a size email', () => {
     const home = runTriageSilently(REPORT, '', { size: WRONG })
     expect(sentAll(home)).toEqual([
-      '[SMD Ops] Workspace size: 1 wrong or unread',
+      '[SMD Ops] Workspace size or uptime: 1 wrong or unread',
       '[SMD Ops] Triage: 1 handled, 2 need you',
     ])
   })
