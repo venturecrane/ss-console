@@ -19,12 +19,16 @@ import json
 import re
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any, Callable, Sequence
 
 from ..demand import draft as d
 from ..demand.gapaudit import output_max
 from ..demand.summarize import sha
 from . import audit_accept, quote_tail, response_scope
+
+if TYPE_CHECKING:
+    from ..limits import Limits
+    from .unit_writer import Part, Written
 
 AUDIT_MAX_TOKENS = 32_000
 #: A served set's requests are read this many at a time (``Drafter._chunked``).
@@ -384,6 +388,27 @@ class Drafter:
         r = self._call("compose", system, user, f"compose-{sha(user)[:8]}")
         self._commit("draft-v1.md", r.text)
         return r.text
+
+    # ---- write named units (a change) ----------------------------------------------------
+    def write_units(
+        self,
+        parts: Sequence[Part],
+        touched: dict[str, str],
+        records: dict[str, response_scope.Pack | None],
+        corpus_text: str,
+        limits: Limits,
+        spent: Callable[[], float] = lambda: 0.0,
+        fixed_usd: float | None = None,
+    ) -> Written:
+        """The touched units of ``parts`` (``unit_writer.Part``) written from
+        their records under this drafter's system block, firm rules and the
+        first draft's own check; every other unit returned byte for byte.
+        One write and at most one repair per touched unit, then a hold; the
+        run priced first through the job's ``limits`` against ``spent()``
+        (``unit_writer.write``)."""
+        from . import unit_writer  # it imports this module
+
+        return unit_writer.write(self, parts, touched, records, corpus_text, limits, spent, fixed_usd)
 
     # ---- audit -----------------------------------------------------------------------
     def audit(self, version: int, digest: str, corpus_text: str, full: bool = False) -> dict[str, Any]:
