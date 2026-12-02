@@ -369,7 +369,7 @@ def read_found(
     paths, done, failed = _source_paths(data), [], []
     held = records(job_dir)
     for i, s in enumerate(sets):
-        if not _to_read(job_dir, s) or held.get(str(i), {}).get("held_for_smd"):
+        if not _to_read(job_dir, s) or _held_before(held.get(str(i), {}), s):
             continue  # a set this job already held for SMD is never read (and paid for) again on a resume
         try:
             read_served_form(_form_file(paths, job_dir, i, s), job_dir, i, doorway, model, log=log, price=price)
@@ -421,4 +421,10 @@ def _hold(job_dir: Path, index: int, why: str) -> None:
     raw["sets"][index]["drafted_by"] = "smd"
     raw["sets"][index][served_mod.HELD] = " ".join(why.split())[:300] or "No read could confirm the form's boxes."
     _write(Path(job_dir) / SERVED, raw)
-    save_record(job_dir, {"set": index, "held_for_smd": why[:300]})
+    save_record(job_dir, {"set": index, "held_for_smd": why[:300], "source": raw["sets"][index].get("source")})
+
+
+def _held_before(record: dict[str, Any], s: Any) -> bool:
+    """This set's record says the job held it, for this same paper (a reordered
+    ``served.json`` never skips another set)."""
+    return bool(record.get("held_for_smd")) and isinstance(s, dict) and record.get("source") == s.get("source")

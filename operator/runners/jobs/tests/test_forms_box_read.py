@@ -282,7 +282,9 @@ def test_a_set_this_job_already_held_is_not_read_again_on_a_resume(tmp_path: Pat
     ``form-read.json`` record says it was held: the read stage skips it.
     FALSIFIER: drop the record check and the doorway is called."""
     jd = _job(tmp_path, held=True, count=None)
-    read_stage.save_record(jd, {"set": 0, "held_for_smd": "form_unconfirmed: invented"})
+    other = {"set": 0, "held_for_smd": "form_unconfirmed: invented", "source": "another-paper"}
+    assert not read_stage._held_before(other, json.loads((jd / "served.json").read_text())["sets"][0])
+    read_stage.save_record(jd, {**other, "source": SEED_SOURCE})
 
     class Never:
         def __getattr__(self, _name: str) -> Any:
