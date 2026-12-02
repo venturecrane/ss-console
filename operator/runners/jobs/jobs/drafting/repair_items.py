@@ -53,30 +53,48 @@ def _flat(s: str) -> str:
     return " ".join(s.split())
 
 
-#: A finding row's request in the shapes audits write besides a kind word
-#: (``compose.row_item``): "RESPONSE NO. 15", a bare "No. 27", "Nos. 19 to 25",
-#: "Nos. 3, 4 and 5".
-#: "No." with its period, or a capital "No"/"NO" (never the word "no" in "no 3 witnesses").
-_NO = r"(?:\b[Nn][Oo][Ss]?\.|\bN[Oo][Ss]?\b)"
-_NOS = re.compile(
-    rf"{_NO}\s*(\d+)((?:\s*(?:,|&|(?i:\band\b))\s*(?:{_NO}\s*)?\d+)*)"
-    rf"(?:\s*(?:-|\u2013|(?i:\bto\b|\bthrough\b|\bthru\b))\s*(?:{_NO}\s*)?(\d+))?"
+#: "No." as audits print it: a capital N and its period ("No.", "NO.", "Nos.").
+#: Never the word "no", never "No" without its period ("No 3 witnesses").
+_NO = r"(?:No|NO|Nos|NOS)\."
+#: The kind words a request number may follow besides ``compose.row_item``'s,
+#: each only with its "No.": "Request No. 4", "Interrogatory No. 2",
+#: "RESPONSE NO. 15", "Response to Request No. 3". Anything else before a
+#: "No." (an exhibit, a Bates page, a policy, a claim, a case) names no request.
+_KIND = (
+    r"(?i:responses?\s+to\s+(?:special\s+)?(?:interrogator(?:y|ies)|requests?(?:\s+for\s+\w+)?)"
+    r"|responses?|requests?|interrogator(?:y|ies))"
 )
+#: A request named in a claim: after a kind word, or a bare "No." the claim opens with.
+_START = re.compile(rf"\b{_KIND}\s+{_NO}\s*(\d+)\b|^[\s`*_-]*{_NO}\s*(\d+)\b")
+#: A further number in a list ("Nos. 3, 4 and 5"): one followed by a word
+#: ends the list ("Response No. 5, 6 pages").
+_MORE = re.compile(rf"\s*(?:,|&|(?i:\band\b))\s*(?:{_NO}\s*)?(\d+)(?=\s*(?:$|[^\sA-Za-z]|(?i:and|to|through|thru)\b))")
+_RANGE = re.compile(rf"\s*(?:-|\u2013|(?i:\bto\b|\bthrough\b|\bthru\b))\s*(?:{_NO}\s*)?(\d+)\b")
+#: Any number after a kind word, with or without its "No." (the detail fallback's ambiguity test).
+_LOOSE = re.compile(r"(?i)\b(?:requests?|responses?|interrogator(?:y|ies)|RFP|RFA|SI)\s+(?:nos?\.?\s*)?(\d+)\b")
 #: A range wider than this is not one request's finding: the row repairs its section whole.
-RANGE_MAX = 30
+RANGE_MAX = 12
 
 
-def _numbers(text: str) -> list[int]:
+def _numbers(text: str, opening: bool = True) -> list[int]:
+    """The requests ``text`` names after a kind word (or, with ``opening``, a
+    "No." it opens with), with their lists and ranges; [] when a range is too wide."""
     out: list[int] = []
-    for m in _NOS.finditer(text):
-        first = int(m.group(1))
-        if m.group(3):
-            last = int(m.group(3))
-            if not first <= last <= first + RANGE_MAX:
+    for m in _START.finditer(text):
+        if m.group(2) and not opening:
+            continue
+        got, at = [int(m.group(1) or m.group(2))], m.end()
+        r = _RANGE.match(text, at)
+        if r:
+            last = int(r.group(1))
+            if not got[0] <= last <= got[0] + RANGE_MAX:
                 return []
-            out += range(first, last + 1)
+            got = list(range(got[0], last + 1))
         else:
-            out += [first, *(int(x) for x in re.findall(r"\d+", m.group(2) or ""))]
+            while (x := _MORE.match(text, at)) is not None:
+                got.append(int(x.group(1)))
+                at = x.end()
+        out += got
     return sorted(set(out))
 
 
@@ -87,15 +105,16 @@ def _parts(line: str) -> tuple[str, str]:
 
 def row_items(line: str) -> list[int]:
     """The requests a finding row's claim names: a kind word
-    (``compose.row_item``), a "No.", a range or a list; [] for none."""
+    (``compose.row_item``, or one with its "No."), a "No." the claim opens
+    with, a list or a range; [] for none."""
     n = compose.row_item(line)
     return [n] if n is not None else _numbers(_parts(line)[0])
 
 
 def _on(ln: str, items: dict[int, str]) -> list[int]:
     """The requests of this section a finding row sits on ([] for none): its
-    claim's; else the one request holding its quotation; else the one number
-    its detail names."""
+    claim's; else the one request holding its quotation; else the one request
+    its detail names after a kind word."""
     ns = row_items(ln)
     detail = _parts(ln)[1]
     if not ns:
@@ -103,8 +122,10 @@ def _on(ln: str, items: dict[int, str]) -> list[int]:
         hits = [k for k, t in items.items() if q and q in _flat(t)]
         ns = hits if len(hits) == 1 else []
     if not ns:
-        once = _numbers(detail)
-        ns = once if len(once) == 1 else []
+        once = _numbers(detail, opening=False)
+        # any other request the detail names, even loosely ("inside response 14"), makes it undecided
+        loose = {int(x) for x in _LOOSE.findall(detail)}
+        ns = once if len(once) == 1 and loose <= set(once) else []
     missing = compose.row_verdict(ln) == MISSING
     return ns if ns and all(n in items or missing for n in ns) else []
 
@@ -236,6 +257,21 @@ def repair(
     return merged, [(h, now.get(h, b), rows) for h, b, rows in rest]
 
 
+def mechanical_for(audit: str, flagged: list[tuple[str, str, str]]) -> str:
+    """``audit`` with its MECHANICAL block cut to the unfound quotations that
+    sit in ``flagged``'s sections (the rest went to the item repair)."""
+    m = re.search(r"## MECHANICAL:.*?(?=\n## |\Z)", audit, flags=re.S)
+    if not m:
+        return audit
+    flat = " ".join(_flat(b) for _h, b, _a in flagged)
+    keep = [
+        ln
+        for ln in m.group(0).splitlines()
+        if not ln.startswith("- ") or (quote_tail.anchor(ln[2:].strip()) or "\0") in flat
+    ]
+    return audit[: m.start()] + "\n".join(keep) + audit[m.end() :]
+
+
 def served_requests(served: Mapping[str, Any] | None) -> dict[int, str]:
     """A response unit's served requests by number (``served.review_map``), or {}."""
     out: dict[int, str] = {}
@@ -247,4 +283,4 @@ def served_requests(served: Mapping[str, Any] | None) -> dict[int, str]:
     return out
 
 
-__all__ = ["merge", "prompt", "repair", "returned", "row_items", "scope", "served_requests", "split"]
+__all__ = ["mechanical_for", "merge", "prompt", "repair", "returned", "row_items", "scope", "served_requests", "split"]

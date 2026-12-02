@@ -386,10 +386,13 @@ def _form_findings(p: Paper, s: Mapping[str, Any]) -> list[Finding]:
     against the official form (``forms.checks.structure``): exactly the
     checked numbers in the form's order, each restated as the catalogue
     prints it, every lettered subpart present per item on its own line."""
-    from .forms import catalog, checks
+    from . import asked
+    from .forms import catalog
 
     cat = catalog.load(s.get("form") or catalog.DISC_001, s.get("form_revision") or catalog.CURRENT)
-    found = checks.structure(p.text, list(s["checked"]), cat)
+    # The same reading as the hand-filing check (``asked.form_structure``): a
+    # heading with or without its colon, and the form's own skip after a "No".
+    found = asked.form_structure(p.text, list(s["checked"]), cat)
     return [_f(MUST, "1 response numbering", f"{p.label}: {x.number}: {x.detail}", p.label) for x in found]
 
 

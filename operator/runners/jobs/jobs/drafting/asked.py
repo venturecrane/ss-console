@@ -110,9 +110,20 @@ def _form_heads(text: str) -> str:
     return "\n".join(one(ln) for ln in text.splitlines())
 
 
+def _says_no(response: list[str], run: set[str]) -> bool:
+    """A plain "No": the first sentence is the word alone, no "yes" anywhere,
+    and no number of the run it would skip is named ("No objection ... Yes,
+    neck and back" and "No. ... described in 6.2" answer the run)."""
+    said = " ".join(response)
+    first = re.split(r"[.;:!?\n]", said.strip(), maxsplit=1)[0]
+    if re.sub(r"[\W_]+", "", first).lower() != "no" or re.search(r"(?i)\byes\b", said):
+        return False
+    return not any(re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", said) for n in run)
+
+
 def _skipped(text: str, cat: Any) -> set[str]:
     """The numbers the form itself says not to answer, given the answers in
-    ``text`` (a "No" to 8.1 skips 8.2 through 8.8)."""
+    ``text`` (a plain "No" to 8.1 skips 8.2 through 8.8)."""
     from .forms import checks
     from .forms.render_body import LABEL, RESPONSE_LABEL
 
@@ -120,23 +131,39 @@ def _skipped(text: str, cat: Any) -> set[str]:
     out: set[str] = set()
     for it in cat.interrogatories:
         m = _SKIP_ON_NO.search(it.stem)
-        first = re.findall(r"[a-z]+", " ".join(said.get(it.number) or []).lower())[:1]
-        if m and first == ["no"] and cat.has(m.group(1)) and cat.has(m.group(2)):
-            lo, hi = cat.position(m.group(1)), cat.position(m.group(2))
-            out |= {n for n in cat.numbers if lo <= cat.position(n) <= hi}
+        if not (m and it.number in said and cat.has(m.group(1)) and cat.has(m.group(2))):
+            continue
+        lo, hi = cat.position(m.group(1)), cat.position(m.group(2))
+        run = {n for n in cat.numbers if lo <= cat.position(n) <= hi}
+        if _says_no(said[it.number], run):
+            out |= run
     return out
 
 
+def form_structure(text: str, checked: list[str], cat: Any) -> list[Any]:
+    """``forms.checks.structure`` as both the review's form hold and ``gaps``
+    read a form response (one function, so they cannot disagree): a heading
+    with or without its colon (``_form_heads``), and no "missing" or "no
+    response" finding on a number the form itself says to skip after a plain
+    "No" (``_skipped``)."""
+    from .forms import checks
+
+    text = _form_heads(text)
+    skip = _skipped(text, cat)
+    return [f for f in checks.structure(text, checked, cat) if not (f.number in skip and f.code in _GAP_CODES)]
+
+
+_GAP_CODES = ("missing", "no_response")
+
+
 def _form_gaps(text: str, unit: Mapping[str, Any], want: list[str]) -> Gaps:
-    from .forms import catalog, checks
+    from .forms import catalog
 
     cat = catalog.load(unit.get("form") or catalog.DISC_001, unit.get("form_revision") or catalog.CURRENT)
-    text = _form_heads(text)
-    found = checks.structure(text, want, cat)
-    skip = _skipped(text, cat)
-    missing = {f.number for f in found if f.code in ("missing", "no_response") and f.number in want}
+    found = form_structure(text, want, cat)
+    missing = {f.number for f in found if f.code in _GAP_CODES and f.number in want}
     unasked = {f.number for f in found if f.code == "unchecked"}
-    return Gaps(tuple(sorted(missing - skip, key=_key)), tuple(sorted(unasked, key=_key)))
+    return Gaps(tuple(sorted(missing, key=_key)), tuple(sorted(unasked, key=_key)))
 
 
 def gaps(text: str, unit: Mapping[str, Any]) -> Gaps | None:
@@ -233,4 +260,4 @@ def rows(audit_md: str, doc: str, unit: Mapping[str, Any] | None) -> str:
     return audit_md.rstrip("\n") + f"\n\n{marker}\n{block}"
 
 
-__all__ = ["FORM", "MISSING", "NOT_VERBATIM", "UNASKED", "Gaps", "asked", "gaps", "problems", "rows"]
+__all__ = ["form_structure", "FORM", "MISSING", "NOT_VERBATIM", "UNASKED", "Gaps", "asked", "gaps", "problems", "rows"]
