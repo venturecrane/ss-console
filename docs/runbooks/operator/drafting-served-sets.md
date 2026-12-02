@@ -114,7 +114,35 @@ applies yet, each with the set types it rides on
 listed type and the listed rule is frozen for this job, the whole job fails
 before anything is paid, the firm hears nothing more, and `smd-needs.json`
 carries the frozen rules: draft the request by hand. A listed rule the job did
-not freeze stops nothing. Remove a rule's entry once code applies it.
+not freeze stops nothing. Remove a rule's entry once code applies it, or mark
+it `coded_by: exhibits_build` when the exhibit build applies it: the entry
+then stops nothing while `response_scope.exhibits.build: true`, and stops jobs
+again if that switch is turned off.
+
+## The exhibit PDFs (`response_scope.exhibits.build: true`)
+
+With the switch on, a job that drafts responses to requests for production
+also builds the exhibit PDFs and files them beside the responses, role
+`exhibit` in the upload manifest, each read back like the responses. Before
+anything is paid the job reads every page placed in an exhibit at $0 and
+prices the picture reads, page kinds and whose-page looks it may need
+(`exhibits-price.json`, and an `exhibits` line in `response-estimate.json`).
+After transcription, before any response is drafted, it makes those readings,
+decides every page by code and builds and checks each exhibit
+(`exhibits-built.json`, the PDFs under `data/exhibits/`).
+
+When the exhibits cannot be completed (over the cap before spend, a page read
+or look that did not come back, an exhibit losing more than half its pages, a
+matter with more than one client, a file over the upload size, the check
+failing) the job still files the responses, with no exhibits and no Index of
+Exhibits, and ends delivered with `exhibit_hold: <why>`. Work health lists it.
+The plan and page map are kept as `exhibits.held.json` and
+`exhibit_pages.held.json`. Finish the exhibits by hand from them, or rerun
+`python -m jobs.drafting.exhibits <data dir> --firm <drafting-firm.yaml>` on
+the saved data directory to see the code's decisions.
+
+A request to take a document out of an exhibit or put one in is handled by
+hand; the lane does not revise exhibits.
 
 A delivered form set's answers are kept in the lane's store,
 `<run dir>/drafting-form-answers/<job id>.json`, so a change request revises

@@ -297,6 +297,16 @@ def keep(unit_data: Path, rec: dict[str, Any]) -> None:
     tmp.replace(p)
 
 
+def listed(unit_dirs: list[Path]) -> set[str]:
+    """Every exhibit letter an index of these units lists (their ``RECORD``)."""
+    out: set[str] = set()
+    for d in unit_dirs:
+        p = Path(d) / RECORD
+        if p.is_file():
+            out |= {str(e["letter"]) for e in json.loads(p.read_text(encoding="utf-8"))["listed"]}
+    return out
+
+
 def notes(unit_data: Path) -> list[str]:
     """The attorney notes' lines: every file placed and every file left out, with the reason."""
     p = Path(unit_data) / RECORD

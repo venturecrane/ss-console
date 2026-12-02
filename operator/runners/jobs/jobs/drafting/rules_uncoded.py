@@ -8,6 +8,12 @@ rules, and the set types each rides on, in one optional top-level list::
 
     rules_without_code:
       - {rule_id: <the recorded rule's id>, set_types: [requests_for_production, ...]}
+      - {rule_id: <id>, set_types: [requests_for_production], coded_by: exhibits_build}
+
+``coded_by`` names the code that now applies the rule: the entry stops nothing
+while that code is switched on for the firm (``exhibits_build``: the exhibit
+PDFs and their index, ``response_scope.exhibits.build: true``, ``exhibits.py``),
+and stops the job again if the switch is turned off.
 
 A rule's own ``doc_kinds`` say only which document kind it covers (every
 served set of a response job is one kind, ``discovery_response``), so the set
@@ -34,7 +40,9 @@ from .set_types import SET_TYPES
 
 KEY = "rules_without_code"
 REASON = "rule_uncoded"
-ENTRY_KEYS = ("rule_id", "set_types")
+ENTRY_KEYS = ("rule_id", "set_types", "coded_by")
+#: The code an entry may name as now applying its rule (``_coded`` says when it is on).
+CODED_BY = ("exhibits_build",)
 #: A recorded rule's id: one token, no spaces (the store keys rules by it).
 RULE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}")
 
@@ -53,6 +61,8 @@ def validate(body: Any) -> list[str]:
         rid = e.get("rule_id")
         if not isinstance(rid, str) or not RULE_ID.fullmatch(rid):
             out.append(f"{where}.rule_id: expected a recorded rule id")
+        if "coded_by" in e and e["coded_by"] not in CODED_BY:
+            out.append(f"{where}.coded_by: expected one of {list(CODED_BY)}")
         st = e.get("set_types")
         if not isinstance(st, list) or not st or any(t not in SET_TYPES for t in st):
             out.append(f"{where}.set_types: expected a non-empty list of {list(SET_TYPES)}")
@@ -83,9 +93,17 @@ def _frozen_ids(data: Path) -> set[str]:
     return out
 
 
+def _coded(firm_data: dict[str, Any], code: Any) -> bool:
+    from . import exhibit_stage
+
+    return code == "exhibits_build" and exhibit_stage.on(firm_data)
+
+
 def before_spend(run: Any) -> None:
-    """Raise ``rule_uncoded`` when a planned set carries a listed rule frozen for this job."""
-    listed = (getattr(getattr(run, "firm", None), "data", None) or {}).get(KEY)
+    """Raise ``rule_uncoded`` when a planned set carries a listed rule frozen for
+    this job and the code its entry names (``coded_by``) is not on."""
+    firm_data = getattr(getattr(run, "firm", None), "data", None) or {}
+    listed = [e for e in firm_data.get(KEY) or [] if not _coded(firm_data, e.get("coded_by"))]
     if not listed:
         return
     types = [str(getattr(u, "variant", "") or "") for u in run.units()]

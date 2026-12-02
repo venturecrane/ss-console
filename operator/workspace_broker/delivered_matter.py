@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import delivered_exhibits
 from .delivered_wording import OUTSIDE, and_list, compose, files_of, fill, first, lines, name, names, obj, paragraph
 from .delivered_wording import positive, whole
 
@@ -130,6 +131,20 @@ SENTENCES: dict[str, dict[str, str]] = {
             '{set}, "{document}": a draft of these responses is already on the matter, so no new one was made; '
             "changes sent in reply to this email are made to that draft."
         ),
+        # The exhibit PDFs filed beside the responses (delivered_exhibits.py; the runner's exhibit_stage.reply).
+        "exhibits": "The exhibits are filed beside the responses: {items}.",
+        "exhibit_item": "Exhibit {letter} ({documents}, {pages})",
+        "exhibits_left": "Pages left out of the exhibits: {items}.",
+        "exhibit_left_item": "{words} ({pages})",
+        "exhibits_review": "Kept in the exhibits for your review, and named in the attorney notes: {pages}.",
+        "exhibit_other_whole": (
+            "A {pages} record set, the {position} document listed for Exhibit {letter}, belongs to a different "
+            "person and was left out."
+        ),
+        "exhibit_other_pages": (
+            "Of the {position} document listed for Exhibit {letter}, {pages} showing a different person were left out."
+        ),
+        "exhibit_none": "No Exhibit {letter} was made.",
         "discrepancies": "Where the court paper and the practice-management record differ:",
         "discrepancy": '{field}: the court paper says "{document}"; the practice-management record says "{record}".',
         "corrections": "Record fields corrected from the court's own paper:",
@@ -520,6 +535,7 @@ def drafting(row: dict[str, Any]) -> str:
             _s("drafting", f"notes{many}", notes=and_list(notes) or None),
         ),
         _served_sets(delivery),
+        delivered_exhibits.render(delivery, _s),
         lines(
             _markers(delivery),
             _s("drafting", "verification") if row.get("document_class") == "discovery_response" else None,

@@ -56,7 +56,7 @@ from . import (
     verdict as verdict_mod,
 )
 from .broker_client import BrokerClient, BrokerError
-from .drafting import firm_rules, layout_into_library, progress as progress_mod, repair_budget
+from .drafting import exhibit_stage, firm_rules, layout_into_library, progress as progress_mod, repair_budget
 from .drafting.forms import saved as form_saved
 from .firm_inputs import pin_env
 from .matter import store as page_store_mod
@@ -84,6 +84,20 @@ DEMAND_BUSY_RETRY_SECONDS = 30.0
 RELEASES = "drafting-ledger-releases.jsonl"
 #: A released form interrogatory set's line names its class (``drafting/forms/lane_hook.FORM_SET``).
 FORM_RELEASES = "form_interrogatories"
+
+
+def _delivery_notes(data: Path) -> dict[str, Any]:
+    """A delivery's reply notes beyond its files: a library edit handed off
+    (``library_edit``), and the exhibit PDFs filed beside the responses as the
+    reply words them (``drafting/exhibit_stage.reply``)."""
+    out: dict[str, Any] = {}
+    edit = library_edit_handoff.delivery_note(data)
+    if edit is not None:
+        out["library_edit"] = edit
+    filed = exhibit_stage.reply(data)
+    if filed is not None:
+        out["exhibits"] = filed
+    return out
 
 
 def _uploads_started(path: Path) -> bool:
@@ -356,9 +370,7 @@ class DraftingLane(Daemon):
                 got = (v.get("proof") or {}).get(key)
                 if isinstance(got, list) and got:
                     fields["delivery"][key] = [str(x) for x in got]
-            edit = library_edit_handoff.delivery_note(self.job_dir(job_id) / "data")
-            if edit is not None:
-                fields["delivery"]["library_edit"] = edit
+            fields["delivery"].update(_delivery_notes(self.job_dir(job_id) / "data"))
         if state != "delivered" and _uploads_started(self.job_dir(job_id) / "data" / "versions.json"):
             # A revision that ended after sending a new version: the broker never
             # starts the same email again (it is resumed), ``drafting_ledger.uploads_started``.

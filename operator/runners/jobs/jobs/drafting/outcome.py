@@ -128,6 +128,9 @@ REASON_CODES = (
     "rule_changed",
     "phrase_missing",
     "exhibit_unresolved",
+    # The exhibit PDFs could not be completed (exhibit_stage.py): the responses are filed
+    # without exhibits and without an index claiming them; SMD finishes the exhibits.
+    "exhibit_hold",
     "index_unpaired",
     "challenge_unread",
     "prior_draft_routed",

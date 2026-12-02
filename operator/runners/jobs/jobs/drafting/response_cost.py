@@ -256,3 +256,22 @@ def scope_and_estimate(
         f"{est['transcription_pages']} pages), finish by {est['expected_finish']['at']}"
     )
     return est
+
+
+def add_exhibits(data: Path, priced: dict[str, Any], log: Callable[[str], None] = print) -> dict[str, Any]:
+    """The exhibit readings' price (``exhibit_stage.price``) added to the saved
+    estimate: its own line under ``parts`` and in the total the cap is held to."""
+    p = Path(data) / FILE
+    est = json.loads(p.read_text(encoding="utf-8"))
+    est["parts"]["exhibits"] = round(float(priced["usd"]), 2)
+    est["exhibit_readings"] = dict(priced["pages"])
+    est["usd"] = round(float(est["usd"]) + float(priced["usd"]), 2)
+    cap = float(est.get("per_job_cap_usd") or 0)
+    est["over_cap"] = bool(cap) and est["usd"] > cap
+    p.write_text(json.dumps(est, indent=1), encoding="utf-8")
+    n = priced["pages"]
+    log(
+        f"exhibits: at most {n['reads']} picture reads, {n['kinds']} page kinds and {n['looks']} whose-page looks, "
+        f"{priced['usd']:.2f} USD; estimate now {est['usd']:.2f} USD"
+    )
+    return est

@@ -69,6 +69,7 @@ from . import (
     caption as caption_mod,
     caption_stage,
     compose,
+    exhibit_stage,
     firm as firm_mod,
     firm_rules,
     howell,
@@ -434,7 +435,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         return Verdict(
             "delivered",
             stage="file",
-            reason=served_mod.prior_reason(rows or []),  # a set already drafted on the matter, named in the reply
+            # Exhibits held (SMD paged) first, then a set already drafted on the matter (named in the reply).
+            reason=exhibit_stage.reason(self.data, served_mod.prior_reason(rows or [])),
             folder_id=str(rec.get("folder_id")),
             files=[{"name": m["name"], "size": m["bytes"], "role": m.get("role")} for m in manifest],
             proof=proof,
@@ -518,7 +520,9 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             # into verified facts; digest.md is the fact index's text.
             digest = self.evidence_digest()
         elif self.cls == RESPONSE:
-            # PR3 hook: no whole-file digest; each unit composes from its own pack.
+            # PR3 hook: no whole-file digest; each unit composes from its own pack,
+            # after the exhibit PDFs are built (exhibit_stage.py), so no response cites a page left out.
+            self._exhibits()
             digest = self._packs()
         else:
             digest = self._digest()

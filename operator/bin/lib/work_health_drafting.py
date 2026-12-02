@@ -103,12 +103,22 @@ TRIAGE: dict[str, str] = {
     "rule_changed": "smd_resume",
     "phrase_missing": "smd_noted",
     "exhibit_unresolved": "smd_noted",
+    "exhibit_hold": "smd_noted",
     "index_unpaired": "smd_resume",
     "challenge_unread": "smd_resume",
     "prior_draft_routed": "firm_told",
     "finisher_unfiled": "finisher_unfiled",
     "finisher_partial": "finisher_partial",
 }
+
+
+def noted(lane: str, reason: Optional[str]) -> Optional[str]:
+    """The triage line for a DELIVERED drafting job that left a part for SMD
+    (its reason's code is ``smd_noted``); None for every other delivery."""
+    code = str(reason or "").split(":", 1)[0].strip()
+    if lane != LANE or TRIAGE.get(code) != "smd_noted":
+        return None
+    return STEPS["smd_noted"]
 
 
 def next_step(lane: str, code: Optional[str]) -> Optional[str]:

@@ -42,7 +42,7 @@ from . import caption_stage, citefix, compose, converge, format_check, gate, nes
 from . import base_lay, counts, firm_frame, library_pick, pleading, prerender, render
 from . import review as review_mod, sets
 from . import grounding, notes as notes_mod, parties as parties_mod, settle as settle_mod
-from . import amended, exhibit_index, exhibit_plan, repair_budget, repair_guard, served as served_mod
+from . import amended, exhibit_index, exhibit_plan, exhibit_stage, repair_budget, repair_guard, served as served_mod
 from .meetconfer import memo as mc_memo
 from .forms import lane_hook as form_hook
 from .rulebook import hook as rule_hook
@@ -496,6 +496,7 @@ class Finish(FinishReview):
                     *laid,
                     *self.rule_notes,
                     *exhibit_index.notes(u.data),
+                    *exhibit_stage.notes(self.data, u.variant),
                     *(amended.unit_notes(self.data, u.key) if amended.is_unit(u.label) else []),
                 ],
                 "render_report": report.get("notes", []),
@@ -610,6 +611,8 @@ class Finish(FinishReview):
             for p in (self._rendered(u)["path"], self._rendered(u).get("index_path") if alone else None)
             if p
         ]
+        # The exhibit PDFs each index lists, filed beside the responses (exhibit_stage.py).
+        files += exhibit_stage.manifest_rows(self.data, exhibit_index.listed([u.data for u in self.units()]))
         memo = mc_memo.build(self)  # an amended job's meet-and-confer memo (meetconfer/memo.py); None otherwise
         files += ([("draft", memo)] if memo else []) + [("attorney_notes", notes)]
         deliver.write_manifest(out, nm["folder"], files)

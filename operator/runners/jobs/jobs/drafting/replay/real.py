@@ -210,7 +210,19 @@ def exhibit_pages(matter: S.Matter, work: Path, scoped: dict[str, Any], firm_dat
     if raw.is_dir() and not (data / "raw").exists():
         (data / "raw").symlink_to(raw.resolve())
     facts = S.read_json(data / "facts.json") or {}
-    return S.entry("exhibit-pages")(data, X.read_pages(data, firm_data, facts), firm_data)
+    rows = X.read_pages(data, firm_data, facts)
+    need = [(r["id"], int(r["page"])) for r in rows if r.get("needs_read") and not r.get("unbuildable")]
+    if need:
+        # The picture reads the seat's page store already holds, at $0 (exhibit_reads.Readers.stored);
+        # a page it does not hold stays needs_read and is counted, never paid for here.
+        from .. import exhibit_reads as R
+
+        model = str((firm_data.get("models") or {}).get("transcription") or "")
+        got = R.Readers(data, None, X.sources(data), read_model=model, kind_model="", look_model="", firm="").stored(
+            need
+        )
+        rows = X.read_pages(data, firm_data, facts, got) if got else rows
+    return S.entry("exhibit-pages")(data, rows, firm_data)
 
 
 def _docx_md(path: Path) -> str:

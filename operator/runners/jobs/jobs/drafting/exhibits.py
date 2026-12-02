@@ -11,8 +11,10 @@ exhibit as a cover page and the kept pages in Index order.
 
 DARK: nothing runs unless the firm sets ``response_scope.exhibits.build: true``
 (:func:`run`). No model is called in this module; a page whose text layer
-cannot be trusted is ``needs_read`` and its exhibit is not built (the paid
-reader arrives with the wiring, in the lane's next change).
+cannot be trusted is ``needs_read``. In a job, ``exhibit_stage`` has each such
+page read from its picture (``exhibit_reads``) and passes the text back into
+:func:`read_pages`; without those reads (this module's CLI, :func:`run`) the
+exhibit is not built.
 
 Steps, each a public function so the replay and the tests drive the real ones:
 
@@ -62,7 +64,13 @@ OUT_DIR = "exhibits"
 HOLD = "exhibit_hold"
 KEPT = frozenset({"keep", "keep_named"})
 #: Kinds left out without a word to the attorney beyond a count.
-PAPERWORK = frozenset({"cover", "request_letter", "authorization", "vendor_index", "blank", "duplicate"})
+PAPERWORK = frozenset({"cover", "request_letter", "authorization", "vendor_index", "blank", "duplicate", "firm_paper"})
+#: Left out and named for the attorney: not the client's records, but a
+#: document he may want to know was in the folder (the kind reader's kinds).
+LEFT_NAMED = frozenset({"correspondence", "recorded_statement", "invoice", "settlement_statement"})
+#: Kept and named for review, whoever the page is confirmed for: a lien notice
+#: (the plan's recommended default) and a page the kind reader could not name.
+REVIEW = frozenset({"lien", "unknown"})
 IMAGES = frozenset({".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".gif", ".webp"})
 
 
@@ -75,6 +83,17 @@ def _source(data: Path, row: dict[str, Any]) -> Path | None:
         if cand.is_file():
             return cand
     return None
+
+
+def sources(data: Path) -> dict[str, Path]:
+    """File id -> its pulled file, for every file placed in an exhibit that has one."""
+    corpus = {str(r.get("id")): r for r in json.loads((Path(data) / "corpus.json").read_text(encoding="utf-8"))}
+    out = {}
+    for _letter, f in _placed(data):
+        p = _source(data, corpus.get(str(f["id"])) or {})
+        if p is not None:
+            out[str(f["id"])] = p
+    return out
 
 
 def _layers(path: Path) -> list[dict[str, Any]] | None:
@@ -107,13 +126,30 @@ def _placed(data: Path) -> list[tuple[str, dict[str, Any]]]:
     return [(e["letter"], f) for e in (plan or {}).get("exhibits", []) for f in e["files"]]
 
 
-def read_pages(data: Path, firm_data: dict[str, Any] | None, facts: dict[str, Any]) -> list[dict[str, Any]]:
-    """One row per page of every file placed in an exhibit, in Index order."""
+#: (file id, page) -> the page's text from a picture read (``exhibit_reads``).
+Texts = dict[tuple[str, int], str]
+
+
+def _read_in(pages: list[dict[str, Any]], fid: str, texts: Texts) -> None:
+    """A page with no usable text layer takes its picture read's text, when there is one."""
+    for p in pages:
+        got = texts.get((fid, int(p["page"])))
+        if got is not None and not p["usable"] and not p["blank"]:
+            p.update(text=got, usable=True, read=True)
+
+
+def read_pages(
+    data: Path, firm_data: dict[str, Any] | None, facts: dict[str, Any], texts: Texts | None = None
+) -> list[dict[str, Any]]:
+    """One row per page of every file placed in an exhibit, in Index order.
+    ``texts``: the picture reads of pages with no usable text layer; such a
+    page is then read by code as a text page is (``read`` True on its row)."""
+    texts = texts or {}
     corpus = {str(r.get("id")): r for r in json.loads((Path(data) / "corpus.json").read_text(encoding="utf-8"))}
     firm, who = P.firm_name(firm_data), P.client(facts)
     rows: list[dict[str, Any]] = []
     sig: dict[int, dict[str, Any]] = {}
-    texts: dict[int, str] = {}
+    said: dict[int, str] = {}
     prints: dict[int, str] = {}
     for letter, f in _placed(data):
         c = corpus.get(str(f["id"])) or {}
@@ -121,6 +157,10 @@ def read_pages(data: Path, firm_data: dict[str, Any] | None, facts: dict[str, An
         path = _source(data, c)
         ext = (path.suffix if path else str(c.get("ext") or Path(str(f.get("name") or "")).suffix)).lower()
         pages = _layers(path) if path is not None and ext == ".pdf" else None
+        if pages is None and ext in IMAGES and path is not None and (base["id"], 1) in texts:
+            pages = [{"page": 1, "text": "", "usable": False, "blank": False, "print": None}]
+        if pages is not None:
+            _read_in(pages, base["id"], texts)
         if pages is None:
             # An image, a PDF that would not open, a missing file, or a Word file: one row.
             word = ext not in IMAGES and ext != ".pdf"
@@ -133,14 +173,17 @@ def read_pages(data: Path, firm_data: dict[str, Any] | None, facts: dict[str, An
             row = {**base, "page": p["page"], "whose": "unconfirmed", "needs_read": not p["usable"] and not p["blank"],
                    "ids": {k: len(r.findall(t)) for k, r in P.IDS.items() if r.search(t)} if p["usable"] else {}}  # fmt: skip
             row["kind"] = "blank" if p["blank"] else P.kind_of(t, firm) if p["usable"] else "record"
+            if p.get("read"):
+                row["read"] = True
             rows.append(row)
-            prints[len(rows) - 1] = p["print"]
+            if p["print"]:
+                prints[len(rows) - 1] = p["print"]
             if p["usable"]:
                 sig[len(rows) - 1] = P.signals(t, doc, who)
-                texts[len(rows) - 1] = t
+                said[len(rows) - 1] = t
     P.whose(rows, sig)
     _duplicates(rows, prints)
-    for i, t in texts.items():
+    for i, t in said.items():
         rows[i]["heading"] = P.heading(t)
     return rows
 
@@ -162,11 +205,11 @@ def decision_of(row: dict[str, Any]) -> str:
         return "leave_out_named"
     if row.get("needs_read"):
         return "needs_read"
-    if row["whose"] == "other" or row["kind"] == "correspondence":
+    if row["whose"] == "other" or row["kind"] in LEFT_NAMED:
         return "leave_out_named"
     if row["kind"] in PAPERWORK:
         return "leave_out"
-    return "keep" if row["whose"] == "client" else "keep_named"
+    return "keep" if row["whose"] == "client" and row["kind"] not in REVIEW else "keep_named"
 
 
 def class_of(row: dict[str, Any]) -> str:
@@ -187,6 +230,11 @@ def decide(data: Path, rows: list[dict[str, Any]], firm_data: dict[str, Any] | N
                 r["kind"], r["never"] = "correspondence", hit
         r["decision"] = decision_of(r)
         out.append({k: v for k, v in r.items() if k != "_h"})
+    return write_map(data, out)
+
+
+def write_map(data: Path, out: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The page map ``exhibit_plan.load`` reads, from decided rows (also a change's rows)."""
     files: dict[str, dict[str, Any]] = {}
     for r in out:
         f = files.setdefault(r["id"], {"sha256": r["sha256"], "letter": r["letter"], "kept": [], "needs_read": [],
@@ -342,6 +390,7 @@ def summary(data: Path, rows: list[dict[str, Any]], built: list[dict[str, Any]])
             "documents": [{"id": str(f["id"]), "kept": compress(kept.get(str(f["id"]), []))} for f in e["files"]],
             "left_out": dict(Counter(class_of(r) for r in mine if r["decision"] not in KEPT | {"needs_read"})),
             "named": sum(r["decision"] in {"keep_named", "leave_out_named"} for r in mine),
+            "review": sum(r["decision"] == "keep_named" for r in mine),
             "needs_read": sum(r["decision"] == "needs_read" for r in mine),
             "id_pages": sum(bool(r.get("ids")) for r in mine if r["decision"] in KEPT),
         })  # fmt: skip

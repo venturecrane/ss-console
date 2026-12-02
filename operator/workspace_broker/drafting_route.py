@@ -191,6 +191,8 @@ def route(
         # This runner edits ONE filed draft (revise/run.py). Several drafts in one
         # delivery of a set class are revised whole by _route_set, above.
         return None
+    # The draft and its notes only: exhibit PDFs filed beside a set's responses are not revised here.
+    files = [f for f in files if f.get("role") in ("draft", "attorney_notes")]
     return {"prior_job_id": prior["id"], "folder_id": prior["folder_id"], "files": files}
 
 

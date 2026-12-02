@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from .. import limits as limits_mod
 from ..demand import facts as facts_mod, preflight
-from . import evidence_cost, exhibit_plan, response_cost
+from . import evidence_cost, exhibit_plan, exhibit_stage, response_cost
 from .outcome import DraftingFailed, DraftingHold
 
 #: Scoped and priced over what its sets read (response_scope.py, response_cost.py).
@@ -33,6 +33,8 @@ class FreeStages:
         evidence: Any
         log: Callable[[str], None]
         _units: Any
+        doorway: Any
+        reexec: Callable[[], None] | None
 
         @property
         def seat(self) -> Any: ...
@@ -40,6 +42,8 @@ class FreeStages:
         def _put(self, key: str, value: Any) -> None: ...
         def _json(self, name: str) -> Any: ...
         def _write(self, name: str, obj: Any) -> None: ...
+        def _is_done(self, stage: str) -> bool: ...
+        def _stage(self, name: str, fn: Callable[[], Any]) -> None: ...
 
     # ---- free stages -----------------------------------------------------------------
     def _facts(self) -> None:
@@ -118,4 +122,16 @@ class FreeStages:
         self._units = None
         # Each pulled file in its exhibit, when the firm authored the table (exhibit_plan.py).
         exhibit_plan.run(self.data, self.firm.data, plan)
+        # The exhibit readings priced into the estimate, or the exhibits held (exhibit_stage.py).
+        exhibit_stage.price(self, est, plan)
         self._put("expected_finish", est["expected_finish"])
+
+    def _exhibits(self) -> None:
+        """The exhibit PDFs, read and built before any unit is drafted
+        (exhibit_stage.py); the page pictures' heap is left behind in a fresh process."""
+        fresh = not self._is_done("exhibits")
+        self._stage("exhibits", lambda: exhibit_stage.stage(self, self._state()["units"]))
+        rec = exhibit_stage.built_record(self.data)
+        if fresh and rec is not None and rec.get("built") and self.reexec is not None:
+            self.log("  exhibits built; continuing in a fresh process")
+            self.reexec()

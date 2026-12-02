@@ -949,6 +949,13 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # Example 6 / Named risk 4: revise pairs an index inside an older response, and a separate one per response.
     ("revise_pairs_both_index_forms", "", "firm", ("delivered",), "", "",
      "test_drafting_standalone_index.py::test_two_production_responses_each_pair_with_their_own_index_file"),
+    # Exhibits plan 2026-12-01, Example 1: the responses, the exhibit PDFs and a matching index, filed together.
+    ("exhibits_delivered_with_the_responses", "", "firm", ("delivered",), "", "",
+     "test_drafting_exhibits_job.py::test_example_1_the_responses_the_exhibits_and_a_matching_index_are_filed_together"),
+    # Example 7: over the cap before spend, the responses are filed without exhibits or an index; SMD finishes them.
+    ("exhibits_held_responses_filed", "exhibit_hold", "smd", ("delivered",),
+     "{item}: not attached to this delivery, and no Index of Exhibits is included", "smd_noted",
+     "test_drafting_exhibits_job.py::test_example_7_over_the_cap_files_the_responses_with_no_exhibit_and_no_index"),
 )  # fmt: skip
 
 
