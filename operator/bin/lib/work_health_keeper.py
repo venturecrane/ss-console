@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
+from bin.lib import seat_dirs
 from bin.lib.work_health import Item, hhmm, item, meta, parse_ts, stamped
 
 SKILL = "mailbox-keeper"
@@ -163,7 +164,10 @@ def machine_items(seat: str, machines: list[dict[str, Any]], now: datetime) -> l
 
 
 def read_machines(seat: str, repo: Path) -> tuple[Optional[list[dict[str, Any]]], str]:
-    """(machines, "") or (None, why it could not be checked here)."""
+    """(machines, "") or (None, why it could not be checked here). A seat stopped
+    on purpose (seat.yaml ``paused:``) is not counted: zero machines is its choice."""
+    if seat in seat_dirs.paused_slugs(repo / "operator" / "customers"):
+        return None, "the seat is paused"
     if shutil.which("fly") is None:
         return None, "no fly CLI on this host"
     from bin.lib.fleet import ids

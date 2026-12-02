@@ -1015,6 +1015,67 @@ def test_an_unprovisioned_seat_is_not_read(tmp_path):
     assert [s.slug for s in rec.msgraph_seats(root)] == ["graphed"]
 
 
+def test_a_paused_seats_agentmail_inbox_is_named_and_never_read():
+    """A seat stopped on purpose (seat.yaml `paused:`): its inbox still maps to
+    the seat (never UNOWNED), nothing is listed or read, and the report says
+    paused rather than held or found.
+    FALSIFIER: the running seat's inbox, same call shape, IS read."""
+
+    def _no_read(*_a, **_k):
+        raise AssertionError("a paused seat's mailbox or ledger was read")
+
+    paused = {"pilot-smokeball": "Stopped to cut cost."}
+    report = rec.reconcile_inbox(
+        "pilot-smokeball@agentmail.to",
+        ["pilot-smokeball", "ashton-price"],
+        "key",
+        None,
+        opener=_no_read,
+        client_factory=_no_read,
+        paused=paused,
+    )
+    assert report.slug == "pilot-smokeball" and report.paused == "Stopped to cut cost."
+    assert report.held is None and report.is_finding is False
+    assert rec.exit_code([report]) == rec.EXIT_CLEAN
+    assert (
+        "SKIP  pilot-smokeball@agentmail.to [pilot-smokeball] (agentmail): paused: Stopped to cut cost."
+        in rec.render([report])
+    )
+
+    running = rec.reconcile_inbox(
+        "ashton-price@agentmail.to",
+        ["pilot-smokeball", "ashton-price"],
+        "key",
+        None,
+        opener=_fake_opener({"messages": [_msg("<a>", "2026-08-01T10:00:00.000Z")]}),
+        client_factory=lambda slug: _Empty(),
+        paused=paused,
+    )
+    assert running.paused is None and running.sent_total == 1 and running.held is not None
+
+
+def test_a_paused_msgraph_seat_is_named_and_never_read(tmp_path, monkeypatch):
+    """The msgraph half: a paused seat gets a paused row, no token mint, no read.
+    FALSIFIER: the running msgraph seat is still reconciled."""
+    root = _seat_tree(tmp_path, graphed=_MSGRAPH_YAML, stopped=_MSGRAPH_YAML)
+    seats = rec.msgraph_seats(root)
+    monkeypatch.setattr(rec, "msgraph_seats", lambda *_a: seats)
+    read: list[str] = []
+    monkeypatch.setattr(
+        rec,
+        "reconcile_mailbox",
+        lambda seat, *_a, **_k: read.append(seat.slug) or rec.InboxReport(inbox=seat.slug, slug=seat.slug),
+    )
+
+    class _Args:
+        inbox = None
+
+    reports = rec._reconcile_msgraph(_Args(), None, set(), None, {"stopped": "Stopped to cut cost."})
+    assert read == ["graphed"]
+    stopped = next(r for r in reports if r.slug == "stopped")
+    assert stopped.paused == "Stopped to cut cost." and stopped.channel == "msgraph" and not stopped.held
+
+
 def test_the_secret_env_is_per_seat(tmp_path):
     """ADR 0010: the firm's Graph secret is its own. A shared fallback would let
     a missing per-seat secret quietly authenticate as somebody else's app."""

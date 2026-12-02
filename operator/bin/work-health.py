@@ -57,7 +57,7 @@ from bin.lib import work_health_proof as proof_wh
 from bin.lib import work_health_runs as runs_wh
 from bin.lib import work_health_sources as src
 from bin.lib import work_health_waiting as waiting
-from bin.lib import seat_config
+from bin.lib import seat_config, seat_dirs
 
 EXIT_OK = 0
 EXIT_SEND_FAILED = 2
@@ -365,6 +365,10 @@ def evaluate_seat(
 ):
     """(items, gaps, resolved): resolved counts problems in the window that
     later work answered (history: one trailing count, never a line each)."""
+    if paused := seat_dirs.paused_slugs(CUSTOMERS).get(slug):
+        # Stopped on purpose (seat.yaml `paused:`): its silence is chosen, and a
+        # seam read would fail or wake it. Named, never an item, never read.
+        return [], [f"paused: {paused}"], 0
     status = console.status.get(slug)
     if status is not None and not status.get("last_heartbeat_ts") and rows is None:
         # Provisioning-gray, the fleet pager's rule: a seat that has never
@@ -548,19 +552,6 @@ def _machine_check(slug: str, now: datetime, items: list[wh.Item], gaps: dict[st
     items += keeper_wh.machine_items(slug, machines, now)
 
 
-def _runs_footer(seen: dict[str, list[dict]], hours: int, now: datetime) -> str:
-    """The digest's one line about chronology runs, when any seat ran one: the
-    runs submitted after the read's start plus the same-matter look-back, so
-    every graded run has its whole history in the rows read."""
-    since = now - timedelta(hours=hours) + runs_wh.SAME_MATTER_WINDOW
-    per_seat = {slug: runs_wh.summarize(rows, since=since) for slug, rows in seen.items()}
-    total = runs_wh.combine({s: c for s, c in per_seat.items() if c["runs"]})
-    if not total.get("runs"):
-        return ""
-    days = (now - since).total_seconds() / 86400
-    return "\n\n" + runs_wh.line(f"Chronology runs submitted in the last {days:g} day(s)", total) + "\n"
-
-
 def _evaluate_all(
     cfg: wh.Config,
     console: Console,
@@ -645,7 +636,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"pages: {len(pages)} email(s){' (dry run)' if args.dry_run else ''}")
     if not plan.send or args.pages_only:
         return EXIT_SEND_FAILED if page_error else EXIT_OK
-    plan.text += _runs_footer(seen, cfg.ledger_lookback_hours, now)
+    plan.text += runs_wh.footer(seen, cfg.ledger_lookback_hours, now)
     if args.print_body:
         print(f"Subject: {plan.subject}\n\n{plan.text}")
     if args.dry_run:

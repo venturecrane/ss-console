@@ -94,6 +94,7 @@ import { gatewayLoopConditions, gatewayLoopRedSeconds } from './gateway-loop'
 import { hardStopDetail } from './conditions'
 import { readRestartingSeats, withoutRestartPages } from './restart-hold'
 import { listFleetStatus, type FleetStatusRow } from './fleet-status'
+import { withoutPausedSeats, type PausedSeat } from './paused-seats'
 export { listFleetStatus, type FleetStatusRow } from './fleet-status'
 export { conditionLabel, hardStopDetail } from './conditions'
 
@@ -273,6 +274,8 @@ export interface RunSummary {
   shortfalls: ShortfallNotification[]
   /** One entry per configured edge target: what the probe saw and the counted run. */
   edge_polls: EdgePollResult[]
+  /** Seats stopped on purpose (seat.yaml `paused:`), named and not evaluated (./paused-seats). */
+  paused_seats: PausedSeat[]
 }
 
 const DEFAULT_RED_SECONDS = 300
@@ -621,7 +624,8 @@ async function transitionEach(
 
 /** One evaluation pass: read fleet, compute conditions, fire edge transitions. */
 export async function runOnce(env: Env, nowMs: number = Date.now()): Promise<RunSummary> {
-  const rows = await listFleetStatus(env.DB)
+  const { kept: rows, paused } = withoutPausedSeats(await listFleetStatus(env.DB))
+  for (const p of paused) console.log(`[fleet-alerts] skipped paused seat: ${p.slug} (${p.reason})`)
   const conditions = evaluateConditions(rows, nowMs, redSeconds(env), {
     overdueThresholdSeconds: workOverdueSeconds(env),
     connectorRunAgeThresholdSeconds: connectorRunAgeSeconds(env),
@@ -717,6 +721,7 @@ export async function runOnce(env: Env, nowMs: number = Date.now()): Promise<Run
     rollout_failures: rolloutFailures,
     shortfalls,
     edge_polls: edge.polls,
+    paused_seats: paused,
   }
   logRun(summary)
 
