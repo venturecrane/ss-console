@@ -76,16 +76,61 @@ _LOOSE = re.compile(r"(?i)\b(?:requests?|responses?|interrogator(?:y|ies)|RFP|RF
 RANGE_MAX = 12
 
 
-def _numbers(text: str, opening: bool = True) -> list[int]:
-    """The requests ``text`` names after a kind word (or, with ``opening``, a
-    "No." it opens with), with every list item and range after it ("Nos.
-    19-22 and 23-25", "Nos. 3-5, 9 and 12-14" take the union); [] when they
-    come to more than ``RANGE_MAX`` requests or a range runs backwards."""
-    out: set[int] = set()
+#: A later bare "No." group in a claim that opens with one (an allow-list):
+#: it counts when it is a "Nos." range or list (the real "Nos. 19-22 w w w w
+#: Nos. 23-25") or directly follows a ",", ";", "and" or a previous number.
+#: After a word that plainly names something else it is ignored; after any
+#: other word ("see", "to", "Ex.", "Item", "Rule") the row decides nothing.
+_BARE = re.compile(rf"{_NO}\s*(\d+)\b")
+_NOT_A_REQUEST = frozenset({"exhibit", "bates", "policy", "claim", "case", "document", "page"})
+_JOINED = re.compile(r"(?:[,;\d]|\band)\s*$", re.I)
+
+
+def _later(text: str, b: re.Match[str]) -> str:
+    """``"count"``, ``"skip"`` or ``"undecided"`` for a later bare group."""
+    plural = text[b.start() : b.start(1)].strip().lower().startswith("nos")
+    if plural and (_RANGE.match(text, b.end()) or _MORE.match(text, b.end())):
+        return "count"
+    if _JOINED.search(text[: b.start()]):
+        return "count"
+    before = (re.findall(r"[A-Za-z]+", text[: b.start()]) or [""])[-1].lower()
+    return "skip" if before in _NOT_A_REQUEST else "undecided"
+
+
+def _starts(text: str, opening: bool) -> list[tuple[int, int]] | None:
+    """Each group's first number and where it ends: after a kind word; with
+    ``opening``, the "No." the text opens with and, when it does, each later
+    bare group ``_later`` lets count; None when one makes the row undecided."""
+    out: dict[int, tuple[int, int]] = {}
+    opens = False
     for m in _START.finditer(text):
-        if m.group(2) and not opening:
-            continue
-        last, at = int(m.group(1) or m.group(2)), m.end()
+        if m.group(2):
+            if not opening:
+                continue
+            opens = True
+        out[m.start(1) if m.group(1) else m.start(2)] = (int(m.group(1) or m.group(2)), m.end())
+    if opens:
+        for b in _BARE.finditer(text):
+            if b.start(1) in out:
+                continue
+            how = _later(text, b)
+            if how == "undecided":
+                return None
+            if how == "count":
+                out[b.start(1)] = (int(b.group(1)), b.end())
+    return [out[k] for k in sorted(out)]
+
+
+def _numbers(text: str, opening: bool = True) -> list[int]:
+    """The requests ``text`` names: the union of every group (``_starts``),
+    each with its list items and ranges ("Nos. 19-22 and 23-25", "Nos. 3-5, 9
+    and 12-14"); [] when they come to more than ``RANGE_MAX`` requests or a
+    range runs backwards."""
+    out: set[int] = set()
+    starts = _starts(text, opening)
+    if starts is None:
+        return []
+    for last, at in starts:
         out.add(last)
         while True:
             r = _RANGE.match(text, at)
