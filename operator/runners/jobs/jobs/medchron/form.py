@@ -50,10 +50,12 @@ def read(slug_dir: Path, unit: str) -> str:
 
 
 def _began(run_dir: Path) -> bool:
-    """The unit's map had started before a form was recorded."""
-    return run_dir.is_dir() and any(
-        p.name.startswith(("map-", "chunk-")) and p.suffix in (".md", ".txt", ".sha") for p in run_dir.iterdir()
-    )
+    """A map was written before a form was recorded (so in the include form).
+    Only a map counts: chunk files are the window's input, written by every
+    path (a replay copies a saved run's in first) before any map exists, and
+    say nothing about the form (CI on PR 4314: the pooled replay recorded
+    `include` where the serial run recorded the firm's setting)."""
+    return run_dir.is_dir() and any(p.name.startswith("map-") and ".md" in p.name for p in run_dir.iterdir())
 
 
 def decide(slug_dir: Path, unit: str, cfg: Any, job: Any) -> tuple[str, str]:

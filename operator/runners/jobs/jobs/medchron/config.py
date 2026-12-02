@@ -341,6 +341,19 @@ def _audit_lever_checks(levers: dict[str, Any]) -> list[str]:
     return out
 
 
+def _chronology_checks(chron: dict[str, Any]) -> list[str]:
+    """Each ``chronology`` setting that names one of a closed set of values."""
+    out: list[str] = []
+    for key, allowed in (
+        ("pre_incident_history", PRE_INCIDENT_POLICIES),
+        ("entry_detail", ENTRY_DETAILS),
+        ("admin_pages", ADMIN_PAGES_FORMS),
+    ):
+        if chron.get(key) not in (None, *allowed):
+            out.append(f"chronology.{key}: expected one of {sorted(allowed)}")
+    return out
+
+
 def _semantic_checks(data: dict[str, Any]) -> list[str]:
     out: list[str] = []
     levers = data.get("levers") or {}
@@ -355,13 +368,7 @@ def _semantic_checks(data: dict[str, Any]) -> list[str]:
     retry = levers.get("network_retry_s")
     if isinstance(retry, (int, float)) and not isinstance(retry, bool) and retry < NETWORK_RETRY_S:
         out.append(f"levers.network_retry_s: at least {NETWORK_RETRY_S:.0f} (a network blip must not end a job)")
-    chron = data.get("chronology") or {}
-    if chron.get("pre_incident_history") not in (None, *PRE_INCIDENT_POLICIES):
-        out.append(f"chronology.pre_incident_history: expected one of {sorted(PRE_INCIDENT_POLICIES)}")
-    if chron.get("entry_detail") not in (None, *ENTRY_DETAILS):
-        out.append(f"chronology.entry_detail: expected one of {sorted(ENTRY_DETAILS)}")
-    if chron.get("admin_pages") not in (None, *ADMIN_PAGES_FORMS):
-        out.append(f"chronology.admin_pages: expected one of {sorted(ADMIN_PAGES_FORMS)}")
+    out += _chronology_checks(data.get("chronology") or {})
     out.extend(_model_tier_checks(data))
     for section, key in (("providers", "aliases"), ("coverage", "exclusions")):
         for i, entry in enumerate((data.get(section) or {}).get(key) or []):

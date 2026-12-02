@@ -51,8 +51,19 @@ def test_a_new_job_records_the_firms_setting_and_keeps_it_after_the_setting_chan
 def test_a_job_whose_map_began_before_the_record_finishes_in_the_include_form(tmp_path: Path) -> None:
     run = tmp_path / "runs" / "u1"
     run.mkdir(parents=True)
-    (run / "chunk-01.txt").write_text("text", encoding="utf-8")
+    (run / "map-01.md").write_text("## ENTRIES\n", encoding="utf-8")
     assert FORM.begin(tmp_path, "u1", cfg(ADMIN_OMIT), None) == ADMIN_INCLUDE
+
+
+def test_window_inputs_on_disk_before_any_map_do_not_decide_the_form(tmp_path: Path) -> None:
+    """CI on PR 4314: a replay copies a saved run's chunk files in before it
+    maps, and recorded `include` where the serial run recorded the firm's
+    setting. Only a written map says the form already began."""
+    run = tmp_path / "runs" / "u1"
+    run.mkdir(parents=True)
+    for name in ("chunk-01.txt", "chunk-01.sha", "chunk-02-1.txt"):
+        (run / name).write_text("x", encoding="utf-8")
+    assert FORM.begin(tmp_path, "u1", cfg(ADMIN_OMIT), None) == ADMIN_OMIT
 
 
 def test_no_record_reads_as_include(tmp_path: Path) -> None:
