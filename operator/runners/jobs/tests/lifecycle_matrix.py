@@ -937,6 +937,10 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # The code is the answer key's ``REASON`` (the builder may rename it in both places).
     ("rule_without_code_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
      "test_drafting_uncoded_rule_stop.py::test_a_two_set_request_where_one_set_carries_the_rule_stops_the_whole_job"),
+    # The rule step (item 1): a rule scoped to set types frozen while a planned set is of no type
+    # code knows stops the whole job before spend, the same ending, so the firm reads nothing new.
+    ("scoped_rule_on_a_set_of_no_known_type_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_rule_set_types.py::test_the_stop_ends_the_real_job_failed_before_any_call_with_smds_note"),
     # Example 7 / Named risk 7: the first real rule read refused by its own check fails as today.
     ("first_rule_read_refused", "rule_unchecked", "smd", ("failed",), "", "smd_resume",
      "test_drafting_rulebook_first_draft.py::test_a_refused_topic_answer_holds_unchecked"),

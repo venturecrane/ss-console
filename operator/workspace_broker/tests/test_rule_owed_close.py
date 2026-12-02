@@ -122,6 +122,20 @@ def test_a_single_rule_installed_closes_its_item(tmp_path: Path, specs: Path) ->
     assert again["owed_closed"] == [row["id"]] and len(_open(broker)) == 1
 
 
+def test_a_malformed_replaces_value_still_closes_the_owed_item(tmp_path: Path, specs: Path) -> None:
+    """Release review 2026-12-02: a ``replaces`` value json cannot read must not
+    stop the install from closing what SMD owed for it."""
+    broker, _ = _seat(tmp_path, rr.RULE)
+    _owe(broker)
+    out = rr._record(broker)
+    conn = broker.establishment.pending._connect()
+    with conn:
+        conn.execute("UPDATE pending_rules SET replaces='[not json' WHERE proposal_id=?", (out["proposal_id"],))
+    conn.close()
+    probe = rr._installed(broker, out)
+    assert probe["installed_at"] is not None and len(probe["owed_closed"]) == 1 and _open(broker) == []
+
+
 def test_three_rules_from_one_email_close_one_item_each_and_a_failure_stays_open(
     tmp_path: Path, specs: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

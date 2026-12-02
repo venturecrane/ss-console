@@ -299,8 +299,8 @@ class EstablishmentStore:
     # the broker's dispatch and the seat's plugin see one object.
     # ------------------------------------------------------------------
 
-    def propose(self, request: dict[str, Any], *, by_smd: bool = False) -> dict[str, Any]:
-        return self._rules.propose(request, by_smd=by_smd)
+    def propose(self, request: dict[str, Any], *, by_smd: bool = False, replacing: frozenset = frozenset()) -> dict:
+        return self._rules.propose(request, by_smd=by_smd, replacing=replacing)
 
     def decline(self, request: dict[str, Any]) -> dict[str, Any]:
         return self._rules.decline(request)
@@ -343,8 +343,14 @@ class EstablishmentStore:
     # establish_submit
     # ------------------------------------------------------------------
 
-    def submit(self, request: dict[str, Any], *, by_smd: bool = False) -> dict[str, Any]:
+    def submit(self, request: dict[str, Any], *, by_smd: bool = False, extra: dict | None = None) -> dict[str, Any]:
         """Validate a submission, append its audit row, and materialize the run.
+
+        ``extra`` is SMD's recorder's own, in process and never off the wire
+        (``rule_record_verbs``, 2026-12-02): a ``firm_adjust`` commit's
+        ``stated_at`` (the email's received time, the adjustment's ``at``; empty
+        falls back to now), ``replaces`` and ``refers_to``
+        (``rule_reach.adjustment_for``).
 
         The audit row is appended BEFORE the run dir is renamed into place: a
         run the root intake can see without a ledger row would be an unaudited
@@ -364,7 +370,7 @@ class EstablishmentStore:
         if scope not in ("firm", "person", "firm_adjust"):
             raise EstablishmentValidationError(f"scope must be 'firm', 'person', or 'firm_adjust'; got {scope!r}")
         if scope == "firm_adjust":
-            return self._submit_firm_adjust(request, secrets.token_hex(16), by_smd)
+            return self._submit_firm_adjust(request, secrets.token_hex(16), by_smd, extra or {})
         if scope == "person":
             return self._submit_person(request, secrets.token_hex(16))
         staging_id, staging_path = self._require_staging(request.get("staging_id"))
@@ -545,7 +551,7 @@ class EstablishmentStore:
         self._materialize_run(run_id, submission, selected, move=True)
         return {"ok": True, "run_id": run_id, "phase": "install", "status": "queued"}
 
-    def _submit_firm_adjust(self, request: dict[str, Any], run_id: str, by_smd: bool = False) -> dict[str, Any]:
+    def _submit_firm_adjust(self, request: dict[str, Any], run_id: str, by_smd: bool, extra: dict) -> dict[str, Any]:
         """Commit one confirmed sentence as a standing adjustment.
 
         A PROPOSAL ID IS NOT OPTIONAL HERE. The whole control on this path is
@@ -583,7 +589,7 @@ class EstablishmentStore:
             # file is a worse outcome than one redundant refusal.
             raise EstablishmentValidationError(f"rule {row['proposal_id']} was already committed; it is in effect")
 
-        adjustment = adjustment_for(row, applied_by, _iso_utc())
+        adjustment = adjustment_for(row, applied_by, _iso_utc(), **(extra or {}))
         submission = {
             "phase": "install",
             "scope": "firm_adjust",

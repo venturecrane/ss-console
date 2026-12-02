@@ -31,10 +31,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from shared import layout_rules, logic_in_code, wording_rules_store
+from shared import layout_rules, logic_in_code, seat_config, wording_rules_store
 
 #: The output class whose rules a job lane reads for wording.
 RULE_CLASS = wording_rules_store.RULE_CLASS
@@ -47,13 +50,16 @@ MAX_ATTORNEY_CHARS = 120
 
 
 def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list[str]]:
-    """``({doc_kinds, attorney, reader}, errors)``, each only when present.
+    """``({doc_kinds, attorney, reader, set_types, replaces}, errors)``, each only when present.
 
     ``doc_kinds`` is a non-empty list of distinct kinds from
     :data:`shared.wording_rules_store.KINDS`; ``attorney`` is a non-empty name;
     ``reader`` is one of :data:`shared.wording_rules_store.READERS`. An attorney
     or a reader with no kinds is refused: which documents, whose and for whom is
-    one reach, and part of it is not a rule a job could select on.
+    one reach, and part of it is not a rule a job could select on. ``set_types``
+    is :func:`_set_types`; ``replaces``, the rules a restatement replaces, is
+    :func:`_replaces`, and ``refers_to`` :func:`_refers_to` (not reach, but
+    checked here so the intake and the applier check them the same way).
     """
     out: dict[str, Any] = {}
     errors: list[str] = []
@@ -92,7 +98,203 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
             errors.append(f"{where}.reader: a rule naming a reader must name its doc_kinds")
         else:
             out["reader"] = reader
+    set_types, set_error = _set_types(item.get("set_types"), out.get("doc_kinds"), kinds, where)
+    replaces, replace_error = _replaces(item, where)
+    refers_to, refers_error = _refers_to(item, where)
+    errors.extend(e for e in (set_error, replace_error, refers_error) if e)
+    if set_types:
+        out["set_types"] = set_types
+    if replaces:
+        out["replaces"] = replaces
+    if refers_to:
+        out["refers_to"] = refers_to
     return out, errors
+
+
+def _refers_to(item: dict[str, Any], where: str) -> tuple[str, str]:
+    """``(refers_to, "")`` or ``("", why refused)``: the earlier sentence a
+    pointing rule ("This should stop.") stands on, one line, and the stored
+    ``text`` must open with it and a space (the broker's ``refers_to`` + " " +
+    the rule's own sentence), so the rule reads whole on its own."""
+    raw = item.get("refers_to")
+    if raw is None:
+        return "", ""
+    text = item.get("text")
+    if not isinstance(raw, str) or not raw.strip() or "\n" in raw or "\r" in raw:
+        return "", f"{where}.refers_to: must be one non-empty line"
+    if (
+        not isinstance(text, str)
+        or not text.startswith(raw + " ")
+        or not text[len(raw) + 1 :].strip()
+    ):
+        return (
+            "",
+            f"{where}.refers_to: the text must be the earlier sentence, a space, then the rule",
+        )
+    return raw, ""
+
+
+def _set_types(raw: Any, kinds: Any, said: Any, where: str) -> tuple[list[str], str]:
+    """``(set_types in the registry's order, "")`` or ``([], why refused)``.
+
+    The served set types a discovery-response rule is limited to (2026-12-02),
+    from the closed :data:`shared.wording_rules_store.SET_TYPES`. Only on a rule
+    whose kinds include one whose units carry a set type: on a memo rule the
+    limit would bind nothing, and a limit that binds nothing reads as one that
+    holds. Absent, the rule covers every set, as before."""
+    if raw is None:
+        return [], ""
+    if (
+        not isinstance(raw, list)
+        or not raw
+        or len(set(raw)) != len(raw)
+        or any(t not in wording_rules_store.SET_TYPES for t in raw)
+    ):
+        return [], (
+            f"{where}.set_types: must be a non-empty list of distinct set types from "
+            f"{list(wording_rules_store.SET_TYPES)}"
+        )
+    if said is None:
+        return [], f"{where}.set_types: a rule naming set types must name its doc_kinds"
+    if not kinds:
+        return [], ""  # the doc_kinds error already refuses the item
+    if not any(k in wording_rules_store.SET_TYPE_KINDS for k in kinds or ()):
+        return [], (
+            f"{where}.set_types: set types limit only "
+            f"{list(wording_rules_store.SET_TYPE_KINDS)}, and this rule covers none"
+        )
+    return [t for t in wording_rules_store.SET_TYPES if t in raw], ""
+
+
+#: The most rule ids one restatement may replace: a property's whole list.
+MAX_REPLACES = 50
+#: A rule id: the eight-hex proposal id (the intake's and the applier's pattern).
+_RULE_ID = re.compile(r"\A[0-9a-f]{8}\Z")
+
+
+def _replaces(item: dict[str, Any], where: str) -> tuple[list[str], str]:
+    """``(replaces, "")`` or ``([], why refused)``: distinct eight-hex rule ids,
+    never the rule's own (a rule that replaced itself would delete what it adds)."""
+    raw = item.get("replaces")
+    if raw is None:
+        return [], ""
+    if (
+        not isinstance(raw, list)
+        or not raw
+        or len(raw) > MAX_REPLACES
+        or len(set(raw)) != len(raw)
+        or any(not isinstance(r, str) or not _RULE_ID.match(r) for r in raw)
+    ):
+        return [], f"{where}.replaces: must be a non-empty list of distinct rule ids"
+    if item.get("id") in raw:
+        return [], f"{where}.replaces: a rule cannot replace itself"
+    return list(raw), ""
+
+
+def _same_words(old: Any, new: dict[str, Any]) -> bool:
+    """The replaced rule says what the new one says, or what the new one says
+    without the earlier sentence it points back to (``refers_to``): a bare
+    pointing rule replaced by its stand-alone twin."""
+    was, text = fold_text(old), str(new.get("text") or "")
+    refers_to = new.get("refers_to")
+    own = text[len(refers_to) + 1 :] if isinstance(refers_to, str) and refers_to else text
+    return bool(was) and was in (fold_text(text), fold_text(own))
+
+
+def append_rule(
+    adjustments: list[Any], adjustment: dict[str, Any], cap: int
+) -> tuple[list[Any] | None, list[str]]:
+    """``(the property's list with ``adjustment`` appended, [])`` or ``(None, refusals)``.
+
+    The rules ``adjustment`` replaces leave first (:func:`_drop_replaced`), and
+    the ceiling of ``cap`` is counted after, so a restatement on a full property
+    records and a new rule past the ceiling does not.
+    """
+    kept, problems = _drop_replaced(adjustments, adjustment)
+    if problems:
+        return None, problems
+    if len(kept) >= cap:
+        return None, [
+            f"already carries {len(kept)} standing adjustments, the ceiling of {cap}; "
+            "re-establish the property from documents rather than adding another sentence to it"
+        ]
+    return [*kept, adjustment], []
+
+
+def _drop_replaced(
+    adjustments: list[Any], adjustment: dict[str, Any]
+) -> tuple[list[Any], list[str]]:
+    """``(adjustments without the ones ``adjustment`` replaces, refusals)``.
+
+    ROOT RE-CHECKS (2026-12-02): the broker's word alone never deletes a rule
+    the firm confirmed. Each replaced rule found in this property must be the
+    same person's and say the same words (:func:`_same_words`), else the whole
+    run is refused. One no longer there is not an error: a retry, or a rule
+    another restatement already replaced. The rules a replaced rule itself replaced are carried on to the new
+    one's ``replaces``, so a hand list naming any of them still finds it.
+    """
+    gone = set(adjustment.get("replaces") or ())
+    if not gone:
+        return list(adjustments), []
+    who = str(adjustment.get("instructed_by") or "").strip().casefold()
+    kept: list[Any] = []
+    carried: list[str] = []
+    problems: list[str] = []
+    for old in adjustments:
+        if not isinstance(old, dict) or old.get("id") not in gone:
+            kept.append(old)
+            continue
+        if str(old.get("instructed_by") or "").strip().casefold() != who:
+            problems.append(f"rule {old['id']} was stated by someone else; it is not replaced")
+        elif not _same_words(old.get("text"), adjustment):
+            problems.append(f"rule {old['id']} says something else; it is not replaced")
+        carried.extend(str(r) for r in old.get("replaces") or ())
+    if problems:
+        return adjustments, problems
+    own = adjustment.get("id")
+    extra = [r for r in dict.fromkeys(carried) if r not in gone and r != own]
+    if extra:
+        adjustment["replaces"] = [*adjustment["replaces"], *extra][:MAX_REPLACES]
+    return kept, []
+
+
+_QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', " ": " "})
+
+
+def fold_text(text: Any) -> str:
+    """A rule's words as two rules are compared: spacing, case, curly quotes
+    and non-breaking spaces folded, the broker's ``_fold``."""
+    return " ".join(str(text or "").translate(_QUOTES).split()).casefold()
+
+
+def firm_zone(path: str | None = None) -> ZoneInfo | None:
+    """The seat's ``business_hours.timezone`` from the live customer.yaml, or
+    ``None`` when it is absent, unreadable or not a zone. The intake (its byte
+    ceiling) and the applier (the installed bytes) both ask here, so the two
+    measure the same string. The file is the one the seat switch is read from."""
+    try:
+        with open(path or logic_in_code.live_path(), encoding="utf-8") as fh:
+            doc = seat_config.parse(fh)
+        hours = doc.get("business_hours") if isinstance(doc, dict) else None
+        name = hours.get("timezone") if isinstance(hours, dict) else None
+        return ZoneInfo(name.strip()) if isinstance(name, str) and name.strip() else None
+    except Exception:  # noqa: BLE001 - no readable zone keeps today's bytes
+        return None
+
+
+def stated_on(at: Any, zone: ZoneInfo | None) -> str | None:
+    """``December 1, 2026``: the UTC ``at`` as the firm's own calendar reads it,
+    or ``None`` with no zone or an ``at`` that is not a time."""
+    if zone is None or not isinstance(at, str):
+        return None
+    try:
+        when = datetime.fromisoformat(at.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    day = when.astimezone(zone)
+    return f"{day:%B} {day.day}, {day.year}"
 
 
 def _wording(prop: str, text: str) -> list[str]:
@@ -104,12 +306,12 @@ def _wording(prop: str, text: str) -> list[str]:
     return [c["text"] for c in layout_rules.compile_rule(text)["prose"]]
 
 
-def _rule(prop: str, adj: dict[str, Any]) -> dict[str, Any] | None:
+def _rule(prop: str, adj: dict[str, Any], zone: ZoneInfo | None = None) -> dict[str, Any] | None:
     kinds = adj.get("doc_kinds")
     if not kinds:
         return None
     text = str(adj.get("text") or "")
-    return {
+    rule = {
         "rule_id": str(adj.get("id") or ""),
         "text": text,
         "wording": _wording(prop, text),
@@ -121,20 +323,34 @@ def _rule(prop: str, adj: dict[str, Any]) -> dict[str, Any] | None:
         "instructed_by": str(adj.get("instructed_by") or ""),
         "applied_by": adj.get("applied_by"),
     }
+    # Each written only when there is one, so a rule recorded before they
+    # existed renders the bytes it rendered then. The rules a restatement
+    # replaced are its aliases: a hand list naming one still finds this rule.
+    if adj.get("set_types"):
+        rule["set_types"] = list(adj["set_types"])
+    if adj.get("replaces"):
+        rule["aliases"] = list(adj["replaces"])
+    if (day := stated_on(adj.get("at"), zone)) is not None:
+        rule["stated_on"] = day
+    return rule
 
 
-def compile_adjustments(by_property: dict[str, Any]) -> dict[str, Any] | None:
+def compile_adjustments(
+    by_property: dict[str, Any], zone: ZoneInfo | None = None
+) -> dict[str, Any] | None:
     """The ``wording.json`` document for the class's adjustments, or ``None``.
 
     ``by_property`` maps ``voice`` / ``format`` to that property's parsed
     adjustments. ``None`` when no adjustment carries a recorded reach: no file is
     then written, and a seat with none reads as having no wording rules.
+    ``zone`` is the firm's (:func:`firm_zone`): each rule then carries the date
+    it was stated as the firm's calendar reads it.
     """
     rules = [
         rule
         for prop in PROPERTIES
         for adj in by_property.get(prop) or ()
-        if isinstance(adj, dict) and (rule := _rule(prop, adj)) is not None
+        if isinstance(adj, dict) and (rule := _rule(prop, adj, zone)) is not None
     ]
     if not rules:
         return None
@@ -226,14 +442,19 @@ def lane_reads(output_class: Any, doc_kinds: Any, on: bool | None = None) -> tup
 
 __all__ = [
     "MAX_ATTORNEY_CHARS",
+    "MAX_REPLACES",
     "PROPERTIES",
     "RULE_CLASS",
     "SWITCH",
+    "append_rule",
     "compile_adjustments",
+    "firm_zone",
+    "fold_text",
     "lane_reads",
     "lane_truth",
     "reach_fields",
     "reach_required",
     "render",
+    "stated_on",
     "switched_on",
 ]

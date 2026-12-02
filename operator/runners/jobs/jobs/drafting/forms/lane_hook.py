@@ -114,8 +114,8 @@ def _shell(run: Any, pol: ResponsePolicy) -> str:
 
 
 def _frozen_rules(data: Path) -> list[dict[str, Any]]:
-    p = Path(data) / firm_wording.FILE
-    return list(json.loads(p.read_text(encoding="utf-8")).get("rules") or []) if p.is_file() else []
+    """The frozen rules that bind a form set: a rule scoped to other set types never reaches one."""
+    return firm_wording.rules_for(data, FORM_SET)
 
 
 def before_spend(run: Any) -> None:
