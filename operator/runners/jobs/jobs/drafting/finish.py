@@ -98,6 +98,18 @@ class SetDoorway:
         return getattr(self._inner, name)
 
 
+def writer(run: Any, data: Path, key: str, variant: str | None, context: list[str], workers: int) -> compose.Drafter:
+    """The one writer a lane builds, a first draft's unit or a change's touched
+    units (``Drafter.write_units``): the job's caption in the skeleton, the
+    set's ledger tag, and the firm's rules for ``variant`` attached."""
+    cp = run.data / "caption.json"
+    cap = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None
+    door = SetDoorway(run.doorway, key) if key else run.doorway
+    skeleton = caption_stage.fill_skeleton(run.firm.skeleton(run.cls), cap)
+    args = (data, door, run.firm, run.cls, run.job.request_text, context, workers, run.log)
+    return firm_wording.attach(compose.Drafter(*args, skeleton=skeleton), run.data, variant)
+
+
 class Finish(FinishReview):
     """Mixin: ``DraftingRun`` supplies data, job, firm, cls, doorway, log,
     seat, _state/_put/_done/_is_done/_json/_atomic/_write, _context,
@@ -258,21 +270,10 @@ class Finish(FinishReview):
 
     def _drafter(self, u: Unit) -> compose.Drafter:
         context = ([u.instruction] if u.instruction else []) + self._shared(u) + self._context()
-        cp = self.data / "caption.json"
-        cap = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None
-        d = compose.Drafter(
-            u.data,
-            SetDoorway(self.doorway, u.key) if u.key else self.doorway,
-            self.firm,
-            self.cls,
-            self.job.request_text,
-            context,
-            getattr(self, "_unit_workers", CONCURRENCY),  # its share while units draft at once
-            self.log,
-            skeleton=caption_stage.fill_skeleton(self.firm.skeleton(self.cls), cap),
-        )
+        workers = getattr(self, "_unit_workers", CONCURRENCY)  # its share while units draft at once
+        d = writer(self, u.data, u.key, u.variant, context, workers)
         d.owned = response_owned.for_unit(self, u)  # a response's code regions (response_owned.py)
-        return firm_wording.attach(d, self.data, u.variant)  # this unit's set type's rules
+        return d
 
     def _draft(self, u: Unit, digest: str) -> str:
         if form_hook.takes(self, u):
