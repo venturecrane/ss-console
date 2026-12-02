@@ -68,7 +68,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import budget, llm
-from ..medchron import prompts
+from ..medchron import form as FORM, prompts
 from ..medchron.audit import claims as CL
 from ..medchron.audit.page_text import exhibit_paths
 from ..medchron.audit.run import AuditPaths, Round
@@ -510,8 +510,8 @@ def _ctx(sr: StageRun, images: Images | None, evidence: RR.Evidence | None, veri
     return Ctx(
         sr,
         _model(sr.cfg),
-        prompts.load("update-review-system", sr.cfg),
-        prompts.load("update-finish-system", sr.cfg),
+        prompts.load("update-review-system", sr.cfg, admin_pages=FORM.of(sr)),
+        prompts.load("update-finish-system", sr.cfg, admin_pages=FORM.of(sr)),
         images or _image_source(sr),
         evidence or page_text(sr),
         page_counts(sr.slug_dir / "out" / sr.unit.unit),
