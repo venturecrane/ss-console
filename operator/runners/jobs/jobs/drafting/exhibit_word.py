@@ -8,7 +8,7 @@ other file. Where the job has no converter, or the conversion fails, the file
 is left out and named, as before.
 
 Each conversion has its own limit (``page_limits.CONVERT_TIMEOUT_S``); the
-job's conversions together stop at :data:`TOTAL_S`, counted in the job's data
+job's conversions together stop at ``page_limits.CONVERT_TOTAL_S``, counted in the job's data
 so a restart keeps the count. WHY (release re-read 2026-12-02): twenty slow
 files could each take the full per-file limit, an hour in all. A file not
 converted inside the total is left out and named like a failed one.
@@ -22,8 +22,7 @@ from pathlib import Path
 
 WORD = frozenset({".doc", ".docx", ".rtf", ".odt"})
 DIR = "exhibit-word"
-#: Seconds the job's Word conversions may take in all.
-TOTAL_S = 600.0
+#: The seconds the job's conversions have taken, kept beside the PDFs.
 SPENT = ".seconds"
 
 
@@ -37,12 +36,12 @@ def _spent(data: Path) -> float:
 def as_pdf(data: Path, fid: str, path: Path) -> Path | None:
     """The converted PDF of file ``fid`` (made once, kept in the job's data);
     None when it cannot be made."""
-    from .page_limits import Unmeasured, convert, soffice
+    from .page_limits import CONVERT_TOTAL_S, Unmeasured, convert, soffice
 
     out = Path(data) / DIR / f"{fid}.pdf"
     if out.is_file():
         return out
-    if soffice() is None or _spent(data) >= TOTAL_S:
+    if soffice() is None or _spent(data) >= CONVERT_TOTAL_S:
         return None
     work = Path(data) / DIR / f".{fid}"
     shutil.rmtree(work, ignore_errors=True)
@@ -61,4 +60,4 @@ def as_pdf(data: Path, fid: str, path: Path) -> Path | None:
     return out
 
 
-__all__ = ["DIR", "TOTAL_S", "WORD", "as_pdf"]
+__all__ = ["DIR", "WORD", "as_pdf"]

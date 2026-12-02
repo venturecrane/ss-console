@@ -94,7 +94,7 @@ def test_word_conversions_stop_at_the_jobs_total_and_the_rest_are_named(tmp_path
     in all, so twenty slow files could take an hour. Once the job's total is
     spent no conversion starts; the file is left out and named. FALSIFIER:
     without the total the converter is called and the file is kept."""
-    from jobs.drafting import exhibit_word
+    from jobs.drafting import exhibit_word, page_limits
 
     calls: list[str] = []
 
@@ -105,20 +105,20 @@ def test_word_conversions_stop_at_the_jobs_total_and_the_rest_are_named(tmp_path
 
     spent = tmp_path / "data" / exhibit_word.DIR / exhibit_word.SPENT
     spent.parent.mkdir(parents=True)
-    spent.write_text(str(exhibit_word.TOTAL_S))
+    spent.write_text(str(page_limits.CONVERT_TOTAL_S))
     rows = _word(tmp_path, monkeypatch, convert)
     assert calls == [] and rows[("1", 1)]["decision"] == "leave_out_named" and rows[("1", 1)]["unbuildable"]
 
 
 def test_each_conversion_adds_its_time_to_the_total(tmp_path, monkeypatch):
-    from jobs.drafting import exhibit_word
+    from jobs.drafting import exhibit_word, page_limits
 
     def convert(src: Path, out: Path) -> Path:
         (out / (src.stem + ".pdf")).write_bytes(K.pdf([K.record(1)]))
         return out / (src.stem + ".pdf")
 
     _word(tmp_path, monkeypatch, convert)
-    assert 0.0 < exhibit_word._spent(tmp_path / "data") < exhibit_word.TOTAL_S
+    assert 0.0 < exhibit_word._spent(tmp_path / "data") < page_limits.CONVERT_TOTAL_S
 
 
 def test_a_document_with_a_page_still_to_read_stays_in_its_exhibit(tmp_path):
