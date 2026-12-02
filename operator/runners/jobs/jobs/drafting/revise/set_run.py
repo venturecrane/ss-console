@@ -59,7 +59,7 @@ from ..outcome import DraftingFailed, DraftingHold, Verdict
 from ..rulebook import hook as rule_hook
 from ..served import stop_note
 from . import book_run as br, checklist as ck, fetch_filed, responses as rs, rules as rules_mod, set_units as su
-from . import versions
+from . import staff_kept, versions
 from .run import ReviseRun
 
 STAGES = (
@@ -360,7 +360,7 @@ class ReviseSetRun(ReviseRun):
             if sent.get(f"unit-{k}", {}).get("sent") or self._version(self.units[k]["file_id"]) == base["version"]:
                 return
             self.log(f"  {self.units[k]['name']} was saved again since it was read: reading it again")
-            prev = self._udir(k) / br.PREV_MD  # the version the plan was first made on (``br._staff_kept``)
+            prev = self._udir(k) / staff_kept.PREV_MD  # the version the plan was first made on
             if not prev.is_file():
                 shutil.copyfile(self._udir(k) / "base.md", prev)
             self._base_unit(k)
@@ -417,8 +417,10 @@ class ReviseSetRun(ReviseRun):
             for k in range(len(self.units))
             if (h := (self._ujson(k, "render.json") or {}).get("held_for_smd"))
         ]
-        if held:  # a change would lose an edit staff saved mid-job (``br._staff_kept``): SMD's, nothing filed
-            raise DraftingFailed(f"held_for_smd: staff_edit: {'; '.join(held)}; nothing was filed"[:480])
+        if held:  # a change would lose an edit staff saved mid-job (``staff_kept``): SMD's, nothing more filed
+            filed = [f"unit {k:02d}" for k in range(len(self.units)) if sent.get(f"unit-{k}", {}).get("sent")]
+            at_firm = f"; already filed before this stop: {', '.join(filed)}" if filed else ""
+            raise DraftingFailed(f"held_for_smd: staff_edit: {'; '.join(held)}{at_firm}; nothing more was filed"[:480])
         self._write_notes()
         plan = []
         for k in self._changed_units():
