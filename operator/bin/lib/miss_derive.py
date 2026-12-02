@@ -19,6 +19,11 @@ smd`` (``runners/jobs/jobs/drafting/deliver_by_smd.py``).
 One miss per (job or request, event, code, sub): a job held four times for the
 same reason is one miss.
 
+WHAT THE LEDGER TELLS BEYOND THE CODE (``bin/lib/miss_subs.py``): a sub where
+the reason's fixed words or the ledger's structure name it, the refusal code
+inside an owed row's detail, and, kept in memory only (:attr:`Deriver.why`),
+the free sentence of a stop for the classifier in the workspace.
+
 A CLEAN DELIVERY (:class:`Pass`) is a job delivered with no miss and no step
 by anyone but the runner; a close may rest on one (``miss_channel.closable``).
 """
@@ -29,6 +34,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from bin.lib import miss_subs as subs
 from bin.lib import work_health as wh
 from bin.lib.miss_signature import UNKNOWN_RELEASE, Miss, Registry, clean
 
@@ -79,6 +85,10 @@ class _Job:
     release: str = UNKNOWN_RELEASE
     aided: bool = False
     delivered: bool = False
+    matter: str = ""
+    submitted_at: str = ""
+    added_at: str = ""
+    delivered_at: list[str] = field(default_factory=list)
     misses: list[Miss] = field(default_factory=list)
 
 
@@ -117,6 +127,9 @@ class Deriver:
         self.jobs: dict[tuple[str, str], _Job] = {}
         self.loose: list[Miss] = []
         self.latest = UNKNOWN_RELEASE  # the newest release any row named
+        #: (job or request, code) -> a stop's free sentence. Memory only, for the
+        #: classifier in the workspace; never on a Miss, a report or a queue line.
+        self.why: dict[tuple[str, str], str] = {}
 
     def _sub(self, code: str, run: dict[str, Any], md: dict[str, Any]) -> str:
         return self.reg.sub(code, run.get("sub") if "sub" in run else md.get("sub_code"))
@@ -124,13 +137,17 @@ class Deriver:
     def _stop(self, job: _Job, ts: str, state: str, md: dict[str, Any]) -> None:
         run = _run(md)
         code = _code(run, md.get("reason"))
+        sub = self._sub(code, run, md) or subs.derive(self.reg, code, str(md.get("reason") or ""))
+        why = subs.why_sentence(code, md.get("reason"))
+        if why:
+            self.why[(job.job_id, code)] = why
         by = (
             run.get("by")
             if run.get("by") in ("smd", "firm", "code")
             else ("smd" if code == "stopped_by_smd" else "code")
         )
         _add(job.misses, Miss(job.lane, job.kind or _kind(job.lane, md), "stop" if state == "FAILED" else "held",
-                              stage_token(run.get("stage")) or job.stage, code, self._sub(code, run, md),
+                              stage_token(run.get("stage")) or job.stage, code, sub,
                               job.job_id, job.request, job.release, ts, str(by)))  # fmt: skip
 
     def _job_row(self, ts: str, lane: str, what: str, md: dict[str, Any]) -> None:
@@ -151,13 +168,19 @@ class Deriver:
         if what == "SUBMITTED":
             job.kind = _kind(lane, md)
             job.request = ref(md.get("request_ref"))
+            job.submitted_at = job.submitted_at or ts
+            matter = md.get("matter_number")
+            job.matter = matter[:40] if isinstance(matter, str) else job.matter
         elif what == "PROGRESS":
             job.stage = stage_token(md.get("stage")) or job.stage
         elif what in ("FAILED", "HELD"):
             self._stop(job, ts, what, md)
         elif what == "DELIVERED":
             job.delivered = True
-        elif what == "REQUEST_ADDED" and md.get("result") in DROPPED_ADDS:
+            job.delivered_at.append(ts)
+        elif what == "REQUEST_ADDED":
+            job.added_at = job.added_at or ts
+        if what == "REQUEST_ADDED" and md.get("result") in DROPPED_ADDS:
             _add(job.misses, Miss(lane, job.kind or lane, "added_dropped", job.stage, str(md["result"]), "",
                                   job_id, job.request, job.release, ts, "code"))  # fmt: skip
 
@@ -165,9 +188,10 @@ class Deriver:
         if action == "DELIVERY_PROOF_FAILED":
             if md.get("code") != "smd_owed" or md.get("kind") not in REFUSED_KINDS:
                 return
-            code = clean("code", wh.reason_token(str(md.get("detail") or ""))) or "uncoded"
-            self.loose.append(Miss(clean("lane", md.get("lane")) or "drafting",
-                                   clean("kind", md.get("document_class")) or "drafting", "refused", "", code,
+            detail = str(md.get("detail") or "")
+            code = subs.refused_code(str(md.get("kind")), detail) or "uncoded"
+            kind = clean("kind", md.get("document_class")) or clean("kind", wh.reason_token(detail)) or "drafting"
+            self.loose.append(Miss(clean("lane", md.get("lane")) or "drafting", kind, "refused", "", code,
                                    self._sub(code, {}, md), job_id_of(md.get("job_id")),
                                    ref(md.get("request_ref")), UNKNOWN_RELEASE, ts, "code"))  # fmt: skip
             return
@@ -193,9 +217,33 @@ class Deriver:
                 self._request_row(ts, action, md)
         return self
 
+    def _settle_stops(self) -> None:
+        """stopped_by_smd's subs the ledger's structure tells (``miss_subs.derive``)."""
+        firsts: dict[tuple[str, str, str], str] = {}
+        for j in self.jobs.values():
+            if j.request:
+                key = (j.lane, j.request, j.kind)
+                firsts[key] = min(firsts.get(key, j.submitted_at), j.submitted_at)
+        for j in self.jobs.values():
+            for m in j.misses:
+                if m.code != "stopped_by_smd" or m.sub:
+                    continue
+                first = firsts.get((j.lane, j.request, j.kind), "") if j.request else ""
+                dup = bool(first) and first < j.submitted_at
+                m.sub = subs.derive(self.reg, m.code, "", duplicate=dup, added=bool(j.added_at) and j.added_at <= m.at)
+
     def misses(self) -> list[Miss]:
+        self._settle_stops()
         out = self.loose + [m for j in self.jobs.values() for m in j.misses]
         return sorted(out, key=lambda m: m.at)
+
+    def facts(self) -> dict[str, subs.JobFacts]:
+        """job id -> its matter and our deliveries, for ``miss_subs.hand_finishes``."""
+        out: dict[str, subs.JobFacts] = {}
+        for j in self.jobs.values():
+            at = [t for t in (subs.parse_ts(x) for x in j.delivered_at) if t is not None]
+            out[j.job_id] = subs.JobFacts(j.matter, at)
+        return out
 
     def passes(self) -> list[Pass]:
         return [Pass(j.lane, j.kind or j.lane, j.job_id, j.release) for j in self.jobs.values()

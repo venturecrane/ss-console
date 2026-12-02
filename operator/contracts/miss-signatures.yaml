@@ -12,16 +12,50 @@
 # until a site emits, its stops share the signature `<code>--x` and the history
 # run prints the code as SUBCODE-NEEDED.
 #
+# KNOWN OR NEW. A miss is a KNOWN cause when its code is listed for its lane
+# under `codes`, or is a key of `sub_codes` (any lane); anything else is a NEW
+# CAUSE and gets its own report headed so, never folded into another. A sub of
+# `new` (the classifier's answer when no listed sub fits) is a NEW CAUSE too.
+#
+# `derived_by` names a sub code derives for history, where the stopping site
+# predates the sub: from the reason's fixed template words or the ledger's
+# own structure (miss_subs.py). `means` is the plain line the classifier is
+# shown for each sub (miss_classify.py); a code with no `means` is never
+# classified.
+#
 # A fix names the signature it fixes with the commit-message line
 #   Miss-fixed: <lane>--<kind>--<event>--<stage>--<code>--<sub>
 # (empty fields read `x`); the collector finds that commit on main by code.
 
 version: 1
 
+codes:
+  # The drafting lane's own endings (jobs/drafting/endings.py ENDINGS), less the
+  # ones keyed under sub_codes below; the broker's request-level refusals
+  # (workspace_broker/drafting_verbs.py REFUSAL_OUR_CODES, ADDITION_LEFT); the
+  # collector's own (compose_started: an added ask a job dropped;
+  # addition_job_ended: an added ask that reached an ended job).
+  drafting:
+    [attorney_not_rostered, audit_unsettled, caption_restore_incomplete, challenge_unread, check_invalid,
+     config_missing, destination_mismatch, destination_unauthored, exhibit_unresolved, filing_refused,
+     finisher_partial, finisher_unfiled, firm_base_lost, firm_base_unfit, form_incomplete, form_unconfirmed,
+     format_check, gate_refused, held_for_smd, index_unpaired, length_limit, limit, markup_lint,
+     no_readable_documents, no_verdict, notes_unclean, party_mismatch, party_unknown, phrase_missing,
+     policy_missing, prior_draft_routed, readback_mismatch, record_unreadable, request_door_unopenable,
+     request_incomplete, request_too_large, review_held, revise_base_unproven, revise_declaration,
+     revise_item_left, revise_layout_lost, revise_scope_unclear, revise_set_unsupported, revise_unchanged,
+     roster_unreadable, rule_changed, rule_uncoded, rule_unmet, rule_unplaced, served_amended, served_invalid,
+     served_many, served_other_set, served_prior_draft, served_scan, served_unknown, served_unnumbered,
+     stage_unfinished, lane_unproven,
+     admins_unreadable, allowance_unauthored, cap_root_only, cycle_unreadable, envelope_invalid, filing_target,
+     lane_not_enabled, mailbox_unanswered, prior_filed_by_smd, prior_several_drafts, prior_unidentified,
+     request_graph_unresolved, revise_of_root_only, revise_of_unknown, revision_partly_filed, revision_underway,
+     addition_not_kept, compose_started, addition_job_ended]
+
 sub_codes:
   audit_unrepaired:
     # runners/jobs/jobs/drafting/converge.py and repair_budget.py
-    subs: [guard_number, guard_name, guard_quote, guard_other, stalled, persisting, unplaced, budget]
+    subs: [guard_number, guard_name, guard_quote, guard_other, guard_any, stalled, persisting, unplaced, budget]
     emitted_by:
       guard_number: converge.py:113-116 (repair_guard.vet refused fact kind number, newfacts._figures)
       guard_name: converge.py:113-116 (refused fact kind name, newfacts._names)
@@ -31,12 +65,39 @@ sub_codes:
       unplaced: converge.py:117-120 (a repair that could not place)
       stalled: converge.py:125-130 (two repairs that did not reduce the findings)
       budget: repair_budget.py Plan.over (rounds or dollar cap)
+    derived_by:
+      guard_any: "the reason's 'refused for adding a fact' words; which fact kind was not recorded before the site emitted it"
+      persisting: "the reason's 'on a full read' words"
+      unplaced: "the reason's 'could not place' words"
+      stalled: "the reason's 'did not reduce' words"
+      budget: "the reason's 'repair cap' or 'after <n> repairs' words"
+    means:
+      guard_number: a repair was refused because it added a number the file does not hold
+      guard_name: a repair was refused because it added a name the file does not hold
+      guard_quote: a repair was refused because it added a quotation the file does not hold
+      guard_other: a repair was refused because it added some other fact the file does not hold
+      guard_any: a repair was refused for adding a fact, kind not known
+      stalled: repairs stopped reducing the audit's findings
+      persisting: a full read found again what the last full read found
+      unplaced: a repair could not be placed in the draft
+      budget: the repair rounds or the repair spending cap ran out
   stopped_by_smd:
     # runners/jobs/jobs/smd_stop.py and stop.py: a closed --class beside the free --why
     # (the --why sentence stays in the workspace and never reaches a row).
     subs: [add_to_request, hand_finish, wrong_input, rule_missing, duplicate, proof_or_test, other]
     emitted_by:
       all: "smd_stop.py REASON_PREFIX (line 84) and stop.py, the --class value"
+    derived_by:
+      duplicate: "the ledger: the stopped job is a later job of the same request and kind as one submitted before it"
+      add_to_request: "the ledger: an added ask reached this job (REQUEST_ADDED) before the stop"
+    means:
+      add_to_request: stopped to fold a follow-up or added ask into the work
+      hand_finish: stopped so a person could draft or finish it by hand
+      wrong_input: stopped because the job was working from the wrong matter, file, set or request
+      rule_missing: stopped because a firm rule or preference was not applied
+      duplicate: stopped because another job was already doing the same request
+      proof_or_test: stopped a proof run, test or rehearsal
+      other: stopped for a reason none of the others names
   served_ambiguous:
     # runners/jobs/jobs/drafting/served_find.py
     subs: [party_unresolved, read_error, values_unread, paper_unclear, response_unpaired, set_twice, response_undated, set_choice]

@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -49,6 +49,8 @@ SIG_FIELDS = ("lane", "kind", "event", "stage", "code", "sub")
 #: What a request's ending can be, besides delivered clean.
 EVENTS = frozenset({"stop", "held", "refused", "helped", "added_dropped", "corrected", "unrecorded"})
 FIX_TRAILER = "Miss-fixed:"
+#: The sub the classifier gives when no registered sub fits: a NEW CAUSE.
+NEW_SUB = "new"
 
 TOKEN = {
     "lane": re.compile(r"\A[a-z][a-z0-9_]{0,31}\Z"),
@@ -104,11 +106,25 @@ def clean(field_name: str, value: Any) -> str:
 class Registry:
     sub_codes: dict[str, frozenset[str]]
     replays: list[dict[str, Any]]
+    codes: dict[str, frozenset[str]] = field(default_factory=dict)
+    means: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def sub(self, code: str, value: Any) -> str:
-        """``value`` when the registry holds it for ``code``, else ""."""
+        """``value`` when the registry holds it for ``code``, else "". :data:`NEW_SUB`
+        is never read from a row: only the classifier gives it."""
         v = clean("sub", value)
         return v if v and v in self.sub_codes.get(code, frozenset()) else ""
+
+    def known(self, lane: str, code: str, sub: str = "") -> bool:
+        """A KNOWN cause: its code is listed for its lane or is a sub-coded code,
+        and the classifier did not call it new. Anything else is a NEW CAUSE."""
+        if sub == NEW_SUB:
+            return False
+        return code in self.sub_codes or code in self.codes.get(lane, frozenset())
+
+    def split(self, code: str, sub: str) -> bool:
+        """One code covering several causes, with no sub to tell them apart."""
+        return code in self.sub_codes and not sub
 
     def replay_for(self, miss: Miss) -> Optional[dict[str, Any]]:
         """The registered replay covering the miss's lane, kind and stage, or None."""
@@ -136,12 +152,22 @@ def load(path: Path = REGISTRY) -> Registry:
         if bad:
             raise RegistryError(f"sub_codes.{code}: {bad[0]!r} is not a sub token")
         subs[str(code)] = frozenset(values)
+    codes: dict[str, frozenset[str]] = {}
+    for lane, values in (doc.get("codes") or {}).items():
+        if not TOKEN["lane"].match(str(lane)) or not isinstance(values, list):
+            raise RegistryError(f"codes.{lane}: needs a list of codes")
+        bad = [v for v in values if not (isinstance(v, str) and TOKEN["code"].match(v))]
+        if bad:
+            raise RegistryError(f"codes.{lane}: {bad[0]!r} is not a code token")
+        codes[str(lane)] = frozenset(values)
+    means = {str(c): {str(k): str(v) for k, v in ((e or {}).get("means") or {}).items() if k in subs[str(c)]}
+             for c, e in (doc.get("sub_codes") or {}).items()}  # fmt: skip
     replays = []
     for r in doc.get("replays") or []:
         if not (isinstance(r, dict) and TOKEN["lane"].match(str(r.get("lane"))) and isinstance(r.get("module"), str)):
             raise RegistryError(f"replays: malformed entry {str(r)[:60]}")
         replays.append(r)
-    return Registry(subs, replays)
+    return Registry(subs, replays, codes, {c: m for c, m in means.items() if m})
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +252,7 @@ __all__ = [
     "EMPTY",
     "EVENTS",
     "FIX_TRAILER",
+    "NEW_SUB",
     "REGISTRY",
     "SIG_FIELDS",
     "SLUG",
