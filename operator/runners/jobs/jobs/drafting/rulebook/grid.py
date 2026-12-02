@@ -23,7 +23,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..revise import responses as rs
+from ..paper import target as tg
 from ..verify.items import parse_json
 from . import parts as parts_mod
 from .book import Book
@@ -53,7 +53,7 @@ def judged(clauses: list[Clause]) -> list[Clause]:
     return [c for c in clauses if c.when == "judged"]
 
 
-def user(clauses: list[Clause], doc: rs.Document, book: Book, problems: list[str] | None = None) -> str:
+def user(clauses: list[Clause], doc: tg.Document, book: Book, problems: list[str] | None = None) -> str:
     lines = ["THE RULE CLAUSES:"]
     for n, c in enumerate(clauses, 1):
         lines.append(f"\n[{n}] ({c.act}) {c.quote}")
@@ -173,7 +173,7 @@ def _cell_dict(c: Cell) -> dict[str, Any]:
 
 
 def ask(
-    cache: Path, clauses: list[Clause], doc: rs.Document, own: dict[str, tuple[Part, ...]], book: Book, call: Ask | None
+    cache: Path, clauses: list[Clause], doc: tg.Document, own: dict[str, tuple[Part, ...]], book: Book, call: Ask | None
 ) -> list[Cell]:
     """The cells for one document; ``GridRefused`` after the one retry."""
     if not clauses:
@@ -196,6 +196,6 @@ def ask(
     raise GridRefused(problems or ["no answer"])
 
 
-def plan_chars(clauses: list[Clause], doc: rs.Document, book: Book) -> int:
+def plan_chars(clauses: list[Clause], doc: tg.Document, book: Book) -> int:
     """One document's calls, priced before any: its read, the retry, the answer."""
     return 2 * (len(SYSTEM) + len(user(clauses, doc, book)) + 5 * 80 * len(doc.responses) * max(1, len(clauses)))

@@ -493,7 +493,7 @@ def test_a_job_in_flight_across_the_release_files_without_a_new_stage_run(world,
 def test_exhibit_letters_resolve_from_the_paired_index_file(world, stage) -> None:
     """The production document carries no index of its own. FALSIFIER: hand the
     stage the document alone and every production phrase is exhibit_unresolved."""
-    from jobs.drafting.revise import responses as rs
+    from jobs.drafting.paper import target as rs
     from jobs.drafting.rulebook import makers
 
     seat = SetSeat({"file-rfp": (NAMES["rfp"], _prod({"3": "Documents will be produced."}, None)),

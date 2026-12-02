@@ -20,14 +20,15 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any, Protocol
 
 from ..counts import STATUTORY_LIMIT
 from ..revise import propounded_decl as pdecl
 from ..revise.propounded import Held
 from ..revise.propounded_numbers import crosses
-from . import decl
+from . import decl, target as tg
 from .model import Block, Paper
 
 #: The types section 2030.030 / 2033.030 limits to 35 without a declaration.
@@ -245,3 +246,186 @@ def _notes(ctx: Doc, work: Carry) -> None:
             "the notes for the attorney: "
         )  # fmt: skip
         ctx.said.append(head + "its sentences were not changed and may need your review")
+
+
+# ---- a change made in a filed response document (one path, step 2) ------------------------------
+# A firm's change to a filed set of responses is made IN that file: each named
+# response's paragraphs rewritten (:func:`build`), the file edited paragraph by
+# paragraph (``inplace.edit_content``), and the result proven before the first
+# upload (:func:`prove`). Every part no change names is carried byte for byte,
+# held to the paper reader's own fingerprints (``fingerprint.of_file``); a
+# touched part is held to the mode its asks allow (``target.ASK_KINDS``).
+
+
+#: The part named for tracked changes in a file whose parts cannot be read.
+WHOLE = "the whole file"
+
+
+@dataclass(frozen=True)
+class Filed:
+    """A filed response document as the paper reader reads it: its item
+    numbers, and the parts holding Word tracked changes not yet accepted."""
+
+    #: None when the paper reader does not read the file (``unread`` says why).
+    numbers: tuple[str, ...] | None
+    revised: tuple[str, ...] = ()
+    unread: str = ""
+
+
+def read_filed(path: Path) -> Filed:
+    """The filed file as a paper. Tracked changes do not stop the read: they
+    are named by part, and a change that touches one holds (:func:`prove`). A
+    file the paper reader does not read keeps today's proof (the XML unchanged
+    beyond the paragraphs rewritten), unless it carries tracked changes: then
+    no part can be said to be free of them (``WHOLE``)."""
+    from . import blocks as blocks_mod, fingerprint, read as read_mod
+
+    blocks = blocks_mod.read_docx(path)
+    rev = {b.id for b in blocks if b.revised}
+    got = read_mod.read([replace(b, revised=False) for b in blocks])
+    if not isinstance(got, Paper):
+        return Filed(None, (WHOLE,) if rev else (), f"{got.region}: {got.why}"[:200])
+    parts = [k for k, ids in fingerprint.units(got).items() if rev & set(ids)]
+    if rev - {i for ids in fingerprint.units(got).values() for i in ids}:
+        parts.append("outside every part")
+    return Filed(tuple(it.key for it in got.items), tuple(parts))
+
+
+def build(doc: tg.Document, bodies: Mapping[str, list[str]], index_edits: Mapping[int, str] | None = None) -> str:
+    """The document's markdown with each named response's paragraphs replaced
+    by ``bodies[number]`` (its heading's own words stay as filed unless the
+    response is headed inline, when the first paragraph is the heading's) and
+    each index block in ``index_edits`` rewritten."""
+    edits = dict(index_edits or {})
+    by = doc.by_number()
+    put: dict[int, list[str]] = {}
+    drop: set[int] = set()
+    for number, new in bodies.items():
+        own = by[number].editable
+        if not own:
+            continue
+        put[own[0]] = [b for b in new if b.strip()]
+        drop |= set(own[1:])
+        if by[number].inline and (not put[own[0]] or not tg.plain(put[own[0]][0])):
+            raise ValueError(f"response {number}: an inline heading cannot lose its words")
+    out: list[str] = []
+    for i, b in enumerate(doc.blocks):
+        if i in drop:
+            continue
+        out += put[i] if i in put else [edits.get(i, b)]
+    return "\n\n".join(out) + "\n"
+
+
+def _outside(d: tg.Document, skip_index: bool) -> list[str]:
+    """Every block outside the responses' own words, the restated requests among them."""
+    mine = {i for r in d.responses for i in [r.head, *r.body]}
+    if skip_index and d.index is not None:
+        mine |= set(d.index.blocks)
+    return [tg.plain(x) for i, x in enumerate(d.blocks) if i not in mine]
+
+
+def changed(before: str, after: str, set_type: str | None, index_ok: bool) -> tuple[list[str], list[str]]:
+    """(the responses whose words differ, what outside them differs)."""
+    a, b = tg.read(before, set_type), tg.read(after, set_type)
+    an, bn = a.by_number(), b.by_number()
+    if list(an) != list(bn):
+        return sorted(set(an) ^ set(bn)), ["the responses no longer number as filed"]
+    diff = [n for n in an if tg.plain(a.text_of(an[n])) != tg.plain(b.text_of(bn[n]))]
+    why = [] if _outside(a, index_ok) == _outside(b, index_ok) else ["words outside the responses changed"]
+    if not index_ok and a.index_lines() != b.index_lines():
+        why.append("the index changed with no index plan")
+    return diff, why
+
+
+_OBJECTS = re.compile(r"(?i)\bobject")
+
+
+def _said(text: str) -> list[str]:
+    from ..revise import sections
+
+    return [" ".join(x.rstrip(".!?;").split()) for x in sections.sentences(tg.plain(text))]
+
+
+def _mode_problem(mode: str, old: str, new: str) -> str:
+    """Why ``new`` breaks what ``mode`` allows of ``old``; "" when it keeps it.
+    ``add`` keeps every sentence of the answer and drops no objection (an
+    objection's short-form clause may move into the one added); ``remove``
+    writes no sentence the response did not have; ``replace`` may rewrite."""
+    a, b = _said(old), _said(new)
+    if mode == "add":
+        lost = [s for s in a if not any(s in t for t in b) and not _OBJECTS.search(s)]
+        if lost or sum(bool(_OBJECTS.search(s)) for s in b) < sum(bool(_OBJECTS.search(s)) for s in a):
+            return "a change that only adds would lose words the response had"
+    if mode == "remove" and any(not any(t in s for s in a) for t in b):
+        return "a change that only removes would write words the response did not have"
+    return ""
+
+
+def _untouched(filed: Path, out: Path, touched: set[str], index_ok: bool) -> None:
+    """Every part of the paper no change names, byte for byte as filed."""
+    from ..revise import set_units as su
+    from . import fingerprint
+
+    before, after = fingerprint.of_file(filed), fingerprint.of_file(out)
+    if before is None:  # the paper reader does not read it: the XML proof stands alone
+        return
+    if after is None:
+        raise su.Refused("revise_layout_lost", "the revised file no longer reads as the same paper")
+    for part, sha in before.items():
+        if part in touched or (index_ok and part == "index") or after.get(part) == sha:
+            continue
+        if part in after and not part[:1].isdigit():
+            raise tg.held("region_change", f"the change would alter the {part}, a part no change asks for")
+        raise su.Refused("revise_layout_lost", f"part {part} would change with no change naming it")
+
+
+def prove(
+    base_md: str,
+    filed: Path,
+    new_md: str,
+    out: Path,
+    allowed: set[str],
+    *,
+    index_ok: bool,
+    cls: str,
+    fmt: dict[str, Any] | None,
+    set_type: str | None = None,
+    modes: Mapping[str, str] | None = None,
+    revised: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """``new_md`` made in the filed file at ``out``, proven before any upload:
+    the XML unchanged beyond the paragraphs rewritten; the responses numbered
+    as before and the requests restated as filed; the responses whose words
+    changed a subset of ``allowed``, each within its mode (``modes``); every
+    other part's fingerprint as filed; no part with tracked changes touched
+    (``revised``); and no kind of format finding the filed file did not have.
+    ``Refused`` or the job's hold (``target.held``) when not."""
+    from ..revise import set_units as su
+
+    rec: dict[str, Any] = {"changed": [], "out": None}
+    if new_md == base_md:
+        return rec
+    numbers, outside = changed(base_md, new_md, set_type, index_ok)
+    if outside or not set(numbers) <= allowed:
+        raise su.Refused(
+            "revise_layout_lost", f"{'; '.join(outside) or 'responses no change names changed'} ({numbers})"[:300]
+        )
+    hit = [p for p in revised if p in numbers or (index_ok and p == "index") or p == WHOLE]
+    if hit:
+        raise tg.held("unread", f"part(s) {', '.join(hit)} carry Word tracked changes not yet accepted or rejected")
+    a, b = tg.read(base_md, set_type), tg.read(new_md, set_type)
+    an, bn = a.by_number(), b.by_number()
+    for n in numbers:
+        why = _mode_problem((modes or {}).get(n, "replace"), a.text_of(an[n]), b.text_of(bn[n]))
+        if why:
+            raise su.Refused("revise_layout_lost", f"response {n}: {why}")
+    ed, diffs = su.edit_file(filed, new_md, out)
+    if diffs:
+        raise su.Refused("revise_layout_lost", "the revision changes what no change names: " + "; ".join(diffs)[:300])
+    _untouched(filed, out, set(numbers), index_ok)
+    if fmt is not None:
+        new = su.new_findings(filed, out, cls, fmt)
+        if new:
+            raise su.Refused("format_check", "the revision brings in: " + "; ".join(new)[:300])
+    rec.update(changed=numbers, out=str(out), touched=len(ed.touched), added=len(ed.added), removed=ed.removed)
+    return rec

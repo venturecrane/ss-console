@@ -53,12 +53,14 @@ from typing import Any
 from operator_connector_sdk.library import readers
 
 from ... import firm_wording, proof_mode
+from ...limits import CAP_SETTING, LimitHold
 from ...demand import deliver
 from .. import review as review_mod, rules_uncoded
 from ..outcome import DraftingFailed, DraftingHold, Verdict
 from ..rulebook import hook as rule_hook
 from ..served import stop_note
-from . import book_run as br, checklist as ck, fetch_filed, responses as rs, rules as rules_mod, set_units as su
+from ..paper import carry, target as tg
+from . import book_run as br, checklist as ck, fetch_filed, rules as rules_mod, set_units as su
 from . import staff_kept, versions
 from .run import ReviseRun
 
@@ -102,7 +104,7 @@ class ReviseSetRun(ReviseRun):
     def _rules_in_force(self) -> list[dict[str, Any]]:
         return list(self._json("rules-in-force.json")["rules"])
 
-    def _unit_rules(self, k: int, doc: rs.Document) -> list[dict[str, Any]]:
+    def _unit_rules(self, k: int, doc: tg.Document) -> list[dict[str, Any]]:
         """The rules in force that bind document ``k``: its own set type's."""
         return firm_wording.covering(
             self._rules_in_force(), self.cls, self._hint(k) or doc.set_type or None
@@ -111,8 +113,8 @@ class ReviseSetRun(ReviseRun):
     def _scoped(self) -> list[int]:
         return [k for k in range(len(self.units)) if (self._ujson(k, "base.json") or {}).get("in_scope")]
 
-    def _doc(self, k: int) -> rs.Document:
-        return rs.read((self._udir(k) / "base.md").read_text(encoding="utf-8"), self._hint(k))
+    def _doc(self, k: int) -> tg.Document:
+        return tg.read((self._udir(k) / "base.md").read_text(encoding="utf-8"), self._hint(k))
 
     def _hint(self, k: int) -> str | None:
         """The kind unit ``k`` was delivered as: read only for a bare interrogatory heading."""
@@ -159,20 +161,21 @@ class ReviseSetRun(ReviseRun):
         try:
             md, doc = su.read_base(d / "filed.docx", d, self._hint(k))
         except su.BaseUnproven as exc:
-            raise DraftingFailed(f"revise_base_unproven: {u['name']}: {exc}; nothing was edited or filed") from None
+            raise tg.held("unread", f"{u['name']}: {exc}") from None
+        paper = self._paper(k, doc)
         if doc.is_index:
             (d / "base.md").write_text(md, encoding="utf-8")  # its lines follow its production document's
-            self._keep_index(k, u, before)
+            self._keep_index(k, u, before, paper)
             return
         if u["set_type"] and doc.set_type != u["set_type"]:
-            raise DraftingFailed(
-                f"revise_base_unproven: {u['name']} is headed as {doc.set_type or 'mixed'} responses, "
-                f"delivered as {u['set_type']}; nothing was edited or filed"
+            raise tg.held(
+                "structure_change",
+                f"{u['name']} is headed as {doc.set_type or 'mixed'} responses, delivered as {u['set_type']}",
             )
         served = su.served_numbers(su.prior_records(self.data), u["name"], doc.set_type)
-        off = rs.numbered_as_served(doc, served)
+        off = tg.numbered_as_served(doc, served)
         if off:
-            raise DraftingFailed(f"revise_base_unproven: {u['name']}: {off[0]}; nothing was edited or filed")
+            raise tg.held("structure_change", f"{u['name']}: {off[0]}")
         (d / "base.md").write_text(md, encoding="utf-8")
         sha = fetch_filed.matter_sha(d / "filed.docx")
         prev = self._ujson(k, "base.json") or {}
@@ -190,11 +193,22 @@ class ReviseSetRun(ReviseRun):
                 "newer_than_delivery": sha != u["sha256"],
                 "in_scope": prev.get("in_scope", True),
                 "rebased": int(prev.get("rebased") or 0),
+                **paper,
                 **({"paired": prev["paired"]} if "paired" in prev else {}),
             },
         )
 
-    def _keep_index(self, k: int, u: dict[str, Any], version: str) -> None:
+    def _paper(self, k: int, doc: tg.Document) -> dict[str, Any]:
+        """Unit ``k``'s file as the paper reader reads it (``carry.read_filed``):
+        the parts holding Word tracked changes. Where it reads, the two readings
+        must name the same responses: a file they read apart is one code cannot
+        vouch for, held when the unit is in scope (``_base``)."""
+        got = carry.read_filed(self._udir(k) / "filed.docx")
+        if got.numbers is not None and list(got.numbers) != doc.numbers:
+            return {"unread": "the paper reader and the response reader read different responses"}
+        return {"revised": list(got.revised)} if got.revised else {}
+
+    def _keep_index(self, k: int, u: dict[str, Any], version: str, paper: dict[str, Any]) -> None:
         """A delivered file that is only an Index of Exhibits: never a failure of
         the request (2026-11-23: 4 of 7 real requests failed on one). It is kept
         as filed; its lines are not revised yet, and the notes say so."""
@@ -204,7 +218,8 @@ class ReviseSetRun(ReviseRun):
             k,
             "base.json",
             {"file_id": u["file_id"], "name": u["name"], "version": version, "sha256": sha, "set_type": "",
-             "index": True, "numbers": [], "in_scope": False, "newer_than_delivery": sha != u["sha256"], **kept},
+             "index": True, "numbers": [], "in_scope": False, "newer_than_delivery": sha != u["sha256"], **paper,
+             **kept},
         )  # fmt: skip
 
     def _base(self) -> None:
@@ -223,6 +238,11 @@ class ReviseSetRun(ReviseRun):
                 "revise_unchanged: no new versions were filed, because the request names no kind of response "
                 "this request filed"
             )
+        unread = [
+            f"{self.units[k]['name']}: {b['unread']}" for k, b in enumerate(bases) if flags[k] and b.get("unread")
+        ]
+        if unread:
+            raise tg.held("unread", "; ".join(unread))
         self._uncoded()
         self.log(f"  base: {len(self.units)} filed document(s), {sum(flags)} in scope")
 
@@ -249,7 +269,12 @@ class ReviseSetRun(ReviseRun):
             docs = {k: self._doc(k) for k in self._scoped()}
             unit_rules = {k: self._unit_rules(k, d) for k, d in docs.items()}
             chars = sum(rules_mod.plan_chars(unit_rules[k], d) for k, d in docs.items() if unit_rules[k])
-        self._project(chars, "the set revision", calls=2 * len(self._scoped()), documents=len(self._scoped()))
+        try:
+            self._project(chars, "the set revision", calls=2 * len(self._scoped()), documents=len(self._scoped()))
+        except LimitHold as exc:
+            if exc.setting != CAP_SETTING:
+                raise
+            raise tg.held("over_cap", "the change costs more than the job's cap") from None
 
     def _values(self) -> None:
         if br.on(self):
@@ -279,7 +304,7 @@ class ReviseSetRun(ReviseRun):
         # The firm's rules stage: a no-op unless phrase_book switches it on for revisions.
         base = rule_hook.at_revise(self, k, (d / "base.md").read_text(encoding="utf-8"), self._hint(k))
         try:
-            rec = su.revise_one(
+            rec = rules_mod.revise_one(
                 base,
                 d / "filed.docx",
                 values,
@@ -287,6 +312,7 @@ class ReviseSetRun(ReviseRun):
                 self.cls,
                 self._fmt(),
                 self._hint(k),
+                tuple((self._ujson(k, "base.json") or {}).get("revised") or ()),
             )
         except su.Refused as exc:
             raise DraftingFailed(f"{exc.code}: {self.units[k]['name']}: {exc.why}; nothing was filed") from None

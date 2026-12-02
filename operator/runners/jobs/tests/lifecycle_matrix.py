@@ -1020,6 +1020,18 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     ("revise_files_what_it_can_and_leaves_the_rest_for_smd", "revise_item_left", "smd", ("delivered",),
      "{item}: left as filed", "smd_noted",
      "test_drafting_revise_book.py::test_a_change_no_standard_change_writes_is_left_and_the_rest_is_filed"),
+    # One path, step 2: a change made in the filed file, every other part carried byte for byte.
+    ("change_made_in_the_filed_file", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_onepath.py::test_a_stock_phrase_swapped_in_3_of_20_responses_leaves_the_other_17_byte_for_byte"),
+    # One path, step 2: the one hold, a closed reason each; nothing filed, the firm told nothing new.
+    ("change_names_a_response_the_file_does_not_have", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_onepath.py::test_a_number_the_file_does_not_have_holds_structure_change"),
+    ("change_asks_a_fixed_part", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_onepath.py::test_a_change_to_a_fixed_part_holds_region_change"),
+    ("change_touches_tracked_changes", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_onepath.py::test_a_change_to_a_response_with_tracked_changes_holds_unread"),
+    ("change_over_the_jobs_cap", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_set.py::test_the_cap_prices_every_document_before_the_first_call"),
 )  # fmt: skip
 
 

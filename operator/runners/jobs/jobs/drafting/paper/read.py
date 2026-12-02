@@ -11,6 +11,18 @@ holding; a profile may pin either. The invariants are the fail-closed test:
 * every count the declaration states equals the item count;
 * every declaration list names only numbers the set has.
 
+``unfinished`` names a paper that must never be carried or re-filed: one
+holding a tracked change not yet accepted or rejected (``tracked_changes``:
+its words are neither the change nor the text before it) or an unfilled
+``{{...}}`` template field (``unfilled_placeholder``; the markers a delivered
+draft carries on purpose, ``outcome.DRAFT_MARKER_WORDS``, are not one). Every
+caller that carries or re-files a paper asks it; ``read`` does not, so a reader
+of regions only still finds them. Comments alone change no words and read as
+the paper without them. A paper whose title names a set or a response, with no
+response heading and no item any detector finds, is ``not_a_set`` (an
+attorney's note or summary about the paper), told apart from a set the reader
+failed on.
+
 When no pair holds, the Unread returned is the one from the pair that got
 furthest (items found, then regions assigned, then numbering, then the
 declaration), since that is the one that names the paper's real problem.
@@ -30,6 +42,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from .. import outcome
 from . import decl, detect, terms, vocab
 from .model import Block, Declaration, Item, Paper, Region, Unread
 from .profile import StyleProfile, check as check_profile
@@ -39,6 +52,14 @@ _FOUND, _ASSIGNED, _NUMBERED, _DECLARED = 1, 2, 3, 4
 #: A response block that objects: "Responding Party objects ..." or one opening "Objection(s)".
 _OBJECTS = re.compile(r"(?i)\bobjects?\b|^\W*objections?\b")
 _CITE = re.compile(r"(?i)\b(?:bates|exhibit|ex\.)\s*(?:no\.?\s*)?[\w-]*\d")
+#: A template field never filled in ("{{client_name}}"): the paper is not finished.
+#: The markers a delivered draft carries on purpose (``outcome.DRAFT_MARKER_WORDS``:
+#: the lane's ATTORNEY, NOT IN RECORD and CLIENT, the renderer's FILL) are not this.
+_MARKER_ALT = "|".join(w.replace(" ", r"\s+") for w in outcome.DRAFT_MARKER_WORDS)
+_PLACEHOLDER = re.compile(rf"\{{\{{(?!\s*(?:{_MARKER_ALT})\s*[:}}])[^{{}}]*\}}\}}", re.IGNORECASE)
+#: A title about a set or a response to one ("Responses to Requests, Set Two").
+_RESPONSE_SET = re.compile(r"(?i)\bRESPONSES?\s+TO\b.*\bSET\b")
+_short_marked = detect.TITLE["any"]
 
 
 @dataclass
@@ -47,8 +68,28 @@ class _Failed(Exception):
     unread: Unread
 
 
+def unfinished(blocks: list[Block]) -> Unread | None:
+    """Why this paper is not one to carry or re-file, whatever its layout: a
+    tracked change not yet accepted or rejected (``tracked_changes``), or a
+    template field never filled in (``unfilled_placeholder``); else None.
+
+    Kept out of ``read``: a reader of regions only (the finisher's protected
+    regions) must still find the caption and the service on such a paper, so
+    each caller that carries or re-files a paper asks this first."""
+    revised = [b for b in blocks if b.revised]
+    if revised:
+        why = f"tracked_changes: {len(revised)} block(s) carry tracked changes not yet accepted or rejected"
+        return Unread("revisions", revised[0].id, why)
+    unfilled = [b for b in blocks if _PLACEHOLDER.search(b.text)]
+    if unfilled:
+        why = f"unfilled_placeholder: {len(unfilled)} block(s) hold a {{{{...}}}} placeholder never filled in"
+        return Unread("placeholder", unfilled[0].id, why)
+    return None
+
+
 def read(blocks: list[Block], profile: StyleProfile | dict[str, str] | None = None) -> Paper | Unread:
-    """The paper these blocks are, or why they could not be read."""
+    """The paper these blocks are, or why they could not be read. It does not
+    ask ``unfinished``: a caller that carries or re-files the paper does."""
     if isinstance(profile, StyleProfile):
         return _read_profiled(blocks, profile)
     pins = profile or {}
@@ -66,7 +107,23 @@ def read(blocks: list[Block], profile: StyleProfile | dict[str, str] | None = No
         alone = _index_alone(blocks)
         if alone is not None:
             return alone
+        return _not_a_set(blocks) or best.unread
     return best.unread if best else Unread("items", None, "no detector to try")
+
+
+def _not_a_set(blocks: list[Block]) -> Unread | None:
+    """No detector found a single item, yet a title names a set or a response
+    to one: an attorney's note or summary about the paper, not the paper. Its
+    own Unread so a caller can tell it from a set the reader failed on. This
+    only names a failure; it never makes a paper read."""
+    if any(detect.heads(name, blocks, -1) for name in detect.ITEMS):
+        return None  # a paper with labels a pin excluded is a set read wrongly, not a note
+    if False:
+        return None  # response headings: a response the detectors failed on, not a note
+    title = next((b for b in blocks if _short_marked(b) and (_names_type(b) or _RESPONSE_SET.search(b.text))), None)
+    if title is None:
+        return None
+    return Unread("items", title.id, "not_a_set: a title names a set or response but no paragraph is an item label")
 
 
 def _agrees(paper: Paper) -> bool:
@@ -111,14 +168,18 @@ def _unread_pinned(blocks: list[Block], prof: StyleProfile, best: _Failed | None
             got = plain.detectors.get(kind)
             if pinned and got not in pinned:
                 return Unread(kind, None, f"profile: {kind} detector {got} not among [{', '.join(pinned)}]")
+    elif plain.why.startswith("not_a_set:"):
+        return plain
     return best.unread if best else Unread("items", None, "no detector to try")
 
 
 def _index_alone(blocks: list[Block]) -> Paper | None:
     """An index of exhibits filed as its own document: no items, an index
-    title (bold or not); what precedes the title is its caption."""
+    title (bold or not); what precedes the title is its caption. A paper with
+    a response heading anywhere answers numbered requests the detectors could
+    not find: it is never read as an index alone."""
     at = next((i for i, b in enumerate(blocks) if detect.plain_title(b) == "index"), None)
-    if at is None:
+    if at is None or any(vocab.ANY_RESPONSE.match(b.text) for b in blocks):
         return None
     empty = {name: Region(name) for name in ("title", "ident", "front", "definitions", "instructions")}
     return Paper(

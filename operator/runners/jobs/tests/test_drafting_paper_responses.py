@@ -369,7 +369,8 @@ def test_compare_can_fail_on_each_field(tmp_path: Path) -> None:
     are each reported by number and field."""
     from dataclasses import replace
 
-    from jobs.drafting.revise import prior, responses as old
+    from jobs.drafting.paper import target as old
+    from jobs.drafting.revise import prior
 
     path = _response_file(
         tmp_path / "r.docx",

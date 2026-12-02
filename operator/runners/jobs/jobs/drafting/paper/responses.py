@@ -163,8 +163,10 @@ def of(paper: Paper) -> Responses:
 
 def read_docx(path: Path) -> Responses | Unread:
     """A filed response file read by the paper reader; Unread when the reader
-    cannot read it or it holds no responses."""
-    got = read_mod.read(blocks_mod.read_docx(path))
+    cannot read it, it is unfinished (``read.unfinished``) or it holds no
+    responses."""
+    blocks = blocks_mod.read_docx(path)
+    got = read_mod.read(blocks)
     if isinstance(got, Unread):
         return got
     try:

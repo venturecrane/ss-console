@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from ..revise import responses as rs
+from ..paper import target as tg
 from .book import Book, bare
 from .types import Part, PartsDoc
 
@@ -69,13 +69,13 @@ def role(sentence: str, book: Book | None) -> tuple[str, str, str]:
     return "other", "", ""
 
 
-def item_parts(doc: rs.Document, r: rs.Response, book: Book | None) -> tuple[Part, ...]:
+def item_parts(doc: tg.Document, r: tg.Response, book: Book | None) -> tuple[Part, ...]:
     out: list[Part] = []
     for i in r.editable:
         text = doc.blocks[i]
         skip = 0
         if i == r.head:  # a heading carrying response words: only the words after it
-            got = rs._HEAD.match(rs.plain(text))
+            got = tg.label_match(text)
             tail = got.group(4).strip() if got else ""
             skip = text.rfind(tail) if tail else -1
             if skip < 0:
@@ -91,8 +91,8 @@ def read(md: str, doc_type: str, hint: str | None = None, book: Book | None = No
     as numbered responses."""
     del doc_type
     try:
-        doc = rs.read(md, hint)
-    except rs.ResponsesUnread:
+        doc = tg.read(md, hint)
+    except tg.ResponsesUnread:
         return PartsDoc()
     return PartsDoc({r.number: item_parts(doc, r, book) for r in doc.responses})
 

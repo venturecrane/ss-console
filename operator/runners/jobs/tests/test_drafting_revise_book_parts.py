@@ -11,8 +11,10 @@ from pathlib import Path
 import docx
 import pytest
 
-from jobs.drafting.revise import blocks, index_fix, instructions as ins, markers, numbers as num
-from jobs.drafting.revise import responses as rs, set_units as su
+from jobs.drafting.paper import carry
+from jobs.drafting.revise import index_fix, instructions as ins, markers, numbers as num
+from jobs.drafting.paper import target as rs
+from jobs.drafting.revise import set_units as su
 from jobs.drafting.rulebook.book import Book, Entry
 
 PRIVACY = "Responding party objects to this {item} on the ground that it seeks private information."
@@ -206,7 +208,7 @@ def test_the_index_follows_what_the_revision_changed() -> None:
     """Response 1 moves from Exhibit A to B. FALSIFIER: leave the lines and the
     index lists a request that no longer produces the file."""
     doc = rs.read(INDEX_MD)
-    after = rs.read(blocks.build(doc, {"1": ["Responsive documents can be found at Exhibit B."]}))
+    after = rs.read(carry.build(doc, {"1": ["Responsive documents can be found at Exhibit B."]}))
     ch = index_fix.recompute(doc, index_fix.produced(doc), index_fix.produced(after))
     lines = [ch.edits.get(i, doc.blocks[i]) for i in doc.index.blocks]
     assert lines[1] == "1. Records of Example Clinic (Request No. 2)"
@@ -218,7 +220,7 @@ def test_the_index_follows_what_the_revision_changed() -> None:
     ]
     assert ("1", "index_which_files", "Exhibit B") in ch.left
     one = rs.read(INDEX_MD.replace("2. Bills of Example Lab (Request No. 2)\n", ""))
-    after = rs.read(blocks.build(one, {"1": ["Responsive documents can be found at Exhibit B."]}))
+    after = rs.read(carry.build(one, {"1": ["Responsive documents can be found at Exhibit B."]}))
     ch = index_fix.recompute(one, index_fix.produced(one), index_fix.produced(after))
     assert [ch.edits.get(i, one.blocks[i]) for i in one.index.blocks][
         3
@@ -227,7 +229,7 @@ def test_the_index_follows_what_the_revision_changed() -> None:
 
 def test_a_line_left_with_no_request_and_an_unlisted_letter_are_named_not_written() -> None:
     doc = rs.read(INDEX_MD)
-    after = rs.read(blocks.build(doc, {"1": ["Found at Exhibit C."], "2": ["Found at Exhibit B."]}))
+    after = rs.read(carry.build(doc, {"1": ["Found at Exhibit C."], "2": ["Found at Exhibit B."]}))
     ch = index_fix.recompute(doc, index_fix.produced(doc), index_fix.produced(after))
     codes = sorted(c for _n, c, _w in ch.left)
     assert codes == ["exhibit_unresolved", "index_line_kept"] and doc.index.exhibits[0].lines[0] not in ch.edits
@@ -264,8 +266,8 @@ PARAS = [
 def test_a_paragraph_is_added_and_removed_in_the_filed_file_and_proven(tmp_path) -> None:
     filed = _filed(PARAS, tmp_path)
     md, doc = su.read_base(filed, tmp_path, None)
-    new = blocks.build(doc, {"2": ["An objection of its own.", "Responding party answers item 2."]})
-    rec = blocks.prove(md, filed, new, tmp_path / "out.docx", {"2"}, index_ok=False, cls="discovery_response", fmt=None)
+    new = carry.build(doc, {"2": ["An objection of its own.", "Responding party answers item 2."]})
+    rec = carry.prove(md, filed, new, tmp_path / "out.docx", {"2"}, index_ok=False, cls="discovery_response", fmt=None)
     assert rec["changed"] == ["2"] and rec["added"] == 1
     got = [p.text for p in docx.Document(str(tmp_path / "out.docx")).paragraphs]
     assert got == [*PARAS[:3], "An objection of its own.", *PARAS[3:]]
@@ -275,11 +277,11 @@ def test_a_change_to_a_response_the_plan_does_not_name_is_refused(tmp_path) -> N
     """FALSIFIER: drop the subset check and a stage drift rewrites response 1 unnoticed."""
     filed = _filed(PARAS, tmp_path)
     md, doc = su.read_base(filed, tmp_path, None)
-    new = blocks.build(doc, {"1": ["Changed."], "2": ["Also changed."]})
+    new = carry.build(doc, {"1": ["Changed."], "2": ["Also changed."]})
     with pytest.raises(su.Refused, match="revise_layout_lost"):
-        blocks.prove(md, filed, new, tmp_path / "o.docx", {"2"}, index_ok=False, cls="discovery_response", fmt=None)
+        carry.prove(md, filed, new, tmp_path / "o.docx", {"2"}, index_ok=False, cls="discovery_response", fmt=None)
     with pytest.raises(su.Refused, match="outside the responses"):
-        blocks.prove(md, filed, md.replace("DATED", "Signed"), tmp_path / "o.docx", set(), index_ok=False,
+        carry.prove(md, filed, md.replace("DATED", "Signed"), tmp_path / "o.docx", set(), index_ok=False,
                      cls="discovery_response", fmt=None)  # fmt: skip
 
 

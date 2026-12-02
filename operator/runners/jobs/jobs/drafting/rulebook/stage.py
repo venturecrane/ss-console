@@ -39,7 +39,7 @@ from typing import Any, Iterable
 from ... import firm_wording
 from ..endings import FIRM_MESSAGES
 from ..outcome import DraftingFailed
-from ..revise import responses as rs
+from ..paper import target as tg
 from . import book as book_mod, grid, makers, parts as parts_mod, reading, sets_check, written
 from .book import Book
 from .types import (
@@ -171,13 +171,13 @@ class _Doc:
     """The document being made: its reader's structure over blocks that change."""
 
     def __init__(self, md: str, hint: str | None, book: Book) -> None:
-        self.base = rs.read(md, hint)
+        self.base = tg.read(md, hint)
         self.blocks = list(self.base.blocks)
         self.book = book
 
     @property
-    def doc(self) -> rs.Document:
-        return rs.Document(self.blocks, self.base.responses, self.base.index, self.base.notes)
+    def doc(self) -> tg.Document:
+        return tg.Document(self.blocks, self.base.responses, self.base.index, self.base.notes)
 
     def own(self, item: str) -> tuple[Part, ...]:
         d = self.doc
@@ -326,8 +326,8 @@ def run(job: StageJob, doc: StageDoc) -> StageResult:
     if job.mode not in MODES or not (firm_wording.frozen(job.data) or doc.instructions):
         return StageResult(md=doc.md)
     try:
-        base = rs.read(doc.md, doc.hint)
-    except rs.ResponsesUnread:
+        base = tg.read(doc.md, doc.hint)
+    except tg.ResponsesUnread:
         base = None
     if base is None or not base.responses:
         set_type, reqs = sets_check.requests(doc.md)
@@ -343,7 +343,7 @@ def run(job: StageJob, doc: StageDoc) -> StageResult:
     return _responses(job, doc, rules, base)
 
 
-def _responses(job: StageJob, doc: StageDoc, rules: list[dict[str, Any]], base: rs.Document) -> StageResult:
+def _responses(job: StageJob, doc: StageDoc, rules: list[dict[str, Any]], base: tg.Document) -> StageResult:
     """Responses, drafted or filed: read, grid, make, check again."""
     dtype = SET_DOC.get(base.set_type, "")
     if not dtype:
@@ -379,8 +379,8 @@ def plan_chars(job: StageJob, docs: Iterable[StageDoc]) -> int:
     total = 0
     for doc in docs:
         try:
-            base = rs.read(doc.md, doc.hint)
-        except rs.ResponsesUnread:
+            base = tg.read(doc.md, doc.hint)
+        except tg.ResponsesUnread:
             types.append(_set_type(doc, sets_check.requests(doc.md)[0]))
             continue
         types.append(_set_type(doc, base.set_type))

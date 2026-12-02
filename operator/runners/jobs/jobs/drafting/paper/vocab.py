@@ -12,21 +12,49 @@ from __future__ import annotations
 import re
 
 #: Item label words, longest first so "REQUEST FOR PRODUCTION" wins over "REQUEST".
+#: Every label the Operator's own renderer styles as an item label
+#: (``docx_classes._DISCOVERY_LABEL``: the plurals, "REQUEST FOR INSPECTION",
+#: "INSPECTION DEMAND") is here, so a paper the Operator rendered reads.
 LABELS = (
+    "SPECIAL INTERROGATORIES",
     "SPECIAL INTERROGATORY",
+    "SPECIALLY PREPARED INTERROGATORIES",
     "SPECIALLY PREPARED INTERROGATORY",
     "REQUEST FOR IDENTIFICATION AND PRODUCTION OF DOCUMENTS",
     "REQUEST FOR IDENTIFICATION AND PRODUCTION",
+    "REQUESTS FOR PRODUCTION OF DOCUMENTS",
     "REQUEST FOR PRODUCTION OF DOCUMENTS",
+    "REQUESTS FOR PRODUCTION",
     "REQUEST FOR PRODUCTION",
+    "REQUESTS FOR INSPECTION",
+    "REQUEST FOR INSPECTION",
+    "DEMANDS FOR PRODUCTION",
     "DEMAND FOR PRODUCTION",
+    "DEMANDS FOR INSPECTION",
     "DEMAND FOR INSPECTION",
+    "INSPECTION DEMANDS",
+    "INSPECTION DEMAND",
+    "REQUESTS FOR ADMISSION",
     "REQUEST FOR ADMISSION",
     "INTERROGATORY",
     "REQUEST",
     "DEMAND",
 )
-_LABEL_ALT = "|".join(w.replace(" ", r"\s+") for w in LABELS)
+#: A plural label word ("SPECIAL INTERROGATORIES") labels one item only with a
+#: singular "NO."; "Special Interrogatories Nos. 3 through 5 seek ..." is a
+#: sentence about several requests, never an item.
+_PLURAL = re.compile(r"\b(?:INTERROGATORIES|REQUESTS|DEMANDS)\b")
+
+
+def _alt(words: tuple[str, ...]) -> str:
+    out = []
+    for w in words:
+        pat = w.replace(" ", r"\s+")
+        out.append(pat)
+    return "|".join(out)
+
+
+_LABEL_ALT = _alt(LABELS)
 #: "SPECIAL INTERROGATORY NO. 4:" at the start of a block. A decimal number
 #: ("FORM INTERROGATORY NO. 2.1") is not an item label here.
 LABEL = re.compile(rf"(?i)^[^\w]*({_LABEL_ALT})\s+NOS?\.?\s*(\d+)(?![.\d]*\d)\s*[:.]?")
@@ -34,11 +62,16 @@ LABEL = re.compile(rf"(?i)^[^\w]*({_LABEL_ALT})\s+NOS?\.?\s*(\d+)(?![.\d]*\d)\s*
 RESPONSE = re.compile(
     rf"(?i)^[^\w]*(?:(?:SUPPLEMENTAL|AMENDED|FURTHER|VERIFIED)\s+)*RESPONSES?\s+TO\s+({_LABEL_ALT})\s+NOS?\.?\s*(\d+)"
 )
+#: Any response heading, whatever its label words ("RESPONSE TO <words> NO. 4"):
+#: not a reading, only a test that a paper answers numbered requests.
+ANY_RESPONSE = re.compile(
+    r"(?i)^[^\w]*(?:(?:SUPPLEMENTAL|AMENDED|FURTHER|VERIFIED)\s+)*RESPONSES?\s+TO\s+[^\W\d][\w\s]*?\s+NOS?\.?\s*\d"
+)
 #: A form interrogatory's dotted label, "FORM INTERROGATORY NO. 2.1:" (or a bare
 #: "INTERROGATORY NO. 1.1" under a form title): section, then subpart. The
 #: reader looks for it only where no whole-number label is found, so a paper
 #: numbered 1..n reads exactly as it does without it.
-_DOTTED_ALT = r"FORM\s+INTERROGATORY|" + _LABEL_ALT
+_DOTTED_ALT = _alt(("FORM INTERROGATORIES", "FORM INTERROGATORY")) + "|" + _LABEL_ALT
 DOTTED_LABEL = re.compile(rf"(?i)^[^\w]*({_DOTTED_ALT})\s+NOS?\.?\s*(\d+)\.(\d+)(?![.\d]*\d)\s*[:.]?")
 #: "RESPONSE TO FORM INTERROGATORY NO. 2.1:", the heading under a dotted item.
 DOTTED_RESPONSE = re.compile(
@@ -98,17 +131,29 @@ TYPES = (
 )
 #: A label word to its type, for a paper whose title does not say.
 LABEL_TYPES = {
+    "SPECIAL INTERROGATORIES": "special_interrogatories",
     "SPECIAL INTERROGATORY": "special_interrogatories",
+    "SPECIALLY PREPARED INTERROGATORIES": "special_interrogatories",
     "SPECIALLY PREPARED INTERROGATORY": "special_interrogatories",
     "INTERROGATORY": "special_interrogatories",
     "REQUEST FOR IDENTIFICATION AND PRODUCTION OF DOCUMENTS": "requests_for_production",
     "REQUEST FOR IDENTIFICATION AND PRODUCTION": "requests_for_production",
+    "REQUESTS FOR PRODUCTION OF DOCUMENTS": "requests_for_production",
     "REQUEST FOR PRODUCTION OF DOCUMENTS": "requests_for_production",
+    "REQUESTS FOR PRODUCTION": "requests_for_production",
     "REQUEST FOR PRODUCTION": "requests_for_production",
+    "REQUESTS FOR INSPECTION": "requests_for_production",
+    "REQUEST FOR INSPECTION": "requests_for_production",
+    "DEMANDS FOR PRODUCTION": "requests_for_production",
     "DEMAND FOR PRODUCTION": "requests_for_production",
+    "DEMANDS FOR INSPECTION": "requests_for_production",
     "DEMAND FOR INSPECTION": "requests_for_production",
+    "INSPECTION DEMANDS": "requests_for_production",
+    "INSPECTION DEMAND": "requests_for_production",
+    "REQUESTS FOR ADMISSION": "requests_for_admission",
     "REQUEST FOR ADMISSION": "requests_for_admission",
     "DEMAND": "requests_for_production",
+    "FORM INTERROGATORIES": "form_interrogatories",
     "FORM INTERROGATORY": "form_interrogatories",
 }
 #: Labels that name no type ("REQUEST NO. 4", "INTERROGATORY NO. 4"): the

@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from ..revise import responses as rs
+from ..paper import target as tg
 from . import parts as parts_mod
 from .book import Book, fill_item
 from .types import Part
@@ -32,16 +32,16 @@ ALREADY = "already"
 NO_TRANSITION = "no_transition"
 NO_PARAGRAPH = "no_paragraph"
 EMPTIES = "empties_paragraph"
-EXHIBIT = rs.EXHIBIT_UNRESOLVED
+EXHIBIT = tg.EXHIBIT_UNRESOLVED
 
 
-def words(book: Book, key: str, item_word: str, doc: rs.Document, titles: tuple[str, ...]) -> tuple[str, str]:
+def words(book: Book, key: str, item_word: str, doc: tg.Document, titles: tuple[str, ...]) -> tuple[str, str]:
     """(the entry's sentence with its slots filled, "") or ("", ``EXHIBIT``)."""
     text = fill_item(book.entries[key].text, item_word)
     m = _SLOT.search(text)
     if not m:
         return text, ""
-    filled, why = rs.fill(doc, "Exhibit", titles)
+    filled, why = tg.fill(doc, "Exhibit", titles)
     if why:
         return "", EXHIBIT
     filled = filled.rstrip(".")

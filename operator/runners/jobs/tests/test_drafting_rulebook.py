@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from jobs.drafting.revise import responses as rs
+from jobs.drafting.paper import target as rs
 from jobs.drafting.rulebook import book as book_mod, grid, makers, parts, reading, written
 from jobs.drafting.rulebook.types import Cell, Clause
 

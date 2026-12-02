@@ -19,7 +19,8 @@ from typing import Any
 from ... import firm_wording
 from ..outcome import DraftingFailed, DraftingHold
 from ..replay import recorded
-from . import book_run, responses as rs, score, set_units as su
+from ..paper import target as tg
+from . import book_run, score, set_units as su
 from .prior import docx_to_md
 
 
@@ -90,10 +91,10 @@ def _scores(run: RehearsalRun, bk: Any) -> list[dict[str, Any]]:
     out = []
     for k, d in enumerate(run.dirs):
         hint = run._hint(k)
-        base = rs.read((run._udir(k) / "base.md").read_text(encoding="utf-8"), hint)
-        key = rs.read(docx_to_md(d / "key.docx"), hint)
+        base = tg.read((run._udir(k) / "base.md").read_text(encoding="utf-8"), hint)
+        key = tg.read(docx_to_md(d / "key.docx"), hint)
         rec = run._ujson(k, "render.json") or {}
-        done = rs.read(docx_to_md(Path(rec["out"])), hint) if rec.get("out") else base
+        done = tg.read(docx_to_md(Path(rec["out"])), hint) if rec.get("out") else base
         out.append({
             "document": d.name, "changed": rec.get("changed") or [], "left": rec.get("left") or [],
             "responses": score.responses(base, done, key), "index": score.index(base, done, key),
