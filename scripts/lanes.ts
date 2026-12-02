@@ -28,6 +28,16 @@
  *   failed    the last ending failed
  *   open      the last ending is held, or no ending has been carded yet
  *
+ * KINDS (2026-12-01). A job ending may carry the request kind its seat named
+ * (`document-drafter.discovery_response`), stored in lane_key. Under a lane
+ * with at least one such ending, one indented line per kind counts the same
+ * outcomes, by the kind on each request's LATEST ending in that lane, plus
+ * "kind not recorded" for the rest. `first` is still judged per request and
+ * lane, never per job: a retry is often a new job, and counting per job
+ * would turn "after" into "first". `proof` counts requests that also raised a
+ * lane_unproven card for the same key. Until a seat sends a kind, the table
+ * is exactly what it was.
+ *
  * Exit codes: 0 read (including an empty window), 1 bad arguments, a config
  * that does not parse, or a database that did not answer. An unreachable
  * database prints `lanes: unreachable: ...` and never an empty table.
@@ -127,6 +137,10 @@ export interface Request {
   /** jobs_queued was '' on the reply and no job ended: answered in the turn. */
   answeredNoJob: boolean
   outcomes: Map<string, Outcome>
+  /** Per lane: the kind on the latest ending, null when it carries none or there is none. */
+  kinds: Map<string, string | null>
+  /** Lanes where at least one ending of this request carries a kind. */
+  kindSeen: Set<string>
   /** lane_unproven lane_key values this request raised. */
   unproven: string[]
 }
@@ -144,11 +158,15 @@ export function attemptOf(cardKey: string): number {
  */
 export function outcomeOf(endings: readonly Card[]): Outcome {
   if (endings.length === 0) return 'open'
-  const last = [...endings].sort((a, b) => a.event_at.localeCompare(b.event_at)).at(-1)
+  const last = latestEnding(endings)
   if (!last || last.job_state === 'held') return 'open'
   if (last.job_state === 'failed') return 'failed'
   if (last.job_state !== 'delivered') return 'open'
   return endings.length === 1 && attemptOf(last.card_key) === 1 ? 'first' : 'after'
+}
+
+function latestEnding(endings: readonly Card[]): Card | undefined {
+  return [...endings].sort((a, b) => a.event_at.localeCompare(b.event_at)).at(-1)
 }
 
 const REQUEST_KINDS = new Set(['replied', 'no_reply', 'lane_unproven'])
@@ -164,7 +182,14 @@ function toRequest(slug: string, id: string, cards: Card[]): Request | null {
   for (const l of (queued ?? '').split(',')) if (l.trim()) lanes.add(l.trim())
   for (const e of ends) if (e.job_lane) lanes.add(e.job_lane)
   const outcomes = new Map<string, Outcome>()
-  for (const lane of lanes) outcomes.set(lane, outcomeOf(ends.filter((e) => e.job_lane === lane)))
+  const kinds = new Map<string, string | null>()
+  const kindSeen = new Set<string>()
+  for (const lane of lanes) {
+    const mine = ends.filter((e) => e.job_lane === lane)
+    outcomes.set(lane, outcomeOf(mine))
+    kinds.set(lane, latestEnding(mine)?.lane_key ?? null)
+    if (mine.some((e) => e.lane_key)) kindSeen.add(lane)
+  }
   return {
     slug,
     id,
@@ -172,6 +197,8 @@ function toRequest(slug: string, id: string, cards: Card[]): Request | null {
     couldNot: replies.some((r) => !!r.could_not),
     answeredNoJob: replies.length > 0 && queued === '' && lanes.size === 0,
     outcomes,
+    kinds,
+    kindSeen,
     unproven: cards
       .filter((c) => c.kind === 'lane_unproven' && c.lane_key)
       .map((c) => c.lane_key ?? ''),
@@ -198,6 +225,21 @@ export function toRequests(cards: readonly Card[]): Request[] {
 // The table
 // ---------------------------------------------------------------------------
 
+export interface Counts {
+  jobs: number
+  first: number
+  after: number
+  failed: number
+  open: number
+}
+
+/** One request kind under a lane; `kind` null is "kind not recorded". */
+export interface KindRow extends Counts {
+  kind: string | null
+  /** Requests on this line that also raised a lane_unproven card for the same key. */
+  proof: number
+}
+
 export interface LaneRow {
   lane: string
   scheduled: boolean
@@ -211,6 +253,8 @@ export interface LaneRow {
   unproven: number
   unprovenGotJob: number
   topFailure: { code: string; n: number } | null
+  /** Per request kind; empty until an ending in this lane carries one. */
+  kinds: KindRow[]
 }
 
 export interface SeatReport {
@@ -245,6 +289,39 @@ function topFailure(shortfalls: readonly Shortfall[], slug: string, lane: string
   return best ? { code: best[0], n: best[1] } : null
 }
 
+function counts(outcomes: readonly Outcome[]): Counts {
+  const n = (o: Outcome) => outcomes.filter((x) => x === o).length
+  return {
+    jobs: outcomes.length,
+    first: n('first'),
+    after: n('after'),
+    failed: n('failed'),
+    open: n('open'),
+  }
+}
+
+/** The kind lines of one lane, most jobs first, "kind not recorded" last. */
+export function kindRows(lane: string, reqs: readonly Request[]): KindRow[] {
+  const mine = reqs.filter((r) => r.outcomes.has(lane))
+  if (!mine.some((r) => r.kindSeen.has(lane))) return []
+  const byKind = new Map<string | null, Request[]>()
+  for (const r of mine) {
+    const k = r.kinds.get(lane) ?? null
+    byKind.set(k, [...(byKind.get(k) ?? []), r])
+  }
+  const rows = [...byKind].map(([kind, rs]) => ({
+    kind,
+    ...counts(rs.map((r) => r.outcomes.get(lane) ?? 'open')),
+    proof: kind === null ? 0 : rs.filter((r) => r.unproven.includes(kind)).length,
+  }))
+  return rows.sort(
+    (a, b) =>
+      Number(a.kind === null) - Number(b.kind === null) ||
+      b.jobs - a.jobs ||
+      (a.kind ?? '').localeCompare(b.kind ?? '')
+  )
+}
+
 function laneRow(
   lane: Lane,
   slug: string,
@@ -261,14 +338,11 @@ function laneRow(
     lane: lane.key,
     scheduled: lane.scheduled,
     visible: lane.requestCard,
-    jobs: mine.length,
-    first: mine.filter((o) => o === 'first').length,
-    after: mine.filter((o) => o === 'after').length,
-    failed: mine.filter((o) => o === 'failed').length,
-    open: mine.filter((o) => o === 'open').length,
+    ...counts(mine),
     unproven: unproven.length,
     unprovenGotJob: unproven.filter((r) => r.outcomes.has(lane.key)).length,
     topFailure: topFailure(shortfalls, slug, lane.key, all),
+    kinds: kindRows(lane.key, reqs),
   }
 }
 
@@ -301,6 +375,34 @@ export const HONESTY = [
 
 const COLS = 'lane          jobs  first  after  failed  open  new kind     top failure'
 
+function countCols(c: Counts): string {
+  return (
+    `${String(c.jobs).padStart(6)}${String(c.first).padStart(7)}` +
+    `${String(c.after).padStart(7)}${String(c.failed).padStart(8)}${String(c.open).padStart(6)}`
+  )
+}
+
+/** Kind lines shown per lane; the rest are summed into one "N more kinds" line. */
+export const KIND_LINES = 8
+const KIND_NAME_MAX = 46
+
+function kindLines(r: LaneRow): string[] {
+  if (r.kinds.length === 0) return []
+  const named = r.kinds.filter((k) => k.kind !== null)
+  const shown = named.slice(0, KIND_LINES)
+  const rest = named.slice(KIND_LINES)
+  const none = r.kinds.find((k) => k.kind === null)
+  const width = Math.min(KIND_NAME_MAX, Math.max(17, ...shown.map((k) => (k.kind ?? '').length)))
+  const line = (name: string, c: Counts, tail: string) =>
+    `    ${name.slice(0, width).padEnd(width)}${countCols(c)}${tail}`
+  const out = shown.map((k) => line(k.kind ?? '', k, k.proof ? `  proof ${k.proof}` : ''))
+  if (rest.length) {
+    out.push(`    ${rest.length} more kinds (${rest.reduce((n, k) => n + k.jobs, 0)} jobs)`)
+  }
+  if (none) out.push(line('kind not recorded', none, ''))
+  return out
+}
+
 function laneLine(r: LaneRow): string {
   const name = `${r.lane}${r.scheduled && r.visible ? '*' : ''}`.padEnd(12)
   if (!r.visible || (r.scheduled && r.jobs === 0 && r.unproven === 0)) {
@@ -308,11 +410,7 @@ function laneLine(r: LaneRow): string {
   }
   const nk = r.unproven ? `${r.unproven} (${r.unprovenGotJob} job)` : '-'
   const top = r.topFailure ? `${r.topFailure.code} x${r.topFailure.n}`.slice(0, 26) : '-'
-  return (
-    `  ${name}${String(r.jobs).padStart(6)}${String(r.first).padStart(7)}` +
-    `${String(r.after).padStart(7)}${String(r.failed).padStart(8)}${String(r.open).padStart(6)}` +
-    `  ${nk.padEnd(11)}  ${top}`
-  )
+  return `  ${name}${countCols(r)}  ${nk.padEnd(11)}  ${top}`
 }
 
 export function renderTable(reports: readonly SeatReport[], sinceLabel: string): string {
@@ -328,16 +426,22 @@ export function renderTable(reports: readonly SeatReport[], sinceLabel: string):
       out.push('  no job lanes enabled or used')
       continue
     }
-    out.push(`  ${COLS}`, ...s.lanes.map(laneLine))
+    out.push(`  ${COLS}`, ...s.lanes.flatMap((l) => [laneLine(l), ...kindLines(l)]))
   }
   if (reports.length === 0) out.push('', 'No seats to show.')
   out.push(
     '',
     'first: one ending, delivered at attempt 1. after: delivered after a step-in or retry.',
     'open: held, or no ending carded yet. new kind: asks of an unproven kind (later got a job).',
-    '* also runs on a schedule; scheduled runs post no card and are not counted.',
-    ...HONESTY
+    '* also runs on a schedule; scheduled runs post no card and are not counted.'
   )
+  if (reports.some((s) => s.lanes.some((l) => l.kinds.length > 0))) {
+    out.push(
+      'Indented: the request kind on its latest ending; proof: also asked as a new kind.',
+      'kind not recorded: its latest ending named no kind (an older seat), or none ended yet.'
+    )
+  }
+  out.push(...HONESTY)
   return out.join('\n')
 }
 
