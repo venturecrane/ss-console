@@ -122,6 +122,9 @@ class ReviseRun(DraftingRun):
         draft = self._download("draft")
         assert draft is not None
         notes = self._download("attorney_notes")
+        fetch_filed.word_only(draft, "the filed draft")  # before anything is paid
+        if notes is not None:
+            fetch_filed.word_only(notes, "the filed attorney_notes")
         # The base is the filed file read as markdown, and only that: the
         # revision is made IN this file, block for element, so the proof is
         # that reading it and writing it back unchanged touches nothing.
