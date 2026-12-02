@@ -28,6 +28,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from ... import firm_wording
 from .. import amended, challenge, served as served_mod
 from ..finish_review import FINAL
 from ..served import OPERATOR, ServedSet
@@ -80,7 +81,7 @@ def governing(unit_data: Path | None, key: str, number: str, rules: list[dict[st
     for rid in dict.fromkeys(ids):
         r = by_id.get(rid)
         if r:
-            out.append(f'"{" ".join(str(r.get("text") or "").split())}" (stated {str(r.get("at") or "")[:10]})')
+            out.append(f'"{" ".join(str(r.get("text") or "").split())}" (stated {firm_wording.stated(r)})')
     return out
 
 
@@ -213,9 +214,8 @@ def build(run: Any) -> Path | None:
                 final.read_text(encoding="utf-8") if final.is_file() else "",
             )
     rec = amended.load(data)
-    from ..rulebook.stage import frozen as frozen_rules
-
-    es = entries(served, ch, rec, drafted, frozen_rules(data))
+    # Every frozen rule: ``governing`` names only the ones the rules stage applied to each response.
+    es = entries(served, ch, rec, drafted, firm_wording.frozen(data))
     saved = work / "assess.json"
     said = json.loads(saved.read_text(encoding="utf-8")) if saved.is_file() else assess(es, amended.asker(run, STAGE))
     saved.write_text(json.dumps(said, indent=1), encoding="utf-8")

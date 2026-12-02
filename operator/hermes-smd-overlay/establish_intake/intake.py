@@ -1018,6 +1018,10 @@ class EstablishIntake:
                 "but declare the class to bind the gate"
             )
 
+        # The applier's zone, read the applier's way, so the ceiling below
+        # measures the bytes the applier will install.
+        zone = wording_rules.firm_zone()
+
         def _append(current_entry: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
             entry = dict(current_entry)
             existing = entry.get("adjustments")
@@ -1030,22 +1034,21 @@ class EstablishIntake:
                 # result the broker never collected can bring the same run back
                 # around; re-appending would render the firm's sentence twice.
                 return entry, ["this adjustment was already in effect; nothing changed"]
-            adjustments.append(adjustment)
-            if len(adjustments) > MAX_ADJUSTMENTS:
-                return None, [
-                    f"{output_class}.{prop} already carries {len(adjustments) - 1} standing "
-                    f"adjustments, the ceiling of {MAX_ADJUSTMENTS}; re-establish the "
-                    "property from documents rather than adding another sentence to it"
-                ]
+            # The rules this restatement replaces leave BEFORE it is appended
+            # and before the ceiling is counted, so a restatement on a full
+            # property records (``wording_rules.append_rule``).
+            added, refused = wording_rules.append_rule(adjustments, adjustment, MAX_ADJUSTMENTS)
+            if added is None:
+                return None, [f"{output_class}.{prop} {r}" for r in refused]
             body = entry.get("body")
-            rendered = render_spec(body if isinstance(body, str) else "", adjustments)
+            rendered = render_spec(body if isinstance(body, str) else "", added, zone)
             size = len(rendered.encode("utf-8"))
             if size > MAX_SPEC_BYTES:
                 return None, [
                     f"{output_class}.{prop} would render to {size} bytes with this "
                     f"adjustment, over the {MAX_SPEC_BYTES}-byte ceiling"
                 ]
-            entry["adjustments"] = adjustments
+            entry["adjustments"] = added
             return entry, []
 
         return self._put_and_converge(

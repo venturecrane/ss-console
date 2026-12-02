@@ -28,7 +28,6 @@ Any other quotation, inside a marker or out, is checked as before.
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
@@ -62,14 +61,15 @@ def firm_phrases(firm: Any, data: Path | None) -> frozenset[str]:
 
 
 def _rule_phrases(data: Path | None) -> list[str]:
-    from ..firm_wording import FILE
+    from .. import firm_wording
     from .repair_guard import job_root
 
     if not data:
         return []
-    p = job_root(Path(data)) / FILE
+    # Every frozen rule, unfiltered: a phrase is the firm's own words in any
+    # set, so a rule scoped to other set types still never reads as invented.
     try:
-        rules = json.loads(p.read_text(encoding="utf-8")).get("rules") or []
+        rules = firm_wording.frozen(job_root(Path(data)))
     except (OSError, ValueError, AttributeError):
         return []
     out: list[str] = []

@@ -40,7 +40,7 @@ import sqlite3
 from collections.abc import Iterable
 from typing import Any
 
-from . import rule_store_read, smd_owed
+from . import rule_record_replace, rule_store_read, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .establishment_validation import build_result_row
@@ -250,7 +250,14 @@ def closed_for(db_path: str | None, proposal_id: str) -> list[str]:
 
 
 def on_installed(broker: BrokerContext, proposal_id: str) -> list[str]:
-    """An install was observed: close what was owed for it."""
+    """An install was observed: close what was owed for it, and stamp the
+    rules it replaces (``rule_record_replace``; never before it installs)."""
+    pending = getattr(broker.establishment, "pending", None)
+    if pending is not None:
+        try:
+            rule_record_replace.on_installed(pending, proposal_id)
+        except (sqlite3.Error, ValueError):  # unreadable or malformed: the owed rows still close
+            logger.exception("rule %s installed but the rules it replaces could not be stamped", proposal_id)
     db = broker.audit_db_path
     return close_for_installed(db, proposal_id, proposal_ref(db, proposal_id) if db else "")
 

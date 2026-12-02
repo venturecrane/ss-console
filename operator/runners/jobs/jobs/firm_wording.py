@@ -92,6 +92,12 @@ def _text_key(rule: dict[str, Any]) -> str:
     for field in ("wording", "phrases"):
         got = rule.get(field)
         parts.append("\x1f".join(_said(w) for w in got) if isinstance(got, list) else "")
+    # The same words for other set types are another rule (the narrower
+    # restatement of a wider rule stands beside it until the store drops one).
+    # Absent, the key is the one it was before ``set_types`` existed.
+    scoped = rule.get("set_types")
+    if scoped:
+        parts.append("\x1f".join(sorted(str(t) for t in scoped)))
     return hashlib.sha256("\x1e".join(parts).encode("utf-8")).hexdigest()
 
 
@@ -114,7 +120,9 @@ def fold(rules: list[dict[str, Any]]) -> list[dict[str, Any]]:
     applied twice). The folded rule keeps the OLDEST row's id, so a job's notes
     name the rule as first stated, and carries the NEWEST row's ``at``, so a
     later rule's precedence over an earlier one is by the last time it was said;
-    it stands where its newest row stood. The other ids are kept as ``aliases``.
+    it stands where its newest row stood. The other ids, and every id a row
+    already carried as ``aliases`` (a rule that replaced another), are kept as
+    ``aliases``. Reach (kinds, attorney, reader, set types) is the oldest row's.
     A list with no repeated words is returned as it came."""
     groups: dict[str, list[int]] = {}
     for i, rule in enumerate(rules):
@@ -126,9 +134,15 @@ def fold(rules: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         oldest = min(idx, key=lambda i: (_when(rules[i]), i))
         newest = max(idx, key=lambda i: (_when(rules[i]), i))
-        aliases = [str(rules[i]["rule_id"]) for i in idx if i != oldest]
+        kept = str(rules[oldest]["rule_id"])
+        named = [str(rules[i]["rule_id"]) for i in idx] + [str(a) for i in idx for a in rules[i].get("aliases") or []]
+        aliases = [a for a in dict.fromkeys(named) if a != kept]
         words = {k: rules[newest][k] for k in ("wording", "phrases") if k in rules[newest]}
-        out.append((newest, {**rules[oldest], **words, "at": rules[newest].get("at", ""), "aliases": aliases}))
+        rule = {**rules[oldest], **words, "at": rules[newest].get("at", ""), "aliases": aliases}
+        # The date the firm reads is its ``at``'s: the newest row's, or none.
+        rule.pop("stated_on", None)
+        rule.update({"stated_on": rules[newest]["stated_on"]} if "stated_on" in rules[newest] else {})
+        out.append((newest, rule))
     return [rule for _i, rule in sorted(out, key=lambda pair: pair[0])]
 
 
@@ -139,16 +153,16 @@ def freeze(data: Path, kind: str, attorney: Any, reader: str | None = None) -> l
     """
     path = Path(data) / FILE
     if path.is_file():
-        return list(json.loads(path.read_text(encoding="utf-8")).get("rules") or [])
+        return frozen(data)
     if not switched_on():
         return []
     store = wording_rules_store.read(_spec_dir())
     if store.status == wording_rules_store.UNUSABLE:
         raise StoreUnusable(store.reason)
     rules = fold(wording_rules_store.applicable(store.rules, kind, attorney, reader))
-    record = {"kind": kind, "attorney": attorney or None, "reader": reader, "rules": rules}
+    selected = {"kind": kind, "attorney": attorney or None, "reader": reader, "rules": rules}
     tmp = path.with_name(f".{FILE}.tmp")
-    tmp.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
+    tmp.write_text(json.dumps(selected, indent=1, sort_keys=True), encoding="utf-8")
     tmp.replace(path)
     return rules
 
@@ -173,18 +187,82 @@ def freeze_or_hold(
         raise hold(hold_reason(exc)) from None
 
 
-def attach(drafter: Any, data: Path) -> Any:
-    """``drafter`` with the job's frozen rules set on it: every drafter a lane builds."""
-    drafter.wording = block_for(data)
+#: The document kinds a rule's ``set_types`` binds: a response job's served sets
+#: (``drafting/set_types.py``). On any other kind a rule that names set types
+#: covers the document as if it named none (a rule recorded for responses and
+#: memos binds its set types on the responses only). A propounded set (``discovery_set``)
+#: is not one: its plan is made after spend and may hold a unit of no known type,
+#: so a set-scoped rule binds every unit of a propounded job.
+SET_KINDS = frozenset({"discovery_response"})
+
+
+def covers(rule: dict[str, Any], kind: Any, set_type: str | None) -> bool:
+    """Whether ``rule`` binds a document of ``kind`` whose set is ``set_type``.
+
+    A rule with no ``set_types`` binds every set, exactly as before the key
+    existed. A scoped rule binds a set kind's document only when that
+    document's set type is one it names; a document that cannot say its set
+    type (``None``) follows only unscoped rules, so a scoped rule never leaks
+    into a set it does not name (the job stops before spend first:
+    ``rules_uncoded.before_spend``)."""
+    scoped = rule.get("set_types")
+    if not scoped or kind not in SET_KINDS:
+        return True
+    return set_type in scoped
+
+
+def record(data: Path) -> dict[str, Any] | None:
+    """The job's frozen record as :func:`freeze` wrote it, every rule in it,
+    or None when nothing was frozen. For readers that name rules by id or show
+    SMD the whole record; a reader that applies rules asks :func:`rules_for`."""
+    path = Path(data) / FILE
+    if not path.is_file():
+        return None
+    got = json.loads(path.read_text(encoding="utf-8"))
+    return got if isinstance(got, dict) else None
+
+
+def frozen(data: Path) -> list[dict[str, Any]]:
+    """Every rule the job froze, unfiltered (ids, phrases, dates)."""
+    return list((record(data) or {}).get("rules") or [])
+
+
+def stated(rule: dict[str, Any]) -> str:
+    """When the firm stated ``rule``, as the firm reads it: its ``stated_on``
+    (a plain date in the firm's own time zone, "December 1, 2026") when the
+    store recorded one, else the date part of its ``at``, exactly as before."""
+    on = rule.get("stated_on")
+    return on.strip() if isinstance(on, str) and on.strip() else str(rule.get("at") or "")[:10]
+
+
+def scoped_ids(data: Path) -> list[str]:
+    """The ids of frozen rules whose set types bind this job's kind."""
+    rec = record(data) or {}
+    kind = rec.get("kind")
+    return [str(r.get("rule_id")) for r in rec.get("rules") or [] if r.get("set_types") and kind in SET_KINDS]
+
+
+def covering(rules: list[dict[str, Any]], kind: Any, set_type: str | None) -> list[dict[str, Any]]:
+    """``rules`` that bind a document of ``kind`` for ``set_type``, in order."""
+    return [r for r in rules if covers(r, kind, set_type)]
+
+
+def rules_for(data: Path, set_type: str | None) -> list[dict[str, Any]]:
+    """The frozen rules that bind one document of the job: its set type's."""
+    rec = record(data) or {}
+    return covering(list(rec.get("rules") or []), rec.get("kind"), set_type)
+
+
+def attach(drafter: Any, data: Path, set_type: str | None = None) -> Any:
+    """``drafter`` with the job's frozen rules for ``set_type`` set on it: every
+    drafter a lane builds, one per document (a unit's own set type)."""
+    drafter.wording = block_for(data, set_type)
     return drafter
 
 
-def block_for(data: Path) -> str:
-    """The block compose and repair append, or ``""`` when nothing was frozen."""
-    path = Path(data) / FILE
-    if not path.is_file():
-        return ""
-    return wording_rules_store.block(list(json.loads(path.read_text(encoding="utf-8")).get("rules") or []))
+def block_for(data: Path, set_type: str | None = None) -> str:
+    """The block compose and repair append, or ``""`` when nothing applies."""
+    return wording_rules_store.block(rules_for(data, set_type))
 
 
 def hold_reason(exc: StoreUnusable) -> str:
@@ -208,14 +286,22 @@ __all__ = [
     "DEMAND_KIND",
     "ENV_DIR",
     "FILE",
+    "SET_KINDS",
     "SWITCH",
     "UNUSABLE_CODE",
     "StoreUnusable",
     "alert_unusable",
     "attach",
     "block_for",
+    "covering",
+    "covers",
     "fold",
     "freeze",
+    "frozen",
+    "record",
+    "rules_for",
+    "scoped_ids",
+    "stated",
     "demand_kind",
     "freeze_or_hold",
     "hold_reason",

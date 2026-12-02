@@ -140,7 +140,10 @@
       "ALTER TABLE pending_rules ADD COLUMN notify_claimed_at REAL",
       "ALTER TABLE pending_rules ADD COLUMN notify_claimed_by TEXT",
       "ALTER TABLE pending_rules ADD COLUMN origin_json TEXT",
-      "ALTER TABLE pending_rules ADD COLUMN smd_closed_at REAL"
+      "ALTER TABLE pending_rules ADD COLUMN smd_closed_at REAL",
+      "ALTER TABLE pending_rules ADD COLUMN replaced_by TEXT",
+      "ALTER TABLE pending_rules ADD COLUMN replaced_at REAL",
+      "ALTER TABLE pending_rules ADD COLUMN replaces TEXT"
     ]
   },
   "PROPOSAL_ID_HEX_BYTES": {

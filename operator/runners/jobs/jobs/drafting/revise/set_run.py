@@ -99,6 +99,12 @@ class ReviseSetRun(ReviseRun):
     def _rules_in_force(self) -> list[dict[str, Any]]:
         return list(self._json("rules-in-force.json")["rules"])
 
+    def _unit_rules(self, k: int, doc: rs.Document) -> list[dict[str, Any]]:
+        """The rules in force that bind document ``k``: its own set type's."""
+        return firm_wording.covering(
+            self._rules_in_force(), self.cls, self._hint(k) or doc.set_type or None
+        )  # the plan's set type first
+
     def _scoped(self) -> list[int]:
         return [k for k in range(len(self.units)) if (self._ujson(k, "base.json") or {}).get("in_scope")]
 
@@ -119,8 +125,8 @@ class ReviseSetRun(ReviseRun):
         firm_wording.freeze_or_hold(
             self.data, self.cls, self._json("facts.json"), DraftingHold, readers.reader_for(self.cls)
         )
-        p = self.data / firm_wording.FILE
-        frozen = list(json.loads(p.read_text(encoding="utf-8")).get("rules") or []) if p.is_file() else []
+        # Every rule the job froze: each document takes only its set type's (``_unit_rules``).
+        frozen = firm_wording.frozen(self.data)
         # The firm-rules stage applies rules with or without quoted words: none is set aside.
         can, cannot = (frozen, []) if br.on(self) else rules_mod.writable(frozen)
         self._write("rules-in-force.json", {"rules": can, "without_wording": [r["rule_id"] for r in cannot]})
@@ -217,24 +223,27 @@ class ReviseSetRun(ReviseRun):
         self.log(f"  base: {len(self.units)} filed document(s), {sum(flags)} in scope")
 
     def _estimate_set(self) -> None:
-        rules = self._rules_in_force()
         if br.on(self):
             chars = br.estimate(self)
         else:
-            chars = sum(rules_mod.plan_chars(rules, self._doc(k)) for k in self._scoped())
+            docs = {k: self._doc(k) for k in self._scoped()}
+            unit_rules = {k: self._unit_rules(k, d) for k, d in docs.items()}
+            chars = sum(rules_mod.plan_chars(unit_rules[k], d) for k, d in docs.items() if unit_rules[k])
         self._project(chars, "the set revision", calls=2 * len(self._scoped()), documents=len(self._scoped()))
 
     def _values(self) -> None:
         if br.on(self):
             br.values(self)
             return
-        rules = self._rules_in_force()
         ask = self._ask(self.firm.model("audit"))
         for k in self._scoped():
             if (self._udir(k) / "values.json").is_file():
                 continue  # a resume: this document's values are already read
+            doc = self._doc(k)
+            rules = self._unit_rules(k, doc)
             try:
-                values, conflicts = rules_mod.ask_values(rules, self._doc(k), ask)
+                # No rule binds this document's set type: nothing to ask, nothing changes.
+                values, conflicts = rules_mod.ask_values(rules, doc, ask) if rules else ([], [])
             except rules_mod.ValuesRefused as exc:
                 raise DraftingFailed(
                     f"revise_unchecked: the rule values for {self.units[k]['name']} were refused by code after "

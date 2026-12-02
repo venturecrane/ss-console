@@ -25,8 +25,9 @@ import pytest
 import yaml
 from test_drafting_revise_set import NAMES, RULES, SetSeat, response_doc, text_of, world  # noqa: F401 - world is the pytest fixture these tests use
 
+from jobs import firm_wording
 from jobs.drafting.revise import book_run
-from jobs.drafting.rulebook import reading, stage as rule_stage
+from jobs.drafting.rulebook import reading
 from jobs.drafting.rulebook.types import Applied, Clause, StageResult
 
 PRIVACY = "Responding party objects to this request on the ground that it seeks private information."
@@ -89,7 +90,7 @@ def stage(monkeypatch):
         cache = {
             reading.sha(r): {"rule": r["rule_id"], "clauses": [c.to_dict() for c in clauses.get(r["rule_id"], [])],
                              "entries": []}
-            for r in rule_stage.frozen(job.data)
+            for r in firm_wording.frozen(job.data)
         }  # fmt: skip
         (Path(job.data) / reading.FILE).write_text(json.dumps(cache), encoding="utf-8")
         return plans[doc.doc_type](doc) if doc.doc_type in plans else StageResult(md=doc.md)

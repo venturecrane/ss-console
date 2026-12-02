@@ -347,6 +347,15 @@ PENDING_RULES_COLUMN_ALTERS: tuple[str, ...] = (
     # been answered elsewhere. NULL on every other row, which is "not closed
     # that way" -- exactly right for every row that existed before it did.
     "ALTER TABLE pending_rules ADD COLUMN smd_closed_at REAL",
+    # 2026-12-02, same additive idiom. A committed rule a later rule took the
+    # place of (``rule_record_verbs``: a narrower restatement, or one SMD named
+    # with ``--replaces``): the id of the rule that replaced it, and when. NULL
+    # on every other row, which is "standing". Stamped only once the new rule
+    # is seen installed; until then the new row holds the ids it will replace
+    # (``replaces``, a JSON list), so a root rejection leaves the old standing.
+    "ALTER TABLE pending_rules ADD COLUMN replaced_by TEXT",
+    "ALTER TABLE pending_rules ADD COLUMN replaced_at REAL",
+    "ALTER TABLE pending_rules ADD COLUMN replaces TEXT",
 )
 CREATE_PENDING_RULES_INDEX_SQL = (
     "CREATE INDEX IF NOT EXISTS idx_pending_rules_open "
