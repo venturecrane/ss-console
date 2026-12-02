@@ -154,7 +154,7 @@ def _review(
     sr.doorway = K.ScriptedDoor(reviews, finishes)
     sr.cfg = SimpleNamespace(get=lambda *_a: {"review": "m"} if _a[-1] == "tiers" else sorted(K.HEADINGS))
     sr.log = sr.logged.append
-    monkeypatch.setattr(UR.prompts, "load", lambda name, _cfg: name)
+    monkeypatch.setattr(UR.prompts, "load", lambda name, _cfg, **_kw: name)
     monkeypatch.setattr(UR.audit_loop, "run", lambda _sr: 0)
     rc = UR.run(sr, images=lambda _e, _p: None, verify=lambda _a, _b: [], npages=lambda _x: 1)  # type: ignore[arg-type]
     return rc, sr, doc.read_text()
