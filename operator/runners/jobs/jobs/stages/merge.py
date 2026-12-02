@@ -156,11 +156,10 @@ def merge_detail(
             p = MC.para(h, prose, cite, raw, fi, pos)
             pos += len(p.sents) + 1
             by_heading.setdefault(h, []).append(p)
-    col = MC.collapse(by_heading, sigs or {})
-    kept = {h: [t for p in ps if (t := MC.render(p))] for h, ps in by_heading.items()}
-    kept = {h: ts for h, ts in kept.items() if ts}
-    for h, texts in kept.items():  # near-duplicates the code will not adjudicate
-        plist = [mf.split_cited(t) for t in texts]
+    # near-duplicates the code will not adjudicate, read before the collapse:
+    # a collapse must never hide two records that differ (2026-12-02 review)
+    for h, ps in by_heading.items():
+        plist = [(p.prose, p.cite) for p in ps]
         for i in range(len(plist)):
             for j in range(i + 1, len(plist)):
                 (pa, ca), (pb, cb) = plist[i], plist[j]
@@ -178,6 +177,9 @@ def merge_detail(
                 # as two paragraphs, unmarked. Nothing is lost or adjudicated.
     if reasons and not force:
         return None, reasons, col
+    col = MC.collapse(by_heading, sigs or {})
+    kept = {h: [t for p in ps if (t := MC.render(p))] for h, ps in by_heading.items()}
+    kept = {h: ts for h, ts in kept.items() if ts}
     provider = max((f["provider"] for f in frags), key=len)
     headings = sorted(kept, key=hd.index)
     first = headings[0]

@@ -257,7 +257,9 @@ FILE_CITE = re.compile(r"\(FILE:")
 #: A piece ending in a title or Latin abbreviation, or a single initial, is not
 #: a sentence end: "Seen by Dr. Smith." is one sentence, never "Seen by Dr."
 #: and "Smith." (a piece the collapse could otherwise drop alone).
-_ABBREV = re.compile(r"(?:\b(?:dr|mr|mrs|ms|st|jr|sr|vs|etc|approx|pt|e\.g|i\.e)|(?<![a-z])[a-z])\.$", re.I)
+_ABBREV = re.compile(
+    r"(?:\b(?:dr|mr|mrs|ms|st|jr|sr|vs|etc|approx|pt|dx|ddx|fx|hx|rx|sx|tx|e\.g|i\.e)|(?<![a-z])[a-z])\.$", re.I
+)
 
 
 def raw_paragraphs(block: str, hd: Headings) -> list[str]:
@@ -325,7 +327,8 @@ QUALIFIERS = frozenset(
     (
         "positive negative normal abnormal present absent increased decreased elevated reduced improved "
         "improving worsened worsening worse better unremarkable intact impaired stable unstable resolved "
-        "unchanged history hx prior previous previously past family possible probable suspected likely rule ruled"
+        "unchanged history hx prior previous previously past family possible probable suspected likely rule ruled "
+        "unlikely excluded exclude considered consider concern questionable doubtful versus vs differential ddx query"
     ).split()
 )
 CLINICAL_REFUSED = "clinical-refused"
@@ -358,7 +361,15 @@ def _run_in(b: list[str], a: list[str]) -> bool:
     return 0 < n < len(a) and any(a[i : i + n] == b for i in range(len(a) - n + 1))
 
 
-def restates_tier(b: str, a: str, same_source: bool) -> str | None:
+def in_order(b: list[str] | tuple[str, ...], a: list[str] | tuple[str, ...]) -> bool:
+    """Every word of `b` but its function words, in `b`'s order, within `a`:
+    "denies neck pain, reports headache" is not in "reports neck pain,
+    denies headache", though every word is."""
+    it = iter(a)
+    return all(w in it for w in b if w not in FUNCTION_WORDS)
+
+
+def restates_tier(b: str, a: str, same_source: bool, *, across: bool = False) -> str | None:
     """Why sentence `b` may be dropped for sentence `a` (a TIER_ONE shape or
     TIER_TWO), CLINICAL_REFUSED when only the clinical-values rule keeps it,
     else None. `same_source`: every page b's paragraph cites has an identical
@@ -369,6 +380,12 @@ def restates_tier(b: str, a: str, same_source: bool) -> str | None:
     `same_fact`, or b a run of a's WHOLE tokens. Tier 2 (same_source): every
     content word of b is in a. A dose, vital or lab drops only under tier 2:
     "Morphine 4 mg IV given" on two pages that differ is two administrations.
+
+    `across` (the collapse's call for two sentences citing different pages):
+    no `same_fact` (a bag of words: "denies neck pain, reports headache" is
+    not "reports neck pain, denies headache"); off copies, b contained only in
+    a survivor whose extra words are function words ("Rib fracture." is not
+    "Rib fracture unlikely on CT."); a tier-2 drop keeps b's word order.
     """
     nb, na = norm_text(CITE.sub("", b)), norm_text(CITE.sub("", a))
     tb, ta = WORD.findall(nb), WORD.findall(na)
@@ -379,13 +396,22 @@ def restates_tier(b: str, a: str, same_source: bool) -> str | None:
         return None
     if set(tb) & QUALIFIERS != set(ta) & QUALIFIERS or V.numbers(nb) != V.numbers(na):
         return None
-    shape = "equal" if nb == na else "same_fact" if same_fact(nb, na) else "contained" if _run_in(tb, ta) else None
+    bare = not across or same_source or set(ta) - set(tb) <= FUNCTION_WORDS
+    shape = (
+        "equal"
+        if nb == na
+        else "same_fact"
+        if not across and same_fact(nb, na)
+        else "contained"
+        if bare and _run_in(tb, ta)
+        else None
+    )
     clinical = bool(V.clinical_values(CITE.sub("", b)))
     if clinical and not same_source:
         return CLINICAL_REFUSED if shape else None
     if shape and not clinical:
         return shape
-    if same_source and cb <= set(ta):
+    if same_source and cb <= set(ta) and (not across or in_order(tb, ta)):
         return TIER_TWO
     return None
 
