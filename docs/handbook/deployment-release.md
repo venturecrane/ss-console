@@ -25,6 +25,8 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/docs/adr/0024-hermes-consumption-and-update-cadence.md
   - label: operator/bin/lib/fleet/busy.py (the busy gate)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/busy.py
+  - label: operator/fleet/drain-lanes.yaml (the kinds of job a release may pause)
+    href: https://github.com/venturecrane/ss-console/blob/main/operator/fleet/drain-lanes.yaml
   - label: operator/bin/lib/fleet/smoke.py (verify classification)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/smoke.py
   - label: operator/bin/boot-smoke-test.sh
@@ -401,6 +403,39 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   says so loudly. A probe or quiesce call that loses its connection to Fly is
   retried, a poll apart, up to 3 times in a row; a connection that stays down,
   or a probe that ran and failed, halts the seat as a tooling error.
+- **A running job can be paused instead of waited on** (`operator/bin/lib/fleet/drain.py`,
+  2026-12-02). A job pauses for a release only when the release does not change that kind of
+  job's own code. The kinds a release may pause are listed in `operator/fleet/drain-lanes.yaml`:
+  drafting and the chronology, whose safe points come after work already saved, so a resumed job
+  pays for nothing twice. Records and casefile are not listed because their safe points do not yet
+  save the paid work done so far (a resumed records job asks the matching question again, a
+  casefile job drops a matter's review part way); each is listed once its lane saves that work.
+  Changing the list is an ordinary PR and needs no seat release. The first real pause on each
+  lane is read back from its "paused for this release:" line (below). Only a release that
+  changes the jobs bundle alone can pause a job; an image release waits as before, because drafting
+  also loads its gate checker and the document converter from the image, which no fingerprint
+  covers. The gate probes first. Only when every reason the seat is busy is a running job of a
+  listed kind, and the release's jobs bundle names that kind's fingerprint (the bundle manifest's
+  `lane_fingerprints`), does the gate add `drain: {"<kind>": "<fingerprint>"}` to the quiesce
+  marker. Anything else that holds the seat (an email being answered, a notice not yet sent, a
+  cron window, a job of an unlisted kind, a store it cannot read) and nothing is paused: the
+  release waits exactly as before. The seat pauses the job at its
+  next safe point only if its own fingerprint for that kind matches, the gate then reads the seat
+  idle and deploys, and the job resumes from that point once the marker is cleared after the
+  verdict (and after any rollback). A paused job counts as idle only for a release whose
+  fingerprint for its kind equals the one it paused under; for any other release it is busy
+  ("paused job ... would resume on changed lane code") and that release waits and skips the seat.
+  There is no new clock and nothing is ever killed: a job the seat does not pause within the usual
+  idle wait is left running and the seat is skipped as `waiting_idle`, with the reason "<kind>: the
+  seat did not pause it in <n>s (no safe point reached, its code changes in this release, or the
+  seat cannot pause yet); waited as before"; clearing the marker tells it to carry on. The reader
+  of the `drain` key is the jobs bundle on the seat: a seat whose bundle predates it ignores the
+  key and waits as before. What an operator sees: the release log line "asking drafting to pause
+  at its next safe point"; a seat whose job paused carries "paused for this release: <kind> job
+  <id>, idle <n>s after the pause was asked" at the front of its outcome in `fleet status` and the
+  tick summary (after a leading `SEAT DOWN:`, which stays first), the read-back of each lane's
+  first real pause; and the same `waiting_idle` reasons as always, plus the
+  two above. `--force-mid-job` is unchanged and a tick never passes it.
 - **Record and snapshot.** The seat's current image and deployed fly.toml are
   recorded as its rollback target, and the volume is snapshotted. A release
   built with `--not-volume-forward-compatible` halts a failing seat instead of

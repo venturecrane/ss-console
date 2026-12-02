@@ -86,7 +86,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-from . import ids, ordering, smoke
+from . import drain, ids, ordering, smoke
 from .busy import BusyGate
 from .d1 import FleetStore, renew_seat_lease
 from .fly import Fly, deploy_excerpt
@@ -289,6 +289,8 @@ class BundleRollout:
             out = self._run(seat, rid, manifest, key, sha, dry_run)
         except ToolingError as exc:
             out = SeatOutcome(seat, "tooling_error", str(exc))
+        # Near the front, so the 2000-character cut never drops it; after "SEAT DOWN: ".
+        out = SeatOutcome(seat, out.state, drain.lead_with(out.detail, self.gate.take_pause_note(seat)))
         self.log(f"{seat}: {out.state.upper()} {out.detail}")
         if not dry_run:
             self.store.update_rollout(rid, out.state, detail=out.detail[:2000])
@@ -311,6 +313,9 @@ class BundleRollout:
                     f"dry run: already reports {name} {version}; would point it there without a restart",
                 )
             return self._point_without_restart(seat, name, version, pointer, previous, key, sha)
+        # The lane code this bundle carries: a running job whose lane code it does
+        # not change may be paused at a safe point instead of waited on (drain.py).
+        self.gate.set_target(seat, drain.lane_fingerprints(manifest))
         if dry_run:
             verdict = self.gate.probe(seat)
             if verdict.busy:

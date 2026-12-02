@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..broker_client import BrokerError
+from ..release_drain import PAUSED_STAGE
 
 logger = logging.getLogger("jobs.drafting")
 
@@ -117,4 +118,17 @@ def report(lane: Any, job_id: str, sent: dict[str, dict[str, Any]], clock: Calla
     sent[job_id] = {"stage": note.get("stage"), "progress": note.get("progress"), "at": now}
 
 
-__all__ = ["REFRESH_SECONDS", "current", "final_fields", "report", "timings"]
+def paused(lane: Any, job_id: str, sent: dict[str, dict[str, Any]], clock: Callable[[], float]) -> None:
+    """A release paused the job: its stage reads ``paused_for_release`` until it
+    runs again (the resumed child's first note moves it back). A refusal is
+    logged: the job's running record at resume moves the triage's clock anyway."""
+    stage = PAUSED_STAGE
+    try:
+        lane.broker.record(job_id, "running", {"stage": stage})
+    except BrokerError as exc:
+        logger.info("progress %s for %s not recorded: %s", stage, job_id, exc)
+        return
+    sent[job_id] = {"stage": stage, "progress": None, "at": clock()}
+
+
+__all__ = ["REFRESH_SECONDS", "current", "final_fields", "paused", "report", "timings"]

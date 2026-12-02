@@ -239,6 +239,8 @@ def start_run(d: Any, job_id: str, base: list[str]) -> list[str]:
         resume_redo=[],
         resume_release=False,
         resume_release_held=False,
+        # A job paused for a release runs again: no longer paused (release_drain.py).
+        **({"paused_for_release": None} if st.get("paused_for_release") else {}),
     )
     # ``review`` travels as the marker above, never as argv: it is no DAG stage
     # (the driver refuses an unknown --redo name) and the demand and
