@@ -96,8 +96,7 @@ def test_a_stock_phrase_swapped_in_3_of_20_responses_leaves_the_other_17_byte_fo
     """FALSIFIER: rewrite the whole document and the 17 untouched responses'
     fingerprints move with it."""
     email = "For RFP Nos. 3, 8 and 15 use the plain no-documents phrase."
-    item = {"quote": email[:-1], "numbers": ["3", "8", "15"], "set_type": "", "action": "use_phrase",
-            "keys": ["no_docs"]}  # fmt: skip
+    item = {"quote": email[:-1], "numbers": ["3", "8", "15"], "set_type": "", "mode": "replace", "part": "answer"}  # fmt: skip
     stage.plans[PROD] = _swap_in([3, 8, 15], "email")
     v, client, jd = _run(world, _seat(), [item], request=email)
     assert v.outcome == "delivered", v.reason
@@ -110,7 +109,7 @@ def test_a_stock_phrase_swapped_in_3_of_20_responses_leaves_the_other_17_byte_fo
 
 def test_an_objection_added_to_response_4_keeps_its_answer(world, stage) -> None:
     email = "For RFP No. 4 add a privacy objection."
-    item = {"quote": email[:-1], "numbers": ["4"], "set_type": "", "action": "add_objection", "keys": ["privacy"]}
+    item = {"quote": email[:-1], "numbers": ["4"], "set_type": "", "mode": "add", "part": "objections"}
     stage.plans[PROD] = lambda doc: StageResult(
         md=doc.md.replace(_answer(4), f"{PRIVACY} {_answer(4)}", 1), applied=(Applied("email", "4"),)
     )
@@ -125,7 +124,7 @@ def test_an_added_objection_that_would_drop_the_answer_files_nothing(world, stag
     """The add mode's invariant: every sentence the answer had survives.
     FALSIFIER: drop the mode check and the answer is filed away."""
     email = "For RFP No. 4 add a privacy objection."
-    item = {"quote": email[:-1], "numbers": ["4"], "set_type": "", "action": "add_objection", "keys": ["privacy"]}
+    item = {"quote": email[:-1], "numbers": ["4"], "set_type": "", "mode": "add", "part": "objections"}
     stage.plans[PROD] = lambda doc: StageResult(
         md=doc.md.replace(_answer(4), PRIVACY, 1), applied=(Applied("email", "4"),)
     )
@@ -171,7 +170,7 @@ def test_a_request_this_step_does_not_serve_ends_as_today(world, stage) -> None:
     """A change no standard change writes (an answer moved into a table) is
     SMD's as today, never a hold of this step's: ``revise_unchecked``."""
     email = "For RFP No. 2 move the answer into a table."
-    item = {"quote": email[:-1], "numbers": ["2"], "set_type": "", "action": "other", "keys": []}
+    item = {"quote": email[:-1], "numbers": ["2"], "set_type": "", "mode": "other"}
     v, _client, _jd = _run(world, _seat(), [item], request=email)
     assert v.outcome == "failed" and v.reason.startswith("revise_unchecked:"), v.reason
     assert stage.seen == [] and _SEATS["seat"].sent == []
@@ -181,7 +180,7 @@ def test_a_request_this_step_does_not_serve_ends_as_today(world, stage) -> None:
 def test_a_number_the_file_does_not_have_holds_structure_change(world, stage) -> None:
     """FALSIFIER: keep today's refusal and this ends revise_unchecked, never named as the file's shape."""
     email = "For RFP No. 25 add a privacy objection."
-    item = {"quote": email[:-1], "numbers": ["25"], "set_type": "", "action": "add_objection", "keys": ["privacy"]}
+    item = {"quote": email[:-1], "numbers": ["25"], "set_type": "", "mode": "add", "part": "objections"}
     v, client, _jd = _run(world, _seat(), [item], request=email)
     assert v.outcome == "failed" and v.reason.startswith("held_for_smd: structure_change:"), v.reason
     assert v.reason.endswith("nothing was filed") and stage.seen == [] and _SEATS["seat"].sent == []
@@ -195,7 +194,7 @@ def test_a_restated_request_other_than_served_holds_structure_change(world, stag
     served = served.replace("topic 4.", "topic four, as amended.")
     monkeypatch.setattr(set_units, "served_text", lambda records, name, st: served)
     email = "For RFP No. 4 add a privacy objection."
-    item = {"quote": email[:-1], "numbers": ["4"], "set_type": "", "action": "add_objection", "keys": ["privacy"]}
+    item = {"quote": email[:-1], "numbers": ["4"], "set_type": "", "mode": "add", "part": "objections"}
     v, _client, _jd = _run(world, _seat(), [item], request=email)
     assert v.outcome == "failed" and v.reason.startswith("held_for_smd: structure_change:"), v.reason
     assert "request(s) 4 other than served" in v.reason and stage.seen == []
@@ -203,7 +202,7 @@ def test_a_restated_request_other_than_served_holds_structure_change(world, stag
 
 def test_a_change_to_a_fixed_part_holds_region_change(world, stage) -> None:
     email = "Please change the signature block to the new partner."
-    item = {"quote": email[:-1], "numbers": [], "set_type": "", "action": "other", "keys": []}
+    item = {"quote": email[:-1], "numbers": [], "set_type": "", "mode": "other"}
     v, _client, _jd = _run(world, _seat(), [item], request=email)
     assert v.outcome == "failed" and v.reason.startswith("held_for_smd: region_change:"), v.reason
     assert stage.seen == [] and _SEATS["seat"].sent == []

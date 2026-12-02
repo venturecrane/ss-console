@@ -50,7 +50,7 @@ def _alt(words: tuple[str, ...]) -> str:
     out = []
     for w in words:
         pat = w.replace(" ", r"\s+")
-        out.append(pat)
+        out.append(pat + r"(?=\s+NO(?!S))" if _PLURAL.search(w) else pat)
     return "|".join(out)
 
 

@@ -166,7 +166,7 @@ def read_docx(path: Path) -> Responses | Unread:
     cannot read it, it is unfinished (``read.unfinished``) or it holds no
     responses."""
     blocks = blocks_mod.read_docx(path)
-    got = read_mod.read(blocks)
+    got = read_mod.unfinished(blocks) or read_mod.read(blocks)
     if isinstance(got, Unread):
         return got
     try:

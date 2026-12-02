@@ -421,7 +421,7 @@ def accept(
     ask. The report carries ``lines``, ``values``, ``inserted``, ``deleted``
     and ``reader`` (what ``reader.check`` reads)."""
     stop = _unfinished(base_docx_bytes)
-    if False:
+    if stop is not None:
         return Refused([stop])
     edits, asks = _take(edits, asks)
     rows, declared, why = asks_mod.take_declarations(edits)

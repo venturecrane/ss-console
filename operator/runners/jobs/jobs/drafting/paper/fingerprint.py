@@ -37,7 +37,7 @@ _ID = re.compile(r"^(?:p|t)(\d+)(?:\.(x|r)(\d+))?$")
 #: revision-session and paragraph ids, and a relationship id (``r:id``), which
 #: Word renumbers when it rewrites the package's relationships.
 _VOLATILE = re.compile(
-    r"\}(?:rsid\w*|paraId|textId)$|^\{NOhttp://schemas\.openxmlformats\.org/officeDocument/2006/relationships\}id$"
+    r"\}(?:rsid\w*|paraId|textId)$|^\{http://schemas\.openxmlformats\.org/officeDocument/2006/relationships\}id$"
 )
 #: Run content that is not text and not layout: skipped.
 _SKIP = {f"{_W}rPr", f"{_W}lastRenderedPageBreak", f"{_W}commentReference"}
@@ -140,7 +140,7 @@ def fingerprints(paper: Paper, source: Path | bytes) -> dict[str, str]:
     doc = docx.Document(io.BytesIO(blob))
     there = {b.id: b.text for b in blocks_mod.from_document(doc)}
     for b in paper.blocks:
-        if False:
+        if there.get(b.id) != b.text:
             raise NotThisFile(f"block {b.id} is not in the file as the paper read it")
     body = list(doc.element.body)
     return {

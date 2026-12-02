@@ -240,7 +240,7 @@ def test_a_marker_no_rule_names_is_left(world, stage) -> None:
 def test_an_email_instruction_reaches_only_its_own_document(world, stage) -> None:
     email = "Please apply the rules. For RFP No. 3 add a privacy objection."
     item = {"quote": "For RFP No. 3 add a privacy objection", "numbers": ["3"], "set_type": "",
-            "action": "add_objection", "keys": ["privacy"]}  # fmt: skip
+            "mode": "add", "part": "objections"}  # fmt: skip
     stage.plans["requests_for_production"] = lambda doc: StageResult(
         md=doc.md.replace("Responding party answers item 3.", f"{PRIVACY} Responding party answers item 3."),
         applied=(Applied("rule:email", "3"),),
@@ -255,9 +255,9 @@ def test_an_email_instruction_reaches_only_its_own_document(world, stage) -> Non
 
 _LEFT_EMAIL = "For RFP No. 3 add a privacy objection. For RFP No. 2 move the answer into a table."
 _ADD_3 = {"quote": "For RFP No. 3 add a privacy objection", "numbers": ["3"], "set_type": "",
-          "action": "add_objection", "keys": ["privacy"]}  # fmt: skip
+          "mode": "add", "part": "objections"}  # fmt: skip
 _OTHER_2 = {"quote": "For RFP No. 2 move the answer into a table", "numbers": ["2"], "set_type": "",
-            "action": "other", "keys": []}  # fmt: skip
+            "mode": "other"}  # fmt: skip
 
 
 def test_a_change_no_standard_change_writes_is_left_and_the_rest_is_filed(world, stage) -> None:
@@ -302,8 +302,7 @@ def test_a_left_change_beside_changes_that_change_nothing_is_smds_not_the_firms(
 def test_an_instruction_code_cannot_verify_files_nothing(world, stage) -> None:
     """Refused twice (the quote is not his words): nothing filed, the stage never runs."""
     email = "For RFP No. 3 add a privacy objection."
-    item = {"quote": "For RFP No. 3 add a relevance objection", "numbers": ["3"], "action": "add_objection",
-            "keys": ["privacy"]}  # fmt: skip
+    item = {"quote": "For RFP No. 3 add a relevance objection", "numbers": ["3"], "mode": "add", "part": "objections"}  # fmt: skip
     v, client, _jd = _run(world, _two(), [item], request=email)
     assert v.outcome == "failed" and v.reason.startswith("revise_unchecked:"), v.reason
     assert len(client.calls) == 2 and stage.seen == [] and _SEATS["seat"].sent == []
@@ -316,8 +315,7 @@ def test_a_number_his_email_names_that_no_instruction_covers_files_nothing(world
 
 def test_a_fact_he_states_is_written_per_attorney(world, stage) -> None:
     email = "On special rog No. 2, the client had no UM coverage."
-    item = {"quote": "On special rog No. 2, the client had no UM coverage", "numbers": ["2"], "action": "add_fact",
-            "keys": [], "text": "Responding party had no UM coverage."}  # fmt: skip
+    item = {"quote": "On special rog No. 2, the client had no UM coverage", "numbers": ["2"], "mode": "add", "part": "answer", "text": "Responding party had no UM coverage."}  # fmt: skip
     v, _c, jd = _run(world, _two(), [item], request=email)
     assert v.outcome == "delivered", v.reason
     special = text_of(_sent(world, "file-special"))

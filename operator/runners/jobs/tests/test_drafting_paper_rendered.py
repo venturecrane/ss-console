@@ -369,9 +369,14 @@ def test_a_paper_not_read_from_the_file_is_refused(rendered, tmp_path):
     srog = _paper(rendered["response-srog-shell"].read_bytes())
     with pytest.raises(fingerprint.NotThisFile):
         fingerprint.fingerprints(srog, response_docx(tmp_path / "small.docx", n=1).read_bytes())
-    # as long a file or longer, other words at the same ids: still not this file
+    # the same layout, other words at the same ids: still not this file
+    blob = rendered["response-srog-shell"].read_bytes()
+
+    def reword(d: Any) -> None:
+        _para(d, "Without waiving these objections, Responding Party answers: invented answer 2").add_run(" more")
+
     with pytest.raises(fingerprint.NotThisFile):
-        fingerprint.fingerprints(srog, rendered["response-rfp-shell"].read_bytes())
+        fingerprint.fingerprints(srog, _edit(blob, reword))
 
 
 def test_a_filed_versions_fingerprints_come_from_the_file_alone(rendered):

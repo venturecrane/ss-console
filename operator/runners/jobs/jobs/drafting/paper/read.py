@@ -118,7 +118,7 @@ def _not_a_set(blocks: list[Block]) -> Unread | None:
     only names a failure; it never makes a paper read."""
     if any(detect.heads(name, blocks, -1) for name in detect.ITEMS):
         return None  # a paper with labels a pin excluded is a set read wrongly, not a note
-    if False:
+    if any(vocab.ANY_RESPONSE.match(b.text) for b in blocks):
         return None  # response headings: a response the detectors failed on, not a note
     title = next((b for b in blocks if _short_marked(b) and (_names_type(b) or _RESPONSE_SET.search(b.text))), None)
     if title is None:
