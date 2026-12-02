@@ -266,6 +266,44 @@ def shared_scan_pdf(n: int) -> bytes:
     return data
 
 
+#: A typed note of 200 to 399 characters: not thin, so a picture's cover decides whether it is read.
+MID_NOTE = "\n".join(["Follow up visit note, the patient reports steady improvement in neck pain."] * 4)
+
+
+def cover_pdf() -> bytes:
+    """Pages where the share of the page the pictures cover decides
+    ``readable.vision_pages``: a full-page picture, a logo, one picture drawn
+    twice (a quarter in all), overlapping copies summing to a quarter, a
+    picture partly off the page, each with ``MID_NOTE`` and twice over (the
+    second time with one shared picture)."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    w, h = 612, 792
+    layouts = [
+        [pymupdf.Rect(0, 0, w, h)],
+        [pymupdf.Rect(40, 40, 140, 80)],
+        [pymupdf.Rect(0, 0, w / 2, h / 4), pymupdf.Rect(w / 2, h / 4, w, h / 2)],
+        [pymupdf.Rect(0, 0, w / 4, h / 4)] * 3 + [pymupdf.Rect(0, 0, w / 4, h / 8)],
+        [pymupdf.Rect(-100, -100, w / 2, h / 2)],
+    ]
+    for i, rects in enumerate(layouts * 2):
+        p = doc.new_page(width=w, height=h)
+        for k, r in enumerate(rects):
+            p.insert_image(r, pixmap=_stamp(1 if i >= len(layouts) else 100 + k))
+        p.insert_text((40, 500), MID_NOTE, fontsize=7)
+    data = doc.tobytes(no_new_id=True)
+    doc.close()
+    return data
+
+
+def mixed_pages(n: int) -> list[Any]:
+    """An ordinary file's page shapes, ``n`` pages: typed, scanned, short, stamped, blank, garbled."""
+    shapes = [record(1), SCANNED, "Short typed page.\n", Stamped("Short typed page.\n", 1),
+              Stamped(record(2), 2), BLANK, garbled(), Stamped(MID_NOTE, 3)]  # fmt: skip
+    return [shapes[i % len(shapes)] for i in range(n)]
+
+
 def jpg() -> bytes:
     import pymupdf
 

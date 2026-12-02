@@ -7,6 +7,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 import exhibits_build_kit as K
 from jobs.drafting import exhibit_plan as xp, exhibits as X
 from jobs.drafting.replay import compare, key as key_mod, real, stages as S
@@ -129,9 +131,8 @@ def _shared(tmp_path: Path, n: int) -> K.Matter:
                                     blob=K.shared_scan_pdf(n))])  # fmt: skip
 
 
-def test_reading_never_asks_a_page_for_its_image_list(tmp_path, monkeypatch):
-    """``get_images`` and ``get_image_rects`` walk the page's whole resource
-    dictionary; when every page shares one, that walk is as long as the file."""
+def _spy(monkeypatch) -> list[str]:
+    """Every call of pymupdf's per-page image questions, by name."""
     import pymupdf
 
     calls: list[str] = []
@@ -143,10 +144,24 @@ def test_reading_never_asks_a_page_for_its_image_list(tmp_path, monkeypatch):
             return _f(self, *a, **k)
 
         monkeypatch.setattr(pymupdf.Page, name, spy)
-    m = _shared(tmp_path, 40)
+    return calls
+
+
+@pytest.mark.parametrize("n", [40, 120])
+def test_the_shared_readers_ask_for_a_shared_image_list_once(tmp_path, monkeypatch, n):
+    """``get_images`` walks the page's whole image dictionary and
+    ``get_image_rects`` decodes an image per call; when every page shares one
+    dictionary both were as long as the file. ``record_layers`` and
+    ``vision_pages`` (and so the exhibit read) ask for the shared list once,
+    never ask where each image is, and ask a page where its pictures are drawn
+    only when its cover decides, whatever the file's size."""
+    calls = _spy(monkeypatch)
+    m = _shared(tmp_path, n)
     calls.clear()
     rows = X.read_pages(m.data, K.firm(), K.FACTS)
-    assert len(rows) == 40 and calls == []
+    assert len(rows) == n
+    assert calls.count("get_images") == 2  # one per open: record_layers, vision_pages
+    assert "get_image_rects" not in calls and calls.count("get_image_info") <= n
 
 
 def test_reading_time_grows_linearly_with_the_pages(tmp_path):
@@ -164,17 +179,28 @@ def test_reading_time_grows_linearly_with_the_pages(tmp_path):
     assert large < 8 * small + 0.5, (small, large)
 
 
-def test_the_one_page_picture_test_agrees_with_the_shared_one(tmp_path):
-    """``exhibits._layers`` re-states ``readable.vision_pages`` per page without
-    the image list; on an ordinary file the two pick the same pages."""
+#: What ``pdf.record_layers`` (image flags, one digit a page) and
+#: ``readable.vision_pages`` answered on these files BEFORE the linear rewrite
+#: (recorded 2026-12-01 from the code at c29b7cb0c). The rewrite must not move one page.
+RECORDED = {
+    "mixed": ("0101100101011001", [2, 4, 10, 12]),
+    "shared": ("111111111111", [2, 4, 6, 8, 10, 12]),
+    "cover": ("1111111111", [1, 6, 8, 9]),
+}
+
+
+@pytest.mark.parametrize("name", sorted(RECORDED))
+def test_the_shared_readers_answer_as_before_page_by_page(tmp_path, name):
+    from jobs.matter import pdf
     from jobs.matter.readable import vision_pages
 
-    short = "VALLEY ORTHOPAEDICS CLINIC\nFollow up in two weeks.\n"
-    pages = [K.record(1), K.SCANNED, short, K.Stamped(short, 1), K.Stamped(K.record(2), 2), K.BLANK, K.garbled()]
-    m = K.make(tmp_path, [_chart(pages)])
-    layers = X._layers(m.paths["1"])  # pyright: ignore[reportPrivateUsage]
-    assert layers is not None
-    pictured = set(vision_pages(m.paths["1"], [(p["page"], p["text"]) for p in layers]))
-    assert pictured == {2, 4}
-    assert {p["page"] for p in layers if not p["usable"] and not p["blank"]} == {2, 4, 7}
-    assert [p["page"] for p in layers if p["blank"]] == [6]
+    blob = {"mixed": lambda: K.pdf(K.mixed_pages(16)), "shared": lambda: K.shared_scan_pdf(12), "cover": K.cover_pdf}
+    p = tmp_path / f"{name}.pdf"
+    p.write_bytes(blob[name]())
+    layers = pdf.record_layers(p)
+    got = (
+        "".join("1" if x["has_image"] else "0" for x in layers),
+        vision_pages(p, [(x["page"], x["text"]) for x in layers]),
+    )
+    assert got == RECORDED[name]
+    assert [x["text"] for x in layers] == K.page_texts(p)

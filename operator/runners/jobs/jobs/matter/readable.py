@@ -136,16 +136,13 @@ def _body_chars(text: str) -> int:
     return len(re.sub(r"\s", "", _HEADER_LINE.sub("", text or "")))
 
 
-def _pictured(page: Any) -> bool:
-    """The page's embedded pictures cover at least IMAGE_PAGE_AREA of it."""
+def _pictured(page: Any, images: Any) -> bool:
+    """The page's embedded pictures cover at least IMAGE_PAGE_AREA of it
+    (``images``: the document's ``pdf.PageImages``)."""
     area = abs(page.rect)
     if not area:
         return False
-    covered = 0.0
-    for img in page.get_images():
-        for r in page.get_image_rects(img[0]):
-            covered += abs(r & page.rect)
-    return covered / area >= IMAGE_PAGE_AREA
+    return images.covered(page) / area >= IMAGE_PAGE_AREA
 
 
 def thin(text: str) -> bool:
@@ -259,14 +256,21 @@ def vision_pages(path: Path, pages: list[tuple[int, str]]) -> list[int]:
         return []
     import pymupdf
 
+    from .pdf import PageImages
+
     out: list[int] = []
     with pymupdf.open(str(path)) as doc:
+        images = PageImages(doc)
         for n in cand:
             if not 1 <= n <= len(doc):
                 continue
             page = doc[n - 1]
-            if page.get_images():
-                if thin(text[n]) or garbled(text[n]) or (_body_chars(text[n]) < IMAGE_PAGE_CHARS and _pictured(page)):
+            if images.listed(page):
+                if (
+                    thin(text[n])
+                    or garbled(text[n])
+                    or (_body_chars(text[n]) < IMAGE_PAGE_CHARS and _pictured(page, images))
+                ):
                     out.append(n)
             elif drawn_text(page):
                 out.append(n)

@@ -17,9 +17,8 @@ reader arrives with the wiring, in the lane's next change).
 Steps, each a public function so the replay and the tests drive the real ones:
 
 1. :func:`read_pages`: one row per page with ``whose`` and ``kind``.
-   Usable text is ``matter/readable``'s tests (``vision_pages``, restated per
-   page in :func:`_pictured`, ``garbled``, ``junk_page``,
-   ``litigation_garbled``); another person's date of birth is
+   Usable text is ``matter/readable``'s tests (``vision_pages``,
+   ``garbled``, ``junk_page``, ``litigation_garbled``); another person's date of birth is
    ``medchron/gates/foreign_identity.findings``; a second copy is a repeated
    file or a run of ``exhibit_pages_rules.DUPLICATE_RUN`` identical pages,
    never repeated words.
@@ -51,7 +50,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -79,91 +77,28 @@ def _source(data: Path, row: dict[str, Any]) -> Path | None:
     return None
 
 
-_DO = re.compile(rb"/([^\s/\[\]()<>{}%]+)\s+Do\b")
-
-
-def _xobject(doc: Any, xref: int, name: str) -> int:
-    """The xref a page's ``/<name> Do`` draws: the page's resources, then its
-    parents' (inherited resources). One dictionary lookup per level, never the
-    page's whole image list (see :func:`_layers`)."""
-    for _ in range(16):
-        kind, val = doc.xref_get_key(xref, f"Resources/XObject/{name}")
-        if kind == "xref":
-            return int(val.split()[0])
-        kind, val = doc.xref_get_key(xref, "Parent")
-        if kind != "xref":
-            return 0
-        xref = int(val.split()[0])
-    return 0
-
-
-def _print(doc: Any, page: Any, streams: dict[int, str]) -> str:
-    """The page's content fingerprint: its drawing instructions and the raw
-    bytes of every object it draws (pictures, forms), each hashed once per file."""
-    body = page.read_contents() or b""
-    h = hashlib.sha256(body)
-    for name in _DO.findall(body):
-        x = _xobject(doc, page.xref, name.decode("latin-1"))
-        if x and x not in streams:
-            streams[x] = hashlib.sha256(doc.xref_stream_raw(x) or b"").hexdigest()
-        h.update(streams[x].encode() if x else b"?" + name)
-    return h.hexdigest()
-
-
-def _pictured(page: Any, text: str, boxes: list[Any]) -> bool:
-    """``readable.vision_pages`` for one page, with the page's drawn pictures
-    (``boxes``) in place of its image list: the same candidates (thin, garbled
-    or short text) and the same tests (``thin``, ``garbled``, picture cover,
-    ``drawn_text``)."""
-    from ..matter import readable as R
-
-    thin_or_bad = R.thin(text) or R.garbled(text)
-    if not (thin_or_bad or len(re.sub(r"\s", "", text or "")) < R.DRAWN_TEXT_CHARS):
-        return False
-    if boxes:
-        area = abs(page.rect)
-        cover = sum(abs(b & page.rect) for b in boxes) / area if area else 0.0
-        return thin_or_bad or (R._body_chars(text) < R.IMAGE_PAGE_CHARS and cover >= R.IMAGE_PAGE_AREA)
-    return R.drawn_text(page)
-
-
 def _layers(path: Path) -> list[dict[str, Any]] | None:
-    """Each page's text, picture flag, usable verdict and content fingerprint;
-    None when the PDF does not open.
-
-    WHY one open and no image list (2026-12-01): ``pdf.record_layers`` and
-    ``readable.vision_pages`` ask each page for ``get_images()`` (and
-    ``get_image_rects`` per image), which walks the page's whole resource
-    dictionary. A scanner that puts every page's picture in one dictionary
-    shared by all pages makes that walk as long as the file: a 1,531-page
-    file took about 40 minutes. Here each page is run once through MuPDF's
-    bounding-box device (``get_bboxlog``: the pictures it actually draws and
-    where), so the work per page does not grow with the file."""
-    import pymupdf
-
-    from .. import unopened
+    """Each page's text, image flag, usable verdict and content fingerprint
+    (``pdf.page_prints``); None when the PDF does not open. The page reads are
+    the shared ones, linear in the file (``pdf.PageImages`` says why)."""
     from ..matter import pdf
-    from ..matter.readable import garbled, junk_page, litigation_garbled
+    from ..matter.readable import garbled, junk_page, litigation_garbled, vision_pages
 
-    pages: list[dict[str, Any]] = []
     try:
-        with pymupdf.open(str(path)) as doc:
-            unopened.refuse_locked(doc)
-            streams: dict[int, str] = {}
-            for i, page in enumerate(doc, 1):
-                text = page.get_text() or ""
-                boxes = [pymupdf.Rect(b) for k, b in page.get_bboxlog() if k in ("fill-image", "fill-imgmask")]
-                t = text.strip()
-                pictured = _pictured(page, text, boxes)
-                pages.append({
-                    "page": i, "text": text, "has_image": bool(boxes), "print": _print(doc, page, streams),
-                    "usable": bool(t) and not pictured and not (litigation_garbled(t) or garbled(t) or junk_page(t)),
-                    "blank": not t and not pictured and not boxes,
-                })  # fmt: skip
+        pages = pdf.record_layers(path)
+        pictured = set(vision_pages(path, [(p["page"], p["text"]) for p in pages]))
+        prints = pdf.page_prints(path)
     except Exception:  # noqa: BLE001 - a PDF that does not open is read by a person or a picture read
         return None
     finally:
         pdf.release()
+    for p, fp in zip(pages, prints):
+        t = p["text"].strip()
+        p["usable"] = (
+            bool(t) and p["page"] not in pictured and not (litigation_garbled(t) or garbled(t) or junk_page(t))
+        )
+        p["blank"] = not t and p["page"] not in pictured and not p["has_image"]
+        p["print"] = fp
     return pages
 
 
