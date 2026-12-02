@@ -360,14 +360,19 @@ def add_to_request(
     digest = str(answer.get("envelope_digest") or "")
     if result == "compose_started" and not about and drafting_new_ask.asks_new(words, [row]):
         result = "new_ask"
-    kind = email_kind(words) if result == "compose_started" else ""
-    own = kind in (ASK, OTHER) and not named.get("filed_in_thread")  # else the overlay's submit owns it
-    queued = keep_waiting(db, row, ref, by, words, keep) if own and kind == ASK else ""
+    filed = bool(named.get("filed_in_thread"))
+    kind = email_kind(words) if result == "compose_started" or (filed and result == "applied") else ""
+    # Past the read, this lane owns the email unless the thread holds filed
+    # documents: then the overlay submits an ASK as their revision, and an
+    # OTHER is SMD's here, quietly (code submits only a named response).
+    own = kind == ASK and result == "compose_started" and not filed
+    queued = keep_waiting(db, row, ref, by, words, keep) if own else ""
     if kind:
-        named = {**named, "email_kind": kind}  # the overlay's also-submit skips a thank-you
+        named = {**named, "email_kind": kind}  # the overlay's also-submit runs only an ASK
     if queued:
         named = {**named, "queued_job_id": queued}
-    elif own:  # an ASK that could not wait (told), or an OTHER (SMD's, nothing said)
+    elif own or (kind == OTHER and (filed or result == "compose_started")):
+        # An ASK that could not wait (told), or an OTHER (SMD's, nothing said).
         owed = bool(owe_left is not None and owe_left(_left_envelope(row, ref, by, words)))
         named = {**named, ("smd_told" if kind == ASK else "smd_noted"): owed}
     note_addition(db, job_id, key=key, digest=digest, at=at, by=by, words=None)
