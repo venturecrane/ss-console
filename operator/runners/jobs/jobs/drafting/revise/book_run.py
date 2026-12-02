@@ -281,9 +281,10 @@ def _said(text: str) -> list[str]:
 def _staff_kept(run: Any, k: int, doc: rs.Document, bodies: dict[str, list[str]], plan: dict[str, Any]) -> None:
     """Review r9: staff saved the document while the change was made, and the
     change rewrites a response they edited. CODE checks every sentence they
-    wrote in it is still there; a response that would lose one is left as they
-    saved it and named for SMD (``held_for_smd``). FALSIFIER: the test with a
-    plan that rewrites the staff's response files it without their sentence."""
+    wrote in it is still there; a response that would lose one is named in
+    ``held_for_smd`` and the job stops before any upload (``set_run._plan``),
+    the firm told nothing. FALSIFIER: the test with a plan that rewrites the
+    staff's response files it without their sentence."""
     p = run._udir(k) / PREV_MD
     if not p.is_file():
         return
@@ -301,9 +302,10 @@ def _staff_kept(run: Any, k: int, doc: rs.Document, bodies: dict[str, list[str]]
         if lost:
             del bodies[r.number]
             plan["why_changed"].pop(r.number, None)
-            plan["left"].append([r.number, "staff_edit", ""])
             plan.setdefault("held_for_smd", []).append(r.number)
-            run.log(f"  {run.units[k]['name']}: response {r.number} left as staff saved it; the change would lose their edit")
+            run.log(
+                f"  {run.units[k]['name']}: response {r.number} left as staff saved it; the change would lose their edit"
+            )
 
 
 def _index_target(run: Any, k: int, doc: rs.Document) -> tuple[int, rs.Document] | None:

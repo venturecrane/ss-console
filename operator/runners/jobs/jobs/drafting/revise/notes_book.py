@@ -28,7 +28,6 @@ REASONS: dict[str, str] = {
     "already": "{item}: already reads as the firm's wording; left as filed",
     "conflict": "{item}: left as filed; the firm's wording would contradict it ({what})",
     "out_of_scope": "{item}: left as filed",
-    "staff_edit": "{item}: left as your office last saved it, so that edit is kept as written",
 }
 
 

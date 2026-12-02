@@ -412,6 +412,13 @@ class ReviseSetRun(ReviseRun):
                 self._rerender(k)
         for k in self._changed_units():
             self._rebase(k, sent)  # every unit before the first upload: all or nothing
+        held = [
+            f"unit {k:02d} response(s) {', '.join(h)}"
+            for k in range(len(self.units))
+            if (h := (self._ujson(k, "render.json") or {}).get("held_for_smd"))
+        ]
+        if held:  # a change would lose an edit staff saved mid-job (``br._staff_kept``): SMD's, nothing filed
+            raise DraftingFailed(f"held_for_smd: staff_edit: {'; '.join(held)}; nothing was filed"[:480])
         self._write_notes()
         plan = []
         for k in self._changed_units():
