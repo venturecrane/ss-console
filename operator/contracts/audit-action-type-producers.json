@@ -437,6 +437,11 @@
       "producerFile": "operator/workspace_broker/delivery_proof.py",
       "reason": "Proven delivery (2026-10-13): the evidence a delivered job rests on (files re-read by id, size and sha256; the review status) and the review's spend, written once per delivered job by the runner daemon's root-only delivery_proof_record."
     },
+    "HAND_FILING_NONE": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/audit_verbs.py",
+      "reason": "Hand filing (2026-12-02): SMD records that a drafting job it stopped gets no hand filing, and why (withdrawn, answered_by_email, redone_by_operator), through the root-only hand_filing_none_append verb (jobs.drafting.deliver_by_smd --no-hand-filing). The note gate (jobs/hand_filing_gate.py) then stops refusing notes in that job's thread."
+    },
     "DEMAND_JOB_SUBMITTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/demand_verbs.py",
