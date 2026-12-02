@@ -9,14 +9,10 @@ line here is produced by the lane's own function. Every value is invented.
 
 from __future__ import annotations
 
-import copy
 import json
-from pathlib import Path
-from types import SimpleNamespace
-from typing import Any
 
 from jobs.drafting import amended, challenge, exhibit_index, opening_demand, review, served as served_mod
-from jobs.drafting.forms import policy, revise_hook
+from jobs.drafting.forms import revise_hook, revise_stage
 
 
 def _clean(lines: list[str]) -> None:
@@ -61,28 +57,17 @@ def test_the_opening_demand_line_passes():
     _clean(lines)
 
 
-def test_a_layout_only_form_revisions_notes_pass(tmp_path: Path):
-    from test_forms_answer_stage import POLICY, Door
-    from test_forms_revise import _delivered
+def test_a_changed_form_responses_notes_pass():
+    from test_forms_revise import _delivered, _record
 
-    rec, _pol, _inp = _delivered()
-    rec = {**rec, "paper_template": "Caption\n\n{{FORM RESPONSES}}\n"}
-    written: dict[str, Any] = {}
-
-    def atomic(name: str, text: str) -> None:
-        written[name] = text
-
-    run = SimpleNamespace(
-        data=tmp_path,
-        job=SimpleNamespace(request_text="Please put each subpart on its own line."),
-        doorway=Door(),
-        firm=SimpleNamespace(data={policy.KEY: copy.deepcopy(POLICY)}, model=lambda _k: "m"),
-        log=lambda _m: None,
-        revise={"prior_job_id": "01EXAMPLEJOB"},
-        _atomic=atomic,
-        _write=lambda _n, _d: None,
+    got = revise_stage.Revised(
+        answers=_delivered()[:2],
+        changed={"6.4": ["Example Clinic"]},
+        calls=1,
+        sections=("6.0",),
+        per_attorney=(("6.4", "a"),),
+        kept=(("6.4", "a"),),
     )
-    revise_hook._revise(run, rec)
-    lines = written["notes-final.md"].splitlines()
-    assert any(ln.startswith("Sections changed: none (the layout was set again)") for ln in lines), lines
+    lines = revise_hook.notes(_record(), got, newer=True)
+    assert "Responses changed: 6.4." in lines and "Kept as your office left it in the file:" in lines, lines
     _clean(lines)

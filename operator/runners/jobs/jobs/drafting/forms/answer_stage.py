@@ -163,17 +163,27 @@ def _call(doorway: Any, model: str, user: str, system: str = SYSTEM, stage: str 
         return {"unparsed": text[:200]}
 
 
+def write_once(
+    doorway: Any, model: str, system: str, user: str, nums: tuple[str, ...], cat: Catalogue, stage: str = STAGE
+) -> list[Answer]:
+    """ONE call for one section's numbers, its reply checked to the shape
+    (``AnswerError`` names every problem). The one place a form section's
+    words are asked for: a change to a filed form response (``revise_stage``)
+    calls it through its ``Write`` seam, which the shared per-part writer
+    (``compose.Drafter.write_units``) replaces when it is routed."""
+    return parse_section(_call(doorway, model, user, system, stage), nums, cat)
+
+
 def _parsed_with(
     doorway: Any, model: str, system: str, user: str, nums: tuple[str, ...], cat: Catalogue, stage: str = STAGE
 ) -> tuple[list[Answer], int]:
     """One call, and one retry told every problem when the reply is not in the shape."""
-    raw = _call(doorway, model, user, system, stage)
     try:
-        return parse_section(raw, nums, cat), 1
+        return write_once(doorway, model, system, user, nums, cat, stage), 1
     except AnswerError as exc:
         fix = "YOUR LAST REPLY WAS NOT USED, for these problems; reply again in the shape: " + "; ".join(exc.problems)
         try:
-            return parse_section(_call(doorway, model, user + "\n\n" + fix, system, stage), nums, cat), 2
+            return write_once(doorway, model, system, user + "\n\n" + fix, nums, cat, stage), 2
         except AnswerError as again:
             from ..compose import DraftingError
 

@@ -10,6 +10,13 @@ no-information sentence on a subpart that has no value. No model text decides
 any of this layout, and no sentence is supplied here: the sentences are the
 firm's (``FormPolicy``), so an unconfigured firm gets an error, not a default.
 
+THE ANSWER'S LEAD-IN. A firm may state the line that opens a response after
+its label: ``lead_in`` when nothing precedes the answer, and
+``lead_in_after_objection`` when an objection does. Code picks which, from
+whether the response carries an objection (``objected``: a first draft
+carries none; a changed response in the filed file may). Neither stated, no
+line: the body is byte for byte what it was before a firm stated the rule.
+
 The output is a list of ``Block``s; ``to_markdown`` is the text the lane's
 Word renderer takes (``drafting/render.py`` -> ``smokeball_connector.
 docx_format.render_document``, which parses it with ``docgrammar``: each block
@@ -20,7 +27,7 @@ discovery label pattern). ``to_plain`` is the same lines without markup.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import Any, Collection, Mapping
 
 from .answers import Answer, Item
 from .catalog import Catalogue, load
@@ -29,7 +36,9 @@ LABEL = "FORM INTERROGATORY NO. {n}:"
 RESPONSE_LABEL = "RESPONSE TO FORM INTERROGATORY NO. {n}:"
 FIXED_KINDS = ("none", "no_information", "not_applicable")
 #: Block roles. "label" and "response_label" are bold label lines.
-ROLES = ("label", "stem", "subpart", "response_label", "item_name", "value", "fixed")
+ROLES = ("label", "stem", "subpart", "response_label", "lead_in", "item_name", "value", "fixed")
+#: The firm's optional lead-in keys (``FormPolicy.lead_in`` / ``lead_in_after_objection``).
+LEAD_IN_KEYS = ("lead_in", "lead_in_after_objection")
 
 
 class PolicyError(ValueError):
@@ -44,9 +53,15 @@ class FormPolicy:
     per_number: Mapping[str, Mapping[str, str]] = field(default_factory=dict)  # number -> kind -> sentence
     label: str = LABEL
     response_label: str = RESPONSE_LABEL
+    lead_in: str = ""  # the line opening a response no objection precedes; "" is none
+    lead_in_after_objection: str = ""  # the line opening the answer after an objection; "" is none
 
     def sentence(self, number: str, kind: str) -> str:
         return self.per_number.get(number, {}).get(kind) or self.sentences[kind]
+
+    def lead(self, objected: bool) -> str:
+        """The answer's lead-in, chosen by code: the after-objection line when an objection precedes it."""
+        return self.lead_in_after_objection if objected else self.lead_in
 
 
 def _sentence(raw: Any, where: str) -> str:
@@ -69,7 +84,7 @@ def policy_from_mapping(raw: Mapping[str, Any]) -> FormPolicy:
     optional ``per_number`` overrides, optional ``label`` / ``response_label``."""
     if not isinstance(raw, Mapping):
         raise PolicyError("the form-responses policy must be a mapping")
-    extra = sorted(set(raw) - {"sentences", "per_number", "label", "response_label"})
+    extra = sorted(set(raw) - {"sentences", "per_number", "label", "response_label", *LEAD_IN_KEYS})
     if extra:
         raise PolicyError(f"keys not in the policy: {extra}")
     s = raw.get("sentences")
@@ -86,6 +101,7 @@ def policy_from_mapping(raw: Mapping[str, Any]) -> FormPolicy:
         per,
         _template(raw.get("label"), LABEL, "label"),
         _template(raw.get("response_label"), RESPONSE_LABEL, "response_label"),
+        *(_sentence(raw[k], k) if raw.get(k) is not None else "" for k in LEAD_IN_KEYS),
     )
 
 
@@ -120,9 +136,11 @@ def render(
     answers: list[Answer] | tuple[Answer, ...],
     policy: FormPolicy,
     cat: Catalogue | None = None,
+    objected: Collection[str] = (),
 ) -> list[Block]:
     """Blocks for every checked number in form order. An answer for an
-    unchecked number, or a checked number with no answer, is an error."""
+    unchecked number, or a checked number with no answer, is an error.
+    ``objected``: the numbers whose response carries an objection before its answer."""
     cat = cat or load()
     by = {a.number: a for a in answers}
     stray = sorted(set(by) - set(checked), key=cat.position)
@@ -134,6 +152,9 @@ def render(
         a = by[n]
         out += _restated(n, cat, policy)
         out.append(Block("response_label", policy.response_label.format(n=n), n))
+        lead = policy.lead(n in objected)
+        if lead:
+            out.append(Block("lead_in", lead, n))
         if a.kind in FIXED_KINDS:
             out.append(Block("fixed", policy.sentence(n, a.kind), n))
             continue

@@ -1,6 +1,9 @@
-"""A delivered form set's answer values, saved so a change request revises them.
+"""A delivered form set's answer values, saved as the writer's input for a change.
 
-At delivery every form unit writes ``form-answers.json`` in its data dir: the
+A change is made in the filed file as it sits on the matter, whose text wins
+(``revise_stage``); these values only give the writer what was verified at
+delivery, with its cites, and they pick the change's path (``revise_hook.
+record_for``). At delivery every form unit writes ``form-answers.json`` in its data dir: the
 checked list, the form and revision, the responding party, whether requests
 for admission were served, the definition boxes, the filed draft's name, and
 every answer value with its verified cites. The drafting lane copies the

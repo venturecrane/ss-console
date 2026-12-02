@@ -1,161 +1,317 @@
-"""An attorney's change to a form set the Operator drafted: from its saved values,
-code decides which sections change, unaffected sections stay byte for byte.
-Every name, file and value here is invented."""
+"""An attorney's change to a form interrogatory response the Operator filed:
+made IN the filed file as it sits on the matter, only the touched responses'
+own lines changed, a staff edit kept, every other paragraph the filed XML.
+Every name, file, figure and sentence here is invented."""
 
 from __future__ import annotations
 
 import copy
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import docx
+import paper_testkit as kit
+import pytest
+from lxml import etree
+
 from jobs.drafting.forms import answer_render, answer_stage, catalog, policy, revise_hook, revise_stage, saved
+from jobs.drafting.forms.answers import Answer, Cite, Item, Value
+from jobs.drafting.outcome import DraftingFailed
 
-from test_forms_answer_stage import CORPUS, POLICY, Door, _v
+from test_forms_answer_stage import POLICY, Door
 
-CHECKED = ("2.2", "6.4")
+EIGHTS = tuple(f"8.{k}" for k in range(1, 9))
+CHECKED = ("2.2", "6.4", *EIGHTS, "9.1")
+FILE = "records-a.pdf"
+STAFF = "(a) Example Clinic, 100 Sample Way, Suite 2"
 
 
-def _delivered() -> tuple[Any, ...]:
-    reply_2 = {
-        "answers": [{"number": "2.2", "kind": "answered", "items": [_v("June 1, 1980", 4, "born on June 1, 1980")]}]
-    }
-    reply_6 = {
-        "answers": [
-            {
-                "number": "6.4",
-                "kind": "answered",
-                "items": [
-                    {
-                        "name": "Example Clinic",
-                        "parts": {"a": _v("Example Clinic, 100 Sample Way", 1, "Example Clinic, 100 Sample Way")},
-                    }
-                ],
-            }
-        ]
-    }
-    pol = policy.load_policy({policy.KEY: copy.deepcopy(POLICY)})
-    inp = answer_stage.Inputs(CHECKED, "Pat Example", False, (), [], "")
-    res = answer_stage.answer(inp, pol, CORPUS, Door(reply_2, reply_6), "model-x", catalog.load())
+def _val(text: str, page: int, excerpt: str, file: str = FILE) -> Value:
+    return Value(text, (Cite(file, page, excerpt),))
+
+
+def _delivered() -> tuple[Answer, ...]:
+    out = [
+        Answer("2.2", "answered", (Item(None, {"": _val("June 1, 1980", 4, "born on June 1, 1980")}),)),
+        Answer(
+            "6.4",
+            "answered",
+            (
+                Item(
+                    "Example Clinic", {"a": _val("Example Clinic, 100 Sample Way", 1, "Example Clinic, 100 Sample Way")}
+                ),
+            ),
+        ),
+        *(Answer(n, "none") for n in EIGHTS),
+        Answer("9.1", "none"),
+    ]
+    return tuple(out)
+
+
+def _pol() -> Any:
+    return policy.load_policy({policy.KEY: copy.deepcopy(POLICY)})
+
+
+def _inp() -> answer_stage.Inputs:
+    return answer_stage.Inputs(CHECKED, "Pat Example", False, (), [], "")
+
+
+def _record(answers: tuple[Answer, ...] | None = None) -> dict[str, Any]:
     rec = saved.unit_record(
         label="Responses to Form Interrogatories, Set One",
         draft_name="Responses.docx",
         form="DISC-001",
         revision="Rev. January 1, 2024",
-        inputs=inp,
-        answers=res.answers,
-        stats={"paper_template": "Caption\n\n{{FORM RESPONSES}}\n"},
+        inputs=_inp(),
+        answers=answers or _delivered(),
+        stats={},
     )
-    return json.loads(json.dumps(rec)), pol, inp
+    return json.loads(json.dumps(rec))
 
 
-def _body(answers: Any, pol: Any, inp: Any) -> str:
-    return answer_render.body(answers, CHECKED, pol, answer_stage.effective_form(pol, inp), catalog.load())
+def _filed(path: Path, staff: bool = True, repeat: bool = False) -> Path:
+    """The delivered body laid out as the lane lays it out, in a Word file;
+    ``staff``: the firm's office then added a suite to 6.4 (a)."""
+    pol, cat = _pol(), catalog.load()
+    body = answer_render.body(_delivered(), CHECKED, pol, answer_stage.effective_form(pol, _inp()), cat)
+    doc = docx.Document()
+    kit.caption(doc, "PLAINTIFF'S RESPONSES TO FORM INTERROGATORIES, SET ONE", "ONE", responding=True)
+    paras = body.strip().split("\n\n")
+    if repeat:
+        paras += paras[:3]
+    for para in paras:
+        if para.startswith("**"):
+            kit.bold(doc, para.strip("*"))
+        else:
+            doc.add_paragraph(STAFF if staff and para.startswith("(a) Example Clinic, 100 Sample Way") else para)
+    doc.add_paragraph("Dated: an invented date")
+    doc.add_paragraph("By: Alex Example")
+    doc.save(str(path))
+    return path
 
 
-def _section_lines(md: str, number: str) -> list[str]:
-    lines = md.split("\n\n")
-    start = lines.index(f"**FORM INTERROGATORY NO. {number}:**")
-    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("**FORM INTERROGATORY NO.")), len(lines))
-    return lines[start:end]
+def _xml(path: Path) -> list[bytes]:
+    return [etree.tostring(el) for el in docx.Document(str(path)).element.body]
 
 
-def test_saved_values_round_trip() -> None:
-    rec, _pol, _inp = _delivered()
-    back = revise_stage.load_saved(rec)
-    assert [saved.answer_to(a) for a in back] == rec["answers"]
+def _reply(*answers: dict[str, Any]) -> dict[str, Any]:
+    return {"answers": list(answers)}
 
 
-def test_which_sections_change_is_code() -> None:
+def _none(*nums: str) -> list[dict[str, Any]]:
+    return [{"number": n, "kind": "none"} for n in nums]
+
+
+INCOME = {
+    "number": "8.4",
+    "kind": "answered",
+    "items": [
+        {"text": "$4,000 per month", "cites": [{"file": "ATTORNEY", "page": 1, "excerpt": "earned $4,000 a month"}]}
+    ],
+}
+
+
+def _write(door: Door, cat: Any) -> revise_stage.Write:
+    return lambda system, user, nums, stage: answer_stage.write_once(door, "m", system, user, nums, cat, stage)
+
+
+def _revise(path: Path, change: str, door: Door) -> tuple[revise_stage.Filed, revise_stage.Revised]:
     cat = catalog.load()
-    assert revise_stage.affected_sections("Put each subpart on its own line for every provider.", CHECKED, cat) == ()
-    got = revise_stage.affected_sections("In 6.4, add Sample Imaging at 22 Test Road.", CHECKED, cat)
-    assert [g.section for g in got] == ["6.0"]
-    got = revise_stage.affected_sections("The birth date is wrong; it should be June 2.", CHECKED, cat)
-    assert [g.section for g in got] == ["2.0", "6.0"]  # no number named: every section
+    filed = revise_stage.read_filed(path)
+    keys = revise_stage.targets(change, filed.responses.keys, cat)
+    got = revise_stage.revise(filed, _delivered(), change, _inp(), _pol(), _write(door, cat), cat, keys)
+    return filed, got
 
 
-def test_a_layout_only_change_re_renders_from_saved_values_with_no_call() -> None:
-    rec, pol, inp = _delivered()
+# ---- the examples ---------------------------------------------------------------------------------------
+def test_a_change_to_8_4_keeps_the_staff_edit_in_6_and_every_other_paragraph(tmp_path: Path) -> None:
+    src = _filed(tmp_path / "filed.docx")
+    change = "In 8.4, she earned $4,000 a month."
+    door = Door(_reply(INCOME))
+    filed, got = _revise(src, change, door)
+    assert len(door.calls) == 1 and got.calls == 1 and list(got.changed) == ["8.4"]
+    assert "8.1 [" not in door.calls[0]["messages"][0]["content"]  # only the touched response is written
+    out = tmp_path / "out.docx"
+    revise_stage.place(filed, src, got.changed).save(out)
+    before, after = _xml(src), _xml(out)
+    moved = {int(i[1:]) for i in filed.ids("8.4")}
+    assert len(before) == len(after) and [k for k in range(len(before)) if before[k] != after[k]] == sorted(moved)
+    back = revise_stage.read_filed(out)
+    assert back.lines("8.4") == ["$4,000 per month"]
+    assert STAFF in back.lines("6.4")  # the office's edit in section 6 is kept
+    assert got.per_attorney == (("8.4", ""),)  # the attorney stated it
+
+
+def test_the_8_series_touches_8_1_to_8_8_and_nothing_else(tmp_path: Path) -> None:
+    cat = catalog.load()
+    filed = revise_stage.read_filed(_filed(tmp_path / "filed.docx"))
+    keys = filed.responses.keys
+    assert revise_stage.targets("Please fill in the 8 series from the records.", keys, cat) == EIGHTS
+    assert revise_stage.targets("Nos. 8.4 to 8.6 need work.", keys, cat) == ("8.4", "8.5", "8.6")
+    assert revise_stage.targets("She earned 12.50 an hour; fix 9.1.", keys, cat) == ("9.1",)
+    assert revise_stage.targets("The dates are wrong throughout.", keys, cat) == tuple(keys)
+    door = Door(_reply(*_none("8.1", "8.2", "8.3"), INCOME, *_none("8.5", "8.6", "8.7", "8.8")))
+    _f, got = _revise(tmp_path / "filed.docx", "Please fill in the 8 series; she earned $4,000 a month.", door)
+    assert len(door.calls) == 1 and got.sections == ("8.0",) and list(got.changed) == ["8.4"]
+
+
+def test_a_number_the_file_does_not_answer_holds_and_nothing_is_written(tmp_path: Path) -> None:
     door = Door()
-    got = revise_stage.revise(
-        revise_stage.load_saved(rec), "Please put each subpart on its own line.", inp, pol, door, "m", catalog.load()
-    )
-    assert door.calls == [] and got.calls == 0 and got.sections == ()
-    assert _body(got.answers, pol, inp) == _body(revise_stage.load_saved(rec), pol, inp)
+    with pytest.raises(revise_stage.Held) as held:
+        _revise(_filed(tmp_path / "filed.docx"), "Add an answer to 6.5.", door)
+    assert held.value.reason == "structure_change" and "6.5" in held.value.why and door.calls == []
+    with pytest.raises(revise_stage.Held, match="structure_change: .*the 7 series"):
+        _revise(tmp_path / "filed.docx", "Redo the 7 series.", door)
 
 
-def test_add_a_provider_changes_only_that_number_and_marks_it_per_attorney() -> None:
-    rec, pol, inp = _delivered()
-    change = "For 6.4 please add Sample Imaging, 22 Test Road, where she had an MRI."
-    reply = {
-        "answers": [
-            {
-                "number": "6.4",
-                "kind": "answered",
-                "items": [
-                    rec["answers"][1]["items"][0],
-                    {
-                        "name": "Sample Imaging",
-                        "parts": {
-                            "a": {
-                                "text": "Sample Imaging, 22 Test Road",
-                                "cites": [{"file": "ATTORNEY", "page": 1, "excerpt": "Sample Imaging, 22 Test Road"}],
-                            },
-                            "b": {
-                                "text": "an MRI",
-                                "cites": [{"file": "ATTORNEY", "page": 1, "excerpt": "she had an MRI"}],
-                            },
-                        },
-                    },
-                ],
-            }
-        ]
-    }
-    door = Door(reply)
-    before = _body(revise_stage.load_saved(rec), pol, inp)
-    got = revise_stage.revise(revise_stage.load_saved(rec), change, inp, pol, door, "m", catalog.load())
-    after = _body(got.answers, pol, inp)
-    assert len(door.calls) == 1 and "2.2 [" not in door.calls[0]["messages"][0]["content"]
-    assert got.per_attorney == (("6.4", "a"), ("6.4", "b"))
-    assert "Sample Imaging" in after and "(a) Sample Imaging, 22 Test Road" in after.split("\n\n")
-    assert "(a) Sample Imaging, 22 Test Road {{CLIENT" not in after  # the attorney stated it
-    assert _section_lines(after, "2.2") == _section_lines(before, "2.2")  # unaffected: byte for byte
-    assert "| 6.4 | (a) | per attorney | |" in answer_render.cite_table("x", answer_stage.cites_of(got.answers))
+def test_a_form_response_file_that_does_not_read_holds(tmp_path: Path) -> None:
+    with pytest.raises(revise_stage.Held) as held:
+        revise_stage.read_filed(_filed(tmp_path / "filed.docx", repeat=True))
+    assert held.value.reason == "unread"
 
 
-def test_an_unsupported_changed_value_is_no_information_not_invented() -> None:
-    rec, pol, inp = _delivered()
-    reply = {
-        "answers": [{"number": "2.2", "kind": "answered", "items": [_v("June 2, 1980", 4, "born on June 2, 1980")]}]
-    }
-    got = revise_stage.revise(
-        revise_stage.load_saved(rec), "Fix 2.2.", inp, pol, Door(reply, reply), "m", catalog.load()
-    )
+# ---- the staff line, the repair, the hold -------------------------------------------------------------------
+SAMPLE = {
+    "name": "Sample Imaging",
+    "parts": {"a": {"text": "Sample Imaging, 22 Test Road", "cites": [
+        {"file": "ATTORNEY", "page": 1, "excerpt": "Sample Imaging, 22 Test Road"}]}},
+}  # fmt: skip
+
+
+def _six_four(clinic_text: str, clinic_file: str) -> dict[str, Any]:
+    clinic = {"name": "Example Clinic", "parts": {"a": {"text": clinic_text, "cites": [
+        {"file": clinic_file, "page": 1, "excerpt": clinic_text}]}}}  # fmt: skip
+    return {"number": "6.4", "kind": "answered", "items": [clinic, SAMPLE]}
+
+
+def test_a_touched_response_keeps_the_offices_line_after_one_repair(tmp_path: Path) -> None:
+    src = _filed(tmp_path / "filed.docx")
+    change = "In 6.4 add Sample Imaging, 22 Test Road."
+    dropped = _six_four("Example Clinic, 100 Sample Way", FILE)
+    kept = _six_four("Example Clinic, 100 Sample Way, Suite 2", "FILED")
+    door = Door(_reply(dropped), _reply(kept))
+    filed, got = _revise(src, change, door)
+    assert len(door.calls) == 2 and "Suite 2" in door.calls[1]["messages"][0]["content"]
+    assert got.kept == (("6.4", "a"),) and got.per_attorney == (("6.4", "a"),)
+    lines = got.changed["6.4"]
+    assert STAFF in lines and "(a) Sample Imaging, 22 Test Road" in lines
+    out = tmp_path / "out.docx"
+    revise_stage.place(filed, src, got.changed).save(out)
+    assert revise_stage.read_filed(out).lines("6.4") == lines  # an extra line is a clone of the response's own
+
+
+def test_a_section_still_wrong_after_its_repair_holds_over_cap(tmp_path: Path) -> None:
+    dropped = _reply(_six_four("Example Clinic, 100 Sample Way", FILE))
+    with pytest.raises(revise_stage.Held) as held:
+        _revise(_filed(tmp_path / "filed.docx"), "In 6.4 add Sample Imaging, 22 Test Road.", Door(dropped, dropped))
+    assert held.value.reason == "over_cap" and "Suite 2" in held.value.why
+
+
+def test_a_quoted_office_line_is_the_attorneys_to_change(tmp_path: Path) -> None:
+    change = 'In 6.4 replace "100 Sample Way, Suite 2" with 200 Sample Way.'
+    reply = _reply(_six_four("Example Clinic, 200 Sample Way", "ATTORNEY"))
+    reply["answers"][0]["items"][0]["parts"]["a"]["cites"][0]["excerpt"] = "200 Sample Way"
+    _f, got = _revise(_filed(tmp_path / "filed.docx"), change, Door(reply))
+    assert "(a) Example Clinic, 200 Sample Way" in got.changed["6.4"]
+
+
+def test_an_unsupported_changed_value_is_the_no_information_sentence(tmp_path: Path) -> None:
+    bad = {"number": "2.2", "kind": "answered", "items": [{"text": "June 2, 1980", "cites": [
+        {"file": FILE, "page": 4, "excerpt": "born on June 2, 1980"}]}]}  # fmt: skip
+    _f, got = _revise(_filed(tmp_path / "filed.docx"), "Fix 2.2.", Door(_reply(bad)))
     assert got.answers[0].kind == "no_information"
 
 
-class _Job:
-    request_text = "Please put each subpart on its own line."
+# ---- the revise job's path ------------------------------------------------------------------------------------
+class _Run(SimpleNamespace):
+    pass
 
 
-class _Revise:
-    def __init__(self, data: Path) -> None:
-        self.data = data
+def _run(tmp_path: Path, change: str, door: Door, cap: float = 10.0) -> Any:
+    written: dict[str, Any] = {}
+    data = tmp_path / "data"
+    base = data / "base"
+    base.mkdir(parents=True)
+    _filed(base / "draft.docx")
+    (base / "base.json").write_text(json.dumps({"newer_than_delivery": True}))
 
-    def _file_entry(self, role: str) -> dict[str, Any] | None:
-        return {"name": "Responses.docx"} if role == "draft" else None
+    def atomic(name: str, text: str) -> None:
+        written[name] = text
+
+    return _Run(
+        data=data,
+        _base_dir=base,
+        job=SimpleNamespace(request_text=change),
+        doorway=door,
+        firm=SimpleNamespace(
+            data={policy.KEY: copy.deepcopy(POLICY), "budget": {"usd_per_million_chars": 3.0}}, model=lambda _k: "m"
+        ),
+        budget=SimpleNamespace(refresh=lambda: 0.0),
+        limits=SimpleNamespace(cap_usd=cap),
+        log=lambda _m: None,
+        cls="discovery_response",
+        revise={"prior_job_id": "01EXAMPLEJOB"},
+        _file_entry=lambda role: {"name": "Responses.docx"} if role == "draft" else None,
+        _fmt=lambda: {},
+        _atomic=atomic,
+        _write=lambda n, d: written.__setitem__(n, d),
+        written=written,
+    )
 
 
-def test_a_hand_filed_draft_has_no_saved_values_and_revises_as_before(tmp_path: Path) -> None:
-    run = _Revise(tmp_path / "data")
-    run.data.mkdir()
+def test_the_job_files_the_changed_file_and_notes_that_pass_the_review(tmp_path: Path, monkeypatch) -> None:
+    from jobs.drafting import review
+    from jobs.demand import deliver
+    from jobs.drafting.revise import set_units
+
+    monkeypatch.setattr(set_units, "new_findings", lambda *_a: [])
+    run = _run(tmp_path, "In 8.4, she earned $4,000 a month.", Door(_reply(INCOME)))
+    revise_hook._revise(run, _record())
+    out = deliver.out_dir(run.data) / "Responses.docx"
+    assert revise_stage.read_filed(out).lines("8.4") == ["$4,000 per month"]
+    notes = run.written["notes-final.md"]
+    assert "Responses changed: 8.4." in notes and "as your office last saved it" in notes
+    assert not [f for f in review._artifact_findings("discovery_response", [], notes) if "vocabulary" in str(f)]
+    assert review._INTERNAL.search(notes) is None
+    rec = json.loads(run.written["form-answers.json"])
+    assert [a["number"] for a in rec["answers"]] == list(CHECKED) and rec["answers"][5]["kind"] == "answered"
+    assert run.written[revise_hook.RECORD]["changed"] == ["8.4"]
+
+
+def test_a_hold_files_nothing_and_says_why_for_smd(tmp_path: Path) -> None:
+    from jobs.demand import deliver
+
+    run = _run(tmp_path, "Add an answer to 6.5.", Door())
+    with pytest.raises(DraftingFailed, match=r"^held_for_smd: structure_change: .*nothing was filed"):
+        revise_hook._revise(run, _record())
+    assert not (deliver.out_dir(run.data) / "Responses.docx").exists() and "notes-final.md" not in run.written
+    run = _run(tmp_path / "b", "Redo every response.", Door(), cap=0.4)
+    with pytest.raises(DraftingFailed, match=r"^held_for_smd: over_cap: "):
+        revise_hook._revise(run, _record())
+
+
+def test_a_layout_only_change_or_a_hand_filed_draft_takes_the_revise_jobs_own_path(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    run = SimpleNamespace(
+        data=data,
+        job=SimpleNamespace(request_text="Please put each subpart on its own line."),
+        _file_entry=lambda role: {"name": "Responses.docx"} if role == "draft" else None,
+    )
     assert revise_hook.record_for(run) is None  # nothing copied: the revise job's own path runs
-    assert saved.hand_to(tmp_path / "run", "01PRIOR", run.data) is False
-    rec, _p, _i = _delivered()
+    assert saved.hand_to(tmp_path / "run", "01PRIOR", data) is False
     job_data = tmp_path / "prior" / "data" / "set-1"
     job_data.mkdir(parents=True)
-    (job_data / saved.UNIT_FILE).write_text(json.dumps(rec))
+    (job_data / saved.UNIT_FILE).write_text(json.dumps(_record()))
     assert saved.keep(tmp_path / "run", "01PRIOR", tmp_path / "prior" / "data") is True
-    assert saved.hand_to(tmp_path / "run", "01PRIOR", run.data) is True
+    assert saved.hand_to(tmp_path / "run", "01PRIOR", data) is True
+    assert revise_hook.record_for(run) is None  # layout alone: made in the file's elements by that path
+    run.job.request_text = "In 8.4, she earned $4,000 a month."
     assert revise_hook.record_for(run)["draft_name"] == "Responses.docx"  # type: ignore[index]
+
+
+def test_saved_values_round_trip() -> None:
+    rec = _record()
+    assert [saved.answer_to(a) for a in revise_stage.load_saved(rec)] == rec["answers"]
