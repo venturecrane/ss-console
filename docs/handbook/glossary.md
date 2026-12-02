@@ -163,7 +163,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **heartbeat.** The status report each seat posts to `POST /api/internal/heartbeat` about every 60 seconds. The console upserts it into `fleet_status`, and the `ss-fleet-alerts` pager pages when it goes stale (ADR 0023; `src/pages/api/internal/heartbeat.ts`).
 
-**request card.** A one-line record the seat posts for every request a person sends it (`replied`, `no_reply`, or `job_done`), which the console emails to SMD ops, so an unanswered request does not look like a quiet day (migration 0122).
+**request card.** A one-line record the seat posts for every request a person sends it (`replied`, `no_reply`, or `job_done`), which the console emails to SMD ops, so an unanswered request does not look like a quiet day (migration 0122). A `job_done` card may name the request kind (`document-drafter.discovery_response`); the console stores it in `lane_key`, never in the email.
 
 **shortfall.** A time the Operator could not give a person what they asked: refused, hit a limit, failed, or did only part of it. The seat reports shortfalls on its heartbeat and SMD is paged (migration 0120).
 
