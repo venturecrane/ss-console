@@ -210,6 +210,33 @@ def test_a_response_that_invents_a_fact_is_still_refused(tmp_path):
     assert "Officer Quill" not in vetted
 
 
+def test_a_repair_that_drops_not_from_a_verbatim_request_and_flips_the_answer_is_refused_whole(tmp_path):
+    """2026-12-02 review: No. 25 is restated verbatim and answered "Deny"; the
+    repair drops NOT and answers "Admit". Writing the served words back over the
+    repair would file the served request answered "Admit". The guard keeps the
+    document as it was before the repair. FALSIFIER: transplant puts the
+    restatement back with no check, and the filed text reads NOT ... "Admit"."""
+    text = "REQUEST FOR PRODUCTION NO. 25:\nAdmit that YOU were NOT wearing a seatbelt.\n" \
+           "REQUEST FOR PRODUCTION NO. 26:\nAll documents about the second shipment."  # fmt: skip
+    owned = response_owned.Owned(_served(text=text))
+    before = _draft(r25="Admit that YOU were NOT wearing a seatbelt.", a25="Deny.")
+    after = _draft(r25="Admit that YOU were wearing a seatbelt.", a25="Admit.")
+    assert owned.transplant(before, after) == before
+    g = repair_guard.Guard(_data(tmp_path), SOURCE, owned)
+    vetted, _rejected = g.check(before, after, "", "v1")
+    assert "Deny." in vetted and "Admit.\n" not in vetted
+
+
+def test_a_repair_that_only_recases_a_verbatim_request_keeps_its_answer_and_the_served_words(tmp_path):
+    text = "REQUEST FOR PRODUCTION NO. 25:\nAdmit that YOU were NOT wearing a seatbelt.\n" \
+           "REQUEST FOR PRODUCTION NO. 26:\nAll documents about the second shipment."  # fmt: skip
+    owned = response_owned.Owned(_served(text=text))
+    before = _draft(r25="Admit that YOU were NOT wearing a seatbelt.", a25="Deny.")
+    after = _draft(r25="admit that you were not wearing a seatbelt", a25="Denied.")
+    out = owned.transplant(before, after)
+    assert "Admit that YOU were NOT wearing a seatbelt." in out and "Denied." in out
+
+
 class _Recording(CacheClient):
     def __init__(self) -> None:
         super().__init__(latency=0.0)
