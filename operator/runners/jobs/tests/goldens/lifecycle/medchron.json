@@ -355,6 +355,28 @@
       "way_out": ["done"],
       "wiped": false
     },
+    "delivered/release_drain": {
+      "code": null,
+      "ended_while_away": false,
+      "ending": "delivered",
+      "filed_sets": 1,
+      "firm_messages": 1,
+      "firm_owed": 1,
+      "owner": "firm",
+      "paged": [],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "event": "end",
+        "release": "unknown",
+        "v": 1
+      },
+      "second": null,
+      "state": "delivered",
+      "told_while_away": 0,
+      "way_out": ["done"],
+      "wiped": false
+    },
     "delivered/reply_send_failure": {
       "code": null,
       "ended_while_away": false,
@@ -917,6 +939,30 @@
       "code": "medchron_job_resume",
       "ended_while_away": false,
       "ending": "refused",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["job_stopped"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "extract",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "extract",
+        "v": 1
+      },
+      "second": null,
+      "state": "failed",
+      "told_while_away": 0,
+      "way_out": ["medchron_job_resume", "medchron_job_submit"],
+      "wiped": false
+    },
+    "failed/release_drain": {
+      "code": "extract",
+      "ended_while_away": false,
+      "ending": "failed",
       "filed_sets": 0,
       "firm_messages": 0,
       "firm_owed": 0,
@@ -1543,6 +1589,30 @@
       "way_out": ["audit_decide", "coverage_decide", "medchron_job_resume"],
       "wiped": false
     },
+    "held/release_drain": {
+      "code": "audit",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["gate_held"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "audit",
+        "event": "stop",
+        "kind": "check",
+        "stage": "audit",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["audit_decide", "coverage_decide", "medchron_job_resume"],
+      "wiped": false
+    },
     "held/reply_send_failure": {
       "code": "audit",
       "ended_while_away": false,
@@ -2133,6 +2203,28 @@
       "way_out": ["done"],
       "wiped": false
     },
+    "parked/release_drain": {
+      "code": "seat_paused",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": [],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "seat_paused",
+        "event": "stop",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["audit_decide", "coverage_decide", "sticky_release"],
+      "wiped": false
+    },
     "parked/reply_send_failure": {
       "code": null,
       "ended_while_away": false,
@@ -2699,6 +2791,28 @@
       "firm_messages": 1,
       "firm_owed": 1,
       "owner": "smd",
+      "paged": [],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "event": "end",
+        "release": "unknown",
+        "v": 1
+      },
+      "second": null,
+      "state": "delivered",
+      "told_while_away": 0,
+      "way_out": ["done"],
+      "wiped": false
+    },
+    "requeued_waiting/release_drain": {
+      "code": null,
+      "ended_while_away": false,
+      "ending": "delivered",
+      "filed_sets": 1,
+      "firm_messages": 1,
+      "firm_owed": 1,
+      "owner": "firm",
       "paged": [],
       "record_late": false,
       "run": {
@@ -5721,6 +5835,28 @@
       "way_out": ["done"],
       "wiped": false
     },
+    "running/release_drain": {
+      "code": null,
+      "ended_while_away": false,
+      "ending": "delivered",
+      "filed_sets": 1,
+      "firm_messages": 1,
+      "firm_owed": 1,
+      "owner": "firm",
+      "paged": [],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "event": "end",
+        "release": "unknown",
+        "v": 1
+      },
+      "second": null,
+      "state": "delivered",
+      "told_while_away": 0,
+      "way_out": ["done"],
+      "wiped": false
+    },
     "running/reply_send_failure": {
       "code": null,
       "ended_while_away": false,
@@ -6301,6 +6437,28 @@
       "way_out": ["done"],
       "wiped": false
     },
+    "submitted/release_drain": {
+      "code": null,
+      "ended_while_away": false,
+      "ending": "delivered",
+      "filed_sets": 1,
+      "firm_messages": 1,
+      "firm_owed": 1,
+      "owner": "firm",
+      "paged": [],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "event": "end",
+        "release": "unknown",
+        "v": 1
+      },
+      "second": null,
+      "state": "delivered",
+      "told_while_away": 0,
+      "way_out": ["done"],
+      "wiped": false
+    },
     "submitted/reply_send_failure": {
       "code": null,
       "ended_while_away": false,
@@ -6437,7 +6595,7 @@
       "wiped": false
     }
   },
-  "count": 281,
+  "count": 288,
   "not_applicable": {
     "delivered/cap_hold": "a delivered row never moves again: _ALLOWED_NEXT['delivered'] is empty (workspace_broker/medchron_ledger.py) and nothing re-queues it, so no child runs to stop or mismatch",
     "delivered/deploy_stop": "a delivered row never moves again: _ALLOWED_NEXT['delivered'] is empty (workspace_broker/medchron_ledger.py) and nothing re-queues it, so no child runs to stop or mismatch",

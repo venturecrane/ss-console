@@ -1,0 +1,34 @@
+# The kinds of job a release may PAUSE instead of waiting for them to finish.
+#
+# Read by the fleet tools on the laptop and the release tick at the moment of
+# each release (operator/bin/lib/fleet/drain.py), never by a seat. Adding or
+# removing a lane here needs no seat release: the next release reads it.
+#
+# A release pauses a running job of a lane listed here only when:
+#   * every reason the seat is busy is a running job of a listed lane (a turn
+#     answering an email, a pending notice, a cron window, or a job of an
+#     unlisted lane makes the release wait exactly as before, and nothing is
+#     paused), and
+#   * the release does not change that kind of job's own code: the target
+#     bundle's manifest names a fingerprint for the lane, the seat compares it
+#     with its own, and it pauses only when they are equal.
+# The job stops at its next safe point, the release deploys, and the job
+# resumes from there on the new boot. A job that reaches no safe point within
+# the release's usual idle wait is left running and the seat is skipped as
+# waiting_idle, as before. Nothing is ever killed.
+#
+# Not listed, and why:
+#   * records and casefile: their checkpoints do not save paid work yet. A
+#     records job resumed re-asks the match call for every unsaved pair, and a
+#     casefile job abandons a matter's review part way. Each is added once its
+#     lane saves that work at the checkpoint (the seat must mark it too).
+#
+# medchron (the chronology) is listed because its safe points sit after saved
+# work (stage boundaries; vision batches re-attach; calls in flight finish and
+# are saved), and a real-process pause-and-resume test repeats no paid call.
+#
+# Lane names must be queued lanes of operator/contracts/job-lanes.yaml
+# (operator/bin/tests/test_fleet_drain.py fails otherwise).
+lanes:
+  - drafting
+  - medchron

@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import smd_stop, stop_request
+from . import release_drain, smd_stop, stop_request
 
 logger = logging.getLogger("jobs.daemon")
 
@@ -131,6 +131,9 @@ def run_child(
     beat = threading.Thread(target=lane._beat, args=(job_id, beat_stop), name=f"{lane.LANE}-heartbeat", daemon=True)
     beat.start()
     requested_at: float | None = None
+    # A release's pause request, kept apart from the Machine stop's: it starts
+    # no terminate timer, and a Machine stop after it times from its own moment.
+    drain_asked = False
     smd_at: float | None = None
     out = ""
     try:
@@ -154,6 +157,7 @@ def run_child(
                 )
                 _terminate(proc, TERM_GRACE_SECONDS)
                 continue
+            drain_asked = watch_release(lane, job_id, cwd, drain_asked, machine=requested_at is not None)
             if not lane.stopping():
                 continue
             now = time.monotonic()
@@ -174,6 +178,33 @@ def run_child(
         beat.join(timeout=5)
         pidfile.unlink(missing_ok=True)
     return int(proc.returncode if proc.returncode is not None else -signal.SIGKILL), out or ""
+
+
+def watch_release(lane: Any, job_id: str, cwd: Path, asked: bool, *, machine: bool) -> bool:
+    """One look at the release's pause request (``release_drain.py``); returns
+    whether it now stands. Asked once while it stands; withdrawn when it goes
+    before the child took it, unless the Machine's stop has asked too."""
+    fp = release_drain.wanted(lane)
+    if fp is not None:
+        if not asked:
+            release_drain.note(lane, job_id, fp)
+            logger.warning(
+                "%s job %s: a release is waiting; asked it to pause at its next checkpoint", lane.LANE, job_id
+            )
+            request_stop(cwd)
+        return True
+    if not asked:
+        return False
+    # Forgotten either way: a stop the child takes now is the Machine's, never a pause.
+    release_drain.forget(lane, job_id)
+    if not machine:
+        try:
+            (cwd / stop_request.NAME).unlink(missing_ok=True)
+        except OSError as exc:  # never let it orphan the running child
+            logger.warning("%s job %s: the pause request could not be withdrawn: %s", lane.LANE, job_id, exc)
+        else:
+            logger.warning("%s job %s: the release no longer waits; the pause request is withdrawn", lane.LANE, job_id)
+    return False
 
 
 def join_lanes(threads: list[threading.Thread], *, since: float | None, budget: float) -> list[str]:
@@ -199,4 +230,5 @@ __all__ = [
     "join_lanes",
     "request_stop",
     "run_child",
+    "watch_release",
 ]

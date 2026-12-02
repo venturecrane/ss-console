@@ -123,6 +123,8 @@ class LitigationLane(DraftingLane):
     textcache_dir: str | None = None
     heartbeat_seconds: float = HEARTBEAT_SECONDS
     LANE = "litigation"
+    #: Not paused for a release: its runner keeps no Machine-stop checkpoint.
+    DRAINS_FOR_RELEASE = False
     HEARTBEAT = "litigation-heartbeat"
     LOGGER = "jobs.litigation"
     DRAFTING_STEPS = False

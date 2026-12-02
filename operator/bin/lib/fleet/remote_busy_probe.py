@@ -114,6 +114,8 @@ def lanes(now, errors):
                 # its predecessor: a lane the running daemon does not run.
                 "written_before_daemon": None if polled is None or began is None else polled < began - 5,
                 "quiesced": hb.get("quiesced"),
+                # Jobs this lane paused for a release: [{"job_id", "lane", "fingerprint"}].
+                "paused_for_release": hb.get("paused_for_release") or [],
             }
         )
     return out

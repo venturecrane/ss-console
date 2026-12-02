@@ -81,6 +81,8 @@ class MedchronLane(Daemon):
     #: Explicit firm-config path; None resolves the env/default the seat uses.
     firm_config: str | None = None
     LANE = "medchron"
+    #: Checkpoints between DAG stages, vision pages and compose pieces; upload is the last stage.
+    DRAINS_FOR_RELEASE = True
     #: Every record carries a run block (``run_record.py``, ``bin/work-health.py --runs``).
     RUN_RECORD = True
     #: Whether this attempt's delivery proof landed (``proof/watch._record_proven``).

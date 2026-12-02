@@ -109,6 +109,9 @@ FIXED_EVENTS = (
     "broker_away_past_bound",
     "paused_past_wipe_window",
     "no_wake_secret",
+    # 2026-12-02 (``jobs/release_drain.py``): a release whose quiesce marker
+    # names this lane's fingerprint, then goes; a running job pauses and resumes.
+    "release_drain",
 )
 #: The events whose ending must also leave the job dir wiped on schedule.
 WIPE_EVENTS = ("broker_errors_ending", "broker_away_past_bound", "paused_past_wipe_window", "no_wake_secret")
@@ -282,6 +285,9 @@ def build(tmp_path: Path, mp: Any) -> tuple[Life, Any]:
     from jobs.medchron import lane as medchron_lane
 
     mp.setattr(child_mod, "run_child", life.child)
+    from jobs import lane_fingerprint
+
+    mp.setenv(lane_fingerprint.ENV, str(r.seat.root / lane_fingerprint.NAME))  # written by ``release_drain`` only
     if hasattr(medchron_lane, "run_child"):
         mp.setattr(medchron_lane, "run_child", life.child)
     return life, serve(r.seat, r.broker)
@@ -451,6 +457,9 @@ def apply_event(life: Life, state: str, jid: str, event: str) -> None:
     if event in WIPE_EVENTS:
         _bound_event(life, state, jid, event)
         return
+    if event == "release_drain":
+        _release_drain(life, state, jid)
+        return
     if event == "broker_errors_once":
         _error_ending(life, jid, times=1)
     act = _act(life, jid, event)
@@ -476,6 +485,60 @@ def apply_event(life: Life, state: str, jid: str, event: str) -> None:
     life.lane.stopping = lambda: False
     if state == "parked" and event != "expiry":
         _sticky(life, "OK")
+    life.settle()
+
+
+RELEASE_FP = "f00d"
+
+
+def _drain_marker(life: Life) -> None:
+    from jobs import quiesce
+
+    body = {"until": life.lane.clock() + 3600, "by": "fleet", "reason": "release", "drain": {"medchron": RELEASE_FP}}
+    (life.lane.run_dir / quiesce.NAME).write_text(json.dumps(body), encoding="utf-8")
+
+
+def _release_drain(life: Life, state: str, jid: str) -> None:
+    """A release names the chronology's fingerprint, equal to this seat's, in
+    its quiesce marker. A running job is asked through the real
+    ``child.watch_release`` and exits 76 at its checkpoint, as the runner does.
+    While the marker stands: no failed or held row, the job claimed and listed
+    paused, nothing launched. Then the marker goes and the lane settles. A
+    broken invariant fails the cell here (the golden holds only the ending)."""
+    from jobs import child as child_mod, lane_fingerprint, quiesce, release_drain, resume as resume_mod
+
+    (life.seat.root / lane_fingerprint.NAME).write_text(json.dumps({"medchron": RELEASE_FP}), encoding="utf-8")
+    bad: list[str] = []
+    if state == "running":
+
+        def make(jd: Path) -> tuple[int, str]:
+            _drain_marker(life)
+            child_mod.watch_release(life.lane, jd.name, jd, False, machine=False)
+            return (resume_mod.CHECKPOINT_EXIT if (jd / ".stop-request").is_file() else 9), ""
+
+        life.children.append(make)
+        life.tick()
+        st = _state(life, jid)
+        if not st.get("claimed") or (st.get(release_drain.FIELD) or {}).get("fingerprint") != RELEASE_FP:
+            bad.append(f"the job was not left claimed and paused: {st}")
+    else:
+        _drain_marker(life)
+    launched = len(life.run.launches.rows)
+    for _ in range(3):
+        life.seat.now["t"] += 60
+        life.tick()
+    hb = json.loads((life.lane.run_dir / f"{life.lane.HEARTBEAT}.json").read_text(encoding="utf-8"))
+    listed = [p["job_id"] for p in hb.get("paused_for_release") or []]
+    if listed != ([jid] if state == "running" else []):
+        bad.append(f"the heartbeat lists {listed} as paused for the release")
+    if len(life.run.launches.rows) != launched:
+        bad.append("a child started while the release's marker stood")
+    ended = {a["action_type"] for a in _audit(life) if a["metadata"].get("job_id") == jid}
+    if state in ("submitted", "running") and ended & {"MEDCHRON_JOB_FAILED", "MEDCHRON_JOB_HELD"}:
+        bad.append(f"the pause wrote an ending: {sorted(ended)}")
+    if bad:
+        raise AssertionError("; ".join(bad))
+    (life.lane.run_dir / quiesce.NAME).unlink(missing_ok=True)
     life.settle()
 
 

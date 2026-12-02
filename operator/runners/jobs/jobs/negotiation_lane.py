@@ -112,6 +112,8 @@ class NegotiationLane(DraftingLane):
     state_dir: str | None = None
     heartbeat_seconds: float = HEARTBEAT_SECONDS
     LANE = "negotiation"
+    #: Not paused for a release: its runner keeps no Machine-stop checkpoint.
+    DRAINS_FOR_RELEASE = False
     HEARTBEAT = "negotiation-heartbeat"
     LOGGER = "jobs.negotiation"
     DRAFTING_STEPS = False
