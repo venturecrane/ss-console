@@ -97,7 +97,8 @@ def resolve(data: Path, words: str, indexed: bool = True) -> str:
     said = _norm(words)
     if not said:
         raise Stopped("exhibit_unnamed", "the ask names no document")
-    for match in (lambda r: _norm(r["name"]) == said, lambda r: said in _norm(r["name"])):
+    # Whole words only (review 2026-12-02): "ER records" is not part of "Banner Records.pdf".
+    for match in (lambda r: _norm(r["name"]) == said, lambda r: f" {said} " in f" {_norm(r['name'])} "):
         hit = {r["id"] for r in rows if match(r)}
         if len(hit) == 1:
             return hit.pop()

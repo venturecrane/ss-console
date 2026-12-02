@@ -61,7 +61,9 @@ def defense_counsel(roles: list[dict[str, Any]]) -> list[str]:
     return sorted(set(out))
 
 
-def from_client(client: Any, matter_id: str) -> dict[str, Any]:
+def from_client(client: Any, matter_id: str, *, dob: bool = False) -> dict[str, Any]:
+    """``dob``: add the first client's date of birth (``client_dob``), only for a
+    job that builds exhibits; every other job's facts are as before it existed."""
     from smokeball_connector import form_letter_facts as flf
 
     errors: list[str] = []
@@ -78,7 +80,8 @@ def from_client(client: Any, matter_id: str) -> dict[str, Any]:
         n = flf.contact_name(contact)
         if n:
             names.append(n)
-        dobs.append(birth_date(contact))
+        if dob:
+            dobs.append(birth_date(contact))
     parties = _safe(errors, "roles", lambda: flf.read_parties(client, matter_id), None)
     insurer = None
     if parties is not None:
@@ -108,7 +111,7 @@ def from_client(client: Any, matter_id: str) -> dict[str, Any]:
         # The first client's date of birth (ISO), as ``client_name`` is the
         # first client's: what an exhibit page is confirmed against. Absent
         # when the contact carries none; never a guess.
-        **({"client_dob": dobs[0]} if dobs and dobs[0] else {}),
+        **({"client_dob": dobs[0]} if dob and dobs and dobs[0] else {}),
     }
 
 
@@ -150,7 +153,7 @@ def matter_number(seat: Any, matter_id: str) -> str | None:
     return (str(m.get("number") or "") or None) if isinstance(m, dict) else None
 
 
-def read(seat: Any, matter_id: str) -> dict[str, Any]:
+def read(seat: Any, matter_id: str, *, dob: bool = False) -> dict[str, Any]:
     own = getattr(seat, "matter_facts", None)
     if callable(own):
         got = own(matter_id)
@@ -169,4 +172,4 @@ def read(seat: Any, matter_id: str) -> dict[str, Any]:
             "medicals": [],
             "errors": ["the seat backend has no connector client; matter fields not read"],
         }
-    return from_client(client, matter_id)
+    return from_client(client, matter_id, dob=dob)

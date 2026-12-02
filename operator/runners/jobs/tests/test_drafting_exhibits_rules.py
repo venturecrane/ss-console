@@ -50,15 +50,43 @@ def test_a_record_number_on_both_kinds_of_page_proves_nothing(tmp_path):
 
 def test_without_the_clients_birth_date_nothing_is_confirmed_by_it_and_nothing_is_left_out_for_it(tmp_path):
     facts = {k: v for k, v in K.FACTS.items() if k != "client_dob"}
-    rows = _rows(tmp_path, [_chart([K.record(1), K.other_consent()])], facts)
+    rows = K.by_page(K.decided(K.make(tmp_path, [_chart([K.record(1), K.other_consent()])]), facts=facts, looks={}))
     assert rows[("1", 1)]["decision"] == "keep_named"
     assert rows[("1", 2)]["whose"] == "unconfirmed" and rows[("1", 2)]["decision"] == "keep_named"
 
 
-def test_a_word_file_is_left_out_and_named_never_built(tmp_path):
+def _word(tmp_path, monkeypatch, convert) -> dict:
+    from jobs.drafting import page_limits
+
+    monkeypatch.setattr(page_limits, "soffice", lambda: None if convert is None else "/bin/soffice")
+    if convert is not None:
+        monkeypatch.setattr(page_limits, "convert", convert)
     f = K.File("1", "Narrative report.docx", "/Medical/Valley Ortho", "medical_records", blob=b"PK\x03\x04 invented")
-    rows = _rows(tmp_path, [f])
-    assert rows[("1", 1)]["decision"] == "leave_out_named"
+    return _rows(tmp_path, [f])
+
+
+def test_a_word_file_is_converted_and_its_pages_kept(tmp_path, monkeypatch):
+    """The hand kept all three Word files placed on the six matters, whole (2026-12-02)."""
+
+    def convert(src: Path, out: Path) -> Path:
+        (out / (src.stem + ".pdf")).write_bytes(K.pdf([K.record(1), K.record(2)]))
+        return out / (src.stem + ".pdf")
+
+    rows = _word(tmp_path, monkeypatch, convert)
+    assert [rows[("1", n)]["decision"] for n in (1, 2)] == ["keep", "keep"]
+    out = X.build(tmp_path / "data", tmp_path / "out")
+    assert [(d["id"], list(d["pages"])) for b in out for d in b["documents"]] == [("1", [1, 2])]
+
+
+@pytest.mark.parametrize("convert", [None, "fails"], ids=["no converter", "conversion fails"])
+def test_a_word_file_the_job_cannot_convert_is_left_out_and_named_never_built(tmp_path, monkeypatch, convert):
+    from jobs.drafting import page_limits
+
+    def fails(_src: Path, _out: Path) -> Path:
+        raise page_limits.Unmeasured("the PDF conversion failed (CalledProcessError)")
+
+    rows = _word(tmp_path, monkeypatch, None if convert is None else fails)
+    assert rows[("1", 1)]["decision"] == "leave_out_named" and rows[("1", 1)]["unbuildable"]
 
 
 def test_a_document_with_a_page_still_to_read_stays_in_its_exhibit(tmp_path):
@@ -117,8 +145,11 @@ def test_the_workspace_command_prints_counts_and_no_page_text(tmp_path, capsys):
     assert X.main([str(m.data), "--firm", str(tmp_path / "firm.yaml"), "--work", str(tmp_path / "w")]) == 0
     out = capsys.readouterr().out
     a = json.loads(out.splitlines()[0])
-    assert a["letter"] == "A" and a["documents"][0] == {"id": "1", "kept": "4-6, 12-13"}
-    assert a["left_out"]["other"] == 7
+    # No look here ($0): the two other-person pages inside the client's chart
+    # are kept and named for it; the request letter is kept and named.
+    assert a["letter"] == "A" and a["documents"][0] == {"id": "1", "kept": "2, 4-6, 10-13"}
+    assert a["left_out"]["other"] == 5
+    assert a["review_by"] == {"firm_paper": 3, "unconfirmed": 2}
     assert K.OTHER not in out and K.CLIENT not in out and "Patient" not in out
     assert not (m.data / xp.PAGE_MAP).exists()
 

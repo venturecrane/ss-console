@@ -105,6 +105,43 @@ def other_mrn_only() -> str:
     )
 
 
+def medication_record() -> str:
+    """A medication administration record: most lines hold two or more times
+    (``hh:mm``), the shape of a vendor's word index, and no index heading."""
+    drugs = ["Acetaminophen 500 mg", "Ibuprofen 600 mg", "Cyclobenzaprine 5 mg", "Ondansetron 4 mg",
+             "Gabapentin 300 mg", "Omeprazole 20 mg", "Docusate 100 mg", "Lidocaine patch"]  # fmt: skip
+    lines = [f"{d}   given 08:00, 12:00, 16:00, 20:00" for d in drugs]
+    return f"MEDICATION ADMINISTRATION RECORD\nPatient: {CLIENT}   DOB: {CLIENT_DOB}\n" + "\n".join(lines) + "\n"
+
+
+def provider_letter() -> str:
+    """A typed letter from a provider to the firm, inside the provider's file."""
+    return (
+        "VALLEY ORTHOPAEDICS CLINIC\n"
+        f"Re: {CLIENT}\n"
+        "Dear Counsel:\n"
+        "Enclosed are the records you asked for. Our fee for copies is stated on the enclosed invoice.\n"
+        "Sincerely,\nHealth Information Management\n"
+    )
+
+
+def typed_invoice() -> str:
+    return (
+        "INVOICE No. 4471\n"
+        "Copy service: records retrieval, 42 pages              $61.50\n"
+        "Certification fee                                     $15.00\n"
+        "Total                                                 $76.50\n"
+    )
+
+
+def settlement_statement() -> str:
+    return (
+        "SETTLEMENT STATEMENT\n"
+        f"Client: {CLIENT}\n"
+        "Gross recovery, fees, costs and medical liens paid from the settlement.\n"
+    )
+
+
 def unidentified_statement() -> str:
     """A billing page code cannot tie to anyone: an account number only."""
     return (
@@ -150,6 +187,96 @@ def authorization() -> str:
         "This authorization expires one year from the date signed.\n"
         "Signature of patient or representative ____________________\n"
     )
+
+
+def esign_authorization() -> str:
+    """An authorization signed electronically: the envelope line at its top."""
+    return "DocuSign Envelope ID: 3F2A9C1B-0D4E-4A11-9B7C-5E6F7A8B9C0D\n" + authorization()
+
+
+def titled_authorization() -> str:
+    """The exact form title, no envelope line."""
+    return (
+        "AUTHORIZATION FOR USE OR DISCLOSURE OF HEALTH INFORMATION\n"
+        f"Patient Name: {CLIENT}   Date of Birth: {CLIENT_DOB}\n"
+        f"I authorize Valley Orthopaedics Clinic to disclose my records to {FIRM_NAME}.\n"
+    )
+
+
+def letter_naming_a_fax() -> str:
+    """A provider's letter whose body mentions a fax cover sheet: a letter, not a cover."""
+    return (
+        "VALLEY ORTHOPAEDICS CLINIC\n"
+        f"Re: {CLIENT}\n"
+        "Dear Counsel:\n"
+        "The fax cover sheet we sent on May 2 listed the wrong page count; the records are complete.\n"
+        "Sincerely,\nHealth Information Management\n"
+    )
+
+
+def lien_bill() -> str:
+    """A treating provider's itemized bill on a lien, billed to the firm for
+    the client's care: the client's damages evidence."""
+    return (
+        "DESERT SPINE CHIROPRACTIC\n"
+        "INVOICE 7731\n"
+        f"Bill To: {FIRM_NAME}, attorney for {CLIENT}\n"
+        "Patient: " + CLIENT + "   Services on lien\n"
+        "98941 chiropractic manipulation, 3-4 regions      $85.00\n"
+        "97110 therapeutic exercise                        $60.00\n"
+        "Total due                                         $145.00\n"
+    )
+
+
+def faxed_other_chart(n: int) -> str:
+    """Another patient's chart page, faxed to the firm: the fax header names
+    the firm, the page carries no labelled date of birth."""
+    return (
+        f"05/02/2026 10:1{n} FAX TO {FIRM_NAME.upper()} PAGE {n}\n"
+        "DESERT VALLEY HOSPITAL - PROGRESS NOTE\n"
+        f"Patient: {OTHER}   MRN: {OTHER_MRN}\n"
+        "Assessment: lumbar strain, improving. Plan: continue home exercise.\n"
+    )
+
+
+def intake_qa(n: int) -> str:
+    """A nurse's phone intake written as questions and answers, inside a chart."""
+    return (
+        "VALLEY ORTHOPAEDICS CLINIC - PHONE TRIAGE\n"
+        f"Patient: {CLIENT}   DOB: {CLIENT_DOB}\n"
+        f"Q: Where is the pain today? (call {n})\nA: Lower back and neck.\n"
+        "Q: Any numbness?\nA: No.\n"
+    )
+
+
+def vendor_invoice() -> str:
+    """A records vendor's invoice billed to the firm."""
+    return (
+        "EXAMPLE RECORDS RETRIEVAL\n"
+        "INVOICE 2026-0412\n"
+        f"Bill To: {FIRM_NAME}\n100 Example Avenue, Suite 200\n"
+        "Records retrieval, Valley Orthopaedics Clinic            $61.50\n"
+        "Total due                                                $61.50\n"
+    )
+
+
+def intentionally_blank() -> str:
+    return "This page intentionally left blank.\n"
+
+
+def statement_page(n: int) -> str:
+    """A page of a recorded statement: question-and-answer lines."""
+    return (
+        f"Page {n}\n"
+        "Q. Where were you going when the collision happened?\n"
+        "A. I was driving home from work on Example Road.\n"
+        "Q. Did you see the other car before it struck you?\n"
+        "A. Only in the mirror, a second before.\n"
+    )
+
+
+def statement_title() -> str:
+    return "RECORDED STATEMENT\nTaken by telephone on March 4, 2026\nAdjuster: Example Claims Service\n"
 
 
 def word_index(part: int) -> str:
@@ -372,23 +499,23 @@ def make(tmp_path: Path, files: list[File], firm_body: dict[str, Any] | None = N
 #: The main matter. Page numbers below are 1-based, per file.
 CHART = [
     fax_cover(),  # 1 cover
-    request_letter(),  # 2 the firm's request letter
-    authorization(),  # 3 authorization
+    request_letter(),  # 2 the firm's request letter: kept and named for review
+    esign_authorization(),  # 3 an e-signed authorization
     record(1),  # 4
     record(2),  # 5
     record(2),  # 6 the same words as page 5: a repeated page is the client's record, kept
     word_index(1),  # 7 vendor word index, interior
     word_index(2),  # 8
     BLANK,  # 9
-    other_consent(),  # 10 another person's consent form
-    other_mrn_only(),  # 11 another person's record number only
+    other_consent(),  # 10 another person's consent form, inside the client's chart: the look's
+    other_mrn_only(),  # 11 another person's record number only: the look's
     record(3, name="Avery R. Testerman"),  # 12 a different middle initial, the client's DOB
     record(4, name="Avery Oldname", dob=None, mrn=None),  # 13 a maiden surname, nothing else
 ]
-#: (file id, page) -> the decision PR 1 code makes.
+#: (file id, page) -> the decision, the look applied.
 CHART_DECISIONS = {
-    1: "leave_out", 2: "leave_out", 3: "leave_out", 4: "keep", 5: "keep", 6: "keep", 7: "leave_out",
-    8: "leave_out", 9: "leave_out", 10: "leave_out", 11: "leave_out", 12: "keep",
+    1: "leave_out", 2: "keep_named", 3: "leave_out", 4: "keep", 5: "keep", 6: "keep", 7: "leave_out",
+    8: "leave_out", 9: "leave_out", 10: "leave_out_named", 11: "leave_out_named", 12: "keep",
 }  # fmt: skip
 #: Page 13 may be confirmed or kept and named; never left out.
 KEPT_EITHER_WAY = {"keep", "keep_named"}
@@ -404,13 +531,13 @@ def main_files() -> list[File]:
         File("5", "Records request packet.pdf", "/Medical", "medical_records", [request_letter(), authorization()]),
         File("6", "Letter to Farmers 3-2.pdf", "/Insurance", "insurance", [record(10)]),
         File("7", "Incident report.pdf", "/Incident", "incident_report", [incident_report()]),
-        File("8", "Wage request packet.pdf", "/Wage", "employment_wage", [request_letter(), authorization()]),
+        File("8", "Wage request packet.pdf", "/Wage", "employment_wage", [fax_cover(), esign_authorization()]),
     ]  # fmt: skip
 
 
 #: What each exhibit holds after the decide step, in Index order: (file id, kept source pages).
 WANT = {
-    "A": [("1", [4, 5, 6, 12, 13]), ("3", [1, 2])],
+    "A": [("1", [2, 4, 5, 6, 12, 13]), ("3", [1, 2]), ("5", [1, 2])],
     "B": [("4", [1, 2])],
     "D": [("7", [1])],
 }
@@ -454,13 +581,35 @@ Responding Party objects to this request as overbroad and not reasonably limited
 CLOSE = "\nDATED: December 1, 2026\n\nALPHA EXAMPLE\n"
 
 
-def decided(m: Matter, firm_body: dict[str, Any] | None = None, facts: dict[str, Any] | None = None) -> list[dict]:
-    """read_pages then decide, through the module's public steps."""
-    from jobs.drafting import exhibits as X
+def decided(
+    m: Matter,
+    firm_body: dict[str, Any] | None = None,
+    facts: dict[str, Any] | None = None,
+    looks: dict[tuple[str, int], str] | None = None,
+) -> list[dict]:
+    """read_pages, the whose-page look's answers as the job applies them
+    (``exhibit_stage._whose``; by default :func:`look`), then decide, through
+    the module's public steps."""
+    from jobs.drafting import exhibit_stage as S, exhibits as X
 
     body = firm_body if firm_body is not None else firm()
     rows = X.read_pages(m.data, body, facts if facts is not None else FACTS)
+    S._whose(rows, look(m, rows) if looks is None else looks)
     return X.decide(m.data, rows, body)
+
+
+def look(m: Matter, rows: list[dict]) -> dict[tuple[str, int], str]:
+    """A faithful stand-in for the whose-page look on every page code sends it
+    (``exhibit_stage._unsure``): "other" where the page names the other person
+    or their record number, else "none"."""
+    from jobs.drafting import exhibit_stage as S
+
+    out = {}
+    for r in rows:
+        if not r.get("needs_read") and S._unsure(r):
+            text = page_texts(m.paths[str(r["id"])])[int(r["page"]) - 1]
+            out[(str(r["id"]), int(r["page"]))] = "other" if OTHER in text or OTHER_MRN in text else "none"
+    return out
 
 
 def by_page(rows: list[dict]) -> dict[tuple[str, int], dict]:

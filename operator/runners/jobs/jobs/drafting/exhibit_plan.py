@@ -110,14 +110,17 @@ def _matchers(where: str, raw: dict[str, Any], categories: tuple[str, ...]) -> l
 
 
 def validate(body: object, categories: tuple[str, ...], where: str = f"response_scope.{KEY}") -> list[str]:
-    """The table's closed shape: ``{letters: [...], never: [...], index_alone: bool, build: bool}``
-    (``never``, ``index_alone`` and ``build`` optional)."""
-    if not isinstance(body, dict) or "letters" not in body or not set(body) <= {"letters", "never", ALONE, "build"}:
+    """The table's closed shape: ``{letters: [...], never: [...], index_alone: bool, build: bool,
+    pages: [...]}`` (all but ``letters`` optional; ``pages``: ``exhibit_firm_pages``)."""
+    keys = {"letters", "never", ALONE, "build", "pages"}
+    if not isinstance(body, dict) or "letters" not in body or not set(body) <= keys:
         return [
-            f"{where}: expected {{letters: [...], never: [...], {ALONE}: true|false, build: true|false}}"
-            f" (never, {ALONE}, build optional)"
+            f"{where}: expected {{letters: [...], never: [...], {ALONE}: true|false, build: true|false,"
+            f" pages: [...]}} (never, {ALONE}, build, pages optional)"
         ]
-    out: list[str] = []
+    from .exhibit_firm_pages import validate as pages_valid
+
+    out: list[str] = pages_valid(body["pages"], f"{where}.pages") if "pages" in body else []
     if ALONE in body and not isinstance(body[ALONE], bool):
         out.append(f"{where}.{ALONE}: expected true or false")
     if "build" in body and not isinstance(body["build"], bool):

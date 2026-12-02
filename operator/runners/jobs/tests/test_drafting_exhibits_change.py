@@ -38,7 +38,7 @@ def _change(m: K.Matter, action: str, words: str | None = None):
 
 def test_take_one_out_rebuilds_the_exhibit_and_its_index_line(delivered):
     md, rows = _change(delivered, "remove", "Desert Imaging report")
-    assert _docs(delivered)["A"] == ["1"]
+    assert _docs(delivered)["A"] == ["1", "5"]
     assert [p.name for _role, p in rows] == ["Exhibit A.pdf", "Exhibit B.pdf", "Exhibit D.pdf"]
     assert all(role == "exhibit" for role, _p in rows)
     assert "Desert Imaging report" not in md and "Valley Ortho records.pdf" in md
@@ -48,7 +48,7 @@ def test_take_one_out_rebuilds_the_exhibit_and_its_index_line(delivered):
 
 def test_the_reply_s_own_words_name_a_document_by_place(delivered):
     _change(delivered, "remove", "please take out the second document listed for Exhibit A")
-    assert _docs(delivered)["A"] == ["1"]
+    assert _docs(delivered)["A"] == ["1", "5"]
 
 
 def test_put_one_in_restores_a_whole_document_code_left_out(delivered):
@@ -56,7 +56,7 @@ def test_put_one_in_restores_a_whole_document_code_left_out(delivered):
     assert "2" not in _docs(delivered)["A"]
     md, _rows = _change(delivered, "add", "Inpatient chart")
     a = next(b for b in S.built_record(delivered.data)["built"] if b["letter"] == "A")
-    assert [d["id"] for d in a["documents"]] == ["1", "2", "3"]
+    assert [d["id"] for d in a["documents"]] == ["1", "2", "3", "5"]
     assert next(d for d in a["documents"] if d["id"] == "2")["pages"] == [1, 2, 3, 4, 5]
     assert "Inpatient chart.pdf" in md
 
@@ -64,7 +64,7 @@ def test_put_one_in_restores_a_whole_document_code_left_out(delivered):
 def test_a_second_change_keeps_the_first(delivered):
     _change(delivered, "remove", "Desert Imaging report.pdf")
     _change(delivered, "add", "Exhibit A, document 2")
-    assert _docs(delivered)["A"] == ["1", "2"]
+    assert _docs(delivered)["A"] == ["1", "2", "5"]
 
 
 @pytest.mark.parametrize(
@@ -111,6 +111,19 @@ def test_a_response_that_names_no_exhibit_has_no_index_to_write(delivered):
     with pytest.raises(C.Stopped) as e:
         C.change(delivered.data, K.firm(), C.Ask("remove", "Desert Imaging report"), K.PLAN, K.OBJECTIONS + K.CLOSE)
     assert e.value.code == "exhibit_not_cited"
+
+
+def test_words_match_whole_words_of_a_name_never_part_of_a_word(tmp_path, monkeypatch):
+    """Review 2026-12-02: "ER records" is not part of "Banner Records.pdf".
+    FALSIFIER: a bare substring match removed the only, wrong, hit."""
+    listed = [{"id": "7", "name": "Banner Records.pdf", "letter": "A", "position": 1},
+              {"id": "8", "name": "Desert ER records.pdf", "letter": "A", "position": 2}]  # fmt: skip
+    monkeypatch.setattr(C, "entries", lambda data, indexed=True: listed[:1])
+    with pytest.raises(C.Stopped) as e:
+        C.resolve(tmp_path, "ER records")
+    assert e.value.code == "exhibit_unnamed"
+    monkeypatch.setattr(C, "entries", lambda data, indexed=True: listed)
+    assert C.resolve(tmp_path, "ER records") == "8"
 
 
 def test_the_ask_is_a_closed_list():

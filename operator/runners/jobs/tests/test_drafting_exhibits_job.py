@@ -248,6 +248,24 @@ def test_the_exhibits_rule_marked_coded_by_the_build_stops_nothing_while_the_bui
         ru.before_spend(_rule_run(tmp_path, on, [rid]))
 
 
+def test_coded_by_the_build_lifts_no_stop_for_a_set_the_build_does_not_cover(tmp_path):
+    """Review 2026-12-02 finding 9: the build applies the rule to production
+    sets only. FALSIFIER: an entry also listing interrogatories validated and
+    lifted the stop for an interrogatory job where nothing applies the rule."""
+    from jobs.drafting import outcome, rules_uncoded as ru
+
+    rid = "r-invented-index-rule"
+    wide = {"rule_id": rid, "set_types": ["requests_for_production", "interrogatories"], "coded_by": "exhibits_build"}
+    assert ru.validate([wide])
+    body = {"rules_without_code": [wide], "response_scope": {"exhibits": copy.deepcopy(TABLE)}}
+    from types import SimpleNamespace
+
+    run = _rule_run(tmp_path, body, [rid])
+    run.units = lambda: [SimpleNamespace(variant="interrogatories")]
+    with pytest.raises(outcome.DraftingFailed, match="^rule_uncoded: "):
+        ru.before_spend(run)
+
+
 def test_a_job_that_builds_its_exhibits_reads_its_own_proof_key():
     from jobs import lane_proof
 

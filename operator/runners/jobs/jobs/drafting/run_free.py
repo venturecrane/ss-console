@@ -47,7 +47,10 @@ class FreeStages:
 
     # ---- free stages -----------------------------------------------------------------
     def _facts(self) -> None:
-        self._write("facts.json", facts_mod.read(self.seat, self.job.matter_id))
+        from . import exhibit_stage
+
+        # The client's date of birth is read only for a firm whose exhibits are built (exhibit_stage.on).
+        self._write("facts.json", facts_mod.read(self.seat, self.job.matter_id, dob=exhibit_stage.on(self.firm.data)))
         self._check_facts()
 
     def _check_facts(self) -> None:

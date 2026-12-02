@@ -11,10 +11,13 @@ decides what that value means (``exhibit_stage``):
    store, so a page a chronology already read for the same file is free).
    Code then reads that text exactly as it reads a text page. A read that
    does not come back (``FAILED`` or ``REFUSED``) is a ``read_failed`` hold.
-2. **What kind of page a scan is**, when code's fingerprints call its text a
-   record: one batch request for up to ``classify.BATCH`` pictures, answering
-   per page ``sender``, ``addressee`` and ``kind`` from :data:`PARTIES` and
-   :data:`KINDS`. An answer that does not cover every page asked, or names a
+2. **What kind of page it is**, for a read scan code still calls a record
+   (a typed page's kind is code's narrow rules alone, 2026-12-02): one batch
+   request for up to ``classify.BATCH`` pictures, answering per page
+   ``sender``, ``addressee`` and ``kind`` from :data:`PARTIES` and
+   :data:`KINDS`. Only ``kind`` decides anything, and only a ``blank`` leaves
+   a page out (``exhibits.READ_LEAVE_OUT``); every other kind names a kept
+   page for review. An answer that does not cover every page asked, or names a
    value off the lists, is asked once more, then is a ``batch_short`` hold.
 3. **Whose page**, when code tied a record page to no one: one picture look
    with the chronology's proven prompt (``stages/whose_page``: 15 of 15
@@ -29,11 +32,12 @@ upper bound the stage holds against the job's cost cap before the first call.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Generator, Iterator
 
 from ..limits import LimitHold
 from ..stages import whose_page
@@ -44,6 +48,12 @@ KINDS_FILE = "exhibit-kinds.json"
 #: The ledger stage every exhibit reading is priced under.
 STAGE = "exhibits"
 CONCURRENCY = 4
+#: Each kind batch and each look is asked at most this many times (an answer off
+#: the list is asked again); the price counts every one (review 2026-12-02).
+TRIES = 2
+#: Page pictures rendered at most at once for reads and looks (each up to about
+#: 1.5 MB as base64): a fixed bound whatever the matter's size.
+CHUNK = CONCURRENCY * 4
 PARTIES = ("firm", "provider", "insurer", "defense", "court", "client", "other", "none")
 KINDS = (
     "record", "bill", "imaging", "lien", "cover", "request_letter", "authorization", "vendor_index", "blank",
@@ -66,6 +76,8 @@ KIND_SYSTEM = (
     "vendor_index a vendor's index or word index of the pages; blank a page with nothing on it; correspondence "
     "any other letter or email; recorded_statement a transcript of a recorded statement; invoice a vendor's or "
     "the firm's invoice; settlement_statement a settlement or disbursement statement; unknown anything else. "
+    "A letter or report by a provider about the patient's care, injuries or treatment is record, whoever it is "
+    "addressed to. "
     "Never name a person. Reply with one JSON object only, keyed by page label, each value "
     '{"sender": ..., "addressee": ..., "kind": ...}.\nThe law firm: '
 )
@@ -143,10 +155,52 @@ class Readers:
         matter_id: str = "",
         record_to: Path | None = None,
         log: Callable[[str], None] = print,
+        ceiling: Callable[[], None] | None = None,
     ) -> None:
         self.data, self.doorway, self.sources, self.log = Path(data), doorway, sources, log
         self.read_model, self.kind_model, self.look_model, self.firm = read_model, kind_model, look_model, firm
         self.matter_id, self.record_to = matter_id, record_to
+        #: Called before every paid call; raises ``ReadFailed`` (``over_price``) once
+        #: the readings have spent the exhibits' own price (``exhibit_stage.ceiling``).
+        self.ceiling = ceiling or (lambda: None)
+
+    def _pictures(self, pages: list[Key]) -> Generator[tuple[Key, str], None, None]:
+        """Each page's picture, rendered as it is asked for, never all at once.
+        A page that cannot be rendered is skipped (its reading does not come back)."""
+        import pymupdf
+
+        from ..stages.vision import render_page
+
+        for fid in dict.fromkeys(k[0] for k in pages if k[0] in self.sources):
+            with pymupdf.open(str(self.sources[fid])) as doc:
+                for k in (k for k in pages if k[0] == fid and k[1] <= len(doc)):
+                    try:
+                        yield k, render_page(doc[k[1] - 1], self.log, fid, k[1])
+                    except Exception as exc:  # noqa: BLE001 - a page that will not render is a reading that did not come back
+                        self.log(f"  exhibit page {fid} p{k[1]} did not render: {type(exc).__name__}")
+
+    def _each(self, pages: list[Key], one: Callable[[tuple[Key, str]], Any], done: Callable[[Any], None]) -> None:
+        """``one`` for each page's picture, :data:`CHUNK` pictures at a time,
+        ``CONCURRENCY`` calls at once; ``done`` records every result that came
+        back, also when a sibling raised (so a resume never pays for it twice).
+        WHY (release review 2026-12-02): every picture rendered up front passed
+        the lane's memory on a large matter, and a raised call dropped its
+        siblings' finished reads unrecorded."""
+        pics = self._pictures(pages)
+        err: BaseException | None = None
+        with ThreadPoolExecutor(max_workers=CONCURRENCY) as ex:
+            while err is None:
+                chunk = list(itertools.islice(pics, CHUNK))
+                if not chunk:
+                    break
+                for fut in [ex.submit(one, job) for job in chunk]:
+                    try:
+                        done(fut.result())
+                    except (LimitHold, ReadFailed) as exc:
+                        err = err or exc
+        pics.close()
+        if err is not None:
+            raise err
 
     # -- 1. the text of a page with no usable text layer ------------------------------------
     def stored(self, pages: list[Key]) -> dict[Key, str]:
@@ -187,22 +241,16 @@ class Readers:
     def read(self, pages: list[Key]) -> dict[Key, str]:
         """Each page's text, from this job's reads, the page store, or one paid
         read; raises ``ReadFailed`` (``read_failed``) when one did not come back."""
-        import pymupdf
-
-        from ..stages.vision import FAILED, MAX_TOKENS, REFUSED, SYSTEM, page_item, render_page
+        from ..stages.vision import FAILED, MAX_TOKENS, REFUSED, SYSTEM, page_item
         from ..stages.vision import split_handwriting_field
 
         st = self._store()
         have = self.stored(pages)
-        todo: list[tuple[Key, str]] = []
-        for fid in dict.fromkeys(k[0] for k in pages if k not in have and k[0] in self.sources):
-            with pymupdf.open(str(self.sources[fid])) as doc:
-                todo += [(k, render_page(doc[k[1] - 1], self.log, fid, k[1]))
-                         for k in pages if k[0] == fid and k not in have and k[1] <= len(doc)]  # fmt: skip
 
         def one(job: tuple[Key, str]) -> tuple[Key, str, str | None]:
             (fid, n), b64 = job
             item = page_item(self._row(fid), n, b64)
+            self.ceiling()
             try:
                 res = self.doorway.call(STAGE, model=self.read_model, system=SYSTEM, messages=item.messages,
                                         max_tokens=MAX_TOKENS, effort="", custom_id=f"exhibit-read-{fid}-p{n}")  # fmt: skip
@@ -214,12 +262,16 @@ class Readers:
             refused = str(getattr(res, "stop_reason", "") or "") == "refusal"
             return (fid, n), (REFUSED if refused else str(res.text or "")), getattr(res, "stop_reason", None)
 
-        with ThreadPoolExecutor(max_workers=CONCURRENCY) as ex:
-            for k, text, stop in ex.map(one, todo):
-                _append(self.data / READS, {"id": k[0], "page": k[1], "text": text})
-                st.store.put(st.sha(self._row(k[0])), k[1], st.method, text, self.matter_id, stop_reason=stop)
-                have[k] = text
-        st.store.flush()
+        def done(got: tuple[Key, str, str | None]) -> None:
+            k, text, stop = got
+            _append(self.data / READS, {"id": k[0], "page": k[1], "text": text})
+            st.store.put(st.sha(self._row(k[0])), k[1], st.method, text, self.matter_id, stop_reason=stop)
+            have[k] = text
+
+        try:
+            self._each([k for k in pages if k not in have], one, done)
+        finally:
+            st.store.flush()
         missing = [k for k in pages if k not in have or have[k] in (FAILED, REFUSED)]
         if missing:
             raise ReadFailed("read_failed", f"{len(missing)} page read(s) did not come back")
@@ -227,7 +279,8 @@ class Readers:
 
     # -- 2. what kind of page a scan is -----------------------------------------------------
     def kinds(self, pages: list[Key]) -> dict[Key, dict[str, str]]:
-        """``{sender, addressee, kind}`` per page, each from its closed list."""
+        """``{sender, addressee, kind}`` per page, each from its closed list.
+        Pictures are made one batch at a time (``classify._batches`` takes a generator)."""
         import pymupdf
 
         from ..stages.classify import _batches, _png
@@ -239,11 +292,14 @@ class Readers:
             return f"{k[0]}:{k[1]}:{sha}:{self.kind_model}"
 
         todo = [k for k in pages if key(k) not in cache]
-        pngs: list[tuple[str, str]] = []
-        for fid in dict.fromkeys(k[0] for k in todo if k[0] in self.sources):
-            with pymupdf.open(str(self.sources[fid])) as doc:
-                pngs += [(f"{fid}.{k[1]}", _png(doc, k[1])) for k in todo if k[0] == fid and k[1] <= len(doc)]
-        for batch in _batches(pngs):
+
+        def pngs() -> Iterator[tuple[str, str]]:
+            for fid in dict.fromkeys(k[0] for k in todo if k[0] in self.sources):
+                with pymupdf.open(str(self.sources[fid])) as doc:
+                    for k in (k for k in todo if k[0] == fid and k[1] <= len(doc)):
+                        yield f"{fid}.{k[1]}", _png(doc, k[1])
+
+        for batch in _batches(pngs()):
             got = self._kind_batch(batch)
             for label, ans in got.items():
                 fid, _, n = label.rpartition(".")
@@ -258,7 +314,8 @@ class Readers:
         content: list[dict[str, Any]] = []
         for label, png in batch:
             content += [{"type": "text", "text": f"page {label}:"}, _image(png)]
-        for attempt in (1, 2):
+        for attempt in range(1, TRIES + 1):
+            self.ceiling()
             try:
                 r = self.doorway.call(STAGE, model=self.kind_model, system=KIND_SYSTEM + self.firm, max_tokens=KIND_MAX_TOKENS,
                                       messages=[{"role": "user", "content": content}], effort="",
@@ -275,25 +332,17 @@ class Readers:
     # -- 3. whose page ----------------------------------------------------------------------
     def looks(self, pages: list[Key], client: str, dob: str | None) -> dict[Key, str]:
         """One look per page (``whose_page``'s prompt): its ``subject``."""
-        import pymupdf
-
-        from ..stages.vision import render_page
-
         cache = _load(self.data / LOOKS)
 
         def key(k: Key) -> str:
             return f"{k[0]}:{k[1]}:{whose_page.prompt_sha()}:{self.look_model}"
 
-        todo: list[tuple[Key, str]] = []
-        for fid in dict.fromkeys(k[0] for k in pages if key(k) not in cache and k[0] in self.sources):
-            with pymupdf.open(str(self.sources[fid])) as doc:
-                todo += [(k, render_page(doc[k[1] - 1], self.log, fid, k[1]))
-                         for k in pages if k[0] == fid and key(k) not in cache and k[1] <= len(doc)]  # fmt: skip
         said = f"Client: {client}, date of birth {dob or 'not on file'}."
 
         def one(job: tuple[Key, str]) -> tuple[Key, str | None]:
             (fid, n), b64 = job
-            for attempt in (1, 2):
+            for attempt in range(1, TRIES + 1):
+                self.ceiling()
                 try:
                     r = self.doorway.call(STAGE, model=self.look_model, system=whose_page.system(),
                                           messages=[{"role": "user", "content": [
@@ -311,11 +360,14 @@ class Readers:
                     return (fid, n), got
             return (fid, n), whose_page.UNREADABLE
 
-        with ThreadPoolExecutor(max_workers=CONCURRENCY) as ex:
-            for k, subject in ex.map(one, todo):
-                if subject is not None:
-                    cache[key(k)] = subject
-        _save(self.data / LOOKS, cache)
+        def done(got: tuple[Key, str | None]) -> None:
+            if got[1] is not None:
+                cache[key(got[0])] = got[1]
+
+        try:
+            self._each([k for k in pages if key(k) not in cache], one, done)
+        finally:
+            _save(self.data / LOOKS, cache)
         out = {k: str(cache[key(k)]) for k in pages if key(k) in cache}
         if len(out) != len(pages):
             raise ReadFailed("look_failed", f"{len(pages) - len(out)} whose-page look(s) did not come back")

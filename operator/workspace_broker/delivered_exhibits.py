@@ -31,6 +31,7 @@ LEFT_WORDS = {
     "correspondence": "insurer and other correspondence",
     "recorded_statement": "recorded statements",
     "invoice": "invoices",
+    "vendor_invoice": "records vendor invoices",
     "settlement_statement": "settlement statements",
     "word_file": "Word files, which cannot be attached as PDF pages",
     "removed": "documents you asked to take out",

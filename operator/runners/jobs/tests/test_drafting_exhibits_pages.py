@@ -23,8 +23,8 @@ from jobs.drafting import response_scope as rs
 
 WHOSE = {"client", "other", "unconfirmed"}
 KINDS = {
-    "record", "request_letter", "authorization", "cover", "vendor_index", "correspondence",
-    "recorded_statement", "firm_invoice", "blank", "duplicate",
+    "record", "firm_paper", "authorization", "cover", "vendor_index", "correspondence",
+    "recorded_statement", "invoice", "blank", "duplicate",
 }  # fmt: skip
 DECISIONS = {"keep", "leave_out", "keep_named", "leave_out_named", "needs_read"}
 LEFT = {"leave_out", "leave_out_named"}
@@ -57,8 +57,11 @@ def test_the_clients_date_of_birth_reaches_the_facts_from_the_contact():
                 return {"person": {"firstName": "Avery", "lastName": "Testerman", "birthDate": "1981-03-14T00:00:00"}}
             return {}
 
-    got = facts.from_client(Client(), "m1")
+    got = facts.from_client(Client(), "m1", dob=True)
     assert got["client_dob"] == K.CLIENT_DOB_ISO and got["client_name"] == "Avery Testerman"
+    # A job that builds no exhibits writes exactly the facts it wrote before (lead's ruling, 2026-12-02).
+    plain = facts.from_client(Client(), "m1")
+    assert "client_dob" not in plain and plain == {k: v for k, v in got.items() if k != "client_dob"}
 
 
 # ---- every page gets one row ---------------------------------------------------------------------
@@ -85,6 +88,18 @@ def test_a_page_with_another_persons_date_of_birth_is_left_out(main):
 def test_a_page_with_only_another_persons_record_number_is_left_out(main):
     _m, rows = main
     assert rows[("1", 11)]["whose"] == "other" and rows[("1", 11)]["decision"] in LEFT
+
+
+def test_another_persons_page_inside_a_document_the_clients_pages_dominate_goes_to_the_look(tmp_path):
+    """Code never leaves such a page out (4 hand-kept pages, 2026-12-02): with
+    no look it is unconfirmed and kept and named; the look decides it in a job
+    (``main`` applies ``K.look``). A chart wholly another person's stays
+    another person's by code."""
+    m = K.make(tmp_path, K.main_files())
+    rows = K.by_page(K.decided(m, looks={}))
+    for n in (10, 11):
+        assert rows[("1", n)]["whose"] == "unconfirmed" and rows[("1", n)]["decision"] == "keep_named"
+    assert all(rows[("2", n)]["whose"] == "other" and rows[("2", n)]["decision"] in LEFT for n in range(1, 6))
 
 
 def test_a_document_wholly_another_persons_has_no_kept_page(main):
@@ -118,11 +133,11 @@ def test_the_clients_own_pages_are_kept(main):
 # ---- what kind of page (code half) ----------------------------------------------------------------
 
 
-def test_leading_cover_request_letter_and_authorization_are_left_out(main):
-    """Example 3: the exhibit starts at the first record page."""
+def test_a_fax_cover_and_an_e_signed_authorization_are_left_out_and_the_firms_letter_kept_and_named(main):
+    """Example 3, keep by default (2026-12-02)."""
     _m, rows = main
-    assert [rows[("1", n)]["kind"] for n in (1, 2, 3)] == ["cover", "request_letter", "authorization"]
-    assert all(rows[("1", n)]["decision"] in LEFT for n in (1, 2, 3))
+    assert [rows[("1", n)]["kind"] for n in (1, 2, 3)] == ["cover", "firm_paper", "authorization"]
+    assert [rows[("1", n)]["decision"] for n in (1, 2, 3)] == ["leave_out", "keep_named", "leave_out"]
     assert rows[("1", 4)]["kind"] == "record"
 
 
@@ -144,11 +159,126 @@ def test_every_decision_on_the_clients_chart_is_the_answer_key(main):
     assert [n for n in got if got[n] not in want[n]] == [], got
 
 
-def test_a_file_of_only_the_firms_own_paper_has_no_kept_page(main):
+def test_the_firms_request_packet_is_kept_and_named_never_left_out(main):
+    """A request letter and a release naming the firm: text alone cannot tell
+    them from the 55 pages the hand kept with the same words (2026-12-02)."""
     _m, rows = main
-    for fid in ("5", "8"):
-        assert [rows[(fid, n)]["kind"] for n in (1, 2)] == ["request_letter", "authorization"]
-        assert all(rows[(fid, n)]["decision"] in LEFT for n in (1, 2))
+    assert [rows[("5", n)]["kind"] for n in (1, 2)] == ["firm_paper", "firm_paper"]
+    assert [rows[("5", n)]["decision"] for n in (1, 2)] == ["keep_named", "keep_named"]
+    assert [rows[("8", n)]["decision"] for n in (1, 2)] == ["leave_out", "leave_out"]
+
+
+# ---- the narrow leave-out rules, each with the page it must not take ---------------------------------
+
+
+def test_a_bill_billed_to_the_firm_is_kept_and_named_even_from_a_vendor(tmp_path):
+    """Re-read 2026-12-02 (NEW-3): a lien provider bills the firm for the
+    client's care, so "invoice, billed to the firm" left the client's bills
+    out unnamed. FALSIFIER: with ``invoice`` in ``exhibits.LEAVE_OUT`` the lien
+    bill is ``leave_out``. A records vendor's invoice is kept named too, until
+    the firm's page rules name that vendor (next test)."""
+    rows = _one(tmp_path, [K.record(1), K.lien_bill(), K.vendor_invoice(), K.record(2)])
+    assert [(rows[("1", p)]["kind"], rows[("1", p)]["decision"]) for p in (2, 3)] == [
+        ("invoice", "keep_named"), ("invoice", "keep_named")]  # fmt: skip
+
+
+def test_a_vendor_invoice_named_by_the_firms_rule_leaves_and_the_lien_bill_stays(tmp_path):
+    rule = {"class": "vendor_invoice", "lines": 3, "labels_all": ["EXAMPLE RECORDS RETRIEVAL", "INVOICE"]}
+    body = K.firm()
+    body["response_scope"]["exhibits"]["pages"] = [rule]
+    assert rs.validate(body["response_scope"]) == []
+    chart = K.File("1", "Valley Ortho records.pdf", "/Medical/Valley Ortho", "medical_records",
+                   [K.record(1), K.lien_bill(), K.vendor_invoice(), K.record(2)])  # fmt: skip
+    rows = K.by_page(K.decided(K.make(tmp_path, [chart]), body))
+    assert rows[("1", 3)]["kind"] == "vendor_invoice" and rows[("1", 3)]["decision"] == "leave_out"
+    assert rows[("1", 2)]["decision"] == "keep_named"
+
+
+def test_q_and_a_pages_inside_a_chart_never_take_the_chart_out(tmp_path):
+    """Re-read 2026-12-02 (NEW-2): two "Q: / A:" intake pages made a whole
+    chart a recorded statement, left out unread and unnamed. Now a document
+    is a statement only when such pages are most of it; otherwise they are
+    kept and named. FALSIFIER: the old any-two-pages rule leaves all 8 out."""
+    pages = [K.record(n) for n in range(1, 7)]
+    pages[2:4] = [K.intake_qa(1), K.intake_qa(2)]
+    rows = _one(tmp_path, pages)
+    assert [rows[("1", p)]["decision"] for p in range(1, 7)] == [
+        "keep", "keep", "keep_named", "keep_named", "keep", "keep"]  # fmt: skip
+    assert {rows[("1", p)]["kind"] for p in (3, 4)} == {"question_answer"}
+
+
+def test_q_and_a_pages_beside_scans_never_make_the_scans_a_statement(tmp_path):
+    """Re-read round 5: the share was taken of readable pages only, so a chart
+    of scans with 3 typed pages, 2 of them Q/A, became a statement and its
+    scans were never read. FALSIFIER: dividing by readable pages leaves every
+    page out and clears the scans' reads."""
+    pages = [K.SCANNED] * 6 + [K.intake_qa(1), K.intake_qa(2), K.record(1)]
+    rows = _one(tmp_path, pages)
+    assert {rows[("1", p)]["kind"] for p in (7, 8)} == {"question_answer"}
+    assert all(rows[("1", p)]["decision"] == "needs_read" for p in range(1, 7))
+
+
+def test_a_document_of_mostly_q_and_a_pages_is_still_a_recorded_statement(tmp_path):
+    rows = _one(tmp_path, [K.statement_title(), *[K.statement_page(n) for n in range(1, 4)]])
+    assert {r["decision"] for r in rows.values()} == {"leave_out"}
+    assert {r["kind"] for r in rows.values()} == {"recorded_statement"}
+
+
+def test_another_patients_faxed_chart_naming_the_firm_is_looked_at_and_left_out(tmp_path):
+    """Re-read 2026-12-02 (NEW-1): the look ran only on kind ``record``, so a
+    page code called ``firm_paper`` (a fax header naming the firm) was kept
+    on that label, never looked at. FALSIFIER: with the look limited to
+    ``record`` both pages are ``keep_named`` firm paper."""
+    rows = _one(tmp_path, [K.record(1), K.faxed_other_chart(2), K.faxed_other_chart(3), K.record(2)])
+    assert [(rows[("1", p)]["kind"], rows[("1", p)]["whose"], rows[("1", p)]["decision"]) for p in (2, 3)] == [
+        ("firm_paper", "other", "leave_out_named")
+    ] * 2
+
+
+@pytest.mark.parametrize(
+    "page, kind",
+    [
+        (K.fax_cover(), "cover"),
+        (K.esign_authorization(), "authorization"),
+        (K.titled_authorization(), "authorization"),
+        (K.intentionally_blank(), "blank"),
+        (K.word_index(1), "vendor_index"),
+    ],
+)
+def test_each_narrow_rule_leaves_its_page_out(tmp_path, page, kind):
+    rows = _one(tmp_path, [K.record(1), page, K.record(2)])
+    assert rows[("1", 2)]["kind"] == kind and rows[("1", 2)]["decision"] == "leave_out", rows[("1", 2)]
+    assert rows[("1", 1)]["decision"] == rows[("1", 3)]["decision"] == "keep"
+
+
+@pytest.mark.parametrize(
+    "page, what",
+    [
+        (K.letter_naming_a_fax(), "a letter whose body names a fax cover sheet (3 hand-kept pages)"),
+        (K.authorization().replace(K.FIRM_NAME, "the requesting party"), "a release without the narrow title"),
+        (K.typed_invoice(), "an invoice not billed to the firm"),
+        (K.record(3) + "The rest of this page is intentionally left blank.\n", "a record ending in a blank notice"),
+        (K.provider_letter(), "a provider's letter"),
+    ],
+)
+def test_a_page_near_a_narrow_rule_is_kept(tmp_path, page, what):
+    rows = _one(tmp_path, [K.record(1), page, K.record(2)])
+    assert rows[("1", 2)]["decision"] in K.KEPT_EITHER_WAY, (what, rows[("1", 2)])
+
+
+def test_a_recorded_statement_is_left_out_whole_title_page_too(tmp_path):
+    """Two pages of question-and-answer lines make the whole document a
+    statement (15 pages, 0 kept by the hand); one such page in a record is kept."""
+    m = K.make(tmp_path, [
+        K.File("1", "Valley Ortho records.pdf", "/Medical/Valley Ortho", "medical_records",
+               [K.record(1), K.statement_page(9), K.record(2)]),
+        K.File("3", "Desert Imaging report.pdf", "/Medical/Desert Imaging", "medical_records",
+               [K.statement_title(), K.statement_page(1), K.statement_page(2)]),
+    ])  # fmt: skip
+    rows = K.by_page(K.decided(m))
+    assert all(rows[("3", n)]["kind"] == "recorded_statement" and rows[("3", n)]["decision"] == "leave_out"
+               for n in (1, 2, 3))  # fmt: skip
+    assert all(rows[("1", n)]["decision"] in K.KEPT_EITHER_WAY for n in (1, 2, 3))
 
 
 # ---- a page with no usable text needs a paid read (PR 2) --------------------------------------------
@@ -208,24 +338,28 @@ def test_two_pages_with_the_same_form_words_and_different_values_are_both_kept(t
         assert rows[("1", n)]["kind"] == "record" and rows[("1", n)]["decision"] == "keep", rows[("1", n)]
 
 
-def test_a_short_repeated_form_packet_is_kept(tmp_path):
-    """The same static pages given at two visits, shorter than DUPLICATE_RUN: kept."""
-    from jobs.drafting import exhibit_pages_rules as P
-
-    packet = [K.Stamped(_form(), seed=0)] * (P.DUPLICATE_RUN - 1)
-    rows = _one(tmp_path, [K.record(1), *packet, K.record(2), *packet, K.record(3)])
-    assert all(r["kind"] != "duplicate" and r["decision"] == "keep" for r in rows.values()), rows
-
-
-def test_a_long_repeated_run_is_a_second_copy_and_the_first_copy_stays(tmp_path):
-    from jobs.drafting import exhibit_pages_rules as P
-
-    n = P.DUPLICATE_RUN
-    run = [K.record(p) for p in range(1, n + 1)]
+def test_repeated_pages_inside_a_document_are_kept_however_long_the_run(tmp_path):
+    """A run of identical pages took out 10 pages the hand kept (2026-12-02):
+    repeated pages are the client's record."""
+    run = [K.record(p) for p in range(1, 8)]
     rows = _one(tmp_path, [*run, K.record(40), *run])
-    assert all(rows[("1", p)]["decision"] == "keep" for p in range(1, n + 2))
-    assert all(rows[("1", p)]["kind"] == "duplicate" and rows[("1", p)]["decision"] in LEFT
-               for p in range(n + 2, 2 * n + 2))  # fmt: skip
+    assert all(r["kind"] == "record" and r["decision"] == "keep" for r in rows.values()), rows
+
+
+def test_a_whole_document_whose_pages_print_the_same_is_a_second_copy(tmp_path):
+    """Different bytes (a later page differs nowhere in its picture), the same
+    page fingerprints in the same order: the second whole file is left out."""
+    pages = [K.record(7), K.record(8)]
+    m = K.make(tmp_path, [
+        K.File("3", "Desert Imaging report.pdf", "/Medical/Desert Imaging", "medical_records", pages),
+        K.File("13", "Desert Imaging report (2).pdf", "/Medical/Desert Imaging", "medical_records",
+               [*pages, K.BLANK][:2]),
+        K.File("14", "Desert Imaging part.pdf", "/Medical/Desert Imaging", "medical_records", [K.record(7)]),
+    ])  # fmt: skip
+    rows = K.by_page(K.decided(m))
+    assert [rows[("3", p)]["decision"] for p in (1, 2)] == ["keep", "keep"]
+    assert all(rows[("13", p)]["kind"] == "duplicate" for p in (1, 2))
+    assert rows[("14", 1)]["decision"] == "keep"  # part of a document is not a whole second copy
 
 
 def test_a_byte_identical_rescan_of_a_file_is_left_out_and_the_first_file_kept(tmp_path):

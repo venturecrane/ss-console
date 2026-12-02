@@ -116,8 +116,9 @@ before anything is paid, the firm hears nothing more, and `smd-needs.json`
 carries the frozen rules: draft the request by hand. A listed rule the job did
 not freeze stops nothing. Remove a rule's entry once code applies it, or mark
 it `coded_by: exhibits_build` when the exhibit build applies it: the entry
-then stops nothing while `response_scope.exhibits.build: true`, and stops jobs
-again if that switch is turned off.
+must list `set_types: [requests_for_production]` and nothing else, then stops
+nothing while `response_scope.exhibits.build: true`, and stops jobs again if
+that switch is turned off.
 
 ## The exhibit PDFs (`response_scope.exhibits.build: true`)
 
@@ -131,18 +132,58 @@ After transcription, before any response is drafted, it makes those readings,
 decides every page by code and builds and checks each exhibit
 (`exhibits-built.json`, the PDFs under `data/exhibits/`).
 
-When the exhibits cannot be completed (over the cap before spend, a page read
-or look that did not come back, an exhibit losing more than half its pages, a
-matter with more than one client, a file over the upload size, the check
-failing) the job still files the responses, with no exhibits and no Index of
+Every page is kept unless a narrow rule leaves it out. Code leaves a page out
+when its own words or bytes say it is not a record: a fax cover title, an
+e-signature or authorization title, a page that says it is intentionally
+blank, a word-index heading, a recorded statement (a document whose
+question-and-answer pages are most of its pages), a whole second copy of a
+file. Letters, the firm's own paper, request letters, settlement statements,
+liens, bills and invoices billed to the firm (a lien provider bills the firm
+for the client's care) and question-and-answer pages inside a record are kept
+and named for the attorney's review, never left out. Every page code would
+keep whose person code has not settled, whatever kind it was given, goes to a
+whose-page look; another person's page is left out and named.
+
+A records vendor's own paper (its order sheet, its word-index pages) is left
+out only by the firm's page rules, `response_scope.exhibits.pages`, because
+the vendor's wording is not carried in code. The list is empty by default and
+each rule has one closed shape (`jobs/drafting/exhibit_firm_pages.py`):
+`{class, lines, phrase}`, `{class, lines, title_line}`,
+`{class, lines, labels_all: [...]}` or `{class, lines, line_pattern, count}`,
+with `class` one of `cover`, `authorization`, `vendor_index`, `blank`,
+`vendor_invoice` (a records vendor's own invoice, named by the vendor's
+printed name and the word invoice). Copy the wording from the vendor's printed page; never put a line
+in a rule that names a person or a matter. Pages a firm rule leaves out count
+toward the hold below, so a rule that matches too widely (a vendor name printed
+on every page it delivers) holds the set for SMD instead of emptying a client
+document.
+
+Turn it on, and take it off, in this order:
+
+1. Author the firm's new settings (`build`, `pages`, `coded_by`) only after
+   the seat reports the release that contains this code.
+2. Before any revert of the code, take those settings off first.
+
+Why: older code refuses keys it does not know, so every drafting job would
+fail as a config error.
+
+When the exhibits cannot be completed (no exhibit price because the job was
+scoped before the switch was on, the readings reaching the exhibits' own price
+counted from the stage's first run, over the cap before spend, a placed file
+not pulled or that does not open, a page read or look that did not come back,
+an exhibit losing more than half of the pages of the client's documents in it
+to readings, a matter with more than one client, a file over the upload size,
+the check failing) the job still files the responses, with no exhibits and no Index of
 Exhibits, and ends delivered with `exhibit_hold: <why>`. Work health lists it.
 The plan and page map are kept as `exhibits.held.json` and
 `exhibit_pages.held.json`. Finish the exhibits by hand from them, or rerun
 `python -m jobs.drafting.exhibits <data dir> --firm <drafting-firm.yaml>` on
 the saved data directory to see the code's decisions.
 
-A request to take a document out of an exhibit or put one in is handled by
-hand; the lane does not revise exhibits.
+Any reply to a delivery that filed exhibits is held for SMD
+(`prior_exhibits_by_smd`, an owed item; the firm hears "Let me look into that.")
+until the change lane applies `jobs.drafting.exhibit_change`: make the change
+to the responses, the exhibits and the Index by hand.
 
 A delivered form set's answers are kept in the lane's store,
 `<run dir>/drafting-form-answers/<job id>.json`, so a change request revises

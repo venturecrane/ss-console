@@ -71,7 +71,7 @@ from .replay import body as body_mod, compare, key as key_mod, real, recorded, s
 from .replay.compare import Section
 
 STAGES = ("find", "scope", "cost", "form-read", "exhibits", "exhibit-pages", "all")
-INCOMPLETE = ("needs_model", "missing_module", "needs_input")
+INCOMPLETE = ("needs_model", "missing_module", "needs_input", "not_decided")
 
 
 class NeedsInput(Exception):

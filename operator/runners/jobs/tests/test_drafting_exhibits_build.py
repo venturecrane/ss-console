@@ -59,14 +59,17 @@ def test_each_exhibit_is_a_cover_then_its_kept_pages_in_index_order(built):
             assert K.norm(got) == K.norm(K.page_texts(m.paths[fid])[p - 1]), (b["letter"], fid, p)
 
 
-def test_the_exhibit_starts_at_the_first_record_page_after_the_leading_paper(built):
-    """Example 3: fax cover, request letter and authorization are not in Exhibit A."""
-    m, _rows, out = built
+def test_the_leading_paper_a_narrow_rule_names_is_out_and_the_firms_letter_is_kept(built):
+    """Example 3 (keep by default, 2026-12-02): the fax cover, the e-signed
+    authorization and the word index are not in Exhibit A; the firm's request
+    letter is kept, first, and named for review."""
+    m, rows, out = built
     a = next(b for b in out if b["letter"] == "A")
     first = K.page_texts(Path(a["path"]))[1]
-    assert K.norm(first) == K.norm(K.page_texts(m.paths["1"])[3])
+    assert K.norm(first) == K.norm(K.page_texts(m.paths["1"])[1])
+    assert K.by_page(rows)[("1", 2)]["decision"] == "keep_named"
     every = K.norm(" ".join(K.page_texts(Path(a["path"]))))
-    assert "FAX COVER SHEET" not in every and "AUTHORIZATION FOR RELEASE" not in every and "WORD INDEX" not in every
+    assert "FAX COVER SHEET" not in every and "DocuSign Envelope ID" not in every and "WORD INDEX" not in every
 
 
 def test_no_page_of_another_person_is_in_any_built_exhibit(built):
@@ -88,21 +91,22 @@ def test_the_index_lists_exactly_the_documents_the_exhibits_hold_in_order(built)
     text, rec = xi.write(K.PRODUCTION + K.CLOSE, plan)
     listed = {e["letter"]: list(e["files"]) for e in rec["listed"]}
     assert listed == {k: [m.files[i].name for i in v] for k, v in held.items()}
-    assert "Inpatient chart.pdf" not in text and "Records request packet.pdf" not in text
+    assert "Inpatient chart.pdf" not in text and "Wage request packet.pdf" not in text
 
 
 def test_a_document_with_no_kept_page_leaves_its_exhibit_and_the_index(built):
-    """Example 2, and the firm's own request packet: absent from both."""
+    """Example 2 (another person's chart) and a packet of a fax cover and an
+    e-signed authorization: absent from both."""
     m, _rows, out = built
     plan = xp.load(m.data)
     assert plan is not None
     placed = {i for v in _letters(plan).values() for i in v}
-    assert not placed & {"2", "5", "8"}
-    assert not {str(d["id"]) for b in out for d in b["documents"]} & {"2", "5", "8"}
+    assert not placed & {"2", "8"}
+    assert not {str(d["id"]) for b in out for d in b["documents"]} & {"2", "8"}
 
 
 def test_an_exhibit_left_with_nothing_is_not_built_and_a_response_citing_it_is_a_finding(built):
-    """Example 6: the wage file held only the firm's own paper, so no Exhibit E."""
+    """Example 6: the wage file held only a fax cover and an e-signed authorization, so no Exhibit E."""
     m, _rows, out = built
     plan = xp.load(m.data)
     assert plan is not None and _letters(plan)["E"] == []
@@ -177,6 +181,11 @@ def test_the_check_holds_the_exhibits_when_they_disagree_with_the_index(built, t
 # ---- the falsifier: the replay must fail on keep-all -----------------------------------------------
 
 
+#: The hand-corrected set: the firm's request letters and the wide
+#: authorization left out, which code keeps and names (pass line (c)).
+HAND = {**K.WANT, "A": [("1", [4, 5, 6, 12, 13]), ("3", [1, 2])]}
+
+
 def _key(m: K.Matter) -> key_mod.Key:
     excluded = [
         {"sha256": m.sha["1"], "page": n, "class": c}
@@ -188,7 +197,7 @@ def _key(m: K.Matter) -> key_mod.Key:
     pages = [
         {"letter": letter, "documents": [{"sha256": m.sha[fid], "kept": kept} for fid, kept in docs],
          "excluded": excluded if letter == "A" else []}
-        for letter, docs in K.WANT.items()
+        for letter, docs in HAND.items()
     ]  # fmt: skip
     return key_mod.parse({"served_sets": [{"type": "rfp", "set": "One"}], "exhibit_pages": pages})
 
@@ -197,6 +206,30 @@ def test_the_replay_scores_the_decided_pages_clean_against_the_key(built):
     m, rows, _out = built
     sec = compare.exhibit_pages(_key(m), rows)
     assert sec.status == "ok", sec.mismatches
+
+
+def test_the_replay_fails_a_page_the_hand_left_out_kept_without_a_name(built):
+    """Pass line (c): the firm's request letter the hand left out is fine kept
+    and named; kept and not named, it fails."""
+    m, rows, _out = built
+    unnamed = [{**r, "decision": "keep"} if (r["id"], r["page"]) == ("1", 2) else r for r in rows]
+    sec = compare.exhibit_pages(_key(m), unnamed)
+    assert sec.mismatches == [
+        f"(c) {m.sha['1'][:12]} p.2: left out in the key (request_letter), kept here and not named"
+    ]
+
+
+def test_the_replay_fails_a_hand_kept_page_left_out_unless_it_is_a_listed_exception(built):
+    """Pass line (b): a page the hand kept and code left out fails; listed as
+    a narrow rule's measured exception in the key, it is printed instead."""
+    m, rows, _out = built
+    lost = [{**r, "decision": "leave_out", "kind": "cover"} if (r["id"], r["page"]) == ("1", 4) else r for r in rows]
+    sec = compare.exhibit_pages(_key(m), lost)
+    assert sec.mismatches == [f"(b) {m.sha['1'][:12]} p.4: kept in the key (Exhibit A), left out here as cover"]
+    key = _key(m)
+    key.exhibit_exceptions[(m.sha["1"], 4)] = "cover"
+    sec = compare.exhibit_pages(key, lost)
+    assert sec.status == "ok" and any("an exception of the cover rule" in x for x in sec.notes), sec.notes
 
 
 def test_the_replay_fails_when_decide_keeps_every_page(built):

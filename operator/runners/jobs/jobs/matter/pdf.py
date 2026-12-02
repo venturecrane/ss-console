@@ -120,6 +120,20 @@ def court_layers(
     return texts, picks, images
 
 
+class NotPdf(ValueError):
+    """A file read as a PDF that is not one (a picture or a web page saved
+    with a ``.pdf`` name)."""
+
+
+def refuse_not_pdf(doc: Any) -> None:
+    """Raise :class:`NotPdf` for a document pymupdf opened as something else.
+    WHY (exhibits rehearsal, 2026-12-02): asking such a document a PDF
+    question (``page.xref``) ended the whole process with a segmentation
+    fault, which no ``except`` catches; the job died instead of holding."""
+    if not doc.is_pdf:
+        raise NotPdf("the file is not a PDF")
+
+
 class PageImages:
     """The images each page of one open document lists, and where the listed
     ones are drawn, answered as ``page.get_images()`` and
@@ -144,7 +158,14 @@ class PageImages:
 
     def _key(self, page: Any) -> tuple[str, int] | None:
         """The shared object the page's image list comes from, or None when
-        the page's resources are its own (nothing to share)."""
+        the page's resources are its own (nothing to share). A document
+        pymupdf opened as something other than a PDF (a picture saved with a
+        ``.pdf`` name) has no resources to share: its pages are asked the
+        per-page questions, as before this class, since ``page.xref`` on such a
+        page ends the process (review 2026-12-02: the chronology and demand
+        lanes read such files and must read them as they did)."""
+        if not self.doc.is_pdf:
+            return None
         node = page.xref
         for _ in range(64):
             # The image list is read from the resources' XObject dictionary
@@ -231,6 +252,7 @@ def page_prints(path: Path) -> list[str]:
     streams: dict[int, str] = {}
     with pymupdf.open(str(path)) as doc:
         unopened.refuse_locked(doc)
+        refuse_not_pdf(doc)
         for page in doc:
             body = page.read_contents() or b""
             h = hashlib.sha256(body)

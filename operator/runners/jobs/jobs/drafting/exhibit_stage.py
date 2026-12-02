@@ -29,7 +29,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import exhibit_plan as xp, exhibit_reads as R, exhibits as X
 from .outcome import DraftingFailed
@@ -130,25 +130,67 @@ def _joint(facts: dict[str, Any]) -> bool:
 
 
 # ---- the price, at scope ------------------------------------------------------------------
-def _readers(run: Any) -> R.Readers:
+def ceiling(run: Any, priced_usd: float, start: float) -> Callable[[], None]:
+    """Raises ``ReadFailed`` (``over_price``) once the job has spent more since
+    ``start`` (:func:`started`) than the exhibits' own price: the readings never
+    reach into what the responses were priced at. WHY (release review
+    2026-12-02): the readers checked only the job's cap, so readings that ran
+    past their price spent the responses' budget and held the whole job."""
+
+    def check() -> None:
+        spent = float(run.budget.refresh()) - start
+        if spent > priced_usd:
+            raise R.ReadFailed("over_price", f"the readings spent {spent:.2f} USD of the exhibits' {priced_usd:.2f}")
+
+    return check
+
+
+def started(run: Any, data: Path, priced: dict[str, Any]) -> float:
+    """The job's spend when the exhibit stage first ran, recorded in the price
+    file once and read back on every later run. WHY (release re-read
+    2026-12-02): a stage restarted after a crash or a release pause took a
+    fresh start, so it could spend the exhibits' whole price a second time.
+    Recorded at the stage's first run, not at pricing: the responses' own
+    transcription is paid between the two, and is not the exhibits' spend."""
+    if isinstance(priced.get("start_usd"), (int, float)):
+        return float(priced["start_usd"])
+    start = float(run.budget.refresh())
+    X._atomic(Path(data) / PRICE, {**priced, "start_usd": start})
+    return start
+
+
+def _readers(run: Any, check: Callable[[], None] | None = None) -> R.Readers:
     from ..stages import whose_page
 
     return R.Readers(
         run.data, run.doorway, X.sources(run.data),
         read_model=run.firm.model("transcription"), kind_model=run.firm.model("transcription"),
         look_model=whose_page.DEFAULT_MODEL, firm=str((run.firm.data.get("firm") or {}).get("display_name") or "the firm"),
-        matter_id=run.job.matter_id, record_to=run.job.job_dir / "page_store.json", log=run.log,
+        matter_id=run.job.matter_id, record_to=run.job.job_dir / "page_store.json", log=run.log, ceiling=check,
     )  # fmt: skip
 
 
 def counts(rows: list[dict[str, Any]], stored: int) -> dict[str, int]:
     """The most paid readings the stage can make from the code read: a picture
     read of each page with no usable text (less those already read), a kind for
-    each, and a whose-page look for each of those and each unconfirmed record page."""
+    each and for each typed page code asks about, and a whose-page look for each
+    of those and each unconfirmed page code would keep (:func:`unsure`); kinds
+    and looks counted as often as each may be asked (``exhibit_reads.TRIES``),
+    so the price is an upper bound."""
     need = [r for r in rows if r.get("needs_read") and not r.get("unbuildable")]
-    unsure = [r for r in rows if not r.get("needs_read") and r["whose"] == "unconfirmed" and r["kind"] == "record"
-              and not r.get("unbuildable")]  # fmt: skip
-    return {"reads": max(0, len(need) - stored), "kinds": len(need), "looks": len(need) + len(unsure)}
+    unsure = [r for r in rows if not r.get("needs_read") and _unsure(r)]
+    asked = [r for r in rows if r.get("read") and not r.get("needs_read")]
+    return {"reads": max(0, len(need) - stored), "kinds": R.TRIES * (len(need) + len(asked)),
+            "looks": R.TRIES * (len(need) + len(unsure))}  # fmt: skip
+
+
+def _unsure(r: dict[str, Any]) -> bool:
+    """A page the whose-page look must see: not settled as the client's or
+    another person's, and one code would keep, whatever kind it was given.
+    WHY (re-read 2026-12-02): only kind ``record`` was looked at, so another
+    patient's chart page whose fax header names the firm (``firm_paper``) or
+    carries letter words (``correspondence``) was kept on that label unlooked."""
+    return r["whose"] == "unconfirmed" and r["kind"] not in X.LEAVE_OUT and not r.get("unbuildable")
 
 
 def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -167,6 +209,10 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
         hold(data, "a matter with more than one client", run.log)
         return None
     rows = X.read_pages(data, run.firm.data, facts)
+    unread = X.cannot_read(rows)
+    if unread:
+        hold(data, unread, run.log)
+        return None
     need = [(r["id"], int(r["page"])) for r in rows if r.get("needs_read") and not r.get("unbuildable")]
     n = counts(rows, len(_readers(run).stored(need)) if need else 0)
     model = run.firm.model("transcription")
@@ -190,16 +236,18 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
 
 # ---- the stage, before drafting ----------------------------------------------------------
 def _kinds(rows: list[dict[str, Any]], answers: dict[R.Key, dict[str, str]]) -> None:
-    """A read page code still calls a record takes the kind reader's kind; a
-    page the firm sent or received is the firm's paper (a lien stays named)."""
+    """A page code still calls a record takes the kind reader's kind, marked
+    ``by_model`` when that takes it out (left out and named, and counted by
+    :func:`_lost`). Who sent or received the page never changes its kind:
+    WHY (review 2026-12-02) a provider's record page addressed or faxed to the
+    firm was called the firm's paper and dropped without a word."""
     for r in rows:
         a = answers.get((r["id"], int(r["page"])))
         if a is None:
             continue
-        kind = KIND_OF[a["kind"]]
-        if "firm" in (a["sender"], a["addressee"]) and kind != "lien":
-            kind = "firm_paper"
-        r["kind"] = kind
+        r["kind"] = KIND_OF[a["kind"]]
+        if r["kind"] != "record":
+            r["by_model"] = True
 
 
 def _whose(rows: list[dict[str, Any]], subjects: dict[R.Key, str]) -> None:
@@ -210,18 +258,20 @@ def _whose(rows: list[dict[str, Any]], subjects: dict[R.Key, str]) -> None:
 
 
 def _lost(rows: list[dict[str, Any]]) -> str | None:
-    """The first exhibit that lost more than ``LOST_SHARE`` of the record pages
-    of the documents it still holds to "another person's page". Paperwork,
-    blank and repeated pages are expected losses and not counted; a document
-    with no page kept is another person's whole document, named in the reply."""
-    kept_docs = {r["id"] for r in rows if r["decision"] in X.KEPT}
+    """The first exhibit that lost more than ``LOST_SHARE`` of the pages of the
+    documents in it that name the client. Every left-out page of such a
+    document counts, whatever it was left out as, except what code left out on
+    the page's own words or bytes (``exhibits.certain``). WHY (review
+    2026-12-02): only "another person's" pages counted, so a client document
+    emptied by a misread kind or a firm-addressed stamp passed with no hold."""
+    mine = {r["id"] for r in rows if r.get("names_client") or r["whose"] == "client"}
     per: dict[str, Counter[str]] = {}
     for r in rows:
-        if r["id"] not in kept_docs:
+        if r["id"] not in mine:
             continue
         if r["decision"] in X.KEPT:
             per.setdefault(r["letter"], Counter())["kept"] += 1
-        elif r["whose"] == "other":
+        elif r["decision"] != "needs_read" and not X.certain(r):
             per.setdefault(r["letter"], Counter())["lost"] += 1
     for letter, c in sorted(per.items()):
         if c["lost"] > LOST_SHARE * (c["lost"] + c["kept"]):
@@ -229,44 +279,54 @@ def _lost(rows: list[dict[str, Any]]) -> str | None:
     return None
 
 
-def _read_checked(texts: dict[R.Key, str]) -> None:
-    from ..matter import readable
-
-    bad = [k for k, t in texts.items() if not t.strip() or readable.garbled(t)]
-    if bad:
-        raise Held(f"{len(bad)} page read(s) came back empty or garbled")
-
-
-def _readings(run: Any, rows: list[dict[str, Any]], facts: dict[str, Any]) -> list[dict[str, Any]]:
-    """The code read with every paid reading applied: picture text, kind, whose page."""
-    readers = _readers(run)
+def _readings(
+    run: Any, rows: list[dict[str, Any]], facts: dict[str, Any], usd: float, start: float
+) -> list[dict[str, Any]]:
+    """The code read with every paid reading applied: picture text, kind, whose
+    page; every paid call first checks the exhibits' own price (:func:`ceiling`)."""
+    readers = _readers(run, ceiling(run, usd, start))
     need = [(r["id"], int(r["page"])) for r in rows if r.get("needs_read") and not r.get("unbuildable")]
     if need:
-        texts = readers.read(need)
-        _read_checked({k: texts[k] for k in need})
-        rows = X.read_pages(run.data, run.firm.data, facts, texts)
-        scans = [(r["id"], int(r["page"])) for r in rows if r.get("read") and r["kind"] == "record"]
-        _kinds(rows, readers.kinds(scans) if scans else {})
-    unsure = [(r["id"], int(r["page"])) for r in rows
-              if r["whose"] == "unconfirmed" and r["kind"] == "record" and not r.get("unbuildable")]  # fmt: skip
+        rows = X.read_pages(run.data, run.firm.data, facts, readers.read(need))
+    asked = [(r["id"], int(r["page"])) for r in rows
+             if r["kind"] == "record" and r.get("read")]  # fmt: skip
+    if asked:
+        _kinds(rows, readers.kinds(asked))
+    unsure = [(r["id"], int(r["page"])) for r in rows if not r.get("needs_read") and _unsure(r)]
     if unsure:
         _whose(rows, readers.looks(unsure, str(facts.get("client_name") or ""), X.P.client(facts)[2]))
     return rows
 
 
 def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Read, decide, build and check; a hold is recorded, never raised."""
+    """Read, decide, build and check; a hold is recorded, never raised. A job
+    with no price (its scope ran before the switch was on, or before the lane
+    was proven) is held and pays for nothing: nothing was priced or added to
+    its estimate. WHY (re-read 2026-12-02): it returned None, and with the
+    firm's rule stop lifted the responses went out with the name-placed Index
+    and no exhibits, no hold and no page to SMD."""
     from ..limits import LimitHold
 
     data = Path(run.data)
     if not wanted(data, run.firm.data, units) or held(data):
         return None
+    priced = X._read(data / PRICE)
+    if not isinstance(priced, dict):
+        hold(data, "the exhibits were not priced at scope", run.log)
+        return None
     facts = run._json("facts.json")
     try:
         if _joint(facts):
             raise Held("a matter with more than one client")
-        rows = _readings(run, X.read_pages(data, run.firm.data, facts), facts)
-        rows = X.decide(data, rows, run.firm.data)
+        rows = X.read_pages(data, run.firm.data, facts)
+        unread = X.cannot_read(rows)
+        if unread:
+            raise Held(unread)
+        usd, start = float(priced.get("usd") or 0.0), started(run, data, priced)
+        rows = X.decide(data, _readings(run, rows, facts, usd, start), run.firm.data)
+        still = sum(r["decision"] == "needs_read" for r in rows)
+        if still:
+            raise Held(f"{still} page(s) still need a read")
         lost = _lost(rows)
         if lost:
             raise Held(lost)
@@ -286,6 +346,9 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
     except Held as exc:
         hold(data, str(exc), run.log)
         return None
+    except Exception as exc:  # noqa: BLE001 - the exhibits never take the responses down: any error is SMD's hold
+        hold(data, f"the exhibit stage stopped on {type(exc).__name__}", run.log)
+        return None
     rec = {
         "built": built,
         "hold": None,
@@ -298,15 +361,66 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 # ---- what the reply says ----------------------------------------------------------------
+#: A left-out class (``exhibits.class_of``) as the attorney notes print it: the
+#: reply's words (``workspace_broker/delivered_exhibits.LEFT_WORDS``), so the
+#: notes and the reply agree; ``tests`` pin the two maps equal. "other" is
+#: never printed this way (another person's pages are named by place).
+#: A kept page's review class (``exhibits.review_class``) as the notes name it:
+#: code keeps these and names them, never leaves them out (comparison with the
+#: hand-corrected sets, 2026-12-02).
+REVIEW_WORDS = {
+    "unconfirmed": "pages not confirmed as the client's",
+    "correspondence": "letters and other correspondence",
+    "firm_paper": "pages naming the firm (letterhead, requests, firm paper)",
+    "request_letter": "the firm's records request letters",
+    "settlement_statement": "settlement statements",
+    "invoice": "invoices",
+    "lien": "lien notices",
+    "unknown": "pages the reader could not name",
+    "cover": "pages read as cover sheets",
+    "authorization": "pages read as authorizations",
+    "vendor_index": "pages read as an index",
+    "recorded_statement": "pages read as a recorded statement",
+    "question_answer": "question-and-answer pages inside a record",
+}
+LEFT_WORDS = {
+    "cover": "fax and vendor cover sheets",
+    "request_letter": "the firm's records request letters",
+    "authorization": "signed authorizations",
+    "vendor_index": "vendor index pages",
+    "blank": "blank pages",
+    "duplicate": "duplicate copies",
+    "firm_paper": "letters and papers sent to or by the firm",
+    "correspondence": "insurer and other correspondence",
+    "recorded_statement": "recorded statements",
+    "invoice": "invoices",
+    "vendor_invoice": "records vendor invoices",
+    "settlement_statement": "settlement statements",
+    "word_file": "Word files, which cannot be attached as PDF pages",
+    "removed": "documents you asked to take out",
+    "other": "another person's pages",
+}
+
+
 def delivery(data: Path, rows: list[dict[str, Any]], built: list[dict[str, Any]]) -> dict[str, Any]:
     """The exhibits as the delivered reply words them, with no names and no page
     text: each built exhibit's documents and pages; pages left out, by class;
     pages kept and named for review; another person's documents and pages by
-    exhibit letter and position; the Index's letters with nothing in them."""
+    exhibit letter and position; the Index's letters with nothing in them.
+    ``by_letter`` keeps the left-out and review counts per exhibit, so the
+    reply counts only the exhibits filed (:func:`reply`)."""
     placed = xp.load(Path(data), pages=False) or {"exhibits": []}
     position = {(e["letter"], str(f["id"])): i for e in placed["exhibits"] for i, f in enumerate(e["files"], 1)}
     kept_docs = {r["id"] for r in rows if r["decision"] in X.KEPT}
-    left = Counter(X.class_of(r) for r in rows if r["decision"] not in X.KEPT and r["whose"] != "other")
+    gone = [r for r in rows if r["decision"] not in X.KEPT and r["whose"] != "other"]
+    left = Counter(X.class_of(r) for r in gone)
+    by_letter: dict[str, dict[str, Any]] = {}
+    for r in gone:
+        c = by_letter.setdefault(str(r["letter"]), {"left_out": {}, "review": 0})["left_out"]
+        c[X.class_of(r)] = c.get(X.class_of(r), 0) + 1
+    for r in rows:
+        if r["decision"] == "keep_named":
+            by_letter.setdefault(str(r["letter"]), {"left_out": {}, "review": 0})["review"] += 1
     others: dict[tuple[str, str], int] = Counter((r["letter"], r["id"]) for r in rows if r["whose"] == "other"
                                                  and r["decision"] not in X.KEPT)  # fmt: skip
     return {
@@ -325,15 +439,20 @@ def delivery(data: Path, rows: list[dict[str, Any]], built: list[dict[str, Any]]
             for k, n in sorted(others.items(), key=lambda kv: (kv[0][0], position.get(kv[0], 0)))
         ],  # fmt: skip
         "none": [e["letter"] for e in placed["exhibits"] if e["letter"] not in {b["letter"] for b in built}],
+        "by_letter": dict(sorted(by_letter.items())),
     }
 
 
 # ---- filing -----------------------------------------------------------------------------
 def manifest_rows(data: Path, listed: set[str]) -> list[tuple[str, Path]]:
     """``("exhibit", path)`` for each exhibit an index lists, in letter order.
-    A listed letter with no built file is ``index_unpaired`` (the index would
-    claim an exhibit that is not there); a built exhibit no response produces
-    from is not listed and not filed. The letters filed are recorded."""
+    A listed letter with no built file is ``index_unpaired``, a failure: the
+    responses are already rendered with that Index, and an Index must never
+    claim exhibits that are not filed (re-read 2026-12-02). The stage holds on
+    any page still needing a read before it builds, so ``exhibits.buildable``
+    and the exhibits an index may list are the same set; this guards a file
+    gone from disk between build and filing. A built exhibit no response
+    produces from is not listed and not filed. The letters filed are recorded."""
     data = Path(data)
     rec = X._read(data / X.BUILT)
     if not isinstance(rec, dict) or rec.get("hold") or not rec.get("built"):
@@ -362,9 +481,12 @@ def notes(data: Path, variant: str | None) -> list[str]:
     out = []
     for s in rec["summary"]:
         kept = "; ".join(f"{name.get(d['id'], d['id'])}, pages {d['kept']}" for d in s["documents"] if d["kept"])
-        left = ", ".join(f"{n} {c.replace('_', ' ')}" for c, n in sorted(s["left_out"].items()))
+        left = ", ".join(f"{n} {LEFT_WORDS.get(c, c.replace('_', ' '))}" for c, n in sorted(s["left_out"].items()))
+        review = ", ".join(
+            f"{n} {REVIEW_WORDS.get(c, c.replace('_', ' '))}" for c, n in (s.get("review_by") or {}).items()
+        )
         out.append(f"Exhibit {s['letter']}: {kept or 'no page kept'}" + (f"; pages left out: {left}" if left else "")
-                   + (f"; {s['review']} pages kept for your review" if s.get("review") else ""))  # fmt: skip
+                   + (f"; kept for your review: {review}" if review else ""))  # fmt: skip
     return out
 
 
@@ -378,6 +500,11 @@ def reply(data: Path) -> dict[str, Any] | None:
     d = dict(rec["delivery"])
     d["exhibits"] = [e for e in d.get("exhibits") or [] if e["letter"] in filed]
     d["other"] = [o for o in d.get("other") or [] if o["whole"] or o["letter"] in filed]
+    per = {k: v for k, v in (d.pop("by_letter", None) or {}).items() if k in filed}
+    left: Counter[str] = Counter()
+    for v in per.values():
+        left.update(v["left_out"])
+    d["left_out"], d["review"] = dict(sorted(left.items())), sum(int(v["review"]) for v in per.values())
     return d
 
 

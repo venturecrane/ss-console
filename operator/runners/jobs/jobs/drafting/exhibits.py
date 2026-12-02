@@ -21,12 +21,12 @@ Steps, each a public function so the replay and the tests drive the real ones:
 1. :func:`read_pages`: one row per page with ``whose`` and ``kind``.
    Usable text is ``matter/readable``'s tests (``vision_pages``,
    ``garbled``, ``junk_page``, ``litigation_garbled``); another person's date of birth is
-   ``medchron/gates/foreign_identity.findings``; a second copy is a repeated
-   file or a run of ``exhibit_pages_rules.DUPLICATE_RUN`` identical pages,
-   never repeated words.
-2. :func:`decide`: ``decision`` per row by one fixed map, the firm's ``never``
-   rows applied to each page's heading, and the page map ``exhibit_plan.load``
-   reads (a document with no page kept leaves its exhibit and the Index).
+   ``medchron/gates/foreign_identity.findings``; a second copy is a whole
+   repeated file, never repeated pages or words; a Word file is converted
+   (``exhibit_word``) and read like any PDF.
+2. :func:`decide`: ``decision`` per row by one fixed map, and the page map
+   ``exhibit_plan.load`` reads (a document with no page kept leaves its
+   exhibit and the Index).
 3. :func:`build`: the PDFs, by deleting the left-out pages from a copy of
    each source (``stages/strip``: per-page inserts once reached 38 GB).
 4. :func:`check`: the built exhibits against the Index; a miss is ``exhibit_hold``.
@@ -39,8 +39,16 @@ Whose page, in order (a name variant or a missing surname alone never excludes):
   and no conflicting patient name; or a record number first seen on such a
   page; or the same heading line as a client page of the same document, when
   no other person's page carries it;
-* ``unconfirmed``: anything else. An unconfirmed record page is kept and named
-  for the attorney, never left out.
+* ``unconfirmed``: anything else, and a page with another date of birth that
+  names the client. An unconfirmed record page is looked at (``exhibit_stage``)
+  or kept and named for the attorney, never left out.
+
+KEEP BY DEFAULT (comparison with the hand-corrected sets, 2026-12-02): code
+leaves a page out only by one of the narrow rules in ``exhibit_pages_rules``
+(:data:`LEAVE_OUT`), each measured against the hand with 0 to 2 exceptions;
+correspondence, firm paper and request letters are kept and named for review
+(:data:`REVIEW`). A page a reading leaves out is named, and counts toward the
+stage's hold (review 2026-12-02).
 
 Run on a saved job's data directory (the workspace's comparison with a
 hand-corrected set; writes only under ``--work``)::
@@ -56,21 +64,31 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from . import exhibit_pages_rules as P, exhibit_plan as xp
+from . import exhibit_firm_pages as FP, exhibit_pages_rules as P, exhibit_plan as xp
 
 PAGE_MAP = xp.PAGE_MAP
 BUILT = "exhibits-built.json"
 OUT_DIR = "exhibits"
 HOLD = "exhibit_hold"
 KEPT = frozenset({"keep", "keep_named"})
-#: Kinds left out without a word to the attorney beyond a count.
-PAPERWORK = frozenset({"cover", "request_letter", "authorization", "vendor_index", "blank", "duplicate", "firm_paper"})
-#: Left out and named for the attorney: not the client's records, but a
-#: document he may want to know was in the folder (the kind reader's kinds).
-LEFT_NAMED = frozenset({"correspondence", "recorded_statement", "invoice", "settlement_statement"})
-#: Kept and named for review, whoever the page is confirmed for: a lien notice
-#: (the plan's recommended default) and a page the kind reader could not name.
-REVIEW = frozenset({"lien", "unknown"})
+#: Kinds code leaves out by its narrow rules (``exhibit_pages_rules``), counted
+#: for the attorney by kind; never counted toward the stage's hold (``certain``).
+#: A bill or invoice billed to the firm is NOT here: a lien provider bills the
+#: firm for the client's own treatment (re-read 2026-12-02). Only a records
+#: vendor's invoice, named by the firm's page rules (``exhibit_firm_pages``),
+#: is ``vendor_invoice``.
+LEAVE_OUT = frozenset({"cover", "authorization", "vendor_index", "blank", "duplicate", "vendor_invoice",
+                       "recorded_statement"})  # fmt: skip
+#: The one kind a picture reading may leave out (named, counted toward the
+#: hold): a blank page (a duplex scan's back pages, review 2026-12-02). A read
+#: page's transcribed text goes through the same narrow text rules as a typed
+#: page; the reader's other kinds are wider than those rules (its
+#: "authorization" is any signed release), so they name a kept page for review.
+READ_LEAVE_OUT = frozenset({"blank"})
+#: Kept and named for review, whoever the page is confirmed for: text alone
+#: cannot tell these from 55 pages the hand kept (comparison, 2026-12-02).
+REVIEW = frozenset({"lien", "unknown", "correspondence", "firm_paper", "request_letter", "settlement_statement",
+                    "invoice", "question_answer"})  # fmt: skip
 IMAGES = frozenset({".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".gif", ".webp"})
 
 
@@ -85,12 +103,23 @@ def _source(data: Path, row: dict[str, Any]) -> Path | None:
     return None
 
 
+def _file(data: Path, row: dict[str, Any]) -> Path | None:
+    """The file whose pages go in the exhibit: the pulled file, or a Word
+    file's converted PDF (``exhibit_word``), which is None when it cannot be made."""
+    from . import exhibit_word
+
+    path = _source(data, row)
+    if path is not None and path.suffix.lower() in exhibit_word.WORD:
+        return exhibit_word.as_pdf(data, str(row.get("id")), path)
+    return path
+
+
 def sources(data: Path) -> dict[str, Path]:
     """File id -> its pulled file, for every file placed in an exhibit that has one."""
     corpus = {str(r.get("id")): r for r in json.loads((Path(data) / "corpus.json").read_text(encoding="utf-8"))}
     out = {}
     for _letter, f in _placed(data):
-        p = _source(data, corpus.get(str(f["id"])) or {})
+        p = _file(data, corpus.get(str(f["id"])) or {})
         if p is not None:
             out[str(f["id"])] = p
     return out
@@ -104,9 +133,9 @@ def _layers(path: Path) -> list[dict[str, Any]] | None:
     from ..matter.readable import garbled, junk_page, litigation_garbled, vision_pages
 
     try:
+        prints = pdf.page_prints(path)  # first: a file that is not a PDF stops here (pdf.NotPdf), held by name
         pages = pdf.record_layers(path)
         pictured = set(vision_pages(path, [(p["page"], p["text"]) for p in pages]))
-        prints = pdf.page_prints(path)
     except Exception:  # noqa: BLE001 - a PDF that does not open is read by a person or a picture read
         return None
     finally:
@@ -131,11 +160,45 @@ Texts = dict[tuple[str, int], str]
 
 
 def _read_in(pages: list[dict[str, Any]], fid: str, texts: Texts) -> None:
-    """A page with no usable text layer takes its picture read's text, when there is one."""
+    """A page with no usable text layer takes its picture read's text, when
+    there is one. A read that came back empty or garbled is not a failure and
+    not a blank: the page stays a record no one is confirmed for, and the kind
+    reader and the whose-page look see its picture (WHY, review 2026-12-02: an
+    empty read of a blank scan held every exhibit after every read was paid)."""
+    from ..matter.readable import garbled
+
     for p in pages:
         got = texts.get((fid, int(p["page"])))
-        if got is not None and not p["usable"] and not p["blank"]:
+        if got is None or p["usable"] or p["blank"]:
+            continue
+        if got.strip() and not garbled(got):
             p.update(text=got, usable=True, read=True)
+        else:
+            p.update(read=True, unread=True)
+
+
+def _opens(path: Path) -> bool:
+    import pymupdf
+
+    try:
+        with pymupdf.open(str(path)) as doc:
+            return len(doc) > 0
+    except Exception:  # noqa: BLE001 - a file that does not open is a hold before spend, never a crash
+        return False
+
+
+def cannot_read(rows: list[dict[str, Any]]) -> str | None:
+    """Why the exhibits cannot be read at all, before anything is paid: a
+    placed file that was not pulled, or a PDF or picture that does not open.
+    WHY (review 2026-12-02): such a file was priced, the other pages were paid
+    for, and then the job failed or held."""
+    missing = sorted({str(r.get("name") or r["id"]) for r in rows if r.get("missing")})
+    broken = sorted({str(r.get("name") or r["id"]) for r in rows if r.get("unopenable")})
+    if missing:
+        return f"{len(missing)} document(s) placed in an exhibit were not pulled: {', '.join(missing)}"
+    if broken:
+        return f"{len(broken)} document(s) placed in an exhibit do not open as a PDF or picture: {', '.join(broken)}"
+    return None
 
 
 def read_pages(
@@ -146,7 +209,7 @@ def read_pages(
     page is then read by code as a text page is (``read`` True on its row)."""
     texts = texts or {}
     corpus = {str(r.get("id")): r for r in json.loads((Path(data) / "corpus.json").read_text(encoding="utf-8"))}
-    firm, who = P.firm_name(firm_data), P.client(facts)
+    firm, who, firm_rules = P.firm_name(firm_data), P.client(facts), FP.rules(firm_data)
     rows: list[dict[str, Any]] = []
     sig: dict[int, dict[str, Any]] = {}
     said: dict[int, str] = {}
@@ -154,25 +217,30 @@ def read_pages(
     for letter, f in _placed(data):
         c = corpus.get(str(f["id"])) or {}
         base = {"id": str(f["id"]), "letter": letter, "sha256": str(c.get("sha256") or "")}
-        path = _source(data, c)
-        ext = (path.suffix if path else str(c.get("ext") or Path(str(f.get("name") or "")).suffix)).lower()
+        pulled, path = _source(data, c), _file(data, c)
+        have = path or pulled  # an unconverted Word file: its own name, so it is named and left out
+        ext = (have.suffix if have else str(c.get("ext") or Path(str(f.get("name") or "")).suffix)).lower()
         pages = _layers(path) if path is not None and ext == ".pdf" else None
-        if pages is None and ext in IMAGES and path is not None and (base["id"], 1) in texts:
+        if pages is None and ext in IMAGES and path is not None and _opens(path):
             pages = [{"page": 1, "text": "", "usable": False, "blank": False, "print": None}]
         if pages is not None:
             _read_in(pages, base["id"], texts)
         if pages is None:
-            # An image, a PDF that would not open, a missing file, or a Word file: one row.
+            # A PDF or picture that would not open, a missing file, or a Word file: one row.
             word = ext not in IMAGES and ext != ".pdf"
             rows.append({**base, "page": 1, "whose": "unconfirmed", "kind": "record", "needs_read": not word,
-                         "unbuildable": word, "ids": {}})  # fmt: skip
+                         "unbuildable": word, "ids": {}, "missing": path is None and not word,
+                         "unopenable": path is not None and not word, "name": str(f.get("name") or "")})  # fmt: skip
             continue
         doc = P.surnames_named("\n".join(p["text"] for p in pages), who)
         for p in pages:
             t = p["text"]
-            row = {**base, "page": p["page"], "whose": "unconfirmed", "needs_read": not p["usable"] and not p["blank"],
+            row = {**base, "page": p["page"], "whose": "unconfirmed", "names_client": bool(doc),
+                   "needs_read": not p["usable"] and not p["blank"] and not p.get("unread"),
                    "ids": {k: len(r.findall(t)) for k, r in P.IDS.items() if r.search(t)} if p["usable"] else {}}  # fmt: skip
-            row["kind"] = "blank" if p["blank"] else P.kind_of(t, firm) if p["usable"] else "record"
+            row["kind"] = "blank" if p["blank"] else P.kind_of(t, firm, firm_rules) if p["usable"] else "record"
+            if p["usable"] and not p["blank"] and FP.class_of(t, firm_rules):
+                row["by_firm_rule"] = True
             if p.get("read"):
                 row["read"] = True
             rows.append(row)
@@ -181,6 +249,7 @@ def read_pages(
             if p["usable"]:
                 sig[len(rows) - 1] = P.signals(t, doc, who)
                 said[len(rows) - 1] = t
+        _transcript(rows[len(rows) - len(pages) :], pages)
     P.whose(rows, sig)
     _duplicates(rows, prints)
     for i, t in said.items():
@@ -188,9 +257,29 @@ def read_pages(
     return rows
 
 
+def _transcript(rows: list[dict[str, Any]], pages: list[dict[str, Any]]) -> None:
+    """A document whose question-and-answer pages are MOST of its pages (two
+    at least) is a recorded statement, every page of it (its title
+    page has none), with no paid read. In any other document those pages are
+    kept and named (``question_answer``). WHY (re-read 2026-12-02): two pages
+    of a nurse's "Q: / A:" intake inside a 400-page chart took the whole
+    chart out unread and unnamed."""
+    # Every page of the document is the denominator, scans included: a chart
+    # of 397 scans and 3 typed pages (2 of them Q/A) is not a statement, and
+    # calling it one would clear the scans' reads (re-read 2026-12-02).
+    qa = [p["usable"] and P.transcript(p["text"]) for p in pages]
+    if sum(qa) >= 2 and 2 * sum(qa) > len(pages):
+        for r in rows:
+            r["kind"], r["needs_read"] = "recorded_statement", False
+        return
+    for r, is_qa in zip(rows, qa):
+        if is_qa and r["kind"] == "record":
+            r["kind"] = "question_answer"
+
+
 def _duplicates(rows: list[dict[str, Any]], prints: dict[int, str]) -> None:
-    """A second copy (``exhibit_pages_rules.duplicates``: a repeated file or a
-    run of ``DUPLICATE_RUN`` identical pages, never repeated text) is left out;
+    """A second copy (``exhibit_pages_rules.duplicates``: a whole repeated
+    file, never repeated pages or text) is left out;
     it needs no paid read, since its first copy is the one that counts. Blank
     and the firm's own paper keep their kind."""
     for i in P.duplicates(rows, prints):
@@ -200,16 +289,40 @@ def _duplicates(rows: list[dict[str, Any]], prints: dict[int, str]) -> None:
 
 # ---- deciding -------------------------------------------------------------------------------
 def decision_of(row: dict[str, Any]) -> str:
-    """The fixed map from (needs a read, whose, kind) to a decision."""
+    """The fixed map from (needs a read, whose, kind) to a decision: keep by
+    default. Left out: another person's page, a narrow rule's kind
+    (:data:`LEAVE_OUT`), or a reading's kind in :data:`READ_LEAVE_OUT` (named,
+    never silently). Kept: the client's record; every other page is kept and
+    named for review (:data:`REVIEW` and unconfirmed pages)."""
     if row.get("unbuildable"):
         return "leave_out_named"
     if row.get("needs_read"):
         return "needs_read"
-    if row["whose"] == "other" or row["kind"] in LEFT_NAMED:
+    if row["whose"] == "other":
         return "leave_out_named"
-    if row["kind"] in PAPERWORK:
+    if row.get("by_model"):
+        return "leave_out_named" if row["kind"] in READ_LEAVE_OUT else "keep_named"
+    if row["kind"] in LEAVE_OUT:
         return "leave_out"
     return "keep" if row["whose"] == "client" and row["kind"] not in REVIEW else "keep_named"
+
+
+def certain(row: dict[str, Any]) -> bool:
+    """Left out by one of code's narrow rules (:data:`LEAVE_OUT`), and a page a
+    reading calls blank (a duplex scan's back pages are half the file: review
+    2026-12-02). Every other left-out page counts toward ``exhibit_stage``'s
+    hold, including a page the FIRM's page rules left out (``by_firm_rule``):
+    a firm rule that matches too widely (a vendor's name printed on every page
+    it delivers) stops the set for SMD, never empties a client document
+    silently (re-read 2026-12-02)."""
+    if row["whose"] == "other" or row.get("by_firm_rule"):
+        return False
+    return row["kind"] in {"blank", "duplicate"} or (row["kind"] in LEAVE_OUT and not row.get("by_model"))
+
+
+def review_class(row: dict[str, Any]) -> str:
+    """Why a page is kept and named for review, as the attorney notes name it."""
+    return str(row["kind"]) if row["kind"] in REVIEW or row.get("by_model") else "unconfirmed"
 
 
 def class_of(row: dict[str, Any]) -> str:
@@ -218,18 +331,17 @@ def class_of(row: dict[str, Any]) -> str:
 
 
 def decide(data: Path, rows: list[dict[str, Any]], firm_data: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """Every row with its ``decision``; writes the page map ``exhibit_plan.load`` reads."""
-    t = xp.table(firm_data)
-    never = [(n.reason, n.names) for n in (t.never if t else ()) if n.names]
-    out: list[dict[str, Any]] = []
-    for r in rows:
-        r = {k: v for k, v in r.items() if k != "heading"} | {"_h": r.get("heading") or ""}
-        if r["kind"] == "record" and not r.get("needs_read"):
-            hit = next((why for why, pats in never if any(p.search(r["_h"]) for p in pats)), None)
-            if hit is not None:
-                r["kind"], r["never"] = "correspondence", hit
+    """Every row with its ``decision``; writes the page map ``exhibit_plan.load`` reads.
+
+    The firm's ``never`` rows are file-name patterns and apply to whole files
+    at placement (``exhibit_plan``), never to a page's heading: WHY (review
+    2026-12-02) a rule naming an insurer took out every page of a client's
+    record whose header read "Primary Insurance: <insurer>". ``firm_data`` is
+    kept for the callers' signature."""
+    del firm_data
+    out = [{k: v for k, v in r.items() if k != "heading"} for r in rows]
+    for r in out:
         r["decision"] = decision_of(r)
-        out.append({k: v for k, v in r.items() if k != "_h"})
     return write_map(data, out)
 
 
@@ -302,7 +414,7 @@ def build(data: Path, outdir: Path) -> list[dict[str, Any]]:
         try:
             for f in e["files"]:
                 fid = str(f["id"])
-                kept, path = sorted(pm["files"].get(fid, {}).get("kept") or []), _source(data, corpus.get(fid) or {})
+                kept, path = sorted(pm["files"].get(fid, {}).get("kept") or []), _file(data, corpus.get(fid) or {})
                 if path is None or not kept:
                     raise FileNotFoundError(f"Exhibit {e['letter']}: document {fid} has no source file or no page")
                 src = _trimmed(path, kept)
@@ -391,6 +503,7 @@ def summary(data: Path, rows: list[dict[str, Any]], built: list[dict[str, Any]])
             "left_out": dict(Counter(class_of(r) for r in mine if r["decision"] not in KEPT | {"needs_read"})),
             "named": sum(r["decision"] in {"keep_named", "leave_out_named"} for r in mine),
             "review": sum(r["decision"] == "keep_named" for r in mine),
+            "review_by": dict(sorted(Counter(review_class(r) for r in mine if r["decision"] == "keep_named").items())),
             "needs_read": sum(r["decision"] == "needs_read" for r in mine),
             "id_pages": sum(bool(r.get("ids")) for r in mine if r["decision"] in KEPT),
         })  # fmt: skip

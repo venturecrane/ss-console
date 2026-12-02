@@ -10,18 +10,57 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from . import exhibit_firm_pages as FP
+
 # ---- what kind of page (code half) ----------------------------------------------------------
-_COVER = re.compile(r"(?i)\b(?:fax|facsimile)\s+(?:cover|transmittal)\b|\bcover\s+sheet\b|\btransmittal\s+sheet\b")
-_AUTH = re.compile(
-    r"(?i)\bauthori[sz]ation\b[^\n]{0,40}\b(?:release|disclos|use\s+and\s+disclosure)"
-    r"|\bHIPAA\b[^\n]{0,60}\bauthori[sz]ation"
+# KEEP BY DEFAULT. Each leave-out rule below is narrow and comes from the
+# class-by-class comparison of this code with the hand-corrected exhibit sets
+# of six matters (2026-12-02, 11,191 pages): the hand kept 92% of all pages
+# and 298 of 439 documents whole, and removed a few recurring kinds that a
+# narrow text rule decides with 0 to 2 exceptions each. Kinds that need
+# judgment (correspondence, firm letterhead, request letters, firm-internal
+# paper: the same text sits on 55 pages the hand kept) are kept and named
+# for review, never left out by code.
+#: How many lines from the top a title or envelope line is looked for in.
+TOP_LINES = 6
+#: A fax transmittal: its title is a whole line near the top. WHY: the old
+#: rule matched a transmittal word anywhere in the first 600 characters and
+#: took out 3 letter pages the hand kept (a letter that mentions a fax).
+_FAX_TITLE = re.compile(
+    r"(?i)^\W*(?:fax|facsimile)(?:\s+(?:cover|transmittal))?(?:\s+sheet)?\W*$|^\W*(?:cover|transmittal)\s+sheet\W*$"
 )
-_REQUEST = re.compile(
-    r"(?i)\brequest(?:ing)?\s+(?:for\s+)?(?:copies\s+of\s+)?(?:the\s+|your\s+)?(?:complete\s+)?"
-    r"(?:medical\s+)?(?:records|billing|bills)\b|\bcustodian\s+of\s+records\b|\bplease\s+(?:provide|forward|send)\b"
-)
+#: A records vendor's own paper (its order sheet, its word-index sentence) is
+#: left out by the FIRM's page rules (``exhibit_firm_pages``): the vendor's
+#: words are the firm's to name, so this repo carries none of them.
+#: An e-signature envelope line at the top of the page (7 authorization pages,
+#: 0 kept by the hand), and the exact form title (3 pages, 1 kept by the hand).
+#: WHY narrow: a wide "authorization" or "HIPAA" match hit 25 hand-kept pages.
+_ESIGN = re.compile(r"(?i)^\W*docusign\s+envelope\s+id\s*:\s*[0-9a-f]{8}-")
+_AUTH_TITLE = re.compile(r"(?i)\bauthori[sz]ation\s+for\s+(?:the\s+)?use\s+(?:and|or|and/or)\s+disclosure\b")
+#: A page that says it is intentionally blank (5 pages, 0 kept by the hand).
+_BLANK = re.compile(r"(?i)\bintentionally\s+(?:left\s+)?blank\b")
+#: A page saying so with more words than this is a record page ending "the
+#: rest of this page intentionally left blank", and stays. (A guard of ours,
+#: not measured: the five pages measured were near-empty.)
+BLANK_WORDS = 60
+#: An invoice billed to the firm (5 vendor pages, 0 kept by the hand): kept
+#: and named for review, never left out by code, because a lien provider's
+#: bill for the client's treatment is billed to the firm too (re-read
+#: 2026-12-02). A records vendor's invoice leaves by the firm's page rules.
+_BILL_TO = re.compile(r"(?i)\bbill(?:ed)?\s+to\b")
+_INVOICE = re.compile(r"(?i)\binvoice\b")
+#: A word index whose own heading says so. A vendor's index sentence and
+#: code-list titles are the firm's page rules (``exhibit_firm_pages``).
+#: WHY not the number-pair layout: it matched none of the 71 index pages.
 _INDEX_HEAD = re.compile(r"(?im)^\s*(?:word\s+index|concordance)\b")
-_INDEX_LINE = re.compile(r"\d+:\d+")
+#: A question-and-answer line of a transcript. Two pages of a document with
+#: such lines make the whole document a recorded statement (15 pages, 0 kept
+#: by the hand; its title page has none, so the rule is on the document).
+_Q = re.compile(r"(?m)^\s*Q[.:]\s")
+_A = re.compile(r"(?m)^\s*A[.:]\s")
+TRANSCRIPT_LINES = 2
+#: A letter's own words, for naming a kept page for review (never a leave-out).
+_LETTER = re.compile(r"(?im)^\s*(?:dear\b|sincerely\b|very truly yours\b|yours truly\b)")
 _FIRM_SUFFIX = re.compile(r"(?i)[,\s]+(?:llp|llc|l\.l\.p\.|p\.c\.|pc|apc|a professional (?:law )?corporation)\.?$")
 
 # ---- identifiers --------------------------------------------------------------------------
@@ -63,24 +102,50 @@ def _head_line(text: str) -> str:
     return first if len(first) >= 12 and len(re.findall(r"[a-z]{2,}", first)) >= 2 else ""
 
 
-def kind_of(text: str, firm: str) -> str:
-    """A text page's kind by structure; ``record`` when no rule matches."""
-    head = text[:600]
-    if _COVER.search(head):
+def _firm_named(text: str, firm: str) -> bool:
+    return bool(firm) and firm in _norm(text).replace("&", "and").casefold()
+
+
+def _top(text: str) -> list[str]:
+    return [x.strip() for x in text.splitlines() if x.strip()][:TOP_LINES]
+
+
+def kind_of(text: str, firm: str, firm_rules: tuple[FP.PageRule, ...] = ()) -> str:
+    """A text page's kind; ``record`` when no rule matches. The firm's own
+    page rules come first (``exhibit_firm_pages``); then the leave-out kinds
+    (``cover``, ``authorization``, ``blank``, ``vendor_index``) are each one
+    narrow rule above; ``invoice``, ``firm_paper`` and ``correspondence`` are
+    kept and named for review (``exhibits.REVIEW``)."""
+    named = FP.class_of(text, firm_rules)
+    if named:
+        return named
+    top = _top(text)
+    letter = bool(_LETTER.search(text))
+    if any(_FAX_TITLE.match(x) for x in top) and not letter:
         return "cover"
-    if _AUTH.search(heading(text)):
+    if any(_ESIGN.match(x) for x in top[:3]) or _AUTH_TITLE.search(" ".join(top)):
         return "authorization"
-    if firm and firm in _norm(text).replace("&", "and").casefold() and _REQUEST.search(text):
-        return "request_letter"
-    lines = [x for x in text.splitlines() if x.strip()]
-    if _INDEX_HEAD.search(head) or (
-        len(lines) >= 8 and sum(len(_INDEX_LINE.findall(x)) >= 2 for x in lines) >= 0.5 * len(lines)
-    ):
+    if _BLANK.search(text) and len(text.split()) <= BLANK_WORDS:
+        return "blank"
+    if _INVOICE.search(text) and _billed_to_firm(text, firm):
+        return "invoice"
+    if _INDEX_HEAD.search("\n".join(top)):
         return "vendor_index"
-    return "record"
+    if _firm_named(text, firm):
+        return "firm_paper"
+    return "correspondence" if letter else "record"
 
 
-# ---- whose page (code half) -----------------------------------------------------------------
+def _billed_to_firm(text: str, firm: str) -> bool:
+    m = _BILL_TO.search(text)
+    return bool(m) and _firm_named(text[m.end() : m.end() + 200], firm)
+
+
+def transcript(text: str) -> bool:
+    """A page with question-and-answer lines (``recorded_statement``, by document)."""
+    return len(_Q.findall(text)) >= TRANSCRIPT_LINES and len(_A.findall(text)) >= TRANSCRIPT_LINES
+
+
 def client(facts: dict[str, Any]) -> tuple[set[str], set[str], str | None]:
     """(surnames, first names, date of birth as MM/DD/YYYY) of the client."""
     names = [str(n) for n in [facts.get("client_name"), *(facts.get("client_names") or [])] if n]
@@ -128,6 +193,7 @@ def signals(text: str, doc: str, who: tuple[set[str], set[str], str | None]) -> 
         "other_dob": any(f.startswith("a date of birth") for f in found),
         "client_dob": bool(dob) and dob in _dobs(text) and named,
         "conflict": any(f.startswith("a patient name") for f in found),
+        "named": named,
         "mrns": {re.sub(r"[^A-Z0-9]", "", m.upper()) for m in _MRN.findall(text)},
         "head": _head_line(text),
     }
@@ -135,9 +201,18 @@ def signals(text: str, doc: str, who: tuple[set[str], set[str], str | None]) -> 
 
 def whose(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]]) -> None:
     """Fill ``whose`` on every text row: dates of birth, then record numbers
-    learned from those pages, then a heading shared with a client page."""
+    learned from those pages, then a heading shared with a client page.
+
+    A page with another date of birth is another person's only when it does
+    not name the client; one that names the client is ``unconfirmed`` and
+    looked at (WHY, review 2026-12-02: one mistyped date of birth on a client
+    page made it another person's, and its record number then carried every
+    page of the client's document with it)."""
     for i, s in sig.items():
-        rows[i]["whose"] = "other" if s["other_dob"] else "client" if s["client_dob"] and not s["conflict"] else None
+        rows[i]["whose"] = (
+            ("unconfirmed" if s["named"] else "other") if s["other_dob"]
+            else "client" if s["client_dob"] and not s["conflict"] else None
+        )  # fmt: skip
     mine = {m for i, s in sig.items() if rows[i]["whose"] == "client" for m in s["mrns"]}
     theirs = {m for i, s in sig.items() if rows[i]["whose"] == "other" for m in s["mrns"]}
     mine, theirs = mine - theirs, theirs - mine  # a number on both kinds of page proves nothing
@@ -153,33 +228,30 @@ def whose(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]]) -> None:
             continue
         shared = s["head"] and (rows[i]["id"], s["head"]) in client_heads and s["head"] not in other_heads
         rows[i]["whose"] = "client" if shared and not s["conflict"] else "unconfirmed"
+    # A page naming another person inside a document the client's pages
+    # dominate is the look's to decide, never code's (4 such pages kept by the
+    # hand: a record may name someone else and still be the client's).
+    per: dict[str, list[int]] = {}
+    for i in sig:
+        per.setdefault(str(rows[i]["id"]), []).append(i)
+    for idx in per.values():
+        mine_n = sum(rows[i]["whose"] == "client" for i in idx)
+        if 2 * mine_n > len(idx):
+            for i in idx:
+                if rows[i]["whose"] == "other":
+                    rows[i]["whose"] = "unconfirmed"
 
 
 # ---- a second copy of a document --------------------------------------------------------------
-#: Consecutive pages that must repeat an earlier run of the same exhibit, page
-#: for page and in order, with identical content (the page's drawing
-#: instructions and the bytes of every picture it draws), to be a second copy
-#: of that run. WHY (2026-12-01): the first rule called any page whose TEXT
-#: repeated an earlier page a duplicate, and a $0 replay on six matters found
-#: it dropping 316 pages the hand-built key kept: medical records repeat a
-#: form's text across visits (templated pages, header-only pages, signature
-#: pages), so the same words are not the same page. The key's own duplicate is
-#: a second scan of the same document: a whole file, or a long run, repeated.
-#: Five because a repeated page or a short repeated form packet (two to four
-#: static pages given at each visit) is the client's record and stays; a run
-#: of five or more identical pages in the same order is a reprint or a rescan.
-DUPLICATE_RUN = 5
-
-
 def duplicates(rows: list[dict[str, Any]], prints: dict[int, str]) -> set[int]:
     """Rows that are a second copy, per exhibit, in Index order: every page of
-    a file whose bytes (``sha256``) or whose page contents, all of them, in
-    order, repeat an earlier file's; and every page of a run of
-    :data:`DUPLICATE_RUN` or more consecutive pages of one file that repeats an
-    earlier run page for page. ``prints``: row index -> the page's content
-    fingerprint; a row without one (a Word file) never matches by content and
-    breaks a run. Text is never compared: a page whose words repeat an earlier
-    page's is kept. One pass with dictionaries: linear in the pages."""
+    a file whose bytes (``sha256``) or whose page-image fingerprints, all of
+    them, in order, equal an earlier whole file's. ``prints``: row index -> the
+    page's content fingerprint; a row without one (a Word file) never matches.
+    WHY (2026-12-02): repeated pages are the client's record. A run of five
+    identical pages took out 10 pages the hand kept, and 316 pages whose text
+    repeats an earlier page were kept by the hand; only a whole repeated
+    document was a second copy."""
     out: set[int] = set()
     files: dict[tuple[str, str], list[int]] = {}
     for i, r in enumerate(rows):
@@ -189,53 +261,10 @@ def duplicates(rows: list[dict[str, Any]], prints: dict[int, str]) -> set[int]:
     for (letter, _fid), idx in files.items():
         sha = str(rows[idx[0]].get("sha256") or "")
         seq = tuple(prints.get(i, "") for i in idx)
-        whole = (sha and (letter, sha) in seen_sha) or (all(seq) and (letter, seq) in seen_seq)
-        if whole:
+        if (sha and (letter, sha) in seen_sha) or (all(seq) and (letter, seq) in seen_seq):
             out.update(idx)
         if sha:
             seen_sha.add((letter, sha))
         if all(seq):
             seen_seq.add((letter, seq))
-    out |= _runs(rows, prints)
-    return out
-
-
-def _runs(rows: list[dict[str, Any]], prints: dict[int, str]) -> set[int]:
-    """Runs of :data:`DUPLICATE_RUN` or more pages repeating an earlier run.
-
-    For each page, the earlier page it repeats is the one after the page the
-    previous page repeated, when that one has the same print and lies in the
-    same file (the run goes on); else the first page with that print (a run
-    may start). A run never continues across files, on either side."""
-    out: set[int] = set()
-    first: dict[tuple[str, str], int] = {}
-    match: dict[int, int] = {}
-    length: dict[int, int] = {}
-
-    def same_file(a: int, b: int) -> bool:
-        return rows[a]["id"] == rows[b]["id"] and rows[a]["letter"] == rows[b]["letter"]
-
-    def close(end: int) -> None:
-        n = length.get(end, 0)
-        if n >= DUPLICATE_RUN:
-            out.update(range(end - n + 1, end + 1))
-
-    for i in range(len(rows)):
-        fp = prints.get(i)
-        q = match.get(i - 1) if i and same_file(i - 1, i) else None  # the page the previous page repeats
-        if fp is None:
-            if i:
-                close(i - 1)
-            continue
-        key = (str(rows[i]["letter"]), fp)
-        if q is not None and q + 1 < i and same_file(q + 1, q) and prints.get(q + 1) == fp:
-            match[i], length[i] = q + 1, length[i - 1] + 1
-        else:
-            if i:
-                close(i - 1)
-            if key in first:
-                match[i], length[i] = first[key], 1
-        first.setdefault(key, i)
-    if rows:
-        close(len(rows) - 1)
     return out
