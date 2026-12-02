@@ -1,5 +1,5 @@
 {
-  "_why": "Dotted paths (list indexes as numbers) that may differ from contracts/seat-config-callers.json (every seat-config reader, socket client and slug read, run), keyed seat-config-callers. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes how a site reads the seat's config on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. Rules that bind (2026-11-20): shared/readback_send.py is a new broker-socket client (the relay's send binds the read-back it carried, establish_readback_sent), so the broker-socket concept gains a file and a row and every later row's index moves. The broker's signature-block seed command (workspace_broker/sender_block.py main) is a second broker-tree socket client. Hand delivery --notify (2026-11-24): the connector's customer.yaml timezone read moved out of layout_tools._seat_today into layout_tools.authored_timezone (which _seat_today calls), so the jobs runner's hand_notify.seat_tz reuses the one reader; the row's symbol and its per-input return (the zone string, \"\" on every malformed or unreadable input, where it was the date those inputs fell back to) change, the fail-open handling does not.",
+  "_why": "Dotted paths (list indexes as numbers) that may differ from contracts/seat-config-callers.json (every seat-config reader, socket client and slug read, run), keyed seat-config-callers. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. A PR that changes how a site reads the seat's config on purpose names each path it changes here; the edit is reviewed with the PR, and the integrity job (bin/goldens/golden-integrity.py) holds the committed goldens to the merge-base tree's behaviour everywhere else, fails on an entry that explains no difference or that the merge-base already carried, and on the push to main fails until a merged change's entries are cleared. Rules that bind (2026-11-20): shared/readback_send.py is a new broker-socket client (the relay's send binds the read-back it carried, establish_readback_sent), so the broker-socket concept gains a file and a row and every later row's index moves. The broker's signature-block seed command (workspace_broker/sender_block.py main) is a second broker-tree socket client. Hand delivery --notify (2026-11-24): the connector's customer.yaml timezone read moved out of layout_tools._seat_today into layout_tools.authored_timezone (which _seat_today calls), so the jobs runner's hand_notify.seat_tz reuses the one reader; the row's symbol and its per-input return (the zone string, \"\" on every malformed or unreadable input, where it was the date those inputs fell back to) change, the fail-open handling does not. A release pauses a running job (2026-12-02): the jobs daemon gains the release-drain state (release_drains, the lanes a release asked to pause), so the NoteLane that note_by_smd._lane returns carries it and the row's per-input return digest changes; how it reads the slug does not.",
   "seat-config-callers": [
     "concepts.customer-yaml.fail_open.7.symbol",
     "concepts.customer-yaml.rows.24.behaviour.block-malformed",
@@ -21,6 +21,12 @@
     "concepts.customer-yaml.rows.24.behaviour.real-d91ae216e0",
     "concepts.customer-yaml.rows.24.behaviour.unreadable",
     "concepts.customer-yaml.rows.24.behaviour.yaml-syntax-error",
-    "concepts.customer-yaml.rows.24.symbol"
+    "concepts.customer-yaml.rows.24.symbol",
+    "concepts.slug.rows.26.behaviour.both",
+    "concepts.slug.rows.26.behaviour.empty",
+    "concepts.slug.rows.26.behaviour.padded",
+    "concepts.slug.rows.26.behaviour.unset",
+    "concepts.slug.rows.26.behaviour.valid",
+    "concepts.slug.rows.26.behaviour.whitespace"
   ]
 }

@@ -274,7 +274,7 @@ def _dead(s: _Summary, other: frozenset[str]) -> set[str]:
 def _all(tree: ast.Module) -> set[str]:
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "__all__" for t in node.targets):
-            return {c.value for c in ast.walk(node.value) if isinstance(c, ast.Constant)}
+            return {c.value for c in ast.walk(node.value) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
     return set()
 
 
@@ -410,7 +410,7 @@ def _table_names(repo: Path, table: str) -> tuple[str, ...]:
     without executing it."""
     tree = _tree(repo / PKG / "job_lanes.py")
     for node in tree.body:
-        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == table:
+        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == table and node.value is not None:
             return tuple(ast.literal_eval(node.value))
     raise ValueError(f"job_lanes.py has no {table}")
 

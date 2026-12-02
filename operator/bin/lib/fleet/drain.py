@@ -110,6 +110,19 @@ def lane_of_heartbeat(name: str) -> str | None:
     return name[: -len(HEARTBEAT_SUFFIX)] if name.endswith(HEARTBEAT_SUFFIX) else None
 
 
+def _paused_entry(entry: Any) -> dict[str, str] | None:
+    """One ``{"job_id", "lane", "fingerprint"}`` entry with every field a non-empty string, else None."""
+    if not isinstance(entry, dict):
+        return None
+    out: dict[str, str] = {}
+    for key in ("job_id", "lane", "fingerprint"):
+        value = entry.get(key)
+        if not isinstance(value, str) or not value:
+            return None
+        out[key] = value
+    return out
+
+
 def paused_jobs(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[str]]:
     """Every paused job the probe saw (deduplicated by job id), and entries it could not read.
 
@@ -126,11 +139,11 @@ def paused_jobs(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[st
             bad.append(f"cannot evaluate a paused-job record: {found!r}"[:200])
     seen: dict[str, dict[str, str]] = {}
     for entry in raw:
-        fields = [entry.get(k) for k in ("job_id", "lane", "fingerprint")] if isinstance(entry, dict) else []
-        if len(fields) != 3 or not all(isinstance(v, str) and v for v in fields):
+        job = _paused_entry(entry)
+        if job is None:
             bad.append(f"cannot evaluate a paused job entry: {entry!r}"[:200])
             continue
-        seen.setdefault(fields[0], {"job_id": fields[0], "lane": fields[1], "fingerprint": fields[2]})
+        seen.setdefault(job["job_id"], job)
     return list(seen.values()), bad
 
 
