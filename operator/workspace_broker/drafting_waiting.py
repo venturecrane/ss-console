@@ -8,14 +8,21 @@ runs at a time (``revision_underway``). Both went to SMD with nothing queued.
 
 Now each is kept here, a WAITING change, beside the job it waits for. When that
 job ends delivered the broker submits the email as a revision of that job
-(``drafting_verbs._submit_waiting``: every check a submit makes, with the job
+(``run_after``, through ``drafting_verbs._submit``: every check a submit makes, with the job
 to revise named by the broker), so it revises the documents that job filed. The oldest waits
 first; the rest then wait for it, so his changes run in the order he sent them.
 
 When the job it waits for ends failed or held, the change cannot run on top of
 documents nobody filed: it is recorded as work SMD owes beside that job
-(``smd_owed.owe_addition``) and keeps waiting, so a resumed job that delivers
-still runs it, and that run closes the owed item (``smd_owed.close_for_job``).
+(``smd_owed.owe_addition``) and keeps waiting. A job the lane resumes
+(``resumed``) runs it again when it delivers; a job SMD delivers by hand made
+it by hand (the owed item's own instruction), so it is dropped, never made twice.
+
+NEVER INVISIBLE (review 2026-12-02). A change kept for a job that had already
+ended is released at once (``keep``). One nothing will run (its job ended and it
+is not owed, or it has waited longer than ``STALE``) is listed with SMD's open
+owed items (``stranded``, read by ``smd_owed.open_items``), so the hourly check
+names it. A change the release's submit refuses is owed by name.
 
 Nothing here is said to the firm and nothing here is a model's call.
 """
@@ -25,8 +32,10 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
+from . import smd_owed
 from .audit_ledger import _iso_utc, _ulid
 
 logger = logging.getLogger(__name__)
@@ -39,16 +48,26 @@ CREATE_SQL = (
 )
 #: The states a job ends in, as far as a waiting change is concerned.
 ENDED = frozenset({"delivered", "failed", "held"})
+#: A change waiting longer than this is listed for SMD even while its job runs.
+STALE = timedelta(hours=12)
+#: The owed-item kind a stranded waiting change is listed under (``stranded``).
+KIND = "drafting_waiting"
+#: The submit's code for the same email already queued (``drafting_verbs.REFUSAL_DUPLICATE_CODE``):
+#: the change is that job's, so the waiting row is done.
+ALREADY_QUEUED = "already_queued"
 
 
 def ensure(conn: sqlite3.Connection) -> None:
     conn.execute(CREATE_SQL)
 
 
-def add(db: Any, envelope: dict[str, Any], after_job_id: str) -> str:
+def add(db: Any, envelope: dict[str, Any], after_job_id: str) -> tuple[str, str]:
     """Keep ``envelope`` (validated, as the requester sent it) waiting for
     ``after_job_id``. The same email for the same class is one waiting change:
-    asked again, it is pointed at the job named now. Returns its id."""
+    asked again, it is pointed at the job named now. Returns its id, and the
+    state ``after_job_id`` had already ended in, read in the same transaction
+    ("" while it runs): its release ran before this row existed, so the caller
+    releases it (``keep``)."""
     conn = db._connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -70,8 +89,9 @@ def add(db: Any, envelope: dict[str, Any], after_job_id: str) -> str:
             "SELECT id FROM drafting_waiting WHERE request_ref=? AND document_class=?",
             (envelope["request_ref"], envelope["document_class"]),
         ).fetchone()
+        job = conn.execute("SELECT state FROM drafting_jobs WHERE id=?", (after_job_id,)).fetchone()
         conn.commit()
-        return str(row["id"])
+        return str(row["id"]), (str(job["state"]) if job and job["state"] in ENDED else "")
     finally:
         conn.close()
 
@@ -107,20 +127,34 @@ def _repoint(db: Any, rows: list[dict[str, Any]], job_id: str) -> None:
         _set(db, "UPDATE drafting_waiting SET after_job_id=? WHERE id=?", (job_id, r["id"]))
 
 
+def resumed(db: Any, job_id: str) -> None:
+    """The lane resumes ``job_id``: the changes owed beside it run again when
+    it delivers (``release``), owed again if it does not."""
+    conn = db._connect()
+    try:
+        ensure(conn)
+        with conn:
+            conn.execute("UPDATE drafting_waiting SET owed=0 WHERE after_job_id=?", (job_id,))
+    finally:
+        conn.close()
+
+
 def release(
     db: Any,
     ended: dict[str, Any],
     submit: Callable[[dict[str, Any], str], dict[str, Any]],
     owe: Callable[[dict[str, Any], str, str], bool],
-    owe_refused: Callable[[dict[str, Any], str], bool],
+    owe_refused: Callable[[dict[str, Any], str, str], bool],
 ) -> list[str]:
     """What happens to the changes waiting for ``ended`` (its row, after the
     transition). Returns one word per change: ``started``, ``waiting``,
-    ``owed`` or ``kept``. Never raises: a change that cannot be submitted is
-    owed to SMD, never dropped. ``owe(job_row, request_ref, state)`` owes a
-    change beside a job that did not deliver; ``owe_refused(envelope, code)``
-    one the submit refused without owing it itself (an addition owed beside a
-    DELIVERED job reads as answered, ``smd_owed._without_delivered_additions``)."""
+    ``owed``, ``kept``, ``covered`` (the email already queued its own job) or
+    ``by_hand`` (owed, and the job SMD delivered by hand made it). A change
+    that cannot be submitted is owed to SMD, never dropped. ``owe(job_row,
+    request_ref, state)`` owes a change beside a job that did not deliver;
+    ``owe_refused(envelope, code, job_id)`` one the submit refused without
+    owing it itself (an addition owed beside a DELIVERED job reads as
+    answered, ``smd_owed._without_delivered_additions``)."""
     state = str(ended.get("state") or "")
     rows = waiting_on(db, str(ended["id"])) if state in ENDED else []
     if state != "delivered":
@@ -130,6 +164,10 @@ def release(
         return ["kept"] * len(rows)
     out: list[str] = []
     for i, r in enumerate(rows):
+        if r["owed"]:  # owed, and not resumed since (``resumed``): SMD delivered the job by hand, with it
+            _drop(db, r["id"])
+            out.append("by_hand")
+            continue
         env = json.loads(r["envelope_json"])
         try:
             got = submit(env, str(ended["id"]))
@@ -143,10 +181,14 @@ def release(
             _drop(db, r["id"])
         elif got.get("underway") and got.get("job_id"):
             after, word = str(got["job_id"]), "waiting"  # a fresh draft of the class runs on the matter
-            add(db, env, after)
+            add(db, env, after)  # one that ends before this row exists is listed by ``stranded``
+        elif got.get("code") == ALREADY_QUEUED:
+            _drop(db, r["id"])  # the same email queued its own job, which makes the change
+            out.append("covered")
+            continue
         else:
             if not got.get("smd_told"):
-                owe_refused(env, str(got.get("code") or "not_submitted"))
+                owe_refused(env, str(got.get("code") or "not_submitted"), str(ended["id"]))
             _drop(db, r["id"])
             out.append("owed")
             continue
@@ -155,4 +197,119 @@ def release(
     return out
 
 
-__all__ = ["CREATE_SQL", "ENDED", "add", "ensure", "release", "waiting_on"]
+def accepted(wid: str, envelope: dict[str, Any], after: str | None) -> dict[str, Any]:
+    """The broker's answer for a change kept waiting for job ``after``:
+    accepted, as a revision. Its audit row is the job's own, written when it
+    runs (``run_after``)."""
+    return {
+        "ok": True,
+        "accepted": True,
+        "state": "waiting",
+        "job_id": wid,
+        "waiting_for": after,
+        "mode": "revise",
+        "document_class": envelope["document_class"],
+        "matter_number": envelope["matter"]["number"],
+    }
+
+
+def run_after(verbs: Any, row: dict[str, Any]) -> None:
+    """Job ``row`` ended: the changes waiting for it run now, or are owed to SMD.
+    Each is submitted as a revision of the job it waited for, named by the
+    broker itself (root's ``revise_of``), never read off the thread again, so
+    words meant for that draft never start a new one. Never raises: the job's
+    state is already recorded; a change a raise left is listed (``stranded``)
+    and a retried record releases it again."""
+
+    def submit(envelope: dict[str, Any], prior: str) -> dict[str, Any]:
+        return verbs._submit({"envelope": {**envelope, "revise_of": prior}}, peer_uid=0)
+
+    def owe_refused(envelope: dict[str, Any], code: str, job_id: str) -> bool:
+        note = f"a change waiting for job {job_id} was refused when it ran; the firm was told it would be made"
+        return smd_owed.owe_drafting(verbs._db._db_path, verbs._audit_append, envelope, code, note=note)
+
+    try:
+        got = release(verbs._db, row, submit, verbs._owe_addition, owe_refused)
+    except Exception:  # the record stands; ``stranded`` lists what was left
+        logger.exception("drafting_waiting: the changes waiting for job %s were not all released", row.get("id"))
+        return
+    if got:
+        logger.info("drafting: job %s ended %s; its waiting changes: %s", row["id"], row["state"], got)
+
+
+def keep(verbs: Any, envelope: dict[str, Any], after_job_id: str) -> str:
+    """``add``, and the release at once when that job had already ended."""
+    wid, ended = add(verbs._db, envelope, after_job_id)
+    if ended:
+        run_after(verbs, verbs._db.read(after_job_id) or {"id": after_job_id, "state": ended})
+    return wid
+
+
+_STRANDED_SQL = (
+    "SELECT w.id, w.created_at, w.request_ref, w.document_class, w.envelope_json, w.after_job_id, j.state "
+    "FROM drafting_waiting w LEFT JOIN drafting_jobs j ON j.id = w.after_job_id WHERE w.owed = 0 "
+    "AND (j.state IS NULL OR j.state IN ('delivered', 'failed', 'held') OR w.created_at < ?) "
+    "ORDER BY w.created_at"
+)
+
+
+def stranded(conn: sqlite3.Connection, now: datetime | None = None) -> list[dict[str, Any]]:
+    """Waiting changes nothing will run, as open owed items (``KIND``): not
+    owed, and their job ended, is gone, or they have waited past ``STALE``."""
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"drafting_waiting", "drafting_jobs"} <= tables:
+        return []
+    cutoff = ((now or datetime.now(timezone.utc)) - STALE).strftime("%Y-%m-%dT%H:%M:%S")
+    out = []
+    for r in conn.execute(_STRANDED_SQL, (cutoff,)).fetchall():
+        matter = json.loads(r["envelope_json"]).get("matter") or {}
+        out.append(
+            {
+                "id": f"waiting-{r['id']}",
+                "created_at": r["created_at"],
+                "kind": KIND,
+                "request_ref": r["request_ref"],
+                "document_class": r["document_class"],
+                "matter_number": str(matter.get("number") or ""),
+                "refusal_code": None,
+                "detail": f"a change waiting for job {r['after_job_id']} ({r['state'] or 'no such job'}) "
+                "that nothing will run",
+            }
+        )
+    return out
+
+
+def queued_facts(db: Any, job_id: str) -> dict[str, str]:
+    """The job an email already queued, as the overlay words its reply from:
+    its matter, where it stands, and whether it revises a filed draft (review
+    2026-11-19: the sentence must be true for that job). Never its id."""
+    queued = db.read(job_id) or {}
+    conn = db._connect()
+    try:
+        row = conn.execute("SELECT revise_of FROM drafting_jobs WHERE id = ?", (job_id,)).fetchone()
+    finally:
+        conn.close()
+    return {
+        "queued_matter_number": str(queued.get("matter_number") or ""),
+        "queued_state": str(queued.get("state") or ""),
+        "queued_mode": "revise" if row and row[0] else "draft",
+    }
+
+
+__all__ = [
+    "ALREADY_QUEUED",
+    "CREATE_SQL",
+    "ENDED",
+    "KIND",
+    "STALE",
+    "accepted",
+    "add",
+    "ensure",
+    "keep",
+    "queued_facts",
+    "release",
+    "resumed",
+    "run_after",
+    "stranded",
+    "waiting_on",
+]

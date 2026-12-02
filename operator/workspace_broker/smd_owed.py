@@ -339,6 +339,9 @@ def open_items(db_path: str) -> dict[str, Any]:
         owed = conn.execute(_OPEN_SQL if jobs else _OPEN_SQL_NO_JOBS).fetchall()
         if jobs:
             owed = _without_delivered_additions(conn, owed)
+        from .drafting_waiting import stranded  # imports this module: read at call time
+
+        waiting = stranded(conn)
         delivered = (
             conn.execute(
                 "SELECT id, state, matter_number, request_ref, delivery_json FROM drafting_jobs "
@@ -349,7 +352,7 @@ def open_items(db_path: str) -> dict[str, Any]:
         )
     finally:
         conn.close()
-    return {"owed": [dict(r) for r in owed], "owed_jobs": [_job(r) for r in delivered if _owes_a_set(r)]}
+    return {"owed": [dict(r) for r in owed] + waiting, "owed_jobs": [_job(r) for r in delivered if _owes_a_set(r)]}
 
 
 def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Row]) -> list[sqlite3.Row]:

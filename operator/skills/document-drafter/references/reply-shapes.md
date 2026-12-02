@@ -40,13 +40,11 @@ redraft in the firm's terms.
   about it. Only result `applied` may say the words reached the draft. Examples:
   "Received. We added what you wrote to the instructions for the propounded discovery
   for matter 900201, and it will be drafted with them. We'll reply in this thread when
-  it's filed." or "Received. The propounded discovery for matter 900201 was already
-  being written when your email arrived, so what you wrote is not in this draft. We'll
-  say so again when we reply with the filed document, and you can ask for the change
-  then." A follow-up on a draft that stopped on our side gets the revise
-  acknowledgment ("Received. We'll make those changes to the memo for matter
+  it's filed." A follow-up that reached a draft already being written, or a draft
+  that stopped on our side, gets the revise acknowledgment ("Received. We'll make those changes to the memo for matter
   900201 and reply in this thread when the new version is filed."), because the
-  addition is recorded as work we owe; the firm is never told of our failure.
+  change runs after that draft or is recorded as work we owe; the firm is never told
+  of our failure and never asked to send the change again.
   When the `say` is `none`, say nothing about that draft; answer the rest.
 - **Matter or class unclear.** One question, naming the candidate matters by
   number or the two classes the words could mean.

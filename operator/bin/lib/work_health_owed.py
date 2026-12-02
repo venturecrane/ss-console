@@ -51,6 +51,10 @@ KIND = "job_hand_step"
 _ENDED_JOB = re.compile(r"\bjob (\S+) had ended\b")
 
 _WHAT = {
+    "drafting_waiting": (
+        "A change email kept waiting for a draft will not run on its own ({detail}, kept at {at}); the "
+        "requester was told we'll make those changes. Change email {ref}."
+    ),
     "drafting_refused": (
         "A drafting request was refused on our side at {at} ({detail}); the attorney was given the normal "
         "acknowledgment, so the draft is owed. Request email {ref}."
@@ -85,6 +89,11 @@ _WHAT = {
     ),
 }
 _TODO = {
+    "drafting_waiting": (
+        "Make the change by hand on the draft that job filed (runbook drafting-deliver-by-smd), or resume the job "
+        "if it failed; the line clears when the change runs or is owed. Close it in work-health-closed.yaml "
+        "(job: {owed}) if it is answered another way."
+    ),
     "rule_needs_person": (
         "Read the thread, confirm the rule with them by note in that thread, record it with the administrator "
         "path, then close it in work-health-closed.yaml (job: {owed})."

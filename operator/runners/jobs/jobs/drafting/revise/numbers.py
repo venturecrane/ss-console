@@ -51,6 +51,13 @@ _BARE_DOTTED = re.compile(r"(?<![\w$.,/-])(\d{1,3}\.\d{1,2})(?![\w%]|[.,/-]?\d)"
 #: Words that make the number after them the matter's, not a response's.
 _NOT_A_RESPONSE = re.compile(r"(?i)\b(?:matter|case|file|claim|policy|docket)\s*$")
 _TRAILING_ID = re.compile(r"[-/]\d")
+#: Words that make a bare dotted number a citation, a page or an exhibit ("see
+#: Section 12.1", "Per \u00a7 17.2"), and a time after it ("at 3.30 pm"): never a response.
+_CITED = re.compile(
+    r"(?i)(?:\u00a7+|\bsec(?:tion)?s?\.?|\brules?|\bcode|\bpages?|\bpp?\.|\bex(?:hibit)?s?\.?|\bat"
+    r"|\bdue|\bdated|\bdeadline(?:\s+(?:is|of))?|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?)\s*$"
+)
+_TIME = re.compile(r"(?i)\s*[ap]\.?m\b")
 
 
 def _expand(listing: str) -> tuple[str, ...]:
@@ -107,6 +114,12 @@ def _a_label(text: str, s: int, e: int) -> bool:
     return bool(_NOT_A_RESPONSE.search(text[max(0, s - 20) : s]) or _TRAILING_ID.match(text, e))
 
 
+def _cited(text: str, s: int, e: int) -> bool:
+    """A bare dotted number that cites a section, rule, code, page or exhibit,
+    or tells the time: not a response number."""
+    return bool(_CITED.search(text[max(0, s - 12) : s]) or _TIME.match(text, e))
+
+
 def mentions(text: str, dotted: bool = False) -> list[tuple[int, int, tuple[str, ...]]]:
     """Every place ``text`` names response numbers: (start, end, the numbers).
     ``dotted``: read bare dotted numbers from the start (``text`` is a part of
@@ -118,7 +131,11 @@ def mentions(text: str, dotted: bool = False) -> list[tuple[int, int, tuple[str,
     found = [f for f in found if not _a_label(text, f[0], f[1])]
     start = 0 if dotted else _dotted_from(found)
     if start is not None:
-        found += [(m.start(1), m.end(1), (m.group(1),)) for m in _BARE_DOTTED.finditer(text) if m.start() >= start]
+        found += [
+            (m.start(1), m.end(1), (m.group(1),))
+            for m in _BARE_DOTTED.finditer(text)
+            if m.start() >= start and not _cited(text, m.start(1), m.end(1))
+        ]
     found.sort(key=lambda f: (f[0], -f[1]))
     out: list[tuple[int, int, tuple[str, ...]]] = []
     for s, e, nums in found:  # an "On 11," inside a lead-word mention is the same mention

@@ -173,6 +173,21 @@ def test_an_addition_whose_thread_holds_filed_documents_submits_it_too(lanes) ->
     assert len(broker.adds) == 1  # the addition is not carried a second time
 
 
+def test_a_thank_you_in_a_thread_with_filed_documents_revises_nothing(lanes) -> None:
+    """Re-read 4 (``email_kind`` thanks). FALSIFIER: submit it too and "Thanks,
+    looks good" revises the filed sets and the firm hears "We'll make those changes"."""
+    mod, mp = lanes
+    added = {
+        "result": "compose_started",
+        "filed_in_thread": True,
+        "matter_id": MATTER_ID,
+        "email_kind": "thanks",
+    }
+    broker = _use(mod, mp, _Broker({"ok": True, "accepted": True}, added))
+    out = json.loads(mod.drafting_job_add_to_request({"job_id": JOB}, session_id=SESSION))
+    assert broker.submitted == [] and out["say"] == mod.SAY_NONE
+
+
 def test_an_addition_with_no_filed_documents_submits_nothing(lanes) -> None:
     mod, mp = lanes
     broker = _use(mod, mp, _Broker({"ok": True, "accepted": True}))

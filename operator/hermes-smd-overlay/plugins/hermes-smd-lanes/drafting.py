@@ -146,6 +146,11 @@ _DOCUMENT = {
 }
 #: The broker waits up to 25 s for the runner's daemon; this outlasts that.
 ADD_TIMEOUT_SECONDS = 40.0
+#: To the model, never the firm: an email asking for new documents is its own request.
+NEW_ASK_INSTRUCTION = (
+    "This email asks for a new document, not a change to the draft in progress: submit it as its own "
+    "request with drafting_job_submit."
+)
 _NOT_ADDED = (
     "Received. What you wrote was not added to the draft in progress. Please reply again in this thread "
     "and we will look at it."
@@ -296,15 +301,9 @@ def _say(result: str, resp: dict[str, Any]) -> str:
             f"Received. We added what you wrote to the instructions for the {doc}, and it will be drafted "
             "with them. We'll reply in this thread when it's filed."
         )
-    queued = drafting_filed.queued_say({**resp, "result": result}, acknowledgment)
+    queued = drafting_filed.queued_say({**resp, "result": result}, acknowledgment, SAY_NONE)
     if queued is not None:
-        return queued  # the broker queued it as a revision of the running draft
-    if result == "compose_started":
-        return (
-            f"Received. The {doc} was already being written when your email arrived, so what you wrote is not "
-            "in this draft. We'll say so again when we reply with the filed document, and you can ask for the "
-            "change then."
-        )
+        return queued  # a closed-door addition: queued as a revision, or SMD's
     if result == "job_ended" and state == "held":
         return (
             f"Received. What you wrote was not added to the {doc}, because that draft is on hold, as our earlier "
@@ -334,10 +333,19 @@ def _added_result(result: str, resp: dict[str, Any]) -> str:
     out: dict[str, Any] = {"result": result, "applied": result == "applied"}
     if result == "job_ended" and resp.get("state") == "delivered":
         # The filed draft: the broker's revise route decides this one, on the
-        # submit code makes next (``drafting_filed.submit_delivered``).
-        out["next"] = drafting_filed.NEXT_SUBMIT
+        # submit code makes next (``drafting_filed.submit_delivered``) for an
+        # email naming a response or series; the model decides anything else.
+        if resp.get("email_kind") != drafting_filed.THANKS:
+            out["next"] = drafting_filed.NEXT_SUBMIT
+            return json.dumps(out, ensure_ascii=False)
+        out["say"] = SAY_NONE  # only a thank-you: nothing is submitted and no reply
+    elif result == "new_ask":
+        # Words asking for new documents reached a draft past its read: their
+        # own request, submitted as one, never a change to that draft.
+        out.update(next=drafting_filed.NEXT_SUBMIT, instruction=NEW_ASK_INSTRUCTION)
         return json.dumps(out, ensure_ascii=False)
-    out["say"] = _say(result, resp)
+    else:
+        out["say"] = _say(result, resp)
     if out["say"] == SAY_NONE:
         # Nothing is said about this addition; the relay refuses a reply that
         # mentions the document anyway, and the rest of the email is answered.

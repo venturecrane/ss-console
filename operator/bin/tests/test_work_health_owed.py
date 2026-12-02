@@ -121,6 +121,25 @@ def test_an_addition_to_a_stopped_draft_tells_staff_to_make_it_by_hand() -> None
     assert it.job == OWED
 
 
+def test_a_waiting_change_nothing_will_run_is_named_as_one() -> None:
+    """Review 2026-12-02, finding 1 (``drafting_waiting.stranded``). FALSIFIER:
+    drop its wording and the line reads as an unanswered request, with no word
+    that the firm was told the change would be made."""
+    row = {
+        "id": "waiting-7",
+        "created_at": (NOW - timedelta(hours=13)).isoformat().replace("+00:00", "Z"),
+        "kind": "drafting_waiting",
+        "request_ref": REF,
+        "document_class": "memo",
+        "matter_number": "4417",
+        "refusal_code": None,
+        "detail": "a change waiting for job 01JENDEDJOBAAAAAAAAAAAAAAA (delivered) that nothing will run",
+    }
+    (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
+    assert "kept waiting for a draft will not run" in it.what and "01JENDEDJOB" in it.what
+    assert "resume the job" in it.todo and it.job == "waiting-7"
+
+
 def test_with_nothing_recorded_the_unsent_request_is_listed_unanswered() -> None:
     """Broker down: the overlay sends nothing (say none), the relay holds any
     draft, and the request shows as held, or as no reply when nothing was drafted."""

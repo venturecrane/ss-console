@@ -404,6 +404,22 @@ def test_a_number_is_read_whole_and_a_matter_number_is_no_response(text, want) -
     assert num.numbers_in(text) == want
 
 
+@pytest.mark.parametrize(
+    "text, want",
+    [
+        ("Fix the 8 series. Also, see Section 12.1", ("8.*",)),
+        ("8.x: add privacy. Per § 17.2 we object", ("8.*",)),
+        ("Fix 8.x; hearing at 3.30 pm", ("8.*",)),
+        ("Fix 8.x; the deadline is 12.15 per the stip", ("8.*",)),
+        ("Fix the 8 series; 12.1 needs privacy too", ("8.*", "12.1")),
+    ],
+)
+def test_a_bare_dotted_citation_page_or_time_is_no_response(text, want) -> None:
+    """Review 2026-12-02. FALSIFIER: read bare dotted numbers with no look at
+    the words around them and "Per § 17.2" puts an objection on response 17.2."""
+    assert num.numbers_in(text) == want
+
+
 def test_an_email_headed_with_its_matter_number_is_not_refused_for_it() -> None:
     email = "Re: Example v. Example, Matter No. 482913\nFor RFP No. 9 add a privacy objection."
     raw = {"items": [_item(quote="For RFP No. 9 add a privacy objection", numbers=["9"], keys=["privacy"])]}
