@@ -98,3 +98,33 @@ def test_write_the_golden():
     for p in parts.glob("*.json"):
         p.unlink()
     parts.rmdir()
+
+
+# ---- the drafting lane's rows (``lifecycle_matrix.DRAFTING_ROWS``) ---------------------------------
+
+
+@pytest.mark.parametrize("row", __import__("lifecycle_matrix").DRAFTING_ROWS, ids=lambda r: r[0])
+def test_a_drafting_row_agrees_with_the_lanes_tables_and_names_a_test_that_exists(row):
+    """Each new drafting ending is one row the lane's tables agree with: the code
+    is a reason code, its ending has the row's owner, end and (empty) firm line,
+    and work health files it in the row's class; and the test the row names exists.
+    FALSIFIER: the ``rule_uncoded`` row fails until the builder adds the code."""
+    import inspect
+    import importlib
+    from pathlib import Path
+
+    from bin.lib import work_health_drafting as triage
+    from jobs.drafting import endings, outcome
+
+    _name, code, owner, ends, told, cls, where = row
+    mod_file, _, fn = where.partition("::")
+    assert (Path(__file__).parent / mod_file).is_file(), where
+    assert callable(getattr(importlib.import_module(mod_file[:-3]), fn, None)), where
+    if not code:
+        assert ends == ("delivered",) and not cls
+        return
+    assert code in outcome.REASON_CODES, code
+    e = endings.ending(code)
+    assert (e.owner, e.ends, endings.FIRM_MESSAGES[e.message]) == (owner, ends, told), (code, e)
+    assert triage.TRIAGE.get(code) == cls, (code, triage.TRIAGE.get(code))
+    assert inspect.isfunction(getattr(importlib.import_module(mod_file[:-3]), fn))
