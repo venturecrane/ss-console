@@ -34,12 +34,11 @@ from typing import Any
 
 from ... import firm_wording
 from ...demand import deliver
-from ...matter import pull as matter_pull
 from ..outcome import DraftingFailed, DraftingHold
 from ..rulebook import book as book_mod, hook as rule_hook, reading as rule_reading, stage as rule_stage
 from ..rulebook.types import SET_DOC, Applied, Finding, Instruction, Left, StageDoc, StageJob, StageResult
-from . import blocks, index_fix, instructions as ins_mod, markers, notes_book, prior as prior_mod
-from . import instructions_replay as replay, responses as rs, set_units as su
+from . import blocks, fetch_filed, index_fix, instructions as ins_mod, markers, notes_book, prior as prior_mod
+from . import instructions_replay as replay, responses as rs, sections, set_units as su
 
 INSTRUCTIONS = "instructions.json"
 STAGE_FILE = "stage.json"
@@ -300,6 +299,46 @@ def _facts(run: Any, k: int, doc: rs.Document, bodies: dict[str, list[str]], pla
         plan["why_changed"].setdefault(f.number, []).append("email")
 
 
+#: The version a unit's plan was first made on, kept by ``set_run._rebase``
+#: before staff's newer save is read over it.
+PREV_MD = "base.prev.md"
+
+
+def _said(text: str) -> list[str]:
+    """A response's sentences as a reader sees them, without their end marks."""
+    return [x.rstrip(".!?").strip() for x in sections.sentences(rs.plain(text))]
+
+
+def _staff_kept(run: Any, k: int, doc: rs.Document, bodies: dict[str, list[str]], plan: dict[str, Any]) -> None:
+    """Review r9: staff saved the document while the change was made, and the
+    change rewrites a response they edited. CODE checks every sentence they
+    wrote in it is still there; a response that would lose one is left as they
+    saved it and named for SMD (``held_for_smd``). FALSIFIER: the test with a
+    plan that rewrites the staff's response files it without their sentence."""
+    p = run._udir(k) / PREV_MD
+    if not p.is_file():
+        return
+    try:
+        was_doc: rs.Document | None = rs.read(p.read_text(encoding="utf-8"), run._hint(k))
+    except rs.ResponsesUnread:
+        was_doc = None  # unread: every sentence of the response counts as the staff's
+    was = was_doc.by_number() if was_doc else {}
+    for r in doc.responses:
+        if r.number not in bodies:
+            continue
+        before = set(_said(was_doc.text_of(was[r.number]))) if was_doc and r.number in was else set()
+        now = rs.plain(" ".join(rs.plain(b) for b in bodies[r.number]))
+        lost = [x for x in _said(doc.text_of(r)) if x not in before and x not in now]
+        if lost:
+            del bodies[r.number]
+            plan["why_changed"].pop(r.number, None)
+            plan["left"].append([r.number, "staff_edit", ""])
+            plan.setdefault("held_for_smd", []).append(r.number)
+            run.log(
+                f"  {run.units[k]['name']}: response {r.number} left as staff saved it; the change would lose their edit"
+            )
+
+
 def _index_target(run: Any, k: int, doc: rs.Document) -> tuple[int, rs.Document] | None:
     if doc.index is not None:
         return k, doc
@@ -326,6 +365,7 @@ def render(run: Any, k: int) -> dict[str, Any]:
         bodies = _stage_bodies(doc, res, hint, plan["why_changed"])
         _settle(run, k, doc, bodies, plan)
         _facts(run, k, doc, bodies, plan)
+        _staff_kept(run, k, doc, bodies, plan)
         after = rs.read(blocks.build(doc, bodies), hint)
         target = _index_target(run, k, doc)
         edits: dict[int, str] = {}
@@ -363,11 +403,15 @@ def render_index(run: Any, k: int) -> dict[str, Any]:
     except su.Refused as exc:
         raise DraftingFailed(f"{exc.code}: {run.units[k]['name']}: {exc.why}; nothing was filed") from None
     did = [f"{len(edits)} line(s) brought into line with the production responses"] if edits else []
+    paired = (run._ujson(k, "base.json") or {}).get("paired")
+    if isinstance(paired, int):  # its lines follow that document's base (``set_run._stale``)
+        rec["paired_base_sha256"] = (run._ujson(paired, "base.json") or {}).get("sha256")
     return _finish(run, k, {"why_changed": {}, "facts": [], "left": [], "index_did": did, **rec})
 
 
 def _finish(run: Any, k: int, rec: dict[str, Any]) -> dict[str, Any]:
     rec["skipped"] = []
+    rec["base_sha256"] = (run._ujson(k, "base.json") or {}).get("sha256")  # what it was built on (``set_run._stale``)
     if rec.get("out"):
         blob = Path(rec["out"]).read_bytes()
         rec.update(sha256=hashlib.sha256(blob).hexdigest(), bytes=len(blob))
@@ -413,12 +457,9 @@ def notes_base(run: Any) -> None:
     d = run.data / NOTES_DIR
     d.mkdir(parents=True, exist_ok=True)
     before = run._version(n["file_id"])
-    url = matter_pull.mint_one(run.seat, run.job.file_to_id, n["file_id"]).get("url")
-    if not url:
-        raise DraftingFailed("stage_unfinished: revise-base: no download could be minted for the attorney notes")
-    matter_pull.fetch_one(run.seat, url, d / "filed.docx", None)
+    fetch_filed.fetch(run.seat, run.job.file_to_id, n["file_id"], d / "filed.docx", "the attorney notes")
     (d / "prior.md").write_text(prior_mod.notes_md(d / "filed.docx"), encoding="utf-8")
-    sha = prior_mod.sha(d / "filed.docx")
+    sha = fetch_filed.matter_sha(d / "filed.docx")
     (d / "base.json").write_text(json.dumps({"version": before, "sha256": sha}), encoding="utf-8")
 
 
@@ -432,11 +473,14 @@ def notes_plan(run: Any, changes: str) -> dict[str, Any] | None:
     p = run.data / "versions.json"
     sent = (json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}).get("notes", {}).get("sent")
     if not sent and run._version(n["file_id"]) != base["version"]:
-        # Checked before the first upload, as the documents are (``set_run._rebase``): a
-        # staff edit to the notes must never leave the drafts filed and the notes refused.
-        raise DraftingHold(
-            f"filing_refused: {n['name']} was saved again while the revision was made; nothing was written"
-        )
+        # Checked before the first upload, as the documents are (``set_run._rebase``): staff
+        # saved the notes again, so they are read again and their words kept beneath ours.
+        notes_base(run)
+        base = json.loads((d / "base.json").read_text(encoding="utf-8"))
+        if run._version(n["file_id"]) != base["version"]:
+            raise DraftingHold(
+                f"filing_refused: {n['name']} kept changing while the revision was made; nothing was written"
+            )
     md = notes_book.with_prior(changes, (d / "prior.md").read_text(encoding="utf-8"))
     out = deliver.render_plain(md, d / "out", n["name"], str(run.firm.get("firm", "display_name")))
     blob = out.read_bytes()
@@ -447,22 +491,47 @@ def notes_plan(run: Any, changes: str) -> dict[str, Any] | None:
     }  # fmt: skip
 
 
-def hold_rebase(run: Any, k: int) -> None:
-    raise DraftingHold(
-        f"filing_refused: {run.units[k]['name']} was saved again while the revision was made; nothing more was written"
-    )
+def rebase(run: Any, k: int) -> None:
+    """Unit ``k`` after staff saved it again (``set_run._rebase`` has read the
+    new version into its base): the firm-rules stage run again on THAT version,
+    with the same rules and the same instructions, and the unit rendered and
+    proven again; its paired index file follows. A staff save while the change
+    was made used to hold the job (2026-12-01, two of the firm's changes): the
+    plan was made on the version read, so it is made again on the new one,
+    never replayed on it, and the staff's edits stay."""
+    base = run._ujson(k, "base.json") or {}
+    if base.get("index"):
+        # Staff edited the index itself: its saved line edits were worked out
+        # on the OLD index, so they are never replayed on this one; the paired
+        # production document is rendered again (its stage result kept, no
+        # spend), which works the index edits out on the index as it is now.
+        p = base.get("paired")
+        if isinstance(p, int) and p in run._scoped():
+            render(run, p)
+        else:
+            (run._udir(k) / INDEX_PLAN).unlink(missing_ok=True)
+        render_index(run, k)
+        return
+    if k in run._scoped():
+        res = rule_stage.run(_job(run), _stage_doc(run, k, _read(run)))
+        run._uwrite(k, STAGE_FILE, _result_to(res))
+        render(run, k)
+    for j in range(len(run.units)):
+        b = run._ujson(j, "base.json") or {}
+        if b.get("index") and b.get("paired") == k:
+            render_index(run, j)
 
 
 __all__ = [
     "LEFT",
     "estimate",
-    "hold_rebase",
     "left_reason",
     "notes",
     "notes_base",
     "notes_plan",
     "on",
     "pair_indexes",
+    "rebase",
     "render_set",
     "values",
 ]
