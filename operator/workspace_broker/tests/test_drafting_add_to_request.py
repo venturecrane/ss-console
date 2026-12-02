@@ -345,6 +345,25 @@ def test_an_email_naming_no_response_after_compose_is_smds_quietly_never_code_ru
     assert [o["request_ref"] for o in _owed(db)] == [LATER]
 
 
+@pytest.mark.parametrize(
+    "words, kind, owed",
+    [("Thanks, looks good.", "thanks", []), ("Please make it less formal", "other", [LATER]), (WORDS, "ask", [])],
+)
+def test_in_a_thread_with_filed_documents_only_a_named_response_is_left_to_the_overlays_submit(
+    seat, daemon, monkeypatch, words, kind, owed
+) -> None:
+    """Re-read 4. The overlay submits only an ASK as the filed documents'
+    revision; an OTHER is SMD's, quietly. FALSIFIER: owe nothing for "Please make
+    it less formal" and, with the overlay no longer submitting it, it vanishes."""
+    broker, db, queue = seat
+    monkeypatch.setattr(drafting_additions, "filed_job", lambda *_a, **_k: "01JFILED")
+    job_id = _job(broker)
+    _past_compose(broker, daemon, queue, job_id)
+    answer = _add(broker, job_id, words=words)
+    assert answer["email_kind"] == kind and "queued_job_id" not in answer and "smd_told" not in answer
+    assert [o["request_ref"] for o in _owed(db)] == owed
+
+
 def test_a_repeat_after_compose_is_kept_once(seat, daemon) -> None:
     broker, _db, queue = seat
     job_id = _job(broker)
