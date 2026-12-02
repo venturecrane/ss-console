@@ -7,11 +7,21 @@ date lines, and a merge that lost 34 clusters printed a line nobody read and
 the document shipped without them. This is the hard version, arithmetic over
 the two texts, so no step can satisfy it by claiming success.
 
-Three checks, three exit codes, all reported before exiting:
+Four checks, four exit codes, all reported before exiting:
   3  a citation present in the clusters is absent from the merged output
   4  distinct (normalized text, citation) paragraphs out < in minus the
-     same-citation containment collapses the contract allows
+     collapses the contract allows: a same-citation `yields_to` pair, or a
+     paragraph every sentence of which is gone from its entry and `carried`
+     by a surviving sentence that bears its citation
   5  merged entries != clusters in
+  6  a sentence is gone from its entry and no surviving sentence that bears
+     its citation carries its every number, content word and negation
+     (`restated_lost`)
+
+Checks 4 and 6 never call `restates`, the rule the code collapse drops by:
+they read only the two texts, so a collapse that loses a fact cannot pass by
+crediting itself (2026-12-02: a paragraph count cannot see a sentence dropped
+from a paragraph that survives).
 
 The heading menu comes from the firm config (`format.subsections`), the same
 list the map prompt is filled from, so the falsifier and the prompt agree on
@@ -24,6 +34,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from ..medchron.update import values as V
+from ..medchron.update.entry_lines import line_sentences
 from ..text_rules import ENTRY_START as ENTRY_SPLIT
 
 CLUSTER_HEAD = re.compile(r"^##### CLUSTER (\d{4}-\d{2}-\d{2}) \| (.*?) \((\d+) fragments?\)\s*$")
@@ -215,26 +227,188 @@ def yields_to(t: str, o: str) -> bool:
     return same_fact(t, o) and (len(t), t) < (len(o), o)
 
 
-def containment_collapses(pairs: set[tuple[str, str]]) -> int:
-    """How many paragraphs the code merge is CREDITED for dropping.
-
-    Pools by citation only, while `merge_cluster` collapses per heading. That
-    asymmetry is deliberate and safe-direction: the floor here can only be at
-    or below what the code merge actually emits, never above it, so a
-    cross-heading pair the code keeps can never be reported as lost. It is
-    named so nobody "fixes" it into a fourth private definition.
-    """
-    n = 0
+def yield_credited(pairs: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    """The paragraphs a same-citation `yields_to` pair lets go (the model
+    path's credit; the code merge drops by `restates`, credited below by
+    `carried`)."""
     by_cite: dict[str, list[str]] = {}
     for text, cite in pairs:
         by_cite.setdefault(cite, []).append(text)
-    for texts in by_cite.values():
-        n += sum(1 for t in texts if any(yields_to(t, o) for o in texts))
-    return n
+    return {(t, c) for c, texts in by_cite.items() for t in texts if any(yields_to(t, o) for o in texts)}
+
+
+def containment_collapses(pairs: set[tuple[str, str]]) -> int:
+    """How many paragraphs a same-citation `yields_to` pair is CREDITED for
+    dropping.
+
+    Pools by citation only, while `merge_cluster` collapses per heading. That
+    asymmetry is deliberate and safe-direction: the floor here can only be at
+    or below what a merge actually emits, never above it, so a cross-heading
+    pair kept can never be reported as lost. It is named so nobody "fixes" it
+    into a fourth private definition.
+    """
+    return len(yield_credited(pairs))
+
+
+# ---- sentences: the one parse the collapse and its falsifier share ---------------
+# A parse, not a decision: both sides cut a paragraph the same way, and only the
+# collapse decides (`restates`) while the falsifier measures (`missing`).
+FILE_CITE = re.compile(r"\(FILE:")
+#: A piece ending in a title or Latin abbreviation, or a single initial, is not
+#: a sentence end: "Seen by Dr. Smith." is one sentence, never "Seen by Dr."
+#: and "Smith." (a piece the collapse could otherwise drop alone).
+_ABBREV = re.compile(r"(?:\b(?:dr|mr|mrs|ms|st|jr|sr|vs|etc|approx|pt|e\.g|i\.e)|(?<![a-z])[a-z])\.$", re.I)
+
+
+def raw_paragraphs(block: str, hd: Headings) -> list[str]:
+    """Every cited paragraph of a block, as written (citations inline), its
+    lines joined by one space: the paragraphs `paragraphs` splits."""
+    out: list[str] = []
+    buf: list[str] = []
+    for raw in block.splitlines():
+        line = raw.strip()
+        if not line:
+            buf = []
+            continue
+        if not buf and hd.is_structural(line):
+            continue
+        buf.append(line)
+        if CITE_END.search(line):
+            out.append(" ".join(buf))
+            buf = []
+    return out
+
+
+def _clean(prose: str) -> str:
+    prose = re.sub(r"\s+([.,;:])", r"\1", prose)
+    return re.sub(r"\s+", " ", prose).strip()
+
+
+def units(raw: str) -> list[tuple[str, list[str]]]:
+    """(sentence prose without citations, its effective citations) per
+    sentence of one paragraph. A sentence with no citation of its own is
+    covered by the next citation in its paragraph, which is how a reader
+    attributes it. A paragraph with a file-name citation is one unit: its
+    ", p." would read as sentence ends."""
+    if FILE_CITE.search(raw):
+        return [(split_cited(raw)[0], [norm_cite(c) for c in CITE.findall(raw)])]
+    pieces: list[tuple[str, list[str]]] = []
+    for s in line_sentences(raw):
+        own = [norm_cite(c) for c in CITE.findall(s)]
+        prose = _clean(CITE.sub("", s))
+        if pieces and not pieces[-1][1] and (_ABBREV.search(pieces[-1][0]) or prose[:1].islower()):
+            pieces[-1] = (pieces[-1][0] + " " + prose, own)
+            continue
+        pieces.append((prose, own))
+    out: list[tuple[str, list[str]]] = []
+    pending: list[str] = []
+    for prose, own in pieces:
+        pending.append(prose)
+        if own:
+            out += [(p, list(own)) for p in pending]
+            pending = []
+    return out + [(p, []) for p in pending]
+
+
+# ---- THE RULE for what the code collapse may drop across citations ---------------
+# 2026-12-02 (chron-visit-once): a window is at most 12 pages of one file, so a
+# visit printed in two exhibits, or read in two windows, was written once per
+# window and the merge kept every copy: 47% of a delivered chronology's words
+# restated its own visit. `restates` drops a sentence another sentence of the
+# same entry and heading already states. Every guard keeps the sentence: the
+# safe direction on a legal record.
+NEGATION = frozenset("no not nor non none never neither without deny denies denied denying cannot unable".split())
+LATERALITY = frozenset("left right bilateral bilaterally unilateral ipsilateral contralateral lt rt".split())
+#: Words that change what a finding says about the patient (its polarity, its
+#: certainty, or whose and when it is): two sentences must carry the same ones.
+QUALIFIERS = frozenset(
+    (
+        "positive negative normal abnormal present absent increased decreased elevated reduced improved "
+        "improving worsened worsening worse better unremarkable intact impaired stable unstable resolved "
+        "unchanged history hx prior previous previously past family possible probable suspected likely rule ruled"
+    ).split()
+)
+CLINICAL_REFUSED = "clinical-refused"
+TIER_ONE = ("equal", "same_fact", "contained")
+TIER_TWO = "copy"
+
+
+def negations(norm: str) -> set[str]:
+    out = set(WORD.findall(norm)) & NEGATION
+    return out | ({"n't"} if re.search(r"n['’]t\b", norm) else set())
+
+
+def sides(toks: list[str]) -> set[tuple[str, str]]:
+    """(laterality word, the next content word) pairs, so "left effusion,
+    right normal" never equals "right effusion, left normal"."""
+    out: set[tuple[str, str]] = set()
+    for i, w in enumerate(toks):
+        if w in LATERALITY:
+            nxt = next((x for x in toks[i + 1 :] if x not in FUNCTION_WORDS and x not in LATERALITY), "")
+            out.add((w, nxt))
+    return out
+
+
+def content_words(norm: str) -> set[str]:
+    return set(WORD.findall(norm)) - FUNCTION_WORDS
+
+
+def _run_in(b: list[str], a: list[str]) -> bool:
+    n = len(b)
+    return 0 < n < len(a) and any(a[i : i + n] == b for i in range(len(a) - n + 1))
+
+
+def restates_tier(b: str, a: str, same_source: bool) -> str | None:
+    """Why sentence `b` may be dropped for sentence `a` (a TIER_ONE shape or
+    TIER_TWO), CLINICAL_REFUSED when only the clinical-values rule keeps it,
+    else None. `same_source`: every page b's paragraph cites has an identical
+    page-text partner among a's (the caller decides that from page text).
+
+    Guards on every drop: equal negation, laterality pairs, qualifier words
+    and `values.numbers` (clock times and years count). Tier 1: equal, or
+    `same_fact`, or b a run of a's WHOLE tokens. Tier 2 (same_source): every
+    content word of b is in a. A dose, vital or lab drops only under tier 2:
+    "Morphine 4 mg IV given" on two pages that differ is two administrations.
+    """
+    nb, na = norm_text(CITE.sub("", b)), norm_text(CITE.sub("", a))
+    tb, ta = WORD.findall(nb), WORD.findall(na)
+    cb = set(tb) - FUNCTION_WORDS
+    if not cb:
+        return None
+    if negations(nb) != negations(na) or sides(tb) != sides(ta):
+        return None
+    if set(tb) & QUALIFIERS != set(ta) & QUALIFIERS or V.numbers(nb) != V.numbers(na):
+        return None
+    shape = "equal" if nb == na else "same_fact" if same_fact(nb, na) else "contained" if _run_in(tb, ta) else None
+    clinical = bool(V.clinical_values(CITE.sub("", b)))
+    if clinical and not same_source:
+        return CLINICAL_REFUSED if shape else None
+    if shape and not clinical:
+        return shape
+    if same_source and cb <= set(ta):
+        return TIER_TWO
+    return None
+
+
+def restates(b: str, a: str, same_source: bool) -> bool:
+    """True when sentence `b` may be dropped because sentence `a` states it."""
+    t = restates_tier(b, a, same_source)
+    return t is not None and t != CLINICAL_REFUSED
+
+
+def restated_lost(clusters_text: str, merged_text: str, hd: Headings) -> list[str]:
+    """One line per sentence of the clusters whose numbers, content words or
+    negation no surviving sentence of its entry bearing its citation carries;
+    [] when nothing was lost. The independent falsifier (`merge_lost`)."""
+    from . import merge_lost as ML  # merge_lost reads this module's parse
+
+    return ML.restated_lost(clusters_text, merged_text, hd)
 
 
 def check(clusters_text: str, merged_text: str, hd: Headings) -> tuple[int, list[str]]:
     """(rc, report). rc 0 = the merge is not falsified."""
+    from . import merge_lost as ML
+
     clusters = parse_clusters(clusters_text)
     entries = parse_entries(merged_text)
     rep: list[str] = []
@@ -247,10 +421,9 @@ def check(clusters_text: str, merged_text: str, hd: Headings) -> tuple[int, list
     if lost:
         rc = rc or 3
     n_in = n_collapse = 0
-    for c in clusters:
-        pairs = distinct_paragraphs(c["body"], hd)
-        n_in += len(pairs)
-        n_collapse += containment_collapses(pairs)
+    for c, ents in zip(clusters, ML.paired(clusters, entries)):
+        n_in += len(distinct_paragraphs(c["body"], hd))
+        n_collapse += ML.carried_collapses(c, [u for e in ents for u in ML.block_units(e["body"], hd)], hd)
     n_out = sum(len(distinct_paragraphs(e["body"], hd)) for e in entries)
     floor = n_in - n_collapse
     rep.append(
@@ -263,5 +436,10 @@ def check(clusters_text: str, merged_text: str, hd: Headings) -> tuple[int, list
     rep.append(f"entries: {len(clusters)} clusters in, {len(entries)} out")
     if len(entries) != len(clusters):
         rc = rc or 5
+    gone = ML.restated_lost(clusters_text, merged_text, hd)
+    rep.append(f"restated sentences: {len(gone)} lost")
+    rep.extend(f"   {x}" for x in gone[:20])
+    if gone:
+        rc = rc or 6
     rep.append("merge falsifier: " + ("PASS" if rc == 0 else f"FAIL (exit {rc})"))
     return rc, rep

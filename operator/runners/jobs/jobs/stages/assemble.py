@@ -217,9 +217,20 @@ def run(sr: StageRun) -> int:
     singles, clusters = [], []
     for (dt, key), grp in sorted(groups.items()):
         (singles.append(grp[0]) if len(grp) == 1 else clusters.append((dt, key, grp)))
+    # A visit read in two windows of one file can still be ONE fragment (the
+    # windows wrote it under one heading twice): it runs the merge's collapse
+    # too, so it is stated once (2026-12-02, chron-visit-once).
+    from . import merge as M, merge_collapse as MC, merge_falsify as mf  # lazy: merge imports this module
+
+    hd = mf.Headings.from_config(sr.cfg)
+    sigs = MC.page_sigs(M.page_texts(sr.slug_dir, sr.unit.unit, exhibit))
+    collapsed = dropped = 0
     with (d / "entries.md").open("w", encoding="utf-8") as fh:
         for e in sorted(singles, key=lambda x: x["date"]):
-            fh.write(_substitute_entry(e, exhibit, resolve) + "\n\n")
+            text, col = M.collapse_single(_substitute_entry(e, exhibit, resolve), e["date"], e["key"], hd, sigs)
+            collapsed += bool(col.drops)
+            dropped += len(col.drops)
+            fh.write(text + "\n\n")
     with (d / "clusters.md").open("w", encoding="utf-8") as fh:
         for dt, key, grp in clusters:
             fh.write(f"##### CLUSTER {dt} | {key} ({len(grp)} fragments)\n")
@@ -228,6 +239,7 @@ def run(sr: StageRun) -> int:
         (d / fname).write_text("\n\n".join(bucket), encoding="utf-8")
     sr.log(f"{sr.unit.unit}: {len(maps)} map files, {len(entries)} entry fragments")
     sr.log(f"  {len(singles)} standalone, {len(clusters)} clusters to merge")
+    sr.log(f"  {collapsed} standalone entr(ies) stated a sentence twice: {dropped} restated sentence(s) stated once")
     sr.log(f"  {len(exhibit)} source files -> exhibit numbers")
     if resolve.unresolved:
         sr.log(f"  UNRESOLVED cited file name(s): {len(resolve.unresolved)}")
