@@ -19,7 +19,10 @@ checked list, the validated answers and the firm's policy. Each failure is a
 * ``subparts``: an item block does not carry every lettered subpart, each on
   its own line, in the form's order;
 * ``subpart_inline``: a subpart label sits inside another line;
-* ``uncited_value``: an answered value is not a cited value in the answers.
+* ``uncited_value``: an answered value is not a cited value in the answers;
+* ``lead_in``: a firm that states its lead-in lines, and a response that does
+  not open with the one code picks (the after-objection line when an
+  objection precedes the answer). A lead-in line is never read as an item.
 """
 
 from __future__ import annotations
@@ -47,6 +50,7 @@ class _Entry:
     number: str
     restated: list[str] = field(default_factory=list)
     response: list[str] | None = None
+    lead: str = ""  # the response's lead-in line, when it opens with one
 
 
 def _label_re(template: str) -> re.Pattern[str]:
@@ -64,11 +68,30 @@ def _lines(text: str) -> list[str]:
     return out
 
 
+#: A response's opening lead-in line, in any firm's usual words ("Responding party responds as
+#: follows.", "Without waiving said objection, responding party responds as follows:"). It opens the
+#: answer and is no item of it, so the checks read the response from the line after it.
+LEAD_IN = re.compile(
+    r"(?i)^(?:(?:without waiving|subject to)\b[^:]*?,\s*)?(?:the\s+)?responding party\s+"
+    r"(?:responds|answers)(?:\s+as follows)?\s*[.:]?$"
+)
+
+
+def is_lead_in(line: str, leads: tuple[str, ...] = ()) -> bool:
+    """Whether a line is a response's lead-in: one of the firm's own, or the usual shape."""
+    s = ws(line)
+    return s in leads or bool(LEAD_IN.match(s))
+
+
+def _leads(policy: FormPolicy) -> tuple[str, ...]:
+    return tuple(x for x in (policy.lead_in, policy.lead_in_after_objection) if x)
+
+
 def parse(text: str, policy: FormPolicy) -> tuple[list[_Entry], list[Finding]]:
-    return _parse(text, policy.label, policy.response_label)
+    return _parse(text, policy.label, policy.response_label, _leads(policy))
 
 
-def _parse(text: str, label_t: str, response_t: str) -> tuple[list[_Entry], list[Finding]]:
+def _parse(text: str, label_t: str, response_t: str, leads: tuple[str, ...] = ()) -> tuple[list[_Entry], list[Finding]]:
     label, response = _label_re(label_t), _label_re(response_t)
     entries: list[_Entry] = []
     findings: list[Finding] = []
@@ -84,6 +107,9 @@ def _parse(text: str, label_t: str, response_t: str) -> tuple[list[_Entry], list
         elif q:
             entries.append(_Entry(q.group(1)))
         elif entries:
+            if entries[-1].response == [] and not entries[-1].lead and is_lead_in(ln, leads):
+                entries[-1].lead = ws(ln)  # the answer's lead-in opens the response; the items follow it
+                continue
             target = entries[-1].response if entries[-1].response is not None else entries[-1].restated
             target.append(ln)
     return entries, findings
@@ -241,7 +267,10 @@ def check(
     answers: list[Answer] | tuple[Answer, ...],
     policy: FormPolicy,
     cat: Catalogue | None = None,
+    objected: tuple[str, ...] = (),
 ) -> list[Finding]:
+    """``objected``: the numbers whose response carries an objection before
+    its answer, which open with the firm's after-objection lead-in."""
     cat = cat or load()
     entries, out = parse(text, policy)
     out += _numbers(entries, list(checked), cat)
@@ -253,6 +282,9 @@ def check(
         if e.response is None:
             out.append(Finding(e.number, "no_response", "no response label follows the restated interrogatory"))
             continue
+        want = policy.lead(e.number in objected)
+        if _leads(policy) and e.lead != want:
+            out.append(Finding(e.number, "lead_in", f"the response opens with {e.lead!r}, not the firm's {want!r}"))
         a = by.get(e.number)
         if a is None:
             out.append(Finding(e.number, "missing", "no answer in the answers record"))

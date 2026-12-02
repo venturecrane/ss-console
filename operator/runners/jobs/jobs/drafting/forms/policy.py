@@ -20,6 +20,11 @@ empty)::
       client_marker:            <what the attorney confirms with the client, one line>
       skeleton:                 <path in inputs: the form-response shell, one {{FORM RESPONSES}} line>
       rules:                    {apply: [<rule id>], not_for_form_sets: [<rule id>]}   OPTIONAL overrides
+      lead_in:                  <the line opening a response no objection precedes>   OPTIONAL; none when absent
+      lead_in_after_objection:  <the line opening the answer after an objection>      OPTIONAL; none when absent
+
+The two lead-in lines are the firm's; code picks which a response opens with
+(``render_body.FormPolicy.lead``). A firm that states neither gets no line.
 
 WHICH OF THE FIRM'S WORDING RULES A FORM SET FOLLOWS (:func:`placed`) is read
 from each rule's own record, not from this section (2026-11-23: a hand list per
@@ -41,7 +46,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from .catalog import Catalogue, load
-from .render_body import FormPolicy, PolicyError, policy_from_mapping
+from .render_body import LEAD_IN_KEYS, FormPolicy, PolicyError, policy_from_mapping
 
 KEY = "form_responses"
 BODY_SLOT = "{{FORM RESPONSES}}"
@@ -59,9 +64,10 @@ KEYS = (
     "client_marker",
     "skeleton",
     "rules",
+    *LEAD_IN_KEYS,
 )
 #: Keys a policy may leave out.
-OPTIONAL = ("rules",)
+OPTIONAL = ("rules", *LEAD_IN_KEYS)
 #: The document kind a response job's wording rules are frozen for (``firm_wording.freeze``).
 RESPONSE_KIND = "discovery_response"
 RULE_KEYS = ("apply", "not_for_form_sets")
@@ -126,7 +132,9 @@ def _parse(body: Any, cat: Catalogue) -> tuple[ResponsePolicy | None, list[str]]
     if out:
         return None, out
     try:
-        form = policy_from_mapping({k: body[k] for k in ("sentences", "per_number", "label", "response_label")})
+        form = policy_from_mapping(
+            {k: body[k] for k in ("sentences", "per_number", "label", "response_label", *LEAD_IN_KEYS) if k in body}
+        )
     except PolicyError as exc:
         return None, [f"{KEY}: {exc}"]
     out += [f"{KEY}.per_number: {n} is not an interrogatory on {cat.form}" for n in form.per_number if not cat.has(n)]

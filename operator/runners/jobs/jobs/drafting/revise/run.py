@@ -394,7 +394,7 @@ class ReviseRun(DraftingRun):
 
     # ---- the walk ---------------------------------------------------------------
     def _walk(self) -> Verdict:
-        rec = form_revise.record_for(self)  # a form set the Operator drafted: revised from its saved values
+        rec = form_revise.record_for(self)  # a form set the Operator drafted: changed in its filed file
         if rec is not None:
             return form_revise.walk(self, rec)
         if self._is_done("manifest"):
