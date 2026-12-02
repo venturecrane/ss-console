@@ -23,4 +23,4 @@
 2. The Captain's two money numbers. Both have defaults in the plan: a $450 notice line with a $1,500 hard stop per job, and the monthly budget no longer refusing jobs.
 3. Re-probe every premise. The workspace disk had 683 MB free, the cost limits were $450 per job and $1,500 a month, and the seat release was rel-ee2dee37. All of these change.
 
-**How to pick it up.** Run `/auto-build` on the plan. The design and critique steps are done, so start at Step 5 (Captain approval) once the numbers and step 0 are in.
+**How to pick it up.** Run `/auto-build` on the plan. The design and critique steps are done, so start at Step 6 (Captain approval) once the numbers and step 0 are in.

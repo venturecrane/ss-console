@@ -273,7 +273,7 @@ const CAPTAIN_WORD_LIMIT = 150
 const PATH_RE = /(^|[\s(])(~?\.?\/[\w.-]|[\w.-]+\/[\w.-]+\/[\w.-])/
 const EXT_RE = /\w\.(ts|tsx|js|mjs|cjs|py|ya?ml|json|md|sh|astro|toml|sql)\b/i
 const CAPTAIN_TEACH =
-  'The plan must open with "## For the Captain": at most 150 words not counting the lines under "Requests covered:", plain words with no backticks, file paths or code, and the lines "They will be able to:", "Why now:", "Steps:", "Not covered:" and "Your call:" (.claude/skills/auto-build/SKILL.md, Step 3).'
+  'The plan must open with "## For the Captain": at most 150 words not counting the lines under "Requests covered:", plain words with no backticks, file paths or code, and the lines "They will be able to:", "Why now:", "Steps:", "Not covered:" and "Your call:" (.claude/skills/auto-build/SKILL.md, Step 4).'
 
 /** A line with list and emphasis marks removed, so "- **Why now:**" reads "Why now:". */
 function plainLine(line) {
