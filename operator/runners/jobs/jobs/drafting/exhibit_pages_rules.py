@@ -362,12 +362,15 @@ def _neighbours(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]], idx:
     if any(sig[i]["other_dob"] or sig[i]["conflict"] or rows[i]["whose"] == "other" for i in idx):
         return
     anchors = [i for i in idx if rows[i]["whose"] == "client"]
+    if not anchors:
+        return
+    first, last = min(anchors), max(anchors)
     for i in idx:
         s = sig[i]
         plain = s.get("subject") and not s.get("other_subject") and not s.get("relative")
         if rows[i]["whose"] != "unconfirmed" or not plain or s.get("pic") or not s["mrns"] <= mine:
             continue
-        if any(a < i for a in anchors) and any(a > i for a in anchors):
+        if first < i < last:
             rows[i]["whose"] = "client"
             rows[i]["by_neighbours"] = True
 

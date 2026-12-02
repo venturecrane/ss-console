@@ -232,7 +232,7 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
     if _joint(facts):
         hold(data, "a matter with more than one client", run.log)
         return None
-    rows = X.read_pages(data, run.firm.data, facts)
+    rows = X.read_pages(data, run.firm.data, facts, log=run.log)
     unread = X.cannot_read(rows)
     if unread:
         hold(data, unread, run.log)
@@ -240,8 +240,10 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
     need = [(r["id"], int(r["page"])) for r in rows if r.get("needs_read") and not r.get("unbuildable")]
     have = _readers(run).stored(need) if need else {}
     if have:
-        rows = X.read_pages(data, run.firm.data, facts, have)
+        rows = X.read_pages(data, run.firm.data, facts, have, log=run.log)
     priced = R.price(run.pricing, float(run.limits.usd_per_scanned_page), whose_page.DEFAULT_MODEL, **counts(rows))
+    run.log(f"  exhibits priced: {len(rows)} page(s), {priced['pages']['reads']} picture read(s) and "
+            f"{priced['pages']['looks']} look(s), {priced['usd']:.2f} USD")  # fmt: skip
     X._atomic(data / PRICE, priced)
     spent = run.budget.refresh()
     cap = xp.job_cap(run.firm.data)
@@ -338,7 +340,7 @@ def _readings(run: Any, rows: list[dict[str, Any]], facts: dict[str, Any], start
     readers = _readers(run, ceiling(run, data, start))
     need = [(r["id"], int(r["page"])) for r in rows if r.get("needs_read") and not r.get("unbuildable")]
     if need:
-        rows = X.read_pages(data, run.firm.data, facts, readers.read(need))
+        rows = X.read_pages(data, run.firm.data, facts, readers.read(need), log=run.log)
     unsure = [(r["id"], int(r["page"])) for r in rows if not r.get("needs_read") and _unsure(r)]
     if unsure:
         reprice(run, data, len(unsure))
@@ -366,7 +368,7 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
     try:
         if _joint(facts):
             raise Held("a matter with more than one client")
-        rows = X.read_pages(data, run.firm.data, facts)
+        rows = X.read_pages(data, run.firm.data, facts, log=run.log)
         unread = X.cannot_read(rows)
         if unread:
             raise Held(unread)

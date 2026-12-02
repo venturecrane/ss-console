@@ -119,6 +119,39 @@ def sources(data: Path) -> dict[str, Path]:
     return out
 
 
+#: Each file's code read (:func:`_layers`), kept for this process by the file's
+#: identity (path, size, change time, inode), so a later :func:`read_pages` of
+#: the same job (the price reads twice, the stage twice, the replay twice) opens
+#: and renders nothing again. WHY (6,102-page matter, 2026-12-02): every call
+#: re-read every file, and the price step ran past 23 minutes with no log.
+#: Bounded by :data:`LAYERS_KEPT_PAGES`; the oldest file goes first.
+_LAYERS: dict[tuple[str, int, int, int], list[dict[str, Any]]] = {}
+_LAYERS_PAGES = [0]
+#: Pages of code reads kept at most (a few KB of text each).
+LAYERS_KEPT_PAGES = 20_000
+
+
+def _layers_kept(path: Path) -> list[dict[str, Any]] | None:
+    """:func:`_layers`, read once per file per process; each call gets its own
+    copies (``read_pages`` writes a picture read's text into them). A file that
+    does not open is asked again next time."""
+    try:
+        st = path.stat()
+        key = (str(path.resolve()), st.st_size, st.st_mtime_ns, st.st_ino)
+    except OSError:
+        return _layers(path)
+    got = _LAYERS.get(key)
+    if got is None:
+        got = _layers(path)
+        if got is None:
+            return None
+        _LAYERS[key] = got
+        _LAYERS_PAGES[0] += len(got)
+        while _LAYERS_PAGES[0] > LAYERS_KEPT_PAGES and len(_LAYERS) > 1:
+            _LAYERS_PAGES[0] -= len(_LAYERS.pop(next(iter(_LAYERS))))
+    return [dict(p) for p in got]
+
+
 def _layers(path: Path) -> list[dict[str, Any]] | None:
     """Each page's text, image flag, usable verdict and content fingerprint
     (``pdf.page_prints``); None when the PDF does not open. The page reads are
@@ -165,11 +198,11 @@ BLANK_INK = 0.00005
 #: it True, after that measurement, is the only change (review round 8).
 INK_BLANK_TRUSTED = False
 INK_DPI, INK_MARGIN, INK_DARK = 150, 0.05, 200
-_DARK = bytes(range(INK_DARK))
 
 
 def _ink(path: Path, pages: list[int]) -> list[float]:
     """Each page's dark-pixel share inside its margins (1.0 when it will not render)."""
+    import numpy as np
     import pymupdf
 
     out: list[float] = []
@@ -180,11 +213,14 @@ def _ink(path: Path, pages: list[int]) -> list[float]:
             except Exception:  # noqa: BLE001 - a page that will not render is read, never called blank
                 out.append(1.0)
                 continue
+            # The picture's own bytes, counted in place. WHY (6,102-page
+            # matter, 2026-12-02): ``pix.samples`` copies the whole picture on
+            # every access, and it was taken once per pixel row, about 1,650
+            # copies of a 150 dpi page, about a second a scanned page.
             w, h = pix.width, pix.height
             x0, y0 = int(w * INK_MARGIN), int(h * INK_MARGIN)
-            rows = [pix.samples[y * pix.stride + x0 : y * pix.stride + w - x0] for y in range(y0, h - y0)]
-            area = sum(len(r) for r in rows)
-            dark = sum(len(r) - len(r.translate(None, _DARK)) for r in rows)
+            grid = np.frombuffer(pix.samples_mv, dtype=np.uint8).reshape(h, pix.stride)[y0 : h - y0, x0 : w - x0]
+            area, dark = int(grid.size), int(np.count_nonzero(grid < INK_DARK))
             out.append(dark / area if area else 1.0)
     return out
 
@@ -240,26 +276,45 @@ def cannot_read(rows: list[dict[str, Any]]) -> str | None:
     return None
 
 
+#: :func:`read_pages` logs its progress every this many pages (counts only).
+PROGRESS_EVERY = 500
+
+
 def read_pages(
-    data: Path, firm_data: dict[str, Any] | None, facts: dict[str, Any], texts: Texts | None = None
+    data: Path,
+    firm_data: dict[str, Any] | None,
+    facts: dict[str, Any],
+    texts: Texts | None = None,
+    log: Any = None,
 ) -> list[dict[str, Any]]:
     """One row per page of every file placed in an exhibit, in Index order.
     ``texts``: the picture reads of pages with no usable text layer; such a
-    page is then read by code as a text page is (``read`` True on its row)."""
+    page is then read by code as a text page is (``read`` True on its row).
+    ``log``: given, a line every :data:`PROGRESS_EVERY` pages and at the end,
+    with counts only (never a page's text or a file's name)."""
     texts = texts or {}
+    placed = _placed(data)
+    said_at = [0]
+
+    def progress(files: int, final: bool = False) -> None:
+        if log is not None and (final or len(rows) - said_at[0] >= PROGRESS_EVERY):
+            said_at[0] = len(rows)
+            log(f"  exhibits: {len(rows)} page(s) of {files} of {len(placed)} document(s) read by code")
+
     corpus = {str(r.get("id")): r for r in json.loads((Path(data) / "corpus.json").read_text(encoding="utf-8"))}
     firm, who, firm_rules = P.firm_name(firm_data), P.client(facts), FP.rules(firm_data)
     rows: list[dict[str, Any]] = []
     sig: dict[int, dict[str, Any]] = {}
     said: dict[int, str] = {}
     prints: dict[int, str] = {}
-    for letter, f in _placed(data):
+    for done, (letter, f) in enumerate(placed, 1):
+        progress(done - 1)
         c = corpus.get(str(f["id"])) or {}
         base = {"id": str(f["id"]), "letter": letter, "sha256": str(c.get("sha256") or "")}
         pulled, path = _source(data, c), _file(data, c)
         have = path or pulled  # an unconverted Word file: its own name, so it is named and left out
         ext = (have.suffix if have else str(c.get("ext") or Path(str(f.get("name") or "")).suffix)).lower()
-        pages = _layers(path) if path is not None and ext == ".pdf" else None
+        pages = _layers_kept(path) if path is not None and ext == ".pdf" else None
         if pages is None and ext in IMAGES and path is not None and _opens(path):
             pages = [{"page": 1, "text": "", "usable": False, "blank": False, "print": None}]
         if pages is not None:
@@ -291,6 +346,7 @@ def read_pages(
                 sig[len(rows) - 1] = {**P.signals(t, doc, who), "pic": bool(p.get("has_image")) and not p.get("read")}
                 said[len(rows) - 1] = t
         _transcript(rows[len(rows) - len(pages) :], pages)
+    progress(len(placed), final=True)
     P.whose(rows, sig)
     _duplicates(rows, prints)
     for i, t in said.items():
@@ -429,7 +485,8 @@ def _trimmed(path: Path, kept: list[int]) -> Any:
         pdf_bytes = src.convert_to_pdf()
         src.close()
         src = pymupdf.open("pdf", pdf_bytes)
-    drop = [i for i in range(len(src)) if i + 1 not in set(kept)]
+    keep = set(kept)
+    drop = [i for i in range(len(src)) if i + 1 not in keep]
     if drop:
         src.delete_pages(drop)
     return src
@@ -532,9 +589,12 @@ def summary(data: Path, rows: list[dict[str, Any]], built: list[dict[str, Any]])
 
     plan = xp.load(data) or {"exhibits": []}
     made = {b["letter"] for b in built}
+    per: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        per.setdefault(r["letter"], []).append(r)
     out = []
     for e in plan["exhibits"]:
-        mine = [r for r in rows if r["letter"] == e["letter"]]
+        mine = per.get(e["letter"], [])
         kept: dict[str, list[int]] = {}
         for r in mine:
             if r["decision"] in KEPT:

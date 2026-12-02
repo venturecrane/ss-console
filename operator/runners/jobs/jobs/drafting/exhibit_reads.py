@@ -56,6 +56,8 @@ TRIES = 1
 #: Page pictures rendered at most at once for reads and looks (each up to about
 #: 1.5 MB as base64): a fixed bound whatever the matter's size.
 CHUNK = CONCURRENCY * 4
+#: The readings log their progress every this many pages (counts only).
+PROGRESS_EVERY = 100
 
 Key = tuple[str, int]
 
@@ -126,6 +128,7 @@ class Readers:
         #: Called before every paid call; raises ``ReadFailed`` (``over_price``) once
         #: the readings have spent the exhibits' own price (``exhibit_stage.ceiling``).
         self.ceiling = ceiling or (lambda: None)
+        self._sha: str | None = None
 
     def _pictures(self, pages: list[Key]) -> Generator[tuple[Key, str], None, None]:
         """Each page's picture, rendered as it is asked for, never all at once.
@@ -134,9 +137,13 @@ class Readers:
 
         from ..stages.vision import render_page
 
-        for fid in dict.fromkeys(k[0] for k in pages if k[0] in self.sources):
+        per: dict[str, list[Key]] = {}
+        for k in pages:
+            if k[0] in self.sources:
+                per.setdefault(k[0], []).append(k)
+        for fid, mine in per.items():
             with pymupdf.open(str(self.sources[fid])) as doc:
-                for k in (k for k in pages if k[0] == fid and k[1] <= len(doc)):
+                for k in (k for k in mine if k[1] <= len(doc)):
                     try:
                         yield k, render_page(doc[k[1] - 1], self.log, fid, k[1])
                     except Exception as exc:  # noqa: BLE001 - a page that will not render is a reading that did not come back
@@ -151,6 +158,7 @@ class Readers:
         siblings' finished reads unrecorded."""
         pics = self._pictures(pages)
         err: BaseException | None = None
+        n = said = 0
         with ThreadPoolExecutor(max_workers=CONCURRENCY) as ex:
             while err is None:
                 chunk = list(itertools.islice(pics, CHUNK))
@@ -161,6 +169,10 @@ class Readers:
                         done(fut.result())
                     except (LimitHold, ReadFailed) as exc:
                         err = err or exc
+                n += len(chunk)
+                if n - said >= PROGRESS_EVERY:
+                    said = n
+                    self.log(f"  exhibit readings: {n} of {len(pages)} page(s) asked")
         pics.close()
         if err is not None:
             raise err
@@ -242,7 +254,9 @@ class Readers:
 
     # -- 2. whose page ----------------------------------------------------------------------
     def _look_key(self, k: Key) -> str:
-        return f"{k[0]}:{k[1]}:{whose_page.prompt_sha()}:{self.look_model}"
+        if self._sha is None:
+            self._sha = whose_page.prompt_sha()  # the prompt is fixed: hashed once, not once a page
+        return f"{k[0]}:{k[1]}:{self._sha}:{self.look_model}"
 
     def looked(self, pages: list[Key]) -> dict[Key, str]:
         """The looks this job already has, nothing paid (a replay's answers)."""
