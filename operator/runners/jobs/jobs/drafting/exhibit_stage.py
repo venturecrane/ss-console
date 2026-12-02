@@ -396,7 +396,7 @@ LEFT_WORDS = {
     "invoice": "invoices",
     "vendor_invoice": "records vendor invoices",
     "settlement_statement": "settlement statements",
-    "word_file": "Word files, which cannot be attached as PDF pages",
+    "word_file": "Word files that could not be converted to PDF",
     "removed": "documents you asked to take out",
     "other": "another person's pages",
 }

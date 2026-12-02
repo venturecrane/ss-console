@@ -153,7 +153,10 @@ each rule has one closed shape (`jobs/drafting/exhibit_firm_pages.py`):
 with `class` one of `cover`, `authorization`, `vendor_index`, `blank`,
 `vendor_invoice` (a records vendor's own invoice, named by the vendor's
 printed name and the word invoice). Copy the wording from the vendor's printed page; never put a line
-in a rule that names a person or a matter. Pages a firm rule leaves out count
+in a rule that names a person or a matter. A rule outside these shapes is a
+config error that stops every drafting job for the firm: run the
+provisioning validator, `python -m jobs.drafting.firm <drafting inputs dir>`,
+and see it print OK before uploading the firm file. Pages a firm rule leaves out count
 toward the hold below, so a rule that matches too widely (a vendor name printed
 on every page it delivers) holds the set for SMD instead of emptying a client
 document.

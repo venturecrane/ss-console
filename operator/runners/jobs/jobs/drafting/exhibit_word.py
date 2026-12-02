@@ -6,15 +6,32 @@ not open them. The job converts each with the same headless LibreOffice the
 response's page counts use (``page_limits.convert``) and reads the PDF like any
 other file. Where the job has no converter, or the conversion fails, the file
 is left out and named, as before.
+
+Each conversion has its own limit (``page_limits.CONVERT_TIMEOUT_S``); the
+job's conversions together stop at :data:`TOTAL_S`, counted in the job's data
+so a restart keeps the count. WHY (release re-read 2026-12-02): twenty slow
+files could each take the full per-file limit, an hour in all. A file not
+converted inside the total is left out and named like a failed one.
 """
 
 from __future__ import annotations
 
 import shutil
+import time
 from pathlib import Path
 
 WORD = frozenset({".doc", ".docx", ".rtf", ".odt"})
 DIR = "exhibit-word"
+#: Seconds the job's Word conversions may take in all.
+TOTAL_S = 600.0
+SPENT = ".seconds"
+
+
+def _spent(data: Path) -> float:
+    try:
+        return float((Path(data) / DIR / SPENT).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0.0
 
 
 def as_pdf(data: Path, fid: str, path: Path) -> Path | None:
@@ -25,11 +42,12 @@ def as_pdf(data: Path, fid: str, path: Path) -> Path | None:
     out = Path(data) / DIR / f"{fid}.pdf"
     if out.is_file():
         return out
-    if soffice() is None:
+    if soffice() is None or _spent(data) >= TOTAL_S:
         return None
     work = Path(data) / DIR / f".{fid}"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
+    began = time.monotonic()
     try:
         src = work / f"{fid}{path.suffix.lower()}"
         shutil.copyfile(path, src)
@@ -38,7 +56,9 @@ def as_pdf(data: Path, fid: str, path: Path) -> Path | None:
         return None
     finally:
         shutil.rmtree(work, ignore_errors=True)
+        took = _spent(data) + time.monotonic() - began
+        (Path(data) / DIR / SPENT).write_text(f"{took:.3f}", encoding="utf-8")
     return out
 
 
-__all__ = ["DIR", "WORD", "as_pdf"]
+__all__ = ["DIR", "TOTAL_S", "WORD", "as_pdf"]
