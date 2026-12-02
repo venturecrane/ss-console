@@ -37,6 +37,14 @@ SENTENCES: dict[str, dict[str, str]] = {
         "current_named": "Of the {named} files named, none adds a visit:",
         "current_kind": "{phrase}: {n}.",
         "current_review": "The records review filed beside the chronology lists each file, its pages, and what it is.",
+        # 2026-12-02 (``medchron_redo``): SMD's redo of a delivered chronology in
+        # the current form. The whole reply; it asks nothing. Both counts are the
+        # documents' own pages, measured by code (``jobs.medchron.redo_pages``).
+        "redo": (
+            "We've redone this chronology so each visit is written once: {old} pages before, {new} now."
+            " Administrative pages (consent, registration and similar forms) are still included in this one so "
+            "nothing had to be read again; chronologies from here on leave them out."
+        ),
     },
     "demand": {
         "lead_client": (
@@ -276,10 +284,27 @@ def _already_current(row: dict[str, Any], summary: dict[str, Any], allowance: st
     )
 
 
+def _redo(row: dict[str, Any], delivery: dict[str, Any]) -> str | None:
+    """A redo's whole reply, or None when the row is not a redo. Only a row the
+    broker kept ``redo_of`` on (root's submit) reads as one, and only with both
+    measured counts for that same job; a redo row missing a count says nothing
+    rather than the ordinary delivery words, which would tell the firm about a
+    first delivery it did not ask for."""
+    if not row.get("redo_of"):
+        return None
+    got = delivery.get("redo")
+    if not isinstance(got, dict) or got.get("of") != row.get("redo_of"):
+        return ""
+    return _s("medchron", "redo", old=positive(got.get("pages_before")), new=positive(got.get("pages_after"))) or ""
+
+
 def medchron(row: dict[str, Any], reads: dict[str, Any]) -> str:
     """A delivered chronology's reply. The folder's name and each client's are
     not on the row (wave 2 adds them), so the reply names neither."""
     delivery = obj(row, "delivery_json")
+    redo = _redo(row, delivery)
+    if redo is not None:
+        return redo
     allowance = _allowance(row, reads)
     current = delivery.get("already_current")
     if isinstance(current, dict):

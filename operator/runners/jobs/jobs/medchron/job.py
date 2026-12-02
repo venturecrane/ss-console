@@ -129,6 +129,11 @@ class Job:
     # (the broker stamps it on an update). An update writes its new entries in
     # the delivered form (``medchron/form``); a unit absent here is `include`.
     delivered_forms: dict[str, str] = field(default_factory=dict)
+    # 2026-12-02: SMD's redo of the delivered job named here, in the current
+    # form (``redo_form``, root only; the broker checked it names a delivered
+    # row for this matter and client). The one RUN ``list_matter`` lets onto a
+    # matter that holds a delivered chronology; it files to a new dated folder.
+    redo_of: str | None = None
 
     @property
     def joint(self) -> bool:
@@ -325,6 +330,7 @@ def parse(data: Any, *, path: Path) -> Job:
             for c in data.get("matter_clients") or []
             if isinstance(c, dict) and c.get("client_name")
         ],
+        redo_of=str(data["redo_of"]) if _JOB_ID.match(str(data.get("redo_of") or "")) else None,
     )
 
 

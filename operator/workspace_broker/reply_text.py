@@ -56,6 +56,14 @@ Handler = Callable[[BrokerContext, str, dict[str, Any], int, "int | None"], dict
 CODE_SENT_KINDS = frozenset({"drafting_job"})
 
 
+def code_sent(kind: str, row: dict[str, Any] | None) -> bool:
+    """Whether this job's reply is sent in the broker's words whatever the seat's
+    switch says: a ``CODE_SENT_KINDS`` kind, or SMD's redo of a delivered
+    chronology (``medchron_redo``, 2026-12-02), whose reply is one fixed sentence
+    with measured page counts that no model may reword."""
+    return kind in CODE_SENT_KINDS or (kind == "medchron_job" and bool(row) and bool((row or {}).get("redo_of")))
+
+
 def wording_reads(broker: BrokerContext, kind: str, row: dict[str, Any]) -> dict[str, Any]:
     """What a job's reply states that is not on its row, read by the broker
     now: a delivered chronology's allowance (what this delivery used, what
@@ -91,7 +99,7 @@ def refused_today(kind: str, row: dict[str, Any] | None) -> bool:
 
 def refuses(broker: BrokerContext, kind: str, row: dict[str, Any] | None) -> bool:
     """Whether this job's send refuses words other than its fixed wording."""
-    return worded(kind, row) and (kind in CODE_SENT_KINDS or refused_today(kind, row) or enforcing(broker))
+    return worded(kind, row) and (code_sent(kind, row) or refused_today(kind, row) or enforcing(broker))
 
 
 def worded(kind: str, row: dict[str, Any] | None) -> bool:
@@ -130,7 +138,7 @@ def bind_keys(broker: BrokerContext, kind: str, row: dict[str, Any] | None) -> d
         return {}
     texts = fixed_texts(broker, kind, row)
     held = {"held_wording": texts} if refused_today(kind, row) else {}
-    given = kind in CODE_SENT_KINDS or enforcing(broker)
+    given = code_sent(kind, row) or enforcing(broker)
     return {**held, **({"fixed_wording": texts} if given else {})}
 
 
@@ -229,6 +237,7 @@ def with_reply_text(kind: str, handler: Handler) -> Handler:
 __all__ = [
     "CODE_SENT_KINDS",
     "bind_keys",
+    "code_sent",
     "check_send",
     "enforcing",
     "fixed_texts",

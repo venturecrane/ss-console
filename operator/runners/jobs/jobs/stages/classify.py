@@ -243,6 +243,23 @@ def _skipped(sr: StageRun, labels_path: Path, rc: dict[str, Any]) -> int:
     return 0
 
 
+def _redo_keeps_labels(sr: StageRun, labels_path: Path) -> bool:
+    """A redo (``medchron/redo_seed``) keeps the delivered job's labels, at $0,
+    only when every rebuilt exhibit holds the delivered pages in order.
+    Otherwise it classifies again and sets aside every saved entry-read answer:
+    they name pages by exhibit and page number, never by their bytes."""
+    from ..medchron import redo_seed
+
+    if labels_path.is_file() and redo_seed.pages_match(sr.slug_dir, sr.unit.unit):
+        sr.log("redo: every rebuilt exhibit holds the delivered pages; the delivered labels stand")
+        return True
+    n = redo_seed.set_aside_answers(sr.slug_dir, sr.unit.unit)
+    sr.log(
+        f"redo: the rebuilt exhibits differ from the delivered ones; classifying again, {n} saved answer(s) set aside"
+    )
+    return False
+
+
 def run_scanned(sr: StageRun) -> int:
     import pymupdf
 
@@ -268,6 +285,8 @@ def run_scanned(sr: StageRun) -> int:
         )
         return 1
     labels_path = d / f"scanned_labels{sfx}.json"
+    if getattr(sr.job, "redo_of", None) and _redo_keeps_labels(sr, labels_path):
+        return 0
     rc = json.loads(rec_path.read_text(encoding="utf-8"))
     if rc.get("skip"):
         return _skipped(sr, labels_path, rc)

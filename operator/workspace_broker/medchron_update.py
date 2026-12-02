@@ -38,6 +38,12 @@ ADDED_COLUMNS = (
     ("kind", "ALTER TABLE medchron_jobs ADD COLUMN kind TEXT"),
     ("stage", "ALTER TABLE medchron_jobs ADD COLUMN stage TEXT"),
     ("expected_finish", "ALTER TABLE medchron_jobs ADD COLUMN expected_finish TEXT"),
+    # 2026-12-02 (``medchron_redo``): the delivered job a redo rebuilds in the
+    # current form, kept at submit from root's request only; and, on that
+    # delivered row, the redo that replaced it. A superseded row is skipped by
+    # every reader of what the firm holds (``_live_deliveries``).
+    ("redo_of", "ALTER TABLE medchron_jobs ADD COLUMN redo_of TEXT"),
+    ("superseded_by", "ALTER TABLE medchron_jobs ADD COLUMN superseded_by TEXT"),
 )
 
 
@@ -91,7 +97,7 @@ def client_keys(env: dict[str, Any]) -> list[str]:
     return sorted({" ".join(str(u.get("client_name") or "").split()).lower() for u in env.get("units") or []} - {""})
 
 
-def delivered_refusal(env: dict[str, Any], delivered_count: Any) -> str | None:
+def delivered_refusal(env: dict[str, Any], delivered_count: Any, redo_target: Any = None) -> str | None:
     """A prose refusal when a RUN or a plain append (named ids, no ``update``
     block) is asked for a client who already holds a delivered chronology on
     the matter; None when the envelope may queue (2026-10-13: a "full
@@ -111,9 +117,18 @@ def delivered_refusal(env: dict[str, Any], delivered_count: Any) -> str | None:
 
     ``delivered_count`` is the ledger's reader. If it raises, this refuses with
     its own reason: whether the matter holds a delivery could not be read, and
-    "could not look" must never queue as "none"."""
+    "could not look" must never queue as "none".
+
+    A REDO (``redo_of``, set by root only: ``medchron_redo``) is the one RUN a
+    delivered matter takes: ``redo_target`` returns None when ``redo_of`` names
+    a delivered, not superseded row for this matter and these clients, and the
+    refusal otherwise. With no ``redo_target`` a redo is refused."""
     if "update" in env:
         return None
+    if env.get("redo_of"):
+        if redo_target is None:
+            return "a redo cannot be checked against the delivered record here; nothing was queued"
+        return redo_target(env)
     matter_id = env["matter"]["id"]
     try:
         count = int(delivered_count(matter_id, client_keys(env)))
@@ -154,6 +169,32 @@ def delivered_count(ledger: Any, matter_id: str, clients: list[str]) -> int:
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
+def _live_deliveries(ledger: Any, matter_id: str) -> list[dict[str, Any]]:
+    """Each delivered row's ``delivery_json`` on the matter, parsed, oldest
+    first, leaving out a row a redo superseded (``superseded_by``, 2026-12-02):
+    the firm's chronology is the redo's, and a later update is never matched
+    against the document it replaced. Rows whose record is not an object are
+    left out. The one row filter every delivered-record reader here shares."""
+    conn = ledger._connect()
+    try:
+        rows = conn.execute(
+            "SELECT delivery_json FROM medchron_jobs WHERE matter_id=? AND state='delivered' "
+            "AND superseded_by IS NULL ORDER BY created_at ASC",
+            (str(matter_id),),
+        ).fetchall()
+    finally:
+        conn.close()
+    out: list[dict[str, Any]] = []
+    for (raw,) in rows:
+        try:
+            delivery = json.loads(raw) if raw else None
+        except ValueError:
+            continue
+        if isinstance(delivery, dict):
+            out.append(delivery)
+    return out
+
+
 def delivered_cited(ledger: Any, matter_id: str) -> dict[str, dict[str, str]]:
     """``{unit: {file id: sha256}}``: every source file a delivered chronology
     on the matter cites, from each delivered row's ``delivery.cited_sources``
@@ -166,21 +207,9 @@ def delivered_cited(ledger: Any, matter_id: str) -> dict[str, dict[str, str]]:
     recognised none of the cited files it re-pulled, and would have filed
     them again as new exhibits. The ledger row outlives the dir, so the
     broker hands its record to the update (``cited_block``)."""
-    conn = ledger._connect()
-    try:
-        rows = conn.execute(
-            "SELECT delivery_json FROM medchron_jobs WHERE matter_id=? AND state='delivered' ORDER BY created_at ASC",
-            (str(matter_id),),
-        ).fetchall()
-    finally:
-        conn.close()
     out: dict[str, dict[str, str]] = {}
-    for (raw,) in rows:
-        try:
-            delivery = json.loads(raw) if raw else None
-        except ValueError:
-            continue
-        cited = delivery.get("cited_sources") if isinstance(delivery, dict) else None
+    for delivery in _live_deliveries(ledger, matter_id):
+        cited = delivery.get("cited_sources")
         for unit, files in (cited if isinstance(cited, dict) else {}).items():
             if isinstance(files, dict):
                 kept = {str(k): str(v) for k, v in files.items() if _SHA256_RE.match(str(v))}
@@ -198,21 +227,9 @@ def delivered_files(ledger: Any, matter_id: str) -> dict[str, str]:
     is still the file SMD filed: a copy the firm edited since is left in the
     folder. The delivered job dir that knew those hashes is wiped 72 hours
     after delivery; the ledger row is not."""
-    conn = ledger._connect()
-    try:
-        rows = conn.execute(
-            "SELECT delivery_json FROM medchron_jobs WHERE matter_id=? AND state='delivered' ORDER BY created_at ASC",
-            (str(matter_id),),
-        ).fetchall()
-    finally:
-        conn.close()
     out: dict[str, str] = {}
-    for (raw,) in rows:
-        try:
-            delivery = json.loads(raw) if raw else None
-        except ValueError:
-            continue
-        files = delivery.get("files") if isinstance(delivery, dict) else None
+    for delivery in _live_deliveries(ledger, matter_id):
+        files = delivery.get("files")
         for f in files if isinstance(files, list) else []:
             if isinstance(f, dict) and f.get("file_id") and _SHA256_RE.match(str(f.get("sha256") or "")):
                 out[str(f["file_id"])] = str(f["sha256"])
@@ -235,22 +252,11 @@ def delivered_forms(ledger: Any, matter_id: str) -> dict[str, str]:
     WHY (2026-12-02). An update writes its new entries in the form of the
     chronology it goes into; read from a sentence in the delivered document,
     a firm's edit of that sentence would flip it. The ledger row is not
-    edited by the firm and outlives the job dir."""
-    conn = ledger._connect()
-    try:
-        rows = conn.execute(
-            "SELECT delivery_json FROM medchron_jobs WHERE matter_id=? AND state='delivered' ORDER BY created_at ASC",
-            (str(matter_id),),
-        ).fetchall()
-    finally:
-        conn.close()
+    edited by the firm and outlives the job dir. A row a redo superseded is
+    not read (``_live_deliveries``): the redo's form is the one the firm holds."""
     out: dict[str, str] = {}
-    for (raw,) in rows:
-        try:
-            delivery = json.loads(raw) if raw else None
-        except ValueError:
-            continue
-        forms = delivery.get("admin_pages") if isinstance(delivery, dict) else None
+    for delivery in _live_deliveries(ledger, matter_id):
+        forms = delivery.get("admin_pages")
         for unit, form in (forms if isinstance(forms, dict) else {}).items():
             if form in _FORMS:
                 out[str(unit)] = str(form)

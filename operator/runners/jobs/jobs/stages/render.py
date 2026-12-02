@@ -295,8 +295,38 @@ def chronology_name(sr: StageRun) -> str:
     return name.replace("{CLIENT}", sr.unit.client_name).replace("{MM-DD-YY}", stamp)
 
 
+#: ``dag.py``'s rows for a redo's two stops ("failed"/"held" are ``dag.FAILED``/``dag.HELD``).
+REDO_EXITS = {
+    2: (
+        "failed",
+        "render_unmeasured: render: the redo's new document pages could not be measured; nothing was filed",
+    ),
+    3: (
+        "held",
+        "redo_no_collapse: render: the merge left no record that each visit was written once, so the redo's "
+        "reply could not be true; nothing was filed",
+    ),
+}
+
+
 def run(sr: StageRun) -> int:
     rd = sr.slug_dir / "runs" / sr.unit.unit
     out_dir = sr.slug_dir / "out" / sr.unit.unit
     text = (rd / "final-chronology.md").read_text(encoding="utf-8")
-    return render_text(text, out_dir / chronology_name(sr), cfg=sr.cfg, incident_date=sr.job.incident_date, log=sr.log)
+    dst = out_dir / chronology_name(sr)
+    code = render_text(text, dst, cfg=sr.cfg, incident_date=sr.job.incident_date, log=sr.log)
+    if code or not getattr(sr.job, "redo_of", None):
+        return code
+    # A redo's reply states the new document's pages (``medchron/redo.py``),
+    # measured here on the rendered pages, before anything is filed.
+    from ..medchron import redo
+
+    if redo.collapse(rd) is None:
+        sr.log("redo: the merge left no collapse record; the reply would claim a form it cannot show")
+        return redo.NO_COLLAPSE_EXIT
+    try:
+        sr.log(f"redo: the new document runs {redo.record(rd, dst)} pages")
+    except redo.Unmeasured as exc:
+        sr.log(f"redo: the new document's pages could not be measured ({exc})")
+        return redo.UNMEASURED_EXIT
+    return 0
