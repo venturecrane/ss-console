@@ -34,14 +34,13 @@ from typing import Any
 
 from ... import proof_mode
 from ...demand import deliver
-from ...matter import pull as matter_pull
 from .. import format_check
 from .. import review as review_mod
 from ..outcome import DraftingFailed, DraftingHold, Verdict, markers
 from ..forms import revise_hook as form_revise
 from ..run import DraftingRun
-from . import checklist as ck, checks, core, filed as filed_mod, inplace, layout as lay, prior as prior_mod
-from . import sections as sec, versions
+from . import checklist as ck, checks, core, fetch_filed, filed as filed_mod, inplace, layout as lay
+from . import prior as prior_mod, sections as sec, versions
 
 #: The ceiling on one revision's model spend, whatever the firm's per-job cap.
 REVISE_CAP_USD = 10.0
@@ -115,11 +114,8 @@ class ReviseRun(DraftingRun):
         f = self._file_entry(role)
         if f is None:
             return None
-        url = matter_pull.mint_one(self.seat, self.job.file_to_id, f["file_id"]).get("url")
-        if not url:
-            raise DraftingFailed(f"stage_unfinished: revise-base: no download could be minted for the filed {role}")
         dest = self._base_dir / f"{role}.docx"
-        matter_pull.fetch_one(self.seat, url, dest, None)
+        fetch_filed.fetch(self.seat, self.job.file_to_id, f["file_id"], dest, f"the filed {role}")
         return dest
 
     def _base(self) -> None:
@@ -138,10 +134,10 @@ class ReviseRun(DraftingRun):
                 + "); nothing was edited or filed"
             )
         (self._base_dir / "base.md").write_text(md, encoding="utf-8")
-        rec: dict[str, Any] = {"source": "filed", "filed_sha256": prior_mod.sha(draft), "tried": []}
-        filed = {"draft": prior_mod.sha(draft)}
+        rec: dict[str, Any] = {"source": "filed", "filed_sha256": fetch_filed.matter_sha(draft), "tried": []}
+        filed = {"draft": fetch_filed.matter_sha(draft)}
         if notes is not None:
-            filed["attorney_notes"] = prior_mod.sha(notes)
+            filed["attorney_notes"] = fetch_filed.matter_sha(notes)
             (self._base_dir / "notes.md").write_text(prior_mod.notes_md(notes), encoding="utf-8")
         rec["filed"] = filed
         # The version each file was at when the revision read it: the filing's
