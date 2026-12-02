@@ -142,6 +142,16 @@ def settlement_statement() -> str:
     )
 
 
+def client_note(n: int) -> str:
+    """A nurse's continuation page that names the client and carries no date
+    of birth, record number or heading shared with another page."""
+    return (
+        f"NURSING NOTE {n} CONTINUED\n"
+        f"{CLIENT} was seen walking in the hall and tolerated the exercises.\n"
+        "Ice applied for twenty minutes. Will continue the plan of care.\n"
+    )
+
+
 def unidentified_statement() -> str:
     """A billing page code cannot tie to anyone: an account number only."""
     return (
@@ -160,6 +170,24 @@ def fax_cover() -> str:
         "From: Valley Orthopaedics Clinic, Health Information Management\n"
         "Date: 05/02/2026     Pages including cover: 13\n"
         "Re: records you requested. Confidential health information enclosed.\n"
+    )
+
+
+def bare_fax_cover() -> str:
+    """A fax cover whose title is the one word."""
+    return f"FAX\nTo: {FIRM_NAME}\nFrom: Desert Imaging Center\nPages including cover: 4\n"
+
+
+def letter_with_fax_label() -> str:
+    """The second page of an insurer's letter: its letterhead puts the fax label
+    on its own line, with the number on the next; no greeting or closing."""
+    return (
+        "SAGUARO MUTUAL INSURANCE COMPANY\n"
+        "Claims Department\n"
+        "Fax:\n"
+        "(555) 010-2299\n"
+        "Page 2\n"
+        "The amounts listed above were paid on the dates shown. Please contact the adjuster with any questions.\n"
     )
 
 
@@ -309,6 +337,7 @@ def incident_report() -> str:
 #: A page spec: text, or one of the markers below.
 BLANK = object()
 SCANNED = object()  # a picture of a page, no text layer
+BLANK_SCAN = object()  # a picture of an empty page (a duplex scan's back), no text layer
 
 
 @dataclass(frozen=True)
@@ -339,6 +368,11 @@ def pdf(pages: list[Any]) -> bytes:
     for spec in pages:
         page = doc.new_page()
         if spec is BLANK:
+            continue
+        if spec is BLANK_SCAN:
+            white = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 170, 220), False)
+            white.set_rect(white.irect, (255, 255, 255))
+            page.insert_image(page.rect, pixmap=white)
             continue
         if spec is SCANNED:
             src = pymupdf.open()
@@ -391,6 +425,38 @@ def shared_scan_pdf(n: int) -> bytes:
     data = doc.tobytes(no_new_id=True)
     doc.close()
     return data
+
+
+def form_scan_pdf(seed: int, n: int) -> bytes:
+    """``n`` scanned pages, each drawn as a form that wraps its own picture (as
+    some scanners write a file): the page's drawing words are the same on
+    every page and in every such file; only the pictures differ (``seed``)."""
+    import pymupdf
+
+    src = pymupdf.open()
+    for i in range(n):
+        pg = src.new_page()
+        pg.insert_image(pg.rect, pixmap=_stamp(seed * 100 + i))
+    doc = pymupdf.open()
+    for i in range(n):
+        pg = doc.new_page()
+        pg.show_pdf_page(pg.rect, src, i)
+    data = doc.tobytes(no_new_id=True)
+    doc.close()
+    src.close()
+    return data
+
+
+def _pages_in(blob: bytes, ext: str) -> int:
+    if ext != ".pdf":
+        return 1
+    import pymupdf
+
+    try:
+        with pymupdf.open(stream=blob, filetype="pdf") as doc:
+            return len(doc)
+    except Exception:  # noqa: BLE001 - a broken PDF in a test counts no pages, as the scope stage counts it
+        return 0
 
 
 #: A typed note of 200 to 399 characters: not thin, so a picture's cover decides whether it is read.
@@ -485,7 +551,7 @@ def make(tmp_path: Path, files: list[File], firm_body: dict[str, Any] | None = N
         p.write_bytes(blob)
         sha[f.id] = hashlib.sha256(blob).hexdigest()
         paths[f.id] = p
-        n = 1 if f.blob is not None else len(f.pages)
+        n = len(f.pages) if f.blob is None else _pages_in(blob, ext)
         corpus.append({"id": f.id, "name": f.name, "folder": f.folder, "ext": ext, "ok": True, "kind": "file",
                        "path": str(p), "sha256": sha[f.id], "pages": n})  # fmt: skip
         listed.append({"id": f.id, "name": f.name, "folder": f.folder, "category": f.category, "pages": n,

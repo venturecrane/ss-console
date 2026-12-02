@@ -29,6 +29,12 @@ TOP_LINES = 6
 _FAX_TITLE = re.compile(
     r"(?i)^\W*(?:fax|facsimile)(?:\s+(?:cover|transmittal))?(?:\s+sheet)?\W*$|^\W*(?:cover|transmittal)\s+sheet\W*$"
 )
+#: A bare "Fax" or "Facsimile" line is a letterhead's label, not a title, when
+#: it ends in a colon or the next line is a number. WHY (rehearsal 2,
+#: 2026-12-02): a letter page whose letterhead puts "Fax:" on its own line,
+#: with no greeting or closing on that page, was left out as a cover sheet.
+_BARE_FAX = re.compile(r"(?i)^\W*(?:fax|facsimile)\W*$")
+_NUMBER_LINE = re.compile(r"^[\d\s().+\-]{7,}$")
 #: A records vendor's own paper (its order sheet, its word-index sentence) is
 #: left out by the FIRM's page rules (``exhibit_firm_pages``): the vendor's
 #: words are the firm's to name, so this repo carries none of them.
@@ -43,6 +49,10 @@ _BLANK = re.compile(r"(?i)\bintentionally\s+(?:left\s+)?blank\b")
 #: rest of this page intentionally left blank", and stays. (A guard of ours,
 #: not measured: the five pages measured were near-empty.)
 BLANK_WORDS = 60
+#: A page counter of a print footer or a fax banner ("Page 3 of 9", "P.003/009").
+_PAGE_COUNT = re.compile(r"(?i)\bpage\s+\d+\s+of\s+\d+\b|\bp\.?\s*\d+\s*/\s*\d+\b")
+#: A blank page that still prints its header or footer has at most this many lines.
+HEADER_ONLY_LINES = 3
 #: An invoice billed to the firm (5 vendor pages, 0 kept by the hand): kept
 #: and named for review, never left out by code, because a lien provider's
 #: bill for the client's treatment is billed to the firm too (re-read
@@ -121,7 +131,7 @@ def kind_of(text: str, firm: str, firm_rules: tuple[FP.PageRule, ...] = ()) -> s
         return named
     top = _top(text)
     letter = bool(_LETTER.search(text))
-    if any(_FAX_TITLE.match(x) for x in top) and not letter:
+    if _fax_title(top) and not letter:
         return "cover"
     if any(_ESIGN.match(x) for x in top[:3]) or _AUTH_TITLE.search(" ".join(top)):
         return "authorization"
@@ -136,9 +146,33 @@ def kind_of(text: str, firm: str, firm_rules: tuple[FP.PageRule, ...] = ()) -> s
     return "correspondence" if letter else "record"
 
 
+def _fax_title(top: list[str]) -> bool:
+    for i, x in enumerate(top):
+        if not _FAX_TITLE.match(x):
+            continue
+        label = _BARE_FAX.match(x) and (x.rstrip().endswith(":") or
+                                        (i + 1 < len(top) and _NUMBER_LINE.match(top[i + 1])))  # fmt: skip
+        if not label:
+            return True
+    return False
+
+
 def _billed_to_firm(text: str, firm: str) -> bool:
     m = _BILL_TO.search(text)
     return bool(m) and _firm_named(text[m.end() : m.end() + 200], firm)
+
+
+def header_only(text: str) -> bool:
+    """A page whose only words are a print footer or a fax banner (each line one
+    such line, one of them a page counter): a blank page. WHY (rehearsal 2,
+    2026-12-02): a blank page whose footer carried the client's name and page
+    counter was confirmed the client's and kept, unnamed; the blank check
+    looked for no text at all. A line with any other words keeps the page."""
+    from ..matter.readable import _HEADER_LINE
+
+    lines = [x for x in text.splitlines() if x.strip()]
+    return (0 < len(lines) <= HEADER_ONLY_LINES and all(_HEADER_LINE.fullmatch(x) for x in lines)
+            and any(_PAGE_COUNT.search(x) for x in lines))  # fmt: skip
 
 
 def transcript(text: str) -> bool:
@@ -240,6 +274,37 @@ def whose(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]]) -> None:
             for i in idx:
                 if rows[i]["whose"] == "other":
                     rows[i]["whose"] = "unconfirmed"
+    for idx in per.values():
+        _neighbours(rows, sig, idx, mine)
+
+
+def _neighbours(rows: list[dict[str, Any]], sig: dict[int, dict[str, Any]], idx: list[int], mine: set[str]) -> None:
+    """A page code left unconfirmed is the client's, with no look, when all hold:
+
+    1. its text names the client and carries no other date of birth, no other
+       patient's name, and no record number but the client's;
+    2. the nearest page before it and the nearest page after it in the same
+       file that code tied to someone are both the client's;
+    3. no page of the file shows anyone else (another date of birth or
+       patient's name, or a page code made another person's);
+    4. it carries no picture code did not read (``pic``): a handwritten or
+       stamped label inside a picture is not in the text code read.
+
+    WHY (rehearsal 2, 2026-12-02): looks on typed pages naming the client
+    without a date of birth were up to 436 a matter. What it risks: another
+    person's page that names the client, carries no identifier of its own, and
+    sits between the client's pages of a file where no page shows anyone else
+    is kept as the client's unlooked. A page naming no one is still looked at."""
+    if any(sig[i]["other_dob"] or sig[i]["conflict"] or rows[i]["whose"] == "other" for i in idx):
+        return
+    anchors = [i for i in idx if rows[i]["whose"] == "client"]
+    for i in idx:
+        s = sig[i]
+        if rows[i]["whose"] != "unconfirmed" or not s["named"] or s.get("pic") or not s["mrns"] <= mine:
+            continue
+        if any(a < i for a in anchors) and any(a > i for a in anchors):
+            rows[i]["whose"] = "client"
+            rows[i]["by_neighbours"] = True
 
 
 # ---- a second copy of a document --------------------------------------------------------------

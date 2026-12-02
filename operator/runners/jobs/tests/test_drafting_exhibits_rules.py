@@ -267,3 +267,73 @@ def test_the_shared_readers_answer_as_before_page_by_page(tmp_path, name):
     )
     assert got == RECORDED[name]
     assert [x["text"] for x in layers] == K.page_texts(p)
+
+
+def _replayed(tmp_path: Path, looks: dict[str, str]) -> dict[tuple[str, int], dict]:
+    from jobs.drafting import exhibit_reads as R
+    from jobs.stages import whose_page
+
+    m = _saved(tmp_path)
+    if looks:
+        sha, model = whose_page.prompt_sha(), whose_page.DEFAULT_MODEL
+        R._save(m.data / R.LOOKS, {f"{k}:{sha}:{model}": v for k, v in looks.items()})
+    matter, work = S.Matter.at(m.data), tmp_path / "work"
+    real.work_data(matter, work)
+    rows = real.exhibit_pages(matter, work, {"record": json.loads((m.data / "scope.json").read_text())}, K.firm())
+    return {(str(r["id"]), int(r["page"])): r for r in rows}
+
+
+def test_the_replay_applies_the_looks_the_job_saved_at_no_cost(tmp_path):
+    """Rehearsal 2 item 5 (2026-12-02): after one real job saves its reads and
+    looks, the replay decides every page from them at $0. The ledger's page 2
+    ties to no one; its saved look says it is another person's."""
+    rows = _replayed(tmp_path, {"4:2": "other"})
+    assert rows[("4", 2)]["whose"] == "other" and rows[("4", 2)]["decision"] == "leave_out_named"
+
+
+def test_a_page_the_replay_has_no_saved_look_for_waits_never_decided_unlooked(tmp_path):
+    """FALSIFIER: without the waiting mark the page is kept and named as if looked at."""
+    rows = _replayed(tmp_path, {})
+    assert rows[("4", 2)]["decision"] == "needs_read"
+
+
+# ---- the neighbour rule (rehearsal 2, 2026-12-02) ----------------------------------------------
+
+
+def _sig(named=True, mrns=(), pic=False, other_dob=False, conflict=False, client_dob=False) -> dict:
+    return {"named": named, "mrns": set(mrns), "pic": pic, "other_dob": other_dob, "conflict": conflict,
+            "client_dob": client_dob, "head": ""}  # fmt: skip
+
+
+def _neigh(middle: dict, *, before=True, after=True, other_page: dict | None = None) -> str:
+    from jobs.drafting import exhibit_pages_rules as P
+
+    sig = {0: _sig(client_dob=before), 1: middle, 2: _sig(client_dob=after)}
+    if other_page is not None:
+        sig[3] = other_page
+    rows = [{"id": "1", "page": i + 1} for i in range(len(sig))]
+    P.whose(rows, sig)
+    return rows[1]["whose"]
+
+
+def test_a_page_naming_the_client_between_two_of_the_clients_pages_is_the_clients_with_no_look():
+    assert _neigh(_sig()) == "client"
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["names no one", "a picture code did not read", "another record number", "no client page after",
+     "no client page before", "another date of birth in the file", "another patient's name in the file"],
+)  # fmt: skip
+def test_the_neighbour_rule_leaves_the_page_to_the_look_when_any_condition_fails(case):
+    """Each condition alone sends the page to the look."""
+    got = {
+        "names no one": lambda: _neigh(_sig(named=False)),
+        "a picture code did not read": lambda: _neigh(_sig(pic=True)),
+        "another record number": lambda: _neigh(_sig(mrns={"X9"})),
+        "no client page after": lambda: _neigh(_sig(), after=False),
+        "no client page before": lambda: _neigh(_sig(), before=False),
+        "another date of birth in the file": lambda: _neigh(_sig(), other_page=_sig(other_dob=True, named=False)),
+        "another patient's name in the file": lambda: _neigh(_sig(), other_page=_sig(conflict=True)),
+    }[case]()
+    assert got == "unconfirmed"

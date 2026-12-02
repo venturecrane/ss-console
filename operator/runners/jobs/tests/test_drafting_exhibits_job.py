@@ -21,7 +21,7 @@ import pytest
 from drafting_testkit import make_inputs, make_job, seat_with, standard_docs
 from jobs.drafting import exhibit_reads, exhibit_stage, exhibits as X
 from jobs.drafting.run import DraftingRun
-from jobs.stages import whose_page
+from jobs.stages import vision, whose_page
 from test_drafting_served import ResponsesClient, _response_doc, _set, _write_served
 
 INDEX = "INDEX OF EXHIBITS"
@@ -67,7 +67,7 @@ class Client(ResponsesClient):
         return super()._answer(params)
 
     def exhibit_calls(self) -> int:
-        marks = (whose_page.system()[:60], exhibit_reads.KIND_SYSTEM[:60])
+        marks = (whose_page.system()[:60], vision.SYSTEM[:60])
         return sum(1 for c in self.calls if any(m in str(c.get("system")) for m in marks))
 
 

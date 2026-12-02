@@ -211,17 +211,26 @@ def exhibit_pages(matter: S.Matter, work: Path, scoped: dict[str, Any], firm_dat
         (data / "raw").symlink_to(raw.resolve())
     facts = S.read_json(data / "facts.json") or {}
     rows = X.read_pages(data, firm_data, facts)
+    from .. import exhibit_reads as R, exhibit_stage as ES
+    from ...stages import whose_page
+
+    model = str((firm_data.get("models") or {}).get("transcription") or "")
+    readers = R.Readers(data, None, X.sources(data), read_model=model, look_model=whose_page.DEFAULT_MODEL)
     need = [(r["id"], int(r["page"])) for r in rows if r.get("needs_read") and not r.get("unbuildable")]
     if need:
-        # The picture reads the seat's page store already holds, at $0 (exhibit_reads.Readers.stored);
-        # a page it does not hold stays needs_read and is counted, never paid for here.
-        from .. import exhibit_reads as R
-
-        model = str((firm_data.get("models") or {}).get("transcription") or "")
-        got = R.Readers(data, None, X.sources(data), read_model=model, kind_model="", look_model="", firm="").stored(
-            need
-        )
+        # The picture reads this job or the seat's page store already holds, at $0
+        # (exhibit_reads.Readers.stored); a page with none stays needs_read and is counted.
+        got = readers.stored(need)
         rows = X.read_pages(data, firm_data, facts, got) if got else rows
+    # The looks the job saved, at $0 (Readers.looked). A page that would be looked
+    # at and has no saved look is counted as waiting, never decided unlooked.
+    unsure = [(r["id"], int(r["page"])) for r in rows if not r.get("needs_read") and ES._unsure(r)]
+    looked = readers.looked(unsure)
+    ES._whose(rows, looked)
+    waiting = set(unsure) - set(looked)
+    for r in rows:
+        if (r["id"], int(r["page"])) in waiting:
+            r["needs_read"] = True
     return S.entry("exhibit-pages")(data, rows, firm_data)
 
 

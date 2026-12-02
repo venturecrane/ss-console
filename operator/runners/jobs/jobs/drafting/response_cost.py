@@ -271,7 +271,7 @@ def add_exhibits(data: Path, priced: dict[str, Any], log: Callable[[str], None] 
     p.write_text(json.dumps(est, indent=1), encoding="utf-8")
     n = priced["pages"]
     log(
-        f"exhibits: at most {n['reads']} picture reads, {n['kinds']} page kinds and {n['looks']} whose-page looks, "
+        f"exhibits: {n['reads']} picture reads and {n['looks']} whose-page looks before the reads, "
         f"{priced['usd']:.2f} USD; estimate now {est['usd']:.2f} USD"
     )
     return est

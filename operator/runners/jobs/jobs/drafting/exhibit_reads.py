@@ -1,87 +1,61 @@
 """The paid page readers of the exhibit build, each priced before anything is spent.
 
-WHY (plan 2026-12-01, "The design" steps 2 to 4). ``exhibits.read_pages``
-decides every page code can decide at $0. Three kinds of page are left, and
-each gets one model reading whose answer is a value from a closed list; code
-decides what that value means (``exhibit_stage``):
+WHY (plan 2026-12-01, "The design"; cost redesign after rehearsal 2,
+2026-12-02). ``exhibits.read_pages`` decides every page code can decide at
+$0. Two readings are left, each a value code acts on:
 
-1. **A page with no usable text layer** (a scan, a photo, a garbled layer):
-   its text, read from the page picture by the lane's own transcription
-   (``stages/vision``'s prompt and renderer, ``demand/transcribe``'s page
-   store, so a page a chronology already read for the same file is free).
-   Code then reads that text exactly as it reads a text page. A read that
-   does not come back (``FAILED`` or ``REFUSED``) is a ``read_failed`` hold.
-2. **What kind of page it is**, for a read scan code still calls a record
-   (a typed page's kind is code's narrow rules alone, 2026-12-02): one batch
-   request for up to ``classify.BATCH`` pictures, answering per page
-   ``sender``, ``addressee`` and ``kind`` from :data:`PARTIES` and
-   :data:`KINDS`. Only ``kind`` decides anything, and only a ``blank`` leaves
-   a page out (``exhibits.READ_LEAVE_OUT``); every other kind names a kept
-   page for review. An answer that does not cover every page asked, or names a
-   value off the lists, is asked once more, then is a ``batch_short`` hold.
-3. **Whose page**, when code tied a record page to no one: one picture look
-   with the chronology's proven prompt (``stages/whose_page``: 15 of 15
+1. **A page with no usable text layer** (a scan, a photo, a garbled layer)
+   that is not blank to code (``exhibits._ink``): its text, read from the page
+   picture by the lane's own transcription (``stages/vision``'s prompt and
+   renderer, ``demand/transcribe``'s page store, so a page a chronology
+   already read for the same file is free). Code then reads that text exactly
+   as it reads a typed page: its kind by the same narrow rules and the firm's
+   page rules, whose page it is by the same dates of birth, names, record
+   numbers and neighbours. A read that does not come back (``FAILED`` or
+   ``REFUSED``) is a ``read_failed`` hold.
+2. **Whose page**, only for a page code still ties to no one: one picture
+   look with the chronology's proven prompt (``stages/whose_page``: 15 of 15
    other-person pages caught, 0 of 77 client pages misread), answering a
    ``subject`` from ``whose_page.SUBJECTS``.
 
+There is no third, kind reading. WHY (rehearsal 2, 2026-12-02): a scanned
+page paid for a read, a kind answer and a look, asked twice each, 14 to 46 USD
+a matter against a 10 USD cap; the kind answer left out only blank pages,
+which code now finds at $0 from the picture's ink. The transcription is never
+told the client, so it cannot write the client's date of birth and name onto
+another person's page: code confirms a read page as the client's only from
+what the page shows, and every page it cannot confirm is looked at.
+
 Every answer is saved under the page (file id, page), the prompt's hash and
 the model, so a resumed job never pays for a page twice. :func:`price` is the
-upper bound the stage holds against the job's cost cap before the first call.
+one-try price the stage holds against the job's cost cap before the first
+call; a second ask (an answer off the list) is made only inside that price
+(``exhibit_stage.ceiling``), so the cap is never passed.
 """
 
 from __future__ import annotations
 
-import hashlib
 import itertools
 import json
-import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, Generator, Iterator
+from typing import Any, Callable, Generator
 
 from ..limits import LimitHold
 from ..stages import whose_page
 
 READS = "exhibit-reads.jsonl"
 LOOKS = "exhibit-looks.json"
-KINDS_FILE = "exhibit-kinds.json"
 #: The ledger stage every exhibit reading is priced under.
 STAGE = "exhibits"
 CONCURRENCY = 4
-#: Each kind batch and each look is asked at most this many times (an answer off
-#: the list is asked again); the price counts every one (review 2026-12-02).
+#: Each look is asked at most this many times (an answer off the list is asked
+#: again). The price counts one ask; the second is made only inside the price
+#: (``exhibit_stage.ceiling``), never past the cap (rehearsal 2, 2026-12-02).
 TRIES = 2
 #: Page pictures rendered at most at once for reads and looks (each up to about
 #: 1.5 MB as base64): a fixed bound whatever the matter's size.
 CHUNK = CONCURRENCY * 4
-PARTIES = ("firm", "provider", "insurer", "defense", "court", "client", "other", "none")
-KINDS = (
-    "record", "bill", "imaging", "lien", "cover", "request_letter", "authorization", "vendor_index", "blank",
-    "correspondence", "recorded_statement", "invoice", "settlement_statement", "unknown",
-)  # fmt: skip
-#: One page of a kind batch, for the price: a page picture at the classifier's
-#: 110 dpi and its label in, one short JSON row out. GUESS until a replay
-#: measures it (a letter page at 110 dpi is about 1,500 image tokens).
-KIND_IN_TOKENS, KIND_OUT_TOKENS = 1_700, 40
-KIND_MAX_TOKENS = 1_600
-KIND_SYSTEM = (
-    "You are shown pages from a law firm's case file, each labelled. For EACH page answer three values, "
-    "each exactly one word from its list.\n"
-    f"sender (who wrote or sent the page): {', '.join(PARTIES)}\n"
-    f"addressee (who it is written or sent to): {', '.join(PARTIES)}\n"
-    f"kind: {', '.join(KINDS)}\n"
-    "firm means the law firm named below or its staff. record is a medical or other record of care; bill an "
-    "itemized bill or ledger of charges; imaging an imaging report or image; lien a lien notice; cover a fax or "
-    "vendor cover sheet; request_letter a letter asking for records; authorization a signed release; "
-    "vendor_index a vendor's index or word index of the pages; blank a page with nothing on it; correspondence "
-    "any other letter or email; recorded_statement a transcript of a recorded statement; invoice a vendor's or "
-    "the firm's invoice; settlement_statement a settlement or disbursement statement; unknown anything else. "
-    "A letter or report by a provider about the patient's care, injuries or treatment is record, whoever it is "
-    "addressed to. "
-    "Never name a person. Reply with one JSON object only, keyed by page label, each value "
-    '{"sender": ..., "addressee": ..., "kind": ...}.\nThe law firm: '
-)
-_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.S)
 
 Key = tuple[str, int]
 
@@ -92,10 +66,6 @@ class ReadFailed(RuntimeError):
     def __init__(self, code: str, detail: str) -> None:
         super().__init__(detail)
         self.code = code
-
-
-def _sha(text: str) -> str:
-    return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
 def _image(b64: str) -> dict[str, Any]:
@@ -117,29 +87,24 @@ def _save(p: Path, body: dict[str, Any]) -> None:
 
 
 # ---- the price ------------------------------------------------------------------------------
-def price(
-    pricing: Any, usd_per_page: float, look_model: str, kind_model: str, *, reads: int, kinds: int, looks: int
-) -> dict[str, Any]:
-    """Dollars for at most ``reads`` picture reads, ``kinds`` kind answers and
-    ``looks`` whose-page looks. Raises ``budget.BudgetError`` when the rate
-    card has no row for a model (never priced at zero)."""
+def look_usd(pricing: Any, look_model: str) -> float:
+    """One whose-page look. Raises ``budget.BudgetError`` when the rate card
+    has no row for the model (never priced at zero)."""
+    r = pricing.rate_for(look_model)
+    return (whose_page.LOOK_IN_TOKENS * r.input_per_million_cents
+            + whose_page.LOOK_OUT_TOKENS * r.output_per_million_cents) / 1e8  # fmt: skip
 
-    def usd(model: str, tin: float, tout: float) -> float:
-        r = pricing.rate_for(model)
-        return (tin * r.input_per_million_cents + tout * r.output_per_million_cents) / 1e8
 
-    parts = {
-        "reads": round(reads * usd_per_page, 4),
-        "kinds": round(kinds * usd(kind_model, KIND_IN_TOKENS, KIND_OUT_TOKENS), 4),
-        "looks": round(looks * usd(look_model, whose_page.LOOK_IN_TOKENS, whose_page.LOOK_OUT_TOKENS), 4),
-    }
-    return {"pages": {"reads": reads, "kinds": kinds, "looks": looks}, "parts": parts,
-            "usd": round(sum(parts.values()), 2)}  # fmt: skip
+def price(pricing: Any, usd_per_page: float, look_model: str, *, reads: int, looks: int) -> dict[str, Any]:
+    """Dollars for ``reads`` picture reads (the firm's own scanned-page rate)
+    and ``looks`` whose-page looks, each asked once."""
+    parts = {"reads": round(reads * usd_per_page, 4), "looks": round(looks * look_usd(pricing, look_model), 4)}
+    return {"pages": {"reads": reads, "looks": looks}, "parts": parts, "usd": round(sum(parts.values()), 2)}
 
 
 # ---- the readers ----------------------------------------------------------------------------
 class Readers:
-    """The three readings for one job, through its paid doorway, each cached
+    """The two readings for one job, through its paid doorway, each cached
     in the job's data directory. ``sources``: file id -> its pulled file."""
 
     def __init__(
@@ -149,16 +114,14 @@ class Readers:
         sources: dict[str, Path],
         *,
         read_model: str,
-        kind_model: str,
         look_model: str,
-        firm: str,
         matter_id: str = "",
         record_to: Path | None = None,
         log: Callable[[str], None] = print,
         ceiling: Callable[[], None] | None = None,
     ) -> None:
         self.data, self.doorway, self.sources, self.log = Path(data), doorway, sources, log
-        self.read_model, self.kind_model, self.look_model, self.firm = read_model, kind_model, look_model, firm
+        self.read_model, self.look_model = read_model, look_model
         self.matter_id, self.record_to = matter_id, record_to
         #: Called before every paid call; raises ``ReadFailed`` (``over_price``) once
         #: the readings have spent the exhibits' own price (``exhibit_stage.ceiling``).
@@ -277,65 +240,19 @@ class Readers:
             raise ReadFailed("read_failed", f"{len(missing)} page read(s) did not come back")
         return {k: split_handwriting_field(v)[1] for k, v in have.items()}
 
-    # -- 2. what kind of page a scan is -----------------------------------------------------
-    def kinds(self, pages: list[Key]) -> dict[Key, dict[str, str]]:
-        """``{sender, addressee, kind}`` per page, each from its closed list.
-        Pictures are made one batch at a time (``classify._batches`` takes a generator)."""
-        import pymupdf
+    # -- 2. whose page ----------------------------------------------------------------------
+    def _look_key(self, k: Key) -> str:
+        return f"{k[0]}:{k[1]}:{whose_page.prompt_sha()}:{self.look_model}"
 
-        from ..stages.classify import _batches, _png
+    def looked(self, pages: list[Key]) -> dict[Key, str]:
+        """The looks this job already has, nothing paid (a replay's answers)."""
+        cache = _load(self.data / LOOKS)
+        return {k: str(cache[self._look_key(k)]) for k in pages if self._look_key(k) in cache}
 
-        sha = _sha(KIND_SYSTEM + self.firm)
-        cache = _load(self.data / KINDS_FILE)
-
-        def key(k: Key) -> str:
-            return f"{k[0]}:{k[1]}:{sha}:{self.kind_model}"
-
-        todo = [k for k in pages if key(k) not in cache]
-
-        def pngs() -> Iterator[tuple[str, str]]:
-            for fid in dict.fromkeys(k[0] for k in todo if k[0] in self.sources):
-                with pymupdf.open(str(self.sources[fid])) as doc:
-                    for k in (k for k in todo if k[0] == fid and k[1] <= len(doc)):
-                        yield f"{fid}.{k[1]}", _png(doc, k[1])
-
-        for batch in _batches(pngs()):
-            got = self._kind_batch(batch)
-            for label, ans in got.items():
-                fid, _, n = label.rpartition(".")
-                cache[key((fid, int(n)))] = ans
-            _save(self.data / KINDS_FILE, cache)
-        out = {k: cache[key(k)] for k in pages if key(k) in cache}
-        if len(out) != len(pages):
-            raise ReadFailed("batch_short", f"{len(pages) - len(out)} page(s) have no kind answer")
-        return out
-
-    def _kind_batch(self, batch: list[tuple[str, str]]) -> dict[str, dict[str, str]]:
-        content: list[dict[str, Any]] = []
-        for label, png in batch:
-            content += [{"type": "text", "text": f"page {label}:"}, _image(png)]
-        for attempt in range(1, TRIES + 1):
-            self.ceiling()
-            try:
-                r = self.doorway.call(STAGE, model=self.kind_model, system=KIND_SYSTEM + self.firm, max_tokens=KIND_MAX_TOKENS,
-                                      messages=[{"role": "user", "content": content}], effort="",
-                                      custom_id=f"exhibit-kind-{batch[0][0]}-{attempt}")  # fmt: skip
-            except LimitHold:
-                raise
-            except Exception as exc:
-                raise ReadFailed("batch_short", f"a kind request failed: {str(exc)[:200]}") from exc
-            got = parse_kinds(str(r.text or ""), [lbl for lbl, _ in batch])
-            if got is not None:
-                return got
-        raise ReadFailed("batch_short", f"a kind answer for {len(batch)} page(s) did not cover them")
-
-    # -- 3. whose page ----------------------------------------------------------------------
     def looks(self, pages: list[Key], client: str, dob: str | None) -> dict[Key, str]:
         """One look per page (``whose_page``'s prompt): its ``subject``."""
         cache = _load(self.data / LOOKS)
-
-        def key(k: Key) -> str:
-            return f"{k[0]}:{k[1]}:{whose_page.prompt_sha()}:{self.look_model}"
+        key = self._look_key
 
         said = f"Client: {client}, date of birth {dob or 'not on file'}."
 
@@ -372,27 +289,6 @@ class Readers:
         if len(out) != len(pages):
             raise ReadFailed("look_failed", f"{len(pages) - len(out)} whose-page look(s) did not come back")
         return out
-
-
-def parse_kinds(text: str, labels: list[str]) -> dict[str, dict[str, str]] | None:
-    """The batch's answer for exactly ``labels``, every value from its list; else None."""
-    m = _FENCE.match(text or "")
-    try:
-        got = json.loads(m.group(1) if m else text or "")
-    except ValueError:
-        return None
-    if not isinstance(got, dict):
-        return None
-    out: dict[str, dict[str, str]] = {}
-    for lbl in labels:
-        row = got.get(lbl)
-        if not isinstance(row, dict):
-            return None
-        s, a, k = row.get("sender"), row.get("addressee"), row.get("kind")
-        if s not in PARTIES or a not in PARTIES or k not in KINDS:
-            return None
-        out[lbl] = {"sender": str(s), "addressee": str(a), "kind": str(k)}
-    return out
 
 
 def _jsonl(p: Path) -> list[dict[str, Any]]:

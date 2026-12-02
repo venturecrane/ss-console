@@ -79,12 +79,6 @@ KEPT = frozenset({"keep", "keep_named"})
 #: is ``vendor_invoice``.
 LEAVE_OUT = frozenset({"cover", "authorization", "vendor_index", "blank", "duplicate", "vendor_invoice",
                        "recorded_statement"})  # fmt: skip
-#: The one kind a picture reading may leave out (named, counted toward the
-#: hold): a blank page (a duplex scan's back pages, review 2026-12-02). A read
-#: page's transcribed text goes through the same narrow text rules as a typed
-#: page; the reader's other kinds are wider than those rules (its
-#: "authorization" is any signed release), so they name a kept page for review.
-READ_LEAVE_OUT = frozenset({"blank"})
 #: Kept and named for review, whoever the page is confirmed for: text alone
 #: cannot tell these from 55 pages the hand kept (comparison, 2026-12-02).
 REVIEW = frozenset({"lien", "unknown", "correspondence", "firm_paper", "request_letter", "settlement_statement",
@@ -145,9 +139,45 @@ def _layers(path: Path) -> list[dict[str, Any]] | None:
         p["usable"] = (
             bool(t) and p["page"] not in pictured and not (litigation_garbled(t) or garbled(t) or junk_page(t))
         )
-        p["blank"] = not t and p["page"] not in pictured and not p["has_image"]
+        p["blank"] = (not t or P.header_only(t)) and p["page"] not in pictured and not p["has_image"]
         p["print"] = fp
+    unread = [p for p in pages if not p["usable"] and not p["blank"]]
+    if unread:
+        for p, ink in zip(unread, _ink(path, [p["page"] for p in unread])):
+            p["blank"] = ink < BLANK_INK
     return pages
+
+
+#: A page picture is blank to code when fewer than this share of its pixels,
+#: inside :data:`INK_MARGIN` of each edge (a scanner's dark border), are dark.
+#: WHY (rehearsal 2, 2026-12-02): a duplex scan's blank backs were each paid a
+#: read, a kind answer and a look to learn they were blank. A guard of ours,
+#: not measured on the firm's pages: at :data:`INK_DPI` one short handwritten
+#: word is several times this share, so a page with a mark is read.
+BLANK_INK = 0.0003
+INK_DPI, INK_MARGIN, INK_DARK = 50, 0.05, 128
+_DARK = bytes(range(INK_DARK))
+
+
+def _ink(path: Path, pages: list[int]) -> list[float]:
+    """Each page's dark-pixel share inside its margins (1.0 when it will not render)."""
+    import pymupdf
+
+    out: list[float] = []
+    with pymupdf.open(str(path)) as doc:
+        for n in pages:
+            try:
+                pix = doc[n - 1].get_pixmap(dpi=INK_DPI, colorspace=pymupdf.csGRAY, alpha=False)
+            except Exception:  # noqa: BLE001 - a page that will not render is read, never called blank
+                out.append(1.0)
+                continue
+            w, h = pix.width, pix.height
+            x0, y0 = int(w * INK_MARGIN), int(h * INK_MARGIN)
+            rows = [pix.samples[y * pix.stride + x0 : y * pix.stride + w - x0] for y in range(y0, h - y0)]
+            area = sum(len(r) for r in rows)
+            dark = sum(len(r) - len(r.translate(None, _DARK)) for r in rows)
+            out.append(dark / area if area else 1.0)
+    return out
 
 
 def _placed(data: Path) -> list[tuple[str, dict[str, Any]]]:
@@ -247,7 +277,7 @@ def read_pages(
             if p["print"]:
                 prints[len(rows) - 1] = p["print"]
             if p["usable"]:
-                sig[len(rows) - 1] = P.signals(t, doc, who)
+                sig[len(rows) - 1] = {**P.signals(t, doc, who), "pic": bool(p.get("has_image")) and not p.get("read")}
                 said[len(rows) - 1] = t
         _transcript(rows[len(rows) - len(pages) :], pages)
     P.whose(rows, sig)
@@ -290,9 +320,9 @@ def _duplicates(rows: list[dict[str, Any]], prints: dict[int, str]) -> None:
 # ---- deciding -------------------------------------------------------------------------------
 def decision_of(row: dict[str, Any]) -> str:
     """The fixed map from (needs a read, whose, kind) to a decision: keep by
-    default. Left out: another person's page, a narrow rule's kind
-    (:data:`LEAVE_OUT`), or a reading's kind in :data:`READ_LEAVE_OUT` (named,
-    never silently). Kept: the client's record; every other page is kept and
+    default. Left out: another person's page (named), or a narrow rule's kind
+    (:data:`LEAVE_OUT`), a read page's text going through the same rules as a
+    typed page's. Kept: the client's record; every other page is kept and
     named for review (:data:`REVIEW` and unconfirmed pages)."""
     if row.get("unbuildable"):
         return "leave_out_named"
@@ -300,16 +330,14 @@ def decision_of(row: dict[str, Any]) -> str:
         return "needs_read"
     if row["whose"] == "other":
         return "leave_out_named"
-    if row.get("by_model"):
-        return "leave_out_named" if row["kind"] in READ_LEAVE_OUT else "keep_named"
     if row["kind"] in LEAVE_OUT:
         return "leave_out"
     return "keep" if row["whose"] == "client" and row["kind"] not in REVIEW else "keep_named"
 
 
 def certain(row: dict[str, Any]) -> bool:
-    """Left out by one of code's narrow rules (:data:`LEAVE_OUT`), and a page a
-    reading calls blank (a duplex scan's back pages are half the file: review
+    """Left out by one of code's narrow rules (:data:`LEAVE_OUT`), blank pages
+    included (a duplex scan's back pages are half the file: review
     2026-12-02). Every other left-out page counts toward ``exhibit_stage``'s
     hold, including a page the FIRM's page rules left out (``by_firm_rule``):
     a firm rule that matches too widely (a vendor's name printed on every page
@@ -317,12 +345,12 @@ def certain(row: dict[str, Any]) -> bool:
     silently (re-read 2026-12-02)."""
     if row["whose"] == "other" or row.get("by_firm_rule"):
         return False
-    return row["kind"] in {"blank", "duplicate"} or (row["kind"] in LEAVE_OUT and not row.get("by_model"))
+    return row["kind"] in LEAVE_OUT
 
 
 def review_class(row: dict[str, Any]) -> str:
     """Why a page is kept and named for review, as the attorney notes name it."""
-    return str(row["kind"]) if row["kind"] in REVIEW or row.get("by_model") else "unconfirmed"
+    return str(row["kind"]) if row["kind"] in REVIEW else "unconfirmed"
 
 
 def class_of(row: dict[str, Any]) -> str:

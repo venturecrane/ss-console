@@ -27,11 +27,11 @@ def _proven(monkeypatch):
 
 
 class Doorway:
-    """Answers by prompt: a picture read's text by page, a kind batch per page
-    label, a whose-page look by page. ``fail`` names what does not come back."""
+    """Answers by prompt: a picture read's text by page, a whose-page look by
+    page. ``fail`` names what does not come back."""
 
-    def __init__(self, texts=None, kinds=None, looks=None, fail=(), cost=0.0):
-        self.texts, self.kinds, self.looks, self.fail = texts or {}, kinds or {}, looks or {}, set(fail)
+    def __init__(self, texts=None, looks=None, fail=(), cost=0.0):
+        self.texts, self.looks, self.fail = texts or {}, looks or {}, set(fail)
         self.calls: list[str] = []
         #: USD each call adds to the job's ledger (``run.budget.refresh``).
         self.cost, self.spent = cost, 0.0
@@ -44,17 +44,37 @@ class Doorway:
                 raise RuntimeError("the read did not come back")
             fid, _, p = custom_id.removeprefix("exhibit-read-").rpartition("-p")
             return SimpleNamespace(text=self.texts[(fid, int(p))], stop_reason="end_turn")
-        if system.startswith(R.KIND_SYSTEM):
-            labels = [c["text"][5:-1] for c in messages[0]["content"] if c["type"] == "text"]
-            body = {lbl: self.kinds.get(lbl, {"sender": "provider", "addressee": "client", "kind": "record"})
-                    for lbl in labels}  # fmt: skip
-            return SimpleNamespace(text=json.dumps(body), stop_reason="end_turn")
         assert system == whose_page.system(), system[:80]
         if "look" in self.fail:
             raise RuntimeError("the look did not come back")
         fid, _, rest = custom_id.removeprefix("exhibit-look-").rpartition("-p")
         subject = self.looks.get((fid, int(rest.split("-")[0])), "client")
+        if subject == "off_list":
+            return SimpleNamespace(text="a sentence, not the answer asked for", stop_reason="end_turn")
         return SimpleNamespace(text=json.dumps({"subject": subject, "basis": "name"}), stop_reason="end_turn")
+
+
+class Pricing:
+    """The rate card's row for every model: Opus 5.5's ($4 / $20 a million)."""
+
+    def rate_for(self, _model):
+        return SimpleNamespace(input_per_million_cents=400, output_per_million_cents=2000)
+
+
+class Limits:
+    """The job's limits: ``cap`` in USD, checked as ``limits.Limits`` checks it."""
+
+    usd_per_scanned_page = 0.012
+
+    def __init__(self, cap: float = 1000.0) -> None:
+        self.cap, self.checked = cap, []
+
+    def check_before_paid(self, *, projected_usd, spent_usd, stage, batch=False):
+        from jobs.limits import LimitHold
+
+        self.checked.append((round(projected_usd, 2), stage))
+        if spent_usd + projected_usd > self.cap:
+            raise LimitHold("per_job_cap_usd", f"over the cap before {stage}")
 
 
 class Firm:
@@ -73,7 +93,7 @@ def _run(m: K.Matter, tmp_path: Path, doorway: Doorway, facts: dict[str, Any] | 
     return SimpleNamespace(
         data=m.data, doorway=doorway, firm=Firm(K.firm()), log=logs.append, logs=logs,
         job=SimpleNamespace(matter_id="m-1", job_dir=job_dir), _json=lambda _name: facts,
-        budget=SimpleNamespace(refresh=lambda: 3.0 + doorway.spent),
+        budget=SimpleNamespace(refresh=lambda: 3.0 + doorway.spent), pricing=Pricing(), limits=Limits(),
     )  # fmt: skip
 
 
@@ -174,47 +194,48 @@ def test_a_held_job_has_no_exhibit_block_and_the_reply_says_nothing_of_exhibits(
 # ---- the paid readings -----------------------------------------------------------------------
 
 
-def _scanned(tmp_path: Path, kind: dict[str, str], fail=()):
+def _scanned(tmp_path: Path, text: str | None = None, fail=(), looks=None):
     files = [K.File("1", "Clinic chart.pdf", "/Medical/Clinic", "medical_records",
                     [K.record(1), K.record(2), K.SCANNED, K.record(3)])]  # fmt: skip
-    door = Doorway(texts={("1", 3): K.record(5)}, kinds={"1.3": kind}, fail=fail)
+    door = Doorway(texts={("1", 3): K.record(5) if text is None else text}, fail=fail, looks=looks)
     return (*_stage(tmp_path, door, files), door)
 
 
 def test_a_scanned_page_is_read_once_and_code_reads_its_text_like_any_page(tmp_path):
-    m, run, rec, door = _scanned(tmp_path, {"sender": "provider", "addressee": "client", "kind": "record"})
+    """One paid reading for a scan whose text confirms the client: its read,
+    no kind reading and no look (rehearsal 2, 2026-12-02: a read, a kind and a
+    look, each asked twice, were priced for every scan)."""
+    m, run, rec, door = _scanned(tmp_path)
     assert rec is not None and rec["hold"] is None, run.logs
     assert rec["built"][0]["documents"][0]["pages"] == [1, 2, 3, 4]
-    assert door.calls.count("exhibit-read-1-p3") == 1
+    assert door.calls == ["exhibit-read-1-p3"]
     # A resumed job pays for nothing again.
-    again = Doorway(texts={}, kinds={})
-    R.Readers(m.data, again, X.sources(m.data), read_model="claude-sonnet-5-5", kind_model="", look_model="",
-              firm="").read([("1", 3)])  # fmt: skip
+    again = Doorway(texts={})
+    R.Readers(m.data, again, X.sources(m.data), read_model="claude-sonnet-5-5", look_model="").read([("1", 3)])
     assert again.calls == []
 
 
 def test_a_scanned_record_page_faxed_to_the_firm_is_kept(tmp_path):
     """Review 2026-12-02 finding 2: who sent or received a page never makes a
-    record page the firm's paper. FALSIFIER: the old rule left page 3 out."""
-    m, run, rec, _ = _scanned(tmp_path, {"sender": "provider", "addressee": "firm", "kind": "record"})
+    record page the firm's paper and leaves it out."""
+    faxed = f"FROM: VALLEY ORTHO HIM  TO: {K.FIRM_NAME}\n" + K.record(5)
+    m, run, rec, _ = _scanned(tmp_path, faxed)
     assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1, 2, 3, 4], run.logs
     assert rec["delivery"]["left_out"] == {}
 
 
-def test_a_scanned_page_the_kind_reader_calls_paperwork_is_kept_and_named_for_review(tmp_path):
-    """Keep by default (2026-12-02): the reader's paperwork kinds are wider
-    than the narrow text rules, which the read page's text already went
-    through; only a reading's blank leaves."""
-    m, run, rec, _ = _scanned(tmp_path, {"sender": "firm", "addressee": "provider", "kind": "request_letter"})
+def test_a_scanned_request_letter_is_kept_and_named_for_review_by_its_read_text(tmp_path):
+    """A read page goes through the same narrow text rules as a typed page: the
+    firm's request letter, read from a scan, is kept and named."""
+    m, run, rec, _ = _scanned(tmp_path, K.request_letter())
     assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1, 2, 3, 4], run.logs
     assert rec["delivery"]["left_out"] == {}
     row = next(r for r in json.loads((m.data / X.PAGE_MAP).read_text())["rows"] if r["page"] == 3)
-    assert row["decision"] == "keep_named" and row["by_model"]
-    assert "the firm's records request letters" in "\n".join(S.notes(m.data, K.xp.PRODUCTION))
+    assert row["decision"] == "keep_named" and row["kind"] in X.REVIEW, row
 
 
 def test_a_read_that_does_not_come_back_holds_the_exhibits(tmp_path):
-    m, run, rec, _ = _scanned(tmp_path, {}, fail={"read"})
+    m, run, rec, _ = _scanned(tmp_path, fail={"read"})
     assert rec is None
     assert S.held(m.data) == "exhibit_hold: read_failed: 1 page read(s) did not come back"
     assert not (m.data / K.xp.FILE).exists() and (m.data / S.HELD_PLAN).is_file()
@@ -225,10 +246,13 @@ def test_a_look_that_does_not_come_back_holds_the_exhibits(tmp_path):
     assert rec is None and str(S.held(m.data)).startswith("exhibit_hold: look_failed:")
 
 
-def test_a_kind_answer_off_the_list_is_asked_twice_then_holds(tmp_path):
-    m, run, rec, door = _scanned(tmp_path, {"sender": "firm", "addressee": "provider", "kind": "memo"})
-    assert rec is None and str(S.held(m.data)).startswith("exhibit_hold: batch_short:")
-    assert sum(c.startswith("exhibit-kind-") for c in door.calls) == 2
+def test_a_look_answer_off_the_list_is_asked_twice_then_kept_and_named(tmp_path):
+    """The second ask is inside the price (one ask priced): the page is kept and
+    named as unreadable to the look, never left out."""
+    m, run, rec, door = _scanned(tmp_path, K.unidentified_statement(), looks={("1", 3): "off_list"})
+    assert rec is not None and rec["hold"] is None, run.logs
+    assert sum(c.startswith("exhibit-look-1-p3") for c in door.calls) == 2
+    assert _rows(m)[3]["decision"] == "keep_named"
 
 
 def test_a_joint_matter_holds_before_any_reading(tmp_path):
@@ -248,30 +272,46 @@ def test_an_exhibit_losing_most_of_its_record_pages_to_another_person_holds(tmp_
 # ---- the price ------------------------------------------------------------------------------
 
 
-def test_the_price_counts_every_reading_the_stage_may_pay_for():
+def test_the_price_counts_one_ask_of_each_reading_the_code_read_shows():
+    """Rehearsal 2 (2026-12-02): a read, a kind and a look for every scan, each
+    counted twice, priced 14 to 46 USD a matter. Now: a read for each page with
+    no text, a look for each page with text code cannot tie to anyone, once."""
     rows = [
         {"needs_read": True, "whose": "unconfirmed", "kind": "record"},
         {"needs_read": True, "whose": "unconfirmed", "kind": "record", "unbuildable": True},
         {"whose": "unconfirmed", "kind": "record"},
         {"whose": "unconfirmed", "kind": "cover"},
         {"whose": "client", "kind": "record"},
+        {"whose": "unconfirmed", "kind": "record", "read": True},
     ]
-    # Kinds and looks are each asked up to twice (review 2026-12-02): the price counts both asks.
-    assert S.counts(rows, stored=0) == {"reads": 1, "kinds": 2, "looks": 4}
-    assert S.counts(rows, stored=1) == {"reads": 0, "kinds": 2, "looks": 4}
-    # A typed page is never sent to the kind reader: its kind is code's narrow rules (2026-12-02).
-    assert S.counts([*rows, {"whose": "client", "kind": "record", "read": True}], stored=0)["kinds"] == 4
+    assert S.counts(rows) == {"reads": 1, "looks": 2}
+    got = R.price(Pricing(), 0.012, "m", reads=1000, looks=100)
+    assert got["parts"] == {"reads": 12.0, "looks": 1.32} and got["usd"] == 13.32
+
+
+def test_reads_this_matter_already_has_are_not_priced_and_their_text_decides_the_looks(tmp_path):
+    """A page this job (or a chronology, through the page store) already read is
+    read by code at the price: no read is priced for it, and no look when its
+    text confirms the client."""
+    files = [K.File("1", "Clinic chart.pdf", "/Medical/Clinic", "medical_records",
+                    [K.record(1), K.SCANNED, K.SCANNED, K.record(3)])]  # fmt: skip
+    m = K.make(tmp_path, files)
+    R._append(m.data / R.READS, {"id": "1", "page": 2, "text": K.record(4)})
+    run = _run(m, tmp_path, Doorway())
+    (m.data / "response-estimate.json").write_text(json.dumps({"usd": 1.0, "parts": {}}))
+    priced = S.price(run, {"usd": 1.0}, K.PLAN)
+    assert priced is not None and priced["pages"] == {"reads": 1, "looks": 0}, run.logs
 
 
 def test_a_model_with_no_rate_is_never_priced_at_zero():
     from jobs.budget import BudgetError
 
-    class Pricing:
+    class NoRate:
         def rate_for(self, model):
             raise BudgetError(f"no rate for {model}")
 
     with pytest.raises(BudgetError):
-        R.price(Pricing(), 0.012, "a", "b", reads=1, kinds=1, looks=1)
+        R.price(NoRate(), 0.012, "a", reads=1, looks=1)
 
 
 # ---- review 2026-12-02: a page of the client's own records is never left out on a guess ---------
@@ -286,14 +326,14 @@ def _rows(m: K.Matter) -> dict[int, dict[str, Any]]:
     return {r["page"]: r for r in json.loads((m.data / X.PAGE_MAP).read_text())["rows"]}
 
 
-def test_a_medication_record_shaped_like_an_index_goes_to_the_kind_reader_and_is_kept(tmp_path):
+def test_a_medication_record_shaped_like_an_index_is_read_and_kept(tmp_path):
     """Finding 1: lines of times are not a word index. FALSIFIER: the old line
     rule called page 2 a vendor index and left it out with no reading."""
     med = K.medication_record()
     assert X.P.kind_of(med, "") == "record"
     door = Doorway(texts={("1", 2): med})  # its text layer reads as garbled, so it is read from the picture too
     m, run, rec = _chart(tmp_path, [K.record(1), med, K.record(2)], door)
-    assert any(c.startswith("exhibit-kind-1.2") for c in door.calls), door.calls
+    assert "exhibit-read-1-p2" in door.calls, door.calls
     assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1, 2, 3], run.logs
     assert X.P.kind_of(K.word_index(1), "") == "vendor_index"  # a page that says it is an index still leaves
 
@@ -302,9 +342,9 @@ def test_typed_letters_invoices_and_settlement_statements_are_kept_and_no_kind_i
     """Keep by default (2026-12-02): a typed letter, an invoice not billed to
     the firm and a settlement statement are kept; the letter is named for
     review; an invoice billed to the firm is kept and named too (a lien
-    provider bills the firm, re-read 2026-12-02). No typed page is sent to the
-    kind reader. FALSIFIER: the old ``ask_kind`` paid for three kind reads and
-    left pages 3 to 5 out."""
+    provider bills the firm, re-read 2026-12-02). No typed page is read.
+    FALSIFIER: the old ``ask_kind`` paid for three kind reads and left pages
+    3 to 5 out."""
     door = Doorway()
     pages = [K.record(1), K.record(2), K.provider_letter(), K.typed_invoice(), K.settlement_statement(),
              K.vendor_invoice(), K.record(3)]  # fmt: skip
@@ -312,7 +352,7 @@ def test_typed_letters_invoices_and_settlement_statements_are_kept_and_no_kind_i
     assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1, 2, 3, 4, 5, 6, 7], run.logs
     assert rec["delivery"]["left_out"] == {} and _rows(m)[6]["decision"] == "keep_named"
     assert _rows(m)[3]["decision"] == "keep_named" and _rows(m)[3]["kind"] == "correspondence"
-    assert not any(c.startswith("exhibit-kind-") for c in door.calls)
+    assert not any(c.startswith("exhibit-read-") for c in door.calls)
 
 
 def test_one_wrong_birth_date_on_a_client_page_is_looked_at_never_made_another_persons(tmp_path):
@@ -358,24 +398,13 @@ def test_a_placed_file_that_was_not_pulled_holds_at_the_price_before_spend(tmp_p
     assert not (m.data / S.PRICE).exists() and door.calls == []
 
 
-def test_an_empty_read_of_a_blank_scan_is_a_named_blank_not_a_hold(tmp_path):
-    """Finding 6b. FALSIFIER: the old check held every exhibit after every read was paid."""
-    files = [K.File("1", "Clinic chart.pdf", "/Medical/Clinic", "medical_records",
-                    [K.record(1), K.record(2), K.SCANNED, K.record(3)])]  # fmt: skip
-    door = Doorway(texts={("1", 3): ""}, kinds={"1.3": {"sender": "none", "addressee": "none", "kind": "blank"}})
-    m, run, rec = _stage(tmp_path, door, files)
-    assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1, 2, 4], run.logs
-    assert rec["delivery"]["left_out"] == {"blank": 1} and _rows(m)[3]["decision"] == "leave_out_named"
-
-
-def test_scans_the_kind_reader_calls_cover_sheets_are_kept_and_named_never_lost(tmp_path):
-    """Finding 7, under keep by default: three scans of the client's document
-    the kind reader calls cover sheets stay in the exhibit, named."""
-    kinds = {f"1.{n}": {"sender": "provider", "addressee": "firm", "kind": "cover"} for n in (2, 3, 4)}
-    door = Doorway(texts={("1", n): K.record(n) for n in (2, 3, 4)}, kinds=kinds)
-    m, run, rec = _chart(tmp_path, [K.record(1), K.SCANNED, K.SCANNED, K.SCANNED], door)
+def test_an_empty_read_of_a_marked_picture_is_kept_and_looked_at_not_a_hold(tmp_path):
+    """Finding 6b: a picture whose read comes back empty (a photo, a faint
+    form) is kept and looked at, never a hold and never called blank on a
+    read. FALSIFIER: the old check held every exhibit after every read was paid."""
+    m, run, rec, door = _scanned(tmp_path, "", looks={("1", 3): "none"})
     assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1, 2, 3, 4], run.logs
-    assert {_rows(m)[n]["decision"] for n in (2, 3, 4)} == {"keep_named"}
+    assert _rows(m)[3]["decision"] == "keep_named" and "exhibit-look-1-p3-1" in door.calls
 
 
 def test_another_persons_pages_the_look_finds_count_toward_the_hold(tmp_path):
@@ -389,21 +418,15 @@ def test_another_persons_pages_the_look_finds_count_toward_the_hold(tmp_path):
     assert rec is None and "Exhibit A would lose 3 of the 5 pages" in str(S.held(m.data)), run.logs
 
 
-def test_a_duplex_scans_blank_backs_do_not_count_toward_the_hold(tmp_path):
-    """Re-read residual A: a reading's blank is not a client page lost.
-    FALSIFIER: counted, three blank backs beside one record page hold the set."""
-    blank = {"sender": "none", "addressee": "none", "kind": "blank"}
-    door = Doorway(texts={("1", n): "" for n in (2, 3, 4)}, kinds={f"1.{n}": blank for n in (2, 3, 4)})
-    m, run, rec = _chart(tmp_path, [K.record(1), K.SCANNED, K.SCANNED, K.SCANNED], door)
+def test_a_duplex_scans_blank_backs_are_blank_at_no_cost_and_do_not_count_toward_the_hold(tmp_path):
+    """Re-read residual A, and rehearsal 2 (2026-12-02): a blank back is found
+    from the picture's ink by code, with no read and no look, and is not a
+    client page lost. FALSIFIER: counted, three blank backs beside one record
+    page hold the set; without the ink check each is read and looked at."""
+    door = Doorway()
+    m, run, rec = _chart(tmp_path, [K.record(1), K.BLANK_SCAN, K.BLANK_SCAN, K.BLANK_SCAN], door)
     assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1], run.logs
-
-
-def test_a_providers_letter_about_care_is_a_record_to_the_kind_reader():
-    """Re-read residual B: a typed narrative report addressed to the firm now
-    reaches the kind reader; its prompt says a provider's letter about care is
-    a record, whoever it is addressed to."""
-    assert "A letter or report by a provider about the patient's care" in R.KIND_SYSTEM
-    assert "is record, whoever it is addressed to" in R.KIND_SYSTEM
+    assert door.calls == [] and rec["delivery"]["left_out"] == {"blank": 3}
 
 
 def test_a_firm_never_pattern_never_removes_a_record_page_by_its_heading(tmp_path):
@@ -452,14 +475,14 @@ def test_any_error_in_the_stage_holds_the_exhibits_by_its_class_name(tmp_path, m
 def test_the_readings_stop_at_the_exhibits_own_price_and_keep_what_was_read(tmp_path):
     """Finding 3: the readers stopped only at the job's cap, so readings could
     spend the responses' budget. Each call costs 1 USD and the exhibits were
-    priced at 0.50: the stage holds before the kind reader is paid, and the
+    priced at 0.50: the stage holds before the reads are all paid, and the
     reads already back are recorded, so a resume pays for none of them.
-    FALSIFIER: without the ceiling the kinds and looks run and a record comes back."""
+    FALSIFIER: without the ceiling every read runs and a record comes back."""
     n = 6
     door = Doorway(texts={("1", p): K.record(p) for p in range(2, n + 2)}, cost=1.0)
     m, run, rec = _chart(tmp_path, [K.record(1)] + [K.SCANNED] * n, door, usd=0.5)
     assert rec is None and str(S.held(m.data)).startswith("exhibit_hold: over_price: "), run.logs
-    assert not any(c.startswith(("exhibit-kind-", "exhibit-look-")) for c in door.calls)
+    assert not any(c.startswith("exhibit-look-") for c in door.calls)
     read = [c for c in door.calls if c.startswith("exhibit-read-")]
     assert read and len(read) <= R.CONCURRENCY
     kept = R._jsonl(m.data / R.READS)
@@ -488,8 +511,7 @@ def test_page_pictures_are_made_a_bounded_number_at_a_time(tmp_path, monkeypatch
     monkeypatch.setattr(vision, "render_page", counted)
     m = K.make(tmp_path, [K.File("1", "Clinic chart.pdf", "/Medical/Clinic", "medical_records", [K.SCANNED] * n)])
     door = Door(texts={("1", p): K.record(p) for p in range(1, n + 1)})
-    readers = R.Readers(m.data, door, X.sources(m.data), read_model="claude-sonnet-5-5", kind_model="",
-                        look_model="", firm="")  # fmt: skip
+    readers = R.Readers(m.data, door, X.sources(m.data), read_model="claude-sonnet-5-5", look_model="")
     assert len(readers.read([("1", p) for p in range(1, n + 1)])) == n
     assert 0 < live["most"] <= R.CHUNK < n
 
@@ -509,12 +531,12 @@ def test_a_restarted_stage_never_spends_the_exhibits_price_twice(tmp_path):
     """Release re-read: the stage's start spend is recorded once, at its first
     run. Each call costs 1 USD, the exhibits are priced at 2.5: the first run
     pays for three picture reads (inside the price when each began) and is
-    stopped before the kind call (a release pause or a crash). The restart
-    reuses the saved reads and measures from the SAME start, so it is already
-    over the price and holds before paying again. FALSIFIER: a fresh start on
-    the restart pays for the kind call, and the stage builds."""
+    stopped before the looks (a release pause or a crash). The restart reuses
+    the saved reads and measures from the SAME start, so it is already over the
+    price and holds before paying again. FALSIFIER: a fresh start on the
+    restart pays for the looks, and the stage builds."""
     n = 3
-    door = Doorway(texts={("1", p): K.record(p) for p in range(2, n + 2)}, cost=1.0)
+    door = Doorway(texts={("1", p): K.unidentified_statement() for p in range(2, n + 2)}, cost=1.0)
     m = K.make(tmp_path, [K.File("1", "Clinic chart.pdf", "/Medical/Clinic", "medical_records",
                                  [K.record(1)] + [K.SCANNED] * n)])  # fmt: skip
     X._atomic(m.data / S.PRICE, {"usd": 2.5})
@@ -523,17 +545,17 @@ def test_a_restarted_stage_never_spends_the_exhibits_price_twice(tmp_path):
     class Paused(BaseException):
         pass
 
-    real_kinds = R.Readers.kinds
+    real_looks = R.Readers.looks
 
-    def pause(self, pages):
+    def pause(self, *_a):
         raise Paused
 
-    R.Readers.kinds = pause  # type: ignore[method-assign]
+    R.Readers.looks = pause  # type: ignore[method-assign]
     try:
         with pytest.raises(Paused):
             S.stage(run, K.PLAN)
     finally:
-        R.Readers.kinds = real_kinds  # type: ignore[method-assign]
+        R.Readers.looks = real_looks  # type: ignore[method-assign]
     assert X._read(m.data / S.PRICE)["start_usd"] == 3.0 and door.spent == n
     assert S.stage(run, K.PLAN) is None
     assert str(S.held(m.data)).startswith("exhibit_hold: over_price: "), run.logs
@@ -625,3 +647,55 @@ def test_a_firm_page_rule_that_matches_every_page_of_a_client_document_holds(tmp
     assert str(S.held(m.data)).startswith("exhibit_hold: Exhibit A would lose 4 of the 4 pages"), S.held(m.data)
     held_rows = json.loads((m.data / S.HELD_MAP).read_text())["rows"]
     assert {(r["kind"], r.get("by_firm_rule")) for r in held_rows} == {("cover", True)}
+
+
+# ---- rehearsal 2 (2026-12-02): the looks a read adds are priced before any look ----------------
+
+
+def _unnamed_scans(tmp_path: Path, cap: float, usd: float):
+    """Three scans whose read text ties to no one: each needs a look after its read."""
+    door = Doorway(texts={("1", p): K.unidentified_statement() for p in (2, 3, 4)}, looks={})
+    m = K.make(tmp_path, [K.File("1", "Clinic chart.pdf", "/Medical/Clinic", "medical_records",
+                                 [K.record(1), K.SCANNED, K.SCANNED, K.SCANNED])])  # fmt: skip
+    X._atomic(m.data / S.PRICE, {"usd": usd, "parts": {"reads": usd, "looks": 0.0}, "pages": {"reads": 3, "looks": 0}})
+    # The job is estimated at 5 USD plus the exhibits; 3 USD is spent before the stage (``_run``).
+    (m.data / "response-estimate.json").write_text(json.dumps({"usd": 5.0 + usd, "parts": {"exhibits": usd}}))
+    run = _run(m, tmp_path, door)
+    run.limits = Limits(cap=cap)
+    return m, run, door
+
+
+def test_looks_a_read_adds_past_the_price_are_held_against_the_cap_before_any_look(tmp_path):
+    """Three reads priced at 0.04 USD, then three looks the read text needs
+    (0.04 USD more): the job's cap would be passed, so the exhibits hold and no
+    look is paid. FALSIFIER: without ``reprice`` the looks are paid past the
+    price (or stop mid-way at the ceiling)."""
+    m, run, door = _unnamed_scans(tmp_path, cap=5.05, usd=0.04)
+    assert S.stage(run, K.PLAN) is None
+    assert str(S.held(m.data)).startswith("exhibit_hold: over the cap before the looks"), run.logs
+    assert sum(c.startswith("exhibit-read-") for c in door.calls) == 3
+    assert not any(c.startswith("exhibit-look-") for c in door.calls)
+
+
+def test_looks_a_read_adds_inside_the_cap_raise_the_price_and_the_estimate_then_run(tmp_path):
+    m, run, door = _unnamed_scans(tmp_path, cap=1000.0, usd=0.04)
+    rec = S.stage(run, K.PLAN)
+    assert rec is not None and rec["hold"] is None, run.logs
+    priced = X._read(m.data / S.PRICE)
+    assert priced["usd"] == 0.08 and priced["looks_after_reads"] == 3
+    est = json.loads((m.data / "response-estimate.json").read_text())
+    assert est["usd"] == 5.08 and est["parts"]["exhibits"] == 0.08
+    assert sum(c.startswith("exhibit-look-") for c in door.calls) == 3
+    # A restart raises nothing twice.
+    S.reprice(run, m.data, 3)
+    assert X._read(m.data / S.PRICE)["usd"] == 0.08
+
+
+def test_a_typed_note_naming_the_client_between_the_clients_pages_is_kept_with_no_look(tmp_path):
+    """Rehearsal 2 (2026-12-02): up to 436 looks a matter went to typed pages
+    that name the client without a date of birth. FALSIFIER: without the
+    neighbour rule page 2 is looked at."""
+    door = Doorway()
+    m, run, rec = _chart(tmp_path, [K.record(1), K.client_note(2), K.record(3)], door)
+    assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1, 2, 3], run.logs
+    assert door.calls == [] and _rows(m)[2]["whose"] == "client" and _rows(m)[2]["decision"] == "keep"

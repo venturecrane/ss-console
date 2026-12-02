@@ -4,17 +4,20 @@ WHY (plan 2026-12-01, "The design"). The firm asked for the exhibit PDFs with
 every response to requests for production. ``exhibits`` decides every page at
 $0; this module is the job's side of it:
 
-* :func:`price` (at the scope stage, before anything is paid): the code read,
-  then an upper bound on the paid readings (``exhibit_reads.price``) added to
-  the job's own estimate (``response_cost.add_exhibits``). When the job with
-  the exhibits would pass the firm's limits and the job without them would
-  not, the exhibits are held and nothing is spent on them (Example 7).
+* :func:`price` (at the scope stage, before anything is paid): the code read
+  with the reads this matter already has, then the price of the picture reads
+  left and of the looks code already knows it needs (``exhibit_reads.price``,
+  one ask each) added to the job's own estimate
+  (``response_cost.add_exhibits``). When the job with the exhibits would pass
+  the firm's limits and the job without them would not, the exhibits are held
+  and nothing is spent on them (Example 7).
 * :func:`stage` (after transcription, before the units are drafted, so no
-  response cites a document the build left out): the paid readings, the
-  decision, the build and the check.
+  response cites a document the build left out): the picture reads; then the
+  looks the read pages add, priced and held against the cap BEFORE any look is
+  paid (:func:`reprice`); the looks, the decision, the build and the check.
 
-Every decision is code: a model reading returns a value from a closed list
-and :data:`KIND_OF` / :data:`WHOSE_OF` say what it means.
+Every decision is code: a look returns a value from a closed list and
+:data:`WHOSE_OF` says what it means.
 
 A hold (:func:`hold`) never takes the responses down. The exhibit plan and the
 page map are set aside, so every reader of ``exhibit_plan.load`` sees a job
@@ -47,13 +50,6 @@ LOST_SHARE = 0.5
 #: An exhibit file larger than this is held, never split. 412 MB was accepted
 #: by the firm's document system on 2026-12-01 (measured); its limit is unknown.
 MAX_EXHIBIT_BYTES = 420_000_000
-#: The kind reader's answer, as the page's kind (``exhibits.decision_of``).
-KIND_OF = {
-    "record": "record", "bill": "record", "imaging": "record", "lien": "lien", "cover": "cover",
-    "request_letter": "request_letter", "authorization": "authorization", "vendor_index": "vendor_index",
-    "blank": "blank", "correspondence": "correspondence", "recorded_statement": "recorded_statement",
-    "invoice": "invoice", "settlement_statement": "settlement_statement", "unknown": "unknown",
-}  # fmt: skip
 #: The whose-page look's subject, as the page's ``whose``: only a page shown to
 #: be another person's leaves; both, none and unreadable stay unconfirmed (kept, named).
 WHOSE_OF = {"client": "client", "other": "other", "both": "unconfirmed", "none": "unconfirmed",
@@ -130,15 +126,17 @@ def _joint(facts: dict[str, Any]) -> bool:
 
 
 # ---- the price, at scope ------------------------------------------------------------------
-def ceiling(run: Any, priced_usd: float, start: float) -> Callable[[], None]:
+def ceiling(run: Any, data: Path, start: float) -> Callable[[], None]:
     """Raises ``ReadFailed`` (``over_price``) once the job has spent more since
-    ``start`` (:func:`started`) than the exhibits' own price: the readings never
-    reach into what the responses were priced at. WHY (release review
-    2026-12-02): the readers checked only the job's cap, so readings that ran
-    past their price spent the responses' budget and held the whole job."""
+    ``start`` (:func:`started`) than the exhibits' own price, read from the
+    price file at each call (:func:`reprice` may raise it before the looks):
+    the readings never reach into what the responses were priced at. WHY
+    (release review 2026-12-02): the readers checked only the job's cap, so
+    readings that ran past their price spent the responses' budget."""
 
     def check() -> None:
         spent = float(run.budget.refresh()) - start
+        priced_usd = float((X._read(Path(data) / PRICE) or {}).get("usd") or 0.0)
         if spent > priced_usd:
             raise R.ReadFailed("over_price", f"the readings spent {spent:.2f} USD of the exhibits' {priced_usd:.2f}")
 
@@ -164,24 +162,17 @@ def _readers(run: Any, check: Callable[[], None] | None = None) -> R.Readers:
 
     return R.Readers(
         run.data, run.doorway, X.sources(run.data),
-        read_model=run.firm.model("transcription"), kind_model=run.firm.model("transcription"),
-        look_model=whose_page.DEFAULT_MODEL, firm=str((run.firm.data.get("firm") or {}).get("display_name") or "the firm"),
-        matter_id=run.job.matter_id, record_to=run.job.job_dir / "page_store.json", log=run.log, ceiling=check,
+        read_model=run.firm.model("transcription"), look_model=whose_page.DEFAULT_MODEL, matter_id=run.job.matter_id, record_to=run.job.job_dir / "page_store.json", log=run.log, ceiling=check,
     )  # fmt: skip
 
 
-def counts(rows: list[dict[str, Any]], stored: int) -> dict[str, int]:
-    """The most paid readings the stage can make from the code read: a picture
-    read of each page with no usable text (less those already read), a kind for
-    each and for each typed page code asks about, and a whose-page look for each
-    of those and each unconfirmed page code would keep (:func:`unsure`); kinds
-    and looks counted as often as each may be asked (``exhibit_reads.TRIES``),
-    so the price is an upper bound."""
+def counts(rows: list[dict[str, Any]]) -> dict[str, int]:
+    """The paid readings the code read shows, each asked once: a picture read
+    of each page still with no text, and a whose-page look for each page code
+    already has the text of and cannot tie to anyone (:func:`_unsure`). The
+    looks a read page adds are priced after the reads (:func:`reprice`)."""
     need = [r for r in rows if r.get("needs_read") and not r.get("unbuildable")]
-    unsure = [r for r in rows if not r.get("needs_read") and _unsure(r)]
-    asked = [r for r in rows if r.get("read") and not r.get("needs_read")]
-    return {"reads": max(0, len(need) - stored), "kinds": R.TRIES * (len(need) + len(asked)),
-            "looks": R.TRIES * (len(need) + len(unsure))}  # fmt: skip
+    return {"reads": len(need), "looks": sum(not r.get("needs_read") and _unsure(r) for r in rows)}
 
 
 def _unsure(r: dict[str, Any]) -> bool:
@@ -214,9 +205,10 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
         hold(data, unread, run.log)
         return None
     need = [(r["id"], int(r["page"])) for r in rows if r.get("needs_read") and not r.get("unbuildable")]
-    n = counts(rows, len(_readers(run).stored(need)) if need else 0)
-    model = run.firm.model("transcription")
-    priced = R.price(run.pricing, float(run.limits.usd_per_scanned_page), whose_page.DEFAULT_MODEL, model, **n)
+    have = _readers(run).stored(need) if need else {}
+    if have:
+        rows = X.read_pages(data, run.firm.data, facts, have)
+    priced = R.price(run.pricing, float(run.limits.usd_per_scanned_page), whose_page.DEFAULT_MODEL, **counts(rows))
     X._atomic(data / PRICE, priced)
     spent = run.budget.refresh()
     try:
@@ -235,21 +227,6 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
 
 
 # ---- the stage, before drafting ----------------------------------------------------------
-def _kinds(rows: list[dict[str, Any]], answers: dict[R.Key, dict[str, str]]) -> None:
-    """A page code still calls a record takes the kind reader's kind, marked
-    ``by_model`` when that takes it out (left out and named, and counted by
-    :func:`_lost`). Who sent or received the page never changes its kind:
-    WHY (review 2026-12-02) a provider's record page addressed or faxed to the
-    firm was called the firm's paper and dropped without a word."""
-    for r in rows:
-        a = answers.get((r["id"], int(r["page"])))
-        if a is None:
-            continue
-        r["kind"] = KIND_OF[a["kind"]]
-        if r["kind"] != "record":
-            r["by_model"] = True
-
-
 def _whose(rows: list[dict[str, Any]], subjects: dict[R.Key, str]) -> None:
     for r in rows:
         s = subjects.get((r["id"], int(r["page"])))
@@ -279,21 +256,53 @@ def _lost(rows: list[dict[str, Any]]) -> str | None:
     return None
 
 
-def _readings(
-    run: Any, rows: list[dict[str, Any]], facts: dict[str, Any], usd: float, start: float
-) -> list[dict[str, Any]]:
-    """The code read with every paid reading applied: picture text, kind, whose
+def reprice(run: Any, data: Path, looks: int) -> None:
+    """After the picture reads, before any look: the looks every read page now
+    needs, priced. When the reads already spent plus those looks pass the
+    exhibits' price, the job's limits are checked with the difference and the
+    price and the job's estimate raised to it; when the limits would hold, the
+    exhibits hold (:class:`Held`) and no look is paid. Idempotent: a restart
+    raises nothing twice.
+    WHY (rehearsal 2, 2026-12-02): pricing a look for every scanned page before
+    its read was 2,000 looks on one matter, most of them pages the read text
+    lets code confirm; the looks a read adds are known only after it."""
+    from ..limits import LimitHold
+    from ..stages import whose_page
+    from . import response_cost
+
+    priced = X._read(Path(data) / PRICE) or {}
+    need = round(float((priced.get("parts") or {}).get("reads") or 0.0)
+                 + looks * R.look_usd(run.pricing, whose_page.DEFAULT_MODEL), 2)  # fmt: skip
+    have = float(priced.get("usd") or 0.0)
+    if need <= have:
+        return
+    spent = float(run.budget.refresh())
+    est = X._read(Path(data) / response_cost.FILE) or {}
+    projected = max(0.0, float(est.get("usd") or have) - have + need - spent)
+    try:
+        run.limits.check_before_paid(projected_usd=projected, spent_usd=spent, stage="the exhibit looks")
+    except LimitHold as h:
+        raise Held(f"over the cap before the looks ({need:.2f} USD for the exhibits; {h.setting})") from h
+    X._atomic(Path(data) / PRICE, {**priced, "usd": need, "looks_after_reads": looks})
+    if est:
+        parts = {**(est.get("parts") or {}), "exhibits": need}
+        X._atomic(
+            Path(data) / response_cost.FILE, {**est, "parts": parts, "usd": round(float(est["usd"]) - have + need, 2)}
+        )
+    run.log(f"  exhibits: {looks} whose-page looks after the reads; price now {need:.2f} USD")
+
+
+def _readings(run: Any, rows: list[dict[str, Any]], facts: dict[str, Any], start: float) -> list[dict[str, Any]]:
+    """The code read with every paid reading applied: picture text, then whose
     page; every paid call first checks the exhibits' own price (:func:`ceiling`)."""
-    readers = _readers(run, ceiling(run, usd, start))
+    data = Path(run.data)
+    readers = _readers(run, ceiling(run, data, start))
     need = [(r["id"], int(r["page"])) for r in rows if r.get("needs_read") and not r.get("unbuildable")]
     if need:
-        rows = X.read_pages(run.data, run.firm.data, facts, readers.read(need))
-    asked = [(r["id"], int(r["page"])) for r in rows
-             if r["kind"] == "record" and r.get("read")]  # fmt: skip
-    if asked:
-        _kinds(rows, readers.kinds(asked))
+        rows = X.read_pages(data, run.firm.data, facts, readers.read(need))
     unsure = [(r["id"], int(r["page"])) for r in rows if not r.get("needs_read") and _unsure(r)]
     if unsure:
+        reprice(run, data, len(unsure))
         _whose(rows, readers.looks(unsure, str(facts.get("client_name") or ""), X.P.client(facts)[2]))
     return rows
 
@@ -322,8 +331,7 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
         unread = X.cannot_read(rows)
         if unread:
             raise Held(unread)
-        usd, start = float(priced.get("usd") or 0.0), started(run, data, priced)
-        rows = X.decide(data, _readings(run, rows, facts, usd, start), run.firm.data)
+        rows = X.decide(data, _readings(run, rows, facts, started(run, data, priced)), run.firm.data)
         still = sum(r["decision"] == "needs_read" for r in rows)
         if still:
             raise Held(f"{still} page(s) still need a read")
@@ -376,11 +384,6 @@ REVIEW_WORDS = {
     "settlement_statement": "settlement statements",
     "invoice": "invoices",
     "lien": "lien notices",
-    "unknown": "pages the reader could not name",
-    "cover": "pages read as cover sheets",
-    "authorization": "pages read as authorizations",
-    "vendor_index": "pages read as an index",
-    "recorded_statement": "pages read as a recorded statement",
     "question_answer": "question-and-answer pages inside a record",
 }
 LEFT_WORDS = {
@@ -513,5 +516,6 @@ def built_record(data: Path) -> dict[str, Any] | None:
     return rec if isinstance(rec, dict) else None
 
 
-__all__ = ["HELD_MAP", "HELD_PLAN", "KIND_OF", "LOST_SHARE", "MAX_EXHIBIT_BYTES", "PRICE", "WHOSE_OF", "Held",
-           "built_record", "counts", "delivery", "held", "hold", "manifest_rows", "price", "stage", "wanted"]  # fmt: skip
+__all__ = ["HELD_MAP", "HELD_PLAN", "LOST_SHARE", "MAX_EXHIBIT_BYTES", "PRICE", "WHOSE_OF", "Held",
+           "built_record", "counts", "delivery", "held", "hold", "manifest_rows", "price", "reprice", "stage",
+           "wanted"]  # fmt: skip

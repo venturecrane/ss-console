@@ -239,17 +239,39 @@ def _xobject(doc: Any, xref: int, name: str) -> int:
     return 0
 
 
+#: How deep a form drawn inside a form is followed for the print.
+FORM_DEPTH = 8
+
+
 def page_prints(path: Path) -> list[str]:
     """Each page's content fingerprint: its drawing instructions and the raw
-    bytes of every object it draws (pictures, forms), each object hashed once.
-    Two pages share a print when they draw the same thing; the same words over
-    a different picture do not (the exhibit build's duplicate test)."""
+    bytes of every object it draws (pictures, forms), each object hashed once,
+    and every object a drawn form draws in turn. Two pages share a print when
+    they draw the same thing; the same words over a different picture do not
+    (the exhibit build's duplicate test).
+    WHY (rehearsal 2026-12-02): a scan whose every page is a form wrapping its
+    picture hashed the form's few drawing words only, so two different scanned
+    files of the same length printed the same and the second was left out as a
+    copy (10 pages the hand kept)."""
     import hashlib
 
     import pymupdf
 
     out: list[str] = []
     streams: dict[int, str] = {}
+
+    def obj(doc: Any, x: int, depth: int) -> str:
+        if x not in streams:
+            streams[x] = "?"  # a form that draws itself stops here
+            h = hashlib.sha256(doc.xref_stream_raw(x) or b"")
+            if depth < FORM_DEPTH and doc.xref_get_key(x, "Subtype")[1] == "/Form":
+                body = doc.xref_stream(x) or b""
+                for name in _DO.findall(body):
+                    kind, val = doc.xref_get_key(x, f"Resources/XObject/{name.decode('latin-1')}")
+                    h.update(obj(doc, int(val.split()[0]), depth + 1).encode() if kind == "xref" else b"?" + name)
+            streams[x] = h.hexdigest()
+        return streams[x]
+
     with pymupdf.open(str(path)) as doc:
         unopened.refuse_locked(doc)
         refuse_not_pdf(doc)
@@ -258,9 +280,7 @@ def page_prints(path: Path) -> list[str]:
             h = hashlib.sha256(body)
             for name in _DO.findall(body):
                 x = _xobject(doc, page.xref, name.decode("latin-1"))
-                if x and x not in streams:
-                    streams[x] = hashlib.sha256(doc.xref_stream_raw(x) or b"").hexdigest()
-                h.update(streams[x].encode() if x else b"?" + name)
+                h.update(obj(doc, x, 0).encode() if x else b"?" + name)
             out.append(h.hexdigest())
     return out
 

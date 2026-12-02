@@ -126,9 +126,12 @@ With the switch on, a job that drafts responses to requests for production
 also builds the exhibit PDFs and files them beside the responses, role
 `exhibit` in the upload manifest, each read back like the responses. Before
 anything is paid the job reads every page placed in an exhibit at $0 and
-prices the picture reads, page kinds and whose-page looks it may need
-(`exhibits-price.json`, and an `exhibits` line in `response-estimate.json`).
-After transcription, before any response is drafted, it makes those readings,
+prices one picture read for each page with no text and one whose-page look
+for each page code cannot tie to anyone (`exhibits-price.json`, and an
+`exhibits` line in `response-estimate.json`). A blank scanned page is found
+from its ink at $0. After the picture reads, the looks they add are priced
+and checked against the cap before any look is paid. After transcription,
+before any response is drafted, it makes those readings,
 decides every page by code and builds and checks each exhibit
 (`exhibits-built.json`, the PDFs under `data/exhibits/`).
 

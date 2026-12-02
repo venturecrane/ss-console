@@ -239,6 +239,7 @@ def test_another_patients_faxed_chart_naming_the_firm_is_looked_at_and_left_out(
     "page, kind",
     [
         (K.fax_cover(), "cover"),
+        (K.bare_fax_cover(), "cover"),
         (K.esign_authorization(), "authorization"),
         (K.titled_authorization(), "authorization"),
         (K.intentionally_blank(), "blank"),
@@ -255,6 +256,7 @@ def test_each_narrow_rule_leaves_its_page_out(tmp_path, page, kind):
     "page, what",
     [
         (K.letter_naming_a_fax(), "a letter whose body names a fax cover sheet (3 hand-kept pages)"),
+        (K.letter_with_fax_label(), "a letter page whose letterhead labels its fax number (rehearsal 2)"),
         (K.authorization().replace(K.FIRM_NAME, "the requesting party"), "a release without the narrow title"),
         (K.typed_invoice(), "an invoice not billed to the firm"),
         (K.record(3) + "The rest of this page is intentionally left blank.\n", "a record ending in a blank notice"),
@@ -264,6 +266,19 @@ def test_each_narrow_rule_leaves_its_page_out(tmp_path, page, kind):
 def test_a_page_near_a_narrow_rule_is_kept(tmp_path, page, what):
     rows = _one(tmp_path, [K.record(1), page, K.record(2)])
     assert rows[("1", 2)]["decision"] in K.KEPT_EITHER_WAY, (what, rows[("1", 2)])
+
+
+def test_a_blank_page_that_prints_only_its_footer_is_blank(tmp_path):
+    """Rehearsal 2 (2026-12-02): a blank page carrying only the record's print
+    footer (the client's name, a page counter) was confirmed the client's and
+    kept unnamed. A one-line note with a header word and no counter is a page."""
+    footer = f"Printed 05/02/2026 10:14  {K.CLIENT}  DOB {K.CLIENT_DOB}  Page 3 of 9\n"
+    banner = "05/02/2026 10:14 FAX FROM: VALLEY ORTHO HIM  P.004/009\n"
+    note = "Patient sent home at 10:14 with ice and rest.\n"
+    rows = _one(tmp_path, [K.record(1), footer, banner + footer, note, K.record(2)])
+    for n in (2, 3):
+        assert rows[("1", n)]["kind"] == "blank" and rows[("1", n)]["decision"] == "leave_out", rows[("1", n)]
+    assert rows[("1", 4)]["kind"] != "blank" and rows[("1", 4)]["decision"] in K.KEPT_EITHER_WAY
 
 
 def test_a_recorded_statement_is_left_out_whole_title_page_too(tmp_path):
@@ -383,6 +398,24 @@ def test_a_scanned_rescan_needs_no_read(tmp_path):
     ])  # fmt: skip
     rows = K.by_page(K.decided(m))
     assert rows[("3", 1)]["decision"] == "needs_read" and rows[("13", 1)]["decision"] == "leave_out"
+
+
+def test_two_different_scans_drawn_as_forms_are_not_copies_of_each_other(tmp_path):
+    """Rehearsal 2 (2026-12-02): a scanner that draws each page as a form
+    wrapping its picture gave every page the same print, so a second scanned
+    file of the same length was left out as a copy of the first (10 pages the
+    hand kept). Different pictures are different pages; the same file's bytes
+    are still a copy."""
+    one, two = K.form_scan_pdf(1, 5), K.form_scan_pdf(2, 5)
+    m = K.make(tmp_path, [
+        K.File("3", "Desert Imaging scan.pdf", "/Medical/Desert Imaging", "medical_records", blob=one),
+        K.File("13", "Desert Imaging scan B.pdf", "/Medical/Desert Imaging", "medical_records", blob=two),
+        K.File("14", "Desert Imaging scan (2).pdf", "/Medical/Desert Imaging", "medical_records", blob=one),
+    ])  # fmt: skip
+    rows = K.by_page(K.decided(m))
+    assert len([k for k in rows if k[0] == "13"]) == 5
+    assert all(rows[("13", p)]["kind"] != "duplicate" for p in range(1, 6)), rows
+    assert all(rows[("14", p)]["kind"] == "duplicate" for p in range(1, 6))
 
 
 def test_a_low_text_page_equal_to_an_earlier_one_is_never_a_duplicate(tmp_path):
