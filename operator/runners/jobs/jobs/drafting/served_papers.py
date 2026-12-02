@@ -6,7 +6,9 @@ matters). Each rule answers a question the finder asked wrongly there:
 * :func:`was_served`: does a response paper show it was SERVED? Only a served
   response answers a set. SMD's own drafts awaiting attorney review and the
   firm's unserved drafts are Word response papers too (8 across the three
-  matters), and counting them ended all three ``served_none``.
+  matters), and counting them ended all three ``served_none``. A proof of
+  service that is still SMD's own unfilled template (:func:`our_blank_proof`)
+  shows nothing was served (D8, 2026-11-26).
 * :func:`draft_name` and :func:`draft_of`: a file named as a draft never
   answers, and a draft of a set still owed makes the job a revision.
 * :func:`form_signature`: two copies of one served FORM set (an emailed copy
@@ -20,6 +22,8 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
+from smokeball_connector.docgrammar import MARKER_RE
+
 from . import sets
 from .served_slice import TITLES
 
@@ -27,6 +31,14 @@ _MONTHS = "January|February|March|April|May|June|July|August|September|October|N
 _DATE = rf"(?:(?:{_MONTHS})\.?\s+\d{{1,2}},?\s+\d{{4}}|\d{{1,2}}/\d{{1,2}}/\d{{2,4}})"
 #: A proof of service heading, as a caption prints it.
 _PROOF = re.compile(r"(?m)^[ \t|]*PROOF\s+OF\s+(?:ELECTRONIC\s+)?SERVICE\b")
+#: SMD's own proof of service before anyone fills it in. The firm's authored form
+#: (``drafting-firm.yaml`` ``attachments.pos``) leaves the server's date, method and
+#: name as ``{{FILL: ... | at service}}`` slots (``render.fill_pos``), and the Word
+#: renderer keeps every ``{{...}}`` marker verbatim (``docgrammar.MARKER_RE``); SMD's
+#: earlier hand copies wrote the same slots as "attorney to confirm" or "left blank
+#: for staff" (the 2026-12-01 replay: all five unserved papers it found were these).
+#: No other side's proof carries either, so nothing else is read as a template.
+_OUR_SLOT = re.compile(rf"{MARKER_RE.pattern}|(?i:\battorney\s+to\s+confirm\b|\bleft\s+blank\s+for\s+staff\b)", re.S)
 #: "Dated: March 3, 2026" or "served on 3/3/2026", with a date.
 _DATED = re.compile(rf"(?i)\b(?:dated|served)\b[^\n]{{0,40}}?{_DATE}")
 #: A signature block after the date: "/s/", "By:", or "Attorneys for".
@@ -67,18 +79,31 @@ def draft_name(name: str) -> bool:
 
 def was_served(name: str, text: str) -> bool:
     """A response paper that shows it was served: a proof of service, or a dated
-    ("Dated"/"served" with a date) signature block. A draft by name never is."""
+    ("Dated"/"served" with a date) signature block. A draft by name never is,
+    nor a paper whose proof of service is SMD's own unfilled template."""
     if draft_name(name):
         return False
     if _PROOF.search(text or ""):
-        return True
+        return not our_blank_proof(text)
     dated = _DATED.search(text or "")
     return bool(dated and _SIGNED.search(text, dated.end()))
 
 
+def our_blank_proof(text: str) -> bool:
+    """Every proof of service on the paper is SMD's own template with a slot
+    still unfilled (``_OUR_SLOT``, read from each heading to the next). Only
+    that is read as unserved; any other proof reads as service, as before
+    (D8, 2026-11-26: two attempts to prove execution from the text read 17
+    really served papers as unserved, 2026-12-01)."""
+    heads = [m.start() for m in _PROOF.finditer(text or "")]
+    ends = [*heads[1:], len(text or "")]
+    return bool(heads) and all(_OUR_SLOT.search(text, a, b) for a, b in zip(heads, ends))
+
+
 def has_proof(text: str) -> bool:
-    """The paper carries a proof of service heading, whoever served it."""
-    return bool(_PROOF.search(text or ""))
+    """The paper carries a proof of service heading, whoever served it, other
+    than SMD's own unfilled template (:func:`our_blank_proof`)."""
+    return bool(_PROOF.search(text or "")) and not our_blank_proof(text)
 
 
 def asks_amended(request: str) -> bool:

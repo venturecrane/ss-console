@@ -337,7 +337,8 @@ def _response(f: Found, d: Doc, kind: str | None, clients: list[str], out: Sorte
         f.settled.add(d.id)
         return
     # Ours and answering nothing only on strong evidence and with no proof of
-    # service on it; anything else is held by the final pass (``_account``).
+    # service on it (SMD's own unfilled template is none, D8 2026-11-26);
+    # anything else is held by the final pass (``_account``).
     strong = (
         provenance.whose(d.name, d.folder, head, ev=f.ev, doc_id=d.id, ext=d.ext, sha=d.sha).side == provenance.OURS
     )
