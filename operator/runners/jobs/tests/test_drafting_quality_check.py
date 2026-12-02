@@ -214,6 +214,40 @@ def test_each_row_naming_its_request_is_repaired_alone_and_only_the_rest_go_whol
     assert repair_items.row_items("- `Nos. 1 to 90` | DRIFTS | w") == []  # no request-wide range
 
 
+def test_a_number_after_an_exhibit_a_policy_or_a_lowercase_no_names_no_request():
+    """The review's inputs (2026-12-02). FALSIFIER: QC_OFF=loosereader (the
+    first reader: any "No" and any single number in the detail)."""
+    items = {i: f"{LABEL} NO. {i}:\nRequest {i}." for i in range(1, 31)}
+    for row in [
+        "- `Definitions` | INVENTED | the response cites Exhibit No. 4, which the record does not hold",
+        "- `objection paragraph` | DRIFTS | incorporates its response to No. 3 but misstates the date",
+        "- `Bates range` | INVENTED | documents Bates No. 12 through 15 are not in the file",
+        "- `No 3 witnesses named` | DRIFTS | x",
+        "- `there is no. 7 here` | DRIFTS | x",
+        "- `Policy No. 9` | INVENTED | x",
+        "- `Nos. 1 to 30` | COMPOUND | x",
+    ]:
+        assert repair_items._on(row, items) == [], row
+    assert repair_items._on("- `Response No. 5, 6 pages` | DRIFTS | x", items) == [5]
+    assert repair_items._on("- `Request No. 4` | DRIFTS | x", items) == [4]
+    assert repair_items._on("- claim | DRIFTS | contradicts RESPONSE NO. 9", items) == [9]
+    # a detail that names a second request, even loosely, decides nothing
+    assert repair_items._on("- claim | DRIFTS | quotes Request No. 12 inside response 14", items) == []
+
+
+def test_the_section_repair_gets_only_the_unfound_quotations_its_sections_hold():
+    """The review's optional item: a quotation the item repair handled is not
+    sent again with the sections left. FALSIFIER: the whole MECHANICAL block."""
+    audit = (
+        "# Audit\n\n## AUDIT: REQUESTS\n\n- row | DRIFTS | x\n\n## MECHANICAL: quotations\n"
+        "- the preamble says this exactly | INVENTED\n- request two quotes these words | INVENTED\n"
+    )
+    left = [("REQUESTS", "# REQUESTS\n\nIt reads: the preamble says this exactly, and more.", "- row | DRIFTS | x")]
+    out = repair_items.mechanical_for(audit, left)
+    assert "the preamble says this exactly" in out and "request two quotes" not in out
+    assert out.startswith("# Audit") and "## MECHANICAL: quotations" in out
+
+
 class _Dr:
     served_requests: dict = {}
     cls = "discovery_response"
@@ -586,3 +620,44 @@ def test_a_no_to_8_1_means_8_2_through_8_8_are_not_gaps_and_a_yes_means_they_are
     assert asked.gaps(yes, form) == asked.Gaps(tuple(run[1:]), ())
     nothing = _form_body(["8.1"], cat, answer=lambda n: "Not applicable at this time.")
     assert asked.gaps(nothing, form) == asked.Gaps(tuple(run[1:]), ())  # only a "No" skips
+
+
+def test_a_no_that_goes_on_to_answer_the_run_skips_nothing():
+    """The review's inputs: a response that opens "No objection" and then says
+    yes, and a "No." that goes on to describe what 6.2 asks. FALSIFIER:
+    QC_OFF=firstword (the first build: the first word is "no")."""
+    from jobs.drafting.forms import catalog
+
+    cat = catalog.load(catalog.DISC_001, catalog.CURRENT)
+    form = {"set_type": "form_interrogatories", "count": 3, "checked": ["6.1", "6.2", "6.3"]}
+    for said in (
+        "No objection to this interrogatory. Yes, neck and back.",
+        "No. The injuries to the neck and back are described in 6.2.",
+    ):
+        assert asked.gaps(_form_body(["6.1"], cat, answer=lambda n, s=said: s), form) == asked.Gaps(("6.2", "6.3"), ())
+    assert asked.gaps(_form_body(["6.1"], cat, answer=lambda n: "NO"), form) == asked.Gaps((), ())
+
+
+def _review(text: str, checked: list[str]):
+    from jobs.drafting import review
+
+    paper = review.Paper(key="set-1", label="Form Interrogatories, Set One", text=text, paper="pleading")
+    unit = {"set_type": "form_interrogatories", "count": len(checked), "checked": checked}
+    return [f for f in review.response_findings([paper], {"set-1": unit}) if "response numbering" in str(f)]
+
+
+def test_the_review_delivers_a_correct_no_draft_and_holds_a_no_that_goes_on_to_say_yes():
+    """The Operator's own form review reads a form response as the hand-filing
+    check does (``asked.form_structure``): a plain "No" to 6.1 with 6.2 and
+    6.3 skipped, under bold headings with no colon, is not held; "No
+    objection ... Yes" without 6.2 and 6.3 still is. FALSIFIER: QC_OFF=review
+    (the review on ``forms.checks.structure`` alone)."""
+    from jobs.drafting.forms import catalog
+
+    cat = catalog.load(catalog.DISC_001, catalog.CURRENT)
+    checked = ["6.1", "6.2", "6.3"]
+    no = _form_body(["6.1"], cat, answer=lambda n: "No.", colon="", bold=True)
+    assert _review(no, checked) == []
+    yes = _form_body(["6.1"], cat, answer=lambda n: "No objection to this interrogatory. Yes, neck and back.")
+    held = _review(yes, checked)
+    assert any("6.2" in str(f) for f in held) and any("6.3" in str(f) for f in held)

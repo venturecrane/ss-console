@@ -585,6 +585,8 @@ class Drafter:
                 if not flagged:
                     self._commit(out, got)
                     return got
+                # only the unfound quotations the sections left still hold
+                audit = repair_items.mechanical_for(audit, flagged)
         mech = re.search(r"## MECHANICAL:.*?(?=\n## |\Z)", audit, flags=re.S)
         parts = [
             f"## SECTION TO REPAIR: {h}\n\n{b}\n\n### AUDIT FINDINGS FOR THIS SECTION\n{a or '(none)'}"
