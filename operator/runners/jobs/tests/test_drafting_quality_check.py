@@ -231,6 +231,10 @@ def test_a_number_after_an_exhibit_a_policy_or_a_lowercase_no_names_no_request()
     assert repair_items._on("- `Response No. 5, 6 pages` | DRIFTS | x", items) == [5]
     assert repair_items._on("- `Request No. 4` | DRIFTS | x", items) == [4]
     assert repair_items._on("- claim | DRIFTS | contradicts RESPONSE NO. 9", items) == [9]
+    # several groups in one claim are their union (the real replay's regression); over the cap goes whole
+    assert repair_items._on("- `Nos. 19-22 and 23-25` | DRIFTS | x", items) == list(range(19, 26))
+    assert repair_items._on("- `Nos. 3-5, 9 and 12-14` | DRIFTS | x", items) == [3, 4, 5, 9, 12, 13, 14]
+    assert repair_items._on("- `Nos. 1-10 and 20-25` | DRIFTS | x", items) == []
     # a detail that names a second request, even loosely, decides nothing
     assert repair_items._on("- claim | DRIFTS | quotes Request No. 12 inside response 14", items) == []
 
@@ -246,6 +250,30 @@ def test_the_section_repair_gets_only_the_unfound_quotations_its_sections_hold()
     out = repair_items.mechanical_for(audit, left)
     assert "the preamble says this exactly" in out and "request two quotes" not in out
     assert out.startswith("# Audit") and "## MECHANICAL: quotations" in out
+
+
+def test_a_quotation_found_under_one_request_only_decides_the_row():
+    """The real replay's miss: the row quotes the response inside a sentence,
+    with straight marks and a plain dash where the response has curly marks
+    and an em dash. FALSIFIER: QC_OFF=quoteanchor (the anchor read the whole
+    detail, marks and dashes as printed)."""
+    items = {i: f"{LABEL} NO. {i}:\nRequest {i}." for i in range(1, 6)}
+    items[3] += "\n\nRESPONSE:\nThe driver said “the light was red — not green” at the scene."
+    row = '- the quotation | INVENTED | the response says "the light was red - not green" which no record holds'
+    assert repair_items._on(row, items) == [3]
+    items[4] += "\n\nRESPONSE:\nAgain: “the light was red — not green”."
+    assert repair_items._on(row, items) == []  # under two requests: decides nothing
+    # the review's input: two quotations in one row, under two different requests
+    two = {i: f"{LABEL} NO. {i}:\nRequest {i}." for i in range(1, 16)}
+    two[12] += "\n\nRESPONSE:\nThe photographs of the vehicle damage are produced."
+    two[14] += "\n\nRESPONSE:\nPlaintiff saw a doctor on an invented date."
+    both = (
+        '- `objection` | INVENTED | "the photographs of the vehicle damage" is answered with '
+        '"Plaintiff saw a doctor on an invented date"'
+    )
+    assert repair_items._on(both, two) == []
+    one = '- `objection` | INVENTED | "no such text anywhere at all" then "Plaintiff saw a doctor on an invented date"'
+    assert repair_items._on(one, two) == [14]  # a span found nowhere is ignored
 
 
 class _Dr:
