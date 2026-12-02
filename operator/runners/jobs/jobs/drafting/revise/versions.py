@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from ...filing import full_name
 from ...proof.readback import READBACK_PAUSE_SECONDS, remote_sha
 from ..outcome import DraftingFailed, DraftingHold
 
@@ -57,6 +58,12 @@ def _ext(name: str) -> str:
 def where(m: dict[str, Any]) -> tuple[str, str]:
     """The file's folder id and full name as the vendor reads them now."""
     return str((m.get("folder") or {}).get("id") or ""), f"{m.get('name') or ''}{m.get('fileExtension') or ''}"
+
+
+def _shown(m: dict[str, Any]) -> tuple[str, str]:
+    """Its folder and name as a person reads them: a name that already ends in
+    its extension is that name (``filing.full_name``), never a rename."""
+    return where(m)[0], full_name({"name": m.get("name"), "ext": m.get("fileExtension")})
 
 
 def _same_file(m: dict[str, Any], p: dict[str, Any]) -> bool:
@@ -137,8 +144,8 @@ def file_versions(
             rec.update(version_before=vid, sent=True, at=time.strftime("%Y-%m-%dT%H:%M:%S"))
             save()  # the intent, before the send: a resume never sends twice
             _send(seat, matter_id, p, meta, vid)
-            if where(meta) != (folder_id, p["name"]):
-                log(f"  the {p['role']} is now {where(meta)[1]!r} in folder {where(meta)[0]}: its version filed there")
+            if (now := _shown(meta)) != (folder_id, p["name"]):
+                log(f"  the {p['role']} is now {now[1]!r} in folder {now[0]}: its version filed there")
             log(f"  sent a new version of the {p['role']}")
         before = rec.get("version_before")
         for attempt in range(tries):
