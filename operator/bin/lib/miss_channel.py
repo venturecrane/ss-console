@@ -1,0 +1,220 @@
+"""The hourly half of the miss collector: new misses into one report per
+signature, the workspace queue, and closing a report by code
+(``operator/bin/miss-collect.py``).
+
+STATE on smd-ops, codes and ids only:
+
+* ``~/state/miss-seen.json``: the miss keys already counted, and the replays
+  already asked for (``<job>@<fix>``), so a repeat read of the same window
+  counts nothing twice and asks nothing twice.
+* ``~/state/miss-queue.jsonl``: work only the client's ops workspace can do:
+  ``save`` a missed job as a case (every case is kept, in the workspace), and
+  ``replay`` one. ``operator/ops-machine/bin/ops-triage`` hands each line over
+  when that workspace's Machine is running; a line it could not hand over stays
+  queued and the report names it ``waiting-on-workspace``.
+* ``~/state/miss-results.jsonl``: ``{"job", "exit", "release"}`` per replay the
+  workspace ran.
+
+REPLAYS are asked only for the cases of a signature whose fix has entered the
+seat's release, once per (job, fix): never every saved case on every release.
+
+CLOSING BY CODE. A report closes (its file is deleted) only when its fix (the
+newest main commit carrying ``Miss-fixed: <slug>``) is running on every seat
+the misses came from, AND either a saved case replayed exit 0 on a release that
+contains the fix with none replaying 1 there, or a real job of the same lane
+and kind was delivered on such a release with nobody stepping in. Exit 2 (the
+replay needed a model call or an input it lacked) never counts as clean.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Optional
+
+from bin.lib import miss_fixes as mf
+from bin.lib import miss_signature as ms
+from bin.lib.miss_derive import Pass
+
+
+@dataclass
+class State:
+    seen: set[str] = field(default_factory=set)
+    asked: set[str] = field(default_factory=set)
+
+    @classmethod
+    def load(cls, path: Path) -> "State":
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return cls()
+        return cls(set(doc.get("seen") or []), set(doc.get("asked") or []))
+
+    def save(self, path: Path) -> None:
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"seen": sorted(self.seen), "asked": sorted(self.asked)}), encoding="utf-8")
+        tmp.replace(path)
+
+
+@dataclass
+class Seat:
+    """What one seat's rows showed this hour."""
+
+    misses: list[ms.Miss]
+    passes: list[Pass]
+    release: str = ms.UNKNOWN_RELEASE
+
+
+def miss_key(m: ms.Miss) -> str:
+    return f"{m.job or m.request or m.at}|{m.slug}"
+
+
+def _queue(queue: list[dict[str, Any]], op: str, seat: str, m: ms.Miss) -> None:
+    item = {"op": op, "seat": seat, "lane": m.lane, "job": m.job}
+    if op == "save":
+        item.update({"kind": m.kind, "event": m.event, "stage": m.stage, "code": m.code, "sub": m.sub,
+                     "release": m.release})  # fmt: skip
+    if m.job and item not in queue:
+        queue.append(item)
+
+
+class Run:
+    """One hour over every seat."""
+
+    def __init__(self, reg: ms.Registry, git: ms.Git, state: State, queue: list[dict[str, Any]]) -> None:
+        self.reg, self.git, self.state, self.queue = reg, git, state, queue
+        self.out: dict[str, int] = {}
+        self._fix: dict[str, Optional[str]] = {}
+
+    def fix(self, slug: str) -> Optional[str]:
+        if slug not in self._fix:
+            self._fix[slug] = self.git.fix_commit(slug)
+        return self._fix[slug]
+
+    def _bump(self, what: str) -> None:
+        self.out[what] = self.out.get(what, 0) + 1
+
+    def take(self, seat: str, m: ms.Miss, reports: dict[str, mf.Report]) -> None:
+        """One new miss onto its signature's report."""
+        rep = reports.get(m.slug)
+        if rep is None:
+            rep = reports[m.slug] = mf.Report.of(m)
+            self._bump("new")
+        else:
+            self._bump("added")
+        rep.count += 1
+        if seat not in rep.seats:
+            rep.seats.append(seat)
+        if m.job and m.job not in rep.jobs:
+            rep.jobs.append(m.job)
+        rep.release = m.release if mf.LINE["release"].match(m.release) else ms.UNKNOWN_RELEASE
+        fix = self.fix(m.slug)
+        if fix and ms.contains(self.git, fix, m.release) is True:
+            rep.status = "recurred"
+            rep.fixed_in = fix
+            self._bump("recurred")
+        if m.job:
+            _queue(self.queue, "save", seat, m)
+            rep.replay = f"ops-case-replay {m.lane} {m.job}" if self.reg.replay_for(m) else "none"
+
+    def settle(self, rep: mf.Report, fresh: bool) -> None:
+        """Status from the fix, for a report this run did not mark recurred."""
+        fix = self.fix(rep.slug) or ""
+        if rep.status == "recurred" and fix == rep.fixed_in:
+            return
+        if fix:
+            rep.status = "fix_pending"
+        elif rep.status != "new" or not fresh:
+            rep.status = "open"
+        rep.fixed_in = fix
+
+    def ask_replays(self, rep: mf.Report, seats: dict[str, Seat]) -> None:
+        """Replay the report's cases once its fix is in a seat's release."""
+        if not rep.fixed_in or rep.replay == "none":
+            return
+        lane = rep.sig["lane"]
+        for seat in rep.seats:
+            s = seats.get(seat)
+            if s is None or ms.contains(self.git, rep.fixed_in, s.release) is not True:
+                continue
+            for job in rep.jobs:
+                key = f"{job}@{rep.fixed_in}"
+                if key not in self.state.asked:
+                    self.state.asked.add(key)
+                    self.queue.append({"op": "replay", "seat": seat, "lane": lane, "job": job})
+
+    def closable(self, rep: mf.Report, seats: dict[str, Seat]) -> bool:
+        fix = rep.fixed_in
+        if not fix or rep.status == "recurred" or not rep.seats:
+            return False
+        for seat in rep.seats:
+            s = seats.get(seat)
+            if s is None or ms.contains(self.git, fix, s.release) is not True:
+                return False
+        on_fix = []
+        for got in rep.replayed.values():
+            code, _, rel = got.partition("@")
+            if ms.contains(self.git, fix, rel) is True:
+                on_fix.append(code)
+        replay_ok = "0" in on_fix and "1" not in on_fix
+        real_ok = any(
+            p.lane == rep.sig["lane"] and p.kind == rep.sig["kind"] and ms.contains(self.git, fix, p.release) is True
+            for seat in rep.seats
+            for p in seats[seat].passes
+        )
+        return replay_ok or real_ok
+
+
+def fold_results(reports: dict[str, mf.Report], results: list[dict[str, Any]]) -> None:
+    """Each replay the workspace ran, onto every report that carries its job."""
+    for r in results:
+        job, code, rel = str(r.get("job") or ""), r.get("exit"), str(r.get("release") or "unknown")
+        if not job or not isinstance(code, int) or not mf.LINE["release"].match(rel):
+            continue
+        for rep in reports.values():
+            if job in rep.jobs:
+                rep.replayed[job] = f"{code}@{rel}"
+
+
+def run_once(
+    seats: dict[str, Seat],
+    reg: ms.Registry,
+    git: ms.Git,
+    fixes: Path,
+    state: State,
+    queue: list[dict[str, Any]],
+    results: list[dict[str, Any]],
+    now: datetime,
+) -> dict[str, int]:
+    """One hour: take every new miss, settle each report against its fix, ask
+    replays, fold results, close what code can close, write the rest."""
+    reports, bad = mf.read_all(fixes)
+    before = set(reports)
+    run = Run(reg, git, state, queue)
+    for seat, s in seats.items():
+        for m in s.misses:
+            key = miss_key(m)
+            if key not in state.seen:
+                state.seen.add(key)
+                run.take(seat, m, reports)
+    fold_results(reports, results)
+    for slug, rep in reports.items():
+        run.settle(rep, fresh=slug not in before)
+        run.ask_replays(rep, seats)
+        rep.queued = [f"{q['op']}:{q['job']}(waiting-on-workspace)" for q in queue
+                      if q.get("job") in rep.jobs and q.get("op") in ("save", "replay")]  # fmt: skip
+    for slug, rep in list(reports.items()):
+        if run.closable(rep, seats):
+            mf.remove(fixes, rep)
+            del reports[slug]
+            run._bump("closed")
+        else:
+            mf.write(fixes, rep, now)
+    if bad:
+        run.out["badfile"] = len(bad)
+    return run.out
+
+
+__all__ = ["Run", "Seat", "State", "fold_results", "miss_key", "run_once"]

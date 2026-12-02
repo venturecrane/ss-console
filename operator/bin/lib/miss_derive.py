@@ -1,0 +1,209 @@
+"""Misses, and clean deliveries, from a seat's audit rows
+(``operator/bin/miss-collect.py``).
+
+THE REQUEST IS THE UNIT. A request that never became a job is a miss too: a
+refusal with SMD owing the work (``DELIVERY_PROOF_FAILED`` code ``smd_owed``),
+and any row that carries a request-level ending (a ``run`` block on a row with
+a ``request_ref`` and no ``job_id``: the request card's coded ending, when the
+seat writes one). Job rows add the rest: the SUBMITTED row gives the kind
+(``document_class``, ``.revise`` when it revises a filed one), each FAILED or
+HELD row a stop and its code (the reason's leading token, never its text), the
+last PROGRESS row before it the stage, and a REQUEST_ADDED ``compose_started``
+an added ask the job dropped. A run block on a row wins on stage, code, sub,
+release and who.
+
+HELPED is never inferred. A job SMD finished by hand is a miss only when our
+own hand-filing tool wrote it: a run block ``event: hand_delivery``, ``by:
+smd`` (``runners/jobs/jobs/drafting/deliver_by_smd.py``).
+
+One miss per (job or request, event, code, sub): a job held four times for the
+same reason is one miss.
+
+A CLEAN DELIVERY (:class:`Pass`) is a job delivered with no miss and no step
+by anyone but the runner; a close may rest on one (``miss_channel.closable``).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+from bin.lib import work_health as wh
+from bin.lib.miss_signature import UNKNOWN_RELEASE, Miss, Registry, clean
+
+_JOB_ROW = re.compile(r"\A([A-Z]+)_JOB_(SUBMITTED|RUNNING|HELD|FAILED|DELIVERED|PROGRESS|REQUEST_ADDED)\Z")
+_SET_PREFIX = re.compile(r"\Aset-\d+:")
+_STAGE = re.compile(r"[^a-z0-9_-]+")
+_REQ = re.compile(r"\A[\x21-\x7e]{1,200}\Z")
+_JOB_ID = re.compile(r"\A[0-9A-Za-z_-]{1,80}\Z")
+REFUSED_KINDS = frozenset({"drafting_refused", "drafting_addition"})
+DROPPED_ADDS = frozenset({"compose_started"})
+#: A run block event that is a request's coded ending, and the miss event it is.
+RUN_ENDINGS = {"stop": "stop", "hand_delivery": "helped"}
+
+
+def stage_token(value: Any) -> str:
+    """A stage as a signature keeps it: ``set-2:audit`` is ``audit``."""
+    if not isinstance(value, str):
+        return ""
+    text = _SET_PREFIX.sub("", value.strip().lower())
+    return clean("stage", _STAGE.sub("_", text).strip("_")[:48])
+
+
+def job_id_of(value: Any) -> str:
+    """A job id as an id, or ""."""
+    return value if isinstance(value, str) and _JOB_ID.match(value) else ""
+
+
+def ref(value: Any) -> str:
+    """A request reference (a message id) as an id, or ""."""
+    return value if isinstance(value, str) and _REQ.match(value) else ""
+
+
+@dataclass
+class Pass:
+    lane: str
+    kind: str
+    job: str
+    release: str
+
+
+@dataclass
+class _Job:
+    lane: str
+    job_id: str
+    kind: str = ""
+    request: str = ""
+    stage: str = ""
+    release: str = UNKNOWN_RELEASE
+    aided: bool = False
+    delivered: bool = False
+    misses: list[Miss] = field(default_factory=list)
+
+
+def _kind(lane: str, md: dict[str, Any]) -> str:
+    base = clean("kind", md.get("document_class")) or lane
+    return clean("kind", f"{base}.revise") if md.get("mode") == "revise" else base
+
+
+def _run(md: dict[str, Any]) -> dict[str, Any]:
+    run = md.get("run")
+    return run if isinstance(run, dict) else {}
+
+
+def _release(md: dict[str, Any]) -> Optional[str]:
+    for src in (_run(md), md):
+        rel = src.get("release")
+        if isinstance(rel, str) and rel and len(rel) <= 80:
+            return rel
+    return None
+
+
+def _code(run: dict[str, Any], reason: Any) -> str:
+    return clean("code", run.get("code")) or clean("code", wh.reason_token(str(reason or ""))) or "uncoded"
+
+
+def _add(misses: list[Miss], m: Miss) -> None:
+    if not any((x.event, x.code, x.sub) == (m.event, m.code, m.sub) for x in misses):
+        misses.append(m)
+
+
+class Deriver:
+    """One pass over one seat's rows."""
+
+    def __init__(self, registry: Registry) -> None:
+        self.reg = registry
+        self.jobs: dict[tuple[str, str], _Job] = {}
+        self.loose: list[Miss] = []
+        self.latest = UNKNOWN_RELEASE  # the newest release any row named
+
+    def _sub(self, code: str, run: dict[str, Any], md: dict[str, Any]) -> str:
+        return self.reg.sub(code, run.get("sub") if "sub" in run else md.get("sub_code"))
+
+    def _stop(self, job: _Job, ts: str, state: str, md: dict[str, Any]) -> None:
+        run = _run(md)
+        code = _code(run, md.get("reason"))
+        by = (
+            run.get("by")
+            if run.get("by") in ("smd", "firm", "code")
+            else ("smd" if code == "stopped_by_smd" else "code")
+        )
+        _add(job.misses, Miss(job.lane, job.kind or _kind(job.lane, md), "stop" if state == "FAILED" else "held",
+                              stage_token(run.get("stage")) or job.stage, code, self._sub(code, run, md),
+                              job.job_id, job.request, job.release, ts, str(by)))  # fmt: skip
+
+    def _job_row(self, ts: str, lane: str, what: str, md: dict[str, Any]) -> None:
+        job_id = job_id_of(md.get("job_id"))
+        if not job_id:
+            return
+        job = self.jobs.setdefault((lane, job_id), _Job(lane, job_id))
+        job.release = _release(md) or job.release
+        if job.release != UNKNOWN_RELEASE:
+            self.latest = job.release
+        run = _run(md)
+        if run and run.get("by") not in (None, "code"):
+            job.aided = True
+        if run.get("event") == "hand_delivery":
+            _add(job.misses, Miss(lane, job.kind or lane, "helped", stage_token(run.get("stage")) or job.stage,
+                                  _code(run, ""), self._sub(_code(run, ""), run, md), job_id, job.request,
+                                  job.release, ts, "smd"))  # fmt: skip
+        if what == "SUBMITTED":
+            job.kind = _kind(lane, md)
+            job.request = ref(md.get("request_ref"))
+        elif what == "PROGRESS":
+            job.stage = stage_token(md.get("stage")) or job.stage
+        elif what in ("FAILED", "HELD"):
+            self._stop(job, ts, what, md)
+        elif what == "DELIVERED":
+            job.delivered = True
+        elif what == "REQUEST_ADDED" and md.get("result") in DROPPED_ADDS:
+            _add(job.misses, Miss(lane, job.kind or lane, "added_dropped", job.stage, str(md["result"]), "",
+                                  job_id, job.request, job.release, ts, "code"))  # fmt: skip
+
+    def _request_row(self, ts: str, action: str, md: dict[str, Any]) -> None:
+        if action == "DELIVERY_PROOF_FAILED":
+            if md.get("code") != "smd_owed" or md.get("kind") not in REFUSED_KINDS:
+                return
+            code = clean("code", wh.reason_token(str(md.get("detail") or ""))) or "uncoded"
+            self.loose.append(Miss(clean("lane", md.get("lane")) or "drafting",
+                                   clean("kind", md.get("document_class")) or "drafting", "refused", "", code,
+                                   self._sub(code, {}, md), job_id_of(md.get("job_id")),
+                                   ref(md.get("request_ref")), UNKNOWN_RELEASE, ts, "code"))  # fmt: skip
+            return
+        run = _run(md)
+        event = RUN_ENDINGS.get(str(run.get("event")))
+        request = ref(md.get("request_ref"))
+        if event and request and not md.get("job_id"):
+            code = _code(run, "")
+            self.loose.append(Miss(clean("lane", md.get("lane")) or "drafting",
+                                   clean("kind", md.get("document_class")) or "drafting", event,
+                                   stage_token(run.get("stage")), code, self._sub(code, run, md), "", request,
+                                   _release(md) or UNKNOWN_RELEASE, ts, str(run.get("by") or "code")))  # fmt: skip
+
+    def feed(self, rows: list[dict]) -> "Deriver":
+        for ts_dt, row in wh.stamped(rows):
+            ts = ts_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+            md = wh.meta(row)
+            action = str(row.get("action_type") or "")
+            found = _JOB_ROW.match(action)
+            if found:
+                self._job_row(ts, found.group(1).lower(), found.group(2), md)
+            else:
+                self._request_row(ts, action, md)
+        return self
+
+    def misses(self) -> list[Miss]:
+        out = self.loose + [m for j in self.jobs.values() for m in j.misses]
+        return sorted(out, key=lambda m: m.at)
+
+    def passes(self) -> list[Pass]:
+        return [Pass(j.lane, j.kind or j.lane, j.job_id, j.release) for j in self.jobs.values()
+                if j.delivered and not j.misses and not j.aided]  # fmt: skip
+
+
+def misses_from_rows(rows: list[dict], registry: Registry) -> list[Miss]:
+    return Deriver(registry).feed(rows).misses()
+
+
+__all__ = ["Deriver", "Pass", "job_id_of", "misses_from_rows", "ref", "stage_token"]

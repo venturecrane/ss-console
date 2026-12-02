@@ -20,6 +20,7 @@
  * `--new` is the one bit the caller states; everything else is computed.
  * Exit 0 for every valid call, 2 when no paths were given.
  */
+import { spawnSync } from 'node:child_process'
 import { readFileSync, realpathSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -74,6 +75,52 @@ const CHECK_CHANGE = [
 const CHECK_REVIEW_LINE =
   'this changes a check; show what it caught before still fails (replay a past failure)'
 
+/**
+ * The job lanes, as operator/contracts/job-lanes.yaml names them (a test pins
+ * the two together). A change under a lane's runner, broker or template paths
+ * prints that lane's open miss causes from the miss collector
+ * (`.claude/bin/ops-fixes causes <lane>`, operator/bin/miss-collect.py), each
+ * with the replay that proves a fix, so a change to a lane starts from what
+ * that lane is actually missing. This is the one place that path map lives.
+ */
+export const LANES = [
+  'medchron',
+  'demand',
+  'drafting',
+  'litigation',
+  'casefile',
+  'negotiation',
+  'note',
+  'records',
+]
+const LANE_PATH_RE =
+  /^operator\/(?:runners\/jobs\/jobs\/([a-z]+)(?:\/|_lane\.py$)|workspace_broker\/([a-z]+)_[^/]+\.py$|templates\/([a-z]+)\/)/
+const OPS_FIXES = resolve(CHECKOUT, '.claude/bin/ops-fixes')
+
+/** The lanes a set of repo-relative paths changes. */
+export function lanesOf(paths) {
+  const hit = new Set()
+  for (const p of paths) {
+    const m = LANE_PATH_RE.exec(p)
+    if (m) hit.add(m[1] ?? m[2] ?? m[3])
+  }
+  return LANES.filter((l) => hit.has(l))
+}
+
+/**
+ * Each lane's open causes, read from smd-ops. A failed read is said, never
+ * printed as no causes.
+ * @returns {Record<string, string[] | null>} null when smd-ops could not be read
+ */
+function openCauses(lanes) {
+  const out = {}
+  for (const lane of lanes) {
+    const r = spawnSync(OPS_FIXES, ['causes', lane], { encoding: 'utf8', timeout: 30000 })
+    out[lane] = r.status === 0 ? r.stdout.split('\n').filter(Boolean) : null
+  }
+  return out
+}
+
 /** A path as the touch map reads it: relative to the repo root, no leading `./`. */
 function repoRelative(p) {
   const rel = isAbsolute(p) ? relative(CHECKOUT, p) : p
@@ -100,6 +147,7 @@ export function tierFor(rawPaths, { isNew = false } = {}) {
     classes: byClass,
     releaseTooling,
     checkChanges,
+    lanes: lanesOf(paths),
   }
 }
 
@@ -124,6 +172,7 @@ function main(argv) {
     return 2
   }
   const result = tierFor(paths, { isNew: flags.has('--new') })
+  result.causes = openCauses(result.lanes)
   if (flags.has('--json')) {
     process.stdout.write(JSON.stringify(result) + '\n')
     return 0
@@ -143,8 +192,24 @@ function main(argv) {
   if (Object.keys(result.classes).length === 0 && result.releaseTooling.length === 0) {
     out.push(`  no client surface in ${paths.length} path(s)`)
   }
+  out.push(...causeLines(result.causes))
   process.stdout.write(out.join('\n') + '\n')
   return 0
+}
+
+/** The open-causes lines, one block per lane; a failed read is said. */
+function causeLines(causes) {
+  const out = []
+  for (const [lane, list] of Object.entries(causes)) {
+    if (list === null)
+      out.push(
+        `open causes (${lane}): could not read smd-ops (.claude/bin/ops-fixes causes ${lane})`
+      )
+    else if (list.length === 0)
+      out.push(`open causes (${lane}): none reported by the miss collector`)
+    else out.push(`open causes (${lane}):`, ...list.map((c) => `  ${c}`))
+  }
+  return out
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

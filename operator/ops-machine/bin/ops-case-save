@@ -1,0 +1,72 @@
+#!/bin/bash
+# ops-case-save: keep a missed job as a case, in the client's ops workspace
+# (learning from misses, operator/bin/miss-collect.py).
+#
+#   ops-case-save save <lane> <job> kind=<k> event=<e> stage=<s> code=<c> sub=<s> release=<r>
+#                 [--job <dir>] [--final <file>] [--key <key.json>]
+#   ops-case-save drop <lane> <job>   a case whose fix report closed
+#
+# A case is ~/cases/<lane>/<job>/: miss.json (the signature and release:
+# codes only), and, when given, job/ (a copy of the job dir with its recorded
+# model answers), final.* (the hand-filed final, the answer key) and key.json
+# (a replay key). Every case is kept until `drop`: the workspace already holds
+# this client's files, on its own encrypted volume, and nothing here leaves it.
+# smd-ops calls `save` with codes only when it has no copy to give; the case
+# then says job=no, and a replay of it exits 2 (never clean).
+#
+# Prints one line, codes only: SAVED / DROPPED. Exit: 0 done, 2 bad arguments.
+# Test seam: OPS_CASES (default ~/cases).
+set -uo pipefail
+CASES="${OPS_CASES:-$HOME/cases}"
+TOKEN='^[a-z][a-z0-9_.:+-]{0,79}$'
+LANE='^[a-z][a-z0-9_]{0,31}$'
+CASE='^[0-9A-Za-z][0-9A-Za-z_-]{0,79}$'
+
+die() { echo "ops-case-save: $*" >&2; exit 2; }
+
+save() {
+  local lane="$1" case_id="$2"; shift 2
+  [[ "$lane" =~ $LANE && "$case_id" =~ $CASE ]] || die "lane and job must be plain tokens"
+  local dir="$CASES/$lane/$case_id" job="" final="" key="" pairs=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --job) job="${2:-}"; shift 2 ;;
+      --final) final="${2:-}"; shift 2 ;;
+      --key) key="${2:-}"; shift 2 ;;
+      kind=*|event=*|stage=*|code=*|sub=*|release=*)
+        local v="${1#*=}"
+        [ -z "$v" ] || [[ "$v" =~ $TOKEN ]] || die "${1%%=*} is not a code token"
+        pairs+=("${1%%=*}" "$v"); shift ;;
+      *) die "unknown argument" ;;
+    esac
+  done
+  mkdir -p "$dir"
+  local args=(-n --arg lane "$lane" --arg job "$case_id" --arg at "$(date -u +%FT%TZ)")
+  # shellcheck disable=SC2016 # jq variables, not shell ones
+  local i=0 expr='{lane: $lane, job: $job, saved_at: $at}'
+  while [ $i -lt ${#pairs[@]} ]; do
+    args+=(--arg "${pairs[$i]}" "${pairs[$((i + 1))]}"); expr="$expr + {${pairs[$i]}: \$${pairs[$i]}}"
+    i=$((i + 2))
+  done
+  jq "${args[@]}" "$expr" > "$dir/.miss.json" && mv -f "$dir/.miss.json" "$dir/miss.json"
+  if [ -n "$job" ] && [ -d "$job" ] && [ ! -L "$job" ]; then rm -rf "$dir/job"; cp -a "$job" "$dir/job"; fi
+  if [ -n "$final" ] && [ -f "$final" ]; then cp -p "$final" "$dir/final.${final##*.}"; fi
+  if [ -n "$key" ] && [ -f "$key" ]; then cp -p "$key" "$dir/key.json"; fi
+  local has_job=no has_final=no
+  [ -d "$dir/job" ] && has_job=yes
+  compgen -G "$dir/final.*" >/dev/null && has_final=yes
+  echo "SAVED $lane $case_id job=$has_job final=$has_final"
+}
+
+drop() {
+  local lane="${1:-}" case_id="${2:-}"
+  [[ "$lane" =~ $LANE && "$case_id" =~ $CASE ]] || die "lane and job must be plain tokens"
+  rm -rf "${CASES:?}/$lane/$case_id"
+  echo "DROPPED $lane $case_id"
+}
+
+case "${1:-}" in
+  save) shift; [ $# -ge 2 ] || die "usage: save <lane> <job> key=value..."; save "$@" ;;
+  drop) shift; drop "$@" ;;
+  *) die "usage: ops-case-save save|drop" ;;
+esac
