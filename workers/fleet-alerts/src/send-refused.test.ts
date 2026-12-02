@@ -69,7 +69,7 @@ const UNSENT_JSON = JSON.stringify([
 
 function row(overrides: Partial<FleetStatusRow> = {}): FleetStatusRow {
   return {
-    customer_slug: 'pilot-smokeball',
+    customer_slug: 'demo-seat',
     last_heartbeat_ts: '2026-08-22T11:59:30.000Z',
     sticky_stop_level: 'OK',
     sticky_stop_reason: null,
@@ -187,7 +187,7 @@ describe('sendRefusedSubject', () => {
       row({ send_refusals_last_ts: '2026-08-19T14:01:20.000Z', send_refusals_json: REFUSED_JSON }),
       null
     )
-    expect(sendRefusedSubject(page!)).toBe('pilot-smokeball: a scheduled message did not go out')
+    expect(sendRefusedSubject(page!)).toBe('demo-seat: a scheduled message did not go out')
   })
 
   it('caps the reason at 60 characters so the subject stays readable', () => {
@@ -201,7 +201,7 @@ describe('sendRefusedSubject', () => {
       }),
       null
     )
-    expect(sendRefusedSubject(page!)).toBe('pilot-smokeball: a scheduled message did not go out')
+    expect(sendRefusedSubject(page!)).toBe('demo-seat: a scheduled message did not go out')
   })
 })
 
@@ -333,16 +333,14 @@ describe('runOnce send-refusal paging', () => {
     const first = await runOnce(env, NOW)
     expect(first.send_refusals).toHaveLength(1)
     expect(first.send_refusals[0]?.emailed).toBe(true)
-    expect(state.alertRows.get(`pilot-smokeball:${SEND_REFUSED_CONDITION}`)).toEqual({
+    expect(state.alertRows.get(`demo-seat:${SEND_REFUSED_CONDITION}`)).toEqual({
       status: 'resolved',
       last_seen_marker: '2026-08-19T14:01:20.000Z',
     })
 
     const second = await runOnce(env, NOW)
     expect(second.send_refusals).toEqual([])
-    expect(sentSubjects(mock)).toEqual([
-      '[SMD Ops] pilot-smokeball: a scheduled message did not go out',
-    ])
+    expect(sentSubjects(mock)).toEqual(['[SMD Ops] demo-seat: a scheduled message did not go out'])
   })
 
   it('pages again when the next day brings a newer event', async () => {
@@ -381,7 +379,7 @@ describe('runOnce send-refusal paging', () => {
     await runOnce(env, NOW)
     expect(sentSubjects(mock).filter((s) => s.includes('RECOVERED'))).toEqual([])
     expect(state.writes.filter((w) => w.includes(SEND_REFUSED_CONDITION))).toEqual([
-      `marker:pilot-smokeball:${SEND_REFUSED_CONDITION}:2026-08-19T14:01:20.000Z`,
+      `marker:demo-seat:${SEND_REFUSED_CONDITION}:2026-08-19T14:01:20.000Z`,
     ])
   })
 
@@ -400,7 +398,7 @@ describe('runOnce send-refusal paging', () => {
     const env = makeEnv(state)
     const first = await runOnce(env, NOW)
     expect(first.send_refusals[0]?.emailed).toBe(false)
-    expect(state.alertRows.has(`pilot-smokeball:${SEND_REFUSED_CONDITION}`)).toBe(false)
+    expect(state.alertRows.has(`demo-seat:${SEND_REFUSED_CONDITION}`)).toBe(false)
 
     vi.unstubAllGlobals()
     const retry = stubResend()

@@ -150,6 +150,10 @@ from bin.lib import seam_pull, seat_dirs, seat_inbox, send_verify, transient_htt
 #: keeps only ``_AUDIT_TOKEN_KEY`` (from msgraph_channel) for its own exact pass.
 from bin.lib.send_attribution import _usable_ids
 
+#: The --json row for one inbox, factored into lib/send_inbox_json.py (module-size
+#: ratchet). Re-exported here so tests and callers read it unchanged.
+from bin.lib.send_inbox_json import report_dict
+
 #: ss#2499 -- the msgraph half, factored verbatim into lib/msgraph_channel.py
 #: (module-size ratchet). Re-exported here so tests and callers read unchanged.
 from bin.lib.msgraph_channel import (
@@ -249,6 +253,10 @@ class InboxReport:
     baselined: int = 0  # unaccounted, but already reported (ss#2386)
     held: str | None = None  # set when we could not evaluate
     non_seat_reason: str | None = None  # authored as seat-less on purpose
+    #: The owning seat is stopped on purpose (seat.yaml ``paused:``): nothing is
+    #: read for it (a seam read fails on a stopped Machine, or wakes it). Named
+    #: in the report, never a hold and never a finding.
+    paused: str | None = None
     #: Fourth phase (lib/send_verify.py): body-hash verdicts + cross-run
     #: invariant findings/proposals for THIS inbox's accounted sends. Hashes
     #: only, by construction -- the dataclasses carry no body field. Proposals
@@ -260,7 +268,7 @@ class InboxReport:
 
     @property
     def is_finding(self) -> bool:
-        if self.held is not None:
+        if self.held is not None or self.paused is not None:
             return False
         if self.unaccounted:
             return True
@@ -666,9 +674,13 @@ def reconcile_inbox(
     client_factory=seam_pull.seam_client_from_env,
     baseline: set[str] | None = None,
     verifier: "send_verify.SendVerifier | None" = None,
+    paused: dict[str, str] | None = None,
 ) -> InboxReport:
     slug = slug_for_inbox(inbox, slugs)
     report = InboxReport(inbox=inbox, slug=slug)
+    if slug is not None and slug in (paused or {}):
+        report.paused = (paused or {})[slug]
+        return report
     if slug is None:
         # Label it before any early return, so a quiet rig still reads as a rig
         # rather than as an unowned mailbox.
@@ -746,6 +758,9 @@ def render(reports: list[InboxReport]) -> str:
         if report.non_seat_reason:
             lines.append(f"n/a   {report.inbox} sent={report.sent_total} — not a seat: {report.non_seat_reason}")
             continue
+        if report.paused:
+            lines.append(f"SKIP  {report.inbox} [{report.slug}] ({report.channel}): paused: {report.paused}")
+            continue
         owner = report.slug or "UNOWNED"
         lines.append(
             f"{'FIND' if report.is_finding else 'ok  '}  {report.inbox} [{owner}] "
@@ -817,6 +832,9 @@ def main(argv: list[str] | None = None) -> int:
         since = _parse_ts(args.since if "T" in args.since else args.since + "T00:00:00Z")
 
     slugs = seat_dirs.seat_slugs(_customers_dir())
+    # Kept in ``slugs`` so a paused seat's inbox still maps to its seat (never
+    # UNOWNED); each half skips it by name instead of reading it.
+    paused = seat_dirs.paused_slugs(_customers_dir())
 
     baseline_path = args.baseline or DEFAULT_BASELINE_PATH  # also holds verify_dispositioned (ss#3030)
     baseline = set() if args.no_baseline else load_baseline(baseline_path)
@@ -836,9 +854,9 @@ def main(argv: list[str] | None = None) -> int:
     # the PAYING seat, so the miss is recorded as a hold for its own channel and
     # every other mailbox is still scanned.
     if args.channel in ("all", "agentmail"):
-        reports.extend(_reconcile_agentmail(args, slugs, since, baseline, verifier))
+        reports.extend(_reconcile_agentmail(args, slugs, since, baseline, verifier, paused))
     if args.channel in ("all", "msgraph"):
-        reports.extend(_reconcile_msgraph(args, since, baseline, verifier))
+        reports.extend(_reconcile_msgraph(args, since, baseline, verifier, paused))
 
     if args.json:
         print(json.dumps([report_dict(r) for r in reports], indent=2))
@@ -848,42 +866,7 @@ def main(argv: list[str] | None = None) -> int:
     return exit_code(reports)
 
 
-def report_dict(r: InboxReport) -> dict:
-    """--json shape for one inbox. Field-by-field on purpose: what is listed
-    here is ALL that can leave the process, and the phase-4 halves come from
-    send_verify.as_dicts, whose own emission is hash-only by construction."""
-    bv, inv, prop = send_verify.as_dicts(r.body_verdicts, r.invariant_findings, r.invariant_proposals)
-    return {
-        "inbox": r.inbox,
-        "slug": r.slug,
-        "channel": r.channel,
-        "sent_total": r.sent_total,
-        "matched_exact": r.matched_exact,
-        "matched_tool_path": r.matched_tool_path,
-        "matched_broker": r.matched_broker,
-        "baselined": r.baselined,
-        "held": r.held,
-        "unaccounted": [
-            {
-                "message_id": m.get("message_id"),
-                "timestamp": m.get("timestamp"),
-                "to": m.get("to"),
-                "subject": m.get("subject"),
-            }
-            for m in r.unaccounted
-        ],
-        "body_verdicts": bv,
-        "invariant_findings": inv,
-        "invariant_proposals": prop,
-        # Two counted metrics (claims review 2026-09-04, B3): before the overlay
-        # pin that writes the skill_name column, attributed_by_hash > 0; after
-        # it, attributed_by_skill > 0 and attributed_by_hash == 0. A column
-        # regression is a number moving here, not a detail string going quiet.
-        **send_verify.attribution_counts(r.body_verdicts),
-    }
-
-
-def _reconcile_agentmail(args, slugs, since, baseline: set[str], verifier=None) -> list[InboxReport]:
+def _reconcile_agentmail(args, slugs, since, baseline: set[str], verifier=None, paused=None) -> list[InboxReport]:
     """The AgentMail half, unchanged in behaviour and now able to hold alone."""
     api_key = os.environ.get("AGENTMAIL_API_KEY")
     if not api_key:
@@ -898,10 +881,12 @@ def _reconcile_agentmail(args, slugs, since, baseline: set[str], verifier=None) 
         inboxes = args.inbox or list_inboxes(api_key)
     except ReconcileError as exc:
         return [InboxReport(inbox="agentmail", slug=None, held=str(exc))]
-    return [reconcile_inbox(i, slugs, api_key, since, baseline=baseline, verifier=verifier) for i in inboxes]
+    return [
+        reconcile_inbox(i, slugs, api_key, since, baseline=baseline, verifier=verifier, paused=paused) for i in inboxes
+    ]
 
 
-def _reconcile_msgraph(args, since, baseline: set[str], verifier=None) -> list[InboxReport]:
+def _reconcile_msgraph(args, since, baseline: set[str], verifier=None, paused=None) -> list[InboxReport]:
     """The msgraph half: every seat whose authored mail adapter is msgraph.
 
     ``--inbox`` narrows this the same way it narrows the AgentMail half, matching
@@ -927,7 +912,13 @@ def _reconcile_msgraph(args, since, baseline: set[str], verifier=None) -> list[I
                 held="no seat authors adapter msgraph; the channel was not evaluated",
             )
         ]
-    return [reconcile_mailbox(seat, since, baseline=baseline, verifier=verifier) for seat in seats]
+    paused = paused or {}
+    return [
+        InboxReport(inbox=seat.mailbox or seat.slug, slug=seat.slug, channel="msgraph", paused=paused[seat.slug])
+        if seat.slug in paused
+        else reconcile_mailbox(seat, since, baseline=baseline, verifier=verifier)
+        for seat in seats
+    ]
 
 
 def _customers_dir() -> str:

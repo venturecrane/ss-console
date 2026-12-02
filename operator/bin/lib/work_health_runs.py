@@ -225,12 +225,27 @@ def report(per_seat: dict[str, dict[str, Any]], days: int) -> str:
     return "\n".join(out)
 
 
+def footer(seen: dict[str, list[dict]], hours: int, now: datetime) -> str:
+    """The work-health digest's one line about chronology runs, when any seat
+    ran one: the runs submitted after the read's start plus the same-matter
+    look-back, so every graded run has its whole history in the rows read.
+    Moved from operator/bin/work-health.py (module-size ratchet)."""
+    since = now - timedelta(hours=hours) + SAME_MATTER_WINDOW
+    per_seat = {slug: summarize(rows, since=since) for slug, rows in seen.items()}
+    total = combine({s: c for s, c in per_seat.items() if c["runs"]})
+    if not total.get("runs"):
+        return ""
+    days = (now - since).total_seconds() / 86400
+    return "\n\n" + line(f"Chronology runs submitted in the last {days:g} day(s)", total) + "\n"
+
+
 __all__ = [
     "DEFAULT_DAYS",
     "SAME_MATTER_WINDOW",
     "Run",
     "aided_reasons",
     "combine",
+    "footer",
     "grade",
     "line",
     "report",

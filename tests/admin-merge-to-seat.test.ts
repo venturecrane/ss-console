@@ -199,12 +199,13 @@ describe('clientSeats', () => {
     purpose,
     twinOf: null,
     provisioned,
+    paused: null,
   })
 
   it('is every provisioned seat whose purpose is client, whatever its ring', () => {
     expect(
       clientSeats({
-        twin: { purpose: 'release-twin', twinOf: 'b', provisioned: true },
+        twin: { purpose: 'release-twin', twinOf: 'b', provisioned: true, paused: null },
         b: entry('client'),
         c: entry('client'),
         demo: entry('demo'),

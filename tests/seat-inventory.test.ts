@@ -229,6 +229,65 @@ describe('a seat is authored, not guessed', () => {
     })
   })
 
+  it('a paused seat carries its one-line reason; Python reads the same pauses', () => {
+    // seat.yaml `paused:` turns the monitors off for a seat stopped on purpose.
+    // The Python monitors read it as text (seat_dirs.paused_slugs), so the two
+    // readers must agree on every authored form, and on a seat that is NOT
+    // paused (the falsifier: a running seat stays read).
+    const r = fresh()
+    seatDir(
+      r,
+      'single',
+      SEAT_YAML('hermes-single', 1, '2026-01-01', "paused: 'Stopped; it''s off.'\n")
+    )
+    seatDir(
+      r,
+      'double',
+      SEAT_YAML('hermes-double', 1, '2026-01-01', 'paused: "Stopped to cut cost."\n')
+    )
+    seatDir(
+      r,
+      'bare',
+      SEAT_YAML('hermes-bare', 1, '2026-01-01', 'paused: Stopped by hand  # why\n')
+    )
+    seatDir(r, 'running', SEAT_YAML('hermes-running', 1, '2026-01-01'))
+    const ts = Object.fromEntries(
+      loadSeatInventory(r)
+        .filter((s) => s.paused)
+        .map((s) => [s.slug, s.paused])
+    )
+    expect(ts).toEqual({
+      single: "Stopped; it's off.",
+      double: 'Stopped to cut cost.',
+      bare: 'Stopped by hand',
+    })
+    const py = execFileSync(
+      'python3',
+      [
+        '-I',
+        '-c',
+        'import sys, json; sys.path.insert(0, "operator"); ' +
+          'from bin.lib.seat_dirs import paused_slugs; ' +
+          `print(json.dumps(paused_slugs(${JSON.stringify(r)})))`,
+      ],
+      { encoding: 'utf8' }
+    )
+    expect(JSON.parse(py)).toEqual(ts)
+  })
+
+  it('refuses a paused that is empty, more than one line, or on a seat with no Fly app', () => {
+    const r = fresh()
+    seatDir(r, 'acme', SEAT_YAML('hermes-acme', 1, '2026-01-01', "paused: ''\n"))
+    expect(() => loadSeatInventory(r)).toThrow(/paused, when authored, is one line/)
+    writeFileSync(
+      join(r, 'acme', 'seat.yaml'),
+      SEAT_YAML('hermes-acme', 1, '2026-01-01', 'paused: |\n  line one\n  line two\n')
+    )
+    expect(() => loadSeatInventory(r)).toThrow(/paused, when authored, is one line/)
+    writeFileSync(join(r, 'acme', 'seat.yaml'), SEAT_YAML(null, 1, '2026-01-01', 'paused: off\n'))
+    expect(() => loadSeatInventory(r)).toThrow(/paused is only for a seat with a Fly app/)
+  })
+
   it('refuses two seats claiming one Fly app (cross-tenant, ADR 0036)', () => {
     const r = fresh()
     seatDir(r, 'acme', SEAT_YAML('hermes-shared', 1, '2026-01-01'))

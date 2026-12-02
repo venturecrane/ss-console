@@ -74,16 +74,19 @@ export function buildSeatRoster(customersRoot: string): SeatEntry[] {
   })
 }
 
-function purposeLabel(seat: { purpose: string; twinOf: string | null } | undefined): string {
+function purposeLabel(
+  seat: { purpose: string; twinOf: string | null; paused?: string | null } | undefined
+): string {
   if (!seat) return 'unset'
-  return seat.twinOf ? `${seat.purpose} of \`${seat.twinOf}\`` : seat.purpose
+  const label = seat.twinOf ? `${seat.purpose} of \`${seat.twinOf}\`` : seat.purpose
+  return seat.paused ? `${label}, stopped on purpose` : label
 }
 
 export function renderSeatRoster(entries: SeatEntry[]): string {
   const lines = [
     BEGIN,
     '',
-    'Seats declared in the repository (`operator/customers/`). Whether each one is running right now is on the Operator fleet page in the admin console (`/admin/operator`), not here.',
+    'Seats declared in the repository (`operator/customers/`). Whether each one is running right now is on the Operator fleet page in the admin console (`/admin/operator`), not here. A seat marked "stopped on purpose" has a `paused:` line in its `seat.yaml` saying why: its Machine is off by choice, and every monitor skips it by name until the line is removed.',
     '',
   ]
   const kinds = [

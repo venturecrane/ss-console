@@ -18,3 +18,6 @@ ring: 2
 authored: '2026-11-13'
 # The client this seat's obligations roll up to (scripts/lib/seat-clients.mjs).
 client: smd-services
+# Stopped on purpose: every monitor skips this seat by name and reads nothing
+# from it (operator/bin/lib/seat_dirs.py paused_slugs). One line.
+paused: 'Stopped 2026-12-02 by the Captain to cut Fly cost; not supporting revenue. Remove this key and run fleet unhold to bring it back.'

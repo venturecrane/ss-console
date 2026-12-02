@@ -598,6 +598,19 @@ def _boom(exc):
     return lambda _slug: _Client()
 
 
+def test_a_paused_seat_is_left_out_by_name(tmp_path, monkeypatch, capsys):
+    """A seat stopped on purpose (seat.yaml `paused:`) is not enumerated, so its
+    ledger is never read (a read fails on a stopped Machine, or wakes it), and
+    the skip is named on stderr. FALSIFIER: the running seat is still listed."""
+    for slug in ("running", "stopped"):
+        (tmp_path / slug).mkdir()
+        (tmp_path / slug / "customer.yaml").write_text(f"slug: {slug}\n", encoding="utf-8")
+    (tmp_path / "stopped" / "seat.yaml").write_text("paused: Stopped to cut cost.  # why\n", encoding="utf-8")
+    monkeypatch.setattr(rec, "customers_dir", lambda: tmp_path)
+    assert rec.seat_slugs() == ["running"]
+    assert "reconcile-outcomes: SKIP stopped: paused: Stopped to cut cost." in capsys.readouterr().err
+
+
 def test_a_hostname_that_does_not_resolve_is_absent_not_held():
     import socket
     import urllib.error

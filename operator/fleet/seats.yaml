@@ -5,7 +5,8 @@
 # What every seat is for (ADR 0107), for the Python tooling: the boot harness
 # (its fixture source), reprovision-staging.sh (which seat it may provision
 # and whose secrets it isolates), and work-health (per-purpose overrides). Read
-# through operator/bin/lib/seat_purpose.py.
+# through operator/bin/lib/seat_purpose.py. `paused` names a seat stopped on
+# purpose; the monitors read it through operator/bin/lib/seat_dirs.py.
 seats:
   ap-staging:
     purpose: release-twin
@@ -20,15 +21,20 @@ seats:
   brokery:
     purpose: client
     provisioned: true
+    paused: 'Stopped 2026-12-02 by the Captain to cut Fly cost; not supporting revenue. Remove this key and run fleet unhold to bring it back.'
   captain-mark:
     purpose: client
     provisioned: true
+    paused: 'Stopped 2026-12-02 by the Captain to cut Fly cost; not supporting revenue. Remove this key and run fleet unhold to bring it back.'
   pilot-smokeball:
     purpose: demo
     provisioned: true
+    paused: 'Stopped 2026-12-02 by the Captain to cut Fly cost; not supporting revenue. Remove this key and run fleet unhold to bring it back.'
   smd-guide:
     purpose: internal
     provisioned: true
+    paused: 'Stopped 2026-12-02 by the Captain to cut Fly cost; not supporting revenue. Remove this key and run fleet unhold to bring it back.'
   smd-office:
     purpose: internal
     provisioned: true
+    paused: 'Stopped 2026-12-02 by the Captain to cut Fly cost; not supporting revenue. Remove this key and run fleet unhold to bring it back.'

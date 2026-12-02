@@ -533,6 +533,22 @@ def test_an_authored_seat_with_no_fleet_status_row_is_skipped_by_name():
     assert "never-provisioned: authored but never provisioned (no fleet_status row)." in line
 
 
+def test_a_paused_seat_is_not_probed_and_is_named():
+    """A seat stopped on purpose (seat.yaml `paused:`) keeps its fleet_status
+    row, but its ledger read would fail or wake it: a SKIP naming why, and the
+    run is not reddened. FALSIFIER: the running seat beside it is still probed."""
+    roster = watch.partition_seats(
+        ["live-seat", "stopped-seat"], ["live-seat", "stopped-seat"], {"stopped-seat": "Stopped to cut cost."}
+    )
+    assert roster.probed == ["live-seat"]
+    assert roster.skipped == [] and roster.orphaned == []
+    assert roster.paused == {"stopped-seat": "Stopped to cut cost."}
+    notices = watch.roster_notices(roster)
+    assert [(n.slug, n.state) for n in notices] == [("stopped-seat", watch.SKIP)]
+    assert "stopped-seat: paused: Stopped to cut cost." in "\n".join(watch.summary_lines(notices, "lock note"))
+    assert watch.resolve_exit([_outcome(watch.CLEAN), *notices], [], True) == watch.EXIT_CLEAN
+
+
 def test_a_skipped_seat_does_not_redden_the_run():
     """A seat that does not exist has no audit record to be wrong about."""
     skip = watch.SeatOutcome("never-provisioned", watch.SKIP, "headline", {})

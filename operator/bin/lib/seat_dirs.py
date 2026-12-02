@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Optional, Union
 
@@ -110,6 +111,73 @@ def unprovisioned_slugs(customers_dir: Union[str, Path]) -> set[str]:
         if _NULL_APP_RE.search(text):
             out.add(slug)
     return out
+
+
+# ``paused: <reason>`` on its own line. A YAML null or an empty value is not a
+# pause. scripts/lib/seat-inventory.ts holds the value to one line.
+_PAUSED_RE = re.compile(r"^paused:[ \t]*(?P<value>.*?)[ \t]*$", re.MULTILINE)
+_NULLS = {"", "null", "Null", "NULL", "~"}
+
+
+def _paused_reason(text: str) -> Optional[str]:
+    """The reason a seat.yaml text authors under ``paused:``, or None."""
+    match = _PAUSED_RE.search(text)
+    if not match:
+        return None
+    value = match.group("value")
+    if value.startswith(("'", '"')):
+        quote = value[0]
+        end = value.rfind(quote)
+        value = value[1:end] if end > 0 else value[1:]
+        if quote == "'":
+            value = value.replace("''", "'")
+    else:
+        value = value.split(" #", 1)[0].strip()
+        if value in _NULLS:
+            return None
+        if value[:1] in ("|", ">"):
+            return "paused (reason in seat.yaml)"
+    return value.strip() or None
+
+
+def paused_slugs(customers_dir: Union[str, Path]) -> dict[str, str]:
+    """Seats whose ``seat.yaml`` authors ``paused: <reason>``: slug -> reason.
+
+    A paused seat is stopped on purpose (its Machine is off and autostart is
+    off), so a monitor that reads its ledger over the seam either fails or
+    wakes it, and one that grades its heartbeat alarms on a silence somebody
+    chose. Every monitor skips it and NAMES it as paused in its output, never
+    silently. A seat.yaml that cannot be read counts as NOT paused: the seat
+    stays in, and whatever reads it fails loudly.
+    """
+    root = Path(customers_dir)
+    out: dict[str, str] = {}
+    for slug in seat_slugs(root):
+        try:
+            text = (root / slug / "seat.yaml").read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        reason = _paused_reason(text)
+        if reason:
+            out[slug] = reason
+    return out
+
+
+def without_paused(slugs: list[str], customers_dir: Union[str, Path], tool: str, stream=None) -> list[str]:
+    """``slugs`` less the paused seats, each skipped one named on ``stream``.
+
+    The line goes to stderr by default so a ``--json`` report stays parseable;
+    a scheduled run's log carries both streams.
+    """
+    paused = paused_slugs(customers_dir)
+    out = stream if stream is not None else sys.stderr
+    kept = []
+    for slug in slugs:
+        if slug in paused:
+            print(f"{tool}: SKIP {slug}: paused: {paused[slug]}", file=out)
+        else:
+            kept.append(slug)
+    return kept
 
 
 if __name__ == "__main__":  # parity probe for tests/seat-inventory.test.ts

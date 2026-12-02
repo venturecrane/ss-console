@@ -380,8 +380,14 @@ def main(argv: Optional[list[str]] = None) -> int:
             )
             return EXIT_HOLD
 
+    paused = seat_dirs.paused_slugs(customers_dir())
     reports: list[SeatWakeReport] = []
     for slug in slugs:
+        if slug in paused:
+            # Stopped on purpose (seat.yaml `paused:`): owes no wakes while off,
+            # and its ledger read would fail or wake it. Named, never read.
+            reports.append(SeatWakeReport(slug=slug, skipped=f"paused: {paused[slug]}"))
+            continue
         if provisioned is not None and slug not in provisioned:
             report = SeatWakeReport(slug=slug)
             config = load_customer_yaml(slug)

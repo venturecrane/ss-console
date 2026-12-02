@@ -373,6 +373,30 @@ def test_authored_unprovisioned_seat_skips_and_provisioned_evaluates(tmp_path, m
     assert code == wakes.EXIT_CLEAN
 
 
+def test_a_paused_seat_is_skipped_by_name_and_never_read(tmp_path, monkeypatch, capsys):
+    """A seat stopped on purpose (seat.yaml `paused:`) owes no wakes and its
+    ledger read would fail or wake it: SKIP with the reason, no reconcile.
+    FALSIFIER: the running seat beside it, in the same fleet_status, IS read."""
+    monkeypatch.setattr(wakes, "customers_dir", lambda: tmp_path)
+    _write_seat(tmp_path, "stopped", _CRON_SEAT)
+    (tmp_path / "stopped" / "seat.yaml").write_text("paused: 'Stopped to cut cost.'\n", encoding="utf-8")
+    _write_seat(tmp_path, "pilot", _CRON_SEAT)
+    monkeypatch.setenv("OPERATOR_RUNTIME_READ_SECRET", "x")
+    monkeypatch.setattr(wakes.console_d1, "ConsoleD1", lambda **kwargs: _FakeD1(boot_rows={"stopped": {}, "pilot": {}}))
+    read: list[str] = []
+
+    def reconcile(slug, **kwargs):
+        read.append(slug)
+        return wakes.SeatWakeReport(slug=slug)
+
+    monkeypatch.setattr(wakes, "reconcile_seat", reconcile)
+    code = wakes.main(["--days", "1", "--now", "2026-08-26T00:00:00Z"])
+    out = capsys.readouterr().out
+    assert read == ["pilot"]
+    assert "SKIP  stopped: paused: Stopped to cut cost." in out
+    assert code == wakes.EXIT_CLEAN
+
+
 def test_d1_unreachable_is_the_loud_hold(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(wakes, "customers_dir", lambda: tmp_path)
     _write_seat(tmp_path, "pilot", _CRON_SEAT)

@@ -256,9 +256,14 @@ class SeatRoster:
     probed: list[str]
     skipped: list[str]
     orphaned: list[str]
+    #: Seats stopped on purpose (seat.yaml ``paused:``): slug -> reason. Not
+    #: probed (the seam read fails on a stopped Machine, or wakes it), and named.
+    paused: dict[str, str] = field(default_factory=dict)
 
 
-def partition_seats(authored: Sequence[str], provisioned: Sequence[str]) -> SeatRoster:
+def partition_seats(
+    authored: Sequence[str], provisioned: Sequence[str], paused: Optional[dict[str, str]] = None
+) -> SeatRoster:
     """Intersect the authored dirs with the seats the console knows are running.
 
     ``operator/customers/*/customer.yaml`` answers "what has someone written a
@@ -274,13 +279,18 @@ def partition_seats(authored: Sequence[str], provisioned: Sequence[str]) -> Seat
     SKIP with its name in the summary, and a seat in fleet_status with no
     authored config is a HOLD, because that drift means this control cannot see
     a live seat's ledger at all.
+
+    A seat authored ``paused:`` in its seat.yaml is stopped on purpose: it is
+    neither probed nor counted as a drift, and is a SKIP naming why.
     """
     live = {s for s in provisioned if s}
     authored_set = {s for s in authored if s}
+    stopped = {s: r for s, r in (paused or {}).items() if s in authored_set}
     return SeatRoster(
-        probed=sorted(authored_set & live),
-        skipped=sorted(authored_set - live),
+        probed=sorted((authored_set & live) - set(stopped)),
+        skipped=sorted(authored_set - live - set(stopped)),
         orphaned=sorted(live - authored_set),
+        paused=dict(sorted(stopped.items())),
     )
 
 
@@ -447,6 +457,10 @@ def roster_notices(roster: SeatRoster) -> list[SeatOutcome]:
         for slug in roster.skipped
     ]
     notices += [
+        SeatOutcome(slug, SKIP, f"{slug}: paused: {reason}", {"slug": slug, "paused": reason})
+        for slug, reason in roster.paused.items()
+    ]
+    notices += [
         SeatOutcome(
             slug,
             HOLD,
@@ -591,7 +605,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         except Exception as exc:  # noqa: BLE001 - an unreadable roster is a HOLD: the watch must say it measured nothing rather than crash
             print(f"HOLD: the seat roster could not be read from D1 ({exc}).")
             return EXIT_HOLD
-        roster = partition_seats(authored, provisioned)
+        roster = partition_seats(authored, provisioned, seat_dirs.paused_slugs(_REPO / "operator" / "customers"))
 
     if not roster.probed and not roster.orphaned:
         print("HOLD: no provisioned seat matched an authored config; this run measured nothing.")

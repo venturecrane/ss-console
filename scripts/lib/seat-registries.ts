@@ -183,7 +183,8 @@ ${PURPOSE_HEADER(' *')}
  *
  * Data only: what every seat is for (ADR 0107). Read through this module, never
  * by slug: a client seat is \`purpose === 'client'\`, a release twin names its
- * client in \`twinOf\`, and \`provisioned\` is false for a seat with no Fly app.
+ * client in \`twinOf\`, \`provisioned\` is false for a seat with no Fly app, and
+ * \`paused\` says why a seat is deliberately stopped (null while it runs).
  */
 
 export type SeatPurpose = 'client' | 'release-twin' | 'demo' | 'internal'
@@ -192,6 +193,8 @@ export interface SeatPurposeEntry {
   purpose: SeatPurpose
   twinOf: string | null
   provisioned: boolean
+  /** Why the seat is deliberately stopped; monitors skip it by name. Null while it runs. */
+  paused: string | null
 }
 
 /** Seat slug -> what it is for. */
@@ -199,7 +202,7 @@ export const SEAT_PURPOSES: Readonly<Record<string, SeatPurposeEntry>> = Object.
 ${purposeRows(seats)
   .map(
     ([slug, s]) =>
-      `  ${key(slug)}: { purpose: '${s.purpose}', twinOf: ${s.twinOf ? `'${s.twinOf}'` : 'null'}, provisioned: ${s.flyApp !== null} },`
+      `  ${key(slug)}: { purpose: '${s.purpose}', twinOf: ${s.twinOf ? `'${s.twinOf}'` : 'null'}, provisioned: ${s.flyApp !== null}, paused: ${JSON.stringify(s.paused ?? null)} },`
   )
   .join('\n')}
 })
@@ -228,13 +231,15 @@ export function renderSeatsYaml(seats: Seat[]): string {
     '# What every seat is for (ADR 0107), for the Python tooling: the boot harness',
     '# (its fixture source), reprovision-staging.sh (which seat it may provision',
     '# and whose secrets it isolates), and work-health (per-purpose overrides). Read',
-    '# through operator/bin/lib/seat_purpose.py.',
+    '# through operator/bin/lib/seat_purpose.py. `paused` names a seat stopped on',
+    '# purpose; the monitors read it through operator/bin/lib/seat_dirs.py.',
     'seats:',
   ]
   for (const [slug, s] of purposeRows(seats)) {
     lines.push(`  ${slug}:`, `    purpose: ${s.purpose}`)
     if (s.twinOf) lines.push(`    twin_of: ${s.twinOf}`)
     lines.push(`    provisioned: ${s.flyApp !== null}`)
+    if (s.paused) lines.push(`    paused: ${JSON.stringify(s.paused)}`)
   }
   return lines.join('\n') + '\n'
 }
