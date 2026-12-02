@@ -140,6 +140,8 @@ const EXPECTED_VERBS = [
   'establish_status',
   'establish_submit',
   'execute',
+  // SMD's record that a stopped drafting job gets no hand filing, and why. Root only.
+  'hand_filing_none_append',
   'health',
   // ss-console#3423 increment 3: the help review's job outcomes, read-only and
   // counts-shaped (lane, state, hold class, request ref). Agent uid and root.

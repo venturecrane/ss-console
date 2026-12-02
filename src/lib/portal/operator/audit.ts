@@ -243,6 +243,9 @@ export const AUDIT_ACTION_TYPES = [
   // (delivery_proof.py).
   'DELIVERY_PROOF_FAILED',
   'DELIVERY_PROVEN',
+  // SMD's record that a stopped drafting job gets no hand filing, and why.
+  // Written by the workspace broker (audit_verbs.py hand_filing_none_append).
+  'HAND_FILING_NONE',
   // Case-manager casework: a person's answer to a numbered line about the
   // task list, and a task the Operator closed on the record's evidence.
   // Written by the workspace broker (casework_verbs.py).
