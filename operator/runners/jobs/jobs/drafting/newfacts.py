@@ -19,9 +19,12 @@ What counts as each kind, read with the parsers the lane already trusts:
   label number ("No. 7") is structure, never a fact;
 * a **name**: a capitalized word that does not start a sentence or a line,
   known when the word appears anywhere known, in any case: a name recombined
-  from known words is not caught here, an invented one is;
+  from known words is not caught here, an invented one is; a letter run
+  touching a digit is not a name but part of an **identifier**, a run of
+  letters and digits known only when a source prints that same run;
 * a **quoted string**: known when it appears in the known text (case and
-  whitespace loosened; in the job's record, every four-word run of it). A quoted defined-term label (``sets._TERM``: "INCIDENT")
+  whitespace loosened; in the job's record, every four-word run of it); an
+  elided one ("A ... B") when each piece is. A quoted defined-term label (``sets._TERM``: "INCIDENT")
   is a label, not a quotation; its words are names like any other.
 
 Text inside a ``{{...}}`` marker states nothing: a repair that removes a fact
@@ -62,6 +65,17 @@ _NUMBER = re.compile(r"(?<![\w$])\d[\d,]*(?:\.\d+)?(?!\w)")
 _LABEL_NO = re.compile(r"(?i)\bnos?\.?\s*\d+(?:\s*(?:-|through|to|and|,)\s*\d+)*")
 _QUOTE = re.compile(r"\"([^\"\n]{2,}?)\"|“([^”\n]{2,}?)”")
 _WORD = re.compile(r"[A-Za-z][A-Za-z'’]*")
+#: A name's word stands alone: a letter run touching a digit is part of an
+#: identifier ("1RZ2"), checked whole (``_ID``), never as a name ("RZ"). Its
+#: own pattern: the finisher reads ``_WORD`` as it was.
+_NAME = re.compile(r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z'’]*(?![A-Za-z0-9])")
+#: An identifier: one run of letters AND digits ("7QX3T56RZ90", "AB3"),
+#: known only when the record prints the same run. An ordinal, a time or a
+#: decade ("21st", "10am", "1990s") is not one.
+_ID = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]+(?![A-Za-z0-9])")
+_NOT_ID = re.compile(r"(?i)\d+(?:st|nd|rd|th|d|am|pm|s)")
+#: An elision inside a quotation: each piece is checked on its own.
+_ELLIPSIS = re.compile(r"\s*(?:\.\s?\.\s?\.|…)\s*")
 #: One word of a line's lead-in: list and table markup, "3." / "3)", "(a)" / "a)".
 #: Each piece is read one way only: the earlier pattern let "| --- | --- |..."
 #: be split many ways, and a caption table row before a name took seconds per
@@ -190,11 +204,69 @@ def _quotes(t: str) -> list[tuple[str, str]]:
 def _names(nodates: str, t: str) -> list[tuple[str, str]]:
     """Capitalized words not starting a sentence or a line (a month's name is the date's)."""
     out = []
-    for m in _WORD.finditer(nodates):
+    for m in _NAME.finditer(nodates):
         w = m.group(0)
         if len(w) >= 2 and w[0].isupper() and not _initial(t, m.start()):
             out.append((_word(w), w))
+    for m in _ID.finditer(nodates):
+        w = m.group(0)
+        if not _NOT_ID.fullmatch(w):
+            out.append((w.lower(), w))
     return out
+
+
+#: The fewest words each piece of an elided quotation must carry.
+ELIDED_WORDS = 4
+
+
+def _in_order(hay: str, pieces: list[str]) -> bool:
+    at = 0
+    for p in pieces:
+        i = hay.find(p, at)
+        if i < 0:
+            return False
+        at = i + len(p.rstrip())  # a stream word's closing space opens the next piece
+    return True
+
+
+def _elided_in(base: object, pieces: list[str]) -> bool:
+    """Every piece, in order, inside ONE source: a small text or draft as
+    written, or one document's line of the job record's phrase stream."""
+    if isinstance(base, Both):
+        return _elided_in(base.a, pieces) or _elided_in(base.b, pieces)
+    if isinstance(base, Doc):
+        base.has_quote(pieces[0])  # builds its flattened text
+        return base._flat is not None and _in_order(base._flat, pieces)
+    if isinstance(base, Known):
+        if base.flat is not None:
+            return _in_order(base.flat, pieces)
+        words = [b" " + " ".join(_TOK.findall(p)).encode("ascii", "replace") + b" " for p in pieces]
+        s = base.stream()
+        i = s.find(words[0])
+        while i >= 0:
+            end = s.find(b"\n", i)
+            line = s[i : end if end >= 0 else len(s)]
+            if _in_order(line.decode("ascii", "replace"), [w.decode() for w in words]):
+                return True
+            i = s.find(words[0], i + 1)
+        return False
+    return False  # any other base (the finisher's): an elided quote is never known there
+
+
+def _quote_known(q: str, base: Facts | Both) -> bool:
+    """``q`` (flattened) is known whole, or, elided ("A ... B"), each piece of
+    at least ``ELIDED_WORDS`` words is found in order in one source
+    (2026-12-01: an objection quoting the served request with an ellipsis was
+    refused though each piece was verbatim; 2026-12-02 review: pieces from
+    different places, or a word or two each, could stitch a statement nobody
+    made)."""
+    if base.has_quote(q):
+        return True
+    pieces = [p.strip(" ,.;:") for p in _ELLIPSIS.split(q)]
+    pieces = [p for p in pieces if _TOK.search(p)]
+    if len(pieces) < 2 or any(len(_TOK.findall(p)) < ELIDED_WORDS for p in pieces):
+        return False
+    return _elided_in(base, pieces)
 
 
 def read(text: str) -> Found:
@@ -565,7 +637,7 @@ def new_facts(text: str, base: Facts | Both) -> list[tuple[str, str]]:
     out += [("dollar figure", raw) for v, raw in f.money if not base.has_money(v)]
     out += [("number", raw) for n, raw in f.numbers if not base.has_number(n)]
     out += [("name", raw) for w, raw in f.names if not base.has_word(w)]
-    out += [("quoted string", raw) for q, raw in f.quotes if not base.has_quote(q)]
+    out += [("quoted string", raw) for q, raw in f.quotes if not _quote_known(q, base)]
     return list(dict.fromkeys(out))
 
 

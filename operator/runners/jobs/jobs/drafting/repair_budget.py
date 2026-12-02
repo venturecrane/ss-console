@@ -26,7 +26,17 @@ somebody had to notice. Now:
     (``notes.OPEN_ITEMS_HEADING``), and SMD gets one alert
     (``REPAIR_ALERT``) naming the job, the set and the finding kinds.
 
-  A kind this module does not know holds: the safer reading wins.
+  A kind this module does not know holds: the safer reading wins. Each kind's
+class is ``CLASSES`` (2026-12-02): a WRONG-content kind never leaves, a FORM
+kind is one the firm's own finished documents carry. A response's
+NOT_VERBATIM and MISSING_ITEM rows are settled by code where code can answer
+them exactly (``repair_code``) before this decision; one left here is a
+restatement code could not set back, or a response the drafter never wrote.
+
+What a hold names (2026-12-02): every finding kind left with the requests it
+sits on ("INVENTED at Nos. 4, 7"), in the job's reason, and the same list
+with the section headings in ``audit-refused.json`` in the job's data, on the
+seat. A request's words never go in either.
 
 The same ending applies to findings parked because a repair was refused for
 adding a fact (``repair_guard``): they are unresolved like any other.
@@ -49,11 +59,28 @@ _LOCK = threading.Lock()
 DEFAULT_ROUNDS = 8
 #: Without an authored ``repair_cap_usd``, repairs may spend this share of the job's cap.
 CAP_SHARE = 0.25
-HOLD_KINDS = frozenset({"DRIFTS", "INVENTED", "ARITHMETIC", "NOT_VERBATIM", "MISSING_ITEM", "MECHANICAL"})
-FILE_KINDS = frozenset({"COMPOUND", "UNDEFINED"})
+WRONG, FORM = "wrong content", "form"
+#: Every finding kind, by what it says about the document.
+CLASSES = {
+    "DRIFTS": WRONG,  # a premise, a definition or a figure that misstates the file
+    "INVENTED": WRONG,  # a fact no source holds
+    "ARITHMETIC": WRONG,  # a wrong figure
+    "NOT_VERBATIM": WRONG,  # a restatement that is not the served request
+    "MISSING_ITEM": WRONG,  # a served request with no response
+    "UNASKED": WRONG,  # a response to a number the served set does not ask (``asked``)
+    "MECHANICAL": WRONG,  # a quotation the record does not hold, or words after it changed
+    "COMPOUND": FORM,  # one request asking more than one thing
+    "UNDEFINED": FORM,  # a capitalized term the set does not define
+}
+HOLD_KINDS = frozenset(k for k, v in CLASSES.items() if v == WRONG)
+FILE_KINDS = frozenset(k for k, v in CLASSES.items() if v == FORM)
 SPEND = "repair-budget.json"
 OPEN = "repair-open.json"
 EXHAUSTED = "repair-exhausted.json"
+#: Why a set held: each finding left, by kind, request and section (on the seat only).
+REFUSED = "audit-refused.json"
+#: The most request numbers a reason names per kind (a reason is cut at 500 characters).
+REASON_ITEMS = 8
 #: ``proof.gate.CODES``: the page SMD gets when a set filed with unresolved items.
 REPAIR_ALERT = "repair_unconverged"
 #: What the attorney reads for each kind that can be filed unresolved.
@@ -93,6 +120,8 @@ class Plan:
     #: Any set's priced calls by its key (``finish.Finish.unit_spent``), for the
     #: open windows of the other sets drafting at once; None: ``spent`` for all.
     meter: Callable[[str], float] | None = None
+    #: A response unit's served set as the review checks it (``served.review_map``); None otherwise.
+    served: dict[str, Any] | None = None
 
     # ---- the dollars --------------------------------------------------------------------
     def _spend(self) -> dict[str, Any]:
@@ -146,22 +175,28 @@ class Plan:
         if not left:
             return version
         kinds = {kind_of(f) for f, _ in left}
+        found = [f for f, _ in left]
         if decide(kinds) == "hold":
-            self.hold(len(left), kinds, why, version)
+            self.hold(found, why, version)
         items = [self._item(f, ln, guard, draft_md) for f, ln in left]
         _write(self.unit_data / OPEN, items)
         with _LOCK:
             rec = _read(self.job_data / EXHAUSTED) or []
-            rec = [r for r in rec if r.get("set") != self.label] + [
-                {"job_id": self.job_id, "set": self.label, "kinds": sorted(kinds), "count": len(left), "why": why}
-            ]
+            row = {"job_id": self.job_id, "set": self.label, "kinds": sorted(kinds), "count": len(left), "why": why}
+            rec = [r for r in rec if r.get("set") != self.label] + [{**row, "where": where(found)}]
             _write(self.job_data / EXHAUSTED, rec)
         return version
 
-    def hold(self, n: int, kinds: set[str], why: str, version: int) -> NoReturn:
-        # Counts and kinds only, never a claim or a request's words: a reason reaches SMD's alerts.
+    def hold(self, found: list[FindingId], why: str, version: int) -> NoReturn:
+        """The set holds: what is left, by kind and request, recorded on the
+        seat (``REFUSED``) and named in the reason. Kinds and request numbers
+        only, never a claim or a request's words: a reason reaches SMD's alerts."""
+        with _LOCK:
+            rec = [r for r in (_read(self.job_data / REFUSED) or []) if r.get("set") != self.label]
+            row = {"set": self.label, "version": version, "why": why, "findings": [refused_row(f) for f in found]}
+            _write(self.job_data / REFUSED, [*rec, row])
         raise DraftingFailed(
-            f"audit_unrepaired: {n} audit finding(s) ({', '.join(sorted(kinds))}) in the {self.label} {why}; "
+            f"audit_unrepaired: {len(found)} audit finding(s) ({where(found)}) in the {self.label} {why}; "
             f"see audit-v{version}.md"
         )
 
@@ -180,6 +215,48 @@ class Plan:
         }
 
 
+def refused_row(f: FindingId) -> dict[str, Any]:
+    """One finding left, as ``REFUSED`` keeps it: its class, kind, request and section."""
+    kind = kind_of(f)
+    return {"class": CLASSES.get(kind, WRONG), "kind": kind, "item": f[1], "section": None if kind == f[0] else f[0]}
+
+
+def where(found: list[FindingId]) -> str:
+    """Each kind left with the requests it sits on, for a reason ("INVENTED at
+    Nos. 4, 7; MECHANICAL x1"). Kinds and numbers only."""
+    by: dict[str, list[int | None]] = {}
+    for f in found:
+        by.setdefault(kind_of(f), []).append(f[1])
+    return "; ".join(_kind_at(kind, by[kind]) for kind in sorted(by))
+
+
+def _kind_at(kind: str, at: list[int | None]) -> str:
+    if kind == "MECHANICAL":
+        return f"MECHANICAL x{len(at)}"
+    nums = sorted({n for n in at if n is not None})
+    loose = sum(1 for n in at if n is None)
+    part = []
+    if nums:
+        shown = ", ".join(str(n) for n in nums[:REASON_ITEMS]) + (" and more" if len(nums) > REASON_ITEMS else "")
+        part.append(("No. " if len(nums) == 1 else "Nos. ") + shown)
+    if loose:
+        part.append(f"{loose} outside a request")
+    return f"{kind} at {', '.join(part)}"
+
+
+def _served(run: Any, unit: Any) -> dict[str, Any] | None:
+    """The unit's served set as the review checks it, for a response job."""
+    review = getattr(run, "served_review", None)
+    if getattr(run, "cls", None) != "discovery_response" or not unit.key or not callable(review):
+        return None
+    try:
+        whole: Any = review()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    got = whole.get(unit.key) if isinstance(whole, dict) else None
+    return got if isinstance(got, dict) else None
+
+
 def plan(run: Any, unit: Any, default_rounds: int = DEFAULT_ROUNDS) -> Plan:
     """The firm's repair budget for one set of ``run`` (a ``DraftingRun``)."""
     b = run.firm.data["budget"]
@@ -196,6 +273,7 @@ def plan(run: Any, unit: Any, default_rounds: int = DEFAULT_ROUNDS) -> Plan:
         label=unit.label,
         job_id=str(run.job.job_id),
         meter=by_set,
+        served=_served(run, unit),
     )
 
 
@@ -221,6 +299,9 @@ def alert_exhausted(lane: Any, job_id: str) -> None:
 
 __all__ = [
     "CAP_SHARE",
+    "CLASSES",
+    "REFUSED",
+    "where",
     "DEFAULT_ROUNDS",
     "FILE_KINDS",
     "HOLD_KINDS",
