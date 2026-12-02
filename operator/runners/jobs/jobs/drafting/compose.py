@@ -271,6 +271,9 @@ class Drafter:
     #: (``jobs/firm_wording.py``), set by the lane after construction; ``""``
     #: sends the model exactly what it was sent before the rules were read.
     wording: str = ""
+    #: A response unit's served requests by number (``repair_items.served_requests``),
+    #: set by ``converge.served``; None for every other unit.
+    served_requests: dict[int, str] | None = None
 
     def __init__(
         self,
@@ -392,6 +395,8 @@ class Drafter:
         doc = audit_accept.unquote_firm_phrases(
             draft.partition("=== ATTORNEY NOTES ===")[0], audit_accept.firm_phrases(self.firm, self.data)
         )
+        # The served request a response restates is the other side's words (2026-12-02, ``audit_accept``).
+        doc = audit_accept.unquote_served(doc, self.served_requests)
         mech = d.mechanical_checks(corpus_text, doc)
         system = (
             self.firm.prompt(self.cls, "audit")
@@ -570,6 +575,13 @@ class Drafter:
         if not flagged:
             self._commit(out, draft)
             return draft
+        if self.cls in STRICT_CLASSES:
+            from . import repair_items  # one request at a time where every finding sits on one (it imports this module)
+
+            got = repair_items.repair(self, draft, flagged, digest_part, version)
+            if got is not None:
+                self._commit(out, got)
+                return got
         mech = re.search(r"## MECHANICAL:.*?(?=\n## |\Z)", audit, flags=re.S)
         parts = [
             f"## SECTION TO REPAIR: {h}\n\n{b}\n\n### AUDIT FINDINGS FOR THIS SECTION\n{a or '(none)'}"

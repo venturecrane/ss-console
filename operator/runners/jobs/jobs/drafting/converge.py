@@ -15,6 +15,15 @@ between them did not clear it. A finding that is new is repaired like any
 other, and the firm's repair budget (``repair_budget``: rounds and dollars)
 bounds a reader that keeps finding new ones. Where repairs end with findings
 left, ``repair_budget`` decides by kind whether the set holds or files.
+
+Code repairs what it can before any model repair is paid for, and settles
+what it can answer exactly (``repair_code``, 2026-12-02): in a response, a
+restatement that drifted a few words from the served request is set back to
+the served text, a response heading takes the number of the request above it,
+and an audit row saying a request is not restated as served, or has no
+response, is settled when code finds it untrue. A model repair is handed only
+the requests its findings sit on when they all sit on requests
+(``repair_items``).
 """
 
 from __future__ import annotations
@@ -23,7 +32,7 @@ import re
 from typing import TYPE_CHECKING
 
 from ..demand import draft as d
-from . import compose, repair_budget, repair_guard
+from . import asked, compose, repair_budget, repair_code, repair_guard, repair_items
 
 if TYPE_CHECKING:
     from .compose import Drafter
@@ -46,6 +55,41 @@ def finding_ids(audit_md: str) -> set[FindingId]:
         if ln.startswith("- "):
             out.add(("MECHANICAL", None, " ".join(ln[2:].split())))
     return out
+
+
+NOTES = "=== ATTORNEY NOTES ==="
+
+
+def code_repair(dr: Drafter, version: int, served: dict | None) -> list[int]:
+    """Code's own repairs of ``draft-v<version>`` before it is audited
+    (``repair_code``): restatements set back to the served text, response
+    headings numbered as their requests. The request numbers it touched."""
+    if not repair_code.applies(served):
+        return []
+    name = f"draft-v{version}.md"
+    doc, sep, tail = dr._read(name).partition(NOTES)
+    doc, restored = repair_code.restore(doc, served)
+    doc, aligned = repair_code.align(doc, served)
+    if restored or aligned:
+        dr._commit(name, doc + sep + tail)
+    return sorted({*restored, *aligned})
+
+
+def audited(dr: Drafter, version: int, digest: str, corpus: str, served: dict | None, full: bool = False) -> None:
+    """``dr.audit`` of ``draft-v<version>``, then the rows code answers exactly
+    settled in its file (``repair_code.settle``) and a row added for each
+    asked number the draft does not answer (``asked.missing_rows``)."""
+    dr.audit(version, digest, corpus, full=full)
+    if not served:
+        return
+    audit = dr._read(f"audit-v{version}.md")
+    doc = dr._read(f"draft-v{version}.md").partition(NOTES)[0]
+    now, _done = repair_code.settle(audit, doc, served)
+    # Every asked number answered, by code (``asked``): a gap is a finding the
+    # item repair drafts, and holds the set if the repairs leave it.
+    now = asked.missing_rows(now, doc, served)
+    if now != audit:
+        dr._commit(f"audit-v{version}.md", now)
 
 
 def persisting(last: set[FindingId], now: set[FindingId]) -> int:
@@ -74,8 +118,10 @@ def served(dr: Drafter, cls: str, label: str, digest: str, corpus: str, plan: re
     are parked, unresolved. Where the repairs end with anything unresolved,
     ``plan.close`` decides by kind: hold the job for SMD, or file what passed
     with the items in the attorney notes and one alert to SMD."""
-    version, full, stalled = 1, True, 0
-    dr.audit(version, digest, corpus)
+    version, full, stalled, served = 1, True, 0, plan.served
+    dr.served_requests = repair_items.served_requests(served)
+    code_repair(dr, version, served)
+    audited(dr, version, digest, corpus, served)
     guard = repair_guard.Guard(dr.data, repair_guard.sources_text(digest, corpus))
     plan.begin()
 
@@ -95,7 +141,7 @@ def served(dr: Drafter, cls: str, label: str, digest: str, corpus: str, plan: re
         if n == 0 and full:
             return end("with a repair refused for adding a fact the file does not hold")
         if n == 0:
-            dr.audit(version, digest, corpus, full=True)
+            audited(dr, version, digest, corpus, served, full=True)
             full = True
             n = left()
             now = guard.open_ids(audit_md())
@@ -121,7 +167,8 @@ def served(dr: Drafter, cls: str, label: str, digest: str, corpus: str, plan: re
             n = m
             continue
         version += 1
-        dr.audit(version, digest, corpus)
+        code_repair(dr, version, served)
+        audited(dr, version, digest, corpus, served)
         full = False
         m = left()
         stalled = stalled + 1 if m >= n else 0
