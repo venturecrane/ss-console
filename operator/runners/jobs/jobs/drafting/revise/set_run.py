@@ -45,18 +45,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from operator_connector_sdk.library import readers
 
 from ... import firm_wording, proof_mode
 from ...demand import deliver
-from ...matter import pull as matter_pull
-from .. import review as review_mod
+from .. import review as review_mod, rules_uncoded
 from ..outcome import DraftingFailed, DraftingHold, Verdict
 from ..rulebook import hook as rule_hook
-from . import book_run as br, checklist as ck, responses as rs, rules as rules_mod, set_units as su, versions
+from ..served import stop_note
+from . import book_run as br, checklist as ck, fetch_filed, responses as rs, rules as rules_mod, set_units as su
+from . import versions
 from .run import ReviseRun
 
 STAGES = (
@@ -143,10 +146,8 @@ class ReviseSetRun(ReviseRun):
         u = self.units[k]
         for _ in range(2):  # the version read on both sides of the download is the one pinned
             before = self._version(u["file_id"])
-            url = matter_pull.mint_one(self.seat, self.job.file_to_id, u["file_id"]).get("url")
-            if not url:
-                raise DraftingFailed(f"stage_unfinished: revise-base: no download could be minted for {u['name']}")
-            matter_pull.fetch_one(self.seat, url, self._udir(k) / "filed.docx", None)
+            # However the firm last saved it, opened as Word (``fetch_filed``).
+            fetch_filed.fetch(self.seat, self.job.file_to_id, u["file_id"], self._udir(k) / "filed.docx", u["name"])
             if before and before == self._version(u["file_id"]):
                 return before
         raise DraftingFailed(f"stage_unfinished: revise-base: {u['name']} kept changing while it was read")
@@ -173,7 +174,7 @@ class ReviseSetRun(ReviseRun):
         if off:
             raise DraftingFailed(f"revise_base_unproven: {u['name']}: {off[0]}; nothing was edited or filed")
         (d / "base.md").write_text(md, encoding="utf-8")
-        sha = hashlib.sha256((d / "filed.docx").read_bytes()).hexdigest()
+        sha = fetch_filed.matter_sha(d / "filed.docx")
         prev = self._ujson(k, "base.json") or {}
         self._uwrite(
             k,
@@ -189,6 +190,7 @@ class ReviseSetRun(ReviseRun):
                 "newer_than_delivery": sha != u["sha256"],
                 "in_scope": prev.get("in_scope", True),
                 "rebased": int(prev.get("rebased") or 0),
+                **({"paired": prev["paired"]} if "paired" in prev else {}),
             },
         )
 
@@ -196,12 +198,13 @@ class ReviseSetRun(ReviseRun):
         """A delivered file that is only an Index of Exhibits: never a failure of
         the request (2026-11-23: 4 of 7 real requests failed on one). It is kept
         as filed; its lines are not revised yet, and the notes say so."""
-        sha = hashlib.sha256((self._udir(k) / "filed.docx").read_bytes()).hexdigest()
+        sha = fetch_filed.matter_sha(self._udir(k) / "filed.docx")
+        kept = {x: v for x, v in (self._ujson(k, "base.json") or {}).items() if x in ("paired", "rebased")}
         self._uwrite(
             k,
             "base.json",
             {"file_id": u["file_id"], "name": u["name"], "version": version, "sha256": sha, "set_type": "",
-             "index": True, "numbers": [], "in_scope": False, "newer_than_delivery": sha != u["sha256"]},
+             "index": True, "numbers": [], "in_scope": False, "newer_than_delivery": sha != u["sha256"], **kept},
         )  # fmt: skip
 
     def _base(self) -> None:
@@ -220,7 +223,24 @@ class ReviseSetRun(ReviseRun):
                 "revise_unchanged: no new versions were filed, because the request names no kind of response "
                 "this request filed"
             )
+        self._uncoded()
         self.log(f"  base: {len(self.units)} filed document(s), {sum(flags)} in scope")
+
+    def _uncoded(self) -> None:
+        """A document in scope carrying a firm rule no code applies yet stops
+        the change before anything is paid, as a first draft stops
+        (``rules_uncoded.before_spend``; 2026-12-02: the change side had no such
+        stop, so a changed document went back without the rule). The same
+        ending, ``rule_uncoded``: SMD finishes it, the firm is told nothing new."""
+        types = [str(self._ujson(k, "base.json").get("set_type") or "") for k in self._scoped()]
+        planned = SimpleNamespace(
+            data=self.data, firm=self.firm, units=lambda: [SimpleNamespace(variant=t) for t in types]
+        )
+        try:
+            rules_uncoded.before_spend(planned)
+        except DraftingFailed as exc:
+            stop_note(self.job.job_dir, self.data, str(exc), served_shape=False)
+            raise
 
     def _estimate_set(self) -> None:
         if br.on(self):
@@ -273,6 +293,7 @@ class ReviseSetRun(ReviseRun):
         if rec["out"]:
             blob = Path(rec["out"]).read_bytes()
             rec.update(sha256=hashlib.sha256(blob).hexdigest(), bytes=len(blob))
+        rec["base_sha256"] = (self._ujson(k, "base.json") or {}).get("sha256")  # what it was built on (``_stale``)
         self._uwrite(k, "render.json", rec)
         return rec
 
@@ -338,21 +359,57 @@ class ReviseSetRun(ReviseRun):
             base = self._ujson(k, "base.json")
             if sent.get(f"unit-{k}", {}).get("sent") or self._version(self.units[k]["file_id"]) == base["version"]:
                 return
-            if br.on(self):
-                br.hold_rebase(self, k)  # the stage's plan was made on the version read; never replayed on another
             self.log(f"  {self.units[k]['name']} was saved again since it was read: reading it again")
+            prev = self._udir(k) / br.PREV_MD  # the version the plan was first made on (``br._staff_kept``)
+            if not prev.is_file():
+                shutil.copyfile(self._udir(k) / "base.md", prev)
             self._base_unit(k)
             self._uwrite(k, "base.json", {**self._ujson(k, "base.json"), "rebased": int(base.get("rebased") or 0) + 1})
-            self._render_unit(k)
+            self._rerender(k)
         if self._version(self.units[k]["file_id"]) != self._ujson(k, "base.json")["version"]:
             raise DraftingHold(
                 f"filing_refused: {self.units[k]['name']} kept changing while the revision was made; nothing "
                 "more was written"
             )
 
+    def _rerender(self, k: int) -> None:
+        if br.on(self):
+            br.rebase(self, k)  # the stage's plan made again on the new version, never replayed on it
+        else:
+            self._render_unit(k)
+
+    def _made_on(self, k: int, field: str, on: int) -> bool:
+        """Unit ``k``'s output was made on unit ``on``'s base as it is now. A
+        record written before the fingerprint was kept (a job in flight across
+        that release) was made on the base it was written after: the stages
+        never write a base again on resume, only ``_rebase`` does."""
+        rec, b = self._ujson(k, "render.json") or {}, self._udir(on) / "base.json"
+        if field in rec:
+            return rec[field] == (self._ujson(on, "base.json") or {}).get("sha256")
+        r = self._udir(k) / "render.json"
+        return not b.is_file() or r.stat().st_mtime_ns >= b.stat().st_mtime_ns
+
+    def _stale(self, k: int) -> bool:
+        """Unit ``k``'s output was built on another base than ``base.json`` now
+        holds. P0 (review, 2026-12-02): ``_rebase`` writes the new base before
+        the new version is rendered, so a stop between the two left output made
+        on the OLD base, and the resume filed it over the staff's save. An index
+        file is stale too when its production document's base moved since it
+        was rendered (a stop between the two renders of a rebase)."""
+        if not self._ujson(k, "render.json"):
+            return False
+        p = (self._ujson(k, "base.json") or {}).get("paired")
+        return not self._made_on(k, "base_sha256", k) or (
+            isinstance(p, int) and not self._made_on(k, "paired_base_sha256", p)
+        )
+
     def _plan(self) -> list[dict[str, Any]]:
         p = self.data / "versions.json"
         sent = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+        for k in range(len(self.units)):
+            if not sent.get(f"unit-{k}", {}).get("sent") and self._stale(k):
+                self.log(f"  {self.units[k]['name']}: its output was made on an earlier version: made again")
+                self._rerender(k)
         for k in self._changed_units():
             self._rebase(k, sent)  # every unit before the first upload: all or nothing
         self._write_notes()

@@ -14,6 +14,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
+import pytest
+
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -112,6 +114,73 @@ def test_a_request_in_another_thread_is_a_fresh_draft(tmp_path) -> None:
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _deliver(broker, writer)
     out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=ELSEWHERE))
+    assert out["accepted"] and out["mode"] == "draft" and "revise" not in _queued(queue, out["job_id"])
+
+
+def test_a_change_asked_in_a_new_thread_revises_the_one_delivered_document(tmp_path) -> None:
+    """2026-12-02: three of the firm's change asks, written as new emails, ran
+    as fresh drafts. FALSIFIER: route only by thread and this queues a draft."""
+    broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
+    prior = _deliver(broker, writer)
+    text = "Please revise the mediation brief: take out the cites in section two."
+    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=ELSEWHERE, request_text=text))
+    assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
+    assert _queued(queue, out["job_id"])["revise"]["files"][0]["file_id"] == "draft-0001"
+
+
+@pytest.mark.parametrize(
+    "text, mode",
+    [
+        ("Please draft a brief on the amended complaint.", "draft"),
+        ("Here are the updated records; please prepare the opposition.", "draft"),
+        ("Use the correct hearing date in the motion.", "draft"),
+        ("Please send the amended mediation brief with the new figures.", "revise"),
+        # Review r9: new paper served, in words that name the delivered document too.
+        ("They served an amended mediation brief; please prepare our reply brief.", "draft"),
+        ("Opposing counsel served revised discovery; please draft the mediation brief responses.", "draft"),
+        ("Please revise the mediation brief, set two.", "draft"),
+    ],
+)
+def test_amended_updated_or_correct_in_a_new_thread_is_a_change_only_naming_the_document(
+    tmp_path, text: str, mode: str
+) -> None:
+    """Review, 2026-12-02: a fresh request using one of these words of NEW work
+    revised the delivered brief. FALSIFIER: count the word alone as a change ask
+    and the first three queue a revision of a document they never name."""
+    broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
+    _deliver(broker, writer)
+    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=ELSEWHERE, request_text=text))
+    assert out["accepted"] and out["mode"] == mode, out
+
+
+def test_a_newly_served_set_to_answer_is_never_a_change_to_the_delivered_responses() -> None:
+    """Review r9 (P2), its own example: the delivered file's name words match
+    the email, and a fresh set to answer was taken as a change, which stopped,
+    so the new set was never drafted. FALSIFIER: drop the new-paper check and
+    the email (and the attached one) returns the delivery."""
+    from workspace_broker.drafting_route import sole_delivery
+
+    files = [{"name": "Responses to Defendant's Special Interrogatories, Set One.docx", "role": "draft"}]
+    row = {"id": "job-1", "request_ref": FIRST, "delivery_json": json.dumps({"files": files})}
+    one = {FIRST: "conv-1"}.get
+    served = "Defendant served amended special interrogatories; please prepare responses."
+    assert sole_delivery([row], one, served) is None
+    attached = "Attached are amended special interrogatories responses; please draft them."
+    assert sole_delivery([row], one, attached, attached=True) is None
+    assert sole_delivery([row], one, attached) is row  # the same words, nothing attached: a change
+    assert sole_delivery([row], one, "Please revise the special interrogatories responses.") is row
+
+
+def test_a_change_asked_in_a_new_thread_with_two_requests_delivered_drafts_afresh(tmp_path) -> None:
+    """Which of two requests' documents he means is not known: never a guess."""
+    threads = {**THREADS, "<third@mail.firm.example>": "conv-3", "<fourth@mail.firm.example>": "conv-4"}
+    broker, _db, queue, writer = _seat(tmp_path, threads.__getitem__)
+    _deliver(broker, writer)
+    _deliver(broker, writer, ref="<third@mail.firm.example>")
+    text = "Please revise the mediation brief: take out the cites."
+    out = call(
+        broker, "drafting_job_submit", envelope=_envelope(request_ref="<fourth@mail.firm.example>", request_text=text)
+    )
     assert out["accepted"] and out["mode"] == "draft" and "revise" not in _queued(queue, out["job_id"])
 
 
