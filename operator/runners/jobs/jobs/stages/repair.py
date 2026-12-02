@@ -91,7 +91,7 @@ def _run_part(
 
 def _status(body: str | None, stop: str, text: str, omit: bool = False) -> str:
     """'ok', 'error', 'truncated' or 'empty' (shapeless and implausibly short,
-    or, in the omit form, with no account of what it left out: ``left_out.problem``)."""
+    or, in the omit form, accounting for nothing: ``left_out.problem``)."""
     if body is None:
         return "error"
     if stop == "max_tokens":
@@ -225,7 +225,7 @@ def _repair_chunk(rep: _Repair, t: _Target) -> str:
         name = f"map-{t.c:02d}-{n}.md"
         written.append(n)
         if status == "ok" and body:
-            LO.write_map(d, name, body, rep.omit)
+            LO.write_map(d, name, body, rep.omit, p)
         elif status in ("truncated", "empty") and not infra:
             rows = record_unread(d, f"{t.c}.{n}", p, status, name)
             sr.log(f"  part {t.c}.{n} {status} at one page; named as unread: " + "; ".join(r["file"] for r in rows))

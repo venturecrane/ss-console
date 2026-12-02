@@ -375,13 +375,14 @@ class _Composer:
             self.sr.log(f"chunk {c.label} short ({len(r.text)}B from {len(c.text)}B) but complete; kept")
         why = LO.problem(r.text) if self.omit and r.stop_reason != "max_tokens" else None
         if why:
-            # The omit form's account of what was left out is part of the
-            # answer: a reply without it is no account of the window's pages
-            # (a reply that ran out is repair's, which reads it whole again).
+            # In the omit form a window may itemize nothing because every page
+            # was administrative; a reply that neither itemizes nor lists
+            # anything is no account of the window's pages (a reply that ran
+            # out is repair's, which reads it whole again).
             self.log_usage(empty=True, left_out=why, **row)
             self.sr.log(f"chunk {c.label} refused: {why}")
             return "empty"
-        LO.write_map(self.d, c.out_name, r.text, self.omit)
+        LO.write_map(self.d, c.out_name, r.text, self.omit, c.text)
         self.log_usage(**row)
         if r.stop_reason == "max_tokens":
             self.truncated.append(c.label)

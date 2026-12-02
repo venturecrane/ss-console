@@ -9,10 +9,11 @@ Two forms (``chronology.admin_pages``, 2026-12-02). `include` is the rule
 as it stood, and every prompt in that form is byte-identical to before the
 setting existed. `omit` is the same rule leaving administrative pages out
 (consent, registration, insurance, privacy and release forms, signature
-pages; never clinical content, the firm's ask of 2026-12-02), carried whole by EVERY prompt
-in DEPTH_PROMPTS, the entry read, the update finisher and the condenser
-included, so no reviewer adds back what the writer left out (the 11-18
-incident's shape).
+pages; never clinical content, the firm's ask of 2026-12-02). The writer and
+the update reviewer carry it whole; the entry read, the update finisher and
+the condenser, which keep their own length rules, carry only the
+administrative-pages paragraph, so no reviewer adds back what the writer
+left out (the 11-18 incident's shape).
 """
 
 from __future__ import annotations
@@ -57,19 +58,31 @@ def test_the_prompt_carries_the_rule_whole(name, firm_config_path):
         loaded = prompts.load(name, cfg, admin_pages=detail)
         assert prompts.DEPTH_TOKEN not in loaded
         assert prompts.LEFT_OUT_TOKEN not in loaded
-        if detail == "include" and name in prompts.INCLUDE_SILENT:
+        if name in prompts.INCLUDE_SILENT:
             assert prompts.depth_rule("include") not in loaded
         else:
             assert prompts.depth_rule(detail) in loaded
 
 
 @pytest.mark.parametrize("name", prompts.DEPTH_PROMPTS)
-def test_the_omit_form_fills_the_essential_rule_into_every_depth_prompt(name, firm_config_path):
+def test_the_omit_form_tells_every_depth_prompt_administrative_pages_are_left_out(name, firm_config_path):
     loaded = prompts.load(name, _cfg(firm_config_path), admin_pages="omit")
-    assert prompts.depth_rule("omit") in loaded
-    assert prompts.depth_rule("include") not in loaded
+    assert prompts.admin_paragraph() in loaded
     for cls in LO.CLASSES:  # every left-out class is named to every reader
         assert f"`{cls}`" in loaded
+
+
+@pytest.mark.parametrize("name", prompts.INCLUDE_SILENT)
+def test_the_reviewers_that_never_carried_the_depth_rule_get_only_the_paragraph(name, firm_config_path):
+    """The bug review of PR 4314: the condenser's 30-60 word budget and the
+    entry read's "never report routine fields" are their own length rules.
+    In the omit form they gain the administrative-pages paragraph and
+    nothing else: the omit prompt is the include prompt plus that paragraph."""
+    cfg = _cfg(firm_config_path)
+    omit, include = prompts.load(name, cfg, admin_pages="omit"), prompts.load(name, cfg, admin_pages="include")
+    assert prompts.depth_rule("include") not in omit
+    at = omit.index(prompts.admin_paragraph())
+    assert omit[: at - 1] + omit[at + len(prompts.admin_paragraph()) :] == include
 
 
 def _before(name: str, cfg) -> str:
@@ -125,11 +138,10 @@ def test_the_omit_rule_changes_nothing_clinical():
     is the administrative-pages bullet, which names clinical content as never
     administrative."""
     include, omit = prompts.depth_rule("include"), prompts.depth_rule("omit")
-    for line in include.splitlines()[1:]:
-        assert line in omit, line
+    assert omit == include + "\n- " + prompts.admin_paragraph()
     for kept in ("nursing notes and flowsheets", "vitals", "medication lists", "after-care and discharge instructions"):
         assert kept in omit, kept
-    assert "never reported as missing and never added back" in omit
+    assert "a reviewer never reports as missing or adds back" in omit
     # The closed list is administrative only: no clinical class can be left out.
     assert set(LO.CLASSES) == {
         "consent",

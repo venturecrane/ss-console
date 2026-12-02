@@ -24,10 +24,10 @@ reply says is applied here: ``entry_confirm`` verifies and decides that.
   counted. At most MAX_FINDINGS per unit are kept, MAX_OMITTED of them
   ``omitted``; the rest are counted.
 * In the omit form (``chronology.admin_pages``, ``medchron/form``) the read
-  carries the depth rule that leaves administrative pages out, and an ``omitted`` finding on a page the
-  map listed as left out (``medchron/left_out``) is discarded and counted
-  (``left_out``), so a reviewer cannot add back what the rule left out
-  (2026-12-02).
+  carries the paragraph that leaves administrative pages out (2026-12-02).
+  Its findings are never filtered by what the map listed as left out: an
+  ``omitted`` finding names a clinical fact, which the rule keeps wherever
+  it is printed.
 """
 
 from __future__ import annotations
@@ -335,14 +335,10 @@ def _dark(obj: dict[str, Any]) -> set[tuple[int, int]]:
 _PAGE_NAME = re.compile(r"Exhibit\s*(\d+)\D+?(\d+)", re.I)
 
 
-def parse(
-    reply: str, unit: Unit, *, lenient: bool = False, left_out: frozenset[tuple[int, int]] = frozenset()
-) -> Parsed:
+def parse(reply: str, unit: Unit, *, lenient: bool = False) -> Parsed:
     """The read's verdicts and findings, each finding checked against the
     unit. Raises ``review_repair.ReplyUnparsed`` when the reply is not one
-    complete JSON object or skips a line (``_reply``). An ``omitted`` finding
-    whose page is in `left_out` (the administrative pages the map left out by the omit-form
-    rule, ``left_out.exhibit_pages``) is dropped as ``left_out``."""
+    complete JSON object or skips a line (``_reply``)."""
     obj = _reply(reply, unit, lenient)
     verdicts = {lb: str(obj["lines"][lb]) for lb in unit.labels}
     out = Parsed([], lines=verdicts)
@@ -351,8 +347,6 @@ def parse(
         got = _one(item, unit, verdicts, dark)
         if isinstance(got, str):
             out.dropped[got] += 1
-        elif got.klass == "omitted" and (got.exhibit, got.page) in left_out:
-            out.dropped["left_out"] += 1
         elif got.klass == "omitted" and sum(f.klass == "omitted" for f in out.findings) >= MAX_OMITTED:
             out.omitted_over_cap += 1
         elif len(out.findings) >= MAX_FINDINGS:

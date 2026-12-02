@@ -4,7 +4,7 @@ depth rule, so a job resumed across a release, or across a change of the
 firm's setting, finishes in the form it began in.
 
 WHY (2026-12-02). ``chronology.admin_pages`` decides whether an entry
-states what administrative pages record (``prompts/depth-rule-admin-omitted.md``). Read from the
+states what administrative pages record (``prompts/admin-pages-left-out.md``). Read from the
 firm config at each stage, a job whose maps were written in one form would
 have its repair, condense and entry read run in the other once the setting
 changed mid-job, and the reviewers would add back what the writer left out.

@@ -132,7 +132,7 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # record: consent, registration and intake, insurance and financial
         # responsibility, privacy and release forms, signature and attestation
         # pages, patient-rights notices. Clinical content stays either way.
-        # `omit` leaves them out (``prompts/depth-rule-admin-omitted.md``) and
+        # `omit` leaves them out (``prompts/admin-pages-left-out.md``) and
         # the map lists what it left out (``medchron/left_out``); absent means
         # `include`, the form every chronology before 2026-12-02 was written in.
         "admin_pages": ("str", False),

@@ -60,7 +60,7 @@ AS_WRITTEN = "as written on the page"
 #: the maps actually left out (``medchron/left_out``), never by a model.
 ADMIN_LEFT_OUT = "As the firm asked, administrative pages were left out of the entries: {classes}."
 #: Each class of administrative page the depth rule leaves out in the omit
-#: form (``prompts/depth-rule-admin-omitted.md``), as that sentence names it,
+#: form (``prompts/admin-pages-left-out.md``), as that sentence names it,
 #: in the order it names them. Clinical content (nursing and flowsheet records,
 #: medication lists, after-care instructions, diagnosis lists) is never one:
 #: the firm asked for it kept (2026-12-02).

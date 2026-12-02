@@ -1,16 +1,15 @@
 """The administrative pages the map writer left out, as a value code can
-check (``chronology.admin_pages: omit``).
+read (``chronology.admin_pages: omit``).
 
 WHY (2026-12-02). The firm asked for administrative pages (consent,
 registration, insurance, privacy and release forms, signature and attestation
 pages, patient-rights notices) to be left out of the entries, and for every
 clinical page to stay. Whether a page is administrative is the writer's
 decision (the design critique of the visit-once plan, issue 7). Without a
-record of what it left out, a missing fact cannot be told from an omission by
-rule, the Limitations sentence would assert a class was left out whether or
-not one was, and the entry read would add the left-out pages back. So in the
-omit form the writer returns, per window, a LEFT-OUT block listing each page
-it left out and its class, from a closed list:
+record of what it left out, the Limitations sentence would assert a class
+was left out whether or not one was. So in the omit form the writer returns,
+per window, a LEFT-OUT block listing each page it left out and its class,
+from a closed list:
 
     ## LEFT-OUT
     <class> | (FILE: <file name>, p. <x>)      or  p. <x>-<y>
@@ -18,13 +17,16 @@ it left out and its class, from a closed list:
 
 Code (``split``) takes the block off the map before the map is written, so
 every reader downstream sees the five blocks it always saw, and saves the
-rows beside the map (``map-XX[-k].left_out.json``). A reply in the omit form
-with no block, a malformed line, or a class outside the list is refused like
-an emptied reply; so is a window that itemizes nothing and lists nothing
-(``accounts_nothing``). The Limitations sentence names only the classes the
-rows hold (``stages/limitations_rules._admin_left_out_lines``), and an
-entry-read ``omitted`` finding on a listed page is discarded
-(``exhibit_pages``, ``update/entry_read.parse``).
+rows beside the map (``map-XX[-k].left_out.json``). The rows feed one thing:
+the Limitations sentence, which names only the classes they hold
+(``stages/limitations_rules._admin_left_out_lines``). They never filter a
+reviewer's findings: a finding that a fact is missing names a clinical fact,
+which the rule keeps wherever it is printed (the bug review of PR 4314).
+
+The list is read leniently, because it decides nothing but that sentence: a
+line code cannot read, a class outside the list, or a file the window's
+headers do not name exactly once records nothing; it never empties the map.
+A map is refused only when it accounts for nothing (``accounts_nothing``).
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ from .. import wording
 
 BLOCK = "## LEFT-OUT"
 #: The closed list of administrative pages the omit-form rule leaves out
-#: (``prompts/depth-rule-admin-omitted.md``), each with the words the Limitations
+#: (``prompts/admin-pages-left-out.md``), each with the words the Limitations
 #: sentence uses for it.
 CLASSES: dict[str, str] = wording.ADMIN_LEFT_OUT_CLASSES
 #: The map prompt's block, filled into ``{{LEFT_OUT_BLOCK}}`` in the omit form
@@ -50,17 +52,13 @@ INSTRUCTION = (
     + ", ".join(f"`{c}`" for c in CLASSES)
     + "; never list a clinical page; `none in this chunk` if you left nothing out)"
 )
-_NONE = re.compile(r"^\s*none(?: in this chunk| observed)?\.?\s*$", re.I)
+_NONE = re.compile(r"^\s*[-*]?\s*none(?: in this chunk| observed)?\.?\s*$", re.I)
 _LINE = re.compile(
     r"^\s*[-*]?\s*`?(?P<cls>[a-z_]+)`?\s*\|\s*\(FILE:\s*(?P<file>.+?),\s*pp?\.\s*(?P<a>\d+)"
-    r"(?:\s*-\s*(?P<b>\d+))?\s*\)\s*$"
+    r"(?:\s*[-–—]\s*(?P<b>\d+))?\s*\)\s*$"
 )
-#: A run longer than this is not a page list (a misread line), so it is refused.
+#: A run longer than this is not a page list (a misread line): it records nothing.
 MAX_RUN = 2000
-
-
-class Malformed(ValueError):
-    """The omit-form reply carries no LEFT-OUT block, or a line code cannot read."""
 
 
 def strip_block(text: str) -> tuple[str, str | None]:
@@ -73,29 +71,52 @@ def strip_block(text: str) -> tuple[str, str | None]:
     return (text[:at] + text[end:]).rstrip("\n") + "\n", text[at + len(BLOCK) : end]
 
 
-def split(text: str) -> tuple[str, list[dict[str, Any]] | None]:
-    """(the map without its LEFT-OUT block, the rows), rows None when the
-    reply carries no block. Raises ``Malformed`` on a line that is not a row
-    or a class outside ``CLASSES``."""
+def split(text: str) -> tuple[str, list[dict[str, Any]]]:
+    """(the map without its LEFT-OUT block, the rows it lists). A line that
+    is not a row, a class outside ``CLASSES`` or a run that is not one
+    records nothing."""
     rest, body = strip_block(text)
-    if body is None:
-        return text, None
     rows: list[dict[str, Any]] = []
-    for line in body.splitlines():
-        if not line.strip() or _NONE.match(line):
-            continue
+    for line in (body or "").splitlines():
         m = _LINE.match(line)
-        if m is None:
-            raise Malformed(f"a LEFT-OUT line is not `<class> | (FILE: <name>, p. <x>)`: {line.strip()[:120]}")
-        cls = m.group("cls")
-        if cls not in CLASSES:
-            raise Malformed(f"a LEFT-OUT class is not one of {sorted(CLASSES)}: {cls}")
+        if m is None or m.group("cls") not in CLASSES:
+            continue
         a = int(m.group("a"))
         b = int(m.group("b") or a)
         if b < a or b - a > MAX_RUN:
-            raise Malformed(f"a LEFT-OUT page run is not a run: {line.strip()[:120]}")
-        rows += [{"file": m.group("file").strip(), "page": p, "class": cls} for p in range(a, b + 1)]
+            continue
+        rows += [{"file": m.group("file").strip(), "page": p, "class": m.group("cls")} for p in range(a, b + 1)]
     return rest, rows
+
+
+def _files(source: str) -> list[tuple[str, str | None]]:
+    """(name, fileId) for each distinct FILE header in the window's text."""
+    from ..stages.chunking import FILE_PARTS
+
+    out: list[tuple[str, str | None]] = []
+    for line in source.splitlines():
+        m = FILE_PARTS.match(line.strip())
+        if m and (m.group("name"), m.group("id")) not in out:
+            out.append((m.group("name").strip(), m.group("id")))
+    return out
+
+
+def resolve(rows: list[dict[str, Any]], source: str) -> list[dict[str, Any]]:
+    """Each row tied to the one file of the window it names, with that file's
+    id (``stages/fileref``: a name, or a name with its id marker). A row
+    naming no file of the window, or a name two files share with no id to
+    tell them apart, adds nothing."""
+    from ..stages import fileref
+
+    files = _files(source)
+    ids = {i for _n, i in files if i}
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        name, fid = fileref.parse(r["file"], ids)
+        hits = [(n, i) for n, i in files if (i == fid if fid else n == name)]
+        if len(hits) == 1:
+            out.append({**r, "file": hits[0][0], "file_id": hits[0][1]})
+    return out
 
 
 def _section(text: str, heading: str) -> str:
@@ -121,13 +142,8 @@ def accounts_nothing(map_text: str, rows: list[dict[str, Any]]) -> bool:
 
 
 def problem(text: str) -> str | None:
-    """Why an omit-form reply is refused, or None (``split``, ``accounts_nothing``)."""
-    try:
-        rest, rows = split(text)
-    except Malformed as exc:
-        return str(exc)
-    if rows is None:
-        return "the reply carries no LEFT-OUT block"
+    """Why an omit-form reply is refused (it accounts for nothing), or None."""
+    rest, rows = split(text)
     if accounts_nothing(rest, rows):
         return "the window itemizes nothing and lists nothing left out"
     return None
@@ -145,18 +161,14 @@ def save(d: Path, map_name: str, rows: list[dict[str, Any]]) -> None:
     tmp.replace(p)
 
 
-def write_map(d: Path, map_name: str, text: str, omit: bool) -> str:
-    """Write a map reply: in the omit form its LEFT-OUT block is saved beside
-    the map and taken off it (a reply ``problem`` refuses never reaches here).
-    Returns the text written. The include form writes the reply as it came.
-    A reply that ran out (``max_tokens``, which repair sets aside) can carry a
-    cut-off block: it is taken off and nothing is recorded as left out."""
+def write_map(d: Path, map_name: str, text: str, omit: bool, source: str = "") -> str:
+    """Write a map reply. In the omit form its LEFT-OUT block is taken off
+    and its rows, resolved against the window's text `source` (``resolve``),
+    are saved beside the map. Returns the text written. The include form
+    writes the reply as it came."""
     if omit:
-        try:
-            text, rows = split(text)
-        except Malformed:
-            text, rows = strip_block(text)[0], []
-        save(d, map_name, rows or [])
+        text, rows = split(text)
+        save(d, map_name, resolve(rows, source))
     else:
         record_path(d, map_name).unlink(missing_ok=True)
     (Path(d) / map_name).write_text(text, encoding="utf-8")
@@ -185,37 +197,3 @@ def classes_left_out(run_dir: Path) -> list[str]:
     """The classes the unit's maps actually left out, in ``CLASSES`` order."""
     got = {r["class"] for r in rows_of(run_dir)}
     return [c for c in CLASSES if c in got]
-
-
-def _stem(name: str) -> str:
-    return re.sub(r"\.[A-Za-z0-9]{1,5}$", "", str(name).strip())
-
-
-def exhibit_pages(slug_dir: Path, unit: str) -> set[tuple[int, int]]:
-    """The current exhibit pages (exhibit, page) the unit's maps left out,
-    through ``out/<unit>/page_map.json`` and the strip's drops. Anything that
-    cannot be resolved is left out of the set, so a finding on it is kept."""
-    rows = rows_of(Path(slug_dir) / "runs" / unit)
-    if not rows:
-        return set()
-    try:
-        from .audit.page_text import PageIndex
-
-        idx = PageIndex(Path(slug_dir), unit)
-    except (OSError, ValueError, KeyError):
-        return set()
-    want: dict[str, set[int]] = {}
-    for r in rows:
-        want.setdefault(_stem(r["file"]), set()).add(int(r["page"]))
-    out: set[tuple[int, int]] = set()
-    for e in idx.page_map:
-        for f in e.get("files") or []:
-            if "start_page" not in f:
-                continue
-            pages = want.get(_stem(f.get("file") or ""))
-            for p in pages or ():
-                if 1 <= p <= int(f.get("pages") or 0):
-                    cur = idx.current_page(int(e["exhibit"]), int(f["start_page"]) + p - 1)
-                    if cur is not None:
-                        out.add((int(e["exhibit"]), cur))
-    return out

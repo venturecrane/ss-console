@@ -17,7 +17,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-import pytest
 
 from jobs import llm, wording
 from jobs.medchron import form as FORM, left_out as LO
@@ -86,57 +85,75 @@ def test_the_delivery_record_carries_the_form_and_the_envelope_reads_it_back() -
 
 
 # ---- the LEFT-OUT list ------------------------------------------------------------------
-def test_the_block_is_taken_off_the_map_and_saved_beside_it(tmp_path: Path) -> None:
-    written = LO.write_map(tmp_path, "map-01.md", MAP + BLOCK, omit=True)
+WINDOW = "=== FILE: ED Record.pdf (fileId f1) ===\n[p.1] text\n=== FILE: Intake.pdf (fileId f2) ===\n[p.1] text\n"
+ROWS = [
+    {"file": "ED Record.pdf", "page": 1, "class": "consent", "file_id": "f1"},
+    {"file": "ED Record.pdf", "page": 2, "class": "registration", "file_id": "f1"},
+    {"file": "ED Record.pdf", "page": 3, "class": "registration", "file_id": "f1"},
+]
+
+
+def _saved(d: Path, name: str = "map-01.md") -> list[dict[str, Any]]:
+    return json.loads((d / name.replace(".md", ".left_out.json")).read_text(encoding="utf-8"))
+
+
+def test_the_block_is_taken_off_the_map_and_saved_beside_it_with_each_files_id(tmp_path: Path) -> None:
+    written = LO.write_map(tmp_path, "map-01.md", MAP + BLOCK, omit=True, source=WINDOW)
     assert written == MAP
     assert (tmp_path / "map-01.md").read_text(encoding="utf-8") == MAP
-    rows = json.loads((tmp_path / "map-01.left_out.json").read_text(encoding="utf-8"))
-    assert rows == [
-        {"file": "ED Record.pdf", "page": 1, "class": "consent"},
-        {"file": "ED Record.pdf", "page": 2, "class": "registration"},
-        {"file": "ED Record.pdf", "page": 3, "class": "registration"},
-    ]
+    assert _saved(tmp_path) == ROWS
     assert LO.classes_left_out(tmp_path) == ["consent", "registration"]
     # The include form writes the reply as it came and records nothing.
     LO.write_map(tmp_path, "map-01.md", MAP, omit=False)
     assert not (tmp_path / "map-01.left_out.json").exists()
 
 
+def test_a_name_two_files_share_with_no_id_adds_nothing_and_an_id_marker_resolves_it(tmp_path: Path) -> None:
+    window = "=== FILE: scan.pdf (fileId a1) ===\n[p.1] x\n=== FILE: scan.pdf (fileId b2) ===\n[p.1] y\n"
+    block = "\n## LEFT-OUT\nconsent | (FILE: scan.pdf, p. 1)\nregistration | (FILE: scan.pdf (b2), p. 1)\n"
+    LO.write_map(tmp_path, "map-01.md", MAP + block, omit=True, source=window)
+    assert _saved(tmp_path) == [{"file": "scan.pdf", "page": 1, "class": "registration", "file_id": "b2"}]
+    # A file the window does not hold adds nothing.
+    LO.write_map(tmp_path, "map-02.md", MAP + BLOCK, omit=True, source=window)
+    assert _saved(tmp_path, "map-02.md") == []
+
+
 def test_a_record_whose_map_is_gone_is_not_counted(tmp_path: Path) -> None:
-    LO.write_map(tmp_path, "map-02.md", MAP + BLOCK, omit=True)
+    LO.write_map(tmp_path, "map-02.md", MAP + BLOCK, omit=True, source=WINDOW)
     (tmp_path / "map-02.md").rename(tmp_path / "map-02.md.truncated")
     assert LO.rows_of(tmp_path) == []
 
 
-@pytest.mark.parametrize(
-    ("reply", "why"),
-    [
-        (MAP, "no LEFT-OUT block"),
-        (MAP + "\n## LEFT-OUT\nmedication_list | (FILE: ED Record.pdf, p. 4)\n", "class is not one of"),
-        (MAP + "\n## LEFT-OUT\nconsent pages 1 to 2\n", "is not `<class>"),
-        (
-            MAP.replace(
-                "03/04/2025\nExample Hospital | Medical Diagnoses\n\nMedical Diagnoses\n"
-                "Acute cervical strain was diagnosed. (FILE: ED Record.pdf, p. 3)",
-                "none in this chunk",
-            )
-            + "\n## LEFT-OUT\nnone in this chunk\n",
-            "itemizes nothing and lists nothing",
-        ),
-    ],
+NOTHING = MAP.replace(
+    "03/04/2025\nExample Hospital | Medical Diagnoses\n\nMedical Diagnoses\n"
+    "Acute cervical strain was diagnosed. (FILE: ED Record.pdf, p. 3)",
+    "none in this chunk",
 )
-def test_an_omit_form_reply_without_an_account_is_refused(reply: str, why: str) -> None:
-    assert why in (LO.problem(reply) or "")
 
 
-def test_a_window_of_only_admin_pages_lists_them_and_passes() -> None:
-    reply = MAP.replace(
-        "03/04/2025\nExample Hospital | Medical Diagnoses\n\nMedical Diagnoses\n"
-        "Acute cervical strain was diagnosed. (FILE: ED Record.pdf, p. 3)",
-        "none in this chunk",
-    )
-    assert LO.problem(reply + BLOCK) is None
-    assert LO.problem(MAP + "\n## LEFT-OUT\nnone in this chunk\n") is None
+def test_only_a_map_that_accounts_for_nothing_is_refused() -> None:
+    assert "itemizes nothing" in (LO.problem(NOTHING + "\n## LEFT-OUT\nnone in this chunk\n") or "")
+    assert "itemizes nothing" in (LO.problem(NOTHING) or "")
+    # A map with entries stands with no list, an unreadable list or an unknown class.
+    assert LO.problem(MAP) is None
+    assert LO.problem(MAP + "\n## LEFT-OUT\nconsent pages 1 to 2\n") is None
+    assert LO.problem(MAP + "\n## LEFT-OUT\nmedication_list | (FILE: ED Record.pdf, p. 4)\n") is None
+    # A window whose every page was administrative lists them and stands.
+    assert LO.problem(NOTHING + BLOCK) is None
+
+
+def test_an_unreadable_line_records_nothing_and_never_empties_the_map(tmp_path: Path) -> None:
+    block = "\n## LEFT-OUT\nconsent pages 1 to 2\nmedication_list | (FILE: ED Record.pdf, p. 4)\n"
+    assert LO.write_map(tmp_path, "map-01.md", MAP + block, omit=True, source=WINDOW) == MAP
+    assert _saved(tmp_path) == []
+
+
+def test_a_bulleted_none_and_an_en_dash_range_are_read() -> None:
+    rest, rows = LO.split(MAP + "\n## LEFT-OUT\n- none in this chunk\n")
+    assert (rest, rows) == (MAP, [])
+    _rest, rows = LO.split(MAP + "\n## LEFT-OUT\n- registration | (FILE: ED Record.pdf, p. 2–3)\n")
+    assert [r["page"] for r in rows] == [2, 3]
+    assert LO.problem(NOTHING + "\n## LEFT-OUT\n- registration | (FILE: ED Record.pdf, p. 2–3)\n") is None
 
 
 def _composer(tmp_path: Path, omit: bool) -> Any:
@@ -151,20 +168,20 @@ def _result(text: str, stop: str = "end_turn") -> llm.Result:
     return llm.Result(text=text, message=None, stop_reason=stop, usage=usage)
 
 
-def test_the_writer_refuses_an_omit_form_reply_with_no_list_and_keeps_one_with_it(tmp_path: Path) -> None:
+def test_the_writer_refuses_only_a_reply_that_accounts_for_nothing(tmp_path: Path) -> None:
     from jobs.stages.compose import Chunk
 
     comp = _composer(tmp_path, omit=True)
-    c = Chunk(1, "=== FILE: ED Record.pdf (fileId f1, 100 bytes) ===\n[p.1] text")
-    assert comp.handle(c, _result(MAP), None) == "empty"
+    c = Chunk(1, WINDOW)
+    assert comp.handle(c, _result(NOTHING), None) == "empty"
     assert not (tmp_path / "map-01.md").exists()
-    assert comp.handle(c, _result(MAP + BLOCK), None) == "ok"
+    assert comp.handle(c, _result(MAP + "\n## LEFT-OUT\nnot a row\n"), None) == "ok"
     assert (tmp_path / "map-01.md").read_text(encoding="utf-8") == MAP
-    # A reply that ran out is repair's: kept as compose always kept it.
-    assert comp.handle(Chunk(2, c.text), _result(MAP, stop="max_tokens"), None) == "ok"
+    assert comp.handle(Chunk(2, WINDOW), _result(MAP + BLOCK), None) == "ok"
+    assert _saved(tmp_path, "map-02.md") == ROWS  # resolved against the window's own headers
     # The include form never asks for the list.
-    inc = _composer(tmp_path / "inc", omit=False)
     (tmp_path / "inc").mkdir()
+    inc = _composer(tmp_path / "inc", omit=False)
     assert inc.handle(c, _result(MAP), None) == "ok"
     assert (tmp_path / "inc" / "map-01.md").read_text(encoding="utf-8") == MAP
 
@@ -176,7 +193,7 @@ def test_the_limitations_sentence_names_only_the_classes_left_out(tmp_path: Path
     run = tmp_path / "runs" / "u1"
     run.mkdir(parents=True)
     assert _admin_left_out_lines(tmp_path, "u1") == []
-    LO.write_map(run, "map-01.md", MAP + BLOCK, omit=True)
+    LO.write_map(run, "map-01.md", MAP + BLOCK, omit=True, source=WINDOW)
     lines = _admin_left_out_lines(tmp_path, "u1")
     assert lines == [
         "",
@@ -188,7 +205,7 @@ def test_the_limitations_sentence_names_only_the_classes_left_out(tmp_path: Path
     assert _admin_left_out_lines(tmp_path, None) == lines  # the whole matter reads every unit
 
 
-# ---- the entry read cannot add a left-out page back ----------------------------------
+# ---- the entry read keeps every omitted finding ------------------------------------------
 E1 = (
     "03/04/2025\nExample Hospital | Medical Diagnoses\n\nMedical Diagnoses\n"
     "Acute cervical strain was diagnosed. (Exhibit 1 - p. 3)"
@@ -203,34 +220,18 @@ def _unit() -> ER.Unit:
     return ER.plan(md, {1}, {"Medical Diagnoses"}, lambda _ex: 5)[0]
 
 
-def _omitted(page: int) -> dict[str, Any]:
-    return {"line": "S1", "class": "omitted", "exhibit": 1, "page": page, "quote": "Acute cervical strain",
-            "action": "add", "replacement": "The patient signed a consent form. (Exhibit 1 - p. 2)",
-            "problem": "the consent is not stated"}  # fmt: skip
+def test_an_omitted_finding_is_never_filtered_by_what_the_map_left_out() -> None:
+    """The bug review of PR 4314: an ``omitted`` finding names a clinical fact
+    (an allergy printed on an intake form is still stated), so no page list
+    the writer kept can discard it. The entry read's parse takes no such list."""
+    import inspect
 
+    from jobs.stages import entry_audit
 
-def test_an_omitted_finding_on_a_left_out_page_is_discarded() -> None:
-    u = _unit()
-    text = json.dumps({"lines": {"D": "ok", "P": "ok", "S1": "ok"}, "findings": [_omitted(2), _omitted(4)],
-                       "complete": True})  # fmt: skip
-    kept = ER.parse(text, u)
-    assert [f.page for f in kept.findings] == [2, 4]
-    got = ER.parse(text, u, left_out=frozenset({(1, 2)}))
-    assert [f.page for f in got.findings] == [4]
-    assert got.dropped["left_out"] == 1
-
-
-def test_left_out_pages_resolve_to_exhibit_pages(tmp_path: Path) -> None:
-    run = tmp_path / "runs" / "u1"
-    run.mkdir(parents=True)
-    LO.write_map(run, "map-01.md", MAP + BLOCK, omit=True)
-    out = tmp_path / "out" / "u1"
-    out.mkdir(parents=True)
-    (tmp_path / "units").mkdir()
-    (tmp_path / "units" / "u1.json").write_text(json.dumps([{"id": "f1", "name": "ED Record.pdf"}]), encoding="utf-8")
-    page_map = [
-        {"exhibit": 1, "total_pages": 9, "files": [{"file": "Other.pdf", "start_page": 1, "pages": 4}]},
-        {"exhibit": 1, "total_pages": 9, "files": [{"file": "ED Record.pdf", "id": "f1", "start_page": 5, "pages": 5}]},
-    ]
-    (out / "page_map.json").write_text(json.dumps(page_map), encoding="utf-8")
-    assert LO.exhibit_pages(tmp_path, "u1") == {(1, 5), (1, 6), (1, 7)}
+    assert "left_out" not in inspect.signature(ER.parse).parameters
+    assert "left_out" not in entry_audit.Ctx.__dataclass_fields__
+    finding = {"line": "S1", "class": "omitted", "exhibit": 1, "page": 2, "quote": "Acute cervical strain",
+               "action": "add", "replacement": "A penicillin allergy was recorded. (Exhibit 1 - p. 2)",
+               "problem": "the allergy on the intake page is not stated"}  # fmt: skip
+    text = json.dumps({"lines": {"D": "ok", "P": "ok", "S1": "ok"}, "findings": [finding], "complete": True})
+    assert [f.page for f in ER.parse(text, _unit()).findings] == [2]

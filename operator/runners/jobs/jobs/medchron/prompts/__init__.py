@@ -10,14 +10,16 @@ reviewer to report anything left out, and omitted content was 56 and 80
 percent of the must-fix findings on two real updates).
 
 The rule has two forms (``chronology.admin_pages``, recorded per job by
-``medchron/form``): `include` is ``depth-rule.md``, `omit` is
-``depth-rule-admin-omitted.md``, which leaves administrative pages out. In the omit form
-every prompt in DEPTH_PROMPTS carries that rule, the entry read, the
-update finisher and the condenser included, so no reviewer adds the left-out
-pages back (2026-12-02); and the map prompt asks for the LEFT-OUT block
-(``medchron/left_out``). In the include form every prompt is byte-identical to
-what it was before the setting existed: the prompts in INCLUDE_SILENT never
-carried the rule then and carry nothing now."""
+``medchron/form``): `include` is ``depth-rule.md``; `omit` is that rule plus
+the paragraph in ``admin-pages-left-out.md``, which leaves administrative
+pages out (2026-12-02). The writer and the update reviewer carry the whole
+omit rule, and the map prompt asks for the LEFT-OUT block
+(``medchron/left_out``). The entry read, the update finisher and the
+condenser (INCLUDE_SILENT) never carried the depth rule, and their own
+instructions on length stand (the condenser's word budget, the entry read's
+routine fields): in the omit form they carry only the paragraph, so none adds
+an administrative page back; in the include form they carry nothing. Every
+prompt in the include form is byte-identical to before the setting existed."""
 
 from __future__ import annotations
 
@@ -42,13 +44,19 @@ DEPTH_PROMPTS = ("map-system", "update-review-system", "entry-read-system", "upd
 #: The prompts that carry the rule in the omit form only: before the setting
 #: they carried none, and the include form leaves them byte-identical.
 INCLUDE_SILENT = ("entry-read-system", "update-finish-system", "condense-system")
-#: The rule file for each ``chronology.admin_pages`` form.
-DEPTH_FILES = {ADMIN_INCLUDE: "depth-rule", ADMIN_OMIT: "depth-rule-admin-omitted"}
+#: The ``chronology.admin_pages`` forms.
+FORMS = (ADMIN_INCLUDE, ADMIN_OMIT)
+
+
+def admin_paragraph() -> str:
+    """The omit form's one addition: administrative pages are left out."""
+    return raw("admin-pages-left-out").strip()
 
 
 def depth_rule(detail: str = ADMIN_INCLUDE) -> str:
     """The depth rule for one admin-pages form (`include` or `omit`)."""
-    return raw(DEPTH_FILES[detail]).strip()
+    rule = raw("depth-rule").strip()
+    return rule + "\n- " + admin_paragraph() if detail == ADMIN_OMIT else rule
 
 
 def entry_grain(detail: str) -> dict[str, str]:
@@ -66,8 +74,10 @@ def entry_grain(detail: str) -> dict[str, str]:
 
 
 def _depth(name: str, text: str, detail: str) -> str:
-    if detail == ADMIN_INCLUDE and name in INCLUDE_SILENT:
-        return text.replace("\n" + DEPTH_TOKEN, "")
+    if name in INCLUDE_SILENT:
+        if detail == ADMIN_INCLUDE:
+            return text.replace("\n" + DEPTH_TOKEN, "")
+        return text.replace(DEPTH_TOKEN, admin_paragraph())
     return text.replace(DEPTH_TOKEN, depth_rule(detail))
 
 
@@ -76,7 +86,7 @@ def load(name: str, cfg: FirmConfig, *, entry_detail: str | None = None, admin_p
     recorded form (``medchron/form``); None reads the firm's setting, which a
     stage carrying the rule never relies on (a job keeps the form it began in)."""
     detail = admin_pages or cfg.admin_pages
-    if detail not in DEPTH_FILES:
+    if detail not in FORMS:
         raise ValueError(f"unknown admin_pages form {detail!r}")
     menu = " / ".join(str(h) for h in (cfg.get("format", "subsections") or []))
     text = _depth(name, raw(name), detail)
