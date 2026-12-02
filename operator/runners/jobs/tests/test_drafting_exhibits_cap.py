@@ -82,33 +82,22 @@ def test_a_12_usd_exhibit_job_runs_under_a_25_cap(tmp_path, monkeypatch):
     assert again.limits.cap_usd == 25.0 and again.budget.cap_usd == 25.0
 
 
-@pytest.mark.parametrize(
-    "stop",
-    [S.Held("over the cap before the looks (14.00 USD for the exhibits; per_job_cap_usd)"),
-     R.ReadFailed("over_price", "the readings spent past the exhibits' price"), RuntimeError("a read broke")],
-    ids=["reprice", "readings", "any"],
-)  # fmt: skip
-def test_exhibits_held_after_the_cap_was_raised_put_the_job_back_on_the_ordinary_cap(tmp_path, monkeypatch, stop):
-    """Release review note 1 (lead, 2026-12-02): a hold at reprice, or any
-    exhibit hold before a page is built, returns the job to the ordinary cap
-    for whatever remains, recorded so a restart agrees.
-    FALSIFIER: without ``drop_cap`` the responses keep running under 25."""
+def test_exhibits_held_after_the_cap_was_raised_keep_the_exhibit_cap(tmp_path, monkeypatch):
+    """What the readings spent is inside the exhibit cap: falling back to the
+    ordinary cap could stop the responses over the exhibits' spend, and the firm
+    would get nothing (lead, 2026-12-02). A restart agrees."""
     m, run, priced = _price(tmp_path, monkeypatch, responses=2.0, exhibits=10.0, cap=25)
     assert priced is not None and run.limits.cap_usd == 25.0
 
     def stopped(*_a, **_k):
-        raise stop
+        raise S.Held("over the cap before the looks (14.00 USD for the exhibits; per_job_cap_usd)")
 
     monkeypatch.setattr(S, "_readings", stopped)
     assert S.stage(run, K.PLAN) is None and S.held(m.data)
-    assert run.limits.cap_usd == ORDINARY and run.budget.cap_usd == ORDINARY
-    assert S.CAP_FIELD not in json.loads((m.data / S.PRICE).read_text())
-    assert json.loads((m.data / response_cost.FILE).read_text())["per_job_cap_usd"] == ORDINARY
-    with pytest.raises(LimitHold, match="^per_job_cap_usd: "):
-        run.limits.check_each_call(ORDINARY, "the responses")
+    assert run.limits.cap_usd == 25.0 and json.loads((m.data / S.PRICE).read_text())[S.CAP_FIELD] == 25.0
     again = _run(m, tmp_path, _firm(25))
     S.resume_cap(again)
-    assert again.limits.cap_usd == ORDINARY
+    assert again.limits.cap_usd == 25.0
 
 
 def test_a_12_usd_exhibit_job_holds_its_exhibits_under_no_exhibit_cap(tmp_path, monkeypatch):

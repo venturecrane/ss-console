@@ -158,34 +158,6 @@ def resume_cap(run: Any) -> None:
         use_cap(run, float(cap))
 
 
-def drop_cap(run: Any) -> None:
-    """The exhibits held after the cap was raised: the job goes back to the
-    firm's ordinary per-job cap for whatever remains, recorded first (the price
-    file loses ``job_cap_usd``) so a restart agrees. WHY (lead, 2026-12-02,
-    release review note 1): a job whose exhibits are not built does not build
-    exhibits, so only the ordinary cap applies to its responses."""
-    from . import response_cost
-
-    data = Path(run.data)
-    priced = X._read(data / PRICE)
-    if not isinstance(priced, dict) or CAP_FIELD not in priced:
-        return
-    X._atomic(data / PRICE, {k: v for k, v in priced.items() if k != CAP_FIELD})
-    ordinary = float(run.firm.data["budget"]["per_job_cap_usd"])
-    est = X._read(data / response_cost.FILE)
-    if isinstance(est, dict):
-        X._atomic(data / response_cost.FILE, {**est, "per_job_cap_usd": ordinary,
-                                               "over_cap": float(est.get("usd") or 0) > ordinary})  # fmt: skip
-    use_cap(run, ordinary)
-    run.log(f"  exhibits held: the job's cap is the ordinary per-job cap again ({ordinary:.2f} USD)")
-
-
-def _held(run: Any, why: str) -> None:
-    """A hold in the stage: the cap first, then the hold (a restart between agrees)."""
-    drop_cap(run)
-    hold(Path(run.data), why, run.log)
-
-
 # ---- the price, at scope ------------------------------------------------------------------
 def ceiling(run: Any, data: Path, start: float) -> Callable[[], None]:
     """Raises ``ReadFailed`` (``over_price``) once the job has spent more since
@@ -388,7 +360,7 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
         return None
     priced = X._read(data / PRICE)
     if not isinstance(priced, dict):
-        _held(run, "the exhibits were not priced at scope")
+        hold(data, "the exhibits were not priced at scope", run.log)
         return None
     facts = run._json("facts.json")
     try:
@@ -413,16 +385,16 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
         if big:
             raise Held(f"Exhibit {big[0]['letter']} is larger than the upload size this lane files")
     except R.ReadFailed as exc:
-        _held(run, f"{exc.code}: {exc}")
+        hold(data, f"{exc.code}: {exc}", run.log)
         return None
     except LimitHold as exc:
-        _held(run, f"over the cap during the readings ({exc.setting})")
+        hold(data, f"over the cap during the readings ({exc.setting})", run.log)
         return None
     except Held as exc:
-        _held(run, str(exc))
+        hold(data, str(exc), run.log)
         return None
     except Exception as exc:  # noqa: BLE001 - the exhibits never take the responses down: any error is SMD's hold
-        _held(run, f"the exhibit stage stopped on {type(exc).__name__}")
+        hold(data, f"the exhibit stage stopped on {type(exc).__name__}", run.log)
         return None
     rec = {
         "built": built,
