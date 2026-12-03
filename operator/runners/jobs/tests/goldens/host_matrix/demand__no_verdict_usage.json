@@ -300,7 +300,7 @@
             "id": "<ULID1>",
             "matter_id": "0f0f0f0f-0000-4000-8000-000000000001",
             "matter_number": "100001",
-            "reason": "no_verdict: the runner exited 1 without a verdict",
+            "reason": "the runner exited 1 without a verdict",
             "reply_sent_at": null,
             "requester": "admin@firm.example",
             "state": "failed",
