@@ -27,26 +27,44 @@ ANCHOR = re.compile(
     r"|No documents|The documents?|This request|These|Defendant|Pursuant|Per |Documents|Please|Exhibit"
     r"|To the extent)\b)"
 )
+#: A form interrogatory's lettered (or roman) subpart marker, "(b)".
+_MARK = r"\((?:[a-h]|[ivx]{1,4})\)"
+#: A subpart marker after a sentence or a subpart's end starts a new sentence
+#: (2026-12-02: "(a) Invented Clinic. (b) <firm phrase>" read as one sentence,
+#: so a phrase written into subpart (b) was never found and the job stopped
+#: ``rule_unmet`` on three form interrogatory responses).
+#: Only after a sentence's end, a closing bracket or a quote, never after ";" or
+#: ":": an inline list "(i) ...; (ii) ..." inside one sentence stays one sentence.
+_SUB = re.compile(rf"(?<=[.)”\"])\s+(?={_MARK}(?:\s|$))")
+_SUB_LEAD = re.compile(rf"({_MARK})(?:\s+|$)")
 #: The objection reader is the paper vocabulary's, one for every caller (``vocab.OBJECTION``).
 TRANSITION, _TRANS_LEAD, OBJECTION = vocab.TRANSITION, vocab.TRANS_LEAD, vocab.OBJECTION
 
 
+def _pieces(text: str) -> list[str]:
+    return [p for piece in ANCHOR.split(text) for p in _SUB.split(piece)]
+
+
 def sentences(text: str) -> list[tuple[int, str]]:
-    """(offset, sentence) in ``text``, each sentence an exact substring of it."""
+    """(offset, sentence) in ``text``, each sentence an exact substring of it.
+    A subpart's marker is a sentence of its own, so the words after it read
+    as they would anywhere else."""
     out: list[tuple[int, str]] = []
     pos = 0
-    for piece in ANCHOR.split(text):
+    for piece in _pieces(text):
         at = text.find(piece, pos)
         pos = at + len(piece)
         s = piece.strip()
         if not s:
             continue
         at += piece.find(s)
-        m = _TRANS_LEAD.match(s)
-        if m:
-            out.append((at, m.group(1)))
-            at, s = at + m.end(), s[m.end() :]
-        out.append((at, s))
+        for lead in (_SUB_LEAD, _TRANS_LEAD):
+            m = lead.match(s)
+            if m:
+                out.append((at, m.group(1)))
+                at, s = at + m.end(), s[m.end() :]
+        if s:
+            out.append((at, s))
     return out
 
 
@@ -75,10 +93,37 @@ def item_parts(doc: tg.Document, r: tg.Response, book: Book | None) -> tuple[Par
             skip = text.rfind(tail) if tail else -1
             if skip < 0:
                 continue
-        for at, s in sentences(text[skip:]):
-            got_role, key, ground = role(s, book)
-            out.append(Part(s, got_role, key, ground, i, skip + at))
+        mine = [Part(s, *role(s, book), i, skip + at) for at, s in sentences(text[skip:])]
+        out += _keyed_runs(text, mine, book)
     return tuple(out)
+
+
+#: The most parts one book entry is looked for across.
+RUN_MAX = 6
+
+
+def _keyed_runs(text: str, parts: list[Part], book: Book | None) -> list[Part]:
+    """``parts`` of one block, each run of unkeyed consecutive parts whose
+    joined words are one book entry given that entry's key, longest run first:
+    a firm phrase the splitter cut in two (a subpart marker or a lead-in inside
+    it) is still that phrase, and a removal by its key cuts the whole run."""
+    if book is None:
+        return parts
+    out = list(parts)
+    i = 0
+    while i < len(out):
+        for n in range(min(RUN_MAX, len(out) - i), 1, -1):
+            run = out[i : i + n]
+            if any(p.key for p in run):
+                continue
+            key = book.find(text[run[0].at : run[-1].at + len(run[-1].text)])
+            if key:
+                got_role, _, ground = role(book.entries[key].text, book)
+                out[i : i + n] = [Part(p.text, got_role, key, ground, p.block, p.at) for p in run]
+                i += n - 1
+                break
+        i += 1
+    return out
 
 
 def read(md: str, doc_type: str, hint: str | None = None, book: Book | None = None) -> PartsDoc:
@@ -92,7 +137,19 @@ def read(md: str, doc_type: str, hint: str | None = None, book: Book | None = No
     return PartsDoc({r.number: item_parts(doc, r, book) for r in doc.responses})
 
 
+def runs(parts: tuple[Part, ...], sentence: str) -> list[tuple[Part, ...]]:
+    """Each place ``sentence`` stands in ``parts``: the run of consecutive parts
+    it reads as (quotes, spacing, case, end punctuation folded). A firm phrase of
+    two sentences, or one that opens "..., Responding Party responds as follows:",
+    reads as two parts once written, so it is found as a run of two (2026-12-03:
+    such a phrase, written correctly, was never found, and the job stopped
+    ``rule_unmet``)."""
+    want = [bare(s) for _, s in sentences(" ".join(str(sentence).split()))] or [bare(sentence)]
+    have = [bare(p.text) for p in parts]
+    n = len(want)
+    return [tuple(parts[i : i + n]) for i in range(len(parts) - n + 1) if have[i : i + n] == want]
+
+
 def holds(parts: tuple[Part, ...], sentence: str) -> list[Part]:
-    """The parts that are ``sentence`` (quotes, spacing, case, end punctuation folded)."""
-    want = bare(sentence)
-    return [p for p in parts if bare(p.text) == want]
+    """The parts that are ``sentence``: every run of it (:func:`runs`), flattened."""
+    return [p for r in runs(parts, sentence) for p in r]
