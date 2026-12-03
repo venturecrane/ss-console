@@ -5,8 +5,10 @@ replaced. Every value is invented."""
 
 from __future__ import annotations
 
+import ast
 import json
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +18,10 @@ from bin.lib import work_health_waiting as waiting
 from bin.tests.test_work_health import CFG, NOW, SEAT, VID, _inbound, _offline, _row, cli
 
 CAPTAIN = waiting.DEFAULT_CAPTAIN
+#: Rule-task details as written since 2026-12-02 (``shared.rules_by_hand``,
+#: ``workspace_broker.readback_rounds``).
+NEW_DETAIL = "rule stated; record it by hand, send them nothing; from pat@firm.example"
+NEW_NEEDS_PERSON = "rules 0a1b2c3d: two read-backs, no plain yes; record it by hand, send them nothing"
 
 
 @pytest.fixture(autouse=True)
@@ -180,7 +186,7 @@ def test_a_rule_to_record_is_ours_and_never_a_firm_person_waiting(kind):
         "kind": kind,
         "request_ref": VID,
         "created_at": (NOW - timedelta(hours=3)).isoformat(),
-        "detail": "rule stated; record it by hand; from pat@firm.example",
+        "detail": NEW_DETAIL,
     }
     open_owed = {"owed": [row], "owed_jobs": []}
     (line,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed=open_owed)
@@ -192,3 +198,81 @@ def test_a_rule_to_record_is_ours_and_never_a_firm_person_waiting(kind):
     assert waiting.due([line], {}, NOW, frozenset()) == []
     assert owed_wh.owed_refs(open_owed) == frozenset()
     assert len(src.could_not_items(SEAT, _waiting_rows(130), CFG, NOW, owed=owed_wh.owed_refs(open_owed))) == 1
+
+
+def test_the_internal_kinds_have_one_home():
+    """Review 2026-12-02: the broker's ``smd_owed.INTERNAL_KINDS`` is the one
+    list of SMD's own rule tasks. Work-health imports it, and the seat's
+    heartbeat (which cannot import the broker) restates it: read off its source
+    here, so the two cannot drift. FALSIFIER: add a kind to either side and
+    this fails."""
+    from workspace_broker import smd_owed
+
+    assert owed_wh.INTERNAL_KINDS is smd_owed.INTERNAL_KINDS
+    source = Path(__file__).resolve().parents[2] / "hermes-smd-overlay" / "shared" / "heartbeat.py"
+    (node,) = [
+        n
+        for n in ast.parse(source.read_text("utf-8")).body
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SMD_TASK_KINDS" for t in n.targets)
+    ]
+    assert frozenset(ast.literal_eval(node.value.args[0])) == smd_owed.INTERNAL_KINDS
+
+
+def _rule_line(hours: float, kind: str = "rule_stated", detail: str = NEW_DETAIL):
+    row = {
+        "id": "01RULETASK",
+        "kind": kind,
+        "request_ref": VID,
+        "created_at": (NOW - timedelta(hours=hours)).isoformat(),
+        "detail": detail,
+    }
+    (line,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
+    return line
+
+
+def test_a_rule_still_unrecorded_after_four_hours_is_one_email_line_worded_as_ours(monkeypatch, tmp_path):
+    """Review 2026-12-02: with the heartbeat no longer paging, a rule left
+    unrecorded could sit all weekend with nobody told. After four hours it is
+    one email, once, worded as ours: the firm waits on nothing. Before four
+    hours, nothing. FALSIFIER: drop ``RULE_AFTER`` from ``due`` and the five
+    hour item is not sent."""
+    sentence = f"A rule a firm person stated is not yet recorded on {SEAT}; the firm is waiting on nothing."
+    assert waiting.due([_rule_line(1)], {}, NOW, frozenset()) == []
+    assert waiting.due([_rule_line(3)], {}, NOW, frozenset()) == []
+    (late,) = waiting.due([_rule_line(5)], {}, NOW, frozenset())
+    assert sentence in waiting.text(late, NOW)
+    assert "Still waiting" not in waiting.subject(late, NOW)
+    assert "answered" not in waiting.text(late, NOW) and "answer them" not in waiting.text(late, NOW)
+    sent: list[tuple[str, str]] = []
+    out, error = waiting.remind([_rule_line(5)], {}, NOW, frozenset(), lambda s, t, k: sent.append((s, t)))
+    assert error is None and len(sent) == 1 and sentence in sent[0][1]
+    again, _ = waiting.remind([_rule_line(5)], out, NOW, frozenset(), lambda s, t, k: sent.append((s, t)))
+    assert len(sent) == 1 and again == out
+    assert waiting.due([_rule_line(5)], {}, NOW, frozenset({SEAT})) == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "detail", "promise"),
+    [
+        ("rule_stated", "rule stated; record it by hand; from pat@firm.example", "confirmed in the thread"),
+        (
+            "rule_needs_person",
+            "rules 0a1b2c3d: two read-backs, no plain yes; confirm with the person by hand",
+            "confirm the rule with them",
+        ),
+    ],
+)
+def test_a_rule_row_opened_before_the_change_keeps_the_promise_it_was_given(kind, detail, promise):
+    """Review 2026-12-02: a person whose rule row was opened before this change
+    was told it would be confirmed in the thread. Decided from the row's own
+    detail (new rows say "send them nothing"), never from a date: that row
+    keeps its old wording and stays a person waiting. A new row of the same
+    kind gets the new wording. FALSIFIER: drop the detail check in ``_line`` and
+    the old row reads "waiting on nothing"."""
+    old = _rule_line(3, kind, detail)
+    assert old.kind == owed_wh.KIND
+    assert promise in f"{old.what} {old.todo}" and "waiting on nothing" not in old.what
+    assert len(waiting.due([old], {}, NOW, frozenset())) == 1
+    new = _rule_line(3, kind, NEW_DETAIL if kind == "rule_stated" else NEW_NEEDS_PERSON)
+    assert new.kind == owed_wh.KIND_RULE_TASK and "waiting on nothing" in new.what
+    assert "Send the firm nothing" in new.todo

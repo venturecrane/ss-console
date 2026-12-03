@@ -1248,10 +1248,10 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
         " json_extract(metadata,'$.job_id') AS job_id"
         " FROM audit_log WHERE action_type = 'DELIVERY_PROOF_FAILED'"
         " AND substr(ts,1,19) >= ? AND substr(ts,1,19) <= ?"
-        # SMD's own task to record a rule (SMD_TASK_KINDS): nobody is waiting on it.
-        " AND COALESCE(json_extract(metadata,'$.kind'), '') NOT IN (?, ?)"
+        # SMD's own task to record a rule (an smd_owed row of SMD_TASK_KINDS): nobody waits on it.
+        " AND IFNULL(json_extract(metadata,'$.code'),'')||'/'||IFNULL(json_extract(metadata,'$.kind'),'') NOT IN (?, ?)"
         " ORDER BY ts, id",
-        (horizon, cutoff, *sorted(SMD_TASK_KINDS)),
+        (horizon, cutoff, *(f"smd_owed/{kind}" for kind in sorted(SMD_TASK_KINDS))),
     ).fetchall()
     rejected = _review_rejected_jobs(conn, horizon, cutoff)
     out: list[dict] = []

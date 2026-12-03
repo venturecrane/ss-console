@@ -2844,11 +2844,20 @@ def test_a_rule_to_record_pages_nobody_but_owed_work_still_does(tmp_path):
     it, we'll do it that way from now on." and waits on nothing; recording it is
     SMD's own task, listed by the hourly triage, never a "someone is waiting"
     page. Owed work of any other kind still pages. FALSIFIER: drop the
-    ``SMD_TASK_KINDS`` skip and the rule rows ride as ``proof:smd_owed``."""
+    ``SMD_TASK_KINDS`` skip and the rule rows ride as ``proof:smd_owed``. Review
+    2026-12-02: the skip is only for an ``smd_owed`` row; a delivery proof of
+    another code that happens to carry one of those kinds still pages. FALSIFIER:
+    drop the code check and the ``proof_missing`` row is skipped too."""
     assert hb.SMD_TASK_KINDS == {"rule_stated", "rule_needs_person"}
+    rows = (
+        ("smd_owed", "rule_stated"),
+        ("smd_owed", "rule_needs_person"),
+        ("smd_owed", "help_question"),
+        ("proof_missing", "rule_stated"),
+    )
 
     def build(led):
-        for n, kind in enumerate(("rule_stated", "rule_needs_person", "help_question")):
+        for n, (code, kind) in enumerate(rows):
             led.add(
                 _ts(3 - n * 0.5),
                 "DELIVERY_PROOF_FAILED",
@@ -2856,13 +2865,14 @@ def test_a_rule_to_record_pages_nobody_but_owed_work_still_does(tmp_path):
                     "lane": "operator",
                     "job_id": f"01OWED{n}",
                     "attempt": 1,
-                    "code": "smd_owed",
+                    "code": code,
                     "kind": kind,
                 },
             )
 
     facts = _shortfalls(tmp_path, build)
-    assert facts.failed == 1 and [e["code"] for e in facts.events] == ["proof:smd_owed"]
+    codes = [e["code"] for e in facts.events]
+    assert facts.failed == 2 and codes == ["proof:smd_owed", "proof:proof_missing"]
 
 
 def test_an_unknown_lane_rides_as_the_proof_tool(tmp_path):

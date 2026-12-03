@@ -128,6 +128,10 @@ def test_propose_says_one_sentence_records_owed_and_creates_nothing(seat):
     sent = state["owed"][0]
     assert sent["kind"] == "rule_stated" and sent["request_ref"] == MSG
     assert "record it by hand" in sent["detail"] and SENDER in sent["detail"]
+    # Work-health tells a new row from one opened before 2026-12-02 by this
+    # (operator/bin/lib/work_health_owed.py NO_SEND); drop it and new rows read
+    # as promised a confirmation.
+    assert "send them nothing" in sent["detail"]
 
 
 def test_the_one_acknowledgment_promises_nothing_later_and_asks_nothing(seat):

@@ -668,6 +668,34 @@ def test_a_restatement_with_one_rule_at_the_cap_hands_off_only_that_one(loop, mo
     assert a in _ids(broker) and b in _ids(broker)
 
 
+def test_on_an_enforce_seat_the_same_reply_reads_nothing_back_and_hands_off_nothing(
+    loop, monkeypatch, tmp_path
+) -> None:
+    """The case above, on a seat with rules_by_hand on (ashton-price and its
+    marketing seat, 2026-12-02; the read-back above is brokery's and
+    captain-mark's). The same reply to the same two open rules asks for no yes,
+    reads nothing back, hands nothing off by read-back round, commits nothing
+    and promises nothing: both rules stay open for SMD to record by hand.
+    FALSIFIER: drop both switch guards (``rules_by_hand.reply_for`` before
+    ``_confirmation_note`` in the pre-LLM hook, and the switch check in
+    ``own_rules``; each alone is backed by the other) and the fresh rule is
+    read back again with "Reply yes to confirm."."""
+    from workspace_broker import readback_rounds
+
+    reply, est, broker = loop
+    _seeded(broker, monkeypatch)
+    _by_hand(monkeypatch, tmp_path)
+    a, b = _two_rules_one_at_the_cap(broker)
+    context = _turn(est, broker, f"Yes\nletters only\n\n{REAL_BLOCK}", REPLY, SENT, "m1")
+    assert "Reply yes to confirm" not in context and RULE not in context
+    assert "no request to confirm" in context and "will confirm" not in context.lower()
+    assert _required_says(reply, "m1", REPLY) == ()
+    rounds = readback_rounds.rounds_for(broker.establishment._require_pending(), PAT)
+    assert rounds["handed_off"] == []
+    assert "m1" not in est._CONFIRMED_SAY and not est._COMMITTED_TURN.get("m1")
+    assert a in _ids(broker) and b in _ids(broker)
+
+
 def test_a_read_back_the_broker_could_not_owe_is_never_sent(loop, monkeypatch) -> None:
     """Review 2026-11-20: the broker refuses the owe for a reason that is not
     the cap (here, a lost socket). Nothing is owed, so nothing asks for a yes:

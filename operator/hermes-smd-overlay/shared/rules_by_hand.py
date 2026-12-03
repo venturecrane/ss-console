@@ -90,7 +90,10 @@ def record(session_id: Any, what: str, send: Any = None) -> bool:
         return False
     ref = getattr(origin, "internet_message_id", "") or getattr(origin, "message_id", "")
     sender = str(getattr(origin, "sender_address", "") or "")
-    detail = f"{what}; record it by hand; from {sender or '(sender unknown)'}"
+    # "send them nothing" is how work-health tells a row opened since 2026-12-02
+    # from an older one whose person was promised a confirmation
+    # (bin/lib/work_health_owed.py NO_SEND).
+    detail = f"{what}; record it by hand, send them nothing; from {sender or '(sender unknown)'}"
     return smd_owed.record(smd_owed.KIND_RULE, ref, detail, send=send)
 
 
