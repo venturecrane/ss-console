@@ -86,6 +86,18 @@ RELEASES = "drafting-ledger-releases.jsonl"
 FORM_RELEASES = "form_interrogatories"
 
 
+def _delivery_notes(data: Path) -> dict[str, Any]:
+    """A delivery's reply notes beyond its files: a library edit handed off
+    (``library_edit``). The exhibits carry no note: the firm hears nothing of
+    them but the files filed, in no new words without the Captain's (review
+    r32, 2026-12-02); SMD reads the rest from the job's own record."""
+    out: dict[str, Any] = {}
+    edit = library_edit_handoff.delivery_note(data)
+    if edit is not None:
+        out["library_edit"] = edit
+    return out
+
+
 def _uploads_started(path: Path) -> bool:
     """A revision's ``versions.json`` (``revise/versions.py``) records a new version sent."""
     try:
@@ -364,9 +376,7 @@ class DraftingLane(Daemon):
                 got = (v.get("proof") or {}).get(key)
                 if isinstance(got, list) and got:
                     fields["delivery"][key] = [str(x) for x in got]
-            edit = library_edit_handoff.delivery_note(self.job_dir(job_id) / "data")
-            if edit is not None:
-                fields["delivery"]["library_edit"] = edit
+            fields["delivery"].update(_delivery_notes(self.job_dir(job_id) / "data"))
         if state != "delivered" and _uploads_started(self.job_dir(job_id) / "data" / "versions.json"):
             # A revision that ended after sending a new version: the broker never
             # starts the same email again (it is resumed), ``drafting_ledger.uploads_started``.

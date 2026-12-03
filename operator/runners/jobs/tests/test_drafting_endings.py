@@ -26,6 +26,14 @@ def test_the_endings_table_covers_every_reason_code_and_nothing_else():
     assert endings.problems() == []
 
 
+def test_only_a_held_exhibit_set_is_delivered_with_no_notes_line(monkeypatch):
+    """Review r32: the exhibit hold is SMD's and tells the firm nothing new; any
+    other delivered ending without a notes line is still a fault."""
+    assert endings.SILENT_DELIVERED == {"exhibit_hold"}
+    monkeypatch.setitem(endings.ENDINGS, "phrase_missing", endings.Ending("smd", ("delivered",), False, "none"))
+    assert "phrase_missing: a delivered ending needs a notes line" in endings.problems()
+
+
 @pytest.mark.parametrize("code", outcome.REASON_CODES)
 def test_every_reason_code_has_a_triage_row_that_agrees_with_its_ending(code):
     e = endings.ending(code)
