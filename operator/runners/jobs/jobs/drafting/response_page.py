@@ -218,16 +218,6 @@ def _style(p: Any) -> str:
     return p.style.name if p.style is not None else ""
 
 
-def _single(paras: list[Any]) -> None:
-    from docx.enum.text import WD_LINE_SPACING
-    from docx.shared import Pt
-
-    for p in paras:
-        pf = p.paragraph_format
-        pf.space_before, pf.space_after = Pt(0), Pt(0)
-        pf.line_spacing, pf.line_spacing_rule = 1.0, WD_LINE_SPACING.SINGLE
-
-
 def _prose(p: Any) -> bool:
     """A paragraph of the body that is justified: not a heading, an item's
     label, a centred line or a line all in bold."""
@@ -249,9 +239,8 @@ def apply(path: Path) -> list[str]:
     what was laid, or [] when the paper has no caption table to lay from."""
     import docx
     from docx.enum.text import WD_ALIGN_PARAGRAPH
-    from docx.shared import Pt
 
-    from .pleading import _court_and_attachments
+    from .pleading import _court_and_attachments, body_at_pitch, single_spaced
 
     doc = docx.Document(str(path))
     tables = [el for el in doc.element.body.iterchildren() if _is(el, "tbl")]
@@ -272,11 +261,9 @@ def apply(path: Path) -> list[str]:
     got = regions(doc)
     if got is None:
         return []
-    _single(got.head + got.closing)
+    single_spaced(got.head + got.closing)
+    body_at_pitch(got.body, BODY_PT)
     for p in got.body:
-        pf = p.paragraph_format
-        pf.space_before, pf.space_after = Pt(0), Pt(0)
-        pf.line_spacing = Pt(BODY_PT)
         if _prose(p):
             p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
     doc.save(str(path))

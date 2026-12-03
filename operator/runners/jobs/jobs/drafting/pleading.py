@@ -149,6 +149,29 @@ def _exact(pf: Any, pitch_pt: float) -> None:
     pf.space_before, pf.space_after = Pt(0), Pt(0)
 
 
+def single_spaced(paras: list[Any]) -> None:
+    """Plain paper's head and closing: single spaced, no space between lines
+    (``response_page.apply``)."""
+    from docx.enum.text import WD_LINE_SPACING
+    from docx.shared import Pt
+
+    for p in paras:
+        pf = p.paragraph_format
+        pf.space_before, pf.space_after = Pt(0), Pt(0)
+        pf.line_spacing, pf.line_spacing_rule = 1.0, WD_LINE_SPACING.SINGLE
+
+
+def body_at_pitch(paras: list[Any], pitch_pt: float) -> None:
+    """Plain paper's body: every line at exactly ``pitch_pt`` points, no space
+    between lines (``response_page.apply``)."""
+    from docx.shared import Pt
+
+    for p in paras:
+        pf = p.paragraph_format
+        pf.space_before, pf.space_after = Pt(0), Pt(0)
+        pf.line_spacing = Pt(pitch_pt)
+
+
 def _all_paragraphs(doc: Any) -> list[Any]:
     out = list(doc.paragraphs)
     for t in doc.tables:
