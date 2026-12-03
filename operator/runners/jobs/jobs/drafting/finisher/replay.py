@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import newfacts
-from . import accept as gate, asks as asks_mod, edits as ed_mod, facts, structure
+from . import accept as gate, asks as asks_mod, edits as ed_mod, facts, lane, structure
 
 _TOKEN = re.compile(r"\s+|\w+|[^\w\s]")
 _FACT_CODES = {
@@ -447,7 +447,12 @@ def replay_wrong(prior: bytes, final: bytes, wrong: bytes, request: str, sources
         if rows
         else {"accepted": False, "note": "no rows"}
     )
-    rep["verdict"] = "accepted" if rep["gate"].get("accepted") else rep["gate"].get("codes", [])
+    # The lane's checks, as ``finish`` runs them after the gate (every own
+    # line an edited ask, no model call, no firm book or format): a wrong
+    # revision either refuses here or is counted as getting through.
+    rep["lane"] = lane.rehearse(prior, wrong, request) if rep["gate"].get("accepted") else {"skipped": "gate refused"}
+    passed = rep["gate"].get("accepted") and rep["lane"].get("accepted")
+    rep["verdict"] = "accepted" if passed else rep["gate"].get("codes") or rep["lane"]
     tw, tf = _texts(wrong), _texts(final)
     rep["wrong_vs_final"] = {"paragraphs_wrong": len(tw), "paragraphs_final": len(tf), "differing": _differing(tw, tf)}
     return rep
