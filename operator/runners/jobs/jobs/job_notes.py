@@ -177,6 +177,7 @@ DRAFTING_NEXT = {
     "policy_missing": "author the firm's form_responses policy in drafting-firm.yaml, then resume",
     "rule_unplaced": "place the wording rule in form_responses.rules (apply or not), then resume",
     "rule_uncoded": "a rule the firm recorded has no code yet; finish this request by hand",
+    "no_firm_exemplar": "no Word file of the firm's for this kind: pin or accept one, then resume",
 }
 
 

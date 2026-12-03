@@ -1,14 +1,16 @@
 """Which Word file a drafted document is made in: the drafting job's one caller
 of the library resolver (design 2026-11-06, piece 2).
 
-Today the drafting job lays a document in one of two places: the firm's own
-Word file for its class when the firm's pinned inputs name one
-(``format.firm_bases``, a "marked" file, laid by ``base_lay`` through the class's
-plan), else SMD's starter (``render.render`` with no base). This module asks the
-resolver first, with the class and the matter's responsible attorney:
+The drafting job lays a document only in the firm's own Word file for its
+class: one its pinned inputs name (``format.firm_bases``, a "marked" file laid
+by ``base_lay`` through the class's plan, or a "styles" file the renderer opens)
+or one accepted in its library. Never SMD's starter (2026-12-03). This module
+asks the resolver first, with the class and the matter's responsible attorney:
 
-* ``none_accepted`` (every seat today): exactly today's choice, by today's code:
-  the pinned firm base when there is one, else the starter. A pin whose
+* ``none_accepted``: the pinned firm base, and never SMD's starter: a class
+  with no pin (or, on the placing path, only a marked one) stops the job,
+  ``no_firm_exemplar`` (``exemplar_gate.py``, which stops it before any spend;
+  reaching it here is the same rule, raised rather than rendered). A pin whose
   ``contract`` is ``styles`` (``firm.styles_base``) is the renderer's base on
   both the composing and the placing path, and the record names it
   (``pinned_firm_input``, its sha256, its name, contract ``styles``).
@@ -61,7 +63,6 @@ from operator_connector_sdk.library.caller import (
     EDIT_USED,
     NOT_STARTED,
     PINNED,
-    STARTER,
     BaseUsed,
     NOT_ROSTERED,
     LazyStore,
@@ -75,6 +76,7 @@ from operator_connector_sdk.library.resolver import replace_status
 
 from .. import library_edit
 from ..attorneys.seat import roster_for
+from . import exemplar_gate
 from .brief_base import unfit
 from .firm_rules import _spec_dir
 from .outcome import DraftingFailed, DraftingHold
@@ -88,7 +90,7 @@ _RANKED = "_library_ranked"
 @dataclass(frozen=True)
 class DraftBase:
     """What the document is made in: ``styles`` for the renderer, or ``held``
-    (path, source) for the class's firm-base plan, or neither (the starter).
+    (path, source) for the class's firm-base plan; never neither (no starter).
     ``edit``: the record's ``firm_edit`` block when this job met a firm's save,
     and ``replaced``, the accepted copy that save replaces (piece 4).
     ``rules`` and ``precedence``: set by :func:`ranked` (piece 5)."""
@@ -210,8 +212,14 @@ def pick_base(run: Any, *, marked_ok: bool = True) -> DraftBase:
     res, edit = considered.resolution, considered.note
     if res.status == NONE_ACCEPTED:
         today = held if marked_ok else None
-        used = pinned if (today is not None or styles is not None) and pinned is not None else BaseUsed(STARTER)
-        write_record(run.data, build_record(DRAFTING_JOB, res, used, reader=_reader(run)))
+        if (today is None and styles is None) or pinned is None:
+            # SMD's starter is never a drafted document's file (exemplar_gate.py stops the
+            # job before any spend; this is the same rule where the file is chosen).
+            err = exemplar_gate.refused(run.cls, exemplar_gate.BASE)
+            res = replace_status(res, REFUSED, str(err))
+            write_record(run.data, build_record(DRAFTING_JOB, res, BaseUsed(NOT_STARTED), reader=_reader(run)))
+            raise err
+        write_record(run.data, build_record(DRAFTING_JOB, res, pinned, reader=_reader(run)))
         out = DraftBase(res, styles=styles, held=today)
     elif res.status == RESOLVED and res.file is not None and res.data is not None:
         met = edit is not None and edit.get("status") == EDIT_USED

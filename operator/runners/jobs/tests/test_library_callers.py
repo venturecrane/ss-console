@@ -462,13 +462,18 @@ def _chat(monkeypatch, tmp_path) -> tuple[bytes | None, dict]:
 def _drafting(monkeypatch, tmp_path) -> tuple[bytes | None, dict]:
     from smokeball_connector import docx_format
 
+    from drafting_testkit import own_file_bytes
+
     from jobs.drafting import library_pick, render
 
+    # The firm's own styles file pinned: a drafted document is never laid out on SMD's starter.
+    pin = tmp_path / "own-memo.docx"
+    pin.write_bytes(own_file_bytes())
     run = SimpleNamespace(
         cls="memo",
         data=tmp_path / "data",
         seat=None,
-        firm=SimpleNamespace(firm_base=lambda _c: None, styles_base=lambda _c: None),
+        firm=SimpleNamespace(firm_base=lambda _c: None, styles_base=lambda _c: (pin, {"name": ""})),
     )
     run.data.mkdir()
     made_in = library_pick.pick_base(run)

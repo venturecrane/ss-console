@@ -99,6 +99,8 @@ ENDINGS: dict[str, Ending] = {
     "revise_set_unsupported": Ending("smd", ("held",), False, "none"),
     "firm_base_unfit": _f(),
     "firm_base_lost": _f(),
+    # No Word file of the firm's for the class: before any spend; SMD pins or accepts one, then resumes.
+    "no_firm_exemplar": _f(),
     "party_unknown": _f(),
     "party_mismatch": _f(),
     "attorney_not_rostered": _held(),

@@ -79,6 +79,10 @@ REASON_CODES = (
     "firm_base_unfit",
     # A brief in the firm's own file (firmbase): more than its slots differ: failed, nothing filed.
     "firm_base_lost",
+    # The class has no Word file of the firm's, pinned or accepted (or, when exemplar_gate lists it,
+    # no finished document of the firm's): failed before anything is paid, SMD's, the firm told
+    # nothing; never SMD's starter in its place (exemplar_gate.py).
+    "no_firm_exemplar",
     # The request serves a set on a name that is none of the matter's parties, or two of them (parties.py):
     # failed before any compose, SMD alerted; never a guess.
     "party_unknown",

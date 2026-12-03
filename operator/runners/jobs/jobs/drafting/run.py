@@ -2,7 +2,8 @@
 
 The graph, per class::
 
-    facts -> destination -> pull (privilege wall) -> preflight -> estimate
+    facts -> destination -> exemplar (the firm's own file, exemplar_gate.py)
+      -> pull (privilege wall) -> preflight -> estimate
       -> [discovery responses: find the served sets in the file (served_find.py; SMD's hand
          served.json overrides), then plan from them (served.py); their stops end the job here;
          then scope, and the estimate over what its sets read (response_scope.py, response_cost.py)]
@@ -69,6 +70,7 @@ from . import (
     caption as caption_mod,
     caption_stage,
     compose,
+    exemplar_gate,
     exhibit_stage,
     firm as firm_mod,
     firm_rules,
@@ -456,7 +458,9 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         f = self._json("facts.json")
         reader = readers.reader_for(self.cls)  # the registry's reader of this class
         firm_wording.freeze_or_hold(self.data, self.cls, f, DraftingHold, reader)  # before anything is paid
-        library_pick.matter_attorney_or_stop(self)  # who signs is settled before anything is paid, too
+        who = library_pick.matter_attorney_or_stop(self)  # who signs is settled before anything is paid, too
+        # The firm's own file for this class, or the job stops here, before anything is paid (exemplar_gate.py).
+        self._stage("exemplar", lambda: exemplar_gate.require(self, who))
         self._stage(
             "pull",
             lambda: pull.run(
@@ -599,6 +603,7 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         head = (
             "facts",
             "destination",
+            "exemplar",
             "pull",
             "preflight",
             *plan,
