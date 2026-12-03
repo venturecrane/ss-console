@@ -258,7 +258,6 @@
     "3.wire.0.reply.job.stage_seconds_json",
     "4.readers.busy_probe.facts.lanes.0.paused_for_release",
     "1.audit.0.action_type",
-    "1.audit.0.matter_ref",
     "1.audit.0.metadata.attempt",
     "1.audit.0.metadata.code",
     "1.audit.0.metadata.detail",
@@ -510,7 +509,6 @@
   "demand__no_verdict_usage": [
     "1.audit.1.metadata.reason",
     "1.daemon.demand-jobs/<ULID1>.reason",
-    "1.wire.3.reply.job.reason",
     "1.wire.3.request.fields.reason",
     "2.daemon.demand-jobs/<ULID1>.reason",
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
