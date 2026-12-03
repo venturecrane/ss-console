@@ -27,7 +27,17 @@ PAGES_FILE = "redo-pages.json"
 UNMEASURED_EXIT = 2
 #: ``render``'s exit when the merge left no collapse record (``dag.py``: a hold).
 NO_COLLAPSE_EXIT = 3
-#: The merge's record that the collapse ran (``merge_recorded``), with its counts.
+#: ``render``'s exit when the firm has had a newer chronology on the matter
+#: since the one redone, or that could not be read (``dag.py``: a hold).
+NOT_NEWEST_EXIT = 4
+#: ``job.yaml``'s ``redo_newer`` when the broker named no newer delivery. The
+#: lane stamps it at every run start from the broker's status read; a job id
+#: names the newer one, anything else (``unknown``) is a read that failed.
+NO_NEWER = "none"
+#: The merge stage's own record that the visit-once collapse ran
+#: (``{"ran": true, "drops", "words_before", "words_after"}``), written by
+#: ``stages/merge.py`` itself. Never seeded from the delivered job
+#: (``redo_seed.SEED_ALLOW`` names no file the merge or later writes).
 COLLAPSE_FILE = "collapse.json"
 
 Converter = Callable[[Path, Path], Path]
@@ -64,11 +74,37 @@ def measure(docx: Path, *, convert: Converter | None = None) -> int:
     return pages
 
 
-def record(run_dir: Path, docx: Path, *, convert: Converter | None = None) -> int:
-    """Measure the new document and keep the count for the lane. Raises Unmeasured."""
+def record(run_dir: Path, docx: Path, *, firm_form: str | None = None, convert: Converter | None = None) -> int:
+    """Measure the new document and keep the count for the lane, with the
+    firm's administrative-pages setting when it rendered (``firm_form``: the
+    reply says chronologies from here on leave them out only when it is
+    ``omit``). Raises Unmeasured."""
     pages = measure(docx, convert=convert)
-    (run_dir / PAGES_FILE).write_text(json.dumps({"pages": pages, "document": docx.name}), encoding="utf-8")
+    got: dict[str, Any] = {"pages": pages, "document": docx.name}
+    if firm_form:
+        got["firm_admin_pages"] = str(firm_form)
+    (run_dir / PAGES_FILE).write_text(json.dumps(got), encoding="utf-8")
     return pages
+
+
+def newer(job: Any) -> str | None:
+    """Why a redo must not file because of the chronology the firm holds now,
+    or None: the lane's run-start read names a newer delivery, or could not
+    be read."""
+    got = str(getattr(job, "redo_newer", "") or "")
+    if got == NO_NEWER:
+        return None
+    if got and got != "unknown":
+        return f"job {got} was delivered on this matter after the one redone"
+    return "whether a newer chronology was delivered could not be read"
+
+
+def _firm_form(run_dir: Path) -> str | None:
+    try:
+        got = json.loads((run_dir / PAGES_FILE).read_text(encoding="utf-8")).get("firm_admin_pages")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return got if isinstance(got, str) and got else None
 
 
 def recorded(run_dir: Path) -> int | None:
@@ -80,42 +116,23 @@ def recorded(run_dir: Path) -> int | None:
     return got if isinstance(got, int) and not isinstance(got, bool) and got > 0 else None
 
 
-def merge_recorded(sr: Any) -> int:
-    """The ``merge`` stage, then its record that the collapse ran: each
-    visit's cluster written as one entry (``runs/<unit>/collapse.json``, its
-    counts from ``merge_route.json``). A redo's reply says each visit is
-    written once; ``render`` holds a redo without this record."""
-    from ..stages import merge
-
-    rc = merge.run(sr)
-    if rc == 0:
-        d = sr.slug_dir / "runs" / sr.unit.unit
-        try:
-            route = json.loads((d / "merge_route.json").read_text(encoding="utf-8"))
-            counts = {
-                "visits": int(route["clusters"]),
-                "in_code": len(route["code"]),
-                "by_model": len(route["routed"]),
-            }
-        except (OSError, ValueError, KeyError, TypeError):
-            counts = {"visits": 0, "in_code": 0, "by_model": 0}  # no clusters: nothing to merge
-        (d / COLLAPSE_FILE).write_text(json.dumps(counts), encoding="utf-8")
-    return rc
-
-
 def collapse(run_dir: Path) -> dict[str, Any] | None:
-    """The merge's collapse record, or None when it did not run."""
+    """The merge's collapse record when it says the collapse ran, else None.
+    A missing, unreadable or ``ran``-not-true record is None: the redo's reply
+    says each visit is written once, so ``render`` holds without it."""
     try:
         got = json.loads((Path(run_dir) / COLLAPSE_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return got if isinstance(got, dict) else None
+    return got if isinstance(got, dict) and got.get("ran") is True else None
 
 
 def delivery_block(env: dict[str, Any], slug_dir: Path) -> dict[str, Any] | None:
-    """``{"of", "pages_before", "pages_after"}`` for a redo's delivered row,
-    None for any other job. A count not on record is left out; the reply then
-    states nothing rather than the wrong words (``delivered_matter._redo``)."""
+    """``{"of", "pages_before", "pages_after", "admin_pages",
+    "firm_admin_pages", "collapse"}`` for a redo's delivered row, None for
+    any other job. A count not on record is left out; the reply then states
+    nothing rather than the wrong words (``delivered_matter._redo``). The
+    two forms decide the reply's second sentence."""
     of = env.get("redo_of")
     if not of:
         return None
@@ -129,6 +146,9 @@ def delivery_block(env: dict[str, Any], slug_dir: Path) -> dict[str, Any] | None
         if after is not None:
             out["pages_after"] = after
         out["admin_pages"] = written_form(slug_dir / "runs" / str(units[0]))
+        firm = _firm_form(slug_dir / "runs" / str(units[0]))
+        if firm is not None:
+            out["firm_admin_pages"] = firm
         got = collapse(slug_dir / "runs" / str(units[0]))
         if got is not None:
             out["collapse"] = got
@@ -147,13 +167,15 @@ def written_form(run_dir: Path) -> str:
 __all__ = [
     "COLLAPSE_FILE",
     "NO_COLLAPSE_EXIT",
+    "NOT_NEWEST_EXIT",
+    "NO_NEWER",
     "PAGES_FILE",
     "UNMEASURED_EXIT",
     "Unmeasured",
     "collapse",
     "delivery_block",
-    "merge_recorded",
     "measure",
+    "newer",
     "record",
     "recorded",
     "written_form",

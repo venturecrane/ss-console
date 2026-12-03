@@ -18,22 +18,27 @@ WHAT IT DOES, in order:
    own rendered chronology while its job dir is on the volume (wiped 72 hours
    after delivery), or the copy named with ``--old-docx``. The broker checks its
    bytes are a file the delivered job filed.
-2. Stages the delivered job's saved work (its own ``data/<slug>/``, or the copy
-   named with ``--saved-work``) into the run dir for the daemon to seed the redo
-   from (``redo_seed.stage``), less its spend, delivery and review records.
-3. Submits through the broker's ``medchron_job_submit`` as root with a ``redo``
+2. Refuses when a redo of the same job is already queued, running or held
+   (``in_flight``), before touching anything; the broker refuses it again.
+3. Stages the delivered job's saved work (its own ``data/<slug>/``, or the copy
+   named with ``--saved-work``) under a token unique to this run
+   (``redo_seed.stage``): only what the stages before the merge wrote, plus a
+   read-only side copy of the rest for ``redo_reuse``. The token rides the
+   redo's envelope (``redo_staging``), so no other run ever touches it.
+4. Submits through the broker's ``medchron_job_submit`` as root with a ``redo``
    block. The broker rebuilds the envelope from its ledger (matter, requester and
    thread from the delivered row, so the reply lands in the firm's thread; the
    rest from what it kept, or from the old ``envelope.json`` / ``--envelope``).
-   It does not charge the firm's page allowance (credited at the redo's
-   delivery; the cents count in SMD's spend and ``--cap`` is the job's cap),
-   and the redo's delivery supersedes the delivered row.
+   It never charges the firm's page allowance (a redo's pages are not debited;
+   the cents count in SMD's spend and ``--cap`` is the job's cap), and the
+   redo's delivery supersedes the delivered row.
 
 The redo files to a new dated folder; the old document stays. Its reply is the
 fixed redo wording with both page counts (``delivered_matter`` ``redo``).
 
 ``--dry-run`` measures, prints the request and what the rebuild would change
-and buy, priced at $0 (``estimate``), and stages and submits nothing.
+and buy, counted with the same content keys the run reuses answers by
+(``estimate``), and stages and submits nothing.
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ import argparse
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import sys
 from pathlib import Path
@@ -109,14 +115,16 @@ def units_of(env: dict[str, Any], source: Path) -> list[str]:
     return sorted(p.parent.name for p in source.glob("runs/*/clusters.md"))
 
 
-def estimate(source: Path, units: list[str], cfg: Any) -> dict[str, Any]:
-    """What the rebuild changes and buys, read at $0 off the saved work: per
-    unit, the visits (clusters), how many the merge settles in code and how
-    many go to the model (each a paid call), and the entries that change (a
-    code-merged entry not already in the delivered ``merged.md``, and every
-    routed one). The entry audit reads only changed entries (its saved answers
-    are reused when the request is unchanged), so ``entry_reads_at_most`` is
-    an upper bound, not a measurement."""
+def estimate(source: Path, units: list[str], cfg: Any, env: dict[str, Any] | None = None) -> dict[str, Any]:
+    """What the rebuild changes and buys, read at $0 off the saved work. Per
+    unit: the visits (clusters), how many the merge settles in code and how
+    many go to the model (each a paid call). With the envelope (``env``),
+    over the entries known before any paid merge (the assembled ones and the
+    code-merged ones), the pre-incident verdicts and short forms reused and
+    paid, counted with the keys the run uses (``redo_reuse``); every
+    model-merged entry is new and is paid. The entry audit reads each changed
+    entry (``entry_reads_at_most``, an upper bound: its key is the exact
+    request, built only at the run)."""
     from ..stages import merge, merge_falsify as mf
 
     out: dict[str, Any] = {}
@@ -130,16 +138,61 @@ def estimate(source: Path, units: list[str], cfg: Any) -> dict[str, Any]:
         clusters, code, route = merge.merge_all(src, mf.Headings.from_config(cfg))
         old = (run / "merged.md").read_text(encoding="utf-8") if (run / "merged.md").is_file() else ""
         changed = sum(1 for e in code.values() if e.strip() not in old) + len(route)
-        answers = len(list((run / "entry_read").glob("*.json"))) if (run / "entry_read").is_dir() else 0
-        out[u] = {
+        row: dict[str, Any] = {
             "visits": len(clusters),
             "merged_in_code": len(code),
             "merges_to_buy": len(route),
             "entries_changed": changed,
             "entry_reads_at_most": changed,
-            "saved_entry_answers": answers,
         }
+        if env:
+            known = (run / "entries.md").read_text(encoding="utf-8") + "\n\n" + "\n\n".join(code.values())
+            row.update(_reuse(source, u, cfg, env, known))
+        out[u] = row
     return out
+
+
+def _reuse(source: Path, unit: str, cfg: Any, env: dict[str, Any], known: str) -> dict[str, int]:
+    """Reused and paid counts for the filter and condense over ``known``, keyed
+    exactly as the run keys them, with ``source`` as the delivered work."""
+    from types import SimpleNamespace
+
+    from . import form as form_mod, redo_reuse
+    from .. import llm
+    from ..stages import condense, scope
+
+    incident = str((env.get("incident") or {}).get("date") or "")
+    named = next((x for x in env.get("units") or [] if isinstance(x, dict) and x.get("unit") == unit), {})
+    joint = len(env.get("units") or []) > 1
+    job = SimpleNamespace(incident_date=incident, injuries=env.get("injuries") or "", redo_of="estimate", joint=joint)
+    sr = SimpleNamespace(
+        job=job, unit=SimpleNamespace(unit=unit, **{k: named.get(k, "") for k in ("client_name", "surname")}),
+        cfg=cfg, slug_dir=source, log=lambda *_: None,
+    )  # fmt: skip
+    entries = scope.split_entries(known.strip())
+    judge, mech = llm.model_for(cfg, "judgment"), llm.model_for(cfg, "mechanical")
+    verdicts = redo_reuse.filter_verdicts(sr, judge, prior=source)
+    pre = [e for e in entries if e["iso"] < incident]
+    hit = sum(1 for e in pre if redo_reuse.filter_key(e["text"], judge, str(job.injuries)) in verdicts)
+    form = form_mod.read(source, unit)
+    shorts = redo_reuse.condensed(sr, form, mech, prior=source)
+    _, texts = condense.split_entries(known.strip())
+    routine = [
+        t
+        for t in texts
+        if condense.is_routine(t) and len(t.split()) > condense.MIN_WORDS and condense.iso_of(t) >= incident
+    ]
+    kept = sum(
+        1
+        for t in routine
+        if (got := shorts.get(redo_reuse.condense_key(t, form, mech))) is not None and condense.accept(t, got) is None
+    )
+    return {
+        "preincident_verdicts_reused": hit,
+        "preincident_verdicts_paid": len(pre) - hit,
+        "short_forms_reused": kept,
+        "short_forms_paid": len(routine) - kept,
+    }
 
 
 def plan(
@@ -153,6 +206,7 @@ def plan(
     old_docx: str | None = None,
     convert: Any = None,
     work: str | None = None,
+    staging: str | None = None,
 ) -> dict[str, Any]:
     """The submit request, every check that needs no broker done. Raises Refused."""
     if not by.strip() or not source.strip():
@@ -183,8 +237,18 @@ def plan(
             "why": source.strip(),
             "pages_before": pages,
             "old_sha256": _sha256(doc),
+            # Unique to this run: the staged work's name (``redo_seed.staging``).
+            "staging": staging or f"{old}-{secrets.token_hex(4)}",
         },
     }
+
+
+def in_flight(d: Any, old: str) -> str | None:
+    """A redo of ``old`` that has not failed, from the broker's recent jobs,
+    or None (the broker's own refusal, ``in_flight``, is the authority)."""
+    rows = d.broker._request({"action": "medchron_job_status"}).get("jobs") or []
+    live = [r for r in rows if isinstance(r, dict) and r.get("redo_of") == old and r.get("state") != "failed"]
+    return str(live[0].get("id")) if live else None
 
 
 def submit(d: Any, request: dict[str, Any]) -> dict[str, Any]:
@@ -231,10 +295,14 @@ def main(argv: list[str] | None = None) -> int:
         if a.dry_run:
             from . import config as config_mod
 
-            est = estimate(Path(work["source"]), work["units"], config_mod.load(d.firm_config))
+            cfg = config_mod.load(d.firm_config)
+            est = estimate(Path(work["source"]), work["units"], cfg, old_envelope(d, a.old_job_id, a.envelope))
             print(json.dumps({"dry_run": True, "request": request, "estimate": est}, indent=1))
             return 0
-        staged = redo_seed.staging(d.run_dir, a.old_job_id)
+        running = in_flight(d, a.old_job_id)
+        if running is not None:
+            raise Refused(f"job {running} already redoes job {a.old_job_id}; nothing was staged or queued")
+        staged = redo_seed.staging(d.run_dir, request["redo"]["staging"])
         redo_seed.stage(Path(work["source"]), staged, work["units"])
         print(json.dumps({"request": request}, indent=1))
         try:
@@ -252,7 +320,18 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-__all__ = ["ENV_NAMES", "estimate", "main", "old_document", "old_envelope", "plan", "saved_work", "submit", "units_of"]
+__all__ = [
+    "ENV_NAMES",
+    "estimate",
+    "in_flight",
+    "main",
+    "old_document",
+    "old_envelope",
+    "plan",
+    "saved_work",
+    "submit",
+    "units_of",
+]
 
 
 if __name__ == "__main__":

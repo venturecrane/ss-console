@@ -3,143 +3,184 @@
 WHY (2026-12-02). A redo of a delivered chronology in the current form (each
 visit written once) changes only what happens from the merge on: the records,
 their text and pictures, the map of every chunk and the assembled entries are
-the delivered job's, already paid for. So the redo starts from them:
+the delivered job's, already paid for. So the redo starts from them.
+
+ONLY WHAT COMES BEFORE THE MERGE IS SEEDED (``SEED_ALLOW``). An earlier
+version copied the delivered job's whole directory less a deny-list, and the
+old job's later files rode into the redo: the old body (without its Prior
+Medical History), its exhibit merges in the limitations, its page drops on new
+exhibit numbers, its audit release. Now the redo's own directory holds only
+the inputs the stages before the merge produced, which the redo does not run
+again, and nothing any stage from the merge on writes.
+
+THE DELIVERED JOB'S LATER WORK IS A READ-ONLY SIDE COPY (``PRIOR``), beside the
+redo's directory, never in it. ``redo_reuse`` reads it to reuse a paid answer
+whose question is unchanged; no stage reads it as its own.
 
 1. ``stage`` (root, ``redo_form`` before the submit) copies the delivered job's
-   ``data/<slug>/`` into the run dir's ``redo-seed/<old id>/``, from its own
-   job dir while that is on the volume or from a copy root names. It never
-   copies what would count the old job's spend or claim its delivery: each
-   unit's ``usage-ledger.jsonl`` and ``delivery.json``, ``out/`` (the old
-   exhibits, the document and its picture cache), the entry audit's record and
-   tripwire release, and every review record. For each unit it keeps, under
-   ``runs/<unit>/redo_prior/``, the old pre-condense and condensed entries
-   (``condense`` reuses an unchanged entry's short form), the old exhibits'
-   page map and one text signature per page (``pages_match``).
-2. ``seed`` (the daemon, root, writing the redo's ``job.yaml``) copies the
-   staged work into the redo's own ``data/<slug>/`` once, reopens every stage
-   from ``merge`` on (none of them may be skipped as done: the merge is the
-   change), and writes ``redo-seed.json``. Nothing before the merge runs again:
-   no download, no selection, no reading of records the firm added since.
+   ``data/<slug>/`` into ``redo-seed/<token>/``: ``seed/`` (the allow-list) and
+   ``prior/`` (its ``runs/``, ``out/`` and top-level records, every file
+   read-only). The token is unique to this ``redo_form`` run and rides the
+   redo's envelope (``redo_staging``), so a second run never touches it.
+2. ``seed`` (the daemon, root, writing the redo's ``job.yaml``) copies ``seed/``
+   into the redo's ``data/<slug>/`` and ``prior/`` to ``data/redo-prior/``
+   once, reopens every stage from ``merge`` on, and writes ``redo-seed.json``.
 3. A redo not seeded is refused by its first stage, ``list_matter``
    (``listing.UNSEEDED_EXIT``), before it reads anything, so it can never fall
    back to a paid fresh run.
-4. ``classify_scanned`` keeps the old labels only when ``pages_match``: every
-   rebuilt exhibit holds the same pages, in order, as the delivered one (its
-   page map and each page's text signature). Otherwise it classifies again,
-   and every saved entry-read answer is set aside (``set_aside_answers``): the
-   answers name pictures by exhibit and page, never by their bytes, so an
-   answer about a renumbered page could be read as an answer about another.
-5. The entry audit reuses a saved answer only when its request hash matches
-   (``entry_audit_io``), so only changed entries are read and paid for.
 """
 
 from __future__ import annotations
 
-import hashlib
+import fnmatch
 import json
+import os
 import shutil
+import stat
 from pathlib import Path
 from typing import Any
 
+from .redo_reuse import PRIOR_DIR
+
 SEED_DIR = "redo-seed"
 MARKER = "redo-seed.json"
-PRIOR = "redo_prior"
+PRIOR = PRIOR_DIR
 FROM_STAGE = "merge"
-#: A unit's run files never carried into a redo: the old spend, the old
-#: delivery, the old audit record and its release.
-DENY_RUN = frozenset(
-    {"usage-ledger.jsonl", "delivery.json", "entry_read.json", "tripwire-release.json", "redo-pages.json"}
+
+#: Everything a redo's own directory starts from: what the stages before the
+#: merge wrote, and nothing the merge or any later stage writes. A top-level
+#: name is a file, or a directory copied whole; ``runs/*/<name>`` is per unit.
+SEED_ALLOW: tuple[str, ...] = (
+    # list_matter, decide_selection, download
+    "manifest.json",
+    "folders.json",
+    "include.json",
+    "named_excluded.json",
+    "raw",
+    "raw_manifest.jsonl",
+    # index_msg, decide_fold, fold_msg
+    "msg_raw",
+    "msg_manifest.jsonl",
+    "msg_attachments.json",
+    "msg_fold.json",
+    "msg_pdfs",
+    # extract, extract_after_fold, content_dupes, vision
+    "extracted.jsonl",
+    "text",
+    "text_duplicates.json",
+    "vision_skip.json",
+    "scan_queue.json",
+    "ocr_results.jsonl",
+    "partial",
+    "batch",
+    # decide_billing_docs, billing_extract
+    "billing_docs.json",
+    "billing_extract.jsonl",
+    "billing_gaps.json",
+    "billing_gaps-*.json",
+    # decide_units, build_units, identity, decide_orphans
+    "units.json",
+    "units",
+    "identity_holds.json",
+    "orphans.json",
+    "orphan_holds.json",
+    # per unit: the run's stage marks and form, identity, map, repair, assemble
+    "runs/*/state.json",
+    "runs/*/form.json",
+    "runs/*/identity_*.json",
+    "runs/*/chunk-*",
+    "runs/*/map-*",
+    "runs/*/repair-*.json",
+    "runs/*/unread_pages.json",
+    "runs/*/exhibit_map.json",
+    "runs/*/entries.md",
+    "runs/*/clusters.md",
+    "runs/*/billing_dates.md",
+    "runs/*/conflicts.md",
+    "runs/*/files_seen.md",
 )
-#: The old pre-condense entries (the first that exists) and its condensed text.
-ENTRIES = ("entries_scoped_final.md", "entries_final.md")
-CONDENSED = "entries_condensed.md"
-PAGES = "exhibit_pages.json"
-PAGE_MAP = "page_map.json"
-ANSWERS = "entry_read"
 
 
 class SeedMissing(RuntimeError):
     """A redo whose saved work was not seeded: nothing may run."""
 
 
-def _denied(rel: Path) -> bool:
+def allowed(rel: Path) -> bool:
+    """``rel`` (relative to a job's ``data/<slug>/``) is seeded."""
     parts = rel.parts
-    if not parts or parts[0] == "out":
-        return True
-    if "review" in rel.name and ANSWERS not in parts:
-        return True
-    return len(parts) == 3 and parts[0] == "runs" and parts[2] in DENY_RUN
+    if not parts:
+        return False
+    if parts[0] == "runs":
+        return len(parts) == 3 and any(
+            p.startswith("runs/*/") and fnmatch.fnmatchcase(parts[2], p[len("runs/*/") :]) for p in SEED_ALLOW
+        )
+    return any("/" not in p and fnmatch.fnmatchcase(parts[0], p) for p in SEED_ALLOW)
 
 
-def page_signatures(outdir: Path) -> dict[str, list[str]]:
-    """Exhibit number -> the sha256 of each page's text, in order. {} when
-    the exhibits cannot be read (nothing then matches)."""
-    from ..matter.pdf import page_texts
-    from ..stages.classify import resolve_exhibit_files
-
-    out: dict[str, list[str]] = {}
-    try:
-        files = resolve_exhibit_files(outdir)
-    except (OSError, ValueError):
-        return {}
-    for ex, path in sorted(files.items()):
-        try:
-            out[str(ex)] = [hashlib.sha256(str(t).encode()).hexdigest() for t in page_texts(path)]
-        except Exception:  # noqa: BLE001 - an unreadable exhibit matches nothing
-            return {}
-    return out
+def _prior_wanted(rel: Path) -> bool:
+    """The side copy: the old job's runs, exhibits and top-level records."""
+    parts = rel.parts
+    return bool(parts) and (parts[0] in ("runs", "out") or (len(parts) == 1 and rel.suffix in (".json", ".jsonl")))
 
 
-def _prior(source: Path, unit: str, dest: Path) -> None:
-    """``runs/<unit>/redo_prior/``: what the redo compares with and reuses."""
-    run, outdir = source / "runs" / unit, source / "out" / unit
-    dest.mkdir(parents=True, exist_ok=True)
-    for name in (*ENTRIES, CONDENSED):
-        if (run / name).is_file():
-            shutil.copy2(run / name, dest / name)
-    if (outdir / PAGE_MAP).is_file():
-        shutil.copy2(outdir / PAGE_MAP, dest / PAGE_MAP)
-        (dest / PAGES).write_text(json.dumps(page_signatures(outdir)), encoding="utf-8")
+def staging(run_dir: Path, token: str) -> Path:
+    if not token or "/" in token or token in (".", ".."):
+        raise SeedMissing(f"no staging named for this redo ({token!r}); nothing was read")
+    return Path(run_dir) / SEED_DIR / token
 
 
-def staging(run_dir: Path, old: str) -> Path:
-    return Path(run_dir) / SEED_DIR / old
+def _copy(source: Path, dest: Path, keep: Any, read_only: bool = False) -> int:
+    n = 0
+    for p in sorted(source.rglob("*")):
+        rel = p.relative_to(source)
+        if p.is_dir() or not keep(rel):
+            continue
+        (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, dest / rel)
+        if read_only:
+            os.chmod(dest / rel, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+        n += 1
+    return n
 
 
 def stage(source: Path, dest: Path, units: list[str]) -> dict[str, Any]:
-    """Copy ``source`` (a delivered job's ``data/<slug>/``) to ``dest``, less
-    what a redo never carries, and each unit's ``redo_prior``. Raises
-    SeedMissing when the source does not hold every unit's assembled work."""
+    """Copy ``source`` (a delivered job's ``data/<slug>/``) into ``dest``:
+    ``seed/`` (``SEED_ALLOW``) and ``prior/`` (read-only). Raises SeedMissing
+    when the source does not hold every unit's assembled work, or ``dest``
+    is already in use."""
     source = Path(source)
     missing = [u for u in units if not (source / "runs" / u / "clusters.md").is_file()]
     if not source.is_dir() or not units or missing:
         raise SeedMissing(f"the delivered job's saved work is not at {source} (no assembled entries for {missing})")
     if dest.exists():
-        shutil.rmtree(dest)
-    copied = 0
-    for p in sorted(source.rglob("*")):
-        rel = p.relative_to(source)
-        if p.is_dir() or _denied(rel):
-            continue
-        (dest / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(p, dest / rel)
-        copied += 1
-    for u in units:
-        _prior(source, u, dest / "runs" / u / PRIOR)
-    return {"files": copied, "units": list(units)}
+        raise SeedMissing(f"{dest} is already staged; nothing was copied")
+    seeded = _copy(source, dest / "seed", lambda rel: allowed(rel) and _unit_of(rel) in (None, *units))
+    kept = _copy(source, dest / "prior", _prior_wanted, read_only=True)
+    return {"files": seeded, "prior_files": kept, "units": list(units)}
+
+
+def _unit_of(rel: Path) -> str | None:
+    return rel.parts[1] if rel.parts and rel.parts[0] == "runs" and len(rel.parts) > 1 else None
 
 
 def seed(staged: Path, slug_dir: Path, units: list[str], reopen: list[str]) -> bool:
-    """Copy the staged work into the redo's ``slug_dir`` once and reopen
-    ``reopen`` (every stage from ``merge`` on) in each unit's state. True when
-    seeded now, False when it already was (a resume keeps its own state)."""
+    """Copy the staged work into the redo's ``slug_dir`` and its side copy
+    beside it once, and reopen ``reopen`` (every stage from ``merge`` on) in
+    each unit's state. True when seeded now, False when it already was (a
+    resume keeps its own state)."""
     from .state import RunState, state_path
 
     if (slug_dir / MARKER).is_file():
         return False
-    if not Path(staged).is_dir():
+    if not (Path(staged) / "seed").is_dir():
         raise SeedMissing(f"no staged work at {staged}; nothing was read")
-    shutil.copytree(staged, slug_dir, dirs_exist_ok=True)
+    shutil.copytree(Path(staged) / "seed", slug_dir, dirs_exist_ok=True)
+    prior = slug_dir.parent / PRIOR
+    if prior.exists():
+        _writable(prior)
+        shutil.rmtree(prior)
+    if (Path(staged) / "prior").is_dir():
+        shutil.copytree(Path(staged) / "prior", prior)
     for u in units:
         st = RunState.load_or_new(state_path(slug_dir.parent, slug_dir.name, u), slug=slug_dir.name, unit=u)
         st.outcome = st.outcome_reason = st.expected_finish = None
@@ -147,73 +188,27 @@ def seed(staged: Path, slug_dir: Path, units: list[str], reopen: list[str]) -> b
             rec.dollars_after = None  # the old job's spend is not this job's
         st.invalidate(list(reopen))
     (slug_dir / MARKER).write_text(json.dumps({"from": FROM_STAGE, "units": list(units)}), encoding="utf-8")
+    _writable(Path(staged))
     shutil.rmtree(staged, ignore_errors=True)
     return True
 
 
-def pages_match(slug_dir: Path, unit: str) -> bool:
-    """Every rebuilt exhibit holds the delivered one's pages, in order: the
-    same page map entries (exhibit, title, files) and page text signatures."""
-    prior = slug_dir / "runs" / unit / PRIOR
-    outdir = slug_dir / "out" / unit
-    try:
-        old_map = json.loads((prior / PAGE_MAP).read_text(encoding="utf-8"))
-        old_pages = json.loads((prior / PAGES).read_text(encoding="utf-8"))
-        new_map = json.loads((outdir / PAGE_MAP).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    keys = ("exhibit", "title", "files", "total_pages")
-    if [{k: e.get(k) for k in keys} for e in old_map] != [{k: e.get(k) for k in keys} for e in new_map]:
-        return False
-    return bool(old_pages) and page_signatures(outdir) == old_pages
-
-
-def set_aside_answers(slug_dir: Path, unit: str) -> int:
-    """Move every saved entry-read answer out of reach (``redo_prior/``)."""
-    run = slug_dir / "runs" / unit
-    src = run / ANSWERS
-    if not src.is_dir():
-        return 0
-    n = sum(1 for _ in src.glob("*.json"))
-    dest = run / PRIOR / "entry_read_set_aside"
-    if dest.exists():
-        shutil.rmtree(dest)
-    shutil.move(str(src), str(dest))
-    return n
-
-
-def condensed_by_text(slug_dir: Path, unit: str) -> dict[str, str]:
-    """sha256 of an old pre-condense entry -> its old condensed text, from
-    ``redo_prior``. {} when the two files do not pair entry for entry."""
-    from ..stages.condense import split_entries
-
-    prior = slug_dir / "runs" / unit / PRIOR
-    src = next((prior / n for n in ENTRIES if (prior / n).is_file()), None)
-    if src is None or not (prior / CONDENSED).is_file():
-        return {}
-    _, before = split_entries(src.read_text(encoding="utf-8"))
-    _, after = split_entries((prior / CONDENSED).read_text(encoding="utf-8"))
-    if len(before) != len(after):
-        return {}
-    return {text_key(b): a for b, a in zip(before, after, strict=True)}
-
-
-def text_key(entry: str) -> str:
-    return hashlib.sha256(entry.strip().encode()).hexdigest()
+def _writable(root: Path) -> None:
+    """Let a read-only side copy be removed (its files, not its directories, are read-only)."""
+    for p in root.rglob("*"):
+        if p.is_file():
+            os.chmod(p, stat.S_IRUSR | stat.S_IWUSR)
 
 
 __all__ = [
     "FROM_STAGE",
     "MARKER",
     "PRIOR",
+    "SEED_ALLOW",
     "SEED_DIR",
     "SeedMissing",
-    "condensed_by_text",
-    "page_signatures",
-    "pages_match",
+    "allowed",
     "seed",
-    "set_aside_answers",
     "stage",
     "staging",
-    "text_key",
 ]

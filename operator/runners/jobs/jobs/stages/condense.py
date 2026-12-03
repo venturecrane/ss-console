@@ -12,9 +12,10 @@ shorter. An entry failing any of these keeps its long form. Pre-incident
 routine entries are never condensed: the scope stage drops them or the
 summary collapses them.
 
-A REDO (``medchron/redo_seed``, 2026-12-02) reuses the delivered job's short
-form for an entry whose text before condensing is unchanged (keyed by its
-sha256), so only an entry the merge changed is sent.
+A REDO (``medchron/redo_reuse``, 2026-12-02) reuses the delivered job's short
+form for an entry whose question is unchanged (its text before condensing,
+the prompt, the form and the model), when it still passes ``accept``, so only
+an entry the merge changed is sent.
 
 entries_condensed.md is written unconditionally, byte for byte the source
 when nothing condensed: a stale file from an earlier run once carried old
@@ -27,7 +28,7 @@ import re
 import time
 
 from .. import llm
-from ..medchron import form as FORM, prompts, redo_seed
+from ..medchron import form as FORM, prompts, redo_reuse
 from ..limits import LimitHold
 from .base import StageRun
 from ..text_rules import ENTRY_START as ENTRY, EXHIBIT_CITE_PLAIN as CITE
@@ -84,13 +85,6 @@ def accept(orig: str, new: str) -> str | None:
     return None
 
 
-def _prior(sr: StageRun) -> dict[str, str]:
-    """A redo's delivered short forms by entry text; {} for any other job."""
-    if not getattr(sr.job, "redo_of", None):
-        return {}
-    return redo_seed.condensed_by_text(sr.slug_dir, sr.unit.unit)
-
-
 def condense(sr: StageRun, src: str, incident: str, pause: float = PAUSE_SECONDS) -> tuple[str, dict]:
     preamble, entries = split_entries(src)
     routine = [i for i, e in enumerate(entries) if is_routine(e) and len(e.split()) > MIN_WORDS]
@@ -101,16 +95,18 @@ def condense(sr: StageRun, src: str, incident: str, pause: float = PAUSE_SECONDS
         f"{before_n - len(routine)} pre-incident routine skipped"
     )
     out = list(entries)
+    form = FORM.of(sr)
     model, system = (
         llm.model_for(sr.cfg, "mechanical"),
-        prompts.load("condense-system", sr.cfg, admin_pages=FORM.of(sr)),
+        prompts.load(redo_reuse.CONDENSE_PROMPT, sr.cfg, admin_pages=form),
     )
     kept_long = condensed = failed = reused = 0
-    prior = _prior(sr)
+    prior = redo_reuse.condensed(sr, form, model)  # {} unless a redo
     for n, i in enumerate(routine, 1):
         orig = entries[i]
-        if redo_seed.text_key(orig) in prior:
-            out[i] = prior[redo_seed.text_key(orig)]
+        short = prior.get(redo_reuse.condense_key(orig, form, model))
+        if short is not None and accept(orig, short) is None:
+            out[i] = short
             reused += 1
             continue
         try:

@@ -355,6 +355,8 @@ def test_medchron_jobs_runtime_read_projects_rows(broker):
     # work key. Dropping the column would silently return the console to
     # counting every launch as its own debit.
     assert "work_digest" in runtime_read._MEDCHRON_JOBS_COLUMNS
+    # A redo's pages are left out of the firm's use by this column.
+    assert "redo_of" in runtime_read._MEDCHRON_JOBS_COLUMNS
     assert broker.requests[-1]["action"] == "medchron_job_list"
 
 

@@ -139,29 +139,57 @@ def _write(path: Path, obj: dict[str, Any]) -> None:
 @dataclass
 class Asker:
     """One question, answered once: from a good answer file, else (replay) a
-    request file and Pending, else one paid call saved before it returns."""
+    request file and Pending, else one paid call saved before it returns. A
+    redo also reads the delivered job's answers (``prior``,
+    ``medchron/redo_reuse.PriorAnswers``): the same request about the same
+    pages is answered there, copied here, and not paid again."""
 
     sr: StageRun
     model: str
     d: Path
     replay: bool
+    prior: Any = None
+    reused: int = 0
     calls: int = 0
     pending: list[str] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def _saved(self, name: str, kind: str, h: str, valid: Valid | None) -> str | None:
+    def _saved(
+        self, name: str, kind: str, h: str, valid: Valid | None, content: list[dict[str, Any]] | None = None
+    ) -> str | None:
         f = self.d / f"{name}.{kind}.json"
         got = read_json(f, {}) if f.is_file() else {}
         if not isinstance(got, dict) or got.get("hash") != h or not isinstance(got.get("text"), str):
-            return None
+            return self._prior(name, kind, h, valid, content)
         if self.replay:
             return got["text"]
         if got.get("stop_reason") == "max_tokens" or (valid is not None and not valid(got["text"])):
             return None  # a bad answer is never reused: it is asked again
         return got["text"]
 
+    def _prior(
+        self, name: str, kind: str, h: str, valid: Valid | None, content: list[dict[str, Any]] | None
+    ) -> str | None:
+        """The delivered job's answer to this exact request about these pages."""
+        if not self.prior or content is None:
+            return None
+        pics = [(int(b["exhibit"]), int(b["page"])) for b in serial(content) if b["type"] == "image" and "exhibit" in b]
+        if any(b["type"] == "image" and "exhibit" not in b for b in serial(content)):
+            return None  # a picture no label names cannot be compared
+        got = self.prior.get(h, pics)
+        if not isinstance(got, dict) or got.get("hash") != h or not isinstance(got.get("text"), str):
+            return None
+        if self.replay:
+            return got["text"]
+        if got.get("stop_reason") == "max_tokens" or (valid is not None and not valid(got["text"])):
+            return None
+        _write(self.d / f"{name}.{kind}.json", got)
+        with self._lock:
+            self.reused += 1
+        return got["text"]
+
     def peek(self, name: str, kind: str, system: str, content: list[dict[str, Any]], valid: Valid | None) -> str | None:
-        return self._saved(name, kind, request_hash(self.model, system, content), valid)
+        return self._saved(name, kind, request_hash(self.model, system, content), valid, content)
 
     def ask(
         self,
@@ -173,7 +201,7 @@ class Asker:
         max_tokens: int = MAX_TOKENS,
     ) -> tuple[str, str]:
         h = request_hash(self.model, system, content)
-        got = self._saved(name, kind, h, valid)
+        got = self._saved(name, kind, h, valid, content)
         if got is not None:
             return got, "end_turn"
         if self.replay:

@@ -3709,7 +3709,7 @@
       "wiped": false
     },
     "running/exit.run.list_matter.4": {
-      "code": "list_matter",
+      "code": "redo_unseeded",
       "ended_while_away": false,
       "ending": "held",
       "filed_sets": 0,
@@ -3720,7 +3720,7 @@
       "record_late": false,
       "run": {
         "by": "code",
-        "code": "list_matter",
+        "code": "redo_unseeded",
         "event": "stop",
         "kind": "plumbing",
         "stage": "list_matter",
@@ -3959,6 +3959,30 @@
       "run": {
         "by": "code",
         "code": "redo_no_collapse",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "render",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["audit_decide", "coverage_decide"],
+      "wiped": false
+    },
+    "running/exit.run.render.4": {
+      "code": "redo_refused",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["gate_held"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "redo_refused",
         "event": "stop",
         "kind": "plumbing",
         "stage": "render",
@@ -4777,7 +4801,7 @@
       "wiped": false
     },
     "running/exit.update.list_matter.4": {
-      "code": "list_matter",
+      "code": "redo_unseeded",
       "ended_while_away": false,
       "ending": "held",
       "filed_sets": 0,
@@ -4788,7 +4812,7 @@
       "record_late": false,
       "run": {
         "by": "code",
-        "code": "list_matter",
+        "code": "redo_unseeded",
         "event": "stop",
         "kind": "plumbing",
         "stage": "list_matter",
@@ -6691,7 +6715,7 @@
       "wiped": false
     }
   },
-  "count": 292,
+  "count": 293,
   "not_applicable": {
     "delivered/cap_hold": "a delivered row never moves again: _ALLOWED_NEXT['delivered'] is empty (workspace_broker/medchron_ledger.py) and nothing re-queues it, so no child runs to stop or mismatch",
     "delivered/deploy_stop": "a delivered row never moves again: _ALLOWED_NEXT['delivered'] is empty (workspace_broker/medchron_ledger.py) and nothing re-queues it, so no child runs to stop or mismatch",
