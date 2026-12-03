@@ -132,22 +132,6 @@ def keep(run_dir: Path, job_id: str, data: Path, *, units: bool = True) -> bool:
     recs, served = job_records(data) if units else [], _served_of(data)
     if not recs and not served:
         return False
-    return _write(run_dir, job_id, data, recs, served)
-
-
-def refresh_served(run_dir: Path, job_id: str, data: Path) -> bool:
-    """One owed set SMD filed later (``deliver_by_smd --set``): the store's
-    served sets as the job now records them, its form records as kept."""
-    try:
-        kept = json.loads((Path(run_dir) / STORE / f"{job_id}.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        kept = {}
-    units = kept.get("units") if isinstance(kept, dict) else None
-    served = _served_of(data)
-    return bool(served) and _write(run_dir, job_id, data, units if isinstance(units, list) else [], served)
-
-
-def _write(run_dir: Path, job_id: str, data: Path, recs: list[dict[str, Any]], served: dict[str, Any]) -> bool:
     d = Path(run_dir) / STORE
     d.mkdir(parents=True, exist_ok=True)
     tmp = d / f".{job_id}.json.tmp"

@@ -10,7 +10,9 @@ way Word resolves them: the run or paragraph first, then the style chain.
 An auto-numbered paragraph carries the number Word renders for it, computed
 from numbering.xml (counters per list, a lower level restarting when a higher
 one advances, ``startOverride`` honoured), so an item whose number is not in
-its text still reads with its number.
+its text still reads with its number. A block holding a tracked change not
+yet accepted or rejected is marked ``revised`` (an element whose change left
+no words gets an empty revised block), and the reader reads no such paper.
 """
 
 from __future__ import annotations
@@ -19,11 +21,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ... import word_revisions
 from .model import Block
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _MC_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 _OFF = {"0", "false", "off", "none"}
+#: Word's tracked changes not yet accepted or rejected (``word_revisions``, the
+#: one home). A block holding one is read as ``revised``.
+REVISIONS = tuple(sorted(word_revisions.QNAMES))
 
 
 def _on(el: Any) -> bool | None:
@@ -180,6 +186,11 @@ def _own_text(p: Any) -> str:
     return " ".join("".join(parts).split())
 
 
+def _revised(el: Any) -> bool:
+    """True when ``el`` holds a tracked change outside any text box anchored in it."""
+    return any(not _in_box(r, el) for r in el.iter(*REVISIONS))
+
+
 def _runs(p: Any) -> list[Any]:
     return [
         r for r in p.iter(f"{_W}r") if not _in_box(r, p) and "".join(t.text or "" for t in r.iter(f"{_W}t")).strip()
@@ -242,6 +253,7 @@ def _para_block(bid: str, p: Any, st: _Styles, nb: _Numbering, **flags: bool) ->
         num_level=level,
         align="left" if jc is None else jc.get(f"{_W}val", "left"),
         heading=heading if 0 < heading <= 9 else 0,
+        revised=_revised(p),
         **flags,
     )
 
@@ -263,7 +275,18 @@ def _row_block(bid: str, row: Any) -> Block | None:
     if not text:
         return None
     letters = [c for c in text if c.isalpha()]
-    return Block(id=bid, text=text, caps=bool(letters) and all(c.isupper() for c in letters), in_table=True)
+    caps = bool(letters) and all(c.isupper() for c in letters)
+    return Block(id=bid, text=text, caps=caps, in_table=True, revised=_revised(row))
+
+
+def _with_revision(bid: str, el: Any, made: list[Block]) -> list[Block]:
+    """``made``, the blocks read from ``el``; when ``el`` holds a tracked change
+    that none of them carries (a paragraph deleted whole, a table's or a
+    section's changed properties), one empty revised block stands for it, so a
+    change that left no words is never read as no change."""
+    if any(b.revised for b in made) or not _revised(el):
+        return made
+    return [*made, Block(id=bid, text="", revised=True)]
 
 
 def from_document(doc: Any) -> list[Block]:
@@ -272,16 +295,14 @@ def from_document(doc: Any) -> list[Block]:
     nb = _Numbering.of(doc.part.numbering_part.element if _has_numbering(doc) else None)
     out: list[Block] = []
     for i, el in enumerate(doc.element.body.iterchildren()):
+        made: list[Block | None] = []
         if el.tag == f"{_W}p":
-            b = _para_block(f"p{i}", el, st, nb)
-            out += [b] if b else []
-            for k, tp in enumerate(_textboxes(el)):
-                tb = _para_block(f"p{i}.x{k}", tp, st, nb, in_textbox=True)
-                out += [tb] if tb else []
+            made.append(_para_block(f"p{i}", el, st, nb))
+            made += [_para_block(f"p{i}.x{k}", tp, st, nb, in_textbox=True) for k, tp in enumerate(_textboxes(el))]
         elif el.tag == f"{_W}tbl":
-            for j, row in enumerate(el.iterchildren(f"{_W}tr")):
-                rb = _row_block(f"t{i}.r{j}", row)
-                out += [rb] if rb else []
+            made += [_row_block(f"t{i}.r{j}", row) for j, row in enumerate(el.iterchildren(f"{_W}tr"))]
+        bid = f"p{i}" if el.tag == f"{_W}p" else f"t{i}" if el.tag == f"{_W}tbl" else f"x{i}"
+        out += _with_revision(bid, el, [b for b in made if b is not None])
     return out
 
 

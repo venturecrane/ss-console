@@ -6,7 +6,6 @@
 * ``parts``: a response read into its sentences;
 * ``grid``: which item each judged clause applies to, per document;
 * ``makers``: code writes the firm's sentences into a response;
-* ``written``: a ground the book has no sentence for, written for the request;
 * ``stage``: one document through the rules stage;
 * ``hook``: the lanes' call sites, each a no-op until the firm switches it on.
 

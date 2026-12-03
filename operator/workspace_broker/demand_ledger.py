@@ -135,6 +135,8 @@ CREATE_SPEND_SQL = (
 )
 CREATE_SPEND_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_demand_spend_at ON demand_spend(at)"
 IN_FLIGHT = ("submitted", "running")
+#: A reason's leading code (``<snake_case_code>: ``), cut from the agent's view.
+_REASON_CODE = re.compile(r"\A[a-z][a-z0-9_]{0,63}: ")
 PROJECTION = (
     "id",
     "created_at",
@@ -351,8 +353,15 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
     # -- reads -------------------------------------------------------------
     @staticmethod
     def project(row: dict[str, Any]) -> dict[str, Any]:
-        """The row as the agent and console see it: no request text, no ref."""
+        """The row as the agent and console see it: no request text, no ref, and
+        no leading reason code. The runner opens each reason with a code
+        (``jobs/demand/outcome.py`` ``coded``) for the miss collector; the agent
+        writes the firm's held reply from this row, so the code never reaches it
+        (review r38 P3). The full row (root's ``demand_job_status``) keeps it."""
         out = {k: row.get(k) for k in PROJECTION}
+        reason = out.get("reason")
+        if isinstance(reason, str):
+            out["reason"] = _REASON_CODE.sub("", reason, count=1)
         delivery = json.loads(row["delivery_json"]) if row.get("delivery_json") else None
         out["files"] = (delivery or {}).get("files")
         return out

@@ -3,8 +3,7 @@
 
 G3: SMD's hand filing names who filed it on its delivered audit row.
 G4: a set SMD filed by hand keeps its served sets, so a later change pins each
-filed response to the request numbers served, and one owed set filed later
-(``--set``) refreshes them, keeping the job's own form records.
+filed response to the request numbers served.
 """
 
 from __future__ import annotations
@@ -67,26 +66,3 @@ def test_the_command_requires_who_filed_it(seat, tmp_path) -> None:
         assert exc.code == 2
     else:
         raise AssertionError("a whole-job record without --by was accepted")
-
-
-def test_an_owed_set_filed_later_refreshes_the_kept_served_sets(seat) -> None:
-    """FALSIFIER: skip the refresh and the store still says the set is being
-    prepared by us, so a later change finds no filed document for it."""
-    from test_drafting_served import FORM, HAND, _delivered_with_owed
-
-    from jobs.drafting import served
-
-    _broker, _client, lane, _db, _q = seat
-    jid = _delivered_with_owed(seat, [FORM])
-    data = lane.job_dir(jid) / "data"
-    (data / saved.SERVED_FILES["served"]).write_text(json.dumps({"sets": SERVED}))
-    store = lane.run_dir / saved.STORE / f"{jid}.json"
-    store.parent.mkdir(parents=True, exist_ok=True)
-    unit = {"label": "x", "answers": [{"number": "1.1"}]}
-    store.write_text(json.dumps({"job_id": jid, "matter_id": "", "units": [unit]}))
-    dbs.apply_set(lane, dbs.plan_set(lane, jid, json.loads(json.dumps(HAND)), FORM, quiet=True))
-    kept = json.loads(store.read_text())
-    form = [r for r in kept["served_outcomes"] if r["set"] == FORM]
-    assert form and form[0]["status"] == served.FILED and form[0]["document"] == "Form Responses.docx"
-    assert kept["served"] == SERVED
-    assert kept["units"] == [unit]  # the runner's own form records stay as the lane kept them

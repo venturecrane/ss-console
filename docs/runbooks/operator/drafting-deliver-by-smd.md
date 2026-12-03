@@ -139,7 +139,9 @@ matter". The tool writes no "Could not finish" row of its own.
 no email (`--quiet` is still accepted and changes nothing). The dry run says so
 in one line, `EMAIL: no email will be sent ...`. Tell him yourself, as an SMD
 note in his request's thread ([smd-note](smd-note.md)), once the files are on
-his matter.
+his matter. Dry-run that note before filing, with `--filed` naming each
+document's local copy so the numbers and dates they state may appear in it: a
+note refused after the filing leaves the attorney with files and no word.
 
 With `--notify`, the lane's own delivered reply goes from the Operator in his
 request thread, naming the recorded files; the daemon dispatches it on its next

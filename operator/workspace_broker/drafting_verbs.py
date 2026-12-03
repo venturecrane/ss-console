@@ -59,7 +59,7 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
-from . import drafting_waiting, page_store_meta, smd_owed
+from . import drafting_lane_held, drafting_waiting, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -555,6 +555,7 @@ class DraftingVerbs:
         by = drafting_finish.take_finished_by(state, fields)  # audit-only (drafting_finish.py)
         row = self._db.record(job_id, state, dict(fields))
         if row.get("prev_state") == state:
+            drafting_lane_held.audit(self, job_id, state, row, fields)  # the lane gate's hold note
             drafting_waiting.run_after(self, row)  # a retried record finishes a release a raise cut short
             return {"ok": True, "job": DraftingLedger.project(row)}
         meta: dict[str, Any] = {

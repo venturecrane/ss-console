@@ -25,7 +25,7 @@ import re
 from collections import Counter
 from typing import Any
 
-from . import responses as rs
+from ..paper import target as tg
 
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', " ": " "})
 #: Every count a score carries, in the order a report prints them.
@@ -33,10 +33,10 @@ COUNTS = ("made", "correct", "missed", "extra", "wrong")
 
 
 def norm(text: str) -> str:
-    return " ".join(rs.plain(text).translate(_QUOTES).split())
+    return " ".join(tg.plain(text).translate(_QUOTES).split())
 
 
-def _texts(doc: rs.Document) -> dict[str, str]:
+def _texts(doc: tg.Document) -> dict[str, str]:
     return {r.number: norm(doc.text_of(r)) for r in doc.responses}
 
 
@@ -62,7 +62,7 @@ def _tally(statuses: list[str]) -> dict[str, int]:
     }
 
 
-def responses(base: rs.Document, out: rs.Document, key: rs.Document) -> dict[str, Any]:
+def responses(base: tg.Document, out: tg.Document, key: tg.Document) -> dict[str, Any]:
     """Each response's status and the document's counts."""
     b, o, k = _texts(base), _texts(out), _texts(key)
     numbers = list(dict.fromkeys([*b, *k, *o]))
@@ -77,7 +77,7 @@ def _changes(before: list[str], after: list[str]) -> Counter[tuple[str, str]]:
     )
 
 
-def index(base: rs.Document, out: rs.Document, key: rs.Document) -> dict[str, Any]:
+def index(base: tg.Document, out: tg.Document, key: tg.Document) -> dict[str, Any]:
     """The index's lines scored as changes: the lane's against the key's."""
     lines = [[norm(x) for x in d.index_lines()] for d in (base, out, key)]
     made, keyed = _changes(lines[0], lines[1]), _changes(lines[0], lines[2])
@@ -140,7 +140,7 @@ def change_kinds(before: str, after: str, book: Any = None) -> set[str]:
     return out
 
 
-def kinds(base: rs.Document, out: rs.Document, key: rs.Document, book: Any = None) -> dict[str, dict[str, int]]:
+def kinds(base: tg.Document, out: tg.Document, key: tg.Document, book: Any = None) -> dict[str, dict[str, int]]:
     """Per kind: ``correct`` (the key made it and the lane's response equals
     the key's), ``missed`` (the key made it, the lane's response is not the
     key's), ``extra`` (the lane made it, the key did not)."""
