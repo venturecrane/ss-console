@@ -278,7 +278,7 @@ def test_a_removal_that_finds_nothing_it_names(tmp_path, when, held):
     read = {"rules": [{**R6_READ, "clauses": [{**R6_READ["clauses"][0], "when": when}]}]}
     g = {"items": [{"item": "1", "marks": "Y", "cells": {"1": {"state": "apply", "keys": ["privacy"]}}},
                    {"item": "2", "marks": "N"}]}  # fmt: skip
-    run = lambda: stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), [R6]), _doc())  # noqa: E731
+    run = lambda: stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), [R6]), _doc())  # noqa: E731 - a named one-line runner keeps the test readable
     if held:
         with pytest.raises(DraftingFailed, match="^rule_unmet: .*response 1: nothing of privacy to remove"):
             run()
