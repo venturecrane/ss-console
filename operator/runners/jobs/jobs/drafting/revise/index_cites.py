@@ -6,11 +6,12 @@ reading every exhibit its responses cite fail-closed (:func:`scan`).
 
 WHY (review, 2026-12-02). ``index_fix.letters`` reads "Exhibit B" and "Exhibits
 A and C" to move index lines; it was never meant as a gate, and "Exhibits A-C",
-"exhibit C", "EXHIBIT C" and "Exhibit 3" all filed past the check that used it.
-This scan is the gate's own: any case, "Ex." and "Exs." too, ranges expanded
-("A-C", "A–C", "A through C"), and a citation it cannot read as a letter (a
-number, a quoted or bracketed letter, a blank) is named as unreadable, so the
-job stops rather than files. ``index_fix.letters`` is left as it is.
+"exhibit C", "EXHIBIT C" and "Exhibit 3" filed past the check that used it. A
+second reader that listed the forms it refused missed five more ("Exhibit
+**C**", "Exhibits A and/or C", "Exhibit No. 3", "Exh. C", "Exhibit Twelve"),
+so this one is a whitelist: every occurrence of the cue must read as the one
+accepted citation (:func:`scan`), or the job stops. ``index_fix.letters`` is
+left as it is.
 """
 
 from __future__ import annotations
@@ -29,73 +30,72 @@ RULE_MET = "rule-met-by-index.json"
 #: A unit's whole text after the change, as it is filed (``book_run.render``).
 AFTER = "after.md"
 
-#: "Exhibit", "Exhibits", "Ex.", "Exs.", any case, then the cited items.
-_CUE = re.compile(r"(?i)\bex(?:hibit)?s?\.?\s+")
-#: One cited item: a word, a number, or a quoted or bracketed thing (blanks too).
-_ITEM = re.compile(r"""\s*(?:["'“‘\[(][^"'”’\])]{0,20}["'”’\])]|_+|[A-Za-z0-9]+)""")
-#: Between two items of one citation.
-_JOIN = re.compile(r"(?i)\s*(?:,\s*(?:and\s+|or\s+)?|\s(?:and|or|&)\s+|&\s*|\s*[-–—]\s*|\s+(?:through|thru)\s+)")
-_RANGE = re.compile(r"(?i)^\s*(?:[-–—]|through|thru)\s*$")
-_LETTER = re.compile(r"(?i)^([a-z])\1?$")
-_NUMBER_WORDS = {"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+#: Every word that may begin a citation: "Exhibit(s)", "Exh(s).", "Ex(s).", any case.
+_CUE = re.compile(r"(?i)\bex(?:h(?:ibit)?)?s?\b\.?")
+#: The same word glued to what it cites ("ExhibitC"), which ``_CUE`` cannot see.
+_GLUED = re.compile(r"(?i:\bexhibit)(?=[A-RT-Z0-9]|S[A-Z0-9])")
+#: The ONE accepted citation, read right after the cue: a space, then capital
+#: letters or single-letter ranges, joined by ", " / " and " / " or " (and ", and").
+_L = r"[A-Z]{1,2}"
+_ITEM = rf"(?:[A-Z](?:-|\u2013| through )[A-Z]|{_L})"
+_GRAMMAR = re.compile(rf" ({_ITEM}(?:(?:, (?:and |or )?| and | or ){_ITEM})*)")
+#: What may follow an accepted citation: the end, closing punctuation not
+#: run on into a sub-exhibit ("A.1"), or a lower-case word that is not a joiner
+#: ("Exhibit A at page 2", "Exhibit A, which").
+_JOINERS = r"(?:and|or|nor|through|thru|to)"
+_AFTER = re.compile(rf"$|[.;:)](?![A-Za-z0-9])|,? (?!{_JOINERS}\b)[a-z]+\b(?![/\-\u2013])")
+#: Lower-case words after the cue that make it prose, not a citation (closed list).
+_EXEMPT = re.compile(r" (?:thereto|attached|list|index|parte|hereto)\b")
+_RANGE = re.compile(r"([A-Z])(?:-|\u2013| through )([A-Z])")
 
 
-def _letter(item: str) -> str | None:
-    """The item as an index letter: one letter, or one letter doubled ("AA"),
-    any case; an all-capital pair is read as a letter too (and so unlisted)."""
-    if _LETTER.match(item) or (len(item) == 2 and item.isalpha() and item.isupper()):
-        return item.upper()
-    return None
-
-
-def _plain_word(item: str) -> bool:
-    """A lower-case word: prose after the cue ("ex parte", "exhibits no sign"), not a citation."""
-    return item.isalpha() and not item.isupper() and len(item) > 1 and item.lower() not in _NUMBER_WORDS
+def _letters(cited: str) -> set[str] | None:
+    """The letters an accepted citation names; None for a range written backwards."""
+    out: set[str] = set()
+    for item in re.split(r", (?:and |or )?| and | or ", cited):
+        m = _RANGE.fullmatch(item)
+        if m and m.group(1) >= m.group(2):
+            return None
+        out |= {chr(c) for c in range(ord(m.group(1)), ord(m.group(2)) + 1)} if m else {item}
+    return out
 
 
 def scan(text: str) -> tuple[set[str], list[str]]:
-    """(the letters ``text`` cites, the citations it cannot read as letters)."""
+    """(the letters ``text`` cites, each citation outside the one accepted form).
+
+    A WHITELIST (review, 2026-12-02, second round): every occurrence of the cue
+    must read as the one grammar, or it is named and the job stops; only a cue
+    followed by a word of the closed prose list (``_EXEMPT``) is passed over."""
+    t = plain_text(text)
     letters: set[str] = set()
-    unreadable: list[str] = []
-    for cue in _CUE.finditer(text):
-        pos, prev, joined = cue.end(), None, None
-        while True:
-            m = _ITEM.match(text, pos)
-            if not m:
-                break
-            item = m.group(0).strip()
-            if not _LETTER.match(item) and _plain_word(item):
-                break  # prose, never a citation (or the end of one: "Exhibit A and the records")
-            got = _letter(item)
-            if got is None:
-                unreadable.append(f"{cue.group(0).strip()} {item}")
-            elif prev is not None and joined is not None and _RANGE.match(joined):
-                if len(prev) == 1 and len(got) == 1 and prev <= got:
-                    letters |= {chr(c) for c in range(ord(prev), ord(got) + 1)}
-                else:
-                    unreadable.append(f"{cue.group(0).strip()} {prev}{joined}{got}")
-            else:
-                letters.add(got)
-            prev, pos = got, m.end()
-            j = _JOIN.match(text, pos)
-            if not j:
-                break
-            joined, pos = j.group(0), j.end()
-            again = _CUE.match(text, pos)  # "Exhibit A and Exhibit B"
-            if again:
-                pos = again.end()
-    return letters, unreadable
+    bad: list[str] = [m.group(0) + t[m.end() : m.end() + 12] for m in _GLUED.finditer(t)]
+    for cue in _CUE.finditer(t):
+        at = cue.end()
+        if _EXEMPT.match(t, at):
+            continue
+        m = _GRAMMAR.match(t, at)
+        got = _letters(m.group(1)) if m and _AFTER.match(t, m.end()) else None
+        if got is None:
+            bad.append(t[cue.start() : at + 16].strip())
+        else:
+            letters |= got
+    return letters, bad
+
+
+def plain_text(text: str) -> str:
+    """The words as a reader sees them: no markdown marks, no escapes."""
+    return rs.plain(re.sub(r"\\(.)", r"\1", text))
 
 
 def problems(texts: list[str], listed: set[str]) -> list[str]:
     """What the cited exhibits get wrong against an index listing ``listed``:
-    each letter it does not list, and each citation that is not a letter."""
+    each letter it does not list, and each citation outside the accepted form."""
     cited: set[str] = set()
     out: list[str] = []
     for t in texts:
         got, bad = scan(t)
         cited |= got
-        out += [f"{b} (not a letter)" for b in bad if f"{b} (not a letter)" not in out]
+        out += [f"{b!r} (not an accepted citation)" for b in bad if f"{b!r} (not an accepted citation)" not in out]
     out += [f"Exhibit {x} (not in the index)" for x in sorted(cited - listed, key=lambda x: (len(x), x))]
     return out
 
