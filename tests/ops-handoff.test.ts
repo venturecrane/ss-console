@@ -42,7 +42,7 @@ function stubFly(dir: string): void {
     `#!/bin/bash
 echo "$*" >> "${calls}"
 case "$*" in
-  *"machine list"*) echo '[{"id":"m1","state":"started"}]' ;;
+  *"machine list"*) one='[{"id":"m1","state":"started"}]'; echo "\${MACHINES:-$one}" ;;
   *"cat > ~/inbox/pending-"*) f=$(echo "$*" | grep -o 'pending-[^ ]*\\.md' | head -1); cat > "${inbox}/$f" ;;
   *"wc -c"*) f=$(echo "$*" | grep -o 'pending-[^ ]*\\.md' | head -1); wc -c < "${inbox}/$f" ;;
   *"tmux has-session"*) [ "\${TMUX_FAIL:-0}" = 1 ] || echo opened ;;
@@ -147,6 +147,28 @@ beforeEach(() => {
 })
 
 describe('ops-handoff', () => {
+  // 2026-12-02: the workspace's host had no room, it was moved to a new Machine,
+  // and Fly listed the old, unstartable one first. Waking the first listed would
+  // have started the old one, and the workspace would never answer.
+  const OLD = { id: 'old', state: 'stopped', created_at: '2026-10-17T18:47:49Z' }
+  const startCalls = () =>
+    fs
+      .readFileSync(calls, 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith('machine start'))
+
+  it('wakes the newest Machine when every Machine is stopped, not the first listed', () => {
+    const NEW = { id: 'new', state: 'stopped', created_at: '2026-12-02T14:39:26Z' }
+    handoff(['ap', 'check the facilities'], { MACHINES: JSON.stringify([OLD, NEW]) })
+    expect(startCalls()).toEqual([expect.stringMatching(/^machine start new /)])
+  })
+
+  it('starts nothing when a Machine is already started, wherever it is listed', () => {
+    const NEW = { id: 'new', state: 'started', created_at: '2026-12-02T14:39:26Z' }
+    handoff(['ap', 'check the facilities'], { MACHINES: JSON.stringify([OLD, NEW]) })
+    expect(startCalls()).toEqual([])
+  })
+
   it('prints the workspace session name, and that name carries the task file id', () => {
     const out = handoff(['ap', 'check the facilities'])
     const name = out.match(/Its session is ops-ashton-price-(\d+)\./)
@@ -462,6 +484,49 @@ describe('ops-handoff', () => {
       const got = sayStatus({ REMOTE_EXEC: '1', SENDKEYS_FAIL: '1' })
       expect(got.status).toBe(1)
       expect(got.err).toMatch(/^not delivered: .*typing into ops-ashton-price-61703 failed/)
+    })
+
+    // 2026-11-24: a task session answered a --say message, ended its turn and
+    // sat idle, twice on one matter. While the task has no outcome, the message
+    // file ends by telling it to go back to the task.
+    describe('the carry-on line', () => {
+      const CARRY_ON =
+        'When you have answered this, carry on with your task from where you left it, without stopping, until you write its outcome.'
+      const ws = () => path.join(home, 'ws')
+      const sayFile = (): string => {
+        const out = handoff(['ap', '--say', 'ops-ashton-price-61703', 'hold the filing'], {
+          REMOTE_EXEC: '1',
+        })
+        const id = out.match(/message (\d{6}-\d+) read back/)?.[1] ?? ''
+        return fs.readFileSync(path.join(ws(), 'inbox', `say-${id}.md`), 'utf8')
+      }
+      // The fake tmux's one window has pane pid 4242, as ops-start's task file
+      // and outbox file are named after it.
+      const claimTask = () => {
+        fs.mkdirSync(path.join(ws(), 'inbox'), { recursive: true })
+        fs.writeFileSync(path.join(ws(), 'inbox', 'task-20261124T150000-4242.md'), 'the task\n')
+      }
+
+      it('ends the message with it when the task has no outcome yet', () => {
+        claimTask()
+        expect(sayFile()).toBe(`hold the filing\n\n${CARRY_ON}\n`)
+      })
+
+      it('adds nothing when the task already wrote its outcome (or its hold)', () => {
+        claimTask()
+        fs.writeFileSync(path.join(ws(), 'outbox', 'task-20261124T150000-4242.md'), 'HOLD: x\n')
+        expect(sayFile()).toBe('hold the filing\n')
+      })
+
+      it('adds nothing for a session that is not a handed-off task', () => {
+        expect(sayFile()).toBe('hold the filing\n')
+      })
+
+      it("another task's outcome does not count as this one's", () => {
+        claimTask()
+        fs.writeFileSync(path.join(ws(), 'outbox', 'task-20261124T140000-999.md'), 'done\n')
+        expect(sayFile()).toContain(CARRY_ON)
+      })
     })
 
     it('says delivery unknown, exit 3, when no screen comes back', () => {

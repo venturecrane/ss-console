@@ -251,6 +251,9 @@ ACCEPTED_ACTION_TYPES: frozenset[str] = frozenset(
         # evidence a delivered job's claim rests on.
         "DELIVERY_PROOF_FAILED",
         "DELIVERY_PROVEN",
+        # ss-console 2026-12-02, BROKER-written (audit_verbs.hand_filing_none_append):
+        # SMD's record that a stopped drafting job gets no hand filing, and why.
+        "HAND_FILING_NONE",
     }
 )
 

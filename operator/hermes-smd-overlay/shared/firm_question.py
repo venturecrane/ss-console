@@ -28,9 +28,16 @@ its reader something when its CLOSING does:
 * its last sentence ends in "?"; or
 * its last paragraph (at most three sentences) carries one of the asks in
   :data:`_ASK_RES`: "Reply with the number" (no subject before it),
-  "Reply "yes" to proceed", "let me know which / whether", "tell me if /
-  whether", "please / can you confirm whether", "which would you prefer",
-  "would you like me to".
+  "Reply "yes" to proceed", "let me know which / whether / what / how",
+  "tell me if / whether / which / what / how / the / your", "please / can
+  you confirm whether", "Confirm that" (a request that the reader confirm,
+  with or without "?"), "can / could / would you confirm", "which would you
+  prefer", "would you like me to".
+
+One class is read in the whole reply, not only the closing (2026-12-02, an
+in-turn reply that began "I need one confirmation before I redraft"): a
+sentence saying the work waits on the reader's confirmation, answer,
+decision or direction (:data:`_NEED_RE`). Quoted discovery never says that.
 
 The closing is the reply's own text (quoted history, ``<blockquote>`` and
 ``gmail_quote`` dropped, web addresses removed), less the sign-off: trailing
@@ -92,12 +99,37 @@ _ASK_RES: tuple[re.Pattern[str], ...] = tuple(
         r"(?:number|count|choice|option|answer|one|matter|figure|date)\b",
         # Sentence-initial "Reply yes to proceed" (checked before quotes are stripped).
         r"^(?:please\s+)?(?:reply|respond)\s+[\"\u201c']?(?:yes|no|ok|approve|confirm)\b",
-        r"\blet\s+(?:me|us)\s+know\s+(?:which|whether)\b",
-        r"\btell\s+(?:me|us)\s+(?:if|whether)\b",
+        r"\blet\s+(?:me|us)\s+know\s+(?:which|whether|what|how)\b",
+        # A request for the reader's choice, with or without "?" (2026-12-02:
+        # "tell me the shape you want"). "We will tell the court which set"
+        # tells someone else.
+        r"\btell\s+(?:me|us)\s+(?:if|whether|which|what|how|the|your)\b",
         r"\b(?:please|can\s+you|could\s+you)\s+confirm\s+whether\b",
+        # A request that the reader confirm our reading is a question whether
+        # or not it ends in "?" (2026-12-02: "Confirm that, or tell me ...").
+        # A task ("Confirm the hearing date with the clerk", "Please confirm
+        # receipt was requested by ...") names what to confirm and is not.
+        r"^(?:please\s+|kindly\s+|just\s+)?confirm(?:\s+(?:that|this|it|whether|if|which|for\s+(?:me|us))\b|\s*[,.!;:]|$)",
+        r"\b(?:can|could|would|will)\s+you\s+(?:please\s+)?confirm\b",
         r"\bwhich\s+would\s+you\s+prefer\b",
         r"\bwould\s+you\s+like\s+(?:me|us)\s+to\b",
     )
+)
+
+#: A statement that the work waits on the reader (2026-12-02: "I need one
+#: confirmation before I redraft"). It asks wherever it stands, so the whole
+#: reply's own text is read for it, not only the closing; a quoted, listed,
+#: labelled or reported line is still set aside.
+_NEED_RE = re.compile(
+    r"\b(?:i|we)\s+(?:need|require|will\s+need|'ll\s+need|would\s+need|'d\s+need)\s+"
+    r"(?:(?:one|a|an|your|the|some|just\s+one|just\s+a)\s+)?(?:quick\s+|final\s+|short\s+)?"
+    r"(?:confirmation|answer|decision|direction|approval|go-ahead|sign-off|input|clarification"
+    r"|instructions?|guidance|choice|response|reply)\b"
+    r"|\b(?:wait(?:ing)?|await(?:ing)?)\s+(?:for\s+|on\s+)?your\s+"
+    r"(?:confirmation|answer|decision|direction|approval|go-ahead|sign-off|input|reply|response"
+    r"|instructions?|choice)\b"
+    r"|\bbefore\s+(?:i|we)\s+(?:can\s+)?\w+[^.?!\n]{0,60}?,\s*(?:please\s+)?(?:confirm|tell\s+(?:me|us))\b",
+    re.IGNORECASE,
 )
 
 
@@ -170,6 +202,21 @@ def _exempt(line: str, sentence: str) -> bool:
     )
 
 
+def _waits_on_reader(own: str) -> str:
+    """The first sentence anywhere in the reply's own lines that says the work
+    waits on the reader (:data:`_NEED_RE`), or ``""``."""
+    for line in own.splitlines():
+        if not line.strip():
+            continue
+        bare = _SINGLE_QUOTED_RE.sub("''", _DOUBLE_QUOTED_RE.sub('""', line))
+        for sentence in _sentences(bare.strip()):
+            if _exempt(line, sentence):
+                continue
+            if _NEED_RE.search(sentence):
+                return sentence[:200]
+    return ""
+
+
 def question_in(text: str, blocks: Iterable[str] = ()) -> str:
     """The reply's closing sentence that asks its reader something, or ``""``.
 
@@ -187,6 +234,9 @@ def question_in(text: str, blocks: Iterable[str] = ()) -> str:
     own = "\n".join(
         ln for ln in _URL_RE.sub("", _own_text(text)).splitlines() if _norm(ln) not in fixed
     )
+    needed = _waits_on_reader(own)
+    if needed:
+        return needed
     para = _closing(own)
     if not para:
         return ""

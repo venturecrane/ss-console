@@ -333,6 +333,9 @@ ACCEPTED_ACTION_TYPES = frozenset(
         # delivery could not be proven (paged), and the evidence a delivered one rests on.
         "DELIVERY_PROOF_FAILED",
         "DELIVERY_PROVEN",
+        # SMD's record that a stopped drafting job gets no hand filing, and why
+        # (operator/workspace_broker/audit_verbs.py hand_filing_none_append).
+        "HAND_FILING_NONE",
         # The demand job (gap audit + draft demand), same shape as the chronology's:
         # one broker-written row per transition (operator/workspace_broker/demand_verbs.py).
         "DEMAND_JOB_SUBMITTED",
@@ -350,6 +353,7 @@ ACCEPTED_ACTION_TYPES = frozenset(
         "DRAFTING_JOB_FAILED",
         "DRAFTING_JOB_RESUME_REQUESTED",
         "DRAFTING_JOB_REQUEST_ADDED",
+        "DRAFTING_JOB_PROGRESS",
         # "Set up our ...": the drafting lane's second kind of job, on a
         # switched-on seat only (operator/workspace_broker/library_setup_verbs.py).
         "LIBRARY_SETUP_SUBMITTED",

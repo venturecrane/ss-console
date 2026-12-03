@@ -61,7 +61,9 @@ def inbox_id(ops: MsGraphOps) -> str:
     if not value:
         raise MsGraphTransportError("could not read this mailbox's Inbox id")
     try:
-        ops._inbox_id_cache = value
+        # setattr: an attribute MsGraphOps does not declare (pyright reads a
+        # plain assignment as an unknown attribute).
+        setattr(ops, "_inbox_id_cache", value)
     except AttributeError:  # an ops object that takes no attribute just reads again
         pass
     return value

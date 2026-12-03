@@ -376,6 +376,9 @@ def delivery_fields(worst: dict[str, Any], outcomes: list[dict[str, Any]]) -> di
     cited = delivered_cited(outcomes)
     if cited:
         fields["delivery"]["cited_sources"] = cited
+    forms = delivered_forms(outcomes)
+    if forms:
+        fields["delivery"]["admin_pages"] = forms
     merged = merge_covered(outcomes)
     if merged is not None:
         fields["covered"] = merged
@@ -392,6 +395,19 @@ def delivered_cited(outcomes: list[dict[str, Any]]) -> dict[str, dict[str, str]]
         cited = o.get("cited_sources") if isinstance(o, dict) and o.get("outcome") == "delivered" else None
         if isinstance(cited, dict) and cited and o.get("unit"):
             out[str(o["unit"])] = {str(k): str(v) for k, v in cited.items()}
+    return out
+
+
+def delivered_forms(outcomes: list[dict[str, Any]]) -> dict[str, str]:
+    """``{unit: "include" | "omit"}``: the admin-pages form each delivered
+    unit was written in (``medchron/form``). The record a later update reads
+    (``workspace_broker.medchron_update.delivered_forms``) so its new entries
+    match the delivered ones after this job's dir is wiped."""
+    out: dict[str, str] = {}
+    for o in outcomes:
+        if isinstance(o, dict) and o.get("outcome") == "delivered" and o.get("unit"):
+            if o.get("admin_pages") in ("include", "omit"):
+                out[str(o["unit"])] = str(o["admin_pages"])
     return out
 
 

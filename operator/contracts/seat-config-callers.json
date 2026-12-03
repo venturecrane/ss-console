@@ -321,7 +321,7 @@
       "refused/ascii": "raise ConnectionRefusedError connects=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py:1842 broker_socket.request(\n        socket_path, payload, timeout=_TIMEOUT_SECONDS, lone_surrogates=\"raise\"\n    )"
+      "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py:1852 broker_socket.request(\n        socket_path, payload, timeout=_TIMEOUT_SECONDS, lone_surrogates=\"raise\"\n    )"
      ],
      "file": "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py",
      "kind": "function",
@@ -1059,7 +1059,7 @@
       "refused/ascii": "raise ConnectionRefusedError connects=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/shared/smd_owed.py:38 broker_socket.request(socket_path, payload, timeout=_TIMEOUT_SECONDS)"
+      "operator/hermes-smd-overlay/shared/smd_owed.py:40 broker_socket.request(socket_path, payload, timeout=_TIMEOUT_SECONDS)"
      ],
      "file": "operator/hermes-smd-overlay/shared/smd_owed.py",
      "kind": "function",
@@ -2341,7 +2341,7 @@
       "fails-open-on-unreadable",
       "fails-open-on-yaml-syntax-error"
      ],
-     "symbol": "_seat_today"
+     "symbol": "authored_timezone"
     },
     {
      "file": "operator/connectors/smokeball/smokeball_connector/letterhead.py",
@@ -2548,6 +2548,18 @@
       "fails-open-on-empty"
      ],
      "symbol": "_authored_cron_count"
+    },
+    {
+     "file": "operator/hermes-smd-overlay/shared/wording_rules.py",
+     "labels": [
+      "fails-open-on-block-malformed",
+      "fails-open-on-block-malformed-deep",
+      "fails-open-on-empty",
+      "fails-open-on-not-mapping",
+      "fails-open-on-unreadable",
+      "fails-open-on-yaml-syntax-error"
+     ],
+     "symbol": "firm_zone"
     },
     {
      "file": "operator/hermes-smd-overlay/skills_applier/sync.py",
@@ -2878,6 +2890,7 @@
     "operator/hermes-smd-overlay/shared/logic_in_code.py",
     "operator/hermes-smd-overlay/shared/policy_profile.py",
     "operator/hermes-smd-overlay/shared/scheduler_check.py",
+    "operator/hermes-smd-overlay/shared/wording_rules.py",
     "operator/hermes-smd-overlay/skills_applier/sync.py",
     "operator/hermes-smd-overlay/tests_e2e/_seat.py",
     "operator/rehearsal/drivers.py",
@@ -3766,7 +3779,7 @@
       "yaml-syntax-error": "return empty:dict fd0eecc3dff2f4d8 reads=1"
      },
      "calls": [
-      "operator/bin/work-health.py:100 seat_config.load(CUSTOMERS / slug / \"customer.yaml\", encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/bin/work-health.py:101 seat_config.load(CUSTOMERS / slug / \"customer.yaml\", encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/bin/work-health.py",
      "kind": "function",
@@ -3976,28 +3989,28 @@
     },
     {
      "behaviour": {
-      "block-malformed": "return value:date d65807839b588038 reads=1",
-      "block-malformed-deep": "return value:date d65807839b588038 reads=1",
-      "block-missing": "return value:date d65807839b588038 reads=1",
-      "empty": "return value:date d65807839b588038 reads=1",
-      "good": "return value:date d65807839b588038 reads=1",
-      "missing": "return value:date d65807839b588038 reads=1",
-      "not-mapping": "return value:date d65807839b588038 reads=1",
-      "real-0e29268fcb": "return value:date reads=1",
-      "real-5c81ccbc83": "return value:date reads=1",
-      "real-7380b64d88": "return value:date reads=1",
-      "real-87c9d88a05": "return value:date reads=1",
-      "real-9302036937": "return value:date reads=1",
-      "real-931453a391": "return value:date reads=1",
-      "real-b02aa60269": "return value:date reads=1",
-      "real-c388304bc1": "return value:date reads=1",
-      "real-c3de4c838e": "return value:date reads=1",
-      "real-d91ae216e0": "return value:date reads=1",
-      "unreadable": "return value:date d65807839b588038 reads=1",
-      "yaml-syntax-error": "return value:date d65807839b588038 reads=1"
+      "block-malformed": "return empty:str 12ae32cb1ec02d01 reads=1",
+      "block-malformed-deep": "return empty:str 12ae32cb1ec02d01 reads=1",
+      "block-missing": "return empty:str 12ae32cb1ec02d01 reads=1",
+      "empty": "return empty:str 12ae32cb1ec02d01 reads=1",
+      "good": "return empty:str 12ae32cb1ec02d01 reads=1",
+      "missing": "return empty:str 12ae32cb1ec02d01 reads=1",
+      "not-mapping": "return empty:str 12ae32cb1ec02d01 reads=1",
+      "real-0e29268fcb": "return value:str reads=1",
+      "real-5c81ccbc83": "return empty:str reads=1",
+      "real-7380b64d88": "return value:str reads=1",
+      "real-87c9d88a05": "return value:str reads=1",
+      "real-9302036937": "return empty:str reads=1",
+      "real-931453a391": "return empty:str reads=1",
+      "real-b02aa60269": "return empty:str reads=1",
+      "real-c388304bc1": "return value:str reads=1",
+      "real-c3de4c838e": "return empty:str reads=1",
+      "real-d91ae216e0": "return value:str reads=1",
+      "unreadable": "return empty:str 12ae32cb1ec02d01 reads=1",
+      "yaml-syntax-error": "return empty:str 12ae32cb1ec02d01 reads=1"
      },
      "calls": [
-      "operator/connectors/smokeball/smokeball_connector/layout_tools.py:78 seat_config.parse(fh)"
+      "operator/connectors/smokeball/smokeball_connector/layout_tools.py:82 seat_config.parse(fh)"
      ],
      "file": "operator/connectors/smokeball/smokeball_connector/layout_tools.py",
      "kind": "function",
@@ -4022,7 +4035,7 @@
       "business_hours"
      ],
      "status": "executable",
-     "symbol": "_seat_today",
+     "symbol": "authored_timezone",
      "tree": "connector"
     },
     {
@@ -4099,7 +4112,7 @@
       "yaml-syntax-error": "return value:LibraryConfig 113cbd00e373edbd reads=1"
      },
      "calls": [
-      "operator/connectors/smokeball/smokeball_connector/library.py:92 seat_config.parse(raw)"
+      "operator/connectors/smokeball/smokeball_connector/library.py:93 seat_config.parse(raw)"
      ],
      "file": "operator/connectors/smokeball/smokeball_connector/library.py",
      "kind": "function",
@@ -5283,7 +5296,7 @@
       "yaml-syntax-error": "return empty:dict fd0eecc3dff2f4d8 reads=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/plugins/hermes-smd-reply/__init__.py:993 seat_config.load(_YAML_PATH, encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/hermes-smd-overlay/plugins/hermes-smd-reply/__init__.py:996 seat_config.load(_YAML_PATH, encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/hermes-smd-overlay/plugins/hermes-smd-reply/__init__.py",
      "kind": "function",
@@ -5449,7 +5462,7 @@
       "yaml-syntax-error": "return value:Switch c3a91a0ed2cdf020 reads=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/shared/logic_in_code.py:172 yaml.safe_load(raw)"
+      "operator/hermes-smd-overlay/shared/logic_in_code.py:181 yaml.safe_load(raw)"
      ],
      "file": "operator/hermes-smd-overlay/shared/logic_in_code.py",
      "kind": "function",
@@ -5591,6 +5604,57 @@
      ],
      "status": "executable",
      "symbol": "_authored_cron_count",
+     "tree": "overlay"
+    },
+    {
+     "behaviour": {
+      "block-malformed": "return none 74234e98afe7498f reads=1",
+      "block-malformed-deep": "return none 74234e98afe7498f reads=1",
+      "block-missing": "return none 74234e98afe7498f reads=1",
+      "empty": "return none 74234e98afe7498f reads=1",
+      "good": "return none 74234e98afe7498f reads=1",
+      "missing": "return none 74234e98afe7498f reads=1",
+      "not-mapping": "return none 74234e98afe7498f reads=1",
+      "real-0e29268fcb": "return value:ZoneInfo reads=1",
+      "real-5c81ccbc83": "return none reads=1",
+      "real-7380b64d88": "return value:ZoneInfo reads=1",
+      "real-87c9d88a05": "return value:ZoneInfo reads=1",
+      "real-9302036937": "return none reads=1",
+      "real-931453a391": "return none reads=1",
+      "real-b02aa60269": "return none reads=1",
+      "real-c388304bc1": "return value:ZoneInfo reads=1",
+      "real-c3de4c838e": "return none reads=1",
+      "real-d91ae216e0": "return value:ZoneInfo reads=1",
+      "unreadable": "return none 74234e98afe7498f reads=1",
+      "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
+     },
+     "calls": [
+      "operator/hermes-smd-overlay/shared/wording_rules.py:277 seat_config.parse(fh)"
+     ],
+     "file": "operator/hermes-smd-overlay/shared/wording_rules.py",
+     "kind": "function",
+     "modes": [
+      "fails-open-on-block-malformed",
+      "fails-open-on-block-malformed-deep",
+      "fails-open-on-empty",
+      "fails-open-on-not-mapping",
+      "fails-open-on-unreadable",
+      "fails-open-on-yaml-syntax-error",
+      "returns-as-good-on-block-malformed",
+      "returns-as-good-on-block-malformed-deep",
+      "returns-as-good-on-block-missing",
+      "returns-as-good-on-empty",
+      "returns-as-good-on-missing",
+      "returns-as-good-on-not-mapping",
+      "returns-as-good-on-unreadable",
+      "returns-as-good-on-yaml-syntax-error",
+      "treats-malformed-as-absent"
+     ],
+     "observed_keys": [
+      "business_hours"
+     ],
+     "status": "executable",
+     "symbol": "firm_zone",
      "tree": "overlay"
     },
     {
@@ -5975,7 +6039,7 @@
       "yaml-syntax-error": "raise ConfigError"
      },
      "calls": [
-      "operator/runners/jobs/jobs/medchron/config.py:362 yaml.safe_load(path.read_text(encoding=\"utf-8\"))"
+      "operator/runners/jobs/jobs/medchron/config.py:384 yaml.safe_load(path.read_text(encoding=\"utf-8\"))"
      ],
      "file": "operator/runners/jobs/jobs/medchron/config.py",
      "kind": "function",
@@ -7002,7 +7066,7 @@
       "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
      },
      "calls": [
-      "operator/workspace_broker/drafting_verbs.py:112 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/workspace_broker/drafting_verbs.py:127 seat_config.load(Path(path), encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/workspace_broker/drafting_verbs.py",
      "kind": "function",
@@ -8739,7 +8803,7 @@
       "name": "CUSTOMER_SLUG"
      },
      "calls": [
-      "operator/runners/jobs/jobs/daemon.py:667 _require(\"CUSTOMER_SLUG\")"
+      "operator/runners/jobs/jobs/daemon.py:693 _require(\"CUSTOMER_SLUG\")"
      ],
      "file": "operator/runners/jobs/jobs/daemon.py",
      "kind": "function",
@@ -8799,12 +8863,12 @@
     },
     {
      "behaviour": {
-      "both": "return value:NoteLane 08c7194606d1367b",
-      "empty": "return value:NoteLane bc5c0b68988e2f20",
-      "padded": "return value:NoteLane 4b6e6c439cf32498",
-      "unset": "return value:NoteLane bc5c0b68988e2f20",
-      "valid": "return value:NoteLane 08c7194606d1367b",
-      "whitespace": "return value:NoteLane d57bae7b89a3bab6"
+      "both": "return value:NoteLane 881296cc4dbff416",
+      "empty": "return value:NoteLane fcb89d5e5a560bbf",
+      "padded": "return value:NoteLane 1bed048a084bc471",
+      "unset": "return value:NoteLane fcb89d5e5a560bbf",
+      "valid": "return value:NoteLane 881296cc4dbff416",
+      "whitespace": "return value:NoteLane 92130fc24f4674ba"
      },
      "calls": [
       "operator/runners/jobs/jobs/note_by_smd.py:330 seat_config.slug(on_missing=\"empty\")"
@@ -9427,21 +9491,21 @@
   },
   "customer-yaml": {
    "by_status": {
-    "executable": 93
+    "executable": 94
    },
    "by_tree": {
     "bin": 20,
     "broker": 21,
     "connector": 16,
-    "overlay": 17,
+    "overlay": 18,
     "rehearsal": 1,
     "runner": 3,
     "skill": 5,
     "templates": 10
    },
-   "fail_open": 55,
-   "files": 82,
-   "sites": 93
+   "fail_open": 56,
+   "files": 83,
+   "sites": 94
   },
   "slug": {
    "by_status": {

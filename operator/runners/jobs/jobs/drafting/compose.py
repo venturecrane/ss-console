@@ -24,7 +24,7 @@ from typing import Any
 from ..demand import draft as d
 from ..demand.gapaudit import output_max
 from ..demand.summarize import sha
-from . import quote_tail, response_scope
+from . import audit_accept, quote_tail, response_scope
 
 AUDIT_MAX_TOKENS = 32_000
 #: A served set's requests are read this many at a time (``Drafter._chunked``).
@@ -32,9 +32,10 @@ AUDIT_CHUNK_ITEMS = 12
 AUDIT_EFFORT = "high"
 #: Verdicts a class's audit prompt may add to demand's four (the discovery
 #: classes: a compound or undefined-term request; a response that does not
-#: restate the served item verbatim, or skips one). Each blocks like INVENTED:
+#: restate the served item verbatim, or skips one; code's own row for a response
+#: to a number the served set does not ask, ``asked``). Each blocks like INVENTED:
 #: it drives a repair, and whatever survives the repairs goes to the attorney.
-EXTRA_VERDICTS = ("COMPOUND", "UNDEFINED", "NOT_VERBATIM", "MISSING_ITEM")
+EXTRA_VERDICTS = ("COMPOUND", "UNDEFINED", "NOT_VERBATIM", "MISSING_ITEM", "UNASKED")
 FINDING = re.compile(r"\|\s*(DRIFTS|INVENTED|ARITHMETIC|" + "|".join(EXTRA_VERDICTS) + r")\s*\|", re.I)
 
 
@@ -271,6 +272,12 @@ class Drafter:
     #: (``jobs/firm_wording.py``), set by the lane after construction; ``""``
     #: sends the model exactly what it was sent before the rules were read.
     wording: str = ""
+    #: A discovery response's code-written regions (``response_owned.Owned``),
+    #: set by the lane after construction (``finish._drafter``); None otherwise.
+    owned: Any = None
+    #: A response unit's served requests by number (``repair_items.served_requests``),
+    #: set by ``converge.served``; None for every other unit.
+    served_requests: dict[int, str] | None = None
 
     def __init__(
         self,
@@ -387,7 +394,18 @@ class Drafter:
         # The quotation check reads the document, never the drafter's notes
         # under it: on 2026-10-14 three "quotations not found" were the notes
         # quoting the draft's own earlier wording.
-        mech = d.mechanical_checks(corpus_text, draft.partition("=== ATTORNEY NOTES ===")[0])
+        # The firm's own sentences quoted in a question to the attorney are not
+        # quotations of the record (2026-11-30, ``audit_accept``).
+        doc = audit_accept.unquote_firm_phrases(
+            draft.partition("=== ATTORNEY NOTES ===")[0], audit_accept.firm_phrases(self.firm, self.data)
+        )
+        # A discovery response's code regions (its head, its restated requests,
+        # a frame the gate lays) are not the model's words (``response_owned``).
+        owned = getattr(self, "owned", None)
+        doc = owned.model_only(doc) if owned is not None else doc
+        # The served request a response restates is the other side's words (2026-12-02, ``audit_accept``).
+        doc = audit_accept.unquote_served(doc, self.served_requests)
+        mech = d.mechanical_checks(corpus_text, doc)
         system = (
             self.firm.prompt(self.cls, "audit")
             + "\n\n---\n\n## THE SKELETON (its standing boilerplate is not a claim)\n\n"
@@ -398,7 +416,7 @@ class Drafter:
         # A served set's audit reads the document only. The drafter's end tables
         # under it are written again from the final documents (review.final_notes);
         # on 2026-10-14 two cites in them held a set past four repairs.
-        audited = draft.partition("=== ATTORNEY NOTES ===")[0] if self.cls in STRICT_CLASSES else draft
+        audited = self._audited(draft)
         secs = d.auditable(d.sections(audited))
         # What a chunk of requests is read against: the set's own Definitions
         # and where the chunk sits (2026-10-14: a chunk without them read
@@ -406,6 +424,8 @@ class Drafter:
         # set misnumbered).
         self._own_defs = own_definitions(audited)
         self._total = max((len(split_items(b)[1]) for _h, b in secs), default=0)
+        # A set continuing an earlier set's numbering (26 to 50) starts past 1.
+        self._first = min((min(split_items(b)[1], default=1) for _h, b in secs), default=1)
         dsha = sha(draft)[:8] + ("f" if full else "")
         prev = None if full else self._prior(version)
         if (
@@ -432,11 +452,7 @@ class Drafter:
         nf = [f"- {c['quote']}" for c in mech["quotes"] if not c["found"]]
         # A served set's quotations also may not carry the record's next words
         # on with a word changed (2026-11-09, "where the [alleged] incident").
-        tails = (
-            quote_tail.findings(corpus_text, draft.partition("=== ATTORNEY NOTES ===")[0])
-            if self.cls in STRICT_CLASSES
-            else []
-        )
+        tails = quote_tail.findings(corpus_text, doc) if self.cls in STRICT_CLASSES else []
         nf += quote_tail.lines(tails)
         nf_block = (
             ("## MECHANICAL: quotations not found verbatim in the corpus\n" + "\n".join(nf) + "\n\n") if nf else ""
@@ -453,6 +469,15 @@ class Drafter:
         self._commit(f"audit-v{version}.json", json.dumps(out, indent=1))
         return out
 
+    def _audited(self, draft: str) -> str:
+        """What the model audit reads of ``draft``: a strict class's document
+        only, a response's model-owned spans only (``response_owned``)."""
+        if self.cls not in STRICT_CLASSES:
+            return draft
+        doc = draft.partition("=== ATTORNEY NOTES ===")[0]
+        owned = getattr(self, "owned", None)
+        return owned.audit_view(doc) if owned is not None else doc
+
     def _prior(self, version: int) -> tuple[dict[str, str], dict[str, str]] | None:
         """The previous round's sections and their audits, for a strict
         class's delta audit; None in the first round or another class."""
@@ -462,7 +487,7 @@ class Drafter:
             draft, audit = self._read(f"draft-v{version - 1}.md"), self._read(f"audit-v{version - 1}.md")
         except OSError:
             return None
-        return dict(d.sections(draft.partition("=== ATTORNEY NOTES ===")[0])), d.audit_sections(audit)
+        return dict(d.sections(self._audited(draft))), d.audit_sections(audit)
 
     def _section_audit(
         self, system: str, key: str, head: str, body: str, prev: tuple[dict[str, str], dict[str, str]] | None
@@ -501,9 +526,10 @@ class Drafter:
     def _framed(self, chunk: list[str], body: str) -> str:
         """A chunk of requests with what it is read against, marked as context."""
         nums = [int(m.group(1)) for t in chunk for m in [_ITEM.search(t)] if m]
+        first = getattr(self, "_first", 1)
         where = (
             f"These are requests {min(nums)} to {max(nums)} of this set's {getattr(self, '_total', 0) or max(nums)}, "
-            "numbered from 1; the rest are read separately."
+            f"numbered from {first}; the rest are read separately."
             if nums
             else ""
         )
@@ -566,6 +592,17 @@ class Drafter:
         if not flagged:
             self._commit(out, draft)
             return draft
+        if self.cls in STRICT_CLASSES:
+            from . import repair_items  # one request at a time where every finding sits on one (it imports this module)
+
+            got, flagged = repair_items.repair(self, draft, flagged, digest_part, version)
+            if got is not None:
+                draft = got
+                if not flagged:
+                    self._commit(out, got)
+                    return got
+                # only the unfound quotations the sections left still hold
+                audit = repair_items.mechanical_for(audit, flagged)
         mech = re.search(r"## MECHANICAL:.*?(?=\n## |\Z)", audit, flags=re.S)
         parts = [
             f"## SECTION TO REPAIR: {h}\n\n{b}\n\n### AUDIT FINDINGS FOR THIS SECTION\n{a or '(none)'}"

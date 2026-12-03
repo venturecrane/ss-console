@@ -2,29 +2,53 @@
 
 This file provides guidance for Claude Code agents working in this repository.
 
-## About This Venture
+## What SMD Is and What Matters Now
 
-**SMD Services** is a solutions consulting venture under SMDurgan, LLC. We sell scope-based consulting engagements to growing businesses. This is NOT a SaaS product. It is a services business.
+**SMD Services** (SMDurgan, LLC, Phoenix) sells two things. This is a product codebase and most agent work here is code: the primary output is working product a client uses.
 
-**Objective:** Launch the venture and reach profitability.
+**The Operator, first** (`docs/handbook/the-operator.md`, ADR 0037). An AI worker that does a business's coordinator and paralegal-style work inside that business's own systems, within limits the client sets. It competes with a hire, not with software. Each client's Operator runs on its own seat, one isolated machine (ADR 0007). The runtime, job lanes, connectors and each seat's configuration live under `operator/`.
 
-**Core offering:** We work alongside business owners to understand where they're trying to go, figure out what's slowing them down, and build the right solution together. Solutions range from process documentation and tool configuration to custom internal tools, system integrations, and operational dashboards. Engagement length and pricing are scoped per project.
+**Consulting engagements, second.** We work alongside business owners to understand where they're trying to go, figure out what's slowing them down, and build the right solution together, scoped and priced per engagement. The client is the hero, we are the guide. AI is a named capability, never the brand: we do not call the firm, the method or non-AI engagements "AI-powered". All external copy follows the Tone & Positioning Standard below.
 
-**Geography:** Phoenix-based, in-person default for Phase 1 (first 5 clients), remote-capable.
+**Who it runs for today.** One law firm is the Operator's client, on seat `ashton-price` (with `ashton-price-marketing`). `brokery` and `captain-mark` are self-serve seats; the rest are SMD's own (seat roster: `docs/handbook/clients-and-commitments.md`).
 
-**Positioning:** The client is the hero, we are the guide. Collaborative, objectives-first. The value is enterprise operational discipline applied to businesses that have never had access to it, delivered at speed and pricing that works for their stage. AI & automation is a named capability. We do AI work when AI is the right answer, and we say so plainly. We do not brand the firm, the method, or non-AI engagements as "AI-powered." A chef isn't hired for his knife, but he names the knife when it matters.
+**The kinds of work** (job lanes, `operator/contracts/job-lanes.yaml`). Requests that need no job are answered by email directly.
 
-## What This Repo Is For
+- `medchron`: builds or updates a matter's medical chronology from its records.
+- `demand`: a records gap audit and a draft policy-limits demand letter.
+- `drafting`: a litigation document draft (mediation brief, propounded discovery, discovery responses, memo, deposition outline) and its revisions.
+- `litigation`: the firm's litigation status list, on request or on a schedule.
+- `casefile`: the Case File Manager: reviews a caseload, files a current File Status, numbers proposed changes for a person to approve.
+- `negotiation`: enters each new offer on a matter's Negotiation Details and emails the firm once per offer.
+- `records`: sends a colleague the documents they asked for from one matter's file.
+- `note`: sends a colleague SMD's approved note, word for word.
 
-This repo is the operational hub for the SMD Services venture. It holds:
+Which kinds are proven on a seat, and when: `operator/customers/<slug>/lane-proofs.yaml` (an unproven kind waits for a dry run, `docs/runbooks/operator/lane-proof.md`). How real requests are ending, per seat and lane: `.claude/bin/lanes`. Read it before designing a change to a lane, and name the line the change is meant to move.
 
-- Business collateral (assessment scripts, proposals, SOW templates, pricing)
-- Client delivery templates (SOP templates, checklist frameworks, communication playbooks)
-- Marketing materials (landing page copy, outreach templates, case study frameworks)
-- The venture website (smd.services) when built
-- Process documentation for how we run engagements
+**What matters most now.** A request the client sends is finished by the Operator itself, correctly, with nobody at SMD stepping in. Drafting is where most requests and most misses are (`.claude/bin/lanes`). A change is judged by whether it moves that.
 
-This is NOT a product codebase. There is no app to build (yet). The primary output of agent work here is **documents, templates, and strategy** — not code.
+**What we are not building.** Anything for a kind of request no client has made; features for seats with no client behind them; our own tooling beyond what the next build needs; measuring tools, tracking tables and dashboards (the Captain had them removed 2026-11-21).
+
+Also here: the website, admin console and client portal (`src/`, one Astro app on Cloudflare Workers), consulting collateral, and the handbook (`docs/handbook/`).
+
+## Working with the Captain
+
+Each line below is something he has had to say more than once.
+
+- He is not an engineer: he cannot read code, artifacts or long plans. Give him plain words he can judge, with no term he has not been given.
+- He decides spend, what SMD tells a client about the engagement, scope, and removing a safeguard. Every other call is yours: architecture, release mechanics, seat bookkeeping, quality and accuracy calls, client-record fixes the evidence settles. Make it, say why in one line, report it.
+- A ready deliverable that passed its checks ships without asking, and he is never asked to approve text he cannot judge (statute, client or firm-sourced text ships on our source check). When one path is the only one that delivers correct work, take it and report.
+- Spend: no paid proving or test runs; prove at $0 and let the next real request be the paid run. A real request's spend inside its cap needs no ask; raising a cap, or starting new agents near the usage limit, needs his yes first.
+- Before building, say plainly what will be built and get his go; how it is built stays yours.
+- The first sentence of a reply answers his literal question. Any "when" is an MST clock time read just now, or "not measured".
+- He is often on a phone: never hand him a command to run or a to-do list. His go in words means you run it.
+- Finish the work in this session; never defer to "next session" or suggest ending. A session closes at READY (below), not after a real request arrives.
+- A feature is "the Operator can produce <a kind of document>"; client requests are its test cases.
+- The Operator delivers start to finish. Hand work in a workspace is a stopgap and a defect to close, never the mode.
+- Fix by failure class across all of a lane's history, not the last incident.
+- Never send a client to another vendor. Nothing turns on for a client without an explicit ask.
+- No effort or time estimates for your own work (a step count is not an estimate). A job's run time and cost are read from the seat, or said to be not measured.
+- Work found mid-task is done now, not filed (Enterprise Rules). An idle subagent may have finished: read its transcript before stopping it.
 
 ## Session Start
 
@@ -37,7 +61,7 @@ This creates a session, loads documentation, and establishes handoff context.
 
 ## Session Mechanics (2026-08-01 trust-restoration mechanisms)
 
-Four deterministic mechanisms, built after the 2026-08-01 autopsy (14 sessions read end to end; six root causes). Each produces or checks an artifact — none asks an agent to remember to behave. Prose here is the semantic half; the hooks enforce the shape.
+Four mechanisms, each producing or checking an artifact rather than asking an agent to remember. Prose here is the semantic half; the hooks enforce the shape.
 
 **1. Reply contract** (`.claude/hooks/reply-contract.mjs`, Stop hook). Replies over 25 prose lines must lead with `MISSION:` / `STATUS:` / `DID:` / `NEXT:` (STATUS ∈ `OK | BLOCKED | DECISION-NEEDED | DEFECT-FOUND`) and keep ≤12 prose lines above a `--- Detail` fold; the hook bounces violations once with instructions. The parts no hook can check: **every fact carries its source inline** (a command, a `file:line`, or the words "I'm inferring" — no source, don't say it), **decisions are stated in what the business or client experiences, never implementation vocabulary**, and a `DECISION-NEEDED` is one sentence of stakes, two options, your pick — you proceed on your pick unless told otherwise. Brevity applies to explanation, never to bad news: BLOCKED and DEFECT-FOUND always surface.
 
@@ -77,15 +101,9 @@ pin to bump and no fixture to copy across. The standalone repo is locked; it
 takes a hotfix only for a seat still held on a pre-fold image, by the lane in
 `docs/handbook/deployment-release.md`.
 
-**Why this section exists.** It was added 2026-08-25 after an agent completed a
-seat retirement across git, D1, R2 and Fly, then stopped at the overlay's
-mirrored fixture and asked permission to continue, because the venture declared
-`engagements` as a sibling repo and never declared the overlay, so "don't switch
-repos" had no repo set to check against and the conservative reading won. The
-Captain reports having explained this many times. A fact an agent has to be told
-repeatedly is a fact the repo failed to write down. The fold removes the
-boundary that agent stopped at: the mirrored fixture no longer exists, and the
-overlay tests read this repo's originals in place.
+**Why this section exists.** On 2026-08-25 an agent stopped mid-retirement at the
+overlay and asked permission, because the overlay was never declared as part of
+this venture (history: `tests/doctrine-integrity.test.ts`, the venture-repositories guard).
 
 **The consequence that remains.** Client material lives in `engagements`, never
 here (Law 2, ADR 0081). A removal is not complete until it is absent from both
@@ -96,7 +114,7 @@ runtime layers.
 
 - **All changes through PRs.** Never push directly to main. Branch, PR, CI, QA, merge.
 - **Worktree discipline: the primary checkout is read-only.** All repo mutations happen in an isolated worktree (`EnterWorktree`). A PreToolUse hook (`.claude/hooks/worktree-guard.mjs`) rejects Edit/Write into the primary tree (paths under `.claude/` are exempt — the worktrees themselves live there), and a SessionStart hook (`.claude/hooks/sync-primary.sh`) fast-forwards a clean primary checkout to origin/main so it never drifts stale. Do not work around the guard with Bash writes. Captain-only escape hatch: `SS_ALLOW_PRIMARY_WRITES=1`. Guard tests: `tests/worktree-guard.test.ts`.
-- **Your session-start snapshot expires (Law 10).** The `gitStatus` block in a session's context, the worktree list, what had merged, and what is installed are all captured once at startup, and under concurrency none of it survives contact: on 2026-07-31, five sessions and 22 merges in 36 hours. Note that `sync-primary.sh` is itself a cause, because it moves the primary's source at one session's startup without moving `node_modules`, on behalf of a session that started later. Two surfaces close this. `.claude/hooks/reflex-primer.sh` re-checks every turn and reports main moving, the tree changing against a per-session baseline, and dependencies content-drifting from `package-lock.json` (it gates on mtime but speaks only on content, because `git stash`, `git restore`, and rebases all touch the lockfile without changing it). `.claude/hooks/session-peers.sh` reports live peer worktrees at startup, since sessions are otherwise invisible to one another until `/eos`. Tests: `tests/staleness-detection.test.ts`. The same decay applies to what is installed outside the repo: the laptop runs copies of the ops tools (`ops`, `ops-handoff`, `ops-requests`) from `~/.local/bin`, and a merge does not move them, so `.claude/hooks/ops-tools-sync.sh` reinstalls them from `origin/main` at session start when they differ (`tests/ops-tools-sync.test.ts`; 2026-11-10, a merged handoff fix was not on the laptop the next morning).
+- **Your session-start snapshot expires (Law 10).** The `gitStatus` block, the worktree list, what had merged, and what is installed are captured once at startup and do not survive concurrent sessions; re-probe before relying on them. `sync-primary.sh` moves the primary's source without moving `node_modules`. `.claude/hooks/reflex-primer.sh` re-checks every turn (main moving, the tree changing against a per-session baseline, dependencies content-drifting from `package-lock.json`); `.claude/hooks/session-peers.sh` reports live peer worktrees at startup. Tests: `tests/staleness-detection.test.ts`. The laptop's ops tools (`ops`, `ops-handoff`, `ops-requests`) in `~/.local/bin` are not moved by a merge; `.claude/hooks/ops-tools-sync.sh` reinstalls them from `origin/main` at session start when they differ (`tests/ops-tools-sync.test.ts`).
 - **Operating doctrine.** The distilled agent operating laws live in `docs/doctrine/agent-operating-doctrine.md` (registry: each law with its incidents, enforcement tier, and pointer). The always-on surface is `.claude/hooks/reflex-primer.sh` (UserPromptSubmit, every turn); `tests/doctrine-integrity.test.ts` pins primer/doctrine parity. Maintenance contract: a correction from the Captain that changes a law updates doctrine + primer in the same PR. Engagement work is gated by Law 2: read `operator/customers/<slug>/dossier.md` before touching that engagement (`.claude/hooks/engagement-guard.mjs` blocks unread-engagement writes; Bash writes are not intercepted — do not work around the guard; Captain-only escape hatch, path-scoped and audited: `SS_ALLOW_UNREAD_ENGAGEMENT_WRITES="<path-fragment>"`).
 - **Client material lives in `venturecrane/engagements` (private), not here.** Dossiers, correspondence archives, proposals, scoping and entitlement write-ups, rehearsal reports, and agreements all live in that repo, under the **same** `operator/customers/<slug>/` prefix. What stays in ss-console is the operational config — `customer.yaml`, `routine-grid.yaml` — plus the `_template/` provisioning scaffold. Clone it to `~/dev/engagements` (or set `SS_ENGAGEMENTS_DIR`); the Law 2 guard **fails closed** when it is missing, because "cannot evaluate" must not read as "permitted". Never write a dossier, a letter, or a client document into ss-console: `tests/doctrine-integrity.test.ts` fails if a `correspondence/` archive reappears here. Rationale and history: ADR 0081, decision #52, and the engagements repo README.
 - **Never echo secret values.** Transcripts persist in ~/.claude/ and are sent to API providers.
@@ -112,11 +130,9 @@ runtime layers.
 
 "Done means wired" has an inverse, and it is enforced the same way: **a removal, rename, or retirement is complete only when the artifact is absent from every layer it ever lived in, proven by a probe of each RUNTIME layer — not by the diff that deleted it from git.**
 
-The lesson (the quinn incident, 2026-07-02 → 2026-07-26): a persona name was "removed" four separate times — display name (07-02), D1 projection (07-09), repo slug + CI guard (07-13) — and each completion report was honest about the layer it touched while wrong about the job, because state the repo materializes outlives the repo: the Fly volume kept the retired slug's profile home and its frozen cron store until monitoring paged on it 12 days later. Same failure class as built-but-not-wired: the claim was scoped to the artifact the agent could see, not the mission.
-
 The rule, mechanically:
 
-1. **Inventory before claiming.** Before reporting a removal complete, enumerate the layers the artifact can live in. For this venture that list is: git (source, fixtures, docs), D1 projections (`customer_configs` — no auto-sync, #1308), R2 (skills, vaults, config), the Fly volume (`/opt/data` — profile homes, cron stores, tokens, the Smokeball extraction cache at `/opt/data/smokeball-extract-cache/` and the job lanes' store of paid text at `/opt/data/jobs/litigation/textcache/` (the litigation lane's whole-file entries, and since wave 5 every lane's pages a model read, `pages/<file sha256>/<method>/<page>.json`, raw page text with the matter ids that use it; it survives reprovision BY DESIGN, is on for every lane seat by `JOBS_TEXTCACHE_DIR`, and caps its pages at 512 MB; purge a matter with `python -m jobs.textcache purge --matter <id>`, drop one file's pages with `purge --sha <sha256>`, and prove a matter gone with `python -m jobs.textcache probe --matter <id>`, which exits nonzero while anything still names it; `jobs.litigation.textcache` is the same command's old name for one release), both of which hold transcribed matter-document TEXT and survive reprovision BY DESIGN, and the litigation lane state at `/opt/data/jobs/litigation/state/` (each matter's last delivered status values, and under `d12/` its saved discovery breakdown, reused until its papers change; purge a matter's breakdown with `python -m jobs.litigation.discovery12.carry purge --matter <id>`), and the drafting lane's resolved "more space" rules at `/opt/data/jobs/drafting-rule-pins/pins.json` (rule ids, keys and numbers, no text; a pin is dropped when its rule leaves the seat's spec object), and the drafting lane's store of delivered form-interrogatory answers at `<run dir>/drafting-form-answers/<job id>.json` (each delivered form set's answer values and cites, text read from the matter file, kept so a change request revises them, and each delivered response job's served sets, the requests verbatim, and what each was filed as, kept so a revision of every filed response pins them to request numbers; it goes with the run dir; purge with `python -m jobs.drafting.forms.saved purge --job <id>` or `--matter <id>`), and the two matter-file spools of ADR 0102, `/opt/data/outbound-file-spool/` and the broker's `attachment-spool/` beside its audit ledger, which hold a firm's matter-file BYTES for a staff reply and prune after two hours, and the page finder's index at `/opt/data/jobs/page-index/` (moved from `/opt/data/smokeball-page-index/` by ADR 0102 amendment 4; what each page of a matter PDF says: dates, providers, headings, cached per file sha256; purge a matter with `python -m smokeball_connector.page_finder purge --matter <id>`), and on a seat that lists the `mailbox-keeper` skill, the keeper's state at `/opt/data/mailbox-keeper/` (`listed.json`, the ids of the alert threads and messages it has already listed and the date of its last daily list, and `trashed.jsonl`, the time and Gmail thread id of each thread it moved to Trash; ids only, no message content; remove the directory, and it goes with the volume), and on a guide seat that switches enrollment on, the broker-owned sender-enrollment store of ADR 0106 at `/opt/data/sender-enrollment/` (`enrolled.json`, the enrolled addresses and the names their codes were issued for, and `private/codes.db`, the salted code hashes and the attempt rows; it survives reprovision BY DESIGN; remove a person with `python -m workspace_broker.sender_enrollment_cli remove <address>`, which also purges their data, and decommission removes the directory), and on a seat that authors a record store walled per person (`record_stores[].partition: sender`), each person's directory `<store path>/<person slug>/` under that store (on a guide seat it holds, in the `rep-progress` store, `library-seen.json`, the id of the newest library-change email the person was sent, written by `shared/library_notice.py`; it goes with the directory), plus what the seat keys to their address in `/opt/data/agent-state.db` (`peer_preferences`), `/opt/data/requests.db`, `/opt/data/held_replies.db`, `/opt/data/smd/help_state.db`, `/opt/data/smd/sender_daily.db`, `.smd/sent_lines/` and `.smd/pre_run/*.dispatch*.json` (purge one person, enrolled or not, with `python -m workspace_broker.sender_enrollment_cli purge <address>` run as root, and prove it with `purge --probe <address>`, which exits nonzero while anything of theirs remains, and list directories that belong to nobody listed with `orphans`; their session transcripts in each profile's `state.db`, the mail at the vendor, logs and volume snapshots are kept by decision, ADR 0106 amendment 2026-11-10)), the mailbox keeper's broker-owned state at `/opt/data/mailbox-keeper/` on a seat that lists the `mailbox-keeper` skill (`listed.json`, ids already listed and the SMD Ops subject lines not yet listed; `classified.json`, per thread the newest message id a model read and the kind code kept; `expenses.jsonl`, one row per filed receipt: thread id, date, vendor, amount; `spend.json`, the day's model spend; `trashed.jsonl`; it survives reprovision BY DESIGN, and decommission removes it with the volume) and the broker's copy of the seat's model key for it, `/var/lib/smd-workspace-broker/model.json` (rewritten or removed on every boot), the root-owned spec store's accepted library at `/var/lib/smd-config/specs/library/` (`accepted.json`, the ledger of a firm's acceptances, and `files/<sha256>.docx`, each accepted document file, a blanked form with no client text; it survives reprovision BY DESIGN because its source is the firm's vault, `vaults/<slug>/library/`, and the spec applier prunes any copy the ledger no longer names and everything once the ledger leaves the vault; purge a firm with `python -m spec_applier.library_purge purge --slug <slug>`), the running Machine (env, loaded config, skills_list), monitoring surfaces (heartbeat fields, alert sinks, Sentry), and external records (GitHub issues/PRs, mailboxes, calendars, vendor dashboards).
+1. **Inventory before claiming.** Before reporting a removal complete, enumerate the layers the artifact can live in: git (source, fixtures, docs), D1 projections, R2, the Fly volume, the running Machine, monitoring surfaces, and external records. The full list for this venture, with each store's path, what it holds, and its purge and probe commands, is `.claude/rules/removal-layers.md`: read it before any removal, rename, retirement or decommission.
 2. **Negative probe per runtime layer.** Each runtime layer gets a probe showing absence, recorded via `crane_verify` with the probe output. Repo layers are covered by CI guards (`tests/forbidden-strings.test.ts`); runtime layers are never covered by CI guards — that is the whole point.
 3. **Prefer structural fixes over sweeps.** A one-time cleanup leaves the class alive. When a removal keeps resurfacing, the fix is a reconciler that makes the layer converge on authored state (the overlay#185 profile-home reconciler is the template) plus a boot/smoke assertion that the convergence held (`boot-smoke-test.sh` step 6b).
 4. **The completion report cites the probes.** "Removed X" without verify IDs for the runtime layers is a repo-layer claim and must be worded as one.
@@ -238,19 +254,9 @@ The problem framework, the six-category delivery taxonomy, pain clusters by vert
 
 One rule from it applies everywhere: the six-category list is the **delivery taxonomy** and the marketing source of truth ([ADR 0001](docs/adr/0001-taxonomy-two-layer-model.md)); the five-category schema in `src/portal/assessments/extraction-schema.ts` is the **client-assessment extraction taxonomy**, a different layer. Agents editing either side must not silently change the other.
 
-## Three-Subdomain Architecture
+## The Web App
 
-One Astro app on Cloudflare Workers, one Worker (`ss-web`), three custom domains, routed by `src/middleware.ts`. Its header comment documents the rewrite, the Clerk-primary auth model, and the legacy magic-link fallback; `src/lib/auth/admin-session-shim.ts` is the admin bridge.
-
-| Host                  | Serves                                   | Auth role |
-| --------------------- | ---------------------------------------- | --------- |
-| `smd.services`        | Marketing pages                          | Public    |
-| `admin.smd.services`  | Admin console (rewritten to `/admin/*`)  | `admin`   |
-| `portal.smd.services` | Client portal (rewritten to `/portal/*`) | `client`  |
-
-**Env vars.** `APP_BASE_URL` (marketing, SignWell webhooks), `ADMIN_BASE_URL` (OAuth redirect URI, outbound admin links — strict, no fallback), `PORTAL_BASE_URL` (portal links, falls back to `APP_BASE_URL`). See `src/lib/config/app-url.ts`.
-
-**Env access in code.** Adapter v13 removed `Astro.locals.runtime`; import `env` from `cloudflare:workers` (typed by augmenting `Cloudflare.Env` in `src/env.d.ts`).
+One Astro app on Cloudflare Workers (`ss-web`) serves `smd.services` (marketing), `admin.smd.services` and `portal.smd.services`, routed by `src/middleware.ts`. Routing, env vars, local subdomain testing and the design-system catalog to load before UI work: `.claude/rules/web-app.md` (loads for `src/**`).
 
 ## Local Dev
 
@@ -259,8 +265,6 @@ MCP servers are registered at **user scope**, never in this repo's `.mcp.json`. 
 ```bash
 claude mcp add --transport http -s user sentry https://mcp.sentry.dev/mcp/smdurgan-llc
 ```
-
-Subdomain routing does not fire at `localhost:4321`; hit `/admin/*` and `/portal/*` directly. For full-fidelity testing add `127.0.0.1 admin.localhost` and `127.0.0.1 portal.localhost` to `/etc/hosts` and set matching `ADMIN_BASE_URL` / `PORTAL_BASE_URL` in `.dev.vars`.
 
 Build layout, deploy, and secret rotation are documented in `wrangler.toml`, `docs/handbook/deployment-release.md`, and `docs/handbook/secrets-access.md`.
 
@@ -281,17 +285,6 @@ Fetch the relevant module when working in that domain.
 
 Fetch with: `crane_doc('global', '<module>')`
 
-## Design System
-
-Load the enterprise pattern + component catalog before any UI work — design briefs, wireframes, component generation, design-related PR review:
-
-- Patterns (cross-venture UX problem/solution pairs): `crane_doc('global', 'design-system.patterns.index.md')`
-- Components (per-venture catalog of atoms, molecules, organisms): `crane_doc('global', 'design-system.components.index.md')`
-
-Then load this venture's spec for palette and tone: `crane_doc('ss', 'design-spec.md')`.
-
-The catalog is the shared vocabulary across all eight ventures — eight named patterns (status display by context, redundancy ban, button hierarchy, heading skip ban, typography scale, spacing rhythm, shared primitives, actions and menus) plus the components map (atoms / molecules / organisms with per-venture implementations). The catalog is a map, not a library — each venture maintains its own source. Cite a pattern by its file slug (`patterns/03-button-hierarchy.md`, etc.) when referencing it in PRs and skill output.
-
 ## Operator Context (moved to operator/CLAUDE.md)
 
 The Operator Thesis (ADR 0037), the locked Operator architecture, and the
@@ -300,21 +293,11 @@ session works with files under `operator/`. For Operator strategy work that
 touches no operator/ file, read `operator/CLAUDE.md` first — the thesis is
 to be built upon, not re-derived.
 
-## Captain-Side Skills (docs/skills/)
+## Skills Authored Here
 
-Venture-local slash commands (currently `/medchron`), authored under `docs/skills/<name>/SKILL.md` and installed with `bash scripts/install-captain-skills.sh`, which symlinks them into the gitignored `.agents/skills/` and `.claude/commands/`. Edit the tracked file only; run the installer on a fresh checkout. These are not enterprise skills; nothing here syncs with crane-console.
-
-The governing constraint: the Captain cannot see any artifact a run produces, so every decision point arrives as prose carrying the counts, the exclusions and their reasons, the money, a recommendation, and a specific question. See `feedback_captain_cannot_see_artifacts_gates_must_be_prose.md`.
-
-**`/sos` and `/eos` are SMD's own, forked 2026-09-17.** They live at `.claude/skills/{sos,eos}/SKILL.md` — tracked, reviewed, and covered by `tests/smd-session-skills.test.ts`. They were crane-console enterprise skills, byte-identical across ke/dfg/sc/ss; ss-console is the primary venture, so the session lifecycle is authored here rather than inherited, and enterprise updates no longer reach it. Each file records its fork point so a diff against crane's copy stays possible.
-
-**`/code-review` is SMD's own too, forked 2026-10-17** (`.claude/skills/code-review/SKILL.md`, same test). The inherited skill reviewed only the repo it ran in, so the overlay (the Operator's runtime on every seat) had never been reviewed, and it ended in a list of recommendations. The fork reviews ss-console and the overlay, fixes every finding in the same session, and counts a fix done only when the seats run it.
-
-**`/wired`, `/critique` and `/auto-build` are SMD's own too, forked 2026-11-09** (`.claude/skills/{wired,critique,auto-build}/SKILL.md`, same test). `/wired` defines done as READY (above), not the act performed on the real seat, and starts a client feature from what the client was told, cited by path from the letter or `.claude/bin/register list --client <slug>`. `/critique` spawns every critic on Fable. `/auto-build` was redesigned from 30 days of fixes and corrections (version 3): it asks first whether a build is needed, runs a dedicated design pass, proves the real path once, reports to the Captain at each stage, calls the forked `/wired` and `/critique`, and finishes at READY rather than at a green PR. Load order was settled empirically and is recorded in the `/wired` fork header: the project skill wins over crane's synced `.claude/commands/` copy, and Claude Code reads no `.agents/skills/` directory at all.
-
-**`/sprawl-audit` is SMD's own, born 2026-11-10** (`.claude/skills/sprawl-audit/SKILL.md`). It measures the sprawl that made one rename touch 795 files (copied code, restated seat paths and env-var names, change coupling, dead Python) with `scripts/sprawl-audit.ts`, compares against `scripts/sprawl/snapshot.json`, and fixes the top growth. The weekly workflow `.github/workflows/sprawl-audit.yml` keeps one rolling issue; `tests/sprawl-ratchet.test.ts` fails any PR that restates a literal in more files than `scripts/sprawl/literal-baseline.json` allows. Never raise a baseline number to pass it: give the value one home. `tests/text-pin-ratchet.test.ts` does the same for source-text pins (a test that asserts on the wording of a repo file instead of running the code), against `scripts/sprawl/text-pin-baseline.json`. Every pin needs a reason and a cap: the deliberate guards (policy scans, contracts, security and boot order, client content, model-read rules) are named, each with what it enforces, in `scripts/sprawl/text-pin-allowlist.ts`, and every file, allowlisted ones included, is capped at its count in the baseline, so a new pin in a guard file fails too. The same test caps ideas built more than once (the job-lane list, the broker socket client, the money formatter and six more, each found by one stated rule in `scripts/sprawl/concepts.ts`) at their counts in `scripts/sprawl/concept-baseline.json`: a count that rises fails, and one that falls is locked in with `npx tsx scripts/sprawl-audit.ts --write-concept-baseline`.
-
-Note the directory is load-bearing. `.claude/commands/` is written by TWO crane mechanisms — `syncClaudeAssets` on every `crane ss` launch, and `sync-commands.sh`, which also deletes anything crane does not have — and is gitignored here, so a fork placed there would be silently overwritten with no diff to notice. Nothing in the crane toolchain writes `.claude/skills/`.
+Captain-side slash commands are authored under `docs/skills/<name>/SKILL.md` and installed with `bash scripts/install-captain-skills.sh`; SMD's own forks (`/sos`, `/eos`, `/code-review`, `/wired`, `/critique`, `/auto-build`, `/sprawl-audit`) live in `.claude/skills/` and are covered by `tests/smd-session-skills.test.ts`. Never put a fork in `.claude/commands/`: crane overwrites that directory on every launch. Fork history and what each skill does: `.claude/rules/skills-history.md`.
+Every decision point a skill reaches arrives as prose the Captain can judge (counts, exclusions and their reasons, money, a recommendation, one question), because he cannot see the artifacts a run produces.
+Never raise a number in `scripts/sprawl/*-baseline.json` to pass `tests/sprawl-ratchet.test.ts` or `tests/text-pin-ratchet.test.ts`: give the value one home.
 
 ## Venture Handbook
 
@@ -322,7 +305,7 @@ The franchise operations manual lives in `docs/handbook/` and renders in the adm
 
 **Maintenance contract:** when a change to the venture changes what a handbook page says, update that page in the same PR. The docs live next to the code so each page is edited in the same breath as the thing it documents. See `docs/handbook/README.md` for the page map and the "if you change X, update Y" table.
 
-**Enforcement:** `tests/handbook-integrity.test.ts` runs in `npm run verify` and CI - it blocks merge on malformed frontmatter (including the `owner` / `review_every` / `last_reviewed` freshness fields), a dead or unresolvable link, a source that is not a URL or repo path, a missing cited file, a `(section, order)` collision, an em dash, a new `TODO(why)`, and any generated or completeness-checked list (ADR index, connectors, seat roster, scheduled jobs, runbooks, workers, tables) that disagrees with the tree. `npm run handbook:drift` keys on `last_reviewed` and reports pages whose sources changed after their review; `.github/workflows/handbook-review.yml` runs it weekly into one rolling issue. Set `last_reviewed` only after reading a page against its sources. All documented in `docs/handbook/README.md`.
+**Enforcement:** `tests/handbook-integrity.test.ts` runs in `npm run verify` and CI and blocks merge on a malformed or stale page; `npm run handbook:drift` reports pages whose sources changed after `last_reviewed`. Set `last_reviewed` only after reading a page against its sources. Detail: `docs/handbook/README.md`.
 
 ## Key Reference
 

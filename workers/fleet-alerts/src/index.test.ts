@@ -232,7 +232,7 @@ interface FakeState {
 function sinkRow(over: Partial<FakeSinkRow> = {}): FakeSinkRow {
   return {
     rowid: 1,
-    customer_slug: 'pilot-smokeball',
+    customer_slug: 'demo-seat',
     source: 'sentry',
     summary: 'Sentry SMD-OPERATOR-15: RuntimeError',
     alert_date: '2026-07-25',
@@ -489,6 +489,29 @@ describe('runOnce edge triggering', () => {
     expect(after.transitions.map((x) => x.condition)).toEqual(['heartbeat_red'])
   })
 
+  it('a red seat stopped on purpose (seat.yaml paused) is named, never paged (2026-12-02)', async () => {
+    // brokery is paused in operator/customers/brokery/seat.yaml; its Machine is
+    // off on purpose, so its stale heartbeat is a chosen silence.
+    const fetchMock = stubResend()
+    const stale = '2026-07-04T11:00:00.000Z'
+    const state: FakeState = {
+      fleet: [row({ customer_slug: 'brokery', last_heartbeat_ts: stale })],
+      alertState: new Map(),
+      writes: [],
+    }
+    const summary = await runOnce(makeEnv(state), NOW)
+    expect(summary.transitions).toHaveLength(0)
+    expect(summary.conditions.filter((c) => c.customer_slug === 'brokery')).toEqual([])
+    expect(summary.paused_seats.map((p) => p.slug)).toEqual(['brokery'])
+    expect(fetchMock).not.toHaveBeenCalled()
+    // FALSIFIER: a running seat in the same fleet, equally red, still pages.
+    state.fleet.push(row({ last_heartbeat_ts: stale }))
+    const after = await runOnce(makeEnv(state), NOW)
+    expect(after.transitions.map((x) => `${x.customer_slug}:${x.condition}`)).toEqual([
+      'smd:heartbeat_red',
+    ])
+  })
+
   it('still-red seat with an open alert: SILENT (no storm)', async () => {
     const fetchMock = stubResend()
     const state: FakeState = {
@@ -739,13 +762,13 @@ describe('runOnce stale_holds surface', () => {
   it('lists an open alert whose seat has no fleet_status row (the orphan case)', async () => {
     stubResend()
     const state: FakeState = {
-      fleet: [], // pilot-smokeball has no row post-rekey
-      alertState: new Map([['pilot-smokeball:heartbeat_red', 'open']]),
+      fleet: [], // demo-seat has no row post-rekey
+      alertState: new Map([['demo-seat:heartbeat_red', 'open']]),
       writes: [],
     }
     const summary = await runOnce(makeEnv(state), NOW)
     expect(summary.stale_holds).toEqual([
-      { customer_slug: 'pilot-smokeball', condition: 'heartbeat_red' },
+      { customer_slug: 'demo-seat', condition: 'heartbeat_red' },
     ])
   })
 
@@ -935,14 +958,14 @@ describe('alert-sink notification', () => {
 
     expect(summary.sink_notifications).toHaveLength(1)
     expect(summary.sink_notifications[0]).toMatchObject({
-      customer_slug: 'pilot-smokeball',
+      customer_slug: 'demo-seat',
       source: 'healthchecks',
       emailed: true,
     })
     expect(state.sink![0].notified_at).not.toBeNull()
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string)
     expect(body.to).toBe('team@smd.services')
-    expect(body.subject).toContain('pilot-smokeball')
+    expect(body.subject).toContain('demo-seat')
     expect(body.subject).toContain('a monitor stopped reporting')
   })
 
@@ -1117,7 +1140,7 @@ describe('connector_token_expiring (ss#2148)', () => {
     expect(out).toHaveLength(0)
   })
 
-  // 2026-10-03: staging tenant still issues 30-day tokens. pilot-smokeball
+  // 2026-10-03: staging tenant still issues 30-day tokens. demo-seat
   // died ~30d after a post-cutover consent with no warning under the fleet 180.
   describe('per-seat lifetime override (staging tenant)', () => {
     // These cases are about the seat override, so they run with the 180-day
@@ -1159,8 +1182,8 @@ describe('connector_token_expiring (ss#2148)', () => {
     })
 
     it('parseSeatLifetimes: invalid days or empty list yields no overrides', () => {
-      expect(parseSeatLifetimes('smokeball', 'pilot-smokeball', undefined)).toEqual({})
-      expect(parseSeatLifetimes('smokeball', 'pilot-smokeball', 'x')).toEqual({})
+      expect(parseSeatLifetimes('smokeball', 'demo-seat', undefined)).toEqual({})
+      expect(parseSeatLifetimes('smokeball', 'demo-seat', 'x')).toEqual({})
       expect(parseSeatLifetimes('smokeball', '', '30')).toEqual({})
       expect(parseSeatLifetimes('smokeball', ' a , b ', '30')).toEqual({
         a: { smokeball: 30 },
@@ -1297,7 +1320,7 @@ describe('spec_control (ss#2234)', () => {
     const state: FakeState = {
       fleet: [
         row({
-          customer_slug: 'pilot-smokeball',
+          customer_slug: 'demo-seat',
           spec_control_ok: 1,
           spec_control_json: specJson({ 'staff.voice': { declared: true, installed: false } }),
         }),
@@ -1312,7 +1335,7 @@ describe('spec_control (ss#2234)', () => {
     const bodies = () => fetchMock.mock.calls.map((c) => String((c[1] as { body: string }).body))
     // Recorded for the triage agent, never emailed (./mail-policy).
     expect(bodies()).toHaveLength(0)
-    expect(state.writes).toContain('open:pilot-smokeball:spec_control_broken:staff.voice')
+    expect(state.writes).toContain('open:demo-seat:spec_control_broken:staff.voice')
 
     // Still broken on the next tick: no second email.
     fetchMock.mockClear()
@@ -1323,14 +1346,14 @@ describe('spec_control (ss#2234)', () => {
     fetchMock.mockClear()
     state.fleet = [
       row({
-        customer_slug: 'pilot-smokeball',
+        customer_slug: 'demo-seat',
         spec_control_ok: 1,
         spec_control_json: specJson({ 'staff.voice': { declared: true, installed: true } }),
       }),
     ]
     await runOnce(env, NOW)
     expect(bodies()).toHaveLength(0)
-    expect(state.writes).toContain('resolve:pilot-smokeball:spec_control_broken:staff.voice')
+    expect(state.writes).toContain('resolve:demo-seat:spec_control_broken:staff.voice')
   })
 })
 
@@ -1476,7 +1499,7 @@ describe('webhook_surface (ss#2287 — the ss#2222 warn tier)', () => {
     const state: FakeState = {
       fleet: [
         row({
-          customer_slug: 'pilot-smokeball',
+          customer_slug: 'demo-seat',
           webhook_surface_ok: 1,
           webhook_surface_json: surfaceJson({
             operator_seat_facts: { expected: true, offered: false },
@@ -1493,9 +1516,7 @@ describe('webhook_surface (ss#2287 — the ss#2222 warn tier)', () => {
     const bodies = () => fetchMock.mock.calls.map((c) => String((c[1] as { body: string }).body))
     // Recorded for the triage agent, never emailed (./mail-policy).
     expect(bodies()).toHaveLength(0)
-    expect(state.writes).toContain(
-      'open:pilot-smokeball:webhook_surface_missing:operator_seat_facts'
-    )
+    expect(state.writes).toContain('open:demo-seat:webhook_surface_missing:operator_seat_facts')
 
     // Still missing on the next tick: no second email.
     fetchMock.mockClear()
@@ -1506,7 +1527,7 @@ describe('webhook_surface (ss#2287 — the ss#2222 warn tier)', () => {
     fetchMock.mockClear()
     state.fleet = [
       row({
-        customer_slug: 'pilot-smokeball',
+        customer_slug: 'demo-seat',
         webhook_surface_ok: 1,
         webhook_surface_json: surfaceJson({
           operator_seat_facts: { expected: true, offered: true },
@@ -1515,16 +1536,14 @@ describe('webhook_surface (ss#2287 — the ss#2222 warn tier)', () => {
     ]
     await runOnce(env, NOW)
     expect(bodies()).toHaveLength(0)
-    expect(state.writes).toContain(
-      'resolve:pilot-smokeball:webhook_surface_missing:operator_seat_facts'
-    )
+    expect(state.writes).toContain('resolve:demo-seat:webhook_surface_missing:operator_seat_facts')
   })
 
   it('an open alert whose seat stops reporting the map surfaces as a stale hold', async () => {
     const state: FakeState = {
       fleet: [
         row({
-          customer_slug: 'pilot-smokeball',
+          customer_slug: 'demo-seat',
           webhook_surface_ok: 1,
           webhook_surface_json: surfaceJson({
             operator_seat_facts: { expected: true, offered: false },
@@ -1540,10 +1559,10 @@ describe('webhook_surface (ss#2287 — the ss#2222 warn tier)', () => {
 
     // Overlay rollback: both fields go NULL. The alert holds (correct) and must
     // therefore appear in stale_holds so a human can clear it.
-    state.fleet = [row({ customer_slug: 'pilot-smokeball' })]
+    state.fleet = [row({ customer_slug: 'demo-seat' })]
     const summary = await runOnce(env, NOW)
     expect(summary.stale_holds).toContainEqual({
-      customer_slug: 'pilot-smokeball',
+      customer_slug: 'demo-seat',
       condition: 'webhook_surface_missing:operator_seat_facts',
     })
   })
@@ -1652,7 +1671,7 @@ describe('gateway loop + supervisor (ss#2488 part 2)', () => {
   })
 
   it('never-healthy opens inert, and says a human is the only recovery path', () => {
-    // The 2026-09-01 pilot-smokeball crash loop. A gateway that wedges DURING
+    // The 2026-09-01 demo-seat crash loop. A gateway that wedges DURING
     // startup never writes a first beat, so the seat supervisor never arms and
     // its state stayed `not-armed` -- which does not page, and must not, since
     // `not-armed` is also every healthy seat's first thirty seconds. The seat

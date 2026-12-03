@@ -34,14 +34,13 @@ from typing import Any
 
 from ... import proof_mode
 from ...demand import deliver
-from ...matter import pull as matter_pull
 from .. import format_check
 from .. import review as review_mod
 from ..outcome import DraftingFailed, DraftingHold, Verdict, markers
 from ..forms import revise_hook as form_revise
 from ..run import DraftingRun
-from . import checklist as ck, checks, core, filed as filed_mod, inplace, layout as lay, prior as prior_mod
-from . import sections as sec, versions
+from . import checklist as ck, checks, core, fetch_filed, filed as filed_mod, inplace, layout as lay
+from . import prior as prior_mod, sections as sec, versions
 
 #: The ceiling on one revision's model spend, whatever the firm's per-job cap.
 REVISE_CAP_USD = 10.0
@@ -73,16 +72,7 @@ class ReviseRun(DraftingRun):
         self._filed_cache: dict[str, Any] | None = None
         self._verdicts: dict[str, tuple[str, str, list[str]]] | None = None
 
-    # ---- plumbing ---------------------------------------------------------------
-    def _ask(self, model: str):
-        def ask(stage: str, system: str, user: str, max_tokens: int) -> str:
-            r = self.doorway.call(
-                stage, model=model, system=system, messages=[{"role": "user", "content": user}], max_tokens=max_tokens
-            )
-            return r.text
-
-        return ask
-
+    # ---- plumbing (the model call, ``_ask``, is DraftingRun's: run_ask.py) -------
     def _file_entry(self, role: str) -> dict[str, Any] | None:
         return next((f for f in self.revise["files"] if f["role"] == role), None)
 
@@ -124,17 +114,17 @@ class ReviseRun(DraftingRun):
         f = self._file_entry(role)
         if f is None:
             return None
-        url = matter_pull.mint_one(self.seat, self.job.file_to_id, f["file_id"]).get("url")
-        if not url:
-            raise DraftingFailed(f"stage_unfinished: revise-base: no download could be minted for the filed {role}")
         dest = self._base_dir / f"{role}.docx"
-        matter_pull.fetch_one(self.seat, url, dest, None)
+        fetch_filed.fetch(self.seat, self.job.file_to_id, f["file_id"], dest, f"the filed {role}")
         return dest
 
     def _base(self) -> None:
         draft = self._download("draft")
         assert draft is not None
         notes = self._download("attorney_notes")
+        fetch_filed.word_only(draft, "the filed draft")  # before anything is paid
+        if notes is not None:
+            fetch_filed.word_only(notes, "the filed attorney_notes")
         # The base is the filed file read as markdown, and only that: the
         # revision is made IN this file, block for element, so the proof is
         # that reading it and writing it back unchanged touches nothing.
@@ -147,10 +137,10 @@ class ReviseRun(DraftingRun):
                 + "); nothing was edited or filed"
             )
         (self._base_dir / "base.md").write_text(md, encoding="utf-8")
-        rec: dict[str, Any] = {"source": "filed", "filed_sha256": prior_mod.sha(draft), "tried": []}
-        filed = {"draft": prior_mod.sha(draft)}
+        rec: dict[str, Any] = {"source": "filed", "filed_sha256": fetch_filed.matter_sha(draft), "tried": []}
+        filed = {"draft": fetch_filed.matter_sha(draft)}
         if notes is not None:
-            filed["attorney_notes"] = prior_mod.sha(notes)
+            filed["attorney_notes"] = fetch_filed.matter_sha(notes)
             (self._base_dir / "notes.md").write_text(prior_mod.notes_md(notes), encoding="utf-8")
         rec["filed"] = filed
         # The version each file was at when the revision read it: the filing's

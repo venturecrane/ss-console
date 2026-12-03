@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from drafting_testkit import CAPTION, COMPLAINT
+from drafting_testkit import CAPTION, CAPTION_JSON, COMPLAINT
 from jobs.drafting import caption, caption_read, caption_stage, parties
 
 FOUR = ["QUILLFEATHER, ORSON", "MARROWDALE, PETRA", "VANTREKKER, HOLLIS", "ZEBULON-ASH, WREN"]
@@ -146,3 +146,165 @@ def test_each_document_read_is_cached_on_its_own_and_an_unkeyed_read_is_never_re
     assert caption_read.cached(tmp_path, a) is None
     caption_read.save(tmp_path, a, _got(FOUR))
     assert caption_read.cached(tmp_path, a) == _got(FOUR) and caption_read.cached(tmp_path, b) is None
+
+
+# ---- 2026-11-30: a matter with no court paper (an arbitration) ---------------------------------
+# The caption is printed only on page 1 of the discovery sets served on our client. With no
+# complaint, answer, summons or notice in the file, the stage reads the served set the job
+# planned, ranked below every court paper. Invented names and numbers throughout.
+
+RFP_NAME = "Respondent's Request for Production of Documents, Set One 10-1-26.pdf"
+INSURER = "EPSILON MUTUAL INSURANCE COMPANY"
+RFP_CAPTION = {
+    "document_title": "RESPONDENT'S REQUEST FOR PRODUCTION OF DOCUMENTS, SET ONE",
+    "case_number": "ARB-0042-EX",
+    "court_name": "BEFORE THE EXAMPLE ARBITRATION FORUM",
+    "county": None,
+    "courthouse_or_branch": None,
+    "plaintiffs": ["GAMMA EXAMPLE"],
+    "defendants": [INSURER],
+    "attorney": {"name": "ZETA COUNSEL", "state_bar_number": "000777", "email": "zeta@insurer.example"},
+}
+RFP_PAGE = (
+    "ZETA COUNSEL (SBN 000777)\nzeta@insurer.example\nAttorneys for Respondent\n"
+    "BEFORE THE EXAMPLE ARBITRATION FORUM\nIn the Matter of the Arbitration Between\n"
+    "GAMMA EXAMPLE,\nClaimant,\nv.\nEPSILON MUTUAL INSURANCE COMPANY,\nRespondent.\nCase No. ARB-0042-EX\n"
+    "RESPONDENT'S REQUEST FOR PRODUCTION OF DOCUMENTS, SET ONE\n"
+    "PROPOUNDING PARTY: Respondent EPSILON MUTUAL INSURANCE COMPANY\nRESPONDING PARTY: Claimant GAMMA EXAMPLE\nSET NO.: ONE\n"
+)
+#: The record's other side is the uninsured driver, a person the served set's caption never names.
+UM_RECORD = {
+    "case_number": "",
+    "court": None,
+    "county": None,
+    "parties": [{"side": "client", "name": "Gamma Example"}, {"side": "other", "name": "Kappa Driverson"}],
+    "attorney_email": None,
+}
+
+
+class _NoWrites:
+    """A connector client that must never be called: a served set's caption corrects nothing."""
+
+    def __getattr__(self, name: str) -> Any:
+        raise AssertionError(f"the matter record was written through {name}")
+
+
+def _arbitration(tmp_path: Path, with_complaint: bool = False) -> Path:
+    from jobs.drafting import served
+
+    data = tmp_path / "job" / "data"
+    data.mkdir(parents=True)
+    docs = [("rfp1", RFP_NAME, RFP_PAGE), ("med1", "ER Record 9-1-26.pdf", "Triage note. No caption.")]
+    if with_complaint:
+        docs.append(("c1", "Complaint 2-1-26.pdf", COMPLAINT))
+    rows = []
+    for i, name, text in docs:
+        src, txt = data / f"{i}.pdf", data / f"{i}.txt"
+        src.write_bytes(b"%PDF")
+        txt.write_text(text, encoding="utf-8")
+        rows.append({"id": i, "name": name, "text_path": str(txt), "source_path": str(src)})
+    (data / "extracted.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    # The frozen plan's rows, read for their source only: a form set's request_count may be null.
+    plan = {
+        "sets": [
+            {"set_type": "form_interrogatories", "source": "fi1", "request_count": None},
+            {"set_type": "requests_for_production", "source": "rfp1", "request_count": 3},
+        ]
+    }
+    (data / served.PLAN).write_text(json.dumps(plan), encoding="utf-8")
+    pad = "\n" + "Definitions and instructions follow. " * 8  # a real text layer: values verify
+    rfp = {"caption": caption_read.parse(json.dumps(RFP_CAPTION)), "text_chars": 600, "text": RFP_PAGE + pad}
+    caption_read.save(data, {"id": "rfp1"}, rfp)
+    c1 = {"caption": caption_read.parse(CAPTION_JSON), "text_chars": len(COMPLAINT), "text": COMPLAINT}
+    caption_read.save(data, {"id": "c1"}, c1)
+    return data
+
+
+def _stage(tmp_path: Path, data: Path) -> dict[str, Any]:
+    from operator_connector_sdk.library import roster as roster_mod
+
+    from drafting_testkit import DraftingSeat, make_inputs
+    from jobs.drafting import firm as firm_mod
+
+    seat = DraftingSeat([], [], {}, record=UM_RECORD)
+    seat.client = _NoWrites()
+    firm = firm_mod.load(str(make_inputs(tmp_path / "inputs")))
+
+    class Doorway:
+        def call(self, *_a: Any, **_k: Any) -> Any:
+            raise AssertionError("every read is cached: no model is called")
+
+    return caption_stage.run(
+        data, Doorway(), firm, seat, "m1", {"client_names": ["Gamma Example"]}, "", lambda _s: None,
+        roster=roster_mod.Roster(status=roster_mod.ABSENT),
+    )  # fmt: skip
+
+
+def test_an_arbitration_with_no_court_paper_takes_its_caption_from_the_served_set(tmp_path):
+    data = _arbitration(tmp_path)
+    assert caption.source_documents(data) == []  # no court paper: the old stage stopped here
+    assert [d["id"] for d in caption.served_documents(data)] == ["rfp1"]  # the form set's file is not in the pull
+    cap = _stage(tmp_path, data)
+    assert cap["source"] == RFP_NAME and cap["kind"] == caption.SERVED and cap["none_because"] == ""
+    f = cap["fields"]
+    assert f["case_number"]["value"] == "ARB-0042-EX" and f["case_number"]["verified"]
+    assert f["court_name"]["value"] == "BEFORE THE EXAMPLE ARBITRATION FORUM"
+    # The propounding side's attorney block is never ours.
+    assert "attorney" not in f and "attorney_email" not in f
+    # Reported, never written: the other side's paper corrects nothing in the matter record.
+    assert [d["field"] for d in cap["discrepancies"]] == ["case_number"] and cap["corrections"] == []
+    assert not (data / "caption-writes.jsonl").exists()
+    # The other side is the party the caption names (the insurer), not the record's driver.
+    assert parties.other_values(cap, {"client_names": ["Gamma Example"]}) == [INSURER]
+    assert "ARB-0042-EX" in caption.block(f, cap["source"])
+
+
+def test_a_complaint_in_the_file_still_wins_over_a_served_set(tmp_path):
+    data = _arbitration(tmp_path, with_complaint=True)
+    cap = _stage(tmp_path, data)
+    assert cap["source"] == "Complaint 2-1-26.pdf" and cap["kind"] == "pleading"
+    assert cap["fields"]["case_number"]["value"] == "CV-0001"
+
+
+def _hand_plan(data: Path) -> None:
+    """A plan frozen from SMD's hand file: no set names its paper (the real job, 2026-11-30)."""
+    from jobs.drafting import served
+
+    sets = [
+        {"set_type": "requests_for_production", "set_number": 1, "source": "", "request_count": 3},
+        {"set_type": "special_interrogatories", "set_number": 2, "source": "", "request_count": 5},
+    ]
+    (data / served.PLAN).write_text(json.dumps({"sets": sets}), encoding="utf-8")
+
+
+def test_a_hand_plan_with_no_source_finds_the_one_served_paper_of_that_kind_and_number(tmp_path):
+    data = _arbitration(tmp_path)
+    _hand_plan(data)
+    # The RFP, Set One, is read off its own page by the finder's code; no paper is a SROG, Set Two.
+    assert [d["id"] for d in caption.served_documents(data)] == ["rfp1"]
+    cap = _stage(tmp_path, data)
+    assert cap["source"] == RFP_NAME and cap["kind"] == caption.SERVED
+    assert cap["fields"]["case_number"]["value"] == "ARB-0042-EX"
+
+
+def test_two_papers_that_could_be_the_set_give_no_fallback_for_it(tmp_path):
+    data = _arbitration(tmp_path)
+    _hand_plan(data)
+    rows = [json.loads(ln) for ln in (data / "extracted.jsonl").read_text().splitlines()]
+    copy, txt = data / "rfp2.pdf", data / "rfp2.txt"
+    copy.write_bytes(b"%PDF")
+    txt.write_text(RFP_PAGE + "\nServed by email.", encoding="utf-8")  # other bytes: not folded as a copy
+    rows.append({"id": "rfp2", "name": "Emailed copy.pdf", "text_path": str(txt), "source_path": str(copy)})
+    (data / "extracted.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    assert caption.served_documents(data) == []
+    assert _stage(tmp_path, data)["source"] is None
+
+
+def test_no_served_plan_and_no_court_paper_reads_nothing(tmp_path):
+    from jobs.drafting import served
+
+    data = _arbitration(tmp_path)
+    (data / served.PLAN).unlink()
+    assert caption.served_documents(data) == []
+    cap = _stage(tmp_path, data)
+    assert cap["source"] is None and cap["none_because"] == "no court document in the file carries a caption"

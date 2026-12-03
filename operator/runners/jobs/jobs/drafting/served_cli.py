@@ -26,14 +26,14 @@ import os
 import re
 import secrets
 import time
-from dataclasses import asdict
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from . import served_form
 from .forms.checked import compact
 from .outcome import DraftingFailed
-from .served import FILE, OPERATOR, PLAN, STOP_NOTE, ServedSet, clients_of, parse, read, to_file
+from .served import FILE, OPERATOR, PLAN, STOP_NOTE, ServedSet, clients_of, parse, plan_text, read, to_file
 
 USAGE = (__doc__ or "").split("\n\n")[1]
 from ..daemon import RUN_DIR_ENV, SOCKET_ENV  # noqa: E402 - the daemon's own names, one home
@@ -88,8 +88,13 @@ def template() -> dict[str, Any]:
 
 def _line(s: ServedSet) -> str:
     who = "the Operator drafts it" if s.drafted_by == OPERATOR else "SMD drafts it"
+    if s.held:  # a paper the finder held for SMD: its own reason (``served_holds``)
+        return f"{s.label}: held for SMD. {s.held}"
+    if s.request_count is None:
+        return f"{s.label}: held, no read counted its checked boxes, {who}"
     if not s.checked:
-        return f"{s.label}: {s.request_count} requests, {who}"
+        nums = f" (numbered {s.first_number} to {s.last_number})" if s.first_number != 1 else ""
+        return f"{s.label}: {s.request_count} requests{nums}, {who}"
     boxes = ", ".join(s.definition_boxes) or "none"
     extra = "; extra interrogatories attached" if s.additions else ""
     return (
@@ -150,9 +155,33 @@ def _validated(source: Path, jd: Path) -> list[ServedSet]:
     try:
         # An Operator form set is accepted here; the job re-checks it against the
         # firm's form policy when it freezes the plan (served.frozen).
-        return parse(Path(source).read_bytes(), Path(source).resolve().parent, clients_of(jd / "data"), True)
+        found = parse(Path(source).read_bytes(), Path(source).resolve().parent, clients_of(jd / "data"), True)
     except DraftingFailed as exc:
         raise SystemExit(f"served: not written: {exc}") from None
+    return _sourced(found, jd / "data" / "extracted.jsonl")
+
+
+def _sourced(found: list[ServedSet], listing: Path) -> list[ServedSet]:
+    """Each set's ``source`` as the matter file's document id. SMD may name
+    the paper by its file name: it is resolved to the one document of that name
+    the job pulled; a name of none or of two is refused. With nothing pulled
+    yet, the file is written as given (2026-11-30: hand files carried no
+    source, so the caption stage could not find the served paper)."""
+    if not listing.is_file() or not any(s.source for s in found):
+        return found
+    rows = [json.loads(ln) for ln in listing.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    ids = {str(r.get("id")) for r in rows}
+    out = []
+    for i, s in enumerate(found, 1):
+        if not s.source or s.source in ids:
+            out.append(s)
+            continue
+        hits = {str(r.get("id")) for r in rows if str(r.get("name") or "").strip().casefold() == s.source.casefold()}
+        if len(hits) != 1:
+            why = "no document" if not hits else f"{len(hits)} documents"
+            raise SystemExit(f"served: not written: set {i}: source {s.source!r} names {why} in the job's file")
+        out.append(replace(s, source=hits.pop()))
+    return out
 
 
 def write(job_id: str, source: Path, jd: Path | None = None, client: Any = None) -> list[str]:
@@ -191,7 +220,7 @@ def replan(job_id: str, source: Path, by: str, why: str, jd: Path | None = None,
         raise SystemExit(f"served: {data} is not the job's own data directory; not written")
     found = _validated(source, jd)
     _write_root(jd, FILE, to_file(found))
-    _write_root(data, PLAN, json.dumps({"sets": [asdict(s) for s in found]}, indent=1))
+    _write_root(data, PLAN, plan_text(found))
     state = data / "state.json"
     if state.is_file() and not state.is_symlink():
         st = json.loads(state.read_text(encoding="utf-8"))

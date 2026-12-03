@@ -27,6 +27,12 @@
  * could not do what they asked. The email reads NOT FULFILLED; the ledger
  * keeps the code, which is a code-authored token, never client text.
  *
+ * A job card's `job` may carry `kind` (2026-12-01): the request kind as a
+ * lane key (`document-drafter.discovery_response`), code-authored on the seat.
+ * It is stored in lane_key (which a lane_unproven card fills with its lane)
+ * so `.claude/bin/lanes` can count first-time delivery per kind; the email
+ * does not change. Absent from older seats, read as null.
+ *
  * ADR 0052 s5: the card's text fields (who, who_name, subject, request_text,
  * reply_opening, reply_text, matter) reach the email and nothing else. `recordCard` takes the parsed card and
  * writes only its numbers, kinds and keys, and
@@ -72,6 +78,8 @@ export const COULD_NOT_CODES = [
   'cannot_complete',
   'not_permitted',
   'none_available',
+  'product_limit',
+  'looking_into',
   'other',
 ] as const
 export type CouldNotCode = (typeof COULD_NOT_CODES)[number]
@@ -112,6 +120,13 @@ export interface CardJob {
   reason: string | null
   /** The job's id (a ULID), when the seat named it; a held_reply names it so SMD can act. */
   id: string | null
+  /**
+   * The kind of request the job was, as a lane key (`document-drafter.discovery_response`),
+   * when the seat named it (2026-12-01). Null from a seat that sends none; recordCard
+   * stores it in lane_key so the lane table can count first-time delivery per kind.
+   * Optional in the type so a card built by hand without it still compiles.
+   */
+  kind?: string | null
 }
 
 /**
@@ -279,6 +294,12 @@ function parseTools(v: unknown): string[] | null {
   return out
 }
 
+/** null for absent or null, the string when it matches, undefined otherwise. */
+function optionalMatch(v: unknown, re: RegExp): string | null | undefined {
+  if (v === null || v === undefined) return null
+  return typeof v === 'string' && re.test(v) ? v : undefined
+}
+
 function parseJob(v: unknown): CardJob | null | undefined {
   if (v === null || v === undefined) return null
   if (typeof v !== 'object' || Array.isArray(v)) return undefined
@@ -286,11 +307,11 @@ function parseJob(v: unknown): CardJob | null | undefined {
   const lane = JOB_LANES.find((l) => l === job.lane)
   const state = JOB_STATES.find((s) => s === job.state)
   if (!lane || !state) return undefined
-  const reason = job.reason ?? null
-  if (reason !== null && (typeof reason !== 'string' || !TOKEN_RE.test(reason))) return undefined
-  const id = job.id ?? null
-  if (id !== null && (typeof id !== 'string' || !JOB_ID_RE.test(id))) return undefined
-  return { lane, state, reason, id }
+  const reason = optionalMatch(job.reason, TOKEN_RE)
+  const id = optionalMatch(job.id, JOB_ID_RE)
+  const kind = optionalMatch(job.kind, LANE_KEY_RE)
+  if (reason === undefined || id === undefined || kind === undefined) return undefined
+  return { lane, state, reason, id, kind }
 }
 
 /** null for none (or absent: an older seat), the code for a known one, undefined otherwise. */
@@ -517,7 +538,9 @@ export async function recordCard(
       card.failed,
       card.job?.lane ?? card.lane?.jobLane ?? null,
       card.job?.state ?? null,
-      card.lane?.key ?? null,
+      // A lane_unproven card's lane, else a job card's request kind. LANE_KEY_RE
+      // caps a key at 105 characters, the column's CHECK (migration 0145).
+      card.lane?.key ?? card.job?.kind ?? null,
       jobsQueued(card.tools),
       card.couldNot
     )

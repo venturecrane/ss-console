@@ -14,7 +14,27 @@ import re
 
 from .served import SET_TYPES
 
-RESPONDING = re.compile(r"(?im)^[ \t]*RESPONDING[ \t]+PART(?:Y|IES)[ \t]*:[ \t]*(.*)$")
+#: "PARTY:", "PARTIES:", or both as one label, "PARTY/PARTIES:" (measured 2026-11-30: both
+#: of a real job's request-for-production sets print it so, and were never found).
+_PARTY = r"PART(?:Y|IES)(?:[ \t]*/[ \t]*PART(?:Y|IES))?"
+#: THE party-line vocabulary, one table: the word before PARTY on each side's
+#: line (measured 2026-11-20: half the real sets say REQUESTING). A first-page
+#: line shaped like a party line whose word is not here is held for SMD, never
+#: skipped (``served_holds.unread_paper``).
+PARTY_WORDS = {"asking": ("PROPOUNDING", "REQUESTING", "DEMANDING"), "responding": ("RESPONDING",)}
+
+
+def _party_line(side: str) -> re.Pattern[str]:
+    words = "|".join(PARTY_WORDS[side])
+    return re.compile(rf"(?im)^[ \t]*(?:{words})[ \t]+{_PARTY}[ \t]*:[ \t]*(.*)$")
+
+
+RESPONDING = _party_line("responding")
+ASKING = _party_line("asking")
+#: Any line shaped like a party line: one or two capitalised words, PARTY or PARTIES, a colon.
+PARTY_SHAPED = re.compile(
+    rf"(?m)^[ \t|]*([A-Z][A-Z'’&-]{{1,20}}(?:[ \t]+[A-Z][A-Z'’&-]{{1,20}})?)[ \t]+{_PARTY}[ \t]*:"
+)
 #: The closed title list, upper case as a caption prints it (never body prose).
 TITLES = {
     "form_interrogatories": r"FORM\s+INTERROGATOR(?:Y|IES)",
@@ -66,15 +86,18 @@ def _clean(text: str, running: set[str] | None = None) -> str:
 
 def _bare_start(body: str, kind: str) -> int:
     """Where the bare-numbered run begins: past the last section heading (a
-    short title line) that a "1." line follows; else the start of the body."""
-    best = 0
+    short title line) that a "1." line follows; with none, past the last such
+    heading any numbered line follows (a later set continuing an earlier one's
+    numbering, "26."; 2026-11-30); else the start of the body."""
+    best = later = 0
     for m in TITLE[kind].finditer(body):
         line_end = body.find("\n", m.end())
         line = body[body.rfind("\n", 0, m.start()) + 1 : line_end if line_end >= 0 else len(body)]
         first = _BARE.search(body, m.end())
-        if len(line.strip()) <= 80 and "SET" not in line.upper().split() and first and first.group(1) == "1":
-            best = line_end if line_end >= 0 else len(body)
-    return best
+        if len(line.strip()) <= 80 and "SET" not in line.upper().split() and first:
+            at = line_end if line_end >= 0 else len(body)
+            best, later = (at, later) if first.group(1) == "1" else (best, at)
+    return best or later
 
 
 def slice_requests(pages: dict[int, str], kind: str) -> tuple[str, str]:

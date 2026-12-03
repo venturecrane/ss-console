@@ -41,6 +41,8 @@ FIRM_MESSAGES: dict[str, str] = {
         "{item}: left as drafted and marked for you; the firm's standard wording has no sentence for this objection"
     ),
     "exhibit_unresolved": "{item}: the exhibit it names could not be matched to a file, so it is left as drafted",
+    # The notes line already used for a response left as filed (``revise/notes_book.REASONS``).
+    "revise_item_left": "{item}: left as filed",
     # A statement, never a question (no client loops, 2026-11-23): a change sent in
     # reply to the delivery is made to that draft (``workspace_broker/drafting_route``).
     "prior_draft_routed": (
@@ -91,6 +93,10 @@ ENDINGS: dict[str, Ending] = {
     "revise_unchecked": _f(),
     "revise_layout_lost": _f(),
     "revise_unchanged": _held(),
+    # A propounded set's revision SMD finishes: held, the firm asked nothing (no client loops).
+    "revise_scope_unclear": Ending("smd", ("held",), False, "none"),
+    "revise_declaration": Ending("smd", ("held",), False, "none"),
+    "revise_set_unsupported": Ending("smd", ("held",), False, "none"),
     "firm_base_unfit": _f(),
     "firm_base_lost": _f(),
     "party_unknown": _f(),
@@ -111,7 +117,10 @@ ENDINGS: dict[str, Ending] = {
     "form_unconfirmed": _f(),
     "policy_missing": _f(),
     "rule_unplaced": _f(),
+    # A served set carrying a firm rule no code applies yet (rules_uncoded.py): the whole job, by hand.
+    "rule_uncoded": _f(),
     "request_too_large": _f(),
+    "request_door_unopenable": _f(),
     # The firm-rules stage (rulebook/): its item grid refused after a retry; a clause
     # code can make still unmet; the rule store moved twice during the job.
     "rule_unchecked": _f(),
@@ -120,12 +129,19 @@ ENDINGS: dict[str, Ending] = {
     # Filed with the response left as drafted and named in the notes, SMD paged.
     "phrase_missing": Ending("smd", ("delivered",), False, "phrase_missing"),
     "exhibit_unresolved": Ending("smd", ("delivered",), False, "exhibit_unresolved"),
+    # A change the request asks that no standard change writes: the rest filed, this one SMD's.
+    "revise_item_left": Ending("smd", ("delivered",), False, "revise_item_left"),
     # The index recompute could not pair the index file with its responses.
     "index_unpaired": _f(),
     # The other side's letter names no request code can verify (meetconfer/).
     "challenge_unread": _f(),
     # A set with a hand-filed draft goes to revision; the reply names the draft.
     "prior_draft_routed": Ending("firm", ("delivered",), False, "prior_draft_routed"),
+    # The finisher's rows were accepted and nothing was sent (finisher/flight.py): SMD's, run again.
+    "finisher_unfiled": _f(),
+    # A version IS on the matter, the delivery is not recorded: never resumed by the lane
+    # (drafting_job_resume refuses it), finished only by drafting_job_finish_resume.
+    "finisher_partial": _f(False),
 }
 
 

@@ -66,6 +66,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from config_applier.applier import atomic_write
 from shared import layout_reach, layout_rules, wording_rules, wording_rules_store
@@ -275,12 +276,31 @@ class ParsedSpec:
         return f"{CLASSES_SUBDIR}/{self.output_class}/{self.prop}.md"
 
 
-def render_spec(body: str, adjustments: Sequence[dict]) -> str:
+def _bullet(adj: dict, zone: ZoneInfo | None) -> str:
+    """One adjustment's line: who said it, when (the firm's own date when the
+    seat has a zone, else the stored UTC time, as before), and the set types it
+    is limited to, so a chat turn never reads a scoped rule as unscoped."""
+    who = f"instructed by {adj['instructed_by']}"
+    applied_by = adj.get("applied_by")
+    if applied_by:
+        who = f"{who}, applied by {applied_by}"
+    when = wording_rules.stated_on(adj["at"], zone) or adj["at"]
+    limit = ""
+    if adj.get("set_types"):
+        words = [wording_rules_store.SET_TYPE_WORDS[t] for t in adj["set_types"]]
+        said = words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+        limit = f"; for responses to {said} only"
+    return f"- [rule {adj['id']}] ({who}, {when}{limit}): {adj['text']}"
+
+
+def render_spec(body: str, adjustments: Sequence[dict], zone: ZoneInfo | None = None) -> str:
     """The bytes installed for one property, assembled from its two sources.
 
     Body, then one blank line, then the adjustments block. With no adjustments
     the result is the body unchanged, byte for byte — which is why every spec
-    installed before this existed keeps its exact digest.
+    installed before this existed keeps its exact digest. ``zone`` is the
+    firm's (``wording_rules.firm_zone``); with none each rule shows its stored
+    time, the bytes rendered before the zone was read.
 
     IMPORTED BY THE INTAKE, deliberately. The intake checks a proposed
     adjustment against the byte ceiling before it writes the vault, and it has
@@ -292,12 +312,7 @@ def render_spec(body: str, adjustments: Sequence[dict]) -> str:
     block = ""
     if adjustments:
         lines = [ADJUSTMENTS_HEADING, "", ADJUSTMENTS_PREAMBLE, ""]
-        for adj in adjustments:
-            who = f"instructed by {adj['instructed_by']}"
-            applied_by = adj.get("applied_by")
-            if applied_by:
-                who = f"{who}, applied by {applied_by}"
-            lines.append(f"- [rule {adj['id']}] ({who}, {adj['at']}): {adj['text']}")
+        lines.extend(_bullet(adj, zone) for adj in adjustments)
         block = "\n".join(lines) + "\n"
     if not block:
         return body
@@ -306,11 +321,13 @@ def render_spec(body: str, adjustments: Sequence[dict]) -> str:
     return body.rstrip("\n") + "\n\n" + block
 
 
-def parse_and_verify(data: bytes) -> tuple[list[ParsedSpec], list[str]]:
+def parse_and_verify(
+    data: bytes, zone: ZoneInfo | None = None
+) -> tuple[list[ParsedSpec], list[str]]:
     """Parse the source document and verify every declared hash.
 
-    Returns ``(specs, errors)``. A non-empty ``errors`` means the WHOLE document
-    is refused — there is no partial adoption, because a document half of which
+    Returns ``(specs, errors)``; ``zone`` dates the adjustments (:func:`render_spec`).
+    A non-empty ``errors`` means the WHOLE document is refused — there is no partial adoption, because a document half of which
     failed integrity is a document whose author and whose bytes disagree, and
     nothing in it can be trusted more than the part that failed.
     """
@@ -349,7 +366,7 @@ def parse_and_verify(data: bytes) -> tuple[list[ParsedSpec], list[str]]:
             raw = entry.get(prop)
             if raw is None:
                 continue  # this class authors nothing for this property
-            spec, spec_errors = _parse_one(slug, prop, raw)
+            spec, spec_errors = _parse_one(slug, prop, raw, zone)
             errors.extend(spec_errors)
             if spec is not None:
                 specs.append(spec)
@@ -442,7 +459,9 @@ def _parse_adjustments(path: str, raw: Any) -> tuple[tuple[dict, ...], list[str]
     return tuple(parsed), []
 
 
-def _parse_one(slug: str, prop: str, raw: Any) -> tuple[ParsedSpec | None, list[str]]:
+def _parse_one(
+    slug: str, prop: str, raw: Any, zone: ZoneInfo | None = None
+) -> tuple[ParsedSpec | None, list[str]]:
     """Parse and hash-verify one ``classes.<slug>.<prop>`` entry.
 
     A property is authored from a distilled ``body``, from a list of confirmed
@@ -479,7 +498,7 @@ def _parse_one(slug: str, prop: str, raw: Any) -> tuple[ParsedSpec | None, list[
             f"body's actual digest {actual!r} — the document and its own integrity "
             "claim disagree, so the whole document is refused"
         ]
-    rendered = render_spec(body, adjustments).encode("utf-8")
+    rendered = render_spec(body, adjustments, zone).encode("utf-8")
     if len(rendered) > MAX_SPEC_BYTES:
         return None, [
             f"{path}: the body and its {len(adjustments)} adjustments render to "
@@ -619,7 +638,11 @@ def _read_installed_manifest(spec_dir: Path) -> dict[str, Any]:
 
 
 def _install(
-    spec_dir: Path, specs: list[ParsedSpec], source_digest: str, slug: str
+    spec_dir: Path,
+    specs: list[ParsedSpec],
+    source_digest: str,
+    slug: str,
+    zone: ZoneInfo | None = None,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Write every body, commit the manifest, then prune what is no longer declared.
 
@@ -667,7 +690,7 @@ def _install(
 
     reach_on = wording_rules.switched_on()
     layouts = _install_layouts(spec_dir, specs, reach_on)
-    wordings = _install_wordings(spec_dir, specs)
+    wordings = _install_wordings(spec_dir, specs, zone)
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "customer": slug,
@@ -734,7 +757,9 @@ def _install_layouts(
     return out
 
 
-def _install_wordings(spec_dir: Path, specs: list[ParsedSpec]) -> dict[str, dict[str, Any]]:
+def _install_wordings(
+    spec_dir: Path, specs: list[ParsedSpec], zone: ZoneInfo | None = None
+) -> dict[str, dict[str, Any]]:
     """Write ``wording.json`` from the lanes' class's adjustments that carry a
     reach, BEFORE the manifest, the same commit argument as ``layout.json``."""
     by_property = {
@@ -742,7 +767,7 @@ def _install_wordings(spec_dir: Path, specs: list[ParsedSpec]) -> dict[str, dict
         for spec in specs
         if spec.output_class == wording_rules.RULE_CLASS
     }
-    doc = wording_rules.compile_adjustments(by_property)
+    doc = wording_rules.compile_adjustments(by_property, zone)
     if doc is None:
         return {}
     blob = wording_rules.render(doc)
@@ -827,7 +852,10 @@ def apply(
             source_digest=source_digest,
         )
 
-    specs, errors = parse_and_verify(raw)
+    # The firm's zone, read where the intake reads it for its byte ceiling, so
+    # the bytes the intake measured are the bytes installed here.
+    zone = wording_rules.firm_zone()
+    specs, errors = parse_and_verify(raw, zone)
     if errors:
         # Fail-static. The previously installed tree stands untouched; the seat
         # keeps serving the spec it was serving.
@@ -838,7 +866,7 @@ def apply(
         )
 
     try:
-        installed, pruned = _install(target, specs, source_digest, slug)
+        installed, pruned = _install(target, specs, source_digest, slug, zone)
     except OSError as exc:
         raise SpecApplyError(f"apply: installing specs into {target} failed: {exc}") from exc
 

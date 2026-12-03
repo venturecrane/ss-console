@@ -16,6 +16,15 @@ The order and the guards are the 04:53 hand filing of 2026-11-04, as code:
    done, and one still at the version read before is sent again;
 4. the read-back: the file downloaded by id, its sha256 ours, its version id
    moved. Only then is the next file sent, and only all of them is delivered.
+
+THE FILE IS ITS ID, WHEREVER THE FIRM KEPT IT (2026-12-02). Staff move filed
+responses into another folder and rename them; revisions were held for it
+("moved, renamed or deleted") though the file, by id and by bytes, was the one
+the revision read. A file still there (not deleted) and still of the planned
+extension takes its new version where it now is, under its current name: the
+folder and name read just before the send are what the connector's
+compare-and-stop is handed, so a move during the send still stops it. Only a
+deleted file, or one whose extension changed, is held.
 """
 
 from __future__ import annotations
@@ -25,6 +34,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from ...filing import full_name
 from ...proof.readback import READBACK_PAUSE_SECONDS, remote_sha
 from ..outcome import DraftingFailed, DraftingHold
 
@@ -41,20 +51,34 @@ def _meta(seat: Any, matter_id: str, file_id: str) -> dict[str, Any]:
     return m if isinstance(m, dict) else {}
 
 
-def _same_file(m: dict[str, Any], p: dict[str, Any], folder_id: str) -> bool:
-    """Still this file: not deleted, same folder, same name."""
-    return (
-        m.get("isDeleted") is False
-        and str((m.get("folder") or {}).get("id") or "") == folder_id
-        and f"{m.get('name') or ''}{m.get('fileExtension') or ''}" == p["name"]
-    )
+def _ext(name: str) -> str:
+    return Path(str(name)).suffix.casefold()
 
 
-def _send(seat: Any, matter_id: str, p: dict[str, Any], folder_id: str, vid: str) -> None:
+def where(m: dict[str, Any]) -> tuple[str, str]:
+    """The file's folder id and full name as the vendor reads them now."""
+    return str((m.get("folder") or {}).get("id") or ""), f"{m.get('name') or ''}{m.get('fileExtension') or ''}"
+
+
+def _shown(m: dict[str, Any]) -> tuple[str, str]:
+    """Its folder and name as a person reads them: a name that already ends in
+    its extension is that name (``filing.full_name``), never a rename."""
+    return where(m)[0], full_name({"name": m.get("name"), "ext": m.get("fileExtension")})
+
+
+def _same_file(m: dict[str, Any], p: dict[str, Any]) -> bool:
+    """Still this file: not deleted, and still of the planned extension. Its
+    folder and name may be the firm's since (moved, renamed)."""
+    name = where(m)[1]
+    return m.get("isDeleted") is False and bool(name) and _ext(name) == _ext(p["name"])
+
+
+def _send(seat: Any, matter_id: str, p: dict[str, Any], meta: dict[str, Any], vid: str) -> None:
     blob = Path(p["local_path"]).read_bytes()
+    folder, name = where(meta)
     try:
         seat.add_file_version(
-            matter_id, str(p["file_id"]), blob, expected_version=vid, expected_folder=folder_id, expected_name=p["name"]
+            matter_id, str(p["file_id"]), blob, expected_version=vid, expected_folder=folder, expected_name=name
         )
     except Exception as exc:  # noqa: BLE001 - which of the two it is decides hold or failure
         if "nothing sent" in str(exc):
@@ -112,13 +136,16 @@ def file_versions(
                     f"filing_refused: the filed {p['role']} changed after the revision read it; nothing was "
                     "written over"
                 )
-            if not _same_file(meta, p, folder_id):
+            if not _same_file(meta, p):
                 raise DraftingHold(
-                    f"filing_refused: the filed {p['role']} was moved, renamed or deleted; nothing was written"
+                    f"filing_refused: the filed {p['role']} was deleted or is no longer a {_ext(p['name'])} file; "
+                    "nothing was written"
                 )
             rec.update(version_before=vid, sent=True, at=time.strftime("%Y-%m-%dT%H:%M:%S"))
             save()  # the intent, before the send: a resume never sends twice
-            _send(seat, matter_id, p, folder_id, vid)
+            _send(seat, matter_id, p, meta, vid)
+            if (now := _shown(meta)) != (folder_id, p["name"]):
+                log(f"  the {p['role']} is now {now[1]!r} in folder {now[0]}: its version filed there")
             log(f"  sent a new version of the {p['role']}")
         before = rec.get("version_before")
         for attempt in range(tries):
@@ -130,7 +157,7 @@ def file_versions(
                 time.sleep(pause)
         else:
             raise DraftingFailed(SHORT)
-        if remote_sha(seat, matter_id, fid, scratch) != p["sha256"] or not _same_file(meta, p, folder_id):
+        if remote_sha(seat, matter_id, fid, scratch) != p["sha256"] or not _same_file(meta, p):
             raise DraftingFailed(f"readback_mismatch: {p['role']}: the new version's bytes by id are not ours")
         version_after = str(meta.get("versionId") or "")
         rec.update(proven=True, version_after=version_after)

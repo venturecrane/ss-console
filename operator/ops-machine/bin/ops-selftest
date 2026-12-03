@@ -62,6 +62,25 @@ if [ -f /etc/smd-ops-workspace ]; then
     first=$(bash -lc 'command -v claude' 2>/dev/null)   # login shell: .bash_profile -> .bashrc
     [ "$first" = /opt/ops/bin/claude ] && ok "claude resolves to the key-stripping shim" \
       || bad "claude resolves to ${first:-nothing}, not /opt/ops/bin/claude (sessions would bill the client's key)"
+    # The auto-mode rules that let sessions do hand answers on the seat
+    # (2026-11-24: without them every seat write was refused).
+    jq -e --arg s "$OPS_SEAT_APP" '.autoMode.allow | map(select(contains($s))) | length > 0' \
+      "$HOME/.claude/settings.json" >/dev/null 2>&1 && ok "claude auto-mode rules name $OPS_SEAT_APP" \
+      || bad "no autoMode rules for $OPS_SEAT_APP in ~/.claude/settings.json (the entrypoint installs them at boot; check its log)"
+  fi
+  # The finisher's walls (docs/runbooks/operator/finisher.md), proven as the
+  # finisher user through the same sudo rule its sessions run under: it cannot
+  # read /home/ops or the Max login, holds no seat, mail or login credential,
+  # cannot run fly, gh or the mail tools, and sudo gives it the wrapper's pull
+  # and submit only. Each wall prints its own PASS or FAIL line.
+  if id finisher >/dev/null 2>&1; then
+    canary=$(ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" sudo -n -u finisher /opt/ops/bin/finisher-session --canary 2>&1)
+    crc=$?
+    printf '%s\n' "$canary" | grep -E '^(PASS|FAIL) '
+    printf '%s\n' "$canary" | grep -q '^PASS finisher: runs as finisher' || bad "finisher canary did not run (sudo -u finisher: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
+    [ "$crc" -eq 0 ] || rc=1
+  else
+    bad "no finisher user in this image"
   fi
   for r in ss-console engagements; do
     [ -d "$HOME/dev/$r/.git" ] && ok "repo $r cloned" || bad "repo $r missing (run ops-bootstrap)"
@@ -82,5 +101,13 @@ else
       FLY_API_TOKEN="$FLY_API_TOKEN" fly status -a "$app" >/dev/null 2>&1 && ok "fly status $app" || bad "fly status $app"
     done
   fi
+  # The finisher trigger's own Machine lookup, in the empty environment cron
+  # gives it (2026-12-01: under cron it never loaded ~/.fly-tokens, and every
+  # tick said "has no Machine" for a started workspace).
+  probe=$(env -i HOME="$HOME" PATH="$PATH" /opt/ops/bin/ops-finisher-tick --probe 2>&1)
+  prc=$?
+  printf '%s\n' "$probe" | grep -E '^(PASS|FAIL) '
+  printf '%s\n' "$probe" | grep -qE '^(PASS|FAIL) finisher' || bad "finisher probe printed no result ($(printf '%s' "$probe" | head -1 | cut -c1-80))"
+  [ "$prc" -eq 0 ] || rc=1
 fi
 exit "$rc"

@@ -110,6 +110,7 @@ from shared import (
     seat_layout,
     send_policy,
     silence,
+    smd_owed,
     space,
     spec_gate,
     thread_recent,
@@ -142,13 +143,14 @@ from . import (
     working_drafts,
 )
 
-# The relay decision's checks (steps 1 to 7 of ``_relay_draft``), a fresh copy
-# for this module: the copy reads this module's names at call time, so a plugin
-# loaded twice (the tests load it per test) must not share the first load's copy.
-sys.modules.pop(f"{__name__}.relay_checks", None)
+# The relay decision's checks (steps 1 to 7 of ``_relay_draft``, with step 5b's
+# ``question_check``) and what the relay does once the reply is out (the send
+# record), each a fresh copy for this module: a copy reads this module's names
+# at call time, so a plugin loaded twice (the tests load it per test) must not
+# share the first load's copy.
+for _fresh in ("relay_checks", "question_check", "relay_sent"):
+    sys.modules.pop(f"{__name__}.{_fresh}", None)
 relay_checks = importlib.import_module(f"{__name__}.relay_checks")
-# What the relay does once the reply is out (the send record), likewise fresh.
-sys.modules.pop(f"{__name__}.relay_sent", None)
 relay_sent = importlib.import_module(f"{__name__}.relay_sent")
 
 logger = logging.getLogger(__name__)
@@ -485,6 +487,10 @@ def _emit_reply_event(
     A caller with better evidence (the send path, which has the verdict's own
     resolved matters) passes it explicitly and wins.
     """
+    # A sent reply stamped ``could_not`` left the person waiting: the broker
+    # records the owed answer before anything else, D1 or not (2026-11-25: a
+    # "Let me look into that" reply wrote none and sat 19 hours).
+    smd_owed.owe_reply(action_type, metadata)
     if _D1_CLIENT is None or _CUSTOMER_SLUG is None:
         return
     try:
@@ -681,9 +687,7 @@ def _advertising_violations(
         rules=outcome.rule_summary(),
         session_id=session_id,
     )
-    if not outcome.blocking:
-        return None
-    return outcome.rule_summary(), outcome.describe()
+    return (outcome.rule_summary(), outcome.describe()) if outcome.blocking else None
 
 
 #: :func:`_shared_reply_people` result for a shared turn this transport cannot answer.
@@ -1206,16 +1210,19 @@ def _hold_for_review(
         matter_id=matter_id,
         session_id=session_id,
         reason=because,
+        # The mailbox's working drafts of this reply, the held ones it
+        # superseded included: discarded when the review releases it
+        # (working_drafts.py), on the row so a restart cannot lose them.
+        draft_ids=_WORKING_DRAFTS.take(session_id, reply_key),
     )
     _commit_reply(reply_key, origin)
     matter_file_reply.discard(session_id)
-    every = tuple(f for batch in prepared.batches for f in batch) if prepared else ()
     _held(
         matter_file_review.HOLD_REASON,
         origin,
         review_id=row["id"],
         **({"held_because": because} if because else {}),
-        **matter_file_reply.audit_fields(every),
+        **matter_file_reply.audit_fields(prepared.files() if prepared else ()),
         _matter_ref=matter_ref,
     )
 
@@ -1334,7 +1341,9 @@ def _review_one(row: dict[str, Any]) -> None:
     request_index.record_reply_opening(origin.message_id, text, sent_message_id=sent_id)
     if len(prepared.batches) > 1:
         _send_file_continuations(prepared, origin, session_id=session_id, matter_ref=matter_ref)
-    matter_file_review.finish(row, matter_file_review.STATUS_SENT)
+    # Marked sent, and its working drafts (the held ones it superseded
+    # included) leave the Drafts folder (working_drafts.finish_sent).
+    working_drafts.finish_sent(row, _discard_drafts)
 
 
 def _relay_draft(**kwargs: Any) -> None:
@@ -2039,7 +2048,7 @@ def _deliver_job_reply(session_id: str) -> str:
     none. Never raises."""
     sources = binding.TURN_SOURCES
     wake = job_reply.owed(sources.wake_job(session_id), sources.scheduled(session_id))
-    if wake is None or _JOB_REPLIES.settled(wake[1]):
+    if wake is None or _JOB_REPLIES.settled(turn := job_reply.turn_key(session_id, wake)):
         return "none"
     try:
         try:
@@ -2062,11 +2071,11 @@ def _deliver_job_reply(session_id: str) -> str:
             on_sent=lambda o, text, sent_id: _job_reply_sent(session_id, o, text, sent_id),
             on_failed=lambda o: _job_reply_failed(session_id, wake[0], o),
         )
-        _JOB_REPLIES.settle(wake[1], out.word)
+        _JOB_REPLIES.settle(turn, out.word)
         return out.word
     except Exception as exc:  # noqa: BLE001 - never raises out of a hook
         logger.error("hermes-smd-reply: job reply delivery failed", exc_info=True)
-        _JOB_REPLIES.settle(wake[1], "failed")
+        _JOB_REPLIES.settle(turn, "failed")
         why = f"the seat's delivery raised {type(exc).__name__}"
         _job_reply_failed(session_id, wake[0], job_reply.Outcome("failed", wake[1], why=why))
         return "failed"

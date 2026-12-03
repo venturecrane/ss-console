@@ -48,7 +48,80 @@ ASKS = [
     "The draft is filed on matter 900417 without the caption block.\n\n"
     "Tell me if you want that draft revised to carry the block.\n\nBest,\nOperator\nExample & Partners LLP",
     'The delete is ready on matter 900417.\n\nReply "yes" to proceed.',
+    # A request for the reader's choice is a question with no "?" (2026-12-02;
+    # was a STATE until the request-for-confirmation class).
+    "Tell me which set you want cut and I'll note it.",
 ]
+
+#: The 2026-12-02 shape (invented words): an attorney asked for one letter to
+#: two attorneys and why a statute was not used. The reply asked for a
+#: confirmation instead of doing the work.
+CONFIRM_OPENING = (
+    "Hi Dana,\n\nI need one confirmation before I redraft.\n\n"
+    "The draft cites the general notice statute rather than the one you named, because the "
+    "earlier letter in this matter used it.\n\nThe redraft goes out as soon as I hear back.\n\nThanks,\nOperator"
+)
+CONFIRM_CLOSING = (
+    "Hi Dana,\n\nThe draft cites the general notice statute rather than the one you named, because "
+    "the earlier letter in this matter used it.\n\nI read this as one letter addressed to both attorneys. "
+    "Confirm that, or tell me the shape you want.\n\nThanks,\nOperator"
+)
+#: The reply the rule wants: the reading stated, the work delivered.
+STATES_AND_DELIVERS = (
+    "Hi Dana,\n\nI read this as one letter addressed to both attorneys, and it is filed to "
+    "Correspondence on matter 900417. It now cites the statute you named; the earlier draft used the "
+    "general notice statute because the prior letter in this matter did.\n\nThanks,\nOperator"
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        CONFIRM_OPENING,
+        CONFIRM_CLOSING,
+        "Confirm that, or tell me the shape you want.",
+        "I need one confirmation before I redraft. The statute is explained below.\n\nIt cites the general one.",
+        "Before I redraft, confirm the letter goes to both attorneys.",
+        "I'm waiting on your go-ahead to file it.",
+        "Could you confirm the letter goes to both attorneys.",
+        "Just confirm, and the redraft follows.",
+    ],
+)
+def test_a_request_for_confirmation_is_a_question(text: str) -> None:
+    """FALSIFIER (2026-12-02): a reply that asks for a confirmation is held
+    whether or not it ends in "?", and wherever "I need one confirmation"
+    stands. Before the class neither shape was found."""
+    assert firm_question.question_in(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        STATES_AND_DELIVERS,
+        "Confirmed: the letter goes to both attorneys and is filed.",
+        "This confirms the letter is filed to Correspondence.",
+        "We need the client's signature on the verification by 12/6.",
+        "The court will need a decision on the motion by Friday.",
+        "Opposing counsel wrote that they need your confirmation by Friday; the letter answering it is filed.",
+        "Request No. 4: Do you need a confirmation of the appointment? Answered.",
+    ],
+)
+def test_a_reply_that_states_its_reading_goes(text: str) -> None:
+    """The reply the rule asks for, and statements that share the class's words."""
+    assert firm_question.question_in(text) == ""
+
+
+def test_tonights_shapes_are_held_and_the_delivery_goes(relay: Any) -> None:
+    """Through the relay: both asking shapes are held as firm questions; the
+    reply that states its reading and delivers is not."""
+    for text in (CONFIRM_OPENING, CONFIRM_CLOSING):
+        assert relay.relay_checks.question_held(_firm(), _Origin(), None, SENDER, text, "")
+    assert _held(relay) == ["firm_question", "firm_question"]
+    assert not relay.relay_checks.question_held(
+        _firm(), _Origin(), None, SENDER, STATES_AND_DELIVERS, ""
+    )
+    assert _held(relay) == ["firm_question", "firm_question"]
+
 
 STATES = [
     "The special interrogatories on matter 900417 are cut to the 120 most important in each set.",
@@ -95,7 +168,6 @@ STATES = [
     "We filed these, which the attorney approved:\n1. Responses to SROGs\n2. Responses to RFPs",
     "Filed on matter 900417:\nA. Responses to SROGs\nB. Responses to RFPs",
     "Send the signed verification to the client.",
-    "Tell me which set you want cut and I'll note it.",
     "Please provide the signed verification to opposing counsel.",
     "Confirm the hearing date with the clerk before filing.",
     "Would you prefer 120 or 125 in each set.",
@@ -211,15 +283,15 @@ def test_past_the_cap_the_model_is_told_to_send_the_look_into_line(relay: Any) -
     """Second review H: A&P authors no held notice, so a stop would be silence."""
     origin = _Origin()
     origin.message_id = "AAMkCAPPED="
-    for _ in range(relay.relay_checks.QUESTION_MAX_REDRAFTS + 1):
+    for _ in range(firm_question.MAX_REDRAFTS + 1):
         assert (
             relay.relay_checks.question_held(_firm(), origin, None, SENDER, SECOND_REPLY, "")
             is True
         )
     details = [c[2]["_detail"] for c in relay.calls if c[0] == "_held"]
-    assert details[-1] == relay.relay_checks.QUESTION_STOP_DETAIL
+    assert details[-1] == firm_question.AT_CAP
     assert details[-1].endswith(firm_question.LOOK_INTO) and "nothing else" in details[-1]
-    assert all(d != relay.relay_checks.QUESTION_STOP_DETAIL for d in details[:-1])
+    assert all(d != firm_question.AT_CAP for d in details[:-1])
     assert [c[2]["rule"] for c in relay.calls if c[0] == "_held"][-1] == "firm_question_cap"
     # The line it is told to send passes the check.
     assert (
@@ -232,7 +304,7 @@ def test_the_cap_fires_for_an_email_with_no_id(relay: Any) -> None:
     """Second review J: HoldCounter.note("") counts nothing."""
     origin = _Origin()
     origin.message_id = ""
-    for _ in range(relay.relay_checks.QUESTION_MAX_REDRAFTS + 1):
+    for _ in range(firm_question.MAX_REDRAFTS + 1):
         relay.relay_checks.question_held(_firm(), origin, None, SENDER, SECOND_REPLY, "")
     assert [c[2]["rule"] for c in relay.calls if c[0] == "_held"][-1] == "firm_question_cap"
 
@@ -294,23 +366,14 @@ def test_the_hold_reaches_the_wire_and_the_notice() -> None:
         assert "statements" in text and "Do NOT redraft" not in text and "Do not draft" not in text
 
 
-def test_the_look_into_reply_pages_smd_on_a_firm_seat(tmp_path, monkeypatch) -> None:
-    """Second review I: the exact whole reply, on a law-firm seat only."""
-    yaml_path = tmp_path / "customer.yaml"
-    monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(yaml_path))
-    yaml_path.write_text("vertical: law-firm\n")
-    assert reply_could_not.metadata(firm_question.LOOK_INTO) == {"could_not": "cannot_complete"}
+def test_the_look_into_reply_pages_smd() -> None:
+    """The one reply a firm reply may be when no reading is plain is the
+    owner's sentence, which ``shared.reply_could_not`` stamps
+    ``looking_into``: the request reads NOT FULFILLED and SMD is paged."""
+    assert reply_could_not.metadata(firm_question.LOOK_INTO) == {"could_not": "looking_into"}
     assert reply_could_not.metadata(
         f"Hi Dana,\n\n{firm_question.LOOK_INTO}\n\nThanks\nOperator"
-    ) == {"could_not": "cannot_complete"}
-    assert (
-        reply_could_not.metadata(
-            "Filed: the responses for matter 4417. On the lien question, let me look into that and reply here."
-        )
-        == {}
-    )
-    yaml_path.write_text("vertical: mixed\n")
-    assert reply_could_not.metadata(firm_question.LOOK_INTO) == {}
+    ) == {"could_not": "looking_into"}
 
 
 # -- the thread context -----------------------------------------------------------------

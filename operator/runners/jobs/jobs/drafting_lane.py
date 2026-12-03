@@ -56,7 +56,7 @@ from . import (
     verdict as verdict_mod,
 )
 from .broker_client import BrokerClient, BrokerError
-from .drafting import firm_rules, layout_into_library, repair_budget
+from .drafting import firm_rules, layout_into_library, progress as progress_mod, repair_budget
 from .drafting.forms import saved as form_saved
 from .firm_inputs import pin_env
 from .matter import store as page_store_mod
@@ -84,6 +84,15 @@ DEMAND_BUSY_RETRY_SECONDS = 30.0
 RELEASES = "drafting-ledger-releases.jsonl"
 #: A released form interrogatory set's line names its class (``drafting/forms/lane_hook.FORM_SET``).
 FORM_RELEASES = "form_interrogatories"
+
+
+def _uploads_started(path: Path) -> bool:
+    """A revision's ``versions.json`` (``revise/versions.py``) records a new version sent."""
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(state, dict) and any(isinstance(r, dict) and r.get("sent") for r in state.values())
 
 
 def releases(run_dir: Path, cls: str = "") -> list[str]:
@@ -141,6 +150,8 @@ class DraftingLane(Daemon):
     queue_dir: Path = field(default_factory=lambda: Path(seat_layout.DRAFTING_QUEUE))
     inputs_dir: str | None = None
     LANE = "drafting"
+    #: Checkpoints only between stages; the filing step (``drafting/run.py`` ``_file``) has none.
+    DRAINS_FOR_RELEASE = True
     HEARTBEAT = "drafting-heartbeat"
     LOGGER = LOOP_LOGGER = "jobs.drafting"
     BACKS_OFF = True
@@ -158,9 +169,25 @@ class DraftingLane(Daemon):
     #: library hand-overs once it ended. The lanes built on this one have none.
     DRAFTING_STEPS = True
 
+    #: The progress note last sent per job (``drafting/progress.py``).
+    progress_sent: dict[str, dict[str, Any]] = field(default_factory=dict)
+
     @property
     def queue(self) -> Path:
         return self.queue_dir
+
+    def heartbeat(self, *, running: str | None) -> None:
+        """The beat, and while a drafting child runs, its stage and pull
+        progress noted on its ledger row (``drafting/progress.py``)."""
+        super().heartbeat(running=running)
+        if running and self.DRAFTING_STEPS:
+            progress_mod.report(self, running, self.progress_sent, self.clock)
+
+    def _note_paused(self, job_id: str) -> None:
+        """A release paused the job: one progress note (an internal
+        ``DRAFTING_JOB_PROGRESS`` row, never shown to the firm), so the triage
+        measures the pause from its start; the resume records ``running``."""
+        progress_mod.paused(self, job_id, self.progress_sent, self.clock)
 
     # -- one job (the host runs it: ``Daemon.run_job``) ---------------------------
     def _write_job(self, job_id: str) -> Path:
@@ -332,10 +359,22 @@ class DraftingLane(Daemon):
             if v.get("served_sets"):
                 # A response job's served sets, filed or being prepared by us (drafting/served.py).
                 fields["delivery"]["served_sets"] = list(v["served_sets"])
+            for key in ("set_lines", "sets_left"):
+                # A propounded revision's one line per set, changed or left (revise/propounded_run.py).
+                got = (v.get("proof") or {}).get(key)
+                if isinstance(got, list) and got:
+                    fields["delivery"][key] = [str(x) for x in got]
             edit = library_edit_handoff.delivery_note(self.job_dir(job_id) / "data")
             if edit is not None:
                 fields["delivery"]["library_edit"] = edit
+        if state != "delivered" and _uploads_started(self.job_dir(job_id) / "data" / "versions.json"):
+            # A revision that ended after sending a new version: the broker never
+            # starts the same email again (it is resumed), ``drafting_ledger.uploads_started``.
+            fields["delivery"] = {"uploads_started": True}
         fields.update(page_store_mod.job_fields(self.job_dir(job_id)))  # the job's page-store counts, for its audit row
+        if self.DRAFTING_STEPS:
+            # Its stage timings and expected finish outlive the run dir (``drafting/progress.py``).
+            fields.update(progress_mod.final_fields(self.job_dir(job_id)))
         state, fields = proof_watch.settle(self, job_id, outcomes or [v], state, fields)
         try:
             self.broker.record(job_id, state, fields)
@@ -383,12 +422,29 @@ class DraftingLane(Daemon):
         if isinstance(env.get("revise"), dict):
             # Code-authored: the broker decided this job revises a filed draft.
             lines.append("Mode: revision (new versions of the filed files, in place).")
+        if fields.get("delivered_by") == "smd":
+            # A hand delivery (deliver_by_smd): no lane check ran on these files, so
+            # the reply claims a firm-rules check only when the record says one ran
+            # (2026-11-24: "checked against all of your firm rules", untrue).
+            ran = fields.get("firm_rules_checked") is True
+            lines += ["Delivered by: SMD, by hand.", f"Firm rules check: {'run' if ran else 'not run'}."]
         if state != "delivered":
             lines.append(f"Reason: stopped at {stage or 'the runner (no verdict)'}.")
         return "\n".join(lines)
 
+    def flight_guard(self, job_id: str) -> Any:
+        """The finisher's filing in flight for this job, under its write lock
+        (``drafting/finisher/flight.guard``): read by ``hand_delivery`` and
+        ``resume`` without a core module importing a lane."""
+        from .drafting.finisher import flight
+
+        return flight.guard(self, job_id)
+
     def poll_requests(self) -> None:
         request_additions.take(self)
+        from .drafting.finisher import serve as finisher_serve  # each answer runs on its own thread
+
+        finisher_serve.take(self)
 
 
 def build_lane(d: Daemon) -> DraftingLane | None:

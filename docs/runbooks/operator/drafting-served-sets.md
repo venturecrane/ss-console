@@ -34,7 +34,9 @@ already in the job directory, the finder does nothing.
   served. Code checks every value against the paper: the kind against the
   title, each party on the page, the set number on a SET line, the responding
   party our client, the date on the page, and the requests cut from the file
-  numbering 1 to the count (labelled "REQUEST FOR PRODUCTION NO. 3:" or a bare
+  numbering one unbroken run of the count, 1 to the count or, for a later set
+  that continues an earlier set's numbering, on from its first number (Set Two
+  numbered 26 to 50 after Set One's 1 to 25) (labelled "REQUEST FOR PRODUCTION NO. 3:" or a bare
   "3." under the section heading; blank "RESPONSE:" lines are removed). A form
   set carries no request text: its `source` names the file, and its parties
   come from the form's text or the matter record (the report says which). A
@@ -49,7 +51,12 @@ already in the job directory, the finder does nothing.
   interrogatories), else the job's caption record, else the read's value
   marked for SMD to confirm. Sets served with it that name different parties,
   or one the caption record does not name, stop `served_ambiguous`, as does
-  anything else no source settles.
+  anything else no source settles. One exception: a form whose checks no read
+  can count (the pixel read cannot read them and the read gave no count) is
+  held for SMD, marked `smd` with no `request_count`, and the job drafts the
+  other sets; the reply lists the form set as being prepared by us, SMD is
+  paged `served_owed`, and `found-report.json` gives the reason under
+  `held_for_smd`. Only a job with no other set to draft still stops.
 - **Narrows to the request**: "responses to the special interrogatories"
   plans only those; otherwise every unanswered set. Only a sentence that asks
   for responses to be drafted narrows; a kind named in passing, or in a
@@ -70,7 +77,7 @@ hears nothing more. Read `found-report.json` in the job directory first.
 | `served_none`        | No served set in the matter file (or every one is answered, or none of the kinds asked)                                      | Check the file. Name the sets with `write` and resume, or tell the attorney through an SMD note |
 | `served_scan`        | Nothing read as text, and a no-text discovery file sits in a discovery folder                                                | Read the scan, name the set with `write` and resume, or draft by hand                           |
 | `served_ambiguous`   | Two different sets of one kind, number and asking party; a read value not on the paper; or a response paper code cannot pair | Decide from the papers, name the sets with `write`, resume                                      |
-| `served_unnumbered`  | The requests do not number 1 to the count                                                                                    | Put the requests in a text file numbered as served, `write`, resume                             |
+| `served_unnumbered`  | The requests do not number one unbroken run of the count                                                                     | Put the requests in a text file numbered as served, `write`, resume                             |
 | `served_many`        | More than 12 served sets, or the stage would pass its 0.50 USD cap                                                           | Name the sets with `write`, resume                                                              |
 | `served_prior_draft` | An Operator draft of a set still owed is already on the matter                                                               | It is a revision: draft the change by hand                                                      |
 | `served_amended`     | The request asks for amended, further or supplemental responses (whether or not a served response is on file)                | Draft the amended responses by hand                                                             |
@@ -83,9 +90,15 @@ Form sets are SMD's until the lead turns on the one switch,
 (off). With it on, the finder marks a found form set `operator`, and the same
 `find` stage reads its checked boxes three ways (two model reads and the
 pixel read, `forms/read_stage.py`), writing `form`, `form_revision` and
-`checked` into `served.json` and every read into `form-read.json`. Each stop
-below is a failed job before the transcription is paid, resumable; the
-attorney hears nothing more.
+`checked` into `served.json` and every read into `form-read.json`, one record
+per set under `sets`, keyed by the set's index. Every form set is read first.
+Then each one whose read stopped `form_incomplete` (its file missing too) or
+`form_unconfirmed` is held for SMD when the job still has another set to
+draft: marked `smd` in `served.json`, its record in `form-read.json` keeping
+its reads and why under `held_for_smd`, and the job drafts the rest; the
+reply lists it as being prepared by us. Otherwise the first stop below is a
+failed job before the transcription is paid, resumable; the attorney hears
+nothing more.
 
 | Code               | What it means                                                                                       | What staff do                                                                        |
 | ------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -93,6 +106,15 @@ attorney hears nothing more.
 | `form_unconfirmed` | The reads disagree, an addition is attached, the revision is not carried, or the count does not fit | Read `form-read.json`, confirm the boxes with the form keys and `write`, then resume |
 | `policy_missing`   | The firm authored no form-response policy, or its shell lacks the body slot                         | Author `form_responses` in `drafting-firm.yaml`, then resume                         |
 | `rule_unplaced`    | A frozen wording rule the policy neither applies to form sets nor excludes                          | Place it in `form_responses.rules`, then resume                                      |
+
+One more stop runs for every response job, beside these: `rule_uncoded`. The
+firm file's optional `rules_without_code` list names recorded rules no code
+applies yet, each with the set types it rides on
+(`[{rule_id, set_types: [...]}]`). When a set the job would draft is of a
+listed type and the listed rule is frozen for this job, the whole job fails
+before anything is paid, the firm hears nothing more, and `smd-needs.json`
+carries the frozen rules: draft the request by hand. A listed rule the job did
+not freeze stops nothing. Remove a rule's entry once code applies it.
 
 A delivered form set's answers are kept in the lane's store,
 `<run dir>/drafting-form-answers/<job id>.json`, so a change request revises
@@ -132,7 +154,10 @@ frozen for this job, so a set SMD drafts by hand follows the same rules.
   requests it carries.
 - The requests, word for word, in a text file beside the served-sets file.
   Each request starts its own line with its label and number ("SPECIAL
-  INTERROGATORY NO. 3:"); the numbers must run 1 to the count.
+  INTERROGATORY NO. 3:"); the numbers must run 1 to the count, in order. A set
+  that continues an earlier set's numbering (Set Two numbered 26 to 50) runs
+  from its first number instead; add `"first_number": 26` to name it (without
+  it, the run's own first number is taken).
 - Who drafts it: `operator` or `smd`. A form interrogatory set is `smd` for
   now. At least one set must be `operator`.
 
@@ -177,8 +202,8 @@ document has been composed it refuses; draft the change by hand.
 
 The job drafts one document per `operator` set, each with that set's requests
 word for word, and checks in code before anything is filed that each document
-restates every request as served, answers each once, numbered 1 to the set's
-count, in order. A document that does not is held for SMD (`review_held`).
+restates every request as served, answers each once, numbered as served (1 to
+the set's count, or 26 to 50 for a set continuing an earlier one), in order. A document that does not is held for SMD (`review_held`).
 The firm's reply lists every served set: the ones filed, by document name, and
 the others as "being prepared by us". SMD is paged `served_owed` for those, and
 the hourly work-health triage lists each until it is filed and the attorney is

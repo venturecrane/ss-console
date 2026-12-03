@@ -161,7 +161,7 @@ def _row(rec: dict[str, Any], set_type: str, set_number: int) -> dict[str, Any]:
 
 
 def served_numbers(s: ServedSet) -> tuple[str, ...]:
-    return tuple(s.checked) if s.checked else tuple(str(n) for n in range(1, s.request_count + 1))
+    return tuple(s.checked) if s.checked else tuple(str(n) for n in s.numbers)
 
 
 # ---- the challenge stage (inside the find stage, before the plan) --------------------------
@@ -293,7 +293,7 @@ def unit_notes(data: Path, key: str) -> list[str]:
     for n in p["numbers"]:
         quotes = "; ".join(f'"{i.quote}" (page {i.page})' for i in ch.quotes_for(s_type, n_set, n))
         out.append(f"No. {n}: challenged as {quotes}.")
-    out += [f"Not confirmed by code, left out: {r}" for r in ch.rejected]
+    out += [f"Not confirmed, left out: {r}" for r in ch.rejected]
     return out
 
 

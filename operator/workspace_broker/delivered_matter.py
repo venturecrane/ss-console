@@ -107,7 +107,17 @@ SENTENCES: dict[str, dict[str, str]] = {
             "The document for matter {number} is filed in the firm's library matter, not the client matter, in the "
             "firm's house style and ready for attorney review."
         ),
+        # More than one drafted file (a discovery set's responses): the same sentences in the plural.
+        "lead_client_many": (
+            "The documents for matter {number} are filed in the client matter, in the firm's house style and ready "
+            "for attorney review: {drafts}."
+        ),
+        "lead_library_many": (
+            "The documents for matter {number} are filed in the firm's library matter, not the client matter, in "
+            "the firm's house style and ready for attorney review: {drafts}."
+        ),
         "notes": "The attorney notes are filed beside it as {notes}.",
+        "notes_many": "The attorney notes are filed beside them as {notes}.",
         "attorney": "For the attorney, marked in the draft: {items}.",
         "not_in_record": "Not in the file, marked in the draft: {items}.",
         "client": "Only the client knows, marked in the draft: {items}.",
@@ -115,6 +125,9 @@ SENTENCES: dict[str, dict[str, str]] = {
         "served_lead": "The responses to each set of discovery served on this matter:",
         "served_filed": '{set}: filed as "{document}".',
         "served_ours": "{set}: being prepared by us.",
+        # A held paper that may not be a set served on our client: named with
+        # the runner's reason (served_holds.REVIEW), and no promise to draft.
+        "served_review": "We are reviewing {paper} before any response: {reason}",
         # The runner's served.prior_line (endings.FIRM_MESSAGES "prior_draft_routed"), word for word.
         "served_prior": (
             '{set}, "{document}": a draft of these responses is already on the matter, so no new one was made; '
@@ -157,6 +170,17 @@ SENTENCES: dict[str, dict[str, str]] = {
             "change: {why}."
         ),
         "revise_held": "The changes to the document for matter {number} are not all made yet.",
+        # A propounded revision (revise/propounded_run.py): one line per filed set, written by the runner.
+        "revise_sets_lead": (
+            "These sets for matter {number} were changed and filed as new versions of the same files in the same "
+            "folder, each named exactly as filed, the earlier versions kept in each file's version history:"
+        ),
+        "revise_sets_left": "Left as filed:",
+        "revise_sets_notes": "The attorney notes are filed as a new version too: {files}.",
+        "revise_sets_unchanged": (
+            "No new version of the sets for matter {number} was filed, because no filed set would change: {why}."
+        ),
+        "revise_sets_held": "The changes to the sets for matter {number} are not all made yet.",
         "outside": OUTSIDE,
     },
 }
@@ -190,6 +214,9 @@ _VARIANT = "the file does not say whether this is a pre-suit or a litigation dem
 #: The runner's reason when a revision would change nothing (drafting/revise/run.py
 #: ``_hold_if_unchanged``). What follows it is the runner's own item-by-item why.
 _UNCHANGED = "revise_unchanged: no new version was filed, because nothing in the brief would change: "
+#: The same for a propounded revision (drafting/revise/propounded_run.py ``_edit``).
+_SETS_UNCHANGED = "revise_unchanged: no new versions were filed, because no filed set would change: "
+_SETS = "discovery_set"
 
 
 def _line_start(phrase: str | None) -> str | None:
@@ -358,10 +385,35 @@ def _caption(delivery: dict[str, Any]) -> str:
     )
 
 
+def _revise_sets(number: str | None, sets: list[str], files: list[Any], delivery: dict[str, Any]) -> str:
+    """A propounded revision: the sets changed, each with its line, then those
+    left as filed with why, then any notes file filed as a new version."""
+    left = [t for t in (_text(x) for x in delivery.get("sets_left") or []) if t]
+    notes = and_list([f'"{n}"' for n in names(files, "attorney_notes")])
+    return compose(
+        lines(_s("drafting", "revise_sets_lead", number=number) or "", *sets),
+        lines(_s("drafting", "revise_sets_left") or "", *left) if left else "",
+        (_s("drafting", "revise_sets_notes", files=notes) or "") if notes else "",
+        _not_covered(delivery) or "",
+        _s("drafting", "outside") or "",
+    )
+
+
 def _revise_held(row: dict[str, Any], reason: str) -> str:
     """A held revision: a filed document exists, so "not drafted yet" would be
     false. The changes it holds for are the attorney's own, named by the runner."""
     number = _number(row)
+    if row.get("document_class") == _SETS:
+        if reason.startswith(_SETS_UNCHANGED):
+            said = _s(
+                "drafting",
+                "revise_sets_unchanged",
+                number=number,
+                why=_text(reason[len(_SETS_UNCHANGED) :].rstrip(". ")),
+            )
+            if said:
+                return said
+        return paragraph(_s("drafting", "revise_sets_held", number=number), _s("drafting", "held_ours"))
     if reason.startswith(_UNCHANGED):
         why = _text(reason[len(_UNCHANGED) :].rstrip(". "))
         said = _s("drafting", "revise_unchanged", number=number, why=why)
@@ -379,6 +431,9 @@ def _revise_delivered(row: dict[str, Any], files: list[Any], delivery: dict[str,
     were filed."""
     named = [f'"{n}"' for role in ("draft", "attorney_notes") for n in names(files, role)]
     number = _number(row)
+    sets = [t for t in (_text(x) for x in delivery.get("set_lines") or []) if t]
+    if sets and row.get("document_class") == _SETS:
+        return _revise_sets(number, sets, files, delivery)
     notes = bool(names(files, "attorney_notes"))
     lead, bare = ("revise_lead", "revise_lead_bare") if notes else ("revise_doc_lead", "revise_doc_lead_bare")
     return compose(
@@ -427,6 +482,8 @@ def _served_sets(delivery: dict[str, Any]) -> str:
     name, or being prepared by us (the runner's ``served.outcomes``). Nothing
     for a job without them, so every other reply is unchanged."""
     rows = [r for r in delivery.get("served_sets") or [] if isinstance(r, dict) and _text(r.get("set"))]
+    # A held set the firm is not told of (the runner's served_holds.TELL_FIRM) says nothing here.
+    rows = [r for r in rows if r.get("firm") is not False]
     if not rows:
         return ""
     out = []
@@ -437,6 +494,8 @@ def _served_sets(delivery: dict[str, Any]) -> str:
             out.append(_s("drafting", "served_prior", set=_text(r["set"]), document=name))
         elif name:
             out.append(_s("drafting", "served_filed", set=_text(r["set"]), document=name))
+        elif _text(r.get("review")) and _text(r.get("reason")):
+            out.append(_s("drafting", "served_review", paper=_text(r["review"]), reason=_text(r["reason"])))
         else:
             out.append(_s("drafting", "served_ours", set=_text(r["set"])))
     return lines(_s("drafting", "served_lead"), *out)
@@ -458,13 +517,14 @@ def drafting(row: dict[str, Any]) -> str:
     where = "client" if _in_client_matter(row) else "library"
     drafts = [f'"{n}"' for n in names(files, "draft")]
     notes = [f'"{n}"' for n in names(files, "attorney_notes")]
+    many = "_many" if len(drafts) > 1 else ""
     return compose(
         paragraph(
             first(
-                _s("drafting", f"lead_{where}", number=_number(row), drafts=and_list(drafts) or None),
+                _s("drafting", f"lead_{where}{many}", number=_number(row), drafts=and_list(drafts) or None),
                 _s("drafting", f"lead_{where}_bare", number=_number(row)),
             ),
-            _s("drafting", "notes", notes=and_list(notes) or None),
+            _s("drafting", f"notes{many}", notes=and_list(notes) or None),
         ),
         _served_sets(delivery),
         lines(

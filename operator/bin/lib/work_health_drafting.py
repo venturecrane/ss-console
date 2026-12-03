@@ -33,6 +33,14 @@ STEPS: dict[str, str] = {
         "Held: code could not tell what to draft from the request. Read the request and the reason on the seat, "
         "then queue it again with what it needs, or draft it by hand; the firm hears only the delivery."
     ),
+    # The finisher (runners/jobs/jobs/drafting/finisher/flight.py): its accepted rows were not filed and
+    # nothing was sent; the requester was told nothing.
+    "finisher_unfiled": "Nothing was filed. Run the finisher again or finish by hand.",
+    # A new version is on the matter and the delivery is not recorded: running anything again files twice.
+    "finisher_partial": (
+        "A new version IS on the matter; the delivery is not recorded. Do not run the finisher or the lane "
+        "again. Run drafting_job_finish_resume; if it refuses, read the matter and record by hand."
+    ),
 }
 
 #: Reason code -> triage class.
@@ -64,6 +72,9 @@ TRIAGE: dict[str, str] = {
     "revise_unchecked": "smd_resume",
     "revise_layout_lost": "smd_resume",
     "revise_unchanged": "firm_told",
+    "revise_scope_unclear": "smd_request",
+    "revise_declaration": "smd_request",
+    "revise_set_unsupported": "smd_request",
     "firm_base_unfit": "smd_resume",
     "firm_base_lost": "smd_resume",
     "party_unknown": "smd_resume",
@@ -84,15 +95,20 @@ TRIAGE: dict[str, str] = {
     "form_unconfirmed": "smd_resume",
     "policy_missing": "smd_resume",
     "rule_unplaced": "smd_resume",
+    "rule_uncoded": "smd_hand",
     "request_too_large": "smd_resume",
+    "request_door_unopenable": "smd_resume",
     "rule_unchecked": "smd_resume",
     "rule_unmet": "smd_resume",
     "rule_changed": "smd_resume",
     "phrase_missing": "smd_noted",
     "exhibit_unresolved": "smd_noted",
+    "revise_item_left": "smd_noted",
     "index_unpaired": "smd_resume",
     "challenge_unread": "smd_resume",
     "prior_draft_routed": "firm_told",
+    "finisher_unfiled": "finisher_unfiled",
+    "finisher_partial": "finisher_partial",
 }
 
 

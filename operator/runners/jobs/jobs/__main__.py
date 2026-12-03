@@ -109,16 +109,16 @@ def _cmd_draft(args: argparse.Namespace) -> int:
     import json
 
     from .drafting import firm as drafting_firm, job as drafting_job
-    from .drafting.revise.run import ReviseRun
-    from .drafting.revise.set_run import ReviseSetRun
-    from .drafting.run import DraftingRun
+    from .drafting.revise.propounded_run import runner_for
 
     try:
         # A revision of a filed brief (the broker put ``revise`` on the
         # envelope from its job store) never reads the matter file; one of
-        # every filed response of a request carries ``units`` (set_run.py).
-        revise = drafting_job.load(Path(args.job_dir)).revise
-        runner = (ReviseSetRun if "units" in revise else ReviseRun) if revise else DraftingRun
+        # every filed response of a request carries ``units`` (set_run.py),
+        # and of every filed propounded set, ``units`` on a discovery_set
+        # (propounded_run.py).
+        job = drafting_job.load(Path(args.job_dir))
+        runner = runner_for(job.revise, job.document_class)
         r = runner(
             Path(args.job_dir),
             inputs_dir=args.inputs,
@@ -562,7 +562,35 @@ def _add_litigate(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     sd.set_defaults(fn=_cmd_d12_seed)
 
 
-def main(argv: list[str] | None = None) -> int:
+# ---- subcommands whose parser is built only when they run -------------------------------
+# A lane's child builds the whole argument tree before it runs its own command.
+# These three parsers import the drafting lane's modules at their top (their
+# choices and constants), so building them eagerly put 84 drafting modules in
+# every chronology child, and nearly any drafting change into the chronology's
+# fingerprint (``bin/lib/lane_fingerprints.py``). Each is registered by its name
+# and help only and takes every word after it (no option prefix: NUL); its
+# handler puts the real parser in the stand-in's place, in the same tree, and
+# parses again, so help, usage and errors read as they always have
+# (``test_cli_lazy_parsers.py`` pins them against the real parsers).
+_LATER = {"add_help": False, "prefix_chars": "\x00"}
+
+
+def _cmd_later(args: argparse.Namespace) -> int:
+    if args.cmd == "firmbase":
+        from .firmbase.cli import add_parser
+    elif args.cmd == "library-setup":
+        from .library_setup.cli import add_parser
+    else:
+        from .library_setup.stock import add_parser
+    p, sub = _tree()
+    real = argparse.ArgumentParser(prog="jobs").add_subparsers(dest="cmd", required=True)
+    add_parser(real)
+    sub.choices[args.cmd] = real.choices[args.cmd]
+    return _dispatch(p.parse_args([args.cmd, *args.rest]))
+
+
+def _tree() -> tuple[argparse.ArgumentParser, "argparse._SubParsersAction[argparse.ArgumentParser]"]:
+    """The argument tree and its subcommand action."""
     p = argparse.ArgumentParser(prog="jobs")
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="run a job envelope through the DAG")
@@ -598,13 +626,21 @@ def main(argv: list[str] | None = None) -> int:
     dr.set_defaults(fn=_cmd_draft)
     _add_litigate(sub)
     from .casefile.cli import add_parser as _casefile_parser
-    from .firmbase.cli import add_parser as _firmbase_parser
-    from .library_setup.cli import add_parser as _library_setup_parser
     from .records.cli import add_parser as _records_parser
 
     _casefile_parser(sub)
-    _firmbase_parser(sub)
-    _library_setup_parser(sub)
+    # Built when run (``_cmd_later``): their parsers import the drafting lane's modules.
+    fb = sub.add_parser("firmbase", help="make a firm's base from one of its filed Word documents", **_LATER)
+    fb.add_argument("rest", nargs=argparse.REMAINDER)
+    fb.set_defaults(fn=_cmd_later)
+    ls = sub.add_parser("library-setup", help="find the firm's own files to set up one kind from; reads only", **_LATER)
+    ls.add_argument("rest", nargs=argparse.REMAINDER)
+    ls.set_defaults(fn=_cmd_later)
+    lk = sub.add_parser(
+        "library-stock", help="make a firm's discovery or demand library file from its own papers", **_LATER
+    )
+    lk.add_argument("rest", nargs=argparse.REMAINDER)
+    lk.set_defaults(fn=_cmd_later)
     _records_parser(sub)
     ng = sub.add_parser("negotiate", help="run one negotiation-watch job: new offer documents to Negotiation Details")
     ng.add_argument("job_dir")
@@ -626,7 +662,11 @@ def main(argv: list[str] | None = None) -> int:
     ex.add_argument("date", help="YYYY-MM-DD")
     ex.add_argument("reason")
     ex.set_defaults(fn=_cmd_explain_date)
-    return _dispatch(p.parse_args(argv))
+    return p, sub
+
+
+def main(argv: list[str] | None = None) -> int:
+    return _dispatch(_tree()[0].parse_args(argv))
 
 
 if __name__ == "__main__":

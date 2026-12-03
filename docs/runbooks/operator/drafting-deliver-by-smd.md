@@ -54,7 +54,7 @@ in the same filing step and read the deletion back. Don't leave it for the firm.
 - The job dir still keeps its envelope (a finished job's dir is wiped after 72
   hours; past that the tool refuses).
 
-**Write the record** (`record.json`, ids, names and sizes only):
+**Write the record** (`record.json`, ids, names, sizes and set keys only):
 
 ```json
 {
@@ -64,15 +64,51 @@ in the same filing step and read the deletion back. Don't leave it for the firm.
       "file_id": "<file id>",
       "name": "<file name as filed>",
       "bytes": 41000,
-      "sha256": "<64 hex>"
+      "sha256": "<64 hex>",
+      "unit": "<the served set it answers, as the dry run lists them>",
+      "path": "/tmp/<the local copy you filed>.docx"
     },
-    { "file_id": "<file id>", "name": "<file name as filed>", "bytes": 38000, "sha256": "<64 hex>" }
-  ]
+    {
+      "file_id": "<file id>",
+      "name": "<file name as filed>",
+      "bytes": 9000,
+      "sha256": "<64 hex>",
+      "unit": "none",
+      "none_reason": "index"
+    }
+  ],
+  "not_filed": [{ "unit": "<a served set filed by no one>", "reason": "withdrawn" }]
 }
 ```
 
 One entry per document: a discovery request yields one document per set. Each
 entry's `role` is `draft` unless given (`attorney_notes` for a notes file).
+
+**The answers are counted before anything is written.** When the job read the
+served sets (a discovery response job), each draft names:
+
+- `unit`: the served set it answers. A wrong or missing unit is refused, and the
+  refusal lists the valid ones.
+- `path`: the copy you filed, copied onto the seat beside `record.json`. Its
+  sha256 must be the read-back one. The tool reads its text, tables included,
+  and refuses a document that leaves an asked number unanswered or answers one
+  the set does not ask. The refusal names the numbers only.
+- A draft that answers no served set (an index, a cover letter) says
+  `"unit": "none"` and a `none_reason`: `index`, `cover_letter`, or `other`
+  with a `none_note` saying what it is (the note is printed, never stored).
+
+Every served set of the job is answered by a draft, or listed in `not_filed`
+with a reason: `withdrawn`, `answered_by_email` or `redone_by_operator`. A set
+left out of both is refused, so a filing never drops a set silently.
+
+Each run prints one `ANSWERS` line after the plan. `ANSWERS: checked` means
+every response was counted. `ANSWERS NOT CHECKED (<codes>)` names what was
+not, and the record keeps it (`answers_checked: false` with the codes):
+`no_served_plan` (the job never read its served sets), `asked_numbers_unknown`
+(the set's numbers are not known), `answers_no_set_other`. A form
+interrogatory set whose checked boxes are not on record is refused: count its
+answers against the form by hand, then add
+`--unchecked-reason "<what you checked>"`, which the record keeps.
 
 **Run it as root on the seat, dry run first.** The tool needs no environment
 from the shell: it reads what it needs (the broker socket, the seat slug, the
@@ -81,8 +117,8 @@ the same way it runs from `env -i` in the withdraw command. Copy `record.json`
 onto the seat first.
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --quiet --dry-run"
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --quiet --confirm <digest>"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --confirm <digest>"
 ```
 
 The dry run prints the proof row, the ledger records, the job's state entry, the
@@ -99,17 +135,53 @@ withdrawal, which is true. Recording the delivery adds "Is drafting a document"
 (the ledger's move through `running`) and then "Filed a drafted document on the
 matter". The tool writes no "Could not finish" row of its own.
 
-**What the attorney receives.** With `--quiet`: nothing from this tool. Use it
-when SMD already answered him. Without `--quiet`: the lane's own delivered
-reply, from the Operator in his request thread, exactly as a seat delivery
-sends it; the daemon dispatches it on its next tick and pages SMD
-(`reply_unproven`) if it is not in Sent Items within 20 minutes.
+**What the attorney receives.** By default, nothing: recording a delivery sends
+no email (`--quiet` is still accepted and changes nothing). The dry run says so
+in one line, `EMAIL: no email will be sent ...`. Tell him yourself, as an SMD
+note in his request's thread ([smd-note](smd-note.md)), once the files are on
+his matter.
+
+With `--notify`, the lane's own delivered reply goes from the Operator in his
+request thread, naming the recorded files; the daemon dispatches it on its next
+tick and pages SMD (`reply_unproven`) if it is not in Sent Items within 20
+minutes. The dry run prints `EMAIL: the Operator WILL email the attorney: <subject>`.
+`--notify` reads each file by its id from the matter in Smokeball first, and
+refuses (writing nothing) unless every file is on the matter now, at the
+record's size, and was filed or updated today in the seat's timezone, or the
+record carries `"filed_at": "<ISO 8601 time>"` within the last 24 hours. Where
+no Smokeball read is available it refuses outright. Run `--notify` only after
+the files are filed: on 2026-11-24 a record made without `--quiet` (then the
+default was to email) told an attorney at 6:02 PM that his responses were
+filed; they were filed about 8:40 PM.
+
+The reply never says the document was checked against the firm's rules unless
+the record says a check ran: add `"firm_rules_checked": true` only when one did.
 
 **It refuses** (exit 2, nothing written): a held job (withdraw it first), a job
 still running or queued, a job already delivered, a job with a wake still to go
 or a delivered reply already claimed, another live job for the same request
-email and document class (it names that job), a job dir with no envelope, and a
-record missing its folder, or any file's id, name, size or sha256.
+email and document class (it names that job), a job dir with no envelope, a
+record missing its folder, or any file's id, name, size or sha256, a record
+whose answers do not match its served sets (above), and a seat where the answer
+check cannot be loaded.
+
+**A stopped job that gets no hand filing at all.** An SMD note in the thread
+of a job SMD stopped is refused until that job's hand filing is recorded,
+because the attorney's next change would otherwise find nothing to revise. When
+the job gets no filing (the attorney withdrew it, it was answered by email, or
+the Operator redid it as a new job), record that instead, dry run first:
+
+```bash
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> --no-hand-filing withdrawn --confirm <digest>"
+```
+
+The reason is one of `withdrawn`, `answered_by_email`, `redone_by_operator`. It
+writes one `HAND_FILING_NONE` audit row (the job id and the reason) and nothing
+else: the job stays failed and the firm's activity feed shows nothing for it.
+Notes in that thread then go out. Code:
+`operator/runners/jobs/jobs/drafting/no_hand_filing.py` and the note gate,
+`operator/runners/jobs/jobs/hand_filing_gate.py`.
 
 **Read it back.** `operator/bin/lane-proof.sh <seat> status` shows nothing
 waiting for this job; the request index shows the request delivered. Record a
@@ -182,7 +254,9 @@ closed in `work-health-closed.yaml` (`job: <owed id>`). A job accepted later for
 the same request email and class closes the owed item by itself. Code:
 `operator/workspace_broker/smd_owed.py`.
 
-Code: `operator/runners/jobs/jobs/drafting/deliver_by_smd.py`, sharing
+Code: `operator/runners/jobs/jobs/drafting/deliver_by_smd.py` (the answer
+check: `drafting/filed_answers.py`, tests `test_drafting_deliver_answers.py`),
+sharing
 `operator/runners/jobs/jobs/hand_delivery.py` with the chronology's
 [medchron-deliver-by-smd](medchron-deliver-by-smd.md) (tests:
 `operator/runners/jobs/tests/test_drafting_deliver_by_smd.py`). The revise

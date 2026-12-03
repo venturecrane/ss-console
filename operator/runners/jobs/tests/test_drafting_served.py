@@ -768,10 +768,11 @@ def test_a_drafted_set_missing_a_response_is_held_by_the_code_check_and_nothing_
     r = _response_run(tmp_path, pricing, client)
     _write_served(r.job.job_dir, [_set("special_interrogatories", 3, "operator")])
     v = r.run()
-    assert v.outcome == "failed" and v.reason.startswith("review_held: "), (v.stage, v.reason)
+    # The gap is found by code at the audit (``asked.missing_rows``) and handed to
+    # an item repair; this repair returns nothing, so the set holds naming the number.
+    assert v.outcome == "failed" and v.reason.startswith("audit_unrepaired: "), (v.stage, v.reason)
+    assert "MISSING_ITEM at No. 2" in v.reason
     assert v.files == [] and not (r.data / served.OUTCOMES).exists()
-    rec = json.loads((r.data / "review.json").read_text())
-    assert any("no response to number 2" in f["finding"] for f in rec["findings"])
 
 
 # ---- the lead's follow-ups: codes, the firm input, the reply, the page, the CLI ---------------
@@ -1045,6 +1046,25 @@ def test_the_cli_writes_a_validated_served_file_and_names_the_resume(tmp_path, m
     assert served.main(["show", JID]) == 0 and "1 requests" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="not a job id"):
         served.main(["show", "../../etc"])
+
+
+def test_the_cli_resolves_a_source_named_by_file_name_to_the_documents_id(tmp_path, monkeypatch):
+    """2026-11-30: hand files carried no source, so the caption stage could not
+    find the served paper. SMD may name it by file name; write stores its id."""
+    jd, src, one = _cli_job(tmp_path, monkeypatch)
+    name = "Respondent's Special Interrogatories, Set One.pdf"
+    rows = [{"id": "d42", "name": name}, {"id": "d43", "name": "ER Record.pdf"}]
+    (jd / "data" / "extracted.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    (src / "named.json").write_text(json.dumps({"sets": [{**one, "source": name.upper()}]}))
+    assert served.main(["write", JID, "--from", str(src / "named.json")], client=_Broker()) == 0
+    assert served.read(jd)[0].source == "d42"
+    (src / "by-id.json").write_text(json.dumps({"sets": [{**one, "source": "d43"}]}))
+    assert served.main(["write", JID, "--from", str(src / "by-id.json")], client=_Broker()) == 0
+    assert served.read(jd)[0].source == "d43"  # an id stays as given
+    (src / "none.json").write_text(json.dumps({"sets": [{**one, "source": "Nothing Like It.pdf"}]}))
+    with pytest.raises(SystemExit, match="names no document"):
+        served.main(["write", JID, "--from", str(src / "none.json")], client=_Broker())
+    assert served.read(jd)[0].source == "d43"  # refused: nothing written
 
 
 @pytest.mark.parametrize("state", ["running", "delivered"])

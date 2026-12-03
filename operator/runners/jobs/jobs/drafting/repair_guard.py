@@ -101,9 +101,18 @@ class Rejection:
     facts: list[tuple[str, str]]  # (kind, as printed): kept on the seat, never in an alert
 
 
-def vet(before: str, after: str, base: newfacts.Known | newfacts.Both, frozen: set[Key]) -> tuple[str, list[Rejection]]:
+def vet(
+    before: str,
+    after: str,
+    base: newfacts.Known | newfacts.Both,
+    frozen: set[Key],
+    spans: Callable[[str], str] | None = None,
+) -> tuple[str, list[Rejection]]:
     """``after`` with every request or section whose change adds a fact put
-    back as it was in ``before``, and every change to a frozen one undone."""
+    back as it was in ``before``, and every change to a frozen one undone.
+    ``spans``: the model's own words of a piece (``response_owned.model_only``);
+    only they are read for new facts."""
+    own = spans or (lambda t: t)
     bdoc, after_doc = before.partition(NOTES)[0], after.partition(NOTES)
     adoc, sep, tail = after_doc
     known = newfacts.Both(base, newfacts.Doc(pieces(bdoc), bdoc))
@@ -117,7 +126,7 @@ def vet(before: str, after: str, base: newfacts.Known | newfacts.Both, frozen: s
             out.append(body)
             continue
         if prev is None:
-            new = newfacts.new_facts(body, known)
+            new = newfacts.new_facts(own(body), known)
             if new:
                 rejected.append(Rejection((head, None), "", new))
                 changed = True
@@ -135,7 +144,7 @@ def vet(before: str, after: str, base: newfacts.Known | newfacts.Both, frozen: s
                 if (head, n) in frozen:
                     body, changed = body.replace(text, was or "", 1), True
                     continue
-                new = newfacts.new_facts(text, known)
+                new = newfacts.new_facts(own(text), known)
                 if new:
                     rejected.append(Rejection((head, n), was or "", new))
                     body, changed = body.replace(text, was or "", 1), True
@@ -145,7 +154,7 @@ def vet(before: str, after: str, base: newfacts.Known | newfacts.Both, frozen: s
             out.append(prev)
             changed = True
             continue
-        new = newfacts.new_facts(body, known)
+        new = newfacts.new_facts(own(body), known)
         if new:
             rejected.append(Rejection((head, None), prev, new))
             out.append(prev)
@@ -161,13 +170,16 @@ def vet(before: str, after: str, base: newfacts.Known | newfacts.Both, frozen: s
 class Guard:
     """One unit's frozen requests and the findings parked on them."""
 
-    def __init__(self, data: Path, sources: str | newfacts.Known) -> None:
+    def __init__(self, data: Path, sources: str | newfacts.Known, owned: Any = None) -> None:
         """``sources``: the job's index, or the text to index (the digest and
-        the record text, read once per job and cached: ``newfacts.index``)."""
+        the record text, read once per job and cached: ``newfacts.index``).
+        ``owned``: a discovery response's code regions (``response_owned.Owned``):
+        a repair never changes them and they are never read for facts."""
+        self.owned = owned
         if isinstance(sources, str):
             text = sources
             sources = newfacts.index(lambda: (text,), job_root(data))
-        self.data, self.sources = data, sources
+        self.data, self.sources = data, with_given(sources, job_root(data))
         p = data / STATE
         st = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
         self.rejected: list[dict[str, Any]] = list(st.get("rejected") or [])
@@ -184,7 +196,10 @@ class Guard:
     def check(self, before: str, after: str, audit_md: str, where: str) -> tuple[str, list[Rejection]]:
         """The repair ``after`` of ``before``, vetted; rejections recorded
         (with the findings ``audit_md`` had on each) BEFORE the caller commits."""
-        vetted, rejected = vet(before, after, self.sources, self.frozen)
+        spans = None
+        if self.owned is not None:
+            after, spans = self.owned.transplant(before, after), self.owned.model_only
+        vetted, rejected = vet(before, after, self.sources, self.frozen, spans)
         if rejected:
             found = rows(audit_md)
             for r in rejected:
@@ -249,8 +264,37 @@ def job_root(data: Path) -> Path:
 
 
 def sources_text(digest: str, corpus: str) -> str:
-    """What a repair is checked against, as every call site passes it."""
+    """The job index's text, as every call site passes it (and the key of its
+    cached index, ``prebuild``). What a repair is checked against is this
+    and what compose was given besides it (``given``): ``Guard`` adds that."""
     return digest + "\n" + corpus
+
+
+def given(job_data: Path) -> str:
+    """What compose was given from ``caption.json`` (``caption_stage.context``:
+    the court's caption fields and the firm's authored attorney block), or "".
+
+    A source like the record: on 2026-11-30 an audit asked a repair to add the
+    attorney block compose had been given; the guard, checking the digest and
+    the record only, read its bar number as an invented fact, put the preamble
+    back, and the unit failed. Read on each ``Guard``, never into the cached
+    job index: the caption stage runs after that index is built."""
+    p = job_data / "caption.json"
+    if not p.is_file():
+        return ""
+    from . import caption_stage  # the caption stage's own reader of what compose receives
+
+    try:
+        cap = json.loads(p.read_text(encoding="utf-8"))
+        return "\n".join(caption_stage.context(cap)) if isinstance(cap, dict) else ""
+    except (ValueError, KeyError, TypeError):
+        return ""
+
+
+def with_given(base: newfacts.Known | newfacts.Both, job_data: Path) -> newfacts.Known | newfacts.Both:
+    """``base`` and what compose was given (``given``) read as one source."""
+    text = given(job_data)
+    return newfacts.Both(base, newfacts.known(text)) if text.strip() else base
 
 
 def prebuild(data: Path, digest: str, corpus: str, log: Callable[[str], None] = print) -> None:
@@ -304,7 +348,7 @@ def replay(job_data: Path, show: bool = False) -> list[str]:
     # listed order), so the replay reads and writes the SAME cached index the
     # job built, never a second one under another key (2026-11-06).
     text = sources_text(digest, "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in files))
-    base = newfacts.index(lambda: (text,), job_data)
+    base = with_given(newfacts.index(lambda: (text,), job_data), job_data)
     size = sum(f.stat().st_size for f in files)
     out = [f"sources: digest {len(digest):,} chars; record text {len(files)} of {listed} files, {size:,} bytes"]
     units = sorted(p for p in job_data.glob("set-*") if p.is_dir()) or [job_data]

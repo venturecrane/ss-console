@@ -34,7 +34,6 @@ from shared import (
     advertising_gate,
     champion,
     champion_audience,
-    firm_question,
     inbound,
     matter_file_facts,
     matter_file_reply,
@@ -47,7 +46,8 @@ from shared import (
     turn_says,
 )
 
-from . import binding, held_notice, job_reply, notice, relay, working_drafts
+from . import binding, held_notice, job_reply, limit_check, notice, relay, working_drafts
+from .question_check import question_held
 
 _PACKAGE = __name__.rpartition(".")[0]
 #: The plugin module this copy of the steps serves. The plugin drops any earlier
@@ -362,6 +362,12 @@ def body_and_facts(
         return None
     if mechanics_held(origin, reply_to, send_text, send_html):
         return None
+    # A turn's fixed sentence owns its own wording (5a), so the limit rule
+    # reads only replies the model wrote freely.
+    lim = say is None and limit_check.stated(origin, reply_to, send_text, send_html, _LIMIT_HOLDS)
+    if lim:
+        _plugin._held(limit_check.LIMIT_HOLD_REASON, origin, rule=lim[0], _detail=lim[1])
+        return None
     if question_held(cfg, origin, bound, reply_to, send_text, send_html, say, session_id):
         return None
     if facts is not None and not facts_hold:
@@ -419,11 +425,6 @@ MECHANICS_HOLD_REASON = "mechanics_named"
 _SAY_MAX = 1024
 
 
-#: The broker's comparison and its HTML reading, kept where the register is.
-_norm = turn_says.norm
-_from_html = turn_says.from_html
-
-
 #: The register (``shared.turn_says``), one per load of this module, which is
 #: one per load of the plugin.
 TurnSays = turn_says.TurnSays
@@ -434,6 +435,8 @@ _TURN_SAYS = TurnSays()
 #: runs out). Past ``SAY_MAX_REDRAFTS`` redrafts the model is told to stop; the
 #: hold stays ``fixed_wording``, which pages SMD as ``reply_held:fixed_wording``.
 _SAY_HOLDS = held_notice.HoldCounter()
+#: The limit rule's own redraft count (``limit_check``), per load as 5a's is.
+_LIMIT_HOLDS = held_notice.HoldCounter()
 SAY_MAX_REDRAFTS = 2
 SAY_STOP_DETAIL = notice.FIXED_WORDING_STOP
 
@@ -517,75 +520,6 @@ def mechanics_held(origin: Any, reply_to: Any, send_text: str, send_html: str) -
     return hold is not None
 
 
-# --------------------------------------------------------------------------
-# 5b. A reply to firm staff asks them nothing (2026-11-23)
-# --------------------------------------------------------------------------
-#
-# The standing rule (the Captain, after A&P 2026-11-23): any message we cause in
-# an attorney's thread asks nothing. An in-turn reply on a law-firm seat that
-# asks its reader a question, or offers choices (``shared.firm_question``), is
-# held and redrafted as statements of what was or will be done, or as
-# ``firm_question.LOOK_INTO`` alone (always, when the matter is unclear), which
-# pages SMD when it goes. Its own redraft counter; past the cap the model is
-# told to send exactly that line, and a hold left unsent pages SMD as
-# ``reply_held:firm_question``.
-#
-# Not checked: a bound reply (a job's delivery, an SMD note, a chronology
-# hold's one question: words the broker or a job wrote), a reply to SMD's own
-# address, a seat of any other vertical, and every line of the turn's required
-# blocks (code's words).
-#
-# Skills that told the model to ask the firm a question on purpose, as of this
-# check (each now gets the redraft): demand-letter-drafter, document-drafter,
-# litigation-status and case-file-manager ("reply asking which matter"),
-# file-work-requests (which plaintiff), medical-chronology-maintainer (which
-# date of birth or incident date), combined-post-intake and
-# vendor-invoice-intake (which matter). None is allowed past it: the rule has
-# no exception. A matter is never guessed: "which matter" becomes the
-# look-into sentence with SMD paged.
-
-#: The hold reason, its own counter and cap (``firm_question.MAX_REDRAFTS``),
-#: and the detail past the cap.
-QUESTION_HOLD_REASON = "firm_question"
-_QUESTION_HOLDS = held_notice.HoldCounter()
-QUESTION_MAX_REDRAFTS = firm_question.MAX_REDRAFTS
-#: Past the cap the model is told to send exactly ``firm_question.LOOK_INTO``
-#: and nothing else (A&P authors no held notice, so silence would be all the
-#: attorney got).
-QUESTION_STOP_DETAIL = firm_question.AT_CAP
-#: The counter's key for an email with no id (``HoldCounter.note`` counts
-#: nothing for an empty key, so the cap would never fire).
-_NO_MESSAGE_ID = "<no message id>"
-
-
-def question_held(
-    cfg: Any,
-    origin: Any,
-    bound: Any,
-    reply_to: Any,
-    send_text: str,
-    send_html: str,
-    say: Any = None,
-    session_id: str = "",
-) -> bool:
-    """Step 5b: hold an in-turn reply to firm staff that asks them something.
-    False to go on."""
-    hold = firm_question.hold(
-        cfg.vertical,
-        bound is not None,
-        reply_to,
-        send_text,
-        send_html,
-        say,
-        lambda: _QUESTION_HOLDS.note(origin.message_id or _NO_MESSAGE_ID),
-        QUESTION_STOP_DETAIL,
-        session_id,
-    )
-    if hold is not None:
-        _plugin._held(QUESTION_HOLD_REASON, origin, rule=hold[0], _detail=hold[1])
-    return hold is not None
-
-
 def turn_say(session_id: str, origin: Any, send_text: str, send_html: str) -> bool:
     """Step 5a as one predicate (the tests' entry): True to go on."""
     say = _TURN_SAYS.get(session_id, origin.message_id)
@@ -644,13 +578,7 @@ def _facts(session_id: str, origin: Any, args: dict[str, Any]) -> tuple[Any, str
 
 
 def _content_floor(
-    cfg: Any,
-    vertical: Any,
-    session_id: str,
-    origin: Any,
-    bound: Any,
-    reply_to: Any,
-    scan_text: str,
+    cfg: Any, vertical: Any, session_id: str, origin: Any, bound: Any, reply_to: Any, scan_text: str
 ) -> tuple[Any, bool] | None:
     """``(recipient_class, internal)``, or None once the outbound floors held it."""
     # (c) Re-apply the outbound floors to the draft body. ADR 0072 carve-out

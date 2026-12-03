@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ... import firm_wording
 from .. import wording
 from ..endings import FIRM_MESSAGES
 from ..outcome import DraftingFailed
@@ -20,6 +21,8 @@ from ..outcome import DraftingFailed
 REASONS: dict[str, str] = {
     "ground_not_named": "{item}: the proposed objection ({what}) is left marked for you; no firm rule and nothing "
     "in your request asks for it",
+    "no_objection_sentence": "{item}: the proposed objection is left marked for you; it holds no objection "
+    "sentence to take as written",
     "index_which_files": "{item}: it now produces {what}; add its number to the index lines of the files that answer it",
     "index_line_kept": "{item}: the index line ({what}) is kept as filed; no request would still produce it",
     "already": "{item}: already reads as the firm's wording; left as filed",
@@ -55,7 +58,7 @@ def source_label(source: str, rules: dict[str, dict[str, Any]]) -> str:
         return "the other side's letter"
     if source.startswith("rule:"):
         rid = source.split(":", 1)[1]
-        at = str((rules.get(rid) or {}).get("at") or "")[:10]
+        at = firm_wording.stated(rules.get(rid) or {})
         return f"the firm's rule {rid}" + (f" of {at}" if at else "")
     if source in ("email", "attorney"):
         return "your request"

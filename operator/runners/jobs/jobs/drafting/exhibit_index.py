@@ -236,6 +236,31 @@ def write(doc: str, plan: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     return doc[:at] + f"\n\n{heading}\n\n" + "\n\n".join(lines) + doc[at:], rec
 
 
+#: The stand-alone index's markdown, beside the unit's final (``index_alone``).
+ALONE_MD = "exhibit-index.md"
+
+
+def alone(doc: str, plan: dict[str, Any], unit_data: Path) -> tuple[str, dict[str, Any]]:
+    """The firm's ``index_alone`` (``exhibit_plan.ALONE``): the document with no
+    index region (the model's, if any, removed), and the index as its own
+    markdown in ``unit_data``; no exhibit to list writes no file."""
+    lines, rec = index_lines(doc, plan)
+    doc, heading = _without_index(doc)
+    path = Path(unit_data) / ALONE_MD
+    if lines and _after_responses(_paras(doc)) is not None:
+        tmp = path.with_name(f".{ALONE_MD}.tmp")
+        tmp.write_text(f"{heading}\n\n" + "\n\n".join(lines) + "\n", encoding="utf-8")
+        tmp.replace(path)
+    else:
+        path.unlink(missing_ok=True)
+    return doc, rec
+
+
+def alone_name(draft_name: str) -> str:
+    """The stand-alone index's file name: its response's, so a revision pairs them."""
+    return re.sub(r"\.docx$", "", draft_name) + " - Index of Exhibits.docx"
+
+
 def _after_responses(paras: list[tuple[int, int, str]]) -> int | None:
     """Where the last response's words end; None when the document has no response."""
     last = max((i for i, (_s, _e, p) in enumerate(paras) if _RESPONSE.match(p)), default=None)
@@ -279,7 +304,7 @@ def notes(unit_data: Path) -> list[str]:
         return []
     rec = json.loads(p.read_text(encoding="utf-8"))
     out = [
-        "Index of Exhibits: written by code from the exhibit each response produces from; "
+        "Index of Exhibits: written from the exhibit each response produces from; "
         f"{sum(len(e['files']) for e in rec['listed'])} documents in {len(rec['listed'])} exhibits"
     ]
     out += [

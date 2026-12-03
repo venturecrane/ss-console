@@ -59,6 +59,32 @@ if [ -n "${OPS_WORKSPACE:-}" ]; then
   grep -q ops-secrets "$HOME_DIR/.bashrc" || echo '[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"' >> "$HOME_DIR/.bashrc"
   install -d -o ops -g ops -m 0700 "$HOME_DIR/work" "$HOME_DIR/work/medchron" "$HOME_DIR/work/filereview" "$HOME_DIR/ledger"
   [ -f "$HOME_DIR/.crontab" ] || install -o ops -g ops -m 0600 /opt/ops/crontab-workspace "$HOME_DIR/.crontab"
+  # The finisher (docs/runbooks/operator/finisher.md). Its root wrapper reaches
+  # the seat with the seat token, read from a root-only file; its job dir is a
+  # bind mount of a directory on this volume, so the matter text it reads stays
+  # on the encrypted volume while the finisher user still cannot enter
+  # /home/ops. A failed mount is logged and the finisher refuses to run
+  # (bin/finisher-session checks mountpoint); the boot goes on.
+  if id finisher >/dev/null 2>&1; then
+    umask 077
+    for v in OPS_SEAT_APP FLY_API_TOKEN; do printf '%s=%s\n' "$v" "${!v:-}"; done > /etc/smd-finisher/seat.env
+    umask 022
+    install -d -o finisher -g finisher -m 0700 "$HOME_DIR/finisher-jobs"
+    install -d -o ops -g ops -m 0700 "$HOME_DIR/finisher" "$HOME_DIR/finisher/claims"
+    mountpoint -q /home/finisher/jobs || mount --bind "$HOME_DIR/finisher-jobs" /home/finisher/jobs \
+      || echo "finisher: bind mount of $HOME_DIR/finisher-jobs failed; the finisher will not run"
+  fi
+  # Claude's auto-mode rules for this workspace (bin/ops-workspace-automode,
+  # 2026-11-24): without them the classifier refused every hand answer on the
+  # client's seat. The autoMode key is replaced every boot from the image's
+  # template; other settings keys are kept; a malformed settings.json is left
+  # alone and logged, and the boot goes on.
+  [ -d "$HOME_DIR/.claude" ] || install -d -o ops -g ops -m 0700 "$HOME_DIR/.claude"
+  if /opt/ops/bin/ops-workspace-automode /opt/ops/workspace-automode.json "$HOME_DIR/.claude/settings.json"; then
+    chown ops:ops "$HOME_DIR/.claude/settings.json"
+  else
+    echo "ops-workspace-automode did not install the autoMode rules (exit $?); booting on"
+  fi
 fi
 
 # The Captain's Claude account tokens (CLAUDE_OAUTH_TOKEN_<letter>, Fly
@@ -90,6 +116,22 @@ if [ -f "$HOME_DIR/.crontab" ] || [ -n "${OPS_WORKSPACE:-}" ]; then
 # Move a Claude session stuck at its account's usage limit to the other account.
 * * * * * /opt/ops/bin/ops-claude-failover >> /home/ops/logs/claude-failover.log 2>&1
 EOF
+  # The stall watch (bin/ops-task-nudge) runs on client workspaces only, and a
+  # workspace's crontab is copied from the image on its first boot only, so a
+  # volume made before the watch existed gets the line here.
+  if [ -n "${OPS_WORKSPACE:-}" ]; then
+    grep -q ops-task-nudge "$HOME_DIR/.crontab" || cat >> "$HOME_DIR/.crontab" <<'EOF'
+# Tell a handed-off task's session that stopped at its prompt with no outcome to carry on.
+*/5 * * * * /opt/ops/bin/ops-task-nudge >> /home/ops/logs/task-nudge.log 2>&1
+EOF
+  else
+    # smd-ops only: the finisher tick (bin/ops-finisher-tick) wakes client
+    # workspaces from here; a client workspace never runs it.
+    grep -q ops-finisher-tick "$HOME_DIR/.crontab" || cat >> "$HOME_DIR/.crontab" <<'EOF'
+# Start a finisher for a drafting job that stopped on SMD's side (docs/runbooks/operator/finisher.md).
+*/10 * * * * /opt/ops/bin/ops-finisher-tick
+EOF
+  fi
   crontab -u ops "$HOME_DIR/.crontab"
 fi
 service cron start >/dev/null

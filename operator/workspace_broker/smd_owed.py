@@ -32,7 +32,9 @@ change by hand; the ended job is kept as ``{"job_id": ...}`` in
 ``envelope_json``, never shown to the firm, and delivering that job closes the
 item), ``rule_install_failed`` (the broker's own, from ``own_rule_verbs``),
 and ``help_question`` / ``rule_not_recorded`` (the agent's, through
-``smd_owed_record``, keyed on the email that asked).
+``smd_owed_record``, keyed on the email that asked), and
+``reply_not_fulfilled`` (the reply plugin's, through ``smd_owed_record``: a
+reply stamped ``could_not``, recorded once per email, :func:`owe_not_fulfilled`).
 """
 
 from __future__ import annotations
@@ -67,8 +69,15 @@ KIND_NOT_RECORDED = "rule_not_recorded"
 KIND_INSTALL = "rule_install_failed"
 #: A rule read back twice with no plain yes, handed to SMD (the broker's own).
 KIND_NEEDS_PERSON = "rule_needs_person"
+#: A reply went out that did not give the person what they asked: it told them
+#: the Operator could not do it, or "Let me look into that. I'll reply in this
+#: thread." (the reply plugin's ``could_not`` stamp). Recorded by the reply
+#: plugin in the step the reply is audited, unless an item is already open for
+#: the same email (2026-11-25: a looking-into reply wrote no item and sat 19
+#: hours). ``refusal_code`` carries the could-not code.
+KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: The kinds the agent may record (the others are the broker's own).
-AGENT_KINDS = frozenset({KIND_HELP, KIND_RULE, KIND_NOT_RECORDED})
+AGENT_KINDS = frozenset({KIND_HELP, KIND_RULE, KIND_NOT_RECORDED, KIND_NOT_FULFILLED})
 _LANE = {
     KIND_DRAFTING: "drafting",
     KIND_ADDITION: "drafting",
@@ -77,9 +86,13 @@ _LANE = {
     KIND_INSTALL: "operator",
     KIND_NEEDS_PERSON: "operator",
     KIND_NOT_RECORDED: "operator",
+    KIND_NOT_FULFILLED: "operator",
 }
+#: A could-not code as the reply plugin stamps it (``shared/reply_could_not.CODES``).
+_CODE = re.compile(r"^[a-z_]{1,40}$")
 DETAIL_MAX = 300
 _MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
+_TRANSPORT_ID = re.compile(r"^\S{3,600}$")
 
 CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS smd_owed ("
@@ -97,11 +110,11 @@ CREATE_ATTEMPTS_SQL = (
 OWED_COLUMNS = ("id", "created_at", "kind", "request_ref", "document_class", "matter_number", "refusal_code", "detail")
 
 _OPEN_SQL_NO_JOBS = (
-    "SELECT id, created_at, kind, request_ref, document_class, matter_number, refusal_code, detail "
+    f"SELECT {', '.join(OWED_COLUMNS)} "  # noqa: S608 - a fixed tuple of column names
     "FROM smd_owed WHERE closed_at IS NULL ORDER BY created_at"
 )
 _OPEN_SQL = (
-    "SELECT id, created_at, kind, request_ref, document_class, matter_number, refusal_code, detail "
+    f"SELECT {', '.join(OWED_COLUMNS)} "  # noqa: S608 - a fixed tuple of column names
     "FROM smd_owed WHERE closed_at IS NULL "
     "AND id NOT IN (SELECT id FROM drafting_jobs WHERE state='delivered') ORDER BY created_at"
 )
@@ -181,13 +194,18 @@ def record(
     return bool(row_id)
 
 
-def owe_drafting(db_path: str | None, append: Callable[[dict[str, Any]], Any] | None, raw: Any, code: str) -> bool:
-    """Record a drafting request refused on our side, with its envelope."""
+def owe_drafting(
+    db_path: str | None, append: Callable[[dict[str, Any]], Any] | None, raw: Any, code: str, *, note: str = ""
+) -> bool:
+    """Record a drafting request refused on our side, with its envelope.
+    ``note``: the broker's own sentence for SMD (ids only, never client text)."""
     env = raw if isinstance(raw, dict) else {}
     found = env.get("matter")
     matter: dict[str, Any] = found if isinstance(found, dict) else {}
     klass, number = _text(env.get("document_class")), _text(matter.get("number"))
     detail = f"{klass or 'a document'} for matter {number or '(none named)'} refused on our side: {code}"
+    if note:
+        detail += f" ({note})"
     return record(
         db_path,
         append,
@@ -321,6 +339,9 @@ def open_items(db_path: str) -> dict[str, Any]:
         owed = conn.execute(_OPEN_SQL if jobs else _OPEN_SQL_NO_JOBS).fetchall()
         if jobs:
             owed = _without_delivered_additions(conn, owed)
+        from .drafting_waiting import stranded  # imports this module: read at call time
+
+        waiting = stranded(conn)
         delivered = (
             conn.execute(
                 "SELECT id, state, matter_number, request_ref, delivery_json FROM drafting_jobs "
@@ -331,7 +352,7 @@ def open_items(db_path: str) -> dict[str, Any]:
         )
     finally:
         conn.close()
-    return {"owed": [dict(r) for r in owed], "owed_jobs": [_job(r) for r in delivered if _owes_a_set(r)]}
+    return {"owed": [dict(r) for r in owed] + waiting, "owed_jobs": [_job(r) for r in delivered if _owes_a_set(r)]}
 
 
 def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Row]) -> list[sqlite3.Row]:
@@ -384,12 +405,54 @@ def record_verb(
     if kind not in AGENT_KINDS:
         raise ValueError(f"kind must be one of {sorted(AGENT_KINDS)}")
     ref = str(request.get("request_ref") or "")
-    if not _MESSAGE_ID.match(ref):
-        raise ValueError("request_ref must be the asking email's message id")
     ledger = broker.ledger
     append = ledger.append if ledger is not None else None
+    if kind == KIND_NOT_FULFILLED:
+        # The reply row's ``in_reply_to``: the transport's own id of the email
+        # answered, which on some transports is not an RFC 5322 id.
+        if not _TRANSPORT_ID.match(ref):
+            raise ValueError("request_ref must be the answered email's id")
+        return {"ok": True, "smd_told": owe_not_fulfilled(broker.audit_db_path, append, ref, request.get("code"))}
+    if not _MESSAGE_ID.match(ref):
+        raise ValueError("request_ref must be the asking email's message id")
     told = record(broker.audit_db_path, append, kind, ref, str(request.get("detail") or ""))
     return {"ok": True, "smd_told": told}
+
+
+def owe_not_fulfilled(
+    db_path: str | None, append: Callable[[dict[str, Any]], Any] | None, request_ref: str, code: Any
+) -> bool:
+    """Record a reply that left the person waiting, once per email: when any
+    item is already open for the same email (a help question, an earlier
+    could-not reply) the person is already owed, and True is answered without
+    a second row. A stated rule is no such item: it closes on its own install
+    (``_open_for``). Never raises."""
+    found = str(code or "")
+    if not _CODE.match(found):
+        found = "other"
+    if db_path and _open_for(db_path, request_ref):
+        return True
+    detail = f"the reply did not give them what they asked ({found})"
+    return record(db_path, append, KIND_NOT_FULFILLED, request_ref, detail, refusal_code=found)
+
+
+def _open_for(db_path: str, request_ref: str) -> bool:
+    """An item already owes this email's ask. A stated rule and its install
+    failure do not: they close when the rule installs, and an ask beside the
+    rule would then be owed nowhere (review 2026-12-02)."""
+    try:
+        conn = _connect(db_path)
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM smd_owed WHERE request_ref=? AND closed_at IS NULL AND kind NOT IN (?, ?) LIMIT 1",
+                (request_ref, KIND_RULE, KIND_INSTALL),
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        logger.exception("smd_owed: the open items for a request could not be read")
+        return False  # recorded again rather than lost
+    return row is not None
 
 
 def open_verb(

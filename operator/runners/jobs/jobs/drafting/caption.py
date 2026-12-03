@@ -62,6 +62,10 @@ CASE_KEY = "Matter/CaseDetails/StandardCaseDetails/CaseNumber"
 HEAD_CHARS = 6000
 #: Ranked: a complaint over an answer over a summons over a court notice over a filing's paperwork.
 RANKS = {"pleading": 4, "answer": 3, "summons": 2, "notice": 1, "filing": 0}
+#: A discovery set served on our client (``served_documents``): read only when no court paper
+#: carries a caption, below every kind in ``RANKS``. Its attorney block is the propounding side's,
+#: and it is the other side's paper, never the court's: it corrects nothing in the matter record.
+SERVED = "served"
 
 Report = Callable[..., None]
 
@@ -125,6 +129,79 @@ def source_documents(data: Path) -> list[dict[str, Any]]:
         if kind:
             cands.append((RANKS[kind], _dated(r), name, {**r, "kind": kind}))
     return [c[3] for c in sorted(cands, key=lambda c: (c[0], c[1], c[2]), reverse=True)]
+
+
+def _planned_sets(data: Path) -> list[dict[str, Any]]:
+    """The served sets the job planned, a form interrogatory set last (its
+    page 1 is a form, not pleading paper): the frozen plan, else the hand (or
+    finder's) file it is frozen from. Only ``source``, ``set_type`` and
+    ``set_number`` are read, so a row another release reshapes still reads."""
+    from .served import FILE, PLAN  # here: served imports parties, which imports this module
+
+    for p in (data / PLAN, data.parent / FILE):
+        if not p.is_file():
+            continue
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError:
+            return []
+        sets = doc.get("sets") if isinstance(doc, dict) else None
+        rows = [s for s in sets or [] if isinstance(s, dict)]
+        return sorted(rows, key=lambda s: s.get("set_type") == "form_interrogatories")
+    return []
+
+
+def _paper_of(row: dict[str, Any], papers: list[Any]) -> str:
+    """A planned set's document id when the plan names none (a hand plan,
+    2026-11-30: every set ``source: ""``): the one paper the finder's own code
+    reads as a served set of that kind and number (``served_page.classify``,
+    ``set_numbers``); "" when none or more than one does."""
+    from .served_page import classify, set_numbers
+
+    kind, n = row.get("set_type"), row.get("set_number")
+    hits = [d.id for d in papers if classify(d) == ("served", kind) and n in set_numbers(d.first)]
+    return hits[0] if len(hits) == 1 else ""
+
+
+def _served_sources(data: Path) -> list[str]:
+    """The extracted-document ids of the served sets the job planned: each
+    set's ``source``, else its one matching paper (``_paper_of``)."""
+    rows, papers, out = _planned_sets(data), None, []
+    for s in rows:
+        src = s["source"].strip() if isinstance(s.get("source"), str) else ""
+        if not src:
+            if papers is None:
+                from .served_docs import docs
+
+                papers = docs(data)
+            src = _paper_of(s, papers)
+        if src:
+            out.append(src)
+    return list(dict.fromkeys(out))
+
+
+def served_documents(data: Path) -> list[dict[str, Any]]:
+    """The served discovery sets of a discovery response job whose page 1 can
+    be rendered, in the plan's order, each of kind ``SERVED``. A matter with no
+    court paper (an uninsured-motorist arbitration, 2026-11-30) prints its
+    caption only on the papers served on our client; the caption stage reads
+    them only when ``source_documents`` finds none."""
+    ids = _served_sources(data)
+    p = data / "extracted.jsonl"
+    if not ids or not p.is_file():
+        return []
+    rows = (json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip())
+    listed = [r for r in rows if isinstance(r, dict)]
+    by_id = {str(r.get("id")): r for r in listed}
+    out = []
+    for i in ids:
+        # A hand file written before the pull may name the paper by its file name (served_cli._sourced).
+        named = [r for r in listed if str(r.get("name") or "").strip().casefold() == i.casefold()]
+        r = by_id.get(i) or (named[0] if len(named) == 1 else None)
+        src = str((r or {}).get("source_path") or "")
+        if r and src.lower().endswith(RENDERABLE) and Path(src).is_file():
+            out.append({**r, "kind": SERVED})
+    return out
 
 
 def _court(s: str) -> list[str]:

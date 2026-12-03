@@ -437,6 +437,11 @@
       "producerFile": "operator/workspace_broker/delivery_proof.py",
       "reason": "Proven delivery (2026-10-13): the evidence a delivered job rests on (files re-read by id, size and sha256; the review status) and the review's spend, written once per delivered job by the runner daemon's root-only delivery_proof_record."
     },
+    "HAND_FILING_NONE": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/audit_verbs.py",
+      "reason": "Hand filing (2026-12-02): SMD records that a drafting job it stopped gets no hand filing, and why (withdrawn, answered_by_email, redone_by_operator), through the root-only hand_filing_none_append verb (jobs.drafting.deliver_by_smd --no-hand-filing). The note gate (jobs/hand_filing_gate.py) then stops refusing notes in that job's thread."
+    },
     "DEMAND_JOB_SUBMITTED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/demand_verbs.py",
@@ -496,6 +501,11 @@
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/drafting_additions.py",
       "reason": "A drafting job's requester added to his request in its thread while it ran (drafting_job_add_to_request): the job id, the result, the email's id and the envelope digest after it; never the words."
+    },
+    "DRAFTING_JOB_PROGRESS": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/drafting_verbs.py",
+      "reason": "A running drafting job moved: the runner daemon's progress note changed its stage or its files-pulled count (drafting_progress.py). The job id, the stage and n/N only."
     },
     "DRAFTING_JOB_RESUME_REQUESTED": {
       "side": "ss-console",
@@ -645,7 +655,7 @@
     "RULE_RECORDED_BY_SMD": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/rule_record_verbs.py",
-      "reason": "2026-11-23. Appended when SMD, as root, records a firm rule a client asked for in writing through rule_record_by_smd: the rule's text must be the client's own words in an email checked in the mailbox, which stands in for the read-back, and the rule commits through the same propose and submit path a confirmed yes takes. Ids and digests only: proposal and run ids, recorder, instructed_by, the email ids, text digest, subject, has_reason; never the rule or reason."
+      "reason": "2026-11-23. Appended when SMD, as root, records a firm rule a client asked for in writing through rule_record_by_smd: the rule's text must be the client's own words in an email checked in the mailbox, which stands in for the read-back, and the rule commits through the same propose and submit path a confirmed yes takes. Ids and digests only: proposal and run ids, recorder, instructed_by, the email ids, text digest, subject, has_reason, has_refers_to, and the ids of the rules it replaces (2026-12-02); never the rule or reason."
     },
     "RULE_CLOSED_BY_SMD": {
       "side": "ss-console",

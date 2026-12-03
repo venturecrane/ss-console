@@ -1,7 +1,7 @@
 ---
 name: auto-build
-description: The build process for any change a client, a seat or the Captain on a live surface will notice. Decides how much process the change needs from the files it touches, asks whether a build is needed at all, runs a dedicated design pass, critiques, gates on the Captain's approval, then builds, proves the real path once and carries the work to READY. Run it for client-surface work whether or not the Captain typed it.
-version: 3.0.0
+description: The build process for any change a client, a seat or the Captain on a live surface will notice. Decides how much process the change needs from the files it touches, asks whether a build is needed at all, keeps a one-page map when the work has more than one piece, designs and critiques only the current piece, gates on the Captain's approval, then builds, proves the real path once and carries that piece to READY. Run it for client-surface work whether or not the Captain typed it.
+version: 4.0.0
 scope: venture:ss
 owner: captain
 status: stable
@@ -13,87 +13,78 @@ depends_on:
 # /auto-build - From an ask to READY (SMD Services)
 
 > **Forked from crane-console on 2026-11-09.** The fork point is commit `9d4f3b8c`.
-> Version 3 is a redesign, not a patch. Its evidence lives in
-> `docs/doctrine/agent-operating-doctrine.md`, "Where designs miss".
 
 > **Invocation:** As your first action, call `crane_skill_invoked(skill_name: "auto-build")`. Non-blocking; if it fails, continue.
 
-Thirty days of fixes say where features go wrong: 13 of 192 fixes repaired wrong logic, 157 repaired something the design never considered. So this skill spends its effort on the design and on one real proof, and little anywhere else.
-
-```
-/auto-build [critics]     critics defaults to 2
-```
+Build one whole piece at a time, design it well, prove it once on real inputs, ship it. Usage: `/auto-build [critics]`, critics defaults to 1.
 
 ## Step 0: How much process
 
-Run `.claude/bin/tier <paths the change will touch>`, adding `--new` when the work adds something that does not exist yet. The command decides; you do not, and the Captain does not.
+Run `.claude/bin/tier <paths the change will touch>`, adding `--new` when the work adds something that does not exist yet. The command decides.
 
-| Tier           | What the change goes through                                                                                                             |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `none`         | An ordinary PR. Leave this skill. If the command prints `review: bug review required`, the PR still gets the bug review in Step 6. If it prints `review: this changes a check`, the PR replays a past failure the check caught and shows it still fails. |
-| `fix`          | Write the `/wired` sentence in one line and the failing case as the one example. Then Step 6: replay that example, the bug review, ship, close. No plan mode. |
-| `capability`   | Every step below.                                                                                                                        |
+| Tier         | What the change goes through                                                                                                                                         |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `none`       | An ordinary PR; leave this skill. `review: bug review required` still gets the Step 7 bug review; `review: this changes a check` still gets the Step 7 check replay. |
+| `fix`        | Write the `/wired` sentence in one line and the failing case as the one example. Then Step 7: replay that example, the bug review, ship, close. No plan mode.         |
+| `capability` | Every step below.                                                                                                                                                    |
 
 ## Step 1: The ask
 
-Before any design, write three things.
+1. **What is asked.** Quote it, and name the client outcome it serves as a line of `.claude/bin/lanes`, or "none: our own tooling". For a client, cite what they were told (the letter, the site, `.claude/bin/register list --client <slug>`) by path and line; never paste client text into this repo.
+2. **Build or answer.** If it can be had today without building, say so with its time and cost. Stop for the Captain only when the choice turns on spend, client wording or scope; otherwise make it and say which.
+3. **Corrections on file.** Search memory for the topic (`crane_memory` recall and the memory index). A standing correction is a requirement.
 
-1. **Build or answer.** If the client or the Captain can have what they need today from what already exists, say so, with its time and cost, and stop until he chooses. A day spent building what an email would have answered is the costliest miss on record.
-2. **The words.** Quote what was asked. For a client, quote what they were told: the letter, the site, the welcome message, `.claude/bin/register list --client <slug>`. Cite the path and line; never paste client text into this repo.
-3. **Corrections on file.** Search memory for the topic (`crane_memory` recall, and the memory index) and list the standing corrections that apply. A correction already given is a requirement, not a suggestion.
+## Step 2: The map (only when the work is more than one whole piece)
 
-## Step 2: The contract
+Write one page at `docs/plans/<name>/map.md`: the main pieces in order; for each, one sentence on what a real request (or the reader) can do once it exists, and its state (not started / built / running). No design detail for later pieces. A piece is the smallest WHOLE thing a real request can use, not a line count; if the first piece must be large to run at all, it is large. The Captain approves the map once, in the same short form as the page in Step 4. Every later session starts by reading the map and updates a piece's state when it changes. If the map proves wrong, change it and tell him in one line; never write a new plan for the same goal.
 
-Invoke `/wired` on the ask. It returns the act as a sentence, the gate chain and the feasibility probe. If a gate cannot be closed, stop and tell the Captain before planning.
+## Step 3: The contract
 
-## Step 3: The design
+Invoke `/wired` on the current piece. If a gate cannot be closed, stop and tell the Captain before designing.
 
-Call `EnterPlanMode`. Use Explore agents, on Haiku or Sonnet, to locate code.
+## Step 4: The design (the current piece only)
 
-**A dedicated design pass, every time.** One Fable Plan agent designs the change. It is never skipped and never done by the lead in passing. Models and effort per role are in the doctrine table "Model per role". Its brief carries the ask from Step 1, the contract from Step 2, and this instruction: "Read the code the change touches and everything it must interact with. Write the approach, the files and functions to change, what the reader will see, and how to verify it. State every risk and edge case as a concrete thing the build must handle (a named input, state, caller or seat), not as a general caution." In a blind test on ten past features, a pass like this caught or nearly caught six misses the real builds caught none of; a longer list of fixed questions did no better.
+Call `EnterPlanMode`. Locate code with Explore agents on Haiku or Sonnet.
 
-**Where designs have missed.** The designer reads the table under "Where designs miss" in `docs/doctrine/agent-operating-doctrine.md` as reference, not as a form. Its heaviest rows: real inputs nobody pictured, where and how the code runs, everything else that reads or lists the thing, how a job ends, something that already existed, over-building, and the cost of a run.
+One Fable Plan agent designs the piece; never skipped, never done by the lead in passing. Its brief carries the ask, the contract, and this instruction: "Read the code the change touches and everything it must interact with. Write the approach, the files and functions to change, what the reader will see, and how to verify it. State every risk and edge case as a concrete thing the build must handle (a named input, state, caller or seat), not as a general caution." Before designing, it lists by search everything that reads, writes or LISTS the thing being changed (registries, allow-lists, schemas, generated lists, docs that enumerate it), and it runs one real past case through today's code where one exists.
 
-The plan file has these parts, in this order.
+The plan file, in this order:
 
-**First screen, for the Captain.** What the reader will be able to do. What is left out, and its share of the whole job. The examples. The bill. Nothing technical.
+**`## For the Captain`**, first. At most 150 words not counting the request lines; no backticks, file paths or code. These lines:
 
-**The design**, from the design pass, with its named risks.
+- They will be able to: one sentence, the act the firm, the client or the reader can perform.
+- Why now: the line of `.claude/bin/lanes` this moves and its current count, or "none: this is our own tooling" (write it in words, not as a command).
+- Requests covered: for client work, each thing the client asked for, one line each, yes or no; the main ask is never narrowed into "not covered". Omit when no client request started the work.
+- Steps: how many changes, and the first: the smallest whole act a real request, or a replay of one, can exercise. No clock time.
+- Not covered: what, and its share of the whole job.
+- Your call: a question about spend, client wording or scope, or "none". Never ask him to approve text he cannot judge. If the critic said "Reconsider approach" and the plan goes ahead, say so here in one plain sentence.
 
-**Examples.** Three to seven sentences of the form "when this arrives, the reader receives that", with invented values and no client text. They cover each ending the change touches, the awkward inputs the design named, and one "what works today still works". For a job lane, an Opus agent that is not the builder turns them into answer-key rows and rows in `operator/runners/jobs/tests/lifecycle_matrix.py` before any code is written. A lane with no answer key gets one first.
+**The design**, with its named risks. **Examples:** three to seven "when this arrives, the reader receives that", invented values, no client text, covering each ending touched, the awkward inputs named, and one "what works today still works"; for a job lane, an Opus agent that is not the builder turns them into answer-key rows and `operator/runners/jobs/tests/lifecycle_matrix.py` rows before code is written. **The bill:** PRs times the merge time (`gh run list`), releases, and the added cost of a run measured on real inputs. **`## Premises`** as `.claude/hooks/plan-premise-gate.mjs` requires, then three build lines: builders, the files each owns, the bill.
 
-**The bill.** PRs times the merge time (about 27 minutes for Operator code, about 17 otherwise; re-measure with `gh run list` when it matters), plus releases, plus the cost of a run measured on real inputs and stated as added cost with its basis.
+## Step 5: Critique
 
-**`## Premises`**, as `.claude/hooks/plan-premise-gate.mjs` requires, and three lines for the build: builders, the files each owns, the bill.
+Invoke `/critique` with the critic count (default 1, the fault-hunter). Fix what it raises in the plan, not in the build.
 
-Do not call `ExitPlanMode` yet.
+## Step 6: Approval
 
-## Step 4: Critique
+Call `ExitPlanMode`. Approved: go on. Rejected: the skill ends.
 
-Invoke `/critique` with the critic count (default 2: one hunts faults, one argues for less). Revise the plan file. Fix what the critics raise in the plan; do not file it for later and do not leave it for the build.
+## Step 7: Build, prove, ship the piece
 
-## Step 5: Approval
+**Build.** One real path runs end to end at $0 before any parallel builder starts. Then at most 4 Opus builders in the lead's worktree, each on files no other touches; one that needs another's code starts when it is in the tree. Every brief carries the winning line, the risk class, the examples, and verbatim: "You never wait on CI, the merge queue or a long command (no `until`/`sleep` loops, no `gh run watch`, no `--watch`). Return what you changed and the commands you ran; the lead commits, pushes, merges and watches." Before pushing Operator code, run the golden comparison and the job-runner tests as `.github/workflows/operator-substrate.yml` runs them.
 
-Call `ExitPlanMode`. Approved: go on. Rejected: the skill ends, and the Captain's next message leads.
+**Prove, once.** ONE $0 replay on real saved inputs through the code path the seat runs, covering the examples; endings no saved job shows are proven by their lifecycle-table rows. Client documents are opened only in that client's ops workspace. A change to a check (at any tier) replays a past failure it caught and shows it still fails. ONE Opus bug review of the diff: wrong results, and any named risk the build does not handle; two reviewers when `.claude/bin/tier` shows a send path or client lane, the second on sending, rollback and money. Act on a finding only if it names the input, state, caller or seat that fails. Never first on a client's seat; never a paid proving run; what a $0 replay cannot show is listed as "watched on the first real request". A fix re-runs the replay. No second review round unless a fix touches a send path or client lane; if that read finds new faults, the design is at fault: re-plan.
 
-## Step 6: Build, prove, ship, close
+**Ship.** `npm run verify`, the PR, then after the final push `gh pr merge <n> --auto` (a later push drops a queued PR; never queue a draft). A merge of Operator code releases to client seats within the hour: coordinate before queuing. Code reaches the seat in one release, then the config that switches it on. Destructive actions (production data, force-push, secret rotation, dropping schema, auth changes) need his explicit yes.
 
-**Build.** First, one real path runs end to end at $0 before any parallel builder starts (doctrine, Pace). Then at most 4 builders, on Opus, in the lead's worktree, each owning files no other builder touches. A builder that needs another's code starts when that code is in the tree, never when it merged or reached a seat. Builders do not commit or push: the lead commits, pushes and opens the PRs. Every builder's brief carries the winning line, the risk class, the examples, and this line verbatim: "You never wait on CI, the merge queue or a long command (no `until`/`sleep` loops, no `gh run watch`, no `--watch`). Return what you changed and the commands you ran; the lead commits, pushes, merges and watches." Before pushing Operator code, the lead runs the two CI jobs that fail most, the golden comparison and the job-runner tests, as `.github/workflows/operator-substrate.yml` runs them.
+## Step 8: Close, or the next piece
 
-**Prove, once.**
+When the piece is running, mark it in the map. Design the next piece now, from Step 3, only after this one has run (really or by replay). Close at READY for the last piece taken: `npm run deadcode` clean, every `/wired` row (for a `fix`, its sentence) closed against the five READY conditions with evidence, a message saying what the reader can now do and still cannot, then the handoff. The session never waits for a real request and never starts a different build.
 
-- One $0 replay on real saved inputs through the code path the seat runs, covering the examples. Client documents are opened only in that client's ops workspace.
-- Endings no saved job shows are proven by their lifecycle-table rows.
-- A change to a check (the `review: this changes a check` line from Step 0, at any tier) replays a past failure that check caught and shows it still fails, so a protection is never lost quietly.
-- One Opus bug review of the diff: wrong results, and any risk the design named that the build does not handle (for a `fix`, that the failing case now passes and nothing beside it broke). Two reviewers when `.claude/bin/tier` shows a send path or client lane, the second on sending, rollback and money.
-- Never first on the client's seat. Never a paid proving run. What a $0 replay cannot show is listed as "watched on the first real request".
+## Rules throughout
 
-**Re-run rule.** A fix re-runs the replay. A reviewer reads a fix only when it touches a send path or client lane. If that read finds new faults, stop, re-plan, and bring the Captain a new plan: the design is at fault, and another round will not fix it.
-
-**Two rules against drift.** A review finding is answered by removing code before adding a rule, and no guard is added without an example that fails without it. No new measuring tool is built inside a feature build and no check waits on a clock; adding a row to an existing answer key or table is the work.
-
-**Report.** One line to the Captain at each stage: what finished, what is next, and when the next line comes. No term he has not been given. Technical and quality calls are made, not asked; he is asked only about spend, client wording and scope. Past the promised PR count, he gets one line with the new bill.
-
-**Ship.** `npm run verify`, then the PR, then merge through the queue: after the final push, run `gh pr merge <n> --auto`, so the PR enters the queue the moment its checks pass. Never queue in the same breath as a push that is not the last one (a push drops a queued PR), and never queue a draft. All code reaches the seat in one release, then the config that switches it on. Destructive actions (production data, force-push, secret rotation, dropping schema, auth changes) still need his explicit yes.
-
-**Close.** `npm run deadcode` is clean, so nothing new is uncalled. Every row of the `/wired` contract (for a `fix`, its one sentence) is closed against the five READY conditions, each with evidence. The closing message says what the reader can now do and what they still cannot. Then the session writes its handoff and ends; it never waits for a real request.
+1. Two failed fixes to the same problem end patching: invoke `/debug`; reproduce, read the evidence, write one cause, change one thing.
+2. If the work grows past the steps the Captain approved, stop and send one line: what the client can do now, what is missing, how many more steps. Continue on his word.
+3. One build per session. Side work goes to another session unless this piece cannot ship without it.
+4. No new measuring tool, counter or gauge inside a build; no guard without an example that fails without it; answer a review finding by removing code before adding a rule.
+5. Report one line to the Captain at each stage: whether the client has it, what changes next, who it waits on. A time only when just read from the job or the queue. No term he has not been given. Technical and quality calls are made, not asked.

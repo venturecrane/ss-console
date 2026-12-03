@@ -69,9 +69,11 @@ class Outcome:
 
 
 class JobReplies:
-    """In-process once-only per job: the relay's inline send and both
-    end-of-turn hooks may all arrive for one job. The broker's durable claim is
-    the rule across restarts; this only stops a second bind round trip."""
+    """In-process once-only per turn: the relay's inline send and both
+    end-of-turn hooks may all arrive for one job's wake. The caller keys it on
+    the turn (session and job), so a job's later wake still sends. The broker's
+    durable claim is the once-only rule across turns and restarts; this only
+    stops a second bind round trip within one turn."""
 
     def __init__(self, max_jobs: int = 512) -> None:
         self._max = max_jobs
@@ -91,6 +93,16 @@ class JobReplies:
     def _reset_for_tests(self) -> None:
         with self._lock:
             self._settled.clear()
+
+
+def turn_key(session_id: str, wake: tuple[str, str] | None) -> str:
+    """The :class:`JobReplies` key for one turn's wake: session and job.
+
+    Never the job alone: a job's later wake (its delivery after a failed run,
+    A&P 201617, 2026-11-30) is a new session and owes its own reply. Keyed on
+    the job, the failure wake's settle made the delivery wake skip its send
+    until a gateway restart."""
+    return f"{session_id}:{wake[1]}" if wake is not None else ""
 
 
 def owed(wake: tuple[str, str] | None, scheduled: bool) -> tuple[str, str] | None:
@@ -184,4 +196,5 @@ __all__ = [
     "deliver",
     "owed",
     "plain_html",
+    "turn_key",
 ]

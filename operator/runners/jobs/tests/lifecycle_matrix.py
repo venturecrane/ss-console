@@ -50,6 +50,7 @@ import json
 import logging
 import sqlite3
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -108,6 +109,9 @@ FIXED_EVENTS = (
     "broker_away_past_bound",
     "paused_past_wipe_window",
     "no_wake_secret",
+    # 2026-12-02 (``jobs/release_drain.py``): a release whose quiesce marker
+    # names this lane's fingerprint, then goes; a running job pauses and resumes.
+    "release_drain",
 )
 #: The events whose ending must also leave the job dir wiped on schedule.
 WIPE_EVENTS = ("broker_errors_ending", "broker_away_past_bound", "paused_past_wipe_window", "no_wake_secret")
@@ -281,6 +285,9 @@ def build(tmp_path: Path, mp: Any) -> tuple[Life, Any]:
     from jobs.medchron import lane as medchron_lane
 
     mp.setattr(child_mod, "run_child", life.child)
+    from jobs import lane_fingerprint
+
+    mp.setenv(lane_fingerprint.ENV, str(r.seat.root / lane_fingerprint.NAME))  # written by ``release_drain`` only
     if hasattr(medchron_lane, "run_child"):
         mp.setattr(medchron_lane, "run_child", life.child)
     return life, serve(r.seat, r.broker)
@@ -379,9 +386,16 @@ def _hand(life: Life, jid: str) -> None:
 
     rec = {"documents": 4, "pages": 30, "cents": 100, "folder_id": "folder-9",
            "files": [{"name": "A.docx", "file_id": "f1", "bytes": 10, "sha256": "a" * 64}],
-           "covered": {"covered": [], "uncovered": [], "pulled": 0}}  # fmt: skip
+           "covered": {"covered": [], "uncovered": [], "pulled": 0},
+           "filed_at": datetime.now(timezone.utc).isoformat()}  # fmt: skip
+
+    class _Filed:  # the matter in Smokeball, holding the file: --notify reads it
+        def list_files(self, matter_id: str) -> list[dict[str, Any]]:
+            return [{"id": "f1", "name": "A.docx", "size": 10}]
+
     try:
-        p = deliver_by_smd.plan(life.lane, jid, rec, update=False)
+        # The runbook's path: the requester is told (--notify), files proven on the matter.
+        p = deliver_by_smd.plan(life.lane, jid, rec, update=False, notify=True, seat_factory=_Filed)
     except deliver_by_smd.Refused:
         life.acts.append(("deliver_by_smd", "refused"))
         return
@@ -443,6 +457,9 @@ def apply_event(life: Life, state: str, jid: str, event: str) -> None:
     if event in WIPE_EVENTS:
         _bound_event(life, state, jid, event)
         return
+    if event == "release_drain":
+        _release_drain(life, state, jid)
+        return
     if event == "broker_errors_once":
         _error_ending(life, jid, times=1)
     act = _act(life, jid, event)
@@ -468,6 +485,60 @@ def apply_event(life: Life, state: str, jid: str, event: str) -> None:
     life.lane.stopping = lambda: False
     if state == "parked" and event != "expiry":
         _sticky(life, "OK")
+    life.settle()
+
+
+RELEASE_FP = "f00d"
+
+
+def _drain_marker(life: Life) -> None:
+    from jobs import quiesce
+
+    body = {"until": life.lane.clock() + 3600, "by": "fleet", "reason": "release", "drain": {"medchron": RELEASE_FP}}
+    (life.lane.run_dir / quiesce.NAME).write_text(json.dumps(body), encoding="utf-8")
+
+
+def _release_drain(life: Life, state: str, jid: str) -> None:
+    """A release names the chronology's fingerprint, equal to this seat's, in
+    its quiesce marker. A running job is asked through the real
+    ``child.watch_release`` and exits 76 at its checkpoint, as the runner does.
+    While the marker stands: no failed or held row, the job claimed and listed
+    paused, nothing launched. Then the marker goes and the lane settles. A
+    broken invariant fails the cell here (the golden holds only the ending)."""
+    from jobs import child as child_mod, lane_fingerprint, quiesce, release_drain, resume as resume_mod
+
+    (life.seat.root / lane_fingerprint.NAME).write_text(json.dumps({"medchron": RELEASE_FP}), encoding="utf-8")
+    bad: list[str] = []
+    if state == "running":
+
+        def make(jd: Path) -> tuple[int, str]:
+            _drain_marker(life)
+            child_mod.watch_release(life.lane, jd.name, jd, False, machine=False)
+            return (resume_mod.CHECKPOINT_EXIT if (jd / ".stop-request").is_file() else 9), ""
+
+        life.children.append(make)
+        life.tick()
+        st = _state(life, jid)
+        if not st.get("claimed") or (st.get(release_drain.FIELD) or {}).get("fingerprint") != RELEASE_FP:
+            bad.append(f"the job was not left claimed and paused: {st}")
+    else:
+        _drain_marker(life)
+    launched = len(life.run.launches.rows)
+    for _ in range(3):
+        life.seat.now["t"] += 60
+        life.tick()
+    hb = json.loads((life.lane.run_dir / f"{life.lane.HEARTBEAT}.json").read_text(encoding="utf-8"))
+    listed = [p["job_id"] for p in hb.get("paused_for_release") or []]
+    if listed != ([jid] if state == "running" else []):
+        bad.append(f"the heartbeat lists {listed} as paused for the release")
+    if len(life.run.launches.rows) != launched:
+        bad.append("a child started while the release's marker stood")
+    ended = {a["action_type"] for a in _audit(life) if a["metadata"].get("job_id") == jid}
+    if state in ("submitted", "running") and ended & {"MEDCHRON_JOB_FAILED", "MEDCHRON_JOB_HELD"}:
+        bad.append(f"the pause wrote an ending: {sorted(ended)}")
+    if bad:
+        raise AssertionError("; ".join(bad))
+    (life.lane.run_dir / quiesce.NAME).unlink(missing_ok=True)
     life.settle()
 
 
@@ -914,6 +985,42 @@ __all__ = [
     "run_cell",
     "states",
 ]
+
+
+# ---- the drafting lane's rows (plan 2026-12-01, "first drafts with the firm's rules") -------------
+# The cells above are the CHRONOLOGY lane's (states x events, graded against
+# goldens/lifecycle/medchron.json). The drafting lane has no state machine here;
+# its new endings are rows checked against the lane's own tables (outcome.py
+# REASON_CODES, endings.py, bin/lib/work_health_drafting.py) and against the
+# test that runs each path end to end. Kept out of ``cells()`` and the golden.
+# Each row: (name, reason code or "" for a delivered path, owner, how it ends,
+# what the firm is told ("" = nothing), work-health class, the test that runs it).
+DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] = (
+    # Example 5 / Named risk 5: a set carrying a rule with no code stops the whole job before spend.
+    # The code is the answer key's ``REASON`` (the builder may rename it in both places).
+    ("rule_without_code_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_uncoded_rule_stop.py::test_a_two_set_request_where_one_set_carries_the_rule_stops_the_whole_job"),
+    # The rule step (item 1): a rule scoped to set types frozen while a planned set is of no type
+    # code knows stops the whole job before spend, the same ending, so the firm reads nothing new.
+    ("scoped_rule_on_a_set_of_no_known_type_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_rule_set_types.py::test_the_stop_ends_the_real_job_failed_before_any_call_with_smds_note"),
+    # Example 7 / Named risk 7: the first real rule read refused by its own check fails as today.
+    ("first_rule_read_refused", "rule_unchecked", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_rulebook_first_draft.py::test_a_refused_topic_answer_holds_unchecked"),
+    # Example 2 / PR #4258: a first draft with a firm rule attached gets past the rule gate.
+    ("first_draft_passes_the_rule_gate", "", "firm", ("delivered",), "", "",
+     "test_drafting_rulebook_first_draft.py::test_a_first_draft_reads_its_unread_rules_through_its_own_doorway"),
+    # Example 4 / Named risk 3: the stand-alone index delivers as its own file, or none when no exhibit.
+    ("standalone_index_delivers", "", "firm", ("delivered",), "", "",
+     "test_drafting_standalone_index.py::test_with_the_switch_on_the_index_is_its_own_document_and_the_response_holds_none"),
+    # Example 6 / Named risk 4: revise pairs an index inside an older response, and a separate one per response.
+    ("revise_pairs_both_index_forms", "", "firm", ("delivered",), "", "",
+     "test_drafting_standalone_index.py::test_two_production_responses_each_pair_with_their_own_index_file"),
+    # Cause 23 (2026-12-02): a change request with one change no standard change writes files the rest.
+    ("revise_files_what_it_can_and_leaves_the_rest_for_smd", "revise_item_left", "smd", ("delivered",),
+     "{item}: left as filed", "smd_noted",
+     "test_drafting_revise_book.py::test_a_change_no_standard_change_writes_is_left_and_the_rest_is_filed"),
+)  # fmt: skip
 
 
 def _write() -> int:

@@ -140,6 +140,23 @@ def test_both_end_of_turn_hooks_send_it_once(seat) -> None:
     assert len(broker.sends) == 1
 
 
+def test_a_jobs_later_wake_sends_its_own_reply(seat) -> None:
+    """A&P 201617 (November): the job's failure wake settled the in-process
+    guard on the job id, so its delivery wake an hour later (a new session, in
+    the same gateway process) sent nothing until a restart. The guard is per
+    turn; the broker's durable claim is the once-only rule across wakes."""
+    mod, _d1, broker = seat
+    _drafting_wake(mod)
+    mod.on_turn_end(session_id=WAKE)
+    assert len(broker.sends) == 1
+    # The broker owes this job a new reply (its next outcome).
+    broker.verdict = {**broker.verdict, "bound": True, "fixed_wording": [WORDS], "code": None}
+    broker.verdict.pop("reason", None)
+    _drafting_wake(mod, session="wake-2")
+    mod.on_turn_end(session_id="wake-2")
+    assert len(broker.sends) == 2 and broker.sends[1]["session_id"] == "wake-2"
+
+
 def test_a_failed_send_alerts_smd_with_the_job(seat) -> None:
     mod, d1, broker = seat
     broker.fail_send = BrokerError("fixed_wording: nothing was sent", code="FixedWordingRefused")

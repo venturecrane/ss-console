@@ -22,6 +22,10 @@ Peer gating, per verb (identical to demand):
     drafting_job_add_to_request  gateway PID (the words are read from the seat's
                            request index for the turn's verified email, never
                            from the model) OR uid 0; see drafting_additions.py.
+    drafting_job_finish_inputs, drafting_job_finish, drafting_job_finish_resume
+                           uid 0 only: the finisher
+                           (drafting_finish.py), the ops workspace's agent
+                           finishing a held or failed job by checked edit rows.
 
 THE SUBMIT CHECKS, in order, none of which spends anything:
 1. the envelope is exactly ``drafting_ledger.validate_envelope``'s shape;
@@ -54,16 +58,18 @@ from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
-from . import delivery_proof, drafting_additions, library_setup_verbs, page_store_meta, smd_owed
+from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
+from . import drafting_waiting, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .drafting_intake import operator_library_number, resolve_request_graph_id
-from .drafting_route import RouteRefused, route
+from .drafting_route import FILED_BY_SMD, SEVERAL_DRAFTS, RouteRefused, route
 from .drafting_threads import ThreadUnknown, graph_thread_of
 from .drafting_ledger import (
     ALLOWANCE_KEY,
     AUDIT_TYPE,
+    CAP_KEY,
     CLASS_LABEL,
     CLASSES_KEY,
     DOCUMENT_CLASSES,
@@ -90,8 +96,12 @@ AUDIT_TYPES = {
 }
 #: A person asked the runner to re-run a failed job. NOT a transition.
 RESUME_AUDIT_TYPE = "DRAFTING_JOB_RESUME_REQUESTED"
+#: A running job's progress note moved its stage or count. NOT a transition.
+PROGRESS_AUDIT_TYPE = "DRAFTING_JOB_PROGRESS"
 if AUDIT_TYPES != AUDIT_TYPE:
     raise RuntimeError("drafting_verbs.AUDIT_TYPES and drafting_ledger.AUDIT_TYPE disagree")
+if PROGRESS_AUDIT_TYPE != drafting_progress.AUDIT_TYPE:
+    raise RuntimeError("drafting_verbs.PROGRESS_AUDIT_TYPE and drafting_progress.AUDIT_TYPE disagree")
 
 #: The skill setting naming the library matter's id (the same key and value
 #: the demand lane authors), the one matter a rehearsal may file on.
@@ -106,6 +116,7 @@ VERBS = (
     "drafting_job_record",
     "drafting_job_resume",
     "drafting_job_add_to_request",
+    *drafting_finish.VERBS,  # the finisher's root-only verbs
 )
 
 
@@ -144,6 +155,16 @@ def enabled_classes_of(settings: dict[str, Any] | None) -> frozenset[str]:
     return frozenset(c.strip() for c in value if isinstance(c, str) and c.strip() in DOCUMENT_CLASSES)
 
 
+#: A change email that met a revision of the same filed documents still running
+#: (2026-11-26): owed to SMD. Since 2026-12-02 the broker no longer answers it:
+#: the change waits for that revision and runs after it (``drafting_waiting``).
+#: A change a running job could not take and that could not wait for it: SMD's.
+ADDITION_LEFT = "addition_not_kept"
+#: Kept so an owed item recorded under it still reads, and the overlay's list.
+REVISION_UNDERWAY = "revision_underway"
+#: The same email's revision failed after filing some new versions: SMD resumes
+#: it; a fresh job would make the same edits twice.
+PARTLY_FILED = "revision_partly_filed"
 #: The closed ``code`` each submit refusal carries beside its ``reason``, so the
 #: overlay answers the firm from a code, never from the reason's prose. The
 #: firm's own causes (the overlay words each one plainly for the requester):
@@ -161,32 +182,23 @@ REFUSAL_OUR_CODES = frozenset(
         "admins_unreadable",
         "filing_target",
         "revise_of_root_only",
+        "cap_root_only",
         "revise_of_unknown",
         "mailbox_unanswered",
         "prior_unidentified",
         "request_graph_unresolved",
+        FILED_BY_SMD,
+        SEVERAL_DRAFTS,
+        REVISION_UNDERWAY,
+        PARTLY_FILED,
     }
 )
+#: SMD's hand work on filed documents (``drafting_route``): the refusal's sentence,
+#: which names job ids only, rides on the owed item so SMD sees which job.
+REFUSAL_HAND_CODES = frozenset({FILED_BY_SMD, SEVERAL_DRAFTS, REVISION_UNDERWAY, PARTLY_FILED})
 #: The same request email already queued a job: not a refusal of the request.
 REFUSAL_DUPLICATE_CODE = "already_queued"
 REFUSAL_CODES = REFUSAL_FIRM_CODES | REFUSAL_OUR_CODES | {REFUSAL_DUPLICATE_CODE}
-
-
-def _queued_facts(db: Any, job_id: str) -> dict[str, str]:
-    """The job an email already queued, as the overlay words its reply from:
-    its matter, where it stands, and whether it revises a filed draft (review
-    2026-11-19: the sentence must be true for that job). Never its id."""
-    queued = db.read(job_id) or {}
-    conn = db._connect()
-    try:
-        row = conn.execute("SELECT revise_of FROM drafting_jobs WHERE id = ?", (job_id,)).fetchone()
-    finally:
-        conn.close()
-    return {
-        "queued_matter_number": str(queued.get("matter_number") or ""),
-        "queued_state": str(queued.get("state") or ""),
-        "queued_mode": "revise" if row and row[0] else "draft",
-    }
 
 
 class DraftingVerbs:
@@ -274,8 +286,10 @@ class DraftingVerbs:
             return self._resume(request)
         if action == "drafting_job_add_to_request":
             return drafting_additions.add_to_request(
-                self._db, self._audit, request, wait=self.add_wait_seconds, now=_iso_utc, owe=self._owe_addition
-            )
+                self._db, self._audit, request, wait=self.add_wait_seconds, now=_iso_utc, owe=self._owe_addition,
+                owe_left=lambda env: smd_owed.owe_drafting(self._db._db_path, self._audit_append, env, ADDITION_LEFT),
+                keep=functools.partial(drafting_waiting.keep, self),
+            )  # fmt: skip
         raise ValueError(f"unsupported drafting action: {action}")
 
     # -- allowance ------------------------------------------------------------
@@ -284,12 +298,13 @@ class DraftingVerbs:
             anchor, effective_from = cycle_from_customer_yaml(self.customer_yaml)
         except AnchorInvalid as exc:
             return {"ok": True, "authored": False, "invalid": True, "reason": str(exc)}
-        exclude = str(request.get("exclude_job_id") or "")
+        # The clock read once, before the allowance's own writes move a test's clock.
+        exclude, now = str(request.get("exclude_job_id") or ""), self._now()
         settings = drafting_skill_settings(self.customer_yaml)
         state = self._db.allowance(
             allowance_of(settings), anchor_day=anchor, effective_from=effective_from, exclude=exclude
         )
-        month, cents = self._cents_this_month(exclude)
+        month, cents = self._cents_this_month(exclude, now)
         return {
             "ok": True,
             **state,
@@ -298,10 +313,13 @@ class DraftingVerbs:
             "cents_month": month,
         }
 
+    #: The clock the spend month is read on (a test fixes it on the instance).
+    _now = staticmethod(lambda: datetime.now(timezone.utc))
+
     def _cents_this_month(self, exclude: str, now: datetime | None = None) -> tuple[str, int]:
         """("YYYY-MM", cents) written in the current Pacific calendar month,
         without ``exclude`` (the runner's monthly spend budget's window)."""
-        local = (now or datetime.now(timezone.utc)).astimezone(_PACIFIC)
+        local = (now or self._now()).astimezone(_PACIFIC)
         start = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         nxt = (start + timedelta(days=32)).replace(day=1)
 
@@ -365,7 +383,8 @@ class DraftingVerbs:
             # corrects it. Owed only when the same email fails validation again.
             extra["correct_call"] = True
         elif code in REFUSAL_OUR_CODES:
-            extra["smd_told"] = smd_owed.owe_drafting(db_path, self._audit_append, raw, code)
+            note = reason if code in REFUSAL_HAND_CODES else ""
+            extra["smd_told"] = smd_owed.owe_drafting(db_path, self._audit_append, raw, code, note=note)
         return {"ok": True, "accepted": False, "reason": reason, "code": code, **extra}
 
     def _submit(self, request: dict[str, Any], peer_uid: int | None = None) -> dict[str, Any]:
@@ -376,6 +395,11 @@ class DraftingVerbs:
         except EnvelopeError as exc:
             return refused(str(exc), "envelope_invalid")
         revise_of = str(raw.get("revise_of") or "") if isinstance(raw, dict) else ""
+        # SMD's per-job cost cap is SMD's act: the overlay's envelope never
+        # carries it, and a caller that is not root may not set one (a cap set
+        # by the agent could stop a firm's job short).
+        if CAP_KEY in envelope and peer_uid != 0:
+            return refused(f"{CAP_KEY} is accepted from root only; nothing was queued", "cap_root_only")
         settings = drafting_skill_settings(self.customer_yaml)
         if settings is None:
             return refused(
@@ -420,9 +444,15 @@ class DraftingVerbs:
                 "library matter for a rehearsal; that filing target is neither, so nothing was queued",
                 "filing_target",
             )
+        # A draft of this class still running on the matter: an email about the
+        # filed documents reaches it too (the overlay carries the words there,
+        # ``underway_job_id``), whether the filed ones are revised or SMD's.
+        running = self._db.active_on_matter(envelope["matter"]["id"], klass)
+        also = {"underway_job_id": running} if running else {}
         revise = self._route(envelope, revise_of, peer_uid)
         if isinstance(revise, RouteRefused):
-            return refused(str(revise), revise.code)
+            return refused(str(revise), revise.code, **(also if revise.code in REFUSAL_HAND_CODES else {}))
+        asked = envelope  # as he sent it: a change kept waiting is carried again when it runs
         if revise is not None:
             envelope = drafting_additions.with_carried_words(envelope, self._db.read(revise["prior_job_id"]))
         # A revision is the delivered draft finished as asked: no draft is
@@ -438,14 +468,26 @@ class DraftingVerbs:
                 envelope, allowance=state["allowance"], anchor_day=anchor, effective_from=effective_from, revise=revise
             )
         except SubmitRefused as exc:
-            return self._ledger_refused(refused, exc)
+            return self._ledger_refused(refused, exc, asked if revise is not None else None)
         # A job for the same email and class answers an owed item recorded for it.
         smd_owed.close_for_job(self._db._db_path, envelope["request_ref"], klass, envelope["matter"]["number"], job_id)
-        return self._accepted(job_id, envelope, state["remaining"], revise)
+        out = self._accepted(job_id, envelope, state["remaining"], revise)
+        return {**out, **also} if revise is not None else out
 
-    def _ledger_refused(self, refused: Callable[..., dict[str, Any]], exc: SubmitRefused) -> dict[str, Any]:
-        """The ledger's own refusal, decided in its write transaction."""
+    def _ledger_refused(
+        self, refused: Callable[..., dict[str, Any]], exc: SubmitRefused, revision: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """The ledger's own refusal, decided in its write transaction.
+        ``revision``: the change email as he sent it, when it was routed as one."""
+        if exc.underway and revision is not None:
+            # Another revision of the same filed documents is running: this
+            # change waits for it and runs on what it files (``drafting_waiting``).
+            return drafting_waiting.accepted(
+                drafting_waiting.keep(self, revision, str(exc.job_id)), revision, exc.job_id
+            )
         extra: dict[str, Any] = {"job_id": exc.job_id} if exc.job_id else {}
+        if exc.partly_filed:
+            return refused(f"{exc}; nothing new was queued", PARTLY_FILED)
         if exc.underway:
             code = "underway"
             extra["underway"] = True
@@ -454,7 +496,7 @@ class DraftingVerbs:
             # The matter that email's draft is queued on: the same matter is
             # the same request, another is a second request one email cannot
             # start (the overlay says which; the ledger's rule is unchanged).
-            extra.update(_queued_facts(self._db, exc.job_id))
+            extra.update(drafting_waiting.queued_facts(self._db, exc.job_id))
         else:
             code = "allowance_spent"  # the ledger's own re-check
         return refused(f"{exc}; nothing new was queued", code, **extra)
@@ -500,9 +542,19 @@ class DraftingVerbs:
         if not job_id or state not in STATES or not isinstance(fields, dict):
             raise ValueError("drafting_job_record requires job_id, a known state, and a fields object")
         fields = dict(fields)
+        if drafting_progress.is_note(state, fields):
+            # Where a running job is (``drafting_progress``): an audit row only
+            # when the stage or the count moved, so a frozen count reads as a stall.
+            row = self._db.record(job_id, state, fields)
+            if row.get("moved"):
+                note = {"job_id": job_id, "stage": row.get("stage"), "progress": row.get("progress")}
+                self._audit(PROGRESS_AUDIT_TYPE, note, row["matter_id"])
+            return {"ok": True, "job": DraftingLedger.project(row)}
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
+        by = drafting_finish.take_finished_by(state, fields)  # audit-only (drafting_finish.py)
         row = self._db.record(job_id, state, dict(fields))
         if row.get("prev_state") == state:
+            drafting_waiting.run_after(self, row)  # a retried record finishes a release a raise cut short
             return {"ok": True, "job": DraftingLedger.project(row)}
         meta: dict[str, Any] = {
             "job_id": job_id,
@@ -526,7 +578,8 @@ class DraftingVerbs:
             for key in REPORT_LISTS:
                 if isinstance(delivery.get(key), list):
                     meta[f"{key}_count"] = len(delivery[key])
-        self._audit(AUDIT_TYPES[state], page_store_meta.add(meta, store), row["matter_id"])
+        self._audit(AUDIT_TYPES[state], page_store_meta.add({**meta, **by}, store), row["matter_id"])
+        drafting_waiting.run_after(self, row)
         return {"ok": True, "job": DraftingLedger.project(row)}
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -545,6 +598,7 @@ class DraftingVerbs:
             raise ValueError(f"no such job {job_id}")
         if row["state"] != "failed":
             raise ValueError(f"job {job_id} is {row['state']}, not failed; only a failed job resumes")
+        drafting_finish.refuse_partial(job_id, row)  # a finisher version on the matter, unrecorded
         twin = self._db.active_on_matter(row["matter_id"], row["document_class"])
         if twin is not None and twin != job_id:
             raise ValueError(f"job {twin} is already underway on this matter; resuming {job_id} would run it twice")
@@ -565,6 +619,7 @@ class DraftingVerbs:
             encoding="utf-8",
         )
         self._audit(RESUME_AUDIT_TYPE, {"job_id": job_id, "reason": reason[:500], **held}, row["matter_id"])
+        drafting_waiting.resumed(self._db, job_id)  # its waiting changes run again when it delivers
         return {"ok": True, "job_id": job_id, "queued": True}
 
 
@@ -596,6 +651,8 @@ def drafting_dispatch(
     if action in ("drafting_job_status", "drafting_job_record") and library_setup_verbs.owns(verbs, request):
         # A "set up our ..." job: the drafting lane's second kind, its own table.
         return library_setup_verbs.handle(verbs, action, request, peer_uid)
+    if action in drafting_finish.VERBS:  # the finisher's verbs (drafting_finish.py)
+        return drafting_finish.handle(verbs, action, request)
     envelope = request.get("envelope")
     if action == "drafting_job_submit" and isinstance(envelope, dict) and "request_graph_id" in envelope:
         # Root only; the drafting lane's copy of the demand lane's resolution.

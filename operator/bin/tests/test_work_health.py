@@ -4,7 +4,7 @@ Every item class has a falsifier: a fixture where the thing went wrong (the item
 must appear) beside the nearest fixture where it did not (it must not). The two
 properties pinned hardest are the ones the email exists for: a request with no
 reply is reported EVEN WHEN a job row exists (the seat's own NO REPLY card goes
-quiet there, overlay request_cards.py:428), and a seat that could not be read is
+quiet there, overlay request_cards.py, the no_reply rule in decide), and a seat that could not be read is
 an item, so a failed read can never become an all-clear.
 """
 
@@ -289,6 +289,24 @@ def test_a_delivery_after_the_lane_gate_hold_counts_as_a_hand_step():
     assert [i.kind for i in items] == ["job_hand_step"] and "lane proof" in items[0].what
 
 
+def test_a_job_the_finisher_delivered_says_the_operator_finished_it():
+    """The finisher (runners/jobs/jobs/drafting/finisher/) files a held or failed
+    job; its DELIVERED row carries ``finished_by``. MUTATION: drop the field's
+    read in ``read_jobs`` and the line says a person stepped in."""
+    rows = [
+        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3), job_id="D1"),
+        _job("DRAFTING", "RUNNING", NOW - timedelta(hours=3), job_id="D1"),
+        _job("DRAFTING", "FAILED", NOW - timedelta(hours=2), job_id="D1", reason="revise_unchecked: x"),
+        _job("DRAFTING", "RUNNING", NOW - timedelta(hours=1), job_id="D1"),
+        _job("DRAFTING", "DELIVERED", NOW - timedelta(minutes=50), job_id="D1", finished_by="operator"),
+    ]
+    items = wh.job_items(SEAT, rows, CFG, NOW)
+    assert [i.kind for i in items] == ["job_hand_step"]
+    assert "was finished by the Operator" in items[0].what and "person stepped in" not in items[0].what
+    rows[-1] = _job("DRAFTING", "DELIVERED", NOW - timedelta(minutes=50), job_id="D1")
+    assert "only after a person stepped in" in wh.job_items(SEAT, rows, CFG, NOW)[0].what
+
+
 def test_a_resume_whose_job_rows_are_outside_the_window_is_ignored():
     rows = [_job("LITIGATION", "RESUME_REQUESTED", NOW - timedelta(hours=1), job_id="L1")]
     assert wh.job_items(SEAT, rows, CFG, NOW) == []
@@ -407,6 +425,52 @@ def test_a_seat_that_has_never_reported_is_not_live_yet():
     console.status["new-seat"] = {"customer_slug": "new-seat", "last_heartbeat_ts": None}
     items, gaps, _resolved = cli.evaluate_seat("new-seat", CFG, console, NOW, None)
     assert items == [] and "not live yet" in gaps[0]
+
+
+def _seat_tree(root: Path, slug: str, seat_yaml: str) -> None:
+    (root / slug).mkdir(parents=True)
+    (root / slug / "customer.yaml").write_text(f"slug: {slug}\n", encoding="utf-8")
+    (root / slug / "seat.yaml").write_text(seat_yaml, encoding="utf-8")
+
+
+def test_a_paused_seat_is_named_and_never_read(monkeypatch, tmp_path):
+    """A seat stopped on purpose (seat.yaml `paused:`) is a gap line naming why,
+    with no item and NO seam read: a read fails on a stopped Machine, or wakes
+    it (2026-12-02, four stopped seats woken within ten minutes).
+    FALSIFIER: the running seat beside it IS read, and its unreadable ledger is
+    an item; drop the paused check and the paused seat reads and alarms too."""
+    _seat_tree(tmp_path, "stopped-seat", "fly_app: hermes-stopped-seat\npaused: 'Stopped to cut cost.'\n")
+    _seat_tree(tmp_path, "running-seat", "fly_app: hermes-running-seat\n")
+    monkeypatch.setattr(cli, "CUSTOMERS", tmp_path)
+    reads: list[str] = []
+
+    def client(slug):
+        reads.append(slug)
+        return _DeadClient()
+
+    monkeypatch.setattr(cli.seam_pull, "seam_client_from_env", client)
+    console = cli.Console(cli._NoD1())
+    stale = {"last_heartbeat_ts": (NOW - timedelta(days=1)).isoformat()}
+    console.status["stopped-seat"] = {"customer_slug": "stopped-seat", **stale}
+    console.status["running-seat"] = {"customer_slug": "running-seat", **stale}
+
+    items, gaps, _ = cli.evaluate_seat("stopped-seat", CFG, console, NOW, None)
+    assert items == [] and gaps == ["paused: Stopped to cut cost."]
+    assert reads == []
+
+    items, gaps, _ = cli.evaluate_seat("running-seat", CFG, console, NOW, None)
+    assert reads == ["running-seat"] and "unreadable" in _kinds(items) and gaps == []
+
+
+def test_a_paused_seat_gets_no_machine_check(monkeypatch, tmp_path):
+    """--machines would count a stopped seat's machines as zero running and page.
+    FALSIFIER: the running seat goes on to the fly read (here, no fly CLI)."""
+    customers = tmp_path / "operator" / "customers"
+    _seat_tree(customers, "stopped-seat", "paused: Stopped to cut cost.\n")
+    _seat_tree(customers, "running-seat", "fly_app: hermes-running-seat\n")
+    monkeypatch.setattr(cli.keeper_wh.shutil, "which", lambda name: None)
+    assert cli.keeper_wh.read_machines("stopped-seat", tmp_path) == (None, "the seat is paused")
+    assert cli.keeper_wh.read_machines("running-seat", tmp_path) == (None, "no fly CLI on this host")
 
 
 # ---------------------------------------------------------------------------
@@ -860,7 +924,7 @@ def test_a_mailbox_sign_in_failure_pages():
     assert items[0].page.subject == f"[SMD Ops] {SEAT}: the mailbox sign-in check is failing"
 
 
-def test_a_self_serve_seat_gets_the_same_checks_as_any_seat():
+def test_a_self_serve_seat_gets_the_same_checks_as_any_seat(monkeypatch):
     """ADR 0100 W6: one product. smd-office (seat.product hosted-agent, as
     scott was until its 2026-11-13 decommission) is checked like every seat:
     the rows that are findings on an Operator seat are findings there too.
@@ -874,6 +938,8 @@ def test_a_self_serve_seat_gets_the_same_checks_as_any_seat():
         if ".decommissioned." not in p.parent.name and cli.seat_product(yaml.safe_load(p.read_text())) == "hosted-agent"
     ]
     assert "smd-office" in hosted
+    # smd-office is paused (seat.yaml); this test is about the product branch.
+    monkeypatch.setattr(cli.seat_dirs, "paused_slugs", lambda root: {})
     rows = [_inbound(NOW - timedelta(hours=1)), _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=5))]
     for seat in hosted:
         console = _console()

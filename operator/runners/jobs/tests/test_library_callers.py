@@ -81,6 +81,9 @@ ENTRY_POINTS = {
 THROUGH = {
     (f"{JOBS}/drafting/render.py", "render"): "base",
     (f"{JOBS}/drafting/base_lay.py", "lay_out"): "styles",
+    # The stand-alone Index of Exhibits, laid in the file its response was:
+    # ``made_in`` is what ``_render_unit`` got from ``library_pick.ranked``.
+    (f"{JOBS}/drafting/finish.py", "_alone_index"): "made_in",
     (f"{JOBS}/demand/deliver.py", "render_demand"): "reference",
 }
 #: Chain ends that are not a firm's document made from a library file, each with its reason.
@@ -128,6 +131,8 @@ WORD_WRITERS = {
     f"{JOBS}/drafting/frontpage.py": "edits the rendered file in place (front-page spacing)",
     f"{JOBS}/drafting/briefpage.py": "edits the rendered file in place (brief page rules)",
     f"{JOBS}/drafting/revise/inplace.py": "a revision, edited in the filed document itself",
+    f"{JOBS}/drafting/finisher/accept.py": "the finisher's checked edit rows, applied to the filed document itself",
+    f"{JOBS}/drafting/paper/write.py": "a paper revision, edited in the filed document itself (shadow, slice 3)",
     f"{JOBS}/firmbase/adopt.py": "makes a firm base from a firm document (setup, a later piece); files nothing",
     f"{JOBS}/library_setup/make.py": (
         "makes the firm's library file from a document the administrator chose (drops its custom XML); "
@@ -136,6 +141,14 @@ WORD_WRITERS = {
     f"{JOBS}/library_setup/styles_make.py": (
         "makes a firm's styles base from one of its filed documents (`jobs firmbase make`), the body "
         "cleared; it is the file later drafts are made in, never a document made from one"
+    ),
+    f"{JOBS}/library_setup/frame_make.py": (
+        "makes a firm's discovery library file from one of its filed papers (`jobs library-stock`): its "
+        "styles base with its standard wording blanked; it is the file later drafts are made in"
+    ),
+    f"{JOBS}/library_setup/demand_make.py": (
+        "makes a firm's demand library file from its tagged house reference (`jobs library-stock`): "
+        "each prototype keeps its formatting and only its tag; it is the file later demands are made in"
     ),
     f"{JOBS}/firmbase/base.py": "repackages a firm base's document part",
     f"{JOBS}/stages/render.py": "a record product (the chronology), which reads no library file",

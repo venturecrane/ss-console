@@ -17,10 +17,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
-from . import amended, challenge, parties, served_find, set_package, sets
+from . import amended, challenge, parties, provenance, rules_uncoded, served_find, set_package, sets, unit_holds
 from .forms import lane_hook, read_stage
 from .outcome import DraftingFailed
 from .served import PLAN_STOPS, PLANNED_CLASSES, clients_of, frozen, has_plan, outcomes, plan_units, review_map
+from ..attorneys.seat import roster_for
 from .served import stop_note
 from .served_find import other_side
 
@@ -37,6 +38,7 @@ class DiscoveryPlan:
         doorway: Any
         budget: Any
         pricing: Any
+        limits: Any
         _title: str
         log: Callable[[str], None]
 
@@ -60,11 +62,13 @@ class DiscoveryPlan:
             # served.json, when there, is the override (served_find.py).
             self._stage("find", self._find_served)
             self._stage("plan", self.units)
+            rules_uncoded.before_spend(self)  # a set carrying a firm rule no code applies (rules_uncoded.py)
             lane_hook.before_spend(self)  # a served form set's policy, rules and boxes (forms/lane_hook.py)
         except DraftingFailed as exc:
             code = str(exc).split(":", 1)[0]
-            if code in PLAN_STOPS or code in lane_hook.STOPS or code == "challenge_unread":
-                stop_note(self.job.job_dir, self.data, str(exc), served_shape=code not in lane_hook.POLICY_STOPS)
+            if code in PLAN_STOPS or code in lane_hook.STOPS or code in ("challenge_unread", rules_uncoded.REASON):
+                hand = code in lane_hook.POLICY_STOPS or code == rules_uncoded.REASON
+                stop_note(self.job.job_dir, self.data, str(exc), served_shape=not hand)
             raise
 
     def _find_served(self) -> None:
@@ -98,12 +102,14 @@ class DiscoveryPlan:
             other_side=other_side(self.data),
             title=self._title,
             form_by_operator=lane_hook.by_operator(self.firm.data),
+            firm=provenance.our_firm(self.firm.attorneys, roster_for(self)),
         )
         # Each served form set the Operator drafts: its boxes read before the plan
         # (forms/read_stage.py); a firm with no form policy reads and spends nothing.
         read_stage.read_found(
             self.data, self.job.job_dir, self.doorway, model,
             by_operator=lane_hook.by_operator(self.firm.data), log=self.log,
+            price=read_stage.pricer(self.pricing, model, self.budget, self.limits),
         )  # fmt: skip
         if amended.active(self.data):
             # Amended responses: the job is the amended lane's from here (its proof
@@ -147,9 +153,8 @@ class DiscoveryPlan:
         if not has_plan(plan):
             return None
         names = {u.key: self._names(u)["draft"] for u in self.units()}
-        return amended.relabel(
-            outcomes(frozen(self.data, self.job.job_dir, lane_hook.by_operator(self.firm.data)), plan, names), self.data
-        )
+        rows = outcomes(frozen(self.data, self.job.job_dir, lane_hook.by_operator(self.firm.data)), plan, names)
+        return amended.relabel(unit_holds.mark(rows, plan, self.data), self.data)  # a held set is SMD's
 
     def served_review(self) -> dict[str, dict[str, Any]] | None:
         """What the review's response checks count against; None without a served plan."""

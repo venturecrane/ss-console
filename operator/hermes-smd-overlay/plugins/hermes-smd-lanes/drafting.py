@@ -43,6 +43,11 @@ model relayed mechanics, or promised what the job would do. The sentences:
   recorded the addition as work SMD owes, ``drafting_addition``), else
   ``none``; never a word that anything broke.
 
+* an email about documents ALREADY FILED on the matter (2026-11-24,
+  ``drafting_filed.py``): revised, or held for SMD's hand with "Let me look
+  into that. I'll reply in this thread.", and carried to any draft of the same
+  class still running on the matter.
+
 No job id reaches the model from these tools; the id stays in the logs and the
 broker's rows.
 """
@@ -58,6 +63,7 @@ from typing import Any
 from shared import attachment_spool, email_adapter, msgraph_attachments, request_index
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
+from . import drafting_filed
 from .demand import STRING, _matter, _origin, _refuse, _schema
 
 logger = logging.getLogger(__name__)
@@ -140,6 +146,11 @@ _DOCUMENT = {
 }
 #: The broker waits up to 25 s for the runner's daemon; this outlasts that.
 ADD_TIMEOUT_SECONDS = 40.0
+#: To the model, never the firm: an email asking for new documents is its own request.
+NEW_ASK_INSTRUCTION = (
+    "This email asks for a new document, not a change to the draft in progress: submit it as its own "
+    "request with drafting_job_submit."
+)
 _NOT_ADDED = (
     "Received. What you wrote was not added to the draft in progress. Please reply again in this thread "
     "and we will look at it."
@@ -252,6 +263,9 @@ def refusal_say(code: str, klass: str, number: str, *, smd_told: bool = False) -
     """A refused submit's say: a firm cause's own sentence; on SMD's side (every
     other code, an unknown one included) the normal acknowledgment when the
     broker recorded the request as owed, else ``none``."""
+    hand = drafting_filed.hand_say(code, smd_told, SAY_NONE)
+    if hand is not None:
+        return hand  # SMD revises the filed documents: the Operator owns the follow-up
     template = FIRM_SAY.get(code)
     if template is None:
         return acknowledgment(klass, number) if smd_told else SAY_NONE
@@ -287,12 +301,9 @@ def _say(result: str, resp: dict[str, Any]) -> str:
             f"Received. We added what you wrote to the instructions for the {doc}, and it will be drafted "
             "with them. We'll reply in this thread when it's filed."
         )
-    if result == "compose_started":
-        return (
-            f"Received. The {doc} was already being written when your email arrived, so what you wrote is not "
-            "in this draft. We'll say so again when we reply with the filed document, and you can ask for the "
-            "change then."
-        )
+    queued = drafting_filed.queued_say({**resp, "result": result}, acknowledgment, SAY_NONE)
+    if queued is not None:
+        return queued  # a closed-door addition: queued as a revision, or SMD's
     if result == "job_ended" and state == "held":
         return (
             f"Received. What you wrote was not added to the {doc}, because that draft is on hold, as our earlier "
@@ -321,10 +332,20 @@ def _say(result: str, resp: dict[str, Any]) -> str:
 def _added_result(result: str, resp: dict[str, Any]) -> str:
     out: dict[str, Any] = {"result": result, "applied": result == "applied"}
     if result == "job_ended" and resp.get("state") == "delivered":
-        # The filed draft: the broker's revise route decides this one, on submit.
-        out["next"] = "drafting_job_submit"
+        # The filed draft: the broker's revise route decides this one, on the
+        # submit code makes next (``drafting_filed.submit_delivered``) for an
+        # email naming a response or series; the model decides anything else.
+        if resp.get("email_kind") != drafting_filed.THANKS:
+            out["next"] = drafting_filed.NEXT_SUBMIT
+            return json.dumps(out, ensure_ascii=False)
+        out["say"] = SAY_NONE  # only a thank-you: nothing is submitted and no reply
+    elif result == "new_ask":
+        # Words asking for new documents reached a draft past its read: their
+        # own request, submitted as one, never a change to that draft.
+        out.update(next=drafting_filed.NEXT_SUBMIT, instruction=NEW_ASK_INSTRUCTION)
         return json.dumps(out, ensure_ascii=False)
-    out["say"] = _say(result, resp)
+    else:
+        out["say"] = _say(result, resp)
     if out["say"] == SAY_NONE:
         # Nothing is said about this addition; the relay refuses a reply that
         # mentions the document anyway, and the rest of the email is answered.
@@ -338,10 +359,14 @@ def _added_result(result: str, resp: dict[str, Any]) -> str:
     return json.dumps(out, ensure_ascii=False)
 
 
-def _add_to_request(origin: Any, job_id: str) -> str:
+def _add_to_request(
+    origin: Any, job_id: str, *, about_filed: bool = False, then: Any = None
+) -> str:
     """The verified email's own words, by code, to the job they are about. The
     words and the thread come from the seat's request index row for this email;
-    the model names at most which job, and the broker checks that."""
+    the model names at most which job, and the broker checks that.
+    ``about_filed``: the email is about documents already filed on the matter
+    (``drafting_filed``). ``then(added, resp)``: what the answer becomes after."""
     try:
         row = request_index.read_request(origin.message_id or "", origin.internet_message_id)
         thread = request_index.read_thread_message_ids(str((row or {}).get("thread_ref") or ""))
@@ -364,11 +389,15 @@ def _add_to_request(origin: Any, job_id: str) -> str:
             requested_by=origin.sender_address,
             thread_refs=thread,
             words=words,
+            **({"about_filed": True} if about_filed else {}),
         )
     except JobsBrokerError:
         logger.exception("drafting_job_add_to_request: the broker did not answer")
         return _added_result("not_confirmed", {})
-    return _added_result(str(resp.get("result") or "not_confirmed"), resp)
+    added = _added_result(str(resp.get("result") or "not_confirmed"), resp)
+    if then is None:
+        return added
+    return json.dumps(then(json.loads(added), resp), ensure_ascii=False)
 
 
 def drafting_job_add_to_request(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
@@ -376,7 +405,29 @@ def drafting_job_add_to_request(args: dict[str, Any], session_id: str = "", **_:
     if origin is None or not origin.sender_address or not origin.internet_message_id:
         return _added_result("no_email_this_turn", {})
     job_id = str(args.get("job_id") or "").strip()
-    return _add_to_request(origin, job_id) if job_id else _added_result("no_such_job", {})
+    if not job_id:
+        return _added_result("no_such_job", {})
+
+    def filed_too(added: dict[str, Any], resp: dict[str, Any]) -> dict[str, Any]:
+        # The thread also holds this class's filed documents: submit the email
+        # too, so they are revised or held for SMD (``drafting_filed``). A draft
+        # already delivered: the email is about it, submitted by code.
+        added = drafting_filed.also_submit(added, resp, lambda a: _submit(origin, a, carry=False))
+        return drafting_filed.submit_delivered(added, resp, _job_of, lambda a: _submit(origin, a))
+
+    return _add_to_request(origin, job_id, then=filed_too)
+
+
+def _job_of(job_id: str) -> dict[str, Any] | None:
+    """The broker's status row for a job, or None when it cannot be read."""
+    if not job_id:
+        return None
+    try:
+        job = JobsBrokerClient().drafting_status(job_id).get("job")
+    except JobsBrokerError:
+        logger.exception("drafting_job_add_to_request: the delivered draft could not be read")
+        return None
+    return job if isinstance(job, dict) else None
 
 
 def _duplicate(resp: dict[str, Any], klass: str, number: str) -> str:
@@ -408,6 +459,13 @@ def drafting_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) ->
             "a draft is submitted only from the turn of the email that asked for it; "
             "this turn was not opened by one, so nothing was queued"
         )
+    return _submit(origin, args)
+
+
+def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
+    """The submit from a verified origin. ``carry``: an email about filed
+    documents is also carried to a draft of the class still running (False when
+    the caller already carried it there)."""
     # The model's own arguments first: a call it can correct is told how, and
     # says nothing to the firm.
     klass = str(args.get("document_class") or "").strip()
@@ -446,8 +504,10 @@ def drafting_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) ->
     except JobsBrokerError:
         logger.exception("drafting_job_submit: the broker did not answer")
         return _refused_say("broker_unanswered", klass, number)
+    if carry and resp.get("underway_job_id"):
+        drafting_filed.reach_underway(resp, lambda j, **kw: _add_to_request(origin, j, **kw))
     if not resp.get("accepted"):
-        if resp.get("underway") and resp.get("job_id"):
+        if resp.get("underway") and resp.get("job_id") and carry:
             # This email collided with a draft still running: it is about that
             # draft, and the reply must say whether its words got there. The
             # job's id stays here; the model is never handed it.

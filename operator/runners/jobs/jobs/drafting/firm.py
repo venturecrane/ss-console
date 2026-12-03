@@ -66,8 +66,13 @@ The schema (the engagements author writes to exactly this)::
     phrase_book: {path, stages: [revise | first_draft, ...]}   OPTIONAL, the firm's
                  standard wording and the modes the rules stage runs in
                  (rulebook/book.py); absent, no rules stage runs
+    rules_without_code: [{rule_id, set_types: [<set type>, ...]}]   OPTIONAL, the
+                 recorded rules no code applies yet; a response job drafting a
+                 set one rides on stops before spend (rules_uncoded.py)
     discovery_counts: {<variant>: {min?, max?}}   OPTIONAL, a propounded set's
                  request count targets (counts.py); absent, counts as before
+    paper_profiles: {<set type>: {path}}   OPTIONAL, the style profile a filed
+                 set's revision is written to (paper_profiles.py)
 
 ``delivery`` is the one optional section: the matter numbers a job may file to
 when they are not the matter it read (the firm's Operator library matter, for
@@ -86,7 +91,7 @@ from .. import seat_layout
 from ..firm_config import FirmConfigError, FirmFile
 
 from . import attorneys as attorneys_mod, citations, counts, evidence_config, firm_format, opening_demand, page_limits
-from . import response_scope, sets as sets_mod
+from . import paper_profiles, response_scope, rules_uncoded, sets as sets_mod
 from .firm_format import FORMAT_KEY_HOME as FORMAT_KEY_HOME, LAYOUT_KEYS as LAYOUT_KEYS
 from .firm_format import PLEADING_KEYS as PLEADING_KEYS, _pleading
 from .forms import policy as form_policy
@@ -219,7 +224,9 @@ _OWN_SECTIONS: dict[str, Callable[[Any], list[str]] | None] = {
     evidence_config.KEY: lambda body: evidence_config.validate(body, CLASSES),
     verify_config.KEY: lambda body: verify_config.validate(body, CLASSES, None),
     form_policy.KEY: None,
+    paper_profiles.KEY: paper_profiles.validate,
     response_scope.KEY: None,
+    rules_uncoded.KEY: rules_uncoded.validate,
 }
 
 
@@ -290,7 +297,7 @@ def referenced_paths(data: dict[str, Any]) -> list[tuple[str, str]]:
         refs += [(f"classes.{cls}.exemplars[{i}]", v) for i, v in enumerate(entry["exemplars"])]
     bases = data["format"].get("firm_bases") or {}
     refs += [(f"format.firm_bases.{c}", b["path"]) for c, b in bases.items()]
-    refs += phrase_book.referenced_paths(data)
+    refs += phrase_book.referenced_paths(data) + paper_profiles.referenced_paths(data)
     return refs + evidence_config.referenced_paths(data) + form_policy.referenced_paths(data)
 
 

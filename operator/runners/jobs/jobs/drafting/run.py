@@ -83,6 +83,7 @@ from . import (
 from .evidence_lane import CHARGES_LINE, EvidenceLane
 from .forms import lane_hook as form_hook
 from .placing import Placing
+from .run_ask import DoorwayAsk
 from .run_free import RESPONSE as RESPONSE, FreeStages
 from .served_plan import DiscoveryPlan
 from . import plan_early
@@ -146,7 +147,18 @@ def rules_for_job(run: Any) -> dict[str, Any]:
     return {} if run.job.revise else firm_rules.start(run)
 
 
-class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages):
+#: What a cap hold calls the cost cap SMD set for this one job (the envelope's
+#: ``cap_cents``). The firm's guard keeps its own words.
+JOB_CAP_LABEL = "the cost cap SMD set for this job"
+#: The refusal of a job whose SMD cap is above the firm's ``per_job_cap_usd``:
+#: a per-job cap only lowers the firm's, so the job runs nothing and SMD resubmits.
+CAP_OVER_FIRM = (
+    "per_job_cap_usd: the cost cap SMD set for this job is above the firm's per-job cost cap; "
+    "the package was not started"
+)
+
+
+class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
     def __init__(
         self,
         job_dir: Path,
@@ -171,10 +183,15 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages):
         self.data.mkdir(parents=True, exist_ok=True)
         self.log = log
         b = self.firm.data["budget"]
+        firm_cap = float(b["per_job_cap_usd"])
+        #: Set when SMD's per-job cap is above the firm's: ``run`` refuses before anything is paid.
+        self.cap_over_firm = self.job.cap_cents is not None and self.job.cap_cents / 100 > firm_cap
+        smd_cap = self.job.cap_cents is not None and not self.cap_over_firm
         session = paid.open_session(
             self.data,
             paid.Caps(
-                cap_usd=float(b["per_job_cap_usd"]),
+                cap_usd=self.job.cap_cents / 100 if smd_cap else firm_cap,
+                cap_label=JOB_CAP_LABEL if smd_cap else "the job's cost cap",
                 monthly_budget_usd=float(b["monthly_budget_usd"]),
                 usd_per_scanned_page=float(b["usd_per_scanned_page"]),
                 month_cents_used=self.job.month_cents_used,
@@ -230,8 +247,15 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages):
 
     def _close_request(self) -> None:
         """From here the request is read, so it stops taking additions; what was
-        added before this is in the job file (``request_additions.py``)."""
-        request_additions.close_door(self.job.job_dir)
+        added before this is in the job file (``request_additions.py``).
+
+        A door this process cannot open (2026-11-24: a root-made lock, mode 0640)
+        is a named, resumable failure: every paid stage is kept, and the next
+        attempt opens it because the daemon hands the job dir to the child first."""
+        try:
+            request_additions.close_door(self.job.job_dir)
+        except request_additions.DoorUnopenable as exc:
+            raise DraftingFailed(f"request_door_unopenable: {exc.strerror}; resume keeps the paid stages") from None
         self.job = job_mod.load(self.job.job_dir)
 
     def _is_done(self, stage: str) -> bool:
@@ -262,6 +286,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages):
             return
         stop_request.check(name)  # the Machine-stop checkpoint: every earlier stage is on disk
         t0 = time.time()
+        # The stage now running, for the daemon's progress note (drafting/progress.py).
+        self._put("current", {"stage": name, "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t0))})
         self.log(f"[{name}] start")
         fn()
         self._done(name, seconds=round(time.time() - t0, 1))
@@ -430,7 +456,13 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages):
         self._stage(
             "pull",
             lambda: pull.run(
-                self.seat, self.job.matter_id, self.dview, set(f.get("client_emails") or []), self.data, self.log
+                self.seat,
+                self.job.matter_id,
+                self.dview,
+                set(f.get("client_emails") or []),
+                self.data,
+                self.log,
+                progress=True,  # the pull's n of N, for the progress note (drafting/progress.py)
             ),
         )
         self._stage("preflight", self._preflight)
@@ -505,23 +537,25 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages):
 
     def run(self) -> Verdict:
         try:
+            if self.cap_over_firm:
+                raise limits_mod.LimitHold(limits_mod.CAP_SETTING, CAP_OVER_FIRM)
             v = self._walk()
         except limits_mod.LimitHold as hold:
             v = Verdict("failed", stage=hold.setting, reason=f"limit: {hold.reason}")
         except request_size.RequestTooLarge as exc:  # our machinery's: failed, resumable, SMD told, the firm not
-            v = Verdict("failed", stage=self._current(), reason=str(exc))
+            v = Verdict("failed", stage=self._at(), reason=str(exc))
         except DraftingHold as h:
-            v = Verdict("held", stage=self._current(), reason=str(h))
+            v = Verdict("held", stage=self._at(), reason=str(h))
         except DraftingFailed as exc:
-            v = Verdict("failed", stage=self._current(), reason=str(exc))
+            v = Verdict("failed", stage=self._at(), reason=str(exc))
         except compose.DraftingError as exc:
-            v = Verdict("failed", stage=self._current(), reason=f"stage_unfinished: {self._current()}: {exc}")
+            v = Verdict("failed", stage=self._at(), reason=f"stage_unfinished: {self._at()}: {exc}")
         except Exception as exc:  # noqa: BLE001 - the verdict carries a sentence; the trace goes to the log
             self.log(traceback.format_exc())
             v = Verdict(
                 "failed",
-                stage=self._current(),
-                reason=f"unexpected: {type(exc).__name__} at {self._current()}: {str(exc)[:300]}",
+                stage=self._at(),
+                reason=f"unexpected: {type(exc).__name__} at {self._at()}: {str(exc)[:300]}",
             )
         if v.reason and not REASON.match(v.reason):  # a missed code is still never client text first
             v.reason = f"unexpected: {v.reason}"
@@ -544,6 +578,14 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages):
             e = self._json("preflight.json")
             v.documents, v.pages = int(e["documents"]), int(e["estimate"]["pages"])
         return v
+
+    def _at(self) -> str:
+        """``_current`` for a verdict: a stage reader that itself raises names no
+        stage, so the job still ends failed with its reason, never uncaught."""
+        try:
+            return self._current()
+        except Exception:  # noqa: BLE001 - the reason already carries the error
+            return "unknown"
 
     def _current(self) -> str:
         mid = ("evidence-extract", "evidence-verify", "evidence-images", "index") if self.evidence.ledger else ()

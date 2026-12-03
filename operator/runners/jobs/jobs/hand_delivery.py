@@ -18,6 +18,9 @@ every lane and lives here:
 
 Nothing here verifies against the matter itself: the filing step already read
 each file back by id, and the person running the tool supplies what it read.
+Telling the attorney is a separate act, never the default: a recorder arms its
+DELIVER wake only with ``--notify``, after ``hand_notify.py`` has read every
+file on the matter (2026-11-24).
 
 No dollar figure is written anywhere a person reads.
 """
@@ -71,6 +74,7 @@ def check_job(
     requester_keys: tuple[str, str],
     reply_kind: str,
     finishable: Callable[[dict[str, Any]], bool] | None = None,
+    owner: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """(ledger row, daemon state, envelope) of a job this tool may record. Raises Refused.
 
@@ -84,6 +88,14 @@ def check_job(
     row = d.broker.status(job_id)
     if row is None:
         raise Refused(f"there is no {noun} job {job_id}")
+    fl = in_flight(d, job_id)
+    if fl is not None and fl.get("owner") != owner:
+        # The finisher holds the ledger at `running` while it files, with the daemon's
+        # state still ended: read below, that looks like this tool's own half-finished
+        # write. It is not; recording now would file beside it.
+        raise Refused(
+            f"job {job_id} has a finisher filing in flight; run drafting_job_finish_resume. Nothing was written."
+        )
     st = d._daemon_state(job_id)
     # `running` is accepted only as this tool's own half-finished write (the
     # ledger moved, the delivered record did not land): the daemon's state for
@@ -117,6 +129,16 @@ def check_job(
     if any(str(r.get("key") or "").endswith(":delivered") for r in replies.get("replies") or []):
         raise Refused(f"job {job_id} already has its delivered reply; a second would be a second send")
     return row, st, env
+
+
+def in_flight(d: Any, job_id: str) -> dict[str, Any] | None:
+    """The job's filing in flight, read through the lane's hook (a lane with no
+    finisher has none): the one reader, ``drafting/finisher/flight.read``."""
+    guard = getattr(d, "flight_guard", None)
+    if guard is None:
+        return None
+    with guard(job_id) as fl:
+        return fl
 
 
 def proof_request(d: Any, job_id: str, files: list[dict[str, Any]], *, review: str, attempt: int) -> dict[str, Any]:
@@ -213,6 +235,9 @@ def run_cli(
     if use_digest:
         out["digest"] = digest(p)
     print(json.dumps(out, indent=1, default=str))
+    if p.get("email"):
+        # One plain line, outside the JSON: whether the attorney gets an email.
+        print(f"EMAIL: {p['email']}")
     if dry_run:
         if use_digest:
             print(f"Nothing was written. To record it, rerun without --dry-run and with --confirm {out['digest']}.")
@@ -234,4 +259,4 @@ def run_cli(
     return 0
 
 
-__all__ = ["Refused", "apply", "check_job", "checked_file", "client", "digest", "proof_request", "run_cli"]
+__all__ = ["Refused", "apply", "check_job", "checked_file", "client", "digest", "in_flight", "proof_request", "run_cli"]

@@ -325,6 +325,8 @@ def numbered_as_served(doc: Document, served_numbers: list[int] | None) -> list[
             if got == want
             else [f"the responses number {', '.join(got)[:120]}; the served set {', '.join(want)[:120]}"]
         )
+    # Unserved, a set numbered by whole numbers numbers 1 to N: only a served
+    # record can say a set continues an earlier one's numbering (26 to 50).
     if all(n.isdigit() for n in got) and got != [str(n) for n in range(1, len(got) + 1)]:
         return [f"the responses number {', '.join(got)[:160]}, not 1 to {len(got)} in order"]
     return []

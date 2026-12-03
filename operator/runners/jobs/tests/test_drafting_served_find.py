@@ -152,6 +152,18 @@ def stop_of(fn) -> str:
     return exc.value.code
 
 
+def held_one(jd: Path, source: str, reason: str) -> dict:
+    """A paper held for SMD, never drafted and never dropped (``served_holds``, 2026-11-30): its set
+    is SMD's with ``reason`` in its plain hold, its report row says held, and another set still drafts."""
+    sets_ = json.loads((jd / served.FILE).read_text())["sets"]
+    held = [x for x in sets_ if x.get("source") == source]
+    assert held and all(x["drafted_by"] == "smd" and reason.lower() in x.get("held", "").lower() for x in held)
+    assert any(x["drafted_by"] == "operator" for x in sets_)  # the rest still drafts
+    rows = [r for r in json.loads((jd / served_find.REPORT).read_text())["candidates"] if r.get("id") == source]
+    assert any(r.get("verdict") == "held" and reason.lower() in r.get("held", "").lower() for r in rows)
+    return held[0]
+
+
 # ---- found and typed -------------------------------------------------------------------------
 
 
@@ -206,6 +218,17 @@ def test_labelled_requests_with_blank_response_lines_slice_and_number(tmp_path):
     )
     p = served.read(jd, [CLIENT])[0]
     assert served.numbering(p.request_text) == list(range(1, 12)) and "RESPONSE TO" not in p.request_text
+
+
+def test_a_set_whose_party_lines_read_party_parties_is_found(tmp_path):
+    # Both request-for-production sets of one real job print "PROPOUNDING PARTY/PARTIES:" and
+    # "RESPONDING PARTY/PARTIES:" (2026-11-30); the page read as no served set at all.
+    top = head("REQUESTS FOR PRODUCTION", "PROPOUNDING").replace(" PARTY:", " PARTY/PARTIES:")
+    assert "PROPOUNDING PARTY/PARTIES:" in top and "RESPONDING PARTY/PARTIES:" in top
+    data, jd = matter(tmp_path, [{"id": "p1", "name": "p.pdf", "pages": [top, labelled(4), END]}])
+    run(data, jd, Fake({"REQUEST FOR PRODUCTION NO. 1": values("requests_for_production", 4)}))
+    got = served.read(jd, [CLIENT])
+    assert [(s.set_type, s.request_count) for s in got] == [("requests_for_production", 4)]
 
 
 # ---- answered, prior drafts, the request ------------------------------------------------------
@@ -267,28 +290,32 @@ def test_a_draft_an_operator_job_delivered_for_the_same_set_is_named_and_the_res
     assert [u["label"] for u in served.plan_units(sets)] == ["Responses to Requests for Production, Set One"]
 
 
-def test_a_draft_delivered_for_another_partys_set_stops_for_smd(tmp_path):
-    """Review 11-23: two defendants each serve SROG Set One; A's draft is never B's."""
+HAND = "A draft of these responses the Operator did not prepare"
+
+
+def test_a_draft_delivered_for_another_partys_set_holds_that_set_for_smd(tmp_path):
+    """Review 11-23: two defendants each serve SROG Set One; A's draft is never B's: the set is held."""
     data, jd = matter(tmp_path, three_docs())
     _list(data, OPERATOR_SI)
     _delivered(jd, "special_interrogatories", OPERATOR_SI, party="Defendant OTHER EXAMPLE LLC")
-    assert stop_of(lambda: run(data, jd, Fake(THREE))) == "served_prior_draft"
-    assert not (jd / served.FILE).exists()
+    run(data, jd, Fake(THREE))
+    assert not held_one(jd, "s1", HAND).get("prior_draft")
 
 
-def test_a_draft_no_operator_job_delivered_stops_for_smd(tmp_path):
+def test_a_draft_no_operator_job_delivered_holds_that_set_for_smd(tmp_path):
     data, jd = matter(tmp_path, three_docs())
     _list(data, OPERATOR_SI)
-    assert stop_of(lambda: run(data, jd, Fake(THREE))) == "served_prior_draft"
+    run(data, jd, Fake(THREE))
+    assert OPERATOR_SI in held_one(jd, "s1", HAND)["held"]
 
 
-def test_a_second_draft_beside_the_delivered_one_stops_for_smd_naming_both(tmp_path):
+def test_a_second_draft_beside_the_delivered_one_holds_that_set_for_smd_naming_both(tmp_path):
     data, jd = matter(tmp_path, three_docs())
     hand = "DRAFT - Pltf Responses to Special Interrogatories, Set One.docx"
     _list(data, OPERATOR_SI, hand)
     _delivered(jd, "special_interrogatories", OPERATOR_SI)
-    assert stop_of(lambda: run(data, jd, Fake(THREE))) == "served_prior_draft"
-    reason = json.loads((jd / served_find.REPORT).read_text())["reason"]
+    run(data, jd, Fake(THREE))
+    reason = held_one(jd, "s1", HAND)["held"]
     assert OPERATOR_SI in reason and hand in reason
 
 
@@ -601,9 +628,8 @@ def test_a_draft_awaiting_attorney_review_never_answers_and_makes_the_job_a_revi
     stamped = "Dated: October 30, 2026\nBy: /s/ Alpha Example\n"  # a dated block does not make a draft served
     docs = [*three_docs(), _word_response("w1", name, "SPECIAL INTERROGATORIES", served_mark=stamped)]
     data, jd = matter(tmp_path, docs)
-    assert stop_of(lambda: run(data, jd, Fake(THREE))) == "served_prior_draft"
-    report = json.loads((jd / served_find.REPORT).read_text())
-    assert name in report["reason"] and not (jd / served.FILE).exists()
+    run(data, jd, Fake(THREE))
+    assert name in held_one(jd, "s1", HAND)["held"]  # held for SMD's revision, never answered
 
 
 # ---- the third $0 replay's shapes (2026-11-20; invented values) ------------------------------
@@ -619,7 +645,8 @@ def test_a_draft_awaiting_attorney_review_never_answers_and_makes_the_job_a_revi
 def test_a_draft_named_without_the_comma_before_set_is_still_a_revision(tmp_path, name):
     docs = [*three_docs(), _word_response("w1", name, "SPECIAL INTERROGATORIES")]
     data, jd = matter(tmp_path, docs)
-    assert stop_of(lambda: run(data, jd, Fake(THREE))) == "served_prior_draft"
+    run(data, jd, Fake(THREE))
+    assert name in held_one(jd, "s1", HAND)["held"]
 
 
 def test_a_draft_of_a_demand_for_production_reads_its_kind_through_the_title_vocabulary(tmp_path):
@@ -632,7 +659,8 @@ def test_a_draft_of_a_demand_for_production_reads_its_kind_through_the_title_voc
     )
     name = "DRAFT - Responses to Demand for Production and Inspection, Set One.docx"
     data, jd = matter(tmp_path, [*three_docs(), _word_response("w1", name, "DEMAND FOR PRODUCTION")])
-    assert stop_of(lambda: run(data, jd, Fake(THREE))) == "served_prior_draft"
+    run(data, jd, Fake(THREE))
+    assert name in held_one(jd, "p1", HAND)["held"]
 
 
 def _served_response_docs() -> list[dict]:

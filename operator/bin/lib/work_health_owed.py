@@ -51,6 +51,10 @@ KIND = "job_hand_step"
 _ENDED_JOB = re.compile(r"\bjob (\S+) had ended\b")
 
 _WHAT = {
+    "drafting_waiting": (
+        "A change email kept waiting for a draft will not run on its own ({detail}, kept at {at}); the "
+        "requester was told we'll make those changes. Change email {ref}."
+    ),
     "drafting_refused": (
         "A drafting request was refused on our side at {at} ({detail}); the attorney was given the normal "
         "acknowledgment, so the draft is owed. Request email {ref}."
@@ -74,12 +78,22 @@ _WHAT = {
     "rule_install_failed": (
         "A rule a firm person was told is recorded did not install at {at} ({detail}). Request email {ref}."
     ),
+    "reply_not_fulfilled": (
+        "A firm person's request was answered at {at} without what they asked ({detail}): the reply told them "
+        "the Operator could not do it, or that it would look into it and reply in the thread, so the answer is "
+        "owed. Request email {ref}."
+    ),
     "rule_needs_person": (
         "A rule a firm person stated was read back twice with no plain yes at {at} ({detail}); they were told it "
         "will be confirmed in the thread once in place. Request email {ref}."
     ),
 }
 _TODO = {
+    "drafting_waiting": (
+        "Make the change by hand on the draft that job filed (runbook drafting-deliver-by-smd), or resume the job "
+        "if it failed; the line clears when the change runs or is owed. Close it in work-health-closed.yaml "
+        "(job: {owed}) if it is answered another way."
+    ),
     "rule_needs_person": (
         "Read the thread, confirm the rule with them by note in that thread, record it with the administrator "
         "path, then close it in work-health-closed.yaml (job: {owed})."
@@ -94,13 +108,19 @@ _TODO = {
     ),
     "drafting_addition": (
         "Make the change by hand: draft job {job} with what that email asks, file the new version in the matter, "
-        "then record it with jobs.drafting.deliver_by_smd {job} (runbook drafting-deliver-by-smd); recording that "
-        "delivery closes this. Close it in work-health-closed.yaml (job: {owed}) if it is answered another way."
+        "then record it with jobs.drafting.deliver_by_smd {job} (runbook drafting-deliver-by-smd; it emails the "
+        "attorney only with --notify, once the files are on the matter); recording that delivery closes this. "
+        "Close it in work-health-closed.yaml (job: {owed}) if it is answered another way."
     ),
     "drafting_refused": (
         "Fix the cause, or draft and file it by hand: open it as a job (workspace_broker.smd_owed open-job {owed}, "
-        "runbook drafting-deliver-by-smd), then record it with jobs.drafting.deliver_by_smd {owed}. Close it in "
+        "runbook drafting-deliver-by-smd), then record it with jobs.drafting.deliver_by_smd {owed} (it emails the "
+        "attorney only with --notify, once the files are on the matter). Close it in "
         "work-health-closed.yaml (job: {owed}) if it is answered another way."
+    ),
+    "reply_not_fulfilled": (
+        "Do what they asked and answer in that thread through the SMD note lane, then close it in "
+        "work-health-closed.yaml (job: {owed})."
     ),
     "help_question": (
         "Answer in that thread through the SMD note lane (it sends from the Operator's mailbox), then close it in "
@@ -128,6 +148,13 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, list[dic
     owed = [r for r in page.get("entries") or [] if isinstance(r, dict)]
     jobs = [r for r in page.get("owed_jobs") or [] if isinstance(r, dict)]
     return {"owed": owed, "owed_jobs": jobs}
+
+
+def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
+    """The request emails of the seat's open owed items: a could-not reply to
+    one is listed as that owed item, not a second time as a could-not line."""
+    rows = (open_owed or {}).get("owed") or []
+    return frozenset(str(r.get("request_ref")) for r in rows if isinstance(r, dict) and r.get("request_ref"))
 
 
 def owed_jobs_kwargs(open_owed: Optional[dict], fn: Optional[Callable[..., Any]] = None) -> dict[str, Any]:
@@ -190,4 +217,4 @@ def smd_owed_items(
     ]
 
 
-__all__ = ["CODE", "owed_jobs_kwargs", "read_open_owed", "smd_owed_items"]
+__all__ = ["CODE", "owed_jobs_kwargs", "owed_refs", "read_open_owed", "smd_owed_items"]

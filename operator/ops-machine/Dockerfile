@@ -50,7 +50,34 @@ RUN chmod 0755 /usr/local/bin/ops-entrypoint
 # (a file in ~/bin still wins, for smd-ops's hand-installed ones).
 COPY bin/ /opt/ops/bin/
 COPY crontab-workspace /opt/ops/crontab-workspace
+# A client workspace's Claude auto-mode rules; the entrypoint fills and installs
+# them every boot (bin/ops-workspace-automode).
+COPY workspace-automode.json /opt/ops/workspace-automode.json
 RUN chmod 0755 /opt/ops/bin/*
+
+# The finisher (docs/runbooks/operator/finisher.md): a headless Claude session
+# that proposes edits to a stopped drafting job, run as its own unix user with
+# no way into /home/ops (0700, the entrypoint), no fly or gh (both 0750
+# root:ops below, so ops and root still run them), and sudo for exactly two
+# subcommands of a root-owned wrapper. Its job dir is a bind mount of
+# /home/ops/finisher-jobs (the entrypoint), so client text stays on the
+# encrypted volume. The flyctl tarball unpacks owned by uid 1001, the
+# finisher's uid, so the binaries are chowned to root explicitly and the build
+# fails if anything else outside the finisher's home carries that uid
+# (2026-12-01: the self-test caught the finisher able to run fly).
+RUN useradd --uid 1001 --create-home --shell /bin/bash finisher \
+ && install -d -o finisher -g finisher -m 0700 /home/finisher/jobs \
+ && install -d -o root -g root -m 0755 /var/lib/smd-finisher \
+ && install -d -o root -g root -m 0700 /etc/smd-finisher \
+ && chown root:ops /usr/local/bin/flyctl /usr/bin/gh \
+ && chmod 0750 /usr/local/bin/flyctl /usr/bin/gh \
+ && if find / -xdev -uid 1001 -not -path '/home/finisher*' | grep -q .; then \
+      echo 'a file outside /home/finisher is owned by uid 1001 (finisher); a tarball kept its uid' >&2; exit 1; fi
+COPY finisher/BRIEF.md finisher/settings.json /opt/ops/finisher/
+COPY finisher/sudoers /etc/sudoers.d/smd-finisher
+RUN chmod 0644 /opt/ops/finisher/* \
+ && chmod 0440 /etc/sudoers.d/smd-finisher \
+ && visudo -cf /etc/sudoers.d/smd-finisher
 
 # Root only for the entrypoint itself: it chowns the freshly mounted volume and
 # starts cron, which runs the ops user's jobs AS ops. Every interactive session

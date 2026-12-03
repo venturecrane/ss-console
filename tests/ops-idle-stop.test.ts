@@ -40,6 +40,22 @@ const IDLE_PS = [
   '14 1 cron cron -f',
 ]
 
+// The A&P workspace's real idle process table, 2026-12-02 07:55Z, one of each
+// kind (`ps -u ops -o comm=,args=`: 82 claude, 41 ops-start, 41 node-MainThread,
+// 1 flyctl). The list above was invented, and the idle rules passed against it
+// while these three kept the real Machine up from 2026-10-22 to 2026-12-01.
+const REAL_IDLE_PS = [
+  '20 1 tmux: tmux: server',
+  '21 20 bash -bash',
+  '22 21 ops-start /bin/bash /opt/ops/bin/ops-start /home/ops/inbox/pending-20261201T175402-a1.md',
+  '23 22 claude /opt/ops/bin/claude --name ops-ashton-price-a1 --remote-control ops-ashton-price-a1',
+  '24 23 claude claude',
+  '25 24 node-MainThread node /home/ops/.npm-global/bin/crane-mcp',
+  '26 1 flyctl /usr/local/bin/flyctl agent run /home/ops/.fly/agent-logs/4132361791.log',
+  '27 1 sleep sleep 60',
+  '28 1 cat cat',
+]
+
 interface Setup {
   clients?: string[] // "<tty> <client_activity epoch>"
   windows?: string[] // "<session:index> <window_activity epoch>"
@@ -140,6 +156,33 @@ describe('ops-idle-stop', () => {
       lastBusyAgoSec: 70 * MIN,
     })
     expect(r.out).toContain('busy: window main:7 output 2m ago')
+    expect(r.stopRequested).toBe(false)
+  })
+
+  it("the real workspace's idle processes are idle: a finished task's wrapper, its MCP server, Fly's agent", () => {
+    const r = run({
+      windows: [`main:1 ${now() - 300 * MIN}`],
+      ps: REAL_IDLE_PS,
+      lastBusyAgoSec: 70 * MIN,
+    })
+    expect(r.out).toContain('requesting stop')
+    expect(r.stopRequested).toBe(true)
+  })
+
+  it.each([
+    [
+      'a fly command that is working',
+      '30 21 flyctl /usr/local/bin/flyctl ssh console -a hermes-x',
+      '30 flyctl',
+    ],
+    [
+      'a node program that is not Claude',
+      '31 21 node-MainThread node /home/ops/work/convert.js',
+      '31 node-MainThread',
+    ],
+  ])('%s is still busy', (_what, line, said) => {
+    const r = run({ ps: [...REAL_IDLE_PS, line], lastBusyAgoSec: 70 * MIN })
+    expect(r.out).toContain(`busy: job running: ${said}`)
     expect(r.stopRequested).toBe(false)
   })
 

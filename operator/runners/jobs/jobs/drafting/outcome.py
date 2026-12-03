@@ -62,6 +62,13 @@ REASON_CODES = (
     "revise_layout_lost",
     # Revise mode (revise/run.py): nothing in the brief would change: held, no version filed, the attorney told why.
     "revise_unchanged",
+    # A propounded set's revision (revise/propounded_run.py), each held for SMD, nothing filed and the
+    # attorney asked nothing (no client loops): the sets or party the email names match no filed set, or a
+    # number code cannot read; the count crosses 35 or the declaration's count is not there exactly once;
+    # the email asks what is none of define, add or cut (a question, a rewording).
+    "revise_scope_unclear",
+    "revise_declaration",
+    "revise_set_unsupported",
     # A brief in the firm's own file (brief_base.py): the draft has what the base cannot place.
     "firm_base_unfit",
     # A brief in the firm's own file (firmbase): more than its slots differ: failed, nothing filed.
@@ -85,7 +92,8 @@ REASON_CODES = (
     # The finder (served_find.py), each failed and resumable before any large spend, SMD paged with
     # smd-needs.json and found-report.json: no served set in the file; only no-text discovery files in a
     # discovery folder; two sets code cannot tell apart, a read value not on the page, or a response it
-    # cannot pair; requests that do not number 1 to the count; more than the finder reads or its cap;
+    # cannot pair; requests that do not number one unbroken run of the count (1 to N, or a later set
+    # continuing an earlier one's numbering, 26 to 50); more than the finder reads or its cap;
     # a prior Operator draft of a set still owed (a revision); a request for amended, further or
     # supplemental responses (always SMD's).
     "served_none",
@@ -103,9 +111,16 @@ REASON_CODES = (
     "form_unconfirmed",
     "policy_missing",
     "rule_unplaced",
+    # A served set carrying a firm rule no code applies yet (rules_uncoded.py, the firm file's
+    # rules_without_code): before anything is paid, the WHOLE job failed, SMD finishes it by hand,
+    # smd-needs.json with the frozen rules, the firm told nothing new.
+    "rule_uncoded",
     # A model request too large for its model, never sent and never billed (request_size.py):
     # failed, resumable, SMD alerted with the stage, size and limit, the firm told nothing.
     "request_too_large",
+    # The request's door lock (request_additions.close_door) cannot be opened by the child, e.g. a
+    # lock the root daemon made under its umask: failed, resumable, every paid stage kept, SMD alerted.
+    "request_door_unopenable",
     # The discovery work (2026-11-23 plan), raised only by code a firm setting switches on: what each
     # one means, who owns it and whether it resumes is in endings.py, the one table of them.
     "rule_unchecked",
@@ -113,9 +128,18 @@ REASON_CODES = (
     "rule_changed",
     "phrase_missing",
     "exhibit_unresolved",
+    # A change request some of whose changes no standard change writes (revise/book_run.py): the
+    # rest filed, delivered, each left change named for SMD by response number and why.
+    "revise_item_left",
     "index_unpaired",
     "challenge_unread",
     "prior_draft_routed",
+    # The finisher (drafting/finisher/flight.py). ``finisher_unfiled``: its accepted rows were not
+    # filed and NOTHING was sent (the file moved, or the filing stopped before a send); run it again
+    # or finish by hand. ``finisher_partial``: a new version IS on the matter and the delivery is not
+    # recorded; only drafting_job_finish_resume finishes it, never the finisher or the lane again.
+    "finisher_unfiled",
+    "finisher_partial",
 )
 REASON = re.compile(r"^(" + "|".join(REASON_CODES) + r"): ")
 

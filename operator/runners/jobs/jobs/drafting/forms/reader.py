@@ -15,7 +15,10 @@ must agree on before the checked list is used:
   those boxes checked. Otherwise the record names each number that differs and
   which source saw it checked, for SMD to confirm. Handwritten or attached
   extra interrogatories, a reader's unreadable notes, and a page the pixel read
-  could not register also go to SMD, even when the lists agree.
+  could not register also go to SMD, even when the lists agree. A page the
+  pixel read could not register that the box read (``box_read.py``, controls in
+  every call) read in full counts as seen: the box read is that page's third
+  source, and every source that saw a box must agree on it (2026-12-02).
 """
 
 from __future__ import annotations
@@ -24,8 +27,9 @@ import re
 from dataclasses import dataclass
 from typing import Mapping
 
+from .box_read import BoxRead
 from .catalog import Catalogue, load
-from .checkbox import FILLED_MIN, PixelRead
+from .checkbox import FILLED_MIN, PixelRead, geometry
 
 READER_INSTRUCTION = (
     "List every interrogatory number whose box is checked on this form, in order, one per line, exactly as "
@@ -131,7 +135,11 @@ class Reconciled:
 
 
 def _sources(
-    read_a: ReaderRead | None, read_b: ReaderRead | None, pixel: PixelRead | None, threshold: float
+    read_a: ReaderRead | None,
+    read_b: ReaderRead | None,
+    pixel: PixelRead | None,
+    threshold: float,
+    boxes: BoxRead | None = None,
 ) -> dict[str, tuple[frozenset[str], frozenset[str] | None]]:
     """source name -> (keys it saw checked, keys it could see; None = all)."""
     out: dict[str, tuple[frozenset[str], frozenset[str] | None]] = {}
@@ -140,6 +148,25 @@ def _sources(
             out[name] = (frozenset(r.checked) | frozenset(r.definition), None)
     if pixel is not None:
         out["pixel read"] = (pixel.checked(threshold), pixel.registered)
+    if boxes is not None:
+        out["box read"] = (boxes.checked, boxes.seen)
+    return out
+
+
+def _blind(pixel: PixelRead, boxes: BoxRead | None, cat: Catalogue) -> list[str]:
+    """The reasons a page with boxes was seen by neither the pixel read nor the box read."""
+    if boxes is None:
+        pages = ", ".join(str(p + 1) for p in pixel.unreadable_pages)
+        return [f"the pixel read could not register form page(s) {pages} (a scan, another revision, or rotated)"]
+    out: list[str] = []
+    refused = [p for p in pixel.unreadable_pages if p in boxes.refused]
+    if refused:
+        out.append(f"the box read of form page(s) {', '.join(str(p + 1) for p in refused)} missed its controls")
+    left = [p for p in pixel.unreadable_pages if p not in boxes.pages]
+    if left:
+        out.append(f"the pixel read could not register form page(s) {', '.join(str(p + 1) for p in left)}")
+    on = {k: b.page for k, b in geometry(cat).items()}
+    out.extend(f"the box read could not tell whether {k} is checked (page {on[k] + 1})" for k in boxes.cannot_tell)
     return out
 
 
@@ -163,8 +190,10 @@ def reconcile(
     pixel: PixelRead | None,
     cat: Catalogue | None = None,
     threshold: float = FILLED_MIN,
+    boxes: BoxRead | None = None,
 ) -> Reconciled:
-    """Three sources, each a read or None (failed or unreadable)."""
+    """Three sources, each a read or None (failed or unreadable), and the box
+    read of the pages the pixel read could not register (``boxes``), when it ran."""
     cat = cat or load()
     reasons: list[str] = []
     for name, r in (("reader A", read_a), ("reader B", read_b)):
@@ -175,16 +204,18 @@ def reconcile(
     if pixel is None:
         reasons.append("the pixel read did not run")
     elif pixel.unreadable_pages:
-        pages = ", ".join(str(p + 1) for p in pixel.unreadable_pages)
-        reasons.append(f"the pixel read could not register form page(s) {pages} (a scan, another revision, or rotated)")
-    diffs = _differences(_sources(read_a, read_b, pixel, threshold), cat)
+        reasons.extend(_blind(pixel, boxes, cat))
+    diffs = _differences(_sources(read_a, read_b, pixel, threshold, boxes), cat)
     reasons.extend(
         f"{d.number}: checked by {', '.join(d.checked_by)}; not by {', '.join(d.not_checked_by)}" for d in diffs
     )
     additions = tuple(dict.fromkeys((*(read_a.additions if read_a else ()), *(read_b.additions if read_b else ()))))
     reasons.extend(f"handwritten or attached: {a}" for a in additions)
     defs = tuple(sorted({d for r in (read_a, read_b) if r for d in r.definition}))
-    ok = read_a is not None and read_b is not None and not diffs
+    # A box read that ran and left a page or a box unread holds the set: its
+    # pages have no source but the two readers, and "cannot tell" is never a guess.
+    boxes_ok = boxes is None or not (boxes.refused or boxes.cannot_tell)
+    ok = read_a is not None and read_b is not None and not diffs and boxes_ok
     return Reconciled(
         status="agreed" if ok else "disagreement",
         checked=read_a.checked if ok and read_a else (),
