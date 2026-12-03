@@ -13,6 +13,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from jobs.demand import draft as d
 from jobs.drafting import compose, firm as drafting_firm, repair_guard, response_owned, response_title, served
 from jobs.llm import Doorway
@@ -435,3 +437,27 @@ def test_a_title_on_the_case_numbers_next_line_in_its_cell_is_kept():
     ]
     assert response_title.put_caption(lines, 1, {"case_number": {"value": "EX-0000-0009"}}) == ["case_number"]
     assert lines[1:] == ["| | **PLAINTIFF'S RESPONSES TO SET ONE** |"] and "EX-0000-0009 |" in lines[0]
+
+
+@pytest.mark.parametrize(
+    ("client", "plaintiff", "defendant"),
+    [
+        ("JOHN SMITH", "JANE DOE", "ACME CORP"),
+        ("MARIA LOPEZ", "MARK LOPER", "DELTA FREIGHT LLC"),
+        ("ROBERT KING", "ROBERTA KINGSLEY", "PACIFIC BUS LINES"),
+        ("JOHN SMITH", "JOHN SMITH", "JOHN SMITH, an individual"),  # printed on both sides: no side is ours
+    ],
+)
+def test_a_client_the_caption_does_not_print_never_picks_a_side_and_the_set_stops(
+    tmp_path, client, plaintiff, defendant
+):
+    from types import SimpleNamespace
+
+    from jobs.drafting.outcome import DraftingFailed
+
+    cap = {"fields": {"plaintiffs": [{"value": plaintiff}], "defendants": [{"value": defendant}],
+                      "court_name": {"value": "Superior Court of the State of Example"}}}  # fmt: skip
+    (tmp_path / "caption.json").write_text(json.dumps(cap), encoding="utf-8")
+    (tmp_path / "facts.json").write_text(json.dumps({"client_names": [client]}), encoding="utf-8")
+    with pytest.raises(DraftingFailed, match=r"^served_invalid: "):
+        response_owned.parties_of(SimpleNamespace(data=tmp_path), _bare("", ""))

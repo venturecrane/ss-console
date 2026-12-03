@@ -161,7 +161,7 @@ def with_parties(served: Any, cap: dict[str, Any] | None, facts: dict[str, Any] 
     cap, facts = cap or {}, facts or {}
     own, _end = firm_frame.identification(str(served.request_text or "").splitlines())
     forum = _forum(served, cap)
-    ours = parties.client_side(cap, facts, matched=True)  # never the plaintiffs by default
+    ours = parties.named_client_side(cap, facts)
     out: dict[str, str] = {}
     for key, is_ours in (("responding_party", True), ("propounding_party", False)):
         value = " ".join(str(getattr(served, key) or "").split()) or own.get(key, "")

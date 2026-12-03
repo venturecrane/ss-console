@@ -88,8 +88,9 @@ ID_LINE = re.compile(
 )
 #: A line naming when the set was served: part of the identification block.
 SERVED_LINE = re.compile(r"(?i)^\W*(?:date\s+(?:of\s+)?served|served\s+on|date\s+of\s+service)\s*:")
-#: Where a paper's closing starts (``revise/responses.py`` ``_CLOSING`` without service).
-CLOSING_START = re.compile(r"^(DATED|DATE:|RESPECTFULLY|VERIFICATION)\b", re.I)
+#: Where a paper's closing starts (``revise/responses.py`` ``_CLOSING`` without
+#: service). "Date: December 2" too: no word boundary follows the colon.
+CLOSING_START = re.compile(r"^(?:DATED\b|DATE:|RESPECTFULLY\b|VERIFICATION\b)", re.I)
 #: Where it ends: the proof of service and a set's declaration for additional
 #: discovery are the job's own attachments (``render._declare`` fills the firm's
 #: authored declaration form with this set's count), so neither is frame: the

@@ -13,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import docx
+import pytest
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.oxml.ns import qn
 from docx.shared import Pt
@@ -176,4 +177,24 @@ def test_a_last_answer_that_begins_with_verification_stays_in_the_body(tmp_path)
     doc, _checked, _path, _r = _laid(tmp_path, md=md)
     for starts in ("Verification of the account", "Responding party will also"):
         assert _para(doc, starts).paragraph_format.line_spacing == Pt(24), starts
+    assert response_page.check(doc) == []
+
+
+@pytest.mark.parametrize(
+    "dated", ["Dated December 2, 2026", "DATED this 2nd day of December, 2026", "Date: December 2, 2026"]
+)
+def test_each_way_of_writing_the_dated_line_opens_the_single_spaced_closing(tmp_path, dated):
+    assert "Dated: {{ATTORNEY: date}}" in MD
+    doc, _checked, _path, _r = _laid(tmp_path, md=MD.replace("Dated: {{ATTORNEY: date}}", dated))
+    assert _para(doc, dated).paragraph_format.line_spacing in (None, 1.0)
+    assert [p for p in doc.paragraphs if p.text == "Sample Law Group"][-1].paragraph_format.line_spacing in (None, 1.0)
+    assert response_page.check(doc) == []
+
+
+def test_with_no_dated_line_the_first_line_not_in_the_answer_style_opens_the_closing(tmp_path):
+    md = MD.replace("Dated: {{ATTORNEY: date}}\n\nSample Law Group\n\n", "")
+    assert md != MD
+    doc, _checked, _path, _r = _laid(tmp_path, md=md)
+    assert _para(doc, "Responding party will produce").paragraph_format.line_spacing == Pt(24)
+    assert _para(doc, "I served the foregoing").paragraph_format.line_spacing in (None, 1.0)
     assert response_page.check(doc) == []

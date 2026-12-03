@@ -27,7 +27,6 @@ it in place of the class's spacing rules when the laid format says so (``KEY``).
 from __future__ import annotations
 
 import copy
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -41,6 +40,7 @@ BODY_PT = 24
 #: Where the identification block's values start: 2.5 inches, in twips.
 TAB_TWIPS = 3600
 _LABEL_STYLE = "SMD Item Label"
+_ANSWER_STYLE = "SMD Item Text"
 
 
 def _is(el: Any, tag: str) -> bool:
@@ -165,10 +165,8 @@ class Regions:
 
 def regions(doc: Any) -> Regions | None:
     """The laid page's paragraphs by region; None with no caption table above
-    the first heading (nothing here lays such a paper). The closing starts at
-    the first "DATED"/"Respectfully"/"VERIFICATION"/service line after the last
-    item label, never earlier: an answer that begins "Verification of the
-    account was requested." is body."""
+    the first heading (nothing here lays such a paper). The closing is
+    ``_split_closing``'s."""
     from docx.table import Table
     from docx.text.paragraph import Paragraph
 
@@ -195,23 +193,29 @@ def regions(doc: Any) -> Regions | None:
         (out.head if where == "head" else out.body).append(p)
     if not caption:
         return None
-    last = max((k for k, p in enumerate(out.body) if p.style is not None and p.style.name == _LABEL_STYLE), default=-1)
-    cut = next((k for k, p in enumerate(out.body) if k > last and _closes(p)), len(out.body))
-    out.body, out.closing = out.body[:cut], out.body[cut:]
+    out.body, out.closing = _split_closing(out.body)
     return out
 
 
-#: A line that opens the closing: a whole-line "VERIFICATION", a dated line
-#: ("Dated:", "DATED"), "Respectfully submitted". An answer that merely begins
-#: with one of those words ("Verification of the account was requested.") is body.
-_CLOSING_LINE = re.compile(r"(?i)^(?:verification:?|dated\s*(?:[:,].*)?|respectfully\s+submitted\b.*)$")
+def _split_closing(body: list[Any]) -> tuple[list[Any], list[Any]]:
+    """(the body, the closing). The closing starts at the first line after the
+    last item label that is not in the answer-text style, or that
+    ``firm_frame.CLOSING_START`` matches, whichever comes first; the answer's
+    own first line ("Verification of the account was requested.") is never
+    it. No item label, or no such line: no closing."""
+    labels = [k for k, p in enumerate(body) if _style(p) == _LABEL_STYLE]
+    if not labels:
+        return body, []
+    lines = [k for k in range(labels[-1] + 1, len(body)) if body[k].text.strip()]
+    for k in lines:
+        text = body[k].text.strip().strip("*_ ")
+        if _style(body[k]) != _ANSWER_STYLE or (k != lines[0] and firm_frame.CLOSING_START.match(text)):
+            return body[:k], body[k:]
+    return body, []
 
 
-def _closes(p: Any) -> bool:
-    """The closing's first line: ``_CLOSING_LINE``, or a service heading in a Heading style."""
-    text = p.text.strip().strip("*_ ")
-    heading = p.style is not None and "Heading" in p.style.name
-    return bool(_CLOSING_LINE.match(text) or (heading and firm_frame.SERVICE.match(text)))
+def _style(p: Any) -> str:
+    return p.style.name if p.style is not None else ""
 
 
 def _single(paras: list[Any]) -> None:
