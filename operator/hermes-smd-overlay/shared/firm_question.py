@@ -32,7 +32,9 @@ its reader something when its CLOSING does:
   "tell me if / whether / which / what / how / the / your", "please / can
   you confirm whether", "Confirm that" (a request that the reader confirm,
   with or without "?"), "can / could / would you confirm", "which would you
-  prefer", "would you like me to".
+  prefer", "would you like me to", and a choice put to the reader with or
+  without "?" ("Would / do you prefer / want / like ...", "Should I ... or
+  ...").
 
 One class is read in the whole reply, not only the closing (2026-12-02, an
 in-turn reply that began "I need one confirmation before I redraft"): a
@@ -113,6 +115,15 @@ _ASK_RES: tuple[re.Pattern[str], ...] = tuple(
         r"\b(?:can|could|would|will)\s+you\s+(?:please\s+)?confirm\b",
         r"\bwhich\s+would\s+you\s+prefer\b",
         r"\bwould\s+you\s+like\s+(?:me|us)\s+to\b",
+        # A choice put to the reader is a question, with or without "?"
+        # (2026-12-02: "Would you prefer 120 or 125 in each set."). "We would
+        # prefer" and "if you would like" state; only the asking order holds.
+        r"^(?:and\s+|so\s+)?(?:would|do|did|will)\s+you\s+(?:prefer|want|like)\b",
+        # Two options offered for the reader to pick: "Should I send it to both
+        # or only the first?". The conditional inversion "Should we receive
+        # the records or the bills, we'll file them" has a clause after a
+        # comma, so the options must run to the sentence's end.
+        r"^(?:should|shall)\s+(?:i|we)\s+[^.?!,]{1,80}\bor\b[^,]*$",
     )
 )
 

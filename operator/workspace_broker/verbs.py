@@ -69,6 +69,7 @@ from . import (
     records_order_acts,
     records_verbs,
     rule_record_verbs,
+    rule_retire_verbs,
     smd_owed,
     thread_recent,
 )
@@ -198,6 +199,10 @@ VERBS: tuple[Verb, ...] = (
     # confirmed yes takes; and reads where it stands. Root only.
     Verb("rule_record_by_smd", _only(ROOT), rule_record_verbs.record_verb),
     Verb("rule_record_probe", _only(ROOT), rule_record_verbs.probe_verb),
+    # SMD retires an installed rule as a duplicate of a surviving one, through
+    # the same install path; and reads whether the store converged. Root only.
+    Verb("rule_retire_by_smd", _only(ROOT), rule_retire_verbs.retire_verb),
+    Verb("rule_retire_probe", _only(ROOT), rule_retire_verbs.probe_verb),
     # Which own rules a sent read-back carried, and which one a reply answers.
     Verb("establish_readback_sent", _only(AGENT), establish_verbs.readback),
     Verb("establish_readback_for", _only(AGENT), establish_verbs.readback),

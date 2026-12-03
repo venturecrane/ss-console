@@ -51,7 +51,42 @@ ASKS = [
     # A request for the reader's choice is a question with no "?" (2026-12-02;
     # was a STATE until the request-for-confirmation class).
     "Tell me which set you want cut and I'll note it.",
+    # A choice put to the firm is a question with no "?" (2026-12-02; was a
+    # STATE until the choice class).
+    "Would you prefer 120 or 125 in each set.",
 ]
+
+#: The choice class (2026-12-02, invented words): options put to the reader.
+CHOICES = [
+    "Would you prefer 120 or 125 in each set.",
+    "Do you want it as one letter or two.",
+    "The draft is filed.\n\nWould you like the short version as well.",
+    "Should I send it to both attorneys or only the first one.",
+    "Shall we cut each set to 120 or to 125",
+]
+
+#: Statements that share the choice class's words.
+NOT_CHOICES = [
+    "We would prefer to file on Monday.",
+    "If you would like either version, both are filed.",
+    "Should we receive the records or the bills, we'll file them on matter 900417.",
+    "The letter goes to both attorneys, as you wanted.",
+    "You did not want the RFAs, so only the SROGs are filed.",
+    "Option A: cut each set to 120.\nOption B: cut each set to 125.",
+]
+
+
+@pytest.mark.parametrize("text", CHOICES)
+def test_a_choice_put_to_the_firm_is_a_question(text: str) -> None:
+    """FALSIFIER (2026-12-02): before the choice class, "Would you prefer 120 or
+    125 in each set." was read as a statement."""
+    assert firm_question.question_in(text)
+
+
+@pytest.mark.parametrize("text", NOT_CHOICES)
+def test_a_statement_with_choice_words_goes(text: str) -> None:
+    assert firm_question.question_in(text) == ""
+
 
 #: The 2026-12-02 shape (invented words): an attorney asked for one letter to
 #: two attorneys and why a statute was not used. The reply asked for a
@@ -170,7 +205,6 @@ STATES = [
     "Send the signed verification to the client.",
     "Please provide the signed verification to opposing counsel.",
     "Confirm the hearing date with the clerk before filing.",
-    "Would you prefer 120 or 125 in each set.",
     "Option A: cut each set to 120.\nOption B: cut each set to 125.",
 ]
 
