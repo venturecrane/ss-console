@@ -278,8 +278,10 @@ def test_a_stop_before_the_job_ever_ran_is_queued_and_only_when_nothing_else_nam
     RUNNING or PROGRESS row AFTER the stop as "ran" and Q3 loses it."""
     stop = f"stopped_by_smd: by captain: {SECRET}"
     q1, q2, q3, q4 = (f"01KTJ0BX0000000000000000Q{n}" for n in range(1, 5))
-    sub = lambda j, t, r="": _row("DRAFTING_JOB_SUBMITTED", t, job_id=j, document_class="discovery_response",  # noqa: E731
-                                  request_ref=r or f"<{j}@x>")  # fmt: skip
+
+    def sub(j: str, t: float) -> dict:
+        return _row("DRAFTING_JOB_SUBMITTED", t, job_id=j, document_class="discovery_response", request_ref=f"<{j}@x>")
+
     rows = [
         sub(q1, 0), _row("DRAFTING_JOB_FAILED", 2, job_id=q1, reason=stop),  # never ran
         sub(q2, 10), _row("DRAFTING_JOB_RUNNING", 11, job_id=q2),
@@ -304,6 +306,22 @@ def test_two_smd_stops_on_one_job_keep_their_own_sub(reg):
     ]  # fmt: skip
     got = sorted(m.sub for m in md.Deriver(reg).feed(rows).misses() if m.code == "stopped_by_smd")
     assert got == ["hand_finish", "wrong_input"]
+
+
+def test_two_smd_stops_with_unnamed_words_keep_the_second_ones_added_ask(reg):
+    """r38 P3. FALSIFIER: dedupe an SMD stop on its first-guess sub (both empty)
+    before the ledger's structure settles it, and the second stop, which
+    followed an added ask, is folded into the first and add_to_request is lost."""
+    rows = [
+        _row("DRAFTING_JOB_SUBMITTED", 0, job_id=J1, document_class="memo", request_ref="<e@x>"),
+        _row("DRAFTING_JOB_RUNNING", 1, job_id=J1),
+        _row("DRAFTING_JOB_FAILED", 2, job_id=J1, reason="stopped_by_smd: by captain: checking"),
+        _row("DRAFTING_JOB_RUNNING", 4, job_id=J1),
+        _row("DRAFTING_JOB_REQUEST_ADDED", 5, job_id=J1, result="accepted"),
+        _row("DRAFTING_JOB_FAILED", 6, job_id=J1, reason="stopped_by_smd: by captain: checking again"),
+    ]  # fmt: skip
+    got = sorted(m.sub for m in md.Deriver(reg).feed(rows).misses() if m.code == "stopped_by_smd")
+    assert got == ["", "add_to_request"]
 
 
 def test_a_recorded_hand_delivery_carries_its_stops_code_and_sub_never_uncoded(reg):

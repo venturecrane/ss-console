@@ -196,9 +196,12 @@ class Deriver:
         event = "stop" if state == "FAILED" else "held"
         if self.rules.refused_event and str(md.get("reason") or "").strip().lower().startswith("refused: "):
             event = "refused"
-        _add(job.misses, Miss(job.lane, job.kind or _kind(job.lane, md), event,
-                              stage_token(run.get("stage")) or job.stage, code, sub,
-                              job.job_id, job.request, job.release, ts, str(by)))  # fmt: skip
+        miss = Miss(job.lane, job.kind or _kind(job.lane, md), event, stage_token(run.get("stage")) or job.stage,
+                    code, sub, job.job_id, job.request, job.release, ts, str(by))  # fmt: skip
+        if (code, ts) in job.stop_why:
+            job.misses.append(miss)  # its sub is a first guess: _settle_stops settles, then dedupes
+        else:
+            _add(job.misses, miss)
 
     def _job_row(self, ts: str, lane: str, what: str, md: dict[str, Any]) -> None:
         job_id = job_id_of(md.get("job_id"))
