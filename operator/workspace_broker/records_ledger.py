@@ -69,7 +69,10 @@ CLOSE_REF = re.compile(r"^(vfy_)?[0-9A-HJKMNP-TV-Z]{26}$")
 REQUEST_KEYS_REQUIRED = frozenset({"trigger", "requester", "message_ref", "request_text"})
 REQUEST_KEYS_OPTIONAL = frozenset({"matter_id", "ack", "internet_message_id"})
 RECORD_FIELDS = ("state", "verdict", "reason", "stage", "cents", "delivery", "items")
-DELIVERY_FIELDS = ("review_id", "digest", "decision", "status")
+DELIVERY_FIELDS = ("review_id", "digest", "decision", "status", "files")
+#: The names of the record files a job found and put on its review row
+#: (``delivery.files``): what SMD's close holds a hand delivery to.
+MAX_FILE_NAMES = 200
 
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[A-Za-z]{2,}$")
@@ -213,6 +216,15 @@ def _delivery(raw: Any) -> dict[str, Any]:
         if raw["status"] not in DELIVERY_STATUSES:
             raise ValueError(f"delivery.status is one of {list(DELIVERY_STATUSES)}")
         out["status"] = raw["status"]
+    if raw.get("files") is not None:
+        names = raw["files"]
+        if not (
+            isinstance(names, list)
+            and len(names) <= MAX_FILE_NAMES
+            and all(isinstance(n, str) and 0 < len(n.strip()) <= 255 for n in names)
+        ):
+            raise ValueError(f"delivery.files is a list of at most {MAX_FILE_NAMES} file names")
+        out["files"] = [n.strip() for n in names]
     return out
 
 

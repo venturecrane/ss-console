@@ -167,7 +167,12 @@ def participants_of(ops: MsGraphOps, graph_message_id: str) -> dict[str, object]
     }
 
 
-def _sent_in_conversation(ops: MsGraphOps, conversation_id: str, since: str) -> tuple[list[dict], bool]:
+_FILE_ATTACHMENT = "#microsoft.graph.fileAttachment"
+
+
+def _sent_in_conversation(
+    ops: MsGraphOps, conversation_id: str, since: str, *, attachments: bool = False
+) -> tuple[list[dict], bool]:
     """This mailbox's Sent Items in one conversation at or after ``since``, and
     whether the read was complete.
 
@@ -179,7 +184,9 @@ def _sent_in_conversation(ops: MsGraphOps, conversation_id: str, since: str) -> 
     A message with no ``sentDateTime`` is kept (Graph filtered it in)."""
     path = (
         ops._mail_path("mailFolders", SENT_ITEMS_FOLDER, "messages")
-        + "?$select=id,sentDateTime,conversationId,hasAttachments&$top=50&$orderby="
+        + "?$select=id,sentDateTime,conversationId,hasAttachments&$top=50"
+        + ("&$expand=" + urllib.parse.quote("attachments($select=name,isInline)", safe="") if attachments else "")
+        + "&$orderby="
         + urllib.parse.quote("sentDateTime desc", safe="")
         + "&$filter="
         + urllib.parse.quote(f"sentDateTime ge {since} and conversationId eq '{_quoted(conversation_id)}'", safe="")
@@ -217,20 +224,32 @@ def sent_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str
     return bool(found) or not complete
 
 
-def sent_files_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str) -> bool:
-    """Whether a message this mailbox SENT in this conversation at or after
-    ``since`` carries file attachments (Graph ``hasAttachments``: true for a file
-    attachment, false for inline pictures alone), read back from Sent Items.
+def sent_file_names_in_conversation(
+    ops: MsGraphOps, conversation_id: str, since: str, *, skip: frozenset[str] = frozenset()
+) -> set[str]:
+    """The names (case-folded) of the FILE attachments on messages this mailbox
+    sent in this conversation at or after ``since``, leaving out the message ids
+    in ``skip``, read back from Sent Items.
 
     The proof a records job's files reached the requester when SMD answered by
-    hand (``records_verbs`` close, 2026-12-02). The opposite polarity to
-    :func:`sent_in_conversation_since`: an unknown conversation or time is NOT
-    proof, and a read that could not reach every page proves only what it saw.
-    A failure to read raises, like every read here."""
+    hand (``records_verbs`` close, 2026-12-02). Only a file attachment counts:
+    an inline one (a signature logo) does not, nor an item or a link attachment
+    (a share link is a delivery outside the thread). An unknown conversation or
+    time proves nothing, and a read that could not reach every page proves only
+    what it saw. A failure to read raises, like every read here."""
     if not conversation_id or not since:
-        return False
-    found, _complete = _sent_in_conversation(ops, conversation_id, since)
-    return any(m.get("hasAttachments") is True for m in found)
+        return set()
+    found, _complete = _sent_in_conversation(ops, conversation_id, since, attachments=True)
+    names: set[str] = set()
+    for m in found:
+        if str(m.get("id") or "") in skip:
+            continue
+        listed = m.get("attachments")
+        for a in listed if isinstance(listed, list) else []:
+            kind = str(a.get("@odata.type") or _FILE_ATTACHMENT) if isinstance(a, dict) else ""
+            if kind == _FILE_ATTACHMENT and a.get("isInline") is not True and str(a.get("name") or "").strip():
+                names.add(str(a["name"]).strip().casefold())
+    return names
 
 
 __all__ = [
@@ -238,6 +257,6 @@ __all__ = [
     "inbox_id",
     "participants_of",
     "received_by_graph_id",
-    "sent_files_in_conversation_since",
+    "sent_file_names_in_conversation",
     "sent_in_conversation_since",
 ]

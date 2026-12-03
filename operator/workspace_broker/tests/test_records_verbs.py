@@ -73,7 +73,7 @@ def seat(tmp_path, monkeypatch):
         RecordsLedger(db, queue),
         customer_yaml=str(yaml_path),
         audit_append=writer.append,
-        files_sent=lambda _row: True,
+        files_sent=lambda _row: {"records.pdf"},
     )
     broker.records._now = lambda: datetime(2026, 11, 3, 18, 0, tzinfo=timezone.utc)
     # The rows the ledger writes are dated on the same fixed day, so the month
@@ -366,7 +366,14 @@ def test_close_ends_a_job_in_review_and_resume_requeues_a_failed_one(seat):
     root(b, "records_job_record", job_id=job, state="running")
     root(b, "records_job_record", job_id=job, verdict="delivered", delivery={"review_id": REVIEW_ID, "digest": DIGEST})
     decide(seat, "reject")
-    closed = root(b, "records_job_close", job_id=job, reason="answered by hand", source_ref="vfy_" + "A" * 26)
+    closed = root(
+        b,
+        "records_job_close",
+        job_id=job,
+        reason="answered by hand",
+        source_ref="vfy_" + "A" * 26,
+        files=["records.pdf"],
+    )
     assert closed["job"]["state"] == "failed" and b.records.ledger.open_reviews() == []
 
 
@@ -387,7 +394,7 @@ def in_review(seat) -> str:
     return job
 
 
-CLOSE = {"reason": "answered by hand", "source_ref": "vfy_" + "A" * 26}
+CLOSE = {"reason": "answered by hand", "source_ref": "vfy_" + "A" * 26, "files": ["records.pdf"]}
 
 
 def test_close_is_refused_while_an_approve_stands(seat):
@@ -543,3 +550,21 @@ def test_the_acknowledgement_never_shows_a_smokeball_uuid(seat):
     assert out["accepted"] and out["ack"] == acknowledgement(None)
     assert "1a2b3c4d" not in out["ack"].lower()
     assert rows(seat["db"])[0]["matter_id"] == uuid.lower()
+
+
+def test_a_submitted_job_notes_its_requests_thread(seat):
+    """Read at submit, so a request moved or deleted later still names the
+    thread SMD's close reads (2026-12-02). A thread that cannot be read is no
+    reason to refuse the job. FALSIFIER: drop the note in ``_submit`` and the
+    job carries no thread."""
+    b = seat["broker"]
+    b.records._conversation_of = lambda ref: "CONV-7"
+    job = submit(b)["job_id"]
+    assert json.loads(b.records.ledger.read(job)["delivery_json"]) == {"conversation_id": "CONV-7"}
+
+    def unreadable(_ref):
+        raise RuntimeError("mailbox down")
+
+    b.records._conversation_of = unreadable
+    other = submit(b, message_ref=REF[:-1] + "Z", request_text="And the billing records too.")
+    assert other["accepted"] and not b.records.ledger.read(other["job_id"])["delivery_json"]

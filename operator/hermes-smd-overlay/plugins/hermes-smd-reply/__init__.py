@@ -172,6 +172,7 @@ _CREATE_DRAFT_TOOLS = frozenset(
 # provider-neutral: roster/recipient-lock/floors/rate-limit are shared; only the
 # transport differs. msgraph replies in-thread via Graph; agentmail via REST.
 _ADAPTER_MSGRAPH = "msgraph"
+_FAILED = matter_file_review.STATUS_FAILED
 
 
 def _email_adapter(cfg: CustomerConfig) -> str:
@@ -760,11 +761,11 @@ def _reply_recipient(origin: inbound.InboundOrigin) -> tuple[str, dict[str, Any]
 def _notify_hold(
     *,
     reason: str,
-    sender: str,
-    sender_class: str,
-    adapter: str,
-    message_id: str,
-    body_digest: str,
+    sender: str = "",
+    sender_class: str = "unclassified",
+    adapter: str = "unknown",
+    message_id: str = "",
+    body_digest: str = "",
     pending: int | None = None,
     title: str = "reply_held",
 ) -> None:
@@ -1268,7 +1269,7 @@ def _review_one(row: dict[str, Any]) -> None:
     if closed:
         rej, exp = matter_file_review.STATUS_REJECTED, matter_file_review.STATUS_EXPIRED
         status = rej if word == "reject" else exp
-        matter_file_review.finish(row, status)
+        matter_file_review.finish_claimed(row, status)
         _emit_reply_event(
             action_type="REPLY_HELD",
             metadata={
@@ -1282,12 +1283,11 @@ def _review_one(row: dict[str, Any]) -> None:
             matter_ref=matter_ref,
         )
         return
-    if matter_file_review.digest(row) != row.get("digest"):
-        matter_file_review.finish(
-            row, matter_file_review.STATUS_FAILED, note="the held reply changed after review"
-        )
+    changed = matter_file_review.digest(row) != row.get("digest")
+    note, status = ("the held reply changed after review", _FAILED) if changed else ("", "sending")
+    matter_file_review.finish_claimed(row, status, note=note)
+    if changed:
         return
-    matter_file_review.finish({**row, "text": row.get("text"), "html": row.get("html")}, "sending")
     prepared = matter_file_reply.Prepared.from_rows(row.get("batches") or [])
     # A records reply held with no files (a turn that searched a file's pages
     # and attached nothing) is released as words alone.
@@ -1938,12 +1938,19 @@ def _start_held_release() -> None:
     """
     global _HELD_STORE, _SWEEPER
 
+    # A second register keeps the sweeper already running (it reads this
+    # module's state): two sweeper threads passed over every row together, and
+    # one expiry wrote two REPLY_HELD rows 1 ms apart (2026-12-02).
+    running = _SWEEPER is not None and _SWEEPER.is_alive()
     _HELD_STORE = None
     try:
         store = held_store.HeldReplyStore(
             os.environ.get("SMD_HELD_REPLY_DB_PATH") or held_store.DEFAULT_HELD_DB_PATH
         )
-        interrupted = store.fail_interrupted_on_boot()
+        interrupted: list[int | str] = [*store.fail_interrupted_on_boot()]
+        # Before any sweeper runs no pass holds a claim, so a claimed review row
+        # is a death between its claim and its new status: failed, paged, unsent.
+        interrupted += [] if running else matter_file_review.fail_claimed_on_boot()
         _HELD_STORE = store
     except Exception as exc:  # noqa: BLE001
         logger.warning(
@@ -1960,20 +1967,9 @@ def _start_held_release() -> None:
             len(interrupted),
             interrupted,
         )
-        _notify_hold(
-            reason="hold_interrupted",
-            sender="",
-            sender_class="unclassified",
-            adapter="unknown",
-            message_id="",
-            body_digest="",
-            pending=len(interrupted),
-        )
+        _notify_hold(reason="hold_interrupted", pending=len(interrupted))
 
-    # A second register keeps the sweeper already running (it reads this
-    # module's state): two sweeper threads passed over every row together, and
-    # one expiry wrote two REPLY_HELD rows 1 ms apart (2026-12-02).
-    if _SWEEPER is not None and _SWEEPER.is_alive():
+    if running:
         return
     try:
         _SWEEPER = sweeper.start_sweeper_thread(sweep=_sweep_once)

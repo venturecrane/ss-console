@@ -205,6 +205,8 @@ def test_a_delivered_job_spools_then_writes_one_row_owned_by_the_gateway(tmp_pat
         "review_id": row["id"],
         "digest": row["digest"],
         "decision": "approve",
+        # The row's record files by name: SMD's close holds a hand delivery to them.
+        "files": [f["name"] for b in row["batches"] for f in b],
     }
     env = json.loads((lane.job_dir(JOB) / "env.json").read_text())
     assert env == {

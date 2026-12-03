@@ -104,6 +104,8 @@ __all__ = [
     "TTL_SECONDS",
     "ReviewError",
     "claim_exit",
+    "fail_claimed_on_boot",
+    "finish_claimed",
     "decide",
     "decision",
     "decisions_dir",
@@ -236,8 +238,8 @@ def claim_exit(row: dict[str, Any], *, directory: Path | None = None) -> bool:
     same race on an approve would send the reply twice. The claim is an
     exclusive create of ``<id>.claim`` beside the row (``read_rows`` reads only
     ``*.json``), so it holds across threads and processes alike. A crash
-    between the claim and the row's new status leaves the row waiting, never
-    acted on twice."""
+    between the claim and the row's new status leaves the row claimed and
+    waiting, never acted on twice; ``fail_claimed_on_boot`` settles it."""
     base = directory or review_dir()
     if not ID_RE.fullmatch(str(row.get("id") or "")):
         return False
@@ -247,6 +249,42 @@ def claim_exit(row: dict[str, Any], *, directory: Path | None = None) -> bool:
         return False
     os.close(fd)
     return True
+
+
+def finish_claimed(
+    row: dict[str, Any], status: str, *, note: str = "", directory: Path | None = None
+) -> None:
+    """``finish`` for a row whose exit claim the caller holds. When the status
+    write raises, the claim is dropped before the error goes on: the row is
+    still waiting, and a claim left behind would keep every later pass off it,
+    so it would never send, never expire and never page (2026-12-02 review)."""
+    try:
+        finish(row, status, note=note, directory=directory)
+    except BaseException:
+        (directory or review_dir()).joinpath(f"{row.get('id')}.claim").unlink(missing_ok=True)
+        raise
+
+
+def fail_claimed_on_boot(*, directory: Path | None = None) -> list[str]:
+    """Fail every row still waiting in review that holds an exit claim, and
+    return their ids for the caller to page.
+
+    Run only before a sweeper starts, when no pass can be holding a claim: a
+    claim beside a waiting row then means a process died between the claim and
+    the row's new status. That row would otherwise never send, never expire
+    and never page. It is NOT sent: the death may have come after the send, and
+    a duplicate reply to a client is worse than a lost one (the held-reply
+    store's ``fail_interrupted_on_boot`` makes the same call). Never raises."""
+    base = directory or review_dir()
+    failed: list[str] = []
+    try:
+        for row in read_rows(base):
+            if row.get("status") == STATUS_REVIEW and (base / f"{row.get('id')}.claim").is_file():
+                finish(row, STATUS_FAILED, note="interrupted leaving review", directory=base)
+                failed.append(str(row["id"]))
+    except OSError:
+        pass
+    return failed
 
 
 def mark_smd(row_id: str, *, directory: Path | None = None) -> dict[str, Any]:

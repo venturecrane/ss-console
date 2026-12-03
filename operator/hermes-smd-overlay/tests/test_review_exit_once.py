@@ -84,6 +84,82 @@ def test_the_claim_is_one_file_beside_the_row_and_rows_ignore_it(tmp_path) -> No
     assert not rev.claim_exit({"id": "../escape"})
 
 
+@pytest.mark.parametrize("word", ["", "reject", "approve"])
+def test_a_status_write_that_raises_drops_the_claim(lane, monkeypatch, word) -> None:  # noqa: F811
+    """The claim is taken, then the row's status write raises (a full disk, a
+    permission): the claim goes with the error, so the next pass can still act
+    on the row. FALSIFIER: call plain ``finish`` in ``_review_one`` and the
+    claim stays, and the row never leaves review."""
+    mod, d1, sent, _spool, _b = lane
+    row = _held(now=time.time() - rev.TTL_SECONDS - 5) if not word else _held()
+    if word:
+        monkeypatch.setattr(rev, "decision", lambda r, **k: word)
+    real = rev.write_row
+    calls = {"n": 0}
+
+    def flaky(r, d=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError("disk full (invented)")
+        return real(r, d)
+
+    monkeypatch.setattr(rev, "write_row", flaky)
+    (stale,) = rev.rows()
+    with pytest.raises(OSError):
+        mod._review_one(stale)
+    assert not (rev.review_dir() / f"{row['id']}.claim").exists()
+    assert rev.rows()[0]["status"] == rev.STATUS_REVIEW and sent == []
+    mod._review_one(rev.rows()[0])
+    want = {"": rev.STATUS_EXPIRED, "reject": rev.STATUS_REJECTED, "approve": rev.STATUS_SENT}[word]
+    assert rev.rows()[0]["status"] == want and len(sent) == (1 if word == "approve" else 0)
+    assert len(_held_events(d1)) == (0 if word == "approve" else 1)
+
+
+def _boot(mod, monkeypatch, tmp_path, *, alive: bool = False) -> list[dict]:
+    """Register the held-reply release with a fake sweeper; returns the pages."""
+    pages: list[dict] = []
+    monkeypatch.setenv("SMD_HELD_REPLY_DB_PATH", str(tmp_path / "held-boot.db"))
+    monkeypatch.setattr(mod, "_notify_hold", lambda **kw: pages.append(kw))
+    monkeypatch.setattr(mod.sweeper, "start_sweeper_thread", lambda **_kw: object())
+
+    class _Thread:
+        def is_alive(self) -> bool:
+            return alive
+
+    monkeypatch.setattr(mod, "_SWEEPER", _Thread() if alive else None, raising=False)
+    mod._start_held_release()
+    return pages
+
+
+def test_a_claimed_review_row_at_boot_is_failed_paged_and_not_sent(
+    lane,  # noqa: F811
+    monkeypatch,
+    tmp_path,
+) -> None:
+    """A process died between a row's exit claim and its new status: at the
+    next boot the row is failed and paged, never left waiting forever and
+    never sent. FALSIFIER: drop ``fail_claimed_on_boot`` from register and the
+    row stays in review with no page."""
+    mod, d1, sent, _spool, _b = lane
+    claimed, untouched = _held(message_id="m-claimed"), _held(message_id="m-waiting")
+    assert rev.claim_exit(claimed)
+    pages = _boot(mod, monkeypatch, tmp_path)
+    by_id = {r["id"]: r["status"] for r in rev.rows()}
+    assert by_id == {claimed["id"]: rev.STATUS_FAILED, untouched["id"]: rev.STATUS_REVIEW}
+    assert [(p["reason"], p["pending"]) for p in pages] == [("hold_interrupted", 1)]
+    mod._review_one(next(r for r in rev.rows() if r["id"] == claimed["id"]))
+    assert sent == [] and _held_events(d1) == []
+
+
+def test_a_second_register_leaves_a_live_sweepers_claim_alone(lane, monkeypatch, tmp_path) -> None:  # noqa: F811
+    """While a sweeper runs, a claim may be a pass in flight, not a death."""
+    mod, _d1, _sent, _spool, _b = lane
+    row = _held()
+    assert rev.claim_exit(row)
+    assert _boot(mod, monkeypatch, tmp_path, alive=True) == []
+    assert rev.rows()[0]["status"] == rev.STATUS_REVIEW
+
+
 def test_a_second_register_keeps_the_one_sweeper(lane, monkeypatch, tmp_path) -> None:  # noqa: F811
     """Two sweeper threads pass over every row together; a second register
     must not start another while the first runs."""

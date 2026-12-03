@@ -35,7 +35,7 @@ import json
 import logging
 import os
 import stat
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -82,11 +82,14 @@ VERBS = (
     "records_job_resume",
     "records_job_close",
 )
-#: The closes that send no files, each a statement SMD makes and the audit row
-#: keeps: the requester withdrew the ask; another job delivered it; the reply in
-#: the thread said why nothing can be sent. Every other close says the records
-#: went, and is refused until the mailbox shows it (2026-12-02).
-NO_FILES = ("withdrawn", "redone_by_operator", "none_to_send")
+#: The closes that send no files in the thread, each a statement SMD makes and
+#: the audit row keeps: the requester withdrew the ask; another job delivered
+#: it; the reply in the thread said why nothing can be sent; SMD delivered them
+#: outside the thread (send-as, Gmail, a share link, a fresh message), whose
+#: evidence is the close's ``source_ref`` and is never searched for. Every other
+#: close names the files it sent, and is refused until Sent Items shows each one
+#: on a message in the request's thread (2026-12-02).
+NO_FILES = ("withdrawn", "redone_by_operator", "none_to_send", "delivered_outside_thread")
 NOT_STAFF = "records requests come from the firm's staff addresses; nothing was queued"
 BUDGET_SPENT = "the firm's records budget for this month is spent; nothing was queued"
 
@@ -166,21 +169,65 @@ def firm_budget_cents(path: str | None = None) -> int | None:
     return int(round(value * 100))
 
 
-def _no_mailbox(_row: dict[str, Any]) -> bool:
+def _thread_of(ops: Any, message_ref: str) -> str:
+    """The request's conversation, read at submit so a request moved out of the
+    Inbox later still names its thread; ``""`` when it cannot be read (the
+    close reads it again)."""
+    return ops.conversation_of(message_ref) if ops is not None else ""
+
+
+def _no_mailbox(_row: dict[str, Any]) -> set[str]:
     raise ValueError("this broker has no mailbox read, so the records cannot be shown to have gone; nothing was closed")
 
 
-def files_sent(ops: Any, row: dict[str, Any]) -> bool:
-    """Whether a message this mailbox sent in the job's request thread, after
-    the request arrived, carries file attachments, read back from Sent Items
-    (``msgraph_lookup.sent_files_in_conversation_since``). False when the
-    request email is gone from the Inbox; raises when the mailbox cannot be read."""
+def _whole_second_after(stamp: str) -> str:
+    """``stamp`` rounded UP to a whole second, in Graph's ``sentDateTime`` shape
+    (``...SSZ``). Graph dates a send to the second, so a send in the same second
+    a job entered held cannot be shown to follow it, and is not counted. An
+    unreadable stamp gives ``""`` (no later bound)."""
+    try:
+        at = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except ValueError:
+        return ""
+    whole = at.replace(microsecond=0)
+    return (whole + timedelta(seconds=1 if whole < at else 0)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def files_sent(ops: Any, row: dict[str, Any]) -> set[str]:
+    """The (case-folded) names of the files this mailbox sent in the job's
+    request thread since the job began, read back from Sent Items
+    (``msgraph_lookup.sent_file_names_in_conversation``). Raises when the
+    mailbox or the thread cannot be read.
+
+    Three sends are left out. The job's own release (``reply_message_id``): its
+    words, or its share of the files, are the job's answer, not SMD's. Any send
+    before the job began: an earlier request in the same thread. And for a HELD
+    job any send before it entered held (its ``updated_at``: a records row moves
+    only on a transition): the partial send that held it, two files of five say,
+    cannot be the proof the rest went (2026-12-02 review).
+
+    The thread is the one read at submit (``delivery.conversation_id``), or else
+    read from the request itself wherever it sits now: a request moved out of
+    the Inbox is still the job's request (no Inbox check here)."""
     if ops is None:
         return _no_mailbox(row)
-    found = msgraph_lookup.received_by_graph_id(ops, str(row.get("message_ref") or ""))
-    if found is None:
-        return False
-    return msgraph_lookup.sent_files_in_conversation_since(ops, found["conversation_id"], found["received_at"])
+    delivery = json.loads(row["delivery_json"]) if row.get("delivery_json") else {}
+    thread = str(delivery.get("conversation_id") or "") or ops.conversation_of(str(row.get("message_ref") or ""))
+    if not thread:
+        raise MsGraphTransportError("could not read the request's thread")
+    since = _whole_second_after(str(row.get("created_at") or ""))
+    if row.get("state") == "held":
+        since = max(since, _whole_second_after(str(row.get("updated_at") or "")))
+    skip = frozenset({str(delivery.get("reply_message_id") or "")} - {""})
+    return msgraph_lookup.sent_file_names_in_conversation(ops, thread, since, skip=skip)
+
+
+def owed_files(row: dict[str, Any], named: list[str]) -> set[str]:
+    """The files a close must find sent: the ones SMD names, and the job's own
+    record files (``delivery.files``) when its own release never went."""
+    delivery = json.loads(row["delivery_json"]) if row.get("delivery_json") else {}
+    own = [] if row.get("reply_sent_at") else list(delivery.get("files") or [])
+    return {str(n).strip().casefold() for n in [*named, *own] if str(n).strip()}
 
 
 class RecordsVerbs:
@@ -190,12 +237,14 @@ class RecordsVerbs:
         *,
         customer_yaml: str,
         audit_append: Any,
-        files_sent: Callable[[dict[str, Any]], bool] = _no_mailbox,
+        files_sent: Callable[[dict[str, Any]], set[str]] = _no_mailbox,
+        conversation_of: Callable[[str], str] = lambda _ref: "",
     ) -> None:
         self.ledger = ledger
         self.customer_yaml = customer_yaml
         self._audit_append = audit_append
         self._files_sent = files_sent
+        self._conversation_of = conversation_of
         self._now = lambda: datetime.now(timezone.utc)
         self._decision_uid = 0  # a decision counts only when root wrote it
 
@@ -215,6 +264,7 @@ class RecordsVerbs:
             customer_yaml=str(broker.customer_path),
             audit_append=audit_append,
             files_sent=lambda row: files_sent(getattr(broker, "msgraph", None), row),
+            conversation_of=lambda ref: _thread_of(getattr(broker, "msgraph", None), ref),
         )
 
     @property
@@ -302,6 +352,10 @@ class RecordsVerbs:
             return refusal(str(exc))
         except SubmitRefused as exc:
             return refusal(f"{exc}; nothing new was queued", job_id=exc.job_id, duplicate=exc.duplicate)
+        try:  # best effort: the close reads the thread again when this could not
+            self._db.note_delivery(job_id, {"conversation_id": self._conversation_of(env["message_ref"])})
+        except Exception as exc:  # noqa: BLE001 - the job is queued either way
+            logger.warning("records job %s: could not note its thread (%s)", job_id, type(exc).__name__)
         self._audit(
             AUDIT_TYPES["queued"],
             {"job_id": job_id, "requested_by": env["requester"], "request_ref": env["request_ref"],
@@ -388,35 +442,56 @@ class RecordsVerbs:
                 f"(review id {review_id or '?'}), then close"
             )
 
-    def _files_or_why(self, job_id: str, request: dict[str, Any]) -> dict[str, str]:
-        """What the close says about the files: ``{"files": "sent_items"}`` when
-        the mailbox shows them sent in the request's thread, or ``{"no_files":
-        <NO_FILES token>}``. Refused otherwise (2026-12-02): a records job closed
-        "answered by hand" whose thread carried no files left an attorney a day
-        without the records, and nothing listed it, because a close reads as
-        decided work. Refused, the job stays held and stays on work-health."""
+    def _files_or_why(self, job_id: str, request: dict[str, Any]) -> dict[str, Any]:
+        """What the close says about the files: the names Sent Items shows sent
+        in the request's thread (``files``), or ``{"no_files": <NO_FILES
+        token>}``. Refused otherwise (2026-12-02): a records job closed "answered
+        by hand" whose thread carried no files left an attorney a day without the
+        records, and nothing listed it, because a close reads as decided work.
+        Refused, the job stays held and stays on work-health."""
         no_files = request.get("no_files")
         if no_files is not None:
             if no_files not in NO_FILES:
                 raise ValueError(f"no_files is one of {list(NO_FILES)}")
             return {"no_files": str(no_files)}
+        named = request.get("files")
+        if named is not None and not (isinstance(named, list) and all(isinstance(n, str) for n in named)):
+            raise ValueError("files is the list of the file names SMD sent in the thread")
         row = self._db.read(job_id)
         if row is None:
             raise ValueError(f"there is no records job {job_id}")
+        owed = owed_files(row, named or [])
+        if not owed:
+            raise ValueError(f"name the files sent in records job {job_id}'s thread (files). {self._how(row)}")
         try:
-            went = self._files_sent(row)
+            missing = owed - self._files_sent(row)
         except (MsGraphTransportError, MsGraphRefused) as exc:
             raise ValueError(
                 f"could not read Sent Items for records job {job_id} ({exc.__class__.__name__}); nothing was closed"
             ) from exc
-        if not went:
+        if missing:
             raise ValueError(
-                f"no message this mailbox sent in records job {job_id}'s request thread since it arrived carries "
-                "files, so the records have not gone and nothing was closed. Send them in that thread "
-                "(shared.matter_file_review approve --job), then close; or close with no_files "
-                f"{' | '.join(NO_FILES)} when none are to go"
+                f"no message this mailbox sent in records job {job_id}'s request thread, since the job began "
+                f"{'and since it was held ' if row['state'] == 'held' else ''}and other than its own reply, "
+                f"carries {', '.join(sorted(missing))}, so the records have not gone and nothing was closed. "
+                + self._how(row)
             )
-        return {"files": "sent_items"}
+        return {"files": sorted(owed), "files_proof": "sent_items"}
+
+    @staticmethod
+    def _how(row: dict[str, Any]) -> str:
+        """What SMD does next, in the refusal's own words."""
+        send = (
+            "Its own reply already went, so send them as SMD's own reply in that thread "
+            "(shared.matter_file_review approve --no-job: the job's one reply is taken), then close naming them"
+            if row.get("reply_sent_at")
+            else "Send them in that thread (shared.matter_file_review approve --job), then close naming them"
+        )
+        return (
+            f"{send}. If they went another way (send-as, Gmail, a share link, a fresh message), close with "
+            "no_files delivered_outside_thread and that evidence in source_ref; with no_files withdrawn | "
+            "redone_by_operator | none_to_send when none are to go"
+        )
 
     def _close(self, request: dict[str, Any]) -> dict[str, Any]:
         job_id, reason = str(request.get("job_id") or ""), str(request.get("reason") or "").strip()

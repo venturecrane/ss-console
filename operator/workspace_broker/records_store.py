@@ -191,6 +191,28 @@ class RecordsLedger(ReplyOnce, RecentJobs, SpendMeter):
                 (job_id, it["n"], it["outcome"], it["files"], now),
             )
 
+    def note_delivery(self, job_id: str, facts: dict[str, str]) -> None:
+        """Add broker-read facts to a job's delivery record: the request's thread
+        (``conversation_id``, read at submit) and its own release's Sent Items id
+        (``reply_message_id``, ``records_reply``). ``updated_at`` stays: a
+        records row's ``updated_at`` moves only on a transition, which SMD's close
+        reads as the moment a job entered held."""
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            cur = conn.execute("SELECT delivery_json FROM records_jobs WHERE job_id=?", (job_id,)).fetchone()
+            if cur is None:
+                conn.rollback()
+                return
+            delivery = dict(json.loads(cur["delivery_json"]) if cur["delivery_json"] else {})
+            delivery.update({k: v for k, v in facts.items() if v})
+            conn.execute(
+                "UPDATE records_jobs SET delivery_json=? WHERE job_id=?", (json.dumps(delivery, sort_keys=True), job_id)
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
     # ---- SMD's close -----------------------------------------------------------------------
     def close(self, job_id: str, reason: str, source_ref: str) -> dict[str, Any]:
         """SMD ends a held job, or one in review it answered another way."""
