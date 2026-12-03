@@ -237,13 +237,21 @@ def test_9_a_re_run_is_byte_identical(tmp_path):
 
 
 @pytest.mark.parametrize("skeleton", ["# SKELETON\n", OLD_SKELETON], ids=["no head form", "old skeleton"])
-def test_10_a_firm_with_no_head_form_keeps_the_drafted_head_unedited_and_the_attorney_is_told(tmp_path, skeleton):
+def test_10_a_firm_with_no_head_form_keeps_the_drafted_head_as_code_edits_it_today(tmp_path, skeleton):
+    """No head form: nothing is discarded; the draft's head is edited in place
+    as before head forms existed (``response_title``), here the identification
+    block, and with no title form the attorney is told."""
     assert response_head.template(skeleton) is None
     row = "| JANE DOE, Plaintiff, v. ACME CORP., Defendant. | Case No. 000 PLAINTIFF'S RESPONSES, SET ONE |"
     doc = _doc(*CAPTION_TOP, row, *ID_ROWS, *BODY)
     owned = _owned(_served(), skeleton=skeleton)
     out, rec = owned.impose(doc)
-    assert out == doc and rec["title"] == "no_form"
+    ids = [
+        "| PROPOUNDING PARTY: | Defendant ACME CORP. |",
+        "| RESPONDING PARTY: | Plaintiff JANE DOE |",
+        "| SET NO.: | One |",
+    ]
+    assert out == doc.replace("\n".join(ID_ROWS[3:6]), "\n".join(ids)) and rec["title"] == "no_form"
     (tmp_path / response_owned.RECORD).write_text(json.dumps(rec), encoding="utf-8")
     assert response_owned.notes(tmp_path) == [response_title.NO_FORM_NOTE]
     assert response_owned.compose_skeleton(owned, skeleton, None) == skeleton  # the drafter sees it whole, as today
@@ -292,6 +300,19 @@ def test_a_side_the_caption_does_not_print_stops_before_spend_and_the_plan_check
     early = tmp_path / "before-caption"
     early.mkdir()
     assert response_owned.parties_of(_run(early, None), _served()).responding_party == "Plaintiff JANE DOE"
+
+
+def test_a_job_with_no_attorney_block_or_no_court_line_keeps_the_drafted_head(tmp_path):
+    """The form would drop the line, so the response would print less than the
+    draft's head does today: the unit keeps the draft's head, edited as today."""
+    run = _run(tmp_path, CAP)
+    assert response_owned.head_of(run, _served()) == H()
+    run._block_lines = lambda: []
+    assert response_owned.head_of(run, _served()) is None
+    court = tmp_path / "court"
+    court.mkdir()
+    no_court = {"fields": {k: v for k, v in CAP["fields"].items() if k != "court_name"}}
+    assert response_owned.head_of(_run(court, no_court), _served()) is None  # "Plaintiff" names a court case
 
 
 def test_an_arbitration_prints_no_court_line_and_its_own_role_words():
@@ -351,13 +372,42 @@ def test_a_form_set_on_the_forms_shell_gets_the_one_head_from_the_response_skele
     assert "{{ATTORNEY" not in out and out.count("Attorneys for") == 1
 
 
-def test_an_all_capitals_line_above_the_first_heading_is_discarded_as_head():
-    out = _impose(_served(), "| | |", "| --- | --- |", "| A | B |", "", "THE PARTIES MET AND CONFERRED.", "", *BODY)
-    assert out == _expect(H(), *BODY)
+def test_an_all_capitals_line_below_the_last_head_line_stays_as_the_body():
+    out = _impose(
+        _served(),
+        "| | |",
+        "| --- | --- |",
+        "| JANE DOE, Plaintiff, v. ACME CORP., Defendant. | Case No. 1 |",
+        "",
+        "THE PARTIES MET AND CONFERRED.",
+        "",
+        *BODY,
+    )
+    assert out == _expect(H(), "THE PARTIES MET AND CONFERRED.", "", *BODY)
+
+
+def test_no_body_line_below_the_head_is_ever_discarded():
+    """Review 2026-12-03: the head ran to the last all-capitals line above the
+    first heading, so a preamble and a section heading the model wrote in bold
+    capitals went with it, and a table after the preamble took the preamble."""
+    row = "| JANE DOE, Plaintiff, v. ACME CORP., Defendant. | Case No. 24EX000001 |"
+    pre = "Plaintiff JANE DOE responds to the interrogatories as follows:"
+    body = [pre, "", "**GENERAL OBJECTIONS**", "", "Plaintiff objects to every definition.", "",
+            "| Term | Meaning |", "| --- | --- |", "| YOU | Plaintiff |", "", *BODY]  # fmt: skip
+    for tail in (body, body[2:], body[6:]):
+        out = _impose(_served(), *CAPTION_TOP, row, "", "**PLAINTIFF'S RESPONSES, SET ONE**", *ID_ROWS, *tail)
+        assert out == _expect(H(), *tail)
 
 
 def test_a_draft_with_no_heading_or_label_loses_only_its_head_structure():
-    out = _impose(_served(), "| | |", "| --- | --- |", "| A | B |", "", "Responding party answers as follows.")
+    out = _impose(
+        _served(),
+        "| | |",
+        "| --- | --- |",
+        "| JANE DOE, Plaintiff, v. ACME CORP., Defendant. | Case No. 1 |",
+        "",
+        "Responding party answers as follows.",
+    )
     assert out == _expect(H(), "Responding party answers as follows.")
 
 
@@ -381,7 +431,7 @@ def test_an_unknown_marker_in_the_head_leaves_the_firm_with_no_head_form():
 def test_the_audit_never_reads_the_rendered_head_but_reads_a_kept_preamble():
     pre = "Plaintiff JANE DOE provides the following responses, as follows:"
     owned = _owned(_served())
-    out, _ = owned.impose(_doc("| A | B |", "", pre, "", *BODY))
+    out, _ = owned.impose(_doc("| JANE DOE, Plaintiff, v. ACME CORP., Defendant. | Case No. 1 |", "", pre, "", *BODY))
     view = owned.audit_view(out)
     assert "Sample Law Group" not in view and "PROPOUNDING PARTY" not in view
     assert pre in view and "Responding party has not completed its investigation." in view
@@ -413,3 +463,43 @@ def test_a_form_whose_last_head_line_is_mixed_case_still_re_runs_byte_identical(
     once, _ = owned.impose(_doc(*BODY))
     twice, _ = owned.impose(once)
     assert twice == once and once.count("Dept. 5") == 1
+
+
+@pytest.mark.parametrize(
+    ("kind", "body"),
+    [
+        ("special_interrogatories", ["Plaintiff responds to the interrogatories as follows.", "",
+                                     "**INTERROGATORY NO. 1:**", "State your name.", "",
+                                     "**RESPONSE TO INTERROGATORY NO. 1:**", "Alpha Example.", "",
+                                     "Dated: a date", "", "JANE ROE", "Attorneys for Plaintiff ALPHA"]),
+        ("requests_for_admission", ["**REQUEST NO. 1:**", "Admit X.", "", "**RESPONSE TO REQUEST NO. 1:**",
+                                    "Admit.", "", "JANE ROE"]),
+        ("form_interrogatories", ["Answers.", "", "1.1 State the name of each person.", "RESPONSE: Jane", "",
+                                  "2.1 State your name.", "RESPONSE: ALPHA"]),
+        ("requests_for_production", ["**PRELIMINARY STATEMENT**", "", "Responding party has not finished.", "",
+                                     "**GENERAL OBJECTIONS**", "", "1. Responding party objects to each request.",
+                                     "", "**REQUEST FOR PRODUCTION NO. 1:**", "All docs."]),
+        ("requests_for_production", ["Plaintiff responds:", "", "PLAINTIFF OBJECTS TO EACH REQUEST AS OVERBROAD.",
+                                     "", "**REQUEST FOR PRODUCTION NO. 1:**", "All docs."]),
+        ("requests_for_production", ["Intro statement mixed case.", "",
+                                     "Attorneys for Defendant have agreed to meet and confer.", "",
+                                     "**REQUEST FOR PRODUCTION NO. 1:**", "x"]),
+        ("requests_for_production", ["Definitions follow.", "", "| Term | Meaning |", "| YOU | plaintiff |", "",
+                                     "**REQUEST FOR PRODUCTION NO. 1:**", "x"]),
+    ],
+)  # fmt: skip
+def test_strip_keeps_every_body_line_whatever_the_labels(kind, body):
+    """Review 2026-12-03 (seven shapes): a body whose labels the set's pattern
+    does not match, a closing "Attorneys for" line, capitals, a mixed-case
+    "Attorneys for" sentence and a body table each took body lines with the head."""
+    head = [
+        "JANE ROE (SBN 1)",
+        "Attorneys for Plaintiff ALPHA",
+        "",
+        "| A v. B | Case No. 1 |",
+        "| SET NO.: | One |",
+        "",
+    ]
+    owned = response_owned.Owned(_served(kind))
+    gone, rest = response_head.strip([*head, *body], owned._req())
+    assert gone == head[:-1] and rest == ["", *body]

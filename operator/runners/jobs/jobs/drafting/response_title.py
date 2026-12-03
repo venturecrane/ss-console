@@ -1,5 +1,5 @@
-"""The words of a response's head: the firm's title, the parties with their
-roles, the set number (``response_head`` renders the head from them).
+"""A response's head, written by code: the firm's title, the caption and the
+identification block (``response_owned`` places them; this module words them).
 
 WHY (2026-11-30, an arbitration matter). The model composed the whole response
 paper from the skeleton, then the audit and the repair guard read the firm's
@@ -18,12 +18,17 @@ the model's to write. Each is built here from what the job already holds:
 * the roles from the served set's own party lines ("Plaintiff JANE DOE",
   "Claimant ..."): an arbitration has claimants and respondents and no court,
   and nothing here needs a court;
-* the parties made whole (``with_parties``) and the set number in words.
+* the IDENTIFICATION BLOCK from ``served.json``: the parties as served and the
+  set number in words ("One");
+* the CAPTION from ``caption.json`` (#4268: the court's paper, else the served
+  set's own caption): the case number, the court line when the paper names one
+  court line, and the parties when each side has exactly one. What the caption
+  does not carry is left as drafted and recorded, never required.
 
-``response_head`` prints these into the firm's own head form. Nothing here
-edits a drafted line: three rounds of rewriting the model's head with patterns
-(2026-12-02) left title fragments, an unclosed bold mark and two titles, so the
-head is now rendered whole and the model's is discarded by structure.
+A firm whose response skeleton carries a head form (``response_head``) has its
+head rendered whole from these words, and the model's head is discarded; the
+``put_*`` edits below are for a firm with no head form, so its responses keep
+every line code set before head forms existed (2026-12-03 review).
 """
 
 from __future__ import annotations
@@ -52,9 +57,22 @@ KINDS = {
     "form_interrogatories": "FORM INTERROGATORIES",
     "requests_for_admission": "REQUESTS FOR ADMISSION",
 }
+#: The title line of a response: it names "RESPONSE(S) TO" and is not an item's heading.
+_TITLE = re.compile(r"(?i)\bRESPONSES?\s+TO\b")
+_ITEM_HEAD = re.compile(r"(?i)^[\W_]*RESPONSES?\s+TO\b.*\bNO\.?\s*\d")
+_CASE_NO = re.compile(r"(?i)(?P<pre>\bCase\s+No\.?\s*:?\s*)(?P<v>[^|\n]*?)(?P<post>\s*\**\s*(?:\||$))")
+#: Where the case number's value ends inside its cell: a line break ("<br>") or
+#: a new bold run (" **"). What follows (a title the draft wrote below or beside
+#: the case number) is the cell's and is kept: 2026-12-02, 6 of 16 replayed
+#: renders lost that title when the whole rest of the cell was replaced.
+_CASE_END = re.compile(r"<br\s*/?>|\s+\*\*")
+_COURT_LINE = re.compile(r"(?i)\bcourt\b")
+_PARTIES = re.compile(
+    r"^(?P<l>.+?),\s*(?P<lr>[A-Za-z()'’ ]{3,30}?),?\s+vs?\.\s+(?P<r>.+?),\s*(?P<rr>[A-Za-z()'’ ]{3,30}?)\s*\.?\s*$"
+)
 NO_FORM_NOTE = (
-    "The caption and title are as the draft wrote them: the firm has no caption form on file for responses, "
-    "so code did not set them. Check them against the firm's filed form."
+    "The title is as the draft wrote it: the firm has no title form on file for responses, "
+    "so code did not set it. Check it against the firm's filed form."
 )
 
 
@@ -207,14 +225,121 @@ def set_words(n: int) -> str:
     return WORDS[n - 1] if 0 < n <= len(WORDS) else str(n)
 
 
+def _core(cell: str) -> tuple[str, str, str]:
+    """(leading marks, the words, trailing marks) of a cell or a line."""
+    m = re.match(r"^(\s*[*_`]*\s*)(.*?)(\s*[*_`]*\s*)$", cell)
+    return (m.group(1), m.group(2), m.group(3)) if m else ("", cell, "")
+
+
+def put_title(lines: list[str], cut: int, new: str) -> bool:
+    """The first title line above ``cut`` set to ``new``; False when there is none."""
+    for i in range(cut):
+        ln = lines[i]
+        if not _TITLE.search(ln) or _ITEM_HEAD.match(ln):
+            continue
+        cells = ln.split("|")
+        for k, c in enumerate(cells):
+            if _TITLE.search(c):
+                a, _w, b = _core(c)
+                cells[k] = f"{a}{new}{b}"
+                lines[i] = "|".join(cells)
+                return True
+    return False
+
+
+def put_identification(lines: list[str], served: Any) -> list[str]:
+    """The identification block's values as ``served.json`` states them, one
+    row per key (a draft that repeats a row keeps the first); the keys set."""
+    want = {
+        "propounding_party": served.propounding_party,
+        "responding_party": served.responding_party,
+        "set_number": set_words(int(served.set_number)) if served.set_number else "",
+    }
+    done: list[str] = []
+    repeats: list[int] = []
+    for i, ln in enumerate(lines):
+        m = firm_frame.ID_LINE.search(ln)
+        if not m:
+            continue
+        key = f"{m.group(1).lower()}_party" if m.group(1) else "set_number"
+        value = " ".join(str(want.get(key) or "").split())
+        if not value:
+            continue
+        if key in done:  # one row per key: the served set names one party a side
+            repeats.append(i)
+            continue
+        a, _w, b = _core(m.group(2))
+        tail = ln[m.end(2) :]
+        lines[i] = ln[: m.start(2)] + f"{a}{value}{b}" + (" " if tail.startswith("|") and not b else "") + tail
+        done.append(key)
+    for i in reversed(repeats):
+        del lines[i]
+    return done
+
+
 def _value(fields: dict[str, Any], key: str) -> str:
     v = (fields or {}).get(key)
     return " ".join(str(v.get("value") or "").split()) if isinstance(v, dict) else ""
 
 
+def _case_number_set(line: str, m: re.Match[str], case: str) -> list[str]:
+    """``line`` with its case number set; what the draft wrote after it in the
+    same cell (a title) kept, on a row of its own below, in the same column."""
+    cut = _CASE_END.search(m.group("v"))
+    if cut is None:
+        return [line[: m.start("v")] + case + line[m.end("v") :]]
+    after = m.start("v") + (cut.end() if cut.group(0).startswith("<") else cut.start())
+    bar = m.group("post").endswith("|")
+    rest = (line[after : m.end("v")] + m.group("post").rstrip("|")).strip()
+    if not bar:
+        return [line[: m.start("v")] + case, rest]
+    cells = (line[: m.start("v")] + case + " " + line[m.end("post") - 1 :]).split("|")
+    k = line[: m.start("v")].count("|")
+    below = ["" if j in (0, len(cells) - 1) else " " for j in range(len(cells))]
+    below[k] = f" {rest} "
+    return ["|".join(cells), "|".join(below)]
+
+
+def put_caption(lines: list[str], cut: int, fields: dict[str, Any]) -> list[str]:
+    """The caption's case number, court line and parties as ``caption.json``
+    read them, each only where the paper carries it; the keys set."""
+    done: list[str] = []
+    case = _value(fields, "case_number")
+    court = _value(fields, "court_name")
+    sides = [
+        [" ".join(str(x.get("value") or "").split()) for x in fields.get(s) or [] if isinstance(x, dict)]
+        for s in ("plaintiffs", "defendants")
+    ]
+    courts = [i for i in range(cut) if _COURT_LINE.search(lines[i]) and "|" not in lines[i]]
+    if court and len(courts) == 1:
+        a, _w, b = _core(lines[courts[0]])
+        lines[courts[0]] = f"{a}{court}{b}"
+        done.append("court_name")
+    for i in range(cut):
+        if case and "case_number" not in done:
+            m = _CASE_NO.search(lines[i])
+            if m:
+                lines[i : i + 1] = _case_number_set(lines[i], m, case)
+                done.append("case_number")
+        if all(len(s) == 1 and s[0] for s in sides) and "parties" not in done and re.search(r"\svs?\.\s", lines[i]):
+            cells = lines[i].split("|")
+            for k, c in enumerate(cells):
+                a, w, b = _core(c)
+                m = _PARTIES.match(w)
+                if m:
+                    cells[k] = f"{a}{sides[0][0]}, {m.group('lr')}, v. {sides[1][0]}, {m.group('rr')}.{b}"
+                    lines[i] = "|".join(cells)
+                    done.append("parties")
+                    break
+    return done
+
+
 __all__ = [
     "NO_FORM_NOTE",
     "missing",
+    "put_caption",
+    "put_identification",
+    "put_title",
     "role",
     "set_words",
     "title",

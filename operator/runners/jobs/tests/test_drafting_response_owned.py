@@ -160,6 +160,55 @@ def test_an_arbitration_with_no_court_gets_its_title_caption_and_identification_
     assert "**{{" not in out and "SET TWO" not in out and rec["title"] == "set"
 
 
+def test_a_firm_with_a_title_form_and_no_head_form_keeps_every_head_line_code_sets_today(tmp_path):
+    """Review 2026-12-03: a firm whose response skeleton has a title form and no
+    head slots (every firm on file today) lost the attorney block, the caption's
+    values, the identification block and the title that code already sets. Its
+    draft's head is edited in place, as before head forms existed."""
+    from types import SimpleNamespace
+
+    cap = {"fields": {"case_number": {"value": "01-26-0000-0099"}, "plaintiffs": [{"value": "ALPHA EXAMPLE"}],
+                      "defendants": [{"value": "BETA EXAMPLE INC."}]}}  # fmt: skip
+    (tmp_path / "caption.json").write_text(json.dumps(cap), encoding="utf-8")
+    run = SimpleNamespace(cls="discovery_response", data=tmp_path, firm=SimpleNamespace(skeleton=lambda cls: SKELETON),
+                          _block_lines=lambda: list(BLOCK))  # fmt: skip
+    assert response_head.template(SKELETON) is None and response_owned.head_of(run, _served()) is None
+    owned = response_owned.Owned(_served())
+    assert response_owned.compose_skeleton(owned, SKELETON, cap) == SKELETON  # the drafter sees the skeleton whole
+    unit = SimpleNamespace(data=tmp_path)
+    out = response_owned.impose(run, unit, _draft(), owned)
+    rec = json.loads((tmp_path / response_owned.RECORD).read_text(encoding="utf-8"))
+    assert out.splitlines()[:3] == BLOCK and rec["attorney_block"] is True
+    assert "| | **CLAIMANT'S RESPONSES TO RESPONDENT'S SECOND SET OF REQUESTS FOR PRODUCTION** |" in out
+    assert "| ALPHA EXAMPLE, Claimant, v. BETA EXAMPLE INC., Respondent. | Case No. 01-26-0000-0099 |" in out
+    assert rec["caption"] == ["case_number", "parties"]
+    assert "| PROPOUNDING PARTY: | Respondent BETA EXAMPLE INC. |" in out
+    assert "| RESPONDING PARTY: | Claimant ALPHA EXAMPLE |" in out and "| SET NO.: | Two |" in out
+    assert rec["identification"] == ["propounding_party", "responding_party", "set_number"]
+    assert rec["title"] == "set" and response_owned.notes(tmp_path) == []
+    assert response_owned.impose(run, unit, out, owned) == out  # the gate's second pass changes nothing
+
+
+def test_a_title_beside_the_case_number_is_kept_on_its_own_row_and_set():
+    title = "**CLAIMANT ALPHA EXAMPLE'S RESPONSES TO RESPONDENT'S REQUESTS FOR PRODUCTION, SET TWO**"
+    two_rows = f"| Case No. 01-26-0000-0001 |\n| | {title} |"
+    assert two_rows in _draft()
+    one_cell = _draft().replace(two_rows, f"| Case No. 01-26-0000-0001 {title} |")
+    cap = {"fields": {"case_number": {"value": "01-26-0000-0099"}}}
+    out, rec = response_owned.Owned(_served()).impose(one_cell, cap, response_title.title_form(SKELETON), BLOCK)
+    assert "| Case No. 01-26-0000-0099 |" in out
+    assert "| | **CLAIMANT'S RESPONSES TO RESPONDENT'S SECOND SET OF REQUESTS FOR PRODUCTION** |" in out
+    assert rec["title"] == "set" and "case_number" in rec["caption"]
+
+
+def test_a_title_on_the_case_numbers_next_line_in_its_cell_is_kept():
+    lines = [
+        "| ALPHA EXAMPLE, Plaintiff, v. BETA EXAMPLE INC., Defendant. | Case No. EX-1<br>**PLAINTIFF'S RESPONSES TO SET ONE** |"
+    ]
+    assert response_title.put_caption(lines, 1, {"case_number": {"value": "EX-0000-0009"}}) == ["case_number"]
+    assert lines[1:] == ["| | **PLAINTIFF'S RESPONSES TO SET ONE** |"] and "EX-0000-0009 |" in lines[0]
+
+
 def test_a_firm_with_no_title_form_keeps_the_drafted_title_and_the_attorney_is_told(tmp_path):
     out, rec = response_owned.Owned(_served()).impose(_draft())
     assert "CLAIMANT ALPHA EXAMPLE'S RESPONSES TO RESPONDENT'S REQUESTS FOR PRODUCTION, SET TWO" in out
@@ -528,8 +577,7 @@ def test_a_repeated_identification_block_is_discarded_with_the_head_and_one_bloc
     """A draft that wrote the propounding row three times (2026-12-02, three
     units): with the firm's head form the whole model head goes and the head
     code renders carries one row per key. A bold all-capitals line the model
-    wrote as a section heading above the first request is head structure too
-    (``response_head`` risk: an all-capitals line above the first item goes)."""
+    wrote as a section heading below the head is the body's and stays."""
     rows = "| PROPOUNDING PARTY: | Respondent |\n| PROPOUNDING PARTY: | Respondent BETA |\n"
     md = (
         _draft(BLOCK)
@@ -541,5 +589,21 @@ def test_a_repeated_identification_block_is_discarded_with_the_head_and_one_bloc
     out, rec = _owned_with_head({"fields": {"plaintiffs": [{"value": "ALPHA EXAMPLE"}],
                                             "defendants": [{"value": "BETA EXAMPLE INC."}]}}).impose(md)  # fmt: skip
     assert out.count("PROPOUNDING PARTY:") == 1 and "| PROPOUNDING PARTY: | Respondent BETA EXAMPLE INC. |" in out
-    assert _SECTION_HEAD not in out and rec["head_discarded"] > 0
-    assert out.split("\n\n**REQUEST FOR PRODUCTION NO. 25:**", 1)[0].endswith("| SET NO.: | Two |")
+    assert out.count(_SECTION_HEAD) == 1 and rec["head_discarded"] > 0  # the body's own heading is the body's
+    assert out.split(f"\n\n{_SECTION_HEAD}\n\n**REQUEST FOR PRODUCTION NO. 25:**", 1)[0].endswith("| SET NO.: | Two |")
+
+
+def test_a_repeated_identification_block_without_a_head_form_keeps_one_row_per_key():
+    """The same draft for a firm with no head form: one row per key stays, set
+    by code, and the body's own heading just below the rows is never the title."""
+    rows = "| PROPOUNDING PARTY: | Respondent |\n| PROPOUNDING PARTY: | Respondent BETA |\n"
+    md = (
+        _draft(BLOCK)
+        .replace("| | **CLAIMANT ALPHA EXAMPLE'S RESPONSES TO RESPONDENT'S REQUESTS FOR PRODUCTION, SET TWO** |\n", "")
+        .replace("| PROPOUNDING PARTY: | Respondent |\n", rows + rows)
+        .replace("# RESPONSES\n", _SECTION_HEAD + "\n")
+    )
+    out, rec = response_owned.Owned(_served()).impose(md, None, response_title.title_form(SKELETON), BLOCK)
+    assert out.count("PROPOUNDING PARTY:") == 1 and "| PROPOUNDING PARTY: | Respondent BETA EXAMPLE INC. |" in out
+    assert rec["identification"] == ["propounding_party", "responding_party", "set_number"]
+    assert out.count(_SECTION_HEAD) == 1 and rec["title"] == "left"

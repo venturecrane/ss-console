@@ -13,7 +13,9 @@ wording, not the firm's filed form. Each of those regions is code's:
   block): rendered whole by code from the firm's head form in its response
   skeleton and the values the job holds (``response_head``). The model's head
   is discarded by structure, never edited (``response_head.strip``). A firm with
-  no head form keeps the draft's head and the attorney is told;
+  no head form keeps the draft's head with code's edits to it (``response_title``:
+  the firm's attorney block, the caption's values, the identification block and
+  the firm's title), as before head forms existed;
 * each RESTATED REQUEST: the served text, verbatim, by its printed number
   (``served.numbered``, so a set numbered from 25 keeps 25 to 49);
 * the OPENING and CLOSING, when the firm's frame will replace them at the gate
@@ -39,10 +41,12 @@ from typing import Any
 
 from . import firm_frame, response_head, response_title, served as served_mod
 from .review import _RESPONSE_LABELS, _heading
+from .sets import _ATTORNEYS_FOR, _plain
 
 RECORD = "fixed-regions.json"
 _SECTION = re.compile(r"^#{1,3} ")
 CONTEXT = "(the served request, verbatim, restated by code: context, not under audit)"
+_TABLE = re.compile(r"^\s*\|")
 
 
 @dataclass
@@ -207,17 +211,22 @@ class Owned:
         lines[: self.head_end(lines)] = bbody[: self.head_end(bbody)]
         return "\n".join(lines).rstrip("\n") + "\n" + ("\n" + sep + notes if sep else "")
 
-    def impose(self, doc: str) -> tuple[str, dict]:
+    def impose(
+        self, doc: str, cap: dict[str, Any] | None = None, form: str | None = None, block: list[str] | None = None
+    ) -> tuple[str, dict]:
         """``doc`` with the restated requests and the head written by code, and
-        what was set or left (``RECORD``). The model's head is discarded whole
-        (``response_head.strip``) and the rendered head put on top; idempotent,
-        because every line code renders is head structure."""
+        what was set or left (``RECORD``). With a head form the model's head is
+        discarded whole (``response_head.strip``) and the rendered head put on
+        top; idempotent, because every line code renders is head structure.
+        Without one, the draft's head is edited in place from ``cap``
+        (``caption.json``), the title ``form`` and the firm's attorney ``block``
+        (:meth:`_edit_head`)."""
         body, sep, notes = doc.partition("=== ATTORNEY NOTES ===")
         lines = body.splitlines()
         lines, requests = self.put_requests(lines, self.want(), near=True)
         rec: dict[str, Any] = {"requests_restated": requests}
         if self.head is None:
-            rec["title"] = "no_form"
+            rec.update(self._edit_head(lines, cap, form, block or []))
         else:
             ours = len(self.head) if lines[: len(self.head)] == self.head else 0
             gone, rest = response_head.strip(lines, self._req(), ours)
@@ -229,6 +238,43 @@ class Owned:
             rec["_discarded"] = gone[ours:]
         out = "\n".join(lines).rstrip("\n") + "\n"
         return out + ("\n" + sep + notes if sep else ""), rec
+
+    def _edit_head(self, lines: list[str], cap: dict[str, Any] | None, form: str | None, block: list[str]) -> dict:
+        """A firm with no head form: the draft's head edited in place, as before
+        head forms existed: the firm's attorney block, the caption's values, the
+        identification block and the firm's title (``response_title``)."""
+        rec: dict[str, Any] = {"attorney_block": _put_block(lines, self.head_end(lines), block)}
+        cut = self.head_end(lines)  # after the block: it may change the line count
+        rec["caption"] = response_title.put_caption(lines, cut, (cap or {}).get("fields") or {})
+        cut = self.head_end(lines)  # a title kept below the case number adds a row
+        rec["identification"] = _ids(lines, cut, self.served)
+        new = response_title.title(form, self.served) if form else None
+        cut = self.head_end(lines)  # a repeated identification row dropped moves the end
+        rec["title"] = "no_form" if not form else ("set" if new and response_title.put_title(lines, cut, new) else
+                                                   "left")  # fmt: skip
+        return rec
+
+
+def _ids(lines: list[str], cut: int, served: Any) -> list[str]:
+    head = lines[:cut]
+    done = response_title.put_identification(head, served)
+    lines[:cut] = head
+    return done
+
+
+def _put_block(lines: list[str], cut: int, block: list[str]) -> bool:
+    """The firm's authored attorney block for the lines above the "Attorneys
+    for" line at the top of the head (no court needed: an arbitration has none)."""
+    at = next((i for i in range(cut) if _ATTORNEYS_FOR.match(_plain(lines[i]))), None)
+    if not block or at is None:
+        return False
+    above = [i for i in range(at) if lines[i].strip()]
+    if any(_TABLE.match(lines[i]) or _SECTION.match(lines[i]) for i in above):
+        return False
+    if [_plain(lines[i]) for i in above] == [_plain(x) for x in block]:
+        return False
+    lines[:at] = [*block]
+    return True
 
 
 def _text(lines: list[str], i: int, j: int, inline: str) -> str:
@@ -298,7 +344,9 @@ def parties_of(run: Any, s: Any) -> Any:
 
 def head_of(run: Any, whole: Any) -> list[str] | None:
     """The head code renders for ``whole`` (``response_head``), or None when the
-    firm's skeleton has no head form. A value the form prints and the job does
+    firm's skeleton has no head form, or when the form would drop a line a
+    draft's head prints today (``response_head.short``: no attorney block, or a
+    court case with no court line). A value the form prints and the job does
     not hold (a side's parties, the forum for the role words) stops the unit
     before anything is paid: a role or a party is never guessed."""
     from .outcome import DraftingFailed
@@ -308,7 +356,10 @@ def head_of(run: Any, whole: Any) -> list[str] | None:
     if tpl is None:
         return None
     block = getattr(run, "_block_lines", lambda: [])()
-    vals = response_head.values(whole, _json(run.data, "caption.json"), block, response_title.title_form(skeleton))
+    cap = _json(run.data, "caption.json")
+    vals = response_head.values(whole, cap, block, response_title.title_form(skeleton))
+    if response_head.short(tpl, vals, response_title._forum(whole, cap) == 0):
+        return None  # no attorney block or court line to print: the draft's head, edited as today
     lacks = response_head.lacks(tpl, vals)
     if lacks:
         raise DraftingFailed(
@@ -361,7 +412,12 @@ def impose(run: Any, unit: Any, doc: str, owned: Owned | None = None) -> str:
     owned = owned or for_unit(run, unit)
     if owned is None:
         return doc
-    out, rec = owned.impose(doc)
+    cap, form, block = None, None, []
+    if owned.head is None:  # the draft's head is edited in place (Owned._edit_head)
+        cap = _json(run.data, "caption.json") or None
+        form = response_title.title_form(run.firm.skeleton(run.cls))
+        block = run._block_lines()
+    out, rec = owned.impose(doc, cap, form, block)
     gone = rec.pop("_discarded", [])
     if any(x.strip() for x in gone):  # what the model wrote as a head, for a diagnosis (seat only)
         (Path(unit.data) / response_head.DISCARDED).write_text("\n".join(gone) + "\n", encoding="utf-8")
@@ -374,7 +430,7 @@ def impose(run: Any, unit: Any, doc: str, owned: Owned | None = None) -> str:
 
 
 def notes(unit_data: Path) -> list[str]:
-    """What the attorney is told about the code regions: only a head left as drafted."""
+    """What the attorney is told about the code regions: only a title left as drafted."""
     p = Path(unit_data) / RECORD
     rec = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
     return [response_title.NO_FORM_NOTE] if rec.get("title") == "no_form" else []
