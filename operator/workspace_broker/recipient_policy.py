@@ -371,12 +371,25 @@ def authored_policy(customer_path: Path) -> RecipientPolicy:
     )
 
 
+def reply_refusal(customer_path: Path, sender: str, requester: Any) -> str | None:
+    """Why a reply to ``sender`` would not bind, or None: the seat may reply to
+    them (scope.inbound_allow_from) and, for a job (``requester`` not None), they
+    are its requester. The one rule ``reply_binding.verify`` and a redo's
+    check-only submit (``medchron_redo_reply``) both apply."""
+    if not authored_policy(customer_path).allows_reply_to(sender):
+        return "the sender of that email is not someone this seat may reply to (scope.inbound_allow_from)"
+    if requester is not None and sender != normalize_address(str(requester or "")):
+        return "that email's sender is not the person who requested the job"
+    return None
+
+
 __all__ = [
     "RecipientPolicy",
     "authored_policy",
     "canonicalize",
     "domain_of",
     "normalize_address",
+    "reply_refusal",
     "split_authored",
     "split_blocks",
     "split_device_replies",

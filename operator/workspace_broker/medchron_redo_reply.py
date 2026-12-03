@@ -16,12 +16,16 @@ from typing import Any
 
 from .broker_context import BrokerContext
 from .msgraph_ops import MsGraphRefused, MsGraphTransportError
+from .recipient_policy import reply_refusal
 from .reply_binding import _ops, request_email
 
 
-def refusal(broker: BrokerContext, ref: Any) -> str | None:
-    """Why the redo's reply could not be sent in the delivered job's thread
-    (its request email does not resolve in this seat's Inbox), or None."""
+def refusal(broker: BrokerContext, ref: Any, requester: Any) -> str | None:
+    """Why the redo's reply could not be sent in the delivered job's thread, or
+    None: its request email must resolve in this seat's Inbox, and its sender
+    pass the rule ``reply_binding.verify`` binds a job's reply by
+    (``recipient_policy.reply_refusal``: one the seat may reply to, and the
+    job's requester)."""
     text = str(ref or "").strip()
     if not text:
         return "redo_refused:no_reply: the delivered job records no request email, so the redo could not be answered"
@@ -34,6 +38,9 @@ def refusal(broker: BrokerContext, ref: Any) -> str | None:
             "redo_refused:no_reply: the delivered job's request email is not in this seat's Inbox as a received "
             "message, so the redo's reply could not be sent in its thread; nothing was queued"
         )
+    refused = reply_refusal(broker.customer_path, str(found.get("sender") or ""), str(requester or ""))
+    if refused is not None:
+        return f"redo_refused:no_reply: {refused}, so the redo's reply could not be sent; nothing was queued"
     return None
 
 

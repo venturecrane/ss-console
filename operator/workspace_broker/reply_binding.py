@@ -109,7 +109,7 @@ from .negotiation_ledger import NegotiationLedger
 from .negotiation_ledger import subject as negotiation_subject
 from .note_ledger import NoteLedger
 from .msgraph_ops import MsGraphOps, MsGraphRefused, MsGraphTransportError
-from .recipient_policy import authored_policy, normalize_address, sender_key
+from .recipient_policy import normalize_address, reply_refusal, sender_key
 from .casefile_casework import after_bound_reply, casefile_ledger_of
 from .reply_scheduled import casefile_subject as _casefile_subject, scheduled_recipient_ok as _scheduled_recipient_ok
 from .thread_answered import after_finish
@@ -483,13 +483,10 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     if found is None or not found["graph_message_id"]:
         raise BindingRefused("that email is not in this seat's Inbox as a received message")
     sender = found["sender"]
-    if not authored_policy(broker.customer_path).allows_reply_to(sender):
-        raise BindingRefused(
-            "the sender of that email is not someone this seat may reply to (scope.inbound_allow_from)"
-        )
+    refused = reply_refusal(broker.customer_path, sender, expected_sender if kind in JOB_KINDS else None)
+    if refused is not None:
+        raise BindingRefused(refused)
     if kind in JOB_KINDS:
-        if sender != normalize_address(expected_sender):
-            raise BindingRefused("that email's sender is not the person who requested the job")
         answered = after_finish(ops, _NOUN[kind], kind, ident, row, found["conversation_id"])
         if answered:
             raise _job_refused(answered, "thread_answered")

@@ -11,6 +11,7 @@ state every eligible visit once: nothing after it pays, nothing is filed.
   while some were eligible), or None.
 * ``EACH_HELD``: a redo's unit is never kept each write-up at a time; a unit in
   that form holds.
+* ``EXIT_REDO``: the exit both stops return.
 * ``release_refusal``: SMD's ``release`` (each write-up for a held unit) leads a
   redo only to a certain hold, so it is refused for a redo's unit.
 """
@@ -24,6 +25,11 @@ from ..medchron import form as FORM
 from ..medchron.redo_reuse import PRIOR_DIR
 
 EACH_HELD = "a redo states each visit once, and this unit is in the each write-up form"
+
+#: The exit of every redo stop above: its own code, so the job's reason is
+#: ``redo_no_collapse`` (``dag.py``'s visit_once ``exit_map``), never the
+#: ordinary visit_once hold a firm's first-time chronology can reach.
+EXIT_REDO = 4
 
 
 class ReleaseRefused(ValueError):

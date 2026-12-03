@@ -153,7 +153,13 @@ def not_queued(refusal: str | None, envelope: dict[str, Any]) -> dict[str, Any]:
     table's wrapper resolves (``verbs._medchron``, ``reply_binding``)."""
     if refusal is not None:
         return {"ok": True, "accepted": False, "reason": refusal}
-    return {"ok": True, "accepted": False, "checked": True, "request_ref": envelope.get("request_ref")}
+    return {
+        "ok": True,
+        "accepted": False,
+        "checked": True,
+        "request_ref": envelope.get("request_ref"),
+        "requested_by": envelope.get("requested_by"),
+    }
 
 
 def parse(request: dict[str, Any]) -> dict[str, Any] | None:

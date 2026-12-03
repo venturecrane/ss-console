@@ -22,10 +22,10 @@ WHAT IT DOES, in order:
    (``check_saved_work``: matter, clients, the files it pulled), else
    ``redo_unseeded:``; a chronology SMD filed by hand is redone only from
    saved work holding every source it cites (``redo_refused:hand_delivered``).
-2. Refuses when a redo of the same job is already queued, running or held,
-   or failed and not yet marked handled by SMD (``in_flight``; ``--handled``
-   names a failed redo SMD has dealt with, and the broker keeps that mark),
-   before touching anything; the broker refuses it again. Then asks the broker
+2. Refuses when a redo of the same job is already queued, running or held
+   (``in_flight``), before touching anything. A failed redo that SMD has not
+   marked handled is refused by the broker (``broker_check``), which keeps
+   every mark: ``--handled`` names a failed redo SMD has dealt with. Then asks the broker
    to run every submit check without queueing (``broker_check``): among them,
    that the delivered job's request email is still in this seat's Inbox, so
    the redo can be answered in its thread. A redo that could file with no
@@ -336,20 +336,13 @@ def plan(
     }
 
 
-def in_flight(d: Any, old: str, handled: list[str] | None = None) -> str | None:
-    """A redo of ``old`` from the broker's recent jobs that blocks another:
-    queued, running, held or delivered, or failed and not named ``handled``
-    (a failed redo blocks until SMD marks it handled). None otherwise; the
-    broker's own refusal, ``in_flight``, is the authority."""
+def in_flight(d: Any, old: str) -> str | None:
+    """A redo of ``old`` from the broker's recent jobs that is queued, running,
+    held or delivered, or None. A FAILED redo is never judged here: whether it
+    still blocks depends on the handled marks only the broker keeps (every
+    earlier ``--handled``), so ``broker_check`` decides it."""
     rows = d.broker._request({"action": "medchron_job_status"}).get("jobs") or []
-    done = set(handled or [])
-    live = [
-        r
-        for r in rows
-        if isinstance(r, dict)
-        and r.get("redo_of") == old
-        and not (r.get("state") == "failed" and str(r.get("id")) in done)
-    ]
+    live = [r for r in rows if isinstance(r, dict) and r.get("redo_of") == old and r.get("state") != "failed"]
     return str(live[0].get("id")) if live else None
 
 
@@ -434,7 +427,7 @@ def main(argv: list[str] | None = None) -> int:
             broker_check(d, request)
             return 0
         redo_plan.check(projection)  # over the limit, or visit_once would not compose every visit
-        running = in_flight(d, a.old_job_id, a.handled)
+        running = in_flight(d, a.old_job_id)
         if running is not None:
             raise Refused(f"job {running} already redoes job {a.old_job_id}; nothing was staged or queued")
         broker_check(d, request)  # the request email resolves, and every other submit check

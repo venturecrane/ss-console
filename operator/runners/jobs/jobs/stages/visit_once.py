@@ -387,7 +387,7 @@ def run(sr: StageRun) -> int:
         _atomic(d / MERGED, union.encode("utf-8"))
         _record(d, None, {}, {"form": VISITS_EACH, "held": R.EACH_HELD, "dollars": 0.0})
         sr.log(f"visit_once: the redo stops here: {R.EACH_HELD}")
-        return EXIT_HELD
+        return R.EXIT_REDO
     if FORM.visits_form(sr) == VISITS_EACH or not union.strip():
         _atomic(d / MERGED, (d / UNION).read_bytes())
         # A redo with no visit at all states each of none once: its counts are on record.
@@ -502,7 +502,7 @@ def _compose_all(sr: StageRun, d: Path, union: str, p: Plan, calls: Any, base: f
         _atomic(d / MERGED, union.encode("utf-8"))
         _record(d, p, results, {"form": "once", "held": held, "dollars": _dollars(sr, p, calls)})
         sr.log(f"visit_once: the redo stops here: {held}")
-        return EXIT_HELD
+        return R.EXIT_REDO
     _atomic(d / MERGED, out.encode("utf-8"))
     _record(d, p, results, {"form": "once", "dollars": _dollars(sr, p, calls)})
     sr.log(f"visit_once: {sum(r.status == 'composed' for r in results.values())} composed, "

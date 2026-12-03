@@ -828,12 +828,11 @@ def test_the_command_refuses_a_second_redo_before_it_stages_anything(tmp_path: P
     rows = [{"id": "J2", "redo_of": OLD, "state": "running"}, {"id": "J1", "redo_of": None, "state": "delivered"}]
     d = SimpleNamespace(broker=SimpleNamespace(_request=lambda _r: {"ok": True, "jobs": rows}))
     assert redo_form.in_flight(d, OLD) == "J2"
-    # A failed redo still blocks (2026-12-03) until SMD names it handled.
-    rows[0]["state"] = "failed"
-    assert redo_form.in_flight(d, OLD) == "J2"
-    assert redo_form.in_flight(d, OLD, ["J2"]) is None
     rows[0]["state"] = "held"
-    assert redo_form.in_flight(d, OLD, ["J2"]) == "J2"  # only a failed one is ever excused
+    assert redo_form.in_flight(d, OLD) == "J2"
+    # A failed redo is the broker's to judge (its handled marks), never the runner's.
+    rows[0]["state"] = "failed"
+    assert redo_form.in_flight(d, OLD) is None
 
 
 def test_the_dry_run_counts_with_the_keys_the_run_reuses_answers_by(tmp_path: Path, firm_config_path: Path) -> None:

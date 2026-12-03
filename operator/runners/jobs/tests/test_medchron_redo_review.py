@@ -9,7 +9,7 @@
   refuses a redo's unit.
 * ``redo_form`` reads the month's spend from the broker's allowance, asks the
   broker to run every submit check before it stages, and passes SMD's
-  ``--handled`` marks; a failed redo blocks the command until one is named.
+  ``--handled`` marks; whether a failed redo blocks is the broker's check.
 * The lane never holds a filed redo because the newer-delivery read failed: it
   leaves the ending unrecorded, parked, and reads again on a later poll.
 """
@@ -70,7 +70,7 @@ def test_a_redo_the_budget_stops_holds_at_visit_once(stage, monkeypatch):
     calls.per_piece = 1.0
     _use(monkeypatch, calls)
     monkeypatch.setattr(vo, "money", lambda _sr: (40 * vo.RATE + 0.05, 0.0, Pricing()))
-    assert vo.run(sr) == vo.EXIT_HELD
+    assert vo.run(sr) == R.EXIT_REDO
     rec = _record(d)
     assert rec["form"] == "once" and "not composed" in rec["held"] and rec["not_selected"] == 2
     assert (d / "merged.md").read_bytes() == (d / "merged_union.md").read_bytes()
@@ -83,7 +83,7 @@ def test_a_redo_with_visits_left_not_selected_holds_at_visit_once(stage, monkeyp
     _redo(sr)
     _use(monkeypatch, Calls(vs))
     monkeypatch.setattr(vo, "money", lambda _sr: (3 * 10 * vo.RATE + 0.1, 0.0, Pricing()))
-    assert vo.run(sr) == vo.EXIT_HELD
+    assert vo.run(sr) == R.EXIT_REDO
     rec = _record(d)
     assert rec["composed"] == 3 and rec["not_selected"] == 2 and "2 eligible visit(s)" in rec["held"]
     assert (d / "merged.md").read_bytes() == (d / "merged_union.md").read_bytes()
@@ -110,6 +110,24 @@ def test_short_names_each_way_a_redo_cannot_state_every_visit_once():
     assert R.short(NS(eligible=[], not_selected=[]), {}) is None
 
 
+def test_a_redo_stop_at_visit_once_holds_the_job_as_redo_no_collapse():
+    """Both redo stops exit ``EXIT_REDO``, which the DAG maps to a HELD job whose
+    reason reads as ``redo_no_collapse`` (paged to SMD), never the ordinary
+    visit_once hold a first-time chronology reaches."""
+    from jobs.medchron import dag
+    from jobs.proof import holds
+
+    stage_ = dag.by_name()["visit_once"]
+    outcome, reason = stage_.exit_map[R.EXIT_REDO]
+    assert R.EXIT_REDO not in (vo.EXIT_HELD, vo.EXIT_REFUSED)
+    assert (outcome, reason) == (
+        dag.HELD,
+        "redo_no_collapse: visit_once: the redo cannot state every eligible visit once",
+    )
+    assert holds.classify("medchron", reason) == (holds.SMD_FINISHING, "gate_held")
+    assert stage_.exit_map[vo.EXIT_HELD][1].startswith("visit_once held:")
+
+
 # -- fix 3: each write-up never serves a redo -------------------------------------------
 
 
@@ -120,7 +138,7 @@ def test_a_redo_unit_in_the_each_writeup_form_holds_and_release_refuses_it(stage
     _redo(sr)
     FORM.visits_set(sr.slug_dir, sr.unit.unit, "each_writeup", "invented: set by hand")
     monkeypatch.setattr(vo, "_calls", lambda: pytest.fail("a held redo spends nothing"))
-    assert vo.run(sr) == vo.EXIT_HELD
+    assert vo.run(sr) == R.EXIT_REDO
     assert _record(d)["held"] == R.EACH_HELD
     argv = ["release", "--slug-dir", str(sr.slug_dir), "--unit", sr.unit.unit, "--why", "held twice"]
     assert vo.main(argv) == 2
@@ -194,15 +212,21 @@ def test_a_dry_run_also_asks_the_broker_check(tmp_path, monkeypatch):
     assert redo_form.main([OLD_ID, "--by", "Sam", "--source", "x", "--cap", "150", "--dry-run"]) == 2
 
 
-def test_a_failed_redo_blocks_the_command_until_it_is_named_handled(tmp_path, monkeypatch):
-    failed = [{"id": NEWER, "redo_of": OLD_ID, "state": "failed"}]
-    staged, sent, seen = _command(tmp_path, monkeypatch, {"checked": True, "jobs": failed})
+def test_failed_redos_are_the_brokers_to_judge_by_its_handled_marks(tmp_path, monkeypatch, capsys):
+    """Redo A failed and SMD marked it handled on an earlier run (the broker
+    keeps that mark); redo B failed since. ``--handled B`` alone goes through:
+    the runner never refuses a failed redo itself, and the broker's check (which
+    reads every mark) decides. A broker refusal is relayed, nothing staged."""
+    earlier, failed = "01JZZZZZZZZZZZZZZZZZZZZZZA", NEWER
+    rows = [{"id": earlier, "redo_of": OLD_ID, "state": "failed"}, {"id": failed, "redo_of": OLD_ID, "state": "failed"}]
+    _staged, sent, seen = _command(tmp_path, monkeypatch, {"checked": True, "jobs": rows})
+    assert redo_form.main([OLD_ID, "--by", "Sam", "--source", "x", "--cap", "150", "--handled", failed]) == 0
+    assert sent and sent[0]["redo"]["handled"] == [failed]
+    assert [r["redo"]["handled"] for r in seen if (r.get("redo") or {}).get("check_only")] == [[failed]]
+    blocked = f"redo_refused:in_flight: job {failed} already redoes job {OLD_ID}"
+    staged, sent, _seen = _command(tmp_path / "b", monkeypatch, {"checked": False, "reason": blocked, "jobs": rows})
     assert redo_form.main([OLD_ID, "--by", "Sam", "--source", "x", "--cap", "150"]) == 2
-    assert sent == []
-    _staged, sent, seen = _command(tmp_path / "b", monkeypatch, {"checked": True, "jobs": failed})
-    assert redo_form.main([OLD_ID, "--by", "Sam", "--source", "x", "--cap", "150", "--handled", NEWER]) == 0
-    assert sent and sent[0]["redo"]["handled"] == [NEWER]
-    assert [r["redo"]["handled"] for r in seen if (r.get("redo") or {}).get("check_only")] == [[NEWER]]
+    assert sent == [] and not staged.exists() and "in_flight" in capsys.readouterr().err
 
 
 # -- fix 7: the lane never holds a filed redo on a failed read ---------------------------

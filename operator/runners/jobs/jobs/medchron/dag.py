@@ -28,6 +28,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from .dag_check import stages_from as stages_from, validate as _validate
+from ..stages import visit_once_redo as _VISIT_ONCE_REDO
 from .dag_visit_once import rehearse as _visit_once_rehearse, run as _visit_once_run, unpaid as _visit_once_unpaid
 from .job import Job, Unit
 from ..stages import (
@@ -329,6 +330,10 @@ STAGES: tuple[Stage, ...] = (
                 REFUSED,
                 "visit_once: the redo did not start (prior applied edits exceed 8% of projected sentences); "
                 "nothing was spent",
+            ),
+            _VISIT_ONCE_REDO.EXIT_REDO: (
+                HELD,
+                "redo_no_collapse: visit_once: the redo cannot state every eligible visit once",
             ),
         },
     ),

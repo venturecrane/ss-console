@@ -47,7 +47,13 @@ def test_a_check_only_redo_runs_every_check_and_queues_nothing(verbs):
     old = _delivered(v)
     rows, files = len(_rows(v)), sorted(queue.glob("*.json"))
     got = _submit_redo(v, old, check_only=True)
-    assert got == {"ok": True, "accepted": False, "checked": True, "request_ref": "msg-original"}
+    assert got == {
+        "ok": True,
+        "accepted": False,
+        "checked": True,
+        "request_ref": "msg-original",
+        "requested_by": "admin@example.test",
+    }
     assert len(_rows(v)) == rows and sorted(queue.glob("*.json")) == files
     # The checks still run: a second redo in flight is refused, never "checked".
     first = _submit_redo(v, old)["job_id"]
@@ -56,24 +62,73 @@ def test_a_check_only_redo_runs_every_check_and_queues_nothing(verbs):
     assert _submit_redo(v, old, check_only="yes")["reason"].startswith("redo_refused:bad_request: ")
 
 
-def _broker(v, found):
+_SEAT_YAML = """
+scope:
+  inbound_allow_from:
+    - admin@example.test
+    - other@example.test
+  admins:
+    - admin@example.test
+"""
+
+
+def _broker(v, found, customer_path=None):
     asked: list[str] = []
 
     def lookup(_ops, ref):
         asked.append(ref)
         return found
 
-    return SimpleNamespace(medchron=v, msgraph=object(), ledger=object(), audit_db_path="audit.db"), asked, lookup
+    broker = SimpleNamespace(
+        medchron=v, msgraph=object(), ledger=object(), audit_db_path="audit.db", customer_path=customer_path
+    )
+    return broker, asked, lookup
 
 
-def test_the_verb_table_refuses_a_checked_redo_whose_request_email_is_not_in_the_inbox(verbs, monkeypatch):
+def _seat(tmp_path):
+    (tmp_path / "seat").mkdir(exist_ok=True)
+    path = tmp_path / "seat" / "customer.yaml"  # the verbs fixture keeps its own in tmp_path
+    path.write_text(_SEAT_YAML, encoding="utf-8")
+    return path
+
+
+def _checked(v, old, broker):
+    req = {"action": "medchron_job_submit", "envelope": {"cap_usd": 150}}
+    return verbs_mod._medchron(
+        broker, "medchron_job_submit", {**req, "redo": {**_redo_block(old), "check_only": True}}, 0, ROOT
+    )
+
+
+def test_the_check_refuses_a_redo_whose_reply_the_binding_would_refuse(verbs, monkeypatch, tmp_path):
+    """The check-only submit passes only when ``reply_binding.verify`` would bind
+    the reply: the request email's sender is one the seat may reply to AND the
+    delivered job's requester (one rule, ``recipient_policy.reply_refusal``)."""
+    v, _db, _queue = verbs
+    old = _delivered(v)  # requested by admin@example.test
+    seat = _seat(tmp_path)
+    for sender, checked, why in (
+        ("stranger@example.test", False, "scope.inbound_allow_from"),
+        ("other@example.test", False, "not the person who requested the job"),
+        ("admin@example.test", True, ""),
+    ):
+        found = {"graph_message_id": "g-1", "sender": sender, "conversation_id": "c-1"}
+        broker, _asked, lookup = _broker(v, found, seat)
+        monkeypatch.setattr(msgraph_lookup, "find_received", lookup)
+        out = _checked(v, old, broker)
+        assert bool(out.get("checked")) is checked, (sender, out)
+        if not checked:
+            assert out["reason"].startswith("redo_refused:no_reply: ") and why in out["reason"], out
+
+
+def test_the_verb_table_refuses_a_checked_redo_whose_request_email_is_not_in_the_inbox(verbs, monkeypatch, tmp_path):
     """The check-only answer is ``checked`` only when the delivered job's
     request email resolves as a reply would bind (``reply_binding.request_email``)."""
     v, _db, _queue = verbs
     old = _delivered(v)
     req = {"action": "medchron_job_submit", "envelope": {"cap_usd": 150}}
-    for found, checked in ((None, False), ({"graph_message_id": ""}, False), ({"graph_message_id": "g-1"}, True)):
-        broker, asked, lookup = _broker(v, found)
+    ok = {"graph_message_id": "g-1", "sender": "admin@example.test"}
+    for found, checked in ((None, False), ({"graph_message_id": ""}, False), (ok, True)):
+        broker, asked, lookup = _broker(v, found, _seat(tmp_path))
         monkeypatch.setattr(msgraph_lookup, "find_received", lookup)
         out = verbs_mod._medchron(
             broker,
@@ -104,12 +159,12 @@ def test_a_graph_id_request_ref_is_looked_up_by_its_graph_id(monkeypatch):
     monkeypatch.setattr(msgraph_lookup, "received_by_graph_id", lambda _o, r: seen.append(("graph", r)) or None)
     monkeypatch.setattr(msgraph_lookup, "find_received", lambda _o, r: seen.append(("rfc", r)) or None)
     broker = SimpleNamespace(msgraph=object(), ledger=object(), audit_db_path="audit.db")
-    assert medchron_redo_reply.refusal(broker, "AAMkAGI2THVSAAA=") is not None
-    assert medchron_redo_reply.refusal(broker, "msg-1@example.test") is not None
+    assert medchron_redo_reply.refusal(broker, "AAMkAGI2THVSAAA=", "a@example.test") is not None
+    assert medchron_redo_reply.refusal(broker, "msg-1@example.test", "a@example.test") is not None
     assert seen == [("graph", "AAMkAGI2THVSAAA="), ("rfc", "<msg-1@example.test>")]
-    assert medchron_redo_reply.refusal(broker, "").startswith("redo_refused:no_reply: ")
+    assert medchron_redo_reply.refusal(broker, "", "a@example.test").startswith("redo_refused:no_reply: ")
     no_mail = SimpleNamespace(msgraph=None, ledger=None, audit_db_path="")
-    assert "could not be looked up" in medchron_redo_reply.refusal(no_mail, "msg-1@example.test")
+    assert "could not be looked up" in medchron_redo_reply.refusal(no_mail, "msg-1@example.test", "a@example.test")
 
 
 # -- a failed redo blocks until SMD marks it handled ----------------------------------
