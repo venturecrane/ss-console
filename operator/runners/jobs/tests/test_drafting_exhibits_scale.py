@@ -8,13 +8,19 @@ page's whole picture once per pixel row (about 1,650 copies a page at 150 dpi),
 and every read of the matter re-opened and re-rendered every file. This file
 pins the scaling on a synthetic matter (every word invented, made in the test)
 at 300 and 3,000 pages: ten times the pages in at most about fifteen times the
-time, the second read of the same matter opening no file, and the ink test
+work, the second read of the same matter opening no file, and the ink test
 taking each picture's bytes once.
+
+Work is counted, not timed (2026-12-03): a wall-clock or CPU-time ratio failed
+on a loaded CI runner (0.27 s against 4.44 s) with the code unchanged. The count
+is every Python line and call the path runs (``sys.settrace``), the same on any
+machine; a pass that went pairwise over the pages multiplies it by about a
+hundred at ten times the pages, which the falsifier below shows.
 """
 
 from __future__ import annotations
 
-import time
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -88,19 +94,40 @@ def _matter(tmp: Path, pages: int, files: int = 3) -> K.Matter:
     return K.make(tmp, made)
 
 
-def _whole(m: K.Matter) -> tuple[float, list[dict[str, Any]]]:
-    """The $0 path a job runs, timed: the code read, the price's counts, the
+def _steps(fn: Any, *args: Any) -> tuple[int, Any]:
+    """(the Python lines and calls ``fn(*args)`` ran, its result): a count of
+    work that does not move with the machine's load."""
+    n = [0]
+
+    def step(frame: Any, event: str, arg: Any) -> Any:
+        n[0] += 1
+        return step
+
+    was = sys.gettrace()
+    sys.settrace(step)
+    try:
+        got = fn(*args)
+    finally:
+        sys.settrace(was)
+    return n[0], got
+
+
+def _whole(m: K.Matter) -> tuple[int, list[dict[str, Any]]]:
+    """The $0 path a job runs, counted: the code read, the price's counts, the
     decision, and the summary and the reply's words."""
     X._LAYERS.clear()
     X._LAYERS_PAGES[0] = 0
-    t = time.process_time()
+    return _steps(_path, m)
+
+
+def _path(m: K.Matter) -> list[dict[str, Any]]:
     rows = X.read_pages(m.data, K.firm(), K.FACTS)
     S.counts(rows)
     S._whose(rows, {(r["id"], int(r["page"])): "none" for r in rows if not r.get("needs_read") and S._unsure(r)})
     rows = X.decide(m.data, rows, K.firm())
     S.delivery(m.data, rows, [])
     X.summary(m.data, rows, [])
-    return time.process_time() - t, rows
+    return rows
 
 
 @pytest.fixture(scope="module")
@@ -110,14 +137,14 @@ def matters(tmp_path_factory: pytest.TempPathFactory) -> tuple[K.Matter, K.Matte
     return _matter(tmp / "s", 300), _matter(tmp / "l", 3000)
 
 
-def test_ten_times_the_pages_take_at_most_about_fifteen_times_the_time(matters):
+def test_ten_times_the_pages_take_at_most_about_fifteen_times_the_work(matters):
     small_m, large_m = matters
     _whole(small_m)  # warm the imports and the regular expressions
-    small = min(_whole(small_m)[0] for _ in range(2))
+    small = _whole(small_m)[0]
     large, rows = _whole(large_m)
     assert len(rows) == 3000
     assert {r["decision"] for r in rows} >= {"keep", "keep_named", "leave_out", "leave_out_named"}
-    assert large < 15 * small, (round(small, 2), round(large, 2))
+    assert large < 15 * small, (small, large)
 
 
 def _signals(
@@ -144,7 +171,7 @@ def _signals(
     return sig, at, words
 
 
-def _passes(m: K.Matter) -> float:
+def _passes(m: K.Matter) -> int:
     """The decision passes over the whole matter's rows, no file opened:
     whose page, second copies, the price's counts, the decision, the hold's
     share, the reply's words and the summary. Their own cost per page is
@@ -154,10 +181,9 @@ def _passes(m: K.Matter) -> float:
 
     rows = X.read_pages(m.data, K.firm(), K.FACTS)
     sig, prints, words = _signals(m, rows)
-    best = float("inf")
-    for _ in range(3):
-        fresh = [{**r, "whose": "unconfirmed"} for r in rows]
-        t = time.process_time()
+    fresh = [{**r, "whose": "unconfirmed"} for r in rows]
+
+    def passes() -> None:
         P.whose(fresh, sig)
         P.duplicates(fresh, prints, words)
         S.counts(fresh)
@@ -165,15 +191,37 @@ def _passes(m: K.Matter) -> float:
         S._lost(done)
         S.delivery(m.data, done, [])
         X.summary(m.data, done, [])
-        best = min(best, time.process_time() - t)
-    return best
+
+    return _steps(passes)[0]
 
 
 def test_the_decision_passes_grow_in_step_with_the_pages(matters):
     small_m, large_m = matters
     _passes(small_m)
     small, large = _passes(small_m), _passes(large_m)
-    assert large < 15 * small, (round(small, 4), round(large, 4))
+    assert large < 15 * small, (small, large)
+
+
+def test_a_pass_that_goes_pairwise_over_the_pages_fails_the_count(matters, monkeypatch):
+    """FALSIFIER: the duplicates pass made to compare every page with every
+    other (the shape a second-copies check takes when written the slow way)
+    costs about a hundred times the work at ten times the pages, so the bound
+    above fails on it."""
+    from jobs.drafting import exhibit_pages_rules as P
+
+    real = P.duplicates
+
+    def pairwise(rows: list[dict[str, Any]], prints: Any, words: Any) -> Any:
+        for a in rows:
+            for b in rows:
+                if a is b:
+                    break
+        return real(rows, prints, words)
+
+    monkeypatch.setattr(P, "duplicates", pairwise)
+    small_m, large_m = matters
+    small, large = _passes(small_m), _passes(large_m)
+    assert large > 15 * small, (small, large)
 
 
 def test_a_second_read_of_the_same_matter_opens_no_file_and_reads_the_same(tmp_path, monkeypatch):
