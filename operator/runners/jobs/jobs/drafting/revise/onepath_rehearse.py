@@ -1,21 +1,23 @@
 """The $0 rehearsal of one path, step 2, over past change requests in the
-client's workspace: for each, what the step would do with the filed file and
-SMD's hand-finished answer key, by part, never a word of either.
+client's workspace: for each, what the job's own proof (``carry.prove``) does
+with the filed file and SMD's hand-finished answer key, by part and by the
+job's real reason code, never a word of either.
 
     python -m jobs.drafting.revise.onepath_rehearse <cases dir>
 
 Each case is a folder holding ``base.docx`` (the file as filed before the
-change) and ``key.docx`` (the version SMD filed by hand). Per case it prints
-the case's position (never its folder name), whether the paper reader reads
-both files, the parts the key changed, and what the step would end as:
+change) and ``key.docx`` (the version SMD filed by hand). The key's words are
+made in the filed file exactly as a job makes a change: every response the key
+changed allowed, each held to ``replace`` (the rehearsal does not know the
+asks). Per case it prints the case's position (never its folder name), the
+ending, and the responses the key changed:
 
-* ``carry``: the key changes responses only; every other part is the filed
-  file's byte for byte, so the step can make it and carry the rest;
-* ``region_change``: the key changes a fixed part (caption, closing, proof of
-  service): held for SMD;
-* ``unread``: a file does not read, or a changed response carries Word's
-  tracked changes: held for SMD;
-* ``structure_change``: the key numbers its responses other than the filed file.
+* ``carry``: the key's change is made in the filed file and every other part
+  proven as filed: the step can make it;
+* a hold reason (``held_for_smd``'s ``region_change``, ``unread``, ...);
+* a refusal code (``revise_layout_lost``, ``format_check``, ...): the job
+  would refuse it and SMD would finish it;
+* ``unread`` when a file does not read back (``set_units.read_base``).
 
 Then the counts of each. It reads files only: no model, no seat, nothing sent.
 """
@@ -23,29 +25,37 @@ Then the counts of each. It reads files only: no model, no seat, nothing sent.
 from __future__ import annotations
 
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
-from ..paper import carry, fingerprint
+from ..paper import carry, target as tg
+from . import set_units as su
 
 
 def case(d: Path) -> tuple[str, list[str]]:
-    """(the ending, the parts the key changed) for one case folder."""
-    base, key = carry.read_filed(d / "base.docx"), carry.read_filed(d / "key.docx")
-    if base.numbers is None or key.numbers is None:
-        return "unread", []
-    if base.numbers != key.numbers:
-        return "structure_change", []
-    a, b = fingerprint.of_file(d / "base.docx"), fingerprint.of_file(d / "key.docx")
-    if a is None or b is None:
-        return "unread", []
-    parts = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
-    items = set(base.numbers)
-    if any(p not in items for p in parts):
-        return "region_change", parts
-    if set(parts) & set(base.revised):
-        return "unread", parts
-    return "carry", parts
+    """(the ending, the responses the key changed) for one case folder."""
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        try:
+            base_md, base = su.read_base(d / "base.docx", work)
+            key_md, _key = su.read_base(d / "key.docx", work)
+        except (su.BaseUnproven, tg.ResponsesUnread):
+            return "unread", []
+        filed = carry.read_filed(d / "base.docx")
+        numbers, _outside = carry.changed(base_md, key_md, base.set_type, False)
+        try:  # the index and the notes are parts a change writes again (``index_fix``, ``carry.notes_edits``)
+            rec = carry.prove(
+                base_md, d / "base.docx", key_md, work / "out.docx", set(base.by_number()),
+                index_ok=True, cls="", fmt=None, set_type=base.set_type, revised=filed.revised, notes_ok=True,
+            )  # fmt: skip
+        except su.Refused as exc:
+            return exc.code, numbers
+        except tg.Held as exc:
+            return exc.reason, numbers
+        except ValueError:  # the key no longer reads as the same numbered responses
+            return "revise_layout_lost", numbers
+        return ("carry" if rec["out"] else "unchanged"), list(rec["changed"])
 
 
 def main(argv: list[str]) -> int:
@@ -54,12 +64,35 @@ def main(argv: list[str]) -> int:
         return 2
     cases = sorted(d for d in Path(argv[0]).iterdir() if (d / "base.docx").is_file() and (d / "key.docx").is_file())
     tally: Counter[str] = Counter()
+    passed = 0
     for i, d in enumerate(cases, 1):
         ending, parts = case(d)
+        moved = regions(d)
+        held = [r for r in moved if r not in WRITTEN_AGAIN]
+        passed += not held
         tally[ending] += 1
-        print(f"case {i}: {ending}; parts changed: {', '.join(parts) or 'none'}")
+        print(
+            f"case {i}: {ending}; responses changed: {', '.join(parts) or 'none'}; "
+            f"other parts changed: {', '.join(moved) or 'none'}; region check: {'held' if held else 'passes'}"
+        )
     print(f"{len(cases)} case(s): " + ", ".join(f"{k} {n}" for k, n in sorted(tally.items())))
+    print(f"region check: {passed} of {len(cases)} pass (the index and the notes written again, every other part held)")
     return 0
+
+
+#: The parts outside the responses a change writes again.
+WRITTEN_AGAIN = ("index", "notes")
+
+
+def regions(d: Path) -> list[str]:
+    """The parts outside the responses the key changed, by the paper reader's
+    fingerprints; ``unread`` when either file does not read as a paper."""
+    from ..paper import fingerprint
+
+    a, b = fingerprint.of_file(d / "base.docx"), fingerprint.of_file(d / "key.docx")
+    if a is None or b is None:
+        return ["unread"]
+    return sorted(k for k in set(a) | set(b) if not k[:1].isdigit() and a.get(k) != b.get(k))
 
 
 if __name__ == "__main__":

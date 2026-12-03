@@ -115,6 +115,25 @@ def test_response_heading_words_on_its_own_line(tmp_path: Path) -> None:
     assert rs.items[1].answer == ("Invented answer two.",) and rs.items[1].objections == ()
 
 
+def test_an_answer_that_only_uses_the_word_object_is_no_objection(tmp_path: Path) -> None:
+    """The reader and the change check share one objection test (``vocab.OBJECTION``).
+    FALSIFIER: split on the bare word "object" and answer 1 reads as the firm's
+    objection, so a change to it holds or never comes."""
+    answers = {
+        1: ["(a) An invented falling object struck the invented shelf.", "(b) Nothing else fell."],
+        2: ["Responding Party does not object and answers: invented answer two."],
+        3: ["Responding Party further objects that the invented request is vague.", "Invented answer three."],
+        4: ["Objections: the invented request is compound.", "Invented answer four."],
+    }
+    rs = _read(_response_file(tmp_path / "r.docx", answers))
+    assert [len(x.objections) for x in rs.items] == [0, 0, 1, 1]
+    assert rs.items[0].answer == tuple(answers[1]) and rs.items[1].answer == tuple(answers[2])
+    from jobs.drafting.paper import vocab
+
+    for text in (answers[1][0], answers[2][0]):  # the same test in the change check
+        assert not vocab.objects(text)
+
+
 def test_rfp_response_index_before_the_closing(tmp_path: Path) -> None:
     rs = _read(
         _response_file(

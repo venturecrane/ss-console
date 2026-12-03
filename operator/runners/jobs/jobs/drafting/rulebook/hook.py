@@ -12,8 +12,12 @@ from __future__ import annotations
 from typing import Any, cast
 
 from .. import render
+from ..paper import target as tg
 from . import book, stage
 from .types import Ask, Mode, StageDoc, StageJob
+
+#: The stage's reason for an objection the book has no sentence for (``stage.NOTES``).
+PHRASE_MISSING = "phrase_missing"
 
 
 def enabled(firm: Any, mode: Mode) -> bool:
@@ -46,6 +50,11 @@ def at_gate(run: Any, unit: Any, md: str) -> str:
     body, notes = render.split_notes(md)
     doc = StageDoc(key=unit.key or "doc", md=body, doc_type=unit.variant or run.cls, hint=unit.variant)
     res = stage.run(_job(run, run.data, "first_draft"), doc)
+    missing = dict.fromkeys(x.item for x in res.left if x.reason == PHRASE_MISSING)
+    if missing:
+        # An asked objection the firm's book has no words for: never delivered
+        # dropped, never a sentence of the model's (r22, 2026-12-02). SMD's.
+        raise tg.held("objection_not_in_book", "; ".join(f"{doc.key} No. {n}" for n in missing))
     if res.md == body and not res.notes:
         return md
     notes = "\n".join([notes, *(f"- {n}" for n in res.notes)]).strip()

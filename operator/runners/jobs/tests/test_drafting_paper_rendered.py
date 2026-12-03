@@ -385,6 +385,65 @@ def test_a_filed_versions_fingerprints_come_from_the_file_alone(rendered):
     assert fingerprint.of_file(_note("Notes: Responses to Special Interrogatories, Set Two", NOTE_BULLETS)) is None
 
 
+def test_a_filed_version_records_its_units_and_a_file_that_does_not_read_records_none(rendered, tmp_path):
+    import hashlib
+    import json
+
+    from test_drafting_revise import VersionSeat, _plan
+
+    from jobs.drafting.revise import versions
+
+    seat = VersionSeat({"draft-0001": b"filed brief", "notes-0001": b"filed notes"})
+    plan = _plan(tmp_path, seat)
+    draft = rendered["response-srog-shell"].read_bytes()
+    Path(plan[0]["local_path"]).write_bytes(draft)  # the draft a Word paper; the notes stay plain bytes
+    plan[0].update(sha256=hashlib.sha256(draft).hexdigest(), bytes=len(draft))
+    versions.file_versions(seat, "m", plan, tmp_path, lambda m: None, folder_id="folder-0001", pause=0)
+    state = json.loads((tmp_path / "versions.json").read_text())
+    assert state["draft"]["units"] == fingerprint.of_file(draft) and "1" in state["draft"]["units"]
+    assert state["attorney_notes"]["units"] is None and "units" in state["attorney_notes"]
+
+
+def test_a_fingerprint_that_raises_still_leaves_the_filed_version_proven(rendered, tmp_path, monkeypatch):
+    import json
+
+    from test_drafting_revise import VersionSeat, _plan
+
+    from jobs.drafting.revise import versions
+
+    def boom(_source: Any) -> None:
+        raise fingerprint.NotThisFile("an odd file")
+
+    monkeypatch.setattr(fingerprint, "of_file", boom)
+    seat = VersionSeat({"draft-0001": b"filed brief", "notes-0001": b"filed notes"})
+    proof = versions.file_versions(
+        seat, "m", _plan(tmp_path, seat), tmp_path, lambda m: None, folder_id="folder-0001", pause=0
+    )
+    assert len(proof) == 2
+    state = json.loads((tmp_path / "versions.json").read_text())
+    assert all(state[k]["proven"] is True and state[k]["units"] is None for k in ("draft", "attorney_notes"))
+
+
+def test_learning_a_style_from_a_tracked_file_refuses(rendered, tmp_path):
+    from jobs.drafting.paper import learn
+
+    good = tmp_path / "good.docx"
+    good.write_bytes(rendered["response-srog-shell"].read_bytes())
+    assert learn.learn("responses_to_special_interrogatories", [good]).documents == 1
+    tracked = tmp_path / "tracked.docx"
+    tracked.write_bytes(_edit(good.read_bytes(), _wrap("ins")))
+    with pytest.raises(learn.LearnError, match="tracked_changes"):
+        learn.learn("responses_to_special_interrogatories", [good, tracked])
+
+
+def test_the_rehearsal_counts_an_unfinished_file_as_not_read(rendered, tmp_path, capsys):
+    from jobs.drafting.paper import rehearse
+
+    (tmp_path / "a.docx").write_bytes(_edit(rendered["response-srog-shell"].read_bytes(), _wrap("ins")))
+    assert rehearse.rehearse(tmp_path, None) == 1
+    assert "tracked_changes" in capsys.readouterr().out
+
+
 def test_a_renumbered_relationship_id_changes_no_fingerprint():
     def props(rid: str) -> str:
         el = parse_xml(f'<w:rPr {nsdecls("w", "r")}><w:b/><w:x r:id="{rid}"/></w:rPr>')

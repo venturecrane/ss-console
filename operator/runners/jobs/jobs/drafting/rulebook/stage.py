@@ -13,8 +13,9 @@ gate) or filed (``revise``), the same steps:
 4. the grid (``grid.ask``: one call per document, cached) for judged clauses;
    ``always`` clauses decided by code for every item;
 5. the makers (``makers.py``), one cell at a time on the document's own
-   blocks, a ground with no book sentence written for the request
-   (``written.py``) or left;
+   blocks; a ground with no book sentence is left (``phrase_missing``), and
+   the job holds (``book_run.stage_left``): an objection is filed only in the
+   firm's own book words or a firm rule's phrase (r22, 2026-12-02);
 6. the check again: every sentence made is in its response, every sentence
    removed is gone.
 
@@ -31,7 +32,6 @@ An amended response is a response document like any other. The result is kept at
 
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 from typing import Any, Iterable
@@ -40,7 +40,7 @@ from ... import firm_wording
 from ..endings import FIRM_MESSAGES
 from ..outcome import DraftingFailed
 from ..paper import target as tg
-from . import book as book_mod, grid, makers, parts as parts_mod, reading, sets_check, written
+from . import book as book_mod, grid, makers, parts as parts_mod, reading, sets_check
 from .book import Book
 from .types import (
     ITEM_WORD,
@@ -59,20 +59,14 @@ from .types import (
 )
 
 DIR = "rulebook"
-WRITTEN = "written"
 #: The notes line for each outcome, by code. ``{item}`` is the response number,
 #: ``{by}`` where the clause came from (:func:`by`).
 NOTES: dict[str, str] = {
     "add_objection": "Response {item}: the firm's objection added, {by}.",
     "use_phrase": "Response {item}: the firm's wording used, {by}.",
     "remove_part": "Response {item}: a sentence removed, {by}.",
-    WRITTEN: (
-        "Response {item}: an objection was written for this request, {by}; the firm's standard wording has no "
-        "sentence for it."
-    ),
     "phrase_missing": (
-        "Response {item}: left as drafted; the firm's standard wording has no sentence for this objection, and none "
-        "written for this request passed the firm's checks."
+        "Response {item}: left as drafted; the firm's standard wording has no sentence for this objection."
     ),
     makers.EXHIBIT: "Response " + FIRM_MESSAGES["exhibit_unresolved"],
     makers.NO_TRANSITION: (
@@ -184,32 +178,9 @@ class _Doc:
         return parts_mod.item_parts(d, d.by_number()[item], self.book)
 
 
-def _needs(cells: list[Cell], by_id: dict[str, Clause], d: _Doc, rules: dict[str, str]) -> list[written.Need]:
-    out = []
-    for cell in cells:
-        c = by_id[cell.clause]
-        r = d.base.by_number()[cell.item]
-        out += [
-            written.Need(cell.item, g, c.rule, d.base.request_of(r), rules.get(c.rule, c.quote)) for g in cell.grounds
-        ]
-    return out
-
-
-def _written(job: StageJob, key: str, needs: list[written.Need], word: str, book: Book) -> dict[tuple[str, str], str]:
-    if not needs:
-        return {}
-    sha = hashlib.sha256(json.dumps([vars(n) for n in needs], sort_keys=True).encode()).hexdigest()[:16]
-    p = Path(job.data) / DIR / f"{key}-written-{sha}.json"
-    if p.is_file():
-        return written.from_json(p.read_text(encoding="utf-8"))
-    got = written.write(needs, word, book, job.ask)
-    reading.save(p, written.to_json(got))
-    return got
-
-
 class _Make:
-    def __init__(self, d: _Doc, word: str, wrote: dict[tuple[str, str], str]) -> None:
-        self.d, self.word, self.wrote = d, word, wrote
+    def __init__(self, d: _Doc, word: str) -> None:
+        self.d, self.word = d, word
         self.applied: list[Applied] = []
         self.left: list[Left] = []
         self.notes: list[str] = []
@@ -259,12 +230,8 @@ class _Make:
             else:
                 got = makers.add(d.blocks, d.own(cell.item), sentence, book, book.entries[key].names)
             self._land(c, cell, key, got, sentence, c.act)
-        for g in cell.grounds:
-            sentence = self.wrote.get((cell.item, g), "")
-            if not sentence:
-                self._leave(c, cell.item, "phrase_missing")
-                continue
-            self._land(c, cell, "", makers.add(d.blocks, d.own(cell.item), sentence, book), sentence, WRITTEN)
+        for _g in cell.grounds:  # no book sentence: left, never written (the job holds, ``book_run.stage_left``)
+            self._leave(c, cell.item, "phrase_missing")
 
     def recheck(self) -> list[str]:
         """What the made document does not hold that the makers wrote, or still holds that they removed."""
@@ -354,9 +321,7 @@ def _responses(job: StageJob, doc: StageDoc, rules: list[dict[str, Any]], base: 
     d = _Doc(doc.md, doc.hint, book)
     cells = _cells(job, doc, d, clauses)
     by_id = {c.id: c for c in clauses}
-    texts = {str(r["rule_id"]): reading.rule_text(r) for r in rules}
-    wrote = _written(job, doc.key or "doc", _needs(cells, by_id, d, texts), ITEM_WORD[dtype], book)
-    make = _Make(d, ITEM_WORD[dtype], wrote)
+    make = _Make(d, ITEM_WORD[dtype])
     for cell in cells:
         make.cell(by_id[cell.clause], cell)
     off = make.recheck()

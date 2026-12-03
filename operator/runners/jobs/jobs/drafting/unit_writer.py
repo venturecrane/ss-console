@@ -23,15 +23,17 @@ else:
   model reads it (``demand/draft.mechanical_checks``: every quotation
   verbatim in the record, no unfilled marker; a strict class's quotation
   tails, ``quote_tail``), the compose refusal (``render.needs_attorney``),
-  and no unit's opening written into the words as a line of its own.
-* **How many calls.** One write and at most one repair per touched unit, each
-  ONE call: an answer that reaches ``UNIT_OUTPUT_TOKENS`` is refused, never
-  continued. Then a hold: ``check_failed``. Before any call, a unit with no
+  and no unit's opening written into the words as a line of its own; then,
+  only when those pass, the first draft's model audit (``Drafter.audit_system``)
+  over the unit's own records.
+* **How many calls.** One write and its audit, and at most one repair and its
+  audit, per touched unit, each ONE call: an answer that reaches
+  ``UNIT_OUTPUT_TOKENS`` is refused, never continued. Then a hold: ``check_failed``. Before any call, a unit with no
   records in scope holds ``unread`` or ``over_cap``
   (``response_scope.hold_reason``) and the writer is not called for it.
 * **The price.** Before the first call the run's worst case (every unit not
-  already saved written and repaired, the repair carrying a refused answer at
-  its ceiling) is priced as the change lane prices (``revise/run._project``:
+  already saved written, audited, repaired and audited again, the repair
+  carrying a refused answer at its ceiling) is priced as the change lane prices (``revise/run._project``:
   ``FIXED_USD`` plus characters at the firm's rate) and checked through the
   job's own ``limits.check_before_paid`` against what the job has spent. Over
   it, every touched unit holds ``over_cap`` and nothing is spent. A resume
@@ -54,6 +56,7 @@ from ..demand.summarize import sha
 from ..limits import LimitHold, Limits
 from . import compose, quote_tail, render, response_scope
 from .compose import Drafter
+from ..demand.gapaudit import output_max
 from .response_cost import OUT_CHARS_PER_TOKEN
 
 UNREAD, OVER_CAP, CHECK_FAILED = response_scope.UNREAD_HOLD, response_scope.OVER_CAP_HOLD, "check_failed"
@@ -62,8 +65,9 @@ UNREAD, OVER_CAP, CHECK_FAILED = response_scope.UNREAD_HOLD, response_scope.OVER
 HOLD_REASONS = ("region_change", "structure_change", UNREAD, OVER_CAP, CHECK_FAILED)
 #: The reasons this writer can hold a touched unit for.
 HOLDS = (UNREAD, OVER_CAP, CHECK_FAILED)
-#: Model calls one touched unit may spend: one write, one repair.
-CALLS_PER_UNIT = 2
+#: Model calls one touched unit may spend: one write and its audit, one
+#: repair and its audit.
+CALLS_PER_UNIT = 4
 #: One unit's answer ceiling. Decided, not measured: the longest hand-drafted
 #: special interrogatory set ran 17.8K characters for 22 answers
 #: (``response_cost``), so one answer is far under it. Reaching it refuses
@@ -88,6 +92,13 @@ UNIT_REPAIR = (
     "{reasons}\n\nOutput the unit's words corrected for these findings, complete, and nothing else: not the "
     "opening, no heading, no other unit, no notes. No new fact; every fact from the record digest."
 )
+#: The changed answer's audit: the first draft's audit prompt and system block
+#: (``Drafter.audit_system``) over the unit's own records, the unit's fixed
+#: opening shown as context, its new words under audit.
+AUDIT_HEAD = "## SECTION UNDER AUDIT: "
+AUDIT_FRAME = "=== CONTEXT, NOT UNDER AUDIT (report no row for it) ===\n"
+AUDIT_UNDER = "\n=== THE ANSWER UNDER AUDIT ===\n\n"
+AUDIT_UNFINISHED = "the audit of the written answer did not finish"
 NO_RECORDS = "THE RECORD DIGEST: none. This instruction is carried out from the unit's own words; add no fact."
 CEILING = "the answer reached its length ceiling and was not finished"
 
@@ -213,13 +224,13 @@ def _saved(dr: Drafter, cid: str) -> str | None:
     return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
-def _ask(dr: Drafter, stage: str, system: str, user: str, cid: str) -> tuple[str, bool]:
+def _ask(dr: Drafter, stage: str, system: str, user: str, cid: str, max_tokens: int = 0) -> tuple[str, bool]:
     """One unit's words, from ONE call (``CEILING`` when it reached the unit
     ceiling), and whether that call was paid: a resume reads the saved answer."""
     got = _saved(dr, cid)
     if got is not None:
         return got, False
-    r = dr._raw(stage, system, user, min(UNIT_OUTPUT_TOKENS, dr._max(stage)), cid)
+    r = dr._raw(stage, system, user, max_tokens or min(UNIT_OUTPUT_TOKENS, dr._max(stage)), cid)
     # An answer cut at the ceiling is refused by the check (the compose refusal), never continued.
     text = render.NEEDS_ATTORNEY + " " + CEILING if r.stop_reason == "max_tokens" else r.text
     path = dr.data / "units" / f"{cid}.md"
@@ -228,6 +239,38 @@ def _ask(dr: Drafter, stage: str, system: str, user: str, cid: str) -> tuple[str
     tmp.write_text(text, encoding="utf-8")
     tmp.replace(path)
     return text, True
+
+
+def audit_user(a: Ask, words: str) -> str:
+    return f"{AUDIT_HEAD}{a.part.id}\n\n{AUDIT_FRAME}{a.part.fixed.strip() or '(none)'}{AUDIT_UNDER}{words.strip()}"
+
+
+def audit_system(dr: Drafter, a: Ask) -> str:
+    return dr.audit_system(a.pack_text if a.pack_text is not None else NO_RECORDS)
+
+
+def audit_max(dr: Drafter) -> int:
+    return output_max(dr.firm.model("audit"), compose.AUDIT_MAX_TOKENS)
+
+
+def audit_findings(dr: Drafter, text: str) -> list[str]:
+    """The audit's finding rows a first draft of this class must clear; an
+    audit that did not finish (no closing tally) is a finding itself."""
+    if not d.audit_complete("end_turn", text):
+        return [AUDIT_UNFINISHED]
+    pattern = compose.FINDING if dr.cls in compose.STRICT_CLASSES else _BLOCKING
+    return [f"the audit found: {ln.strip()[:400]}" for ln in text.splitlines() if pattern.search(ln)]
+
+
+_BLOCKING = re.compile(r"\|\s*(" + "|".join((*d.BLOCKING, *compose.EXTRA_VERDICTS)) + r")\s*\|", re.I)
+
+
+def audit(dr: Drafter, a: Ask, words: str) -> tuple[list[str], bool]:
+    """The first draft's model audit of one changed answer, against its own
+    records: (findings, whether the call was paid)."""
+    user = audit_user(a, words)
+    text, paid = _ask(dr, "audit", audit_system(dr, a), user, _cid("audit", a, user), audit_max(dr))
+    return audit_findings(dr, text), paid
 
 
 def place(part: Part, words: str) -> str:
@@ -244,18 +287,38 @@ def place(part: Part, words: str) -> str:
     return part.fixed + lead + words.strip() + trail
 
 
-def _one(dr: Drafter, a: Ask, ctx: tuple[str, Sequence[Part]], out: Written) -> None:
-    """One touched unit: one write, at most one repair, then a hold."""
-    corpus_text, parts = ctx
+Corpus = str | Mapping[str, str]
+
+
+def corpus_of(corpus_text: Corpus, unit: str) -> str:
+    """The text a unit's words are checked against: one corpus for every unit
+    (a first draft), or each unit's own (a change: its pack and the filed document)."""
+    return corpus_text if isinstance(corpus_text, str) else corpus_text.get(unit, "")
+
+
+def _judge(dr: Drafter, a: Ask, words: str, ctx: tuple[str, Sequence[Part]], out: Written) -> list[str]:
+    """The free checks, then (only when they pass) the model audit."""
+    found = check(dr, a.part, words, ctx[0], ctx[1])
+    if found:
+        return found
+    found, paid = audit(dr, a, words)
+    out.calls += paid
+    return found
+
+
+def _one(dr: Drafter, a: Ask, ctx: tuple[Corpus, Sequence[Part]], out: Written) -> None:
+    """One touched unit: one write and its audit, at most one repair and its
+    audit, then a hold."""
+    mine = (corpus_of(ctx[0], a.part.id), ctx[1])
     user = write_user(dr, a)
     words, paid = _ask(dr, "compose", dr.compose_system(), user, _cid("write", a, user))
     out.calls += paid
-    found = check(dr, a.part, words, corpus_text, parts)
+    found = _judge(dr, a, words, mine, out)
     if found:
         ruser = repair_user(dr, a, words, found)
         words, paid = _ask(dr, "repair", repair_system(dr), ruser, _cid("rewrite", a, ruser))
         out.calls += paid
-        found = check(dr, a.part, words, corpus_text, parts)
+        found = _judge(dr, a, words, mine, out)
     if found:
         out.held[a.part.id], out.findings[a.part.id] = CHECK_FAILED, found
         return
@@ -277,28 +340,54 @@ def _validate(parts: Sequence[Part], touched: Mapping[str, str], records: Mappin
         raise ValueError(f"touched units with no records entry (None when the unit needs none): {missing}")
 
 
-def _unsaved_chars(dr: Drafter, a: Ask, ctx: tuple[str, Sequence[Part]], ceiling: int) -> int:
-    """The characters this unit's unsaved calls may still send: the write (if
-    not saved) and a repair carrying a refused answer at the ceiling (unless
-    the saved write passes, or its repair is saved too)."""
+def _audit_chars(dr: Drafter, a: Ask, words: str | None, ceiling: int) -> int:
+    """One audit's characters: its system block, the answer (``words``, or one
+    at the ceiling), and its findings at the audit's own output ceiling;
+    nothing when that audit is saved."""
+    if words is not None and _saved(dr, _cid("audit", a, audit_user(a, words))) is not None:
+        return 0
+    shown = len(audit_user(a, words)) if words is not None else len(audit_user(a, "")) + ceiling
+    return len(audit_system(dr, a)) + shown + int(audit_max(dr) * OUT_CHARS_PER_TOKEN)
+
+
+def _passes(dr: Drafter, a: Ask, words: str, ctx: tuple[str, Sequence[Part]]) -> list[str] | None:
+    """The saved findings of ``words``: [] when they pass, None when their audit is not saved yet."""
+    found = check(dr, a.part, words, ctx[0], ctx[1])
+    if found:
+        return found
+    got = _saved(dr, _cid("audit", a, audit_user(a, words)))
+    return None if got is None else audit_findings(dr, got)
+
+
+def _unsaved_chars(dr: Drafter, a: Ask, ctx: tuple[Corpus, Sequence[Part]], ceiling: int) -> int:
+    """The characters this unit's unsaved calls may still send: the write and
+    its audit, and a repair carrying a refused answer at the ceiling and its
+    audit, less every call already saved."""
+    mine = (corpus_of(ctx[0], a.part.id), ctx[1])
     user = write_user(dr, a)
     words = _saved(dr, _cid("write", a, user))
     # The refused words at the ceiling, and the findings list: every finding
     # quotes at most a passage of those words with a label (FINDINGS_CHARS).
     repair_worst = len(repair_system(dr)) + len(user) + ceiling + len(UNIT_REPAIR) + ceiling + FINDINGS_CHARS
+    repair_worst += _audit_chars(dr, a, None, ceiling)
     if words is None:
-        return len(dr.compose_system()) + len(user) + repair_worst
-    found = check(dr, a.part, words, ctx[0], ctx[1])
+        return len(dr.compose_system()) + len(user) + _audit_chars(dr, a, None, ceiling) + repair_worst
+    found = _passes(dr, a, words, mine)
+    if found is None:  # the write is saved, its audit is not
+        return _audit_chars(dr, a, words, ceiling) + repair_worst
     if not found:
         return 0
     ruser = repair_user(dr, a, words, found)
-    return 0 if _saved(dr, _cid("rewrite", a, ruser)) is not None else len(repair_system(dr)) + len(ruser)
+    fixed = _saved(dr, _cid("rewrite", a, ruser))
+    if fixed is None:
+        return len(repair_system(dr)) + len(ruser) + ceiling + _audit_chars(dr, a, None, ceiling)
+    return _audit_chars(dr, a, fixed, ceiling) if _passes(dr, a, fixed, mine) is None else 0
 
 
 def _price(
     dr: Drafter,
     asks: Sequence[Ask],
-    ctx: tuple[str, Sequence[Part]],
+    ctx: tuple[Corpus, Sequence[Part]],
     limits: Limits,
     spent: Callable[[], float],
     fixed_usd: float | None,
@@ -308,13 +397,30 @@ def _price(
     ``fixed_usd`` None adds the change lane's ``FIXED_USD``; a caller whose own
     ``_project`` already reserved it for this run passes 0.0, so it is counted once."""
     ceiling = int(UNIT_OUTPUT_TOKENS * OUT_CHARS_PER_TOKEN)
-    chars = sum(_unsaved_chars(dr, a, ctx, ceiling) for a in asks)
+    return price_chars(dr.firm.data, sum(_unsaved_chars(dr, a, ctx, ceiling) for a in asks), limits, spent, fixed_usd)
+
+
+def unsaved(
+    dr: Drafter, parts: Sequence[Part], touched: Mapping[str, str], records: Mapping[str, Any], corpus_text: Corpus
+) -> int:
+    """The characters ``write`` would still send for these units at worst: a
+    caller pricing several documents' writes at once (``revise/write_asks.price``)."""
+    _validate(parts, touched, records)
+    out = Written({p.id: p.text for p in parts}, tuple(touched))
+    ceiling = int(UNIT_OUTPUT_TOKENS * OUT_CHARS_PER_TOKEN)
+    return sum(_unsaved_chars(dr, a, (corpus_text, parts), ceiling) for a in _asks(dr, parts, touched, records, out))
+
+
+def price_chars(
+    firm_data: Mapping[str, Any], chars: int, limits: Limits, spent: Callable[[], float], fixed_usd: float | None
+) -> str:
+    """``chars`` of writes through the job's limits: "" when they may be paid, else the limit's words."""
     if not chars:
         return ""
     if fixed_usd is None:
         from .revise.run import FIXED_USD as fixed_usd  # revise/run imports this lane's modules
 
-    rate = float(dr.firm.data["budget"]["usd_per_million_chars"])
+    rate = float(firm_data["budget"]["usd_per_million_chars"])
     try:
         limits.check_before_paid(projected_usd=fixed_usd + chars / 1_000_000 * rate, spent_usd=spent(), stage=STAGE)
     except LimitHold as exc:
@@ -350,7 +456,7 @@ def write(
     parts: Sequence[Part],
     touched: Mapping[str, str],
     records: Mapping[str, response_scope.Pack | None],
-    corpus_text: str,
+    corpus_text: Corpus,
     limits: Limits,
     spent: Callable[[], float] = lambda: 0.0,
     fixed_usd: float | None = None,
@@ -358,7 +464,8 @@ def write(
     """``Drafter.write_units``. ``touched``: unit id -> the attorney's
     instruction for it. ``records``: unit id -> its pack, or None when the
     instruction needs no records. ``limits``/``spent``: the job's
-    ``limits.Limits`` and its spend so far (``budget.refresh``). ``fixed_usd``:
+    ``limits.Limits`` and its spend so far (``budget.refresh``). ``corpus_text``:
+    what the words are checked against, one text or each unit's own. ``fixed_usd``:
     the run's fixed allowance, owned by whoever prices the run first; None adds
     ``revise/run.FIXED_USD`` here, and a change job that reserved it in its own
     ``_project`` passes 0.0."""

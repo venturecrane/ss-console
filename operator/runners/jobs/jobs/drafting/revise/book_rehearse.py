@@ -117,8 +117,10 @@ def rehearse(
 
     run = RehearsalRun(units_dir, work, request, book_path, ask, fmt)
     outcome = {"outcome": "delivered", "reason": ""}
+    based = False  # a request held at the base check has no base to score (no ``base.md`` was written)
     try:
         run.base(rules)
+        based = True
         book_run.values(run)
         book_run.render_set(run)
         if not any((run._ujson(k, "render.json") or {}).get("out") for k in range(len(run.units))):
@@ -127,7 +129,7 @@ def rehearse(
         outcome = {"outcome": "incomplete", "reason": str(exc)}
     except (DraftingFailed, DraftingHold, su.BaseUnproven) as exc:
         outcome = {"outcome": "failed" if isinstance(exc, DraftingFailed) else "held", "reason": str(exc)[:400]}
-    docs = _scores(run, book_run.book(run)) if outcome["outcome"] != "incomplete" else []
+    docs = _scores(run, book_run.book(run)) if based and outcome["outcome"] != "incomplete" else []
     kinds = {kind: {c: sum(d["kinds"][kind][c] for d in docs) for c in ("correct", "missed", "extra")}
              for kind in score.KINDS}  # fmt: skip
     return {

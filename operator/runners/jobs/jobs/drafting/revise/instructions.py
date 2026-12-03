@@ -116,7 +116,16 @@ LEFT_WHY = {
     "no_response_named": "code reads no response it names",
     "fact_spans_responses": "it states a fact for more than one response",
 }
-_NEGATOR = re.compile(r"(?i)\b(?:not|don'?t|doesn'?t|never|no longer|without|instead of|rather than)\b")
+_NEGATOR = re.compile(r"(?i)\b(?:not|don'?\s?t|doesn'?\s?t|never|no longer|without|instead of|rather than)\b")
+#: Words asking for an answer written, not the firm's wording put in: "make No. 3 a plain denial".
+_WRITE = re.compile(r"(?i)\b(?:make|rewrite|re-?write|redo|reword|rephrase|draft|write|deny|denial|denies)\b")
+#: Where the firm's wording stood in his words (``_unbooked``).
+ENTRY = " xentryx "
+#: Not to use the firm's wording: a negator before the use verb, or "instead of" before the entry.
+_NOT_USE = re.compile(
+    r"(?i)\b(?:not|don'?\s?t|doesn'?\s?t|never|no longer)\b(?:\s+\w+){0,3}?\s+(?:use|put|swap|include|add|insert)\b"
+    r"|\b(?:instead of|rather than)\b(?:\s+\w+){0,3}?" + ENTRY.rstrip()
+)
 _ADD = re.compile(r"(?i)\b(?:add|include|insert|assert|put in)\b")
 _REMOVE = re.compile(r"(?i)\b(?:remove|delete|drop|take out|strike|withdraw|cut|omit)\b")
 _FIGURE = re.compile(r"\$?\d[\d,./-]*")
@@ -417,6 +426,7 @@ def _decide(it: dict[str, Any], quote: str, book: Any) -> tuple[str, tuple[str, 
     grounds, why = _grounds(it.get("grounds") or [], quote, book)
     if why:
         return "", (), (), why
+    records = it.get("needs_records") is True
     if part == "objections":
         keys = _named(book, "objection", quote)
         if mode == "replace":
@@ -430,28 +440,45 @@ def _decide(it: dict[str, Any], quote: str, book: Any) -> tuple[str, tuple[str, 
         return ("add_objection", keys, grounds, "") if keys or grounds else ("", (), (), "the quote names no objection")
     if grounds:
         return "", (), (), "grounds are given only for an objection"
-    records = it.get("needs_records") is True
     if mode == "remove":
         return "remove_sentence", (), (), ""
     phrases = _named(book, "disposition", quote)
-    if phrases and not records:
+    if phrases and not records and not _WRITE.search(quote):  # "make it a plain denial rather than ..." is written
         return "use_phrase", phrases, (), ""
     if mode == "add" and str(it.get("text") or "").strip() and not records:
         return "add_fact", (), (), ""
     return WRITE_KINDS[str(mode)], (RECORDS,) if records or mode == "add" else (), (), ""
 
 
-def _sense_ok(act: str, quote: str) -> str:
+def _sense_ok(act: str, quote: str, book: Any = None) -> str:
+    """A quote that asks the opposite of its act, read with the firm's entry
+    names and wording first taken out of his words (``_unbooked``): that
+    wording is made of "never", "not", "no longer" ("never had", "will not be
+    produced"). ``use_phrase`` is refused for "do not use ..." and for
+    "instead of <the entry>"; an added objection for any negator left."""
+    if act == "use_phrase":
+        return "the quote says not to use it" if _NOT_USE.search(_unbooked(quote, book)) else ""
     if act == "add_fact":
         return ""  # his fact may itself be a negative ("did not have UM coverage")
     if act in WRITE_ACTS:
         return ""  # the writer reads his words whole; "make No. 3 a plain denial" is no negator
-    if act in ("add_objection", "use_phrase"):
-        if _NEGATOR.search(quote):
+    if act == "add_objection":
+        if _NEGATOR.search(_unbooked(quote, book)):
             return "the quote says not to; an add is refused"
     elif _ADD.search(quote) and not _REMOVE.search(quote):
         return "the quote asks to add, not to remove"
     return ""
+
+
+def _unbooked(quote: str, book: Any) -> str:
+    """His words with every phrase-book name and wording taken out."""
+    said = f" {_words(quote)} "
+    for e in book.entries.values() if book is not None else ():
+        for n in sorted({*e.names, e.key.replace("_", " "), str(getattr(e, "text", "") or "")}, key=len, reverse=True):
+            w = _words(n)
+            if w:
+                said = said.replace(f" {w} ", ENTRY)
+    return said
 
 
 def _fact_ok(text: str, quote: str) -> str:
@@ -496,7 +523,7 @@ def _item(n: int, it: Any, request_text: str, docs: list[Doc], book: Any) -> tup
     placed, why = ([], why) if why else _placed(nums, read, _groups(quote, marks, st), docs)
     if why:
         return [], f"{where}: {why}"
-    bad = _sense_ok(act, quote)
+    bad = _sense_ok(act, quote, book)
     if bad:
         return [], f"{where}: {bad}"
     if act == "add_fact":

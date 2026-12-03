@@ -587,7 +587,9 @@ def test_a_staff_edit_inside_a_response_the_change_rewrites_is_never_lost(
             _SEATS["seat"].staff_save("file-rfp", response_doc("rfp", {"2": STAFF}))
             if part_sent:  # every unit but this one filed before the earlier hold
                 other = [k for k, u in enumerate(self.units) if u["file_id"] != "file-rfp"]
-                (self.data / "versions.json").write_text(json.dumps({f"unit-{k}": {"sent": True} for k in other}))
+                (self.data / "versions.json").write_text(
+                    json.dumps({f"unit-{k}": {"sent": True, "proven": True} for k in other})
+                )
 
     monkeypatch.setattr(set_run.ReviseSetRun, "_manifest_set", manifest_then_save)
     v, _c, jd = _run(world, _two())
@@ -598,7 +600,9 @@ def test_a_staff_edit_inside_a_response_the_change_rewrites_is_never_lost(
         assert "Responding party answers item 2. None. Staff added this line." in filed
     else:
         assert v.outcome == "failed" and v.reason.startswith("held_for_smd: staff_edit: unit "), v.reason
-        assert "response(s) 2" in v.reason and v.reason.endswith("nothing more was filed")
+        assert "response(s) 2" in v.reason and v.reason.endswith(
+            "nothing more was filed" if part_sent else "; nothing was filed"
+        )
         assert ("already filed before this stop: unit " in v.reason) is part_sent, v.reason
         assert _SEATS["seat"].sent == []  # nothing uploaded, the staff's save untouched
         assert "answers item 2. None." not in filed

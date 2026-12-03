@@ -38,7 +38,10 @@ on the new version and proven again, never written over (:meth:`_rebase`).
 Once uploads start, ``versions.json`` records each unit done, and a resume
 files the rest.
 
-It never pulls, transcribes or digests the matter file.
+It never transcribes or digests the matter file. A change that asks for an
+answer written from the records reads the delivering job's records, or, when
+those were wiped, pulls the matter's file again and reads its text layer, at $0
+(``write_asks``).
 """
 
 from __future__ import annotations
@@ -54,6 +57,7 @@ from operator_connector_sdk.library import readers
 
 from ... import firm_wording, proof_mode
 from ...limits import CAP_SETTING, LimitHold
+from ...proof.readback import remote_sha
 from ...demand import deliver
 from .. import review as review_mod, rules_uncoded
 from ..outcome import DraftingFailed, DraftingHold, Verdict
@@ -301,6 +305,7 @@ class ReviseSetRun(ReviseRun):
 
     def _render_unit(self, k: int) -> dict[str, Any]:
         d = self._udir(k)
+        br.readable(self, k)  # a staff save read again mid-job that the two readers read apart
         values, _conflicts = rules_mod.from_json((d / "values.json").read_text(encoding="utf-8"))
         # The firm's rules stage: a no-op unless phrase_book switches it on for revisions.
         base = rule_hook.at_revise(self, k, (d / "base.md").read_text(encoding="utf-8"), self._hint(k))
@@ -425,29 +430,45 @@ class ReviseSetRun(ReviseRun):
         was rendered (a stop between the two renders of a rebase)."""
         if not self._ujson(k, "render.json"):
             return False
+        if br.on(self) and not br.firm_checked(self._ujson(k, "render.json")):
+            return True  # made by a release before the firm's-words check: made again (``book_run.FIRM_CHECK``)
         p = (self._ujson(k, "base.json") or {}).get("paired")
         return not self._made_on(k, "base_sha256", k) or (
             isinstance(p, int) and not self._made_on(k, "paired_base_sha256", p)
         )
 
+    def _at_firm(self, sent: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """(the units filed and read back, the units sent but never read back):
+        ``versions.json`` marks a unit ``sent`` before its send runs, so only
+        ``proven`` says the firm has it."""
+        recs = [(f"unit {k:02d}", sent.get(f"unit-{k}") or {}) for k in range(len(self.units))]
+        done = tuple(u for u, r in recs if r.get("proven"))
+        return done, tuple(u for u, r in recs if r.get("sent") and not r.get("proven"))
+
     def _plan(self) -> list[dict[str, Any]]:
         p = self.data / "versions.json"
         sent = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
-        for k in range(len(self.units)):
-            if not sent.get(f"unit-{k}", {}).get("sent") and self._stale(k):
-                self.log(f"  {self.units[k]['name']}: its output was made on an earlier version: made again")
-                self._rerender(k)
-        for k in self._changed_units():
-            self._rebase(k, sent)  # every unit before the first upload: all or nothing
+        try:
+            for k in range(len(self.units)):
+                if not sent.get(f"unit-{k}", {}).get("sent") and self._stale(k):
+                    self.log(f"  {self.units[k]['name']}: its output was made on an earlier version: made again")
+                    self._rerender(k)
+            for k in self._changed_units():
+                self._rebase(k, sent)  # every unit before the first upload: all or nothing
+            if br.on(self):
+                br.stage_left(self)  # a rebase ran the stage again: still nothing it was asked is left
+        except tg.Held as exc:  # a resume past a partial upload: the hold names what is already at the firm
+            done, maybe = self._at_firm(sent)
+            if not (done or maybe) or exc.filed or exc.maybe:
+                raise
+            raise tg.held(exc.reason, exc.why, done, maybe) from None
         held = [
             f"unit {k:02d} response(s) {', '.join(h)}"
             for k in range(len(self.units))
             if (h := (self._ujson(k, "render.json") or {}).get("held_for_smd"))
         ]
         if held:  # a change would lose an edit staff saved mid-job (``staff_kept``): SMD's, nothing more filed
-            filed = [f"unit {k:02d}" for k in range(len(self.units)) if sent.get(f"unit-{k}", {}).get("sent")]
-            at_firm = f"; already filed before this stop: {', '.join(filed)}" if filed else ""
-            raise DraftingFailed(f"held_for_smd: staff_edit: {'; '.join(held)}{at_firm}; nothing more was filed"[:480])
+            raise tg.held("staff_edit", "; ".join(held), *self._at_firm(sent))
         self._write_notes()
         plan = []
         for k in self._changed_units():
@@ -469,11 +490,32 @@ class ReviseSetRun(ReviseRun):
         notes = br.notes_plan(self, (self.data / NOTES).read_text(encoding="utf-8")) if plan and br.on(self) else None
         return [*plan, notes] if notes else plan
 
+    def _base_moved(self, plan: list[dict[str, Any]]) -> None:
+        """Every unit not yet sent is read again by id just before the first
+        upload: one saved since the revision's base was read (a later version or
+        other bytes) holds the whole filing, so no unit is filed beside a save of
+        another (2026-12-02: the attorney saved a new version a minute after the
+        job read its base). The per-file compare-and-stop (``versions``) checks
+        only the file it is about to send, after the ones before it were filed."""
+        p = self.data / "versions.json"
+        sent = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+        moved = []
+        for e in plan:
+            if e["role"] != "draft" or (sent.get(e["key"]) or {}).get("sent"):
+                continue
+            vid = self._version(e["file_id"])
+            cur = remote_sha(self.seat, self.job.file_to_id, e["file_id"], self.data / "readback")
+            if (vid and vid != e["base_version"]) or (cur is not None and cur != e["base_sha256"]):
+                moved.append(e["name"])
+        if moved:
+            raise tg.held("revise_base_moved", "; ".join(moved), *self._at_firm(sent))
+
     def _file(self) -> Verdict:
         plan = self._plan()
         files = [{"name": p["name"], "size": p["bytes"], "role": p["role"]} for p in plan]
         if proof_mode.active():
             return Verdict(proof_mode.OUTCOME, stage="file", files=files)
+        self._base_moved(plan)
         proven: list[dict[str, Any]] = []
         for folder in dict.fromkeys(p["folder_id"] for p in plan):
             group = [p for p in plan if p["folder_id"] == folder]

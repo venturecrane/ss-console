@@ -150,13 +150,22 @@ def fingerprints(paper: Paper, source: Path | bytes) -> dict[str, str]:
 
 
 def of_file(source: Path | bytes) -> dict[str, str] | None:
-    """A filed version's fingerprints, read from the file itself; None when the
-    reader does not read it as a paper (nothing to compare a later change to)."""
+    """A filed version's fingerprints, read from the file itself; None when it
+    is not a Word file or the reader does not read it as a paper (nothing to
+    compare a later change to). Never raises for what it cannot read: filing
+    calls it after the version is proven."""
+    import zipfile
+
     import docx
 
     from . import read as read_mod
 
     blob = source if isinstance(source, bytes) else Path(source).read_bytes()
+    if not zipfile.is_zipfile(io.BytesIO(blob)):
+        return None
+    with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        if "word/document.xml" not in z.namelist():
+            return None
     got = read_mod.read(blocks_mod.from_document(docx.Document(io.BytesIO(blob))))
     return fingerprints(got, blob) if isinstance(got, Paper) else None
 

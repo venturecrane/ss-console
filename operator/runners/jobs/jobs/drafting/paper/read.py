@@ -49,8 +49,6 @@ from .profile import StyleProfile, check as check_profile
 
 #: How far a read got: an Unread from a later stage names the real problem.
 _FOUND, _ASSIGNED, _NUMBERED, _DECLARED = 1, 2, 3, 4
-#: A response block that objects: "Responding Party objects ..." or one opening "Objection(s)".
-_OBJECTS = re.compile(r"(?i)\bobjects?\b|^\W*objections?\b")
 _CITE = re.compile(r"(?i)\b(?:bates|exhibit|ex\.)\s*(?:no\.?\s*)?[\w-]*\d")
 #: A template field never filled in ("{{client_name}}"): the paper is not finished.
 #: The markers a delivered draft carries on purpose (``outcome.DRAFT_MARKER_WORDS``:
@@ -351,7 +349,7 @@ def _item(blocks: list[Block], head: detect.Head, end: int) -> Item:
     it.response_head = own[resp].id
     rest = own[resp + 1 :]
     k = 0
-    while k < len(rest) and _OBJECTS.search(rest[k].text):
+    while k < len(rest) and vocab.objects(rest[k].text):
         k += 1
     it.objections = [b.id for b in rest[:k]]
     it.answer = [b.id for b in rest[k:]]

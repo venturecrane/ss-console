@@ -478,22 +478,52 @@ HELD = "held_for_smd"
 #: served); ``unread``: the file, or a part to change, does not read (Word's
 #: tracked changes in it); ``over_cap``: the change costs more than the job's
 #: cap; ``staff_edit``: the change would lose a sentence staff saved mid-job;
-#: ``check_failed``: an answer written from the records failed its check twice.
-HOLDS = ("region_change", "structure_change", "unread", "over_cap", "staff_edit", "check_failed")
+#: ``check_failed``: an answer written from the records failed its check twice;
+#: ``revise_base_moved``: a document was saved again after the job read it,
+#: found just before the first upload (``set_run._base_moved``); ``stage_left``:
+#: the firm-rules stage left a response it was asked to change; ``objection_not_in_book``:
+#: an objection was asked that neither the firm's book nor a firm rule's phrase
+#: has words for (``book_run.stage_left``).
+HOLDS = (
+    "region_change",
+    "structure_change",
+    "unread",
+    "over_cap",
+    "staff_edit",
+    "check_failed",
+    "revise_base_moved",
+    "stage_left",
+    "objection_not_in_book",
+)
 #: The instructions reader's words for a response number no document in scope has.
 NOT_IN_FILE = "is in no document in scope"
 #: A fixed part an ask names when it names no response.
 _REGION = re.compile(
     r"(?i)\b(?:caption|signature|sign(?:ing|ature)?\s+block|signed\s+by|proof\s+of\s+service|verification"
-    r"|declaration|title\s+page|footer|header|page\s+numbers?)\b"
+    r"|declaration|title\s+page|footer|header|page\s+numbers?|closing|dated?\s+line|general\s+objections"
+    r"|preliminary\s+statement)\b"
 )
 
 
-def held(reason: str, why: str) -> DraftingFailed:
-    """The job's one hold ending: nothing filed, SMD finishes it, the firm told nothing new."""
+class Held(DraftingFailed):
+    """The hold, its reason and why kept, so a resume that already filed some
+    documents can say which (``set_run._plan``)."""
+
+    def __init__(self, reason: str, why: str, filed: tuple[str, ...] = (), maybe: tuple[str, ...] = ()) -> None:
+        self.reason, self.why, self.filed, self.maybe = reason, why, filed, maybe
+        said = [f"already filed before this stop: {', '.join(filed)}"] if filed else []
+        said += [f"may have been filed (sent, not read back): {', '.join(maybe)}"] if maybe else []
+        tail = f"; {'; '.join(said)}; nothing more was filed" if said else "; nothing was filed"
+        super().__init__(f"{HELD}: {reason}: {why}"[: max(0, 480 - len(tail))] + tail)
+
+
+def held(reason: str, why: str, filed: tuple[str, ...] = (), maybe: tuple[str, ...] = ()) -> Held:
+    """The job's one hold ending: nothing (more) filed, SMD finishes it, the
+    firm told nothing new. ``filed``: the documents a resumed job filed and
+    read back before; ``maybe``: those it sent but never read back."""
     if reason not in HOLDS:
         raise ValueError(f"unexpected hold reason {reason!r}")
-    return DraftingFailed(f"{HELD}: {reason}: {why}; nothing was filed"[:480])
+    return Held(reason, why, filed, maybe)
 
 
 def region_asked(quote: str, numbers: tuple[str, ...]) -> bool:
@@ -510,6 +540,23 @@ def restated(doc: Document, r: Response) -> str:
     words = plain(" ".join(plain(doc.blocks[i]) for i in r.request))
     m = _HEAD.match(words)
     return (m.group(4) if m else words).strip()
+
+
+def notes_blocks(doc: Document) -> list[int]:
+    """The blocks of the paper's notes for the attorney (its title among
+    ``vocab.TITLES["notes"]``) to the next attachment's title or the end: the
+    one part outside the responses a change writes again (``carry.notes_edits``)."""
+    from . import vocab
+
+    mine = {i for r in doc.responses for i in [r.head, *r.body, *r.request]}
+    out: list[int] = []
+    for i, b in enumerate(doc.blocks):
+        region = None if i in mine else vocab.title_region(plain(b))
+        if out and region is not None and region != "notes":
+            break
+        if out or region == "notes":
+            out.append(i)
+    return out
 
 
 def restated_as_served(doc: Document, served: dict[int, str], numbers: list[str]) -> list[str]:
@@ -533,6 +580,7 @@ __all__ = [
     "EXHIBIT_UNRESOLVED",
     "HELD",
     "HOLDS",
+    "Held",
     "MODES",
     "PARTS",
     "Document",
@@ -548,6 +596,7 @@ __all__ = [
     "label_match",
     "asks",
     "mode",
+    "notes_blocks",
     "numbered_as_served",
     "plain",
     "read",

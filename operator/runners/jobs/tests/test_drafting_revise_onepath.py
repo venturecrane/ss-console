@@ -41,9 +41,14 @@ def _answer(n: int) -> str:
     return f"Responding party answers item {n}. No documents exist."
 
 
-def _twenty(answers: dict[int, str] | None = None, tracked: int | None = None) -> bytes:
+#: The notes for the attorney a filed response may carry after its closing.
+NOTES = ["NOTES FOR THE ATTORNEY", "Invented note: confirm the custodian before service."]
+
+
+def _twenty(answers: dict[int, str] | None = None, tracked: int | None = None, notes: bool = False) -> bytes:
     """A filed production response of 20 requests. ``tracked``: that response's
-    answer carries a Word tracked insertion not yet accepted."""
+    answer carries a Word tracked insertion not yet accepted; ``notes``: it
+    ends with notes for the attorney."""
     d = docx.Document()
     d.add_paragraph("SUPERIOR COURT OF THE STATE OF EXAMPLE")
     d.add_paragraph("PLAINTIFF'S RESPONSES TO REQUESTS FOR PRODUCTION, SET ONE")
@@ -60,6 +65,8 @@ def _twenty(answers: dict[int, str] | None = None, tracked: int | None = None) -
             p._p.append(ins)
     d.add_paragraph("DATED: December 1, 2026")
     d.add_paragraph("By: Example Lawyer, attorney for Plaintiff")
+    for line in NOTES if notes else []:
+        d.add_paragraph(line)
     buf = io.BytesIO()
     d.save(buf)
     return buf.getvalue()
@@ -237,8 +244,10 @@ def test_the_rehearsal_prints_endings_and_part_numbers_never_words(tmp_path: Pat
         (tmp_path / name / "key.docx").write_bytes(key)
     assert onepath_rehearse.main([str(tmp_path)]) == 0
     out = capsys.readouterr().out
-    assert "case 1: carry; parts changed: 3" in out and "case 2: region_change; parts changed: closing" in out
-    assert "2 case(s): carry 1, region_change 1" in out
+    # The job's own proof, its own codes: a closing the key re-dated is refused as the job refuses it.
+    assert "case 1: carry; responses changed: 3; other parts changed: none; region check: passes" in out
+    assert "case 2: region_change; responses changed: none; other parts changed: closing; region check: held" in out
+    assert "2 case(s): carry 1, region_change 1" in out and "region check: 1 of 2 pass" in out
     assert words not in out and "a-carry" not in out and "December" not in out
 
 

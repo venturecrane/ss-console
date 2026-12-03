@@ -94,7 +94,8 @@ def rehearse(folder: Path, key: dict[str, Any] | None, profile: StyleProfile | N
         return 1
     bad = 0
     for f in files:
-        got = read_mod.read(blocks_mod.read_docx(f), profile)
+        bl = blocks_mod.read_docx(f)
+        got = read_mod.unfinished(bl) or read_mod.read(bl, profile)
         if isinstance(got, Unread):
             print(f"{f.name}: UNREAD region={got.region} block={got.block_id} why={got.why}")
             bad += 1

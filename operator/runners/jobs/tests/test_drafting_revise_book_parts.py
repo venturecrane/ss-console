@@ -282,8 +282,10 @@ def test_a_change_to_a_response_the_plan_does_not_name_is_refused(tmp_path) -> N
     new = carry.build(doc, {"1": ["Changed."], "2": ["Also changed."]})
     with pytest.raises(su.Refused, match="revise_layout_lost"):
         carry.prove(md, filed, new, tmp_path / "o.docx", {"2"}, index_ok=False, cls="discovery_response", fmt=None)
-    with pytest.raises(su.Refused, match="outside the responses"):
-        carry.prove(md, filed, md.replace("DATED", "Signed"), tmp_path / "o.docx", set(), index_ok=False,
+    from jobs.drafting.outcome import DraftingFailed
+
+    with pytest.raises(DraftingFailed, match="^held_for_smd: region_change:"):  # a fixed part's words: the hold
+        carry.prove(md, filed, md.replace("DATED", "Signed"), tmp_path / "o.docx", {"2"}, index_ok=False,
                      cls="discovery_response", fmt=None)  # fmt: skip
 
 
@@ -332,6 +334,25 @@ def test_the_rehearsal_runs_the_jobs_own_functions_and_scores_against_the_key(tm
     assert rep["request"]["outcome"] == "delivered", rep["request"]
     assert rep["totals"]["responses"]["correct"] == 1 and rep["totals"]["responses"]["extra"] == 0
     assert rep["totals"]["kinds"]["disposition"]["correct"] == 1
+
+
+def test_a_rehearsal_held_at_the_base_check_reports_the_hold_and_scores_nothing(tmp_path, monkeypatch) -> None:
+    """A filed document that does not read back holds at the base check, before
+    any ``base.md`` is written. FALSIFIER: score regardless and the rehearsal
+    crashes on the missing base (FileNotFoundError) instead of reporting the hold."""
+    import json
+
+    from jobs.drafting.revise import book_rehearse
+
+    unit = tmp_path / "units" / "special"
+    unit.mkdir(parents=True)
+    _filed(["An invented paragraph that names no request."], unit).rename(unit / "base.docx")
+    _filed(["An invented paragraph that names no request."], unit).rename(unit / "key.docx")
+    book = tmp_path / "book.json"
+    book.write_text(json.dumps([]))
+    rep = book_rehearse.rehearse(tmp_path / "units", "Apply the new rules.", [], {}, book, tmp_path / "w")
+    assert rep["request"]["outcome"] == "held" and rep["request"]["reason"], rep["request"]
+    assert rep["documents"] == [] and rep["totals"]["responses"]["correct"] == 0
 
 
 def test_every_left_reason_is_worded_from_a_table_never_model_text() -> None:

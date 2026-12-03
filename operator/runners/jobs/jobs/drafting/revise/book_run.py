@@ -27,10 +27,12 @@ the same calls from recordings.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from ... import firm_wording
 from ...demand import deliver
@@ -44,6 +46,14 @@ from . import instructions_replay as replay, set_units as su, staff_kept, write_
 
 INSTRUCTIONS = "instructions.json"
 STAGE_FILE = "stage.json"
+#: The stage's reason for an objection the firm's book has no sentence for (``rule_stage.NOTES``).
+PHRASE_MISSING = "phrase_missing"
+#: The firm's-words check a stage result and a render were made under. A
+#: result or render without it was made by a release before the check (an
+#: added objection could be a model's sentence, r22 2026-12-02): a resume runs
+#: the stage again (:func:`staged`, :func:`values`) and ``set_run._stale``
+#: makes the unit again, never files it as kept. Raise it when that check changes.
+FIRM_CHECK = 1
 INDEX_PLAN = "index-plan.json"
 NOTES_DIR = "notes"
 #: Why a response changed when the change is a proposed objection taken.
@@ -149,12 +159,41 @@ def values(run: Any) -> None:
         _structure(run, got)
         run._write(INSTRUCTIONS, got.to_dict())
     read = _read(run)
-    write_asks.precheck(run)  # a write with no records holds before the stage or any write is paid
+    write_asks.precheck(run)  # a write with no records holds before the stage or any write is paid ($0)
     for k in run._scoped():
-        if (run._udir(k) / STAGE_FILE).is_file():
-            continue  # a resume: this document went through the stage already
-        res = rule_stage.run(_job(run), _stage_doc(run, k, read))
-        run._uwrite(k, STAGE_FILE, _result_to(res))
+        if firm_checked(run._ujson(k, STAGE_FILE)):
+            continue  # a resume: this document went through the stage already, under this check
+        _stage_unit(run, k, read)
+    stage_left(run)  # a change the stage could not make holds before any write is paid
+    write_asks.price(run, lambda k: staged(run, k)[:2])  # after every stage, before the first write
+
+
+def stage_left(run: Any) -> None:
+    """Hold when the stage left any response it was asked to change: a set
+    filed without what the attorney, a letter or the firm's rule asked is a
+    wrong document (2026-12-02). An objection the firm's book has no sentence
+    for is ``objection_not_in_book``, named by document and number: an added
+    objection is only ever the book's words or a firm rule's phrase, and SMD
+    finishes the rest. Any other change left (an exhibit the index cannot
+    name, no place to put it) is ``stage_left``. Nothing is filed. Also
+    checked again before the first upload (``set_run._plan``), after any
+    rebase ran the stage again."""
+    missing, other = [], []
+    for k in run._scoped():
+        left = (run._ujson(k, STAGE_FILE) or {}).get("left") or []
+        missing += [
+            f"unit {k:02d} No. {n}"
+            for n in dict.fromkeys(str(x["item"]) for x in left if x["reason"] == PHRASE_MISSING)
+        ]
+        rest = [x for x in left if x["reason"] != PHRASE_MISSING]
+        if rest:
+            items = ", ".join(dict.fromkeys(str(x["item"]) for x in rest))
+            why = ", ".join(dict.fromkeys(str(x["reason"]) for x in rest))
+            other.append(f"unit {k:02d} response(s) {items} ({why})")
+    if missing:
+        raise tg.held("objection_not_in_book", "; ".join(missing))
+    if other:
+        raise tg.held("stage_left", "; ".join(other))
 
 
 def _doable(exc: ins_mod.InstructionsRefused) -> ins_mod.Read:
@@ -166,11 +205,35 @@ def _doable(exc: ins_mod.InstructionsRefused) -> ins_mod.Read:
         if any(exc.read.instructions.values()) or exc.read.facts:
             return exc.read
         what = "the request asks changes no standard change writes, so none was filed"
-    elif any(tg.NOT_IN_FILE in p for p in exc.problems):
+    elif _only_missing(exc.problems):
         raise tg.held("structure_change", "the request names a response no document in scope has")
     else:
         what = "the instructions in the request could not be read so that every response it names is accounted for"
     raise DraftingFailed(f"revise_unchecked: {what}: {exc}"[:480])
+
+
+#: The instructions reader's words for a response, or a series, no document in scope has.
+_MISSING = re.compile(r"(?:response|the) (\S+?)(?: series)? " + re.escape(tg.NOT_IN_FILE))
+#: Its words for a number the email names that no kept instruction covers (``instructions.uncovered``).
+_UNCOVERED = re.compile(r"the email names response\(s\) (.+?) in words no instruction kept")
+
+
+def _only_missing(problems: list[str]) -> bool:
+    """A read kept back ONLY by numbers the file does not have: each problem is
+    one such number, or the email naming only such numbers. A read with any
+    other problem stays unread (``revise_unchecked``, as today): the file's shape
+    is never blamed for a read that failed for another reason."""
+    missing = {m.group(1) for p in problems for m in _MISSING.finditer(p)}
+    if not missing:
+        return False
+    for p in problems:
+        if _MISSING.search(p):
+            continue
+        m = _UNCOVERED.search(p)
+        named = {x.strip() for x in m.group(1).split(",")} if m else set()
+        if not named or any(x not in missing and x.split(".")[0] not in missing for x in named):
+            return False
+    return True
 
 
 def _region(read: ins_mod.Read) -> None:
@@ -211,20 +274,24 @@ def left_reason(run: Any) -> str | None:
     return f"{LEFT}: {len(left)} change(s) the request asks are left for SMD: {'; '.join(said)}"[:480]
 
 
+def firm_checked(raw: Any) -> bool:
+    """A stage result or render record made under this release's firm's-words check."""
+    return isinstance(raw, dict) and raw.get("firm_check") == FIRM_CHECK
+
+
+def _stage_unit(run: Any, k: int, read: Any) -> None:
+    run._uwrite(k, STAGE_FILE, _result_to(rule_stage.run(_job(run), _stage_doc(run, k, read))))
+
+
 def _result_to(res: StageResult) -> dict[str, Any]:
     return {
+        "firm_check": FIRM_CHECK,
         "md": res.md,
         "applied": [vars(a) for a in res.applied],
         "left": [vars(x) for x in res.left],
         "findings": [vars(f) for f in res.findings],
         "notes": list(res.notes),
     }
-
-
-def _written_lines(res: StageResult) -> set[str]:
-    """The stage's notes lines for an objection written for this request."""
-    mark = "an objection was written for this request"
-    return {n for n in res.notes if mark in n and mark in rule_stage.NOTES[rule_stage.WRITTEN]}
 
 
 def _result_from(raw: dict[str, Any]) -> StageResult:
@@ -298,6 +365,7 @@ def _settle(run: Any, k: int, doc: tg.Document, bodies: dict[str, list[str]], pl
     planned = run._hint(k)  # the plan's set type, the one compose used
     standing = _standing_grounds(run, bk, st, planned)
     adopt_own = markers.adopts(firm_wording.covering(run._rules_in_force() or [], run.cls, planned or st))
+    missing: list[str] = []
     for r in doc.responses:
         cur = bodies.get(r.number) or [doc.blocks[i] for i in r.editable]
         if not any(markers.spans(b) for b in cur):
@@ -305,13 +373,20 @@ def _settle(run: Any, k: int, doc: tg.Document, bodies: dict[str, list[str]], pl
         allowed = _allowed_keys(run, bk, ins, r.number, standing)
         new, done = markers.settle(r.number, cur, bk, st, allowed, adopt_own)
         for s in done:
+            if s.left == markers.PHRASE_MISSING and adopt_own:
+                missing.append(s.number)
             if s.left:
                 plan["left"].append([s.number, s.left, s.ground[:80]])
-            elif s.among or s.how == markers.OWN:  # which entry a ground matching several took, or the own words
+            elif s.among or s.how == markers.BOOK_WORDS:  # which entry a ground matching several took
                 plan.setdefault("marker_choices", []).append([s.number, s.key, s.how, list(s.among)])
         if new != cur:
             bodies[r.number] = new
             plan["why_changed"].setdefault(r.number, []).append(MARKER_SOURCE)
+    if missing:
+        # A firm rule asks the draft's candidate objections in and the book has
+        # no words for these: never the draft's own sentence (r22, 2026-12-02).
+        # Inside ``staged``: before the price and the first paid write.
+        raise tg.held("objection_not_in_book", "; ".join(f"unit {k:02d} No. {n}" for n in dict.fromkeys(missing)))
 
 
 def _facts(run: Any, k: int, doc: tg.Document, bodies: dict[str, list[str]], plan: dict[str, Any]) -> None:
@@ -337,22 +412,47 @@ def _index_target(run: Any, k: int, doc: tg.Document) -> tuple[int, tg.Document]
     return None
 
 
-def render(run: Any, k: int) -> dict[str, Any]:
-    """Unit ``k`` revised and proven; its plan and record in ``render.json``."""
-    d, hint = run._udir(k), run._hint(k)
-    base_md = (d / "base.md").read_text(encoding="utf-8")
-    doc = tg.read(base_md, hint)
+def staged(run: Any, k: int) -> tuple[tg.Document, dict[str, list[str]], dict[str, Any], Any]:
+    """Unit ``k`` as the writes find it: the filed document, its responses as
+    the firm-rules stage, the markers and the email's facts left them, the plan
+    so far and the stage's result. ``render`` builds on it, and the whole-job
+    price (``write_asks.price``) reads it before the first write. A stage
+    result an earlier release kept (a job stopped between its stage and its
+    render across a release) is made again here, and held as any other is."""
+    readable(run, k)
+    if not firm_checked(run._ujson(k, STAGE_FILE)):
+        _stage_unit(run, k, _read(run))
+        stage_left(run)
+    doc = tg.read((run._udir(k) / "base.md").read_text(encoding="utf-8"), run._hint(k))
     res = _result_from(run._ujson(k, STAGE_FILE))
     plan: dict[str, Any] = {"why_changed": {}, "facts": [], "left": [], "index_did": []}
     plan["left"] += [[x.item, x.reason, x.source] for x in res.left]
     if k == run._scoped()[0]:  # each response a change was left on, named once in the notes
         plan["left"] += [[n, LEFT, ""] for n in dict.fromkeys(n for x in _left(run) for n in x.numbers)]
-    # An objection the firm's book has no sentence for, written for this request (S amendment): named as such.
-    plan["written"] = [n for n in res.notes if n in _written_lines(res)]
-    try:
-        bodies = _stage_bodies(doc, res, hint, plan["why_changed"])
+    with _refused(run, k):
+        bodies = _stage_bodies(doc, res, run._hint(k), plan["why_changed"])
         _settle(run, k, doc, bodies, plan)
         _facts(run, k, doc, bodies, plan)
+    return doc, bodies, plan, res
+
+
+@contextlib.contextmanager
+def _refused(run: Any, k: int) -> Iterator[None]:
+    """A refusal of unit ``k`` as the job's failure: nothing filed."""
+    try:
+        yield
+    except su.Refused as exc:
+        raise DraftingFailed(f"{exc.code}: {run.units[k]['name']}: {exc.why}; nothing was filed") from None
+    except ValueError as exc:  # the revised paragraphs no longer read as the same numbered responses
+        raise DraftingFailed(f"revise_layout_lost: {run.units[k]['name']}: {exc}; nothing was filed"[:480]) from None
+
+
+def render(run: Any, k: int) -> dict[str, Any]:
+    """Unit ``k`` revised and proven; its plan and record in ``render.json``."""
+    d, hint = run._udir(k), run._hint(k)
+    doc, bodies, plan, res = staged(run, k)
+    base_md = (d / "base.md").read_text(encoding="utf-8")
+    with _refused(run, k):
         write_asks.apply(run, k, doc, bodies, plan)  # answers written from the records (one path, 3b)
         staff_kept.check(run, k, doc, bodies, plan)
         after = tg.read(carry.build(doc, bodies), hint)
@@ -365,18 +465,39 @@ def render(run: Any, k: int) -> dict[str, Any]:
                 edits = change.edits
             else:
                 run._uwrite(target[0], INDEX_PLAN, {"edits": {str(i): t for i, t in change.edits.items()}})
-        new_md = carry.build(doc, bodies, edits)
+        notes_at = _notes_edits(run, k, doc, plan) if bodies or edits else {}
+        new_md = carry.build(doc, bodies, {**edits, **notes_at})
         plan["asks"] = tg.asks(plan["why_changed"], _read(run).instructions.get(f"{k:02d}", ()), plan["facts"])
         rec = carry.prove(
             base_md, d / "filed.docx", new_md, d / "out" / run.units[k]["name"], set(bodies),
             index_ok=bool(edits), cls=run.cls, fmt=run._fmt(), set_type=hint,
-            modes={n: tg.mode(set(x)) for n, x in plan["asks"].items()}, revised=_revised(run, k),
+            modes={n: carry.need(set(x)) for n, x in plan["asks"].items()}, revised=_revised(run, k),
+            notes_ok=bool(notes_at), firm=firm_words(run, k),
         )  # fmt: skip
-    except su.Refused as exc:
-        raise DraftingFailed(f"{exc.code}: {run.units[k]['name']}: {exc.why}; nothing was filed") from None
-    except ValueError as exc:  # the revised paragraphs no longer read as the same numbered responses
-        raise DraftingFailed(f"revise_layout_lost: {run.units[k]['name']}: {exc}; nothing was filed"[:480]) from None
-    return _finish(run, k, {**plan, **rec})
+    return _finish(run, k, {**plan, **rec, "notes_written": bool(notes_at)})
+
+
+def firm_words(run: Any, k: int) -> carry.Firm:
+    """The words a change may add as an objection: the firm's phrase book,
+    filled with the response's own word for what it answers as the makers fill
+    it (``types.ITEM_WORD``), the phrases of the rules in force
+    (``rules.phrases``), and no others: never a sentence a model wrote
+    (r22, 2026-12-02: the written-objection path was removed)."""
+    from ..rulebook.book import bare
+    from ..rulebook.types import ITEM_WORD
+    from . import rules as rules_mod
+
+    said = {bare(p) for r in run._rules_in_force() or [] for p in rules_mod.phrases(r)}
+    dtype = SET_DOC.get(str((run._ujson(k, "base.json") or {}).get("set_type") or ""), "")
+    return carry.Firm(book(run), frozenset(said), ITEM_WORD.get(dtype, ""))
+
+
+def _notes_edits(run: Any, k: int, doc: tg.Document, plan: dict[str, Any]) -> dict[int, str]:
+    """The paper's own notes for the attorney, written again from this change:
+    the job's notes lines for this document (``notes_book.unit_lines``, the same
+    writer as the notes file), above the notes as filed (``carry.notes_edits``)."""
+    rules = {str(r["rule_id"]): r for r in run._rules_in_force() or []}
+    return carry.notes_edits(doc, notes_book.unit_lines(run.units[k]["name"], plan, rules))
 
 
 def render_index(run: Any, k: int) -> dict[str, Any]:
@@ -403,6 +524,15 @@ def render_index(run: Any, k: int) -> dict[str, Any]:
     return _finish(run, k, {"why_changed": {}, "facts": [], "left": [], "index_did": did, **rec})
 
 
+def readable(run: Any, k: int) -> None:
+    """Unit ``k``'s base reads the same to both readers. A staff save read again
+    mid-job (``set_run._rebase``) is not held by ``_base``: held here, before
+    anything of it is made or filed."""
+    unread = (run._ujson(k, "base.json") or {}).get("unread")
+    if unread:
+        raise tg.held("unread", f"{run.units[k]['name']}: {unread}")
+
+
 def _revised(run: Any, k: int) -> tuple[str, ...]:
     """The parts of unit ``k`` holding Word tracked changes (``carry.read_filed``)."""
     return tuple((run._ujson(k, "base.json") or {}).get("revised") or ())
@@ -410,6 +540,7 @@ def _revised(run: Any, k: int) -> tuple[str, ...]:
 
 def _finish(run: Any, k: int, rec: dict[str, Any]) -> dict[str, Any]:
     rec["skipped"] = []
+    rec["firm_check"] = FIRM_CHECK  # made under this check (``set_run._stale``)
     rec["base_sha256"] = (run._ujson(k, "base.json") or {}).get("sha256")  # what it was built on (``set_run._stale``)
     if rec.get("out"):
         blob = Path(rec["out"]).read_bytes()
@@ -513,8 +644,7 @@ def rebase(run: Any, k: int) -> None:
         render_index(run, k)
         return
     if k in run._scoped():
-        res = rule_stage.run(_job(run), _stage_doc(run, k, _read(run)))
-        run._uwrite(k, STAGE_FILE, _result_to(res))
+        _stage_unit(run, k, _read(run))
         render(run, k)
     for j in range(len(run.units)):
         b = run._ujson(j, "base.json") or {}

@@ -1032,6 +1032,20 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
      "test_drafting_revise_onepath.py::test_a_change_to_a_response_with_tracked_changes_holds_unread"),
     ("change_over_the_jobs_cap", "held_for_smd", "smd", ("failed",), "", "smd_resume",
      "test_drafting_revise_set.py::test_the_cap_prices_every_document_before_the_first_call"),
+    # One path, step 3b: an answer written or rewritten from the records by the first draft's writer.
+    ("change_answer_filled_in_from_the_records", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_write_asks.py::test_fill_in_no_7_from_the_records_is_written_by_code_and_the_other_19_are_carried"),
+    ("change_answer_rewritten_as_asked", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_write_asks.py::test_make_no_3_a_plain_denial_is_rewritten_by_code_with_no_records"),
+    ("change_write_with_a_response_no_record_reads", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_write_asks.py::test_one_answerable_and_one_unreadable_response_holds_unread_and_files_and_pays_nothing"),
+    ("change_write_over_the_jobs_cap", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_write_asks.py::test_a_write_over_the_jobs_cap_holds_over_cap_and_the_writer_calls_nothing"),
+    ("change_write_fails_its_check", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_write_asks.py::test_a_write_failing_its_check_twice_holds_check_failed"),
+    # A change step 2 already served ends as it did: its act now decided by code from his quote.
+    ("change_step_two_served_ends_as_before", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_onepath.py::test_an_objection_added_to_response_4_keeps_its_answer"),
 )  # fmt: skip
 
 

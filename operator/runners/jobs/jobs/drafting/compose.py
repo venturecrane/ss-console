@@ -19,7 +19,7 @@ import json
 import re
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, Callable, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
 
 from ..demand import draft as d
 from ..demand.gapaudit import output_max
@@ -326,7 +326,7 @@ class Drafter:
             max_tokens=max_tokens,
             stream=True,
             custom_id=cid,
-            effort="high" if stage == "compose" else None,
+            effort="high" if stage == "compose" else AUDIT_EFFORT if stage == "audit" else None,
         )
 
     def _call(self, stage: str, system: str, user: str, cid: str) -> Any:
@@ -395,7 +395,7 @@ class Drafter:
         parts: Sequence[Part],
         touched: dict[str, str],
         records: dict[str, response_scope.Pack | None],
-        corpus_text: str,
+        corpus_text: str | Mapping[str, str],
         limits: Limits,
         spent: Callable[[], float] = lambda: 0.0,
         fixed_usd: float | None = None,
@@ -431,13 +431,7 @@ class Drafter:
         # The served request a response restates is the other side's words (2026-12-02, ``audit_accept``).
         doc = audit_accept.unquote_served(doc, self.served_requests)
         mech = d.mechanical_checks(corpus_text, doc)
-        system = (
-            self.firm.prompt(self.cls, "audit")
-            + "\n\n---\n\n## THE SKELETON (its standing boilerplate is not a claim)\n\n"
-            + self.skeleton()
-            + "\n\n---\n\n## THE MATTER RECORD, THE CAPTION AND THE HOWELL TABLE (valid sources; the request itself "
-            "is NOT one)\n\n" + self.context + "\n\n---\n\n## THE RECORD DIGEST\n\n" + digest
-        )
+        system = self.audit_system(digest)
         # A served set's audit reads the document only. The drafter's end tables
         # under it are written again from the final documents (review.final_notes);
         # on 2026-10-14 two cites in them held a set past four repairs.
@@ -493,6 +487,17 @@ class Drafter:
         }
         self._commit(f"audit-v{version}.json", json.dumps(out, indent=1))
         return out
+
+    def audit_system(self, digest: str) -> str:
+        """The audit's system block over ``digest``: a first draft's whole
+        digest, or one changed answer's own records (``unit_writer.audit``)."""
+        return (
+            self.firm.prompt(self.cls, "audit")
+            + "\n\n---\n\n## THE SKELETON (its standing boilerplate is not a claim)\n\n"
+            + self.skeleton()
+            + "\n\n---\n\n## THE MATTER RECORD, THE CAPTION AND THE HOWELL TABLE (valid sources; the request itself "
+            "is NOT one)\n\n" + self.context + "\n\n---\n\n## THE RECORD DIGEST\n\n" + digest
+        )
 
     def _audited(self, draft: str) -> str:
         """What the model audit reads of ``draft``: a strict class's document

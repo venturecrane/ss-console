@@ -167,6 +167,61 @@ def norm(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", text).upper().split())
 
 
+# ---- the one objection reader -------------------------------------------------------------
+# A response's sentences divide into objections, the transition into the
+# answer, and the answer. These patterns are the only reader of that division:
+# the paper readers (``read``, ``responses``), the rules stage's parts and makers
+# (``rulebook.parts``, which re-exports them) and the change check (``carry``).
+
+#: A word that makes the subject an answer, never an objection's subject:
+#: a negator ("does not object"), a lead-in ("Without waiving ..."), a verb.
+_NOT_SUBJECT = (
+    r"(?:not|no|never|without|subject|notwithstanding|will|shall|does|did|do|has|have|had|is|are|was|were"
+    r"|can|cannot|may|would|should|could|must)"
+)
+#: The subject: one to eight words, commas allowed ("Responding Party, Example Co., objects").
+_SUBJECT = rf"(?:(?!{_NOT_SUBJECT}\b)[\w.'&-]+,?\s+){{1,8}}?"
+#: "To the extent this request seeks ..., " before the subject.
+_EXTENT = r"(?:to\s+the\s+extent\b[^.]*?,\s+)?"
+#: A sentence (or a block, by its first sentence) that is itself an objection:
+#: "Objection(s) ...", or "[To the extent ..., ]<subject> [further|also] objects
+#: ..." ("object" only after a plural subject: "Defendants object"). Never a
+#: sentence that only uses the word ("a falling object struck her", "Without
+#: waiving that objection, ...") and never a negated one ("does not object").
+OBJECTION = re.compile(
+    rf"(?i)^\W*(?:objections?\b|{_EXTENT}{_SUBJECT}(?:(?:further|also)\s+)?(?:objects\b|(?<=s )object\b))"
+)
+#: The words a transition from the objections to the answer opens with.
+_LEAD_WORDS = (
+    r"(?:without\s+waiving|subject\s+to(?:\s+and\s+without\s+waiving)?)"
+    r"\s+(?:said|the\s+foregoing|the|these|those|that|its|all)\s+objections?"
+)
+#: A transition sentence on its own ("Without waiving said objections, Responding Party responds as follows:").
+TRANSITION = re.compile(rf"(?i)^{_LEAD_WORDS}\b[^.]*?:?$")
+#: Where a transition that runs into the answer in one sentence ends.
+TRANS_LEAD = re.compile(rf"(?i)^({_LEAD_WORDS},?\s+\S+(?:\s+\S+)?\s+responds?\s+as\s+follows:?)\s+(?=\S)")
+#: An answer sentence carried behind a transition and nothing else:
+#: "Without waiving that objection, <answer>" (``rest`` the answer).
+LEAD = re.compile(rf"(?i)^{_LEAD_WORDS},\s+(?:\S+(?:\s+\S+)?\s+responds?\s+as\s+follows:?\s+)?(?P<rest>\S.*)$")
+
+
+def objects(text: str) -> bool:
+    """``text`` opens with an objection (:data:`OBJECTION`)."""
+    return bool(OBJECTION.match(" ".join(text.split())))
+
+
+def transition(text: str) -> bool:
+    """``text`` is a transition, on its own or running into the answer."""
+    s = " ".join(text.split())
+    return bool(TRANSITION.match(s) or TRANS_LEAD.match(s + " x"))
+
+
+def lead_rest(text: str) -> str | None:
+    """The answer behind a transition lead-in (:data:`LEAD`), or None."""
+    m = LEAD.match(" ".join(text.split()))
+    return m.group("rest") if m else None
+
+
 def title_region(text: str) -> str | None:
     """The region a title's words name, or None."""
     t = norm(text)

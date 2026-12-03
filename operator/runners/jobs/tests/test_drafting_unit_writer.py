@@ -9,6 +9,8 @@ The falsifiers (every name, number and sentence invented):
    its filed text.
 3. A first draft through ``compose`` sends exactly the bytes it sent before
    this writer existed, built directly or through ``finish.writer``.
+5. Words that pass the free checks go to the first draft's model audit over
+   the unit's own records; a finding gets the one repair, audited again.
 4. A touched unit with no records in scope is never sent: it holds ``unread``
    (nothing in scope) or ``over_cap`` (every page over its cap), and a run
    priced over the caller's cap holds every touched unit ``over_cap`` at $0.
@@ -38,14 +40,30 @@ GOOD = "Responding Party was seen at Exampletown Clinic on 2025-03-04 for neck p
 BAD = 'Responding Party states "the clinic kept her overnight for observation and scans" as recorded.'
 
 
-class Door:
-    """A doorway that answers each call with the next scripted text and keeps what was sent."""
+#: An audit that finds nothing: no rows, and the closing tally.
+PASS = "No findings.\n\nSUPPORTED=1 DRIFTS=0 INVENTED=0 ARITHMETIC=0"
 
-    def __init__(self, answers: list[Any] | None = None) -> None:
+
+def finding(claim: str) -> str:
+    """An audit reply with one invented-fact row, then the tally."""
+    return f"| {claim} | INVENTED | not in the records |\n\nSUPPORTED=0 DRIFTS=0 INVENTED=1 ARITHMETIC=0"
+
+
+class Door:
+    """A doorway that answers each write with the next scripted text, each
+    audit with the next of ``audits`` (else ``PASS``), and keeps what was sent:
+    writes in ``sent``, audits in ``audited``."""
+
+    def __init__(self, answers: list[Any] | None = None, audits: list[str] | None = None) -> None:
         self.answers = list(answers or [])
+        self.audits = list(audits or [])
         self.sent: list[dict[str, Any]] = []
+        self.audited: list[dict[str, Any]] = []
 
     def call(self, stage: str, **kw: Any) -> SimpleNamespace:
+        if stage == "audit":
+            self.audited.append(kw)
+            return SimpleNamespace(text=self.audits.pop(0) if self.audits else PASS, stop_reason="end_turn")
         self.sent.append({"stage": stage, **kw})
         a = self.answers.pop(0) if self.answers else "RESPONSE TO SPECIAL INTERROGATORY NO. 1:\n\nWords."
         text, stop = a if isinstance(a, tuple) else (a, "end_turn")  # (text, stop_reason) scripts a cut answer
@@ -97,12 +115,13 @@ def test_one_touched_unit_of_twelve_is_one_call_and_eleven_units_are_untouched(t
     d = _drafter(tmp_path, door)
     parts = _parts()
     got = d.write_units(parts, {"7": "Answer from the records."}, {"7": _pack()}, CORPUS, limits=LIM)
-    assert got.calls == 1 and len(door.sent) == 1 and door.sent[0]["stage"] == "compose"
-    assert got.written == ["7"] and got.held == {}
+    assert got.calls == 2 and len(door.sent) == 1 and door.sent[0]["stage"] == "compose"
+    assert len(door.audited) == 1 and got.written == ["7"] and got.held == {}
     for p in parts:
         if p.id != "7":
             assert got.texts[p.id] == p.text  # byte for byte
             assert f"Answer {p.id} as filed" not in _sent_text(door)  # never sent
+            assert f"Answer {p.id} as filed" not in json.dumps(door.audited)
     seven = parts[6]
     assert got.texts["7"] == seven.fixed + GOOD + "\n"  # the fixed opening carried, the old spacing kept
     assert list(got.texts) == [p.id for p in parts]
@@ -125,7 +144,8 @@ def test_a_resumed_write_reads_its_saved_answer_and_pays_nothing(tmp_path):
     args = (_parts(), {"7": "Answer from the records."}, {"7": _pack()}, CORPUS)
     first = d.write_units(*args, limits=LIM)
     again = d.write_units(*args, limits=LIM)
-    assert (first.calls, again.calls, len(door.sent)) == (1, 0, 1) and again.texts == first.texts
+    assert (first.calls, again.calls, len(door.sent), len(door.audited)) == (2, 0, 1, 1)
+    assert again.texts == first.texts
 
 
 # ---- 2. the check, one repair, then a hold ----------------------------------------------------------
@@ -157,7 +177,8 @@ def test_a_repair_that_passes_is_placed(tmp_path):
     door = Door([BAD, GOOD])
     d = _drafter(tmp_path, door)
     got = d.write_units(_parts(), {"3": "Answer from the records."}, {"3": _pack()}, CORPUS, limits=LIM)
-    assert got.calls == 2 and got.written == ["3"] and got.texts["3"].endswith(GOOD + "\n")
+    assert got.calls == 3 and got.written == ["3"] and got.texts["3"].endswith(GOOD + "\n")
+    assert len(door.audited) == 1  # the refused words never reach the audit
 
 
 def test_words_that_restate_an_opening_are_refused(tmp_path):
@@ -308,8 +329,8 @@ def test_a_run_priced_over_the_cap_holds_every_touched_unit_and_spends_nothing(t
     got = d.write_units(_parts(), touched, recs, CORPUS, limits=_limits(0.4))  # under FIXED_USD alone
     assert got.held == {"2": "over_cap", "5": "over_cap"} and door.sent == [] and got.calls == 0
     assert got.limit.startswith("per_job_cap_usd") or "cap" in got.limit
-    ok = d.write_units(_parts(), touched, recs, CORPUS, limits=_limits(5.0))
-    assert ok.written == ["2", "5"] and ok.calls == 2
+    ok = d.write_units(_parts(), touched, recs, CORPUS, limits=LIM)  # two writes and their audits fit
+    assert ok.written == ["2", "5"] and ok.calls == 4
 
 
 def test_what_the_job_already_spent_counts_against_the_cap(tmp_path):
@@ -333,11 +354,13 @@ def test_the_price_carries_the_change_lanes_fixed_allowance(tmp_path):
 
 
 def _full_price_chars(d: compose.Drafter, a: uw.Ask, ceiling: int) -> int:
-    """A unit's worst case counted here, apart from the code: the write, then a repair carrying the
-    refused answer at its ceiling and a findings list quoting it."""
+    """A unit's worst case counted here, apart from the code: the write and its audit, then a repair
+    carrying the refused answer at its ceiling and a findings list quoting it, and its audit."""
     user = len(uw.write_user(d, a))
     repair = len(uw.repair_system(d)) + user + len(uw.UNIT_REPAIR) + ceiling + ceiling + uw.FINDINGS_CHARS
-    return len(d.compose_system()) + user + repair
+    one_audit = len(uw.audit_system(d, a)) + len(uw.audit_user(a, "")) + ceiling
+    one_audit += int(uw.audit_max(d) * uw.OUT_CHARS_PER_TOKEN)
+    return len(d.compose_system()) + user + repair + 2 * one_audit
 
 
 def _priced_between(tmp_path: Path, short_by: int) -> Any:
@@ -364,7 +387,7 @@ def test_a_change_that_reserved_the_fixed_allowance_is_not_charged_it_twice(tmp_
     held = d.write_units(*args, limits=_limits(cap), spent=lambda: 1.0)
     assert held.held == {"2": "over_cap"} and held.calls == 0
     ran = d.write_units(*args, limits=_limits(cap), spent=lambda: 1.0, fixed_usd=0.0)
-    assert ran.written == ["2"] and ran.calls == 1
+    assert ran.written == ["2"] and ran.calls == 2
 
 
 def test_the_price_allows_for_the_repairs_findings_list(tmp_path):
@@ -394,7 +417,8 @@ def test_an_answer_cut_at_its_ceiling_is_refused_never_continued(tmp_path):
     door = Door([(GOOD, "max_tokens"), GOOD])
     d = _drafter(tmp_path, door)
     got = d.write_units(_parts(), {"2": "Answer."}, {"2": _pack()}, CORPUS, limits=LIM)
-    assert [s["stage"] for s in door.sent] == ["compose", "repair"] and got.calls == len(door.sent) == 2
+    assert [s["stage"] for s in door.sent] == ["compose", "repair"] and got.calls == 3
+    assert len(door.audited) == 1  # the cut answer is refused before the audit; the repair is audited
     assert door.sent[0]["max_tokens"] <= uw.UNIT_OUTPUT_TOKENS and got.written == ["2"]
     assert uw.CEILING in door.sent[1]["messages"][0]["content"]
 
@@ -439,3 +463,34 @@ def test_a_touched_id_the_document_lacks_or_with_no_records_entry_is_refused(tmp
         d.write_units(_parts(), {"2": "x"}, {}, CORPUS, limits=LIM)
     with pytest.raises(ValueError, match="fixed opening"):
         uw.Part("1", "body", "HEAD")
+
+
+# ---- 5. the model audit -------------------------------------------------------------------------------
+
+
+def test_words_the_audit_refuses_get_one_repair_audited_again_then_hold(tmp_path):
+    """MUTATION: skip the audit, or file the words it refused, and the unit is written."""
+    door = Door([GOOD, GOOD + " Again."], audits=[finding("a stay overnight"), finding("a stay overnight")])
+    d = _drafter(tmp_path, door)
+    got = d.write_units(_parts(), {"3": "Answer from the records."}, {"3": _pack()}, CORPUS, limits=LIM)
+    assert [s["stage"] for s in door.sent] == ["compose", "repair"] and len(door.audited) == 2
+    assert got.held == {"3": uw.CHECK_FAILED} and got.calls == 4 and got.written == []
+    assert any("INVENTED" in f for f in got.findings["3"])
+    assert "a stay overnight" in door.sent[1]["messages"][0]["content"]  # the repair is told why
+
+
+def test_the_audit_reads_the_units_own_records_with_the_first_drafts_system_block(tmp_path):
+    """MUTATION: audit against nothing (or the first draft's whole digest) and the pack is missing."""
+    door = Door([GOOD])
+    d = _drafter(tmp_path, door)
+    d.write_units(_parts(), {"7": "Answer from the records."}, {"7": _pack()}, CORPUS, limits=LIM)
+    sent = door.audited[0]
+    assert sent["system"] == d.audit_system(_pack().text) and CORPUS in sent["system"]
+    assert GOOD in sent["messages"][0]["content"]
+
+
+def test_an_audit_that_does_not_finish_is_a_finding(tmp_path):
+    """MUTATION: read a tally-less audit as a pass and the unit is written."""
+    door = Door([GOOD, GOOD + " Again."], audits=["| a row |", "| a row |"])
+    got = _drafter(tmp_path, door).write_units(_parts(), {"3": "Answer."}, {"3": _pack()}, CORPUS, limits=LIM)
+    assert got.held == {"3": uw.CHECK_FAILED} and uw.AUDIT_UNFINISHED in got.findings["3"]
