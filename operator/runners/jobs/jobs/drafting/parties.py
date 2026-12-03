@@ -443,9 +443,11 @@ def entities(value: str) -> list[str]:
 # ---- the matter's other side, and the plan ---------------------------------------------------
 
 
-def client_side(cap: dict[str, Any], facts: dict[str, Any]) -> str:
+def client_side(cap: dict[str, Any], facts: dict[str, Any], matched: bool = False) -> str:
     """Which side of the court's caption our client is on ("plaintiffs",
-    "defendants"), or "" when the caption does not say."""
+    "defendants"), or "" when the caption does not say. ``matched``: only a
+    side the matter's names positively pick ("" on a tie or no match), never
+    the plaintiffs by default."""
     fields = cap.get("fields") or {}
     if not (fields.get("plaintiffs") or fields.get("defendants")):
         return ""
@@ -453,7 +455,8 @@ def client_side(cap: dict[str, Any], facts: dict[str, Any]) -> str:
     record: dict[str, Any] = (
         {"parties": rows} if rows else {"plaintiffs": list(facts.get("client_names") or []), "defendants": []}
     )
-    return str(caption_mod.client_side(fields, record) or "")
+    pick = caption_mod.matched_client_side if matched else caption_mod.client_side
+    return str(pick(fields, record) or "")
 
 
 def other_values(cap: dict[str, Any], facts: dict[str, Any]) -> list[str]:

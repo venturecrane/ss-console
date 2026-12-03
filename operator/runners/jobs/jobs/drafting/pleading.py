@@ -199,9 +199,12 @@ def title_of(doc: Any) -> str:
     return next((" ".join(p.text.split()) for p in above if titled(p) and not SECTION_HEAD.match(p.text)), "")
 
 
-#: What reads like a title and is not one: an item's label ("SPECIAL
-#: INTERROGATORY NO. 3:", "RESPONSE TO FORM INTERROGATORY NO. 2.1:") or an unfilled slot.
-NOT_A_TITLE = re.compile(r"(?i)\bNO\.?\s*\d+(?:\.\d+)?\s*[:.]?\s*$|\{\{")
+#: What reads like a title and is not one: an item's label, a request word and
+#: its number ("SPECIAL INTERROGATORY NO. 3:", "RESPONSE TO FORM INTERROGATORY
+#: NO. 2.1:"), or an unfilled slot. A title's "SET NO. 1" is not a label.
+NOT_A_TITLE = re.compile(
+    r"(?i)\b(?:INTERROGATOR(?:Y|IES)|ADMISSIONS?|PRODUCTION|REQUESTS?)\s+NO\.?\s*\d+(?:\.\d+)?\s*[:.]?\s*$|\{\{"
+)
 #: The responses' own section heading ("RESPONSES TO SPECIAL INTERROGATORIES"),
 #: never a title outside the caption table (a title there names its party first).
 SECTION_HEAD = re.compile(r"(?i)^[\W_]*RESPONSES?\s+TO\b")
@@ -264,9 +267,9 @@ def retitle_footer(path: Path, fmt: dict[str, Any], cls: str) -> list[str]:
     fonts and page number stay. With no title found the stale one is cleared,
     never kept: a wrong title is worse than none. In place; returns notes.
 
-    A footer with no title line at all, whose page number is followed by an
-    empty line (the firm's base as stocked: its source's title cleared), gets
-    the title on that empty line, in the line's own font (2026-12-02: 5 of 5
+    A footer with no title line at all, whose page number is followed by two
+    or more empty lines (the firm's base as stocked: its source's title
+    cleared), gets the title on the first of them, in the line's own font (2026-12-02: 5 of 5
     renders on such a base printed no title)."""
     import docx
 
@@ -308,14 +311,20 @@ _PAGE_FIELD = re.compile(r"(?i)<w:instrText\b[^>]*>\s*PAGE\b|<w:fldSimple\b[^>]*
 
 def _title_below_page_number(paras: list[Any], title: str) -> bool:
     """``title`` written on the empty line just below the footer's page number,
-    in that line's own font (its paragraph mark's); False when there is none."""
+    in that line's own font (its paragraph mark's); False when there is none.
+    Only where two or more empty lines follow the page number (the stocked
+    base's cleared title line and its spacer): one trailing empty paragraph is
+    Word's ordinary end of a footer that has no title by design."""
     import copy
 
     from docx.oxml.ns import qn
 
-    for k, p in enumerate(paras[:-1]):
+    def empty(p: Any) -> bool:
+        return not p.text.strip() and not _PAGE_FIELD.search(p._p.xml)
+
+    for k, p in enumerate(paras[:-2]):
         nxt = paras[k + 1]
-        if not _PAGE_FIELD.search(p._p.xml) or nxt.text.strip() or _PAGE_FIELD.search(nxt._p.xml):
+        if not _PAGE_FIELD.search(p._p.xml) or not (empty(nxt) and empty(paras[k + 2])):
             continue
         run = nxt.add_run(title)
         ppr = nxt._p.pPr

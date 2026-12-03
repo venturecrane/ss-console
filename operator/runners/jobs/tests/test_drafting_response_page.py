@@ -65,9 +65,9 @@ MD = "\n".join(
 )
 
 
-def _laid(tmp_path: Path, paper: str = "plain", cls: str = "discovery_response"):
+def _laid(tmp_path: Path, paper: str = "plain", cls: str = "discovery_response", md: str = MD):
     fmt = firm_data()["format"]
-    path, report, _laid_notes, checked = base_lay.lay_out(MD, tmp_path / "r.docx", cls, fmt, paper, None)
+    path, report, _laid_notes, checked = base_lay.lay_out(md, tmp_path / "r.docx", cls, fmt, paper, None)
     return docx.Document(str(path)), checked, path, report
 
 
@@ -128,6 +128,14 @@ def test_the_laid_response_passes_its_format_check_and_a_double_spaced_one_does_
     assert any("not exactly 24 point" in f for f in res.fails)
 
 
+def test_a_response_whose_caption_prints_no_title_fails_its_format_check(tmp_path):
+    title = "| | **PLAINTIFF'S RESPONSES TO DEFENDANT'S FIRST SET OF REQUESTS FOR PRODUCTION** |\n"
+    assert title in MD
+    _doc, checked, path, _r = _laid(tmp_path, md=MD.replace(title, ""))
+    res = format_check.check(path, "discovery_response", checked, "", None, "plain")
+    assert "response page: the caption prints no title" in res.fails
+
+
 def test_pleading_paper_and_a_propounded_set_are_not_laid_here(tmp_path):
     _doc, checked, _p, _r = _laid(tmp_path / "p", paper="pleading")
     assert response_page.KEY not in checked
@@ -140,3 +148,32 @@ def test_a_response_with_no_caption_table_is_left_as_rendered(tmp_path):
     md = "# RESPONSES\n\n**RESPONSE TO REQUEST FOR PRODUCTION NO. 1:**\n\nResponding party will produce.\n"
     _path, _r, _l, checked = base_lay.lay_out(md, tmp_path / "n.docx", "discovery_response", fmt, "plain", None)
     assert response_page.KEY not in checked
+
+
+def test_an_answer_that_begins_with_verification_is_body_the_closing_starts_after_the_last_item(tmp_path):
+    answer = "Responding party will produce the documents in its possession, custody or control."
+    assert answer in MD
+    md = MD.replace(
+        answer,
+        "Verification of the account was requested. Responding party will produce documents.\n\n"
+        "**REQUEST FOR PRODUCTION NO. 2:**\n\nAll photographs.\n\n"
+        "**RESPONSE TO REQUEST FOR PRODUCTION NO. 2:**\n\nResponding party will comply.",
+    )
+    doc, _checked, _path, _r = _laid(tmp_path, md=md)
+    for starts in ("Verification of the account", "All photographs", "Responding party will comply"):
+        assert _para(doc, starts).paragraph_format.line_spacing == Pt(24), starts
+    assert _para(doc, "Dated:").paragraph_format.line_spacing in (None, 1.0)
+    assert response_page.check(doc) == []
+
+
+def test_a_last_answer_that_begins_with_verification_stays_in_the_body(tmp_path):
+    answer = "Responding party will produce the documents in its possession, custody or control."
+    md = MD.replace(
+        answer,
+        "Verification of the account was requested; responding party will produce the ledger.\n\n"
+        "Responding party will also produce the invoices.",
+    )
+    doc, _checked, _path, _r = _laid(tmp_path, md=md)
+    for starts in ("Verification of the account", "Responding party will also"):
+        assert _para(doc, starts).paragraph_format.line_spacing == Pt(24), starts
+    assert response_page.check(doc) == []

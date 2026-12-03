@@ -27,6 +27,7 @@ it in place of the class's spacing rules when the laid format says so (``KEY``).
 from __future__ import annotations
 
 import copy
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -164,7 +165,10 @@ class Regions:
 
 def regions(doc: Any) -> Regions | None:
     """The laid page's paragraphs by region; None with no caption table above
-    the first heading (nothing here lays such a paper)."""
+    the first heading (nothing here lays such a paper). The closing starts at
+    the first "DATED"/"Respectfully"/"VERIFICATION"/service line after the last
+    item label, never earlier: an answer that begins "Verification of the
+    account was requested." is body."""
     from docx.table import Table
     from docx.text.paragraph import Paragraph
 
@@ -175,8 +179,7 @@ def regions(doc: Any) -> Regions | None:
                 caption = True
                 out.head += [p for c in Table(el, doc)._cells for p in c.paragraphs]
                 continue
-            target = out.head if where == "head" else out.body if where == "body" else out.closing
-            target += [p for c in Table(el, doc)._cells for p in c.paragraphs]
+            (out.head if where == "head" else out.body).extend(p for c in Table(el, doc)._cells for p in c.paragraphs)
             continue
         if not _is(el, "p"):
             continue
@@ -189,10 +192,26 @@ def regions(doc: Any) -> Regions | None:
             ids = firm_frame.ID_LINE.search(text) or firm_frame.SERVED_LINE.match(text)
             if caption and text and not ids:
                 where = "body"
-        if where == "body" and (firm_frame.CLOSING_START.match(text) or firm_frame.SERVICE.match(text)):
-            where = "closing"
-        {"head": out.head, "body": out.body, "closing": out.closing}[where].append(p)
-    return out if caption else None
+        (out.head if where == "head" else out.body).append(p)
+    if not caption:
+        return None
+    last = max((k for k, p in enumerate(out.body) if p.style is not None and p.style.name == _LABEL_STYLE), default=-1)
+    cut = next((k for k, p in enumerate(out.body) if k > last and _closes(p)), len(out.body))
+    out.body, out.closing = out.body[:cut], out.body[cut:]
+    return out
+
+
+#: A line that opens the closing: a whole-line "VERIFICATION", a dated line
+#: ("Dated:", "DATED"), "Respectfully submitted". An answer that merely begins
+#: with one of those words ("Verification of the account was requested.") is body.
+_CLOSING_LINE = re.compile(r"(?i)^(?:verification:?|dated\s*(?:[:,].*)?|respectfully\s+submitted\b.*)$")
+
+
+def _closes(p: Any) -> bool:
+    """The closing's first line: ``_CLOSING_LINE``, or a service heading in a Heading style."""
+    text = p.text.strip().strip("*_ ")
+    heading = p.style is not None and "Heading" in p.style.name
+    return bool(_CLOSING_LINE.match(text) or (heading and firm_frame.SERVICE.match(text)))
 
 
 def _single(paras: list[Any]) -> None:
@@ -285,6 +304,10 @@ def check(doc: Any) -> list[str]:
     tables = [el for el in doc.element.body.iterchildren() if _is(el, "tbl")]
     if any(_id_table(t) for t in tables[1:2]):
         out.append("response page: the identification block is a table")
+    from . import pleading
+
+    if not pleading.title_of(doc):
+        out.append("response page: the caption prints no title")
     return out
 
 

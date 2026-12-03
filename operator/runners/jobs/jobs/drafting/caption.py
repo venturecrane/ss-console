@@ -244,14 +244,25 @@ def _score(caption: list[dict[str, Any]], record: list[dict[str, Any]]) -> float
     return sum(max((_ratio(c["value"], p["name"]) for p in record), default=0.0) for c in caption)
 
 
+def _side_scores(caption: dict[str, Any], record: dict[str, Any]) -> tuple[float, float]:
+    """(how well the record's client roles match the plaintiffs, the defendants)."""
+    ours, theirs = _parties(record)
+    pl, df = caption.get("plaintiffs") or [], caption.get("defendants") or []
+    return _score(pl, ours) + _score(df, theirs), _score(df, ours) + _score(pl, theirs)
+
+
 def client_side(caption: dict[str, Any], record: dict[str, Any]) -> str:
     """Which caption side ("plaintiffs" or "defendants") is the firm's client:
     the one whose names best match the record's client roles."""
-    ours, theirs = _parties(record)
-    pl, df = caption.get("plaintiffs") or [], caption.get("defendants") or []
-    straight = _score(pl, ours) + _score(df, theirs)
-    crossed = _score(df, ours) + _score(pl, theirs)
+    straight, crossed = _side_scores(caption, record)
     return "defendants" if crossed > straight else "plaintiffs"
+
+
+def matched_client_side(caption: dict[str, Any], record: dict[str, Any]) -> str:
+    """:func:`client_side` only when the record's names positively pick a side;
+    "" on a tie, a zero score included (nothing names our side)."""
+    straight, crossed = _side_scores(caption, record)
+    return "" if straight == crossed else "defendants" if crossed > straight else "plaintiffs"
 
 
 def compare(caption: dict[str, Any], record: dict[str, Any], doc_name: str) -> tuple[list[dict[str, Any]], list[str]]:

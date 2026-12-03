@@ -211,6 +211,7 @@ class Owned:
         rec["attorney_block"] = _put_block(lines, self.head_end(lines), block)
         cut = self.head_end(lines)  # after the block: it may change the line count
         rec["caption"] = response_title.put_caption(lines, cut, (cap or {}).get("fields") or {})
+        cut = self.head_end(lines)  # a title kept below the case number adds a row
         rec["identification"] = _ids(lines, cut, self.served)
         new = response_title.title(form, self.served) if form else None
         rec["title"] = "no_form" if not form else ("set" if new and response_title.put_title(lines, cut, new) else

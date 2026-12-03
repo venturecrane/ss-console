@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import docx
+import pytest
 from docx.shared import Pt
 from smokeball_connector.docx_base import add_page_field
 
@@ -94,3 +95,50 @@ def test_a_title_alone_above_the_caption_table_is_still_read():
     _bold(d.add_paragraph(), TITLE)
     d.add_table(rows=1, cols=2)
     assert pleading.title_of(d) == TITLE
+
+
+def test_a_page_number_with_one_trailing_empty_line_is_a_footer_without_a_title_and_left_alone(tmp_path):
+    d = docx.Document()
+    _bold(d.add_table(rows=1, cols=2).cell(0, 1).paragraphs[0], TITLE)
+    footer = d.sections[0].footer
+    add_page_field(footer.paragraphs[0])
+    footer.add_paragraph()  # Word's ordinary end of a footer
+    path = tmp_path / "one.docx"
+    d.save(str(path))
+    assert pleading.retitle_footer(path, {}, "discovery_response") == []
+    assert _footer(path)[1:] == [""]
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "PLAINTIFF'S RESPONSES TO FORM INTERROGATORIES, SET NO. 1",
+        "PLAINTIFF'S RESPONSES TO SPECIAL INTERROGATORIES, SET NO. 2.",
+        "DEFENDANT'S RESPONSES TO REQUESTS FOR ADMISSION, SET NO. 1",
+    ],
+)
+def test_a_title_ending_in_its_set_number_is_a_title(title):
+    d = docx.Document()
+    _bold(d.add_table(rows=1, cols=2).cell(0, 1).paragraphs[0], title)
+    assert pleading.title_of(d) == title
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["SPECIAL INTERROGATORY NO. 3:", "RESPONSE TO REQUEST FOR ADMISSION NO. 4:", "REQUEST FOR PRODUCTION NO. 12."],
+)
+def test_an_items_label_is_never_a_title(label):
+    d = docx.Document()
+    _bold(d.add_table(rows=1, cols=2).cell(0, 1).paragraphs[0], label)
+    assert pleading.title_of(d) == ""
+
+
+@pytest.mark.parametrize(
+    "heading", ["RESPONSES TO SPECIAL INTERROGATORIES, SET ONE", "SPECIAL INTERROGATORIES, SET ONE"]
+)
+def test_a_bold_heading_below_the_caption_table_is_not_the_title(heading):
+    d = docx.Document()
+    t = d.add_table(rows=1, cols=2)
+    t.cell(0, 1).paragraphs[0].add_run("Case No. EX-0001")
+    _bold(d.add_paragraph(), heading)
+    assert pleading.title_of(d) == ""

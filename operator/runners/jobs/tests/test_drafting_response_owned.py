@@ -278,7 +278,8 @@ def test_the_audit_reads_the_responses_not_the_firms_head_and_a_bad_phrase_in_a_
 
 # ---- a served set's parties made whole (2026-12-02: a bare name, and a set with no party) ----
 
-COURT_CAP = {"fields": {"plaintiffs": [{"value": "ALPHA EXAMPLE"}], "defendants": [{"value": "BETA EXAMPLE INC."}]},
+COURT_CAP = {"fields": {"plaintiffs": [{"value": "ALPHA EXAMPLE"}], "defendants": [{"value": "BETA EXAMPLE INC."}],
+                        "court_name": {"value": "Superior Court of the State of Example"}},
              "parties": [{"side": "client", "name": "Alpha Example"}, {"side": "other", "name": "Beta Example Inc."}]}  # fmt: skip
 
 
@@ -341,3 +342,96 @@ def test_a_set_whose_parties_nothing_names_stops_before_anything_is_paid(tmp_pat
 def test_a_served_set_with_whole_party_lines_is_kept_as_it_is():
     s = _served()
     assert response_title.with_parties(s, COURT_CAP, {}) is s
+
+
+def test_a_party_line_that_names_its_role_anywhere_gets_no_second_role():
+    whole = response_title.with_parties(_bare("ALPHA EXAMPLE, Plaintiff"), COURT_CAP, {})
+    assert whole.responding_party == "ALPHA EXAMPLE, Plaintiff"
+    assert whole.propounding_party == "Defendant BETA EXAMPLE INC."
+
+
+def test_papers_that_name_a_claimant_make_it_an_arbitration_with_no_court_line():
+    cap = {**COURT_CAP, "fields": {k: v for k, v in COURT_CAP["fields"].items() if k != "court_name"}}
+    text = "Claimant's counsel served these requests.\n\n" + SERVED_TEXT
+    whole = response_title.with_parties(_bare(text=text), cap, {})
+    assert (whole.responding_party, whole.propounding_party) == (
+        "Claimant ALPHA EXAMPLE",
+        "Respondent BETA EXAMPLE INC.",
+    )
+
+
+def test_a_bare_name_stays_bare_when_neither_the_court_nor_the_papers_say_which_forum():
+    cap = {**COURT_CAP, "fields": {k: v for k, v in COURT_CAP["fields"].items() if k != "court_name"}}
+    s = _bare()
+    assert response_title.with_parties(s, cap, {}) is s
+
+
+def test_a_name_the_caption_does_not_place_stays_bare():
+    s = _bare("GAMMA EXAMPLE", "BETA EXAMPLE INC.")
+    assert response_title.with_parties(s, COURT_CAP, {}).responding_party == "GAMMA EXAMPLE"
+
+
+def test_a_response_unit_whose_set_names_no_party_stops_in_for_unit(tmp_path, monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+
+    from jobs.drafting.outcome import DraftingFailed
+
+    monkeypatch.setattr(response_owned, "served_of", lambda run, unit: _bare("", ""))
+    run = SimpleNamespace(cls="discovery_response", data=tmp_path)
+    with pytest.raises(DraftingFailed, match=r"^served_invalid: "):
+        response_owned.for_unit(run, SimpleNamespace(key="set-1", variant="requests_for_production"))
+
+
+def test_a_form_set_no_paper_names_a_party_for_stops_before_the_transcription_is_paid(tmp_path, monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+
+    from jobs.drafting.forms import lane_hook
+    from jobs.drafting.outcome import DraftingFailed
+
+    unit = SimpleNamespace(key="set-1", label="set-1", variant=lane_hook.FORM_SET)
+    run = SimpleNamespace(data=tmp_path, units=lambda: [unit], _state=lambda: {})
+    monkeypatch.setattr(lane_hook, "enabled", lambda run: True)
+    monkeypatch.setattr(lane_hook, "_served", lambda run, u: _bare("", ""))
+    with pytest.raises(DraftingFailed, match=r"^served_invalid: "):
+        lane_hook.before_spend(run)
+    (tmp_path / "caption.json").write_text(json.dumps(COURT_CAP), encoding="utf-8")
+    with pytest.raises(DraftingFailed, match=r"^form_unconfirmed: "):  # past the party stop, to the next check
+        lane_hook.before_spend(run)
+
+
+def test_our_side_is_never_taken_from_a_caption_that_does_not_name_it(tmp_path):
+    import pytest
+    from types import SimpleNamespace
+
+    from jobs.drafting.outcome import DraftingFailed
+
+    cap = {"fields": {"plaintiffs": [{"value": "JANE DOE"}], "defendants": [{"value": "ACME CORP"}],
+                      "court_name": {"value": "Superior Court of the State of Example"}}}  # fmt: skip
+    (tmp_path / "caption.json").write_text(json.dumps(cap), encoding="utf-8")
+    with pytest.raises(DraftingFailed, match=r"^served_invalid: .*names no responding party and no propounding party"):
+        response_owned.parties_of(SimpleNamespace(data=tmp_path), _bare("", ""))
+
+
+# ---- a title written beside the case number (replay, 2026-12-02: 6 of 16 lost it) ----
+
+
+def test_a_title_beside_the_case_number_is_kept_on_its_own_row_and_set():
+    title = "**CLAIMANT ALPHA EXAMPLE'S RESPONSES TO RESPONDENT'S REQUESTS FOR PRODUCTION, SET TWO**"
+    two_rows = f"| Case No. 01-26-0000-0001 |\n| | {title} |"
+    assert two_rows in _draft()
+    one_cell = _draft().replace(two_rows, f"| Case No. 01-26-0000-0001 {title} |")
+    cap = {"fields": {"case_number": {"value": "01-26-0000-0099"}}}
+    out, rec = response_owned.Owned(_served()).impose(one_cell, cap, response_title.title_form(SKELETON), BLOCK)
+    assert "| Case No. 01-26-0000-0099 |" in out
+    assert "| | **CLAIMANT'S RESPONSES TO RESPONDENT'S SECOND SET OF REQUESTS FOR PRODUCTION** |" in out
+    assert rec["title"] == "set" and "case_number" in rec["caption"]
+
+
+def test_a_title_on_the_case_numbers_next_line_in_its_cell_is_kept():
+    lines = [
+        "| ALPHA EXAMPLE, Plaintiff, v. BETA EXAMPLE INC., Defendant. | Case No. EX-1<br>**PLAINTIFF'S RESPONSES TO SET ONE** |"
+    ]
+    assert response_title.put_caption(lines, 1, {"case_number": {"value": "EX-0000-0009"}}) == ["case_number"]
+    assert lines[1:] == ["| | **PLAINTIFF'S RESPONSES TO SET ONE** |"] and "EX-0000-0009 |" in lines[0]

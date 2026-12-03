@@ -776,5 +776,67 @@ def test_a_plaintiffs_frame_on_a_defendants_paper_trades_the_two_roles():
 
 def test_a_frame_whose_roles_are_the_drafts_is_unchanged():
     frame = _plaintiffs_frame()
-    assert F.swap_roles(frame, F.draft_values(DRAFT, "", "")) is frame
+    assert F.swap_roles(frame, F.draft_values(DRAFT, "", "")) == (frame, "")
     assert F.frame_roles(frame) == {"responding": "PLAINTIFF", "propounding": "DEFENDANT"}
+
+
+# ---- role words a frame keeps (r29, 2026-12-02): a cross-action, a petition, prose ----
+
+
+def _texts(frame):
+    return [t for region in frame.blocks.values() for t, _h in region]
+
+
+CROSS = F.Frame(
+    "special_interrogatories",
+    {
+        F.FRONT: [("Plaintiff and Cross-Defendant, [[v.responding_name]], responds to Defendant and "
+                   "Cross-Complainant's set.", False)],
+        F.CLOSING: [("Attorneys for Plaintiff and Cross-Defendant [[v.responding_name]]", False)],
+    },
+)  # fmt: skip
+
+
+def test_a_cross_actions_frame_on_the_other_sides_paper_is_kept_with_a_note():
+    v = {"responding_party": "Defendant and Cross-Complainant ROE SAMPLE",
+         "propounding_party": "Plaintiff and Cross-Defendant DOE SAMPLE"}  # fmt: skip
+    frame, note = F.swap_roles(CROSS, v)
+    assert frame is CROSS and note == F.ROLES_KEPT
+
+
+def test_a_cross_actions_frame_on_its_own_sides_paper_is_kept_unchanged():
+    v = {"responding_party": "Plaintiff and Cross-Defendant DOE SAMPLE",
+         "propounding_party": "Defendant and Cross-Complainant ROE SAMPLE"}  # fmt: skip
+    frame, _note = F.swap_roles(CROSS, v)
+    assert _texts(frame) == _texts(CROSS)
+
+
+def test_a_lowercase_role_word_in_prose_is_never_traded_and_the_attorney_is_told():
+    fr = F.Frame("x", {F.FRONT: [("Plaintiff, [[v.responding_name]], objects to the plaintiff's employer "
+                                  "records (a defendant's insurer).", False)],
+                       F.CLOSING: [("Attorneys for Plaintiff", False)]})  # fmt: skip
+    out, note = F.swap_roles(
+        fr, {"responding_party": "Defendant ROE SAMPLE", "propounding_party": "Plaintiff DOE SAMPLE"}
+    )
+    assert note == F.ROLES_LOWER and _texts(out) == [
+        "Defendant, [[v.responding_name]], objects to the plaintiff's employer records (a defendant's insurer).",
+        "Attorneys for Defendant",
+    ]
+
+
+def test_a_petitions_frame_on_a_plaintiffs_paper_is_kept_with_a_note():
+    fr = F.Frame("x", {F.FRONT: [("Respondent, [[v.responding_name]], responds to Petitioner's set.", False)],
+                       F.CLOSING: [("Attorneys for Respondent", False)]})  # fmt: skip
+    out, note = F.swap_roles(
+        fr, {"responding_party": "Plaintiff DOE SAMPLE", "propounding_party": "Defendant ROE SAMPLE"}
+    )
+    assert out is fr and note == F.ROLES_KEPT
+
+
+def test_a_traded_frame_with_no_lowercase_role_word_carries_no_note():
+    fr = F.Frame("x", {F.FRONT: [("Plaintiff, [[v.responding_name]], responds to Defendant's set.", False)],
+                       F.CLOSING: [("Attorneys for Plaintiff", False)]})  # fmt: skip
+    out, note = F.swap_roles(
+        fr, {"responding_party": "Defendant ROE SAMPLE", "propounding_party": "Plaintiff DOE SAMPLE"}
+    )
+    assert note == "" and _texts(out)[1] == "Attorneys for Defendant"
