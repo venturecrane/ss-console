@@ -312,6 +312,37 @@ def _at(doc: Any, path: list[Any]) -> Any:
     return doc
 
 
+class _Limiter:
+    """The relay rate limiter's shape (relay.py RateLimiter): windows of
+    ``time.monotonic`` readings, plus a count that is not a clock."""
+
+    def __init__(self) -> None:
+        from collections import deque
+
+        self._per_sender = {"someone@example.test": deque([1234.5])}
+        self._global = deque([1234.5, 77.25])
+        self._backstop: Any = deque()
+        self._count = 3
+
+
+def test_a_limiter_window_reading_records_as_a_clock_whatever_its_digits() -> None:
+    """A monotonic reading is seconds since boot: on a fresh CI runner it is under
+    1e5, and one with no sub-millisecond digits looked like an ordinary number to
+    ``Normal.number`` and recorded as itself, so test_reply's limiter cells moved
+    with the clock (goldens job on #4327, 2026-12-02). The limiter's windows now
+    record "<clock>" by where they sit. FALSIFIER: 1234.5 and 77.25 recorded as numbers."""
+    fake = types.SimpleNamespace(
+        d=types.SimpleNamespace(registers=("_LIMITER",)),
+        globs={"_LIMITER": _Limiter()},
+        n=recorder.Normal(),
+    )
+    snap = recorder.Recording._snapshot(fake)  # type: ignore[arg-type]
+    lim = snap["_LIMITER"]
+    assert lim["_per_sender"] == {"someone@example.test": ["<clock>"]}
+    assert lim["_global"] == ["<clock>", "<clock>"] and lim["_backstop"] == []
+    assert lim["_count"] == 3
+
+
 def test_known_defects_are_visible_in_the_corpus() -> None:
     """Each defect ``known-defects.json`` names is in the corpus as recorded, so
     the split PRs reproduce it rather than fix it unseen; the PR that fixes one
