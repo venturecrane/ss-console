@@ -58,7 +58,7 @@ PAPERS_LABEL = "court papers"
 #: conference, settlement, case management, mediation, other hearings.
 KINDS = (
     ("trial", "Trial"),
-    ("pretrial", "Pretrial conference"),
+    ("pretrial", "Pre-trial"),
     ("msc", "Settlement conference"),
     ("cmc", "Case management conference"),
     ("mediation", "Mediation"),
@@ -122,13 +122,14 @@ _HEARING_WORD = re.compile(r"\bhearing\b|\bhrg\b|\bOSC\b|order\s+to\s+show\s+cau
 _HEARD = r"|\b(motions?|mtn|mot)\b|\bdemurrers?\b|\b(MSJ|MSA|MTC|MJOP)\b|\bpetition\b|status\s+conf"
 #: The pretrial conference, its own kind and a court date (2026-12-03, the
 #: firm's spec): "Pre-Trial Conference", "Pretrial Hearing", "Trial Readiness
-#: (Conference)", "Readiness Conference", "Final Status (Conference)". They
+#: (Conference)", "Readiness Conference", "Trial Call", "Final Status
+#: (Conference)". They
 #: printed as the trial. A trial day's own notes ("Trial confirmed", "Continued
 #: Jury Trial", "Trial Day 2") are not one of these phrases and stay the trial;
 #: a pretrial mediation is the mediation.
 _PRETRIAL = (
     r"^(?!.*mediat).*?(\bpre-?\s?trial\s+(conf(erence)?|hearing)\b|\btrial\W*(readiness|rdns|rdy)\b"
-    r"|\breadiness\s+conf(erence)?\b|\bfinal\s+status\b)"
+    r"|\breadiness\s+conf(erence)?\b|\btrial\W*call\b|\bfinal\s+status\b)"
 )
 #: The pretrial conference spelled short ("PTC", "TRC", "FSC", which read as
 #: no court date at all), counted only as the lead word of an event with
@@ -150,8 +151,6 @@ _RULES = (
     # Trial" is a hearing, and "Post-Mediation Status Conference" a court date.
     ("hearing", re.compile(_HEARING_WORD.pattern + _HEARD + r"|arbitration", re.I)),
     ("mediation", re.compile(r"mediat", re.I)),
-    # The trial call printed as the trial (2026-12-03).
-    ("hearing", re.compile(r"\btrial\W*call\b", re.I)),
     ("trial", re.compile(r"\btrial\b", re.I)),
 )
 _SHORT_AT = 3  # the short spellings rank with the pretrial phrases
@@ -195,11 +194,19 @@ def _lead_kind(subj: str, ltb: bool) -> str | None:
     """The kind of the entry's lead event (2026-12-03: a word anywhere in the
     subject decided it, so "Jury trial (trial readiness 9am)" was a hearing and
     "Pre-Trial Conference" the trial). A LawToolBox entry's heading ("TRIAL-
-    ...") wins outright; otherwise the first note part that names an event
-    decides (a staff "Trial-call" is the trial call)."""
+    ...") wins, except that a pretrial conference under a TRIAL- heading is
+    the pretrial conference ("TRIAL- Trial Readiness Conference": the firm's
+    list never prints one as the trial). Otherwise the first note part that
+    names an event decides (a staff "Trial-call" is the trial call)."""
     head = _LTB_EVENT.match(subj) if ltb else None
     if head:
-        return _LTB_KIND[head.group(1).upper()]
+        k = _LTB_KIND[head.group(1).upper()]
+        return "pretrial" if k == "trial" and _first_kind(subj[head.end() :]) == "pretrial" else k
+    return _first_kind(subj)
+
+
+def _first_kind(subj: str) -> str | None:
+    """The kind of the first note part that names an event."""
     for part in _NOTE_BREAK.split(subj):
         k = _heading_kind(part)
         if k is not None:
@@ -252,10 +259,13 @@ def _time(e: dict[str, Any]) -> str:
 #: timed one, an all-day entry of the same kind is a task or reminder about it,
 #: never the event (2026-10-30: a case printed an all-day CMC task on 11-03 as
 #: its next court date; the hearing was the timed entry on 11-17). A case
-#: holds many hearings, so an all-day hearing yields only to a timed one on the
-#: same day (2026-12-03: a timed hearing in March hid an all-day motion hearing
+#: holds many hearings and pretrial conferences, so an all-day one of either
+#: yields only to a timed one on the same day (2026-12-03: a timed hearing in March hid an all-day motion hearing
 #: in February).
 TIMED_FIRST = (*COURT, "mediation")
+#: The kinds a case holds several of: an all-day one yields only to a timed one
+#: on its own day.
+SAME_DAY = ("hearing", "pretrial")
 
 
 def upcoming(events: list[dict[str, Any]], today: dt.date) -> dict[str, dict[str, Any]]:
@@ -277,7 +287,7 @@ def upcoming(events: list[dict[str, Any]], today: dt.date) -> dict[str, dict[str
         )
     out: dict[str, dict[str, Any]] = {}
     for k, rows in cands.items():
-        if k == "hearing":
+        if k in SAME_DAY:
             timed = {r["date"] for r in rows if r["time"]}
             rows = [r for r in rows if r["time"] or r["date"] not in timed]
         elif k in TIMED_FIRST and any(r["time"] for r in rows):

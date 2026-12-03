@@ -40,6 +40,8 @@ PRETRIAL = (
     "Jury Trial Readiness Conference",
     "Trial readiness",
     "Trial Rdns Conf",
+    "Trial Call",
+    "Trial-call",
     "Pretrial Conference",
     "Pre-Trial Hearing",
     "Readiness Conference",
@@ -60,8 +62,8 @@ def test_the_pretrial_conference_is_its_own_kind(subject: str):
     assert cd.kind(ev(subject)) == "pretrial"
 
 
-@pytest.mark.parametrize("subject", ("Trial Call", "Trial-call", "Trial Status Conference"))
-def test_a_trial_call_or_status_conference_is_a_hearing(subject: str):
+@pytest.mark.parametrize("subject", ("Trial Status Conference", "Status Conference", "Trial Setting Conference"))
+def test_a_status_or_setting_conference_is_a_hearing(subject: str):
     assert cd.kind(ev(subject)) == "hearing"
 
 
@@ -102,10 +104,15 @@ def test_the_trial_itself_stays_the_trial(subject: str):
     assert cd.kind(ev(subject)) == "trial"
 
 
-def test_a_lawtoolbox_heading_wins_outright():
+def test_a_pretrial_conference_under_a_lawtoolbox_trial_heading_is_pretrial():
+    assert cd.kind(ev("TRIAL- Trial Readiness Conference", all_day=True, ltb=True)) == "pretrial"
+    assert cd.kind(ev("TRIAL- PTC", all_day=True, ltb=True)) == "pretrial"
+
+
+def test_a_lawtoolbox_heading_otherwise_wins():
     assert cd.kind(ev("TRIAL- Trial date", all_day=True, ltb=True)) == "trial"
     assert cd.kind(ev("TRIAL- Jury trial (ptc 2/1)", all_day=True, ltb=True)) == "trial"
-    assert cd.kind(ev("TRIAL- Trial Readiness Conference", all_day=True, ltb=True)) == "trial"
+    assert cd.kind(ev("TRIAL- Final Status Conference", all_day=True, ltb=True)) == "pretrial"
 
 
 @pytest.mark.parametrize("subject", ("Pretrial Mediation", "Pre-trial mediation w/ Judge X", "Mediation pre-trial"))
@@ -177,7 +184,7 @@ def test_the_pretrial_conference_is_a_court_date_and_prints_after_the_trial():
     got = cd.merge({}, cal, TODAY)
     assert got["next"]["date"] == "2027-03-02" and "FSC" in got["next"]["event"]
     assert [label for label, _r in got["rows"]] == [
-        "Trial", "Pretrial conference", "Settlement conference", "Case management conference", "Mediation", "Hearing",
+        "Trial", "Pre-trial", "Settlement conference", "Case management conference", "Mediation", "Hearing",
     ]  # fmt: skip
 
 
@@ -221,3 +228,10 @@ def test_the_census_old_kind_is_the_rule_before_the_change():
     assert census.old_kind(ev("Trial continued to 4/5")) == "trial"
     assert census.old_kind(ev("Pre-Trial Conference")) == "trial"
     assert census.old_kind(ev("PTC")) is None
+
+
+def test_a_timed_pretrial_conference_later_does_not_hide_an_all_day_one_earlier():
+    cal = [ev("Final Status Conference", all_day=True, start="2027-02-01"), ev("PTC", start="2027-03-01T09:00:00")]
+    assert cd.upcoming(cal, TODAY)["pretrial"]["date"] == "2027-02-01"
+    same = [ev("Final Status Conference", all_day=True, start="2027-02-01"), ev("FSC", start="2027-02-01T09:00:00")]
+    assert cd.upcoming(same, TODAY)["pretrial"]["time"] == "9:00 AM"
