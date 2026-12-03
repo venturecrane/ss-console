@@ -353,6 +353,7 @@ def _record(d: Path, p: Plan | None, results: dict[int, Result], extra: dict[str
     rec: dict[str, Any] = {**(plan_dict(p) if p else {}), **extra}
     rec.update(
         composed=sum(r.status == "composed" for r in rs),
+        kept=sum(r.status == "kept" for r in rs),
         fell_back=sum(fell.values()),
         fell_back_by_reason=fell,
         words_before=sum(r.words_before for r in rs),
@@ -506,6 +507,7 @@ def _compose_all(sr: StageRun, d: Path, union: str, p: Plan, calls: Any, base: f
     _atomic(d / MERGED, out.encode("utf-8"))
     _record(d, p, results, {"form": "once", "dollars": _dollars(sr, p, calls)})
     sr.log(f"visit_once: {sum(r.status == 'composed' for r in results.values())} composed, "
+           f"{sum(r.status == 'kept' for r in results.values())} kept, "
            f"{sum(r.status == 'fell_back' for r in results.values())} fell back")  # fmt: skip
     return 0
 

@@ -18,12 +18,17 @@ driver" and "rear-ended the other driver"). A first, a bag-of-words rule was rev
 "Right knee pain." into "Left knee pain and right shoulder pain." Then:
 
 - between composed sentences, the later one is dropped and the first takes its
-  pages and fact ids; a sentence stating a value (a dose, a vital, a time) is
-  merged only when each of its pages is the same page or a word-for-word copy of
-  one of the keeper's pages, so a dose given twice on two pages stays twice;
+  pages and fact ids. A line with a value ("Pain 7/10.", "GCS 15.") stated in the
+  same words on many pages of one visit is written once with every page cited:
+  the A&P redo's largest visit carried 235 such repeats (CHRON-COLLAPSE3, 12-03);
 - a composed sentence repeated by a sentence of a put-back paragraph, inside the
   part of that paragraph whose citation names every page the sentence cites, is
   dropped (the paragraph is the record's own words, cited on those pages).
+
+`states_once` says whether a merged entry already says nothing twice in this
+sense; a visit whose composed text came out longer keeps such an entry
+(``visit_once_compose._accept``), since it is then the shorter text that states
+each thing once.
 
 It runs after repair and the reader, so every request the stage made is the
 same and a resume reuses every saved answer.
@@ -50,29 +55,14 @@ def content(t: str) -> tuple[str, ...]:
     return tuple(w for w in _TOKEN.findall(C.prep(t).lower()) if w not in _ARTICLES)
 
 
-def _copies(page_texts: dict[C.Page, str]) -> dict[C.Page, str]:
-    return {p: " ".join((t or "").split()) for p, t in page_texts.items()}
-
-
-def _covered(b: frozenset[C.Page], a: frozenset[C.Page], sig: dict[C.Page, str]) -> bool:
-    """Every page of `b` is a page of `a` or a word-for-word copy of one."""
-    have = {sig.get(p) for p in a if sig.get(p)}
-    return all(p in a or (sig.get(p) and sig.get(p) in have) for p in b)
-
-
-def _may_merge(text: str, b: frozenset[C.Page], a: frozenset[C.Page], sig: dict[C.Page, str]) -> bool:
-    return not C.key_pool(text) or _covered(b, a, sig)
-
-
-def collapse(sents: list[Sent], page_texts: dict[C.Page, str]) -> list[Sent]:
+def collapse(sents: list[Sent]) -> list[Sent]:
     """Each composed sentence repeating an earlier one under its heading, dropped
     into that one (which takes its pages and ids)."""
-    sig = _copies(page_texts)
     out: list[Sent] = []
     for s in sents:
         key = content(s.text)
         for k, o in enumerate(out):
-            if o.heading == s.heading and content(o.text) == key and _may_merge(s.text, s.pages, o.pages, sig):
+            if o.heading == s.heading and content(o.text) == key:
                 out[k] = replace(o, pages=o.pages | s.pages, ids=o.ids + s.ids)
                 break
         else:
@@ -82,17 +72,31 @@ def collapse(sents: list[Sent], page_texts: dict[C.Page, str]) -> list[Sent]:
 
 def drop_said(sents: list[Sent], back: list[C.Para]) -> list[Sent]:
     """The composed sentences no put-back paragraph repeats under its heading."""
-    said: list[tuple[str, tuple[str, ...], frozenset[C.Page]]] = []
-    for p in back:
-        start = 0
-        for m in C._CITES.finditer(p.raw):  # each stretch of text with the citation that closes it
-            pages = frozenset(C.cites_of(m.group(0)).pages)
-            for q in _SPLIT.split(p.raw[start : m.start()]):
-                if content(q):
-                    said.append((p.heading, content(q), pages))
-            start = m.end()
+    said = [(p.heading, content(q), pages) for p in back for q, pages in _stretches(p.raw)]
     return [
         s
         for s in sents
         if not any(h == s.heading and key == content(s.text) and s.pages <= pages for h, key, pages in said)
     ]
+
+
+def _stretches(raw: str) -> list[tuple[str, frozenset[C.Page]]]:
+    """Each sentence of a paragraph with the pages of the citation that closes it."""
+    out, start = [], 0
+    for m in C._CITES.finditer(raw):
+        pages = frozenset(C.cites_of(m.group(0)).pages)
+        out += [(q, pages) for q in _SPLIT.split(raw[start : m.start()]) if content(q)]
+        start = m.end()
+    return out
+
+
+def states_once(entry: C.Entry) -> bool:
+    """No sentence of `entry` repeats another under the same heading."""
+    seen: set[tuple[str, tuple[str, ...]]] = set()
+    for p in entry.paras:
+        for q, _ in _stretches(p.raw):
+            k = (p.heading, content(q))
+            if k in seen:
+                return False
+            seen.add(k)
+    return True

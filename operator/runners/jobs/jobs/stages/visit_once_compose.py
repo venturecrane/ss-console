@@ -30,7 +30,7 @@ class Sent:
 
 @dataclass
 class Result:
-    status: str  # composed | fell_back
+    status: str  # composed | kept (the merged entry: shorter, says nothing twice) | fell_back
     reason: str = ""
     text: str = ""
     words_before: int = 0
@@ -206,9 +206,7 @@ def compose_visit(c: Ctx, v: Visit) -> Result:
         r.reader += len(new)
         back += new
         final = _render(c, e, sents, back)
-    final = _render(
-        c, e, VC.drop_said(VC.collapse(sents, c.ptexts), back), back
-    )  # after every request: saved answers hold
+    final = _render(c, e, VC.drop_said(VC.collapse(sents), back), back)  # after every request: saved answers hold
     return _accept(c, e, final, back, last_empty, r)
 
 
@@ -223,6 +221,9 @@ def _accept(c: Ctx, e: C.Entry, final: str, back: list[C.Para], last_empty: bool
         why = "the words grew"
     if why is None and back_words > PUT_BACK_SHARE * words:
         why = "put-back paragraphs over 40% of the entry"
+    if why == "the words grew" and VC.states_once(e):
+        r.status, r.reason = "kept", "the merged write-ups are shorter and say nothing twice"
+        return r
     if why is not None:
         r.reason = why
         return r
