@@ -234,6 +234,7 @@ codes:
       update_summary,
       upload,
       vision,
+      visit_once,
       medchron_claim_audit,
       medchron_cross_client_gate,
       medchron_extractive_gate,
