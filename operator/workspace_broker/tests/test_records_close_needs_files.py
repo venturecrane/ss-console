@@ -66,11 +66,10 @@ def submit(broker, text: str = "Please send the imaging.") -> str:
     return job
 
 
-def held_job(broker, *, files: list[str] | None = None) -> str:
-    """Held with no reply sent; ``files`` are record files it found and never sent."""
+def held_job(broker) -> str:
+    """Held with no reply sent."""
     job = submit(broker)
-    extra = {"delivery": {"files": files}} if files else {}
-    root(broker, "records_job_record", job_id=job, verdict="held", reason="scope_unresolved: no file is named", **extra)
+    root(broker, "records_job_record", job_id=job, verdict="held", reason="scope_unresolved: no file is named")
     return job
 
 
@@ -78,7 +77,7 @@ def released_then_held(broker, mailbox, found: list[str]) -> str:
     """The job's own release carried what it found, then it went back to held."""
     job = submit(broker)
     root(broker, "records_job_record", job_id=job, verdict="held", reason="scope_unresolved: 3 of 5 not found",
-         delivery={"review_id": REVIEW_ID, "digest": DIGEST, "files": found})  # fmt: skip
+         delivery={"review_id": REVIEW_ID, "digest": DIGEST})  # fmt: skip
     sent(mailbox, *found, at=_iso(datetime.now(timezone.utc)), msg_id="RELEASE")
     ledger = broker.records.ledger
     assert ledger.mark_replied(job, "reply")
@@ -179,17 +178,6 @@ def test_a_close_after_the_named_files_went_closes_and_says_so(seat):
     assert out["job"]["state"] == "failed" and out["audit"]["files_proof"] == "sent_items"
     (row,) = failed_rows(broker)
     assert row["files"] == ["mri report.pdf", "x-ray.pdf"] and row["reason"] == "closed" and "no_files" not in row
-
-
-def test_a_job_whose_own_files_never_went_owes_them_too(seat):
-    """A held job found a file and its reply never went: the close holds SMD to
-    that file even when SMD names another."""
-    broker, mailbox = seat
-    job = held_job(broker, files=["Clinic notes.pdf"])
-    sent(mailbox, "Billing.pdf")
-    refused(broker, job, "carries clinic notes.pdf", files=["Billing.pdf"])
-    sent(mailbox, "Clinic notes.pdf")
-    assert root(broker, "records_job_close", job_id=job, **CLOSE)["audit"]["files"] == ["clinic notes.pdf"]
 
 
 def test_the_partial_send_that_left_the_job_held_does_not_close_it(seat):

@@ -365,9 +365,6 @@ class RecordsLane(DraftingLane):
                 "review_id": row["id"],
                 "digest": row["digest"],
                 **({"decision": decision} if decision else {}),
-                # The record files the row carries, by name: SMD's close holds a
-                # hand delivery to them while the job's own reply has not gone.
-                **({"files": [str(f["name"]) for f in files]} if files else {}),
             },
         }
         if verdict != "delivered":

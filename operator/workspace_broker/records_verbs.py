@@ -222,14 +222,6 @@ def files_sent(ops: Any, row: dict[str, Any]) -> set[str]:
     return msgraph_lookup.sent_file_names_in_conversation(ops, thread, since, skip=skip)
 
 
-def owed_files(row: dict[str, Any], named: list[str]) -> set[str]:
-    """The files a close must find sent: the ones SMD names, and the job's own
-    record files (``delivery.files``) when its own release never went."""
-    delivery = json.loads(row["delivery_json"]) if row.get("delivery_json") else {}
-    own = [] if row.get("reply_sent_at") else list(delivery.get("files") or [])
-    return {str(n).strip().casefold() for n in [*named, *own] if str(n).strip()}
-
-
 class RecordsVerbs:
     def __init__(
         self,
@@ -460,7 +452,7 @@ class RecordsVerbs:
         row = self._db.read(job_id)
         if row is None:
             raise ValueError(f"there is no records job {job_id}")
-        owed = owed_files(row, named or [])
+        owed = {n.strip().casefold() for n in named or [] if n.strip()}
         if not owed:
             raise ValueError(f"name the files sent in records job {job_id}'s thread (files). {self._how(row)}")
         try:
