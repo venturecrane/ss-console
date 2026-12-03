@@ -56,6 +56,7 @@ import json
 import re
 from typing import Any
 
+from .medchron_coverage import parse_covered
 from .medchron_update import client_keys
 
 #: A job id (a ULID), as the runner's ``medchron/job.py`` reads ``redo_of``.
@@ -186,6 +187,21 @@ def mark(validated: dict[str, Any], redo: dict[str, Any] | None) -> dict[str, An
         "redo_of": redo["of"],
         "redo_pages_before": redo["pages_before"],
         "redo_staging": redo["staging"],
+        "redo_by": redo["by"],
+        "redo_why": redo["why"],
+    }
+
+
+def audit_meta(envelope: dict[str, Any]) -> dict[str, Any]:
+    """A redo's SUBMITTED audit fields: SMD asked, by name and reason, never
+    the attorney whose thread the reply lands in. {} for any other job."""
+    if not envelope.get("redo_of"):
+        return {}
+    return {
+        "redo_of": envelope["redo_of"],
+        "requested_by": f"SMD ({envelope.get('redo_by')})",
+        "redo_by": envelope.get("redo_by"),
+        "redo_why": envelope.get("redo_why"),
     }
 
 
@@ -242,6 +258,61 @@ def _live_rows(ledger: Any, matter_id: str, keys_json: str) -> list[str]:
     finally:
         conn.close()
     return [str(r[0]) for r in rows]
+
+
+#: The newest unfinished (submitted, running or held) update, or redo, on a matter.
+_ACTIVE_SQL = {
+    "update": "SELECT id FROM medchron_jobs WHERE matter_id=? AND state IN ('submitted', 'running', 'held') "
+    "AND kind='update' ORDER BY created_at DESC LIMIT 1",
+    "redo": "SELECT id FROM medchron_jobs WHERE matter_id=? AND state IN ('submitted', 'running', 'held') "
+    "AND redo_of IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+}
+
+
+def _active(ledger: Any, matter_id: str, which: str) -> str | None:
+    """The newest unfinished ``which`` ("update" or "redo") on the matter, or None."""
+    conn = ledger._connect()
+    try:
+        got = conn.execute(_ACTIVE_SQL[which], (str(matter_id),)).fetchone()
+    finally:
+        conn.close()
+    return str(got[0]) if got is not None else None
+
+
+def update_refusal(ledger: Any, env: dict[str, Any]) -> str | None:
+    """For an UPDATE submit: one live chronology per client, so an update
+    waits while a redo of the matter is unfinished; and a chronology it names
+    by id must be one a live (not superseded) delivered row filed, when the
+    matter has any on record (``medchron_update.delivered_files``)."""
+    if "update" not in env:
+        return None
+    from .medchron_update import delivered_files
+
+    busy = _active(ledger, env["matter"]["id"], "redo")
+    if busy is not None:
+        return (
+            f"job {busy} is redoing the chronology on this matter and is not finished; an update waits for it, "
+            "so nothing was queued"
+        )
+    fid = (env.get("update") or {}).get("chronology_file_id")
+    files = delivered_files(ledger, env["matter"]["id"])
+    if fid and files and str(fid) not in files:
+        return (
+            f"the chronology named for the update ({fid}) is not the one the firm holds now (it was replaced or "
+            "never filed by a delivered job); nothing was queued"
+        )
+    return None
+
+
+def mark_hand(state: str, fields: dict[str, Any], run: dict[str, Any] | None) -> None:
+    """A delivery SMD filed by hand (``deliver_by_smd``) says so on its record,
+    so a later redo proves its saved work against what it cited (``base``)."""
+    if (
+        state == "delivered"
+        and (run or {}).get("event") == "hand_delivery"
+        and isinstance(fields.get("delivery"), dict)
+    ):
+        fields["delivery"]["hand_delivered"] = True
 
 
 def in_flight(ledger: Any, old: str) -> str | None:
@@ -307,18 +378,70 @@ def target_refusal(ledger: Any, redo: dict[str, Any]) -> Any:
         running = in_flight(ledger, row["id"])
         if running is not None:
             return f"redo_refused:in_flight: job {running} already redoes job {row['id']}; nothing was queued"
+        busy = _active(ledger, row["matter_id"], "update")
+        if busy is not None:
+            return (
+                f"redo_refused:update_active: job {busy}, an update on this matter, is not finished; nothing was queued"
+            )
         newest = _live_rows(ledger, row["matter_id"], row["client_keys"])
         if newest[:1] != [row["id"]]:
             return f"redo_refused:not_newest: job {newest[0]} is the newest chronology delivered for these clients; redo that one instead"
-        try:
-            files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
-        except ValueError:
-            files = []
-        if redo["old_sha256"] not in {str(f.get("sha256")) for f in files if isinstance(f, dict)}:
-            return "redo_refused:not_delivered: the document measured is not one the delivered job filed (its bytes differ); nothing was queued"
+        chron = chronology_file(row)
+        if chron is None or redo["old_sha256"] != chron.get("sha256"):
+            return "redo_refused:not_delivered: the document measured is not the chronology the delivered job filed (its bytes differ); nothing was queued"
         return None
 
     return check
+
+
+# -- the delivered chronology, as filed --------------------------------------------
+
+#: What every chronology's file name carries (the firms' ``chronology_name_template``).
+CHRONOLOGY_NAME = "Medical Chronology"
+
+
+def chronology_file(row: dict[str, Any]) -> dict[str, Any] | None:
+    """The one chronology the delivered row filed (its ``.docx`` by name, never
+    another document filed beside it), or None when it filed none or several."""
+    try:
+        files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
+    except (ValueError, AttributeError):
+        return None
+    chron = [
+        f
+        for f in files
+        if isinstance(f, dict) and CHRONOLOGY_NAME in str(f.get("name") or "") and str(f.get("name")).endswith(".docx")
+    ]
+    return chron[0] if len(chron) == 1 else None
+
+
+def base(ledger: Any, job_id: str) -> dict[str, Any] | None:
+    """What ``redo_form`` (root) needs to prove a redo's base and its saved
+    work: the matter, the clients, the documents the delivered job recorded
+    reading, and the filed chronology's id and hash (None each when the row
+    does not say). None for a row that does not exist."""
+    row = ledger.read(job_id)
+    if row is None:
+        return None
+    chron = chronology_file(row) or {}
+    covered, uncovered = parse_covered(row.get("covered_json"))
+    read = None if covered is None else sorted(set(covered) | set(uncovered or []))
+    file_id, sha = chron.get("file_id"), chron.get("sha256")
+    try:
+        delivery = json.loads(row.get("delivery_json") or "{}") or {}
+    except ValueError:
+        delivery = {}
+    cited = delivery.get("cited_sources") if isinstance(delivery, dict) else None
+    return {
+        "hand_delivered": bool(isinstance(delivery, dict) and delivery.get("hand_delivered")),
+        "cited_sources": cited if isinstance(cited, dict) else None,
+        "matter_id": row.get("matter_id"),
+        "client_keys": json.loads(row["client_keys"]) if row.get("client_keys") else None,
+        "document_ids": read,
+        "file_id": str(file_id) if file_id else None,
+        "sha256": str(sha) if isinstance(sha, str) and _SHA_RE.match(sha) else None,
+        "name": chron.get("name"),
+    }
 
 
 # -- metering, and at delivery ---------------------------------------------------
@@ -364,7 +487,13 @@ def on_delivered(ledger: Any, row: dict[str, Any]) -> dict[str, Any] | None:
 
 
 __all__ = [
+    "CHRONOLOGY_NAME",
     "RedoRefused",
+    "audit_meta",
+    "base",
+    "chronology_file",
+    "mark_hand",
+    "update_refusal",
     "envelope",
     "headroom",
     "in_flight",

@@ -440,3 +440,110 @@ def test_an_update_reads_the_form_of_the_redo_not_the_row_it_superseded(verbs):
     )
     assert v._db.read(old)["superseded_by"] == redo
     assert delivered_forms(v._db, "m-7") == {"sample": "include"}
+
+
+# -- what the redo rebuilds from, and one live chronology per client (2026-12-02) ----
+
+
+def _state(v, job_id, state):
+    conn = v._db._connect()
+    conn.execute("UPDATE medchron_jobs SET state=? WHERE id=?", (state, job_id))
+    conn.commit()
+    conn.close()
+
+
+def test_pages_before_must_be_the_delivered_chronology_not_another_filed_file(verbs):
+    """S3: the hash a redo names is the delivered chronology's own, never the
+    records review's or the billing worksheet's that the same job filed."""
+    v, _db, _queue = verbs
+    first = call(v, "medchron_job_submit", envelope=run_envelope(request_ref="msg-original"))["job_id"]
+    review = {"name": "Dana Sample - Records Review 09-01-26.docx", "file_id": "f-r", "sha256": SHA_NEW}
+    _deliver(v, first, sha=SHA_OLD, extra={"files": [
+        {"name": "Dana Sample - Medical Chronology 09-01-26.docx", "file_id": "f-a", "sha256": SHA_OLD}, review,
+    ]})  # fmt: skip
+    got = _submit_redo(v, first, old_sha256=SHA_NEW)
+    assert got["accepted"] is False and got["reason"].startswith("redo_refused:not_delivered: "), got
+    assert _submit_redo(v, first)["accepted"]
+
+
+def test_a_redo_waits_while_an_update_on_the_matter_is_unfinished_and_the_other_way(verbs):
+    """F8: one live chronology per client. A redo is refused while an update
+    on the matter is queued, running or held; an update is refused while a
+    redo of the matter is."""
+    v, _db, _queue = verbs
+    old = _delivered(v)
+    update = call(v, "medchron_job_submit", envelope=update_envelope())
+    assert update["accepted"], update
+    got = _submit_redo(v, old)
+    assert got["accepted"] is False and got["reason"].startswith("redo_refused:update_active: "), got
+    assert update["job_id"] in got["reason"]
+    _state(v, update["job_id"], "held")
+    assert _submit_redo(v, old)["reason"].startswith("redo_refused:update_active: ")
+    _state(v, update["job_id"], "failed")
+    redo = _submit_redo(v, old)
+    assert redo["accepted"], redo
+    again = call(v, "medchron_job_submit", envelope=update_envelope(ids=("d-10",)))
+    assert again["accepted"] is False and redo["job_id"] in again["reason"] and "redoing" in again["reason"], again
+    _state(v, redo["job_id"], "failed")
+    assert call(v, "medchron_job_submit", envelope=update_envelope(ids=("d-11",)))["accepted"]
+
+
+def test_an_update_naming_the_replaced_chronology_is_refused(verbs):
+    """F9: a chronology named by id must be one a live delivered row filed: a
+    redo's delivery replaced the old one, so the old file id is refused."""
+    v, _db, _queue = verbs
+    old = _delivered(v)
+    redo = _submit_redo(v, old)["job_id"]
+    _deliver(v, redo, sha=SHA_NEW, extra=_block(old))
+    assert v._db.read(old)["superseded_by"] == redo
+
+    def update(fid, ids):
+        env = update_envelope(ids=ids)
+        env["update"]["chronology_file_id"] = fid
+        return call(v, "medchron_job_submit", envelope=env)
+
+    stale = update("f-a", ("d-12",))
+    assert stale["accepted"] is False and "f-a" in stale["reason"] and "not the one the firm holds" in stale["reason"]
+    assert update("f-b", ("d-13",))["accepted"]
+
+
+def test_the_redo_says_who_at_smd_asked_and_never_reads_as_the_attorneys_request(verbs):
+    """F11: the queued work and the SUBMITTED audit carry redo.by and
+    redo.why; the audit's requester is SMD, never the attorney whose thread
+    the reply lands in."""
+    from test_medchron_identity import _audit_rows
+
+    v, db, queue = verbs
+    old = _delivered(v)
+    got = _submit_redo(v, old)
+    queued = json.loads((queue / f"{got['job_id']}.json").read_text())
+    assert (queued["redo_by"], queued["redo_why"]) == ("Sam SMD", "the new form")
+    rows = [json.loads(m) for m in _audit_rows(db, "MEDCHRON_JOB_SUBMITTED")]
+    meta = next(r for r in rows if r.get("job_id") == got["job_id"])
+    assert (
+        meta["requested_by"] == "SMD (Sam SMD)" and meta["redo_by"] == "Sam SMD" and meta["redo_why"] == "the new form"
+    )
+    assert meta["redo_of"] == old and "admin@example.test" not in json.dumps(meta)
+
+
+def test_the_base_record_is_root_only_and_says_when_smd_filed_by_hand(verbs):
+    """S4 and the hand-delivered rule: root reads what the delivered job filed
+    (the chronology's file id and hash, the clients, the documents read, what
+    it cited); a hand delivery says so on its record."""
+    v, _db, _queue = verbs
+    old = _delivered(v)
+    base = call(v, "medchron_job_status", peer_uid=ROOT, job_id=old, redo_base=True)["job"]["redo_base"]
+    assert base["file_id"] == "f-a" and base["sha256"] == SHA_OLD and base["matter_id"] == "m-7"
+    assert base["client_keys"] == ["dana sample"] and base["document_ids"] == ["d-1"]
+    assert base["hand_delivered"] is False and base["cited_sources"] == {"sample": {"d-a": SHA_SRC}}
+    assert "redo_base" not in call(v, "medchron_job_status", peer_uid=AGENT_UID, job_id=old, redo_base=True)["job"]
+    hand = call(v, "medchron_job_submit", envelope=run_envelope(matter={"id": "m-8", "number": "2026-PI-888"}))[
+        "job_id"
+    ]
+    call(v, "medchron_job_record", peer_uid=ROOT, job_id=hand, state="running", fields={})
+    call(v, "medchron_job_record", peer_uid=ROOT, job_id=hand, state="delivered", fields={
+        "delivery": {"files": [{"name": "Dana Sample - Medical Chronology 09-02-26.docx", "file_id": "f-h", "sha256": SHA_NEW}]},
+        "run": {"v": 1, "event": "hand_delivery", "by": "smd"},
+    })  # fmt: skip
+    got = call(v, "medchron_job_status", peer_uid=ROOT, job_id=hand, redo_base=True)["job"]["redo_base"]
+    assert got["hand_delivered"] is True

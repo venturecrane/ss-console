@@ -270,11 +270,13 @@ def _verdicts(sr: StageRun, d: Path, pre: list[dict[str, str]]) -> dict[int, tup
     from ..medchron import redo_reuse
 
     model, injuries = llm.model_for(sr.cfg, "judgment"), str(sr.job.injuries)
-    prior = redo_reuse.filter_verdicts(sr, model)  # {} unless a redo
+    system = prompts.load("filter-system", sr.cfg)
+    asked = redo_reuse.prompt_sha(system)
+    prior = redo_reuse.filter_verdicts(sr)  # {} unless a redo
     verdict: dict[int, tuple[str, str]] = {}
     ask: list[int] = []
     for i, e in enumerate(pre, 1):
-        got = prior.get(redo_reuse.filter_key(e["text"], model, injuries))
+        got = prior.get(redo_reuse.filter_key(e["text"], model, injuries, asked))
         if got is None:
             ask.append(i)
         else:
@@ -288,7 +290,7 @@ def _verdicts(sr: StageRun, d: Path, pre: list[dict[str, str]]) -> dict[int, tup
         r = sr.doorway.call(
             "filter",
             model=model,
-            system=prompts.load("filter-system", sr.cfg),
+            system=system,
             max_tokens=16000,
             messages=[{"role": "user", "content": payload}],
             effort="high",
@@ -302,6 +304,8 @@ def _verdicts(sr: StageRun, d: Path, pre: list[dict[str, str]]) -> dict[int, tup
     (d / "preincident_triage.txt").write_text(
         "\n".join(f"{i} | {v} | {why}" for i, (v, why) in sorted(verdict.items())), encoding="utf-8"
     )
+    question = {"model": model, "prompt": asked, "injuries": injuries}
+    (d / redo_reuse.FILTER_QUESTION).write_text(json.dumps(question, indent=1), encoding="utf-8")
     return verdict
 
 
