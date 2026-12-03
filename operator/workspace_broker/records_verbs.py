@@ -11,7 +11,9 @@ asserts at import that its records rows and ``VERBS`` below agree.
                           row, and with no job id the Pacific month's spend)
     records_job_record    uid 0 only (the runner daemon)
     records_job_resume    uid 0 only
-    records_job_close     uid 0 only (SMD ends a held or in-review job)
+    records_job_close     uid 0 only (SMD ends a held or in-review job: only
+                          once Sent Items shows the files went in the request's
+                          thread, or with ``no_files`` saying why none go)
 
 THE SUBMIT CHECKS, in order, none of which spends anything: the envelope's
 exact keys; the skill LISTED, ENABLED and its initiation allowing a request;
@@ -35,10 +37,10 @@ import os
 import stat
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 
-from . import hold_class, seat_layout
+from . import hold_class, msgraph_lookup, seat_layout
 from .broker_context import BrokerContext
 from .litigation_intake import initiation_allows
 from .litigation_verbs import month_window
@@ -52,6 +54,7 @@ from .records_ledger import (
     SubmitRefused,
     validate_envelope,
 )
+from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 from .records_store import RecordsLedger
 from . import seat_config
 
@@ -79,6 +82,11 @@ VERBS = (
     "records_job_resume",
     "records_job_close",
 )
+#: The closes that send no files, each a statement SMD makes and the audit row
+#: keeps: the requester withdrew the ask; another job delivered it; the reply in
+#: the thread said why nothing can be sent. Every other close says the records
+#: went, and is refused until the mailbox shows it (2026-12-02).
+NO_FILES = ("withdrawn", "redone_by_operator", "none_to_send")
 NOT_STAFF = "records requests come from the firm's staff addresses; nothing was queued"
 BUDGET_SPENT = "the firm's records budget for this month is spent; nothing was queued"
 
@@ -158,11 +166,36 @@ def firm_budget_cents(path: str | None = None) -> int | None:
     return int(round(value * 100))
 
 
+def _no_mailbox(_row: dict[str, Any]) -> bool:
+    raise ValueError("this broker has no mailbox read, so the records cannot be shown to have gone; nothing was closed")
+
+
+def files_sent(ops: Any, row: dict[str, Any]) -> bool:
+    """Whether a message this mailbox sent in the job's request thread, after
+    the request arrived, carries file attachments, read back from Sent Items
+    (``msgraph_lookup.sent_files_in_conversation_since``). False when the
+    request email is gone from the Inbox; raises when the mailbox cannot be read."""
+    if ops is None:
+        return _no_mailbox(row)
+    found = msgraph_lookup.received_by_graph_id(ops, str(row.get("message_ref") or ""))
+    if found is None:
+        return False
+    return msgraph_lookup.sent_files_in_conversation_since(ops, found["conversation_id"], found["received_at"])
+
+
 class RecordsVerbs:
-    def __init__(self, ledger: RecordsLedger | None, *, customer_yaml: str, audit_append: Any) -> None:
+    def __init__(
+        self,
+        ledger: RecordsLedger | None,
+        *,
+        customer_yaml: str,
+        audit_append: Any,
+        files_sent: Callable[[dict[str, Any]], bool] = _no_mailbox,
+    ) -> None:
         self.ledger = ledger
         self.customer_yaml = customer_yaml
         self._audit_append = audit_append
+        self._files_sent = files_sent
         self._now = lambda: datetime.now(timezone.utc)
         self._decision_uid = 0  # a decision counts only when root wrote it
 
@@ -176,7 +209,13 @@ class RecordsVerbs:
                 raise ValueError("records verbs have no audit ledger on this broker")
             return writer.append(row)
 
-        return cls(ledger, customer_yaml=str(broker.customer_path), audit_append=audit_append)
+        # The mailbox is read at the close, not here: the broker opens it after this.
+        return cls(
+            ledger,
+            customer_yaml=str(broker.customer_path),
+            audit_append=audit_append,
+            files_sent=lambda row: files_sent(getattr(broker, "msgraph", None), row),
+        )
 
     @property
     def _db(self) -> RecordsLedger:
@@ -349,13 +388,44 @@ class RecordsVerbs:
                 f"(review id {review_id or '?'}), then close"
             )
 
+    def _files_or_why(self, job_id: str, request: dict[str, Any]) -> dict[str, str]:
+        """What the close says about the files: ``{"files": "sent_items"}`` when
+        the mailbox shows them sent in the request's thread, or ``{"no_files":
+        <NO_FILES token>}``. Refused otherwise (2026-12-02): a records job closed
+        "answered by hand" whose thread carried no files left an attorney a day
+        without the records, and nothing listed it, because a close reads as
+        decided work. Refused, the job stays held and stays on work-health."""
+        no_files = request.get("no_files")
+        if no_files is not None:
+            if no_files not in NO_FILES:
+                raise ValueError(f"no_files is one of {list(NO_FILES)}")
+            return {"no_files": str(no_files)}
+        row = self._db.read(job_id)
+        if row is None:
+            raise ValueError(f"there is no records job {job_id}")
+        try:
+            went = self._files_sent(row)
+        except (MsGraphTransportError, MsGraphRefused) as exc:
+            raise ValueError(
+                f"could not read Sent Items for records job {job_id} ({exc.__class__.__name__}); nothing was closed"
+            ) from exc
+        if not went:
+            raise ValueError(
+                f"no message this mailbox sent in records job {job_id}'s request thread since it arrived carries "
+                "files, so the records have not gone and nothing was closed. Send them in that thread "
+                "(shared.matter_file_review approve --job), then close; or close with no_files "
+                f"{' | '.join(NO_FILES)} when none are to go"
+            )
+        return {"files": "sent_items"}
+
     def _close(self, request: dict[str, Any]) -> dict[str, Any]:
         job_id, reason = str(request.get("job_id") or ""), str(request.get("reason") or "").strip()
         source_ref = str(request.get("source_ref") or "").strip()
         if not job_id or not reason or not CLOSE_REF.match(source_ref):
             raise ValueError("records_job_close requires job_id, a reason and a source_ref (vfy_<ULID> or a ULID)")
-        meta = {"job_id": job_id, "state": "failed", "reason": CLOSED_REASON, "source_ref": source_ref}
         self._row_cannot_send(job_id)
+        meta = {"job_id": job_id, "state": "failed", "reason": CLOSED_REASON, "source_ref": source_ref}
+        meta.update(self._files_or_why(job_id, request))
         if request.get("dry_run") is True:
             return {"ok": True, "dry_run": True, "job_id": job_id, "audit": meta}
         after = self._db.close(job_id, reason, source_ref)
@@ -372,4 +442,4 @@ def records_dispatch(
     return verbs.handle(action, request, peer_uid, from_gateway=pid == broker.gateway_pid)
 
 
-__all__ = ["AUDIT_TYPES", "VERBS", "RecordsVerbs", "acknowledgement", "records_dispatch", "staff_list"]
+__all__ = ["AUDIT_TYPES", "NO_FILES", "VERBS", "RecordsVerbs", "acknowledgement", "records_dispatch", "staff_list"]

@@ -67,7 +67,14 @@ def seat(tmp_path, monkeypatch):
     broker.audit_db_path = db
     broker.escalation_ledger_path = None
     broker._escalation_lock = threading.Lock()
-    broker.records = RecordsVerbs(RecordsLedger(db, queue), customer_yaml=str(yaml_path), audit_append=writer.append)
+    # SMD's close needs the files in the thread; here the mailbox always shows them
+    # (the proof itself: test_records_close_needs_files.py).
+    broker.records = RecordsVerbs(
+        RecordsLedger(db, queue),
+        customer_yaml=str(yaml_path),
+        audit_append=writer.append,
+        files_sent=lambda _row: True,
+    )
     broker.records._now = lambda: datetime(2026, 11, 3, 18, 0, tzinfo=timezone.utc)
     # The rows the ledger writes are dated on the same fixed day, so the month
     # the budget reads holds them whatever the real date (they fell out of it

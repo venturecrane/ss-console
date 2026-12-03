@@ -103,6 +103,7 @@ __all__ = [
     "STATUS_SENT",
     "TTL_SECONDS",
     "ReviewError",
+    "claim_exit",
     "decide",
     "decision",
     "decisions_dir",
@@ -224,6 +225,28 @@ def finish(
         },
         directory or review_dir(),
     )
+
+
+def claim_exit(row: dict[str, Any], *, directory: Path | None = None) -> bool:
+    """True for the one caller that moves ``row`` out of review, ever.
+
+    WHY (2026-12-02). A held reply's review expired and two ``REPLY_HELD`` rows
+    landed 1 ms apart: two sweeper passes read the same waiting row before
+    either wrote its new status, and each wrote the row and its audit row. The
+    same race on an approve would send the reply twice. The claim is an
+    exclusive create of ``<id>.claim`` beside the row (``read_rows`` reads only
+    ``*.json``), so it holds across threads and processes alike. A crash
+    between the claim and the row's new status leaves the row waiting, never
+    acted on twice."""
+    base = directory or review_dir()
+    if not ID_RE.fullmatch(str(row.get("id") or "")):
+        return False
+    try:
+        fd = os.open(base / f"{row['id']}.claim", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return False
+    os.close(fd)
+    return True
 
 
 def mark_smd(row_id: str, *, directory: Path | None = None) -> dict[str, Any]:

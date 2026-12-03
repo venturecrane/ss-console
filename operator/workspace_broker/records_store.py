@@ -160,7 +160,7 @@ class RecordsLedger(ReplyOnce, RecentJobs, SpendMeter):
         """One transition (or a same-state note); the row after, with
         ``prev_state``. The report is flat (the state is resolved from it
         against the current row, inside the transaction)."""
-        return self._transition(job_id, lambda cur: resolve(report, cur["state"]))
+        return self._transition(job_id, lambda cur: resolve(report, cur["state"], cur["reason"]))
 
     def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         self._closed_guard(job_id, cur, state)

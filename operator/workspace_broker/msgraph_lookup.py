@@ -167,25 +167,24 @@ def participants_of(ops: MsGraphOps, graph_message_id: str) -> dict[str, object]
     }
 
 
-def sent_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str) -> bool:
-    """Whether this mailbox SENT anything in this conversation at or after ``since``.
+def _sent_in_conversation(ops: MsGraphOps, conversation_id: str, since: str) -> tuple[list[dict], bool]:
+    """This mailbox's Sent Items in one conversation at or after ``since``, and
+    whether the read was complete.
 
-    Read from Sent Items, filtered server-side on the time (newest first, as
-    Graph requires the ordered property to lead the filter) and on the
-    conversation, and paged, so a long thread cannot hide its newest reply past
-    the first page. A reply by any path (the inbound turn, a released hold, a
-    person in Outlook) counts. An unknown conversation or receipt time is
-    treated as answered: the caller refuses rather than risk a second reply.
-    """
-    if not conversation_id or not since:
-        return True
+    Filtered server-side on the time (newest first, as Graph requires the
+    ordered property to lead the filter) and on the conversation, and paged, so
+    a long thread cannot hide its newest message past the first page. Incomplete
+    when a next page leads off this Graph host or there are more pages than
+    :data:`_MAX_SENT_PAGES`: each caller decides what an incomplete read means.
+    A message with no ``sentDateTime`` is kept (Graph filtered it in)."""
     path = (
         ops._mail_path("mailFolders", SENT_ITEMS_FOLDER, "messages")
-        + "?$select=id,sentDateTime,conversationId&$top=50&$orderby="
+        + "?$select=id,sentDateTime,conversationId,hasAttachments&$top=50&$orderby="
         + urllib.parse.quote("sentDateTime desc", safe="")
         + "&$filter="
         + urllib.parse.quote(f"sentDateTime ge {since} and conversationId eq '{_quoted(conversation_id)}'", safe="")
     )
+    found: list[dict] = []
     for _page in range(_MAX_SENT_PAGES):
         page = _read(ops, path)
         value = page.get("value")
@@ -194,15 +193,51 @@ def sent_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str
                 continue
             sent = str(m.get("sentDateTime") or "")
             if not sent or sent >= since:
-                return True
+                found.append(m)
         nxt = page.get("@odata.nextLink")
         if not (isinstance(nxt, str) and nxt):
-            return False
+            return found, True
         if not nxt.startswith(ops._graph_base + "/"):
-            return True  # a next page we will not follow is not evidence of absence
+            return found, False  # a next page we will not follow is not evidence of absence
         path = nxt[len(ops._graph_base) :]
-    # More pages than we read: refuse rather than assume the rest are empty.
-    return True
+    return found, False
 
 
-__all__ = ["find_received", "inbox_id", "participants_of", "received_by_graph_id", "sent_in_conversation_since"]
+def sent_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str) -> bool:
+    """Whether this mailbox SENT anything in this conversation at or after ``since``.
+
+    A reply by any path (the inbound turn, a released hold, a person in Outlook)
+    counts. An unknown conversation or receipt time, or a read that could not
+    reach every page, is treated as answered: the caller refuses rather than
+    risk a second reply.
+    """
+    if not conversation_id or not since:
+        return True
+    found, complete = _sent_in_conversation(ops, conversation_id, since)
+    return bool(found) or not complete
+
+
+def sent_files_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str) -> bool:
+    """Whether a message this mailbox SENT in this conversation at or after
+    ``since`` carries file attachments (Graph ``hasAttachments``: true for a file
+    attachment, false for inline pictures alone), read back from Sent Items.
+
+    The proof a records job's files reached the requester when SMD answered by
+    hand (``records_verbs`` close, 2026-12-02). The opposite polarity to
+    :func:`sent_in_conversation_since`: an unknown conversation or time is NOT
+    proof, and a read that could not reach every page proves only what it saw.
+    A failure to read raises, like every read here."""
+    if not conversation_id or not since:
+        return False
+    found, _complete = _sent_in_conversation(ops, conversation_id, since)
+    return any(m.get("hasAttachments") is True for m in found)
+
+
+__all__ = [
+    "find_received",
+    "inbox_id",
+    "participants_of",
+    "received_by_graph_id",
+    "sent_files_in_conversation_since",
+    "sent_in_conversation_since",
+]

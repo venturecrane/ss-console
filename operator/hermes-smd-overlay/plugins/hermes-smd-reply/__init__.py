@@ -1260,28 +1260,27 @@ def _review_one(row: dict[str, Any]) -> None:
         message_id=str(row.get("message_id") or ""),
         inbox_id="",
     )
-    if word == "reject" or (matter_file_review.expired(row) and word != "reject"):
-        status = (
-            matter_file_review.STATUS_REJECTED
-            if word == "reject"
-            else matter_file_review.STATUS_EXPIRED
-        )
-        if word or matter_file_review.expired(row):
-            matter_file_review.finish(row, status)
-            _emit_reply_event(
-                action_type="REPLY_HELD",
-                metadata={
-                    "reason": f"matter_files_review_{status}",
-                    "review_id": row.get("id"),
-                    # The email the reply answers, so an expired review's page
-                    # names that request (A&P 2026-11-03: "no request linked").
-                    **({"message_id": origin.message_id} if origin.message_id else {}),
-                },
-                session_id=str(row.get("session_id") or "") or None,
-                matter_ref=matter_ref,
-            )
+    closed = word == "reject" or matter_file_review.expired(row)
+    # One exit per row, ever: two sweeper passes over the same waiting row
+    # wrote REPLY_HELD twice, 1 ms apart (2026-12-02); on approve, two sends.
+    if not (closed or word == "approve") or not matter_file_review.claim_exit(row):
         return
-    if word != "approve":
+    if closed:
+        rej, exp = matter_file_review.STATUS_REJECTED, matter_file_review.STATUS_EXPIRED
+        status = rej if word == "reject" else exp
+        matter_file_review.finish(row, status)
+        _emit_reply_event(
+            action_type="REPLY_HELD",
+            metadata={
+                "reason": f"matter_files_review_{status}",
+                "review_id": row.get("id"),
+                # The email the reply answers, so an expired review's page
+                # names that request (A&P 2026-11-03: "no request linked").
+                **({"message_id": origin.message_id} if origin.message_id else {}),
+            },
+            session_id=str(row.get("session_id") or "") or None,
+            matter_ref=matter_ref,
+        )
         return
     if matter_file_review.digest(row) != row.get("digest"):
         matter_file_review.finish(
@@ -1940,7 +1939,6 @@ def _start_held_release() -> None:
     global _HELD_STORE, _SWEEPER
 
     _HELD_STORE = None
-    _SWEEPER = None
     try:
         store = held_store.HeldReplyStore(
             os.environ.get("SMD_HELD_REPLY_DB_PATH") or held_store.DEFAULT_HELD_DB_PATH
@@ -1972,6 +1970,11 @@ def _start_held_release() -> None:
             pending=len(interrupted),
         )
 
+    # A second register keeps the sweeper already running (it reads this
+    # module's state): two sweeper threads passed over every row together, and
+    # one expiry wrote two REPLY_HELD rows 1 ms apart (2026-12-02).
+    if _SWEEPER is not None and _SWEEPER.is_alive():
+        return
     try:
         _SWEEPER = sweeper.start_sweeper_thread(sweep=_sweep_once)
     except Exception as exc:  # noqa: BLE001

@@ -343,6 +343,26 @@ def test_a_sent_row_delivers_the_job_with_its_proof(tmp_path: Path, seat: dict[s
     assert lane._daemon_state(JOB)["state"] == "delivered" and client.proven == [JOB]
 
 
+def test_a_sent_row_the_ledger_keeps_held_is_not_delivered(tmp_path: Path, seat: dict[str, Path]) -> None:
+    """The ledger decides what a sent row ends as: a held job's words went and
+    its records did not, so it stays held (broker ``records_ledger.resolve``,
+    2026-12-02). FALSIFIER: write the lane's own "delivered" and the job reads
+    delivered on the seat, with a delivery proof, while the ledger says held."""
+    lane, client, row = _delivered(tmp_path, seat)
+    real = client._request
+
+    def request(req: dict[str, Any]) -> dict[str, Any]:
+        out = real(req)
+        if req["action"] == "records_job_record" and (req.get("delivery") or {}).get("status") == "sent":
+            return {**out, "job": {"job_id": JOB, "state": "held"}}
+        return out
+
+    client._request = request  # type: ignore[method-assign]
+    _set_status(seat, row, rr.STATUS_SENT)
+    lane.check_review_watches()
+    assert lane._daemon_state(JOB)["state"] == "held" and client.proven == []
+
+
 @pytest.mark.parametrize("status", [rr.STATUS_REJECTED, rr.STATUS_EXPIRED, rr.STATUS_FAILED])
 def test_a_row_that_ends_unsent_fails_the_job_and_pages(tmp_path: Path, seat: dict[str, Path], status: str) -> None:
     lane, client, row = _delivered(tmp_path, seat)

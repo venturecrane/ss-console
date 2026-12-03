@@ -2970,19 +2970,33 @@
         }
       },
       "held": {
-        "audit": [],
+        "audit": [
+          {
+            "action_type": "RECORDS_JOB_HELD",
+            "matter_ref": null,
+            "metadata": {
+              "cents": 100,
+              "job_id": "01KTJ0BX000000000000000001",
+              "prev_state": "review",
+              "reason": "limit_held: a matrix hold",
+              "review_id": "dddddddddddddddddddddddd",
+              "stage": null,
+              "state": "held"
+            }
+          }
+        ],
         "project": {
           "cents": 100,
           "created_at": "2026-10-20T17:00:00.000Z",
           "job_id": "01KTJ0BX000000000000000001",
           "matter_id": "11111111-2222-3333-4444-555555555555",
-          "reason": null,
+          "reason": "limit_held: a matrix hold",
           "requester": "pat.lane@example-firm.test",
           "review_id": "dddddddddddddddddddddddd",
           "stage": null,
-          "state": "review",
+          "state": "held",
           "trigger": "request",
-          "updated_at": "2026-10-20T17:00:03.000Z"
+          "updated_at": "2026-10-20T17:00:05.000Z"
         },
         "recent": [
           {
@@ -2997,22 +3011,33 @@
             "job_id": "01KTJ0BX000000000000000001",
             "matter_id": "11111111-2222-3333-4444-555555555555",
             "message_ref": "AAMkAGraphMessageId0001",
-            "reason": null,
+            "reason": "limit_held: a matrix hold",
             "reply_key": null,
             "reply_sent_at": null,
             "request_ref": "AAMkAGraphMessageId0001",
             "requester": "pat.lane@example-firm.test",
             "review_id": "dddddddddddddddddddddddd",
             "stage": null,
-            "state": "review",
+            "state": "held",
             "trigger": "request",
-            "updated_at": "2026-10-20T17:00:03.000Z"
+            "updated_at": "2026-10-20T17:00:05.000Z"
           }
         ],
         "reply": {
-          "error": "ValueError",
-          "message": "illegal transition review -> held",
-          "ok": false
+          "job": {
+            "cents": 100,
+            "created_at": "2026-10-20T17:00:00.000Z",
+            "job_id": "01KTJ0BX000000000000000001",
+            "matter_id": "11111111-2222-3333-4444-555555555555",
+            "reason": "limit_held: a matrix hold",
+            "requester": "pat.lane@example-firm.test",
+            "review_id": "dddddddddddddddddddddddd",
+            "stage": null,
+            "state": "held",
+            "trigger": "request",
+            "updated_at": "2026-10-20T17:00:05.000Z"
+          },
+          "ok": true
         },
         "row": {
           "ack": "turn",
@@ -3026,16 +3051,16 @@
           "job_id": "01KTJ0BX000000000000000001",
           "matter_id": "11111111-2222-3333-4444-555555555555",
           "message_ref": "AAMkAGraphMessageId0001",
-          "reason": null,
+          "reason": "limit_held: a matrix hold",
           "reply_key": null,
           "reply_sent_at": null,
           "request_ref": "AAMkAGraphMessageId0001",
           "requester": "pat.lane@example-firm.test",
           "review_id": "dddddddddddddddddddddddd",
           "stage": null,
-          "state": "review",
+          "state": "held",
           "trigger": "request",
-          "updated_at": "2026-10-20T17:00:03.000Z"
+          "updated_at": "2026-10-20T17:00:05.000Z"
         },
         "tables": {
           "records_jobs": [
@@ -3051,16 +3076,16 @@
               "job_id": "01KTJ0BX000000000000000001",
               "matter_id": "11111111-2222-3333-4444-555555555555",
               "message_ref": "AAMkAGraphMessageId0001",
-              "reason": null,
+              "reason": "limit_held: a matrix hold",
               "reply_key": null,
               "reply_sent_at": null,
               "request_ref": "AAMkAGraphMessageId0001",
               "requester": "pat.lane@example-firm.test",
               "review_id": "dddddddddddddddddddddddd",
               "stage": null,
-              "state": "review",
+              "state": "held",
               "trigger": "request",
-              "updated_at": "2026-10-20T17:00:03.000Z"
+              "updated_at": "2026-10-20T17:00:05.000Z"
             }
           ],
           "records_lines": [],
