@@ -23,7 +23,7 @@ WHAT IT DOES, in order:
    no file id or hash, or a file that cannot be read, is
    ``redo_refused:base_unproven``. Then measures its pages
    (``redo.measure``). Checks the saved work is the delivered job's own
-   (``check_saved_work``: matter, clients, the files it pulled), else
+   (``check_saved_work``: matter, clients; a copy also by the files it holds), else
    ``redo_unseeded:``; a chronology SMD filed by hand is redone only from
    saved work holding every source it cites (``redo_refused:hand_delivered``).
 2. Refuses when a redo of the same job is already queued, running or held
@@ -137,11 +137,29 @@ def _open_seat(d: Any) -> Any:
     return open_seat(str(d.customer_slug))
 
 
-def check_saved_work(saved: Path, units: list[str], base: dict[str, Any], env: dict[str, Any]) -> None:
+#: The share of the files the delivered job recorded reading that a
+#: ``--saved-work`` copy must hold to be its own (``check_saved_work``).
+FILES_SHARED = 0.5
+
+
+def check_saved_work(
+    saved: Path, units: list[str], base: dict[str, Any], env: dict[str, Any], *, own: bool = False
+) -> None:
     """The saved work is the delivered job's own: its envelope's matter is the
-    row's, every unit's surname is one of the row's clients, and every file it
-    pulled is one the delivered job recorded reading. Raises Refused
-    (``redo_unseeded:``) before anything is staged."""
+    row's and every unit's surname is one of the row's clients. A copy named
+    with ``--saved-work`` (``own`` False) must also hold most of the files the
+    delivered job recorded reading (``FILES_SHARED``). Raises Refused
+    (``redo_unseeded:``) before anything is staged.
+
+    WHY (2026-12-03): the files a job PULLED are more than the ones it recorded
+    reading. The ledger keeps covered + uncovered only; files the lane pulled
+    and set aside are in neither, and a pull can name ids the coverage does not
+    (a real delivered job: 343 pulled, 280 recorded, 76 set aside, 13 recorded
+    but not in the manifest). Requiring every pulled file to be recorded
+    refused that job's own saved work. The job's own directory is its own by
+    construction, so only matter and clients are checked there; a copy is
+    matched by overlap with what the delivered job recorded, which another
+    job's work does not have."""
 
     def no(why: str) -> Refused:
         return Refused(
@@ -168,8 +186,11 @@ def check_saved_work(saved: Path, units: list[str], base: dict[str, Any], env: d
     ids = {str(r.get("id")) for r in rows}
     if base.get("hand_delivered"):
         hand_matches(rows, base.get("cited_sources"))
-    if not isinstance(known, list) or not ids or not ids <= set(map(str, known)):
-        raise no("it pulled files the delivered job did not record reading")
+    if own:
+        return
+    recorded = set(map(str, known)) if isinstance(known, list) else set()
+    if not ids or not recorded or len(ids & recorded) < FILES_SHARED * len(recorded):
+        raise no("it does not hold the files the delivered job recorded reading")
 
 
 def hand_matches(rows: list[dict[str, Any]], cited: Any) -> None:
@@ -332,7 +353,8 @@ def plan(
             f"the delivered job's saved work is not at {saved} (no assembled entries for {missing or 'any unit'}); "
             "pass a saved copy of its data/<slug>/ with --saved-work"
         )
-    check_saved_work(saved, units, base, env)
+    own = saved.resolve() == saved_work(d, old, None).resolve()
+    check_saved_work(saved, units, base, env, own=own)
     return {
         "work": {"source": str(saved), "units": units},
         "action": "medchron_job_submit",

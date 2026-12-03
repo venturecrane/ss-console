@@ -266,7 +266,7 @@ def test_saved_work_from_another_matter_client_or_file_set_is_refused(tmp_path: 
     cases = (
         (_work(tmp_path), _base(), {"matter": {"id": "m-OTHER"}}),
         (_work(tmp_path, surname="Stranger"), _base(), env),
-        (_work(tmp_path, ids=("f1", "f-not-read")), _base(), env),
+        (_work(tmp_path, ids=("g-other-1", "g-other-2")), _base(), env),  # another job's pull
         (_work(tmp_path), _base(document_ids=None), env),
     )
     for saved, base, e in cases:
@@ -276,6 +276,32 @@ def test_saved_work_from_another_matter_client_or_file_set_is_refused(tmp_path: 
     (bare / "raw_manifest.jsonl").unlink()
     with pytest.raises(Refused, match=r"^redo_unseeded: "):
         redo_form.check_saved_work(bare, ["alpha"], _base(), env)
+
+
+def test_saved_work_holding_files_the_lane_set_aside_is_the_delivered_jobs_own(tmp_path: Path) -> None:
+    """2026-12-03: a delivered job's pull held files it set aside (in neither
+    covered nor uncovered) and its coverage named a file its pull did not. Its
+    own directory, and a copy of it, are its saved work; another job's copy,
+    or one on another matter or for other clients, is not."""
+    env = {"matter": {"id": "m-1"}}
+    recorded = [f"r{n}" for n in range(10)]
+    pulled = (*recorded[:9], *(f"aside{n}" for n in range(4)))  # r9 recorded but not pulled
+    base = _base(document_ids=recorded)
+    redo_form.check_saved_work(_work(tmp_path, ids=pulled), ["alpha"], base, env, own=True)
+    redo_form.check_saved_work(_work(tmp_path, ids=pulled), ["alpha"], base, env)  # a --saved-work copy
+    for saved, e, own in (
+        (_work(tmp_path, ids=("x1", "x2", "r0")), env, False),  # another job's pull
+        (_work(tmp_path, ids=pulled), {"matter": {"id": "m-OTHER"}}, True),
+        (_work(tmp_path, ids=pulled, surname="Stranger"), env, True),
+    ):
+        with pytest.raises(Refused, match=r"^redo_unseeded: "):
+            redo_form.check_saved_work(saved, ["alpha"], base, e, own=own)
+
+
+def test_the_plan_treats_the_delivered_jobs_own_directory_as_its_own() -> None:
+    src = inspect.getsource(redo_form.plan)
+    assert "own = saved.resolve() == saved_work(d, old, None).resolve()" in src
+    assert "check_saved_work(saved, units, base, env, own=own)" in src
 
 
 def test_a_hand_filed_chronology_is_redone_only_from_work_holding_what_it_cites(tmp_path: Path) -> None:
