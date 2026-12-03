@@ -13,18 +13,30 @@ paper and relearning. The report gives each template's paper count. A paper
 the reader cannot read, or of another type, stops the learn: the fix is the
 reader, not a profile that skips it. Pure code, $0, no model call. Prints
 field values only, never document text.
+
+``--type letter`` reads every .docx with the letter reader (``letter.py``)
+and learns a ``letter_profile.LetterProfile`` the same way, grouped on
+``letter_profile.CORE``; the first letter it does not read stops the learn,
+its reason code named. ``--report`` (letters only) writes nothing and prints
+counts only, never words or file names: letters read and unread, unread
+letters by reason code, and per template its letter count and per field the
+number of values its letters showed::
+
+    python -m jobs.drafting.paper.learn <dir-of-docx> --type letter --report
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
-from . import blocks as blocks_mod, read as read_mod
+from . import blocks as blocks_mod, letter as letter_mod, letter_profile, read as read_mod
 from .model import Paper, Unread
-from .profile import FIELDS, StyleProfile, Template, add, core_key
+from .profile import StyleProfile, Template, add, core_key
 
 
 class LearnError(Exception):
@@ -88,7 +100,7 @@ def describe(prof: StyleProfile) -> list[str]:
         out.append(f"  detector {kind}: {', '.join(names)}")
     for t in prof.templates:
         out.append(f"  template {t.name}: {t.documents} papers")
-        for name in FIELDS:
+        for name in t.fields:
             vals = t.variants(name)
             if vals:
                 shown = ", ".join(str(v) for v in vals)
@@ -96,16 +108,74 @@ def describe(prof: StyleProfile) -> list[str]:
     return out
 
 
+_read_letter = letter_mod.read_file
+
+
+def learn_letters(paths: Iterable[Path], firm: str = "") -> StyleProfile:
+    """The letter profile of the Word files at ``paths``. The first letter the
+    letter reader does not read stops the learn, its reason code named."""
+    seen = []
+    for p in paths:
+        doc, got = _read_letter(p)
+        if isinstance(got, letter_mod.Unread):
+            raise LearnError(f"{p.name}: unread letter code={got.code} block={got.block_id}")
+        seen.append(letter_profile.measure(doc, got))
+    if not seen:
+        raise LearnError("no letters to learn from")
+    by_key: dict[tuple[tuple[str, ...] | None, ...], list[dict[str, Any]]] = {}
+    for s in seen:
+        by_key.setdefault(letter_profile.core_key(s), []).append(s)
+    prof = letter_profile.LetterProfile(type=letter_profile.TYPE, firm=firm, documents=len(seen))
+    for group in sorted(by_key.values(), key=len, reverse=True):
+        t = letter_profile.LetterTemplate(f"t{len(prof.templates) + 1}")
+        for s in group:
+            letter_profile.add(t, s)
+        prof.templates.append(t)
+    return prof
+
+
+def report_letters(paths: Iterable[Path]) -> list[str]:
+    """Counts only, never words or file names: letters read and unread, unread
+    by reason code, and per template its letter count and, per field, how many
+    letters showed it and how many values they showed. Writes no profile."""
+    unread: Counter[str] = Counter()
+    read_ok: list[Path] = []
+    for p in paths:
+        _, got = _read_letter(p)
+        if isinstance(got, letter_mod.Unread):
+            unread[got.code] += 1
+        else:
+            read_ok.append(p)
+    out = [f"letter: {len(read_ok)} read, {sum(unread.values())} unread"]
+    out += [f"  unread {code}: {n}" for code, n in sorted(unread.items())]
+    if not read_ok:
+        return out
+    prof = learn_letters(read_ok)
+    for t in prof.templates:
+        out.append(f"  template {t.name}: {t.documents} letters")
+        out += [f"    {name}: {len(t.variants(name))} values" for name in letter_profile.FIELDS if t.variants(name)]
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m jobs.drafting.paper.learn")
     ap.add_argument("folder", type=Path)
     ap.add_argument("--type", required=True, dest="doc_type")
-    ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--out", type=Path)
     ap.add_argument("--firm", default="")
+    ap.add_argument("--report", action="store_true", help="letters only: print counts, write nothing")
     a = ap.parse_args(argv)
     files = sorted(a.folder.glob("*.docx"))
+    is_letter = a.doc_type == letter_profile.TYPE
+    if a.report:
+        if not is_letter:
+            ap.error("--report reads letters only (--type letter)")
+        print("\n".join(report_letters(files)))
+        return 0
+    if a.out is None:
+        ap.error("--out is required")
     try:
-        prof = learn(a.doc_type, files, a.firm)
+        prof = learn_letters(files, a.firm) if is_letter else learn(a.doc_type, files, a.firm)
     except LearnError as e:
         print(f"not learned: {e}")
         return 1
