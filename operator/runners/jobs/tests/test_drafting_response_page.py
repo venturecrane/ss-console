@@ -198,3 +198,23 @@ def test_with_no_dated_line_the_first_line_not_in_the_answer_style_opens_the_clo
     assert _para(doc, "Responding party will produce").paragraph_format.line_spacing == Pt(24)
     assert _para(doc, "I served the foregoing").paragraph_format.line_spacing in (None, 1.0)
     assert response_page.check(doc) == []
+
+
+_ANSWER = "Responding party will produce the documents in its possession, custody or control."
+
+
+@pytest.mark.parametrize(
+    "inside",
+    [
+        "- the invoices;\n- the ledger.",
+        "| Document | Bates |\n| --- | --- |\n| Ledger | 001 |",
+    ],
+)
+def test_a_list_or_a_table_inside_the_last_answer_never_ends_the_body(tmp_path, inside):
+    assert _ANSWER in MD
+    md = MD.replace(_ANSWER, f"{_ANSWER}\n\n{inside}\n\nResponding party will also produce the receipts.")
+    doc, _checked, _path, _r = _laid(tmp_path, md=md)
+    for starts in (_ANSWER, "Responding party will also produce the receipts."):
+        assert _para(doc, starts).paragraph_format.line_spacing == Pt(24), starts
+    assert _para(doc, "Dated:").paragraph_format.line_spacing in (None, 1.0)
+    assert response_page.check(doc) == []

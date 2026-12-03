@@ -202,6 +202,20 @@ def title(form: str, served: Any) -> str | None:
     return " ".join(out.split())
 
 
+def missing(form: str, served: Any) -> list[str]:
+    """What ``served`` lacks for the title ``form`` words: [] when ``title`` fills it."""
+    want = {_place(p) for p in _PLACE.findall(form)}
+    n = int(served.set_number or 0)
+    out = [
+        ("ours", not role(served.responding_party), "the responding party's role"),
+        ("theirs", not role(served.propounding_party), "the propounding party's role"),
+        ("ordinal", not 0 < n <= len(ORDINALS), "the set number"),
+        ("number", not 0 < n <= len(WORDS), "the set number"),
+        ("kind", served.set_type not in KINDS, "the kind of set"),
+    ]
+    return list(dict.fromkeys(words for place, bad, words in out if place in want and bad))
+
+
 def set_words(n: int) -> str:
     return WORDS[n - 1] if 0 < n <= len(WORDS) else str(n)
 
@@ -229,25 +243,32 @@ def put_title(lines: list[str], cut: int, new: str) -> bool:
 
 
 def put_identification(lines: list[str], served: Any) -> list[str]:
-    """The identification block's values as ``served.json`` states them; the keys set."""
+    """The identification block's values as ``served.json`` states them, one
+    row per key (a draft that repeats a row keeps the first); the keys set."""
     want = {
         "propounding_party": served.propounding_party,
         "responding_party": served.responding_party,
         "set_number": set_words(int(served.set_number)) if served.set_number else "",
     }
     done: list[str] = []
+    repeats: list[int] = []
     for i, ln in enumerate(lines):
         m = firm_frame.ID_LINE.search(ln)
         if not m:
             continue
         key = f"{m.group(1).lower()}_party" if m.group(1) else "set_number"
         value = " ".join(str(want.get(key) or "").split())
-        if not value or key in done:
+        if not value:
+            continue
+        if key in done:  # one row per key: the served set names one party a side
+            repeats.append(i)
             continue
         a, _w, b = _core(m.group(2))
         tail = ln[m.end(2) :]
         lines[i] = ln[: m.start(2)] + f"{a}{value}{b}" + (" " if tail.startswith("|") and not b else "") + tail
         done.append(key)
+    for i in reversed(repeats):
+        del lines[i]
     return done
 
 
@@ -308,4 +329,14 @@ def put_caption(lines: list[str], cut: int, fields: dict[str, Any]) -> list[str]
     return done
 
 
-__all__ = ["NO_FORM_NOTE", "put_caption", "put_identification", "put_title", "role", "set_words", "title", "title_form"]
+__all__ = [
+    "NO_FORM_NOTE",
+    "missing",
+    "put_caption",
+    "put_identification",
+    "put_title",
+    "role",
+    "set_words",
+    "title",
+    "title_form",
+]

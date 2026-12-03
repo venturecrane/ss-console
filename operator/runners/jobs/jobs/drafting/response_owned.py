@@ -214,6 +214,7 @@ class Owned:
         cut = self.head_end(lines)  # a title kept below the case number adds a row
         rec["identification"] = _ids(lines, cut, self.served)
         new = response_title.title(form, self.served) if form else None
+        cut = self.head_end(lines)  # a repeated identification row dropped moves the end
         rec["title"] = "no_form" if not form else ("set" if new and response_title.put_title(lines, cut, new) else
                                                    "left")  # fmt: skip
         out = "\n".join(lines).rstrip("\n") + "\n"
@@ -282,9 +283,10 @@ def _json(data: Any, name: str) -> dict[str, Any]:
 
 def parties_of(run: Any, s: Any) -> Any:
     """The served set with both party lines whole (``response_title.with_parties``,
-    from its own identification block and ``caption.json``); a side still empty
-    stops the unit before anything is paid: code writes the identification block,
-    the title and the caption from these lines, and never leaves the model's."""
+    from its own identification block and ``caption.json``); a side still empty,
+    or a title the firm's form cannot word from these lines, stops the unit
+    before anything is paid: code writes the identification block, the title
+    and the caption from them, and never leaves the model's."""
     from .outcome import DraftingFailed
 
     whole = response_title.with_parties(s, _json(run.data, "caption.json"), _json(run.data, "facts.json"))
@@ -294,7 +296,25 @@ def parties_of(run: Any, s: Any) -> Any:
             f"served_invalid: {s.label} names no {' and no '.join(gone)}, and neither its own identification "
             "block nor the caption names one; SMD names the party in served.json"
         )
+    form = response_title.title_form(run.firm.skeleton(run.cls))
+    lacks = response_title.missing(form, whole) if form else []
+    if lacks:
+        raise DraftingFailed(
+            f"served_invalid: {s.label} gives no {' and no '.join(lacks)} for the firm's title, so the caption "
+            "would print none; SMD names it in served.json"
+        )
     return whole
+
+
+def before_spend(run: Any) -> None:
+    """Every discovery response unit's parties and title (``parties_of``), before
+    anything is drafted: a set that would stop at its own draft stops the job here."""
+    if run.cls != "discovery_response":
+        return
+    for u in run.units():
+        s = served_of(run, u) if u.key else None
+        if s is not None and s.set_type in _RESPONSE_LABELS and s.set_type in response_title.KINDS:
+            parties_of(run, s)
 
 
 def for_unit(run: Any, unit: Any) -> Owned | None:
@@ -335,4 +355,4 @@ def notes(unit_data: Path) -> list[str]:
     return [response_title.NO_FORM_NOTE] if rec.get("title") == "no_form" else []
 
 
-__all__ = ["CONTEXT", "RECORD", "Owned", "for_unit", "impose", "notes", "served_of"]
+__all__ = ["CONTEXT", "RECORD", "Owned", "before_spend", "for_unit", "impose", "notes", "served_of"]

@@ -125,12 +125,8 @@ def before_spend(run: Any) -> None:
     forms = [u for u in run.units() if is_form(u)]
     if not forms:
         return
-    from ..response_owned import parties_of
-
-    for u in forms:
+    for u in forms:  # its parties and title: ``response_owned.before_spend``, just before
         s = _served(run, u)
-        if s is not None:
-            parties_of(run, s)  # a set no paper names a party for stops here, as on the drafted path
         if not _field(run, u, s, "checked"):
             raise DraftingFailed(f"form_unconfirmed: {u.label}: the checked boxes are not read or confirmed")
         try:

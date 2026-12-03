@@ -9,6 +9,7 @@ value here is invented.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
 from typing import Any
@@ -332,13 +333,11 @@ def test_a_set_whose_parties_nothing_names_stops_before_anything_is_paid(tmp_pat
     import pytest
     from jobs.drafting.outcome import DraftingFailed
 
-    class _Run:
-        data = tmp_path
-
+    run = _run(tmp_path, [])
     with pytest.raises(DraftingFailed, match=r"^served_invalid: .*names no responding party and no propounding party"):
-        response_owned.parties_of(_Run(), _bare("", ""))
+        response_owned.parties_of(run, _bare("", ""))
     (tmp_path / "caption.json").write_text(json.dumps(COURT_CAP), encoding="utf-8")
-    assert response_owned.parties_of(_Run(), _bare("", "")).responding_party == "Plaintiff ALPHA EXAMPLE"
+    assert response_owned.parties_of(run, _bare("", "")).responding_party == "Plaintiff ALPHA EXAMPLE"
 
 
 def test_a_served_set_with_whole_party_lines_is_kept_as_it_is():
@@ -385,22 +384,46 @@ def test_a_response_unit_whose_set_names_no_party_stops_in_for_unit(tmp_path, mo
         response_owned.for_unit(run, SimpleNamespace(key="set-1", variant="requests_for_production"))
 
 
-def test_a_form_set_no_paper_names_a_party_for_stops_before_the_transcription_is_paid(tmp_path, monkeypatch):
-    import pytest
+def _run(tmp_path, units):
     from types import SimpleNamespace
 
-    from jobs.drafting.forms import lane_hook
+    return SimpleNamespace(cls="discovery_response", data=tmp_path, units=lambda: units,
+                           firm=SimpleNamespace(skeleton=lambda cls: SKELETON))  # fmt: skip
+
+
+@pytest.mark.parametrize("variant", ["requests_for_production", "form_interrogatories"])
+def test_a_set_no_paper_names_a_party_for_stops_before_anything_is_drafted(tmp_path, monkeypatch, variant):
+    from types import SimpleNamespace
+
     from jobs.drafting.outcome import DraftingFailed
 
-    unit = SimpleNamespace(key="set-1", label="set-1", variant=lane_hook.FORM_SET)
-    run = SimpleNamespace(data=tmp_path, units=lambda: [unit], _state=lambda: {})
-    monkeypatch.setattr(lane_hook, "enabled", lambda run: True)
-    monkeypatch.setattr(lane_hook, "_served", lambda run, u: _bare("", ""))
-    with pytest.raises(DraftingFailed, match=r"^served_invalid: "):
-        lane_hook.before_spend(run)
+    run = _run(tmp_path, [SimpleNamespace(key="set-1", label="set-1", variant=variant)])
+    s = dataclasses.replace(_bare("", ""), set_type=variant)  # the set as the unit names it
+    monkeypatch.setattr(response_owned, "served_of", lambda run, u: s)
+    with pytest.raises(DraftingFailed, match=r"^served_invalid: .*names no responding party"):
+        response_owned.before_spend(run)
     (tmp_path / "caption.json").write_text(json.dumps(COURT_CAP), encoding="utf-8")
-    with pytest.raises(DraftingFailed, match=r"^form_unconfirmed: "):  # past the party stop, to the next check
-        lane_hook.before_spend(run)
+    response_owned.before_spend(run)  # the caption names both sides: their roles word the title
+
+
+@pytest.mark.parametrize(
+    ("responding", "propounding", "lacks"),
+    [
+        ("GAMMA EXAMPLE", "Defendant BETA EXAMPLE INC.", "the responding party's role"),
+        ("Plaintiff ALPHA EXAMPLE", "DELTA EXAMPLE LLC", "the propounding party's role"),
+    ],
+)
+def test_a_set_whose_title_the_firm_form_cannot_word_stops_before_anything_is_drafted(
+    tmp_path, monkeypatch, responding, propounding, lacks
+):
+    from types import SimpleNamespace
+
+    from jobs.drafting.outcome import DraftingFailed
+
+    run = _run(tmp_path, [SimpleNamespace(key="set-1", label="set-1", variant="requests_for_production")])
+    monkeypatch.setattr(response_owned, "served_of", lambda run, u: _bare(responding, propounding))
+    with pytest.raises(DraftingFailed, match=rf"^served_invalid: .*gives no {lacks} for the firm's title"):
+        response_owned.before_spend(run)
 
 
 def test_our_side_is_never_taken_from_a_caption_that_does_not_name_it(tmp_path):
@@ -461,3 +484,39 @@ def test_a_client_the_caption_does_not_print_never_picks_a_side_and_the_set_stop
     (tmp_path / "facts.json").write_text(json.dumps({"client_names": [client]}), encoding="utf-8")
     with pytest.raises(DraftingFailed, match=r"^served_invalid: "):
         response_owned.parties_of(SimpleNamespace(data=tmp_path), _bare("", ""))
+
+
+def test_the_plan_runs_the_response_sets_party_and_title_stop_before_anything_is_drafted(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from jobs.drafting import served_plan
+    from jobs.drafting.outcome import DraftingFailed
+
+    run = _run(tmp_path, [SimpleNamespace(key="set-1", label="set-1", variant="requests_for_production")])
+    run.job = SimpleNamespace(job_dir=tmp_path)
+    run._stage, run._find_served = (lambda name, fn: None), None
+    monkeypatch.setattr(response_owned, "served_of", lambda run, u: _bare("GAMMA EXAMPLE", "DELTA EXAMPLE LLC"))
+    with pytest.raises(DraftingFailed, match=r"^served_invalid: .*for the firm's title"):
+        served_plan.DiscoveryPlan._plan_before_spend(run)  # type: ignore[arg-type]
+    assert json.loads((tmp_path / "smd-needs.json").read_text(encoding="utf-8"))["code"] == "served_invalid"
+
+
+_SECTION_HEAD = "**RESPONSES TO REQUESTS FOR PRODUCTION**"
+
+
+def test_the_identification_block_keeps_one_row_per_key_and_the_head_ends_where_it_now_ends():
+    """A draft that wrote the propounding row three times (2026-12-02, three
+    units): one row stays, set by code, and the body's own heading just below
+    the rows is never read as the head's title."""
+    rows = "| PROPOUNDING PARTY: | Respondent |\n| PROPOUNDING PARTY: | Respondent BETA |\n"
+    md = (
+        _draft(BLOCK)
+        .replace("| | **CLAIMANT ALPHA EXAMPLE'S RESPONSES TO RESPONDENT'S REQUESTS FOR PRODUCTION, SET TWO** |\n", "")
+        .replace("| PROPOUNDING PARTY: | Respondent |\n", rows + rows)
+        .replace("# RESPONSES\n", _SECTION_HEAD + "\n")
+    )
+    assert md.count("PROPOUNDING PARTY:") == 4 and _SECTION_HEAD in md
+    out, rec = response_owned.Owned(_served()).impose(md, None, response_title.title_form(SKELETON), BLOCK)
+    assert out.count("PROPOUNDING PARTY:") == 1 and "| PROPOUNDING PARTY: | Respondent BETA EXAMPLE INC. |" in out
+    assert rec["identification"] == ["propounding_party", "responding_party", "set_number"]
+    assert out.count(_SECTION_HEAD) == 1 and rec["title"] == "left"

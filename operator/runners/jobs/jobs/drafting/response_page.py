@@ -40,7 +40,6 @@ BODY_PT = 24
 #: Where the identification block's values start: 2.5 inches, in twips.
 TAB_TWIPS = 3600
 _LABEL_STYLE = "SMD Item Label"
-_ANSWER_STYLE = "SMD Item Text"
 
 
 def _is(el: Any, tag: str) -> bool:
@@ -199,17 +198,18 @@ def regions(doc: Any) -> Regions | None:
 
 def _split_closing(body: list[Any]) -> tuple[list[Any], list[Any]]:
     """(the body, the closing). The closing starts at the first line after the
-    last item label that is not in the answer-text style, or that
-    ``firm_frame.CLOSING_START`` matches, whichever comes first; the answer's
-    own first line ("Verification of the account was requested.") is never
-    it. No item label, or no such line: no closing."""
+    last item label that ``firm_frame.CLOSING_START`` matches (never the
+    answer's own first line: "Verification of the account was requested." is
+    body) or that is a heading (VERIFICATION, PROOF OF SERVICE). A list, a
+    table or any other style inside the last answer never ends the body. No
+    item label, or no such line: no closing."""
     labels = [k for k, p in enumerate(body) if _style(p) == _LABEL_STYLE]
     if not labels:
         return body, []
     lines = [k for k in range(labels[-1] + 1, len(body)) if body[k].text.strip()]
     for k in lines:
         text = body[k].text.strip().strip("*_ ")
-        if _style(body[k]) != _ANSWER_STYLE or (k != lines[0] and firm_frame.CLOSING_START.match(text)):
+        if "Heading" in _style(body[k]) or (k != lines[0] and firm_frame.CLOSING_START.match(text)):
             return body[:k], body[k:]
     return body, []
 
