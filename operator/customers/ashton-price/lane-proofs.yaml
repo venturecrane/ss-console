@@ -192,4 +192,13 @@ lanes:
       held only in the seat's runtime proof record until this seed. Since
       2026-12-03 a records job closes only on proof in Sent Items that the
       files reached the requester's thread, or a named no-files reason (#4328).
+  document-drafter.discovery_response_exhibits:
+    proven_at: '2026-12-03'
+    evidence: >-
+      The exhibit build on a production response (#4327). $0 rehearsal in the
+      client ops workspace on 3 past production responses against SMD's filed
+      exhibits: every document placed in the same exhibit (149 of 149). Page
+      choice reads pages with a model and is priced inside the job's cap; the
+      first real production response is its paid run, watched by the hourly
+      triage. Opened on the Captain's go, 2026-12-03 MST.
 revoked: []
