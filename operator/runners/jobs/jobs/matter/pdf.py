@@ -361,6 +361,13 @@ def page_grays(src: bytes | Path | str, dpi: int = 150) -> list[Any]:
     return out
 
 
+def word_boxes(page: Any) -> list[tuple[float, float, float, float]]:
+    """An open page's text-layer words as boxes (x0, y0, x1, y1, in points):
+    where the page's own text sits, for a reader that measures what is drawn
+    beside it (``drafting/exhibits._ink_of``)."""
+    return [(float(w[0]), float(w[1]), float(w[2]), float(w[3])) for w in page.get_text("words")]
+
+
 def page_text(path: Path | str, page: int) -> str | None:
     """One page's text layer (1-based), or None when the PDF has no such page."""
     import pymupdf
@@ -383,4 +390,5 @@ __all__ = [
     "record_layers",
     "release",
     "render_png",
+    "word_boxes",
 ]

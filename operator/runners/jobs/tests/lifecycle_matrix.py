@@ -953,9 +953,12 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     ("exhibits_delivered_with_the_responses", "", "firm", ("delivered",), "", "",
      "test_drafting_exhibits_job.py::test_example_1_the_responses_the_exhibits_and_a_matching_index_are_filed_together"),
     # Example 7: over the cap before spend, the responses are filed without exhibits or an index; SMD finishes them.
-    ("exhibits_held_responses_filed", "exhibit_hold", "smd", ("delivered",),
-     "{item}: not attached to this delivery, and no Index of Exhibits is included", "smd_noted",
+    # The firm is told nothing new without the Captain's wording (review r32, 2026-12-02): SMD's, silently.
+    ("exhibits_held_responses_filed", "exhibit_hold", "smd", ("delivered",), "", "smd_noted",
      "test_drafting_exhibits_job.py::test_example_7_over_the_cap_files_the_responses_with_no_exhibit_and_no_index"),
+    # A response still naming an exhibit that is not delivered stops at the gate; nothing is filed.
+    ("exhibit_named_not_delivered_files_nothing", "exhibit_missing", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_exhibits_job.py::test_a_cite_to_an_undelivered_exhibit_that_reaches_the_gate_files_nothing"),
 )  # fmt: skip
 
 

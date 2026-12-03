@@ -406,24 +406,29 @@ class Finish(FinishReview):
         staged = rule_hook.at_gate(self, u, md)  # the firm's rules stage: a no-op unless phrase_book switches it on
         staged = firm_frame.at_gate(self, u, staged)  # the firm's own opening and closing words (firm_frame.py)
         if exhibit_index.applies(self.data, u.variant):
-            # The Index of Exhibits, by code from the firm's exhibit plan (exhibit_index.py).
-            body, end = render.split_notes(staged)
-            plan = exhibit_plan.load(self.data) or {}
-            if exhibit_plan.index_alone(self.firm.data):  # the firm's index as its own document
-                body, rec = exhibit_index.alone(body, plan, u.data)
-            else:
-                body, rec = exhibit_index.write(body, plan)
-            exhibit_index.keep(u.data, rec)
-            why = exhibit_index.missing(rec)
-            if why:
-                raise DraftingFailed(why)
-            staged = self._join(body, end)
+            staged = self._exhibit_index(u, staged)
         if staged != md:
             md = staged
             self._uatomic(u, FINAL, md)
         self._uwrite(u, "gate.json", {**g, "repairs": log})
         self._done(u.stage("gate"))
         return md
+
+    def _exhibit_index(self, u: Unit, staged: str) -> str:
+        """The Index of Exhibits, by code from the firm's exhibit plan
+        (``exhibit_index``), where the firm places it; a response still naming
+        an exhibit that is not delivered stops the set (``exhibit_index.missing``)."""
+        body, end = render.split_notes(staged)
+        plan = exhibit_plan.load(self.data) or {}
+        if exhibit_plan.index_alone(self.firm.data):  # the firm's index as its own document
+            body, rec = exhibit_index.alone(body, plan, u.data)
+        else:
+            body, rec = exhibit_index.write(body, plan)
+        exhibit_index.keep(u.data, rec)
+        why = exhibit_index.missing(rec)
+        if why:
+            raise DraftingFailed(why)
+        return self._join(body, end)
 
     # ---- render once per unit -------------------------------------------------------
     def _names(self, u: Unit | None = None) -> dict[str, str]:

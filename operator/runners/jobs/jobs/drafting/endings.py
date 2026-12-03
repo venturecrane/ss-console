@@ -41,7 +41,6 @@ FIRM_MESSAGES: dict[str, str] = {
         "{item}: left as drafted and marked for you; the firm's standard wording has no sentence for this objection"
     ),
     "exhibit_unresolved": "{item}: the exhibit it names could not be matched to a file, so it is left as drafted",
-    "exhibit_hold": "{item}: not attached to this delivery, and no Index of Exhibits is included",
     # A statement, never a question (no client loops, 2026-11-23): a change sent in
     # reply to the delivery is made to that draft (``workspace_broker/drafting_route``).
     "prior_draft_routed": (
@@ -130,8 +129,9 @@ ENDINGS: dict[str, Ending] = {
     "exhibit_unresolved": Ending("smd", ("delivered",), False, "exhibit_unresolved"),
     # A response naming an exhibit that is not delivered is never filed (exhibit_index.missing).
     "exhibit_missing": _f(),
-    # The responses filed, the exhibits held (exhibit_stage.py): SMD finishes them, the reply names only what was filed.
-    "exhibit_hold": Ending("smd", ("delivered",), False, "exhibit_hold"),
+    # The responses filed, the exhibits held (exhibit_stage.py): SMD finishes them, the reply names only what
+    # was filed, and the firm is told nothing new without the Captain's wording (review r32, 2026-12-02).
+    "exhibit_hold": Ending("smd", ("delivered",), False, "none"),
     # The index recompute could not pair the index file with its responses.
     "index_unpaired": _f(),
     # The other side's letter names no request code can verify (meetconfer/).
@@ -150,6 +150,12 @@ def ending(code: str) -> Ending:
     return ENDINGS[code]
 
 
+#: Delivered endings that put no line in the attorney notes. WHY (review r32,
+#: 2026-12-02): a held exhibit set is SMD's to finish, and the firm hears no new
+#: sentence without the Captain's wording; every other delivered ending needs one.
+SILENT_DELIVERED = frozenset({"exhibit_hold"})
+
+
 def problems() -> list[str]:
     """Why the table does not cover ``outcome.REASON_CODES`` exactly, or a row is malformed."""
     out = [f"{c}: no ending" for c in REASON_CODES if c not in ENDINGS]
@@ -159,6 +165,6 @@ def problems() -> list[str]:
             out.append(f"{c}: owner or ends outside {OWNERS} / {ENDS}")
         if e.message not in FIRM_MESSAGES:
             out.append(f"{c}: message key {e.message!r} not in FIRM_MESSAGES")
-        if "delivered" in e.ends and not FIRM_MESSAGES.get(e.message):
+        if "delivered" in e.ends and not FIRM_MESSAGES.get(e.message) and c not in SILENT_DELIVERED:
             out.append(f"{c}: a delivered ending needs a notes line")
     return out

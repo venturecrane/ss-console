@@ -179,7 +179,12 @@ def _looked(path: Path, pages: list[dict[str, Any]], prints: list[str]) -> None:
     second open document. In one document the picture the check decoded is
     still held when the ink test draws the page (measured: 2.2 s for 20
     scans, against 3.3 s apart). The answers are the same calls in the same
-    order, so every verdict is unchanged."""
+    order, so every verdict is unchanged.
+    A typed page whose words are empty or only a header or footer is blank
+    only when the ink test, its words masked, finds nothing else drawn on it;
+    else it is read from its picture. WHY (review r32, 2026-12-02): a pain
+    diagram or a signature drawn as lines, with no text and no picture, was
+    called blank and left out unread."""
     import pymupdf
 
     from ..matter.pdf import PageImages
@@ -191,20 +196,25 @@ def _looked(path: Path, pages: list[dict[str, Any]], prints: list[str]) -> None:
             n, t = p["page"], p["text"].strip()
             pictured = vision_candidate(p["text"]) and vision_page(doc, images, n, p["text"])
             p["usable"] = bool(t) and not pictured and not (litigation_garbled(t) or garbled(t) or junk_page(t))
-            p["blank"] = (not t or P.header_only(t)) and not pictured and not p["has_image"]
             p["print"] = fp
-            if not p["usable"] and not p["blank"]:
+            if (not t or P.header_only(t)) and not pictured and not p["has_image"]:
+                p["blank"] = _ink_of(doc, n, words_masked=True) < BLANK_INK
+                if not p["blank"]:
+                    p["usable"] = False  # something is drawn beside the header: its picture is read
+                continue
+            p["blank"] = False
+            if not p["usable"]:
                 p["blank"] = p["by_ink"] = _ink_of(doc, n) < BLANK_INK
 
 
 #: A page picture is blank to code when fewer than this share of its pixels,
 #: inside :data:`INK_MARGIN` of each edge (a scanner's dark border), are darker
-#: than :data:`INK_DARK`. WHY (rehearsal 2, 2026-12-02): a duplex scan's blank
-#: backs were each paid a read, a kind answer and a look to learn they were
-#: blank. At 150 dpi a pencil or ballpoint stroke stays darker than 200; at
-#: 50 dpi it averaged to about 170 against a 128 line and a handwritten page
-#: counted as empty (review round 8). A guard of ours, NOT measured on the
-#: firm's pages: about 100 pixels, a pen stroke two-thirds of an inch long.
+#: than the page's own paper by :data:`INK_CONTRAST`. WHY (rehearsal 2,
+#: 2026-12-02): a duplex scan's blank backs were each paid a read, a kind
+#: answer and a look to learn they were blank. At 150 dpi a pencil or
+#: ballpoint stroke stays well under its paper; at 50 dpi it averaged to about
+#: 170 against a 128 line and a handwritten page counted as empty (review round
+#: 8). A guard of ours: about 100 pixels, a pen stroke two-thirds of an inch long.
 #: A page called blank this way is left out NAMED (``by_ink``); it counts
 #: toward the hold (:func:`certain`) only while :data:`INK_BLANK_TRUSTED` is False.
 BLANK_INK = 0.00005
@@ -214,7 +224,12 @@ BLANK_INK = 0.00005
 #: content, so leaving it out drops nothing. Keeping blanks inside a document
 #: instead matched the hand on 4 of 21: position does not separate them.
 INK_BLANK_TRUSTED = True
-INK_DPI, INK_MARGIN, INK_DARK = 150, 0.05, 200
+INK_DPI, INK_MARGIN = 150, 0.05
+#: A pixel is ink when it is this much darker than the page's paper (the
+#: median pixel inside the margins), or this much lighter. WHY (review r32, 2026-12-02): a fixed line
+#: of 200 read a faint photocopy (strokes at gray 205 on white) as 0 ink, so a
+#: handwritten note was called blank and left out unread.
+INK_CONTRAST = 25
 
 
 def _ink(path: Path, pages: list[int]) -> list[float]:
@@ -225,14 +240,16 @@ def _ink(path: Path, pages: list[int]) -> list[float]:
         return [_ink_of(doc, n) for n in pages]
 
 
-def _ink_of(doc: Any, n: int) -> float:
+def _ink_of(doc: Any, n: int, words_masked: bool = False) -> float:
     """Page ``n`` of an open document: its dark-pixel share inside its margins
-    (1.0 when it will not render)."""
+    (1.0 when it will not render). ``words_masked``: the page's own text layer
+    is painted out first, so what is counted is what is drawn beside it."""
     import numpy as np
     import pymupdf
 
     try:
-        pix = doc[n - 1].get_pixmap(dpi=INK_DPI, colorspace=pymupdf.csGRAY, alpha=False)
+        page = doc[n - 1]
+        pix = page.get_pixmap(dpi=INK_DPI, colorspace=pymupdf.csGRAY, alpha=False)
     except Exception:  # noqa: BLE001 - a page that will not render is read, never called blank
         return 1.0
     # The picture's own bytes, counted in place. WHY (6,102-page matter,
@@ -240,10 +257,25 @@ def _ink_of(doc: Any, n: int) -> float:
     # and it was taken once per pixel row, about 1,650 copies of a 150 dpi
     # page, about a second a scanned page.
     w, h = pix.width, pix.height
+    full = np.frombuffer(pix.samples_mv, dtype=np.uint8).reshape(h, pix.stride)[:, :w]
+    if words_masked:
+        full = full.copy()
+        k = INK_DPI / 72.0
+        from ..matter.pdf import word_boxes
+
+        for x_0, y_0, x_1, y_1 in word_boxes(page):
+            full[max(0, int(y_0 * k) - 2) : int(y_1 * k) + 3, max(0, int(x_0 * k) - 2) : int(x_1 * k) + 3] = 255
     x0, y0 = int(w * INK_MARGIN), int(h * INK_MARGIN)
-    grid = np.frombuffer(pix.samples_mv, dtype=np.uint8).reshape(h, pix.stride)[y0 : h - y0, x0 : w - x0]
-    area, dark = int(grid.size), int(np.count_nonzero(grid < INK_DARK))
-    return dark / area if area else 1.0
+    grid = full[y0 : h - y0, x0 : w - x0]
+    area = int(grid.size)
+    if not area:
+        return 1.0
+    hist = np.bincount(grid.ravel(), minlength=256).cumsum()
+    paper = int(np.searchsorted(hist, area / 2))
+    # Darker than the paper, or lighter (a dark photograph's highlights).
+    low = int(hist[paper - INK_CONTRAST - 1]) if paper - INK_CONTRAST > 0 else 0
+    high = area - int(hist[paper + INK_CONTRAST]) if paper + INK_CONTRAST < 255 else 0
+    return (low + high) / area
 
 
 def _placed(data: Path) -> list[tuple[str, dict[str, Any]]]:
@@ -411,8 +443,8 @@ def read_pages(
 
 def _transcript(rows: list[dict[str, Any]], pages: list[dict[str, Any]]) -> None:
     """A document whose question-and-answer pages are MOST of its pages (two
-    at least) is a recorded statement, every page of it (its title
-    page has none), with no paid read. In any other document those pages are
+    at least) is a recorded statement, every page of it with a text layer (its
+    title page has no Q/A), with no paid read; its scans keep their read. In any other document those pages are
     kept and named (``question_answer``). WHY (re-read 2026-12-02): two pages
     of a nurse's "Q: / A:" intake inside a 400-page chart took the whole
     chart out unread and unnamed."""
@@ -421,8 +453,11 @@ def _transcript(rows: list[dict[str, Any]], pages: list[dict[str, Any]]) -> None
     # calling it one would clear the scans' reads (re-read 2026-12-02).
     qa = [p["usable"] and P.transcript(p["text"]) for p in pages]
     if sum(qa) >= 2 and 2 * sum(qa) > len(pages):
-        for r in rows:
-            r["kind"], r["needs_read"] = "recorded_statement", False
+        # Only its pages with text: a scan in it keeps its read. WHY (review r32,
+        # 2026-12-02): two typed Q/A pages of three took the third, a scan, out unread.
+        for r, p in zip(rows, pages):
+            if p["usable"]:
+                r["kind"], r["needs_read"] = "recorded_statement", False
         return
     for r, is_qa in zip(rows, qa):
         if is_qa and r["kind"] == "record":

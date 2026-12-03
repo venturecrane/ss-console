@@ -24,7 +24,8 @@ page map are set aside, so every reader of ``exhibit_plan.load`` sees a job
 with no exhibit table: the responses are drafted and filed as for a firm with
 none, and the index is not written. The delivered verdict carries
 ``exhibit_hold: <why>`` (``outcome``), SMD is paged by work health, and the
-attorney notes say no exhibits are attached (``endings.FIRM_MESSAGES``).
+firm is told nothing new: no line in the attorney notes or the reply (review
+r32, 2026-12-02: the firm hears no new sentence without the Captain's wording).
 """
 
 from __future__ import annotations
@@ -159,7 +160,7 @@ def resume_cap(run: Any) -> None:
 
 
 # ---- the price, at scope ------------------------------------------------------------------
-def ceiling(run: Any, data: Path, start: float) -> Callable[[], None]:
+def ceiling(run: Any, data: Path, start: float) -> Callable[[float], None]:
     """Raises ``ReadFailed`` (``over_price``) once the job has spent more since
     ``start`` (:func:`started`) than the exhibits' own price, read from the
     price file at each call (:func:`reprice` may raise it before the looks):
@@ -167,11 +168,12 @@ def ceiling(run: Any, data: Path, start: float) -> Callable[[], None]:
     (release review 2026-12-02): the readers checked only the job's cap, so
     readings that ran past their price spent the responses' budget."""
 
-    def check() -> None:
+    def check(reserved: float = 0.0) -> None:
         spent = float(run.budget.refresh()) - start
         priced_usd = float((X._read(Path(data) / PRICE) or {}).get("usd") or 0.0)
-        if spent > priced_usd:
-            raise R.ReadFailed("over_price", f"the readings spent {spent:.2f} USD of the exhibits' {priced_usd:.2f}")
+        if spent + reserved > priced_usd + 1e-9:
+            raise R.ReadFailed("over_price", f"the readings spent {spent:.2f} USD, with {reserved:.2f} USD in flight, "
+                                             f"of the exhibits' {priced_usd:.2f}")  # fmt: skip
 
     return check
 
@@ -190,12 +192,21 @@ def started(run: Any, data: Path, priced: dict[str, Any]) -> float:
     return start
 
 
-def _readers(run: Any, check: Callable[[], None] | None = None) -> R.Readers:
+def _call_usd(run: Any) -> tuple[float, float]:
+    """One read's and one look's price, as :func:`price` priced them."""
+    from ..stages import whose_page
+
+    read = R.read_usd(run.pricing, float(run.limits.usd_per_scanned_page), run.firm.model("transcription"))
+    return read, R.look_usd(run.pricing, whose_page.DEFAULT_MODEL)
+
+
+def _readers(run: Any, check: Callable[[float], None] | None = None) -> R.Readers:
     from ..stages import whose_page
 
     return R.Readers(
         run.data, run.doorway, X.sources(run.data),
         read_model=run.firm.model("transcription"), look_model=whose_page.DEFAULT_MODEL, matter_id=run.job.matter_id, record_to=run.job.job_dir / "page_store.json", log=run.log, ceiling=check,
+        call_usd=_call_usd(run) if check is not None else (0.0, 0.0),
     )  # fmt: skip
 
 
@@ -241,7 +252,13 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
     have = _readers(run).stored(need) if need else {}
     if have:
         rows = X.read_pages(data, run.firm.data, facts, have, log=run.log)
-    priced = R.price(run.pricing, float(run.limits.usd_per_scanned_page), whose_page.DEFAULT_MODEL, **counts(rows))
+    priced = R.price(
+        run.pricing,
+        float(run.limits.usd_per_scanned_page),
+        whose_page.DEFAULT_MODEL,
+        read_model=run.firm.model("transcription"),
+        **counts(rows),
+    )
     run.log(f"  exhibits priced: {len(rows)} page(s), {priced['pages']['reads']} picture read(s) and "
             f"{priced['pages']['looks']} look(s), {priced['usd']:.2f} USD")  # fmt: skip
     X._atomic(data / PRICE, priced)
@@ -509,14 +526,11 @@ def manifest_rows(data: Path, listed: set[str]) -> list[tuple[str, Path]]:
 
 
 def notes(data: Path, variant: str | None) -> list[str]:
-    """The attorney notes' exhibit lines for a production unit: the hold's line,
-    or each built exhibit's kept pages and what was left out of it, by document."""
-    from .endings import FIRM_MESSAGES
-
-    if variant != xp.PRODUCTION:
+    """The attorney notes' exhibit lines for a production unit: each built
+    exhibit's kept pages and what was left out of it, by document. A hold has
+    no line: it is SMD's, told to the firm in no new words (review r32)."""
+    if variant != xp.PRODUCTION or held(data):
         return []
-    if held(data):
-        return [FIRM_MESSAGES["exhibit_hold"].format(item="The exhibits")]
     rec = built_record(data)
     if not rec or not rec.get("summary"):
         return []

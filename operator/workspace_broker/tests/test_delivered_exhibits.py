@@ -52,7 +52,8 @@ def test_the_reply_names_each_exhibit_filed_what_was_left_out_and_what_was_not_m
     assert ("A 300-page record set, the third document listed for Exhibit A, belongs to a different person and "
             "was left out.") in text  # fmt: skip
     assert "Of the first document listed for Exhibit A, 2 pages showing a different person were left out." in text
-    assert "No Exhibit E was made." in text
+    # An exhibit not made is SMD's: no new sentence to the firm without the Captain's wording (review r32).
+    assert "No Exhibit" not in text and "was made" not in text
     # A class with no words is left out of the reply, never guessed at.
     assert "made_up_class" not in text and "made up" not in text
     assert "—" not in text

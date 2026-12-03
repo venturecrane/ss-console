@@ -18,7 +18,6 @@ import pytest
 import exhibits_build_kit as K
 from jobs.drafting import exhibit_reads as R, exhibit_stage as S, exhibits as X
 from jobs.stages import vision, whose_page
-from workspace_broker import delivered_exhibits, delivered_matter
 
 
 @pytest.fixture(autouse=True)
@@ -105,10 +104,20 @@ def _stage(tmp_path: Path, doorway: Doorway, files: list[K.File] | None = None, 
     return m, run, S.stage(run, K.PLAN)
 
 
+def _broker() -> Any:
+    """The reply's renderer, imported where it is used: ``workspace_broker`` sits
+    beside this package (operator/), on the path when pytest runs from there,
+    and a test file importing this one's helpers runs from runners/jobs too."""
+    from workspace_broker import delivered_exhibits, delivered_matter
+
+    return delivered_exhibits, delivered_matter
+
+
 def _reply(m: K.Matter, filed: list[str]) -> str:
     rec = S.built_record(m.data)
     X._atomic(m.data / X.BUILT, {**rec, "filed": filed})
-    return delivered_exhibits.render({"exhibits": S.reply(m.data)}, delivered_matter._s)
+    de, dm = _broker()
+    return de.render({"exhibits": S.reply(m.data)}, dm._s)
 
 
 # ---- Examples 2 to 6: what is kept, what the reply says ---------------------------------------
@@ -172,10 +181,10 @@ def test_example_5_a_statement_the_look_cannot_tie_to_anyone_is_kept_and_named_f
     assert "Kept in the exhibits for your review, and named in the attorney notes:" in _reply(m, ["A", "B", "D"])
 
 
-def test_example_6_an_exhibit_left_with_nothing_is_not_made_and_the_reply_says_so(main):
+def test_example_6_an_exhibit_left_with_nothing_is_not_made_and_the_reply_adds_no_sentence(main):
     m, _run_, rec, _ = main
     assert "E" not in {b["letter"] for b in rec["built"]} and rec["delivery"]["none"] == ["E"]
-    assert "No Exhibit E was made." in _reply(m, ["A", "B", "D"])
+    assert "Exhibit E" not in _reply(m, ["A", "B", "D"])  # no new sentence to the firm (review r32)
 
 
 def test_the_reply_names_only_exhibits_filed(main):
@@ -188,7 +197,14 @@ def test_the_reply_names_only_exhibits_filed(main):
 def test_a_held_job_has_no_exhibit_block_and_the_reply_says_nothing_of_exhibits(tmp_path):
     m, run, rec = _stage(tmp_path, Doorway(fail={"look"}))
     assert rec is None and S.reply(m.data) is None
-    assert delivered_exhibits.render({}, delivered_matter._s) == ""
+    de, dm = _broker()
+    assert de.render({}, dm._s) == ""
+    # Review r32 (2026-12-02): nor do the attorney notes; a hold is SMD's, in no new words to the firm.
+    # FALSIFIER: the notes carried "The exhibits: not attached to this delivery, ...".
+    assert S.notes(m.data, K.xp.PRODUCTION) == []
+    from jobs.drafting import endings
+
+    assert endings.ending("exhibit_hold").message == "none" and "exhibit_hold" not in endings.FIRM_MESSAGES
 
 
 # ---- the paid readings -----------------------------------------------------------------------
@@ -702,7 +718,7 @@ def test_the_notes_print_each_left_out_kind_in_the_replys_words(main):
     """Wording: the notes printed raw labels ("firm paper", "other"); they now
     use the reply's words, and the two maps cannot drift apart."""
     m, *_ = main
-    assert {k: v for k, v in S.LEFT_WORDS.items() if k != "other"} == delivered_exhibits.LEFT_WORDS
+    assert {k: v for k, v in S.LEFT_WORDS.items() if k != "other"} == _broker()[0].LEFT_WORDS
     text = "\n".join(S.notes(m.data, K.xp.PRODUCTION))
     assert "fax and vendor cover sheets" in text and "1 cover" not in text
 

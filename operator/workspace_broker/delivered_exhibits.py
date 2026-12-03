@@ -87,5 +87,4 @@ def render(delivery: dict[str, Any], say: Say) -> str:
         say("drafting", "exhibits_left", items=and_list(gone) or None),
         say("drafting", "exhibits_review", pages=_n(block.get("review"), "page", "pages")),
         *others,
-        *(say("drafting", "exhibit_none", letter=_letter(x)) for x in block.get("none") or []),
     )

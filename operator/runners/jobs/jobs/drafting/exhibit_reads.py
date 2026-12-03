@@ -35,8 +35,10 @@ call; a second ask (an answer off the list) is made only inside that price
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, Generator
@@ -97,10 +99,37 @@ def look_usd(pricing: Any, look_model: str) -> float:
             + whose_page.LOOK_OUT_TOKENS * r.output_per_million_cents) / 1e8  # fmt: skip
 
 
-def price(pricing: Any, usd_per_page: float, look_model: str, *, reads: int, looks: int) -> dict[str, Any]:
-    """Dollars for ``reads`` picture reads (the firm's own scanned-page rate)
-    and ``looks`` whose-page looks, each asked once."""
-    parts = {"reads": round(reads * usd_per_page, 4), "looks": round(looks * look_usd(pricing, look_model), 4)}
+#: One picture read's tokens: the page's picture (1,800, the chronology's own
+#: per-picture figure, ``medchron/update/review_pages.PAGE_TOKENS``) with the
+#: read's instructions in, one dense page's transcription out. NOT measured on
+#: the exhibit reads: it keeps a read model dearer than the firm's scanned-page
+#: rate from being priced at that rate.
+READ_IN_TOKENS, READ_OUT_TOKENS = 2_100, 800
+
+
+def read_usd(pricing: Any, usd_per_page: float, read_model: str | None) -> float:
+    """One picture read: the firm's scanned-page rate or the read model's rate
+    card price, whichever is larger. The firm's rate alone when the card has no
+    row for the model (as before). WHY (review r32, 2026-12-02): a read priced at
+    the firm's rate under a dearer model spent past the exhibits' price."""
+    from ..budget import BudgetError
+
+    if not read_model:
+        return usd_per_page
+    try:
+        r = pricing.rate_for(read_model)
+    except BudgetError:
+        return usd_per_page
+    card = (READ_IN_TOKENS * r.input_per_million_cents + READ_OUT_TOKENS * r.output_per_million_cents) / 1e8
+    return max(usd_per_page, card)
+
+
+def price(pricing: Any, usd_per_page: float, look_model: str, *, reads: int, looks: int,
+          read_model: str | None = None) -> dict[str, Any]:  # fmt: skip
+    """Dollars for ``reads`` picture reads (:func:`read_usd`) and ``looks``
+    whose-page looks, each asked once."""
+    per = read_usd(pricing, usd_per_page, read_model)
+    parts = {"reads": round(reads * per, 4), "looks": round(looks * look_usd(pricing, look_model), 4)}
     return {"pages": {"reads": reads, "looks": looks}, "parts": parts, "usd": round(sum(parts.values()), 2)}
 
 
@@ -120,15 +149,36 @@ class Readers:
         matter_id: str = "",
         record_to: Path | None = None,
         log: Callable[[str], None] = print,
-        ceiling: Callable[[], None] | None = None,
+        ceiling: Callable[[float], None] | None = None,
+        call_usd: tuple[float, float] = (0.0, 0.0),
     ) -> None:
         self.data, self.doorway, self.sources, self.log = Path(data), doorway, sources, log
         self.read_model, self.look_model = read_model, look_model
         self.matter_id, self.record_to = matter_id, record_to
-        #: Called before every paid call; raises ``ReadFailed`` (``over_price``) once
-        #: the readings have spent the exhibits' own price (``exhibit_stage.ceiling``).
-        self.ceiling = ceiling or (lambda: None)
+        #: Called before every paid call with the dollars reserved for the calls in
+        #: flight, this one included; raises ``ReadFailed`` (``over_price``) once the
+        #: spend plus those would pass the exhibits' own price (``exhibit_stage.ceiling``).
+        self.ceiling = ceiling or (lambda _reserved: None)
+        #: One read's and one look's price, as priced (:func:`read_usd`, :func:`look_usd`).
+        self.call_usd = call_usd
+        self._lock = threading.Lock()
+        self._inflight = 0.0
         self._sha: str | None = None
+
+    @contextlib.contextmanager
+    def _reserved(self, usd: float) -> Generator[None, None, None]:
+        """The ceiling checked with every call in flight counted, then this call's
+        price held until it returns. WHY (review r32, 2026-12-02): four calls at
+        once each passed the check before any of their costs landed, so the
+        readings could spend up to four calls past their price."""
+        with self._lock:
+            self.ceiling(self._inflight + usd)
+            self._inflight += usd
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._inflight -= usd
 
     def _pictures(self, pages: list[Key]) -> Generator[tuple[Key, str], None, None]:
         """Each page's picture, rendered as it is asked for, never all at once.
@@ -225,11 +275,11 @@ class Readers:
         def one(job: tuple[Key, str]) -> tuple[Key, str, str | None]:
             (fid, n), b64 = job
             item = page_item(self._row(fid), n, b64)
-            self.ceiling()
             try:
-                res = self.doorway.call(STAGE, model=self.read_model, system=SYSTEM, messages=item.messages,
-                                        max_tokens=MAX_TOKENS, effort="", custom_id=f"exhibit-read-{fid}-p{n}")  # fmt: skip
-            except LimitHold:
+                with self._reserved(self.call_usd[0]):
+                    res = self.doorway.call(STAGE, model=self.read_model, system=SYSTEM, messages=item.messages,
+                                            max_tokens=MAX_TOKENS, effort="", custom_id=f"exhibit-read-{fid}-p{n}")  # fmt: skip
+            except (LimitHold, ReadFailed):
                 raise
             except Exception as exc:  # noqa: BLE001 - a read that did not come back is a hold, never a guess
                 self.log(f"  exhibit read {fid} p{n}: {str(exc)[:200]}")
@@ -273,13 +323,13 @@ class Readers:
         def one(job: tuple[Key, str]) -> tuple[Key, str | None]:
             (fid, n), b64 = job
             for attempt in range(1, TRIES + 1):
-                self.ceiling()
                 try:
-                    r = self.doorway.call(STAGE, model=self.look_model, system=whose_page.system(),
-                                          messages=[{"role": "user", "content": [
-                                              {"type": "text", "text": f"{said} Page {n}."}, _image(b64)]}],
-                                          max_tokens=whose_page.MAX_TOKENS, custom_id=f"exhibit-look-{fid}-p{n}-{attempt}")  # fmt: skip
-                except LimitHold:
+                    with self._reserved(self.call_usd[1]):
+                        r = self.doorway.call(STAGE, model=self.look_model, system=whose_page.system(),
+                                              messages=[{"role": "user", "content": [
+                                                  {"type": "text", "text": f"{said} Page {n}."}, _image(b64)]}],
+                                              max_tokens=whose_page.MAX_TOKENS, custom_id=f"exhibit-look-{fid}-p{n}-{attempt}")  # fmt: skip
+                except (LimitHold, ReadFailed):
                     raise
                 except Exception as exc:  # noqa: BLE001 - a look that did not come back is a hold
                     self.log(f"  exhibit look {fid} p{n}: {str(exc)[:200]}")

@@ -331,6 +331,29 @@ def test_a_cite_to_an_undelivered_exhibit_that_reaches_the_gate_files_nothing(tm
     assert seat.sent == []
 
 
+@pytest.mark.parametrize("cite", ["EXHIBIT C", "exhibit c", "Exhibits a and C"])
+def test_a_cite_in_any_case_to_an_undelivered_exhibit_files_nothing(tmp_path, pricing, monkeypatch, cite):
+    """Review r32 (2026-12-02): the reader of exhibit letters took capitals
+    only, so "EXHIBIT C" in a heading-cased response passed the audit and the
+    gate unseen. FALSIFIER: the set was filed with Exhibit C cited."""
+    from jobs.drafting import exhibit_index
+
+    monkeypatch.setattr(exhibit_index, "watch", lambda drafter, data: None)
+    r, seat, client = _run(tmp_path, pricing)
+    client.by_label[PROD] = _production(True).replace("will produce Exhibit B.", f"will produce {cite}.")
+    v = r.run()
+    assert str(v.reason).startswith("exhibit_missing: ") and "No(s). 2 " in str(v.reason), v.reason
+    assert seat.sent == []
+
+
+def test_the_letter_reader_reads_any_case_and_never_the_article():
+    from jobs.drafting.exhibit_index import letters_in
+
+    assert letters_in("will produce EXHIBITS A THROUGH C AND E") == ["A", "B", "C", "E"]
+    assert letters_in("will produce exhibit b and exhibits d-f") == ["B", "D", "E", "F"]
+    assert letters_in("the records exhibit a pattern of care; I exhibit i think") == []
+
+
 def _blank_bills(tmp_path: Path, pricing: Path) -> tuple[Any, Any, Any]:
     """Exhibit B's only document is five blank scanned backs (rehearsal 6's m4
     shape: "Exhibit D would lose 5 of the 5 pages"); request 2 produces B."""

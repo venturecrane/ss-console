@@ -9,6 +9,7 @@ name and number is invented.
 
 from __future__ import annotations
 
+import json
 
 import pytest
 
@@ -52,19 +53,88 @@ def test_the_reply_s_own_words_name_a_document_by_place(delivered):
 
 
 def test_put_one_in_restores_a_whole_document_code_left_out(delivered):
-    """Another person's chart (file 2), left out whole: the attorney puts it in."""
-    assert "2" not in _docs(delivered)["A"]
-    md, _rows = _change(delivered, "add", "Inpatient chart")
-    a = next(b for b in S.built_record(delivered.data)["built"] if b["letter"] == "A")
-    assert [d["id"] for d in a["documents"]] == ["1", "2", "3", "5"]
-    assert next(d for d in a["documents"] if d["id"] == "2")["pages"] == [1, 2, 3, 4, 5]
-    assert "Inpatient chart.pdf" in md
+    """A request packet (file 8: a cover and an authorization), left out whole
+    by code's narrow rules: the attorney puts it in, every page."""
+    assert "E" not in _docs(delivered)
+    _change(delivered, "add", "Wage request packet")
+    e = next(b for b in S.built_record(delivered.data)["built"] if b["letter"] == "E")
+    assert [(d["id"], d["pages"]) for d in e["documents"]] == [("8", [1, 2])]
+
+
+def test_put_in_never_puts_in_another_persons_pages(delivered):
+    """Review r32 (2026-12-02): "add" restored every page of a document, so the
+    words naming another person's chart put a stranger's pages in the exhibit.
+    Now it is a stop for SMD, nothing changed. FALSIFIER: the chart's five
+    pages were built into Exhibit A."""
+    before = {n: (delivered.data / n).read_bytes() for n in (X.PAGE_MAP, X.BUILT)}
+    with pytest.raises(C.Stopped) as e:
+        _change(delivered, "add", "Inpatient chart")
+    assert e.value.code == "exhibit_hold"
+    assert {n: (delivered.data / n).read_bytes() for n in before} == before and "2" not in _docs(delivered)["A"]
 
 
 def test_a_second_change_keeps_the_first(delivered):
     _change(delivered, "remove", "Desert Imaging report.pdf")
-    _change(delivered, "add", "Exhibit A, document 2")
-    assert _docs(delivered)["A"] == ["1", "2", "5"]
+    _change(delivered, "add", "Exhibit E, document 1")
+    assert _docs(delivered)["A"] == ["1", "5"] and _docs(delivered)["E"] == ["8"]
+
+
+def test_a_change_holds_a_joint_matter_as_a_first_build_does(delivered):
+    """Review r32 (2026-12-02): a change rebuilt past the first build's holds.
+    FALSIFIER: the rebuild ran on a matter with two clients."""
+    facts = {**K.FACTS, "client_names": [K.CLIENT, "Second Example"]}
+    (delivered.data / "facts.json").write_text(json.dumps(facts))  # where the job keeps them (DraftingRun.data)
+    before = (delivered.data / X.BUILT).read_bytes()
+    with pytest.raises(C.Stopped) as e:
+        _change(delivered, "remove", "Desert Imaging report")
+    assert e.value.code == "exhibit_hold" and "more than one client" in str(e.value)
+    assert (delivered.data / X.BUILT).read_bytes() == before
+
+
+def test_add_all_holds_an_exhibit_that_lost_most_of_its_client_pages(tmp_path):
+    """The first build held: three of five pages of a client chart were another
+    person's. "Add the exhibits" puts the plan back and stops at the same hold.
+    FALSIFIER: the rebuild filed the two pages left as Exhibit A."""
+    from test_drafting_exhibits_stage import _chart
+
+    pages = [K.record(1), K.record(2), K.unidentified_statement(), K.unidentified_statement(),
+             K.unidentified_statement()]  # fmt: skip
+    m, _run, rec = _chart(tmp_path, pages, Doorway(looks={("1", n): "other" for n in (3, 4, 5)}))
+    assert rec is None and "would lose 3 of the 5" in str(S.held(m.data))
+    with pytest.raises(C.Stopped) as e:
+        C.change(m.data, K.firm(), C.Ask("add_all"), K.PLAN, RESPONSE)
+    assert e.value.code == "exhibit_hold" and "would lose 3 of the 5" in str(e.value)
+    assert S.held(m.data)  # put back as it was
+
+
+def test_a_firm_that_files_its_index_alone_gets_it_alone_after_a_change(delivered, tmp_path):
+    """Review r32 (2026-12-02): a change wrote the index into the response
+    whatever the firm's placement. FALSIFIER: the response came back with an
+    INDEX OF EXHIBITS in it and no stand-alone index to re-file."""
+    firm = K.firm_data(response_scope={"exhibits": {**K.TABLE, "build": True, xp.ALONE: True}})
+    assert xp.index_alone(firm)
+    unit = tmp_path / "unit"
+    unit.mkdir()
+    md, rows = C.change(delivered.data, firm, C.Ask("remove", "Desert Imaging report"), K.PLAN, RESPONSE, unit)
+    assert "INDEX OF EXHIBITS" not in md.upper()
+    assert rows[-1] == ("exhibit_index", unit / C.xi.ALONE_MD) and (unit / C.xi.ALONE_MD).is_file()
+    assert "Desert Imaging report" not in (unit / C.xi.ALONE_MD).read_text()
+
+
+def test_a_change_that_fails_midway_puts_everything_back(delivered, monkeypatch):
+    """Review r32 (2026-12-02): only a stop put the state back, so an error in
+    the build left a half-changed page map and overrides the next change read.
+    FALSIFIER: after the error the page map and overrides were the changed ones."""
+    before = {n: (delivered.data / n).read_bytes() for n in (X.PAGE_MAP, X.BUILT)}
+
+    def broken(*_a, **_k):
+        raise OSError("invented disk error")
+
+    monkeypatch.setattr(X, "build", broken)
+    with pytest.raises(OSError):
+        _change(delivered, "remove", "Desert Imaging report")
+    assert {n: (delivered.data / n).read_bytes() for n in before} == before
+    assert not (delivered.data / C.OVERRIDES).exists()
 
 
 @pytest.mark.parametrize(

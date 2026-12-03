@@ -144,7 +144,6 @@ SENTENCES: dict[str, dict[str, str]] = {
         "exhibit_other_pages": (
             "Of the {position} document listed for Exhibit {letter}, {pages} showing a different person were left out."
         ),
-        "exhibit_none": "No Exhibit {letter} was made.",
         "discrepancies": "Where the court paper and the practice-management record differ:",
         "discrepancy": '{field}: the court paper says "{document}"; the practice-management record says "{record}".',
         "corrections": "Record fields corrected from the court's own paper:",

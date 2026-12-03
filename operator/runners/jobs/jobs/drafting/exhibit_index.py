@@ -48,11 +48,18 @@ _REQUEST = re.compile(r"^\W*(?:REQUEST\s+FOR\s+PRODUCTION(?:\s+OF\s+DOCUMENTS)?|
 _CLOSING = re.compile(r"^(DATED|DATE:|RESPECTFULLY|VERIFICATION|PROOF OF SERVICE|DECLARATION OF SERVICE)\b", re.I)
 _INDEX = re.compile(r"^(?:[A-Z'’ ]+\s)?INDEX\s+OF\s+EXHIBITS\s*:?\s*$", re.I)
 _NOTES = re.compile(r"^=*\s*(?:NOTES\s+FOR\s+THE\s+ATTORNEY|ATTORNEY(?:'S|’S)?\s+NOTES)\b", re.I)
-#: "Exhibit B", "Exhibits A and C", "Exhibits A, B, and D", "Exhibits A through C", "Exhibit A-C".
+#: "Exhibit B", "Exhibits A and C", "Exhibits A, B, and D", "Exhibits A through C", "Exhibit A-C", in
+#: any case ("EXHIBIT B", "exhibit b"): the letter is read upper-cased. WHY (review r32, 2026-12-02):
+#: "EXHIBIT C" in a heading-cased response was not read, so neither the audit nor the gate
+#: saw a cite to an exhibit that was not built.
 _LETTERS = re.compile(
-    r"\bExhibits?\s+([A-Z](?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s+through\s+|\s*-\s*)[A-Z])*)(?![A-Za-z])"
+    r"\bExhibits?\s+([A-Z](?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s+through\s+|\s*-\s*)[A-Z])*)(?![A-Za-z])",
+    re.I,
 )
-_RANGE = re.compile(r"([A-Z])(?:\s+through\s+|\s*-\s*)([A-Z])")
+_RANGE = re.compile(r"([A-Z])(?:\s+through\s+|\s*-\s*)([A-Z])", re.I)
+#: A lone lower-case "a" or "i" before a lower-case word is the article or the pronoun
+#: ("the records exhibit a pattern"), never a letter.
+_WORD_AFTER = re.compile(r"\s+[a-z]")
 _PARA = re.compile(r"\S.*?(?=\n[ \t]*\n|\Z)", re.S)
 
 
@@ -63,11 +70,18 @@ def plain(text: str) -> str:
 def letters_in(text: str) -> list[str]:
     """The exhibit letters a response's words name, in order, once each."""
     out: list[str] = []
-    for m in _LETTERS.finditer(text or ""):
+    text = text or ""
+    for m in _LETTERS.finditer(text):
         span = m.group(1)
+        if span in ("a", "i") and _WORD_AFTER.match(text, m.end()):
+            continue
         for a, b in _RANGE.findall(span):
+            a, b = a.upper(), b.upper()
             out += list(string.ascii_uppercase[ord(a) - 65 : ord(b) - 64])
-        out += re.findall(r"[A-Z]", _RANGE.sub("", span))
+        out += [
+            x.upper()
+            for x in re.findall(r"[A-Za-z]", re.sub(r"\b(?:and|through)\b", " ", _RANGE.sub("", span), flags=re.I))
+        ]
     return list(dict.fromkeys(out))
 
 
