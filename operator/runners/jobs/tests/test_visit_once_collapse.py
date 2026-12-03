@@ -1,13 +1,14 @@
 """The last step of a visit drops a sentence that repeats another word for word
 (invented values). The review cases of 12-03 must all keep both sentences."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from jobs.stages import visit_once_check as C, visit_once_collapse as VC
 from jobs.stages.visit_once_compose import Sent
 
 P1, P2, P3 = (1, 4), (1, 9), (2, 9)
-TEXTS = {P1: "page one text", P2: "page two text", P3: "page one text"}  # P3 is a copy of P1
 
 
 def _s(text, *pages, h="Exam"):
@@ -15,7 +16,7 @@ def _s(text, *pages, h="Exam"):
 
 
 def test_a_repeat_is_dropped_and_its_page_kept():
-    got = VC.collapse([_s("Cervical tenderness noted.", P1), _s("cervical tenderness noted", P2)], TEXTS)
+    got = VC.collapse([_s("Cervical tenderness noted.", P1), _s("cervical tenderness noted", P2)])
     assert [s.text for s in got] == ["Cervical tenderness noted."] and got[0].pages == {P1, P2}
 
 
@@ -49,23 +50,36 @@ def test_a_repeat_is_dropped_and_its_page_kept():
 )
 def test_a_different_fact_is_never_dropped(keep, other):
     for pages in ((P1, P2), (P1, P1)):  # nor on one page
-        assert len(VC.collapse([_s(keep, pages[0]), _s(other, pages[1])], TEXTS)) == 2
-        assert len(VC.collapse([_s(other, pages[0]), _s(keep, pages[1])], TEXTS)) == 2
+        assert len(VC.collapse([_s(keep, pages[0]), _s(other, pages[1])])) == 2
+        assert len(VC.collapse([_s(other, pages[0]), _s(keep, pages[1])])) == 2
     para = C.Para("u1", "Exam", keep + " (Exhibit 1 - p. 4)", C.cites_of("(Exhibit 1 - p. 4)"))
     assert len(VC.drop_said([_s(other, P1)], [para])) == 1
 
 
 def test_a_repeat_under_another_heading_is_kept():
-    assert (
-        len(VC.collapse([_s("Lumbar strain.", P1, h="History"), _s("Lumbar strain.", P2, h="Assessment")], TEXTS)) == 2
-    )
+    assert len(VC.collapse([_s("Lumbar strain.", P1, h="History"), _s("Lumbar strain.", P2, h="Assessment")])) == 2
 
 
-def test_a_dose_on_two_different_pages_stays_twice_but_a_copy_merges():
-    two = VC.collapse([_s("Morphine 4 mg IV given.", P1), _s("Morphine 4 mg IV given.", P2)], TEXTS)
-    assert len(two) == 2
-    copy = VC.collapse([_s("Morphine 4 mg IV given.", P1), _s("Morphine 4 mg IV given.", P3)], TEXTS)
-    assert len(copy) == 1 and copy[0].pages == {P1, P3}
+def test_the_same_value_line_on_many_pages_is_written_once_citing_every_page():
+    got = VC.collapse([_s("Pain 7/10.", P1), _s("Pain 7/10.", P2), _s("Pain 7/10.", P3), _s("Pain 3/10.", P2)])
+    assert [(s.text, s.pages) for s in got] == [
+        ("Pain 7/10.", frozenset({P1, P2, P3})),
+        ("Pain 3/10.", frozenset({P2})),
+    ]
+
+
+def _entry(*paras):
+    return SimpleNamespace(paras=[C.Para(f"u{i}", h, raw, C.cites_of(raw)) for i, (h, raw) in enumerate(paras)])
+
+
+def test_an_entry_that_says_nothing_twice_states_once():
+    e = _entry(("Exam", "Neck pain. Lumbar spasm. (Exhibit 1 - p. 4)"), ("Assessment", "Neck pain. (Exhibit 1 - p. 4)"))
+    assert VC.states_once(e)
+
+
+def test_an_entry_repeating_a_line_under_one_heading_does_not():
+    e = _entry(("Exam", "GCS 15. (Exhibit 1 - p. 4)"), ("Exam", "The GCS 15. (Exhibit 1 - p. 9)"))
+    assert not VC.states_once(e)
 
 
 def test_a_put_back_sentence_drops_a_repeat_only_under_its_own_citation():
@@ -83,4 +97,4 @@ def test_a_put_back_sentence_under_another_heading_drops_nothing():
 
 def test_distinct_findings_are_all_kept():
     sents = [_s("Cervical tenderness.", P1), _s("Lumbar spasm.", P2), _s("Straight leg raise negative.", P3)]
-    assert VC.collapse(sents, TEXTS) == sents
+    assert VC.collapse(sents) == sents

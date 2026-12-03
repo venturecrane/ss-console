@@ -45,7 +45,7 @@ PAGES_SHARE = 0.85
 #: The counts a redo's delivered row carries from ``visit_once.json``. Any
 #: ``not_selected`` visit holds a redo (visit_once stops first, ``not_once``
 #: here is the backstop), so a delivered redo's row carries 0.
-VISIT_COUNTS = ("eligible", "composed", "not_selected", "not_selected_words", "words_before", "words_after")
+VISIT_COUNTS = ("eligible", "composed", "kept", "not_selected", "not_selected_words", "words_before", "words_after")
 
 Converter = Callable[[Path, Path], Path]
 
