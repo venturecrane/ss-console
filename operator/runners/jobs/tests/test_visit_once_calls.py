@@ -135,10 +135,10 @@ def test_a_request_that_failed_twice_is_a_saved_failure_never_asked_again(
     job_dir, firm_config_path, data_root
 ):  # finding 6
     client = Scripted(["not json", "still not json"])
-    assert V.facts(_sr(job_dir, firm_config_path, data_root, client), [("p1", PIECE)]) == {}
+    assert V.facts(_sr(job_dir, firm_config_path, data_root, client), [("p1", PIECE[:1])]) == {}
     assert len(client.calls) == 2
     again = NoCall()
-    got = V.facts(_sr(job_dir, firm_config_path, data_root, again), [("p1", PIECE), ("p2", PIECE)])
+    got = V.facts(_sr(job_dir, firm_config_path, data_root, again), [("p1", PIECE[:1]), ("p2", PIECE[:1])])
     assert got == {} and again.calls == [], "a resume and a recurring piece reuse the failure at $0"
 
 
@@ -156,20 +156,41 @@ def test_a_resume_after_one_failed_reply_asks_only_the_second_attempt(job_dir, f
 
     first.messages = NS(create=once, stream=lambda **p: Stream(once(**p)), batches=None)
     with pytest.raises(KeyboardInterrupt):
-        V.facts(sr, [("p1", PIECE)])
+        V.facts(sr, [("p1", PIECE[:1])])
     assert len(list(sd.glob("facts-*.json"))) == 1
     second = Scripted(["junk", "junk"])
-    assert V.facts(_sr(job_dir, firm_config_path, data_root, second), [("p1", PIECE)]) == {}
+    assert V.facts(_sr(job_dir, firm_config_path, data_root, second), [("p1", PIECE[:1])]) == {}
     assert len(second.calls) == 1, "the resume asked only the second attempt"
     third = NoCall()
-    assert V.facts(_sr(job_dir, firm_config_path, data_root, third), [("p1", PIECE)]) == {} and third.calls == []
+    assert V.facts(_sr(job_dir, firm_config_path, data_root, third), [("p1", PIECE[:1])]) == {} and third.calls == []
 
 
-def test_an_unparsable_or_cut_off_piece_is_retried_once_then_left_out(job_dir, firm_config_path, data_root):
-    client = Scripted([('[{"t": "cut', "max_tokens"), "not json"])
+def _one(pid: str, text: str) -> str:
+    return json.dumps([{"t": text, "pages": [pid], "label": "medications", "date": ""}])
+
+
+def test_a_cut_off_piece_is_retried_once_then_halved(job_dir, firm_config_path, data_root):
+    client = Scripted(
+        [('[{"t": "cut', "max_tokens"), ('[{"t": "cut', "max_tokens"),
+         _one("E4p12", "Morphine 4 mg IV given at 0810."), _one("E4p14", "Morphine 4 mg IV given at 0940.")]
+    )  # fmt: skip
     got = V.facts(_sr(job_dir, firm_config_path, data_root, client), [("p1", PIECE)])
-    assert "p1" not in got
-    assert [c["max_tokens"] for c in client.calls] == [V.MAX_TOKENS, V.RETRY_MAX_TOKENS]
+    assert [c["max_tokens"] for c in client.calls] == [V.MAX_TOKENS, V.RETRY_MAX_TOKENS, V.MAX_TOKENS, V.MAX_TOKENS]
+    assert [(f.id, f.pages) for f in got["p1"]] == [("p1a.f0", ["E4p12"]), ("p1b.f0", ["E4p14"])]
+    again = NoCall()
+    assert V.facts(_sr(job_dir, firm_config_path, data_root, again), [("p1", PIECE)]) == got, "a resume pays nothing"
+
+
+def test_a_single_page_that_fails_twice_leaves_its_piece_out(job_dir, firm_config_path, data_root):
+    client = Scripted([('[{"t": "cut', "max_tokens"), "not json"])
+    got = V.facts(_sr(job_dir, firm_config_path, data_root, client), [("p1", PIECE[:1])])
+    assert "p1" not in got and len(client.calls) == 2
+
+
+def test_a_half_that_never_validates_leaves_the_whole_piece_out(job_dir, firm_config_path, data_root):
+    client = Scripted(["junk", "junk", _one("E4p12", "Morphine 4 mg IV given at 0810."), "junk", "junk"])
+    got = V.facts(_sr(job_dir, firm_config_path, data_root, client), [("p1", PIECE)])
+    assert "p1" not in got and len(client.calls) == 5
 
 
 def _fact(i: int, text: str) -> V.Fact:
@@ -297,3 +318,19 @@ def test_the_facts_prompt_honours_the_admin_pages_form(job_dir, firm_config_path
     text = prompts.load("visit-facts-system", sr.cfg, admin_pages=form)
     assert (prompts.admin_paragraph() in text) is (form == "omit")
     assert prompts.DEPTH_TOKEN not in text
+
+
+def test_a_long_piece_is_split_before_it_is_asked(job_dir, firm_config_path, data_root):
+    long = [("E4p1", "A" * 5000), ("E4p2", "B" * 5000), ("E4p3", "C" * 100)]
+    client = Scripted([_one("E4p1", "Fact one."), _one("E4p2", "Fact two."), _one("E4p3", "Fact three.")])
+    got = V.facts(_sr(job_dir, firm_config_path, data_root, client), [("p1", long)])
+    assert [f.id for f in got["p1"]] == ["p1aa.f0", "p1ab.f0", "p1b.f0"] and len(client.calls) == 3
+    assert all(len(c["messages"][0]["content"]) <= V.PIECE_CHARS + 100 for c in client.calls)
+
+
+def test_a_saved_answer_for_a_long_piece_is_used_not_split(job_dir, firm_config_path, data_root, monkeypatch):
+    monkeypatch.setattr(V, "PIECE_CHARS", 10**9)
+    first = V.facts(_sr(job_dir, firm_config_path, data_root, Scripted([_facts_reply()])), [("p1", PIECE)])
+    monkeypatch.setattr(V, "PIECE_CHARS", 10)
+    again = NoCall()
+    assert V.facts(_sr(job_dir, firm_config_path, data_root, again), [("p1", PIECE)]) == first
