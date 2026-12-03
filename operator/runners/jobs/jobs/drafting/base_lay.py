@@ -44,8 +44,14 @@ def lay_out(
         if rules:
             report["notes"].append("the firm's layout rules laid onto the base: " + ", ".join(sorted(rules)))
         return path, report, [], checked(fmt, cls, base)
-    from . import pleading, render
+    from . import pleading, render, response_page
 
     path, report = render.render(doc, cls, dest, fmt, styles)
     titled = pleading.retitle_footer(path, fmt, cls) if styles is not None else []
-    return path, report, titled + (pleading.apply_for(path, fmt, cls) if paper == "pleading" else []), fmt
+    if paper == "pleading":
+        return path, report, titled + pleading.apply_for(path, fmt, cls), fmt
+    # A response on plain paper: the firm's filed form, in code (response_page.py);
+    # the renderer's report keeps what was laid, never the attorney's notes.
+    paged = response_page.apply(path) if cls == response_page.CLASS else []
+    report.setdefault("notes", []).extend(paged)
+    return path, report, titled, ({**fmt, response_page.KEY: True} if paged else fmt)

@@ -18,6 +18,7 @@ import threading
 import pytest
 
 from shared.job_ledger_client import BrokerJobClient, JobLedgerError
+from tests.conftest import sent
 
 
 class _StubBroker:
@@ -92,8 +93,7 @@ def test_create_returns_id_and_sends_row(broker):
         client.create({"customer_slug": "demo", "brief": "x", "budget_cents": 1, "persona_id": "p"})
         == "JOB123"
     )
-    assert b.requests[-1]["action"] == "job_create"
-    assert b.requests[-1]["row"]["customer_slug"] == "demo"
+    assert sent(b.requests, "job_create")["row"]["customer_slug"] == "demo"
 
 
 def test_read_unwraps_job(broker):
@@ -110,17 +110,18 @@ def test_list_claimable_unwraps_jobs(broker):
 def test_claim_returns_epoch_and_omits_clock(broker):
     b, client = broker
     assert client.claim("JOB123", "worker-1") == 3
-    sent = b.requests[-1]
+    claimed = sent(b.requests, "job_claim")
     # The client never sends a clock value — the broker stamps lease timing.
-    assert "now" not in sent and "lease_expiry_cutoff" not in sent
-    assert sent["worker_id"] == "worker-1"
+    assert "now" not in claimed and "lease_expiry_cutoff" not in claimed
+    assert claimed["worker_id"] == "worker-1"
 
 
 def test_record_returns_false_when_fenced_out(broker):
     b, client = broker
     assert client.record("JOB123", 2, {"spent_cents": 9}) is False
-    assert b.requests[-1]["lease_epoch"] == 2
-    assert b.requests[-1]["fields"] == {"spent_cents": 9}
+    recorded = sent(b.requests, "job_record")
+    assert recorded["lease_epoch"] == 2
+    assert recorded["fields"] == {"spent_cents": 9}
 
 
 def test_idem_begin_returns_decision(broker):

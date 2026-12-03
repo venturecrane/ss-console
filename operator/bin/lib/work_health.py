@@ -570,10 +570,21 @@ def job_items(
                 )
             )
         elif state == "DELIVERED":
-            hand = _hand_step_item(seat, job, name, cfg, now)
-            if hand is not None:
-                out.append(hand)
+            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now))
+                    if i is not None]  # fmt: skip
     return out
+
+
+def _noted_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> Optional[Item]:
+    """Delivered with a part left for SMD (an ``smd_noted`` drafting reason, such
+    as an exhibit hold): the requester has the rest; SMD finishes that part."""
+    ts, _state, reason = job.last
+    step = work_health_drafting.noted(job.lane, reason)
+    if not step or now - ts > timedelta(hours=cfg.ended_job_hours):
+        return None
+    return item(seat, "job_held", f"{job.lane}:{job.job_id}:DELIVERED:noted", ts,
+                f"The {name} delivered at {hhmm(ts)} with a part left for SMD ({reason}).", step,
+                job=job.job_id)  # fmt: skip
 
 
 def _hand_step_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> Optional[Item]:

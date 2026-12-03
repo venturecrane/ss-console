@@ -35,6 +35,7 @@ from typing import Any, Callable
 import yaml
 
 from .. import config as config_mod, decision_rules, decisions, job as job_mod
+from ..dag import _visit_once_run
 from ..probes import SYNTHETIC_FIRM
 from ...stages import (
     assemble,
@@ -237,7 +238,8 @@ def _back_half(b: Build, sr: StageRun) -> None:
     rd.mkdir(parents=True, exist_ok=True)
     (rd / "map-01.md").write_text(answer_key.map_text(b.plan), encoding="utf-8")
     for name, fn in (("repair_truncated", repair.run), ("assemble", assemble.run), ("merge", merge.run),
-                     ("group", group.run), ("filter", scope.run), ("exhibits", exhibits.run)):  # fmt: skip
+                     ("visit_once", _visit_once_run), ("group", group.run),
+                     ("filter", scope.run), ("exhibits", exhibits.run)):  # fmt: skip
         _run(b, sr, name, fn)
     # condense, answered: the authored entries are already the short form.
     (rd / "entries_condensed.md").write_text((rd / "entries_final.md").read_text(encoding="utf-8"), encoding="utf-8")
