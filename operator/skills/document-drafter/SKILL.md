@@ -72,6 +72,12 @@ it in the matter and reads it back. A turn that tried to do that inline would re
 fraction of the file and draft from it. Style is not restated here: the job reads it
 from the firm's own authored inputs.
 
+**The firm's Document Library comes first.** The firm keeps its own forms, bases and
+finished examples in the Document Library folder of the Operator's matter, and the job
+makes every document from the firm's file there. When the firm asks about a document's
+format, or sends a new form or example, point to and use the Document Library; never
+make or offer a document on anything else.
+
 So the skill has two modes, and both are short.
 
 ## The document classes
