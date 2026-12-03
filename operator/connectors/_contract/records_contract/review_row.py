@@ -233,7 +233,7 @@ def reject_reason(directory: Path | None, row: dict[str, Any]) -> str:
         if not (stat.S_ISREG(st.st_mode) and st.st_uid == 0):
             return ""
         word = path.read_text(encoding="utf-8").strip()
-    except Exception:  # noqa: BLE001 - see above
+    except Exception:  # noqa: BLE001 - a cause that cannot be read is no cause, never a raise
         return ""
     return word if word in REJECT_REASONS else ""
 
