@@ -387,7 +387,7 @@ class DraftingVerbs:
             extra["smd_told"] = smd_owed.owe_drafting(db_path, self._audit_append, raw, code, note=note)
         return {"ok": True, "accepted": False, "reason": reason, "code": code, **extra}
 
-    def _submit(self, request: dict[str, Any], peer_uid: int | None = None) -> dict[str, Any]:
+    def _submit(self, request: dict[str, Any], peer_uid: int | None = None, *, waited: bool = False) -> dict[str, Any]:
         raw = request.get("envelope") or {}
         refused = functools.partial(self._refused, raw)
         try:
@@ -447,11 +447,11 @@ class DraftingVerbs:
         # A draft of this class still running on the matter: an email about the
         # filed documents reaches it too (the overlay carries the words there,
         # ``underway_job_id``), whether the filed ones are revised or SMD's.
-        running = self._db.active_on_matter(envelope["matter"]["id"], klass)
-        also = {"underway_job_id": running} if running else {}
+        also = {"underway_job_id": r} if (r := self._db.active_on_matter(envelope["matter"]["id"], klass)) else {}
         revise = self._route(envelope, revise_of, peer_uid)
         if isinstance(revise, RouteRefused):
             return refused(str(revise), revise.code, **(also if revise.code in REFUSAL_HAND_CODES else {}))
+        started_by = drafting_finish.smd_started(request, revise_of, peer_uid, waited)
         asked = envelope  # as he sent it: a change kept waiting is carried again when it runs
         if revise is not None:
             envelope = drafting_additions.with_carried_words(envelope, self._db.read(revise["prior_job_id"]))
@@ -471,7 +471,7 @@ class DraftingVerbs:
             return self._ledger_refused(refused, exc, asked if revise is not None else None)
         # A job for the same email and class answers an owed item recorded for it.
         smd_owed.close_for_job(self._db._db_path, envelope["request_ref"], klass, envelope["matter"]["number"], job_id)
-        out = self._accepted(job_id, envelope, state["remaining"], revise)
+        out = self._accepted(job_id, envelope, state["remaining"], revise, started_by)
         return {**out, **also} if revise is not None else out
 
     def _ledger_refused(
@@ -502,9 +502,9 @@ class DraftingVerbs:
         return refused(f"{exc}; nothing new was queued", code, **extra)
 
     def _accepted(
-        self, job_id: str, envelope: dict[str, Any], remaining: int, revise: dict[str, Any] | None
+        self, job_id: str, envelope: dict[str, Any], remaining: int, revise: dict[str, Any] | None, by: str = ""
     ) -> dict[str, Any]:
-        """The submitted row's audit and the answer the agent relays."""
+        """The submitted row's audit (``by``: ``drafting_finish.smd_started``, as ``started_by``) and the agent's answer."""
         klass = envelope["document_class"]
         mode = {"mode": "revise" if revise else "draft", **({"revise_of": revise["prior_job_id"]} if revise else {})}
         self._audit(
@@ -518,6 +518,7 @@ class DraftingVerbs:
                 "requested_by": envelope["requested_by"],
                 "request_ref": envelope["request_ref"],
                 **mode,
+                **({"started_by": by} if by else {}),
             },
             envelope["matter"]["id"],
         )
@@ -608,18 +609,19 @@ class DraftingVerbs:
             raise ValueError(
                 f"job {again} was submitted since for the same request email; resuming {job_id} would answer it twice"
             )
+        by = drafting_finish.who(request, "drafting_job_resume")
         held = _release_held(request, row)
         extras = {k: v for k, v in request.items() if k != "release_held"}
         self._db.queue_dir.mkdir(parents=True, exist_ok=True)
         marker = self._db.queue_dir / f".resume-{job_id}.json"
         marker.write_text(
             json.dumps(
-                {"job_id": job_id, "reason": reason[:500], **delivery_proof.resume_extras(extras), **held},
+                {"job_id": job_id, "reason": reason[:500], "by": by, **delivery_proof.resume_extras(extras), **held},
                 sort_keys=True,
             ),
             encoding="utf-8",
         )
-        self._audit(RESUME_AUDIT_TYPE, {"job_id": job_id, "reason": reason[:500], **held}, row["matter_id"])
+        self._audit(RESUME_AUDIT_TYPE, {"job_id": job_id, "reason": reason[:500], "by": by, **held}, row["matter_id"])
         drafting_waiting.resumed(self._db, job_id)  # its waiting changes run again when it delivers
         return {"ok": True, "job_id": job_id, "queued": True}
 
@@ -635,12 +637,10 @@ def _release_held(request: dict[str, Any], row: dict[str, Any]) -> dict[str, Any
         return {}
     if not str(row.get("reason") or "").startswith("held_for_smd:"):
         raise ValueError(f"job {row.get('id')} is not held for SMD before filing; release_held does not apply")
-    by = str(request.get("by") or "").strip()
-    if not by:
-        raise ValueError("release_held requires by: who read the brief and released it")
+    by = drafting_finish.who(request, "release_held")
     if request.get("release_review") or request.get("redo_review"):
         raise ValueError("release_held is its own decision; do not combine it with a review release or redo")
-    return {"release_held": True, "by": by[:120]}
+    return {"release_held": True, "by": by}
 
 
 def drafting_dispatch(

@@ -4,7 +4,7 @@
     python -m jobs.drafting.served write <job_id> --from <file>
     python -m jobs.drafting.served replan <job_id> --from <file> --by <who> --why <what was wrong>
     python -m jobs.drafting.served show <job_id>
-    python -m jobs.drafting.served resume <job_id> --why <what was named>
+    python -m jobs.drafting.served resume <job_id> --why <what was named> --by <you>
 
 Root, on the seat, in the runner daemon's environment. Runbook:
 ``docs/runbooks/operator/drafting-served-sets.md``.
@@ -195,7 +195,7 @@ def write(job_id: str, source: Path, jd: Path | None = None, client: Any = None)
     out = [f"wrote {p}", *summary(found)]
     if (jd / "data" / PLAN).is_file():
         out.append(f"note: this job already planned from an earlier file; replace that plan with: replan {job_id}")
-    out.append(f'next: python -m jobs.drafting.served resume {job_id} --why "named the served sets"')
+    out.append(f'next: python -m jobs.drafting.served resume {job_id} --why "named the served sets" --by <you>')
     return out
 
 
@@ -231,7 +231,7 @@ def replan(job_id: str, source: Path, by: str, why: str, jd: Path | None = None,
     prior = log.read_text(encoding="utf-8") if log.is_file() and not log.is_symlink() else ""
     row = {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "by": by, "why": why, "sets": summary(found)}
     _write_root(data, REPLANS, prior + json.dumps(row) + "\n")
-    return [f"replaced the served plan of {job_id}", *summary(found), f'next: resume {job_id} --why "{why}"']
+    return [f"replaced the served plan of {job_id}", *summary(found), f'next: resume {job_id} --why "{why}" --by {by}']
 
 
 def show(job_id: str, jd: Path | None = None) -> list[str]:
@@ -277,12 +277,13 @@ def main(argv: list[str] | None = None, client: Any = None) -> int:
     else:
         from ..broker_client import BrokerError
 
-        if not a.why.strip():
-            ap.error("resume needs --why: what was named")
+        if not a.why.strip() or not a.by.strip():
+            ap.error("resume needs --why: what was named, and --by: who named it")
         c = _client(client)
         check_job(a.job_id, jd, c)
         try:
-            out = c._request({"action": "drafting_job_resume", "job_id": a.job_id, "reason": a.why.strip()})
+            req = {"action": "drafting_job_resume", "job_id": a.job_id, "reason": a.why.strip(), "by": a.by.strip()}
+            out = c._request(req)
         except BrokerError as exc:
             print(f"served: {exc}", file=sys.stderr)
             return 1

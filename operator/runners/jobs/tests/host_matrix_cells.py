@@ -357,6 +357,8 @@ def _resume_failed(r: Run) -> None:
     jid = r.submit()
     r.tick("run")
     req: dict[str, Any] = {"action": f"{r.kit.verbs}_job_resume", "job_id": jid, "reason": "the matrix fixed it"}
+    if r.lane_name == "drafting":
+        req["by"] = "matrix"  # a drafting resume names who at SMD took it
     if r.lane_name == "medchron":
         req["redo"] = []  # the chronology's resume names the stages it reopens
     reply = BrokerClient(str(r.seat.socket_path))._request(req)

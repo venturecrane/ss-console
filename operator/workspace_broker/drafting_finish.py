@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -180,15 +181,44 @@ def handle(verbs: Any, action: str, request: dict[str, Any]) -> dict[str, Any]:
 
 def take_finished_by(state: str, fields: dict[str, Any]) -> dict[str, str]:
     """Who finished a delivered job, taken out of the ledger fields for its audit
-    row only: ``{"finished_by": "operator"}`` when the finisher filed it."""
+    row only: ``{"finished_by": "operator"}`` when the finisher filed it, and
+    ``{"by": "smd:<who>"}`` when a person at SMD filed it by hand
+    (``deliver_by_smd --by``)."""
     by = fields.pop("finished_by", None)
-    return {"finished_by": "operator"} if state == "delivered" and by == "operator" else {}
+    who = fields.pop("by", None)
+    out = {"finished_by": "operator"} if state == "delivered" and by == "operator" else {}
+    if state == "delivered" and isinstance(who, str) and _SMD_WHO.fullmatch(who):
+        out["by"] = who
+    return out
+
+
+def who(request: dict[str, Any], what: str) -> str:
+    """The person a root act names (``by``), or ValueError: a step SMD took is
+    never recorded as the attorney's request, or as nobody's (2026-12-02)."""
+    by = str(request.get("by") or "").strip()
+    if not by:
+        raise ValueError(f"{what} requires by: who at SMD took this step")
+    return by[:120]
+
+
+def smd_started(request: dict[str, Any], revise_of: str, peer_uid: int | None, waited: bool) -> str:
+    """``smd:<who>`` for root's ``revise_of`` (SMD's redo of a delivered draft),
+    "" for the attorney's own request (and the broker's release of one that waited)."""
+    if not revise_of or peer_uid != 0 or waited:
+        return ""
+    return f"smd:{who(request, 'drafting_job_submit with revise_of')}"
+
+
+#: ``smd:`` and a short name or address, nothing else (the audit row carries no text).
+_SMD_WHO = re.compile(r"smd:[\w.@+-][\w .@+-]{0,119}")
 
 
 __all__ = [
     "VERBS",
     "handle",
     "take_finished_by",
+    "smd_started",
+    "who",
     "ANSWER_PREFIX",
     "FINISH_WAIT_SECONDS",
     "INPUTS_WAIT_SECONDS",

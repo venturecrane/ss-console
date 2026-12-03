@@ -412,6 +412,7 @@
         "actor": "workspace-broker",
         "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
         "metadata": {
+          "by": "matrix",
           "job_id": "<ULID1>",
           "reason": "the matrix fixed it"
         },
@@ -522,6 +523,7 @@
         },
         "request": {
           "action": "drafting_job_resume",
+          "by": "matrix",
           "job_id": "<ULID1>",
           "reason": "the matrix fixed it"
         }
@@ -653,7 +655,7 @@
         "resume_reason": "the matrix fixed it",
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_by": "",
+        "resume_release_by": "matrix",
         "resume_release_held": false,
         "resumes": 1,
         "retry_after": null,
@@ -921,7 +923,7 @@
         "resume_reason": "the matrix fixed it",
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_by": "",
+        "resume_release_by": "matrix",
         "resume_release_held": false,
         "resumes": 1,
         "retry_after": null,

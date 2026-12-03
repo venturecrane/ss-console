@@ -367,8 +367,16 @@ def test_revise_of_is_root_only_and_names_a_delivered_draft(tmp_path) -> None:
         envelope=_envelope(request_ref=REPLY, revise_of="01JZZZZZZZZZZZZZZZZZZZZZZZ"),
     )
     assert other["accepted"] is False and "not a delivered draft" in other["reason"]
-    ok = call(broker, "drafting_job_submit", pid=1, uid=0, envelope=_envelope(request_ref=REPLY, revise_of=prior))
+    with pytest.raises(ValueError, match="requires by"):  # SMD's redo is never recorded as the attorney's request
+        call(broker, "drafting_job_submit", pid=1, uid=0, envelope=_envelope(request_ref=REPLY, revise_of=prior))
+    env = _envelope(request_ref=REPLY, revise_of=prior)
+    ok = call(broker, "drafting_job_submit", pid=1, uid=0, envelope=env, by="pat")
     assert ok["mode"] == "revise"
+    conn = sqlite3.connect(_db)
+    rows = [json.loads(r[0]) for r in conn.execute("SELECT metadata FROM audit_log WHERE action_type=?",
+                                                   ("DRAFTING_JOB_SUBMITTED",))]  # fmt: skip
+    conn.close()
+    assert [m.get("started_by") for m in rows] == [None, "smd:pat"]  # the attorney's draft, then SMD's redo
 
 
 def test_an_old_ledger_gains_the_revise_column(tmp_path) -> None:

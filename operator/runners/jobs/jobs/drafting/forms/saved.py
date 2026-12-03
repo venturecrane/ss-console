@@ -124,10 +124,12 @@ def _served_of(data: Path) -> dict[str, Any]:
     return out
 
 
-def keep(run_dir: Path, job_id: str, data: Path) -> bool:
+def keep(run_dir: Path, job_id: str, data: Path, *, units: bool = True) -> bool:
     """A delivered job's form records and served sets into the lane's store
-    (root, ``drafting_lane._report``)."""
-    recs, served = job_records(data), _served_of(data)
+    (root, ``drafting_lane._report``). ``units`` False keeps the served sets
+    alone: a set SMD filed by hand (``deliver_by_smd``) is pinned to the request
+    numbers served, but the job's own form values are not what was filed."""
+    recs, served = job_records(data) if units else [], _served_of(data)
     if not recs and not served:
         return False
     d = Path(run_dir) / STORE
