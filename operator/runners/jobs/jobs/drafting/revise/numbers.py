@@ -14,6 +14,14 @@ response 8 (``instructions.py`` expands it); and once the text has named a
 series or a dotted number, a bare dotted number after it ("Also, 10.1 should
 ...") is one too.
 
+A bare dotted number, or a run of them ("8.1 through 8.8"), is also read
+anywhere in the text when every number in it is a response of a document the
+revision has (``known``, from the filed form interrogatory responses): 2026-12-01,
+an email asked changes to "8.1 through 8.8" and "10.1" with no lead word, code
+read no number in either quote, and the read was refused twice
+(``revise_unchecked``). A figure that is no filed response ("1.5 hours") is
+still never read.
+
 A number is whole: "No. 482913" is no response 482. One that labels the
 matter rather than a response ("Matter No. 7", "Case No. 24-01877", "Claim
 #12/3") is not read.
@@ -48,6 +56,9 @@ _SERIES = re.compile(
 )
 #: A bare dotted number, read only after a series or a dotted number is named.
 _BARE_DOTTED = re.compile(r"(?<![\w$.,/-])(\d{1,3}\.\d{1,2})(?![\w%]|[.,/-]?\d)")
+_DOTTED = r"\d{1,3}\.\d{1,2}"
+#: A run of bare dotted numbers ("8.1 through 8.8", "10.1 and 10.2"), read when each is a known response.
+_BARE_DOTTED_LIST = re.compile(rf"(?<![\w$.,/-])({_DOTTED}(?:{_JOIN}{_DOTTED})*)(?![\w%]|[.,/-]?\d)", re.I)
 #: Words that make the number after them the matter's, not a response's.
 _NOT_A_RESPONSE = re.compile(r"(?i)\b(?:matter|case|file|claim|policy|docket)\s*$")
 _TRAILING_ID = re.compile(r"[-/]\d")
@@ -58,6 +69,12 @@ _CITED = re.compile(
     r"|\bdue|\bdated|\bdeadline(?:\s+(?:is|of))?|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?)\s*$"
 )
 _TIME = re.compile(r"(?i)\s*[ap]\.?m\b")
+#: A unit after a bare dotted number makes it a quantity ("2.5 weeks", "6.2
+#: feet"), never a response (review, 2026-12-03); a "$" before it, money.
+_UNIT = re.compile(
+    r"(?i)\s*(?:%|percent\b|per\s+cent\b|times\b|x\b|(?:day|week|month|year|hour|minute|second|foot|feet|inch|inches"
+    r"|pound|lb|mile|mph|yard|meter|kilogram|kg|cm|mm|ft|in|hr|min|yr|mo|wk|dollar|cent)s?\b)"
+)
 
 
 def _expand(listing: str) -> tuple[str, ...]:
@@ -120,10 +137,25 @@ def _cited(text: str, s: int, e: int) -> bool:
     return bool(_CITED.search(text[max(0, s - 12) : s]) or _TIME.match(text, e))
 
 
-def mentions(text: str, dotted: bool = False) -> list[tuple[int, int, tuple[str, ...]]]:
+def _known(text: str, known: frozenset[str]) -> list[tuple[int, int, tuple[str, ...]]]:
+    """Each run of bare dotted numbers every one of which is a known response."""
+    out = []
+    for m in _BARE_DOTTED_LIST.finditer(text) if known else ():
+        nums = _expand(m.group(1))
+        quantity = _UNIT.match(text, m.end(1)) or text[: m.start(1)].rstrip().endswith("$")
+        if nums and set(nums) <= known and not quantity and not _cited(text, m.start(1), m.end(1)):
+            out.append((m.start(1), m.end(1), nums))
+    return out
+
+
+def mentions(
+    text: str, dotted: bool = False, known: frozenset[str] = frozenset()
+) -> list[tuple[int, int, tuple[str, ...]]]:
     """Every place ``text`` names response numbers: (start, end, the numbers).
     ``dotted``: read bare dotted numbers from the start (``text`` is a part of
-    a longer text that already named a series or a dotted number)."""
+    a longer text that already named a series or a dotted number). ``known``:
+    the dotted responses the revision's documents have; a bare run of them is
+    read anywhere (module docstring)."""
     text = text or ""
     found = [(m.start(), m.end(), _expand(m.group(1))) for m in MENTION.finditer(text)]
     found += [(m.start(1), m.end(1), _expand(m.group(1))) for m in _ON.finditer(text)]
@@ -136,6 +168,7 @@ def mentions(text: str, dotted: bool = False) -> list[tuple[int, int, tuple[str,
             for m in _BARE_DOTTED.finditer(text)
             if m.start() >= start and not _cited(text, m.start(1), m.end(1))
         ]
+    found += _known(text, known)
     found.sort(key=lambda f: (f[0], -f[1]))
     out: list[tuple[int, int, tuple[str, ...]]] = []
     for s, e, nums in found:  # an "On 11," inside a lead-word mention is the same mention
@@ -145,10 +178,10 @@ def mentions(text: str, dotted: bool = False) -> list[tuple[int, int, tuple[str,
     return out
 
 
-def dotted_before(text: str, at: int) -> bool:
+def dotted_before(text: str, at: int, known: frozenset[str] = frozenset()) -> bool:
     """Whether ``text`` names a series or a dotted number before ``at``: a part
     of it starting there reads bare dotted numbers (``mentions(dotted=True)``)."""
-    start = _dotted_from(mentions(text))
+    start = _dotted_from(mentions(text, known=known))
     return start is not None and start < at
 
 

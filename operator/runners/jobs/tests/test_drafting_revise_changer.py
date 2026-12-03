@@ -76,6 +76,18 @@ NO_SUCH_KEY = b'<?xml version="1.0"?><Error><Code>NoSuchKey</Code></Error>'
 OLD_WORD = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 64
 
 
+def _zip(name: str) -> bytes:
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(name, "invented")
+    return buf.getvalue()
+
+
+ZIP_NOT_WORD = _zip("xl/workbook.xml")
+
+
 class FetchSeat:
     """Serves the bytes in ``serves`` one download at a time (the last repeats)."""
 
@@ -111,7 +123,10 @@ def test_a_file_never_downloadable_ends_coded_not_as_a_crash(tmp_path) -> None:
         fetch_filed.fetch(FetchSeat([NO_SUCH_KEY]), "m", "f", tmp_path / "filed.docx", "Responses.docx", pause=0)
 
 
-@pytest.mark.parametrize("blob, what", [(OLD_WORD, "a Word 97-2003 file"), (b"{\\rtf1\\ansi x}", "an RTF file")])
+@pytest.mark.parametrize(
+    "blob, what",
+    [(OLD_WORD, "a Word 97-2003 file"), (b"{\\rtf1\\ansi x}", "an RTF file"), (b"%PDF-1.7 ...", "a PDF")],
+)
 def test_an_old_format_save_stops_coded_and_is_never_converted(tmp_path, blob: bytes, what: str) -> None:
     """FALSIFIER (review, 2026-12-02): converting it reads the firm's .doc or
     RTF as a .docx and files .docx bytes over it as a new version."""
@@ -122,8 +137,12 @@ def test_an_old_format_save_stops_coded_and_is_never_converted(tmp_path, blob: b
     assert [p.name for p in tmp_path.iterdir()] == ["filed.docx"] and dest.read_bytes() == blob
 
 
-def test_other_bytes_end_coded(tmp_path) -> None:
-    fetch_filed.fetch(FetchSeat([b"%PDF-1.7 ..."]), "m", "f", tmp_path / "b.docx", "Responses.docx", pause=0)
+@pytest.mark.parametrize("blob", [b"GIF89a ...", ZIP_NOT_WORD])
+def test_other_bytes_end_coded(tmp_path, blob: bytes) -> None:
+    """A zip that is no Word package (a spreadsheet, an archive) passed the
+    old check and python-docx raised at ``set_units.read_base`` (the 12-01
+    trace: PackageNotFoundError there). FALSIFIER: check only the zip magic."""
+    fetch_filed.fetch(FetchSeat([blob]), "m", "f", tmp_path / "b.docx", "Responses.docx", pause=0)
     with pytest.raises(DraftingFailed, match="^revise_base_unproven: Responses.docx is not a Word file"):
         fetch_filed.word_only(tmp_path / "b.docx", "Responses.docx")
 
@@ -138,6 +157,45 @@ def test_a_change_to_a_file_saved_as_doc_stops_at_revise_base_before_spend(world
     assert v.outcome == "failed" and v.stage == "revise-base", (v.stage, v.reason)
     assert v.reason.startswith("revise_base_unproven:") and "a Word 97-2003 file" in v.reason
     assert client.calls == [] and seat.sent == []
+
+
+@pytest.mark.parametrize(
+    "name, what",
+    [
+        ("Responses.pdf", "a PDF"),
+        ("Responses.PDF", "a PDF"),
+        ("Responses.doc", "a Word 97-2003 file"),
+        ("Responses.rtf", "an RTF file"),
+        ("Responses.odt", "a .odt file"),
+    ],
+)
+def test_a_unit_registered_as_another_format_stops_before_any_download(name: str, what: str) -> None:
+    """2026-12-01: both bases were registered on the matter as .pdf, saved here
+    as filed.docx and opened as Word. FALSIFIER: no check of the registered
+    name, and a PDF is downloaded under a .docx name."""
+    with pytest.raises(DraftingFailed, match=f"^revise_base_unproven: {name} was last saved as {what}, not a .docx"):
+        fetch_filed.registered_word(name, name)
+
+
+@pytest.mark.parametrize("name", ["Responses.docx", "Responses.DOCX", "Responses", "", None])
+def test_a_docx_or_an_unnamed_extension_goes_on_to_the_download(name) -> None:
+    fetch_filed.registered_word(name, "the filed draft")  # the bytes decide (word_only)
+
+
+def test_a_change_to_a_unit_registered_as_a_pdf_downloads_nothing_and_stops_at_revise_base(world) -> None:
+    from test_drafting_revise_set import _three
+
+    seat = _three()
+    fid = next(iter(seat.files))
+    seat.names[fid] = seat.names[fid][: -len(".docx")] + ".pdf"
+    seat.files[fid] = [b"%PDF-1.7 an invented filed set"]
+    fetched: list[str] = []
+    seat.on_fetch = fetched.append
+    v, client, jd = _change(world, seat, "Please apply all new rules to the already prepared responses.", None)
+    assert v.outcome == "failed" and v.stage == "revise-base", (v.stage, v.reason)
+    assert v.reason.startswith("revise_base_unproven:") and "a PDF, not a .docx" in v.reason
+    assert fid not in fetched and client.calls == [] and seat.sent == []
+    assert not any(p.read_bytes().startswith(b"%PDF") for p in jd.rglob("*.docx"))
 
 
 # ---- a firm rule no code applies yet stops a change as it stops a first draft --------------------

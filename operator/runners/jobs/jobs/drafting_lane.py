@@ -52,6 +52,7 @@ from . import (
     job_notes,
     library_setup_lane,
     request_additions,
+    requeue,
     spend,
     verdict as verdict_mod,
 )
@@ -339,11 +340,31 @@ class DraftingLane(Daemon):
 
         return preexec
 
+    def _requeue_killed(self, job_id: str, code: int) -> bool:
+        """A runner killed by a signal no stop explains, with no verdict, runs
+        again after a delay, a bounded number of times (``requeue.py``), and
+        resumes past every stage it finished (2026-11-04/05: two mediation
+        briefs killed with -15 ended ``no_verdict`` and stopped for a person
+        when nothing about the request or the file was wrong). Never in a
+        proof run."""
+        if proof_watch.in_proof_run(self):
+            return False
+        fields: dict[str, Any] = {"reason": verdict_mod.lost(code)}
+        cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, 0)
+        if cents:
+            fields["cents"] = cents
+        return requeue.maybe_requeue(self, job_id, [], "failed", fields, None)
+
     def _report(self, job_id: str, code: int, out: str) -> str:
         outcomes = verdict_mod.read(self.job_dir(job_id), out)
         v = outcomes[0] if outcomes and isinstance(outcomes[0], dict) else None
         if v is None:
+            if code < 0 and self._requeue_killed(job_id, code):
+                return "requeued"
             state, v = "failed", {"reason": f"no_verdict: the runner exited {code} without a verdict", "stage": None}
+            tries = int(self._daemon_state(job_id).get("infra_requeues") or 0) if code < 0 else 0
+            if tries:
+                v["reason"] += f" ({requeue.note(None, 'killed')}, {tries} time(s))"
         else:
             state = {"delivered": "delivered", "held": "held"}.get(str(v.get("outcome")), "failed")
         cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, int(round(float(v.get("dollars") or 0) * 100)))
