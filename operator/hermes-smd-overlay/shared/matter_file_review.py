@@ -18,7 +18,7 @@ USAGE, as root on the seat::
 
     python -m shared.matter_file_review list
     python -m shared.matter_file_review approve <id> <digest> [--job <id> | --no-job]
-    python -m shared.matter_file_review reject <id> <digest>
+    python -m shared.matter_file_review reject <id> <digest> --reason <wrong_file|wrong_pages|missing_file|other>
     python -m shared.matter_file_review history           (every row, read-only)
     python -m shared.matter_file_review mark-smd <id>     (a hand reply SMD wrote)
 
@@ -63,6 +63,7 @@ from records_contract.review_row import (
     ID_RE,
     JOB_ID_RE,
     JOB_NONE,
+    REJECT_REASONS,
     REVIEW_DIR_ENV,
     STATUS_EXPIRED,
     STATUS_FAILED,
@@ -78,6 +79,7 @@ from records_contract.review_row import (
     expired,
     hold_row,
     read_rows,
+    reject_reason,
     released_count,
     review_dir,
     row_job,
@@ -95,6 +97,7 @@ __all__ = [
     "HOLD_REASON",
     "JOB_ID_RE",
     "JOB_NONE",
+    "REJECT_REASONS",
     "REVIEW_DIR_ENV",
     "STATUS_EXPIRED",
     "STATUS_FAILED",
@@ -116,6 +119,7 @@ __all__ = [
     "hold",
     "main",
     "mark_smd",
+    "reject_reason",
     "release_job",
     "released_count",
     "review_dir",
@@ -213,9 +217,15 @@ def rows(directory: Path | None = None) -> list[dict[str, Any]]:
 
 
 def finish(
-    row: dict[str, Any], status: str, *, note: str = "", directory: Path | None = None
+    row: dict[str, Any],
+    status: str,
+    *,
+    note: str = "",
+    directory: Path | None = None,
+    reject_reason: str = "",
 ) -> None:
-    """Move a row to a terminal status and drop its words (the hashes stay)."""
+    """Move a row to a terminal status and drop its words (the hashes stay).
+    A rejected row keeps the cause SMD's reject named (``reject_reason``)."""
     write_row(
         {
             **row,
@@ -224,6 +234,7 @@ def finish(
             "note": note[:300],
             "text": "",
             "html": "",
+            **({"reject_reason": reject_reason} if reject_reason else {}),
         },
         directory or review_dir(),
     )
@@ -252,14 +263,19 @@ def claim_exit(row: dict[str, Any], *, directory: Path | None = None) -> bool:
 
 
 def finish_claimed(
-    row: dict[str, Any], status: str, *, note: str = "", directory: Path | None = None
+    row: dict[str, Any],
+    status: str,
+    *,
+    note: str = "",
+    directory: Path | None = None,
+    reject_reason: str = "",
 ) -> None:
     """``finish`` for a row whose exit claim the caller holds. When the status
     write raises, the claim is dropped before the error goes on: the row is
     still waiting, and a claim left behind would keep every later pass off it,
     so it would never send, never expire and never page (2026-12-02 review)."""
     try:
-        finish(row, status, note=note, directory=directory)
+        finish(row, status, note=note, directory=directory, reject_reason=reject_reason)
     except BaseException:
         (directory or review_dir()).joinpath(f"{row.get('id')}.claim").unlink(missing_ok=True)
         raise
@@ -428,8 +444,12 @@ def decide(
     reviews: Path | None = None,
     job: dict[str, str] | None = None,
     no_job: bool = False,
+    reason: str = "",
 ) -> Path:
     """Root writes the decision file the gateway acts on.
+
+    A reject names its cause (``reason``, one of ``REJECT_REASONS``), so a
+    rejected reply leaves a record of which miss it was (2026-12-03).
 
     An approve settles which job the reply is the reply of first
     (:func:`_with_job`): ``job`` records it as that job's reply when it is sent;
@@ -437,6 +457,8 @@ def decide(
     job is digested), so the decision names the new one."""
     if word not in DECISIONS:
         raise ReviewError("the decision is approve or reject")
+    if word == "reject" and reason not in REJECT_REASONS:
+        raise ReviewError(f"a reject says why: --reason one of {', '.join(REJECT_REASONS)}")
     if not ID_RE.fullmatch(row_id or "") or not DIGEST_RE.fullmatch(dig or ""):
         raise ReviewError("give the row id and the digest exactly as `list` printed them")
     row = next((r for r in rows(reviews) if r.get("id") == row_id), None)
@@ -451,7 +473,7 @@ def decide(
     if word == "approve":
         row = _with_job(row, job, no_job, reviews or review_dir())
         dig = str(row["digest"])
-    return decision_file(directory, row_id, dig, word)
+    return decision_file(directory, row_id, dig, word, reason if word == "reject" else "")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -475,6 +497,14 @@ def main(argv: list[str] | None = None) -> int:
                 "recorded as its reply when sent",
             )
             p.add_argument("--no-job", action="store_true", help="this reply answers no job")
+        else:
+            p.add_argument(
+                "--reason",
+                required=True,
+                choices=REJECT_REASONS,
+                help="why the reply is rejected: the wrong file, the right file's wrong pages, "
+                "a file asked for and missing, or other",
+            )
     args = parser.parse_args(argv)
     if args.cmd == "list":
         waiting = [r for r in rows() if r.get("status") == STATUS_REVIEW]
@@ -517,6 +547,7 @@ def main(argv: list[str] | None = None) -> int:
             args.digest,
             job=review_job.resolve_job(job_text) if job_text else None,
             no_job=bool(getattr(args, "no_job", False)),
+            reason=str(getattr(args, "reason", "") or ""),
         )
     except (ReviewError, OSError) as exc:
         print(f"refused: {exc}", file=sys.stderr)

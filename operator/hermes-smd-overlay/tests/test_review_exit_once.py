@@ -66,6 +66,45 @@ def test_a_rejected_row_two_passes_read_writes_one_reply_held(lane, monkeypatch)
     assert [h["reason"] for h in _held_events(d1)] == ["matter_files_review_rejected"]
 
 
+def test_a_rejected_row_keeps_the_cause_smd_named(lane, monkeypatch) -> None:  # noqa: F811
+    """FALSIFIER: the sweeper finished a rejected row with no cause, so the
+    records job it answered could not say which miss it was."""
+    mod, d1, sent, _spool, _b = lane
+    _held()
+    monkeypatch.setattr(rev, "decision", lambda r, **k: "reject")
+    monkeypatch.setattr(rev, "reject_reason", lambda _d, r: "wrong_pages")
+    (row,) = rev.rows()
+    mod._review_one(row)
+    (done,) = rev.rows()
+    assert sent == [] and (done["status"], done["reject_reason"]) == (
+        rev.STATUS_REJECTED,
+        "wrong_pages",
+    )
+    assert [h.get("reject_reason") for h in _held_events(d1)] == ["wrong_pages"]
+
+
+def test_a_cause_that_cannot_be_read_never_strands_the_claim(lane, monkeypatch) -> None:  # noqa: F811
+    """FALSIFIER (review c): the cause was read after the exit claim, so an
+    error reading it left the claim with no new status and the row never left
+    review. Now it is read first, and an error is no cause."""
+    mod, d1, sent, _spool, _b = lane
+    row = _held()
+    monkeypatch.setattr(rev, "decision", lambda r, **k: "reject")
+
+    def broken(_d, _r):
+        raise PermissionError("unreadable (invented)")
+
+    monkeypatch.setattr(rev, "reject_reason", broken)
+    mod._review_one(rev.rows()[0])
+    (done,) = rev.rows()
+    assert sent == [] and (done["status"], done.get("reject_reason") or "") == (
+        rev.STATUS_REJECTED,
+        "",
+    )
+    assert row["id"] == done["id"]
+    assert [h["reason"] for h in _held_events(d1)] == ["matter_files_review_rejected"]
+
+
 def test_an_approved_row_two_passes_read_sends_once(lane, monkeypatch) -> None:  # noqa: F811
     mod, _d1, sent, _spool, _b = lane
     _held()

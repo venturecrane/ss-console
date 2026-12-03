@@ -108,6 +108,84 @@ def names_folder(rec: dict[str, Any], folder: Any) -> bool:
     return re.search(rf"\b{re.escape(name)} folder\b", asked) is not None
 
 
+def narrowed(rec: dict[str, Any]) -> bool:
+    """Does the record ask for a PART of a document: a date of service or a
+    page range in its hints, or a page range in its own words ("page 3 of",
+    "pages 12-14")? Only then is a found document cut to pages."""
+    hints = rec.get("hints") or {}
+    if hints.get("dates") or hints.get("date") or hints.get("pages"):
+        return True
+    return _PAGE_RANGE.search(str(rec.get("asked") or "")) is not None
+
+
+#: Our own and the firm's internal papers: never a record sent out, unless the
+#: request names one ("the attorney notes re the MRI").
+_SEP = r"[\s_-]+"
+_INTERNAL = re.compile(
+    rf"\b(?:attorney{_SEP}notes?|notes?\s+re(?=[\s.:,;)]|$)|privileged|work{_SEP}product"
+    rf"|internal(?!{_SEP}med)|smd|memo{_SEP}to{_SEP}file|drafts?)\b"
+)
+
+
+def internal(name: Any, rec: dict[str, Any]) -> bool:
+    """Does the file's name mark it internal (:data:`_INTERNAL`) in words the
+    record does not itself ask with? Such a file is never a records candidate.
+    Read on the name as written, so "Notes Re-Evaluation" (a hyphen) and
+    "Internal Med" are a clinic's words, not ours."""
+    marks = {" ".join(_WORD.findall(m.group(0))) for m in _INTERNAL.finditer(str(name or "").casefold())}
+    asked = " ".join(_WORD.findall(str(rec.get("asked") or "").casefold()))
+    return any(re.search(rf"\b{re.escape(m)}\b", asked) is None for m in marks)
+
+
+#: Kinds of document: filler for scoring (:data:`STOP`), but "the MRI report"
+#: is not "the MRI records", so a name must carry them to BE the document.
+_KIND = frozenset("records record notes note report reports visit visits".split())
+#: Words a document's own name may carry beside the record's: a copy's state,
+#: the file type, articles.
+_AS_FILED = frozenset("copy final signed executed conformed scanned pdf msg a an the of".split())
+
+
+def _document_words(rec: dict[str, Any]) -> set[str]:
+    provider, _asked, _dates = _words(rec)
+    asked = tokens(rec.get("asked")) - (STOP - _KIND) - CREDENTIALS
+    return {_stem(t) for t in provider | asked}
+
+
+def extra_words(rec: dict[str, Any], name: Any) -> int:
+    """Words of the file's name beyond the record's own, its provider's, a
+    date's and :data:`_AS_FILED`: "MRI report request letter" has 2 over "the
+    MRI report", "Valley Imaging MRI report 2025-03-04" none for a record whose
+    provider is Valley Imaging."""
+    provider, _asked, _dates = _words(rec)
+    allowed = {_stem(t) for t in provider} | _document_words(rec) | _AS_FILED
+    allowed |= set(_MONTHS) | {m[:3] for m in _MONTHS}
+    return sum(1 for t in tokens(name) if not t.isdigit() and _stem(t) not in allowed)
+
+
+def names_the_document(rec: dict[str, Any], name: Any) -> bool:
+    """Is the file called ``name`` named for the document the record asks
+    for: one whole document (not narrowed, not every document of a kind), the
+    name carrying every word of the record, its provider's included
+    (:func:`text_matches`), and not an internal paper (:func:`internal`).
+    Such files are tried first, fewest :func:`extra_words` first
+    (``search.order``). The name may say more ("MRI records 2024-2026", "MRI
+    report request letter"), so this alone never sends a file whole
+    (:func:`is_the_document`).
+
+    2026-11-24: two jobs on one request sent pages 2-5 of a file the page
+    finder matched by its text, and SMD rejected both; the document asked for
+    was another file, 17 pages, sent whole by the next job."""
+    return not rec.get("every") and not narrowed(rec) and text_matches(name, rec) > 0 and not internal(name, rec)
+
+
+def is_the_document(rec: dict[str, Any], name: Any) -> bool:
+    """Is the file the document itself, by its name: :func:`names_the_document`,
+    the name carrying every word of the record, its kind included ("report",
+    "bills"), and nothing else but the provider, dates and :data:`_AS_FILED`."""
+    have = {_stem(t) for t in tokens(name)}
+    return names_the_document(rec, name) and _document_words(rec) <= have and extra_words(rec, name) == 0
+
+
 def names_whole(rec: dict[str, Any], label: Any, folder: Any = "") -> bool:
     """Does the record NAME the file called ``label`` (a file's name, or its
     folder's), asking for the whole of it? Code, never a model: every word of
@@ -119,18 +197,18 @@ def names_whole(rec: dict[str, Any], label: Any, folder: Any = "") -> bool:
     Framing around the name is not narrowing: "the file named X.pdf on matter
     900417", "the document called X", "file X.pdf from the Y folder" (the
     file's own ``folder``)."""
-    hints = rec.get("hints") or {}
-    if hints.get("dates") or hints.get("date") or hints.get("pages"):
+    if narrowed(rec):
         return False
     raw = str(rec.get("asked") or "")
-    if _PAGE_RANGE.search(raw):  # "page 3 of", "pages 12-14": a part, never the whole
-        return False
     counts = set(_PAGE_COUNT.findall(raw))  # "the 17-page declaration"
-    asked = tokens(_MATTER_REF.sub(" ", raw)) - STOP - CREDENTIALS
-    want = tokens(label) - STOP - CREDENTIALS - {"pdf"}
-    if not want or not want <= asked:
+    # Kinds of document count ("report" is not "records", 2026-12-03): "the
+    # MRI report" never names "MRI Records.pdf", nor "MRI.pdf" whole.
+    stop = STOP - _KIND
+    asked = {_stem(t) for t in tokens(_MATTER_REF.sub(" ", raw)) - stop - CREDENTIALS}
+    want = {_stem(t) for t in tokens(label) - stop - CREDENTIALS - {"pdf"}}
+    if not want - {_stem(k) for k in _KIND} or not want <= asked:  # a kind alone names nothing
         return False
-    framed = tokens(folder) - STOP - CREDENTIALS if names_folder(rec, folder) else set()
+    framed = {_stem(t) for t in tokens(folder) - stop - CREDENTIALS} if names_folder(rec, folder) else set()
     extra = asked - want - _WHOLE_EXTRA - _FRAMING - framed
     if extra and (extra - {t for t in extra if t.isdigit() and t in counts} or not asked & {"page", "pages"}):
         return False
@@ -169,7 +247,7 @@ def rank(rows: list[dict[str, Any]], rec: dict[str, Any], top: int = TOP) -> lis
     0, best first (smaller file, then id, breaking a tie), at most ``top``."""
     scored = []
     for row in rows:
-        if extension(row) not in EXTENSIONS or not row.get("id"):
+        if extension(row) not in EXTENSIONS or not row.get("id") or internal(row.get("name"), rec):
             continue
         s = score(row.get("name"), rec)
         if s > 0:
@@ -184,9 +262,14 @@ __all__ = [
     "TOP",
     "date_tokens",
     "extension",
+    "extra_words",
+    "internal",
     "is_pdf",
+    "is_the_document",
     "names_folder",
+    "names_the_document",
     "names_whole",
+    "narrowed",
     "rank",
     "score",
     "text_matches",

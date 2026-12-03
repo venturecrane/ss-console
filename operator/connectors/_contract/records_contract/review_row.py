@@ -14,6 +14,9 @@ THE INVARIANTS this module owns:
 * A decision is a regular file owned by uid 0 named exactly
   ``<id>.<digest>.<approve|reject>`` in the decisions directory. The agent uid
   cannot write that directory, so a turn cannot approve its own reply.
+* A reject names its cause, one of :data:`REJECT_REASONS`, written as the
+  decision file's content (2026-12-03: two A&P records replies were rejected
+  with no cause recorded, so nothing could say which miss each was).
 """
 
 from __future__ import annotations
@@ -36,6 +39,9 @@ TTL_SECONDS = 24 * 60 * 60
 ID_RE = re.compile(r"^[0-9a-f]{24}$")
 DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 DECISIONS = ("approve", "reject")
+#: Why SMD rejected a reply: the wrong file, the right file's wrong pages, a
+#: file asked for and missing, or something else.
+REJECT_REASONS = ("wrong_file", "wrong_pages", "missing_file", "other")
 
 #: The REPLY_HELD reason a files reply waiting for SMD carries.
 HOLD_REASON = "matter_files_review"
@@ -216,11 +222,28 @@ def decision_for(directory: Path | None, row: dict[str, Any]) -> str | None:
     return None
 
 
-def decision_file(directory: Path | None, row_id: str, dig: str, word: str) -> Path:
-    """Create the decision file ``<id>.<digest>.<word>`` (O_EXCL, 0644); return its path.
+def reject_reason(directory: Path | None, row: dict[str, Any]) -> str:
+    """The cause ROOT's reject of this exact row names (:data:`REJECT_REASONS`),
+    or ``""`` when there is no such reject or it names none (one written
+    before a cause was required)."""
+    path = (directory or decisions_dir()) / f"{row.get('id')}.{row.get('digest')}.reject"
+    try:
+        st = os.lstat(path)
+        if not (stat.S_ISREG(st.st_mode) and st.st_uid == 0):
+            return ""
+        word = path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+    return word if word in REJECT_REASONS else ""
 
-    Only the NAME is checked here (``word`` is approve or reject, the id and
-    digest are well formed). Whether a row with that id and digest is waiting,
+
+def decision_file(directory: Path | None, row_id: str, dig: str, word: str, reason: str = "") -> Path:
+    """Create the decision file ``<id>.<digest>.<word>`` (0644, never over one already there); return its path.
+
+    A reject carries its ``reason`` (one of :data:`REJECT_REASONS`) as the
+    file's content; an approve carries none. Only the NAME and the reason are
+    checked here (``word`` is approve or reject, the id and digest are well
+    formed). Whether a row with that id and digest is waiting,
     and not expired, is the caller's check; the overlay's ``decide`` makes it.
     Raises :class:`ReviewError` on a bad name, :class:`FileExistsError` when
     the decision was already written."""
@@ -228,11 +251,27 @@ def decision_file(directory: Path | None, row_id: str, dig: str, word: str) -> P
         raise ReviewError("the decision is approve or reject")
     if not ID_RE.fullmatch(row_id or "") or not DIGEST_RE.fullmatch(dig or ""):
         raise ReviewError("give the row id and the digest exactly as `list` printed them")
+    if word == "reject" and reason not in REJECT_REASONS:
+        raise ReviewError(f"a reject says why: one of {', '.join(REJECT_REASONS)}")
+    if word == "approve" and reason:
+        raise ReviewError("an approve carries no reason")
     base = directory or decisions_dir()
     base.mkdir(mode=0o755, parents=True, exist_ok=True)
     path = base / f"{row_id}.{dig}.{word}"
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
-    os.close(fd)
+    # Written whole under a name no reader looks at, then linked into place
+    # (a link, unlike a rename, refuses a decision already there): a sweep
+    # never sees a reject without its reason, and a failed write leaves no
+    # decision, so the same command can be run again.
+    tmp = base / f".{row_id}.{dig}.{word}.{os.getpid()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(reason)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.link(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
     return path
 
 
@@ -253,6 +292,7 @@ __all__ = [
     "JOB_KINDS",
     "JOB_NONE",
     "REASON_CHARS",
+    "REJECT_REASONS",
     "REVIEW_DIR_ENV",
     "STATUS_EXPIRED",
     "STATUS_FAILED",
@@ -268,6 +308,7 @@ __all__ = [
     "expired",
     "hold_row",
     "read_rows",
+    "reject_reason",
     "released_count",
     "review_dir",
     "row_job",

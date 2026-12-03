@@ -1262,6 +1262,14 @@ def _review_one(row: dict[str, Any]) -> None:
         inbox_id="",
     )
     closed = word == "reject" or matter_file_review.expired(row)
+    # Why SMD rejected it (wrong_file, wrong_pages, missing_file, other), kept
+    # on the row and its audit row so the miss leaves its cause. Read BEFORE
+    # the claim, and never raising: a cause that cannot be read is no cause,
+    # never a claim left with no exit.
+    try:
+        why = matter_file_review.reject_reason(None, row) if word == "reject" else ""
+    except Exception:  # noqa: BLE001 - the reject still finishes, without its cause
+        why = ""
     # One exit per row, ever: two sweeper passes over the same waiting row
     # wrote REPLY_HELD twice, 1 ms apart (2026-12-02); on approve, two sends.
     if not (closed or word == "approve") or not matter_file_review.claim_exit(row):
@@ -1269,11 +1277,12 @@ def _review_one(row: dict[str, Any]) -> None:
     if closed:
         rej, exp = matter_file_review.STATUS_REJECTED, matter_file_review.STATUS_EXPIRED
         status = rej if word == "reject" else exp
-        matter_file_review.finish_claimed(row, status)
+        matter_file_review.finish_claimed(row, status, reject_reason=why)
         _emit_reply_event(
             action_type="REPLY_HELD",
             metadata={
                 "reason": f"matter_files_review_{status}",
+                **({"reject_reason": why} if why else {}),
                 "review_id": row.get("id"),
                 # The email the reply answers, so an expired review's page
                 # names that request (A&P 2026-11-03: "no request linked").
