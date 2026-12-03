@@ -216,7 +216,12 @@ class _Make:
         if c.act == "remove_part":
             self.removes |= {(cell.item, k) for k in cell.keys}
             own = d.own(cell.item)
-            gone = cell.sentences or tuple(p.text for p in own if p.key and p.key in cell.keys)
+            # By key, and by text: a part that is one of the keys' words on its own
+            # is cut even inside a longer entry's run (the transition alone, or the
+            # answer alone, out of "transition + answer").
+            gone = cell.sentences or tuple(
+                p.text for p in own if (p.key and p.key in cell.keys) or book.find(p.text) in cell.keys
+            )
             if not gone:
                 return  # nothing of what it removes is in the response: it complies
             blocks, why = makers.cut(d.blocks, own, gone)
@@ -252,6 +257,22 @@ class _Make:
         for item, key in dict.fromkeys(self.writes):
             if (item, key) in self.removes:
                 out.append(f"response {item}: one rule writes {key!r} and another removes it")
+        return out + self._residue()
+
+    def _residue(self) -> list[str]:
+        """Every removed entry whose words are still in the response, read as one
+        text across its sentences and paragraphs: a removal is proven by the
+        words being gone, never by which part carried the key (a sentence the
+        reader did not split, or an entry split over two paragraphs, still
+        carries them)."""
+        out = []
+        for item, key in sorted(self.removes):
+            entry = self.d.book.entries.get(key)
+            if entry is None:
+                continue
+            said = book_mod.fold(" ".join(p.text for p in self.d.own(item)))
+            if book_mod.words_pattern(entry.text).search(said):
+                out.append(f"response {item}: still holds the words of {key!r}, which a rule removes")
         return out
 
 

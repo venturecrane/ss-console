@@ -308,6 +308,59 @@ def test_an_entry_opening_with_the_books_own_transition_is_found_and_removed_who
     assert {a.item for a in res.applied} == {"2"}  # one entry per sentence the run held
 
 
+COMPLY = "Responding Party will comply."
+
+
+def _never_comply(tmp_path, monkeypatch, entries: dict[str, str], answer: str, key: str, when: str):
+    """Response 2 answered with ``answer``, the book holding ``entries`` too,
+    and one rule removing ``key`` from it."""
+    rows = [*BOOK_ROWS, *({"key": k, "kind": "disposition", "names": ["comply"], "sets": [],
+                           "source": "invented", "text": t} for k, t in entries.items())]  # fmt: skip
+    monkeypatch.setattr(sys.modules[__name__], "BOOK_ROWS", rows)
+    md = MD.replace("Responding Party will produce the bills he has.", answer)
+    rule = {"rule_id": "r9", "doc_kinds": ["discovery_response"], "text": "Never say we will comply."}
+    read = {"rules": [{"rule": "r9", "clauses": [{"quote": "never say we will comply", "standing": True,
+                                                  "act": "remove_part", "doc_types": ["rfp_response"],
+                                                  "keys": [key], "when": when}]}]}  # fmt: skip
+    g = {"items": [{"item": "1", "marks": "N"}, {"item": "2", "marks": "Y",
+                                                 "cells": {"1": {"state": "apply", "keys": [key]}}}]}  # fmt: skip
+    doc = StageDoc(key="00", md=md, doc_type="requests_for_production", hint="requests_for_production")
+    return stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), [rule]), doc)
+
+
+def test_a_shorter_entry_inside_a_longer_entrys_run_is_cut_by_its_words(tmp_path, monkeypatch):
+    """#4348 review P0 (2026-12-03): the run was keyed to the longer entry, so
+    removing the shorter one found no part with its key and "complied" while
+    its sentence shipped. A part is cut by its words as well as by its key, and
+    only that part: the transition before it stays."""
+    res = _never_comply(tmp_path, monkeypatch, {"comply": COMPLY, "combo": COMBO},
+                        f"Responding Party objects to this Request on the ground that it is overbroad. {COMBO}",
+                        "comply", "always")  # fmt: skip
+    tail = res.md.split("NO. 2:")[-1]
+    assert "will comply" not in tail and "said objections, Responding Party responds as follows" in tail
+
+
+@pytest.mark.parametrize(
+    "entries,answer,key",
+    [
+        ({"comply": COMPLY}, f"{COMPLY} Investigation continues.", "comply"),
+        (
+            {"combo": COMBO},
+            "Without waiving said objections, Responding Party responds as follows:\n\n" + COMPLY,
+            "combo",
+        ),
+    ],
+    ids=["inside_an_unsplit_sentence", "split_across_paragraphs"],
+)
+def test_removed_words_left_where_no_part_carries_them_hold_the_document(tmp_path, monkeypatch, entries, answer, key):
+    """#4348 review P0 (2026-12-03): a removal is proven by the words being
+    gone, read across the response's sentences and paragraphs. Words no part
+    carries alone (a sentence the reader did not split, an entry split over two
+    paragraphs) cannot be cut by code, so the job stops for a person."""
+    with pytest.raises(DraftingFailed, match=rf"^rule_unmet: .*still holds the words of '{key}'"):
+        _never_comply(tmp_path, monkeypatch, entries, answer, key, "judged")
+
+
 #: A firm phrase the sentence splitter cuts in two, with an inline list inside it.
 LISTED = "Responding Party objects to this {item} as compound. Responding Party stands on (i) its objection; (ii) its rights."
 

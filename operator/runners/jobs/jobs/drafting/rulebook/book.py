@@ -129,6 +129,12 @@ def exhibit_pattern(text: str) -> re.Pattern[str]:
     return _pattern(text)
 
 
+def words_pattern(text: str) -> re.Pattern[str]:
+    """An entry's words as a pattern to search a ``fold``-ed text for, its
+    slots open (:func:`_pattern`)."""
+    return exhibit_pattern(text)
+
+
 def _pattern(text: str) -> re.Pattern[str]:
     """An entry's words as a pattern over a ``bare`` sentence: ``{item}`` any
     short run of words, ``{exhibit}`` exhibit letters (after "Exhibit" or
