@@ -13,7 +13,7 @@ import pytest
 
 from jobs import firm_wording
 from jobs.drafting.outcome import DraftingFailed
-from jobs.drafting.rulebook import grid, hook, makers, reading, stage, written
+from jobs.drafting.rulebook import grid, hook, makers, reading, stage
 from jobs.drafting.rulebook.types import Instruction, StageDoc, StageJob
 
 from test_drafting_rulebook import BOOK_ROWS, MD
@@ -101,21 +101,20 @@ def test_code_writes_the_firms_words_where_the_grid_says_and_names_each_in_the_n
     assert stage.run(_job(tmp_path, again), _doc()).md == res.md and again.calls == []  # cached: $0
 
 
-def test_a_ground_with_no_book_sentence_is_written_for_the_request_or_left(tmp_path):
-    rules = [{"rule_id": "r9", "text": "On every production response add the cumulative objection."}]
-    read = {"rules": [{"rule": "r9", "clauses": [{"quote": "add the cumulative objection", "standing": True,
+def test_a_ground_with_no_book_sentence_is_left_and_never_written(tmp_path):
+    """No model writes an objection: the response is left as filed and named
+    (the job then holds, ``book_run.stage_left``)."""
+    rules = [{"rule_id": "r9", "text": "On every production response object that it is cumulative."}]
+    read = {"rules": [{"rule": "r9", "clauses": [{"quote": "object that it is cumulative", "standing": True,
                                                   "act": "add_objection", "doc_types": ["rfp_response"],
                                                   "grounds": ["cumulative"], "when": "always"}]}]}  # fmt: skip
-    ok = {"sentences": [{"item": n, "ground": "cumulative", "sentence": f"{LEAD} is cumulative."} for n in ("1", "2")]}
-    model = Model(**{reading.STAGE: read, written.STAGE: ok})
+    model = Model(**{reading.STAGE: read})
     res = stage.run(_job(tmp_path / "a", model, rules), _doc())
-    assert model.stages() == [reading.STAGE, written.STAGE]  # an always clause needs no grid
-    assert res.md.count(f"{LEAD} is cumulative.") == 2
-    assert res.notes[0].startswith("Response 1: an objection was written for this request, by rule r9")
-    refused = Model(**{reading.STAGE: read, written.STAGE: {"sentences": []}})
-    res = stage.run(_job(tmp_path / "b", refused, rules), _doc())
+    assert model.stages() == [reading.STAGE]  # the rule read only: no call writes a sentence
     assert res.md == MD and [(x.item, x.reason) for x in res.left] == [("1", "phrase_missing"), ("2", "phrase_missing")]
-    assert res.notes[0].startswith("Response 1: left as drafted; the firm's standard wording")
+    assert (
+        res.notes[0] == "Response 1: left as drafted; the firm's standard wording has no sentence for this objection."
+    )
 
 
 PROD_RULES = [{"rule_id": "r5", "text": "For bills, produce them under the exhibit they are in."}]
@@ -191,28 +190,26 @@ def test_an_instruction_removing_an_objection_by_key(tmp_path):
     assert "is overbroad" not in res.md and res.notes == ("Response 1: a sentence removed, as the request asks.",)
 
 
-def test_an_email_objection_the_book_has_no_sentence_for_is_written_for_its_number_only(tmp_path):
-    """An emailed ground with no book entry goes through the written path (checked), never a refusal."""
-    ins = Instruction("email", "for No. 2 add a cumulative objection", ("2",), "requests_for_production",
-                      "add_objection", (), ("cumulative",))  # fmt: skip
-    ok = {"sentences": [{"item": "2", "ground": "cumulative", "sentence": f"{LEAD} is cumulative."}]}
-    model = Model(**{written.STAGE: ok})
-    res = stage.run(_job(tmp_path / "a", model, rules=[]), _doc(instructions=(ins,)))
-    assert model.stages() == [written.STAGE]
-    assert res.md.count(f"{LEAD} is cumulative.") == 1
-    assert res.notes[0].startswith("Response 2: an objection was written for this request")
-    bad = {"sentences": [{"item": "2", "ground": "cumulative", "sentence": f"{LEAD} is cumulative of 14 visits."}]}
-    res = stage.run(_job(tmp_path / "b", Model(**{written.STAGE: bad}), rules=[]), _doc(instructions=(ins,)))
-    assert res.md == MD and [(x.item, x.reason) for x in res.left] == [("2", "phrase_missing")]
-
-
-def test_a_hyphenated_ground_is_named_by_its_words_either_way():
-    """FALSIFIER: a substring test refuses "attorney-client privilege" for the ground "attorney client privilege"."""
-    need = written.Need("2", "attorney client privilege", "email", "invented request", "add privilege")
-    book = stage.book_mod.Book({})
-    assert written.check_one(f"{LEAD} is protected by the attorney-client privilege.", need, LEAD, book) == ""
-    need = written.Need("2", "attorney-client privilege", "email", "invented request", "add privilege")
-    assert written.check_one(f"{LEAD} is protected by the attorney client privilege.", need, LEAD, book) == ""
+@pytest.mark.parametrize(
+    "source, quote",
+    [
+        # r22's probes: whatever the words, an objection the book has no sentence for is never written.
+        ("email", "for No. 2 we cannot say it invades privacy, so do not object"),
+        (
+            "email",
+            "for No. 2 object on the ground that, as Responding Party will produce no documents, it is cumulative",
+        ),
+        ("letter", "Request No. 2 should be objected to as cumulative"),  # opposing counsel's words
+    ],
+)
+def test_an_asked_objection_the_book_has_no_sentence_for_is_left_for_its_number_only(tmp_path, source, quote):
+    """No call writes it, the document is unchanged, response 2 alone is left
+    (the job holds ``objection_not_in_book``)."""
+    ins = Instruction(source, quote, ("2",), "requests_for_production", "add_objection", (), ("cumulative",))
+    model = Model()
+    res = stage.run(_job(tmp_path, model, rules=[]), _doc(instructions=(ins,)))
+    assert model.calls == [] and res.md == MD
+    assert [(x.source, x.item, x.reason) for x in res.left] == [(source, "2", "phrase_missing")]
 
 
 def test_the_estimate_counts_the_read_and_each_grid_before_any_call(tmp_path):
