@@ -23,7 +23,7 @@ import re
 import time
 
 from .. import llm
-from ..medchron import prompts
+from ..medchron import form as FORM, prompts
 from ..limits import LimitHold
 from .base import StageRun
 from ..text_rules import ENTRY_START as ENTRY, EXHIBIT_CITE_PLAIN as CITE
@@ -90,7 +90,10 @@ def condense(sr: StageRun, src: str, incident: str, pause: float = PAUSE_SECONDS
         f"{before_n - len(routine)} pre-incident routine skipped"
     )
     out = list(entries)
-    model, system = llm.model_for(sr.cfg, "mechanical"), prompts.load("condense-system", sr.cfg)
+    model, system = (
+        llm.model_for(sr.cfg, "mechanical"),
+        prompts.load("condense-system", sr.cfg, admin_pages=FORM.of(sr)),
+    )
     kept_long = condensed = failed = 0
     for n, i in enumerate(routine, 1):
         orig = entries[i]

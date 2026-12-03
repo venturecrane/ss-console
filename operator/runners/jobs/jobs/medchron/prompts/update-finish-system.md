@@ -27,6 +27,7 @@ EDITS, each naming the finding it settles (`finding`) and exactly one action:
 - `decline`: you will not edit for this finding. `reason` says why, in one sentence a person finishing the chronology can act on. Never leave `action` empty.
 
 Entries are put back in date order after your edits. Delivered entries are never edited. Make the smallest edit that corrects the finding; never rewrite text no finding names.
+{{DEPTH_RULE}}
 
 OUTPUT, and nothing else: ONE JSON object, no prose, no code fence:
 

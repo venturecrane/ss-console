@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -117,11 +118,54 @@ def _write(door: Door, cat: Any) -> revise_stage.Write:
     return lambda system, user, nums, stage: answer_stage.write_once(door, "m", system, user, nums, cat, stage)
 
 
-def _revise(path: Path, change: str, door: Door) -> tuple[revise_stage.Filed, revise_stage.Revised]:
+_TOKEN = re.compile(r"(?<![\w$])(?<!\d\.)(\d{1,3}\.\d{1,2})(?!\.?\d)")
+
+
+def aim(*pairs: tuple[str, str]) -> dict[str, Any]:
+    """A scripted reply of the target call: (number, the attorney's words)."""
+    return {"targets": [{"number": n, "quote": q} for n, q in pairs]}
+
+
+def _plain_aim(change: str, keys: list[str]) -> dict[str, Any]:
+    """The right reply for a change that names its responses plainly by number."""
+    return aim(*((n, n) for n in dict.fromkeys(_TOKEN.findall(change)) if n in keys))
+
+
+def find(change: str, keys: list[str], reply: dict[str, Any] | None = None) -> revise_stage.revise_targets.Found:
+    return revise_stage.targets(
+        change, keys, catalog.load(), lambda _s, _u: _plain_aim(change, keys) if reply is None else reply
+    )
+
+
+class Aimed:
+    """The fake doorway with the target call answered by a scripted reply (the change's plain numbers by default)."""
+
+    def __init__(self, door: Door, change: str, reply: dict[str, Any] | None = None) -> None:
+        self.door, self.change, self.reply = door, change, reply
+        self.aims: list[dict[str, Any]] = []
+
+    @property
+    def calls(self) -> list[dict[str, Any]]:
+        return self.door.calls
+
+    def call(self, stage: str, **kw: Any) -> Any:
+        if stage != revise_stage.revise_targets.STAGE:
+            return self.door.call(stage, **kw)
+        self.aims.append(kw)
+        keys = re.findall(r"(?m)^(\d{1,3}\.\d{1,2}) \(", kw["messages"][0]["content"])
+        reply = _plain_aim(self.change, keys) if self.reply is None else self.reply
+        return SimpleNamespace(text=json.dumps(reply))
+
+
+def _revise(
+    path: Path, change: str, door: Door, reply: dict[str, Any] | None = None
+) -> tuple[revise_stage.Filed, revise_stage.Revised]:
     cat = catalog.load()
     filed = revise_stage.read_filed(path)
-    keys = revise_stage.targets(change, filed.responses.keys, cat)
-    got = revise_stage.revise(filed, _delivered(), change, _inp(), _pol(), _write(door, cat), cat, keys)
+    found = find(change, filed.responses.keys, reply)
+    got = revise_stage.revise(
+        filed, _delivered(), change, _inp(), _pol(), _write(door, cat), cat, found.keys, found=found
+    )
     return filed, got
 
 
@@ -145,15 +189,18 @@ def test_a_change_to_8_4_keeps_the_staff_edit_in_6_and_every_other_paragraph(tmp
 
 
 def test_the_8_series_touches_8_1_to_8_8_and_nothing_else(tmp_path: Path) -> None:
-    cat = catalog.load()
     filed = revise_stage.read_filed(_filed(tmp_path / "filed.docx"))
     keys = filed.responses.keys
-    assert revise_stage.targets("Please fill in the 8 series from the records.", keys, cat) == EIGHTS
-    assert revise_stage.targets("Nos. 8.4 to 8.6 need work.", keys, cat) == ("8.4", "8.5", "8.6")
-    assert revise_stage.targets("She earned 12.50 an hour; fix 9.1.", keys, cat) == ("9.1",)
-    assert revise_stage.targets("The dates are wrong throughout.", keys, cat) == tuple(keys)
+    series = aim(*((n, "the 8 series") for n in EIGHTS))
+    assert find("Please fill in the 8 series from the records.", keys, series).keys == EIGHTS
+    six = aim(*((n, "Nos. 8.4 to 8.6") for n in ("8.4", "8.5", "8.6")))
+    assert find("Nos. 8.4 to 8.6 need work.", keys, six).keys == ("8.4", "8.5", "8.6")
+    assert find("She earned 12.50 an hour; fix 9.1.", keys).keys == ("9.1",)
+    with pytest.raises(revise_stage.Held, match="names no response"):  # code never guesses "every response"
+        find("The dates are wrong throughout.", keys, aim())
     door = Door(_reply(*_none("8.1", "8.2", "8.3"), INCOME, *_none("8.5", "8.6", "8.7", "8.8")))
-    _f, got = _revise(tmp_path / "filed.docx", "Please fill in the 8 series; she earned $4,000 a month.", door)
+    change = "Please fill in the 8 series; she earned $4,000 a month."
+    _f, got = _revise(tmp_path / "filed.docx", change, door, aim(*((n, "the 8 series") for n in EIGHTS)))
     assert len(door.calls) == 1 and got.sections == ("8.0",) and list(got.changed) == ["8.4"]
 
 
@@ -162,8 +209,8 @@ def test_a_number_the_file_does_not_answer_holds_and_nothing_is_written(tmp_path
     with pytest.raises(revise_stage.Held) as held:
         _revise(_filed(tmp_path / "filed.docx"), "Add an answer to 6.5.", door)
     assert held.value.reason == "structure_change" and "6.5" in held.value.why and door.calls == []
-    with pytest.raises(revise_stage.Held, match="structure_change: .*the 7 series"):
-        _revise(tmp_path / "filed.docx", "Redo the 7 series.", door)
+    with pytest.raises(revise_stage.Held, match="structure_change: .*No. 7.1, which the filed response"):
+        _revise(tmp_path / "filed.docx", "Redo the 7 series.", door, aim(("7.1", "the 7 series")))
 
 
 def test_a_form_response_file_that_does_not_read_holds(tmp_path: Path) -> None:
@@ -229,13 +276,13 @@ class _Run(SimpleNamespace):
     pass
 
 
-def _run(tmp_path: Path, change: str, door: Door, cap: float = 10.0) -> Any:
+def _run(tmp_path: Path, change: str, door: Door, cap: float = 10.0, reply: dict[str, Any] | None = None) -> Any:
     written: dict[str, Any] = {}
     data = tmp_path / "data"
     base = data / "base"
     base.mkdir(parents=True)
     _filed(base / "draft.docx")
-    (base / "base.json").write_text(json.dumps({"newer_than_delivery": True}))
+    (base / "base.json").write_text(json.dumps({"filed": {"draft": "f" * 64}, "newer_than_delivery": True}))
 
     def atomic(name: str, text: str) -> None:
         written[name] = text
@@ -244,7 +291,7 @@ def _run(tmp_path: Path, change: str, door: Door, cap: float = 10.0) -> Any:
         data=data,
         _base_dir=base,
         job=SimpleNamespace(request_text=change),
-        doorway=door,
+        doorway=Aimed(door, change, reply),
         firm=SimpleNamespace(
             data={policy.KEY: copy.deepcopy(POLICY), "budget": {"usd_per_million_chars": 3.0}}, model=lambda _k: "m"
         ),
@@ -287,7 +334,7 @@ def test_a_hold_files_nothing_and_says_why_for_smd(tmp_path: Path) -> None:
     with pytest.raises(DraftingFailed, match=r"^held_for_smd: structure_change: .*nothing was filed"):
         revise_hook._revise(run, _record())
     assert not (deliver.out_dir(run.data) / "Responses.docx").exists() and "notes-final.md" not in run.written
-    run = _run(tmp_path / "b", "Redo every response.", Door(), cap=0.4)
+    run = _run(tmp_path / "b", "Redo the 8 series.", Door(), cap=0.4)
     with pytest.raises(DraftingFailed, match=r"^held_for_smd: over_cap: "):
         revise_hook._revise(run, _record())
 

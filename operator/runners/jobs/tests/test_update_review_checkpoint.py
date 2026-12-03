@@ -91,7 +91,7 @@ def _scene(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entries: list[str]) 
         logged=[],
     )
     sr.log = sr.logged.append
-    monkeypatch.setattr(UR.prompts, "load", lambda name, _cfg: name)
+    monkeypatch.setattr(UR.prompts, "load", lambda name, _cfg, **_kw: name)
     monkeypatch.setattr(UR.audit_loop, "run", lambda _sr: 0)
     return sr, doc
 

@@ -82,3 +82,39 @@ def test_an_update_is_queued_with_every_file_a_delivered_row_filed(verbs):
     queued = json.loads((queue / f"{second['job_id']}.json").read_text())
     assert queued["delivered_files"] == {"w-1": SHA_A}
     assert work_digest(queued) == work_digest({k: v for k, v in queued.items() if k != "delivered_files"})
+
+
+def _deliver_form(v, job_id, forms):
+    call(v, "medchron_job_record", peer_uid=ROOT, job_id=job_id, state="running", fields={})
+    rec = {"covered": {"covered": [], "uncovered": [], "pulled": 0}, "delivery": {"folder_id": "f-1"}}
+    if forms is not None:
+        rec["delivery"]["admin_pages"] = forms
+    call(v, "medchron_job_record", peer_uid=ROOT, job_id=job_id, state="delivered", fields=rec)
+
+
+def test_an_update_is_queued_with_the_form_of_the_newest_delivered_row(verbs):
+    """2026-12-02: an update writes its entries in the delivered chronology's
+    administrative-pages form, read from the ledger row (never from a sentence
+    in the document the firm can edit). The newest delivered row per unit wins;
+    a value outside the two is dropped."""
+    v, _db, queue = verbs
+    first = call(v, "medchron_job_submit", envelope=run_envelope())
+    _deliver_form(v, first["job_id"], {"sample": "include"})
+    second = call(v, "medchron_job_submit", envelope=update_envelope(ids=("d-3",)))
+    assert second["accepted"], second
+    assert json.loads((queue / f"{second['job_id']}.json").read_text())["delivered_forms"] == {"sample": "include"}
+    _deliver_form(v, second["job_id"], {"sample": "omit", "other": "short"})
+    third = call(v, "medchron_job_submit", envelope=update_envelope(ids=("d-4",)))
+    assert third["accepted"], third
+    queued = json.loads((queue / f"{third['job_id']}.json").read_text())
+    assert queued["delivered_forms"] == {"sample": "omit"}
+    assert work_digest(queued) == work_digest({k: v for k, v in queued.items() if k != "delivered_forms"})
+
+
+def test_a_matter_whose_rows_record_no_form_carries_none(verbs):
+    v, _db, queue = verbs
+    first = call(v, "medchron_job_submit", envelope=run_envelope())
+    _deliver_form(v, first["job_id"], None)
+    second = call(v, "medchron_job_submit", envelope=update_envelope(ids=("d-3",)))
+    assert second["accepted"], second
+    assert "delivered_forms" not in json.loads((queue / f"{second['job_id']}.json").read_text())

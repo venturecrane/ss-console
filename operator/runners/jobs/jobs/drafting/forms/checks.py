@@ -72,8 +72,9 @@ def _lines(text: str) -> list[str]:
 #: follows.", "Without waiving said objection, responding party responds as follows:"). It opens the
 #: answer and is no item of it, so the checks read the response from the line after it.
 LEAD_IN = re.compile(
-    r"(?i)^(?:(?:without waiving|subject to)\b[^:]*?,\s*)?(?:the\s+)?responding party\s+"
-    r"(?:responds|answers)(?:\s+as follows)?\s*[.:]?$"
+    r"(?i)^(?:(?:without waiving|subject to)\b[^:]*?,\s*)?(?:the\s+)?"
+    r"(?:responding party|(?:cross-)?(?:plaintiff|defendant|complainant)s?|petitioner|respondent)\s+"
+    r"(?:responds|answers|respond|answer)(?:\s+as follows)?\s*[.:]?$"
 )
 
 

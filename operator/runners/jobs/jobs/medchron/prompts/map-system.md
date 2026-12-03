@@ -54,6 +54,6 @@ OUTPUT SHAPE, exactly these five blocks:
 (material date/diagnosis conflicts between records in this chunk, both cited; studies ordered or referenced whose report is not in this chunk, cited; `none observed` if none)
 
 ## FILES-SEEN
-(every === FILE: header in this chunk verbatim, each with `entries: N`, `billing-dates: N`, or `nothing extractable: <one-line reason>`)
+(every === FILE: header in this chunk verbatim, each with `entries: N`, `billing-dates: N`, or `nothing extractable: <one-line reason>`){{LEFT_OUT_BLOCK}}
 
 Style: no em dashes anywhere, use commas or colons. No preamble, no commentary, no summary of your work.

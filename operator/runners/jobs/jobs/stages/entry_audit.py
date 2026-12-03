@@ -58,7 +58,8 @@ from typing import Any, Callable
 from ..deadline import is_transient
 from ..limits import LimitHold
 from ..medchron.audit.run import AuditPaths, run_pool
-from ..medchron.config import DEFAULT_AUDIT_WORKERS
+from ..medchron import form as FORM
+from ..medchron.config import DEFAULT_AUDIT_WORKERS, ADMIN_INCLUDE
 from ..medchron.page_mode import Modes
 from ..medchron.update import entry_confirm as EC, entry_read as ER, review_pages as RV, review_repair as RR
 from . import audit_loop, entry_audit_apply as AP, entry_audit_io as IO
@@ -88,6 +89,8 @@ class Ctx:
     client: str
     workers: int
     npages: Callable[[int], int]
+    #: The unit's admin-pages form (``medchron/form``).
+    form: str = ADMIN_INCLUDE
 
 
 def rehearse(sr: StageRun) -> list[str]:
@@ -120,7 +123,7 @@ def _start(sr: StageRun) -> int:
     workers = int(sr.cfg.get("levers", "audit_workers") or DEFAULT_AUDIT_WORKERS)
     modes = Modes.open(sr.slug_dir, sr.unit.unit)
     ask = IO.Asker(sr, IO.model(sr.cfg), rd / IO.DIR, IO.replaying())
-    c = Ctx(sr, ask, _image_source(sr), modes, _client(sr), workers, pl.npages)
+    c = Ctx(sr, ask, _image_source(sr), modes, _client(sr), workers, pl.npages, FORM.of(sr))
     try:
         return _run(c, doc, md, pl)
     finally:
@@ -201,7 +204,7 @@ def _parses(unit: ER.Unit, lenient: bool) -> IO.Valid:
 
 def _saved(c: Ctx, unit: ER.Unit, name: str, lenient: bool) -> ER.Parsed | None:
     """A good answer on file for either attempt of this read, or None."""
-    system, content = ER.request(unit, c.sr.cfg, c.client, c.images, c.modes)
+    system, content = ER.request(unit, c.sr.cfg, c.client, c.images, c.modes, admin_pages=c.form)
     for attempt in (1, 2):
         lax = lenient and attempt == 2
         text = c.ask.peek(name, f"read{attempt}", system, content, _parses(unit, lax))
@@ -216,7 +219,7 @@ def _read_once(c: Ctx, unit: ER.Unit, name: str, lenient: bool) -> ER.Parsed | N
     got = _saved(c, unit, name, lenient)
     if got is not None:
         return got
-    system, content = ER.request(unit, c.sr.cfg, c.client, c.images, c.modes)
+    system, content = ER.request(unit, c.sr.cfg, c.client, c.images, c.modes, admin_pages=c.form)
     for attempt in (1, 2):
         lax = lenient and attempt == 2
         text, stop = c.ask.ask(name, f"read{attempt}", system, content, _parses(unit, lax))

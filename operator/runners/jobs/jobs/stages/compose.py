@@ -62,7 +62,8 @@ from pathlib import Path
 from typing import Any
 
 from .. import llm
-from ..medchron import prompts, windows as WN
+from ..medchron import form as FORM, left_out as LO, prompts, windows as WN
+from ..medchron.config import ADMIN_OMIT
 from ..limits import LimitHold
 from . import compose_pool
 from .base import StageRun, append_jsonl, read_json
@@ -217,7 +218,10 @@ def clear_outputs(d: Path, i: int) -> None:
     whole, parts = outputs_for(d, i)
     for p in [whole, *parts, parts_record(d, i)]:
         p.unlink(missing_ok=True)
-    pat = re.compile(rf"(chunk-{i:02d}-\d+\.txt|map-{i:02d}(-\d+)?\.md\.truncated|repair-{i:02d}(-\d+)?\.json)$")
+    pat = re.compile(
+        rf"(chunk-{i:02d}-\d+\.txt|map-{i:02d}(-\d+)?\.md\.truncated|map-{i:02d}(-\d+)?\.left_out\.json"
+        rf"|repair-{i:02d}(-\d+)?\.json)$"
+    )
     for p in d.iterdir():
         if pat.match(p.name):
             p.unlink()
@@ -316,8 +320,12 @@ class Chunk:
 
 
 class _Composer:
-    def __init__(self, sr: StageRun, d: Path, models: dict[str, str], system: str, max_tokens: int) -> None:
+    def __init__(
+        self, sr: StageRun, d: Path, models: dict[str, str], system: str, max_tokens: int, omit: bool = False
+    ) -> None:
         self.sr, self.d, self.models, self.system, self.max_tokens = sr, d, models, system, max_tokens
+        #: The omit form: each reply must list what it left out (``medchron/left_out``).
+        self.omit = omit
         self.truncated: list[str] = []
         self.refused: list[str] = []
         self.emptied: list[str] = []
@@ -365,7 +373,16 @@ class _Composer:
             # downstream will ever have of the file. Dropping it left the file
             # unexplained at the coverage gate. Short and complete is kept.
             self.sr.log(f"chunk {c.label} short ({len(r.text)}B from {len(c.text)}B) but complete; kept")
-        (self.d / c.out_name).write_text(r.text, encoding="utf-8")
+        why = LO.problem(r.text) if self.omit and r.stop_reason != "max_tokens" else None
+        if why:
+            # In the omit form a window may itemize nothing because every page
+            # was administrative; a reply that neither itemizes nor lists
+            # anything is no account of the window's pages (a reply that ran
+            # out is repair's, which reads it whole again).
+            self.log_usage(empty=True, left_out=why, **row)
+            self.sr.log(f"chunk {c.label} refused: {why}")
+            return "empty"
+        LO.write_map(self.d, c.out_name, r.text, self.omit, c.text)
         self.log_usage(**row)
         if r.stop_reason == "max_tokens":
             self.truncated.append(c.label)
@@ -558,9 +575,19 @@ def writer_system(sr: StageRun) -> str:
     entries to delivered ones by provider and split a document out as its own
     entry, so standard-form entries in an update repeat delivered visits
     (bug review of the setting, 2026-11-21). The update lane is the job whose
-    `update_base` wrote `runs/<unit>/update/update_plan.json`."""
+    `update_base` wrote `runs/<unit>/update/update_plan.json`.
+
+    The admin-pages form is the one recorded for this unit at its first
+    map start (``medchron/form``): an update's is the delivered chronology's,
+    and a job resumed after the setting changed keeps the form it began in."""
     update = (sr.slug_dir / "runs" / sr.unit.unit / "update" / "update_plan.json").is_file()
-    return prompts.load("map-system", sr.cfg, entry_detail="full" if update else None)
+    detail = FORM.begin(sr.slug_dir, sr.unit.unit, sr.cfg, getattr(sr, "job", None))
+    return prompts.load("map-system", sr.cfg, entry_detail="full" if update else None, admin_pages=detail)
+
+
+def omits(sr: StageRun) -> bool:
+    """True when this unit's maps are written in the omit form (``medchron/form``)."""
+    return FORM.of(sr) == ADMIN_OMIT
 
 
 def run(sr: StageRun) -> int:
@@ -600,7 +627,7 @@ def run(sr: StageRun) -> int:
     sr.log(f"{len(chunks) - len(todo)} chunk(s) already composed, {len(todo)} to run")
 
     models = {t: llm.model_for(sr.cfg, t) for t in ("composition", "judgment")}
-    comp = _Composer(sr, d, models, system, max_tokens)
+    comp = _Composer(sr, d, models, system, max_tokens, omit=omits(sr))
     if "compose" in sr.doorway.batch_stages:
         comp.run_batched(todo)
     else:

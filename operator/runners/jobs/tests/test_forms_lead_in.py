@@ -108,9 +108,11 @@ def _change(src: Path, pol: Any, door: Door) -> tuple[revise_stage.Filed, revise
     cat = catalog.load()
     filed = revise_stage.read_filed(src)
     change = "In 8.4, she earned $4,000 a month."
-    keys = revise_stage.targets(change, filed.responses.keys, cat)
+    found = revise_stage.targets(
+        change, filed.responses.keys, cat, lambda _s, _u: {"targets": [{"number": "8.4", "quote": "In 8.4"}]}
+    )
     write = lambda s, u, n, st: answer_stage.write_once(door, "m", s, u, n, cat, st)  # noqa: E731
-    return filed, revise_stage.revise(filed, _delivered(), change, _inp(), pol, write, cat, keys)
+    return filed, revise_stage.revise(filed, _delivered(), change, _inp(), pol, write, cat, found.keys, found=found)
 
 
 def test_a_changed_objected_answer_opens_with_the_firms_line_and_keeps_the_objection(tmp_path: Path) -> None:
