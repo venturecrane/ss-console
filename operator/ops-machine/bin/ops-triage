@@ -111,8 +111,8 @@ hand_misses() {
   [ -s "$q" ] || return 0
   # The registry is read once, before anything is handed over: when it cannot be
   # read, the queue stays exactly as it is (review r30 L1).
-  local list; list=$(jq -r '.workspaces | to_entries[] | select(.value.seat_app | startswith("hermes-")) | "\(.key)\t\(.value.app)\t\(.value.seat_app | ltrimstr("hermes-"))"' "$reg" 2>/dev/null) || return 0
-  [ -n "$list" ] || return 0
+  local list; list=$(jq -r '.workspaces | to_entries[] | select(.value.seat_app | startswith("hermes-")) | "\(.key)\t\(.value.app)\t\(.value.seat_app | ltrimstr("hermes-"))"' "$reg" 2>/dev/null) || { echo "MISS-QUEUE held: workspace registry unreadable ($reg)"; return 0; }
+  [ -n "$list" ] || { echo "MISS-QUEUE held: workspace registry names no seat ($reg)"; return 0; }
   local keep; keep=$(mktemp)
   # An item for a seat no workspace serves is carried over, never dropped.
   jq -c --argjson seats "$(cut -f3 <<<"$list" | jq -R . | jq -s .)" 'select((.seat // "") as $s | $seats | index($s) | not)' "$q" >> "$keep" 2>/dev/null || { rm -f "$keep"; return 0; }

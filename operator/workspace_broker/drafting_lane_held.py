@@ -4,6 +4,12 @@ The lane gate (``runners/jobs/jobs/lane_proof.py``) notes ``lane_unproven: <key>
 on a queued job in the same state. A same-state record writes no transition
 row, so without this one the hold never reached the ledger the hourly miss
 collector reads (``operator/bin/lib/miss_derive.py``). NOT a transition.
+
+NO MATTER ON THE ROW (review r30 re-read). It is written with ``matter_ref`` NULL:
+the firm's per-matter audit record and its CSV list a matter's rows by
+``matter_ref`` (``src/lib/portal/operator/object-audit-record.ts`` scopeToRef),
+and a lane hold is SMD's bookkeeping, not an act on the matter. The collector
+keys on ``job_id``.
 """
 
 from __future__ import annotations
@@ -21,4 +27,4 @@ def audit(verbs: Any, job_id: str, state: str, row: dict[str, Any], fields: dict
     if not reason.startswith(LANE_HOLD_PREFIX):
         return
     held = {"job_id": job_id, "state": state, "document_class": row["document_class"], "reason": reason[:120]}
-    verbs._audit(LANE_HELD_AUDIT_TYPE, held, row["matter_id"])
+    verbs._audit(LANE_HELD_AUDIT_TYPE, held, None)
