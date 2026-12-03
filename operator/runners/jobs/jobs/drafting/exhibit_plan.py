@@ -272,23 +272,14 @@ def run(data: Path, firm_data: dict[str, Any] | None, plan: list[dict[str, Any]]
     return rec
 
 
-#: The words a left-out page's class prints as, in the attorney notes.
-_CLASS_WORDS = {"other": "another person's", "word_file": "a Word file", "request_letter": "request letter",
-                "vendor_index": "vendor index", "correspondence": "correspondence"}  # fmt: skip
-
-
-def _unkept(data: Path) -> dict[str, str]:
-    """File id -> why it leaves its exhibit: every one of its pages was read
-    and left out (the page map). {} when there is no page map."""
+def _unkept(data: Path) -> set[str]:
+    """The file ids every one of whose pages was read and left out (the page
+    map); empty when there is no page map."""
     p = Path(data) / PAGE_MAP
     if not p.is_file():
-        return {}
-    out = {}
-    for fid, f in json.loads(p.read_text(encoding="utf-8"))["files"].items():
-        if not f.get("kept") and not f.get("needs_read"):
-            left = ", ".join(f"{n} {_CLASS_WORDS.get(c, c.replace('_', ' '))}" for c, n in sorted(f["left"].items()))
-            out[str(fid)] = f"no page kept when its pages were read ({left})"
-    return out
+        return set()
+    files = json.loads(p.read_text(encoding="utf-8"))["files"]
+    return {str(fid) for fid, f in files.items() if not f.get("kept") and not f.get("needs_read")}
 
 
 def load(data: Path, pages: bool = True) -> dict[str, Any] | None:
@@ -296,15 +287,19 @@ def load(data: Path, pages: bool = True) -> dict[str, Any] | None:
     privilege wall moves printed emails out after transcription, later than the
     plan is made: a file walled since leaves its exhibit here and is counted.
     With the page map written (``exhibits.decide``), a document with no page
-    kept leaves its exhibit too, with its reason in ``left_out``; ``pages``
-    False reads the placement alone (what the page read reads)."""
+    kept leaves its exhibit too and is listed under ``unkept`` (its ids), never
+    in ``left_out``: the attorney notes print ``left_out``, and a reason built
+    from the page map could tell the firm another person's record was in the
+    file in words the Captain never approved (review r32, 2026-12-02); the page
+    map keeps why, for SMD. ``pages`` False reads the placement alone (what the
+    page read reads)."""
     p = Path(data) / FILE
     if not p.is_file():
         return None
     rec = json.loads(p.read_text(encoding="utf-8"))
-    gone = _unkept(data) if pages else {}
+    gone = _unkept(data) if pages else set()
+    rec["unkept"] = sorted(str(f.get("id")) for e in rec["exhibits"] for f in e["files"] if str(f.get("id")) in gone)
     for e in rec["exhibits"]:
-        rec["left_out"] += [{**f, "reason": gone[str(f.get("id"))]} for f in e["files"] if str(f.get("id")) in gone]
         e["files"] = [f for f in e["files"] if str(f.get("id")) not in gone]
     walled = walled_ids(data)
     for e in rec["exhibits"]:
