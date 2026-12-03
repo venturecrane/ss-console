@@ -38,7 +38,7 @@ def refusal(broker: BrokerContext, ref: Any, requester: Any) -> str | None:
             "redo_refused:no_reply: the delivered job's request email is not in this seat's Inbox as a received "
             "message, so the redo's reply could not be sent in its thread; nothing was queued"
         )
-    refused = reply_refusal(broker.customer_path, str(found.get("sender") or ""), str(requester or ""))
+    refused = reply_refusal(broker.customer_path, str(found.get("sender") or ""), requester, job=True)
     if refused is not None:
         return f"redo_refused:no_reply: {refused}, so the redo's reply could not be sent; nothing was queued"
     return None

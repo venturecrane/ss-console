@@ -483,7 +483,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     if found is None or not found["graph_message_id"]:
         raise BindingRefused("that email is not in this seat's Inbox as a received message")
     sender = found["sender"]
-    refused = reply_refusal(broker.customer_path, sender, expected_sender if kind in JOB_KINDS else None)
+    refused = reply_refusal(broker.customer_path, sender, expected_sender, job=kind in JOB_KINDS)
     if refused is not None:
         raise BindingRefused(refused)
     if kind in JOB_KINDS:

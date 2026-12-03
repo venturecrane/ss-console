@@ -120,6 +120,18 @@ def test_the_check_refuses_a_redo_whose_reply_the_binding_would_refuse(verbs, mo
             assert out["reason"].startswith("redo_refused:no_reply: ") and why in out["reason"], out
 
 
+def test_the_check_refuses_a_redo_whose_requester_is_not_on_record(tmp_path, monkeypatch):
+    """The check-only answer with no ``requested_by`` (a delivered row with no
+    requester) is refused: a reply would bind to no one."""
+    found = {"graph_message_id": "g-1", "sender": "admin@example.test", "conversation_id": "c-1"}
+    monkeypatch.setattr(msgraph_lookup, "find_received", lambda _o, _r: found)
+    broker = SimpleNamespace(msgraph=object(), ledger=object(), audit_db_path="audit.db", customer_path=_seat(tmp_path))
+    for missing in (None, ""):
+        got = medchron_redo_reply.refusal(broker, "msg-1@example.test", missing)
+        assert got is not None and "not the person who requested the job" in got
+    assert medchron_redo_reply.refusal(broker, "msg-1@example.test", "admin@example.test") is None
+
+
 def test_the_verb_table_refuses_a_checked_redo_whose_request_email_is_not_in_the_inbox(verbs, monkeypatch, tmp_path):
     """The check-only answer is ``checked`` only when the delivered job's
     request email resolves as a reply would bind (``reply_binding.request_email``)."""
