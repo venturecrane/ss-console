@@ -51,6 +51,7 @@ from .cycle_window import Window, cycle_window, resolve_anchor, resolve_effectiv
 from . import medchron_credits
 from .lane_ledger import ReplyOnce, StateRecord
 from .medchron_update import ADDED_COLUMNS, client_keys, update_block
+from .medchron_redo import headroom
 from .medchron_coverage import parse_covered, parse_why, union_coverage, validate_covered
 from . import medchron_progress, seat_config
 
@@ -206,17 +207,25 @@ HELD_STALE_AFTER = timedelta(hours=24 * 7)
 # Both forms are written out in full rather than composed: a query built by
 # concatenation reads as an injection risk to every scanner and every reviewer,
 # even when every part is a literal.
+#
+# A redo's pages are never the firm's (2026-12-02, ``medchron_redo``): a row
+# with ``redo_of`` set counts 0 pages and 0 documents in the allowance's debit
+# from its submit on, whatever its ending; its cents stay in SMD's spend.
 _DEBITS_SQL = (
     "SELECT COALESCE(SUM(p), 0) AS pages, COALESCE(SUM(d), 0) AS documents, "
     "COALESCE(SUM(c), 0) AS cents FROM ("
-    "SELECT MAX(pages) AS p, MAX(documents) AS d, SUM(cents) AS c FROM medchron_jobs "
+    "SELECT MAX(CASE WHEN redo_of IS NULL THEN pages ELSE 0 END) AS p, "
+    "MAX(CASE WHEN redo_of IS NULL THEN documents ELSE 0 END) AS d, "
+    "SUM(cents) AS c FROM medchron_jobs "
     "WHERE cents > 0 AND created_at >= ? AND created_at < ? "
     "GROUP BY COALESCE(work_digest, id))"
 )
 _DEBITS_SQL_EXCLUDING = (
     "SELECT COALESCE(SUM(p), 0) AS pages, COALESCE(SUM(d), 0) AS documents, "
     "COALESCE(SUM(c), 0) AS cents FROM ("
-    "SELECT MAX(pages) AS p, MAX(documents) AS d, SUM(cents) AS c FROM medchron_jobs "
+    "SELECT MAX(CASE WHEN redo_of IS NULL THEN pages ELSE 0 END) AS p, "
+    "MAX(CASE WHEN redo_of IS NULL THEN documents ELSE 0 END) AS d, "
+    "SUM(cents) AS c FROM medchron_jobs "
     "WHERE cents > 0 AND created_at >= ? AND created_at < ? "
     "AND COALESCE(work_digest, id) NOT IN "
     "(SELECT COALESCE(work_digest, id) FROM medchron_jobs WHERE id = ?) "
@@ -252,6 +261,11 @@ PROJECTION = (
     # no reader shows it until its wording is decided.
     "kind",
     "stage",
+    # 2026-12-02 (``medchron_redo``): the delivered job a redo rebuilds, an
+    # id only. The console leaves a redo's pages out of the cycle's use the
+    # way ``_DEBITS_SQL`` does; byte-pinned to the overlay's
+    # `_MEDCHRON_JOBS_COLUMNS`.
+    "redo_of",
 )
 
 
@@ -270,8 +284,10 @@ def digest(obj: Any) -> str:
 #: two different envelope digests for one piece of work, and the second one is a
 #: second bill. The work digest excludes provenance so the duplicate is visible,
 #: and excludes ``cap_usd`` so lowering the cap on a retry still reads as the
-#: same job rather than a new one.
-_WORK_KEYS = ("matter", "units", "incident", "injuries", "selection", "update")
+#: same job rather than a new one. ``redo_of`` (2026-12-02, ``medchron_redo``):
+#: a redo is its own work (its pages never debited, ``_DEBITS_SQL``) and never
+#: reads as a twin of the delivered job it rebuilds; absent, digests are unchanged.
+_WORK_KEYS = ("matter", "units", "incident", "injuries", "selection", "update", "redo_of")
 
 
 def work_digest(envelope: dict[str, Any]) -> str:
@@ -574,6 +590,11 @@ class MedchronLedger(StateRecord, ReplyOnce, medchron_credits.CreditLedger):
                 "pages_remaining": 0,
                 **extra,
             }
+        # A redo's pages are not debited (``_DEBITS_SQL``); while it runs it may
+        # read up to the delivered job's pages however spent the cycle is
+        # (``medchron_redo.headroom``).
+        if exclude_job_id:
+            own_credit = max(own_credit, headroom(self, exclude_job_id))
         remaining = max(0, allowance - pages) + own_credit
         return {
             "month": window.label,
@@ -605,7 +626,8 @@ class MedchronLedger(StateRecord, ReplyOnce, medchron_credits.CreditLedger):
         try:
             conn.execute(
                 "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_id, matter_number, requester, "
-                "request_ref, envelope_digest, work_digest, client_keys, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "request_ref, envelope_digest, work_digest, client_keys, kind, redo_of) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     job_id,
                     now,
@@ -619,6 +641,7 @@ class MedchronLedger(StateRecord, ReplyOnce, medchron_credits.CreditLedger):
                     work_digest(envelope),
                     json.dumps(client_keys(envelope)),
                     medchron_progress.kind_of(envelope),
+                    envelope.get("redo_of"),
                 ),
             )
             conn.commit()

@@ -295,8 +295,55 @@ def chronology_name(sr: StageRun) -> str:
     return name.replace("{CLIENT}", sr.unit.client_name).replace("{MM-DD-YY}", stamp)
 
 
+#: ``dag.py``'s rows for a redo's two stops ("failed"/"held" are ``dag.FAILED``/``dag.HELD``).
+REDO_EXITS = {
+    2: (
+        "failed",
+        "render_unmeasured: render: the redo's new document pages could not be measured; nothing was filed",
+    ),
+    3: (
+        "held",
+        "redo_no_collapse: render: the redo's record does not show each visit written once (no visit_once "
+        "record, a visit fell back or was left as merged, none was composed, or the new document runs over "
+        "85% of the delivered pages), so the redo's "
+        "reply could not be true; nothing was filed",
+    ),
+    4: (
+        "held",
+        "redo_refused:not_newest: render: the firm has had a newer chronology on this matter than the one "
+        "redone, or that could not be read; nothing was filed",
+    ),
+}
+
+
 def run(sr: StageRun) -> int:
     rd = sr.slug_dir / "runs" / sr.unit.unit
     out_dir = sr.slug_dir / "out" / sr.unit.unit
     text = (rd / "final-chronology.md").read_text(encoding="utf-8")
-    return render_text(text, out_dir / chronology_name(sr), cfg=sr.cfg, incident_date=sr.job.incident_date, log=sr.log)
+    dst = out_dir / chronology_name(sr)
+    code = render_text(text, dst, cfg=sr.cfg, incident_date=sr.job.incident_date, log=sr.log)
+    if code or not getattr(sr.job, "redo_of", None):
+        return code
+    # A redo's reply states the new document's pages (``medchron/redo.py``),
+    # measured here on the rendered pages, before anything is filed.
+    from ..medchron import redo
+
+    stale = redo.newer(sr.job)
+    if stale is not None:
+        sr.log(f"redo: not filed: {stale}")
+        return redo.NOT_NEWEST_EXIT
+    held = redo.not_once(rd)
+    if held is not None:
+        sr.log(f"redo: not filed: {held}; the reply would claim a form it cannot show")
+        return redo.NO_COLLAPSE_EXIT
+    try:
+        after = redo.record(rd, dst, firm_form=sr.cfg.admin_pages)
+    except redo.Unmeasured as exc:
+        sr.log(f"redo: the new document's pages could not be measured ({exc})")
+        return redo.UNMEASURED_EXIT
+    sr.log(f"redo: the new document runs {after} pages")
+    held = redo.too_long(getattr(sr.job, "redo_pages_before", None), after)
+    if held is not None:
+        sr.log(f"redo: not filed: {held}")
+        return redo.NO_COLLAPSE_EXIT
+    return 0

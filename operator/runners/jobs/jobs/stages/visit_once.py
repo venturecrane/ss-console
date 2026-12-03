@@ -22,8 +22,12 @@ facts, merge them per label, repair a heading and read for what is missing.
   counted once.
 * Before EVERY model call the stage's spend since its first start, plus the
   largest call it has made, must fit the compose budget; a call that does not
-  fit stops the stage: the visit keeps its union entry (`fell_back`: budget),
-  no further visit starts, exit 0 with counts.
+  fit stops the stage: that visit and every later selected one keep their
+  union entries as `not_selected` (never `fell_back`), exit 0 with counts.
+* A redo stops the job here (exit 2, held, merged.md stays the union) the
+  moment it cannot state every eligible visit once: one fell back, one was not
+  selected, or none was composed (``visit_once_redo``). Its unit is never in
+  the `each_writeup` form: such a unit holds, and ``release`` refuses it.
 * Pieces are cut from every ELIGIBLE visit's pages, so a piece's pages (and
   its saved answer) never move with the selection.
 * A redo (``job.redo_of``) reads the delivered job's side copy (``redo-prior``)
@@ -57,9 +61,9 @@ from pathlib import Path
 from typing import Any
 
 from ..limits import LimitHold
-from ..medchron import form as FORM
+from ..medchron import form as FORM, redo_reuse as _redo_reuse
 from ..medchron.config import VISITS_EACH
-from . import merge_falsify as mf, visit_once_check as C
+from . import merge_falsify as mf, visit_once_check as C, visit_once_redo as R
 from .base import StageRun, read_json, read_jsonl
 from .visit_once_compose import Ctx, Result, compose_visit, cut_pieces, page_dates, page_id
 from ..text_rules import ENTRY_START
@@ -73,7 +77,7 @@ HOLD_RATIO = 0.70
 HOLD_FIRST, HOLD_EVERY = 3, 10
 EDIT_SHARE = 0.08  # ``medchron/update/entry_read.EDIT_SHARE``, the tripwire
 INSIDE_SHARE = 0.6  # a composed visit's sentences, as a share of its union entry's
-PRIOR_DIR = "redo-prior"  # the delivered job's read-only side copy (#4315 ``redo_reuse.PRIOR_DIR``)
+PRIOR_DIR = _redo_reuse.PRIOR_DIR  # the delivered job's read-only side copy, staged by ``redo_seed``
 
 
 def _calls() -> Any:
@@ -379,9 +383,20 @@ def _refuses(sr: StageRun, p: Plan) -> str | None:
 def run(sr: StageRun) -> int:
     d = sr.slug_dir / "runs" / sr.unit.unit
     union = _union(d)
+    if getattr(sr.job, "redo_of", None) and union.strip() and FORM.visits_form(sr) == VISITS_EACH:
+        _atomic(d / MERGED, union.encode("utf-8"))
+        _record(d, None, {}, {"form": VISITS_EACH, "held": R.EACH_HELD, "dollars": 0.0})
+        sr.log(f"visit_once: the redo stops here: {R.EACH_HELD}")
+        return R.EXIT_REDO
     if FORM.visits_form(sr) == VISITS_EACH or not union.strip():
         _atomic(d / MERGED, (d / UNION).read_bytes())
-        _record(d, None, {}, {"form": FORM.visits_form(sr), "dollars": 0.0})
+        # A redo with no visit at all states each of none once: its counts are on record.
+        counts = (
+            dict.fromkeys(("eligible", "not_selected", "not_selected_words"), 0)
+            if getattr(sr.job, "redo_of", None)
+            else {}
+        )
+        _record(d, None, {}, {"form": FORM.visits_form(sr), "dollars": 0.0, **counts})
         sr.log("visit_once: each write-up kept as merged; nothing spent")
         return 0
     if getattr(sr.job, "redo_of", None) and prior_dir(sr) is None:
@@ -460,8 +475,9 @@ def _compose_all(sr: StageRun, d: Path, union: str, p: Plan, calls: Any, base: f
         try:
             results[v.idx] = compose_visit(c, v)
         except C.BudgetStop as exc:
-            results[v.idx] = Result("fell_back", "budget", v.text, v.words, v.words)
-            late = p.selected[n + 1 :]
+            # The stopped visit is not a fall-back: it and every later one were
+            # not composed for want of budget, so they are not_selected.
+            late = p.selected[n:]
             sr.log(f"visit_once: the compose budget stops the stage at visit {n + 1}: {exc}")
             break
         except LimitHold:
@@ -482,6 +498,11 @@ def _compose_all(sr: StageRun, d: Path, union: str, p: Plan, calls: Any, base: f
     p.not_selected = late + p.not_selected
     p.selected = [v for v in p.selected if v not in late]
     out = _assemble(union, p.visits, results)
+    if getattr(sr.job, "redo_of", None) and (held := R.short(p, results)) is not None:
+        _atomic(d / MERGED, union.encode("utf-8"))
+        _record(d, p, results, {"form": "once", "held": held, "dollars": _dollars(sr, p, calls)})
+        sr.log(f"visit_once: the redo stops here: {held}")
+        return R.EXIT_REDO
     _atomic(d / MERGED, out.encode("utf-8"))
     _record(d, p, results, {"form": "once", "dollars": _dollars(sr, p, calls)})
     sr.log(f"visit_once: {sum(r.status == 'composed' for r in results.values())} composed, "
@@ -522,7 +543,11 @@ def _assemble(union: str, visits: list[Visit], results: dict[int, Result]) -> st
 
 # ---- SMD's release of a held unit ($0) -------------------------------------------------
 def release(slug_dir: Path, unit: str, why: str) -> str:
-    """Record `each_writeup` for `unit`, with `why`: a resume copies the union at $0."""
+    """Record `each_writeup` for `unit`, with `why`: a resume copies the union at $0.
+    Refused for a redo's unit (``visit_once_redo.release_refusal``)."""
+    refused = R.release_refusal(Path(slug_dir), unit)
+    if refused is not None:
+        raise R.ReleaseRefused(refused)
     return FORM.visits_set(slug_dir, unit, VISITS_EACH, f"released by SMD: {why}")
 
 
@@ -536,7 +561,11 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if not a.why.strip():
         ap.error("--why must say why")
-    print(f"visit_once: {a.unit} released to {release(a.slug_dir, a.unit, a.why.strip())}")
+    try:
+        print(f"visit_once: {a.unit} released to {release(a.slug_dir, a.unit, a.why.strip())}")
+    except R.ReleaseRefused as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 2
     return 0
 
 

@@ -724,6 +724,18 @@ def test_a_delivered_chronology_job_replies_to_its_requester_once(tmp_path: Path
     assert len(box.replies()) == 1
 
 
+def test_a_job_with_no_requester_on_record_is_refused(tmp_path: Path) -> None:
+    """A delivered job whose requester is NULL binds no reply
+    (``recipient_policy.reply_refusal``'s explicit ``job`` flag): "no
+    requester" never reads as "not a job"."""
+    job = _chronology_job(tmp_path, ["running", "delivered"], requester=None)  # type: ignore[arg-type]
+    box = FakeMailbox()
+    _ack_in_thread(box)
+    out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": job})
+    assert out["bound"] is False and "requested the job" in out["reason"]
+    assert box.replies() == []
+
+
 @pytest.mark.parametrize(
     "reason",
     [

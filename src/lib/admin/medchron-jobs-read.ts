@@ -46,6 +46,10 @@ export interface MedchronJobRow {
    * rows written before the seat carried the column, or on an overlay that
    * does not yet project it; either way that row is its own group. */
   workDigest: string | null
+  /** The delivered job an SMD redo rebuilds (2026-12-02), null for any other
+   * row. A redo's pages are never the firm's: they count 0 toward the cycle's
+   * use, as in the seat's `_DEBITS_SQL`; its cents still count. */
+  redoOf: string | null
 }
 
 export interface MedchronMonthTotals {
@@ -157,6 +161,7 @@ export function parseJobRow(raw: unknown): MedchronJobRow | null {
     reason: asText(r['reason']),
     folderId: asText(r['folder_id']),
     workDigest: asText(r['work_digest']),
+    redoOf: asText(r['redo_of']),
   }
 }
 
@@ -164,13 +169,14 @@ export function parseJobRow(raw: unknown): MedchronJobRow | null {
  * work digest (a row without one stands alone), pages as the group's MAX,
  * cents as its SUM. (The seat also takes MAX(documents); the console carries
  * no debited-documents figure, so it is not computed here.) A chronology that
- * took three launches is one debit of its pages and three of its cents. */
+ * took three launches is one debit of its pages and three of its cents. An
+ * SMD redo's rows count no pages (the seat's `redo_of IS NULL` rule). */
 function groupedDebits(debited: MedchronJobRow[]): { pages: number; cents: number } {
   const groups = new Map<string, { pages: number; cents: number }>()
   for (const j of debited) {
     const key = j.workDigest ?? `id:${j.id}`
     const g = groups.get(key) ?? { pages: 0, cents: 0 }
-    g.pages = Math.max(g.pages, j.pages)
+    g.pages = Math.max(g.pages, j.redoOf ? 0 : j.pages)
     g.cents += j.cents
     groups.set(key, g)
   }

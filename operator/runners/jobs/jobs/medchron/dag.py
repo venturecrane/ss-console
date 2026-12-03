@@ -28,6 +28,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 from .dag_check import stages_from as stages_from, validate as _validate
+from ..stages import visit_once_redo as _VISIT_ONCE_REDO
 from .dag_visit_once import rehearse as _visit_once_rehearse, run as _visit_once_run, unpaid as _visit_once_unpaid
 from .job import Job, Unit
 from ..stages import (
@@ -149,15 +150,7 @@ STAGES: tuple[Stage, ...] = (
         scope="slug",
         runner=_listing.run,
         external=True,
-        exit_map={
-            _listing.DELIVERED_EXIT: (
-                REFUSED,
-                "list_matter: this matter already holds a delivered chronology, so the request is an update "
-                'into it, not a run; nothing was read or charged. Resubmit with update: {"into": '
-                '"delivered_chronology", "chronology_file_id": "<the delivered document id>"} and '
-                "selection.include_file_ids naming only the documents the delivery did not cover",
-            )
-        },
+        exit_map=dict(_listing.EXITS),
     ),
     Stage("decide_selection", "", _slug, scope="slug", requires=("list_matter",), decision="selection"),
     Stage(
@@ -337,6 +330,10 @@ STAGES: tuple[Stage, ...] = (
                 REFUSED,
                 "visit_once: the redo did not start (prior applied edits exceed 8% of projected sentences); "
                 "nothing was spent",
+            ),
+            _VISIT_ONCE_REDO.EXIT_REDO: (
+                HELD,
+                "redo_no_collapse: visit_once: the redo cannot state every eligible visit once",
             ),
         },
     ),
@@ -549,7 +546,7 @@ STAGES: tuple[Stage, ...] = (
         ],
         requires=("audit",),
         runner=_render.run,
-        exit_map={1: (FAILED, "render: the limitations section produced no paragraphs")},
+        exit_map={1: (FAILED, "render: the limitations section produced no paragraphs"), **_render.REDO_EXITS},
     ),
     Stage(
         "manifest",

@@ -141,8 +141,24 @@ def visits_form(sr: Any) -> str:
     slug_dir, unit = Path(sr.slug_dir), sr.unit.unit
     if (kept := visits_read(slug_dir, unit)) is not None:
         return kept
-    form, why = visits_decide(slug_dir, unit, sr.cfg, getattr(sr, "job", None))
+    job = getattr(sr, "job", None)
+    form, why = visits_decide(slug_dir, unit, sr.cfg, job)
+    redo_of = getattr(job, "redo_of", None)
+    if redo_of:
+        _mark_redo(slug_dir, unit, str(redo_of))
     return visits_set(slug_dir, unit, form, why)
+
+
+def _mark_redo(slug_dir: Path, unit: str, redo_of: str) -> None:
+    """Record that `unit` belongs to a redo (``redo_marked``)."""
+    rec = _record(slug_dir, unit)
+    rec["redo_of"] = redo_of
+    _write(slug_dir, unit, rec)
+
+
+def redo_marked(slug_dir: Path, unit: str) -> bool:
+    """`unit` belongs to a redo: ``visit_once release`` refuses it."""
+    return bool(_record(Path(slug_dir), unit).get("redo_of"))
 
 
 def visits_set(slug_dir: Path, unit: str, form: str, why: str) -> str:
@@ -151,9 +167,13 @@ def visits_set(slug_dir: Path, unit: str, form: str, why: str) -> str:
         raise ValueError(f"unknown visits form {form!r}")
     rec = _record(Path(slug_dir), unit)
     rec.update({"visits": form, "visits_why": why})
+    _write(Path(slug_dir), unit, rec)
+    return form
+
+
+def _write(slug_dir: Path, unit: str, rec: dict[str, Any]) -> None:
     p = path(Path(slug_dir), unit)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
     tmp.replace(p)
-    return form

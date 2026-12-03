@@ -2042,7 +2042,7 @@ def _deliver_job_reply(session_id: str) -> str:
     Graph seat (the only one with a bound reply). ``none`` when this turn owes
     none. Never raises."""
     sources = binding.TURN_SOURCES
-    wake = job_reply.owed(sources.wake_job(session_id), sources.scheduled(session_id))
+    wake = job_reply.owed_for(sources, session_id)
     if wake is None or _JOB_REPLIES.settled(turn := job_reply.turn_key(session_id, wake)):
         return "none"
     try:

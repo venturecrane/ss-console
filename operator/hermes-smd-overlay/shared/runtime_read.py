@@ -104,6 +104,10 @@ _MEDCHRON_JOBS_COLUMNS: tuple[str, ...] = (
     # chronology by it the way the seat's debit does, so a package relaunched
     # three times reads as one debit of its pages on both surfaces.
     "work_digest",
+    # 2026-12-02 (ss-console ``medchron_redo``): the delivered job an SMD redo
+    # rebuilds, an id only. A redo's pages are never the firm's: the console
+    # leaves them out of the cycle's use the way the broker's debit does.
+    "redo_of",
 )
 
 # SMD's page credits against the allowance (2026-10-29), carried beside the
