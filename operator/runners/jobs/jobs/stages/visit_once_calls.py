@@ -18,8 +18,8 @@ failure at $0, never asked again by a later visit or a resume).
 
 A REPLY THAT DOES NOT VALIDATE (unparsable, cut off, a page or fact id that
 is not in the request) is asked once more. What happens after that is per
-call: a piece's facts are left out of the result (its visits fall back), a
-merge halves its facts down to depth 3 and then returns them unmerged, a
+call: a piece is halved down to single pages, and a page that still fails
+leaves the piece out of the result (its visits fall back), a merge halves its facts down to depth 3 and then returns them unmerged, a
 repair returns [], a reader returns None.
 
 A model call the stage's compose budget cannot fit raises ``BudgetStop``
@@ -50,6 +50,10 @@ DIR = "visit_once"
 #: Opus passes high explicitly (llm.EFFORT_DEFAULTS: the default differs by model).
 EFFORT = "high"
 MAX_TOKENS = 16_000
+#: A piece over this many characters of page text is split before it is
+#: asked: on the A&P redo of 12-03 every piece up to 8,685 characters answered
+#: within MAX_TOKENS, and every one from 26,750 up was cut off.
+PIECE_CHARS = 8_000
 #: A reply cut off at MAX_TOKENS is asked once more with this budget.
 RETRY_MAX_TOKENS = 32_000
 LABELS = ("history", "exam", "results", "medications", "procedures", "assessment", "plan", "other")
@@ -156,10 +160,13 @@ def parse_json(text: str) -> Any:
     return None
 
 
-def _ask(sr: StageRun, kind: str, key: str, system: str, user: str, validate: Callable[[Any, int], Any]) -> Any:
+def _ask(
+    sr: StageRun, kind: str, key: str, system: str, user: str, validate: Callable[[Any, int], Any], saved_only=False
+) -> Any:
     """The validated answer to one request, or None after two failed attempts.
     `validate(parsed, attempt)` returns the answer or None; attempt 2 may be
-    more lenient. A saved answer is reused (no call) when it validates."""
+    more lenient. A saved answer is reused (no call) when it validates;
+    `saved_only` returns None rather than asking."""
     model = llm.model_for(sr.cfg, "composition")
     h = _hash(system, model, user)
     path = sr.slug_dir / "runs" / sr.unit.unit / DIR / f"{kind}-{h[:32]}.json"
@@ -174,6 +181,8 @@ def _ask(sr: StageRun, kind: str, key: str, system: str, user: str, validate: Ca
         else:
             max_tokens = RETRY_MAX_TOKENS
         first = done + 1  # only the attempts not yet made; after attempt 2, none: a failure at $0
+    if saved_only:
+        return None
     for attempt in range(first, 3):
         try:
             r = sr.doorway.call(
@@ -261,17 +270,41 @@ def _piece_text(pages: list[tuple[str, str]]) -> str:
     return "\n\n".join(f"[page {pid}]\n{text.strip()}" for pid, text in pages)
 
 
+def _piece_facts(sr: StageRun, system: str, piece_id: str, pages: list[tuple[str, str]]) -> list[Fact] | None:
+    """A piece's facts. One over PIECE_CHARS is halved before it is asked
+    (unless a saved answer for it validates), and one whose reply fails twice
+    after; down to single pages, None when a page still fails. Halves are new
+    requests, so a resume reuses every answer already paid for."""
+    ids = {str(pid) for pid, _ in pages}
+    big = len(pages) > 1 and sum(len(t) for _, t in pages) > PIECE_CHARS
+    got = _ask(sr, "facts", piece_id, system, _piece_text(pages), _facts_validator(piece_id, ids), saved_only=big)
+    if got is not None or len(pages) < 2:
+        return got
+    total, run, mid = sum(len(t) for _, t in pages), 0, 1
+    for mid in range(1, len(pages)):  # the page where half the text is reached
+        run += len(pages[mid - 1][1])
+        if run * 2 >= total:
+            break
+    sr.log(f"  visit_once facts {piece_id}: split into {mid} and {len(pages) - mid} pages")
+    out: list[Fact] = []
+    for half, tag in ((pages[:mid], "a"), (pages[mid:], "b")):
+        part = _piece_facts(sr, system, f"{piece_id}{tag}", half)
+        if part is None:
+            return None
+        out += part
+    return out
+
+
 def facts(sr: StageRun, pieces: list[tuple[str, list[tuple[str, str]]]]) -> dict[str, list[Fact]]:
-    """{piece_id: [Fact]}, one call per piece. A piece whose reply never
-    validated is absent from the result: nothing was read from it."""
+    """{piece_id: [Fact]}; a piece any page of which never validated is
+    absent from the result: nothing was read from it."""
     system = _system("visit-facts-system", sr)
     out: dict[str, list[Fact]] = {}
     for piece_id, pages in pieces:
         if not pages:
             out[piece_id] = []
             continue
-        ids = {str(pid) for pid, _ in pages}
-        got = _ask(sr, "facts", piece_id, system, _piece_text(pages), _facts_validator(piece_id, ids))
+        got = _piece_facts(sr, system, piece_id, pages)
         if got is None:
             sr.log(f"  visit_once facts {piece_id}: no valid reply; its pages are unread")
             continue
