@@ -27,6 +27,7 @@ import pytest
 import webhook_gate as gate
 from shared import runtime_read
 from shared.job_ledger_client import SOCKET_ENV, BrokerJobClient
+from tests.conftest import sent
 
 
 class _StubBroker:
@@ -140,7 +141,7 @@ def test_list_all_speaks_job_list_and_unwraps(broker):
     b, sock_path = broker
     rows = BrokerJobClient(socket_path=sock_path, timeout=2.0).list_all()
     assert [r["id"] for r in rows] == ["JOB_B", "JOB_A"]
-    assert b.requests[-1]["action"] == "job_list"
+    sent(b.requests, "job_list")
 
 
 # -- jobs runtime-read kind -----------------------------------------------------
@@ -213,8 +214,7 @@ def test_mcp_job_cancel_routes_and_returns_outcome(broker):
     )
     assert status == 200
     assert body["result"] == {"job_id": "JOB_A", "cancelled": True}
-    assert b.requests[-1]["action"] == "job_cancel"
-    assert b.requests[-1]["job_id"] == "JOB_A"
+    assert sent(b.requests, "job_cancel")["job_id"] == "JOB_A"
 
 
 def test_mcp_job_cancel_errors_when_broker_unreachable(monkeypatch):

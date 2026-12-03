@@ -14,7 +14,7 @@ import pytest
 from shared import capabilities, runtime_read
 from shared.action_classes import ActionClass, classify_tool
 from shared.jobs_client import SOCKET_ENV, JobsBrokerClient, JobsBrokerError
-from tests.conftest import FakePluginContext, load_plugin, write_seat_yaml
+from tests.conftest import FakePluginContext, load_plugin, sent, write_seat_yaml
 
 
 class _FakeBroker:
@@ -212,8 +212,7 @@ def test_submit_builds_the_envelope_and_relays_the_ticket(broker):
         )
     )
     assert out["accepted"] and out["job_id"] == "01J" and out["allowance_remaining_documents"] == 40
-    req = broker.requests[-1]
-    assert req["action"] == "medchron_job_submit"
+    req = sent(broker.requests, "medchron_job_submit")
     env = req["envelope"]
     assert env["matter"] == {"id": "m-1", "number": "2026-PI-102", "title": ""}
     assert env["incident"] == {"date": "2026-01-15", "source": "administrator_request"}
@@ -238,7 +237,7 @@ def test_submit_passes_an_update_into_the_delivered_chronology(broker):
             "update": {"into": "delivered_chronology", "chronology_file_id": "doc-9"},
         }
     )
-    env = broker.requests[-1]["envelope"]
+    env = sent(broker.requests, "medchron_job_submit")["envelope"]
     assert env["update"] == {"into": "delivered_chronology", "chronology_file_id": "doc-9"}
     assert env["selection"] == {"include_file_ids": ["d-1"]}
     tools["medchron_job_submit"]["handler"](
@@ -250,7 +249,7 @@ def test_submit_passes_an_update_into_the_delivered_chronology(broker):
             "incident_source": "administrator_request",
         }
     )
-    assert "update" not in broker.requests[-1]["envelope"]
+    assert "update" not in sent(broker.requests, "medchron_job_submit")["envelope"]
 
 
 def test_submit_relays_a_refusal_as_prose(broker):
@@ -279,7 +278,10 @@ def test_status_and_allowance_are_thin(broker):
         json.loads(tools["medchron_job_status"]["handler"]({"job_id": "01J"}))["job"]["state"]
         == "running"
     )
-    assert broker.requests[-1] == {"action": "medchron_job_status", "job_id": "01J"}
+    assert sent(broker.requests, "medchron_job_status") == {
+        "action": "medchron_job_status",
+        "job_id": "01J",
+    }
     assert json.loads(tools["medchron_allowance"]["handler"]({}))["remaining"] == 40
 
 
@@ -319,7 +321,7 @@ def test_status_by_matter_asks_for_the_matter_and_never_smuggles_a_job_id(broker
         )
     )
     assert out["matter"]["covered_document_ids"] == ["a", "b"]
-    assert broker.requests[-1] == {
+    assert sent(broker.requests, "medchron_job_status") == {
         "action": "medchron_job_status",
         "matter_id": "00268f88-f469-4f24-8d50-92fd4e732f4e",
     }
@@ -327,7 +329,7 @@ def test_status_by_matter_asks_for_the_matter_and_never_smuggles_a_job_id(broker
     # Neither argument: the payload carries neither key, so the recent-list
     # call is byte-identical to what it was before the matter path existed.
     json.loads(tools["medchron_job_status"]["handler"]({}))
-    assert broker.requests[-1] == {"action": "medchron_job_status"}
+    assert sent(broker.requests, "medchron_job_status") == {"action": "medchron_job_status"}
 
 
 def test_client_raises_on_a_broker_refusal_or_no_socket(broker, monkeypatch):
@@ -355,7 +357,7 @@ def test_medchron_jobs_runtime_read_projects_rows(broker):
     # work key. Dropping the column would silently return the console to
     # counting every launch as its own debit.
     assert "work_digest" in runtime_read._MEDCHRON_JOBS_COLUMNS
-    assert broker.requests[-1]["action"] == "medchron_job_list"
+    sent(broker.requests, "medchron_job_list")
 
 
 def test_medchron_jobs_runtime_read_fails_safe_when_broker_unreachable(monkeypatch):
@@ -405,7 +407,10 @@ def test_submit_carries_the_two_documents_a_birth_date_was_read_from(broker):
             "dob_sources": ["doc-11", "doc-12"],
         }
     )
-    assert broker.requests[-1]["envelope"]["dob_sources"] == ["doc-11", "doc-12"]
+    assert sent(broker.requests, "medchron_job_submit")["envelope"]["dob_sources"] == [
+        "doc-11",
+        "doc-12",
+    ]
 
 
 def test_update_files_sends_the_listing_and_relays_the_broker_computed_set(broker):
@@ -418,7 +423,7 @@ def test_update_files_sends_the_listing_and_relays_the_broker_computed_set(broke
             }
         )
     )
-    assert broker.requests[-1] == {
+    assert sent(broker.requests, "medchron_update_files") == {
         "action": "medchron_update_files",
         "matter_id": "m-1",
         "client_name": "Alpha Example",

@@ -103,6 +103,18 @@ def fake_ctx() -> FakePluginContext:
     return FakePluginContext()
 
 
+def sent(requests: list[dict[str, Any]], action: str) -> dict[str, Any]:
+    """The last request a fake broker recorded with ``action``. A broker socket
+    is shared with any background thread an earlier test left running, so the
+    last request recorded need not be this test's (CI 2026-12-03: a stray
+    request with no envelope landed between a submit and its read)."""
+    mine = [r for r in requests if r.get("action") == action]
+    assert mine, (
+        f"no {action} request reached the broker; saw {[r.get('action') for r in requests]}"
+    )
+    return mine[-1]
+
+
 def load_plugin(plugin_name: str) -> ModuleType:
     """Load a plugin module by its directory name (handles hyphens).
 
