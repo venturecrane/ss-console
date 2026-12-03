@@ -414,6 +414,9 @@ class Finish(FinishReview):
             else:
                 body, rec = exhibit_index.write(body, plan)
             exhibit_index.keep(u.data, rec)
+            why = exhibit_index.missing(rec)
+            if why:
+                raise DraftingFailed(why)
             staged = self._join(body, end)
         if staged != md:
             md = staged

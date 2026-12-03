@@ -103,6 +103,7 @@ TRIAGE: dict[str, str] = {
     "rule_changed": "smd_resume",
     "phrase_missing": "smd_noted",
     "exhibit_unresolved": "smd_noted",
+    "exhibit_missing": "smd_hand",
     "exhibit_hold": "smd_noted",
     "index_unpaired": "smd_resume",
     "challenge_unread": "smd_resume",

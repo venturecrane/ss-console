@@ -443,29 +443,30 @@ def test_another_persons_pages_the_look_finds_count_toward_the_hold(tmp_path):
 
 def test_a_blank_scan_is_found_from_its_ink_at_no_cost_and_left_out_named(tmp_path):
     """Rehearsal 2 (2026-12-02): a blank back is found from the picture's ink by
-    code, with no read and no look. Review round 8: until the ink line is
-    measured on real scans, it is named and counts toward the hold like any
-    left-out page. FALSIFIER: without the ink check the page is read."""
+    code, with no read and no look, and left out named. Rehearsal 7: the ink
+    line is measured, so it does not count toward the hold. FALSIFIER: without
+    the ink check the page is read."""
     door = Doorway()
     m, run, rec = _chart(tmp_path, [K.record(1), K.record(2), K.record(3), K.BLANK_SCAN], door)
     assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1, 2, 3], run.logs
     assert door.calls == [] and rec["delivery"]["left_out"] == {"blank": 1}
     row = _rows(m)[4]
-    assert (row["decision"], row["by_ink"], X.certain(row)) == ("leave_out_named", True, False)
+    assert (row["decision"], row["by_ink"], X.certain(row)) == ("leave_out_named", True, True)
 
 
-def test_ink_blanks_count_toward_the_hold_until_measured(tmp_path):
-    """Three ink-blank backs beside one record page are three of four pages
-    lost: with ``INK_BLANK_TRUSTED`` False the set holds for SMD."""
-    assert X.INK_BLANK_TRUSTED is False
+def test_untrusted_ink_blanks_count_toward_the_hold(tmp_path, monkeypatch):
+    """The switch's other side: three ink-blank backs beside one record page
+    are three of four pages lost, and the set holds for SMD."""
+    monkeypatch.setattr(X, "INK_BLANK_TRUSTED", False)
     m, run, rec = _chart(tmp_path, [K.record(1), K.BLANK_SCAN, K.BLANK_SCAN, K.BLANK_SCAN], Doorway())
     assert rec is None and str(S.held(m.data)).startswith("exhibit_hold"), run.logs
 
 
-def test_trusted_ink_blanks_do_not_count_toward_the_hold(tmp_path, monkeypatch):
-    """After the measurement, flipping the one constant is the whole change:
-    the same three backs are left out named and the page is built."""
-    monkeypatch.setattr(X, "INK_BLANK_TRUSTED", True)
+def test_ink_blanks_do_not_count_toward_the_hold(tmp_path):
+    """Rehearsal 7 (2026-12-02): of 21 ink-blank pages the hand left out 20, so
+    the ink line is trusted: the same three backs are left out named and the
+    page is built. FALSIFIER: with ``INK_BLANK_TRUSTED`` False this holds."""
+    assert X.INK_BLANK_TRUSTED is True
     m, run, rec = _chart(tmp_path, [K.record(1), K.BLANK_SCAN, K.BLANK_SCAN, K.BLANK_SCAN], Doorway())
     assert rec is not None and rec["built"][0]["documents"][0]["pages"] == [1], run.logs
     assert rec["delivery"]["left_out"] == {"blank": 3}

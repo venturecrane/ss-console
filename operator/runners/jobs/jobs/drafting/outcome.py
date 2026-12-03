@@ -128,6 +128,9 @@ REASON_CODES = (
     "rule_changed",
     "phrase_missing",
     "exhibit_unresolved",
+    # A first draft still names an exhibit that will not be delivered (no document left in it, or
+    # not in the firm's table) after its repairs: nothing is filed; SMD finishes the set by hand.
+    "exhibit_missing",
     # The exhibit PDFs could not be completed (exhibit_stage.py): the responses are filed
     # without exhibits and without an index claiming them; SMD finishes the exhibits.
     "exhibit_hold",

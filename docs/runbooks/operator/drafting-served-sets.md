@@ -199,6 +199,13 @@ The plan and page map are kept as `exhibits.held.json` and
 `python -m jobs.drafting.exhibits <data dir> --firm <drafting-firm.yaml>` on
 the saved data directory to see the code's decisions.
 
+An exhibit is delivered or never cited. A response that names an exhibit with
+no document in it (every page of its documents left out, or a letter the
+firm's table does not have) is an audit finding the repairs must clear, else
+the set holds (`audit_unrepaired`). One that still reaches the gate stops the
+job before anything is filed (`exhibit_missing`). Fix the response by hand and
+file it with the built exhibits.
+
 Any reply to a delivery that filed exhibits is held for SMD
 (`prior_exhibits_by_smd`, an owed item; the firm hears "Let me look into that.")
 until the change lane applies `jobs.drafting.exhibit_change`: make the change

@@ -128,6 +128,8 @@ ENDINGS: dict[str, Ending] = {
     # Filed with the response left as drafted and named in the notes, SMD paged.
     "phrase_missing": Ending("smd", ("delivered",), False, "phrase_missing"),
     "exhibit_unresolved": Ending("smd", ("delivered",), False, "exhibit_unresolved"),
+    # A response naming an exhibit that is not delivered is never filed (exhibit_index.missing).
+    "exhibit_missing": _f(),
     # The responses filed, the exhibits held (exhibit_stage.py): SMD finishes them, the reply names only what was filed.
     "exhibit_hold": Ending("smd", ("delivered",), False, "exhibit_hold"),
     # The index recompute could not pair the index file with its responses.

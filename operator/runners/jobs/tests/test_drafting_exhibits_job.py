@@ -296,3 +296,102 @@ def test_a_job_with_no_exhibits_keeps_the_ordinary_cap_with_the_exhibit_cap_auth
     v = r.run()
     assert v.outcome == "delivered", (v.stage, v.reason)
     assert r.limits.cap_usd == 100
+
+
+# ---- an exhibit named and not delivered --------------------------------------------------------------
+
+
+def _naming_c(tmp_path: Path, pricing: Path) -> tuple[Any, Any]:
+    """Request 2's response names Exhibit C, which holds no document."""
+    r, seat, client = _run(tmp_path, pricing)
+    client.by_label[PROD] = _production(True).replace("will produce Exhibit B.", "will produce Exhibit C.")
+    return r.run(), seat
+
+
+def test_a_response_naming_an_exhibit_that_is_not_delivered_is_held_by_its_repairs(tmp_path, pricing):
+    """Rehearsal 6 (2026-12-02): an exhibit is delivered or never cited. The
+    audit's exhibit finding (``exhibit_index.watch``) holds the set when no
+    repair clears it; nothing is filed."""
+    v, seat = _naming_c(tmp_path, pricing)
+    assert v.outcome != "delivered" and str(v.reason).startswith("audit_unrepaired: "), (v.outcome, v.reason)
+    assert seat.sent == []
+
+
+def test_a_cite_to_an_undelivered_exhibit_that_reaches_the_gate_files_nothing(tmp_path, pricing, monkeypatch):
+    """The gate's own backstop, for a draft that reaches it with the finding
+    unseen (here the audit's exhibit rows are switched off). FALSIFIER: the
+    gate filed the set as drafted with a notes line ("left as drafted"), so
+    the firm read "Exhibit C" with no Exhibit C attached."""
+    from jobs.drafting import exhibit_index
+
+    monkeypatch.setattr(exhibit_index, "watch", lambda drafter, data: None)
+    v, seat = _naming_c(tmp_path, pricing)
+    assert v.outcome != "delivered", (v.outcome, v.stage, v.reason)
+    assert str(v.reason).startswith("exhibit_missing: ") and "No(s). 2 " in str(v.reason), v.reason
+    assert seat.sent == []
+
+
+def _blank_bills(tmp_path: Path, pricing: Path) -> tuple[Any, Any, Any]:
+    """Exhibit B's only document is five blank scanned backs (rehearsal 6's m4
+    shape: "Exhibit D would lose 5 of the 5 pages"); request 2 produces B."""
+    import exhibits_build_kit as K
+
+    r, seat, client = _run(tmp_path, pricing)
+    seat.blobs["d2"] = K.pdf([K.BLANK_SCAN] * 5)
+    return r, seat, client
+
+
+def test_an_exhibit_left_with_no_page_by_trusted_ink_is_never_cited_in_a_filed_set(tmp_path, pricing):
+    """Rehearsal 7 (2026-12-02), ink trusted: the five blanks are left out at
+    no cost and count toward no hold, so Exhibit B leaves the plan with no
+    document and is not built. Request 2's response still names it: the audit
+    holds the set and nothing is filed. (A document that names no client
+    counts toward no hold either way; the gate's backstop is the next test.)"""
+    from jobs.drafting import exhibit_plan
+
+    r, seat, _client = _blank_bills(tmp_path, pricing)
+    v = r.run()
+    assert not exhibit_stage.held(r.data), exhibit_stage.held(r.data)
+    plan = exhibit_plan.load(r.data) or {}
+    assert [e["letter"] for e in plan["exhibits"] if e["files"]] == ["A"], plan
+    assert v.outcome != "delivered" and str(v.reason).startswith("audit_unrepaired: "), (v.outcome, v.reason)
+    assert seat.sent == []
+
+
+def test_an_exhibit_left_with_no_page_that_reaches_the_gate_files_nothing(tmp_path, pricing, monkeypatch):
+    """The same job with the audit's exhibit rows off: the gate's
+    ``exhibit_missing`` stops it before filing. FALSIFIER: the old gate filed
+    the set "as drafted" with Exhibit B cited and not attached."""
+    from jobs.drafting import exhibit_index
+
+    monkeypatch.setattr(exhibit_index, "watch", lambda drafter, data: None)
+    r, seat, _client = _blank_bills(tmp_path, pricing)
+    v = r.run()
+    assert str(v.reason).startswith("exhibit_missing: ") and "No(s). 2 " in str(v.reason), v.reason
+    assert seat.sent == []
+
+
+def _named_letters(client: Any) -> set[str]:
+    """Every exhibit letter any model call was shown (system and messages)."""
+    import re
+
+    return {m for c in client.calls for m in re.findall(r"\bExhibit ([A-Z])\b", json.dumps(c, ensure_ascii=False))}
+
+
+def test_with_the_exhibits_held_the_drafter_is_shown_no_exhibit_letter(tmp_path, pricing, monkeypatch):
+    """The held path files the responses with no exhibit, for SMD to finish
+    (``exhibit_hold``), so no response may produce from a lettered exhibit:
+    the plan is set aside before drafting and no call is shown a letter. The
+    fake drafter writes no letter itself, so any letter a call shows came from
+    code. FALSIFIER: the same job with the exhibits built shows the drafter A
+    and B (the inventory's exhibit column)."""
+    built, _seat, client = _run(tmp_path / "built", pricing, produces=False)
+    assert built.run().outcome == "delivered"
+    assert _named_letters(client) >= {"A", "B"}
+
+    real = exhibit_reads.price
+    monkeypatch.setattr(exhibit_reads, "price", lambda *a, **kw: {**real(*a, **kw), "usd": 100_000.0})
+    r, _seat, client = _run(tmp_path / "held", pricing, produces=False)
+    v = r.run()
+    assert str(v.reason).startswith("exhibit_hold: "), v.reason
+    assert client.calls and _named_letters(client) == set()

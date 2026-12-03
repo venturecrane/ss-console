@@ -20,8 +20,9 @@ A response that produces from an exhibit holding no document, or one the
 firm's table does not have, is a code finding: :func:`watch` writes it into the
 served set's audit as a finding row, so the existing converge loop repairs it,
 or holds the job when no repair clears it (``converge.served``,
-``repair_budget``). One still there at the gate is left as drafted and named in
-the notes (``endings``, ``exhibit_unresolved``), never listed.
+``repair_budget``). One still there at the gate stops the set before it is
+filed (:func:`missing`, ``exhibit_missing``): an exhibit is delivered or never
+cited.
 
 Each response's letters come from the firm-rules parts reader
 (``rulebook.parts.read``) when it reads the document, else from this module's
@@ -254,6 +255,23 @@ def alone(doc: str, plan: dict[str, Any], unit_data: Path) -> tuple[str, dict[st
     else:
         path.unlink(missing_ok=True)
     return doc, rec
+
+
+def missing(rec: dict[str, Any]) -> str | None:
+    """Why the set is not filed: a response still names an exhibit that will
+    not be delivered (``rec["unresolved"]``, the gate's findings), so the firm
+    would read "Exhibit E" with no Exhibit E attached. None when every exhibit
+    a response names holds documents.
+    WHY (2026-12-02): an exhibit whose every page is left out (a wholly blank
+    document) leaves the plan before drafting; a response that still named it
+    after its repairs was filed as drafted with a notes line, citing an
+    exhibit nobody built."""
+    got = sorted({n for n, _why in rec.get("unresolved") or []})
+    if not got:
+        return None
+    nos = ", ".join(map(str, got))
+    return (f"exhibit_missing: the response(s) to Request for Production No(s). {nos} still name an exhibit "
+            "that holds no document, so the set is not filed")  # fmt: skip
 
 
 def alone_name(draft_name: str) -> str:

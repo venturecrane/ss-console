@@ -205,14 +205,15 @@ def _looked(path: Path, pages: list[dict[str, Any]], prints: list[str]) -> None:
 #: 50 dpi it averaged to about 170 against a 128 line and a handwritten page
 #: counted as empty (review round 8). A guard of ours, NOT measured on the
 #: firm's pages: about 100 pixels, a pen stroke two-thirds of an inch long.
-#: A page called blank this way is left out NAMED (``by_ink``) and counted
-#: toward the hold (:func:`certain`) while :data:`INK_BLANK_TRUSTED` is False.
+#: A page called blank this way is left out NAMED (``by_ink``); it counts
+#: toward the hold (:func:`certain`) only while :data:`INK_BLANK_TRUSTED` is False.
 BLANK_INK = 0.00005
-#: False until :data:`BLANK_INK` is measured on the firm's saved scans (every
-#: hand-kept scan above it, every blank back below): an ink-blank page then
-#: counts toward the hold like any left-out page of a client document. Turning
-#: it True, after that measurement, is the only change (review round 8).
-INK_BLANK_TRUSTED = False
+#: True: an ink-blank page is left out like any other blank page and does not
+#: count toward the hold. MEASURED (rehearsal 7, 2026-12-02, six matters): of 21
+#: ink-blank pages the hand left out 20; the one it kept (ink 0.0) held no
+#: content, so leaving it out drops nothing. Keeping blanks inside a document
+#: instead matched the hand on 4 of 21: position does not separate them.
+INK_BLANK_TRUSTED = True
 INK_DPI, INK_MARGIN, INK_DARK = 150, 0.05, 200
 
 
@@ -465,8 +466,8 @@ def certain(row: dict[str, Any]) -> bool:
     a firm rule that matches too widely (a vendor's name printed on every page
     it delivers) stops the set for SMD, never empties a client document
     silently (re-read 2026-12-02). A scan called blank from its ink alone
-    (``by_ink``) counts too, until the ink line is measured on the firm's
-    scans (review round 8, 2026-12-02)."""
+    (``by_ink``) counts too while :data:`INK_BLANK_TRUSTED` is False; it is
+    True since the ink line was measured (rehearsal 7, 2026-12-02)."""
     if row["whose"] == "other" or row.get("by_firm_rule") or (row.get("by_ink") and not INK_BLANK_TRUSTED):
         return False
     return row["kind"] in LEAVE_OUT
@@ -494,41 +495,7 @@ def decide(data: Path, rows: list[dict[str, Any]], firm_data: dict[str, Any] | N
     out = [{k: v for k, v in r.items() if k != "heading"} for r in rows]
     for r in out:
         r["decision"] = decision_of(r)
-    inside_blanks(out)
     return write_map(data, out)
-
-
-def _is_blank(row: dict[str, Any]) -> bool:
-    return row["kind"] == "blank" and row["decision"] not in KEPT and row["decision"] != "needs_read"
-
-
-def inside_blanks(rows: list[dict[str, Any]]) -> None:
-    """A blank page inside a document stays with it: a run of blank pages
-    whose nearest other pages on both sides are kept, or are kept or wait on a
-    read in a document none of whose other pages is left out, is kept
-    (``inside``). Blank pages at a document's start or end, and a document
-    that is all blank, are left out as blank.
-    WHY (rehearsal 6, 2026-12-02): the one blank page the hand kept in five
-    matters was page 15 of 19 of a document it kept whole (ink 0.0, only
-    hole-punch shadows); a page torn out of the middle of a kept record reads
-    as a missing page."""
-    files: dict[str, list[dict[str, Any]]] = {}
-    for r in rows:
-        files.setdefault(str(r["id"]), []).append(r)
-    for pages in files.values():
-        pages = sorted(pages, key=lambda r: int(r["page"]))
-        others = [r for r in pages if not _is_blank(r)]
-        whole = all(r["decision"] in KEPT or r["decision"] == "needs_read" for r in others)
-        for i, r in enumerate(pages):
-            if not _is_blank(r):
-                continue
-            before = next((q for q in reversed(pages[:i]) if not _is_blank(q)), None)
-            after = next((q for q in pages[i + 1 :] if not _is_blank(q)), None)
-            if before is None or after is None:
-                continue
-            sides = (before["decision"], after["decision"])
-            if all(d in KEPT for d in sides) or (whole and all(d in KEPT or d == "needs_read" for d in sides)):
-                r["decision"], r["inside"] = "keep", True
 
 
 def write_map(data: Path, out: list[dict[str, Any]]) -> list[dict[str, Any]]:
