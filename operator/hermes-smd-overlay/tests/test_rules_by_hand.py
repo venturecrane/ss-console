@@ -130,6 +130,37 @@ def test_propose_says_one_sentence_records_owed_and_creates_nothing(seat):
     assert "record it by hand" in sent["detail"] and SENDER in sent["detail"]
 
 
+def test_the_one_acknowledgment_promises_nothing_later_and_asks_nothing(seat):
+    """Captain, 2026-12-02 ("we need to not be so robotic"): a stated rule is
+    acknowledged once, in plain words, and then recorded and applied. The
+    sentence the firm gets, and every instruction that carries it, promises no
+    later confirmation and asks for no yes. FALSIFIER: the old sentence ("Got
+    it. I'll confirm in this thread once that's in place.") fails here."""
+    say = rules_by_hand.SAY
+    assert say == "Got it, we'll do it that way from now on."
+    lowered = say.lower()
+    assert "?" not in say
+    for promise in (
+        "confirm",
+        "once",
+        "in place",
+        "let you know",
+        "get back",
+        "reply",
+        "i'll",
+        "will",
+    ):
+        assert promise not in lowered, promise
+    from importlib import import_module
+
+    handed = import_module("plugins.hermes-smd-establishment.reply_reading").HANDED_OFF_NOTE
+    for note in (rules_by_hand.REPLY_NOTE, rules_by_hand.NUDGE, handed):
+        assert "will confirm" not in note and "confirm it with the person" not in note
+    mod, state = seat("enforce")
+    assert _propose(mod) == {"say": say}
+    assert len(state["owed"]) == 1  # recorded once, for SMD to record by hand
+
+
 def test_broker_failure_says_none(seat):
     mod, state = seat("enforce")
     state["owed_ok"] = False

@@ -770,6 +770,14 @@ DELIVERY_PROOF_CODES = frozenset(
     ).split()
 )
 
+#: The ``smd_owed`` kinds that are SMD's own "record this rule" task, never a
+#: firm person waiting (Captain, 2026-12-02): the person was told once "Got it,
+#: we'll do it that way from now on." and is owed nothing more. Their
+#: ``smd_owed`` row is not sent up, so it pages nobody; the hourly triage lists
+#: it as ours to record. Pinned to ss-console ``workspace_broker/smd_owed.py``
+#: ``INTERNAL_KINDS``.
+SMD_TASK_KINDS = frozenset(("rule_stated", "rule_needs_person"))
+
 #: The job lanes that write a delivery-proof row (``delivery_proof.LANES``):
 #: every lane in operator/contracts/job-lanes.yaml. An event's tool is
 #: ``<lane>_job``, the lane's own status tool's prefix.
@@ -1235,15 +1243,15 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
     ``job_id`` is read only to join to the request, and never rides either.
     """
     rows = conn.execute(
-        "SELECT id, ts,"
-        " json_extract(metadata,'$.lane') AS lane,"
+        "SELECT id, ts, json_extract(metadata,'$.lane') AS lane,"
         " json_extract(metadata,'$.code') AS code,"
         " json_extract(metadata,'$.job_id') AS job_id"
-        " FROM audit_log"
-        " WHERE action_type = 'DELIVERY_PROOF_FAILED'"
+        " FROM audit_log WHERE action_type = 'DELIVERY_PROOF_FAILED'"
         " AND substr(ts,1,19) >= ? AND substr(ts,1,19) <= ?"
+        # SMD's own task to record a rule (SMD_TASK_KINDS): nobody is waiting on it.
+        " AND COALESCE(json_extract(metadata,'$.kind'), '') NOT IN (?, ?)"
         " ORDER BY ts, id",
-        (horizon, cutoff),
+        (horizon, cutoff, *sorted(SMD_TASK_KINDS)),
     ).fetchall()
     rejected = _review_rejected_jobs(conn, horizon, cutoff)
     out: list[dict] = []

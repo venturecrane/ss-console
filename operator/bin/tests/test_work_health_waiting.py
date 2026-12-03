@@ -165,3 +165,30 @@ def test_a_request_owed_by_the_broker_is_listed_once_not_twice():
     )
     assert "look into it" in line.what and "01OWED" in line.todo
     assert len(waiting.due([line], {}, NOW, frozenset())) == 1
+
+
+@pytest.mark.parametrize("kind", ["rule_stated", "rule_needs_person"])
+def test_a_rule_to_record_is_ours_and_never_a_firm_person_waiting(kind):
+    """A firm person who stated a rule was told once "we'll do it that way from
+    now on" and waits on nothing (Captain, 2026-12-02). Recording it is SMD's
+    own task: still listed so the rule is never lost, but never a "still
+    waiting" reminder, never worded as owed to the firm, and never hiding a
+    could-not reply to the same email. FALSIFIER: list it as ``job_hand_step``
+    (or count it in ``owed_refs``) and these fail."""
+    row = {
+        "id": "01RULETASK",
+        "kind": kind,
+        "request_ref": VID,
+        "created_at": (NOW - timedelta(hours=3)).isoformat(),
+        "detail": "rule stated; record it by hand; from pat@firm.example",
+    }
+    open_owed = {"owed": [row], "owed_jobs": []}
+    (line,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed=open_owed)
+    assert line.kind == owed_wh.KIND_RULE_TASK and line.job == "01RULETASK"
+    assert line.what.startswith("Ours to record") and "waiting on nothing" in line.what
+    assert "confirm" not in line.what.lower() and "once in place" not in line.what
+    assert "Send the firm nothing" in line.todo and "reply in the thread" not in line.todo
+    assert "confirm the rule with them" not in line.todo
+    assert waiting.due([line], {}, NOW, frozenset()) == []
+    assert owed_wh.owed_refs(open_owed) == frozenset()
+    assert len(src.could_not_items(SEAT, _waiting_rows(130), CFG, NOW, owed=owed_wh.owed_refs(open_owed))) == 1

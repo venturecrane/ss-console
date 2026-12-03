@@ -2839,6 +2839,32 @@ def test_every_proof_code_and_lane_rides_as_itself(tmp_path):
             assert hb._CODE_TOKEN_RE.match(event["code"]), event["code"]
 
 
+def test_a_rule_to_record_pages_nobody_but_owed_work_still_does(tmp_path):
+    """Captain, 2026-12-02: a firm person who stated a rule was told once "Got
+    it, we'll do it that way from now on." and waits on nothing; recording it is
+    SMD's own task, listed by the hourly triage, never a "someone is waiting"
+    page. Owed work of any other kind still pages. FALSIFIER: drop the
+    ``SMD_TASK_KINDS`` skip and the rule rows ride as ``proof:smd_owed``."""
+    assert hb.SMD_TASK_KINDS == {"rule_stated", "rule_needs_person"}
+
+    def build(led):
+        for n, kind in enumerate(("rule_stated", "rule_needs_person", "help_question")):
+            led.add(
+                _ts(3 - n * 0.5),
+                "DELIVERY_PROOF_FAILED",
+                {
+                    "lane": "operator",
+                    "job_id": f"01OWED{n}",
+                    "attempt": 1,
+                    "code": "smd_owed",
+                    "kind": kind,
+                },
+            )
+
+    facts = _shortfalls(tmp_path, build)
+    assert facts.failed == 1 and [e["code"] for e in facts.events] == ["proof:smd_owed"]
+
+
 def test_an_unknown_lane_rides_as_the_proof_tool(tmp_path):
     facts = _shortfalls(tmp_path, lambda led: _proof_row(led, _ts(1), lane="Testclient lane"))
     assert [e["tool"] for e in facts.events] == [hb.PROOF_TOOL]

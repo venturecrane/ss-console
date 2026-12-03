@@ -498,7 +498,7 @@ def test_a_rule_whose_replies_are_never_plain_is_read_back_twice_then_handed_to_
                 False,
             )
         else:  # the second non-plain reply: SMD, never a third read-back
-            assert "once that's in place" in context and "Reply yes to confirm" not in context
+            assert "that way from now on" in context and "Reply yes to confirm" not in context
     owed_kinds = [r["kind"] for r in smd_owed.open_items(broker.audit_db_path)["owed"]]
     assert owed_kinds == ["rule_needs_person"]
     conn = broker.establishment._require_pending()._connect()
@@ -560,7 +560,7 @@ def test_after_the_hand_off_a_restated_rule_is_never_read_back_a_third_time(
         "<CAlive2@mail.firm.example>",
         "r2",
     )
-    assert "once that's in place" in handed
+    assert "that way from now on" in handed
     bound_turn("r3", PAT, "AAMkR3=")
     est.on_pre_llm_call(
         session_id="r3",
@@ -579,7 +579,7 @@ def test_after_the_hand_off_a_restated_rule_is_never_read_back_a_third_time(
             session_id="r3",
         )
     )
-    assert answer == {"say": "Got it. I'll confirm in this thread once that's in place."}
+    assert answer == {"say": "Got it, we'll do it that way from now on."}
     says = _required_says(reply, "r3", "AAMkR3=")
     assert says, "the turn registers the stopgap sentence"
     assert not any("Reply yes" in say for say in says)
@@ -657,11 +657,11 @@ def test_a_restatement_with_one_rule_at_the_cap_hands_off_only_that_one(loop, mo
     _seeded(broker, monkeypatch)
     a, b = _two_rules_one_at_the_cap(broker)
     context = _turn(est, broker, f"Yes\nletters only\n\n{REAL_BLOCK}", REPLY, SENT, "m1")
-    assert "once that's in place" in context
+    assert "that way from now on" in context
     assert RULE in context and "Reply yes to confirm." in context and RULE_B not in context
     says = _required_says(reply, "m1", REPLY)
     assert len(says) == 2
-    assert any("once that's in place" in s for s in says)
+    assert any("that way from now on" in s for s in says)
     assert any(RULE in s and "Reply yes to confirm." in s and RULE_B not in s for s in says)
     rounds = readback_rounds.rounds_for(broker.establishment._require_pending(), PAT)
     assert rounds["handed_off"] == [b]

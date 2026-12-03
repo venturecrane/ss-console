@@ -9,7 +9,9 @@ of it: once, when the item is still open two hours after the reply.
 
 WHICH ITEMS. A firm person is waiting on SMD when an item is a ``could_not``
 line (a reply told them the Operator could not do it) or an owed item
-(``job_hand_step``: the broker recorded work SMD owes them, ``smd_owed``). Its
+(``job_hand_step``: the broker recorded work SMD owes them, ``smd_owed``). SMD's
+own "record this rule" task (``rule_to_record``) is not one: the person was
+given the one acknowledgment and waits on nothing (2026-12-02). Its
 onset is the reply's time, or the owed row's. It is due when it is still listed
 two hours after that, on a seat that is not a footnoted test seat, and has not
 been reminded before. Only items younger than ``HORIZON`` are reminded, so the
