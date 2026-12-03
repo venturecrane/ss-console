@@ -44,7 +44,8 @@ codes:
   # (workspace_broker/drafting_verbs.py REFUSAL_OUR_CODES, ADDITION_LEFT); the
   # collector's own (compose_started: an added ask a job dropped;
   # addition_job_ended: an added ask that reached an ended job).
-  drafting: [
+  drafting:
+    [
       attorney_not_rostered,
       audit_unsettled,
       caption_restore_incomplete,
@@ -123,13 +124,6 @@ codes:
       addition_not_kept,
       compose_started,
       addition_job_ended,
-      # The hand census's own first_stop codes for a request the ledger shows no
-      # job ending for (bin/lib/miss_history.py CENSUS_STOP_CODES): no job was
-      # made at intake, intake recorded no stop, the Operator asked the sender
-      # back in its turn. No lane writes them; the census does.
-      no_job_created,
-      'none',
-      asked_back,
     ]
   # Codes ANY lane may end with: the shared daemon (sticky stop "seat paused",
   # retention's "expired"), the limits (limits.py settings), the proof watch

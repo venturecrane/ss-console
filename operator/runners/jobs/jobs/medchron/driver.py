@@ -38,6 +38,7 @@ from . import (
     unit_proof,
 )
 from .covered import covered_sets, documents_pulled
+from . import form as form_mod
 from ..deadline import is_transient
 from .update import charged as update_charged, outcome as update_outcome
 from .update.coverage import covered_sets as update_covered
@@ -98,6 +99,10 @@ class Outcome:
     # job's ledger record so a later update recognises a re-pulled cited file
     # after this job's dir is wiped. None on every outcome but a delivery.
     cited_sources: dict[str, str] | None = None
+    # 2026-12-02: the admin-pages form this unit's chronology was written
+    # in (``medchron/form``), kept in the delivered job's ledger record so a
+    # later update writes its entries in the same form. None but on a delivery.
+    admin_pages: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return self.__dict__.copy()
@@ -643,6 +648,7 @@ class Driver:
                         self.slug_dir, unit.unit, self.cfg
                     )
                     o.cited_sources = prior_reading.cited_by_id(self.slug_dir, unit.unit)
+                    o.admin_pages = form_mod.read(self.slug_dir, unit.unit)
                 except (OSError, ValueError, KeyError) as exc:
                     # A coverage record we could not derive is reported absent,
                     # never approximated: an over-inclusive covered set drops

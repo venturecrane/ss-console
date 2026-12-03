@@ -65,7 +65,21 @@ CENSUS_CAUSES = tuple(f"c{n:02d}" for n in range(1, 24))
 #: ending (2026-12-02 history run): no job made at intake, intake recorded no
 #: stop, the Operator asked the sender back. No lane writes them; the registry
 #: lists them under drafting, and a test reads this tuple.
+#: The hand census's own first_stop codes for a request the ledger shows no job
+#: ending for: no job was made at intake, intake recorded no stop, the Operator
+#: asked the sender back. No lane writes them, so they are known only in a
+#: history run (:func:`with_census`), never in the hourly registry, where a live
+#: reason reading "none" is a new cause (review r38 P3).
 CENSUS_STOP_CODES = ("no_job_created", "none", "asked_back")
+
+
+def with_census(reg: ms.Registry) -> ms.Registry:
+    """The registry a history run judges with: the live one plus the census's codes."""
+    codes = dict(reg.codes)
+    codes["drafting"] = codes.get("drafting", frozenset()) | frozenset(CENSUS_STOP_CODES)
+    return replace(reg, codes=codes)
+
+
 DESIGN_FLOOR = 12
 
 
@@ -368,6 +382,7 @@ def self_check(requests: list[Request], misses: list[ms.Miss], reg: ms.Registry)
 
 __all__ = [
     "CENSUS_STOP_CODES",
+    "with_census",
     "FIELDS",
     "Request",
     "adopt_kinds",

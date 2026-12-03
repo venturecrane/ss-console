@@ -15,6 +15,7 @@ CLASSES (use exactly one per finding):
 - `pointer`: a statement the pages do support, but on a different page from the one its citation names.
 - `omitted`: a diagnosis, examination finding, result, plan, opinion, order, medication change or signer that a page this entry cites records about THIS visit, that the entry leaves out, and that an attorney would want. Never report diagnosis codes, phone numbers, appointment slots, routine fields or unchanged normal findings as omitted.
 - `another_person`: the page is another person's record.
+{{DEPTH_RULE}}
 
 The firm's own required wording is never a finding:
 {{WORDING_EXEMPT}}

@@ -82,7 +82,7 @@ from pathlib import Path
 from typing import Any
 
 from config_applier.applier import atomic_write
-from establish_intake import gates
+from establish_intake import gates, retire
 from shared import wording_rules
 from shared.ids import iso_utc, sha256
 from shared.person_prefs import (
@@ -120,8 +120,9 @@ _SAFE_SEGMENT = re.compile(r"\A[a-z0-9][a-z0-9_-]{0,63}\Z")
 #: ever going to run — and refusing them would mean a firm whose leak-check
 #: binary is missing can no longer tell its Operator how to write a letter.
 #: ``library_accept`` installs a firm's accepted library file, checked by the
-#: no-client-text check on its bytes, not by a compiler gate.
-GATE_FREE_SCOPES = ("person", "firm_adjust", "library_accept")
+#: no-client-text check on its bytes, not by a compiler gate. ``firm_retire``
+#: removes one installed sentence, so no gate could apply to it either.
+GATE_FREE_SCOPES = ("person", "firm_adjust", "firm_retire", "library_accept")
 
 #: The confirmed-adjustment id: the eight-hex proposal id the firm quoted back.
 _ADJUSTMENT_ID = re.compile(r"\A[0-9a-f]{8}\Z")
@@ -504,36 +505,27 @@ class EstablishIntake:
                 run_id, phase, STATUS_REJECTED, reasons=[f"unknown phase {phase!r}"]
             )
         scope = str(sub.get("scope") or "firm")
-        if scope == "person":
-            # Person-scoped establishment: no staging set, no corpus, no
-            # compiler gates. The uid problems list still applies — a
-            # submission that did not come from the broker uid is refused.
+        # The docless scopes: no staging set, no corpus, no compiler gates; the
+        # uid problems list still applies, so a submission that did not come
+        # from the broker uid is refused. ``person`` is one individual's
+        # preference about their own work; ``firm_adjust`` one confirmed
+        # sentence, firm-wide on the seat-side admin gate plus the readback the
+        # person confirmed, neither of which this process can see (module
+        # header); ``firm_retire`` SMD retiring one installed rule as a
+        # duplicate of another (``establish_intake/retire.py``).
+        docless = {
+            "person": self._install_person,
+            "firm_adjust": self._install_firm_adjust,
+            "firm_retire": lambda run, s: retire.install(self, run, s),
+        }
+        if scope in docless:
+            label = "person-scoped" if scope == "person" else scope
             if phase != "install":
-                return self._result(
-                    run_id,
-                    phase,
-                    STATUS_REJECTED,
-                    reasons=["person-scoped establishment supports only phase 'install'"],
-                )
+                why = f"{label} establishment supports only phase 'install'"
+                return self._result(run_id, phase, STATUS_REJECTED, reasons=[why])
             if problems:
                 return self._result(run_id, phase, STATUS_REJECTED, reasons=problems)
-            return self._install_person(run_id, sub)
-        if scope == "firm_adjust":
-            # One confirmed sentence from an admin. Like the person scope: no
-            # staging set, no corpus, no compiler gates. Unlike it, the artifact
-            # is firm-wide — the authority for that is the seat-side admin gate
-            # plus the readback the person confirmed, neither of which this
-            # process can see (module header).
-            if phase != "install":
-                return self._result(
-                    run_id,
-                    phase,
-                    STATUS_REJECTED,
-                    reasons=["firm_adjust establishment supports only phase 'install'"],
-                )
-            if problems:
-                return self._result(run_id, phase, STATUS_REJECTED, reasons=problems)
-            return self._install_firm_adjust(run_id, sub)
+            return docless[scope](run_id, sub)
         if scope == "library_accept":
             # A firm's accepted library file (establish_intake/library_accept.py):
             # no corpus and no compiler gates, so, like firm_adjust, the uid

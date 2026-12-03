@@ -19,8 +19,11 @@ delivery). The history run adds inferred and census hand finishes
 (``miss_subs.hand_finishes``, ``miss_history``); every helped miss is printed
 and never counted toward a cause's separation (``miss_history.NOT_A_CAUSE``).
 
-One miss per (job or request, event, code, sub): a job held four times for the
-same reason is one miss.
+One miss per (job or request, event, code, sub, release): a job held four times
+for the same reason is one miss, and a resumed job that stops the same way on a
+later release is a second one, so a release carrying the fix marks the report
+RECURRED (review r38 P1). A hand delivery with no code of its own carries the
+code and sub of the job's last stop before it (as ``miss_subs.hand_finishes``).
 
 WHAT THE LEDGER TELLS BEYOND THE CODE (``bin/lib/miss_subs.py``): a sub where
 the reason's fixed words or the ledger's structure name it, the refusal code
@@ -99,8 +102,11 @@ class _Job:
     ended_at: str = ""
     delivered_at: list[str] = field(default_factory=list)
     misses: list[Miss] = field(default_factory=list)
-    #: code -> the stop's reason, kept in memory while subs settle (never on a Miss).
-    stop_why: dict[str, str] = field(default_factory=dict)
+    #: (code, the stop's time) -> its reason, kept in memory while subs settle
+    #: (never on a Miss); one per stop, so two stops keep their own (r38 P2).
+    stop_why: dict[tuple[str, str], str] = field(default_factory=dict)
+    #: Hand deliveries with no code of their own: (time, release), signed at settle.
+    hands: list[tuple[str, str]] = field(default_factory=list)
 
 
 def _kind(lane: str, md: dict[str, Any]) -> str:
@@ -152,7 +158,7 @@ class Rules:
 
 
 def _add(misses: list[Miss], m: Miss) -> None:
-    if not any((x.event, x.code, x.sub) == (m.event, m.code, m.sub) for x in misses):
+    if not any((x.event, x.code, x.sub, x.release) == (m.event, m.code, m.sub, m.release) for x in misses):
         misses.append(m)
 
 
@@ -178,7 +184,7 @@ class Deriver:
         written = self._sub(code, run, md)
         sub = written or subs.derive(self.reg, code, str(md.get("reason") or ""))
         if code == "stopped_by_smd" and not written:
-            job.stop_why[code] = str(md.get("reason") or "")
+            job.stop_why[(code, ts)] = str(md.get("reason") or "")
         why = subs.why_sentence(code, md.get("reason"))
         if why:
             self.why[(job.job_id, code)] = why
@@ -206,9 +212,12 @@ class Deriver:
         if run and run.get("by") not in (None, "code"):
             job.aided = True
         if run.get("event") == "hand_delivery":
-            _add(job.misses, Miss(lane, job.kind or lane, "helped", stage_token(run.get("stage")) or job.stage,
-                                  _code(run, ""), self._sub(_code(run, ""), run, md), job_id, job.request,
-                                  job.release, ts, "smd"))  # fmt: skip
+            if clean("code", run.get("code")):
+                _add(job.misses, Miss(lane, job.kind or lane, "helped", stage_token(run.get("stage")) or job.stage,
+                                      _code(run, ""), self._sub(_code(run, ""), run, md), job_id, job.request,
+                                      job.release, ts, "smd"))  # fmt: skip
+            else:
+                job.hands.append((ts, job.release))
         if what == "LANE_HELD" and str(md.get("reason") or "").startswith(LANE_HOLD):
             # A job waiting on its lane's proof (lane_proof.py; the broker's
             # DRAFTING_JOB_LANE_HELD row): a hold at the lane gate.
@@ -287,18 +296,35 @@ class Deriver:
                 same.setdefault((j.lane, j.request, j.kind), []).append(j)
         for j in self.jobs.values():
             for m in j.misses:
-                if m.code != "stopped_by_smd" or m.code not in j.stop_why:
+                why = j.stop_why.get((m.code, m.at))
+                if m.code != "stopped_by_smd" or why is None:
                     continue  # a stop whose reason is not SMD's sentence keeps the sub it has
                 dup = _duplicate(j, same.get((j.lane, j.request, j.kind), []) if j.request else [])
                 added = bool(j.added_at) and j.added_at <= m.at
-                m.sub = subs.derive(self.reg, m.code, j.stop_why[m.code], duplicate=dup, added=added)
+                m.sub = subs.derive(self.reg, m.code, why, duplicate=dup, added=added)
                 if not m.sub and not (j.ran_at and j.ran_at <= m.at):
                     # Stopped before it ever ran (MISS-PROOF-5, 2026-12-02: the one
                     # live fact that separated stops the words left unnamed, +2).
                     m.sub = self.reg.sub(m.code, "queued")
+            kept: list[Miss] = []
+            for m in j.misses:
+                _add(kept, m)  # two stops that settle to one sub are one miss again
+            j.misses = kept
+
+    def _settle_hands(self) -> None:
+        """A hand delivery with no code of its own, signed by the job's last stop
+        or hold before it (r38 P2); "uncoded" only when there was none."""
+        for j in self.jobs.values():
+            for ts, release in j.hands:
+                before = [m for m in j.misses if m.event in subs.HAND_CODE_EVENTS and m.at <= ts]
+                last = max(before, key=lambda m: m.at) if before else None
+                code, sub, stage = (last.code, last.sub, last.stage) if last else ("uncoded", "", j.stage)
+                _add(j.misses, Miss(j.lane, j.kind or j.lane, "helped", stage, code, sub, j.job_id, j.request,
+                                    release, ts, "smd"))  # fmt: skip
 
     def misses(self) -> list[Miss]:
         self._settle_stops()
+        self._settle_hands()
         out = self.loose + [m for j in self.jobs.values() for m in j.misses]
         return sorted(out, key=lambda m: m.at)
 

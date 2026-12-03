@@ -81,7 +81,7 @@ def _settings(args: argparse.Namespace) -> mc.Settings:
 
 
 def history(args: argparse.Namespace) -> int:
-    reg = ms.load(Path(args.registry))
+    reg = mh.with_census(ms.load(Path(args.registry)))
     requests = mh.read_census(Path(args.census), _fields(args.field))
     if args.key:
         requests = mh.read_key(Path(args.key), requests)

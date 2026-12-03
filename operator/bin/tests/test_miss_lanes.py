@@ -163,8 +163,13 @@ def test_the_request_endings_the_second_run_read_as_new_are_known(reg):
     codes = _request_ending_codes()
     assert codes[ms.ANY_LANE] == {"job_stopped", "duplicate_reply", "superseded"}  # each still in its source
     assert codes["drafting"] == {"no_job_created", "none", "asked_back"}
-    assert sorted(c for cs in codes.values() for c in cs if not reg.known("drafting", c)) == []
+    from bin.lib import miss_history as mh
+
+    history = mh.with_census(reg)
+    assert sorted(c for cs in codes.values() for c in cs if not history.known("drafting", c)) == []
     assert all(reg.known(lane, c) for lane in LANES for c in codes[ms.ANY_LANE])
+    # The census's codes are known to a history run only: live, no lane writes them (r38 P3).
+    assert not any(reg.known("drafting", c) for c in codes["drafting"])
 
 
 # -- chronology codes from PRs not yet on main ----------------------------------------------

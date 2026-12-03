@@ -354,6 +354,21 @@ def test_history_keeps_apart_what_the_signature_separates_and_names_what_needs_a
     assert SECRET not in out and "sender" not in out
 
 
+def test_history_knows_the_census_own_stop_codes_the_live_registry_does_not(tmp_path, capsys):
+    """r38 P3. FALSIFIER: judge history with the live registry alone and a
+    request the census says never became a job prints as a NEW cause."""
+    _history_inputs(tmp_path)
+    with (tmp_path / "rows.jsonl").open("a") as f:
+        f.write(json.dumps({"row_id": "r-8", "job_ids": [], "kind": "discovery_set",
+                            "first_stop": "intake/no_job_created"}) + "\n")  # fmt: skip
+    with (tmp_path / "key.jsonl").open("a") as f:
+        f.write(json.dumps({"row": "r-8", "causes": ["c16"]}) + "\n")
+    _rc, out = _run_history(tmp_path, capsys)
+    assert "CAUSE c16 hand=1 own=1 SEPARATED" in out
+    assert "NEW causes=0 requests=0" in out
+    assert not ms.load().known("drafting", "no_job_created")
+
+
 def test_a_key_row_the_census_lacks_is_dropped_and_fails_the_bar(tmp_path, capsys):
     _history_inputs(tmp_path)
     with (tmp_path / "key.jsonl").open("a") as f:
@@ -412,7 +427,9 @@ def test_a_job_whose_submission_aged_out_of_the_window_is_never_counted_again(tm
     path = tmp_path / "seen.json"
     state.save(path)
     kept = ch.State.load(path).jobs[J1]
-    assert kept[f"stage:stop|{full.misses[0].code}"] == full.misses[0].stage != "" and kept["kind"] == full.misses[0].kind
+    assert (
+        kept[f"stage:stop|{full.misses[0].code}"] == full.misses[0].stage != "" and kept["kind"] == full.misses[0].kind
+    )
     state.prune(T0 + timedelta(days=31))
     assert state.jobs == {}
 

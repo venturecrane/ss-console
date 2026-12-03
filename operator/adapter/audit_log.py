@@ -432,6 +432,9 @@ ACCEPTED_ACTION_TYPES = frozenset(
         # SMD recorded a rule the client asked for in writing (rule_record_by_smd,
         # root only, checked against the client's own email).
         "RULE_RECORDED_BY_SMD",
+        # SMD retired a rule stored twice as a duplicate of the one that stays
+        # (rule_retire_by_smd, root only, through the install path).
+        "RULE_RETIRED_BY_SMD",
         # ADR 0089 staff send-as, written by the workspace broker.
         "SEND_AS_PROPOSED",
         "SEND_AS_REVISED",

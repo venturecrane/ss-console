@@ -292,6 +292,92 @@ def test_a_stop_before_the_job_ever_ran_is_queued_and_only_when_nothing_else_nam
     assert got == {q1: "queued", q2: "", q3: "queued", q4: "duplicate"}  # the words win over queued
 
 
+def test_two_smd_stops_on_one_job_keep_their_own_sub(reg):
+    """r38 P2. FALSIFIER: key a job's stop sentence by code alone and the second
+    sentence overwrites the first, so both stops read wrong_input."""
+    rows = [
+        _row("DRAFTING_JOB_SUBMITTED", 0, job_id=J1, document_class="memo", request_ref="<a@x>"),
+        _row("DRAFTING_JOB_RUNNING", 1, job_id=J1),
+        _row("DRAFTING_JOB_FAILED", 2, job_id=J1, reason="stopped_by_smd: by captain: finishing by hand"),
+        _row("DRAFTING_JOB_RUNNING", 4, job_id=J1),
+        _row("DRAFTING_JOB_FAILED", 5, job_id=J1, reason="stopped_by_smd: by captain: wrong matter"),
+    ]  # fmt: skip
+    got = sorted(m.sub for m in md.Deriver(reg).feed(rows).misses() if m.code == "stopped_by_smd")
+    assert got == ["hand_finish", "wrong_input"]
+
+
+def test_a_recorded_hand_delivery_carries_its_stops_code_and_sub_never_uncoded(reg):
+    """r38 P2. FALSIFIER: sign the hand delivery from its own run block (which
+    names no code) and it reads uncoded, a NEW CAUSE."""
+    rows = [
+        _row("DRAFTING_JOB_SUBMITTED", 0, job_id=J2, document_class="memo", request_ref="<b@x>"),
+        _row("DRAFTING_JOB_RUNNING", 1, job_id=J2),
+        _row("DRAFTING_JOB_FAILED", 2, job_id=J2, reason="audit_unrepaired: the draft did not reduce"),
+        _row("DRAFTING_JOB_DELIVERED", 4, job_id=J2, run={"event": "hand_delivery", "by": "smd",
+                                                          "release": "img:abcdef1"}),
+    ]  # fmt: skip
+    ms_ = md.Deriver(reg).feed(rows).misses()
+    stop = next(m for m in ms_ if m.event == "stop")
+    (helped,) = [m for m in ms_ if m.event == "helped"]
+    assert (
+        (helped.code, helped.sub, helped.by) == (stop.code, stop.sub, "smd") == ("audit_unrepaired", "stalled", "smd")
+    )
+    assert reg.known(helped.lane, helped.code, helped.sub)
+
+
+class _FixedIn:
+    """A fix that is in release img:bbbbbbb and no other."""
+
+    def fix_commit(self, slug: str):
+        return "aaaaaaa" if "audit_unrepaired--stalled" in slug else None
+
+    def is_ancestor(self, fix: str, rel: str):
+        return rel.startswith("bbbbbbb")
+
+    def changed(self, sha: str):
+        return []
+
+
+def test_a_resumed_job_failing_the_same_way_on_the_fixed_release_marks_recurred(reg, tmp_path):
+    """r38 P1. FALSIFIER: keep only a job's first miss per (event, code, sub), or
+    count a miss once per job whatever its release, and the report stays FIX
+    PENDING after the fix failed on the seat."""
+    reason = "audit_unrepaired: two repairs did not reduce"
+    hour1 = [
+        _row("DRAFTING_JOB_SUBMITTED", 0, job_id=J1, document_class="memo", request_ref="<a@x>"),
+        _row("DRAFTING_JOB_RUNNING", 1, job_id=J1, run={"release": "img:ccccccc"}),
+        _row("DRAFTING_JOB_FAILED", 2, job_id=J1, reason=reason, run={"release": "img:ccccccc"}),
+    ]  # fmt: skip
+    hour2 = hour1 + [
+        _row("DRAFTING_JOB_RUNNING", 120, job_id=J1, run={"release": "img:bbbbbbb"}),
+        _row("DRAFTING_JOB_FAILED", 125, job_id=J1, reason=reason, run={"release": "img:bbbbbbb"}),
+    ]  # fmt: skip
+    fixes, state = tmp_path / "fixes", ch.State()
+    outs = []
+    for rows, hours in ((hour1, 1), (hour2, 3), (hour2, 4)):
+        d = md.Deriver(reg).feed(rows)
+        seat = ch.Seat(d.misses(), d.passes(), d.latest)
+        outs.append(ch.run_once({"seat-a": seat}, reg, _FixedIn(), fixes, state, [], [], T0 + timedelta(hours=hours)))
+    assert outs[1].get("recurred") == 1 and outs[2] == {}  # a third read counts nothing again
+    (report,) = fixes.iterdir()
+    assert "RECURRED" in report.read_text(encoding="utf-8").splitlines()[1]
+
+
+def test_a_live_reason_reading_none_is_a_new_cause_not_the_census_code(reg, tmp_path):
+    """r38 P3. FALSIFIER: list the census's first_stop codes in the live registry
+    and a stray "None" reason opens as a known OPEN report."""
+    rows = [
+        _row("DRAFTING_JOB_SUBMITTED", 0, job_id=J3, document_class="memo", request_ref="<c@x>"),
+        _row("DRAFTING_JOB_RUNNING", 1, job_id=J3),
+        _row("DRAFTING_JOB_FAILED", 2, job_id=J3, reason="None"),
+    ]  # fmt: skip
+    d = md.Deriver(reg).feed(rows)
+    out = ch.run_once({"s": ch.Seat(d.misses(), d.passes(), d.latest)}, reg, _FixedIn(), tmp_path, ch.State(), [], [],
+                      T0 + timedelta(hours=1))  # fmt: skip
+    (report,) = tmp_path.iterdir()
+    assert out.get("new_cause") == 1 and "NEW CAUSE" in report.read_text(encoding="utf-8").splitlines()[1]
+
+
 def test_queued_is_a_registered_stop_sub_derived_from_the_ledger(reg):
     assert reg.sub("stopped_by_smd", "queued") == "queued"
 

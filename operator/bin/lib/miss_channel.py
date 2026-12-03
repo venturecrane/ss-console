@@ -10,6 +10,9 @@ STATE on smd-ops, codes and ids only:
   (``<job>@<fix>``), and each job's kind, stage and request as first read, so a
   later hour that no longer sees the job's submission signs the miss the same
   way (review r30 M1). A repeat read counts nothing twice and asks nothing twice.
+  The release each miss was first read on is kept too: the same job stopping
+  the same way on a LATER release counts once more, so a resumed job that
+  fails on the release carrying the fix marks its report RECURRED (r38 P1).
 * ``~/state/miss-queue.jsonl``: work only the client's ops workspace can do:
   ``save`` a missed job as a case (every case is kept, in the workspace), and
   ``replay`` one. ``operator/ops-machine/bin/ops-triage`` hands each line over
@@ -52,7 +55,8 @@ from bin.lib.miss_derive import Pass
 class State:
     seen: set[str] = field(default_factory=set)
     asked: set[str] = field(default_factory=set)
-    #: job id -> {"kind", "request", "at", "stage:<event>|<code>"}: codes and ids only.
+    #: job id -> {"kind", "request", "at", "stage:<event>|<code>", "release:<event>|<code>"}:
+    #: codes and ids only.
     jobs: dict[str, dict[str, str]] = field(default_factory=dict)
 
     @classmethod
@@ -62,7 +66,7 @@ class State:
         except (OSError, ValueError):
             return cls()
         raw = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
-        jobs = {str(j): {k: str(v) for k, v in e.items() if k in JOB_FIELDS or str(k).startswith(STAGE_OF)}
+        jobs = {str(j): {k: str(v) for k, v in e.items() if k in JOB_FIELDS or str(k).startswith((STAGE_OF, RELEASE_OF))}
                 for j, e in raw.items() if isinstance(e, dict)}  # fmt: skip
         return cls(set(doc.get("seen") or []), set(doc.get("asked") or []), jobs)
 
@@ -86,7 +90,9 @@ class State:
         kind = was.get("kind") or m.kind
         request = was.get("request") or m.request
         stage = was.get(at) or m.stage
-        entry = {**was, "kind": kind, "request": request, at: stage, "at": now.strftime("%Y-%m-%d")}
+        rel_at = f"{RELEASE_OF}{m.event}|{m.code}"
+        first = was.get(rel_at) or (m.release if m.release != ms.UNKNOWN_RELEASE else "")
+        entry = {**was, "kind": kind, "request": request, at: stage, rel_at: first, "at": now.strftime("%Y-%m-%d")}
         self.jobs[m.job] = {k: v for k, v in entry.items() if v}
         return replace(m, kind=kind, stage=stage, request=request)
 
@@ -94,9 +100,27 @@ class State:
         cut = (now - timedelta(days=JOB_KEEP_DAYS)).strftime("%Y-%m-%d")
         self.jobs = {j: e for j, e in self.jobs.items() if e.get("at", "") >= cut}
 
+    def count(self, m: ms.Miss) -> bool:
+        """True once per (job, event, code), and once more per later release it
+        is read on: the release the miss was first read on counts nothing again,
+        and an unknown release never counts twice."""
+        key = miss_key(m)
+        if key not in self.seen:
+            self.seen.add(key)
+            return True
+        first = self.jobs.get(m.job, {}).get(f"{RELEASE_OF}{m.event}|{m.code}", "")
+        if m.release in (ms.UNKNOWN_RELEASE, first):
+            return False
+        again = f"{key}|{m.release}"
+        if again in self.seen:
+            return False
+        self.seen.add(again)
+        return True
+
 
 JOB_FIELDS = ("kind", "request", "at")
 STAGE_OF = "stage:"
+RELEASE_OF = "release:"
 #: Longer than any window the collector reads (7 days), so a job's first
 #: reading outlives every hour that can still see the job.
 JOB_KEEP_DAYS = 30
@@ -248,9 +272,7 @@ def run_once(
     for seat, s in seats.items():
         for raw in s.misses:
             m = state.remember(raw, now)
-            key = miss_key(m)
-            if key not in state.seen:
-                state.seen.add(key)
+            if state.count(m):
                 run.take(seat, m, reports)
     state.prune(now)
     fold_results(reports, results)

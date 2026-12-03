@@ -82,7 +82,7 @@ function runTriageSilently(
   // Every send appends its subject to sent-all; sent-subject is the last one.
   const ssEnv = `#!/bin/bash
 printf '%s\\n' "$(cat "$HOME/infisical-line")" >&2
-if [ "$1" = python3 ] && [ "$2" = bin/work-health.py ]; then cat "$HOME/wh-body.txt"; exit 0; fi
+if [ "$1" = python3 ] && [ "$2" = bin/work-health.py ]; then echo work-health >> "$HOME/order-log"; cat "$HOME/wh-body.txt"; exit 0; fi
 if [ "$1" = bash ] && [ "\${2##*/}" = ops-workspace-size ] && [ "$3" = check ]; then
   cat "$HOME/size-out.txt"; exit "$(cat "$HOME/size-rc.txt")"
 fi
@@ -111,7 +111,7 @@ echo "fake ss-env: unexpected $*" >&2; exit 99
     `#!/bin/bash
 case "$1 $2" in
   "machine list") printf '[{"state":"%s"}]' "$(cat "$HOME/fly-state" 2>/dev/null || echo stopped)" ;;
-  "ssh console") printf '%s\\n' "$*" >> "$HOME/fly-ssh-log"; cat "$HOME/fly-ssh-out.txt" 2>/dev/null ;;
+  "ssh console") printf '%s\\n' "$*" >> "$HOME/fly-ssh-log"; echo ssh >> "$HOME/order-log"; cat "$HOME/fly-ssh-out.txt" 2>/dev/null ;;
 esac
 `
   )
@@ -363,6 +363,33 @@ describe('ops-triage miss collector step', () => {
     expect(readFileSync(join(home, 'state', 'miss-results.jsonl'), 'utf8')).toContain(
       `{"job":"${JOB}","exit":2,"release":"img:abc1234"}`
     )
+  })
+
+  it('runs at most one replay a run, after work-health, and keeps the rest queued', () => {
+    const other = JSON.stringify({ op: 'replay', seat: 'x', lane: 'drafting', job: `${JOB}B` })
+    const home = seeded([REPLAY, other, ITEM], 'started')
+    writeFileSync(
+      join(home, 'fly-ssh-out.txt'),
+      `REPLAY drafting ${JOB} exit=0 release=img:abc1234\n`
+    )
+    runTriageSilently(QUIET, '', { home })
+    const log = readFileSync(join(home, 'fly-ssh-log'), 'utf8')
+    expect(log.match(/ops-case-replay/g)).toHaveLength(1)
+    expect(log).toContain('ops-case-save save drafting')
+    expect(readFileSync(join(home, 'state', 'miss-queue.jsonl'), 'utf8').trim()).toBe(other)
+    const order = readFileSync(join(home, 'order-log'), 'utf8').trim().split('\n')
+    expect(order[0]).toBe('work-health')
+  })
+
+  it('does nothing while an earlier run holds the triage lock', () => {
+    const home = seeded([REPLAY], 'started')
+    mkdirSync(join(home, 'fakebin'), { recursive: true })
+    writeFileSync(join(home, 'fakebin', 'flock'), '#!/bin/bash\nexit 1\n') // the lock is held
+    chmodSync(join(home, 'fakebin', 'flock'), 0o755)
+    runTriageSilently(QUIET, '', { home })
+    expect(existsSync(join(home, 'order-log'))).toBe(false)
+    expect(existsSync(join(home, 'fly-ssh-log'))).toBe(false)
+    expect(readFileSync(join(home, 'state', 'miss-queue.jsonl'), 'utf8').trim()).toBe(REPLAY)
   })
 
   it('drops a queued item whose ids are not plain tokens instead of running it', () => {
