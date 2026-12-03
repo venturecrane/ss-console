@@ -58,7 +58,7 @@ PIECE_CHARS = 8_000
 RETRY_MAX_TOKENS = 32_000
 LABELS = ("history", "exam", "results", "medications", "procedures", "assessment", "plan", "other")
 #: A label's facts longer than this are merged in chunks, then reduced.
-CHUNK_CHARS = PIECE_CHARS  # the same measured size a reply fits (see PIECE_CHARS)
+CHUNK_CHARS = 24_000
 #: Reduce rounds after the first merge of a chunked label.
 MAX_REDUCE = 2
 #: A merge whose reply fails twice is halved, at most this many times.
