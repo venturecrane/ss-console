@@ -146,14 +146,83 @@ def test_the_lane_answers_a_running_redos_ask_on_every_poll() -> None:
 # -- S4: the base is the filed chronology, proven ------------------------------------
 
 
-def test_the_base_is_the_matters_copy_and_must_be_the_bytes_filed(tmp_path: Path, filed: dict[str, Any]) -> None:
+def test_a_base_edited_in_the_matter_after_filing_is_a_note_and_the_redo_goes_on(
+    tmp_path: Path, filed: dict[str, Any], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-03: the attorney opened and saved the delivered chronology in the
+    matter. A redo files a new document and never touches that one, so the
+    changed bytes are said in one line and the redo goes on."""
+    monkeypatch.setenv("SMD_AUDIT_DB_PATH", str(tmp_path / "no-audit.db"))
+    filed["bytes"] = b"the chronology, edited in place by the firm"
+    doc, base = redo_form.filed_base(_redo_d(tmp_path), OLD, tmp_path, seat_factory=SEAT)
+    assert doc.read_bytes() == filed["bytes"] and base["file_id"]
+    assert capsys.readouterr().err.strip() == redo_form.EDITED_NOTE
+    assert redo_form.EDITED_NOTE == (
+        "note: the delivered chronology was changed in the matter after filing; it stays as it is, "
+        "and the redo files a new document beside it"
+    )
+    filed["bytes"] = FILED
+    redo_form.filed_base(_redo_d(tmp_path), OLD, tmp_path, seat_factory=SEAT)
+    assert capsys.readouterr().err == ""  # the bytes filed: nothing to say
+
+
+_AUDIT_TABLE = (
+    "CREATE TABLE audit_log (id TEXT PRIMARY KEY, ts TEXT NOT NULL, action_type TEXT NOT NULL, actor TEXT NOT NULL, "
+    "actor_role TEXT, skill_name TEXT, matter_ref TEXT, input_digest TEXT, output_digest TEXT, diff_digest TEXT, "
+    "trust_ceiling TEXT, metadata TEXT, prev_hash TEXT, row_hash TEXT)"
+)
+
+
+def _audit(db: Path, rows: list[tuple[str, str, dict[str, Any]]]) -> None:
+    """A seat audit log holding SMOKEBALL_WRITE rows (actor, body sha, metadata)."""
+    import sqlite3
+
+    conn = sqlite3.connect(db)
+    conn.execute(_AUDIT_TABLE)
+    for n, (actor, sha, meta) in enumerate(rows):
+        conn.execute(
+            "INSERT INTO audit_log (id, ts, action_type, actor, input_digest, metadata) VALUES (?, ?, ?, ?, ?, ?)",
+            (f"r{n}", "2026-12-01T00:00:00.000Z", "SMOKEBALL_WRITE", actor, sha, json.dumps(meta)),
+        )
+    conn.commit()
+    conn.close()
+
+
+def test_a_base_smd_refiled_itself_says_so_in_the_note(
+    tmp_path: Path, filed: dict[str, Any], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-03: the later version was SMD's own root re-file (a root
+    SMOKEBALL_WRITE for the file whose body sha is the current bytes). The note
+    says so; any other writer, sha or file leaves the plain note."""
+    import hashlib
+
+    filed["bytes"] = b"the chronology, re-filed by SMD"
+    now = hashlib.sha256(filed["bytes"]).hexdigest()
+    put = {"phase": "result", "method": "PUT", "path": "/matters/m-1/documents/files/doc-9/content", "peer_uid": 0}
+    plain = redo_form.EDITED_NOTE
+    own = f"{plain}. The change was SMD's own re-file."
+    for n, (rows, want) in enumerate(
+        [
+            ([("captain", now, put)], own),
+            ([("operator", now, put)], plain),
+            ([("captain", "b" * 64, put)], plain),
+            ([("captain", now, {**put, "peer_uid": 1000})], plain),
+            ([("captain", now, {**put, "path": "/matters/m-1/documents/files/doc-8/content"})], plain),
+            ([("captain", now, {**put, "error": "HTTPError"})], plain),
+            ([("captain", now, {**put, "phase": "intent"})], plain),
+        ]
+    ):
+        db = tmp_path / f"audit-{n}.db"
+        _audit(db, rows)
+        monkeypatch.setenv("SMD_AUDIT_DB_PATH", str(db))
+        redo_form.filed_base(_redo_d(tmp_path), OLD, tmp_path, seat_factory=SEAT)
+        assert capsys.readouterr().err.strip() == want, n
+
+
+def test_the_base_must_be_proven_the_matters_copy(tmp_path: Path, filed: dict[str, Any]) -> None:
     def measured(_d: Path, _o: Path) -> Path:
         raise AssertionError("nothing is measured from a base that is not proven")
 
-    d = _redo_d(tmp_path)
-    filed["bytes"] = b"the chronology, edited in place by the firm"
-    with pytest.raises(Refused, match=r"^redo_refused:base_edited: "):
-        redo_form.plan(d, OLD, by="Sam", source="x", cap=150, convert=measured, seat_factory=SEAT)
     filed["bytes"] = FILED
     for missing in ("file_id", "sha256"):
         with pytest.raises(Refused, match=r"^redo_refused:base_unproven: "):
@@ -197,7 +266,7 @@ def test_saved_work_from_another_matter_client_or_file_set_is_refused(tmp_path: 
     cases = (
         (_work(tmp_path), _base(), {"matter": {"id": "m-OTHER"}}),
         (_work(tmp_path, surname="Stranger"), _base(), env),
-        (_work(tmp_path, ids=("f1", "f-not-read")), _base(), env),
+        (_work(tmp_path, ids=("g-other-1", "g-other-2")), _base(), env),  # another job's pull
         (_work(tmp_path), _base(document_ids=None), env),
     )
     for saved, base, e in cases:
@@ -207,6 +276,32 @@ def test_saved_work_from_another_matter_client_or_file_set_is_refused(tmp_path: 
     (bare / "raw_manifest.jsonl").unlink()
     with pytest.raises(Refused, match=r"^redo_unseeded: "):
         redo_form.check_saved_work(bare, ["alpha"], _base(), env)
+
+
+def test_saved_work_holding_files_the_lane_set_aside_is_the_delivered_jobs_own(tmp_path: Path) -> None:
+    """2026-12-03: a delivered job's pull held files it set aside (in neither
+    covered nor uncovered) and its coverage named a file its pull did not. Its
+    own directory, and a copy of it, are its saved work; another job's copy,
+    or one on another matter or for other clients, is not."""
+    env = {"matter": {"id": "m-1"}}
+    recorded = [f"r{n}" for n in range(10)]
+    pulled = (*recorded[:9], *(f"aside{n}" for n in range(4)))  # r9 recorded but not pulled
+    base = _base(document_ids=recorded)
+    redo_form.check_saved_work(_work(tmp_path, ids=pulled), ["alpha"], base, env, own=True)
+    redo_form.check_saved_work(_work(tmp_path, ids=pulled), ["alpha"], base, env)  # a --saved-work copy
+    for saved, e, own in (
+        (_work(tmp_path, ids=("x1", "x2", "r0")), env, False),  # another job's pull
+        (_work(tmp_path, ids=pulled), {"matter": {"id": "m-OTHER"}}, True),
+        (_work(tmp_path, ids=pulled, surname="Stranger"), env, True),
+    ):
+        with pytest.raises(Refused, match=r"^redo_unseeded: "):
+            redo_form.check_saved_work(saved, ["alpha"], base, e, own=own)
+
+
+def test_the_plan_treats_the_delivered_jobs_own_directory_as_its_own() -> None:
+    src = inspect.getsource(redo_form.plan)
+    assert "own = saved.resolve() == saved_work(d, old, None).resolve()" in src
+    assert "check_saved_work(saved, units, base, env, own=own)" in src
 
 
 def test_a_hand_filed_chronology_is_redone_only_from_work_holding_what_it_cites(tmp_path: Path) -> None:
