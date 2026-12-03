@@ -51,7 +51,7 @@
       {
         "action_type": "DRAFTING_JOB_LANE_HELD",
         "actor": "workspace-broker",
-        "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
+        "matter_ref": null,
         "metadata": {
           "document_class": "mediation_brief",
           "job_id": "<ULID1>",
