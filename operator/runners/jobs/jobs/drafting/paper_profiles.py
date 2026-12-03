@@ -9,7 +9,9 @@ profile per kind of propounded set, learned from its finished papers
 Each path is pinned in ``inputs`` like every other file the config names
 (``firm.referenced_paths``), so a profile nobody reviewed is never read.
 Absent, or a kind it does not name, means no profile: the writer holds the
-revision to the set's own layout alone.
+revision to the set's own layout alone. A revision whose every edited
+kind of set has a profile pinned is written by the paper writer (``for_sets``);
+any other revision gets the seat's ``paper_revise`` switch, as before.
 """
 
 from __future__ import annotations
@@ -41,10 +43,21 @@ def referenced_paths(data: dict[str, Any]) -> list[tuple[str, str]]:
     return [(f"{KEY}.{k}", e["path"]) for k, e in (data.get(KEY) or {}).items()]
 
 
+def for_sets(data: dict[str, Any], kinds: list[str]) -> bool:
+    """Whether a revision of filed sets of these ``kinds`` (the broker's
+    hints) is written by the paper writer for its profiles: only when every
+    set's kind has a profile pinned. A kind with none, or a set whose kind
+    is not yet known, keeps the whole revision on the seat's switch, as
+    before (``revise/propounded_run._paper``): no set is written to a
+    profile the firm did not pin."""
+    pinned = data.get(KEY) or {}
+    return bool(kinds) and all(k in pinned and k in set_items.WORDS for k in kinds)
+
+
 def path_for(root: Path, data: dict[str, Any], set_type: str) -> Path | None:
     """The pinned profile file for ``set_type``; None when the firm names none."""
     entry = (data.get(KEY) or {}).get(set_type)
     return root / entry["path"] if entry else None
 
 
-__all__ = ["KEY", "path_for", "referenced_paths", "validate"]
+__all__ = ["KEY", "for_sets", "path_for", "referenced_paths", "validate"]
