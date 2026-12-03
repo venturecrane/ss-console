@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import assemble, rank, search
+from . import assemble, candidates, rank, search
 from .outcome import RecordsHold
 
 #: An active PDF key outside stream data (the broker's wall,
@@ -44,28 +44,35 @@ def named_file(run: Any, mid: str, rec: dict[str, Any], files: dict[str, Any]) -
     except Exception as exc:  # could not look is never "no file is named for it"
         raise RecordsHold("finder_failed: the matter's files could not be listed") from exc
     marks = rank.marks_of(run)
-    try:
-        folders = mf._folder_paths(run.client, mid)
-    except Exception as exc:
-        # The firm's internal folders cannot be told apart: could not look is
-        # never "not internal". With none named, unreadable folders name no
-        # file and the finder path runs.
-        if marks.folders:
-            raise RecordsHold("finder_failed: the matter's folders could not be listed") from exc
-        folders = {}
+    if marks.folders:
+        # The firm names internal folders: unreadable folders, or a file whose
+        # folder the list does not hold, are never "not internal"
+        # (candidates.folder_index, candidates.UNKNOWN_FOLDER).
+        folders, known = candidates.folder_index(run, mid)
+    else:
+        known = frozenset()
+        try:
+            folders = mf._folder_paths(run.client, mid)
+        except Exception:  # noqa: BLE001 - unreadable folders name no file; the finder path runs
+            folders = {}
 
-    def path_of(r: dict[str, Any]) -> str:
+    def path_of(r: dict[str, Any]) -> str | None:
+        if marks.folders:
+            return candidates.path_in(r, folders, known)
         return folders.get(mf._folder_id(r) or "", "")
 
     def folder_of(r: dict[str, Any]) -> str:
-        return path_of(r).rsplit("/", 1)[-1]
+        return (path_of(r) or "").rsplit("/", 1)[-1]
 
     # An internal paper (attorney notes, SMD's own, the firm's own words and
     # folders) is never sent, by its own name or as the one PDF of a folder
     # the request names.
     pdfs = [
-        r for r in rows if rank.is_pdf(r) and r.get("id") and not rank.internal(r.get("name"), rec, marks, path_of(r))
+        r
+        for r in rows
+        if rank.is_pdf(r) and r.get("id") and not rank.internal(r.get("name"), rec, marks, path_of(r) or "")
     ]
+    unknown = {str(r["id"]) for r in pdfs if path_of(r) is None}
 
     by_folder: dict[str, list[str]] = {}
     for r in pdfs:
@@ -81,6 +88,8 @@ def named_file(run: Any, mid: str, rec: dict[str, Any], files: dict[str, Any]) -
     if len(hits) != 1:
         return None
     (fid,) = hits
+    if fid in unknown:
+        raise RecordsHold(candidates.UNKNOWN_FOLDER)
     if not run._fetch(mid, fid, files) or int(files[fid].get("size") or 0) > mf.MAX_FILE_BYTES:
         return None  # over the size one email carries: the page finder's pages go instead
     return fid

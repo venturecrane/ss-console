@@ -59,27 +59,76 @@ def email_pdf(run: Any, mid: str, file_id: str, dest: Path) -> None:
         msg = emails.read(email_raw(run, mid, file_id))
     except emails.EmailUnreadable as exc:
         raise mf.StageRefused(str(exc)) from exc
-    emails.to_pdf(msg, dest)
+    # An internal attachment (default words and the firm's) is left out of the
+    # copy. The email's PDF is built once for every record, so no request's own
+    # words carve one back in.
+    marks = rank.marks_of(run)
+    emails.to_pdf(msg, dest, internal=lambda name: rank.internal(name, {}, marks))
 
 
-def folder_paths(run: Any, mid: str, rows: list[dict[str, Any]]) -> dict[str, str]:
-    """File id -> its folder's path ("Medical/Attorney Work"), read only when
-    the firm names internal folders (``records-firm.yaml``); ``{}`` otherwise.
+#: A file whose folder the matter's folder list does not hold, when the firm
+#: names internal folders: it cannot be told internal or not, so it holds.
+UNKNOWN_FOLDER = "finder_failed: a file's folder is not in the matter's folder list"
+
+
+def folder_index(run: Any, mid: str) -> tuple[dict[str, str], frozenset[str]]:
+    """The matter's folders: each named folder's id -> its path
+    ("Medical/Attorney Work"), and every folder id the listing holds, the
+    tree's unnamed root included (a file at the top of the matter sits in it).
+    Read once, from the same listing ``matter_files._folder_paths`` reads.
     Folders that cannot be listed hold the record: could not look is never
     "not in an internal folder"."""
     from smokeball_connector import matter_files as mf
 
-    if not rank.marks_of(run).folders:
-        return {}
     try:
-        paths = mf._folder_paths(run.client, mid)
+        nodes = mf._listing(run.client.get(f"/matters/{mid}/documents/folders", Limit=500, Offset=0))
     except Exception as exc:
         raise RecordsHold("finder_failed: the matter's folders could not be listed") from exc
-    return {str(r["id"]): paths.get(mf._folder_id(r) or "", "") for r in rows if r.get("id")}
+    paths = {str(node["id"]): "/".join(path) for node, path in mf._walk_folder_paths(nodes)}
+    known: set[str] = set()
+    stack: list[Any] = list(nodes)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            if node.get("id"):
+                known.add(str(node["id"]))
+            stack.extend(c for key in ("folders", "children", "subFolders") for c in node.get(key) or [])
+    return paths, frozenset(known)
+
+
+def path_in(row: dict[str, Any], paths: dict[str, str], known: frozenset[str]) -> str | None:
+    """The file's folder path: ``""`` for a file in no folder or in the unnamed
+    root, ``None`` when its folder id is not in the listing (a folder list cut
+    short, or one that changed since): such a file is never passed as "not in
+    an internal folder" (:data:`UNKNOWN_FOLDER`)."""
+    from smokeball_connector import matter_files as mf
+
+    folder = mf._folder_id(row)
+    if not folder:
+        return ""
+    if folder in paths:
+        return paths[folder]
+    return "" if folder in known else None
+
+
+def folder_paths(run: Any, mid: str, rows: list[dict[str, Any]]) -> dict[str, str | None]:
+    """File id -> its folder's path (:func:`path_in`), read only when the firm
+    names internal folders (``records-firm.yaml``); ``{}`` otherwise."""
+    if not rank.marks_of(run).folders:
+        return {}
+    paths, known = folder_index(run, mid)
+    return {str(r["id"]): path_in(r, paths, known) for r in rows if r.get("id")}
+
+
+def _no_unknown_folder(out: list[tuple[str, int]], where: dict[str, str | None]) -> list[tuple[str, int]]:
+    """``out``, or :data:`UNKNOWN_FOLDER` when a candidate's folder is unknown."""
+    if any(fid in where and where[fid] is None for fid, _ in out):
+        raise RecordsHold(UNKNOWN_FOLDER)
+    return out
 
 
 def email_hits(
-    run: Any, mid: str, rows: list[dict[str, Any]], rec: dict[str, Any], where: dict[str, str] | None = None
+    run: Any, mid: str, rows: list[dict[str, Any]], rec: dict[str, Any], where: dict[str, str | None] | None = None
 ) -> list[tuple[str, int]]:
     """$0: the matter's emails whose subject and body carry every word of the
     record, best first. Over :data:`MAX_EMAILS_SEARCHED` emails an ``every``
@@ -103,7 +152,7 @@ def email_hits(
             msg = emails.read(email_raw(run, mid, fid))
         except (emails.EmailUnreadable, mf.StageRefused, OSError):
             continue  # an email that cannot be read is not a match; it is never guessed at
-        if rank.internal(row.get("name"), rec, marks, where.get(fid, "")) or rank.internal(
+        if rank.internal(row.get("name"), rec, marks, where.get(fid) or "") or rank.internal(
             msg.get("subject"), rec, marks
         ):
             continue  # an internal email (attorney notes, SMD's own) is never a record
@@ -131,7 +180,7 @@ def ranked(run: Any, mid: str, rec: dict[str, Any], files: dict[str, Any]) -> li
             rec,
             top=len(rows) if every else rank.TOP,
             marks=marks,
-            folder_of=lambda r: where.get(str(r["id"]), ""),
+            folder_of=lambda r: where.get(str(r["id"])) or "",
         )
     )
     if every:
@@ -148,18 +197,18 @@ def ranked(run: Any, mid: str, rec: dict[str, Any], files: dict[str, Any]) -> li
                 f"cut_refused: record {rec['n']} asks for every document of a kind and {len(got)} files may "
                 f"hold one, more than the {MAX_EVERY_CANDIDATES} one request reads and carries"
             )
-        return free + priced
+        return _no_unknown_folder(free + priced, where)
     extras = [
         e
         for e in free_mod.extras(run, mid, rows, files, dict(got))
-        if not rank.internal(files[e[0]].get("name"), rec, marks, where.get(e[0], ""))
+        if not rank.internal(files[e[0]].get("name"), rec, marks, where.get(e[0]) or "")
     ]
     if not got and not extras:
         # Nothing on the matter is named for it: its emails, by subject and body.
         got = [(fid, sc) for fid, sc in email_hits(run, mid, rows, rec, where) if run._fetch(mid, fid, files)]
         free = [fs for fs in got if search.unread(files[fs[0]]) == 0]
         priced = sorted((fs for fs in got if search.unread(files[fs[0]]) > 0), key=lambda fs: (-fs[1], fs[0]))
-    return free + extras + priced[:MAX_CANDIDATES]
+    return _no_unknown_folder(free + extras + priced[:MAX_CANDIDATES], where)
 
 
 def pdf_name(meta: dict[str, Any]) -> str:

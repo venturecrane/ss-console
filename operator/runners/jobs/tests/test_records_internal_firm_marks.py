@@ -59,6 +59,32 @@ def _row(fid: str, name: str, folder: str = "") -> dict[str, Any]:
     return {"id": fid, "name": name, "fileExtension": "pdf", "folderId": folder, "sizeBytes": 10}
 
 
+#: The matter's folder listing as Smokeball returns it: ONE unnamed root
+#: (which has an id: a file at the top of the matter sits in it), named
+#: folders below. d1 is Medical/Attorney Work, d2 is Medical.
+TREE = {
+    "value": [
+        {
+            "id": "root",
+            "folders": [{"id": "d2", "name": "Medical", "folders": [{"id": "d1", "name": "Attorney Work"}]}],
+        }
+    ]
+}
+
+
+class FolderClient:
+    """A client whose only answer is the folder listing (``boom``: it raises)."""
+
+    def __init__(self, tree: Any = None, boom: bool = False) -> None:
+        self.tree, self.boom = TREE if tree is None else tree, boom
+
+    def get(self, path: str, **_params: Any) -> Any:
+        if self.boom:
+            raise OSError("folders unreadable")
+        assert path.endswith("/documents/folders"), path
+        return self.tree
+
+
 def test_the_default_list_is_unchanged() -> None:
     """MUTATION: add, drop or loosen a default word or carve-out and this fails."""
     assert rank._INTERNAL.pattern == DEFAULT_PATTERN
@@ -153,11 +179,10 @@ def test_a_firm_folder_excludes_a_file(tmp_path: Path, monkeypatch: pytest.Monke
 
     rows = [_row("f1", "Banner records.pdf", "d1"), _row("f2", "Banner bills.pdf", "d2")]
     monkeypatch.setattr(mf, "_all_files", lambda _c, _m: (rows, True))
-    monkeypatch.setattr(mf, "_folder_paths", lambda _c, _m: {"d1": "Medical/Attorney Work", "d2": "Medical"})
     monkeypatch.setattr(mf, "_folder_id", lambda r: r.get("folderId"))
 
     class Run:
-        client = object()
+        client = FolderClient()
 
         def __init__(self, f: Any) -> None:
             self.firm = f
@@ -170,7 +195,7 @@ def test_a_firm_folder_excludes_a_file(tmp_path: Path, monkeypatch: pytest.Monke
     assert named.named_file(Run(firm), "m1", rec, {}) is None
     where = candidates.folder_paths(Run(firm), "m1", rows)
     assert where == {"f1": "Medical/Attorney Work", "f2": "Medical"}
-    got = rank.rank(rows, _rec("Banner"), marks=marks, folder_of=lambda r: where.get(str(r["id"]), ""))
+    got = rank.rank(rows, _rec("Banner"), marks=marks, folder_of=lambda r: where.get(str(r["id"])) or "")
     assert [fid for fid, _ in got] == ["f2"]
     # No firm folders: the folders are never read for this.
     assert candidates.folder_paths(Run(None), "m1", rows) == {}
@@ -186,14 +211,13 @@ def test_the_candidate_search_drops_a_file_in_a_firm_folder(tmp_path: Path, monk
     firm = _firm(tmp_path, internal_folder_names=["Attorney Work"])
     rows = [_row("f1", "Banner records.pdf", "d1"), _row("f2", "Banner records 2.pdf", "d2")]
     monkeypatch.setattr(mf, "_all_files", lambda _c, _m: (rows, True))
-    monkeypatch.setattr(mf, "_folder_paths", lambda _c, _m: {"d1": "Medical/Attorney Work", "d2": "Medical"})
     monkeypatch.setattr(mf, "_folder_id", lambda r: r.get("folderId"))
     monkeypatch.setattr(search, "unread", lambda _meta: 1)
     monkeypatch.setattr(search, "read_none", lambda _meta: True)
     monkeypatch.setattr(free_mod, "extras", lambda *_a: [])
 
     class Run:
-        client = object()
+        client = FolderClient()
 
         def __init__(self, f: Any) -> None:
             self.firm = f
@@ -217,13 +241,8 @@ def test_unreadable_folders_hold_when_the_firm_names_folders(tmp_path: Path, mon
     rows = [_row("f1", "Banner records.pdf", "d1")]
     monkeypatch.setattr(mf, "_all_files", lambda _c, _m: (rows, True))
 
-    def boom(_c: Any, _m: Any) -> dict[str, str]:
-        raise OSError("folders unreadable")
-
-    monkeypatch.setattr(mf, "_folder_paths", boom)
-
     class Run:
-        client = object()
+        client = FolderClient(boom=True)
         firm: Any = None
 
         def _fetch(self, _mid: str, fid: str, files: dict[str, Any]) -> bool:
@@ -276,3 +295,134 @@ def test_well_formed_keys_load(tmp_path: Path) -> None:
     firm = _firm(tmp_path, internal_name_words=["case memo"], internal_folder_names=["Attorney Work"])
     assert firm.internal_marks() == rank.Marks(words=("case memo",), folders=("Attorney Work",))
     assert firm_mod.validate({**CAPS, "internal_name_words": ["case memo"]}) == []
+
+
+@pytest.mark.parametrize(
+    "word,names",
+    [
+        ("Attorney's Eyes Only", ["Banner Attorney's Eyes Only.pdf", "Banner attorneys eyes only.pdf"]),
+        ("Q&A Review", ["Banner Q&A Review.pdf", "Banner q_a-review.pdf"]),
+        ("Privilégié", ["Banner Privilégié.pdf", "Banner PRIVILEGIE.pdf"]),
+        ("Privilegie", ["Banner Privilégié.pdf"]),
+        ("case.memo", ["Banner case.memo.pdf", "Banner case memo.pdf", "Banner_case-memo.pdf"]),
+    ],
+)
+def test_a_firm_word_of_any_shape_that_validates_matches(tmp_path: Path, word: str, names: list[str]) -> None:
+    """FALSIFIER (review of #4352): an apostrophe, "&", an accent or a dot in a
+    firm word passed validation and never matched a file, because the word was
+    split on [a-z0-9] while the name was read as written. Both sides are now
+    the same cleaned form (``rank.phrase``): accents folded, any character
+    that is not a letter or digit a separator, whole words."""
+    marks = _firm(tmp_path, internal_name_words=[word]).internal_marks()
+    rec = _rec("the Banner records")
+    for name in names:
+        if word == "Attorney's Eyes Only" and name.startswith("Banner attorneys"):
+            # "attorneys" is one word, "attorney s" two: not the firm's words.
+            assert not rank.internal(name, rec, marks), name
+            continue
+        assert rank.internal(name, rec, marks), name
+        assert not rank.internal(name, rec), f"{name}: internal on the default alone, so it proves nothing"
+    # Whole words only: a word inside a longer one is not the word.
+    assert not rank.internal("Banner showcasememo.pdf", rec, marks)
+    # The request that asks with the firm's own words still gets the file.
+    assert not rank.internal(names[0], _rec(f"the Banner {word}"), marks)
+
+
+def test_validation_and_matching_agree() -> None:
+    """An entry passes validation exactly when it has a matching form."""
+    for entry in ["'", "...", "&", "--", "é"]:
+        ok = firm_mod.validate({**CAPS, "internal_name_words": [entry]}) == []
+        assert ok == bool(rank.phrase(entry)), entry
+    assert firm_mod.validate({**CAPS, "internal_name_words": ["case memo", "Case.Memo"]}) == [
+        "internal_name_words: an entry is listed twice"
+    ]
+
+
+def test_a_file_whose_folder_is_not_listed_holds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FALSIFIER (review of #4352): when the firm names folders, a file whose
+    folder id the matter's folder list does not hold (a list cut short, or a
+    folder added since) passed as "not in an internal folder". It holds now,
+    in the page finder's candidates and on the named-file path. A file in the
+    unnamed root, or in no folder, is not unknown. A firm with no folders
+    (A&P today) never holds for this."""
+    from smokeball_connector import matter_files as mf
+
+    from jobs.records import candidates, free as free_mod, named, search
+
+    firm = _firm(tmp_path, internal_folder_names=["Attorney Work"])
+    rows = [_row("f1", "Clinic records.pdf", "gone"), _row("f2", "Banner bills.pdf", "root"), _row("f3", "x.pdf")]
+    monkeypatch.setattr(mf, "_all_files", lambda _c, _m: (rows, True))
+    monkeypatch.setattr(mf, "_folder_id", lambda r: r.get("folderId") or None)
+    monkeypatch.setattr(search, "unread", lambda _meta: 1)
+    monkeypatch.setattr(search, "read_none", lambda _meta: True)
+    monkeypatch.setattr(free_mod, "extras", lambda *_a: [])
+
+    class Run:
+        client = FolderClient()
+
+        def __init__(self, f: Any) -> None:
+            self.firm = f
+
+        def _fetch(self, _mid: str, fid: str, files: dict[str, Any]) -> bool:
+            files[fid] = {"size": 10, "page_count": 1, "name": fid}
+            return True
+
+    assert candidates.folder_paths(Run(firm), "m1", rows) == {"f1": None, "f2": "", "f3": ""}
+    with pytest.raises(RecordsHold, match="not in the matter's folder list"):
+        candidates.ranked(Run(firm), "m1", _rec("the Clinic records"), {})
+    with pytest.raises(RecordsHold, match="not in the matter's folder list"):
+        named.named_file(Run(firm), "m1", _rec("the Clinic records"), {})
+    # The unknown file is not a candidate for this record: no hold.
+    assert [f for f, _ in candidates.ranked(Run(firm), "m1", _rec("the Banner bills"), {})] == ["f2"]
+    # No firm folders: today's behaviour, nothing holds.
+    assert [f for f, _ in candidates.ranked(Run(None), "m1", _rec("the Clinic records"), {})] == ["f1"]
+    assert named.named_file(Run(None), "m1", _rec("the Clinic records"), {}) == "f1"
+
+
+def _email_pdf_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, firm: Any) -> tuple[str, int]:
+    import pymupdf
+    from records_testkit import pdf
+
+    from jobs.records import candidates, emails
+
+    msg = {
+        "subject": "Banner bills",
+        "body": "Bills attached.",
+        "attachments": [
+            ("Banner bills.pdf", pdf(2)),
+            ("Attorney notes re Banner.pdf", pdf(3)),
+            ("Banner case memo.pdf", pdf(4)),
+        ],
+    }
+    monkeypatch.setattr(candidates, "email_raw", lambda _run, _mid, fid: fid)
+    monkeypatch.setattr(emails, "read", lambda _fid: msg)
+
+    class Run:
+        def __init__(self, f: Any) -> None:
+            self.firm = f
+
+    dest = tmp_path / f"e1-{firm is not None}.pdf"
+    candidates.email_pdf(Run(firm), "m1", "e1", dest)
+    with pymupdf.open(dest) as doc:
+        return "".join(page.get_text() for page in doc), doc.page_count
+
+
+def test_an_internal_attachment_never_rides_out_in_an_email(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FALSIFIER (review of #4352): ``emails.to_pdf`` appended every PDF
+    attached to an email, so "Attorney notes re Banner.pdf" attached to a
+    matching email went out inside it. An attachment the default words mark is
+    left out and named as left out, like an attachment that is not a PDF."""
+    text, pages = _email_pdf_text(tmp_path, monkeypatch, None)
+    left = " ".join(text.split()[text.split().index("copy:") :])
+    assert "Attorney notes re Banner.pdf" in left
+    assert "Banner case memo.pdf" not in left  # no firm word: it goes in
+    assert pages == 1 + 2 + 4
+
+
+def test_a_firm_word_attachment_never_rides_out_in_an_email(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The firm's own words are checked on attachments too."""
+    firm = _firm(tmp_path, internal_name_words=["case memo"])
+    text, pages = _email_pdf_text(tmp_path, monkeypatch, firm)
+    left = " ".join(text.split()[text.split().index("copy:") :])
+    assert "Attorney notes re Banner.pdf" in left and "Banner case memo.pdf" in left
+    assert pages == 1 + 2

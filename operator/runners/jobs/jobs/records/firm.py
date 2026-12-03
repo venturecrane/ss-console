@@ -18,10 +18,18 @@ list every firm keeps (attorney notes, privileged, work product, drafts...);
 no key can remove a default word::
 
     internal_name_words:    list of words or phrases a file's NAME marks internal by
-                            ("case memo"; matched as whole words, case-insensitive,
-                            a space, "_" or "-" between a phrase's words)
+                            ("case memo", "Attorney's Eyes Only"; matched as whole
+                            words, case- and accent-insensitive, any character that
+                            is not a letter or digit separating words: rank.phrase)
     internal_folder_names:  list of whole folder names a file is internal IN, at any
-                            depth of its folder path, case-insensitive ("Attorney Work")
+                            depth of its folder path, matched the same way ("Attorney Work")
+
+When the firm names folders, a file whose folder the matter's folder list does
+not hold is never sent on a guess: its record holds (``candidates.py``).
+
+An email's attachments are checked by the same words (default and firm): an
+internal one is left out of the email's copy and named as left out
+(``emails.to_pdf``).
 
 A request that itself asks with the word, or names the folder, still gets the
 file, exactly as the default's words.
@@ -39,7 +47,7 @@ from typing import Any
 
 from .. import seat_layout
 from ..firm_config import FirmConfigError, FirmFile
-from .rank import Marks
+from .rank import Marks, phrase
 
 ENV_DIR = "JOBS_RECORDS_INPUTS_DIR"
 DEFAULT_DIR = seat_layout.RECORDS_INPUTS
@@ -68,11 +76,13 @@ def _entries(key: str, v: Any) -> list[str]:
         return [f"{key}: expected a list of 1 to {MAX_ENTRIES} strings"]
     out: list[str] = []
     for i, entry in enumerate(v):
-        if not isinstance(entry, str) or not any(c.isalnum() for c in entry) or len(entry) > MAX_ENTRY_CHARS:
+        # The matching form (rank.phrase) decides validity, so an entry that
+        # passes here is one rank.internal can match.
+        if not isinstance(entry, str) or not phrase(entry) or len(entry) > MAX_ENTRY_CHARS:
             out.append(f"{key}[{i}]: expected a string with a letter or digit, at most {MAX_ENTRY_CHARS} characters")
         elif key == "internal_folder_names" and "/" in entry:
             out.append(f"{key}[{i}]: a folder name, not a path (no /)")
-    seen = [e.casefold().strip() for e in v if isinstance(e, str)]
+    seen = [phrase(e) for e in v if isinstance(e, str)]
     if len(set(seen)) != len(seen):
         out.append(f"{key}: an entry is listed twice")
     return out

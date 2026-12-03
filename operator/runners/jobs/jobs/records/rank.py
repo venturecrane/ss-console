@@ -26,7 +26,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import lru_cache
+import unicodedata
 from typing import Any
 
 #: Files kept for a record before the tie-break (the job then keeps the best 3).
@@ -146,17 +146,26 @@ class Marks:
 NO_MARKS = Marks()
 
 
-def _phrase(text: Any) -> str:
-    """Casefolded letter-or-digit runs joined by one space."""
-    return " ".join(_WORD.findall(str(text or "").casefold()))
+#: A letter or digit run in any script (``_`` is a separator, not a letter).
+_ALNUM = re.compile(r"[^\W_]+")
 
 
-@lru_cache(maxsize=32)
-def _firm_words(words: tuple[str, ...]) -> re.Pattern[str] | None:
-    """A firm's internal words as one pattern, each word's parts joined as the
-    default's are (a space, ``_`` or ``-``)."""
-    parts = {_SEP.join(re.escape(t) for t in _WORD.findall(w.casefold())) for w in words} - {""}
-    return re.compile(rf"\b(?:{'|'.join(sorted(parts))})\b") if parts else None
+def phrase(text: Any) -> str:
+    """A firm mark's matching form, and a file name's or folder's: accents
+    folded ("Privilégié" is "privilegie"), casefolded, every run of letters or
+    digits joined by one space, so any other character (an apostrophe, a dot,
+    "&", "_", "-") separates words: "Attorney's Eyes Only" is "attorney s
+    eyes only" and "case.memo" is "case memo". Empty when the text has no
+    letter or digit (``firm.py`` refuses such an entry)."""
+    folded = "".join(
+        c for c in unicodedata.normalize("NFKD", str(text or "")) if not unicodedata.combining(c)
+    ).casefold()
+    return " ".join(_ALNUM.findall(folded))
+
+
+def _has(text: str, mark: str) -> bool:
+    """Does the :func:`phrase` ``text`` carry the phrase ``mark`` as whole words?"""
+    return bool(mark) and f" {mark} " in f" {text} "
 
 
 def marks_of(run: Any) -> Marks:
@@ -169,9 +178,9 @@ def _internal_folder(rec: dict[str, Any], folder: Any, folders: tuple[str, ...])
     """Is any folder of the path ``folder`` ("Medical/Attorney Work") one of the
     firm's internal folder names, whole and case-insensitive, and not a folder
     the record itself names (:func:`names_folder`)?"""
-    wanted = {_phrase(f) for f in folders} - {""}
+    wanted = {phrase(f) for f in folders} - {""}
     return any(
-        _phrase(seg) in wanted and not names_folder(rec, seg) for seg in str(folder or "").split("/") if _phrase(seg)
+        phrase(seg) in wanted and not names_folder(rec, seg) for seg in str(folder or "").split("/") if phrase(seg)
     )
 
 
@@ -181,14 +190,15 @@ def internal(name: Any, rec: dict[str, Any], marks: Marks = NO_MARKS, folder: An
     it sit in one of the firm's internal folders (``marks.folders``, by its
     ``folder`` path)? Such a file is never a records candidate. Read on the
     name as written, so "Notes Re-Evaluation" (a hyphen) and "Internal Med"
-    are a clinic's words, not ours."""
+    are a clinic's words, not ours. A firm's words are matched on the
+    :func:`phrase` of the name, the request's words on its phrase too."""
     text = str(name or "").casefold()
     found = {" ".join(_WORD.findall(m.group(0))) for m in _INTERNAL.finditer(text)}
-    firm = _firm_words(tuple(marks.words))
-    if firm is not None:
-        found |= {" ".join(_WORD.findall(m.group(0))) for m in firm.finditer(text)}
-    asked = _phrase(rec.get("asked"))
+    asked = " ".join(_WORD.findall(str(rec.get("asked") or "").casefold()))
     if any(re.search(rf"\b{re.escape(m)}\b", asked) is None for m in found):
+        return True
+    named, asked_phrase = phrase(name), phrase(rec.get("asked"))
+    if any(_has(named, w) and not _has(asked_phrase, w) for w in {phrase(w) for w in marks.words}):
         return True
     return bool(marks.folders) and _internal_folder(rec, folder, tuple(marks.folders))
 
@@ -338,6 +348,7 @@ __all__ = [
     "names_folder",
     "names_the_document",
     "names_whole",
+    "phrase",
     "narrowed",
     "rank",
     "score",
