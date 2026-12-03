@@ -333,6 +333,27 @@ def _from_html(markup: str) -> str:
     return html_lib.unescape(re.sub(r"<[^>]*>", " ", markup))
 
 
+#: A list item's marker at the start of a line: "1." "12)" "-" "*" "•".
+_LIST_MARK = re.compile(r"^[ \t]*(?:\d{1,3}[.)]|[-*•])[ \t]+", re.MULTILINE)
+#: The tags that end a line in a sent body: a list item, a paragraph, a break.
+_LINE_TAGS = re.compile(r"<\s*/?\s*(?:br|p|div|li|ol|ul|tr|h[1-6])\b[^>]*>", re.IGNORECASE)
+
+
+def _plain(text: str) -> str:
+    """The words a body reads as, for comparing an approved plain text with
+    what was sent (2026-12-02: every SMD note with a numbered list was recorded
+    ``wording_differs``, because the sent copy is an HTML list and the approved
+    text a plain one, word for word the same). List markers at a line's start
+    are dropped, then ``_norm``. Every word still counts."""
+    return _norm(_LIST_MARK.sub("", text))
+
+
+def _plain_html(markup: str) -> str:
+    """``_plain`` of an HTML body: each line-ending tag a line break first, so
+    an ``<li>`` reads as a line whose marker the plain text carries."""
+    return _plain(_from_html(_LINE_TAGS.sub("\n", markup)))
+
+
 def _slot_ok(slot: str, value: str) -> bool:
     if slot == SLOT_NAME:
         return bool(_NAME.fullmatch(value))
@@ -341,7 +362,7 @@ def _slot_ok(slot: str, value: str) -> bool:
 
 
 def _matches(text: str, wording: str) -> bool:
-    target = _norm(wording)
+    target = _plain(wording)
     slots = [s for s in (SLOT_FILE, SLOT_NAME) if s in target]
     if not slots:
         return text == target
@@ -365,7 +386,7 @@ def check(kind: str, row: dict[str, Any], comment: str, html: str, texts: list[s
             "fixed_wording: nothing was sent. This reply has no words the record can give, and no other words may "
             "be sent in their place. Send nothing and end the turn."
         )
-    parts = [_norm(p) for p in (comment, _from_html(html) if html else "") if p and p.strip()]
+    parts = [p for p in (_plain(comment), _plain_html(html) if html else "") if p]
     if parts and all(any(_matches(p, t) for t in texts) for p in parts):
         return
     raise FixedWordingRefused(refusal(texts))

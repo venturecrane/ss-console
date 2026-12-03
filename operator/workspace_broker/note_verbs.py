@@ -36,9 +36,26 @@ draft, not this mailbox's own, no foreign replyTo); its sender is someone this
 seat may answer (``authored_policy().allows_reply_to``); it arrived within
 ``reply_binding.RECENCY_DAYS``; the text is 1 to 2000 characters with no em
 dash; ``approved_by`` names who approved it; and every identifier in the text
-appears in that email's subject or body (``note_identifiers.uncorroborated``).
+appears in that email's subject or body, or in another message the firm sent
+in the same conversation (received in this Inbox from someone the seat may
+answer: a note on a follow-up that does not repeat the matter number still
+names it, 2026-12-02), or in the text of a document filed with the note
+(``note_identifiers.uncorroborated``, below).
 The words are the same words twice only once per email (the ledger's UNIQUE
 index), so a re-run of the command can never become a second send.
+
+THE DOCUMENTS FILED WITH THE NOTE (2026-12-02). One evening three of five
+real delivery notes were refused for true facts their filed documents state (a
+prior accident's dates, a statute number, a page cite), because only the
+request email could vouch for a number. A reply note may now carry ``filed``:
+each document filed with it, as its sha256 and its text (read by the root
+command from the copy SMD files, trusted as root's words are). A number or
+date in the note is then vouched for by the email OR by one of those texts,
+and by nothing else: never the matter's other files. The preview judges the
+texts as given, so the note is checked before anything is filed; the shas are
+bound into the digest; and ``note_record`` refuses unless every sha is on a
+``DELIVERY_PROVEN`` row (``_unproven``), so only a document actually filed
+and recorded ever vouches. A note with no ``filed`` is judged exactly as before.
 
 THE NEW-MESSAGE NOTE (2026-10-16). Most of what SMD tells a firm has no thread
 of hers in this mailbox: she asked Scott directly, or nobody asked (the "it is
@@ -73,6 +90,7 @@ import hashlib
 import html
 import json
 import re
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -89,6 +107,10 @@ MAX_TEXT = 2000
 MAX_APPROVER = 120
 MAX_SUBJECT = 200
 MAX_MATTERS = 20
+#: The documents a reply note may cite as filed with it, and their text in all.
+MAX_FILED = 20
+MAX_FILED_CHARS = 2_000_000
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 RECIPIENTS_KEY = "scheduled_recipients"
 _RUN = re.compile(r"^\d{3,10}$")
 EM_DASH = "—"
@@ -199,6 +221,64 @@ def _plain_of(raw: Any) -> list[str]:
     return sorted({v.strip() for v in raw})
 
 
+def _filed_of(raw: Any) -> list[dict[str, str]]:
+    """``filed``: each document filed with a reply note, ``{sha256, text}``,
+    one per sha, ordered by sha. Raises ``NoteRefused``."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_FILED:
+        raise NoteRefused(f"filed must list at most {MAX_FILED} documents, each its sha256 and text")
+    out: dict[str, str] = {}
+    for f in raw:
+        sha = str(f.get("sha256") or "").strip().lower() if isinstance(f, dict) else ""
+        text = f.get("text") if isinstance(f, dict) else None
+        if not _SHA256.match(sha) or not isinstance(text, str):
+            raise NoteRefused("each filed document is its sha256 (64 hex) and its text")
+        out[sha] = text
+    if sum(len(t) for t in out.values()) > MAX_FILED_CHARS:
+        raise NoteRefused(f"the filed documents' text is over {MAX_FILED_CHARS} characters in all")
+    return [{"sha256": k, "text": out[k]} for k in sorted(out)]
+
+
+def _unproven(broker: BrokerContext, shas: list[str]) -> list[str]:
+    """The shas no ``DELIVERY_PROVEN`` row carries: documents not recorded as
+    filed. Every sha when the audit log cannot be read (fail closed)."""
+    if not shas:
+        return []
+    try:
+        conn = sqlite3.connect(f"file:{broker.audit_db_path}?mode=ro", uri=True, timeout=5.0)
+        try:
+            found = {
+                str(r[0]).lower()
+                for r in conn.execute(
+                    "SELECT json_extract(f.value,'$.sha256') FROM audit_log a, json_each(a.metadata,'$.files') f "
+                    "WHERE a.action_type='DELIVERY_PROVEN'"
+                )
+                if r[0]
+            }
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return list(shas)
+    return [s for s in shas if s not in found]
+
+
+def _thread_texts(ops: MsGraphOps, found: dict[str, str], policy: Any) -> list[str]:
+    """The subject and body of every other message the firm sent in the
+    answered email's conversation (received in this Inbox, from someone this
+    seat may answer). Raises when the mailbox cannot be read: nothing is
+    decided then."""
+    try:
+        thread = msgraph_lookup.received_in_conversation(ops, found.get("conversation_id") or "")
+    except MsGraphRefused as exc:
+        raise NoteRefused(str(exc)) from exc
+    return [
+        f"{m['subject']}\n{_body_text(m['body'])}"
+        for m in thread
+        if m["graph_message_id"] != found["graph_message_id"] and policy.allows_reply_to(m["sender"])
+    ]
+
+
 def preview_new_message(
     broker: BrokerContext, request: dict[str, Any], *, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -221,6 +301,8 @@ def preview_new_message(
         )
     subject = _subject_check(request.get("subject"))
     text, who = _text_checks(request.get("text"), request.get("approved_by"))
+    if request.get("filed"):
+        raise NoteRefused("filed documents vouch for a reply note's numbers only; a new email declares them plain")
     matters = _matters_of(request.get("matters"))
     plain = _plain_of(request.get("plain_numbers"))
     runs, others = note_identifiers.new_message_scan(text, now=now)
@@ -281,6 +363,7 @@ def preview(broker: BrokerContext, request: dict[str, Any], *, now: datetime | N
     if not _GRAPH_ID.match(gid):
         raise NoteRefused("graph_message_id must be the request email's Graph id")
     text, who = _text_checks(request.get("text"), request.get("approved_by"))
+    filed = _filed_of(request.get("filed"))
     try:
         found = msgraph_lookup.received_by_graph_id(ops, gid)
     except MsGraphRefused as exc:
@@ -299,19 +382,27 @@ def preview(broker: BrokerContext, request: dict[str, Any], *, now: datetime | N
     if not isinstance(source, dict) or str(source.get("id") or "") != gid:
         raise NoteRefused("the mailbox answered for a different message than the one named; refusing")
     subject = str(source.get("subject") or "")
-    missing = note_identifiers.uncorroborated(text, f"{subject}\n{_body_text(source.get('body'))}", now=moment)
+    missing = note_identifiers.uncorroborated(
+        text,
+        f"{subject}\n{_body_text(source.get('body'))}",
+        now=moment,
+        filed=[f["text"] for f in filed],
+        thread=_thread_texts(ops, found, policy),
+    )
     if missing:
         raise NoteRefused(
-            "the note names an identifier that email does not carry ("
+            "the note names an identifier that neither that email's thread nor a document filed with the note "
+            "carries ("
             + ", ".join(sorted({h.raw for h in missing}))
-            + "); a note may state only the request's own matter numbers, dates and ids"
+            + "); a note may state only the request's own matter numbers, dates and ids, or ones the filed "
+            "documents state"
         )
     cc = ops._request_participants(source, sender, policy)
-    digest = hashlib.sha256(
-        json.dumps(
-            {"graph_message_id": gid, "text": text, "cc": cc, "approved_by": who}, sort_keys=True, separators=(",", ":")
-        ).encode()
-    ).hexdigest()
+    shas = [f["sha256"] for f in filed]
+    bound: dict[str, Any] = {"graph_message_id": gid, "text": text, "cc": cc, "approved_by": who}
+    if shas:  # a note with nothing filed keeps the digest it always had
+        bound["filed"] = shas
+    digest = hashlib.sha256(json.dumps(bound, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return {
         "mode": "reply",
         "graph_message_id": gid,
@@ -322,6 +413,7 @@ def preview(broker: BrokerContext, request: dict[str, Any], *, now: datetime | N
         "cc": cc,
         "text": text,
         "approved_by": who,
+        "filed": shas,
         "digest": digest,
     }
 
@@ -378,6 +470,12 @@ def record_verb(
         return _refusal(
             "confirm does not match a fresh preview of this note (the words, the email, its copy list or "
             "a matter changed since the dry run); run the dry run again and read it"
+        )
+    unfiled = _unproven(broker, list(p.get("filed") or []))
+    if unfiled:
+        return _refusal(
+            f"{len(unfiled)} document(s) the note cites as filed are not recorded as filed (no delivery proof "
+            "carries their sha256); file and record them first, then send the note. Nothing was recorded"
         )
     try:
         job_id = ledger(broker).create(

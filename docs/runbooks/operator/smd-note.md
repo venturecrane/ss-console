@@ -29,9 +29,13 @@ exact words on the seat, and the smd-note skill sends them, verbatim.
    goes into the note (a matter's file, the filed document, the calendar), never
    from memory or a summary.
 3. Every matter number, date and id in the note must appear in her request email
-   (its subject or body). The broker refuses the note otherwise: a number the
-   request never names is the note most likely to be about the wrong matter.
-   Today's and yesterday's dates are exempt.
+   (its subject or body) or another message the firm sent in that thread, or in
+   a document filed with the note (`--filed`, one
+   per local copy of each document filed: a `.docx`, or a `.txt`/`.md`). The
+   broker refuses the note otherwise: a number the request never names is the
+   note most likely to be about the wrong matter. A filed document vouches only
+   once it is recorded as filed (a delivery proof carries its sha256), so the
+   live run is refused until then. Today's and yesterday's dates are exempt.
 4. **The Captain approves the exact printed text** (the dry run's output below),
    and names who approved it for `--approved-by`.
 
@@ -45,12 +49,23 @@ In the runner daemon's environment (`SMD_WORKSPACE_BROKER_SOCKET`,
 # 1. Find her request email's Graph id.
 /opt/jobs/.venv/bin/python -m jobs.note_by_smd --recent --match "<surname or matter number>"
 
-# 2. Dry run: who it reaches, who is copied, the exact words, the digest. Writes nothing.
-/opt/jobs/.venv/bin/python -m jobs.note_by_smd <graph_id> --text-file note.txt --approved-by <who> --dry-run
+# 2. Dry run, BEFORE anything is filed: who it reaches, who is copied, the exact
+#    words, the digest. Writes nothing. Every check on the words runs here.
+/opt/jobs/.venv/bin/python -m jobs.note_by_smd <graph_id> --text-file note.txt --approved-by <who> \
+  [--filed /tmp/<document>.docx ...] --dry-run
 
-# 3. Read the To, the Cc and the words. Then, with the Captain's approval of that output:
-/opt/jobs/.venv/bin/python -m jobs.note_by_smd <graph_id> --text-file note.txt --approved-by <who> --confirm <digest>
+# 3. File (and, for a hand filing, record) the documents. Then, with the
+#    Captain's approval of the dry run's output:
+/opt/jobs/.venv/bin/python -m jobs.note_by_smd <graph_id> --text-file note.txt --approved-by <who> \
+  [--filed /tmp/<document>.docx ...] --confirm <digest>
 ```
+
+**Dry-run the note before filing.** On 2026-12-02 a 2331-character note was
+refused at its 2000-character limit only after its documents were filed. The
+dry run checks the words (length, em dash, every number and date) and runs
+before the filing is recorded: a note in the thread of a job SMD filed by hand
+prints `FILING NOT RECORDED YET` instead of refusing, and only the live run
+waits for that record.
 
 The live run must repeat the dry run's digest, which covers the email, the words,
 the copy list and the approver: if any of them changed since the dry run, it is
@@ -85,8 +100,10 @@ verdict on the note.
 **It refuses** (exit 2, nothing recorded): an email that is not a received
 Inbox message, a sender the seat may not answer, an email older than 14 days,
 empty words, more than 2000 characters, an em dash, no approver, an identifier
-the email does not carry, a digest that does not match a fresh dry run, and the
-same words already recorded on the same email.
+neither the email nor a filed document carries, a filed document not yet
+recorded as filed (live run only), a digest that does not match a fresh dry run
+(the filed documents are part of it), and the same words already recorded on
+the same email.
 
 ## The new-email form
 
