@@ -6,8 +6,9 @@
  * tier follows the classifier's pinned answers rather than invented paths.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = resolve(__dirname, '..')
@@ -22,8 +23,13 @@ const pathsOf = (n: number): string[] => {
   return pr.paths
 }
 
-function tier(args: string[], input = '') {
-  const r = spawnSync(TIER, args, { input, encoding: 'utf8', cwd: ROOT })
+// The open-causes lines read smd-ops through .claude/bin/ops-fixes; every case
+// reads a local directory instead (empty unless the case writes one).
+const NO_FIXES = mkdtempSync(join(tmpdir(), 'tier-fixes-'))
+
+function tier(args: string[], input = '', fixesDir = NO_FIXES) {
+  const env = { ...process.env, OPS_FIXES_DIR: fixesDir }
+  const r = spawnSync(TIER, args, { input, encoding: 'utf8', cwd: ROOT, env })
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, lines: r.stdout.split('\n') }
 }
 
@@ -37,6 +43,8 @@ function tierJson(args: string[], input = '') {
     classes: Record<string, string[]>
     releaseTooling: string[]
     checkChanges: string[]
+    lanes: string[]
+    causes: Record<string, string[] | null>
   }
 }
 
@@ -218,6 +226,7 @@ describe('a change to a check gets its own review line', () => {
     expect(j.checkReview).toBeNull()
   })
 
+  // Eight node processes in a row: past vitest's 5 s default on a loaded laptop.
   it('a docs, test or client-lane change does not', () => {
     for (const set of [DOCS_ONLY, TEST_ONLY, CLIENT_LANE, FLEET_ONLY]) {
       const j = tierJson(set)
@@ -225,7 +234,7 @@ describe('a change to a check gets its own review line', () => {
       expect(j.checkChanges).toEqual([])
       expect(tier(set).lines).not.toContain(CHECK_LINE)
     }
-  })
+  }, 30_000)
 
   it('beside release tooling both review lines print', () => {
     const r = tier([...FLEET_ONLY, '.husky/pre-push'])
@@ -246,5 +255,75 @@ describe('a change to a check gets its own review line', () => {
     expect(j.review).toBeNull()
     expect(j.checkReview).not.toBeNull()
     expect(j.checkChanges).toEqual(['.github/workflows/verify.yml'])
+  })
+})
+
+describe("a change to a lane prints that lane's open miss causes", () => {
+  const SLUG = 'drafting--discovery_response--stop--find--served_none--none_found'
+  const JOB = '01KTJ0BX0000000000000000A1'
+  const REPORT = [
+    'FIXES (miss collector)',
+    `- RECURRED ${SLUG} (3 misses)`,
+    'collector: miss-collect',
+    `slug: ${SLUG}`,
+    'lane: drafting',
+    'kind: discovery_response',
+    'event: stop',
+    'stage: find',
+    'code: served_none',
+    'sub: none_found',
+    'status: recurred',
+    'count: 3',
+    'seats: seat-a',
+    `jobs: ${JOB}`,
+    'release: unknown',
+    'fixed_in: 6128a66',
+    `replay: ops-case-replay drafting ${JOB}`,
+    'queued: -',
+    'replayed: -',
+  ].join('\n')
+
+  it('the lane list is the one operator/contracts/job-lanes.yaml names', async () => {
+    const { LANES } = await import('../scripts/tier.mjs')
+    const yaml = readFileSync(resolve(ROOT, 'operator/contracts/job-lanes.yaml'), 'utf8')
+    const body = yaml.slice(yaml.indexOf('\nlanes:\n'))
+    const named = [...body.matchAll(/^ {2}([a-z_]+):$/gm)].map((m) => m[1])
+    expect([...LANES].sort()).toEqual(named.sort())
+  })
+
+  it('names the lane from runner, broker and template paths, and none from elsewhere', async () => {
+    const { lanesOf } = await import('../scripts/tier.mjs')
+    expect(
+      lanesOf([
+        'operator/runners/jobs/jobs/drafting/served_find.py',
+        'operator/runners/jobs/jobs/medchron_lane.py',
+        'operator/workspace_broker/casefile_verbs.py',
+        'operator/templates/demand/letter.md',
+      ])
+    ).toEqual(['medchron', 'demand', 'drafting', 'casefile'])
+    expect(lanesOf(['operator/runners/jobs/jobs/library_setup/job.py', 'docs/x.md'])).toEqual([])
+  })
+
+  it('prints each cause with its replay, after every other line', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tier-fixes-'))
+    writeFileSync(join(dir, `20261202T1500-${SLUG}.txt`), REPORT + '\n')
+    const r = tier(['operator/runners/jobs/jobs/drafting/served_find.py'], '', dir)
+    expect(r.lines[0]).toBe('tier: fix')
+    const at = r.lines.indexOf('open causes (drafting):')
+    expect(at).toBeGreaterThan(0)
+    expect(r.lines[at + 1]).toBe(`  recurred ${SLUG} replay: ops-case-replay drafting ${JOB}`)
+    expect(tierJson(['operator/runners/jobs/jobs/drafting/served_find.py']).causes).toEqual({
+      drafting: [],
+    })
+  })
+
+  it('a failed read of smd-ops is said, never printed as no causes', () => {
+    const r = tier(
+      ['operator/runners/jobs/jobs/drafting/served_find.py'],
+      '',
+      join(NO_FIXES, 'missing')
+    )
+    expect(r.stdout).toContain('open causes (drafting): could not read smd-ops')
+    expect(r.stdout).not.toContain('none reported')
   })
 })

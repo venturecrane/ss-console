@@ -352,7 +352,7 @@ def test_a_review_holds_every_finding_reaches_the_audit_row_and_the_reason_stays
         state="failed",
         fields={"reason": summary, "cents": 100, "findings": findings},
     )
-    assert out["job"]["reason"] == summary
+    assert out["job"]["reason"] == summary.removeprefix("review_held: ")  # the projection drops the code
     conn = sqlite3.connect(db)
     try:
         row = conn.execute("SELECT reason FROM demand_jobs WHERE id=?", (job,)).fetchone()

@@ -62,7 +62,7 @@ const SIZE_OK: SizeCheck = {
 function runTriageSilently(
   agentOut: string,
   agentErr = '',
-  opts: { size?: SizeCheck; home?: string } = {}
+  opts: { size?: SizeCheck; home?: string; miss?: { out: string; rc: number } } = {}
 ): string {
   const home = opts.home ?? mkdtempSync(join(tmpdir(), 'ops-triage-'))
   if (!opts.home) homes.push(home)
@@ -74,15 +74,19 @@ function runTriageSilently(
   const size = opts.size ?? SIZE_OK
   writeFileSync(join(home, 'size-out.txt'), size.out)
   writeFileSync(join(home, 'size-rc.txt'), String(size.rc))
+  const miss = opts.miss ?? { out: 'COLLECTED nothing new', rc: 0 }
+  writeFileSync(join(home, 'miss-out.txt'), miss.out)
+  writeFileSync(join(home, 'miss-rc.txt'), String(miss.rc))
 
   // ss-env: infisical's stderr line first, then the wrapped command, faked.
   // Every send appends its subject to sent-all; sent-subject is the last one.
   const ssEnv = `#!/bin/bash
 printf '%s\\n' "$(cat "$HOME/infisical-line")" >&2
-if [ "$1" = python3 ] && [ "$2" = bin/work-health.py ]; then cat "$HOME/wh-body.txt"; exit 0; fi
+if [ "$1" = python3 ] && [ "$2" = bin/work-health.py ]; then echo work-health >> "$HOME/order-log"; cat "$HOME/wh-body.txt"; exit 0; fi
 if [ "$1" = bash ] && [ "\${2##*/}" = ops-workspace-size ] && [ "$3" = check ]; then
   cat "$HOME/size-out.txt"; exit "$(cat "$HOME/size-rc.txt")"
 fi
+if [ "$1" = python3 ] && [ "$2" = bin/miss-collect.py ]; then cat "$HOME/miss-out.txt"; exit "$(cat "$HOME/miss-rc.txt")"; fi
 if [ "$1" = claude ]; then cat "$HOME/agent-out.txt"; cat "$HOME/agent-err.txt" >&2; exit 0; fi
 if [ "$1" = python3 ] && [ "$2" = - ]; then
   cat >/dev/null
@@ -96,6 +100,22 @@ echo "fake ss-env: unexpected $*" >&2; exit 99
   chmodSync(join(home, 'bin', 'ss-env'), 0o755)
   writeFileSync(join(home, 'fakebin', 'git'), '#!/bin/bash\nexit 0\n')
   chmodSync(join(home, 'fakebin', 'git'), 0o755)
+  // curl records every heartbeat ping; fly answers from files the test writes.
+  writeFileSync(
+    join(home, 'fakebin', 'curl'),
+    '#!/bin/bash\nprintf "%s\\n" "$*" >> "$HOME/curl-log"\n'
+  )
+  chmodSync(join(home, 'fakebin', 'curl'), 0o755)
+  writeFileSync(
+    join(home, 'fakebin', 'fly'),
+    `#!/bin/bash
+case "$1 $2" in
+  "machine list") printf '[{"state":"%s"}]' "$(cat "$HOME/fly-state" 2>/dev/null || echo stopped)" ;;
+  "ssh console") printf '%s\\n' "$*" >> "$HOME/fly-ssh-log"; echo ssh >> "$HOME/order-log"; cat "$HOME/fly-ssh-out.txt" 2>/dev/null ;;
+esac
+`
+  )
+  chmodSync(join(home, 'fakebin', 'fly'), 0o755)
 
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env))
@@ -273,5 +293,108 @@ describe('ops-triage workspace size', () => {
       '[SMD Ops] Workspace size or uptime: 1 wrong or unread',
       '[SMD Ops] Triage: 1 handled, 2 need you',
     ])
+  })
+})
+
+describe('ops-triage miss collector step', () => {
+  const QUIET = 'Subject: [SMD Ops] Triage: 1 handled, 0 need you\n\nHANDLED (1)\n- one.\n'
+  const JOB = '01KTJ0BX0000000000000000A1'
+  const ITEM = JSON.stringify({
+    op: 'save',
+    seat: 'x',
+    lane: 'drafting',
+    job: JOB,
+    kind: 'discovery_response',
+    stage: 'find',
+    code: 'served_none',
+    sub: 'none_found',
+    release: 'unknown',
+  })
+  const REPLAY = JSON.stringify({ op: 'replay', seat: 'x', lane: 'drafting', job: JOB })
+
+  /** A fake HOME with a heartbeat URL, one workspace, and a queue. */
+  function seeded(queue: string[], state: 'started' | 'stopped'): string {
+    const home = mkdtempSync(join(tmpdir(), 'ops-triage-'))
+    homes.push(home)
+    mkdirSync(join(home, 'state'), { recursive: true })
+    mkdirSync(join(home, 'dev/ss-console/operator/ops-machine'), { recursive: true })
+    writeFileSync(join(home, '.ops-hc-url'), 'https://hc.invalid/x')
+    writeFileSync(
+      join(home, 'dev/ss-console/operator/ops-machine/workspaces.json'),
+      JSON.stringify({ workspaces: { x: { app: 'ops-x', seat_app: 'hermes-x' } } })
+    )
+    writeFileSync(join(home, 'state', 'miss-queue.jsonl'), queue.map((q) => q + '\n').join(''))
+    writeFileSync(join(home, 'fly-state'), state)
+    return home
+  }
+  const pings = (home: string) => readFileSync(join(home, 'curl-log'), 'utf8')
+
+  it('runs the collector every hour and a failed collector pings the heartbeat /fail', () => {
+    const ok = runTriageSilently(QUIET, '', { home: seeded([], 'stopped') })
+    expect(pings(ok)).not.toContain('/fail')
+    expect(readFileSync(join(ok, 'state', 'miss-collect.out'), 'utf8')).toContain('COLLECTED')
+    const bad = runTriageSilently(QUIET, '', {
+      home: seeded([], 'stopped'),
+      miss: { out: '', rc: 1 },
+    })
+    expect(pings(bad)).toContain('https://hc.invalid/x/fail')
+  })
+
+  it('never wakes a stopped workspace: its queued work stays queued', () => {
+    const home = runTriageSilently(QUIET, '', { home: seeded([ITEM, REPLAY], 'stopped') })
+    expect(existsSync(join(home, 'fly-ssh-log'))).toBe(false)
+    const left = readFileSync(join(home, 'state', 'miss-queue.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+    expect(left).toHaveLength(2)
+  })
+
+  it('hands queued work to a running workspace and keeps each replay result', () => {
+    const home = seeded([ITEM, REPLAY], 'started')
+    writeFileSync(
+      join(home, 'fly-ssh-out.txt'),
+      `SAVED drafting ${JOB} job=no final=no\n` +
+        `REPLAY drafting ${JOB} exit=2 release=img:abc1234 why=no_job_copy\n`
+    )
+    runTriageSilently(QUIET, '', { home })
+    expect(readFileSync(join(home, 'state', 'miss-queue.jsonl'), 'utf8')).toBe('')
+    const log = readFileSync(join(home, 'fly-ssh-log'), 'utf8')
+    expect(log).toContain(`ops-case-save save drafting ${JOB} kind=discovery_response`)
+    expect(readFileSync(join(home, 'state', 'miss-results.jsonl'), 'utf8')).toContain(
+      `{"job":"${JOB}","exit":2,"release":"img:abc1234"}`
+    )
+  })
+
+  it('runs at most one replay a run, after work-health, and keeps the rest queued', () => {
+    const other = JSON.stringify({ op: 'replay', seat: 'x', lane: 'drafting', job: `${JOB}B` })
+    const home = seeded([REPLAY, other, ITEM], 'started')
+    writeFileSync(
+      join(home, 'fly-ssh-out.txt'),
+      `REPLAY drafting ${JOB} exit=0 release=img:abc1234\n`
+    )
+    runTriageSilently(QUIET, '', { home })
+    const log = readFileSync(join(home, 'fly-ssh-log'), 'utf8')
+    expect(log.match(/ops-case-replay/g)).toHaveLength(1)
+    expect(log).toContain('ops-case-save save drafting')
+    expect(readFileSync(join(home, 'state', 'miss-queue.jsonl'), 'utf8').trim()).toBe(other)
+    const order = readFileSync(join(home, 'order-log'), 'utf8').trim().split('\n')
+    expect(order[0]).toBe('work-health')
+  })
+
+  it('does nothing while an earlier run holds the triage lock', () => {
+    const home = seeded([REPLAY], 'started')
+    mkdirSync(join(home, 'fakebin'), { recursive: true })
+    writeFileSync(join(home, 'fakebin', 'flock'), '#!/bin/bash\nexit 1\n') // the lock is held
+    chmodSync(join(home, 'fakebin', 'flock'), 0o755)
+    runTriageSilently(QUIET, '', { home })
+    expect(existsSync(join(home, 'order-log'))).toBe(false)
+    expect(existsSync(join(home, 'fly-ssh-log'))).toBe(false)
+    expect(readFileSync(join(home, 'state', 'miss-queue.jsonl'), 'utf8').trim()).toBe(REPLAY)
+  })
+
+  it('drops a queued item whose ids are not plain tokens instead of running it', () => {
+    const bad = JSON.stringify({ op: 'replay', seat: 'x', lane: 'drafting', job: "a'; touch x; '" })
+    const home = runTriageSilently(QUIET, '', { home: seeded([bad], 'started') })
+    expect(existsSync(join(home, 'fly-ssh-log'))).toBe(false)
   })
 })

@@ -300,7 +300,7 @@
             "id": "<ULID1>",
             "matter_id": "0f0f0f0f-0000-4000-8000-000000000001",
             "matter_number": "100001",
-            "reason": "unexpected: a stage failed",
+            "reason": "a stage failed",
             "reply_sent_at": null,
             "requester": "admin@firm.example",
             "state": "failed",

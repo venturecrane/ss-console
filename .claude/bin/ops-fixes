@@ -1,32 +1,70 @@
 #!/bin/bash
 #
-# ops-fixes -- the fixes the ops triage agent found, waiting for a session.
+# ops-fixes -- the fixes waiting for a session, on smd-ops.
 #
-#   .claude/bin/ops-fixes count         "<N> <oldest age in days>"
-#   .claude/bin/ops-fixes list          every waiting report, with its name
-#   .claude/bin/ops-fixes done <name>   clear one once it is fixed or ruled out
+#   .claude/bin/ops-fixes count          "<N> <oldest age in days>"
+#   .claude/bin/ops-fixes list           every waiting report, with its name
+#   .claude/bin/ops-fixes done <name>    clear a triage report once fixed or ruled out
+#   .claude/bin/ops-fixes causes <lane>  the miss collector's open causes of one
+#                                        lane: "<status> <signature> replay: <cmd|none>"
+#
+# Two writers share the directory. Ops triage's proposals are <stamp>.txt.
+# The miss collector (operator/bin/miss-collect.py) writes one report per miss
+# signature as <stamp>-<signature>.txt, rendered by code from codes and ids
+# only; it closes those itself once the fix holds, so `done` refuses them.
 #
 # WHY. Triage cannot act, and emailing the Captain its proposals asked him to
 # approve agent work (2026-11-02). One defect sat in that mail for 13 days, so
 # the proposals now wait on smd-ops (operator/ops-machine/bin/ops-triage) and
 # /sos raises them. They carry job refs and matter numbers, never document
 # contents (operator/ops-machine/TRIAGE.md), so they stay off this public repo.
+# A collector file is printed only when every line keeps the collector's
+# grammar (bin/lib/miss_fixes.py); one that does not is named, never shown.
 #
 # Exit codes: 0 read, 1 bad arguments or smd-ops could not be read. A failed read
 # says so and never prints as zero.
+# Test seam: OPS_FIXES_DIR, a local directory read instead of smd-ops.
 set -uo pipefail
 
 APP=smd-ops
 DIR=/home/ops/state/fixes
+TRIAGE='^[0-9]{8}T[0-9]{4}\.txt$'
+COLLECTOR='^[0-9]{8}T[0-9]{4}-[a-z0-9_.-]{1,200}\.txt$'
 
 remote() { fly ssh console -q -a "$APP" -C "$1" 2>/dev/null; }
 
 names() {
   local out
-  out=$(remote "sh -c 'echo reachable; ls $DIR 2>/dev/null; true'") || return 1
+  if [ -n "${OPS_FIXES_DIR:-}" ]; then
+    [ -d "$OPS_FIXES_DIR" ] || return 1
+    out=$(printf 'reachable\n'; ls "$OPS_FIXES_DIR")
+  else
+    out=$(remote "sh -c 'echo reachable; ls $DIR 2>/dev/null; true'") || return 1
+  fi
   printf '%s\n' "$out" | tr -d '\r' | grep -q '^reachable$' || return 1
-  printf '%s\n' "$out" | tr -d '\r' | grep -E '^[0-9]{8}T[0-9]{4}\.txt$' | sort
+  printf '%s\n' "$out" | tr -d '\r' | grep -E "$TRIAGE|$COLLECTOR" | sort
   return 0
+}
+
+body() {
+  if [ -n "${OPS_FIXES_DIR:-}" ]; then cat "$OPS_FIXES_DIR/$1"; else remote "cat $DIR/$1" | tr -d '\r'; fi
+}
+
+# A collector file passes when every line keeps the collector's grammar: the
+# title, one headline, the mark, then fixed keys whose values are tokens; only
+# the id-list keys may hold spaces.
+collector_ok() {
+  awk '
+    NR==1 { ok = ($0 == "FIXES (miss collector)"); next }
+    NR==2 { ok = ok && ($0 ~ /^- (NEW CAUSE|RECURRED|FIX PENDING|OPEN) [a-z0-9_.-]+ \([0-9]+ misse?s?\)$/); next }
+    NR==3 { ok = ok && ($0 == "collector: miss-collect"); next }
+    {
+      k = $0; sub(/: .*/, "", k); v = substr($0, length(k) + 3)
+      if (k ~ /^(slug|lane|kind|event|stage|code|sub|status|count|release|fixed_in)$/) ok = ok && (v ~ /^[a-z0-9_.:+-]+$/)
+      else if (k ~ /^(seats|jobs|queued|replayed|replay)$/) ok = ok && (v ~ /^[A-Za-z0-9_.:+=@() -]+$/)
+      else ok = 0
+    }
+    END { exit (ok && NR == 19) ? 0 : 1 }'
 }
 
 fail() { echo "ops-fixes: could not read $APP" >&2; exit 1; }
@@ -44,19 +82,39 @@ case "${1:-}" in
     all=$(names) || fail
     [ -n "$all" ] || { echo "No fixes waiting."; exit 0; }
     for n in $all; do
+      text=$(body "$n") || fail
+      if [[ "$n" =~ $COLLECTOR ]] && ! printf '%s\n' "$text" | collector_ok; then
+        echo "=== $n (not shown: a line outside the collector's grammar)"
+        continue
+      fi
       echo "=== $n"
-      remote "cat $DIR/$n" | tr -d '\r' || fail
+      printf '%s\n' "$text"
+    done
+    ;;
+  causes)
+    [[ "${2:-}" =~ ^[a-z][a-z0-9_]{0,31}$ ]] || { echo "usage: ops-fixes causes <lane>" >&2; exit 1; }
+    all=$(names) || fail
+    for n in $all; do
+      [[ "$n" =~ $COLLECTOR ]] || continue
+      text=$(body "$n") || fail
+      printf '%s\n' "$text" | collector_ok || continue
+      printf '%s\n' "$text" | grep -qx "lane: $2" || continue
+      printf '%s\n' "$text" | awk -F': ' '$1=="status"{s=$2} $1=="slug"{g=$2} $1=="replay"{r=$2} END{print s, g, "replay: " r}'
     done
     ;;
   done)
-    [[ "${2:-}" =~ ^[0-9]{8}T[0-9]{4}\.txt$ ]] || { echo "usage: ops-fixes done <name from list>" >&2; exit 1; }
-    remote "rm -f $DIR/$2" >/dev/null || fail
+    if [[ "${2:-}" =~ $COLLECTOR ]]; then
+      echo "ops-fixes: $2 is the miss collector's; it closes by code once its fix holds (Miss-fixed: in the fix's commit)" >&2
+      exit 1
+    fi
+    [[ "${2:-}" =~ $TRIAGE ]] || { echo "usage: ops-fixes done <name from list>" >&2; exit 1; }
+    if [ -n "${OPS_FIXES_DIR:-}" ]; then rm -f "${OPS_FIXES_DIR:?}/$2"; else remote "rm -f $DIR/$2" >/dev/null || fail; fi
     all=$(names) || fail
     if printf '%s\n' "$all" | grep -qx "$2"; then echo "ops-fixes: $2 is still there" >&2; exit 1; fi
     echo "cleared $2"
     ;;
   *)
-    echo "usage: ops-fixes count | list | done <name>" >&2
+    echo "usage: ops-fixes count | list | causes <lane> | done <name>" >&2
     exit 1
     ;;
 esac

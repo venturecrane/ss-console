@@ -31,7 +31,7 @@ from typing import Any
 from operator_connector_sdk.library import roster as roster_mod
 
 from . import terms
-from .outcome import DemandFailed
+from .outcome import ROSTER_UNREADABLE, DemandFailed, coded
 
 _KEYS = ("signer", "title", "initials")
 
@@ -41,7 +41,11 @@ def signer_for(firm: Any, who: str | None, roster: roster_mod.Roster) -> dict[st
     if roster.status == roster_mod.ABSENT:
         return firm.attorney_for(who)
     if roster.status != roster_mod.OK:
-        raise DemandFailed(f"the firm's attorney roster could not be read ({roster.reason}). Nothing was spent.")
+        raise DemandFailed(
+            coded(
+                ROSTER_UNREADABLE, f"the firm's attorney roster could not be read ({roster.reason}). Nothing was spent."
+            )
+        )
     person = roster.by_name(who)
     sig = roster.signature(person, roster_mod.DEMAND) if person is not None and person.attorney else None
     if sig is None:

@@ -21,7 +21,7 @@ from typing import Any
 
 from ..proof import checks, readback, review as R
 from . import deliver, review as rv
-from .outcome import DemandFailed
+from .outcome import STAGE_UNFINISHED, DemandFailed, coded
 
 FINAL = "draft-final.md"
 DELIVERED_MD = "delivered-md.json"
@@ -38,7 +38,7 @@ def proof(run: Any, rec: dict[str, Any], manifest: list[dict[str, Any]], **kw: A
     except readback.ReadbackMismatch as exc:
         raise DemandFailed(f"readback_mismatch: {exc.name}: {exc.why}") from None
     except readback.ReadbackShort:
-        raise RuntimeError(SHORT) from None
+        raise DemandFailed(coded(STAGE_UNFINISHED, f"file: {SHORT}")) from None
     st = run._state().get("review") or {}
     out.update(review=st.get("review"), review_model=st.get("model"))
     return out

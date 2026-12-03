@@ -22,6 +22,13 @@ if [ "${1:-}" = --mail ]; then
   send_email "$2" "$3"; exit $?
 fi
 STATE="$HOME/state"; mkdir -p "$STATE" "$HOME/logs"
+# One triage at a time, as bin/ops-finisher-tick: a run still handing a replay
+# over or waiting on its agent must not overlap the next hour (r38 P2), which
+# would read and rewrite the same miss queue.
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$STATE/triage.lock"
+  flock -n 9 || { echo "previous triage still running"; exit 0; }
+fi
 REPO="$HOME/dev/ss-console"
 now=$(date -u +%Y%m%dT%H%M)
 body="$STATE/wh-body-$now.txt"
@@ -34,7 +41,8 @@ exec >>"$log" 2>&1
 # This is the backstop that replaced the GitHub Actions work-health digest.
 HC=$(cat "$HOME/.ops-hc-url" 2>/dev/null || true)
 ping_hc() { [ -n "$HC" ] && curl -fsS -m 10 --retry 3 "$HC$1" >/dev/null 2>&1 || true; }
-trap 'rc=$?; if [ $rc -eq 0 ]; then ping_hc ""; else ping_hc "/fail"; fi' EXIT
+miss_rc=0  # the miss collector's exit (below): a failed collector pages like a failed evaluation
+trap 'rc=$?; [ "$miss_rc" -eq 0 ] || rc=1; if [ $rc -eq 0 ]; then ping_hc ""; else ping_hc "/fail"; fi' EXIT
 ping_hc "/start"
 
 git -C "$REPO" fetch -q origin && git -C "$REPO" checkout -q --detach origin/main
@@ -83,6 +91,68 @@ elif [ "$size_fail" != "$(cat "$STATE/workspace-size-reported" 2>/dev/null)" ]; 
   fi
 fi
 
+# Learning from misses, every hour, no agent (2026-12-02: of 75 discovery
+# requests 73 were finished by hand and causes called fixed came back).
+# operator/bin/miss-collect.py reads each seat that has a client workspace and
+# keeps ONE code-rendered report per miss signature in $STATE/fixes/
+# (<stamp>-<signature>.txt; NEW CAUSE and RECURRED head the /sos line), closing
+# it by code once its fix holds. What only the workspace can do (save a case, replay it at $0)
+# is queued in $STATE/miss-queue.jsonl and handed over here when that
+# workspace's Machine is already running: this never wakes one, and an item it
+# could not hand over stays queued and is named in its report. A collector
+# that fails pings the heartbeat /fail at exit (miss_rc, the trap above) and
+# does not stop the triage below.
+(cd "$REPO/operator" && "$HOME/bin/ss-env" python3 bin/miss-collect.py) > "$STATE/miss-collect.out" 2> "$STATE/miss-collect.err"
+miss_rc=$?
+cat "$STATE/miss-collect.out"
+[ "$miss_rc" -eq 0 ] || echo "miss-collect exit=$miss_rc; stderr in $STATE/miss-collect.err"
+# shellcheck disable=SC1091
+[ -f "$HOME/.fly-tokens" ] && . "$HOME/.fly-tokens"
+miss_fly() {  # miss_fly <ws> <fly args...>: with the workspace's scoped token when this Machine holds one
+  local ws="$1"; shift
+  local tv; tv="OPS_FLY_TOKEN__$(printf '%s' "$ws" | tr 'a-z-' 'A-Z_')"
+  if [ -n "${!tv:-}" ]; then FLY_API_TOKEN="${!tv}" fly "$@" </dev/null; else fly "$@" </dev/null; fi
+}
+hand_misses() {
+  local q="$STATE/miss-queue.jsonl" res="$STATE/miss-results.jsonl" reg="$REPO/operator/ops-machine/workspaces.json"
+  [ -s "$q" ] || return 0
+  # The registry is read once, before anything is handed over: when it cannot be
+  # read, the queue stays exactly as it is (review r30 L1).
+  local list; list=$(jq -r '.workspaces | to_entries[] | select(.value.seat_app | startswith("hermes-")) | "\(.key)\t\(.value.app)\t\(.value.seat_app | ltrimstr("hermes-"))"' "$reg" 2>/dev/null) || { echo "MISS-QUEUE held: workspace registry unreadable ($reg)"; return 0; }
+  [ -n "$list" ] || { echo "MISS-QUEUE held: workspace registry names no seat ($reg)"; return 0; }
+  local keep replays=0; keep=$(mktemp)
+  # An item for a seat no workspace serves is carried over, never dropped.
+  jq -c --argjson seats "$(cut -f3 <<<"$list" | jq -R . | jq -s .)" 'select((.seat // "") as $s | $seats | index($s) | not)' "$q" >> "$keep" 2>/dev/null || { rm -f "$keep"; return 0; }
+  while IFS=$'\t' read -r ws app seat; do
+    [ -n "$ws" ] || continue
+    local up; up=$(miss_fly "$ws" machine list -a "$app" --json 2>/dev/null | jq -r 'any(.[]; .state == "started")' 2>/dev/null)
+    while IFS= read -r item; do
+      if [ "$up" != true ]; then printf '%s\n' "$item" >> "$keep"; continue; fi
+      local op lane job cmd out
+      op=$(jq -r .op <<<"$item"); lane=$(jq -r '.lane // ""' <<<"$item"); job=$(jq -r '.job // ""' <<<"$item")
+      # Only plain tokens reach the remote command line; anything else is dropped, never run.
+      if ! [[ "$lane" =~ ^[a-z][a-z0-9_]{0,31}$ && "$job" =~ ^[0-9A-Za-z_-]{1,80}$ ]]; then continue; fi
+      if [ "$op" = save ] && jq -r '[.kind,.event,.stage,.code,.sub,.release] | map(. // "") | .[]' <<<"$item" | grep -qvE '^([a-z][a-z0-9_.:+-]{0,79})?$'; then continue; fi
+      case "$op" in
+        save) cmd="/opt/ops/bin/ops-case-save save $lane $job $(jq -r '[("kind="+(.kind//"")),("event="+(.event//"stop")),("stage="+(.stage//"")),("code="+(.code//"")),("sub="+(.sub//"")),("release="+(.release//""))] | join(" ")' <<<"$item")" ;;
+        replay)
+          # At most one replay a run (r38 P2): each can take its whole timeout,
+          # and the next waits for the next hour, still queued.
+          if [ "$replays" -ge 1 ]; then printf '%s\n' "$item" >> "$keep"; continue; fi
+          replays=$((replays + 1))
+          cmd="OPS_REPLAY_TIMEOUT=900 /opt/ops/bin/ops-case-replay $lane $job" ;;
+        *) continue ;;
+      esac
+      out=$(miss_fly "$ws" ssh console -a "$app" -u ops --pty=false -C "sh -c '$cmd'" 2>/dev/null | tr -d '\r' | grep -E '^(SAVED|REPLAY) ')
+      if [ -z "$out" ]; then printf '%s\n' "$item" >> "$keep"; continue; fi
+      printf '%s\n' "$out" | sed "s/^/$ws /"
+      # REPLAY <lane> <case> exit=<n> release=<r>: the result the collector folds in next hour.
+      printf '%s\n' "$out" | sed -n -E 's/^REPLAY [^ ]+ ([^ ]+) exit=([0-9]+) release=([^ ]+).*/{"job":"\1","exit":\2,"release":"\3"}/p' >> "$res"
+    done < <(jq -c --arg s "$seat" 'select(.seat == $s)' "$q")
+  done <<<"$list"
+  mv -f "$keep" "$q"
+}
+
 since=$(cat "$STATE/triage-since" 2>/dev/null || true)
 args=(--dry-run --print-body --machines --state-out "$STATE/triage-state.next.json")
 [ -f "$STATE/triage-state.json" ] && args+=(--state-in "$STATE/triage-state.json")
@@ -95,6 +165,9 @@ start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 (cd "$REPO/operator" && "$HOME/bin/ss-env" python3 bin/work-health.py "${args[@]}") > "$body" 2> "$body.err"
 status=$?
 echo "work-health exit=$status"
+# The miss queue is handed over only after work-health has read the hour, so a
+# replay never delays the evaluation (r38 P2).
+hand_misses
 # A failed evaluation (3 = HOLD, nothing could be read; anything else = crash)
 # pages, and does NOT advance the window: what it could not see is still new
 # next hour. Peer /code-review 2026-10-17: the first version ignored this exit

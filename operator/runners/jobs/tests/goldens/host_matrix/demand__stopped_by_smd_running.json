@@ -305,7 +305,7 @@
             "id": "<ULID1>",
             "matter_id": "0f0f0f0f-0000-4000-8000-000000000001",
             "matter_number": "100001",
-            "reason": "stopped_by_smd: by smd@example.test: host matrix stop",
+            "reason": "by smd@example.test: host matrix stop",
             "reply_sent_at": null,
             "requester": "admin@firm.example",
             "state": "failed",
