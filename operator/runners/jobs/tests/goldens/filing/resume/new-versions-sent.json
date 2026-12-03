@@ -108,6 +108,7 @@
             "at": "<AT>",
             "proven": true,
             "sent": true,
+            "units": null,
             "version_after": "draft-1-v2",
             "version_before": "draft-1-v1"
           }
@@ -162,6 +163,7 @@
             "at": "<AT>",
             "proven": true,
             "sent": true,
+            "units": null,
             "version_after": "draft-1-v2",
             "version_before": "draft-1-v1"
           }
@@ -221,6 +223,7 @@
         "at": "<AT>",
         "proven": true,
         "sent": true,
+        "units": null,
         "version_after": "notes-1-v2",
         "version_before": "notes-1-v1"
       },
@@ -228,6 +231,7 @@
         "at": "<AT>",
         "proven": true,
         "sent": true,
+        "units": null,
         "version_after": "draft-1-v2",
         "version_before": "draft-1-v1"
       }

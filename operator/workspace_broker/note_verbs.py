@@ -36,9 +36,28 @@ draft, not this mailbox's own, no foreign replyTo); its sender is someone this
 seat may answer (``authored_policy().allows_reply_to``); it arrived within
 ``reply_binding.RECENCY_DAYS``; the text is 1 to 2000 characters with no em
 dash; ``approved_by`` names who approved it; and every identifier in the text
-appears in that email's subject or body (``note_identifiers.uncorroborated``).
+appears in that email's subject or body, or in another message the firm sent
+in the same conversation (received in this Inbox from someone the seat may
+answer: a note on a follow-up that does not repeat the matter number still
+names it, 2026-12-02), or in the text of a document filed with the note
+(``note_identifiers.uncorroborated``, below).
 The words are the same words twice only once per email (the ledger's UNIQUE
 index), so a re-run of the command can never become a second send.
+
+THE DOCUMENTS FILED WITH THE NOTE (2026-12-02). One evening three of five
+real delivery notes were refused for true facts their filed documents state (a
+prior accident's dates, a statute number, a page cite), because only the
+request email could vouch for a number. A reply note may now carry ``filed``:
+each document filed with it, as its sha256 and its text (read by the root
+command from the copy SMD files, trusted as root's words are). A number or
+date in the note is then vouched for by the email OR by one of those texts,
+and by nothing else: never the matter's other files. The preview judges the
+texts as given, so the note is checked before anything is filed; the shas are
+bound into the digest; and ``note_record`` refuses unless every sha is on a
+``DELIVERY_PROVEN`` row of a job whose request is in the answered email's
+thread (``note_filed.unproven``), so only a document actually filed for this
+thread, and recorded, ever vouches. A note with no ``filed`` is judged exactly
+as before.
 
 THE NEW-MESSAGE NOTE (2026-10-16). Most of what SMD tells a firm has no thread
 of hers in this mailbox: she asked Scott directly, or nobody asked (the "it is
@@ -76,9 +95,9 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import msgraph_lookup, note_identifiers
+from . import msgraph_lookup, note_filed, note_identifiers
 from .broker_context import BrokerContext
-from .msgraph_ops import MsGraphOps, MsGraphRefused
+from .msgraph_ops import MsGraphOps, MsGraphRefused, MsGraphTransportError
 from .note_ledger import AUDIT_TYPE, NEW_MESSAGE_REF_PREFIX, SKILL_NAME, NoteExists, NoteLedger, text_digest
 from .recipient_policy import authored_policy, normalize_address, sender_key
 from .reply_binding import RECENCY_DAYS
@@ -199,6 +218,40 @@ def _plain_of(raw: Any) -> list[str]:
     return sorted({v.strip() for v in raw})
 
 
+def _filed_of(raw: Any) -> list[dict[str, str]]:
+    """``note_filed.filed_of``, refused as a note. Raises ``NoteRefused``."""
+    try:
+        return note_filed.filed_of(raw)
+    except note_filed.FiledRefused as exc:
+        raise NoteRefused(str(exc)) from exc
+
+
+def _unproven(broker: BrokerContext, shas: list[str], thread: str) -> list[str]:
+    """The shas no delivery proof of a job in ``thread`` carries (``note_filed``)."""
+    return note_filed.unproven(broker.audit_db_path, shas, thread)
+
+
+def _thread_texts(ops: MsGraphOps, found: dict[str, str], policy: Any) -> list[str]:
+    """The subject and body of every other message the firm sent in the
+    answered email's conversation (received in this Inbox, from someone this
+    seat may answer). A mailbox that cannot be read refuses, stated: a note is
+    never judged on a thread nobody read."""
+    try:
+        thread = msgraph_lookup.received_in_conversation(ops, found.get("conversation_id") or "")
+    except MsGraphRefused as exc:
+        raise NoteRefused(str(exc)) from exc
+    except MsGraphTransportError as exc:
+        raise NoteRefused(
+            f"the mailbox could not be read for that email's thread ({str(exc)[:200]}); nothing was decided. "
+            "Run it again"
+        ) from exc
+    return [
+        f"{m['subject']}\n{_body_text(m['body'])}"
+        for m in thread
+        if m["graph_message_id"] != found["graph_message_id"] and policy.allows_reply_to(m["sender"])
+    ]
+
+
 def preview_new_message(
     broker: BrokerContext, request: dict[str, Any], *, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -221,6 +274,8 @@ def preview_new_message(
         )
     subject = _subject_check(request.get("subject"))
     text, who = _text_checks(request.get("text"), request.get("approved_by"))
+    if request.get("filed"):
+        raise NoteRefused("filed documents vouch for a reply note's numbers only; a new email declares them plain")
     matters = _matters_of(request.get("matters"))
     plain = _plain_of(request.get("plain_numbers"))
     runs, others = note_identifiers.new_message_scan(text, now=now)
@@ -281,6 +336,7 @@ def preview(broker: BrokerContext, request: dict[str, Any], *, now: datetime | N
     if not _GRAPH_ID.match(gid):
         raise NoteRefused("graph_message_id must be the request email's Graph id")
     text, who = _text_checks(request.get("text"), request.get("approved_by"))
+    filed = _filed_of(request.get("filed"))
     try:
         found = msgraph_lookup.received_by_graph_id(ops, gid)
     except MsGraphRefused as exc:
@@ -299,19 +355,27 @@ def preview(broker: BrokerContext, request: dict[str, Any], *, now: datetime | N
     if not isinstance(source, dict) or str(source.get("id") or "") != gid:
         raise NoteRefused("the mailbox answered for a different message than the one named; refusing")
     subject = str(source.get("subject") or "")
-    missing = note_identifiers.uncorroborated(text, f"{subject}\n{_body_text(source.get('body'))}", now=moment)
+    missing = note_identifiers.uncorroborated(
+        text,
+        f"{subject}\n{_body_text(source.get('body'))}",
+        now=moment,
+        filed=[f["text"] for f in filed],
+        thread=_thread_texts(ops, found, policy),
+    )
     if missing:
         raise NoteRefused(
-            "the note names an identifier that email does not carry ("
+            "the note names an identifier that neither that email's thread nor a document filed with the note "
+            "carries ("
             + ", ".join(sorted({h.raw for h in missing}))
-            + "); a note may state only the request's own matter numbers, dates and ids"
+            + "); a note may state only the request's own matter numbers, dates and ids, or ones the filed "
+            "documents state"
         )
     cc = ops._request_participants(source, sender, policy)
-    digest = hashlib.sha256(
-        json.dumps(
-            {"graph_message_id": gid, "text": text, "cc": cc, "approved_by": who}, sort_keys=True, separators=(",", ":")
-        ).encode()
-    ).hexdigest()
+    shas = [f["sha256"] for f in filed]
+    bound: dict[str, Any] = {"graph_message_id": gid, "text": text, "cc": cc, "approved_by": who}
+    if shas:  # a note with nothing filed keeps the digest it always had
+        bound["filed"] = shas
+    digest = hashlib.sha256(json.dumps(bound, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return {
         "mode": "reply",
         "graph_message_id": gid,
@@ -322,6 +386,8 @@ def preview(broker: BrokerContext, request: dict[str, Any], *, now: datetime | N
         "cc": cc,
         "text": text,
         "approved_by": who,
+        "filed": shas,
+        "conversation_id": found.get("conversation_id") or "",
         "digest": digest,
     }
 
@@ -378,6 +444,13 @@ def record_verb(
         return _refusal(
             "confirm does not match a fresh preview of this note (the words, the email, its copy list or "
             "a matter changed since the dry run); run the dry run again and read it"
+        )
+    unfiled = _unproven(broker, list(p.get("filed") or []), str(p.get("conversation_id") or ""))
+    if unfiled:
+        return _refusal(
+            f"{len(unfiled)} document(s) the note cites as filed are not recorded as filed for a job in this "
+            "email's thread (no delivery proof of a job whose request is in this thread carries their sha256); "
+            "file and record them first, then send the note. Nothing was recorded"
         )
     try:
         job_id = ledger(broker).create(

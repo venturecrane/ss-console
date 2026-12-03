@@ -1,5 +1,7 @@
 """Identifier corroboration for an SMD note: every identifier in the words SMD
-has the Operator say must appear in the colleague's own request email.
+has the Operator say must appear in the colleague's own request email (or
+another message the firm sent in that conversation), or in the text of a
+document filed with the note (``uncorroborated``'s ``thread`` and ``filed``).
 
 WHY (2026-10-15). A note is sent by the smd-note skill's DELIVER turn, and the
 overlay's outbound identifier gate (``plugins/hermes-smd-trust/outbound.py``
@@ -167,15 +169,37 @@ def ambient_dates(now: datetime.datetime | None = None) -> frozenset[str]:
     return frozenset({today.isoformat(), (today - datetime.timedelta(days=1)).isoformat()})
 
 
-def uncorroborated(note: str, anchor: str, *, now: datetime.datetime | None = None) -> list[Hit]:
-    """The identifiers in ``note`` that ``anchor`` (the request's subject and
-    body as text) does not carry. Empty means every identifier corroborates."""
+def uncorroborated(
+    note: str,
+    anchor: str,
+    *,
+    now: datetime.datetime | None = None,
+    filed: Iterable[str] = (),
+    thread: Iterable[str] = (),
+) -> list[Hit]:
+    """The identifiers in ``note`` that neither ``anchor`` (the request's
+    subject and body as text), nor any of ``thread`` (each other message the
+    firm sent in that conversation), nor any of ``filed`` (the text of each
+    document this delivery files) carries. Empty means every identifier
+    corroborates.
+
+    ``thread`` (2026-12-02): a note answering an attorney's follow-up was
+    refused the request's own matter number, which the follow-up did not
+    repeat. The firm's earlier messages in the same conversation vouch too.
+
+    ``filed`` (2026-12-02): three of five real delivery notes in one evening
+    were refused for true facts the filed documents state (a prior accident's
+    dates, a statute number, a page cite), none of which the request email
+    carried. A number or date is now vouched for by the request OR by the
+    documents being filed with the note, each text scanned on its own (never
+    joined, so no run is made across two documents), and by nothing else: not
+    the matter's other files."""
     note_hits = structured(note)
-    anchor_hits = structured(anchor)
-    known = {h.canonical for h in anchor_hits}
-    # Every digit run in the anchor counts, inside a structured span or not:
+    sources = [anchor or "", *(t for t in (*thread, *filed) if isinstance(t, str))]
+    known = {h.canonical for src in sources for h in structured(src)}
+    # Every digit run in a source counts, inside a structured span or not:
     # "Matter 203795" and "No. 24-203795" both vouch for 203795.
-    known_runs = {m.group(0) for m in _BARE_RUN_RE.finditer(anchor or "")}
+    known_runs = {m.group(0) for src in sources for m in _BARE_RUN_RE.finditer(src)}
     ambient = ambient_dates(now)
     out = [h for h in note_hits if h.canonical not in known and not (h.kind == "date" and h.canonical in ambient)]
     out += [h for h in bare_runs(note, outside=[h.span for h in note_hits]) if h.canonical not in known_runs]

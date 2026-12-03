@@ -37,9 +37,6 @@ from .model import Block, Item, Paper, Unread
 INDEX_ONLY = "index_of_exhibits"
 AMENDED = "amended"
 RESPONSE_PREFIX = "responses_to_"
-#: A block in the response that objects (the reader's own split, for the words
-#: a response heading carries on its own line: "RESPONSE TO ... NO. 3: Objection.").
-_OBJECTS = re.compile(r"(?i)\bobjects?\b|^\W*objections?\b")
 #: An exhibit's index line: "EXHIBIT B: TITLE", "EXHIBIT B - TITLE", "EXHIBIT AA TITLE".
 _EXHIBIT = re.compile(r"^\W*(?i:EXHIBIT)\s+([A-Z]{1,2})\b\s*[:.\-–—]?\s*(.*)$")
 #: An index table's first cell naming an exhibit: "A", "EXHIBIT A", "Exhibit AA".
@@ -163,8 +160,10 @@ def of(paper: Paper) -> Responses:
 
 def read_docx(path: Path) -> Responses | Unread:
     """A filed response file read by the paper reader; Unread when the reader
-    cannot read it or it holds no responses."""
-    got = read_mod.read(blocks_mod.read_docx(path))
+    cannot read it, it is unfinished (``read.unfinished``) or it holds no
+    responses."""
+    blocks = blocks_mod.read_docx(path)
+    got = read_mod.unfinished(blocks) or read_mod.read(blocks)
     if isinstance(got, Unread):
         return got
     try:
@@ -200,7 +199,7 @@ def _response(it: Item, by_id: dict[str, Block]) -> Response:
     request = drop_label(" ".join(_texts(it.request, by_id)))
     objections, answer = _texts(it.objections, by_id), _texts(it.answer, by_id)
     inline = _head_words(by_id.get(it.response_head or ""))
-    if inline and _OBJECTS.search(inline):
+    if inline and vocab.objects(inline):
         objections.insert(0, inline)
     elif inline:
         answer.insert(0, inline)
@@ -237,7 +236,7 @@ def _headless(it: Item, by_id: dict[str, Block]) -> Response:
     if any(_label_match(b.text) for b in rest):
         raise NotResponses(f"item {it.key} carries no response heading and another item's label follows it")
     k = 0
-    while k < len(rest) and _OBJECTS.search(rest[k].text):
+    while k < len(rest) and vocab.objects(rest[k].text):
         k += 1
     head = Item(
         number=it.number,

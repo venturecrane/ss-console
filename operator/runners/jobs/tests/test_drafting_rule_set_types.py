@@ -334,7 +334,7 @@ def test_the_estimate_with_unscoped_rules_is_todays(tmp_path):
     job = _job(tmp_path, None, rules=None)
     _freeze(Path(job.data), RULES)
     book = stage.book_mod.load(job.firm) or stage.Book()
-    base = stage.rs.read(MD, PROD)
+    base = stage.tg.read(MD, PROD)
     stand_in = [Clause(str(r["rule_id"]), 1, reading.rule_text(r), True, (), "add_objection") for r in RULES]
     today = reading.plan_chars(RULES, book, Path(job.data)) + stage.grid.plan_chars(stand_in, base, book)
     assert stage.plan_chars(job, [_doc()]) == today

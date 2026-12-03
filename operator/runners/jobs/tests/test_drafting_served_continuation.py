@@ -21,7 +21,7 @@ import pytest
 
 from jobs.drafting import amended, review as review_mod, served, served_cli
 from jobs.drafting.outcome import DraftingFailed
-from jobs.drafting.revise import responses as rs
+from jobs.drafting.paper import target as rs
 from test_drafting_served import _Broker, _cli_job, _response_run, _set, _write_served, pricing  # noqa: F401 - pricing is a pytest fixture, used by name
 from test_drafting_served_find import CLIENT, END, Fake, head, matter, run, stop_of, values
 
