@@ -456,6 +456,21 @@ def client_side(cap: dict[str, Any], facts: dict[str, Any]) -> str:
     return str(caption_mod.client_side(fields, record) or "")
 
 
+def named_client_side(cap: dict[str, Any], facts: dict[str, Any]) -> str:
+    """The caption side that prints our client: one of its names is the same
+    person as a client name (``same``) and no name on the other side is; ""
+    otherwise. Never a likeness score: "MARK LOPER" is not "MARIA LOPEZ"."""
+    fields = cap.get("fields") or {}
+    rows = [p for p in cap.get("parties") or [] if isinstance(p, dict) and p.get("side") == "client"]
+    ours = [str(p.get("name") or "") for p in rows] or [str(n) for n in facts.get("client_names") or []]
+    hit = [
+        side
+        for side in ("plaintiffs", "defendants")
+        if any(same(str(v.get("value") or ""), c) for v in fields.get(side) or [] if isinstance(v, dict) for c in ours)
+    ]
+    return hit[0] if len(hit) == 1 else ""
+
+
 def other_values(cap: dict[str, Any], facts: dict[str, Any]) -> list[str]:
     """The other side's party values as the court's caption prints them (the
     side that is not the client's); the matter record's names when the caption

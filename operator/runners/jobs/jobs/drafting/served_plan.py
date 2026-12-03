@@ -17,7 +17,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
-from . import amended, challenge, parties, provenance, rules_uncoded, served_find, set_package, sets, unit_holds
+from . import (
+    amended,
+    challenge,
+    parties,
+    provenance,
+    response_owned,
+    rules_uncoded,
+    served_find,
+    set_package,
+    sets,
+    unit_holds,
+)
 from .forms import lane_hook, read_stage
 from .outcome import DraftingFailed
 from .served import PLAN_STOPS, PLANNED_CLASSES, clients_of, frozen, has_plan, outcomes, plan_units, review_map
@@ -62,6 +73,7 @@ class DiscoveryPlan:
             # served.json, when there, is the override (served_find.py).
             self._stage("find", self._find_served)
             self._stage("plan", self.units)
+            response_owned.before_spend(self)  # each response set's parties and title (response_owned.py)
             rules_uncoded.before_spend(self)  # a set carrying a firm rule no code applies (rules_uncoded.py)
             lane_hook.before_spend(self)  # a served form set's policy, rules and boxes (forms/lane_hook.py)
         except DraftingFailed as exc:

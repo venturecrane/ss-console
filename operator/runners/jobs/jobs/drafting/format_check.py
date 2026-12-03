@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import briefpage, citations, frontpage
+from . import briefpage, citations, frontpage, response_page
 from .house import rules_for
 from .render import DECL_LINE, FIGURE, RESERVED, _outside_markers, decl_decision
 
@@ -479,7 +479,11 @@ def check(
             res.fails += pleading.check(doc, blob, spec, briefpage.off_pitch(doc, fmt, cls))
     o = briefpage.opts(fmt, cls)
     held = briefpage.signature_lines(doc) if o["signature_single_spaced"] else []
-    check_body(doc, rules, res, pitch, bool(o["front_single_spaced"]), held)
+    # A response laid as the firm's filed form (response_page.py): its spacing is read there.
+    by_code = bool(fmt.get(response_page.KEY))
+    if by_code:
+        res.fails += response_page.check(doc)
+    check_body(doc, rules, res, pitch or by_code, bool(o["front_single_spaced"]), held)
     check_footer(doc, blob, rules, res)
     res.fails += frontpage.check(doc, fmt, cls)
     spec_pt = pleading.spec_for(fmt).pitch_pt if pitch and pleading.spec_for(fmt) else None  # type: ignore[union-attr]
@@ -488,7 +492,7 @@ def check(
     if cls == "mediation_brief":
         check_mediation(doc, fmt, res)
     if requests and cls in ("discovery_set", "discovery_response"):
-        check_discovery(doc, cls, fmt, rules, res, digest, corpus, pitch, attachments)
+        check_discovery(doc, cls, fmt, rules, res, digest, corpus, pitch or by_code, attachments)
     if cls in wording_served():
         check_wording(doc, cls, res)
     return res
