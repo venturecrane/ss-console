@@ -7,9 +7,12 @@ merge that returned about one sentence per fact, repair sentences repeating
 them, and union paragraphs put back whole beside composed sentences saying the
 same thing; new detail was 98 words.
 
-Two sentences repeat when, under the same heading, their content words (every
-word but `mf.FUNCTION_WORDS`, numbers included) are the same words in the same
-order. Nothing looser: a bag-of-words rule was reviewed on 12-03 and dropped
+Two sentences repeat when, under the same heading, their words are the same
+words in the same order, ignoring only "a", "an" and "the", case, punctuation
+and how a date is spelled; a number is one word whole ("1/2", "1.2", "10:30").
+Nothing looser: a second review on 12-03 showed that dropping "by", "to",
+"from", "or", "was" or "that" merges different facts ("rear-ended by the other
+driver" and "rear-ended the other driver"). A first, a bag-of-words rule was reviewed on 12-03 and dropped
 "Fracture of the left wrist." into "Ruled out fracture of the left wrist.",
 "Morphine 4 mg given." into "Ondansetron 4 mg and morphine 2 mg given.", and
 "Right knee pain." into "Left knee pain and right shoulder pain." Then:
@@ -20,7 +23,7 @@ order. Nothing looser: a bag-of-words rule was reviewed on 12-03 and dropped
   one of the keeper's pages, so a dose given twice on two pages stays twice;
 - a composed sentence repeated by a sentence of a put-back paragraph, inside the
   part of that paragraph whose citation names every page the sentence cites, is
-  dropped (the paragraph is the record's own words), with the same value rule.
+  dropped (the paragraph is the record's own words, cited on those pages).
 
 It runs after repair and the reader, so every request the stage made is the
 same and a resume reuses every saved answer.
@@ -32,17 +35,19 @@ import re
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from . import merge_falsify as mf, visit_once_check as C
+from . import visit_once_check as C
 
 if TYPE_CHECKING:
     from .visit_once_compose import Sent
 
 _SPLIT = re.compile(r"(?<=[.!?])\s+")
+_TOKEN = re.compile(r"\d+(?:[./:,\-]\d+)*|[a-z]+")
+_ARTICLES = frozenset({"a", "an", "the"})
 
 
 def content(t: str) -> tuple[str, ...]:
-    """The sentence's content words, in order (citations out, dates in one spelling)."""
-    return tuple(w for w in mf.WORD.findall(C.prep(t).lower()) if w not in mf.FUNCTION_WORDS)
+    """The sentence's words in order, articles out (citations out, dates in one spelling)."""
+    return tuple(w for w in _TOKEN.findall(C.prep(t).lower()) if w not in _ARTICLES)
 
 
 def _copies(page_texts: dict[C.Page, str]) -> dict[C.Page, str]:
@@ -75,9 +80,8 @@ def collapse(sents: list[Sent], page_texts: dict[C.Page, str]) -> list[Sent]:
     return out
 
 
-def drop_said(sents: list[Sent], back: list[C.Para], page_texts: dict[C.Page, str]) -> list[Sent]:
+def drop_said(sents: list[Sent], back: list[C.Para]) -> list[Sent]:
     """The composed sentences no put-back paragraph repeats under its heading."""
-    sig = _copies(page_texts)
     said: list[tuple[str, tuple[str, ...], frozenset[C.Page]]] = []
     for p in back:
         start = 0
@@ -90,8 +94,5 @@ def drop_said(sents: list[Sent], back: list[C.Para], page_texts: dict[C.Page, st
     return [
         s
         for s in sents
-        if not any(
-            h == s.heading and key == content(s.text) and s.pages <= pages and _may_merge(s.text, s.pages, pages, sig)
-            for h, key, pages in said
-        )
+        if not any(h == s.heading and key == content(s.text) and s.pages <= pages for h, key, pages in said)
     ]
