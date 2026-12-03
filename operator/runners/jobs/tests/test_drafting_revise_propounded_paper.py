@@ -15,6 +15,7 @@ import json
 import re
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import paper_testkit as kit
@@ -347,6 +348,8 @@ def test_a_job_started_before_the_switch_keeps_the_markdown_writer(tmp_path: Pat
         run.data = tmp_path / str(done)
         run.data.mkdir()
         run.log = lambda m: None
+        run.firm = SimpleNamespace(data={})  # no style profile: the seat's switch decides
+        run.units = []
         (run.data / "state.json").write_text(json.dumps({STAGES[0]: {"status": "done"}} if done else {}))
         assert run._paper() is (want == ppr.ENFORCE)
         assert json.loads((run.data / "state.json").read_text())[ppr.SWITCH] == want

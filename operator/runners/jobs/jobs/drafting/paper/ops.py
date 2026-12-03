@@ -471,20 +471,12 @@ def _body(text: str, term: str = "") -> str:
 
 
 def _at(ctx: _Ctx, defs: list[Definition], term: str) -> int:
-    """Where a new definition goes: before the first definition that uses
-    the term (defined before its first use), else in alphabetical place when
-    the definitions are alphabetical, else last. A further sense that uses it
-    gets it directly before that sense, as the firm's hand versions place it
-    (DOCUMENT between IDENTIFY and IDENTIFY's document sense)."""
-    uses = sets._term_pattern(pdef.base(term))
-    for k, d in enumerate(defs):
-        if uses.search(_OPENING.sub("", " ".join(ctx.by_id[i].text for i in _own_ids(ctx, d)), count=1)):
-            return k
-    keys = [pdef.base(d.term).replace("(", "").casefold() for d in defs]
-    if keys != sorted(keys):
-        return len(defs)
-    order = pdef.base(term).casefold()
-    return next((k for k, key in enumerate(keys) if key > order), len(defs))
+    """Where a new definition goes (``propounded_define.place``, the markdown
+    writer's rule too). A further sense that uses it gets it directly before
+    that sense, as the firm's hand versions place it (DOCUMENT between
+    IDENTIFY and IDENTIFY's document sense)."""
+    texts = [_OPENING.sub("", " ".join(ctx.by_id[i].text for i in _own_ids(ctx, d)), count=1) for d in defs]
+    return pdef.place(term, [(d.term, t) for d, t in zip(defs, texts, strict=True)])
 
 
 def _check_numbering(defs: list[Definition]) -> list[int]:
@@ -549,18 +541,30 @@ def _like(lay: _DefLayout, d: Definition) -> _DefLayout:
 
 def _heading(b: Block) -> bool:
     """A section heading the reader folded into the definition before it
-    ("SPECIAL INTERROGATORIES"): bold, a heading style, or a short capitals line."""
+    ("SPECIAL INTERROGATORIES"): a known section's name in any case, numbered
+    or not ("Instructions", "II. INSTRUCTIONS"), else, unless it is a lettered
+    or numbered part of the definition ("B. THE ADDRESS"), bold or a heading
+    style. A plain capitals line is the definition's own. The markdown
+    writer's same test (``propounded_define._title``)."""
     t = b.text.strip()
-    shouting = t.upper() == t and any(c.isalpha() for c in t) and len(t) < 80 and t[:1] not in "\"“'‘"
-    return b.bold or b.caps or b.style.lower().startswith("heading") or shouting
+    if pdef.section_line(t):
+        return True
+    if pdef.part_line(t):
+        return False
+    return b.bold or b.style.lower().startswith("heading")  # ``caps`` is any capitals text, never a title alone
 
 
 def _own_ids(ctx: _Ctx, d: Definition) -> list[str]:
-    """``d``'s own paragraphs: its blocks up to any heading folded in after them."""
-    ids = list(d.ids)
-    while len(ids) > 1 and _heading(ctx.by_id[ids[-1]]):
-        ids.pop()
-    return ids
+    """``d``'s own paragraphs: its blocks up to the first heading the reader
+    folded in after them. What follows that heading is another section
+    ("DEFINITIONS AND INSTRUCTIONS NOTE" and its text), never the definition."""
+    mine, order = set(d.ids), [b.id for b in ctx.paper.blocks]
+    out: list[str] = []
+    for bid in order[order.index(d.ids[0]) :]:
+        if bid not in mine or (out and _heading(ctx.by_id[bid])):
+            break  # a title the reader kept out of the definition still ends it
+        out.append(bid)
+    return out
 
 
 def _bump(text: str) -> str:
@@ -622,7 +626,8 @@ def _defines_ordered(ops: list[dict[str, object]]) -> list[dict[str, object]]:
     done: list[dict[str, object]] = []
 
     def used(op: dict[str, object]) -> bool:
-        pat = sets._term_pattern(pdef.base(" ".join(str(op.get("term", "")).split()).upper()))
+        # the words the capitals step writes as this term (``propounded_define._caps``)
+        pat = pdef._pattern(" ".join(str(op.get("term", "")).split()).upper(), re.I)
         return any(o is not op and pat.search(str(o.get("text", ""))) for o in left)
 
     while left:

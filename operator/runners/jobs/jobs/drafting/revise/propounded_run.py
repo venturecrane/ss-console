@@ -21,8 +21,9 @@ staff saved meanwhile, ``versions.json`` on resume. A rebase here re-makes the
 same values only when the file reads exactly as before; otherwise it holds,
 never writes over the staff's words.
 
-Behind ``logic_in_code.paper_revise`` (read once when the job first starts
-and kept in ``state.json``, so a resume is the same mode): ``enforce`` makes
+Behind ``logic_in_code.paper_revise``, or a style profile the firm pins for
+every set's type (``paper_profiles.for_sets``, which turns it on), read once when the
+job first starts and kept in ``state.json``, so a resume is the same mode: ``enforce`` makes
 the changes with the paper writer (``propounded_paper.py``), each set's paper
 ops kept in ``units/<k>/paper-ops.json``; otherwise the markdown writer files
 as before and each changed set records what the paper writer would have done
@@ -58,14 +59,21 @@ _NEWER = "Revised on the version as the firm last saved it, not as delivered."
 class PropoundedSetRun(ReviseSetRun):
     # ---- the writer: frozen per job ----------------------------------------------------------
     def _paper(self) -> bool:
-        """Whether this job writes with the paper writer: the seat's switch,
-        read when the job first starts and kept in its state."""
+        """Whether this job writes with the paper writer: always when the firm
+        pins a style profile for every set's type (``paper_profiles.for_sets``),
+        else the seat's switch; read when the job first starts and kept in its state."""
         st = self._state()
         mode = st.get(ppr.SWITCH)
         if mode is None:
             # A job that started before the switch existed keeps the writer it started with.
             started = any(st.get(s, {}).get("status") == "done" for s in STAGES)
-            mode = ppr.OBSERVE if started else ppr.current_mode(self.log)
+            if started:
+                mode = ppr.OBSERVE
+            elif paper_profiles.for_sets(self.firm.data, [self._hint(k) for k in range(len(self.units))]):
+                mode = ppr.ENFORCE
+                self.log(f"[{ppr.SWITCH}] the firm's style profile is on file for each set: the paper writer")
+            else:
+                mode = ppr.current_mode(self.log)
             self._put(ppr.SWITCH, mode)
         return mode == ppr.ENFORCE
 
