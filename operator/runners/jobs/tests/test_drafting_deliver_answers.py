@@ -201,11 +201,11 @@ def test_an_unchecked_hand_delivery_says_so_in_the_record_row_and_on_every_run(
     rec.write_text(json.dumps(_record(_doc(lane.job_dir(jid) / "w.docx", [1, 2, 3]))))
     monkeypatch.setattr(dbs.daemon_mod, "build", lambda: None)
     monkeypatch.setattr(dbs.drafting_lane, "build_lane", lambda _d: lane)
-    assert dbs.main([jid, str(rec), "--dry-run"]) == 0
+    assert dbs.main([jid, str(rec), "--by", "pat", "--dry-run"]) == 0
     out = capsys.readouterr().out
     digest = json.loads(out[: out.rindex("}") + 1])["digest"]
     assert out.rstrip().splitlines()[-1].startswith("ANSWERS NOT CHECKED (no_served_plan): ")
-    assert dbs.main([jid, str(rec), "--confirm", digest]) == 0
+    assert dbs.main([jid, str(rec), "--by", "pat", "--confirm", digest]) == 0
     assert capsys.readouterr().out.rstrip().splitlines()[-1].startswith("ANSWERS NOT CHECKED (no_served_plan)")
     stored = json.loads(_row(broker, jid)["delivery_json"])["answers"]
     assert stored == {"answers_checked": False, "unchecked": [fa.NO_PLAN]}

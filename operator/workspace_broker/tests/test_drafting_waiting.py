@@ -145,7 +145,7 @@ def test_a_change_waiting_for_a_revision_that_failed_is_owed_and_runs_when_it_is
     record(broker, first, "failed")  # a second record of the same ending owes nothing twice
     assert len(smd_owed.open_items(db)["owed"]) == 1
     before = set(queued(queue))
-    assert call(broker, "drafting_job_resume", uid=0, job_id=first, reason="the audit is fixed")["queued"]
+    assert call(broker, "drafting_job_resume", uid=0, job_id=first, reason="the audit is fixed", by="pat")["queued"]
     record(broker, first, "running", "delivered")
     (started,) = set(queued(queue)) - before
     assert queued(queue)[started]["message_ref"] == SECOND

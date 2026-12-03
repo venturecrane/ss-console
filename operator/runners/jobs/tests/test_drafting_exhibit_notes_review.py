@@ -41,6 +41,33 @@ def test_the_exhibit_notes_pass_the_reviews_wording_check(tmp_path):
     _clean(lines)
 
 
+def test_a_document_with_no_page_kept_leaves_its_exhibit_and_is_named_in_no_note(tmp_path):
+    """Review r32 re-read (2026-12-02, its notes_probe.py shape): a document
+    every page of which was read and left out was added to ``left_out`` with a
+    reason built from the page map, so the notes could print "Sample chart.pdf
+    (no page kept when its pages were read (12 another person's))". It now
+    leaves its exhibit silently; the page map keeps why, for SMD.
+    FALSIFIER: the notes carried a "Not placed in any exhibit" line naming it."""
+    from jobs.drafting import exhibit_plan as xp
+
+    (tmp_path / xp.FILE).write_text(json.dumps({"exhibits": [
+        {"letter": "A", "title": "Sample Records", "files": [{"id": "1", "name": "Example clinic records.pdf"},
+                                                             {"id": "2", "name": "Sample chart.pdf"}]}],
+        "left_out": []}))  # fmt: skip
+    (tmp_path / xp.PAGE_MAP).write_text(json.dumps({"files": {
+        "1": {"sha256": "a", "letter": "A", "kept": [1, 2], "needs_read": [], "left": {}},
+        "2": {"sha256": "b", "letter": "A", "kept": [], "needs_read": [], "left": {"other": 12}}}, "rows": []}))  # fmt: skip
+    plan = xp.load(tmp_path)
+    assert plan is not None and plan["left_out"] == [] and plan["unkept"] == ["2"]
+    assert [f["id"] for f in plan["exhibits"][0]["files"]] == ["1"]
+    md = "RESPONSE TO REQUEST FOR PRODUCTION NO. 1:\n\nResponding party will produce Exhibit A.\n"
+    _doc, rec = exhibit_index.write(md, plan)
+    exhibit_index.keep(tmp_path, rec)
+    text = "\n".join(exhibit_index.notes(tmp_path))
+    assert "Sample chart.pdf" not in text and "Not placed" not in text and "another person" not in text
+    assert "Exhibit A (Sample Records), Request No. 1: Example clinic records.pdf" in text
+
+
 def test_an_amended_units_rejected_item_line_passes(tmp_path):
     (tmp_path / "state.json").write_text(json.dumps({"units": [{"key": "u1", "numbers": ["1"], "served": 0}]}))
     (tmp_path / served_mod.PLAN).write_text(

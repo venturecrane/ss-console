@@ -14,7 +14,7 @@ from one to the other without touching the order. `exit_map` turns a stage's
 exit code into the outcome vocabulary; anything unmapped and non-zero is
 `failed`. Ported so far: list_matter, download, extract, index_msg, fold_msg,
 extract_after_fold (PR 2); vision, billing_extract, build_units (PR 4); map,
-repair_truncated, assemble, merge (PR 5); group, filter, exhibits,
+repair_truncated, assemble, merge (PR 5); visit_once (2026-12-02); group, filter, exhibits,
 condense, summarize (PR 6); the audit loop (PR 7); build_doc, the classifiers,
 the strip, the coverage gate, the billing chart and worksheet (PR 8); identity, the ICD
 fetch, render and manifest (PR 9); the pre-delivery review (2026-10-13); the two
@@ -25,8 +25,11 @@ runs as a subprocess any more; `script` stays on the Stage for the strangler's h
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Callable
+from typing import Any, Callable
 
+from .dag_check import stages_from as stages_from, validate as _validate
+from ..stages import visit_once_redo as _VISIT_ONCE_REDO
+from .dag_visit_once import rehearse as _visit_once_rehearse, run as _visit_once_run, unpaid as _visit_once_unpaid
 from .job import Job, Unit
 from ..stages import (
     assemble as _assemble,
@@ -106,6 +109,11 @@ class Stage:
     # answered for free instead of at the price of reaching them.
     external: bool = False
     rehearse: Callable[..., list[str]] | None = None
+    # A paid stage that spends nothing in some runs (2026-12-03): given the
+    # stage's StageRun, True when THIS run spends nothing. The driver then runs
+    # it as unpaid (no limit check, no page question) and reopens nothing, so a
+    # job resumed across the release that added the stage delivers as before.
+    unpaid_when: Callable[[Any], bool] | None = None
 
 
 def _slug(ctx: Ctx) -> list[str]:
@@ -142,15 +150,7 @@ STAGES: tuple[Stage, ...] = (
         scope="slug",
         runner=_listing.run,
         external=True,
-        exit_map={
-            _listing.DELIVERED_EXIT: (
-                REFUSED,
-                "list_matter: this matter already holds a delivered chronology, so the request is an update "
-                'into it, not a run; nothing was read or charged. Resubmit with update: {"into": '
-                '"delivered_chronology", "chronology_file_id": "<the delivered document id>"} and '
-                "selection.include_file_ids naming only the documents the delivery did not cover",
-            )
-        },
+        exit_map=dict(_listing.EXITS),
     ),
     Stage("decide_selection", "", _slug, scope="slug", requires=("list_matter",), decision="selection"),
     Stage(
@@ -293,6 +293,8 @@ STAGES: tuple[Stage, ...] = (
         _slug_unit,
         paid=True,
         requires=("assemble",),
+        # A redone merge rewrites merged_union.md, which visit_once composes from.
+        invalidates=("visit_once",),
         runner=_merge.run,
         rehearse=_merge.rehearse,
         exit_map={
@@ -302,13 +304,46 @@ STAGES: tuple[Stage, ...] = (
             5: (REFUSED, "merge falsifier: an entry was lost"),
         },
     ),
-    Stage("group", "", _slug_unit, requires=("merge",), runner=_group.run),
+    # 2026-12-02: each visit stated once, composed from its cited pages
+    # (``stages/visit_once``, docs/plans/chron-visit-once). Reads
+    # merged_union.md, rewrites merged.md with the same entries in the same
+    # order. In the `each_writeup` form (``form.visits_form``) it copies the
+    # union and spends nothing. The update lane does not run it.
+    Stage(
+        "visit_once",
+        "",
+        _slug_unit,
+        paid=True,
+        requires=("merge",),
+        # A redone visit_once rewrites merged.md, which group and filter read
+        # (one level: the driver reopens only the stages named here).
+        invalidates=("group", "filter"),
+        unpaid_when=_visit_once_unpaid,
+        runner=_visit_once_run,
+        rehearse=_visit_once_rehearse,
+        exit_map={
+            2: (
+                HELD,
+                "visit_once held: the first visits fell back or stayed over 70% of their words; nothing more was spent",
+            ),
+            3: (
+                REFUSED,
+                "visit_once: the redo did not start (prior applied edits exceed 8% of projected sentences); "
+                "nothing was spent",
+            ),
+            _VISIT_ONCE_REDO.EXIT_REDO: (
+                HELD,
+                "redo_no_collapse: visit_once: the redo cannot state every eligible visit once",
+            ),
+        },
+    ),
+    Stage("group", "", _slug_unit, requires=("visit_once",), runner=_group.run),
     Stage(
         "filter",
         "",
         lambda c: [*_slug_unit_date(c), c.job.injuries],
         paid=True,
-        requires=("group",),
+        requires=("group", "visit_once"),
         runner=_scope.run,
         exit_map={1: (REFUSED, "filter refused: merged clusters missing")},
     ),
@@ -511,7 +546,7 @@ STAGES: tuple[Stage, ...] = (
         ],
         requires=("audit",),
         runner=_render.run,
-        exit_map={1: (FAILED, "render: the limitations section produced no paragraphs")},
+        exit_map={1: (FAILED, "render: the limitations section produced no paragraphs"), **_render.REDO_EXITS},
     ),
     Stage(
         "manifest",
@@ -579,38 +614,3 @@ def by_name(update: bool = False) -> dict[str, Stage]:
 
 def validate_dag() -> list[str]:
     return _validate(STAGES) + [f"update: {p}" for p in _validate(stages(update=True))]
-
-
-def _validate(seq: tuple[Stage, ...]) -> list[str]:
-    """Every `requires` and `invalidates` names a real stage that comes,
-    respectively, before and after it."""
-    problems: list[str] = []
-    order = [s.name for s in seq]
-    pos = {n: i for i, n in enumerate(order)}
-    for s in seq:
-        for r in s.requires:
-            if r not in pos:
-                problems.append(f"{s.name}: requires unknown stage {r!r}")
-            elif pos[r] >= pos[s.name]:
-                problems.append(f"{s.name}: requires {r!r} which comes later")
-        for inv in s.invalidates:
-            if inv not in pos:
-                problems.append(f"{s.name}: invalidates unknown stage {inv!r}")
-            elif pos[inv] <= pos[s.name]:
-                problems.append(f"{s.name}: invalidates {inv!r} which comes earlier")
-    for s in seq:
-        if s.paid and s.external:
-            problems.append(f"{s.name}: paid and external (a rehearsal must know which it is)")
-    if len(set(order)) != len(order):
-        problems.append("duplicate stage names")
-    return problems
-
-
-def stages_from(start: str | None, update: bool = False) -> list[Stage]:
-    seq = stages(update)
-    order = [s.name for s in seq]
-    if start is None:
-        return list(seq)
-    if start not in order:
-        raise KeyError(f"unknown stage {start!r}; known: {order}")
-    return list(seq[order.index(start) :])

@@ -26,6 +26,10 @@ other finding reaches the session that can act on it.
      money (a cap, a paid rerun), a client's own settings, or a judgment about the
      firm. One sentence of stakes in plain words, no file names, two options, your
      pick. If the question is "should an agent do X", it belongs under FIXES.
+   - **A rule to record** (`rule_to_record`: a rule a firm person stated, not yet
+     recorded): always under FIXES while it is open, never HANDLED, however long it
+     has sat. The firm is waiting on nothing and is sent nothing about it; the fix is
+     to record the rule with the administrator path and close the item.
 3. Never print a secret value, a client document's contents, or an email body.
    Matter numbers, job refs and card ids are fine.
 

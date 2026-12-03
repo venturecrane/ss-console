@@ -54,6 +54,8 @@ codes:
       config_missing,
       destination_mismatch,
       destination_unauthored,
+      exhibit_hold,
+      exhibit_missing,
       exhibit_unresolved,
       filing_refused,
       finisher_partial,
@@ -113,6 +115,7 @@ codes:
       filing_target,
       lane_not_enabled,
       mailbox_unanswered,
+      prior_exhibits_by_smd,
       prior_filed_by_smd,
       prior_several_drafts,
       prior_unidentified,
@@ -231,6 +234,7 @@ codes:
       update_summary,
       upload,
       vision,
+      visit_once,
       medchron_claim_audit,
       medchron_cross_client_gate,
       medchron_extractive_gate,
@@ -240,7 +244,10 @@ codes:
       'no',
       # From the chronology PRs not yet on main (2026-12-02): #4315 the redo
       # (render exit 2 render_unmeasured fails; render exit 3 redo_no_collapse
-      # holds and pages SMD; list_matter exit 4 redo_unseeded; the submit-side
+      # holds and pages SMD when the redo's visit_once record does not show
+      # each visit written once, or its pages did not fall under 85% of the
+      # delivered ones; the code keeps the merge-era name, "collapse", so the
+      # registry is unchanged; list_matter exit 4 redo_unseeded; the submit-side
       # refusal redo_refused, sub-coded below), #4316 the merge
       # (stages/merge.py FALSIFIED at 1aa2b8c53: exit 3 merge_lost_citation,
       # 4 merge_lost_paragraph, 5 merge_lost_entry, 6 merge_lost_fact; exit 1

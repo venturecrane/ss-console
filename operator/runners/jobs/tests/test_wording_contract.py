@@ -23,11 +23,20 @@ from jobs.medchron.update import finisher, handwritten, illegible
 
 #: Prompts whose output is chronology text the firm reads (or the next pass
 #: turns into it).
-WRITERS = ("map-system", "merge-system", "condense-system", "summarize-system", "update-finish-system")
+WRITERS = (
+    "map-system",
+    "merge-system",
+    "condense-system",
+    "summarize-system",
+    "update-finish-system",
+    "visit-facts-system",
+    "visit-merge-system",
+    "visit-repair-system",
+)
 #: Prompts that grade that text.
 CHECKERS = ("review-system", "update-review-system")
 #: Every other prompt is still scanned for mandated phrases.
-OTHERS = ("classify-system", "filter-system")
+OTHERS = ("classify-system", "filter-system", "visit-reader-system")
 
 _LITERAL = re.compile(r"`([^`]+)`|\"([^\"\n]+)\"")
 _PAREN = re.compile(r"\([^()<>]*\)|\[[^\[\]<>]*\]")

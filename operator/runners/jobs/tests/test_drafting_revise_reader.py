@@ -394,3 +394,15 @@ def test_the_rehearsal_scores_each_response_and_says_delivered_or_held(tmp_path)
     assert d["responses"]["responses"] == {"2": "correct", "1": "missed"}
     assert rep["totals"]["responses"] == {"made": 1, "correct": 1, "missed": 1, "extra": 0, "wrong": 0}
     assert rep["totals"]["index"]["made"] == 0 and rep["request"] == {"outcome": "delivered", "reason": ""}
+
+
+@pytest.mark.parametrize(
+    "dated", ["Date: December 2, 2026", "Dated: December 2, 2026", "DATED this 2nd day of December"]
+)
+def test_the_last_response_ends_at_the_dated_line_however_it_is_written(dated):
+    md = (
+        "**RESPONSE TO REQUEST FOR PRODUCTION NO. 1:**\n\nResponding party will produce the ledger.\n\n"
+        f"{dated}\n\nSample Law Group\n"
+    )
+    doc = rs.read(md, "requests_for_production")
+    assert [doc.blocks[i] for i in doc.responses[-1].body] == ["Responding party will produce the ledger."]

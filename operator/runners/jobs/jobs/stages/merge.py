@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import Any
 
 from . import merge_falsify as mf, merge_model
@@ -260,11 +261,19 @@ def _reason_key(reason: str) -> str:
     return re.sub(r"'[^']*'|\d+(?:\.\d+)?", "_", reason)[:110]
 
 
+def _write_merged(d: Path, text: str) -> None:
+    """``merged.md`` and its baseline ``merged_union.md``, the same bytes:
+    ``visit_once`` reads the union and rewrites ``merged.md`` from it, so a
+    redone ``visit_once`` always starts from merge's own output."""
+    for name in ("merged.md", "merged_union.md"):
+        (d / name).write_text(text, encoding="utf-8")
+
+
 def run(sr: StageRun) -> int:
     d = sr.slug_dir / "runs" / sr.unit.unit
     src = (d / "clusters.md").read_text(encoding="utf-8")
     if not src.strip():
-        (d / "merged.md").write_text("", encoding="utf-8")
+        _write_merged(d, "")
         sr.log("no clusters to merge")
         return 0
     hd = mf.Headings.from_config(sr.cfg)
@@ -293,7 +302,7 @@ def run(sr: StageRun) -> int:
             model[r["id"]] = e if e is not None else salvage_entry(clusters[r["id"] - 1], hd)
         (d / "merged_model.md").write_text("\n\n".join(e.rstrip() for e in got if e is not None), encoding="utf-8")
     parts = [code.get(i) or model.get(i) or "" for i in range(1, n + 1)]
-    (d / "merged.md").write_text("\n\n".join(p.rstrip() for p in parts), encoding="utf-8")
+    _write_merged(d, "\n\n".join(p.rstrip() for p in parts))
     rc, rep = mf.check(src, (d / "merged.md").read_text(encoding="utf-8"), hd)
     for line in rep:
         sr.log(line)

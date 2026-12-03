@@ -18,7 +18,11 @@ returns. In the same call, the broker writes:
 * one ``DELIVERY_PROOF_FAILED`` audit row with code ``smd_owed``, which the
   seat's heartbeat sends up the shortfall pipe as ``proof:smd_owed``; the
   fleet-alerts worker emails team@ once per item
-  (``workers/fleet-alerts/src/shortfalls.ts`` ``emailsAPerson``).
+  (``workers/fleet-alerts/src/shortfalls.ts`` ``emailsAPerson``). SMD's own
+  "record this rule" tasks (``INTERNAL_KINDS``) write the same row, and the
+  heartbeat does not send it up (``shared/heartbeat.py`` ``SMD_TASK_KINDS``):
+  nobody at the firm waits on them, so they page nobody and are listed by the
+  triage as ours to record.
 
 The caller is told whether the record was written (``smd_told``). When it was
 not, the overlay says nothing about that point, and the unanswered request is
@@ -59,15 +63,16 @@ KIND_DRAFTING = "drafting_refused"
 KIND_HELP = "help_question"
 KIND_ADDITION = "drafting_addition"
 #: A firm person stated a drafting rule, or replied about one, on a seat whose
-#: ``logic_in_code.rules_by_hand`` is ``enforce`` (stopgap of 2026-11-20): he was
-#: told "Got it. I'll confirm in this thread once that's in place." and SMD
-#: records the rule by hand.
+#: ``logic_in_code.rules_by_hand`` is ``enforce`` (2026-11-20): he was told "Got
+#: it, we'll do it that way from now on." and SMD records the rule by hand,
+#: sending nothing more (Captain, 2026-12-02). SMD's own task: nobody waits on it.
 KIND_RULE = "rule_stated"
 #: A rule a person confirmed that the seat could not record (the agent's).
 KIND_NOT_RECORDED = "rule_not_recorded"
 #: A rule the person was told is recorded whose install then failed (the broker's).
 KIND_INSTALL = "rule_install_failed"
-#: A rule read back twice with no plain yes, handed to SMD (the broker's own).
+#: A rule read back twice with no plain yes, handed to SMD to record (the
+#: broker's own). SMD's own task: nobody waits on it.
 KIND_NEEDS_PERSON = "rule_needs_person"
 #: A reply went out that did not give the person what they asked: it told them
 #: the Operator could not do it, or "Let me look into that. I'll reply in this
@@ -76,6 +81,14 @@ KIND_NEEDS_PERSON = "rule_needs_person"
 #: the same email (2026-11-25: a looking-into reply wrote no item and sat 19
 #: hours). ``refusal_code`` carries the could-not code.
 KIND_NOT_FULFILLED = "reply_not_fulfilled"
+#: SMD's own "record this rule" tasks (Captain, 2026-12-02). The firm person
+#: was given the one acknowledgment and is owed no further message, so these
+#: never page SMD as a person waiting: the heartbeat does not send their audit
+#: row up (``shared/heartbeat.py`` ``SMD_TASK_KINDS``, the same two names), and
+#: they never stand in for a reply the same email is owed (:func:`_open_for`).
+#: The hourly triage still lists each, as ours to record, until it is closed,
+#: so a rule is never lost.
+INTERNAL_KINDS = frozenset({KIND_RULE, KIND_NEEDS_PERSON})
 #: The kinds the agent may record (the others are the broker's own).
 AGENT_KINDS = frozenset({KIND_HELP, KIND_RULE, KIND_NOT_RECORDED, KIND_NOT_FULFILLED})
 _LANE = {
@@ -123,7 +136,8 @@ VERBS: tuple[str, ...] = ("smd_owed_record", "smd_owed_open")
 
 
 def alert_row(kind: str, owed_id: str, request_ref: str, detail: str) -> dict[str, Any]:
-    """The audit row that pages SMD."""
+    """The audit row that pages SMD (an internal task's, :data:`INTERNAL_KINDS`,
+    is not sent up by the heartbeat, so it pages nobody)."""
     meta = {
         "lane": _LANE[kind],
         "job_id": owed_id,
@@ -437,15 +451,15 @@ def owe_not_fulfilled(
 
 
 def _open_for(db_path: str, request_ref: str) -> bool:
-    """An item already owes this email's ask. A stated rule and its install
-    failure do not: they close when the rule installs, and an ask beside the
-    rule would then be owed nowhere (review 2026-12-02)."""
+    """An item already owes this email's ask. SMD's own rule tasks and an
+    install failure do not: they close when the rule is recorded or installs,
+    and an ask beside the rule would then be owed nowhere (review 2026-12-02)."""
     try:
         conn = _connect(db_path)
         try:
             row = conn.execute(
-                "SELECT 1 FROM smd_owed WHERE request_ref=? AND closed_at IS NULL AND kind NOT IN (?, ?) LIMIT 1",
-                (request_ref, KIND_RULE, KIND_INSTALL),
+                "SELECT 1 FROM smd_owed WHERE request_ref=? AND closed_at IS NULL AND kind NOT IN (?, ?, ?) LIMIT 1",
+                (request_ref, KIND_RULE, KIND_NEEDS_PERSON, KIND_INSTALL),
             ).fetchone()
         finally:
             conn.close()
@@ -475,7 +489,7 @@ def open_job(db_path: str, jobs_dir: str, owed_id: str) -> str:
     """Create the drafting job a refused request never became: its ledger row in
     ``failed``, and its job dir (the envelope the runner would have claimed, and
     a daemon state of ``failed``), under the owed item's own id. Then
-    ``python -m jobs.drafting.deliver_by_smd <owed_id> <record.json>`` records
+    ``python -m jobs.drafting.deliver_by_smd <owed_id> <record.json> --by <you>`` records
     the hand delivery, and a change request in the same thread revises it.
     A rerun after a part-way failure finishes it; a job that has moved past
     ``failed`` is refused. Raises ValueError on anything it cannot do."""

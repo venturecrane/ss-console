@@ -122,7 +122,8 @@ produces a letter.
 "IN EFFECT" IS SAID AFTER IT IS OBSERVED, NEVER ON SUBMIT. The intake's
 converge-wait returns ``installed`` or ``accepted_pending_install``, and the
 nudge requires ``establish_status`` before the reply claims effect. A rule that
-is still converging is "recorded, in effect within a minute, I will confirm".
+is still converging is "recorded, in effect within a minute", with no promise
+of a later message (2026-12-02).
 
 THE PILOT RUN THAT MADE BOTH OF THOSE MECHANICAL (2026-08-21T23:30Z, overlay
 07ed486). A person confirmed ``[rule 811e5a68]``; the confirmation matcher
@@ -1255,8 +1256,8 @@ _CONFIRMED_NOTE = (
     f"Then call {TOOL_STATUS} on the run it returns. Reply with what is in "
     "effect, for whom, and from when — but only say it is IN EFFECT once the "
     "status says installed. If the status says it was accepted and is still "
-    "converging, say it is recorded and will be in effect within a minute and "
-    "that you will confirm; if it says the proposal expired, ask them to state "
+    "converging, say it is recorded and will be in effect within a minute, and "
+    "do not promise a further message; if it says the proposal expired, ask them to state "
     "the rule again. If the commit was REFUSED, say that it was confirmed and "
     "could not be committed, and quote what the seat said. Never claim effect "
     "you have not observed."

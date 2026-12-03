@@ -3708,6 +3708,30 @@
       "way_out": ["medchron_job_submit (update)"],
       "wiped": false
     },
+    "running/exit.run.list_matter.4": {
+      "code": "redo_unseeded",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["stage_refused"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "redo_unseeded",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "list_matter",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["medchron_job_resume", "redo_doc"],
+      "wiped": false
+    },
     "running/exit.run.manifest.1": {
       "code": "manifest",
       "ended_while_away": false,
@@ -3896,6 +3920,78 @@
       "state": "failed",
       "told_while_away": 0,
       "way_out": ["medchron_job_resume", "medchron_job_submit"],
+      "wiped": false
+    },
+    "running/exit.run.render.2": {
+      "code": "render_unmeasured",
+      "ended_while_away": false,
+      "ending": "failed",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["job_stopped"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "render_unmeasured",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "render",
+        "v": 1
+      },
+      "second": null,
+      "state": "failed",
+      "told_while_away": 0,
+      "way_out": ["medchron_job_resume", "medchron_job_submit"],
+      "wiped": false
+    },
+    "running/exit.run.render.3": {
+      "code": "redo_no_collapse",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["gate_held"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "redo_no_collapse",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "render",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["audit_decide", "coverage_decide"],
+      "wiped": false
+    },
+    "running/exit.run.render.4": {
+      "code": "redo_refused",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["gate_held"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "redo_refused",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "render",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["audit_decide", "coverage_decide"],
       "wiped": false
     },
     "running/exit.run.repair_truncated.1": {
@@ -4444,6 +4540,30 @@
       "way_out": ["deliver_by_smd"],
       "wiped": false
     },
+    "running/exit.run.upload.5": {
+      "code": "redo_refused",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["gate_held"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "redo_refused",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "upload",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["audit_decide", "coverage_decide"],
+      "wiped": false
+    },
     "running/exit.run.vision.1": {
       "code": "vision",
       "ended_while_away": false,
@@ -4466,6 +4586,78 @@
       "state": "failed",
       "told_while_away": 0,
       "way_out": ["medchron_job_resume", "medchron_job_submit"],
+      "wiped": false
+    },
+    "running/exit.run.visit_once.2": {
+      "code": "visit_once",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["gate_held"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "visit_once",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "visit_once",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["audit_decide", "coverage_decide"],
+      "wiped": false
+    },
+    "running/exit.run.visit_once.3": {
+      "code": "visit_once",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["stage_refused"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "visit_once",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "visit_once",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["medchron_job_resume", "redo_doc"],
+      "wiped": false
+    },
+    "running/exit.run.visit_once.4": {
+      "code": "redo_no_collapse",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["gate_held"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "redo_no_collapse",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "visit_once",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["audit_decide", "coverage_decide"],
       "wiped": false
     },
     "running/exit.update.assemble.1": {
@@ -4702,6 +4894,30 @@
       "state": "held",
       "told_while_away": 0,
       "way_out": ["medchron_job_submit (update)"],
+      "wiped": false
+    },
+    "running/exit.update.list_matter.4": {
+      "code": "redo_unseeded",
+      "ended_while_away": false,
+      "ending": "held",
+      "filed_sets": 0,
+      "firm_messages": 0,
+      "firm_owed": 0,
+      "owner": "smd",
+      "paged": ["stage_refused"],
+      "record_late": false,
+      "run": {
+        "by": "code",
+        "code": "redo_unseeded",
+        "event": "stop",
+        "kind": "plumbing",
+        "stage": "list_matter",
+        "v": 1
+      },
+      "second": null,
+      "state": "held",
+      "told_while_away": 0,
+      "way_out": ["medchron_job_resume", "redo_doc"],
       "wiped": false
     },
     "running/exit.update.map.1": {
@@ -6595,7 +6811,7 @@
       "wiped": false
     }
   },
-  "count": 288,
+  "count": 297,
   "not_applicable": {
     "delivered/cap_hold": "a delivered row never moves again: _ALLOWED_NEXT['delivered'] is empty (workspace_broker/medchron_ledger.py) and nothing re-queues it, so no child runs to stop or mismatch",
     "delivered/deploy_stop": "a delivered row never moves again: _ALLOWED_NEXT['delivered'] is empty (workspace_broker/medchron_ledger.py) and nothing re-queues it, so no child runs to stop or mismatch",

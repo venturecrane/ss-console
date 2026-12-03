@@ -56,6 +56,11 @@ KINDS = {
 _TITLE = re.compile(r"(?i)\bRESPONSES?\s+TO\b")
 _ITEM_HEAD = re.compile(r"(?i)^[\W_]*RESPONSES?\s+TO\b.*\bNO\.?\s*\d")
 _CASE_NO = re.compile(r"(?i)(?P<pre>\bCase\s+No\.?\s*:?\s*)(?P<v>[^|\n]*?)(?P<post>\s*\**\s*(?:\||$))")
+#: Where the case number's value ends inside its cell: a line break ("<br>") or
+#: a new bold run (" **"). What follows (a title the draft wrote below or beside
+#: the case number) is the cell's and is kept: 2026-12-02, 6 of 16 replayed
+#: renders lost that title when the whole rest of the cell was replaced.
+_CASE_END = re.compile(r"<br\s*/?>|\s+\*\*")
 _COURT_LINE = re.compile(r"(?i)\bcourt\b")
 _PARTIES = re.compile(
     r"^(?P<l>.+?),\s*(?P<lr>[A-Za-z()'’ ]{3,30}?),?\s+vs?\.\s+(?P<r>.+?),\s*(?P<rr>[A-Za-z()'’ ]{3,30}?)\s*\.?\s*$"
@@ -99,6 +104,77 @@ def role(party: str) -> str:
     return " ".join(m.group(1).upper().replace("-", " ").split()).replace("CROSS ", "CROSS-") if m else ""
 
 
+#: A caption side's role word in a court, and in an arbitration.
+_SIDE_ROLE = {"plaintiffs": ("Plaintiff", "Claimant"), "defendants": ("Defendant", "Respondent")}
+_OTHER_SIDE = {"plaintiffs": "defendants", "defendants": "plaintiffs"}
+
+
+def _caption_names(cap: dict[str, Any], side: str) -> list[str]:
+    fields = (cap or {}).get("fields") or {}
+    return [" ".join(str(v.get("value") or "").split()) for v in fields.get(side) or [] if isinstance(v, dict)]
+
+
+def _side_of(name: str, cap: dict[str, Any]) -> str:
+    """The one caption side ("plaintiffs" or "defendants") that prints
+    ``name``; "" when no side or both do."""
+    from . import parties
+
+    bare = firm_frame.name_of(name)
+    hit = [s for s in _SIDE_ROLE if bare and any(parties.same(bare, n) for n in _caption_names(cap, s))]
+    return hit[0] if len(hit) == 1 else ""
+
+
+def _forum(served: Any, cap: dict[str, Any]) -> int | None:
+    """1 for an arbitration, 0 for a court, None when neither the caption nor
+    the served set says: an arbitral forum in the court line, or Claimant or
+    Respondent named in the papers; a court in the court line, or Plaintiff or
+    Defendant named in the papers. Both said, or neither, is None."""
+    fields = cap.get("fields") or {}
+    court = _value(fields, "court_name")
+    said = "\n".join(
+        [str(served.request_text or ""), str(served.responding_party or ""), str(served.propounding_party or "")]
+        + [_value(fields, k) for k in fields if isinstance(fields.get(k), dict)]
+    )
+    named = firm_frame.named_roles(said)
+    arb = bool(re.search(r"(?i)arbitrat", court)) or bool(named & {"CLAIMANT", "RESPONDENT"})
+    law = bool(re.search(r"(?i)\bcourt\b", court)) or bool(named & {"PLAINTIFF", "DEFENDANT"})
+    return None if arb == law else int(arb)
+
+
+def with_parties(served: Any, cap: dict[str, Any] | None, facts: dict[str, Any] | None) -> Any:
+    """``served`` with each party line whole: a party the served set left empty
+    taken from its own identification block, else the caption's one party on
+    that side; a bare name given the role of the caption side that prints it,
+    in the forum's words (Plaintiff/Defendant, Claimant/Respondent). A line
+    that names a role anywhere ("JANE DOE, Plaintiff") is kept; a name the
+    caption does not place, or a forum nothing names, stays bare: a role is
+    never guessed.
+
+    WHY (2026-12-02): a served read that gave a bare name ("JANE DOE") left
+    ``title`` no role to fill (2 of 2 form jobs), and a set with no party wrote
+    no identification row, title or caption by code, so the model's text stood.
+    A side still empty after this stops the unit (``response_owned.for_unit``)."""
+    import dataclasses
+
+    from . import parties
+
+    cap, facts = cap or {}, facts or {}
+    own, _end = firm_frame.identification(str(served.request_text or "").splitlines())
+    forum = _forum(served, cap)
+    ours = parties.named_client_side(cap, facts)
+    out: dict[str, str] = {}
+    for key, is_ours in (("responding_party", True), ("propounding_party", False)):
+        value = " ".join(str(getattr(served, key) or "").split()) or own.get(key, "")
+        side = ours if is_ours else _OTHER_SIDE.get(ours, "")
+        if not value and side and len(_caption_names(cap, side)) == 1:
+            value = _caption_names(cap, side)[0]
+        at = _side_of(value, cap) if value and forum is not None and not firm_frame.named_roles(value) else ""
+        out[key] = f"{_SIDE_ROLE[at][forum]} {value}" if at and forum is not None else value
+    if all(out[k] == getattr(served, k) for k in out):
+        return served
+    return dataclasses.replace(served, **out)
+
+
 def _possessive(word: str) -> str:
     return word + ("'" if word.endswith("S") else "'S")
 
@@ -124,6 +200,20 @@ def title(form: str, served: Any) -> str | None:
             out = re.sub(rf"<{re.escape(p)}>['’]S\b", _possessive(v), out)
         out = out.replace(f"<{p}>", v)
     return " ".join(out.split())
+
+
+def missing(form: str, served: Any) -> list[str]:
+    """What ``served`` lacks for the title ``form`` words: [] when ``title`` fills it."""
+    want = {_place(p) for p in _PLACE.findall(form)}
+    n = int(served.set_number or 0)
+    out = [
+        ("ours", not role(served.responding_party), "the responding party's role"),
+        ("theirs", not role(served.propounding_party), "the propounding party's role"),
+        ("ordinal", not 0 < n <= len(ORDINALS), "the set number"),
+        ("number", not 0 < n <= len(WORDS), "the set number"),
+        ("kind", served.set_type not in KINDS, "the kind of set"),
+    ]
+    return list(dict.fromkeys(words for place, bad, words in out if place in want and bad))
 
 
 def set_words(n: int) -> str:
@@ -153,31 +243,56 @@ def put_title(lines: list[str], cut: int, new: str) -> bool:
 
 
 def put_identification(lines: list[str], served: Any) -> list[str]:
-    """The identification block's values as ``served.json`` states them; the keys set."""
+    """The identification block's values as ``served.json`` states them, one
+    row per key (a draft that repeats a row keeps the first); the keys set."""
     want = {
         "propounding_party": served.propounding_party,
         "responding_party": served.responding_party,
         "set_number": set_words(int(served.set_number)) if served.set_number else "",
     }
     done: list[str] = []
+    repeats: list[int] = []
     for i, ln in enumerate(lines):
         m = firm_frame.ID_LINE.search(ln)
         if not m:
             continue
         key = f"{m.group(1).lower()}_party" if m.group(1) else "set_number"
         value = " ".join(str(want.get(key) or "").split())
-        if not value or key in done:
+        if not value:
+            continue
+        if key in done:  # one row per key: the served set names one party a side
+            repeats.append(i)
             continue
         a, _w, b = _core(m.group(2))
         tail = ln[m.end(2) :]
         lines[i] = ln[: m.start(2)] + f"{a}{value}{b}" + (" " if tail.startswith("|") and not b else "") + tail
         done.append(key)
+    for i in reversed(repeats):
+        del lines[i]
     return done
 
 
 def _value(fields: dict[str, Any], key: str) -> str:
     v = (fields or {}).get(key)
     return " ".join(str(v.get("value") or "").split()) if isinstance(v, dict) else ""
+
+
+def _case_number_set(line: str, m: re.Match[str], case: str) -> list[str]:
+    """``line`` with its case number set; what the draft wrote after it in the
+    same cell (a title) kept, on a row of its own below, in the same column."""
+    cut = _CASE_END.search(m.group("v"))
+    if cut is None:
+        return [line[: m.start("v")] + case + line[m.end("v") :]]
+    after = m.start("v") + (cut.end() if cut.group(0).startswith("<") else cut.start())
+    bar = m.group("post").endswith("|")
+    rest = (line[after : m.end("v")] + m.group("post").rstrip("|")).strip()
+    if not bar:
+        return [line[: m.start("v")] + case, rest]
+    cells = (line[: m.start("v")] + case + " " + line[m.end("post") - 1 :]).split("|")
+    k = line[: m.start("v")].count("|")
+    below = ["" if j in (0, len(cells) - 1) else " " for j in range(len(cells))]
+    below[k] = f" {rest} "
+    return ["|".join(cells), "|".join(below)]
 
 
 def put_caption(lines: list[str], cut: int, fields: dict[str, Any]) -> list[str]:
@@ -199,7 +314,7 @@ def put_caption(lines: list[str], cut: int, fields: dict[str, Any]) -> list[str]
         if case and "case_number" not in done:
             m = _CASE_NO.search(lines[i])
             if m:
-                lines[i] = lines[i][: m.start("v")] + case + lines[i][m.end("v") :]
+                lines[i : i + 1] = _case_number_set(lines[i], m, case)
                 done.append("case_number")
         if all(len(s) == 1 and s[0] for s in sides) and "parties" not in done and re.search(r"\svs?\.\s", lines[i]):
             cells = lines[i].split("|")
@@ -214,4 +329,14 @@ def put_caption(lines: list[str], cut: int, fields: dict[str, Any]) -> list[str]
     return done
 
 
-__all__ = ["NO_FORM_NOTE", "put_caption", "put_identification", "put_title", "role", "set_words", "title", "title_form"]
+__all__ = [
+    "NO_FORM_NOTE",
+    "missing",
+    "put_caption",
+    "put_identification",
+    "put_title",
+    "role",
+    "set_words",
+    "title",
+    "title_form",
+]

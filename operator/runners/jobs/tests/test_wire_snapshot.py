@@ -44,6 +44,7 @@ DIRECT = (
     "medchron_covered_recompute",
     "medchron_job_list",
     "medchron_job_resume",
+    "medchron_job_submit",
     "medchron_units_backfill",
     "note_preview",
     "note_record",
