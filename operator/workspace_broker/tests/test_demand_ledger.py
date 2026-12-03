@@ -205,3 +205,14 @@ def test_the_completion_reply_is_claimed_exactly_once(ledger) -> None:
     assert ledger.mark_replied(job) is True
     assert ledger.mark_replied(job) is False
     assert ledger.mark_replied("no-such-job") is False
+
+
+def test_the_agent_view_drops_the_reason_code_and_root_keeps_it(ledger) -> None:
+    """r38 P3. FALSIFIER: project the reason as written and "wall_held" reaches the
+    agent that writes the firm's held reply."""
+    job = ledger.submit(_env())
+    ledger.record(job, "running", {})
+    ledger.record(job, "held", {"reason": "wall_held: the drafting gate refused the draft"})
+    seen = DemandLedger.project(ledger.read(job))["reason"]
+    assert seen == "the drafting gate refused the draft" and "wall_held" not in seen
+    assert ledger.read(job)["reason"].startswith("wall_held: ")  # the full row, root's view

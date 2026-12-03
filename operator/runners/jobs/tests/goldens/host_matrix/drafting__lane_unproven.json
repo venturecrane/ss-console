@@ -49,6 +49,18 @@
   {
     "audit": [
       {
+        "action_type": "DRAFTING_JOB_LANE_HELD",
+        "actor": "workspace-broker",
+        "matter_ref": "0f0f0f0f-0000-4000-8000-000000000001",
+        "metadata": {
+          "document_class": "mediation_brief",
+          "job_id": "<ULID1>",
+          "reason": "lane_unproven: document-drafter.mediation_brief",
+          "state": "submitted"
+        },
+        "skill": "document-drafter"
+      },
+      {
         "action_type": "DELIVERY_PROOF_FAILED",
         "actor": "workspace-broker",
         "matter_ref": null,

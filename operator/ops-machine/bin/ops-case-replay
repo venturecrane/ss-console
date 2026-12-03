@@ -1,0 +1,58 @@
+#!/bin/bash
+# ops-case-replay: replay a saved miss case at $0, in the client's ops workspace
+# (learning from misses, operator/bin/miss-collect.py).
+#
+#   ops-case-replay <lane> <job>
+#
+# smd-ops asks for a replay only of a case whose signature's fix has entered
+# the seat's release (operator/bin/lib/miss_channel.py), once per fix.
+#
+# The replay command comes from ONE registry, the `replays` section of
+# operator/contracts/miss-signatures.yaml (`miss-collect.py --replay-argv`): the
+# response replay for discovery responses, the chronology's own rehearsal. It
+# runs against this workspace's checkout, and the line names that commit as the
+# release replayed. No model is called (the replays answer a model call from a
+# recording, or exit 2).
+#
+# Prints one line per case, codes only:
+#   REPLAY <lane> <case> exit=<n> release=img:<commit> [why=<code>]
+# exit 0 clean; 1 a mismatch; 2 could not run (no job copy, a needed model
+# call, a missing input): NEVER clean; 4 no replay covers the stage. The line
+# is also kept in the case's replays.jsonl. Exit: the case's exit.
+# Test seams: OPS_CASES, OPS_REPO, OPS_JOBS_PY, OPS_REPLAY_TIMEOUT (seconds).
+set -uo pipefail
+CASES="${OPS_CASES:-$HOME/cases}"
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+PY="${OPS_JOBS_PY:-}"
+[ -n "$PY" ] || { [ -x "$REPO/operator/runners/jobs/.venv/bin/python" ] && PY="$REPO/operator/runners/jobs/.venv/bin/python" || PY=python3; }
+TOKEN='^[a-z][a-z0-9_.-]{0,63}$'
+CASE='^[0-9A-Za-z][0-9A-Za-z_-]{0,79}$'
+rel="img:$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)"
+[ "$rel" = img:unknown ] && rel=unknown
+
+line() {  # line <lane> <case> <exit> [why]
+  local out="REPLAY $1 $2 exit=$3 release=$rel${4:+ why=$4}"
+  echo "$out"
+  [ -d "$CASES/$1/$2" ] && jq -cn --arg l "$out" --arg at "$(date -u +%FT%TZ)" '{at: $at, line: $l}' >> "$CASES/$1/$2/replays.jsonl"
+  return 0
+}
+
+one() {
+  local lane="$1" case_id="$2" dir argv rc
+  [[ "$lane" =~ $TOKEN && "$case_id" =~ $CASE ]] || { echo "ops-case-replay: lane and case must be plain tokens" >&2; return 2; }
+  dir="$CASES/$lane/$case_id"
+  [ -f "$dir/miss.json" ] || { line "$lane" "$case_id" 2 no_case; return 2; }
+  [ -d "$dir/job" ] || { line "$lane" "$case_id" 2 no_job_copy; return 2; }
+  argv=$(cd "$REPO/operator" && "$PY" bin/miss-collect.py --replay-argv "$dir" 2>/dev/null); rc=$?
+  if [ "$rc" -eq 4 ]; then line "$lane" "$case_id" 4 replay_gap; return 4; fi
+  [ "$rc" -eq 0 ] || { line "$lane" "$case_id" 2 no_replay_argv; return 2; }
+  mapfile -t args < <(jq -r '.[]' <<<"$argv")
+  (cd "$REPO/operator/runners/jobs" && timeout "${OPS_REPLAY_TIMEOUT:-3600}" "$PY" "${args[@]}") >"$dir/replay.log" 2>&1
+  rc=$?
+  case "$rc" in 0|1|2) ;; *) line "$lane" "$case_id" 2 "crashed_$rc"; return 2 ;; esac
+  line "$lane" "$case_id" "$rc"
+  return "$rc"
+}
+
+[ -n "${1:-}" ] || { echo "usage: ops-case-replay <lane> <job>" >&2; exit 2; }
+one "$1" "${2:-}"
