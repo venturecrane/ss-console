@@ -127,9 +127,6 @@ class Sent:
     leads: bool = True
     extra: list[str] = field(default_factory=list)
     to: "Sent | None" = None
-    #: a list split (`merge_items`): the text that replaces this sentence,
-    #: its citations included ("" removes it)
-    rewrite: str | None = None
 
 
 @dataclass(eq=False)
@@ -155,8 +152,6 @@ class Drop:
     equiv: bool = False
     #: the matched block it relied on (`merge_block`), else None
     block: MB.Hit | None = None
-    #: the block lifted the clinical-values rule for it
-    lifted: bool = False
 
 
 @dataclass
@@ -243,11 +238,12 @@ def _restates(b: Sent, a: Sent, sigs: Sigs) -> Why:
 
 
 def _list_safe(b: Sent, a: Sent) -> bool:
-    """A list (`merge_items.parse`) drops whole only onto the same list: a
-    survivor naming more items would cite b's source for items b never read
-    (the falsifier's per-citation list check), and a sentence never drops
-    onto a list ("Lumbar strain." onto "Lumbar strain, cervical strain,
-    concussion." would cite its page for the other two)."""
+    """A list (`merge_items.parse`) drops only onto an identical list (same
+    label, same items in the same order, after normalisation), and a sentence
+    never drops onto a list ("Lumbar strain." onto "Lumbar strain, cervical
+    strain, concussion." would cite its page for the other two). Lists are
+    never split: a split detached a dose from its drug and a side from its
+    finding (2026-12-02, second review; removed, not guarded)."""
     pb, pa = MI.parse(b.prose), MI.parse(a.prose)
     if pb is None or pa is None:
         return pb is None and pa is None
@@ -283,41 +279,7 @@ def _decide(b: Sent, sents: list[Sent], sigs: Sigs) -> tuple[Sent | None, Why, S
 def _drop(b: Sent, final: Sent, tier: str, h: str, w: Why) -> Drop:
     to = b.to or final
     eq = mf.relies_on_table(b.prose, to.prose, w.same_source, across=True, block=w.hit is not None)
-    lifted = w.hit is not None and bool(mf.V.clinical_values(b.prose))
-    return Drop(tier, h, b.prose, tuple(b.cites), final.prose, tuple(final.cites), eq, w.hit, lifted)
-
-
-def _free(s: Sent, sents: list[Sent]) -> bool:
-    """A sentence the list split may rewrite: its own citation group, its own
-    citations, untouched by the sentence tiers."""
-    if s.to is not None or s.extra or s.rewrite is not None or not (s.droppable and s.leads and s.span.own):
-        return False
-    return tuple(s.span.own) == tuple(s.cites) and not any(o.to is s for o in sents)
-
-
-def _split_lists(sents: list[Sent], sigs: Sigs, h: str) -> list[Drop]:
-    """S2 (`merge_items`): two lists of one heading share their leading
-    items, under a matched block or overlapping cited pages; lists from
-    different pages only when equal item for item."""
-    out: list[Drop] = []
-    free = [s for s in sents if _free(s, sents)]
-    parsed = {id(s): MI.parse(s.prose) for s in free}
-    for a in free:
-        for b in free:
-            pa, pb = parsed[id(a)], parsed[id(b)]
-            if a is b or pa is None or pb is None or a.rewrite is not None or b.rewrite is not None:
-                continue
-            if set(a.cites) == set(b.cites) or (len(pb.items), -b.pos) >= (len(pa.items), -a.pos):
-                continue  # a is the longer list (then the earlier)
-            ss = not (a.frags & b.frags) and same_source(b.pages, a.pages, sigs)
-            hit = None if ss else MB.same_block(b.prose, a.prose, b.pages, a.pages, _texts(sigs))
-            overlap = bool(b.pages and a.pages and b.pages & a.pages)
-            n = MI.shares(pb, pa, ss, hit is not None)
-            if not n or not (n == len(pb.items) == len(pa.items) or hit is not None or overlap):
-                continue
-            a.rewrite, b.rewrite = MI.split(pb, pa, n, list(b.cites), list(a.cites))
-            out.append(Drop("items", h, b.prose, tuple(b.cites), a.prose, tuple(a.cites), block=hit))
-    return out
+    return Drop(tier, h, b.prose, tuple(b.cites), final.prose, tuple(final.cites), eq, w.hit)
 
 
 def _final(s: Sent) -> Sent:
@@ -378,7 +340,6 @@ def collapse(by_heading: Mapping[str, list[Para]], sigs: Sigs) -> Collapse:
         for b in sents:
             if b.to is not None:
                 res.drops.append(_drop(b, _final(b), tiers[id(b)], h, whys[id(b)]))
-        res.drops += _split_lists(sents, sigs, h)
         res.refused += [(b.prose, a.prose) for b, a in refused if b.to is None]
     return res
 
@@ -392,9 +353,7 @@ def _edited(p: Para) -> str | None:
     for s in p.sents:
         group.append(s)
         u = s.span
-        if s.rewrite is not None:
-            ops.append((u.start, u.end, s.rewrite))
-        elif s.to is not None:
+        if s.to is not None:
             keep_cites = bool(u.own) and any(g.to is None for g in group[:-1])
             ops.append((u.start, u.end, " ".join(u.own) if keep_cites else ""))
         elif s.extra:
@@ -411,7 +370,7 @@ def _edited(p: Para) -> str | None:
 
 
 def _touched(p: Para) -> bool:
-    return any(s.to is not None or s.extra or s.rewrite is not None for s in p.sents)
+    return any(s.to is not None or s.extra for s in p.sents)
 
 
 def render(p: Para) -> str | None:

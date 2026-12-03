@@ -436,11 +436,14 @@ def _guards(nb: str, na: str, tb: list[str], ta: list[str]) -> bool:
 
 
 def _tier(nb: str, na: str, raw_b: str, same_source: bool, across: bool, block: bool) -> str | None:
-    tb, ta = WORD.findall(nb), WORD.findall(na)
+    tb, ta = W.WORD.findall(nb), W.WORD.findall(na)
     cb = set(tb) - FUNCTION_WORDS
     if not cb or not _guards(nb, na, tb, ta):
         return None
-    lifted = same_source or block
+    # A dose, vital or lab, and an action, drop across pages only between
+    # whole-page copies: a matched block never stands in for them (2026-12-02,
+    # second review: one flowsheet block at 08:00 and at 14:00 is two readings).
+    lifted = same_source
     clinical = bool(V.clinical_values(raw_b))
     if W.negation_counts(nb):
         # a negated sentence drops only onto the same words and punctuation:
@@ -469,7 +472,7 @@ def _tier(nb: str, na: str, raw_b: str, same_source: bool, across: bool, block: 
         return CLINICAL_REFUSED if shape else None
     if shape and not clinical:
         return shape
-    if lifted and cb <= set(ta) and (not across or in_order(tb, ta)) and (same_source or extras_bare):
+    if (same_source or block) and cb <= set(ta) and (not across or in_order(tb, ta)) and (same_source or extras_bare):
         return TIER_TWO
     return None
 
@@ -487,10 +490,11 @@ def restates_tier(b: str, a: str, same_source: bool, *, across: bool = False, bl
     `same_fact`, or b a run of a's WHOLE tokens. Tier 2 (same_source or
     block): every content word of b is in a; under `block` alone only onto a
     survivor whose extra words are function words (no citation over-claim). A
-    dose, vital or lab drops only under tier 2: "Morphine 4 mg IV given" on
-    two pages that differ is two administrations; so does a sentence stating
-    an action (`merge_words.EVENTS`) across pages. A negated sentence drops
-    only onto its equal.
+    dose, vital or lab drops only between whole-page copies (`same_source`),
+    never under `block`: "Morphine 4 mg IV given" on two pages that differ is
+    two administrations; so does a sentence stating an action
+    (`merge_words.EVENTS`) across pages. A negated sentence drops only onto
+    its equal.
 
     `across` (the collapse's call for two sentences citing different pages):
     no `same_fact` (a bag of words: "denies neck pain, reports headache" is

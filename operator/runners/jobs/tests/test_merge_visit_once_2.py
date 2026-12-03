@@ -70,26 +70,131 @@ def test_denies_and_denied_state_one_fact_once(hd: mf.Headings) -> None:
     _assert_falsifier_passes(src, entry, hd)
 
 
-def test_an_ed_vitals_block_reprinted_in_two_exhibits_is_stated_once_with_both_citations(hd: mf.Headings) -> None:
-    """The pages differ as wholes; the block reads the same on both, every
-    number identical: the vitals are stated once, citing both."""
+def test_a_matched_block_states_a_plain_sentence_once(hd: mf.Headings) -> None:
+    """The pages differ as wholes; one block reads the same on both. A
+    sentence with no dose, vital, lab or action, differing from the other
+    only by function words, is stated once, citing both."""
+    a, b = "Patient seen in the ED for the neck pain.", "Patient seen in ED for neck pain."
+    src = _two(a, P5, b, P30)
+    entry = _merge(src, hd, _block_pages(a, b))
+    assert _count(entry, hd, b) == 0 and _count(entry, hd, a) == 1, entry
+    assert _cites_of(entry, hd, a) >= {P5, P30}
+    _assert_falsifier_passes(src, entry, hd)
+
+
+def test_a_vitals_block_reprinted_in_two_exhibits_is_kept_twice(hd: mf.Headings) -> None:
+    """Second review, item 1: a matched block never lifts the clinical-values
+    rule. A vital drops only between whole-page copies."""
     src = _two(VITALS, P5, VITALS, P30)
     entry = _merge(src, hd, _block_pages(VITALS, VITALS))
-    assert _count(entry, hd, VITALS) == 1, entry
-    assert _cites_of(entry, hd, VITALS) >= {P5, P30}
+    assert _count(entry, hd, VITALS) == 2, entry
     _assert_falsifier_passes(src, entry, hd)
 
 
-def test_a_med_list_one_exhibit_extends_is_split_under_a_matched_block(hd: mf.Headings) -> None:
-    """The shared items once, citing both; the added item alone, citing only
-    the exhibit that lists it."""
+def test_a_med_list_one_exhibit_extends_stays_whole_twice(hd: mf.Headings) -> None:
+    """Second review, item 2: no list is split; a list drops only onto an
+    identical list."""
     src = _two(MEDS1, P5, MEDS2, P30)
     entry = _merge(src, hd, _block_pages(MEDS1, MEDS2))
-    sents = _sentences(entry, hd)
-    assert (mf.norm_text(MEDS1), {P5, P30}) in sents, entry
-    assert (mf.norm_text("Medications: lidocaine patch."), {P30}) in sents, entry
-    assert len(sents) == 2, entry
+    assert _sentences(entry, hd) == [(mf.norm_text(MEDS1), {P5}), (mf.norm_text(MEDS2), {P30})], entry
     _assert_falsifier_passes(src, entry, hd)
+
+
+def test_an_identical_list_in_two_copies_is_stated_once(hd: mf.Headings) -> None:
+    src, pages = _pair(MEDS2, MEDS2, identical=True)
+    entry = _merge(src, hd, pages)
+    assert _count(entry, hd, MEDS2) == 1 and _cites_of(entry, hd, MEDS2) >= {E1, E2}, entry
+    _assert_falsifier_passes(src, entry, hd)
+
+
+# ---- second review (34ef6e84b): removed, not guarded ------------------------------------
+def _flow(time: str) -> str:
+    return (
+        f"Vital signs flowsheet. Time {time} recorded by nursing staff on the surgical unit per protocol for "
+        "routine monitoring every four hours as ordered. BP 130/85 HR 88 RR 16 Temp 98.4 SpO2 97% room air. "
+        "Patient resting in bed, call light within reach, family at bedside, no acute distress at this time."
+    )
+
+
+def _mar(time: str) -> str:
+    return (
+        f"Medication administration record. Scheduled time {time} entered by the charge nurse for the patient "
+        "per the order set for acute pain control after trauma. Morphine 4 mg IV push administered slowly over "
+        "two minutes, patient tolerated well, reassessed for pain relief and sedation level per unit policy."
+    )
+
+
+def test_r2_1_one_flowsheet_block_at_two_times_is_two_readings(hd: mf.Headings) -> None:
+    v = "Vitals: BP 130/85, HR 88, RR 16, Temp 98.4, SpO2 97%."
+    pages = _pages({1: 10, 2: 40}, {(1, 5): _flow("08:00"), (2, 30): _flow("14:00")})
+    src = _two(v, P5, v, P30, OTHER)
+    entry = _merge(src, hd, pages)
+    assert _count(entry, hd, v) == 2, entry
+    _assert_falsifier_passes(src, entry, hd)
+
+
+@pytest.mark.parametrize("dose", ["Patient received morphine 4 mg IV.", "Morphine 4 mg IV given.", "Morphine 4 mg IV."])
+def test_r2_1_one_mar_block_at_two_times_is_two_doses(dose: str, hd: mf.Headings) -> None:
+    pages = _pages({1: 10, 2: 40}, {(1, 5): _mar("0800"), (2, 30): _mar("1400")})
+    src = _two(dose, P5, dose, P30, OTHER)
+    entry = _merge(src, hd, pages)
+    assert _count(entry, hd, dose) == 2, entry
+    _assert_falsifier_passes(src, entry, hd)
+
+
+@pytest.mark.parametrize(
+    "a,b,h",
+    [
+        (
+            "Discharge medications: lisinopril 10 mg, Norco 5/325, one tab q6h.",
+            "Discharge medications: lisinopril 10 mg, Norco 5/325.",
+            OTHER,
+        ),
+        ("Diagnoses: cervical strain, fracture, left distal radius.", "Diagnoses: cervical strain, fracture.", DX),
+    ],
+)
+def test_r2_2_a_list_never_loses_a_dose_or_a_side_to_a_split(a: str, b: str, h: str, hd: mf.Headings) -> None:
+    """Overlapping pages of one exhibit: the longer list stays whole, so no
+    dose ("one tab q6h") or side ("left distal radius") stands alone."""
+    src = _two(a, "(Exhibit 1 - p. 5-6)", b, "(Exhibit 1 - p. 5)", h)
+    entry = _merge(src, hd, _pages({1: 10}))
+    assert _count(entry, hd, a) == 1, entry
+    assert "one tab q6h." not in entry.replace(a, "") and "left distal radius." not in entry.replace(a, ""), entry
+    _assert_falsifier_passes(src, entry, hd)
+
+
+@pytest.mark.parametrize("identical", [False, True])
+def test_r2_3_with_never_drops_onto_without(identical: bool, hd: mf.Headings) -> None:
+    a, b = "Neck pain w/ radiation to left arm.", "Neck pain w/o radiation to left arm."
+    src, pages = _pair(a, b, identical=identical)
+    entry = _merge(src, hd, pages)
+    assert _count(entry, hd, a) == 1 and _count(entry, hd, b) == 1, entry
+    _assert_falsifier_passes(src, entry, hd)
+
+
+@pytest.mark.parametrize(
+    "a,b",
+    [
+        ("R/o fracture of the left wrist.", "Fracture of the left wrist."),
+        ("S/p fracture of the left wrist.", "Fracture of the left wrist."),
+        ("H/o fracture of the left wrist.", "Fracture of the left wrist."),
+        ("Neck pain w/out radiation.", "Neck pain radiation."),
+    ],
+)
+def test_r2_3_slash_abbreviations_are_one_word_each(a: str, b: str, hd: mf.Headings) -> None:
+    from jobs.stages import merge_lost as ML, merge_words as W
+
+    assert "w" not in W.WORD.findall("w/o w/ w/out") and "o" not in ML._W.findall("w/o r/o")
+    src, pages = _pair(a, b, identical=True)
+    entry = _merge(src, hd, pages)
+    assert _count(entry, hd, a) == 1 and _count(entry, hd, b) == 1, entry
+    _assert_falsifier_passes(src, entry, hd)
+
+
+def test_r2_3_seconds_are_read() -> None:
+    assert V.fact_numbers("08:00:15") != V.fact_numbers("08:00:45")
+    assert V.fact_numbers("08:00:15") != V.fact_numbers("08:00")
+    assert V.fact_numbers("08:00:15") == {"t24 08:00:15"}
 
 
 # ---- critic inputs: every one KEPT -------------------------------------------------------

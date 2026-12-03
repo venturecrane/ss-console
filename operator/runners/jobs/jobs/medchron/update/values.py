@@ -45,15 +45,17 @@ def numbers(text: str | None) -> set[str]:
 #: time ("08:00", "20:15", "at 0800"), a 12-hour time with am/pm, and an hour
 #: 1 to 12 with neither ("8:00": morning or evening). n/n is never read as a
 #: date: "pain 3/10" and "strength 4/5" stay fractions. Unequal spellings stay
-#: unequal (2026-12-02, chron-visit-once-2: fail toward keeping).
+#: unequal (2026-12-02, chron-visit-once-2: fail toward keeping). Seconds are
+#: read and kept ("08:00:15" is not "08:00:45", nor "08:00").
 _CUED = re.compile(r"(?:(?<![a-z])at\s+|@\s*)(\d{4})(?!\d)|(?<![\d:./])(\d{4})\s*(?:hrs?\b|h\b)", re.I)
-_HMM = re.compile(r"(?<![\d:./])(\d{1,2}):(\d{2})(?::\d{2})?(?![\d:])(?:\s*([ap])\.?\s?m\b\.?)?", re.I)
+_HMM = re.compile(r"(?<![\d:./])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\d:])(?:\s*([ap])\.?\s?m\b\.?)?", re.I)
 
 
-def _clock(hh: str, mm: str, ampm: str | None, military: bool) -> str | None:
+def _clock(hh: str, mm: str, ampm: str | None, military: bool, ss: str | None = None) -> str | None:
     h, m = int(hh), int(mm)
-    if h > 23 or m > 59:
+    if h > 23 or m > 59 or (ss is not None and int(ss) > 59):
         return None
+    mm = mm + (f":{ss}" if ss is not None else "")
     if ampm:
         return f"t12 {h}:{mm}{ampm.lower()}m" if 1 <= h <= 12 else None
     if military or hh.startswith("0") or h == 0 or h >= 13:
@@ -73,7 +75,7 @@ def fact_numbers(text: str | None) -> set[str]:
         return " "
 
     def hmm(m: re.Match[str]) -> str:
-        c = _clock(m.group(1), m.group(2), m.group(3), False)
+        c = _clock(m.group(1), m.group(2), m.group(4), False, m.group(3))
         if c is None:
             return m.group(0)
         out.add(c)
@@ -81,11 +83,6 @@ def fact_numbers(text: str | None) -> set[str]:
 
     t = _HMM.sub(hmm, _CUED.sub(cued, t))
     return out | {norm_number(x) for x in NUM.findall(t)}
-
-
-def clock_times(text: str | None) -> set[str]:
-    """The clock times `text` states, as `fact_numbers` spells them."""
-    return {n for n in fact_numbers(text) if n.startswith("t")}
 
 
 _CLOCK = re.compile(r"\d{1,2}:\d{2}(?::\d{2})?")

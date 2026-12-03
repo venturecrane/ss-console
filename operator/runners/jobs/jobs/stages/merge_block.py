@@ -4,8 +4,7 @@ one block of text, printed once in each exhibit (`same_block`).
 WHY (2026-12-02, chron-visit-once-2). On a real 287-entry job 70 to 76% of
 the repeats crossed pages whose text differs: the same ED vitals block or
 medication list reprinted under another fax header, in another exhibit. The
-whole-page copy test (`merge_collapse.same_source`) never matched them, and a
-dose, vital or lab may drop only between copies, so every one was kept twice.
+whole-page copy test (`merge_collapse.same_source`) never matched them.
 
 The test, for sentence `b` (the one that would drop) and `a`:
 
@@ -16,14 +15,14 @@ The test, for sentence `b` (the one that would drop) and `a`:
 * the two spans match when every digit-bearing token of one equals the other's
   in order, and their letter tokens differ by at most 10%;
 * each span occurs exactly once in its own exhibit, counted with the same
-  matcher (a block a file prints twice is two events as often as one);
-* a sentence stating an action (`merge_words.EVENTS`) matches only when both
-  sentences state the same clock time ("Morphine 4 mg IV given." at 0800 and
-  at 1200 is two doses).
+  matcher (a block a file prints twice is two events as often as one).
 
-A match says the two sentences were read off one block; it lifts the
-clinical-values rule and opens the copy tier (`merge_falsify.restates_tier`,
-`block=True`), never onto a survivor with extra content words.
+A match says the two sentences were read off one block; it opens the copy
+tier (`merge_falsify.restates_tier`, `block=True`) for a sentence with no
+dose, vital, lab or action, never onto a survivor with extra content words.
+It never lifts the clinical-values rule: a flowsheet block at 08:00 and at
+14:00 reads the same and is two readings (2026-12-02, second review; the lift
+and its time comparison were removed, not guarded).
 """
 
 from __future__ import annotations
@@ -34,28 +33,23 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
-from ..medchron.update import values as V
-from . import merge_falsify as mf, merge_words as W
+from . import merge_falsify as mf
 
 TOK = re.compile(r"\d+(?:[./:]\d+)*|[a-z]+")
 WIN = 12
 #: how far (tokens) from the first anchor another anchor may sit in one block
 REACH = 60
 LETTERS = 0.9
-TIME_TOK = re.compile(r"^\d{1,2}:\d{2}$|^\d{4}$")
 
 Page = tuple[int, int]
 
 
 @dataclass(frozen=True)
 class Hit:
-    """A matched block: where it sits on each side, and the clock time
-    nearest it on each page ("" when the page states none)."""
+    """A matched block: the page it sits on, each side."""
 
     b_page: Page
     a_page: Page
-    b_time: str
-    a_time: str
 
 
 def _digit(t: str) -> bool:
@@ -125,29 +119,14 @@ def _anchors(b: str, pages: list[list[str]]) -> list[str]:
     return sorted(words, key=lambda w: (freq[w], w))[:3] if len(words) >= 3 else []
 
 
-def _nearest_time(toks: list[str], lo: int, hi: int) -> str:
-    best, dist = "", None
-    for j, t in enumerate(toks):
-        cued = ":" in t or (j and toks[j - 1] == "at") or (j + 1 < len(toks) and toks[j + 1] in ("h", "hr", "hrs"))
-        if TIME_TOK.match(t) and cued:
-            d = 0 if lo <= j < hi else min(abs(j - lo), abs(j - hi))
-            if dist is None or d < dist:
-                best, dist = t, d
-    return best
-
-
 def same_block(
     b: str, a: str, b_pages: frozenset[Page] | None, a_pages: frozenset[Page] | None, tx: Texts | None
 ) -> Hit | None:
     """The matched block `b` and `a` were read off, or None (see the module
     docstring). Fails toward None: no page text, no anchor, no match, a block
-    printed twice in its exhibit, an action with no equal stated time."""
+    printed twice in its exhibit."""
     if tx is None or not b_pages or not a_pages:
         return None
-    if W.events(mf.WORD.findall(mf.norm_text(b))) or W.events(mf.WORD.findall(mf.norm_text(a))):
-        tb = V.clock_times(b)
-        if not tb or tb != V.clock_times(a):
-            return None
     sides_b = sorted(b_pages)
     sides_a = sorted(a_pages)
     anchors = _anchors(b, [tx.tokens(q) for q in sides_b + sides_a])
@@ -164,5 +143,5 @@ def same_block(
                     if not match(sb, sa):
                         continue
                     if _once(tx, qb[0], sb, anchors) and _once(tx, qa[0], sa, anchors):
-                        return Hit(qb, qa, _nearest_time(tb_, lo, hi), _nearest_time(ta_, lo2, hi2))
+                        return Hit(qb, qa)
     return None

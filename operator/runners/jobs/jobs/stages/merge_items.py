@@ -1,16 +1,12 @@
-"""Lists stated once item by item: the collapse's third tier (S2).
+"""Lists, read as lists: the collapse drops a list only onto an identical
+list, and never a sentence onto a list (`merge_collapse._list_safe`).
 
-WHY (2026-12-02, chron-visit-once-2). A medication list or vitals row read
-in two windows differs by one item as often as not (one window wrote the
-whole list, the other stopped early), so the two sentences differ in numbers
-and the sentence tiers keep both whole. Here a list is parsed into items, and
-two lists of one block share their common leading items:
-
-    Home medications: metoprolol 25 mg, lisinopril 10 mg, atorvastatin 40 mg. (Ex 1)
-    Home medications: metoprolol 25 mg, lisinopril 10 mg. (Ex 2)
-  becomes
-    Home medications: metoprolol 25 mg, lisinopril 10 mg. (Ex 1) (Ex 2)
-    Home medications: atorvastatin 40 mg. (Ex 1)
+WHY (2026-12-02, chron-visit-once-2). A list differs from a longer one by an
+item, and a sentence contained in a list ("Lumbar strain." in "Lumbar strain,
+cervical strain, concussion.") would cite its page for the other items. A
+split of two lists into shared and remaining items was built and REMOVED the
+same day (second review): it detached a dose from its drug ("Norco 5/325,
+one tab q6h") and a side from its finding ("fracture, left distal radius").
 
 The parse (`parse`) reads `label: value` rows and comma or semicolon lists
 with no head word. It is UNSURE (the sentence stays whole) when the sentence
@@ -19,13 +15,8 @@ negation (a second head: "Denies fever, reports cough"); when an item is over
 three content words or holds a verb or a preposition ("cough productive of
 yellow sputum"); when an item has no word of its own (it starts with a digit,
 or is only dose, route and frequency words: "1 tablet", "twice daily"); or
-when the list joins by "or". Fails toward whole.
-
-The split (`split`) needs the two sentences' cited pages to overlap or the
-two to sit in one matched block (`merge_block`); two lists from different
-pages stay whole unless they are equal item for item. A shared item with a
-dose, vital or lab needs the same as a sentence would (`restates_tier`, per
-item). Negated lists are never split.
+when the list joins by "or". Fails toward whole: an UNSURE list is one
+sentence, under the sentence tiers.
 """
 
 from __future__ import annotations
@@ -98,37 +89,3 @@ def parse(prose: str) -> Parsed | None:
     if not all(_item_ok(x) for x in items):
         return None
     return Parsed(head_text, _key(head_text), tuple(items), tuple(_key(x) for x in items))
-
-
-def _text(head_text: str, items: tuple[str, ...]) -> str:
-    body = ", ".join(items)
-    if not head_text:
-        body = body[:1].upper() + body[1:]
-    return f"{head_text} {body}.".strip()
-
-
-def shares(pb: Parsed, pa: Parsed, same_source: bool, block: bool) -> int:
-    """How many leading items `b`'s list and `a`'s state alike (0: none, or a
-    shared item with a dose, vital or lab and no copy or block)."""
-    if pb.head != pa.head:
-        return 0
-    n = 0
-    for (ib, kb), (ia, ka) in zip(zip(pb.items, pb.keys), zip(pa.items, pa.keys)):
-        if kb != ka:
-            break
-        t = mf.restates_tier(ib, ia, same_source, across=True, block=block)
-        if t not in ("equal", mf.TIER_TWO):
-            break
-        n += 1
-    return n
-
-
-def split(pb: Parsed, pa: Parsed, n: int, b_cites: list[str], a_cites: list[str]) -> tuple[str, str]:
-    """(a's text, b's text) after the split: the `n` shared items carry both
-    citations, each remainder keeps its own; "" when nothing remains of b."""
-    both = " ".join(dict.fromkeys(a_cites + b_cites))
-    a_text = f"{_text(pa.head_text, pa.items[:n])} {both}"
-    if pa.items[n:]:
-        a_text += f" {_text(pa.head_text, pa.items[n:])} {' '.join(a_cites)}"
-    b_text = f"{_text(pb.head_text, pb.items[n:])} {' '.join(b_cites)}" if pb.items[n:] else ""
-    return a_text, b_text
