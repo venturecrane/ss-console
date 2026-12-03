@@ -49,6 +49,7 @@ NOT_REWRITTEN: tuple[tuple[str, str], ...] = (
     ("runs/{u}/exhibit_map.json", "assemble's per-file numbers, not delivered exhibit numbers"),
     ("runs/{u}/exhibit_remap.json", "written by exhibits and read by no stage"),
     ("runs/{u}/entries.md", "per-file numbers from assemble, before exhibits renumbers"),
+    ("runs/{u}/entries_in.md", "assemble's single visits before its collapse, per-file numbers (merge reads it)"),
     ("runs/{u}/merged.md", "per-file numbers from assemble"),
     ("runs/{u}/clusters.md", "per-file numbers from assemble"),
     ("runs/{u}/entries_scoped.md", "per-file numbers from filter, before exhibits renumbers"),

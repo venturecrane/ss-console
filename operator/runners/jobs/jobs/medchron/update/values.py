@@ -38,6 +38,56 @@ def numbers(text: str | None) -> set[str]:
     return {norm_number(t) for t in NUM.findall(CITE.sub("", text or ""))}
 
 
+#: A clock time, two spellings: "h:mm" (with or without am/pm), or four
+#: digits read as a 24-hour time ONLY beside a time cue ("at 0800", "@2015",
+#: "0800 hrs", "0800h"). A bare four-digit number stays a number ("2015" is a
+#: year as often as a time). Three kinds never equal one another: a 24-hour
+#: time ("08:00", "20:15", "at 0800"), a 12-hour time with am/pm, and an hour
+#: 1 to 12 with neither ("8:00": morning or evening). n/n is never read as a
+#: date: "pain 3/10" and "strength 4/5" stay fractions. Unequal spellings stay
+#: unequal (2026-12-02, chron-visit-once-2: fail toward keeping).
+_CUED = re.compile(r"(?:(?<![a-z])at\s+|@\s*)(\d{4})(?!\d)|(?<![\d:./])(\d{4})\s*(?:hrs?\b|h\b)", re.I)
+_HMM = re.compile(r"(?<![\d:./])(\d{1,2}):(\d{2})(?::\d{2})?(?![\d:])(?:\s*([ap])\.?\s?m\b\.?)?", re.I)
+
+
+def _clock(hh: str, mm: str, ampm: str | None, military: bool) -> str | None:
+    h, m = int(hh), int(mm)
+    if h > 23 or m > 59:
+        return None
+    if ampm:
+        return f"t12 {h}:{mm}{ampm.lower()}m" if 1 <= h <= 12 else None
+    if military or hh.startswith("0") or h == 0 or h >= 13:
+        return f"t24 {h:02d}:{mm}"
+    return f"t? {h}:{mm}"
+
+
+def fact_numbers(text: str | None) -> set[str]:
+    """`numbers` with clock times read as times (see `_CUED`): the one number
+    normalisation the collapse and its falsifier share."""
+    t = CITE.sub("", text or "")
+    out: set[str] = set()
+
+    def cued(m: re.Match[str]) -> str:
+        d = m.group(1) or m.group(2)
+        out.add(_clock(d[:2], d[2:], None, True) or d)
+        return " "
+
+    def hmm(m: re.Match[str]) -> str:
+        c = _clock(m.group(1), m.group(2), m.group(3), False)
+        if c is None:
+            return m.group(0)
+        out.add(c)
+        return " "
+
+    t = _HMM.sub(hmm, _CUED.sub(cued, t))
+    return out | {norm_number(x) for x in NUM.findall(t)}
+
+
+def clock_times(text: str | None) -> set[str]:
+    """The clock times `text` states, as `fact_numbers` spells them."""
+    return {n for n in fact_numbers(text) if n.startswith("t")}
+
+
 _CLOCK = re.compile(r"\d{1,2}:\d{2}(?::\d{2})?")
 _YEAR = re.compile(r"(?:19|20)\d{2}")
 

@@ -14,14 +14,18 @@ Four checks, four exit codes, all reported before exiting:
      paragraph every sentence of which is gone from its entry and `carried`
      by a surviving sentence that bears its citation
   5  merged entries != clusters in
-  6  a sentence is gone from its entry and no surviving sentence that bears
-     its citation carries its every number, content word and negation
-     (`restated_lost`)
+  6  a fact (a list item with its label, else a sentence) no surviving
+     sentence that bears its citation carries whole, a list a citation no
+     longer holds in order, or a citation that now covers a sentence it never
+     stated (`restated_lost`, `merge_lost`)
 
 Checks 4 and 6 never call `restates`, the rule the code collapse drops by:
-they read only the two texts, so a collapse that loses a fact cannot pass by
-crediting itself (2026-12-02: a paragraph count cannot see a sentence dropped
-from a paragraph that survives).
+they read only the two texts, with the falsifier's own sentence cut, list
+parse and equivalence table (`merge_lost`), so a collapse that loses a fact
+cannot pass by crediting itself (2026-12-02: a paragraph count cannot see a
+sentence dropped from a paragraph that survives). The merge stage also runs
+it once more over every final entry (`merge.final_pass`), undoing every drop
+of an entry it refuses before exit 6 is ever reached.
 
 The heading menu comes from the firm config (`format.subsections`), the same
 list the map prompt is filled from, so the falsifier and the prompt agree on
@@ -39,6 +43,7 @@ from typing import Any
 from ..medchron.update import values as V
 from ..medchron.update.entry_lines import line_sentences
 from ..text_rules import ENTRY_START as ENTRY_SPLIT
+from . import merge_words as W
 
 CLUSTER_HEAD = re.compile(r"^##### CLUSTER (\d{4}-\d{2}-\d{2}) \| (.*?) \((\d+) fragments?\)\s*$")
 CLUSTER_SPLIT = re.compile(r"(?m)^(?=##### CLUSTER )")
@@ -218,13 +223,22 @@ def same_fact(a: str, b: str) -> bool:
 def yields_to(t: str, o: str) -> bool:
     """`t` is dropped in favour of `o` (both normalised, same citation).
 
-    Either `t` is a strict substring of `o`, or the two are `same_fact` and
+    Either `t` is a run of `o`'s WHOLE words, or the two are `same_fact` and
     `t` is the shorter (ties broken by text, so a chain of three collapses to
-    exactly one and both callers agree which one).
+    exactly one and both callers agree which one). Either way only with the
+    same negation (counted per class), hedge and time words and numbers.
+
+    2026-12-02 (bug review, item 1): this was a raw substring test, so "No
+    fracture." yielded to "No fractures seen." (mid-word) and "Fracture."
+    to "No fracture."; the sentence falsifier then refused a job main passed.
     """
     if t == o:
         return False
-    if t in o:
+    if W.negation_counts(t) != W.negation_counts(o) or W.markers(t) != W.markers(o):
+        return False
+    if V.fact_numbers(t) != V.fact_numbers(o):
+        return False
+    if _run_in(WORD.findall(t), WORD.findall(o)):
         return True
     return same_fact(t, o) and (len(t), t) < (len(o), o)
 
@@ -372,9 +386,10 @@ TIER_ONE = ("equal", "same_fact", "contained")
 TIER_TWO = "copy"
 
 
-def negations(norm: str) -> set[str]:
-    out = set(WORD.findall(norm)) & NEGATION
-    return out | ({"n't"} if re.search(r"n['’]t\b", norm) else set())
+def negations(norm: str) -> Counter[str]:
+    """Negation counted per class (`merge_words.negation_counts`): "denies"
+    and "denied" are one class, so equal; "no X" and "no X, no Y" are not."""
+    return W.negation_counts(norm)
 
 
 def sides(toks: list[str]) -> set[tuple[str, str]]:
@@ -405,39 +420,42 @@ def in_order(b: list[str] | tuple[str, ...], a: list[str] | tuple[str, ...]) -> 
     return all(w in it for w in b if w not in FUNCTION_WORDS)
 
 
-def restates_tier(b: str, a: str, same_source: bool, *, across: bool = False) -> str | None:
-    """Why sentence `b` may be dropped for sentence `a` (a TIER_ONE shape or
-    TIER_TWO), CLINICAL_REFUSED when only the clinical-values rule keeps it,
-    else None. `same_source`: every page b's paragraph cites has an identical
-    page-text partner among a's (the caller decides that from page text).
+def _guards(nb: str, na: str, tb: list[str], ta: list[str]) -> bool:
+    """Every guard a drop needs, in every tier: the same negation (counted per
+    class), laterality pairs, qualifier, hedge and time words, numbers and
+    times (`values.fact_numbers`) and connectives; no "and" the survivor lacks."""
+    if W.negation_counts(nb) != W.negation_counts(na) or sides(tb) != sides(ta):
+        return False
+    if set(tb) & QUALIFIERS != set(ta) & QUALIFIERS or W.markers(nb) != W.markers(na):
+        return False
+    if V.fact_numbers(nb) != V.fact_numbers(na):
+        return False
+    if Counter(w for w in tb if w in CONNECTIVES) != Counter(w for w in ta if w in CONNECTIVES):
+        return False
+    return tb.count("and") <= ta.count("and")
 
-    Guards on every drop: equal negation, laterality pairs, qualifier words,
-    connectives (counted)
-    and `values.numbers` (clock times and years count). Tier 1: equal, or
-    `same_fact`, or b a run of a's WHOLE tokens. Tier 2 (same_source): every
-    content word of b is in a. A dose, vital or lab drops only under tier 2:
-    "Morphine 4 mg IV given" on two pages that differ is two administrations.
 
-    `across` (the collapse's call for two sentences citing different pages):
-    no `same_fact` (a bag of words: "denies neck pain, reports headache" is
-    not "reports neck pain, denies headache"); off copies, b contained only in
-    a survivor whose extra words are function words ("Rib fracture." is not
-    "Rib fracture unlikely on CT."); a tier-2 drop keeps b's word order.
-    """
-    nb, na = norm_text(CITE.sub("", b)), norm_text(CITE.sub("", a))
+def _tier(nb: str, na: str, raw_b: str, same_source: bool, across: bool, block: bool) -> str | None:
     tb, ta = WORD.findall(nb), WORD.findall(na)
     cb = set(tb) - FUNCTION_WORDS
-    if not cb:
+    if not cb or not _guards(nb, na, tb, ta):
         return None
-    if negations(nb) != negations(na) or sides(tb) != sides(ta):
-        return None
-    if set(tb) & QUALIFIERS != set(ta) & QUALIFIERS or V.numbers(nb) != V.numbers(na):
-        return None
-    if Counter(w for w in tb if w in CONNECTIVES) != Counter(w for w in ta if w in CONNECTIVES):
-        return None
-    if tb.count("and") > ta.count("and"):
-        return None
-    bare = not across or same_source or set(ta) - set(tb) <= FUNCTION_WORDS
+    lifted = same_source or block
+    clinical = bool(V.clinical_values(raw_b))
+    if W.negation_counts(nb):
+        # a negated sentence drops only onto the same words and punctuation:
+        # "No fever, chills." is not "No fever; reports chills today."
+        if nb != na:
+            return None
+        if across and W.events(tb) and not lifted:
+            return None
+        if clinical and not lifted:
+            return CLINICAL_REFUSED
+        return TIER_TWO if clinical else "equal"
+    if across and W.events(tb) and not lifted:
+        return None  # one action stated on two pages that are no copies: two events
+    extras_bare = set(ta) - set(tb) <= FUNCTION_WORDS
+    bare = not across or same_source or extras_bare
     shape = (
         "equal"
         if nb == na
@@ -447,14 +465,52 @@ def restates_tier(b: str, a: str, same_source: bool, *, across: bool = False) ->
         if bare and _run_in(tb, ta)
         else None
     )
-    clinical = bool(V.clinical_values(CITE.sub("", b)))
-    if clinical and not same_source:
+    if clinical and not lifted:
         return CLINICAL_REFUSED if shape else None
     if shape and not clinical:
         return shape
-    if same_source and cb <= set(ta) and (not across or in_order(tb, ta)):
+    if lifted and cb <= set(ta) and (not across or in_order(tb, ta)) and (same_source or extras_bare):
         return TIER_TWO
     return None
+
+
+def restates_tier(b: str, a: str, same_source: bool, *, across: bool = False, block: bool = False) -> str | None:
+    """Why sentence `b` may be dropped for sentence `a` (a TIER_ONE shape or
+    TIER_TWO), CLINICAL_REFUSED when only the clinical-values rule keeps it,
+    else None. `same_source`: every page b's paragraph cites has an identical
+    page-text partner among a's (the caller decides that from page text).
+    `block` (`merge_block.same_block`, the caller's): the two sentences sit in
+    one matched block of text printed once in each exhibit.
+
+    Both sentences are compared after the equivalence table
+    (`merge_words.canon`). Guards on every drop: `_guards`. Tier 1: equal, or
+    `same_fact`, or b a run of a's WHOLE tokens. Tier 2 (same_source or
+    block): every content word of b is in a; under `block` alone only onto a
+    survivor whose extra words are function words (no citation over-claim). A
+    dose, vital or lab drops only under tier 2: "Morphine 4 mg IV given" on
+    two pages that differ is two administrations; so does a sentence stating
+    an action (`merge_words.EVENTS`) across pages. A negated sentence drops
+    only onto its equal.
+
+    `across` (the collapse's call for two sentences citing different pages):
+    no `same_fact` (a bag of words: "denies neck pain, reports headache" is
+    not "reports neck pain, denies headache"); off copies, b contained only in
+    a survivor whose extra words are function words ("Rib fracture." is not
+    "Rib fracture unlikely on CT."); a tier-2 drop keeps b's word order.
+    """
+    nb, _ = W.canon(norm_text(CITE.sub("", b)))
+    na, _ = W.canon(norm_text(CITE.sub("", a)))
+    return _tier(nb, na, CITE.sub("", b), same_source, across, block)
+
+
+def relies_on_table(b: str, a: str, same_source: bool, *, across: bool = False, block: bool = False) -> bool:
+    """True when `b` drops onto `a` only because of the equivalence table:
+    with the table it drops, compared as written it does not."""
+    t = restates_tier(b, a, same_source, across=across, block=block)
+    if t in (None, CLINICAL_REFUSED):
+        return False
+    raw = _tier(norm_text(CITE.sub("", b)), norm_text(CITE.sub("", a)), CITE.sub("", b), same_source, across, block)
+    return raw in (None, CLINICAL_REFUSED)
 
 
 def restates(b: str, a: str, same_source: bool) -> bool:
