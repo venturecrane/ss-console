@@ -40,6 +40,8 @@ The schema::
     doc_context_chars:     int >= 1        of which one document at most (6000)
     chunk_chars:           int >= 5000     one fetch_doc page (20000)
     timezone:              IANA name       "today" for the date gates
+    printout:              {title, sections, sourced_dates, no_suit, dates, defendants}   the court-dates PDF's
+                                           recipe (``layout.py``); absent prints it as before
 """
 
 from __future__ import annotations
@@ -52,7 +54,7 @@ from typing import Any
 from .. import seat_layout
 from ..firm_config import FirmConfigError, FirmFile
 
-from . import vocab
+from . import layout, vocab
 
 ENV_DIR = "JOBS_LITIGATION_INPUTS"
 DEFAULT_DIR = seat_layout.LITIGATION_INPUTS
@@ -86,6 +88,7 @@ OPTIONAL: dict[str, tuple[str, Any]] = {
     "read_workers": ("workers", 4),
     "context_chars": ("int5000", 60000),
     "doc_context_chars": ("int1", 6000),
+    "printout": ("printout", {}),
 }
 MODEL_KEYS = ("read", "verify", "audit")
 #: transcription: the vision OCR model (defaults to models.read).
@@ -179,6 +182,8 @@ def _check(key: str, v: Any, kind: str) -> list[str]:
         return _check_scalar(key, v, kind)
     if kind in ("strs", "regexes", "strmap", "attorneys"):
         return _check_collection(key, v, kind)
+    if kind == "printout":
+        return layout.validate(v)
     return [f"{key}: unknown kind {kind}"]
 
 

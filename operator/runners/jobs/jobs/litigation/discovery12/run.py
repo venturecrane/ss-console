@@ -32,7 +32,7 @@ from typing import Any
 
 from ... import proof_mode
 from ...llm import Item, Result
-from .. import courtdates, defstatus, deliver, gates, inventory, manifest, passes, printout
+from .. import courtdates, defstatus, deliver, gates, inventory, layout, manifest, passes, printout
 from ..outcome import LitigationFailed, LitigationHold, Verdict
 from ..run import STAGES, LitigationRun
 from ..tools import dump
@@ -498,7 +498,7 @@ class Discovery12Run(LitigationRun):
         gates.leak_gate(self._out(), self.data / "book.json", stats)
         shown = self._status_values(finals)
         dump(self.data / "shown.json", shown)
-        pstats = printout.build(shown, self._pdf(), self.today)
+        pstats = printout.build(shown, self._pdf(), self.today, layout=layout.for_firm(self.firm))
         leaks = printout.scan(self._pdf())
         dump(self.data / "book-printout.json", {**pstats, "leaks": leaks})
         if leaks:
@@ -508,7 +508,7 @@ class Discovery12Run(LitigationRun):
     def _review(self) -> None:
         built = self._json("book.json")
         problems = book.check(self._out().read_bytes(), self._json("final-complete.json"))
-        problems += printout.check(self._pdf(), self._json("shown.json"))
+        problems += printout.check(self._pdf(), self._json("shown.json"), layout.for_firm(self.firm))
         dump(self.data / "review.json", {"problems": problems, "rows": built.get("rows")})
         if problems:
             raise LitigationFailed(f"review_held: {len(problems)} findings in the built files; nothing was filed")
