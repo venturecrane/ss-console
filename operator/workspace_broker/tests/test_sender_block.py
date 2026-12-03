@@ -231,4 +231,7 @@ def test_a_rule_is_read_back_at_most_twice_then_handed_to_smd(tmp_path) -> None:
     assert _call(broker, **handoff, request_ref="<r2@x>")["smd_told"] is True
     owed = smd_owed.open_items(broker.audit_db_path)
     assert [r["kind"] for r in owed["owed"]] == ["rule_needs_person"]
+    # Work-health reads this to tell a row from one whose person was promised a
+    # confirmation (operator/bin/lib/work_health_owed.py NO_SEND).
+    assert "send them nothing" in owed["owed"][0]["detail"]
     assert _owe(broker, [proposal_id], "AAMk1=") == {"ok": False, "capped": [proposal_id]}

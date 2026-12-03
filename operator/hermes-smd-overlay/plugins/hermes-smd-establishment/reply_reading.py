@@ -15,7 +15,7 @@ them read from the body of the reply being judged:
   it;
 * :func:`over_cap` and :func:`hand_off`: a rule read back twice
   (``workspace_broker/readback_rounds``) is not read back a third time; it is
-  handed to SMD, and the person is told the stopgap sentence.
+  handed to SMD to record, and the person is told the one acknowledgment.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ HANDOFF_SLOT = "establishment-handoff"
 #: The note when a rule has had its two read-backs and is handed to SMD.
 HANDED_OFF_NOTE = (
     "This email answered a rule that has already been read back twice without a plain yes. "
-    "It is handed to SMD, who will confirm it with the person in this thread. Your reply must "
+    "It is handed to SMD to record; nothing more is sent about it. Your reply must "
     f'contain this sentence exactly, as its own paragraph: "{rules_by_hand.SAY}" Say nothing '
     "else about that rule: no read-back of it, no list, no request to confirm it. Answer "
     "anything else the email asked."

@@ -168,6 +168,7 @@ RANK = {
     "job_held": 22,
     "job_failed": 24,
     "job_hand_step": 26,
+    "rule_to_record": 27,
     "auth_failed": 30,
     "connector_alert": 31,
     "heartbeat_stale": 32,
