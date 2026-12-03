@@ -12,14 +12,13 @@ normalisation (`values.fact_numbers`).
 
 Three questions, each over the texts alone:
 
-* every FACT of the input (a list item with its label, else the sentence) is
-  carried whole by one surviving sentence bearing its citation: every
-  content word, number and time, negations counted per class, in the
-  sentence's own word order unless that survivor was written with exactly
-  its citation (a reword in place);
-* per input list and citation, the items of the surviving sentences bearing
-  that citation under that label hold the list in order, and name no item
-  that citation's lists never named (a moved citation claiming a longer list);
+* every sentence of the input (a list included, whole: its items are never
+  carried apart) is carried whole by one surviving sentence bearing its
+  citation: every content word, number and time, negations counted per
+  class, in the sentence's own word order unless that survivor was written
+  with exactly its citation (a reword in place);
+* no surviving list names, under a citation, an item that citation's lists
+  never named (a moved citation claiming a longer list);
 * every surviving sentence's citations were the citations of that sentence,
   or of a sentence it restates or that restates it, in the input (a moved
   citation never covers a sentence it was never about; 2026-12-02 bug review,
@@ -47,7 +46,9 @@ from .merge_falsify import (
     yield_credited,
 )
 
-_W = re.compile(r"[a-z0-9]+")
+#: Words; a chart's slash abbreviation is one token ("w/o" is not "w" and
+#: "o", so "with" never reads as "without"). Written apart from `merge_words`.
+_W = re.compile(r"(?<![a-z0-9/])(?:w/out|w/o|w/|r/o|s/p|c/o|h/o|f/u|n/v)(?![a-z0-9/])|[a-z0-9]+")
 #: The falsifier's function words: no "or"/"nor" (an alternative is a fact).
 _FUNC = frozenset(
     "a an the of and with in on at to for by as is was were are be from that this these those it its".split()
@@ -64,7 +65,7 @@ _EQ = (
     ("noted", "notes"),
     ("described", "describes"),
 )
-_NEG = {"denies": "D", "no": "N", "not": "N", "never": "N", "without": "N"}
+_NEG = {"denies": "D", "no": "N", "not": "N", "never": "N", "without": "N", "w/o": "N", "w/out": "N"}
 _NEG_OWN = ("nor", "non", "none", "neither", "cannot", "unable")
 _ABBR = re.compile(r"(?:\b(?:dr|mr|mrs|ms|st|jr|sr|vs|etc|approx|e\.g|i\.e)|\b[a-z])\.$", re.I)
 _PREP = frozenset("of in on at to for with by from after before over under into within during per via since".split())
@@ -211,13 +212,6 @@ def missing(u: Unit, out: list[Unit], written: Stated = frozenset()) -> list[str
     cands = [o for o in out if u.cites <= o.cites]
     if not cands:
         return ["no surviving sentence bears its citation"]
-    if u.items is not None:
-        gone = [
-            f"item {it!r}"
-            for it in u.items
-            if not any(o.items is not None and o.head == u.head and it in o.items for o in cands)
-        ]
-        return gone or None
     best: list[str] | None = None
     for o in cands:
         miss = _holds(u, o)
@@ -230,28 +224,15 @@ def missing(u: Unit, out: list[Unit], written: Stated = frozenset()) -> list[str
     return best
 
 
-def _contains(seq: list[str], run: tuple[str, ...]) -> bool:
-    n = len(run)
-    return any(tuple(seq[i : i + n]) == run for i in range(len(seq) - n + 1))
-
-
 def list_lost(inp: list[Unit], out: list[Unit]) -> list[str]:
-    """Per input list and citation: the surviving items under that citation
-    and label hold the list in order; and no surviving list names, under any
-    of its citations, an item no input list with that citation and label
-    named (a sentence dropped onto a longer list)."""
+    """No surviving list names, under any of its citations, an item no input
+    list with that citation and label named (a sentence or a shorter list
+    dropped onto a longer list)."""
     named: dict[tuple[str, str | None], set[str]] = {}
     for u in inp:
         for c in u.cites:
             named.setdefault((c, u.head), set()).update(u.items or ())
     lines = []
-    for u in inp:
-        if u.items is None:
-            continue
-        for c in sorted(u.cites):
-            seq = [it for o in out if c in o.cites and o.head == u.head and o.items is not None for it in o.items]
-            if not _contains(seq, u.items):
-                lines.append(f"{u.prose[:100]!r} {c}: its list is not held in order")
     for o in out:
         for c in sorted(o.cites):
             extra = sorted(set(o.items or ()) - named.get((c, o.head), set()))

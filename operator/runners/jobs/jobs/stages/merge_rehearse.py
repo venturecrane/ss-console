@@ -22,9 +22,8 @@ prints:
 * words before and after, overall and per entry; drops by tier; drops the
   clinical-values rule refused (the saving it gives up);
 * every drop that relied on an equivalence-table entry (`merge_words.EQUIV`);
-* every drop where a matched block (`merge_block`) lifted the clinical-values
-  rule, with the clock time nearest the block on each page, and how many of
-  those name two different times (the pass condition is zero);
+* every drop that relied on a matched block (`merge_block`), with its pages
+  (a block never lifts the clinical-values rule);
 * the falsifier's verdict on the new merge, after its final pass
   (`merge.final_pass`, which undoes any entry it refuses).
 
@@ -201,8 +200,7 @@ def rehearse(job_dir: Path, unit: str | None = None, config: str | None = None, 
     tiers = Counter(x.tier for x in col.drops)
     given_up = sum(len(mf.WORD.findall(mf.norm_text(b))) for b, _ in col.refused)
     equiv = [x for x in col.drops if x.equiv]
-    lifted = [x for x in col.drops if x.lifted and x.block is not None]
-    unequal = [x for x in lifted if x.block is not None and x.block.b_time != x.block.a_time]
+    blocks = [x for x in col.drops if x.block is not None]
     lines += [
         f"clusters: {len(clusters)} ({len(code)} in code, {len(route)} routed: the model's entries, collapsed)",
         f"restated share before: {_pct(rb, wb)} ({rb} of {wb} words)",
@@ -215,15 +213,8 @@ def rehearse(job_dir: Path, unit: str | None = None, config: str | None = None, 
         f"drops relying on the equivalence table: {len(equiv)}",
     ]
     lines += [f"  EQUIV {x.dropped!r} -> {x.survivor!r}" for x in equiv]
-    lines.append(
-        f"drops where a matched block lifted the clinical-values rule: {len(lifted)}, "
-        f"{len(unequal)} with unequal nearest times (must be 0)"
-    )
-    lines += [
-        f"  BLOCK {x.dropped!r} {x.block.b_page}@{x.block.b_time or '-'} / {x.block.a_page}@{x.block.a_time or '-'}"
-        for x in lifted
-        if x.block is not None
-    ]
+    lines.append(f"drops relying on a matched block (never a dose, vital, lab or action): {len(blocks)}")
+    lines += [f"  BLOCK {x.dropped!r} {x.block.b_page} / {x.block.a_page}" for x in blocks if x.block is not None]
     lines.append(
         f"final falsifier: {undone + undone_s} entr(ies) undone, {len(rep_final) + len(rep_s)} fact(s) lost after undo"
     )
