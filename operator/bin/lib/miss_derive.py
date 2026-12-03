@@ -12,9 +12,12 @@ last PROGRESS row before it the stage, and a REQUEST_ADDED ``compose_started``
 an added ask the job dropped. A run block on a row wins on stage, code, sub,
 release and who.
 
-HELPED is never inferred. A job SMD finished by hand is a miss only when our
-own hand-filing tool wrote it: a run block ``event: hand_delivery``, ``by:
-smd`` (``runners/jobs/jobs/drafting/deliver_by_smd.py``).
+HELPED, on the ledger, is only what our own hand-filing tools wrote: a run
+block ``event: hand_delivery``, ``by: smd`` (drafting's
+``runners/jobs/jobs/drafting/deliver_by_smd.py``, and the chronology's hand
+delivery). The history run adds inferred and census hand finishes
+(``miss_subs.hand_finishes``, ``miss_history``); every helped miss is printed
+and never counted toward a cause's separation (``miss_history.NOT_A_CAUSE``).
 
 One miss per (job or request, event, code, sub): a job held four times for the
 same reason is one miss.
@@ -38,7 +41,7 @@ from bin.lib import miss_subs as subs
 from bin.lib import work_health as wh
 from bin.lib.miss_signature import UNKNOWN_RELEASE, Miss, Registry, clean
 
-_JOB_ROW = re.compile(r"\A([A-Z]+)_JOB_(SUBMITTED|RUNNING|HELD|FAILED|DELIVERED|PROGRESS|REQUEST_ADDED)\Z")
+_JOB_ROW = re.compile(r"\A([A-Z]+)_JOB_(SUBMITTED|RUNNING|HELD|FAILED|DELIVERED|PROGRESS|REQUEST_ADDED|LANE_HELD)\Z")
 _SET_PREFIX = re.compile(r"\Aset-\d+:")
 _STAGE = re.compile(r"[^a-z0-9_-]+")
 _REQ = re.compile(r"\A[\x21-\x7e]{1,200}\Z")
@@ -90,6 +93,8 @@ class _Job:
     matter: str = ""
     submitted_at: str = ""
     added_at: str = ""
+    #: When the job first ended (FAILED, HELD or DELIVERED), "" while it is live.
+    ended_at: str = ""
     delivered_at: list[str] = field(default_factory=list)
     misses: list[Miss] = field(default_factory=list)
     #: code -> the stop's reason, kept in memory while subs settle (never on a Miss).
@@ -99,6 +104,17 @@ class _Job:
 def _kind(lane: str, md: dict[str, Any]) -> str:
     base = clean("kind", md.get("document_class")) or lane
     return clean("kind", f"{base}.revise") if md.get("mode") == "revise" else base
+
+
+def _duplicate(job: "_Job", siblings: list["_Job"]) -> bool:
+    """A duplicate: an earlier job of the same request and kind was still live
+    when this one was submitted. A retry after the earlier one failed, held or
+    was delivered is not one (review r30 M2)."""
+    return bool(job.submitted_at) and any(
+        o is not job and o.submitted_at and o.submitted_at < job.submitted_at
+        and not (o.ended_at and o.ended_at <= job.submitted_at)
+        for o in siblings
+    )  # fmt: skip
 
 
 def _run(md: dict[str, Any]) -> dict[str, Any]:
@@ -191,27 +207,26 @@ class Deriver:
             _add(job.misses, Miss(lane, job.kind or lane, "helped", stage_token(run.get("stage")) or job.stage,
                                   _code(run, ""), self._sub(_code(run, ""), run, md), job_id, job.request,
                                   job.release, ts, "smd"))  # fmt: skip
-        if str(md.get("reason") or "").startswith(LANE_HOLD) and what not in ("FAILED", "HELD"):
-            # A job waiting on its lane's proof (lane_proof.py): a hold the
-            # requester is not told of, at the lane gate.
+        if what == "LANE_HELD" and str(md.get("reason") or "").startswith(LANE_HOLD):
+            # A job waiting on its lane's proof (lane_proof.py; the broker's
+            # DRAFTING_JOB_LANE_HELD row): a hold at the lane gate.
             code = "lane_unproven"
             _add(job.misses, Miss(lane, job.kind or _kind(lane, md), "held", "lane_gate", code,
                                   subs.derive(self.reg, code, str(md["reason"])), job_id, job.request,
                                   job.release, ts, "code"))  # fmt: skip
         if what == "SUBMITTED":
-            # Only the first submission names the kind and request in full; a
-            # later SUBMITTED row (a re-queue, the drafting_jobs read) never
-            # blanks them.
-            job.kind = job.kind or _kind(lane, md)
-            job.request = job.request or ref(md.get("request_ref"))
+            job.kind = _kind(lane, md)
+            job.request = ref(md.get("request_ref"))
             job.submitted_at = job.submitted_at or ts
             matter = md.get("matter_number")
             job.matter = matter[:40] if isinstance(matter, str) else job.matter
         elif what == "PROGRESS":
             job.stage = stage_token(md.get("stage")) or job.stage
         elif what in ("FAILED", "HELD"):
+            job.ended_at = job.ended_at or ts
             self._stop(job, ts, what, md)
         elif what == "DELIVERED":
+            job.ended_at = job.ended_at or ts
             job.delivered = True
             job.delivered_at.append(ts)
         elif what == "REQUEST_ADDED":
@@ -260,17 +275,15 @@ class Deriver:
 
     def _settle_stops(self) -> None:
         """stopped_by_smd's subs the ledger's structure tells (``miss_subs.derive``)."""
-        firsts: dict[tuple[str, str, str], str] = {}
+        same: dict[tuple[str, str, str], list[_Job]] = {}
         for j in self.jobs.values():
             if j.request:
-                key = (j.lane, j.request, j.kind)
-                firsts[key] = min(firsts.get(key, j.submitted_at), j.submitted_at)
+                same.setdefault((j.lane, j.request, j.kind), []).append(j)
         for j in self.jobs.values():
             for m in j.misses:
                 if m.code != "stopped_by_smd" or m.code not in j.stop_why:
-                    continue  # a sub the stop itself wrote (--class) stands
-                first = firsts.get((j.lane, j.request, j.kind), "") if j.request else ""
-                dup = bool(first) and first < j.submitted_at
+                    continue  # a stop whose reason is not SMD's sentence keeps the sub it has
+                dup = _duplicate(j, same.get((j.lane, j.request, j.kind), []) if j.request else [])
                 added = bool(j.added_at) and j.added_at <= m.at
                 m.sub = subs.derive(self.reg, m.code, j.stop_why[m.code], duplicate=dup, added=added)
 

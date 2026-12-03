@@ -88,12 +88,17 @@ def history(args: argparse.Namespace) -> int:
     rows = mh.read_ledger(Path(args.ledger))
     d = md.Deriver(reg).feed(rows)
     misses = d.misses()
+    # A second, untouched derivation: the classifier writes subs onto ``misses``.
+    live = md.Deriver(reg).feed(rows).misses()
     mh.adopt_kinds(requests, {j.job_id: j.kind for j in d.jobs.values()})
     files = mx.read_files(Path(args.files)) if args.files else None
     inferred = mx.hand_finishes(misses, d.facts(), files) if files is not None else []
     marked = mh.mark_hand_done(requests, set(args.hand_action))
     outcome = mc.classify(reg, [(m, d.why.get((m.job or m.request, m.code), "")) for m in misses], _settings(args))
     lines, bars_ok = mh.report(requests, misses + inferred, reg)
+    live_line, live_ok = mh.live_bar(requests, live)
+    lines.append(live_line)
+    bars_ok = bars_ok and live_ok
     lines += mh.derived_lines(misses, SPLIT_CODES)
     lines += [f"HANDFINISH from_files={len(inferred)} from_census={marked}", outcome.line()]
     if args.attribute:

@@ -237,6 +237,7 @@
     "2.readers.busy_probe.facts.lanes.0.paused_for_release"
   ],
   "drafting__lane_unproven": [
+    "1.audit",
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
     "1.wire.0.reply.job.expected_finish",
     "1.wire.0.reply.job.progress",

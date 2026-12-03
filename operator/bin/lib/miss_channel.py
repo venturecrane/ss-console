@@ -4,9 +4,12 @@ signature, the workspace queue, and closing a report by code
 
 STATE on smd-ops, codes and ids only:
 
-* ``~/state/miss-seen.json``: the miss keys already counted, and the replays
-  already asked for (``<job>@<fix>``), so a repeat read of the same window
-  counts nothing twice and asks nothing twice.
+* ``~/state/miss-seen.json``: the miss keys already counted (job, event and
+  code: never the full signature, which a 7-day window can read differently
+  once a job's submission row ages out), the replays already asked for
+  (``<job>@<fix>``), and each job's kind, stage and request as first read, so a
+  later hour that no longer sees the job's submission signs the miss the same
+  way (review r30 M1). A repeat read counts nothing twice and asks nothing twice.
 * ``~/state/miss-queue.jsonl``: work only the client's ops workspace can do:
   ``save`` a missed job as a case (every case is kept, in the workspace), and
   ``replay`` one. ``operator/ops-machine/bin/ops-triage`` hands each line over
@@ -35,8 +38,8 @@ replay needed a model call or an input it lacked) never counts as clean.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
 
@@ -49,6 +52,8 @@ from bin.lib.miss_derive import Pass
 class State:
     seen: set[str] = field(default_factory=set)
     asked: set[str] = field(default_factory=set)
+    #: job id -> {"kind", "request", "at", "stage:<event>|<code>"}: codes and ids only.
+    jobs: dict[str, dict[str, str]] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path) -> "State":
@@ -56,12 +61,45 @@ class State:
             doc = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return cls()
-        return cls(set(doc.get("seen") or []), set(doc.get("asked") or []))
+        raw = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
+        jobs = {str(j): {k: str(v) for k, v in e.items() if k in JOB_FIELDS or str(k).startswith(STAGE_OF)}
+                for j, e in raw.items() if isinstance(e, dict)}  # fmt: skip
+        return cls(set(doc.get("seen") or []), set(doc.get("asked") or []), jobs)
 
     def save(self, path: Path) -> None:
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"seen": sorted(self.seen), "asked": sorted(self.asked)}), encoding="utf-8")
+        doc = {"seen": sorted(self.seen), "asked": sorted(self.asked), "jobs": self.jobs}
+        tmp.write_text(json.dumps(doc, sort_keys=True), encoding="utf-8")
         tmp.replace(path)
+
+    def remember(self, m: ms.Miss, now: datetime) -> ms.Miss:
+        """The miss signed as the first hour that read it signed it. The job's
+        kind and request, and this miss's stage (per event and code: one job can
+        stop at two stages), are kept from that first read: a later window only
+        loses rows (the SUBMITTED that names the kind, the PROGRESS that names
+        the stage), never gains them. Entries older than :data:`JOB_KEEP_DAYS`
+        are dropped."""
+        if not m.job:
+            return m
+        was = self.jobs.get(m.job, {})
+        at = f"{STAGE_OF}{m.event}|{m.code}"
+        kind = was.get("kind") or m.kind
+        request = was.get("request") or m.request
+        stage = was.get(at) or m.stage
+        entry = {**was, "kind": kind, "request": request, at: stage, "at": now.strftime("%Y-%m-%d")}
+        self.jobs[m.job] = {k: v for k, v in entry.items() if v}
+        return replace(m, kind=kind, stage=stage, request=request)
+
+    def prune(self, now: datetime) -> None:
+        cut = (now - timedelta(days=JOB_KEEP_DAYS)).strftime("%Y-%m-%d")
+        self.jobs = {j: e for j, e in self.jobs.items() if e.get("at", "") >= cut}
+
+
+JOB_FIELDS = ("kind", "request", "at")
+STAGE_OF = "stage:"
+#: Longer than any window the collector reads (7 days), so a job's first
+#: reading outlives every hour that can still see the job.
+JOB_KEEP_DAYS = 30
 
 
 @dataclass
@@ -74,7 +112,9 @@ class Seat:
 
 
 def miss_key(m: ms.Miss) -> str:
-    return f"{m.job or m.request or m.at}|{m.slug}"
+    """Counted once per job, event and code (review r30 M1): kind, stage and sub
+    are read from rows a sliding window can lose, so they are not in the key."""
+    return f"{m.job or m.request or m.at}|{m.event}|{m.code}"
 
 
 def _queue(queue: list[dict[str, Any]], op: str, seat: str, m: ms.Miss) -> None:
@@ -206,11 +246,13 @@ def run_once(
     reports, bad = mf.read_all(fixes)
     run = Run(reg, git, state, queue)
     for seat, s in seats.items():
-        for m in s.misses:
+        for raw in s.misses:
+            m = state.remember(raw, now)
             key = miss_key(m)
             if key not in state.seen:
                 state.seen.add(key)
                 run.take(seat, m, reports)
+    state.prune(now)
     fold_results(reports, results)
     for slug, rep in reports.items():
         run.settle(rep)
@@ -223,7 +265,10 @@ def run_once(
             del reports[slug]
             run._bump("closed")
         else:
-            mf.write(fixes, rep, now)
+            try:
+                mf.write(fixes, rep, now)
+            except (OSError, ValueError):  # one report that cannot be written never stops the run (r30 L2)
+                run._bump("unwritable")
     if bad:
         run.out["badfile"] = len(bad)
     return run.out

@@ -109,7 +109,13 @@ miss_fly() {  # miss_fly <ws> <fly args...>: with the workspace's scoped token w
 hand_misses() {
   local q="$STATE/miss-queue.jsonl" res="$STATE/miss-results.jsonl" reg="$REPO/operator/ops-machine/workspaces.json"
   [ -s "$q" ] || return 0
+  # The registry is read once, before anything is handed over: when it cannot be
+  # read, the queue stays exactly as it is (review r30 L1).
+  local list; list=$(jq -r '.workspaces | to_entries[] | select(.value.seat_app | startswith("hermes-")) | "\(.key)\t\(.value.app)\t\(.value.seat_app | ltrimstr("hermes-"))"' "$reg" 2>/dev/null) || return 0
+  [ -n "$list" ] || return 0
   local keep; keep=$(mktemp)
+  # An item for a seat no workspace serves is carried over, never dropped.
+  jq -c --argjson seats "$(cut -f3 <<<"$list" | jq -R . | jq -s .)" 'select((.seat // "") as $s | $seats | index($s) | not)' "$q" >> "$keep" 2>/dev/null || { rm -f "$keep"; return 0; }
   while IFS=$'\t' read -r ws app seat; do
     [ -n "$ws" ] || continue
     local up; up=$(miss_fly "$ws" machine list -a "$app" --json 2>/dev/null | jq -r 'any(.[]; .state == "started")' 2>/dev/null)
@@ -131,7 +137,7 @@ hand_misses() {
       # REPLAY <lane> <case> exit=<n> release=<r>: the result the collector folds in next hour.
       printf '%s\n' "$out" | sed -n -E 's/^REPLAY [^ ]+ ([^ ]+) exit=([0-9]+) release=([^ ]+).*/{"job":"\1","exit":\2,"release":"\3"}/p' >> "$res"
     done
-  done < <(jq -r '.workspaces | to_entries[] | select(.value.seat_app | startswith("hermes-")) | "\(.key)\t\(.value.app)\t\(.value.seat_app | ltrimstr("hermes-"))"' "$reg" 2>/dev/null)
+  done <<<"$list"
   mv -f "$keep" "$q"
 }
 hand_misses

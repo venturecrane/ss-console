@@ -10,7 +10,7 @@ writes, must lead with a listed code."""
 from __future__ import annotations
 
 import ast
-import re
+from collections import Counter
 from pathlib import Path
 
 from jobs.demand import outcome as oc
@@ -19,11 +19,15 @@ from jobs.demand import run as demand_run
 DEMAND = Path(demand_run.__file__).resolve().parent
 RAISES = {"DemandHold", "DemandFailed", "GateQuotesLeft"}
 CODES = set(oc.REASON_CODES) | {demand_run.FINAL_PASS_UNSETTLED}
-#: Reasons whose text another stage already coded: the upload stage's
-#: ``readback_mismatch: ...`` line (run.py, ``rec["said"]`` checked to start
-#: with it), a ReviewHeld's ``held_summary`` (``review_held: ...``), a
-#: LimitHold's reason (opens with its setting) and a RequestTooLarge's.
-PASSED_THROUGH = re.compile(r"\Astr\((rec\['said'\]|exc|h)\)\Z|\Ahold\.reason\Z")
+#: Reasons whose text another stage already coded, each site counted (review
+#: r30 L4: a pattern let any new ``str(exc)`` pass uncoded). In run.py: the
+#: upload stage's ``readback_mismatch: ...`` line (``rec["said"]`` checked to
+#: start with it); in ``run()``'s handlers, a LimitHold's reason (opens with its
+#: setting), a RequestTooLarge's, a GateQuotesLeft's, a ReviewHeld's
+#: (``review_held: ...``), a DemandFailed's and a DemandHold's, all coded where
+#: they were raised (the raise sites are checked here too).
+PASSED_THROUGH = Counter({("run.py", "str(rec['said'])"): 1, ("run.py", "hold.reason"): 1,
+                          ("run.py", "str(exc)"): 4, ("run.py", "str(h)"): 1})  # fmt: skip
 
 
 def _name(node: ast.AST) -> str:
@@ -68,12 +72,14 @@ def _sites() -> list[tuple[str, int, ast.AST]]:
 
 def test_every_demand_reason_leads_with_a_listed_code():
     sites = _sites()
-    bad = [
-        f"{f}:{line}"
-        for f, line, arg in sites
-        if not _leads_with_code(arg) and not PASSED_THROUGH.match(ast.unparse(arg))
-    ]
-    assert len(sites) >= 20 and bad == []
+    passed = Counter((f, ast.unparse(arg)) for f, _line, arg in sites if not _leads_with_code(arg))
+    assert len(sites) >= 20 and passed == PASSED_THROUGH
+
+
+def test_the_upload_exit_has_its_own_code():
+    assert oc.UPLOAD_UNFINISHED in oc.REASON_CODES and oc.UPLOAD_UNFINISHED != oc.STAGE_UNFINISHED
+    firsts = [arg.args[0] for f, _line, arg in _sites() if f == "run.py" and isinstance(arg, ast.Call) and arg.args]
+    assert [a for a in firsts if _name(a) == "UPLOAD_UNFINISHED"]  # the upload stage's exit raises it
 
 
 def test_the_catch_all_names_the_class_after_its_code():

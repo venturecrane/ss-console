@@ -258,8 +258,9 @@ def test_a_sub_the_site_emitted_wins_over_one_derived(reg):
 
 def test_stopped_by_smd_tells_a_duplicate_and_an_added_ask_from_the_ledger_and_nothing_else(reg):
     rows = [
-        *_job(J1, "audit_unrepaired: x", req="<one@x>"),
+        *_job(J1, "audit_unrepaired: x", req="<one@x>")[:2],
         *_job(J2, f"stopped_by_smd: by captain: {SECRET}", req="<one@x>", t=5),  # the later job of one request
+        *_job(J1, "audit_unrepaired: x", req="<one@x>", t=6)[2:],  # J1 was still running when J2 was submitted
         _row("DRAFTING_JOB_SUBMITTED", 20, job_id=J3, document_class="discovery_response", request_ref="<two@x>"),
         _row("DRAFTING_JOB_REQUEST_ADDED", 21, job_id=J3, result="joined"),
         _row("DRAFTING_JOB_FAILED", 22, job_id=J3, reason=f"stopped_by_smd: by captain: {SECRET}"),

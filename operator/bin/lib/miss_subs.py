@@ -19,12 +19,14 @@ carried one. What the ledger can still tell apart, code tells apart here:
   words live in the registry (``sub_codes.<code>.words``), so a lane's new
   sub-codes are a registry line, not code (:func:`words_sub`).
 * ``stopped_by_smd``: the ledger shows two of its causes by structure:
-  ``duplicate`` (the stopped job is a later job of the same request and kind
-  as one submitted before it) and ``add_to_request`` (an added ask reached the job before it).
-  The rest live only in the stop's free sentence: the classifier's.
-* ``lane_unproven``: no sub. Its causes are which kind of job waited on a lane
-  proof, and that is the miss's KIND, taken from the job's own SUBMITTED row
-  (document class, ``.revise``), never the census's coarser label.
+  ``duplicate`` (an earlier job of the same request and kind was still live
+  when the stopped one was submitted) and ``add_to_request`` (an added ask
+  reached the job before it). The rest are SMD's words at the stop (the
+  registry's ``words``), and only the history run's classifier past those.
+* ``lane_unproven``: the sub is the shape of the lane key the gate named
+  (``fresh``, ``revise``, ``amended``, ``library_setup``, ``unknown``), and
+  the miss's KIND comes from the job's own SUBMITTED row (document class,
+  ``.revise``), never the census's coarser label.
 
 CODES OUT, NEVER WORDS. Every function returns a registered token or "". The
 reason sentence leaves this module only through :func:`why_sentence`, which

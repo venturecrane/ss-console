@@ -45,7 +45,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional
 
@@ -91,24 +91,9 @@ def read_ledger(path: Path) -> list[dict]:
     conn.row_factory = sqlite3.Row
     try:
         got = [dict(r) for r in conn.execute("SELECT id, ts, action_type, matter_ref, metadata FROM audit_log")]
-        got += lane_holds(conn)
     finally:
         conn.close()
     return got
-
-
-def lane_holds(conn: sqlite3.Connection) -> list[dict]:
-    """A drafting job still waiting on its lane's proof: the hold is a
-    same-state note on the job row (lane_proof.py), which writes no audit row,
-    so it is read from the saved ``drafting_jobs`` table as the seat recorded it."""
-    has = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='drafting_jobs'").fetchone()
-    if not has:
-        return []
-    rows = conn.execute(
-        "SELECT id, updated_at, reason FROM drafting_jobs WHERE reason LIKE ?", (md.LANE_HOLD + "%",)
-    ).fetchall()
-    return [{"id": f"lane-hold-{r['id']}", "ts": r["updated_at"], "action_type": "DRAFTING_JOB_SUBMITTED",
-             "metadata": json.dumps({"job_id": r["id"], "reason": r["reason"]})} for r in rows]  # fmt: skip
 
 
 def _as_list(value: object) -> list[str]:
@@ -205,36 +190,14 @@ def signatures(
             by_job.setdefault(m.job, []).append(m)
         elif m.request:
             by_ref.setdefault(m.request, []).append(m)
-    every = {r.id: request_misses(r, by_job, by_ref, census_always) for r in requests}
-    sigs = {rid: {m.slug: m for m in ms_ if m.by not in INFERRED_BY} for rid, ms_ in every.items()}
-    hands = {r.id: r.hand for r in requests}
-    carriers: dict[str, list[str]] = {}
-    for rid, got in sigs.items():
-        for slug in got:
-            carriers.setdefault(slug, []).append(rid)
-    for r in requests:
-        for m in every[r.id]:
-            if m.by in INFERRED_BY and not _takes_ownership(m.slug, r.hand, carriers, hands):
-                sigs[r.id].setdefault(m.slug, m)
-    return sigs
+    return {r.id: {m.slug: m for m in request_misses(r, by_job, by_ref, census_always)} for r in requests}
 
 
-#: A helped miss the proof added (a census hand finish, a matter-file inference),
-#: not one the seat recorded.
-INFERRED_BY = frozenset({"census", "inferred"})
-
-
-def _takes_ownership(slug: str, hand: set[str], carriers: dict[str, list[str]], hands: dict[str, set[str]]) -> bool:
-    """True when adding ``slug`` to a request of ``hand`` would take a recorded
-    signature away from the cause that owns it (2026-12-02: the hand finishes
-    cost the second history run three causes the first had separated). An
-    inferred helped miss copies its stop, so it can land on a helped signature
-    another cause owns through a ledger hand delivery; it adds nothing then."""
-    on = carriers.get(slug)
-    if not on:
-        return False
-    owners = set.intersection(*(set(hands[q]) for q in on))
-    return bool(owners - hand)
+#: Events that say how a request ended, never why: a person finishing it
+#: ("helped") follows a cause and copies its stop, so it can never tell one cause
+#: from another, and counting it let a hand finish take a signature from another
+#: cause (2026-12-02, MISS-PROOF-2). Printed, never counted toward separation.
+NOT_A_CAUSE = frozenset({"unrecorded", "helped"})
 
 
 @dataclass
@@ -256,9 +219,9 @@ def judge(requests: list[Request], sigs: dict[str, dict[str, ms.Miss]]) -> tuple
     out: list[Verdict] = []
     for c in causes:
         mine = [r for r in requests if c in r.hand]
-        recorded = [r for r in mine if any(m.event != "unrecorded" for m in sigs[r.id].values())]
+        recorded = [r for r in mine if any(m.event not in NOT_A_CAUSE for m in sigs[r.id].values())]
         own = sum(1 for r in mine if any(_all_have(requests, sigs, s, c) for s, m in sigs[r.id].items()
-                                         if m.event != "unrecorded"))  # fmt: skip
+                                         if m.event not in NOT_A_CAUSE))  # fmt: skip
         shares = sorted({o for r in mine for s in sigs[r.id] for o in carriers[s]} - {c, "-"})
         if not mine:
             v = "not-in-key"
@@ -274,7 +237,9 @@ def judge(requests: list[Request], sigs: dict[str, dict[str, ms.Miss]]) -> tuple
 
 def own_slugs(requests: list[Request], sigs: dict[str, dict[str, ms.Miss]], r: Request, cause: str) -> list[str]:
     """The signatures on ``r`` that are ``cause``'s own (every request carrying one has the cause)."""
-    return sorted(s for s, m in sigs[r.id].items() if m.event != "unrecorded" and _all_have(requests, sigs, s, cause))
+    return sorted(
+        s for s, m in sigs[r.id].items() if m.event not in NOT_A_CAUSE and _all_have(requests, sigs, s, cause)
+    )
 
 
 def _all_have(requests: list[Request], sigs: dict[str, dict[str, ms.Miss]], slug: str, cause: str) -> bool:
@@ -302,12 +267,26 @@ def report(requests: list[Request], misses: list[ms.Miss], reg: ms.Registry) -> 
     unrec = sum(1 for per in sigs.values() if all(m.event == "unrecorded" for m in per.values()))
     lines.append(f"UNRECORDED requests={unrec}")
     separated = sum(1 for v in verdicts if v.verdict == "SEPARATED" and v.cause in CENSUS_CAUSES)
-    design_ok = separated >= DESIGN_FLOOR
     lines.append(
-        f"BAR causes separated {separated}/{len(CENSUS_CAUSES)} {'PASS' if design_ok else 'DESIGN COMES BACK'}"
+        f"BAR diagnostic causes separated {separated}/{len(CENSUS_CAUSES)} (census and inferred inputs; not the bar)"
     )
     lines.append(f"BAR none dropped {'PASS' if dropped == 0 else 'FAIL'}")
-    return lines, dropped == 0 and design_ok
+    return lines, dropped == 0
+
+
+def live_bar(requests: list[Request], live: list[ms.Miss]) -> tuple[str, bool]:
+    """The design bar, on what the hourly collector itself has: the ledger's
+    misses as the deriver reads them, with no census stop, no census or
+    file-inferred hand finish and no classifier sub (2026-12-02, review r30:
+    a bar measured on inputs the seat never has proves nothing about the seat).
+    The census still names which jobs make a request and the key its causes:
+    that is the answer the bar is scored against, never an input."""
+    reqs = [replace(r, stop="", hand_done=False) for r in requests]
+    verdicts, _ = judge(reqs, signatures(reqs, live))
+    separated = sum(1 for v in verdicts if v.verdict == "SEPARATED" and v.cause in CENSUS_CAUSES)
+    ok = separated >= DESIGN_FLOOR
+    verdict = "PASS" if ok else "DESIGN COMES BACK"
+    return f"BAR live-equivalent causes separated {separated}/{len(CENSUS_CAUSES)} {verdict}", ok
 
 
 def split_lines(
@@ -323,7 +302,7 @@ def split_lines(
     for slug in sorted(count):
         hands = carriers[slug] - {"-"}
         m = sample[slug]
-        if len(hands) < 2 or m.event == "unrecorded" or m.sub:
+        if len(hands) < 2 or m.event in NOT_A_CAUSE or m.sub:
             continue
         if any(_all_have(requests, sigs, slug, c) for c in hands):
             continue

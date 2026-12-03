@@ -348,7 +348,9 @@ def test_history_keeps_apart_what_the_signature_separates_and_names_what_needs_a
     assert "SELFCHECK planted 3 invented signatures: 3/3 separated PASS" in out
     assert "SELFCHECK one code, two subs: with subs SEPARATED/SEPARATED, without SHARED/SHARED PASS" in out
     assert "SELFCHECK an unlisted code prints NEW PASS" in out
-    assert "BAR causes separated 3/23 DESIGN COMES BACK" in out and rc == 1
+    assert "BAR diagnostic causes separated 3/23" in out
+    # r-5 (c11) has no job, only the census's first stop: the seat never has it, so the bar drops it
+    assert "BAR live-equivalent causes separated 2/23 DESIGN COMES BACK" in out and rc == 1
     assert SECRET not in out and "sender" not in out
 
 
@@ -394,3 +396,31 @@ def test_replay_argv_names_the_registered_replay_or_the_gap(tmp_path, capsys):
     (case / "miss.json").write_text(json.dumps({"lane": "drafting", "kind": "discovery_response", "stage": "compose"}))
     assert _spec().main(["--replay-argv", str(case)]) == 4
     assert capsys.readouterr().out.startswith("REPLAY_GAP drafting--discovery_response--x--compose")
+
+
+def test_a_job_whose_submission_aged_out_of_the_window_is_never_counted_again(tmp_path, repo, reg):
+    # review r30 M1: hour 1 sees the whole job; hour 2's 7-day window has lost its SUBMITTED and
+    # PROGRESS rows, so the deriver reads a worse kind and stage. The cache signs it the same, once.
+    rows = _job(J1, "audit_unsettled: x", stage="draft")
+    full = ch.Seat(md.misses_from_rows(rows, reg), [], "img:" + repo["base"][:12])
+    edge = ch.Seat(md.misses_from_rows(rows[2:], reg), [], "img:" + repo["base"][:12])
+    assert full.misses[0].slug != edge.misses[0].slug  # what the window alone does
+    out, reps, state, q = _hour(tmp_path, repo, {"seat-a": full})
+    assert out == {"opened": 1}
+    out, reps, state, _ = _hour(tmp_path, repo, {"seat-a": edge}, state=state, queue=q, now=T0 + timedelta(hours=1))
+    assert out == {} and len(reps) == 1
+    path = tmp_path / "seen.json"
+    state.save(path)
+    kept = ch.State.load(path).jobs[J1]
+    assert kept[f"stage:stop|{full.misses[0].code}"] == full.misses[0].stage != "" and kept["kind"] == full.misses[0].kind
+    state.prune(T0 + timedelta(days=31))
+    assert state.jobs == {}
+
+
+def test_a_report_that_cannot_be_written_never_stops_the_hour(tmp_path, repo, monkeypatch):
+    def refuse(*_a, **_k):
+        raise OSError("name too long")
+
+    monkeypatch.setattr(mf, "write", refuse)
+    out, _reps, state, _ = _hour(tmp_path, repo, {"seat-a": ch.Seat([_stall(repo, _rel(repo["base"]))], [], "x")})
+    assert out.get("unwritable") == 1 and state.seen

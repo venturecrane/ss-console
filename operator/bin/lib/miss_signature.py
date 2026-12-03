@@ -51,6 +51,8 @@ EVENTS = frozenset({"stop", "held", "refused", "helped", "added_dropped", "corre
 FIX_TRAILER = "Miss-fixed:"
 #: The sub the classifier gives when no registered sub fits: a NEW CAUSE.
 NEW_SUB = "new"
+#: The code of a reason that opens with no code (``run_record.code_of``).
+UNCODED = "uncoded"
 #: The ``codes`` key whose codes any lane may end with (the shared daemon,
 #: limits, proof watch and verdict plumbing every lane runs on).
 ANY_LANE = "any"
@@ -124,8 +126,10 @@ class Registry:
 
     def known(self, lane: str, code: str, sub: str = "") -> bool:
         """A KNOWN cause: its code is listed for its lane or is a sub-coded code,
-        and the classifier did not call it new. Anything else is a NEW CAUSE."""
-        if sub == NEW_SUB:
+        and the classifier did not call it new. Anything else is a NEW CAUSE.
+        ``uncoded`` is never known: a reason with no leading code is a plain
+        sentence no site has named, which is exactly a new cause (review r30 M3)."""
+        if sub == NEW_SUB or code == UNCODED:
             return False
         return (
             code in self.sub_codes

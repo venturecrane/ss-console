@@ -303,6 +303,8 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   DECOMMISSION_FINAL: 'INTERNAL. Decommission pipeline boundary, run by us.',
   DRAFTING_JOB_PROGRESS:
     'INSTRUMENT. A running drafting job moved a stage or a files-pulled count, for SMD to tell a long pull from a stuck one. The firm sees the job start and finish, already mapped.',
+  DRAFTING_JOB_LANE_HELD:
+    'INSTRUMENT. A queued drafting job waits for its kind of job to be proven on the seat, recorded so SMD counts it as a miss. The firm sees the job start and finish, already mapped.',
 }
 
 /**

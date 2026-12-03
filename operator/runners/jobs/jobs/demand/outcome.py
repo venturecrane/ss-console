@@ -36,6 +36,10 @@ LIBRARY_UNAVAILABLE = "library_unavailable"
 BATCH_PENDING = "batch_pending"
 FILING_REFUSED = "filing_refused"
 STAGE_UNFINISHED = "stage_unfinished"
+#: The upload stage itself ended neither filed nor refused (``deliver.file_to_matter``
+#: exit other than 0 or 1). Its own code, apart from the read-back that came
+#: short after a filing (``stage_unfinished``): one cause, one signature.
+UPLOAD_UNFINISHED = "upload_unfinished"
 #: The catch-all: ``crashed: <ExceptionClass>: <message>``.
 CRASHED = "crashed"
 REASON_CODES = (
@@ -58,6 +62,7 @@ REASON_CODES = (
     BATCH_PENDING,
     FILING_REFUSED,
     STAGE_UNFINISHED,
+    UPLOAD_UNFINISHED,
     CRASHED,
     # coded before 2026-12-02
     "final_pass_unsettled",

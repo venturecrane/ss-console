@@ -529,7 +529,7 @@ class DemandRun:
                 oc.coded(oc.FILING_REFUSED, f"filing refused: {rec.get('said') or 'the upload stage refused'}")
             )
         if rec["exit"] != 0:
-            raise DemandFailed(oc.coded(oc.STAGE_UNFINISHED, f"file: {review_stage.SHORT}"))
+            raise DemandFailed(oc.coded(oc.UPLOAD_UNFINISHED, f"file: {review_stage.SHORT}"))
         return Verdict(
             "delivered",
             stage="file",

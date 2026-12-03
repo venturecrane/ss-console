@@ -44,8 +44,7 @@ codes:
   # (workspace_broker/drafting_verbs.py REFUSAL_OUR_CODES, ADDITION_LEFT); the
   # collector's own (compose_started: an added ask a job dropped;
   # addition_job_ended: an added ask that reached an ended job).
-  drafting:
-    [
+  drafting: [
       attorney_not_rostered,
       audit_unsettled,
       caption_restore_incomplete,
@@ -137,8 +136,7 @@ codes:
   # (proof/watch.py, proof/holds.py PROOF_PREFIXES), the verdict plumbing
   # (no_verdict, a runner's exit with no mapped reason), and the envelope and
   # config checks every queued lane runs. A test pins these to their sources.
-  any:
-    [
+  any: [
       seat,
       expired,
       exit,
@@ -171,8 +169,7 @@ codes:
   # list_matter), the claim gates' codes, and the two prose holds of
   # decisions.py ("unit folder(s) not found ...", "no folder survived ...").
   # A test recomputes the stage and exit_map part from the DAG.
-  medchron:
-    [
+  medchron: [
       append,
       assemble,
       audit,
@@ -287,6 +284,7 @@ codes:
       library_unavailable,
       batch_pending,
       filing_refused,
+      upload_unfinished,
       crashed,
       final_pass_unsettled,
       review_unfinished,
@@ -396,14 +394,19 @@ sub_codes:
       unplaced: a repair could not be placed in the draft
       budget: the repair rounds or the repair spending cap ran out
   stopped_by_smd:
-    # runners/jobs/jobs/smd_stop.py and stop.py: a closed --class beside the free --why
-    # (the --why sentence stays in the workspace and never reaches a row).
+    # runners/jobs/jobs/smd_stop.py REASON_PREFIX: "stopped_by_smd: by <who>: <why>".
+    # No stop writes a sub: there is no closed class beside the free --why
+    # (review r30 L3). Each sub is the ledger's structure, then SMD's own words.
     subs: [add_to_request, hand_finish, wrong_input, rule_missing, duplicate, proof_or_test, other]
-    emitted_by:
-      all: 'smd_stop.py REASON_PREFIX (line 84) and stop.py, the --class value'
+    emitted_by: {}
     derived_by:
-      duplicate: 'the ledger: the stopped job is a later job of the same request and kind as one submitted before it'
+      duplicate: 'the ledger: an earlier job of the same request and kind was still live (not failed, held or delivered) when this one was submitted'
       add_to_request: 'the ledger: an added ask reached this job (REQUEST_ADDED) before the stop'
+      hand_finish: "SMD's words at the stop (words: below)"
+      wrong_input: "SMD's words at the stop (words: below)"
+      rule_missing: "SMD's words at the stop (words: below)"
+      proof_or_test: "SMD's words at the stop (words: below)"
+      other: 'the history run classifier only, when no structure and no words name one'
     means:
       add_to_request: stopped to fold a follow-up or added ask into the work
       hand_finish: stopped so a person could draft or finish it by hand
@@ -414,7 +417,7 @@ sub_codes:
       other: stopped for a reason none of the others names
     # SMD's own words at the stop (smd_stop.py: "stopped_by_smd: by <who>:
     # <why>"), written on the seat by the person who stopped it. Read only when
-    # the row carries no --class and the ledger's structure names no sub;
+    # the ledger's structure names no sub;
     # exactly one must match (2026-12-02, the history run's SPLIT).
     words:
       hand_finish: '\bhand[- ]?(?:draft|finish|fil|writ|deliver)\w*|\bby hand\b'
@@ -427,15 +430,24 @@ sub_codes:
     # demand/run.py's catch-all: "crashed: <ExceptionClass>: <message>". The
     # sub is the lane's own error class the words name; a builtin or any
     # other class leaves it split.
-    subs: [render_error, draft_error, audit_incomplete, gap_audit_error, pull_error, config_error, model_api]
+    subs:
+      [
+        render_error,
+        draft_error,
+        audit_incomplete,
+        gap_audit_error,
+        pull_error,
+        config_error,
+        model_api,
+      ]
     emitted_by: {}
     derived_by:
-      render_error: "the class RenderError (demand/house*.py)"
-      draft_error: "the class DraftError (demand/draft.py)"
-      audit_incomplete: "the class AuditIncomplete (demand/draft.py)"
-      gap_audit_error: "the class GapAuditError (demand/gapaudit.py)"
-      pull_error: "the class PullError (demand/pull.py)"
-      config_error: "the class DemandConfigError or DemandJobError (demand/firm.py, job.py)"
+      render_error: 'the class RenderError (demand/house*.py)'
+      draft_error: 'the class DraftError (demand/draft.py)'
+      audit_incomplete: 'the class AuditIncomplete (demand/draft.py)'
+      gap_audit_error: 'the class GapAuditError (demand/gapaudit.py)'
+      pull_error: 'the class PullError (demand/pull.py)'
+      config_error: 'the class DemandConfigError or DemandJobError (demand/firm.py, job.py)'
       model_api: "a model API class (requeue.MODEL_API's names)"
     words:
       render_error: '\Acrashed: rendererror\b'
@@ -452,12 +464,12 @@ sub_codes:
     emitted_by: {}
     derived_by:
       not_root: "the redo was a submission, not SMD's act on the seat"
-      not_delivered: "the job named is not a delivered chronology, or the document measured is not its filing"
-      superseded: "the job named was already redone"
-      update_row: "the job named was an update or a run on named files"
-      not_newest: "a newer chronology was delivered for these clients"
-      other_client: "the job named is on another matter or for other clients"
-      bad_request: "the redo block is malformed"
+      not_delivered: 'the job named is not a delivered chronology, or the document measured is not its filing'
+      superseded: 'the job named was already redone'
+      update_row: 'the job named was an update or a run on named files'
+      not_newest: 'a newer chronology was delivered for these clients'
+      other_client: 'the job named is on another matter or for other clients'
+      bad_request: 'the redo block is malformed'
     words:
       not_root: '\bredo_refused:not_root\b'
       not_delivered: '\bredo_refused:not_delivered\b'
@@ -468,16 +480,18 @@ sub_codes:
       bad_request: '\bredo_refused:bad_request\b'
   lane_unproven:
     # runners/jobs/jobs/lane_proof.py: "lane_unproven: <key>", the kind of job
-    # that waited for its lane's proof (lane_key). The deriver reads it from a
-    # job row or the saved drafting_jobs table, stage lane_gate (2026-12-02).
+    # that waited for its lane's proof (lane_key). The gate notes it on the job
+    # in the same state; the broker writes that note as DRAFTING_JOB_LANE_HELD
+    # (workspace_broker/drafting_verbs.py _record), the only row the deriver
+    # reads it from, stage lane_gate (review r30 H2). The sub is the key's shape.
     subs: [fresh, revise, amended, library_setup, unknown]
     emitted_by: {}
     derived_by:
-      fresh: "the key names a first draft of a class (<skill>.<class>)"
-      revise: "the key names a revision (<skill>.revise_<class>)"
-      amended: "the key names amended responses (<skill>.amended_discovery_response)"
-      library_setup: "the key names a library setup or its accept"
-      unknown: "the key names no readable class or lane"
+      fresh: 'the key names a first draft of a class (<skill>.<class>)'
+      revise: 'the key names a revision (<skill>.revise_<class>)'
+      amended: 'the key names amended responses (<skill>.amended_discovery_response)'
+      library_setup: 'the key names a library setup or its accept'
+      unknown: 'the key names no readable class or lane'
     words:
       revise: '\blane_unproven: [a-z0-9-]+\.revise_'
       amended: '\blane_unproven: [a-z0-9-]+\.amended_'

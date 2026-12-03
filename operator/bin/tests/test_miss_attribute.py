@@ -13,6 +13,7 @@ from bin.lib import miss_attribute as ma
 from bin.lib import miss_derive as md
 from bin.lib import miss_history as mh
 from bin.lib import miss_signature as ms
+from bin.lib import miss_subs as mx
 
 J = [f"01KTJ0BX00000000000000000{n}" for n in range(1, 8)]
 
@@ -105,74 +106,77 @@ def test_stopped_by_smd_reads_smds_words_after_the_ledgers_structure(reg):
     rows = [_row("DRAFTING_JOB_SUBMITTED", 1, job_id=J[1], request_ref="<a@x>", document_class="k"),
             _row("DRAFTING_JOB_FAILED", 2, job_id=J[1], reason="stopped_by_smd: by captain: hand-drafted it"),
             _row("DRAFTING_JOB_SUBMITTED", 3, job_id=J[2], request_ref="<b@x>", document_class="k"),
-            _row("DRAFTING_JOB_FAILED", 4, job_id=J[2], reason="stopped_by_smd: by captain: wrong matter"),
-            _row("DRAFTING_JOB_SUBMITTED", 5, job_id=J[3], request_ref="<b@x>", document_class="k"),
+            _row("DRAFTING_JOB_SUBMITTED", 4, job_id=J[3], request_ref="<b@x>", document_class="k"),
+            _row("DRAFTING_JOB_FAILED", 5, job_id=J[2], reason="stopped_by_smd: by captain: wrong matter"),
             _row("DRAFTING_JOB_FAILED", 6, job_id=J[3], reason="stopped_by_smd: by captain: hand-drafted it")]  # fmt: skip
-    from bin.lib import miss_derive as md
-
     subs_ = {m.job: m.sub for m in md.Deriver(reg).feed(rows).misses()}
     assert subs_ == {J[1]: "hand_finish", J[2]: "wrong_input", J[3]: "duplicate"}  # structure wins on J3
 
 
-def test_a_lane_hold_is_read_from_the_seats_job_table_with_its_kind_of_job(reg, tmp_path):
-    import sqlite3
+def test_a_retry_after_the_earlier_job_ended_is_not_a_duplicate(reg):
+    # review r30 M2: J1 failed before J2 was submitted for the same request, so J2 is a retry.
+    rows = [_row("DRAFTING_JOB_SUBMITTED", 1, job_id=J[1], request_ref="<a@x>", document_class="k"),
+            _row("DRAFTING_JOB_FAILED", 2, job_id=J[1], reason="audit_unsettled: x"),
+            _row("DRAFTING_JOB_SUBMITTED", 3, job_id=J[2], request_ref="<a@x>", document_class="k"),
+            _row("DRAFTING_JOB_FAILED", 4, job_id=J[2], reason="stopped_by_smd: by sd: stopped so we could hand-draft it")]  # fmt: skip
+    assert [m.sub for m in md.Deriver(reg).feed(rows).misses() if m.code == "stopped_by_smd"] == ["hand_finish"]
 
-    from bin.lib import miss_derive as md
 
-    db = tmp_path / "audit.db"
-    conn = sqlite3.connect(db)
-    conn.execute("CREATE TABLE audit_log (id TEXT, ts TEXT, action_type TEXT, matter_ref TEXT, metadata TEXT)")
-    conn.execute("CREATE TABLE drafting_jobs (id TEXT, updated_at TEXT, reason TEXT)")
-    conn.execute("INSERT INTO audit_log VALUES (?,?,?,?,?)",
-                 ("a1", "2026-12-02T15:01:00.000Z", "DRAFTING_JOB_SUBMITTED", "",
-                  json.dumps({"job_id": J[1], "document_class": "discovery_response", "mode": "revise"})))  # fmt: skip
-    conn.executemany("INSERT INTO drafting_jobs VALUES (?,?,?)", [
-        (J[1], "2026-12-02T15:02:00.000Z", "lane_unproven: document-drafter.revise_discovery_response"),
-        (J[2], "2026-12-02T15:02:00.000Z", "stopped_by_smd: by captain: x")])  # fmt: skip
-    conn.commit()
-    conn.close()
-    (m,) = md.Deriver(reg).feed(mh.read_ledger(db)).misses()
+def test_a_lane_hold_is_read_from_the_brokers_audit_row_with_its_kind_of_job(reg):
+    # DRAFTING_JOB_LANE_HELD: the broker's row for the lane gate's same-state note,
+    # on the ledger the hourly collector reads (review r30 H2; no job table is read).
+    rows = [_row("DRAFTING_JOB_SUBMITTED", 1, job_id=J[1], document_class="discovery_response", mode="revise"),
+            _row("DRAFTING_JOB_LANE_HELD", 2, job_id=J[1], state="submitted", document_class="discovery_response",
+                 reason="lane_unproven: document-drafter.revise_discovery_response"),
+            _row("DRAFTING_JOB_SUBMITTED", 3, job_id=J[2], document_class="discovery_set",
+                 reason="lane_unproven: document-drafter.discovery_set")]  # fmt: skip
+    (m,) = md.Deriver(reg).feed(rows).misses()  # a reason on any other row is not a hold
     assert (m.job, m.kind, m.event, m.stage, m.code, m.sub) == (
-        J[1],
-        "discovery_response.revise",
-        "held",
-        "lane_gate",
-        "lane_unproven",
-        "revise",
-    )
+        J[1], "discovery_response.revise", "held", "lane_gate", "lane_unproven", "revise")  # fmt: skip
     for key, sub in (("document-drafter.discovery_set", "fresh"), ("document-drafter.amended_discovery_response",
                      "amended"), ("unknown-lane.x", "unknown"), ("document-drafter.library_setup", "library_setup")):  # fmt: skip
-        assert mx_derive(reg, f"lane_unproven: {key}") == sub
+        assert mx.derive(reg, "lane_unproven", f"lane_unproven: {key}") == sub
 
 
-def mx_derive(reg, reason):
-    from bin.lib import miss_subs as mx
-
-    return mx.derive(reg, "lane_unproven", reason)
-
-
-def test_a_hand_finish_never_takes_a_recorded_signature_away(reg):
-    # r1 (c01): stopped, then SMD delivered by hand on the ledger: its helped signature is c01's own.
-    # r2 (c02): the same stop, and the census says a person finished it: the added helped miss copies
-    # the stop and would land on r1's helped signature (MISS-PROOF-2, 13 to 10). It is not added there,
-    # so the collector of proof 1 and the collector now separate the same causes. r2 owns its second
-    # job's stop.
+def test_a_hand_finish_never_counts_toward_separation_and_the_key_never_decides_what_is_kept(reg):
+    # review r30 H1: a helped miss copies its stop, so it says how a request ended, never why. It is
+    # printed but never counted, on every run, and no signature is kept or dropped by a request's causes.
     rows = (_job(1, "list_matter: x") + _job(2, "list_matter: y") + _job(3, "vision: z")
             + [_row("MEDCHRON_JOB_DELIVERED", 30, job_id=J[1], run={"event": "hand_delivery", "by": "smd", "code": "list_matter"})])  # fmt: skip
+    misses = md.Deriver(reg).feed(rows).misses()
+    for r2_hand in ({"c01"}, {"c02"}):
+        reqs = [mh.Request("r1", [J[1]], hand={"c01"}), mh.Request("r2", [J[2], J[3]], hand=r2_hand, hand_done=True)]
+        sigs = mh.signatures(reqs, misses)
+        assert any(m.event == "helped" for m in sigs["r2"].values())  # kept whatever r2's causes are
     reqs = [mh.Request("r1", [J[1]], hand={"c01"}), mh.Request("r2", [J[2], J[3]], hand={"c02"}, hand_done=True)]
+    got = {v.cause: (v.verdict, v.own) for v in mh.judge(reqs, mh.signatures(reqs, misses))[0]}
+    assert got["c01"] == ("SHARED", 0)  # its only other signature is r2's stop too; the helped one is not a cause
+    assert got["c02"] == ("SEPARATED", 1)  # by its second job's stop
     out = _lines(reg, rows, reqs)
-    assert "ATTRIBUTE now separated=2 vs_now=+0" in out
-    assert "ATTRIBUTE proof_1_collector separated=2 vs_now=+0" in out
-    assert "ATTRIBUTE now_but_no_hand_finishes separated=2 vs_now=+0" in out
-    sigs = mh.signatures(reqs, md.Deriver(reg).feed(rows).misses())
-    assert not [m for m in sigs["r2"].values() if m.by == "census"]  # the census hand finish added nothing
+    assert "ATTRIBUTE now separated=1 vs_now=+0" in out
+    assert "ATTRIBUTE proof_1_collector separated=1 vs_now=+0" in out
 
 
-def test_a_hand_finish_on_a_signature_nobody_owns_is_still_added(reg):
-    rows = _job(1, "list_matter: x") + _job(2, "vision: z")
-    reqs = [mh.Request("r1", [J[1], J[2]], hand={"c01"}, hand_done=True)]
-    sigs = mh.signatures(reqs, md.Deriver(reg).feed(rows).misses())
-    assert [m.code for m in sigs["r1"].values() if m.event == "helped"] == ["list_matter"]
+def test_a_request_with_only_a_helped_miss_is_unseen(reg):
+    rows = [_row("MEDCHRON_JOB_SUBMITTED", 1, job_id=J[1]),
+            _row("MEDCHRON_JOB_DELIVERED", 2, job_id=J[1], run={"event": "hand_delivery", "by": "smd"})]  # fmt: skip
+    reqs = [mh.Request("r1", [J[1]], hand={"c01"})]
+    (v,) = [x for x in mh.judge(reqs, mh.signatures(reqs, md.Deriver(reg).feed(rows).misses()))[0] if x.cause == "c01"]
+    assert v.verdict == "UNSEEN"
+
+
+def test_the_live_bar_drops_every_input_the_seat_never_has(reg):
+    # review r30 H3: a census stop, a census hand finish and a classifier sub are diagnostic only.
+    rows = _job(1, "audit_unrepaired: x") + _job(2, "audit_unrepaired: y")
+    misses = md.Deriver(reg).feed(rows).misses()
+    reqs = [mh.Request("r1", [J[1]], hand={"c01"}), mh.Request("r2", [J[2]], hand={"c02"}),
+            mh.Request("r3", [], "k", "intake/no_job_created", hand={"c03"}, hand_done=True)]  # fmt: skip
+    for m in misses:  # what a classifier pick would do to the shared stop
+        m.sub = "guard_any" if m.job == J[1] else ""
+    full, _ = mh.report(reqs, misses, reg)
+    assert "BAR diagnostic causes separated 3/23" in " ".join(full)
+    line, ok = mh.live_bar(reqs, md.Deriver(reg).feed(rows).misses())
+    assert line == "BAR live-equivalent causes separated 0/23 DESIGN COMES BACK" and not ok
 
 
 def test_a_sub_code_alone_never_loses_a_request(reg):
@@ -188,3 +192,14 @@ def test_nothing_moved_prints_no_lost_line(reg):
     out = _lines(reg, rows, reqs)
     assert not [ln for ln in out if ln.startswith(("LOST ", "MOVED "))]
     assert all(ln.endswith("separated=2 vs_now=+0") for ln in out if ln.startswith("ATTRIBUTE "))
+
+
+def test_a_plain_sentence_reason_reads_new(reg):
+    # review r30 M3: a reason with no leading code is uncoded, and uncoded is never a known cause.
+    rows = _job(1, "the runner stopped before the draft was written", "DRAFTING")
+    (m,) = md.Deriver(reg).feed(rows).misses()
+    assert m.code == "uncoded" and not reg.known(m.lane, m.code, m.sub)
+    assert reg.known("drafting", "audit_unrepaired") and not reg.known("medchron", "uncoded", "render")
+    reqs = [mh.Request("r1", [J[1]], hand={"c01"})]
+    lines, _ = mh.report(reqs, [m], reg)
+    assert "NEW causes=1 requests=1" in lines
