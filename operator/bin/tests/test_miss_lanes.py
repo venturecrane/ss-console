@@ -137,7 +137,7 @@ PENDING_REASONS = {
     "merge_lost_entry: the merge falsifier found an entry lost": "merge_lost_entry",
     "merge_lost_fact: the merge falsifier found a fact of a sentence stated once lost": "merge_lost_fact",
     "render_unmeasured: render: the redo's new document pages could not be measured": "render_unmeasured",
-    "redo_no_collapse: render: the merge left no record that each visit was written once": "redo_no_collapse",
+    "redo_no_collapse: render: the redo's record does not show each visit written once": "redo_no_collapse",
     "redo_refused:not_root: a redo of a delivered chronology is SMD's act on the seat": "redo_refused",
 }
 REDO_SUBS = ("not_root", "not_delivered", "superseded", "update_row", "not_newest", "other_client", "bad_request")

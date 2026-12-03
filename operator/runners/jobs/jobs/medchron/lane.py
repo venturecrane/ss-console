@@ -51,7 +51,7 @@ from ..matter import store as page_store_mod
 from ..proof import holds as proof_holds, watch as proof_watch
 from ..skill_load import load_line
 from ..stages import vision_seed
-from . import allowance as allowance_mod, config as config_mod, core_counts, job as job_mod, unrecorded
+from . import allowance as allowance_mod, config as config_mod, core_counts, job as job_mod, redo_live, unrecorded
 from . import progress as progress_mod
 from .covered import delivery_fields, wake_folder_lines
 
@@ -180,10 +180,15 @@ class MedchronLane(Daemon):
             "requested_by",
             "request_ref",
             "update",
+            "redo_of",  # 2026-12-02: SMD's redo (``medchron/redo.py``)
+            "redo_pages_before",  # its render holds over ``redo.PAGES_SHARE`` of these
         ):
             if env.get(key) is not None:
                 doc[key] = env[key]
         doc.update(vision_seed.staged_fields(env, self.run_dir, job_id))
+        if env.get("redo_of"):
+            self._seed_redo(env, data_root / self.customer_slug)
+            doc["redo_newer"] = self._redo_newer(job_id)
         # The month's state is read FRESH here, on every run and every resume,
         # never taken from the envelope: the envelope's copy was true when the
         # job was submitted and is stale the moment any other job records cents.
@@ -229,7 +234,81 @@ class MedchronLane(Daemon):
             fields.update(delivery_fields(worst, outcomes))
         return state, fields, stage
 
+    def _redo_newer(self, job_id: str) -> str:
+        """``none``, the newer delivered job's id, or ``unknown`` when the
+        broker could not be read (render then holds: ``redo.newer``)."""
+        try:
+            job = self.broker.status(job_id) or {}
+        except Exception as exc:  # noqa: BLE001 - could not ask is never "none newer"
+            logger.error("redo %s: newer-delivery read failed: %s", job_id, exc)
+            return "unknown"
+        if "redo_newer" not in job:
+            return "unknown"
+        return str(job["redo_newer"]) if job["redo_newer"] else "none"
+
+    def _seed_redo(self, env: dict[str, Any], slug_dir: Path) -> None:
+        """A redo's work is the delivered job's, staged by ``redo_form``, seeded
+        once, every stage from the merge on reopened (``redo_seed``). A redo
+        with nothing staged is refused by the driver before it reads anything."""
+        from . import dag, redo_seed
+
+        try:
+            redo_seed.seed(
+                redo_seed.staging(self.run_dir, str(env.get("redo_staging") or "")),
+                slug_dir,
+                [str(u["unit"]) for u in env["units"]],
+                [s.name for s in dag.stages_from(redo_seed.FROM_STAGE)],
+            )
+        except redo_seed.SeedMissing as exc:
+            logger.error("redo %s not seeded: %s", env["redo_of"], exc)
+
+    def _discard_redo_staging(self, job_id: str) -> None:
+        """A redo's staged copy is seeded before its first stage, so by any
+        ending (delivered, held, failed, stopped) what is left of it is spare."""
+        from . import redo_seed
+
+        try:
+            env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            token = str(env.get("redo_staging") or "") if isinstance(env, dict) else ""
+            if token:
+                redo_seed.discard(redo_seed.staging(self.run_dir, token))
+        except (OSError, ValueError, redo_seed.SeedMissing):
+            return
+
+    def _redo_fields(self, job_id: str, fields: dict[str, Any]) -> None:
+        """A redo's delivered row carries both documents' measured pages
+        (``redo.delivery_block``), which its one-sentence reply states."""
+        from . import redo
+
+        try:
+            env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        block = redo.delivery_block(env, self.job_dir(job_id) / "data" / self.customer_slug)
+        if block is not None and isinstance(fields.get("delivery"), dict):
+            fields["delivery"]["redo"] = block
+
+    def _redo_still_newest(self, job_id: str, state: str, fields: dict[str, Any]) -> str:
+        """A redo's delivery is recorded only while it is still the newest:
+        read again here, before the wake (``redo_live``). A newer delivery,
+        named by its job id, holds it with no wake. A read that failed holds
+        nothing: ``unconfirmed``, and ``_report`` leaves the ending unrecorded
+        for the next poll to read again (``redo_live.defer``)."""
+        if not isinstance((fields.get("delivery") or {}).get("redo"), dict):
+            return state
+        newer = self._redo_newer(job_id)
+        if newer == "none":
+            return state
+        if newer == "unknown":
+            return "unconfirmed"
+        fields["reason"] = (
+            f"redo_refused:not_newest: a newer chronology on this matter is job {newer}, read after the redo "
+            "filed; the redo is not recorded as delivered and the firm is told nothing"
+        )
+        return "held"
+
     def _report(self, job_id: str, code: int, out: str) -> str:
+        self._discard_redo_staging(job_id)
         outcomes = verdict_mod.read(self.job_dir(job_id), out)
         stage: str | None = None
         fields: dict[str, Any]
@@ -237,6 +316,12 @@ class MedchronLane(Daemon):
             state, fields = "failed", {"reason": verdict_mod.lost(code)[:500]}
         else:
             state, fields, stage = self._ledger_fields(outcomes)
+        if state == "delivered":
+            self._redo_fields(job_id, fields)
+            state = self._redo_still_newest(job_id, state, fields)
+            if state == "unconfirmed":
+                return redo_live.defer(self, job_id, code, out)
+        redo_live.confirmed(self, job_id)
         # What the job spent (``spend.py``): a lost verdict still records its
         # usage, and adds no figure at all when there is none to add.
         reported = fields.get("cents")
@@ -294,8 +379,18 @@ class MedchronLane(Daemon):
         """Each tick and while idle: record any ending the broker did not take,
         at most once a minute while one is still waiting."""
         super().poll_requests()
+        try:
+            redo_live.answer(self.jobs, self._redo_newer)  # a running redo's ask, just before it files
+        except Exception:  # a poll hook must not raise; logged with its trace
+            logger.exception("answering a redo's newer-delivery ask failed")
         if self.clock() < self.record_retry_at:
             return
+        try:
+            if redo_live.retry(self):  # a filed redo whose newer-delivery read failed
+                self.record_retry_at = self.clock() + unrecorded.RETRY_SECONDS
+        except Exception:  # a poll hook must not raise; logged with its trace
+            logger.exception("reading again for a parked redo ending failed")
+            self.record_retry_at = self.clock() + unrecorded.RETRY_SECONDS
         try:
             if not unrecorded.retry(self):
                 self.record_retry_at = self.clock() + unrecorded.RETRY_SECONDS
@@ -335,6 +430,9 @@ class MedchronLane(Daemon):
             f"Run the {SKILL} skill's DELIVER mode for chronology job {job_id}.",
             load_line(SKILL),
             f"Outcome: {state}. Matter number: {matter_no}.",
+            # SMD's redo: the seat sends its one-sentence reply in code
+            # (hermes-smd-reply ``turn_sources.WAKE_REDO``).
+            *(["Redo: yes."] if env.get("redo_of") else []),
             update_outcome.totals_line(fields, len(upd) > 1),
             *upd,
         ]

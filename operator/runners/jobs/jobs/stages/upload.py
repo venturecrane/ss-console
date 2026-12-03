@@ -18,6 +18,10 @@ counts as sent, and not proven, the stage holds for a person (wave 3).
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Callable
+
 from .. import filing
 from ..filing import EXIT_PRE_FLAG, EXIT_REFUSED, EXIT_SEND_UNKNOWN, EXIT_SHORT, FOLDER_SUFFIX_LIMIT
 from ..proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
@@ -42,9 +46,31 @@ EXITS = {
     EXIT_SEND_UNKNOWN: ("held", "upload: a send failed and its outcome is unknown; a person reads the folder"),
     EXIT_PRE_FLAG: ("held", "upload: delivery.json predates the sent flag; a person reads the folder"),
 }
+#: A redo, when the firm has had a newer chronology since the one redone (read
+#: live just before filing, ``medchron/redo_live``). Not a filing exit.
+EXIT_REDO_NOT_NEWEST = 5
+EXITS[EXIT_REDO_NOT_NEWEST] = (
+    "held",
+    "redo_refused:not_newest: upload: the firm has had a newer chronology on this matter than the one redone, "
+    "or that could not be read, just before filing; nothing was filed",
+)
 
 
-def run(sr: StageRun, *, pause: float = READBACK_PAUSE_SECONDS, tries: int = READBACK_TRIES) -> int:
+def run(
+    sr: StageRun,
+    *,
+    pause: float = READBACK_PAUSE_SECONDS,
+    tries: int = READBACK_TRIES,
+    ask_newer: Callable[[Path], str] | None = None,
+) -> int:
+    if getattr(sr.job, "redo_of", None):
+        from ..medchron import redo, redo_live
+
+        live = (ask_newer or redo_live.ask)(Path(sr.job.path).parent)
+        stale = redo.newer(SimpleNamespace(redo_newer=live))
+        if stale is not None:
+            sr.log(f"redo: not filed: {stale}")
+            return EXIT_REDO_NOT_NEWEST
     return filing.file_into_new_folder(
         lambda: sr.seat, sr.job.matter_id, sr.slug_dir, sr.unit.unit, sr.log, pause=pause, tries=tries
     )
@@ -53,6 +79,7 @@ def run(sr: StageRun, *, pause: float = READBACK_PAUSE_SECONDS, tries: int = REA
 __all__ = [
     "EXITS",
     "EXIT_PRE_FLAG",
+    "EXIT_REDO_NOT_NEWEST",
     "EXIT_REFUSED",
     "EXIT_SEND_UNKNOWN",
     "EXIT_SHORT",

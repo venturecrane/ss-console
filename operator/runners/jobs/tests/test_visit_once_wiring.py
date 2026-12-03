@@ -34,8 +34,10 @@ def test_the_full_lane_runs_visit_once_between_merge_and_group() -> None:
     assert dag.BY_NAME["merge"].invalidates == ("visit_once",)
     assert dag.BY_NAME["group"].requires == ("visit_once",)
     assert "visit_once" in dag.BY_NAME["filter"].requires
-    assert {c: r[0] for c, r in row.exit_map.items()} == {2: dag.HELD, 3: dag.REFUSED}
-    assert all(r[1].startswith("visit_once") for r in row.exit_map.values())
+    assert {c: r[0] for c, r in row.exit_map.items()} == {2: dag.HELD, 3: dag.REFUSED, 4: dag.HELD}
+    # 2 and 3 read as the stage's own; 4 is a redo's stop, its own code (``visit_once_redo.EXIT_REDO``).
+    assert all(row.exit_map[c][1].startswith("visit_once") for c in (2, 3))
+    assert row.exit_map[4][1].startswith("redo_no_collapse: visit_once:")
 
 
 def test_the_check_fails_when_merge_reopens_a_stage_the_lane_does_not_run() -> None:

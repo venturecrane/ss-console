@@ -109,7 +109,7 @@ from .negotiation_ledger import NegotiationLedger
 from .negotiation_ledger import subject as negotiation_subject
 from .note_ledger import NoteLedger
 from .msgraph_ops import MsGraphOps, MsGraphRefused, MsGraphTransportError
-from .recipient_policy import authored_policy, normalize_address, sender_key
+from .recipient_policy import normalize_address, reply_refusal, sender_key
 from .casefile_casework import after_bound_reply, casefile_ledger_of
 from .reply_scheduled import casefile_subject as _casefile_subject, scheduled_recipient_ok as _scheduled_recipient_ok
 from .thread_answered import after_finish
@@ -178,6 +178,21 @@ _JOB_ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
 #: Graph ids are URL-safe base64; no '/' or '+', which could restructure a path.
 _GRAPH_ID = re.compile(r"^[A-Za-z0-9=_-]{16,512}$")
+
+
+def request_email(ops: MsGraphOps, ref: str) -> dict[str, Any] | None:
+    """The received email a job's ``request_ref`` names in this seat's Inbox,
+    or None. The one lookup a job's reply binds through (``verify``), and that
+    a redo checks before it stages (``medchron_redo_reply``)."""
+    ref = ref.strip()
+    if _is_graph_ref(ref):
+        # 2026-10-14: the Operator recorded a chronology request by the
+        # mailbox's own Graph id (job 01M4VJK2, and the 09-22 jobs), and an
+        # RFC lookup of that id can never match, so the requester could
+        # never be answered in her thread. A Graph id resolves the same
+        # email through the same Inbox, sender and replyTo checks.
+        return msgraph_lookup.received_by_graph_id(ops, ref)
+    return msgraph_lookup.find_received(ops, f"<{ref.strip('<>')}>")
 
 
 def _is_graph_ref(ref: str) -> bool:
@@ -458,16 +473,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
         if kind in SCHEDULED_LANES and row.get("trigger") == "scheduled":
             return _verify_scheduled(broker, kind, ident, key, row)
         job_id, expected_sender = ident, row["requester"]
-        ref = str(row["request_ref"] or "").strip()
-        if _is_graph_ref(ref):
-            # 2026-10-14: the Operator recorded a chronology request by the
-            # mailbox's own Graph id (job 01M4VJK2, and the 09-22 jobs), and an
-            # RFC lookup of that id can never match, so the requester could
-            # never be answered in her thread. A Graph id resolves the same
-            # email through the same Inbox, sender and replyTo checks.
-            found = msgraph_lookup.received_by_graph_id(ops, ref)
-        else:
-            found = msgraph_lookup.find_received(ops, f"<{ref.strip('<>')}>")
+        found = request_email(ops, str(row["request_ref"] or ""))
         if found is not None:
             imid = found["internet_message_id"]
     elif kind == "message_graph":
@@ -477,13 +483,10 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     if found is None or not found["graph_message_id"]:
         raise BindingRefused("that email is not in this seat's Inbox as a received message")
     sender = found["sender"]
-    if not authored_policy(broker.customer_path).allows_reply_to(sender):
-        raise BindingRefused(
-            "the sender of that email is not someone this seat may reply to (scope.inbound_allow_from)"
-        )
+    refused = reply_refusal(broker.customer_path, sender, expected_sender, job=kind in JOB_KINDS)
+    if refused is not None:
+        raise BindingRefused(refused)
     if kind in JOB_KINDS:
-        if sender != normalize_address(expected_sender):
-            raise BindingRefused("that email's sender is not the person who requested the job")
         answered = after_finish(ops, _NOUN[kind], kind, ident, row, found["conversation_id"])
         if answered:
             raise _job_refused(answered, "thread_answered")

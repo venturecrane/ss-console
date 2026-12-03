@@ -497,7 +497,8 @@ def test_a_call_the_budget_cannot_fit_stops_the_stage_and_the_visit_keeps_its_un
     assert vo.run(sr) == 0
     assert calls.asked == ["x1-0", "x1-1"], "the third piece's call did not fit; the next visit never started"
     rec = _record(d)
-    assert rec["fell_back_by_reason"] == {"budget": 1} and rec["composed"] == 0 and rec["not_selected"] == 1
+    # The stopped visit is not a fall-back: it and the next are not_selected (2026-12-03).
+    assert rec["fell_back"] == 0 and rec["composed"] == 0 and rec["not_selected"] == 2
     assert (d / "merged.md").read_bytes() == (d / "merged_union.md").read_bytes()
 
 

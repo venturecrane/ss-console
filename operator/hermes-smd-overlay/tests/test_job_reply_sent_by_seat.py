@@ -238,3 +238,136 @@ def test_the_alert_row_carries_no_body(seat) -> None:
     _drafting_wake(mod)
     mod.on_turn_end(session_id=WAKE)
     assert WORDS not in json.dumps(_alerts(d1))
+
+
+def test_a_chronology_redo_is_sent_by_the_seat_and_an_ordinary_chronology_is_not() -> None:
+    """A chronology REDO's reply is one fixed sentence the seat
+    sends in code (ss-console ``reply_text.code_sent``); any other chronology
+    job's reply stays the model's. A row read that fails counts as owed only
+    for a wake that said it is a redo.
+    FALSIFIER: without the row check ``owed`` returns None for every medchron wake."""
+    mod = load_plugin("hermes-smd-reply")
+    owed = mod.job_reply.owed
+    wake = ("medchron_job", "01M8TBR8000000000000000000")
+    assert owed(wake, False, lambda _w: True) == wake
+    assert owed(wake, False, lambda _w: False) is None
+    assert owed(wake, True, lambda _w: True) is None
+    assert owed(wake, False) is None
+
+    def unreadable(_w):
+        raise BrokerError("down", code="x")
+
+    # An ordinary chronology's reply stays the model's when the row cannot be
+    # read (the failure is paged); a wake that said "Redo: yes." is still owed.
+    assert owed(wake, False, unreadable) is None
+    assert owed(wake, False, unreadable, True) == wake
+    assert owed(("drafting_job", wake[1]), False) == ("drafting_job", wake[1])
+
+
+def test_a_failed_row_read_is_paged(monkeypatch) -> None:
+    import sys
+    import types
+
+    mod = load_plugin("hermes-smd-reply")
+    pages: list[tuple[str, str]] = []
+
+    class _Scope:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def set_tag(self, *_a):
+            return None
+
+        def set_extra(self, *_a):
+            return None
+
+    fake = types.SimpleNamespace(
+        new_scope=_Scope, capture_message=lambda msg, level="": pages.append((msg, level))
+    )
+    monkeypatch.setitem(sys.modules, "sentry_sdk", fake)
+
+    def unreadable(_w):
+        raise BrokerError("down", code="x")
+
+    mod.job_reply.owed(("medchron_job", "01M8TBR8000000000000000000"), False, unreadable)
+    assert pages == [(mod.job_reply.ROW_UNREAD, "error")]
+
+
+def test_a_chronology_wake_says_whether_it_is_a_redo() -> None:
+    from shared.turn_sources import HANDOFF_SENDER, TurnSources
+
+    src = TurnSources()
+    jid = "01M8TBR8000000000000000000"
+    src.note(
+        "s1",
+        HANDOFF_SENDER,
+        f"Run the skill's DELIVER mode for chronology job {jid}.\nRedo: yes.\n",
+    )
+    src.note("s2", HANDOFF_SENDER, f"Run the skill's DELIVER mode for chronology job {jid}.\n")
+    assert src.redo("s1") is True
+    assert src.redo("s2") is False
+
+
+def test_the_seat_reads_whether_a_chronology_job_is_a_redo(monkeypatch) -> None:
+    from shared import workspace_broker
+
+    mod = load_plugin("hermes-smd-reply")
+    asked: list[dict] = []
+    rows = {"R": {"redo_of": "OLD"}, "P": {}}
+
+    def request(payload, **_kw):
+        asked.append(payload)
+        return {"ok": True, "job": rows[payload["job_id"]]}
+
+    monkeypatch.setattr(workspace_broker, "request", request)
+    assert mod.job_reply.redo_row(("medchron_job", "R")) is True
+    assert mod.job_reply.redo_row(("medchron_job", "P")) is False
+    assert asked[0] == {"action": "medchron_job_status", "job_id": "R"}
+
+
+def _redo_wake(mod, redo_line: bool = True) -> None:
+    mod.on_pre_llm_call(
+        session_id=WAKE,
+        sender_id="webhook:handoff",
+        user_message=(
+            f"Run the medical-chronology skill's DELIVER mode for chronology job {JOB}.\n"
+            + ("Redo: yes.\n" if redo_line else "")
+        ),
+    )
+
+
+def test_a_redo_wakes_draft_is_replaced_by_the_brokers_words(seat, monkeypatch) -> None:
+    """Step (0c) decides with ``job_reply.owed``: a chronology redo's own
+    draft is never sent, the broker's words go instead.
+    FALSIFIER: checking CODE_SENT_KINDS only lets the redo's draft through."""
+    mod, d1, broker = seat
+    monkeypatch.setattr(mod.job_reply, "redo_row", lambda _w: True)
+    _redo_wake(mod)
+    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    _draft(mod, [ADMIN], body=OWN)
+    assert [s["comment"] for s in broker.sends] == [WORDS]
+    assert broker.sends[0]["binding"] == {"kind": "medchron_job", "job_id": JOB}
+    mod.on_turn_end(session_id=WAKE)
+    assert len(broker.sends) == 1 and not _alerts(d1)
+
+
+def test_an_ordinary_chronology_is_the_models_when_the_row_cannot_be_read(
+    seat, monkeypatch
+) -> None:
+    mod, _d1, broker = seat
+
+    def unreadable(_w):
+        raise BrokerError("down", code="x")
+
+    monkeypatch.setattr(mod.job_reply, "redo_row", unreadable)
+    _redo_wake(mod, redo_line=False)
+    mod.on_turn_end(session_id=WAKE)
+    assert broker.sends == []
+    # The same wake that said it is a redo is still owed its reply.
+    mod.binding.TURN_SOURCES._reset_for_tests()
+    _redo_wake(mod)
+    mod.on_turn_end(session_id=WAKE)
+    assert [s["comment"] for s in broker.sends] == [WORDS]

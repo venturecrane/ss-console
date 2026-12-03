@@ -58,7 +58,9 @@ def _stamp(m: re.Match[str]) -> str:
     return f"{yy}{mm}{dd}.{int(m.group(4) or 1):04d}"
 
 
-def _pick(cands: list[tuple[dict[str, Any], re.Match[str]]], file_id: str | None) -> dict[str, Any]:
+def _pick(
+    cands: list[tuple[dict[str, Any], re.Match[str]]], file_id: str | None, live: frozenset[str] = frozenset()
+) -> dict[str, Any]:
     if file_id:
         hit = [d for d, _ in cands if str(d.get("id")) == file_id]
         if not hit:
@@ -73,6 +75,12 @@ def _pick(cands: list[tuple[dict[str, Any], re.Match[str]]], file_id: str | None
     newest = max(_stamp(m) for _, m in cands)
     top = [d for d, m in cands if _stamp(m) == newest]
     if len(top) > 1:
+        # A tie the firm's record settles: the one file a live (not superseded)
+        # delivered chronology filed, e.g. a redo beside the one it replaced
+        # filed the same day (``job.delivered_files``, 2026-12-02).
+        held = [d for d in top if str(d.get("id")) in live]
+        top = held if len(held) == 1 else top
+    if len(top) > 1:
         raise LocateHold(
             f"{len(top)} chronology documents for this client carry the newest date and version; "
             "name the one to update by id"
@@ -81,14 +89,21 @@ def _pick(cands: list[tuple[dict[str, Any], re.Match[str]]], file_id: str | None
 
 
 def locate(
-    docs: list[dict[str, Any]], folders: list[dict[str, Any]], *, template: str, client: str, file_id: str | None
+    docs: list[dict[str, Any]],
+    folders: list[dict[str, Any]],
+    *,
+    template: str,
+    client: str,
+    file_id: str | None,
+    held_ids: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """The update plan's matter half: the delivered document, its folder, the
-    exhibits in that folder, and the other files there (left alone)."""
+    exhibits in that folder, and the other files there (left alone). ``held_ids``:
+    the file ids live delivered chronologies filed, which settle a tie."""
     rx = name_pattern(template, client)
     live = [d for d in docs if not d.get("deleted")]
     cands = [(d, m) for d in live if (m := rx.match(vendor_name(d)))]
-    doc = _pick(cands, file_id)
+    doc = _pick(cands, file_id, held_ids)
     folder_id = str(doc.get("folderId") or "")
     paths = {str(f.get("id")): str(f.get("path") or f.get("name") or "") for f in folders}
     if not folder_id or folder_id not in paths:

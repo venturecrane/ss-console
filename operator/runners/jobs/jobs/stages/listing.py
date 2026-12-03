@@ -26,10 +26,30 @@ from .base import StageRun
 
 #: "This RUN is an update": `dag.py` maps it to REFUSED with the update shape.
 DELIVERED_EXIT = 3
+#: A redo whose saved work was not seeded (``medchron/redo_seed``): it never lists or reads.
+UNSEEDED_EXIT = 4
+EXITS = {
+    DELIVERED_EXIT: (
+        "refused",
+        "list_matter: this matter already holds a delivered chronology, so the request is an update "
+        'into it, not a run; nothing was read or charged. Resubmit with update: {"into": '
+        '"delivered_chronology", "chronology_file_id": "<the delivered document id>"} and '
+        "selection.include_file_ids naming only the documents the delivery did not cover",
+    ),
+    UNSEEDED_EXIT: (
+        "refused",
+        "redo_unseeded: list_matter: a redo runs only from the delivered job's saved work, and none was seeded; "
+        "nothing was read or charged",
+    ),
+}
 DEFAULT_TEMPLATE = "{CLIENT} - Medical Chronology {MM-DD-YY}.docx"
 
 
 def run(sr: StageRun) -> int:
+    if getattr(sr.job, "redo_of", None):
+        # A seeded redo has this stage done; reaching it means nothing was seeded.
+        sr.log("a redo rebuilds from the delivered job's saved work, and none was seeded")
+        return UNSEEDED_EXIT
     matter_id = sr.job.matter_id
     docs = sr.seat.list_files(matter_id)
     folders = sr.seat.folder_tree(matter_id)

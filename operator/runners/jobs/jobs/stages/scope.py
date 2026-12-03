@@ -261,6 +261,58 @@ def _itemize_all(sr: StageRun, d: Path, pre: list[dict[str, str]], post: list[di
     return 0
 
 
+def _verdicts(sr: StageRun, d: Path, pre: list[dict[str, str]]) -> dict[int, tuple[str, str]]:
+    """Each pre-incident entry's (MATERIAL|OMIT, reason) by its number. One
+    paid call over the entries not already decided: a redo reuses the
+    delivered job's verdict for a visit (date and provider key) asked with the
+    same model, prompt and injuries that ``visit_once`` did not recompose
+    (``medchron/redo_reuse``). The triage file records every verdict, in
+    this run's numbering."""
+    from ..medchron import redo_reuse
+
+    model, injuries = llm.model_for(sr.cfg, "judgment"), str(sr.job.injuries)
+    system = prompts.load("filter-system", sr.cfg)
+    asked = redo_reuse.prompt_sha(system)
+    prior = redo_reuse.filter_verdicts(sr)  # {} unless a redo
+    new = redo_reuse.recomposed(d) if prior else set()  # visits visit_once rewrote: asked again
+    keys = [redo_reuse.filter_key(e["text"], model, injuries, asked) for e in pre]
+    verdict: dict[int, tuple[str, str]] = {}
+    ask: list[int] = []
+    for i, e in enumerate(pre, 1):
+        k = keys[i - 1]
+        got = None if e["text"].strip() in new or keys.count(k) > 1 else prior.get(k)
+        if got is None:
+            ask.append(i)
+        else:
+            verdict[i] = got
+    if prior:
+        sr.log(f"  redo: {len(verdict)} pre-incident verdict(s) reused, {len(ask)} asked")
+    if ask:
+        payload = f"CLAIM INJURIES: {sr.job.injuries}\n\nPRE-INCIDENT ENCOUNTERS:\n\n" + "\n\n".join(
+            brief(n, pre[i - 1]) for n, i in enumerate(ask, 1)
+        )
+        r = sr.doorway.call(
+            "filter",
+            model=model,
+            system=system,
+            max_tokens=16000,
+            messages=[{"role": "user", "content": payload}],
+            effort="high",
+            stream=True,
+            custom_id="filter",
+        )
+        for line in r.text.splitlines():
+            m = VERDICT.match(line)
+            if m and 0 < int(m.group(1)) <= len(ask):
+                verdict[ask[int(m.group(1)) - 1]] = (m.group(2), m.group(3).strip())
+    (d / "preincident_triage.txt").write_text(
+        "\n".join(f"{i} | {v} | {why}" for i, (v, why) in sorted(verdict.items())), encoding="utf-8"
+    )
+    question = {"model": model, "prompt": asked, "injuries": injuries}
+    (d / redo_reuse.FILTER_QUESTION).write_text(json.dumps(question, indent=1), encoding="utf-8")
+    return verdict
+
+
 def run(sr: StageRun) -> int:
     d = sr.slug_dir / "runs" / sr.unit.unit
     incident = sr.job.incident_date
@@ -287,26 +339,7 @@ def run(sr: StageRun) -> int:
     sr.log(f"{sr.unit.unit}: {len(pre)} pre-incident, {len(post)} post-incident")
     if sr.cfg.itemize_all_pre_incident:
         return _itemize_all(sr, d, pre, post)
-    verdict: dict[int, tuple[str, str]] = {}
-    if pre:
-        payload = f"CLAIM INJURIES: {sr.job.injuries}\n\nPRE-INCIDENT ENCOUNTERS:\n\n" + "\n\n".join(
-            brief(i, e) for i, e in enumerate(pre, 1)
-        )
-        r = sr.doorway.call(
-            "filter",
-            model=llm.model_for(sr.cfg, "judgment"),
-            system=prompts.load("filter-system", sr.cfg),
-            max_tokens=16000,
-            messages=[{"role": "user", "content": payload}],
-            effort="high",
-            stream=True,
-            custom_id="filter",
-        )
-        (d / "preincident_triage.txt").write_text(r.text, encoding="utf-8")
-        for line in r.text.splitlines():
-            m = VERDICT.match(line)
-            if m:
-                verdict[int(m.group(1))] = (m.group(2), m.group(3).strip())
+    verdict = _verdicts(sr, d, pre) if pre else {}
     keep_pre, omit_pre = [], []
     for i, e in enumerate(pre, 1):
         v = verdict.get(i)

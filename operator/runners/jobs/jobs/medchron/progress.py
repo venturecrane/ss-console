@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from ..broker_client import BrokerError
+from .core_counts import own_runs
 
 logger = logging.getLogger("jobs.daemon")
 
@@ -36,7 +37,7 @@ def current(job_dir: Path) -> dict[str, str]:
     files: the stage started last among those now running, and the latest
     finish any unit expects. Empty when nothing is running or nothing reads."""
     started, stage, finish = "", "", ""
-    for path in sorted(job_dir.glob("data/*/runs/*/state.json")):
+    for path in own_runs(job_dir, "state.json"):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
