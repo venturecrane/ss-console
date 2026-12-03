@@ -1016,6 +1016,16 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # Example 6 / Named risk 4: revise pairs an index inside an older response, and a separate one per response.
     ("revise_pairs_both_index_forms", "", "firm", ("delivered",), "", "",
      "test_drafting_standalone_index.py::test_two_production_responses_each_pair_with_their_own_index_file"),
+    # Exhibits plan 2026-12-01, Example 1: the responses, the exhibit PDFs and a matching index, filed together.
+    ("exhibits_delivered_with_the_responses", "", "firm", ("delivered",), "", "",
+     "test_drafting_exhibits_job.py::test_example_1_the_responses_the_exhibits_and_a_matching_index_are_filed_together"),
+    # Example 7: over the cap before spend, the responses are filed without exhibits or an index; SMD finishes them.
+    # The firm is told nothing new without the Captain's wording (review r32, 2026-12-02): SMD's, silently.
+    ("exhibits_held_responses_filed", "exhibit_hold", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_exhibits_job.py::test_example_7_over_the_cap_files_the_responses_with_no_exhibit_and_no_index"),
+    # A response still naming an exhibit that is not delivered stops at the gate; nothing is filed.
+    ("exhibit_named_not_delivered_files_nothing", "exhibit_missing", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_exhibits_job.py::test_a_cite_to_an_undelivered_exhibit_that_reaches_the_gate_files_nothing"),
     # Cause 23 (2026-12-02): a change request with one change no standard change writes files the rest.
     ("revise_files_what_it_can_and_leaves_the_rest_for_smd", "revise_item_left", "smd", ("delivered",),
      "{item}: left as filed", "smd_noted",

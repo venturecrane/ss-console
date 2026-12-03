@@ -16,6 +16,11 @@ the lane records:
   a foreign-identity check, a billing chart, an evidence page, an update's
   delivered pages, a served form's pages), pymupdf with no lock.
 * :func:`page_grays`: every page as a grayscale image (the form checkbox read).
+* :func:`page_prints`: each page's content fingerprint (the exhibit build's
+  duplicate test).
+* :class:`PageImages`: the image questions ``record_layers`` and
+  ``readable.vision_pages`` ask of each page, in time that does not grow with
+  the file.
 
 MEMORY (2026-10-13: A&P litigation job 01M4V2G6 was OOM-killed in its 1 GiB
 cgroup at 2525 of 4808 documents). MuPDF keeps a PROCESS-WIDE store of
@@ -30,6 +35,7 @@ vision call: a document's footprint is gone before the next one starts.
 
 from __future__ import annotations
 
+import re
 import threading
 from pathlib import Path
 from typing import Any, Callable
@@ -114,6 +120,186 @@ def court_layers(
     return texts, picks, images
 
 
+class NotPdf(ValueError):
+    """A file read as a PDF that is not one (a picture or a web page saved
+    with a ``.pdf`` name)."""
+
+
+def refuse_not_pdf(doc: Any) -> None:
+    """Raise :class:`NotPdf` for a document pymupdf opened as something else.
+    WHY (exhibits rehearsal, 2026-12-02): asking such a document a PDF
+    question (``page.xref``) ended the whole process with a segmentation
+    fault, which no ``except`` catches; the job died instead of holding."""
+    if not doc.is_pdf:
+        raise NotPdf("the file is not a PDF")
+
+
+class PageImages:
+    """The images each page of one open document lists, and where the listed
+    ones are drawn, answered as ``page.get_images()`` and
+    ``page.get_image_rects()`` answer them, in time that does not grow with the
+    file.
+
+    WHY (2026-12-01): both pymupdf calls walk the page's whole image
+    dictionary, and ``get_image_rects`` decodes one image per call. A scanner
+    that lists every page's picture in ONE dictionary all pages share makes
+    each page's walk as long as the file: a 1,531-page file took about 40
+    minutes to read for exhibits, and :func:`record_layers` and
+    ``readable.vision_pages`` were each quadratic on it (800 pages: 16 s each,
+    against 0.25 s and 0.11 s on an ordinary file). A page's list depends only
+    on the dictionary it reads, so the list is asked for once per dictionary,
+    and each image is decoded once per document."""
+
+    def __init__(self, doc: Any) -> None:
+        self.doc = doc
+        self._listed: dict[tuple[str, int], list[Any]] = {}
+        self._digest: dict[int, bytes] = {}
+        self._where: dict[tuple[str, int], dict[bytes, list[int]]] = {}
+
+    def _key(self, page: Any) -> tuple[str, int] | None:
+        """The shared object the page's image list comes from, or None when
+        the page's resources are its own (nothing to share). A document
+        pymupdf opened as something other than a PDF (a picture saved with a
+        ``.pdf`` name) has no resources to share: its pages are asked the
+        per-page questions, as before this class, since ``page.xref`` on such a
+        page ends the process (review 2026-12-02: the chronology and demand
+        lanes read such files and must read them as they did)."""
+        if not self.doc.is_pdf:
+            return None
+        node = page.xref
+        for _ in range(64):
+            # The image list is read from the resources' XObject dictionary
+            # alone, so a shared XObject object is the narrowest exact key.
+            kind, val = self.doc.xref_get_key(node, "Resources")
+            if kind in ("xref", "dict"):
+                k2, v2 = self.doc.xref_get_key(node, "Resources/XObject")
+                if k2 == "xref":
+                    return ("xobject", int(v2.split()[0]))
+                if kind == "xref":
+                    return ("resources", int(val.split()[0]))
+                return None if node == page.xref else ("inherited", node)
+            kp, vp = self.doc.xref_get_key(node, "Parent")
+            if kind != "null" or kp != "xref":
+                return None
+            node = int(vp.split()[0])
+        return None
+
+    def listed(self, page: Any) -> list[Any]:
+        """``page.get_images()``."""
+        key = self._key(page)
+        if key is None:
+            return page.get_images()
+        if key not in self._listed:
+            self._listed[key] = page.get_images()
+        return self._listed[key]
+
+    def covered(self, page: Any) -> float:
+        """The sum ``readable._pictured`` took: for each listed image in list
+        order, the area inside the page of every place its pixels are drawn
+        (``get_image_rects``: drawn images matched by pixel digest), added in
+        the same order, so the float is the same to the last bit."""
+        import pymupdf
+
+        listed, key = self.listed(page), self._key(page)
+        where = self._where.get(key) if key is not None else None
+        if where is None:
+            where = {}
+            for pos, img in enumerate(listed):
+                xref = img[0]
+                if xref not in self._digest:
+                    self._digest[xref] = pymupdf.Pixmap(self.doc, xref).digest
+                where.setdefault(self._digest[xref], []).append(pos)
+            if key is not None:
+                self._where[key] = where
+        infos = page.get_image_info(hashes=True)
+        drawn: dict[bytes, list[Any]] = {}
+        for im in infos:
+            drawn.setdefault(im["digest"], []).append(pymupdf.Rect(im["bbox"]))
+        covered = 0.0
+        for pos in sorted(p for d in drawn if d in where for p in where[d]):
+            for r in drawn[self._digest[listed[pos][0]]]:
+                covered += abs(r & page.rect)
+        return covered
+
+
+_DO = re.compile(rb"/([^\s/\[\]()<>{}%]+)\s+Do\b")
+
+
+def _xobject(doc: Any, xref: int, name: str) -> int:
+    """The xref a page's ``/<name> Do`` draws: the page's resources, then its
+    parents' (inherited). One dictionary lookup per level."""
+    for _ in range(64):
+        kind, val = doc.xref_get_key(xref, f"Resources/XObject/{name}")
+        if kind == "xref":
+            return int(val.split()[0])
+        kind, val = doc.xref_get_key(xref, "Parent")
+        if kind != "xref":
+            return 0
+        xref = int(val.split()[0])
+    return 0
+
+
+#: How deep a form drawn inside a form is followed for the print.
+FORM_DEPTH = 8
+
+
+def page_prints(path: Path) -> list[str]:
+    """Each page's content fingerprint: its drawing instructions and the raw
+    bytes of every object it draws (pictures, forms), each object hashed once,
+    and every object a drawn form draws in turn. Two pages share a print when
+    they draw the same thing; the same words over a different picture do not
+    (the exhibit build's duplicate test).
+    WHY (rehearsal 2026-12-02): a scan whose every page is a form wrapping its
+    picture hashed the form's few drawing words only, so two different scanned
+    files of the same length printed the same and the second was left out as a
+    copy (10 pages the hand kept). A page that draws a name that does not
+    resolve, on the page or inside any form it draws, prints as its own (file
+    path and page number): a page whose pictures cannot be followed is never
+    taken as a copy (review round 8, 2026-12-02)."""
+    import hashlib
+
+    import pymupdf
+
+    out: list[str] = []
+    #: Each drawn object's hash, and whether it (or anything it draws) names an
+    #: object that does not resolve.
+    streams: dict[int, tuple[str, bool]] = {}
+
+    def obj(doc: Any, x: int, depth: int) -> tuple[str, bool]:
+        if x not in streams:
+            streams[x] = ("?", False)  # a form that draws itself stops here
+            h, broken = hashlib.sha256(doc.xref_stream_raw(x) or b""), False
+            if depth < FORM_DEPTH and doc.xref_get_key(x, "Subtype")[1] == "/Form":
+                body = doc.xref_stream(x) or b""
+                for name in _DO.findall(body):
+                    kind, val = doc.xref_get_key(x, f"Resources/XObject/{name.decode('latin-1')}")
+                    if kind != "xref":
+                        broken = True
+                        h.update(b"?" + name)
+                        continue
+                    inner, bad = obj(doc, int(val.split()[0]), depth + 1)
+                    h.update(inner.encode())
+                    broken = broken or bad
+            streams[x] = (h.hexdigest(), broken)
+        return streams[x]
+
+    with pymupdf.open(str(path)) as doc:
+        unopened.refuse_locked(doc)
+        refuse_not_pdf(doc)
+        for page in doc:
+            body = page.read_contents() or b""
+            h, broken = hashlib.sha256(body), False
+            for name in _DO.findall(body):
+                x = _xobject(doc, page.xref, name.decode("latin-1"))
+                inner, bad = obj(doc, x, 0) if x else ("?" + name.decode("latin-1"), True)
+                h.update(inner.encode())
+                broken = broken or bad
+            if broken:  # unique to this page: never a copy of any other
+                h.update(f"?{path}#{page.number}".encode())
+            out.append(h.hexdigest())
+    return out
+
+
 def record_layers(path: Path) -> list[dict[str, Any]]:
     """Demand's preflight: each page's number, text layer, and whether it
     carries an image. A locked file raises ``unopened.Locked``."""
@@ -122,9 +308,10 @@ def record_layers(path: Path) -> list[dict[str, Any]]:
     out = []
     with pymupdf.open(str(path)) as doc:
         unopened.refuse_locked(doc)
+        images = PageImages(doc)
         for i, page in enumerate(doc, 1):
             text = page.get_text() or ""
-            has_image = bool(page.get_images(full=False))
+            has_image = bool(images.listed(page))
             out.append({"page": i, "text": text, "has_image": has_image})
     return out
 
@@ -174,6 +361,13 @@ def page_grays(src: bytes | Path | str, dpi: int = 150) -> list[Any]:
     return out
 
 
+def word_boxes(page: Any) -> list[tuple[float, float, float, float]]:
+    """An open page's text-layer words as boxes (x0, y0, x1, y1, in points):
+    where the page's own text sits, for a reader that measures what is drawn
+    beside it (``drafting/exhibits._ink_of``)."""
+    return [(float(w[0]), float(w[1]), float(w[2]), float(w[3])) for w in page.get_text("words")]
+
+
 def page_text(path: Path | str, page: int) -> str | None:
     """One page's text layer (1-based), or None when the PDF has no such page."""
     import pymupdf
@@ -196,4 +390,5 @@ __all__ = [
     "record_layers",
     "release",
     "render_png",
+    "word_boxes",
 ]

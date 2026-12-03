@@ -6,7 +6,7 @@ result with an answer key built from the hand drafts (design
 ``operator-drafts-discovery-responses``, section F)::
 
     python -m jobs.drafting.response_replay <job_dir_or_matter_dir> --key <key.json> \\
-        [--stage find|scope|cost|form-read|exhibits|all] [--no-model] [--body <file>] [--work <dir>] \\
+        [--stage find|scope|cost|form-read|exhibits|exhibit-pages|all] [--no-model] [--body <file>] [--work <dir>] \\
         [--firm <drafting-firm.yaml>] [--pricing <rate card>] [--production <response>]
 
 Stages, each a code stage of the response path (``replay/stages.py`` names the
@@ -32,6 +32,12 @@ module and function each one calls):
   response, .md or .docx) each index line's request numbers too
   (``exhibit_index``). Runs scope first. Bar: no extra file; a miss names
   code's reason.
+* ``exhibit-pages``: every page of every placed file read and decided by code
+  (``exhibits.read_pages`` and ``decide``) against the key's hand-corrected
+  exhibits (``exhibit_pages``). Runs scope first; needs ``--firm``. Bar, both
+  ways: no page the key left out is kept, every page the key kept is kept, and
+  no page is kept that the key holds in no exhibit; pages needing a picture
+  read are counted, not compared.
 * ``--body <file>``: a produced body's per-number kind (from a JSON body; a
   text or .docx body's kinds are reported unread), the key's names in
   each form response, and its layout (one subpart per line, one provider per
@@ -64,8 +70,8 @@ from typing import Any, Callable
 from .replay import body as body_mod, compare, key as key_mod, real, recorded, stages as S
 from .replay.compare import Section
 
-STAGES = ("find", "scope", "cost", "form-read", "exhibits", "all")
-INCOMPLETE = ("needs_model", "missing_module", "needs_input")
+STAGES = ("find", "scope", "cost", "form-read", "exhibits", "exhibit-pages", "all")
+INCOMPLETE = ("needs_model", "missing_module", "needs_input", "not_decided")
 
 
 class NeedsInput(Exception):
@@ -150,6 +156,16 @@ class Run:
         got = real.exhibits(self.work, self.scope, self.firm, self.production)
         return [compare.exhibits(self.key, got["placed"], got["listed"])]
 
+    def exhibit_pages(self) -> list[Section]:
+        from .exhibit_plan import table
+
+        if not self.key.exhibit_pages:
+            return [Section("exhibit pages vs key", notes=["the key has no exhibit_pages; nothing compared"])]
+        if self.firm is None or table(self.firm) is None:
+            raise NeedsInput("the exhibit-pages stage needs --firm with its response_scope.exhibits table")
+        rows = real.exhibit_pages(self.matter, self.work, self.scope, self.firm)
+        return [compare.exhibit_pages(self.key, rows)]
+
     def form_read(self) -> list[Section]:
         forms = [s for s in self.key.served_sets if s.type == "form_interrogatories"]
         if not forms:
@@ -171,14 +187,17 @@ class Run:
 def replay(run: Run, stage: str, body_path: Path | None) -> None:
     want = set(STAGES[:-1]) if stage == "all" else {stage}
     chain = True
-    if "find" in want or (want & {"scope", "cost", "exhibits"} and S.served_doc(run.matter, run.work) is None):
+    later = {"scope", "cost", "exhibits", "exhibit-pages"}
+    if "find" in want or (want & later and S.served_doc(run.matter, run.work) is None):
         chain = run.guarded("find", run.find)
-    if chain and want & {"scope", "cost", "exhibits"}:
+    if chain and want & later:
         chain = run.guarded("scope", run.scope_stage)
     if chain and "cost" in want:
         run.guarded("cost", run.cost)
     if chain and "exhibits" in want:
         run.guarded("exhibits", run.exhibits)
+    if chain and "exhibit-pages" in want:
+        run.guarded("exhibit-pages", run.exhibit_pages)
     if "form-read" in want:
         run.guarded("form-read", run.form_read)
     if body_path is not None:

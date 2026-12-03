@@ -48,6 +48,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from ..matter.page_sig import MIN_TEXT, norm, text_sig  # noqa: F401 - re-exported: the chronology's names
 from ..medchron.audit import claims as CL
 from . import exhibit_merge_io as IO, limitations
 from .base import StageRefusal, StageRun, read_json
@@ -62,7 +63,6 @@ from .exhibit_merge_io import (  # noqa: F401 - re-exported: the stage's public 
 from .limitations_rules import MERGES_FILE
 from .strip import CITE, PAGESPEC, compress, expand
 
-MIN_TEXT = 40
 DPI = 72
 FALSIFY_MAX = 0.10
 #: The shifted mapping is as identical as the real one: the check cannot fail.
@@ -71,14 +71,8 @@ PART = MERGES_FILE + ".part"
 
 
 # ---- signatures --------------------------------------------------------------
-def norm(text: str) -> str:
-    return " ".join((text or "").split())
-
-
-def text_sig(text: str) -> str | None:
-    """The signature of a page with text, or None below ``MIN_TEXT``."""
-    t = norm(text)
-    return "t:" + hashlib.sha256(t.encode()).hexdigest() if len(t) >= MIN_TEXT else None
+# The text signature has one home (``matter/page_sig``), shared with the
+# exhibit build's second-copy rule; the names stay importable from here.
 
 
 def pixel_sig(page: Any) -> str:

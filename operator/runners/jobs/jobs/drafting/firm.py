@@ -91,7 +91,7 @@ from .. import seat_layout
 from ..firm_config import FirmConfigError, FirmFile
 
 from . import attorneys as attorneys_mod, citations, counts, evidence_config, firm_format, opening_demand, page_limits
-from . import paper_profiles, response_scope, rules_uncoded, sets as sets_mod
+from . import exhibit_plan, paper_profiles, response_scope, rules_uncoded, sets as sets_mod
 from .firm_format import FORMAT_KEY_HOME as FORMAT_KEY_HOME, LAYOUT_KEYS as LAYOUT_KEYS
 from .firm_format import PLEADING_KEYS as PLEADING_KEYS, _pleading
 from .forms import policy as form_policy
@@ -344,7 +344,8 @@ def _firm_bases(bases: dict[str, Any]) -> list[str]:
     return out
 
 
-def _semantics(data: dict[str, Any]) -> list[str]:
+def _budget(data: dict[str, Any]) -> list[str]:
+    """The budget's numbers, and the exhibits' job cap against them."""
     out: list[str] = []
     for key in ("per_job_cap_usd", "monthly_budget_usd", "usd_per_million_chars", "usd_per_scanned_page"):
         if float(data["budget"][key]) <= 0:
@@ -354,10 +355,20 @@ def _semantics(data: dict[str, Any]) -> list[str]:
     for key in ("repair_rounds", "repair_cap_usd"):
         if key in data["budget"] and float(data["budget"][key]) <= 0:
             out.append(f"budget.{key}: must be > 0")
+    cap = exhibit_plan.job_cap(data)
+    if cap is not None and cap > float(data["budget"]["monthly_budget_usd"]):
+        out.append(f"{response_scope.KEY}.exhibits.{exhibit_plan.JOB_CAP}: must be <= budget.monthly_budget_usd")
+    if cap is not None and cap < float(data["budget"]["per_job_cap_usd"]):
+        out.append(f"{response_scope.KEY}.exhibits.{exhibit_plan.JOB_CAP}: must be >= budget.per_job_cap_usd")
     if "repair_rounds" in data["budget"] and float(data["budget"]["repair_rounds"]) != int(
         data["budget"]["repair_rounds"]
     ):
         out.append("budget.repair_rounds: a whole number")
+    return out
+
+
+def _semantics(data: dict[str, Any]) -> list[str]:
+    out = _budget(data)
     out += _format(data["format"])
     out += _models(data["models"])
     for p in data["selection"]["exclude_folder_patterns"] + data["selection"]["exclude_name_patterns"]:

@@ -7,7 +7,18 @@ The ops workspace writes one per saved matter from the hand drafts::
      "form": {"checked": [...], "kinds": {"<number>": "<kind>"}, "names": {"<number>": [...]}},
      "special": [{"n", "kind", "request_head"}],
      "production": [{"n", "kind", "request_head"}],
-     "exhibits": [{"letter", "title", "files": [{"name", "requests"} | "1. <name> (Request Nos. 2, 6)"]}]}
+     "exhibits": [{"letter", "title", "files": [{"name", "requests"} | "1. <name> (Request Nos. 2, 6)"]}],
+     "exhibit_pages": [{"letter", "documents": [{"sha256", "kept": [<page>, ...]}],
+                        "excluded": [{"sha256", "page", "class"}]}],
+     "exhibit_exceptions": [{"sha256", "page", "rule"}]}
+
+``exhibit_pages`` is a hand-corrected exhibit set page by page: each
+exhibit's documents in order with the source pages kept, and every source
+page left out with its class (``other`` for another person's page, else an
+``exhibits`` kind such as ``cover`` or ``duplicate``). ``exhibit_exceptions``
+lists the pages the hand kept that a narrow leave-out rule takes out (the
+rule's measured exceptions, each named by its rule); the comparison prints
+them and does not fail on them.
 
 The workspace's own hand-built keys use a second, shorter shape, read the
 same (2026-11-20: the loader read them as an empty key and the replay said
@@ -99,6 +110,20 @@ class Key:
     dropped: list[str] = field(default_factory=list)
     #: The hand Index of Exhibits, one line per file (``exhibit_lines``).
     exhibits: list[KeyLine] = field(default_factory=list)
+    #: The hand-corrected exhibits, page by page (``exhibit_pages``).
+    exhibit_pages: list[KeyExhibit] = field(default_factory=list)
+    #: (sha256, page) -> the narrow rule whose measured exception the page is.
+    exhibit_exceptions: dict[tuple[str, int], str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class KeyExhibit:
+    """One hand-built exhibit: (source sha256, kept pages) in order, and the
+    source pages left out as (sha256, page, class)."""
+
+    letter: str
+    documents: tuple[tuple[str, tuple[int, ...]], ...]
+    excluded: tuple[tuple[str, int, str], ...]
 
 
 @dataclass(frozen=True)
@@ -140,6 +165,44 @@ def exhibit_lines(raw: Any, dropped: list[str]) -> list[KeyLine]:
                 out.append(KeyLine(letter, m.group(1), _requests(m.group(2)) if m.group(2) else None))
             else:
                 dropped.append(f"exhibits[{i}] line {str(f)[:40]!r}")
+    return out
+
+
+def exhibit_pages(raw: Any, dropped: list[str]) -> list[KeyExhibit]:
+    """``exhibit_pages``; a malformed document or excluded entry is dropped and counted."""
+    out: list[KeyExhibit] = []
+    for i, e in enumerate(raw if isinstance(raw, list) else []):
+        letter = str(e.get("letter") or "").strip().upper() if isinstance(e, dict) else ""
+        if not letter:
+            dropped.append(f"exhibit_pages[{i}]")
+            continue
+        docs: list[tuple[str, tuple[int, ...]]] = []
+        for j, d in enumerate(e.get("documents") or []):
+            kept = d.get("kept") if isinstance(d, dict) else None
+            if not isinstance(d, dict) or not d.get("sha256") or not isinstance(kept, list):
+                dropped.append(f"exhibit_pages[{i}].documents[{j}]")
+                continue
+            docs.append((str(d["sha256"]).lower(), tuple(n for n in (_int(x) for x in kept) if n is not None)))
+        gone: list[tuple[str, int, str]] = []
+        for j, x in enumerate(e.get("excluded") or []):
+            n = _int(x.get("page")) if isinstance(x, dict) else None
+            if not isinstance(x, dict) or not x.get("sha256") or n is None:
+                dropped.append(f"exhibit_pages[{i}].excluded[{j}]")
+                continue
+            gone.append((str(x["sha256"]).lower(), n, str(x.get("class") or "")))
+        out.append(KeyExhibit(letter, tuple(docs), tuple(gone)))
+    return out
+
+
+def exhibit_exceptions(raw: Any, dropped: list[str]) -> dict[tuple[str, int], str]:
+    """``exhibit_exceptions``; an entry without a sha256, a page or a rule is dropped and counted."""
+    out: dict[tuple[str, int], str] = {}
+    for i, x in enumerate(raw if isinstance(raw, list) else []):
+        n = _int(x.get("page")) if isinstance(x, dict) else None
+        if not isinstance(x, dict) or not x.get("sha256") or n is None or not x.get("rule"):
+            dropped.append(f"exhibit_exceptions[{i}]")
+            continue
+        out[(str(x["sha256"]).lower(), n)] = str(x["rule"])
     return out
 
 
@@ -265,6 +328,8 @@ def parse(doc: Any) -> Key:
         items={name: _items(doc.get(name), name, dropped) for name in ITEM_LISTS},
         dropped=dropped,
         exhibits=exhibit_lines(doc.get("exhibits"), dropped),
+        exhibit_pages=exhibit_pages(doc.get("exhibit_pages"), dropped),
+        exhibit_exceptions=exhibit_exceptions(doc.get("exhibit_exceptions"), dropped),
     )
 
 

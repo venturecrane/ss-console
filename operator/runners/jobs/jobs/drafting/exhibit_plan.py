@@ -21,6 +21,8 @@ as before (dark)::
         never:                                          # optional
           - {reason: an insurance letter, names: [<regex>], folders: [...], categories: [...]}
         index_alone: true                               # optional: the index as its own document
+        build: true                                     # optional: build the exhibit PDFs (exhibits.py)
+        job_cap_usd: 25                                 # optional: the cost cap of a job that builds them
 
 Placement, per file of the scope step's record (``scope.json``), in order:
 
@@ -45,6 +47,9 @@ from pathlib import Path
 from typing import Any
 
 FILE = "exhibits.json"
+#: The page decisions ``exhibits.decide`` writes; when present, :func:`load`
+#: drops a document none of whose pages is kept or still being read.
+PAGE_MAP = "exhibit_pages.json"
 KEY = "exhibits"
 #: The set type whose responses produce documents, and so carry an index.
 PRODUCTION = "requests_for_production"
@@ -54,6 +59,12 @@ _MATCH_KEYS = ("categories", "folders", "names")
 #: document beside the production response (exhibit_index.alone); absent or false,
 #: it is written inside the response, as before.
 ALONE = "index_alone"
+#: ``response_scope.exhibits.job_cap_usd``: the cost cap of a job that builds
+#: exhibits (exhibit_stage.price), in place of ``budget.per_job_cap_usd``; the
+#: responses' own spend counts inside it. Absent: the ordinary per-job cap.
+#: WHY (Captain, 2026-12-02): the readings of a scanned production run past the
+#: firm's per-job cap, and only a job that builds exhibits may spend more.
+JOB_CAP = "job_cap_usd"
 
 
 @dataclass(frozen=True)
@@ -106,13 +117,24 @@ def _matchers(where: str, raw: dict[str, Any], categories: tuple[str, ...]) -> l
 
 
 def validate(body: object, categories: tuple[str, ...], where: str = f"response_scope.{KEY}") -> list[str]:
-    """The table's closed shape: ``{letters: [...], never: [...], index_alone: bool}``
-    (``never`` and ``index_alone`` optional)."""
-    if not isinstance(body, dict) or "letters" not in body or not set(body) <= {"letters", "never", ALONE}:
-        return [f"{where}: expected {{letters: [...], never: [...], {ALONE}: true|false}} (never, {ALONE} optional)"]
-    out: list[str] = []
+    """The table's closed shape: ``{letters: [...], never: [...], index_alone: bool, build: bool,
+    pages: [...], job_cap_usd: number}`` (all but ``letters`` optional; ``pages``: ``exhibit_firm_pages``)."""
+    keys = {"letters", "never", ALONE, "build", "pages", JOB_CAP}
+    if not isinstance(body, dict) or "letters" not in body or not set(body) <= keys:
+        return [
+            f"{where}: expected {{letters: [...], never: [...], {ALONE}: true|false, build: true|false,"
+            f" pages: [...], {JOB_CAP}: <USD>}} (never, {ALONE}, build, pages, {JOB_CAP} optional)"
+        ]
+    from .exhibit_firm_pages import validate as pages_valid
+
+    out: list[str] = pages_valid(body["pages"], f"{where}.pages") if "pages" in body else []
     if ALONE in body and not isinstance(body[ALONE], bool):
         out.append(f"{where}.{ALONE}: expected true or false")
+    if "build" in body and not isinstance(body["build"], bool):
+        out.append(f"{where}.build: true or false (whether the exhibit PDFs are built)")
+    cap = body.get(JOB_CAP)
+    if JOB_CAP in body and (isinstance(cap, bool) or not isinstance(cap, (int, float)) or not cap > 0):
+        out.append(f"{where}.{JOB_CAP}: a number of USD above 0 (the cost cap of a job that builds exhibits)")
     letters = body["letters"]
     if not isinstance(letters, list) or not letters:
         return [f"{where}.letters: expected a list of one or more exhibits"]
@@ -157,6 +179,16 @@ def index_alone(firm_data: dict[str, Any] | None) -> bool:
     scope = (firm_data or {}).get(SCOPE)
     body = scope.get(KEY) if isinstance(scope, dict) else None
     return isinstance(body, dict) and body.get(ALONE) is True
+
+
+def job_cap(firm_data: dict[str, Any] | None) -> float | None:
+    """The firm's authored cost cap for a job that builds exhibits; None when absent."""
+    from .response_scope import KEY as SCOPE
+
+    scope = (firm_data or {}).get(SCOPE)
+    body = scope.get(KEY) if isinstance(scope, dict) else None
+    cap = body.get(JOB_CAP) if isinstance(body, dict) else None
+    return float(cap) if isinstance(cap, (int, float)) and not isinstance(cap, bool) and cap > 0 else None
 
 
 def table(firm_data: dict[str, Any] | None) -> Table | None:
@@ -240,14 +272,35 @@ def run(data: Path, firm_data: dict[str, Any] | None, plan: list[dict[str, Any]]
     return rec
 
 
-def load(data: Path) -> dict[str, Any] | None:
+def _unkept(data: Path) -> set[str]:
+    """The file ids every one of whose pages was read and left out (the page
+    map); empty when there is no page map."""
+    p = Path(data) / PAGE_MAP
+    if not p.is_file():
+        return set()
+    files = json.loads(p.read_text(encoding="utf-8"))["files"]
+    return {str(fid) for fid, f in files.items() if not f.get("kept") and not f.get("needs_read")}
+
+
+def load(data: Path, pages: bool = True) -> dict[str, Any] | None:
     """The job's exhibit plan as it stands now, or None when it has none. The
     privilege wall moves printed emails out after transcription, later than the
-    plan is made: a file walled since leaves its exhibit here and is counted."""
+    plan is made: a file walled since leaves its exhibit here and is counted.
+    With the page map written (``exhibits.decide``), a document with no page
+    kept leaves its exhibit too and is listed under ``unkept`` (its ids), never
+    in ``left_out``: the attorney notes print ``left_out``, and a reason built
+    from the page map could tell the firm another person's record was in the
+    file in words the Captain never approved (review r32, 2026-12-02); the page
+    map keeps why, for SMD. ``pages`` False reads the placement alone (what the
+    page read reads)."""
     p = Path(data) / FILE
     if not p.is_file():
         return None
     rec = json.loads(p.read_text(encoding="utf-8"))
+    gone = _unkept(data) if pages else set()
+    rec["unkept"] = sorted(str(f.get("id")) for e in rec["exhibits"] for f in e["files"] if str(f.get("id")) in gone)
+    for e in rec["exhibits"]:
+        e["files"] = [f for f in e["files"] if str(f.get("id")) not in gone]
     walled = walled_ids(data)
     for e in rec["exhibits"]:
         keep = [f for f in e["files"] if str(f.get("id")) not in walled]

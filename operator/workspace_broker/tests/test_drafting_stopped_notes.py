@@ -144,6 +144,17 @@ def test_a_delivered_job_still_gets_its_one_reply(tmp_path: Path) -> None:
     assert len(box.replies()) == 1
 
 
+def test_a_job_delivered_with_its_exhibits_held_still_gets_its_one_reply(tmp_path: Path) -> None:
+    """The responses filed, the exhibits held for SMD (``exhibit_hold``): the
+    firm is owed the reply on what was filed, once; the hold is SMD's, never a stop."""
+    job = _job(tmp_path, [("running", ""), ("delivered", "exhibit_hold: over the cap before spend")])
+    box = _box()
+    out = _note(_broker(tmp_path, box), job)
+    assert out["outcome"] == "sent" and out["stop_class"] == "", out.get("why")
+    assert len(box.replies()) == 1
+    assert _note(_broker(tmp_path, box), job)["outcome"] == "already_sent"
+
+
 def test_a_resumed_job_that_delivers_is_owed_its_reply(tmp_path: Path) -> None:
     job = _job(tmp_path, [("running", ""), ("failed", "no_verdict: x")])
     box = _box()

@@ -82,6 +82,11 @@ def _unanswered() -> RouteRefused:
 #: A reply SMD takes by hand (both are in ``drafting_verbs.REFUSAL_OUR_CODES``).
 FILED_BY_SMD = "prior_filed_by_smd"
 SEVERAL_DRAFTS = "prior_several_drafts"
+#: A reply to a delivery that filed exhibit PDFs and their index: SMD makes the
+#: change until the change lane applies ``jobs.drafting.exhibit_change``. WHY
+#: (review 2026-12-02): revising the responses alone would leave the filed
+#: exhibits and their index as they were, silently.
+EXHIBITS_BY_SMD = "prior_exhibits_by_smd"
 #: The failed jobs of a class on a matter read for a thread match, newest first.
 _FAILED_SQL = (
     "SELECT * FROM drafting_jobs WHERE matter_id=? AND document_class=? AND state='failed' "
@@ -225,6 +230,22 @@ def sole_delivery(
     return delivered[0] if len(threads) == 1 else None
 
 
+def _exhibits_by_smd(db: Any, prior: dict[str, Any], got: Any) -> RouteRefused | None:
+    """A whole-set reply whose filed jobs include one that filed exhibit PDFs:
+    SMD's (``EXHIBITS_BY_SMD``); None otherwise."""
+    if not isinstance(got, dict):
+        return None
+    jobs = sorted({str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""})
+    with_exhibits = [j for j in jobs if any(f.get("role") == "exhibit" for f in db.proven_files(j) or [])]
+    if not with_exhibits:
+        return None
+    return RouteRefused(
+        f"this email is about the responses filed as job {with_exhibits[0]}, which filed exhibits "
+        "and their index; SMD makes the change to the filed documents; nothing was queued",
+        EXHIBITS_BY_SMD,
+    )
+
+
 def route(
     db: Any,
     lookup: Callable[[], Callable[[str], str] | None],
@@ -283,6 +304,9 @@ def route(
             return _filed_by_smd(str(hand["id"])) if hand is not None and _smd_filed(db, hand) else None
     if whole_set:
         got = _route_set(db, delivered, prior, thread_of)
+        refused = _exhibits_by_smd(db, prior, got)
+        if refused is not None:
+            return refused
         if isinstance(got, dict) and len(got["units"]) > revise_units.MAX_UNITS:
             return RouteRefused(
                 f"this email asks about the {len(got['units'])} sets filed as job {prior['id']}, more than one "
@@ -390,4 +414,4 @@ def _prior_holders(
     return {job: names for job, names in named.items() if job not in {str(r["id"]) for r in threaded}}
 
 
-__all__ = ["FILED_BY_SMD", "SEVERAL_DRAFTS", "RouteRefused", "route"]
+__all__ = ["EXHIBITS_BY_SMD", "FILED_BY_SMD", "SEVERAL_DRAFTS", "RouteRefused", "route"]

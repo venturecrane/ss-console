@@ -43,6 +43,17 @@ STEPS: dict[str, str] = {
     ),
 }
 
+#: A code whose class line would not be true of it: its own line. WHY (review
+#: r32 re-read, 2026-12-02): a held exhibit set is named in no note, so the
+#: ``smd_noted`` line ("named in the notes") sent SMD looking for a line that
+#: is not there.
+CODE_STEPS: dict[str, str] = {
+    "exhibit_hold": (
+        "Delivered: the responses were filed with no exhibits and no Index of Exhibits, and the firm was told "
+        "nothing of them. Read the hold's reason on the seat, then build and file the exhibits and the index."
+    ),
+}
+
 #: Reason code -> triage class.
 TRIAGE: dict[str, str] = {
     "request_incomplete": "smd_request",
@@ -103,6 +114,8 @@ TRIAGE: dict[str, str] = {
     "rule_changed": "smd_resume",
     "phrase_missing": "smd_noted",
     "exhibit_unresolved": "smd_noted",
+    "exhibit_missing": "smd_hand",
+    "exhibit_hold": "smd_noted",
     "revise_item_left": "smd_noted",
     "index_unpaired": "smd_resume",
     "challenge_unread": "smd_resume",
@@ -112,10 +125,19 @@ TRIAGE: dict[str, str] = {
 }
 
 
+def noted(lane: str, reason: Optional[str]) -> Optional[str]:
+    """The triage line for a DELIVERED drafting job that left a part for SMD
+    (its reason's code is ``smd_noted``); None for every other delivery."""
+    code = str(reason or "").split(":", 1)[0].strip()
+    if lane != LANE or TRIAGE.get(code) != "smd_noted":
+        return None
+    return CODE_STEPS.get(code, STEPS["smd_noted"])
+
+
 def next_step(lane: str, code: Optional[str]) -> Optional[str]:
     """The triage line for a drafting job's reason code; None for another lane
     or a code with no row (the caller prints its generic line)."""
     if lane != LANE or not code:
         return None
     cls = TRIAGE.get(code)
-    return STEPS[cls] if cls else None
+    return CODE_STEPS.get(code, STEPS[cls]) if cls else None

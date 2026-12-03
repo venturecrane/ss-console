@@ -114,7 +114,108 @@ applies yet, each with the set types it rides on
 listed type and the listed rule is frozen for this job, the whole job fails
 before anything is paid, the firm hears nothing more, and `smd-needs.json`
 carries the frozen rules: draft the request by hand. A listed rule the job did
-not freeze stops nothing. Remove a rule's entry once code applies it.
+not freeze stops nothing. Remove a rule's entry once code applies it, or mark
+it `coded_by: exhibits_build` when the exhibit build applies it: the entry
+must list `set_types: [requests_for_production]` and nothing else, then stops
+nothing while `response_scope.exhibits.build: true`, and stops jobs again if
+that switch is turned off.
+
+## The exhibit PDFs (`response_scope.exhibits.build: true`)
+
+With the switch on, a job that drafts responses to requests for production
+also builds the exhibit PDFs and files them beside the responses, role
+`exhibit` in the upload manifest, each read back like the responses. Before
+anything is paid the job reads every page placed in an exhibit at $0 and
+prices one picture read for each page with no text and one whose-page look
+for each page code cannot tie to anyone (`exhibits-price.json`, and an
+`exhibits` line in `response-estimate.json`). A blank scanned page is found
+from its ink at $0. After the picture reads, the looks they add are priced
+and checked against the cap before any look is paid. After transcription,
+before any response is drafted, it makes those readings,
+decides every page by code and builds and checks each exhibit
+(`exhibits-built.json`, the PDFs under `data/exhibits/`). The price is checked
+against the cap before the readings start; while they run, the job's own spend
+cap is the only guard. The firm's reply names the files filed and nothing more
+about the exhibits: what was left out, kept for review or found to be another
+person's is in `exhibits-built.json` for SMD.
+
+A job that builds exhibits runs under the firm's exhibit job cap,
+`response_scope.exhibits.job_cap_usd` (a number of USD, at least
+`budget.per_job_cap_usd` and at most `budget.monthly_budget_usd`), in place of `budget.per_job_cap_usd`. It is the
+whole job's cap: the responses' own spend counts inside it, it is never added
+on top. It applies only once the exhibits are priced in at scope; the job
+records it in `exhibits-price.json` (`job_cap_usd`) and every later process of
+the job reads it back, so a restart or a release pause keeps it. A job with no
+exhibits to build, or whose exhibits were held at the price, keeps the
+ordinary cap. Exhibits held later, during the readings, keep the exhibit cap
+for the rest of the job: what the readings spent is inside it, so the
+responses may then run past the ordinary cap; a cap SMD set for the job (`cap_cents`) is never raised by it.
+Absent, every job runs under `budget.per_job_cap_usd`.
+
+Every page is kept unless a narrow rule leaves it out. Code leaves a page out
+when its own words or bytes say it is not a record: a fax cover title, an
+e-signature or authorization title, a page that says it is intentionally
+blank, a word-index heading, a recorded statement (a document whose typed
+question-and-answer pages are most of its pages; a scanned page in it keeps
+its own kind unless its read text is question and answer), a whole second copy of a
+file. Letters, the firm's own paper, request letters, settlement statements,
+liens, bills and invoices billed to the firm (a lien provider bills the firm
+for the client's care) and question-and-answer pages inside a record are kept
+and named for the attorney's review, never left out. Every page code would
+keep whose person code has not settled, whatever kind it was given, goes to a
+whose-page look; another person's page is left out and named.
+
+A records vendor's own paper (its order sheet, its word-index pages) is left
+out only by the firm's page rules, `response_scope.exhibits.pages`, because
+the vendor's wording is not carried in code. The list is empty by default and
+each rule has one closed shape (`jobs/drafting/exhibit_firm_pages.py`):
+`{class, lines, phrase}`, `{class, lines, title_line}`,
+`{class, lines, labels_all: [...]}` or `{class, lines, line_pattern, count}`,
+with `class` one of `cover`, `authorization`, `vendor_index`, `blank`,
+`vendor_invoice` (a records vendor's own invoice, named by the vendor's
+printed name and the word invoice). Copy the wording from the vendor's printed page; never put a line
+in a rule that names a person or a matter. A rule outside these shapes is a
+config error that stops every drafting job for the firm: run the
+provisioning validator, `python -m jobs.drafting.firm <drafting inputs dir>`,
+and see it print OK before uploading the firm file. Pages a firm rule leaves out count
+toward the hold below, so a rule that matches too widely (a vendor name printed
+on every page it delivers) holds the set for SMD instead of emptying a client
+document.
+
+Turn it on, and take it off, in this order:
+
+1. Author the firm's new settings (`build`, `pages`, `coded_by`, `job_cap_usd`) only after
+   the seat reports the release that contains this code.
+2. Before any revert of the code, take those settings off first.
+
+Why: older code refuses keys it does not know, so every drafting job would
+fail as a config error.
+
+When the exhibits cannot be completed (no exhibit price because the job was
+scoped before the switch was on, over the cap before spend or before the
+looks, a placed file
+not pulled or that does not open, a page read or look that did not come back,
+an exhibit losing more than half of the pages of the client's documents in it
+to readings, a matter with more than one client, a file over the upload size,
+the check failing) the job still files the responses, with no exhibits and no Index of
+Exhibits, and ends delivered with `exhibit_hold: <why>`. The firm is told
+nothing of the exhibits; work health lists it for SMD.
+The plan and page map are kept as `exhibits.held.json` and
+`exhibit_pages.held.json`. Finish the exhibits by hand from them, or rerun
+`python -m jobs.drafting.exhibits <data dir> --firm <drafting-firm.yaml>` on
+the saved data directory to see the code's decisions.
+
+An exhibit is delivered or never cited. A response that names an exhibit with
+no document in it (every page of its documents left out, or a letter the
+firm's table does not have) is an audit finding the repairs must clear, else
+the set holds (`audit_unrepaired`). One that still reaches the gate stops the
+job before anything is filed (`exhibit_missing`). Fix the response by hand and
+file it with the built exhibits.
+
+Any reply to a delivery that filed exhibits is held for SMD
+(`prior_exhibits_by_smd`, an owed item; the firm hears "Let me look into that.")
+until the change lane applies `jobs.drafting.exhibit_change`: make the change
+to the responses, the exhibits and the Index by hand.
 
 A delivered form set's answers are kept in the lane's store,
 `<run dir>/drafting-form-answers/<job id>.json`, so a change request revises

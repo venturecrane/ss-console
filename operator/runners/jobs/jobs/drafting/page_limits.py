@@ -40,6 +40,9 @@ _ROMAN = re.compile(r"^\s*[IVXLC]+\.\s*", re.I)
 #: A converter: (docx path, output dir) -> the PDF path.
 Converter = Callable[[Path, Path], Path]
 CONVERT_TIMEOUT_S = 180
+#: Seconds one job's exhibit Word conversions may take in all
+#: (``exhibit_word``): twenty slow files at the per-file limit would be an hour.
+CONVERT_TOTAL_S = 600
 #: The unit's record of what was measured.
 RECORD = "page-limits.json"
 
