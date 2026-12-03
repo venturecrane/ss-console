@@ -15,10 +15,6 @@
 # deliveries count. Evidence names job ids, PR numbers and dates, never a
 # client, a matter or a file name: this repo is public.
 #
-# Deliberately NOT here:
-#   document-drafter.(memo|depo_outline)  no delivery here
-#       at the census.
-#
 # A census row count is only the rows that existed at its timestamp. A lane
 # with no delivered job is "no evidence yet", never "never run": check the
 # ledger for an in-flight job before saying more.
@@ -192,4 +188,18 @@ lanes:
       held only in the seat's runtime proof record until this seed. Since
       2026-12-03 a records job closes only on proof in Sent Items that the
       files reached the requester's thread, or a named no-files reason (#4328).
+  document-drafter.memo:
+    proven_at: '2026-12-03'
+    evidence: >-
+      Opened on the Captain's go, 2026-12-03 MST, without a prior delivery
+      here: every memo is printed on the firm's own memo (best of 145 of its
+      finals, recipes adopted 2026-12-03). The first real memo request is its
+      paid run, watched by the hourly triage.
+  document-drafter.depo_outline:
+    proven_at: '2026-12-03'
+    evidence: >-
+      Opened on the Captain's go, 2026-12-03 MST, without a prior delivery
+      here: every outline is printed on the firm's own outline (best of 95 of
+      its finals, recipes adopted 2026-12-03). The first real request is its
+      paid run, watched by the hourly triage.
 revoked: []
