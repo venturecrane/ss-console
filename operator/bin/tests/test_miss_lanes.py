@@ -1,8 +1,10 @@
 """Every lane's ordinary endings are KNOWN causes (2026-12-02): the registry
 listed only drafting's codes, so every chronology ending read as a NEW CAUSE.
-Each lane's codes are recomputed here from the lane's own sources (the
-chronology DAG's stages and exit maps, each lane's outcome REASON_CODES,
-proof/holds.py's tables), so a new ending added without a registry line fails.
+Each lane's codes are recomputed from the lane's own sources (the chronology
+DAG's stages and exit maps, each lane's outcome REASON_CODES, proof/holds.py's
+tables) in runners/jobs/tests/test_miss_lane_codes.py, which runs where the
+runner's own packages are installed; a new ending added without a registry
+line fails there.
 
 Every value is invented."""
 
@@ -40,64 +42,9 @@ def _row(action: str, minute: int, **meta) -> dict:
             "metadata": json.dumps(meta)}  # fmt: skip
 
 
-def _medchron_codes() -> set[str]:
-    _jobs_import()
-    from jobs import run_record as rr
-    from jobs.medchron import dag, unit_proof
-
-    seq = [*dag.stages(), *dag.stages(update=True), dag.AUDIT_LOOP]
-    out = {s.name for s in seq}  # a stage that raises ends "<stage>: the stage stopped ..."
-    out |= {rr.code_of(r) for s in seq for outcome, r in s.exit_map.values() if outcome != "current"}
-    out |= {rr.code_of(p) for p in unit_proof.PAGED_PREFIXES} | {"identity", "upload", "list_matter"}
-    return out - {"uncoded"}
-
-
-def _lane_codes() -> dict[str, set[str]]:
-    _jobs_import()
-    from jobs import limits, retention
-    from jobs import run_record as rr
-    from jobs.casefile import outcome as casefile_out
-    from jobs.demand import outcome as demand_out
-    from jobs.demand import run as demand_run
-    from jobs.litigation import outcome as litigation_out
-    from jobs.proof import holds, watch
-    from jobs.records import outcome as records_out
-
-    shared = {rr.code_of(retention.WIPED_HOLD_REASON), rr.code_of("seat paused (sticky stop HARD_STOP)"), "exit"}
-    shared |= {limits.ALLOWANCE_SETTING, limits.BUDGET_SETTING, limits.CAP_SETTING, "no_verdict", "rehearsal"}
-    shared |= set(holds.PROOF_PREFIXES) | set(watch._REASON_CODES)
-    return {
-        ms.ANY_LANE: shared,
-        "medchron": _medchron_codes(),
-        "demand": set(demand_out.REASON_CODES) | {demand_run.FINAL_PASS_UNSETTLED},
-        "negotiation": {"inventory_unreadable"},
-        "litigation": set(litigation_out.REASON_CODES) | set(holds._LITIGATION),
-        "casefile": set(casefile_out.REASON_CODES) | set(holds._CASEFILE),
-        "records": set(records_out.REASON_CODES) | set(holds._RECORDS),
-    }
-
-
-def test_no_lanes_ordinary_ending_is_a_new_cause(reg):
-    codes = _lane_codes()
-    missing = {lane: sorted(c for c in codes[lane] if not reg.known(lane, c)) for lane in (*LANES, ms.ANY_LANE)}
-    assert {lane: c for lane, c in missing.items() if c} == {}
-    assert all(reg.known(lane, c) for lane in LANES for c in codes[ms.ANY_LANE])
-
-
 def test_a_lane_code_is_known_only_on_its_own_lane(reg):
     assert reg.known("medchron", "vision") and not reg.known("records", "vision")
     assert reg.known("litigation", "leak_found") and not reg.known("medchron", "leak_found")
-
-
-def test_the_reason_code_rule_is_the_lanes_own():
-    _jobs_import()
-    from jobs import run_record as rr
-    from jobs.medchron import dag
-
-    reasons = [r for s in [*dag.stages(), *dag.stages(update=True)] for _, r in s.exit_map.values()]
-    reasons += ["refused: list_matter: x", "proof run: review_held: y", "the runner exited 4 without a verdict",
-                "A truncated chunk", "seat paused (sticky stop HARD_STOP)", "", "date-of-service mismatch: z"]  # fmt: skip
-    assert [mx.reason_code(r) for r in reasons] == [rr.code_of(r) for r in reasons]
 
 
 def test_a_chronology_refusal_keeps_its_own_code_not_the_refused_prefix(reg):
@@ -175,8 +122,8 @@ def test_the_request_endings_the_second_run_read_as_new_are_known(reg):
 # -- chronology codes from PRs not yet on main ----------------------------------------------
 
 #: Sent by the chronology session 2026-12-02. A code missing from the registry
-#: FAILS (never skips); once its PR merges, ``_medchron_codes`` recomputes what
-#: the DAG emits. #4316's merge exits 3 to 5 join this list when final.
+#: FAILS (never skips); once its PR merges, ``_medchron_codes``
+#: (runners/jobs/tests/test_miss_lane_codes.py) recomputes what the DAG emits. #4316's merge exits 3 to 5 join this list when final.
 PENDING_MEDCHRON = {"render_unmeasured": "#4315", "redo_no_collapse": "#4315", "redo_unseeded": "#4315",
                     "redo_refused": "#4315", "merge": "#4316", "merge_lost_citation": "#4316",
                     "merge_lost_paragraph": "#4316", "merge_lost_entry": "#4316", "merge_lost_fact": "#4316"}  # fmt: skip

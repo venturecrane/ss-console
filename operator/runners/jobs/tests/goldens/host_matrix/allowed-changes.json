@@ -256,7 +256,14 @@
     "3.wire.0.reply.job.request_words",
     "3.wire.0.reply.job.stage",
     "3.wire.0.reply.job.stage_seconds_json",
-    "4.readers.busy_probe.facts.lanes.0.paused_for_release"
+    "4.readers.busy_probe.facts.lanes.0.paused_for_release",
+    "1.audit.0.action_type",
+    "1.audit.0.matter_ref",
+    "1.audit.0.metadata.attempt",
+    "1.audit.0.metadata.code",
+    "1.audit.0.metadata.detail",
+    "1.audit.0.metadata.lane",
+    "1.audit.0.skill"
   ],
   "drafting__machine_stop": [
     "1.readers.busy_probe.facts.lanes.0.paused_for_release",
