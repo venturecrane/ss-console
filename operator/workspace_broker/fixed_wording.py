@@ -333,6 +333,41 @@ def _from_html(markup: str) -> str:
     return html_lib.unescape(re.sub(r"<[^>]*>", " ", markup))
 
 
+#: A list item's marker at the start of an approved line: "1." "12)" "-" "*" "•".
+_LIST_MARK = re.compile(r"^[ \t]*(\d{1,3}[.)]|[-*•])[ \t]+")
+#: Where a sent HTML body opens a list item: the item stands for its marker.
+_LI_OPEN = re.compile(r"<\s*li\b[^>]*>", re.IGNORECASE)
+_ITEM = "\x00li"
+
+
+def _sent_html(markup: str) -> str:
+    """The words an HTML body reads as, each ``<li>`` a list-item token where
+    its marker would be (2026-12-02: every SMD note with a numbered list was
+    recorded ``wording_differs``, because the sent copy is an HTML list and the
+    approved text a plain one, word for word the same)."""
+    return _norm(_from_html(_LI_OPEN.sub(f" {_ITEM} ", markup.replace("\x00", ""))))
+
+
+def _wording_pattern(wording: str) -> str:
+    """The approved words as a pattern over ``_norm`` text. A line's list
+    marker may be sent as itself, or as an HTML list item (with or without the
+    marker): only when the approved line has a marker, and never as another
+    marker, so a changed or dropped "250." at a line's start still differs
+    (review r39). Every word still counts."""
+    pieces: list[str] = []
+    for line in wording.splitlines():
+        m = _LIST_MARK.match(line)
+        rest = _norm(line[m.end() :] if m else line)
+        words = re.escape(rest)
+        if m:
+            mark = re.escape(m.group(1))
+            lead = f"(?:{_ITEM}(?: {mark})?|{mark})"
+            pieces.append(f"{lead} {words}" if rest else lead)
+        elif rest:
+            pieces.append(words)
+    return " ".join(pieces)
+
+
 def _slot_ok(slot: str, value: str) -> bool:
     if slot == SLOT_NAME:
         return bool(_NAME.fullmatch(value))
@@ -341,11 +376,10 @@ def _slot_ok(slot: str, value: str) -> bool:
 
 
 def _matches(text: str, wording: str) -> bool:
-    target = _norm(wording)
-    slots = [s for s in (SLOT_FILE, SLOT_NAME) if s in target]
+    pattern = _wording_pattern(wording)
+    slots = [s for s in (SLOT_FILE, SLOT_NAME) if s in wording]
     if not slots:
-        return text == target
-    pattern = re.escape(target)
+        return re.fullmatch(pattern, text) is not None
     for s in slots:
         pattern = pattern.replace(re.escape(s), f"(?P<{s.strip('<>').replace(' ', '_')}>.+?)")
     m = re.fullmatch(pattern, text)
@@ -365,7 +399,7 @@ def check(kind: str, row: dict[str, Any], comment: str, html: str, texts: list[s
             "fixed_wording: nothing was sent. This reply has no words the record can give, and no other words may "
             "be sent in their place. Send nothing and end the turn."
         )
-    parts = [_norm(p) for p in (comment, _from_html(html) if html else "") if p and p.strip()]
+    parts = [p for p in (_norm(comment.replace("\x00", "")), _sent_html(html) if html else "") if p]
     if parts and all(any(_matches(p, t) for t in texts) for p in parts):
         return
     raise FixedWordingRefused(refusal(texts))

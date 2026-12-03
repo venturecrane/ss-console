@@ -59,6 +59,7 @@ Exit codes: 0 the reply was sent and the reply watch would count it proven
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sqlite3
@@ -208,17 +209,46 @@ def recent(db_path: str, *, match: str = "", now: float | None = None) -> list[d
     return out
 
 
-def _needs_record(a: argparse.Namespace, audit_db: str | None, request_db: str | None) -> None:
-    """A note in the thread of a job SMD filed by hand waits for its record (``hand_filing_gate``)."""
+def _unrecorded_filing(a: argparse.Namespace, audit_db: str | None, request_db: str | None) -> str | None:
+    """Why a note in the thread of a job SMD filed by hand still waits for
+    that filing's record (``hand_filing_gate``), or None."""
     if not a.graph_id:
-        return
+        return None
     job = hand_filing_gate.unrecorded(
         request_db or os.environ.get(REQUEST_INDEX_ENV) or DEFAULT_REQUEST_INDEX,
         audit_db or os.environ.get(AUDIT_DB_ENV) or DEFAULT_AUDIT_DB,
         a.graph_id,
     )
-    if job is not None:
-        raise Refused(hand_filing_gate.refusal(job))
+    return None if job is None else hand_filing_gate.refusal(job)
+
+
+# -- the documents filed with the note ----------------------------------------------
+
+#: The files whose words this command reads: a Word file, or plain text.
+TEXT_SUFFIXES = (".txt", ".md")
+
+
+def filed_documents(paths: list[str]) -> list[dict[str, str]]:
+    """Each document filed with the note, as the broker takes it: its sha256
+    and its text. The numbers and dates these texts state may appear in the
+    note (``note_verbs``, THE DOCUMENTS FILED WITH THE NOTE); the live run is
+    refused until each sha is recorded as filed. Raises ``Refused``."""
+    out = []
+    for raw in paths:
+        path = Path(raw)
+        if not path.is_file():
+            raise Refused(f"--filed {raw}: no such file; name the local copy of each document filed")
+        data = path.read_bytes()
+        if path.suffix.lower() == ".docx":
+            from .stages.review import docx_text  # the one Word reader: body paragraphs and each table cell once
+
+            text = docx_text(path)
+        elif path.suffix.lower() in TEXT_SUFFIXES:
+            text = data.decode("utf-8", errors="replace")
+        else:
+            raise Refused(f"--filed {raw}: only a Word (.docx) or text file's words are read here")
+        out.append({"sha256": hashlib.sha256(data).hexdigest(), "text": text})
+    return out
 
 
 # -- the wake -----------------------------------------------------------------------
@@ -357,7 +387,12 @@ def _request(client: Any, payload: dict[str, Any]) -> dict[str, Any]:
 
 def _base(a: argparse.Namespace, text: str, client: Any, matter_client: Callable[[], Any]) -> dict[str, Any]:
     if not a.to:
-        return {"graph_message_id": a.graph_id, "text": text, "approved_by": a.approved_by or ""}
+        base = {"graph_message_id": a.graph_id, "text": text, "approved_by": a.approved_by or ""}
+        if a.filed:
+            base["filed"] = filed_documents(a.filed)
+        return base
+    if a.filed:
+        raise Refused("--filed is for a reply note; a new email declares its numbers with --plain-number")
     plain = sorted({str(n).strip() for n in (a.plain_number or [])})
     lookup = [n for n in numbers_in(client, text, a.approved_by or "") if n not in plain]
     return {
@@ -397,19 +432,32 @@ def run(
     matter_client: Callable[[], Any] = _default_matter_client,
     request_db: str | None = None,
 ) -> int:
-    _needs_record(a, audit_db, request_db)
-    text = _text(a)
-    base = _base(a, text, client, matter_client)
+    # THE NOTE IS CHECKED BEFORE ANYTHING IS FILED (2026-12-02). A 2331-character
+    # note was refused at its limit only after its documents were filed, because
+    # the hand-filing gate refused even the dry run until the filing was recorded.
+    # The dry run now runs every check on the words first and only reports the
+    # gate; the live run is still refused until the filing is recorded.
     if a.dry_run:
-        p = _request(client, {"action": "note_preview", **base})
+        text = _text(a)
+        p = _request(client, {"action": "note_preview", **_base(a, text, client, matter_client)})
         _print_preview(p)
         print("Words, sent exactly as below and then 'Thanks,':")
         print("-----")
         print(p["text"])
         print("-----")
+        if p.get("filed"):
+            print(f"Filed with it: {len(p['filed'])} document(s); the live run needs each recorded as filed first")
+        waiting = _unrecorded_filing(a, audit_db, request_db)
+        if waiting:
+            print(f"FILING NOT RECORDED YET: the live run is refused until it is. {waiting}")
         print(f"digest: {p['digest']}")
         print("Nothing was recorded. To send, rerun without --dry-run and with --confirm <digest>.")
         return 0
+    waiting = _unrecorded_filing(a, audit_db, request_db)
+    if waiting:
+        raise Refused(waiting)
+    text = _text(a)
+    base = _base(a, text, client, matter_client)
     if not a.confirm:
         raise Refused("a live note needs --confirm <digest> from its dry run")
     rec = _request(client, {"action": "note_record", **base, "confirm": a.confirm, "recorded_by": a.recorded_by})
@@ -446,6 +494,13 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         help="with --to: a number in the words that is not a matter number (repeatable)",
+    )
+    ap.add_argument(
+        "--filed",
+        action="append",
+        default=[],
+        help="a reply note: the local copy of a document filed with it (repeatable); the numbers and dates it "
+        "states may appear in the note",
     )
     ap.add_argument("--recent", action="store_true", help="list this seat's recent requests and exit")
     ap.add_argument("--match", default="", help="with --recent: only rows whose sender or subject contains this")
