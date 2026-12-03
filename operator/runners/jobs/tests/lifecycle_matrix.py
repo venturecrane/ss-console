@@ -1012,7 +1012,7 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
      "test_a_listed_rule_not_marked_met_by_index_still_stops_a_change_with_a_paired_index"),
     # ...unless it cites an exhibit that index does not list: the same ending, nothing filed.
     ("change_citing_an_unlisted_exhibit_files_nothing", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
-     "test_drafting_uncoded_rule_change.py::test_a_change_citing_an_exhibit_the_paired_index_lacks_files_nothing"),
+     "test_drafting_uncoded_rule_change.py::test_a_change_writing_an_exhibit_reference_files_nothing"),
     # The rule step (item 1): a rule scoped to set types frozen while a planned set is of no type
     # code knows stops the whole job before spend, the same ending, so the firm reads nothing new.
     ("scoped_rule_on_a_set_of_no_known_type_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",

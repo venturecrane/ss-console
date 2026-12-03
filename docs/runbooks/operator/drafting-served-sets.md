@@ -118,10 +118,11 @@ not freeze stops nothing. A change request to filed sets stops the same way,
 with one exception: an entry marked `met_by: index` (the only value the file
 accepts) does not stop a change to a production document whose index of
 exhibits was filed as a paired file of its own. The rule is met by what was
-filed, so the change goes on, and ends `rule_uncoded` with nothing filed if
-any response would cite an exhibit that index does not list, or mention an
-exhibit in any form other than "Exhibit C", "Exhibits A-C" or "Exhibits A, B
-and D" (`revise/index_cites.py`). An entry without
+filed, so the change goes on, but it may not touch an exhibit reference: any
+sentence it adds or changes that carries a word beginning "ex" or a
+stand-alone capital letter (other than the sentence's first word and "I")
+ends it `rule_uncoded` with nothing filed (`revise/index_cites.py`).
+Sentences the change left as filed are not read. An entry without
 `met_by` stops every change it rides on. At release, the firm's entry for its
 exhibits rule gets `met_by: index`; no other entry does. Remove a rule's entry
 once code applies it.
