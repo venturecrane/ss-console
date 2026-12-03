@@ -584,6 +584,7 @@ def notes_base(run: Any) -> None:
         return
     d = run.data / NOTES_DIR
     d.mkdir(parents=True, exist_ok=True)
+    fetch_filed.registered_word(n.get("name"), "the attorney notes")
     before = run._version(n["file_id"])
     fetch_filed.fetch(run.seat, run.job.file_to_id, n["file_id"], d / "filed.docx", "the attorney notes")
     fetch_filed.word_only(d / "filed.docx", "the attorney notes")

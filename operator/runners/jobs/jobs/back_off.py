@@ -47,8 +47,11 @@ class BackOff:
             result = "deferred"
         if result == "deferred":
             self._defer(job_id)
-        elif result == "waiting":
-            pass  # another lane's child is running; the lane set retry_after itself
+        elif result in ("waiting", "requeued"):
+            # Another lane's child is running, or the job is retried after a
+            # delay (requeue.py): the lane set retry_after itself, and clearing
+            # it fired every retry within seconds (review, 2026-12-03).
+            pass
         else:
             self._write_state(job_id, deferrals=0, retry_after=None)
         return result

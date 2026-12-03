@@ -150,6 +150,7 @@ class ReviseSetRun(ReviseRun):
     def _fetch(self, k: int) -> str:
         """Unit ``k``'s file as it is now, to ``filed.docx``: the version pinned."""
         u = self.units[k]
+        fetch_filed.registered_word(u["name"], u["name"])  # a .pdf unit is never saved as filed.docx
         for _ in range(2):  # the version read on both sides of the download is the one pinned
             before = self._version(u["file_id"])
             # However the firm last saved it, opened as Word (``fetch_filed``).

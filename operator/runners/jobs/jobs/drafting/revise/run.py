@@ -115,6 +115,7 @@ class ReviseRun(DraftingRun):
         if f is None:
             return None
         dest = self._base_dir / f"{role}.docx"
+        fetch_filed.registered_word(f.get("name"), f"the filed {role}")
         fetch_filed.fetch(self.seat, self.job.file_to_id, f["file_id"], dest, f"the filed {role}")
         return dest
 
