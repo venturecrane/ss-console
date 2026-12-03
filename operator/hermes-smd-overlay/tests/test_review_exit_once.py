@@ -86,15 +86,17 @@ def test_a_rejected_row_keeps_the_cause_smd_named(lane, monkeypatch) -> None:  #
 def test_a_cause_that_cannot_be_read_never_strands_the_claim(lane, monkeypatch) -> None:  # noqa: F811
     """FALSIFIER (review c): the cause was read after the exit claim, so an
     error reading it left the claim with no new status and the row never left
-    review. Now it is read first, and an error is no cause."""
+    review. Now ``reject_reason`` never raises: an error is no cause."""
     mod, d1, sent, _spool, _b = lane
     row = _held()
     monkeypatch.setattr(rev, "decision", lambda r, **k: "reject")
 
-    def broken(_d, _r):
-        raise PermissionError("unreadable (invented)")
+    from records_contract import review_row
 
-    monkeypatch.setattr(rev, "reject_reason", broken)
+    def broken():
+        raise RuntimeError("unreadable (invented)")
+
+    monkeypatch.setattr(review_row, "decisions_dir", broken)
     mod._review_one(rev.rows()[0])
     (done,) = rev.rows()
     assert sent == [] and (done["status"], done.get("reject_reason") or "") == (

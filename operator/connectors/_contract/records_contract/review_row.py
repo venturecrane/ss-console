@@ -225,14 +225,15 @@ def decision_for(directory: Path | None, row: dict[str, Any]) -> str | None:
 def reject_reason(directory: Path | None, row: dict[str, Any]) -> str:
     """The cause ROOT's reject of this exact row names (:data:`REJECT_REASONS`),
     or ``""`` when there is no such reject or it names none (one written
-    before a cause was required)."""
-    path = (directory or decisions_dir()) / f"{row.get('id')}.{row.get('digest')}.reject"
+    before a cause was required). Never raises: a cause that cannot be read
+    is no cause, and the reject still finishes."""
     try:
+        path = (directory or decisions_dir()) / f"{row.get('id')}.{row.get('digest')}.reject"
         st = os.lstat(path)
         if not (stat.S_ISREG(st.st_mode) and st.st_uid == 0):
             return ""
         word = path.read_text(encoding="utf-8").strip()
-    except (OSError, UnicodeDecodeError):
+    except Exception:  # noqa: BLE001 - see above
         return ""
     return word if word in REJECT_REASONS else ""
 

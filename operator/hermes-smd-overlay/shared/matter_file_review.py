@@ -107,6 +107,7 @@ __all__ = [
     "TTL_SECONDS",
     "ReviewError",
     "claim_exit",
+    "closed_status",
     "fail_claimed_on_boot",
     "finish_claimed",
     "decide",
@@ -262,23 +263,32 @@ def claim_exit(row: dict[str, Any], *, directory: Path | None = None) -> bool:
     return True
 
 
+def closed_status(word: str | None) -> str:
+    """The status a closed row ends in: rejected on SMD's reject, else expired."""
+    return STATUS_REJECTED if word == "reject" else STATUS_EXPIRED
+
+
 def finish_claimed(
     row: dict[str, Any],
     status: str,
     *,
     note: str = "",
     directory: Path | None = None,
-    reject_reason: str = "",
-) -> None:
-    """``finish`` for a row whose exit claim the caller holds. When the status
-    write raises, the claim is dropped before the error goes on: the row is
-    still waiting, and a claim left behind would keep every later pass off it,
-    so it would never send, never expire and never page (2026-12-02 review)."""
+) -> str:
+    """``finish`` for a row whose exit claim the caller holds; returns the
+    cause a rejected row keeps (:func:`reject_reason`, read before the status
+    write and never raising: an unreadable cause is no cause, never a claim
+    left with no exit). When the status write raises, the claim is dropped
+    before the error goes on: the row is still waiting, and a claim left
+    behind would keep every later pass off it, so it would never send, never
+    expire and never page (2026-12-02 review)."""
+    why = reject_reason(None, row) if status == STATUS_REJECTED else ""
     try:
-        finish(row, status, note=note, directory=directory, reject_reason=reject_reason)
+        finish(row, status, note=note, directory=directory, reject_reason=why)
     except BaseException:
         (directory or review_dir()).joinpath(f"{row.get('id')}.claim").unlink(missing_ok=True)
         raise
+    return why
 
 
 def fail_claimed_on_boot(*, directory: Path | None = None) -> list[str]:
