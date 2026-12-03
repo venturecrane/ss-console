@@ -332,7 +332,11 @@ PRE = (
 )
 
 
-def test_the_filter_asks_only_about_an_entry_whose_text_changed(tmp_path: Path, firm_config_path: Path) -> None:
+def test_the_filter_asks_again_only_about_a_visit_visit_once_recomposed(tmp_path: Path, firm_config_path: Path) -> None:
+    """Keyed by the visit (date and provider key), model, prompt and injuries
+    (docs/plans/chron-visit-once/plan.md, "Redo (#4315)"): a visit the redo's
+    own merge only reworded is reused; one ``visit_once`` recomposed (in
+    ``merged.md``, not in ``merged_union.md``) is asked again."""
     from jobs.stages import scope
 
     slug = _seeded(tmp_path)
@@ -344,17 +348,26 @@ def test_the_filter_asks_only_about_an_entry_whose_text_changed(tmp_path: Path, 
     (run / "merged.md").write_text("")
     (run / "preincident_triage.txt").write_text("1 | OMIT | unrelated allergy visit\n2 | MATERIAL | prior neck\n")
     _asked(cfg, run, entries=PRE, omitted=[("2025-06-02", "unrelated allergy visit")])
-    door = _Doorway(answer=lambda _t: "1 | MATERIAL | changed entry, asked again")
+    door = _Doorway(answer=lambda _t: "1 | MATERIAL | recomposed visit, asked again")
     sr = _redo_sr(slug, cfg, doorway=door)
-    pre = scope.split_entries(PRE.replace("before the collision", "before the crash"))
+    reworded = PRE.replace("before the collision", "before the crash")
     d = slug / "runs" / "alpha"
-    got = scope._verdicts(sr, d, pre)  # type: ignore[arg-type]
-    assert got == {1: ("OMIT", "unrelated allergy visit"), 2: ("MATERIAL", "changed entry, asked again")}
+    # Reworded by the redo's merge, not recomposed: the delivered verdict stands.
+    got = scope._verdicts(sr, d, scope.split_entries(reworded))  # type: ignore[arg-type]
+    assert got == {1: ("OMIT", "unrelated allergy visit"), 2: ("MATERIAL", "prior neck")} and door.sent == []
+    # Recomposed by visit_once: asked again, the other visit still reused.
+    (d / "merged_union.md").write_text(PRE.split("\n\n")[1])
+    (d / "merged.md").write_text(reworded.split("\n\n")[1])
+    got = scope._verdicts(sr, d, scope.split_entries(reworded))  # type: ignore[arg-type]
+    assert got == {1: ("OMIT", "unrelated allergy visit"), 2: ("MATERIAL", "recomposed visit, asked again")}
     assert len(door.sent) == 1 and "2025-07-09" in door.sent[0] and "2025-06-02" not in door.sent[0]
     assert "1 | OMIT |" in (d / "preincident_triage.txt").read_text()
+    # Another provider on the same day is another visit: asked.
     door.sent.clear()
-    assert scope._verdicts(sr, d, scope.split_entries(PRE))[2] == ("MATERIAL", "prior neck")  # type: ignore[arg-type]
-    assert door.sent == []
+    (d / "merged.md").unlink()
+    other = PRE.replace("06/02/2025\nExample Clinic\n", "06/02/2025\nOther Clinic | Allergy\n")
+    scope._verdicts(sr, d, scope.split_entries(other))  # type: ignore[arg-type]
+    assert len(door.sent) == 1 and "2025-06-02" in door.sent[0]
 
 
 def _asked(cfg: Any, run: Path, *, entries: str, omitted: list[tuple[str, str]], prompt: str | None = None) -> None:
@@ -483,22 +496,15 @@ def test_render_stops_a_redo_whose_pages_cannot_be_measured() -> None:
     assert outcome == dag.FAILED and reason.startswith("render_unmeasured: ") and "nothing was filed" in reason
 
 
-# -- "each visit is written once" is true only when the merge recorded it ----------
+# -- "each visit is written once" is true only when visit_once recorded it ----------
 
 
-def test_the_collapse_counts_only_a_record_that_says_the_merge_ran(tmp_path: Path) -> None:
-    assert dag.BY_NAME["merge"].runner.__module__ == "jobs.stages.merge"  # no wrapper writes it
-    assert redo.collapse(tmp_path) is None
-    (tmp_path / redo.COLLAPSE_FILE).write_text(json.dumps({"drops": 0, "words_before": 9, "words_after": 9}))
-    assert redo.collapse(tmp_path) is None
-    (tmp_path / redo.COLLAPSE_FILE).write_text(json.dumps({"ran": "yes", "drops": 2}))
-    assert redo.collapse(tmp_path) is None
-    rec = {"ran": True, "drops": 2, "words_before": 90, "words_after": 70}
-    (tmp_path / redo.COLLAPSE_FILE).write_text(json.dumps(rec))
-    assert redo.collapse(tmp_path) == rec
+DONE = {"form": "once", "eligible": 9, "composed": 6, "fell_back": 0, "not_selected": 3, "not_selected_words": 4100}
 
 
-def _render_sr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newer: str = "none") -> tuple[Any, Path]:
+def _render_sr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newer: str = "none", after: int = 30, before: int | None = 40
+) -> tuple[Any, Path]:
     from jobs.stages import render
 
     run = tmp_path / "runs" / "alpha"
@@ -506,33 +512,61 @@ def _render_sr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newer: str = "no
     (run / "final-chronology.md").write_text("x")
     monkeypatch.setattr(render, "render_text", lambda *a, **k: 0)
     monkeypatch.setattr(render, "chronology_name", lambda _sr: "c.docx")
-    monkeypatch.setattr(redo, "record", lambda rd, dst, firm_form=None: 9)
+    monkeypatch.setattr(redo, "record", lambda rd, dst, firm_form=None: after)
     sr = SimpleNamespace(
         slug_dir=tmp_path,
         unit=SimpleNamespace(unit="alpha"),
-        job=SimpleNamespace(redo_of=OLD, incident_date="2026-01-01", redo_newer=newer),
+        job=SimpleNamespace(redo_of=OLD, incident_date="2026-01-01", redo_newer=newer, redo_pages_before=before),
         cfg=SimpleNamespace(admin_pages="omit"),
         log=lambda _m: None,
     )
     return sr, run
 
 
-def test_render_holds_a_redo_whose_merge_left_no_collapse_record(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "rec",
+    [
+        None,  # no record
+        {**DONE, "fell_back": 1, "fell_back_by_reason": {"reader": 1}},
+        {**DONE, "form": "each_writeup"},
+        {"in_progress": True, "start_spent_usd": 3.0},
+        {**DONE, "held": "a visit fell back"},
+        {**DONE, "refused": "the delivered job's side copy (redo-prior) is missing"},
+    ],
+)
+def test_render_holds_a_redo_whose_visit_once_record_does_not_show_each_visit_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rec: Any
 ) -> None:
     from jobs.stages import render
 
     sr, run = _render_sr(tmp_path, monkeypatch)
+    if rec is not None:
+        (run / redo.VISIT_ONCE_FILE).write_text(json.dumps(rec))
     assert render.run(sr) == redo.NO_COLLAPSE_EXIT  # type: ignore[arg-type]
     outcome, reason = dag.BY_NAME["render"].exit_map[redo.NO_COLLAPSE_EXIT]
-    assert outcome == dag.HELD and reason.startswith("redo_no_collapse: ")
-    (run / redo.COLLAPSE_FILE).write_text(json.dumps({"drops": 0}))
-    assert render.run(sr) == redo.NO_COLLAPSE_EXIT  # type: ignore[arg-type]
-    (run / redo.COLLAPSE_FILE).write_text(json.dumps({"ran": True, "drops": 1}))
-    assert render.run(sr) == 0  # type: ignore[arg-type]
+    assert outcome == dag.HELD and reason.startswith("redo_no_collapse: ") and "nothing was filed" in reason
     sr.job.redo_of = None
-    (run / redo.COLLAPSE_FILE).unlink()
     assert render.run(sr) == 0  # type: ignore[arg-type]  # not a redo: no record needed
+
+
+def test_visits_left_not_selected_never_hold_a_redo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jobs.stages import render
+
+    sr, run = _render_sr(tmp_path, monkeypatch)
+    (run / redo.VISIT_ONCE_FILE).write_text(json.dumps(DONE))  # 3 not selected, none fell back
+    assert render.run(sr) == 0  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(("before", "after", "code"), [(40, 34, 0), (40, 35, 3), (40, 40, 3), (None, 10, 3)])
+def test_render_holds_a_redo_whose_pages_did_not_fall_under_85_percent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: int | None, after: int, code: int
+) -> None:
+    from jobs.stages import render
+
+    sr, run = _render_sr(tmp_path, monkeypatch, after=after, before=before)
+    (run / redo.VISIT_ONCE_FILE).write_text(json.dumps(DONE))
+    assert render.run(sr) == code  # type: ignore[arg-type]
+    assert code in (0, redo.NO_COLLAPSE_EXIT)
 
 
 def test_render_holds_a_redo_when_the_firm_has_a_newer_chronology(
@@ -541,7 +575,7 @@ def test_render_holds_a_redo_when_the_firm_has_a_newer_chronology(
     from jobs.stages import render
 
     sr, run = _render_sr(tmp_path, monkeypatch, newer="01M8TBR8000000000000000009")
-    (run / redo.COLLAPSE_FILE).write_text(json.dumps({"ran": True, "drops": 1}))
+    (run / redo.VISIT_ONCE_FILE).write_text(json.dumps(DONE))
     assert render.run(sr) == redo.NOT_NEWEST_EXIT  # type: ignore[arg-type]
     outcome, reason = dag.BY_NAME["render"].exit_map[redo.NOT_NEWEST_EXIT]
     assert outcome == dag.HELD and reason.startswith("redo_refused:not_newest: ") and "nothing was filed" in reason
@@ -549,6 +583,17 @@ def test_render_holds_a_redo_when_the_firm_has_a_newer_chronology(
     assert render.run(sr) == redo.NOT_NEWEST_EXIT  # type: ignore[arg-type]
     sr.job.redo_newer = "none"
     assert render.run(sr) == 0  # type: ignore[arg-type]
+
+
+def test_the_job_carries_the_delivered_pages_from_the_envelope(job_dir: Path) -> None:
+    import inspect
+
+    assert '"redo_pages_before"' in inspect.getsource(MedchronLane._write_job)
+    assert job_mod.load(job_dir).redo_pages_before is None
+    body = yaml.safe_load((job_dir / "job.yaml").read_text())
+    body["redo_pages_before"] = 41
+    (job_dir / "job.yaml").write_text(yaml.safe_dump(body, sort_keys=False))
+    assert job_mod.load(job_dir).redo_pages_before == 41
 
 
 def test_the_job_reads_redo_newer_as_none_a_job_id_or_unknown(job_dir: Path) -> None:
@@ -598,10 +643,12 @@ def test_a_redos_delivered_row_carries_both_counts(tmp_path: Path) -> None:
     d._redo_fields("J1", fields)
     assert fields["delivery"]["redo"] == {"of": OLD, "pages_before": 41, "pages_after": 19, "admin_pages": "include"}
     run = tmp_path / "jobs" / "J1" / "data" / "example" / "runs" / "alpha"
-    rec = {"ran": True, "drops": 4, "words_before": 90, "words_after": 50}
-    (run / redo.COLLAPSE_FILE).write_text(json.dumps(rec))
+    # The visits left as merged (the budget ran out) ride the row; nothing else of the record does.
+    rec = {**DONE, "words_before": 90, "words_after": 50, "dollars": 12.5, "fell_back_by_reason": {}}
+    (run / redo.VISIT_ONCE_FILE).write_text(json.dumps(rec))
     d._redo_fields("J1", fields)
-    assert fields["delivery"]["redo"]["collapse"] == rec
+    want = {"eligible": 9, "composed": 6, "not_selected": 3, "not_selected_words": 4100}
+    assert fields["delivery"]["redo"]["visit_once"] == {**want, "words_before": 90, "words_after": 50}
 
 
 def test_an_ordinary_delivery_carries_no_redo_block(tmp_path: Path) -> None:

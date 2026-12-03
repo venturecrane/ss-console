@@ -45,7 +45,11 @@ fixed redo wording with both page counts (``delivered_matter`` ``redo``).
 
 ``--dry-run`` measures, prints the request and what the rebuild would change
 and buy, counted with the same content keys the run reuses answers by
-(``estimate``), and stages and submits nothing.
+(``estimate``), and stages and submits nothing. Both a dry run and a real one
+print or check the projection (``redo_plan``: the merge, ``visit_once``'s own
+plan and what every later stage cost the delivered job): a projected total
+over ``--cap``, or a ``visit_once`` that would not start, refuses the redo
+before anything is staged.
 """
 
 from __future__ import annotations
@@ -267,7 +271,8 @@ def _reuse(source: Path, unit: str, cfg: Any, env: dict[str, Any], known: str) -
     asked = redo_reuse.prompt_sha(prompts.load("filter-system", cfg))
     verdicts = redo_reuse.filter_verdicts(sr, prior=source)
     pre = [e for e in entries if e["iso"] < incident]
-    hit = sum(1 for e in pre if redo_reuse.filter_key(e["text"], judge, str(job.injuries), asked) in verdicts)
+    keys = [redo_reuse.filter_key(e["text"], judge, str(job.injuries), asked) for e in pre]
+    hit = sum(1 for k in keys if k in verdicts and keys.count(k) == 1)
     return {"preincident_verdicts_reused": hit, "preincident_verdicts_paid": len(pre) - hit}
 
 
@@ -372,13 +377,17 @@ def main(argv: list[str] | None = None) -> int:
             work=a.saved_work,
         )
         work = request["work"]
-        if a.dry_run:
-            from . import config as config_mod
+        from . import config as config_mod, redo_plan
 
-            cfg = config_mod.load(d.firm_config)
+        cfg = config_mod.load(d.firm_config)
+        projection = redo_plan.project(Path(work["source"]), work["units"], cfg, a.cap, a.old_job_id)
+        if a.dry_run:
             est = estimate(Path(work["source"]), work["units"], cfg, old_envelope(d, a.old_job_id, a.envelope))
-            print(json.dumps({"dry_run": True, "request": request, "estimate": est}, indent=1))
+            out = {"dry_run": True, "request": request, "estimate": est, "projection": projection}
+            print(json.dumps(out, indent=1))
+            redo_plan.check(projection)
             return 0
+        redo_plan.check(projection)  # over --cap, or visit_once would not start: nothing is staged
         running = in_flight(d, a.old_job_id)
         if running is not None:
             raise Refused(f"job {running} already redoes job {a.old_job_id}; nothing was staged or queued")

@@ -181,6 +181,7 @@ class MedchronLane(Daemon):
             "request_ref",
             "update",
             "redo_of",  # 2026-12-02: SMD's redo (``medchron/redo.py``)
+            "redo_pages_before",  # its render holds over ``redo.PAGES_SHARE`` of these
         ):
             if env.get(key) is not None:
                 doc[key] = env[key]

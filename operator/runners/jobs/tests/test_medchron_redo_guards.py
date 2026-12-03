@@ -382,6 +382,11 @@ def _main_with(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, submit: Any) -> 
     monkeypatch.setattr(lane_mod, "build", lambda: d)
     monkeypatch.setattr(redo_form, "plan", lambda *a, **k: req)
     monkeypatch.setattr(redo_form, "submit", submit)
+    from jobs.medchron import config as config_mod, redo_plan
+
+    d.firm_config = "firm.yaml"  # type: ignore[attr-defined]
+    monkeypatch.setattr(config_mod, "load", lambda _p: None)
+    monkeypatch.setattr(redo_plan, "project", lambda *a, **k: {"refused": None, "total_usd": 40.0})
     return redo_seed.staging(run_dir, TOKEN)
 
 

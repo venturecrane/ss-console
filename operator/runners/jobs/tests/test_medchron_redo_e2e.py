@@ -22,7 +22,6 @@ import pytest
 import yaml
 
 from jobs.medchron import dag, redo, redo_live, redo_seed
-from jobs.stages import merge as merge_mod
 from test_decisions_driver import REAL_MAP, _driver, _NoNetwork, _Stream, _text_msg
 from jobs_testkit import seed_folders
 
@@ -137,30 +136,21 @@ def test_a_seeded_redo_files_its_own_merge_and_pays_nothing_for_unchanged_entrie
         assert not (run / stale).exists(), stale
     assert not (sd / "drops.json").exists()  # a decision file is never copied into a redo
 
-    _set_job(job_dir, redo_of=OLD, redo_newer="none")
-
-    def merged(sr: Any) -> int:
-        """The merge, and the record PR 4316's merge writes itself (stand-in until it lands)."""
-        rc = merge_mod.run(sr)
-        if rc == 0:
-            (sr.slug_dir / "runs" / sr.unit.unit / redo.COLLAPSE_FILE).write_text(
-                json.dumps({"ran": True, "drops": 0, "words_before": 1, "words_after": 1})
-            )
-        return rc
+    _set_job(job_dir, redo_of=OLD, redo_newer="none", redo_pages_before=3)
 
     monkeypatch.setattr(redo, "record", lambda rd, dst, firm_form=None, convert=None: 2)
     # The lane's live answer just before filing: no newer chronology (``redo_live``).
     monkeypatch.setattr(redo_live, "ask", lambda _jd: "none")
     again = _Client()
     d = _driver(job_dir, firm_config_path, pricing_path, client=again)
-    d._runner_override = {"merge": merged}
     o = d.run()[0]
     assert o.outcome == "delivered", o
 
     body = (run / "final-chronology.md").read_text()
-    # The redo's own body, from its own merge on.
+    # The redo's own body, from its own merge on, and visit_once's own record of it.
     assert "OLD BODY" not in body
-    assert (run / redo.COLLAPSE_FILE).is_file() and (run / "entries_final.md").is_file()
+    rec = json.loads((run / redo.VISIT_ONCE_FILE).read_text())
+    assert rec["form"] == "once" and rec["fell_back"] == 0 and (run / "entries_final.md").is_file()
     assert "neck pain after the collision" in body
     # Its Prior Medical History, which the old body lacked once copied.
     assert "Prior Medical History" in body and "neck stiffness before the collision" in body

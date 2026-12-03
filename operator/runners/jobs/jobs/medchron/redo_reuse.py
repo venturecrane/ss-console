@@ -12,10 +12,11 @@ The old job's work is a read-only side copy beside the redo's own
 and no stage reads it as its own). Each reuse is keyed by the content of the
 question:
 
-* ``filter``: a pre-incident entry's keep/omit verdict by the entry's text,
-  with the model, the system prompt's content and the claimed injuries the
-  delivered job recorded (``FILTER_QUESTION``), and only when those verdicts
-  rebuild what it kept and left out.
+* ``filter``: a pre-incident entry's keep/omit verdict by its visit (date and
+  provider key, ``cluster_of``), with the model, the system prompt's content
+  and the claimed injuries the delivered job recorded (``FILTER_QUESTION``),
+  only when those verdicts rebuild what it kept and left out, and never for a
+  visit ``visit_once`` recomposed in the redo (``recomposed``).
 * ``classify_scanned``: a scanned page's label by the page itself (its text
   signature, or its picture when it has too little text; ``exhibit_merge.Sigs``),
   only from a delivered run whose controls passed and that asked with the same
@@ -34,6 +35,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import tempfile
 from functools import lru_cache
 from pathlib import Path
@@ -68,8 +70,41 @@ def prompt_sha(system: str) -> str:
     return hashlib.sha256(system.encode("utf-8")).hexdigest()
 
 
+def cluster_of(text: str) -> tuple[str, str]:
+    """An entry's visit, as ``assemble`` groups write-ups into one: its date
+    (ISO) and its provider key (``assemble.norm_provider`` of the provider
+    before the first ``|`` on the line under the date)."""
+    from ..stages.assemble import norm_provider
+
+    lines = text.strip().splitlines()
+    m = re.match(r"^(\d{2})/(\d{2})/(\d{4})", lines[0].strip()) if lines else None
+    iso = f"{m.group(3)}-{m.group(1)}-{m.group(2)}" if m else (lines[0].strip() if lines else "")
+    head = lines[1] if len(lines) > 1 else ""
+    return iso, norm_provider(head.split("|")[0].strip() if "|" in head else "")
+
+
 def filter_key(text: str, model: str, injuries: str, prompt: str) -> str:
-    return key(stage="filter", text=text.strip(), model=model, injuries=injuries, prompt=prompt)
+    """The filter's question for one entry: its visit (``cluster_of``), the
+    model, the prompt's content and the injuries. Not the entry's words: a
+    redo re-runs the merge, which may reword a visit it did not recompose
+    (``recomposed`` decides which visits are asked again)."""
+    iso, provider = cluster_of(text)
+    return key(stage="filter", date=iso, provider=provider, model=model, injuries=injuries, prompt=prompt)
+
+
+def recomposed(run: Path) -> set[str]:
+    """The entries ``visit_once`` rewrote in this run (in ``merged.md``, not
+    in its ``merged_union.md``), by their stripped text: each is a new visit
+    and the filter asks about it again. Empty when the union is not kept."""
+    from ..stages import scope
+
+    try:
+        union = (run / "merged_union.md").read_text(encoding="utf-8")
+        merged = (run / "merged.md").read_text(encoding="utf-8")
+    except OSError:
+        return set()
+    was = {e["text"].strip() for e in scope.split_entries(union)}
+    return {e["text"].strip() for e in scope.split_entries(merged)} - was
 
 
 def _scoped_as_delivered(run: Path, pre: list[dict[str, str]], post: list[dict[str, str]], said: dict) -> bool:
@@ -123,11 +158,15 @@ def filter_verdicts(sr: Any, prior: Path | None = None) -> dict[str, tuple[str, 
             said[int(m.group(1))] = (m.group(2), m.group(3).strip())
     if not _scoped_as_delivered(run, pre, post, said):
         return {}
-    return {
-        filter_key(e["text"], q["model"], q["injuries"], q["prompt"]): said[i]
-        for i, e in enumerate(pre, 1)
-        if i in said
-    }
+    out: dict[str, tuple[str, str]] = {}
+    seen: dict[str, int] = {}
+    for i, e in enumerate(pre, 1):
+        k = filter_key(e["text"], q["model"], q["injuries"], q["prompt"])
+        seen[k] = seen.get(k, 0) + 1
+        if i in said:
+            out[k] = said[i]
+    # Two delivered entries of one visit: which verdict is whose cannot be told.
+    return {k: v for k, v in out.items() if seen[k] == 1}
 
 
 # -- page signatures ----------------------------------------------------------------
@@ -186,8 +225,6 @@ def labels_by_page(sr: Any, sfx: str, model: str, prompt: str) -> dict[str, str]
         return {}
     if got.get("model") != model or got.get("prompt") != prompt:
         return {}
-    import re
-
     files = exhibits(prior / "out" / sr.unit.unit, pre_strip=True)
     out: dict[str, str] = {}
     clash: set[str] = set()
@@ -256,6 +293,8 @@ class PriorAnswers:
 
 __all__ = [
     "FILTER_QUESTION",
+    "cluster_of",
+    "recomposed",
     "PRIOR_DIR",
     "PriorAnswers",
     "exhibits",

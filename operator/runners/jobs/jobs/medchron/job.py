@@ -139,6 +139,10 @@ class Job:
     # ``none``, a job id, or ``unknown`` (``redo.newer``; render holds on
     # anything but ``none``).
     redo_newer: str = "unknown"
+    # A redo only: the delivered document's pages, measured by ``redo_form``
+    # before the submit. ``render`` holds a redo whose new document runs over
+    # ``redo.PAGES_SHARE`` of them, or when this is not on record.
+    redo_pages_before: int | None = None
 
     @property
     def joint(self) -> bool:
@@ -337,6 +341,7 @@ def parse(data: Any, *, path: Path) -> Job:
         ],
         redo_of=str(data["redo_of"]) if _JOB_ID.match(str(data.get("redo_of") or "")) else None,
         redo_newer=_redo_newer(data.get("redo_newer")),
+        redo_pages_before=_opt_nonneg_int(data, "redo_pages_before") or None,
     )
 
 

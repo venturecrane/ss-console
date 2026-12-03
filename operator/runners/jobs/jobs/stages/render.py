@@ -303,7 +303,8 @@ REDO_EXITS = {
     ),
     3: (
         "held",
-        "redo_no_collapse: render: the merge left no record that each visit was written once, so the redo's "
+        "redo_no_collapse: render: the redo's record does not show each visit written once (no visit_once "
+        "record, a visit fell back, or the new document runs over 85% of the delivered pages), so the redo's "
         "reply could not be true; nothing was filed",
     ),
     4: (
@@ -330,12 +331,18 @@ def run(sr: StageRun) -> int:
     if stale is not None:
         sr.log(f"redo: not filed: {stale}")
         return redo.NOT_NEWEST_EXIT
-    if redo.collapse(rd) is None:
-        sr.log("redo: the merge left no collapse record; the reply would claim a form it cannot show")
+    held = redo.not_once(rd)
+    if held is not None:
+        sr.log(f"redo: not filed: {held}; the reply would claim a form it cannot show")
         return redo.NO_COLLAPSE_EXIT
     try:
-        sr.log(f"redo: the new document runs {redo.record(rd, dst, firm_form=sr.cfg.admin_pages)} pages")
+        after = redo.record(rd, dst, firm_form=sr.cfg.admin_pages)
     except redo.Unmeasured as exc:
         sr.log(f"redo: the new document's pages could not be measured ({exc})")
         return redo.UNMEASURED_EXIT
+    sr.log(f"redo: the new document runs {after} pages")
+    held = redo.too_long(getattr(sr.job, "redo_pages_before", None), after)
+    if held is not None:
+        sr.log(f"redo: not filed: {held}")
+        return redo.NO_COLLAPSE_EXIT
     return 0

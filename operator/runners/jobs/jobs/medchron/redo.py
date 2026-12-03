@@ -25,7 +25,8 @@ from typing import Any, Callable
 PAGES_FILE = "redo-pages.json"
 #: ``render``'s exit when a redo's pages cannot be measured (``dag.py``).
 UNMEASURED_EXIT = 2
-#: ``render``'s exit when the merge left no collapse record (``dag.py``: a hold).
+#: ``render``'s exit when the redo's record does not show each visit written
+#: once, or the new document is not short enough to show it (``dag.py``: a hold).
 NO_COLLAPSE_EXIT = 3
 #: ``render``'s exit when the firm has had a newer chronology on the matter
 #: since the one redone, or that could not be read (``dag.py``: a hold).
@@ -34,11 +35,16 @@ NOT_NEWEST_EXIT = 4
 #: lane stamps it at every run start from the broker's status read; a job id
 #: names the newer one, anything else (``unknown``) is a read that failed.
 NO_NEWER = "none"
-#: The merge stage's own record that the visit-once collapse ran
-#: (``{"ran": true, "drops", "words_before", "words_after"}``), written by
-#: ``stages/merge.py`` itself. Never seeded from the delivered job
-#: (``redo_seed.SEED_ALLOW`` names no file the merge or later writes).
-COLLAPSE_FILE = "collapse.json"
+#: ``visit_once``'s own record (``stages/visit_once.RECORD``), counts only.
+#: Never seeded from the delivered job (``redo_seed.NEVER_SEEDED``).
+VISIT_ONCE_FILE = "visit_once.json"
+#: The new document may run at most this share of the delivered one's pages
+#: (docs/plans/chron-visit-once/plan.md, "Redo (#4315)"): a redo that saves
+#: less has not stated each visit once, whatever its record says.
+PAGES_SHARE = 0.85
+#: The counts a redo's delivered row carries from ``visit_once.json``.
+#: ``not_selected`` never holds a redo; its count rides the row.
+VISIT_COUNTS = ("eligible", "composed", "not_selected", "not_selected_words", "words_before", "words_after")
 
 Converter = Callable[[Path, Path], Path]
 
@@ -116,20 +122,54 @@ def recorded(run_dir: Path) -> int | None:
     return got if isinstance(got, int) and not isinstance(got, bool) and got > 0 else None
 
 
-def collapse(run_dir: Path) -> dict[str, Any] | None:
-    """The merge's collapse record when it says the collapse ran, else None.
-    A missing, unreadable or ``ran``-not-true record is None: the redo's reply
-    says each visit is written once, so ``render`` holds without it."""
+def visit_once(run_dir: Path) -> dict[str, Any] | None:
+    """``visit_once.json`` as recorded, or None when missing or unreadable."""
     try:
-        got = json.loads((Path(run_dir) / COLLAPSE_FILE).read_text(encoding="utf-8"))
+        got = json.loads((Path(run_dir) / VISIT_ONCE_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return got if isinstance(got, dict) and got.get("ran") is True else None
+    return got if isinstance(got, dict) else None
+
+
+def not_once(run_dir: Path) -> str | None:
+    """Why the redo's record does not show each visit written once, else
+    None. The redo's reply says each visit is written once, so ``render``
+    holds on: no record; a record of another form, or unfinished, refused or
+    held; any visit that fell back. ``not_selected`` (the budget ran out)
+    never holds: those visits stay as merged and the count rides the
+    delivered row (``visit_counts``)."""
+    rec = visit_once(run_dir)
+    if rec is None:
+        return f"no {VISIT_ONCE_FILE} record"
+    if rec.get("form") != "once" or rec.get("in_progress") or rec.get("refused") or rec.get("held"):
+        return f"{VISIT_ONCE_FILE} records no finished run in the once form"
+    fell = rec.get("fell_back")
+    if not isinstance(fell, int) or isinstance(fell, bool) or fell != 0:
+        return f"{fell} visit(s) fell back to the merged write-ups"
+    return None
+
+
+def too_long(before: Any, after: int) -> str | None:
+    """Why ``after`` pages are too many against the delivered ``before``
+    (over ``PAGES_SHARE``), else None. No count before on record holds too:
+    the comparison is the proof."""
+    if not isinstance(before, int) or isinstance(before, bool) or before <= 0:
+        return "the delivered document's pages are not on record"
+    if after > PAGES_SHARE * before:
+        return f"{after} pages now against {before} before, over {PAGES_SHARE:.0%} of them"
+    return None
+
+
+def visit_counts(run_dir: Path) -> dict[str, int] | None:
+    """The ``VISIT_COUNTS`` the record holds, for the delivered row."""
+    rec = visit_once(run_dir) or {}
+    got = {k: rec[k] for k in VISIT_COUNTS if isinstance(rec.get(k), int) and not isinstance(rec.get(k), bool)}
+    return got or None
 
 
 def delivery_block(env: dict[str, Any], slug_dir: Path) -> dict[str, Any] | None:
     """``{"of", "pages_before", "pages_after", "admin_pages",
-    "firm_admin_pages", "collapse"}`` for a redo's delivered row, None for
+    "firm_admin_pages", "visit_once"}`` for a redo's delivered row, None for
     any other job. A count not on record is left out; the reply then states
     nothing rather than the wrong words (``delivered_matter._redo``). The
     two forms decide the reply's second sentence."""
@@ -149,9 +189,9 @@ def delivery_block(env: dict[str, Any], slug_dir: Path) -> dict[str, Any] | None
         firm = _firm_form(slug_dir / "runs" / str(units[0]))
         if firm is not None:
             out["firm_admin_pages"] = firm
-        got = collapse(slug_dir / "runs" / str(units[0]))
+        got = visit_counts(slug_dir / "runs" / str(units[0]))
         if got is not None:
-            out["collapse"] = got
+            out["visit_once"] = got
     return out
 
 
@@ -165,18 +205,23 @@ def written_form(run_dir: Path) -> str:
 
 
 __all__ = [
-    "COLLAPSE_FILE",
     "NO_COLLAPSE_EXIT",
     "NOT_NEWEST_EXIT",
     "NO_NEWER",
     "PAGES_FILE",
+    "PAGES_SHARE",
     "UNMEASURED_EXIT",
     "Unmeasured",
-    "collapse",
+    "VISIT_COUNTS",
+    "VISIT_ONCE_FILE",
     "delivery_block",
     "measure",
     "newer",
+    "not_once",
     "record",
     "recorded",
+    "too_long",
+    "visit_counts",
+    "visit_once",
     "written_form",
 ]

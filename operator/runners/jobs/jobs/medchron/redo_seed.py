@@ -99,6 +99,15 @@ SEED_ALLOW: tuple[str, ...] = (
     "runs/*/conflicts.md",
     "runs/*/files_seen.md",
 )
+#: What ``visit_once`` writes (docs/plans/chron-visit-once/plan.md, "Redo
+#: (#4315)"): its baseline, its record and its answer cache. Never seeded,
+#: whatever ``SEED_ALLOW`` says: the redo composes every visit from its own
+#: merge, and its render reads only its own record (``redo.not_once``).
+NEVER_SEEDED: tuple[str, ...] = ("runs/*/merged_union.md", "runs/*/visit_once.json", "runs/*/visit_once")
+#: The keys of ``form.json`` that record the visits form, dropped from the
+#: seeded copy: the redo decides its own (``form.visits_decide``: a redo is
+#: `once`), never the delivered job's `each_writeup`.
+VISITS_KEYS = ("visits", "visits_why")
 
 
 #: Every decision a person or SMD authored on a delivered job (2026-12-02:
@@ -199,6 +208,8 @@ def allowed(rel: Path) -> bool:
     parts = rel.parts
     if not parts:
         return False
+    if _never_seeded(rel):
+        return False
     if decision(rel) is not None:
         return rel.as_posix() in CARRIED  # any other one refuses the redo (``present``)
     if parts[0] == "runs":
@@ -206,6 +217,12 @@ def allowed(rel: Path) -> bool:
             p.startswith("runs/*/") and fnmatch.fnmatchcase(parts[2], p[len("runs/*/") :]) for p in SEED_ALLOW
         )
     return any("/" not in p and fnmatch.fnmatchcase(parts[0], p) for p in SEED_ALLOW)
+
+
+def _never_seeded(rel: Path) -> bool:
+    """``rel`` is ``visit_once``'s, or under it (``NEVER_SEEDED``)."""
+    p = rel.as_posix().split("/")
+    return len(p) >= 3 and p[0] == "runs" and any(fnmatch.fnmatchcase(f"runs/*/{p[2]}", n) for n in NEVER_SEEDED)
 
 
 def _prior_wanted(rel: Path) -> bool:
@@ -276,6 +293,7 @@ def seed(staged: Path, slug_dir: Path, units: list[str], reopen: list[str]) -> b
     if (Path(staged) / "prior").is_dir():
         shutil.copytree(Path(staged) / "prior", prior)
     for u in units:
+        _drop_visits_form(slug_dir / "runs" / u / "form.json")
         st = RunState.load_or_new(state_path(slug_dir.parent, slug_dir.name, u), slug=slug_dir.name, unit=u)
         st.outcome = st.outcome_reason = st.expected_finish = None
         for rec in st.stages.values():
@@ -285,6 +303,17 @@ def seed(staged: Path, slug_dir: Path, units: list[str], reopen: list[str]) -> b
     _writable(Path(staged))
     shutil.rmtree(staged, ignore_errors=True)
     return True
+
+
+def _drop_visits_form(p: Path) -> None:
+    """The seeded ``form.json`` less ``VISITS_KEYS``; the admin-pages form,
+    which a redo keeps, stays as recorded."""
+    try:
+        rec = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if isinstance(rec, dict) and any(k in rec for k in VISITS_KEYS):
+        p.write_text(json.dumps({k: v for k, v in rec.items() if k not in VISITS_KEYS}, indent=1) + "\n", "utf-8")
 
 
 def discard(staged: Path) -> None:
@@ -308,6 +337,7 @@ __all__ = [
     "FROM_STAGE",
     "NOT_CARRIED",
     "MARKER",
+    "NEVER_SEEDED",
     "PRIOR",
     "SEED_ALLOW",
     "SEED_DIR",
@@ -319,4 +349,5 @@ __all__ = [
     "seed",
     "stage",
     "staging",
+    "VISITS_KEYS",
 ]

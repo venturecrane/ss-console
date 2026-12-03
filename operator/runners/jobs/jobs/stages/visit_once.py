@@ -57,7 +57,7 @@ from pathlib import Path
 from typing import Any
 
 from ..limits import LimitHold
-from ..medchron import form as FORM
+from ..medchron import form as FORM, redo_reuse as _redo_reuse
 from ..medchron.config import VISITS_EACH
 from . import merge_falsify as mf, visit_once_check as C
 from .base import StageRun, read_json, read_jsonl
@@ -73,7 +73,7 @@ HOLD_RATIO = 0.70
 HOLD_FIRST, HOLD_EVERY = 3, 10
 EDIT_SHARE = 0.08  # ``medchron/update/entry_read.EDIT_SHARE``, the tripwire
 INSIDE_SHARE = 0.6  # a composed visit's sentences, as a share of its union entry's
-PRIOR_DIR = "redo-prior"  # the delivered job's read-only side copy (#4315 ``redo_reuse.PRIOR_DIR``)
+PRIOR_DIR = _redo_reuse.PRIOR_DIR  # the delivered job's read-only side copy, staged by ``redo_seed``
 
 
 def _calls() -> Any:

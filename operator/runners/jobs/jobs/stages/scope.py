@@ -264,7 +264,8 @@ def _itemize_all(sr: StageRun, d: Path, pre: list[dict[str, str]], post: list[di
 def _verdicts(sr: StageRun, d: Path, pre: list[dict[str, str]]) -> dict[int, tuple[str, str]]:
     """Each pre-incident entry's (MATERIAL|OMIT, reason) by its number. One
     paid call over the entries not already decided: a redo reuses the
-    delivered job's verdict for an entry whose text is unchanged
+    delivered job's verdict for a visit (date and provider key) asked with the
+    same model, prompt and injuries that ``visit_once`` did not recompose
     (``medchron/redo_reuse``). The triage file records every verdict, in
     this run's numbering."""
     from ..medchron import redo_reuse
@@ -273,10 +274,13 @@ def _verdicts(sr: StageRun, d: Path, pre: list[dict[str, str]]) -> dict[int, tup
     system = prompts.load("filter-system", sr.cfg)
     asked = redo_reuse.prompt_sha(system)
     prior = redo_reuse.filter_verdicts(sr)  # {} unless a redo
+    new = redo_reuse.recomposed(d) if prior else set()  # visits visit_once rewrote: asked again
+    keys = [redo_reuse.filter_key(e["text"], model, injuries, asked) for e in pre]
     verdict: dict[int, tuple[str, str]] = {}
     ask: list[int] = []
     for i, e in enumerate(pre, 1):
-        got = prior.get(redo_reuse.filter_key(e["text"], model, injuries, asked))
+        k = keys[i - 1]
+        got = None if e["text"].strip() in new or keys.count(k) > 1 else prior.get(k)
         if got is None:
             ask.append(i)
         else:
