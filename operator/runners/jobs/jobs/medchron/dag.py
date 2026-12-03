@@ -27,6 +27,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
+from .dag_check import stages_from as stages_from, validate as _validate
+from .dag_visit_once import rehearse as _visit_once_rehearse, run as _visit_once_run, unpaid as _visit_once_unpaid
 from .job import Job, Unit
 from ..stages import (
     assemble as _assemble,
@@ -123,28 +125,6 @@ def _slug_unit(ctx: Ctx) -> list[str]:
 
 def _slug_unit_date(ctx: Ctx) -> list[str]:
     return [ctx.slug, ctx.unit.unit, ctx.job.incident_date]
-
-
-# ``visit_once`` (2026-12-02) is imported when it runs, not when the order is
-# read: the order is read by the broker, the rehearsal and the goldens, none
-# of which runs the stage.
-def _visit_once_run(sr: Any) -> int:
-    from ..stages import visit_once
-
-    return int(visit_once.run(sr))
-
-
-def _visit_once_unpaid(sr: Any) -> bool:
-    from ..stages import visit_once
-
-    return bool(visit_once.unpaid(sr))
-
-
-def _visit_once_rehearse(sr: object) -> list[str]:
-    from ..stages import visit_once
-
-    fn = getattr(visit_once, "rehearse", None)
-    return list(fn(sr)) if fn is not None else ["visit_once: no $0 report"]
 
 
 #: The strip's refusals shared by its three modes, one code per cause
@@ -637,38 +617,3 @@ def by_name(update: bool = False) -> dict[str, Stage]:
 
 def validate_dag() -> list[str]:
     return _validate(STAGES) + [f"update: {p}" for p in _validate(stages(update=True))]
-
-
-def _validate(seq: tuple[Stage, ...]) -> list[str]:
-    """Every `requires` and `invalidates` names a real stage that comes,
-    respectively, before and after it."""
-    problems: list[str] = []
-    order = [s.name for s in seq]
-    pos = {n: i for i, n in enumerate(order)}
-    for s in seq:
-        for r in s.requires:
-            if r not in pos:
-                problems.append(f"{s.name}: requires unknown stage {r!r}")
-            elif pos[r] >= pos[s.name]:
-                problems.append(f"{s.name}: requires {r!r} which comes later")
-        for inv in s.invalidates:
-            if inv not in pos:
-                problems.append(f"{s.name}: invalidates unknown stage {inv!r}")
-            elif pos[inv] <= pos[s.name]:
-                problems.append(f"{s.name}: invalidates {inv!r} which comes earlier")
-    for s in seq:
-        if s.paid and s.external:
-            problems.append(f"{s.name}: paid and external (a rehearsal must know which it is)")
-    if len(set(order)) != len(order):
-        problems.append("duplicate stage names")
-    return problems
-
-
-def stages_from(start: str | None, update: bool = False) -> list[Stage]:
-    seq = stages(update)
-    order = [s.name for s in seq]
-    if start is None:
-        return list(seq)
-    if start not in order:
-        raise KeyError(f"unknown stage {start!r}; known: {order}")
-    return list(seq[order.index(start) :])

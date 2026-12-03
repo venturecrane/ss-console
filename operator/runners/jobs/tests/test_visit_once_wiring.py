@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -66,7 +67,9 @@ def test_the_order_is_read_without_importing_the_stage() -> None:
     module is imported only when the stage runs."""
     row = dag.BY_NAME["visit_once"]
     assert isinstance(row, Stage) and row.runner is dag._visit_once_run
-    assert row.runner.__module__ == dag.__name__
+    # The row's hooks live in ``dag_visit_once``, which imports the stage only inside each call.
+    assert row.runner.__module__ == "jobs.medchron.dag_visit_once"
+    assert "visit_once" not in vars(sys.modules[row.runner.__module__])
 
 
 # ---- the form ------------------------------------------------------------------------
