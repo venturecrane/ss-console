@@ -89,3 +89,88 @@ Code: `operator/workspace_broker/rule_record_verbs.py` (the two verbs) and
 `operator/workspace_broker/rule_record.py` (the command). Tests:
 `operator/workspace_broker/tests/test_rule_record_by_smd.py` and
 `tests/activity-language.test.ts`.
+
+## A rule stored twice: SMD retires the duplicate
+
+When the store holds the same rule twice, SMD takes the duplicate out.
+`rule_close` cannot (it refuses a committed rule), and a new record replaces
+only the same person's same words. Reach alone never proves two rules the same,
+so the broker and the root intake both require one proof from the stored words:
+the two rules say the same words once spacing and case are ignored
+(`same_words`). A rule that repeats another and adds a sentence that only seems
+to point back ("This applies to every response we serve") is refused too: no
+word list can tell that sentence from a new instruction ("Please send us each
+draft"). Such a rule is for the firm to state again, not for SMD to retire.
+
+Name the rule that stays with `--duplicate-of`. It must be installed under the
+same property and reach every document the duplicate did: the same document
+kinds or more, every set type the duplicate named or none, and no narrower
+attorney or reader. When the firm's drafting file stops jobs for the duplicate
+(`rules_without_code`, under its id or an id it replaced), the survivor must be
+listed there for at least the same set types first. Root reads that file, so
+run the command as root. Find both ids in the firm's rule list or with
+`rule_record --probe`.
+
+```bash
+PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
+  -m workspace_broker.rule_retire <duplicate id> --duplicate-of <surviving id> \
+  --by scott@smd.services --reason "<why it is a duplicate>"
+PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
+  -m workspace_broker.rule_retire <duplicate id> --duplicate-of <surviving id> \
+  --by scott@smd.services --reason "<why it is a duplicate>" --confirm --expect <fingerprint>
+```
+
+Without `--confirm` it is a dry run: both rules' reach, the match, and the
+duplicate's fingerprint, with nothing written. `--confirm` needs `--expect`
+naming that fingerprint, so a mistyped id is never retired blind. The broker
+checks everything again and queues the retire; the root intake checks it once
+more on the vault's own copy and on the drafting file, removes the duplicate,
+and the seat's store converges the way it does when a rule is recorded.
+
+The seat's own sweep reads the result back. When it sees the store without the
+duplicate and still with the survivor, it writes one `RULE_RETIRED_BY_SMD`
+audit row and marks the duplicate's own record replaced, so no later record
+finds it as a duplicate. A retire the intake rejected leaves no row. While the
+intake's answer is pending, an error or not yet written, the retire stays
+waiting until the store shows it. After two hours it is settled with no row and
+logged as an error for the hourly triage, and both rules may be retired again.
+To see where one stands:
+
+```bash
+PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
+  -m workspace_broker.rule_retire <duplicate id> --duplicate-of <surviving id> --probe --run <run id>
+```
+
+`retired: true` means the store no longer carries the duplicate and still
+carries the survivor. A job already running keeps the rules it started with
+(each job freezes them when it starts); the next job reads the store without
+the duplicate.
+
+Jobs rank the firm's rules by when each was said. When the duplicate is the
+newer copy, the survivor takes the duplicate's date and its place in the list
+(the dry run says so: `survivor_takes_date: true`), so a different rule the
+firm stated between the two copies never outranks what the firm said last. A
+rule whose date cannot be read refuses the retire. A retry of a retire already
+done writes nothing, so the vault's recovery copy still holds the spec from
+before the retire.
+
+Refused, with nothing written: an unknown id, a survivor missing or under
+another property, a survivor that reaches fewer documents, two rules that say
+different things, a missing or wrong fingerprint, a job stop the survivor would
+not keep, a retire naming either rule still waiting (including a second retire
+of the same rule), the same id twice, or any caller but root. The audit row
+records the two ids, the match, the property, the run, who retired it and the
+reason. Write `--reason` as if the firm reads it, because it does: the reason
+goes into the firm's audit export. Keep it to SMD's own plain words about why
+the two are one rule, and never put the firm's rule text in it. The firm's
+activity feed does not show the row: the rule the firm stated stays, so
+nothing the firm sees changed.
+
+Code: `operator/workspace_broker/rule_retire_verbs.py`,
+`operator/workspace_broker/rule_retire_match.py`,
+`operator/workspace_broker/rule_retire.py` and
+`operator/hermes-smd-overlay/establish_intake/retire.py`. Tests:
+`operator/workspace_broker/tests/test_rule_retire_by_smd.py` (end to end on the
+real intake and applier),
+`operator/hermes-smd-overlay/tests/test_establish_intake_retire.py`, and
+`tests/activity-language.test.ts` (kept off the firm's feed).

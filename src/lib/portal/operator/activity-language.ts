@@ -269,6 +269,8 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
     'INTERNAL. An invite-code attempt on a guide seat, accepted or refused, with its outcome. Guide seats are SMD-run seats with no client feed; the welcome itself shows through its sent line. Complete in the audit record.',
   SENDER_ENROLLMENT_CODE_ISSUED:
     "INTERNAL. An invite code sent to a guide seat's administrator, by id and terms. The message itself shows through its sent line. Complete in the audit record.",
+  RULE_RETIRED_BY_SMD:
+    'INTERNAL. SMD took out a copy of a firm rule that was stored twice; the rule itself stays, so nothing the firm stated changed. Kept on the audit record.',
   // Record-before-send (2026-10-20), the email twin of SMOKEBALL_WRITE.
   CONFIRM_SEND_INTENT:
     'INTERNAL. Written before every message the Operator sends, so a send can never happen without a record. The message itself shows on this feed through its sent or failed line; an intent alone is a send in flight, or one SMD is paged to look at. Complete in the audit record and its export.',

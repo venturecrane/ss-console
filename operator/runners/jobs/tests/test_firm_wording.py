@@ -259,6 +259,20 @@ def test_on_the_selection_is_frozen_for_a_resumed_job(tmp_path, monkeypatch, _sp
     assert "a7a7a7a7" in firm_wording.block_for(data)
 
 
+def test_on_a_rule_retired_from_the_store_leaves_a_running_job_as_it_froze(tmp_path, monkeypatch, _spec_store):
+    """SMD's ``rule_retire_by_smd`` takes a duplicate out of the store while a job
+    runs: the running job keeps the rules it froze, the next job reads the store."""
+    survivor, duplicate = _rule("c1c1c1c1", ["discovery_response"]), _rule("d2d2d2d2", ["discovery_response"])
+    _store(_spec_store, [survivor, duplicate])
+    _switch(tmp_path, monkeypatch, on=True)
+    running = _job(tmp_path, "running", "discovery_response", None)
+    _store(_spec_store, [survivor])  # what the store holds after the retire
+    assert [r["rule_id"] for r in firm_wording.frozen(running)] == ["c1c1c1c1", "d2d2d2d2"]
+    assert [r["rule_id"] for r in firm_wording.freeze(running, "discovery_response", None)] == ["c1c1c1c1", "d2d2d2d2"]
+    nxt = _job(tmp_path, "next", "discovery_response", None)
+    assert [r["rule_id"] for r in firm_wording.frozen(nxt)] == ["c1c1c1c1"]
+
+
 # ---- an untrustworthy store holds the job, switched on ----------------------------------------
 @pytest.mark.parametrize("tear", ["manifest", "digest", "schema"])
 def test_on_an_untrustworthy_store_raises_before_anything_is_paid(tmp_path, monkeypatch, _spec_store, tear):

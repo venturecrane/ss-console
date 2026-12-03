@@ -409,3 +409,11 @@ describe('CONFIRM_SEND_INTENT stays off the activity feed', () => {
     expect(mod.SUPPRESSED_ACTION_REASONS['CONFIRM_SEND_INTENT']).toMatch(/audit record/i)
   })
 })
+
+describe('RULE_RETIRED_BY_SMD', () => {
+  it('is suppressed with a stated reason: the client feed gains no new sentence', async () => {
+    const mod = await import('../src/lib/portal/operator/activity-language')
+    expect(mod.activityDisposition('RULE_RETIRED_BY_SMD')).toBe('suppressed')
+    expect(mod.SUPPRESSED_ACTION_REASONS['RULE_RETIRED_BY_SMD']).toMatch(/audit record/i)
+  })
+})

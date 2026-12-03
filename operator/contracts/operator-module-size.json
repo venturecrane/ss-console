@@ -10,7 +10,7 @@
     "operator/customers/pilot-smokeball/seed/seed_voice_letters.py": 628,
     "operator/hermes-smd-overlay/bootstrap/translate.py": 1466,
     "operator/hermes-smd-overlay/bootstrap/validate.py": 1255,
-    "operator/hermes-smd-overlay/establish_intake/intake.py": 1051,
+    "operator/hermes-smd-overlay/establish_intake/intake.py": 1042,
     "operator/hermes-smd-overlay/firm_inputs_applier/applier.py": 528,
     "operator/hermes-smd-overlay/plugins/hermes-smd-audit/emit.py": 664,
     "operator/hermes-smd-overlay/plugins/hermes-smd-escalation/__init__.py": 501,

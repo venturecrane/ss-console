@@ -252,6 +252,10 @@ const EXPECTED_VERBS = [
   // against his own email, and reads where it stands (rule_record_verbs.py).
   'rule_record_by_smd',
   'rule_record_probe',
+  // Root only: SMD retires an installed rule as a duplicate of a surviving one,
+  // through the install path, and reads whether the store converged (rule_retire_verbs.py).
+  'rule_retire_by_smd',
+  'rule_retire_probe',
   // ADR 0089 staff send-as on the staff member's emailed approval.
   'send_as_decide',
   // The approve buttons (amendment 5a). Not gateway-only: the seat's web gate is
