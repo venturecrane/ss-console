@@ -328,11 +328,11 @@ def test_a_write_that_fails_part_way_exits_3_not_a_traceback(seat, monkeypatch, 
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
     monkeypatch.setattr(drafting_lane, "build_lane", lambda _d: lane)
     monkeypatch.setattr(dbs.hand_delivery, "daemon_env", lambda _names: {})
-    assert dbs.main([jid, str(rec), "--dry-run"]) == 0
+    assert dbs.main([jid, str(rec), "--by", "pat", "--dry-run"]) == 0
     out = capsys.readouterr().out
     digest = json.loads(out[: out.rindex("}") + 1])["digest"]
     client.fail_once.add("drafting_job_record")
-    assert dbs.main([jid, str(rec), "--confirm", digest]) == 3
+    assert dbs.main([jid, str(rec), "--by", "pat", "--confirm", digest]) == 3
     assert "FAILED PARTWAY" in capsys.readouterr().err
 
 
@@ -486,15 +486,15 @@ def test_dry_run_prints_the_digest_and_the_live_run_must_repeat_it(seat, monkeyp
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
     monkeypatch.setattr(drafting_lane, "build_lane", lambda _d: lane)
-    assert dbs.main([jid, str(rec), "--dry-run"]) == 0
+    assert dbs.main([jid, str(rec), "--by", "pat", "--dry-run"]) == 0
     out = capsys.readouterr().out
     plan = json.loads(out[: out.rindex("}") + 1])
     assert plan["dry_run"] is True and plan["records"][-1][0] == "delivered"
     assert _row(broker, jid)["state"] == "failed" and _wakes(lane) == []
-    assert dbs.main([jid, str(rec)]) == 2  # no digest
-    assert dbs.main([jid, str(rec), "--confirm", "0" * 16]) == 2  # the wrong one
+    assert dbs.main([jid, str(rec), "--by", "pat"]) == 2  # no digest
+    assert dbs.main([jid, str(rec), "--by", "pat", "--confirm", "0" * 16]) == 2  # the wrong one
     assert _row(broker, jid)["state"] == "failed"
-    assert dbs.main([jid, str(rec), "--confirm", plan["digest"]]) == 0
+    assert dbs.main([jid, str(rec), "--by", "pat", "--confirm", plan["digest"]]) == 0
     # Recorded, and by default nobody is emailed (2026-11-24).
     assert _row(broker, jid)["state"] == "delivered" and _wakes(lane) == []
     assert "REFUSED" in capsys.readouterr().err
@@ -528,11 +528,11 @@ def test_quiet_is_still_accepted_and_still_no_wake(seat, monkeypatch, capsys, tm
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
     monkeypatch.setattr(drafting_lane, "build_lane", lambda _d: lane)
     monkeypatch.setattr(dbs.hand_delivery, "daemon_env", lambda _names: {})
-    assert dbs.main([jid, str(rec), "--quiet", "--dry-run"]) == 0
+    assert dbs.main([jid, str(rec), "--by", "pat", "--quiet", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "EMAIL: no email will be sent" in out
     digest = json.loads(out[: out.rindex("}") + 1])["digest"]
-    assert dbs.main([jid, str(rec), "--quiet", "--confirm", digest]) == 0
+    assert dbs.main([jid, str(rec), "--by", "pat", "--quiet", "--confirm", digest]) == 0
     assert _row(broker, jid)["state"] == "delivered" and _wakes(lane) == []
 
 

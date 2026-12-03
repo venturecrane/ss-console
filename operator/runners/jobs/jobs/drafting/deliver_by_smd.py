@@ -1,7 +1,7 @@
 """Record a document SMD drafted and filed by hand as the drafting job's delivery.
 
-    python -m jobs.drafting.deliver_by_smd <job_id> <record.json> [--notify] --dry-run
-    python -m jobs.drafting.deliver_by_smd <job_id> <record.json> [--notify] --confirm <digest>
+    python -m jobs.drafting.deliver_by_smd <job_id> <record.json> --by <you> [--notify] --dry-run
+    python -m jobs.drafting.deliver_by_smd <job_id> <record.json> --by <you> [--notify] --confirm <digest>
 
 RECORDING SENDS NO EMAIL (2026-11-24). By default this records the delivery
 and arms NO wake: the attorney is not emailed. ``--notify`` arms the lane's
@@ -82,6 +82,7 @@ from ..broker_client import BrokerError
 from ..hand_delivery import Refused
 from ..proof import watch
 from . import no_hand_filing
+from .forms import saved as form_saved
 from .filed_answers import NO_FILING_REASONS, _Answers, check_answers
 
 REPLY_KIND = "drafting_job"
@@ -166,9 +167,11 @@ def plan(
     seat_factory: Any = None,
     now: Any = None,
     unchecked_reason: str | None = None,
+    by: str | None = None,
 ) -> dict[str, Any]:
     """Every check, and what would be written. Raises Refused. No wake unless
-    ``notify``; ``quiet`` is the old flag and changes nothing."""
+    ``notify``; ``quiet`` is the old flag and changes nothing. ``by``: who at
+    SMD filed it, on the delivered row's audit (``smd:<by>``)."""
     del quiet
     facts = parse_record(rec)
     files = [{"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in facts["files"]]
@@ -185,6 +188,7 @@ def plan(
             "folder_id": facts["folder_id"],
             "delivery": {"files": files, "cents": cents, "answers": stored},
             **run_record.fields_for(d, "hand_delivery", by="smd", with_release=True),
+            **({"by": f"smd:{by.strip()[:120]}"} if by and by.strip() else {}),
         }
         records.append(("delivered", delivered))
     email = hand_notify.gate(
@@ -255,7 +259,13 @@ def _recordable_row(d: Any, job_id: str, facts: dict[str, Any], files: list[dict
     return row
 
 
-apply = hand_delivery.apply
+def apply(d: Any, p: dict[str, Any]) -> None:
+    """The served sets kept first, as the lane keeps a delivery's
+    (``drafting_lane._report``): a later change pins each filed set to the
+    request numbers served (``revise/set_run.py``), never renumbers unchecked."""
+    form_saved.keep(d.run_dir, p["job_id"], d.job_dir(p["job_id"]) / "data", units=False)
+    hand_delivery.apply(d, p)
+
 
 #: A served set SMD owed on a delivered response job (``served_deliver.py``).
 from .served_deliver import apply_set, apply_told, plan_set, plan_told  # noqa: E402 - served_deliver imports names defined above, so it loads after them
@@ -331,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--quiet", action="store_true", help="accepted for older commands; recording sends no email anyway")
     ap.add_argument("--dry-run", action="store_true", help="print what would be written and its digest; write nothing")
     ap.add_argument("--confirm", default=None, help="the digest the dry run printed")
+    ap.add_argument("--by", default="", help="who at SMD filed the documents (required to record a whole job)")
     ap.add_argument("--set", dest="set_label", default=None, help="a served set SMD owed on a delivered response job")
     ap.add_argument("--told", action="store_true", help="with --set: the attorney was told the set is filed")
     ap.add_argument(
@@ -352,6 +363,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("the record is required (only --set ... --told takes none)")
     if a.notify and (a.quiet or a.set_label):
         ap.error("--notify is for a whole job's record, and never with --quiet")
+    if a.record and not a.set_label and not a.by.strip():
+        ap.error("--by is required: who at SMD filed the documents")
     names = (*ENV, *hand_notify.ENV_NAMES) if a.notify else ENV
     for k, v in hand_delivery.daemon_env([n for n in names if not os.environ.get(n)]).items():
         os.environ[k] = v
@@ -376,6 +389,7 @@ def main(argv: list[str] | None = None) -> int:
                     hand_delivery.read_record(a.record),
                     notify=a.notify,
                     unchecked_reason=a.unchecked_reason,
+                    by=a.by,
                 )
             ),
             dry_run=a.dry_run,
@@ -383,6 +397,7 @@ def main(argv: list[str] | None = None) -> int:
             use_digest=True,
             partial=(BrokerError,),
             done=f"recorded {a.job_id} delivered; {after}",
+            applier=apply,
         )
     )
 
