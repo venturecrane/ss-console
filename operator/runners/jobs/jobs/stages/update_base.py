@@ -97,6 +97,7 @@ def _locate(sr: StageRun) -> dict[str, Any]:
         template=template,
         client=sr.unit.client_name,
         file_id=spec.chronology_file_id if spec else None,
+        held_ids=frozenset(sr.job.delivered_files),
     )
 
 

@@ -101,6 +101,95 @@ SEED_ALLOW: tuple[str, ...] = (
 )
 
 
+#: Every decision a person or SMD authored on a delivered job (2026-12-02:
+#: a later version keeps everything the delivered one already had). Carrying
+#: them into a rebuilt document is not built, so a redo of a job that holds
+#: any of them, non-empty, is refused before anything is queued or paid
+#: (``redo_refused:decision_present:<file>``, ``present``). The middle column
+#: says how each is keyed, for the day carrying is built: ``copy`` by a raw
+#: file, document, provider or date the redo shares; ``map`` by the delivered
+#: job's exhibit numbers. ``CARRIED`` are copied as they are instead.
+DECISIONS: tuple[tuple[str, str, str], ...] = (
+    ("drops.json", "map", "SMD's page drops (exhibit and page) and citation edits (by text)"),
+    ("drops-*.json", "map", "a joint matter's per-client drops.json"),
+    ("identity_release.json", "copy", "documents released or withheld, by document id"),
+    ("coverage_decisions.json", "copy", "SMD's account of a file the coverage gate held, by unit and file"),
+    ("runs/*/billed_dates_explained.json", "copy", "why a billed date is not in the chronology, by date"),
+    ("provider_match.json", "copy", "provider name matches for the billing chart, by name"),
+    ("lien_report.json", "copy", "the lien and balance figures, by provider"),
+    ("file_observations.json", "copy", "observations about the matter file, by unit"),
+)
+#: Decisions a redo keeps by copying them as they are into its own directory
+#: (2026-12-02). ``identity_release.json`` names documents by their raw
+#: document id, or the sha12 of a folded attachment (``foreign_identity``),
+#: never by an exhibit number, so the redo withholds the same documents and
+#: its Limitations names them as the delivered chronology did.
+CARRIED: frozenset[str] = frozenset({"identity_release.json"})
+#: Decision files a redo deliberately does not keep, each bound to what the
+#: redo replaces (``tests/test_medchron_redo_decisions.py`` holds every file a
+#: root decision command writes to this list or to ``DECISIONS``).
+NOT_CARRIED: tuple[tuple[str, str], ...] = (
+    (
+        "runs/*/entry_read/tripwire-release.json",
+        "a release of the old document's entry-read tripwire; the redo's document is new",
+    ),
+    ("runs/*/review.json", "the old document's pre-delivery review and SMD's release of it; the redo is reviewed anew"),
+    ("out/*/audit-retired-controls.json", "the old audit's controls, by claim; the redo's audit draws its own"),
+    ("allowance-approval.json", "an approved overage of the old job's page allowance; a redo is never charged to it"),
+    (
+        "runs/*/final-chronology.md",
+        "the document itself; a redo writes its own (an update's corrections are refused: never an update)",
+    ),
+    ("runs/*/entries_scoped_final.md", "a later stage's body; a redo writes its own"),
+    (
+        "out/*/audit-results.jsonl",
+        "the old audit's verdicts; the entry audit reuses answers only by question (redo_reuse)",
+    ),
+    ("out/*/update-review-settled.json", "an update's settled findings; a redo is never of an update"),
+    ("runs/*/update/review_repair.json", "an update's review record; a redo is never of an update"),
+    ("runs/*/update/superseded.json", "an update's companion-file record; a redo is never of an update"),
+)
+
+
+def decision(rel: Path) -> tuple[str, str] | None:
+    """(pattern, how) of the DECISIONS row ``rel`` is, else None."""
+    for pat, how, _why in DECISIONS:
+        if fnmatch.fnmatchcase(rel.as_posix(), pat) and rel.as_posix().count("/") == pat.count("/"):
+            return pat, how
+    return None
+
+
+def _empty(p: Path) -> bool:
+    """``p`` records nothing: zero bytes, or JSON that is null, {} or []."""
+    text = p.read_text(encoding="utf-8").strip()
+    if not text:
+        return True
+    try:
+        return json.loads(text) in (None, {}, [])
+    except ValueError:
+        return False
+
+
+def present(source: Path) -> str | None:
+    """The first decision file in ``source`` that records something (or
+    cannot be read), as ``redo_refused:decision_present:<file>: ...``, else
+    None. A redo does not carry decisions, so it never drops one silently."""
+    for p in sorted(Path(source).rglob("*.json")):
+        rel = p.relative_to(source)
+        if decision(rel) is None or rel.as_posix() in CARRIED:
+            continue
+        try:
+            if _empty(p):
+                continue
+        except OSError:
+            pass
+        return (
+            f"redo_refused:decision_present:{rel.as_posix()}: the delivered job holds a decision a person "
+            "recorded on it, and a redo cannot keep it yet; nothing was queued"
+        )
+    return None
+
+
 class SeedMissing(RuntimeError):
     """A redo whose saved work was not seeded: nothing may run."""
 
@@ -110,6 +199,8 @@ def allowed(rel: Path) -> bool:
     parts = rel.parts
     if not parts:
         return False
+    if decision(rel) is not None:
+        return rel.as_posix() in CARRIED  # any other one refuses the redo (``present``)
     if parts[0] == "runs":
         return len(parts) == 3 and any(
             p.startswith("runs/*/") and fnmatch.fnmatchcase(parts[2], p[len("runs/*/") :]) for p in SEED_ALLOW
@@ -154,6 +245,9 @@ def stage(source: Path, dest: Path, units: list[str]) -> dict[str, Any]:
         raise SeedMissing(f"the delivered job's saved work is not at {source} (no assembled entries for {missing})")
     if dest.exists():
         raise SeedMissing(f"{dest} is already staged; nothing was copied")
+    why = present(source)
+    if why is not None:
+        raise SeedMissing(why)
     seeded = _copy(source, dest / "seed", lambda rel: allowed(rel) and _unit_of(rel) in (None, *units))
     kept = _copy(source, dest / "prior", _prior_wanted, read_only=True)
     return {"files": seeded, "prior_files": kept, "units": list(units)}
@@ -193,6 +287,14 @@ def seed(staged: Path, slug_dir: Path, units: list[str], reopen: list[str]) -> b
     return True
 
 
+def discard(staged: Path) -> None:
+    """Remove a staged copy, read-only side copy and all (every exit that did
+    not seed it: ``redo_form.main``, the lane's ending, retention)."""
+    if Path(staged).exists():
+        _writable(Path(staged))
+        shutil.rmtree(staged, ignore_errors=True)
+
+
 def _writable(root: Path) -> None:
     """Let a read-only side copy be removed (its files, not its directories, are read-only)."""
     for p in root.rglob("*"):
@@ -201,13 +303,19 @@ def _writable(root: Path) -> None:
 
 
 __all__ = [
+    "CARRIED",
+    "DECISIONS",
     "FROM_STAGE",
+    "NOT_CARRIED",
     "MARKER",
     "PRIOR",
     "SEED_ALLOW",
     "SEED_DIR",
     "SeedMissing",
     "allowed",
+    "discard",
+    "decision",
+    "present",
     "seed",
     "stage",
     "staging",

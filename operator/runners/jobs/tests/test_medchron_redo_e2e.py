@@ -1,12 +1,13 @@
 """A redo end to end through the real driver (2026-12-02, ``jobs/medchron/redo_seed.py``).
 
 A delivered job's directory also holds what its merge and later stages wrote:
-its filed body, its exhibit merges, its page drops, its audit release. An
-earlier seeding carried those into the redo, which then shipped the old body
-(without its Prior Medical History) and the old exhibit merges in its
-Limitations. This test delivers a job, plants exactly those stale files in
-it, seeds a redo from it, and runs the redo: the filed body is the redo's own,
-from the redo's merge on, and every entry the delivered job already paid for
+its filed body, its exhibit merges, its audit release, and SMD's hand
+corrections. An earlier seeding carried the stale files into the redo, which
+then shipped the old body (without its Prior Medical History) and the old
+exhibit merges in its Limitations; a later one dropped SMD's corrections. This
+test delivers a job, plants exactly those files in it, seeds a redo from it,
+and runs the redo: the filed body is the redo's own, from the redo's merge on,
+SMD's correction is in it, and every entry the delivered job already paid for
 costs nothing again.
 """
 
@@ -20,7 +21,7 @@ from typing import Any
 import pytest
 import yaml
 
-from jobs.medchron import dag, redo, redo_seed
+from jobs.medchron import dag, redo, redo_live, redo_seed
 from jobs.stages import merge as merge_mod
 from test_decisions_driver import REAL_MAP, _driver, _NoNetwork, _Stream, _text_msg
 from jobs_testkit import seed_folders
@@ -124,7 +125,7 @@ def test_a_seeded_redo_files_its_own_merge_and_pays_nothing_for_unchanged_entrie
     (run / "entries_scoped_final.md").write_text("01/20/2026\nOLD BODY\nThe old filed body. (Exhibit 1 - p. 2)")
     (run / "entries_final.md").write_text("01/20/2026\nOLD BODY\nThe old filed body. (Exhibit 1 - p. 2)")
     (run / "exhibit_merges.json").write_text(json.dumps(STALE_MERGE))
-    (sd / "drops.json").write_text(json.dumps({"manual_drops": {"1": [2]}, "citation_edits": []}))
+    (sd / "drops.json").write_text(json.dumps({}))  # recorded nothing: a decision present would refuse the redo
     (run / "tripwire-release.json").write_text(json.dumps({"released": ["everything"]}))
 
     staged = redo_seed.staging(tmp_path / "run", TOKEN)
@@ -134,7 +135,7 @@ def test_a_seeded_redo_files_its_own_merge_and_pays_nothing_for_unchanged_entrie
     assert redo_seed.seed(staged, sd, ["alpha"], [x.name for x in dag.stages_from(redo_seed.FROM_STAGE)])
     for stale in ("entries_scoped_final.md", "entries_final.md", "exhibit_merges.json", "tripwire-release.json"):
         assert not (run / stale).exists(), stale
-    assert not (sd / "drops.json").exists()
+    assert not (sd / "drops.json").exists()  # a decision file is never copied into a redo
 
     _set_job(job_dir, redo_of=OLD, redo_newer="none")
 
@@ -148,6 +149,8 @@ def test_a_seeded_redo_files_its_own_merge_and_pays_nothing_for_unchanged_entrie
         return rc
 
     monkeypatch.setattr(redo, "record", lambda rd, dst, firm_form=None, convert=None: 2)
+    # The lane's live answer just before filing: no newer chronology (``redo_live``).
+    monkeypatch.setattr(redo_live, "ask", lambda _jd: "none")
     again = _Client()
     d = _driver(job_dir, firm_config_path, pricing_path, client=again)
     d._runner_override = {"merge": merged}

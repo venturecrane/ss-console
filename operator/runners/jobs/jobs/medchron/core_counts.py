@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from . import graded_proof as GP
+from .redo_reuse import PRIOR_DIR
 from .update import cite_read as CR
 
 #: The reviewer's class numbers (``prompts/update-review-system.md``): check 2 is
@@ -94,12 +95,18 @@ def _entry_read(path: Path) -> dict[str, int]:
     return {"entry_read_applied": _num(rec.get("applied")), "entry_read_recorded": _num(rec.get("recorded"))}
 
 
+def own_runs(job_dir: str | Path, name: str) -> list[Path]:
+    """``data/*/runs/*/<name>`` of this job's own work, never a redo's
+    read-only copy of the delivered job's (``redo_reuse.PRIOR_DIR``)."""
+    return [p for p in sorted(Path(job_dir).glob(f"data/*/runs/*/{name}")) if p.parts[-4] != PRIOR_DIR]
+
+
 def derived(job_dir: str | Path) -> dict[str, int]:
     """The ``checks`` counts for this job, summed over its units; {} for a
     job with no update files and no entry-read record."""
     total: dict[str, int] = {}
-    units = [_unit(ud) for ud in sorted(Path(job_dir).glob("data/*/runs/*/update"))]
-    units += [_entry_read(p) for p in sorted(Path(job_dir).glob("data/*/runs/*/entry_read.json"))]
+    units = [_unit(ud) for ud in own_runs(job_dir, "update")]
+    units += [_entry_read(p) for p in own_runs(job_dir, "entry_read.json")]
     for counts in units:
         for k, n in counts.items():
             total[k] = total.get(k, 0) + n
@@ -114,4 +121,4 @@ def with_derived(counts: dict[str, dict[str, int]], job_dir: str | Path) -> dict
     return {**counts, "checks": {**(counts.get("checks") or {}), **mine}}
 
 
-__all__ = ["DUPLICATE", "OMITTED", "derived", "with_derived"]
+__all__ = ["DUPLICATE", "OMITTED", "derived", "own_runs", "with_derived"]

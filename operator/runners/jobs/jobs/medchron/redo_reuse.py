@@ -12,17 +12,20 @@ The old job's work is a read-only side copy beside the redo's own
 and no stage reads it as its own). Each reuse is keyed by the content of the
 question:
 
-* ``filter``: a pre-incident entry's keep/omit verdict by the entry's text
-  (with the model and the claimed injuries).
-* ``condense``: an entry's short form by its text before condensing, the
-  prompt id, the form it is written in and the model; kept only when it still
-  passes ``condense.accept`` against the new entry.
+* ``filter``: a pre-incident entry's keep/omit verdict by the entry's text,
+  with the model, the system prompt's content and the claimed injuries the
+  delivered job recorded (``FILTER_QUESTION``), and only when those verdicts
+  rebuild what it kept and left out.
 * ``classify_scanned``: a scanned page's label by the page itself (its text
-  signature, or its picture when it has too little text; ``exhibit_merge.Sigs``), only from a delivered
-  run whose controls passed.
+  signature, or its picture when it has too little text; ``exhibit_merge.Sigs``),
+  only from a delivered run whose controls passed and that asked with the same
+  model and system prompt content.
 * the entry audit: an answer by its request hash, and only when every page
   picture it was asked about is the same page in both jobs (the hash names a
   picture by exhibit and page, never by its bytes).
+
+The condense is never reused: its old input is not kept apart from what the
+exhibit merge rewrote, so an old short form cannot be tied to its question.
 
 A miss is simply paid. Nothing here spends anything.
 """
@@ -38,7 +41,6 @@ from typing import Any
 
 #: The delivered job's side copy, beside the redo's slug dir (``redo_seed``).
 PRIOR_DIR = "redo-prior"
-LEDGER = "usage-ledger.jsonl"
 
 
 def prior_root(sr: Any) -> Path | None:
@@ -53,90 +55,79 @@ def key(**parts: Any) -> str:
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
-def old_model(prior: Path, unit: str, stage: str) -> str | None:
-    """The one model the delivered job used for ``stage``, from its own usage
-    ledger; None when it used none or more than one (nothing is then reused)."""
-    models: set[str] = set()
-    try:
-        lines = (prior / "runs" / unit / LEDGER).read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    for line in lines:
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and row.get("stage") == stage and row.get("model"):
-            models.add(str(row["model"]))
-    return models.pop() if len(models) == 1 else None
-
-
 # -- filter -----------------------------------------------------------------------
 
+#: The question the filter's verdicts answered (``scope._verdicts`` writes it
+#: beside ``preincident_triage.txt``): the model, the system prompt's content
+#: hash and the claimed injuries. A delivered job without it lends no verdict.
+FILTER_QUESTION = "filter-question.json"
 
-def filter_key(text: str, model: str, injuries: str) -> str:
-    return key(stage="filter", text=text.strip(), model=model, injuries=injuries)
+
+def prompt_sha(system: str) -> str:
+    """The content hash of a system prompt, as filled for the job."""
+    return hashlib.sha256(system.encode("utf-8")).hexdigest()
 
 
-def filter_verdicts(sr: Any, model: str, prior: Path | None = None) -> dict[str, tuple[str, str]]:
-    """Entry key -> (MATERIAL|OMIT, reason) the delivered job decided, read
-    from its own assembly and triage exactly as ``scope.run`` numbered them.
-    ``prior``: the delivered job's work (default: the redo's side copy)."""
+def filter_key(text: str, model: str, injuries: str, prompt: str) -> str:
+    return key(stage="filter", text=text.strip(), model=model, injuries=injuries, prompt=prompt)
+
+
+def _scoped_as_delivered(run: Path, pre: list[dict[str, str]], post: list[dict[str, str]], said: dict) -> bool:
+    """The verdicts, laid on the entries as rebuilt here, give exactly what the
+    delivered job kept (``entries_scoped.md``) and left out
+    (``omitted_preincident.json``). Anything else means the numbering here is
+    not the numbering the verdicts were given in."""
+    keep = [e for i, e in enumerate(pre, 1) if i not in said or said[i][0] == "MATERIAL"]
+    omit = [(e["iso"], said[i][1]) for i, e in enumerate(pre, 1) if i in said and said[i][0] != "MATERIAL"]
+    try:
+        scoped = (run / "entries_scoped.md").read_text(encoding="utf-8")
+        omitted = json.loads((run / "omitted_preincident.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(omitted, list) or not all(isinstance(r, dict) for r in omitted):
+        return False
+    kept = "\n\n".join(e["text"] for e in sorted(keep + post, key=lambda x: x["iso"]))
+    return kept == scoped and omit == [(r.get("date"), r.get("reason")) for r in omitted]
+
+
+def filter_verdicts(sr: Any, prior: Path | None = None) -> dict[str, tuple[str, str]]:
+    """Filter key -> (MATERIAL|OMIT, reason) the delivered job decided, read
+    from its own assembly and triage exactly as ``scope.run`` numbered them,
+    each keyed by the question it answered (``FILTER_QUESTION``). Nothing is
+    lent unless those verdicts rebuild the delivered job's own kept and
+    omitted entries. ``prior``: the delivered job's work (default: the redo's
+    side copy)."""
     from ..stages import scope
 
     prior = prior or prior_root(sr)
-    if prior is None or old_model(prior, sr.unit.unit, "filter") != model:
+    if prior is None:
         return {}
     run = prior / "runs" / sr.unit.unit
     try:
+        q = json.loads((run / FILTER_QUESTION).read_text(encoding="utf-8"))
         triage = (run / "preincident_triage.txt").read_text(encoding="utf-8")
         text = (run / "entries.md").read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(q, dict) or not all(isinstance(q.get(k), str) for k in ("model", "prompt", "injuries")):
         return {}
     merged = (run / "merged.md").read_text(encoding="utf-8") if (run / "merged.md").is_file() else ""
     with tempfile.TemporaryDirectory(prefix="redo-filter-") as tmp:
         entries = scope.drop_coclient(sr, Path(tmp), scope.split_entries((text + "\n\n" + merged).strip()))
     pre = [e for e in entries if e["iso"] < sr.job.incident_date]
+    post = [e for e in entries if e["iso"] >= sr.job.incident_date]
     said: dict[int, tuple[str, str]] = {}
     for line in triage.splitlines():
         m = scope.VERDICT.match(line)
         if m:
             said[int(m.group(1))] = (m.group(2), m.group(3).strip())
-    injuries = str(sr.job.injuries)
-    return {filter_key(e["text"], model, injuries): said[i] for i, e in enumerate(pre, 1) if i in said}
-
-
-# -- condense ---------------------------------------------------------------------
-
-CONDENSE_PROMPT = "condense-system"
-
-
-def condense_key(text: str, form: str, model: str) -> str:
-    return key(stage="condense", text=text.strip(), prompt=CONDENSE_PROMPT, form=form, model=model)
-
-
-def condensed(sr: Any, form: str, model: str, prior: Path | None = None) -> dict[str, str]:
-    """Condense key -> the delivered job's short form, for each entry it
-    condensed (an entry it kept long is asked again). ``prior`` as for
-    ``filter_verdicts``."""
-    from ..stages.condense import split_entries
-
-    prior = prior or prior_root(sr)
-    if prior is None or old_model(prior, sr.unit.unit, "condense") != model:
+    if not _scoped_as_delivered(run, pre, post, said):
         return {}
-    run = prior / "runs" / sr.unit.unit
-    try:
-        _, after = split_entries((run / "entries_condensed.md").read_text(encoding="utf-8"))
-    except OSError:
-        return {}
-    for name in ("entries_final.md", "entries_scoped_final.md"):
-        try:
-            _, before = split_entries((run / name).read_text(encoding="utf-8"))
-        except OSError:
-            continue
-        if len(before) == len(after):
-            return {condense_key(b, form, model): a for b, a in zip(before, after, strict=True) if a != b}
-    return {}
+    return {
+        filter_key(e["text"], q["model"], q["injuries"], q["prompt"]): said[i]
+        for i, e in enumerate(pre, 1)
+        if i in said
+    }
 
 
 # -- page signatures ----------------------------------------------------------------
@@ -179,9 +170,11 @@ def exhibits(outdir: Path, *, pre_strip: bool = False) -> dict[int, Path]:
 # -- classify_scanned ---------------------------------------------------------------
 
 
-def labels_by_page(sr: Any, sfx: str) -> dict[str, str]:
+def labels_by_page(sr: Any, sfx: str, model: str, prompt: str) -> dict[str, str]:
     """Page signature -> the label the delivered job gave that page, from a
-    run whose controls passed. A signature labelled two ways is left out."""
+    run whose controls passed and that asked with this ``model`` and this
+    system prompt (``prompt``: its content hash, recorded in the labels file).
+    A signature labelled two ways is left out."""
     prior = prior_root(sr)
     if prior is None:
         return {}
@@ -190,6 +183,8 @@ def labels_by_page(sr: Any, sfx: str) -> dict[str, str]:
     except (OSError, ValueError):
         return {}
     if not isinstance(got, dict) or got.get("controls_ok") is not True:
+        return {}
+    if got.get("model") != model or got.get("prompt") != prompt:
         return {}
     import re
 
@@ -260,17 +255,15 @@ class PriorAnswers:
 
 
 __all__ = [
-    "CONDENSE_PROMPT",
+    "FILTER_QUESTION",
     "PRIOR_DIR",
     "PriorAnswers",
-    "condense_key",
-    "condensed",
     "exhibits",
     "filter_key",
     "filter_verdicts",
     "key",
     "labels_by_page",
-    "old_model",
     "prior_root",
+    "prompt_sha",
     "sig_at",
 ]

@@ -261,6 +261,19 @@ class MedchronLane(Daemon):
         except redo_seed.SeedMissing as exc:
             logger.error("redo %s not seeded: %s", env["redo_of"], exc)
 
+    def _discard_redo_staging(self, job_id: str) -> None:
+        """A redo's staged copy is seeded before its first stage, so by any
+        ending (delivered, held, failed, stopped) what is left of it is spare."""
+        from . import redo_seed
+
+        try:
+            env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            token = str(env.get("redo_staging") or "") if isinstance(env, dict) else ""
+            if token:
+                redo_seed.discard(redo_seed.staging(self.run_dir, token))
+        except (OSError, ValueError, redo_seed.SeedMissing):
+            return
+
     def _redo_fields(self, job_id: str, fields: dict[str, Any]) -> None:
         """A redo's delivered row carries both documents' measured pages
         (``redo.delivery_block``), which its one-sentence reply states."""
@@ -274,7 +287,24 @@ class MedchronLane(Daemon):
         if block is not None and isinstance(fields.get("delivery"), dict):
             fields["delivery"]["redo"] = block
 
+    def _redo_still_newest(self, job_id: str, state: str, fields: dict[str, Any]) -> str:
+        """A redo's delivery is recorded only while it is still the newest:
+        read again here, before the wake (``redo_live``). A newer delivery,
+        or a read that failed, holds it with no wake."""
+        if not isinstance((fields.get("delivery") or {}).get("redo"), dict):
+            return state
+        newer = self._redo_newer(job_id)
+        if newer == "none":
+            return state
+        what = "could not be read" if newer == "unknown" else f"is job {newer}"
+        fields["reason"] = (
+            f"redo_refused:not_newest: a newer chronology on this matter {what}, read after the redo filed; "
+            "the redo is not recorded as delivered and the firm is told nothing"
+        )
+        return "held"
+
     def _report(self, job_id: str, code: int, out: str) -> str:
+        self._discard_redo_staging(job_id)
         outcomes = verdict_mod.read(self.job_dir(job_id), out)
         stage: str | None = None
         fields: dict[str, Any]
@@ -284,6 +314,7 @@ class MedchronLane(Daemon):
             state, fields, stage = self._ledger_fields(outcomes)
         if state == "delivered":
             self._redo_fields(job_id, fields)
+            state = self._redo_still_newest(job_id, state, fields)
         # What the job spent (``spend.py``): a lost verdict still records its
         # usage, and adds no figure at all when there is none to add.
         reported = fields.get("cents")
@@ -341,6 +372,12 @@ class MedchronLane(Daemon):
         """Each tick and while idle: record any ending the broker did not take,
         at most once a minute while one is still waiting."""
         super().poll_requests()
+        try:
+            from . import redo_live
+
+            redo_live.answer(self.jobs, self._redo_newer)  # a running redo's ask, just before it files
+        except Exception:  # a poll hook must not raise; logged with its trace
+            logger.exception("answering a redo's newer-delivery ask failed")
         if self.clock() < self.record_retry_at:
             return
         try:
