@@ -7,7 +7,7 @@ the rule. Until rule intake stores each rule's class, the firm file names such
 rules, and the set types each rides on, in one optional top-level list::
 
     rules_without_code:
-      - {rule_id: <the recorded rule's id>, set_types: [requests_for_production, ...]}
+      - {rule_id: <the recorded rule's id>, set_types: [requests_for_production, ...], met_by: index}
 
 A rule's own ``doc_kinds`` say only which document kind it covers (every
 served set of a response job is one kind, ``discovery_response``), so the set
@@ -26,6 +26,18 @@ by ``firm_wording.covers``). A listed rule then stops only the set types the
 frozen rule itself covers, and a job that froze such a rule while a planned
 set is of no type code knows stops the same way, so the rule is never left off
 that set in silence.
+
+A CHANGE to filed sets (``revise/set_run.py``) stops the same way, with one
+exception: an entry marked ``met_by: index`` (the exhibits rule; the only
+value) is met, on a production document in scope whose filed set already
+carries its index of exhibits as a paired file of its own
+(``book_run.pair_indexes``), by what was filed, so that document's change is
+not stopped by it (2026-12-02: two changes to a production set stopped
+although the change had nothing to do with exhibits). Its change must keep the
+index true: one that cites an exhibit its paired index does not list ends
+``rule_uncoded`` before anything is filed. An entry without ``met_by`` stops
+every change it rides on, paired index or not, so a rule an index cannot meet
+is never excused by one. A first draft always stops.
 """
 
 from __future__ import annotations
@@ -39,7 +51,9 @@ from .set_types import SET_TYPES
 
 KEY = "rules_without_code"
 REASON = "rule_uncoded"
-ENTRY_KEYS = ("rule_id", "set_types")
+ENTRY_KEYS = ("rule_id", "set_types", "met_by")
+#: What already filed can meet a listed rule on a change (``set_run._uncoded``).
+MET_BY = ("index",)
 #: A recorded rule's id: one token, no spaces (the store keys rules by it).
 RULE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}")
 
@@ -61,6 +75,8 @@ def validate(body: Any) -> list[str]:
         st = e.get("set_types")
         if not isinstance(st, list) or not st or any(t not in SET_TYPES for t in st):
             out.append(f"{where}.set_types: expected a non-empty list of {list(SET_TYPES)}")
+        if "met_by" in e and e["met_by"] not in MET_BY:
+            out.append(f"{where}.met_by: expected one of {list(MET_BY)}")
     return out
 
 
@@ -115,18 +131,31 @@ def _unknown_set(run: Any) -> None:
         )
 
 
-def before_spend(run: Any) -> None:
-    """Raise ``rule_uncoded`` when a planned set carries a listed rule frozen for
-    this job, or a set-scoped rule is frozen and a planned set has no known type."""
-    _unknown_set(run)
+def hits(run: Any, met_by: str | None = None, *, unmet: bool = False) -> list[tuple[str, str]]:
+    """(rule id, set type) for each listed rule frozen for this job that a
+    planned set carries; empty for a firm with no list. ``met_by`` counts only
+    the entries marked so; ``unmet`` only the entries carrying no ``met_by``."""
     listed = (getattr(getattr(run, "firm", None), "data", None) or {}).get(KEY)
+    if listed and (met_by or unmet):
+        listed = [e for e in listed if (e.get("met_by") == met_by if met_by else "met_by" not in e)]
     if not listed:
-        return
+        return []
     from .. import firm_wording
 
     types = [str(getattr(u, "variant", "") or "") for u in run.units()]
     kind = (firm_wording.record(run.data) or {}).get("kind")
-    hits = carried(listed, _frozen_by_id(run.data), types, kind)
-    if hits:
-        named = ", ".join(f"{rid} on {t}" for rid, t in hits)
-        raise DraftingFailed(f"{REASON}: the firm's rule(s) {named} have no code yet; stopped before drafting")
+    return carried(listed, _frozen_by_id(run.data), types, kind)
+
+
+def named(found: list[tuple[str, str]]) -> str:
+    return ", ".join(f"{rid} on {t}" for rid, t in found)
+
+
+def before_spend(run: Any, *, unmet: bool = False) -> None:
+    """Raise ``rule_uncoded`` when a planned set carries a listed rule frozen for
+    this job (``unmet``: only an entry no filed paper can meet), or a set-scoped
+    rule is frozen and a planned set has no known type."""
+    _unknown_set(run)
+    found = hits(run, unmet=unmet)
+    if found:
+        raise DraftingFailed(f"{REASON}: the firm's rule(s) {named(found)} have no code yet; stopped before drafting")

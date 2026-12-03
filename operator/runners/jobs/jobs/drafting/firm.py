@@ -66,9 +66,11 @@ The schema (the engagements author writes to exactly this)::
     phrase_book: {path, stages: [revise | first_draft, ...]}   OPTIONAL, the firm's
                  standard wording and the modes the rules stage runs in
                  (rulebook/book.py); absent, no rules stage runs
-    rules_without_code: [{rule_id, set_types: [<set type>, ...]}]   OPTIONAL, the
-                 recorded rules no code applies yet; a response job drafting a
-                 set one rides on stops before spend (rules_uncoded.py)
+    rules_without_code: [{rule_id, set_types: [<set type>, ...], met_by?: index}]
+                 OPTIONAL, the recorded rules no code applies yet; a response
+                 job drafting a set one rides on stops before spend; met_by:
+                 index lets a change to a production document with a paired
+                 index file go on (rules_uncoded.py)
     discovery_counts: {<variant>: {min?, max?}}   OPTIONAL, a propounded set's
                  request count targets (counts.py); absent, counts as before
     paper_profiles: {<set type>: {path}}   OPTIONAL, the style profile a filed
