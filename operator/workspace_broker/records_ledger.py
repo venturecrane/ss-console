@@ -295,7 +295,10 @@ def resolve(report: dict[str, Any], current: str) -> tuple[str, dict[str, Any]]:
         state = "delivered"
     elif status in ("rejected", "expired", "failed"):
         state = "failed"
-        f.setdefault("reason", f"review_{status}")
+        # A reject's cause (``delivery.decision``: wrong_file, wrong_pages,
+        # missing_file, other) is the reason's tail, so the miss leaves its cause.
+        why = delivery.get("decision") if status == "rejected" else None
+        f.setdefault("reason", f"review_{status}" + (f": {why}" if why else ""))
     else:
         state = _from_verdict(report.get("verdict"), review_id, f, current)
     if state == "review" and not review_id:

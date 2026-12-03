@@ -319,6 +319,18 @@ def test_a_rejected_review_fails_the_job_and_closes_its_card(seat):
     assert b.records.ledger.read(job)["state"] == "failed" and b.records.ledger.open_reviews() == []
 
 
+def test_a_rejected_review_keeps_the_cause_smd_named(seat):
+    """FALSIFIER: a reject recorded only ``review_rejected``, so the job's
+    record could not say which miss it was (2026-12-03)."""
+    b = seat["broker"]
+    job = submit(b)["job_id"]
+    root(b, "records_job_record", job_id=job, state="running")
+    root(b, "records_job_record", job_id=job, verdict="delivered", delivery={"review_id": REVIEW_ID})
+    root(b, "records_job_record", job_id=job, delivery={"status": "rejected", "decision": "wrong_file"})
+    row = b.records.ledger.read(job)
+    assert (row["state"], row["reason"]) == ("failed", "review_rejected: wrong_file")
+
+
 def test_a_held_verdict_with_no_row_is_held_and_needs_a_reason(seat):
     b = seat["broker"]
     job = submit(b)["job_id"]
