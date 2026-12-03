@@ -31,6 +31,7 @@ what a heading line is.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
@@ -359,6 +360,13 @@ QUALIFIERS = frozenset(
         "unlikely excluded exclude considered consider concern questionable doubtful versus vs differential ddx query"
     ).split()
 )
+#: Words that join or negate findings: "patient or caregiver" is not "patient
+#: and caregiver" (2026-12-02, rehearsal 3). The alternatives and negations
+#: must be carried equally often: a survivor saying "ice or heat" states
+#: neither alone. "and" lists: a sentence may name fewer of a list's items
+#: (the answer key's "low back pain" in "neck pain and low back pain"), never
+#: an "and" the survivor lacks.
+CONNECTIVES = frozenset("or nor either neither not without".split())
 CLINICAL_REFUSED = "clinical-refused"
 TIER_ONE = ("equal", "same_fact", "contained")
 TIER_TWO = "copy"
@@ -403,7 +411,8 @@ def restates_tier(b: str, a: str, same_source: bool, *, across: bool = False) ->
     else None. `same_source`: every page b's paragraph cites has an identical
     page-text partner among a's (the caller decides that from page text).
 
-    Guards on every drop: equal negation, laterality pairs, qualifier words
+    Guards on every drop: equal negation, laterality pairs, qualifier words,
+    connectives (counted)
     and `values.numbers` (clock times and years count). Tier 1: equal, or
     `same_fact`, or b a run of a's WHOLE tokens. Tier 2 (same_source): every
     content word of b is in a. A dose, vital or lab drops only under tier 2:
@@ -423,6 +432,10 @@ def restates_tier(b: str, a: str, same_source: bool, *, across: bool = False) ->
     if negations(nb) != negations(na) or sides(tb) != sides(ta):
         return None
     if set(tb) & QUALIFIERS != set(ta) & QUALIFIERS or V.numbers(nb) != V.numbers(na):
+        return None
+    if Counter(w for w in tb if w in CONNECTIVES) != Counter(w for w in ta if w in CONNECTIVES):
+        return None
+    if tb.count("and") > ta.count("and"):
         return None
     bare = not across or same_source or set(ta) - set(tb) <= FUNCTION_WORDS
     shape = (
