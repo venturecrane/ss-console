@@ -2,7 +2,8 @@
   "cell": {
     "attempts": [
       {
-        "returned": ["<TMP>/revise/base/draft.docx", "<TMP>/revise/base/attorney_notes.docx"]
+        "message": "stage_unfinished: revise-base: the filed attorney_notes could not be downloaded as a file",
+        "raised": "DraftingFailed"
       }
     ],
     "files": {
@@ -31,9 +32,29 @@
         "expected": null,
         "id": "r-scan2",
         "served": 128
+      },
+      {
+        "call": "mint",
+        "ids": ["r-scan2"]
+      },
+      {
+        "call": "fetch",
+        "expected": null,
+        "id": "r-scan2",
+        "served": 128
+      },
+      {
+        "call": "mint",
+        "ids": ["r-scan2"]
+      },
+      {
+        "call": "fetch",
+        "expected": null,
+        "id": "r-scan2",
+        "served": 128
       }
     ],
-    "sleeps": []
+    "sleeps": [5.0, 5.0]
   },
   "env_stores": {
     "JOBS_DATA_DIR": {},

@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .. import config as config_mod, page_mode as PM, prompts
+from .. import config as config_mod, form as FORM, page_mode as PM, prompts
 from ..audit.page_text import exhibit_paths
 from . import finisher as FN, review_pages as RV, review_parts as RP, review_repair as RR
 
@@ -164,7 +164,7 @@ def report(new: Tally, old: Tally, proj: tuple[float | None, float | None], why:
 def measure(slug_dir: Path, unit: str, cfg: Any, pricing: Any) -> list[str]:
     from ...stages.update_review_cost import projection, review_model
 
-    system, model = prompts.load("update-review-system", cfg), review_model(cfg)
+    system, model = prompts.load("update-review-system", cfg, admin_pages=FORM.read(slug_dir, unit)), review_model(cfg)
     modes = PM.Modes.open(slug_dir, unit)
     try:
         new = tally(requests(slug_dir, unit, cfg, modes), system, model, pricing)

@@ -148,6 +148,7 @@ class ReviseSetRun(ReviseRun):
             before = self._version(u["file_id"])
             # However the firm last saved it, opened as Word (``fetch_filed``).
             fetch_filed.fetch(self.seat, self.job.file_to_id, u["file_id"], self._udir(k) / "filed.docx", u["name"])
+            fetch_filed.word_only(self._udir(k) / "filed.docx", u["name"])
             if before and before == self._version(u["file_id"]):
                 return before
         raise DraftingFailed(f"stage_unfinished: revise-base: {u['name']} kept changing while it was read")

@@ -276,14 +276,19 @@ def exhibits_byname(tmp: Path, mp: Any) -> Any:
 
 
 def revise_same_file(tmp: Path, mp: Any) -> Any:
+    import inspect
+
     from jobs.drafting.revise import versions
 
+    # The folder argument went when the revision began following a moved file
+    # (2026-12-02); the merge-base tree still takes it, so both are measured.
+    folder = ("fold-med",) if len(inspect.signature(versions._same_file).parameters) == 3 else ()
     out = []
     for r in ROWS:
         m = {"isDeleted": False, "folder": {"id": "fold-med"}, "name": r["name"], "fileExtension": r["ext"]}
         out.append(
             {
-                shown: versions._same_file(m, {"name": shown}, "fold-med")
+                shown: versions._same_file(m, {"name": shown}, *folder)
                 for shown in ("x.pdf", "x.pdf.pdf", f"{r['name']}{r['ext']}")
             }
         )

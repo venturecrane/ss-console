@@ -235,6 +235,17 @@ def test_a_number_after_an_exhibit_a_policy_or_a_lowercase_no_names_no_request()
     assert repair_items._on("- `Nos. 19-22 and 23-25` | DRIFTS | x", items) == list(range(19, 26))
     assert repair_items._on("- `Nos. 3-5, 9 and 12-14` | DRIFTS | x", items) == [3, 4, 5, 9, 12, 13, 14]
     assert repair_items._on("- `Nos. 1-10 and 20-25` | DRIFTS | x", items) == []
+    # the real row's shape: two "Nos." groups with plain words between them (FALSIFIER: QC_OFF=firstgroup)
+    two = "- `Nos. 19-22 read with the definitions Nos. 23-25 restate the same premise` | DRIFTS | x"
+    assert repair_items._on(two, items) == list(range(19, 26))
+    exhibit = "- `Nos. 19-22 read with the definitions and Exhibit No. 23` | DRIFTS | x"
+    assert repair_items._on(exhibit, items) == [19, 20, 21, 22]
+    assert repair_items._on("- `Nos. 19-22 then see No. 27` | DRIFTS | x", items) == []  # points away
+    # the review's inputs: a later "No." after any other word decides nothing (an allow-list)
+    for c in ("No. 4 refers to Ex. No. 12", "No. 4 and Item No. 12", "No. 4 under Rule No. 12"):
+        assert repair_items._on(f"- `{c}` | DRIFTS | x", items) == [], c
+    assert repair_items._on("- `No. 4 and No. 12` | DRIFTS | x", items) == [4, 12]
+    assert repair_items._on("- `No. 4 cites Bates No. 12` | DRIFTS | x", items) == [4]
     # a detail that names a second request, even loosely, decides nothing
     assert repair_items._on("- claim | DRIFTS | quotes Request No. 12 inside response 14", items) == []
 

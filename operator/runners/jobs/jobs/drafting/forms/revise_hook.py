@@ -16,18 +16,42 @@ for layout alone, which that path makes in the filed file's elements.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
 from ...demand import deliver
 from ..outcome import DraftingFailed, DraftingHold, Verdict
 from ..revise import fetch_filed, set_units
-from . import answer_render, answer_stage, revise_stage
+from . import answer_render, answer_stage, revise_stage, revise_targets
 from .catalog import load
 from .lane_hook import _policy
-from .saved import PRIOR, unit_record
+from .saved import PRIOR, answer_from, answer_to, unit_record
 
 RECORD = "form-revision.json"
+#: Each written section's verified answers, saved as it finishes (a resume skips it).
+SECTIONS = "form-revise-sections.json"
+#: The target call's reply and what it was asked about (replayed when it matches).
+TARGETS = "form-revise-targets.json"
+
+
+def _read(p: Any) -> dict[str, Any]:
+    try:
+        got = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    except ValueError:
+        got = {}
+    return got if isinstance(got, dict) else {}
+
+
+def _done(p: Any) -> dict[str, revise_stage.Saved]:
+    """The sections saved so far; one that does not read whole is written again."""
+    out: dict[str, revise_stage.Saved] = {}
+    for section, entry in _read(p).items():
+        try:
+            out[section] = revise_stage.Saved(str(entry["stamp"]), tuple(answer_from(a) for a in entry["answers"]))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    return out
 
 
 def record_for(run: Any) -> dict[str, Any] | None:
@@ -60,6 +84,7 @@ def _base(run: Any) -> None:
     for role in ("draft", "attorney_notes"):
         path = run._download(role)
         if path is not None:
+            fetch_filed.word_only(path, f"the filed {role}")  # a .doc or RTF save is never read as Word
             filed[role] = fetch_filed.matter_sha(path)
     meta = {r: run.seat.file_meta(run.job.file_to_id, (run._file_entry(r) or {})["file_id"]) or {} for r in filed}
     rec = {
@@ -91,6 +116,27 @@ def _price(run: Any) -> Any:
     return price
 
 
+def _ask(run: Any, model: str, change: str, base: str) -> revise_stage.Ask:
+    """The target call: priced before it is made, and its reply saved with what
+    it was asked about, so a resumed job and the rehearsal replay it at $0."""
+
+    def ask(system: str, user: str) -> Any:
+        stamp = hashlib.sha256(json.dumps([change, base, user]).encode("utf-8")).hexdigest()
+        prior = _read(run.data / TARGETS)
+        if prior.get("stamp") == stamp:
+            return prior.get("reply")
+        _price(run)(len(system) + len(user))
+        res = run.doorway.call(
+            revise_targets.STAGE, model=model, system=system, messages=[{"role": "user", "content": user}],
+            max_tokens=2000,
+        )  # fmt: skip
+        reply = revise_targets.parse(str(getattr(res, "text", "") or ""))
+        run._write(TARGETS, {"stamp": stamp, "reply": reply})
+        return reply
+
+    return ask
+
+
 def notes(rec: dict[str, Any], got: revise_stage.Revised, newer: bool) -> list[str]:
     """The attorney notes of a changed form response."""
     shown = tuple(c for c in answer_stage.cites_of(got.answers) if c[2] != revise_stage.FILED)
@@ -120,21 +166,37 @@ def _revise(run: Any, rec: dict[str, Any]) -> None:
         return answer_stage.write_once(run.doorway, model, system, user, nums, cat, stage)
 
     saved = revise_stage.load_saved(rec)
+    sections = run.data / SECTIONS
+    base = str(json.loads((run._base_dir / "base.json").read_text(encoding="utf-8"))["filed"]["draft"])
+
+    def keep(section: str, s: revise_stage.Saved) -> None:  # a resumed job pays only for the sections still to write
+        entry = {"stamp": s.stamp, "answers": [answer_to(a) for a in s.answers]}
+        run._write(SECTIONS, {**_read(sections), section: entry})
+
     try:
         filed = revise_stage.read_filed(source)
-        keys = revise_stage.targets(change, filed.responses.keys, cat)
-        got = revise_stage.revise(filed, saved, change, inp, pol, write, cat, keys, _price(run), run.log)
+        found = revise_stage.targets(change, filed.responses.keys, cat, _ask(run, model, change, base))
+        got = revise_stage.revise(
+            filed, saved, change, inp, pol, write, cat, found.keys, _price(run), run.log, _done(sections), keep, base,
+            found,
+        )  # fmt: skip
         if not got.changed:
             raise DraftingHold("revise_unchanged: no new version was filed, because no response would change")
-        out = deliver.out_dir(run.data) / (run._file_entry("draft") or {})["name"]
-        revise_stage.place(filed, source, got.changed).save(out)
+        try:
+            written = revise_stage.place(filed, source, got.changed)
+        except revise_stage.PlaceRefused as exc:
+            raise revise_stage.Held("region_change", f"the change would move words outside its answers ({exc})")
     except revise_stage.Held as h:
         raise DraftingFailed(str(h)) from None
-    except revise_stage.PlaceRefused as exc:
-        raise DraftingFailed(f"revise_layout_lost: {exc}; nothing was filed"[:480]) from None
-    found = set_units.new_findings(source, out, run.cls, run._fmt())
+    trial = run._base_dir / ".changed.docx"  # checked before anything reaches the delivery dir
+    written.save(trial)
+    found = set_units.new_findings(source, trial, run.cls, run._fmt())
     if found:
+        trial.unlink(missing_ok=True)
         raise DraftingFailed(f"format_check: the changed form response brings in: {'; '.join(found)}"[:480])
+    out = deliver.out_dir(run.data) / (run._file_entry("draft") or {})["name"]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    trial.replace(out)
     by = {a.number: a for a in saved} | {a.number: a for a in got.answers}
     new = unit_record(
         label=rec["label"],

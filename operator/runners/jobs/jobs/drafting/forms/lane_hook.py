@@ -183,7 +183,7 @@ def draft(run: Any, u: Any, corpus: Any = None) -> str:
         revision=cat.revision,
         inputs=inp,
         answers=res.answers,
-        stats={"calls": res.calls, "unverified_values": res.failed_values, "paper_template": template},
+        stats={"calls": res.calls, "unverified_values": res.failed_values},
     )
     _atomic(u.data / saved.UNIT_FILE, json.dumps(rec, indent=1))  # what a change request revises (saved.py)
     _atomic(u.data / CITES, answer_render.cite_table(u.label, res.cites))

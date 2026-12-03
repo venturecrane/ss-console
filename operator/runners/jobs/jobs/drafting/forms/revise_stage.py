@@ -9,28 +9,34 @@ writer's input, for their cites.
 
 CODE decides every step:
 
-* which responses change (``targets``): the dotted numbers the change names
-  ("8.4", "No. 6.4"), a range ("8.4 to 8.8") and a series ("the 8 series");
-  when it names none, every response. Only numbers the file answers: a number
-  it does not is a hold, never a guess;
+* which responses change (``targets``): ONE model call names them, each
+  with the attorney's own words, and code checks every one
+  (``revise_targets``); any failed check is a hold, never a guess;
 * how many calls: ONE write per touched section and at most ONE repair, told
-  every problem (the reply's shape, or a line the office typed that the reply
-  dropped); then a hold;
-* what is filed: only the touched responses' own lines change (``edits``,
-  ``paper/write``); every other paragraph of the file is its filed XML, and
-  the restated interrogatory of a touched response too. A number the firm's
-  policy fills (not applicable, 17.1) is left as filed.
+  every problem (the reply's shape, a line the office typed that the reply
+  dropped, or, in a response the change does not name, a value the file
+  gives that the reply drops); then a hold. A section's verified answers are
+  saved as it finishes (``keep``), so a resumed job pays only for the rest;
+* what is filed: only the touched responses' answer lines change (``edits``,
+  ``paper/write``), aligned by their words, so a line whose words stay keeps
+  its filed text (a client marker the office took out stays out). Every other
+  paragraph is its filed XML: the restated interrogatory and the firm's own
+  objections of a touched response too. A number the firm's policy fills (not
+  applicable, 17.1) is left as filed.
 
 Every hold has one closed reason (``HOLDS``), nothing is filed, and the firm
 is told nothing new: ``unread`` (the file does not read as a form response),
-``structure_change`` (the change names a number the file does not answer, or
-one the form does not have), ``region_change`` (the response's words sit in
-its heading line, which this never rewrites), ``over_cap`` (the projected
-spend is over the cap, or a section is still not right after its repair).
+``structure_change`` (which responses the change means does not pass code's
+checks, or it names only numbers the firm's policy fills),
+``region_change`` (the answer starts in its heading line, which this never
+rewrites, or the written file would move words outside the touched answers),
+``over_cap`` (the projected spend is over the cap, or a section is still not
+right after its repair).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, replace
@@ -41,7 +47,7 @@ from ..evidence.shapes import DocPages
 from ..outcome import MARKERS
 from ..paper import blocks as blocks_mod, read as read_mod, responses as rs_mod, write as write_mod
 from ..paper.model import Paper, Unread
-from . import answer_render, answer_stage
+from . import answer_render, answer_stage, revise_targets
 from .answers import Answer, AnswerError, Value, WorkUnit, work_units
 from .catalog import Catalogue
 from .checks import check, is_lead_in
@@ -56,19 +62,16 @@ FORM_TYPE = "responses_to_form_interrogatories"
 HOLDS = ("region_change", "structure_change", "unread", "over_cap")
 #: The roles of a response's own lines (``render_body``): never its label or restated text.
 _OWN = ("lead_in", "item_name", "value", "fixed")
-_NUM = r"\d{1,2}\.\d{1,2}"
-_RANGE = re.compile(
-    rf"(?i)(?<![\w.$])({_NUM})\s*(?:-|–|—|\bto\b|\bthrough\b|\bthru\b)\s*(?:nos?\.?\s*)?({_NUM})(?![\d]|\.\d)"
-)
-_ONE = re.compile(rf"(?<![\w.$])({_NUM})(?![\d]|\.\d)")
-_SERIES = re.compile(r"(?i)\b(\d{1,2})(?:\.0|\.x)?\s+series\b")
 _QUOTED = re.compile(r"[\"“]([^\"“”]{3,})[\"”]")
 #: A sentence about layout alone: it can change no value.
 _LAYOUT = re.compile(
     r"(?i)\b(own line|separate line|new line|line break|each subpart|sub-?parts? (?:on|in)|indent|spacing|"
     r"format(?:ting)?|layout|bold|font|run together|one per line|break (?:it|them) out|list(?:ed)? separately)\b"
 )
-_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+#: What a value carries: a sentence holding one is never about layout alone.
+_VALUE_SIGN = re.compile(r"[\d$\"“”]")
+#: Sentence ends, never after "No." / "Nos." (a number follows).
+_SENTENCE = re.compile(r"(?<!\bNo\.)(?<!\bNos\.)(?<=[.!?])\s+(?=[A-Z\"“(])|\n+")
 
 #: The per-section call: (system, user, numbers, stage) -> the answers, or
 #: ``AnswerError``. Today ``answer_stage.write_once``; the shared per-part
@@ -87,13 +90,21 @@ class Held(Exception):
 
 
 class PlaceRefused(ValueError):
-    """The written file is not the filed file with only the touched responses changed."""
+    """The written file is not the filed file with only the touched answers
+    changed (the revise job holds it as ``region_change``)."""
 
 
 def layout_only(change: str) -> bool:
-    """Every sentence of the change asks for layout and nothing else."""
+    """Every sentence of the change asks for layout and nothing else: none
+    holds a digit, a "$", a quote or a number, which only a value carries."""
     parts = [p.strip() for p in _SENTENCE.split(change) if p.strip()]
-    return bool(parts) and all(_LAYOUT.search(p) for p in parts)
+
+    def bare(p: str) -> str:  # the response numbers it names are no value
+        for s, e in sorted(revise_targets.spans(p), reverse=True):
+            p = p[:s] + " " + p[e:]
+        return p
+
+    return bool(parts) and all(_LAYOUT.search(p) and not _VALUE_SIGN.search(bare(p)) for p in parts)
 
 
 def plain(line: str) -> str:
@@ -137,53 +148,31 @@ def read_filed(path: Path) -> Filed:
 
 
 # ---- which responses ----------------------------------------------------------------------------------
-def targets(change: str, keys: list[str], cat: Catalogue) -> tuple[str, ...]:
-    """The responses the change touches, in file order: the numbers, ranges
-    and series it names; every response when it names none. A dotted number
-    the form does not have ("12.50" an hour) is not a response. ``Held``
-    (structure_change) for a form number, range end or series the file does
-    not answer."""
-    order = {k: i for i, k in enumerate(keys)}
-    hit: set[str] = set()
-    missing: list[str] = []
+#: The target call: (system, user) -> the model's parsed reply.
+Ask = Callable[[str, str], Any]
 
-    def need(n: str) -> None:
-        if n in order:
-            hit.add(n)
-        elif cat.has(n):
-            missing.append(n)
 
-    text = change
-    for m in _RANGE.finditer(change):
-        a, b = m.group(1), m.group(2)
-        if not (cat.has(a) and cat.has(b)):
-            continue
-        if a not in order or b not in order:
-            missing += [n for n in (a, b) if n not in order]
-        else:
-            lo, hi = sorted((order[a], order[b]))
-            hit.update(keys[lo : hi + 1])
-        text = text.replace(m.group(0), " ")
-    for n in _ONE.findall(text):
-        need(n)
-    for m in _SERIES.finditer(change):
-        got = [k for k in keys if k.split(".")[0] == m.group(1)]
-        if got:
-            hit.update(got)
-        else:
-            missing.append(f"the {m.group(1)} series")
-    if missing:
-        raise Held("structure_change", f"the change names No(s). {', '.join(dict.fromkeys(missing))}, "
-                   "which the filed response does not answer")  # fmt: skip
-    return tuple(sorted(hit, key=order.__getitem__)) if hit else tuple(keys)
+def targets(change: str, keys: list[str], cat: Catalogue, ask: Ask) -> revise_targets.Found:
+    """The responses the change asks to change (``revise_targets``): read by
+    ONE model call, its answer held to code's checks. ``Held``
+    (structure_change) on any failed check: a number not on the form or not
+    in the file, words that are not the attorney's or do not point to the
+    number, a form number in the change the answer leaves out, or no
+    response at all. Code never guesses which responses a change means."""
+    got = revise_targets.check(ask(revise_targets.SYSTEM, revise_targets.user(change, keys, cat)), change, keys, cat)
+    if got.problems:
+        raise Held("structure_change", "which responses to change is not clear: " + "; ".join(got.problems))
+    return got
 
 
 # ---- what each touched response says ---------------------------------------------------------------------
 def staff_lines(filed: list[str], ours: list[str], leads: tuple[str, ...] = ()) -> list[str]:
     """The filed lines the values saved at delivery do not give: typed by the
-    firm's office. A lead-in line is code's to set (``lead_line``), never the writer's."""
+    firm's office. The answer's OPENING lead-in is code's to set
+    (``lead_line``); one the office typed inside the answer is the office's."""
     mine = {plain(x) for x in ours}
-    return [plain(x) for x in filed if plain(x) and plain(x) not in mine and not is_lead_in(x, leads)]
+    opens = 1 if filed and is_lead_in(filed[0], leads) else 0
+    return [plain(x) for x in filed[opens:] if plain(x) and plain(x) not in mine]
 
 
 def lead_line(filed: list[str], firms: str, leads: tuple[str, ...]) -> list[str]:
@@ -195,16 +184,59 @@ def lead_line(filed: list[str], firms: str, leads: tuple[str, ...]) -> list[str]
     return filed[:1] if filed and is_lead_in(filed[0], leads) else []
 
 
-def _quoted(change: str) -> list[str]:
-    return [" ".join(q.split()).lower() for q in _QUOTED.findall(change)]
+def quotes_by_number(
+    change: str, found: tuple[revise_targets.Target, ...], keys: tuple[str, ...]
+) -> dict[str, list[str]]:
+    """The words the attorney quotes, by the response each quote is about:
+    the targets whose words sit in the quote's own sentence, else every
+    touched response."""
+    out: dict[str, list[str]] = {}
+    for part in _SENTENCE.split(change):
+        qs = [" ".join(q.split()).lower() for q in _QUOTED.findall(part or "")]
+        flat = " ".join((part or "").split())
+        here = [t.number for t in found if t.quote in flat]
+        for n in (here or keys) if qs else ():
+            out.setdefault(n, []).extend(qs)
+    return out
 
 
-def lost(staff: list[str], new: list[str], change: str) -> list[str]:
-    """Office lines the new response drops. A line holding words the attorney
-    quotes is his to change."""
+def lost(staff: list[str], new: list[str], quoted: list[str]) -> list[str]:
+    """Office lines the new response drops. A line holding, as whole words,
+    words the attorney quotes about THIS response is his to change."""
     now = {plain(x) for x in new}
-    asked = _quoted(change)
-    return [s for s in staff if s not in now and not any(q in s.lower() for q in asked)]
+    asked = [re.compile(r"(?<!\w)" + re.escape(q) + r"(?!\w)") for q in quoted]
+    return [s for s in staff if s not in now and not any(q.search(s.lower()) for q in asked)]
+
+
+def as_filed(new: list[str], filed: list[str]) -> list[str]:
+    """A new line whose words are a filed line's is that filed line, as the
+    office left it (a client marker it took out stays out)."""
+    by = {}
+    for x in filed:
+        by.setdefault(plain(x), x)
+    return [by.get(plain(x), x) for x in new]
+
+
+def values_dropped(
+    n: str, delivered: list[str], filed: list[str], new: list[str], fixed: set[str], leads: tuple[str, ...] = ()
+) -> list[str]:
+    """In a response the change does not name: each subpart (or the answer)
+    the file still gives a delivered value for that the new lines no longer
+    give one for. ``fixed``: the firm's sentences, and a lead-in line: no value."""
+
+    def counts(lines: list[str]) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for x in lines:
+            m = re.match(r"\(([a-z])\)\s+(.*)$", plain(x))
+            body, letter = (m.group(2), m.group(1)) if m else (plain(x), "")
+            if body and body not in fixed and not is_lead_in(x, leads):
+                out[letter] = out.get(letter, 0) + 1
+        return out
+
+    still = {plain(x) for x in filed}
+    was, now = counts([x for x in delivered if plain(x) in still]), counts(new)
+    return [f"No. {n} no longer gives the value the file gives{' for (' + k + ')' if k else ''}"
+            for k, c in was.items() if now.get(k, 0) < c]  # fmt: skip
 
 
 def _as_stated(v: Value) -> Value:
@@ -310,12 +342,86 @@ def _kept(v: Value) -> bool:
 
 
 def plan(keys: tuple[str, ...], policy: Any, cat: Catalogue) -> list[WorkUnit]:
-    """The touched numbers a call writes, by section; ``Held`` for a number the form does not have."""
+    """The touched numbers a call writes, by section. ``Held``
+    (structure_change) for a number the form does not have, and when every
+    touched number is one the firm's policy fills (nothing a change can write)."""
     odd = [n for n in keys if not cat.has(n)]
     if odd:
         raise Held("structure_change", f"the filed response answers No(s). {', '.join(odd)}, which the form lacks")
     fixed = set(policy.not_applicable) | {answer_stage.ADMISSIONS}
-    return [g for g in work_units([n for n in keys if n not in fixed], cat) if g.numbers]
+    out = [g for g in work_units([n for n in keys if n not in fixed], cat) if g.numbers]
+    if keys and not out:
+        raise Held("structure_change", f"No(s). {', '.join(keys)} are answered by the firm's policy, not by a change")
+    return out
+
+
+@dataclass(frozen=True)
+class _Ctx:
+    filed: Filed
+    form: Any
+    policy: Any
+    cat: Catalogue
+    objected: tuple[str, ...]
+    leads: tuple[str, ...]
+    named: frozenset[str]
+    ours: dict[str, list[str]]
+    staff: dict[str, list[str]]
+    quoted: dict[str, list[str]]
+
+
+def _lines(c: _Ctx, got: list[Answer]) -> dict[str, list[str]]:
+    rendered = response_lines(got, c.policy, c.form, c.cat, c.objected)
+    return {n: as_filed(lead_line(c.filed.lines(n), c.form.lead(n in c.objected), c.leads) + ls, c.filed.lines(n))
+            for n, ls in rendered.items()}  # fmt: skip
+
+
+def _problems(c: _Ctx, nums: tuple[str, ...], lines: dict[str, list[str]], got: list[Answer]) -> list[str]:
+    out = [f"No. {n} drops this line the firm's office typed: {s}" for n in nums
+           for s in lost(c.staff[n], lines[n], c.quoted.get(n, []))]  # fmt: skip
+    kinds = {a.number: a.kind for a in got}
+    for n in (n for n in nums if n not in c.named):  # the change does not name it: what the file gives stays
+        fixed = {c.form.sentence(n, k) for k in ("none", "no_information", "not_applicable")}
+        out += values_dropped(n, c.ours[n], c.filed.lines(n), lines[n], fixed, c.leads)
+        gave = [x for x in c.filed.lines(n) if not is_lead_in(x, c.leads) and plain(x) not in fixed]
+        if kinds.get(n) in ("none", "no_information") and gave:
+            out.append(f"No. {n} comes back as {kinds[n]}, but the file answers it and the change does not name it")
+    return list(dict.fromkeys(out))
+
+
+def _section(c: _Ctx, g: WorkUnit, user: str, write: Write, corpus: Any) -> tuple[list[Answer], dict, int]:
+    fix, problems, calls = "", ["no reply"], 0
+    for _attempt in range(2):  # one write, one repair
+        calls += 1
+        try:
+            got = [answer_stage.keep_verified(a, corpus) for a in write(SYSTEM, user + fix, g.numbers, STAGE)]
+            lines = _lines(c, got)
+            problems = _problems(c, g.numbers, lines, got)
+        except (AnswerError, answer_render.BodyCheckFailed) as exc:
+            problems = list(getattr(exc, "problems", None) or [str(exc)])
+        if not problems:
+            return got, lines, calls
+        fix = "\n\nYOUR LAST REPLY WAS NOT USED, for these problems; reply again in the shape: " + "; ".join(
+            str(p) for p in problems
+        )
+    raise Held("over_cap", f"section {g.section} is not right after its one repair: {'; '.join(map(str, problems))}")
+
+
+@dataclass(frozen=True)
+class Saved:
+    """A section's verified answers, saved as it finished, and what they were written for (``section_stamp``)."""
+
+    stamp: str
+    answers: tuple[Answer, ...]
+
+
+def section_stamp(change: str, base: str, keys: tuple[str, ...], numbers: tuple[str, ...]) -> str:
+    """What a section's answers were written for: the change's words, the filed file, the touched responses."""
+    return hashlib.sha256(json.dumps([change, base, list(keys), list(numbers)]).encode("utf-8")).hexdigest()
+
+
+def _fits(s: Saved, stamp: str, groups: list[WorkUnit], section: str) -> bool:
+    nums = next(g.numbers for g in groups if g.section == section)
+    return s.stamp == stamp and sorted(a.number for a in s.answers) == sorted(nums)
 
 
 def revise(
@@ -329,46 +435,52 @@ def revise(
     keys: tuple[str, ...],
     price: Callable[[int], None] = lambda _c: None,
     log: Callable[[str], None] = lambda _m: None,
+    done: Mapping[str, Saved] | None = None,
+    keep: Callable[[str, Saved], None] = lambda _s, _a: None,
+    base: str = "",
+    found: revise_targets.Found | None = None,
 ) -> Revised:
     """The touched responses written again, section by section, each checked
-    before anything is placed. ``price`` is told every call's characters
-    (write and repair) before the first."""
+    before anything is placed (``found``: the checked targets ``keys`` came
+    from; without it every key counts as named by number). ``price`` is told the characters of every
+    call still to make (write and repair) before the first. ``done``: the
+    sections a resumed job already wrote (``keep`` saved each as it finished),
+    reused with no call only when written for this very change to this very
+    file (``base``: the filed draft's sha256), for the same touched
+    responses, and covering exactly the section's numbers."""
     form = answer_stage.effective_form(policy, inp)
     by = {a.number: a for a in saved}
     groups = plan(keys, policy, cat)
+    done = done or {}
+    stamps = {g.section: section_stamp(change, base, keys, g.numbers) for g in groups}
+    reuse = {s: done[s].answers for s in stamps if s in done and _fits(done[s], stamps[s], groups, s)}
     objected = tuple(n for g in groups for n in g.numbers if filed.objected(n))
     leads = tuple(x for x in (form.lead_in, form.lead_in_after_objection) if x)
-    ours = {n: response_lines([by[n]], policy, form, cat, objected)[n] if n in by else []
-            for g in groups for n in g.numbers}  # fmt: skip
+    try:
+        ours = {n: response_lines([by[n]], policy, form, cat, objected)[n] if n in by else []
+                for g in groups for n in g.numbers}  # fmt: skip
+    except answer_render.BodyCheckFailed as exc:
+        raise Held("structure_change", f"the values saved at delivery no longer lay out: {exc}") from None
     staff = {n: staff_lines(filed.lines(n), ours[n], leads) for g in groups for n in g.numbers}
+    # named by their own number; one reached by its series or its subject keeps every value the file gives
+    named = frozenset(found.listed if found else keys)
+    quoted = quotes_by_number(change, found.targets if found else (), keys)
+    c = _Ctx(filed, form, policy, cat, objected, leads, named, ours, staff, quoted)
     filed_text = "\n".join(plain(x) for g in groups for n in g.numbers for x in filed.lines(n))
     corpus = corpus_of(saved, change, filed_text)
-    users = [_user(g.numbers, g, filed, by, staff, change, inp, cat) for g in groups]
-    price(2 * sum(len(SYSTEM) + len(u) for u in users))
+    users = {g.section: _user(g.numbers, g, filed, by, staff, change, inp, cat) for g in groups}
+    price(2 * sum(len(SYSTEM) + len(u) for s, u in users.items() if s not in reuse))
     out: list[Answer] = []
     changed: dict[str, list[str]] = {}
     calls = 0
-    for g, user in zip(groups, users):
-        fix, problems = "", ["no reply"]
-        got: list[Answer] = []
-        lines: dict[str, list[str]] = {}
-        for _attempt in range(2):  # one write, one repair
-            calls += 1
-            try:
-                got = [answer_stage.keep_verified(a, corpus) for a in write(SYSTEM, user + fix, g.numbers, STAGE)]
-                lines = {n: lead_line(filed.lines(n), form.lead(n in objected), leads) + ls
-                         for n, ls in response_lines(got, policy, form, cat, objected).items()}  # fmt: skip
-                problems = [f"No. {n} drops this line the firm's office typed: {s}" for n in g.numbers
-                            for s in lost(staff[n], lines[n], change)]  # fmt: skip
-            except (AnswerError, answer_render.BodyCheckFailed) as exc:
-                problems = list(getattr(exc, "problems", None) or [str(exc)])
-            if not problems:
-                break
-            fix = "\n\nYOUR LAST REPLY WAS NOT USED, for these problems; reply again in the shape: " + "; ".join(
-                problems
-            )
+    for g in groups:
+        if g.section in reuse:
+            got = list(reuse[g.section])
+            lines = _lines(c, got)
         else:
-            raise Held("over_cap", f"section {g.section} is not right after its one repair: {'; '.join(problems)}")
+            got, lines, n_calls = _section(c, g, users[g.section], write, corpus)
+            calls += n_calls
+            keep(g.section, Saved(stamps[g.section], tuple(got)))
         out += got
         changed.update({n: lines[n] for n in g.numbers if lines[n] != filed.lines(n)})
         log(f"  form revise: section {g.section}, {len(g.numbers)} response(s), {len(changed)} changed so far")
@@ -378,30 +490,77 @@ def revise(
 
 
 # ---- placed in the filed file ---------------------------------------------------------------------------
+_SUBPART = re.compile(r"\s*\([a-z]\)\s")
+
+
+def _role(text: str, lettered: bool) -> str:
+    """A line's role, for the paragraph a new line is cloned from: the
+    lead-in, a value (a lettered subpart, or a line of an unlettered
+    answer), or an item's name (a plain line of a lettered answer)."""
+    if is_lead_in(text):
+        return "lead_in"
+    return "value" if _SUBPART.match(text) or not lettered else "item_name"
+
+
 def edits(filed: Filed, changed: Mapping[str, list[str]]) -> list[write_mod.PaperEdit]:
-    """Each changed response's own paragraphs given its new lines, in place:
-    a paragraph whose words stay is not touched, an extra line is a clone of
-    the response's last paragraph, a surplus one goes. ``Held`` when a
-    response's words sit in its heading line, or it has no paragraph of its
-    own to clone."""
+    """Each changed response's answer paragraphs given its new lines, in
+    place, aligned by their words: a paragraph whose words stay is not
+    touched, a changed one gets its new words, a new line is a clone of the
+    nearest paragraph of its own role (lead-in, item name, value), a line that
+    goes is removed. An answer after the firm's objections stays after them.
+    ``Held`` when an answer starts on its heading line, or the response has
+    no paragraph to write into."""
+    import difflib
+
     out: list[write_mod.PaperEdit] = []
     by = {b.id: b.text for b in filed.paper.blocks}
-    any_own = next((i for k in filed.responses.keys for i in filed.ids(k)), None)
+    own = [i for k in filed.responses.keys for i in filed.ids(k)]
+    role_of: dict[str, str] = {}
+    for k in filed.responses.keys:
+        ids = filed.ids(k)
+        lett = any(_SUBPART.match(by[i]) for i in ids)
+        role_of.update({i: _role(by[i], lett) for i in ids})
     for key, new in changed.items():
         r = filed.responses.by_key()[key]
         old = filed.ids(key)
         if len(r.answer) != len(old):  # the answer starts on the heading line, which is never rewritten
             raise Held("region_change", f"No. {key}'s answer starts on its heading line, which is never rewritten")
-        like = old[-1] if old else any_own
-        if like is None or r.head_id is None:
+        if r.head_id is None or not (old or own):
             raise Held("structure_change", f"No. {key} has no response paragraph to write into")
-        out += [write_mod.SetText(i, t) for i, t in zip(old, new) if by[i] != t]
-        after = old[-1] if old else r.head_id
-        for j, t in enumerate(new[len(old) :]):
-            nid = f"{key}+{j}"
-            out.append(write_mod.Insert(after, like, t, nid))
-            after = nid
-        out += [write_mod.Remove(i) for i in old[len(new) :]]
+
+        lettered = any(_SUBPART.match(x) for x in [*new, *(by[i] for i in old)])
+
+        def like(t: str, at: int, old: list[str] = old, key: str = key, lettered: bool = lettered) -> str:
+            """The paragraph a new line is cloned from: the nearest of its own role in this answer, else
+            in the file. A lead-in where the file has none takes a value's paragraph; nothing else is a guess."""
+            near = sorted(old, key=lambda i: abs(old.index(i) - at))
+            for want in (_role(t, lettered), *(("value",) if _role(t, lettered) == "lead_in" else ())):
+                got = next((i for i in [*near, *own] if role_of[i] == want), None)
+                if got is not None:
+                    return got
+            raise Held("structure_change", f"No. {key} has no paragraph like its new line to copy: {t[:60]}")
+
+        # the last paragraph placed so far: an answer goes after the firm's objections, never above them
+        cursor = r.objection_ids[-1] if r.objection_ids else r.head_id
+        sm = difflib.SequenceMatcher(None, [plain(by[i]) for i in old], [plain(t) for t in new], autojunk=False)
+        k = 0
+        for _tag, i1, i2, j1, j2 in sm.get_opcodes():
+            olds, news = old[i1:i2], new[j1:j2]
+            used: set[str] = set()
+            last = -1
+            for t in news:  # a new line takes the next filed paragraph of its own role, in order
+                j = next((j for j in range(last + 1, len(olds)) if role_of[olds[j]] == _role(t, lettered)), None)
+                if j is None:
+                    nid = f"{key}+{k}"
+                    k += 1
+                    out.append(write_mod.Insert(cursor, like(t, i1), t, nid))
+                    cursor = nid
+                    continue
+                last, cursor = j, olds[j]
+                used.add(olds[j])
+                if by[olds[j]] != t:
+                    out.append(write_mod.SetText(olds[j], t))
+            out += [write_mod.Remove(i) for i in olds if i not in used]
     return out
 
 
@@ -409,7 +568,10 @@ def place(filed: Filed, source: Path, changed: Mapping[str, list[str]]) -> write
     """The changed responses written into the filed file, proven: only their
     paragraphs differ from the filed XML, and the written file reads back with
     every other response and every restated interrogatory as filed."""
-    w = write_mod.write(filed.paper, edits(filed, changed), source)
+    try:
+        w = write_mod.write(filed.paper, edits(filed, changed), source)
+    except write_mod.WriteRefused as exc:
+        raise PlaceRefused(str(exc)[:400]) from None
     if w.problems:
         raise PlaceRefused("; ".join(w.problems)[:400])
     back = read_mod.read(blocks_mod.from_document(_doc(w.blob)))
@@ -418,7 +580,8 @@ def place(filed: Filed, source: Path, changed: Mapping[str, list[str]]) -> write
     now, was = rs_mod.of(back).by_key(), filed.responses.by_key()
     if list(now) != list(was):
         raise PlaceRefused("the written file answers other numbers than the filed one")
-    moved = [k for k in was if now[k].request != was[k].request or (k not in changed and now[k].words != was[k].words)]
+    moved = [k for k in was if now[k].request != was[k].request or now[k].objections != was[k].objections
+             or (k not in changed and now[k].words != was[k].words)]  # fmt: skip
     if moved:
         raise PlaceRefused(f"words outside the changed responses moved: No(s). {', '.join(moved)}")
     return w
