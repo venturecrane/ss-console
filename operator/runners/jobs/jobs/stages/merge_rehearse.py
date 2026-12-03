@@ -115,11 +115,18 @@ def rehearse(job_dir: Path, unit: str | None = None, config: str | None = None, 
     clusters, code, route, col = M.merge_all_detail(clusters_src, hd, sigs)
     old = mf.parse_entries(merged_old)
     parts = []
+    pre: list[int] = []  # routed clusters whose model entry was kept, then collapsed
     for i, c in enumerate(clusters, 1):
         if i in code:
             parts.append(code[i])
-        elif len(old) == len(clusters):  # a routed cluster keeps the model's entry, as the stage would
-            parts.append(old[i - 1]["body"])
+        elif len(old) == len(clusters):  # a routed cluster: the model's entry, collapsed as the stage would
+            text, c1 = M.collapse_single(
+                old[i - 1]["body"], c["date"], c["key"], hd, sigs, MC.frags_by_page(c["fragments"])
+            )
+            parts.append(text)
+            pre.append(i)
+            col.drops += c1.drops
+            col.refused += c1.refused
         else:
             parts.append(M.salvage_entry(c, hd, sigs=sigs))
     merged_new = "\n\n".join(p.rstrip() for p in parts)
@@ -138,11 +145,12 @@ def rehearse(job_dir: Path, unit: str | None = None, config: str | None = None, 
     entries_new = "\n\n".join(singles)
     rb, wb = restated_share(merged_old + "\n\n" + entries_old, hd)
     ra, wa = restated_share(merged_new + "\n\n" + entries_new, hd)
-    rc, rep = mf.check(clusters_src, merged_new, hd)
+    merged_model = "\n\n".join((old[i - 1]["body"] if i in pre else p).rstrip() for i, p in enumerate(parts, 1))
+    rc, rep = mf.check(clusters_src, merged_model, hd, code=set(range(1, len(clusters) + 1)) - set(pre))
     tiers = Counter(x.tier for x in col.drops)
     given_up = sum(len(mf.WORD.findall(mf.norm_text(b))) for b, _ in col.refused)
     lines += [
-        f"clusters: {len(clusters)} ({len(code)} in code, {len(route)} routed: their entries kept as the model wrote them)",
+        f"clusters: {len(clusters)} ({len(code)} in code, {len(route)} routed: the model's entries, collapsed)",
         f"restated share before: {_pct(rb, wb)} ({rb} of {wb} words)",
         f"restated share after:  {_pct(ra, wa)} ({ra} of {wa} words)",
         f"words: {wb} before, {wa} after ({_pct(wb - wa, wb)} fewer)",

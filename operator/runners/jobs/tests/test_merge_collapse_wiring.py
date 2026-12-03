@@ -225,7 +225,13 @@ def test_a_lost_restated_fact_has_its_own_exit_and_reason(hd: mf.Headings) -> No
     bad = f"03/14/2026\nExample Hospital | {C}\n\n{DOSE} (Exhibit 1 - p. 2)\n\n{DOSE} (Exhibit 2 - p. 3)\n"
     rc, rep = mf.check(src, bad, hd)
     assert rc == 6 and any("shoulder" in ln for ln in rep), rep
-    assert 6 in next(s for s in dag.STAGES if s.name == "merge").exit_map
+    exits = next(s for s in dag.STAGES if s.name == "merge").exit_map
+    assert exits[6][1].startswith("merge_lost_fact: "), exits[6]
+    assert [exits[k][1].split(":")[0] for k in (3, 4, 5)] == [
+        "merge_lost_citation",
+        "merge_lost_paragraph",
+        "merge_lost_entry",
+    ]
 
 
 # ---- 2026-12-02 review: five wrong collapses, each reproduced, each kept ------------------
@@ -345,3 +351,87 @@ def test_the_merge_stage_holds_a_model_merged_cluster_only_to_the_checks_it_had(
     assert merge_stage.run(sr) == 0
     assert json.loads((d / "merge_route.json").read_text())["routed"], "the cluster went to the model"
     assert "After the collision, neck pain rated 6 of 10." in (d / "merged.md").read_text()
+
+
+# ---- the $0 rehearsal's shapes (2026-12-02): routed clusters, form lines, layout ----------
+CC = "Chief complaint: chest pain after a fall."
+ROUTED_SRC = RK._cluster(
+    [
+        [(C, f"{CC} (Exhibit 1 - p. 2)"), (C, "Head CT findings:\nNo acute bleed. (Exhibit 1 - p. 2)")],
+        [(C, f"{CC} (Exhibit 2 - p. 3)")],
+    ]
+)
+MODEL_ENTRY = (
+    f"03/14/2026\nExample Hospital | {C}\n\n{CC} (Exhibit 1 - p. 2)\n\n"
+    f"Head CT findings:\nNo acute bleed. (Exhibit 1 - p. 2)\n\n{CC} (Exhibit 2 - p. 3)\n"
+)
+
+
+def test_a_routed_cluster_is_collapsed_after_the_model_merges_it(
+    job_dir: Path, firm_headings: Path, data_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cluster routes (a list lead-in reads as an unknown heading); the
+    model's entry states the complaint twice; the same collapse states it
+    once, keeps the list as written, and records that it ran."""
+    sr = _sr(job_dir, firm_headings, data_root)
+    d = sr.slug_dir / "runs" / sr.unit.unit
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "clusters.md").write_text(ROUTED_SRC)
+    monkeypatch.setattr(merge_stage.merge_model, "merge_blocks", lambda *_a: [MODEL_ENTRY])
+    assert merge_stage.run(sr) == 0
+    assert json.loads((d / "merge_route.json").read_text())["routed"], "the cluster went to the model"
+    merged = (d / "merged.md").read_text()
+    assert merged.count(CC) == 1, merged
+    assert f"{CC} (Exhibit 1 - p. 2) (Exhibit 2 - p. 3)" in merged
+    assert "Head CT findings:\nNo acute bleed. (Exhibit 1 - p. 2)" in merged, "the list keeps its lines"
+    rec = json.loads((d / "collapse.json").read_text())
+    assert rec["ran"] is True and rec["drops"] == 1 and rec["words_after"] < rec["words_before"], rec
+    post = rec["parts"]["merge_model"]
+    assert post["drops"] == 1 and post["words_after"] < post["words_before"], "the post-model pass wrote its part"
+    assert rec["parts"]["merge"]["drops"] == 0, "the pre-routing pass ran and records its own count"
+
+
+def test_no_collapse_record_where_the_collapse_did_not_run(job_dir: Path, firm_headings: Path, data_root: Path) -> None:
+    """No clusters: the merge's collapse never ran, so no record claims it did."""
+    sr = _sr(job_dir, firm_headings, data_root)
+    d = sr.slug_dir / "runs" / sr.unit.unit
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "clusters.md").write_text("")
+    assert merge_stage.run(sr) == 0
+    assert not (d / "collapse.json").exists()
+
+
+@pytest.mark.parametrize("copies", [False, True])
+def test_two_lines_of_one_form_with_one_citation_are_never_collapsed(copies: bool, hd: mf.Headings) -> None:
+    """Per-domain questionnaire scores on one page read alike: each is its own
+    line of the form, never a restatement of another."""
+    s = (
+        f"01/02/2026\nExample Clinic | {C}\n\nMobility. Domain score 4. (Exhibit 1 - p. 5)\n\n"
+        "Self-care. Domain score 4. (Exhibit 1 - p. 5)\n"
+    )
+    sigs = MC.page_sigs(RK._pages({1: 6})) if copies else {}
+    out, col = merge_stage.collapse_single(s, "2026-01-02", "exampleclinic", hd, sigs)
+    assert out == s and col.drops == [], out
+    src = RK._cluster(
+        [[(C, "Mobility. Domain score 4. (Exhibit 1 - p. 5)")], [(C, "Self-care. Domain score 4. (Exhibit 1 - p. 5)")]]
+    )
+    entry = RK._merge(src, hd, RK._pages({1: 6}))
+    assert entry.count("Domain score 4.") == 2, entry
+
+
+def test_a_collapsed_entry_keeps_its_lines_and_paragraphs(hd: mf.Headings) -> None:
+    """A drop removes its sentence and citation only: a table's lines stay
+    lines, every untouched paragraph reads exactly as written."""
+    table = "Questionnaire by domain.\nMobility 4 of 5.\nSelf-care 3 of 5. (Exhibit 1 - p. 2)"
+    s = (
+        f"01/02/2026\nExample Clinic | {C}\n\nNeck pain after the collision. (Exhibit 1 - p. 1)\n\n"
+        f"{table}\n\nNeck pain after the collision. (Exhibit 1 - p. 3)\n"
+    )
+    sigs = MC.page_sigs(RK._pages({1: 4}, {(1, 1): RK.ED_PAGE, (1, 3): RK.ED_PAGE}))
+    out, col = merge_stage.collapse_single(s, "2026-01-02", "exampleclinic", hd, sigs)
+    assert len(col.drops) == 1, out
+    assert out == (
+        f"01/02/2026\nExample Clinic | {C}\n\n"
+        "Neck pain after the collision. (Exhibit 1 - p. 1) (Exhibit 1 - p. 3)\n\n"
+        f"{table}\n"
+    ), out

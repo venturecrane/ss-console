@@ -287,30 +287,57 @@ def _clean(prose: str) -> str:
     return re.sub(r"\s+", " ", prose).strip()
 
 
+@dataclass(frozen=True)
+class Span:
+    """One sentence of a paragraph: its place in the paragraph text
+    (`start`..`end`, its own citations included), its prose without
+    citations, its own citations and its effective citations."""
+
+    start: int
+    end: int
+    prose: str
+    own: tuple[str, ...]
+    cites: tuple[str, ...]
+
+
+def unit_spans(raw: str) -> list[Span]:
+    """`units`, with where each sentence sits in `raw`. Line breaks in `raw`
+    read as spaces, so a paragraph's lines parse as the joined paragraph."""
+    flat = raw.replace("\n", " ")
+    if FILE_CITE.search(flat):
+        prose, cite = split_cited(flat)
+        cs = tuple(norm_cite(c) for c in CITE.findall(flat))
+        return [Span(0, len(raw), prose, cs, cs)]
+    pieces: list[list[Any]] = []  # [start, end, prose, own]
+    cur = 0
+    for sent in line_sentences(flat):
+        i = flat.find(sent, cur)
+        if i < 0:
+            return []
+        cur = i + len(sent)
+        own = [norm_cite(c) for c in CITE.findall(sent)]
+        prose = _clean(CITE.sub("", sent))
+        if pieces and not pieces[-1][3] and (_ABBREV.search(pieces[-1][2]) or prose[:1].islower()):
+            pieces[-1][1:] = [cur, pieces[-1][2] + " " + prose, own]
+            continue
+        pieces.append([i, cur, prose, own])
+    out: list[Span] = []
+    pending: list[list[Any]] = []
+    for pc in pieces:
+        pending.append(pc)
+        if pc[3]:
+            out += [Span(q[0], q[1], q[2], tuple(q[3]), tuple(pc[3])) for q in pending]
+            pending = []
+    return out + [Span(q[0], q[1], q[2], (), ()) for q in pending]
+
+
 def units(raw: str) -> list[tuple[str, list[str]]]:
     """(sentence prose without citations, its effective citations) per
     sentence of one paragraph. A sentence with no citation of its own is
     covered by the next citation in its paragraph, which is how a reader
     attributes it. A paragraph with a file-name citation is one unit: its
     ", p." would read as sentence ends."""
-    if FILE_CITE.search(raw):
-        return [(split_cited(raw)[0], [norm_cite(c) for c in CITE.findall(raw)])]
-    pieces: list[tuple[str, list[str]]] = []
-    for s in line_sentences(raw):
-        own = [norm_cite(c) for c in CITE.findall(s)]
-        prose = _clean(CITE.sub("", s))
-        if pieces and not pieces[-1][1] and (_ABBREV.search(pieces[-1][0]) or prose[:1].islower()):
-            pieces[-1] = (pieces[-1][0] + " " + prose, own)
-            continue
-        pieces.append((prose, own))
-    out: list[tuple[str, list[str]]] = []
-    pending: list[str] = []
-    for prose, own in pieces:
-        pending.append(prose)
-        if own:
-            out += [(p, list(own)) for p in pending]
-            pending = []
-    return out + [(p, []) for p in pending]
+    return [(u.prose, list(u.cites)) for u in unit_spans(raw)]
 
 
 # ---- THE RULE for what the code collapse may drop across citations ---------------
