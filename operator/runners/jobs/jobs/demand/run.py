@@ -55,6 +55,7 @@ from ..proof import review as proof_review
 from . import (
     asked,
     batching,
+    checks,
     cost_approval,
     crosscheck,
     deliver,
@@ -228,35 +229,6 @@ class DemandRun:
                 )
             )
 
-    def _destination(self) -> None:
-        """The matter read is the matter asked for, and the matter filed to is
-        either it or an authored rehearsal matter, each by number read by id."""
-        job = self.job
-        if facts_mod.matter_number(self.seat, job.matter_id) != job.matter_number:
-            raise DemandHold(
-                oc.coded(
-                    oc.MATTER_MISMATCH,
-                    f"the matter id does not carry matter number {job.matter_number}; nothing was read or filed",
-                )
-            )
-        if job.file_to_id == job.matter_id:
-            return
-        if job.file_to_number not in set(self.firm.get("delivery", "rehearsal_matters")):
-            raise DemandHold(
-                oc.coded(
-                    oc.FILE_TO_UNAUTHORED,
-                    f"the job files to matter {job.file_to_number}, which is neither the matter it reads "
-                    "nor an authored rehearsal matter; refused",
-                )
-            )
-        if facts_mod.matter_number(self.seat, job.file_to_id) != job.file_to_number:
-            raise DemandHold(
-                oc.coded(
-                    oc.DESTINATION_MISMATCH,
-                    f"the filing destination's id does not carry matter number {job.file_to_number}; refused",
-                )
-            )
-
     def _pull(self) -> None:
         f = self._json("facts.json")
         pull.run(self.seat, self.job.matter_id, self.firm, set(f.get("client_emails") or []), self.data, self.log)
@@ -367,7 +339,7 @@ class DemandRun:
         if cited:  # law is the attorney's to confirm; the file is not expected to contain it
             notes.append(ft.NOTE_AUTHORITIES.format(items="; ".join(cited)))
         notes += [ft.NOTE_UNCHECKED.format(item=x) for x in cc["unchecked"]]
-        notes += [ft.NOTE_WALLED.format(reason=w["reason"], name=w["name"]) for w in self._walled()]
+        notes += [ft.NOTE_WALLED.format(reason=w["reason"], name=w["name"]) for w in checks.walled(self.data)]
         notes += [ft.NOTE_QUOTE_LETTER.format(item=x) for x in g.get("repairs") or []]
         return notes + [ft.NOTE_QUOTE_WARNING.format(item=w) for w in g["warnings"]]
 
@@ -395,21 +367,6 @@ class DemandRun:
         rec.write_text(json.dumps({"version": version, "notes": notes, **finalpass.summary(notes)}, indent=1))
         self.log(f"  final audit pass: {finalpass.summary(notes)}")
         return md, notes
-
-    def _walled(self) -> list[dict[str, Any]]:
-        p = self.data / "walled.json"
-        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else []
-
-    def _wall_section(self) -> str:
-        """Code-authored, so over-walling is visible: every document the wall
-        held out, by name and reason. The attorney can clear any of them."""
-        rows = self._walled()
-        head = "\n\n" + firm_text.WALL_HEAD.format(count=len(rows)) + "\n\n"
-        if not rows:
-            return head + firm_text.WALL_NONE + "\n"
-        lines = [firm_text.WALL_TABLE_HEAD, "|---|---|"]
-        lines += [f"| {str(w['name']).replace('|', '/')} | {w['reason']} |" for w in rows]
-        return head + firm_text.WALL_LEAD + "\n\n" + "\n".join(lines) + "\n"
 
     def _gate(self, name: str, md: str, path: Path | None = None) -> tuple[dict[str, Any], str]:
         """Gate ``md``; on a quote finding, repair deterministically and gate
@@ -479,7 +436,7 @@ class DemandRun:
             # list, not record facts.
             if (self.data / "vendor.json").is_file():
                 gap += vendor.section(self._json("vendor.json"))
-            gap += self._wall_section()
+            gap += checks.wall_section(self.data)
             review_stage.keep_md(self.data, "gap_audit", gap)
             files.append(("gap_audit", deliver.render_plain(gap, out, nm["gap_audit"], self._author)))
         if self.job.wants("demand"):
@@ -596,7 +553,7 @@ class DemandRun:
             return self._file()
         self._stage("facts", self._facts)
         self._check_facts()
-        self._stage("destination", self._destination)
+        self._stage("destination", lambda: checks.destination(self.seat, self.job, self.firm))
         self._stage("pull", self._pull)
         self._stage("preflight", lambda: preflight.run(self.data, self.firm, self._json("facts.json"), self.log))
         self._estimate()

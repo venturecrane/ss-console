@@ -509,7 +509,7 @@
     },
     "DRAFTING_JOB_LANE_HELD": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/drafting_verbs.py",
+      "producerFile": "operator/workspace_broker/drafting_lane_held.py",
       "reason": "A queued drafting job waits on its lane's proof: the lane gate's same-state note 'lane_unproven: <key>' (lane_proof.py). The job id, the state, the document class and the key only."
     },
     "DRAFTING_JOB_RESUME_REQUESTED": {

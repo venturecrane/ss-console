@@ -59,7 +59,7 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
-from . import drafting_waiting, page_store_meta, smd_owed
+from . import drafting_lane_held, drafting_waiting, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -98,11 +98,6 @@ AUDIT_TYPES = {
 RESUME_AUDIT_TYPE = "DRAFTING_JOB_RESUME_REQUESTED"
 #: A running job's progress note moved its stage or count. NOT a transition.
 PROGRESS_AUDIT_TYPE = "DRAFTING_JOB_PROGRESS"
-#: A queued job waits on its lane's proof (``lane_proof.py`` notes
-#: ``lane_unproven: <key>`` in the same state). NOT a transition: written so the
-#: hold is on the ledger the hourly miss collector reads (2026-12-02).
-LANE_HELD_AUDIT_TYPE = "DRAFTING_JOB_LANE_HELD"
-LANE_HOLD_PREFIX = "lane_unproven: "
 if AUDIT_TYPES != AUDIT_TYPE:
     raise RuntimeError("drafting_verbs.AUDIT_TYPES and drafting_ledger.AUDIT_TYPE disagree")
 if PROGRESS_AUDIT_TYPE != drafting_progress.AUDIT_TYPE:
@@ -559,17 +554,7 @@ class DraftingVerbs:
         by = drafting_finish.take_finished_by(state, fields)  # audit-only (drafting_finish.py)
         row = self._db.record(job_id, state, dict(fields))
         if row.get("prev_state") == state:
-            reason = str(fields.get("reason") or "")
-            if reason.startswith(LANE_HOLD_PREFIX):
-                # The lane gate notes a hold once per job (its marker file); the
-                # key names the kind of job only, never a matter or a word of the ask.
-                held = {
-                    "job_id": job_id,
-                    "state": state,
-                    "document_class": row["document_class"],
-                    "reason": reason[:120],
-                }
-                self._audit(LANE_HELD_AUDIT_TYPE, held, row["matter_id"])
+            drafting_lane_held.audit(self, job_id, state, row, fields)  # the lane gate's hold note
             drafting_waiting.run_after(self, row)  # a retried record finishes a release a raise cut short
             return {"ok": True, "job": DraftingLedger.project(row)}
         meta: dict[str, Any] = {
