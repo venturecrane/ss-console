@@ -47,19 +47,17 @@ import hashlib
 import json
 import shutil
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 from operator_connector_sdk.library import readers
 
 from ... import firm_wording, proof_mode
 from ...demand import deliver
-from .. import review as review_mod, rules_uncoded
+from .. import review as review_mod
 from ..outcome import DraftingFailed, DraftingHold, Verdict
 from ..rulebook import hook as rule_hook
-from ..served import stop_note
 from . import book_run as br, checklist as ck, fetch_filed, responses as rs, rules as rules_mod, set_units as su
-from . import staff_kept, versions
+from . import index_cites, staff_kept, versions
 from .run import ReviseRun
 
 STAGES = (
@@ -73,8 +71,6 @@ STAGES = (
     "manifest",
 )
 NOTES = "revise-set-notes.md"
-#: Unit -> the uncoded rules its paired index file meets (``_uncoded``).
-RULE_MET = "rule-met-by-index.json"
 #: How many times a file staff keeps saving is read again before the job holds.
 REBASES = 2
 
@@ -226,58 +222,8 @@ class ReviseSetRun(ReviseRun):
                 "revise_unchanged: no new versions were filed, because the request names no kind of response "
                 "this request filed"
             )
-        self._uncoded()
+        index_cites.uncoded(self)
         self.log(f"  base: {len(self.units)} filed document(s), {sum(flags)} in scope")
-
-    def _uncoded(self) -> None:
-        """A document in scope carrying a firm rule no code applies yet stops
-        the change before anything is paid, as a first draft stops
-        (``rules_uncoded.before_spend``). The same ending, ``rule_uncoded``:
-        SMD finishes it, the firm is told nothing new.
-
-        Except a production document whose filed set already carries its index
-        of exhibits as a paired file (2026-12-02: two changes to a production
-        set stopped although neither touched an exhibit): a listed rule marked
-        ``met_by: index`` is met by what was filed, so its change goes on, and
-        ``_index_kept`` stops it before filing if the change cites an exhibit
-        that index does not list. A listed rule without ``met_by`` still stops it."""
-        scoped = self._scoped()
-        bases = [self._ujson(k, "base.json") or {} for k in range(len(self.units))]
-        met = [k for k in scoped if any(b.get("index") and b.get("paired") == k for b in bases)]
-        try:
-            rules_uncoded.before_spend(self._planned([k for k in scoped if k not in met]))
-            if met:  # a rule no paired index meets stops these as it stops any other
-                rules_uncoded.before_spend(self._planned(met), unmet=True)
-        except DraftingFailed as exc:
-            stop_note(self.job.job_dir, self.data, str(exc), served_shape=False)
-            raise
-        excused = {str(k): rules_uncoded.hits(self._planned([k]), "index") for k in met}
-        self._write(RULE_MET, {k: rules_uncoded.named(h) for k, h in excused.items() if h})
-
-    def _planned(self, ks: list[int]) -> SimpleNamespace:
-        """The units ``ks`` as ``rules_uncoded`` reads a planned set."""
-        types = [str(self._ujson(k, "base.json").get("set_type") or "") for k in ks]
-        return SimpleNamespace(
-            data=self.data, firm=self.firm, units=lambda: [SimpleNamespace(variant=t) for t in types]
-        )
-
-    def _index_kept(self) -> None:
-        """A document whose uncoded rule its paired index met (``_uncoded``)
-        files only while its change keeps that index true: a change citing an
-        exhibit the index does not list (``index_fix.recompute``,
-        ``exhibit_unresolved``) ends ``rule_uncoded``, nothing filed."""
-        met = self._json(RULE_MET) if (self.data / RULE_MET).is_file() else {}
-        for k, rules in met.items():
-            bad = (self._ujson(int(k), "render.json") or {}).get("unlisted") or []
-            if not bad:
-                continue
-            reason = (
-                f"{rules_uncoded.REASON}: the firm's rule(s) {rules} have no code yet, and the change to unit "
-                f"{int(k):02d} cites {', '.join(dict.fromkeys(w for _n, w in bad))} (response(s) "
-                f"{', '.join(dict.fromkeys(n for n, _w in bad))}); nothing was filed"
-            )[:480]
-            stop_note(self.job.job_dir, self.data, reason, served_shape=False)
-            raise DraftingFailed(reason)
 
     def _estimate_set(self) -> None:
         if br.on(self):
@@ -458,7 +404,7 @@ class ReviseSetRun(ReviseRun):
             filed = [f"unit {k:02d}" for k in range(len(self.units)) if sent.get(f"unit-{k}", {}).get("sent")]
             at_firm = f"; already filed before this stop: {', '.join(filed)}" if filed else ""
             raise DraftingFailed(f"held_for_smd: staff_edit: {'; '.join(held)}{at_firm}; nothing more was filed"[:480])
-        self._index_kept()
+        index_cites.index_kept(self)
         self._write_notes()
         plan = []
         for k in self._changed_units():

@@ -1,5 +1,5 @@
 """A change to a filed production set and a firm rule no code applies yet
-(``rules_uncoded``, ``revise/set_run.py`` ``_uncoded`` and ``_index_kept``).
+(``rules_uncoded``, ``revise/index_cites.py`` ``uncoded`` and ``index_kept``).
 
 2026-12-02: two changes to a production-response set stopped ``rule_uncoded``
 before spend, although neither change touched an exhibit and the filed set
@@ -101,16 +101,62 @@ def test_met_by_takes_index_only(met_by, ok) -> None:
     assert rules_uncoded.validate([ENTRY]) == []
 
 
-def test_a_change_citing_an_exhibit_the_paired_index_lacks_files_nothing(world, stage, listed) -> None:
-    """FALSIFIER: drop the check before filing and the production response
-    goes back citing Exhibit C, which no index line lists."""
-    seat = _seat(index_file=True)
-    stage.plans["requests_for_production"] = _swap("found at Exhibit A.", "found at Exhibit C.", "1")
-    v, _c, jd = book._run(world, seat)
+#: (the new words of response 1, what the stop names). r33's review: the four
+#: forms ``index_fix.letters`` misses filed past the first version of the check.
+UNLISTED = [
+    ("found at Exhibit C.", "Exhibit C (not in the index)"),
+    ("found at Exhibits A-C.", "Exhibit C (not in the index)"),
+    ("found at exhibit C.", "Exhibit C (not in the index)"),
+    ("found at Exhibit 3.", "Exhibit 3 (not a letter)"),
+    ("found at EXHIBIT C.", "Exhibit C (not in the index)"),
+    ("found at Exhibits A through C.", "Exhibit C (not in the index)"),
+    ("found at Exhibit [letter].", "Exhibit [letter] (not a letter)"),
+]
+
+
+def _stopped(v, seat: SetSeat, jd: Path, names: str) -> None:
     assert v.outcome == "failed" and v.reason.startswith("rule_uncoded:"), v.reason
-    assert "Exhibit C is not in the index" in v.reason and "nothing was filed" in v.reason
+    assert names in v.reason and v.reason.endswith("nothing was filed"), v.reason
     assert seat.sent == []
     assert json.loads((jd / "smd-needs.json").read_text())["code"] == "rule_uncoded"
+
+
+@pytest.mark.parametrize("new, names", UNLISTED, ids=[n for n, _ in UNLISTED])
+def test_a_change_citing_an_exhibit_the_paired_index_lacks_files_nothing(world, stage, listed, new, names) -> None:
+    """FALSIFIER: read citations with ``index_fix.letters`` (or drop the check)
+    and the response goes back citing an exhibit no index line lists."""
+    seat = _seat(index_file=True)
+    stage.plans["requests_for_production"] = _swap("found at Exhibit A.", new, "1")
+    v, _c, jd = book._run(world, seat)
+    _stopped(v, seat, jd, names)
+
+
+@pytest.mark.parametrize("new", ["found at Exhibits A-B.", "found at Ex. B.", "found at exhibit b."])
+def test_every_listed_form_files(world, stage, listed, new) -> None:
+    seat = _seat(index_file=True)
+    stage.plans["requests_for_production"] = _swap("found at Exhibit A.", new, "1")
+    v, _c, _jd = book._run(world, seat)
+    assert v.outcome == "delivered", v.reason
+
+
+def test_an_unlisted_exhibit_in_a_response_the_change_left_alone_still_stops(world, stage, listed) -> None:
+    """The filed set must meet the rule, not only the changed lines. FALSIFIER:
+    check only letters the change added and response 3's Exhibit D files."""
+    answers = {**ANS, "3": "Documents can be found at Exhibit D."}
+    seat = SetSeat({"file-rfp": (NAMES["rfp"], _prod(answers, None)), "file-idx": (IDX, _index_file())})
+    stage.plans["requests_for_production"] = _swap("found at Exhibit A.", "found at Exhibit B.", "1")
+    v, _c, jd = book._run(world, seat)
+    _stopped(v, seat, jd, "Exhibit D (not in the index)")
+
+
+def test_the_paired_index_file_decides_not_the_documents_own_index(world, stage, listed) -> None:
+    """The production document's own index lists C, its paired file does not.
+    FALSIFIER: check against the document's own index and Exhibit C files."""
+    own = [*INDEX, "EXHIBIT C: SAMPLE IMAGES", "1. Images of Example Clinic (Request No. 3)"]
+    seat = SetSeat({"file-rfp": (NAMES["rfp"], _prod(ANS, own)), "file-idx": (IDX, _index_file())})
+    stage.plans["requests_for_production"] = _swap("found at Exhibit A.", "found at Exhibit C.", "1")
+    v, _c, jd = book._run(world, seat)
+    _stopped(v, seat, jd, "Exhibit C (not in the index)")
 
 
 def test_a_firm_with_no_list_files_the_change_as_today(world, stage) -> None:
@@ -123,3 +169,24 @@ def test_a_firm_with_no_list_files_the_change_as_today(world, stage) -> None:
     assert "file-rfp" in seat.sent
     assert json.loads((jd / "data" / "rule-met-by-index.json").read_text()) == {}
     assert not (jd / "smd-needs.json").is_file()
+
+
+@pytest.mark.parametrize(
+    "text, letters, unreadable",
+    [
+        ("Exhibits A-C", {"A", "B", "C"}, []),
+        ("Exhibits A – C", {"A", "B", "C"}, []),
+        ("Exhibits A through C", {"A", "B", "C"}, []),
+        ("exhibit c and Exhibit D", {"C", "D"}, []),
+        ("Exs. A, B, and D", {"A", "B", "D"}, []),
+        ("EXHIBIT AA", {"AA"}, []),
+        ("Exhibit 3", set(), ["Exhibit 3"]),
+        ("Exhibit ___", set(), ["Exhibit ___"]),
+        ("Exhibit One", set(), ["Exhibit One"]),
+        ("an ex parte motion; Exhibit A and the records", {"A"}, []),
+    ],
+)
+def test_the_scan_reads_every_form_and_names_what_is_not_a_letter(text, letters, unreadable) -> None:
+    from jobs.drafting.revise import index_cites
+
+    assert index_cites.scan(text) == (letters, unreadable)
