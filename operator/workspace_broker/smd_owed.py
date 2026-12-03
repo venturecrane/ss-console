@@ -475,7 +475,7 @@ def open_job(db_path: str, jobs_dir: str, owed_id: str) -> str:
     """Create the drafting job a refused request never became: its ledger row in
     ``failed``, and its job dir (the envelope the runner would have claimed, and
     a daemon state of ``failed``), under the owed item's own id. Then
-    ``python -m jobs.drafting.deliver_by_smd <owed_id> <record.json>`` records
+    ``python -m jobs.drafting.deliver_by_smd <owed_id> <record.json> --by <you>`` records
     the hand delivery, and a change request in the same thread revises it.
     A rerun after a part-way failure finishes it; a job that has moved past
     ``failed`` is refused. Raises ValueError on anything it cannot do."""

@@ -195,6 +195,11 @@ the attorney hears only the acknowledgment. SMD then either proves the lane
 ([lane-proof](lane-proof.md)), or revises by hand, withdraws the waiting revise
 job, and records the revised files on it with this tool.
 
+**SMD's own redo of a delivered draft.** A `drafting_job_submit` sent as root
+with `revise_of` in its envelope must carry `by` beside the envelope (who at SMD
+started it); without it the broker refuses and nothing is queued. The job's
+`DRAFTING_JOB_SUBMITTED` audit row names that person as `started_by: smd:<by>`.
+
 **A served set SMD owed on a delivered response job.** When a response job
 delivers the sets the Operator drafted, the attorney's reply lists the others
 as "being prepared by us", SMD is paged `served_owed`, and the hourly

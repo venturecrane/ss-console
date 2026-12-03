@@ -201,10 +201,10 @@ def who(request: dict[str, Any], what: str) -> str:
     return by[:120]
 
 
-def smd_started(request: dict[str, Any], revise_of: str, peer_uid: int | None, released: bool) -> str:
+def smd_started(request: dict[str, Any], revise_of: str, peer_uid: int | None, waited: bool) -> str:
     """``smd:<who>`` for root's ``revise_of`` (SMD's redo of a delivered draft),
     "" for the attorney's own request (and the broker's release of one that waited)."""
-    if not revise_of or peer_uid != 0 or released:
+    if not revise_of or peer_uid != 0 or waited:
         return ""
     return f"smd:{who(request, 'drafting_job_submit with revise_of')}"
 

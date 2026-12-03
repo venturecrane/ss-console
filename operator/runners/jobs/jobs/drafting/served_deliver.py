@@ -29,6 +29,7 @@ from .. import hand_delivery, spend
 from ..hand_delivery import Refused
 from ..proof import watch
 from . import served as served_mod
+from .forms import saved as form_saved
 
 #: A set record emails nobody: SMD sends the reply line as an SMD note, then records --told.
 NO_EMAIL = "no email will be sent: send the reply line to the attorney as an SMD note, then run --told"
@@ -169,6 +170,7 @@ def apply_set(d: Any, p: dict[str, Any]) -> None:
         hand_delivery.apply(d, p)
         (data / PROOF_FILES).write_text(json.dumps({"files": p["proof"]["files"]}, indent=1), encoding="utf-8")
     served_mod.write_outcomes(data, p["served_sets"])
+    form_saved.refresh_served(d.run_dir, p["job_id"], data)  # a later change finds this set filed
     job_notes.tell_owed(d, p["job_id"], p["served_sets"])
 
 

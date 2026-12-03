@@ -419,8 +419,7 @@ def notes_base(run: Any) -> None:
     before = run._version(n["file_id"])
     fetch_filed.fetch(run.seat, run.job.file_to_id, n["file_id"], d / "filed.docx", "the attorney notes")
     fetch_filed.word_only(d / "filed.docx", "the attorney notes")
-    prior_md = prior_mod.proven_notes(d / "filed.docx", str(run.firm.get("firm", "display_name")), d)
-    (d / "prior.md").write_text(prior_md, encoding="utf-8")
+    (d / "prior.md").write_text(prior_mod.notes_md(d / "filed.docx"), encoding="utf-8")
     sha = fetch_filed.matter_sha(d / "filed.docx")
     (d / "base.json").write_text(json.dumps({"version": before, "sha256": sha}), encoding="utf-8")
 

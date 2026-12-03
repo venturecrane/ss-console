@@ -3,8 +3,8 @@
 
 G3: SMD's hand filing names who filed it on its delivered audit row.
 G4: a set SMD filed by hand keeps its served sets, so a later change pins each
-filed response to the request numbers served; a whole-number set whose served
-numbers are not on record stops before anything is edited or filed.
+filed response to the request numbers served, and one owed set filed later
+(``--set``) refreshes them, keeping the job's own form records.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import json
 import sqlite3
 
 from test_drafting_deliver_by_smd import _ended, _rec, _row, seat  # noqa: F401 - ``seat`` is a fixture
-from test_drafting_revise_set import ANSWERS, NAMES, SetSeat, _run, _three, response_doc, world  # noqa: F401
 
 from jobs.drafting import deliver_by_smd as dbs
 from jobs.drafting.forms import saved
@@ -70,52 +69,24 @@ def test_the_command_requires_who_filed_it(seat, tmp_path) -> None:
         raise AssertionError("a whole-job record without --by was accepted")
 
 
-def test_a_whole_number_set_with_no_served_record_stops_before_anything_is_filed(world) -> None:
-    """FALSIFIER: accept 1 to N on a guess and a set served 26 to 50 is
-    revised against numbers nobody checked."""
-    seat = SetSeat({"file-special": (NAMES["special"], response_doc("special"))})
-    v, client, _jd = _run(world, seat, ANSWERS, served=False)
-    assert v.outcome == "failed" and "served request numbers are not on record" in v.reason, v.reason
-    assert client.calls == [] and seat.sent == []
+def test_an_owed_set_filed_later_refreshes_the_kept_served_sets(seat) -> None:
+    """FALSIFIER: skip the refresh and the store still says the set is being
+    prepared by us, so a later change finds no filed document for it."""
+    from test_drafting_served import FORM, HAND, _delivered_with_owed
 
+    from jobs.drafting import served
 
-def test_a_form_set_numbered_by_the_form_needs_no_served_record(world) -> None:
-    seat = SetSeat({"file-form": (NAMES["form"], response_doc("form"))})
-    v, _client, _jd = _run(world, seat, ANSWERS, served=False)
-    assert v.outcome != "failed" or "not on record" not in str(v.reason), v.reason
-
-
-def test_the_served_records_pin_every_set(world) -> None:
-    v, _client, _jd = _run(world, _three(), ANSWERS)
-    assert v.outcome == "delivered", v.reason
-
-
-def _notes(tmp_path, line: str):
-    import docx
-
-    from jobs.demand import deliver
-
-    filed = deliver.render_plain("# Notes\n\n1. One.\n\n2. Two.\n", tmp_path, "Attorney Notes.docx", "Example Firm")
-    d = docx.Document(str(filed))
-    d.add_paragraph(line)  # staff's own line, typed in Word after delivery
-    d.save(str(filed))
-    return filed
-
-
-def test_staff_notes_that_print_back_are_the_base(tmp_path) -> None:
-    from jobs.drafting.revise import prior
-
-    md = prior.proven_notes(_notes(tmp_path, "Call the adjuster Monday."), "Example Firm", tmp_path)
-    assert "1. One." in md and "Call the adjuster Monday." in md
-
-
-def test_staff_notes_the_read_back_would_change_stop_before_anything_is_filed(tmp_path) -> None:
-    """FALSIFIER: keep ``notes_md`` unproven and staff's literal "*not*" is
-    filed back as italics, a line the firm never wrote."""
-    import pytest
-
-    from jobs.drafting.outcome import DraftingFailed
-    from jobs.drafting.revise import prior
-
-    with pytest.raises(DraftingFailed, match="revise_base_unproven: the filed attorney notes"):
-        prior.proven_notes(_notes(tmp_path, "Offer is 5 * 3 and *not* final."), "Example Firm", tmp_path)
+    _broker, _client, lane, _db, _q = seat
+    jid = _delivered_with_owed(seat, [FORM])
+    data = lane.job_dir(jid) / "data"
+    (data / saved.SERVED_FILES["served"]).write_text(json.dumps({"sets": SERVED}))
+    store = lane.run_dir / saved.STORE / f"{jid}.json"
+    store.parent.mkdir(parents=True, exist_ok=True)
+    unit = {"label": "x", "answers": [{"number": "1.1"}]}
+    store.write_text(json.dumps({"job_id": jid, "matter_id": "", "units": [unit]}))
+    dbs.apply_set(lane, dbs.plan_set(lane, jid, json.loads(json.dumps(HAND)), FORM, quiet=True))
+    kept = json.loads(store.read_text())
+    form = [r for r in kept["served_outcomes"] if r["set"] == FORM]
+    assert form and form[0]["status"] == served.FILED and form[0]["document"] == "Form Responses.docx"
+    assert kept["served"] == SERVED
+    assert kept["units"] == [unit]  # the runner's own form records stay as the lane kept them

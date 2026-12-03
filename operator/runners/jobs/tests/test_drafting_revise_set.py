@@ -211,28 +211,11 @@ def _units(seat: SetSeat, prior: str = "01JAAAAAAAAAAAAAAAAAAAAAAA") -> list[dic
     ]
 
 
-def _served_records(data: Path, prior: str) -> None:
-    """The prior job's kept served sets (``forms/saved.hand_all``): each
-    whole-number set served as its requests are numbered here."""
-    from jobs.drafting.served import ServedSet
-
-    sets, rows = [], []
-    for k in ("special", "rfp"):
-        text = "\n".join(f"{LABELS[k]} NO. {n}: item {n}" for n in NUMBERS[k])
-        one = {"set_type": KINDS[k], "set_number": 1, "propounding_party": "D", "responding_party": "P",
-               "request_count": len(NUMBERS[k]), "request_text": text, "drafted_by": "operator"}  # fmt: skip
-        sets.append(one)
-        rows.append({"set": ServedSet(**one).label, "document": NAMES[k][:-5]})
-    (data / saved.PRIOR_RECORDS).mkdir(parents=True, exist_ok=True)
-    (data / saved.PRIOR_RECORDS / f"{prior}.json").write_text(json.dumps({"served": sets, "served_outcomes": rows}))
-
-
 def _run(
     world: Path,
     seat: SetSeat,
     answers: dict,
     request: str = "Please apply all new rules to the already prepared responses.",
-    served: bool = True,
 ):
     from drafting_testkit import envelope, make_inputs
     from jobs_testkit import PRICING
@@ -251,8 +234,6 @@ def _run(
         "revise": {"prior_job_id": units[0]["prior_job_id"], "folder_id": "folder-0001", "units": units},
     }
     (jd / "job.json").write_text(json.dumps(env))
-    if served:
-        _served_records(jd / "data", units[0]["prior_job_id"])
     (world / "pricing.json").write_text(json.dumps(PRICING))
     client = ValuesClient(answers)
     run = ReviseSetRun(

@@ -387,9 +387,7 @@ class DraftingVerbs:
             extra["smd_told"] = smd_owed.owe_drafting(db_path, self._audit_append, raw, code, note=note)
         return {"ok": True, "accepted": False, "reason": reason, "code": code, **extra}
 
-    def _submit(
-        self, request: dict[str, Any], peer_uid: int | None = None, *, released: bool = False
-    ) -> dict[str, Any]:
+    def _submit(self, request: dict[str, Any], peer_uid: int | None = None, *, waited: bool = False) -> dict[str, Any]:
         raw = request.get("envelope") or {}
         refused = functools.partial(self._refused, raw)
         try:
@@ -449,12 +447,11 @@ class DraftingVerbs:
         # A draft of this class still running on the matter: an email about the
         # filed documents reaches it too (the overlay carries the words there,
         # ``underway_job_id``), whether the filed ones are revised or SMD's.
-        running = self._db.active_on_matter(envelope["matter"]["id"], klass)
-        also = {"underway_job_id": running} if running else {}
+        also = {"underway_job_id": r} if (r := self._db.active_on_matter(envelope["matter"]["id"], klass)) else {}
         revise = self._route(envelope, revise_of, peer_uid)
         if isinstance(revise, RouteRefused):
             return refused(str(revise), revise.code, **(also if revise.code in REFUSAL_HAND_CODES else {}))
-        started_by = drafting_finish.smd_started(request, revise_of, peer_uid, released)
+        started_by = drafting_finish.smd_started(request, revise_of, peer_uid, waited)
         asked = envelope  # as he sent it: a change kept waiting is carried again when it runs
         if revise is not None:
             envelope = drafting_additions.with_carried_words(envelope, self._db.read(revise["prior_job_id"]))
