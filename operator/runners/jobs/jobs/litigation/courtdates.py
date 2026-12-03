@@ -114,6 +114,19 @@ _HEARING_WORD = re.compile(r"\bhearing\b|\bhrg\b|\bOSC\b|order\s+to\s+show\s+cau
 #: "11/10 - Example. Motion to Compel dept 47", "MSJ", "Demurrer". The deadline
 #: and reminder rules run first, so "File motion to compel" never reaches it.
 _HEARD = r"|\b(motions?|mtn|mot)\b|\bdemurrers?\b|\b(MSJ|MSA|MTC|MJOP)\b|\bpetition\b|status\s+conf"
+#: A court date that names trial without being it (2026-12-03): "trial" with
+#: another event noun riding on it is that event, a hearing. "Pre-Trial
+#: Conference", "Trial Readiness Conference", "Trial Call", "Trial continued
+#: to 3/1", "Continuance of trial", and the spellings that never say trial in
+#: full: "Pretrial Conference", "PTC", "TRC", "FSC" (final status conference).
+#: Before this, those naming trial printed as the trial and the four short
+#: spellings were no court date at all. A bare "Trial" or "Jury Trial" stays
+#: the trial.
+_TRIAL_NOT_EVENT = (
+    r"\bpre-?\s?trial\b|\b(PTC|TRC|FSC)\b|final\s+status|readiness\s+conf"
+    r"|\btrial\s*-?\s*(readiness|call|conf\w*|setting|status)\b"
+    r"|\btrial\s+(is\s+|was\s+|has\s+been\s+|to\s+be\s+)?continu\w*|\bcontinu\w*\s+((of|the)\s+)*trial\b"
+)
 _RULES = (
     ("hearing", re.compile(r"trial\s+setting|\bTSC\b|issue\s+conf", re.I)),
     ("msc", re.compile(r"\bMSC\b|mandatory\s+settlement|settlement\s+conf", re.I)),
@@ -121,6 +134,8 @@ _RULES = (
     # Before trial and mediation (2026-11-02): "Hearing re Motion to Continue
     # Trial" is a hearing, and "Post-Mediation Status Conference" a court date.
     ("hearing", re.compile(_HEARING_WORD.pattern + _HEARD + r"|arbitration", re.I)),
+    # After settlement and case management ("Pretrial MSC" is the MSC).
+    ("hearing", re.compile(_TRIAL_NOT_EVENT, re.I)),
     ("trial", re.compile(r"\btrial\b", re.I)),
     ("mediation", re.compile(r"mediat", re.I)),
 )
@@ -136,8 +151,12 @@ def _ltb(e: dict[str, Any]) -> bool:
     return bool(e.get("ltb")) or "LawToolBox" in (e.get("additionalData") or {})
 
 
-def kind(e: dict[str, Any]) -> str | None:
-    """The date kind one calendar entry is, or None when it is not one."""
+Rules = tuple[tuple[str, re.Pattern[str]], ...]
+
+
+def kind(e: dict[str, Any], rules: Rules = _RULES) -> str | None:
+    """The date kind one calendar entry is, or None when it is not one
+    (``rules`` is replaced only by ``trial_kind_census``)."""
     subj = str(e.get("subject") or "").strip()
     if e.get("isDeleted") or not subj or _SKIP.search(subj) or _instruction(subj, _BEFORE):
         return None
@@ -149,7 +168,7 @@ def kind(e: dict[str, Any]) -> str | None:
         return None
     if e.get("allDay") and _ltb(e) and not _LTB_EVENT.search(subj):
         return None
-    for k, rx in _RULES:
+    for k, rx in rules:
         if rx.search(subj):
             return k
     return None
