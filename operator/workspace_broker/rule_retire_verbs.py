@@ -2,8 +2,8 @@
 
     rule_retire_by_smd   root only. A dry run unless ``confirm`` is true: checks
                          the two rules in the seat's installed store, then spools
-                         a ``firm_retire`` run for the root intake and writes one
-                         ``RULE_RETIRED_BY_SMD`` audit row.
+                         a ``firm_retire`` run for the root intake (the audit
+                         row is the read-back's).
     rule_retire_probe    root only. Whether the store no longer carries the
                          retired rule and still carries the one it duplicated;
                          when so, the retired rule's row is stamped
@@ -11,7 +11,7 @@
                          finds it again.
 
 WHY. The firm's stored rules must be exactly what the firm stated. A rule stored
-twice (the second time a sentence that only points at the first) could not be
+twice (the same words saved again) could not be
 taken out: ``rule_close`` refuses a committed rule, and a record's ``replaces``
 drops only the same person's same words. Every job then read both.
 
@@ -38,8 +38,9 @@ copy after, resumed or not. A retire therefore reaches the next job and no
 running one, so it is not refused while jobs run.
 
 WHAT PROVES A DUPLICATE (review r28): reach is not enough. The two rules'
-words must be the same, or the retired rule must only point back at the
-survivor (``rule_retire_match``). The dry run prints the retired rule's
+words must be the same once spacing and case are folded (``rule_retire_match``);
+a rule that only seems to point back at another is for the firm to state
+again, never retired here. The dry run prints the retired rule's
 fingerprint and a live retire must name it (``expect``). A stop a job makes for
 the retired rule (``rules_without_code``, sent by the root command) must stay
 with the survivor.
@@ -49,7 +50,11 @@ READ-BACK, ONCE. The spool writes a watch row and nothing else. The read-back
 is the step that sees the store no longer carry the retired rule and still
 carry the survivor; only then is the ``RULE_RETIRED_BY_SMD`` row written and
 the retired rule's own row stamped ``replaced_by``, once, so no duplicate check
-counts it. A retire the intake refused is settled with no row.
+counts it. A retire the intake rejected is settled with no row. Any other
+answer (pending, an error, none yet) keeps the watch open until the store shows
+the retire, or until the watch is ``WATCH_MAX_AGE_S`` old: then it is settled
+with no row and logged at ERROR, so the hourly triage sees it and the rules it
+names are free to retire again.
 
 THE AUDIT ROW, ``RULE_RETIRED_BY_SMD``: the retired id, the survivor's id, the
 match, the property, the run, who retired it and SMD's own reason. Never a
@@ -59,6 +64,7 @@ rule's words.
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 import time
 from typing import Any
@@ -79,6 +85,10 @@ VERBS: tuple[str, ...] = (VERB_RETIRE, VERB_PROBE)
 #: The spool scope the root intake installs (``establish_intake/retire.py`` SCOPE).
 SCOPE = "firm_retire"
 RULE_RETIRED_BY_SMD_ACTION_TYPE = "RULE_RETIRED_BY_SMD"
+#: A watch older than this is settled with no row and logged at ERROR.
+WATCH_MAX_AGE_S = 2 * 60 * 60
+
+logger = logging.getLogger(__name__)
 
 
 def _key(store: rule_store_read.Store, rule_id: str) -> str | None:
@@ -168,9 +178,7 @@ def check(request: dict[str, Any], pending: Any = None) -> dict[str, Any]:
         )
     how = rule_retire_match.match(theirs, ours)
     if how is None:
-        raise RecordRefused(
-            f"rule {rule_id} neither says what rule {survivor} says nor only points back at it; nothing was retired"
-        )
+        raise RecordRefused(f"rule {rule_id} does not say what rule {survivor} says; nothing was retired")
     newer = rule_retire_match.later(theirs, ours)
     if newer is None:
         raise RecordRefused(f"when rule {rule_id} or rule {survivor} was stated cannot be read; nothing was retired")
@@ -294,14 +302,15 @@ def _settle(pending: Any, run_id: str) -> bool:
 def read_back(broker: BrokerContext) -> list[str]:
     """Settle every waiting retire the store now shows, under the caller's lock:
     gone and kept writes the audit row and stamps the row, once; an intake that
-    refused the run settles it with neither. Returns the run ids that retired."""
+    rejected the run, or a watch past ``WATCH_MAX_AGE_S``, settles it with
+    neither. Returns the run ids that retired."""
     store, ledger = broker.establishment, broker.ledger
     if store is None or store.pending is None or ledger is None:
         return []
     conn = _connect(store.pending)
     try:
         waiting = conn.execute(
-            "SELECT run_id, proposal_id, duplicate_of, row FROM rule_retire_watch WHERE done_at IS NULL"
+            "SELECT run_id, proposal_id, duplicate_of, row, spooled_at FROM rule_retire_watch WHERE done_at IS NULL"
         ).fetchall()
     finally:
         conn.close()
@@ -309,11 +318,22 @@ def read_back(broker: BrokerContext) -> list[str]:
         return []
     installed = rule_store_read.read_store()
     retired: list[str] = []
-    for run_id, rule_id, survivor, row in waiting:
+    for run_id, rule_id, survivor, row, spooled_at in waiting:
         gone = installed.presence(rule_id) == rule_store_read.ABSENT
         if not (gone and installed.presence(survivor) == rule_store_read.PRESENT):
-            if _intake_said(store, run_id) not in ("", "installed"):
+            said = _intake_said(store, run_id)
+            if said == "rejected":
                 _settle(store.pending, run_id)
+            elif time.time() - float(spooled_at) > WATCH_MAX_AGE_S and _settle(store.pending, run_id):
+                logger.error(
+                    "rule retire run %s (rule %s, duplicate of %s) never showed in the store after %ss "
+                    "(intake: %s); settled with no audit row",
+                    run_id,
+                    rule_id,
+                    survivor,
+                    WATCH_MAX_AGE_S,
+                    said or "no answer",
+                )
             continue
         if not _settle(store.pending, run_id):
             continue
@@ -363,6 +383,7 @@ __all__ = [
     "RULE_RETIRED_BY_SMD_ACTION_TYPE",
     "SCOPE",
     "VERBS",
+    "WATCH_MAX_AGE_S",
     "check",
     "narrower",
     "probe_verb",

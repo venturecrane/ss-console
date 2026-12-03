@@ -17,7 +17,7 @@ from establish_intake.intake import _ADJUSTMENT_ID, _SAFE_SEGMENT
 
 KEEP, GONE, OTHER = "a1a1a1a1", "b2b2b2b2", "c3c3c3c3"
 SAID = "Answer each request in one plain paragraph."
-POINTER = f"{SAID} This applies to every response we serve."
+TWICE = "answer each REQUEST in one plain   paragraph."
 
 
 def _adj(rule_id: str, text: str = SAID, **reach) -> dict:
@@ -34,7 +34,7 @@ def test_retiring_the_newer_copy_moves_the_survivor_to_its_date_and_place() -> N
     """r28's S/T/R: S first, T between, R (S again) last; R goes, S stands where R stood."""
     s = _adj(KEEP, at="2026-11-01T17:00:00Z")
     t = _adj(OTHER, "Use the client's full name the first time.", at="2026-11-10T17:00:00Z")
-    r = _adj(GONE, POINTER, at="2026-11-20T17:00:00Z")
+    r = _adj(GONE, TWICE, at="2026-11-20T17:00:00Z")
     kept, notes = retire.drop([s, t, r], GONE, KEEP)
     assert kept == [t, {**s, "at": "2026-11-20T17:00:00Z"}] and kept[0] is t
     assert notes and KEEP in notes[0]
@@ -45,12 +45,12 @@ def test_retiring_the_newer_copy_moves_the_survivor_to_its_date_and_place() -> N
 
 
 def test_a_date_that_cannot_be_read_refuses() -> None:
-    kept, notes = retire.drop([_adj(KEEP, at="soon"), _adj(GONE, POINTER)], GONE, KEEP)
+    kept, notes = retire.drop([_adj(KEEP, at="soon"), _adj(GONE, TWICE)], GONE, KEEP)
     assert kept is None and "cannot be read" in notes[0]
 
 
 def test_the_duplicate_leaves_and_every_other_rule_stays_as_it_was() -> None:
-    keep, gone = _adj(KEEP), _adj(GONE, POINTER, set_types=["form_interrogatories"])
+    keep, gone = _adj(KEEP), _adj(GONE, TWICE, set_types=["form_interrogatories"])
     other = _adj(OTHER, "Use the client's full name the first time.")
     kept, notes = retire.drop([keep, gone, other], GONE, KEEP)
     assert kept == [keep, other] and notes == []
@@ -82,25 +82,25 @@ def test_a_narrower_survivor_refuses_the_whole_run(keep: dict, gone: dict) -> No
     ("keep_text", "gone"),
     [
         ("Sign every document as the firm.", {"text": "Never write the word Plaintiff."}),
-        (SAID, {"text": f"{SAID} This applies to every response, and cite the rule number."}),
-        (SAID, {"text": POINTER, "refers_to": "Answer each request briefly."}),
+        (SAID, {"text": f"{SAID} Please send us each draft."}),
+        (SAID, {"text": f"{SAID} Include our draft too."}),
+        (SAID, {"text": f"{SAID} This applies to every response we serve.", "refers_to": SAID}),
     ],
 )
 def test_two_rules_that_say_different_things_refuse(keep_text: str, gone: dict) -> None:
     kept, notes = retire.drop([_adj(KEEP, keep_text), {**_adj(GONE), **gone}], GONE, KEEP)
-    assert kept is None and "neither says what" in notes[0]
+    assert kept is None and "does not say what" in notes[0]
 
 
-def test_same_words_and_a_true_pointer_are_duplicates() -> None:
-    assert retire.same_or_pointer(
-        _adj(GONE, "  answer EACH request in one plain paragraph."), _adj(KEEP)
-    )
-    assert retire.same_or_pointer(_adj(GONE, POINTER, refers_to=SAID), _adj(KEEP))
+def test_only_the_same_words_are_a_duplicate() -> None:
+    assert retire.same_words(_adj(GONE, TWICE), _adj(KEEP))
+    pointer = _adj(GONE, f"{SAID} Please send us each draft.", refers_to=SAID)
+    assert not retire.same_words(pointer, _adj(KEEP))
 
 
 def test_a_job_stop_the_survivor_would_not_keep_refuses() -> None:
     listed = [{"rule_id": "e5e5e5e5", "set_types": ["requests_for_production"]}]
-    gone = _adj(GONE, POINTER, replaces=["e5e5e5e5"])
+    gone = _adj(GONE, TWICE, replaces=["e5e5e5e5"])
     kept, notes = retire.drop([_adj(KEEP), gone], GONE, KEEP, listed)
     assert kept is None and "stops jobs" in notes[0]
     listed.append({"rule_id": KEEP, "set_types": ["requests_for_production"]})

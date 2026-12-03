@@ -1,7 +1,6 @@
 """Retire one installed firm rule as a duplicate of another: the root half (2026-12-02).
 
-WHY. A firm's rule can be stored twice: the second time as a sentence that only
-points at the first ("this should apply to every response"). Nothing could take
+WHY. A firm's rule can be stored twice, the same words saved again. Nothing could take
 the duplicate out. ``rule_close`` refuses a committed rule, and a restatement
 replaces only the same person's same words. So SMD retires it from its side:
 the broker's ``rule_retire_by_smd`` (root only) checks it and spools a
@@ -19,11 +18,10 @@ written. A retired rule already gone is a retry: nothing changes, and it says so
 
 WHAT PROVES A DUPLICATE (review r28), checked here on the vault's own copy as
 the broker checks it (``workspace_broker/rule_retire_match.py``): the two
-rules' words are the same once spacing and case are folded, or the retired
-rule only points back at the survivor (its ``refers_to``, when it has one, is
-the survivor's text; its text opens with the survivor's text; and every word
-after is a pointing or scope word, or a word of the two rules' own document
-kinds and set types). And a job stop the firm's drafting file
+rules' words are the same once spacing and case are folded. A rule that only
+seems to point back at another is never retired: no word list can tell a
+pointer from a new instruction, so that rule is for the firm to state again.
+And a job stop the firm's drafting file
 (``rules_without_code``) makes for the retired rule, or an id it replaces, must
 stay with the survivor on at least the same set types. A drafting file that
 cannot be read refuses the run.
@@ -49,7 +47,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -60,36 +57,14 @@ from shared.wording_rules import fold_text
 SCOPE = "firm_retire"
 #: The fields of ``retire`` on the submission.
 FIELDS = ("id", "duplicate_of", "retired_by", "at")
-#: Words that point at or scope an earlier sentence and give no instruction.
-#: The broker's ``rule_retire_match.POINTER_WORDS``; a parity test keeps them one list.
-POINTER_WORDS = frozenset(
-    "a above all also always an and any applied applies apply applying are as be both case cases discovery "
-    "document documents draft drafts each every forward from go goes going here include included includes "
-    "including is it its kind kinds matter matters now of on one ones or other our please response responses "
-    "rule rules same send sent serve served serving set sets shall should so that the these this those to too "
-    "type types us we well will".split()
-)
-_WORDS = re.compile(r"[a-z]+")
 #: The firm's drafting file (root:jobs 0640; the intake runs as root).
 DRAFTING_FIRM_NAME = "drafting-firm.yaml"
 
 
-def same_or_pointer(retired: dict[str, Any], survivor: dict[str, Any]) -> bool:
-    """The retired rule says what the survivor says, or only points back at it."""
-    gone, kept = fold_text(retired.get("text")), fold_text(survivor.get("text"))
-    if not gone or not kept or gone == kept:
-        return bool(gone) and gone == kept
-    refers_to = retired.get("refers_to")
-    if refers_to and fold_text(refers_to) != kept:
-        return False
-    if not gone.startswith(kept + " "):
-        return False
-    named = [
-        v for r in (retired, survivor) for k in ("doc_kinds", "set_types") for v in (r.get(k) or ())
-    ]
-    allowed = POINTER_WORDS | {w for v in named for w in str(v).split("_")}
-    rest = set(_WORDS.findall(gone[len(kept) + 1 :]))
-    return bool(rest) and rest <= allowed
+def same_words(retired: dict[str, Any], survivor: dict[str, Any]) -> bool:
+    """The retired rule says the survivor's words, spacing and case aside."""
+    gone = fold_text(retired.get("text"))
+    return bool(gone) and gone == fold_text(survivor.get("text"))
 
 
 def listed_uncoded(directory: str | None = None) -> list[Any]:
@@ -173,10 +148,8 @@ def drop(
             f"rule {rule_id} is already gone from this property; nothing changed"
         ]
     refused = _wider(survivor, gone)
-    if not refused and not same_or_pointer(gone, survivor):
-        refused = [
-            f"rule {rule_id} neither says what rule {survivor_id} says nor only points back at it"
-        ]
+    if not refused and not same_words(gone, survivor):
+        refused = [f"rule {rule_id} does not say what rule {survivor_id} says"]
     lost = _lost_stops(listed or [], gone, survivor)
     if not refused and lost:
         refused = [
@@ -283,11 +256,10 @@ def install(intake: Any, run_id: str, sub: dict[str, Any]) -> dict[str, Any]:
 
 __all__ = [
     "FIELDS",
-    "POINTER_WORDS",
     "SCOPE",
     "check",
     "drop",
     "install",
     "listed_uncoded",
-    "same_or_pointer",
+    "same_words",
 ]

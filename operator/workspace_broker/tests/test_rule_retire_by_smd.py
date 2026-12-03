@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_reply_binding as rb
 import test_rule_record_by_smd as rr
 
-from workspace_broker import rule_retire, rule_retire_match, rule_store_read
+from workspace_broker import rule_retire, rule_retire_match, rule_retire_verbs, rule_store_read
 from workspace_broker.rule_retire_verbs import RULE_RETIRED_BY_SMD_ACTION_TYPE
 
 SMD = "captain@smd.example"
@@ -33,7 +33,7 @@ SURVIVOR, DUPLICATE, OTHER, SAME = "a1a1a1a1", "b2b2b2b2", "c3c3c3c3", "d4d4d4d4
 KEEP_TEXT = "Answer each request in one plain paragraph."
 WORDS = {
     SURVIVOR: KEEP_TEXT,
-    DUPLICATE: f"{KEEP_TEXT} This applies to every response we serve.",
+    DUPLICATE: "Answer each request in ONE plain  paragraph.",
     OTHER: "Use the client's full name the first time.",
     SAME: "  answer each REQUEST in one plain   paragraph.",
 }
@@ -177,7 +177,7 @@ def _firm_file(tmp_path: Path, listed: list[dict]) -> list[dict]:
 # -- the path that works ---------------------------------------------------------
 
 
-def test_a_pointer_is_retired_from_both_stores_and_the_row_is_written_at_read_back(seat) -> None:
+def test_a_duplicate_is_retired_from_both_stores_and_the_row_is_written_at_read_back(seat) -> None:
     broker, intake, _ = seat
     for rule_id in (SURVIVOR, DUPLICATE, OTHER):
         _install(intake, rule_id)
@@ -186,7 +186,7 @@ def test_a_pointer_is_retired_from_both_stores_and_the_row_is_written_at_read_ba
     ]
 
     dry = _retire(broker)
-    assert dry["accepted"] is True and dry["dry_run"] is True and dry["match"] == "pointer", dry
+    assert dry["accepted"] is True and dry["dry_run"] is True and dry["match"] == "same_words", dry
     assert dry["fingerprint"] == rule_retire_match.fingerprint(WORDS[DUPLICATE])
     _nothing_spooled(broker)
 
@@ -211,7 +211,7 @@ def test_a_pointer_is_retired_from_both_stores_and_the_row_is_written_at_read_ba
         {
             "proposal_id": DUPLICATE,
             "duplicate_of": SURVIVOR,
-            "match": "pointer",
+            "match": "same_words",
             "output_class": "work_product",
             "property": "voice",
             "run_id": out["run_id"],
@@ -298,8 +298,11 @@ def test_a_narrower_survivor_is_refused(seat, survivor_reach, duplicate_reach, w
     [
         # r28's case: the same reach, different instructions.
         ("Sign every document as the firm.", "Never write the word Plaintiff."),
-        # A pointer that adds an instruction after it.
-        (KEEP_TEXT, f"{KEEP_TEXT} This applies to every response, and cite the rule number."),
+        # A rule that seems to point back at the survivor is never retired:
+        # each of these was let through by a word list (r28's re-read).
+        (KEEP_TEXT, f"{KEEP_TEXT} Please send us each draft."),
+        (KEEP_TEXT, f"{KEEP_TEXT} Serve these on us now."),
+        (KEEP_TEXT, f"{KEEP_TEXT} This applies to every response we serve."),
         # The survivor's words inside the other rule, not opening it.
         (KEEP_TEXT, f"Also: {KEEP_TEXT}"),
     ],
@@ -309,7 +312,7 @@ def test_two_rules_that_say_different_things_are_refused(seat, kept: str, gone: 
     _install(intake, SURVIVOR, text=kept)
     _install(intake, DUPLICATE, text=gone)
     out = _retire(broker)
-    assert out["accepted"] is False and "neither says what" in out["reason"], out
+    assert out["accepted"] is False and "does not say what" in out["reason"], out
     _nothing_spooled(broker)
 
 
@@ -570,7 +573,47 @@ def test_the_command_sends_the_firm_files_list_and_needs_the_fingerprint(
     }
 
 
-def test_the_pointer_words_are_one_list_in_the_broker_and_the_intake() -> None:
-    from establish_intake import retire
+# -- a watch the intake has not settled ------------------------------------------------
 
-    assert retire.POINTER_WORDS == rule_retire_match.POINTER_WORDS
+
+def _intake_answers(broker, run_id: str, status: str) -> None:
+    (broker.establishment.results_dir / f"{run_id}.json").write_text(json.dumps({"status": status}))
+
+
+@pytest.mark.parametrize("status", ["accepted_pending_install", "error"])
+def test_a_pending_or_failed_answer_keeps_the_watch_open_until_the_store_shows_it(seat, status: str) -> None:
+    broker, intake, _ = seat
+    _install(intake, SURVIVOR)
+    _install(intake, DUPLICATE)
+    out = _confirm(broker)
+    _intake_answers(broker, out["run_id"], status)
+    _sweep(broker)
+    assert _rows(broker) == []
+    again = _retire(broker)
+    assert again["accepted"] is False and "still waiting" in again["reason"], again  # still open
+    assert intake.process_run(broker.establishment.runs_dir / out["run_id"])["status"] == "installed"
+    _sweep(broker)
+    assert [r["run_id"] for r in _rows(broker)] == [out["run_id"]]
+
+
+def test_a_watch_past_its_age_limit_settles_with_no_row_and_logs_an_error(
+    seat, caplog: pytest.LogCaptureFixture
+) -> None:
+    broker, intake, _ = seat
+    _install(intake, SURVIVOR)
+    _install(intake, DUPLICATE)
+    out = _confirm(broker)
+    _sweep(broker)
+    assert _retire(broker)["accepted"] is False  # in flight
+    conn = rule_retire_verbs._connect(broker.establishment.pending)
+    with conn:
+        conn.execute(
+            "UPDATE rule_retire_watch SET spooled_at = spooled_at - ? WHERE run_id = ?",
+            (rule_retire_verbs.WATCH_MAX_AGE_S + 1, out["run_id"]),
+        )
+    conn.close()
+    with caplog.at_level("ERROR", logger=rule_retire_verbs.__name__):
+        _sweep(broker)
+    assert _rows(broker) == []
+    assert [r.levelname for r in caplog.records if out["run_id"] in r.getMessage()] == ["ERROR"]
+    assert _retire(broker)["accepted"] is True  # the rules are free to retire again

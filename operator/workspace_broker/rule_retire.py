@@ -11,7 +11,7 @@ root only, on the seat; the broker refuses ``rule_retire_by_smd`` and
 (``rules_without_code``) here and sends it, because the broker cannot read it.
 
 Without ``--confirm`` nothing is written: the broker prints both rules' reach,
-how they match (``same_words`` or ``pointer``) and the retired rule's
+how they match (``same_words``, the only proof) and the retired rule's
 fingerprint. With it, and ``--expect`` naming that fingerprint, the broker
 checks again and spools the retire for the root intake, which removes the rule
 from the seat's store.

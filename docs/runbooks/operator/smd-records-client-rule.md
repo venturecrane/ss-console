@@ -95,12 +95,12 @@ Code: `operator/workspace_broker/rule_record_verbs.py` (the two verbs) and
 When the store holds the same rule twice, SMD takes the duplicate out.
 `rule_close` cannot (it refuses a committed rule), and a new record replaces
 only the same person's same words. Reach alone never proves two rules the same,
-so the broker and the root intake both require one of two proofs from the
-stored words: the two rules say the same thing once spacing and case are
-ignored (`same_words`), or the duplicate opens with the surviving rule's whole
-text and every word after it only points back or scopes it, such as "This
-applies to every response we serve" (`pointer`). Any other word may be a new
-instruction, and the retire is refused.
+so the broker and the root intake both require one proof from the stored words:
+the two rules say the same words once spacing and case are ignored
+(`same_words`). A rule that repeats another and adds a sentence that only seems
+to point back ("This applies to every response we serve") is refused too: no
+word list can tell that sentence from a new instruction ("Please send us each
+draft"). Such a rule is for the firm to state again, not for SMD to retire.
 
 Name the rule that stays with `--duplicate-of`. It must be installed under the
 same property and reach every document the duplicate did: the same document
@@ -130,8 +130,11 @@ and the seat's store converges the way it does when a rule is recorded.
 The seat's own sweep reads the result back. When it sees the store without the
 duplicate and still with the survivor, it writes one `RULE_RETIRED_BY_SMD`
 audit row and marks the duplicate's own record replaced, so no later record
-finds it as a duplicate. A retire the intake refused leaves no row. To see
-where one stands:
+finds it as a duplicate. A retire the intake rejected leaves no row. While the
+intake's answer is pending, an error or not yet written, the retire stays
+waiting until the store shows it. After two hours it is settled with no row and
+logged as an error for the hourly triage, and both rules may be retired again.
+To see where one stands:
 
 ```bash
 PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \

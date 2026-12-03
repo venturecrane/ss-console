@@ -1,18 +1,16 @@
 """What proves one installed rule a duplicate of another (2026-12-02, review r28).
 
 Reach alone proves nothing: two rules of the same reach may say different
-things. A retire is allowed only on one of two proofs, read off the rules'
-stored words (``wording.json``, the text the lanes read):
+things. A retire is allowed on one proof only, read off the rules' stored words
+(``wording.json``, the text the lanes read): ``same_words``, the two texts equal
+once spacing, case and curly quotes are folded (``rule_record_words.fold``).
 
-* ``same_words``: the two texts are equal once spacing, case and curly quotes
-  are folded (``rule_record_words.fold``);
-* ``pointer``: the retired rule opens with the surviving rule's whole text and
-  a space (what a recorded rule stores when its ``refers_to`` is that earlier
-  sentence), and every word after it is a pointing or scope word, or a word of
-  the two rules' own document kinds and set types. Any other word may add an
-  instruction, so the retire is refused.
+A rule that only seems to point back at another ("this applies to every
+response") is NOT retired: no list of harmless words can tell a pointer from a
+new instruction ("Please send us each draft" passed one), so such a rule is a
+case for the firm to state again, never for SMD to retire (review r28).
 
-The root intake makes the same two checks on the vault's own copy
+The root intake makes the same check on the vault's own copy
 (``establish_intake/retire.py``), so the broker's word alone deletes nothing.
 
 ``rules_without_code`` (the firm's drafting file, read by root and sent by the
@@ -34,44 +32,22 @@ of the same words). ``later`` says which; a date that cannot be read refuses.
 from __future__ import annotations
 
 import hashlib
-import re
 from datetime import datetime, timezone
 from typing import Any
 
 from .rule_record_words import fold
 
-#: Words that point at or scope an earlier sentence and give no instruction.
-POINTER_WORDS = frozenset(
-    "a above all also always an and any applied applies apply applying are as be both case cases discovery "
-    "document documents draft drafts each every forward from go goes going here include included includes "
-    "including is it its kind kinds matter matters now of on one ones or other our please response responses "
-    "rule rules same send sent serve served serving set sets shall should so that the these this those to too "
-    "type types us we well will".split()
-)
-_WORDS = re.compile(r"[a-z]+")
-SAME_WORDS, POINTER = "same_words", "pointer"
+SAME_WORDS = "same_words"
 
 
 def fingerprint(text: Any) -> str:
     return hashlib.sha256(fold(str(text or "")).encode("utf-8")).hexdigest()[:12]
 
 
-def _reach_words(*rules: dict[str, Any]) -> set[str]:
-    named = [v for r in rules for k in ("doc_kinds", "set_types") for v in (r.get(k) or ())]
-    return {w for v in named for w in str(v).split("_")}
-
-
 def match(retired: dict[str, Any], survivor: dict[str, Any]) -> str | None:
-    """``same_words``, ``pointer``, or None when nothing proves a duplicate."""
+    """``same_words``, or None when nothing proves a duplicate."""
     gone, kept = fold(str(retired.get("text") or "")), fold(str(survivor.get("text") or ""))
-    if not gone or not kept:
-        return None
-    if gone == kept:
-        return SAME_WORDS
-    if not gone.startswith(kept + " "):
-        return None
-    rest = set(_WORDS.findall(gone[len(kept) + 1 :]))
-    return POINTER if rest and rest <= POINTER_WORDS | _reach_words(retired, survivor) else None
+    return SAME_WORDS if gone and gone == kept else None
 
 
 def _when(at: Any) -> datetime | None:
@@ -101,4 +77,4 @@ def lost_stops(listed: Any, retired: dict[str, Any], survivor: dict[str, Any]) -
     return sorted(stops(retired) - stops(survivor))
 
 
-__all__ = ["POINTER", "POINTER_WORDS", "SAME_WORDS", "fingerprint", "later", "lost_stops", "match"]
+__all__ = ["SAME_WORDS", "fingerprint", "later", "lost_stops", "match"]
