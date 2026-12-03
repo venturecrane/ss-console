@@ -31,7 +31,8 @@ READER = ((3821, 34.0),)
 #: The review: measured at the three sizes, unchanged by this build.
 REVIEW = ((494, 2.5), (986, 13.6), (3821, 40.5))
 #: Every other stage together (listing, download, extract, assemble, merge,
-#: build, delivery): measured at the three sizes.
+#: build, delivery): measured at the three sizes. ``visit_once`` (2026-12-02)
+#: is counted here; its own time is not measured yet.
 OTHER = ((494, 12.0), (986, 20.0), (3821, 34.0))
 #: Which stages each figure covers; a figure whose stages are all done drops out.
 STAGES = {"vision": ("vision",), "writer": ("map",), "reader": ("audit",), "review": ("review",)}

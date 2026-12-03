@@ -481,8 +481,20 @@ def test_merge_in_code_unions_and_orders_and_the_falsifier_passes(
     assert merged.startswith("01/02/2026\nExample Clinic | Patient Complaints & Limitations\n")
     assert merged.index("Medical Diagnoses") < merged.index("Treatment Recommendations")
     assert merged.count("Cervical strain.") == 1 and "Physical therapy twice weekly." in merged
+    # The baseline visit_once composes from: the same bytes as merged.md.
+    assert (d / "merged_union.md").read_bytes() == (d / "merged.md").read_bytes()
     route = json.loads((d / "merge_route.json").read_text())
     assert route["code"] == [1] and route["routed"] == []
+
+
+def test_merge_with_no_clusters_writes_an_empty_union_too(job_dir: Path, firm_headings: Path, data_root: Path) -> None:
+    sr = _sr(job_dir, firm_headings, data_root)
+    d = sr.slug_dir / "runs" / "alpha"
+    d.mkdir(parents=True)
+    (d / "clusters.md").write_text("")
+    (d / "merged_union.md").write_text("a stale union from an earlier merge")
+    assert merge_stage.run(sr) == 0
+    assert (d / "merged.md").read_bytes() == (d / "merged_union.md").read_bytes() == b""
 
 
 def test_merge_routes_a_disagreement_to_the_model_and_falsifies_its_answer(

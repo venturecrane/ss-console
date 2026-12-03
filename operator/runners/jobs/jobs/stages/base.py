@@ -48,6 +48,10 @@ class StageRun:
     #: before a batch is submitted so the limits see the batch's projected cost.
     #: A batch has no per-call seam to stop at, so this is where it binds.
     before_batch: Callable[[str, int, int], None] | None = None
+    #: What the paid stages after the named one are projected to add, in
+    #: dollars (``projection.later_usd``; an unprojected stage adds 0). The
+    #: driver binds it; None off the driver.
+    later_usd: Callable[[str], float] | None = None
     _seat: Seat | None = field(default=None, repr=False)
     _doorway: Doorway | None = field(default=None, repr=False)
 

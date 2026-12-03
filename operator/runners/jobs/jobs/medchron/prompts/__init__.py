@@ -38,12 +38,20 @@ def raw(name: str) -> str:
 DEPTH_TOKEN = "{{DEPTH_RULE}}"
 LEFT_OUT_TOKEN = "{{LEFT_OUT_BLOCK}}"
 # The prompts that carry the rule: the writer, the reviewers that can report
-# content as missing, the finisher that can add it, and the condenser.
+# content as missing, the finisher that can add it, the condenser, and the
+# visit_once fact reader (silent in the include form, like the condenser).
 # ``tests/test_depth_rule.py`` holds them to it.
-DEPTH_PROMPTS = ("map-system", "update-review-system", "entry-read-system", "update-finish-system", "condense-system")
+DEPTH_PROMPTS = (
+    "map-system",
+    "update-review-system",
+    "entry-read-system",
+    "update-finish-system",
+    "condense-system",
+    "visit-facts-system",
+)
 #: The prompts that carry the rule in the omit form only: before the setting
 #: they carried none, and the include form leaves them byte-identical.
-INCLUDE_SILENT = ("entry-read-system", "update-finish-system", "condense-system")
+INCLUDE_SILENT = ("entry-read-system", "update-finish-system", "condense-system", "visit-facts-system")
 #: The ``chronology.admin_pages`` forms.
 FORMS = (ADMIN_INCLUDE, ADMIN_OMIT)
 

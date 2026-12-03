@@ -105,7 +105,9 @@ UPDATE_STAGES: tuple[Stage, ...] = (
     _reuse("map", requires=("update_select",)),
     BY_NAME["repair_truncated"],
     BY_NAME["assemble"],
-    BY_NAME["merge"],
+    # The full lane's merge reopens visit_once, which an update does not run
+    # (delivered entries stay byte-identical; plan chron-visit-once).
+    _reuse("merge", invalidates=()),
     # Before collect: the diagnosis claims the audit reads carry the code the
     # tables read for the record's date (``update/icd.py``).
     _reuse("icd_tables", requires=("merge",)),

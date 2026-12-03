@@ -443,8 +443,12 @@ class Driver:
         self, stage: dag.Stage, ctx: dag.Ctx, st: RunState, extracted: Path, notes: list[str]
     ) -> Outcome | None:
         unit = ctx.unit
+        # A paid stage that spends nothing this run (``Stage.unpaid_when``) is
+        # run as unpaid: no limit check, no page question, nothing reopened.
+        unpaid = stage.paid and self._unpaid(stage, ctx)
+        paid = stage.paid and not unpaid
         if self.dry_run:
-            if stage.paid:
+            if paid:
                 # A dry run measures the limits without spending: the hold is a
                 # note, and the run carries on so every later hold is measured
                 # too (the same shape the decision hooks use).
@@ -461,14 +465,14 @@ class Driver:
             return rehearsal.stop(self, stage, ctx, extracted, notes)
         if (stop := proof_mode.upload_stop(stage.name, unit.unit, self.budget, notes, Outcome)) is not None:
             return stop
-        if stage.paid:
+        if paid:
             rehearsal.probe_before_spend(self, stage, ctx, notes)
             try:
                 self._check_limits(stage, ctx, extracted, notes)
             except limits_mod.LimitHold as hold:
                 return self._hold(hold, stage, unit, st, extracted, notes)
         if stage.runner is not None:
-            return self._execute_in_process(stage, ctx, st, extracted, notes)
+            return self._execute_in_process(stage, ctx, st, extracted, notes, reopen=not unpaid)
         script = (self.pipeline or Path(".")) / stage.script
         if self.pipeline is None or not script.is_file():
             st.finish(
@@ -510,6 +514,17 @@ class Driver:
         st.finish(stage.name, status=outcome, exit_code=proc.returncode, dollars=dollars, pages=pages, note=reason)
         st.end(outcome, reason)
         return Outcome(unit.unit, outcome, reason, stage.name, dollars, pages, notes)
+
+    def _unpaid(self, stage: dag.Stage, ctx: dag.Ctx) -> bool:
+        """True when the stage says this run spends nothing (``Stage.unpaid_when``);
+        a question it cannot answer reads as paid, so the limits still run."""
+        if stage.unpaid_when is None:
+            return False
+        try:
+            return bool(stage.unpaid_when(self._stage_run(ctx.unit, self.log)))
+        except Exception as exc:  # noqa: BLE001 - an unanswerable question is a paid run
+            self.log(f"[limits] {stage.name}: could not tell whether this run is unpaid ({type(exc).__name__})")
+            return False
 
     def _hold(
         self,
@@ -560,10 +575,11 @@ class Driver:
             date_stamp=self.date_stamp,
             before_request=self._before_request,
             before_batch=self._before_batch,
+            later_usd=lambda after: projection.later_usd(self, after, unit),
         )
 
     def _execute_in_process(
-        self, stage: dag.Stage, ctx: dag.Ctx, st: RunState, extracted: Path, notes: list[str]
+        self, stage: dag.Stage, ctx: dag.Ctx, st: RunState, extracted: Path, notes: list[str], reopen: bool = True
     ) -> Outcome | None:
         """A ported stage: same state record, same log file, same exit-code
         reading as a subprocess stage, so nothing downstream can tell."""
@@ -606,7 +622,7 @@ class Driver:
         pages = self._pages(unit, extracted)
         if code == 0:
             st.finish(stage.name, status="done", exit_code=0, dollars=dollars, pages=pages)
-            if stage.invalidates:
+            if stage.invalidates and reopen:
                 st.invalidate(list(stage.invalidates))
             return None
         if refusal is not None:
