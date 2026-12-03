@@ -42,6 +42,11 @@ So, in code, never a model:
 
 ``unit_pack`` is the compose seam: a unit directory holding ``pack.md`` is
 composed from it instead of the job's text (``compose.Drafter.compose``).
+
+**A change's touched unit** (``touched_pack``, 2026-12-02): the same pack,
+ranked by the unit's own words and the attorney's instruction, read for one
+response a change rewrites (``unit_writer``). With nothing in scope the unit
+holds ``unread`` or ``over_cap`` (``hold_reason``) and no writer is called.
 """
 
 from __future__ import annotations
@@ -520,13 +525,18 @@ def _framed(docs: list[Doc], chosen: set[tuple[int, int]] | None) -> str:
     return "\n".join(parts)
 
 
-def inventory(data: Path) -> str:
-    """Every file the job may cite, by name, category and pages: no page text."""
+def _inventory_rows(data: Path) -> list[dict[str, Any]]:
+    """The scope record's files, the privilege wall's taken out."""
     walled_p = data / "walled.json"
     walled = (
         {str(w.get("id")) for w in json.loads(walled_p.read_text(encoding="utf-8"))} if walled_p.is_file() else set()
     )
-    rows = [f for f in json.loads((data / SCOPE).read_text(encoding="utf-8"))["files"] if str(f["id"]) not in walled]
+    return [f for f in json.loads((data / SCOPE).read_text(encoding="utf-8"))["files"] if str(f["id"]) not in walled]
+
+
+def inventory(data: Path) -> str:
+    """Every file the job may cite, by name, category and pages: no page text."""
+    rows = _inventory_rows(data)
     lines = ["THE FILE INVENTORY (every document in the matter file, listed by code; no page text):", ""]
     from . import exhibit_plan
 
@@ -574,6 +584,56 @@ def write_packs(data: Path, plan: list[dict[str, Any]], facts: dict[str, Any]) -
         if got.text not in distinct:
             distinct.append(got.text)
     return "\n\n".join(distinct)
+
+
+# ---- one touched unit of a change (``unit_writer``) ---------------------------------------
+#: The closed reasons a touched unit holds for before the writer is called: no
+#: record its set type reads was in scope, or every one was over its cap.
+UNREAD_HOLD, OVER_CAP_HOLD = "unread", "over_cap"
+#: Words of a unit and its instruction that rank nothing: every unit has them.
+_FLAT = frozenset(
+    "special interrogatory interrogatories request requests response responses responding propounding admission "
+    "production documents document identify describe please answer plaintiff defendant objection objections "
+    "records record without waiving subject following number".split()
+)
+UNIT_TERMS = 12
+
+
+def unit_terms(text: str) -> list[str]:
+    """Up to ``UNIT_TERMS`` distinct words of a unit (its request, its words,
+    the attorney's instruction) its over-cap pages are ranked by, in order."""
+    out: list[str] = []
+    for w in re.findall(r"[A-Za-z][A-Za-z'-]{5,}", text):
+        w = w.lower()
+        if w not in _FLAT and w not in out:
+            out.append(w)
+    return out[:UNIT_TERMS]
+
+
+def touched_pack(
+    data: Path,
+    set_type: str | None,
+    unit_text: str,
+    instruction: str,
+    group: str | None = None,
+    providers: Sequence[str] = (),
+) -> Pack:
+    """The records one touched unit is written from: its set type's (a form
+    section's group's) categories under the same cap a first draft reads, the
+    over-cap pages ranked by the unit's own words and the instruction's. A
+    production unit reads the file inventory; ``pages_read`` counts its files."""
+    if set_type in INVENTORY_ONLY:
+        rows = _inventory_rows(data)
+        return Pack(inventory(data) if rows else "", cap=0, pages_read=len(rows))
+    return pack(data, set_type, group, providers=providers, terms=unit_terms(unit_text + "\n" + instruction))
+
+
+def hold_reason(p: Pack) -> str | None:
+    """None when the unit has records to be written from; else ``unread``
+    (nothing in scope) or ``over_cap`` (in scope, every page over the cap)."""
+    if p.text.strip() and p.pages_read:
+        return None
+    return OVER_CAP_HOLD if p.pages_left_out else UNREAD_HOLD
 
 
 def left_out_note(label: str, rec: dict[str, Any]) -> str | None:

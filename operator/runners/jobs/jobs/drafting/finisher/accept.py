@@ -3,6 +3,8 @@ refused with named reasons. Code decides; the model only proposed.
 
 ``accept`` refuses, each by name (``edits.Reason.code``):
 
+* a base the firm left unfinished, before any row is read
+  (``tracked_changes``, ``unfilled_placeholder``): ``paper.read.unfinished``;
 * the row's shape (``edit_malformed``) or place (``region_unknown``,
   ``old_not_found``, ``old_not_unique``, ``old_outside_region``,
   ``edits_overlap``): ``edits.locate``; an insert's or a delete's
@@ -370,6 +372,21 @@ def _with_possible(values: list[dict[str, Any]], maybe: list[dict[str, Any]]) ->
     return out
 
 
+def _unfinished(base: bytes) -> Reason | None:
+    """A base the firm left unfinished (``paper.read.unfinished``): a tracked
+    change not yet accepted or rejected, or a template field never filled in.
+    Refused by name before any row is read: a revision on it would accept or
+    reject the firm's change silently, or carry the empty field."""
+    import docx
+
+    from ..paper import blocks as pblocks, read as pread
+
+    got = pread.unfinished(pblocks.from_document(docx.Document(io.BytesIO(base))))
+    if got is None:
+        return None
+    return Reason(got.why.split(":", 1)[0], None, got.why.split(": ", 1)[-1])
+
+
 def _take(edits: Any, asks: Any) -> tuple[Any, Any]:
     """(rows, asks) from ``edits``: a row list, or the tool's whole answer
     ``{"asks": [...], "rows": [...]}``; ``asks`` given wins."""
@@ -403,6 +420,9 @@ def accept(
     ``coverage=False`` is the replay's: a hand revision's derived rows name no
     ask. The report carries ``lines``, ``values``, ``inserted``, ``deleted``
     and ``reader`` (what ``reader.check`` reads)."""
+    stop = _unfinished(base_docx_bytes)
+    if stop is not None:
+        return Refused([stop])
     edits, asks = _take(edits, asks)
     rows, declared, why = asks_mod.take_declarations(edits)
     asked: list[asks_mod.Ask] = []

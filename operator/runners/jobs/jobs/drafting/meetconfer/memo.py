@@ -87,7 +87,7 @@ def governing(unit_data: Path | None, key: str, number: str, rules: list[dict[st
 
 def amended_by_number(final_md: str, set_type: str) -> dict[str, str]:
     from ..render import split_notes
-    from ..revise import responses
+    from ..paper import target as responses
 
     try:
         doc = responses.read(split_notes(final_md)[0], set_type)

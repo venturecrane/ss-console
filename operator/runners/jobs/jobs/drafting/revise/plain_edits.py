@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from . import responses as rs
+from ..paper import target as tg
 from .checklist import _quoted
 
 KINDS = ("replace_words",)
@@ -87,7 +87,7 @@ def _word(old: str) -> re.Pattern[str]:
 
 
 def in_responses(
-    doc: rs.Document, edits: tuple[Edit, ...], unit: str, bodies: dict[str, list[str]], why: dict[str, list[str]]
+    doc: tg.Document, edits: tuple[Edit, ...], unit: str, bodies: dict[str, list[str]], why: dict[str, list[str]]
 ) -> list[dict[str, str]]:
     """Each edit of this unit made in ``bodies``; what was done."""
     by, done = doc.by_number(), []

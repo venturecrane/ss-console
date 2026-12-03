@@ -240,7 +240,7 @@ def test_a_marker_no_rule_names_is_left(world, stage) -> None:
 def test_an_email_instruction_reaches_only_its_own_document(world, stage) -> None:
     email = "Please apply the rules. For RFP No. 3 add a privacy objection."
     item = {"quote": "For RFP No. 3 add a privacy objection", "numbers": ["3"], "set_type": "",
-            "action": "add_objection", "keys": ["privacy"]}  # fmt: skip
+            "mode": "add", "part": "objections"}  # fmt: skip
     stage.plans["requests_for_production"] = lambda doc: StageResult(
         md=doc.md.replace("Responding party answers item 3.", f"{PRIVACY} Responding party answers item 3."),
         applied=(Applied("rule:email", "3"),),
@@ -255,9 +255,9 @@ def test_an_email_instruction_reaches_only_its_own_document(world, stage) -> Non
 
 _LEFT_EMAIL = "For RFP No. 3 add a privacy objection. For RFP No. 2 move the answer into a table."
 _ADD_3 = {"quote": "For RFP No. 3 add a privacy objection", "numbers": ["3"], "set_type": "",
-          "action": "add_objection", "keys": ["privacy"]}  # fmt: skip
+          "mode": "add", "part": "objections"}  # fmt: skip
 _OTHER_2 = {"quote": "For RFP No. 2 move the answer into a table", "numbers": ["2"], "set_type": "",
-            "action": "other", "keys": []}  # fmt: skip
+            "mode": "other"}  # fmt: skip
 
 
 def test_a_change_no_standard_change_writes_is_left_and_the_rest_is_filed(world, stage) -> None:
@@ -302,8 +302,7 @@ def test_a_left_change_beside_changes_that_change_nothing_is_smds_not_the_firms(
 def test_an_instruction_code_cannot_verify_files_nothing(world, stage) -> None:
     """Refused twice (the quote is not his words): nothing filed, the stage never runs."""
     email = "For RFP No. 3 add a privacy objection."
-    item = {"quote": "For RFP No. 3 add a relevance objection", "numbers": ["3"], "action": "add_objection",
-            "keys": ["privacy"]}  # fmt: skip
+    item = {"quote": "For RFP No. 3 add a relevance objection", "numbers": ["3"], "mode": "add", "part": "objections"}  # fmt: skip
     v, client, _jd = _run(world, _two(), [item], request=email)
     assert v.outcome == "failed" and v.reason.startswith("revise_unchecked:"), v.reason
     assert len(client.calls) == 2 and stage.seen == [] and _SEATS["seat"].sent == []
@@ -316,8 +315,7 @@ def test_a_number_his_email_names_that_no_instruction_covers_files_nothing(world
 
 def test_a_fact_he_states_is_written_per_attorney(world, stage) -> None:
     email = "On special rog No. 2, the client had no UM coverage."
-    item = {"quote": "On special rog No. 2, the client had no UM coverage", "numbers": ["2"], "action": "add_fact",
-            "keys": [], "text": "Responding party had no UM coverage."}  # fmt: skip
+    item = {"quote": "On special rog No. 2, the client had no UM coverage", "numbers": ["2"], "mode": "add", "part": "answer", "text": "Responding party had no UM coverage."}  # fmt: skip
     v, _c, jd = _run(world, _two(), [item], request=email)
     assert v.outcome == "delivered", v.reason
     special = text_of(_sent(world, "file-special"))
@@ -493,7 +491,7 @@ def test_a_job_in_flight_across_the_release_files_without_a_new_stage_run(world,
 def test_exhibit_letters_resolve_from_the_paired_index_file(world, stage) -> None:
     """The production document carries no index of its own. FALSIFIER: hand the
     stage the document alone and every production phrase is exhibit_unresolved."""
-    from jobs.drafting.revise import responses as rs
+    from jobs.drafting.paper import target as rs
     from jobs.drafting.rulebook import makers
 
     seat = SetSeat({"file-rfp": (NAMES["rfp"], _prod({"3": "Documents will be produced."}, None)),
@@ -589,7 +587,9 @@ def test_a_staff_edit_inside_a_response_the_change_rewrites_is_never_lost(
             _SEATS["seat"].staff_save("file-rfp", response_doc("rfp", {"2": STAFF}))
             if part_sent:  # every unit but this one filed before the earlier hold
                 other = [k for k, u in enumerate(self.units) if u["file_id"] != "file-rfp"]
-                (self.data / "versions.json").write_text(json.dumps({f"unit-{k}": {"sent": True} for k in other}))
+                (self.data / "versions.json").write_text(
+                    json.dumps({f"unit-{k}": {"sent": True, "proven": True} for k in other})
+                )
 
     monkeypatch.setattr(set_run.ReviseSetRun, "_manifest_set", manifest_then_save)
     v, _c, jd = _run(world, _two())
@@ -600,7 +600,9 @@ def test_a_staff_edit_inside_a_response_the_change_rewrites_is_never_lost(
         assert "Responding party answers item 2. None. Staff added this line." in filed
     else:
         assert v.outcome == "failed" and v.reason.startswith("held_for_smd: staff_edit: unit "), v.reason
-        assert "response(s) 2" in v.reason and v.reason.endswith("nothing more was filed")
+        assert "response(s) 2" in v.reason and v.reason.endswith(
+            "nothing more was filed" if part_sent else "; nothing was filed"
+        )
         assert ("already filed before this stop: unit " in v.reason) is part_sent, v.reason
         assert _SEATS["seat"].sent == []  # nothing uploaded, the staff's save untouched
         assert "answers item 2. None." not in filed

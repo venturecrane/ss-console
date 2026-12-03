@@ -22,7 +22,8 @@ import pytest
 
 from jobs.drafting import job as job_mod
 from jobs.drafting.forms import saved
-from jobs.drafting.revise import checklist as ck, responses as rs, rules as rules_mod, set_units as su, versions
+from jobs.drafting.paper import target as rs
+from jobs.drafting.revise import checklist as ck, rules as rules_mod, set_units as su, versions
 
 NO_DOCS = "After a diligent search and a reasonable inquiry, responding party has no responsive documents."
 NEVER = "Responding party is informed that no such documents have ever existed."
@@ -367,7 +368,7 @@ def test_no_rule_with_the_firms_words_holds_with_nothing_spent(world, monkeypatc
 def test_a_document_whose_headings_disagree_with_its_delivery_is_never_edited(world) -> None:
     seat = SetSeat({"file-special": (NAMES["special"], response_doc("rfp"))})
     v, client, _jd = _run(world, seat, ANSWERS)
-    assert v.outcome == "failed" and v.reason.startswith("revise_base_unproven:") and client.calls == []
+    assert v.outcome == "failed" and v.reason.startswith("held_for_smd: structure_change:") and client.calls == []
 
 
 def test_the_cap_prices_every_document_before_the_first_call(world, monkeypatch) -> None:
@@ -384,7 +385,7 @@ def test_the_cap_prices_every_document_before_the_first_call(world, monkeypatch)
     monkeypatch.setattr(run_mod, "REVISE_CAP_USD", run_mod.FIXED_USD + one / 2)
     (world / "jobs").rename(world / "jobs-done")
     v, client, _jd = _run(world, _three(), ANSWERS)
-    assert v.outcome == "failed" and v.reason.startswith("limit:") and client.calls == []
+    assert v.outcome == "failed" and v.reason.startswith("held_for_smd: over_cap:") and client.calls == []
     assert set_run.STAGES.index("revise-estimate") < set_run.STAGES.index("revise-values")
 
 
@@ -400,7 +401,7 @@ def test_responses_pin_to_request_numbers_and_say_what_changed() -> None:
     (tmp / "b.docx").write_bytes(response_doc("special"))
     sp = rs.read(prior.docx_to_md(tmp / "b.docx"))
     assert rs.numbered_as_served(sp, [1, 2, 3]) == [] and rs.numbered_as_served(sp, [1, 2, 3, 4])
-    new, _did, _s = rs.apply(sp, [rs.Value("3", "r", "end", "Added.")])
+    new, _did, _s = rules_mod.apply(sp, [rules_mod.Value("3", "r", "end", "Added.")])
     assert rs.changed(sp.md, new.md) == (["3"], False)
     assert rs.changed(sp.md, sp.md.replace("DATED:", "Signed:"))[1] is True  # outside every response
 
@@ -642,7 +643,7 @@ def test_a_format_finding_of_a_new_kind_still_refuses(tmp_path, monkeypatch) -> 
 
     monkeypatch.setattr(format_check, "check", check)
     with pytest.raises(su.Refused) as err:
-        su.revise_one(md, filed, values, tmp_path / "out.docx", "discovery_response", fmt)
+        rules_mod.revise_one(md, filed, values, tmp_path / "out.docx", "discovery_response", fmt)
     assert err.value.code == "format_check" and "chart run" in err.value.why and "run(s)" not in err.value.why
     assert su.finding_kind("font: 182 run(s) are not Example Serif 12") == su.finding_kind(
         "font: 178 run(s) are not Example Serif 12"

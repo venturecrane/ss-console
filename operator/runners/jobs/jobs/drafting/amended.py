@@ -108,7 +108,7 @@ _LINE_NO_LEAD = re.compile(r"^\s*\d{1,2}\s{2,}")
 def our_responses(text: str, set_type: str) -> dict[str, str]:
     """Our served paper's responses by number, each its words on one line; {}
     when the paper does not read (its pleading line numbers are dropped first)."""
-    from .revise import responses
+    from .paper import target as responses
 
     lines = [_LINE_NO_LEAD.sub("", ln).strip() for ln in (text or "").splitlines() if not _LINE_NO.match(ln)]
     try:

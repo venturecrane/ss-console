@@ -22,7 +22,8 @@ from pathlib import Path
 from typing import Any
 
 from ..outcome import DraftingFailed
-from ..revise import inplace, responses as rs
+from ..paper import target as tg
+from ..revise import inplace
 from ..verify.items import parse_json
 from .reading import save
 from .types import SET_OF, Ask, Clause, Finding, StageResult
@@ -47,13 +48,13 @@ def requests(md: str) -> tuple[str, list[tuple[str, str]]]:
     kinds: set[str] = set()
     out: list[tuple[str, str]] = []
     for b in blocks:
-        h = rs._head(b)
+        h = tg.head(b)
         if h is not None and not h[0] and h[1] in SET_OF:
             kinds.add(h[1])
             out.append((h[2], h[3]))
         elif h is None and out and not b.startswith("|"):
             n, words = out[-1]
-            out[-1] = (n, f"{words} {rs.plain(b)}".strip())
+            out[-1] = (n, f"{words} {tg.plain(b)}".strip())
     return (next(iter(kinds)) if len(kinds) == 1 else ""), out
 
 

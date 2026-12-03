@@ -69,8 +69,15 @@ def learn_papers(doc_type: str, papers: Iterable[tuple[str, Paper | Unread]], fi
 
 
 def learn(doc_type: str, paths: Iterable[Path], firm: str = "") -> StyleProfile:
-    """The profile of the Word files at ``paths``, all of ``doc_type``."""
-    return learn_papers(doc_type, ((p.name, read_mod.read(blocks_mod.read_docx(p))) for p in paths), firm)
+    """The profile of the Word files at ``paths``, all of ``doc_type``. An
+    unfinished file (``read.unfinished``: tracked changes, an empty template
+    field) refuses the whole learn, like any file that does not read."""
+
+    def got(p: Path) -> Paper | Unread:
+        bl = blocks_mod.read_docx(p)
+        return read_mod.unfinished(bl) or read_mod.read(bl)
+
+    return learn_papers(doc_type, ((p.name, got(p)) for p in paths), firm)
 
 
 def describe(prof: StyleProfile) -> list[str]:

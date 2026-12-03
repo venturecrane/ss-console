@@ -3,7 +3,7 @@
     python -m jobs.drafting.paper.responses_rehearse <dir-of-docx>
 
 For every .docx it runs today's readers over the markdown the live lane makes
-of the file (``revise/prior.docx_to_md``): ``revise/responses.read``,
+of the file (``revise/prior.docx_to_md``): ``paper/target.read``,
 ``exhibit_index.read_responses`` (production responses) and
 ``amended.our_responses``; and the paper model (``paper/responses``) over the
 Word blocks. Per file it reports whether they agree on the item numbers, each
@@ -24,7 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import amended as amended_mod, exhibit_index
-from ..revise import prior, responses as old_mod
+from ..revise import prior
+from . import target as old_mod
 from . import responses as new_mod, vocab
 from .model import Unread
 

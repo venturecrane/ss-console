@@ -41,8 +41,7 @@ import zipfile
 from dataclasses import dataclass, field
 from typing import Any
 
-from .revise.responses import plain
-from .revise.responses import _head as item_head
+from .paper.target import head as item_head, plain
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 KINDS = ("discovery_response", "discovery_set")
@@ -88,7 +87,7 @@ ID_LINE = re.compile(
 )
 #: A line naming when the set was served: part of the identification block.
 SERVED_LINE = re.compile(r"(?i)^\W*(?:date\s+(?:of\s+)?served|served\s+on|date\s+of\s+service)\s*:")
-#: Where a paper's closing starts (``revise/responses.py`` ``_CLOSING`` without service).
+#: Where a paper's closing starts (``paper/target.py`` ``_CLOSING`` without service).
 CLOSING_START = re.compile(r"^(DATED|DATE:|RESPECTFULLY|VERIFICATION)\b", re.I)
 #: Where it ends: the proof of service and a set's declaration for additional
 #: discovery are the job's own attachments (``render._declare`` fills the firm's

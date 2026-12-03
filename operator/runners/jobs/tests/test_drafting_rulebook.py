@@ -1,5 +1,5 @@
 """The firm-rules stage's parts (``drafting/rulebook``): the book, the sentence
-reader, the rule read, the grid, the makers and the written fallback. Every
+reader, the rule read, the grid and the makers. Every
 value here is invented; every refusal path has a test.
 """
 
@@ -9,8 +9,8 @@ import json
 
 import pytest
 
-from jobs.drafting.revise import responses as rs
-from jobs.drafting.rulebook import book as book_mod, grid, makers, parts, reading, written
+from jobs.drafting.paper import target as rs
+from jobs.drafting.rulebook import book as book_mod, grid, makers, parts, reading
 from jobs.drafting.rulebook.types import Cell, Clause
 
 BOOK_ROWS = [
@@ -422,42 +422,3 @@ def test_a_cut_removes_the_sentence_and_never_empties_a_paragraph():
     assert why == "" and blocks[doc.by_number()["1"].body[0]].startswith("Without waiving")
     only = ("Responding Party will produce the bills he has.",)
     assert makers.cut(doc.blocks, _own(doc)["2"], only) == (doc.blocks, makers.EMPTIES)
-
-
-# ---- written -----------------------------------------------------------------------------
-NEED = written.Need("2", "cumulative", "r3", "All bills from Invented Clinic.", "add the cumulative objection")
-LEAD = "Responding Party objects to this Request on the ground that it"
-
-
-@pytest.mark.parametrize(
-    "sentence, fragment",
-    [
-        ("Plaintiff objects that it is cumulative.", "does not start with the lead"),
-        (f"{LEAD} is duplicative.", "does not name the ground"),
-        (f"{LEAD} is cumulative. It is also unfair.", "not one sentence"),
-        (f"{LEAD} is cumulative", "not one sentence"),
-        (f"{LEAD} is cumulative of 14 earlier requests.", "states '14'"),
-        (f"{LEAD} is cumulative of the Smith records.", "names 'Smith'"),
-    ],
-)
-def test_a_written_sentence_is_refused_unless_it_is_the_firms_shape(sentence, fragment):
-    assert fragment in written.check_one(sentence, NEED, LEAD, BOOK)
-
-
-def test_a_written_sentence_may_name_what_the_request_names():
-    assert written.check_one(f"{LEAD} is cumulative of the Invented Clinic bills.", NEED, LEAD, BOOK) == ""
-
-
-def test_the_writer_retries_once_and_leaves_what_stays_refused():
-    calls = []
-
-    def ask(stage, system, user, max_tokens):
-        calls.append(user)
-        return json.dumps({"sentences": [{"item": "2", "ground": "cumulative", "sentence": "Invented."}]})
-
-    assert written.write([NEED], "Request", BOOK, ask) == {}
-    assert len(calls) == 2 and "REFUSED BY CODE" in calls[1]
-    ok = says({"sentences": [{"item": "2", "ground": "cumulative", "sentence": f"{LEAD} is cumulative."}]})
-    assert written.write([NEED], "Request", BOOK, ok) == {("2", "cumulative"): f"{LEAD} is cumulative."}
-    no_lead = book_mod.Book({"overbroad": BOOK.entries["overbroad"]})
-    assert written.write([NEED], "Request", no_lead, ok) == {}

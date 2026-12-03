@@ -1,13 +1,16 @@
-"""A filed discovery response read as its responses, by request number: code
-decides where a change may land.
+"""Where a change lands in a paper: its parts by request number, what a change
+asks of a part, and the one ending when a change cannot be made by code.
 
-A response document read back as markdown blocks (``inplace.blocks`` over
-``prior.docx_to_md``: one block per paragraph or table) is segmented by its own
-headings. A block that reads ``RESPONSE TO <LABEL> NO. <n>`` opens response
-``n``; it runs to the next request heading (``<LABEL> NO. <m>``, with or without
-``RESPONSE TO``), a table, the closing (``DATED``, a verification, a proof of
-service), the Index of Exhibits, or the attorney's notes. The block of
-``<LABEL> NO. <n>`` before it is the request as restated.
+PARTS BY NUMBER. A paper's text, one markdown block per paragraph or table
+(``inplace.blocks``: a filed file's paper rendered by ``carry.read_filed``, or a
+first draft's markdown), is segmented by its own headings. A block that reads
+``RESPONSE TO <LABEL> NO. <n>`` opens response ``n``; it runs to the next
+request heading (``<LABEL> NO. <m>``, with or without ``RESPONSE TO``), a table,
+the closing (``DATED``, a verification, a proof of service), the Index of
+Exhibits, or the attorney's notes. The block of ``<LABEL> NO. <n>`` before it is
+the request as restated. On a filed file this reading is held to the paper
+reader's own (``carry.read_filed``): the two must name the same responses over
+the same blocks, or the file does not read.
 
 A bare ``INTERROGATORY NO. <n>`` heading (2026-11-23: a special interrogatory
 document headed that way failed the whole job) takes its kind from the
@@ -18,18 +21,20 @@ document does not read (:class:`ResponsesUnread`), never a guess.
 
 The Index of Exhibits is its own region (:class:`Index`: each exhibit's letter,
 title and lines), never part of the last response. The attorney's notes are no
-response either: a heading quoted in them opens nothing.
+response either: a heading quoted in them opens nothing. Where the firm's
+phrase ends at "Exhibit", the letter is filled by code from the document's own
+index, by the exhibit's title (:func:`fill`).
 
-Only a response's own blocks are ever edited (:func:`apply`), and only in three
-ways a value names: one exact sentence replaced by the firm's phrase, or the
-phrase put at the start of the response's first paragraph or the end of its
-last. The words written are always the firm's own (``rules.py``), never a
-model's; where the firm's phrase ends at "Exhibit", the letter is filled by
-code from the document's own index, by the exhibit's title (:func:`fill`), and a
-title the index does not hold exactly once leaves the response as filed.
-:func:`changed` says which responses two versions of a document differ in, and
-whether anything outside every response differs: the rehearsal's answer-key
-comparison and the job's own "nothing else changed" proof.
+WHAT A CHANGE ASKS (one path, step 2). Every change this step makes is one of
+eight closed kinds (:data:`ASK_KINDS`), each with a closed mode and part, and
+code holds one invariant per mode (``carry.prove``): ``add`` keeps every
+sentence the part had; ``remove`` writes no sentence the part did not have;
+``replace`` may rewrite the part. In every mode the request as restated is
+carried as filed.
+
+THE ONE ENDING. A change code cannot make is never guessed and never filed in
+part: :func:`held` ends the job ``held_for_smd`` with one closed reason
+(:data:`HOLDS`), nothing filed, the firm told nothing new, SMD finishes it.
 """
 
 from __future__ import annotations
@@ -38,8 +43,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..outcome import DraftingFailed
 from ..served import SET_TYPES
-from . import inplace
+from ..revise import inplace
 
 #: The request label a response heading carries -> its set type.
 LABELS: dict[str, str] = {label: kind for kind, (_name, label) in SET_TYPES.items()}
@@ -56,12 +62,10 @@ _MARKS = re.compile(r"[*_`]")
 #: sentence that starts with the same words ("Attorney's notes are protected
 #: ...") is a response's words, never the end of the responses.
 _INDEX = re.compile(r"^INDEX\s+OF\s+EXHIBITS\s*:?\s*$", re.I)
-_NOTES = re.compile(
-    r"^(?:=+\s*)?(?:NOTES\s+FOR\s+THE\s+ATTORNEY|ATTORNEY(?:'S|\u2019S)?\s+NOTES)\s*:?\s*(?:=+)?\s*$", re.I
-)
+_NOTES = re.compile(r"^(?:=+\s*)?(?:NOTES\s+FOR\s+THE\s+ATTORNEY|ATTORNEY(?:'S|’S)?\s+NOTES)\s*:?\s*(?:=+)?\s*$", re.I)
 #: An exhibit's line: "EXHIBIT B: TITLE", "EXHIBIT B - TITLE", "EXHIBIT B TITLE",
 #: "EXHIBIT AA: TITLE". The letters are capitals as written.
-_EXHIBIT = re.compile(r"^(?i:EXHIBIT)\s+([A-Z]{1,2})\b\s*[:.\-\u2013\u2014]?\s*(.*)$")
+_EXHIBIT = re.compile(r"^(?i:EXHIBIT)\s+([A-Z]{1,2})\b\s*[:.\-–—]?\s*(.*)$")
 #: Where the firm's phrase leaves the exhibit to be named: "Exhibit" at the
 #: phrase's end, or before a blank ("Exhibit ___", "Exhibit [letter]").
 _SLOT = re.compile(r"\b(Exhibits?)(?:\s+(?:_+|\[[^\]]*\]|\{[^}]*\}|<[^>]*>))?(?=\s*[.;,]?\s*$)")
@@ -69,8 +73,6 @@ _TITLE_FORM = re.compile(r"\b(SPECIAL(?:LY\s+PREPARED)?|FORM)\s+INTERROGATOR", r
 #: A bare interrogatory heading is the whole paragraph: a sentence that starts
 #: "Interrogatory No. 4 asks the same" is a response's words.
 _BARE_ALONE = re.compile(r"^INTERROGATORY\s+NO\.?\s*\d+(?:\.\d+)?\s*[:.]?\s*$", re.I)
-#: Where a value puts the firm's phrase.
-ACTIONS = ("replace", "start", "end")
 
 
 class ResponsesUnread(ValueError):
@@ -82,7 +84,7 @@ def plain(block: str) -> str:
     return " ".join(_MARKS.sub("", re.sub(r"^#{1,6}\s+", "", block)).split())
 
 
-def _head(block: str) -> tuple[bool, str, str, str] | None:
+def head(block: str) -> tuple[bool, str, str, str] | None:
     """(is a response heading, set type or ``BARE``, number, the text after the heading) or None."""
     if block.startswith("|"):
         return None
@@ -93,6 +95,11 @@ def _head(block: str) -> tuple[bool, str, str, str] | None:
     if label == BARE and not m.group(1) and not _BARE_ALONE.match(plain(block)):
         return None
     return bool(m.group(1)), BARE if label == BARE else LABELS.get(label, ""), m.group(3), m.group(4).strip()
+
+
+def label_match(text: str) -> re.Match[str] | None:
+    """A request or response heading at the start of ``text`` (its label, number and words)."""
+    return _HEAD.match(plain(text))
 
 
 def _title_kind(blocks: list[str], heads: list[Any]) -> str:
@@ -268,6 +275,23 @@ def _quiet(heads: list[Any], index: Index | None) -> list[Any]:
     return out
 
 
+def _response(blocks: list[str], heads: list[Any], i: int, floor: int, stops: set[int]) -> Response:
+    """The response headed at block ``i``: its request above, its body below."""
+    h = heads[i]
+    resp = Response(h[2], h[1], i, inline=bool(h[3]))
+    j = i - 1
+    while j > floor and heads[j] is None and not blocks[j].startswith("|"):
+        j -= 1
+    prev = heads[j] if j > floor else None
+    if prev is not None and not prev[0] and prev[2] == h[2]:
+        resp.request = list(range(j, i))
+    k = i + 1
+    while k < len(blocks) and heads[k] is None and k not in stops and not _ends(blocks[k]):
+        resp.body.append(k)
+        k += 1
+    return resp
+
+
 def read(md: str, set_type: str | None = None) -> Document:
     """The document's responses, in order, its index and its notes. ``set_type``
     is the kind it was delivered as, read only for a bare interrogatory heading
@@ -276,7 +300,7 @@ def read(md: str, set_type: str | None = None) -> Document:
     ``ResponsesUnread`` when nothing reads, when one number repeats, or when the
     document mixes set types."""
     blocks = inplace.blocks(md)
-    heads = [_head(b) for b in blocks]
+    heads = [head(b) for b in blocks]
     notes = _after_last(blocks, heads, _NOTES)
     index = _index(blocks, _after_last(blocks, heads, _INDEX))
     heads = _resolve(blocks, _quiet(heads, index), set_type)
@@ -285,19 +309,8 @@ def read(md: str, set_type: str | None = None) -> Document:
     for i, h in enumerate(heads):
         if h is None or not h[0]:
             continue
-        resp = Response(h[2], h[1], i, inline=bool(h[3]))
         floor = (out[-1].body or [out[-1].head])[-1] if out else -1
-        j = i - 1
-        while j > floor and heads[j] is None and not blocks[j].startswith("|"):
-            j -= 1
-        prev = heads[j] if j > floor else None
-        if prev is not None and not prev[0] and prev[2] == h[2]:
-            resp.request = list(range(j, i))
-        k = i + 1
-        while k < len(blocks) and heads[k] is None and k not in stops and not _ends(blocks[k]):
-            resp.body.append(k)
-            k += 1
-        out.append(resp)
+        out.append(_response(blocks, heads, i, floor, stops))
     if not out:
         # 2026-11-23: a request delivered its Index of Exhibits as a file of its
         # own, and reading it as a response document failed the whole request.
@@ -332,35 +345,25 @@ def numbered_as_served(doc: Document, served_numbers: list[int] | None) -> list[
     return []
 
 
-@dataclass(frozen=True)
-class Value:
-    """Where one rule's phrase goes in one response. ``phrase`` is the firm's
-    exact words (``rules.py`` resolves the model's choice to them). ``exhibits``
-    are the titles, as the document's index lists them, of the exhibits a
-    phrase ending at "Exhibit" points to: code turns them into letters (:func:`fill`)."""
+def changed(before: str, after: str, set_type: str | None = None) -> tuple[list[str], bool]:
+    """(the response numbers whose words differ, whether anything outside every
+    response differs) between two versions of one document: the rehearsal's
+    answer-key comparison."""
+    a, b = read(before, set_type), read(after, set_type)
+    an, bn = a.by_number(), b.by_number()
+    if list(an) != list(bn):
+        return sorted(set(an) ^ set(bn)), True
+    diff = [n for n in an if plain(a.text_of(an[n])) != plain(b.text_of(bn[n]))]
 
-    request: str
-    rule: str
-    action: str
-    phrase: str
-    sentence: str = ""
-    exhibits: tuple[str, ...] = ()
+    def outside(d: Document) -> list[str]:
+        mine = {i for r in d.responses for i in [r.head, *r.body]}
+        return [plain(x) for i, x in enumerate(d.blocks) if i not in mine]
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "exhibits", tuple(str(t) for t in self.exhibits))
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "request": self.request,
-            "rule": self.rule,
-            "action": self.action,
-            "phrase": self.phrase,
-            "sentence": self.sentence,
-            "exhibits": list(self.exhibits),
-        }
+    return diff, outside(a) != outside(b)
 
 
-#: Why a value was not made because its exhibit could not be named by code.
+# ---- the exhibit a firm's phrase names, by letter from the document's own index ---------------
+#: Why a change was not made because its exhibit could not be named by code.
 EXHIBIT_UNRESOLVED = "exhibit_unresolved"
 
 
@@ -408,83 +411,197 @@ def fill(doc: Document, phrase: str, titles: tuple[str, ...]) -> tuple[str, str]
     return (out if rest.strip() else out.rstrip() + "."), ""
 
 
-def _bare(phrase: str) -> str:
-    """The phrase as the already-says-this check reads it: end punctuation off,
-    so "... Exhibit B" in a response is the phrase "... Exhibit B." already."""
-    return " ".join(phrase.split()).rstrip(" .;,")
+# ---- what a change asks of a part ---------------------------------------------------------------
+#: The kinds of change this step makes by code, each (mode, part). A change of
+#: any other kind is not this step's: it is left for SMD by name, or held.
+ASK_KINDS: dict[str, tuple[str, str]] = {
+    "whole_document_rule": ("replace", "whole"),
+    "swap_stock_phrase": ("replace", "answer"),
+    "add_objection": ("add", "objections"),
+    "remove_objection": ("remove", "objections"),
+    "remove_sentence": ("remove", "whole"),
+    "insert_attorney_stated_fact": ("add", "answer"),
+    # Written by the first draft's writer from the matter's records (``unit_writer``).
+    "answer_from_records": ("replace", "answer"),  # its add check is write_asks', which lets a marker be filled
+    "rewrite_answer": ("replace", "answer"),
+}
+MODES = ("add", "replace", "remove")
+PARTS = ("objections", "answer", "whole")
+#: The email's instruction acts (``revise/instructions.ACTS``) as ask kinds.
+ACT_KINDS = {
+    "use_phrase": "swap_stock_phrase",
+    "add_objection": "add_objection",
+    "remove_objection": "remove_objection",
+    "remove_sentence": "remove_sentence",
+    "add_fact": "insert_attorney_stated_fact",
+    "answer_from_records": "answer_from_records",
+    "rewrite_answer": "rewrite_answer",
+}
 
 
-def holds(doc: Document, v: Value) -> list[int]:
-    """The editable blocks of ``v``'s response holding its sentence exactly."""
-    r = doc.by_number().get(v.request)
-    if r is None:
-        return []
-    return [i for i in r.editable if v.sentence and v.sentence in doc.blocks[i]]
+def asks(why_changed: dict[str, list[str]], instructions: Any, facts: list[dict[str, str]]) -> dict[str, list[str]]:
+    """Each changed response's ask kinds, from what changed it: a firm rule, the
+    other side's letter or a proposed objection taken is a whole-document rule;
+    the email is the acts of its instructions naming the response, and a fact
+    the attorney stated. An email change no instruction names is a rule's
+    (``replace``, the mode with no sentence check)."""
+    stated = {str(f["number"]) for f in facts}
+    out: dict[str, list[str]] = {}
+    for n, sources in why_changed.items():
+        kinds: set[str] = set()
+        for s in sources:
+            if s != "email":
+                kinds.add("whole_document_rule")
+                continue
+            acts = {i.act for i in instructions if i.source == "email" and n in i.numbers}
+            kinds |= {ACT_KINDS.get(a, "whole_document_rule") for a in acts}
+            kinds |= {"insert_attorney_stated_fact"} if n in stated else set()
+            kinds |= set() if acts or n in stated else {"whole_document_rule"}
+        out[n] = sorted(kinds)
+    return out
 
 
-def _place(blocks: list[str], r: Response, v: Value, phrase: str) -> str:
-    """``phrase`` placed in ``blocks`` as ``v`` says; "" when placed, else why not."""
-    if v.action == "replace":
-        at = [i for i in r.editable if v.sentence and blocks[i].count(v.sentence) == 1]
-        if len(at) != 1:
-            return "the sentence it replaces is not in the response as filed now"
-        after = blocks[at[0]].split(v.sentence, 1)[1][:1]
-        if after and after in ".;," and phrase.endswith("."):
-            phrase = phrase[:-1]  # the sentence's own end punctuation stays
-        blocks[at[0]] = blocks[at[0]].replace(v.sentence, phrase, 1)
-    elif v.action == "start":
-        if not r.body:
-            return "the response has no paragraph to start"
-        blocks[r.body[0]] = f"{phrase} {blocks[r.body[0]]}"
-    else:
-        i = r.editable[-1]
-        blocks[i] = f"{blocks[i]} {phrase}"
-    return ""
+def mode(kinds: set[str]) -> str:
+    """The one mode a part changed by ``kinds`` is held to: ``add`` or ``remove``
+    only when every kind is; else ``replace``. An unknown kind is ``replace``,
+    the mode with no sentence check, never a guess at a stricter one."""
+    modes = {ASK_KINDS[k][0] if k in ASK_KINDS else "replace" for k in kinds}
+    return next(iter(modes)) if len(modes) == 1 else "replace"
 
 
-def apply(doc: Document, values: list[Value]) -> tuple[Document, list[str], list[str]]:
-    """``values`` made in ``doc``: (the revised document, what was made, what
-    could not be). A response that already carries a phrase is left as filed;
-    a replace whose sentence is not in exactly one of its blocks is not made
-    (the staff may have rewritten it since); a phrase whose exhibit the index
-    does not name exactly once is not made (``exhibit_unresolved``)."""
-    blocks = list(doc.blocks)
-    did: list[str] = []
-    skipped: list[str] = []
+# ---- the one ending ----------------------------------------------------------------------------
+HELD = "held_for_smd"
+#: Why a change was held, closed. ``region_change``: it asks a change to a
+#: fixed part (caption, signature, proof of service); ``structure_change``: the
+#: file's responses are not the ones named or served (a number the file does
+#: not have, numbered other than served, a request restated other than
+#: served); ``unread``: the file, or a part to change, does not read (Word's
+#: tracked changes in it); ``over_cap``: the change costs more than the job's
+#: cap; ``staff_edit``: the change would lose a sentence staff saved mid-job;
+#: ``check_failed``: an answer written from the records failed its check twice;
+#: ``revise_base_moved``: a document was saved again after the job read it,
+#: found just before the first upload (``set_run._base_moved``); ``stage_left``:
+#: the firm-rules stage left a response it was asked to change; ``objection_not_in_book``:
+#: an objection was asked that neither the firm's book nor a firm rule's phrase
+#: has words for (``book_run.stage_left``).
+HOLDS = (
+    "region_change",
+    "structure_change",
+    "unread",
+    "over_cap",
+    "staff_edit",
+    "check_failed",
+    "revise_base_moved",
+    "stage_left",
+    "objection_not_in_book",
+)
+#: The instructions reader's words for a response number no document in scope has.
+NOT_IN_FILE = "is in no document in scope"
+#: A fixed part an ask names when it names no response.
+_REGION = re.compile(
+    r"(?i)\b(?:caption|signature|sign(?:ing|ature)?\s+block|signed\s+by|proof\s+of\s+service|verification"
+    r"|declaration|title\s+page|footer|header|page\s+numbers?|closing|dated?\s+line|general\s+objections"
+    r"|preliminary\s+statement)\b"
+)
+
+
+class Held(DraftingFailed):
+    """The hold, its reason and why kept, so a resume that already filed some
+    documents can say which (``set_run._plan``)."""
+
+    def __init__(self, reason: str, why: str, filed: tuple[str, ...] = (), maybe: tuple[str, ...] = ()) -> None:
+        self.reason, self.why, self.filed, self.maybe = reason, why, filed, maybe
+        said = [f"already filed before this stop: {', '.join(filed)}"] if filed else []
+        said += [f"may have been filed (sent, not read back): {', '.join(maybe)}"] if maybe else []
+        tail = f"; {'; '.join(said)}; nothing more was filed" if said else "; nothing was filed"
+        super().__init__(f"{HELD}: {reason}: {why}"[: max(0, 480 - len(tail))] + tail)
+
+
+def held(reason: str, why: str, filed: tuple[str, ...] = (), maybe: tuple[str, ...] = ()) -> Held:
+    """The job's one hold ending: nothing (more) filed, SMD finishes it, the
+    firm told nothing new. ``filed``: the documents a resumed job filed and
+    read back before; ``maybe``: those it sent but never read back."""
+    if reason not in HOLDS:
+        raise ValueError(f"unexpected hold reason {reason!r}")
+    return Held(reason, why, filed, maybe)
+
+
+def region_asked(quote: str, numbers: tuple[str, ...]) -> bool:
+    """An ask naming no response that names a fixed part of the paper."""
+    return not numbers and bool(_REGION.search(quote))
+
+
+def _fold(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", text).casefold().split())
+
+
+def restated(doc: Document, r: Response) -> str:
+    """Response ``r``'s request as restated, its label line's label off."""
+    words = plain(" ".join(plain(doc.blocks[i]) for i in r.request))
+    m = _HEAD.match(words)
+    return (m.group(4) if m else words).strip()
+
+
+def notes_blocks(doc: Document) -> list[int]:
+    """The blocks of the paper's notes for the attorney (its title among
+    ``vocab.TITLES["notes"]``) to the next attachment's title or the end: the
+    one part outside the responses a change writes again (``carry.notes_edits``)."""
+    from . import vocab
+
+    mine = {i for r in doc.responses for i in [r.head, *r.body, *r.request]}
+    out: list[int] = []
+    for i, b in enumerate(doc.blocks):
+        region = None if i in mine else vocab.title_region(plain(b))
+        if out and region is not None and region != "notes":
+            break
+        if out or region == "notes":
+            out.append(i)
+    return out
+
+
+def restated_as_served(doc: Document, served: dict[int, str], numbers: list[str]) -> list[str]:
+    """The numbers among ``numbers`` whose request the file restates other than
+    as served (case, spacing and punctuation aside). A response that restates no
+    request, or a number the served set does not have, is not compared."""
     by = doc.by_number()
-    for v in values:
-        r = by.get(v.request)
-        if r is None or not r.editable:
-            skipped.append(f"{v.request} ({v.rule}): the response has no paragraph of its own to carry it")
+    out = []
+    for n in numbers:
+        r = by.get(n)
+        if r is None or not r.request or not n.isdigit() or int(n) not in served:
             continue
-        phrase, why = fill(doc, v.phrase, v.exhibits)
-        if why:
-            skipped.append(f"{v.request} ({v.rule}): {EXHIBIT_UNRESOLVED}: {why}; left as filed")
-            continue
-        here = "\n\n".join(blocks[i] for i in r.editable)
-        if _bare(phrase) in " ".join(plain(here).split()):
-            skipped.append(f"{v.request} ({v.rule}): already reads as the rule says; left as filed")
-            continue
-        why = _place(blocks, r, v, phrase)
-        if why:
-            skipped.append(f"{v.request} ({v.rule}): {why}")
-            continue
-        did.append(f"{v.request} ({v.rule}): {v.action}")
-    new = Document(blocks, [Response(**vars(x)) for x in doc.responses], doc.index, doc.notes)
-    return new, did, skipped
+        if _fold(restated(doc, r)) != _fold(served[int(n)]):
+            out.append(n)
+    return out
 
 
-def changed(before: str, after: str, set_type: str | None = None) -> tuple[list[str], bool]:
-    """(the response numbers whose words differ, whether anything outside every
-    response differs) between two versions of one document."""
-    a, b = read(before, set_type), read(after, set_type)
-    an, bn = a.by_number(), b.by_number()
-    if list(an) != list(bn):
-        return sorted(set(an) ^ set(bn)), True
-    diff = [n for n in an if plain(a.text_of(an[n])) != plain(b.text_of(bn[n]))]
-
-    def outside(d: Document) -> list[str]:
-        mine = {i for r in d.responses for i in [r.head, *r.body]}
-        return [plain(x) for i, x in enumerate(d.blocks) if i not in mine]
-
-    return diff, outside(a) != outside(b)
+__all__ = [
+    "ACT_KINDS",
+    "ASK_KINDS",
+    "EXHIBIT_UNRESOLVED",
+    "HELD",
+    "HOLDS",
+    "Held",
+    "MODES",
+    "PARTS",
+    "Document",
+    "Exhibit",
+    "Index",
+    "Response",
+    "ResponsesUnread",
+    "changed",
+    "fill",
+    "has_slot",
+    "head",
+    "held",
+    "label_match",
+    "asks",
+    "mode",
+    "notes_blocks",
+    "numbered_as_served",
+    "plain",
+    "read",
+    "region_asked",
+    "restated",
+    "restated_as_served",
+    "title_key",
+]

@@ -30,7 +30,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from . import responses as rs
+from ..paper import target as tg
 
 #: "Exhibit B", "Exhibits A and C", "Exhibits A, B, and D", "Exhibit A & Exhibit B".
 _LETTERS = re.compile(
@@ -46,12 +46,12 @@ UNPAIRED = "index_unpaired"
 def letters(text: str) -> set[str]:
     """The exhibit letters a response's words point to."""
     out: set[str] = set()
-    for m in _LETTERS.finditer(rs.plain(text)):
+    for m in _LETTERS.finditer(tg.plain(text)):
         out |= set(re.findall(r"\b[A-Z]{1,2}\b", m.group(1)))
     return out
 
 
-def produced(doc: rs.Document) -> dict[str, set[str]]:
+def produced(doc: tg.Document) -> dict[str, set[str]]:
     return {r.number: letters(doc.text_of(r)) for r in doc.responses}
 
 
@@ -86,7 +86,7 @@ class IndexChange:
     left: tuple[tuple[str, str, str], ...]
 
 
-def recompute(index_doc: rs.Document, before: dict[str, set[str]], after: dict[str, set[str]]) -> IndexChange:
+def recompute(index_doc: tg.Document, before: dict[str, set[str]], after: dict[str, set[str]]) -> IndexChange:
     """The index lines' new words for what the revision changed; ``index_doc``
     holds the index (the production document itself, or its index file)."""
     if index_doc.index is None:
@@ -101,7 +101,7 @@ def recompute(index_doc: rs.Document, before: dict[str, set[str]], after: dict[s
     for ex in index_doc.index.exhibits:
         gone = {n for n in after if ex.letter in before.get(n, set()) and ex.letter not in after[n]}
         new = {n for n in after if ex.letter in after[n] and ex.letter not in before.get(n, set())}
-        lines = [(i, rs.plain(index_doc.blocks[i])) for i in ex.lines]
+        lines = [(i, tg.plain(index_doc.blocks[i])) for i in ex.lines]
         listed = [(i, line, line_numbers(line)) for i, line in lines]
         on_any = {n for _i, _l, nums in listed for n in nums or []}
         add = sorted(new - on_any, key=_key)

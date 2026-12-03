@@ -121,17 +121,21 @@ def test_two_entries_of_one_length_take_the_first_in_book_order():
     assert (key, how) == ("a", M.BOOK_ORDER)
 
 
-# ---- 2. a ground no entry names: a rule adopting the candidates takes the marker's own words ----
+# ---- 2. a ground no entry names: never the draft's own words (r22, 2026-12-02) ----
 
 
-def test_a_rule_adopting_the_candidates_takes_the_markers_own_sentence():
+def test_a_rule_adopting_the_candidates_never_takes_the_markers_own_sentence():
+    """The draft's own candidate sentence is left (the job holds,
+    ``book_run._settle``); its words that ARE a book entry's are that entry.
+    FALSIFIER: adopt the own sentence and the first marker files the model's words."""
     marker = _marker("equal access", "the information is equally available to Propounding Party")
     blocks = [f"{marker} Responding Party will produce the file."]
-    out, done = M.settle("7", blocks, BOOK, RFP, set(), adopt_own=True)
-    assert out == ["The information is equally available to Propounding Party. Responding Party will produce the file."]
-    assert done[0].how == M.OWN and not done[0].left
-    left, done = M.settle("7", blocks, BOOK, RFP, set())
-    assert left == blocks and done[0].left == M.PHRASE_MISSING
+    for adopt in (True, False):
+        left, done = M.settle("7", blocks, BOOK, RFP, set(), adopt_own=adopt)
+        assert left == blocks and done[0].left == M.PHRASE_MISSING
+    book_words = _marker("equal access", _fill(WP_LONG)[:-1])
+    out, done = M.settle("7", [book_words], BOOK, RFP, set(), adopt_own=True)
+    assert out == [_fill(WP_LONG)] and done[0].how == M.BOOK_WORDS and not done[0].left
     rules = [{"rule_id": "r-adopt", "wording": ["Adopt the candidate objections in the draft."]}]
     assert M.adopts(rules) and not M.adopts([{"rule_id": "r", "wording": ["Object on privacy."]}])
 
@@ -210,10 +214,20 @@ def test_a_rule_that_tells_the_draft_to_include_objections_is_an_adopt_rule():
     assert not M.adopts([{"rule_id": "r", "wording": ["Do not include boilerplate objections."]}])
 
 
-def test_a_marker_with_no_pipe_adopts_its_objection_sentence():
+#: The book with the third-party privacy objection the marker states.
+NO_PIPE_BOOK = book_mod.parse(
+    json.dumps([*ROWS, {"key": "obj_077", "kind": "objection", "text": NO_PIPE.replace("interrogatory", "{item}"),
+                        "names": [], "sets": [], "source": ""}])
+)  # fmt: skip
+
+
+def test_a_marker_with_no_pipe_takes_its_sentence_only_when_the_book_states_it():
     marker = f"{{{{ATTORNEY: CANDIDATE OBJECTION: {NO_PIPE}}}}}"
-    out, done = M.settle("1", [f"{marker} Answer one."], BOOK, "special_interrogatories", set(), adopt_own=True)
-    assert out == [f"{NO_PIPE} Answer one."] and done[0].how == M.OWN
+    blocks = [f"{marker} Answer one."]
+    out, done = M.settle("1", blocks, NO_PIPE_BOOK, "special_interrogatories", set(), adopt_own=True)
+    assert out == [f"{NO_PIPE} Answer one."] and done[0].how == M.BOOK_WORDS
+    out, done = M.settle("1", blocks, BOOK, "special_interrogatories", set(), adopt_own=True)
+    assert out == blocks and done[0].left == M.PHRASE_MISSING  # not the book's: left, the job holds
 
 
 def test_a_marker_with_no_pipe_drops_its_trailing_note_to_the_attorney():
@@ -223,7 +237,7 @@ def test_a_marker_with_no_pipe_drops_its_trailing_note_to_the_attorney():
         "[ATTORNEY: confirm the date range]",
     ):
         marker = f"{{{{ATTORNEY: CANDIDATE OBJECTION: {NO_PIPE} {note}}}}}"
-        out, _done = M.settle("17", [marker], BOOK, "special_interrogatories", set(), adopt_own=True)
+        out, _done = M.settle("17", [marker], NO_PIPE_BOOK, "special_interrogatories", set(), adopt_own=True)
         assert out == [NO_PIPE], note
 
 
@@ -299,8 +313,8 @@ def test_adopted_own_words_the_firm_states_in_full_are_put_back_whole() -> None:
     out, _done = M.settle("3", [marker], book, RFP, set(), adopt_own=True)
     assert out == [f"{_fill(first)} {second}"]
     short = "{{ATTORNEY: CANDIDATE OBJECTION: Responding Party objects to this request as vague.}}"
-    kept, _done = M.settle("3", [short], book, RFP, set(), adopt_own=True)
-    assert kept == ["Responding Party objects to this request as vague."]  # under 8 words: as written
+    kept, done = M.settle("3", [short], book, RFP, set(), adopt_own=True)
+    assert kept == [short] and done[0].left == M.PHRASE_MISSING  # under 8 words, no entry: never as written
 
 
 def test_an_express_assertion_follows_the_objection_it_asserts() -> None:

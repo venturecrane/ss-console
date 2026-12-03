@@ -220,7 +220,7 @@ def test_the_firm_file_accepts_the_switch_and_refuses_a_non_boolean(tmp_path):
 def test_an_index_inside_an_older_response_is_still_recomputed_in_place():
     """Example 6: an older delivered response whose index sits inside it is read
     as before (passes today; must keep passing)."""
-    from jobs.drafting.revise import blocks, responses as rs
+    from jobs.drafting.paper import carry, target as rs
 
     md = "\n\n".join(
         [
@@ -234,7 +234,7 @@ def test_an_index_inside_an_older_response_is_still_recomputed_in_place():
         ]
     )
     doc = rs.read(md + "\n")
-    after = rs.read(blocks.build(doc, {"2": ["No responsive documents exist."]}))
+    after = rs.read(carry.build(doc, {"2": ["No responsive documents exist."]}))
     ch = index_fix.recompute(doc, index_fix.produced(doc), index_fix.produced(after))
     assert list(ch.edits.values()) == ["1. Records of Example Clinic (Request No. 1)"]
 

@@ -217,3 +217,56 @@ def test_a_first_draft_reads_its_unread_rules_through_its_own_doorway(tmp_path):
     rows = [json.loads(line) for line in (run.data / spend.LEDGER_NAME).read_text().splitlines() if line.strip()]
     assert [r["stage"] for r in rows] == [reading.STAGE, grid.STAGE]  # each priced and recorded by the doorway
     assert json.loads((run.data / reading.FILE).read_text())
+
+
+# ---- a first draft gated by a release before the firm's-words check (r22 round 8) ----
+#: A rule asking an objection the invented book has no sentence for.
+CUMULATIVE = [{"rule_id": "r9", "text": "On every production response object that it is cumulative."}]
+CUMULATIVE_READ = {"rules": [{"rule": "r9", "clauses": [{"quote": "object that it is cumulative", "standing": True,
+                                                        "act": "add_objection", "doc_types": ["rfp_response"],
+                                                        "grounds": ["cumulative"], "when": "always"}]}]}  # fmt: skip
+
+
+class _CumulativeClient(ScriptedClient):
+    def _answer(self, params):
+        if json.dumps(reading.SYSTEM)[1:80] in json.dumps(params.get("system")):
+            return json.dumps(CUMULATIVE_READ)
+        return super()._answer(params)
+
+
+def _gated_on_main(tmp_path: Path, monkeypatch, gate_json: dict):
+    """A first draft whose gate a release before the check marked done, with
+    the gated text holding an objection that release's model wrote."""
+    from jobs.drafting import finish
+
+    run = _first_draft(tmp_path, _CumulativeClient())
+    (run.data / firm_wording.FILE).write_text(json.dumps({"rules": CUMULATIVE}), encoding="utf-8")
+    u = finish.Unit("set-1", "Responses", "requests_for_production", None, run.data / "units" / "set-1")
+    u.data.mkdir(parents=True)
+    written = "Responding Party objects to this request on the ground that it is cumulative of invented visits."
+    final = DRAFTED.replace(
+        "RESPONSE TO REQUEST FOR PRODUCTION NO. 1:\n\n", f"RESPONSE TO REQUEST FOR PRODUCTION NO. 1:\n\n{written} ", 1
+    )
+    assert written in final
+    (u.data / finish.FINAL).write_text(final, encoding="utf-8")
+    (u.data / "gate.json").write_text(json.dumps(gate_json), encoding="utf-8")
+    run._done(u.stage("gate"))
+    monkeypatch.setattr(finish.gate, "run", lambda *a, **k: {"passed": True, "refusals": [], "disposition": "pass"})
+    return run, u, final
+
+
+def test_a_first_draft_gated_before_the_check_is_gated_again_and_held(tmp_path, monkeypatch):
+    """Stopped after its gate on a release without the check, resumed on this
+    one: the gate runs again and the asked objection with no book words holds.
+    FALSIFIER: keep every done gate and the model's objection files."""
+    run, u, _final = _gated_on_main(tmp_path, monkeypatch, {"passed": True, "refusals": [], "repairs": []})
+    with pytest.raises(DraftingFailed, match="^held_for_smd: objection_not_in_book: set-1 No. 1; set-1 No. 2;"):
+        run._gate(u, "the draft, never read on a resume")
+    assert not run._is_done(u.stage("gate"))
+
+
+def test_a_first_draft_gated_under_the_check_is_kept_as_gated(tmp_path, monkeypatch):
+    marked = {"passed": True, "refusals": [], "repairs": [], "firm_check": hook.FIRM_CHECK}
+    run, u, final = _gated_on_main(tmp_path, monkeypatch, marked)
+    assert run._gate(u, "the draft, never read on a resume") == final
+    assert not (run.data / reading.FILE).exists()  # no stage, no read, no spend

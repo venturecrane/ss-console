@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from .. import format_check
-from . import inplace, layout as lay, prior, responses as rs
+from ..paper import target as tg
+from . import inplace, layout as lay, prior
 
 #: What a request may call each set type; a set type it names is in scope.
 NAMED: dict[str, re.Pattern[str]] = {
@@ -70,9 +71,9 @@ def edit_file(filed: Path, md: str, out: Path) -> tuple[inplace.Edit, list[str]]
     return ed, inplace.prove(ed, before, filed.read_bytes(), blob, md)
 
 
-def read_base(filed: Path, work: Path, set_type: str | None = None) -> tuple[str, rs.Document]:
+def read_base(filed: Path, work: Path, set_type: str | None = None) -> tuple[str, tg.Document]:
     """The filed file as markdown and responses, proven to write back unchanged.
-    ``set_type``: the kind it was delivered as (``rs.read``)."""
+    ``set_type``: the kind it was delivered as (``tg.read``)."""
     md = prior.docx_to_md(filed)
     ed, diffs = edit_file(filed, md, work / "base-roundtrip.docx")
     if diffs or ed.touched or ed.removed:
@@ -82,8 +83,8 @@ def read_base(filed: Path, work: Path, set_type: str | None = None) -> tuple[str
             + ")"
         )
     try:
-        return md, rs.read(md, set_type)
-    except rs.ResponsesUnread as exc:
+        return md, tg.read(md, set_type)
+    except tg.ResponsesUnread as exc:
         raise BaseUnproven(f"its responses cannot be pinned to request numbers: {exc}") from None
 
 
@@ -92,10 +93,18 @@ class BaseUnproven(ValueError):
 
 
 def served_numbers(records: list[dict[str, Any]], name: str, set_type: str) -> list[int] | None:
-    """The request numbers served for the set this file answers, from the prior
+    """The request numbers served for the set this file answers (:func:`served_text`)."""
+    from ..served import numbering
+
+    text = served_text(records, name, set_type)
+    return None if text is None else numbering(text)
+
+
+def served_text(records: list[dict[str, Any]], name: str, set_type: str) -> str | None:
+    """The served requests' text for the set this file answers, from the prior
     jobs' kept served sets (``forms/saved.SERVED_FILES``): the set the file was
     filed for by name, else the one set of its type. None when none is known."""
-    from ..served import ServedSet, numbering
+    from ..served import ServedSet
 
     stem = name[:-5] if name.lower().endswith(".docx") else name
     for rec in records:
@@ -104,9 +113,9 @@ def served_numbers(records: list[dict[str, Any]], name: str, set_type: str) -> l
         for row in rec.get("served_outcomes") or []:
             doc = str(row.get("document") or "")
             if doc in (name, stem) and row.get("set") in by_label:
-                return numbering(by_label[row["set"]].request_text)
+                return by_label[row["set"]].request_text
     of_type = [ServedSet(**s) for rec in records for s in rec.get("served") or [] if s.get("set_type") == set_type]
-    return numbering(of_type[0].request_text) if len(of_type) == 1 else None
+    return of_type[0].request_text if len(of_type) == 1 else None
 
 
 def prior_records(data: Path) -> list[dict[str, Any]]:
@@ -114,40 +123,6 @@ def prior_records(data: Path) -> list[dict[str, Any]]:
 
     d = Path(data) / PRIOR_RECORDS
     return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(d.glob("*.json"))] if d.is_dir() else []
-
-
-def revise_one(
-    base_md: str,
-    filed: Path,
-    values: list[rs.Value],
-    out: Path,
-    cls: str,
-    fmt: dict[str, Any] | None,
-    set_type: str | None = None,
-) -> dict[str, Any]:
-    """The values made in the filed file at ``out``, proven: only the responses
-    they name changed, the XML unchanged beyond the paragraphs rewritten, and no
-    kind of format finding the filed file did not already have (``finding_kind``;
-    ``fmt`` None: a
-    rehearsal without the firm's inputs, no format check). Raises ``Refused``."""
-    doc = rs.read(base_md, set_type)
-    new, did, skipped = rs.apply(doc, values)
-    rec: dict[str, Any] = {"did": did, "skipped": skipped, "changed": [], "out": None}
-    if new.md == doc.md:
-        return rec
-    ed, diffs = edit_file(filed, new.md, out)
-    if diffs:
-        raise Refused("revise_layout_lost", "the revision changes what no rule names: " + "; ".join(diffs)[:300])
-    numbers, outside = rs.changed(doc.md, new.md, set_type)
-    allowed = {v.request for v in values}
-    if outside or not set(numbers) <= allowed:
-        raise Refused("revise_layout_lost", f"words outside the responses the rules name changed ({numbers})")
-    if fmt is not None:
-        new_fails = new_findings(filed, out, cls, fmt)
-        if new_fails:
-            raise Refused("format_check", "the revision brings in: " + "; ".join(new_fails)[:300])
-    rec.update(changed=numbers, out=str(out), touched=len(ed.touched))
-    return rec
 
 
 def new_findings(filed: Path, out: Path, cls: str, fmt: dict[str, Any]) -> list[str]:

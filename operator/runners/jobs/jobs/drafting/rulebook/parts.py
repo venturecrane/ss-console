@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from ..revise import responses as rs
+from ..paper import target as tg, vocab
 from .book import Book, bare
 from .types import Part, PartsDoc
 
@@ -24,15 +24,11 @@ from .types import Part, PartsDoc
 #: a closing bracket or quote, before the lead-ins discovery prose uses.
 ANCHOR = re.compile(
     r"(?<=[.)”\"])\s+(?=(?:Responding Party|Without waiving|Subject to|As to|Plaintiff|Limited to|After a diligent"
-    r"|No documents|The documents?|This request|These|Defendant|Pursuant|Per |Documents|Please|Exhibit)\b)"
+    r"|No documents|The documents?|This request|These|Defendant|Pursuant|Per |Documents|Please|Exhibit"
+    r"|To the extent)\b)"
 )
-#: The transition between the objections and the answer.
-TRANSITION = re.compile(r"^(?:Without waiving|Subject to)\s+(?:said|the|these|its|all)\s+objections?\b[^.]*?:?$", re.I)
-#: Where a transition that runs into the answer in one sentence ends.
-_TRANS_LEAD = re.compile(
-    r"^(Without waiving (?:said|the|these) objections,? \S+(?: \S+)? responds? as follows:?)\s+(?=\S)", re.I
-)
-OBJECTION = re.compile(r"^(?:Responding Party|Plaintiff|Defendant)\s+(?:further\s+|also\s+)?objects?\b", re.I)
+#: The objection reader is the paper vocabulary's, one for every caller (``vocab.OBJECTION``).
+TRANSITION, _TRANS_LEAD, OBJECTION = vocab.TRANSITION, vocab.TRANS_LEAD, vocab.OBJECTION
 
 
 def sentences(text: str) -> list[tuple[int, str]]:
@@ -61,21 +57,20 @@ def role(sentence: str, book: Book | None) -> tuple[str, str, str]:
         e = book.entries[key]
         r = {"objection": "objection", "transition": "transition"}.get(e.kind, "disposition")
         return r, key, ", ".join(e.names) if r == "objection" else ""
-    s = " ".join(sentence.split())
-    if TRANSITION.match(s) or _TRANS_LEAD.match(s + " x"):
+    if vocab.transition(sentence):
         return "transition", "", ""
-    if OBJECTION.match(s):
+    if vocab.objects(sentence):
         return "objection", "", ""
     return "other", "", ""
 
 
-def item_parts(doc: rs.Document, r: rs.Response, book: Book | None) -> tuple[Part, ...]:
+def item_parts(doc: tg.Document, r: tg.Response, book: Book | None) -> tuple[Part, ...]:
     out: list[Part] = []
     for i in r.editable:
         text = doc.blocks[i]
         skip = 0
         if i == r.head:  # a heading carrying response words: only the words after it
-            got = rs._HEAD.match(rs.plain(text))
+            got = tg.label_match(text)
             tail = got.group(4).strip() if got else ""
             skip = text.rfind(tail) if tail else -1
             if skip < 0:
@@ -91,8 +86,8 @@ def read(md: str, doc_type: str, hint: str | None = None, book: Book | None = No
     as numbered responses."""
     del doc_type
     try:
-        doc = rs.read(md, hint)
-    except rs.ResponsesUnread:
+        doc = tg.read(md, hint)
+    except tg.ResponsesUnread:
         return PartsDoc()
     return PartsDoc({r.number: item_parts(doc, r, book) for r in doc.responses})
 
