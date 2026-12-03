@@ -352,6 +352,16 @@ def test_a_row_that_ends_unsent_fails_the_job_and_pages(tmp_path: Path, seat: di
     assert lane._daemon_state(JOB)["state"] == "failed" and "reply_unproven" in client.alerts
 
 
+def test_a_rejected_row_reports_the_cause_smd_named(tmp_path: Path, seat: dict[str, Path]) -> None:
+    """FALSIFIER: the lane reported only ``rejected``, so the job's record
+    could not say which miss it was (2026-12-03)."""
+    lane, client, row = _delivered(tmp_path, seat)
+    rr.write_row({**row, "status": rr.STATUS_REJECTED, "reject_reason": "wrong_file"}, seat["review"])
+    lane.check_review_watches()
+    assert client.records[-1]["delivery"]["status"] == rr.STATUS_REJECTED
+    assert client.records[-1]["delivery"]["decision"] == "wrong_file"
+
+
 def test_a_row_still_in_review_after_four_hours_pages_once(tmp_path: Path, seat: dict[str, Path]) -> None:
     lane, client, _row = _delivered(tmp_path, seat)
     lane.check_review_watches()

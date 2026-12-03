@@ -512,18 +512,24 @@ class RecordsLane(DraftingLane):
         if status == rr.STATUS_SENT:
             self._finish(job_id, st, "delivered", status)
         elif status in (rr.STATUS_REJECTED, rr.STATUS_EXPIRED, rr.STATUS_FAILED):
-            self._finish(job_id, st, "failed", status)
+            self._finish(job_id, st, "failed", status, str(row.get("reject_reason") or ""))
         elif not w.get("alerted") and self.clock() - float(w.get("since") or 0) >= REVIEW_ALERT_SECONDS:
             if proof_watch.alert(self, job_id, "review_held", "a records reply has waited four hours in SMD review"):
                 self._write_state(job_id, review_watch={**w, "alerted": True})
 
-    def _finish(self, job_id: str, st: dict[str, Any], state: str, status: str) -> None:
+    def _finish(self, job_id: str, st: dict[str, Any], state: str, status: str, why: str = "") -> None:
         w = st["review_watch"]
         try:
             # The digest rides every review record: the broker's close reads it
-            # to find ROOT's decision on exactly this row.
+            # to find ROOT's decision on exactly this row. A reject's cause
+            # (wrong_file, wrong_pages, missing_file, other) rides as ``decision``.
             digest = str((st.get("row") or {}).get("digest") or "")
-            delivery = {"review_id": w["id"], **({"digest": digest} if digest else {}), "status": status}
+            delivery = {
+                "review_id": w["id"],
+                **({"digest": digest} if digest else {}),
+                "status": status,
+                **({"decision": why} if why else {}),
+            }
             self.broker.record(job_id, None, {"delivery": delivery})
         except BrokerError as exc:
             if not str(exc).startswith("broker refused"):

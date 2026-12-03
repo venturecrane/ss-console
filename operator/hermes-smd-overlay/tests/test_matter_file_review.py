@@ -98,7 +98,30 @@ def test_decide_refuses_a_stale_digest_and_an_expired_approval() -> None:
     old = _row(now=time.time() - rev.TTL_SECONDS - 5)
     with pytest.raises(rev.ReviewError, match="expired"):
         rev.decide(old["id"], "approve", old["digest"])
-    assert rev.decide(old["id"], "reject", old["digest"]).name.endswith(".reject")
+    assert rev.decide(old["id"], "reject", old["digest"], reason="other").name.endswith(".reject")
+
+
+def test_a_reject_must_name_its_cause(monkeypatch) -> None:
+    """FALSIFIER: ``reject <id> <digest>`` wrote a decision with no cause, so
+    a rejected records reply left nothing saying which miss it was."""
+    row = _row()
+    with pytest.raises(rev.ReviewError, match="says why"):
+        rev.decide(row["id"], "reject", row["digest"])
+    with pytest.raises(rev.ReviewError, match="says why"):
+        rev.decide(row["id"], "reject", row["digest"], reason="looked wrong")
+    with pytest.raises(SystemExit):
+        rev.main(["reject", row["id"], row["digest"]])  # --reason is required
+    path = rev.decide(row["id"], "reject", row["digest"], reason="wrong_file")
+    assert path.read_text() == "wrong_file"
+    # The gateway reads the cause only from a ROOT-owned reject of this exact row.
+    real = os.lstat
+    monkeypatch.setattr(
+        os,
+        "lstat",
+        lambda p, *a, **k: os.stat_result((*real(p, *a, **k)[:4], 0, *real(p, *a, **k)[5:])),
+    )
+    assert rev.reject_reason(None, row) == "wrong_file"
+    assert rev.reject_reason(None, {**row, "digest": "0" * 64}) == ""
 
 
 def test_only_a_root_owned_decision_counts(monkeypatch) -> None:

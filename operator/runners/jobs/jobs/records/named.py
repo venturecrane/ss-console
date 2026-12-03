@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import rank, search
+from . import assemble, rank, search
 from .outcome import RecordsHold
 
 #: An active PDF key outside stream data (the broker's wall,
@@ -43,7 +43,9 @@ def named_file(run: Any, mid: str, rec: dict[str, Any], files: dict[str, Any]) -
         rows, _complete = mf._all_files(run.client, mid)
     except Exception as exc:  # could not look is never "no file is named for it"
         raise RecordsHold("finder_failed: the matter's files could not be listed") from exc
-    pdfs = [r for r in rows if rank.is_pdf(r) and r.get("id")]
+    # An internal paper (attorney notes, SMD's own) is never sent, by its own
+    # name or as the one PDF of a folder the request names.
+    pdfs = [r for r in rows if rank.is_pdf(r) and r.get("id") and not rank.internal(r.get("name"), rec)]
     try:
         folders = mf._folder_paths(run.client, mid)
     except Exception:  # noqa: BLE001 - unreadable folders name no file; the finder path runs
@@ -66,29 +68,16 @@ def named_file(run: Any, mid: str, rec: dict[str, Any], files: dict[str, Any]) -
     if len(hits) != 1:
         return None
     (fid,) = hits
-    return fid if run._fetch(mid, fid, files) else None
+    if not run._fetch(mid, fid, files) or int(files[fid].get("size") or 0) > mf.MAX_FILE_BYTES:
+        return None  # over the size one email carries: the page finder's pages go instead
+    return fid
 
 
 def keep_whole(run: Any, n: int, fid: str, mid: str, rec: dict[str, Any], meta: dict[str, Any]) -> None:
     """The named file's result in the finder's shape: found, every page, so
     the cut takes the whole file and the facts say "the whole file"."""
-    total = int(meta["page_count"])
-    result = {
-        "schemaVersion": 2,
-        "pageCount": total,
-        "counts": {"pages": total, "read": 0, "unreadable": 0, "notReached": 0},
-        "namedFile": True,
-        "items": [
-            {
-                "asked": rec["asked"],
-                "found": True,
-                "established": True,
-                "ranges": [{"pages": f"1-{total}" if total > 1 else "1"}],
-            }
-        ],
-    }
     if not run.locate_path(n, fid).is_file():
-        search._keep(run, n, fid, mid, meta, result, save=True)
+        search._keep(run, n, fid, mid, meta, assemble.whole(rec, meta), save=True)
 
 
 __all__ = ["as_stored", "keep_whole", "named_file"]
