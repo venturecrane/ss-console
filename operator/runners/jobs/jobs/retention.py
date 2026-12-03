@@ -46,7 +46,9 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import stat
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger("jobs.daemon")
@@ -144,7 +146,34 @@ def wipe_expired(d: Any, terminal: frozenset[str]) -> list[str]:
         if state in PARKED:
             close_wiped_hold(d, path.name)
     close_dead_holds(d)
+    _wipe_stale_staging(d)
     return wiped
+
+
+#: Where a redo's staged copy of a delivered job's work waits for its seed
+#: (``medchron/redo_seed.SEED_DIR``; named here so retention imports no lane).
+REDO_STAGING_DIR = "redo-seed"
+
+
+def _wipe_stale_staging(d: Any) -> None:
+    """A staged redo copy is seeded on its job's first tick, then removed; one
+    still here past the terminal window was left by an exit nothing else
+    caught, and holds the firm's records: removed like any workdir."""
+    root = Path(getattr(d, "run_dir", "")) / REDO_STAGING_DIR
+    if not getattr(d, "run_dir", None) or not root.is_dir():
+        return
+    for path in list(root.iterdir()):
+        try:
+            age = d.clock() - path.stat().st_mtime
+        except OSError:
+            continue
+        if age < float(d.wipe_hours) * 3600:
+            continue
+        for p in path.rglob("*"):
+            if p.is_file():
+                os.chmod(p, stat.S_IRUSR | stat.S_IWUSR)
+        shutil.rmtree(path, ignore_errors=True)
+        logger.warning("wiped a redo's staged copy %s left %.1f hours", path.name, age / 3600)
 
 
 #: How long past its window a workdir whose DELIVER wake is still pending is

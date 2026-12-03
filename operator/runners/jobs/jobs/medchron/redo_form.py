@@ -1,8 +1,7 @@
 """Redo a delivered chronology in the current form: SMD's act, root on the seat.
 
     python -m jobs.medchron.redo_form <old_job_id> --by <who> --source <why> --cap <usd>
-        [--saved-work <old data/<slug>/ copy>] [--envelope <saved envelope.json>]
-        [--old-docx <saved delivered .docx>] [--dry-run]
+        [--saved-work <old data/<slug>/ copy>] [--envelope <saved envelope.json>] [--dry-run]
 
 WHY (2026-12-02). We changed the chronology's form (each visit written once).
 A delivered chronology could not be rebuilt in it: a RUN on a matter that holds
@@ -14,17 +13,25 @@ only for entries the merge changed.
 
 WHAT IT DOES, in order:
 
-1. Measures the delivered document's pages (``redo.measure``): the old job's
-   own rendered chronology while its job dir is on the volume (wiped 72 hours
-   after delivery), or the copy named with ``--old-docx``. The broker checks its
-   bytes are a file the delivered job filed.
+1. Fetches the delivered chronology from the matter by the file id its
+   delivery record names (``drafting/revise/fetch_filed``) and proves its bytes
+   are the ones filed then (the filed version wins: an edit made in place is
+   ``redo_refused:base_edited``; a record with no file id or hash is
+   ``redo_refused:base_unproven``), then measures its pages
+   (``redo.measure``). Checks the saved work is the delivered job's own
+   (``check_saved_work``: matter, clients, the files it pulled), else
+   ``redo_unseeded:``; a chronology SMD filed by hand is redone only from
+   saved work holding every source it cites (``redo_refused:hand_delivered``).
 2. Refuses when a redo of the same job is already queued, running or held
    (``in_flight``), before touching anything; the broker refuses it again.
 3. Stages the delivered job's saved work (its own ``data/<slug>/``, or the copy
    named with ``--saved-work``) under a token unique to this run
    (``redo_seed.stage``): only what the stages before the merge wrote, plus a
    read-only side copy of the rest for ``redo_reuse``. The token rides the
-   redo's envelope (``redo_staging``), so no other run ever touches it.
+   redo's envelope (``redo_staging``), so no other run ever touches it. A
+   delivered job that holds any recorded decision is refused, never carried
+   (``redo_seed.DECISIONS``). Whatever ends the command before the broker
+   queues the redo removes the staged copy.
 4. Submits through the broker's ``medchron_job_submit`` as root with a ``redo``
    block. The broker rebuilds the envelope from its ledger (matter, requester and
    thread from the delivered row, so the reply lands in the firm's thread; the
@@ -44,12 +51,11 @@ and buy, counted with the same content keys the run reuses answers by
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import secrets
-import shutil
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -62,25 +68,111 @@ from ..seat_config import SLUG_VAR
 ENV_NAMES = (SOCKET_ENV, SLUG_VAR, RUN_DIR_ENV)
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def filed_base(d: Any, old: str, dest_dir: Path, seat_factory: Any = None) -> tuple[Path, dict[str, Any]]:
+    """The delivered chronology as it sits in the matter now, fetched by the file
+    id its delivery record names and proven to be the bytes filed then (the
+    filed version wins: a rebuild from records cannot carry an edit made in
+    place). Returns (the fetched file, the broker's base record). Raises
+    Refused: ``redo_refused:base_unproven`` when the record names no file id
+    or hash, or the file cannot be read; ``redo_refused:base_edited`` when its
+    bytes are not the ones filed."""
+    from ..drafting.outcome import DraftingFailed
+    from ..drafting.revise import fetch_filed
 
-
-def old_document(d: Any, old: str, given: str | None) -> Path:
-    """The delivered chronology to measure: ``given``, or the one rendered in
-    the old job's own dir. Raises Refused when there is none, or several."""
-    if given:
-        p = Path(given)
-        if not p.is_file():
-            raise Refused(f"--old-docx {given}: no such file")
-        return p
-    found = sorted(Path(d.job_dir(old)).glob("data/*/out/*/*Medical Chronology*.docx"))
-    if len(found) != 1:
+    job = d.broker._request({"action": "medchron_job_status", "job_id": old, "redo_base": True}).get("job") or {}
+    base = job.get("redo_base") or {}
+    if job.get("state") != "delivered" or not base:
+        raise Refused(f"redo_refused:not_delivered: job {old} is not a delivered chronology; nothing was submitted")
+    if not (base.get("file_id") and base.get("sha256") and base.get("matter_id")):
         raise Refused(
-            f"the old job's own chronology is {'not on the volume' if not found else 'not one file'}; "
-            "pass the delivered document with --old-docx"
+            "redo_refused:base_unproven: the delivery record names no file id or hash for the chronology it filed, "
+            "so the document in the matter cannot be proven to be it; nothing was submitted"
         )
-    return found[0]
+    name = str(base.get("name") or "the delivered chronology")
+    dest = dest_dir / "filed-base.docx"
+    try:
+        seat = seat_factory() if seat_factory else _open_seat(d)
+        fetch_filed.fetch(seat, str(base["matter_id"]), str(base["file_id"]), dest, name)
+    except (DraftingFailed, OSError, RuntimeError, ValueError) as exc:
+        raise Refused(
+            f"redo_refused:base_unproven: {name} could not be read from the matter ({type(exc).__name__}); "
+            "nothing was submitted"
+        ) from exc
+    if fetch_filed.matter_sha(dest) != base["sha256"]:
+        raise Refused(
+            f"redo_refused:base_edited: {name} in the matter is not the document filed at delivery (it was edited in "
+            "place); a rebuild from the records cannot carry those edits; nothing was submitted"
+        )
+    return dest, base
+
+
+def _open_seat(d: Any) -> Any:
+    from ..seat import open_seat
+
+    return open_seat(str(d.customer_slug))
+
+
+def check_saved_work(saved: Path, units: list[str], base: dict[str, Any], env: dict[str, Any]) -> None:
+    """The saved work is the delivered job's own: its envelope's matter is the
+    row's, every unit's surname is one of the row's clients, and every file it
+    pulled is one the delivered job recorded reading. Raises Refused
+    (``redo_unseeded:``) before anything is staged."""
+
+    def no(why: str) -> Refused:
+        return Refused(
+            f"redo_unseeded: the saved work at {saved} is not the delivered job's own ({why}); nothing was staged"
+        )
+
+    matter = str((env.get("matter") or {}).get("id") or "")
+    if matter and matter != str(base.get("matter_id")):
+        raise no("its envelope names another matter")
+    keys = base.get("client_keys")
+    spec = _read_json(saved / "units.json")
+    if not isinstance(keys, list) or not isinstance(spec, dict):
+        raise no("the clients cannot be compared")
+    for u in units:
+        surname = str((spec.get(u) or {}).get("surname") or "").strip().lower()
+        if not surname or not any(surname in str(k) for k in keys):
+            raise no(f"unit {u} is not one of the delivered job's clients")
+    known = base.get("document_ids")
+    try:
+        lines = (saved / "raw_manifest.jsonl").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        raise no("it has no record of the files it pulled") from None
+    rows = [r for r in (_loads(x) for x in lines if x.strip()) if isinstance(r, dict)]
+    ids = {str(r.get("id")) for r in rows}
+    if base.get("hand_delivered"):
+        hand_matches(rows, base.get("cited_sources"))
+    if not isinstance(known, list) or not ids or not ids <= set(map(str, known)):
+        raise no("it pulled files the delivered job did not record reading")
+
+
+def hand_matches(rows: list[dict[str, Any]], cited: Any) -> None:
+    """A chronology SMD filed by hand is redone only from saved work that holds
+    every source it cited, byte for byte (the row's ``cited_sources``): the
+    saved work may be a different run than the one filed. Raises Refused
+    (``redo_refused:hand_delivered``)."""
+    want = {str(f): str(h) for files in (cited or {}).values() if isinstance(files, dict) for f, h in files.items()}
+    have = {str(r.get("id")): str(r.get("sha256") or "") for r in rows if r.get("ok") is not False}
+    if not isinstance(cited, dict) or not want or any(have.get(f) != h for f, h in want.items()):
+        raise Refused(
+            "redo_refused:hand_delivered: SMD filed this chronology by hand, and the saved work does not hold every "
+            "source it cites as filed; nothing was staged"
+        )
+
+
+def _loads(line: str) -> Any:
+    try:
+        return json.loads(line)
+    except ValueError:
+        return None
+
+
+def _read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def old_envelope(d: Any, old: str, given: str | None) -> dict[str, Any]:
@@ -120,11 +212,11 @@ def estimate(source: Path, units: list[str], cfg: Any, env: dict[str, Any] | Non
     unit: the visits (clusters), how many the merge settles in code and how
     many go to the model (each a paid call). With the envelope (``env``),
     over the entries known before any paid merge (the assembled ones and the
-    code-merged ones), the pre-incident verdicts and short forms reused and
-    paid, counted with the keys the run uses (``redo_reuse``); every
-    model-merged entry is new and is paid. The entry audit reads each changed
-    entry (``entry_reads_at_most``, an upper bound: its key is the exact
-    request, built only at the run)."""
+    code-merged ones), the pre-incident verdicts reused and paid, counted
+    with the keys the run uses (``redo_reuse``); every model-merged entry is
+    new and is paid, and so is every short form. The entry audit reads each
+    changed entry (``entry_reads_at_most``, an upper bound: its key is the
+    exact request, built only at the run)."""
     from ..stages import merge, merge_falsify as mf
 
     out: dict[str, Any] = {}
@@ -153,13 +245,14 @@ def estimate(source: Path, units: list[str], cfg: Any, env: dict[str, Any] | Non
 
 
 def _reuse(source: Path, unit: str, cfg: Any, env: dict[str, Any], known: str) -> dict[str, int]:
-    """Reused and paid counts for the filter and condense over ``known``, keyed
-    exactly as the run keys them, with ``source`` as the delivered work."""
+    """Reused and paid counts for the pre-incident filter over ``known``, keyed
+    exactly as the run keys them, with ``source`` as the delivered work. The
+    condense is always paid (``redo_reuse``)."""
     from types import SimpleNamespace
 
-    from . import form as form_mod, redo_reuse
+    from . import prompts, redo_reuse
     from .. import llm
-    from ..stages import condense, scope
+    from ..stages import scope
 
     incident = str((env.get("incident") or {}).get("date") or "")
     named = next((x for x in env.get("units") or [] if isinstance(x, dict) and x.get("unit") == unit), {})
@@ -170,29 +263,12 @@ def _reuse(source: Path, unit: str, cfg: Any, env: dict[str, Any], known: str) -
         cfg=cfg, slug_dir=source, log=lambda *_: None,
     )  # fmt: skip
     entries = scope.split_entries(known.strip())
-    judge, mech = llm.model_for(cfg, "judgment"), llm.model_for(cfg, "mechanical")
-    verdicts = redo_reuse.filter_verdicts(sr, judge, prior=source)
+    judge = llm.model_for(cfg, "judgment")
+    asked = redo_reuse.prompt_sha(prompts.load("filter-system", cfg))
+    verdicts = redo_reuse.filter_verdicts(sr, prior=source)
     pre = [e for e in entries if e["iso"] < incident]
-    hit = sum(1 for e in pre if redo_reuse.filter_key(e["text"], judge, str(job.injuries)) in verdicts)
-    form = form_mod.read(source, unit)
-    shorts = redo_reuse.condensed(sr, form, mech, prior=source)
-    _, texts = condense.split_entries(known.strip())
-    routine = [
-        t
-        for t in texts
-        if condense.is_routine(t) and len(t.split()) > condense.MIN_WORDS and condense.iso_of(t) >= incident
-    ]
-    kept = sum(
-        1
-        for t in routine
-        if (got := shorts.get(redo_reuse.condense_key(t, form, mech))) is not None and condense.accept(t, got) is None
-    )
-    return {
-        "preincident_verdicts_reused": hit,
-        "preincident_verdicts_paid": len(pre) - hit,
-        "short_forms_reused": kept,
-        "short_forms_paid": len(routine) - kept,
-    }
+    hit = sum(1 for e in pre if redo_reuse.filter_key(e["text"], judge, str(job.injuries), asked) in verdicts)
+    return {"preincident_verdicts_reused": hit, "preincident_verdicts_paid": len(pre) - hit}
 
 
 def plan(
@@ -203,21 +279,24 @@ def plan(
     source: str,
     cap: float,
     envelope: str | None = None,
-    old_docx: str | None = None,
     convert: Any = None,
     work: str | None = None,
     staging: str | None = None,
+    seat_factory: Any = None,
 ) -> dict[str, Any]:
-    """The submit request, every check that needs no broker done. Raises Refused."""
+    """The submit request, every check done before anything is staged. Raises Refused."""
     if not by.strip() or not source.strip():
         raise Refused("--by (who asked) and --source (why) are both required")
     if not (isinstance(cap, (int, float)) and cap > 0):
         raise Refused("--cap must be a positive number of dollars")
-    doc = old_document(d, old, old_docx)
-    try:
-        pages = redo.measure(doc, convert=convert)
-    except redo.Unmeasured as exc:
-        raise Refused(f"the delivered document's pages could not be measured ({exc}); nothing was submitted") from exc
+    with tempfile.TemporaryDirectory(prefix="redo-base-") as tmp:
+        doc, base = filed_base(d, old, Path(tmp), seat_factory)
+        try:
+            pages = redo.measure(doc, convert=convert)
+        except redo.Unmeasured as exc:
+            raise Refused(
+                f"the delivered document's pages could not be measured ({exc}); nothing was submitted"
+            ) from exc
     env = old_envelope(d, old, envelope)
     saved = saved_work(d, old, work)
     units = units_of(env, saved)
@@ -227,6 +306,7 @@ def plan(
             f"the delivered job's saved work is not at {saved} (no assembled entries for {missing or 'any unit'}); "
             "pass a saved copy of its data/<slug>/ with --saved-work"
         )
+    check_saved_work(saved, units, base, env)
     return {
         "work": {"source": str(saved), "units": units},
         "action": "medchron_job_submit",
@@ -236,7 +316,7 @@ def plan(
             "by": by.strip(),
             "why": source.strip(),
             "pages_before": pages,
-            "old_sha256": _sha256(doc),
+            "old_sha256": base["sha256"],
             # Unique to this run: the staged work's name (``redo_seed.staging``).
             "staging": staging or f"{old}-{secrets.token_hex(4)}",
         },
@@ -266,7 +346,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--source", required=True, help="why (the decision or message it rests on)")
     ap.add_argument("--cap", required=True, type=float, help="the redo's spend cap in dollars")
     ap.add_argument("--envelope", help="a saved copy of the old job's envelope.json (once its dir is wiped)")
-    ap.add_argument("--old-docx", help="a saved copy of the delivered chronology (once its dir is wiped)")
     ap.add_argument("--saved-work", help="a saved copy of the old job's data/<slug>/ (once its dir is wiped)")
     ap.add_argument("--dry-run", action="store_true", help="measure, price at $0 and print; stage and submit nothing")
     a = ap.parse_args(argv)
@@ -280,6 +359,8 @@ def main(argv: list[str] | None = None) -> int:
     from . import lane as lane_mod
 
     d = lane_mod.build()
+    staged: Path | None = None
+    queued = False
     try:
         request = plan(
             d,
@@ -288,7 +369,6 @@ def main(argv: list[str] | None = None) -> int:
             source=a.source,
             cap=a.cap,
             envelope=a.envelope,
-            old_docx=a.old_docx,
             work=a.saved_work,
         )
         work = request["work"]
@@ -303,29 +383,35 @@ def main(argv: list[str] | None = None) -> int:
         if running is not None:
             raise Refused(f"job {running} already redoes job {a.old_job_id}; nothing was staged or queued")
         staged = redo_seed.staging(d.run_dir, request["redo"]["staging"])
+        if staged.exists():
+            raise Refused(f"{staged} is already staged; nothing was copied")
         redo_seed.stage(Path(work["source"]), staged, work["units"])
         print(json.dumps({"request": request}, indent=1))
-        try:
-            resp = submit(d, request)
-        except Refused:
-            shutil.rmtree(staged, ignore_errors=True)
-            raise
+        resp = submit(d, request)
+        queued = True
     except redo_seed.SeedMissing as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
     except Refused as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
+    finally:
+        # Whatever ended this before the broker queued it (a refusal, a broker
+        # error, a crash, a stop) leaves no staged copy of the firm's records.
+        if staged is not None and not queued:
+            redo_seed.discard(staged)
     print(f"queued redo {resp.get('job_id')} of {a.old_job_id}; the daemon claims it on its next tick")
     return 0
 
 
 __all__ = [
+    "hand_matches",
     "ENV_NAMES",
     "estimate",
     "in_flight",
+    "check_saved_work",
+    "filed_base",
     "main",
-    "old_document",
     "old_envelope",
     "plan",
     "saved_work",

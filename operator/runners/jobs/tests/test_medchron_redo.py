@@ -2,10 +2,11 @@
 (2026-12-02, ``jobs/medchron/redo.py``, ``redo_seed.py``, ``redo_form.py``).
 The redo rebuilds from the delivered job's saved work and re-runs only from the
 merge on; an unseeded redo reads nothing; the delivered labels stand only when
-the rebuilt exhibits hold the same pages; condense reuses an unchanged entry's
-short form; both documents' pages are measured on rendered pages; the root
-command measures, stages and asks the broker with a ``redo`` block, and its dry
-run prices the rebuild at $0. Synthetic values."""
+the rebuilt exhibits hold the same pages and the same question was asked;
+condense reuses nothing; both documents' pages are measured on rendered pages;
+the root command fetches the filed chronology, proves it, measures it, stages
+and asks the broker with a ``redo`` block, and its dry run prices the rebuild
+at $0. Synthetic values."""
 
 from __future__ import annotations
 
@@ -110,7 +111,7 @@ def _delivered_work(root: Path, unit: str = "alpha") -> Path:
         (src / rel).write_text(body)
     (src / "scanned_labels.json").write_text("{}")
     (src / "review-policy.json").write_text("{}")
-    (src / "drops.json").write_text('{"manual_drops": {"1": [2]}, "citation_edits": []}')
+    (src / "drops.json").write_text("{}")  # recorded nothing (a recorded decision refuses the redo)
     for name in ("clusters.md", "merged.md", "entries.md", "map-001.md", "entries_final.md"):
         (run / name).write_text(f"{name}\n")
     (run / "entries_scoped_final.md").write_text(ENTRIES_BEFORE)
@@ -263,7 +264,7 @@ def test_a_scanned_page_keeps_the_delivered_label_by_the_page_itself(tmp_path: P
     redo_seed._writable(prior)
     one, two = "visit one " * 8, "visit two " * 8  # enough text for a text signature
     (prior / "out" / "alpha" / "Exhibit 1 - Clinic.pdf").write_bytes(make_pdf([one, two]))
-    labels = {"labels": {"Ex1p1": "ORDER", "Ex1p2": "RECORD"}, "controls_ok": True}
+    labels = {"labels": {"Ex1p1": "ORDER", "Ex1p2": "RECORD"}, "controls_ok": True, "model": "m", "prompt": "p1"}
     (prior / "scanned_labels.json").write_text(json.dumps(labels))
     new = slug / "out" / "alpha"
     new.mkdir(parents=True)
@@ -272,18 +273,24 @@ def test_a_scanned_page_keeps_the_delivered_label_by_the_page_itself(tmp_path: P
     (new / "Exhibit 2 - Other.pdf").write_bytes(make_pdf([one]))
     sr = _redo_sr(slug)
     paths = redo_reuse.exhibits(new)
-    got = classify._reused_labels(sr, [(1, 1), (1, 2), (2, 1)], paths, "")  # type: ignore[arg-type]
+    got = classify._reused_labels(sr, [(1, 1), (1, 2), (2, 1)], paths, "", ("m", "p1"))  # type: ignore[arg-type]
     # The label follows the page to its new exhibit; a new page is classified again.
     assert got == {"Ex1p1": "RECORD", "Ex2p1": "ORDER"}
+    # Another model, or the same prompt name with other words, is another question.
+    assert classify._reused_labels(sr, [(1, 1)], paths, "", ("m2", "p1")) == {}  # type: ignore[arg-type]
+    assert classify._reused_labels(sr, [(1, 1)], paths, "", ("m", "p2")) == {}  # type: ignore[arg-type]
+    unasked = {k: v for k, v in labels.items() if k not in ("model", "prompt")}
+    (prior / "scanned_labels.json").write_text(json.dumps(unasked))  # a run that never recorded its question
+    assert classify._reused_labels(sr, [(1, 1)], paths, "", ("m", "p1")) == {}  # type: ignore[arg-type]
     # A delivered run whose controls failed lends nothing.
     (prior / "scanned_labels.json").write_text(json.dumps(dict(labels, controls_ok=False)))
-    assert classify._reused_labels(sr, [(1, 1)], paths, "") == {}  # type: ignore[arg-type]
+    assert classify._reused_labels(sr, [(1, 1)], paths, "", ("m", "p1")) == {}  # type: ignore[arg-type]
     sr.job.redo_of = None
     (prior / "scanned_labels.json").write_text(json.dumps(labels))
-    assert classify._reused_labels(sr, [(1, 1)], paths, "") == {}  # type: ignore[arg-type]
+    assert classify._reused_labels(sr, [(1, 1)], paths, "", ("m", "p1")) == {}  # type: ignore[arg-type]
 
 
-# -- condense reuses an unchanged entry's short form by its text ---------------------
+# -- condense reuses nothing: every short form is paid --------------------------------
 
 
 class _Doorway:
@@ -300,15 +307,9 @@ class _Doorway:
         return SimpleNamespace(text="\n".join([lines[0], lines[1], "Brief. (Exhibit 1 - p. 9)"]))
 
 
-def _ledger(prior: Path, *rows: tuple[str, str]) -> None:
-    (prior / "runs" / "alpha" / "usage-ledger.jsonl").write_text(
-        "".join(json.dumps({"stage": st, "model": m}) + "\n" for st, m in rows)
-    )
-
-
-def test_condense_pays_only_for_an_entry_whose_text_changed(tmp_path: Path, firm_config_path: Path) -> None:
-    from jobs import llm
-
+def test_condense_pays_for_every_entry_in_a_redo(tmp_path: Path, firm_config_path: Path) -> None:
+    """The delivered short forms were made from the entries after the exhibit
+    merge, a different body than the redo's: none is lent (2026-12-02)."""
     slug = _seeded(tmp_path)
     cfg = config_mod.load(str(firm_config_path))
     prior = slug.parent / redo_seed.PRIOR
@@ -316,23 +317,10 @@ def test_condense_pays_only_for_an_entry_whose_text_changed(tmp_path: Path, firm
     filler = " word" * 100
     long_before = ENTRIES_BEFORE.replace("text one.", "text one." + filler).replace("text two.", "text two." + filler)
     (prior / "runs" / "alpha" / "entries_final.md").write_text(long_before)
-    _ledger(prior, ("condense", llm.model_for(cfg, "mechanical")))
-    changed = long_before.replace("text two.", "text two, changed by the merge.")
     door = _Doorway()
     sr = _redo_sr(slug, cfg, doorway=door)
-    body, stats = condense.condense(sr, changed, "2026-01-01", pause=0)  # type: ignore[arg-type]
-    assert stats["reused"] == 1 and len(door.sent) == 1 and "changed by the merge" in door.sent[0]
-    assert "Short one. (Exhibit 1 - p. 1)" in body
-    # Another model, or not a redo: nothing is reused.
-    _ledger(prior, ("condense", "another-model"))
-    door.sent.clear()
-    condense.condense(sr, changed, "2026-01-01", pause=0)  # type: ignore[arg-type]
-    assert len(door.sent) == 2
-    _ledger(prior, ("condense", llm.model_for(cfg, "mechanical")))
-    sr.job.redo_of = None
-    door.sent.clear()
-    condense.condense(sr, changed, "2026-01-01", pause=0)  # type: ignore[arg-type]
-    assert len(door.sent) == 2
+    body, _stats = condense.condense(sr, long_before, "2026-01-01", pause=0)  # type: ignore[arg-type]
+    assert len(door.sent) == 2 and "Short one." not in body
 
 
 # -- the pre-incident filter reuses a verdict by the entry's text --------------------
@@ -345,7 +333,6 @@ PRE = (
 
 
 def test_the_filter_asks_only_about_an_entry_whose_text_changed(tmp_path: Path, firm_config_path: Path) -> None:
-    from jobs import llm
     from jobs.stages import scope
 
     slug = _seeded(tmp_path)
@@ -356,7 +343,7 @@ def test_the_filter_asks_only_about_an_entry_whose_text_changed(tmp_path: Path, 
     (run / "entries.md").write_text(PRE)
     (run / "merged.md").write_text("")
     (run / "preincident_triage.txt").write_text("1 | OMIT | unrelated allergy visit\n2 | MATERIAL | prior neck\n")
-    _ledger(prior, ("filter", llm.model_for(cfg, "judgment")))
+    _asked(cfg, run, entries=PRE, omitted=[("2025-06-02", "unrelated allergy visit")])
     door = _Doorway(answer=lambda _t: "1 | MATERIAL | changed entry, asked again")
     sr = _redo_sr(slug, cfg, doorway=door)
     pre = scope.split_entries(PRE.replace("before the collision", "before the crash"))
@@ -368,6 +355,58 @@ def test_the_filter_asks_only_about_an_entry_whose_text_changed(tmp_path: Path, 
     door.sent.clear()
     assert scope._verdicts(sr, d, scope.split_entries(PRE))[2] == ("MATERIAL", "prior neck")  # type: ignore[arg-type]
     assert door.sent == []
+
+
+def _asked(cfg: Any, run: Path, *, entries: str, omitted: list[tuple[str, str]], prompt: str | None = None) -> None:
+    """What the delivered filter recorded: its question, and what it kept and left out."""
+    from jobs import llm
+    from jobs.medchron import prompts, redo_reuse
+    from jobs.stages import scope
+
+    sha = prompt or redo_reuse.prompt_sha(prompts.load("filter-system", cfg))
+    q = {"model": llm.model_for(cfg, "judgment"), "prompt": sha, "injuries": "neck"}
+    (run / redo_reuse.FILTER_QUESTION).write_text(json.dumps(q))
+    left = {d for d, _ in omitted}
+    kept = [e for e in scope.split_entries(entries) if e["iso"] not in left]
+    (run / "entries_scoped.md").write_text("\n\n".join(e["text"] for e in kept))
+    (run / "omitted_preincident.json").write_text(json.dumps([{"date": d, "reason": r} for d, r in omitted]))
+
+
+def test_the_filter_lends_nothing_asked_with_other_words_or_rebuilt_otherwise(
+    tmp_path: Path, firm_config_path: Path
+) -> None:
+    """W3: the key carries the prompt's words, not its name. W5: verdicts given
+    by position stand only when they rebuild the delivered job's own kept and
+    omitted entries."""
+    from jobs.stages import scope
+
+    slug = _seeded(tmp_path)
+    cfg = config_mod.load(str(firm_config_path))
+    prior = slug.parent / redo_seed.PRIOR
+    redo_seed._writable(prior)
+    run = prior / "runs" / "alpha"
+    (run / "entries.md").write_text(PRE)
+    (run / "merged.md").write_text("")
+    (run / "preincident_triage.txt").write_text("1 | OMIT | unrelated allergy visit\n2 | MATERIAL | prior neck\n")
+    d = slug / "runs" / "alpha"
+
+    def asked_twice() -> int:
+        door = _Doorway(answer=lambda _t: "1 | MATERIAL | asked\n2 | MATERIAL | asked")
+        scope._verdicts(_redo_sr(slug, cfg, doorway=door), d, scope.split_entries(PRE))  # type: ignore[arg-type]
+        return sum("2025-06-02" in t for t in door.sent)  # the entry the delivered job decided
+
+    _asked(cfg, run, entries=PRE, omitted=[("2025-06-02", "unrelated allergy visit")])
+    assert asked_twice() == 0  # the same question, rebuilt as delivered: lent
+    _asked(cfg, run, entries=PRE, omitted=[("2025-06-02", "unrelated allergy visit")], prompt="0" * 64)
+    assert asked_twice() == 1  # the prompt's words changed: every entry asked
+    # Same question, but the delivered job left out another entry than the verdicts say.
+    _asked(cfg, run, entries=PRE, omitted=[("2025-07-09", "unrelated allergy visit")])
+    assert asked_twice() == 1
+    (run / "omitted_preincident.json").unlink()  # nothing to prove the numbering against
+    assert asked_twice() == 1
+    _asked(cfg, run, entries=PRE, omitted=[("2025-06-02", "unrelated allergy visit")])
+    (run / "filter-question.json").unlink()  # a delivered job that recorded no question
+    assert asked_twice() == 1
 
 
 # -- the entry audit reuses an answer to the same request about the same pages ------
@@ -582,21 +621,75 @@ def test_the_job_yaml_carries_redo_of_and_seeds_from_the_envelope() -> None:
 # -- the root command -----------------------------------------------------------------
 
 
-def _old_job(tmp_path: Path, *, env: dict[str, Any] | None = None) -> tuple[Any, Path]:
-    jd = tmp_path / "jobs" / OLD
-    out = jd / "data" / "example" / "out" / "alpha"
-    out.mkdir(parents=True)
-    docx = out / "Alpha Example - Medical Chronology 08-01-26.docx"
-    docx.write_bytes(b"the delivered docx")
-    (out / "Alpha Example - Billing Worksheet 08-01-26.docx").write_bytes(b"other")
-    (jd / "data" / "example" / "runs" / "alpha").mkdir(parents=True)
-    (jd / "data" / "example" / "runs" / "alpha" / "clusters.md").write_text("x")
+FILED = b"the delivered docx, as filed"
+CITED = "a" * 64
+
+
+def _base(**kw: Any) -> dict[str, Any]:
+    """The broker's record of what the delivered job filed (``medchron_redo.base``)."""
+    b = {
+        "matter_id": "m-1",
+        "client_keys": ["alpha example"],
+        "document_ids": ["f1"],
+        "file_id": "doc-9",
+        "sha256": hashlib.sha256(FILED).hexdigest(),
+        "name": "Alpha Example - Medical Chronology 08-01-26.docx",
+        "hand_delivered": False,
+        "cited_sources": {"alpha": {"f1": CITED}},
+    }
+    return {**b, **kw}
+
+
+def _redo_d(tmp_path: Path, base: dict[str, Any] | None = None, state: str = "delivered") -> Any:
+    def request(r: dict[str, Any]) -> dict[str, Any]:
+        if r.get("redo_base"):
+            return {"ok": True, "job": {"id": OLD, "state": state, "redo_base": _base() if base is None else base}}
+        return {"ok": True, "jobs": []}
+
+    return SimpleNamespace(
+        job_dir=lambda j: tmp_path / "jobs" / j, customer_slug="example", broker=SimpleNamespace(_request=request)
+    )
+
+
+def _own_work(data: Path, sha: str = CITED, ids: tuple[str, ...] = ("f1",)) -> None:
+    """What the delivered job wrote about itself: its clients and what it pulled."""
+    (data / "units.json").write_text(json.dumps({"alpha": {"surname": "Example"}}))
+    (data / "raw_manifest.jsonl").write_text(
+        "".join(json.dumps({"id": i, "ok": True, "sha256": sha}) + "\n" for i in ids)
+    )
+
+
+@pytest.fixture
+def filed(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """The matter's copy of the delivered chronology, read by drafting's fetch."""
+    from jobs.drafting.revise import fetch_filed
+
+    got: dict[str, Any] = {"bytes": FILED, "calls": []}
+
+    def fetch(_seat: Any, matter: str, fid: str, dest: Path, _name: str) -> None:
+        got["calls"].append((matter, fid))
+        dest.write_bytes(got["bytes"])
+
+    monkeypatch.setattr(fetch_filed, "fetch", fetch)
+    return got
+
+
+SEAT = lambda: object()  # noqa: E731 - the fake seat the fetch never uses
+
+
+def _old_job(tmp_path: Path, *, env: dict[str, Any] | None = None) -> Any:
+    data = tmp_path / "jobs" / OLD / "data" / "example"
+    (data / "runs" / "alpha").mkdir(parents=True)
+    (data / "runs" / "alpha" / "clusters.md").write_text("x")
+    _own_work(data)
     if env is not None:
-        (jd / "envelope.json").write_text(json.dumps(env))
-    return SimpleNamespace(job_dir=lambda j: tmp_path / "jobs" / j, customer_slug="example"), docx
+        (tmp_path / "jobs" / OLD / "envelope.json").write_text(json.dumps(env))
+    return _redo_d(tmp_path)
 
 
-def test_the_command_measures_the_old_document_and_asks_with_a_redo_block(tmp_path: Path) -> None:
+def test_the_command_measures_the_filed_chronology_and_asks_with_a_redo_block(
+    tmp_path: Path, filed: dict[str, Any]
+) -> None:
     env = {
         "matter": {"id": "m-1", "number": "2099-EX-0001"},
         "units": [{"unit": "alpha"}],
@@ -605,67 +698,59 @@ def test_the_command_measures_the_old_document_and_asks_with_a_redo_block(tmp_pa
         "request_ref": "ignored",
         "allowance_remaining_pages": 9,
     }
-    d, docx = _old_job(tmp_path, env=env)
-    req = redo_form.plan(d, OLD, by="Sam", source="new form", cap=150, convert=_fake_convert(41))
+    d = _old_job(tmp_path, env=env)
+    req = redo_form.plan(d, OLD, by="Sam", source="new form", cap=150, convert=_fake_convert(41), seat_factory=SEAT)
     assert req["action"] == "medchron_job_submit"
     assert req["redo"] == {
         "of": OLD,
         "by": "Sam",
         "why": "new form",
         "pages_before": 41,
-        "old_sha256": hashlib.sha256(docx.read_bytes()).hexdigest(),
+        "old_sha256": hashlib.sha256(FILED).hexdigest(),
         "staging": req["redo"]["staging"],
     }
+    # The base is the matter's own copy, by the file id the delivery recorded.
+    assert filed["calls"] == [("m-1", "doc-9")]
     # A fresh token each run, never the old job's id: no run touches another's staging.
     assert req["redo"]["staging"].startswith(OLD + "-") and redo_seed.staging(Path("/r"), req["redo"]["staging"])
-    again = redo_form.plan(d, OLD, by="Sam", source="new form", cap=150, convert=_fake_convert(41))
+    again = redo_form.plan(d, OLD, by="Sam", source="new form", cap=150, convert=_fake_convert(41), seat_factory=SEAT)
     assert again["redo"]["staging"] != req["redo"]["staging"]
     # Only the work; who asked and the thread come from the broker's own row.
     assert set(req["envelope"]) == {"matter", "units", "incident", "cap_usd"} and req["envelope"]["cap_usd"] == 150.0
 
 
-def test_the_command_takes_saved_copies_once_the_old_dir_is_wiped(tmp_path: Path) -> None:
-    d = SimpleNamespace(job_dir=lambda j: tmp_path / "jobs" / j, customer_slug="example")
-    saved = tmp_path / "saved.docx"
-    saved.write_bytes(b"saved copy")
-    with pytest.raises(Refused, match="--old-docx"):
-        redo_form.plan(d, OLD, by="Sam", source="x", cap=150, convert=_fake_convert(3))
+def test_the_command_takes_saved_copies_once_the_old_dir_is_wiped(tmp_path: Path, filed: dict[str, Any]) -> None:
+    d = _redo_d(tmp_path)
     with pytest.raises(Refused, match="--saved-work"):
-        redo_form.plan(d, OLD, by="Sam", source="x", cap=150, old_docx=str(saved), convert=_fake_convert(3))
+        redo_form.plan(d, OLD, by="Sam", source="x", cap=150, convert=_fake_convert(3), seat_factory=SEAT)
     work = _delivered_work(tmp_path)
+    _own_work(work)
     req = redo_form.plan(
-        d, OLD, by="Sam", source="x", cap=150, old_docx=str(saved), work=str(work), convert=_fake_convert(3)
+        d, OLD, by="Sam", source="x", cap=150, work=str(work), convert=_fake_convert(3), seat_factory=SEAT
     )
     assert req["envelope"] == {"cap_usd": 150.0} and req["redo"]["pages_before"] == 3
     assert req["work"] == {"source": str(work), "units": ["alpha"]}
     env = tmp_path / "env.json"
     env.write_text(json.dumps({"incident": {"date": "2026-01-15", "source": "administrator_request"}}))
     req = redo_form.plan(
-        d,
-        OLD,
-        by="Sam",
-        source="x",
-        cap=150,
-        old_docx=str(saved),
-        envelope=str(env),
-        work=str(work),
-        convert=_fake_convert(3),
-    )
+        d, OLD, by="Sam", source="x", cap=150, envelope=str(env), work=str(work), convert=_fake_convert(3),
+        seat_factory=SEAT,
+    )  # fmt: skip
     assert req["envelope"]["incident"]["date"] == "2026-01-15"
 
 
-def test_the_command_refuses_before_anything_is_asked(tmp_path: Path) -> None:
-    d, _ = _old_job(tmp_path)
+def test_the_command_refuses_before_anything_is_asked(tmp_path: Path, filed: dict[str, Any]) -> None:
+    d = _old_job(tmp_path)
     with pytest.raises(Refused, match="--by"):
-        redo_form.plan(d, OLD, by=" ", source="x", cap=150, convert=_fake_convert(3))
+        redo_form.plan(d, OLD, by=" ", source="x", cap=150, convert=_fake_convert(3), seat_factory=SEAT)
     with pytest.raises(Refused, match="--cap"):
-        redo_form.plan(d, OLD, by="Sam", source="x", cap=0, convert=_fake_convert(3))
+        redo_form.plan(d, OLD, by="Sam", source="x", cap=0, convert=_fake_convert(3), seat_factory=SEAT)
 
     def broken(_docx: Path, _out: Path) -> Path:
         raise redo.Unmeasured("no converter")
 
     with pytest.raises(Refused, match="could not be measured"):
-        redo_form.plan(d, OLD, by="Sam", source="x", cap=150, convert=broken)
+        redo_form.plan(d, OLD, by="Sam", source="x", cap=150, convert=broken, seat_factory=SEAT)
 
 
 def test_the_broker_not_queuing_is_a_refusal(tmp_path: Path) -> None:
@@ -687,8 +772,6 @@ def test_the_command_refuses_a_second_redo_before_it_stages_anything(tmp_path: P
 
 
 def test_the_dry_run_counts_with_the_keys_the_run_reuses_answers_by(tmp_path: Path, firm_config_path: Path) -> None:
-    from jobs import llm
-
     cfg = config_mod.load(str(firm_config_path))
     work = _delivered_work(tmp_path)
     run = work / "runs" / "alpha"
@@ -700,7 +783,7 @@ def test_the_dry_run_counts_with_the_keys_the_run_reuses_answers_by(tmp_path: Pa
     (run / "entries.md").write_text(PRE)
     (run / "merged.md").write_text("")
     (run / "preincident_triage.txt").write_text("1 | OMIT | unrelated allergy visit\n")
-    _ledger(work, ("filter", llm.model_for(cfg, "judgment")))
+    _asked(cfg, run, entries=PRE, omitted=[("2025-06-02", "unrelated allergy visit")])
     env = {"incident": {"date": "2026-01-01"}, "injuries": "neck", "units": [{"unit": "alpha"}]}
     est = redo_form.estimate(work, ["alpha", "beta"], cfg, env)
     a = est["alpha"]
@@ -708,5 +791,6 @@ def test_the_dry_run_counts_with_the_keys_the_run_reuses_answers_by(tmp_path: Pa
     assert a["entries_changed"] == a["entry_reads_at_most"] >= a["merges_to_buy"]
     # Entry 1 has the delivered job's verdict; entry 2 was never decided: paid.
     assert (a["preincident_verdicts_reused"], a["preincident_verdicts_paid"]) == (1, 1)
+    assert "short_forms_reused" not in a  # every short form is paid
     assert est["beta"] == {"error": "no clusters.md saved"}
     assert "preincident_verdicts_paid" not in redo_form.estimate(work, ["alpha"], cfg)["alpha"]

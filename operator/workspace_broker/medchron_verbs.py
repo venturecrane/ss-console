@@ -375,7 +375,7 @@ class MedchronVerbs:
         if action == "medchron_allowance":
             return {"ok": True, **self.allowance_state(str(request.get("exclude_job_id") or "") or None)}
         if action == "medchron_job_status":
-            return self._status(request)
+            return self._status(request, peer_uid)
         if action == "medchron_job_list":
             return {
                 "ok": True,
@@ -428,7 +428,7 @@ class MedchronVerbs:
             state = {"invalid": True, "reason": str(exc)}
         return {"ok": True, "credit": credit, "allowance": state}
 
-    def _status(self, request: dict[str, Any]) -> dict[str, Any]:
+    def _status(self, request: dict[str, Any], peer_uid: int | None = None) -> dict[str, Any]:
         """``medchron_job_status``: one job, one matter's coverage, or the recent list."""
         job_id = str(request.get("job_id") or "")
         matter_id = str(request.get("matter_id") or "")
@@ -451,6 +451,9 @@ class MedchronVerbs:
                 # A redo: the seat sends its reply, and the runner holds it
                 # when the firm has had a newer chronology since (``medchron_redo``).
                 job.update({"redo_of": row["redo_of"], "redo_newer": medchron_redo.newer_delivery(self._db, job_id)})
+            if request.get("redo_base") and peer_uid == 0:
+                # Root's redo_form only: the filed chronology to prove the base against.
+                job["redo_base"] = medchron_redo.base(self._db, job_id)
             return {"ok": True, "job": job}
         if matter_id:
             matter = self._db.delivered_coverage(matter_id)
@@ -588,7 +591,7 @@ class MedchronVerbs:
             envelope,
             lambda mid, clients: delivered_count(self._db, mid, clients),
             medchron_redo.target_refusal(self._db, redo) if redo is not None else None,
-        )
+        ) or medchron_redo.update_refusal(self._db, envelope)
         if routed is not None:
             return {"ok": True, "accepted": False, "reason": routed}
         # A redo is not charged to the cycle allowance (its pages are never
@@ -640,7 +643,7 @@ class MedchronVerbs:
             "requested_by": envelope.get("requested_by"),
             "request_ref": envelope.get("request_ref"),
         }
-        meta.update({"redo_of": envelope["redo_of"]} if envelope.get("redo_of") else {})
+        meta.update(medchron_redo.audit_meta(envelope))
         self._audit(AUDIT_TYPE["submitted"], run_meta.add(meta, replaces), envelope["matter"]["id"])
 
     def _earlier_attempt(self, envelope: dict[str, Any]) -> str | None:
@@ -710,6 +713,7 @@ class MedchronVerbs:
         wake = fields.pop("wake", None)  # audit-only metadata (a lost deliver wake), never a column
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py)
+        medchron_redo.mark_hand(state, fields, run)
         row = self._db.record(job_id, state, fields)
         # A redo's delivery supersedes the chronology it rebuilt (once) and
         # names a newer delivery it left live (``medchron_redo``).

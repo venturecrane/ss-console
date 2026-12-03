@@ -243,13 +243,17 @@ def _skipped(sr: StageRun, labels_path: Path, rc: dict[str, Any]) -> int:
     return 0
 
 
-def _reused_labels(sr: StageRun, targets: list[tuple[int, int]], paths: dict[int, Path], sfx: str) -> dict[str, str]:
+def _reused_labels(
+    sr: StageRun, targets: list[tuple[int, int]], paths: dict[int, Path], sfx: str, asked: tuple[str, str]
+) -> dict[str, str]:
     """A redo (``medchron/redo_reuse``): the delivered job's label for each
     target page that is the same page there (by its text, or its picture when
-    it has too little), from a run whose controls passed. {} for any other job."""
+    it has too little), from a run whose controls passed and that asked with
+    the same model and system prompt (``asked``: model, prompt content hash).
+    {} for any other job."""
     from ..medchron import redo_reuse
 
-    old = redo_reuse.labels_by_page(sr, sfx)
+    old = redo_reuse.labels_by_page(sr, sfx, *asked)
     if not old:
         return {}
     out: dict[str, str] = {}
@@ -288,7 +292,11 @@ def run_scanned(sr: StageRun) -> int:
     rc = json.loads(rec_path.read_text(encoding="utf-8"))
     if rc.get("skip"):
         return _skipped(sr, labels_path, rc)
-    reused = _reused_labels(sr, targets, paths, sfx)
+    from ..medchron import redo_reuse
+
+    model, system = llm.model_for(sr.cfg, "transcription"), prompts.load("classify-system", sr.cfg)
+    asked = {"model": model, "prompt": redo_reuse.prompt_sha(system)}
+    reused = _reused_labels(sr, targets, paths, sfx, (asked["model"], asked["prompt"]))
     if reused:
         sr.log(f"redo: {len(reused)} of {len(targets)} scanned page(s) are pages the delivered job labelled")
     if targets and len(reused) == len(targets):
@@ -298,7 +306,9 @@ def run_scanned(sr: StageRun) -> int:
             if reused[f"Ex{e}p{p}"] in NONRECORD_LABELS:
                 nonrec_r.setdefault(str(e), []).append((p, reused[f"Ex{e}p{p}"]))
         labels_path.write_text(
-            json.dumps({"labels": reused, "nonrecord": nonrec_r, "controls_ok": True, "reused": len(reused)}, indent=1),
+            json.dumps(
+                {"labels": reused, "nonrecord": nonrec_r, "controls_ok": True, "reused": len(reused), **asked}, indent=1
+            ),
             encoding="utf-8",
         )
         sr.log(f"scanned pages that are NOT records: {sum(len(v) for v in nonrec_r.values())}")
@@ -318,7 +328,6 @@ def run_scanned(sr: StageRun) -> int:
             docs[path] = pymupdf.open(str(path))
         return docs[path]
 
-    model, system = llm.model_for(sr.cfg, "transcription"), prompts.load("classify-system", sr.cfg)
     results: dict[str, str] = dict(reused)
     allpages = [(f"Ex{e}p{p}", paths[e], p) for e, p in targets] + [
         (f"CTL{i}", path, p) for i, (path, p, _) in enumerate(controls)
@@ -344,7 +353,7 @@ def run_scanned(sr: StageRun) -> int:
         # untrusted, nothing is marked for removal, every scanned page stays.
         sr.log("!! controls failed; these labels are not trusted, so every scanned page stays in the exhibits")
     labels_path.write_text(
-        json.dumps({"labels": results, "nonrecord": nonrec, "controls_ok": ok}, indent=1), encoding="utf-8"
+        json.dumps({"labels": results, "nonrecord": nonrec, "controls_ok": ok, **asked}, indent=1), encoding="utf-8"
     )
     sr.log(f"scanned pages that are NOT records: {sum(len(v) for v in nonrec.values())}")
     return 0
