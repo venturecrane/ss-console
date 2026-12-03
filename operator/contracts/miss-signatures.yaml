@@ -397,11 +397,22 @@ sub_codes:
     # runners/jobs/jobs/smd_stop.py REASON_PREFIX: "stopped_by_smd: by <who>: <why>".
     # No stop writes a sub: there is no closed class beside the free --why
     # (review r30 L3). Each sub is the ledger's structure, then SMD's own words.
-    subs: [add_to_request, hand_finish, wrong_input, rule_missing, duplicate, proof_or_test, other]
+    subs:
+      [
+        add_to_request,
+        hand_finish,
+        wrong_input,
+        rule_missing,
+        duplicate,
+        proof_or_test,
+        queued,
+        other,
+      ]
     emitted_by: {}
     derived_by:
       duplicate: 'the ledger: an earlier job of the same request and kind was still live (not failed, held or delivered) when this one was submitted'
       add_to_request: 'the ledger: an added ask reached this job (REQUEST_ADDED) before the stop'
+      queued: 'the ledger: no RUNNING or PROGRESS row before the stop, when neither the structure above nor the words name a sub'
       hand_finish: "SMD's words at the stop (words: below)"
       wrong_input: "SMD's words at the stop (words: below)"
       rule_missing: "SMD's words at the stop (words: below)"
@@ -414,6 +425,7 @@ sub_codes:
       rule_missing: stopped because a firm rule or preference was not applied
       duplicate: stopped because another job was already doing the same request
       proof_or_test: stopped a proof run, test or rehearsal
+      queued: stopped while still waiting in the queue, before it ever ran
       other: stopped for a reason none of the others names
     # SMD's own words at the stop (smd_stop.py: "stopped_by_smd: by <who>:
     # <why>"), written on the seat by the person who stopped it. Read only when

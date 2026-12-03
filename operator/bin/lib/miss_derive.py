@@ -93,6 +93,8 @@ class _Job:
     matter: str = ""
     submitted_at: str = ""
     added_at: str = ""
+    #: The first RUNNING or PROGRESS row: the job started. "" while it never has.
+    ran_at: str = ""
     #: When the job first ended (FAILED, HELD or DELIVERED), "" while it is live.
     ended_at: str = ""
     delivered_at: list[str] = field(default_factory=list)
@@ -221,7 +223,10 @@ class Deriver:
             matter = md.get("matter_number")
             job.matter = matter[:40] if isinstance(matter, str) else job.matter
         elif what == "PROGRESS":
+            job.ran_at = job.ran_at or ts
             job.stage = stage_token(md.get("stage")) or job.stage
+        elif what == "RUNNING":
+            job.ran_at = job.ran_at or ts
         elif what in ("FAILED", "HELD"):
             job.ended_at = job.ended_at or ts
             self._stop(job, ts, what, md)
@@ -274,7 +279,8 @@ class Deriver:
         return self
 
     def _settle_stops(self) -> None:
-        """stopped_by_smd's subs the ledger's structure tells (``miss_subs.derive``)."""
+        """stopped_by_smd's subs the ledger's structure tells (``miss_subs.derive``),
+        then ``queued`` for a stop nothing else named on a job that never started."""
         same: dict[tuple[str, str, str], list[_Job]] = {}
         for j in self.jobs.values():
             if j.request:
@@ -286,6 +292,10 @@ class Deriver:
                 dup = _duplicate(j, same.get((j.lane, j.request, j.kind), []) if j.request else [])
                 added = bool(j.added_at) and j.added_at <= m.at
                 m.sub = subs.derive(self.reg, m.code, j.stop_why[m.code], duplicate=dup, added=added)
+                if not m.sub and not (j.ran_at and j.ran_at <= m.at):
+                    # Stopped before it ever ran (MISS-PROOF-5, 2026-12-02: the one
+                    # live fact that separated stops the words left unnamed, +2).
+                    m.sub = self.reg.sub(m.code, "queued")
 
     def misses(self) -> list[Miss]:
         self._settle_stops()

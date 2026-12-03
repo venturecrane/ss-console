@@ -273,6 +273,29 @@ def test_stopped_by_smd_tells_a_duplicate_and_an_added_ask_from_the_ledger_and_n
     assert SECRET not in repr(d.misses())
 
 
+def test_a_stop_before_the_job_ever_ran_is_queued_and_only_when_nothing_else_names_it(reg):
+    """FALSIFIER: drop the queued rule in _settle_stops and Q1 reads ""; read a
+    RUNNING or PROGRESS row AFTER the stop as "ran" and Q3 loses it."""
+    stop = f"stopped_by_smd: by captain: {SECRET}"
+    q1, q2, q3, q4 = (f"01KTJ0BX0000000000000000Q{n}" for n in range(1, 5))
+    sub = lambda j, t, r="": _row("DRAFTING_JOB_SUBMITTED", t, job_id=j, document_class="discovery_response",  # noqa: E731
+                                  request_ref=r or f"<{j}@x>")  # fmt: skip
+    rows = [
+        sub(q1, 0), _row("DRAFTING_JOB_FAILED", 2, job_id=q1, reason=stop),  # never ran
+        sub(q2, 10), _row("DRAFTING_JOB_RUNNING", 11, job_id=q2),
+        _row("DRAFTING_JOB_FAILED", 12, job_id=q2, reason=stop),  # ran: no queued
+        sub(q3, 20), _row("DRAFTING_JOB_FAILED", 21, job_id=q3, reason=stop),
+        _row("DRAFTING_JOB_PROGRESS", 22, job_id=q3, stage="set-1:compose"),  # a late row is not a start
+        sub(q4, 30), _row("DRAFTING_JOB_FAILED", 31, job_id=q4, reason="stopped_by_smd: by captain: a duplicate"),
+    ]  # fmt: skip
+    got = {m.job: m.sub for m in md.Deriver(reg).feed(rows).misses() if m.code == "stopped_by_smd"}
+    assert got == {q1: "queued", q2: "", q3: "queued", q4: "duplicate"}  # the words win over queued
+
+
+def test_queued_is_a_registered_stop_sub_derived_from_the_ledger(reg):
+    assert reg.sub("stopped_by_smd", "queued") == "queued"
+
+
 def test_a_refusal_takes_its_code_from_inside_the_detail_never_the_document_class(reg):
     rows = [_row("DELIVERY_PROOF_FAILED", 1, lane="drafting", code="smd_owed", kind="drafting_refused",
                  detail="discovery_set for matter 77 refused on our side: lane_not_enabled", request_ref="<a@x>"),

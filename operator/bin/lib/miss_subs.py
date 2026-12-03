@@ -22,7 +22,9 @@ carried one. What the ledger can still tell apart, code tells apart here:
   ``duplicate`` (an earlier job of the same request and kind was still live
   when the stopped one was submitted) and ``add_to_request`` (an added ask
   reached the job before it). The rest are SMD's words at the stop (the
-  registry's ``words``), and only the history run's classifier past those.
+  registry's ``words``). A stop none of those names, on a job that never
+  started (no RUNNING or PROGRESS row before it), is ``queued``
+  (``miss_derive._settle_stops``); only the history run's classifier past that.
 * ``lane_unproven``: the sub is the shape of the lane key the gate named
   (``fresh``, ``revise``, ``amended``, ``library_setup``, ``unknown``), and
   the miss's KIND comes from the job's own SUBMITTED row (document class,
