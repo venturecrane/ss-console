@@ -34,11 +34,24 @@ the propounded runner took them, above). Both are SMD's causes: recorded as owed
 requester given the one sentence SMD's own work gets. SMD revises the filed
 documents, or records the hand filing (``jobs.drafting.deliver_by_smd``) so the
 next reply in the thread revises them in place.
+
+A CHANGE ASKED IN A NEW THREAD (2026-12-02). An attorney who writes fresh
+("please revise the responses to ...") rather than replying finds no delivery in
+the thread, and the ask went on as a fresh draft of a document already filed. So
+an email in no delivery's thread that asks for a change (``_CHANGE_ASK``) revises
+the matter's one delivery of its class when every delivery of that class sits in
+one thread (``sole_delivery``); two or more threads of deliveries draft afresh
+as before, since which one he means is not in the store. A hand delivery SMD
+recorded (``deliver_by_smd``) is a delivery here like any other. "Amended",
+"updated" and "correct" name new work as often as a change ("prepare responses
+to the amended set"), so in a new thread they are a change only when the email
+also names the delivered document (``_names_delivery``).
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from typing import Any, Callable
 
@@ -126,6 +139,113 @@ def _filed_by_smd(job_id: str) -> RouteRefused:
     )
 
 
+#: A change asked of what is already there (``sole_delivery``): the attorney's
+#: own verb for changing a document, read by code, never by the model.
+_CHANGE_ASK = re.compile(
+    r"(?i)\b(?:revis(?:e|ed|ing|ion|ions)|edit(?:s|ed|ing)?|"
+    r"chang(?:e|es|ed|ing)|fix(?:ed|ing)?|modif(?:y|ied|ying)|redo)\b"
+)
+#: Words a fresh request uses of NEW work as often as of a change ("the amended
+#: complaint", "updated records", "the correct address"): a change only when the
+#: email also names the delivered document (``_names_delivery``; review, 2026-12-02).
+_LOOSE_ASK = re.compile(r"(?i)\b(?:amend(?:ed|ing|ment)?|updat(?:e|ed|ing)|correct(?:ed|ing|ion|ions)?)\b")
+#: Words of a delivered file's name that name no document of its own.
+_NAME_NOISE = frozenset({"draft", "attorney", "review", "notes", "docx", "with", "from", "plaintiff", "defendant"})
+
+
+def _name_words(row: dict[str, Any]) -> set[str]:
+    try:
+        files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
+    except (TypeError, ValueError):
+        return set()
+    out: set[str] = set()
+    for f in files:
+        if isinstance(f, dict) and f.get("role", "draft") == "draft":
+            words = re.findall(r"[a-z]{4,}", str(f.get("name") or "").lower())
+            out |= {w[:6] for w in words if w not in _NAME_NOISE}
+    return out
+
+
+def _names_delivery(text: str, delivered: list[dict[str, Any]]) -> bool:
+    """The email names a delivered document: two words of its file name (one
+    when the name has one), compared on their first six letters."""
+    said = {w[:6] for w in re.findall(r"[a-z]{4,}", (text or "").lower())}
+    for row in delivered:
+        words = _name_words(row)
+        if words and len(words & said) >= min(2, len(words)):
+            return True
+    return False
+
+
+#: New paper served, to be answered ("served amended interrogatories; please
+#: prepare responses"): fresh work in a new thread, whatever change word it uses.
+_SERVED = re.compile(r"(?i)\b(?:serv(?:e|ed|ing)|propound(?:ed|ing)?)\b")
+_DRAFT_ASK = re.compile(r"(?i)\b(?:prepar(?:e|ing)|draft(?:ing)?)\b")
+_SET_NO = re.compile(r"(?i)\bset\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\b")
+
+
+def _set_numbers(names: list[str]) -> set[str]:
+    return {m.lower() for n in names for m in _SET_NO.findall(n)}
+
+
+def _another_set(text: str, delivered: list[dict[str, Any]]) -> bool:
+    """The email names a set number no delivered file carries ("Set Two")."""
+    said = _set_numbers([text or ""])
+    if not said:
+        return False
+    names: list[str] = []
+    for row in delivered:
+        try:
+            files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
+        except (TypeError, ValueError):
+            continue
+        names += [str(f.get("name") or "") for f in files if isinstance(f, dict)]
+    return bool(said - _set_numbers(names))
+
+
+def _asks_change(text: str, delivered: list[dict[str, Any]], attached: bool = False) -> bool:
+    new_paper = _DRAFT_ASK.search(text or "") and (attached or _SERVED.search(text or ""))
+    if new_paper or _another_set(text, delivered):
+        return False  # new paper to answer (review r9, 2026-12-02), never a change to the filed set
+    if _CHANGE_ASK.search(text or ""):
+        return True
+    return bool(_LOOSE_ASK.search(text or "")) and _names_delivery(text, delivered)
+
+
+def sole_delivery(
+    delivered: list[dict[str, Any]], thread_of: Callable[[str], str] | None, text: str, attached: bool = False
+) -> dict[str, Any] | None:
+    """A CHANGE ASKED OUTSIDE THE THREAD (2026-12-02, three of the firm's
+    revision asks ran as fresh drafts): an email not in any delivery's thread
+    that asks to change a document (``_CHANGE_ASK``), asks for no new ones
+    (``drafting_new_ask``, checked before), when every delivery of its class on
+    the matter is one request's (one email thread): that request's newest
+    delivery, revised in place. Two requests' deliveries on the matter: which
+    one he means is not known, and the email drafts afresh as before. New
+    paper to answer (a drafting verb with "served" or a document attached, or
+    a set number never delivered) is never a change."""
+    if not delivered or thread_of is None or not _asks_change(text, delivered, attached):
+        return None
+    threads = {thread_of(r["request_ref"]) or f"?{r['id']}" for r in delivered}
+    return delivered[0] if len(threads) == 1 else None
+
+
+def _exhibits_by_smd(db: Any, prior: dict[str, Any], got: Any) -> RouteRefused | None:
+    """A whole-set reply whose filed jobs include one that filed exhibit PDFs:
+    SMD's (``EXHIBITS_BY_SMD``); None otherwise."""
+    if not isinstance(got, dict):
+        return None
+    jobs = sorted({str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""})
+    with_exhibits = [j for j in jobs if any(f.get("role") == "exhibit" for f in db.proven_files(j) or [])]
+    if not with_exhibits:
+        return None
+    return RouteRefused(
+        f"this email is about the responses filed as job {with_exhibits[0]}, which filed exhibits "
+        "and their index; SMD makes the change to the filed documents; nothing was queued",
+        EXHIBITS_BY_SMD,
+    )
+
+
 def route(
     db: Any,
     lookup: Callable[[], Callable[[str], str] | None],
@@ -167,6 +287,12 @@ def route(
         except ThreadUnknown:
             return _unanswered()
         text = envelope["request_text"]
+        if prior is None and hand is None:
+            try:
+                # a change asked outside the thread
+                prior = sole_delivery(delivered, thread_of, text, bool(envelope.get("attachments")))
+            except ThreadUnknown:
+                return _unanswered()
         if drafting_new_ask.asks_new(text, [r for r in (prior, hand) if r is not None]):
             # More documents asked for in the same thread ("also prepare sets to
             # the school district"): a new job, never a change to the filed ones.
@@ -178,15 +304,9 @@ def route(
             return _filed_by_smd(str(hand["id"])) if hand is not None and _smd_filed(db, hand) else None
     if whole_set:
         got = _route_set(db, delivered, prior, thread_of)
-        if isinstance(got, dict):
-            jobs = sorted({str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""})
-            with_exhibits = [j for j in jobs if any(f.get("role") == "exhibit" for f in db.proven_files(j) or [])]
-            if with_exhibits:
-                return RouteRefused(
-                    f"this email is about the responses filed as job {with_exhibits[0]}, which filed exhibits "
-                    "and their index; SMD makes the change to the filed documents; nothing was queued",
-                    EXHIBITS_BY_SMD,
-                )
+        refused = _exhibits_by_smd(db, prior, got)
+        if refused is not None:
+            return refused
         if isinstance(got, dict) and len(got["units"]) > revise_units.MAX_UNITS:
             return RouteRefused(
                 f"this email asks about the {len(got['units'])} sets filed as job {prior['id']}, more than one "

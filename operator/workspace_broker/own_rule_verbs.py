@@ -42,7 +42,7 @@ from .establishment_validation import (
     _require_proposal_id,
     require_address,
 )
-from . import readback_bindings, rule_owed_close
+from . import readback_bindings, rule_owed_close, rule_retire_verbs
 from .readback_bindings import _open_own_rule, _pending_store
 
 logger = logging.getLogger(__name__)
@@ -283,6 +283,9 @@ def install_check(broker: BrokerContext, request: dict[str, Any]) -> dict[str, A
                 )
         finally:
             conn.close()
+    # The same pass reads back SMD's rule retires (rule_retire_verbs): the step
+    # that sees one land writes its audit row and stamps its row, once.
+    rule_retire_verbs.read_back(broker)
     return {"ok": True, "failed": failed}
 
 

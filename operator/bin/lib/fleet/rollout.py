@@ -435,6 +435,7 @@ class ImageRollout:
             self.log(f"{seat}: WARNING {off_note(plan.unaligned_why)}")
         if al is not None and al.wait:
             return self._finish(rid, plan, SeatOutcome(seat, "tooling_error", f"{al.wait}; nothing was deployed"))
+        self._set_target(seat)
         idle = self._gate(seat, rid, plan)
         if idle is not None:
             return idle
@@ -453,6 +454,18 @@ class ImageRollout:
             # rollback's (2026-11-19, 11-22: cleared before the rollback, it
             # let a job start that the rollback then killed).
             self.gate.clear(seat)
+
+    def _set_target(self, seat: str) -> None:
+        """An image release never pauses a job: it waits as before (drain.py).
+
+        The lane fingerprints cover the jobs bundle only. Drafting also loads its
+        gate checker (/opt/smd/operator/templates/drafting/) and soffice from the
+        IMAGE, and the bundle an image step points at can predate the image's
+        commit, so equal fingerprints would not mean unchanged job code. An empty
+        target writes no drain, and a job a bundle release paused reads busy here.
+        Only a bundle-only release (bundles.BundleRollout, same image) pauses.
+        """
+        self.gate.set_target(seat, {})
 
     @staticmethod
     def _gate_wait(plan: ImagePlan) -> float | None:

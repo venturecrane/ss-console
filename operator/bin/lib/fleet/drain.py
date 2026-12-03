@@ -1,0 +1,198 @@
+"""Pausing a running job for a release, the fleet side (operator/fleet/drain-lanes.yaml).
+
+The busy gate (busy.py) used to have one answer to a running job: wait, and
+skip the seat when the wait ran out. A seat with a drafting job always running
+never took a fix. A release may now ask the seat to PAUSE that job at its next
+safe point, deploy, and let it resume on the new boot, but only when nothing is
+lost by it:
+
+* PROBE FIRST. The seat is asked to pause only when EVERY reason it is busy is
+  a running job of a lane listed in drain-lanes.yaml whose fingerprint the
+  release's target bundle names (:func:`drain_for`). Any other reason (a turn
+  answering an email, a pending notice, a cron window, a job of an unlisted
+  lane, a store that could not be read) and the release waits as before, with
+  nothing paused: a drafting job is never paused under a chronology that will
+  hold the release anyway.
+* THE FINGERPRINT RULE. A job pauses for a release only when the release does
+  not change that kind of job's own code. The marker's ``drain`` value is
+  ``{"<lane>": "<target fingerprint>"}`` from the target bundle's manifest
+  (``lane_fingerprints``, written by scripts/ci-publish-bundle.sh); the seat
+  compares it with its own and pauses only on equality. A seat on an image
+  older than this ignores the key and the release waits as before.
+* A PAUSED JOB IS IDLE ONLY FOR A MATCHING TARGET (:func:`paused_reasons`).
+  The seat reports each paused job (``paused_for_release``: job id, lane, the
+  fingerprint it paused under). A later release whose target fingerprint for
+  that lane differs would resume it on changed code, so it reads BUSY. That
+  closes the hole where one tick pauses a job and dies, and the next tick,
+  with other lane code, replaces the marker, sees no child and deploys.
+
+No clock of its own and no kill: the gate's usual wait is the bound, and at the
+bound the seat is skipped as waiting_idle and the marker cleared, which tells
+the job to carry on.
+"""
+
+from __future__ import annotations
+
+import copy
+import re
+from pathlib import Path
+from typing import Any, Callable, Mapping
+
+import yaml
+
+from bin.lib.job_lanes import LANE_CHILD_PID, QUEUED_LANES
+
+from .runner import ToolingError
+
+REPO = Path(__file__).resolve().parents[4]
+DRAIN_LANES = REPO / "operator" / "fleet" / "drain-lanes.yaml"
+FINGERPRINT_RE = re.compile(r"^[0-9a-f]{8,128}$")
+PIDFILE_LANE = {pidfile: lane for lane, pidfile in LANE_CHILD_PID.items()}
+# The chronology's heartbeat predates the lane prefix, as its child pid file does.
+HEARTBEAT_LANE = {"heartbeat.json": "medchron"}
+HEARTBEAT_SUFFIX = "-heartbeat.json"
+
+
+def load_lanes(path: Path = DRAIN_LANES) -> frozenset[str]:
+    """The lanes a release may pause. A missing file pauses nothing; a bad one is a tooling error."""
+    try:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return frozenset()
+    except (OSError, yaml.YAMLError) as exc:
+        raise ToolingError(f"cannot read {path}: {exc}") from exc
+    lanes = (doc or {}).get("lanes") if isinstance(doc, dict) else None
+    if lanes is None:
+        return frozenset()
+    if not isinstance(lanes, list) or not all(isinstance(x, str) for x in lanes):
+        raise ToolingError(f"{path}: `lanes` must be a list of lane names")
+    unknown = sorted(set(lanes) - set(QUEUED_LANES))
+    if unknown:
+        raise ToolingError(f"{path}: {unknown} are not queued lanes of operator/contracts/job-lanes.yaml")
+    return frozenset(lanes)
+
+
+def lane_fingerprints(manifest: Mapping[str, Any] | None) -> dict[str, str]:
+    """The ``lane_fingerprints`` a bundle manifest carries; {} for an older bundle (no drain)."""
+    raw = (manifest or {}).get("lane_fingerprints")
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        str(lane): fp for lane, fp in raw.items() if isinstance(fp, str) and FINGERPRINT_RE.match(fp)
+    }  # fmt: skip
+
+
+#: Prefixes a rollout detail is documented to BEGIN with (rollout.OFF_MARK, the bundle
+#: step's "SEAT DOWN: "); the pause line goes after them, never in front.
+LEADING_PREFIXES = ("SEAT DOWN: ", "bundle alignment: OFF")
+
+
+def lead_with(detail: str, note: str) -> str:
+    """``detail`` with the pause ``note`` near its front: after a leading status prefix, else first."""
+    if not note:
+        return detail
+    if detail.startswith("SEAT DOWN: "):
+        return f"SEAT DOWN: {note}; {detail[len('SEAT DOWN: ') :]}"
+    if detail.startswith(LEADING_PREFIXES[1]) and "; " in detail:
+        head, rest = detail.split("; ", 1)
+        return f"{head}; {note}; {rest}"
+    return f"{note}; {detail}"
+
+
+def lane_of_child(name: str) -> str | None:
+    return PIDFILE_LANE.get(str(name))
+
+
+def lane_of_heartbeat(name: str) -> str | None:
+    name = str(name)
+    if name in HEARTBEAT_LANE:
+        return HEARTBEAT_LANE[name]
+    return name[: -len(HEARTBEAT_SUFFIX)] if name.endswith(HEARTBEAT_SUFFIX) else None
+
+
+def _paused_entry(entry: Any) -> dict[str, str] | None:
+    """One ``{"job_id", "lane", "fingerprint"}`` entry with every field a non-empty string, else None."""
+    if not isinstance(entry, dict):
+        return None
+    out: dict[str, str] = {}
+    for key in ("job_id", "lane", "fingerprint"):
+        value = entry.get(key)
+        if not isinstance(value, str) or not value:
+            return None
+        out[key] = value
+    return out
+
+
+def paused_jobs(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[str]]:
+    """Every paused job the probe saw (deduplicated by job id), and entries it could not read.
+
+    Read from each lane heartbeat's ``paused_for_release`` (the seat's only
+    record; the probe copies it per lane); an entry missing its job id, lane or
+    fingerprint cannot be judged, which is never idle.
+    """
+    raw: list[Any] = []
+    bad: list[str] = []
+    for found in [lane.get("paused_for_release") for lane in facts.get("lanes") or []]:
+        if isinstance(found, list):
+            raw.extend(found)
+        elif found:
+            bad.append(f"cannot evaluate a paused-job record: {found!r}"[:200])
+    seen: dict[str, dict[str, str]] = {}
+    for entry in raw:
+        job = _paused_entry(entry)
+        if job is None:
+            bad.append(f"cannot evaluate a paused job entry: {entry!r}"[:200])
+            continue
+        seen.setdefault(job["job_id"], job)
+    return list(seen.values()), bad
+
+
+def paused_reasons(facts: Mapping[str, Any], target: Mapping[str, str] | None) -> list[str]:
+    """Busy reasons for paused jobs: one whose lane code the target would change, or one unreadable."""
+    jobs, out = paused_jobs(facts)
+    for job in jobs:
+        want = (target or {}).get(job["lane"])
+        if want != job["fingerprint"]:
+            why = "the release names no fingerprint for it" if not want else "its lane code changes"
+            out.append(f"{job['lane']}: paused job {job['job_id']} would resume on changed lane code ({why})")
+    return out
+
+
+def _without_jobs(facts: Mapping[str, Any], lanes: set[str]) -> dict[str, Any]:
+    """``facts`` with the running jobs of ``lanes`` taken out (children and heartbeat ``running``)."""
+    rest = copy.deepcopy(dict(facts))
+    rest["children"] = [
+        c for c in rest.get("children") or [] if not (c.get("alive") and lane_of_child(c.get("file", "")) in lanes)
+    ]
+    for lane in rest.get("lanes") or []:
+        if lane_of_heartbeat(lane.get("file", "")) in lanes:
+            lane["running"] = None
+    return rest
+
+
+def running_lanes(facts: Mapping[str, Any]) -> set[str | None]:
+    """The lanes with a running job: a live child, or a heartbeat naming one (None: a file no lane owns)."""
+    out: set[str | None] = {lane_of_child(c.get("file", "")) for c in facts.get("children") or [] if c.get("alive")}
+    out |= {lane_of_heartbeat(h.get("file", "")) for h in facts.get("lanes") or [] if h.get("running")}
+    return out
+
+
+def drain_for(
+    facts: Mapping[str, Any],
+    allowed: frozenset[str],
+    target: Mapping[str, str] | None,
+    judge: Callable[[dict[str, Any]], Any],
+) -> dict[str, str]:
+    """The marker's ``drain`` value for this probe, or {} when the release must wait as before.
+
+    Non-empty only when there is a running job, every running job is of an
+    ``allowed`` lane the ``target`` names a fingerprint for, and ``judge``
+    (the gate's own judgement) finds the seat idle once those jobs are taken out.
+    """
+    lanes = running_lanes(facts)
+    if not lanes or not all(lane in allowed and (target or {}).get(lane) for lane in lanes):
+        return {}
+    named = {lane for lane in lanes if lane is not None}
+    if judge(_without_jobs(facts, named)).busy:
+        return {}
+    return {lane: str((target or {})[lane]) for lane in sorted(named)}

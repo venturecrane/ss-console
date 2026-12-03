@@ -333,6 +333,9 @@ ACCEPTED_ACTION_TYPES = frozenset(
         # delivery could not be proven (paged), and the evidence a delivered one rests on.
         "DELIVERY_PROOF_FAILED",
         "DELIVERY_PROVEN",
+        # SMD's record that a stopped drafting job gets no hand filing, and why
+        # (operator/workspace_broker/audit_verbs.py hand_filing_none_append).
+        "HAND_FILING_NONE",
         # The demand job (gap audit + draft demand), same shape as the chronology's:
         # one broker-written row per transition (operator/workspace_broker/demand_verbs.py).
         "DEMAND_JOB_SUBMITTED",
@@ -428,6 +431,9 @@ ACCEPTED_ACTION_TYPES = frozenset(
         # SMD recorded a rule the client asked for in writing (rule_record_by_smd,
         # root only, checked against the client's own email).
         "RULE_RECORDED_BY_SMD",
+        # SMD retired a rule stored twice as a duplicate of the one that stays
+        # (rule_retire_by_smd, root only, through the install path).
+        "RULE_RETIRED_BY_SMD",
         # ADR 0089 staff send-as, written by the workspace broker.
         "SEND_AS_PROPOSED",
         "SEND_AS_REVISED",

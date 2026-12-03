@@ -162,6 +162,8 @@ class DraftingLane(Daemon):
     queue_dir: Path = field(default_factory=lambda: Path(seat_layout.DRAFTING_QUEUE))
     inputs_dir: str | None = None
     LANE = "drafting"
+    #: Checkpoints only between stages; the filing step (``drafting/run.py`` ``_file``) has none.
+    DRAINS_FOR_RELEASE = True
     HEARTBEAT = "drafting-heartbeat"
     LOGGER = LOOP_LOGGER = "jobs.drafting"
     BACKS_OFF = True
@@ -192,6 +194,12 @@ class DraftingLane(Daemon):
         super().heartbeat(running=running)
         if running and self.DRAFTING_STEPS:
             progress_mod.report(self, running, self.progress_sent, self.clock)
+
+    def _note_paused(self, job_id: str) -> None:
+        """A release paused the job: one progress note (an internal
+        ``DRAFTING_JOB_PROGRESS`` row, never shown to the firm), so the triage
+        measures the pause from its start; the resume records ``running``."""
+        progress_mod.paused(self, job_id, self.progress_sent, self.clock)
 
     # -- one job (the host runs it: ``Daemon.run_job``) ---------------------------
     def _write_job(self, job_id: str) -> Path:

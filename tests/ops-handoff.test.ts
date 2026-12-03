@@ -42,7 +42,7 @@ function stubFly(dir: string): void {
     `#!/bin/bash
 echo "$*" >> "${calls}"
 case "$*" in
-  *"machine list"*) echo '[{"id":"m1","state":"started"}]' ;;
+  *"machine list"*) one='[{"id":"m1","state":"started"}]'; echo "\${MACHINES:-$one}" ;;
   *"cat > ~/inbox/pending-"*) f=$(echo "$*" | grep -o 'pending-[^ ]*\\.md' | head -1); cat > "${inbox}/$f" ;;
   *"wc -c"*) f=$(echo "$*" | grep -o 'pending-[^ ]*\\.md' | head -1); wc -c < "${inbox}/$f" ;;
   *"tmux has-session"*) [ "\${TMUX_FAIL:-0}" = 1 ] || echo opened ;;
@@ -147,6 +147,28 @@ beforeEach(() => {
 })
 
 describe('ops-handoff', () => {
+  // 2026-12-02: the workspace's host had no room, it was moved to a new Machine,
+  // and Fly listed the old, unstartable one first. Waking the first listed would
+  // have started the old one, and the workspace would never answer.
+  const OLD = { id: 'old', state: 'stopped', created_at: '2026-10-17T18:47:49Z' }
+  const startCalls = () =>
+    fs
+      .readFileSync(calls, 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith('machine start'))
+
+  it('wakes the newest Machine when every Machine is stopped, not the first listed', () => {
+    const NEW = { id: 'new', state: 'stopped', created_at: '2026-12-02T14:39:26Z' }
+    handoff(['ap', 'check the facilities'], { MACHINES: JSON.stringify([OLD, NEW]) })
+    expect(startCalls()).toEqual([expect.stringMatching(/^machine start new /)])
+  })
+
+  it('starts nothing when a Machine is already started, wherever it is listed', () => {
+    const NEW = { id: 'new', state: 'started', created_at: '2026-12-02T14:39:26Z' }
+    handoff(['ap', 'check the facilities'], { MACHINES: JSON.stringify([OLD, NEW]) })
+    expect(startCalls()).toEqual([])
+  })
+
   it('prints the workspace session name, and that name carries the task file id', () => {
     const out = handoff(['ap', 'check the facilities'])
     const name = out.match(/Its session is ops-ashton-price-(\d+)\./)

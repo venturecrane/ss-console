@@ -124,6 +124,11 @@ class Job:
     # an update: a one-unit update on a joint matter scopes its billing refresh
     # by them (``stages/billing_update``). Never a date of birth.
     matter_clients: list[dict[str, str]] = field(default_factory=list)
+    # 2026-12-02: ``{unit: "omit" | "include"}``, the admin-pages form each
+    # delivered chronology on this matter was written in, from its ledger row
+    # (the broker stamps it on an update). An update writes its new entries in
+    # the delivered form (``medchron/form``); a unit absent here is `include`.
+    delivered_forms: dict[str, str] = field(default_factory=dict)
 
     @property
     def joint(self) -> bool:
@@ -314,6 +319,7 @@ def parse(data: Any, *, path: Path) -> Job:
         prior_delivered=[str(x) for x in data.get("prior_delivered") or [] if _JOB_ID.match(str(x))],
         delivered_cited=_delivered_cited(data.get("delivered_cited")),
         delivered_files=_delivered_cited({"_": data.get("delivered_files")}).get("_", {}),
+        delivered_forms=_delivered_forms(data.get("delivered_forms")),
         matter_clients=[
             {k: str(c[k]) for k in ("client_name", "surname", "folder_prefix") if c.get(k)}
             for c in data.get("matter_clients") or []
@@ -335,6 +341,16 @@ def _delivered_cited(raw: Any) -> dict[str, dict[str, str]]:
         if kept:
             out[str(unit)] = kept
     return out
+
+
+#: The admin-pages forms a delivered chronology can be in (``config.ADMIN_PAGES_FORMS``).
+DELIVERED_FORMS = ("include", "omit")
+
+
+def _delivered_forms(raw: Any) -> dict[str, str]:
+    """``delivered_forms`` as the broker wrote it: ``{unit: form}``; a value
+    that is not a known form is dropped, so that unit reads as `include`."""
+    return {str(u): str(f) for u, f in (raw if isinstance(raw, dict) else {}).items() if f in DELIVERED_FORMS}
 
 
 #: A unit's usage ledger, under ``<data_root>/<slug>/runs/<unit>/``.

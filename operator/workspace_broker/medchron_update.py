@@ -219,6 +219,44 @@ def delivered_files(ledger: Any, matter_id: str) -> dict[str, str]:
     return out
 
 
+#: The admin-pages forms a delivered chronology can be in (the runner's
+#: ``medchron.config.ADMIN_PAGES_FORMS``).
+_FORMS = ("include", "omit")
+
+
+def delivered_forms(ledger: Any, matter_id: str) -> dict[str, str]:
+    """``{unit: "include" | "omit"}``: the admin-pages form each delivered
+    chronology on the matter was written in (each delivered row's
+    ``delivery.admin_pages``), read from the same rows ``delivered_files``
+    reads, oldest first so the newest delivered row for a unit wins. A row
+    that records no form names none (the unit reads as `include`, the only
+    form written before 2026-12-02).
+
+    WHY (2026-12-02). An update writes its new entries in the form of the
+    chronology it goes into; read from a sentence in the delivered document,
+    a firm's edit of that sentence would flip it. The ledger row is not
+    edited by the firm and outlives the job dir."""
+    conn = ledger._connect()
+    try:
+        rows = conn.execute(
+            "SELECT delivery_json FROM medchron_jobs WHERE matter_id=? AND state='delivered' ORDER BY created_at ASC",
+            (str(matter_id),),
+        ).fetchall()
+    finally:
+        conn.close()
+    out: dict[str, str] = {}
+    for (raw,) in rows:
+        try:
+            delivery = json.loads(raw) if raw else None
+        except ValueError:
+            continue
+        forms = delivery.get("admin_pages") if isinstance(delivery, dict) else None
+        for unit, form in (forms if isinstance(forms, dict) else {}).items():
+            if form in _FORMS:
+                out[str(unit)] = str(form)
+    return out
+
+
 def cited_block(ledger: Any, env: dict[str, Any]) -> dict[str, Any]:
     """``{"delivered_cited": ..., "delivered_files": ...}`` for an UPDATE
     envelope whose matter has delivered rows recording them, ``{}``
@@ -233,6 +271,9 @@ def cited_block(ledger: Any, env: dict[str, Any]) -> dict[str, Any]:
     files = delivered_files(ledger, env["matter"]["id"])
     if files:
         out["delivered_files"] = files
+    forms = delivered_forms(ledger, env["matter"]["id"])
+    if forms:
+        out["delivered_forms"] = forms
     clients = matter_clients(ledger, env["matter"]["id"])
     if clients:
         out["matter_clients"] = clients

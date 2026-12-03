@@ -22,7 +22,17 @@ import pytest
 from jobs.drafting import served, served_find, served_papers
 from jobs.drafting.forms import read_stage
 
-from test_drafting_served_find import CLIENT, DEF, THREE, Fake, form, matter, rfp, run, srog, stop_of, values
+from test_drafting_served_find import CLIENT, DEF, THREE, Fake, form, held_one, matter, rfp, run, srog, stop_of, values
+
+
+@pytest.fixture(autouse=True)
+def _firm_told(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests read the lines a held set gives the firm: the switch on
+    (``served_holds.TELL_FIRM``; off is ``test_drafting_hold_firm_switch.py``)."""
+    from jobs.drafting import served_holds
+
+    monkeypatch.setattr(served_holds, "TELL_FIRM", True)
+
 
 #: What the text read of a blank form returns: nothing the form's drawn fill-ins hold.
 BLANK = values(
@@ -99,6 +109,14 @@ def _srog_from(party: str, n: int = 2, proof: str = "") -> list[str]:
     return [pages[0].replace(DEF, party), pages[1], pages[2] + proof]
 
 
+def _form_held(jd: Path, why: str, plain: str = "drawn, not typed") -> None:
+    """The form is held for SMD (never a whole-job stop, 2026-11-30): SMD's with its plain reason,
+    the code's own why on its report row, and the text set beside it still drafts."""
+    held_one(jd, "f1", plain)
+    assert any(why in r.get("why", "") for r in json.loads((jd / served_find.REPORT).read_text())["candidates"]
+               if r.get("id") == "f1")  # fmt: skip
+
+
 def _find(data: Path, jd: Path, fake: Fake, other_side: list[str] | None = None) -> None:
     served_find.find(data, jd, "Draft responses.", fake.reader(), clients=[CLIENT], other_side=other_side or [])
 
@@ -123,9 +141,8 @@ def test_a_text_set_whose_proof_of_service_lists_the_form_is_its_filing_mate_on_
 
 def test_a_text_set_from_another_filing_names_no_asking_party_for_the_form(tmp_path, pixel):
     data, jd = matter(tmp_path, [_form_doc(tmp_path), {**SROG, "created": "2026-09-01T09:00:00"}])
-    with pytest.raises(served_find.Stop) as exc:
-        _find(data, jd, Fake({"DISC-001": BLANK, **SI}))
-    assert exc.value.code == "served_ambiguous" and "asking party is not on the form's text" in str(exc.value)
+    _find(data, jd, Fake({"DISC-001": BLANK, **SI}))
+    _form_held(jd, "asking party is not on the form's text")
 
 
 def test_text_sets_served_with_the_form_that_name_different_asking_parties_stop_never_pick(tmp_path, pixel):
@@ -133,16 +150,14 @@ def test_text_sets_served_with_the_form_that_name_different_asking_parties_stop_
                                                                          *rfp(2)[1:]]}]  # fmt: skip
     data, jd = matter(tmp_path, docs)
     rfp_v = values("requests_for_production", 2, propounding_party=f"Defendant {OMEGA}")
-    with pytest.raises(served_find.Stop) as exc:
-        _find(data, jd, Fake({"DISC-001": BLANK, **SI, "DEMAND FOR PRODUCTION": rfp_v}))
-    assert exc.value.code == "served_ambiguous" and "different asking parties" in str(exc.value)
+    _find(data, jd, Fake({"DISC-001": BLANK, **SI, "DEMAND FOR PRODUCTION": rfp_v}))
+    _form_held(jd, "different asking parties")  # never picks one of the two
 
 
 def test_a_text_set_served_with_the_form_that_disagrees_with_the_record_stops(tmp_path, pixel):
     data, jd = matter(tmp_path, [_form_doc(tmp_path), SROG])
-    with pytest.raises(served_find.Stop) as exc:
-        _find(data, jd, Fake({"DISC-001": BLANK, **SI}), other_side=[OMEGA])
-    assert exc.value.code == "served_ambiguous" and "the record names" in str(exc.value)
+    _find(data, jd, Fake({"DISC-001": BLANK, **SI}), other_side=[OMEGA])
+    _form_held(jd, "the record names")
 
 
 def test_a_form_alone_in_its_filing_whose_read_names_a_party_off_the_page_keeps_it_for_smd(tmp_path, pixel):
@@ -252,15 +267,32 @@ def test_a_held_form_set_is_named_in_the_reply_as_being_prepared_never_dropped(t
 
 
 def test_a_form_no_read_can_count_with_nothing_else_to_draft_still_stops_for_smd(tmp_path):
-    """A guard, not a change: a job whose only set is held has nothing to draft, so it stops as before."""
+    """A guard, not a change: with the firm's form switch off, a job whose only
+    set is held has nothing to draft, so it stops as before."""
     doc = {**_form_doc(tmp_path), "path": ""}
     data, jd = matter(tmp_path, [doc])
     _caption(data)
     with pytest.raises(served_find.Stop) as exc:
         served_find.find(data, jd, "Draft responses.", Fake({"DISC-001": BLANK}).reader(), clients=[CLIENT],
-                         other_side=[DEF], form_by_operator=True)  # fmt: skip
+                         other_side=[DEF], form_by_operator=False)  # fmt: skip
     assert exc.value.code == "served_ambiguous" and "pixel read could not read" in str(exc.value)
     assert not (jd / served.FILE).exists()
+
+
+def test_a_held_form_alone_with_the_switch_on_goes_to_the_box_read_not_a_finder_stop(tmp_path):
+    """2026-12-02: the finder no longer stops a job whose only set is a form no
+    $0 source counts; the read stage's box read decides it next
+    (``read_stage.read_found``), and stops the job only if it cannot."""
+    from jobs.drafting.forms import read_stage
+
+    doc = {**_form_doc(tmp_path), "path": ""}
+    data, jd = matter(tmp_path, [doc])
+    _caption(data)
+    served_find.find(data, jd, "Draft responses.", Fake({"DISC-001": BLANK}).reader(), clients=[CLIENT],
+                     other_side=[DEF], form_by_operator=True)  # fmt: skip
+    (raw,) = json.loads((jd / served.FILE).read_text())["sets"]
+    assert raw["drafted_by"] == "smd" and "request_count" not in raw  # held, never a guessed count
+    assert read_stage._held_for_count(jd, raw)  # and the read stage reads it
 
 
 def test_a_blank_text_forms_set_number_comes_from_its_file_name(tmp_path, pixel):
@@ -277,10 +309,10 @@ def test_a_blank_text_form_with_a_draft_of_it_on_file_is_still_a_revision(tmp_pa
     listing = json.loads((data / "manifest.json").read_text())
     listing.append({"id": "o1", "name": "DRAFT Responses to Form Interrogatories, Set Two.docx"})
     (data / "manifest.json").write_text(json.dumps(listing))
-    with pytest.raises(served_find.Stop) as exc:
-        served_find.find(data, jd, "Draft responses.", Fake({"DISC-001": BLANK, **SI}).reader(), clients=[CLIENT],
-                         other_side=[DEF])  # fmt: skip
-    assert exc.value.code == "served_prior_draft"
+    served_find.find(data, jd, "Draft responses.", Fake({"DISC-001": BLANK, **SI}).reader(), clients=[CLIENT],
+                     other_side=[DEF])  # fmt: skip
+    held = held_one(jd, "f1", "A draft of these responses the Operator did not prepare")
+    assert "Form Interrogatories, Set Two" in held["held"]
 
 
 def test_two_blank_text_forms_stop_for_smd_never_numbered_by_guess(tmp_path, monkeypatch):
@@ -295,10 +327,9 @@ def test_two_blank_text_forms_stop_for_smd_never_numbered_by_guess(tmp_path, mon
 
 def test_a_blank_responding_party_with_two_clients_on_record_stops_never_picks_one(tmp_path, pixel):
     data, jd = matter(tmp_path, [_form_doc(tmp_path), SROG])
-    with pytest.raises(served_find.Stop) as exc:
-        served_find.find(data, jd, "Draft responses.", Fake({"DISC-001": BLANK, **SI}).reader(),
-                         clients=[CLIENT, "Epsilon Sample"], other_side=[DEF])  # fmt: skip
-    assert exc.value.code == "served_ambiguous" and "responding party" in str(exc.value)
+    served_find.find(data, jd, "Draft responses.", Fake({"DISC-001": BLANK, **SI}).reader(),
+                     clients=[CLIENT, "Epsilon Sample"], other_side=[DEF])  # fmt: skip
+    _form_held(jd, "responding party", plain="does not show our client")
 
 
 def test_a_read_that_names_a_count_still_yields_to_the_pixel_reads_checked_numbers(tmp_path, pixel):

@@ -146,6 +146,11 @@ _DOCUMENT = {
 }
 #: The broker waits up to 25 s for the runner's daemon; this outlasts that.
 ADD_TIMEOUT_SECONDS = 40.0
+#: To the model, never the firm: an email asking for new documents is its own request.
+NEW_ASK_INSTRUCTION = (
+    "This email asks for a new document, not a change to the draft in progress: submit it as its own "
+    "request with drafting_job_submit."
+)
 _NOT_ADDED = (
     "Received. What you wrote was not added to the draft in progress. Please reply again in this thread "
     "and we will look at it."
@@ -296,12 +301,9 @@ def _say(result: str, resp: dict[str, Any]) -> str:
             f"Received. We added what you wrote to the instructions for the {doc}, and it will be drafted "
             "with them. We'll reply in this thread when it's filed."
         )
-    if result == "compose_started":
-        return (
-            f"Received. The {doc} was already being written when your email arrived, so what you wrote is not "
-            "in this draft. We'll say so again when we reply with the filed document, and you can ask for the "
-            "change then."
-        )
+    queued = drafting_filed.queued_say({**resp, "result": result}, acknowledgment, SAY_NONE)
+    if queued is not None:
+        return queued  # a closed-door addition: queued as a revision, or SMD's
     if result == "job_ended" and state == "held":
         return (
             f"Received. What you wrote was not added to the {doc}, because that draft is on hold, as our earlier "
@@ -330,10 +332,20 @@ def _say(result: str, resp: dict[str, Any]) -> str:
 def _added_result(result: str, resp: dict[str, Any]) -> str:
     out: dict[str, Any] = {"result": result, "applied": result == "applied"}
     if result == "job_ended" and resp.get("state") == "delivered":
-        # The filed draft: the broker's revise route decides this one, on submit.
-        out["next"] = "drafting_job_submit"
+        # The filed draft: the broker's revise route decides this one, on the
+        # submit code makes next (``drafting_filed.submit_delivered``) for an
+        # email naming a response or series; the model decides anything else.
+        if resp.get("email_kind") != drafting_filed.THANKS:
+            out["next"] = drafting_filed.NEXT_SUBMIT
+            return json.dumps(out, ensure_ascii=False)
+        out["say"] = SAY_NONE  # only a thank-you: nothing is submitted and no reply
+    elif result == "new_ask":
+        # Words asking for new documents reached a draft past its read: their
+        # own request, submitted as one, never a change to that draft.
+        out.update(next=drafting_filed.NEXT_SUBMIT, instruction=NEW_ASK_INSTRUCTION)
         return json.dumps(out, ensure_ascii=False)
-    out["say"] = _say(result, resp)
+    else:
+        out["say"] = _say(result, resp)
     if out["say"] == SAY_NONE:
         # Nothing is said about this addition; the relay refuses a reply that
         # mentions the document anyway, and the rest of the email is answered.
@@ -398,10 +410,24 @@ def drafting_job_add_to_request(args: dict[str, Any], session_id: str = "", **_:
 
     def filed_too(added: dict[str, Any], resp: dict[str, Any]) -> dict[str, Any]:
         # The thread also holds this class's filed documents: submit the email
-        # too, so they are revised or held for SMD (``drafting_filed``).
-        return drafting_filed.also_submit(added, resp, lambda a: _submit(origin, a, carry=False))
+        # too, so they are revised or held for SMD (``drafting_filed``). A draft
+        # already delivered: the email is about it, submitted by code.
+        added = drafting_filed.also_submit(added, resp, lambda a: _submit(origin, a, carry=False))
+        return drafting_filed.submit_delivered(added, resp, _job_of, lambda a: _submit(origin, a))
 
     return _add_to_request(origin, job_id, then=filed_too)
+
+
+def _job_of(job_id: str) -> dict[str, Any] | None:
+    """The broker's status row for a job, or None when it cannot be read."""
+    if not job_id:
+        return None
+    try:
+        job = JobsBrokerClient().drafting_status(job_id).get("job")
+    except JobsBrokerError:
+        logger.exception("drafting_job_add_to_request: the delivered draft could not be read")
+        return None
+    return job if isinstance(job, dict) else None
 
 
 def _duplicate(resp: dict[str, Any], klass: str, number: str) -> str:

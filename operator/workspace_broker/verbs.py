@@ -69,6 +69,7 @@ from . import (
     records_order_acts,
     records_verbs,
     rule_record_verbs,
+    rule_retire_verbs,
     smd_owed,
 )
 from .medchron_verbs import medchron_dispatch
@@ -167,6 +168,8 @@ VERBS: tuple[Verb, ...] = (
     # CONFIG_WRITE from the root config and skills appliers, which are not the
     # gateway and so had every generic append refused (2026-10-20).
     Verb("config_write_append", _only(ROOT), audit_verbs.config_write_append),
+    # SMD records that a stopped drafting job gets no hand filing, and why (2026-12-02).
+    Verb("hand_filing_none_append", _only(ROOT), audit_verbs.hand_filing_none_append),
     Verb("escalation_event_append", _only(AGENT), _escalation),
     # Case-manager casework ledger (proposals, verdicts, task writes).
     Verb("casework_event_append", _only(AGENT), casework_verbs.append_casework_event),
@@ -195,6 +198,10 @@ VERBS: tuple[Verb, ...] = (
     # confirmed yes takes; and reads where it stands. Root only.
     Verb("rule_record_by_smd", _only(ROOT), rule_record_verbs.record_verb),
     Verb("rule_record_probe", _only(ROOT), rule_record_verbs.probe_verb),
+    # SMD retires an installed rule as a duplicate of a surviving one, through
+    # the same install path; and reads whether the store converged. Root only.
+    Verb("rule_retire_by_smd", _only(ROOT), rule_retire_verbs.retire_verb),
+    Verb("rule_retire_probe", _only(ROOT), rule_retire_verbs.probe_verb),
     # Which own rules a sent read-back carried, and which one a reply answers.
     Verb("establish_readback_sent", _only(AGENT), establish_verbs.readback),
     Verb("establish_readback_for", _only(AGENT), establish_verbs.readback),

@@ -18,6 +18,7 @@
   },
   "load": {
     "__type": "FirmConfig",
+    "admin_pages": "include",
     "batch_stages": [],
     "data": {
       "billing": {

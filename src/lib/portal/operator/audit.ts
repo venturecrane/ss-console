@@ -174,6 +174,7 @@ export const AUDIT_ACTION_TYPES = [
   'OPS_REQUEST_CLOSED_BY_SMD',
   'RULE_CLOSED_BY_SMD',
   'RULE_RECORDED_BY_SMD',
+  'RULE_RETIRED_BY_SMD',
   // ADR 0089: staff send-as, written by the workspace broker.
   'SEND_AS_PROPOSED',
   'SEND_AS_REVISED',
@@ -243,6 +244,9 @@ export const AUDIT_ACTION_TYPES = [
   // (delivery_proof.py).
   'DELIVERY_PROOF_FAILED',
   'DELIVERY_PROVEN',
+  // SMD's record that a stopped drafting job gets no hand filing, and why.
+  // Written by the workspace broker (audit_verbs.py hand_filing_none_append).
+  'HAND_FILING_NONE',
   // Case-manager casework: a person's answer to a numbered line about the
   // task list, and a task the Operator closed on the record's evidence.
   // Written by the workspace broker (casework_verbs.py).

@@ -134,6 +134,9 @@ REASON_CODES = (
     # The exhibit PDFs could not be completed (exhibit_stage.py): the responses are filed
     # without exhibits and without an index claiming them; SMD finishes the exhibits.
     "exhibit_hold",
+    # A change request some of whose changes no standard change writes (revise/book_run.py): the
+    # rest filed, delivered, each left change named for SMD by response number and why.
+    "revise_item_left",
     "index_unpaired",
     "challenge_unread",
     "prior_draft_routed",
