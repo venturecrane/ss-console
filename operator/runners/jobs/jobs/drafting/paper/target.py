@@ -56,7 +56,10 @@ _LABEL = (
 #: A heading that names no kind of interrogatory.
 BARE = "INTERROGATORY"
 _HEAD = re.compile(r"^(RESPONSE\s+TO\s+)?" + _LABEL + r"\s+NO\.?\s*(\d+(?:\.\d+)?)\s*[:.]?\s*(.*)$", re.I | re.S)
-_CLOSING = re.compile(r"^(DATED|DATE:|RESPECTFULLY|VERIFICATION|PROOF OF SERVICE|DECLARATION OF SERVICE)\b", re.I)
+#: "Date: December 2" too: no word boundary follows a colon (2026-12-02).
+_CLOSING = re.compile(
+    r"^(?:DATED\b|DATE:|RESPECTFULLY\b|VERIFICATION\b|PROOF OF SERVICE\b|DECLARATION OF SERVICE\b)", re.I
+)
 _MARKS = re.compile(r"[*_`]")
 #: The index and notes headings: the WHOLE paragraph is the heading. A body
 #: sentence that starts with the same words ("Attorney's notes are protected

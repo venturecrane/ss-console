@@ -156,6 +156,9 @@ def test_dag_encodes_the_runbook_invariants() -> None:
     assert o.index("coverage_gate") < o.index("audit") < o.index("render")
     assert "audit" in dag.BY_NAME["build_doc"].invalidates
     assert dag.BY_NAME["repair_truncated"].requires == ("map",)  # unconditional, never gated on map output
+    assert o.index("merge") < o.index("visit_once") < o.index("group")
+    assert dag.BY_NAME["merge"].invalidates == ("visit_once",)
+    assert "visit_once" in dag.BY_NAME["group"].requires and "visit_once" in dag.BY_NAME["filter"].requires
 
 
 def test_paid_stages_are_the_model_stages() -> None:
@@ -166,6 +169,7 @@ def test_paid_stages_are_the_model_stages() -> None:
         "map",
         "repair_truncated",
         "merge",
+        "visit_once",  # each visit stated once, composed from its pages (2026-12-02)
         "filter",
         "condense",
         "summarize",
@@ -195,4 +199,10 @@ def test_the_gates_behind_the_paid_merge_carry_standalone_probes() -> None:
     three questions a dead tree could not answer without paying; each has a
     $0 half a rehearsal runs from whatever exists. dos_check (a billed visit
     the chronology lacks) is the fourth."""
-    assert {s.name for s in dag.STAGES if s.rehearse is not None} == {"merge", "coverage_gate", "audit", "dos_check"}
+    assert {s.name for s in dag.STAGES if s.rehearse is not None} == {
+        "merge",
+        "visit_once",
+        "coverage_gate",
+        "audit",
+        "dos_check",
+    }

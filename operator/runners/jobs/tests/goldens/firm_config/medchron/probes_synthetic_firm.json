@@ -116,7 +116,8 @@
     "per_job_cap_usd": 150.0,
     "slug": "example-firm",
     "usd_per_audit_claim": 0.06,
-    "usd_per_scanned_page": 0.03
+    "usd_per_scanned_page": 0.03,
+    "visits": "each_writeup"
   },
   "mutations": {
     "<root> :: unknown_sibling": {

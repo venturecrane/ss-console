@@ -20,8 +20,9 @@ A response that produces from an exhibit holding no document, or one the
 firm's table does not have, is a code finding: :func:`watch` writes it into the
 served set's audit as a finding row, so the existing converge loop repairs it,
 or holds the job when no repair clears it (``converge.served``,
-``repair_budget``). One still there at the gate is left as drafted and named in
-the notes (``endings``, ``exhibit_unresolved``), never listed.
+``repair_budget``). One still there at the gate stops the set before it is
+filed (:func:`missing`, ``exhibit_missing``): an exhibit is delivered or never
+cited.
 
 Each response's letters come from the firm-rules parts reader
 (``rulebook.parts.read``) when it reads the document, else from this module's
@@ -47,11 +48,18 @@ _REQUEST = re.compile(r"^\W*(?:REQUEST\s+FOR\s+PRODUCTION(?:\s+OF\s+DOCUMENTS)?|
 _CLOSING = re.compile(r"^(DATED|DATE:|RESPECTFULLY|VERIFICATION|PROOF OF SERVICE|DECLARATION OF SERVICE)\b", re.I)
 _INDEX = re.compile(r"^(?:[A-Z'’ ]+\s)?INDEX\s+OF\s+EXHIBITS\s*:?\s*$", re.I)
 _NOTES = re.compile(r"^=*\s*(?:NOTES\s+FOR\s+THE\s+ATTORNEY|ATTORNEY(?:'S|’S)?\s+NOTES)\b", re.I)
-#: "Exhibit B", "Exhibits A and C", "Exhibits A, B, and D", "Exhibits A through C", "Exhibit A-C".
+#: "Exhibit B", "Exhibits A and C", "Exhibits A, B, and D", "Exhibits A through C", "Exhibit A-C", in
+#: any case ("EXHIBIT B", "exhibit b"): the letter is read upper-cased. WHY (review r32, 2026-12-02):
+#: "EXHIBIT C" in a heading-cased response was not read, so neither the audit nor the gate
+#: saw a cite to an exhibit that was not built.
 _LETTERS = re.compile(
-    r"\bExhibits?\s+([A-Z](?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s+through\s+|\s*-\s*)[A-Z])*)(?![A-Za-z])"
+    r"\bExhibits?\s+([A-Z](?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*|\s+through\s+|\s*-\s*)[A-Z])*)(?![A-Za-z])",
+    re.I,
 )
-_RANGE = re.compile(r"([A-Z])(?:\s+through\s+|\s*-\s*)([A-Z])")
+_RANGE = re.compile(r"([A-Z])(?:\s+through\s+|\s*-\s*)([A-Z])", re.I)
+#: A lone lower-case "a" or "i" before a lower-case word is the article or the pronoun
+#: ("the records exhibit a pattern"), never a letter.
+_WORD_AFTER = re.compile(r"\s+[a-z]")
 _PARA = re.compile(r"\S.*?(?=\n[ \t]*\n|\Z)", re.S)
 
 
@@ -62,11 +70,18 @@ def plain(text: str) -> str:
 def letters_in(text: str) -> list[str]:
     """The exhibit letters a response's words name, in order, once each."""
     out: list[str] = []
-    for m in _LETTERS.finditer(text or ""):
+    text = text or ""
+    for m in _LETTERS.finditer(text):
         span = m.group(1)
+        if span in ("a", "i") and _WORD_AFTER.match(text, m.end()):
+            continue
         for a, b in _RANGE.findall(span):
+            a, b = a.upper(), b.upper()
             out += list(string.ascii_uppercase[ord(a) - 65 : ord(b) - 64])
-        out += re.findall(r"[A-Z]", _RANGE.sub("", span))
+        out += [
+            x.upper()
+            for x in re.findall(r"[A-Za-z]", re.sub(r"\b(?:and|through)\b", " ", _RANGE.sub("", span), flags=re.I))
+        ]
     return list(dict.fromkeys(out))
 
 
@@ -256,6 +271,23 @@ def alone(doc: str, plan: dict[str, Any], unit_data: Path) -> tuple[str, dict[st
     return doc, rec
 
 
+def missing(rec: dict[str, Any]) -> str | None:
+    """Why the set is not filed: a response still names an exhibit that will
+    not be delivered (``rec["unresolved"]``, the gate's findings), so the firm
+    would read "Exhibit E" with no Exhibit E attached. None when every exhibit
+    a response names holds documents.
+    WHY (2026-12-02): an exhibit whose every page is left out (a wholly blank
+    document) leaves the plan before drafting; a response that still named it
+    after its repairs was filed as drafted with a notes line, citing an
+    exhibit nobody built."""
+    got = sorted({n for n, _why in rec.get("unresolved") or []})
+    if not got:
+        return None
+    nos = ", ".join(map(str, got))
+    return (f"exhibit_missing: the response(s) to Request for Production No(s). {nos} still name an exhibit "
+            "that holds no document, so the set is not filed")  # fmt: skip
+
+
 def alone_name(draft_name: str) -> str:
     """The stand-alone index's file name: its response's, so a revision pairs them."""
     return re.sub(r"\.docx$", "", draft_name) + " - Index of Exhibits.docx"
@@ -295,6 +327,16 @@ def keep(unit_data: Path, rec: dict[str, Any]) -> None:
     tmp = p.with_name(f".{RECORD}.tmp")
     tmp.write_text(json.dumps(rec, indent=1), encoding="utf-8")
     tmp.replace(p)
+
+
+def listed(unit_dirs: list[Path]) -> set[str]:
+    """Every exhibit letter an index of these units lists (their ``RECORD``)."""
+    out: set[str] = set()
+    for d in unit_dirs:
+        p = Path(d) / RECORD
+        if p.is_file():
+            out |= {str(e["letter"]) for e in json.loads(p.read_text(encoding="utf-8"))["listed"]}
+    return out
 
 
 def notes(unit_data: Path) -> list[str]:
