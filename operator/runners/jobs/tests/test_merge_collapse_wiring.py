@@ -280,6 +280,27 @@ def test_a_hedged_survivor_never_absorbs_a_plain_finding(a: str, identical: bool
     assert f"Rib fracture. {RK.E2}" in entry.splitlines(), entry
 
 
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("Discharge plan reviewed with patient and spouse.", "Discharge plan reviewed with patient or spouse."),
+        ("Discharge plan reviewed with patient or spouse.", "Discharge plan reviewed with patient and spouse."),
+        ("Ice or heat to the neck as needed.", "Ice and heat to the neck as needed."),
+        ("Ice or heat to the neck as needed.", "Ice to the neck as needed."),
+        ("Ice to the neck as needed.", "Ice and heat to the neck as needed."),
+        ("Neither nausea nor dizziness reported.", "Nausea and dizziness reported."),
+        ("Exercises taught with brace.", "Exercises taught without brace."),
+    ],
+)
+@pytest.mark.parametrize("identical", [False, True])
+def test_a_changed_connective_is_never_a_restatement(a: str, b: str, identical: bool, hd: mf.Headings) -> None:
+    """Rehearsal 3: a copy-tier drop lost "or" where the survivor said "and".
+    `b` is never dropped (a shorter list may still drop onto it)."""
+    src, pages = RK._pair(a, b, identical=identical)
+    entry = RK._merge(src, hd, pages)
+    assert any(line.startswith(f"{b} ") and RK.E2 in line for line in entry.splitlines()), entry
+
+
 def test_two_records_that_differ_still_route_before_any_collapse(hd: mf.Headings) -> None:
     """Issue 3: the near-duplicate check reads the paragraphs as the windows
     wrote them, so a collapse of their shared sentence cannot hide that the
