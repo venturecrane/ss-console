@@ -180,6 +180,21 @@ _MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
 _GRAPH_ID = re.compile(r"^[A-Za-z0-9=_-]{16,512}$")
 
 
+def request_email(ops: MsGraphOps, ref: str) -> dict[str, Any] | None:
+    """The received email a job's ``request_ref`` names in this seat's Inbox,
+    or None. The one lookup a job's reply binds through (``verify``), and that
+    a redo checks before it stages (``medchron_redo_reply``)."""
+    ref = ref.strip()
+    if _is_graph_ref(ref):
+        # 2026-10-14: the Operator recorded a chronology request by the
+        # mailbox's own Graph id (job 01M4VJK2, and the 09-22 jobs), and an
+        # RFC lookup of that id can never match, so the requester could
+        # never be answered in her thread. A Graph id resolves the same
+        # email through the same Inbox, sender and replyTo checks.
+        return msgraph_lookup.received_by_graph_id(ops, ref)
+    return msgraph_lookup.find_received(ops, f"<{ref.strip('<>')}>")
+
+
 def _is_graph_ref(ref: str) -> bool:
     """A job's ``request_ref`` that is the mailbox's Graph id, not an RFC
     Message-ID: no '@', and only the characters a Graph id is made of."""
@@ -458,16 +473,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
         if kind in SCHEDULED_LANES and row.get("trigger") == "scheduled":
             return _verify_scheduled(broker, kind, ident, key, row)
         job_id, expected_sender = ident, row["requester"]
-        ref = str(row["request_ref"] or "").strip()
-        if _is_graph_ref(ref):
-            # 2026-10-14: the Operator recorded a chronology request by the
-            # mailbox's own Graph id (job 01M4VJK2, and the 09-22 jobs), and an
-            # RFC lookup of that id can never match, so the requester could
-            # never be answered in her thread. A Graph id resolves the same
-            # email through the same Inbox, sender and replyTo checks.
-            found = msgraph_lookup.received_by_graph_id(ops, ref)
-        else:
-            found = msgraph_lookup.find_received(ops, f"<{ref.strip('<>')}>")
+        found = request_email(ops, str(row["request_ref"] or ""))
         if found is not None:
             imid = found["internet_message_id"]
     elif kind == "message_graph":

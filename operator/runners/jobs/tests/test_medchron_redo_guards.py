@@ -125,7 +125,7 @@ def test_the_lane_records_a_redo_delivered_only_while_it_is_still_the_newest() -
     from jobs.proof import watch
 
     d = MedchronLane.__new__(MedchronLane)
-    for newer, want in (("none", "delivered"), (NEWER, "held"), ("unknown", "held")):
+    for newer, want in (("none", "delivered"), (NEWER, "held"), ("unknown", "unconfirmed")):
         d._redo_newer = lambda _j, n=newer: n  # type: ignore[method-assign]
         fields: dict[str, Any] = {"delivery": {"files": [], "redo": {"of": OLD}}}
         state = d._redo_still_newest("J2", "delivered", fields)
@@ -375,7 +375,10 @@ def _main_with(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, submit: Any) -> 
 
     work = _delivered_work(tmp_path)
     run_dir = tmp_path / "run"
-    d = SimpleNamespace(run_dir=run_dir, broker=SimpleNamespace(_request=lambda _r: {"ok": True, "jobs": []}))
+    broker = SimpleNamespace(
+        _request=lambda _r: {"ok": True, "jobs": [], "checked": True}, allowance=lambda: {"cents_used": 0}
+    )
+    d = SimpleNamespace(run_dir=run_dir, broker=broker)
     req = {"work": {"source": str(work), "units": ["alpha"]}, "redo": {"staging": TOKEN}, "action": "x"}
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     monkeypatch.setattr(hand_delivery, "daemon_env", lambda _names: {})

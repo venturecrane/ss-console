@@ -264,6 +264,24 @@ def _reused_labels(
     return out
 
 
+def _all_reused(
+    sr: StageRun, labels_path: Path, targets: list[tuple[int, int]], reused: dict[str, str], asked: dict[str, str]
+) -> int:
+    """Every page is one the delivered job's passing run labelled: nothing to ask."""
+    nonrec: dict[str, list[tuple[int, str]]] = {}
+    for e, p in targets:
+        if reused[f"Ex{e}p{p}"] in NONRECORD_LABELS:
+            nonrec.setdefault(str(e), []).append((p, reused[f"Ex{e}p{p}"]))
+    labels_path.write_text(
+        json.dumps(
+            {"labels": reused, "nonrecord": nonrec, "controls_ok": True, "reused": len(reused), **asked}, indent=1
+        ),
+        encoding="utf-8",
+    )
+    sr.log(f"scanned pages that are NOT records: {sum(len(v) for v in nonrec.values())}")
+    return 0
+
+
 def run_scanned(sr: StageRun) -> int:
     import pymupdf
 
@@ -300,19 +318,7 @@ def run_scanned(sr: StageRun) -> int:
     if reused:
         sr.log(f"redo: {len(reused)} of {len(targets)} scanned page(s) are pages the delivered job labelled")
     if targets and len(reused) == len(targets):
-        # Every page is one the delivered job's passing run labelled: nothing to ask.
-        nonrec_r: dict[str, list[tuple[int, str]]] = {}
-        for e, p in targets:
-            if reused[f"Ex{e}p{p}"] in NONRECORD_LABELS:
-                nonrec_r.setdefault(str(e), []).append((p, reused[f"Ex{e}p{p}"]))
-        labels_path.write_text(
-            json.dumps(
-                {"labels": reused, "nonrecord": nonrec_r, "controls_ok": True, "reused": len(reused), **asked}, indent=1
-            ),
-            encoding="utf-8",
-        )
-        sr.log(f"scanned pages that are NOT records: {sum(len(v) for v in nonrec_r.values())}")
-        return 0
+        return _all_reused(sr, labels_path, targets, reused, asked)
     every = list(targets)
     targets = [(e, p) for e, p in targets if f"Ex{e}p{p}" not in reused]
     controls = [

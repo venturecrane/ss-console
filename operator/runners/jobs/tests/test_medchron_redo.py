@@ -499,7 +499,7 @@ def test_render_stops_a_redo_whose_pages_cannot_be_measured() -> None:
 # -- "each visit is written once" is true only when visit_once recorded it ----------
 
 
-DONE = {"form": "once", "eligible": 9, "composed": 6, "fell_back": 0, "not_selected": 3, "not_selected_words": 4100}
+DONE = {"form": "once", "eligible": 9, "composed": 9, "fell_back": 0, "not_selected": 0, "not_selected_words": 0}
 
 
 def _render_sr(
@@ -549,12 +549,26 @@ def test_render_holds_a_redo_whose_visit_once_record_does_not_show_each_visit_on
     assert render.run(sr) == 0  # type: ignore[arg-type]  # not a redo: no record needed
 
 
-def test_visits_left_not_selected_never_hold_a_redo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("over", "code"),
+    [
+        ({}, 0),
+        ({"composed": 6, "not_selected": 3, "not_selected_words": 4100}, 3),  # the budget left 3 as merged
+        ({"composed": 0}, 3),  # none composed while 9 were eligible
+        ({"composed": "9"}, 3),  # a count not on record
+    ],
+)
+def test_render_holds_a_redo_that_left_a_visit_as_merged_or_composed_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, over: dict[str, Any], code: int
+) -> None:
+    """Render's backstop (2026-12-03): the reply says each visit is written
+    once, so a record with any visit left as merged, or none composed while
+    some were eligible, holds; visit_once itself stops such a redo first."""
     from jobs.stages import render
 
     sr, run = _render_sr(tmp_path, monkeypatch)
-    (run / redo.VISIT_ONCE_FILE).write_text(json.dumps(DONE))  # 3 not selected, none fell back
-    assert render.run(sr) == 0  # type: ignore[arg-type]
+    (run / redo.VISIT_ONCE_FILE).write_text(json.dumps({**DONE, **over}))
+    assert render.run(sr) == code  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(("before", "after", "code"), [(40, 34, 0), (40, 35, 3), (40, 40, 3), (None, 10, 3)])
@@ -643,11 +657,11 @@ def test_a_redos_delivered_row_carries_both_counts(tmp_path: Path) -> None:
     d._redo_fields("J1", fields)
     assert fields["delivery"]["redo"] == {"of": OLD, "pages_before": 41, "pages_after": 19, "admin_pages": "include"}
     run = tmp_path / "jobs" / "J1" / "data" / "example" / "runs" / "alpha"
-    # The visits left as merged (the budget ran out) ride the row; nothing else of the record does.
+    # The record's counts ride the row; nothing else of the record does.
     rec = {**DONE, "words_before": 90, "words_after": 50, "dollars": 12.5, "fell_back_by_reason": {}}
     (run / redo.VISIT_ONCE_FILE).write_text(json.dumps(rec))
     d._redo_fields("J1", fields)
-    want = {"eligible": 9, "composed": 6, "not_selected": 3, "not_selected_words": 4100}
+    want = {"eligible": 9, "composed": 9, "not_selected": 0, "not_selected_words": 0}
     assert fields["delivery"]["redo"]["visit_once"] == {**want, "words_before": 90, "words_after": 50}
 
 
@@ -814,8 +828,12 @@ def test_the_command_refuses_a_second_redo_before_it_stages_anything(tmp_path: P
     rows = [{"id": "J2", "redo_of": OLD, "state": "running"}, {"id": "J1", "redo_of": None, "state": "delivered"}]
     d = SimpleNamespace(broker=SimpleNamespace(_request=lambda _r: {"ok": True, "jobs": rows}))
     assert redo_form.in_flight(d, OLD) == "J2"
+    # A failed redo still blocks (2026-12-03) until SMD names it handled.
     rows[0]["state"] = "failed"
-    assert redo_form.in_flight(d, OLD) is None
+    assert redo_form.in_flight(d, OLD) == "J2"
+    assert redo_form.in_flight(d, OLD, ["J2"]) is None
+    rows[0]["state"] = "held"
+    assert redo_form.in_flight(d, OLD, ["J2"]) == "J2"  # only a failed one is ever excused
 
 
 def test_the_dry_run_counts_with_the_keys_the_run_reuses_answers_by(tmp_path: Path, firm_config_path: Path) -> None:

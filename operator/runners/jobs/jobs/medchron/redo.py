@@ -135,17 +135,24 @@ def not_once(run_dir: Path) -> str | None:
     """Why the redo's record does not show each visit written once, else
     None. The redo's reply says each visit is written once, so ``render``
     holds on: no record; a record of another form, or unfinished, refused or
-    held; any visit that fell back. ``not_selected`` (the budget ran out)
-    never holds: those visits stay as merged and the count rides the
-    delivered row (``visit_counts``)."""
+    held; any visit that fell back or was left not selected; no visit
+    composed while some were eligible. ``visit_once`` itself stops a redo on
+    each of these (``stages/visit_once_redo``); this is the backstop, so the
+    reply is never sent when it is not true."""
     rec = visit_once(run_dir)
     if rec is None:
         return f"no {VISIT_ONCE_FILE} record"
     if rec.get("form") != "once" or rec.get("in_progress") or rec.get("refused") or rec.get("held"):
         return f"{VISIT_ONCE_FILE} records no finished run in the once form"
-    fell = rec.get("fell_back")
-    if not isinstance(fell, int) or isinstance(fell, bool) or fell != 0:
-        return f"{fell} visit(s) fell back to the merged write-ups"
+    counts = {k: rec.get(k) for k in ("fell_back", "not_selected", "composed", "eligible")}
+    if any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in counts.values()):
+        return f"{VISIT_ONCE_FILE} does not count its visits"
+    if counts["fell_back"]:
+        return f"{counts['fell_back']} visit(s) fell back to the merged write-ups"
+    if counts["not_selected"]:
+        return f"{counts['not_selected']} eligible visit(s) were left as merged"
+    if counts["eligible"] and not counts["composed"]:
+        return f"none of {counts['eligible']} eligible visit(s) was composed"
     return None
 
 

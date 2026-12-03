@@ -52,6 +52,7 @@ from . import (
     drafting_verbs,
     enrollment_verbs,
     litigation_verbs,
+    medchron_redo_reply,
     medchron_verbs,
     negotiation_verbs,
     reply_binding,
@@ -109,7 +110,14 @@ GATEWAY_OR_AGENT = frozenset({GATEWAY, AGENT})
 
 
 def _medchron(broker: BrokerContext, action: str, request: dict[str, Any], pid: int, uid: int | None) -> dict[str, Any]:
-    return medchron_dispatch(broker.medchron, action, request, pid, uid)
+    out = medchron_dispatch(broker.medchron, action, request, pid, uid)
+    if isinstance(out, dict) and out.get("checked"):
+        # A redo's check-only submit (``redo_form``, 2026-12-03): the request
+        # email must resolve as ``reply_binding.verify`` would bind the reply.
+        refused = medchron_redo_reply.refusal(broker, out.get("request_ref"))
+        if refused is not None:
+            return {"ok": True, "accepted": False, "checked": False, "reason": refused}
+    return out
 
 
 # Each lane's single-job status read, with the reply the bind will enforce

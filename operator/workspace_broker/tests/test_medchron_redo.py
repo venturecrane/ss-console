@@ -171,15 +171,19 @@ def test_a_redo_that_holds_or_fails_never_debits_the_firms_pages(verbs):
     v, _db, _queue = verbs
     old = _delivered(v)
     before = v._db.allowance(1000)
+    handled: list[str] = []
     for ending in ("held", "failed"):
-        redo = _submit_redo(v, old)["job_id"]
+        got = _submit_redo(v, old, handled=handled)
+        assert got.get("accepted"), got
+        redo = got["job_id"]
         call(v, "medchron_job_record", peer_uid=ROOT, job_id=redo, state="running", fields={})
         fields = {"reason": "stopped", "pages": 320, "documents": 3, "cents": 500}
         call(v, "medchron_job_record", peer_uid=ROOT, job_id=redo, state=ending, fields=fields)
         conn = v._db._connect()
-        conn.execute("UPDATE medchron_jobs SET state='failed' WHERE id=?", (redo,))  # free the next attempt
+        conn.execute("UPDATE medchron_jobs SET state='failed' WHERE id=?", (redo,))
         conn.commit()
         conn.close()
+        handled = [redo]  # SMD marks the failed one handled, freeing the next attempt
     after = v._db.allowance(1000)
     assert after["used"] == before["used"]
     assert after["documents_used"] == before["documents_used"]
@@ -224,13 +228,16 @@ def test_a_second_redo_of_a_job_is_refused_while_one_is_live(verbs):
     conn.close()
     got = _submit_redo(v, old, staging=f"{old}-0003")
     assert got["accepted"] is False and got["reason"].startswith("redo_refused:in_flight: "), got
-    # A failed one frees the job for another.
+    # A failed one still blocks (2026-12-03) until SMD marks it handled.
     conn = v._db._connect()
     conn.execute("UPDATE medchron_jobs SET state='failed' WHERE id=?", (first,))
     conn.commit()
     conn.close()
-    assert medchron_redo.in_flight(v._db, old) is None
-    assert _submit_redo(v, old, staging=f"{old}-0004")["accepted"]
+    assert medchron_redo.in_flight(v._db, old) == first
+    got = _submit_redo(v, old, staging=f"{old}-0004")
+    assert got["accepted"] is False and got["reason"].startswith("redo_refused:in_flight: "), got
+    assert _submit_redo(v, old, staging=f"{old}-0005", handled=[first])["accepted"]
+    assert medchron_redo.in_flight(v._db, old) != first  # the mark is kept
 
 
 def test_a_redo_needs_a_staging_token_never_a_path(verbs):

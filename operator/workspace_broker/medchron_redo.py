@@ -57,6 +57,7 @@ import re
 from typing import Any
 
 from .medchron_coverage import parse_covered
+from . import medchron_redo_handled
 from .medchron_update import client_keys
 
 #: A job id (a ULID), as the runner's ``medchron/job.py`` reads ``redo_of``.
@@ -95,8 +96,11 @@ def _ensure(conn: Any) -> None:
     conn.execute(CREATE_SQL)
 
 
-def remember_work(ledger: Any, job_id: str, envelope: dict[str, Any]) -> None:
-    """Keep the queued envelope's work against its job id (every submit)."""
+def remember_work(ledger: Any, job_id: str, envelope: dict[str, Any], redo: dict[str, Any] | None = None) -> None:
+    """Keep the queued envelope's work against its job id (every submit), and
+    a queued redo's handled marks (``medchron_redo_handled``)."""
+    if redo is not None:
+        medchron_redo_handled.record(ledger, redo, job_id)
     work = {k: envelope[k] for k in _WORK if k in envelope}
     work["title"] = str((envelope.get("matter") or {}).get("title") or "")
     conn = ledger._connect()
@@ -143,6 +147,15 @@ def refusal_for_caller(request: dict[str, Any], peer_uid: int | None) -> str | N
     return None
 
 
+def not_queued(refusal: str | None, envelope: dict[str, Any]) -> dict[str, Any]:
+    """The submit's answer when nothing is queued: the refusal, or for a
+    redo's check-only submit, ``checked`` with the request email the verb
+    table's wrapper resolves (``verbs._medchron``, ``reply_binding``)."""
+    if refusal is not None:
+        return {"ok": True, "accepted": False, "reason": refusal}
+    return {"ok": True, "accepted": False, "checked": True, "request_ref": envelope.get("request_ref")}
+
+
 def parse(request: dict[str, Any]) -> dict[str, Any] | None:
     """Root's ``redo`` block, checked, or None when the request is not a redo."""
     raw = request.get("redo")
@@ -167,7 +180,22 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
     staging = str(raw.get("staging") or "")
     if not _TOKEN_RE.match(staging):
         raise RedoRefused("bad_request", "redo.staging must name the staged saved work (a token, not a path)")
-    return {"of": of, "by": by[:120], "why": why[:500], "pages_before": before, "old_sha256": sha, "staging": staging}
+    handled = raw.get("handled", [])
+    if not isinstance(handled, list) or not all(isinstance(h, str) and _JOB_ID_RE.match(h) for h in handled):
+        raise RedoRefused("bad_request", "redo.handled must list failed redo jobs by their ids")
+    check_only = raw.get("check_only", False)
+    if not isinstance(check_only, bool):
+        raise RedoRefused("bad_request", "redo.check_only must be true or false")
+    return {
+        "of": of,
+        "by": by[:120],
+        "why": why[:500],
+        "pages_before": before,
+        "old_sha256": sha,
+        "staging": staging,
+        "handled": list(dict.fromkeys(handled)),
+        "check_only": check_only,
+    }
 
 
 def raw_envelope(ledger: Any, redo: dict[str, Any] | None, given: dict[str, Any]) -> dict[str, Any]:
@@ -315,18 +343,21 @@ def mark_hand(state: str, fields: dict[str, Any], run: dict[str, Any] | None) ->
         fields["delivery"]["hand_delivered"] = True
 
 
-def in_flight(ledger: Any, old: str) -> str | None:
-    """The id of a redo of ``old`` that has not failed (queued, running, held
-    or delivered), or None."""
+def in_flight(ledger: Any, old: str, excused: list[str] | None = None) -> str | None:
+    """The id of a redo of ``old`` that blocks another (queued, running, held
+    or delivered; or failed and not marked handled by SMD, nor named in
+    ``excused``, ``medchron_redo_handled``), or None."""
     conn = ledger._connect()
     try:
-        got = conn.execute(
-            "SELECT id FROM medchron_jobs WHERE redo_of=? AND state != 'failed' ORDER BY created_at DESC LIMIT 1",
-            (str(old),),
-        ).fetchone()
+        done = medchron_redo_handled.handled_ids(conn) | set(excused or [])
+        conn.commit()
+        rows = conn.execute(
+            "SELECT id, state FROM medchron_jobs WHERE redo_of=? ORDER BY created_at DESC, id DESC", (str(old),)
+        ).fetchall()
     finally:
         conn.close()
-    return str(got[0]) if got is not None else None
+    live = [str(r[0]) for r in rows if not (r[1] == "failed" and str(r[0]) in done)]
+    return live[0] if live else None
 
 
 def newer_delivery(ledger: Any, job_id: str) -> str | None:
@@ -375,7 +406,10 @@ def target_refusal(ledger: Any, redo: dict[str, Any]) -> Any:
                 "redo_refused:update_row: the job named for the redo was an update or a run on named files, not the whole "
                 "chronology; nothing was queued"
             )
-        running = in_flight(ledger, row["id"])
+        bad = medchron_redo_handled.refusal(ledger, row["id"], redo.get("handled") or [])
+        if bad is not None:
+            return bad
+        running = in_flight(ledger, row["id"], redo.get("handled"))
         if running is not None:
             return f"redo_refused:in_flight: job {running} already redoes job {row['id']}; nothing was queued"
         busy = _active(ledger, row["matter_id"], "update")
@@ -499,6 +533,7 @@ __all__ = [
     "in_flight",
     "mark",
     "newer_delivery",
+    "not_queued",
     "on_delivered",
     "parse",
     "raw_envelope",

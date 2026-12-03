@@ -22,8 +22,14 @@ WHAT IT DOES, in order:
    (``check_saved_work``: matter, clients, the files it pulled), else
    ``redo_unseeded:``; a chronology SMD filed by hand is redone only from
    saved work holding every source it cites (``redo_refused:hand_delivered``).
-2. Refuses when a redo of the same job is already queued, running or held
-   (``in_flight``), before touching anything; the broker refuses it again.
+2. Refuses when a redo of the same job is already queued, running or held,
+   or failed and not yet marked handled by SMD (``in_flight``; ``--handled``
+   names a failed redo SMD has dealt with, and the broker keeps that mark),
+   before touching anything; the broker refuses it again. Then asks the broker
+   to run every submit check without queueing (``broker_check``): among them,
+   that the delivered job's request email is still in this seat's Inbox, so
+   the redo can be answered in its thread. A redo that could file with no
+   reply possible is refused before anything is staged.
 3. Stages the delivered job's saved work (its own ``data/<slug>/``, or the copy
    named with ``--saved-work``) under a token unique to this run
    (``redo_seed.stage``): only what the stages before the merge wrote, plus a
@@ -48,8 +54,10 @@ and buy, counted with the same content keys the run reuses answers by
 (``estimate``), and stages and submits nothing. Both a dry run and a real one
 print or check the projection (``redo_plan``: the merge, ``visit_once``'s own
 plan and what every later stage cost the delivered job): a projected total
-over ``--cap``, or a ``visit_once`` that would not start, refuses the redo
-before anything is staged.
+over the limit the job runs under (``--cap``, the firm's per-job cap, or what
+the month's budget leaves by the broker's allowance), a plan that cannot
+compose every eligible visit, or a ``visit_once`` that would not start,
+refuses the redo before anything is staged.
 """
 
 from __future__ import annotations
@@ -328,12 +336,39 @@ def plan(
     }
 
 
-def in_flight(d: Any, old: str) -> str | None:
-    """A redo of ``old`` that has not failed, from the broker's recent jobs,
-    or None (the broker's own refusal, ``in_flight``, is the authority)."""
+def in_flight(d: Any, old: str, handled: list[str] | None = None) -> str | None:
+    """A redo of ``old`` from the broker's recent jobs that blocks another:
+    queued, running, held or delivered, or failed and not named ``handled``
+    (a failed redo blocks until SMD marks it handled). None otherwise; the
+    broker's own refusal, ``in_flight``, is the authority."""
     rows = d.broker._request({"action": "medchron_job_status"}).get("jobs") or []
-    live = [r for r in rows if isinstance(r, dict) and r.get("redo_of") == old and r.get("state") != "failed"]
+    done = set(handled or [])
+    live = [
+        r
+        for r in rows
+        if isinstance(r, dict)
+        and r.get("redo_of") == old
+        and not (r.get("state") == "failed" and str(r.get("id")) in done)
+    ]
     return str(live[0].get("id")) if live else None
+
+
+def broker_check(d: Any, request: dict[str, Any]) -> None:
+    """Every submit check the broker makes, without queueing (``redo.check_only``):
+    among them that the delivered job's request email resolves in this seat's
+    Inbox. Raises Refused with the broker's reason."""
+    ask = {k: v for k, v in request.items() if k != "work"}
+    resp = d.broker._request({**ask, "redo": {**request["redo"], "check_only": True}})
+    if not resp.get("checked"):
+        raise Refused(f"the broker would not queue the redo: {resp.get('reason')}; nothing was staged or queued")
+
+
+def month_cents(d: Any) -> int:
+    """SMD's spend this month by the broker's allowance (``cents_used``)."""
+    got = d.broker.allowance().get("cents_used")
+    if not isinstance(got, int) or isinstance(got, bool) or got < 0:
+        raise Refused("the broker's allowance did not say this month's spend; nothing was staged or queued")
+    return got
 
 
 def submit(d: Any, request: dict[str, Any]) -> dict[str, Any]:
@@ -353,6 +388,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--envelope", help="a saved copy of the old job's envelope.json (once its dir is wiped)")
     ap.add_argument("--saved-work", help="a saved copy of the old job's data/<slug>/ (once its dir is wiped)")
     ap.add_argument("--dry-run", action="store_true", help="measure, price at $0 and print; stage and submit nothing")
+    ap.add_argument(
+        "--handled",
+        action="append",
+        default=[],
+        metavar="JOB_ID",
+        help="a failed redo of this job that SMD has dealt with; the broker records the mark (repeatable)",
+    )
     a = ap.parse_args(argv)
     if os.geteuid() != 0:
         print("REFUSED: run as root on the seat (the broker takes a redo from root only)", file=sys.stderr)
@@ -377,20 +419,25 @@ def main(argv: list[str] | None = None) -> int:
             work=a.saved_work,
         )
         work = request["work"]
+        if a.handled:
+            request["redo"]["handled"] = list(a.handled)
         from . import config as config_mod, redo_plan
 
         cfg = config_mod.load(d.firm_config)
-        projection = redo_plan.project(Path(work["source"]), work["units"], cfg, a.cap, a.old_job_id)
+        cents = month_cents(d)
+        projection = redo_plan.project(Path(work["source"]), work["units"], cfg, a.cap, a.old_job_id, cents)
         if a.dry_run:
             est = estimate(Path(work["source"]), work["units"], cfg, old_envelope(d, a.old_job_id, a.envelope))
             out = {"dry_run": True, "request": request, "estimate": est, "projection": projection}
             print(json.dumps(out, indent=1))
             redo_plan.check(projection)
+            broker_check(d, request)
             return 0
-        redo_plan.check(projection)  # over --cap, or visit_once would not start: nothing is staged
-        running = in_flight(d, a.old_job_id)
+        redo_plan.check(projection)  # over the limit, or visit_once would not compose every visit
+        running = in_flight(d, a.old_job_id, a.handled)
         if running is not None:
             raise Refused(f"job {running} already redoes job {a.old_job_id}; nothing was staged or queued")
+        broker_check(d, request)  # the request email resolves, and every other submit check
         staged = redo_seed.staging(d.run_dir, request["redo"]["staging"])
         if staged.exists():
             raise Refused(f"{staged} is already staged; nothing was copied")
@@ -416,6 +463,8 @@ def main(argv: list[str] | None = None) -> int:
 __all__ = [
     "hand_matches",
     "ENV_NAMES",
+    "broker_check",
+    "month_cents",
     "estimate",
     "in_flight",
     "check_saved_work",

@@ -592,8 +592,10 @@ class MedchronVerbs:
             lambda mid, clients: delivered_count(self._db, mid, clients),
             medchron_redo.target_refusal(self._db, redo) if redo is not None else None,
         ) or medchron_redo.update_refusal(self._db, envelope)
-        if routed is not None:
-            return {"ok": True, "accepted": False, "reason": routed}
+        # A redo's check-only submit (``redo_form``, 2026-12-03) ends here too,
+        # every check passed and nothing queued (``medchron_redo.not_queued``).
+        if routed is not None or (redo is not None and redo["check_only"]):
+            return medchron_redo.not_queued(routed, envelope)
         # A redo is not charged to the cycle allowance (its pages are never
         # debited, ``medchron_ledger._DEBITS_SQL``), so a spent allowance does
         # not refuse it.
@@ -611,7 +613,7 @@ class MedchronVerbs:
         earlier = self._earlier_attempt(envelope)
         job_id = self._db.submit(envelope, remaining=state["remaining"])
         medchron_identity.remember(self._db, job_id, envelope)
-        medchron_redo.remember_work(self._db, job_id, envelope)
+        medchron_redo.remember_work(self._db, job_id, envelope, redo)
         self._audit_submitted(job_id, envelope, state["remaining"], earlier, dob_sources)
         return {
             "ok": True,

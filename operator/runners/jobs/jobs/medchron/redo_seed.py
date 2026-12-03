@@ -107,7 +107,7 @@ NEVER_SEEDED: tuple[str, ...] = ("runs/*/merged_union.md", "runs/*/visit_once.js
 #: The keys of ``form.json`` that record the visits form, dropped from the
 #: seeded copy: the redo decides its own (``form.visits_decide``: a redo is
 #: `once`), never the delivered job's `each_writeup`.
-VISITS_KEYS = ("visits", "visits_why")
+VISITS_KEYS = ("visits", "visits_why", "redo_of")
 
 
 #: Every decision a person or SMD authored on a delivered job (2026-12-02:

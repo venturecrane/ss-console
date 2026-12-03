@@ -4,8 +4,10 @@ WHY (docs/plans/chron-visit-once/plan.md, "Redo (#4315)"; the A&P redo runs
 under a hard cap). A redo re-runs the merge, composes each visit once
 (``visit_once``) and runs every stage after it again. ``redo_form`` prints
 this beside the request on ``--dry-run``, and refuses to stage or submit a
-redo whose projected total is over ``--cap`` or that ``visit_once`` would
-refuse to start.
+redo whose projected total is over the limit it would run under (``--cap``,
+the firm's per-job cap or what the month's budget leaves, whichever is least),
+that ``visit_once`` would refuse to start, or whose plan cannot compose every
+eligible visit.
 
 Per unit, from the delivered job's saved work and nothing else:
 
@@ -72,13 +74,18 @@ def _merge_usd(saved: Path, unit: str, pricing: Any) -> float:
     return float(sum(pricing.price_row(r) for r in rows if r.get("stage") == "merge"))
 
 
-def project(saved: Path, units: list[str], cfg: Any, cap: float, old: str) -> dict[str, Any]:
-    """``{"units": {unit: {...}}, "total_usd", "cap_usd", "refused"}``. A
-    unit's spend counts against the next one's, as the job's one cap does."""
+def project(saved: Path, units: list[str], cfg: Any, cap: float, old: str, month_cents_used: int) -> dict[str, Any]:
+    """``{"units": {unit: {...}}, "total_usd", "cap_usd", "limit_usd",
+    "refused"}``. A unit's spend counts against the next one's, as the job's
+    one cap does. The total is held to the limit the job runs under
+    (``visit_once.money``): the least of ``--cap``, the firm's per-job cap and
+    what the month's budget leaves, read from the broker's allowance
+    (``month_cents_used``)."""
     from ..stages import visit_once as vo
 
-    out: dict[str, Any] = {"units": {}, "total_usd": None, "cap_usd": float(cap), "refused": None}
+    out: dict[str, Any] = {"units": {}, "total_usd": None, "cap_usd": float(cap), "limit_usd": None, "refused": None}
     total = 0.0
+    limit = float(cap)
     with tempfile.TemporaryDirectory(prefix="redo-plan-") as tmp:
         for u in units:
             slug = _tree(Path(tmp), Path(saved), u)
@@ -86,7 +93,7 @@ def project(saved: Path, units: list[str], cfg: Any, cap: float, old: str) -> di
                 out["refused"] = f"unit {u}: no merged text saved to plan from"
                 return out
             job = SimpleNamespace(
-                redo_of=old, cap_usd=float(cap), month_cents_used=None,
+                redo_of=old, cap_usd=float(cap), month_cents_used=int(month_cents_used),
                 data_root=Path(tmp) / "no-ledger", slug=slug.name, units=[],
             )  # fmt: skip
             sr = SimpleNamespace(slug_dir=slug, unit=SimpleNamespace(unit=u), cfg=cfg, job=job, log=lambda _m: None)
@@ -94,6 +101,7 @@ def project(saved: Path, units: list[str], cfg: Any, cap: float, old: str) -> di
             if money is None:
                 out["refused"] = "no rate card on this host: the redo cannot be priced"
                 return out
+            limit = min(limit, money[0])
             merge = _merge_usd(Path(saved), u, money[2])
             union = (slug / "runs" / u / "merged_union.md").read_text(encoding="utf-8")
             p = vo.make_plan(sr, union, vo._calls(), start_spent=total + merge)  # type: ignore[arg-type]
@@ -103,11 +111,25 @@ def project(saved: Path, units: list[str], cfg: Any, cap: float, old: str) -> di
             if why is not None:
                 out["refused"] = f"unit {u}: visit_once would not start: {why}"
                 return out
+            if why := _short(row["visit_once"]):
+                out["refused"] = f"unit {u}: {why}"
+                return out
             total += merge + row["visit_once"]["projected_compose_usd"] + p.reserve
-    out["total_usd"] = round(total, 2)
-    if total > cap:
-        out["refused"] = f"the projected total {total:.2f} USD is over the cap of {cap:.2f} USD"
+    out["total_usd"], out["limit_usd"] = round(total, 2), round(limit, 2)
+    if total > limit:
+        out["refused"] = f"the projected total {total:.2f} USD is over the limit of {limit:.2f} USD"
     return out
+
+
+def _short(plan: dict[str, Any]) -> str | None:
+    """A redo must compose every eligible visit (``stages/visit_once_redo``):
+    a plan that cannot reach them all, or composes none, would only hold."""
+    eligible, selected = int(plan.get("eligible") or 0), int(plan.get("selected") or 0)
+    if selected < eligible:
+        return f"only {selected} of {eligible} eligible visit(s) fit the limit; the redo would hold at visit_once"
+    if selected == 0:
+        return "no visit to write once (none eligible): the redo would change nothing"
+    return None
 
 
 def check(projection: dict[str, Any]) -> None:

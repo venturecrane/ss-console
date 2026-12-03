@@ -18,6 +18,11 @@ the ask:
   job dir with an unanswered ask, reads the broker now and writes the answer.
 
 The lane checks again before it records the delivery (``MedchronLane._report``).
+A read that names a newer job holds the redo. A read that FAILED holds nothing
+(2026-12-03, the bug review): the ending is left unrecorded, with no wake, and
+parked so the job never runs again (``defer``); every later poll reads again
+(``retry``) and records the ending then, held or delivered. Past
+``unrecorded.MAX_SECONDS`` SMD is paged once, and the reads go on.
 """
 
 from __future__ import annotations
@@ -33,6 +38,10 @@ ANSWER = "redo-newer.answer"
 #: How long the child waits for the lane's answer: the lane answers within a
 #: second while the child runs (``child.POLL_SECONDS``).
 WAIT_SECONDS = 120.0
+#: The job's daemon-state key for a redo ending whose newer-delivery read failed.
+UNCONFIRMED = "redo_unconfirmed"
+#: How much of the child's output is kept to report the ending again.
+OUT_KEEP = 65536
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -82,4 +91,50 @@ def answer(jobs: Path, read: Callable[[str], str]) -> int:
     return n
 
 
-__all__ = ["ANSWER", "ASK", "WAIT_SECONDS", "answer", "ask"]
+def defer(d: Any, job_id: str, code: int, out: str) -> str:
+    """The lane could not read whether a newer chronology was delivered: the
+    redo's ending is not recorded and no wake is written. The job is parked
+    (a runner hold, which never runs again by itself) with what ``retry``
+    needs to report it again. Returns ``waiting``."""
+    from ..proof import watch as proof_watch
+    from . import unrecorded
+
+    kept = d._daemon_state(job_id).get(UNCONFIRMED)
+    kept = kept if isinstance(kept, dict) else {}
+    first = float(kept["first_at"]) if isinstance(kept.get("first_at"), (int, float)) else float(d.clock())
+    paged = bool(kept.get("paged"))
+    if not paged and d.clock() - first >= unrecorded.MAX_SECONDS:
+        detail = (
+            "a redo filed, and whether the firm has had a newer chronology since could not be read for "
+            f"{int((d.clock() - first) // 60)} min; its ending is not recorded and the firm is told nothing; "
+            "the read goes on every minute"
+        )
+        paged = bool(proof_watch.alert(d, job_id, unrecorded.CODE, detail, unit=f"redo_newer:{job_id}"))
+    d._write_state(
+        job_id,
+        state="held",
+        held_paused=False,
+        **{UNCONFIRMED: {"code": int(code), "out": out[-OUT_KEEP:], "first_at": first, "paged": paged}},
+    )
+    return "waiting"
+
+
+def retry(d: Any) -> int:
+    """Report again every parked redo ending (``defer``); the lane's
+    ``_report`` reads the newer delivery afresh. Returns how many it tried."""
+    n = 0
+    for jd in sorted(d.jobs.iterdir()) if d.jobs.is_dir() else []:
+        kept = d._daemon_state(jd.name).get(UNCONFIRMED)
+        if isinstance(kept, dict):
+            d._report(jd.name, int(kept.get("code") or 0), str(kept.get("out") or ""))
+            n += 1
+    return n
+
+
+def confirmed(d: Any, job_id: str) -> None:
+    """The ending is decided: drop a parked one's marker."""
+    if d._daemon_state(job_id).get(UNCONFIRMED) is not None:
+        d._write_state(job_id, **{UNCONFIRMED: None})
+
+
+__all__ = ["ANSWER", "ASK", "OUT_KEEP", "UNCONFIRMED", "WAIT_SECONDS", "answer", "ask", "confirmed", "defer", "retry"]

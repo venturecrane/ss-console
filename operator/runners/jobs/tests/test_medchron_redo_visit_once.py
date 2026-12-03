@@ -15,7 +15,7 @@ import pytest
 from jobs.medchron import config as config_mod, dag, form as FORM, redo_form, redo_plan, redo_seed
 from jobs.medchron.state import RunState, state_path
 from jobs.stages import visit_once as vo
-from test_compose_stages import firm_headings  # noqa: F401 - a fixture
+from test_compose_stages import firm_headings  # noqa: F401 - firm_headings is a pytest fixture, used by name
 from test_medchron_redo import OLD, TOKEN, _delivered_work
 from test_medchron_redo_guards import _main_with
 from test_visit_once_stage import Calls, Pricing, V
@@ -109,39 +109,76 @@ def priced(monkeypatch: pytest.MonkeyPatch, firm_headings: Path) -> Any:
 
 
 @pytest.mark.parametrize(
-    ("cap", "selected", "total", "refused"),
+    ("cap", "selected", "refused"),
     [
-        (10.0, 2, 8.32, False),  # merge 2.00 + two visits 1.32 + every later stage 5.00
-        (8.0, 1, 7.66, False),  # the merge counts as spent: one visit fits
-        (7.5, 0, 7.0, False),  # nothing composed fits; the visits are not_selected, never a refusal
-        (6.5, 0, 7.0, True),  # the merge and later stages alone are over the cap
+        (10.0, 2, None),  # merge 2.00 + two visits 1.32 + every later stage 5.00 = 8.32
+        (8.0, 1, "only 1 of 2 eligible visit(s) fit the limit"),  # a redo must compose every visit
+        (7.5, 0, "only 0 of 2 eligible visit(s) fit the limit"),  # nothing composed fits
     ],
 )
 def test_the_projection_is_visit_onces_own_plan_beside_the_job(
-    tmp_path: Path, priced: Any, cap: float, selected: int, total: float, refused: bool
+    tmp_path: Path, priced: Any, cap: float, selected: int, refused: str | None
 ) -> None:
-    got = redo_plan.project(_saved(tmp_path), ["alpha"], priced, cap, OLD)
+    got = redo_plan.project(_saved(tmp_path), ["alpha"], priced, cap, OLD, 0)
     row = got["units"]["alpha"]
     assert row["merge_usd"] == 2.0 and row["after_usd"] == 5.0  # compose and billing were reused, not reserved
     assert row["visit_once"]["selected"] == selected and row["visit_once"]["eligible"] == 2
     assert row["visit_once"]["not_selected"] == 2 - selected
-    assert got["total_usd"] == total and bool(got["refused"]) is refused
-    if refused:
-        with pytest.raises(redo_form.Refused, match="over the cap"):
-            redo_plan.check(got)
-    else:
+    if refused is None:
+        assert got["total_usd"] == 8.32 and got["refused"] is None
         redo_plan.check(got)
+    else:
+        assert refused in str(got["refused"])
+        with pytest.raises(redo_form.Refused, match="would hold at visit_once"):
+            redo_plan.check(got)
+
+
+def test_the_projection_is_held_to_the_month_left_by_the_brokers_allowance(
+    tmp_path: Path, priced: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-03: the projection read no month spend, so a redo the month's
+    budget could not pay passed. The limit is ``visit_once.money``'s own: the
+    least of the cap and what the month leaves (here a 100.00 USD month)."""
+    month = lambda sr: (min(sr.job.cap_usd, 100.0 - sr.job.month_cents_used / 100.0), 0.0, Pricing())  # noqa: E731 - a one-line stand-in for visit_once.money
+    monkeypatch.setattr(vo, "money", month)
+    ok = redo_plan.project(_saved(tmp_path / "a"), ["alpha"], priced, 50.0, OLD, 9000)
+    assert ok["refused"] is None and ok["limit_usd"] == 10.0 and ok["total_usd"] == 8.32
+    over = redo_plan.project(_saved(tmp_path / "b"), ["alpha"], priced, 50.0, OLD, 9300)
+    assert over["limit_usd"] is None and "fit the limit" in str(over["refused"])  # 7.00 left: no visit fits
+    # The month's own spend alone over what is left: refused even with every visit fitting.
+    monkeypatch.setattr(vo, "money", lambda sr: (100.0 - sr.job.month_cents_used / 100.0, 0.0, Pricing()))
+    monkeypatch.setattr(vo, "make_plan", _all_fit(vo.make_plan))
+    late = redo_plan.project(_saved(tmp_path / "c"), ["alpha"], priced, 50.0, OLD, 9300)
+    assert late["limit_usd"] == 7.0 and "over the limit of 7.00 USD" in str(late["refused"])
+
+
+def _all_fit(make_plan: Any) -> Any:
+    """``make_plan`` with every eligible visit selected, whatever the budget."""
+
+    def plan(sr: Any, union: str, calls: Any, start_spent: float | None = None) -> Any:
+        p = make_plan(sr, union, calls, start_spent=start_spent)
+        p.selected, p.not_selected = list(p.eligible), []
+        return p
+
+    return plan
+
+
+def test_a_projection_with_no_visit_is_refused(tmp_path: Path, priced: Any) -> None:
+    saved = _saved(tmp_path)
+    (saved / "runs" / "alpha" / "merged.md").write_text("No visit here.\n")
+    got = redo_plan.project(saved, ["alpha"], priced, 50.0, OLD, 0)
+    assert "no visit to write once" in str(got["refused"])
 
 
 def test_the_projection_refuses_a_redo_visit_once_would_not_start(tmp_path: Path, priced: Any) -> None:
-    got = redo_plan.project(_saved(tmp_path, applied=900), ["alpha"], priced, 50.0, OLD)
+    got = redo_plan.project(_saved(tmp_path, applied=900), ["alpha"], priced, 50.0, OLD, 0)
     assert "visit_once would not start" in str(got["refused"]) and "applied edits" in str(got["refused"])
 
 
 def test_the_projection_writes_nothing_in_the_saved_work(tmp_path: Path, priced: Any) -> None:
     saved = _saved(tmp_path)
     before = sorted(p.relative_to(saved).as_posix() for p in saved.rglob("*"))
-    redo_plan.project(saved, ["alpha"], priced, 10.0, OLD)
+    redo_plan.project(saved, ["alpha"], priced, 10.0, OLD, 0)
     assert sorted(p.relative_to(saved).as_posix() for p in saved.rglob("*")) == before
 
 

@@ -51,7 +51,7 @@ from ..matter import store as page_store_mod
 from ..proof import holds as proof_holds, watch as proof_watch
 from ..skill_load import load_line
 from ..stages import vision_seed
-from . import allowance as allowance_mod, config as config_mod, core_counts, job as job_mod, unrecorded
+from . import allowance as allowance_mod, config as config_mod, core_counts, job as job_mod, redo_live, unrecorded
 from . import progress as progress_mod
 from .covered import delivery_fields, wake_folder_lines
 
@@ -291,16 +291,19 @@ class MedchronLane(Daemon):
     def _redo_still_newest(self, job_id: str, state: str, fields: dict[str, Any]) -> str:
         """A redo's delivery is recorded only while it is still the newest:
         read again here, before the wake (``redo_live``). A newer delivery,
-        or a read that failed, holds it with no wake."""
+        named by its job id, holds it with no wake. A read that failed holds
+        nothing: ``unconfirmed``, and ``_report`` leaves the ending unrecorded
+        for the next poll to read again (``redo_live.defer``)."""
         if not isinstance((fields.get("delivery") or {}).get("redo"), dict):
             return state
         newer = self._redo_newer(job_id)
         if newer == "none":
             return state
-        what = "could not be read" if newer == "unknown" else f"is job {newer}"
+        if newer == "unknown":
+            return "unconfirmed"
         fields["reason"] = (
-            f"redo_refused:not_newest: a newer chronology on this matter {what}, read after the redo filed; "
-            "the redo is not recorded as delivered and the firm is told nothing"
+            f"redo_refused:not_newest: a newer chronology on this matter is job {newer}, read after the redo "
+            "filed; the redo is not recorded as delivered and the firm is told nothing"
         )
         return "held"
 
@@ -316,6 +319,9 @@ class MedchronLane(Daemon):
         if state == "delivered":
             self._redo_fields(job_id, fields)
             state = self._redo_still_newest(job_id, state, fields)
+            if state == "unconfirmed":
+                return redo_live.defer(self, job_id, code, out)
+        redo_live.confirmed(self, job_id)
         # What the job spent (``spend.py``): a lost verdict still records its
         # usage, and adds no figure at all when there is none to add.
         reported = fields.get("cents")
@@ -374,13 +380,17 @@ class MedchronLane(Daemon):
         at most once a minute while one is still waiting."""
         super().poll_requests()
         try:
-            from . import redo_live
-
             redo_live.answer(self.jobs, self._redo_newer)  # a running redo's ask, just before it files
         except Exception:  # a poll hook must not raise; logged with its trace
             logger.exception("answering a redo's newer-delivery ask failed")
         if self.clock() < self.record_retry_at:
             return
+        try:
+            if redo_live.retry(self):  # a filed redo whose newer-delivery read failed
+                self.record_retry_at = self.clock() + unrecorded.RETRY_SECONDS
+        except Exception:  # a poll hook must not raise; logged with its trace
+            logger.exception("reading again for a parked redo ending failed")
+            self.record_retry_at = self.clock() + unrecorded.RETRY_SECONDS
         try:
             if not unrecorded.retry(self):
                 self.record_retry_at = self.clock() + unrecorded.RETRY_SECONDS
