@@ -21,7 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
-from workspace_broker import note_identifiers
+from workspace_broker import msgraph_lookup, note_filed, note_identifiers
+from workspace_broker.msgraph_ops import MsGraphTransportError
 from workspace_broker.note_ledger import NoteLedger
 
 ROOT_PID = 7777
@@ -288,14 +289,65 @@ NOTE_FACTS = (
 )
 
 
-def _prove(broker, *shas: str) -> None:
-    """A DELIVERY_PROVEN row carrying these shas, as a lane or deliver_by_smd writes it."""
+HERE_JOB = "01JOBAAAAAAAAAAAAAAAAAAAAA"
+_JOB_SQL = {
+    "drafting": (
+        "CREATE TABLE IF NOT EXISTS drafting_jobs (id TEXT PRIMARY KEY, request_ref TEXT)",
+        "INSERT OR REPLACE INTO drafting_jobs VALUES (?, ?)",
+    ),
+    "medchron": (
+        "CREATE TABLE IF NOT EXISTS medchron_jobs (id TEXT PRIMARY KEY, request_ref TEXT)",
+        "INSERT OR REPLACE INTO medchron_jobs VALUES (?, ?)",
+    ),
+    "records": (
+        "CREATE TABLE IF NOT EXISTS records_jobs (job_id TEXT PRIMARY KEY, request_ref TEXT)",
+        "INSERT OR REPLACE INTO records_jobs VALUES (?, ?)",
+    ),
+}
+
+
+@pytest.fixture(autouse=True)
+def _request_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test's request index is its own (``note_filed.REQUEST_INDEX_ENV``)."""
+    monkeypatch.setenv(note_filed.REQUEST_INDEX_ENV, str(tmp_path / "requests.db"))
+
+
+def _place(broker, lane: str, job_id: str, request_ref: str, thread: str) -> None:
+    """A job of ``lane`` whose request email is in ``thread``: its row in the
+    audit db's job table and the request's row in the request index, keyed the
+    way the seat keys them (the Graph id, else the RFC id)."""
+    create, insert = _JOB_SQL[lane]
+    conn = sqlite3.connect(broker.audit_db_path)
+    try:
+        conn.execute(create)
+        conn.execute(insert, (job_id, request_ref))
+        conn.commit()
+    finally:
+        conn.close()
+    index = sqlite3.connect(str(Path(broker.audit_db_path).parent / "requests.db"))
+    try:
+        index.execute(
+            "CREATE TABLE IF NOT EXISTS requests (vendor_message_id TEXT PRIMARY KEY, internet_message_id TEXT, "
+            "thread_ref TEXT)"
+        )
+        graph, rfc = (None, request_ref) if request_ref.startswith("<") else (request_ref, None)
+        index.execute("INSERT OR REPLACE INTO requests VALUES (?, ?, ?)", (graph or f"G-{job_id}", rfc, thread))
+        index.commit()
+    finally:
+        index.close()
+
+
+def _prove(broker, *shas: str, lane: str = "drafting", job_id: str = HERE_JOB, thread: str = "CONV-1") -> None:
+    """A DELIVERY_PROVEN row carrying these shas, as a lane or deliver_by_smd
+    writes it, for a job whose request email is in ``thread`` (the answered
+    email's conversation is CONV-1)."""
+    _place(broker, lane, job_id, rb.IMID if lane == "drafting" else f"AAMkREQ{job_id}=", thread)
     files = [{"file_id": f"F{i}", "size": 10, "sha256": s} for i, s in enumerate(shas)]
     broker.ledger.append(
         {
             "action_type": "DELIVERY_PROVEN",
             "actor": "workspace-broker",
-            "metadata": json.dumps({"lane": "drafting", "job_id": "01JOBAAAAAAAAAAAAAAAAAAAAA", "files": files}),
+            "metadata": json.dumps({"lane": lane, "job_id": job_id, "files": files}),
         }
     )
 
@@ -377,6 +429,57 @@ def test_the_live_record_needs_every_filed_document_recorded_as_filed(tmp_path: 
     assert _record(broker, text=NOTE_FACTS, confirm=confirm, filed=FILED)["accepted"] is True
 
 
+def _record_facts(broker) -> dict:
+    confirm = _preview(broker, text=NOTE_FACTS, filed=FILED)["digest"]
+    return _record(broker, text=NOTE_FACTS, confirm=confirm, filed=FILED)
+
+
+def test_a_proof_of_a_job_in_another_thread_vouches_for_nothing(tmp_path: Path) -> None:
+    """FALSIFIER (review r39, P2): the document's sha on another matter's
+    delivery is no evidence for this note; the same sha on a job in this
+    email's thread is."""
+    broker, _ = _seat(tmp_path)
+    _prove(broker, SHA_A, lane="medchron", job_id="01OTHERMATTERJOBAAAAAAAAAA", thread="CONV-OTHER")
+    out = _record_facts(broker)
+    assert out["accepted"] is False and "this email's thread" in out["reason"]
+    assert _notes(broker) == []
+    _prove(broker, SHA_A, lane="records", job_id="01HEREJOBRECORDSAAAAAAAAAA")
+    assert _record_facts(broker)["accepted"] is True
+
+
+@pytest.mark.parametrize("why", ["no job row", "no request index row", "unknown lane", "index unreadable"])
+def test_a_proof_whose_thread_cannot_be_placed_vouches_for_nothing(tmp_path: Path, why: str, monkeypatch) -> None:
+    broker, _ = _seat(tmp_path)
+    _prove(broker, SHA_A)
+    conn = sqlite3.connect(broker.audit_db_path)
+    index = sqlite3.connect(str(tmp_path / "requests.db"))
+    try:
+        if why == "no job row":
+            conn.execute("DELETE FROM drafting_jobs")
+        elif why == "no request index row":
+            index.execute("DELETE FROM requests")
+        elif why == "unknown lane":
+            conn.execute("UPDATE audit_log SET metadata=replace(metadata,'\"drafting\"','\"elsewhere\"')")
+        conn.commit()
+        index.commit()
+    finally:
+        conn.close()
+        index.close()
+    if why == "index unreadable":
+        monkeypatch.setenv(note_filed.REQUEST_INDEX_ENV, str(tmp_path / "missing" / "requests.db"))
+    assert _record_facts(broker)["accepted"] is False
+
+
+@pytest.mark.parametrize("bad", ["not json {", json.dumps({"lane": "drafting", "files": ["x", 3]})])
+def test_one_unreadable_proof_row_refuses_no_other_note(tmp_path: Path, bad: str) -> None:
+    """FALSIFIER (r39, P3b): a row whose metadata is not JSON, or whose files
+    are not objects, carries no sha and stops nothing else."""
+    broker, _ = _seat(tmp_path)
+    broker.ledger.append({"action_type": "DELIVERY_PROVEN", "actor": "x", "metadata": bad})
+    _prove(broker, SHA_A)
+    assert _record_facts(broker)["accepted"] is True
+
+
 # -- the firm's other messages in the thread (2026-12-02) -------------------------
 # A note answering an attorney's follow-up was refused the request's own matter
 # number: the follow-up did not repeat it. Every value below is invented.
@@ -412,6 +515,19 @@ def test_without_the_earlier_message_the_follow_up_alone_refuses_it(tmp_path: Pa
     carry the matter number."""
     out = _preview(_follow_up_seat(tmp_path))
     assert out["accepted"] is False and "900417" in out["reason"]
+
+
+def test_a_thread_the_mailbox_cannot_read_is_a_stated_refusal(tmp_path: Path, monkeypatch) -> None:
+    """FALSIFIER (r39, P3b): a transport failure reading the thread is said
+    to SMD as a refusal, never an internal error."""
+    broker = _follow_up_seat(tmp_path, _earlier())
+
+    def down(*_a, **_k):
+        raise MsGraphTransportError("the mailbox did not answer")
+
+    monkeypatch.setattr(msgraph_lookup, "received_in_conversation", down)
+    out = _preview(broker)
+    assert out["accepted"] is False and "could not be read for that email's thread" in out["reason"]
 
 
 @pytest.mark.parametrize(

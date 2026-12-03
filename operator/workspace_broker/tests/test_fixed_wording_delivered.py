@@ -659,8 +659,39 @@ def test_a_numbered_list_sent_as_html_is_the_approved_wording() -> None:
     row = {"text": LIST_NOTE}
     fixed_wording.check("note_job", row, "", LIST_HTML)
     fixed_wording.check("note_job", row, LIST_NOTE + "\n\nThanks,", "")
-    bullets = LIST_NOTE.replace("1. ", "- ").replace("2. ", "- ").replace("3. ", "- ")
-    fixed_wording.check("note_job", row, "", _paragraphs(bullets))
+    fixed_wording.check("note_job", row, "", _paragraphs(LIST_NOTE))
+    # a list item that keeps its marker as text is the same item
+    fixed_wording.check("note_job", row, "", LIST_HTML.replace("<li>The index", "<li>2. The index"))
+
+
+@pytest.mark.parametrize(
+    ("approved", "sent_text", "sent_html"),
+    [
+        # a numbered line's number changed, as text or as another marker
+        ("Hi,\n\nThe total is\n250. Thanks for asking.", "Hi,\n\nThe total is\n999. Thanks for asking.\n\nThanks,", ""),
+        ("Hi,\n\nThe total is\n250. Thanks for asking.", "", _paragraphs("Hi,\n\nThe total is\n9) Thanks for asking.")),
+        ("Hi,\n\nDue in\n10. days", "Hi,\n\nDue in\n30. days\n\nThanks,", ""),
+        (LIST_NOTE, "", _paragraphs(LIST_NOTE.replace("1. ", "- "))),
+        # a line's number or bullet dropped from plain text
+        ("Hi,\n\nThe total is\n250. Thanks for asking.", "Hi,\n\nThe total is Thanks for asking.\n\nThanks,", ""),
+        ("Hi,\n\nThe amount owed\n- 50 dollars", "Hi,\n\nThe amount owed\n50 dollars\n\nThanks,", ""),
+        # a list item where the approved line has no marker, or items reordered
+        ("Hi,\n\nFiled:\nResponses", "", "<p>Hi,</p><p>Filed:</p><ul><li>Responses</li></ul><p>Thanks,</p>"),
+        (
+            "Hi,\n\nFiled:\n1. Responses\n2. Index",
+            "",
+            "<p>Hi,</p><p>Filed:</p><ol><li>Index</li><li>Responses</li></ol><p>Thanks,</p>",
+        ),
+        # a number moved to a line's start
+        ("Hi,\n\nSee item 3 below.", "Hi,\n\nSee item\n3. below.\n\nThanks,", ""),
+    ],
+)
+def test_a_marker_is_dropped_only_where_the_approved_line_has_that_marker(approved, sent_text, sent_html) -> None:
+    """FALSIFIER (review r39, P3a): a list marker is forgiven only as an HTML
+    list item on a line the approved text numbers; a changed or dropped
+    "250." at a line's start is a changed word."""
+    with pytest.raises(fixed_wording.FixedWordingRefused):
+        fixed_wording.check("note_job", {"text": approved}, sent_text, sent_html)
 
 
 @pytest.mark.parametrize(

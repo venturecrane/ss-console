@@ -34,8 +34,10 @@ exact words on the seat, and the smd-note skill sends them, verbatim.
    per local copy of each document filed: a `.docx`, or a `.txt`/`.md`). The
    broker refuses the note otherwise: a number the request never names is the
    note most likely to be about the wrong matter. A filed document vouches only
-   once it is recorded as filed (a delivery proof carries its sha256), so the
-   live run is refused until then. Today's and yesterday's dates are exempt.
+   once it is recorded as filed for a job whose request is in this email's
+   thread (that job's delivery proof carries its sha256), so the live run is
+   refused until then; a document filed for another matter or request vouches
+   for nothing. Today's and yesterday's dates are exempt.
 4. **The Captain approves the exact printed text** (the dry run's output below),
    and names who approved it for `--approved-by`.
 
