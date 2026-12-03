@@ -451,12 +451,17 @@ def _transcript(rows: list[dict[str, Any]], pages: list[dict[str, Any]]) -> None
     # Every page of the document is the denominator, scans included: a chart
     # of 397 scans and 3 typed pages (2 of them Q/A) is not a statement, and
     # calling it one would clear the scans' reads (re-read 2026-12-02).
+    # Only pages typed in the file count and are marked: a page read from its
+    # picture keeps its own kind unless its own text is Q/A. WHY (review r32 re-read,
+    # 2026-12-02): after the paid read a scanned progress note in a file of two
+    # typed Q/A pages had text, so the stage pass took it out as a statement
+    # while the price pass had kept it; the same page must decide the same way.
+    typed = [p["usable"] and not p.get("read") for p in pages]
     qa = [p["usable"] and P.transcript(p["text"]) for p in pages]
-    if sum(qa) >= 2 and 2 * sum(qa) > len(pages):
-        # Only its pages with text: a scan in it keeps its read. WHY (review r32,
-        # 2026-12-02): two typed Q/A pages of three took the third, a scan, out unread.
-        for r, p in zip(rows, pages):
-            if p["usable"]:
+    typed_qa = sum(q and t for q, t in zip(qa, typed))
+    if typed_qa >= 2 and 2 * typed_qa > len(pages):
+        for r, p, t, q in zip(rows, pages, typed, qa):
+            if t or q:
                 r["kind"], r["needs_read"] = "recorded_statement", False
         return
     for r, is_qa in zip(rows, qa):

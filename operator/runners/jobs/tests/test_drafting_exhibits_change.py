@@ -44,7 +44,7 @@ def test_take_one_out_rebuilds_the_exhibit_and_its_index_line(delivered):
     assert all(role == "exhibit" for role, _p in rows)
     assert "Desert Imaging report" not in md and "Valley Ortho records.pdf" in md
     assert X.check(delivered.data, S.built_record(delivered.data)["built"]) is None
-    assert S.reply(delivered.data)["left_out"].get("removed") == 2
+    assert S.built_record(delivered.data)["delivery"]["left_out"].get("removed") == 2
 
 
 def test_the_reply_s_own_words_name_a_document_by_place(delivered):

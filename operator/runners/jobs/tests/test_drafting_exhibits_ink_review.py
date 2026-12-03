@@ -117,3 +117,29 @@ def test_a_scan_inside_a_mostly_q_and_a_document_keeps_its_read(tmp_path):
     rows = K.by_page(K.decided(K.make(tmp_path, [chart])))
     assert {rows[("1", n)]["kind"] for n in (1, 2)} == {"recorded_statement"}
     assert rows[("1", 3)]["kind"] != "recorded_statement" and rows[("1", 3)]["decision"] == "needs_read"
+
+
+_QA = "Q: Where did the pain start?\nA: Left knee.\nQ: When?\nA: Friday.\n"
+_NOTE = "Progress note. Pt reports knee pain 6/10, worse on stairs. Plan: ice and rest. Dr. Sample"
+
+
+def _third_page(pages: list[dict]) -> dict:
+    rows = [{"id": "f1", "letter": "A", "page": p["page"], "whose": "client", "kind": "record",
+             "needs_read": not p["usable"]} for p in pages]  # fmt: skip
+    X._transcript(rows, pages)
+    return rows[2]
+
+
+def test_a_scan_read_from_its_picture_keeps_its_kind_after_the_read():
+    """H2, review r32 re-read (its qa.py shape): two typed Q/A pages and a
+    scanned progress note. FALSIFIER: once the paid read gave page 3 text, the
+    stage pass called it a recorded statement and left it out, though the price
+    pass had kept it for its read."""
+    typed = [{"page": n, "text": _QA, "usable": True, "blank": False} for n in (1, 2)]
+    before = _third_page([*typed, {"page": 3, "text": "", "usable": False, "blank": False}])
+    after = _third_page([*typed, {"page": 3, "text": _NOTE, "usable": True, "blank": False, "read": True}])
+    assert before["kind"] == after["kind"] == "record" and before["needs_read"]
+    assert X.decision_of(after) == "keep"
+    # A page read from its picture that is itself Q/A belongs to the statement.
+    qa_read = _third_page([*typed, {"page": 3, "text": _QA, "usable": True, "blank": False, "read": True}])
+    assert qa_read["kind"] == "recorded_statement"

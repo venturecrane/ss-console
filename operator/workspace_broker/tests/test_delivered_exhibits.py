@@ -1,8 +1,8 @@
-"""The delivered reply's exhibit lines (plan 2026-12-01, "Reply"; Examples 2, 3, 5 and 6).
-
-The runner's ``exhibits`` delivery block (``drafting/exhibit_stage.reply``)
-carries counts, letters and positions only; these are the fixed sentences the
-reply words from it. Every value is invented.
+"""The delivered reply says nothing of the exhibits but the files filed
+(review r32 re-read, 2026-12-02): no sentence reaches the firm without the
+Captain's wording, so the exhibits filed, the pages left out, the pages kept for
+review and another person's records are SMD's to read from the job's record.
+Every value is invented.
 """
 
 from __future__ import annotations
@@ -14,22 +14,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_reply_binding import MATTER
-from workspace_broker import delivered_exhibits, fixed_wording
+from workspace_broker import fixed_wording
 
+#: The block an earlier runner recorded: counts, letters and positions.
 BLOCK = {
-    "exhibits": [{"letter": "A", "documents": 2, "pages": 412}, {"letter": "B", "documents": 1, "pages": 1}],
-    "left_out": {"authorization": 1, "cover": 1, "request_letter": 1, "made_up_class": 4},
+    "exhibits": [{"letter": "A", "documents": 2, "pages": 412}],
+    "left_out": {"authorization": 1, "cover": 1},
     "review": 1,
-    "other": [
-        {"letter": "A", "position": 1, "pages": 2, "whole": False},
-        {"letter": "A", "position": 3, "pages": 300, "whole": True},
-    ],
+    "other": [{"letter": "A", "position": 3, "pages": 300, "whole": True}],
     "none": ["E"],
 }
 
 
-def _reply(block):
-    delivery = {"files": [{"role": "draft", "name": "Responses.docx"}], "exhibits": block}
+def _reply(delivery: dict) -> str:
     row = {
         "state": "delivered",
         "matter_number": "900201",
@@ -42,36 +39,12 @@ def _reply(block):
     return text
 
 
-def test_the_reply_names_each_exhibit_filed_what_was_left_out_and_what_was_not_made():
-    text = _reply(BLOCK)
-    assert "The exhibits are filed beside the responses: Exhibit A (2 documents, 412 pages) and " \
-           "Exhibit B (1 document, 1 page)." in text  # fmt: skip
-    assert ("Pages left out of the exhibits: signed authorizations (1 page), fax and vendor cover sheets (1 page) "
-            "and the firm's records request letters (1 page).") in text  # fmt: skip
-    assert "Kept in the exhibits for your review, and named in the attorney notes: 1 page." in text
-    assert ("A 300-page record set, the third document listed for Exhibit A, belongs to a different person and "
-            "was left out.") in text  # fmt: skip
-    assert "Of the first document listed for Exhibit A, 2 pages showing a different person were left out." in text
-    # An exhibit not made is SMD's: no new sentence to the firm without the Captain's wording (review r32).
-    assert "No Exhibit" not in text and "was made" not in text
-    # A class with no words is left out of the reply, never guessed at.
-    assert "made_up_class" not in text and "made up" not in text
-    assert "—" not in text
-
-
-def test_a_value_missing_leaves_its_sentence_out_never_a_gap():
-    block = {"exhibits": [{"letter": "AA", "documents": 1, "pages": 3}], "other": [{"letter": "B", "pages": 2}],
-             "none": ["e"]}  # fmt: skip
-    text = delivered_exhibits.render({"exhibits": block}, lambda *a, **k: _say(*a, **k))
-    assert text == ""
-
-
-def _say(lane, key, **values):
-    from workspace_broker.delivered_matter import _s
-
-    return _s(lane, key, **values)
-
-
-def test_a_reply_with_no_exhibit_block_says_nothing_of_exhibits():
-    text = _reply(None)
-    assert "xhibit" not in text
+def test_the_reply_carries_no_exhibit_sentence_even_from_an_old_block():
+    """FALSIFIER: the reply said "The exhibits are filed beside the responses:
+    Exhibit A (2 documents, 412 pages).", the pages left out, the pages kept
+    for review and another person's record set."""
+    files = [{"role": "draft", "name": "Responses.docx"}, {"role": "exhibit", "name": "Exhibit A.pdf"}]
+    text = _reply({"files": files, "exhibits": BLOCK})
+    assert text == _reply({"files": files})
+    for words in ("xhibit", "left out", "for your review", "different person", "record set"):
+        assert words not in text, words

@@ -133,7 +133,11 @@ from its ink at $0. After the picture reads, the looks they add are priced
 and checked against the cap before any look is paid. After transcription,
 before any response is drafted, it makes those readings,
 decides every page by code and builds and checks each exhibit
-(`exhibits-built.json`, the PDFs under `data/exhibits/`).
+(`exhibits-built.json`, the PDFs under `data/exhibits/`). The price is checked
+against the cap before the readings start; while they run, the job's own spend
+cap is the only guard. The firm's reply names the files filed and nothing more
+about the exhibits: what was left out, kept for review or found to be another
+person's is in `exhibits-built.json` for SMD.
 
 A job that builds exhibits runs under the firm's exhibit job cap,
 `response_scope.exhibits.job_cap_usd` (a number of USD, at least
@@ -151,8 +155,9 @@ Absent, every job runs under `budget.per_job_cap_usd`.
 Every page is kept unless a narrow rule leaves it out. Code leaves a page out
 when its own words or bytes say it is not a record: a fax cover title, an
 e-signature or authorization title, a page that says it is intentionally
-blank, a word-index heading, a recorded statement (a document whose
-question-and-answer pages are most of its pages), a whole second copy of a
+blank, a word-index heading, a recorded statement (a document whose typed
+question-and-answer pages are most of its pages; a scanned page in it keeps
+its own kind unless its read text is question and answer), a whole second copy of a
 file. Letters, the firm's own paper, request letters, settlement statements,
 liens, bills and invoices billed to the firm (a lien provider bills the firm
 for the client's care) and question-and-answer pages inside a record are kept
@@ -187,13 +192,14 @@ Why: older code refuses keys it does not know, so every drafting job would
 fail as a config error.
 
 When the exhibits cannot be completed (no exhibit price because the job was
-scoped before the switch was on, the readings reaching the exhibits' own price
-counted from the stage's first run, over the cap before spend, a placed file
+scoped before the switch was on, over the cap before spend or before the
+looks, a placed file
 not pulled or that does not open, a page read or look that did not come back,
 an exhibit losing more than half of the pages of the client's documents in it
 to readings, a matter with more than one client, a file over the upload size,
 the check failing) the job still files the responses, with no exhibits and no Index of
-Exhibits, and ends delivered with `exhibit_hold: <why>`. Work health lists it.
+Exhibits, and ends delivered with `exhibit_hold: <why>`. The firm is told
+nothing of the exhibits; work health lists it for SMD.
 The plan and page map are kept as `exhibits.held.json` and
 `exhibit_pages.held.json`. Finish the exhibits by hand from them, or rerun
 `python -m jobs.drafting.exhibits <data dir> --firm <drafting-firm.yaml>` on

@@ -149,7 +149,7 @@ def test_example_1_the_responses_the_exhibits_and_a_matching_index_are_filed_tog
         assert _pages(Path(b["path"]).read_bytes()) == 1 + sum(len(d["pages"]) for d in b["documents"])
     text = _response_text(filed).upper()
     assert INDEX in text and "EXHIBIT A: MEDICAL RECORDS" in text and "EXHIBIT B: MEDICAL BILLS" in text
-    block = exhibit_stage.reply(r.data)
+    block = rec["delivery"]  # the job's record, SMD's: the firm's reply carries none of it
     assert block and [e["letter"] for e in block["exhibits"]] == ["A", "B"]
     assert all(e["documents"] == 1 and e["pages"] == 1 for e in block["exhibits"])
     price = json.loads((r.data / exhibit_stage.PRICE).read_text())
@@ -183,7 +183,7 @@ def test_example_7_over_the_cap_files_the_responses_with_no_exhibit_and_no_index
     assert not [n for n in filed if n.lower().endswith(".pdf")]
     assert INDEX not in _response_text(filed).upper()
     assert client.exhibit_calls() == 0
-    assert exhibit_stage.reply(r.data) is None
+    assert not (exhibit_stage.built_record(r.data) or {}).get("filed")
     assert (r.data / exhibit_stage.HELD_PLAN).is_file()
     from jobs.drafting import endings
 

@@ -104,23 +104,7 @@ def _stage(tmp_path: Path, doorway: Doorway, files: list[K.File] | None = None, 
     return m, run, S.stage(run, K.PLAN)
 
 
-def _broker() -> Any:
-    """The reply's renderer, imported where it is used: ``workspace_broker`` sits
-    beside this package (operator/), on the path when pytest runs from there,
-    and a test file importing this one's helpers runs from runners/jobs too."""
-    from workspace_broker import delivered_exhibits, delivered_matter
-
-    return delivered_exhibits, delivered_matter
-
-
-def _reply(m: K.Matter, filed: list[str]) -> str:
-    rec = S.built_record(m.data)
-    X._atomic(m.data / X.BUILT, {**rec, "filed": filed})
-    de, dm = _broker()
-    return de.render({"exhibits": S.reply(m.data)}, dm._s)
-
-
-# ---- Examples 2 to 6: what is kept, what the reply says ---------------------------------------
+# ---- Examples 2 to 6: what is kept ---------------------------------------
 
 
 #: The look's answers on the kit's matter: the two other-person pages inside
@@ -138,15 +122,12 @@ def main(tmp_path):
     return m, run, rec, door
 
 
-def test_example_2_another_persons_whole_chart_is_in_no_exhibit_and_the_reply_names_it_by_place(main):
-    m, _run_, rec, _ = main
+def test_example_2_another_persons_whole_chart_is_in_no_exhibit(main):
+    _m, _run_, rec, _ = main
     a = next(b for b in rec["built"] if b["letter"] == "A")
     assert "2" not in {d["id"] for d in a["documents"]}
     other = [o for o in rec["delivery"]["other"] if o["whole"]]
     assert other == [{"letter": "A", "position": 2, "pages": 5, "whole": True}]
-    text = _reply(m, ["A", "B", "D"])
-    assert "A 5-page record set, the second document listed for Exhibit A, belongs to a different person" in text
-    assert "Inpatient chart" not in text
 
 
 def test_example_3_the_narrow_paperwork_is_left_out_and_counted_and_the_firms_letter_kept_for_review(main):
@@ -155,21 +136,14 @@ def test_example_3_the_narrow_paperwork_is_left_out_and_counted_and_the_firms_le
     assert a["documents"][0]["pages"][:2] == [2, 4]
     left = rec["delivery"]["by_letter"]["A"]["left_out"]
     assert left["cover"] == 1 and left["authorization"] == 1 and "request_letter" not in left
-    text = _reply(m, ["A", "B", "D"])
-    assert "fax and vendor cover sheets (1 page)" in text
-    notes = "\n".join(S.notes(m.data, K.xp.PRODUCTION))
-    assert "kept for your review: 3 pages naming the firm (letterhead, requests, firm paper)" in notes
 
 
-def test_example_4_two_pages_of_another_person_inside_the_clients_chart_are_left_out_and_named(main):
+def test_example_4_two_pages_of_another_person_inside_the_clients_chart_are_left_out(main):
     m, _run_, rec, _ = main
     a = next(b for b in rec["built"] if b["letter"] == "A")
     chart = next(d for d in a["documents"] if d["id"] == "1")
     assert 10 not in chart["pages"] and 11 not in chart["pages"]
     assert {"letter": "A", "position": 1, "pages": 2, "whole": False} in rec["delivery"]["other"]
-    assert "Of the first document listed for Exhibit A, 2 pages showing a different person were left out." in _reply(
-        m, ["A", "B", "D"]
-    )
 
 
 def test_example_5_a_statement_the_look_cannot_tie_to_anyone_is_kept_and_named_for_review(main):
@@ -178,30 +152,17 @@ def test_example_5_a_statement_the_look_cannot_tie_to_anyone_is_kept_and_named_f
     b = next(b for b in rec["built"] if b["letter"] == "B")
     assert 2 in b["documents"][0]["pages"]
     assert rec["delivery"]["review"] >= 1
-    assert "Kept in the exhibits for your review, and named in the attorney notes:" in _reply(m, ["A", "B", "D"])
 
 
-def test_example_6_an_exhibit_left_with_nothing_is_not_made_and_the_reply_adds_no_sentence(main):
+def test_example_6_an_exhibit_left_with_nothing_is_not_made(main):
     m, _run_, rec, _ = main
     assert "E" not in {b["letter"] for b in rec["built"]} and rec["delivery"]["none"] == ["E"]
-    assert "Exhibit E" not in _reply(m, ["A", "B", "D"])  # no new sentence to the firm (review r32)
 
 
-def test_the_reply_names_only_exhibits_filed(main):
-    """A built exhibit no response produced from is not filed and not named."""
-    m, *_ = main
-    text = _reply(m, ["A"])
-    assert "Exhibit A (" in text and "Exhibit B (" not in text and "Exhibit D (" not in text
-
-
-def test_a_held_job_has_no_exhibit_block_and_the_reply_says_nothing_of_exhibits(tmp_path):
+def test_a_held_job_tells_the_firm_nothing(tmp_path):
     m, run, rec = _stage(tmp_path, Doorway(fail={"look"}))
-    assert rec is None and S.reply(m.data) is None
-    de, dm = _broker()
-    assert de.render({}, dm._s) == ""
-    # Review r32 (2026-12-02): nor do the attorney notes; a hold is SMD's, in no new words to the firm.
-    # FALSIFIER: the notes carried "The exhibits: not attached to this delivery, ...".
-    assert S.notes(m.data, K.xp.PRODUCTION) == []
+    assert rec is None and S.held(m.data)
+    # Review r32 (2026-12-02): a hold is SMD's, in no new words to the firm.
     from jobs.drafting import endings
 
     assert endings.ending("exhibit_hold").message == "none" and "exhibit_hold" not in endings.FIRM_MESSAGES
@@ -576,22 +537,17 @@ def test_any_error_in_the_stage_holds_the_exhibits_by_its_class_name(tmp_path, m
     assert rec is None and S.held(m.data) == "exhibit_hold: the exhibit stage stopped on OSError"
 
 
-def test_the_readings_stop_at_the_exhibits_own_price_and_keep_what_was_read(tmp_path):
-    """Finding 3: the readers stopped only at the job's cap, so readings could
-    spend the responses' budget. Each call costs 1 USD and the exhibits were
-    priced at 0.50: the stage holds before the reads are all paid, and the
-    reads already back are recorded, so a resume pays for none of them.
-    FALSIFIER: without the ceiling every read runs and a record comes back."""
+def test_readings_past_the_exhibits_price_run_on_under_the_jobs_own_cap(tmp_path):
+    """Review r32 re-read (2026-12-02): the price is checked against the cap
+    before the reads start; while they run, the job's spend cap is the only
+    guard. Each call costs 1 USD and the exhibits were priced at 0.50, under a
+    1,000 USD cap: every read is paid and the exhibits are built.
+    FALSIFIER: the per-call ceiling held this matter ``over_price``."""
     n = 6
     door = Doorway(texts={("1", p): K.record(p) for p in range(2, n + 2)}, cost=1.0)
     m, run, rec = _chart(tmp_path, [K.record(1)] + [K.SCANNED] * n, door, usd=0.5)
-    assert rec is None and str(S.held(m.data)).startswith("exhibit_hold: over_price: "), run.logs
-    assert not any(c.startswith("exhibit-look-") for c in door.calls)
-    read = [c for c in door.calls if c.startswith("exhibit-read-")]
-    assert read and len(read) <= R.CONCURRENCY
-    kept = R._jsonl(m.data / R.READS)
-    asked = {(c.removeprefix("exhibit-read-").rpartition("-p")[0], int(c.rpartition("-p")[2])) for c in read}
-    assert {(r["id"], r["page"]) for r in kept} == asked
+    assert rec is not None and S.held(m.data) is None, run.logs
+    assert len([c for c in door.calls if c.startswith("exhibit-read-")]) == n
 
 
 def test_page_pictures_are_made_a_bounded_number_at_a_time(tmp_path, monkeypatch):
@@ -629,41 +585,6 @@ def test_an_index_listing_a_letter_not_built_is_index_unpaired(main):
     m, *_ = main
     with pytest.raises(DraftingFailed, match="index_unpaired: the index lists \\['A', 'Z'\\]"):
         S.manifest_rows(m.data, {"A", "Z"})
-
-
-def test_a_restarted_stage_never_spends_the_exhibits_price_twice(tmp_path):
-    """Release re-read: the stage's start spend is recorded once, at its first
-    run. Each call costs 1 USD, the exhibits are priced at 2.5: the first run
-    pays for three picture reads (inside the price when each began) and is
-    stopped before the looks (a release pause or a crash). The restart reuses
-    the saved reads and measures from the SAME start, so it is already over the
-    price and holds before paying again. FALSIFIER: a fresh start on the
-    restart pays for the looks, and the stage builds."""
-    n = 3
-    door = Doorway(texts={("1", p): K.unidentified_statement() for p in range(2, n + 2)}, cost=1.0)
-    m = K.make(tmp_path, [K.File("1", "Clinic chart.pdf", "/Medical/Clinic", "medical_records",
-                                 [K.record(1)] + [K.SCANNED] * n)])  # fmt: skip
-    X._atomic(m.data / S.PRICE, {"usd": 2.5})
-    run = _run(m, tmp_path, door)
-
-    class Paused(BaseException):
-        pass
-
-    real_looks = R.Readers.looks
-
-    def pause(self, *_a):
-        raise Paused
-
-    R.Readers.looks = pause  # type: ignore[method-assign]
-    try:
-        with pytest.raises(Paused):
-            S.stage(run, K.PLAN)
-    finally:
-        R.Readers.looks = real_looks  # type: ignore[method-assign]
-    assert X._read(m.data / S.PRICE)["start_usd"] == 3.0 and door.spent == n
-    assert S.stage(run, K.PLAN) is None
-    assert str(S.held(m.data)).startswith("exhibit_hold: over_price: "), run.logs
-    assert door.spent == n
 
 
 def test_the_shared_page_reader_reads_a_picture_named_pdf_as_it_did(tmp_path):
@@ -712,28 +633,6 @@ def test_a_picture_saved_with_a_pdf_name_holds_by_name_and_never_ends_the_proces
         "do not open as a PDF or picture (1 page(s) for a person to read): Photo of the scene.pdf"
     )
     assert door.calls == []
-
-
-def test_the_notes_print_each_left_out_kind_in_the_replys_words(main):
-    """Wording: the notes printed raw labels ("firm paper", "other"); they now
-    use the reply's words, and the two maps cannot drift apart."""
-    m, *_ = main
-    assert {k: v for k, v in S.LEFT_WORDS.items() if k != "other"} == _broker()[0].LEFT_WORDS
-    text = "\n".join(S.notes(m.data, K.xp.PRODUCTION))
-    assert "fax and vendor cover sheets" in text and "1 cover" not in text
-
-
-def test_the_reply_counts_only_the_exhibits_filed(main):
-    """Reply counts: pages left out of, and kept for review in, an exhibit no
-    response produced from were counted. FALSIFIER: the old reply kept the
-    totals over every built exhibit, so B's review page showed with only A filed."""
-    m, _run_, rec, _ = main
-    by = rec["delivery"]["by_letter"]
-    assert by["B"]["review"] >= 1
-    rec2 = S.built_record(m.data)
-    X._atomic(m.data / X.BUILT, {**rec2, "filed": ["A"]})
-    d = S.reply(m.data)
-    assert d["review"] == by["A"]["review"] and d["left_out"] == by["A"]["left_out"]
 
 
 def test_a_firm_page_rule_that_matches_every_page_of_a_client_document_holds(tmp_path):

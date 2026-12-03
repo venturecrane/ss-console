@@ -43,6 +43,17 @@ STEPS: dict[str, str] = {
     ),
 }
 
+#: A code whose class line would not be true of it: its own line. WHY (review
+#: r32 re-read, 2026-12-02): a held exhibit set is named in no note, so the
+#: ``smd_noted`` line ("named in the notes") sent SMD looking for a line that
+#: is not there.
+CODE_STEPS: dict[str, str] = {
+    "exhibit_hold": (
+        "Delivered: the responses were filed with no exhibits and no Index of Exhibits, and the firm was told "
+        "nothing of them. Read the hold's reason on the seat, then build and file the exhibits and the index."
+    ),
+}
+
 #: Reason code -> triage class.
 TRIAGE: dict[str, str] = {
     "request_incomplete": "smd_request",
@@ -119,7 +130,7 @@ def noted(lane: str, reason: Optional[str]) -> Optional[str]:
     code = str(reason or "").split(":", 1)[0].strip()
     if lane != LANE or TRIAGE.get(code) != "smd_noted":
         return None
-    return STEPS["smd_noted"]
+    return CODE_STEPS.get(code, STEPS["smd_noted"])
 
 
 def next_step(lane: str, code: Optional[str]) -> Optional[str]:
@@ -128,4 +139,4 @@ def next_step(lane: str, code: Optional[str]) -> Optional[str]:
     if lane != LANE or not code:
         return None
     cls = TRIAGE.get(code)
-    return STEPS[cls] if cls else None
+    return CODE_STEPS.get(code, STEPS[cls]) if cls else None

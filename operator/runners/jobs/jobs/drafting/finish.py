@@ -504,7 +504,6 @@ class Finish(FinishReview):
                     *laid,
                     *self.rule_notes,
                     *exhibit_index.notes(u.data),
-                    *exhibit_stage.notes(self.data, u.variant),
                     *(amended.unit_notes(self.data, u.key) if amended.is_unit(u.label) else []),
                 ],
                 "render_report": report.get("notes", []),

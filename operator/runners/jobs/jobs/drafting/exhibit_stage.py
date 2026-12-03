@@ -33,7 +33,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from . import exhibit_plan as xp, exhibit_reads as R, exhibits as X
 from .outcome import DraftingFailed
@@ -160,53 +160,12 @@ def resume_cap(run: Any) -> None:
 
 
 # ---- the price, at scope ------------------------------------------------------------------
-def ceiling(run: Any, data: Path, start: float) -> Callable[[float], None]:
-    """Raises ``ReadFailed`` (``over_price``) once the job has spent more since
-    ``start`` (:func:`started`) than the exhibits' own price, read from the
-    price file at each call (:func:`reprice` may raise it before the looks):
-    the readings never reach into what the responses were priced at. WHY
-    (release review 2026-12-02): the readers checked only the job's cap, so
-    readings that ran past their price spent the responses' budget."""
-
-    def check(reserved: float = 0.0) -> None:
-        spent = float(run.budget.refresh()) - start
-        priced_usd = float((X._read(Path(data) / PRICE) or {}).get("usd") or 0.0)
-        if spent + reserved > priced_usd + 1e-9:
-            raise R.ReadFailed("over_price", f"the readings spent {spent:.2f} USD, with {reserved:.2f} USD in flight, "
-                                             f"of the exhibits' {priced_usd:.2f}")  # fmt: skip
-
-    return check
-
-
-def started(run: Any, data: Path, priced: dict[str, Any]) -> float:
-    """The job's spend when the exhibit stage first ran, recorded in the price
-    file once and read back on every later run. WHY (release re-read
-    2026-12-02): a stage restarted after a crash or a release pause took a
-    fresh start, so it could spend the exhibits' whole price a second time.
-    Recorded at the stage's first run, not at pricing: the responses' own
-    transcription is paid between the two, and is not the exhibits' spend."""
-    if isinstance(priced.get("start_usd"), (int, float)):
-        return float(priced["start_usd"])
-    start = float(run.budget.refresh())
-    X._atomic(Path(data) / PRICE, {**priced, "start_usd": start})
-    return start
-
-
-def _call_usd(run: Any) -> tuple[float, float]:
-    """One read's and one look's price, as :func:`price` priced them."""
-    from ..stages import whose_page
-
-    read = R.read_usd(run.pricing, float(run.limits.usd_per_scanned_page), run.firm.model("transcription"))
-    return read, R.look_usd(run.pricing, whose_page.DEFAULT_MODEL)
-
-
-def _readers(run: Any, check: Callable[[float], None] | None = None) -> R.Readers:
+def _readers(run: Any) -> R.Readers:
     from ..stages import whose_page
 
     return R.Readers(
         run.data, run.doorway, X.sources(run.data),
-        read_model=run.firm.model("transcription"), look_model=whose_page.DEFAULT_MODEL, matter_id=run.job.matter_id, record_to=run.job.job_dir / "page_store.json", log=run.log, ceiling=check,
-        call_usd=_call_usd(run) if check is not None else (0.0, 0.0),
+        read_model=run.firm.model("transcription"), look_model=whose_page.DEFAULT_MODEL, matter_id=run.job.matter_id, record_to=run.job.job_dir / "page_store.json", log=run.log,
     )  # fmt: skip
 
 
@@ -350,11 +309,14 @@ def reprice(run: Any, data: Path, looks: int) -> None:
     run.log(f"  exhibits: {looks} whose-page looks after the reads; price now {need:.2f} USD")
 
 
-def _readings(run: Any, rows: list[dict[str, Any]], facts: dict[str, Any], start: float) -> list[dict[str, Any]]:
+def _readings(run: Any, rows: list[dict[str, Any]], facts: dict[str, Any]) -> list[dict[str, Any]]:
     """The code read with every paid reading applied: picture text, then whose
-    page; every paid call first checks the exhibits' own price (:func:`ceiling`)."""
+    page. The price was checked against the cap before the reads start
+    (:func:`price`, :func:`reprice` before the looks); while they run the job's
+    own spend cap is the guard. WHY (review r32 re-read, 2026-12-02): a per-call
+    ceiling with calls in flight reserved held a matter at 0 USD spent."""
     data = Path(run.data)
-    readers = _readers(run, ceiling(run, data, start))
+    readers = _readers(run)
     need = [(r["id"], int(r["page"])) for r in rows if r.get("needs_read") and not r.get("unbuildable")]
     if need:
         rows = X.read_pages(data, run.firm.data, facts, readers.read(need), log=run.log)
@@ -389,7 +351,7 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
         unread = X.cannot_read(rows)
         if unread:
             raise Held(unread)
-        rows = X.decide(data, _readings(run, rows, facts, started(run, data, priced)), run.firm.data)
+        rows = X.decide(data, _readings(run, rows, facts), run.firm.data)
         still = sum(r["decision"] == "needs_read" for r in rows)
         if still:
             raise Held(f"{still} page(s) still need a read")
@@ -426,43 +388,7 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
     return rec
 
 
-# ---- what the reply says ----------------------------------------------------------------
-#: A left-out class (``exhibits.class_of``) as the attorney notes print it: the
-#: reply's words (``workspace_broker/delivered_exhibits.LEFT_WORDS``), so the
-#: notes and the reply agree; ``tests`` pin the two maps equal. "other" is
-#: never printed this way (another person's pages are named by place).
-#: A kept page's review class (``exhibits.review_class``) as the notes name it:
-#: code keeps these and names them, never leaves them out (comparison with the
-#: hand-corrected sets, 2026-12-02).
-REVIEW_WORDS = {
-    "unconfirmed": "pages not confirmed as the client's",
-    "correspondence": "letters and other correspondence",
-    "firm_paper": "pages naming the firm (letterhead, requests, firm paper)",
-    "request_letter": "the firm's records request letters",
-    "settlement_statement": "settlement statements",
-    "invoice": "invoices",
-    "lien": "lien notices",
-    "question_answer": "question-and-answer pages inside a record",
-}
-LEFT_WORDS = {
-    "cover": "fax and vendor cover sheets",
-    "request_letter": "the firm's records request letters",
-    "authorization": "signed authorizations",
-    "vendor_index": "vendor index pages",
-    "blank": "blank pages",
-    "duplicate": "duplicate copies",
-    "firm_paper": "letters and papers sent to or by the firm",
-    "correspondence": "insurer and other correspondence",
-    "recorded_statement": "recorded statements",
-    "invoice": "invoices",
-    "vendor_invoice": "records vendor invoices",
-    "settlement_statement": "settlement statements",
-    "word_file": "Word files, which cannot be attached as PDF pages",
-    "removed": "documents you asked to take out",
-    "other": "another person's pages",
-}
-
-
+# ---- the job's record (SMD's to read; the firm is told none of it) --------------------------
 def delivery(data: Path, rows: list[dict[str, Any]], built: list[dict[str, Any]]) -> dict[str, Any]:
     """The exhibits as the delivered reply words them, with no names and no page
     text: each built exhibit's documents and pages; pages left out, by class;
@@ -523,47 +449,6 @@ def manifest_rows(data: Path, listed: set[str]) -> list[tuple[str, Path]]:
         raise DraftingFailed(f"index_unpaired: the index lists {sorted(listed)}, the exhibits built are {sorted(made)}")
     X._atomic(data / X.BUILT, {**rec, "filed": sorted(listed)})
     return [("exhibit", made[x]) for x in sorted(listed)]
-
-
-def notes(data: Path, variant: str | None) -> list[str]:
-    """The attorney notes' exhibit lines for a production unit: each built
-    exhibit's kept pages and what was left out of it, by document. A hold has
-    no line: it is SMD's, told to the firm in no new words (review r32)."""
-    if variant != xp.PRODUCTION or held(data):
-        return []
-    rec = built_record(data)
-    if not rec or not rec.get("summary"):
-        return []
-    placed = xp.load(Path(data), pages=False) or {"exhibits": []}
-    name = {str(f["id"]): str(f.get("name") or f["id"]) for e in placed["exhibits"] for f in e["files"]}
-    out = []
-    for s in rec["summary"]:
-        kept = "; ".join(f"{name.get(d['id'], d['id'])}, pages {d['kept']}" for d in s["documents"] if d["kept"])
-        left = ", ".join(f"{n} {LEFT_WORDS.get(c, c.replace('_', ' '))}" for c, n in sorted(s["left_out"].items()))
-        review = ", ".join(
-            f"{n} {REVIEW_WORDS.get(c, c.replace('_', ' '))}" for c, n in (s.get("review_by") or {}).items()
-        )
-        out.append(f"Exhibit {s['letter']}: {kept or 'no page kept'}" + (f"; pages left out: {left}" if left else "")
-                   + (f"; kept for your review: {review}" if review else ""))  # fmt: skip
-    return out
-
-
-def reply(data: Path) -> dict[str, Any] | None:
-    """The delivery block the broker's reply words (``delivered_matter``): the
-    exhibits filed, never one built and not filed; None when none were filed."""
-    rec = built_record(data)
-    if not rec or rec.get("hold") or not rec.get("filed") or not isinstance(rec.get("delivery"), dict):
-        return None
-    filed = set(rec["filed"])
-    d = dict(rec["delivery"])
-    d["exhibits"] = [e for e in d.get("exhibits") or [] if e["letter"] in filed]
-    d["other"] = [o for o in d.get("other") or [] if o["whole"] or o["letter"] in filed]
-    per = {k: v for k, v in (d.pop("by_letter", None) or {}).items() if k in filed}
-    left: Counter[str] = Counter()
-    for v in per.values():
-        left.update(v["left_out"])
-    d["left_out"], d["review"] = dict(sorted(left.items())), sum(int(v["review"]) for v in per.values())
-    return d
 
 
 def built_record(data: Path) -> dict[str, Any] | None:

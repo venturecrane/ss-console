@@ -56,7 +56,7 @@ from . import (
     verdict as verdict_mod,
 )
 from .broker_client import BrokerClient, BrokerError
-from .drafting import exhibit_stage, firm_rules, layout_into_library, progress as progress_mod, repair_budget
+from .drafting import firm_rules, layout_into_library, progress as progress_mod, repair_budget
 from .drafting.forms import saved as form_saved
 from .firm_inputs import pin_env
 from .matter import store as page_store_mod
@@ -88,15 +88,13 @@ FORM_RELEASES = "form_interrogatories"
 
 def _delivery_notes(data: Path) -> dict[str, Any]:
     """A delivery's reply notes beyond its files: a library edit handed off
-    (``library_edit``), and the exhibit PDFs filed beside the responses as the
-    reply words them (``drafting/exhibit_stage.reply``)."""
+    (``library_edit``). The exhibits carry no note: the firm hears nothing of
+    them but the files filed, in no new words without the Captain's (review
+    r32, 2026-12-02); SMD reads the rest from the job's own record."""
     out: dict[str, Any] = {}
     edit = library_edit_handoff.delivery_note(data)
     if edit is not None:
         out["library_edit"] = edit
-    filed = exhibit_stage.reply(data)
-    if filed is not None:
-        out["exhibits"] = filed
     return out
 
 

@@ -29,16 +29,14 @@ what the page shows, and every page it cannot confirm is looked at.
 Every answer is saved under the page (file id, page), the prompt's hash and
 the model, so a resumed job never pays for a page twice. :func:`price` is the
 one-try price the stage holds against the job's cost cap before the first
-call; a second ask (an answer off the list) is made only inside that price
-(``exhibit_stage.ceiling``), so the cap is never passed.
+call; while the readings run, the job's own spend cap is the guard (the
+doorway's ``LimitHold``).
 """
 
 from __future__ import annotations
 
-import contextlib
 import itertools
 import json
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, Generator
@@ -149,36 +147,11 @@ class Readers:
         matter_id: str = "",
         record_to: Path | None = None,
         log: Callable[[str], None] = print,
-        ceiling: Callable[[float], None] | None = None,
-        call_usd: tuple[float, float] = (0.0, 0.0),
     ) -> None:
         self.data, self.doorway, self.sources, self.log = Path(data), doorway, sources, log
         self.read_model, self.look_model = read_model, look_model
         self.matter_id, self.record_to = matter_id, record_to
-        #: Called before every paid call with the dollars reserved for the calls in
-        #: flight, this one included; raises ``ReadFailed`` (``over_price``) once the
-        #: spend plus those would pass the exhibits' own price (``exhibit_stage.ceiling``).
-        self.ceiling = ceiling or (lambda _reserved: None)
-        #: One read's and one look's price, as priced (:func:`read_usd`, :func:`look_usd`).
-        self.call_usd = call_usd
-        self._lock = threading.Lock()
-        self._inflight = 0.0
         self._sha: str | None = None
-
-    @contextlib.contextmanager
-    def _reserved(self, usd: float) -> Generator[None, None, None]:
-        """The ceiling checked with every call in flight counted, then this call's
-        price held until it returns. WHY (review r32, 2026-12-02): four calls at
-        once each passed the check before any of their costs landed, so the
-        readings could spend up to four calls past their price."""
-        with self._lock:
-            self.ceiling(self._inflight + usd)
-            self._inflight += usd
-        try:
-            yield
-        finally:
-            with self._lock:
-                self._inflight -= usd
 
     def _pictures(self, pages: list[Key]) -> Generator[tuple[Key, str], None, None]:
         """Each page's picture, rendered as it is asked for, never all at once.
@@ -276,10 +249,9 @@ class Readers:
             (fid, n), b64 = job
             item = page_item(self._row(fid), n, b64)
             try:
-                with self._reserved(self.call_usd[0]):
-                    res = self.doorway.call(STAGE, model=self.read_model, system=SYSTEM, messages=item.messages,
-                                            max_tokens=MAX_TOKENS, effort="", custom_id=f"exhibit-read-{fid}-p{n}")  # fmt: skip
-            except (LimitHold, ReadFailed):
+                res = self.doorway.call(STAGE, model=self.read_model, system=SYSTEM, messages=item.messages,
+                                        max_tokens=MAX_TOKENS, effort="", custom_id=f"exhibit-read-{fid}-p{n}")  # fmt: skip
+            except LimitHold:
                 raise
             except Exception as exc:  # noqa: BLE001 - a read that did not come back is a hold, never a guess
                 self.log(f"  exhibit read {fid} p{n}: {str(exc)[:200]}")
@@ -324,12 +296,11 @@ class Readers:
             (fid, n), b64 = job
             for attempt in range(1, TRIES + 1):
                 try:
-                    with self._reserved(self.call_usd[1]):
-                        r = self.doorway.call(STAGE, model=self.look_model, system=whose_page.system(),
-                                              messages=[{"role": "user", "content": [
-                                                  {"type": "text", "text": f"{said} Page {n}."}, _image(b64)]}],
-                                              max_tokens=whose_page.MAX_TOKENS, custom_id=f"exhibit-look-{fid}-p{n}-{attempt}")  # fmt: skip
-                except (LimitHold, ReadFailed):
+                    r = self.doorway.call(STAGE, model=self.look_model, system=whose_page.system(),
+                                          messages=[{"role": "user", "content": [
+                                              {"type": "text", "text": f"{said} Page {n}."}, _image(b64)]}],
+                                          max_tokens=whose_page.MAX_TOKENS, custom_id=f"exhibit-look-{fid}-p{n}-{attempt}")  # fmt: skip
+                except LimitHold:
                     raise
                 except Exception as exc:  # noqa: BLE001 - a look that did not come back is a hold
                     self.log(f"  exhibit look {fid} p{n}: {str(exc)[:200]}")

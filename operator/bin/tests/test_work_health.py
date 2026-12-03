@@ -201,7 +201,12 @@ def test_a_drafting_job_delivered_with_its_exhibits_held_is_listed_for_smd():
         return [i for i in wh.job_items(SEAT, rows, CFG, NOW) if i.kind == "job_held"]
 
     (held,) = delivered("exhibit_hold: over the cap before spend (40.00 USD for the exhibits; per_job_cap_usd)")
-    assert held.todo == triage.STEPS["smd_noted"] and "exhibit_hold" in held.what
+    # Its own line (review r32 re-read): the hold is named in no note, so the class's
+    # "named in the notes" was not true of it. FALSIFIER: the class line came back.
+    assert held.todo == triage.CODE_STEPS["exhibit_hold"] != triage.STEPS["smd_noted"] and "exhibit_hold" in held.what
+    assert "no exhibits and no Index of Exhibits" in held.todo and "notes" not in held.todo
+    (other,) = delivered("phrase_missing: a phrase the firm requires")
+    assert other.todo == triage.STEPS["smd_noted"]
     assert delivered(None) == []
 
 
