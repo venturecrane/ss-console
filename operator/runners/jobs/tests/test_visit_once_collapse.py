@@ -15,7 +15,7 @@ def _s(text, *pages, h="Exam"):
 
 
 def test_a_repeat_is_dropped_and_its_page_kept():
-    got = VC.collapse([_s("Cervical tenderness noted.", P1), _s("cervical tenderness was noted", P2)], TEXTS)
+    got = VC.collapse([_s("Cervical tenderness noted.", P1), _s("cervical tenderness noted", P2)], TEXTS)
     assert [s.text for s in got] == ["Cervical tenderness noted."] and got[0].pages == {P1, P2}
 
 
@@ -35,11 +35,24 @@ def test_a_repeat_is_dropped_and_its_page_kept():
         ("Straight leg raise positive on the left, negative on the right.", "Straight leg raise negative on the left."),
         ("Lumbar strain diagnosed.", "Diagnosed lumbar strain."),
         ("No fracture of the distal radius.", "Fracture of the distal radius."),
+        ("Patient was rear-ended by the other driver.", "Patient rear-ended the other driver."),
+        ("Struck by a car.", "Struck a car."),
+        ("Transferred from Banner to HonorHealth.", "Transferred to Banner from HonorHealth."),
+        ("Referred to Dr. Lee by Dr. Kim.", "Referred by Dr. Lee to Dr. Kim."),
+        ("Fracture or dislocation of the wrist suspected.", "Fracture and dislocation of the wrist suspected."),
+        ("Patient is on blood thinners.", "Patient was on blood thinners."),
+        ("Pain began before this accident.", "Pain began before that accident."),
+        ("Take 1/2 tablet.", "Take 1.2 tablet."),
+        ("Seen at 10:30.", "Seen 10.30."),
+        ("Pain improved from 8/10 to 4/10.", "Pain improved to 8/10 from 4/10."),
     ],
 )
 def test_a_different_fact_is_never_dropped(keep, other):
-    assert len(VC.collapse([_s(keep, P1), _s(other, P2)], TEXTS)) == 2
-    assert len(VC.collapse([_s(other, P1), _s(keep, P2)], TEXTS)) == 2
+    for pages in ((P1, P2), (P1, P1)):  # nor on one page
+        assert len(VC.collapse([_s(keep, pages[0]), _s(other, pages[1])], TEXTS)) == 2
+        assert len(VC.collapse([_s(other, pages[0]), _s(keep, pages[1])], TEXTS)) == 2
+    para = C.Para("u1", "Exam", keep + " (Exhibit 1 - p. 4)", C.cites_of("(Exhibit 1 - p. 4)"))
+    assert len(VC.drop_said([_s(other, P1)], [para])) == 1
 
 
 def test_a_repeat_under_another_heading_is_kept():
@@ -59,13 +72,13 @@ def test_a_put_back_sentence_drops_a_repeat_only_under_its_own_citation():
     para = C.Para("u1", "Exam", "Pain rated 7/10. (Exhibit 1 - p. 4) Pain rated 3/10 at rest. (Exhibit 1 - p. 9)",
                   C.cites_of("(Exhibit 1 - pp. 4, 9)"))  # fmt: skip
     sents = [_s("Pain rated 7/10.", P1), _s("Pain rated 7/10.", P2), _s("Pain rated 3/10 at rest.", P2)]
-    kept = VC.drop_said(sents, [para], TEXTS)
+    kept = VC.drop_said(sents, [para])
     assert [(s.text, s.pages) for s in kept] == [("Pain rated 7/10.", frozenset({P2}))]
 
 
 def test_a_put_back_sentence_under_another_heading_drops_nothing():
     para = C.Para("u1", "History", "Pain rated 7/10. (Exhibit 1 - p. 4)", C.cites_of("(Exhibit 1 - p. 4)"))
-    assert len(VC.drop_said([_s("Pain rated 7/10.", P1)], [para], TEXTS)) == 1
+    assert len(VC.drop_said([_s("Pain rated 7/10.", P1)], [para])) == 1
 
 
 def test_distinct_findings_are_all_kept():
