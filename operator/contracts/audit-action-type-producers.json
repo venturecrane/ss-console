@@ -660,7 +660,7 @@
     "RULE_RETIRED_BY_SMD": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/rule_retire_verbs.py",
-      "reason": "2026-12-02. Appended when SMD, as root, retires an installed firm rule stored twice through rule_retire_by_smd, naming the surviving rule it duplicates; the retire installs through the spool and the root intake. Ids only plus SMD's own reason: retired and surviving ids, property, run id, retired_by; never a rule's words."
+      "reason": "2026-12-02. Appended once, at the read-back that sees a rule SMD retired through rule_retire_by_smd gone from the store and the surviving rule kept; a retire the intake refused writes none. Ids only plus SMD's own reason: retired and surviving ids, match, property, run id, retired_by; never a rule's words."
     },
     "RULE_CLOSED_BY_SMD": {
       "side": "ss-console",

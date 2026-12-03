@@ -92,14 +92,24 @@ Code: `operator/workspace_broker/rule_record_verbs.py` (the two verbs) and
 
 ## A rule stored twice: SMD retires the duplicate
 
-When the store holds the same rule twice (the second time as a sentence that
-only points back at the first), SMD takes the duplicate out. `rule_close`
-cannot (it refuses a committed rule), and a new record replaces only the same
-person's same words. Name the rule that stays with `--duplicate-of`; it must be
-installed under the same property and reach every document the duplicate did
-(the same document kinds or more, every set type the duplicate named or none,
-and no narrower attorney or reader). Find both ids in the firm's rule list or
-with `rule_record --probe`.
+When the store holds the same rule twice, SMD takes the duplicate out.
+`rule_close` cannot (it refuses a committed rule), and a new record replaces
+only the same person's same words. Reach alone never proves two rules the same,
+so the broker and the root intake both require one of two proofs from the
+stored words: the two rules say the same thing once spacing and case are
+ignored (`same_words`), or the duplicate opens with the surviving rule's whole
+text and every word after it only points back or scopes it, such as "This
+applies to every response we serve" (`pointer`). Any other word may be a new
+instruction, and the retire is refused.
+
+Name the rule that stays with `--duplicate-of`. It must be installed under the
+same property and reach every document the duplicate did: the same document
+kinds or more, every set type the duplicate named or none, and no narrower
+attorney or reader. When the firm's drafting file stops jobs for the duplicate
+(`rules_without_code`, under its id or an id it replaced), the survivor must be
+listed there for at least the same set types first. Root reads that file, so
+run the command as root. Find both ids in the firm's rule list or with
+`rule_record --probe`.
 
 ```bash
 PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
@@ -107,14 +117,21 @@ PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
   --by scott@smd.services --reason "<why it is a duplicate>"
 PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
   -m workspace_broker.rule_retire <duplicate id> --duplicate-of <surviving id> \
-  --by scott@smd.services --reason "<why it is a duplicate>" --confirm
+  --by scott@smd.services --reason "<why it is a duplicate>" --confirm --expect <fingerprint>
 ```
 
-Without `--confirm` it is a dry run: both rules' reach, and nothing written.
-With it, the broker checks again and queues the retire; the root intake checks
-both rules once more on the vault's own copy, removes the duplicate, and the
-seat's store converges the way it does when a rule is recorded. Then, a minute
-or two after:
+Without `--confirm` it is a dry run: both rules' reach, the match, and the
+duplicate's fingerprint, with nothing written. `--confirm` needs `--expect`
+naming that fingerprint, so a mistyped id is never retired blind. The broker
+checks everything again and queues the retire; the root intake checks it once
+more on the vault's own copy and on the drafting file, removes the duplicate,
+and the seat's store converges the way it does when a rule is recorded.
+
+The seat's own sweep reads the result back. When it sees the store without the
+duplicate and still with the survivor, it writes one `RULE_RETIRED_BY_SMD`
+audit row and marks the duplicate's own record replaced, so no later record
+finds it as a duplicate. A retire the intake refused leaves no row. To see
+where one stands:
 
 ```bash
 PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
@@ -122,23 +139,35 @@ PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
 ```
 
 `retired: true` means the store no longer carries the duplicate and still
-carries the survivor; the duplicate's own row is then marked replaced, so no
-later record finds it as a duplicate. A job already running keeps the rules it
-started with (each job freezes them when it starts); the next job reads the
-store without the duplicate. A drafting-file `rules_without_code` entry naming
-the retired id stops nothing from then on.
+carries the survivor. A job already running keeps the rules it started with
+(each job freezes them when it starts); the next job reads the store without
+the duplicate.
+
+Jobs rank the firm's rules by when each was said. When the duplicate is the
+newer copy, the survivor takes the duplicate's date and its place in the list
+(the dry run says so: `survivor_takes_date: true`), so a different rule the
+firm stated between the two copies never outranks what the firm said last. A
+rule whose date cannot be read refuses the retire. A retry of a retire already
+done writes nothing, so the vault's recovery copy still holds the spec from
+before the retire.
 
 Refused, with nothing written: an unknown id, a survivor missing or under
-another property, a survivor that reaches fewer documents, the same id twice,
-or any caller but root. One `RULE_RETIRED_BY_SMD` audit row records the two
-ids, the property, the run, who retired it and the reason (SMD's own words;
-never put the firm's rule text in it). The firm's activity feed does not show
-it: the rule the firm stated stays, so nothing the firm sees changed.
+another property, a survivor that reaches fewer documents, two rules that say
+different things, a missing or wrong fingerprint, a job stop the survivor would
+not keep, a retire naming either rule still waiting (including a second retire
+of the same rule), the same id twice, or any caller but root. The audit row
+records the two ids, the match, the property, the run, who retired it and the
+reason. Write `--reason` as if the firm reads it, because it does: the reason
+goes into the firm's audit export. Keep it to SMD's own plain words about why
+the two are one rule, and never put the firm's rule text in it. The firm's
+activity feed does not show the row: the rule the firm stated stays, so
+nothing the firm sees changed.
 
 Code: `operator/workspace_broker/rule_retire_verbs.py`,
+`operator/workspace_broker/rule_retire_match.py`,
 `operator/workspace_broker/rule_retire.py` and
 `operator/hermes-smd-overlay/establish_intake/retire.py`. Tests:
 `operator/workspace_broker/tests/test_rule_retire_by_smd.py` (end to end on the
-real intake and applier) and
+real intake and applier),
 `operator/hermes-smd-overlay/tests/test_establish_intake_retire.py`, and
 `tests/activity-language.test.ts` (kept off the firm's feed).
