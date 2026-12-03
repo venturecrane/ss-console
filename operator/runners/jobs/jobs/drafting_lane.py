@@ -355,16 +355,22 @@ class DraftingLane(Daemon):
             fields["cents"] = cents
         return requeue.maybe_requeue(self, job_id, [], "failed", fields, None)
 
+    def _no_verdict(self, job_id: str, code: int) -> dict[str, Any]:
+        """The failed verdict of a runner that ended without one, naming the
+        retries a kill already had (``_requeue_killed``)."""
+        v: dict[str, Any] = {"reason": f"no_verdict: the runner exited {code} without a verdict", "stage": None}
+        tries = int(self._daemon_state(job_id).get("infra_requeues") or 0) if code < 0 else 0
+        if tries:
+            v["reason"] += f" ({requeue.note(None, 'killed')}, {tries} time(s))"
+        return v
+
     def _report(self, job_id: str, code: int, out: str) -> str:
         outcomes = verdict_mod.read(self.job_dir(job_id), out)
         v = outcomes[0] if outcomes and isinstance(outcomes[0], dict) else None
         if v is None:
             if code < 0 and self._requeue_killed(job_id, code):
                 return "requeued"
-            state, v = "failed", {"reason": f"no_verdict: the runner exited {code} without a verdict", "stage": None}
-            tries = int(self._daemon_state(job_id).get("infra_requeues") or 0) if code < 0 else 0
-            if tries:
-                v["reason"] += f" ({requeue.note(None, 'killed')}, {tries} time(s))"
+            state, v = "failed", self._no_verdict(job_id, code)
         else:
             state = {"delivered": "delivered", "held": "held"}.get(str(v.get("outcome")), "failed")
         cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, int(round(float(v.get("dollars") or 0) * 100)))
