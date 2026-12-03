@@ -110,6 +110,9 @@ class FakeMailbox:
         self.inbox_status: int | None = None
         #: Every POST body, parsed: what a send actually carried.
         self.bodies: list[dict] = []
+        #: Other messages in the mailbox: a conversation read returns those in
+        #: the conversation asked for, with ``message``.
+        self.thread: list[dict] = []
 
     def __call__(self, request, timeout=None):
         url = request.full_url
@@ -127,6 +130,10 @@ class FakeMailbox:
                 hits = [m for m in self.sent if m["sentDateTime"] >= since]
                 return _Response(json.dumps({"value": hits}))
             return _Response(json.dumps({"value": []}))
+        if request.method == "GET" and "/messages?" in url and "conversationId eq" in decoded:
+            asked = decoded.split("conversationId eq '", 1)[1].split("'", 1)[0]
+            every = [self.message, *self.thread] if self.present else self.thread
+            return _Response(json.dumps({"value": [m for m in every if m.get("conversationId") == asked]}))
         if request.method == "GET" and "internetMessageId eq" in decoded:
             # Graph filters on the id asked for; a fake that answered any id
             # would let a Graph id pass an RFC lookup it can never match.
