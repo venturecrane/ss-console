@@ -207,7 +207,7 @@ FOLLOW_UPS = (
 
 
 def test_a_request_for_more_sets_in_the_thread_drafts_them_after_a_hand_filing(tmp_path) -> None:
-    """Review 2026-11-24: this held for SMD. FALSIFIER: drop ``asks_new`` from the
+    """Review 2026-11-24: this held for SMD. FALSIFIER: drop ``reasons`` from the
     route and the new sets wait for a person instead of being drafted."""
     broker, _db, _queue, _writer = _seat(tmp_path)
     _failed(broker)
@@ -223,12 +223,12 @@ def test_a_request_for_more_sets_beside_several_delivered_sets_drafts_them(tmp_p
 
 
 def test_a_party_already_served_is_not_a_new_ask() -> None:
-    from workspace_broker.drafting_new_ask import asks_new
+    from workspace_broker.drafting_new_ask import reasons
 
     prior = [{"request_words": "Draft special interrogatories to Dana Ruiz and Lee Ortiz.", "delivery_json": None}]
-    assert asks_new("Revise the interrogatories to Dana Ruiz so they are shorter.", prior) is False
-    assert asks_new("Prepare interrogatories to Hillcrest Middle School.", prior) is True
-    assert asks_new(FOLLOW_UPS, prior) is False
+    assert bool(reasons("Revise the interrogatories to Dana Ruiz so they are shorter.", prior)) is False
+    assert bool(reasons("Prepare interrogatories to Hillcrest Middle School.", prior)) is True
+    assert bool(reasons(FOLLOW_UPS, prior)) is False
 
 
 def test_the_follow_up_comment_still_holds_for_smd(tmp_path) -> None:

@@ -54,7 +54,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import drafting_new_ask, drafting_waiting
+from . import drafting_route, drafting_waiting
 from .drafting_ledger import MAX_REQUEST_TEXT, DraftingLedger, EnvelopeError, validate_envelope
 
 #: What a request email can hold in one go (the index keeps about 4,000).
@@ -182,8 +182,9 @@ def _whose(
     if not filed:
         return "other_thread"
     # An email asking for NEW documents is a job of its own, never words for a
-    # draft already running (``drafting_new_ask``, 2026-11-24).
-    return "new_ask" if drafting_new_ask.asks_new(words, [db.read(filed) or {}]) else ""
+    # draft already running (``drafting_new_ask``, 2026-11-24); a cue sentence
+    # alone in an email asking for a change is not (``asks_new_job``, 2026-12-02).
+    return "new_ask" if drafting_route.asks_new_job(words, [db.read(filed) or {}]) else ""
 
 
 #: What code decides about an email to a draft, three ways (review 2026-12-02;
@@ -387,7 +388,7 @@ def add_to_request(
     answer = ask_runner(db.queue_dir, job_id, key, marker, wait) or {"result": "not_confirmed"}
     result = str(answer.get("result") or "not_confirmed")
     digest = str(answer.get("envelope_digest") or "")
-    if result == "compose_started" and not about and drafting_new_ask.asks_new(words, [row]):
+    if result == "compose_started" and not about and drafting_route.asks_new_job(words, [row]):
         result = "new_ask"
     named = {**named, **_by_kind(db, row, (ref, by, words), result, bool(named.get("filed_in_thread")), keep, owe_left)}
     note_addition(db, job_id, key=key, digest=digest, at=at, by=by, words=None)
