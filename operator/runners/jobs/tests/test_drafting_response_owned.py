@@ -1,5 +1,6 @@
 """Code owns a discovery response's fixed regions; the model owns its responses
-(``jobs/drafting/response_owned.py``, ``response_title.py``).
+(``jobs/drafting/response_owned.py``, ``response_title.py``; the head itself:
+``test_drafting_response_head.py``).
 
 The 2026-11-30 stop: the guard refused a repair that printed the firm's
 attorney block (its bar number read as a new fact), the audit read the firm's
@@ -17,7 +18,15 @@ from typing import Any
 import pytest
 
 from jobs.demand import draft as d
-from jobs.drafting import compose, firm as drafting_firm, repair_guard, response_owned, response_title, served
+from jobs.drafting import (
+    compose,
+    firm as drafting_firm,
+    repair_guard,
+    response_head,
+    response_owned,
+    response_title,
+    served,
+)
 from jobs.llm import Doorway
 from jobs.ledger import Ledger
 from drafting_testkit import make_inputs
@@ -104,21 +113,55 @@ def test_the_title_is_the_firms_form_with_the_roles_as_served_and_the_set_number
     )
 
 
+#: The same title slot inside an invented head form (``response_head``).
+HEAD_SKELETON = "\n".join(
+    [
+        "{{FILL: HEAD attorney_block | CODE}}",
+        "Attorneys for {{FILL: HEAD responding_party | CODE}}",
+        "",
+        "**{{FILL: HEAD court_name | CODE}}**",
+        "",
+        "| | |",
+        "| --- | --- |",
+        "| {{FILL: HEAD plaintiffs | CODE}}, {{FILL: HEAD plaintiff_role | CODE}}, v. {{FILL: HEAD defendants | CODE}}, "
+        "{{FILL: HEAD defendant_role | CODE}}. | Case No. {{FILL: HEAD case_number | CODE}} |",
+        SKELETON.rstrip("\n"),
+        "",
+        "| | |",
+        "| --- | --- |",
+        "| PROPOUNDING PARTY: | {{FILL: HEAD propounding_party | CODE}} |",
+        "| RESPONDING PARTY: | {{FILL: HEAD responding_party | CODE}} |",
+        "| SET NO.: | {{FILL: HEAD set_number | CODE}} |",
+        "",
+        "# RESPONSES",
+        "",
+    ]
+)
+
+
+def _owned_with_head(cap: dict[str, Any], s: Any = None) -> response_owned.Owned:
+    s = s or _served()
+    tpl = response_head.template(HEAD_SKELETON)
+    assert tpl is not None
+    vals = response_head.values(s, cap, BLOCK, response_title.title_form(HEAD_SKELETON))
+    return response_owned.Owned(s, head=response_head.render(tpl, vals))
+
+
 def test_an_arbitration_with_no_court_gets_its_title_caption_and_identification_with_no_court_field():
     cap = {"fields": {"case_number": {"value": "01-26-0000-0099"}, "plaintiffs": [{"value": "ALPHA EXAMPLE"}],
                       "defendants": [{"value": "BETA EXAMPLE INC."}]}}  # fmt: skip
-    out, rec = response_owned.Owned(_served()).impose(_draft(), cap, response_title.title_form(SKELETON), BLOCK)
+    out, rec = _owned_with_head(cap).impose(_draft())
     assert "| | **CLAIMANT'S RESPONSES TO RESPONDENT'S SECOND SET OF REQUESTS FOR PRODUCTION** |" in out
-    assert "Case No. 01-26-0000-0099" in out and rec["caption"] == ["case_number", "parties"]
+    assert "| ALPHA EXAMPLE, Claimant, v. BETA EXAMPLE INC., Respondent. | Case No. 01-26-0000-0099 |" in out
     assert "| PROPOUNDING PARTY: | Respondent BETA EXAMPLE INC. |" in out
     assert "| RESPONDING PARTY: | Claimant ALPHA EXAMPLE |" in out
     assert "| SET NO.: | Two |" in out
-    assert out.splitlines()[:3] == BLOCK and rec["attorney_block"] is True
-    assert rec["title"] == "set"
+    assert out.splitlines()[:4] == [*BLOCK, "Attorneys for Claimant ALPHA EXAMPLE"]
+    assert "**{{" not in out and "SET TWO" not in out and rec["title"] == "set"
 
 
 def test_a_firm_with_no_title_form_keeps_the_drafted_title_and_the_attorney_is_told(tmp_path):
-    out, rec = response_owned.Owned(_served()).impose(_draft(), None, response_title.title_form("# SKELETON\n"), [])
+    out, rec = response_owned.Owned(_served()).impose(_draft())
     assert "CLAIMANT ALPHA EXAMPLE'S RESPONSES TO RESPONDENT'S REQUESTS FOR PRODUCTION, SET TWO" in out
     assert rec["title"] == "no_form"
     (tmp_path / response_owned.RECORD).write_text(json.dumps(rec))
@@ -130,17 +173,17 @@ def test_a_firm_with_no_title_form_keeps_the_drafted_title_and_the_attorney_is_t
 
 def test_a_set_numbered_from_25_keeps_its_printed_numbers_and_a_restatement_differing_in_case_or_punctuation_is_set_back():
     bad = _draft(r25="all documents about the first shipment")
-    out, rec = response_owned.Owned(_served()).impose(bad, None, None, [])
+    out, rec = response_owned.Owned(_served()).impose(bad)
     assert rec["requests_restated"] == [25]
     assert "**REQUEST FOR PRODUCTION NO. 25:**\n\nAll documents about the first shipment.\n" in out
     assert "**REQUEST FOR PRODUCTION NO. 26:**" in out and "NO. 1:" not in out
-    again, rec2 = response_owned.Owned(_served()).impose(out, None, None, [])
+    again, rec2 = response_owned.Owned(_served()).impose(out)
     assert again == out and rec2["requests_restated"] == []  # idempotent
 
 
 def test_a_restatement_with_a_word_added_is_left_as_drafted():
     added = _draft(r25="All documents about the first shipment, including emails.")
-    out, rec = response_owned.Owned(_served()).impose(added, None, None, [])
+    out, rec = response_owned.Owned(_served()).impose(added)
     assert rec["requests_restated"] == [] and "including emails" in out
 
 
@@ -154,7 +197,7 @@ def test_a_dropped_not_is_never_set_back_under_an_answer_to_the_opposite():
            "REQUEST FOR PRODUCTION NO. 26:\nAll documents about the second shipment."  # fmt: skip
     owned = response_owned.Owned(_served(text=text))
     draft = _draft(r25="Admit that YOU were wearing a seatbelt.", a25="Admit.")
-    out, rec = owned.impose(draft, None, None, [])
+    out, rec = owned.impose(draft)
     assert rec["requests_restated"] == [] and "Admit that YOU were wearing a seatbelt." in out
     assert "NOT wearing" not in out
     assert "Admit that YOU were wearing a seatbelt." in owned.audit_view(out)  # the audit reads it as drafted
@@ -168,7 +211,7 @@ def test_a_restatement_that_reads_like_no_served_request_is_left_for_the_audit_t
     wrong question is silently replaced."""
     odd = _draft(r25="A different question altogether.")
     owned = response_owned.Owned(_served())
-    out, rec = owned.impose(odd, None, None, [])
+    out, rec = owned.impose(odd)
     assert rec["requests_restated"] == [] and "A different question altogether." in out
     assert "A different question altogether." in owned.model_only(out)
     assert "All documents about the first shipment." not in owned.model_only(out)  # an exact one is still code's
@@ -439,29 +482,6 @@ def test_our_side_is_never_taken_from_a_caption_that_does_not_name_it(tmp_path):
         response_owned.parties_of(SimpleNamespace(data=tmp_path), _bare("", ""))
 
 
-# ---- a title written beside the case number (replay, 2026-12-02: 6 of 16 lost it) ----
-
-
-def test_a_title_beside_the_case_number_is_kept_on_its_own_row_and_set():
-    title = "**CLAIMANT ALPHA EXAMPLE'S RESPONSES TO RESPONDENT'S REQUESTS FOR PRODUCTION, SET TWO**"
-    two_rows = f"| Case No. 01-26-0000-0001 |\n| | {title} |"
-    assert two_rows in _draft()
-    one_cell = _draft().replace(two_rows, f"| Case No. 01-26-0000-0001 {title} |")
-    cap = {"fields": {"case_number": {"value": "01-26-0000-0099"}}}
-    out, rec = response_owned.Owned(_served()).impose(one_cell, cap, response_title.title_form(SKELETON), BLOCK)
-    assert "| Case No. 01-26-0000-0099 |" in out
-    assert "| | **CLAIMANT'S RESPONSES TO RESPONDENT'S SECOND SET OF REQUESTS FOR PRODUCTION** |" in out
-    assert rec["title"] == "set" and "case_number" in rec["caption"]
-
-
-def test_a_title_on_the_case_numbers_next_line_in_its_cell_is_kept():
-    lines = [
-        "| ALPHA EXAMPLE, Plaintiff, v. BETA EXAMPLE INC., Defendant. | Case No. EX-1<br>**PLAINTIFF'S RESPONSES TO SET ONE** |"
-    ]
-    assert response_title.put_caption(lines, 1, {"case_number": {"value": "EX-0000-0009"}}) == ["case_number"]
-    assert lines[1:] == ["| | **PLAINTIFF'S RESPONSES TO SET ONE** |"] and "EX-0000-0009 |" in lines[0]
-
-
 @pytest.mark.parametrize(
     ("client", "plaintiff", "defendant"),
     [
@@ -504,10 +524,12 @@ def test_the_plan_runs_the_response_sets_party_and_title_stop_before_anything_is
 _SECTION_HEAD = "**RESPONSES TO REQUESTS FOR PRODUCTION**"
 
 
-def test_the_identification_block_keeps_one_row_per_key_and_the_head_ends_where_it_now_ends():
+def test_a_repeated_identification_block_is_discarded_with_the_head_and_one_block_is_rendered():
     """A draft that wrote the propounding row three times (2026-12-02, three
-    units): one row stays, set by code, and the body's own heading just below
-    the rows is never read as the head's title."""
+    units): with the firm's head form the whole model head goes and the head
+    code renders carries one row per key. A bold all-capitals line the model
+    wrote as a section heading above the first request is head structure too
+    (``response_head`` risk: an all-capitals line above the first item goes)."""
     rows = "| PROPOUNDING PARTY: | Respondent |\n| PROPOUNDING PARTY: | Respondent BETA |\n"
     md = (
         _draft(BLOCK)
@@ -516,7 +538,8 @@ def test_the_identification_block_keeps_one_row_per_key_and_the_head_ends_where_
         .replace("# RESPONSES\n", _SECTION_HEAD + "\n")
     )
     assert md.count("PROPOUNDING PARTY:") == 4 and _SECTION_HEAD in md
-    out, rec = response_owned.Owned(_served()).impose(md, None, response_title.title_form(SKELETON), BLOCK)
+    out, rec = _owned_with_head({"fields": {"plaintiffs": [{"value": "ALPHA EXAMPLE"}],
+                                            "defendants": [{"value": "BETA EXAMPLE INC."}]}}).impose(md)  # fmt: skip
     assert out.count("PROPOUNDING PARTY:") == 1 and "| PROPOUNDING PARTY: | Respondent BETA EXAMPLE INC. |" in out
-    assert rec["identification"] == ["propounding_party", "responding_party", "set_number"]
-    assert out.count(_SECTION_HEAD) == 1 and rec["title"] == "left"
+    assert _SECTION_HEAD not in out and rec["head_discarded"] > 0
+    assert out.split("\n\n**REQUEST FOR PRODUCTION NO. 25:**", 1)[0].endswith("| SET NO.: | Two |")

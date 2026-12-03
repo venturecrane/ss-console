@@ -98,13 +98,17 @@ class SetDoorway:
         return getattr(self._inner, name)
 
 
-def writer(run: Any, data: Path, key: str, variant: str | None, context: list[str], workers: int) -> compose.Drafter:
+def writer(
+    run: Any, data: Path, key: str, variant: str | None, context: list[str], workers: int, owned: Any = None
+) -> compose.Drafter:
     """The one writer a lane builds, a first draft's unit or a change's touched
-    units (``Drafter.write_units``): the job's caption in the skeleton, the
-    set's ledger tag, and the firm's rules for ``variant`` attached."""
+    units (``Drafter.write_units``): the job's caption in the skeleton (without
+    its head when code writes a response's head, ``response_owned.compose_skeleton``),
+    the set's ledger tag, and the firm's rules for ``variant`` attached."""
     door = SetDoorway(run.doorway, key) if key else run.doorway
     args = (data, door, run.firm, run.cls, run.job.request_text, context, workers, run.log)
-    d = compose.Drafter(*args, skeleton=caption_stage.filled_skeleton(run.firm, run.cls, run.data), set_type=variant)
+    skeleton = response_owned.compose_skeleton(owned, caption_stage.filled_skeleton(run.firm, run.cls, run.data))
+    d = compose.Drafter(*args, skeleton=skeleton, set_type=variant)
     return examples.attach(firm_wording.attach(d, run.data, variant), run, key)
 
 
@@ -269,8 +273,9 @@ class Finish(FinishReview):
     def _drafter(self, u: Unit) -> compose.Drafter:
         context = ([u.instruction] if u.instruction else []) + self._shared(u) + self._context()
         workers = getattr(self, "_unit_workers", CONCURRENCY)  # its share while units draft at once
-        d = writer(self, u.data, u.key, u.variant, context, workers)
-        d.owned = response_owned.for_unit(self, u)  # a response's code regions (response_owned.py)
+        owned = response_owned.for_unit(self, u)  # a response's code regions (response_owned.py)
+        d = writer(self, u.data, u.key, u.variant, context, workers, owned)
+        d.owned = owned
         return d
 
     def _draft(self, u: Unit, digest: str) -> str:
