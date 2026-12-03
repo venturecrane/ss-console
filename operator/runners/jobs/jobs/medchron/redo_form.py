@@ -15,9 +15,13 @@ WHAT IT DOES, in order:
 
 1. Fetches the delivered chronology from the matter by the file id its
    delivery record names (``drafting/revise/fetch_filed``) and proves its bytes
-   are the ones filed then (the filed version wins: an edit made in place is
-   ``redo_refused:base_edited``; a record with no file id or hash is
-   ``redo_refused:base_unproven``), then measures its pages
+   are the ones filed then. A copy changed in the matter after filing (the
+   attorney opened and saved it) is a NOTE, never a refusal: the redo files a
+   new document beside it and never touches it (``EDITED_NOTE``; when the audit
+   log shows SMD's own root re-file made it, the note says so,
+   ``redo_refile``). A record with
+   no file id or hash, or a file that cannot be read, is
+   ``redo_refused:base_unproven``. Then measures its pages
    (``redo.measure``). Checks the saved work is the delivered job's own
    (``check_saved_work``: matter, clients, the files it pulled), else
    ``redo_unseeded:``; a chronology SMD filed by hand is redone only from
@@ -71,7 +75,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from . import redo, redo_seed
+from . import redo, redo_refile, redo_seed
 from ..daemon import RUN_DIR_ENV, SOCKET_ENV
 from ..hand_delivery import Refused
 from ..seat_config import SLUG_VAR
@@ -80,14 +84,24 @@ from ..seat_config import SLUG_VAR
 ENV_NAMES = (SOCKET_ENV, SLUG_VAR, RUN_DIR_ENV)
 
 
+#: Printed (stderr) when the matter's copy is not the bytes filed at delivery.
+#: WHY (2026-12-03): the attorney opened and saved the delivered chronology in
+#: the matter, and the redo was refused for it. A redo files a NEW document to
+#: a new folder and never touches the old one, so an edit made in place loses
+#: nothing; it is said, and the redo goes on.
+EDITED_NOTE = (
+    "note: the delivered chronology was changed in the matter after filing; it stays as it is, "
+    "and the redo files a new document beside it"
+)
+
+
 def filed_base(d: Any, old: str, dest_dir: Path, seat_factory: Any = None) -> tuple[Path, dict[str, Any]]:
     """The delivered chronology as it sits in the matter now, fetched by the file
-    id its delivery record names and proven to be the bytes filed then (the
-    filed version wins: a rebuild from records cannot carry an edit made in
-    place). Returns (the fetched file, the broker's base record). Raises
-    Refused: ``redo_refused:base_unproven`` when the record names no file id
-    or hash, or the file cannot be read; ``redo_refused:base_edited`` when its
-    bytes are not the ones filed."""
+    id its delivery record names. Returns (the fetched file, the broker's base
+    record). Raises Refused ``redo_refused:base_unproven`` when the record names
+    no file id or hash, or the file cannot be read. Bytes that differ from the
+    ones filed (edited in place after delivery) print ``EDITED_NOTE`` and go on:
+    the redo never touches that document."""
     from ..drafting.outcome import DraftingFailed
     from ..drafting.revise import fetch_filed
 
@@ -110,11 +124,10 @@ def filed_base(d: Any, old: str, dest_dir: Path, seat_factory: Any = None) -> tu
             f"redo_refused:base_unproven: {name} could not be read from the matter ({type(exc).__name__}); "
             "nothing was submitted"
         ) from exc
-    if fetch_filed.matter_sha(dest) != base["sha256"]:
-        raise Refused(
-            f"redo_refused:base_edited: {name} in the matter is not the document filed at delivery (it was edited in "
-            "place); a rebuild from the records cannot carry those edits; nothing was submitted"
-        )
+    now = fetch_filed.matter_sha(dest)
+    if now != base["sha256"]:
+        own = redo_refile.smd_refiled(str(base["matter_id"]), str(base["file_id"]), now)
+        print(f"{EDITED_NOTE}. {redo_refile.REFILE_SENTENCE}" if own else EDITED_NOTE, file=sys.stderr)
     return dest, base
 
 
