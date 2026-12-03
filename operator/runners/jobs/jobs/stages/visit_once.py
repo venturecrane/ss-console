@@ -175,6 +175,10 @@ def prior_dir(sr: StageRun) -> Path | None:
     return p if getattr(sr.job, "redo_of", None) and p.is_dir() else None
 
 
+#: Ledger stage names of paid calls made before this stage under another name.
+LEDGER_BEFORE = frozenset({"compose", "billing"})
+
+
 def reserve(sr: StageRun, pricing: Any) -> float:
     """What the paid stages after this one need: a redo's, the delivered job's
     spend on every stage after this one, 100%; otherwise their projections
@@ -185,7 +189,11 @@ def reserve(sr: StageRun, pricing: Any) -> float:
     if prior is not None:
         from ..medchron.dag import ORDER
 
-        before = set(ORDER[: ORDER.index(STAGE) + 1])
+        # Ledger rows name some stages by their paid call, not their dag row:
+        # the map writes "compose", billing_extract writes "billing". Both run
+        # before this stage and a redo reuses them, so they are not reserved
+        # (the A&P dry run 2026-12-03 reserved $48.76 of them by mistake).
+        before = set(ORDER[: ORDER.index(STAGE) + 1]) | LEDGER_BEFORE
         rows = read_jsonl(prior / "runs" / sr.unit.unit / "usage-ledger.jsonl")
         return float(sum(pricing.price_row(r) for r in rows if r.get("stage") not in before))
     later = getattr(sr, "later_usd", None)

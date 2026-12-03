@@ -589,3 +589,15 @@ def test_every_file_visit_once_writes_is_on_the_exhibit_merges_lists(stage, monk
     ]
     assert "runs/alpha/merged_union.md" in found and "runs/alpha/visit_once/repair-0.json" in found
     assert [r for r in found if not _listed(r)] == []
+
+
+def test_a_redo_reserves_only_stages_after_this_one_whatever_name_the_ledger_uses(stage):
+    # The map writes ledger rows as "compose" and billing_extract as "billing":
+    # both ran before visit_once and a redo reuses them, so neither is reserved.
+    sr, _ = stage
+    sr.job = replace(sr.job, redo_of=REDO_OF)
+    prior = sr.slug_dir.parent / vo.PRIOR_DIR / "runs" / sr.unit.unit
+    prior.mkdir(parents=True)
+    rows = [("compose", 40.0), ("billing", 4.0), ("merge", 3.0), ("audit", 50.0), ("review", 6.0)]
+    (prior / "usage-ledger.jsonl").write_text("".join(json.dumps({"stage": s, "usd": u}) + "\n" for s, u in rows))
+    assert vo.reserve(sr, Pricing()) == 56.0
