@@ -32,8 +32,10 @@ before you decide anything.
 
 **A seat with no block is safe.** His signed yes reads as not plain, so the rule
 is read back once more. A second reply that is not a plain yes hands the rule to
-SMD (`rule_needs_person` in the owed list), and he is told SMD will confirm it
-in his thread. Nothing is ever recorded short of his plain yes.
+SMD (`rule_needs_person`, listed by the hourly triage as ours to record), and he
+is told once "Got it, we'll do it that way from now on." Nothing more is sent
+about it: SMD records it (`smd-records-client-rule.md`) and writes him nothing.
+Nothing is recorded by the seat itself short of his plain yes.
 
 Exit status 0 is done, 2 is refused (for example, no `--sender`), and 3 is the
 broker unreachable. Only root can run it: the agent and the gateway are refused

@@ -28,6 +28,13 @@ opened as a job and delivered by hand, until that job is delivered (the broker
 stops returning it) or a job for the same request is accepted (the broker
 closes it then).
 
+SMD's own "record this rule" tasks (``rule_stated``, ``rule_needs_person``;
+Captain, 2026-12-02) are listed too, so a rule is never lost, but as
+:data:`KIND_RULE_TASK`: the firm person was given the one acknowledgment and
+waits on nothing, so the line never says they are waiting, is never a
+two-hour "still waiting" reminder to the Captain (``work_health_waiting``), and
+never stands in for a reply the same email is owed (:func:`owed_refs`).
+
 Deliberately NOT closed by a later reply (``answered_after``) or a later ok
 tool call: the person was told the work is in hand. With the open read there is
 no time-based drop-off at all; only when the read fails do the audit rows in
@@ -43,9 +50,32 @@ from typing import Any, Callable, Optional
 
 from bin.lib import seam_pull
 from bin.lib.work_health import Config, Item, hhmm, item, meta, parse_ts, reason_token, stamped
+from workspace_broker.smd_owed import INTERNAL_KINDS  # the owed kinds that are SMD's own task
 
 CODE = "smd_owed"
 KIND = "job_hand_step"
+#: The item kind of SMD's own "record this rule" task: ours, nobody waiting.
+KIND_RULE_TASK = "rule_to_record"
+#: What a rule task's detail says since 2026-12-02 (``shared.rules_by_hand``,
+#: ``workspace_broker.readback_rounds``). A rule row without it was opened
+#: before then, when the person was promised a confirmation in the thread:
+#: it keeps that wording (:data:`_PROMISED`) and stays a person waiting.
+NO_SEND = "send them nothing"
+#: The wording a rule row opened before 2026-12-02 was written for.
+_PROMISED = {
+    "rule_stated": (
+        "A firm person stated a drafting rule or replied about one at {at} ({detail}), and was told it would be "
+        "confirmed in the thread once in place. Request email {ref}.",
+        "Read that email, record the rule with the administrator path, and reply in the thread by note. Then "
+        "close it in work-health-closed.yaml (job: {owed}).",
+    ),
+    "rule_needs_person": (
+        "A rule a firm person stated was read back twice with no plain yes at {at} ({detail}); they were told it "
+        "will be confirmed in the thread once in place. Request email {ref}.",
+        "Read the thread, confirm the rule with them by note in that thread, record it with the administrator "
+        "path, then close it in work-health-closed.yaml (job: {owed}).",
+    ),
+}
 #: The ended job a ``drafting_addition`` item's detail names
 #: (``workspace_broker.smd_owed.owe_addition``: "...; job <id> had ended failed").
 _ENDED_JOB = re.compile(r"\bjob (\S+) had ended\b")
@@ -68,8 +98,8 @@ _WHAT = {
         "research it and get back to them. Request email {ref}."
     ),
     "rule_stated": (
-        "A firm person stated a drafting rule or replied about one at {at} ({detail}), and was told it would be "
-        "confirmed in the thread once in place. Request email {ref}."
+        "Ours to record: a firm person stated a drafting rule or replied about one at {at} ({detail}). They were "
+        "told we'll do it that way from now on and are waiting on nothing. Request email {ref}."
     ),
     "rule_not_recorded": (
         "A rule a firm person confirmed was not recorded at {at} ({detail}); they were told it is not recorded yet "
@@ -84,8 +114,8 @@ _WHAT = {
         "owed. Request email {ref}."
     ),
     "rule_needs_person": (
-        "A rule a firm person stated was read back twice with no plain yes at {at} ({detail}); they were told it "
-        "will be confirmed in the thread once in place. Request email {ref}."
+        "Ours to record: a rule a firm person stated was read back twice with no plain yes at {at} ({detail}). They "
+        "were told we'll do it that way from now on and are waiting on nothing. Request email {ref}."
     ),
 }
 _TODO = {
@@ -95,8 +125,8 @@ _TODO = {
         "(job: {owed}) if it is answered another way."
     ),
     "rule_needs_person": (
-        "Read the thread, confirm the rule with them by note in that thread, record it with the administrator "
-        "path, then close it in work-health-closed.yaml (job: {owed})."
+        "Read the thread and record the rule with the administrator path. Send the firm nothing about it. Then "
+        "close it in work-health-closed.yaml (job: {owed})."
     ),
     "rule_not_recorded": (
         "Record the rule, answer in that thread through the SMD note lane, then close it in "
@@ -127,8 +157,8 @@ _TODO = {
         "work-health-closed.yaml (job: {owed})."
     ),
     "rule_stated": (
-        "Read that email, record the rule with the administrator path, and reply in the thread by note. Then close "
-        "it in work-health-closed.yaml (job: {owed})."
+        "Read that email and record the rule with the administrator path. Send the firm nothing about it. Then "
+        "close it in work-health-closed.yaml (job: {owed})."
     ),
 }
 
@@ -152,9 +182,14 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, list[dic
 
 def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
     """The request emails of the seat's open owed items: a could-not reply to
-    one is listed as that owed item, not a second time as a could-not line."""
+    one is listed as that owed item, not a second time as a could-not line. SMD's
+    own rule tasks owe the person nothing, so they never hide a could-not line."""
     rows = (open_owed or {}).get("owed") or []
-    return frozenset(str(r.get("request_ref")) for r in rows if isinstance(r, dict) and r.get("request_ref"))
+    return frozenset(
+        str(r.get("request_ref"))
+        for r in rows
+        if isinstance(r, dict) and r.get("request_ref") and str(r.get("kind") or "") not in INTERNAL_KINDS
+    )
 
 
 def owed_jobs_kwargs(open_owed: Optional[dict], fn: Optional[Callable[..., Any]] = None) -> dict[str, Any]:
@@ -174,6 +209,9 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict) -> Item:
         kind, "Answer it through the SMD note lane, then close it in work-health-closed.yaml (job: {owed})."
     )
     detail = str(md.get("detail") or "no detail").rstrip(".")
+    promised = kind in INTERNAL_KINDS and kind in _PROMISED and NO_SEND not in detail
+    if promised:  # opened before 2026-12-02: the person was promised a confirmation
+        what, todo = _PROMISED[kind]
     ended = _ENDED_JOB.search(detail)
     fill = {
         "at": hhmm(ts),
@@ -182,7 +220,8 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict) -> Item:
         "owed": owed_id,
         "job": ended.group(1) if ended else "(the job named in the detail)",
     }
-    return item(seat, KIND, f"owed:{owed_id}", ts, what.format(**fill), todo.format(**fill), job=owed_id)
+    kind_of_item = KIND_RULE_TASK if kind in INTERNAL_KINDS and not promised else KIND
+    return item(seat, kind_of_item, f"owed:{owed_id}", ts, what.format(**fill), todo.format(**fill), job=owed_id)
 
 
 def smd_owed_items(
@@ -217,4 +256,14 @@ def smd_owed_items(
     ]
 
 
-__all__ = ["CODE", "owed_jobs_kwargs", "owed_refs", "read_open_owed", "smd_owed_items"]
+__all__ = [
+    "CODE",
+    "INTERNAL_KINDS",
+    "KIND",
+    "KIND_RULE_TASK",
+    "NO_SEND",
+    "owed_jobs_kwargs",
+    "owed_refs",
+    "read_open_owed",
+    "smd_owed_items",
+]

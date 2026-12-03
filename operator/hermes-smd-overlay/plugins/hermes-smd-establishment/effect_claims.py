@@ -46,6 +46,11 @@ NEGATIONS = (
 NEGATION_REACH = 160
 #: A line break arrives JSON-escaped (the gate reads the serialized tool args).
 _SENTENCE_END = re.compile(r"[.!?\n]|\\n")
+#: The JSON escapes of a line break or tab. Folded back before the scan
+#: (2026-12-02): left escaped, "\\n\\nRule X is in effect" put an "n" straight
+#: before "rule", so ``\b`` found no word break, the anchor missed, and the claim
+#: went out. A break folds to a real newline, so it still ends a sentence.
+_ESCAPED_BREAK = re.compile(r"\\[nrt]")
 
 
 #: The same gate for a person's own rule this turn's code COMMITTED (2026-11-21):
@@ -77,7 +82,7 @@ def claims(blob: str) -> bool:
     """Two halves, both required. The ANCHOR keeps the scan on messages that are
     about a rule at all: a tag, or the bare word. The CLAIM is a completed-state
     phrase that is not hedged (:func:`_hedged`)."""
-    lowered = blob.lower()
+    lowered = _ESCAPED_BREAK.sub(lambda m: " " if m.group() == "\\t" else "\n", blob.lower())
     if not rule_confirm.RULE_TAG.search(lowered) and not re.search(r"\brules?\b", lowered):
         return False
     for phrase in _plugin()._EFFECT_CLAIMS:

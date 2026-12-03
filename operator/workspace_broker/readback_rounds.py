@@ -9,7 +9,7 @@ restatement or the numbered list is round 2. After that the seat hands the rule
 off (``establish_readback_handoff``): it records work SMD owes
 (``smd_owed`` kind ``rule_needs_person``, keyed on the email that asked), marks
 the proposal handed off so nothing of confirm-by-reply touches it again, and the
-person is told the one stopgap sentence. Enforced here, in the store, so no
+person is told the one acknowledgment (nothing more is sent about it). Enforced here, in the store, so no
 caller can owe a third.
 
 Ids and email ids only, never a rule's words.
@@ -126,7 +126,7 @@ def handoff(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
         raise EstablishmentValidationError("only the sender's own open rules can be handed to SMD")
     ref = str(request.get("request_ref") or "")
     append = broker.ledger.append if broker.ledger is not None else None
-    detail = f"rules {', '.join(ids)}: two read-backs, no plain yes; confirm with the person by hand"
+    detail = f"rules {', '.join(ids)}: two read-backs, no plain yes; record it by hand, send them nothing"
     conn = _connect(pending)
     try:
         fresh = [p for p in ids if not _handed(conn, p)]

@@ -362,3 +362,12 @@ memory:
   d1_namespace: ashton-price-marketing
   r2_vault_path: 'vaults/ashton-price-marketing/'
   vectorize_index: 'hermes-ashton-price-marketing-vault'
+
+# ---- LOGIC IN CODE (ADR 0104) ----
+# rules_by_hand (2026-12-02, Captain): a firm person who states a rule hears one
+# plain "got it" and SMD records it; no read-back asking for a yes and no later
+# confirmation. Same firm as ashton-price, so the same switch: this seat keeps
+# the establishment toolset (bootstrap/translate.py refuses only `web` for the
+# marketing role), and without it its rules ran the read-back loop.
+logic_in_code:
+  rules_by_hand: enforce

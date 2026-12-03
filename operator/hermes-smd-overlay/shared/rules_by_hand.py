@@ -1,15 +1,18 @@
-"""Rules recorded by hand: a stopgap of 2026-11-20 for one seat, behind
-``logic_in_code.rules_by_hand`` (``shared/logic_in_code.py``).
+"""Rules recorded by hand, behind ``logic_in_code.rules_by_hand``
+(``shared/logic_in_code.py``; 2026-11-20).
 
 When the switch is ``enforce``, a firm person who states a drafting rule, or
-replies about one, is told :data:`SAY` and nothing else about rules: no id, no
-read-back, no "reply yes", no list, no lapse or outcome letter. SMD is told
-durably (``shared.smd_owed``, kind ``rule_stated``) and records the rule by
-hand. If the broker cannot record it, nothing is said about the rule.
+replies about one, is told :data:`SAY` once and nothing else about rules: no
+id, no read-back, no "reply yes", no list, no lapse or outcome letter, and no
+promise of a later confirmation (Captain, 2026-12-02: "we need to not be so
+robotic"; if a rule is not applied the documents show it, and if the firm
+wonders, they ask). SMD's own task to record the rule is kept durably
+(``shared.smd_owed``, kind ``rule_stated``, which nobody at the firm waits on)
+and SMD records it by hand, sending the firm nothing more. If the broker cannot
+keep that task, nothing is said about the rule.
 
 Only an exact ``enforce`` turns it on. Absent, ``observe``, or a config that
-cannot be read is the behavior before this existed. Removed when rule
-confirmation by reply ships.
+cannot be read is the behavior before this existed.
 
 Never raises.
 """
@@ -24,8 +27,9 @@ from shared import inbound, logic_in_code, provenance, rule_confirm, smd_owed
 
 logger = logging.getLogger(__name__)
 
-#: The one sentence, the reply's required block (``shared.turn_says``).
-SAY = "Got it. I'll confirm in this thread once that's in place."
+#: The one acknowledgment, the reply's required block (``shared.turn_says``). It
+#: promises no later message and asks nothing back.
+SAY = "Got it, we'll do it that way from now on."
 
 #: What the model is told when the broker did not record the rule.
 NONE_INSTRUCTION = (
@@ -86,7 +90,10 @@ def record(session_id: Any, what: str, send: Any = None) -> bool:
         return False
     ref = getattr(origin, "internet_message_id", "") or getattr(origin, "message_id", "")
     sender = str(getattr(origin, "sender_address", "") or "")
-    detail = f"{what}; record it by hand; from {sender or '(sender unknown)'}"
+    # "send them nothing" is how work-health tells a row opened since 2026-12-02
+    # from an older one whose person was promised a confirmation
+    # (bin/lib/work_health_owed.py NO_SEND).
+    detail = f"{what}; record it by hand, send them nothing; from {sender or '(sender unknown)'}"
     return smd_owed.record(smd_owed.KIND_RULE, ref, detail, send=send)
 
 

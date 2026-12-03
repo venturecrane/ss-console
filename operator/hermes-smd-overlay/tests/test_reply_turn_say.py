@@ -338,7 +338,7 @@ def test_tier_one_spares_ordinary_legal_sentences(mod: Any) -> None:  # noqa: F8
 # the reply and the attorney got nothing. Invented sentences below.
 # --------------------------------------------------------------------------
 
-RULE_SAY = "Got it. I'll confirm in this thread once that's in place."
+RULE_SAY = "Got it, we'll do it that way from now on."
 
 
 def _render(m: Any, detail: str) -> str:

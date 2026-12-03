@@ -9,7 +9,10 @@ of it: once, when the item is still open two hours after the reply.
 
 WHICH ITEMS. A firm person is waiting on SMD when an item is a ``could_not``
 line (a reply told them the Operator could not do it) or an owed item
-(``job_hand_step``: the broker recorded work SMD owes them, ``smd_owed``). Its
+(``job_hand_step``: the broker recorded work SMD owes them, ``smd_owed``). SMD's
+own "record this rule" task (``rule_to_record``) is not one: the person was
+given the one acknowledgment and waits on nothing (2026-12-02). It gets its
+own email once, worded as ours, when still unrecorded after ``RULE_AFTER``. Its
 onset is the reply's time, or the owed row's. It is due when it is still listed
 two hours after that, on a seat that is not a footnoted test seat, and has not
 been reminded before. Only items younger than ``HORIZON`` are reminded, so the
@@ -32,11 +35,17 @@ from typing import Callable, Optional
 from bin.lib.work_health import Item, hhmm
 from bin.lib.work_health_mail import state_key
 from bin.lib.work_health_owed import KIND as OWED_KIND
+from bin.lib.work_health_owed import KIND_RULE_TASK
 
 #: Item kinds that mean a firm person is waiting on SMD.
 WAITING_KINDS = frozenset({"could_not", OWED_KIND})
 #: How long after the reply the Captain is reminded.
 AFTER = timedelta(hours=2)
+#: How long a rule SMD has to record (``rule_to_record``) may sit before one
+#: email says so. Nobody is waiting on it, so it is not a "still waiting"
+#: reminder; but with the heartbeat no longer paging for it, without this a
+#: rule could sit unrecorded all weekend with nobody told (review, 2026-12-02).
+RULE_AFTER = timedelta(hours=4)
 #: The oldest item reminded, and how long a reminder is remembered.
 HORIZON = timedelta(hours=72)
 #: The state file's key for the reminders sent.
@@ -69,24 +78,39 @@ def carried(previous: Optional[dict], now: datetime) -> dict[str, str]:
 
 
 def due(items: list[Item], reminded: dict[str, str], now: datetime, test_seats: frozenset[str]) -> list[Item]:
-    """The waiting items to remind the Captain of this run."""
+    """The waiting items, and the rules left unrecorded, to remind the Captain of this run."""
+    after = {kind: AFTER for kind in WAITING_KINDS} | {KIND_RULE_TASK: RULE_AFTER}
     return [
         it
         for it in items
-        if it.kind in WAITING_KINDS
+        if it.kind in after
         and it.seat not in test_seats
         and it.onset >= START
-        and AFTER <= now - it.onset <= HORIZON
+        and after[it.kind] <= now - it.onset <= HORIZON
         and state_key(it.key) not in reminded
     ]
 
 
 def subject(it: Item, now: datetime) -> str:
     hours = int((now - it.onset).total_seconds() // 3600)
+    if it.kind == KIND_RULE_TASK:
+        return f"Rule not recorded {hours}h: {it.seat}: ours to record, the firm is waiting on nothing"
     return f"Still waiting {hours}h: {it.seat}: a firm person was told at {hhmm(it.onset)} we would get back to them"
 
 
 def text(it: Item, now: datetime) -> str:
+    if it.kind == KIND_RULE_TASK:
+        return (
+            f"WHAT HAPPENED: A rule a firm person stated is not yet recorded on {it.seat}; the firm is waiting on "
+            "nothing.\n\n"
+            "WHAT YOU NEED TO DO: Give this email to an agent to record the rule. Nothing is sent to the firm.\n\n"
+            "You get this email once for this rule.\n\n"
+            "---\n"
+            "DETAILS, for the agent who picks this up\n"
+            f"Seat: {it.seat}. Checked {hhmm(now)}.\n"
+            f"{it.what}\n"
+            f"To do: {it.todo}\n"
+        )
     return (
         f"WHAT HAPPENED: A firm person on {it.seat} was answered at {hhmm(it.onset)} without what they asked, "
         "and nothing has closed it since.\n\n"
@@ -155,6 +179,7 @@ __all__ = [
     "DEFAULT_CAPTAIN",
     "HORIZON",
     "PER_RUN",
+    "RULE_AFTER",
     "START",
     "REMINDED",
     "WAITING_KINDS",

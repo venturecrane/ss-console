@@ -649,11 +649,14 @@ def unproven(session_id: str) -> tuple[str, str, bool]:
 
 
 def quoted_runs(session_id: str) -> list[str]:
-    """The seat's own sentences a reply quotes this turn: never read as claims."""
+    """The seat's own sentences a reply quotes this turn: never read as claims.
+    The one rule acknowledgment (:data:`rules_by_hand.SAY`) says "from now on"
+    and is required word for word, so it is always one of them (2026-12-02)."""
     plug = _plugin()
     return [
         *(plug._CONFIRMED_TEXT.get(session_id) or []),
         plug._CONFIRMED_SAY.get(session_id) or "",
+        rules_by_hand.SAY,
     ]
 
 
