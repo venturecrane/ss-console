@@ -53,10 +53,10 @@ NUMBER = mf.NUMBER
 #: Why the falsifier refused, per exit code (`merge_falsify.check`): the dag's
 #: REFUSED reasons for this stage.
 FALSIFIED = {
-    3: "merge falsifier: a citation was lost",
-    4: "merge falsifier: a paragraph was lost",
-    5: "merge falsifier: an entry was lost",
-    6: "merge falsifier: a fact of a sentence stated once was lost",
+    3: "merge_lost_citation: the merge falsifier found a citation lost",
+    4: "merge_lost_paragraph: the merge falsifier found a paragraph lost",
+    5: "merge_lost_entry: the merge falsifier found an entry lost",
+    6: "merge_lost_fact: the merge falsifier found a fact of a sentence stated once lost",
 }
 
 
@@ -110,9 +110,8 @@ def parse_fragment(text: str, cluster: dict[str, Any], hd: mf.Headings) -> dict[
                 raise RouteError(f"unknown heading {line[:40]!r}")
         buf.append(line)
         if mf.CITE_END.search(line):
-            joined = " ".join(buf)
-            prose, cite = mf.split_cited(joined)
-            paras.append((cur, prose, cite, joined))
+            prose, cite = mf.split_cited(" ".join(buf))
+            paras.append((cur, prose, cite, "\n".join(buf)))
             buf = []
     if buf:
         raise RouteError(f"uncited paragraph: {' '.join(buf)[:60]!r}")
@@ -153,9 +152,16 @@ def merge_detail(
             if k in seen:
                 continue  # the same paragraph with the same citation: one statement
             seen.add(k)
-            p = MC.para(h, prose, cite, raw, fi, pos)
+            p = MC.para(h, raw, lambda _cs, fi=fi: frozenset({fi}), pos)
             pos += len(p.sents) + 1
             by_heading.setdefault(h, []).append(p)
+    for h, ps in by_heading.items():  # main's paragraph rule, same citation only (`yields_to`)
+        norms = [mf.norm_text(p.prose) for p in ps]
+        by_heading[h] = [
+            p
+            for i, p in enumerate(ps)
+            if not any(j != i and q.cite == p.cite and mf.yields_to(norms[i], norms[j]) for j, q in enumerate(ps))
+        ]
     # near-duplicates the code will not adjudicate, read before the collapse:
     # a collapse must never hide two records that differ (2026-12-02 review)
     for h, ps in by_heading.items():
@@ -178,22 +184,41 @@ def merge_detail(
     if reasons and not force:
         return None, reasons, col
     col = MC.collapse(by_heading, sigs or {})
+    head = f"{cluster['date'][5:7]}/{cluster['date'][8:10]}/{cluster['date'][:4]}" + (f" {label}" if label else "")
+    provider = max((f["provider"] for f in frags), key=len)
+    text = _written(by_heading, head, provider, hd)
+    if col.drops and mf.check(_as_cluster(cluster), text, hd)[0] != 0:
+        # the collapse proves itself here: a drop the falsifier would refuse
+        # is undone, and the cluster merges as it did before the collapse
+        for ps in by_heading.values():
+            for p in ps:
+                for st in p.sents:
+                    st.to, st.extra = None, []
+        col, text = MC.Collapse(), _written(by_heading, head, provider, hd)
+    return text, [], col
+
+
+def _as_cluster(cluster: dict[str, Any]) -> str:
+    n = len(cluster["fragments"])
+    return (
+        f"##### CLUSTER {cluster['date']} | {cluster['key']} ({n} fragment{'s' if n != 1 else ''})\n"
+        + "\n---FRAGMENT-BREAK---\n".join(cluster["fragments"])
+        + "\n\n"
+    )
+
+
+def _written(by_heading: dict[str, list[MC.Para]], head: str, provider: str, hd: mf.Headings) -> str:
     kept = {h: [t for p in ps if (t := MC.render(p))] for h, ps in by_heading.items()}
     kept = {h: ts for h, ts in kept.items() if ts}
-    provider = max((f["provider"] for f in frags), key=len)
     headings = sorted(kept, key=hd.index)
     first = headings[0]
-    out = [
-        f"{cluster['date'][5:7]}/{cluster['date'][8:10]}/{cluster['date'][:4]}" + (f" {label}" if label else ""),
-        f"{provider} | {first}",
-        "",
-    ]
+    out = [head, f"{provider} | {first}", ""]
     for h in headings:
         if h != first:
             out += [h, ""]
         for t in kept[h]:
             out += [t, ""]
-    return "\n".join(out).rstrip() + "\n", [], col
+    return "\n".join(out).rstrip() + "\n"
 
 
 def merge_cluster(
@@ -281,19 +306,22 @@ def merge_all(
     return clusters, code, route
 
 
-def collapse_single(text: str, date: str, key: str, hd: mf.Headings, sigs: MC.Sigs) -> tuple[str, MC.Collapse]:
-    """A single-fragment visit through the same collapse, at assemble. The
-    entry comes back unchanged when nothing restates (so its layout is the
-    map's), when it will not parse as a cluster of one, or when the
-    falsifier finds a fact the collapse lost."""
+def collapse_single(
+    text: str, date: str, key: str, hd: mf.Headings, sigs: MC.Sigs, frag_of: MC.FragOf | None = None
+) -> tuple[str, MC.Collapse]:
+    """One written entry through the same collapse, edited in place: a
+    single-fragment visit at assemble, or the model's merge of a routed
+    cluster (`frag_of` from that cluster's fragments). The entry comes back
+    unchanged when nothing restates, or when the full falsifier, run on the
+    entry before and after, finds a fact a drop lost: the drops are the
+    code's, held to every check."""
+    out, col = MC.collapse_entry(text, hd, sigs, frag_of)
+    if not col.drops:
+        return text, MC.Collapse()
     src = f"##### CLUSTER {date} | {key} (1 fragment)\n{text.strip()}\n\n"
-    parsed = mf.parse_clusters(src)
-    if len(parsed) != 1:
+    if mf.check(src, out, hd)[0] != 0:
         return text, MC.Collapse()
-    out, _, col = merge_detail(parsed[0], hd, force=True, sigs=sigs)
-    if out is None or not col.drops or mf.check(src, out, hd)[0] != 0:
-        return text, MC.Collapse()
-    return out.rstrip(), col
+    return out, col
 
 
 def page_texts(slug_dir: Path, unit: str, exhibit: dict[str, int] | None = None) -> dict[int, list[str]]:
@@ -410,10 +438,35 @@ def run(sr: StageRun) -> int:
             model[r["id"]] = e if e is not None else salvage_entry(clusters[r["id"] - 1], hd, sigs=sigs)
         (d / "merged_model.md").write_text("\n\n".join(e.rstrip() for e in got if e is not None), encoding="utf-8")
     parts = [code.get(i) or model.get(i) or "" for i in range(1, n + 1)]
-    (d / "merged.md").write_text("\n\n".join(p.rstrip() for p in parts), encoding="utf-8")
-    rc, rep = mf.check(src, (d / "merged.md").read_text(encoding="utf-8"), hd, code=by_code)
+    # The model's wording is checked as before the collapse (checks 3 to 5);
+    # the collapse then runs over the model's entries, and its drops are the
+    # code's, each entry held to the full falsifier (`collapse_single`).
+    rc, rep = mf.check(src, "\n\n".join(p.rstrip() for p in parts), hd, code=by_code)
     for line in rep:
         sr.log(line)
+    # The pre-routing collapse ran over every cluster the code wrote: its record.
+    MC.record(
+        d,
+        "merge",
+        len(col.drops),
+        "\n\n".join(f for i in code for f in clusters[i - 1]["fragments"]),
+        "\n\n".join(code[i] for i in sorted(code)),
+    )
+    stated, pre, post = MC.Collapse(), [], []
+    for r in route:
+        i = r["id"]
+        if rc == 0 and i not in by_code and model.get(i):
+            c = clusters[i - 1]
+            parts[i - 1], c1 = collapse_single(
+                model[i], c["date"], c["key"], hd, sigs, MC.frags_by_page(c["fragments"])
+            )
+            stated.drops += c1.drops
+            pre.append(model[i])
+            post.append(parts[i - 1])
+    if pre:  # the post-model pass ran: its own record
+        sr.log(f"  model-merged entries: {len(stated.drops)} restated sentence(s) stated once")
+        MC.record(d, "merge_model", len(stated.drops), "\n\n".join(pre), "\n\n".join(post))
+    (d / "merged.md").write_text("\n\n".join(p.rstrip() for p in parts), encoding="utf-8")
     return rc
 
 

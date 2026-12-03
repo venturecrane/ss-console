@@ -225,12 +225,16 @@ def run(sr: StageRun) -> int:
     hd = mf.Headings.from_config(sr.cfg)
     sigs = MC.page_sigs(M.page_texts(sr.slug_dir, sr.unit.unit, exhibit))
     collapsed = dropped = 0
+    before: list[str] = []
     with (d / "entries.md").open("w", encoding="utf-8") as fh:
         for e in sorted(singles, key=lambda x: x["date"]):
-            text, col = M.collapse_single(_substitute_entry(e, exhibit, resolve), e["date"], e["key"], hd, sigs)
+            before.append(_substitute_entry(e, exhibit, resolve))
+            text, col = M.collapse_single(before[-1], e["date"], e["key"], hd, sigs)
             collapsed += bool(col.drops)
             dropped += len(col.drops)
             fh.write(text + "\n\n")
+    if before:  # the collapse ran over the single visits: its record
+        MC.record(d, "assemble", dropped, "\n\n".join(before), (d / "entries.md").read_text(encoding="utf-8"))
     with (d / "clusters.md").open("w", encoding="utf-8") as fh:
         for dt, key, grp in clusters:
             fh.write(f"##### CLUSTER {dt} | {key} ({len(grp)} fragments)\n")
