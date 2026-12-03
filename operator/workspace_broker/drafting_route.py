@@ -46,6 +46,20 @@ recorded (``deliver_by_smd``) is a delivery here like any other. "Amended",
 "updated" and "correct" name new work as often as a change ("prepare responses
 to the amended set"), so in a new thread they are a change only when the email
 also names the delivered document (``_names_delivery``).
+
+A CHANGE EMAIL WITH AN "ALSO" IN IT (2026-12-02). A reply asking for changes to
+filed discovery responses had one sentence of thirteen with "also" a few words
+before "interrogatory" and no change word of its own, so ``drafting_new_ask``
+read it as a new ask and a fresh first draft ran beside the filed responses.
+Now an email matched to a delivery (or to SMD's hand filing) that asks for a
+change (``_change_words``) and also has a sentence that reads as a new ask is
+held for SMD whole (``change_beside_new_ask``): revising would drop the new ask
+("their second set came in this morning") and drafting would drop the change.
+The one exception revises, with or without a change verb: every such sentence
+only says the filed answers or responses are faulty, from a closed list of
+fault words, with no word that brings or asks for more paper
+(``_faulty_existing``). An email with no change in it that asks for new
+documents drafts afresh, as before.
 """
 
 from __future__ import annotations
@@ -198,13 +212,63 @@ def _another_set(text: str, delivered: list[dict[str, Any]]) -> bool:
     return bool(said - _set_numbers(names))
 
 
+def _change_words(text: str, delivered: list[dict[str, Any]]) -> bool:
+    """The email asks to change a document: a change verb, or a loose one that
+    names the delivered document."""
+    if _CHANGE_ASK.search(text or ""):
+        return True
+    return bool(_LOOSE_ASK.search(text or "")) and _names_delivery(text, delivered)
+
+
 def _asks_change(text: str, delivered: list[dict[str, Any]], attached: bool = False) -> bool:
     new_paper = _DRAFT_ASK.search(text or "") and (attached or _SERVED.search(text or ""))
     if new_paper or _another_set(text, delivered):
         return False  # new paper to answer (review r9, 2026-12-02), never a change to the filed set
-    if _CHANGE_ASK.search(text or ""):
-        return True
-    return bool(_LOOSE_ASK.search(text or "")) and _names_delivery(text, delivered)
+    return _change_words(text, delivered)
+
+
+#: A sentence that says the filed answers are faulty ("Also, the interrogatory
+#: answers about the dates are off"): the existing paper, a closed list of fault
+#: words, and none of the words that bring or ask for more paper.
+_EXISTING = re.compile(r"(?i)\b(?:answers?|responses?)\b")
+_FAULT = re.compile(r"(?i)\b(?:off|wrong|incorrect|missing|long|short|unclear|inaccurate)\b")
+_MORE_PAPER = re.compile(
+    r"(?i)\b(?:came|come|comes|sent|got|arrived?|mailed|received|serv(?:e|ed|ing)|new|more|additional|another|"
+    r"second|third|fourth|fifth|\d+(?:st|nd|rd|th)|set\s+(?:no\.?\s*)?(?:\d+|one|two|three|four|five)|"
+    r"respond(?:s|ed|ing)?|answer(?:ed|ing)|to\s+answer|prepar\w*|draft\w*)\b"
+)
+
+
+def _faulty_existing(sentence: str) -> bool:
+    return bool(_EXISTING.search(sentence) and _FAULT.search(sentence) and not _MORE_PAPER.search(sentence))
+
+
+def _only_faults(found: list[tuple[str, str]]) -> bool:
+    """Every sentence that read as a new ask (``drafting_new_ask``) only says the
+    filed answers are faulty: the email is about the filed paper."""
+    return all(kind == "cue" and _faulty_existing(sentence) for kind, sentence in found)
+
+
+def asks_new_job(text: str, rows: list[dict[str, Any]]) -> bool:
+    """An email to a draft (``drafting_additions``) asks for a job of its own (or
+    SMD's hold, ``route``): a new ask (``drafting_new_ask``) unless every
+    new-reading sentence only says the filed answers are faulty."""
+    found = drafting_new_ask.reasons(text, rows)
+    return bool(found) and not _only_faults(found)
+
+
+#: An email that asks to change the filed documents AND for new ones (SMD's,
+#: ``drafting_verbs.REFUSAL_HAND_CODES``): never a silent revision that drops
+#: the new ask, never a fresh draft that drops the change.
+BOTH_ASKED = "change_beside_new_ask"
+
+
+def _both_asked(job_id: str) -> RouteRefused:
+    return RouteRefused(
+        f"this email is in the thread of drafting job {job_id} and asks both to change its filed documents and "
+        "for new documents; one job does not do both, so SMD takes the email; nothing was queued",
+        BOTH_ASKED,
+    )
 
 
 def sole_delivery(
@@ -272,10 +336,18 @@ def route(
                 prior = sole_delivery(delivered, thread_of, text, bool(envelope.get("attachments")))
             except ThreadUnknown:
                 return _unanswered()
-        if drafting_new_ask.asks_new(text, [r for r in (prior, hand) if r is not None]):
+        matched = [r for r in (prior, hand) if r is not None]
+        found = drafting_new_ask.reasons(text, matched)
+        if found:
             # More documents asked for in the same thread ("also prepare sets to
             # the school district"): a new job, never a change to the filed ones.
-            return None
+            # Unless every such sentence only says the filed answers are faulty
+            # (2026-12-02): that email is about them. And an email that also asks
+            # to change them is held for SMD whole: either job alone loses one ask.
+            if not matched:
+                return None
+            if not _only_faults(found):
+                return _both_asked(str(matched[0]["id"])) if _change_words(text, delivered) else None
         if prior is None:
             # A failed job's thread with nothing delivered in it: when SMD filed
             # its documents by hand, the reply is about them, never a fresh

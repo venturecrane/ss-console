@@ -25,7 +25,7 @@ from test_drafting_filed_by_smd import _failed, _sets, _seat
 from test_drafting_verbs import call
 
 from workspace_broker import smd_owed
-from workspace_broker.drafting_new_ask import asks_new
+from workspace_broker.drafting_new_ask import reasons
 
 ASKED = "<asked-sets@mail.firm.example>"
 DEFINE = "<define-term@mail.firm.example>"
@@ -247,7 +247,7 @@ ACME = [{"request_words": "Draft special interrogatories to defendant Acme Corp.
 def test_a_new_party_is_a_new_ask_even_beside_a_change(text) -> None:
     """FALSIFIER (review of #4252): skip the party check in any sentence with a
     change word ("need", "should", "cut"), and each of these files nothing new."""
-    assert asks_new(text, ACME) is True
+    assert bool(reasons(text, ACME)) is True
 
 
 @pytest.mark.parametrize(
@@ -267,12 +267,12 @@ def test_a_new_party_is_a_new_ask_even_beside_a_change(text) -> None:
 def test_a_cut_to_a_number_is_a_change_never_a_new_party(text) -> None:
     """FALSIFIER: read "to the most important 120125" as a party, and the cut
     drafts every set afresh from the file."""
-    assert asks_new(text, ACME) is False
+    assert bool(reasons(text, ACME)) is False
 
 
 def test_a_new_party_in_a_response_thread_still_drafts(tmp_path) -> None:
     """The discovery-response threads use the same reading: a new party there
-    drafts afresh too (``drafting_route`` calls one ``asks_new`` for every class)."""
+    drafts afresh too (``drafting_route`` reads one ``reasons`` for every class)."""
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _delivered(broker, writer)
     out = call(broker, "drafting_job_submit", envelope=_sets(FOLLOW, "We also need RFPs to the hospital."))

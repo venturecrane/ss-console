@@ -17,7 +17,9 @@ running. Read by code from the request's own words, never by the model:
   120125", "to 35", "to the top 20") names no party; a party named in a
   sentence that also asks for a change is still new.
 
-Either is a new ask. Anything else is about what was filed.
+Either is a new ask. Anything else is about what was filed. An email that also
+asks to change what was filed is ``drafting_route``'s to weigh (``reasons``
+names each sentence that read as new, 2026-12-02).
 """
 
 from __future__ import annotations
@@ -94,22 +96,26 @@ def known_words(row: dict[str, Any]) -> set[str]:
     return out
 
 
-def asks_new(text: str, prior_rows: list[dict[str, Any]]) -> bool:
-    """True when ``text`` asks for documents the earlier jobs did not cover."""
+def reasons(text: str, prior_rows: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """Each sentence of ``text`` that asks for documents the earlier jobs did not
+    cover, as ``("cue", sentence)`` or ``("party", sentence)``."""
     known: set[str] = set()
     for row in prior_rows:
         known |= known_words(row)
+    out: list[tuple[str, str]] = []
     for sentence in _SENTENCE.findall(str(text)):
         if _CUE.search(sentence) and not _CHANGE.search(sentence):
-            return True
+            out.append(("cue", sentence))
+            continue
         for m in _PARTY.finditer(sentence):
             name = _PARTY_END.split(m.group(1), maxsplit=1)[0]
             if _QUANTITY.match(name):
                 continue  # "cut the specials to the most important 120125": a number, never a party
             party = _words(name)
             if party and not party <= known:
-                return True
-    return False
+                out.append(("party", sentence))
+                break
+    return out
 
 
-__all__ = ["asks_new", "ensure", "known_words", "record"]
+__all__ = ["ensure", "known_words", "reasons", "record"]
