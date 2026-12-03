@@ -189,8 +189,6 @@ class _Make:
         self.removes: set[tuple[str, str]] = set()
         #: Every (item, key) a write asked for, written or already there.
         self.writes: list[tuple[str, str]] = []
-        #: A removal the grid judged applies that found nothing to remove.
-        self.unmet: list[str] = []
 
     def _done(self, c: Clause, item: str, key: str, how: str, sentence: str, present: bool) -> None:
         self.applied.append(Applied(source(c), item, key))
@@ -220,12 +218,7 @@ class _Make:
             own = d.own(cell.item)
             gone = cell.sentences or tuple(p.text for p in own if p.key and p.key in cell.keys)
             if not gone:
-                # Nothing of what it removes is here. A removal code applies to
-                # every response (``always``/``numbers``) is "remove if present";
-                # one the grid judged applies found nothing it named: a person looks.
-                if c.when == "judged" and cell.keys:
-                    self.unmet.append(f"response {cell.item}: nothing of {', '.join(cell.keys)} to remove")
-                return
+                return  # nothing of what it removes is in the response: it complies
             blocks, why = makers.cut(d.blocks, own, gone)
             if why:
                 self._leave(c, cell.item, why)
@@ -252,7 +245,7 @@ class _Make:
         holds that they removed, and every part one rule wrote that another
         removes on the same response, whichever ran first: the clauses' order
         never decides between two of the firm's rules."""
-        out = list(self.unmet)
+        out = []
         for item, sentence, present in self.expect:
             if bool(parts_mod.runs(self.d.own(item), sentence)) != present:
                 out.append(f"response {item}: {'missing' if present else 'still holds'} {sentence[:80]!r}")

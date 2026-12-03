@@ -270,20 +270,42 @@ def test_a_phrase_already_there_that_another_rule_removes_holds_the_document(tmp
         stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), rules), doc)
 
 
-@pytest.mark.parametrize("when, held", [("judged", True), ("always", False)])
-def test_a_removal_that_finds_nothing_it_names(tmp_path, when, held):
-    """Re-review C (2026-12-03): a removal the grid judged applies that finds
-    nothing of the key it names stops for a person; one the rule applies to
-    every response is "remove if present" and passes."""
+@pytest.mark.parametrize("when", ["judged", "always"])
+def test_a_removal_that_finds_nothing_it_names_complies(tmp_path, when):
+    """Final review (2026-12-03): "never use the privacy objection on
+    photographs" on a draft that simply has none is the common case. A removal
+    that finds nothing of its key complies, whatever its ``when``."""
     read = {"rules": [{**R6_READ, "clauses": [{**R6_READ["clauses"][0], "when": when}]}]}
     g = {"items": [{"item": "1", "marks": "Y", "cells": {"1": {"state": "apply", "keys": ["privacy"]}}},
                    {"item": "2", "marks": "N"}]}  # fmt: skip
-    run = lambda: stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), [R6]), _doc())  # noqa: E731 - a named one-line runner keeps the test readable
-    if held:
-        with pytest.raises(DraftingFailed, match="^rule_unmet: .*response 1: nothing of privacy to remove"):
-            run()
-    else:
-        assert run().md == MD
+    res = stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), [R6]), _doc())
+    assert res.md == MD and not res.applied
+
+
+#: A book entry that opens with the book's own transition, which it also keys alone.
+COMBO = "Without waiving said objections, Responding Party responds as follows: Responding Party will comply."
+
+
+@pytest.mark.parametrize("when", ["always", "judged"])
+def test_an_entry_opening_with_the_books_own_transition_is_found_and_removed_whole(tmp_path, monkeypatch, when):
+    """Final review (2026-12-03): the transition part already carried its own
+    key, so the longer entry was never found: an ``always`` removal missed it
+    silently. The longer entry now wins for every part of its run."""
+    rows = [*BOOK_ROWS, {"key": "combo", "kind": "disposition", "names": ["comply"], "sets": [],
+                         "source": "invented", "text": COMBO}]  # fmt: skip
+    monkeypatch.setattr(sys.modules[__name__], "BOOK_ROWS", rows)
+    md = MD.replace("Responding Party will produce the bills he has.",
+                    f"Responding Party objects to this Request on the ground that it is overbroad. {COMBO}")  # fmt: skip
+    rule = {"rule_id": "r9", "doc_kinds": ["discovery_response"], "text": "Never say we will comply."}
+    read = {"rules": [{"rule": "r9", "clauses": [{"quote": "never say we will comply", "standing": True,
+                                                  "act": "remove_part", "doc_types": ["rfp_response"],
+                                                  "keys": ["combo"], "when": when}]}]}  # fmt: skip
+    g = {"items": [{"item": "1", "marks": "N"}, {"item": "2", "marks": "Y",
+                                                 "cells": {"1": {"state": "apply", "keys": ["combo"]}}}]}  # fmt: skip
+    doc = StageDoc(key="00", md=md, doc_type="requests_for_production", hint="requests_for_production")
+    res = stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), [rule]), doc)
+    assert "will comply" not in res.md and "said objections" not in res.md.split("NO. 2:")[-1]
+    assert {a.item for a in res.applied} == {"2"}  # one entry per sentence the run held
 
 
 #: A firm phrase the sentence splitter cuts in two, with an inline list inside it.

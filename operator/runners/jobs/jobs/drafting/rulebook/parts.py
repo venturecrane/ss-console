@@ -103,10 +103,12 @@ RUN_MAX = 6
 
 
 def _keyed_runs(text: str, parts: list[Part], book: Book | None) -> list[Part]:
-    """``parts`` of one block, each run of unkeyed consecutive parts whose
-    joined words are one book entry given that entry's key, longest run first:
-    a firm phrase the splitter cut in two (a subpart marker or a lead-in inside
-    it) is still that phrase, and a removal by its key cuts the whole run."""
+    """``parts`` of one block, each run of consecutive parts whose joined words
+    are one book entry given that entry's key, longest run first: a firm phrase
+    the splitter cut in two (a subpart marker or a lead-in inside it) is still
+    that phrase, and a removal by its key cuts the whole run. A run may hold
+    parts the book keys alone (an entry that opens with the book's own
+    transition): the longer entry wins for every part of it."""
     if book is None:
         return parts
     out = list(parts)
@@ -114,10 +116,8 @@ def _keyed_runs(text: str, parts: list[Part], book: Book | None) -> list[Part]:
     while i < len(out):
         for n in range(min(RUN_MAX, len(out) - i), 1, -1):
             run = out[i : i + n]
-            if any(p.key for p in run):
-                continue
             key = book.find(text[run[0].at : run[-1].at + len(run[-1].text)])
-            if key:
+            if key and key not in {p.key for p in run}:
                 got_role, _, ground = role(book.entries[key].text, book)
                 out[i : i + n] = [Part(p.text, got_role, key, ground, p.block, p.at) for p in run]
                 i += n - 1
