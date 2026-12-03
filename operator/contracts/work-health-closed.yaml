@@ -187,3 +187,45 @@ closed:
     closed_by: SMD request session
     reason: >-
       The reply that only said the Operator was looking into it was followed in the same thread by a full answer and the revised documents filed.
+  - seat: ashton-price
+    job: 01M8T0WW1SWXKNVR3RR83Q101A
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The drafting rule the attorney stated in that email is recorded on the seat (read back present in the firm's rule store); nothing further is owed to the firm.
+  - seat: ashton-price
+    job: 01M8T0WWRZFRKFSVGF95ET4862
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The second drafting rule the attorney stated in the same email is recorded on the seat (read back present); nothing further is owed to the firm.
+  - seat: ashton-price
+    job: 01M8WN4KJMDZ5QWVPQP5QWT5VY
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The drafting rule the attorney stated is recorded on the seat and read back; per the Captain, a stated rule gets one acknowledgment and no confirmation follow-up.
+  - seat: ashton-price
+    job: 01M8WMHBBP6NAC5113WBWRCC03
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The first answer was followed in the same thread by a full corrected answer thirty minutes later.
+  - seat: ashton-price
+    job: 01M8WNYQJ1KVD77RG9J9YY50PP
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The reply that only said the Operator was looking into it was followed in the same thread by the filed letter the attorney asked for.
+  - seat: ashton-price
+    job: 01M8WP4VYBG244C47BZ77579DW
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The reply that only said the Operator was looking into it was followed in the same thread by the filed letter the attorney asked for.
+  - seat: ashton-price
+    job: 01M8WT6ZRMC243K9P3NZZM9GRK
+    closed: '2026-12-02'
+    closed_by: SMD request session
+    reason: >-
+      The reply was followed in the same thread by the single filed letter the attorney then described.
