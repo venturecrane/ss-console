@@ -24,8 +24,15 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parent
 OPERATOR = TESTS.parents[2]
 REPO = OPERATOR.parent
+#: Git's background gc off, as in ``golden-integrity.py`` (``NO_AUTO_GC``): a
+#: detached ``gc --auto`` still writing into the scratch repo's ``.git`` made
+#: removing pytest's temporary directory fail.
 GIT = [
     "git",
+    "-c",
+    "gc.auto=0",
+    "-c",
+    "maintenance.auto=false",
     "-c",
     "core.hooksPath=/dev/null",
     "-c",

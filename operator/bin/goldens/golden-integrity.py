@@ -78,6 +78,13 @@ from bin.lib import golden_diff as gd  # noqa: E402 - imported only once sys.pat
 
 RUNNER_TESTS = "runners/jobs/tests"
 OVERLAY_DIR = "hermes-smd-overlay"
+#: Git's own background housekeeping off in the scratch repos this job makes.
+#: A commit of the whole operator tree can start a detached ``gc --auto``
+#: that is still writing into ``.git`` while the temporary directory is
+#: removed; the removal then fails ("Directory not empty") and the job exits
+#: on that error before it prints its verdict (2026-12-02, seen three times
+#: in a row on a busy laptop, on the base commit as well).
+NO_AUTO_GC = ["-c", "gc.auto=0", "-c", "maintenance.auto=false"]
 #: What the ``overlay`` CI job adds to the overlay's own dependencies: the
 #: pinned Hermes source's imports (operator-substrate.yml, "Install the overlay").
 OVERLAY_EXTRAS = ("ruamel.yaml==0.18.16", "psutil==7.2.2")
@@ -122,7 +129,7 @@ def clear_outputs(work: Path, families: list[Family]) -> None:
 def index(root: Path) -> None:
     """A git index over the base tree with the instrument laid on it, before
     anything runs: the caller capture lists its files with ``git ls-files``."""
-    git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "init.defaultBranch=base"]
+    git = ["git", *NO_AUTO_GC, "-c", "core.hooksPath=/dev/null", "-c", "init.defaultBranch=base"]
     subprocess.run([*git, "init", "--quiet"], cwd=root, check=True)  # noqa: S603 - fixed git argv in a temp dir
     subprocess.run([*git, "add", "-A", "operator"], cwd=root, check=True)  # noqa: S603 - fixed git argv in a temp dir
 
@@ -229,7 +236,8 @@ def as_own_base(tree: Path) -> str:
     manifest step. The base IS the merge-base: committed as itself, every entry
     in its lists is inherited and none is counted as new."""
     top = tree.parent
-    git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=goldens", "-c", "user.email=goldens@example.test"]
+    git = ["git", *NO_AUTO_GC, "-c", "core.hooksPath=/dev/null", "-c", "user.name=goldens", "-c",
+           "user.email=goldens@example.test"]  # fmt: skip
     clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     if not (top / ".git").exists():
         for args in (["init", "--quiet"], ["add", "-A"], ["commit", "--quiet", "-m", "base"]):
