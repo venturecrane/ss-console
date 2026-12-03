@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from . import merge_falsify as mf, visit_once_check as C
+from . import merge_falsify as mf, visit_once_check as C, visit_once_collapse as VC
 from .base import StageRun
 
 if TYPE_CHECKING:
@@ -206,6 +206,7 @@ def compose_visit(c: Ctx, v: Visit) -> Result:
         r.reader += len(new)
         back += new
         final = _render(c, e, sents, back)
+    final = _render(c, e, VC.drop_said(VC.collapse(sents), back), back)  # after every request: saved answers hold
     return _accept(c, e, final, back, last_empty, r)
 
 
