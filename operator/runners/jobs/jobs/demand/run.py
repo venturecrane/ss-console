@@ -55,6 +55,7 @@ from ..proof import review as proof_review
 from . import (
     asked,
     batching,
+    checks,
     cost_approval,
     crosscheck,
     deliver,
@@ -78,6 +79,7 @@ from . import (
     transcribe,
     vendor,
 )
+from . import outcome as oc
 from .outcome import DemandFailed, DemandHold, GateQuotesLeft, Verdict
 
 MAX_REPAIRS = 2
@@ -220,27 +222,12 @@ class DemandRun:
         errs = facts_mod.blocking_errors(self._json("facts.json"))
         if errs:
             raise DemandFailed(
-                "the matter record could not be read in full, so the privilege wall and the "
-                "letter's names cannot be checked: " + "; ".join(errs)[:400]
+                oc.coded(
+                    oc.FACTS_UNREAD,
+                    "the matter record could not be read in full, so the privilege wall and the "
+                    "letter's names cannot be checked: " + "; ".join(errs)[:400],
+                )
             )
-
-    def _destination(self) -> None:
-        """The matter read is the matter asked for, and the matter filed to is
-        either it or an authored rehearsal matter, each by number read by id."""
-        job = self.job
-        if facts_mod.matter_number(self.seat, job.matter_id) != job.matter_number:
-            raise DemandHold(
-                f"the matter id does not carry matter number {job.matter_number}; nothing was read or filed"
-            )
-        if job.file_to_id == job.matter_id:
-            return
-        if job.file_to_number not in set(self.firm.get("delivery", "rehearsal_matters")):
-            raise DemandHold(
-                f"the job files to matter {job.file_to_number}, which is neither the matter it reads "
-                "nor an authored rehearsal matter; refused"
-            )
-        if facts_mod.matter_number(self.seat, job.file_to_id) != job.file_to_number:
-            raise DemandHold(f"the filing destination's id does not carry matter number {job.file_to_number}; refused")
 
     def _pull(self) -> None:
         f = self._json("facts.json")
@@ -337,7 +324,10 @@ class DemandRun:
         md, settled = self._final_pass(version)
         cc = crosscheck.check(md, self._json("facts.json"), deliver.front_keys(self.firm))
         if cc["mismatches"]:
-            raise DemandHold("the letter's RE block contradicts the matter record: " + "; ".join(cc["mismatches"]))
+            raise DemandHold(
+                oc.coded(oc.RE_BLOCK_MISMATCH, "the letter's RE block contradicts the matter record: ")
+                + "; ".join(cc["mismatches"])
+            )
         g, md = self._gate("gate.json", md, self.data / FINAL)
         audit_md = (self.data / f"audit-v{version}.md").read_text(encoding="utf-8")
         # Firm-facing words only: the review holds on the system's own
@@ -349,7 +339,7 @@ class DemandRun:
         if cited:  # law is the attorney's to confirm; the file is not expected to contain it
             notes.append(ft.NOTE_AUTHORITIES.format(items="; ".join(cited)))
         notes += [ft.NOTE_UNCHECKED.format(item=x) for x in cc["unchecked"]]
-        notes += [ft.NOTE_WALLED.format(reason=w["reason"], name=w["name"]) for w in self._walled()]
+        notes += [ft.NOTE_WALLED.format(reason=w["reason"], name=w["name"]) for w in checks.walled(self.data)]
         notes += [ft.NOTE_QUOTE_LETTER.format(item=x) for x in g.get("repairs") or []]
         return notes + [ft.NOTE_QUOTE_WARNING.format(item=w) for w in g["warnings"]]
 
@@ -378,21 +368,6 @@ class DemandRun:
         self.log(f"  final audit pass: {finalpass.summary(notes)}")
         return md, notes
 
-    def _walled(self) -> list[dict[str, Any]]:
-        p = self.data / "walled.json"
-        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else []
-
-    def _wall_section(self) -> str:
-        """Code-authored, so over-walling is visible: every document the wall
-        held out, by name and reason. The attorney can clear any of them."""
-        rows = self._walled()
-        head = "\n\n" + firm_text.WALL_HEAD.format(count=len(rows)) + "\n\n"
-        if not rows:
-            return head + firm_text.WALL_NONE + "\n"
-        lines = [firm_text.WALL_TABLE_HEAD, "|---|---|"]
-        lines += [f"| {str(w['name']).replace('|', '/')} | {w['reason']} |" for w in rows]
-        return head + firm_text.WALL_LEAD + "\n\n" + "\n".join(lines) + "\n"
-
     def _gate(self, name: str, md: str, path: Path | None = None) -> tuple[dict[str, Any], str]:
         """Gate ``md``; on a quote finding, repair deterministically and gate
         again (``quotefix.py``). Returns the passing result and the text that
@@ -418,11 +393,18 @@ class DemandRun:
         if not g["passed"]:
             if g["refusals"] and all(quotefix.quote_findings([r]) for r in g["refusals"]):
                 raise GateQuotesLeft(
-                    f"the drafting gate still finds quotations in {what} that are not in the record "
-                    f"after repair: " + "; ".join(g["refusals"])[:400]
+                    oc.coded(
+                        oc.GATE_QUOTES_LEFT,
+                        f"the drafting gate still finds quotations in {what} that are not in the record "
+                        f"after repair: " + "; ".join(g["refusals"])[:400],
+                    )
                 )
-            exc = DemandHold if any(str(r).startswith(WALL_GATE) for r in g["refusals"]) else DemandFailed
-            raise exc(f"the drafting gate refused {what} ({g['disposition']}): " + "; ".join(g["refusals"])[:400])
+            walled = any(str(r).startswith(WALL_GATE) for r in g["refusals"])
+            exc, code = (DemandHold, oc.WALL_HELD) if walled else (DemandFailed, oc.GATE_REFUSED)
+            raise exc(
+                oc.coded(code, f"the drafting gate refused {what} ({g['disposition']}): ")
+                + "; ".join(g["refusals"])[:400]
+            )
         g["repairs"] = self._repairs.get(what, [])
         (self.data / name).write_text(json.dumps(g, indent=1), encoding="utf-8")
         self._done(name)
@@ -454,7 +436,7 @@ class DemandRun:
             # list, not record facts.
             if (self.data / "vendor.json").is_file():
                 gap += vendor.section(self._json("vendor.json"))
-            gap += self._wall_section()
+            gap += checks.wall_section(self.data)
             review_stage.keep_md(self.data, "gap_audit", gap)
             files.append(("gap_audit", deliver.render_plain(gap, out, nm["gap_audit"], self._author)))
         if self.job.wants("demand"):
@@ -463,7 +445,10 @@ class DemandRun:
             try:
                 path, end_lists, fmt_notes = deliver.render_demand(self.firm, md, out, client, self._reference)
             except deliver.FormatRefused as exc:
-                raise DemandFailed("the format check refused the demand file: " + "; ".join(exc.fails)[:400]) from None
+                raise DemandFailed(
+                    oc.coded(oc.FORMAT_REFUSED, "the format check refused the demand file: ")
+                    + "; ".join(exc.fails)[:400]
+                ) from None
             gap_fixes = [firm_text.NOTE_QUOTE_GAP.format(item=x) for x in self._repairs.get("the gap audit") or []]
             extra = "\n".join(f"- {n}" for n in [*notes, *gap_fixes, *fmt_notes])
             notes_md = (
@@ -497,9 +482,11 @@ class DemandRun:
         if rec["exit"] == 1:
             # The matter's own state refused it (a same-named folder already
             # there): a person at the firm decides, so it holds.
-            raise DemandHold(f"filing refused: {rec.get('said') or 'the upload stage refused'}")
+            raise DemandHold(
+                oc.coded(oc.FILING_REFUSED, f"filing refused: {rec.get('said') or 'the upload stage refused'}")
+            )
         if rec["exit"] != 0:
-            raise RuntimeError(review_stage.SHORT)
+            raise DemandFailed(oc.coded(oc.UPLOAD_UNFINISHED, f"file: {review_stage.SHORT}"))
         return Verdict(
             "delivered",
             stage="file",
@@ -566,7 +553,7 @@ class DemandRun:
             return self._file()
         self._stage("facts", self._facts)
         self._check_facts()
-        self._stage("destination", self._destination)
+        self._stage("destination", lambda: checks.destination(self.seat, self.job, self.firm))
         self._stage("pull", self._pull)
         self._stage("preflight", lambda: preflight.run(self.data, self.firm, self._json("facts.json"), self.log))
         self._estimate()
@@ -602,7 +589,9 @@ class DemandRun:
         name = variant.get("variant")
         if name not in ("pre_suit", "litigation"):
             raise DemandHold(
-                "the file does not say whether this is a pre-suit or a litigation demand: "
+                oc.coded(
+                    oc.DEMAND_KIND_UNCLEAR, "the file does not say whether this is a pre-suit or a litigation demand: "
+                )
                 + "; ".join(variant.get("evidence") or ["no evidence either way"])[:300]
                 + ". Nothing was spent."
             )
@@ -624,11 +613,15 @@ class DemandRun:
             v = Verdict("failed", stage="review", reason=f"review_unfinished: {exc}; nothing was filed")
         except DemandFailed as exc:
             v = Verdict("failed", stage=self._current(), reason=str(exc))
+        except transcribe.BatchPending as exc:  # resumable: a resume collects the pages
+            v = Verdict("failed", stage=self._current(), reason=oc.coded(oc.BATCH_PENDING, str(exc)))
         except DemandHold as h:
             v = Verdict("held", stage=self._current(), reason=str(h))
         except Exception as exc:  # noqa: BLE001 - the verdict carries a sentence; the trace goes to the log
             self.log(traceback.format_exc())
-            v = Verdict("failed", stage=self._current(), reason=f"{type(exc).__name__}: {str(exc)[:300]}")
+            v = Verdict(
+                "failed", stage=self._current(), reason=oc.coded(oc.CRASHED, f"{type(exc).__name__}: {str(exc)[:300]}")
+            )
         v.dollars = round(self.budget.refresh(), 4)
         if v.proof is not None:
             v.proof["review_cents"] = proof_review.stage_cents(self.budget.by_stage)

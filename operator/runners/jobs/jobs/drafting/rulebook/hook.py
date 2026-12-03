@@ -12,8 +12,25 @@ from __future__ import annotations
 from typing import Any, cast
 
 from .. import render
+from ..paper import target as tg
 from . import book, stage
 from .types import Ask, Mode, StageDoc, StageJob
+
+#: The stage's reason for an objection the book has no sentence for (``stage.NOTES``).
+PHRASE_MISSING = "phrase_missing"
+#: The firm's-words check a first draft's gate ran under, kept in the unit's
+#: ``gate.json``. A gate done by a release before the check (its objection could
+#: be a model's sentence, r22 2026-12-02) is done again on resume (:func:`gated`).
+#: The revise lane's stage results and renders carry it too (``revise.book_run.firm_checked``).
+FIRM_CHECK = 1
+
+
+def gated(run: Any, gate_json: Any) -> bool:
+    """A done gate stands: the stage is off for first drafts, or the unit's
+    ``gate.json`` says its gate ran under this release's firm's-words check."""
+    if not enabled(run.firm, "first_draft"):
+        return True
+    return isinstance(gate_json, dict) and gate_json.get("firm_check") == FIRM_CHECK
 
 
 def enabled(firm: Any, mode: Mode) -> bool:
@@ -46,6 +63,11 @@ def at_gate(run: Any, unit: Any, md: str) -> str:
     body, notes = render.split_notes(md)
     doc = StageDoc(key=unit.key or "doc", md=body, doc_type=unit.variant or run.cls, hint=unit.variant)
     res = stage.run(_job(run, run.data, "first_draft"), doc)
+    missing = dict.fromkeys(x.item for x in res.left if x.reason == PHRASE_MISSING)
+    if missing:
+        # An asked objection the firm's book has no words for: never delivered
+        # dropped, never a sentence of the model's (r22, 2026-12-02). SMD's.
+        raise tg.held("objection_not_in_book", "; ".join(f"{doc.key} No. {n}" for n in missing))
     if res.md == body and not res.notes:
         return md
     notes = "\n".join([notes, *(f"- {n}" for n in res.notes)]).strip()

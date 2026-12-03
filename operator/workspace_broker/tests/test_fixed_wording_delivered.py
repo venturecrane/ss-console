@@ -637,3 +637,81 @@ def test_a_broker_with_no_audit_ledger_renders_nothing_and_opens_no_ledger(tmp_p
     broker.audit_db_path = None
     assert reply_text.texts_for(broker, "litigation_job", "01M5ABCDEFGHJKMNPQRSTVWXYZ") == []
     assert not (tmp_path / "None").exists()
+
+
+# -- an SMD note with a numbered list (2026-12-02) ----------------------------------
+# Every note with a numbered list was recorded ``wording_differs``: the sent copy
+# is an HTML list, the approved text a plain one, the words the same. Invented text.
+
+LIST_NOTE = "Hi,\n\nThree documents are filed:\n1. The responses\n2. The index\n3. The attorney notes"
+LIST_HTML = (
+    "<p>Hi,</p><p>Three documents are filed:</p>"
+    "<ol><li>The responses</li><li>The index</li><li>The attorney notes</li></ol><p>Thanks,</p>"
+)
+
+
+def _paragraphs(plain: str) -> str:
+    """The plain text as a paragraph per line, the way a mail client sends it."""
+    return "".join(f"<p>{line}</p>" for line in (plain + "\n\nThanks,").splitlines() if line)
+
+
+def test_a_numbered_list_sent_as_html_is_the_approved_wording() -> None:
+    row = {"text": LIST_NOTE}
+    fixed_wording.check("note_job", row, "", LIST_HTML)
+    fixed_wording.check("note_job", row, LIST_NOTE + "\n\nThanks,", "")
+    fixed_wording.check("note_job", row, "", _paragraphs(LIST_NOTE))
+    # a list item that keeps its marker as text is the same item
+    fixed_wording.check("note_job", row, "", LIST_HTML.replace("<li>The index", "<li>2. The index"))
+
+
+@pytest.mark.parametrize(
+    ("approved", "sent_text", "sent_html"),
+    [
+        # a numbered line's number changed, as text or as another marker
+        ("Hi,\n\nThe total is\n250. Thanks for asking.", "Hi,\n\nThe total is\n999. Thanks for asking.\n\nThanks,", ""),
+        ("Hi,\n\nThe total is\n250. Thanks for asking.", "", _paragraphs("Hi,\n\nThe total is\n9) Thanks for asking.")),
+        ("Hi,\n\nDue in\n10. days", "Hi,\n\nDue in\n30. days\n\nThanks,", ""),
+        (LIST_NOTE, "", _paragraphs(LIST_NOTE.replace("1. ", "- "))),
+        # a line's number or bullet dropped from plain text
+        ("Hi,\n\nThe total is\n250. Thanks for asking.", "Hi,\n\nThe total is Thanks for asking.\n\nThanks,", ""),
+        ("Hi,\n\nThe amount owed\n- 50 dollars", "Hi,\n\nThe amount owed\n50 dollars\n\nThanks,", ""),
+        # a list item where the approved line has no marker, or items reordered
+        ("Hi,\n\nFiled:\nResponses", "", "<p>Hi,</p><p>Filed:</p><ul><li>Responses</li></ul><p>Thanks,</p>"),
+        (
+            "Hi,\n\nFiled:\n1. Responses\n2. Index",
+            "",
+            "<p>Hi,</p><p>Filed:</p><ol><li>Index</li><li>Responses</li></ol><p>Thanks,</p>",
+        ),
+        # a number moved to a line's start
+        ("Hi,\n\nSee item 3 below.", "Hi,\n\nSee item\n3. below.\n\nThanks,", ""),
+    ],
+)
+def test_a_marker_is_dropped_only_where_the_approved_line_has_that_marker(approved, sent_text, sent_html) -> None:
+    """FALSIFIER (review r39, P3a): a list marker is forgiven only as an HTML
+    list item on a line the approved text numbers; a changed or dropped
+    "250." at a line's start is a changed word."""
+    with pytest.raises(fixed_wording.FixedWordingRefused):
+        fixed_wording.check("note_job", {"text": approved}, sent_text, sent_html)
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        LIST_HTML.replace("The index", "The signed index"),  # a word inserted in a list item
+        LIST_HTML.replace("<li>The attorney notes</li>", ""),  # an item dropped
+        LIST_HTML.replace("Three documents", "Two documents"),  # a word changed outside the list
+    ],
+)
+def test_a_real_word_difference_in_a_listed_note_still_differs(html: str) -> None:
+    """FALSIFIER: normalizing the list must not hide a change in the words."""
+    with pytest.raises(fixed_wording.FixedWordingRefused):
+        fixed_wording.check("note_job", {"text": LIST_NOTE}, "", html)
+
+
+def test_a_number_that_is_not_a_list_marker_still_counts() -> None:
+    """Only a 1 to 3 digit marker with its dot or bracket is dropped: a year at
+    a line's start is a word like any other."""
+    note = "Hi,\n\n2019 records are filed."
+    fixed_wording.check("note_job", {"text": note}, note + "\n\nThanks,", "")
+    with pytest.raises(fixed_wording.FixedWordingRefused):
+        fixed_wording.check("note_job", {"text": note}, "Hi,\n\nrecords are filed.\n\nThanks,", "")

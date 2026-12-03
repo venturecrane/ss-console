@@ -198,7 +198,8 @@ EDIT = {"kind": "replace_words", "unit": "00", "number": "2", "old": "item 2", "
 def _special(tmp_path: Path, answers: dict[str, str] | None = None):
     from test_drafting_revise_set import response_doc
 
-    from jobs.drafting.revise import prior, responses as rs
+    from jobs.drafting.paper import target as rs
+    from jobs.drafting.revise import prior
 
     p = tmp_path / "filed.docx"
     p.write_bytes(response_doc("special", answers))
