@@ -103,14 +103,21 @@ def test_met_by_takes_index_only(met_by, ok) -> None:
 
 #: (the new words of response 1, what the stop names). r33's review: the four
 #: forms ``index_fix.letters`` misses filed past the first version of the check.
+NOT_ACCEPTED = "(not an accepted citation)"
 UNLISTED = [
     ("found at Exhibit C.", "Exhibit C (not in the index)"),
     ("found at Exhibits A-C.", "Exhibit C (not in the index)"),
     ("found at exhibit C.", "Exhibit C (not in the index)"),
-    ("found at Exhibit 3.", "Exhibit 3 (not a letter)"),
+    ("found at Exhibit 3.", NOT_ACCEPTED),
     ("found at EXHIBIT C.", "Exhibit C (not in the index)"),
     ("found at Exhibits A through C.", "Exhibit C (not in the index)"),
-    ("found at Exhibit [letter].", "Exhibit [letter] (not a letter)"),
+    ("found at Exhibit [letter].", NOT_ACCEPTED),
+    # r33's second round: five more forms the listing reader let file.
+    ("found at Exhibit **C**.", "Exhibit C (not in the index)"),
+    ("found at Exhibits A and/or C.", NOT_ACCEPTED),
+    ("found at Exhibit No. 3.", NOT_ACCEPTED),
+    ("found at Exh. C.", "Exhibit C (not in the index)"),
+    ("found at Exhibit Twelve.", NOT_ACCEPTED),
 ]
 
 
@@ -131,7 +138,7 @@ def test_a_change_citing_an_exhibit_the_paired_index_lacks_files_nothing(world, 
     _stopped(v, seat, jd, names)
 
 
-@pytest.mark.parametrize("new", ["found at Exhibits A-B.", "found at Ex. B.", "found at exhibit b."])
+@pytest.mark.parametrize("new", ["found at Exhibits A-B.", "found at Ex. B.", "found at exhibit B."])
 def test_every_listed_form_files(world, stage, listed, new) -> None:
     seat = _seat(index_file=True)
     stage.plans["requests_for_production"] = _swap("found at Exhibit A.", new, "1")
@@ -171,22 +178,76 @@ def test_a_firm_with_no_list_files_the_change_as_today(world, stage) -> None:
     assert not (jd / "smd-needs.json").is_file()
 
 
-@pytest.mark.parametrize(
-    "text, letters, unreadable",
-    [
-        ("Exhibits A-C", {"A", "B", "C"}, []),
-        ("Exhibits A – C", {"A", "B", "C"}, []),
-        ("Exhibits A through C", {"A", "B", "C"}, []),
-        ("exhibit c and Exhibit D", {"C", "D"}, []),
-        ("Exs. A, B, and D", {"A", "B", "D"}, []),
-        ("EXHIBIT AA", {"AA"}, []),
-        ("Exhibit 3", set(), ["Exhibit 3"]),
-        ("Exhibit ___", set(), ["Exhibit ___"]),
-        ("Exhibit One", set(), ["Exhibit One"]),
-        ("an ex parte motion; Exhibit A and the records", {"A"}, []),
-    ],
-)
-def test_the_scan_reads_every_form_and_names_what_is_not_a_letter(text, letters, unreadable) -> None:
+#: r33's scan probe (2026-12-02), each with what it reads: (text, letters, stops).
+SCAN = [
+    ("Exhibits A-C.", {"A", "B", "C"}, False),
+    ("exhibit c", set(), True),
+    ("EXHIBIT C", {"C"}, False),
+    ("Exhibit **C**", {"C"}, False),
+    ("**Exhibit C**", {"C"}, False),
+    ("Exhibit *C*", {"C"}, False),
+    ("Exhibit _C_", {"C"}, False),
+    ("Exhibit 3", set(), True),
+    ("Ex. C", {"C"}, False),
+    ("Exhibit Twelve", set(), True),
+    ("Exhibit eleven", set(), True),
+    ("Exhibit No. 3", set(), True),
+    ('Exhibit "C"', set(), True),
+    ("Exhibit C-1", set(), True),
+    ("Exhibits A and the records", set(), True),
+    ("Exhibits A\u2013C", {"A", "B", "C"}, False),
+    ("Exhibit A through Exhibit C", {"C"}, True),
+    ("Exhibit\nC", {"C"}, False),
+    ("Exhibits A, B, C, D", {"A", "B", "C", "D"}, False),
+    ("Exhibits A\u2013AB", set(), True),
+    ("Exhibit Ab", set(), True),
+    ("Exhibit A.1", set(), True),
+    ("exhibit thereto", set(), False),
+    ("Plaintiff's Exhibit 1 at deposition", set(), True),
+    ("Exhibits:C", set(), True),
+    ("Exhibit [C]", set(), True),
+    ("Exhibit #3", set(), True),
+    ("Exhibit C, D", {"C", "D"}, False),
+    ("Exhibits A, B, and C", {"A", "B", "C"}, False),
+    ("Exhibit C)", {"C"}, False),
+    ("(Exhibit C)", {"C"}, False),
+    ("Exhibit-C", set(), True),
+    ("ExhibitC", set(), True),
+    ("Exh. C", {"C"}, False),
+    ("Exhs. C", {"C"}, False),
+    ("Exhibit C & D", set(), True),
+    ("Exhibits A and/or C", set(), True),
+    ("Exhibits A\u2013C, E", {"A", "B", "C", "E"}, False),
+    ("Exhibit (C)", set(), True),
+    ("Exhibit `C`", {"C"}, False),
+    ("Exhibits A thru C", set(), True),
+    ("Exhibit \\[C\\]", set(), True),
+    ("Exhibits A\u2013C and E", {"A", "B", "C", "E"}, False),
+    ("Exhibits C-A", set(), True),
+    ("Exhibit ___", set(), True),
+    ("an ex parte motion; the exhibit list; Exhibits attached hereto", set(), False),
+    ("her ex-husband", set(), True),
+]
+
+
+@pytest.mark.parametrize("text, letters, stops", SCAN, ids=[repr(t) for t, _l, _s in SCAN])
+def test_the_scan_reads_only_the_one_accepted_form(text, letters, stops) -> None:
     from jobs.drafting.revise import index_cites
 
-    assert index_cites.scan(text) == (letters, unreadable)
+    got, bad = index_cites.scan(text)
+    assert (got, bool(bad)) == (letters, stops), (got, bad)
+
+
+CUES = ["Exhibit", "Exhibits", "exhibit", "EXHIBIT", "Ex.", "Exs.", "Exh.", "Exhs.", "ex"]
+TAILS = [" 3", " No. 3", " Twelve", " c", " (C)", " A and/or B", ":A", " A.1", " A & B", " A thru B", " A-",
+         " A to B", " A\u2014B", " A/B", " AAA", " Ab", " [A]", " #1", "-A", " A-1", " A, or the"]  # fmt: skip
+
+
+@pytest.mark.parametrize("cue", CUES)
+@pytest.mark.parametrize("tail", TAILS)
+def test_any_occurrence_outside_the_grammar_stops(cue, tail) -> None:
+    """FALSIFIER: pass over an occurrence the grammar does not read (rather
+    than name it) and every one of these files as if it cited nothing wrong."""
+    from jobs.drafting.revise import index_cites
+
+    assert index_cites.problems([f"Documents can be found at {cue}{tail} here."], {"A", "B"}), (cue, tail)
