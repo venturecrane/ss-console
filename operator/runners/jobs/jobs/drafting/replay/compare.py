@@ -13,6 +13,9 @@ from typing import Any
 
 from .key import ITEM_LISTS, Key, KeyItem, KeySet, number
 
+#: The decisions that put a page in an exhibit (``exhibits.KEPT``).
+KEPT = frozenset({"keep", "keep_named"})
+
 #: How much of a sliced request the key's ``request_head`` holds.
 HEAD = 80
 _WS = re.compile(r"\s+")
@@ -309,3 +312,69 @@ def _kind_row(sec: Section, label: str, want: str, r: dict[str, Any] | None) -> 
         sec.mismatches.append(f"{label}: the response's kind could not be read")
     elif got != want:
         sec.mismatches.append(f"{label}: kind {got}, {want} in the key")
+
+
+def exhibit_pages(key: Key, rows: list[dict[str, Any]]) -> Section:
+    """The decided pages (``exhibits.decide``'s rows) against the hand-corrected
+    exhibits, by the rehearsal's pass line (2026-12-02), never page-for-page
+    equality with the hand set:
+
+    (a) no page of another person (``other`` in the key) is kept;
+    (b) no page the key kept is left out here unlisted: a page left out and
+        named for review (``leave_out_named``) is listed; one a narrow rule
+        left out unnamed passes only as the key's ``exhibit_exceptions`` (each
+        that rule's measured exception, printed) and only by THAT rule's class.
+
+    A page kept here that the key left out for any reason but another
+    person's never fails a matter, named or not (lead, 2026-12-02: the hand
+    set is not matched page for page; a kept page costs the attorney a look,
+    a lost or another person's page costs the client).
+
+    A page still needing a read is counted, not compared; when such pages are
+    most of the pages, the section is ``not_decided`` with the counts, never a
+    pass (re-read 2026-12-02: a $0 replay with most pages unread passed)."""
+    sec = Section("exhibit pages vs key")
+    if not key.exhibit_pages:
+        sec.notes.append("the key has no exhibit_pages; nothing compared")
+        return sec
+    got = {(str(r.get("sha256") or "").lower(), int(r["page"])): r for r in rows}
+    kept_key = {(sha, n) for e in key.exhibit_pages for sha, kept in e.documents for n in kept}
+    left_key = {(sha, n): c for e in key.exhibit_pages for sha, n, c in e.excluded}
+    waiting = 0
+    for e in key.exhibit_pages:
+        agree = 0
+        for sha, kept in e.documents:
+            for n in kept:
+                r = got.get((sha, n))
+                if r is not None and r.get("decision") == "needs_read":
+                    waiting += 1
+                elif r is not None and r.get("decision") in KEPT:
+                    agree += 1
+                elif r is not None and r.get("decision") == "leave_out_named":
+                    sec.notes.append(f"{sha[:12]} p.{n}: kept in the key, left out here and listed ({_class(r)})")
+                elif r is not None and key.exhibit_exceptions.get((sha, n)) == _class(r):
+                    sec.notes.append(f"{sha[:12]} p.{n}: kept in the key, left out here as {_class(r or {})}: "
+                                     f"an exception of the {key.exhibit_exceptions[(sha, n)]} rule")  # fmt: skip
+                else:
+                    why = "no row" if r is None else f"left out here as {_class(r)}"
+                    sec.mismatches.append(f"(b) {sha[:12]} p.{n}: kept in the key (Exhibit {e.letter}), {why}")
+        sec.rows.append({"exhibit": e.letter, "documents": len(e.documents), "kept_agree": agree,
+                         "excluded_key": len(e.excluded)})  # fmt: skip
+    for (sha, n), r in sorted(got.items()):
+        d = r.get("decision")
+        if d == "needs_read" and (sha, n) not in kept_key:
+            waiting += 1
+            continue
+        if d in KEPT and (sha, n) not in kept_key and left_key.get((sha, n)) == "other":
+            sec.mismatches.append(f"(a) {sha[:12]} p.{n}: another person's page in the key, kept here")
+    total = len(got.keys() | kept_key)
+    sec.rows.append({"pages": total, "waiting": waiting})
+    if waiting:
+        sec.notes.append(f"{waiting} of {total} pages need a picture read and were not compared")
+    if total and 2 * waiting > total:
+        sec.status = "not_decided"
+    return sec.finish()
+
+
+def _class(r: dict[str, Any]) -> str:
+    return "other" if r.get("whose") == "other" else str(r.get("kind") or "")

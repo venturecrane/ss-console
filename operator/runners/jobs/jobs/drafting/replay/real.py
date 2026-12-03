@@ -192,6 +192,48 @@ def exhibits(work: Path, scoped: dict[str, Any], firm_data: dict[str, Any] | Non
     return {"placed": placed, "listed": listed}
 
 
+def exhibit_pages(matter: S.Matter, work: Path, scoped: dict[str, Any], firm_data: dict[str, Any]) -> list:
+    """``exhibits.read_pages`` and ``decide`` on the replay's data copy: the
+    placement (``exhibits`` stage's, else placed here), the saved ``raw/``
+    linked in, the job's ``facts.json`` for the client's name and birth date."""
+    from .. import exhibit_plan as xp, exhibits as X
+
+    data = work / "data"
+    table = xp.table(firm_data)
+    if table is None:
+        raise ValueError("the firm file authors no response_scope.exhibits table (or it does not validate)")
+    if not (data / xp.FILE).is_file():
+        placed = xp.place(scoped["record"]["files"], table, xp.walled_ids(data))
+        (data / xp.FILE).write_text(json.dumps(placed, indent=1), encoding="utf-8")
+    (data / xp.PAGE_MAP).unlink(missing_ok=True)
+    raw = matter.data / "raw"
+    if raw.is_dir() and not (data / "raw").exists():
+        (data / "raw").symlink_to(raw.resolve())
+    facts = S.read_json(data / "facts.json") or {}
+    rows = X.read_pages(data, firm_data, facts)
+    from .. import exhibit_reads as R, exhibit_stage as ES
+    from ...stages import whose_page
+
+    model = str((firm_data.get("models") or {}).get("transcription") or "")
+    readers = R.Readers(data, None, X.sources(data), read_model=model, look_model=whose_page.DEFAULT_MODEL)
+    need = [(r["id"], int(r["page"])) for r in rows if r.get("needs_read") and not r.get("unbuildable")]
+    if need:
+        # The picture reads this job or the seat's page store already holds, at $0
+        # (exhibit_reads.Readers.stored); a page with none stays needs_read and is counted.
+        got = readers.stored(need)
+        rows = X.read_pages(data, firm_data, facts, got) if got else rows
+    # The looks the job saved, at $0 (Readers.looked). A page that would be looked
+    # at and has no saved look is counted as waiting, never decided unlooked.
+    unsure = [(r["id"], int(r["page"])) for r in rows if not r.get("needs_read") and ES._unsure(r)]
+    looked = readers.looked(unsure)
+    ES._whose(rows, looked)
+    waiting = set(unsure) - set(looked)
+    for r in rows:
+        if (r["id"], int(r["page"])) in waiting:
+            r["needs_read"] = True
+    return S.entry("exhibit-pages")(data, rows, firm_data)
+
+
 def _docx_md(path: Path) -> str:
     from ..revise.prior import docx_to_md
 

@@ -8,6 +8,12 @@ rules, and the set types each rides on, in one optional top-level list::
 
     rules_without_code:
       - {rule_id: <the recorded rule's id>, set_types: [requests_for_production, ...]}
+      - {rule_id: <id>, set_types: [requests_for_production], coded_by: exhibits_build}
+
+``coded_by`` names the code that now applies the rule: the entry stops nothing
+while that code is switched on for the firm (``exhibits_build``: the exhibit
+PDFs and their index, ``response_scope.exhibits.build: true``, ``exhibits.py``),
+and stops the job again if the switch is turned off.
 
 A rule's own ``doc_kinds`` say only which document kind it covers (every
 served set of a response job is one kind, ``discovery_response``), so the set
@@ -39,7 +45,11 @@ from .set_types import SET_TYPES
 
 KEY = "rules_without_code"
 REASON = "rule_uncoded"
-ENTRY_KEYS = ("rule_id", "set_types")
+ENTRY_KEYS = ("rule_id", "set_types", "coded_by")
+#: The code an entry may name as now applying its rule (``_coded`` says when it is on).
+CODED_BY = ("exhibits_build",)
+#: The set types each such code applies its rule to (review 2026-12-02).
+CODED_SETS = {"exhibits_build": ("requests_for_production",)}
 #: A recorded rule's id: one token, no spaces (the store keys rules by it).
 RULE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}")
 
@@ -59,6 +69,12 @@ def validate(body: Any) -> list[str]:
         if not isinstance(rid, str) or not RULE_ID.fullmatch(rid):
             out.append(f"{where}.rule_id: expected a recorded rule id")
         st = e.get("set_types")
+        if "coded_by" in e and e["coded_by"] not in CODED_BY:
+            out.append(f"{where}.coded_by: expected one of {list(CODED_BY)}")
+        elif "coded_by" in e and st != list(CODED_SETS[e["coded_by"]]):
+            # Another set listed would lift the stop for a set the code does not apply the rule to.
+            covers = list(CODED_SETS[e["coded_by"]])
+            out.append(f"{where}.set_types: coded_by {e['coded_by']} covers exactly {covers}")
         if not isinstance(st, list) or not st or any(t not in SET_TYPES for t in st):
             out.append(f"{where}.set_types: expected a non-empty list of {list(SET_TYPES)}")
     return out
@@ -98,6 +114,15 @@ def _frozen_by_id(data: Path) -> dict[str, list[dict[str, Any]]]:
     return out
 
 
+def _coded(firm_data: dict[str, Any], entry: Any) -> bool:
+    """The entry's code is on, and the entry lists only the sets that code covers."""
+    from . import exhibit_stage
+
+    if not isinstance(entry, dict) or entry.get("coded_by") != "exhibits_build":
+        return False
+    return entry.get("set_types") == list(CODED_SETS["exhibits_build"]) and exhibit_stage.on(firm_data)
+
+
 def _unknown_set(run: Any) -> None:
     """A job that froze a rule scoped to set types, with a planned set whose
     type code does not know, stops: the rule would otherwise be silently left
@@ -117,9 +142,11 @@ def _unknown_set(run: Any) -> None:
 
 def before_spend(run: Any) -> None:
     """Raise ``rule_uncoded`` when a planned set carries a listed rule frozen for
-    this job, or a set-scoped rule is frozen and a planned set has no known type."""
+    this job and the code its entry names (``coded_by``) is not on, or a
+    set-scoped rule is frozen and a planned set has no known type."""
     _unknown_set(run)
-    listed = (getattr(getattr(run, "firm", None), "data", None) or {}).get(KEY)
+    firm_data = getattr(getattr(run, "firm", None), "data", None) or {}
+    listed = [e for e in firm_data.get(KEY) or [] if not _coded(firm_data, e)]
     if not listed:
         return
     from .. import firm_wording
