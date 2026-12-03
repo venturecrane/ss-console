@@ -323,12 +323,20 @@ def _same(model: tuple[str, ...], each: dict[str, tuple[str, ...]]) -> bool:
     return got <= allowed and all(r in got or set(v) <= got for r, v in each.items())
 
 
-def _marks(quote: str, request_text: str) -> list[tuple[int, tuple[str, ...]]]:
+def dotted_responses(docs: list[Doc]) -> frozenset[str]:
+    """The dotted responses (form interrogatory numbering) the documents in scope have."""
+    return frozenset(n for d in docs for n in d.numbers if "." in n)
+
+
+def _marks(
+    quote: str, request_text: str, dotted_known: frozenset[str] = frozenset()
+) -> list[tuple[int, tuple[str, ...]]]:
     """Where the quote names numbers, read with what the email named before it:
-    a bare dotted number after the email named a series or a dotted one."""
+    a bare dotted number after the email named a series or a dotted one, and
+    anywhere when it is a dotted response a document in scope has (``numbers``)."""
     spans = _spans(quote, request_text)
-    dotted = bool(spans) and num.dotted_before(request_text, spans[0][0])
-    return [(at, nums) for at, _e, nums in num.mentions(quote, dotted)]
+    dotted = bool(spans) and num.dotted_before(request_text, spans[0][0], dotted_known)
+    return [(at, nums) for at, _e, nums in num.mentions(quote, dotted, dotted_known)]
 
 
 def _set_type(it: dict[str, Any], quote: str) -> tuple[str, str]:
@@ -513,7 +521,7 @@ def _item(n: int, it: Any, request_text: str, docs: list[Doc], book: Any) -> tup
     got = it.get("numbers")
     if not isinstance(got, list) or not all(isinstance(x, (str, int)) and not isinstance(x, bool) for x in got):
         return [], f"{where}: numbers is a list of response numbers"
-    nums, marks = tuple(str(x).strip() for x in got), _marks(quote, request_text)
+    nums, marks = tuple(str(x).strip() for x in got), _marks(quote, request_text, dotted_responses(docs))
     read = tuple(dict.fromkeys(x for _at, ns in marks for x in ns))
     if act == OTHER or not read:
         return [("", Left(quote, read, "no_standard_change" if act == OTHER else "no_response_named"))], ""
@@ -558,11 +566,11 @@ def _spans(quote: str, text: str) -> list[tuple[int, int]]:
     return out
 
 
-def uncovered(request_text: str, quotes: list[str]) -> list[str]:
+def uncovered(request_text: str, quotes: list[str], dotted_known: frozenset[str] = frozenset()) -> list[str]:
     """Each place the email names a response number outside every kept quote."""
     spans = [s for q in quotes for s in _spans(q, request_text)]
     out = []
-    for s, e, nums in num.mentions(request_text):
+    for s, e, nums in num.mentions(request_text, known=dotted_known):
         if not any(a <= s and e <= b for a, b in spans):
             out.append(f"the email names response(s) {', '.join(nums)} in words no instruction kept")
     return out
@@ -590,7 +598,7 @@ def check(raw: Any, request_text: str, docs: list[Doc], book: Any) -> tuple[Read
                 facts.append(val)
             else:
                 kept.setdefault(key, []).append(val)
-    problems += uncovered(request_text, quotes)
+    problems += uncovered(request_text, quotes, dotted_responses(docs))
 
     def order(xs: list[Any]) -> tuple[Any, ...]:  # the email's order, as he wrote them
         return tuple(sorted(xs, key=lambda x: _at(x.quote, request_text)))
