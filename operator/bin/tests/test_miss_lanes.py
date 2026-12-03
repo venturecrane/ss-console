@@ -173,13 +173,33 @@ def test_the_request_endings_the_second_run_read_as_new_are_known(reg):
 #: FAILS (never skips); once its PR merges, ``_medchron_codes`` recomputes what
 #: the DAG emits. #4316's merge exits 3 to 5 join this list when final.
 PENDING_MEDCHRON = {"render_unmeasured": "#4315", "redo_no_collapse": "#4315", "redo_unseeded": "#4315",
-                    "redo_refused": "#4315", "merge_lost_fact": "#4316"}  # fmt: skip
+                    "redo_refused": "#4315", "merge": "#4316", "merge_lost_citation": "#4316",
+                    "merge_lost_paragraph": "#4316", "merge_lost_entry": "#4316", "merge_lost_fact": "#4316"}  # fmt: skip
+#: The reasons as the chronology heads write them (#4316 1aa2b8c53: medchron/dag.py merge exit 1,
+#: stages/merge.py FALSIFIED 3-6; #4315 83da73cad: stages/render.py, medchron_redo.py): each must
+#: read as its own code, never as "merge".
+PENDING_REASONS = {
+    "merge: the model could not merge a routed cluster": "merge",
+    "merge_lost_citation: the merge falsifier found a citation lost": "merge_lost_citation",
+    "merge_lost_paragraph: the merge falsifier found a paragraph lost": "merge_lost_paragraph",
+    "merge_lost_entry: the merge falsifier found an entry lost": "merge_lost_entry",
+    "merge_lost_fact: the merge falsifier found a fact of a sentence stated once lost": "merge_lost_fact",
+    "render_unmeasured: render: the redo's new document pages could not be measured": "render_unmeasured",
+    "redo_no_collapse: render: the merge left no record that each visit was written once": "redo_no_collapse",
+    "redo_refused:not_root: a redo of a delivered chronology is SMD's act on the seat": "redo_refused",
+}
 REDO_SUBS = ("not_root", "not_delivered", "superseded", "update_row", "not_newest", "other_client", "bad_request")
 
 
 def test_every_pending_chronology_code_is_registered(reg):
     assert sorted(c for c in PENDING_MEDCHRON if not reg.known("medchron", c)) == []
     assert reg.sub_codes["redo_refused"] == frozenset(REDO_SUBS)
+
+
+def test_each_chronology_reason_reads_as_its_registered_code(reg):
+    got = {r: mx.reason_code(r) for r in PENDING_REASONS}
+    assert got == PENDING_REASONS
+    assert all(reg.known("medchron", c) for c in got.values())
 
 
 def test_a_redo_refusal_takes_its_sub_from_its_own_head(reg):

@@ -89,10 +89,12 @@ def words_sub(reg: Registry, code: str, reason: str) -> str:
 
 def derive(reg: Registry, code: str, reason: str, *, duplicate: bool = False, added: bool = False) -> str:
     """The sub a ledger tells for ``code`` without the stopping site's help, or ""."""
+    if code == "stopped_by_smd":
+        # The ledger's structure first; SMD's own words only when it names none.
+        found = "duplicate" if duplicate else "add_to_request" if added else ""
+        return reg.sub(code, found or words_sub(reg, code, reason))
     if code in reg.words:
         return reg.sub(code, words_sub(reg, code, reason))
-    if code == "stopped_by_smd":
-        return reg.sub(code, "duplicate" if duplicate else "add_to_request" if added else "")
     return ""
 
 

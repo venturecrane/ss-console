@@ -250,13 +250,17 @@ codes:
       # From the chronology PRs not yet on main (2026-12-02): #4315 the redo
       # (render exit 2 render_unmeasured fails; render exit 3 redo_no_collapse
       # holds and pages SMD; list_matter exit 4 redo_unseeded; the submit-side
-      # refusal redo_refused, sub-coded below), #4316 the merge (exit 6
-      # merge_lost_fact). #4316's merge exits 3 to 5 go here when their
-      # strings are final.
+      # refusal redo_refused, sub-coded below), #4316 the merge
+      # (stages/merge.py FALSIFIED at 1aa2b8c53: exit 3 merge_lost_citation,
+      # 4 merge_lost_paragraph, 5 merge_lost_entry, 6 merge_lost_fact; exit 1
+      # "merge:" is the code merge, listed above).
       render_unmeasured,
       redo_no_collapse,
       redo_unseeded,
       redo_refused,
+      merge_lost_citation,
+      merge_lost_paragraph,
+      merge_lost_entry,
       merge_lost_fact,
     ]
   # The demand lane: demand/outcome.py REASON_CODES (every reason opens with
@@ -408,6 +412,17 @@ sub_codes:
       duplicate: stopped because another job was already doing the same request
       proof_or_test: stopped a proof run, test or rehearsal
       other: stopped for a reason none of the others names
+    # SMD's own words at the stop (smd_stop.py: "stopped_by_smd: by <who>:
+    # <why>"), written on the seat by the person who stopped it. Read only when
+    # the row carries no --class and the ledger's structure names no sub;
+    # exactly one must match (2026-12-02, the history run's SPLIT).
+    words:
+      hand_finish: '\bhand[- ]?(?:draft|finish|fil|writ|deliver)\w*|\bby hand\b'
+      duplicate: '\bduplicate\b|\balready (?:running|doing|queued|submitted)\b'
+      add_to_request: '\b(?:fold|add)(?:ed|ing)? (?:the |his |her |their |an? )?(?:follow[- ]?up|added ask|ask|request)\b'
+      wrong_input: '\bwrong (?:matter|file|set|request|document|client)\b'
+      rule_missing: '\b(?:rule|rules|rulebook|preference)\b'
+      proof_or_test: '\b(?:proof run|rehears\w*|test run|dry run)\b'
   crashed:
     # demand/run.py's catch-all: "crashed: <ExceptionClass>: <message>". The
     # sub is the lane's own error class the words name; a builtin or any
@@ -451,6 +466,24 @@ sub_codes:
       not_newest: '\bredo_refused:not_newest\b'
       other_client: '\bredo_refused:other_client\b'
       bad_request: '\bredo_refused:bad_request\b'
+  lane_unproven:
+    # runners/jobs/jobs/lane_proof.py: "lane_unproven: <key>", the kind of job
+    # that waited for its lane's proof (lane_key). The deriver reads it from a
+    # job row or the saved drafting_jobs table, stage lane_gate (2026-12-02).
+    subs: [fresh, revise, amended, library_setup, unknown]
+    emitted_by: {}
+    derived_by:
+      fresh: "the key names a first draft of a class (<skill>.<class>)"
+      revise: "the key names a revision (<skill>.revise_<class>)"
+      amended: "the key names amended responses (<skill>.amended_discovery_response)"
+      library_setup: "the key names a library setup or its accept"
+      unknown: "the key names no readable class or lane"
+    words:
+      revise: '\blane_unproven: [a-z0-9-]+\.revise_'
+      amended: '\blane_unproven: [a-z0-9-]+\.amended_'
+      library_setup: '\blane_unproven: [a-z0-9-]+\.library_setup'
+      unknown: '\blane_unproven: (?:unknown-lane\.|[a-z0-9-]+\.unknown\b)'
+      fresh: '\blane_unproven: (?!unknown-lane\.)[a-z0-9-]+\.(?!revise_|amended_|library_setup|unknown\b)[a-z_]'
   update_held:
     # The chronology's update hold (medchron/update/*, dag_update.py exit 2).
     # Its causes are the needles proof/holds.py _UPDATE_HELD classifies; a
@@ -545,6 +578,16 @@ sub_codes:
     subs: [permission_error, timeout, os_error, value_error, key_error, runtime_error, other]
     emitted_by:
       all: "endings.py:81, the runner's catch-all that records unexpected"
+    # "unexpected: <ExceptionClass> at <stage>: ..." (drafting/run.py, __main__.py):
+    # the class the reason names, mapped to the closed list (2026-12-02).
+    words:
+      permission_error: '\Aunexpected: permissionerror\b'
+      timeout: '\Aunexpected: (?:timeouterror|readtimeout|connecttimeout)\b'
+      os_error: '\Aunexpected: (?:oserror|filenotfounderror|isadirectoryerror|notadirectoryerror|fileexistserror|ioerror|brokenpipeerror|connectionerror)\b'
+      value_error: '\Aunexpected: (?:valueerror|jsondecodeerror|unicodedecodeerror)\b'
+      key_error: '\Aunexpected: keyerror\b'
+      runtime_error: '\Aunexpected: runtimeerror\b'
+      other: '\Aunexpected: (?!(?:permissionerror|timeouterror|readtimeout|connecttimeout|oserror|filenotfounderror|isadirectoryerror|notadirectoryerror|fileexistserror|ioerror|brokenpipeerror|connectionerror|valueerror|jsondecodeerror|unicodedecodeerror|keyerror|runtimeerror)\b)[a-z_][a-z0-9_]*\b'
   uncoded:
     # run_record.code_of: a reason with no leading token. The sub is the stage
     # table's own name for the raising site; the real fix is to give it a code.

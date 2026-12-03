@@ -90,10 +90,25 @@ def read_ledger(path: Path) -> list[dict]:
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
-        got = conn.execute("SELECT id, ts, action_type, matter_ref, metadata FROM audit_log").fetchall()
+        got = [dict(r) for r in conn.execute("SELECT id, ts, action_type, matter_ref, metadata FROM audit_log")]
+        got += lane_holds(conn)
     finally:
         conn.close()
-    return [dict(r) for r in got]
+    return got
+
+
+def lane_holds(conn: sqlite3.Connection) -> list[dict]:
+    """A drafting job still waiting on its lane's proof: the hold is a
+    same-state note on the job row (lane_proof.py), which writes no audit row,
+    so it is read from the saved ``drafting_jobs`` table as the seat recorded it."""
+    has = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='drafting_jobs'").fetchone()
+    if not has:
+        return []
+    rows = conn.execute(
+        "SELECT id, updated_at, reason FROM drafting_jobs WHERE reason LIKE ?", (md.LANE_HOLD + "%",)
+    ).fetchall()
+    return [{"id": f"lane-hold-{r['id']}", "ts": r["updated_at"], "action_type": "DRAFTING_JOB_SUBMITTED",
+             "metadata": json.dumps({"job_id": r["id"], "reason": r["reason"]})} for r in rows]  # fmt: skip
 
 
 def _as_list(value: object) -> list[str]:
@@ -190,7 +205,36 @@ def signatures(
             by_job.setdefault(m.job, []).append(m)
         elif m.request:
             by_ref.setdefault(m.request, []).append(m)
-    return {r.id: {m.slug: m for m in request_misses(r, by_job, by_ref, census_always)} for r in requests}
+    every = {r.id: request_misses(r, by_job, by_ref, census_always) for r in requests}
+    sigs = {rid: {m.slug: m for m in ms_ if m.by not in INFERRED_BY} for rid, ms_ in every.items()}
+    hands = {r.id: r.hand for r in requests}
+    carriers: dict[str, list[str]] = {}
+    for rid, got in sigs.items():
+        for slug in got:
+            carriers.setdefault(slug, []).append(rid)
+    for r in requests:
+        for m in every[r.id]:
+            if m.by in INFERRED_BY and not _takes_ownership(m.slug, r.hand, carriers, hands):
+                sigs[r.id].setdefault(m.slug, m)
+    return sigs
+
+
+#: A helped miss the proof added (a census hand finish, a matter-file inference),
+#: not one the seat recorded.
+INFERRED_BY = frozenset({"census", "inferred"})
+
+
+def _takes_ownership(slug: str, hand: set[str], carriers: dict[str, list[str]], hands: dict[str, set[str]]) -> bool:
+    """True when adding ``slug`` to a request of ``hand`` would take a recorded
+    signature away from the cause that owns it (2026-12-02: the hand finishes
+    cost the second history run three causes the first had separated). An
+    inferred helped miss copies its stop, so it can land on a helped signature
+    another cause owns through a ledger hand delivery; it adds nothing then."""
+    on = carriers.get(slug)
+    if not on:
+        return False
+    owners = set.intersection(*(set(hands[q]) for q in on))
+    return bool(owners - hand)
 
 
 @dataclass

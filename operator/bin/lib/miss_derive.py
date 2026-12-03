@@ -47,6 +47,8 @@ REFUSED_KINDS = frozenset({"drafting_refused", "drafting_addition"})
 DROPPED_ADDS = frozenset({"compose_started"})
 #: A run block event that is a request's coded ending, and the miss event it is.
 RUN_ENDINGS = {"stop": "stop", "hand_delivery": "helped"}
+#: lane_proof.HOLD_PREFIX: a job waiting on its lane's proof.
+LANE_HOLD = "lane_unproven: "
 
 
 def stage_token(value: Any) -> str:
@@ -90,6 +92,8 @@ class _Job:
     added_at: str = ""
     delivered_at: list[str] = field(default_factory=list)
     misses: list[Miss] = field(default_factory=list)
+    #: code -> the stop's reason, kept in memory while subs settle (never on a Miss).
+    stop_why: dict[str, str] = field(default_factory=dict)
 
 
 def _kind(lane: str, md: dict[str, Any]) -> str:
@@ -153,7 +157,10 @@ class Deriver:
     def _stop(self, job: _Job, ts: str, state: str, md: dict[str, Any]) -> None:
         run = _run(md)
         code = _code(run, md.get("reason"), self.rules.code)
-        sub = self._sub(code, run, md) or subs.derive(self.reg, code, str(md.get("reason") or ""))
+        written = self._sub(code, run, md)
+        sub = written or subs.derive(self.reg, code, str(md.get("reason") or ""))
+        if code == "stopped_by_smd" and not written:
+            job.stop_why[code] = str(md.get("reason") or "")
         why = subs.why_sentence(code, md.get("reason"))
         if why:
             self.why[(job.job_id, code)] = why
@@ -184,9 +191,19 @@ class Deriver:
             _add(job.misses, Miss(lane, job.kind or lane, "helped", stage_token(run.get("stage")) or job.stage,
                                   _code(run, ""), self._sub(_code(run, ""), run, md), job_id, job.request,
                                   job.release, ts, "smd"))  # fmt: skip
+        if str(md.get("reason") or "").startswith(LANE_HOLD) and what not in ("FAILED", "HELD"):
+            # A job waiting on its lane's proof (lane_proof.py): a hold the
+            # requester is not told of, at the lane gate.
+            code = "lane_unproven"
+            _add(job.misses, Miss(lane, job.kind or _kind(lane, md), "held", "lane_gate", code,
+                                  subs.derive(self.reg, code, str(md["reason"])), job_id, job.request,
+                                  job.release, ts, "code"))  # fmt: skip
         if what == "SUBMITTED":
-            job.kind = _kind(lane, md)
-            job.request = ref(md.get("request_ref"))
+            # Only the first submission names the kind and request in full; a
+            # later SUBMITTED row (a re-queue, the drafting_jobs read) never
+            # blanks them.
+            job.kind = job.kind or _kind(lane, md)
+            job.request = job.request or ref(md.get("request_ref"))
             job.submitted_at = job.submitted_at or ts
             matter = md.get("matter_number")
             job.matter = matter[:40] if isinstance(matter, str) else job.matter
@@ -250,11 +267,12 @@ class Deriver:
                 firsts[key] = min(firsts.get(key, j.submitted_at), j.submitted_at)
         for j in self.jobs.values():
             for m in j.misses:
-                if m.code != "stopped_by_smd" or m.sub:
-                    continue
+                if m.code != "stopped_by_smd" or m.code not in j.stop_why:
+                    continue  # a sub the stop itself wrote (--class) stands
                 first = firsts.get((j.lane, j.request, j.kind), "") if j.request else ""
                 dup = bool(first) and first < j.submitted_at
-                m.sub = subs.derive(self.reg, m.code, "", duplicate=dup, added=bool(j.added_at) and j.added_at <= m.at)
+                added = bool(j.added_at) and j.added_at <= m.at
+                m.sub = subs.derive(self.reg, m.code, j.stop_why[m.code], duplicate=dup, added=added)
 
     def misses(self) -> list[Miss]:
         self._settle_stops()
