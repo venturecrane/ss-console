@@ -14,7 +14,7 @@ from one to the other without touching the order. `exit_map` turns a stage's
 exit code into the outcome vocabulary; anything unmapped and non-zero is
 `failed`. Ported so far: list_matter, download, extract, index_msg, fold_msg,
 extract_after_fold (PR 2); vision, billing_extract, build_units (PR 4); map,
-repair_truncated, assemble, merge (PR 5); group, filter, exhibits,
+repair_truncated, assemble, merge (PR 5); visit_once (2026-12-02); group, filter, exhibits,
 condense, summarize (PR 6); the audit loop (PR 7); build_doc, the classifiers,
 the strip, the coverage gate, the billing chart and worksheet (PR 8); identity, the ICD
 fetch, render and manifest (PR 9); the pre-delivery review (2026-10-13); the two
@@ -25,7 +25,7 @@ runs as a subprocess any more; `script` stays on the Stage for the strangler's h
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Callable
+from typing import Any, Callable
 
 from .job import Job, Unit
 from ..stages import (
@@ -106,6 +106,11 @@ class Stage:
     # answered for free instead of at the price of reaching them.
     external: bool = False
     rehearse: Callable[..., list[str]] | None = None
+    # A paid stage that spends nothing in some runs (2026-12-03): given the
+    # stage's StageRun, True when THIS run spends nothing. The driver then runs
+    # it as unpaid (no limit check, no page question) and reopens nothing, so a
+    # job resumed across the release that added the stage delivers as before.
+    unpaid_when: Callable[[Any], bool] | None = None
 
 
 def _slug(ctx: Ctx) -> list[str]:
@@ -118,6 +123,28 @@ def _slug_unit(ctx: Ctx) -> list[str]:
 
 def _slug_unit_date(ctx: Ctx) -> list[str]:
     return [ctx.slug, ctx.unit.unit, ctx.job.incident_date]
+
+
+# ``visit_once`` (2026-12-02) is imported when it runs, not when the order is
+# read: the order is read by the broker, the rehearsal and the goldens, none
+# of which runs the stage.
+def _visit_once_run(sr: Any) -> int:
+    from ..stages import visit_once
+
+    return int(visit_once.run(sr))
+
+
+def _visit_once_unpaid(sr: Any) -> bool:
+    from ..stages import visit_once
+
+    return bool(visit_once.unpaid(sr))
+
+
+def _visit_once_rehearse(sr: object) -> list[str]:
+    from ..stages import visit_once
+
+    fn = getattr(visit_once, "rehearse", None)
+    return list(fn(sr)) if fn is not None else ["visit_once: no $0 report"]
 
 
 #: The strip's refusals shared by its three modes, one code per cause
@@ -293,6 +320,8 @@ STAGES: tuple[Stage, ...] = (
         _slug_unit,
         paid=True,
         requires=("assemble",),
+        # A redone merge rewrites merged_union.md, which visit_once composes from.
+        invalidates=("visit_once",),
         runner=_merge.run,
         rehearse=_merge.rehearse,
         exit_map={
@@ -302,13 +331,42 @@ STAGES: tuple[Stage, ...] = (
             5: (REFUSED, "merge falsifier: an entry was lost"),
         },
     ),
-    Stage("group", "", _slug_unit, requires=("merge",), runner=_group.run),
+    # 2026-12-02: each visit stated once, composed from its cited pages
+    # (``stages/visit_once``, docs/plans/chron-visit-once). Reads
+    # merged_union.md, rewrites merged.md with the same entries in the same
+    # order. In the `each_writeup` form (``form.visits_form``) it copies the
+    # union and spends nothing. The update lane does not run it.
+    Stage(
+        "visit_once",
+        "",
+        _slug_unit,
+        paid=True,
+        requires=("merge",),
+        # A redone visit_once rewrites merged.md, which group and filter read
+        # (one level: the driver reopens only the stages named here).
+        invalidates=("group", "filter"),
+        unpaid_when=_visit_once_unpaid,
+        runner=_visit_once_run,
+        rehearse=_visit_once_rehearse,
+        exit_map={
+            2: (
+                HELD,
+                "visit_once held: the first visits fell back or stayed over 70% of their words; nothing more was spent",
+            ),
+            3: (
+                REFUSED,
+                "visit_once: the redo did not start (prior applied edits exceed 8% of projected sentences); "
+                "nothing was spent",
+            ),
+        },
+    ),
+    Stage("group", "", _slug_unit, requires=("visit_once",), runner=_group.run),
     Stage(
         "filter",
         "",
         lambda c: [*_slug_unit_date(c), c.job.injuries],
         paid=True,
-        requires=("group",),
+        requires=("group", "visit_once"),
         runner=_scope.run,
         exit_map={1: (REFUSED, "filter refused: merged clusters missing")},
     ),
