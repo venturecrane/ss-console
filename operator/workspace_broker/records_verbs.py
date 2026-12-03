@@ -202,8 +202,9 @@ def files_sent(ops: Any, row: dict[str, Any]) -> set[str]:
     Three sends are left out. The job's own release (``reply_message_id``): its
     words, or its share of the files, are the job's answer, not SMD's. Any send
     before the job began: an earlier request in the same thread. And for a HELD
-    job any send before it entered held (its ``updated_at``: a records row moves
-    only on a transition): the partial send that held it, two files of five say,
+    job any send before it entered held (``delivery.held_at``, written in the
+    held transition; ``updated_at`` for a job held before that was recorded,
+    which can only be later): a send that left it held, two files of five say,
     cannot be the proof the rest went (2026-12-02 review).
 
     The thread is the one read at submit (``delivery.conversation_id``), or else
@@ -217,7 +218,8 @@ def files_sent(ops: Any, row: dict[str, Any]) -> set[str]:
         raise MsGraphTransportError("could not read the request's thread")
     since = _whole_second_after(str(row.get("created_at") or ""))
     if row.get("state") == "held":
-        since = max(since, _whole_second_after(str(row.get("updated_at") or "")))
+        held_at = str(delivery.get("held_at") or row.get("updated_at") or "")
+        since = max(since, _whole_second_after(held_at))
     skip = frozenset({str(delivery.get("reply_message_id") or "")} - {""})
     return msgraph_lookup.sent_file_names_in_conversation(ops, thread, since, skip=skip)
 

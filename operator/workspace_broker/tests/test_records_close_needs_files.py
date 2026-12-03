@@ -9,9 +9,8 @@ Two doors, one rule. SMD's close (``records_job_close``) names the files it
 sent, and passes only when Sent Items shows each one as a FILE attachment
 (not inline, not a link) on a message in the request's thread, sent after the
 job began (after it entered held, for a held job) and other than the job's own
-release; or ``no_files`` says why none went in the thread. And a held job's
-review row, once sent, leaves the job held rather than delivered: its words
-went, the records did not. Every value here is invented."""
+release; or ``no_files`` says why none went in the thread. Every value here
+is invented."""
 
 from __future__ import annotations
 
@@ -74,15 +73,14 @@ def held_job(broker) -> str:
 
 
 def released_then_held(broker, mailbox, found: list[str]) -> str:
-    """The job's own release carried what it found, then it went back to held."""
-    job = submit(broker)
-    root(broker, "records_job_record", job_id=job, verdict="held", reason="scope_unresolved: 3 of 5 not found",
-         delivery={"review_id": REVIEW_ID, "digest": DIGEST})  # fmt: skip
-    sent(mailbox, *found, at=_iso(datetime.now(timezone.utc)), msg_id="RELEASE")
+    """A held job whose one reply went with some of the files (SMD's
+    ``approve --job``): the reply is marked and noted, and the job stays held."""
+    job = held_job(broker)
+    sent(mailbox, *found, msg_id="RELEASE")
     ledger = broker.records.ledger
     assert ledger.mark_replied(job, "reply")
     ledger.note_delivery(job, {"reply_message_id": "RELEASE"})
-    root(broker, "records_job_record", job_id=job, delivery={"status": "sent"})
+    assert state(broker, job) == "held"
     return job
 
 
@@ -181,10 +179,10 @@ def test_a_close_after_the_named_files_went_closes_and_says_so(seat):
 
 
 def test_the_partial_send_that_left_the_job_held_does_not_close_it(seat):
-    """Two files of five went in the job's own release, and that is what held
-    it: neither the release nor anything before the hold is proof the other
-    three went. FALSIFIER: drop the release skip and the held bound from
-    ``files_sent`` and naming all five closes with three owed."""
+    """Two files of five went in the held job's own reply: neither that reply
+    nor anything sent before the hold is proof the other three went.
+    FALSIFIER: drop the release skip and the held bound from ``files_sent``
+    and naming all five closes with three owed."""
     broker, mailbox = seat
     job = released_then_held(broker, mailbox, ["Scan 1.pdf", "Scan 2.pdf"])
     began_an_hour_before_it_was_held(broker, job)
@@ -194,6 +192,66 @@ def test_the_partial_send_that_left_the_job_held_does_not_close_it(seat):
     refused(broker, job, "carries scan 3.pdf, scan 4.pdf, scan 5.pdf", files=rest)
     sent(mailbox, *rest)
     assert root(broker, "records_job_close", job_id=job, **CLOSE, files=rest)["job"]["state"] == "failed"
+
+
+def test_the_hold_is_dated_by_held_at_not_by_a_later_note(seat):
+    """A same-state note (a cents or stage update) moves ``updated_at`` while
+    the job stays held, so the hold is read from ``held_at``, written in the
+    held transition. FALSIFIER: read the hold from ``updated_at`` and the files
+    SMD sent between the hold and the note stop counting."""
+    broker, mailbox = seat
+    job = held_job(broker)
+    ledger = broker.records.ledger
+    held_at = json.loads(ledger.read(job)["delivery_json"])["held_at"]
+    assert held_at == ledger.read(job)["updated_at"]
+    sent(mailbox, "MRI report.pdf")  # a minute after the hold
+    an_hour_on = _iso(datetime.now(timezone.utc) + timedelta(hours=1))
+    ledger._now = lambda: an_hour_on
+    root(broker, "records_job_record", job_id=job, cents=7)  # a note, an hour later
+    row = ledger.read(job)
+    assert row["state"] == "held" and row["updated_at"] == an_hour_on
+    assert json.loads(row["delivery_json"])["held_at"] == held_at
+    assert root(broker, "records_job_close", job_id=job, **CLOSE, files=["MRI report.pdf"])["job"]["state"] == "failed"
+
+
+def test_a_job_held_before_held_at_existed_is_dated_by_updated_at(seat):
+    """FALSIFIER: no fallback, and a job held before this shipped counts any
+    send since it began, the partial send that held it included."""
+    broker, mailbox = seat
+    job = held_job(broker)
+    began_an_hour_before_it_was_held(broker, job)
+    conn = sqlite3.connect(broker.audit_db_path)
+    try:
+        conn.execute("UPDATE records_jobs SET delivery_json=NULL, updated_at=? WHERE job_id=?", (later(), job))
+        conn.commit()
+    finally:
+        conn.close()
+    sent(mailbox, "MRI report.pdf", at=_iso(datetime.now(timezone.utc) - timedelta(minutes=30)))  # began < it < held
+    refused(broker, job, "carries mri report.pdf", files=["MRI report.pdf"])
+
+
+def test_a_sent_recorded_twice_on_a_held_verdict_is_harmless(seat):
+    """The runner retries a lost record. A held verdict's row, sent, recorded
+    twice: the job ends as the ledger always ended it (delivered), the second
+    record is a note, not a move, and writes no second audit row. (The move
+    back to held, review -> held, is out of this change: a retried ``sent`` on
+    a job back in held was refused, so the runner failed the job.)"""
+    broker, _mailbox = seat
+    job = submit(broker)
+    root(broker, "records_job_record", job_id=job, verdict="held", reason="scope_unresolved: no file is named",
+         delivery={"review_id": REVIEW_ID, "digest": DIGEST})  # fmt: skip
+    first = root(broker, "records_job_record", job_id=job, delivery={"status": "sent"})
+    again = root(broker, "records_job_record", job_id=job, delivery={"status": "sent"})
+    assert first["ok"] and again["ok"] and first["job"]["state"] == again["job"]["state"] == "delivered"
+    conn = sqlite3.connect(broker.audit_db_path)
+    try:
+        moves = conn.execute(
+            "SELECT action_type FROM audit_log WHERE action_type LIKE 'RECORDS_JOB_%' AND metadata LIKE ?",
+            ('%"prev_state":"review"%',),
+        ).fetchall()
+    finally:
+        conn.close()
+    assert len(moves) == 1
 
 
 # ---- the request's thread, wherever the request sits now ---------------------------------
@@ -297,32 +355,7 @@ def test_a_broker_with_no_mailbox_closes_nothing(seat):
     refused(broker, job, "no mailbox read", files=["MRI report.pdf"])
 
 
-# ---- the review row's own door -----------------------------------------------------------
-
-
-def in_review(broker, verdict: str) -> str:
-    job = submit(broker)
-    extra = {} if verdict == "delivered" else {"reason": "scope_unresolved: no file is named"}
-    root(broker, "records_job_record", job_id=job, verdict=verdict,
-         delivery={"review_id": REVIEW_ID, "digest": DIGEST}, **extra)  # fmt: skip
-    return job
-
-
-def test_a_held_jobs_row_sent_leaves_the_job_held_not_delivered(seat):
-    """FALSIFIER: map ``sent`` to delivered whatever the verdict, and a words
-    only reply SMD released records the records as delivered."""
-    broker, _mailbox = seat
-    job = in_review(broker, "held")
-    out = root(broker, "records_job_record", job_id=job, delivery={"status": "sent"})
-    assert out["job"]["state"] == "held"
-    row = broker.records.ledger.read(job)
-    assert row["reason"].startswith("scope_unresolved") and json.loads(row["delivery_json"])["status"] == "sent"
-
-
-def test_a_delivered_verdicts_row_sent_delivers(seat):
-    broker, _mailbox = seat
-    job = in_review(broker, "delivered")
-    assert root(broker, "records_job_record", job_id=job, delivery={"status": "sent"})["job"]["state"] == "delivered"
+# ---- the job's own release ------------------------------------------------------------
 
 
 def test_the_jobs_own_release_is_never_the_proof(seat):

@@ -9,18 +9,14 @@ audit db file, the same broker writer, the same monotonic states plus
 
     queued    -> running | held | failed
     running   -> held | review | delivered | failed
-    review    -> delivered | held | failed  (the row was sent, or SMD rejected it / it expired)
+    review    -> delivered | failed     (the row was sent, or SMD rejected it / it expired)
     held      -> failed                 (also SMD's close)
     failed    -> running                (a resume, root only)
 
 ``review`` is a job whose reply sits in the SMD review directory as one held
 row (``records_contract.review_row``). It leaves ``review`` only on the
-runner's report of that row's outcome: ``sent`` -> ``delivered`` when the job's
-own verdict was delivered (every record accounted for), else back to ``held``;
-``rejected`` or ``expired`` -> ``failed``. A held job's row carries words and at
-most some of the files, so its release answers the requester without
-delivering the records: the job stays SMD's to finish, and SMD's close then
-needs the files in the thread (``records_verbs``, 2026-12-02).
+runner's report of that row's outcome: ``sent`` -> ``delivered``, ``rejected``
+or ``expired`` -> ``failed``.
 
 THE ONE RULE THIS LANE ADDS. ``request_ref`` (the request email's RFC id, else
 its message id) is unique across every row ever written, terminal ones included: one email is
@@ -49,7 +45,7 @@ TERMINAL_STATES = ("delivered", "failed")
 ALLOWED_NEXT = {
     "queued": {"running", "held", "failed"},
     "running": {"held", "review", "delivered", "failed"},
-    "review": {"delivered", "held", "failed"},
+    "review": {"delivered", "failed"},
     "held": {"failed"},
     "delivered": set(),
     "failed": {"running"},
@@ -280,13 +276,11 @@ def _from_verdict(verdict: Any, review_id: Any, f: dict[str, Any], current: str)
     return current  # a same-state note (cents, stage)
 
 
-def resolve(report: dict[str, Any], current: str, reason: str | None = None) -> tuple[str, dict[str, Any]]:
+def resolve(report: dict[str, Any], current: str) -> tuple[str, dict[str, Any]]:
     """The runner's report as (next state, checked fields).
 
     An explicit ``state`` wins. Otherwise: ``delivery.status`` ``sent`` ->
-    ``delivered`` for a job in review on a delivered verdict (``reason``
-    :data:`REVIEW_REASON`), ``held`` for one in review on a held verdict (its
-    hold reason stays), ``rejected`` / ``expired`` / ``failed`` -> ``failed``; a
+    ``delivered``, ``rejected`` / ``expired`` / ``failed`` -> ``failed``; a
     verdict with a review row written -> ``review`` (its reason
     ``matter_files_review`` for a delivered verdict, else the hold reason); a
     ``held`` / ``failed`` verdict with no row -> that state."""
@@ -298,8 +292,7 @@ def resolve(report: dict[str, Any], current: str, reason: str | None = None) -> 
         if state not in STATES:
             raise ValueError(f"unknown state {state!r}")
     elif status == "sent":
-        held = current == "review" and bool(reason) and reason != REVIEW_REASON
-        state = "held" if held else "delivered"
+        state = "delivered"
     elif status in ("rejected", "expired", "failed"):
         state = "failed"
         f.setdefault("reason", f"review_{status}")

@@ -524,7 +524,7 @@ class RecordsLane(DraftingLane):
             # to find ROOT's decision on exactly this row.
             digest = str((st.get("row") or {}).get("digest") or "")
             delivery = {"review_id": w["id"], **({"digest": digest} if digest else {}), "status": status}
-            after = self.broker.record(job_id, None, {"delivery": delivery})
+            self.broker.record(job_id, None, {"delivery": delivery})
         except BrokerError as exc:
             if not str(exc).startswith("broker refused"):
                 logger.error("could not record review %s for %s: %s (retried next tick)", status, job_id, exc)
@@ -540,9 +540,6 @@ class RecordsLane(DraftingLane):
                 job_id, state="failed", finished_at=self.clock(), review_watch={**w, "done": status, "refused": True}
             )
             return
-        # The ledger's word, not ours: a held job's row sent leaves the job held
-        # (its words went, the records did not; records_ledger.resolve).
-        state = str(((after or {}).get("job") or {}).get("state") or state)
         v = (st.get("reported") or {}).get("verdict") or {}
         if state == "delivered" and v.get("verdict") == "delivered":
             proof_watch.settle(self, job_id, [v], "delivered", {})
