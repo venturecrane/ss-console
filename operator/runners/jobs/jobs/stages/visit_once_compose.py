@@ -206,7 +206,7 @@ def compose_visit(c: Ctx, v: Visit) -> Result:
         r.reader += len(new)
         back += new
         final = _render(c, e, sents, back)
-    final = _render(c, e, VC.drop_said(VC.collapse(sents), back), back)  # after every request: saved answers hold
+    final = _render(c, e, VC.drop_said(VC.collapse(sents, c.ptexts), back, c.ptexts), back)  # after every request: saved answers hold
     return _accept(c, e, final, back, last_empty, r)
 
 

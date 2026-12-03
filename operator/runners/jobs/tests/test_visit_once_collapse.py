@@ -1,54 +1,73 @@
-"""The last step of a visit drops a sentence the visit already says (invented values)."""
+"""The last step of a visit drops a sentence that repeats another word for word
+(invented values). The review cases of 12-03 must all keep both sentences."""
+
+import pytest
 
 from jobs.stages import visit_once_check as C, visit_once_collapse as VC
 from jobs.stages.visit_once_compose import Sent
 
-P1, P2, P3 = (1, 4), (1, 5), (2, 9)
+P1, P2, P3 = (1, 4), (1, 9), (2, 9)
+TEXTS = {P1: "page one text", P2: "page two text", P3: "page one text"}  # P3 is a copy of P1
 
 
-def _s(text, *pages, ids=None, h="Exam"):
-    return Sent(text, frozenset(pages), ids or [text[:6]], h)
+def _s(text, *pages, h="Exam"):
+    return Sent(text, frozenset(pages), [text[:6]], h)
 
 
-def test_a_sentence_another_says_is_dropped_and_its_page_kept():
-    got = VC.collapse([_s("Neck pain.", P1), _s("Neck pain radiating to the left shoulder, rated 7/10.", P2)])
-    assert [s.text for s in got] == ["Neck pain radiating to the left shoulder, rated 7/10."]
-    assert got[0].pages == {P1, P2}
+def test_a_repeat_is_dropped_and_its_page_kept():
+    got = VC.collapse([_s("Cervical tenderness noted.", P1), _s("cervical tenderness was noted", P2)], TEXTS)
+    assert [s.text for s in got] == ["Cervical tenderness noted."] and got[0].pages == {P1, P2}
 
 
-def test_a_negated_finding_never_absorbs_the_finding():
-    got = VC.collapse([_s("Fracture of the distal radius.", P1), _s("No fracture of the distal radius.", P2)])
-    assert len(got) == 2
+@pytest.mark.parametrize(
+    "keep, other",
+    [
+        ("Ruled out fracture of the left wrist.", "Fracture of the left wrist."),
+        ("Family history of diabetes and hypertension.", "Diabetes."),
+        ("Neck pain resolved after the injection.", "Neck pain."),
+        ("Ondansetron 4 mg and morphine 2 mg given.", "Morphine 4 mg given."),
+        ("Morphine 4 mg IV at 13:00; ondansetron 4 mg IV at 09:00.", "Morphine 4 mg IV at 09:00."),
+        ("BP 120/80 on 3/14/2024 and 140/90 on 4/2/2024.", "BP 140/90 on 3/14/2024."),
+        ("Left knee pain and right shoulder pain.", "Right knee pain."),
+        ("Disc herniation at C6-7; disc bulge at C5-6.", "Disc bulge at C6-7."),
+        ("No swelling of the left wrist; fracture of the right wrist.", "No fracture of the left wrist."),
+        ("Possible sprain of the right ankle; fracture of the left wrist.", "Possible fracture of the left wrist."),
+        ("Straight leg raise positive on the left, negative on the right.", "Straight leg raise negative on the left."),
+        ("Lumbar strain diagnosed.", "Diagnosed lumbar strain."),
+        ("No fracture of the distal radius.", "Fracture of the distal radius."),
+    ],
+)
+def test_a_different_fact_is_never_dropped(keep, other):
+    assert len(VC.collapse([_s(keep, P1), _s(other, P2)], TEXTS)) == 2
+    assert len(VC.collapse([_s(other, P1), _s(keep, P2)], TEXTS)) == 2
 
 
-def test_a_value_the_longer_sentence_lacks_keeps_both():
-    got = VC.collapse([_s("Morphine 4 mg IV given.", P1), _s("Morphine given IV for pain.", P2)])
-    assert len(got) == 2
-
-
-def test_two_sentences_that_say_each_other_keep_the_first():
-    got = VC.collapse([_s("Lumbar strain diagnosed.", P1), _s("Diagnosed lumbar strain.", P3)])
-    assert [s.text for s in got] == ["Lumbar strain diagnosed."] and got[0].pages == {P1, P3}
-
-
-def test_a_side_word_only_the_shorter_has_keeps_both():
-    assert len(VC.collapse([_s("Left knee pain.", P1), _s("Knee pain and swelling.", P2)])) == 2
-
-
-def test_a_chain_collapses_into_the_fullest_sentence_with_every_page():
-    got = VC.collapse(
-        [_s("Neck pain.", P1), _s("Neck pain, rated 7/10.", P2), _s("Neck pain, rated 7/10, worse with turning.", P3)]
+def test_a_repeat_under_another_heading_is_kept():
+    assert (
+        len(VC.collapse([_s("Lumbar strain.", P1, h="History"), _s("Lumbar strain.", P2, h="Assessment")], TEXTS)) == 2
     )
-    assert len(got) == 1 and got[0].pages == {P1, P2, P3}
 
 
-def test_a_sentence_a_put_back_paragraph_says_is_dropped_only_within_its_pages():
-    para = C.Para("u1", "Exam", "Cervical tenderness noted. Range of motion reduced. (Exhibit 1 - p. 4)",
-                  C.Cites(pages={P1}))  # fmt: skip
-    kept = VC.drop_said([_s("Range of motion reduced.", P1), _s("Range of motion reduced.", P3)], [para])
-    assert [s.pages for s in kept] == [frozenset({P3})]
+def test_a_dose_on_two_different_pages_stays_twice_but_a_copy_merges():
+    two = VC.collapse([_s("Morphine 4 mg IV given.", P1), _s("Morphine 4 mg IV given.", P2)], TEXTS)
+    assert len(two) == 2
+    copy = VC.collapse([_s("Morphine 4 mg IV given.", P1), _s("Morphine 4 mg IV given.", P3)], TEXTS)
+    assert len(copy) == 1 and copy[0].pages == {P1, P3}
+
+
+def test_a_put_back_sentence_drops_a_repeat_only_under_its_own_citation():
+    para = C.Para("u1", "Exam", "Pain rated 7/10. (Exhibit 1 - p. 4) Pain rated 3/10 at rest. (Exhibit 1 - p. 9)",
+                  C.cites_of("(Exhibit 1 - pp. 4, 9)"))  # fmt: skip
+    sents = [_s("Pain rated 7/10.", P1), _s("Pain rated 7/10.", P2), _s("Pain rated 3/10 at rest.", P2)]
+    kept = VC.drop_said(sents, [para], TEXTS)
+    assert [(s.text, s.pages) for s in kept] == [("Pain rated 7/10.", frozenset({P2}))]
+
+
+def test_a_put_back_sentence_under_another_heading_drops_nothing():
+    para = C.Para("u1", "History", "Pain rated 7/10. (Exhibit 1 - p. 4)", C.cites_of("(Exhibit 1 - p. 4)"))
+    assert len(VC.drop_said([_s("Pain rated 7/10.", P1)], [para], TEXTS)) == 1
 
 
 def test_distinct_findings_are_all_kept():
     sents = [_s("Cervical tenderness.", P1), _s("Lumbar spasm.", P2), _s("Straight leg raise negative.", P3)]
-    assert VC.collapse(sents) == sents
+    assert VC.collapse(sents, TEXTS) == sents
