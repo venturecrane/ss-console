@@ -167,6 +167,9 @@ def participants_of(ops: MsGraphOps, graph_message_id: str) -> dict[str, object]
     }
 
 
+_FILE_ATTACHMENT = "#microsoft.graph.fileAttachment"
+
+
 #: What a thread's received messages are read with, for what they state.
 _THREAD_SELECT = "id,subject,body,from,sender,isDraft,parentFolderId,conversationId"
 
@@ -214,25 +217,28 @@ def received_in_conversation(ops: MsGraphOps, conversation_id: str) -> list[dict
     return out
 
 
-def sent_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str) -> bool:
-    """Whether this mailbox SENT anything in this conversation at or after ``since``.
+def _sent_in_conversation(
+    ops: MsGraphOps, conversation_id: str, since: str, *, attachments: bool = False
+) -> tuple[list[dict], bool]:
+    """This mailbox's Sent Items in one conversation at or after ``since``, and
+    whether the read was complete.
 
-    Read from Sent Items, filtered server-side on the time (newest first, as
-    Graph requires the ordered property to lead the filter) and on the
-    conversation, and paged, so a long thread cannot hide its newest reply past
-    the first page. A reply by any path (the inbound turn, a released hold, a
-    person in Outlook) counts. An unknown conversation or receipt time is
-    treated as answered: the caller refuses rather than risk a second reply.
-    """
-    if not conversation_id or not since:
-        return True
+    Filtered server-side on the time (newest first, as Graph requires the
+    ordered property to lead the filter) and on the conversation, and paged, so
+    a long thread cannot hide its newest message past the first page. Incomplete
+    when a next page leads off this Graph host or there are more pages than
+    :data:`_MAX_SENT_PAGES`: each caller decides what an incomplete read means.
+    A message with no ``sentDateTime`` is kept (Graph filtered it in)."""
     path = (
         ops._mail_path("mailFolders", SENT_ITEMS_FOLDER, "messages")
-        + "?$select=id,sentDateTime,conversationId&$top=50&$orderby="
+        + "?$select=id,sentDateTime,conversationId,hasAttachments&$top=50"
+        + ("&$expand=" + urllib.parse.quote("attachments($select=name,isInline)", safe="") if attachments else "")
+        + "&$orderby="
         + urllib.parse.quote("sentDateTime desc", safe="")
         + "&$filter="
         + urllib.parse.quote(f"sentDateTime ge {since} and conversationId eq '{_quoted(conversation_id)}'", safe="")
     )
+    found: list[dict] = []
     for _page in range(_MAX_SENT_PAGES):
         page = _read(ops, path)
         value = page.get("value")
@@ -241,15 +247,56 @@ def sent_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str
                 continue
             sent = str(m.get("sentDateTime") or "")
             if not sent or sent >= since:
-                return True
+                found.append(m)
         nxt = page.get("@odata.nextLink")
         if not (isinstance(nxt, str) and nxt):
-            return False
+            return found, True
         if not nxt.startswith(ops._graph_base + "/"):
-            return True  # a next page we will not follow is not evidence of absence
+            return found, False  # a next page we will not follow is not evidence of absence
         path = nxt[len(ops._graph_base) :]
-    # More pages than we read: refuse rather than assume the rest are empty.
-    return True
+    return found, False
+
+
+def sent_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str) -> bool:
+    """Whether this mailbox SENT anything in this conversation at or after ``since``.
+
+    A reply by any path (the inbound turn, a released hold, a person in Outlook)
+    counts. An unknown conversation or receipt time, or a read that could not
+    reach every page, is treated as answered: the caller refuses rather than
+    risk a second reply.
+    """
+    if not conversation_id or not since:
+        return True
+    found, complete = _sent_in_conversation(ops, conversation_id, since)
+    return bool(found) or not complete
+
+
+def sent_file_names_in_conversation(
+    ops: MsGraphOps, conversation_id: str, since: str, *, skip: frozenset[str] = frozenset()
+) -> set[str]:
+    """The names (case-folded) of the FILE attachments on messages this mailbox
+    sent in this conversation at or after ``since``, leaving out the message ids
+    in ``skip``, read back from Sent Items.
+
+    The proof a records job's files reached the requester when SMD answered by
+    hand (``records_verbs`` close, 2026-12-02). Only a file attachment counts:
+    an inline one (a signature logo) does not, nor an item or a link attachment
+    (a share link is a delivery outside the thread). An unknown conversation or
+    time proves nothing, and a read that could not reach every page proves only
+    what it saw. A failure to read raises, like every read here."""
+    if not conversation_id or not since:
+        return set()
+    found, _complete = _sent_in_conversation(ops, conversation_id, since, attachments=True)
+    names: set[str] = set()
+    for m in found:
+        if str(m.get("id") or "") in skip:
+            continue
+        listed = m.get("attachments")
+        for a in listed if isinstance(listed, list) else []:
+            kind = str(a.get("@odata.type") or _FILE_ATTACHMENT) if isinstance(a, dict) else ""
+            if kind == _FILE_ATTACHMENT and a.get("isInline") is not True and str(a.get("name") or "").strip():
+                names.add(str(a["name"]).strip().casefold())
+    return names
 
 
 __all__ = [
@@ -258,5 +305,6 @@ __all__ = [
     "participants_of",
     "received_by_graph_id",
     "received_in_conversation",
+    "sent_file_names_in_conversation",
     "sent_in_conversation_since",
 ]

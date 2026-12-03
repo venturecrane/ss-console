@@ -124,7 +124,7 @@ def records_reply(broker: BrokerContext, action: str, request: dict[str, Any]) -
         return bound_ops.reply(body)
 
     try:
-        return dispatch_transmit(
+        result = dispatch_transmit(
             broker,
             action,
             {k: v for k, v in request.items() if k != "for_job"},
@@ -140,6 +140,15 @@ def records_reply(broker: BrokerContext, action: str, request: dict[str, Any]) -
         if state["marked"]:
             _settle_failed_post(broker, ledger, job_id, raw, message_id, exc, str(state["at"]))
         raise
+    # The release's own Sent Items id: SMD's close leaves this message out of the
+    # proof that the records went (it is the job's answer, words and all).
+    sent = result.get("graph_message_id") if isinstance(result, dict) else None
+    if isinstance(sent, str) and sent:
+        try:
+            ledger.note_delivery(job_id, {"reply_message_id": sent})
+        except Exception as exc:  # noqa: BLE001 - the reply went; the note is best effort
+            logger.warning("records job %s: could not note its reply's id (%s)", job_id, type(exc).__name__)
+    return result
 
 
 def _settle_failed_post(

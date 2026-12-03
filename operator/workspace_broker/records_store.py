@@ -170,6 +170,12 @@ class RecordsLedger(ReplyOnce, RecentJobs, SpendMeter):
     ) -> None:
         delivery = dict(json.loads(cur["delivery_json"]) if cur["delivery_json"] else {})
         delivery.update(f.get("delivery") or {})
+        # The moment the job entered held, in the same write: ``updated_at``
+        # also moves on a same-state note, so SMD's close cannot read the hold
+        # from it (records_verbs.files_sent, 2026-12-02 review).
+        entered_held = state == "held" and cur["state"] != "held"
+        if entered_held:
+            delivery["held_at"] = now
         conn.execute(
             "UPDATE records_jobs SET state=?, updated_at=?, attempt=attempt + ?, "
             "cents=CASE WHEN ? THEN ? ELSE cents END, "
@@ -180,7 +186,8 @@ class RecordsLedger(ReplyOnce, RecentJobs, SpendMeter):
             (
                 state, now, 1 if cur["state"] == "failed" and state == "running" else 0,
                 "cents" in f, f.get("cents"), "reason" in f, f.get("reason"), "stage" in f, f.get("stage"),
-                delivery.get("review_id"), "delivery" in f, json.dumps(delivery, sort_keys=True), job_id,
+                delivery.get("review_id"), "delivery" in f or entered_held, json.dumps(delivery, sort_keys=True),
+                job_id,
             ),
         )  # fmt: skip
         for it in f.get("items") or []:
@@ -190,6 +197,27 @@ class RecordsLedger(ReplyOnce, RecentJobs, SpendMeter):
                 "updated_at=excluded.updated_at",
                 (job_id, it["n"], it["outcome"], it["files"], now),
             )
+
+    def note_delivery(self, job_id: str, facts: dict[str, str]) -> None:
+        """Add broker-read facts to a job's delivery record: the request's thread
+        (``conversation_id``, read at submit) and its own release's Sent Items id
+        (``reply_message_id``, ``records_reply``). A fact, not a move: the row's
+        state and ``updated_at`` stay."""
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            cur = conn.execute("SELECT delivery_json FROM records_jobs WHERE job_id=?", (job_id,)).fetchone()
+            if cur is None:
+                conn.rollback()
+                return
+            delivery = dict(json.loads(cur["delivery_json"]) if cur["delivery_json"] else {})
+            delivery.update({k: v for k, v in facts.items() if v})
+            conn.execute(
+                "UPDATE records_jobs SET delivery_json=? WHERE job_id=?", (json.dumps(delivery, sort_keys=True), job_id)
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
     # ---- SMD's close -----------------------------------------------------------------------
     def close(self, job_id: str, reason: str, source_ref: str) -> dict[str, Any]:
