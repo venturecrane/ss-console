@@ -114,7 +114,15 @@ applies yet, each with the set types it rides on
 listed type and the listed rule is frozen for this job, the whole job fails
 before anything is paid, the firm hears nothing more, and `smd-needs.json`
 carries the frozen rules: draft the request by hand. A listed rule the job did
-not freeze stops nothing. Remove a rule's entry once code applies it.
+not freeze stops nothing. A change request to filed sets stops the same way,
+with one exception: an entry marked `met_by: index` (the only value the file
+accepts) does not stop a change to a production document whose index of
+exhibits was filed as a paired file of its own. The rule is met by what was
+filed, so the change goes on, and ends `rule_uncoded` with nothing filed only
+if it would cite an exhibit that index does not list. An entry without
+`met_by` stops every change it rides on. At release, the firm's entry for its
+exhibits rule gets `met_by: index`; no other entry does. Remove a rule's entry
+once code applies it.
 
 A delivered form set's answers are kept in the lane's store,
 `<run dir>/drafting-form-answers/<job id>.json`, so a change request revises

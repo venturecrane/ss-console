@@ -1000,6 +1000,19 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # The code is the answer key's ``REASON`` (the builder may rename it in both places).
     ("rule_without_code_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
      "test_drafting_uncoded_rule_stop.py::test_a_two_set_request_where_one_set_carries_the_rule_stops_the_whole_job"),
+    # 2026-12-02: a CHANGE to a production document with no paired index file stops the same way.
+    ("change_with_no_paired_index_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_uncoded_rule_change.py::test_the_same_change_with_no_paired_index_stops_before_spend"),
+    # 2026-12-02: its paired index file meets the rule, so the change files...
+    ("change_with_a_paired_index_files", "", "firm", ("delivered",), "", "",
+     "test_drafting_uncoded_rule_change.py::test_a_change_to_a_production_set_whose_index_is_paired_is_not_stopped"),
+    # A listed rule not marked met_by: index is never met by a paired index: the change stops.
+    ("unmarked_rule_stops_a_change_with_a_paired_index", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_uncoded_rule_change.py::"
+     "test_a_listed_rule_not_marked_met_by_index_still_stops_a_change_with_a_paired_index"),
+    # ...unless it cites an exhibit that index does not list: the same ending, nothing filed.
+    ("change_citing_an_unlisted_exhibit_files_nothing", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_uncoded_rule_change.py::test_a_change_citing_an_exhibit_the_paired_index_lacks_files_nothing"),
     # The rule step (item 1): a rule scoped to set types frozen while a planned set is of no type
     # code knows stops the whole job before spend, the same ending, so the firm reads nothing new.
     ("scoped_rule_on_a_set_of_no_known_type_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",

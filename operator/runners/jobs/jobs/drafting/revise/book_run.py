@@ -332,6 +332,8 @@ def render(run: Any, k: int) -> dict[str, Any]:
         if target is not None:
             change = index_fix.recompute(target[1], index_fix.produced(doc), index_fix.produced(after))
             plan["index_did"], plan["left"] = list(change.did), plan["left"] + [list(x) for x in change.left]
+            # Letters the change now cites that the index lists nowhere (``set_run._index_kept``).
+            plan["unlisted"] = [[n, what] for n, code, what in change.left if code == "exhibit_unresolved"]
             if target[0] == k:
                 edits = change.edits
             else:
