@@ -167,6 +167,16 @@ def lacks(tpl: list[str], vals: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(REQUIRED[k] for k in gone))
 
 
+def short(tpl: list[str], vals: dict[str, Any], court: bool) -> bool:
+    """True when the form would print less than a draft's head does today: the
+    firm's attorney block, or in a court case its court lines, are in the form
+    and the job holds none, so ``render`` would drop the line. Such a unit keeps
+    the draft's head with code's edits to it (``response_owned``)."""
+    used = {m.group(1) for ln in tpl for m in SLOT.finditer(ln)}
+    keys = ["attorney_block", *(["court_name", "county"] if court else [])]
+    return any(k in used and not vals.get(k) for k in keys)
+
+
 def render(tpl: list[str], vals: dict[str, Any]) -> list[str]:
     """The form ``tpl`` filled from ``vals``. A line or table row whose slots
     are all empty is dropped; the attorney block, alone on its line, is one
@@ -192,42 +202,72 @@ def render(tpl: list[str], vals: dict[str, Any]) -> list[str]:
 
 
 def first_item(lines: list[str], req: re.Pattern[str]) -> int:
-    """The first section heading or restated-request label (``req``), else ``len(lines)``."""
+    """The first section heading, restated-request label (``req``) or line that
+    starts the closing ("Dated:", ``firm_frame.CLOSING_START``), else
+    ``len(lines)``: a head is never looked for in or past the closing, whose
+    "Attorneys for" line is the signature's."""
     for i, ln in enumerate(lines):
         if _SECTION.match(ln) or (not _TABLE.match(ln) and req.match(ln)):
+            return i
+        if firm_frame.CLOSING_START.match(ln.strip("*_ ")):
             return i
     return len(lines)
 
 
-def _structure(lines: list[str], end: int) -> list[int]:
-    """The non-blank lines above ``end`` that are head structure: a table row,
-    an identification line, an "Attorneys for" line or anything above the last
-    one, or a line with letters and no lower-case letter."""
-    att = [i for i in range(end) if _ATTORNEYS_FOR.match(_plain(lines[i]))]
-    last = att[-1] if att else -1
-    out = []
-    for i in range(end):
-        ln, plain = lines[i], firm_frame.plain(lines[i])
-        if not ln.strip():
+_CAPTION_ROW = re.compile(r"(?i)\bcase\s+no\b|\svs?\.\s")
+
+
+def _head_tables(lines: list[str], end: int) -> set[int]:
+    """The table rows above ``end`` in a table that carries a caption row
+    ("Case No.", "v.") or an identification row: the head's own tables."""
+    out: set[int] = set()
+    i = 0
+    while i < end:
+        if not _TABLE.match(lines[i]):
+            i += 1
             continue
-        if (
-            _TABLE.match(ln)
-            or firm_frame.ID_LINE.search(plain)
-            or firm_frame.SERVED_LINE.match(plain)
-            or i <= last
-            or (re.search(r"[A-Za-z]", ln) and not re.search(r"[a-z]", ln))
-        ):
-            out.append(i)
+        j = i
+        while j < end and _TABLE.match(lines[j]):
+            j += 1
+        if any(_CAPTION_ROW.search(lines[k]) or firm_frame.ID_LINE.search(firm_frame.plain(lines[k]))
+               for k in range(i, j)):  # fmt: skip
+            out |= set(range(i, j))
+        i = j
     return out
 
 
+def _last_head_line(lines: list[str], end: int) -> int:
+    """The last line above ``end`` that only a head carries: an identification
+    or service line, a row of a caption or identification table, or the head's
+    "Attorneys for" line (the first, when no caption or identification line
+    comes before it) and the attorney block above it. A line between two of
+    them (a court line, a title) is head; everything below the last is the
+    body's: a preamble, a section heading or objection the model wrote in
+    capitals, a table of its own, a sentence that starts "Attorneys for"
+    (2026-12-03 review: the body's own "RESPONSES TO REQUESTS FOR PRODUCTION"
+    heading, a preamble and whole bodies went with the head)."""
+    tables = _head_tables(lines, end)
+
+    def ident(i: int) -> bool:
+        plain = firm_frame.plain(lines[i])
+        return bool(firm_frame.ID_LINE.search(plain) or firm_frame.SERVED_LINE.match(plain))
+
+    first_id = next((i for i in range(end) if i in tables or ident(i)), end)
+    above = next((i for i in range(first_id) if _ATTORNEYS_FOR.match(_plain(lines[i]))), -1)
+    last = -1
+    for i in range(end):
+        if lines[i].strip() and (i <= above or i in tables or ident(i)):
+            last = i
+    return last
+
+
 def strip(lines: list[str], req: re.Pattern[str], floor: int = 0) -> tuple[list[str], list[str]]:
-    """(the model's head, the rest): the head ends at the last head-structure
-    line above the first item (``first_item``), and at least at ``floor`` (a
-    head code rendered). Mixed-case prose between there and the first item
-    stays as the model's. No title wording is parsed."""
+    """(the model's head, the rest): the head ends at the last line only a head
+    carries above the first item (``first_item``, ``_last_head_line``), and at
+    least at ``floor`` (a head code rendered). Everything below it stays as the
+    model's, so no body line is discarded. No title wording is parsed."""
     end = first_item(lines, req)
-    last = max([floor - 1, *_structure(lines, end)])
+    last = max(floor - 1, _last_head_line(lines, end))
     return lines[: last + 1], lines[last + 1 :]
 
 
