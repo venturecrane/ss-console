@@ -185,4 +185,11 @@ lanes:
       Accepted on the seat 2026-10-30 after a proof run, job
       01M67A8SHR0HB9HVP3C70P9A36 (vfy_01M67D1901WDQQNQSMA5PKJNFM); held only in
       the seat's runtime proof record until this seed.
+  matter-records:
+    proven_at: '2026-11-04'
+    evidence: >-
+      Accepted on the seat 2026-11-04T04:06Z (vfy_01M6JA55RDXK0JQE3A6AAHWCVM);
+      held only in the seat's runtime proof record until this seed. Since
+      2026-12-03 a records job closes only on proof in Sent Items that the
+      files reached the requester's thread, or a named no-files reason (#4328).
 revoked: []
