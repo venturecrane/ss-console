@@ -447,7 +447,10 @@ class MedchronVerbs:
             # (`jobs.medchron.allowance credit --job`), 0 when none. The
             # Operator says the waiver sentence only when this is > 0.
             job["smd_page_credit_pages"] = self._db.job_credited_pages(job_id)
-            job.update({"redo_of": row["redo_of"]} if row.get("redo_of") else {})  # the seat sends its reply
+            if row.get("redo_of"):
+                # A redo: the seat sends its reply, and the runner holds it
+                # when the firm has had a newer chronology since (``medchron_redo``).
+                job.update({"redo_of": row["redo_of"], "redo_newer": medchron_redo.newer_delivery(self._db, job_id)})
             return {"ok": True, "job": job}
         if matter_id:
             matter = self._db.delivered_coverage(matter_id)
@@ -588,8 +591,9 @@ class MedchronVerbs:
         )
         if routed is not None:
             return {"ok": True, "accepted": False, "reason": routed}
-        # A redo is not charged to the cycle allowance (its pages are credited
-        # at its delivery), so a spent allowance does not refuse it.
+        # A redo is not charged to the cycle allowance (its pages are never
+        # debited, ``medchron_ledger._DEBITS_SQL``), so a spent allowance does
+        # not refuse it.
         if state["remaining"] <= 0 and redo is None:
             return {
                 "ok": True,
@@ -708,8 +712,8 @@ class MedchronVerbs:
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py)
         row = self._db.record(job_id, state, fields)
         # A redo's delivery supersedes the chronology it rebuilt (once) and
-        # credits any pages read past its first credit (``medchron_redo``).
-        redone = medchron_redo.on_delivered(self._db, row, self._audit) if state == "delivered" else None
+        # names a newer delivery it left live (``medchron_redo``).
+        redone = medchron_redo.on_delivered(self._db, row) if state == "delivered" else None
         if medchron_progress.is_stage_note(state, fields):
             # Progress, not a transition: the row's stage moves, and the audit
             # chain keeps one RUNNING row per start, as it always has.

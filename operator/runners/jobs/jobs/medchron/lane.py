@@ -187,6 +187,7 @@ class MedchronLane(Daemon):
         doc.update(vision_seed.staged_fields(env, self.run_dir, job_id))
         if env.get("redo_of"):
             self._seed_redo(env, data_root / self.customer_slug)
+            doc["redo_newer"] = self._redo_newer(job_id)
         # The month's state is read FRESH here, on every run and every resume,
         # never taken from the envelope: the envelope's copy was true when the
         # job was submitted and is stale the moment any other job records cents.
@@ -232,6 +233,18 @@ class MedchronLane(Daemon):
             fields.update(delivery_fields(worst, outcomes))
         return state, fields, stage
 
+    def _redo_newer(self, job_id: str) -> str:
+        """``none``, the newer delivered job's id, or ``unknown`` when the
+        broker could not be read (render then holds: ``redo.newer``)."""
+        try:
+            job = self.broker.status(job_id) or {}
+        except Exception as exc:  # noqa: BLE001 - could not ask is never "none newer"
+            logger.error("redo %s: newer-delivery read failed: %s", job_id, exc)
+            return "unknown"
+        if "redo_newer" not in job:
+            return "unknown"
+        return str(job["redo_newer"]) if job["redo_newer"] else "none"
+
     def _seed_redo(self, env: dict[str, Any], slug_dir: Path) -> None:
         """A redo's work is the delivered job's, staged by ``redo_form``, seeded
         once, every stage from the merge on reopened (``redo_seed``). A redo
@@ -240,7 +253,7 @@ class MedchronLane(Daemon):
 
         try:
             redo_seed.seed(
-                redo_seed.staging(self.run_dir, str(env["redo_of"])),
+                redo_seed.staging(self.run_dir, str(env.get("redo_staging") or "")),
                 slug_dir,
                 [str(u["unit"]) for u in env["units"]],
                 [s.name for s in dag.stages_from(redo_seed.FROM_STAGE)],
@@ -369,6 +382,9 @@ class MedchronLane(Daemon):
             f"Run the {SKILL} skill's DELIVER mode for chronology job {job_id}.",
             load_line(SKILL),
             f"Outcome: {state}. Matter number: {matter_no}.",
+            # SMD's redo: the seat sends its one-sentence reply in code
+            # (hermes-smd-reply ``turn_sources.WAKE_REDO``).
+            *(["Redo: yes."] if env.get("redo_of") else []),
             update_outcome.totals_line(fields, len(upd) > 1),
             *upd,
         ]

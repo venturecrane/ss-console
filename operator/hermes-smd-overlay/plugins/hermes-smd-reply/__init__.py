@@ -2042,8 +2042,8 @@ def _deliver_job_reply(session_id: str) -> str:
     """Send a code-sent job's reply in the broker's words, once per job, on a
     Graph seat (the only one with a bound reply). ``none`` when this turn owes
     none. Never raises."""
-    src = binding.TURN_SOURCES
-    wake = job_reply.owed(src.wake_job(session_id), src.scheduled(session_id), job_reply.redo_row)
+    sources = binding.TURN_SOURCES
+    wake = job_reply.owed_for(sources, session_id)
     if wake is None or _JOB_REPLIES.settled(turn := job_reply.turn_key(session_id, wake)):
         return "none"
     try:

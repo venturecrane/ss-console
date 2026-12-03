@@ -25,17 +25,25 @@ THE RULES, each held here or at the call sites named:
   lands in the firm's original thread (``reply_binding``).
 * Only the NEWEST live delivered row for those clients, and only a full run
   (never an update or a run on named files).
-* NOT charged to the firm's cycle page allowance. While it runs, the metering
-  read gives it the delivered job's pages as headroom (``headroom``; nothing
-  written). At its delivery one page credit brings its work group's credit up
-  to the group's debited pages (``medchron_credits``, the mechanism the console
-  already nets out), so a retried or twice-recorded delivery never credits
-  twice. The cents stay on the row: SMD's spend budget and the per-job cap
-  count them. ``redo_of`` is written in the row's INSERT, before the queue
-  file exists.
+* NOT charged to the firm's cycle page allowance. A row with ``redo_of`` set
+  counts no pages and no documents in the allowance's debit from its submit
+  on, whatever its ending (``medchron_ledger._DEBITS_SQL``; the console
+  reads the same column). While it runs, the metering read gives it the
+  delivered job's pages as headroom (``headroom``; nothing written), so a
+  spent cycle does not stop it. The cents stay on the row: SMD's spend
+  budget and the per-job cap count them. ``redo_of`` is written in the row's
+  INSERT, before the queue file exists.
+* One redo of a delivered job at a time (``target_refusal``, ``in_flight``).
+  Its saved work is staged under a token the redo's own envelope names
+  (``redo_staging``), so a second ``redo_form`` never touches a queued
+  redo's staging.
 * On the redo's delivery every live delivered row for the same matter and
-  clients is marked ``superseded_by`` the redo, so every reader of what the
-  firm holds reads only the new chronology (``medchron_update._live_deliveries``).
+  clients created at or before the row it rebuilds is marked
+  ``superseded_by`` the redo, so every reader of what the firm holds reads
+  only the new chronology (``medchron_update._live_deliveries``). A row
+  delivered after it is never superseded: the runner holds a redo when one
+  exists (``newer_delivery``, read at every run start), and this is the
+  backstop for one delivered while the redo ran.
 * The reply is one fixed sentence with the page counts of both documents
   (``delivered_matter`` ``redo``), measured by code: the old document by
   ``redo_form`` before submit (its bytes checked against the delivered row's
@@ -53,6 +61,9 @@ from .medchron_update import client_keys
 #: A job id (a ULID), as the runner's ``medchron/job.py`` reads ``redo_of``.
 _JOB_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+#: The staging token ``redo_form`` names the saved work by (the runner's
+#: ``redo_seed.staging``): one directory name, never a path.
+_TOKEN_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z_-]{7,79}$")
 #: The work fields kept at submit for a later redo. Not ``units`` (kept by
 #: ``medchron_identity``) and never who asked (the ledger row keeps that).
 _WORK = ("incident", "injuries", "selection")
@@ -152,7 +163,10 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
         raise RedoRefused(
             "bad_request", "redo.old_sha256 must be the sha256 of the delivered document that was measured"
         )
-    return {"of": of, "by": by[:120], "why": why[:500], "pages_before": before, "old_sha256": sha}
+    staging = str(raw.get("staging") or "")
+    if not _TOKEN_RE.match(staging):
+        raise RedoRefused("bad_request", "redo.staging must name the staged saved work (a token, not a path)")
+    return {"of": of, "by": by[:120], "why": why[:500], "pages_before": before, "old_sha256": sha, "staging": staging}
 
 
 def raw_envelope(ledger: Any, redo: dict[str, Any] | None, given: dict[str, Any]) -> dict[str, Any]:
@@ -167,7 +181,12 @@ def mark(validated: dict[str, Any], redo: dict[str, Any] | None) -> dict[str, An
     """The validated envelope, carrying ``redo_of`` and the old page count for a redo."""
     if redo is None:
         return validated
-    return {**validated, "redo_of": redo["of"], "redo_pages_before": redo["pages_before"]}
+    return {
+        **validated,
+        "redo_of": redo["of"],
+        "redo_pages_before": redo["pages_before"],
+        "redo_staging": redo["staging"],
+    }
 
 
 def envelope(ledger: Any, redo: dict[str, Any], given: dict[str, Any]) -> dict[str, Any]:
@@ -225,6 +244,42 @@ def _live_rows(ledger: Any, matter_id: str, keys_json: str) -> list[str]:
     return [str(r[0]) for r in rows]
 
 
+def in_flight(ledger: Any, old: str) -> str | None:
+    """The id of a redo of ``old`` that has not failed (queued, running, held
+    or delivered), or None."""
+    conn = ledger._connect()
+    try:
+        got = conn.execute(
+            "SELECT id FROM medchron_jobs WHERE redo_of=? AND state != 'failed' ORDER BY created_at DESC LIMIT 1",
+            (str(old),),
+        ).fetchone()
+    finally:
+        conn.close()
+    return str(got[0]) if got is not None else None
+
+
+def newer_delivery(ledger: Any, job_id: str) -> str | None:
+    """For a redo: a live delivered row for the same matter and clients created
+    after the row it rebuilds (other than the redo itself), newest first, or
+    None. The firm holds that one now, so the redo must not file (the runner
+    holds it, ``redo_refused:not_newest``)."""
+    row = ledger.read(job_id) or {}
+    old = ledger.read(str(row.get("redo_of") or "")) if row.get("redo_of") else None
+    if old is None:
+        return None
+    conn = ledger._connect()
+    try:
+        got = conn.execute(
+            "SELECT id FROM medchron_jobs WHERE matter_id=? AND client_keys=? AND state='delivered' "
+            "AND superseded_by IS NULL AND id NOT IN (?, ?) AND (created_at > ? OR (created_at = ? AND id > ?)) "
+            "ORDER BY created_at DESC, id DESC LIMIT 1",
+            (old["matter_id"], old["client_keys"], old["id"], job_id, old["created_at"], old["created_at"], old["id"]),
+        ).fetchone()
+    finally:
+        conn.close()
+    return str(got[0]) if got is not None else None
+
+
 def target_refusal(ledger: Any, redo: dict[str, Any]) -> Any:
     """``delivered_refusal``'s check for a redo: None when ``redo_of`` names
     the NEWEST live delivered row for the same matter and clients, a full run
@@ -249,6 +304,9 @@ def target_refusal(ledger: Any, redo: dict[str, Any]) -> Any:
                 "redo_refused:update_row: the job named for the redo was an update or a run on named files, not the whole "
                 "chronology; nothing was queued"
             )
+        running = in_flight(ledger, row["id"])
+        if running is not None:
+            return f"redo_refused:in_flight: job {running} already redoes job {row['id']}; nothing was queued"
         newest = _live_rows(ledger, row["matter_id"], row["client_keys"])
         if newest[:1] != [row["id"]]:
             return f"redo_refused:not_newest: job {newest[0]} is the newest chronology delivered for these clients; redo that one instead"
@@ -267,64 +325,51 @@ def target_refusal(ledger: Any, redo: dict[str, Any]) -> Any:
 
 
 def headroom(ledger: Any, job_id: str) -> int:
-    """The pages a redo may read without touching the firm's allowance while
-    it runs: the delivered job's pages (0 for any other job). Nothing is
-    written; the credit is written once, at the redo's delivery."""
+    """The pages a redo may read however spent the firm's cycle is: the
+    delivered job's pages (0 for any other job). Nothing is written, and the
+    redo's own pages are never debited (``medchron_ledger._DEBITS_SQL``)."""
     row = ledger.read(job_id) or {}
     if not row.get("redo_of"):
         return 0
     return int((ledger.read(str(row["redo_of"])) or {}).get("pages") or 0)
 
 
-def _group_pages(ledger: Any, job_id: str) -> int:
-    """The work group's debited pages (``debits`` takes the group's MAX)."""
-    conn = ledger._connect()
-    try:
-        got = conn.execute(
-            "SELECT COALESCE(MAX(g.pages), 0) FROM medchron_jobs g WHERE COALESCE(g.work_digest, g.id) IN "
-            "(SELECT COALESCE(j.work_digest, j.id) FROM medchron_jobs j WHERE j.id = ?)",
-            (job_id,),
-        ).fetchone()
-    finally:
-        conn.close()
-    return int(got[0] or 0)
-
-
-def on_delivered(ledger: Any, row: dict[str, Any], audit: Any) -> dict[str, Any] | None:
+def on_delivered(ledger: Any, row: dict[str, Any]) -> dict[str, Any] | None:
     """At the redo's delivery: every live delivered row for the same matter and
-    clients is superseded by it, and its work group's pages are credited so the
-    firm's allowance is not charged (audited). The credit is the group's
-    debited pages less every page already credited to the group, so a
-    delivery recorded twice, or a retried redo of the same work, never credits
-    twice. Returns what was done, None for a row that is not a redo."""
-    old = row.get("redo_of")
-    if not old:
+    clients created at or before the row it rebuilds is superseded by it. A
+    row delivered after that one is left as it is and named (``newer``): the
+    firm holds it, and the runner holds a redo that knows of one before it
+    files. Returns what was done, None for a row that is not a redo."""
+    old_id = row.get("redo_of")
+    if not old_id:
         return None
+    old = ledger.read(str(old_id)) or {}
+    at = str(old.get("created_at") or "")
     conn = ledger._connect()
     try:
         cur = conn.execute(
             "UPDATE medchron_jobs SET superseded_by=? WHERE matter_id=? AND client_keys=? AND state='delivered' "
-            "AND superseded_by IS NULL AND id != ?",
-            (row["id"], row["matter_id"], row["client_keys"], row["id"]),
+            "AND superseded_by IS NULL AND id != ? AND (created_at < ? OR (created_at = ? AND id <= ?))",
+            (row["id"], row["matter_id"], row["client_keys"], row["id"], at, at, str(old_id)),
         )
         conn.commit()
         superseded = cur.rowcount
     finally:
         conn.close()
-    short = _group_pages(ledger, row["id"]) - ledger.job_credited_pages(row["id"])
-    if short > 0:
-        why = f"redo of delivered chronology {old} in the current form, not charged"
-        credit = ledger.add_credit(pages=short, by="smd redo", why=why, job_id=row["id"])
-        meta = {"credit_id": credit["id"], "pages": credit["pages"], "by": "smd redo", "job_id": row["id"]}
-        audit("MEDCHRON_ALLOWANCE_CREDITED", meta, row["matter_id"])
-    return {"redo_of": old, "superseded": superseded}
+    out: dict[str, Any] = {"redo_of": old_id, "superseded": superseded}
+    newer = newer_delivery(ledger, row["id"])
+    if newer is not None:
+        out["newer"] = newer
+    return out
 
 
 __all__ = [
     "RedoRefused",
     "envelope",
     "headroom",
+    "in_flight",
     "mark",
+    "newer_delivery",
     "on_delivered",
     "parse",
     "raw_envelope",

@@ -39,11 +39,17 @@ SENTENCES: dict[str, dict[str, str]] = {
         "current_review": "The records review filed beside the chronology lists each file, its pages, and what it is.",
         # 2026-12-02 (``medchron_redo``): SMD's redo of a delivered chronology in
         # the current form. The whole reply; it asks nothing. Both counts are the
-        # documents' own pages, measured by code (``jobs.medchron.redo_pages``).
-        "redo": (
-            "We've redone this chronology so each visit is written once: {old} pages before, {new} now."
-            " Administrative pages (consent, registration and similar forms) are still included in this one so "
+        # documents' own pages, measured by code (``jobs.medchron.redo``). The
+        # second sentence follows what the job recorded (``_redo``): the form
+        # the redo kept and the firm's setting when it rendered.
+        "redo": "We've redone this chronology so each visit is written once: {old} pages before, {new} now.",
+        "redo_admin_kept_now_omit": (
+            "Administrative pages (consent, registration and similar forms) are still included in this one so "
             "nothing had to be read again; chronologies from here on leave them out."
+        ),
+        "redo_admin_kept": (
+            "Administrative pages (consent, registration and similar forms) are still included in this one so "
+            "nothing had to be read again."
         ),
     },
     "demand": {
@@ -295,7 +301,22 @@ def _redo(row: dict[str, Any], delivery: dict[str, Any]) -> str | None:
     got = delivery.get("redo")
     if not isinstance(got, dict) or got.get("of") != row.get("redo_of"):
         return ""
-    return _s("medchron", "redo", old=positive(got.get("pages_before")), new=positive(got.get("pages_after"))) or ""
+    lead = _s("medchron", "redo", old=positive(got.get("pages_before")), new=positive(got.get("pages_after")))
+    if not lead:
+        return ""
+    return " ".join(x for x in (lead, _redo_admin(got)) if x)
+
+
+def _redo_admin(got: dict[str, Any]) -> str | None:
+    """The redo's second sentence, from what the job recorded: none when the
+    redo is written without administrative pages (the delivered job already
+    was); otherwise that they are still included, adding that chronologies
+    from here on leave them out only when the firm's setting is ``omit``."""
+    if got.get("admin_pages") == "omit":
+        return None
+    if got.get("firm_admin_pages") == "omit":
+        return _s("medchron", "redo_admin_kept_now_omit")
+    return _s("medchron", "redo_admin_kept")
 
 
 def medchron(row: dict[str, Any], reads: dict[str, Any]) -> str:

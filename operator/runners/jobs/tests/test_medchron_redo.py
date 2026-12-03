@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import shutil
 from types import SimpleNamespace
 from typing import Any
 
@@ -92,21 +93,25 @@ def test_an_unseeded_redo_is_refused_before_it_lists_the_matter(
     assert outcome == dag.REFUSED and "saved work" in reason
 
 
-# -- the saved work: staged, seeded once, rebuilt from the merge on ------------------
+# -- the saved work: only what comes before the merge is seeded --------------------
 
 
 def _delivered_work(root: Path, unit: str = "alpha") -> Path:
-    """A delivered job's data/<slug>/ with every kind of file a redo meets."""
+    """A delivered job's data/<slug>/ with every kind of file a redo meets:
+    what the stages before the merge wrote, and what the merge and later
+    stages wrote (which must never reach the redo's own directory)."""
     src = root / "old" / "data" / "example"
     run, out = src / "runs" / unit, src / "out" / unit
     (run / "entry_read").mkdir(parents=True)
     out.mkdir(parents=True)
     (src / "extracted.jsonl").write_text('{"id": "d-1", "pages": 3}\n')
-    (src / "text").mkdir()
-    (src / "text" / "d-1.txt").write_text("page text")
+    for rel, body in (("text/d-1.txt", "page text"), ("raw/f1.pdf", "pdf"), (f"units/{unit}.json", "{}")):
+        (src / rel).parent.mkdir(parents=True, exist_ok=True)
+        (src / rel).write_text(body)
     (src / "scanned_labels.json").write_text("{}")
     (src / "review-policy.json").write_text("{}")
-    for name in ("clusters.md", "merged.md", "entries.md"):
+    (src / "drops.json").write_text('{"manual_drops": {"1": [2]}, "citation_edits": []}')
+    for name in ("clusters.md", "merged.md", "entries.md", "map-001.md", "entries_final.md"):
         (run / name).write_text(f"{name}\n")
     (run / "entries_scoped_final.md").write_text(ENTRIES_BEFORE)
     (run / "entries_condensed.md").write_text(ENTRIES_AFTER)
@@ -117,6 +122,8 @@ def _delivered_work(root: Path, unit: str = "alpha") -> Path:
         "entry_read.json",
         "tripwire-release.json",
         "review_repair.json",
+        "exhibit_merges.json",
+        "collapse.json",
     ):
         (run / name).write_text("{}")
     st = RunState.load_or_new(state_path(src.parent, "example", unit), slug="example", unit=unit)
@@ -133,54 +140,80 @@ def _delivered_work(root: Path, unit: str = "alpha") -> Path:
 
 PAGE_MAP = [{"exhibit": 1, "title": "Clinic", "files": [{"id": "d-1", "start_page": 1}], "total_pages": 2}]
 ENTRIES_BEFORE = (
-    "01/02/2026\nPhysical therapy visit\nLong routine text one. [Exhibit 1 p. 1]\n\n"
-    "01/09/2026\nPhysical therapy visit\nLong routine text two. [Exhibit 1 p. 2]"
+    "01/02/2026\nPhysical therapy visit\nLong routine text one. (Exhibit 1 - p. 1)\n\n"
+    "01/09/2026\nPhysical therapy visit\nLong routine text two. (Exhibit 1 - p. 2)"
 )
 ENTRIES_AFTER = (
-    "01/02/2026\nPhysical therapy visit\nShort one. [Exhibit 1 p. 1]\n\n"
-    "01/09/2026\nPhysical therapy visit\nShort two. [Exhibit 1 p. 2]"
+    "01/02/2026\nPhysical therapy visit\nShort one. (Exhibit 1 - p. 1)\n\n"
+    "01/09/2026\nPhysical therapy visit\nShort two. (Exhibit 1 - p. 2)"
 )
+TOKEN = f"{OLD}-0001"
+SEEDED = {
+    "extracted.jsonl",
+    "text/d-1.txt",
+    "raw/f1.pdf",
+    "units/alpha.json",
+    "runs/alpha/clusters.md",
+    "runs/alpha/entries.md",
+    "runs/alpha/map-001.md",
+    "runs/alpha/state.json",
+}
 
 
-def test_staging_keeps_the_work_and_never_the_old_spend_delivery_or_reviews(tmp_path: Path) -> None:
+def _files(root: Path) -> set[str]:
+    return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+
+
+def test_a_staged_redo_holds_exactly_the_allow_list_and_a_read_only_side_copy(tmp_path: Path) -> None:
     src = _delivered_work(tmp_path)
-    dest = tmp_path / "run" / redo_seed.SEED_DIR / OLD
+    dest = redo_seed.staging(tmp_path / "run", TOKEN)
     got = redo_seed.stage(src, dest, ["alpha"])
-    run = dest / "runs" / "alpha"
-    for kept in ("extracted.jsonl", "text/d-1.txt", "scanned_labels.json"):
-        assert (dest / kept).is_file(), kept
-    for kept in ("clusters.md", "merged.md", "entries.md", "state.json", "entry_read/N1.read1.json"):
-        assert (run / kept).is_file(), kept
-    assert not (dest / "out").exists() and not (dest / "review-policy.json").exists()
-    for gone in (
-        "usage-ledger.jsonl",
-        "delivery.json",
-        "entry_read.json",
-        "tripwire-release.json",
-        "review_repair.json",
-    ):
-        assert not (run / gone).exists(), gone
-    prior = run / redo_seed.PRIOR
-    assert (prior / "entries_condensed.md").read_text() == ENTRIES_AFTER
-    assert json.loads((prior / "exhibit_pages.json").read_text())["1"]
-    assert got["units"] == ["alpha"]
+    assert _files(dest / "seed") == SEEDED
+    assert got == {"files": len(SEEDED), "prior_files": got["prior_files"], "units": ["alpha"]}
+    prior = dest / "prior"
+    assert (prior / "runs" / "alpha" / "entries_condensed.md").read_text() == ENTRIES_AFTER
+    assert (prior / "out" / "alpha" / "Exhibit 1 - Clinic.pdf").is_file() and (prior / "scanned_labels.json").is_file()
+    with pytest.raises(PermissionError):
+        (prior / "runs" / "alpha" / "merged.md").write_text("changed")
+    # The matcher itself: a later stage's file is never on the list.
+    for rel in ("runs/alpha/entries_scoped_final.md", "runs/alpha/exhibit_merges.json", "drops.json",
+                "runs/alpha/tripwire-release.json", "runs/alpha/entry_read/N1.read1.json", "out/alpha/x.pdf",
+                "runs/alpha/merged.md", "runs/alpha/collapse.json", "runs/alpha/sub/entries.md"):  # fmt: skip
+        assert not redo_seed.allowed(Path(rel)), rel
+    with pytest.raises(redo_seed.SeedMissing, match="already staged"):
+        redo_seed.stage(src, dest, ["alpha"])
     with pytest.raises(redo_seed.SeedMissing):
-        redo_seed.stage(src, dest, ["beta"])
+        redo_seed.stage(src, redo_seed.staging(tmp_path / "run", f"{OLD}-0002"), ["beta"])
+    with pytest.raises(redo_seed.SeedMissing):
+        redo_seed.staging(tmp_path / "run", "../x")
+
+
+def test_a_second_staging_never_touches_one_already_staged(tmp_path: Path) -> None:
+    src = _delivered_work(tmp_path)
+    first = redo_seed.staging(tmp_path / "run", TOKEN)
+    redo_seed.stage(src, first, ["alpha"])
+    before = _files(first)
+    second = redo_seed.staging(tmp_path / "run", f"{OLD}-0002")
+    redo_seed.stage(src, second, ["alpha"])
+    shutil.rmtree(second)  # the second run's refusal removes only its own
+    assert _files(first) == before
 
 
 def test_the_seed_reopens_every_stage_from_the_merge_on_once(tmp_path: Path) -> None:
     src = _delivered_work(tmp_path)
-    staged = redo_seed.staging(tmp_path / "run", OLD)
+    staged = redo_seed.staging(tmp_path / "run", TOKEN)
     redo_seed.stage(src, staged, ["alpha"])
     slug = tmp_path / "new" / "data" / "example"
     reopen = [x.name for x in dag.stages_from(redo_seed.FROM_STAGE)]
     assert redo_seed.seed(staged, slug, ["alpha"], reopen) is True
+    assert _files(slug) == SEEDED | {redo_seed.MARKER}
+    assert (slug.parent / redo_seed.PRIOR / "runs" / "alpha" / "entries_scoped_final.md").is_file()
     st = RunState.load_or_new(state_path(slug.parent, "example", "alpha"), slug="example", unit="alpha")
     before = [x.name for x in dag.stages()][: [x.name for x in dag.stages()].index("merge")]
     assert all(st.is_done(n) for n in before) and "download" in before and "map" in before
     assert not any(st.is_done(n) for n in reopen) and {"merge", "group", "render", "upload"} <= set(reopen)
     assert st.outcome is None and st.dollars() == 0.0
-    assert not staged.exists() and (slug / redo_seed.MARKER).is_file()
+    assert not staged.exists()
     # A resume keeps its own state: the seed is never laid down twice.
     st.finish("merge", status="done", exit_code=0, dollars=1.0, pages=None)
     assert redo_seed.seed(staged, slug, ["alpha"], reopen) is False
@@ -188,91 +221,193 @@ def test_the_seed_reopens_every_stage_from_the_merge_on_once(tmp_path: Path) -> 
     assert st2.is_done("merge")
 
 
-def test_the_lane_seeds_a_redo_when_it_writes_the_job(tmp_path: Path) -> None:
+def test_the_lane_seeds_a_redo_from_its_own_staging_when_it_writes_the_job(tmp_path: Path) -> None:
     src = _delivered_work(tmp_path)
     d = MedchronLane.__new__(MedchronLane)
     d.run_dir = tmp_path / "run"
-    redo_seed.stage(src, redo_seed.staging(d.run_dir, OLD), ["alpha"])
+    redo_seed.stage(src, redo_seed.staging(d.run_dir, TOKEN), ["alpha"])
     slug = tmp_path / "jobs" / "J1" / "data" / "example"
-    d._seed_redo({"redo_of": OLD, "units": [{"unit": "alpha"}]}, slug)
+    d._seed_redo({"redo_of": OLD, "redo_staging": TOKEN, "units": [{"unit": "alpha"}]}, slug)
     assert (slug / redo_seed.MARKER).is_file() and (slug / "runs" / "alpha" / "clusters.md").is_file()
-    # Nothing staged: logged, and the job's own first stage refuses it.
-    d._seed_redo({"redo_of": "01M8TBR8000000000000000001", "units": [{"unit": "alpha"}]}, tmp_path / "other")
-    assert not (tmp_path / "other" / redo_seed.MARKER).exists()
-
-
-# -- the delivered labels stand only on the same pages --------------------------------
+    # Nothing staged under its token: logged, and the job's own first stage refuses it.
+    d._seed_redo({"redo_of": OLD, "redo_staging": f"{OLD}-0009", "units": [{"unit": "alpha"}]}, tmp_path / "o")
+    d._seed_redo({"redo_of": OLD, "units": [{"unit": "alpha"}]}, tmp_path / "p")
+    assert not (tmp_path / "o" / redo_seed.MARKER).exists() and not (tmp_path / "p" / redo_seed.MARKER).exists()
 
 
 def _seeded(tmp_path: Path) -> Path:
     src = _delivered_work(tmp_path)
-    staged = redo_seed.staging(tmp_path / "run", OLD)
+    staged = redo_seed.staging(tmp_path / "run", TOKEN)
     redo_seed.stage(src, staged, ["alpha"])
     slug = tmp_path / "new" / "data" / "example"
     redo_seed.seed(staged, slug, ["alpha"], [x.name for x in dag.stages_from("merge")])
-    out = slug / "out" / "alpha"
-    out.mkdir(parents=True)
-    (out / "page_map.json").write_text(json.dumps(PAGE_MAP))
     return slug
 
 
-def test_the_labels_stand_when_the_rebuilt_exhibits_hold_the_same_pages(tmp_path: Path) -> None:
+def _redo_sr(slug: Path, cfg: Any = None, **kw: Any) -> Any:
+    job = SimpleNamespace(redo_of=OLD, incident_date="2026-01-01", injuries="neck", joint=False)
+    return SimpleNamespace(
+        slug_dir=slug, unit=SimpleNamespace(unit="alpha", client_name="Alpha Example", surname="Example"),
+        job=job, cfg=cfg, log=lambda _m: None, **kw,
+    )  # fmt: skip
+
+
+# -- a scanned page keeps its label only where it is the same page -------------------
+
+
+def test_a_scanned_page_keeps_the_delivered_label_by_the_page_itself(tmp_path: Path) -> None:
+    from jobs.medchron import redo_reuse
+
     slug = _seeded(tmp_path)
-    (slug / "out" / "alpha" / "Exhibit 1 - Clinic.pdf").write_bytes(make_pdf(["visit one", "visit two"]))
-    assert redo_seed.pages_match(slug, "alpha")
-    sr = SimpleNamespace(slug_dir=slug, unit=SimpleNamespace(unit="alpha"), log=lambda _m: None)
-    assert classify._redo_keeps_labels(sr, slug / "scanned_labels.json")  # type: ignore[arg-type]
-    assert (slug / "runs" / "alpha" / "entry_read" / "N1.read1.json").is_file()
+    prior = slug.parent / redo_seed.PRIOR
+    redo_seed._writable(prior)
+    one, two = "visit one " * 8, "visit two " * 8  # enough text for a text signature
+    (prior / "out" / "alpha" / "Exhibit 1 - Clinic.pdf").write_bytes(make_pdf([one, two]))
+    labels = {"labels": {"Ex1p1": "ORDER", "Ex1p2": "RECORD"}, "controls_ok": True}
+    (prior / "scanned_labels.json").write_text(json.dumps(labels))
+    new = slug / "out" / "alpha"
+    new.mkdir(parents=True)
+    (new / "page_map.json").write_text(json.dumps(PAGE_MAP + [dict(PAGE_MAP[0], exhibit=2, title="Other")]))
+    (new / "Exhibit 1 - Clinic.pdf").write_bytes(make_pdf([two, "a page the old job never saw " * 4]))
+    (new / "Exhibit 2 - Other.pdf").write_bytes(make_pdf([one]))
+    sr = _redo_sr(slug)
+    paths = redo_reuse.exhibits(new)
+    got = classify._reused_labels(sr, [(1, 1), (1, 2), (2, 1)], paths, "")  # type: ignore[arg-type]
+    # The label follows the page to its new exhibit; a new page is classified again.
+    assert got == {"Ex1p1": "RECORD", "Ex2p1": "ORDER"}
+    # A delivered run whose controls failed lends nothing.
+    (prior / "scanned_labels.json").write_text(json.dumps(dict(labels, controls_ok=False)))
+    assert classify._reused_labels(sr, [(1, 1)], paths, "") == {}  # type: ignore[arg-type]
+    sr.job.redo_of = None
+    (prior / "scanned_labels.json").write_text(json.dumps(labels))
+    assert classify._reused_labels(sr, [(1, 1)], paths, "") == {}  # type: ignore[arg-type]
 
 
-def test_other_pages_classify_again_and_set_the_saved_answers_aside(tmp_path: Path) -> None:
-    slug = _seeded(tmp_path)
-    (slug / "out" / "alpha" / "Exhibit 1 - Clinic.pdf").write_bytes(make_pdf(["visit two", "visit one"]))
-    assert not redo_seed.pages_match(slug, "alpha")
-    sr = SimpleNamespace(slug_dir=slug, unit=SimpleNamespace(unit="alpha"), log=lambda _m: None)
-    assert not classify._redo_keeps_labels(sr, slug / "scanned_labels.json")  # type: ignore[arg-type]
-    assert not (slug / "runs" / "alpha" / "entry_read").exists()
-    assert (slug / "runs" / "alpha" / redo_seed.PRIOR / "entry_read_set_aside" / "N1.read1.json").is_file()
-
-
-# -- condense reuses an unchanged entry's short form ----------------------------------
+# -- condense reuses an unchanged entry's short form by its text ---------------------
 
 
 class _Doorway:
-    def __init__(self) -> None:
+    def __init__(self, answer: Any = None) -> None:
         self.sent: list[str] = []
+        self.answer = answer
 
     def call(self, _stage: str, **kw: Any) -> Any:
         text = kw["messages"][0]["content"]
         self.sent.append(text)
+        if self.answer is not None:
+            return SimpleNamespace(text=self.answer(text), stop_reason="end_turn")
         lines = text.splitlines()
-        return SimpleNamespace(text="\n".join([lines[0], lines[1], "Brief. [Exhibit 1 p. 9]"]))
+        return SimpleNamespace(text="\n".join([lines[0], lines[1], "Brief. (Exhibit 1 - p. 9)"]))
 
 
-def test_condense_sends_only_an_entry_the_merge_changed(tmp_path: Path, firm_config_path: Path) -> None:
+def _ledger(prior: Path, *rows: tuple[str, str]) -> None:
+    (prior / "runs" / "alpha" / "usage-ledger.jsonl").write_text(
+        "".join(json.dumps({"stage": st, "model": m}) + "\n" for st, m in rows)
+    )
+
+
+def test_condense_pays_only_for_an_entry_whose_text_changed(tmp_path: Path, firm_config_path: Path) -> None:
+    from jobs import llm
+
     slug = _seeded(tmp_path)
+    cfg = config_mod.load(str(firm_config_path))
+    prior = slug.parent / redo_seed.PRIOR
+    redo_seed._writable(prior)
     filler = " word" * 100
     long_before = ENTRIES_BEFORE.replace("text one.", "text one." + filler).replace("text two.", "text two." + filler)
-    prior = slug / "runs" / "alpha" / redo_seed.PRIOR
-    (prior / "entries_scoped_final.md").write_text(long_before)
+    (prior / "runs" / "alpha" / "entries_final.md").write_text(long_before)
+    _ledger(prior, ("condense", llm.model_for(cfg, "mechanical")))
     changed = long_before.replace("text two.", "text two, changed by the merge.")
     door = _Doorway()
-    sr = SimpleNamespace(
-        slug_dir=slug,
-        unit=SimpleNamespace(unit="alpha"),
-        job=SimpleNamespace(redo_of=OLD),
-        cfg=config_mod.load(str(firm_config_path)),
-        doorway=door,
-        log=lambda _m: None,
-    )
+    sr = _redo_sr(slug, cfg, doorway=door)
     body, stats = condense.condense(sr, changed, "2026-01-01", pause=0)  # type: ignore[arg-type]
     assert stats["reused"] == 1 and len(door.sent) == 1 and "changed by the merge" in door.sent[0]
-    assert "Short one. [Exhibit 1 p. 1]" in body
-    # Not a redo: nothing is reused.
-    sr.job = SimpleNamespace(redo_of=None)
+    assert "Short one. (Exhibit 1 - p. 1)" in body
+    # Another model, or not a redo: nothing is reused.
+    _ledger(prior, ("condense", "another-model"))
     door.sent.clear()
     condense.condense(sr, changed, "2026-01-01", pause=0)  # type: ignore[arg-type]
     assert len(door.sent) == 2
+    _ledger(prior, ("condense", llm.model_for(cfg, "mechanical")))
+    sr.job.redo_of = None
+    door.sent.clear()
+    condense.condense(sr, changed, "2026-01-01", pause=0)  # type: ignore[arg-type]
+    assert len(door.sent) == 2
+
+
+# -- the pre-incident filter reuses a verdict by the entry's text --------------------
+
+
+PRE = (
+    "06/02/2025\nExample Clinic\nAllergy follow-up. (Exhibit 1 - p. 1)\n\n"
+    "07/09/2025\nExample Clinic\nNeck pain before the collision. (Exhibit 1 - p. 2)"
+)
+
+
+def test_the_filter_asks_only_about_an_entry_whose_text_changed(tmp_path: Path, firm_config_path: Path) -> None:
+    from jobs import llm
+    from jobs.stages import scope
+
+    slug = _seeded(tmp_path)
+    cfg = config_mod.load(str(firm_config_path))
+    prior = slug.parent / redo_seed.PRIOR
+    redo_seed._writable(prior)
+    run = prior / "runs" / "alpha"
+    (run / "entries.md").write_text(PRE)
+    (run / "merged.md").write_text("")
+    (run / "preincident_triage.txt").write_text("1 | OMIT | unrelated allergy visit\n2 | MATERIAL | prior neck\n")
+    _ledger(prior, ("filter", llm.model_for(cfg, "judgment")))
+    door = _Doorway(answer=lambda _t: "1 | MATERIAL | changed entry, asked again")
+    sr = _redo_sr(slug, cfg, doorway=door)
+    pre = scope.split_entries(PRE.replace("before the collision", "before the crash"))
+    d = slug / "runs" / "alpha"
+    got = scope._verdicts(sr, d, pre)  # type: ignore[arg-type]
+    assert got == {1: ("OMIT", "unrelated allergy visit"), 2: ("MATERIAL", "changed entry, asked again")}
+    assert len(door.sent) == 1 and "2025-07-09" in door.sent[0] and "2025-06-02" not in door.sent[0]
+    assert "1 | OMIT |" in (d / "preincident_triage.txt").read_text()
+    door.sent.clear()
+    assert scope._verdicts(sr, d, scope.split_entries(PRE))[2] == ("MATERIAL", "prior neck")  # type: ignore[arg-type]
+    assert door.sent == []
+
+
+# -- the entry audit reuses an answer to the same request about the same pages ------
+
+
+def test_the_entry_audit_reuses_an_answer_only_about_the_same_pages(tmp_path: Path) -> None:
+    from jobs.medchron import redo_reuse
+    from jobs.stages import entry_audit_io as IO
+
+    slug = _seeded(tmp_path)
+    prior = slug.parent / redo_seed.PRIOR
+    redo_seed._writable(prior)
+    page = "a clinic note with enough words to sign " * 3
+    (prior / "out" / "alpha" / "Exhibit 1 - Clinic.pdf").write_bytes(make_pdf([page, "other page " * 9]))
+    content = [
+        {"type": "text", "text": "Exhibit 1 p. 1"},
+        {"type": "image", "source": {}},
+        {"type": "text", "text": "Q"},
+    ]
+    h = IO.request_hash("m", "sys", content)
+    (prior / "runs" / "alpha" / "entry_read" / "N1.read1.json").write_text(
+        json.dumps({"hash": h, "text": "the old answer", "stop_reason": "end_turn", "model": "m"})
+    )
+    new = slug / "out" / "alpha"
+    new.mkdir(parents=True)
+    (new / "page_map.json").write_text(json.dumps(PAGE_MAP))
+    (new / "Exhibit 1 - Clinic.pdf").write_bytes(make_pdf([page, "other page " * 9]))
+    door = _Doorway(answer=lambda _t: "a paid answer")
+    sr = _redo_sr(slug, doorway=door)
+    d = slug / "runs" / "alpha" / "entry_read"
+    ask = IO.Asker(sr, "m", d, False, prior=redo_reuse.PriorAnswers(sr))  # type: ignore[arg-type]
+    assert IO.serial(content)[1] == {"type": "image", "exhibit": 1, "page": 1}
+    assert ask.ask("N1", "read1", "sys", content) == ("the old answer", "end_turn")
+    assert ask.reused == 1 and ask.calls == 0 and door.sent == [] and (d / "N1.read1.json").is_file()
+    # The same label on another page is a new question: it is paid.
+    (d / "N1.read1.json").unlink()
+    (new / "Exhibit 1 - Clinic.pdf").write_bytes(make_pdf(["a different first page " * 4, "other page " * 9]))
+    redo_reuse._sigs.cache_clear()
+    ask = IO.Asker(sr, "m", d, False, prior=redo_reuse.PriorAnswers(sr))  # type: ignore[arg-type]
+    assert ask.ask("N1", "read1", "sys", content)[0] == "a paid answer" and ask.calls == 1
 
 
 # -- pages, measured on rendered pages --------------------------------------------
@@ -312,24 +447,35 @@ def test_render_stops_a_redo_whose_pages_cannot_be_measured() -> None:
 # -- "each visit is written once" is true only when the merge recorded it ----------
 
 
-def test_the_merge_records_that_the_collapse_ran(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from jobs.stages import merge
+def test_the_collapse_counts_only_a_record_that_says_the_merge_ran(tmp_path: Path) -> None:
+    assert dag.BY_NAME["merge"].runner.__module__ == "jobs.stages.merge"  # no wrapper writes it
+    assert redo.collapse(tmp_path) is None
+    (tmp_path / redo.COLLAPSE_FILE).write_text(json.dumps({"drops": 0, "words_before": 9, "words_after": 9}))
+    assert redo.collapse(tmp_path) is None
+    (tmp_path / redo.COLLAPSE_FILE).write_text(json.dumps({"ran": "yes", "drops": 2}))
+    assert redo.collapse(tmp_path) is None
+    rec = {"ran": True, "drops": 2, "words_before": 90, "words_after": 70}
+    (tmp_path / redo.COLLAPSE_FILE).write_text(json.dumps(rec))
+    assert redo.collapse(tmp_path) == rec
+
+
+def _render_sr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newer: str = "none") -> tuple[Any, Path]:
+    from jobs.stages import render
 
     run = tmp_path / "runs" / "alpha"
-    run.mkdir(parents=True)
-
-    def fake(sr: Any) -> int:
-        (run / "merge_route.json").write_text(json.dumps({"clusters": 5, "code": [1, 2, 3], "routed": [{}, {}]}))
-        return 0
-
-    monkeypatch.setattr(merge, "run", fake)
-    sr = SimpleNamespace(slug_dir=tmp_path, unit=SimpleNamespace(unit="alpha"))
-    assert dag.BY_NAME["merge"].runner is redo.merge_recorded
-    assert redo.merge_recorded(sr) == 0
-    assert redo.collapse(run) == {"visits": 5, "in_code": 3, "by_model": 2}
-    monkeypatch.setattr(merge, "run", lambda _sr: 3)
-    (run / redo.COLLAPSE_FILE).unlink()
-    assert redo.merge_recorded(sr) == 3 and redo.collapse(run) is None
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "final-chronology.md").write_text("x")
+    monkeypatch.setattr(render, "render_text", lambda *a, **k: 0)
+    monkeypatch.setattr(render, "chronology_name", lambda _sr: "c.docx")
+    monkeypatch.setattr(redo, "record", lambda rd, dst, firm_form=None: 9)
+    sr = SimpleNamespace(
+        slug_dir=tmp_path,
+        unit=SimpleNamespace(unit="alpha"),
+        job=SimpleNamespace(redo_of=OLD, incident_date="2026-01-01", redo_newer=newer),
+        cfg=SimpleNamespace(admin_pages="omit"),
+        log=lambda _m: None,
+    )
+    return sr, run
 
 
 def test_render_holds_a_redo_whose_merge_left_no_collapse_record(
@@ -337,27 +483,57 @@ def test_render_holds_a_redo_whose_merge_left_no_collapse_record(
 ) -> None:
     from jobs.stages import render
 
-    run = tmp_path / "runs" / "alpha"
-    run.mkdir(parents=True)
-    (run / "final-chronology.md").write_text("x")
-    monkeypatch.setattr(render, "render_text", lambda *a, **k: 0)
-    monkeypatch.setattr(render, "chronology_name", lambda _sr: "c.docx")
-    monkeypatch.setattr(redo, "record", lambda rd, dst: 9)
-    sr = SimpleNamespace(
-        slug_dir=tmp_path,
-        unit=SimpleNamespace(unit="alpha"),
-        job=SimpleNamespace(redo_of=OLD, incident_date="2026-01-01"),
-        cfg=None,
-        log=lambda _m: None,
-    )
+    sr, run = _render_sr(tmp_path, monkeypatch)
     assert render.run(sr) == redo.NO_COLLAPSE_EXIT  # type: ignore[arg-type]
     outcome, reason = dag.BY_NAME["render"].exit_map[redo.NO_COLLAPSE_EXIT]
     assert outcome == dag.HELD and reason.startswith("redo_no_collapse: ")
-    (run / redo.COLLAPSE_FILE).write_text(json.dumps({"visits": 1, "in_code": 1, "by_model": 0}))
+    (run / redo.COLLAPSE_FILE).write_text(json.dumps({"drops": 0}))
+    assert render.run(sr) == redo.NO_COLLAPSE_EXIT  # type: ignore[arg-type]
+    (run / redo.COLLAPSE_FILE).write_text(json.dumps({"ran": True, "drops": 1}))
     assert render.run(sr) == 0  # type: ignore[arg-type]
     sr.job.redo_of = None
     (run / redo.COLLAPSE_FILE).unlink()
     assert render.run(sr) == 0  # type: ignore[arg-type]  # not a redo: no record needed
+
+
+def test_render_holds_a_redo_when_the_firm_has_a_newer_chronology(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jobs.stages import render
+
+    sr, run = _render_sr(tmp_path, monkeypatch, newer="01M8TBR8000000000000000009")
+    (run / redo.COLLAPSE_FILE).write_text(json.dumps({"ran": True, "drops": 1}))
+    assert render.run(sr) == redo.NOT_NEWEST_EXIT  # type: ignore[arg-type]
+    outcome, reason = dag.BY_NAME["render"].exit_map[redo.NOT_NEWEST_EXIT]
+    assert outcome == dag.HELD and reason.startswith("redo_refused:not_newest: ") and "nothing was filed" in reason
+    sr.job.redo_newer = "unknown"  # could not be read is never "none newer"
+    assert render.run(sr) == redo.NOT_NEWEST_EXIT  # type: ignore[arg-type]
+    sr.job.redo_newer = "none"
+    assert render.run(sr) == 0  # type: ignore[arg-type]
+
+
+def test_the_job_reads_redo_newer_as_none_a_job_id_or_unknown(job_dir: Path) -> None:
+    body = yaml.safe_load((job_dir / "job.yaml").read_text())
+    for raw, want in (("none", "none"), (OLD, OLD), ("../x", "unknown"), (None, "unknown")):
+        body["redo_newer"] = raw
+        (job_dir / "job.yaml").write_text(yaml.safe_dump(body, sort_keys=False))
+        assert job_mod.load(job_dir).redo_newer == want
+
+
+def test_the_lane_asks_the_broker_whether_a_newer_chronology_was_delivered() -> None:
+    d = MedchronLane.__new__(MedchronLane)
+    d.broker = SimpleNamespace(status=lambda _j: {"redo_newer": None})
+    assert d._redo_newer("J2") == "none"
+    d.broker = SimpleNamespace(status=lambda _j: {"redo_newer": "01M8TBR8000000000000000009"})
+    assert d._redo_newer("J2") == "01M8TBR8000000000000000009"
+    d.broker = SimpleNamespace(status=lambda _j: {})
+    assert d._redo_newer("J2") == "unknown"
+
+    def down(_j: str) -> Any:
+        raise OSError("broker down")
+
+    d.broker = SimpleNamespace(status=down)
+    assert d._redo_newer("J2") == "unknown"
 
 
 # -- the delivered row carries both counts -----------------------------------------
@@ -382,11 +558,11 @@ def test_a_redos_delivered_row_carries_both_counts(tmp_path: Path) -> None:
     fields: dict[str, Any] = {"delivery": {"files": []}}
     d._redo_fields("J1", fields)
     assert fields["delivery"]["redo"] == {"of": OLD, "pages_before": 41, "pages_after": 19, "admin_pages": "include"}
-    (tmp_path / "jobs" / "J1" / "data" / "example" / "runs" / "alpha" / redo.COLLAPSE_FILE).write_text(
-        json.dumps({"visits": 4, "in_code": 4, "by_model": 0})
-    )
+    run = tmp_path / "jobs" / "J1" / "data" / "example" / "runs" / "alpha"
+    rec = {"ran": True, "drops": 4, "words_before": 90, "words_after": 50}
+    (run / redo.COLLAPSE_FILE).write_text(json.dumps(rec))
     d._redo_fields("J1", fields)
-    assert fields["delivery"]["redo"]["collapse"] == {"visits": 4, "in_code": 4, "by_model": 0}
+    assert fields["delivery"]["redo"]["collapse"] == rec
 
 
 def test_an_ordinary_delivery_carries_no_redo_block(tmp_path: Path) -> None:
@@ -438,7 +614,12 @@ def test_the_command_measures_the_old_document_and_asks_with_a_redo_block(tmp_pa
         "why": "new form",
         "pages_before": 41,
         "old_sha256": hashlib.sha256(docx.read_bytes()).hexdigest(),
+        "staging": req["redo"]["staging"],
     }
+    # A fresh token each run, never the old job's id: no run touches another's staging.
+    assert req["redo"]["staging"].startswith(OLD + "-") and redo_seed.staging(Path("/r"), req["redo"]["staging"])
+    again = redo_form.plan(d, OLD, by="Sam", source="new form", cap=150, convert=_fake_convert(41))
+    assert again["redo"]["staging"] != req["redo"]["staging"]
     # Only the work; who asked and the thread come from the broker's own row.
     assert set(req["envelope"]) == {"matter", "units", "incident", "cap_usd"} and req["envelope"]["cap_usd"] == 150.0
 
@@ -497,17 +678,35 @@ def test_the_broker_not_queuing_is_a_refusal(tmp_path: Path) -> None:
     assert sent == [{"action": "a"}]  # where root staged from is never the broker's
 
 
-def test_the_dry_run_prices_the_rebuild_at_no_cost(tmp_path: Path, firm_config_path: Path) -> None:
+def test_the_command_refuses_a_second_redo_before_it_stages_anything(tmp_path: Path) -> None:
+    rows = [{"id": "J2", "redo_of": OLD, "state": "running"}, {"id": "J1", "redo_of": None, "state": "delivered"}]
+    d = SimpleNamespace(broker=SimpleNamespace(_request=lambda _r: {"ok": True, "jobs": rows}))
+    assert redo_form.in_flight(d, OLD) == "J2"
+    rows[0]["state"] = "failed"
+    assert redo_form.in_flight(d, OLD) is None
+
+
+def test_the_dry_run_counts_with_the_keys_the_run_reuses_answers_by(tmp_path: Path, firm_config_path: Path) -> None:
+    from jobs import llm
+
+    cfg = config_mod.load(str(firm_config_path))
     work = _delivered_work(tmp_path)
     run = work / "runs" / "alpha"
     clusters = (
-        "## 01/02/2026 | Clinic\n\n01/02/2026\nClinic\nVisit. [Exhibit 1 p. 1]\n\n"
-        "01/02/2026\nClinic\nVisit. [Exhibit 1 p. 1]\n"
+        "## 01/02/2026 | Clinic\n\n01/02/2026\nClinic\nVisit. (Exhibit 1 - p. 1)\n\n"
+        "01/02/2026\nClinic\nVisit. (Exhibit 1 - p. 1)\n"
     )
     (run / "clusters.md").write_text(clusters)
-    est = redo_form.estimate(work, ["alpha", "beta"], config_mod.load(str(firm_config_path)))
+    (run / "entries.md").write_text(PRE)
+    (run / "merged.md").write_text("")
+    (run / "preincident_triage.txt").write_text("1 | OMIT | unrelated allergy visit\n")
+    _ledger(work, ("filter", llm.model_for(cfg, "judgment")))
+    env = {"incident": {"date": "2026-01-01"}, "injuries": "neck", "units": [{"unit": "alpha"}]}
+    est = redo_form.estimate(work, ["alpha", "beta"], cfg, env)
     a = est["alpha"]
     assert a["visits"] == a["merged_in_code"] + a["merges_to_buy"]
     assert a["entries_changed"] == a["entry_reads_at_most"] >= a["merges_to_buy"]
-    assert a["saved_entry_answers"] == 1
+    # Entry 1 has the delivered job's verdict; entry 2 was never decided: paid.
+    assert (a["preincident_verdicts_reused"], a["preincident_verdicts_paid"]) == (1, 1)
     assert est["beta"] == {"error": "no clusters.md saved"}
+    assert "preincident_verdicts_paid" not in redo_form.estimate(work, ["alpha"], cfg)["alpha"]

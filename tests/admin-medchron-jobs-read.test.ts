@@ -170,6 +170,35 @@ describe('monthTotals', () => {
     ]
     expect(monthTotals(jobs, monthOf('2026-08')).pagesUsed).toBe(300)
   })
+
+  it("never counts an SMD redo's pages as the firm's, whatever it ended in, but counts its cents", () => {
+    const jobs = [
+      parseJobRow(row({ id: '01', pages: 900, cents: 4100, work_digest: 'sha256:run' }))!,
+      parseJobRow(
+        row({
+          id: '02',
+          state: 'held',
+          pages: 880,
+          cents: 700,
+          work_digest: 'sha256:redo',
+          redo_of: '01',
+        })
+      )!,
+      parseJobRow(
+        row({
+          id: '03',
+          state: 'failed',
+          pages: 880,
+          cents: 300,
+          work_digest: 'sha256:redo2',
+          redo_of: '01',
+        })
+      )!,
+    ]
+    const m = monthTotals(jobs, monthOf('2026-08'))
+    expect(m.pagesUsed).toBe(900)
+    expect(m.centsUsed).toBe(5100)
+  })
 })
 
 describe('allowanceFromPersonas', () => {

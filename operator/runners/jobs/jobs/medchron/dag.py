@@ -27,7 +27,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Callable
 
-from . import redo as _redo
 from .job import Job, Unit
 from ..stages import (
     assemble as _assemble,
@@ -286,7 +285,7 @@ STAGES: tuple[Stage, ...] = (
         _slug_unit,
         paid=True,
         requires=("assemble",),
-        runner=_redo.merge_recorded,
+        runner=_merge.run,
         rehearse=_merge.rehearse,
         exit_map={
             1: (FAILED, "merge: the model could not merge a routed cluster"),

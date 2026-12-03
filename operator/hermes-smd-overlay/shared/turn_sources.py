@@ -50,6 +50,11 @@ SCHEDULED_KINDS = frozenset(job_lanes.SCHEDULED_JOB_KINDS)
 #: handoff route, like the job id itself. A negotiation wake is always
 #: scheduled; a reply-mode note's wake carries no trigger line and so is not.
 WAKE_TRIGGER = re.compile(r"^Trigger: (request|scheduled)\.?\s*$", re.MULTILINE)
+#: A chronology wake's redo line (ss-console ``jobs/medchron/lane.py``
+#: ``_compose_wake``, code-authored): the job is SMD's redo of a delivered
+#: chronology, whose reply the seat sends in code (hermes-smd-reply
+#: ``job_reply.owed``, used when the broker's row cannot be read).
+WAKE_REDO = re.compile(r"^Redo: yes\.?\s*$", re.MULTILINE)
 
 
 class TurnSources:
@@ -64,6 +69,8 @@ class TurnSources:
         #: Sessions opened by a SCHEDULED wake (litigation, negotiation, or a
         #: new-message note).
         self._scheduled: set[str] = set()
+        #: Chronology sessions whose wake said "Redo: yes."
+        self._redo: set[str] = set()
         self._lock = threading.Lock()
 
     def note(self, session_id: str, sender_id: Any, user_message: Any) -> None:
@@ -74,21 +81,30 @@ class TurnSources:
         kind = JOB_KIND[found.group(1)] if found else ""
         trigger = WAKE_TRIGGER.search(text) if kind in SCHEDULED_KINDS else None
         scheduled = bool(trigger and trigger.group(1) == "scheduled")
+        redo = kind == "medchron_job" and bool(WAKE_REDO.search(text))
         with self._lock:
             if session_id in self._handoff:
                 return
             self._handoff[session_id] = (kind, found.group(2)) if found else ("", "")
             if scheduled:
                 self._scheduled.add(session_id)
+            if redo:
+                self._redo.add(session_id)
             while len(self._handoff) > self._max:
                 gone, _ = self._handoff.popitem(last=False)
                 self._scheduled.discard(gone)
+                self._redo.discard(gone)
 
     def scheduled(self, session_id: str) -> bool:
         """True in a scheduled wake: a litigation run the calendar fired, a
         negotiation notice, or a new-message note ("Trigger: scheduled.")."""
         with self._lock:
             return session_id in self._scheduled
+
+    def redo(self, session_id: str) -> bool:
+        """True in a chronology wake that said "Redo: yes." (SMD's redo)."""
+        with self._lock:
+            return session_id in self._redo
 
     def source(self, session_id: str) -> tuple[str, str] | None:
         """("handoff", pinned job id or ""), ("cron", ""), or None."""
@@ -123,6 +139,7 @@ class TurnSources:
         with self._lock:
             self._handoff.clear()
             self._scheduled.clear()
+            self._redo.clear()
 
 
 TURN_SOURCES = TurnSources()
@@ -134,6 +151,7 @@ __all__ = [
     "SCHEDULED_KINDS",
     "TURN_SOURCES",
     "WAKE_JOB",
+    "WAKE_REDO",
     "WAKE_TRIGGER",
     "TurnSources",
 ]

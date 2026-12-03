@@ -122,7 +122,9 @@ def _start(sr: StageRun) -> int:
     pl = IO.plan(sr.slug_dir, sr.unit.unit, sr.cfg, md)
     workers = int(sr.cfg.get("levers", "audit_workers") or DEFAULT_AUDIT_WORKERS)
     modes = Modes.open(sr.slug_dir, sr.unit.unit)
-    ask = IO.Asker(sr, IO.model(sr.cfg), rd / IO.DIR, IO.replaying())
+    from ..medchron.redo_reuse import PriorAnswers
+
+    ask = IO.Asker(sr, IO.model(sr.cfg), rd / IO.DIR, IO.replaying(), prior=PriorAnswers(sr))
     c = Ctx(sr, ask, _image_source(sr), modes, _client(sr), workers, pl.npages, FORM.of(sr))
     try:
         return _run(c, doc, md, pl)
