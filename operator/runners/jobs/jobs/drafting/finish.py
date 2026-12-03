@@ -39,12 +39,11 @@ from typing import TYPE_CHECKING, Any, Callable
 from .. import firm_wording
 from ..demand import deliver, finalpass, quotefix, summarize
 from . import caption_stage, citefix, compose, converge, format_check, gate, nestquote, page_limits, pincheck, quote_end
-from . import base_lay, counts, firm_frame, library_pick, pleading, prerender, render
-from . import review as review_mod, sets
-from . import grounding, notes as notes_mod, parties as parties_mod, settle as settle_mod
+from . import base_lay, counts, firm_frame, library_pick, pleading, prerender, render, review as review_mod, sets
+from . import grounding, notes as notes_mod, parties as parties_mod, settle as settle_mod, response_owned, unit_holds
 from . import amended, exhibit_index, exhibit_plan, exhibit_stage, repair_budget, repair_guard, served as served_mod
-from . import response_owned, unit_holds
 from .meetconfer import memo as mc_memo
+from .paper import conform
 from .forms import lane_hook as form_hook
 from .rulebook import hook as rule_hook
 from .finish_review import FINAL, FinishReview
@@ -471,7 +470,7 @@ class Finish(FinishReview):
     def _render_unit(self, u: Unit, md: str, digest: str) -> None:
         if self._is_done(u.stage("rendered")):
             return
-        doc, _end = render.split_notes(md)
+        doc, style = conform.at_render(self, u, render.split_notes(md)[0])  # the firm's habits (paper/conform.py)
         lines = self._block_lines()
         address = [
             x for x in lines[1:] if not re.search(r"(?i)@|\(\d{3}\)|telephone|facsimile|fax|\bLLP\b|\bLLC\b|\bPC\b", x)
@@ -489,6 +488,7 @@ class Finish(FinishReview):
         )
         attachments = self.firm.data["attachments"]
         res = format_check.check(path, self.cls, checked, digest, self.corpus(), paper, cites, attachments)
+        attached += conform.rendered(path, style)  # a habit left as drafted, for the attorney
         if self.cls == "discovery_set":
             # A capitalized term the set uses and never defines: the code check
             # that blocks, behind the audit's TERM verdict (compose.py).
