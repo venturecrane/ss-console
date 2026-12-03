@@ -201,6 +201,30 @@ class Normal:
         return v if isinstance(v, str) else json.dumps(v, sort_keys=True)
 
 
+#: Registers whose sequences hold ``time.monotonic`` readings (the relay's rate
+#: limiter's windows). A monotonic reading is seconds since boot, under 1e5 on a
+#: fresh runner, so ``Normal.number``'s guess from the digits could record one as
+#: a plain number and the cell moved with the clock (goldens job, 2026-12-02).
+#: Every number in one of these registers' sequences records as "<clock>" by
+#: where it sits. The guess stays for the rest: the other clocks the corpus holds
+#: are wall-clock ``created_at`` readings, always over 1e5.
+CLOCK_REGISTERS = frozenset({"_LIMITER"})
+
+
+def _clock_entries(v: Any) -> Any:
+    """``v`` with every number inside a list written "<clock>"."""
+    if isinstance(v, dict):
+        return {k: _clock_entries(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [
+            "<clock>"
+            if isinstance(x, int | float) and not isinstance(x, bool)
+            else _clock_entries(x)
+            for x in v
+        ]
+    return v
+
+
 def _enum(v: enum.Enum) -> str:
     return f"{type(v).__name__}.{v.name}"
 
@@ -459,7 +483,8 @@ class Recording:
         for name in self.d.registers:
             obj = register_value(name, self.globs)
             if obj is not _MISSING:
-                out[name] = self.n.value(obj, expand=True)
+                got = self.n.value(obj, expand=True)
+                out[name] = _clock_entries(got) if name in CLOCK_REGISTERS else got
         return out
 
     def call(self, name: str, orig: Any, head: tuple, args: tuple, kwargs: dict) -> Any:
