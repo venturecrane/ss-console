@@ -19,8 +19,9 @@ changes made). The causes, each settled here:
   recorded;
 * a ground no book entry carries was never adopted, though a firm rule says to
   adopt the candidate objections. With such a rule (``adopt_own``), the
-  marker's own sentence is adopted as written, its marker syntax stripped: it
-  is the firm's own candidate wording, so nothing is invented;
+  marker's words are taken only when each sentence is a book entry's (written
+  whole); a sentence of the draft's own is never adopted (r22, 2026-12-02): the
+  marker is ``phrase_missing`` and the job holds ``objection_not_in_book``;
 * a rule naming "Privilege" allowed no entry, since no entry carries that
   name. Grounds and entries now also match through one table of synonyms
   (:data:`GROUNDS`);
@@ -29,7 +30,8 @@ changes made). The causes, each settled here:
   ground is never written twice.
 
 A marker is left as drafted, and named, when its ground matches no objection in
-the book and no rule adopts the candidate's own words (``phrase_missing``), or
+the book (``phrase_missing``; under a rule adopting the candidates the job then
+holds, ``book_run._settle``), or
 when no rule in force and no instruction for that response names the ground
 (``ground_not_named``).
 """
@@ -53,7 +55,11 @@ NOT_NAMED = "ground_not_named"
 #: A marker with no ``|`` whose run holds no objection sentence to adopt.
 NO_SENTENCE = "no_objection_sentence"
 #: How a marker was settled when it was converted.
-ONLY, HELD, MOST_USED, BOOK_ORDER, OWN, ALREADY = "only", "held", "most_used", "book_order", "own_words", "already"
+#: ``BOOK_WORDS``: a marker with no ground the book names whose candidate words
+#: are, sentence by sentence, the book's own entries (written whole).
+ONLY, HELD, MOST_USED, BOOK_ORDER, BOOK_WORDS, ALREADY = (
+    "only", "held", "most_used", "book_order", "book_words", "already"
+)  # fmt: skip
 
 #: A firm rule that tells a draft to include objections generally, so the
 #: draft's candidate objections are taken (the one place this is decided). By
@@ -273,23 +279,23 @@ def _same_item(words: str) -> str:
 
 
 def _firm_whole(own: str, book: Any, item: str) -> str:
-    """``own`` (the draft's adopted objection words) with each sentence the
-    firm's book states in full put back whole: a sentence whose words a book
-    entry contains, and the entry says more, becomes that entry. 2026-11-26,
-    rule-fix-7: 10 rows wrote the attorney-client objection's first sentence
-    only; the firm's entry carries its second."""
+    """The book entries the draft's candidate words come from, each whole, or
+    "" when any sentence of them is not the book's: a sentence whose words a
+    book entry contains becomes that entry (2026-11-26, rule-fix-7: 10 rows
+    wrote the attorney-client objection's first sentence only; the firm's entry
+    carries its second). A sentence no entry holds is never adopted as written:
+    an added objection is only the book's words or a firm rule's phrase (r22,
+    2026-12-02), so the marker is ``phrase_missing`` and the job holds."""
     out: list[str] = []
     for s in _sentences(own):
         w = _same_item(_words(s))
         hits = []
         if len(w.split()) >= 8:
             hits = [k for k in book.entries if f" {w} " in f" {_same_item(_words(book.text(k, item=item)))} "]
-        said = s
-        if hits:
-            key, _how = choose(hits, s, book)
-            whole = book.text(key, item=item)
-            if len(_words(whole)) > len(w):
-                said = whole
+        if not hits:
+            return ""
+        key, _how = choose(hits, s, book)
+        said = book.text(key, item=item)
         if said not in out and not any(f" {_words(said)} " in f" {_words(o)} " for o in out):
             out.append(said)
     return " ".join(out)
@@ -308,18 +314,21 @@ def _one(
     if not piped and (adopt_own or len(keys) != 1):
         keys = []
     texts = {k: book.text(k, item=item) for k in keys}
-    own = own_sentence(body) if adopt_own and not keys else ""
-    said_own = bool(own)
-    if own:  # each sentence the response already states is dropped: never twice
-        seen = _same_item(whole)
-        own = " ".join(x for x in _sentences(_firm_whole(own, book, item)) if f" {_same_item(_words(x))} " not in seen)
+    raw = own_sentence(body) if adopt_own and not keys else ""
+    seen = _same_item(whole)
+
+    def fresh(text: str) -> list[str]:  # each sentence the response already states is dropped: never twice
+        return [x for x in _sentences(text) if f" {_same_item(_words(x))} " not in seen]
+
+    firm = _firm_whole(raw, book, item) if raw else ""
+    own = " ".join(fresh(firm))
     stated = [k for k, t in texts.items() if f" {_words(t)} " in whole]
-    if stated or (said_own and not own):  # the response already states this ground: never twice
+    if stated or (raw and not fresh(firm or raw)):  # the response already states this ground: never twice
         return "", Settled("", stated[0] if stated else "", "", ground, ALREADY, tuple(keys))
     if not keys:
-        if own:
-            return own, Settled("", "", "", ground, OWN)
-        why = NO_SENTENCE if adopt_own and not piped else PHRASE_MISSING
+        if own:  # the draft's candidate words were the book's own: those entries, whole
+            return own, Settled("", "", "", ground, BOOK_WORDS)
+        why = NO_SENTENCE if adopt_own and not piped and not raw else PHRASE_MISSING
         return body, Settled("", "", why, ground)
     among = tuple(keys) if len(keys) > 1 else ()
     # A rule adopting the candidates allows every entry the ground names; else only the named ones.

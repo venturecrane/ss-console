@@ -98,7 +98,11 @@ def template(profile: StyleProfile | None, paper: Paper) -> Template | None:
 def read_filed(blocks: list[Block], profile: StyleProfile | None = None) -> Paper | Unread:
     """A filed set read for revising: with the firm's detectors when a profile
     is given, but never held to its style. Filing approved the set's own
-    layout; the ops hold the revision to that (``own``)."""
+    layout; the ops hold the revision to that (``own``). An unfinished set
+    (``read.unfinished``) is never revised."""
+    stop = read_mod.unfinished(blocks)
+    if stop is not None:
+        return stop
     titles = profile.detectors.get("title", []) if profile else []
     items = profile.detectors.get("items", []) if profile else []
     for pin in ({"title": t, "items": i} for t in titles for i in items):

@@ -24,7 +24,7 @@ words now equal the key's), missed and extra, the same for the Index of
 Exhibits' lines, totals over every document, and whether the request would be
 delivered or held, with the reason the job would give. A unit folder may hold a
 ``set_type`` file naming the kind the document was delivered as, read as the
-job reads it (``responses.read``).
+job reads it (``target.read``).
 """
 
 from __future__ import annotations
@@ -35,7 +35,8 @@ from pathlib import Path
 from typing import Any
 
 from ..replay import recorded
-from . import responses as rs, rules as rules_mod, score, set_units as su
+from ..paper import target as tg
+from . import rules as rules_mod, score, set_units as su
 
 DEFAULT_MODEL = "recorded"
 
@@ -61,8 +62,8 @@ def _hint(d: Path) -> str | None:
 def _score(md: str, out: str | None, key_md: str, hint: str | None) -> dict[str, Any]:
     from .prior import docx_to_md
 
-    base, key = rs.read(md, hint), rs.read(key_md, hint)
-    done = rs.read(docx_to_md(Path(out)), hint) if out else base
+    base, key = tg.read(md, hint), tg.read(key_md, hint)
+    done = tg.read(docx_to_md(Path(out)), hint) if out else base
     return {"responses": score.responses(base, done, key), "index": score.index(base, done, key)}
 
 
@@ -79,7 +80,7 @@ def _unit(
     from .prior import docx_to_md
 
     key_md = docx_to_md(key)
-    key_changed, key_outside = rs.changed(md, key_md, hint)
+    key_changed, key_outside = tg.changed(md, key_md, hint)
     rep.update(set_type=doc.set_type, key_changed=key_changed, key_outside=key_outside)
     if doc.is_index:  # kept as filed, as the job keeps it; its lines scored against the key
         ok = not key_outside
@@ -97,7 +98,7 @@ def _unit(
     except rules_mod.ValuesRefused as exc:
         return {**rep, "ok": False, "error": "revise_unchecked", "why": f"values refused: {exc}"}
     try:
-        rec = su.revise_one(md, base, values, work / d.name / "revised.docx", "discovery_response", fmt, hint)
+        rec = rules_mod.revise_one(md, base, values, work / d.name / "revised.docx", "discovery_response", fmt, hint)
     except su.Refused as exc:
         return {**rep, "ok": False, "error": exc.code, "why": str(exc)}
     ok = set(key_changed) == set(rec["changed"]) and not key_outside

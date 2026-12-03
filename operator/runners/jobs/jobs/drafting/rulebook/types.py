@@ -31,8 +31,8 @@ class Instruction:
     doc_type: str = ""
     act: str = ""
     keys: tuple[str, ...] = ()
-    #: Objection grounds named in the quote that the book has no sentence for
-    #: (written for the request, ``written.py``), folded.
+    #: Objection grounds named in the quote that the book has no sentence for,
+    #: folded: left by the stage, and the job holds (``book_run.stage_left``).
     grounds: tuple[str, ...] = ()
 
 

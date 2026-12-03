@@ -39,6 +39,9 @@ class Block:
     in_textbox: bool = False
     #: The style's outline level or heading level; 0 for a body paragraph.
     heading: int = 0
+    #: The element carries Word's tracked changes not yet accepted or rejected
+    #: (``blocks.REVISIONS``); its text is not what the paper says.
+    revised: bool = False
 
 
 @dataclass
