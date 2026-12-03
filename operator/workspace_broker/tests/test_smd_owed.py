@@ -181,6 +181,25 @@ def test_a_rule_not_recorded_is_the_agents_and_an_install_failure_is_the_brokers
     assert sorted(r["kind"] for r in _open(db)) == ["rule_install_failed", "rule_not_recorded"]
 
 
+@pytest.mark.parametrize("kind", [smd_owed.KIND_RULE, smd_owed.KIND_NEEDS_PERSON])
+def test_a_rule_to_record_is_smds_own_task_and_pages_nobody(owed_seat, kind) -> None:
+    """Captain, 2026-12-02: a firm person who states a rule is told once "Got
+    it, we'll do it that way from now on." and waits on nothing. Recording it is
+    SMD's own task: kept and listed by the open read, so it is never lost; its
+    audit row names its kind, which the heartbeat does not send up
+    (``test_heartbeat`` ``test_a_rule_to_record_pages_nobody...``); and it never
+    stands in for a reply the same email is owed. FALSIFIER: count
+    ``rule_needs_person`` in ``_open_for`` and the could-not reply is lost."""
+    broker, db, _yaml, _q = owed_seat
+    assert kind in smd_owed.INTERNAL_KINDS
+    assert smd_owed.record(db, broker.ledger.append, kind, ASKING, "rule stated; record it by hand")
+    assert [r["kind"] for r in _open(db)] == [kind]
+    assert [a["kind"] for a in _alerts(db)] == [kind]
+    # A could-not reply to the same email is still owed, on its own row.
+    assert smd_owed.owe_not_fulfilled(db, broker.ledger.append, ASKING, "looking_into")
+    assert sorted(r["kind"] for r in _open(db)) == sorted([kind, smd_owed.KIND_NOT_FULFILLED])
+
+
 def test_the_open_read_has_no_lookback_and_lists_owed_served_sets(owed_seat) -> None:
     """Review 2026-11-19: owed work fell off the triage after the 192-hour
     ledger window. FALSIFIER: read the audit window instead of the table."""

@@ -6,9 +6,29 @@ one document. One model call reads the email and returns items::
 
     {"items": [{"quote": "<his words, copied>", "numbers": ["9"],
                 "set_type": "<only when his words name the set>",
-                "action": "use_phrase" | "add_objection" | "remove_objection" | "remove_sentence" | "add_fact",
-                "keys": ["<phrase book keys>"],
-                "text": "<add_fact only: the sentence stating his fact>"}]}
+                "mode": "add" | "replace" | "remove" | "other",
+                "part": "objections" | "answer" | "whole",
+                "needs_records": <true when the words must come from the matter's records>,
+                "grounds": ["<an objection ground he names in his words>"],
+                "text": "<only when he states the words: one sentence of them>"}]}
+
+WHAT A CHANGE IS, DECIDED BY CODE (one path, step 3b, 2026-12-02). The model
+no longer names an action or a phrase-book key: it says what the change does
+to which part, and code decides the rest (:func:`_decide`):
+
+* objections, add or remove: the firm's objections whose short names his
+  quote says (``add_objection`` / ``remove_objection``); an add may also name
+  a ground the book has no sentence for;
+* the answer or the whole response, remove: ``remove_sentence``;
+* the answer, add or replace, when his quote names one of the firm's stock
+  answers by its short name and no records are needed: ``use_phrase``;
+* the answer, add, with his own sentence that carries nothing he did not say
+  and no records needed: ``add_fact``;
+* any other add or replace of an answer: written by the first draft's writer
+  from the matter's records (:class:`Write`: ``answer_from_records`` for an
+  add, ``rewrite_answer`` for a replace; records always for an add);
+* ``other``: a change to no response's words (a table, a new or cut response):
+  left for SMD as before.
 
 Code keeps an item only when:
 
@@ -20,9 +40,8 @@ Code keeps an item only when:
   set that has them and no response N; the model may return it either way. A
   quote that names two or more sets is split by code: each number goes to the
   nearest set named before it, one instruction per set, the same quote;
-* the action is in the closed set, the book keys exist and are of the kind the
-  action writes, and each key's short name is in the quote: his words chose
-  the objection, the model only found its key;
+* mode and part are in their closed sets, and an objection change names an
+  objection his words say (a book entry's short name, or a ground);
 * the quote does not say the opposite: a negator against an add, an add word
   against a removal;
 * ``add_fact``: every figure and every capitalised name in the sentence is in
@@ -79,20 +98,34 @@ SOURCE = "email"
 #: The closed set of what an instruction may ask. ``add_fact`` is applied by
 #: this package (``facts``); the rest go to the firm-rules stage as Instructions.
 ACTS = ("use_phrase", "add_objection", "remove_objection", "remove_sentence", "add_fact")
-#: A change the email asks that no act above writes (answers written from the
-#: matter's documents, a rewritten answer, a set not in scope): kept as ``Left``.
+#: What the model says a change does, and to which part (``paper/target.MODES``,
+#: ``PARTS``); ``other`` is a change to no response's words.
+MODES = ("add", "replace", "remove", "other")
+PARTS = ("objections", "answer", "whole")
+#: An answer the writer writes, by mode: the ask kinds of ``paper/target``. Kept
+#: as an Instruction of that act; the firm-rules stage makes no clause of it.
+WRITE_KINDS = {"add": "answer_from_records", "replace": "rewrite_answer"}
+WRITE_ACTS = tuple(WRITE_KINDS.values())
+#: The one key a write carries: it is written from the matter's records.
+RECORDS = "records"
+#: A change the email asks to no response's words: kept as ``Left``.
 OTHER = "other"
-#: What the model may answer: the acts, and ``other``.
-MODEL_ACTS = (*ACTS, OTHER)
 #: Why a change is left for SMD's finisher, as the stop names it.
 LEFT_WHY = {
     "no_standard_change": "no standard change writes it",
     "no_response_named": "code reads no response it names",
     "fact_spans_responses": "it states a fact for more than one response",
 }
-#: The book kind each act's keys must be.
-KEY_KIND = {"use_phrase": "disposition", "add_objection": "objection", "remove_objection": "objection"}
-_NEGATOR = re.compile(r"(?i)\b(?:not|don'?t|doesn'?t|never|no longer|without|instead of|rather than)\b")
+_NEGATOR = re.compile(r"(?i)\b(?:not|don'?\s?t|doesn'?\s?t|never|no longer|without|instead of|rather than)\b")
+#: Words asking for an answer written, not the firm's wording put in: "make No. 3 a plain denial".
+_WRITE = re.compile(r"(?i)\b(?:make|rewrite|re-?write|redo|reword|rephrase|draft|write|deny|denial|denies)\b")
+#: Where the firm's wording stood in his words (``_unbooked``).
+ENTRY = " xentryx "
+#: Not to use the firm's wording: a negator before the use verb, or "instead of" before the entry.
+_NOT_USE = re.compile(
+    r"(?i)\b(?:not|don'?\s?t|doesn'?\s?t|never|no longer)\b(?:\s+\w+){0,3}?\s+(?:use|put|swap|include|add|insert)\b"
+    r"|\b(?:instead of|rather than)\b(?:\s+\w+){0,3}?" + ENTRY.rstrip()
+)
 _ADD = re.compile(r"(?i)\b(?:add|include|insert|assert|put in)\b")
 _REMOVE = re.compile(r"(?i)\b(?:remove|delete|drop|take out|strike|withdraw|cut|omit)\b")
 _FIGURE = re.compile(r"\$?\d[\d,./-]*")
@@ -199,20 +232,20 @@ def _left_line(n: int, x: Left) -> str:
 
 SYSTEM = (
     "You read a law firm attorney's email asking for changes to discovery responses the firm already filed, and "
-    "list each instruction he gives about a numbered response. You never write the firm's wording. Return ONLY a "
-    'JSON object {"items": [...]}, each {"quote": <his words for this instruction, copied exactly from the email, '
-    'including the response number(s)>, "numbers": [<each response number his quote names, as a string; a range such as 7-9 is each number in it>], '
-    '"set_type": <only when his words name the set: one of special_interrogatories, form_interrogatories, '
-    'requests_for_production, requests_for_admission; else "">, "action": one of use_phrase (use the firm\'s '
-    "standard disposition wording), add_objection, remove_objection, remove_sentence, add_fact (he states a fact "
-    'the response must say), "keys": [<for use_phrase and add_objection: the key of each phrase-book entry his '
-    'words ask for, from the list given>], "grounds": [<add_objection only: each objection ground he asks for that no '
-    'phrase-book entry covers, in his own words as the quote says it>], "text": <add_fact only: one sentence stating his fact, using only his '
-    "words, names and figures>}. List EVERY change he asks for, in the order he wrote them, one change per item, "
-    "never two in one: a change that names no response number is still an item, with numbers []. Use action "
-    '"other" for a change none of the other actions makes (answers to write from the matter\'s documents, a '
-    "rewritten answer, people or facts to take from the file, a set not listed); its quote and numbers as "
-    "above. Leave out only standing rules for future documents, greetings, thanks, signatures and quoted "
+    "list each change he asks for. You never write the firm's wording and never choose it. Return ONLY a JSON "
+    'object {"items": [...]}, each {"quote": <his words for this change, copied exactly from the email, including '
+    'the response number(s)>, "numbers": [<each response number his quote names, as a string; a range such as 7-9 '
+    'is each number in it>], "set_type": <only when his words name the set: one of special_interrogatories, '
+    'form_interrogatories, requests_for_production, requests_for_admission; else "">, "mode": one of add, replace, '
+    'remove, other, "part": one of objections, answer, whole (what the change is to: the response\'s objections, '
+    'its answer, or all of it), "needs_records": true when the words must be found in the matter\'s records '
+    '(medical records, documents, the file) rather than in his email, else false, "grounds": [<objections only: '
+    'each objection ground he names, in his own words as the quote says it>], "text": <only when he states the '
+    'words to add himself: one sentence of them, using only his words, names and figures; else "">}. List '
+    "EVERY change he asks for, in the order he wrote them, one change per item, never two in one: a change that "
+    'names no response number is still an item, with numbers []. Use mode "other" for a change to anything but a '
+    "response's own words (a table, a new or removed response, the caption, signature or proof of service, a set "
+    "not listed). Leave out only standing rules for future documents, greetings, thanks, signatures and quoted "
     "earlier emails."
 )
 
@@ -220,9 +253,9 @@ SYSTEM = (
 def user(request_text: str, docs: list[Doc], book: Any, problems: list[str] | None = None) -> str:
     lines = ["THE ATTORNEY'S EMAIL:", request_text.strip(), "", "THE DOCUMENTS IT MAY CHANGE:"]
     lines += [f"- {d.set_type}: responses {', '.join(d.numbers)}" for d in docs]
-    lines.append("\nTHE FIRM'S PHRASE BOOK (key, kind, its short names):")
+    lines.append("\nTHE FIRM'S STANDARD WORDING (kind: its short names):")
     for e in book.entries.values() if book is not None else ():
-        lines.append(f"- {e.key} ({e.kind}): {', '.join(e.names) or e.key}")
+        lines.append(f"- {e.kind}: {', '.join(e.names) or e.key.replace('_', ' ')}")
     if problems:
         lines.append("\nYOUR LAST ANSWER WAS REFUSED BY CODE FOR:\n" + "\n".join(f"- {p}" for p in problems))
     return "\n".join(lines) + "\n"
@@ -290,12 +323,20 @@ def _same(model: tuple[str, ...], each: dict[str, tuple[str, ...]]) -> bool:
     return got <= allowed and all(r in got or set(v) <= got for r, v in each.items())
 
 
-def _marks(quote: str, request_text: str) -> list[tuple[int, tuple[str, ...]]]:
+def dotted_responses(docs: list[Doc]) -> frozenset[str]:
+    """The dotted responses (form interrogatory numbering) the documents in scope have."""
+    return frozenset(n for d in docs for n in d.numbers if "." in n)
+
+
+def _marks(
+    quote: str, request_text: str, dotted_known: frozenset[str] = frozenset()
+) -> list[tuple[int, tuple[str, ...]]]:
     """Where the quote names numbers, read with what the email named before it:
-    a bare dotted number after the email named a series or a dotted one."""
+    a bare dotted number after the email named a series or a dotted one, and
+    anywhere when it is a dotted response a document in scope has (``numbers``)."""
     spans = _spans(quote, request_text)
-    dotted = bool(spans) and num.dotted_before(request_text, spans[0][0])
-    return [(at, nums) for at, _e, nums in num.mentions(quote, dotted)]
+    dotted = bool(spans) and num.dotted_before(request_text, spans[0][0], dotted_known)
+    return [(at, nums) for at, _e, nums in num.mentions(quote, dotted, dotted_known)]
 
 
 def _set_type(it: dict[str, Any], quote: str) -> tuple[str, str]:
@@ -350,47 +391,102 @@ def _placed(
     return out, ""
 
 
-def _grounds_ok(act: str, grounds: tuple[str, ...], quote: str, book: Any) -> str:
-    if grounds and act != "add_objection":
-        return "grounds are given only for an objection"
-    entries = book.entries.values() if book is not None else ()
-    for g in grounds:
-        if not g or f" {_words(g)} " not in f" {_words(quote)} ":
-            return f"ground {g!r} is not named in the quote"
-        for e in entries:
-            if e.kind == "objection" and _words(g) in {_words(n) for n in (*e.names, e.key.replace("_", " "))}:
-                return f"ground {g!r} is the phrase-book entry {e.key!r}; give its key"
-    return ""
-
-
-def _keys_ok(act: str, keys: tuple[str, ...], quote: str, book: Any, grounds: tuple[str, ...] = ()) -> str:
-    if act in ("remove_sentence", "add_fact"):
-        return "keys are given only for a phrase or an objection" if keys else ""
-    if act == "use_phrase" and not keys:
-        return f"{act} names at least one phrase-book key"
-    if act == "add_objection" and not keys and not grounds:
-        return f"{act} names at least one phrase-book key or ground"
-    for k in keys:
-        e = (book.entries if book is not None else {}).get(k)
-        if e is None:
-            return f"key {k!r} is not in the firm's phrase book"
-        if e.kind != KEY_KIND[act]:
-            return f"key {k!r} is a {e.kind}, not a {KEY_KIND[act]}"
+def _named(book: Any, kind: str, quote: str) -> tuple[str, ...]:
+    """The firm's ``kind`` entries whose short name (or key) his quote says, in book order."""
+    said = f" {_words(quote)} "
+    out = []
+    for e in book.entries.values() if book is not None else ():
         names = [*e.names, e.key.replace("_", " ")]
-        if not any(_words(n) and f" {_words(n)} " in f" {_words(quote)} " for n in names):
-            return f"key {k!r}: none of its names ({', '.join(e.names) or e.key}) is in the quote"
-    return ""
+        if e.kind == kind and any(_words(n) and f" {_words(n)} " in said for n in names):
+            out.append(e.key)
+    return tuple(out)
 
 
-def _sense_ok(act: str, quote: str) -> str:
+def _grounds(raw: Any, quote: str, book: Any) -> tuple[tuple[str, ...], str]:
+    """The grounds he named that no book objection is: each must be in his
+    quote; one that is a book objection's name is that entry's (``_named``)."""
+    if not isinstance(raw, list):
+        return (), "grounds is a list of objection grounds"
+    said = f" {_words(quote)} "
+    names = {_words(n) for e in (book.entries.values() if book is not None else ()) if e.kind == "objection"
+             for n in (*e.names, e.key.replace("_", " "))}  # fmt: skip
+    out = []
+    for g in (fold(str(x)) for x in raw):
+        if not g or f" {_words(g)} " not in said:
+            return (), f"ground {g!r} is not named in the quote"
+        if _words(g) not in names:
+            out.append(g)
+    return tuple(out), ""
+
+
+def _decide(it: dict[str, Any], quote: str, book: Any) -> tuple[str, tuple[str, ...], tuple[str, ...], str]:
+    """(the act code makes of the change, its book keys, its grounds, "") or
+    ("", (), (), why refused); ``OTHER`` for a change to no response's words.
+    The model said only what the change does to which part; the act and the
+    firm's entries are decided here, from his quote."""
+    mode, part = it.get("mode"), it.get("part")
+    if mode not in MODES:
+        return "", (), (), f"mode is one of {list(MODES)}"
+    if mode == OTHER:
+        return OTHER, (), (), ""
+    if part not in PARTS:
+        return "", (), (), f"part is one of {list(PARTS)}"
+    grounds, why = _grounds(it.get("grounds") or [], quote, book)
+    if why:
+        return "", (), (), why
+    records = it.get("needs_records") is True
+    if part == "objections":
+        keys = _named(book, "objection", quote)
+        if mode == "replace":
+            return "", (), (), "an objection is added or removed, one item each, never replaced"
+        if mode == "remove":
+            return (
+                ("remove_objection", keys, (), "")
+                if keys
+                else ("", (), (), "the quote names no objection the firm has")
+            )
+        return ("add_objection", keys, grounds, "") if keys or grounds else ("", (), (), "the quote names no objection")
+    if grounds:
+        return "", (), (), "grounds are given only for an objection"
+    if mode == "remove":
+        return "remove_sentence", (), (), ""
+    phrases = _named(book, "disposition", quote)
+    if phrases and not records and not _WRITE.search(quote):  # "make it a plain denial rather than ..." is written
+        return "use_phrase", phrases, (), ""
+    if mode == "add" and str(it.get("text") or "").strip() and not records:
+        return "add_fact", (), (), ""
+    return WRITE_KINDS[str(mode)], (RECORDS,) if records or mode == "add" else (), (), ""
+
+
+def _sense_ok(act: str, quote: str, book: Any = None) -> str:
+    """A quote that asks the opposite of its act, read with the firm's entry
+    names and wording first taken out of his words (``_unbooked``): that
+    wording is made of "never", "not", "no longer" ("never had", "will not be
+    produced"). ``use_phrase`` is refused for "do not use ..." and for
+    "instead of <the entry>"; an added objection for any negator left."""
+    if act == "use_phrase":
+        return "the quote says not to use it" if _NOT_USE.search(_unbooked(quote, book)) else ""
     if act == "add_fact":
         return ""  # his fact may itself be a negative ("did not have UM coverage")
-    if act in ("add_objection", "use_phrase"):
-        if _NEGATOR.search(quote):
+    if act in WRITE_ACTS:
+        return ""  # the writer reads his words whole; "make No. 3 a plain denial" is no negator
+    if act == "add_objection":
+        if _NEGATOR.search(_unbooked(quote, book)):
             return "the quote says not to; an add is refused"
     elif _ADD.search(quote) and not _REMOVE.search(quote):
         return "the quote asks to add, not to remove"
     return ""
+
+
+def _unbooked(quote: str, book: Any) -> str:
+    """His words with every phrase-book name and wording taken out."""
+    said = f" {_words(quote)} "
+    for e in book.entries.values() if book is not None else ():
+        for n in sorted({*e.names, e.key.replace("_", " "), str(getattr(e, "text", "") or "")}, key=len, reverse=True):
+            w = _words(n)
+            if w:
+                said = said.replace(f" {w} ", ENTRY)
+    return said
 
 
 def _fact_ok(text: str, quote: str) -> str:
@@ -416,15 +512,16 @@ def _item(n: int, it: Any, request_text: str, docs: list[Doc], book: Any) -> tup
     if not isinstance(it, dict):
         return [], f"item {n} is an object"
     quote = " ".join(str(it.get("quote") or "").split())
-    act, where = it.get("action"), f"item {n} ({quote[:60]!r})"
+    where = f"item {n} ({quote[:60]!r})"
     if not quote or not _quoted(quote, request_text):
         return [], f"{where}: the quote is not copied from the email"
-    if act not in MODEL_ACTS:
-        return [], f"{where}: action is one of {list(MODEL_ACTS)}"
+    act, keys, grounds, bad = _decide(it, quote, book)
+    if bad:
+        return [], f"{where}: {bad}"
     got = it.get("numbers")
     if not isinstance(got, list) or not all(isinstance(x, (str, int)) and not isinstance(x, bool) for x in got):
         return [], f"{where}: numbers is a list of response numbers"
-    nums, marks = tuple(str(x).strip() for x in got), _marks(quote, request_text)
+    nums, marks = tuple(str(x).strip() for x in got), _marks(quote, request_text, dotted_responses(docs))
     read = tuple(dict.fromkeys(x for _at, ns in marks for x in ns))
     if act == OTHER or not read:
         return [("", Left(quote, read, "no_standard_change" if act == OTHER else "no_response_named"))], ""
@@ -434,14 +531,7 @@ def _item(n: int, it: Any, request_text: str, docs: list[Doc], book: Any) -> tup
     placed, why = ([], why) if why else _placed(nums, read, _groups(quote, marks, st), docs)
     if why:
         return [], f"{where}: {why}"
-    keys = tuple(str(k) for k in it.get("keys") or [])
-    raw_g = it.get("grounds") or []
-    grounds = tuple(fold(str(g)) for g in raw_g) if isinstance(raw_g, list) else ()
-    bad = (
-        _keys_ok(str(act), keys, quote, book, grounds)
-        or _grounds_ok(str(act), grounds, quote, book)
-        or _sense_ok(str(act), quote)
-    )
+    bad = _sense_ok(act, quote, book)
     if bad:
         return [], f"{where}: {bad}"
     if act == "add_fact":
@@ -453,7 +543,12 @@ def _item(n: int, it: Any, request_text: str, docs: list[Doc], book: Any) -> tup
             return [("", Left(quote, read, "fact_spans_responses"))], ""
         home, flat = placed[0]
         return [(home.key, Fact(home.key, flat[0], text, quote))], ""
-    return [(h.key, Instruction(SOURCE, quote, flat, h.set_type, str(act), keys, grounds)) for h, flat in placed], ""
+    return [(h.key, Instruction(SOURCE, quote, flat, h.set_type, act, keys, grounds)) for h, flat in placed], ""
+
+
+def writes(read: Read, key: str) -> tuple[Instruction, ...]:
+    """Document ``key``'s changes the writer makes (``WRITE_ACTS``), in his order."""
+    return tuple(i for i in read.instructions.get(key, ()) if i.act in WRITE_ACTS)
 
 
 def _spans(quote: str, text: str) -> list[tuple[int, int]]:
@@ -471,11 +566,11 @@ def _spans(quote: str, text: str) -> list[tuple[int, int]]:
     return out
 
 
-def uncovered(request_text: str, quotes: list[str]) -> list[str]:
+def uncovered(request_text: str, quotes: list[str], dotted_known: frozenset[str] = frozenset()) -> list[str]:
     """Each place the email names a response number outside every kept quote."""
     spans = [s for q in quotes for s in _spans(q, request_text)]
     out = []
-    for s, e, nums in num.mentions(request_text):
+    for s, e, nums in num.mentions(request_text, known=dotted_known):
         if not any(a <= s and e <= b for a, b in spans):
             out.append(f"the email names response(s) {', '.join(nums)} in words no instruction kept")
     return out
@@ -503,7 +598,7 @@ def check(raw: Any, request_text: str, docs: list[Doc], book: Any) -> tuple[Read
                 facts.append(val)
             else:
                 kept.setdefault(key, []).append(val)
-    problems += uncovered(request_text, quotes)
+    problems += uncovered(request_text, quotes, dotted_responses(docs))
 
     def order(xs: list[Any]) -> tuple[Any, ...]:  # the email's order, as he wrote them
         return tuple(sorted(xs, key=lambda x: _at(x.quote, request_text)))
@@ -549,11 +644,16 @@ __all__ = [
     "InstructionsRefused",
     "LEFT_WHY",
     "Left",
-    "MODEL_ACTS",
+    "MODES",
     "OTHER",
+    "PARTS",
+    "RECORDS",
     "Read",
+    "WRITE_ACTS",
+    "WRITE_KINDS",
     "check",
     "plan_chars",
     "read",
     "uncovered",
+    "writes",
 ]

@@ -1016,10 +1016,46 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # Example 6 / Named risk 4: revise pairs an index inside an older response, and a separate one per response.
     ("revise_pairs_both_index_forms", "", "firm", ("delivered",), "", "",
      "test_drafting_standalone_index.py::test_two_production_responses_each_pair_with_their_own_index_file"),
+    # Exhibits plan 2026-12-01, Example 1: the responses, the exhibit PDFs and a matching index, filed together.
+    ("exhibits_delivered_with_the_responses", "", "firm", ("delivered",), "", "",
+     "test_drafting_exhibits_job.py::test_example_1_the_responses_the_exhibits_and_a_matching_index_are_filed_together"),
+    # Example 7: over the cap before spend, the responses are filed without exhibits or an index; SMD finishes them.
+    # The firm is told nothing new without the Captain's wording (review r32, 2026-12-02): SMD's, silently.
+    ("exhibits_held_responses_filed", "exhibit_hold", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_exhibits_job.py::test_example_7_over_the_cap_files_the_responses_with_no_exhibit_and_no_index"),
+    # A response still naming an exhibit that is not delivered stops at the gate; nothing is filed.
+    ("exhibit_named_not_delivered_files_nothing", "exhibit_missing", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_exhibits_job.py::test_a_cite_to_an_undelivered_exhibit_that_reaches_the_gate_files_nothing"),
     # Cause 23 (2026-12-02): a change request with one change no standard change writes files the rest.
     ("revise_files_what_it_can_and_leaves_the_rest_for_smd", "revise_item_left", "smd", ("delivered",),
      "{item}: left as filed", "smd_noted",
      "test_drafting_revise_book.py::test_a_change_no_standard_change_writes_is_left_and_the_rest_is_filed"),
+    # One path, step 2: a change made in the filed file, every other part carried byte for byte.
+    ("change_made_in_the_filed_file", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_onepath.py::test_a_stock_phrase_swapped_in_3_of_20_responses_leaves_the_other_17_byte_for_byte"),
+    # One path, step 2: the one hold, a closed reason each; nothing filed, the firm told nothing new.
+    ("change_names_a_response_the_file_does_not_have", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_onepath.py::test_a_number_the_file_does_not_have_holds_structure_change"),
+    ("change_asks_a_fixed_part", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_onepath.py::test_a_change_to_a_fixed_part_holds_region_change"),
+    ("change_touches_tracked_changes", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_onepath.py::test_a_change_to_a_response_with_tracked_changes_holds_unread"),
+    ("change_over_the_jobs_cap", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_set.py::test_the_cap_prices_every_document_before_the_first_call"),
+    # One path, step 3b: an answer written or rewritten from the records by the first draft's writer.
+    ("change_answer_filled_in_from_the_records", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_write_asks.py::test_fill_in_no_7_from_the_records_is_written_by_code_and_the_other_19_are_carried"),
+    ("change_answer_rewritten_as_asked", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_write_asks.py::test_make_no_3_a_plain_denial_is_rewritten_by_code_with_no_records"),
+    ("change_write_with_a_response_no_record_reads", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_write_asks.py::test_one_answerable_and_one_unreadable_response_holds_unread_and_files_and_pays_nothing"),
+    ("change_write_over_the_jobs_cap", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_write_asks.py::test_a_write_over_the_jobs_cap_holds_over_cap_and_the_writer_calls_nothing"),
+    ("change_write_fails_its_check", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_write_asks.py::test_a_write_failing_its_check_twice_holds_check_failed"),
+    # A change step 2 already served ends as it did: its act now decided by code from his quote.
+    ("change_step_two_served_ends_as_before", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_onepath.py::test_an_objection_added_to_response_4_keeps_its_answer"),
 )  # fmt: skip
 
 

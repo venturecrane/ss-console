@@ -249,7 +249,7 @@ def test_an_aka_or_dba_pair_is_one_party():
 
 def test_the_backstop_never_plans_fewer_parties_than_the_caption_names(monkeypatch):
     """A forced mismatch (a de-duplication that drops one) stops for SMD; it never drafts the wrong scope."""
-    monkeypatch.setattr(parties, "_whole", lambda values: [values[0]])
+    monkeypatch.setattr(parties, "_whole", lambda values, record=(): [values[0]])
     with pytest.raises(parties.PartyUnknown, match="the caption names 2, the plan found 1"):
         parties.resolve("Please draft discovery to send to the defense.", NESTED)
 
@@ -1070,7 +1070,7 @@ def test_the_cli_resolves_a_source_named_by_file_name_to_the_documents_id(tmp_pa
 @pytest.mark.parametrize("state", ["running", "delivered"])
 def test_the_cli_refuses_a_running_or_delivered_job(tmp_path, monkeypatch, state):
     _jd, src, _one = _cli_job(tmp_path, monkeypatch)
-    for verb in (["write", JID, "--from", str(src / "served.json")], ["resume", JID, "--why", "x"]):
+    for verb in (["write", JID, "--from", str(src / "served.json")], ["resume", JID, "--why", "x", "--by", "pat"]):
         with pytest.raises(SystemExit, match=f"is {state}"):
             served.main(verb, client=_Broker(state))
 
@@ -1142,8 +1142,10 @@ def test_the_cli_replan_refuses_a_data_dir_that_is_a_link(tmp_path, monkeypatch)
 def test_the_cli_resume_asks_the_broker_with_a_reason(tmp_path, monkeypatch):
     _cli_job(tmp_path, monkeypatch)
     b = _Broker()
-    assert served.main(["resume", JID, "--why", "named the sets"], client=b) == 0
-    assert b.asked[-1] == {"action": "drafting_job_resume", "job_id": JID, "reason": "named the sets"}
+    with pytest.raises(SystemExit):  # a resume names who took it (2026-12-02)
+        served.main(["resume", JID, "--why", "named the sets"], client=b)
+    assert served.main(["resume", JID, "--why", "named the sets", "--by", "pat"], client=b) == 0
+    assert b.asked[-1] == {"action": "drafting_job_resume", "job_id": JID, "reason": "named the sets", "by": "pat"}
 
 
 @pytest.mark.parametrize(

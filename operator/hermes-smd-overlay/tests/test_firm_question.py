@@ -481,6 +481,63 @@ def test_the_note_in_the_thread_is_in_the_turns_context() -> None:
     assert "special interrogatories, matter 900417" in block
 
 
+#: A&P 2026-12-03, with invented words: the litigation status list was filed
+#: and sent in a staff member's thread; her next email there was about that
+#: list, and the reply asked her whose cases she wanted.
+LIST_DELIVERED = {
+    "ok": True,
+    "accepted": True,
+    "sent": [
+        {
+            "at": "2026-12-03T20:38:00Z",
+            "to": [SENDER],
+            "text": "The litigation status list is filed in the Document Library.",
+            "files": ["Litigation Status 2026-12-03.xlsx"],
+        }
+    ],
+    "filed": [
+        {
+            "at": "2026-12-03T20:37:00Z",
+            "document": "litigation status list",
+            "matter": "",
+            "files": ["Litigation Status 2026-12-03.xlsx"],
+            "scope": "cases of Dana Example",
+        }
+    ],
+}
+#: What the model drafted on that turn, in invented words.
+WHOSE = "Whose cases do you want on the list?"
+
+
+def test_a_follow_up_to_a_delivered_list_reads_as_about_that_list() -> None:
+    """FALSIFIER: the turn had no line saying the follow-up is about the list
+    in its thread, nor whose cases the list held, so it asked."""
+    block = thread_recent.render(LIST_DELIVERED)
+    assert (
+        "litigation status list, cases of Dana Example: Litigation Status 2026-12-03.xlsx" in block
+    )
+    assert block.endswith(thread_recent.FOLLOW_UP)
+    assert (
+        "Never ask whose cases, which matter or which document is meant." in thread_recent.FOLLOW_UP
+    )
+    # No delivery in the thread: no such line (a first request is not a follow-up).
+    sent_only = {**LIST_DELIVERED, "filed": []}
+    assert thread_recent.FOLLOW_UP not in thread_recent.render(sent_only)
+
+
+def test_asking_whose_cases_after_a_delivery_is_held_with_the_follow_up_rule() -> None:
+    """The reply that asked is held, and the redraft reads the follow-up as
+    about the delivered deliverable rather than sending the look-into line."""
+    held = firm_question.hold(
+        "law-firm", False, SENDER, WHOSE, "", (), lambda: 1, "stop", "s-whose"
+    )
+    assert held is not None
+    rule, detail = held
+    assert rule == "firm_question" and WHOSE in detail
+    assert "the email is about that deliverable" in detail
+    assert "never ask whose or which" in detail
+
+
 def test_no_thread_no_block() -> None:
     _email_turn("s-thread-2", conversation_id="")
     broker = _Broker({"ok": True, "accepted": True, "sent": [{"at": "x", "text": "y"}]})

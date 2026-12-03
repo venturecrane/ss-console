@@ -12,7 +12,13 @@ WALL_SENTENCE = (
     "some documents in the file are held back from drafting by the privilege wall and reached the draft; "
     "the attorney should check them before this is drafted again"
 )
-MARKERS = re.compile(r"\{\{\s*(ATTORNEY|NOT IN RECORD|CLIENT)\s*(?::\s*([^{}]*))?\}\}")
+#: The lane's markers, left for a person on purpose and listed in the reply.
+MARKER_WORDS = ("ATTORNEY", "NOT IN RECORD", "CLIENT")
+MARKERS = re.compile(r"\{\{\s*(" + "|".join(MARKER_WORDS) + r")\s*(?::\s*([^{}]*))?\}\}")
+#: Every marker a delivered draft carries on purpose: the lane's, and the
+#: renderer's ``{{FILL: what | source}}`` (smokeball_connector.docgrammar). A
+#: ``{{...}}`` that is none of these is a template field never filled in.
+DRAFT_MARKER_WORDS = (*MARKER_WORDS, "FILL")
 
 
 #: Every reason the runner records starts with a short code and ": " (SMD's
@@ -128,6 +134,12 @@ REASON_CODES = (
     "rule_changed",
     "phrase_missing",
     "exhibit_unresolved",
+    # A first draft still names an exhibit that will not be delivered (no document left in it, or
+    # not in the firm's table) after its repairs: nothing is filed; SMD finishes the set by hand.
+    "exhibit_missing",
+    # The exhibit PDFs could not be completed (exhibit_stage.py): the responses are filed
+    # without exhibits and without an index claiming them; SMD finishes the exhibits.
+    "exhibit_hold",
     # A change request some of whose changes no standard change writes (revise/book_run.py): the
     # rest filed, delivered, each left change named for SMD by response number and why.
     "revise_item_left",

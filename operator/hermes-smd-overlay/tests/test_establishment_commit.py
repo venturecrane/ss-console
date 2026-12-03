@@ -497,6 +497,58 @@ def test_the_rules_own_sentence_is_quoted_not_asserted(plugin):
     assert _send(mod, body) is None
 
 
+@pytest.mark.parametrize("sep", ["\n\n", "\n", "\r\n", "\t"])
+def test_a_claim_after_a_line_break_is_still_a_claim(plugin, sep):
+    """Review 2026-12-02: the gate reads the JSON of the send, where a line
+    break is the two characters backslash-n, so "\\n\\nRule X is in effect" had
+    no word break before "rule" and the anchor missed it: the false claim went
+    out. FALSIFIER: drop the escape folding in ``effect_claims.claims`` and the
+    first case is not blocked."""
+    mod, state = plugin
+    _confirm(mod, state)
+    state["submit"] = {"ok": False, "message": REFUSAL}
+    mod._submit(
+        {"scope": "firm_adjust", "proposal_id": RULE, "instructed_by": ADMIN},
+        session_id="sess-1",
+    )
+    verdict = _send(mod, f"Thanks.{sep}Rule {RULE} is in effect.")
+    assert verdict is not None and verdict["action"] == "block"
+    # The break still ends a sentence: a denial before it launders nothing.
+    denied = _send(mod, f"I cannot attach the file{sep}Rule {RULE} is in effect.")
+    assert sep == "\t" or (denied is not None and denied["action"] == "block")
+
+
+def test_a_converging_rule_reply_promises_no_later_message(plugin):
+    """Captain, 2026-12-02: no seat promises a later message about a rule. The
+    note for a rule still converging used to ask for "that you will confirm".
+    FALSIFIER: put that phrase back in ``_CONFIRMED_NOTE`` and this fails."""
+    mod, _state = plugin
+    note = mod._CONFIRMED_NOTE.lower()
+    assert "will confirm" not in note and "you will" not in note
+    assert "within a minute" in note and "do not promise a further message" in note
+
+
+def test_the_one_acknowledgment_is_quoted_not_asserted(plugin):
+    """Review 2026-12-02: the rule acknowledgment the seat itself requires
+    ("Got it, we'll do it that way from now on.") says "from now on". On a turn
+    whose rule is unproven (a hand-off beside an unproven rule) the gate must
+    read it as the seat's own sentence, or the hand-off reply stalls. A claim
+    the model writes beside it is still blocked. FALSIFIER: drop SAY from
+    ``own_rules.quoted_runs`` and the first send is blocked."""
+    from shared import rules_by_hand
+
+    mod, state = plugin
+    _confirm(mod, state)
+    state["submit"] = {"ok": False, "message": REFUSAL}
+    mod._submit(
+        {"scope": "firm_adjust", "proposal_id": RULE, "instructed_by": ADMIN},
+        session_id="sess-1",
+    )
+    assert _send(mod, f"Thanks for the rule. {rules_by_hand.SAY}") is None
+    claim = f"Thanks for the rule. {rules_by_hand.SAY} The rule is in effect."
+    assert _send(mod, claim)["action"] == "block"
+
+
 def test_the_gate_reads_the_subject_line_too(plugin):
     """The args blob, not one named field: a claim in a subject is a claim."""
     mod, state = plugin

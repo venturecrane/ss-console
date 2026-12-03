@@ -86,7 +86,45 @@ def stage_usd(drv: Any, stage: Any, ctx: Any, extracted: Path) -> float | None:
         return None if n is None else n * drv.limits.usd_per_audit_claim
     if stage.name == "update_review":
         return _update_review(drv, ctx)
+    if stage.name == "visit_once":
+        return _visit_once(drv, ctx)
     return None
+
+
+def _visit_once(drv: Any, ctx: Any) -> float | None:
+    """The compose projection ``stages/visit_once.projected_usd`` prices before any call
+    (selected visits' page-citations at the measured rate; $0 in the
+    `each_writeup` form). Like the review's, computed outside the stage's
+    error handling: one that cannot be computed is UNPROJECTED, never fatal."""
+    try:
+        from ..stages import visit_once
+
+        return visit_once.projected_usd(drv._stage_run(ctx.unit, drv.log))
+    except Exception as exc:  # noqa: BLE001 - a projection that cannot be computed is unprojected, never fatal
+        drv.log(f"[limits] visit_once: the projection could not be computed ({type(exc).__name__})")
+        return None
+
+
+def later_usd(drv: Any, after: str, unit: Any) -> float:
+    """What the paid stages after `after` are projected to add: the sum of
+    each one's ``stage_usd`` where it has one; a stage with none adds 0 (it
+    is checked again, at its own start, by ``check_limits``)."""
+    from . import dag
+
+    ctx = dag.Ctx(job=drv.job, unit=unit, date_stamp=drv.date_stamp)
+    extracted = drv.slug_dir / "extracted.jsonl"
+    names = [s.name for s in dag.stages(update=drv.job.update is not None)]
+    if after not in names:
+        return 0.0
+    total = 0.0
+    for stage in dag.stages(update=drv.job.update is not None)[names.index(after) + 1 :]:
+        if not stage.paid:
+            continue
+        try:
+            total += stage_usd(drv, stage, ctx, extracted) or 0.0
+        except Exception as exc:  # noqa: BLE001 - a projection that cannot be computed adds 0
+            drv.log(f"[limits] {stage.name}: no projection for the reserve ({type(exc).__name__})")
+    return total
 
 
 def _update_review(drv: Any, ctx: Any) -> float | None:

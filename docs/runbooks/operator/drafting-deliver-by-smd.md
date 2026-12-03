@@ -117,8 +117,8 @@ the same way it runs from `env -i` in the withdraw command. Copy `record.json`
 onto the seat first.
 
 ```bash
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --dry-run"
-fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --confirm <digest>"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --dry-run"
+fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.drafting.deliver_by_smd <job_id> /tmp/record.json --by <you> --confirm <digest>"
 ```
 
 The dry run prints the proof row, the ledger records, the job's state entry, the
@@ -139,7 +139,9 @@ matter". The tool writes no "Could not finish" row of its own.
 no email (`--quiet` is still accepted and changes nothing). The dry run says so
 in one line, `EMAIL: no email will be sent ...`. Tell him yourself, as an SMD
 note in his request's thread ([smd-note](smd-note.md)), once the files are on
-his matter.
+his matter. Dry-run that note before filing, with `--filed` naming each
+document's local copy so the numbers and dates they state may appear in it: a
+note refused after the filing leaves the attorney with files and no word.
 
 With `--notify`, the lane's own delivered reply goes from the Operator in his
 request thread, naming the recorded files; the daemon dispatches it on its next
@@ -194,6 +196,11 @@ is proven, which is the intended route to SMD: the request card pages SMD and
 the attorney hears only the acknowledgment. SMD then either proves the lane
 ([lane-proof](lane-proof.md)), or revises by hand, withdraws the waiting revise
 job, and records the revised files on it with this tool.
+
+**SMD's own redo of a delivered draft.** A `drafting_job_submit` sent as root
+with `revise_of` in its envelope must carry `by` beside the envelope (who at SMD
+started it); without it the broker refuses and nothing is queued. The job's
+`DRAFTING_JOB_SUBMITTED` audit row names that person as `started_by: smd:<by>`.
 
 **A served set SMD owed on a delivered response job.** When a response job
 delivers the sets the Operator drafted, the attorney's reply lists the others

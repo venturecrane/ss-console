@@ -110,9 +110,14 @@ def _queued(
         batch_dir=data / "batch-vision",
     )
     if summary.timed_out:
-        raise RuntimeError(
+        raise BatchPending(
             f"{len(summary.timed_out)} page(s) are still in the batch queue; a resume collects them, nothing is paid twice"
         )
+
+
+class BatchPending(RuntimeError):
+    """Pages a batch has not returned yet: a resume collects them. Its own
+    class, so the demand run records it under its code (``batch_pending``)."""
 
 
 class _Store:

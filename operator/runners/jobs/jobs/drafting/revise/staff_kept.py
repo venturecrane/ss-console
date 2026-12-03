@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import responses as rs, sections
+from ..paper import target as tg
+from . import sections
 
 #: The version a unit's plan was first made on, kept by ``set_run._rebase``
 #: before staff's newer save is read over it.
@@ -18,10 +19,10 @@ PREV_MD = "base.prev.md"
 
 def _said(text: str) -> list[str]:
     """A response's sentences as a reader sees them, without their end marks."""
-    return [x.rstrip(".!?").strip() for x in sections.sentences(rs.plain(text))]
+    return [x.rstrip(".!?").strip() for x in sections.sentences(tg.plain(text))]
 
 
-def check(run: Any, k: int, doc: rs.Document, bodies: dict[str, list[str]], plan: dict[str, Any]) -> None:
+def check(run: Any, k: int, doc: tg.Document, bodies: dict[str, list[str]], plan: dict[str, Any]) -> None:
     """Drop the change from each response that would lose a staff sentence and
     name it in ``plan["held_for_smd"]``. FALSIFIER: the test with a plan that
     rewrites the staff's response files it without their sentence."""
@@ -29,8 +30,8 @@ def check(run: Any, k: int, doc: rs.Document, bodies: dict[str, list[str]], plan
     if not p.is_file():
         return
     try:
-        was_doc: rs.Document | None = rs.read(p.read_text(encoding="utf-8"), run._hint(k))
-    except rs.ResponsesUnread:
+        was_doc: tg.Document | None = tg.read(p.read_text(encoding="utf-8"), run._hint(k))
+    except tg.ResponsesUnread:
         was_doc = None  # unread: every sentence of the response counts as the staff's
     was = was_doc.by_number() if was_doc else {}
     for r in doc.responses:

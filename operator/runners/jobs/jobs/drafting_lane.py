@@ -52,6 +52,7 @@ from . import (
     job_notes,
     library_setup_lane,
     request_additions,
+    requeue,
     spend,
     verdict as verdict_mod,
 )
@@ -84,6 +85,18 @@ DEMAND_BUSY_RETRY_SECONDS = 30.0
 RELEASES = "drafting-ledger-releases.jsonl"
 #: A released form interrogatory set's line names its class (``drafting/forms/lane_hook.FORM_SET``).
 FORM_RELEASES = "form_interrogatories"
+
+
+def _delivery_notes(data: Path) -> dict[str, Any]:
+    """A delivery's reply notes beyond its files: a library edit handed off
+    (``library_edit``). The exhibits carry no note: the firm hears nothing of
+    them but the files filed, in no new words without the Captain's (review
+    r32, 2026-12-02); SMD reads the rest from the job's own record."""
+    out: dict[str, Any] = {}
+    edit = library_edit_handoff.delivery_note(data)
+    if edit is not None:
+        out["library_edit"] = edit
+    return out
 
 
 def _uploads_started(path: Path) -> bool:
@@ -327,11 +340,37 @@ class DraftingLane(Daemon):
 
         return preexec
 
+    def _requeue_killed(self, job_id: str, code: int) -> bool:
+        """A runner killed by a signal no stop explains, with no verdict, runs
+        again after a delay, a bounded number of times (``requeue.py``), and
+        resumes past every stage it finished (2026-11-04/05: two mediation
+        briefs killed with -15 ended ``no_verdict`` and stopped for a person
+        when nothing about the request or the file was wrong). Never in a
+        proof run."""
+        if proof_watch.in_proof_run(self):
+            return False
+        fields: dict[str, Any] = {"reason": verdict_mod.lost(code)}
+        cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, 0)
+        if cents:
+            fields["cents"] = cents
+        return requeue.maybe_requeue(self, job_id, [], "failed", fields, None)
+
+    def _no_verdict(self, job_id: str, code: int) -> dict[str, Any]:
+        """The failed verdict of a runner that ended without one, naming the
+        retries a kill already had (``_requeue_killed``)."""
+        v: dict[str, Any] = {"reason": f"no_verdict: the runner exited {code} without a verdict", "stage": None}
+        tries = int(self._daemon_state(job_id).get("infra_requeues") or 0) if code < 0 else 0
+        if tries:
+            v["reason"] += f" ({requeue.note(None, 'killed')}, {tries} time(s))"
+        return v
+
     def _report(self, job_id: str, code: int, out: str) -> str:
         outcomes = verdict_mod.read(self.job_dir(job_id), out)
         v = outcomes[0] if outcomes and isinstance(outcomes[0], dict) else None
         if v is None:
-            state, v = "failed", {"reason": f"no_verdict: the runner exited {code} without a verdict", "stage": None}
+            if code < 0 and self._requeue_killed(job_id, code):
+                return "requeued"
+            state, v = "failed", self._no_verdict(job_id, code)
         else:
             state = {"delivered": "delivered", "held": "held"}.get(str(v.get("outcome")), "failed")
         cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, int(round(float(v.get("dollars") or 0) * 100)))
@@ -364,9 +403,7 @@ class DraftingLane(Daemon):
                 got = (v.get("proof") or {}).get(key)
                 if isinstance(got, list) and got:
                     fields["delivery"][key] = [str(x) for x in got]
-            edit = library_edit_handoff.delivery_note(self.job_dir(job_id) / "data")
-            if edit is not None:
-                fields["delivery"]["library_edit"] = edit
+            fields["delivery"].update(_delivery_notes(self.job_dir(job_id) / "data"))
         if state != "delivered" and _uploads_started(self.job_dir(job_id) / "data" / "versions.json"):
             # A revision that ended after sending a new version: the broker never
             # starts the same email again (it is resumed), ``drafting_ledger.uploads_started``.

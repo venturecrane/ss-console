@@ -17,9 +17,19 @@ replies) and what was filed for it were invisible to it.
   first, each its sent time, its recipients, the start of its OWN text (Graph's
   ``bodyPreview`` cut at the first quoted-history marker, then to
   :data:`PREVIEW_CHARS`) and the names of its attachments;
-* ``filed``: the drafting jobs delivered for a request email in that
-  conversation within the window, each its time, document class, matter number
-  and filed file names (``DraftingLedger.delivered_for_refs``).
+* ``filed``: the jobs delivered for a request email in that conversation
+  within the window, in every lane whose job ends in a deliverable (a draft,
+  a demand, a chronology, the litigation status list, a case file status, a
+  matter's records), each its time, what it is, its matter number, whose
+  cases or which matters when the lane is a list, and its file names
+  (:func:`delivered_for_refs`, read from the lane tables in the audit db).
+
+WHY EVERY LANE (2026-12-03). A firm staff member asked for the litigation
+status list in a thread; it was filed and sent there. Her next email in that
+thread was about that list, and the reply asked her whose cases she wanted:
+the turn had no record of the list, because ``filed`` read the drafting lane
+alone. A follow-up in the thread of a delivered job is about THAT job, and
+the turn can read it so only when it sees the job, whatever its lane.
 
 Each section is read on its own: a failed read drops that section (``null``,
 with its ``*_error``), never the other. The gateway calls this under a short
@@ -37,6 +47,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sqlite3
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -147,30 +158,144 @@ def _request_refs(ops: Any, conversation_id: str, since: str) -> list[str]:
     ]
 
 
+#: Each lane whose job ends in a deliverable the firm gets in the request's
+#: thread: its table, what the deliverable is called ("": the row's
+#: ``document_class``), and its read, written out per lane (no SQL is
+#: composed): the time, the files, the class, the litigation report, the matter
+#: and the scope of a list lane, each NULL where the lane has none.
+_DELIVERING: tuple[tuple[str, str, str], ...] = (
+    (
+        "drafting_jobs",
+        "",
+        "SELECT updated_at, delivery_json, document_class AS klass, NULL AS report, matter_number AS matter, "
+        "NULL AS scope FROM drafting_jobs "
+        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
+        "ORDER BY updated_at ASC LIMIT 20",
+    ),
+    (
+        "demand_jobs",
+        "demand",
+        "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_number AS matter, "
+        "NULL AS scope FROM demand_jobs "
+        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
+        "ORDER BY updated_at ASC LIMIT 20",
+    ),
+    (
+        "medchron_jobs",
+        "medical chronology",
+        "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_number AS matter, "
+        "NULL AS scope FROM medchron_jobs "
+        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
+        "ORDER BY updated_at ASC LIMIT 20",
+    ),
+    (
+        "litigation_jobs",
+        "litigation status list",
+        "SELECT updated_at, delivery_json, NULL AS klass, report, NULL AS matter, scope_json AS scope "
+        "FROM litigation_jobs "
+        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
+        "ORDER BY updated_at ASC LIMIT 20",
+    ),
+    (
+        "casefile_jobs",
+        "case file status",
+        "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, NULL AS matter, scope_json AS scope "
+        "FROM casefile_jobs "
+        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
+        "ORDER BY updated_at ASC LIMIT 20",
+    ),
+    (
+        "records_jobs",
+        "documents from the matter's file",
+        "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_id AS matter, "
+        "NULL AS scope FROM records_jobs "
+        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
+        "ORDER BY updated_at ASC LIMIT 20",
+    ),
+)
+_LITIGATION_REPORTS = {"deadlines": "deadlines report", "reassign": "staff reassignment"}
+MAX_FILED = 20
+
+
+def _names(raw: Any) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    return [" ".join(n.split()) for n in raw if isinstance(n, str) and n.strip()]
+
+
+def scope_words(raw: str | None) -> str:
+    """A list job's scope as words: whose cases, or which matters. ``""`` for
+    a scope this does not know (the line then names no one)."""
+    try:
+        scope = json.loads(raw or "")
+    except ValueError:
+        return ""
+    if not isinstance(scope, dict):
+        return ""
+    if scope.get("all") is True:
+        return "every open litigated matter"
+    people = scope.get("people")
+    if isinstance(people, dict):
+        who = _names(people.get("names"))
+        if people.get("requester"):
+            who.append("the requester's own")
+        return ("cases of " + ", ".join(who)) if who else ""
+    assisting = scope.get("assisting")
+    if isinstance(assisting, dict) and _names(assisting.get("names")):
+        return "files " + ", ".join(_names(assisting.get("names"))) + " assist on"
+    matters = scope.get("matters")
+    if isinstance(matters, dict) and _names(matters.get("numbers")):
+        return "matters " + ", ".join(_names(matters.get("numbers")))
+    if any(scope.get(k) for k in ("attorney_staff_ids", "paralegal_staff_ids")):
+        return "the attorneys and paralegals the request named"
+    return ""
+
+
+def _one(label: str, row: sqlite3.Row) -> dict[str, Any]:
+    try:
+        files = (json.loads(row["delivery_json"] or "{}") or {}).get("files") or []
+    except (ValueError, AttributeError):
+        files = []
+    what = label or str(row["klass"] or "") or "document"
+    if row["report"]:
+        what = _LITIGATION_REPORTS.get(str(row["report"]), what)
+    out: dict[str, Any] = {
+        "at": str(row["updated_at"] or ""),
+        "document": what,
+        "matter": str(row["matter"] or ""),
+        "files": [str(f.get("name") or "")[:200] for f in files if isinstance(f, dict) and f.get("name")],
+    }
+    if row["scope"] is not None:
+        out["scope"] = scope_words(row["scope"])
+    return out
+
+
+def delivered_for_refs(db_path: str, refs: list[str], since: str) -> list[dict[str, Any]]:
+    """Jobs in any delivering lane delivered at or after ``since`` for any of
+    these request emails (internet message ids), oldest first, the newest
+    :data:`MAX_FILED`. A lane whose table this seat never made is skipped."""
+    wanted = json.dumps([r for r in refs if isinstance(r, str) and r][:MAX_REFS])
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        out = [
+            _one(label, row)
+            for table, label, sql in _DELIVERING
+            if table in tables
+            for row in conn.execute(sql, (since, wanted)).fetchall()
+        ]
+    finally:
+        conn.close()
+    out.sort(key=lambda f: f["at"])
+    return out[-MAX_FILED:]
+
+
 def _filed(broker: BrokerContext, ops: Any, conversation_id: str, since: str) -> list[dict[str, Any]]:
-    verbs = getattr(broker, "drafting", None)
-    ledger = getattr(verbs, "ledger", None) if verbs is not None else None
-    if ledger is None:
+    if not broker.audit_db_path:
         return []
     refs = _request_refs(ops, conversation_id, since)
-    if not refs:
-        return []
-    out: list[dict[str, Any]] = []
-    for row in ledger.delivered_for_refs(refs, since):
-        try:
-            files = (json.loads(row.get("delivery_json") or "{}") or {}).get("files") or []
-        except ValueError:
-            files = []
-        names = [str(f.get("name") or "")[:200] for f in files if isinstance(f, dict) and f.get("name")]
-        out.append(
-            {
-                "at": str(row.get("updated_at") or ""),
-                "document": str(row.get("document_class") or ""),
-                "matter": str(row.get("matter_number") or ""),
-                "files": names,
-            }
-        )
-    return out
+    return delivered_for_refs(str(broker.audit_db_path), refs, since) if refs else []
 
 
 def _section(name: str, read: Any) -> tuple[Any, dict[str, str]]:
@@ -221,4 +346,14 @@ def recent_verb(
     return recent(broker, request)
 
 
-__all__ = ["MAX_SENT", "PREVIEW_CHARS", "VERBS", "WINDOW_DAYS", "own_words", "recent", "recent_verb"]
+__all__ = [
+    "MAX_SENT",
+    "PREVIEW_CHARS",
+    "VERBS",
+    "WINDOW_DAYS",
+    "delivered_for_refs",
+    "own_words",
+    "recent",
+    "recent_verb",
+    "scope_words",
+]

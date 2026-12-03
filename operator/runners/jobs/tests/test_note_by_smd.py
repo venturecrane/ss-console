@@ -324,6 +324,11 @@ def test_a_reply_under_another_key_is_not_this_notes(tmp_path: Path, capsys) -> 
 HAND_JOB = "01JHANDJOBAAAAAAAAAAAAAAAA"
 
 
+def _never(_s: float) -> None:
+    """A gated live run must stop before it polls: reaching the poll means the gate let it through."""
+    raise AssertionError("the hand-filing gate let a live note through to its reply poll")
+
+
 def _stores(tmp_path: Path, *, proven: bool, none_reason: str | None = None) -> tuple[str, str]:
     req, audit = tmp_path / "requests.db", tmp_path / "audit.db"
     with sqlite3.connect(req) as c:
@@ -349,7 +354,95 @@ def test_a_note_in_the_thread_of_an_unrecorded_hand_filing_is_refused(tmp_path: 
     req, audit = _stores(tmp_path, proven=False)
     client = FakeClient()
     with pytest.raises(nbs.Refused, match=f"deliver_by_smd {HAND_JOB}"):
-        nbs.run(_args(dry_run=True), client=client, lane=_lane(tmp_path, client), audit_db=audit, request_db=req)
+        nbs.run(
+            _args(confirm=DIGEST),
+            client=client,
+            lane=_lane(tmp_path, client),
+            audit_db=audit,
+            request_db=req,
+            sleep=_never,
+        )
+    assert client.calls == []
+
+
+class LengthClient(FakeClient):
+    """The broker's own text check (``note_verbs._text_checks``): at most 2000 characters."""
+
+    def _request(self, req: dict) -> dict:
+        if req["action"] == "note_preview" and len(req["text"]) > 2000:
+            self.calls.append(req)
+            return {
+                "ok": True,
+                "accepted": False,
+                "reason": f"the note is {len(req['text'])} characters; a note is at most 2000",
+            }
+        return super()._request(req)
+
+
+def test_a_long_note_is_refused_before_the_filing_is_recorded(tmp_path: Path) -> None:
+    """FALSIFIER (2026-12-02): a 2331-character note was refused only after its
+    documents were filed, because the hand-filing gate refused even the dry
+    run until the filing was recorded. The dry run now checks the words first:
+    a 2001-character note stops there, with nothing filed, recorded or queued."""
+    req, audit = _stores(tmp_path, proven=False)
+    client = LengthClient()
+    lane = _lane(tmp_path, client)
+    with pytest.raises(nbs.Refused, match="at most 2000"):
+        nbs.run(_args(dry_run=True, text="x" * 2001), client=client, lane=lane, audit_db=audit, request_db=req)
+    assert client.actions() == ["note_preview"]  # no record, no proof, no upload of any kind
+    assert not lane.jobs.exists()
+
+
+def test_a_good_note_dry_runs_before_the_filing_and_says_the_live_run_waits(tmp_path: Path, capsys) -> None:
+    req, audit = _stores(tmp_path, proven=False)
+    client = FakeClient()
+    assert (
+        nbs.run(_args(dry_run=True), client=client, lane=_lane(tmp_path, client), audit_db=audit, request_db=req) == 0
+    )
+    out = capsys.readouterr().out
+    assert "FILING NOT RECORDED YET" in out and f"deliver_by_smd {HAND_JOB}" in out and f"digest: {DIGEST}" in out
+
+
+def test_filed_documents_are_read_and_hashed(tmp_path: Path) -> None:
+    import hashlib
+
+    from docx import Document
+
+    word = tmp_path / "responses.docx"
+    doc = Document()
+    doc.add_paragraph("Under Civil Code section 4127 the claim is timely.")
+    doc.add_table(rows=1, cols=1).cell(0, 0).text = "See page 318."
+    doc.save(str(word))
+    plain = tmp_path / "notes.txt"
+    plain.write_text("Prior collision 03/03/2021.", encoding="utf-8")
+    got = nbs.filed_documents([str(word), str(plain)])
+    assert [g["sha256"] for g in got] == [hashlib.sha256(p.read_bytes()).hexdigest() for p in (word, plain)]
+    assert "section 4127" in got[0]["text"] and "page 318" in got[0]["text"] and "03/03/2021" in got[1]["text"]
+
+
+@pytest.mark.parametrize("name", ["exhibit.pdf", "missing.docx"])
+def test_a_file_whose_words_cannot_be_read_is_refused(tmp_path: Path, name: str) -> None:
+    if name.endswith(".pdf"):
+        (tmp_path / name).write_bytes(b"%PDF-1.4")
+    with pytest.raises(nbs.Refused, match="--filed"):
+        nbs.filed_documents([str(tmp_path / name)])
+
+
+def test_the_filed_documents_go_to_the_broker_with_the_reply_note(tmp_path: Path) -> None:
+    plain = tmp_path / "notes.txt"
+    plain.write_text("section 4127", encoding="utf-8")
+    client = FakeClient()
+    assert _run(tmp_path, client, dry_run=True, filed=[str(plain)]) == 0
+    assert client.calls[0]["filed"][0]["text"] == "section 4127"
+
+
+def test_a_new_message_note_takes_no_filed_documents(tmp_path: Path) -> None:
+    plain = tmp_path / "notes.txt"
+    plain.write_text("x", encoding="utf-8")
+    client = FakeClient()
+    with pytest.raises(nbs.Refused, match="--plain-number"):
+        _run(tmp_path, client, dry_run=True, graph_id=None, to="admin@firm.example", subject="s", filed=[str(plain)])
+    assert client.calls == []
 
 
 def test_a_note_after_the_hand_filing_is_recorded_goes_on(tmp_path: Path) -> None:
@@ -374,7 +467,14 @@ def test_a_job_marked_no_hand_filing_never_blocks_its_thread(tmp_path: Path) -> 
     req2, audit2 = _stores(tmp_path / "unsettled", proven=False)
     client = FakeClient()
     with pytest.raises(nbs.Refused, match="--no-hand-filing withdrawn"):  # the refusal names the way out
-        nbs.run(_args(dry_run=True), client=client, lane=_lane(tmp_path, client), audit_db=audit2, request_db=req2)
+        nbs.run(
+            _args(confirm=DIGEST),
+            client=client,
+            lane=_lane(tmp_path, client),
+            audit_db=audit2,
+            request_db=req2,
+            sleep=_never,
+        )
 
 
 def test_the_command_reads_no_secret_and_prints_none(tmp_path: Path, capsys, monkeypatch) -> None:

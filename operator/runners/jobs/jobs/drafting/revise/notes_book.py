@@ -82,7 +82,6 @@ def unit_lines(name: str, rec: dict[str, Any], rules: dict[str, dict[str, Any]])
         lines.append(f'- Response {fact["number"]}: added "{fact["text"]}" (per attorney, from your request).')
     for d in rec.get("index_did") or []:
         lines.append(f"- Index of Exhibits: {d}.")
-    lines += [f"- {n}" for n in rec.get("written") or []]
     for number, code, what in rec.get("left") or []:
         lines.append("- " + left_line(str(number), code, str(what)))
     if rec.get("newer_than_delivery"):

@@ -10,6 +10,7 @@ the note.
 from __future__ import annotations
 
 import json
+import sqlite3
 import sys
 import urllib.error
 import urllib.parse
@@ -25,6 +26,7 @@ import test_reply_binding as rb
 from workspace_broker import thread_recent
 from workspace_broker.drafting_ledger import DraftingLedger
 from workspace_broker.drafting_verbs import DraftingVerbs
+from workspace_broker.litigation_ledger import LitigationLedger
 
 NOTE = "The special interrogatories on matter 900417 are cut to the 120 most important in each set."
 OTHER = "paralegal@firm.example"
@@ -217,10 +219,98 @@ def test_a_failed_sent_read_keeps_the_filed_section(tmp_path: Path) -> None:
     assert out["filed"] and out["filed"][0]["matter"] == "900417"
 
 
-def test_a_failed_filed_read_keeps_the_sent_section(tmp_path: Path) -> None:
+def _litigation_row(broker, ref: str, state: str, scope: dict, report: str | None = None) -> str:
+    ledger = LitigationLedger(broker.audit_db_path, broker.audit_db_path + ".queue")
+    ledger.ensure_schema()
+    conn = ledger._connect()
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    try:
+        conn.execute(
+            "INSERT INTO litigation_jobs (id, created_at, updated_at, state, trigger, requester, request_ref, "
+            "scope_key, scope_json, file_to_matter_id, envelope_digest, delivery_json, report) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                f"L{state}{report}",
+                now,
+                now,
+                state,
+                "request",
+                rb.ADMIN,
+                ref,
+                f"k{state}{report}",
+                json.dumps(scope),
+                rb.MATTER,
+                "d",
+                json.dumps({"files": [{"name": "Litigation Status 2026-12-03.xlsx"}]}),
+                report,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return now
+
+
+def test_a_litigation_list_delivered_in_the_thread_reaches_the_turn_with_whose_cases(tmp_path: Path) -> None:
+    """FALSIFIER (A&P 2026-12-03, invented names): a staff member's follow-up
+    to the litigation status list filed in her thread was answered with a
+    question asking whose cases she wanted. ``filed`` read the drafting lane
+    alone, so the turn never saw the list, nor whose cases it held."""
+    broker, _box = _seat(tmp_path)
+    now = _litigation_row(broker, rb.IMID, "delivered", {"people": {"names": ["Dana Example"], "requester": None}})
+    _litigation_row(broker, rb.IMID, "failed", {"all": True})
+    _litigation_row(broker, "<other@x>", "delivered", {"all": True}, report="deadlines")
+    out = _ask(broker)
+    assert out["filed"] == [
+        {
+            "at": now,
+            "document": "litigation status list",
+            "matter": "",
+            "files": ["Litigation Status 2026-12-03.xlsx"],
+            "scope": "cases of Dana Example",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("scope", "words"),
+    [
+        ({"all": True}, "every open litigated matter"),
+        (
+            {"people": {"names": ["Dana Example", "Sam Example"], "requester": None}},
+            "cases of Dana Example, Sam Example",
+        ),
+        ({"people": {"names": [], "requester": "dana@firm.example"}}, "cases of the requester's own"),
+        ({"assisting": {"names": ["Dana Example"]}}, "files Dana Example assist on"),
+        ({"matters": {"numbers": ["900417"]}}, "matters 900417"),
+        ({"attorney_staff_ids": ["x"]}, "the attorneys and paralegals the request named"),
+        ({"something": "else"}, ""),
+    ],
+)
+def test_a_list_jobs_scope_reads_as_whose_cases(scope: dict, words: str) -> None:
+    assert thread_recent.scope_words(json.dumps(scope)) == words
+    assert thread_recent.scope_words("not json") == ""
+
+
+def test_every_delivering_lane_is_read_and_a_missing_table_is_skipped(tmp_path: Path) -> None:
+    broker, _box = _seat(tmp_path, drafting=True)
+    _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories")])
+    _litigation_row(broker, rb.IMID, "delivered", {"all": True}, report="deadlines")
+    out = _ask(broker)
+    assert [f["document"] for f in out["filed"]] == ["special_interrogatories", "deadlines report"]
+    assert "scope" not in out["filed"][0] and out["filed"][1]["scope"] == "every open litigated matter"
+    # Each lane's own table: one the seat never made reads as no jobs.
+    assert {t for t, _l, _s in thread_recent._DELIVERING} >= {"demand_jobs", "medchron_jobs", "records_jobs"}
+
+
+def test_a_failed_filed_read_keeps_the_sent_section(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     broker, box = _seat(tmp_path, drafting=True)
     box.sent = [_msg("N", 1, NOTE)]
-    broker.drafting.ledger.delivered_for_refs = None  # a broken ledger: calling it raises
+
+    def broken(*_a: object) -> list:
+        raise sqlite3.OperationalError("database disk image is malformed")
+
+    monkeypatch.setattr(thread_recent, "delivered_for_refs", broken)
     out = _ask(broker)
     assert out["filed"] is None and out["filed_error"]
     assert [s["text"] for s in out["sent"]] == [NOTE]

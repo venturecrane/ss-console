@@ -69,6 +69,7 @@ from typing import Any
 
 from . import caption as caption_mod, person_name, sets
 from .outcome import DraftingFailed
+from .party_words import Undecided, _entity, _ENTITY, _noise, _tokens, _words_all, entities  # the caption's words
 
 OVERRIDE = "parties.json"
 
@@ -95,23 +96,8 @@ _ONLY = re.compile(
 )
 #: "<party> only", the clause before it (SMD's hand line: "SMD: <party> only").
 _BARE_ONLY = re.compile(r"(?P<c>[^.;:\n]+?)\s+only\b", re.I)
-#: "DOES 1 through 50", "Does 1 - 100", "ROES 1 to 10": fictitious defendants, never a party served.
-_DOE_RANGE = r"(?:does?|roes?)\s+\d+\s*(?:-|–|to|through|thru)\s*\d+\b"
-_FICTITIOUS = re.compile(r"(?i)^(?:and\s+)?" + _DOE_RANGE)
-#: The same entry after "and" inside one comma piece ("BETA LLC and DOES 1-25"): cut, never a party.
-_FICTITIOUS_TAIL = re.compile(r"(?i)\s+and\s+" + _DOE_RANGE + r".*$")
-#: What a caption prints after a name, describing it ("a public entity", "inclusive").
-_DESCRIBES = re.compile(r"(?i)^(?:an?\s|inclusive\b|et\s+al\b|individually\b|jointly\b|erroneously\b|sued\s+as\b)")
-#: A corporate suffix printed after a comma ("Smith and Sons, Inc."): part of the name before it.
-_SUFFIX = re.compile(r"(?i)^(?:inc|llc|l\.l\.c|corp|corporation|co|ltd|lp|llp|pc|p\.c|n\.a)\.?$")
-#: A jurisdiction a caption may print after an agency's name, or as a party of its own: code cannot tell.
-_QUALIFIER = re.compile(r"(?i)^(?:the\s+)?(?:state|county|city|commonwealth|territory)\s+of\s+\S")
-#: Words that make one word, or one phrase, a whole entity name.
-_ENTITY = frozenset(
-    "city county district state department board authority agency commission school college university hospital "
-    "inc llc corporation corp company association trust regents trustees bank group partners partnership services "
-    "center clinic church police sheriff transit".split()
-)
+
+
 _SEP = re.compile(r"[;,]|\band\b", re.I)
 _RUN = 3  # a candidate spans at most this many adjacent pieces
 _EXTRA = 2  # words a request's spelling of a name may carry that the caption's lacks
@@ -121,10 +107,6 @@ _DETERMINERS = frozenset("the of a an and to for at in on by".split())
 
 class PartyUnknown(ValueError):
     """The request's parties cannot be read from it and the caption with certainty."""
-
-
-class Undecided(ValueError):
-    """A caption value code cannot split into whole parties with confidence."""
 
 
 def _words(s: str) -> list[str]:
@@ -159,20 +141,6 @@ def same(a: str, b: str) -> bool:
     """One party in two spellings: one's words inside the other's (``_within``)."""
     x, y = _words(a), _words(b)
     return bool(x and y) and (_within(x, y) is not None or _within(y, x) is not None)
-
-
-def _entity(piece: str) -> bool:
-    """A piece that reads as a whole party name on its own."""
-    words = re.findall(r"[A-Za-z0-9][A-Za-z0-9'.&-]*", piece)
-    caps = [w for w in words if w[:1].isupper() or w[:1].isdigit()]
-    if not caps or not piece.strip()[:1].isalnum():
-        return False
-    return len(caps) >= 2 or any(w.lower().strip(".") in _ENTITY for w in words)
-
-
-def _noise(text: str) -> bool:
-    """Not a name: a fictitious defendant, a description or a suffix alone."""
-    return bool(_FICTITIOUS.match(text) or _DESCRIBES.match(text) or _SUFFIX.match(text))
 
 
 # ---- the caption's candidates ------------------------------------------------------------
@@ -219,10 +187,6 @@ def candidates(values: list[str]) -> list[Candidate]:
 def _pattern(text: str) -> re.Pattern[str]:
     words = [re.escape(w) for w in text.split()]
     return re.compile(r"(?<![A-Za-z0-9])" + r"\s+".join(words) + r"(?![A-Za-z0-9])", re.I)
-
-
-def _tokens(text: str) -> list[tuple[str, int, int]]:
-    return [(m.group(0).lower(), m.start(), m.end()) for m in re.finditer(r"[A-Za-z0-9']+", text or "")]
 
 
 def _surname_first(name: str) -> tuple[str, str] | None:
@@ -383,10 +347,6 @@ def request_body(text: str) -> str:
     return "\n".join(out)
 
 
-def _words_all(text: str) -> list[str]:
-    return [t for t, _a, _b in _tokens(text)]
-
-
 def _distinct(names: list[Candidate]) -> list[str]:
     """Each name as printed; two names that are one caption span stop."""
     for i, a in enumerate(names):
@@ -399,45 +359,36 @@ def _distinct(names: list[Candidate]) -> list[str]:
 # ---- a caption that splits cleanly into whole parties --------------------------------------
 
 
-def entities(value: str) -> list[str]:
-    """The parties one caption value names when it splits CLEANLY, each as
-    printed: at commas and semicolons (a suffix stays with its name, a
-    description and a fictitious entry are dropped), then at "and" only where
-    every piece is a whole name. ``Undecided`` when a piece is a jurisdiction
-    after a name ("<District>, City of X, State of CA": one party or three?)
-    or is no name at all."""
-    pieces: list[str] = []
-    boundary = True  # the next piece starts a party
-    for raw in re.split(r"([;,])", str(value or "")):
-        if raw == ";":
-            boundary = True
-            continue
-        p = raw.strip()
-        if not p or p == ",":
-            continue
-        if _SUFFIX.match(p) and pieces:
-            pieces[-1] = f"{pieces[-1]}, {p}"
-            continue
-        if re.match(r"(?i)^and\s+", p):
-            p, boundary = re.sub(r"(?i)^and\s+", "", p).strip(), True
-        if _FICTITIOUS.match(p) or _DESCRIBES.match(p):
-            boundary = True
-            continue
-        p = _FICTITIOUS_TAIL.sub("", p)
-        if _QUALIFIER.match(p) and not boundary and pieces:
-            raise Undecided(f'"{p[:80]}" after "{pieces[-1][:60]}" in the caption\'s "{str(value)[:200]}"')
-        pieces.append(p)
-        boundary = False
-    out: list[str] = []
-    for p in pieces:
-        parts = [x.strip() for x in re.split(r"(?i)\s+and\s+", p)]
-        if len(parts) > 1 and all(_entity(x) for x in parts):
-            out += parts
-        elif _entity(p) or len(pieces) == 1:
-            out.append(p)
-        else:
-            raise Undecided(f'"{p[:80]}" in the caption\'s "{str(value)[:200]}"')
-    return out
+def split(value: str, record: tuple[str, ...] = ()) -> list[str]:
+    """``entities``; for a value it cannot split, the matter record's
+    other-side parties, when the record decides it: each record party found
+    is a candidate the value prints (the same words, an aka / dba either way),
+    and every other piece of the value is a fictitious entry, a description or
+    a suffix. A piece no record party covers, a jurisdiction included ("City of
+    X" may be a party of its own: 2026-11-05), leaves it ``Undecided``: a
+    party the record lacks is never dropped, and whether "<District>, City of
+    X" is one party or two is the record's to say (2026-11-24: "the caption
+    cannot be split", a request to every defendant stopped)."""
+    try:
+        return entities(value)
+    except Undecided:
+        if not record:
+            raise
+        cands = candidates([value])
+        found = []
+        for name in record:
+            hit = [c for c in cands if _one_party(c.text, name)]
+            if not hit:
+                continue
+            found.append(max(hit, key=lambda c: c.end - c.start))
+        if not found or any(x.start < y.end and y.start < x.end for i, x in enumerate(found) for y in found[i + 1 :]):
+            raise
+        for a, b in _pieces(value):
+            piece = value[a:b]
+            inside = any(c.start <= a and b <= c.end for c in found)
+            if not (inside or _noise(piece)):
+                raise
+        return [c.text for c in sorted(found, key=lambda c: c.start)]
 
 
 # ---- the matter's other side, and the plan ---------------------------------------------------
@@ -454,6 +405,21 @@ def client_side(cap: dict[str, Any], facts: dict[str, Any]) -> str:
         {"parties": rows} if rows else {"plaintiffs": list(facts.get("client_names") or []), "defendants": []}
     )
     return str(caption_mod.client_side(fields, record) or "")
+
+
+def named_client_side(cap: dict[str, Any], facts: dict[str, Any]) -> str:
+    """The caption side that prints our client: one of its names is the same
+    person as a client name (``same``) and no name on the other side is; ""
+    otherwise. Never a likeness score: "MARK LOPER" is not "MARIA LOPEZ"."""
+    fields = cap.get("fields") or {}
+    rows = [p for p in cap.get("parties") or [] if isinstance(p, dict) and p.get("side") == "client"]
+    ours = [str(p.get("name") or "") for p in rows] or [str(n) for n in facts.get("client_names") or []]
+    hit = [
+        side
+        for side in ("plaintiffs", "defendants")
+        if any(same(str(v.get("value") or ""), c) for v in fields.get(side) or [] if isinstance(v, dict) for c in ours)
+    ]
+    return hit[0] if len(hit) == 1 else ""
 
 
 def other_values(cap: dict[str, Any], facts: dict[str, Any]) -> list[str]:
@@ -486,23 +452,23 @@ def _one_party(a: str, b: str) -> bool:
     return bool(_aliases(a) & _aliases(b))
 
 
-def _whole(values: list[str]) -> list[str]:
-    """Every party the values name when each splits cleanly; ``PartyUnknown`` quoting one that does not."""
+def _whole(values: list[str], record: tuple[str, ...] = ()) -> list[str]:
+    """Every party the values name when each splits cleanly (``split``); ``PartyUnknown`` quoting one that does not."""
     out: list[str] = []
     for v in values:
         try:
-            out += [e for e in entities(v) if not any(_one_party(e, o) for o in out)]
+            out += [e for e in split(v, record) if not any(_one_party(e, o) for o in out)]
         except Undecided as exc:
             raise PartyUnknown(f"the request serves every defendant, but the caption cannot be split: {exc}") from None
     return out
 
 
-def _caption_count(values: list[str]) -> int:
+def _caption_count(values: list[str], record: tuple[str, ...] = ()) -> int:
     """How many distinct parties the caption's other side names (DOES excluded,
     an aka / dba pair once): the count an every-defendant plan must reach."""
     seen: list[frozenset[str]] = []
     for v in values:
-        for e in entities(v):
+        for e in split(v, record):
             names = _aliases(e)
             if names and not any(names & s for s in seen):
                 seen.append(names)
@@ -532,10 +498,12 @@ class Resolved:
     known: list[str]  # every party the request and caption name (what ``bind`` swaps away)
 
 
-def resolve(request: str, values: list[str], ours_defend: bool = False) -> Resolved:
+def resolve(request: str, values: list[str], ours_defend: bool = False, record: tuple[str, ...] = ()) -> Resolved:
     """Who the request serves (module docstring, the rules in order).
     ``ours_defend``: our client is a defendant on the caption, so "the
-    defense" is our own side and stops for SMD."""
+    defense" is our own side and stops for SMD. ``record``: the matter
+    record's other-side parties, which decide a caption value code cannot
+    split (``split``)."""
     from . import party_phrase
 
     request = request_body(request)
@@ -550,7 +518,7 @@ def resolve(request: str, values: list[str], ours_defend: bool = False) -> Resol
     if len(named) >= 2:
         return Resolved(named, named)
     try:
-        whole = [e for v in values for e in entities(v)]
+        whole = [e for v in values for e in split(v, record)]
         several = len(whole) >= 2
     except Undecided:
         whole, several = [], True
@@ -560,10 +528,10 @@ def resolve(request: str, values: list[str], ours_defend: bool = False) -> Resol
     if defense or _EVERY.search(request or ""):
         if named and not several:
             return Resolved([], named)
-        every = _whole(values)
+        every = _whole(values, record)
         if len(every) < 2 and re.search(r"(?i)\b(?:both|all|each|every)\b", request or ""):
             raise PartyUnknown(f"the request serves every defendant, but the caption names {len(every)}")
-        distinct = _caption_count(values)
+        distinct = _caption_count(values, record)
         if len(every) < distinct:
             # The backstop: an every-defendant plan never drafts to fewer parties
             # than the caption names, and never to none of several.
@@ -602,7 +570,13 @@ def _job(data: Path, job_dir: Path, request: str) -> Resolved:
     cap, facts = _read(data / "caption.json"), _read(data / "facts.json")
     values = other_values(cap, facts)
     got = override(job_dir, values)
-    res = resolve(request, values, client_side(cap, facts) == "defendants") if got is None else Resolved(got, got)
+    record = tuple(
+        str(p["name"])
+        for p in cap.get("parties") or []
+        if isinstance(p, dict) and p.get("side") == "other" and p.get("name")
+    )
+    ours_defend = client_side(cap, facts) == "defendants"
+    res = resolve(request, values, ours_defend, record) if got is None else Resolved(got, got)
     return res
 
 

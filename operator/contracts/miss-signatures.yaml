@@ -1,0 +1,641 @@
+# The closed vocabulary of a miss signature, read by operator/bin/miss-collect.py
+# (operator/bin/lib/miss_signature.py). Learning from misses, 2026-12-02.
+#
+# A miss's cause IS its signature: (lane, kind, event, stage, code, sub). There
+# is no list of hand-named causes and no model. Where one stop code covers more
+# than one cause, the site that stops emits a SUB-CODE, and only a sub listed
+# here for that code is kept: anything else reads `x`, never a free word.
+#
+# A stopping site carries its sub as `sub` on the run block (run_meta.py keeps
+# it; validated against this file) or as `sub_code` in the audit row metadata.
+# `emitted_by` names each site that must emit it (file:line on 2026-12-02);
+# until a site emits, its stops share the signature `<code>--x` and the history
+# run prints the code as SUBCODE-NEEDED.
+#
+# KNOWN OR NEW. A miss is a KNOWN cause when its code is listed for its lane
+# under `codes`, or is a key of `sub_codes` (any lane); anything else is a NEW
+# CAUSE and gets its own report headed so, never folded into another. A sub of
+# `new` (the classifier's answer when no listed sub fits) is a NEW CAUSE too.
+#
+# `codes.any` lists the codes every lane may end with (the shared plumbing
+# each lane runs on); `codes.<lane>` the lane's own. A test recomputes each
+# lane's codes from its sources (dag exit maps, outcome REASON_CODES tuples,
+# proof/holds.py tables), so a new ending without a line here fails CI.
+#
+# `words` maps a sub to the fixed words its reason is built from, and
+# `words_none` to words naming several endings at once (no sub); history and
+# the hourly run derive a sub from them where the stopping site wrote none.
+#
+# `derived_by` names a sub code derives for history, where the stopping site
+# predates the sub: from the reason's fixed template words or the ledger's
+# own structure (miss_subs.py). `means` is the plain line the classifier is
+# shown for each sub (miss_classify.py); a code with no `means` is never
+# classified.
+#
+# A fix names the signature it fixes with the commit-message line
+#   Miss-fixed: <lane>--<kind>--<event>--<stage>--<code>--<sub>
+# (empty fields read `x`); the collector finds that commit on main by code.
+
+version: 1
+
+codes:
+  # The drafting lane's own endings (jobs/drafting/endings.py ENDINGS), less the
+  # ones keyed under sub_codes below; the broker's request-level refusals
+  # (workspace_broker/drafting_verbs.py REFUSAL_OUR_CODES, ADDITION_LEFT); the
+  # collector's own (compose_started: an added ask a job dropped;
+  # addition_job_ended: an added ask that reached an ended job).
+  drafting:
+    [
+      attorney_not_rostered,
+      audit_unsettled,
+      caption_restore_incomplete,
+      challenge_unread,
+      check_invalid,
+      config_missing,
+      destination_mismatch,
+      destination_unauthored,
+      exhibit_hold,
+      exhibit_missing,
+      exhibit_unresolved,
+      filing_refused,
+      finisher_partial,
+      finisher_unfiled,
+      firm_base_lost,
+      firm_base_unfit,
+      form_incomplete,
+      form_unconfirmed,
+      format_check,
+      gate_refused,
+      held_for_smd,
+      index_unpaired,
+      length_limit,
+      limit,
+      markup_lint,
+      no_readable_documents,
+      no_verdict,
+      notes_unclean,
+      party_mismatch,
+      party_unknown,
+      phrase_missing,
+      policy_missing,
+      prior_draft_routed,
+      readback_mismatch,
+      record_unreadable,
+      request_door_unopenable,
+      request_incomplete,
+      request_too_large,
+      review_held,
+      revise_base_unproven,
+      revise_declaration,
+      revise_item_left,
+      revise_layout_lost,
+      revise_scope_unclear,
+      revise_set_unsupported,
+      revise_unchanged,
+      roster_unreadable,
+      rule_changed,
+      rule_uncoded,
+      rule_unmet,
+      rule_unplaced,
+      served_amended,
+      served_invalid,
+      served_many,
+      served_other_set,
+      served_prior_draft,
+      served_scan,
+      served_unknown,
+      served_unnumbered,
+      stage_unfinished,
+      lane_unproven,
+      admins_unreadable,
+      allowance_unauthored,
+      cap_root_only,
+      cycle_unreadable,
+      envelope_invalid,
+      filing_target,
+      lane_not_enabled,
+      mailbox_unanswered,
+      prior_exhibits_by_smd,
+      prior_filed_by_smd,
+      prior_several_drafts,
+      prior_unidentified,
+      request_graph_unresolved,
+      revise_of_root_only,
+      revise_of_unknown,
+      revision_partly_filed,
+      revision_underway,
+      addition_not_kept,
+      compose_started,
+      addition_job_ended,
+    ]
+  # Codes ANY lane may end with: the shared daemon (sticky stop "seat paused",
+  # retention's "expired"), the limits (limits.py settings), the proof watch
+  # (proof/watch.py, proof/holds.py PROOF_PREFIXES), the verdict plumbing
+  # (no_verdict, a runner's exit with no mapped reason), and the envelope and
+  # config checks every queued lane runs. A test pins these to their sources.
+  any: [
+      seat,
+      expired,
+      exit,
+      no_verdict,
+      rehearsal,
+      envelope_invalid,
+      config_missing,
+      stage_unfinished,
+      request_too_large,
+      limit,
+      per_job_cap_usd,
+      monthly_budget_usd,
+      chronology_package_page_allowance_per_month,
+      review_held,
+      readback_mismatch,
+      readback_unproven,
+      dry_run_reported,
+      # A request ended without a lane ending: a code-sent job stopped on our
+      # side (proof/gate.py CODES job_stopped), a second reply held by the
+      # reply relay (hermes-smd-reply duplicate_reply), a job closed on purpose
+      # because a later one replaced it (work_health._CLOSED_REASONS superseded).
+      job_stopped,
+      duplicate_reply,
+      superseded,
+    ]
+  # The chronology lane: every stage name (a stage that raises ends
+  # "<stage>: the stage stopped on an unexpected ...", unit_proof.crash_reason),
+  # every exit_map reason's leading token (dag.py, dag_update.py), the hold
+  # heads proof/holds.py classifies (identity, upload, update_held, refused
+  # list_matter), the claim gates' codes, and the two prose holds of
+  # decisions.py ("unit folder(s) not found ...", "no folder survived ...").
+  # A test recomputes the stage and exit_map part from the DAG.
+  medchron: [
+      append,
+      assemble,
+      audit,
+      billing,
+      billing_chart,
+      billing_docx,
+      billing_extract,
+      build_doc,
+      build_units,
+      classify_nonrecord,
+      classify_scanned,
+      condense,
+      content_dupes,
+      coverage,
+      coverage_gate,
+      date-of-service,
+      decide_billing_docs,
+      decide_control,
+      decide_fold,
+      decide_orphans,
+      decide_selection,
+      decide_units,
+      dos_check,
+      download,
+      exhibit_merge,
+      exhibits,
+      extract,
+      extract_after_fold,
+      filter,
+      fold_msg,
+      group,
+      icd_tables,
+      identity,
+      index_msg,
+      list_matter,
+      manifest,
+      map,
+      merge,
+      render,
+      repair,
+      repair_truncated,
+      review,
+      strip,
+      strip_apply,
+      strip_dry,
+      strip_falsify,
+      summarize,
+      summary,
+      update,
+      update_assemble,
+      update_base,
+      update_billing_chart,
+      update_billing_docs,
+      update_billing_docx,
+      update_billing_extract,
+      update_collect,
+      update_dos_check,
+      update_final_set,
+      update_manifest,
+      update_pages,
+      update_proofs,
+      update_render,
+      update_review,
+      update_select,
+      update_summary,
+      upload,
+      vision,
+      visit_once,
+      medchron_claim_audit,
+      medchron_cross_client_gate,
+      medchron_extractive_gate,
+      medchron_foreign_identity,
+      medchron_provenance_gate,
+      unit,
+      'no',
+      # From the chronology PRs not yet on main (2026-12-02): #4315 the redo
+      # (render exit 2 render_unmeasured fails; render exit 3 redo_no_collapse
+      # holds and pages SMD when the redo's visit_once record does not show
+      # each visit written once, or its pages did not fall under 85% of the
+      # delivered ones; the code keeps the merge-era name, "collapse", so the
+      # registry is unchanged; list_matter exit 4 redo_unseeded; the submit-side
+      # refusal redo_refused, sub-coded below), #4316 the merge
+      # (stages/merge.py FALSIFIED at 1aa2b8c53: exit 3 merge_lost_citation,
+      # 4 merge_lost_paragraph, 5 merge_lost_entry, 6 merge_lost_fact; exit 1
+      # "merge:" is the code merge, listed above).
+      render_unmeasured,
+      redo_no_collapse,
+      redo_unseeded,
+      redo_refused,
+      merge_lost_citation,
+      merge_lost_paragraph,
+      merge_lost_entry,
+      merge_lost_fact,
+    ]
+  # The demand lane: demand/outcome.py REASON_CODES (every reason opens with
+  # one since 2026-12-02; the catch-all is "crashed: <ExceptionClass>: ...",
+  # sub-coded below) and `filing`, the head of "filing refused: ..." rows
+  # written before then.
+  demand:
+    [
+      facts_unread,
+      matter_mismatch,
+      file_to_unauthored,
+      destination_mismatch,
+      re_block_mismatch,
+      format_refused,
+      gate_refused,
+      gate_quotes_left,
+      wall_held,
+      demand_kind_unclear,
+      no_format_for_kind,
+      not_an_attorney,
+      no_signature,
+      figure_unclear,
+      roster_unreadable,
+      library_unavailable,
+      batch_pending,
+      filing_refused,
+      upload_unfinished,
+      crashed,
+      final_pass_unsettled,
+      review_unfinished,
+      demand_allowance_per_cycle,
+      filing,
+    ]
+  # The negotiation lane: negotiation/run.py inventory_unreadable; its other
+  # endings deliver with per-offer statuses, never a stop code.
+  negotiation: [inventory_unreadable]
+  # litigation/outcome.py REASON_CODES and proof/holds.py _LITIGATION.
+  litigation:
+    [
+      scope_empty,
+      inventory_unreadable,
+      fetch_unfinished,
+      disk_short,
+      read_incomplete,
+      gate_refused,
+      leak_found,
+      parity_hold,
+      filing_refused,
+      unexpected,
+      staff_unresolved,
+      requester_unresolved,
+      people_unresolved,
+      roles_unlisted,
+      staff_tags_unlisted,
+      list_allowance,
+    ]
+  # casefile/outcome.py REASON_CODES.
+  casefile:
+    [
+      scope_empty,
+      scope_unresolved,
+      inventory_unreadable,
+      fetch_unfinished,
+      disk_short,
+      read_incomplete,
+      all_matters_held,
+      filing_refused,
+      unexpected,
+      apply_refused,
+      nothing_approved,
+      library_unresolved,
+    ]
+  # records/outcome.py REASON_CODES and its review hold (records_contract).
+  records:
+    [
+      finder_failed,
+      cut_refused,
+      scope_unresolved,
+      match_unsettled,
+      for_another_person,
+      unexpected,
+      matter_files_review,
+    ]
+  # The note lane writes no job rows (no audit_prefix in job-lanes.yaml): it
+  # has no ending of its own to list.
+
+sub_codes:
+  audit_unrepaired:
+    # runners/jobs/jobs/drafting/converge.py and repair_budget.py
+    subs:
+      [
+        guard_number,
+        guard_name,
+        guard_quote,
+        guard_other,
+        guard_any,
+        stalled,
+        persisting,
+        unplaced,
+        budget,
+      ]
+    emitted_by:
+      guard_number: converge.py:113-116 (repair_guard.vet refused fact kind number, newfacts._figures)
+      guard_name: converge.py:113-116 (refused fact kind name, newfacts._names)
+      guard_quote: converge.py:113-116 (refused fact kind quoted string, newfacts._quotes)
+      guard_other: converge.py:95-96 and 113-116 (a refusal of any other fact kind)
+      persisting: converge.py:97-106 (a full read reports a finding again)
+      unplaced: converge.py:117-120 (a repair that could not place)
+      stalled: converge.py:125-130 (two repairs that did not reduce the findings)
+      budget: repair_budget.py Plan.over (rounds or dollar cap)
+    derived_by:
+      guard_any: "the reason's 'refused for adding a fact' words; which fact kind was not recorded before the site emitted it"
+      persisting: "the reason's 'on a full read' words"
+      unplaced: "the reason's 'could not place' words"
+      stalled: "the reason's 'did not reduce' words"
+      budget: "the reason's 'repair cap' or 'after <n> repairs' words"
+    # The fixed words each sub's reason is built from (miss_subs.words_sub:
+    # exactly one must match; a reason naming several held sets derives none).
+    words:
+      persisting: '\bon a full read\b'
+      unplaced: '\bcould not place\b'
+      stalled: '\bdid not reduce\b'
+      budget: '\brepair cap\b|\bafter \d+ repairs\b'
+      guard_any: '\brefused for adding a fact\b'
+    words_none: '\bevery served set was held\b'
+    means:
+      guard_number: a repair was refused because it added a number the file does not hold
+      guard_name: a repair was refused because it added a name the file does not hold
+      guard_quote: a repair was refused because it added a quotation the file does not hold
+      guard_other: a repair was refused because it added some other fact the file does not hold
+      guard_any: a repair was refused for adding a fact, kind not known
+      stalled: repairs stopped reducing the audit's findings
+      persisting: a full read found again what the last full read found
+      unplaced: a repair could not be placed in the draft
+      budget: the repair rounds or the repair spending cap ran out
+  stopped_by_smd:
+    # runners/jobs/jobs/smd_stop.py REASON_PREFIX: "stopped_by_smd: by <who>: <why>".
+    # No stop writes a sub: there is no closed class beside the free --why
+    # (review r30 L3). Each sub is the ledger's structure, then SMD's own words.
+    subs:
+      [
+        add_to_request,
+        hand_finish,
+        wrong_input,
+        rule_missing,
+        duplicate,
+        proof_or_test,
+        queued,
+        other,
+      ]
+    emitted_by: {}
+    derived_by:
+      duplicate: 'the ledger: an earlier job of the same request and kind was still live (not failed, held or delivered) when this one was submitted'
+      add_to_request: 'the ledger: an added ask reached this job (REQUEST_ADDED) before the stop'
+      queued: 'the ledger: no RUNNING or PROGRESS row before the stop, when neither the structure above nor the words name a sub'
+      hand_finish: "SMD's words at the stop (words: below)"
+      wrong_input: "SMD's words at the stop (words: below)"
+      rule_missing: "SMD's words at the stop (words: below)"
+      proof_or_test: "SMD's words at the stop (words: below)"
+      other: 'the history run classifier only, when no structure and no words name one'
+    means:
+      add_to_request: stopped to fold a follow-up or added ask into the work
+      hand_finish: stopped so a person could draft or finish it by hand
+      wrong_input: stopped because the job was working from the wrong matter, file, set or request
+      rule_missing: stopped because a firm rule or preference was not applied
+      duplicate: stopped because another job was already doing the same request
+      proof_or_test: stopped a proof run, test or rehearsal
+      queued: stopped while still waiting in the queue, before it ever ran
+      other: stopped for a reason none of the others names
+    # SMD's own words at the stop (smd_stop.py: "stopped_by_smd: by <who>:
+    # <why>"), written on the seat by the person who stopped it. Read only when
+    # the ledger's structure names no sub;
+    # exactly one must match (2026-12-02, the history run's SPLIT).
+    words:
+      hand_finish: '\bhand[- ]?(?:draft|finish|fil|writ|deliver)\w*|\bby hand\b'
+      duplicate: '\bduplicate\b|\balready (?:running|doing|queued|submitted)\b'
+      add_to_request: '\b(?:fold|add)(?:ed|ing)? (?:the |his |her |their |an? )?(?:follow[- ]?up|added ask|ask|request)\b'
+      wrong_input: '\bwrong (?:matter|file|set|request|document|client)\b'
+      rule_missing: '\b(?:rule|rules|rulebook|preference)\b'
+      proof_or_test: '\b(?:proof run|rehears\w*|test run|dry run)\b'
+  crashed:
+    # demand/run.py's catch-all: "crashed: <ExceptionClass>: <message>". The
+    # sub is the lane's own error class the words name; a builtin or any
+    # other class leaves it split.
+    subs:
+      [
+        render_error,
+        draft_error,
+        audit_incomplete,
+        gap_audit_error,
+        pull_error,
+        config_error,
+        model_api,
+      ]
+    emitted_by: {}
+    derived_by:
+      render_error: 'the class RenderError (demand/house*.py)'
+      draft_error: 'the class DraftError (demand/draft.py)'
+      audit_incomplete: 'the class AuditIncomplete (demand/draft.py)'
+      gap_audit_error: 'the class GapAuditError (demand/gapaudit.py)'
+      pull_error: 'the class PullError (demand/pull.py)'
+      config_error: 'the class DemandConfigError or DemandJobError (demand/firm.py, job.py)'
+      model_api: "a model API class (requeue.MODEL_API's names)"
+    words:
+      render_error: '\Acrashed: rendererror\b'
+      draft_error: '\Acrashed: drafterror\b'
+      audit_incomplete: '\Acrashed: auditincomplete\b'
+      gap_audit_error: '\Acrashed: gapauditerror\b'
+      pull_error: '\Acrashed: pullerror\b'
+      config_error: '\Acrashed: (?:demandconfigerror|demandjoberror)\b'
+      model_api: '\Acrashed: (?:apiconnectionerror|apitimeouterror|internalservererror|overloadederror|serviceunavailableerror|ratelimiterror)\b'
+  redo_refused:
+    # #4315 (not yet on main): every redo refusal reads
+    # "redo_refused:<sub>: <sentence>" (medchron redo, CODE = "redo_refused").
+    subs: [not_root, not_delivered, superseded, update_row, not_newest, other_client, bad_request]
+    emitted_by: {}
+    derived_by:
+      not_root: "the redo was a submission, not SMD's act on the seat"
+      not_delivered: 'the job named is not a delivered chronology, or the document measured is not its filing'
+      superseded: 'the job named was already redone'
+      update_row: 'the job named was an update or a run on named files'
+      not_newest: 'a newer chronology was delivered for these clients'
+      other_client: 'the job named is on another matter or for other clients'
+      bad_request: 'the redo block is malformed'
+    words:
+      not_root: '\bredo_refused:not_root\b'
+      not_delivered: '\bredo_refused:not_delivered\b'
+      superseded: '\bredo_refused:superseded\b'
+      update_row: '\bredo_refused:update_row\b'
+      not_newest: '\bredo_refused:not_newest\b'
+      other_client: '\bredo_refused:other_client\b'
+      bad_request: '\bredo_refused:bad_request\b'
+  lane_unproven:
+    # runners/jobs/jobs/lane_proof.py: "lane_unproven: <key>", the kind of job
+    # that waited for its lane's proof (lane_key). The gate notes it on the job
+    # in the same state; the broker writes that note as DRAFTING_JOB_LANE_HELD
+    # (workspace_broker/drafting_verbs.py _record), the only row the deriver
+    # reads it from, stage lane_gate (review r30 H2). The sub is the key's shape.
+    subs: [fresh, revise, amended, library_setup, unknown]
+    emitted_by: {}
+    derived_by:
+      fresh: 'the key names a first draft of a class (<skill>.<class>)'
+      revise: 'the key names a revision (<skill>.revise_<class>)'
+      amended: 'the key names amended responses (<skill>.amended_discovery_response)'
+      library_setup: 'the key names a library setup or its accept'
+      unknown: 'the key names no readable class or lane'
+    words:
+      revise: '\blane_unproven: [a-z0-9-]+\.revise_'
+      amended: '\blane_unproven: [a-z0-9-]+\.amended_'
+      library_setup: '\blane_unproven: [a-z0-9-]+\.library_setup'
+      unknown: '\blane_unproven: (?:unknown-lane\.|[a-z0-9-]+\.unknown\b)'
+      fresh: '\blane_unproven: (?!unknown-lane\.)[a-z0-9-]+\.(?!revise_|amended_|library_setup|unknown\b)[a-z_]'
+  update_held:
+    # The chronology's update hold (medchron/update/*, dag_update.py exit 2).
+    # Its causes are the needles proof/holds.py _UPDATE_HELD classifies; a
+    # test pins every needle to one sub here. Read only before "; last output:".
+    subs:
+      [
+        nothing_new,
+        another_person,
+        which_chronology,
+        retire_failed,
+        chronology_moved,
+        upload_unproven,
+      ]
+    # No site emits a sub yet: the update sites write the words below.
+    emitted_by: {}
+    derived_by:
+      nothing_new: "the reason's 'nothing new to' words (a legacy hold; since 10-25 it delivers)"
+      another_person: "the reason's 'name a different person' words"
+      which_chronology: "the reason's 'carry the newest date' words"
+      retire_failed: "the reason's 'could not be retired' or 'still reads present after its delete' words"
+      chronology_moved: "the reason's 'is no longer in its folder' words"
+      upload_unproven: "the reason's 'not every new file is proven' words"
+    words:
+      nothing_new: '\bnothing new to\b'
+      another_person: '\bname a different person\b'
+      which_chronology: '\bcarry the newest date\b'
+      retire_failed: '\bcould not be retired\b|\bstill reads present after its delete\b'
+      chronology_moved: '\bis no longer in its folder\b'
+      upload_unproven: '\bnot every new file is proven\b'
+    means:
+      nothing_new: the update found nothing new to add to the delivered chronology
+      another_person: a new record names a different person than the client
+      which_chronology: two chronologies could each be the current one
+      retire_failed: the earlier chronology could not be retired after the update was filed
+      chronology_moved: the delivered chronology is no longer in its folder
+      upload_unproven: not every new file could be proven uploaded
+  served_ambiguous:
+    # runners/jobs/jobs/drafting/served_find.py
+    subs:
+      [
+        party_unresolved,
+        read_error,
+        values_unread,
+        paper_unclear,
+        response_unpaired,
+        set_twice,
+        response_undated,
+        set_choice,
+      ]
+    emitted_by:
+      party_unresolved: served_find.py:200
+      read_error: served_find.py:210 and 274
+      values_unread: served_find.py:231
+      paper_unclear: served_find.py:249 and 257
+      response_unpaired: served_find.py:358
+      set_twice: served_find.py:528
+      response_undated: served_find.py:549
+      set_choice: served_find.py:646
+  served_none:
+    subs: [none_found, all_answered]
+    emitted_by:
+      none_found: served_find.py:501
+      all_answered: served_find.py:641
+  rule_unchecked:
+    subs: [clauses_unread, grid_refused, topic_no_model, topic_refused]
+    emitted_by:
+      clauses_unread: drafting/rulebook/stage.py:308
+      grid_refused: drafting/rulebook/stage.py:282
+      topic_no_model: drafting/rulebook/sets_check.py:119
+      topic_refused: drafting/rulebook/sets_check.py:127
+  revise_unchecked:
+    subs:
+      [
+        email_unread,
+        definition_refused,
+        items_refused,
+        followup_refused,
+        ranking_short,
+        drop_short,
+        values_refused,
+      ]
+    emitted_by:
+      email_unread: drafting/revise/propounded_ask.py:77
+      definition_refused: drafting/revise/propounded_ask.py:191
+      items_refused: drafting/revise/propounded_ask.py:203
+      followup_refused: drafting/revise/propounded_ask.py:241
+      ranking_short: drafting/revise/propounded_ask.py:271
+      drop_short: drafting/revise/propounded_set.py:216
+      values_refused: drafting/revise/set_rehearse.py:98
+  unexpected:
+    # drafting/endings.py "unexpected": the exception class, mapped to this closed list
+    subs: [permission_error, timeout, os_error, value_error, key_error, runtime_error, other]
+    emitted_by:
+      all: "endings.py:81, the runner's catch-all that records unexpected"
+    # "unexpected: <ExceptionClass> at <stage>: ..." (drafting/run.py, __main__.py):
+    # the class the reason names, mapped to the closed list (2026-12-02).
+    words:
+      permission_error: '\Aunexpected: permissionerror\b'
+      timeout: '\Aunexpected: (?:timeouterror|readtimeout|connecttimeout)\b'
+      os_error: '\Aunexpected: (?:oserror|filenotfounderror|isadirectoryerror|notadirectoryerror|fileexistserror|ioerror|brokenpipeerror|connectionerror)\b'
+      value_error: '\Aunexpected: (?:valueerror|jsondecodeerror|unicodedecodeerror)\b'
+      key_error: '\Aunexpected: keyerror\b'
+      runtime_error: '\Aunexpected: runtimeerror\b'
+      other: '\Aunexpected: (?!(?:permissionerror|timeouterror|readtimeout|connecttimeout|oserror|filenotfounderror|isadirectoryerror|notadirectoryerror|fileexistserror|ioerror|brokenpipeerror|connectionerror|valueerror|jsondecodeerror|unicodedecodeerror|keyerror|runtimeerror)\b)[a-z_][a-z0-9_]*\b'
+  uncoded:
+    # run_record.code_of: a reason with no leading token. The sub is the stage
+    # table's own name for the raising site; the real fix is to give it a code.
+    subs: [no_token]
+    emitted_by:
+      no_token: run_record.py:82-89
+
+# The $0 replay for a saved case: `ops-case-replay <lane> <job>` in the client's
+# ops workspace runs `python -m <module> <case>/job [--key <case>/key.json]
+# [--stage <stage>]`. A stage no entry covers is the signature's own line
+# `replay: none` in its report: the close then rests on the next real request.
+replays:
+  - lane: drafting
+    kind: discovery_response
+    module: jobs.drafting.response_replay
+    stages: [find, scope, cost, form-read, exhibits]
+  - lane: drafting
+    kind: discovery_response.revise
+    module: jobs.drafting.response_replay
+    stages: [find, form-read, exhibits]
+  - lane: medchron
+    kind: '*'
+    module: jobs.medchron.rehearsal
+    stages: ['*']

@@ -18,12 +18,18 @@ Now, by what the bytes are:
   back would put .docx bytes in place of the firm's .doc or RTF as a new
   version, and every paragraph a conversion moves is an edit nobody asked for;
 * anything else: ``revise_base_unproven`` naming the file, never a crash.
+
+And BEFORE the download (2026-12-03): a unit registered under a name whose
+extension is not .docx (both 12-01 bases were registered as .pdf, saved here
+as filed.docx and opened as Word) stops with the same named reason, so a PDF
+is never saved under a .docx name (``registered_word``).
 """
 
 from __future__ import annotations
 
 import hashlib
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +40,31 @@ TRIES = 3
 PAUSE_SECONDS = 5.0
 ZIP = b"PK\x03\x04"
 #: What another save of a word processor starts with, and what it is called.
-OTHER_FORMATS = ((b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "a Word 97-2003 file"), (b"{\\rtf", "an RTF file"))
+OTHER_FORMATS = (
+    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "a Word 97-2003 file"),
+    (b"{\\rtf", "an RTF file"),
+    (b"%PDF-", "a PDF"),
+)
+
+
+#: What a registered extension other than .docx is called in the stop.
+_EXTENSIONS = {".pdf": "a PDF", ".doc": "a Word 97-2003 file", ".rtf": "an RTF file"}
+
+
+def _refused(name: str, what: str) -> DraftingFailed:
+    return DraftingFailed(
+        f"revise_base_unproven: {name} was last saved as {what}, not a .docx; a new version is never filed "
+        "over it in another format; nothing was edited or filed"
+    )
+
+
+def registered_word(file_name: str | None, name: str) -> None:
+    """Before any download: a file registered on the matter under an extension
+    other than .docx is ``revise_base_unproven``, named as ``word_only`` names
+    it. A name with no extension is left to the bytes (``word_only``)."""
+    ext = Path(str(file_name or "")).suffix.lower()
+    if ext and ext != ".docx":
+        raise _refused(name, _EXTENSIONS.get(ext, f"a {ext} file"))
 
 
 def matter_sha(dest: Path) -> str:
@@ -74,20 +104,28 @@ def fetch(
         raise DraftingFailed(f"stage_unfinished: revise-base: {name} could not be downloaded as a file")
 
 
+def _word_package(dest: Path) -> bool:
+    """A zip whose content types name a Word document's main part: a spreadsheet or another
+    archive is a zip too, and python-docx fails on it (12-01, ``set_units.read_base``)."""
+    try:
+        with zipfile.ZipFile(dest) as z:
+            types = z.read("[Content_Types].xml")
+    except (zipfile.BadZipFile, KeyError, OSError):
+        return False
+    return b"wordprocessingml.document.main+xml" in types  # what python-docx opens; a .docm it refuses
+
+
 def word_only(dest: Path, name: str) -> None:
     """The downloaded file is a .docx python-docx opens, or ``revise_base_unproven``."""
     head = dest.read_bytes()[:16]
-    if head.startswith(ZIP):
+    if head.startswith(ZIP) and _word_package(dest):
         return
     what = _kind(head)
     if what is not None:
-        raise DraftingFailed(
-            f"revise_base_unproven: {name} was last saved as {what}, not a .docx; a new version is never filed "
-            "over it in another format; nothing was edited or filed"
-        )
+        raise _refused(name, what)
     raise DraftingFailed(
         f"revise_base_unproven: {name} is not a Word file the revision can open; nothing was edited or filed"
     )
 
 
-__all__ = ["PAUSE_SECONDS", "TRIES", "fetch", "matter_sha", "word_only"]
+__all__ = ["PAUSE_SECONDS", "TRIES", "fetch", "matter_sha", "registered_word", "word_only"]

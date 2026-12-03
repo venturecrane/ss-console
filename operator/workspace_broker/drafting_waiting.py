@@ -222,7 +222,8 @@ def run_after(verbs: Any, row: dict[str, Any]) -> None:
     and a retried record releases it again."""
 
     def submit(envelope: dict[str, Any], prior: str) -> dict[str, Any]:
-        return verbs._submit({"envelope": {**envelope, "revise_of": prior}}, peer_uid=0)
+        # ``waited``: the attorney's own request, run now; never recorded as SMD's redo.
+        return verbs._submit({"envelope": {**envelope, "revise_of": prior}}, peer_uid=0, waited=True)
 
     def owe_refused(envelope: dict[str, Any], code: str, job_id: str) -> bool:
         note = f"a change waiting for job {job_id} was refused when it ran; the firm was told it would be made"

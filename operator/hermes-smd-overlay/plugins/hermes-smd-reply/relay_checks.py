@@ -193,9 +193,9 @@ def duplicate_and_code_sent(
         # an answer the person has, not something left for review.
         _plugin._discard_drafts([draft_id])
         return None
-    if bound is not None and bound.as_request().get("kind") in job_reply.CODE_SENT_KINDS:
-        # (0c) A drafting job's reply is the broker's words, never this
-        # draft's (job_reply, A&P 2026-11-05): the seat sends them now.
+    if bound is not None and job_reply.code_sent(session_id, bound.as_request()):
+        # (0c) A drafting job's reply, or a chronology redo's, is the broker's
+        # words, never this draft's (job_reply, A&P 2026-11-05): sent now.
         _plugin._WORKING_DRAFTS.track(session_id, reply_key, draft_id)
         _plugin._deliver_job_reply(session_id)
         return None

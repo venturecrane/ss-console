@@ -547,4 +547,4 @@ def test_a_rule_read_back_twice_is_handed_to_smd_not_read_back_again(seat) -> No
         if r.get("action") == "establish_readback_handoff"
     ] == [[A]]
     assert not [r for r in state["requests"] if r.get("action") == "establish_readback_owed"]
-    assert "once that's in place" in context and "Reply yes to confirm" not in context
+    assert "that way from now on" in context and "Reply yes to confirm" not in context

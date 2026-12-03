@@ -41,6 +41,16 @@ HEADER = (
 )
 
 
+#: Under a delivered job: the email this turn answers, in that job's thread, is
+#: about that job (A&P 2026-12-03: a follow-up to a filed litigation status
+#: list was answered with a question asking whose cases were wanted).
+FOLLOW_UP = (
+    "The email you are answering follows that delivery in its own thread, so it is about it: a change to it, or "
+    "a narrower or wider version of it, for the same people and matters unless it names others. Do that, or say "
+    "in one line that it is done. Never ask whose cases, which matter or which document is meant."
+)
+
+
 def _when(at: str) -> str:
     text = str(at or "")
     return f"{text[:10]} {text[11:16]} UTC" if len(text) >= 16 else text
@@ -63,13 +73,14 @@ def render(answer: dict[str, Any] | None) -> str:
         lines.append(line)
     filed = [f for f in answer.get("filed") or [] if isinstance(f, dict)]
     if filed:
-        lines.append("Filed on the matter for a request in this thread:")
+        lines.append("Delivered for a request in this thread:")
         for f in filed[-MAX_SHOWN:]:
             names = ", ".join(str(n) for n in f.get("files") or [] if n) or "no file names recorded"
             doc = str(f.get("document") or "document").replace("_", " ")
-            lines.append(
-                f"- {_when(f.get('at', ''))}: {doc}, matter {f.get('matter') or ''}: {names}"
-            )
+            where = [f"matter {f['matter']}"] if f.get("matter") else []
+            where += [str(f["scope"])] if f.get("scope") else []
+            lines.append(f"- {_when(f.get('at', ''))}: {', '.join([doc, *where])}: {names}")
+        lines.append(FOLLOW_UP)
     if not lines:
         return ""
     return HEADER + "\n" + "\n".join(lines)
@@ -97,4 +108,4 @@ def context_for(session_id: str, user_message: Any, client: Any = None) -> str:
         return ""
 
 
-__all__ = ["HEADER", "MAX_SHOWN", "context_for", "render"]
+__all__ = ["FOLLOW_UP", "HEADER", "MAX_SHOWN", "context_for", "render"]

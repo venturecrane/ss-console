@@ -40,6 +40,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from .. import word_revisions
+
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 SLOT = re.compile(r"^\[\[([a-z0-9.]+)\]\]$")
 #: Every child the schema gives a run's properties (``rPrChange`` aside: a tracked
@@ -190,7 +192,7 @@ def _walk_run(r: Any, walk: _Walk, deleted: bool) -> None:
 
 def _check_ppr(ppr: Any, walk: _Walk) -> None:
     for c in ppr.iter():
-        if isinstance(c.tag, str) and _local(c) in ("ins", "del", "moveFrom", "moveTo", "pPrChange", "rPrChange"):
+        if isinstance(c.tag, str) and c.tag in word_revisions.QNAMES:
             name = _local(c)
             what = "a tracked change to the paragraph mark" if name in ("ins", "del") else None
             walk.problems.append(_CHANGE.format(what=what) if what else _unknown(name))

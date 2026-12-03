@@ -346,8 +346,11 @@ def test_resume_writes_the_marker_for_a_failed_job_only(seat) -> None:
     call(broker, "drafting_job_record", uid=0, job_id=job, state="failed", fields={"reason": "render"})
     with pytest.raises(ValueError):
         call(broker, "drafting_job_resume", uid=0, job_id=job, reason="")
-    assert call(broker, "drafting_job_resume", uid=0, job_id=job, reason="renderer fixed")["queued"] is True
-    assert json.loads((queue / f".resume-{job}.json").read_text()) == {"job_id": job, "reason": "renderer fixed"}
+    with pytest.raises(ValueError, match="requires by"):  # a resume is SMD's step, never nobody's
+        call(broker, "drafting_job_resume", uid=0, job_id=job, reason="renderer fixed")
+    assert call(broker, "drafting_job_resume", uid=0, job_id=job, reason="renderer fixed", by="pat")["queued"] is True
+    marker = json.loads((queue / f".resume-{job}.json").read_text())
+    assert marker == {"job_id": job, "reason": "renderer fixed", "by": "pat"}
     assert audit_types(db)[-1] == "DRAFTING_JOB_RESUME_REQUESTED"
     held = submit(broker, document_class="memo")["job_id"]
     call(broker, "drafting_job_record", uid=0, job_id=held, state="held", fields={"reason": "no pleadings"})

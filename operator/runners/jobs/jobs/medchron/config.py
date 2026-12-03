@@ -136,6 +136,12 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # the map lists what it left out (``medchron/left_out``); absent means
         # `include`, the form every chronology before 2026-12-02 was written in.
         "admin_pages": ("str", False),
+        # once | each_writeup. How a visit written up by several windows reads:
+        # `once` states each visit once, composed from its cited pages by the
+        # `visit_once` stage; `each_writeup` keeps every window's write-up as
+        # merged, the form every chronology before 2026-12-02 was written in.
+        # Absent means `each_writeup`. Recorded per unit (``medchron/form``).
+        "visits": ("str", False),
     },
     "budget": {
         "per_job_cap_usd": ("float", True),
@@ -185,6 +191,10 @@ ENTRY_DETAILS = {"standard", "full"}
 #: written to before it existed, `omit` the one that leaves administrative pages out (``prompts.depth_rule``).
 ADMIN_INCLUDE, ADMIN_OMIT = "include", "omit"
 ADMIN_PAGES_FORMS = {ADMIN_INCLUDE, ADMIN_OMIT}
+#: `chronology.visits`: `each_writeup` is how visits read before it existed,
+#: `once` the form the ``visit_once`` stage composes.
+VISITS_ONCE, VISITS_EACH = "once", "each_writeup"
+VISITS_FORMS = {VISITS_ONCE, VISITS_EACH}
 
 
 @dataclass(frozen=True)
@@ -234,6 +244,12 @@ class FirmConfig:
         """`chronology.admin_pages`, absent meaning `include` (the form
         written before the setting existed)."""
         return str(self.get("chronology", "admin_pages") or ADMIN_INCLUDE)
+
+    @property
+    def visits(self) -> str:
+        """`chronology.visits`, absent meaning `each_writeup` (the form
+        written before the setting existed)."""
+        return str(self.get("chronology", "visits") or VISITS_EACH)
 
     @property
     def itemize_all_pre_incident(self) -> bool:
@@ -348,6 +364,7 @@ def _chronology_checks(chron: dict[str, Any]) -> list[str]:
         ("pre_incident_history", PRE_INCIDENT_POLICIES),
         ("entry_detail", ENTRY_DETAILS),
         ("admin_pages", ADMIN_PAGES_FORMS),
+        ("visits", VISITS_FORMS),
     ):
         if chron.get(key) not in (None, *allowed):
             out.append(f"chronology.{key}: expected one of {sorted(allowed)}")

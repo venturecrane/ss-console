@@ -46,8 +46,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from shared import turn_sources
+
 #: The job kinds whose reply the seat sends in code (the broker's set).
 CODE_SENT_KINDS = frozenset({"drafting_job"})
+#: Kinds code-sent for some rows only: a chronology redo's one fixed sentence
+#: (ss-console ``workspace_broker/medchron_redo``, 2026-12-02).
+ROW_CHECKED_KINDS = frozenset({"medchron_job"})
 #: The REPLY_FAILED reason prefix the heartbeat pages on.
 UNDELIVERED = "job_reply_undelivered"
 #: Broker refusal codes that are not an alert (reply_binding.BindingRefused).
@@ -105,11 +110,82 @@ def turn_key(session_id: str, wake: tuple[str, str] | None) -> str:
     return f"{session_id}:{wake[1]}" if wake is not None else ""
 
 
-def owed(wake: tuple[str, str] | None, scheduled: bool) -> tuple[str, str] | None:
-    """(kind, job id) when this turn is a code-sent job's request wake."""
-    if not wake or scheduled or wake[0] not in CODE_SENT_KINDS:
+#: The Sentry reason a failed row read pages under (:func:`owed`).
+ROW_UNREAD = "job_reply_row_unread"
+
+
+def owed(
+    wake: tuple[str, str] | None,
+    scheduled: bool,
+    row_code_sent: Callable[[tuple[str, str]], bool] | None = None,
+    known_redo: bool = False,
+) -> tuple[str, str] | None:
+    """(kind, job id) when this turn is a code-sent job's request wake.
+
+    A kind in :data:`ROW_CHECKED_KINDS` is code-sent for some rows only (a
+    chronology REDO, ss-console ``reply_text.code_sent``): ``row_code_sent``
+    asks the broker. A read that fails is paged (:data:`ROW_UNREAD`) and
+    counts as owed only when the wake itself said the job is a redo
+    (``known_redo``, its "Redo: yes." line): an ordinary chronology's reply
+    stays the model's, and a redo's is still sent, the broker's once-only
+    claim stopping a second send."""
+    if not wake or scheduled:
         return None
-    return wake
+    if wake[0] in CODE_SENT_KINDS:
+        return wake
+    if wake[0] not in ROW_CHECKED_KINDS or row_code_sent is None:
+        return None
+    try:
+        return wake if row_code_sent(wake) else None
+    except Exception as exc:  # noqa: BLE001 - a read that failed is paged, never silent
+        _page_unread(wake, exc)
+        return wake if known_redo else None
+
+
+def owed_for(sources: Any, session_id: str) -> tuple[str, str] | None:
+    """:func:`owed` for one session's turn, read from its turn sources
+    (``shared/turn_sources.TurnSources``): its wake, whether it is scheduled,
+    and whether the wake said the job is a redo."""
+    return owed(
+        sources.wake_job(session_id),
+        sources.scheduled(session_id),
+        redo_row,
+        sources.redo(session_id),
+    )
+
+
+def code_sent(session_id: str, request: dict[str, str]) -> bool:
+    """The bound job's reply is sent in code (the relay's step 0c): decided by
+    :func:`owed` with the same row read as the end-of-turn send, so a redo's
+    wake never drafts its own words."""
+    wake = (str(request.get("kind") or ""), str(request.get("job_id") or ""))
+    redo = turn_sources.TURN_SOURCES.redo(session_id)
+    return all(wake) and owed(wake, False, redo_row, redo) is not None
+
+
+def _page_unread(wake: tuple[str, str], exc: BaseException) -> None:
+    """One error-level Sentry event naming the job whose row could not be read.
+    Never raises."""
+    try:
+        import sentry_sdk
+
+        with sentry_sdk.new_scope() as scope:
+            scope.set_tag("reason", ROW_UNREAD)
+            scope.set_tag("job_id", wake[1])
+            scope.set_extra("error", type(exc).__name__)
+            sentry_sdk.capture_message(ROW_UNREAD, level="error")
+    except Exception:  # noqa: BLE001 - monitoring must never break the turn
+        return
+
+
+def redo_row(wake: tuple[str, str]) -> bool:
+    """A chronology job's row is a redo (its reply is code-sent; ss-console
+    ``medchron_verbs`` puts ``redo_of`` on the status read only for one).
+    Raises when the broker cannot be read (:func:`owed` counts that owed)."""
+    from shared.workspace_broker import request
+
+    job = request({"action": "medchron_job_status", "job_id": wake[1]}).get("job")
+    return isinstance(job, dict) and bool(job.get("redo_of"))
 
 
 def plain_html(text: str) -> str:
@@ -190,11 +266,16 @@ def deliver(
 
 __all__ = [
     "CODE_SENT_KINDS",
+    "ROW_CHECKED_KINDS",
+    "ROW_UNREAD",
     "UNDELIVERED",
     "JobReplies",
     "Outcome",
+    "code_sent",
     "deliver",
     "owed",
+    "owed_for",
     "plain_html",
+    "redo_row",
     "turn_key",
 ]

@@ -21,7 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
-from workspace_broker import note_identifiers
+from workspace_broker import msgraph_lookup, note_filed, note_identifiers
+from workspace_broker.msgraph_ops import MsGraphTransportError
 from workspace_broker.note_ledger import NoteLedger
 
 ROOT_PID = 7777
@@ -270,6 +271,297 @@ def test_a_shaped_case_number_must_corroborate(tmp_path: Path) -> None:
     assert _preview(broker, text="Case 2:24-cv-01234 is filed.")["accepted"] is False
 
 
+# -- the documents filed with the note (2026-12-02) -------------------------------
+# Three of five real delivery notes in one evening were refused for true facts
+# their filed documents state: a prior accident's dates, a statute number, a page
+# cite. Every value below is invented.
+
+SHA_A = "a" * 64
+SHA_B = "b" * 64
+FILED_BODY = (
+    "PLAINTIFF'S RESPONSES. Under Civil Code section 4127 the claim is timely. The prior collision on "
+    "03/03/2021 is described at page 318 of the deposition."
+)
+FILED = [{"sha256": SHA_A, "text": FILED_BODY}]
+NOTE_FACTS = (
+    "Hi,\n\nThe responses for matter 900417 are filed. They rely on section 4127, the prior collision of "
+    "March 3, 2021, and page 318.\n"
+)
+
+
+HERE_JOB = "01JOBAAAAAAAAAAAAAAAAAAAAA"
+_JOB_SQL = {
+    "drafting": (
+        "CREATE TABLE IF NOT EXISTS drafting_jobs (id TEXT PRIMARY KEY, request_ref TEXT)",
+        "INSERT OR REPLACE INTO drafting_jobs VALUES (?, ?)",
+    ),
+    "medchron": (
+        "CREATE TABLE IF NOT EXISTS medchron_jobs (id TEXT PRIMARY KEY, request_ref TEXT)",
+        "INSERT OR REPLACE INTO medchron_jobs VALUES (?, ?)",
+    ),
+    "records": (
+        "CREATE TABLE IF NOT EXISTS records_jobs (job_id TEXT PRIMARY KEY, request_ref TEXT)",
+        "INSERT OR REPLACE INTO records_jobs VALUES (?, ?)",
+    ),
+}
+
+
+@pytest.fixture(autouse=True)
+def _request_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test's request index is its own (``note_filed.REQUEST_INDEX_ENV``)."""
+    monkeypatch.setenv(note_filed.REQUEST_INDEX_ENV, str(tmp_path / "requests.db"))
+
+
+def _place(broker, lane: str, job_id: str, request_ref: str, thread: str) -> None:
+    """A job of ``lane`` whose request email is in ``thread``: its row in the
+    audit db's job table and the request's row in the request index, keyed the
+    way the seat keys them (the Graph id, else the RFC id)."""
+    create, insert = _JOB_SQL[lane]
+    conn = sqlite3.connect(broker.audit_db_path)
+    try:
+        conn.execute(create)
+        conn.execute(insert, (job_id, request_ref))
+        conn.commit()
+    finally:
+        conn.close()
+    index = sqlite3.connect(str(Path(broker.audit_db_path).parent / "requests.db"))
+    try:
+        index.execute(
+            "CREATE TABLE IF NOT EXISTS requests (vendor_message_id TEXT PRIMARY KEY, internet_message_id TEXT, "
+            "thread_ref TEXT)"
+        )
+        graph, rfc = (None, request_ref) if request_ref.startswith("<") else (request_ref, None)
+        index.execute("INSERT OR REPLACE INTO requests VALUES (?, ?, ?)", (graph or f"G-{job_id}", rfc, thread))
+        index.commit()
+    finally:
+        index.close()
+
+
+def _prove(broker, *shas: str, lane: str = "drafting", job_id: str = HERE_JOB, thread: str = "CONV-1") -> None:
+    """A DELIVERY_PROVEN row carrying these shas, as a lane or deliver_by_smd
+    writes it, for a job whose request email is in ``thread`` (the answered
+    email's conversation is CONV-1)."""
+    _place(broker, lane, job_id, rb.IMID if lane == "drafting" else f"AAMkREQ{job_id}=", thread)
+    files = [{"file_id": f"F{i}", "size": 10, "sha256": s} for i, s in enumerate(shas)]
+    broker.ledger.append(
+        {
+            "action_type": "DELIVERY_PROVEN",
+            "actor": "workspace-broker",
+            "metadata": json.dumps({"lane": lane, "job_id": job_id, "files": files}),
+        }
+    )
+
+
+def test_a_statute_number_date_and_page_in_the_filed_body_pass(tmp_path: Path) -> None:
+    broker, _ = _seat(tmp_path)
+    out = _preview(broker, text=NOTE_FACTS, filed=FILED)
+    assert out["accepted"] is True and out["filed"] == [SHA_A]
+
+
+def test_without_the_filed_body_the_same_note_is_refused(tmp_path: Path) -> None:
+    """FALSIFIER: the filed text is what vouches. Drop it and every fact the
+    email does not carry is refused, as before."""
+    broker, _ = _seat(tmp_path)
+    out = _preview(broker, text=NOTE_FACTS)
+    assert out["accepted"] is False
+    assert all(v in out["reason"] for v in ("4127", "March 3, 2021", "318"))
+
+
+def test_an_invented_id_present_nowhere_is_refused_even_with_filed_documents(tmp_path: Path) -> None:
+    broker, _ = _seat(tmp_path)
+    out = _preview(broker, text="Matter 900417 is filed under reference 7310.", filed=FILED)
+    assert out["accepted"] is False and "7310" in out["reason"]
+
+
+def test_a_year_in_the_email_alone_passes_as_today(tmp_path: Path) -> None:
+    body = {"contentType": "html", "content": "<p>Matter 900417: she has been treated since 2019.</p>"}
+    broker, _ = _seat(tmp_path, body=body)
+    assert _preview(broker, text="Matter 900417: treated since 2019.")["accepted"] is True
+
+
+def test_a_year_in_neither_is_refused(tmp_path: Path) -> None:
+    """FALSIFIER for the year: the email above minus its year."""
+    body = {"contentType": "html", "content": "<p>Matter 900417: she has been treated for years.</p>"}
+    broker, _ = _seat(tmp_path, body=body)
+    out = _preview(broker, text="Matter 900417: treated since 2019.", filed=FILED)
+    assert out["accepted"] is False and "2019" in out["reason"]
+
+
+def test_two_filed_documents_are_never_joined_into_one_number(tmp_path: Path) -> None:
+    """FALSIFIER: joining the texts would make 4127 out of one ending in 41
+    and the next starting with 27."""
+    broker, _ = _seat(tmp_path)
+    split = [{"sha256": SHA_A, "text": "page 41"}, {"sha256": SHA_B, "text": "27 pages"}]
+    out = _preview(broker, text="Matter 900417 cites section 4127.", filed=split)
+    assert out["accepted"] is False and "4127" in out["reason"]
+
+
+def test_a_long_note_is_refused_with_filed_documents_too(tmp_path: Path) -> None:
+    broker, _ = _seat(tmp_path)
+    out = _preview(broker, text="x" * 2001, filed=FILED)
+    assert out["accepted"] is False and "at most 2000" in out["reason"]
+
+
+def test_the_digest_binds_the_filed_documents(tmp_path: Path) -> None:
+    """FALSIFIER: a dry run read without the documents cannot record a note
+    sent with them, and a note with none keeps the digest it always had."""
+    broker, _ = _seat(tmp_path)
+    plain = _preview(broker)["digest"]
+    with_docs = _preview(broker, filed=FILED)["digest"]
+    assert plain != with_docs
+    _prove(broker, SHA_A)
+    out = _record(broker, confirm=plain, filed=FILED)
+    assert out["accepted"] is False and "confirm does not match" in out["reason"]
+
+
+def test_the_live_record_needs_every_filed_document_recorded_as_filed(tmp_path: Path) -> None:
+    """FALSIFIER: the preview judges the texts before anything is filed; the
+    record refuses until each one is on a delivery proof, so only a document
+    actually filed ever vouches for a number."""
+    broker, _ = _seat(tmp_path)
+    confirm = _preview(broker, text=NOTE_FACTS, filed=FILED)["digest"]
+    out = _record(broker, text=NOTE_FACTS, confirm=confirm, filed=FILED)
+    assert out["accepted"] is False and "not recorded as filed" in out["reason"]
+    assert _notes(broker) == []
+    _prove(broker, SHA_B)  # another document's proof vouches for nothing here
+    assert _record(broker, text=NOTE_FACTS, confirm=confirm, filed=FILED)["accepted"] is False
+    _prove(broker, SHA_A)
+    assert _record(broker, text=NOTE_FACTS, confirm=confirm, filed=FILED)["accepted"] is True
+
+
+def _record_facts(broker) -> dict:
+    confirm = _preview(broker, text=NOTE_FACTS, filed=FILED)["digest"]
+    return _record(broker, text=NOTE_FACTS, confirm=confirm, filed=FILED)
+
+
+def test_a_proof_of_a_job_in_another_thread_vouches_for_nothing(tmp_path: Path) -> None:
+    """FALSIFIER (review r39, P2): the document's sha on another matter's
+    delivery is no evidence for this note; the same sha on a job in this
+    email's thread is."""
+    broker, _ = _seat(tmp_path)
+    _prove(broker, SHA_A, lane="medchron", job_id="01OTHERMATTERJOBAAAAAAAAAA", thread="CONV-OTHER")
+    out = _record_facts(broker)
+    assert out["accepted"] is False and "this email's thread" in out["reason"]
+    assert _notes(broker) == []
+    _prove(broker, SHA_A, lane="records", job_id="01HEREJOBRECORDSAAAAAAAAAA")
+    assert _record_facts(broker)["accepted"] is True
+
+
+@pytest.mark.parametrize("why", ["no job row", "no request index row", "unknown lane", "index unreadable"])
+def test_a_proof_whose_thread_cannot_be_placed_vouches_for_nothing(tmp_path: Path, why: str, monkeypatch) -> None:
+    broker, _ = _seat(tmp_path)
+    _prove(broker, SHA_A)
+    conn = sqlite3.connect(broker.audit_db_path)
+    index = sqlite3.connect(str(tmp_path / "requests.db"))
+    try:
+        if why == "no job row":
+            conn.execute("DELETE FROM drafting_jobs")
+        elif why == "no request index row":
+            index.execute("DELETE FROM requests")
+        elif why == "unknown lane":
+            conn.execute("UPDATE audit_log SET metadata=replace(metadata,'\"drafting\"','\"elsewhere\"')")
+        conn.commit()
+        index.commit()
+    finally:
+        conn.close()
+        index.close()
+    if why == "index unreadable":
+        monkeypatch.setenv(note_filed.REQUEST_INDEX_ENV, str(tmp_path / "missing" / "requests.db"))
+    assert _record_facts(broker)["accepted"] is False
+
+
+@pytest.mark.parametrize("bad", ["not json {", json.dumps({"lane": "drafting", "files": ["x", 3]})])
+def test_one_unreadable_proof_row_refuses_no_other_note(tmp_path: Path, bad: str) -> None:
+    """FALSIFIER (r39, P3b): a row whose metadata is not JSON, or whose files
+    are not objects, carries no sha and stops nothing else."""
+    broker, _ = _seat(tmp_path)
+    broker.ledger.append({"action_type": "DELIVERY_PROVEN", "actor": "x", "metadata": bad})
+    _prove(broker, SHA_A)
+    assert _record_facts(broker)["accepted"] is True
+
+
+# -- the firm's other messages in the thread (2026-12-02) -------------------------
+# A note answering an attorney's follow-up was refused the request's own matter
+# number: the follow-up did not repeat it. Every value below is invented.
+
+FOLLOW_UP = {"subject": "RE: responses", "body": {"contentType": "html", "content": "<p>Any update on these?</p>"}}
+
+
+def _earlier(**over) -> dict:
+    return {
+        "id": "AAMkEARLIERREQUESTMESSAGE01=",
+        "from": {"emailAddress": {"address": COLLEAGUE}},
+        "conversationId": "CONV-1",
+        "parentFolderId": rb.INBOX,
+        "isDraft": False,
+        "subject": "Vasic responses",
+        "body": {"contentType": "html", "content": "<p>Please prepare responses for matter 900417.</p>"},
+        **over,
+    }
+
+
+def _follow_up_seat(tmp_path: Path, *earlier: dict) -> rb.Broker:
+    broker, box = _seat(tmp_path, **FOLLOW_UP)
+    box.thread = list(earlier)
+    return broker
+
+
+def test_a_matter_number_from_the_firms_earlier_message_in_the_thread_passes(tmp_path: Path) -> None:
+    assert _preview(_follow_up_seat(tmp_path, _earlier()))["accepted"] is True
+
+
+def test_without_the_earlier_message_the_follow_up_alone_refuses_it(tmp_path: Path) -> None:
+    """FALSIFIER: the thread is what vouches; the follow-up alone does not
+    carry the matter number."""
+    out = _preview(_follow_up_seat(tmp_path))
+    assert out["accepted"] is False and "900417" in out["reason"]
+
+
+def test_a_thread_the_mailbox_cannot_read_is_a_stated_refusal(tmp_path: Path, monkeypatch) -> None:
+    """FALSIFIER (r39, P3b): a transport failure reading the thread is said
+    to SMD as a refusal, never an internal error."""
+    broker = _follow_up_seat(tmp_path, _earlier())
+
+    def down(*_a, **_k):
+        raise MsGraphTransportError("the mailbox did not answer")
+
+    monkeypatch.setattr(msgraph_lookup, "received_in_conversation", down)
+    out = _preview(broker)
+    assert out["accepted"] is False and "could not be read for that email's thread" in out["reason"]
+
+
+@pytest.mark.parametrize(
+    ("over", "why"),
+    [
+        ({"conversationId": "CONV-OTHER"}, "another conversation"),
+        ({"from": {"emailAddress": {"address": OUTSIDE}}}, "a sender the seat may not answer"),
+        ({"from": {"emailAddress": {"address": rb.MAILBOX}}}, "the Operator's own message"),
+        ({"isDraft": True}, "a draft"),
+        ({"parentFolderId": "SENTITEMSFOLDER"}, "not received into the Inbox"),
+    ],
+)
+def test_a_message_that_is_not_the_firms_in_this_thread_vouches_for_nothing(tmp_path: Path, over, why) -> None:
+    out = _preview(_follow_up_seat(tmp_path, _earlier(**over)))
+    assert out["accepted"] is False and "900417" in out["reason"], why
+
+
+def test_a_number_found_nowhere_in_the_thread_or_filed_is_still_refused(tmp_path: Path) -> None:
+    out = _preview(
+        _follow_up_seat(tmp_path, _earlier()), text="Matter 900417 is filed under reference 7310.", filed=FILED
+    )
+    assert out["accepted"] is False and "7310" in out["reason"] and "900417" not in out["reason"]
+
+
+@pytest.mark.parametrize(
+    "filed",
+    [{"sha256": SHA_A}, [{"sha256": "nothex", "text": "x"}], [{"sha256": SHA_A, "text": 5}], [1], FILED * 21],
+)
+def test_a_malformed_filed_list_is_refused(tmp_path: Path, filed) -> None:
+    broker, _ = _seat(tmp_path)
+    out = _preview(broker, filed=filed)
+    assert out["accepted"] is False and "filed" in out["reason"]
+
+
 # -- parity with the overlay gate's shapes ---------------------------------------
 
 _CORPUS = [
@@ -421,6 +713,12 @@ def test_a_number_that_is_neither_a_matter_nor_plain_is_refused(tmp_path: Path) 
     assert out["accepted"] is False and "140" in out["reason"]
     out = _new_preview(broker, matters=[])
     assert out["accepted"] is False and "900417" in out["reason"]
+
+
+def test_a_new_message_note_takes_no_filed_documents(tmp_path: Path) -> None:
+    broker, _ = _new_seat(tmp_path)
+    out = _new_preview(broker, filed=[{"sha256": "a" * 64, "text": "2026"}])
+    assert out["accepted"] is False and "reply note" in out["reason"]
 
 
 def test_a_number_passed_but_not_in_the_words_is_refused(tmp_path: Path) -> None:

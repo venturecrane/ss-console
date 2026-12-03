@@ -71,8 +71,9 @@ The schema (the engagements author writes to exactly this)::
                  set one rides on stops before spend (rules_uncoded.py)
     discovery_counts: {<variant>: {min?, max?}}   OPTIONAL, a propounded set's
                  request count targets (counts.py); absent, counts as before
-    paper_profiles: {<set type>: {path}}   OPTIONAL, the style profile a filed
-                 set's revision is written to (paper_profiles.py)
+    paper_profiles: {<paper type>: {path}}   OPTIONAL, the style profile a filed
+                 set's revision and a first draft of a set or a response
+                 are written to (paper_profiles.py)
 
 ``delivery`` is the one optional section: the matter numbers a job may file to
 when they are not the matter it read (the firm's Operator library matter, for
@@ -91,7 +92,7 @@ from .. import seat_layout
 from ..firm_config import FirmConfigError, FirmFile
 
 from . import attorneys as attorneys_mod, citations, counts, evidence_config, firm_format, opening_demand, page_limits
-from . import paper_profiles, response_scope, rules_uncoded, sets as sets_mod
+from . import exhibit_plan, paper_profiles, response_scope, rules_uncoded, sets as sets_mod
 from .firm_format import FORMAT_KEY_HOME as FORMAT_KEY_HOME, LAYOUT_KEYS as LAYOUT_KEYS
 from .firm_format import PLEADING_KEYS as PLEADING_KEYS, _pleading
 from .forms import policy as form_policy
@@ -344,7 +345,8 @@ def _firm_bases(bases: dict[str, Any]) -> list[str]:
     return out
 
 
-def _semantics(data: dict[str, Any]) -> list[str]:
+def _budget(data: dict[str, Any]) -> list[str]:
+    """The budget's numbers, and the exhibits' job cap against them."""
     out: list[str] = []
     for key in ("per_job_cap_usd", "monthly_budget_usd", "usd_per_million_chars", "usd_per_scanned_page"):
         if float(data["budget"][key]) <= 0:
@@ -354,10 +356,20 @@ def _semantics(data: dict[str, Any]) -> list[str]:
     for key in ("repair_rounds", "repair_cap_usd"):
         if key in data["budget"] and float(data["budget"][key]) <= 0:
             out.append(f"budget.{key}: must be > 0")
+    cap = exhibit_plan.job_cap(data)
+    if cap is not None and cap > float(data["budget"]["monthly_budget_usd"]):
+        out.append(f"{response_scope.KEY}.exhibits.{exhibit_plan.JOB_CAP}: must be <= budget.monthly_budget_usd")
+    if cap is not None and cap < float(data["budget"]["per_job_cap_usd"]):
+        out.append(f"{response_scope.KEY}.exhibits.{exhibit_plan.JOB_CAP}: must be >= budget.per_job_cap_usd")
     if "repair_rounds" in data["budget"] and float(data["budget"]["repair_rounds"]) != int(
         data["budget"]["repair_rounds"]
     ):
         out.append("budget.repair_rounds: a whole number")
+    return out
+
+
+def _semantics(data: dict[str, Any]) -> list[str]:
+    out = _budget(data)
     out += _format(data["format"])
     out += _models(data["models"])
     for p in data["selection"]["exclude_folder_patterns"] + data["selection"]["exclude_name_patterns"]:

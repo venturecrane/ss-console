@@ -129,6 +129,20 @@ class Job:
     # (the broker stamps it on an update). An update writes its new entries in
     # the delivered form (``medchron/form``); a unit absent here is `include`.
     delivered_forms: dict[str, str] = field(default_factory=dict)
+    # 2026-12-02: SMD's redo of the delivered job named here, in the current
+    # form (``redo_form``, root only; the broker checked it names a delivered
+    # row for this matter and client). The one RUN ``list_matter`` lets onto a
+    # matter that holds a delivered chronology; it files to a new dated folder.
+    redo_of: str | None = None
+    # A redo only: the broker's answer, read by the lane at every run start,
+    # to "has a newer chronology been delivered on this matter since?":
+    # ``none``, a job id, or ``unknown`` (``redo.newer``; render holds on
+    # anything but ``none``).
+    redo_newer: str = "unknown"
+    # A redo only: the delivered document's pages, measured by ``redo_form``
+    # before the submit. ``render`` holds a redo whose new document runs over
+    # ``redo.PAGES_SHARE`` of them, or when this is not on record.
+    redo_pages_before: int | None = None
 
     @property
     def joint(self) -> bool:
@@ -325,7 +339,16 @@ def parse(data: Any, *, path: Path) -> Job:
             for c in data.get("matter_clients") or []
             if isinstance(c, dict) and c.get("client_name")
         ],
+        redo_of=str(data["redo_of"]) if _JOB_ID.match(str(data.get("redo_of") or "")) else None,
+        redo_newer=_redo_newer(data.get("redo_newer")),
+        redo_pages_before=_opt_nonneg_int(data, "redo_pages_before") or None,
     )
+
+
+def _redo_newer(raw: Any) -> str:
+    """``none``, a job id, else ``unknown`` (``Job.redo_newer``)."""
+    got = str(raw or "")
+    return got if got == "none" or _JOB_ID.match(got) else "unknown"
 
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")

@@ -30,7 +30,7 @@ state file, ``log-<stage>.txt``, and the job's console row.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 ALLOWANCE_SETTING = "chronology_package_page_allowance_per_month"
 BUDGET_SETTING = "monthly_budget_usd"
@@ -70,6 +70,11 @@ class Limits:
     #: ``per_job_cap_usd`` says so; the setting name still leads the reason, so
     #: every reader that keys on it (hold_class, work-health) reads it unchanged.
     cap_label: str = "the job's cost cap"
+
+    def with_cap(self, cap_usd: float) -> Limits:
+        """These limits with another per-job cap (a job that builds exhibits,
+        ``drafting/exhibit_stage.use_cap``); every other figure unchanged."""
+        return replace(self, cap_usd=cap_usd)
 
     @property
     def month_spent_usd(self) -> float:

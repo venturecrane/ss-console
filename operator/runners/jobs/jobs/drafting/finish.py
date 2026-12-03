@@ -39,12 +39,11 @@ from typing import TYPE_CHECKING, Any, Callable
 from .. import firm_wording
 from ..demand import deliver, finalpass, quotefix, summarize
 from . import caption_stage, citefix, compose, converge, format_check, gate, nestquote, page_limits, pincheck, quote_end
-from . import base_lay, counts, firm_frame, library_pick, pleading, prerender, render
-from . import review as review_mod, sets
-from . import grounding, notes as notes_mod, parties as parties_mod, settle as settle_mod
-from . import amended, exhibit_index, exhibit_plan, repair_budget, repair_guard, served as served_mod
-from . import response_owned, unit_holds
+from . import base_lay, counts, firm_frame, library_pick, pleading, prerender, render, review as review_mod, sets
+from . import grounding, notes as notes_mod, parties as parties_mod, settle as settle_mod, response_owned, unit_holds
+from . import amended, exhibit_index, exhibit_plan, exhibit_stage, repair_budget, repair_guard, served as served_mod
 from .meetconfer import memo as mc_memo
+from .paper import conform
 from .forms import lane_hook as form_hook
 from .rulebook import hook as rule_hook
 from .finish_review import FINAL, FinishReview
@@ -96,6 +95,18 @@ class SetDoorway:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)
+
+
+def writer(run: Any, data: Path, key: str, variant: str | None, context: list[str], workers: int) -> compose.Drafter:
+    """The one writer a lane builds, a first draft's unit or a change's touched
+    units (``Drafter.write_units``): the job's caption in the skeleton, the
+    set's ledger tag, and the firm's rules for ``variant`` attached."""
+    cp = run.data / "caption.json"
+    cap = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None
+    door = SetDoorway(run.doorway, key) if key else run.doorway
+    skeleton = caption_stage.fill_skeleton(run.firm.skeleton(run.cls), cap)
+    args = (data, door, run.firm, run.cls, run.job.request_text, context, workers, run.log)
+    return firm_wording.attach(compose.Drafter(*args, skeleton=skeleton), run.data, variant)
 
 
 class Finish(FinishReview):
@@ -258,21 +269,10 @@ class Finish(FinishReview):
 
     def _drafter(self, u: Unit) -> compose.Drafter:
         context = ([u.instruction] if u.instruction else []) + self._shared(u) + self._context()
-        cp = self.data / "caption.json"
-        cap = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None
-        d = compose.Drafter(
-            u.data,
-            SetDoorway(self.doorway, u.key) if u.key else self.doorway,
-            self.firm,
-            self.cls,
-            self.job.request_text,
-            context,
-            getattr(self, "_unit_workers", CONCURRENCY),  # its share while units draft at once
-            self.log,
-            skeleton=caption_stage.fill_skeleton(self.firm.skeleton(self.cls), cap),
-        )
+        workers = getattr(self, "_unit_workers", CONCURRENCY)  # its share while units draft at once
+        d = writer(self, u.data, u.key, u.variant, context, workers)
         d.owned = response_owned.for_unit(self, u)  # a response's code regions (response_owned.py)
-        return firm_wording.attach(d, self.data, u.variant)  # this unit's set type's rules
+        return d
 
     def _draft(self, u: Unit, digest: str) -> str:
         if form_hook.takes(self, u):
@@ -360,9 +360,26 @@ class Finish(FinishReview):
         d = dt.datetime.strptime(self.date_stamp, "%m-%d-%y")
         return f"{d:%B} {d.day}, {d.year}"
 
+    def _gate_json(self, u: Unit) -> Any:
+        p = u.data / "gate.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
     def _gate(self, u: Unit, md: str) -> str:
-        if self._is_done(u.stage("gate")):
-            return (u.data / FINAL).read_text(encoding="utf-8")
+        if not self._is_done(u.stage("gate")):
+            return self._gate_run(u, md)
+        final = (u.data / FINAL).read_text(encoding="utf-8")
+        if rule_hook.gated(self, self._gate_json(u)):
+            return final
+        # Gated by a release before the firm's-words check: done again on the
+        # gated text, as a format repair reopens it (rulebook.hook.FIRM_CHECK).
+        self.log(f"  {u.key or 'the document'}: gated before the firm's-words check: gated again")
+        self._put(u.stage("gate"), {"status": "reopened"})
+        md = self._gate_run(u, final)
+        if md != final and self._is_done(u.stage("rendered")):
+            self._put(u.stage("rendered"), {"status": "reopened"})  # rendered from the old gate: made again
+        return md
+
+    def _gate_run(self, u: Unit, md: str) -> str:
         doc, notes = render.split_notes(md)
         doc, log = nestquote.repair(doc)
         doc, trimmed = quote_end.trim(doc)
@@ -415,21 +432,29 @@ class Finish(FinishReview):
         staged = rule_hook.at_gate(self, u, md)  # the firm's rules stage: a no-op unless phrase_book switches it on
         staged = firm_frame.at_gate(self, u, staged)  # the firm's own opening and closing words (firm_frame.py)
         if exhibit_index.applies(self.data, u.variant):
-            # The Index of Exhibits, by code from the firm's exhibit plan (exhibit_index.py).
-            body, end = render.split_notes(staged)
-            plan = exhibit_plan.load(self.data) or {}
-            if exhibit_plan.index_alone(self.firm.data):  # the firm's index as its own document
-                body, rec = exhibit_index.alone(body, plan, u.data)
-            else:
-                body, rec = exhibit_index.write(body, plan)
-            exhibit_index.keep(u.data, rec)
-            staged = self._join(body, end)
+            staged = self._exhibit_index(u, staged)
         if staged != md:
             md = staged
             self._uatomic(u, FINAL, md)
-        self._uwrite(u, "gate.json", {**g, "repairs": log})
+        self._uwrite(u, "gate.json", {**g, "repairs": log, "firm_check": rule_hook.FIRM_CHECK})
         self._done(u.stage("gate"))
         return md
+
+    def _exhibit_index(self, u: Unit, staged: str) -> str:
+        """The Index of Exhibits, by code from the firm's exhibit plan
+        (``exhibit_index``), where the firm places it; a response still naming
+        an exhibit that is not delivered stops the set (``exhibit_index.missing``)."""
+        body, end = render.split_notes(staged)
+        plan = exhibit_plan.load(self.data) or {}
+        if exhibit_plan.index_alone(self.firm.data):  # the firm's index as its own document
+            body, rec = exhibit_index.alone(body, plan, u.data)
+        else:
+            body, rec = exhibit_index.write(body, plan)
+        exhibit_index.keep(u.data, rec)
+        why = exhibit_index.missing(rec)
+        if why:
+            raise DraftingFailed(why)
+        return self._join(body, end)
 
     # ---- render once per unit -------------------------------------------------------
     def _names(self, u: Unit | None = None) -> dict[str, str]:
@@ -445,7 +470,7 @@ class Finish(FinishReview):
     def _render_unit(self, u: Unit, md: str, digest: str) -> None:
         if self._is_done(u.stage("rendered")):
             return
-        doc, _end = render.split_notes(md)
+        doc, style = conform.at_render(self, u, render.split_notes(md)[0])  # the firm's habits (paper/conform.py)
         lines = self._block_lines()
         address = [
             x for x in lines[1:] if not re.search(r"(?i)@|\(\d{3}\)|telephone|facsimile|fax|\bLLP\b|\bLLC\b|\bPC\b", x)
@@ -463,6 +488,7 @@ class Finish(FinishReview):
         )
         attachments = self.firm.data["attachments"]
         res = format_check.check(path, self.cls, checked, digest, self.corpus(), paper, cites, attachments)
+        attached += conform.rendered(path, style)  # a habit left as drafted, for the attorney
         if self.cls == "discovery_set":
             # A capitalized term the set uses and never defines: the code check
             # that blocks, behind the audit's TERM verdict (compose.py).
@@ -622,6 +648,8 @@ class Finish(FinishReview):
             for p in (self._rendered(u)["path"], self._rendered(u).get("index_path") if alone else None)
             if p
         ]
+        # The exhibit PDFs each index lists, filed beside the responses (exhibit_stage.py).
+        files += exhibit_stage.manifest_rows(self.data, exhibit_index.listed([u.data for u in self.units()]))
         memo = mc_memo.build(self)  # an amended job's meet-and-confer memo (meetconfer/memo.py); None otherwise
         files += ([("draft", memo)] if memo else []) + [("attorney_notes", notes)]
         deliver.write_manifest(out, nm["folder"], files)

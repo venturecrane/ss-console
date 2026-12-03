@@ -192,8 +192,14 @@ RELAY = Decision(
         *_LOG,
         ("kwargs.get", "reads the hook's input, recorded whole on entry"),
         ("origin.sender_address.strip", "a str method on a recorded value"),
-        ("<call>.get", "a dict read on a recorded result (bound.as_request())"),
         ("<call>.lower", "a str method on a recorded value"),
+        (
+            "job_reply.code_sent",
+            "step 0c (2026-12-02): decides from the recorded request, the TURN_SOURCES "
+            "register this decision snapshots, and the broker's redo row, whose request "
+            "is a recorded edge; its answer reaches the recorded _WORKING_DRAFTS.track "
+            "and _deliver_job_reply",
+        ),
         ("relay.RateDecision", "builds a value; what it decides reaches the recorded calls"),
         (
             "_TURN_SAYS.get",
