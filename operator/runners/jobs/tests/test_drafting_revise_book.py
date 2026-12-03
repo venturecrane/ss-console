@@ -112,7 +112,7 @@ def _run(world: Path, seat: SetSeat, items: Any = (), request: str = "Please app
          stages: tuple[str, ...] = ("revise",), rules: list[dict] | None = None, notes: dict | None = None):  # fmt: skip
     from drafting_testkit import envelope
     from jobs_testkit import PRICING
-    from test_drafting_revise_set import _units
+    from test_drafting_revise_set import _served_records, _units
     from test_firm_wording import _store
 
     from jobs.drafting.revise.set_run import ReviseSetRun
@@ -127,6 +127,7 @@ def _run(world: Path, seat: SetSeat, items: Any = (), request: str = "Please app
     env = {**envelope(job_id=jd.name, cls="discovery_response"), "request_text": request, "slug": "example",
            "month_cents_used": 0, "allowance_remaining": 0, "revise": block}  # fmt: skip
     (jd / "job.json").write_text(json.dumps(env))
+    _served_records(jd / "data", units[0]["prior_job_id"])
     (world / "pricing.json").write_text(json.dumps(PRICING))
     client = Client(list(items) if not callable(items) else items)
     run = ReviseSetRun(jd, inputs_dir=str(_book_inputs(world / "inputs", list(stages))),

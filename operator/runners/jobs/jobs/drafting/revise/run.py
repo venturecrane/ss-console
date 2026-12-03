@@ -141,7 +141,8 @@ class ReviseRun(DraftingRun):
         filed = {"draft": fetch_filed.matter_sha(draft)}
         if notes is not None:
             filed["attorney_notes"] = fetch_filed.matter_sha(notes)
-            (self._base_dir / "notes.md").write_text(prior_mod.notes_md(notes), encoding="utf-8")
+            notes_md = prior_mod.proven_notes(notes, str(self.firm.get("firm", "display_name")), self._base_dir)
+            (self._base_dir / "notes.md").write_text(notes_md, encoding="utf-8")
         rec["filed"] = filed
         # The version each file was at when the revision read it: the filing's
         # compare-and-stop (versions.py) refuses a file that moved since.

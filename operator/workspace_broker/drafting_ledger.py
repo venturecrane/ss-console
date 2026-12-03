@@ -212,6 +212,53 @@ def uploads_started(delivery_json: str | None) -> bool:
     return isinstance(report, dict) and report.get("uploads_started") is True
 
 
+#: ``delivered_on_matter``: newest delivery proof first (``proven_files`` reads the same row).
+_DELIVERED_BY_PROOF_SQL = (
+    "SELECT j.* FROM drafting_jobs j WHERE j.matter_id=? AND j.document_class=? AND j.state='delivered' "
+    "ORDER BY (SELECT MAX(a.rowid) FROM audit_log a WHERE a.action_type='DELIVERY_PROVEN' "
+    "AND json_extract(a.metadata,'$.lane')='drafting' AND json_extract(a.metadata,'$.job_id')=j.id) DESC, "
+    "j.created_at DESC LIMIT ?"
+)
+#: A failed or held revision SMD still owes (``_owed_revision``): its reason says
+#: SMD holds or stopped it.
+_SMD_REASONS = ("held_for_smd", "stopped_by_smd")
+
+
+def _owed_revision(conn: sqlite3.Connection, matter_id: str, klass: str) -> sqlite3.Row | None:
+    """A failed or held revision of this class on the matter that SMD still
+    owes: SMD holds or stopped it, it had begun filing new versions, or an open
+    owed item names it. Its version is the one the attorney is waiting for, so a
+    later change waits for it (``drafting_waiting``) and never runs on the older
+    filed version beside it (2026-12-02: two live versions). One a later delivery
+    of the class came after, or that SMD recorded gets no hand filing
+    (``HAND_FILING_NONE``), is history, not owed."""
+    rows = conn.execute(
+        "SELECT j.id, j.reason, j.delivery_json FROM drafting_jobs j WHERE j.matter_id=? AND j.document_class=? "
+        "AND j.state IN ('failed','held') AND j.revise_of IS NOT NULL AND NOT EXISTS (SELECT 1 FROM drafting_jobs "
+        "d WHERE d.matter_id=j.matter_id AND d.document_class=j.document_class AND d.state='delivered' "
+        "AND d.updated_at > j.created_at) ORDER BY j.created_at DESC",
+        (matter_id, klass),
+    ).fetchall()
+    for row in rows:
+        if _found(
+            conn, "SELECT 1 FROM audit_log WHERE action_type='HAND_FILING_NONE' AND metadata LIKE ? LIMIT 1", row
+        ):
+            continue
+        if str(row["reason"] or "").startswith(_SMD_REASONS) or uploads_started(row["delivery_json"]):
+            return row
+        if _found(conn, "SELECT 1 FROM smd_owed WHERE closed_at IS NULL AND detail LIKE ? LIMIT 1", row):
+            return row
+    return None
+
+
+def _found(conn: sqlite3.Connection, sql: str, row: sqlite3.Row) -> bool:
+    """A row naming this job's id; a table not created on this seat names none."""
+    try:
+        return conn.execute(sql, (f"%{row['id']}%",)).fetchone() is not None
+    except sqlite3.OperationalError:
+        return False
+
+
 def digest(obj: Any) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
@@ -386,17 +433,22 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
 
     # -- revise mode: the delivered briefs, and their filed files by id ------
     def delivered_on_matter(self, matter_id: str, document_class: str, limit: int = 10) -> list[dict[str, Any]]:
-        """Delivered jobs of this class on this matter, newest first."""
+        """Delivered jobs of this class on this matter, newest DELIVERY first:
+        by the audit rowid of each job's last ``DELIVERY_PROVEN`` row, then by
+        when the job was made. A hand delivery SMD records keeps the old job's
+        row and its created_at, so the version filed by hand last is newest only
+        by its proof (2026-12-02: a superseded file id was revised)."""
         conn = self._connect()
         try:
-            return [
-                dict(r)
-                for r in conn.execute(
+            try:
+                rows = conn.execute(_DELIVERED_BY_PROOF_SQL, (matter_id, document_class, int(limit))).fetchall()
+            except sqlite3.OperationalError:  # no audit table on this seat: no proof orders them
+                rows = conn.execute(
                     "SELECT * FROM drafting_jobs WHERE matter_id=? AND document_class=? AND state='delivered' "
                     "ORDER BY created_at DESC LIMIT ?",
                     (matter_id, document_class, int(limit)),
-                )
-            ]
+                ).fetchall()
+            return [dict(r) for r in rows]
         finally:
             conn.close()
 
@@ -513,6 +565,8 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
             "ORDER BY created_at DESC LIMIT 1",
             (env["matter"]["id"], klass, int(revise is not None)),
         ).fetchone()
+        if twin is None and revise is not None:
+            twin = _owed_revision(conn, env["matter"]["id"], klass)
         if twin is not None:
             conn.rollback()
             what = f"{CLASS_LABEL[klass]} on this matter is already underway as job {twin['id']}"

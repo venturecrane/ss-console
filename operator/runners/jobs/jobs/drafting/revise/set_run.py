@@ -172,6 +172,8 @@ class ReviseSetRun(ReviseRun):
             )
         served = su.served_numbers(su.prior_records(self.data), u["name"], doc.set_type)
         off = rs.numbered_as_served(doc, served)
+        if served is None and not off and all(n.isdigit() for n in doc.numbers):
+            off = ["its served request numbers are not on record"]  # a guess at 1 to N is never a pin
         if off:
             raise DraftingFailed(f"revise_base_unproven: {u['name']}: {off[0]}; nothing was edited or filed")
         (d / "base.md").write_text(md, encoding="utf-8")

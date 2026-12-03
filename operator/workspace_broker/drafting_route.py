@@ -347,9 +347,7 @@ def _route_set(
 PRIOR = "prior_draft"
 
 
-def _stem(name: str) -> str:
-    n = " ".join(str(name).split())
-    return (n[:-5] if n.lower().endswith(".docx") else n).casefold()
+_stem = revise_units.stem
 
 
 def _named_priors(rows: list[dict[str, Any]]) -> dict[str, set[str]]:

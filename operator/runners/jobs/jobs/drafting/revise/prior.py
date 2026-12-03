@@ -132,6 +132,24 @@ def notes_md(path: Path) -> str:
     return "\n\n".join(out) + "\n"
 
 
+def proven_notes(path: Path, author: str, workdir: Path | None = None) -> str:
+    """``notes_md``, kept only when the plain renderer prints it back as the
+    filed notes: staff edit the notes in Word, and a later version that drops
+    or reshapes their lines (literal asterisks read as italics, a sub-list
+    flattened) is not the notes the firm has. Raises ``revise_base_unproven``."""
+    from ...demand import deliver
+
+    md = notes_md(path)
+    diffs = prove(md, path, lambda m, out: deliver.render_plain(m, out.parent, out.name, author), workdir)
+    if diffs:
+        raise DraftingFailed(
+            "revise_base_unproven: the filed attorney notes do not print back from what was read ("
+            + "; ".join(diffs[:3])[:360]
+            + "); nothing was edited or filed"
+        )
+    return md
+
+
 def printed(path: Path) -> list[tuple[str, tuple[tuple[str, bool, bool], ...]]]:
     """What a reader sees, in order: each paragraph's words and emphasis, and
     each table row's cells as words."""

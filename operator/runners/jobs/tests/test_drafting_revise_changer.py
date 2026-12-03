@@ -146,7 +146,7 @@ def _change(world: Path, seat: Any, request: str, listed: dict | None):
 
     from drafting_testkit import envelope, make_inputs
     from jobs_testkit import PRICING
-    from test_drafting_revise_set import ANSWERS, ValuesClient, _units
+    from test_drafting_revise_set import ANSWERS, ValuesClient, _served_records, _units
 
     from jobs.drafting.revise.set_run import ReviseSetRun
 
@@ -157,6 +157,7 @@ def _change(world: Path, seat: Any, request: str, listed: dict | None):
            "month_cents_used": 0, "allowance_remaining": 0,
            "revise": {"prior_job_id": units[0]["prior_job_id"], "folder_id": "folder-0001", "units": units}}  # fmt: skip
     (jd / "job.json").write_text(json.dumps(env))
+    _served_records(jd / "data", units[0]["prior_job_id"])
     (world / "pricing.json").write_text(json.dumps(PRICING))
     client = ValuesClient(ANSWERS)
     run = ReviseSetRun(jd, inputs_dir=str(make_inputs(world / "inputs", **(listed or {}))),
