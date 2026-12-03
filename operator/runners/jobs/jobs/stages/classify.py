@@ -243,21 +243,21 @@ def _skipped(sr: StageRun, labels_path: Path, rc: dict[str, Any]) -> int:
     return 0
 
 
-def _redo_keeps_labels(sr: StageRun, labels_path: Path) -> bool:
-    """A redo (``medchron/redo_seed``) keeps the delivered job's labels, at $0,
-    only when every rebuilt exhibit holds the delivered pages in order.
-    Otherwise it classifies again and sets aside every saved entry-read answer:
-    they name pages by exhibit and page number, never by their bytes."""
-    from ..medchron import redo_seed
+def _reused_labels(sr: StageRun, targets: list[tuple[int, int]], paths: dict[int, Path], sfx: str) -> dict[str, str]:
+    """A redo (``medchron/redo_reuse``): the delivered job's label for each
+    target page that is the same page there (by its text, or its picture when
+    it has too little), from a run whose controls passed. {} for any other job."""
+    from ..medchron import redo_reuse
 
-    if labels_path.is_file() and redo_seed.pages_match(sr.slug_dir, sr.unit.unit):
-        sr.log("redo: every rebuilt exhibit holds the delivered pages; the delivered labels stand")
-        return True
-    n = redo_seed.set_aside_answers(sr.slug_dir, sr.unit.unit)
-    sr.log(
-        f"redo: the rebuilt exhibits differ from the delivered ones; classifying again, {n} saved answer(s) set aside"
-    )
-    return False
+    old = redo_reuse.labels_by_page(sr, sfx)
+    if not old:
+        return {}
+    out: dict[str, str] = {}
+    for e, p in targets:
+        s = redo_reuse.sig_at(paths.get(e), p)
+        if s is not None and s in old:
+            out[f"Ex{e}p{p}"] = old[s]
+    return out
 
 
 def run_scanned(sr: StageRun) -> int:
@@ -285,11 +285,26 @@ def run_scanned(sr: StageRun) -> int:
         )
         return 1
     labels_path = d / f"scanned_labels{sfx}.json"
-    if getattr(sr.job, "redo_of", None) and _redo_keeps_labels(sr, labels_path):
-        return 0
     rc = json.loads(rec_path.read_text(encoding="utf-8"))
     if rc.get("skip"):
         return _skipped(sr, labels_path, rc)
+    reused = _reused_labels(sr, targets, paths, sfx)
+    if reused:
+        sr.log(f"redo: {len(reused)} of {len(targets)} scanned page(s) are pages the delivered job labelled")
+    if targets and len(reused) == len(targets):
+        # Every page is one the delivered job's passing run labelled: nothing to ask.
+        nonrec_r: dict[str, list[tuple[int, str]]] = {}
+        for e, p in targets:
+            if reused[f"Ex{e}p{p}"] in NONRECORD_LABELS:
+                nonrec_r.setdefault(str(e), []).append((p, reused[f"Ex{e}p{p}"]))
+        labels_path.write_text(
+            json.dumps({"labels": reused, "nonrecord": nonrec_r, "controls_ok": True, "reused": len(reused)}, indent=1),
+            encoding="utf-8",
+        )
+        sr.log(f"scanned pages that are NOT records: {sum(len(v) for v in nonrec_r.values())}")
+        return 0
+    every = list(targets)
+    targets = [(e, p) for e, p in targets if f"Ex{e}p{p}" not in reused]
     controls = [
         (sr.job.install_root / c["pdf"], int(c["page"]), str(c["label"]))
         for c in json.loads(ctl_path.read_text(encoding="utf-8"))
@@ -304,7 +319,7 @@ def run_scanned(sr: StageRun) -> int:
         return docs[path]
 
     model, system = llm.model_for(sr.cfg, "transcription"), prompts.load("classify-system", sr.cfg)
-    results: dict[str, str] = {}
+    results: dict[str, str] = dict(reused)
     allpages = [(f"Ex{e}p{p}", paths[e], p) for e, p in targets] + [
         (f"CTL{i}", path, p) for i, (path, p, _) in enumerate(controls)
     ]
@@ -319,7 +334,7 @@ def run_scanned(sr: StageRun) -> int:
             ok = False
         sr.log(f"  control {path.name[:22]} p.{p}: expected {want}, got {got}  [{'OK' if got == want else 'FAILED'}]")
     nonrec: dict[str, list[tuple[int, str]]] = {}
-    for e, p in targets:
+    for e, p in every:
         lab = results.get(f"Ex{e}p{p}", "?")
         if ok and lab in NONRECORD_LABELS:
             nonrec.setdefault(str(e), []).append((p, lab))

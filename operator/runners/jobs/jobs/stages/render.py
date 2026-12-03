@@ -306,6 +306,11 @@ REDO_EXITS = {
         "redo_no_collapse: render: the merge left no record that each visit was written once, so the redo's "
         "reply could not be true; nothing was filed",
     ),
+    4: (
+        "held",
+        "redo_refused:not_newest: render: the firm has had a newer chronology on this matter than the one "
+        "redone, or that could not be read; nothing was filed",
+    ),
 }
 
 
@@ -321,11 +326,15 @@ def run(sr: StageRun) -> int:
     # measured here on the rendered pages, before anything is filed.
     from ..medchron import redo
 
+    stale = redo.newer(sr.job)
+    if stale is not None:
+        sr.log(f"redo: not filed: {stale}")
+        return redo.NOT_NEWEST_EXIT
     if redo.collapse(rd) is None:
         sr.log("redo: the merge left no collapse record; the reply would claim a form it cannot show")
         return redo.NO_COLLAPSE_EXIT
     try:
-        sr.log(f"redo: the new document runs {redo.record(rd, dst)} pages")
+        sr.log(f"redo: the new document runs {redo.record(rd, dst, firm_form=sr.cfg.admin_pages)} pages")
     except redo.Unmeasured as exc:
         sr.log(f"redo: the new document's pages could not be measured ({exc})")
         return redo.UNMEASURED_EXIT

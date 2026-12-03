@@ -134,6 +134,11 @@ class Job:
     # row for this matter and client). The one RUN ``list_matter`` lets onto a
     # matter that holds a delivered chronology; it files to a new dated folder.
     redo_of: str | None = None
+    # A redo only: the broker's answer, read by the lane at every run start,
+    # to "has a newer chronology been delivered on this matter since?":
+    # ``none``, a job id, or ``unknown`` (``redo.newer``; render holds on
+    # anything but ``none``).
+    redo_newer: str = "unknown"
 
     @property
     def joint(self) -> bool:
@@ -331,7 +336,14 @@ def parse(data: Any, *, path: Path) -> Job:
             if isinstance(c, dict) and c.get("client_name")
         ],
         redo_of=str(data["redo_of"]) if _JOB_ID.match(str(data.get("redo_of") or "")) else None,
+        redo_newer=_redo_newer(data.get("redo_newer")),
     )
+
+
+def _redo_newer(raw: Any) -> str:
+    """``none``, a job id, else ``unknown`` (``Job.redo_newer``)."""
+    got = str(raw or "")
+    return got if got == "none" or _JOB_ID.match(got) else "unknown"
 
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")

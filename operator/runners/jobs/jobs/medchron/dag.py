@@ -27,7 +27,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
-from . import redo as _redo
 from .dag_check import stages_from as stages_from, validate as _validate
 from .dag_visit_once import rehearse as _visit_once_rehearse, run as _visit_once_run, unpaid as _visit_once_unpaid
 from .job import Job, Unit
@@ -295,7 +294,7 @@ STAGES: tuple[Stage, ...] = (
         requires=("assemble",),
         # A redone merge rewrites merged_union.md, which visit_once composes from.
         invalidates=("visit_once",),
-        runner=_redo.merge_recorded,
+        runner=_merge.run,
         rehearse=_merge.rehearse,
         exit_map={
             1: (FAILED, "merge: the model could not merge a routed cluster"),

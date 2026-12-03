@@ -38,7 +38,7 @@ EXITS = {
     ),
     UNSEEDED_EXIT: (
         "refused",
-        "list_matter: a redo runs only from the delivered job's saved work, and none was seeded; "
+        "redo_unseeded: list_matter: a redo runs only from the delivered job's saved work, and none was seeded; "
         "nothing was read or charged",
     ),
 }
