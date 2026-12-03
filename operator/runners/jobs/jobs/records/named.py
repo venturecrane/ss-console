@@ -43,16 +43,29 @@ def named_file(run: Any, mid: str, rec: dict[str, Any], files: dict[str, Any]) -
         rows, _complete = mf._all_files(run.client, mid)
     except Exception as exc:  # could not look is never "no file is named for it"
         raise RecordsHold("finder_failed: the matter's files could not be listed") from exc
-    # An internal paper (attorney notes, SMD's own) is never sent, by its own
-    # name or as the one PDF of a folder the request names.
-    pdfs = [r for r in rows if rank.is_pdf(r) and r.get("id") and not rank.internal(r.get("name"), rec)]
+    marks = rank.marks_of(run)
     try:
         folders = mf._folder_paths(run.client, mid)
-    except Exception:  # noqa: BLE001 - unreadable folders name no file; the finder path runs
+    except Exception as exc:
+        # The firm's internal folders cannot be told apart: could not look is
+        # never "not internal". With none named, unreadable folders name no
+        # file and the finder path runs.
+        if marks.folders:
+            raise RecordsHold("finder_failed: the matter's folders could not be listed") from exc
         folders = {}
 
+    def path_of(r: dict[str, Any]) -> str:
+        return folders.get(mf._folder_id(r) or "", "")
+
     def folder_of(r: dict[str, Any]) -> str:
-        return folders.get(mf._folder_id(r) or "", "").rsplit("/", 1)[-1]
+        return path_of(r).rsplit("/", 1)[-1]
+
+    # An internal paper (attorney notes, SMD's own, the firm's own words and
+    # folders) is never sent, by its own name or as the one PDF of a folder
+    # the request names.
+    pdfs = [
+        r for r in rows if rank.is_pdf(r) and r.get("id") and not rank.internal(r.get("name"), rec, marks, path_of(r))
+    ]
 
     by_folder: dict[str, list[str]] = {}
     for r in pdfs:

@@ -62,12 +62,32 @@ def email_pdf(run: Any, mid: str, file_id: str, dest: Path) -> None:
     emails.to_pdf(msg, dest)
 
 
-def email_hits(run: Any, mid: str, rows: list[dict[str, Any]], rec: dict[str, Any]) -> list[tuple[str, int]]:
-    """$0: the matter's emails whose subject and body carry every word of the
-    record, best first. Over :data:`MAX_EMAILS_SEARCHED` emails an ``every``
-    record holds and any other record reads none."""
+def folder_paths(run: Any, mid: str, rows: list[dict[str, Any]]) -> dict[str, str]:
+    """File id -> its folder's path ("Medical/Attorney Work"), read only when
+    the firm names internal folders (``records-firm.yaml``); ``{}`` otherwise.
+    Folders that cannot be listed hold the record: could not look is never
+    "not in an internal folder"."""
     from smokeball_connector import matter_files as mf
 
+    if not rank.marks_of(run).folders:
+        return {}
+    try:
+        paths = mf._folder_paths(run.client, mid)
+    except Exception as exc:
+        raise RecordsHold("finder_failed: the matter's folders could not be listed") from exc
+    return {str(r["id"]): paths.get(mf._folder_id(r) or "", "") for r in rows if r.get("id")}
+
+
+def email_hits(
+    run: Any, mid: str, rows: list[dict[str, Any]], rec: dict[str, Any], where: dict[str, str] | None = None
+) -> list[tuple[str, int]]:
+    """$0: the matter's emails whose subject and body carry every word of the
+    record, best first. Over :data:`MAX_EMAILS_SEARCHED` emails an ``every``
+    record holds and any other record reads none. ``where`` is each file's
+    folder path (:func:`folder_paths`)."""
+    from smokeball_connector import matter_files as mf
+
+    marks, where = rank.marks_of(run), where or {}
     msgs = [r for r in rows if rank.extension(r) == "msg" and r.get("id")]
     if len(msgs) > MAX_EMAILS_SEARCHED:
         if rec.get("every"):
@@ -83,7 +103,9 @@ def email_hits(run: Any, mid: str, rows: list[dict[str, Any]], rec: dict[str, An
             msg = emails.read(email_raw(run, mid, fid))
         except (emails.EmailUnreadable, mf.StageRefused, OSError):
             continue  # an email that cannot be read is not a match; it is never guessed at
-        if rank.internal(row.get("name"), rec) or rank.internal(msg.get("subject"), rec):
+        if rank.internal(row.get("name"), rec, marks, where.get(fid, "")) or rank.internal(
+            msg.get("subject"), rec, marks
+        ):
             continue  # an internal email (attorney notes, SMD's own) is never a record
         sc = rank.text_matches(emails.search_text(msg), rec)
         if sc > 0:
@@ -102,12 +124,20 @@ def ranked(run: Any, mid: str, rec: dict[str, Any], files: dict[str, Any]) -> li
         rows, _complete = mf._all_files(run.client, mid)
     except Exception as exc:  # could not look is never "no file is named for it"
         raise RecordsHold("finder_failed: the matter's files could not be listed") from exc
-    every = bool(rec.get("every"))
-    named = dict(rank.rank(rows, rec, top=len(rows) if every else rank.TOP))
+    every, marks, where = bool(rec.get("every")), rank.marks_of(run), folder_paths(run, mid, rows)
+    named = dict(
+        rank.rank(
+            rows,
+            rec,
+            top=len(rows) if every else rank.TOP,
+            marks=marks,
+            folder_of=lambda r: where.get(str(r["id"]), ""),
+        )
+    )
     if every:
         names = {str(r.get("id")): r.get("name") for r in rows}
         named = {fid: sc for fid, sc in named.items() if rank.text_matches(names.get(fid), rec)}
-        named.update({fid: sc for fid, sc in email_hits(run, mid, rows, rec) if fid not in named})
+        named.update({fid: sc for fid, sc in email_hits(run, mid, rows, rec, where) if fid not in named})
     got = [(fid, sc) for fid, sc in named.items() if run._fetch(mid, fid, files)]
     free = [fs for fs in got if search.unread(files[fs[0]]) == 0]
     priced = [fs for fs in got if search.unread(files[fs[0]]) > 0]
@@ -120,11 +150,13 @@ def ranked(run: Any, mid: str, rec: dict[str, Any], files: dict[str, Any]) -> li
             )
         return free + priced
     extras = [
-        e for e in free_mod.extras(run, mid, rows, files, dict(got)) if not rank.internal(files[e[0]].get("name"), rec)
+        e
+        for e in free_mod.extras(run, mid, rows, files, dict(got))
+        if not rank.internal(files[e[0]].get("name"), rec, marks, where.get(e[0], ""))
     ]
     if not got and not extras:
         # Nothing on the matter is named for it: its emails, by subject and body.
-        got = [(fid, sc) for fid, sc in email_hits(run, mid, rows, rec) if run._fetch(mid, fid, files)]
+        got = [(fid, sc) for fid, sc in email_hits(run, mid, rows, rec, where) if run._fetch(mid, fid, files)]
         free = [fs for fs in got if search.unread(files[fs[0]]) == 0]
         priced = sorted((fs for fs in got if search.unread(files[fs[0]]) > 0), key=lambda fs: (-fs[1], fs[0]))
     return free + extras + priced[:MAX_CANDIDATES]
@@ -143,6 +175,7 @@ __all__ = [
     "email_hits",
     "email_pdf",
     "email_raw",
+    "folder_paths",
     "pdf_name",
     "ranked",
 ]
