@@ -94,7 +94,7 @@ def _run(
         audited=[],
     )
     sr.log = sr.logged.append
-    monkeypatch.setattr(UR.prompts, "load", lambda name, _cfg: name)
+    monkeypatch.setattr(UR.prompts, "load", lambda name, _cfg, **_kw: name)
     monkeypatch.setattr(UR.audit_loop, "run", lambda _sr: 0)
     sizes = {2: 3, 3: 1}
 

@@ -11,5 +11,6 @@ HARD RULES:
 - Preserve clinically load-bearing specifics: new diagnoses, medication changes, work restrictions, referrals, objective findings that changed.
 - Drop: routine vitals that did not change, administrative metadata, signature blocks, repeated history already stated in earlier entries, and boilerplate.
 - No em dashes.
+{{DEPTH_RULE}}
 
 Output ONLY the condensed entry, no commentary.

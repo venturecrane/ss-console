@@ -361,9 +361,26 @@ class Finish(FinishReview):
         d = dt.datetime.strptime(self.date_stamp, "%m-%d-%y")
         return f"{d:%B} {d.day}, {d.year}"
 
+    def _gate_json(self, u: Unit) -> Any:
+        p = u.data / "gate.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
     def _gate(self, u: Unit, md: str) -> str:
-        if self._is_done(u.stage("gate")):
-            return (u.data / FINAL).read_text(encoding="utf-8")
+        if not self._is_done(u.stage("gate")):
+            return self._gate_run(u, md)
+        final = (u.data / FINAL).read_text(encoding="utf-8")
+        if rule_hook.gated(self, self._gate_json(u)):
+            return final
+        # Gated by a release before the firm's-words check: done again on the
+        # gated text, as a format repair reopens it (rulebook.hook.FIRM_CHECK).
+        self.log(f"  {u.key or 'the document'}: gated before the firm's-words check: gated again")
+        self._put(u.stage("gate"), {"status": "reopened"})
+        md = self._gate_run(u, final)
+        if md != final and self._is_done(u.stage("rendered")):
+            self._put(u.stage("rendered"), {"status": "reopened"})  # rendered from the old gate: made again
+        return md
+
+    def _gate_run(self, u: Unit, md: str) -> str:
         doc, notes = render.split_notes(md)
         doc, log = nestquote.repair(doc)
         doc, trimmed = quote_end.trim(doc)
@@ -428,7 +445,7 @@ class Finish(FinishReview):
         if staged != md:
             md = staged
             self._uatomic(u, FINAL, md)
-        self._uwrite(u, "gate.json", {**g, "repairs": log})
+        self._uwrite(u, "gate.json", {**g, "repairs": log, "firm_check": rule_hook.FIRM_CHECK})
         self._done(u.stage("gate"))
         return md
 

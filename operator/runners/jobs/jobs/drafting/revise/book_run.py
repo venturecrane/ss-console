@@ -48,12 +48,6 @@ INSTRUCTIONS = "instructions.json"
 STAGE_FILE = "stage.json"
 #: The stage's reason for an objection the firm's book has no sentence for (``rule_stage.NOTES``).
 PHRASE_MISSING = "phrase_missing"
-#: The firm's-words check a stage result and a render were made under. A
-#: result or render without it was made by a release before the check (an
-#: added objection could be a model's sentence, r22 2026-12-02): a resume runs
-#: the stage again (:func:`staged`, :func:`values`) and ``set_run._stale``
-#: makes the unit again, never files it as kept. Raise it when that check changes.
-FIRM_CHECK = 1
 INDEX_PLAN = "index-plan.json"
 NOTES_DIR = "notes"
 #: Why a response changed when the change is a proposed objection taken.
@@ -275,8 +269,12 @@ def left_reason(run: Any) -> str | None:
 
 
 def firm_checked(raw: Any) -> bool:
-    """A stage result or render record made under this release's firm's-words check."""
-    return isinstance(raw, dict) and raw.get("firm_check") == FIRM_CHECK
+    """A stage result or render record made under this release's firm's-words
+    check (``rulebook.hook.FIRM_CHECK``, one figure for both lanes). One without
+    it was made by a release before the check (an added objection could be a
+    model's sentence, r22 2026-12-02): a resume runs the stage again
+    (:func:`staged`, :func:`values`) and ``set_run._stale`` makes the unit again."""
+    return isinstance(raw, dict) and raw.get("firm_check") == rule_hook.FIRM_CHECK
 
 
 def _stage_unit(run: Any, k: int, read: Any) -> None:
@@ -285,7 +283,7 @@ def _stage_unit(run: Any, k: int, read: Any) -> None:
 
 def _result_to(res: StageResult) -> dict[str, Any]:
     return {
-        "firm_check": FIRM_CHECK,
+        "firm_check": rule_hook.FIRM_CHECK,
         "md": res.md,
         "applied": [vars(a) for a in res.applied],
         "left": [vars(x) for x in res.left],
@@ -540,7 +538,7 @@ def _revised(run: Any, k: int) -> tuple[str, ...]:
 
 def _finish(run: Any, k: int, rec: dict[str, Any]) -> dict[str, Any]:
     rec["skipped"] = []
-    rec["firm_check"] = FIRM_CHECK  # made under this check (``set_run._stale``)
+    rec["firm_check"] = rule_hook.FIRM_CHECK  # made under this check (``set_run._stale``)
     rec["base_sha256"] = (run._ujson(k, "base.json") or {}).get("sha256")  # what it was built on (``set_run._stale``)
     if rec.get("out"):
         blob = Path(rec["out"]).read_bytes()

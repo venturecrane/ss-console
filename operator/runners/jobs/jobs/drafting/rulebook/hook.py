@@ -18,6 +18,19 @@ from .types import Ask, Mode, StageDoc, StageJob
 
 #: The stage's reason for an objection the book has no sentence for (``stage.NOTES``).
 PHRASE_MISSING = "phrase_missing"
+#: The firm's-words check a first draft's gate ran under, kept in the unit's
+#: ``gate.json``. A gate done by a release before the check (its objection could
+#: be a model's sentence, r22 2026-12-02) is done again on resume (:func:`gated`).
+#: The revise lane's stage results and renders carry it too (``revise.book_run.firm_checked``).
+FIRM_CHECK = 1
+
+
+def gated(run: Any, gate_json: Any) -> bool:
+    """A done gate stands: the stage is off for first drafts, or the unit's
+    ``gate.json`` says its gate ran under this release's firm's-words check."""
+    if not enabled(run.firm, "first_draft"):
+        return True
+    return isinstance(gate_json, dict) and gate_json.get("firm_check") == FIRM_CHECK
 
 
 def enabled(firm: Any, mode: Mode) -> bool:

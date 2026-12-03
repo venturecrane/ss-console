@@ -431,7 +431,7 @@ class ReviseSetRun(ReviseRun):
         if not self._ujson(k, "render.json"):
             return False
         if br.on(self) and not br.firm_checked(self._ujson(k, "render.json")):
-            return True  # made by a release before the firm's-words check: made again (``book_run.FIRM_CHECK``)
+            return True  # made by a release before the firm's-words check: made again (``rulebook.hook.FIRM_CHECK``)
         p = (self._ujson(k, "base.json") or {}).get("paired")
         return not self._made_on(k, "base_sha256", k) or (
             isinstance(p, int) and not self._made_on(k, "paired_base_sha256", p)
