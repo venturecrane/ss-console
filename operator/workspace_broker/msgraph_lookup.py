@@ -167,6 +167,53 @@ def participants_of(ops: MsGraphOps, graph_message_id: str) -> dict[str, object]
     }
 
 
+#: What a thread's received messages are read with, for what they state.
+_THREAD_SELECT = "id,subject,body,from,sender,isDraft,parentFolderId,conversationId"
+
+
+def received_in_conversation(ops: MsGraphOps, conversation_id: str) -> list[dict[str, object]]:
+    """Every message in this conversation that this mailbox RECEIVED into its
+    Inbox (not a draft, not one it sent itself): ``{graph_message_id, sender,
+    subject, body}``. Read with the read credential, paged up to the same bound
+    as the Sent Items read; RAISES when it cannot look. A page past the bound
+    is not read, which can only leave a message out (the caller refuses more,
+    never less)."""
+    if not conversation_id:
+        return []
+    inbox = inbox_id(ops)
+    me = normalize_address(ops.mailbox())
+    path = (
+        ops._mail_path("messages")
+        + f"?$select={_THREAD_SELECT}&$top=50&$filter="
+        + urllib.parse.quote(f"conversationId eq '{_quoted(conversation_id)}'", safe="")
+    )
+    out: list[dict[str, object]] = []
+    for _page in range(_MAX_SENT_PAGES):
+        page = _read(ops, path)
+        value = page.get("value")
+        for m in value if isinstance(value, list) else []:
+            if not isinstance(m, dict) or str(m.get("conversationId") or "") != conversation_id:
+                continue
+            if m.get("isDraft") is True or str(m.get("parentFolderId") or "") != inbox:
+                continue
+            sender = normalize_address(m.get("from") or m.get("sender"))
+            if not sender or sender == me:
+                continue
+            out.append(
+                {
+                    "graph_message_id": str(m.get("id") or ""),
+                    "sender": sender,
+                    "subject": str(m.get("subject") or ""),
+                    "body": m.get("body"),
+                }
+            )
+        nxt = page.get("@odata.nextLink")
+        if not (isinstance(nxt, str) and nxt and nxt.startswith(ops._graph_base + "/")):
+            break
+        path = nxt[len(ops._graph_base) :]
+    return out
+
+
 def sent_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str) -> bool:
     """Whether this mailbox SENT anything in this conversation at or after ``since``.
 
@@ -205,4 +252,11 @@ def sent_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str
     return True
 
 
-__all__ = ["find_received", "inbox_id", "participants_of", "received_by_graph_id", "sent_in_conversation_since"]
+__all__ = [
+    "find_received",
+    "inbox_id",
+    "participants_of",
+    "received_by_graph_id",
+    "received_in_conversation",
+    "sent_in_conversation_since",
+]

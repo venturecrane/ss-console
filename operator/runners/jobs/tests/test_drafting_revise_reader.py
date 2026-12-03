@@ -19,7 +19,8 @@ import pytest
 from test_firm_wording import _rule, _store, _switch
 
 from jobs import firm_wording
-from jobs.drafting.revise import prior, responses as rs, rules as rules_mod, score, set_rehearse
+from jobs.drafting.paper import target as rs
+from jobs.drafting.revise import prior, rules as rules_mod, score, set_rehearse
 
 PROD = (
     "Responding Party will produce all non-privileged, responsive documents within Responding Party's "
@@ -272,7 +273,7 @@ def test_the_exhibit_letter_comes_from_the_documents_own_index(tmp_path) -> None
                        "sentence": "Documents will be produced.", "exhibits": ["Sample Bills"]}]}  # fmt: skip
     values, _c, problems = rules_mod.check(raw, RULES, doc)
     assert not problems and values[0].exhibits == ("Sample Bills",)
-    new, did, skipped = rs.apply(doc, values)
+    new, did, skipped = rules_mod.apply(doc, values)
     assert did and not skipped
     assert new.text_of(new.by_number()["2"]).endswith(f"{PROD} B.")  # its own period, not two
 
@@ -297,8 +298,8 @@ def test_a_letter_from_the_model_is_refused(tmp_path) -> None:
 )
 def test_an_exhibit_the_index_does_not_name_once_leaves_the_response_as_filed(tmp_path, index) -> None:
     doc = _doc(tmp_path, index)
-    value = rs.Value("2", "wr-prod", "end", PROD, "", ("Sample Bills",))
-    new, did, skipped = rs.apply(doc, [value])
+    value = rules_mod.Value("2", "wr-prod", "end", PROD, "", ("Sample Bills",))
+    new, did, skipped = rules_mod.apply(doc, [value])
     assert not did and new.md == doc.md
     assert skipped and rs.EXHIBIT_UNRESOLVED in skipped[0]
 
@@ -312,7 +313,7 @@ def test_no_exhibit_named_leaves_that_response_and_fails_nothing(tmp_path) -> No
                           {"request": "1", "rule": "wr-prod", "action": "end", "phrase": 2}]}  # fmt: skip
         values, _c, problems = rules_mod.check(raw, RULES, doc)
         assert not problems and len(values) == 2
-        new, did, skipped = rs.apply(doc, values)
+        new, did, skipped = rules_mod.apply(doc, values)
         assert did == ["1 (wr-prod): end"] and rs.EXHIBIT_UNRESOLVED in skipped[0]
         assert new.text_of(new.by_number()["2"]) == doc.text_of(doc.by_number()["2"])
 
@@ -328,7 +329,7 @@ def test_a_response_that_already_says_the_phrase_without_its_period_is_left(tmp_
     """FALSIFIER: compare with the filled phrase's own period and the phrase is added a second time."""
     said = f"Responding party answers item 2. {PROD} B"
     doc = rs.read(md_of(tmp_path, build("REQUEST FOR PRODUCTION", ["1", "2"], {"2": said}, index=INDEX)))
-    new, did, skipped = rs.apply(doc, [rs.Value("2", "wr-prod", "end", PROD, "", ("SAMPLE BILLS",))])
+    new, did, skipped = rules_mod.apply(doc, [rules_mod.Value("2", "wr-prod", "end", PROD, "", ("SAMPLE BILLS",))])
     assert not did and new.md == doc.md and "already reads" in skipped[0]
 
 
@@ -345,7 +346,7 @@ def test_exhibit_lines_without_a_colon_and_with_two_letters_are_exhibits(tmp_pat
 
 
 def test_values_keep_their_exhibits_through_the_jobs_file() -> None:
-    v = rs.Value("2", "wr-prod", "end", PROD, "", ("Sample Bills",))
+    v = rules_mod.Value("2", "wr-prod", "end", PROD, "", ("Sample Bills",))
     back, _c = rules_mod.from_json(rules_mod.to_json([v], []))
     assert back == [v]
     old = json.dumps({"values": [{k: x for k, x in v.to_dict().items() if k != "exhibits"}], "conflicts": []})
@@ -393,3 +394,15 @@ def test_the_rehearsal_scores_each_response_and_says_delivered_or_held(tmp_path)
     assert d["responses"]["responses"] == {"2": "correct", "1": "missed"}
     assert rep["totals"]["responses"] == {"made": 1, "correct": 1, "missed": 1, "extra": 0, "wrong": 0}
     assert rep["totals"]["index"]["made"] == 0 and rep["request"] == {"outcome": "delivered", "reason": ""}
+
+
+@pytest.mark.parametrize(
+    "dated", ["Date: December 2, 2026", "Dated: December 2, 2026", "DATED this 2nd day of December"]
+)
+def test_the_last_response_ends_at_the_dated_line_however_it_is_written(dated):
+    md = (
+        "**RESPONSE TO REQUEST FOR PRODUCTION NO. 1:**\n\nResponding party will produce the ledger.\n\n"
+        f"{dated}\n\nSample Law Group\n"
+    )
+    doc = rs.read(md, "requests_for_production")
+    assert [doc.blocks[i] for i in doc.responses[-1].body] == ["Responding party will produce the ledger."]

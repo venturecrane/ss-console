@@ -98,6 +98,18 @@ class SetDoorway:
         return getattr(self._inner, name)
 
 
+def writer(run: Any, data: Path, key: str, variant: str | None, context: list[str], workers: int) -> compose.Drafter:
+    """The one writer a lane builds, a first draft's unit or a change's touched
+    units (``Drafter.write_units``): the job's caption in the skeleton, the
+    set's ledger tag, and the firm's rules for ``variant`` attached."""
+    cp = run.data / "caption.json"
+    cap = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None
+    door = SetDoorway(run.doorway, key) if key else run.doorway
+    skeleton = caption_stage.fill_skeleton(run.firm.skeleton(run.cls), cap)
+    args = (data, door, run.firm, run.cls, run.job.request_text, context, workers, run.log)
+    return firm_wording.attach(compose.Drafter(*args, skeleton=skeleton), run.data, variant)
+
+
 class Finish(FinishReview):
     """Mixin: ``DraftingRun`` supplies data, job, firm, cls, doorway, log,
     seat, _state/_put/_done/_is_done/_json/_atomic/_write, _context,
@@ -258,21 +270,10 @@ class Finish(FinishReview):
 
     def _drafter(self, u: Unit) -> compose.Drafter:
         context = ([u.instruction] if u.instruction else []) + self._shared(u) + self._context()
-        cp = self.data / "caption.json"
-        cap = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None
-        d = compose.Drafter(
-            u.data,
-            SetDoorway(self.doorway, u.key) if u.key else self.doorway,
-            self.firm,
-            self.cls,
-            self.job.request_text,
-            context,
-            getattr(self, "_unit_workers", CONCURRENCY),  # its share while units draft at once
-            self.log,
-            skeleton=caption_stage.fill_skeleton(self.firm.skeleton(self.cls), cap),
-        )
+        workers = getattr(self, "_unit_workers", CONCURRENCY)  # its share while units draft at once
+        d = writer(self, u.data, u.key, u.variant, context, workers)
         d.owned = response_owned.for_unit(self, u)  # a response's code regions (response_owned.py)
-        return firm_wording.attach(d, self.data, u.variant)  # this unit's set type's rules
+        return d
 
     def _draft(self, u: Unit, digest: str) -> str:
         if form_hook.takes(self, u):
@@ -360,9 +361,26 @@ class Finish(FinishReview):
         d = dt.datetime.strptime(self.date_stamp, "%m-%d-%y")
         return f"{d:%B} {d.day}, {d.year}"
 
+    def _gate_json(self, u: Unit) -> Any:
+        p = u.data / "gate.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
     def _gate(self, u: Unit, md: str) -> str:
-        if self._is_done(u.stage("gate")):
-            return (u.data / FINAL).read_text(encoding="utf-8")
+        if not self._is_done(u.stage("gate")):
+            return self._gate_run(u, md)
+        final = (u.data / FINAL).read_text(encoding="utf-8")
+        if rule_hook.gated(self, self._gate_json(u)):
+            return final
+        # Gated by a release before the firm's-words check: done again on the
+        # gated text, as a format repair reopens it (rulebook.hook.FIRM_CHECK).
+        self.log(f"  {u.key or 'the document'}: gated before the firm's-words check: gated again")
+        self._put(u.stage("gate"), {"status": "reopened"})
+        md = self._gate_run(u, final)
+        if md != final and self._is_done(u.stage("rendered")):
+            self._put(u.stage("rendered"), {"status": "reopened"})  # rendered from the old gate: made again
+        return md
+
+    def _gate_run(self, u: Unit, md: str) -> str:
         doc, notes = render.split_notes(md)
         doc, log = nestquote.repair(doc)
         doc, trimmed = quote_end.trim(doc)
@@ -419,7 +437,7 @@ class Finish(FinishReview):
         if staged != md:
             md = staged
             self._uatomic(u, FINAL, md)
-        self._uwrite(u, "gate.json", {**g, "repairs": log})
+        self._uwrite(u, "gate.json", {**g, "repairs": log, "firm_check": rule_hook.FIRM_CHECK})
         self._done(u.stage("gate"))
         return md
 

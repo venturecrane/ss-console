@@ -19,7 +19,8 @@ from typing import Any
 from ... import firm_wording
 from ..outcome import DraftingFailed, DraftingHold
 from ..replay import recorded
-from . import book_run, responses as rs, score, set_units as su
+from ..paper import target as tg
+from . import book_run, score, set_units as su
 from .prior import docx_to_md
 
 
@@ -90,10 +91,10 @@ def _scores(run: RehearsalRun, bk: Any) -> list[dict[str, Any]]:
     out = []
     for k, d in enumerate(run.dirs):
         hint = run._hint(k)
-        base = rs.read((run._udir(k) / "base.md").read_text(encoding="utf-8"), hint)
-        key = rs.read(docx_to_md(d / "key.docx"), hint)
+        base = tg.read((run._udir(k) / "base.md").read_text(encoding="utf-8"), hint)
+        key = tg.read(docx_to_md(d / "key.docx"), hint)
         rec = run._ujson(k, "render.json") or {}
-        done = rs.read(docx_to_md(Path(rec["out"])), hint) if rec.get("out") else base
+        done = tg.read(docx_to_md(Path(rec["out"])), hint) if rec.get("out") else base
         out.append({
             "document": d.name, "changed": rec.get("changed") or [], "left": rec.get("left") or [],
             "responses": score.responses(base, done, key), "index": score.index(base, done, key),
@@ -116,8 +117,10 @@ def rehearse(
 
     run = RehearsalRun(units_dir, work, request, book_path, ask, fmt)
     outcome = {"outcome": "delivered", "reason": ""}
+    based = False  # a request held at the base check has no base to score (no ``base.md`` was written)
     try:
         run.base(rules)
+        based = True
         book_run.values(run)
         book_run.render_set(run)
         if not any((run._ujson(k, "render.json") or {}).get("out") for k in range(len(run.units))):
@@ -126,7 +129,7 @@ def rehearse(
         outcome = {"outcome": "incomplete", "reason": str(exc)}
     except (DraftingFailed, DraftingHold, su.BaseUnproven) as exc:
         outcome = {"outcome": "failed" if isinstance(exc, DraftingFailed) else "held", "reason": str(exc)[:400]}
-    docs = _scores(run, book_run.book(run)) if outcome["outcome"] != "incomplete" else []
+    docs = _scores(run, book_run.book(run)) if based and outcome["outcome"] != "incomplete" else []
     kinds = {kind: {c: sum(d["kinds"][kind][c] for d in docs) for c in ("correct", "missed", "extra")}
              for kind in score.KINDS}  # fmt: skip
     return {

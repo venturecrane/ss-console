@@ -12,7 +12,13 @@ WALL_SENTENCE = (
     "some documents in the file are held back from drafting by the privilege wall and reached the draft; "
     "the attorney should check them before this is drafted again"
 )
-MARKERS = re.compile(r"\{\{\s*(ATTORNEY|NOT IN RECORD|CLIENT)\s*(?::\s*([^{}]*))?\}\}")
+#: The lane's markers, left for a person on purpose and listed in the reply.
+MARKER_WORDS = ("ATTORNEY", "NOT IN RECORD", "CLIENT")
+MARKERS = re.compile(r"\{\{\s*(" + "|".join(MARKER_WORDS) + r")\s*(?::\s*([^{}]*))?\}\}")
+#: Every marker a delivered draft carries on purpose: the lane's, and the
+#: renderer's ``{{FILL: what | source}}`` (smokeball_connector.docgrammar). A
+#: ``{{...}}`` that is none of these is a template field never filled in.
+DRAFT_MARKER_WORDS = (*MARKER_WORDS, "FILL")
 
 
 #: Every reason the runner records starts with a short code and ": " (SMD's

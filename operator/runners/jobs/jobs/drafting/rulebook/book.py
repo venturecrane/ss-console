@@ -123,6 +123,12 @@ def bare(text: str) -> str:
 
 
 @lru_cache(maxsize=512)
+def exhibit_pattern(text: str) -> re.Pattern[str]:
+    """``text`` (its ``{item}`` already filled) as a pattern over a ``bare``
+    sentence whose ``{exhibit}`` slots take exhibit letters and nothing else."""
+    return _pattern(text)
+
+
 def _pattern(text: str) -> re.Pattern[str]:
     """An entry's words as a pattern over a ``bare`` sentence: ``{item}`` any
     short run of words, ``{exhibit}`` exhibit letters (after "Exhibit" or

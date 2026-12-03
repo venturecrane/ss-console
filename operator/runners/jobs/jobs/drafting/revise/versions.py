@@ -37,6 +37,7 @@ from typing import Any, Callable
 from ...filing import full_name
 from ...proof.readback import READBACK_PAUSE_SECONDS, remote_sha
 from ..outcome import DraftingFailed, DraftingHold
+from ..paper import fingerprint
 
 ORDER = ("draft", "attorney_notes")
 #: The proven method's read-back: 16 polls (a stated override of the shared
@@ -89,6 +90,17 @@ def _send(seat: Any, matter_id: str, p: dict[str, Any], meta: dict[str, Any], vi
         raise DraftingFailed(
             f"stage_unfinished: file: the new version of the {p['role']} was not accepted ({type(exc).__name__})"
         ) from None
+
+
+def _units(path: Path) -> dict[str, str] | None:
+    """Each unit's fingerprint as filed, so a later change can tell which units
+    staff edited; None when it cannot be taken. Never raises: the version is
+    already filed and read back, and an error here would leave it unproven and
+    stick every resume on the same error."""
+    try:
+        return fingerprint.of_file(path)
+    except Exception:  # noqa: BLE001 - a fingerprint is a hint for a later change; a filed, proven version never waits on it
+        return None
 
 
 def file_versions(
@@ -160,7 +172,7 @@ def file_versions(
         if remote_sha(seat, matter_id, fid, scratch) != p["sha256"] or not _same_file(meta, p):
             raise DraftingFailed(f"readback_mismatch: {p['role']}: the new version's bytes by id are not ours")
         version_after = str(meta.get("versionId") or "")
-        rec.update(proven=True, version_after=version_after)
+        rec.update(proven=True, version_after=version_after, units=_units(Path(p["local_path"])))
         save()
         proven.append(
             {
