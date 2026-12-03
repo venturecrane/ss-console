@@ -52,7 +52,7 @@ from .set_types import SET_TYPES
 KEY = "rules_without_code"
 REASON = "rule_uncoded"
 ENTRY_KEYS = ("rule_id", "set_types", "met_by")
-#: What already filed can meet a listed rule on a change (``set_run._uncoded``).
+#: What already filed can meet a listed rule on a change (``revise/index_cites.uncoded``).
 MET_BY = ("index",)
 #: A recorded rule's id: one token, no spaces (the store keys rules by it).
 RULE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}")

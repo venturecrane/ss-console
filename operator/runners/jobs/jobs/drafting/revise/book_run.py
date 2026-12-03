@@ -38,7 +38,7 @@ from ..outcome import DraftingFailed, DraftingHold
 from ..rulebook import book as book_mod, hook as rule_hook, reading as rule_reading, stage as rule_stage
 from ..rulebook.types import SET_DOC, Applied, Finding, Instruction, Left, StageDoc, StageJob, StageResult
 from . import blocks, fetch_filed, index_fix, instructions as ins_mod, markers, notes_book, prior as prior_mod
-from . import instructions_replay as replay, responses as rs, set_units as su, staff_kept
+from . import index_cites, instructions_replay as replay, responses as rs, set_units as su, staff_kept
 
 INSTRUCTIONS = "instructions.json"
 STAGE_FILE = "stage.json"
@@ -332,13 +332,12 @@ def render(run: Any, k: int) -> dict[str, Any]:
         if target is not None:
             change = index_fix.recompute(target[1], index_fix.produced(doc), index_fix.produced(after))
             plan["index_did"], plan["left"] = list(change.did), plan["left"] + [list(x) for x in change.left]
-            # Letters the change now cites that the index lists nowhere (``set_run._index_kept``).
-            plan["unlisted"] = [[n, what] for n, code, what in change.left if code == "exhibit_unresolved"]
             if target[0] == k:
                 edits = change.edits
             else:
                 run._uwrite(target[0], INDEX_PLAN, {"edits": {str(i): t for i, t in change.edits.items()}})
         new_md = blocks.build(doc, bodies, edits)
+        (d / index_cites.AFTER).write_text(new_md, encoding="utf-8")  # read by ``index_cites.index_kept``
         rec = blocks.prove(
             base_md, d / "filed.docx", new_md, d / "out" / run.units[k]["name"], set(bodies),
             index_ok=bool(edits), cls=run.cls, fmt=run._fmt(), set_type=hint,
