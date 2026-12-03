@@ -486,7 +486,8 @@ def decide(
     return decision_file(directory, row_id, dig, word, reason if word == "reject" else "")
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parser() -> argparse.ArgumentParser:
+    """The command line: list, history, mark-smd, approve and reject."""
     parser = argparse.ArgumentParser(
         prog="python -m shared.matter_file_review", description=__doc__
     )
@@ -515,7 +516,11 @@ def main(argv: list[str] | None = None) -> int:
                 help="why the reply is rejected: the wrong file, the right file's wrong pages, "
                 "a file asked for and missing, or other",
             )
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
     if args.cmd == "list":
         waiting = [r for r in rows() if r.get("status") == STATUS_REVIEW]
         for row in waiting:
