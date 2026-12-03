@@ -18,7 +18,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import seat_layout
+from . import job_lanes, seat_layout
 
 #: The documents a reply note may cite as filed with it, and their text in all.
 MAX_FILED = 20
@@ -26,17 +26,13 @@ MAX_FILED_CHARS = 2_000_000
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 REQUEST_INDEX_ENV = "SMD_REQUEST_INDEX_DB_PATH"
 
-#: Each lane's job's request email (``job-lanes.yaml``); every job table lives in the audit db.
-_REQUEST_REF_SQL = {
-    "medchron": "SELECT request_ref FROM medchron_jobs WHERE id=?",
-    "demand": "SELECT request_ref FROM demand_jobs WHERE id=?",
-    "drafting": "SELECT request_ref FROM drafting_jobs WHERE id=?",
-    "litigation": "SELECT request_ref FROM litigation_jobs WHERE id=?",
-    "casefile": "SELECT request_ref FROM casefile_jobs WHERE id=?",
-    "negotiation": "SELECT request_ref FROM negotiation_jobs WHERE id=?",
-    "note": "SELECT request_ref FROM note_jobs WHERE id=?",
-    "records": "SELECT request_ref FROM records_jobs WHERE job_id=?",
-}
+#: Each lane's job's request email: every lane's jobs are ``<lane>_jobs`` in
+#: the audit db, keyed ``id`` (the records lane's ``job_id``). The lanes are
+#: ``job_lanes.JOB_LANES``, their one home (``job-lanes.yaml``).
+_JOBS_TABLE = {lane: f"{lane}_jobs" for lane in job_lanes.JOB_LANES}
+_IDENT = re.compile(r"^[a-z_]+$")
+#: The jobs table's key column, read from its own schema (``LaneLedger.ID``).
+_KEY_SQL = "SELECT name FROM pragma_table_info(?) WHERE pk=1"
 #: One unreadable row must not refuse every note: a row whose metadata is not
 #: JSON, or a files entry that is not an object, carries no sha.
 _PROVEN_SQL = (
@@ -89,12 +85,21 @@ def _proofs(audit_db: str, shas: set[str]) -> dict[str, set[tuple[str, str]]]:
     return out
 
 
+def _select_ref(table: str, key: str) -> str:
+    """The job row's request_ref read. S608: the table is a declared lane's and
+    the key its own schema's, both checked plain identifiers; the id is bound."""
+    return f"SELECT request_ref FROM {table} WHERE {key}=?"  # noqa: S608 - identifiers checked by the caller
+
+
 def _request_ref(conn: sqlite3.Connection, lane: str, job_id: str) -> str:
-    sql = _REQUEST_REF_SQL.get(lane)
-    if sql is None:
+    table = _JOBS_TABLE.get(lane)
+    if table is None:
         return ""
     try:
-        row = conn.execute(sql, (job_id,)).fetchone()
+        keys = [str(r[0]) for r in conn.execute(_KEY_SQL, (table,)).fetchall()]
+        if len(keys) != 1 or not _IDENT.match(keys[0]) or not _IDENT.match(table):
+            return ""  # no such table on this seat, or not one plain key
+        row = conn.execute(_select_ref(table, keys[0]), (job_id,)).fetchone()
     except sqlite3.OperationalError:
         return ""  # a lane not created on this seat has no jobs
     return str(row[0]) if row and row[0] else ""
