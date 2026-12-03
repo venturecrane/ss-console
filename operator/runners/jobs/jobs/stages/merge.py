@@ -37,10 +37,11 @@ from __future__ import annotations
 import json
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import merge_collapse as MC, merge_falsify as mf, merge_model
+from . import merge_collapse as MC, merge_falsify as mf, merge_lost as ML, merge_model
 from .assemble import norm_provider
 from .base import StageRun, read_json
 
@@ -183,19 +184,26 @@ def merge_detail(
                 # as two paragraphs, unmarked. Nothing is lost or adjudicated.
     if reasons and not force:
         return None, reasons, col
-    col = MC.collapse(by_heading, sigs or {})
     head = f"{cluster['date'][5:7]}/{cluster['date'][8:10]}/{cluster['date'][:4]}" + (f" {label}" if label else "")
     provider = max((f["provider"] for f in frags), key=len)
+    plain = _written(by_heading, head, provider, hd)
+    col = MC.collapse(by_heading, sigs or {})
     text = _written(by_heading, head, provider, hd)
-    if col.drops and mf.check(_as_cluster(cluster), text, hd)[0] != 0:
+    if col.drops and _refused(_as_cluster(cluster), text, plain, hd):
         # the collapse proves itself here: a drop the falsifier would refuse
         # is undone, and the cluster merges as it did before the collapse
-        for ps in by_heading.values():
-            for p in ps:
-                for st in p.sents:
-                    st.to, st.extra = None, []
-        col, text = MC.Collapse(), _written(by_heading, head, provider, hd)
+        col, text = MC.Collapse(), plain
+    col.plain = plain
     return text, [], col
+
+
+def _refused(src: str, out: str, before: str, hd: mf.Headings) -> bool:
+    """The full falsifier on one collapsed entry: checks 3 to 6 from its
+    sources, and no citation now covering a sentence it did not cover in the
+    entry `before` the collapse."""
+    if mf.check(src, out, hd)[0] != 0:
+        return True
+    return bool(ML.overclaimed(ML.block_units(before, hd), ML.block_units(out, hd)))
 
 
 def _as_cluster(cluster: dict[str, Any]) -> str:
@@ -294,6 +302,7 @@ def merge_all_detail(
             route.append({"id": i, "date": c["date"], "key": c["key"], "reasons": reasons})
         else:
             code[i] = entry
+            total.plains[i] = col.plain or entry
             total.drops += col.drops
             total.refused += col.refused
     return clusters, code, route, total
@@ -319,7 +328,7 @@ def collapse_single(
     if not col.drops:
         return text, MC.Collapse()
     src = f"##### CLUSTER {date} | {key} (1 fragment)\n{text.strip()}\n\n"
-    if mf.check(src, out, hd)[0] != 0:
+    if _refused(src, out, text, hd):
         return text, MC.Collapse()
     return out, col
 
@@ -397,11 +406,66 @@ def _reason_key(reason: str) -> str:
     return re.sub(r"'[^']*'|\d+(?:\.\d+)?", "_", reason)[:110]
 
 
+def plain_entry(cluster: dict[str, Any], hd: mf.Headings) -> str:
+    """The entry a code-merged (or salvaged) cluster reads as with no
+    collapse at all: what an entry the falsifier refuses is restored to."""
+    text, _, col = merge_detail(cluster, hd, force=True, sigs={})
+    if text is not None:
+        return col.plain or text
+    return salvage_entry(cluster, hd, sigs={})
+
+
+@dataclass
+class Final:
+    """One entry for the final falsifier: what it was written from, what it
+    reads as now, and what it reads as with every drop undone."""
+
+    sources: list[str]
+    out: str
+    undo: str
+
+
+def final_pass(items: list[Final], hd: mf.Headings) -> tuple[list[str], list[str], int]:
+    """(each entry's text, the report, how many entries were undone). The
+    falsifier v2 (`merge_lost.entry_lost`) runs once per entry, from its
+    sources to its final text, reading only texts; an entry it refuses has
+    ALL its drops undone (its pre-collapse text exactly, list splits
+    included) and is checked again. Only a failure after the undo is
+    reported (the stage's exit 6)."""
+    texts, rep, undone = [], [], 0
+    for it in items:
+        lost = ML.entry_lost(it.sources, it.out, hd, before=it.undo)
+        text = it.out
+        if lost and it.out != it.undo:
+            undone += 1
+            text = it.undo
+            lost = ML.entry_lost(it.sources, text, hd, before=it.undo)
+        rep += lost
+        texts.append(text)
+    return texts, rep, undone
+
+
+def singles_final(d: Path, hd: mf.Headings) -> tuple[list[Final], list[str]] | None:
+    """The single visits for the final pass: entries_in.md (as assemble wrote
+    them before its collapse) against entries.md; None when assemble kept no
+    input (an older run) or the two do not pair entry for entry."""
+    pin, pout = d / "entries_in.md", d / "entries.md"
+    if not pin.is_file() or not pout.is_file():
+        return None
+    ins = mf.parse_entries(pin.read_text(encoding="utf-8"))
+    outs = mf.parse_entries(pout.read_text(encoding="utf-8"))
+    if len(ins) != len(outs) or any(a["date_line"] != b["date_line"] for a, b in zip(ins, outs)):
+        return [], [e["body"] for e in ins]
+    return [Final([a["body"]], b["body"], a["body"]) for a, b in zip(ins, outs)], []
+
+
 def run(sr: StageRun) -> int:
     d = sr.slug_dir / "runs" / sr.unit.unit
     src = (d / "clusters.md").read_text(encoding="utf-8")
     if not src.strip():
         (d / "merged.md").write_text("", encoding="utf-8")
+        MC.record(d, "merge", None)
+        MC.record(d, "merge_model", None)
         sr.log("no clusters to merge")
         return 0
     hd = mf.Headings.from_config(sr.cfg)
@@ -438,24 +502,13 @@ def run(sr: StageRun) -> int:
             model[r["id"]] = e if e is not None else salvage_entry(clusters[r["id"] - 1], hd, sigs=sigs)
         (d / "merged_model.md").write_text("\n\n".join(e.rstrip() for e in got if e is not None), encoding="utf-8")
     parts = [code.get(i) or model.get(i) or "" for i in range(1, n + 1)]
-    # The model's wording is checked as before the collapse (checks 3 to 5);
-    # the collapse then runs over the model's entries, and its drops are the
-    # code's, each entry held to the full falsifier (`collapse_single`).
-    rc, rep = mf.check(src, "\n\n".join(p.rstrip() for p in parts), hd, code=by_code)
-    for line in rep:
-        sr.log(line)
-    # The pre-routing collapse ran over every cluster the code wrote: its record.
-    MC.record(
-        d,
-        "merge",
-        len(col.drops),
-        "\n\n".join(f for i in code for f in clusters[i - 1]["fragments"]),
-        "\n\n".join(code[i] for i in sorted(code)),
-    )
+    # The model's entries: the same collapse, each entry held to the full
+    # falsifier (`collapse_single`); its own wording is checked as before the
+    # collapse (checks 3 to 5, below).
     stated, pre, post = MC.Collapse(), [], []
     for r in route:
         i = r["id"]
-        if rc == 0 and i not in by_code and model.get(i):
+        if i not in by_code and model.get(i):
             c = clusters[i - 1]
             parts[i - 1], c1 = collapse_single(
                 model[i], c["date"], c["key"], hd, sigs, MC.frags_by_page(c["fragments"])
@@ -463,9 +516,52 @@ def run(sr: StageRun) -> int:
             stated.drops += c1.drops
             pre.append(model[i])
             post.append(parts[i - 1])
-    if pre:  # the post-model pass ran: its own record
+    # The final falsifier: every entry once, from what it was written from.
+    items = []
+    for i, c in enumerate(clusters, 1):
+        if i in by_code:
+            undo = col.plains.get(i) or plain_entry(c, hd)
+            items.append(Final(c["fragments"], parts[i - 1], undo))
+        else:
+            items.append(Final([model[i]], parts[i - 1], model[i]))
+    parts, rep, undone = final_pass(items, hd)
+    singles = singles_final(d, hd)
+    if singles is not None:
+        fin, restore = singles
+        texts, rep_s, undone_s = final_pass(fin, hd)
+        rep, undone = rep + rep_s, undone + undone_s
+        if restore:
+            texts = restore  # assemble's input and output do not pair: its input, whole
+        if undone_s or restore:
+            (d / "entries.md").write_text("".join(t.rstrip() + "\n\n" for t in texts), encoding="utf-8")
+    if undone:
+        sr.log(f"  final falsifier: {undone} entr(ies) restored to their text before the collapse")
+    # Checks 3 to 6 over the clusters: the model's entries as the model wrote them.
+    checked = [p if i in by_code else model.get(i, p) for i, p in enumerate(parts, 1)]
+    rc, rep_c = mf.check(src, "\n\n".join(p.rstrip() for p in checked), hd, code=by_code)
+    for line in rep_c:
+        sr.log(line)
+    if rep:
+        sr.log(f"final falsifier: {len(rep)} fact(s) lost after undoing the collapse")
+        for line in rep[:20]:
+            sr.log(f"   {line}")
+        rc = rc or 6
+    # each pass's own record; a pass that did not run leaves no part
+    if code:
+        MC.record(
+            d,
+            "merge",
+            len(col.drops),
+            "\n\n".join(col.plains[i] for i in sorted(code)),
+            "\n\n".join(parts[i - 1] for i in sorted(code)),
+        )
+    else:
+        MC.record(d, "merge", None)
+    if pre:
         sr.log(f"  model-merged entries: {len(stated.drops)} restated sentence(s) stated once")
         MC.record(d, "merge_model", len(stated.drops), "\n\n".join(pre), "\n\n".join(post))
+    else:
+        MC.record(d, "merge_model", None)
     (d / "merged.md").write_text("\n\n".join(p.rstrip() for p in parts), encoding="utf-8")
     return rc
 

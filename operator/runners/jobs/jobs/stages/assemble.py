@@ -233,8 +233,14 @@ def run(sr: StageRun) -> int:
             collapsed += bool(col.drops)
             dropped += len(col.drops)
             fh.write(text + "\n\n")
+    # entries_in.md: the single visits as written, before the collapse, so the
+    # merge's final falsifier reads every entry from what it was written from
+    # (and can restore one exactly)
+    (d / "entries_in.md").write_text("".join(t + "\n\n" for t in before), encoding="utf-8")
     if before:  # the collapse ran over the single visits: its record
         MC.record(d, "assemble", dropped, "\n\n".join(before), (d / "entries.md").read_text(encoding="utf-8"))
+    else:
+        MC.record(d, "assemble", None)
     with (d / "clusters.md").open("w", encoding="utf-8") as fh:
         for dt, key, grp in clusters:
             fh.write(f"##### CLUSTER {dt} | {key} ({len(grp)} fragments)\n")

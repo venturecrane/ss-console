@@ -409,7 +409,7 @@ def test_a_routed_cluster_is_collapsed_after_the_model_merges_it(
     assert rec["ran"] is True and rec["drops"] == 1 and rec["words_after"] < rec["words_before"], rec
     post = rec["parts"]["merge_model"]
     assert post["drops"] == 1 and post["words_after"] < post["words_before"], "the post-model pass wrote its part"
-    assert rec["parts"]["merge"]["drops"] == 0, "the pre-routing pass ran and records its own count"
+    assert "merge" not in rec["parts"], "no cluster was merged in code: the pre-routing pass leaves no part"
 
 
 def test_no_collapse_record_where_the_collapse_did_not_run(job_dir: Path, firm_headings: Path, data_root: Path) -> None:

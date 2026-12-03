@@ -296,7 +296,7 @@ def test_tier_two_needs_every_content_word(hd: mf.Headings) -> None:
 def test_tier_two_drops_a_reading_whose_every_word_the_copy_states(hd: mf.Headings) -> None:
     """The positive control for 7, 8 and 9: a subset sentence that is NOT a
     contiguous run of A's tokens drops between identical copies only."""
-    a = "Patient reports neck pain and low back pain after the collision."
+    a = "Patient reports neck pain and low back pain from the collision."
     b = "Patient reports low back pain."
     assert mf.restates(b, a, True)
     assert not mf.restates(b, a, False), "not contiguous in A: tier 1 keeps it"
@@ -310,7 +310,7 @@ def test_tier_two_drops_a_reading_whose_every_word_the_copy_states(hd: mf.Headin
 # ---- 8. a template page does not unlock tier 2 ----------------------------------------
 @pytest.mark.parametrize("repeated", [True, False])
 def test_a_page_text_repeated_inside_its_file_is_never_a_copy_partner(repeated: bool, hd: mf.Headings) -> None:
-    a = "Patient reports neck pain and low back pain after the collision."
+    a = "Patient reports neck pain and low back pain from the collision."
     b = "Patient reports low back pain."
     src = _cluster([[(C, f"{a} (Exhibit 1 - p. 1)")], [(C, f"{b} (Exhibit 2 - p. 1)")]])
     same = {(1, 1): FAX, (2, 1): FAX}
@@ -327,7 +327,7 @@ def test_a_page_text_repeated_inside_its_file_is_never_a_copy_partner(repeated: 
 
 # ---- 9. partial page overlap --------------------------------------------------------------
 def test_partial_page_overlap_across_exhibits_does_not_unlock_tier_two(hd: mf.Headings) -> None:
-    a = "Patient reports neck pain and low back pain after the collision."
+    a = "Patient reports neck pain and low back pain from the collision."
     b = "Patient reports low back pain."
     src = _cluster([[(C, f"{a} (Exhibit 1 - p. 42-43)")], [(C, f"{b} (Exhibit 2 - p. 818-819)")]])
     pages = _pages({1: 60, 2: 820}, {(1, 42): ED_PAGE, (2, 818): ED_PAGE})  # p. 819 has no partner
@@ -338,7 +338,7 @@ def test_partial_page_overlap_across_exhibits_does_not_unlock_tier_two(hd: mf.He
 
 @pytest.mark.parametrize("b_pages,kept", [("44-47", True), ("44-45", False)])
 def test_partial_page_overlap_inside_one_exhibit(b_pages: str, kept: bool, hd: mf.Headings) -> None:
-    a = "Patient reports neck pain and low back pain after the collision."
+    a = "Patient reports neck pain and low back pain from the collision."
     b = "Patient reports low back pain."
     src = _cluster([[(C, f"{a} (Exhibit 1 - p. 42-45)")], [(C, f"{b} (Exhibit 1 - p. {b_pages})")]])
     entry = _merge(src, hd, _pages({1: 60}))
