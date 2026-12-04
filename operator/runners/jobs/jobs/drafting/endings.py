@@ -124,7 +124,10 @@ ENDINGS: dict[str, Ending] = {
     # The firm-rules stage (rulebook/): its item grid refused after a retry; a clause
     # code can make still unmet; the rule store moved twice during the job.
     "rule_unchecked": _f(),
-    "rule_unmet": _f(),
+    # Deterministic: the same document, rule read and grid stop the same way again
+    # (a removed entry's words still there, two rules at odds, a written phrase not
+    # found), so it never resumes; SMD finishes the document by hand.
+    "rule_unmet": _f(False),
     "rule_changed": _f(),
     # Filed with the response left as drafted and named in the notes, SMD paged.
     "phrase_missing": Ending("smd", ("delivered",), False, "phrase_missing"),

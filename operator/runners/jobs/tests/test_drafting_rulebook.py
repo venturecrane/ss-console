@@ -199,6 +199,89 @@ def test_every_unverifiable_clause_is_refused(clause, fragment):
     assert any(fragment in p for p in problems), problems
 
 
+@pytest.mark.parametrize(
+    "clause",
+    [
+        _clause(quote="add the privacy objection;"),  # end punctuation the rule does not have
+        _clause(quote="Anytime a request asks ... add the privacy objection"),  # words left out, pieces in order
+        _clause(doc_types=["rfp_response", "rfp_set"]),  # a stray type beside one the rule's kinds allow
+        _clause(doc_types=["rfp_response", "memo"]),
+    ],
+)
+def test_a_correct_clause_in_another_shape_is_kept(clause):
+    """2026-12-03 (rule_unchecked): each of these was a correct reading the
+    check refused, and one refused clause refused the whole read."""
+    got, problems = reading.check(_answer(r1=clause), RULES, BOOK)
+    assert problems == [] and got["r1"]["clauses"][0].doc_types == ("rfp_response",)
+
+
+def test_a_ground_named_by_another_word_of_the_same_ground_is_kept():
+    rules = [{"rule_id": "p", "text": "For tax returns, add the privilege objection."}]
+    clause = _clause(quote="add the privilege objection", keys=[], grounds=["attorney-client"])
+    got, problems = reading.check({"rules": [{"rule": "p", "clauses": [clause]}]}, rules, BOOK)
+    assert problems == [] and got["p"]["clauses"][0].grounds == ("attorney-client",)
+
+
+def test_a_work_product_rule_never_carries_the_attorney_client_ground():
+    """Review R4 (2026-12-03): "work product privilege" shares the word
+    privilege with attorney-client, so the synonym check let a work-product
+    rule carry the attorney-client ground. It is read as ``entry_groups``
+    reads a book entry: work product only."""
+    rules = [{"rule_id": "p", "text": "For tax returns, add the work product privilege objection."}]
+    clause = _clause(quote="add the work product privilege objection", keys=[], grounds=["attorney-client"])
+    _got, problems = reading.check({"rules": [{"rule": "p", "clauses": [clause]}]}, rules, BOOK)
+    assert problems
+
+
+def test_a_quote_leaving_out_words_across_a_semicolon_is_refused():
+    """Review R5 (2026-12-03): a gap crossing ";" reaches into the rule's next
+    clause, the same as one crossing "."."""
+    rules = [{"rule_id": "g", "text": "For photos add the overbroad objection; for bills add the privacy objection."}]
+    clause = _clause(quote="For photos ... add the privacy objection")
+    _got, problems = reading.check({"rules": [{"rule": "g", "clauses": [clause]}]}, rules, BOOK)
+    assert any("not copied exactly" in p for p in problems)
+
+
+def test_a_quote_leaving_out_another_sentence_of_the_rule_is_still_refused():
+    rules = [{"rule_id": "g", "text": "For photos add the overbroad objection. For bills add the privacy objection."}]
+    clause = _clause(quote="For photos ... add the privacy objection")
+    _got, problems = reading.check({"rules": [{"rule": "g", "clauses": [clause]}]}, rules, BOOK)
+    assert any("not copied exactly" in p for p in problems)
+
+
+def test_a_rule_named_as_the_ask_wrote_it_is_that_rule():
+    ans = _answer()
+    ans["rules"][0]["rule"] = "[rule r1]"
+    assert reading.check(ans, RULES, BOOK)[1] == []
+
+
+def test_words_left_out_of_a_quote_never_reach_the_firms_wording():
+    rules = [{"rule_id": "w", "text": 'For bills respond "Responding Party will produce the bills it has located".'}]
+    clause = _clause(quote='For bills ... "Responding Party will produce', act="use_phrase", keys=[], grounds=[],
+                     words="Responding Party ... has located")  # fmt: skip
+    got, problems = reading.check({"rules": [{"rule": "w", "clauses": [clause]}]}, rules, BOOK)
+    assert problems == [] and got["w"]["entries"] == []  # a gapped wording is no wording; the quote alone is kept
+
+
+def test_a_rule_read_right_is_kept_and_only_the_refused_rule_is_asked_again(tmp_path):
+    """Before: one rule's bad clause refused the batch, the retry asked every
+    rule again, and a rule the first answer had right could break."""
+    good = {r["rule"]: r for r in _answer()["rules"]}
+    calls: list[str] = []
+
+    def ask(stage, system, user, max_tokens):
+        calls.append(user)
+        if len(calls) == 1:
+            return json.dumps(
+                {"rules": [good["r1"], good["r2"], {"rule": "r3", "clauses": [_clause(quote="invented")]}]}
+            )
+        return json.dumps({"rules": [good["r3"]]})
+
+    clauses, _bk = reading.read(tmp_path, RULES, BOOK, ask)
+    assert {c.rule for c in clauses} == {"r1", "r2", "r3"} and len(calls) == 2
+    assert "[rule r3]" in calls[1] and "[rule r1]" not in calls[1] and "[rule r2]" not in calls[1]
+
+
 def test_doc_types_outside_the_rules_kinds_are_refused():
     rules = [{**RULES[0], "doc_kinds": ["discovery_set"]}]
     _got, problems = reading.check({"rules": [{"rule": "r1", "clauses": [_clause()]}]}, rules, BOOK)
@@ -228,7 +311,7 @@ def test_the_read_is_asked_once_more_then_refused(tmp_path):
 
     with pytest.raises(reading.ReadRefused):
         reading.read(tmp_path, RULES, BOOK, ask)
-    assert len(calls) == 2 and "REFUSED BY CODE" in calls[1]
+    assert len(calls) == reading.ROUNDS and all("REFUSED BY CODE" in c for c in calls[1:])
 
 
 def test_a_read_is_cached_by_rule_text_and_never_asked_again(tmp_path):
@@ -313,12 +396,13 @@ def test_a_complete_grid_is_kept():
         ({"1": {"item": "1", "marks": "YNX"}}, "marks is 3 characters"),
         ({"1": {"item": "1", "marks": "YNN", "cells": {}}}, "state is one of"),
         ({"1": {"item": "1", "marks": "YNN", "cells": {"1": {"state": "apply", "keys": ["prod"]}}}}, "not one of the clause"),
-        ({"1": {"item": "1", "marks": "YNN", "cells": {"1": {"state": "apply"}}}}, "names a key or a ground"),
-        ({"1": {"item": "1", "marks": "NYN", "cells": {"2": {"state": "apply", "keys": []}}}}, "exactly one key"),
+        ({"1": {"item": "1", "marks": "NYN", "cells": {"2": {"state": "apply", "keys": ["prod", "nodocs"]}}}}, "not one of the clause"),
         ({"1": {"item": "1", "marks": "NNY", "cells": {"3": {"state": "apply"}}}}, "names the response's own sentences"),
         ({"1": {"item": "1", "marks": "NNY", "cells": {"3": {"state": "apply", "sentences": ["Invented."]}}}}, "not one of the response's own"),
         ({"1": {"item": "1", "marks": "NYN", "cells": {"2": {"state": "apply", "keys": ["prod"], "exhibits": ["B"]}}}}, "never by its letter"),
-        ({"1": {"item": "1", "marks": "YNN", "cells": {"1": {"state": "apply", "keys": "privacy"}}}}, "lists of text"),
+        ({"1": {"item": "1", "marks": "YNN", "cells": {"1": {"state": "apply", "keys": [5]}}}}, "lists of text"),
+        ({"1": {"item": "1", "marks": "NYN", "cells": {"2": {"state": "apply", "keys": ["prod"], "exhibits": ["Exhibit Q"]}}}}, "never by its letter"),
+        ({"1": {"item": "1", "marks": "YNN", "cells": {"1": {"state": "apply", "grounds": ["relevance"]}}}}, "not one of the clause"),
     ],
 )  # fmt: skip
 def test_every_incomplete_or_unverifiable_grid_is_refused(over, fragment):
@@ -332,16 +416,119 @@ def test_a_repeated_item_is_refused():
     assert any("listed twice" in p for p in grid.check(raw, CLAUSES, _own(), BOOK)[1])
 
 
-def test_a_clause_for_some_numbers_is_refused_on_another():
+def test_a_clause_for_some_numbers_never_reaches_another_whatever_the_mark():
     only2 = Clause(
         "email", 1, "for No. 2", True, ("rfp_response",), "add_objection", ("privacy",), (), "judged", ("2",)
     )
     raw = {"items": [{"item": "1", "marks": "Y", "cells": {"1": {"state": "apply", "keys": ["privacy"]}}},
                      {"item": "2", "marks": "N"}]}  # fmt: skip
-    assert any("for response(s) 2 only" in p for p in grid.check(raw, [only2], _own(), BOOK)[1])
+    assert grid.check(raw, [only2], _own(), BOOK) == ([], [])
 
 
-def test_the_grid_is_asked_once_more_then_refused_and_cached_when_kept(tmp_path):
+# ---- the grid: what code settles for itself (2026-12-03, rule_unchecked) ----------------------
+C_TWO = Clause("r7", 1, "add the overbroad or privacy objection", True, ("rfp_response",), "add_objection",
+               ("overbroad", "privacy"))  # fmt: skip
+
+
+def test_nine_marks_with_separators_read_as_nine():
+    """12-01 (rule_unchecked): a 9-clause grid on 17 interrogatory responses
+    refused every row for its marks' shape."""
+    want = "YNNYNNNNY"
+    for raw in ("Y,N,N,Y,N,N,N,N,Y", "Y N N Y N N N N Y", "y|n|n|y|n|n|n|n|y", "Y/N/N/Y/N/N/N/N/Y",
+                "1:Y, 2:N, 3:N, 4:Y, 5:N, 6:N, 7:N, 8:N, 9:Y", "1. Y 2. N 3. N 4. Y 5. N 6. N 7. N 8. N 9. Y",
+                list(want), {str(n): m for n, m in enumerate(want, 1)}):  # fmt: skip
+        assert grid._marks(raw) == want, raw
+    for bad in ("YNX", "", {"1": "Y", "3": "N"}, [1.5], None):
+        assert grid._marks(bad) is None, bad
+
+
+def test_numbered_marks_go_to_their_own_clauses_and_a_wrong_numbering_is_refused():
+    """Re-review A (2026-12-03): numbers were stripped and the marks read in
+    order, so "2:Y 1:N" gave clause 1 the Y. Numbered marks are read as pairs:
+    each number from 1 to the count, once, in any order."""
+    assert grid._marks("2:Y 1:N") == "NY"
+    assert grid._marks({"2": "Y", "1": "N"}) == "NY"
+    assert grid._marks("3. N, 1. Y, 2. N") == "YNN"
+    for bad in ("1:Y 1:N", "1:Y 3:N", "Y N 3", "N1:Y", "1:Y N", "1:YES 2:N", ["YN"], "yes no"):
+        assert grid._marks(bad) is None, bad
+
+
+@pytest.mark.parametrize(
+    "row, want",
+    [
+        # the response number as "No. 1", as a number, or "Request No. 1:"
+        ({"item": "No. 1", "marks": "YNN", "cells": {"1": {"state": "apply", "keys": ["privacy"]}}}, ("privacy",)),
+        ({"item": 1, "marks": "YNN", "cells": {"1": {"state": "apply", "keys": ["privacy"]}}}, ("privacy",)),
+        ({"item": "Request No. 1:", "marks": "YNN", "cells": {"1": {"state": "apply", "keys": ["privacy"]}}}, ("privacy",)),
+        # the marks as a list, spaced, or in lower case
+        ({"item": "1", "marks": ["Y", "N", "N"], "cells": {"1": {"state": "apply", "keys": ["privacy"]}}}, ("privacy",)),
+        ({"item": "1", "marks": "y, n, n", "cells": {"1": {"state": "apply", "keys": ["privacy"]}}}, ("privacy",)),
+        # numbered marks, an object keyed by clause, true/false, yes/no (2026-12-01: every row refused)
+        ({"item": "1", "marks": "1:Y 2:N 3:N", "cells": {"1": {"state": "apply", "keys": ["privacy"]}}}, ("privacy",)),
+        ({"item": "1", "marks": {"1": "Y", "2": "N", "3": "N"}, "cells": {"1": {"state": "apply", "keys": ["privacy"]}}}, ("privacy",)),
+        ({"item": "1", "marks": [True, False, False], "cells": {"1": {"state": "apply", "keys": ["privacy"]}}}, ("privacy",)),
+        ({"item": "1", "marks": ["yes", "no", "No"], "cells": {"1": {"state": "apply", "keys": ["privacy"]}}}, ("privacy",)),
+        # a key by its short name, one key as a bare string
+        ({"item": "1", "marks": "YNN", "cells": {"1": {"state": "apply", "keys": ["Privacy"]}}}, ("privacy",)),
+        ({"item": "1", "marks": "YNN", "cells": {"1": {"state": "apply", "keys": "privacy"}}}, ("privacy",)),
+        # the ground its key already says, beside the key or alone
+        ({"item": "1", "marks": "YNN", "cells": {"1": {"state": "apply", "keys": ["privacy"], "grounds": ["Privacy"]}}}, ("privacy",)),
+        # the clause's one objection, named by neither key nor ground
+        ({"item": "1", "marks": "YNN", "cells": {"1": {"state": "apply"}}}, ("privacy",)),
+    ],
+)  # fmt: skip
+def test_a_correct_row_in_another_shape_is_kept(row, want):
+    raw = _items(**{"1": row})
+    cells, problems = grid.check(raw, CLAUSES, _own(), BOOK)
+    assert problems == [], problems
+    assert cells[0].item == "1" and cells[0].keys == want and cells[0].grounds == ()
+
+
+def test_a_phrase_clause_with_one_key_needs_no_key_named_and_a_letter_the_index_names_is_its_title():
+    row = {"item": "1", "marks": "NYN", "cells": {"2": {"state": "apply", "exhibits": ["Exhibit B"]}}}
+    letters = {e.letter.upper(): e.title for e in _doc().index.exhibits}
+    cells, problems = grid.check(_items(**{"1": row}), CLAUSES, _own(), BOOK, letters)
+    assert problems == [] and cells[0].keys == ("prod",) and cells[0].exhibits == ("MEDICAL BILLS",)
+
+
+def test_an_objection_clause_with_two_choices_and_none_named_is_still_refused():
+    raw = {"items": [{"item": "1", "marks": "Y", "cells": {"1": {"state": "apply"}}}, {"item": "2", "marks": "N"}]}
+    assert any("names a key or a ground" in p for p in grid.check(raw, [C_TWO], _own(), BOOK)[1])
+
+
+def test_a_decimal_number_names_the_one_heading_it_equals_and_never_a_twin():
+    assert grid.item_of(2.1, ["2.1", "3.1"]) == "2.1"
+    assert grid.item_of(2.1, ["2.1", "2.10"]) == ""  # JSON 2.10 reads as 2.1: neither is named
+    assert grid.item_of("2.10", ["2.1", "2.10"]) == "2.10"
+
+
+def test_a_removal_with_no_sentence_named_removes_the_clauses_own_key():
+    cut = Clause("r8", 1, "remove the overbroad objection", True, ("rfp_response",), "remove_part", ("overbroad",))
+    raw = {"items": [{"item": "1", "marks": "Y", "cells": {"1": {"state": "apply"}}}, {"item": "2", "marks": "N"}]}
+    cells, problems = grid.check(raw, [cut], _own(), BOOK)
+    assert problems == [] and cells[0].keys == ("overbroad",) and cells[0].sentences == ()
+
+
+def test_a_kept_row_is_never_asked_again_and_a_refused_one_is_asked_alone(tmp_path):
+    """Before: one bad row refused the whole document, and the retry asked every
+    response again, so a row the first answer had right could break."""
+    good = _items()["items"]
+    calls: list[str] = []
+
+    def ask(stage, system, user, max_tokens):
+        calls.append(user)
+        if len(calls) == 1:  # row 2 names a sentence the response does not hold
+            return json.dumps(
+                {"items": [good[0], {**good[1], "cells": {"2": {**good[1]["cells"]["2"], "sentences": ["Invented."]}}}]}
+            )
+        return json.dumps({"items": [good[1]]})
+
+    cells = grid.ask(tmp_path, CLAUSES, _doc(), _own(), BOOK, ask)
+    assert [c.item for c in cells] == ["1", "2"] and len(calls) == 2
+    assert "RESPONSE 1 ---" not in calls[1] and "RESPONSE 2 ---" in calls[1]
+
+
+def test_the_grid_is_asked_again_then_refused_and_cached_when_kept(tmp_path):
     calls = []
 
     def bad(stage, system, user, max_tokens):
@@ -350,7 +537,7 @@ def test_the_grid_is_asked_once_more_then_refused_and_cached_when_kept(tmp_path)
 
     with pytest.raises(grid.GridRefused):
         grid.ask(tmp_path, CLAUSES, _doc(), _own(), BOOK, bad)
-    assert len(calls) == 2
+    assert len(calls) == grid.ROUNDS
     first = grid.ask(tmp_path, CLAUSES, _doc(), _own(), BOOK, says(_items()))
     assert grid.ask(tmp_path, CLAUSES, _doc(), _own(), BOOK, None) == first
     with pytest.raises(grid.GridRefused):

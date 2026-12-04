@@ -117,6 +117,18 @@ def test_a_propounded_set_is_checked_never_written(tmp_path):
 
 
 @pytest.mark.parametrize(
+    "numbers",
+    [["No. 4"], [4], ["#4", "4"]],
+)
+def test_a_topic_answer_naming_a_request_in_another_shape_is_kept(tmp_path, numbers):
+    """2026-12-03 (rule_unchecked): "No. 4" and 4 are request 4, never a refusal."""
+    model = Model(**{reading.STAGE: SET_READ, sets_check.STAGE: {"clauses": [{"clause": "1", "numbers": numbers}]}})
+    doc = StageDoc(key="srog-1", md=SET_MD, doc_type="special_interrogatories", hint="special_interrogatories")
+    res = stage.run(_set_job(tmp_path, model), doc)
+    assert [(f.code, f.item) for f in res.findings if f.code == "forbid_topic"] == [("forbid_topic", "4")]
+
+
+@pytest.mark.parametrize(
     "answer",
     [{}, {"clauses": [{"clause": 1, "numbers": ["99"]}]}, {"clauses": []}, {"clauses": [{"clause": 7, "numbers": []}]}],
 )
@@ -125,7 +137,7 @@ def test_a_refused_topic_answer_holds_unchecked(tmp_path, answer):
     doc = StageDoc(key="srog-1", md=SET_MD, doc_type="special_interrogatories")
     with pytest.raises(DraftingFailed, match="^rule_unchecked: the set's topic rules were refused"):
         stage.run(_set_job(tmp_path, model), doc)
-    assert model.stages().count(sets_check.STAGE) == 2
+    assert model.stages().count(sets_check.STAGE) == sets_check.ROUNDS
 
 
 @pytest.mark.parametrize(
@@ -191,7 +203,7 @@ class _RuleClient(ScriptedClient):
         return super()._answer(params)
 
 
-def _first_draft(tmp_path: Path, client: ScriptedClient) -> DraftingRun:
+def _first_draft(tmp_path: Path, client: ScriptedClient, cls: str = "discovery_response") -> DraftingRun:
     pricing = tmp_path / "pricing.json"
     pricing.write_text(json.dumps(PRICING), encoding="utf-8")
     inputs = make_inputs(tmp_path / "inputs", phrase_book={"path": "phrase-book.json", "stages": ["first_draft"]})
@@ -199,7 +211,7 @@ def _first_draft(tmp_path: Path, client: ScriptedClient) -> DraftingRun:
     cfg = yaml.safe_load((inputs / "drafting-firm.yaml").read_text(encoding="utf-8"))
     cfg["inputs"]["phrase-book.json"] = hashlib.sha256((inputs / "phrase-book.json").read_bytes()).hexdigest()
     (inputs / "drafting-firm.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
-    jd = make_job(tmp_path / "job", cls="discovery_response")
+    jd = make_job(tmp_path / "job", cls=cls)
     run = DraftingRun(
         jd, inputs_dir=str(inputs), pricing=str(pricing), seat_factory=lambda: None, client=client, log=lambda _m: None
     )
@@ -217,6 +229,31 @@ def test_a_first_draft_reads_its_unread_rules_through_its_own_doorway(tmp_path):
     rows = [json.loads(line) for line in (run.data / spend.LEDGER_NAME).read_text().splitlines() if line.strip()]
     assert [r["stage"] for r in rows] == [reading.STAGE, grid.STAGE]  # each priced and recorded by the doorway
     assert json.loads((run.data / reading.FILE).read_text())
+
+
+class _SetClient(ScriptedClient):
+    def _answer(self, params):
+        system = json.dumps(params.get("system"))
+        for prompt, answer in (
+            (reading.SYSTEM, SET_READ),
+            (sets_check.SYSTEM, {"clauses": [{"clause": 1, "numbers": ["4"]}]}),
+        ):
+            if json.dumps(prompt)[1:80] in system:
+                return json.dumps(answer)
+        return super()._answer(params)
+
+
+def test_a_propounded_first_draft_reads_its_unread_rules_through_its_own_doorway(tmp_path):
+    """12-02 (rule_unchecked): a propounded set's first draft refused "rule <id>
+    is unread and no model call is available" with no call in the ledger. A
+    real first-draft run of a set asks through its doorway."""
+    run = _first_draft(tmp_path, _SetClient(), cls="discovery_set")
+    (run.data / firm_wording.FILE).write_text(json.dumps({"rules": SET_RULES}), encoding="utf-8")
+    out = hook.at_gate(run, _unit(tmp_path, key="srog-1", variant="special_interrogatories"), SET_MD)
+    assert out == SET_MD
+    rows = [json.loads(line) for line in (run.data / spend.LEDGER_NAME).read_text().splitlines() if line.strip()]
+    assert [r["stage"] for r in rows] == [reading.STAGE, sets_check.STAGE]
+    assert json.loads((run.data / stage.DIR / "srog-1.json").read_text())["findings"]
 
 
 # ---- a first draft gated by a release before the firm's-words check (r22 round 8) ----

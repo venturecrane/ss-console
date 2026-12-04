@@ -10,7 +10,8 @@ lane's repair acts on:
   code can read is no finding and names itself in the notes.
 * ``forbid_topic``: one model call per set names the requests that ask about a
   topic a ``forbid_topic`` clause rules out; code keeps a number only when the
-  set holds it. Refused after one retry: ``rule_unchecked``.
+  set holds it ("No. 5" and 5 are request 5). A clause verified is kept; one
+  still refused after :data:`ROUNDS` asks: ``rule_unchecked``.
 """
 
 from __future__ import annotations
@@ -25,7 +26,8 @@ from ..outcome import DraftingFailed
 from ..paper import target as tg
 from ..revise import inplace
 from ..verify.items import parse_json
-from .reading import save
+from . import grid
+from .reading import refused, save
 from .types import SET_OF, Ask, Clause, Finding, StageResult
 
 STAGE = "rulebook-set"
@@ -96,36 +98,62 @@ def _check(raw: Any, clauses: list[Clause], numbers: set[str]) -> tuple[dict[int
         return {}, ['the answer is an object {"clauses": [...]}']
     out: dict[int, list[str]] = {}
     problems: list[str] = []
+    seen: set[int] = set()
     for row in rows:
-        k = row.get("clause") if isinstance(row, dict) else None
+        k = _clause_no(row.get("clause")) if isinstance(row, dict) else None
         got = row.get("numbers") if isinstance(row, dict) else None
-        if not isinstance(k, int) or not 1 <= k <= len(clauses) or k in out or not isinstance(got, list):
+        if k is None or not 1 <= k <= len(clauses) or k in seen or not isinstance(got, list):
             problems.append(f"entry {row!r:.60}: a clause number listed once, with a list of numbers")
+            if k is not None:
+                out.pop(k, None)  # a clause listed twice is refused both times
             continue
-        bad = [str(n) for n in got if str(n) not in numbers]
+        seen.add(k)
+        named = [grid.item_of(n, numbers) for n in got]  # "No. 5", 5 and "5" are request 5
+        bad = [str(n) for n, got_n in zip(got, named) if got_n not in numbers]
         if bad:
             problems.append(f"clause {k}: request {bad[0]} is not in the set")
             continue
-        out[k] = [str(n) for n in got]
-    problems += [f"clause {k}: missing" for k in range(1, len(clauses) + 1) if k not in out]
+        out[k] = list(dict.fromkeys(named))
+    problems += [f"clause {k}: missing" for k in range(1, len(clauses) + 1) if k not in seen]
     return out, problems
 
 
+def _clause_no(raw: Any) -> int | None:
+    """A clause number given as 2, "2" or "[2]"."""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw
+    m = re.fullmatch(r"\s*\[?\s*(\d+)\s*\]?\s*", str(raw)) if isinstance(raw, str) else None
+    return int(m.group(1)) if m else None
+
+
+#: Asks per set: the first, then while a clause is still refused, twice more.
+ROUNDS = 3
+
+
 def _topics(data: Path, clauses: list[Clause], reqs: list[tuple[str, str]], ask: Ask | None) -> dict[int, list[str]]:
+    """Each clause's numbers, kept the first time code verifies them; a retry
+    is told what failed and keeps the clauses already verified."""
     asked = _user(clauses, reqs, None)
     p = Path(data) / "rulebook" / f"set-{hashlib.sha256(asked.encode()).hexdigest()[:16]}.json"
     if p.is_file():
         return {int(k): v for k, v in json.loads(p.read_text(encoding="utf-8")).items()}
     if ask is None:
         raise DraftingFailed("rule_unchecked: the set's topic rules are unchecked and no model call is available")
+    kept: dict[int, list[str]] = {}
     problems: list[str] | None = None
-    for _ in range(2):
+    for _ in range(ROUNDS):
         got, problems = _check(parse_json(ask(STAGE, SYSTEM, _user(clauses, reqs, problems), MAX_TOKENS)),
                                clauses, {n for n, _ in reqs})  # fmt: skip
-        if not problems:
-            save(p, json.dumps(got))
-            return got
-    raise DraftingFailed(f"rule_unchecked: the set's topic rules were refused: {'; '.join(problems or [])}"[:480])
+        kept = {**got, **kept}
+        problems = [q for q in problems if not any(q.startswith(f"clause {k}:") for k in kept)]
+        if len(kept) == len(clauses):
+            save(p, json.dumps(kept))
+            return kept
+    raise refused(
+        data, f"set-{p.stem[4:]}", "rule_unchecked: the set's topic rules were refused", problems or ["no answer"]
+    )
 
 
 def run(data: Path, md: str, clauses: list[Clause], ask: Ask | None) -> StageResult:
