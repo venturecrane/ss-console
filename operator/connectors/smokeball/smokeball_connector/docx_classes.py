@@ -124,6 +124,10 @@ CLASS_RULES: dict[str, ClassRules] = {
     "minors_compromise": ClassRules(heading_align=("left", "left", "left"), page_numbers=True),
     "trial_binder": ClassRules(heading_align=("left", "left", "left"), page_numbers=True),
     "production_list": ClassRules(heading_align=("left", "left", "left"), page_numbers=True),
+    # A response to an OSC (jobs/drafting/osc.py): the court's caption first, its body double spaced.
+    "osc_response": ClassRules(
+        caption_table_first=True, heading_align=("center", "left", "left"), body_line_spacing=2.0
+    ),
 }
 
 

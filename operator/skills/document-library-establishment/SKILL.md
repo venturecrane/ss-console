@@ -8,9 +8,10 @@ description: >-
   numbered list per kind. The classes the drafting renderer knows (discovery set, discovery
   response, demand letter, mediation brief, memo, deposition outline, letter, settlement
   statement, separate statement, motion package, minors compromise, trial binder, production
-  list) are covered as the table below says: the five the drafting job makes are set up
-  this way, a demand letter already writes from the firm's own demand, and a letter, a
-  settlement statement and the five kinds a chat-turn skill makes are not part of this setup. The
+  list, response to OSC) are covered as the table below says: the five the drafting job makes are set up
+  this way, a demand letter already writes from the firm's own demand, a response to an OSC is set up by SMD
+  from the firm's own filed response, and a letter, a settlement statement and the five kinds a
+  chat-turn skill makes are not part of this setup. The
   administrator answers per kind (use a number, keep the current one, or point at another
   document by matter or name) and code reads the answer from the email; nothing is made until
   they do. The Operator never builds its own starter templates. Refused for anyone who is not a
@@ -73,7 +74,7 @@ whenever the firm's style shifts or a new template comes along.
 
 **The goal is one template per document class the drafting renderer knows.** Those classes are
 the values the render tool's `document_class` parameter accepts, and the tool's own description
-lists them. Today they are eight, and each is covered this way:
+lists them. Today they are fourteen, and each is covered this way:
 
 | Class                  | What it is                                                                               |
 | ---------------------- | ---------------------------------------------------------------------------------------- |
@@ -90,11 +91,14 @@ lists them. Today they are eight, and each is covered this way:
 | `minors_compromise`    | the firm's petition packet for approval of a minor's compromise                          |
 | `trial_binder`         | the firm's trial binder papers: its index, witness list and exhibit list                 |
 | `production_list`      | a list of the documents in a folder or a production; a plain list when the firm has none |
+| `osc_response`         | the firm's response to an Order to Show Cause, made by the drafting job only             |
 
 - `discovery_set`, `discovery_response`, `mediation_brief`, `memo` and `depo_outline` are the
   kinds the drafting job makes, and the library setup job covers all five in one request.
 - `demand_letter` is already written from the firm's own demand by the demand job; the job's
   reply says so, and you do not set one up.
+- `osc_response` is set up by SMD from one of the firm's own filed responses, not by this job.
+  If asked, say plainly that SMD sets it up from a response the firm has filed.
 - `letter` is not part of this setup. If asked, say plainly that letters are not part of setting
   up the document library, and promise nothing about them.
 

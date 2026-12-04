@@ -83,6 +83,13 @@ REASON_CODES = (
     # no finished document of the firm's): failed before anything is paid, SMD's, the firm told
     # nothing; never SMD's starter in its place (exemplar_gate.py).
     "no_firm_exemplar",
+    # A response to an OSC whose file holds no court paper carrying the matter's case number (osc.py):
+    # held for SMD before the court's values are read, the firm told nothing; never a value guessed.
+    "no_court_paper",
+    # A response to an OSC whose read of his points or of the court papers failed its code check after one
+    # retry (osc_points.prove, osc_values.read): failed, resumable, SMD alerted; never a point or value guessed.
+    "osc_points_unproven",
+    "osc_values_unread",
     # The request serves a set on a name that is none of the matter's parties, or two of them (parties.py):
     # failed before any compose, SMD alerted; never a guess.
     "party_unknown",
@@ -246,11 +253,14 @@ class Verdict:
     #: A response job's served sets, each filed (with its document's name) or
     #: being prepared by us (``served.outcomes``); on a delivered verdict only.
     served_sets: list[dict[str, Any]] = field(default_factory=list)
+    #: A response to an OSC's differences between his points (or the firm's
+    #: calendar) and the court's papers, found by code (``osc.py``); said in the reply.
+    osc_statements: list[dict[str, Any]] = field(default_factory=list)
 
     def to_list(self) -> list[dict[str, Any]]:
         d = {
             k: v
             for k, v in self.__dict__.items()
-            if not (k == "proof" and v is None) and not (k == "served_sets" and not v)
+            if not (k == "proof" and v is None) and not (k in ("served_sets", "osc_statements") and not v)
         }
         return [{**d, "unit": "drafting", "kind": "drafting"}]

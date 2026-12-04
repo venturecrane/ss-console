@@ -113,6 +113,11 @@ TITLE_WORDS = (
     "to",
     "for",
     "of",
+    # A response to an Order to Show Cause (2026-12-03): "Response to Order to Show Cause".
+    "order",
+    "show",
+    "cause",
+    "osc",
 )
 _LEFT_OK = re.compile(r"\A[\s\W_]*\Z")
 

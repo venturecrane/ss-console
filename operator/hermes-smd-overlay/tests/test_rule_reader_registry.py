@@ -347,6 +347,12 @@ def test_a_damaged_store_is_recorded_not_in_effect(tmp_path, monkeypatch, pages)
 
 
 # ---- a wording rule is "in effect" only for a kind a job lane reads it for (2026-11-06) ------
+#: The drafting kinds code assembles with no compose (the jobs runner's
+#: ``drafting/firm.py`` CODE_CLASSES: a response to an OSC, his words byte-equal in
+#: the firm's frame): no wording for a rule to reach, so never called in effect.
+CODE_ONLY_KINDS = frozenset({"osc_response"})
+
+
 def test_the_lane_kinds_are_exactly_the_kinds_the_job_lanes_read_rules_for():
     """PARITY, the wording half. :data:`shared.wording_rules_store.LANE_KINDS` is
     what the install letter may call in effect. It must be the drafting lane's
@@ -362,7 +368,8 @@ def test_the_lane_kinds_are_exactly_the_kinds_the_job_lanes_read_rules_for():
     drafting = set(re.findall(r'"([a-z_]+)"', found.group(1)))
     firm_wording = (_JOBS_RUNNER / "jobs" / "firm_wording.py").read_text("utf-8")
     demand = set(re.findall(r'^DEMAND_KIND = "([a-z_]+)"$', firm_wording, re.M))
-    assert wording_rules_store.LANE_KINDS == frozenset(drafting | demand)
+    composed = drafting - CODE_ONLY_KINDS
+    assert wording_rules_store.LANE_KINDS == frozenset(composed | demand)
     demand_run = (_JOBS_RUNNER / "jobs" / "demand" / "run.py").read_text("utf-8")
     # Each lane freezes for its document's reader (piece 7): a demand once its
     # variant is read, a drafting job by its class.

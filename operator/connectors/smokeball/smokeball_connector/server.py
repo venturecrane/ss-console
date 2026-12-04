@@ -1368,14 +1368,14 @@ def _render_with_format(
     libraryResolution)``; on a refusal ``bytes`` is empty and nothing must be
     uploaded. ``libraryResolution`` is the accepted-file record
     (``library_pick``), None only for a classless render."""
-    from .docx_format import DOCUMENT_CLASSES, FormatRefused, FormatReport, load_firm_identity, render_document
+    from .docx_format import FormatRefused, FormatReport, chat_class_refusal, load_firm_identity, render_document
     from .library import classless_render, load_library_config
     from .library_pick import base_for, chat_base, chat_record
 
     if not document_class:  # a reference template, filed only on the library matter (library.py)
         return classless_render(_get_client, matter_id or "", markdown)
-    if document_class not in DOCUMENT_CLASSES:
-        return b"", None, (f"unknown document_class {document_class!r}; one of: {', '.join(DOCUMENT_CLASSES)}"), None
+    if (refused := chat_class_refusal(document_class)) is not None:
+        return b"", None, refused, None
     report = FormatReport(document_class=document_class)
     cfg = load_library_config()
     report.template_expected = cfg.authored

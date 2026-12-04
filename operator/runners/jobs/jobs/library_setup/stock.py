@@ -19,6 +19,10 @@ case fact is dropped; the file is refused only when nothing of its front was
 kept (``--allow-partial`` overrides). A frame whose closing came out empty is
 stocked with its front alone (``closing: none``): drafts keep their own closing.
 
+A RESPONSE TO AN OSC (``--kind osc_response``) is stocked from the firm's own
+filed response (``osc_frame``): its title, hearing lines, opening and closing,
+the court's values and the parties marked, its points never kept.
+
 A DEMAND LETTER (``--kind demand_letter.pre_suit`` or ``.litigation``) is
 stocked from the firm's tagged house reference, its own demand with each
 paragraph kind tagged ``PROTO:<kind>`` (``demand_make``): every prototype keeps
@@ -51,6 +55,7 @@ from typing import Any
 
 from . import accept as accept_mod
 from .frame_make import make_frame
+from .osc_frame import KIND as OSC_KIND, make_osc_frame
 from ..drafting.firm import ENV_DIR as INPUTS_ENV
 from .make import Unusable
 
@@ -114,7 +119,13 @@ def demand_made(blob: bytes, layout: str, identity: list[str]) -> tuple[Any, dic
 
 
 def made_for(
-    kind: str, blob: bytes, identity: list[str], blocks: list[list[str]], allow_partial: bool = False
+    kind: str,
+    blob: bytes,
+    identity: list[str],
+    blocks: list[list[str]],
+    allow_partial: bool = False,
+    front: int | None = None,
+    tail: int | None = None,
 ) -> tuple[Any, dict[str, Any]]:
     """(the made file or None, the answer). Every check before anything is
     written; the root writer runs the no-client-text check again on the bytes
@@ -125,7 +136,10 @@ def made_for(
     if operator_authored(blob):
         return None, {"status": "refused", "code": "operator_authored"}
     try:
-        made = make_frame(kind, blob, identity, blocks)
+        if kind == OSC_KIND:  # a response to an OSC: its title, hearing lines, opening and closing (osc_frame)
+            made = make_osc_frame(blob, identity, blocks, front, tail)
+        else:
+            made = make_frame(kind, blob, identity, blocks)
     except Unusable as exc:
         return None, {"status": "refused", "code": exc.code}
     if not made.counts.get("kept_front", 0) and not allow_partial:
@@ -174,13 +188,13 @@ def cmd(args: argparse.Namespace) -> int:
         if args.example:
             made, answer = example_made(args.kind, blob, args.set_type)
             contract = EXAMPLE
-        elif args.kind not in ("discovery_response", "discovery_set", *DEMAND_KINDS) or args.set_type:
+        elif args.kind not in ("discovery_response", "discovery_set", OSC_KIND, *DEMAND_KINDS) or args.set_type:
             made, answer, contract = None, {"status": "refused", "code": "example_only"}, ""
         elif args.kind in DEMAND_KINDS:
             made, answer = demand_made(blob, args.layout, identity)
             contract = "prototypes"
         else:
-            made, answer = made_for(args.kind, blob, identity, blocks, args.allow_partial)
+            made, answer = made_for(args.kind, blob, identity, blocks, args.allow_partial, args.front, args.tail)
             contract = "styles"
         if made is not None:
             write(Path(args.out), made, args.kind, args.source_file_id, args.source_version, args.attorney, contract)
@@ -191,7 +205,7 @@ def cmd(args: argparse.Namespace) -> int:
 
 def add_parser(sub: Any) -> None:
     p = sub.add_parser("library-stock", help="make a firm's discovery or demand library file from its own papers")
-    p.add_argument("--kind", required=True, choices=tuple(dict.fromkeys((*EXAMPLE_KINDS, *DEMAND_KINDS))))
+    p.add_argument("--kind", required=True, choices=tuple(dict.fromkeys((*EXAMPLE_KINDS, OSC_KIND, *DEMAND_KINDS))))
     p.add_argument("--example", action="store_true", help="stock the paper whole, as a wording and voice example")
     p.add_argument("--set-type", default=None, help="an example's kind of discovery set (requests_for_admission)")
     p.add_argument(
@@ -204,6 +218,20 @@ def add_parser(sub: Any) -> None:
     p.add_argument("--out", required=True, help="the directory to write the made file into")
     p.add_argument(
         "--inputs", default=None, help="the drafting firm-inputs dir (default: the drafting lane's inputs env var)"
+    )
+    p.add_argument(
+        "--front",
+        type=int,
+        default=None,
+        help="a response to an OSC: how many body paragraphs after the caption are the firm's opening "
+        "(default: up to the first numbered point, else through 'as follows')",
+    )
+    p.add_argument(
+        "--tail",
+        type=int,
+        default=None,
+        help="a response to an OSC: how many paragraphs before the Dated line are the firm's closing prose "
+        "(default: those after the last numbered point; none when its points are not numbered)",
     )
     p.add_argument("--allow-partial", action="store_true", help="stock even when one block kept a case fact")
     p.set_defaults(fn=cmd)
