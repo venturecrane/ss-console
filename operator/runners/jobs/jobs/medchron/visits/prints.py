@@ -130,7 +130,7 @@ def _added(b: Section, a: Section, w: _Words) -> list[int] | None:
 def _addendum(b: Section, a: Section, new: list[int]) -> Addendum:
     keep = sorted({j for k in new for j in (k - 1, k) if j >= 0})
     part = Section(b.file_index, b.file, b.date, b.kind, b.facility, [b.lines[k] for k in keep], set(b.dates))
-    part.sid, part.furniture = b.sid + "a", b.furniture
+    part.sid, part.furniture, part.heads = b.sid + "a", b.furniture, set(b.heads)
     page = a.pages[-1]
     ctx = _norm(b.lines[keep[0]][2])
     for p, _, t in a.lines:

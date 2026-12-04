@@ -1,17 +1,21 @@
 """A redo rebuilds from the delivered job's saved work; it reads nothing again.
 
-WHY (2026-12-02). A redo of a delivered chronology in the current form (each
-visit written once) changes only what happens from the merge on: the records,
-their text and pictures, the map of every chunk and the assembled entries are
-the delivered job's, already paid for. So the redo starts from them.
+WHY (2026-12-02; from ``visit_cut`` since 2026-12-03, plan chron-visit-first).
+A redo of a delivered chronology in the current form (each visit cut out of
+the pages and written once) changes what happens from ``visit_cut`` on: the
+records, their text and pictures, their transcripts and the units are the
+delivered job's, already paid for. So the redo starts from them. The writer
+runs again, one request per visit: the delivered job's window maps
+(``chunk-*``, ``map-*``) and everything assembled from them are never seeded
+(``NEVER_SEEDED``).
 
-ONLY WHAT COMES BEFORE THE MERGE IS SEEDED (``SEED_ALLOW``). An earlier
+ONLY WHAT COMES BEFORE ``visit_cut`` IS SEEDED (``SEED_ALLOW``). An earlier
 version copied the delivered job's whole directory less a deny-list, and the
 old job's later files rode into the redo: the old body (without its Prior
 Medical History), its exhibit merges in the limitations, its page drops on new
 exhibit numbers, its audit release. Now the redo's own directory holds only
-the inputs the stages before the merge produced, which the redo does not run
-again, and nothing any stage from the merge on writes.
+the inputs the stages before ``visit_cut`` produced, which the redo does not
+run again, and nothing any stage from ``visit_cut`` on writes.
 
 THE DELIVERED JOB'S LATER WORK IS A READ-ONLY SIDE COPY (``PRIOR``), beside the
 redo's directory, never in it. ``redo_reuse`` reads it to reuse a paid answer
@@ -24,7 +28,7 @@ whose question is unchanged; no stage reads it as its own.
    redo's envelope (``redo_staging``), so a second run never touches it.
 2. ``seed`` (the daemon, root, writing the redo's ``job.yaml``) copies ``seed/``
    into the redo's ``data/<slug>/`` and ``prior/`` to ``data/redo-prior/``
-   once, reopens every stage from ``merge`` on, and writes ``redo-seed.json``.
+   once, reopens every stage from ``visit_cut`` on, and writes ``redo-seed.json``.
 3. A redo not seeded is refused by its first stage, ``list_matter``
    (``listing.UNSEEDED_EXIT``), before it reads anything, so it can never fall
    back to a paid fresh run.
@@ -45,10 +49,12 @@ from .redo_reuse import PRIOR_DIR
 SEED_DIR = "redo-seed"
 MARKER = "redo-seed.json"
 PRIOR = PRIOR_DIR
-FROM_STAGE = "merge"
+FROM_STAGE = "visit_cut"
 
-#: Everything a redo's own directory starts from: what the stages before the
-#: merge wrote, and nothing the merge or any later stage writes. A top-level
+#: Everything a redo's own directory starts from: what the stages before
+#: ``visit_cut`` wrote (page text in ``text``, transcripts in
+#: ``extracted.jsonl`` and ``ocr_results.jsonl``), and nothing ``visit_cut``
+#: or any later stage writes. A top-level
 #: name is a file, or a directory copied whole; ``runs/*/<name>`` is per unit.
 SEED_ALLOW: tuple[str, ...] = (
     # list_matter, decide_selection, download
@@ -84,29 +90,42 @@ SEED_ALLOW: tuple[str, ...] = (
     "identity_holds.json",
     "orphans.json",
     "orphan_holds.json",
-    # per unit: the run's stage marks and form, identity, map, repair, assemble
+    # per unit: the run's stage marks and form, identity
     "runs/*/state.json",
     "runs/*/form.json",
     "runs/*/identity_*.json",
+    # The visit stages' saved paid answers (visit_cut's index requests,
+    # visit_check's repairs), each keyed by sha256 of its system prompt, model
+    # and request text (``saved_answers``): a redo asking the same request
+    # reads it and pays nothing; a changed request misses it and is asked.
+    "runs/*/visit_answers",
+)
+#: The unit folders of ``SEED_ALLOW`` whose files are seeded (one level, no deeper).
+SEED_DIRS: tuple[str, ...] = ("visit_answers",)
+#: The delivered job's writer output and its own visit records (its saved
+#: paid answers excepted, which ``SEED_ALLOW`` names by key). Never
+#: seeded, whatever ``SEED_ALLOW`` says: the redo cuts and writes every visit
+#: again (``visit_cut``, ``map``), and its render reads only its own
+#: ``visits.json`` (``redo.not_once``). The window maps are why: seeded, a
+#: resumed map would skip every window already written.
+NEVER_SEEDED: tuple[str, ...] = (
     "runs/*/chunk-*",
     "runs/*/map-*",
-    "runs/*/repair-*.json",
-    "runs/*/unread_pages.json",
-    "runs/*/exhibit_map.json",
-    "runs/*/entries.md",
-    "runs/*/clusters.md",
-    "runs/*/billing_dates.md",
-    "runs/*/conflicts.md",
-    "runs/*/files_seen.md",
+    "runs/*/visits.json",
+    "runs/*/visit-packets",
+    "runs/*/visit_holds.json",
+    # visit_recut's record is its once-per-unit cap: seeded, the redo's map
+    # would never re-cut. Its retired maps match map-* and chunk-* above.
+    "runs/*/visit_recut.json",
+    "runs/*/visit_check.json",
+    "runs/*/visit_check",
+    "runs/*/merged_union.md",
+    "runs/*/visit_once.json",
+    "runs/*/visit_once",
 )
-#: What ``visit_once`` writes (docs/plans/chron-visit-once/plan.md, "Redo
-#: (#4315)"): its baseline, its record and its answer cache. Never seeded,
-#: whatever ``SEED_ALLOW`` says: the redo composes every visit from its own
-#: merge, and its render reads only its own record (``redo.not_once``).
-NEVER_SEEDED: tuple[str, ...] = ("runs/*/merged_union.md", "runs/*/visit_once.json", "runs/*/visit_once")
 #: The keys of ``form.json`` that record the visits form, dropped from the
 #: seeded copy: the redo decides its own (``form.visits_decide``: a redo is
-#: `once`), never the delivered job's `each_writeup`.
+#: `visit_first`), never the delivered job's `each_writeup`.
 VISITS_KEYS = ("visits", "visits_why", "redo_of")
 
 
@@ -213,14 +232,15 @@ def allowed(rel: Path) -> bool:
     if decision(rel) is not None:
         return rel.as_posix() in CARRIED  # any other one refuses the redo (``present``)
     if parts[0] == "runs":
-        return len(parts) == 3 and any(
-            p.startswith("runs/*/") and fnmatch.fnmatchcase(parts[2], p[len("runs/*/") :]) for p in SEED_ALLOW
-        )
+        # A unit's own files, and the files directly in a folder ``SEED_DIRS`` names.
+        if not (len(parts) == 3 or (len(parts) == 4 and parts[2] in SEED_DIRS)):
+            return False
+        return any(p.startswith("runs/*/") and fnmatch.fnmatchcase(parts[2], p[len("runs/*/") :]) for p in SEED_ALLOW)
     return any("/" not in p and fnmatch.fnmatchcase(parts[0], p) for p in SEED_ALLOW)
 
 
 def _never_seeded(rel: Path) -> bool:
-    """``rel`` is ``visit_once``'s, or under it (``NEVER_SEEDED``)."""
+    """``rel`` is the delivered job's writer output or visit record, or under one (``NEVER_SEEDED``)."""
     p = rel.as_posix().split("/")
     return len(p) >= 3 and p[0] == "runs" and any(fnmatch.fnmatchcase(f"runs/*/{p[2]}", n) for n in NEVER_SEEDED)
 
@@ -276,7 +296,7 @@ def _unit_of(rel: Path) -> str | None:
 
 def seed(staged: Path, slug_dir: Path, units: list[str], reopen: list[str]) -> bool:
     """Copy the staged work into the redo's ``slug_dir`` and its side copy
-    beside it once, and reopen ``reopen`` (every stage from ``merge`` on) in
+    beside it once, and reopen ``reopen`` (every stage from ``visit_cut`` on) in
     each unit's state. True when seeded now, False when it already was (a
     resume keeps its own state)."""
     from .state import RunState, state_path

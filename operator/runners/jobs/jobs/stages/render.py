@@ -303,8 +303,8 @@ REDO_EXITS = {
     ),
     3: (
         "held",
-        "redo_no_collapse: render: the redo's record does not show each visit written once (no visit_once "
-        "record, a visit fell back or was left as merged, none was composed, or the new document runs over "
+        "redo_no_collapse: render: the redo's record does not show each visit written once (no visits.json "
+        "from visit_cut, no visit cut, a visit packet held, or the new document runs over "
         "85% of the delivered pages), so the redo's "
         "reply could not be true; nothing was filed",
     ),

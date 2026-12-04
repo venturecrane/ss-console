@@ -288,3 +288,56 @@ def test_a_silent_file_the_composer_may_not_have_read_still_holds(
     rc, log = _gate(job_dir, firm_config_path, data_root)
     assert rc == 1 and any("COVERAGE GATE HOLD (integrity)" in line for line in log), log
     assert json.loads((sd / "runs" / "alpha" / "coverage_unexplained.json").read_text()) == ["image001.jpg (2).jpg"]
+
+
+# ---- chron-visit-first (2026-12-03): a file visit_cut set aside whole -------------
+def _set_aside_scene(data_root: Path, *, kept_page: bool) -> Path:
+    """f2 is a second print of f1's visit; every page of it set aside, unless
+    `kept_page` (one page of it stays in the residual)."""
+    sd = _scene(data_root)
+    rows = [
+        {"id": "f1", "name": "clinic note", "ext": ".pdf", "ok": True, "chars": 245},
+        {"id": "f2", "name": "clinic note copy", "ext": ".pdf", "ok": True, "chars": 245},
+    ]
+    seed_raw_manifest(data_root, rows)
+    (sd / "units" / "alpha.json").write_text(json.dumps(rows))
+    rd = sd / "runs" / "alpha"
+
+    def where(fid: str, name: str) -> dict:
+        return {"sid": f"{fid}-s1", "file": name, "file_id": fid, "pages": [1], "lines": 4}
+
+    rec = {
+        "form": "visit_first", "packet_chars": 1000, "counts": {"visits": 1}, "packets": [],
+        "visits": [{"vid": "v1", "kept": [where("f1", "clinic note.pdf")], "addenda": [],
+                    "aside": [{**where("f2", "clinic note copy.pdf"), "cover": where("f1", "clinic note.pdf")}]}],
+        "residual": [{"file": "clinic note copy.pdf", "file_id": "f2", "pages": [2], "whole_pages": {}}] if kept_page else [],
+    }  # fmt: skip
+    (rd / "visits.json").write_text(json.dumps(rec))
+    return sd
+
+
+def test_a_file_every_page_of_which_visit_cut_set_aside_is_explained_by_rule_and_named(
+    job_dir: Path, firm_config_path: Path, data_root: Path
+) -> None:
+    """The writer never sees a file whose every page repeats another print of
+    the same visit, so it draws no entry from it. That is not loss: it is
+    explained by rule, naming the file it repeats, and Limitations names it."""
+    sd = _set_aside_scene(data_root, kept_page=False)
+    rc, log = _gate(job_dir, firm_config_path, data_root)
+    assert rc == 0, log
+    rows = {r["name"]: r for r in coverage_decide.rows(sd, "alpha")}
+    got = rows["clinic note copy.pdf"]
+    assert got["by"] == "rule" and "clinic note.pdf" in got["reason"] and "visit_cut" in got["source"]
+    rule = coverage_stage.rule_rows(sd, "alpha", config_mod.load(str(firm_config_path)))
+    assert [r["name"] for r in rule] == ["clinic note copy.pdf"]
+
+
+def test_a_set_aside_file_with_a_kept_page_is_not_explained_by_the_repeat_rule(
+    job_dir: Path, firm_config_path: Path, data_root: Path
+) -> None:
+    """The falsifier: one page of the file stays in the residual, so the writer
+    saw it, and its absence from the document is not explained by the rule."""
+    sd = _set_aside_scene(data_root, kept_page=True)
+    assert coverage_stage.set_aside_files(sd / "runs" / "alpha") == {}
+    rc, log = _gate(job_dir, firm_config_path, data_root)
+    assert rc == 1 and any("COVERAGE GATE HOLD (integrity)" in line for line in log), log

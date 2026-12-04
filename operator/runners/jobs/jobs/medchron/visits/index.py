@@ -1,6 +1,7 @@
 """The index request: one per section code cannot date, on the mechanical tier.
 
-A file's pages ahead of its first dated heading are one section no date keys
+A run of pages with no dated heading (ahead of a file's first one, or a new
+document a page title starts after a dated note) is a section no date keys
 (``sections.FileCut.undated``). ``visit_cut`` sends each such section once
 (the count is code's: one per undated section, ``Cut.undated_sections``), as
 text with its page marks, and asks for the row shape of the page finder's
@@ -77,7 +78,7 @@ def date_of(answer: Any) -> str | None:
 
 class Indexer:
     """``cut``'s ``index`` callback for one unit: asks (or reuses) the request
-    for each section and remembers each answer by file id (``answers``), which
+    for each section and remembers each answer by section id (``answers``), which
     ``visits.json`` keeps so the re-cut rebuilds the same cut at $0."""
 
     def __init__(self, sr: Any, run_dir: Path) -> None:
@@ -99,7 +100,7 @@ class Indexer:
                 self.cache,
                 stage=STAGE,
                 kind=KIND,
-                key=sec.file_id,
+                key=sec.sid,
                 validate=valid,
                 max_tokens=MAX_TOKENS,
                 retry_max_tokens=RETRY_MAX_TOKENS,
@@ -108,10 +109,10 @@ class Indexer:
         except SA.Invalid:
             got = None
         date = date_of(got)
-        self.answers[sec.file_id] = date
+        self.answers[sec.sid] = date
         return date
 
 
 def replay(answers: dict[str, Any]) -> Callable[[Section], str | None]:
     """The callback that gives back the answers ``visit_cut`` recorded ($0)."""
-    return lambda sec: (answers or {}).get(sec.file_id) or None
+    return lambda sec: (answers or {}).get(sec.sid) or None

@@ -1066,8 +1066,9 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
 # the golden above, graded on (a)-(e) like every other (regenerate with --write).
 # The firm is told nothing on any of these (plan: "Firm told nothing on any
 # hold; the watch session answers"); the cell grades firm_messages == 0.
-# The ``visit_once`` cells stay until that stage is removed (another builder's
-# job); these rows sit beside them.
+# The ``visit_once`` cells left the golden with that stage (2026-12-03).
+# ``visit_cut`` exit 3 (a redo begun in the retired form, refused, $0) is a
+# cell of the golden from the dag's own exit map; it has no row here.
 # Each row: (name, stage, exit code, outcome, words the exit's reason must
 # carry, the plan line it encodes). The code numbers are this answer key's
 # choice; the builder may renumber in both places.

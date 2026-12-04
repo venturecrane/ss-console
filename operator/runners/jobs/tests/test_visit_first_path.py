@@ -50,6 +50,7 @@ class StandInWriter:
     def __init__(self, heading: str) -> None:
         self.heading = heading
         self.requests: list[str] = []
+        self.index: list[str] = []
         self.lock = threading.Lock()
         self.messages = NS(create=self._create, stream=self._stream, batches=None)
 
@@ -83,7 +84,14 @@ class StandInWriter:
     def _reply(self, params: dict[str, Any]) -> NS:
         content = params["messages"][0]["content"]
         text = content if isinstance(content, str) else "".join(b.get("text", "") for b in content)
-        reply = self.answer(text)
+        system = params.get("system")
+        system = system if isinstance(system, str) else "".join(b.get("text", "") for b in system or [])
+        if system.startswith("You index pages"):  # visit_cut's index request: no section date found
+            with self.lock:
+                self.index.append(text)
+            reply = json.dumps({"pages": [{"page": int(p), "sections": []} for p in PAGE.findall(text)]})
+        else:
+            reply = self.answer(text)
         usage = NS(input_tokens=len(text) // 4, output_tokens=len(reply) // 4)
         usage.cache_read_input_tokens = usage.cache_creation_input_tokens = 0
         return NS(content=[NS(type="text", text=reply)], stop_reason="end_turn", usage=usage)
@@ -126,7 +134,7 @@ def ran(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     # A fresh run: the front half's StageRun caches a doorway built on the refusing client.
     sr = replace(pipeline._stage_run(b), client_factory=lambda: writer)
     mp = pytest.MonkeyPatch()
-    mp.setattr(K, "PACKET_SHARE", 0.06)  # ~7,700 characters: large visits go out in parts
+    mp.setattr(K, "PACKET_SHARE", 0.02)  # ~2,600 characters: large visits go out in parts
     try:
         rcs = {name: fn(sr) for name, fn in (("visit_cut", visit_cut.run), ("map", compose.run),
                                               ("assemble", assemble.run), ("merge", merge.run))}  # fmt: skip
@@ -149,6 +157,8 @@ def test_every_stage_finished_and_the_writer_got_only_packets_and_windows(ran):
     assert ran["rcs"] == {"visit_cut": 0, "map": 0, "assemble": 0, "merge": 0}, "\n".join(ran["log"][-60:])
     rec = json.loads((ran["d"] / "visits.json").read_text(encoding="utf-8"))
     assert len(ran["writer"].requests) == len(rec["packets"])
+    assert len(ran["writer"].index) == len(rec["index_answers"]) >= 1, "one index request per undated section"
+    assert json.loads((ran["d"] / "visit_recut.json").read_text(encoding="utf-8"))["changed"] is False
     assert any(int(p["parts"]) > 1 for p in rec["packets"]), "the small packet size splits some visit"
     kinds = Counter(p["kind"] for p in rec["packets"])
     assert kinds[K.VISIT] >= len(rec["visits"]) and kinds[K.RESIDUAL] >= 1

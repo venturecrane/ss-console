@@ -95,8 +95,8 @@ class Cut:
         return [(str(fc.file["id"]), p) for fc in self.files for p in sorted(fc.residual_pages)]
 
     def undated_sections(self) -> int:
-        """Sections no date keys (one per file at most): what an index request would date."""
-        return sum(1 for fc in self.files if fc.undated is not None)
+        """Sections no date keys: what the index requests would date (one each)."""
+        return sum(len(fc.undated) for fc in self.files)
 
 
 class AliasCanon:
@@ -184,10 +184,10 @@ def cut(
     fcs = [cut_file(k, f, reader(f), cfg, canon) for k, f in enumerate(rows, 1)]
     if index is not None:
         for fc in fcs:
-            if fc.undated is not None:
-                got = index(fc.undated)
-                if got and _printed(fc.undated, got):
-                    fc.promote(fc.undated, got)
+            for sec in list(fc.undated):
+                got = index(sec)
+                if got and _printed(sec, got):
+                    fc.promote(sec, got)
     out = Cut(fcs, group([s for fc in fcs for s in fc.sections], fcs), canon)
     check(out)
     return out
@@ -315,8 +315,21 @@ def partition_problems(files: Any, c: Cut) -> list[str]:
     return out
 
 
+def date_problems(c: Cut) -> list[str]:
+    """Each section of a visit (kept or set aside) keyed or headed by a date other
+    than the visit's (empty: every visit holds one date). A section keys by its
+    own date line, so a visit never holds two dates (plan, "Sections")."""
+    out: list[str] = []
+    for v in c.visits.values():
+        for s in [*v.prints.kept, *(a.section for a in v.prints.set_aside)]:
+            other = sorted(({str(s.date)} | s.heads) - {v.date})
+            if other:
+                out.append(f"{v.vid} {v.date} holds {s.sid} ({s.name} p.{s.page}) headed {', '.join(other)}")
+    return out
+
+
 def check(c: Cut) -> None:
-    """The partition invariant, or ``PartitionError`` naming the first broken line."""
-    problems = partition_problems(None, c)
+    """The partition and one-date invariants, or ``PartitionError`` naming the first break."""
+    problems = partition_problems(None, c) + date_problems(c)
     if problems:
         raise PartitionError(f"{problems[0]} ({len(problems)} line(s) in all)")

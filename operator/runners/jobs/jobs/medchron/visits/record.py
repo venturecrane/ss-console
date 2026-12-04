@@ -18,6 +18,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from ...filing import full_name
 from .. import form as FORM, pages_record as PR
 from .cut import Cut
 from .packets import RESIDUAL, VISIT, Packet
@@ -117,7 +118,7 @@ def write(
         for v in c.visits.values()
     ]
     residual = [
-        {"file": f"{fc.file['name']}{fc.file.get('ext') or ''}", "file_id": str(fc.file["id"]),
+        {"file": full_name(fc.file), "file_id": str(fc.file["id"]),
          "pages": sorted({p for p, _, _ in fc.residual}), "whole_pages": {str(k): w for k, w in fc.residual_pages.items()}}
         for fc in c.files if fc.residual
     ]  # fmt: skip

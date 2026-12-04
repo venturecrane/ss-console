@@ -262,9 +262,11 @@ def _reason_key(reason: str) -> str:
 
 
 def _write_merged(d: Path, text: str) -> None:
-    """``merged.md`` and its baseline ``merged_union.md``, the same bytes:
-    ``visit_once`` reads the union and rewrites ``merged.md`` from it, so a
-    redone ``visit_once`` always starts from merge's own output."""
+    """``merged.md`` and its baseline ``merged_union.md``, the same bytes.
+    ``visit_check`` may rewrite ``merged.md`` after merge (one repair per
+    failing visit) and keeps its own copy of what it checked
+    (``visit_check/merged.md.orig``); the union stays merge's own output,
+    read by no later stage."""
     for name in ("merged.md", "merged_union.md"):
         (d / name).write_text(text, encoding="utf-8")
 

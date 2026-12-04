@@ -70,7 +70,6 @@ Tests fail with ImportError until the modules exist; that is intended.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -403,6 +402,7 @@ def test_risk_5_a_long_hospital_day_splits_by_section_and_reprints_stay_in_one_p
     boundaries; every kept section is in exactly one part; a print overlapping
     another by at least half its shingles (kept whole, not contained) rides in
     the same part; no part passes the size."""
+
     def note(k: int, lines: list[str]) -> str:
         return "SAGUARO GENERAL HOSPITAL\nProgress Note\nDate of Service: 06/01/2025\n" + "\n".join(lines)
 
@@ -475,13 +475,25 @@ def test_risk_9_the_checks_hold_nothing_on_an_entry_that_states_its_pages_faithf
     assert V.coverage("\n\n".join(paras), [page]) == []
 
 
-def test_risk_10_map_and_visit_check_are_priced_by_the_projection():
+def test_risk_10_map_and_visit_check_are_priced_by_the_projection(monkeypatch: pytest.MonkeyPatch):
     """Risk 10: reasoning tokens are an assumption, so the projection prices
-    ``map`` (packets not yet written) and ``visit_check`` (re-priced from usage)."""
-    from jobs.medchron import projection
+    ``map`` (packets not yet written) and ``visit_check`` (re-priced from usage);
+    one that cannot be computed is unprojected (None), never fatal."""
+    from jobs.medchron import projection, visit_price
 
-    src = Path(projection.__file__).read_text(encoding="utf-8")
-    assert re.search(r"[\"']visit_check[\"']", src) and re.search(r"[\"']map[\"']", src)
+    monkeypatch.setattr(visit_price, "map_usd", lambda *a: 1.25)
+    monkeypatch.setattr(visit_price, "check_usd", lambda *a: 2.5)
+    logged: list[str] = []
+    drv = SimpleNamespace(slug_dir=Path("x"), cfg=None, pricing=None, log=logged.append)
+    ctx = SimpleNamespace(unit=SimpleNamespace(unit="u"))
+    usd = lambda name: projection.stage_usd(drv, SimpleNamespace(name=name), ctx, Path("x"))  # noqa: E731
+    assert (usd("map"), usd("visit_check")) == (1.25, 2.5)
+
+    def broken(*a):
+        raise OSError
+
+    monkeypatch.setattr(visit_price, "map_usd", broken)
+    assert usd("map") is None and logged and "could not be computed" in logged[-1]
 
 
 def test_risk_11_two_same_day_encounters_at_one_facility_are_one_visit_both_stated_in_order():

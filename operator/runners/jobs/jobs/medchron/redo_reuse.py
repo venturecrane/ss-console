@@ -1,7 +1,7 @@
 """A redo pays only for what changed: the delivered job's paid answers, reused by content.
 
-WHY (2026-12-02). A redo rebuilds a delivered chronology from the merge on
-(``redo_seed``). Every paid stage after the merge asks a question the
+WHY (2026-12-02). A redo rebuilds a delivered chronology from ``visit_cut`` on
+(``redo_seed``). Every paid stage after the writer asks a question the
 delivered job may already have answered. An answer is reused only when the
 QUESTION is the same, never because a file sat in the same place: copying the
 old job's later files into the redo once shipped the old body, its exhibit
@@ -16,7 +16,7 @@ question:
   provider key, ``cluster_of``), with the model, the system prompt's content
   and the claimed injuries the delivered job recorded (``FILTER_QUESTION``),
   only when those verdicts rebuild what it kept and left out, and never for a
-  visit ``visit_once`` recomposed in the redo (``recomposed``).
+  visit the redo wrote anew (``recomposed``: in the visit-first form, every one).
 * ``classify_scanned``: a scanned page's label by the page itself (its text
   signature, or its picture when it has too little text; ``exhibit_merge.Sigs``),
   only from a delivered run whose controls passed and that asked with the same
@@ -86,25 +86,32 @@ def cluster_of(text: str) -> tuple[str, str]:
 def filter_key(text: str, model: str, injuries: str, prompt: str) -> str:
     """The filter's question for one entry: its visit (``cluster_of``), the
     model, the prompt's content and the injuries. Not the entry's words: a
-    redo re-runs the merge, which may reword a visit it did not recompose
+    redo re-runs the writer and the merge, which may reword a visit
     (``recomposed`` decides which visits are asked again)."""
     iso, provider = cluster_of(text)
     return key(stage="filter", date=iso, provider=provider, model=model, injuries=injuries, prompt=prompt)
 
 
 def recomposed(run: Path) -> set[str]:
-    """The entries ``visit_once`` rewrote in this run (in ``merged.md``, not
-    in its ``merged_union.md``), by their stripped text: each is a new visit
-    and the filter asks about it again. Empty when the union is not kept."""
+    """The entries this run wrote anew, by their stripped text: each is a new
+    visit and the filter asks about it again. In the visit-first form
+    (``visits.json``, ``visit_cut``) every entry the merge left is one
+    (``entries.md`` and ``merged.md``, the files ``filter`` reads): the writer
+    wrote each visit once from every print, so no delivered verdict answered
+    its question. Empty otherwise."""
     from ..stages import scope
+    from .visits import record as R
 
-    try:
-        union = (run / "merged_union.md").read_text(encoding="utf-8")
-        merged = (run / "merged.md").read_text(encoding="utf-8")
-    except OSError:
+    if R.read(run) is None:
         return set()
-    was = {e["text"].strip() for e in scope.split_entries(union)}
-    return {e["text"].strip() for e in scope.split_entries(merged)} - was
+    out: set[str] = set()
+    for name in ("entries.md", "merged.md"):
+        try:
+            text = (run / name).read_text(encoding="utf-8")
+        except OSError:
+            continue
+        out |= {e["text"].strip() for e in scope.split_entries(text)}
+    return out
 
 
 def _scoped_as_delivered(run: Path, pre: list[dict[str, str]], post: list[dict[str, str]], said: dict) -> bool:

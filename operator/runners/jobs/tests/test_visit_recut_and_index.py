@@ -119,7 +119,7 @@ def test_the_index_date_printed_on_a_heading_line_is_accepted_saved_and_reused(t
     assert "[p.1]" in call["messages"][0]["content"] and '"pages"' in call["system"]
     rec = R.read(sr.d)
     assert rec is not None and [(v["date"], v["facility"].upper()) for v in rec["visits"]] == [("2025-02-11", FAC)]
-    assert rec["index_answers"] == {"id-pt": "2025-02-11"} and rec["residual"] == []
+    assert rec["index_answers"] == {"f001u001": "2025-02-11"} and rec["residual"] == []
     saved = list((sr.d / IX.DIR).glob("index-*.json"))
     assert len(saved) == 1
     assert visit_cut.run(sr) == 0  # a resume
@@ -260,3 +260,21 @@ def test_a_two_entry_answer_whose_second_date_is_printed_as_a_heading_is_cut_aga
     assert CV.run(sr, sr.d, "system", 1000) == 0
     assert composed == [[1, 2], [3]]
     assert not (sr.d / CV.HOLDS).exists()
+
+
+def test_a_new_cut_clears_the_last_cuts_recut_cap_and_holds_so_its_map_recuts_again(tmp_path, monkeypatch):
+    two = answer(entry("03/04/2025", "a.pdf"), entry("03/04/2025", "a.pdf", 2))
+    sr, _ = cut_and_answer(tmp_path, {"v001": two, "v002": answer(entry("03/11/2025", "b.pdf"))})
+    monkeypatch.setattr(CV, "_compose", lambda *_a: 0)
+    ran: list[int] = []
+    real = RV.run
+    monkeypatch.setattr(RV, "run", lambda *a: ran.append(1) or real(*a))
+    assert CV.run(sr, sr.d, "system", 1000) == CV.EXIT_HELD and ran == [1]
+    assert (sr.d / RV.RECORD).exists() and (sr.d / CV.HOLDS).exists()
+    assert visit_cut.run(sr) == 0
+    assert not (sr.d / RV.RECORD).exists() and not (sr.d / CV.HOLDS).exists()
+    for row in CV._rows(sr.d):
+        text = two if row["vid"] == "v001" else answer(entry("03/11/2025", "b.pdf"))
+        (sr.d / f"map-{int(row['i']):02d}.md").write_text(text, encoding="utf-8")
+    assert CV.run(sr, sr.d, "system", 1000) == CV.EXIT_HELD
+    assert ran == [1, 1], "the second map re-cuts"

@@ -28,6 +28,7 @@ from __future__ import annotations
 from ..medchron.visits import index as IX, record as R
 from ..medchron.visits.cut import PartitionError, cut
 from ..medchron.visits.packets import build, packet_chars
+from . import compose_visits as CV, visit_recut as RV
 from .base import StageRun, read_json
 
 #: Exit codes (``medchron/dag``): the partition invariant failed (REFUSED, $0);
@@ -58,6 +59,8 @@ def run(sr: StageRun) -> int:
         return EXIT_INFRA
     packets = build(c, max_tokens)
     rec = R.write(d, c, packets, packet_chars(max_tokens), {"index_answers": indexer.answers})
+    for stale in (RV.RECORD, CV.HOLDS):  # a new cut gets its own one re-cut pass and its own holds
+        (d / stale).unlink(missing_ok=True)
     n = rec["counts"]
     dated = sum(1 for v in indexer.answers.values() if v)
     sr.log(

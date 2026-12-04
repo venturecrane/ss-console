@@ -159,3 +159,28 @@ def test_a_redo_refusal_takes_its_sub_from_its_own_head(reg):
         assert mx.words_sub(reg, "redo_refused", f"redo_refused:{sub}: the job named is x") == sub
     assert mx.reason_code("redo_refused:not_root: x") == "redo_refused"
     assert mx.words_sub(reg, "redo_refused", "redo_refused: no sub named") == ""
+
+
+# -- visit first (plan chron-visit-first, 2026-12-03) ---------------------------------------
+
+#: The visit-first exits as medchron/dag.py writes them: visit_cut refused (3, 4)
+#: and incomplete (75); map held (2); visit_check held (2, 3) and incomplete (75).
+VISIT_FIRST_REASONS = {
+    "visit_cut refused: the redo began in a form this release no longer runs": "visit_cut",
+    "visit_cut refused: the partition invariant failed (a page line in no kept section)": "visit_cut",
+    "visit_cut incomplete: an index request was refused or cut off after its retries": "visit_cut",
+    "map held: a visit packet's answer holds zero or several entries": "map",
+    "visit_check held: a number, drug or negation is not on a page its entry cites": "visit_check",
+    "visit_check held: a visit has more than one entry after the re-cut": "visit_check",
+    "visit_check incomplete: a repair request was refused or cut off after its retries": "visit_check",
+}
+
+
+@pytest.mark.parametrize(("reason", "code"), sorted(VISIT_FIRST_REASONS.items()))
+def test_each_visit_first_ending_reads_as_a_known_chronology_code(reg, reason, code):
+    assert mx.reason_code(reason) == code
+    assert reg.known("medchron", code) and not reg.known("records", code)
+
+
+def test_the_retired_visit_once_ending_stays_known_for_rows_written_before_the_release(reg):
+    assert reg.known("medchron", "visit_once")

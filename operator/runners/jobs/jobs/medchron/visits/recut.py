@@ -70,7 +70,7 @@ def _other_date(s: Section, own: str, want: str | None, dates: set[str]) -> str 
 
 
 def _copy(s: Section) -> Section:
-    return replace(s, lines=list(s.lines), dates=set(s.dates))
+    return replace(s, lines=list(s.lines), dates=set(s.dates), heads=set(s.heads))
 
 
 def _residual_section(fc: FileCut, pages: Iterable[int], date: str, facility: str) -> Section | None:
@@ -82,12 +82,10 @@ def _residual_section(fc: FileCut, pages: Iterable[int], date: str, facility: st
     fc.residual = [ln for ln in fc.residual if ln[0] not in take]
     for p in take:
         fc.residual_pages.pop(p, None)
-    if fc.undated is not None:
-        gone = {(p, i) for p, i, _ in lines}
-        fc.undated = replace(fc.undated, lines=[ln for ln in fc.undated.lines if (ln[0], ln[1]) not in gone])
-        if not any(t.strip() for _, _, t in fc.undated.lines):
-            fc.undated = None
-    sec = Section(fc.file_index, fc.file, date, "residual", facility or None, lines, {date})
+    gone = {(p, i) for p, i, _ in lines}
+    left = [replace(u, lines=[ln for ln in u.lines if (ln[0], ln[1]) not in gone]) for u in fc.undated]
+    fc.undated = [u for u in left if any(t.strip() for _, _, t in u.lines)]
+    sec = Section(fc.file_index, fc.file, date, "residual", facility or None, lines, {date}, heads={date})
     sec.sid = f"f{fc.file_index:03d}r{take[0]:04d}"
     sec.furniture = next((s.furniture for s in fc.sections), frozenset())
     return sec
@@ -104,7 +102,8 @@ def recut(
     the writer's)}; ``residual_entries``: {"date", "provider", "file_id",
     "pages"}. `c` is left as it was."""
     log = moves if moves is not None else Moves()
-    files = [replace(fc, residual=list(fc.residual), residual_pages=dict(fc.residual_pages)) for fc in c.files]
+    files = [replace(fc, residual=list(fc.residual), residual_pages=dict(fc.residual_pages), undated=list(fc.undated))
+             for fc in c.files]  # fmt: skip
     by_index = {fc.file_index: fc for fc in files}
     home: dict[str, str] = {}
     groups: dict[tuple[str, str], list[Section]] = {}
@@ -137,6 +136,7 @@ def recut(
             groups[k].remove(s)
             s.date = d
             s.dates.add(d)
+            s.heads = {d}  # re-keyed by the heading date of another visit the move found printed on it
             to = (d, S.facility_key(s.facility or v.facility) or f"#{s.sid}")
             groups.setdefault(to, []).append(s)
             labels.setdefault(to, s.facility or v.facility)
