@@ -19,10 +19,16 @@ nothing: it is replaced, not kept beside.
    pages by its own date line, gathers every print of it, and writes the visit
    once from all its sections; code checks every number and every negation in
    the entry against the sections it cites. A replay of a saved job produces
-   the whole chronology this way. State: not started.
+   the whole chronology this way. State: built (cutting, packets, page
+   labels, checks); cutting proven at $0 on the A&P job (12-04: 5 of 6 hand
+   visits whole, every vendor date in its visit, projected 61k words against
+   the vendor's 21.6k and today's 293k). Left: the checks' false-hold run, the
+   whole-job replay, merge and release.
 2. **Accident treatment first.** The chronology puts the visits for the
    accident in the request first and the earlier or unrelated history in its
-   own section after, nothing dropped. State: not started.
+   own section after, nothing dropped. Visits outside the accident treatment
+   are short entries (date, place, main finding, page); undated non-clinical
+   pages are one line each with their page. State: designing.
 3. **The A&P redo.** Job 01M8TBR8's chronology is redone with pieces 1 and 2,
    proven at $0 in the workspace against the vendor key (every vendor fact
    present, no visit repeated, every number and negation traced to its page),
