@@ -92,9 +92,14 @@ lists them. Today they are eight, and each is covered this way:
 | `production_list`      | a list of the documents in a folder or a production; a plain list when the firm has none |
 
 - `discovery_set`, `discovery_response`, `mediation_brief`, `memo` and `depo_outline` are the
-  kinds the drafting job makes, and the library setup job covers all five in one request.
+  kinds the drafting job makes from this table, and the library setup job covers all five, with
+  the pleadings chart below, in one request.
 - `demand_letter` is already written from the firm's own demand by the demand job; the job's
   reply says so, and you do not set one up.
+- `pleadings_chart` (a pleadings and parties chart) is not a render tool class, so it is not in the
+  table, but the library setup job makes it like the others: from the firm's own chart (a chart of
+  its pleadings, parties or counsel), never as a styles file. The drafting job lays the chart in
+  that file, and stops before anything is paid when the firm has none.
 - `letter` is not part of this setup. If asked, say plainly that letters are not part of setting
   up the document library, and promise nothing about them.
 
@@ -113,8 +118,8 @@ Call it with:
 
 - `kind`: `library` for the whole library ("set up the document library", "refresh the document
   library", and the library part of "initialize yourself and set up for our firm"); or one of
-  `discovery_set`, `discovery_response`, `mediation_brief`, `memo`, `depo_outline` when the
-  request names one kind ("set up our discovery responses").
+  `discovery_set`, `discovery_response`, `mediation_brief`, `memo`, `depo_outline`,
+  `pleadings_chart` when the request names one kind ("set up our discovery responses").
 - `attorney`: only when the request names one attorney's own documents ("set up Dana's memos"),
   the name exactly as the request gives it.
 - `matter`: only when the request points at the document on one matter for one kind ("set up our

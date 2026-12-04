@@ -109,6 +109,12 @@ DEFAULT_DIR = seat_layout.DRAFTING_INPUTS
 CONFIG_NAME = "drafting-firm.yaml"
 
 CLASSES = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
+#: The classes code lays from checked values (``charts.py``): no skeleton, prompt
+#: or exemplar of their own, so a firm's ``classes`` section never lists them.
+#: Each is made only in the firm's own marked file (``exemplar_gate``).
+CODE_CLASSES = ("pleadings_chart",)
+#: Every class a drafting job may be queued for.
+JOB_CLASSES = CLASSES + CODE_CLASSES
 MODEL_KEYS = ("transcription", "digest", "compose", "audit", "repair")
 #: Optional: the independent pre-delivery review's model (``review.py``).
 #: Absent, the review uses ``audit``, never ``compose``: on 2026-10-12 the
@@ -118,7 +124,7 @@ PROMPT_KEYS = ("digest", "compose", "audit", "repair")
 LABEL_STYLES = ("caps_bold_underline", "all caps, bold, underlined")
 MEDIATION_SECTIONS = 11
 #: The classes whose first draft can be made in a firm's MARKED Word file (brief_base.py, memo_base.py).
-FIRM_BASE_CLASSES = ("mediation_brief", "memo")
+FIRM_BASE_CLASSES = ("mediation_brief", "memo", *CODE_CLASSES)
 #: ``format.firm_bases.<class>.contract``: a marked file is filled through the
 #: class's plan (``base_lay.PLANS``); a styles file is the renderer's base, its
 #: body cleared and written fresh (``render.render(base=...)``), so any class

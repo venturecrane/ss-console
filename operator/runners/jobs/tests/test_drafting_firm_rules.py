@@ -74,7 +74,8 @@ def test_the_compilers_keys_are_the_lanes_keys():
     assert LR.SCHEMA_VERSION == layout_store.SCHEMA_VERSION
     # The bytes of layout_store.py are held to the overlay's by operator/bin/gen-skill-shared.py --check.
     assert set(LR.BASE_OWNS) == set(brief_base.BASE_OWNS)
-    assert set(LR.BASE_CLASSES) == set(firm.FIRM_BASE_CLASSES)
+    # A class code lays from checked values (the pleadings chart) takes no layout rule.
+    assert set(LR.BASE_CLASSES) == set(firm.FIRM_BASE_CLASSES) - set(firm.CODE_CLASSES)
 
 
 @pytest.mark.parametrize("key", sorted(checklist.LAYOUT_KEYS))

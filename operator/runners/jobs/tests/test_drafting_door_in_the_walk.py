@@ -12,6 +12,7 @@ import pytest
 from drafting_testkit import envelope, make_inputs, make_job, seat_with, standard_docs
 from jobs import request_additions as ra
 from jobs.drafting import endings
+from jobs.drafting.charts import Charts
 from jobs.drafting.outcome import REASON, DraftingFailed
 from jobs.drafting.revise.run import ReviseRun
 from jobs.drafting.run import DraftingRun
@@ -54,6 +55,11 @@ def test_every_walk_closes_the_door_before_the_request_is_read() -> None:
     assert fresh.index("self._close_request()") < fresh.index("self._place_finish()")
     assert fresh.rindex("self._close_request()") < fresh.index("self._finish(digest)")
     assert fresh.count("self._close_request()") == 2
+    # The pleadings chart's walk (charts.py) closes it too, before its read of the file.
+    assert "return self.chart_walk(f)" in fresh
+    chart = inspect.getsource(Charts.chart_walk)
+    assert chart.count("self._close_request()") == 1
+    assert chart.index("self._close_request()") < chart.index("self._chart_finish()")
     revise = inspect.getsource(ReviseRun._walk)
     assert revise.index("self._close_request()") < revise.index("self._estimate_revise")
 

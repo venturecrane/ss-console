@@ -23,15 +23,20 @@ from __future__ import annotations
 #: (``operator/contracts/document-kinds.yaml``). A brief or a memo is made with
 #: its marked plan (``drafting/brief_base.py``, ``drafting/memo_base.py``) when
 #: the firm's document fits it, else as a styles base (``styles_make.py``); the
-#: other three are always styles bases. A demand letter is not here: the demand
+#: other three are always styles bases. A pleadings chart is made only by its
+#: marked plan (``drafting/chart_base.py``). A demand letter is not here: the demand
 #: job already writes in the firm's own demand (its prototypes file).
-KINDS = ("discovery_set", "discovery_response", "mediation_brief", "memo", "depo_outline")
+KINDS = ("discovery_set", "discovery_response", "mediation_brief", "memo", "depo_outline", "pleadings_chart")
 #: The kinds with a marked plan.
-MARKED_KINDS = ("mediation_brief", "memo")
+MARKED_KINDS = ("mediation_brief", "memo", "pleadings_chart")
+#: The kinds made ONLY marked: the pleadings chart is laid from checked values into the
+#: firm's own tables (``drafting/chart_base.py``); a styles base has no table to lay them
+#: by, so a chart the plan refuses is never offered as one.
+MARKED_ONLY = ("pleadings_chart",)
 #: ``setup_kind`` for "set up the document library": one hunt per kind, one
 #: list per kind in one reply.
 LIBRARY = "library"
 #: The library file contracts this job makes (``operator_connector_sdk.library``).
 MARKED, STYLES = "marked", "styles"
 
-__all__ = ["KINDS", "LIBRARY", "MARKED", "MARKED_KINDS", "STYLES"]
+__all__ = ["KINDS", "LIBRARY", "MARKED", "MARKED_KINDS", "MARKED_ONLY", "STYLES"]

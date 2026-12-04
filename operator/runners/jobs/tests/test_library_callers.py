@@ -64,7 +64,12 @@ WRAPPERS = {(f"{JOBS}/drafting/library_pick.py", "pick_base"): [(f"{JOBS}/drafti
 #: Where each path makes its documents: the functions that ask the adapter.
 CALLERS = {
     "chat_tool": [(f"{CONNECTOR}/server.py", "_render_with_format")],
-    "drafting_job": [(f"{JOBS}/drafting/finish.py", "_render_unit"), (f"{JOBS}/drafting/placing.py", "_place_unit")],
+    "drafting_job": [
+        (f"{JOBS}/drafting/finish.py", "_render_unit"),
+        (f"{JOBS}/drafting/placing.py", "_place_unit"),
+        # The pleadings chart, laid in the firm's own chart file (charts.py).
+        (f"{JOBS}/drafting/charts.py", "_chart_render"),
+    ],
     "demand_job": [(f"{JOBS}/demand/run.py", "_select_format"), (f"{JOBS}/demand/run.py", "_build_deliverables")],
 }
 #: The functions that write a document's Word bytes.
@@ -320,6 +325,7 @@ HANDS_ON = [
     (f"{JOBS}/drafting/finish.py", "_render_unit", "lay_out", "made_in.held"),
     (f"{JOBS}/drafting/finish.py", "_render_unit", "lay_out", "styles=made_in.styles"),
     (f"{JOBS}/drafting/placing.py", "_place_unit", "render", "made_in.styles"),
+    (f"{JOBS}/drafting/charts.py", "_chart_render", "lay_out", "made_in.held"),
     (f"{JOBS}/demand/run.py", "_build_deliverables", "render_demand", "self._reference"),
     (f"{JOBS}/demand/run.py", "_select_format", "select", "self"),
 ]

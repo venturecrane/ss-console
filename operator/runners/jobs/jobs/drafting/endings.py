@@ -97,6 +97,10 @@ ENDINGS: dict[str, Ending] = {
     "revise_scope_unclear": Ending("smd", ("held",), False, "none"),
     "revise_declaration": Ending("smd", ("held",), False, "none"),
     "revise_set_unsupported": Ending("smd", ("held",), False, "none"),
+    # A pleadings chart with no pleading in the file (charts.py): SMD's, the firm asked nothing.
+    "pleadings_none": Ending("smd", ("held",), False, "none"),
+    # A pleading the read named and code could not stand on its own pages: SMD's, never filed short a row.
+    "pleadings_unconfirmed": Ending("smd", ("held",), False, "none"),
     "firm_base_unfit": _f(),
     "firm_base_lost": _f(),
     # No Word file of the firm's for the class: before any spend; SMD pins or accepts one, then resumes.

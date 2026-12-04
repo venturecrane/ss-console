@@ -78,6 +78,8 @@ codes:
       party_mismatch,
       party_unknown,
       phrase_missing,
+      pleadings_none,
+      pleadings_unconfirmed,
       policy_missing,
       prior_draft_routed,
       readback_mismatch,

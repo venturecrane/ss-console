@@ -27,7 +27,14 @@ from .demand import STRING, _origin, _refuse, _schema
 logger = logging.getLogger(__name__)
 
 #: ss-console library_setup_ledger.KINDS, in its order.
-KINDS = ("discovery_set", "discovery_response", "mediation_brief", "memo", "depo_outline")
+KINDS = (
+    "discovery_set",
+    "discovery_response",
+    "mediation_brief",
+    "memo",
+    "depo_outline",
+    "pleadings_chart",
+)
 #: ss-console library_setup_ledger.LIBRARY: every kind at once.
 LIBRARY = "library"
 
