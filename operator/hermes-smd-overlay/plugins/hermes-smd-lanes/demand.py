@@ -14,6 +14,19 @@ A turn no email opened submits nothing: a demand is always person-initiated.
 The broker then checks the rest (the skill enabled on the seat, the allowance,
 the requester on scope.admins, no unfinished demand on the matter) and answers
 with a job id or a reason to relay as it comes back.
+
+ONE DEMAND ACROSS SEVERAL MATTERS (2026-12-03). An email asking for a demand
+that names more than one matter (the model's ``matter_number`` and
+``claimants``, and every number the sender's own words write after
+"matter", ``shared.matters_named``) is a joint demand, never a demand on the
+first matter: it goes to the joint kind's door (:data:`JOINT_KIND`) and no
+per-matter demand starts. Until that kind is built, its door is the ending
+every unbuilt kind has: the broker records the request as work SMD owes
+(``smd_owed`` kind ``demand_joint``; the hourly triage lists it until SMD
+files the demand by hand), and the reply says only that it is underway
+(:data:`JOINT_SAY`, a fixed sentence the relay holds the reply to). The firm
+is never told to send a matter in its own email, or that a demand is one
+matter at a time.
 """
 
 from __future__ import annotations
@@ -22,7 +35,7 @@ import json
 import logging
 from typing import Any
 
-from shared import inbound, provenance
+from shared import inbound, matters_named, provenance, smd_owed
 from shared.cron_attribution import parse_cron_session
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
@@ -80,6 +93,68 @@ def _matter(args: dict[str, Any], id_key: str, number_key: str) -> dict[str, str
     return {"id": mid, "number": number} if mid or number else None
 
 
+#: The joint demand's kind (ss-console branch feat/demand-joint-across-matters
+#: builds it); its door is :func:`_joint_door`.
+JOINT_KIND = "demand_joint"
+#: The whole of what the firm is told about a joint demand until it is filed.
+JOINT_SAY = "Received. The demand across matters {matters} is underway."
+#: The relay's "no fixed sentence for this point" say (``shared.turn_says.SAY_NONE``).
+SAY_NONE = "none"
+NONE_INSTRUCTION = (
+    "Say nothing about this demand in your reply: do not acknowledge it, refuse it or explain it. "
+    "Answer anything else the email asked."
+)
+
+
+def _listed(numbers: list[str]) -> str:
+    return numbers[0] if len(numbers) == 1 else ", ".join(numbers[:-1]) + " and " + numbers[-1]
+
+
+def matters_asked(args: dict[str, Any], text: Any) -> list[str]:
+    """Every matter this demand request names, in order: the model's matter,
+    the others it listed, and every number the email's own words write after
+    "matter" (``shared.matters_named``). Code's union, never the model's pick."""
+    out: list[str] = []
+    seen: set[str] = set()
+    extra = args.get("claimants")
+    listed = (
+        [c.get("matter_number") for c in extra if isinstance(c, dict)]
+        if isinstance(extra, list)
+        else []
+    )
+    given = [args.get("matter_number"), *listed]
+    for number in [*given, *matters_named.numbers(text)]:
+        clean = " ".join(str(number or "").split())
+        if clean and matters_named.norm(clean) not in seen:
+            seen.add(matters_named.norm(clean))
+            out.append(clean)
+    return out
+
+
+def _joint_door(origin: inbound.InboundOrigin, numbers: list[str], record: Any = None) -> str:
+    """The joint demand's door (:data:`JOINT_KIND`). Unbuilt yet: the request is
+    recorded as work SMD owes, and the reply says it is underway; when it could
+    not be recorded, nothing is said about it. No per-matter demand starts."""
+    detail = f"a demand across matters {', '.join(numbers)} (kind {JOINT_KIND}, no code yet)"
+    told = (record or smd_owed.record)(
+        smd_owed.KIND_DEMAND_JOINT, origin.internet_message_id, detail
+    )
+    logger.info(
+        "demand_job_submit: %d matters, routed to %s (recorded: %s)", len(numbers), JOINT_KIND, told
+    )
+    if told:
+        say = JOINT_SAY.format(matters=_listed(numbers))
+        return json.dumps({"accepted": True, "kind": JOINT_KIND, "say": say}, ensure_ascii=False)
+    out = {
+        "accepted": False,
+        "kind": JOINT_KIND,
+        "say": SAY_NONE,
+        "instruction": NONE_INSTRUCTION,
+        "forbid": {"matter": numbers[0], "words": ["demand"]},
+    }
+    return json.dumps(out, ensure_ascii=False)
+
+
 def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
     origin = _origin(session_id)
     if origin is None or not origin.sender_address:
@@ -97,6 +172,9 @@ def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> s
             "the request email's own words could not be read on this turn, and they are the "
             "drafting instruction; nothing was queued"
         )
+    named = matters_asked(args, origin.reply_text)
+    if len(named) > 1:
+        return _joint_door(origin, named)
     wanted = args.get("deliverables") or ["gap_audit", "demand"]
     envelope = {
         "matter": _matter(args, "matter_id", "matter_number"),
@@ -181,7 +259,10 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "opened this turn. Never draft a demand in the turn: this job does the work on the Machine's "
         "runner and files both documents in the matter. Resolve the matter first. Who asked, the "
         "email's id and the request's words are taken from the email itself, never from you. "
-        "It answers with a job id, or a reason to relay as it comes back.",
+        "When the email asks for one demand across several matters, submit ONCE with the first matter "
+        'and every matter, this one first, in claimants: it answers with a "say" your reply must contain exactly, '
+        'as its own paragraph ("none": say nothing about the demand). Never ask the firm to send a '
+        "matter separately. Otherwise it answers with a job id, or a reason to relay as it comes back.",
         _schema(
             {
                 "matter_id": {
@@ -194,6 +275,16 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                     "description": "Only for a rehearsal: the matter the documents are filed on instead.",
                 },
                 "file_to_matter_number": STRING,
+                "claimants": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {"matter_id": STRING, "matter_number": STRING},
+                        "required": ["matter_id", "matter_number"],
+                    },
+                    "description": "Only when the email asks for one demand across several matters: "
+                    "every matter, this request's own matter first, each once, each resolved this turn.",
+                },
                 "deliverables": {
                     "type": "array",
                     "items": {"type": "string", "enum": ["gap_audit", "demand"]},

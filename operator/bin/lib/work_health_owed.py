@@ -93,6 +93,10 @@ _WHAT = {
         "The requester added to a draft whose job had stopped, at {at} ({detail}); they were told we'll make those "
         "changes and reply when the new version is filed, so the change is owed. Addition email {ref}."
     ),
+    "demand_joint": (
+        "A firm person asked for one demand across several matters at {at} ({detail}); they were told it is "
+        "underway, and no job started, so the demand is owed. Request email {ref}."
+    ),
     "help_question": (
         "A firm person asked something the help guide does not answer at {at}, and was told the Operator would "
         "research it and get back to them. Request email {ref}."
@@ -151,6 +155,10 @@ _TODO = {
     "reply_not_fulfilled": (
         "Do what they asked and answer in that thread through the SMD note lane, then close it in "
         "work-health-closed.yaml (job: {owed})."
+    ),
+    "demand_joint": (
+        "Prepare the demand across those matters and file it by hand, reply in that thread through the SMD note "
+        "lane, then close it in work-health-closed.yaml (job: {owed})."
     ),
     "help_question": (
         "Answer in that thread through the SMD note lane (it sends from the Operator's mailbox), then close it in "

@@ -31,6 +31,9 @@ KIND_RULE = "rule_stated"  # rules_by_hand, the stopgap of 2026-11-20
 KIND_NOT_RECORDED = "rule_not_recorded"
 #: A reply that did not give the person what they asked (stamped ``could_not``).
 KIND_NOT_FULFILLED = "reply_not_fulfilled"
+#: A demand asked across several matters (``hermes-smd-lanes/demand.py``): the
+#: joint kind is not built yet, so SMD files it by hand.
+KIND_DEMAND_JOINT = "demand_joint"
 
 
 def _request(payload: dict[str, Any]) -> dict[str, Any]:
@@ -123,6 +126,7 @@ def open_page(send: Any = None) -> dict[str, Any]:
 
 
 __all__ = [
+    "KIND_DEMAND_JOINT",
     "KIND_HELP",
     "KIND_NOT_FULFILLED",
     "KIND_NOT_RECORDED",

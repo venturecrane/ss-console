@@ -38,7 +38,9 @@ item), ``rule_install_failed`` (the broker's own, from ``own_rule_verbs``),
 and ``help_question`` / ``rule_not_recorded`` (the agent's, through
 ``smd_owed_record``, keyed on the email that asked), and
 ``reply_not_fulfilled`` (the reply plugin's, through ``smd_owed_record``: a
-reply stamped ``could_not``, recorded once per email, :func:`owe_not_fulfilled`).
+reply stamped ``could_not``, recorded once per email, :func:`owe_not_fulfilled`),
+and ``demand_joint`` (the demand lane's, through ``smd_owed_record``: one demand
+asked across several matters, filed by SMD's hand until that kind is built).
 """
 
 from __future__ import annotations
@@ -81,6 +83,10 @@ KIND_NEEDS_PERSON = "rule_needs_person"
 #: the same email (2026-11-25: a looking-into reply wrote no item and sat 19
 #: hours). ``refusal_code`` carries the could-not code.
 KIND_NOT_FULFILLED = "reply_not_fulfilled"
+#: A firm person asked for one demand across several matters (the demand lane's
+#: joint door, ``hermes-smd-lanes/demand.py``). The joint kind has no code yet,
+#: so no job starts: he was told it is underway, and SMD files it by hand.
+KIND_DEMAND_JOINT = "demand_joint"
 #: SMD's own "record this rule" tasks (Captain, 2026-12-02). The firm person
 #: was given the one acknowledgment and is owed no further message, so these
 #: never page SMD as a person waiting: the heartbeat does not send their audit
@@ -90,7 +96,7 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: so a rule is never lost.
 INTERNAL_KINDS = frozenset({KIND_RULE, KIND_NEEDS_PERSON})
 #: The kinds the agent may record (the others are the broker's own).
-AGENT_KINDS = frozenset({KIND_HELP, KIND_RULE, KIND_NOT_RECORDED, KIND_NOT_FULFILLED})
+AGENT_KINDS = frozenset({KIND_HELP, KIND_RULE, KIND_NOT_RECORDED, KIND_NOT_FULFILLED, KIND_DEMAND_JOINT})
 _LANE = {
     KIND_DRAFTING: "drafting",
     KIND_ADDITION: "drafting",
@@ -100,6 +106,7 @@ _LANE = {
     KIND_NEEDS_PERSON: "operator",
     KIND_NOT_RECORDED: "operator",
     KIND_NOT_FULFILLED: "operator",
+    KIND_DEMAND_JOINT: "demand",
 }
 #: A could-not code as the reply plugin stamps it (``shared/reply_could_not.CODES``).
 _CODE = re.compile(r"^[a-z_]{1,40}$")

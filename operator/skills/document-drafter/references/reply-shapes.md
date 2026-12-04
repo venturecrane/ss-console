@@ -24,12 +24,10 @@ redraft in the firm's terms.
   and reply in this thread when the new version is filed." A refusal is one
   plain sentence the tool wrote, for example "Received. Drafting a deposition
   outline isn't switched on for your firm, so we have not started the
-  deposition outline for matter 900201." One email naming a second matter for
-  the same kind of draft: "Received. One email starts one draft of each kind,
-  and this one already started the mediation brief for matter 900201. Please
-  send the request for matter 900202 in its own email." Too many Word
-  documents: "... Please send the request again with at most 6 Word documents
-  attached." (nothing was queued, so a re-send starts clean). Stopped on our
+  deposition outline for matter 900201." A second matter for the same kind
+  of draft in one email, or too many or too large Word documents: "Let me look
+  into that. I'll reply in this thread." (the firm is never asked to send a
+  request again or a matter in its own email; SMD follows up). Stopped on our
   side: the same acknowledgment as accepted, because the request is recorded as
   work we owe and is followed up; the firm is never told of our failure. When
   the tool's `say` is `none` (nothing could be recorded), say nothing about that
