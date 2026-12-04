@@ -347,15 +347,40 @@ def page_texts(path: bytes | Path | str, *, fields: bool = False) -> list[str]:
     ``fields``: each page's text is followed by the value of every form field
     on it, one per line. A fillable court form's typed answers live in its
     fields, not its text layer, so a reader of what the filed form says needs
-    both (the SMD note's filed documents, ``note_by_smd.filed_documents``)."""
+    both (the SMD note's filed documents, ``note_by_smd.filed_documents``).
+    Only a field a reader of the form would see counts: not one flagged Hidden
+    or NoView, and only one that has an appearance or that the form asks every
+    viewer to draw (NeedAppearances)."""
     with _open_any(path) as doc:
         if not fields:
             return [pg.get_text() for pg in doc]
+        drawn_by_viewer = _key(doc, doc.pdf_catalog(), "AcroForm/NeedAppearances") == "true"
         out: list[str] = []
         for pg in doc:
-            values = [str(w.field_value) for w in pg.widgets() if isinstance(w.field_value, str) and w.field_value]
+            values = [
+                w.field_value
+                for w in pg.widgets()
+                if isinstance(w.field_value, str) and w.field_value and _shown(doc, w.xref, drawn_by_viewer)
+            ]
             out.append("\n".join([pg.get_text(), *values]))
         return out
+
+
+#: Annotation flags (PDF 32000-1, 12.5.3): Hidden and NoView.
+_HIDDEN, _NOVIEW = 2, 32
+
+
+def _key(doc: Any, xref: int, key: str) -> str:
+    """One key of a PDF object as pymupdf spells its value ("null" when absent)."""
+    return str(doc.xref_get_key(xref, key)[1])
+
+
+def _shown(doc: Any, xref: int, drawn_by_viewer: bool) -> bool:
+    """Whether a form field's widget is one a reader of the page sees."""
+    flags = _key(doc, xref, "F")
+    if flags.isdigit() and int(flags) & (_HIDDEN | _NOVIEW):
+        return False
+    return drawn_by_viewer or _key(doc, xref, "AP") != "null"
 
 
 def page_grays(src: bytes | Path | str, dpi: int = 150) -> list[Any]:

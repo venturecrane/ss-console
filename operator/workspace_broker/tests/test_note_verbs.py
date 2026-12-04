@@ -434,6 +434,26 @@ def test_a_number_inside_a_case_number_does_not_vouch_from_a_filed_form(tmp_path
     assert out["accepted"] is False and "01234" in out["reason"]
 
 
+@pytest.mark.parametrize(
+    ("filed_text", "note"),
+    [
+        ("Policy limits $100,000.00 per person.", "Matter 900417: limits of $100,000."),
+        ("Records at pp. 318-320.", "Matter 900417: see page 318."),
+        ("Civ. Code §4127(a) applies.", "Matter 900417: section 4127 applies."),
+        ("Claim 0012345-01 was opened.", "Matter 900417: claim 0012345 was opened."),
+        ("Provider NPI:12345678.", "Matter 900417: provider NPI 12345678."),
+        ("See page 318 and page 319.", "Matter 900417: see pages 318-319."),
+        ("CIV-010 [Rev. January 1, 2024]", "Matter 900417: form civ-010 is filed."),
+    ],
+)
+def test_a_filed_documents_true_numbers_still_vouch(tmp_path: Path, filed_text: str, note: str) -> None:
+    """The whole-token rule for codes must not refuse true numbers the filed
+    document states in another shape (the 2026-12-02 failure class)."""
+    broker, _ = _seat(tmp_path)
+    out = _preview(broker, text=note, filed=[{"sha256": SHA_A, "text": filed_text}])
+    assert out["accepted"] is True, out.get("reason")
+
+
 def test_a_long_note_is_refused_with_filed_documents_too(tmp_path: Path) -> None:
     broker, _ = _seat(tmp_path)
     out = _preview(broker, text="x" * 2001, filed=FILED)
