@@ -454,10 +454,20 @@ def test_the_firms_chart_is_laid_and_reads_back_cell_for_cell():
 def test_a_chart_file_with_no_notice_line_takes_none():
     base = _base(firm_chart(notice=False))
     t = chart_rows.tables(_ledger())
-    front = _front(base)
-    assert not front.notice
-    blob, _proof = memo_base.fill(base, chart_rows.markdown(t, front))
-    assert chart_rows.NOTICE not in " ".join(p.text for p in docx.Document(io.BytesIO(blob)).paragraphs)
+    blob, _proof = memo_base.fill(base, chart_rows.markdown(t, _front(base)))
+    assert "CONFIDENTIAL" not in " ".join(p.text for p in docx.Document(io.BytesIO(blob)).paragraphs).upper()
+
+
+def test_a_firms_notice_place_is_left_empty_never_filled_with_smds_words():
+    blob = firm_chart(notice=True)
+    made, notes = chart_base.adopt(blob, _source(blob))
+    assert chart_base.NOTICE_LEFT_EMPTY in notes
+    base = firmbase.FirmBase.load(CLS, _source(blob), made)
+    assert "front.notice" not in base.slots
+    out, proof = memo_base.fill(base, chart_rows.markdown(chart_rows.tables(_ledger()), _front(base)))
+    assert not proof.lost, proof.lost
+    text = " ".join(p.text for p in docx.Document(io.BytesIO(out)).paragraphs).upper()
+    assert "PRIVILEGED" not in text and "CONFIDENTIAL" not in text and "WORK PRODUCT" not in text
 
 
 def test_a_cell_that_differs_from_the_ledger_is_named_by_the_read_back():
@@ -521,7 +531,7 @@ def test_both_tables_lay_in_the_one_three_column_chart_and_read_back_cell_for_ce
     base = firmbase.FirmBase.load(CLS, _source(blob), made)
     t = chart_rows.tables(_ledger())
     front = _front(base)
-    assert not front.meta and not front.notice
+    assert not front.meta
     out, proof = memo_base.fill(base, chart_rows.markdown(t, front))
     assert not proof.lost and not proof.leaves_outside_allow, (proof.lost, proof.leaves_outside_allow)
     assert chart_rows.read_back(out, t) == []
@@ -761,3 +771,146 @@ def test_the_rehearsal_runs_the_jobs_code_over_a_saved_read_and_names_difference
     assert chart_rehearse.main(["--job-data", str(data), "--key", str(key)]) == 1
     out = capsys.readouterr().out
     assert "parties row 1 column 3" in out and "Other Firm" not in out
+
+
+# ---- Review r144: a row stands only on its own paper ------------------------------------
+# Invented: a complaint with no stamp of its own, and an amended complaint whose stamped
+# page also carries a hearing date and names a second defendant.
+R_TEXTS = {
+    1: "[p.1]\nOrbit Law\nAttorneys for Plaintiff Lena Park\nLena Park, Plaintiff, v. Quill Tools Inc, Defendant.\n"
+    "COMPLAINT FOR DAMAGES\nFIRST CAUSE OF ACTION (Negligence)\n",
+    2: "[p.1]\nFILED 05/06/2025\nLena Park, Plaintiff, v. Quill Tools Inc; Sable Holdings LLC, Defendants.\n"
+    "FIRST AMENDED COMPLAINT\nHearing Date: 09/09/2025\nFIRST CAUSE OF ACTION (Negligence)\n",
+}
+
+
+def _r_row(title: str, doc: int, **kw) -> dict:
+    return {"title": title, "doc": doc, "page": 1, "causes": ["Negligence"], **kw}
+
+
+def test_a_row_never_takes_another_pleadings_filed_date_or_defendant():
+    raw = {
+        "pleadings": [
+            _r_row(
+                "COMPLAINT FOR DAMAGES",
+                1,
+                filed={"date": "2025-05-06", "doc": 2, "page": 1},
+                filed_by=[_n("Lena Park", 2)],
+                against=[_n("Sable Holdings LLC", 2)],
+            )
+        ],
+        "counsel": [],
+    }
+    led = _ledger(raw, R_TEXTS)
+    row = led.pleadings[0]
+    assert row.filed is None and row.filed_by == [] and row.against == []
+    assert "COMPLAINT FOR DAMAGES: filed date" in led.missing
+
+
+def test_a_doe_amendments_names_are_read_only_from_its_own_paper():
+    raw = _raw()
+    raw["pleadings"][2]["doe"] = {"fictitious_name": "Doe 1", "true_name": "Kell Builders", "doc": 1, "page": 1}
+    texts = {**TEXTS, 1: TEXTS[1].replace("COMPLAINT FOR DAMAGES", "COMPLAINT FOR DAMAGES\nDoe 1 is Kell Builders")}
+    assert "Kell Builders" in check.pages(texts[1])[1]
+    doe = next(p for p in _ledger(raw, texts).pleadings if p.kind == check.DOE_AMENDMENT)
+    assert doe.doe is None
+
+
+def test_a_hearing_date_on_a_stamped_page_is_no_filed_date():
+    raw = {
+        "pleadings": [
+            _r_row("FIRST AMENDED COMPLAINT", 2, filed={"date": "2025-09-09", "doc": 2, "page": 1},
+                   filed_by=[_n("Lena Park", 2)])
+        ],
+        "counsel": [],
+    }  # fmt: skip
+    assert _ledger(raw, R_TEXTS).pleadings[0].filed is None
+    raw["pleadings"][0]["filed"]["date"] = "2025-05-06"
+    assert _ledger(raw, R_TEXTS).pleadings[0].filed == D(2025, 5, 6)
+
+
+def test_the_stamps_date_is_on_its_line_or_the_next_two():
+    assert check.stamp_dates("ENDORSED FILED\nSuperior Court\n06/02/2025\nHearing 07/07/2025") == {D(2025, 6, 2)}
+    assert check.stamp_dates("FILED\na\nb\n06/02/2025") == set()
+
+
+SERVICE = (
+    "[p.1]\nPROOF OF SERVICE 07/01/2025\nGlade LLP, Ann Gee, attorneys for Quill Tools Inc\n"
+    "Delta Row LLP, Bo Dee, attorneys for Sable Holdings LLC\n"
+)
+
+
+def _r_counsel(party: str, firm: str, attorney: str, text: str) -> list[check.Counsel]:
+    raw = {"pleadings": [], "counsel": [{"party": party, "firm": firm, "attorney": attorney,
+                                         "paper": "proof_of_service", "date": "2025-07-01", "doc": 3, "page": 1}]}  # fmt: skip
+    return check.checked(raw, {3: text}).counsel
+
+
+def test_counsel_on_a_service_list_is_only_the_partys_own_block():
+    # The other side's firm on the same page is not this party's counsel.
+    swapped = _r_counsel("Quill Tools Inc", "Delta Row LLP", "Bo Dee", SERVICE)
+    assert all(c.firm is None and c.attorney is None for c in swapped)
+    own = _r_counsel("Quill Tools Inc", "Glade LLP", "Ann Gee", SERVICE)
+    assert [(c.firm, c.attorney) for c in own] == [("Glade LLP", "Ann Gee")]
+
+
+def test_a_service_list_with_no_block_for_the_party_is_no_counsel_source():
+    text = "[p.1]\nPROOF OF SERVICE 07/01/2025\nServed on: Quill Tools Inc\nGlade LLP\nAnn Gee\n"
+    assert _r_counsel("Quill Tools Inc", "Glade LLP", "Ann Gee", text) == []
+
+
+def test_a_counsel_block_runs_from_the_last_attorneys_for_line_to_the_partys_own():
+    page = (
+        "Glade LLP\nAnn Gee\nAttorneys for Defendant\nQuill Tools Inc\nDelta Row LLP\nAttorneys for Sable Holdings LLC"
+    )
+    assert check.counsel_blocks(page, "Quill Tools Inc") == [
+        "Glade LLP\nAnn Gee\nAttorneys for Defendant\nQuill Tools Inc"
+    ]
+    assert check.counsel_blocks(page, "Sable Holdings LLC") == [
+        "Quill Tools Inc\nDelta Row LLP\nAttorneys for Sable Holdings LLC"
+    ]
+
+
+def test_two_copies_of_one_pleading_print_one_row_the_conformed_copy():
+    texts = {**R_TEXTS, 5: R_TEXTS[2].replace("FILED 05/06/2025\n", "")}
+    row = {"filed_by": [_n("Lena Park", 2)], "against": [_n("Quill Tools Inc", 2)]}
+    copy_row = {"filed_by": [_n("Lena Park", 5)], "against": [_n("Quill Tools Inc", 5)]}
+    raw = {
+        "pleadings": [
+            _r_row("FIRST AMENDED COMPLAINT", 5, filed={"date": "2025-05-06", "doc": 5, "page": 1}, **copy_row),
+            _r_row("FIRST AMENDED COMPLAINT", 2, filed={"date": "2025-05-06", "doc": 2, "page": 1}, **row),
+        ],
+        "counsel": [],
+    }
+    led = _ledger(raw, texts)
+    assert [(p.title, p.doc, p.filed) for p in led.pleadings] == [("FIRST AMENDED COMPLAINT", 2, D(2025, 5, 6))]
+    assert any("is a copy of doc 2" in n for n in led.notes)
+    assert len(chart_rows.tables(led).pleadings) == 2
+
+
+def test_two_pleadings_of_one_kind_by_different_filers_stay_two_rows():
+    rows = [
+        check.Pleading("CROSS-COMPLAINT", check.CROSS, check.CROSS, 0, 1, D(2025, 1, 1), ["A Co"]),
+        check.Pleading("CROSS-COMPLAINT", check.CROSS, check.CROSS, 0, 2, D(2025, 1, 1), ["B Co"]),
+    ]
+    assert len(check.merge_copies(rows, [])) == 2
+
+
+def test_an_unread_file_named_as_a_pleading_fails_though_nothing_is_missing(tmp_path):
+    (tmp_path / "pull-report.json").write_text(json.dumps({"absent_from_storage": ["Second Amended Complaint.pdf"]}))
+    (tmp_path / "extracted.jsonl").write_text("")
+    led = _ledger()
+    led.missing = []
+    assert charts.unread_for(tmp_path, led) == ["Second Amended Complaint.pdf"]
+
+
+def test_a_pleading_code_could_not_confirm_holds_the_chart_for_smd(tmp_path, monkeypatch):
+    def with_lost(by_name):
+        raw = _renumbered(by_name)
+        raw["pleadings"].append({"title": "SECOND AMENDED COMPLAINT", "doc": raw["pleadings"][0]["doc"], "page": 1})
+        return raw
+
+    r, v, _log = _job(tmp_path, monkeypatch, base_blob=_base().bytes, recorded=with_lost)
+    assert v.outcome == "held" and v.reason.startswith("pleadings_unconfirmed:"), v.reason
+    assert "SECOND AMENDED COMPLAINT" in v.reason
+    assert not (r.data / "chart.json").exists()

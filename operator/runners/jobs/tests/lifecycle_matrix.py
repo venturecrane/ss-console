@@ -1067,6 +1067,8 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
      "test_drafting_pleadings_chart.py::test_the_job_files_the_chart_in_the_firms_file_with_each_gap_named_once"),
     ("chart_with_no_pleading_held_for_smd", "pleadings_none", "smd", ("held",), "", "smd_request",
      "test_drafting_pleadings_chart.py::test_no_pleading_in_the_file_is_held_for_smd"),
+    ("chart_with_an_unconfirmed_pleading_held_for_smd", "pleadings_unconfirmed", "smd", ("held",), "", "smd_request",
+     "test_drafting_pleadings_chart.py::test_a_pleading_code_could_not_confirm_holds_the_chart_for_smd"),
     ("chart_unreadable_paper_fails", "record_unreadable", "smd", ("failed",), "", "smd_resume",
      "test_drafting_pleadings_chart.py::test_an_unreadable_court_paper_fails_rather_than_print_not_found"),
     ("chart_with_no_firm_file_stops_before_spend", "no_firm_exemplar", "smd", ("failed",), "", "smd_resume",

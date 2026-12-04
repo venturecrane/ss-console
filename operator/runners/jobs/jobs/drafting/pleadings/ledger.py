@@ -190,7 +190,7 @@ def _missing(pleadings: list[Pleading], parties: list[Party]) -> list[str]:
 
 def build(checked: Checked) -> Ledger:
     """The chart's ledger from what stood on its cited pages."""
-    notes = [f"not printed: {what} ({why})" for what, why in checked.dropped]
+    notes = [f"not printed: {what} ({why})" for what, why in checked.dropped] + list(checked.merged)
     names = _Names(alias(checked.pleadings), notes)
     parties = _parties(checked.pleadings, names)
     _counsel(parties, checked.counsel, names, notes)

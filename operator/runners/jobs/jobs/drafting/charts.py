@@ -48,6 +48,8 @@ KIND_WORDS = {
 }
 COUNSEL_PAPER = re.compile(r"(?i)substitut|appearance|association|proof\s+of\s+service|\bpos\b")
 NO_PLEADING = "pleadings_none: no complaint or cross-complaint was found in the file; nothing was filed"
+#: A pleading the read named that code could not stand on its own pages: held for SMD.
+UNCONFIRMED = "pleadings_unconfirmed"
 
 
 def unread_names(data: Path) -> list[str]:
@@ -66,9 +68,11 @@ def _named(names: list[str], need: tuple[str, ...]) -> list[str]:
 
 
 def unread_for(data: Path, led: ledger_mod.Ledger) -> list[str]:
-    """Unreadable files whose names fit a value the chart did not find."""
+    """Unreadable files whose names fit a pleading of any kind, whatever the
+    ledger found (a pleading never read is a row silently left off), or a
+    value the chart did not find."""
     names = unread_names(data)
-    out: list[str] = []
+    out = [n for n in names if any(_named([n], need) for need in KIND_WORDS.values())]
     for p in led.pleadings:
         gap = any(x.startswith(f"{p.title}:") for x in led.missing)
         if gap:
@@ -144,6 +148,8 @@ class Charts(Finish):
         unread = unread_for(self.data, led)
         if unread:
             raise _unreadable(unread)
+        if got.lost:
+            raise DraftingHold(f"{UNCONFIRMED}: " + "; ".join(got.lost)[:300])
         self._write(CHART_FILE, {**chart_rows.tables(led).to_json(), "notes": led.notes})
 
     def _chart_date(self) -> str:

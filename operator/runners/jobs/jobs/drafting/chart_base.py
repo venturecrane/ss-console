@@ -8,7 +8,8 @@ the draft is then laid by the memo plan's fill (``memo_base.fill``), whose slots
 plan makes:
 
 * the front, everything above the first table or styled heading: its first line the
-  title, its other bold lines the notice, the rest the chart's lines;
+  title, the rest the chart's lines; a bold notice line is taken out, never
+  filled with SMD's words (``NOTICE_LEFT_EMPTY``);
 * one chart per column count (``body.chart<n>``): the header row, a body row and the
   last row, each cell's look kept, as the memo and brief plans keep a chart;
 * the lines between and under the tables by role: a styled or all-bold short line a
@@ -48,6 +49,7 @@ HEADING_MAX = 120
 #: The notes saying where a role the firm's chart lacks took its look from.
 HEADING_FROM_TITLE = "heading_source: the chart's title line"
 PARAGRAPH_FROM_CELL = "paragraph_source: the chart's first body cell"
+NOTICE_LEFT_EMPTY = "notice_left_empty: the firm's notice line is not printed"
 
 
 def _role(doc: Any, el: Any) -> str:
@@ -80,8 +82,11 @@ def _split(doc: Any, kids: list[Any]) -> int:
     raise unfit("the firm's chart has no table")
 
 
-def _front(doc: Any, front: list[Any]) -> Any:
-    """Marks the front; returns its title paragraph."""
+def _front(doc: Any, front: list[Any], notes: list[str]) -> Any:
+    """Marks the front; returns its title paragraph. A bold line under the title
+    (a notice) is taken out: the chart prints no notice of SMD's, and the firm's
+    own words are not kept in a base (every word becomes a marked place), so that
+    place is left empty (:data:`NOTICE_LEFT_EMPTY`)."""
     from docx.text.paragraph import Paragraph
 
     title = None
@@ -92,8 +97,12 @@ def _front(doc: Any, front: list[Any]) -> Any:
             for run in [r for r in el.findall(f"{W}r") if r.find(f"{W}drawing") is not None]:
                 el.remove(run)
             continue
-        bold = _flags(Paragraph(el, doc), "bold")
-        slot = "front.title" if title is None else "front.notice" if bold else "front.meta"
+        if title is not None and _flags(Paragraph(el, doc), "bold"):
+            el.getparent().remove(el)
+            if NOTICE_LEFT_EMPTY not in notes:
+                notes.append(NOTICE_LEFT_EMPTY)
+            continue
+        slot = "front.title" if title is None else "front.meta"
         if title is None:
             title = copy.deepcopy(el)
         _to_slot(el, slot)
@@ -159,8 +168,10 @@ def adopt(blob: bytes, source: firmbase.Source) -> tuple[bytes, list[str]]:
     first = _split(doc, kids[:-1])
     zone = kids[first:-1]
     paras, charts = _read_zone(doc, zone)
-    title = _front(doc, kids[:first])
+    front_notes: list[str] = []
+    title = _front(doc, kids[:first], front_notes)
     paras, notes = _missing_roles(paras, title, charts)
+    notes = [*front_notes, *notes]
     keep, more = _library(paras)
     for n, (tbl, _blank) in charts.items():
         _chart_slots(tbl, n)
