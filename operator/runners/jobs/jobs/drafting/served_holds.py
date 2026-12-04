@@ -56,6 +56,7 @@ CHECK = (
     "on the paper itself, " + _SMD
 )
 NOT_OURS = "The paper does not show our client as the party who must respond, so SMD checks it before any response."
+NAMED_OTHER = "The paper names another party, not our client, as the party who must respond, so SMD checks it first."
 GENERIC = (
     'The paper names the responding party only as "{word}", and the record does not show exactly one {role} on '
     "our side, so SMD confirms who must respond."
@@ -67,6 +68,10 @@ FORM = (
 FORM_COUNT = "The boxes checked on this form are drawn, not typed, and the Operator could not read them, " + _SMD
 OTHER_KIND = "This paper is a kind of discovery the Operator does not draft responses to, " + _SMD
 TWO = "Two different papers in the matter file are both {label} from {party}, so SMD checks which one was served."
+UNPROVEN = (
+    'Another paper under the same title ("{name}") carries its proof of service and is being answered; this one '
+    "carries none, so SMD checks it before any response."
+)
 UNPAIRED = (
     'A served response of ours ("{name}") is in the matter file and the Operator cannot tell which set it answers, so SMD '
     "checks whether this set is already answered."
@@ -117,7 +122,19 @@ def hold_notes(keep: list[ServedSet], docs: dict) -> list[str]:
 #: are reviewing it before any response (``served.review_line``), never that we are
 #: preparing responses. Every other hold is a served set to our client code could not
 #: settle, and the reply says it is being prepared by us.
-REVIEW = (NOT_OURS, UNPAIRED, UNDATED, LOOSE, OTHER_KIND, FOREIGN, UNKNOWN_HEADER, TITLE_ONLY, SCAN)
+REVIEW = (
+    NOT_OURS,
+    NAMED_OTHER,
+    UNPAIRED,
+    UNDATED,
+    LOOSE,
+    OTHER_KIND,
+    FOREIGN,
+    UNKNOWN_HEADER,
+    TITLE_ONLY,
+    SCAN,
+    UNPROVEN,
+)
 PREPARED = (READ, CHECK, UNNUMBERED, FORM, FORM_COUNT, SET_TWICE, GENERIC, TWO, HAND_DRAFT)
 
 
@@ -193,6 +210,8 @@ def all_held(
     code = why.get(held[0].source, ("served_ambiguous", ""))[0]
     detail = "; ".join(f"{s.label}: {s.held}" + (f" ({why[s.source][1]})" if why.get(s.source, ("", ""))[1] else "")
                        for s in held)  # fmt: skip
+    if all(s.held == NAMED_OTHER for s in held):  # every paper's RESPONDING line names only others
+        return "served_none", f"no served set found for our client: every set names another responding party ({detail})"
     return code, detail
 
 
@@ -483,13 +502,79 @@ def two_numbers(f: Any, kept: list) -> list:
 
 
 def one_label(f: Any, kept: list) -> list:
-    """Two different papers under one label (type, number, asking party): both held."""
-    keys = [(s.set_type, s.set_number, norm(s.propounding_party)) if not s.held else None for _i, s, *_r in kept]
+    """Two different papers under one label (type, number, asking party, and
+    the same responding party: co-plaintiffs each served a set are two sets):
+    settled where the papers themselves decide it (:func:`settle_label`), else
+    both held."""
+    keys = _label_keys([s for _i, s, *_r in kept])
+    gone: set[str] = set()
+    verdict: dict[str, str] = {}
+    for k in {k for k in keys if k is not None and keys.count(k) > 1}:
+        g, v = settle_label(f, [x for x, kk in zip(kept, keys) if kk == k])
+        gone, verdict = gone | g, {**verdict, **v}
     out = []
     for (i, s, when, d, extra), k in zip(kept, keys):
-        if k is not None and keys.count(k) > 1:
-            names = " and ".join(repr(x[3].name) for x, kk in zip(kept, keys) if kk == k)
+        twins = [x[3] for x, kk in zip(kept, keys) if k is not None and kk == k and x[3].id not in gone]
+        if d.id in gone:
+            continue
+        if verdict.get(d.id) == _UNPROVEN:
+            served_twin = next(t.name for t in twins if verdict.get(t.id) == _SERVED)
+            s = f.held(s, UNPROVEN.format(name=served_twin), "served_ambiguous",
+                       f"no proof of service; {served_twin!r} under the same label carries one")  # fmt: skip
+        elif len(twins) > 1 and d.id not in verdict:
+            names = " and ".join(repr(t.name) for t in twins)
             s = f.held(s, TWO.format(label=s.label.removeprefix("Responses to "), party=s.propounding_party),
                        "served_ambiguous", f"{names} are both {s.label} from {s.propounding_party}")  # fmt: skip
         out.append((i, s, when, d, extra))
     return out
+
+
+def _label_keys(sets: list) -> list[tuple[str, int, str, int] | None]:
+    """Each unheld set's label key: (type, number, asking party, its responding
+    party's group, ``parties.same`` against the first of each group)."""
+    firsts: list[str] = []
+    out: list[tuple[str, int, str, int] | None] = []
+    for s in sets:
+        if s.held:
+            out.append(None)
+            continue
+        g = next((n for n, r in enumerate(firsts) if parties.same(r, s.responding_party)), None)
+        if g is None:
+            firsts.append(s.responding_party)
+            g = len(firsts) - 1
+        out.append((s.set_type, s.set_number, norm(s.propounding_party), g))
+    return out
+
+
+_SERVED, _UNPROVEN = "served", "unproven"
+
+
+def settle_label(f: Any, group: list) -> tuple[set[str], dict[str, str]]:
+    """Papers under one label that the papers themselves settle: (the ids of
+    copies dropped, each paper's verdict). The same requests word for word are
+    one set, an unfolded copy (``served_fold``): the discovery folder's is kept.
+    A group has one responding party (``one_label``), so co-plaintiffs each
+    served the same requests are never copies of each other.
+    Else exactly one paper carries a proof of service and was served no earlier
+    than any other: it is the set, and each other is held for SMD (``UNPROVEN``).
+    Anything else settles nothing, and every paper is held (``TWO``)."""
+    from .served import numbered
+    from .served_fold import _home_rank
+
+    # A form carries no request text: its boxes are the $0 pixel read's (``served_papers.form_signature``).
+    form = group[0][1].set_type == "form_interrogatories"
+    reqs = [papers.form_signature(x[3].path) if form else numbered(x[1].request_text) for x in group]
+    if reqs[0] and all(r == reqs[0] for r in reqs):
+        keep = min(group, key=lambda x: _home_rank(x[3]))[3]
+        for d in (x[3] for x in group if x[3] is not keep):
+            keep.copies.append(f"{d.folder}/{d.name}")
+            f.settled.add(d.id)
+            for r in (r for r in f.rows if r.get("id") == d.id and r.get("kind") == "served"):
+                same = "the same checked boxes" if form else "the same requests word for word"
+                r.update(kept=False, verdict="copy", why=f"a copy of {keep.name!r}: {same}")
+        return {x[3].id for x in group if x[3] is not keep}, {}
+    proved = [x for x in group if papers.has_proof(x[3].text)]
+    whens = [x[2] for x in group]
+    if len(proved) != 1 or not all(isinstance(w, str) and w for w in whens) or proved[0][2] < max(whens):
+        return set(), {}
+    return set(), {x[3].id: _SERVED if x is proved[0] else _UNPROVEN for x in group}

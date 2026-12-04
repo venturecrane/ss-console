@@ -70,6 +70,51 @@ def _noise(text: str) -> bool:
     return bool(_FICTITIOUS.match(text) or _describes(text) or _SUFFIX.match(text))
 
 
+# ---- a party line's words that name no party (``party_lines``) -----------------------------
+
+#: Words a party line prints around its names: role words, joiners, a generational
+#: suffix, a corporate suffix, "et al." and its kin. Never a party's own word.
+LINE_FILLER = frozenset(
+    "plaintiff plaintiffs defendant defendants cross petitioner petitioners respondent respondents appellant "
+    "appellants claimant claimants complainant complainants intervenor intervenors the of a an and et al inclusive "
+    "individually jointly severally jr sr ii iii iv inc llc l c corp corporation co company ltd lp llp pc".split()
+)
+#: What an "as <X>" phrase names runs to the next comma, semicolon or " and "
+#: (where a second responding party may start), never past it.
+_TO_PIECE_END = r"[^,;]*?(?=\s+and\s+|\s*[,;]|\s*$)"
+#: Phrases that describe the party beside them and name none: a guardian ad litem
+#: (and the guardian's name, who is not the responding party), "a minor", "an
+#: individual", "a California corporation", a fictitious range, a role phrase
+#: ("Real Party in Interest"), and a capacity or other name of the same party
+#: (dba, successor in interest, trustee, aka, sued as): its <X> is never a second
+#: responding party.
+LINE_DESCRIBES = (
+    re.compile(r"(?i)\breal\s+part(?:y|ies)\s+in\s+interest\b"),
+    re.compile(r"(?i),?\s*\bon\s+behalf\s+of\s+(?:all\s+)?others\s+similarly\s+situated\b"),
+    re.compile(
+        r"(?i),?\s*(?:\bindividually\s+and\s+)?(?:\bd\s*/\s*b\s*/\s*a\b\.?|\bd\.b\.a\.?|\bdba\b\.?"
+        r"|\bdoing\s+business\s+as\b)\s+" + _TO_PIECE_END
+    ),  # fmt: skip
+    re.compile(
+        r"(?i),?\s*\bas\s+(?:the\s+)?successors?[\s-]+in[\s-]+interest\s+(?:to|of)\s+"
+        + _TO_PIECE_END
+        + r"(?:\s*,\s*deceased\b)?"
+    ),  # fmt: skip
+    re.compile(r"(?i),?\s*\bas\s+(?:co-?)?trustees?\s+of\s+" + _TO_PIECE_END),
+    re.compile(r"(?i),?\s*(?:\ba\.k\.a\.?|\baka\b\.?|\balso\s+known\s+as\b)\s+" + _TO_PIECE_END),
+    re.compile(r"(?i),?\s*\b(?:erroneously\s+)?sued\s+(?:herein\s+)?as\s+" + _TO_PIECE_END),
+    re.compile(
+        r"(?i)\bby\s+and\s+through\s+(?:his|her|their|its)?\s*guardians?\s+ad\s+litem\b,?(?:[ \t]*[\w.'-]+){0,4}"
+    ),
+    re.compile(r"(?i)(?:\b(?!and\b)[\w.'-]+[ \t]+){0,4}?(?:\b(?!and\b)[\w.'-]+),?\s*guardians?\s+ad\s+litem\s+for\b"),
+    re.compile(
+        r"(?i),?\s*\ban?\s+(?:[\w.'&-]+\s+){0,5}?(?:entity|entities|corporation|individual|individuals|company"
+        r"|partnership|municipality|proprietorship|association|minor|unknown)\b"
+    ),
+    re.compile(r"(?i)\b" + _DOE_RANGE),
+)
+
+
 def _tokens(text: str) -> list[tuple[str, int, int]]:
     return [(m.group(0).lower(), m.start(), m.end()) for m in re.finditer(r"[A-Za-z0-9']+", text or "")]
 
