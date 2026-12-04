@@ -281,35 +281,14 @@ def _join_same_date(groups: dict[tuple[str, str], list[Section]]) -> list[list[t
 
 
 def recut(c: Cut, not_this_visit: Any = (), residual_entries: Any = ()) -> Cut:
-    """The one re-cut pass. Same-date visits join on a shared encounter id or
-    JOIN_SHARE of their shingles, never on facility name words alone. A
-    writer's NOT-THIS-VISIT row moves lines only where code finds a heading
-    date of another visit on them; every section is already cut at its own
-    dated heading, so an undated continuation page stays in its visit and a
-    row naming one changes nothing. ``residual_entries`` are the residual
-    windows' answers; they are read where they land (``assemble``)."""
-    del not_this_visit, residual_entries
-    groups: dict[tuple[str, str], list[Section]] = {}
-    for v in c.visits.values():
-        groups[(v.date, S.facility_key(v.facility) or v.vid)] = list(v.members)
-    labels = {(v.date, S.facility_key(v.facility) or v.vid): v.facility for v in c.visits.values()}
-    visits = []
-    for keys in _join_same_date(groups):
-        members = sorted((s for key in keys for s in groups[key]), key=lambda s: (s.file_index, s.start))
-        size = {key: sum(s.chars() for s in groups[key]) for key in keys}
-        fac = labels[max(keys, key=lambda k: (bool(labels[k]), size[k]))]
-        visits.append(Visit("", keys[0][0], fac, members))
-    visits.sort(key=lambda v: (v.date, S.facility_key(v.facility), v.members[0].file_index, v.members[0].start))
-    out: dict[tuple[str, str], Visit] = {}
-    for n, v in enumerate(visits, 1):
-        v.vid = f"v{n:03d}"
-        v.prints = choose(v.members)
-        if v.key in out:
-            v.alt = f"{v.facility} ({v.vid})".strip()
-        out[v.key] = v
-    new = Cut(c.files, out, c.canon)
-    check(new)
-    return new
+    """The one re-cut pass (``recut.recut``): a writer's NOT-THIS-VISIT row moves a
+    whole section only where code finds a heading date of another visit on it;
+    same-date visits join on a shared encounter id or JOIN_SHARE of their
+    shingles, never on facility name words alone; a residual entry landing on a
+    visit's date and facility brings its undated pages into that visit."""
+    from .recut import recut as _recut  # recut imports this module
+
+    return _recut(c, not_this_visit, residual_entries)
 
 
 def partition_problems(files: Any, c: Cut) -> list[str]:

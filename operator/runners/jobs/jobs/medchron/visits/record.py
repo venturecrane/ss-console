@@ -90,7 +90,9 @@ def set_aside_pages(c: Cut) -> dict[tuple[str, int], dict[str, Any]]:
     return out
 
 
-def write(run_dir: Path, c: Cut, packets: list[Packet], packet_chars: int) -> dict[str, Any]:
+def write(
+    run_dir: Path, c: Cut, packets: list[Packet], packet_chars: int, extra: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """visits.json, the packet texts and the set-aside rows of pages.jsonl."""
     run_dir = Path(run_dir)
     pdir = run_dir / PACKET_DIR
@@ -120,7 +122,7 @@ def write(run_dir: Path, c: Cut, packets: list[Packet], packet_chars: int) -> di
         for fc in c.files if fc.residual
     ]  # fmt: skip
     rec = {"form": VISIT_FIRST, "packet_chars": packet_chars, "counts": counts(c, packets), "visits": visits,
-           "packets": rows, "residual": residual}  # fmt: skip
+           "packets": rows, "residual": residual, **(extra or {})}  # fmt: skip
     tmp = run_dir / (NAME + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
     tmp.replace(run_dir / NAME)

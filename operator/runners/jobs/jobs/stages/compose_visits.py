@@ -16,11 +16,21 @@ and its chunk hash with it: a resumed run whose earlier answers are kept
 sends the same bytes again and recomposes nothing.
 
 Code counts the entries in each packet's answer. Part 1 must hold exactly
-one; a later part one or none (nothing to add). Any other count holds the
-job at $0 after the writing (``EXIT_HELD``), naming the packets in
-``visit_holds.json``. The one capped re-cut the plan names (split the packet
-at the writer's own date lines, then hold) is not built in this path yet: a
-count other than one holds directly.
+one; a later part one or none (nothing to add).
+
+After the writing, the one re-cut pass (``medchron/visits/recut``) runs when
+it has an input: a packet answer with a count other than one (its entries'
+own date lines become moves), a writer's ``NOT-THIS-VISIT`` row, or a
+residual window's entry on a visit's date and facility. Code moves a whole
+section only where it finds another visit's heading date printed on it, and
+joins same-date visits only on a shared encounter id or half their
+shingles. The cut is rebuilt from the same files and saved index answers
+($0), re-cut, and its packets written again; a packet whose text is
+unchanged keeps its number and its map, and every other old packet's maps
+are renamed ``.retired``. Only the new packets are composed. The re-cut runs
+at most once per unit (``visit_recut.json`` records it). A count still
+other than one after it holds the job at $0 (``EXIT_HELD``), naming the
+packets in ``visit_holds.json``.
 """
 
 from __future__ import annotations
@@ -33,6 +43,7 @@ from typing import Any
 from ..medchron import prompts
 from ..medchron.visits import packets as K, record as R
 from ..text_rules import DATE_HEAD, ENTRY_START
+from . import visit_recut as RV
 from .base import StageRun
 
 #: Exit code: a packet's answer holds zero or several entries (HELD, ``medchron/dag``).
@@ -100,13 +111,38 @@ def counts(d: Path, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return holds
 
 
+def _rows(d: Path) -> list[dict[str, Any]]:
+    return [r for r in (R.read(d) or {}).get("packets") or [] if isinstance(r, dict)]
+
+
 def run(sr: StageRun, d: Path, system: str, max_tokens: int) -> int:
+    system = system_prompt(system)
+    rows = _rows(d)
+    sr.log(f"compose: {len(rows)} visit packets and residual windows (visit_cut), max_tokens={max_tokens}")
+    rc = _compose(sr, d, rows, system, max_tokens)
+    if rc:
+        return rc
+    if not (d / RV.RECORD).exists():
+        if RV.run(sr, d, rows, counts(d, rows)):
+            rows = _rows(d)
+            rc = _compose(sr, d, rows, system, max_tokens)
+            if rc:
+                return rc
+    holds = counts(d, rows)
+    p = d / HOLDS
+    if holds:
+        p.write_text(json.dumps(holds, indent=1) + "\n", encoding="utf-8")
+        sr.log(f"MAP HELD {sr.unit.unit}: {len(holds)} visit packet(s) answered with a count of entries other than one")
+        for h in holds[:8]:
+            sr.log(f"  packet {h['i']} ({h['vid']} part {h['part']}): {h['entries']} entries")
+        return EXIT_HELD
+    p.unlink(missing_ok=True)
+    return 0
+
+
+def _compose(sr: StageRun, d: Path, rows: list[dict[str, Any]], system: str, max_tokens: int) -> int:
     from . import compose as C
 
-    rec = R.read(d) or {}
-    rows = [r for r in rec.get("packets") or [] if isinstance(r, dict)]
-    system = system_prompt(system)
-    sr.log(f"compose: {len(rows)} visit packets and residual windows (visit_cut), max_tokens={max_tokens}")
     agg = SimpleNamespace(truncated=[], refused=[], emptied=[], infra=False)
     last = max((int(r["parts"]) for r in rows), default=1)
     for part in range(1, last + 1):
@@ -129,16 +165,4 @@ def run(sr: StageRun, d: Path, system: str, max_tokens: int) -> int:
         agg.refused += comp.refused
         agg.emptied += comp.emptied
         agg.infra = agg.infra or comp.infra
-    rc = C.finish(sr, d, agg, [int(r["i"]) for r in rows])  # type: ignore[arg-type]
-    if rc:
-        return rc
-    holds = counts(d, rows)
-    p = d / HOLDS
-    if holds:
-        p.write_text(json.dumps(holds, indent=1) + "\n", encoding="utf-8")
-        sr.log(f"MAP HELD {sr.unit.unit}: {len(holds)} visit packet(s) answered with a count of entries other than one")
-        for h in holds[:8]:
-            sr.log(f"  packet {h['i']} ({h['vid']} part {h['part']}): {h['entries']} entries")
-        return EXIT_HELD
-    p.unlink(missing_ok=True)
-    return 0
+    return C.finish(sr, d, agg, [int(r["i"]) for r in rows])  # type: ignore[arg-type]

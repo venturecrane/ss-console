@@ -1,0 +1,262 @@
+"""The visit-first cut's two model-facing pieces at $0 (plan chron-visit-first, section 1).
+
+The index request (``medchron/visits/index``, sent by ``stages/visit_cut``):
+one per section code cannot date, on the mechanical tier; a returned date is
+accepted only when the section prints it on a heading or service line; each
+answer is saved under ``runs/<unit>/visit_answers/`` and reused; a request
+refused after its attempts ends ``visit_cut`` with 75.
+
+The one re-cut pass (``medchron/visits/recut``, run by ``stages/visit_recut``
+inside ``map``): a NOT-THIS-VISIT row moves a whole section only on a printed
+heading date of another visit; a residual entry joins the visit of its date
+and facility; unchanged packets keep their maps, changed ones are retired and
+composed again; a count still other than one holds after it, and the pass
+runs once.
+
+Every file and name here is invented.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace as NS
+from typing import Any
+
+import pytest
+
+from jobs.medchron.visits import cut as CUT, index as IX, record as R
+from jobs.medchron.visits.recut import Moves, recut
+from jobs.stages import compose_visits as CV, visit_cut, visit_recut as RV
+
+FAC = "SUNRISE PHYSICAL THERAPY"
+BODY_A = "Cervical traction applied for twelve minutes with good tolerance and no increase in symptoms."
+BODY_B = "Neck pain three of ten, improved rotation to the left by ten degrees since the last session."
+
+
+def doc(*pages: str) -> str:
+    return "".join(f"[p.{i + 1}]\n{body.strip()}\n" for i, body in enumerate(pages))
+
+
+def moved_files() -> dict[str, str]:
+    """a.pdf's 03/04 note prints a 03/11 therapy summary line on its second page; b.pdf is the 03/11 note."""
+    return {
+        "a.pdf": doc(f"{FAC}\nDaily Note\nDate of Service: 03/04/2025\n{BODY_A}",
+                     f"{FAC}\nPatient education provided regarding posture and lifting mechanics.\n"
+                     "Therapy summary - 03/11/2025\nManual therapy to the upper trapezius, soft tissue mobilization."),
+        "b.pdf": doc(f"{FAC}\nDaily Note\nDate of Service: 03/11/2025\n{BODY_B}"),
+    }  # fmt: skip
+
+
+UNDATED = doc(
+    f"{FAC}\nTherapy summary - 02/11/2025\nPatient performed chin tucks and scapular retraction with good form."
+)
+
+
+class Cfg:
+    def __init__(self, tree: dict[str, Any]) -> None:
+        self.tree = tree
+
+    def get(self, section: str, key: str | None = None, default: Any = None) -> Any:
+        node = self.tree.get(section, {})
+        got = node if key is None else (node.get(key) if isinstance(node, dict) else None)
+        return default if got is None else got
+
+
+CFG = Cfg({"models": {"tiers": {"mechanical": "mech-model", "composition": "comp-model", "judgment": "j-model"}}})
+
+
+class Doorway:
+    """Answers each call in turn from `replies` ((text, stop_reason)); records every call."""
+
+    def __init__(self, *replies: tuple[str, str]) -> None:
+        self.replies = list(replies)
+        self.calls: list[dict[str, Any]] = []
+
+    def call(self, stage: str, **kw: Any) -> NS:
+        self.calls.append({"stage": stage, **kw})
+        text, stop = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+        return NS(text=text, stop_reason=stop)
+
+
+def index_reply(date: str) -> tuple[str, str]:
+    row = {"page": 1, "continues_previous": False, "dates": [], "running_header": "", "note_label": "",
+           "page_of": "", "legible": True,
+           "sections": [{"heading": "Therapy summary", "document_type": "progress note", "date": date, "provider": FAC}]}  # fmt: skip
+    return json.dumps({"pages": [row]}), "end_turn"
+
+
+def sr_for(tmp: Path, files: dict[str, str], doorway: Doorway | None = None) -> NS:
+    slug = tmp / "slug"
+    (slug / "units").mkdir(parents=True)
+    (slug / "text").mkdir()
+    rows = []
+    for name, text in files.items():
+        p = slug / "text" / f"{name}.txt"
+        p.write_text(text, encoding="utf-8")
+        stem, ext = name.rsplit(".", 1)
+        rows.append({"id": f"id-{stem}", "name": stem, "ext": f".{ext}", "text_path": str(p), "compose": True})
+    (slug / "units" / "u.json").write_text(json.dumps(rows), encoding="utf-8")
+    d = slug / "runs" / "u"
+    d.mkdir(parents=True)
+    (d / "form.json").write_text(json.dumps({"visits": R.VISIT_FIRST}), encoding="utf-8")
+    log: list[str] = []
+    return NS(slug_dir=slug, unit=NS(unit="u"), cfg=CFG, doorway=doorway or Doorway(("{}", "end_turn")),
+              log=log.append, lines=log, d=d)  # fmt: skip
+
+
+# ---------------------------------------------------------------------------
+# The index request
+# ---------------------------------------------------------------------------
+
+
+def test_the_index_date_printed_on_a_heading_line_is_accepted_saved_and_reused(tmp_path: Path):
+    sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(index_reply("02/11/2025")))
+    assert visit_cut.run(sr) == 0
+    assert len(sr.doorway.calls) == 1
+    call = sr.doorway.calls[0]
+    assert call["stage"] == "visit_cut" and call["model"] == "mech-model"
+    assert "[p.1]" in call["messages"][0]["content"] and '"pages"' in call["system"]
+    rec = R.read(sr.d)
+    assert rec is not None and [(v["date"], v["facility"].upper()) for v in rec["visits"]] == [("2025-02-11", FAC)]
+    assert rec["index_answers"] == {"id-pt": "2025-02-11"} and rec["residual"] == []
+    saved = list((sr.d / IX.DIR).glob("index-*.json"))
+    assert len(saved) == 1
+    assert visit_cut.run(sr) == 0  # a resume
+    assert len(sr.doorway.calls) == 1, "the saved answer is reused, nothing asked twice"
+
+
+def test_an_index_date_the_section_does_not_print_leaves_its_pages_residual(tmp_path: Path):
+    sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(index_reply("02/12/2025")))
+    assert visit_cut.run(sr) == 0
+    rec = R.read(sr.d)
+    assert rec is not None and rec["visits"] == []
+    assert [(r["file_id"], r["pages"]) for r in rec["residual"]] == [("id-pt", [1])]
+
+
+def test_a_reply_that_is_not_the_index_shape_is_no_date(tmp_path: Path):
+    sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(("I cannot index this.", "end_turn")))
+    assert visit_cut.run(sr) == 0
+    assert len(sr.doorway.calls) == 2  # asked again once, then no date
+    assert R.read(sr.d)["visits"] == []  # type: ignore[index]
+
+
+@pytest.mark.parametrize("stop", ["refusal", "max_tokens"])
+def test_an_index_request_refused_or_cut_off_after_its_attempts_fails_resumable(tmp_path: Path, stop: str):
+    sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(("", stop)))
+    assert visit_cut.run(sr) == visit_cut.EXIT_INFRA == 75
+    assert len(sr.doorway.calls) == 2
+    assert R.read(sr.d) is None, "no packets written"
+    assert list((sr.d / IX.DIR).glob("index-*.json")), "the failed answer is kept for the next run"
+    if stop == "max_tokens":
+        assert sr.doorway.calls[1]["max_tokens"] == IX.RETRY_MAX_TOKENS
+
+
+def test_code_sets_the_index_request_count_one_per_undated_section(tmp_path: Path):
+    files = {"pt.pdf": UNDATED, "pt2.pdf": UNDATED.replace("02/11", "02/18"), **moved_files()}
+    sr = sr_for(tmp_path, files, Doorway(index_reply("")))
+    assert visit_cut.run(sr) == 0
+    assert len(sr.doorway.calls) == 2  # a.pdf and b.pdf open on dated headings: no request
+
+
+# ---------------------------------------------------------------------------
+# The re-cut
+# ---------------------------------------------------------------------------
+
+
+def test_not_this_visit_moves_a_whole_section_only_on_a_printed_heading_date_of_another_visit():
+    c = CUT.cut(moved_files())
+    assert sorted(c.visits) == [("2025-03-04", FAC), ("2025-03-11", FAC)]
+    m = Moves()
+    c2 = recut(c, [{"vid": "v001", "date": "2025-03-11", "file_id": "a.pdf", "page": 2}], moves=m)
+    assert list(c2.visits) == [("2025-03-11", FAC)]
+    assert {s.file_id for s in c2.visits[("2025-03-11", FAC)].sections} == {"a.pdf", "b.pdf"}
+    assert [mv["sid"] for mv in m.moved] == ["f001s001"]
+    assert sorted(c.visits) == [("2025-03-04", FAC), ("2025-03-11", FAC)], "the cut given is unchanged"
+    m2 = Moves()
+    same = recut(c, [{"vid": "v001", "date": "2025-03-18", "file_id": "a.pdf"}], moves=m2)
+    assert sorted(same.visits) == sorted(c.visits) and m2.moved == [] and m2.refused
+
+
+def test_a_residual_entry_on_a_visit_date_and_facility_brings_its_undated_pages_into_that_visit():
+    files = {"b.pdf": moved_files()["b.pdf"],
+             "c.pdf": doc("Home program sheet\nChin tucks ten repetitions three times daily, scapular squeezes.")}  # fmt: skip
+    c = CUT.cut(files)
+    assert c.residual == [("c.pdf", 1)]
+    row = {"date": "2025-03-11", "provider": "Sunrise Physical Therapy", "file_id": "c.pdf", "pages": [1]}
+    c2 = recut(c, residual_entries=[row])
+    assert c2.residual == []
+    assert {s.file_id for s in c2.visits[("2025-03-11", FAC)].sections} == {"b.pdf", "c.pdf"}
+    other = recut(c, residual_entries=[{**row, "provider": "Desert Imaging"}])
+    assert other.residual == [("c.pdf", 1)]
+
+
+def entry(date: str, file: str, page: int = 1) -> str:
+    return f"{date}\n{FAC} | Daily Note\nDaily Note\nThe note states a finding. (FILE: {file}, p. {page})"
+
+
+def answer(*entries: str, conflicts: str = "none observed") -> str:
+    body = "\n\n".join(entries) or "none in this chunk"
+    return (f"## ENTRIES\n{body}\n\n## INDEX\nnone in this chunk\n\n## BILLING-DATES\nnone in this chunk\n\n"
+            f"## CONFLICTS / REFERENCED-BUT-ABSENT\n{conflicts}\n\n## FILES-SEEN\nnone\n" + "x" * 120)  # fmt: skip
+
+
+def cut_and_answer(tmp: Path, answers: dict[str, str]) -> tuple[NS, list[dict[str, Any]]]:
+    """visit_cut on the moved files, then a map file per packet (by vid) as the writer answered."""
+    sr = sr_for(tmp, moved_files())
+    assert visit_cut.run(sr) == 0
+    rows = CV._rows(sr.d)
+    for row in rows:
+        (sr.d / f"map-{int(row['i']):02d}.md").write_text(answers[row["vid"]], encoding="utf-8")
+        (sr.d / f"chunk-{int(row['i']):02d}.txt").write_text(R.packet_text(sr.d, row), encoding="utf-8")
+    return sr, rows
+
+
+def test_the_recut_retires_only_changed_packets_and_their_maps(tmp_path: Path):
+    ntv = "NOT-THIS-VISIT | 03/11/2025 | (FILE: a.pdf, p. 2) | the therapy summary is the next session"
+    sr, rows = cut_and_answer(tmp_path, {"v001": answer(entry("03/04/2025", "a.pdf"), conflicts=ntv),
+                                         "v002": answer(entry("03/11/2025", "b.pdf"))})  # fmt: skip
+    assert [(r["i"], r["vid"]) for r in rows] == [(1, "v001"), (2, "v002")]
+    assert RV.run(sr, sr.d, rows, CV.counts(sr.d, rows)) is True
+    new = CV._rows(sr.d)
+    assert [(r["i"], r["vid"]) for r in new] == [(3, "v001")], "the joined visit is one new packet"
+    assert (sr.d / "map-01.md.retired").is_file() and (sr.d / "map-02.md.retired").is_file()
+    assert not (sr.d / "map-01.md").exists() and not (sr.d / "chunk-02.txt").exists()
+    rec = json.loads((sr.d / RV.RECORD).read_text(encoding="utf-8"))
+    assert rec["changed"] and rec["retired"] == [1, 2] and rec["moves"]["moved"]
+    assert R.read(sr.d)["index_answers"] == {}  # type: ignore[index]
+
+
+def test_a_count_other_than_one_holds_only_after_the_recut_and_the_recut_runs_once(tmp_path, monkeypatch):
+    two = answer(entry("03/04/2025", "a.pdf"), entry("03/04/2025", "a.pdf", 2))
+    sr, rows = cut_and_answer(tmp_path, {"v001": two, "v002": answer(entry("03/11/2025", "b.pdf"))})
+    composed: list[list[int]] = []
+    monkeypatch.setattr(CV, "_compose", lambda _sr, _d, rs, *_a: composed.append([int(r["i"]) for r in rs]) or 0)
+    ran: list[int] = []
+    real = RV.run
+    monkeypatch.setattr(RV, "run", lambda *a: ran.append(1) or real(*a))
+    assert CV.run(sr, sr.d, "system", 1000) == CV.EXIT_HELD
+    assert ran == [1] and composed == [[1, 2]], "nothing changed, so nothing is composed again"
+    holds = json.loads((sr.d / CV.HOLDS).read_text(encoding="utf-8"))
+    assert [(h["i"], h["entries"]) for h in holds] == [(1, 2)]
+    assert CV.run(sr, sr.d, "system", 1000) == CV.EXIT_HELD
+    assert ran == [1], "the re-cut is capped at one"
+
+
+def test_a_two_entry_answer_whose_second_date_is_printed_as_a_heading_is_cut_again_and_composed(tmp_path, monkeypatch):
+    two = answer(entry("03/04/2025", "a.pdf"), entry("03/11/2025", "a.pdf", 2))
+    sr, rows = cut_and_answer(tmp_path, {"v001": two, "v002": answer(entry("03/11/2025", "b.pdf"))})
+    composed: list[list[int]] = []
+
+    def compose(_sr: Any, d: Path, rs: list[dict[str, Any]], *_a: Any) -> int:
+        composed.append([int(r["i"]) for r in rs])
+        for r in rs:
+            p = d / f"map-{int(r['i']):02d}.md"
+            if not p.exists():
+                p.write_text(answer(entry("03/11/2025", "a.pdf")), encoding="utf-8")
+        return 0
+
+    monkeypatch.setattr(CV, "_compose", compose)
+    assert CV.run(sr, sr.d, "system", 1000) == 0
+    assert composed == [[1, 2], [3]]
+    assert not (sr.d / CV.HOLDS).exists()
