@@ -495,7 +495,7 @@ def test_risk_10_map_and_visit_check_are_priced_by_the_projection(monkeypatch: p
     logged: list[str] = []
     drv = SimpleNamespace(slug_dir=Path("x"), cfg=None, pricing=None, log=logged.append)
     ctx = SimpleNamespace(unit=SimpleNamespace(unit="u"))
-    usd = lambda name: projection.stage_usd(drv, SimpleNamespace(name=name), ctx, Path("x"))  # noqa: E731
+    usd = lambda name: projection.stage_usd(drv, SimpleNamespace(name=name), ctx, Path("x"))  # noqa: E731 - a short projection helper used three times in this test only
     assert (usd("map"), usd("visit_check")) == (1.25, 2.5)
 
     def broken(*a):

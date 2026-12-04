@@ -165,7 +165,7 @@ def cut(
     if isinstance(files, dict):
         texts = files
         rows = [{"id": name, "name": name, "ext": ""} for name in texts]
-        read = lambda f: texts[f["id"]]  # noqa: E731
+        read = lambda f: texts[f["id"]]  # noqa: E731 - a one-line reader passed straight to the cut, clearer inline than a def
     else:
         rows = files
     canon = _canon(cfg, firm_aliases)
