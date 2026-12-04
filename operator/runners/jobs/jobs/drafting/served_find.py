@@ -55,6 +55,17 @@ What code decides, and what the one model call per set returns:
    is HELD for SMD (``served_holds``): written as an SMD set with its plain
    reason, and the job drafts the rest. Only job-wide stops remain.
 
+6. **Settled by the paper, not held (2026-12-03).** 8 of 58 drafting misses
+   (11-21 to 12-01) stopped here. Where the paper itself decides, code takes
+   it: a party the read names off the page is the paper's own party line; a
+   set number on no SET line is the one number the paper prints; a date it
+   does not print is dropped; a read out of shape is asked once more; a count
+   from a read that saw only part of the paper is the paper's own unbroken
+   run when it provably ends (``_count_from_text``); two papers under one
+   label with the same requests are one set, else the one with a proof of
+   service, served no earlier, is (``served_holds.settle_label``); a scanned
+   discovery paper is transcribed before the read (``Reader.transcribe``).
+
 Every stop is a FAILED job before any large spend (``served.FIND_STOPS``),
 resumable once SMD writes ``served.json`` with the CLI; the firm hears only its
 acknowledgment. ``found-report.json`` (job dir) lists every candidate, why,
@@ -78,13 +89,20 @@ from .served_docs import EXCERPT_CHARS as EXCERPT_CHARS, Doc, docs as docs, othe
 from .served_fold import _DISCOVERY_FOLDER, fold_copies as fold_copies, prior_drafts as prior_drafts
 from .served_fold import with_priors as with_priors
 from .served_holds import Stop as Stop
-from .served_slice import RESPONDING as _RESPONDING, slice_requests as _slice
+from .party_lines import names_client
+from .served_parties import answering, check_common, check_parties, form_parties
+from .served_slice import RESPONDING as _RESPONDING, run_ends, slice_requests as _slice
 from .served_page import WORD_EXTS as WORD_EXTS, _ASKING, _value, classify as classify
 from .served_page import date_on_page as date_on_page, is_form as is_form, norm as norm, on_page as on_page
 from .served_page import ours as ours, response_type as response_type, set_numbers as set_numbers
 from .served_page import title_type as title_type
 
 REPORT = "found-report.json"
+#: Characters under which a page carries no text (the drafting extract's floor, ``matter/policy``).
+SCAN_FLOOR = 25
+#: At most this many pages of scanned discovery papers are transcribed for the
+#: finder before it reads (``Reader.transcribe``); more stays held for SMD.
+SCAN_PAGES = 60
 #: The attorney-note line for every paper the finder left unanswered and could not type.
 UNREAD = "the Operator could not read what kind of paper this is; it was not answered"
 #: The ledger's stage name for the finder's calls (the budget sums by it).
@@ -138,6 +156,8 @@ class Found:
     #: Our client's side from the file's party lines (``served_formset.role``), for a bare "Plaintiff".
     our_role: str = ""
     docs: dict[str, Doc] = field(default_factory=dict)
+    #: The scanned papers transcribed before the walk (``_transcribed``).
+    scanned: set[str] = field(default_factory=set)
 
     def held(self, s: ServedSet, reason: str, code: str, detail: str = "") -> ServedSet:
         """``s`` held for SMD, its reason recorded once for the report, the notes and an all-held stop."""
@@ -165,9 +185,12 @@ def slice_requests(d: Doc, kind: str) -> tuple[str, str]:
 # ---- the one call per served set, and code's checks of what it returned ---------------------
 
 
-def parse_values(raw: str, form: bool = False) -> dict[str, Any] | None:
-    """The read's values in the closed shape, else None. A form's set number,
-    count and parties may be missing (``served_formset.lenient``)."""
+def parse_values(raw: str) -> dict[str, Any] | None:
+    """The read's values in the closed shape, else None. A set number, count or
+    party the read leaves empty or gives as a word is missing, not a failed read
+    (``served_formset.lenient``): code settles each from the paper or holds it
+    (2026-12-03: a text set read twice without one was held, though its own
+    page prints both)."""
     m = re.search(r"\{.*\}", raw or "", re.S)
     try:
         got = json.loads(m.group(0)) if m else None
@@ -175,69 +198,11 @@ def parse_values(raw: str, form: bool = False) -> dict[str, Any] | None:
         return None
     if not isinstance(got, dict) or set(got) != set(VALUE_KEYS):
         return None
-    got = formset.lenient(got) if form else got
-    whole = all(formset.whole(got[k]) or (form and got[k] is None) for k in ("set_number", "request_count"))
+    got = formset.lenient(got)
+    whole = all(formset.whole(got[k]) or got[k] is None for k in ("set_number", "request_count"))
     strs = all(isinstance(got[k], str) for k in ("set_type", "propounding_party", "responding_party"))
     date_ok = got["date_served"] is None or isinstance(got["date_served"], str)
     return got if whole and strs and date_ok else None
-
-
-def _check_common(d: Doc, kind: str, v: dict[str, Any]) -> str:
-    """Why a returned value is not on the page ("" when every value checks)."""
-    if v["set_type"] != kind:
-        return f"the read says {v['set_type']!r} and the title reads {kind!r}"
-    sets_on_page = holds.page_sets(d) if kind != "form_interrogatories" else set(set_numbers(d.text))
-    if v["set_number"] is not None and (kind != "form_interrogatories" or sets_on_page):
-        if v["set_number"] not in sets_on_page:
-            return f"set number {v['set_number']} is on no SET line of the paper"
-    if v["date_served"] is not None and not date_on_page(v["date_served"], d.text):
-        return f"date served {v['date_served']!r} is not on the paper"
-    return ""
-
-
-def _answering(named: str, clients: list[str], our_role: str) -> str:
-    """The responding party as our client: the name itself when it is ours, our
-    one client for a bare role word the record confirms (``served_holds.confirm``); "" otherwise."""
-    return named if ours(named, clients) else holds.confirm(named, clients, our_role)
-
-
-def _check_parties(d: Doc, v: dict[str, Any], clients: list[str], our_role: str = "") -> tuple[str, str]:
-    """(why a party does not check, the plain reason); ("", "") when both check."""
-    for k in ("propounding_party", "responding_party"):
-        if not on_page(v[k], d.text):
-            return f"{k} {v[k][:80]!r} is not on the paper", holds.CHECK
-    if not _answering(v["responding_party"], clients, our_role):
-        why = f"the responding party {v['responding_party'][:80]!r} is not our client on this matter"
-        return why, holds.generic_reason(v["responding_party"]) or holds.NOT_OURS
-    return "", ""
-
-
-def _form_parties(
-    d: Doc, v: dict[str, Any], clients: list[str], other_side: list[str], peers: list[formset.Peer], our_role: str = ""
-) -> tuple[str, str, str]:
-    """A form set's (asking, answering, where the values came from): the form's
-    own text when the value is on it. The read's responding party, when it
-    names one, must be our client (a bare role word only as ``_answering``
-    confirms it; else held: never a default); one it leaves empty (the form's
-    fill-ins are drawn, not text) is the one client the record names. An asking
-    party not on the text comes from the text sets served with the form, else
-    the record (``served_formset.asking``). A set our client propounded is
-    dropped before this (``read_set``)."""
-    named = v["responding_party"].strip()
-    mine = _answering(named, clients, our_role) if named else formset.answering(clients)
-    if not mine:
-        raise Stop("served_ambiguous", f"{d.name!r}: the read cannot establish our client as the responding party "
-                   f"({named[:80]!r})", holds.generic_reason(named) or holds.NOT_OURS)  # fmt: skip
-    asking = v["propounding_party"] if on_page(v["propounding_party"], d.text) else ""
-    answering = mine
-    if asking:
-        return asking, answering, "page" if on_page(named, d.text) else "record"
-    try:
-        mates = formset.filing(peers, [v["date_served"], d.listed])
-        asking, src = formset.asking(v["propounding_party"].strip(), mates, other_side)
-    except formset.Unresolved as exc:
-        raise Stop("served_ambiguous", f"{d.name!r}: {exc}", holds.FORM) from None
-    return asking, answering, src
 
 
 @dataclass
@@ -248,18 +213,24 @@ class Reader:
     spent: Callable[[], float] = lambda: 0.0
     next_cost: Callable[[int], float] = lambda _chars: 0.0
     calls: int = 0
+    #: Transcribes the scanned papers named by id into the job's text, as the
+    #: transcription stage does (``served_plan``); False when it read nothing.
+    #: None (the $0 replay): a scan is held, as it always was.
+    transcribe: Callable[[list[str]], bool] | None = None
 
-    def read(self, d: Doc, form: bool = False) -> dict[str, Any]:
+    def read(self, d: Doc) -> dict[str, Any]:
+        """The values, asked once more when the first answer is not in the closed shape."""
         text = d.excerpt()
-        cost = self.next_cost(len(text) + len(SYSTEM))
-        if self.spent() + cost > FIND_CAP_USD:
-            raise Stop("served_many", f"reading {d.name!r} would pass the finder's {FIND_CAP_USD:.2f} USD cap")
-        self.calls += 1
-        got = parse_values(self.ask(text), form)
-        if got is None:
-            raise Stop("served_ambiguous", f"the read of {d.name!r} did not return its values in the closed shape",
-                       holds.READ)  # fmt: skip
-        return got
+        for _ in range(2):
+            cost = self.next_cost(len(text) + len(SYSTEM))
+            if self.spent() + cost > FIND_CAP_USD:
+                raise Stop("served_many", f"reading {d.name!r} would pass the finder's {FIND_CAP_USD:.2f} USD cap")
+            self.calls += 1
+            got = parse_values(self.ask(text))
+            if got is not None:
+                return got
+        raise Stop("served_ambiguous", f"the read of {d.name!r} did not return its values in the closed shape, twice",
+                   holds.READ)  # fmt: skip
 
 
 def read_set(
@@ -275,21 +246,25 @@ def read_set(
     """One served candidate, read and checked: the set (None: our client
     propounded it, so it is not served on us), and its report extras. A value
     that does not check raises ``Stop`` with its plain reason: the paper is held."""
-    v = reader.read(d, form=kind == "form_interrogatories")
-    why = _check_common(d, kind, v)
+    v = reader.read(d)
+    took: dict[str, Any] = {}
+    why = check_common(d, kind, v, took)
     if why:
         raise Stop("served_ambiguous", f"{d.name!r}: {why}", holds.CHECK)
     drafted = found_drafted_by(kind)
+    said = {"read_said": took} if took else {}
     if kind == "form_interrogatories":
         if ours(v["propounding_party"], clients):
             return None, {"values": v}
-        return _form_set(d, v, clients, other_side, ctx or formset.Context(), peers or [], our_role)
-    why, plain = _check_parties(d, v, clients, our_role)
+        s, extra = _form_set(d, v, clients, other_side, ctx or formset.Context(), peers or [], our_role)
+        return s, {**extra, **said}
+    why, plain = check_parties(d, v, clients, other_side, our_role, took)
     if why:
         raise Stop("served_ambiguous", f"{d.name!r}: {why}", plain)
     text, style = slice_requests(d, kind)
     found = served_mod.numbering(text)
-    n, extra = v["set_number"], {}
+    n = v["set_number"]
+    extra: dict[str, Any] = {"read_said": took} if took else {}
     twice = holds.contradiction(d)
     if twice:  # a title and a SET line that disagree: settled here by the numbering, else after every read
         got = holds.by_first(twice[0], found)
@@ -297,11 +272,16 @@ def read_set(
         how = "its requests are numbered from above 1, so it is not Set One" if got else ""
         extra["two_set_numbers"] = {"numbers": twice[0], "lines": twice[1], "settled_by": how}
     first = served_mod.run_start(found, v["request_count"], n)
+    if first is None and _count_from_text(d, found, n, v["request_count"]):
+        # The read did not see every page, or gave no count: the paper's own run is the count.
+        extra["count_from_text"] = {"read": v["request_count"], "numbered": len(found)}
+        v = {**v, "request_count": len(found)}
+        first = served_mod.run_start(found, len(found), n)
     if first is None:
         raise Stop("served_unnumbered", f"{d.name!r}: the read counts {v['request_count']} requests and the text "
                    f"numbers {found[:6]}{'...' if len(found) > 6 else ''} ({style or 'no numbered requests'})",
                    holds.UNNUMBERED)  # fmt: skip
-    responding = _answering(v["responding_party"], clients, our_role)
+    responding = answering(v["responding_party"], clients, our_role, other_side)
     if responding != v["responding_party"]:
         extra["responding_confirmed"] = f"{v['responding_party']!r}: our one client, by the record's {our_role} role"
     s = ServedSet(kind, n, v["propounding_party"], responding, v["request_count"], text,
@@ -309,16 +289,33 @@ def read_set(
     return s, {"values": v, "numbered_as": style, **extra}
 
 
+def _count_from_text(d: Doc, found: list[int], n: int, said: Any) -> bool:
+    """The request count is the paper's own numbering, not the read's, when the
+    read could not see every page (``Doc.excerpt_whole``), counted fewer than the
+    paper numbers (a read counting more may have seen a page the file lacks),
+    every page has text, and the numbering is one unbroken run that provably
+    ends where the paper's signature or proof of service follows it
+    (``served_slice.run_ends``). A read that gave no count (``said`` None) is
+    settled the same way, whatever it saw."""
+    if said is not None and (not isinstance(said, int) or said > len(found) or d.excerpt_whole()):
+        return False
+    if not found or served_mod.run_start(found, len(found), n) is None:
+        return False
+    if any(len(t.strip()) < SCAN_FLOOR for t in d.pages.values()):
+        return False
+    return run_ends(d.pages, found[-1] + 1)
+
+
 def _form_set(
     d: Doc, v: dict, clients: list[str], other: list[str], ctx: formset.Context, peers: list, our_role: str = ""
 ) -> tuple:
-    asking, answering, src = _form_parties(d, v, clients, other, peers, our_role)
+    asking, answering_party, src = form_parties(d, v, clients, other, peers, our_role)
     try:
         n, count, extra = formset.resolve(d.name, d.path, v, set_numbers(d.text), ctx)
     except formset.Unresolved as exc:
         raise Stop("served_ambiguous", f"{d.name!r}: {exc}", holds.FORM) from None
     # A count no source holds: the set is held for SMD (``served_formset.HELD``); the job drafts the rest.
-    s = ServedSet("form_interrogatories", n, asking, answering, count, "", formset.drafter(count), source=d.id,
+    s = ServedSet("form_interrogatories", n, asking, answering_party, count, "", formset.drafter(count), source=d.id,
                   held=holds.FORM_COUNT if count is None else "")  # fmt: skip
     return s, {"values": v, "party_source": src, **extra}
 
@@ -347,7 +344,7 @@ class Sorted:
 def _response(f: Found, d: Doc, kind: str | None, clients: list[str], out: Sorted) -> None:
     head = d.first
     responding, asking, nums = _value(_RESPONDING, head), _value(_ASKING, head), set_numbers(head)
-    if responding and not ours(responding, clients):
+    if responding and not names_client(responding, clients):
         f.note(d, "response", False, "the other side's response to our client's discovery; ignored", set_type=kind)
         f.settled.add(d.id)
         return
@@ -393,7 +390,7 @@ def sort_docs(f: Found, all_docs: list[Doc], clients: list[str]) -> Sorted:
             _response(f, d, kind, clients, out)
         elif what == "served" and kind:
             asking = _value(_ASKING, d.first)
-            if asking and ours(asking, clients):
+            if asking and names_client(asking, clients):
                 f.note(d, "served", False, "propounded by our client: not served on us", set_type=kind)
                 if provenance.one_client(asking, clients):  # else a near name ("... TRUST"): held (``_account``)
                     ours_folders.add(d.folder)
@@ -407,6 +404,8 @@ def sort_docs(f: Found, all_docs: list[Doc], clients: list[str]) -> Sorted:
             out.scans.append(d)
         elif got := holds.unread_paper(d):  # a page shaped like a served set code cannot read: held, not skipped
             out.unread.append((d, *got))
+        elif d.id in f.scanned:  # a scan its transcription did not make readable: still a scan
+            out.scans.append(d)
     out.served = fold_copies(f, _drop_our_forms(f, out.served, clients, ours_folders))
     return out
 
@@ -575,12 +574,43 @@ def find(
     return f
 
 
-def candidates(f: Found, data: Path, request: str, clients: list[str], other: list[str] | None = None) -> Sorted:
+def scan_pages(data: Path, ids: list[str]) -> int:
+    """How many pages of these papers the transcription would read (preflight's
+    ``transcribe`` mark: page numbers, or "all"); 0 when none has any."""
+    p = Path(data) / "extracted.jsonl"
+    rows = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()] if p.is_file() else []
+    want = [r for r in rows if str(r.get("id")) in set(ids) and r.get("transcribe") and r.get("source_path")]
+    return sum(int(r.get("pages") or 1) if r["transcribe"] == "all" else len(r["transcribe"]) for r in want)
+
+
+def _transcribed(f: Found, data: Path, transcribe: Callable[[list[str]], bool] | None) -> list[Doc]:
+    """The matter file's papers, a scanned discovery paper first transcribed
+    (``Reader.transcribe``, the pages the transcription stage would read anyway,
+    never paid twice) so code reads it as it reads any other. A paper that was a
+    scan and still reads as nothing stays a scan: held, never dropped."""
+    all_docs = docs(data)
+    if transcribe is None:
+        return all_docs
+    scans = [d for d in all_docs if classify(d, f.ev)[0] == "scan"]
+    if not scans or not transcribe([d.id for d in scans]):
+        return all_docs
+    f.scanned = {d.id for d in scans}
+    return docs(data)
+
+
+def candidates(
+    f: Found,
+    data: Path,
+    request: str,
+    clients: list[str],
+    other: list[str] | None = None,
+    transcribe: Callable[[list[str]], bool] | None = None,
+) -> Sorted:
     """The code half up to the first read: sorted, narrowed, the papers code
     cannot settle held, and every before-spend stop raised. ``got.served`` is
     exactly what will be read."""
     kinds = request_kinds(request)
-    got = sort_docs(f, docs(data), clients)
+    got = sort_docs(f, _transcribed(f, data, transcribe), clients)
     _narrow(f, got, kinds)
     if papers.asks_amended(request) and not (got.responses and amended.proven()):
         # Amended, further or supplemental responses are drafted only from a served
@@ -615,7 +645,7 @@ def _walk(
     title: str,
     ledger: Path | None = None,
 ) -> None:
-    got = candidates(f, data, request, clients, other)
+    got = candidates(f, data, request, clients, other, reader.transcribe)
     prior = prior_drafts(data, title)
     _read_all(f, got, reader, clients, other, {n for k, n in prior if k == "form_interrogatories"})
     _answered(f, got)
