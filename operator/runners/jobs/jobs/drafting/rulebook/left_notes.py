@@ -5,17 +5,19 @@ The stage never halts a request over one of the firm's rules: a rule it could
 not confirm on a response is a LEFT row (``types.Left``) with one of
 :data:`CODES`, and the document is delivered with a line naming the rule by its
 own stored words. The lines are code's fixed phrasing around those words, never
-model text and never the firm's wording made up: they say "not confirmed",
-except where the whole document went out as given, where "left as drafted" (or
-"as filed") is true.
+model text and never the firm's wording made up: they say "not confirmed"
+and why, never "left as drafted" or "as filed", which a revision with other
+changes made would make false (review R1 F3, F5).
 
 One writer for both lanes: a first draft's notes (``stage``) and a revision's
 (``revise/notes_book.unit_lines``).
 
-The delivered reason (:func:`reason`) leads with a defect code when there is one
-(:data:`DEFECTS`), so the hourly triage's first-colon read and the 480-character
-cut never hide it; a left row and nothing worse ends ``rule_left``, which never
-pages SMD (``work_health_drafting.noted``).
+The delivered reason (:func:`reason`) keeps the lane's own reason first (an
+exhibit hold and the firm's message are read from its code), then a defect code
+when there is one (:data:`DEFECTS`), each part at most 200 characters so both
+survive the 480-character cut; the hourly triage names every SMD code in it
+(``work_health_drafting.noted``). A left row and nothing worse ends
+``rule_left``, which never pages SMD.
 """
 
 from __future__ import annotations
@@ -40,7 +42,7 @@ DEFECTS = (UNMET_CONFLICT, UNMET_RECHECK, UNCHECKED_READ, UNCHECKED_GRID)
 RULE_LEFT = "rule_left"
 
 #: Each code's line. ``{items}``: "Response 3" or "Responses 3, 4"; ``{rule}``:
-#: the rule named by its stored words; ``{word}``: "drafted" or "filed".
+#: the rule named by its stored words.
 LINES: dict[str, str] = {
     SHARED: (
         "{items}: {rule} was not confirmed; the sentence the rule would remove also says something else, "
@@ -51,19 +53,41 @@ LINES: dict[str, str] = {
     UNMET_CONFLICT: (
         "{items}: {rule} was not confirmed; it would contradict what the response says or another of the firm's rules."
     ),
-    UNMET_RECHECK: "{rule} was not confirmed on {items_lower}, and this document is left as {word}.",
+    UNMET_RECHECK: "{rule} was not confirmed on {items_lower}; no change the firm's rules ask was made in this document.",
+}
+#: A firm rule's row left for one of the makers' own reasons (``stage.NOTES``
+#: words the request's and the letter's): worded here, by the rule's words.
+FIRM_LINES: dict[str, str] = {
+    "phrase_missing": (
+        "{items}: {rule} was not confirmed; the firm's standard wording has no sentence for the objection it asks."
+    ),
+    "exhibit_unresolved": "{items}: {rule} was not confirmed; the exhibit it names could not be matched to a file.",
+    "no_transition": (
+        "{items}: {rule} was not confirmed; the response has no transition and the firm's standard wording has none."
+    ),
+    "no_paragraph": "{items}: {rule} was not confirmed; the response has no sentence to place it by.",
+    "empties_paragraph": "{items}: {rule} was not confirmed; removing the sentence would leave a paragraph empty.",
 }
 #: What a clause that is not a recorded rule is named by.
 _ASKED = {"email": "the change the request asks", "letter": "the change the other side's letter asks"}
 _SENTENCE_END = re.compile(r"[.!?][\"”')\]]*(?=\s|$)")
+#: A short capitalised word or a number before a full stop is an abbreviation or
+#: a citation ("Cal.", "Proc.", "No. 2031."), never a sentence's end (review R1-8).
+_ABBREV = re.compile(r"(?:\b[A-Z][A-Za-z]{0,4}|\b\d[\d.]*)$")
+CAP = 160
 
 
 def words(text: str) -> str:
-    """A rule's stored words, capped at its first sentence's end, quoted so
-    the notes checks read them as quoted (``wording._QUOTED``)."""
+    """A rule's stored words, capped at its first sentence's end and at
+    :data:`CAP` characters (at a word, "..." marking the cut), quoted so the
+    notes checks read them as quoted (``wording._QUOTED``)."""
     t = " ".join(str(text or "").split())
-    m = _SENTENCE_END.search(t)
-    t = t[: m.end()] if m else t
+    for m in _SENTENCE_END.finditer(t):
+        if not (m.group().startswith(".") and _ABBREV.search(t[: m.start()])):
+            t = t[: m.end()]
+            break
+    if len(t) > CAP:
+        t = t[:CAP].rsplit(" ", 1)[0].rstrip(",;:") + "..."
     t = re.sub(r"[{}]{2,}", "", t).replace('"', "'").replace("“", "'").replace("”", "'")
     return f'"{t}"'
 
@@ -83,19 +107,25 @@ def _items(numbers: list[str]) -> str:
     return ("Response " if len(nums) == 1 else "Responses ") + ", ".join(nums)
 
 
-def lines(rows: Iterable[tuple[str, str, str]], rules: dict[str, dict[str, Any]], word: str) -> list[str]:
-    """One line per (code, rule) for ``rows`` of (item, reason, source) whose
-    reason is one of :data:`CODES`, in the order first seen; one line in all
-    for an unread rule set. Rows of any other reason are not this module's."""
+def worded(code: str, source: str) -> bool:
+    """Whether this module words a row left: one of :data:`CODES`, or a firm
+    rule's row of :data:`FIRM_LINES`. The rest keep ``stage.NOTES``'s line."""
+    return code in CODES or (firm(source) and code in FIRM_LINES)
+
+
+def lines(rows: Iterable[tuple[str, str, str]], rules: dict[str, dict[str, Any]]) -> list[str]:
+    """One line per (code, rule) for ``rows`` of (item, reason, source) this
+    module words (:func:`worded`), in the order first seen; one line in all for
+    an unread rule set. Rows of any other reason are not this module's."""
     groups: dict[tuple[str, str], list[str]] = {}
     for item, code, source in rows:
-        if code in CODES:
+        if worded(code, source):
             groups.setdefault((code, "" if code == UNCHECKED_READ else source), []).append(str(item))
     out = []
     for (code, source), items in groups.items():
         it = _items(items)
         said = name(source, rules) if source else ""
-        line = LINES[code].format(items=it, items_lower=it[0].lower() + it[1:], rule=said, word=word)
+        line = {**FIRM_LINES, **LINES}[code].format(items=it, items_lower=it[0].lower() + it[1:], rule=said)
         out.append(line[0].upper() + line[1:])
     return out
 
@@ -105,18 +135,22 @@ def firm(source: str) -> bool:
     return str(source).startswith("rule:")
 
 
+#: Each part of a delivered reason: two of them always survive the 480-character cut.
+PART = 200
+
+
 def reason(rows: Iterable[tuple[str, str, str, str]], other: str | None) -> str | None:
     """A delivered verdict's reason from the firm-rule rows left, as (document,
-    item, reason, source), around ``other`` (the lane's own reason): a defect
-    first, then ``other``, then ``rule_left`` when a rule was left and nothing
-    worse. None when nothing was left and ``other`` is None."""
+    item, reason, source), after ``other`` (the lane's own reason, whose code
+    says what the firm is told and what SMD owes): then a defect when there is
+    one, else ``rule_left`` when a rule was left. Each part at most :data:`PART`
+    characters. None when nothing was left and ``other`` is None."""
     mine = [r for r in rows if firm(r[3])]
     said = "; ".join(f"{d} No. {i} ({c}, {s})" if i else f"{d} ({c}, {s})" for d, i, c, s in mine)
     codes = {r[2] for r in mine}
-    lead = next((c for c in DEFECTS if c in codes), None)
-    head = f"{lead}: {said}"[:300] if lead else None
-    tail = f"{RULE_LEFT}: {said}"[:300] if mine and not lead else None
-    return "; ".join(x for x in (head, other, tail) if x) or None
+    lead = next((c for c in DEFECTS if c in codes), RULE_LEFT if mine else None)
+    mark = f"{lead}: {said}"[:PART] if lead else None
+    return "; ".join(x for x in ((other or "")[:PART], mark) if x) or None
 
 
 #: Where a first draft's gate keeps each unit's firm-rule rows left (one file per

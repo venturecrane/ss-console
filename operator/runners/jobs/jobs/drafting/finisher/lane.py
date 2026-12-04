@@ -310,20 +310,22 @@ def _stage(job: Job, md: str, set_type: str, ask: Ask, key: str) -> list[tuple[s
         code = str(exc).split(":", 1)[0]
         raise Held(code if code.startswith("rule_") else "rule_unchecked", str(exc)[:300]) from None
     # The stage no longer stops on these (rule keeper R1): it leaves them for a
-    # notes line. The finisher writes no notes, so what it could not check
-    # still stops it here, under the code it stopped with before.
+    # notes line. The finisher writes no notes, so anything a firm rule left, and
+    # an objection asked with no book words, still stops it here, under the code
+    # it stopped with before (review R1-7: never passed with nothing said).
     defect = next((x.reason for x in res.left if x.reason in left_notes.DEFECTS), None)
     if defect:
         code = "rule_unmet" if defect.startswith("rule_unmet") else "rule_unchecked"
         raise Held(code, f"{defect}: the firm-rules stage could not check {key}"[:300])
-    # An objection a firm rule asks that the book has no words for is left, never
-    # a hold (rule keeper R1); one the request asked still holds.
-    missing = [x.item for x in res.left if x.reason == rule_hook.PHRASE_MISSING and not left_notes.firm(x.source)]
+    missing = [x.item for x in res.left if x.reason == rule_hook.PHRASE_MISSING]
     if missing:
         raise Held(
             "objection_not_in_book",
             f"responses {', '.join(missing)}: a rule asks an objection the book has no words for",
         )
+    firm = [f"{x.item or 'all'} ({x.reason})" for x in res.left if left_notes.firm(x.source)]
+    if firm:
+        raise Held("rule_unmet", f"a firm rule was left on responses {', '.join(firm)}"[:300])
     return [(x.item, x.source) for x in res.applied]
 
 

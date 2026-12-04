@@ -11,6 +11,7 @@ does not ship with.
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 LANE = "drafting"
@@ -55,7 +56,8 @@ CODE_STEPS: dict[str, str] = {
     # running it again stops the same way (endings.py: not resumable).
     "rule_unmet": (
         "A firm rule could not be met by code on this document, and running it again stops the same way. Read "
-        "the problem list saved beside the job (rulebook/refused-<document>.json), then finish the document by hand."
+        "the problem list saved beside the job (rulebook/refused-<document>-conflict.json or -recheck.json), then "
+        "finish the document by hand."
     ),
     "exhibit_hold": (
         "Delivered: the responses were filed with no exhibits and no Index of Exhibits, and the firm was told "
@@ -66,11 +68,12 @@ CODE_STEPS: dict[str, str] = {
     # stored rules; the delivered document is never finished by hand (no person in the loop, 2026-12-04).
     "rule_unmet_conflict": (
         "Delivered: a firm rule would contradict a response or another firm rule, so it was left there and the "
-        "notes name it. Read rulebook/refused-<document>.json beside the job; settle the conflict in the stored rules."
+        "notes name it. Read rulebook/refused-<document>-conflict.json beside the job; settle the conflict in the "
+        "stored rules."
     ),
     "rule_unmet_recheck": (
         "Delivered with the document as given: a change a firm rule asked could not be found again after it was "
-        "made. Read rulebook/refused-<document>.json beside the job; fix the cause in code."
+        "made. Read rulebook/refused-<document>-recheck.json beside the job; fix the cause in code."
     ),
     "rule_unchecked_read": (
         "Delivered with the firm's rules not checked: the rule read was refused. Read "
@@ -161,11 +164,32 @@ TRIAGE: dict[str, str] = {
 
 def noted(lane: str, reason: Optional[str]) -> Optional[str]:
     """The triage line for a DELIVERED drafting job that left a part for SMD
-    (its reason's code is ``smd_noted``); None for every other delivery."""
-    code = str(reason or "").split(":", 1)[0].strip()
-    if lane != LANE or TRIAGE.get(code) != "smd_noted":
+    (a code its reason carries is ``smd_noted``): each such code's line; None
+    for every other delivery."""
+    if lane != LANE:
         return None
-    return CODE_STEPS.get(code, STEPS["smd_noted"])
+    # Every SMD code the reason carries, not only its first: a firm-rule defect
+    # follows the lane's own reason (an exhibit hold), and both are named
+    # (rule keeper R1, review R1-3). ``reason`` is the codes ``carried`` kept, or
+    # the reason as written.
+    text = str(reason or "").strip()
+    codes = text.split() if re.fullmatch(r"[a-z_]+( [a-z_]+)*", text) else _CODE.findall(text)
+    steps = [CODE_STEPS.get(c, STEPS["smd_noted"]) for c in dict.fromkeys(codes) if TRIAGE.get(c) == "smd_noted"]
+    return " Also: ".join(dict.fromkeys(steps)) or None
+
+
+#: A code where a delivered reason's part starts: "code: ..." first or after "; ".
+_CODE = re.compile(r"(?:^|; )([a-z_]+):")
+
+
+def carried(lane: str, reason: object) -> Optional[str]:
+    """The drafting codes a delivered reason carries, space-separated, in order:
+    only words this table knows, never the free text around them. None for
+    another lane or a reason with no code (the caller keeps its leading word)."""
+    if lane != LANE or not isinstance(reason, str):
+        return None
+    codes = [c for c in dict.fromkeys(_CODE.findall(reason.strip().lower())) if c in TRIAGE]
+    return " ".join(codes)[:200] or None
 
 
 def next_step(lane: str, code: Optional[str]) -> Optional[str]:

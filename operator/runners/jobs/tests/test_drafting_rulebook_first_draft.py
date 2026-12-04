@@ -296,13 +296,15 @@ def test_a_first_draft_gated_before_the_check_is_gated_again_and_named(tmp_path,
     """Stopped after its gate on a release without the check, resumed on this
     one: the gate runs again. The objection a firm RULE asks that the book has
     no words for once held the job; now it is delivered without the model's
-    as drafted, and the notes say each response was left as drafted (rule
-    keeper R1). FALSIFIER: keep every done gate and the model's objection files."""
+    as drafted, and the notes name the rule as not confirmed (rule keeper R1).
+    FALSIFIER: keep every done gate and the model's objection files."""
     run, u, final = _gated_on_main(tmp_path, monkeypatch, {"passed": True, "refusals": [], "repairs": []})
     got = run._gate(u, "the draft, never read on a resume")
     assert got != final and (run.data / reading.FILE).exists()  # gated again, never kept
-    for n in ("1", "2"):
-        assert f"Response {n}: left as drafted; the firm's standard wording has no sentence" in got
+    assert (
+        "Responses 1, 2: the firm's rule \"On every production response object that it is cumulative.\" was not confirmed; the firm's standard wording has no sentence for the objection it asks."
+        in got
+    )
     assert [r[1:] for r in left_notes.kept(run.data)] == [("1", "phrase_missing", "rule:r9"),
                                                           ("2", "phrase_missing", "rule:r9")]  # fmt: skip
 
@@ -312,3 +314,16 @@ def test_a_first_draft_gated_under_the_check_is_kept_as_gated(tmp_path, monkeypa
     run, u, final = _gated_on_main(tmp_path, monkeypatch, marked)
     assert run._gate(u, "the draft, never read on a resume") == final
     assert not (run.data / reading.FILE).exists()  # no stage, no read, no spend
+
+
+def test_a_first_draft_whose_manifest_is_written_is_never_gated_again(tmp_path, monkeypatch):
+    """Review F8: a first draft stopped after its manifest was written, gated
+    before the check, was gated again on the resume; its document was made
+    anew against the old manifest (a readback mismatch, notes off the reason).
+    After the manifest, the gated text is kept and nothing is read or spent.
+    FALSIFIER: the same unit without the manifest done is gated again (above)."""
+    run, u, final = _gated_on_main(tmp_path, monkeypatch, {"passed": True, "refusals": [], "repairs": []})
+    run._done("manifest")
+    assert run._gate(u, "the draft, never read on a resume") == final
+    assert not (run.data / reading.FILE).exists()  # no stage, no read, no spend
+    assert left_notes.kept(run.data) == []

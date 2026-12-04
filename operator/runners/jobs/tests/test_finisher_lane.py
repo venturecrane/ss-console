@@ -409,16 +409,19 @@ def test_a_rule_with_no_words_does_not_hold_a_revision_with_the_stage_off(world:
 @pytest.mark.parametrize(
     "left, stops",
     [
-        (("rule:r1", "phrase_missing"), None),  # a firm rule's objection with no book words: never a stop
-        (("email", "phrase_missing"), "objection_not_in_book"),  # one the request asked still stops
+        # the finisher writes no notes: nothing a firm rule left passes with nothing said (review R1-7)
+        (("rule:r1", "phrase_missing"), "objection_not_in_book"),
+        (("email", "phrase_missing"), "objection_not_in_book"),
+        (("rule:r1", "shared_sentence"), "rule_unmet"),
+        (("email", "no_paragraph"), None),  # what it passed before, unchanged
         (("rule:r1", "rule_unmet_conflict"), "rule_unmet"),  # the finisher writes no notes: a fault still stops
         (("rule:r1", "rule_unchecked_grid"), "rule_unchecked"),
     ],
 )
 def test_the_finisher_stops_only_on_what_it_cannot_name(tmp_path, monkeypatch, left, stops) -> None:
     """The stage no longer raises on a firm rule; the finisher, with no notes
-    channel of its own, still stops on a fault of ours under the code it
-    stopped with before, and never on a firm rule's missing book words."""
+    channel of its own, still stops on anything a firm rule left, under the
+    code it stopped with before."""
     from types import SimpleNamespace
 
     from jobs.drafting.finisher import lane

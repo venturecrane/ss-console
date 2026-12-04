@@ -546,7 +546,10 @@ def test_a_first_draft_with_an_objection_the_book_lacks_holds_only_when_the_requ
                                                   "act": "add_objection", "doc_types": ["rfp_response"],
                                                   "grounds": ["cumulative"], "when": "always"}]}]}  # fmt: skip
     got = hook.at_gate(fd_run(tmp_path, Model(**{reading.STAGE: read}), rules), _unit(tmp_path), DRAFTED)
-    assert "Response 1: left as drafted; the firm's standard wording has no sentence for this objection." in got
+    assert (
+        "Responses 1, 2: the firm's rule \"On every production response object that it is cumulative.\" was not confirmed; the firm's standard wording has no sentence for the objection it asks."
+        in got
+    )
     from jobs.drafting.rulebook import stage
     from jobs.drafting.rulebook.types import Left, StageResult
 
@@ -671,14 +674,10 @@ def test_a_firm_rule_the_stage_left_files_the_change_and_names_the_rule(world, s
     assert v.reason.startswith(f"{lead}: unit 00"), v.reason
     text = " ".join(text_of(_sent(world, "file-rfp")))
     assert "answers item 2. None." in text and "answers item 3. No documents exist." in text
-    if code in left_notes.CODES:  # grouped by rule, named by its own words
-        said = text.replace("The firm's", "the firm's")
-        assert f"the firm's rule {left_notes.words(NO_DOCS_RULE['text'])} was not confirmed" in said
-    else:  # the stage's own per-reason line, kept
-        from jobs.drafting.rulebook.stage import NOTES
-
-        assert NOTES[code].format(item="3", by="by rule wr-plain", rule="wr-plain") in text
-    assert "not applied" not in text
+    # every firm-rule row is grouped by rule and named by its own words (review R1 F5)
+    said = text.replace("The firm's", "the firm's")
+    assert f"the firm's rule {left_notes.words(NO_DOCS_RULE['text'])} was not confirmed" in said
+    assert "not applied" not in text and "left as drafted" not in text and "by rule wr-plain" not in text
 
 
 def test_an_email_change_left_still_holds_beside_a_firm_rule_left(world, stage) -> None:

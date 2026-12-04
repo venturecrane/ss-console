@@ -85,11 +85,11 @@ def unit_lines(name: str, rec: dict[str, Any], rules: dict[str, dict[str, Any]])
         lines.append(f"- Index of Exhibits: {d}.")
     left = rec.get("left") or []
     for number, code, what in left:
-        if code not in left_notes.CODES:
+        if not left_notes.worded(code, str(what)):
             lines.append("- " + left_line(str(number), code, str(what)))
     # What a firm rule could not confirm: one line per rule, named by its words (rule keeper R1).
-    mine = [(str(n), str(c), str(w)) for n, c, w in left if c in left_notes.CODES]
-    lines += ["- " + x for x in left_notes.lines(mine, rules, "filed")]
+    mine = [(str(n), str(c), str(w)) for n, c, w in left]
+    lines += ["- " + x for x in left_notes.lines(mine, rules)]
     if rec.get("newer_than_delivery"):
         lines.append("Revised on the version as the firm last saved it, not as delivered.")
     return [*lines, ""]

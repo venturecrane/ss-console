@@ -280,9 +280,11 @@ def _rule_id(raw: Any) -> str:
 
 
 class ReadRefused(ValueError):
-    def __init__(self, problems: list[str]) -> None:
+    def __init__(self, problems: list[str], shas: list[str] | None = None) -> None:
         super().__init__("; ".join(problems)[:480])
         self.problems = problems
+        #: The sorted shas of the rules unread when it was refused (the refused-rules record's key).
+        self.shas = shas or []
 
 
 def _cache(data: Path) -> dict[str, Any]:
@@ -308,13 +310,15 @@ def lock(data: Path) -> threading.Lock:
 REFUSED_DIR = "rulebook"
 
 
-def refused(data: Path, where: str, reason: str, problems: list[str]) -> DraftingFailed:
-    """The job's ending for a refusal, its whole problem list first kept at
-    ``<data>/rulebook/refused-<where>.json``."""
+def refused(
+    data: Path, where: str, reason: str, problems: list[str], extra: dict[str, Any] | None = None
+) -> DraftingFailed:
+    """The job's ending for a refusal, its whole problem list (and ``extra``)
+    first kept at ``<data>/rulebook/refused-<where>.json``."""
     name = re.sub(r"[^\w.-]", "_", where) or "doc"
     p = Path(data) / REFUSED_DIR / f"refused-{name}.json"
     try:
-        save(p, json.dumps({"reason": reason, "problems": problems}, indent=1))
+        save(p, json.dumps({"reason": reason, "problems": problems, **(extra or {})}, indent=1))
     except OSError:
         pass  # the ending stands without its record
     return DraftingFailed(f"{reason}: {'; '.join(problems)}"[:480])
@@ -351,14 +355,40 @@ def _ask(rules: list[dict[str, Any]], book: Book, ask: Ask) -> tuple[dict[str, d
     return kept, problems or ["no answer"]
 
 
-def read(data: Path, rules: list[dict[str, Any]], book: Book, ask: Ask | None) -> tuple[list[Clause], Book]:
+#: A read refused for exactly these unread rules (their shas), kept so a response
+#: document's quiet read is paid for once per job, not once per document and again
+#: on a resume (review R1-4, F2, 2026-12-04): the refused-rules record keeps the
+#: sorted shas of the rules unread, and only the same shas skip the ask. A changed
+#: rule is a new set: asked again.
+REFUSED_FILE = f"{REFUSED_DIR}/refused-rules.json"
+
+
+def read(
+    data: Path, rules: list[dict[str, Any]], book: Book, ask: Ask | None, remember: bool = False
+) -> tuple[list[Clause], Book]:
     """(every rule's clauses, the book with the rules' own words added). Rules
     already read in this job come from ``rule-read.json``; the rest are asked
     about BATCH at a time. ``ReadRefused`` after the retry; no ``ask`` with a rule
     unread is a refusal too, never a silent skip. Held under :func:`lock`, so
-    units drafting together ask once: the second finds the first's answer."""
+    units drafting together ask once: the second finds the first's answer. With
+    ``remember``, a refusal is kept (:data:`REFUSED_FILE`) and the same unread
+    rules are refused again from it, with no call."""
     with lock(data):
-        return _read(data, rules, book, ask)
+        if not remember:
+            return _read(data, rules, book, ask)
+        cache, marker = _cache(data), Path(data) / REFUSED_FILE
+        shas = sorted(sha(r) for r in rules if sha(r) not in cache)
+        try:
+            kept = json.loads(marker.read_text(encoding="utf-8")) if marker.is_file() else {}
+        except (OSError, ValueError):
+            kept = {}
+        if shas and kept.get("shas") == shas:
+            raise ReadRefused(list(kept.get("problems") or ["refused before"]), shas)
+        try:
+            return _read(data, rules, book, ask)
+        except ReadRefused as exc:
+            exc.shas = shas  # the caller keeps them in the record (``stage._read_rules``)
+            raise
 
 
 def _read(data: Path, rules: list[dict[str, Any]], book: Book, ask: Ask | None) -> tuple[list[Clause], Book]:

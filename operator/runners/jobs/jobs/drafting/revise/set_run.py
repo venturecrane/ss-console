@@ -535,7 +535,7 @@ class ReviseSetRun(ReviseRun):
             "revise_of": self.revise["prior_job_id"],
             "documents": len(self.units),
         }
-        # A firm-rule defect first, then changes left for SMD, then a firm rule left (``left_notes.reason``).
+        # Changes left for SMD first, then a firm rule's defect or a firm rule left (``left_notes.reason``).
         left = left_notes.reason(br.rule_rows(self), br.left_reason(self)) if br.on(self) else None
         return Verdict(
             "delivered", stage="file", folder_id=self.revise["folder_id"], files=files, proof=proof, reason=left
