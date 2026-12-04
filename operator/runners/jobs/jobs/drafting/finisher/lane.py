@@ -31,8 +31,11 @@ THE CHECKS, each the lane's own code on the base as filed and the revision:
   the email's own lines name sits inside a quoted ask
   (``instructions.uncovered``); every number an edited ask names is changed,
   and no ask that names a number is declared as needing no change
-  (``ask_partly_done``); a response changes only when an ask names it or the
-  change only adds the firm's rule words (``response_unasked``);
+  (``ask_partly_done``); an edited ask quotes whole sentences of the email,
+  never part of one (``ask_not_whole``: "No. 3" out of "Leave No. 3 as it
+  is."); a response changes only when an ask names it, or when the change
+  only adds a rule's words that the rules' reader puts in that response, a
+  rule of that set type (else ``response_unasked``);
 * the change's proof (``carry.prove``): the responses numbered as filed and
   each request restated as filed, nothing outside the responses changed
   (``region_change``), an objection added only in the firm's own words, no part
@@ -43,8 +46,10 @@ THE CHECKS, each the lane's own code on the base as filed and the revision:
   (``rule_removed``), and the rules in force read against the revision by the
   lane's own reader change nothing (``rule_not_applied``): the firm-rules
   stage when the firm has it on for revisions, else ``revise/rules.py``'s
-  values. That reader is a paid call on the firm's audit model; it runs only
-  after every code check passed.
+  values (a rule the firm gave no words for set aside, as ``set_run._rules``
+  does). That reader is a paid call on the firm's audit model; it runs only
+  after every code check passed. Every rule read here is the set type's
+  (``firm_wording.covering``).
 """
 
 from __future__ import annotations
@@ -95,6 +100,7 @@ class Job:
     request: str
     edited: tuple[str, ...]
     declared: tuple[str, ...] = ()
+    rules: tuple[dict[str, Any], ...] | None = None
 
 
 def supported(kind: str) -> bool:
@@ -106,13 +112,17 @@ def _read(path: Path, work: Path, set_type: str | None) -> tuple[str, tg.Documen
     return su.read_base(path, work, set_type)
 
 
-def _rules(job: Job) -> list[dict[str, Any]]:
-    """The job's frozen rules; held when the seat's rules are on and this job froze none."""
-    if firm_wording.record(job.data) is None:
+def _rules(job: Job, set_type: str | None) -> list[dict[str, Any]]:
+    """The job's frozen rules for this set type (``rules_for``); held when the
+    seat's rules are on and this job froze none. ``job.rules`` (a rehearsal's)
+    stands in for a frozen file."""
+    if job.rules is not None:
+        return firm_wording.covering(list(job.rules), job.cls, set_type)
+    if firm_wording.record(job.data) is None:  # only whether it froze at all
         if firm_wording.switched_on():
             raise Held("rules_unread", "the firm's rules were never read for this job; SMD finishes it")
         return []
-    return firm_wording.frozen(job.data)
+    return firm_wording.rules_for(job.data, set_type)
 
 
 def _uncoded(job: Job, set_type: str) -> None:
@@ -158,14 +168,64 @@ def _rule_only(old: str, new: str, phrases: list[list[str]]) -> bool:
 
 
 def _phrases(rules: list[dict[str, Any]]) -> list[list[str]]:
+    """The rules' own words, each as its word list (the rules are the set type's: ``covering``)."""
     return [w for r in rules for p in rules_mod.phrases(r) if (w := _words(p))]
 
 
-def _match(job: Job, a: tg.Document, b: tg.Document, phrases: list[list[str]]) -> tuple[set[str], list[Reason]]:
-    """(the responses a change may touch, the request-match refusals)."""
+#: A sentence ends at . ! ? (closing quotes after it) before a capital; never
+#: after a short form such as "No." in "No. 3".
+_END = re.compile(r"[.!?][\"”')\]]*(?=\s+[\"“(\[]?[A-Z])")
+_SHORT = re.compile(r"\b(?:nos?|mrs?|ms|dr|st|vs?|ex|exh|para|pg?)\.$", re.I)
+
+
+def _sentence_bounds(text: str) -> set[int]:
+    out = {0, len(text)}
+    for m in _END.finditer(text):
+        if _SHORT.search(text[: m.start() + 1]):
+            continue
+        k = m.end()
+        out.add(k)
+        while k < len(text) and text[k].isspace():
+            k += 1
+        out.add(k)
+    return out
+
+
+def _whole(quote: str, request: str) -> bool:
+    """``quote`` is one or more whole sentences (or lines) of the email's own
+    words: an ask's authority is its whole sentence, so "No. 3" cannot stand
+    for "Leave No. 3 as it is."."""
+    q = " ".join(quote.split())
+    text, bounds = "", {0}
+    for line in request.splitlines():
+        line = " ".join(line.split())
+        if not line:
+            continue
+        start = len(text) + (1 if text else 0)
+        text = f"{text} {line}" if text else line
+        bounds |= {start + k for k in _sentence_bounds(line)}
+    at = text.find(q) if q else -1
+    while at >= 0:
+        if at in bounds and at + len(q) in bounds:
+            return True
+        at = text.find(q, at + 1)
+    return False
+
+
+def _match(
+    job: Job, a: tg.Document, b: tg.Document, phrases: list[list[str]]
+) -> tuple[set[str], set[str], list[Reason]]:
+    """(the responses the asks name, those changed only by adding rule words,
+    the request-match refusals). A rule-words-only change stands only where
+    the rules' reader puts those words (``_applied``)."""
     an, bn = a.by_number(), b.by_number()
     changed = {n for n in an if n in bn and tg.plain(a.text_of(an[n])) != tg.plain(b.text_of(bn[n]))}
     why = [Reason("ask_uncovered", None, x) for x in ins_mod.uncovered(job.request, [*job.edited, *job.declared])]
+    for q in job.edited:
+        if not _whole(q, job.request):
+            why.append(
+                Reason("ask_not_whole", None, f"an edited ask quotes part of a sentence of the email: {q[:120]!r}")
+            )
     named = _named(job.edited, list(an))
     for n in sorted(named - set(an), key=str):
         why.append(Reason("ask_not_in_document", None, f"an edited ask names response {n}, which this document lacks"))
@@ -175,10 +235,10 @@ def _match(job: Job, a: tg.Document, b: tg.Document, phrases: list[list[str]]) -
             why.append(Reason("ask_partly_done", None, f"an ask naming responses is declared unchanged: {q[:120]!r}"))
     for n in sorted(named - changed):
         why.append(Reason("ask_partly_done", None, f"response {n} is named by an edited ask and did not change"))
-    allowed = named | {n for n in changed if _rule_only(a.text_of(an[n]), b.text_of(bn[n]), phrases)}
-    for n in sorted(changed - allowed):
+    extra = {n for n in changed - named if _rule_only(a.text_of(an[n]), b.text_of(bn[n]), phrases)}
+    for n in sorted(changed - named - extra):
         why.append(Reason("response_unasked", None, f"response {n} changed and no ask names it"))
-    return allowed, why
+    return named, extra, why
 
 
 def _kept_rules(a: tg.Document, b: tg.Document, phrases: list[list[str]]) -> list[Reason]:
@@ -230,19 +290,20 @@ def _prove(
     return [Reason("format_check", None, "the revision brings in: " + "; ".join(new)[:300])] if new else []
 
 
-def _stage_off(b: tg.Document, rules: list[dict[str, Any]], ask: Ask) -> list[str]:
-    """What ``revise/rules.py`` would still write into the revision."""
+def _stage_off(b: tg.Document, rules: list[dict[str, Any]], ask: Ask) -> tuple[list[rules_mod.Value], list[str]]:
+    """(where ``revise/rules.py``'s reader puts the rules' words in the
+    revision, what it would still write there)."""
     try:
         values, _conflicts = rules_mod.ask_values(rules, b, ask)
     except rules_mod.ValuesRefused as exc:
         raise Held("rule_unchecked", f"the rules could not be read against the revision: {exc}"[:300]) from None
-    return rules_mod.apply(b, values)[1]
+    return values, rules_mod.apply(b, values)[1]
 
 
-def _stage_on(job: Job, new_md: str, set_type: str, ask: Ask) -> list[str]:
-    """What the firm-rules stage would still make in the revision."""
+def _stage(job: Job, md: str, set_type: str, ask: Ask, key: str) -> list[tuple[str, str]]:
+    """(response, rule source) for each change the firm-rules stage would make in ``md``."""
     sj = StageJob(data=job.data, firm=job.firm, ask=ask, log=lambda _m: None, request_text="", mode="revise")
-    doc = StageDoc(key="finisher", md=new_md, doc_type=set_type or job.cls, hint=job.set_type)
+    doc = StageDoc(key=key, md=md, doc_type=set_type or job.cls, hint=job.set_type)
     try:
         res = rule_stage.run(sj, doc)
     except DraftingFailed as exc:
@@ -254,24 +315,48 @@ def _stage_on(job: Job, new_md: str, set_type: str, ask: Ask) -> list[str]:
             "objection_not_in_book",
             f"responses {', '.join(missing)}: a rule asks an objection the book has no words for",
         )
-    return [f"{x.item} ({x.source})" for x in res.applied]
+    return [(x.item, x.source) for x in res.applied]
 
 
-def _applied(job: Job, b: tg.Document, new_md: str, rules: list[dict[str, Any]], ask: Ask | None) -> list[Reason]:
-    """The rules in force, read against the revision, would change nothing."""
+def _no_model() -> Held:
+    return Held("rule_unchecked", "no model call to read the rules against the revision")
+
+
+def _applied(
+    job: Job, docs: tuple[tg.Document, tg.Document], mds: tuple[str, str], rules: list[dict[str, Any]],
+    extra: set[str], ask: Ask | None,
+) -> list[Reason]:  # fmt: skip
+    """The rules in force (the set type's), read against the revision, would
+    change nothing; and a response changed only by adding rule words (``extra``)
+    is one the rules' reader puts exactly those words in, else ``response_unasked``."""
+    a, b = docs
+    an, bn = a.by_number(), b.by_number()
     set_type = b.set_type or job.set_type or ""
     if rule_hook.enabled(job.firm, "revise"):
         if ask is None:
-            raise Held("rule_unchecked", "no model call to read the rules against the revision")
-        left = _stage_on(job, new_md, set_type, ask)
+            raise _no_model()
+        left = [f"{n} ({s})" for n, s in _stage(job, mds[1], set_type, ask, "finisher")]
+        # Where the stage writes on the set as filed is where a rule's words belong.
+        placed = {n for n, _s in _stage(job, mds[0], set_type, ask, "finisher-base")} if extra else set()
+        ok = extra & placed
     else:
-        unit = firm_wording.covering(rules, job.cls, job.set_type or b.set_type or None)
-        if not unit:
-            return []
-        if ask is None:
-            raise Held("rule_unchecked", "no model call to read the rules against the revision")
-        left = _stage_off(b, unit, ask)
-    return [Reason("rule_not_applied", None, f"a rule in force still applies to {x}") for x in left]
+        # As the lane: a rule the firm gave no words for is set aside (``set_run._rules``).
+        unit = rules_mod.writable(rules)[0]
+        if unit and ask is None:
+            raise _no_model()
+        values, left = _stage_off(b, unit, ask) if unit and ask is not None else ([], [])
+        ok = {
+            n
+            for n in extra
+            if _rule_only(
+                a.text_of(an[n]), b.text_of(bn[n]), [w for v in values if v.request == n if (w := _words(v.phrase))]
+            )
+        }
+    why = [
+        Reason("response_unasked", None, f"response {n} gained rule words no rule in force puts there")
+        for n in sorted(extra - ok)
+    ]
+    return why + [Reason("rule_not_applied", None, f"a rule in force still applies to {x}") for x in left]
 
 
 def check(base: bytes, revised: bytes, job: Job, work: Path, ask: Ask | None) -> list[Reason]:
@@ -292,15 +377,15 @@ def check(base: bytes, revised: bytes, job: Job, work: Path, ask: Ask | None) ->
     except (su.BaseUnproven, tg.ResponsesUnread) as exc:
         return [Reason("lane_unread", None, f"the revision no longer reads as numbered responses: {exc}"[:300])]
     set_type = a.set_type or job.set_type or ""
-    rules = _rules(job)
+    scoped = _rules(job, set_type or None)
     _uncoded(job, set_type)
-    phrases = _phrases(rules)
-    allowed, why = _match(job, a, b, phrases)
+    phrases = _phrases(scoped)
+    named, extra, why = _match(job, a, b, phrases)
     why += _kept_rules(a, b, phrases)
-    why += _prove(job, paths, (base_md, new_md), allowed, _firm_words(job, rules, set_type))
+    why += _prove(job, paths, (base_md, new_md), named | extra, _firm_words(job, scoped, set_type))
     if why:
         return why
-    return _applied(job, b, new_md, rules, ask)
+    return _applied(job, (a, b), (base_md, new_md), scoped, extra, ask)
 
 
 def rehearse(
@@ -318,12 +403,12 @@ def rehearse(
     ``firm``: the firm's inputs (the book and the format; none, neither is
     checked); ``data``: a job data dir holding its frozen rules (none, no rules)."""
     with tempfile.TemporaryDirectory() as tmp:
+        rules: tuple[dict[str, Any], ...] | None = None
         if data is None:
-            data = Path(tmp) / "data"
+            data, rules = Path(tmp) / "data", ()
             data.mkdir()
-            (data / firm_wording.FILE).write_text('{"kind": "%s", "rules": []}' % cls, encoding="utf-8")
         own = asks_mod.own_lines(request)
-        job = Job(cls, None, firm or SimpleNamespace(data={}), data, "\n".join(own), tuple(own))
+        job = Job(cls, None, firm or SimpleNamespace(data={}), data, "\n".join(own), tuple(own), (), rules)
         try:
             why = check(base, revised, job, Path(tmp) / "lane", None)
         except Held as exc:
@@ -331,4 +416,33 @@ def rehearse(
     return {"refused": sorted({r.code for r in why})} if why else {"accepted": True}
 
 
-__all__ = ["KINDS", "Held", "Job", "check", "rehearse", "supported"]
+def control(prior: bytes, final: bytes, wrong: bytes, request: str) -> dict[str, Any]:
+    """The lane's checks (``rehearse``: every own line of the email an
+    edited ask, no model call) on the CORRECT final as a control, then on the
+    wrong round. A wrong round is caught only when the control reads accepted
+    and the wrong one does not; a control the checks refuse is its own count
+    (``control_failed``), never a catch. A prior the lane cannot read is not a
+    numbered response set: no lane checks apply, and ``finish`` never files
+    such a job (it holds it ``no_lane_checks`` or ``lane_unread``)."""
+    control = rehearse(prior, final, request)
+    if control.get("held") == "lane_unread":
+        return {"applies": False, "control": control}
+    out: dict[str, Any] = {"applies": True, "control": control, "wrong": rehearse(prior, wrong, request)}
+    out["control_failed"] = not control.get("accepted")
+    out["caught"] = bool(control.get("accepted")) and not out["wrong"].get("accepted")
+    return out
+
+
+def wrong_verdict(gate: dict[str, Any], ln: dict[str, Any]) -> Any:
+    """The gate's codes, else "control_failed", the lane's refusal of the
+    wrong round, or "accepted" (the wrong round would be filed)."""
+    if not gate.get("accepted"):
+        return gate.get("codes", [])
+    if not ln.get("applies"):
+        return "accepted"
+    if ln["control_failed"]:
+        return "control_failed"
+    return ln["wrong"] if ln["caught"] else "accepted"
+
+
+__all__ = ["KINDS", "Held", "Job", "check", "control", "rehearse", "supported", "wrong_verdict"]

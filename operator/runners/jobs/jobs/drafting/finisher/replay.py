@@ -29,8 +29,11 @@ an insert row per added paragraph), then
   cannot tell it from a good revision; the hold-only reader reads it.
 
 ``--wrong``: rows are derived prior -> wrong (a first round a later round
-corrected) and go through ``accept``; the report says which reasons fired, or
-"accepted", and how many paragraphs of the wrong round differ from the final.
+corrected) and go through ``accept``, then the lane's checks (``lane.control``:
+the correct final first, as the control); the report says which reasons
+fired, "control_failed" when the checks refuse the correct final too (not a
+catch), or "accepted", and how many paragraphs of the wrong round differ from
+the final.
 
 No model, no network, nothing written: a JSON report on stdout. Exit 1 only when
 a seed's outcome is not its expected one, or the mechanics refuse a hand
@@ -447,12 +450,10 @@ def replay_wrong(prior: bytes, final: bytes, wrong: bytes, request: str, sources
         if rows
         else {"accepted": False, "note": "no rows"}
     )
-    # The lane's checks, as ``finish`` runs them after the gate (every own
-    # line an edited ask, no model call, no firm book or format): a wrong
-    # revision either refuses here or is counted as getting through.
-    rep["lane"] = lane.rehearse(prior, wrong, request) if rep["gate"].get("accepted") else {"skipped": "gate refused"}
-    passed = rep["gate"].get("accepted") and rep["lane"].get("accepted")
-    rep["verdict"] = "accepted" if passed else rep["gate"].get("codes") or rep["lane"]
+    rep["lane"] = (
+        lane.control(prior, final, wrong, request) if rep["gate"].get("accepted") else {"skipped": "gate refused"}
+    )
+    rep["verdict"] = lane.wrong_verdict(rep["gate"], rep["lane"])
     tw, tf = _texts(wrong), _texts(final)
     rep["wrong_vs_final"] = {"paragraphs_wrong": len(tw), "paragraphs_final": len(tf), "differing": _differing(tw, tf)}
     return rep

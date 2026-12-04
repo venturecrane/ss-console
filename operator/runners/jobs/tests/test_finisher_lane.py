@@ -261,12 +261,13 @@ def test_a_rule_the_revision_already_carries_passes(world: Any) -> None:
     assert got["ok"] and got["accepted"] and got["filed"], got
 
 
-def test_a_change_that_only_adds_a_rules_words_needs_no_ask(world: Any) -> None:
+def test_a_change_that_only_adds_a_rules_words_where_the_reader_puts_them_needs_no_ask(world: Any) -> None:
     req = "Please apply the firm's rules."
     lane, seat = world(req, rules=[RULE])
     asks = [{"i": 1, "quote": req}]
     rows = [{"ask": 1, "region": "block:14", "old": "None were taken.", "new": f"None were taken. {RULE_WORDS}"}]
-    got = _finish(lane, seat, rows, asks, _values([]))
+    placed = [{"request": n, "rule": "wr-example", "action": "end", "phrase": 1} for n in ("3", "4")]
+    got = _finish(lane, seat, rows, asks, _values(placed))
     assert got["ok"] and got["accepted"] and got["filed"], got
 
 
@@ -313,3 +314,92 @@ def test_the_rehearsal_counts_a_wrong_revision_the_gate_accepts_as_refused() -> 
     assert "response_unasked" in lane.rehearse(BASE, wrong, req)["refused"]
     rep = replay.replay_wrong(BASE, good, wrong, req, {})
     assert rep["gate"]["accepted"] and rep["verdict"] != "accepted", rep
+    assert rep["lane"]["caught"] and not rep["lane"]["control_failed"], rep
+
+
+def test_the_rehearsal_never_counts_a_wrong_round_caught_when_the_correct_final_is_refused_too() -> None:
+    """Every email line is taken as an edited ask, so "Leave No. 3 as it is."
+    demands No. 3 change: the correct final is refused too. That is a failed
+    control, counted apart, never a catch (review of #4351, finding 3)."""
+    from jobs.drafting.finisher import replay
+
+    req = "Leave No. 3 as it is.\nFor No. 2, please say there are no letters."
+    good = _responses({2: "There are no letters."})
+    wrong = _responses({2: "There are many letters."})
+    rep = replay.replay_wrong(BASE, good, wrong, req, {})
+    assert rep["gate"]["accepted"], rep
+    assert rep["lane"]["control_failed"] and not rep["lane"]["caught"], rep
+    assert rep["verdict"] == "control_failed", rep
+
+
+# ---- review of #4351 ------------------------------------------------------------------------
+def test_rule_words_pasted_into_a_response_the_rules_reader_does_not_name_are_refused(world: Any) -> None:
+    """The ask is No. 2; the agent also ends No. 1, which says the ledger WILL be
+    produced, with the rule's "none were found" sentence. The reader puts the
+    rule in No. 4 only: No. 1's change is unasked (finding 2)."""
+    req = "For No. 2, please say there are no letters."
+    lane, seat = world(req, rules=[RULE])
+    asks = [{"i": 1, "quote": req}]
+    rows = [
+        {"ask": 1, "region": "block:10", "old": "None were sent.", "new": "There are no letters."},
+        {"ask": 1, "region": "block:6", "old": "the example ledger.", "new": f"the example ledger. {RULE_WORDS}"},
+    ]
+    _gate_accepts(req, rows, asks)
+    ask = _values([{"request": "4", "rule": "wr-example", "action": "end", "phrase": 1}])
+    assert "response_unasked" in _codes(_finish(lane, seat, rows, asks, ask))
+    _nothing_filed(lane, seat)
+
+
+def test_rule_words_of_a_rule_for_another_set_type_are_not_rule_words_here(world: Any) -> None:
+    """A rule scoped to interrogatories does not make its sentence a rule-only
+    change in a production set: the change is unasked before any model call."""
+    req = "For No. 2, please say there are no letters."
+    scoped = {**RULE, "set_types": ["special_interrogatories"]}
+    lane, seat = world(req, rules=[scoped])
+    asks = [{"i": 1, "quote": req}]
+    rows = [
+        {"ask": 1, "region": "block:10", "old": "None were sent.", "new": "There are no letters."},
+        {"ask": 1, "region": "block:14", "old": "None were taken.", "new": f"None were taken. {RULE_WORDS}"},
+    ]
+    assert "response_unasked" in _codes(_finish(lane, seat, rows, asks))
+    _nothing_filed(lane, seat)
+
+
+def test_an_ask_quoting_part_of_a_sentence_has_no_authority(world: Any) -> None:
+    """ "No. 3" quoted out of "Leave No. 3 as it is." cannot license a change
+    to No. 3 (finding 4)."""
+    req = "Leave No. 3 as it is. For No. 2, please say there are no letters."
+    lane, seat = world(req)
+    asks = [{"i": 1, "quote": "No. 3"}, {"i": 2, "quote": "For No. 2, please say there are no letters."}]
+    rows = [
+        {"ask": 2, "region": "block:10", "old": "None were sent.", "new": "There are no letters."},
+        {"ask": 1, "region": "block:14", "old": "None were taken.", "new": "Some were taken."},
+    ]
+    _gate_accepts(req, rows, asks)
+    assert "ask_not_whole" in _codes(_finish(lane, seat, rows, asks))
+    _nothing_filed(lane, seat)
+
+
+def test_whole_sentence_quotes_read_short_forms_as_one_sentence() -> None:
+    from jobs.drafting.finisher import lane
+
+    req = "Leave No. 3 as it is. For Nos. 2 and 4, please say none.\nThanks."
+    assert lane._whole("Leave No. 3 as it is.", req)
+    assert lane._whole("For Nos. 2 and 4, please say none.", req)
+    assert lane._whole("Leave No. 3 as it is. For Nos. 2 and 4, please say none.", req)
+    assert lane._whole("For Nos. 2 and 4, please say none. Thanks.", req)
+    assert not lane._whole("No. 3", req)
+    assert not lane._whole("please say none.", req)
+
+
+def test_a_rule_with_no_words_does_not_hold_a_revision_with_the_stage_off(world: Any) -> None:
+    """As ``set_run._rules`` does, a rule the firm gave no words for is set
+    aside when the firm-rules stage is off: it never holds the revision, and
+    no model call is made for it."""
+    req = "For No. 2, please say there are no letters."
+    wordless = {"rule_id": "wr-plain", "text": "Be plain.", "wording": ["Keep responses plain."],
+                "doc_kinds": ["discovery_response"], "attorney": None}  # fmt: skip
+    lane, seat = world(req, rules=[wordless])
+    rows = [{"ask": 1, "region": "block:10", "old": "None were sent.", "new": "There are no letters."}]
+    got = _finish(lane, seat, rows, [{"i": 1, "quote": req}])
+    assert got["ok"] and got["accepted"] and got["filed"], got
