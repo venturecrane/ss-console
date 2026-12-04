@@ -11,11 +11,10 @@ library location, the same way every time:
       -> the file named ``templates[class]`` or ``Template - <Class>.docx``
       -> its bytes (``client.download_file``)
 
-"Not resolved" is a first-class, reported outcome, never a refusal: the draft
-still files, on the starter base, and ``FormatReport.template_expected`` lets
-the delivery note say plainly that the firm's template did not resolve and why.
-A rename, a moved folder, an unauthored location: each is a sentence in the
-note, not a silent fallback that reads like "never configured".
+"Not resolved" is a first-class outcome with its reason: the render tools
+then make nothing and file nothing (``library_pick.no_document``), and the
+reason (a rename, a moved folder, an unauthored location) is kept in the
+record for SMD, never a silent fallback that reads like "never configured".
 
 The live customer.yaml is the registered "config-as-data" shape (the block the
 self-initiation conductor reads the same way); a connector process cannot rely
@@ -55,6 +54,11 @@ CLASS_TITLES: dict[str, str] = {
     "depo_outline": "Deposition Outline",
     "letter": "Letter",
     "settlement_statement": "Settlement Statement",
+    "separate_statement": "Separate Statement",
+    "motion_package": "Motion Package",
+    "minors_compromise": "Minors Compromise",
+    "trial_binder": "Trial Binder",
+    "production_list": "Production List",
 }
 
 
@@ -179,8 +183,8 @@ def _norm(s: Any) -> str:
 #: The three answers a matter lookup can give. ``found`` and ``not_found`` are
 #: both ANSWERS; ``lookup_failed`` is the absence of one, and the distinction is
 #: the whole point of this type. Resolving a template can treat a failed lookup
-#: as "no template" and fall back to the starter, because the cost of being
-#: wrong is a draft on the wrong letterhead. Deduping a CREATE cannot: the cost
+#: as "no template", because the cost of being wrong is a draft not made (the
+#: render tools refuse and SMD is paged). Deduping a CREATE cannot: the cost
 #: of being wrong there is a second matter in the firm's system of record, so a
 #: failed lookup has to refuse, and it can only refuse if it can tell itself
 #: apart from an empty result.
@@ -308,8 +312,7 @@ def _walk_folders(nodes: Any) -> list[dict[str, Any]]:
     flat list. ``value`` holds one root node carrying ``folders: [...]`` and
     ``files: [...]``; the root itself has no ``name``. A flat read finds
     nothing, which is exactly how the firm's template silently failed to
-    resolve on the first live run (every draft fell back to the starter and
-    said so). Walk it, and treat a node with a name and an id as a folder at
+    resolve on the first live run. Walk it, and treat a node with a name and an id as a folder at
     any depth.
     """
     out: list[dict[str, Any]] = []
@@ -506,11 +509,37 @@ def _entry_folder_id(entry: dict[str, Any]) -> str | None:
     return None
 
 
+def classless_matter_refusal(client_factory: Any, matter_id: str, cfg: LibraryConfig | None = None) -> str | None:
+    """A template with no ``document_class`` is an additional, reference-only
+    file of the firm's Document Library, rendered on no firm file of a kind. It
+    is filed only on the authored library matter: anywhere else it would be a
+    document made on SMD's stock base. The refusal, or None on the library
+    matter. A lookup that could not finish refuses: "could not check" is never
+    "it is the library"."""
+    cfg = cfg or load_library_config()
+    if not cfg.authored:
+        return "Not made here: a template with no document_class is filed only in the firm's Document Library, and its location is not set."
+    lookup = lookup_matter(client_factory(), number=cfg.matter_number or "")
+    if lookup.found and lookup.matter_id == matter_id:
+        return None
+    why = "could not be looked up just now" if lookup.failed else "is not this matter"
+    return f"Not made here: a template with no document_class is filed only on the firm's Document Library matter, which {why}."
+
+
+def classless_render(client_factory: Any, matter_id: str, markdown: str) -> tuple[bytes, None, str | None, None]:
+    """A classless template's render, in ``server._render_with_format``'s shape:
+    the refusal off the library matter (:func:`classless_matter_refusal`), else
+    the stock render of a reference template."""
+    from .render import render_markdown_to_docx
+
+    off = classless_matter_refusal(client_factory, matter_id)
+    return (b"", None, off, None) if off else (render_markdown_to_docx(markdown), None, None, None)
+
+
 def resolve_template(client: Any, cfg: LibraryConfig, document_class: str) -> ResolvedTemplate | NotResolved:
     """The one class template, or the reason there is none. Never raises on a
     missing piece; a transport error downloading a FOUND template does raise,
-    because silently rendering on the starter when the firm's file exists would
-    misreport the format."""
+    so a found file that could not be read is never reported as absent."""
     if not cfg.authored:
         return NotResolved(
             f"document library location not authored ({cfg.source or 'self_initiation.document_library'})"

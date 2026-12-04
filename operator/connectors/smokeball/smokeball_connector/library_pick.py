@@ -5,9 +5,17 @@ caller of the library resolver (design 2026-11-06, piece 2).
 ask :func:`chat_base` first, before today's newest-by-name lookup
 (``library.resolve_template``). What the tool then does, by the resolver's answer:
 
-* ``none_accepted`` (every seat today): nothing changes. The tool runs today's
-  lookup, by today's code (moved here unchanged, ``_by_name``), and the record says
-  which fallback it used (the library file by name, or the starter).
+* ``none_accepted``: the tool runs today's lookup (``_by_name``), the newest
+  file of the kind's name in the firm's Document Library, and the record says
+  so. With no such file the tool refuses (``no_document``) and files nothing:
+  a document is never made on SMD's starter (the Captain's rule, 2026-12-03),
+  and nothing is offered in its place: the refusal says only
+  :data:`NOT_MADE` and its ``refused`` status pages SMD. A file that is the
+  starter or was made on it (``is_starter``: the starter's own marks), such as
+  a letter template the Operator once filed, is SMD's and not the firm's: it is
+  refused the same way, by name or accepted. A kind in :data:`PLAIN_KINDS` (the
+  production list, SMD's own working document) is the one exception: with no
+  firm file it is a plain list on a blank Word document (:func:`plain_base`).
 * ``resolved``: the accepted file's bytes are the base, in place of the lookup.
   The chat tool writes a document by clearing its base's body and keeping its
   page setup, header, footer and styles, which is the "styles" contract. An
@@ -16,8 +24,8 @@ ask :func:`chat_base` first, before today's newest-by-name lookup
   as though it were a styles file.
 * ``cannot_look``, ``integrity_failure``, ``version_unavailable``, ``copy_missing``, ``refused``:
   the tool refuses in plain words and files nothing. It never falls back to the
-  lookup or the starter, because that would file a document in a file the firm
-  did not accept while the firm has one.
+  lookup, because that would file a document in a file the firm did not accept
+  while the firm has one.
 
 The matter's attorney is looked up only when the ledger accepts an attorney's
 own file of the kind (``caller.needs_matter_attorney``): with nothing accepted,
@@ -61,7 +69,7 @@ from operator_connector_sdk.library.caller import (
     BY_NAME,
     CHAT_TOOL,
     NOT_STARTED,
-    STARTER,
+    PLAIN,
     BaseUsed,
     ROSTER_UNREADABLE,
     LazyStore,
@@ -73,6 +81,8 @@ from operator_connector_sdk.library.caller import matter_attorney as check_attor
 from operator_connector_sdk.library import readers, roster as roster_mod
 from operator_connector_sdk.library.resolver import replace_status
 
+from .docx_base import plain_base
+from .docx_format_types import STARTER_COMMENT_PREFIX, STARTER_MARKER
 from .library import LibraryConfig
 
 #: Where the seat's spec store is installed (``spec_applier``), and the env that moves it.
@@ -137,6 +147,14 @@ def matter_attorney(client: Any, matter_id: str) -> Attorney | None:
     return Attorney(attorney_key(name), name) if name else None
 
 
+#: The refusal when nothing is accepted and no file of the kind's name can be
+#: used, whatever the cause (none there, one made by SMD, a library not set up
+#: or not readable just now). It says nothing of the firm or its library: the
+#: cause is SMD's to look at, in the record's reason, and the tool's ``refused``
+#: status pages SMD.
+NOT_MADE = "Not made here: SMD will prepare this one."
+
+
 def _refusal(res: Resolution) -> str:
     what = _WORDS.get(res.status, res.status)
     return (
@@ -186,18 +204,20 @@ def chat_base(
     return ChatPick(res, _refusal(res))
 
 
-def _by_name(client_factory: Callable[[], Any], cfg: LibraryConfig, kind: str, report: Any) -> bytes | None:
-    """Today's lookup, unchanged: the newest file of the kind's name in the
-    library, else None (the starter), each said in the report."""
+def _by_name(client_factory: Callable[[], Any], cfg: LibraryConfig, kind: str, report: Any) -> bytes | Any:
+    """Today's lookup: the newest file of the kind's name in the library, said
+    in the report, else the lookup's ``NotResolved`` (never the starter)."""
     from . import library
 
     try:
         resolved = library.resolve_template(client_factory(), cfg, kind)
-    except Exception as exc:  # noqa: BLE001 - a found template that would not download: say so, render on the starter
-        resolved = library.NotResolved(f"template found but could not be downloaded: {exc.__class__.__name__}")
+    except Exception as exc:  # noqa: BLE001 - a found template that would not download: say so, make nothing
+        resolved = library.NotResolved(
+            f"template found but could not be downloaded: {exc.__class__.__name__}", transient=True
+        )
     if isinstance(resolved, library.NotResolved):
         report.notes.append(f"firm template not used: {resolved.reason}")
-        return None
+        return resolved
     report.template_used = {
         "name": resolved.name,
         "fileId": resolved.file_id,
@@ -208,13 +228,75 @@ def _by_name(client_factory: Callable[[], Any], cfg: LibraryConfig, kind: str, r
 
 def base_for(
     pick: ChatPick, client_factory: Callable[[], Any], cfg: LibraryConfig, kind: str, report: Any
-) -> bytes | None:
+) -> bytes | ChatPick:
     """The base to render on, given an answer that did not refuse: the
-    accepted file, or with nothing accepted, today's lookup."""
+    accepted file, or with nothing accepted, the firm's file by the kind's name.
+    With neither, the refusal (``no_document``): a document is never made on
+    SMD's starter (the Captain's rule, 2026-12-03)."""
     if pick.data is not None:
+        if is_starter(pick.data):
+            return no_document(pick, kind, STARTER_FILE)
         report.template_used = pick.template_used()
         return pick.data
-    return _by_name(client_factory, cfg, kind, report)
+    got = _by_name(client_factory, cfg, kind, report)
+    if isinstance(got, bytes) and is_starter(got):
+        report.notes.append(f"firm template not used: {STARTER_FILE}")
+        report.template_used = None
+        got = _NotFirm(STARTER_FILE)
+    if isinstance(got, bytes):
+        return got
+    if kind in PLAIN_KINDS and not got.transient and got.matter_id is not None:
+        report.notes.append(f"no firm file for {kind}: {PLAIN_NOTE}")
+        return plain_base()
+    return no_document(pick, kind, got.reason, transient=got.transient)
+
+
+#: The kinds that are SMD's own working documents, not firm forms: when the
+#: firm's library matter was found and listed and holds no file of the kind,
+#: the document is a plain list on a blank Word document, no letterhead and
+#: nothing of the starter. A library not set up, not found, or not readable
+#: refuses, as for every other kind.
+PLAIN_KINDS = ("production_list",)
+PLAIN_NOTE = "a plain list on a blank Word document (SMD's working document, not a firm form)"
+
+
+@dataclass(frozen=True)
+class _NotFirm:
+    reason: str
+    transient: bool = False
+    matter_id: str | None = None
+
+
+#: Why a library file that came from SMD's starter is not the firm's own document.
+STARTER_FILE = "the file of that name was made from SMD's starter, not the firm's own document"
+
+
+def is_starter(blob: bytes) -> bool:
+    """Is this file SMD's starter or a document made on it? Read only from the
+    marks the starter writes into its own properties (``STARTER_MARKER`` in the
+    keywords, the ``STARTER_COMMENT_PREFIX`` comment), never from SMD's eight
+    role styles: every render adds those to the firm's own file, so a document
+    delivered on the firm's file would read as the starter. A file that will not
+    open is not called the starter here; the render says why it cannot open."""
+    import io
+
+    import docx
+
+    try:
+        cp = docx.Document(io.BytesIO(blob)).core_properties
+    except Exception:  # noqa: BLE001 - an unopenable file is the render's refusal, not this check's
+        return False
+    return STARTER_MARKER in (cp.keywords or "") or (cp.comments or "").startswith(STARTER_COMMENT_PREFIX)
+
+
+def no_document(pick: ChatPick, kind: str, reason: str, *, transient: bool = False) -> ChatPick:
+    """The refusal when nothing is accepted and no file of the kind's name can
+    be used: nothing is made and nothing else is offered. The cause stays in
+    the record's reason, for SMD (``transient``: the lookup failed and may pass
+    on a later try); the words are :data:`NOT_MADE` either way."""
+    why = f"{reason} (a lookup failure; a later try may find it)" if transient else reason
+    res = replace_status(pick.resolution, REFUSED, f"nothing is accepted for {kind}; by name: {why}")
+    return ChatPick(res, NOT_MADE)
 
 
 def chat_record(pick: ChatPick, base: bytes | None, name: str = "") -> dict[str, Any]:
@@ -224,8 +306,10 @@ def chat_record(pick: ChatPick, base: bytes | None, name: str = "") -> dict[str,
         used = BaseUsed(NOT_STARTED)
     elif res.status == RESOLVED:
         used = BaseUsed.of(ACCEPTED, base, contract=res.file.contract if res.file else "")
+    elif base is not None:
+        used = BaseUsed.of(BY_NAME, base, name=name) if name else BaseUsed.of(PLAIN, base)
     else:
-        used = BaseUsed.of(BY_NAME, base, name=name) if base is not None else BaseUsed(STARTER)
+        raise ValueError("a chat document has no file of the firm's: refuse it (no_document), never render it")
     # Who it is written for: the registry's reader; a letter's addressee is not
     # named to this tool, so a letter is carried by the firm's base (readers.record).
     return build_record(CHAT_TOOL, res, used, reader=readers.record(readers.CHAT_TOOL, res.kind))
@@ -233,10 +317,12 @@ def chat_record(pick: ChatPick, base: bytes | None, name: str = "") -> dict[str,
 
 __all__ = [
     "CHAT_CONTRACTS",
+    "PLAIN_KINDS",
     "ChatPick",
     "chat_base",
     "chat_record",
     "base_for",
+    "no_document",
     "matter_attorney",
     "open_store",
     "spec_dir",

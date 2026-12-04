@@ -1010,6 +1010,10 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # Example 2 / PR #4258: a first draft with a firm rule attached gets past the rule gate.
     ("first_draft_passes_the_rule_gate", "", "firm", ("delivered",), "", "",
      "test_drafting_rulebook_first_draft.py::test_a_first_draft_reads_its_unread_rules_through_its_own_doorway"),
+    # The Captain's rule (2026-12-03): no drafted document on SMD's starter. A class with no file of the
+    # firm's, pinned or accepted, stops before anything is paid; SMD pins or accepts one, then resumes.
+    ("no_firm_file_stops_before_spend", "no_firm_exemplar", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_exemplar_gate.py::test_a_class_with_no_pinned_and_no_accepted_file_stops_before_any_spend"),
     # Example 4 / Named risk 3: the stand-alone index delivers as its own file, or none when no exhibit.
     ("standalone_index_delivers", "", "firm", ("delivered",), "", "",
      "test_drafting_standalone_index.py::test_with_the_switch_on_the_index_is_its_own_document_and_the_response_holds_none"),

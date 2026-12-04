@@ -26,9 +26,10 @@ from . import set_items
 from .set_types import SET_TYPES
 
 KEY = "paper_profiles"
-#: Every paper type a profile may be pinned for: the sets sent out and the
-#: responses to every served set type.
-TYPES = (*set_items.WORDS, *(f"responses_to_{t}" for t in SET_TYPES))
+#: Every paper type a profile may be pinned for: the sets sent out, the
+#: responses to every served set type, and the firm's letters (a
+#: ``paper/letter_profile.py`` profile, which nothing reads yet).
+TYPES = (*set_items.WORDS, *(f"responses_to_{t}" for t in SET_TYPES), "letter")
 
 
 def validate(body: Any) -> list[str]:

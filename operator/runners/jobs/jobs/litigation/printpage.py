@@ -15,7 +15,11 @@ import re
 from typing import Any
 
 from . import book, courtdates, percase, vocab
+from . import upcomingpage as up
 from .layout import DEFAULT, FILED, NOT_IN_FILE, Layout
+from .upcomingpage import D12_DECLINED, D12_NOT_READ, DISC_UNREAD, disc_unread
+
+__all__ = ["D12_DECLINED", "D12_NOT_READ", "DISC_UNREAD", "disc_unread"]
 
 COURT_HDR = ["Date", "Time", "What", "Source"]
 DISC_HDR = ["Direction", "Set", "Party", "Date served", "Source", "Responses served", "Responses date",
@@ -24,21 +28,6 @@ NO_DATES = "No upcoming court date in the court papers or on the calendar."
 CAL_UNREAD = "The calendar could not be read for this case; the court papers' date is shown alone."
 #: The 12-section discovery breakdown on a case's pages (``discovery12/``).
 D12_HDR = ["Item", "Direction", "Party", "Served", "Due", "Response", "Extension", "Notes"]
-D12_NOT_READ = "No discovery paper was found by name in the file; not read."
-#: A case the reading service declined twice (discovery12/run.py, DECLINED_REASON).
-D12_DECLINED = "Not read: the reading service declined this file; check it by hand"
-#: The firm's sections (``layout.py``), read from the 12-section discovery the
-#: job holds (``discovery12``): Disc Responses Due from every set's due date
-#: (the sections and the status-list block), Depositions from its depositions
-#: section. A case with no discovery read says so plainly; "Not in file" is
-#: only ever a read that found nothing.
-DISC_DUE_TITLE = "Disc Responses Due"
-DEPO_TITLE = "Depositions"
-DISC_DUE_HDR = ["Set", "Party", "Due"]
-DEPO_HDR = ["", "Date Set", "Date Taken", "Transcript In"]
-DEPO_ROWS = (("plaintiff", "Plaintiff"), ("defendants", "Defendants"))
-#: A case the status list printed without a discovery read.
-DISC_UNREAD = "Not read: this list does not read the discovery papers."
 #: A held date whose paper is not named, under ``sourced_dates``: it still
 #: prints, as "<date> (source not recorded)". A held date is never hidden.
 SOURCE_NOT_RECORDED = "source not recorded"
@@ -112,12 +101,22 @@ def held_dates(m: dict[str, Any], lay: Layout) -> list[tuple[str, str]]:
     for d in m.get("defendants") or []:
         if isinstance(d, dict):
             vs += [d.get("sent_for_service"), d.get("served"), d.get("answered")]
+    vs += [d.get(k) for d in _dicts(m.get("defendant_dates")) for k in up.DEF_KEYS]
+    shown = lay.sections_for(m)  # the firm's sections: held where a recipe prints them (``layout.HELD_BY``)
+    if "disc_responses_due" in shown:
+        vs += [r.get(k) for r in _dicts((m.get("discovery") or {}).get("rows")) for k in up.DISC_KEYS]
+    if "depositions" in shown:
+        vs += [r.get(k) for r in _dicts((m.get("depositions") or {}).get("rows")) for k in up.DEPO_KEYS]
     if not isinstance(m.get("discovery12"), dict):  # a 12-section read supersedes the list's rows (``d12_held``)
         vs += list(m.get("discovery_propounded") or [])
         for r in m.get("discovery_served_on_client") or []:
             vs += [r, r.get("responses_served")]
     out = [(str(v["date"]), book._src(v)) for v in vs if isinstance(v, dict) and v.get("date")]
     return out + d12_held(m)
+
+
+def _dicts(xs: Any) -> list[dict[str, Any]]:
+    return [x for x in xs if isinstance(x, dict)] if isinstance(xs, list) else []
 
 
 def dates_in(cells: list[Any]) -> list[str]:
@@ -203,40 +202,45 @@ def _dates_html(m: dict[str, Any], lay: Layout) -> str:
 
 
 # ---- defendants, discovery, notes ---------------------------------------------------------------
-#: A defendant's date columns: the value each is read from, and its source
-#: column (``FILED``, the answer's filed date, has none).
+#: A defendant's date columns: the value each is read from (``up.defendant_values``),
+#: and its source column (``FILED``, the complaint's filing date, has none).
 SENT = "Sent out for service"
-_DEF_DATES = {SENT: "sent_for_service", "Served": "served", "Answered": "answered", FILED: "answered"}
+_DEF_DATES = {FILED: "filed", SENT: "sent_for_service", "Served": "served", "Answered": "answered"}
 _DEF_SRC = {SENT: f"{SENT} (source)", "Served": "Served (source)", "Answered": "Answered (source)"}
 
 
-def _def_cell(col: str, cols: list[str], cells: list[Any], d: dict[str, Any], lay: Layout) -> Any:
-    """A date whose source column is left out carries its source inline; a
-    source column under ``sourced_dates`` says when no paper is named."""
-    v = d.get(_DEF_DATES.get(col, ""))
-    if col in _DEF_DATES and _DEF_SRC.get(col) not in cols and isinstance(v, dict) and v.get("date"):
-        return inline(v, lay.sourced_dates)
-    if col == FILED:
-        return NOT_IN_FILE
-    cell = cells[percase.DEF_COLS.index(col)]
-    dated = next((k for k, s in _DEF_SRC.items() if s == col), None)
-    if dated and lay.sourced_dates and not cell and (d.get(_DEF_DATES[dated]) or {}).get("date"):
-        return SOURCE_NOT_RECORDED
+def _def_cell(col: str, cols: list[str], cells: list[Any], vals: dict[str, Any], lay: Layout) -> Any:
+    """A date column prints the held value (``up.defendant_values``): with its
+    paper inline when its source column is left out; one held as not found is
+    "Not in file". A source column names the held value's paper, or under
+    ``sourced_dates`` says it names none. Anything else is the list's cell."""
+    cell = cells[percase.DEF_COLS.index(col)] if col in percase.DEF_COLS else ""
+    if col in _DEF_DATES:
+        v = vals.get(_DEF_DATES[col])
+        if isinstance(v, dict) and v.get("date"):
+            return book._date(v) if _DEF_SRC.get(col) in cols else inline(v, lay.sourced_dates)
+        return NOT_IN_FILE if col == FILED or isinstance(v, dict) else cell
+    of = next((k for k, s in _DEF_SRC.items() if s == col), None)
+    v = vals.get(_DEF_DATES[of]) if of else None
+    if isinstance(v, dict) and v.get("date"):
+        return book._src(v) or (SOURCE_NOT_RECORDED if lay.sourced_dates else "")
     return cell
 
 
-def _def_rows(drows: list[tuple[list[Any], dict[str, Any]]], lay: Layout) -> tuple[list[str], list[list[Any]]]:
+def _def_rows(
+    m: dict[str, Any], drows: list[tuple[list[Any], dict[str, Any]]], lay: Layout
+) -> tuple[list[str], list[list[Any]]]:
     cols = list(lay.columns or percase.DEF_COLS)
-    return cols, [[_def_cell(c, cols, cells, d, lay) for c in cols] for cells, d in drows]
+    return cols, [[_def_cell(c, cols, cells, up.defendant_values(m, d), lay) for c in cols] for cells, d in drows]
 
 
-def _defendants_html(drows: list[tuple[list[Any], dict[str, Any]]], lay: Layout) -> str:
+def _defendants_html(m: dict[str, Any], drows: list[tuple[list[Any], dict[str, Any]]], lay: Layout) -> str:
     """``drows``: each defendant's cells (``percase.DEF_COLS``) and its values."""
     if not drows:
         return f"<h2>Defendants</h2><p>{esc(percase.NO_DEFENDANTS)}</p>"
-    if lay.columns is None and not lay.sourced_dates:
+    if lay.columns is None and not lay.sourced_dates:  # the page before any recipe, as it always printed
         return "<h2>Defendants</h2>" + table(percase.DEF_COLS, [c for c, _d in drows])
-    return "<h2>Defendants</h2>" + table(*_def_rows(drows, lay))
+    return "<h2>Defendants</h2>" + table(*_def_rows(m, drows, lay))
 
 
 def _d12(m: dict[str, Any]) -> dict[str, Any] | None:
@@ -244,85 +248,12 @@ def _d12(m: dict[str, Any]) -> dict[str, Any] | None:
     return d if isinstance(d, dict) else None
 
 
-def disc_unread(m: dict[str, Any]) -> str:
-    """Why the case's discovery was not read ("" when it was): the firm's
-    sections say so instead of "Not in file"."""
-    d = _d12(m)
-    if d is None:
-        return DISC_UNREAD
-    if d.get("declined"):
-        return D12_DECLINED
-    return "" if d.get("read") else D12_NOT_READ
-
-
-def disc_due_rows(m: dict[str, Any]) -> list[list[Any]]:
-    """Each discovery set with a response due date, ``[set, party, due]``: the
-    12-section read's sets (a deposition is not a response) and the sets the
-    status list holds that no section took (``status_rows``)."""
-    d = _d12(m) or {}
-    secs: dict[str, Any] = (d.get("sections") or {}) if not disc_unread(m) else {}
-    entries = [e for k, es in secs.items() if k != "depositions" for e in es or []]
-    entries += list(d.get("status_rows") or [])
-    return [[e.get("item"), e.get("party"), sourced(e.get("due"))] for e in entries if (e.get("due") or {}).get("date")]
-
-
-def _disc_due_html(m: dict[str, Any]) -> str:
-    rows, why = disc_due_rows(m), disc_unread(m)
-    parts = [f"<h2>{esc(DISC_DUE_TITLE)}</h2>"]
-    if why:
-        parts.append(f"<p>{esc(why)}</p>")
-    if rows or not why:
-        parts.append(table(DISC_DUE_HDR, rows) if rows else f"<p>{esc(NOT_IN_FILE)}</p>")
-    return "".join(parts)
-
-
-def _depo_side(e: dict[str, Any]) -> str:
-    """Whose deposition an entry is: as its own words name the deponent, else
-    by direction (a notice served on the firm's client deposes the plaintiff)."""
-    words = f"{e.get('item') or ''} {e.get('notes') or ''}".lower()
-    if "plaintiff" in words:
-        return "plaintiff"
-    if "defendant" in words:
-        return "defendants"
-    return "plaintiff" if "client" in str(e.get("direction") or "").lower() else "defendants"
-
-
-def _taken(e: dict[str, Any]) -> Any:
-    """The date a deposition went forward: its response, where the read found one."""
-    r = e.get("response") or {}
-    return r if str(r.get("value") or "").lower() == "yes" else None
-
-
-def _joined(vs: list[Any]) -> str:
-    got = [sourced(v) for v in vs if isinstance(v, dict) and v.get("date")]
-    return "; ".join(got) if got else NOT_IN_FILE
-
-
-def depo_rows(m: dict[str, Any]) -> list[list[Any]]:
-    """The Depositions table from the read's depositions section, a row each
-    for the plaintiff and the defendants: Date Set (the date the notice sets,
-    its due date), Date Taken (the response the read found) and Transcript In
-    (no read gathers it yet: "Not read yet")."""
-    es = ((_d12(m) or {}).get("sections") or {}).get("depositions") or []
-    out = []
-    for key, label in DEPO_ROWS:
-        mine = [e for e in es if isinstance(e, dict) and _depo_side(e) == key]
-        out.append(
-            [label, _joined([e.get("due") for e in mine]), _joined([_taken(e) for e in mine]), book.NOT_READ_YET]
-        )
-    return out
-
-
-def _depo_html(m: dict[str, Any]) -> str:
-    why = disc_unread(m)
-    return f"<h2>{esc(DEPO_TITLE)}</h2>" + (f"<p>{esc(why)}</p>" if why else table(DEPO_HDR, depo_rows(m)))
-
-
 def section_dates(m: dict[str, Any], lay: Layout) -> list[str]:
     """Every date the firm's own sections print for the case (the check reads them back)."""
-    cells = [r[2] for r in disc_due_rows(m)] if lay.shows("disc_responses_due") else []
-    if lay.shows("depositions") and not disc_unread(m):
-        cells += [c for r in depo_rows(m) for c in r[1:]]
+    shown, sourced = lay.sections_for(m), lay.sourced_dates
+    cells = [c for r in up.disc_rows(m, sourced)[0] for c in r[3:]] if "disc_responses_due" in shown else []
+    if "depositions" in shown:
+        cells += [c for r in up.depo_rows(m, sourced) for c in r[1:]]
     return dates_in(cells)
 
 
@@ -333,8 +264,8 @@ def headings(m: dict[str, Any], lay: Layout) -> list[str]:
         "defendants": "Defendants",
         "discovery": "Discovery (12 sections)" if _d12(m) is not None else "Discovery",
         "case_notes": "Case notes" if book.case_notes_text(m) else "",
-        "disc_responses_due": DISC_DUE_TITLE,
-        "depositions": DEPO_TITLE,
+        "disc_responses_due": up.DISC_TITLE,
+        "depositions": up.DEPO_TITLE,
     }
     return [h for h in (names[s] for s in lay.sections_for(m)) if h]
 
@@ -403,11 +334,11 @@ def case_html(
         parts.append(f"<p class='flag'>{esc(line)}</p>")
     build = {
         "dates": lambda: _dates_html(m, lay),
-        "defendants": lambda: _defendants_html(drows, lay),
+        "defendants": lambda: _defendants_html(m, drows, lay),
         "discovery": lambda: _discovery_html(m, disc, discovery_note, lay),
         "case_notes": lambda: _notes_html(m),
-        "disc_responses_due": lambda: _disc_due_html(m),
-        "depositions": lambda: _depo_html(m),
+        "disc_responses_due": lambda: up.discovery_html(m, esc, table, lay.sourced_dates),
+        "depositions": lambda: up.depositions_html(m, esc, table, lay.sourced_dates),
     }
     parts += [build[s]() for s in lay.sections_for(m)]
     return "<body>" + "".join(parts) + "</body>"

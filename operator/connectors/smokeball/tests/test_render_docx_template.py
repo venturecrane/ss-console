@@ -33,6 +33,9 @@ from smokeball_connector.render import (
     render_markdown_to_docx,
 )
 
+# A classless template is filed on the library matter (conftest.on_the_library_matter).
+pytestmark = pytest.mark.usefixtures("on_the_library_matter")
+
 _UPLOAD_URL = "https://s3.example.com/apiuploads/tpl-1?X-Amz-Signature=deadbeef"
 
 _CLEAN_SKELETON = """# SKELETON: Demand Letter

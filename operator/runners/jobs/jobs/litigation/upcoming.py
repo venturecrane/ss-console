@@ -49,13 +49,16 @@ DEFENDANT_FIELDS = ("filed", "sent_for_service", "served", "answered")
 
 
 def _read_value(v: Any) -> dict[str, Any]:
-    """A read's cited value in the printed shape; one with no cited file is not in file."""
+    """A read's value in the printed shape. One naming no paper keeps its date
+    with no source (it prints "source not recorded"); a held date is never
+    dropped for lack of a source (review of #4367)."""
     v = v if isinstance(v, dict) else {}
     src = v.get("source") if isinstance(v.get("source"), dict) else None
     date = discdetails.to_iso(v.get("date"))
-    if not (date and src):
+    if not date:
         return dict(depos.NONE)
-    return {"date": date, "tag": respdue.TAG_PAPERS, "source": {"name": str(src.get("name") or "")}}
+    out = {"date": date, "tag": respdue.TAG_PAPERS, "source": {"name": str(src.get("name") or "")} if src else None}
+    return {**out, "method": v["method"]} if v.get("method") else out
 
 
 def defendant_dates(m: dict[str, Any]) -> list[dict[str, Any]]:
@@ -71,24 +74,31 @@ def defendant_dates(m: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def gate(v: dict[str, Any], today: dt.date, ahead: bool = False) -> dict[str, Any]:
+def gate(v: dict[str, Any], today: dt.date, ahead: bool = False, unsourced: bool = False) -> dict[str, Any]:
     """``v``, or "Not in file" with ``refused`` naming the rule when the gates'
     own date rules (``gates.date_problems``) refuse it: a date with no source,
     not YYYY-MM-DD, or in the future where only a past date can be true (a
     set served, responses served, a deposition taken, a transcript in, a
     defendant's dates). ``ahead``: a date that may be in the future (a due
-    date, a deposition's Date Set)."""
-    bad = [r for r in gates.date_problems("upcoming", v, today.isoformat(), "") if not (ahead and r == "future date")]
+    date, a deposition's Date Set). ``unsourced``: a held date that may name
+    no paper (a defendant's date; it prints "source not recorded")."""
+    bad = [
+        r
+        for r in gates.date_problems("upcoming", v, today.isoformat(), "")
+        if not (ahead and r == "future date") and not (unsourced and r == "date without source")
+    ]
     if not bad:
         return v
     keep = {k: v[k] for k in ("basis",) if k in v}
     return {**depos.NONE, **keep, "refused": bad[0], "refused_date": v.get("date")}
 
 
-def _gate_rows(rows: list[dict[str, Any]], fields: tuple[str, ...], ahead: tuple[str, ...], today: dt.date) -> None:
+def _gate_rows(
+    rows: list[dict[str, Any]], fields: tuple[str, ...], ahead: tuple[str, ...], today: dt.date, unsourced: bool = False
+) -> None:
     for r in rows:
         for f in fields:
-            r[f] = gate(r[f], today, f in ahead)
+            r[f] = gate(r[f], today, f in ahead, unsourced)
 
 
 def add(
@@ -110,7 +120,7 @@ def add(
         m["depositions"] = depos.depositions(m, events, mine, files, today)
         _gate_rows(m["depositions"]["rows"], depos.FIELDS, ("date_set",), today)
         m["defendant_dates"] = defendant_dates(m)
-        _gate_rows(m["defendant_dates"], DEFENDANT_FIELDS, (), today)
+        _gate_rows(m["defendant_dates"], DEFENDANT_FIELDS, (), today, unsourced=True)
     return shown
 
 
