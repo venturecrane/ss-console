@@ -118,13 +118,61 @@ def test_a_new_court_paper_rereads_but_a_new_medical_bill_does_not(tmp_path):
 def test_a_gate_refusal_holds_and_files_nothing(tmp_path):
     def bad(n):
         res = good_result(n)
-        res["defendants"][0]["answered"] = {"date": "2026-04-30", "doc": None}  # a date with no source
+        res["defendants"][0]["status"] = vocab.NOT_SERVED  # its own proof of service says served
         return res
 
     r, seat = _run(tmp_path, ScriptedLit(result_fn=bad))
     v = r.run()
     assert v.verdict == "held" and v.reason.startswith("gate_refused: ") and v.stage == "gates"
     assert not seat.sent and manifest.load_prior(tmp_path / "state", M1) is None
+
+
+def test_the_shown_list_carries_discovery_depositions_and_defendant_dates(tmp_path):
+    """2026-12-03 markups: the list the firm sees carries each case's discovery
+    sets (the Discovery Details screen first), its deponents (the calendar) and
+    each defendant's filed / sent for service / served / answered."""
+    r, seat = _run(tmp_path, ScriptedLit())
+    seat.layouts[M1] = {"L1": {"Matter/DiscoveryDetails/Interrogatories[0]/Party": "Delta Example",
+                               "Matter/DiscoveryDetails/Interrogatories[0]/Due": "10/20/2026"}}  # fmt: skip
+    seat.events[M1] = [
+        {"subject": "Deposition of Delta Example", "startTime": "2026-10-28T09:00:00", "isDeleted": False, "ltb": True}
+    ]
+    assert r.run().verdict == "delivered"
+    [m] = json.loads((r.data / "shown.json").read_text())
+    [s] = m["discovery"]["rows"]
+    assert (s["party"], s["due"]["date"], s["due"]["tag"]) == ("Delta Example", "2026-10-20", "Discovery Details")
+    [d] = m["depositions"]["rows"]
+    assert (d["deponent"], d["role"], d["date_set"]["date"], d["date_set"]["tag"]) == (
+        "Delta Example",
+        "defendant",
+        "2026-10-28",
+        "calendar",
+    )
+    assert d["date_taken"]["date"] is None  # prints "Not in file"
+    [dd] = m["defendant_dates"]
+    assert (dd["served"]["date"], dd["answered"]["date"], dd["filed"]["date"]) == (
+        "2026-04-10",
+        "2026-04-30",
+        "2026-03-02",
+    )
+
+
+def test_a_date_with_no_source_prints_not_in_file_and_the_list_still_delivers(tmp_path):
+    """2026-12-03 spec: one unsupported date never holds the whole list."""
+
+    def bad(n):
+        res = good_result(n)
+        res["defendants"][0]["answered"] = {"date": "2026-04-30", "doc": None}  # a date with no source
+        return res
+
+    r, seat = _run(tmp_path, ScriptedLit(result_fn=bad))
+    v = r.run()
+    assert v.verdict == "delivered", v.reason
+    [m] = json.loads((r.data / "final.json").read_text())
+    assert m["defendants"][0]["answered"]["date"] is None and m["defendants"][0]["answered"]["source"] is None
+    g = json.loads((r.data / "gates.json").read_text())
+    [rec] = [x for x in g["not_in_file"] if x["path"].endswith(": answered")]
+    assert rec["was"] == "2026-04-30" and "date without source" in rec["rules"]
 
 
 def test_a_read_that_never_records_marks_the_matter_unread_and_holds(tmp_path):

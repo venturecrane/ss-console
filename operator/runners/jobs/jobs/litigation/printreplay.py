@@ -25,7 +25,8 @@ from typing import Any
 
 from . import book, courtdates, layout as layout_mod, printout
 from .layout import DEFAULT, Layout
-from .printpage import court_rows, dates_in, event_of, depo_rows, disc_due_rows, disc_unread
+from .printpage import court_rows, dates_in, event_of
+from .upcomingpage import depo_rows, disc_rows
 
 
 def load_layout(path: Path | None) -> Layout:
@@ -95,9 +96,10 @@ def counts(before: list[dict[str, Any]], now: list[dict[str, Any]], lay: Layout)
         out["defendants_rows"] += defs.get(id(m), 0) if lay.shows("defendants") else 0
         out["discovery_rows"] += len(book._discovery_rows([m])) if lay.shows("discovery") else 0
         out["case_notes"] += int(lay.shows("case_notes") and bool(book.case_notes_text(m)))
-        out["disc_responses_due_rows"] += len(disc_due_rows(m)) if lay.shows("disc_responses_due") else 0
-        held = lay.shows("depositions") and not disc_unread(m)
-        out["depositions_dates_in_file"] += len(dates_in([c for r in depo_rows(m) for c in r[1:]])) if held else 0
+        shown = lay.sections_for(m)
+        out["disc_responses_due_rows"] += len(disc_rows(m)[0]) if "disc_responses_due" in shown else 0
+        depos = dates_in([c for r in depo_rows(m) for c in r[1:]]) if "depositions" in shown else []
+        out["depositions_dates_in_file"] += len(depos)
         out["twice_before_once_now"] += len(was.get(str(m.get("matter_id")), set()) - _dupes(m, lay))
     return dict(out)
 

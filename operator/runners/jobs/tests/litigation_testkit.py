@@ -93,6 +93,17 @@ def matter_docs() -> list[tuple[str, str, bytes, str]]:
     ]
 
 
+#: The stage a matter with files has unless a test sets one (the firm's default
+#: litigation stage); a matter with no files has none (a 404).
+DEFAULT_STAGE = "Complaint Filed"
+
+
+class NotFound404(Exception):
+    """The connector's error for a 404, as ``stage.read`` sees it."""
+
+    status = 404
+
+
 class Client:
     def __init__(self, seat: "LitSeat") -> None:
         self.seat = seat
@@ -107,6 +118,25 @@ class Client:
         if path == "/events":
             # GET /events?MatterId=: the matter's calendar (``courtdates.pull``).
             return {"value": [dict(e) for e in self.seat.events.get(str(params.get("MatterId")), [])]}
+        if path.startswith("/matters/") and path.endswith("/stages"):
+            # GET /matters/{id}/stages: the matter's Smokeball stage (``stage.read``).
+            mid = path.split("/")[2]
+            err = self.seat.stage_errors.get(mid)
+            if err is not None:
+                raise err
+            name = self.seat.stages.get(mid, DEFAULT_STAGE if mid in self.seat.per else None)
+            if name is None:
+                raise NotFound404(path)
+            return {"matter": {"id": mid}, "stage": {"id": "st-1", "name": name, "isDeleted": False}}
+        if path.startswith("/matters/") and "/layouts" in path:
+            # GET /matters/{id}/layouts[/{item}]: the matter's tabs (``discdetails.pull``).
+            parts = path.split("/")
+            if parts[2] in self.seat.layout_errors:
+                raise self.seat.layout_errors[parts[2]]
+            items = self.seat.layouts.get(parts[2], {})
+            if len(parts) == 4:
+                return {"value": [{"id": k} for k in items]}
+            return {"values": [{"key": k, "value": v} for k, v in items[parts[4]].items()]}
         if path.startswith("/matters/") and path.count("/") == 2:
             # GET /matters/{id}: the one read that carries a matter's tags.
             mid = path.split("/")[2]
@@ -175,6 +205,15 @@ class LitSeat(FakeSeat):
         self.matter_reads: list[str] = []
         #: matter id -> its calendar entries (GET /events?MatterId=).
         self.events: dict[str, list[dict[str, Any]]] = {}
+        #: matter id -> {layout item id: {key: value}} (GET /matters/{id}/layouts).
+        self.layouts: dict[str, dict[str, dict[str, Any]]] = {}
+        #: matter id -> the exception its layout read raises.
+        self.layout_errors: dict[str, Exception] = {}
+        #: matter id -> its Smokeball stage name (None: no stage); unset, ``DEFAULT_STAGE``
+        #: for a matter with files.
+        self.stages: dict[str, str | None] = {}
+        #: matter id -> the exception its stage read raises.
+        self.stage_errors: dict[str, Exception] = {}
         self.client = Client(self)
         self.library_rows: list[dict] = []
 

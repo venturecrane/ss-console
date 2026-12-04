@@ -468,7 +468,9 @@ class Discovery12Run(LitigationRun):
         except Exception:  # noqa: BLE001 - no seat (an offline replay): the papers' dates stand alone
             seat = None
         cal = courtdates.pull(seat, [str(m["matter_id"]) for m in out], self.data, self.log)
-        return courtdates.shown(out, cal, self.today)
+        from ..upcoming import for_run  # the Upcoming Dates values, as the status list shows them
+
+        return for_run(self, courtdates.shown(out, cal, self.today), seat)
 
     def _completed(self) -> list[dict[str, Any]]:
         """final.json completed from the status list's own values (``complete.py``),

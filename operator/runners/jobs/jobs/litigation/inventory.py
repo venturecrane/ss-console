@@ -11,9 +11,11 @@ and every file on each. $0, read-only.
   match each side named), the people named or the requester (any staff role
   they hold or a Staff tag on the matter, resolved against ``/staff``), or
   every matter.
-* A matter is a litigation matter when at least ``min_court_hits`` of its file
-  names read as court papers (``court_paper_patterns``), or when an earlier run
-  already tracked it (it stays on the list until a person closes it).
+* A matter is a litigation matter when its Smokeball stage is one of the
+  firm's ``litigation_stages`` (``stage.py``; 2026-12-03, replacing the guess
+  from court-paper file names). A matter whose stage cannot be read is left off
+  this list and named (``stage_unreadable``); every stage read failing fails
+  the list. ``court_hits`` is still counted for the record.
 * Every file on every kept matter is listed in full (pages of 500; a matter
   with more is read past the cap) and written to ``data/files/<id>.json``:
   the change detection and every later stage read that list, never a sample.
@@ -27,11 +29,11 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
-from . import people
+from . import people, stage as stage_mod
 from .firm import LitigationFirm
 from .progress import Progress
 
-from ..arrivals import ArrivalsError as InventoryError  # noqa: F401 - re-exported: run.py catches inventory.InventoryError
+from ..arrivals import ArrivalsError as InventoryError  # run.py catches inventory.InventoryError
 from ..arrivals import getter as _getter
 from ..arrivals import open_matters, paged
 
@@ -60,11 +62,30 @@ def court_hits(files: list[dict[str, Any]], firm: LitigationFirm) -> int:
     return sum(1 for f in files if not f.get("deleted") and any(p.search(str(f.get("name") or "")) for p in rx))
 
 
+def by_stage(
+    get: Callable[..., Any], listed: list[dict[str, Any]], stages: list[str], log: Callable[[str], None]
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """(the matters in one of ``stages``, ``[{number, why}]`` for each whose
+    stage could not be read). Every read failing is the API failing: raises."""
+    keep, bad = [], []
+    for m in listed:
+        try:
+            name = stage_mod.read(get, m["id"])
+        except stage_mod.StageUnreadable as exc:
+            bad.append({"number": str(m.get("number") or m["id"]), "why": str(exc)[:120]})
+            continue
+        if stage_mod.counts(name, stages):
+            keep.append({**m, "stage": name})
+    if listed and len(bad) == len(listed):
+        raise InventoryError(f"the Smokeball stage could not be read for any of {len(listed)} matters")
+    log(f"{len(keep)} of {len(listed)} matters in a litigation stage; {len(bad)} unreadable")
+    return keep, bad
+
+
 def build(
     seat: Any,
     firm: LitigationFirm,
     job: Any,
-    tracked: set[str],
     data: Path,
     log: Callable[[str], None],
 ) -> dict[str, Any]:
@@ -83,20 +104,24 @@ def build(
     files_dir = data / "files"
     files_dir.mkdir(parents=True, exist_ok=True)
     kept: list[dict[str, Any]] = []
-    floor = int(firm.get("min_court_hits"))
-    prog = Progress(log, "inventory", len(listed), "matters listed", every=25)
-    for m in listed:
+    in_stage, unreadable = by_stage(_getter(seat), listed, list(firm.get("litigation_stages")), log)
+    prog = Progress(log, "inventory", len(in_stage), "matters in a litigation stage", every=25)
+    for m in in_stage:
         files = seat.list_files(m["id"])
         prog.counts["files"] = prog.counts.get("files", 0) + len(files)
         prog.step()
-        hits = court_hits(files, firm)
-        if hits < floor and m["id"] not in tracked:
-            continue
         (files_dir / f"{m['id']}.json").write_text(json.dumps(files, indent=1), encoding="utf-8")
+        hits = court_hits(files, firm)
         kept.append({**m, "court_hits": hits, "files": len(files), "responsible": roster.get(m["staff_id"], "")})
         prog.counts["kept"] = len(kept)
     log(f"{len(kept)} litigation matters kept")
-    out = {"matters": kept, "staff": roster, "listed": len(listed), "people": [p.as_dict() for p in who]}
+    out = {
+        "matters": kept,
+        "staff": roster,
+        "listed": len(listed),
+        "people": [p.as_dict() for p in who],
+        "stage_unreadable": unreadable,
+    }
     if scope is not None:
         out["people_scope"] = {
             "roles_only": roles_only,

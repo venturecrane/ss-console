@@ -23,7 +23,7 @@ FIRM_RECIPE: dict[str, Any] = {
     "sourced_dates": True,
     "no_suit": "No complaint filed (settled before suit)",
     "dates": {"next_row": False, "label_column": False, "kinds": ["trial", "msc", "cmc", "mediation", "hearing"]},
-    "defendants": {"columns": ["Defendant", "Served", "Filed"]},
+    "defendants": {"columns": ["Defendant", "FILED", "Sent out for service", "Served", "Answered"]},
 }
 
 
@@ -51,7 +51,7 @@ def test_sent_out_for_service_never_prints_bare(tmp_path: Path):
     m = _case()
     m["defendants"] = [{"name": "Acme Corp", "status": "Served",
                         "sent_for_service": {"date": "2026-02-03", "source": {"name": "Process server email.pdf"}}}]  # fmt: skip
-    lay = _lay(**{**FIRM_RECIPE, "defendants": {"columns": ["Defendant", "Sent out for service", "Served", "Filed"]}})
+    lay = _lay(**{**FIRM_RECIPE, "defendants": {"columns": ["Defendant", "Sent out for service", "Served", "FILED"]}})
     _out, text = _build(tmp_path, [m], lay)
     assert "2026-02-03" in text
     assert "Process server email.pdf" in text, "the sent-out date prints with no source beside it"
@@ -77,7 +77,10 @@ def test_a_recipe_cannot_drop_the_next_court_date(tmp_path: Path):
 def test_read_back_checks_the_complaint_filed_date(tmp_path: Path, monkeypatch):
     m = _case()
     m["complaint_filed"] = {"date": "2025-09-09", "source": {"name": "Complaint.pdf"}}
-    lay = _lay(**FIRM_RECIPE)
+    # FILED (the firm's second markup) prints the complaint's date too: a recipe without it.
+    lay = _lay(
+        **{**FIRM_RECIPE, "defendants": {"columns": ["Defendant", "Sent out for service", "Served", "Answered"]}}
+    )
     real = printpage._facts
     monkeypatch.setattr(printpage, "_facts",
                         lambda mm, ll: [(k, "" if k == "Complaint filed" else v) for k, v in real(mm, ll)])  # fmt: skip
