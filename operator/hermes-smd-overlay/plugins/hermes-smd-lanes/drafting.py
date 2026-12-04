@@ -75,6 +75,7 @@ DOCUMENT_CLASSES = (
     "discovery_response",
     "memo",
     "depo_outline",
+    "osc_response",
 )
 
 
@@ -143,6 +144,7 @@ _DOCUMENT = {
     "discovery_response": "discovery responses",
     "memo": "memo",
     "depo_outline": "deposition outline",
+    "osc_response": "response to the OSC",
 }
 #: The broker waits up to 25 s for the runner's daemon; this outlasts that.
 ADD_TIMEOUT_SECONDS = 40.0
@@ -211,7 +213,7 @@ NONE_INSTRUCTION = (
 #: The document phrases that read as plural ("the discovery responses ... are").
 _PLURAL = frozenset({"discovery_response"})
 #: The document phrases a sentence counts with "a" ("drafting a memo").
-_COUNTED = frozenset({"mediation_brief", "memo", "depo_outline"})
+_COUNTED = frozenset({"mediation_brief", "memo", "depo_outline", "osc_response"})
 
 
 def _doc(klass: str, number: str) -> str:

@@ -96,6 +96,7 @@ DOCUMENT_CLASSES = (
     "minors_compromise",
     "trial_binder",
     "production_list",
+    "osc_response",
 )
 
 #: The registry's variants, for the kinds that have them (the rest have none).

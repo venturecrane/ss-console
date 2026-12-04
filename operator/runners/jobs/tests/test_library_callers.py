@@ -64,7 +64,12 @@ WRAPPERS = {(f"{JOBS}/drafting/library_pick.py", "pick_base"): [(f"{JOBS}/drafti
 #: Where each path makes its documents: the functions that ask the adapter.
 CALLERS = {
     "chat_tool": [(f"{CONNECTOR}/server.py", "_render_with_format")],
-    "drafting_job": [(f"{JOBS}/drafting/finish.py", "_render_unit"), (f"{JOBS}/drafting/placing.py", "_place_unit")],
+    "drafting_job": [
+        (f"{JOBS}/drafting/finish.py", "_render_unit"),
+        (f"{JOBS}/drafting/placing.py", "_place_unit"),
+        # A response to an OSC, laid in the firm's own Response frame (osc.py).
+        (f"{JOBS}/drafting/osc.py", "_osc_render"),
+    ],
     "demand_job": [(f"{JOBS}/demand/run.py", "_select_format"), (f"{JOBS}/demand/run.py", "_build_deliverables")],
 }
 #: The functions that write a document's Word bytes.

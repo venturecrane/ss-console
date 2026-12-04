@@ -87,6 +87,19 @@ RELEASES = "drafting-ledger-releases.jsonl"
 FORM_RELEASES = "form_interrogatories"
 
 
+def _delivery_lists(v: dict[str, Any]) -> dict[str, Any]:
+    """The verdict's lists the delivered reply names, each only when it has rows:
+    a response job's served sets, filed or being prepared by us (drafting/served.py);
+    a response to an OSC's differences from the court's papers (drafting/osc.py);
+    a propounded revision's one line per set, changed or left (revise/propounded_run.py)."""
+    out: dict[str, Any] = {k: list(v[k]) for k in ("served_sets", "osc_statements") if v.get(k)}
+    for key in ("set_lines", "sets_left"):
+        got = (v.get("proof") or {}).get(key)
+        if isinstance(got, list) and got:
+            out[key] = [str(x) for x in got]
+    return out
+
+
 def _delivery_notes(data: Path) -> dict[str, Any]:
     """A delivery's reply notes beyond its files: a library edit handed off
     (``library_edit``). The exhibits carry no note: the firm hears nothing of
@@ -394,15 +407,7 @@ class DraftingLane(Daemon):
         if state == "delivered":
             form_saved.keep(self.run_dir, job_id, self.job_dir(job_id) / "data")  # what a change revises
             fields["folder_id"] = str(v.get("folder_id") or "")
-            fields["delivery"] = {"files": list(v.get("files") or []), "cents": cents}
-            if v.get("served_sets"):
-                # A response job's served sets, filed or being prepared by us (drafting/served.py).
-                fields["delivery"]["served_sets"] = list(v["served_sets"])
-            for key in ("set_lines", "sets_left"):
-                # A propounded revision's one line per set, changed or left (revise/propounded_run.py).
-                got = (v.get("proof") or {}).get(key)
-                if isinstance(got, list) and got:
-                    fields["delivery"][key] = [str(x) for x in got]
+            fields["delivery"] = {"files": list(v.get("files") or []), "cents": cents, **_delivery_lists(v)}
             fields["delivery"].update(_delivery_notes(self.job_dir(job_id) / "data"))
         if state != "delivered" and _uploads_started(self.job_dir(job_id) / "data" / "versions.json"):
             # A revision that ended after sending a new version: the broker never

@@ -147,6 +147,20 @@ SENTENCES: dict[str, dict[str, str]] = {
             '{set}, "{document}": a draft of these responses is already on the matter, so no new one was made; '
             "changes sent in reply to this email are made to that draft."
         ),
+        # A response to an OSC (the runner's drafting/osc.py): where his point,
+        # or the firm's calendar, differs from the court's papers. The document
+        # keeps his words; the reply says the difference once.
+        "osc_point_date": (
+            "Point {point} gives the {what} as {given}. The court's {source} gives {court} ({paper}). "
+            "Left as you wrote it."
+        ),
+        "osc_point_case": (
+            "Point {point} gives the case number as {given}. The court's papers give {court}. Left as you wrote it."
+        ),
+        "osc_calendar": (
+            "The firm's calendar has the OSC hearing on {calendar}. The court's {source} sets it for {court} "
+            "({paper}), and the response gives {court}."
+        ),
         "discrepancies": "Where the court paper and the practice-management record differ:",
         "discrepancy": '{field}: the court paper says "{document}"; the practice-management record says "{record}".',
         "corrections": "Record fields corrected from the court's own paper:",
@@ -523,6 +537,19 @@ def _not_covered(delivery: dict[str, Any], key: str = "addition_not_covered") ->
     return lines(*(_s("drafting", key, words=a.get("words")) for a in items if isinstance(a, dict)))
 
 
+def _osc(delivery: dict[str, Any]) -> str:
+    """A response to an OSC: one sentence per difference the runner found
+    between his points (or the calendar) and the court's papers. Nothing for
+    any other job."""
+    keys = {"point_date": "osc_point_date", "point_case": "osc_point_case", "calendar": "osc_calendar"}
+    out = []
+    for s in delivery.get("osc_statements") or []:
+        if isinstance(s, dict) and s.get("kind") in keys:
+            vals = {k: (str(v) if isinstance(v, int) else _text(v)) for k, v in s.items() if k != "kind"}
+            out.append(_s("drafting", keys[str(s["kind"])], **vals))
+    return lines(*out)
+
+
 def _served_sets(delivery: dict[str, Any]) -> str:
     """A response job's served sets, one line each: filed by its document's
     name, or being prepared by us (the runner's ``served.outcomes``). Nothing
@@ -573,6 +600,7 @@ def drafting(row: dict[str, Any]) -> str:
             _s("drafting", f"notes{many}", notes=and_list(notes) or None),
         ),
         _served_sets(delivery),
+        _osc(delivery),
         lines(
             _markers(delivery),
             _s("drafting", "verification") if row.get("document_class") == "discovery_response" else None,

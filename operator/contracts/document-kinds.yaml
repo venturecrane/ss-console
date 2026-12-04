@@ -126,3 +126,15 @@ kinds:
     variants: []
     produced_by: [chat_tool]
     reader: internal
+
+  # The response to an Order to Show Cause (design 2026-12-03, kind 3): the
+  # firm's own filed response is the frame, the court's values come from the
+  # court's papers by code, the attorney's points go in word for word
+  # (jobs/drafting/osc.py). Made by the queued job only: a chat turn has no
+  # code to check the hearing values against the papers, so the chat tool
+  # refuses it (smokeball_connector/docx_format.py JOB_ONLY_CLASSES).
+  - key: osc_response
+    library_title: Response to OSC
+    variants: []
+    produced_by: [drafting_job]
+    reader: court

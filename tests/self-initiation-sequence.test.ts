@@ -65,6 +65,7 @@ const DOCUMENT_CLASSES = [
   'minors_compromise',
   'trial_binder',
   'production_list',
+  'osc_response',
 ] as const
 
 /**

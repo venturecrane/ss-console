@@ -101,7 +101,7 @@ _ALLOWED_NEXT = {
 }
 #: The document classes the lane can draft. A seat switches each on in the
 #: skill's ``enabled_classes`` setting; one not listed there is refused.
-DOCUMENT_CLASSES = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
+DOCUMENT_CLASSES = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline", "osc_response")
 #: How a refusal names a class to the requester.
 CLASS_LABEL = {
     "mediation_brief": "a mediation brief",
@@ -109,6 +109,7 @@ CLASS_LABEL = {
     "discovery_response": "discovery responses",
     "memo": "a memo",
     "depo_outline": "a deposition outline",
+    "osc_response": "a response to the OSC",
 }
 ALLOWANCE_KEY = "drafting_allowance_per_cycle"
 CLASSES_KEY = "enabled_classes"
@@ -302,7 +303,7 @@ def queue_record(env: dict[str, Any], job_id: str, revise: dict[str, Any] | None
 #: The delivery report's lists the DELIVER turn names. The runner may send each
 #: inside ``delivery`` or as a top-level field of the record; either lands in
 #: the stored delivery, so the projection has one place to read them from.
-REPORT_LISTS = ("markers", "caption_discrepancies", "caption_corrections", "additions_not_covered")
+REPORT_LISTS = ("markers", "caption_discrepancies", "caption_corrections", "additions_not_covered", "osc_statements")
 
 
 def incoming_delivery(fields: dict[str, Any]) -> dict[str, Any] | None:

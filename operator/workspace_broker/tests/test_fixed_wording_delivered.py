@@ -364,6 +364,50 @@ def test_a_response_job_lists_every_served_set_as_filed_or_being_prepared_by_us(
     assert "served on this matter" not in fixed_wording.render("drafting_job", plain)[0]
 
 
+def test_a_response_to_an_osc_states_each_difference_from_the_courts_papers_once() -> None:
+    """Design 2026-12-03 kind 3, example 3: his point keeps his words; the reply says the difference."""
+    delivery = {
+        "files": [{"role": "draft", "name": "A.docx"}],
+        "osc_statements": [
+            {
+                "kind": "point_date",
+                "point": 2,
+                "what": "hearing",
+                "given": "December 12",
+                "court": "December 15",
+                "paper": "Notice of OSC",
+                "source": "notice",
+            },
+            {"kind": "point_case", "point": 3, "given": "25CV09999", "court": "25CV01234"},
+            {
+                "kind": "calendar",
+                "calendar": "December 16, 2025",
+                "court": "December 15, 2025",
+                "paper": "Notice of OSC",
+                "source": "notice",
+            },
+        ],
+    }
+    row = {
+        "state": "delivered",
+        "matter_number": "900201",
+        "matter_id": MATTER,
+        "file_to_matter_id": MATTER,
+        "document_class": "osc_response",
+        "delivery_json": json.dumps(delivery),
+    }
+    (text,) = fixed_wording.render("drafting_job", row)
+    assert (
+        "Point 2 gives the hearing as December 12. The court's notice gives December 15 (Notice of OSC). "
+        "Left as you wrote it.\n"
+        "Point 3 gives the case number as 25CV09999. The court's papers give 25CV01234. Left as you wrote it.\n"
+        "The firm's calendar has the OSC hearing on December 16, 2025. The court's notice sets it for "
+        "December 15, 2025 (Notice of OSC), and the response gives December 15, 2025."
+    ) in text
+    plain = {**row, "delivery_json": json.dumps({"files": delivery["files"]})}
+    assert "Left as you wrote it" not in fixed_wording.render("drafting_job", plain)[0]
+
+
 def test_a_held_paper_that_may_not_be_ours_to_answer_is_named_for_review_never_promised() -> None:
     reason = "The paper does not show our client as the party who must respond, so SMD checks it before any response."
     delivery = {

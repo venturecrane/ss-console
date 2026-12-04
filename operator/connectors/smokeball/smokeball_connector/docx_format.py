@@ -93,7 +93,25 @@ DOCUMENT_CLASSES = (
     "minors_compromise",
     "trial_binder",
     "production_list",
+    "osc_response",
 )
+#: The kinds only the queued drafting job makes (operator/contracts/document-kinds.yaml
+#: ``produced_by: [drafting_job]``): their values are checked by the job's code
+#: against the court's papers, which a chat turn cannot do. The chat tool refuses them.
+JOB_ONLY_CLASSES = ("osc_response",)
+
+
+def chat_class_refusal(document_class: str) -> str | None:
+    """Why the chat tool will not render ``document_class``, or None when it will."""
+    if document_class not in DOCUMENT_CLASSES:
+        return f"unknown document_class {document_class!r}; one of: {', '.join(DOCUMENT_CLASSES)}"
+    if document_class in JOB_ONLY_CLASSES:
+        return (
+            f"document_class {document_class!r} is made only by the drafting job (queue it with the drafting "
+            "tool); nothing was rendered"
+        )
+    return None
+
 
 # ---- Rendering -----------------------------------------------------------------
 
@@ -524,6 +542,8 @@ __all__ = [
     "DEFAULT_FONT",
     "DEFAULT_SIZE_PT",
     "DOCUMENT_CLASSES",
+    "JOB_ONLY_CLASSES",
+    "chat_class_refusal",
     "NAMED_STYLES",
     "ROLE_FALLBACK",
     "ClassRules",

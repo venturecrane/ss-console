@@ -78,6 +78,39 @@ class FreeStages:
                 f"destination_mismatch: the filing destination's id does not carry matter number {job.file_to_number}"
             )
 
+    def _transcribed(self) -> None:
+        """Transcription, then the printed-email wall over what it read: both walks
+        (``run._walk``, ``osc.OscResponse._osc_walk``) read the file this way."""
+        from ..demand import transcribe
+        from ..matter import store as page_store_mod
+        from .run import CONCURRENCY
+
+        f = self._json("facts.json")
+        transcribing = not self._is_done("transcribe")
+        self._stage(
+            "transcribe",
+            lambda: transcribe.run(
+                self.data,
+                self.doorway,
+                self.firm.model("transcription"),
+                self.log,
+                CONCURRENCY,
+                matter_id=self.job.matter_id,
+                lane="drafting",
+                record_to=self.job.job_dir / page_store_mod.RECORD,
+            ),  # fmt: skip
+        )
+        if transcribing and self.reexec is not None:
+            # Reading page images grows the heap far past what the rest of the
+            # job needs, and the process does not give it back: a 1,083-page
+            # file was killed at its 1 GiB cap while rendering, long after the
+            # images were done with. Every stage so far is on disk, so a fresh process picks up
+            # at the next one with none of that heap.
+            self.log("  transcription done; continuing in a fresh process")
+            self.reexec()
+        client = set(f.get("client_emails") or [])
+        self._stage("wall-transcribed", lambda: preflight.wall_printed_emails(self.data, self.dview, client, self.log))
+
     def _preflight(self) -> None:
         # The ledger path is priced stage by stage from the file's real pages
         # (evidence_cost.py), never by the digest path's flat tail.

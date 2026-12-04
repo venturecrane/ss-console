@@ -109,6 +109,11 @@ DEFAULT_DIR = seat_layout.DRAFTING_INPUTS
 CONFIG_NAME = "drafting-firm.yaml"
 
 CLASSES = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
+#: The kinds code assembles from the firm's own frame, the court's papers and the
+#: attorney's words (``osc.py``): no compose, audit or repair, so they carry no
+#: ``classes.<kind>`` prompts or skeleton. A job may name one; a firm's inputs need not.
+CODE_CLASSES = ("osc_response",)
+JOB_CLASSES = CLASSES + CODE_CLASSES
 MODEL_KEYS = ("transcription", "digest", "compose", "audit", "repair")
 #: Optional: the independent pre-delivery review's model (``review.py``).
 #: Absent, the review uses ``audit``, never ``compose``: on 2026-10-12 the
@@ -125,7 +130,7 @@ FIRM_BASE_CLASSES = ("mediation_brief", "memo")
 #: may have one. Absent means marked, the only contract before 2026-11-09.
 MARKED_BASE, STYLES_BASE = "marked", "styles"
 BASE_CONTRACTS = (MARKED_BASE, STYLES_BASE)
-STYLES_BASE_CLASSES = CLASSES
+STYLES_BASE_CLASSES = JOB_CLASSES
 SOURCE_KEYS = ("matter_id", "file_id", "name", "sha256")
 ACCEPTANCE_KEYS = ("version", "accepted")
 
@@ -318,9 +323,9 @@ def _format(fmt: dict[str, Any]) -> list[str]:
     out += _layout(fmt.get("layout") or {}) + (_pleading(fmt["pleading"]) if "pleading" in fmt else [])
     if "limits" in fmt:
         out += page_limits.validate(fmt["limits"], CLASSES, fmt["mediation_brief_sections"])
-    bad = [c for c in fmt.get("pleading_classes") or [] if c not in CLASSES]
+    bad = [c for c in fmt.get("pleading_classes") or [] if c not in JOB_CLASSES]
     if bad or (fmt.get("pleading_classes") and "pleading" not in fmt):
-        out.append(f"format.pleading_classes: classes from {list(CLASSES)}, and format.pleading authored")
+        out.append(f"format.pleading_classes: classes from {list(JOB_CLASSES)}, and format.pleading authored")
     out += _firm_bases(fmt.get("firm_bases") or {})
     return out
 

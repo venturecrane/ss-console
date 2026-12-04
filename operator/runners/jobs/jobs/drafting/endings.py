@@ -101,6 +101,8 @@ ENDINGS: dict[str, Ending] = {
     "firm_base_lost": _f(),
     # No Word file of the firm's for the class: before any spend; SMD pins or accepts one, then resumes.
     "no_firm_exemplar": _f(),
+    # A response to an OSC with no court paper of this matter in the file (osc.py): SMD's, the firm told nothing.
+    "no_court_paper": Ending("smd", ("held",), False, "none"),
     "party_unknown": _f(),
     "party_mismatch": _f(),
     "attorney_not_rostered": _held(),
