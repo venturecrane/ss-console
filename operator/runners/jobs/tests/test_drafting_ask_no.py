@@ -41,3 +41,36 @@ def test_the_second_job_is_numbered_by_code(tmp_path) -> None:
 def test_a_malformed_number_is_refused(tmp_path, bad) -> None:
     with pytest.raises(job_mod.DraftingJobError):
         _job(tmp_path, ask_no=bad)
+
+
+def test_a_job_with_no_subject_drafts_from_the_request_verbatim(tmp_path) -> None:
+    """FALSIFIER: always add the note and every job's request moves."""
+    job = _job(tmp_path)
+    assert job.subject == "" and job.request_text == json.loads((job.job_dir / "job.json").read_text())["request_text"]
+
+
+def test_a_memo_with_a_subject_is_told_which_one_it_is(tmp_path) -> None:
+    """r140: the second job drafted from the same full request. FALSIFIER: drop
+    ``one_of_two`` and both memos draft the same document."""
+    job = _job(tmp_path, document_class="memo", subject="the  comparative fault allocation")
+    assert job.request_text.endswith(
+        "This document is the one on the comparative fault allocation; "
+        "the email's other documents of this kind are drafted separately."
+    )
+
+
+def test_a_set_with_a_subject_is_served_only_to_that_party(tmp_path) -> None:
+    """The "only to" line is the scope ``parties`` already reads. FALSIFIER:
+    drop it and a set to two parties serves both from each job."""
+    from jobs.drafting import parties
+
+    job = _job(tmp_path, document_class="discovery_set", subject="the bus company")
+    assert job.request_text.endswith("Serve these sets only to the bus company.")
+    cands = parties.candidates(["Metro School District", "Valley Bus Company"])
+    assert [c.text for c in parties._scope(job.request_text, cands) or []] == ["Valley Bus Company"]
+
+
+@pytest.mark.parametrize("bad", [7, "x" * 201])
+def test_a_malformed_subject_is_refused(tmp_path, bad) -> None:
+    with pytest.raises(job_mod.DraftingJobError):
+        _job(tmp_path, subject=bad)

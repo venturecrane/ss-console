@@ -9,6 +9,9 @@ The envelope (the broker's ``drafting_job_submit`` writes exactly this)::
      "request_text": str, "file_to_matter_id": str|null, "file_to_matter_number": str|null,
      "attachments"?: [{"filename": .docx, "sha256", "b64"}],   (the request email's own Word documents)
      "cap_cents"?: int > 0,                                    (SMD's cost cap for this one job; root only)
+     "subject"?: str,                                          (which document of the class this is when
+                                                                its email asks for two: the issue, or the
+                                                                party served; the drafting is told so)
      "ask_no"?: int > 0,                                       (its email's second or later document of
                                                                 this class on the matter; ss-console
                                                                 ``workspace_broker/drafting_ask.py``)
@@ -87,6 +90,9 @@ class DraftingJob:
     #: the matter, from 0 (the broker's ``ask_no``). Above 0 its file names
     #: carry the number (``finish._names``), so two never share a name.
     ask_no: int = 0
+    #: Which document of the class this is when its email asks for two (the
+    #: broker's ``subject``, in the email's own words); "" for every other job.
+    subject: str = ""
 
     def numbered(self, title: str) -> str:
         """``title`` with this job's number among its email's documents of the
@@ -140,6 +146,9 @@ def parse(data: Any, job_dir: Path) -> DraftingJob:
     ask_no = data.get("ask_no", 0)
     if not (isinstance(ask_no, int) and not isinstance(ask_no, bool) and ask_no >= 0):
         raise DraftingJobError("ask_no must be a whole number, 0 or more, when present")
+    subject = data.get("subject", "")
+    if not (isinstance(subject, str) and len(subject) <= 200):
+        raise DraftingJobError("subject must be text of at most 200 characters when present")
     return DraftingJob(
         job_dir=job_dir,
         job_id=job_id,
@@ -149,7 +158,7 @@ def parse(data: Any, job_dir: Path) -> DraftingJob:
         document_class=str(cls),
         requester=requester,
         message_ref=_str(data, "message_ref"),
-        request_text=_str(data, "request_text"),
+        request_text=_str(data, "request_text") + one_of_two(str(cls), " ".join(subject.split())),
         file_to_id=str(fid),
         file_to_number=str(fnum),
         month_cents_used=cents,
@@ -160,7 +169,20 @@ def parse(data: Any, job_dir: Path) -> DraftingJob:
         revise=_revise(data.get("revise")),
         cap_cents=cap,
         ask_no=ask_no,
+        subject=" ".join(subject.split()),
     )
+
+
+def one_of_two(cls: str, subject: str) -> str:
+    """What the drafting is told when its email asks for two documents of the
+    class: this one is the one on ``subject``; a set is served only to it (the
+    "only to" scope ``parties`` reads). Nothing for every other job."""
+    if not subject:
+        return ""
+    note = (
+        f"\n\nThis document is the one on {subject}; the email's other documents of this kind are drafted separately."
+    )
+    return note + (f" Serve these sets only to {subject}." if cls == "discovery_set" else "")
 
 
 _ROLES = ("draft", "attorney_notes")

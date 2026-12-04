@@ -26,9 +26,9 @@ model relayed mechanics, or promised what the job would do. The sentences:
 * accepted, a revision of a filed draft: the revise sentence;
 * refused for a FIRM cause (``FIRM_SAY``): one plain sentence each;
 * the same email already started this draft: the sentence true for that job.
-  The same kind on another matter, or a second document of the kind the email
-  plainly asks for (two parties served, two issues), is its own job and its own
-  acknowledgment (2026-12-03, ss-console ``drafting_ask.py``; "one email starts
+  The same kind on another matter, or a second document of the kind submitted
+  with its own ``subject`` (two parties served, two issues), is its own job and
+  its own acknowledgment (2026-12-03, ss-console ``drafting_ask.py``; "one email starts
   one draft of each kind" is retired);
 * refused on SMD's side (owner's ruling, 2026-11-19: our failure is not the
   attorney's problem, and he is not told of it): the NORMAL acknowledgment, but
@@ -452,6 +452,13 @@ def drafting_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) ->
     return _submit(origin, args)
 
 
+def _subject(args: dict[str, Any]) -> dict[str, str]:
+    """Which of two documents of a kind this submit is, when the model named
+    one; the broker checks its words against the email (``drafting_ask``)."""
+    raw = args.get("subject")
+    return {"subject": raw} if isinstance(raw, str) and raw.strip() else {}
+
+
 def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     """The submit from a verified origin. ``carry``: an email about filed
     documents is also carried to a draft of the class still running (False when
@@ -482,6 +489,7 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
         "request_ref": origin.internet_message_id,
         "request_text": origin.reply_text,
         "document_class": klass,
+        **_subject(args),
     }
     if klass in ATTACHMENT_CLASSES:
         attached, why = _request_attachments(origin)
@@ -595,6 +603,14 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                     "type": "string",
                     "enum": list(DOCUMENT_CLASSES),
                     "description": "Which document was asked for. One job per document.",
+                },
+                "subject": {
+                    "type": "string",
+                    "description": (
+                        "Only when the email asks for two or more documents of this class on the matter: "
+                        "which one this call is, in the email's own words (the memo's issue, or the party "
+                        "the discovery is served on). One call per document, each with its own subject."
+                    ),
                 },
                 "file_to_matter_id": {
                     "type": "string",

@@ -5,147 +5,120 @@ memos on different issues, or discovery to two parties. Until now the ledger
 allowed one live draft per (email, class), so the second submit was
 ``already_queued`` and never started.
 
-The model's second submit looks exactly like a resend of its first (the same
-email, class and matter), so CODE decides which it is, from the email's own
-words (``asks_in``):
+The model names which one a submit is: the optional ``subject`` argument (for
+discovery, the party served; for a memo, its issue). CODE decides whether it
+is a second document or the same one again:
 
-* a different PARTY served: the party named after a kind of document and
-  "to", "directed to" or "for" (``drafting_new_ask._PARTY``, its count-not-a-
-  party rule kept);
-* a different named DOCUMENT or ISSUE: the class's own noun (from
-  ``drafting_ledger.CLASS_LABEL``, "a memo") followed by on / regarding /
-  about / re / addressing / concerning / as to and its subject.
+* every word of the subject must be in the email (``drafting_new_ask._words``,
+  its stop list kept), or the call is the model's to correct;
+* the subject's words, as a set, are the job's key with the email, class and
+  matter: identical arguments are always a retry (``already_queued``), and a
+  submit with no subject behaves exactly as before, one job per email and
+  class on a matter;
+* a submit whose subject is not a live job's on that email, class and matter
+  starts its own job, which takes the lowest free number (``ask_no``, the
+  email's first job is 0 as every job was before). A revision names no
+  subject, so it is held to one job per email, as before.
 
-The email asks for as many documents of the class as the larger of the two
-counts, at least one; a subject that is part of another ("the release" within
-"the release issue") is the same one. A submit takes the lowest free number
-below that count (``slot``): the email's first job is number 0, exactly as
-every job was before, and when none is free the submit is the same ask
-already queued (its words are the same email's, already that job's). A
-revision takes number 0 only.
+What the subject and number change, and only this:
 
-What the number changes, and only this:
-
-* the live-job key is (email, class, number, matter): a second matter in one
-  email is its own job (the "one email starts one draft of each kind" refusal
-  is retired), and two jobs from one email can never take one number;
 * a draft of the class on the matter from the SAME email is not "already
   underway": the second job is accepted and waits its turn (the lane runs one
   job at a time). From another email the rule is unchanged;
-* the queue file carries ``ask_no`` only when it is above 0, and the runner
-  numbers that job's file names from it (code, never the model's words);
-* an accepted job leaves open as many owed items as its email still has
-  documents of the class to start (``smd_owed.close_for_job`` ``keep``).
+* the queue file carries ``subject`` and ``ask_no`` only when set, so every
+  first job's file is the one it was before; the runner tells the drafting the
+  document is the one on that subject, and numbers its file names from
+  ``ask_no`` (code, never the model's words).
 
-Nothing here is said to the firm.
+Nothing here is said to the firm. Before a seat is rolled back to a release
+without this, any second-of-kind job must be closed (failed or finished), or
+the old (email, class) index fails to build.
 """
 
 from __future__ import annotations
 
-import re
 import sqlite3
 from typing import Any
 
 from . import drafting_new_ask as words_of
 
 COLUMN = "ask_no"
+SUBJECT = "subject"
+MAX_SUBJECT = 200
 ADD_COLUMN_SQL = "ALTER TABLE drafting_jobs ADD COLUMN ask_no INTEGER NOT NULL DEFAULT 0"
+ADD_SUBJECT_SQL = "ALTER TABLE drafting_jobs ADD COLUMN subject TEXT NOT NULL DEFAULT ''"
 #: The (email, class) key it replaces (2026-10-13 to 2026-12-03).
 DROP_CLASS_KEY_SQL = "DROP INDEX IF EXISTS uq_drafting_jobs_request_ref_class_live"
-#: One live job per (request email, class, number, matter). A failed job holds
+#: One live job per (request email, class, matter, subject). A failed job holds
 #: nothing (the 2026-10-13 rule, kept). Built over existing rows, which the
 #: narrower old key already kept unique, so it cannot fail to build.
 CREATE_KEY_SQL = (
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_drafting_jobs_request_ask_live "
-    "ON drafting_jobs(request_ref, document_class, ask_no, matter_id) WHERE state != 'failed'"
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_drafting_jobs_request_subject_live "
+    "ON drafting_jobs(request_ref, document_class, matter_id, subject) WHERE state != 'failed'"
 )
 _LIVE_SQL = (
-    "SELECT ask_no FROM drafting_jobs WHERE request_ref=? AND document_class=? AND matter_id=? AND state != 'failed'"
+    "SELECT id, ask_no, subject FROM drafting_jobs WHERE request_ref=? AND document_class=? AND matter_id=? "
+    "AND state != 'failed' ORDER BY created_at DESC"
 )
-_SUBJECT = r"\W+(?:on|regarding|about|re|addressing|concerning|as\s+to)\s+([^.;:!?\n]{1,160})"
-_CLAUSE = re.compile(r"\band\b|&|,", re.I)
 
 
 def ensure(conn: sqlite3.Connection) -> None:
-    """The column (0 for every existing row) and the key, idempotent."""
+    """The columns (0 and '' for every existing row) and the key, idempotent."""
     cols = {r[1] for r in conn.execute("PRAGMA table_info(drafting_jobs)")}
     if COLUMN not in cols:
         conn.execute(ADD_COLUMN_SQL)
+    if SUBJECT not in cols:
+        conn.execute(ADD_SUBJECT_SQL)
     conn.execute(DROP_CLASS_KEY_SQL)
     conn.execute(CREATE_KEY_SQL)
 
 
-def _distinct(found: list[frozenset[str]]) -> int:
-    """Subjects that are not part of another."""
-    sets = {s for s in found if s}
-    return sum(1 for s in sets if not any(s < t for t in sets))
+def key(subject: str) -> str:
+    """The subject as the ledger keys it: its words, sorted, once each."""
+    return " ".join(sorted(words_of._words(subject)))
 
 
-def _name(raw: str) -> frozenset[str]:
-    name = words_of._PARTY_END.split(raw, maxsplit=1)[0]
-    if words_of._QUANTITY.match(name):
-        return frozenset()
-    return frozenset(words_of._words(name))
+def subject_of(raw: Any, request_text: str) -> str:
+    """The envelope's subject, whitespace collapsed ('' when absent), or
+    ``ValueError`` when it names a word the email does not."""
+    if raw is None:
+        return ""
+    if not isinstance(raw, str) or len(raw) > MAX_SUBJECT:
+        raise ValueError(f"subject must be text of at most {MAX_SUBJECT} characters when present")
+    shown = " ".join(raw.split())
+    if not shown:
+        return ""
+    words = words_of._words(shown)
+    if not words:
+        raise ValueError("subject must name the issue or the party served, in the email's own words")
+    if missing := sorted(words - words_of._words(request_text)):
+        raise ValueError(f"subject must be in the email's own words; the email does not say {missing}")
+    return shown
 
 
-def asks_in(text: str, label: str) -> int:
-    """How many documents of the class labelled ``label`` ("a memo") the email
-    asks for: the distinct parties served or subjects named, at least one."""
-    noun = re.escape(label.split()[-1].rstrip("s"))
-    subject = re.compile(rf"\b{noun}s?\b{_SUBJECT}", re.I)
-    parties: list[frozenset[str]] = []
-    subjects: list[frozenset[str]] = []
-    for sentence in words_of._SENTENCE.findall(str(text)):
-        # "sets to the district and sets to the bus company": one read per
-        # clause, or the first name runs on over the second document.
-        for clause in _CLAUSE.split(sentence):
-            parties += [_name(m.group(1)) for m in words_of._PARTY.finditer(clause)]
-            subjects += [_name(m.group(1)) for m in subject.finditer(clause)]
-    return max(_distinct(parties), _distinct(subjects), 1)
-
-
-def _used(conn: sqlite3.Connection, env: dict[str, Any], klass: str) -> set[int]:
+def slot(conn: sqlite3.Connection, env: dict[str, Any], klass: str, revise: Any) -> tuple[int | None, str | None]:
+    """(the number this submit takes, None) when it starts a job, or (None, the
+    live job it repeats) when it is that job's ask again."""
     rows = conn.execute(_LIVE_SQL, (env["request_ref"], klass, env["matter"]["id"])).fetchall()
-    return {int(r[0]) for r in rows}
+    if not rows:
+        return 0, None
+    mine = "" if revise is not None else key(env.get(SUBJECT, ""))
+    same = next((r[0] for r in rows if r[2] == mine), None)
+    if not mine or same is not None:
+        return None, same or rows[0][0]
+    used = {int(r[1]) for r in rows}
+    return min(set(range(len(rows) + 1)) - used), None
 
 
-def slot(conn: sqlite3.Connection, env: dict[str, Any], klass: str, label: str, revise: Any) -> int | None:
-    """The number this submit takes, or None when every document of the class
-    the email asks for on this matter is already live (the same ask again)."""
-    total = 1 if revise is not None else asks_in(env["request_text"], label)
-    free = sorted(set(range(total)) - _used(conn, env, klass))
-    return free[0] if free else None
-
-
-def left(conn: sqlite3.Connection, env: dict[str, Any], klass: str, label: str) -> int:
-    """Documents of the class the email asks for on this matter not yet live."""
-    return max(asks_in(env["request_text"], label) - len(_used(conn, env, klass)), 0)
-
-
-def queued(number: int) -> dict[str, Any]:
-    """The queue file's extra key: nothing for the email's first job."""
-    return {COLUMN: number} if number else {}
+def queued(number: int, env: dict[str, Any]) -> dict[str, Any]:
+    """The queue file's extra keys: nothing for a job with no subject."""
+    return ({SUBJECT: env[SUBJECT]} if env.get(SUBJECT) else {}) | ({COLUMN: number} if number else {})
 
 
 def shown(row: dict[str, Any]) -> dict[str, Any]:
-    """A job row as a reply carries it: ``ask_no`` only above 0, as the queue
-    file, so every first job's reply is the one it was before."""
-    return row if row.get(COLUMN) else {k: v for k, v in row.items() if k != COLUMN}
+    """A job row as a reply carries it: ``ask_no`` and ``subject`` only when
+    set, as the queue file, so every first job's reply is the one it was."""
+    return {k: v for k, v in row.items() if k not in (COLUMN, SUBJECT) or v}
 
 
-def close_owed(db: Any, env: dict[str, Any], job_id: str) -> int:
-    """After a job is accepted: close the owed items it answers, leaving one
-    open per document of the class its email still has to start."""
-    from . import smd_owed
-    from .drafting_ledger import CLASS_LABEL  # the ledger imports this module
-
-    klass = env["document_class"]
-    conn = db._connect()
-    try:
-        keep = left(conn, env, klass, CLASS_LABEL[klass])
-    finally:
-        conn.close()
-    return smd_owed.close_for_job(db._db_path, env["request_ref"], klass, env["matter"]["number"], job_id, keep=keep)
-
-
-__all__ = ["COLUMN", "asks_in", "close_owed", "ensure", "left", "queued", "shown", "slot"]
+__all__ = ["COLUMN", "SUBJECT", "ensure", "key", "queued", "shown", "slot", "subject_of"]

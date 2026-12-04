@@ -2,9 +2,10 @@
 
 One firm email asked for two memos on one matter; the ledger allowed one live
 draft per (email, class), so the second was ``already_queued`` and never
-started. Code now reads the email: a second job of the class on the matter is
-accepted only when the email names a different party served or a different
-subject. Each test fails if the line it names is removed."""
+started. A submit now names which document it is (``subject``, in the email's
+own words); code checks the words and keys the job on them. Identical
+arguments are always a retry, and a submit with no subject is one job per
+email and class, as before. Each test fails if the line it names is removed."""
 
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import drafting_ask, smd_owed
+from workspace_broker import drafting_ask
 from workspace_broker.drafting_ledger import CREATE_SQL, DraftingLedger, SubmitRefused
 from workspace_broker.tests.test_drafting_verbs import OTHER_MATTER, call, queued, seat, submit  # noqa: F401 - seat is the pytest fixture these tests take by name
 
@@ -27,85 +28,94 @@ TWO_MEMOS = (
     "Please prepare a memo on whether the release bars the claim. Also a memo on the "
     "comparative fault allocation. Both on 900201."
 )
-ONE_MEMO = "Please prepare a memo on whether the release bars the claim for 900201."
-TWO_PARTIES = "Please prepare sets of discovery to the school district and sets of discovery to the bus company."
+#: r140's probe: the noun twice, one memo.
+ONE_MEMO = "Please draft a memo on the statute of limitations. Base the memo on the attached notes."
+RELEASE, FAULT = "whether the release bars the claim", "the comparative fault allocation"
 
 
-def _memo(broker, text: str = TWO_MEMOS, **over):
+def _memo(broker, text: str = TWO_MEMOS, subject: str | None = None, **over):
+    if subject is not None:
+        over["subject"] = subject
     return submit(broker, document_class="memo", request_text=text, request_ref=REF, **over)
 
 
 def _rows(db: str) -> list[tuple]:
     conn = sqlite3.connect(db)
     try:
-        return conn.execute("SELECT ask_no, state FROM drafting_jobs ORDER BY ask_no").fetchall()
+        return conn.execute("SELECT ask_no, subject, state FROM drafting_jobs ORDER BY ask_no").fetchall()
     finally:
         conn.close()
 
 
-@pytest.mark.parametrize(
-    "text,label,want",
-    [
-        (TWO_MEMOS, "a memo", 2),
-        (ONE_MEMO, "a memo", 1),
-        ("Please prepare a memo on the release. In the memo on the release issue, cite the policy.", "a memo", 1),
-        ("Please prepare a memo.", "a memo", 1),
-        (TWO_PARTIES, "propounded discovery", 2),
-        ("Please prepare sets of discovery to the school district.", "propounded discovery", 1),
-        ("Cut the special interrogatories to the most important 35.", "propounded discovery", 1),
-        ("Please draft a mediation brief on liability and a mediation brief on damages.", "a mediation brief", 2),
-    ],
-)
-def test_code_counts_the_documents_the_email_names(text, label, want) -> None:
-    """FALSIFIER: count every mention of the noun and "the memo on the release
-    issue" becomes a second memo; drop the party read and two parties are one."""
-    assert drafting_ask.asks_in(text, label) == want
-
-
-def test_two_memos_on_one_matter_are_both_accepted_and_queued(seat) -> None:
-    """Example 1. FALSIFIER: key the duplicate read on (email, class) alone and
-    the second memo is ``already_queued``."""
+def test_a_retried_one_memo_email_starts_one_job(seat) -> None:
+    """r140's probe: the email names "memo" twice. FALSIFIER: count the noun's
+    mentions and the retry starts a second billed job."""
     broker, db, _yaml, queue = seat
-    one, two = _memo(broker), _memo(broker)
+    first, again = _memo(broker, ONE_MEMO), _memo(broker, ONE_MEMO)
+    assert first["accepted"] is True
+    assert again["accepted"] is False and again["code"] == "already_queued" and again["job_id"] == first["job_id"]
+    assert len(queued(queue)) == 1 and len(_rows(db)) == 1
+
+
+def test_two_memos_with_their_subjects_are_both_accepted_and_queued(seat) -> None:
+    """FALSIFIER: key the duplicate read on (email, class) alone and the second
+    memo is ``already_queued``."""
+    broker, db, _yaml, queue = seat
+    one, two = _memo(broker, subject=RELEASE), _memo(broker, subject=FAULT)
     assert one["accepted"] is True and two["accepted"] is True and one["job_id"] != two["job_id"]
-    # Both wait in the queue; the lane runs one job at a time.
-    assert _rows(db) == [(0, "submitted"), (1, "submitted")]
+    assert _rows(db) == [
+        (0, "bars claim release whether", "submitted"),
+        (1, "allocation comparative fault", "submitted"),
+    ]
     files = {json.loads(p.read_text())["job_id"]: json.loads(p.read_text()) for p in queued(queue)}
-    assert "ask_no" not in files[one["job_id"]] and files[two["job_id"]]["ask_no"] == 1
+    assert files[one["job_id"]]["subject"] == RELEASE and "ask_no" not in files[one["job_id"]]
+    assert files[two["job_id"]]["subject"] == FAULT and files[two["job_id"]]["ask_no"] == 1
 
 
-def test_the_same_email_resent_starts_nothing_more(seat) -> None:
-    """Example 2: a re-woken turn submits both memos again. FALSIFIER: accept a
-    submit whenever the email names two and a resend starts a third memo."""
+def test_identical_arguments_are_always_a_retry(seat) -> None:
+    """FALSIFIER: start a job for any subject and a retried call with the same
+    subject starts a third memo."""
     broker, db, _yaml, queue = seat
-    first, _second = _memo(broker), _memo(broker)
-    again = _memo(broker)
-    assert (
-        again["accepted"] is False and again["code"] == "already_queued" and again["queued_matter_number"] == "900201"
-    )
+    one, _two = _memo(broker, subject=RELEASE), _memo(broker, subject=FAULT)
+    again = _memo(broker, subject="  Whether the RELEASE bars the claim ")
+    assert again["code"] == "already_queued" and again["job_id"] == one["job_id"]
     assert len(queued(queue)) == 2 and len(_rows(db)) == 2
 
 
-def test_an_email_naming_one_memo_starts_one(seat) -> None:
-    """Otherwise it is the same ask: today's rule, kept."""
+def test_with_no_subject_one_job_per_email_and_kind(seat) -> None:
+    """As main: a second submit with no subject is the first again, even when
+    the first named one."""
     broker, *_ = seat
-    first = _memo(broker, ONE_MEMO)
-    again = _memo(broker, ONE_MEMO)
-    assert first["accepted"] is True and again["code"] == "already_queued" and again["job_id"] == first["job_id"]
+    first = _memo(broker, subject=RELEASE)
+    again = _memo(broker)
+    assert again["code"] == "already_queued" and again["job_id"] == first["job_id"]
+
+
+@pytest.mark.parametrize(
+    "subject,why",
+    [("the statute of repose", "does not say"), ("the defendant", "issue or the party"), ("x" * 201, "at most")],
+)
+def test_a_subject_the_email_does_not_name_is_the_models_to_correct(seat, subject, why) -> None:
+    """FALSIFIER: take the subject on the model's word and a made-up issue
+    starts a billed job."""
+    broker, _db, _yaml, queue = seat
+    out = _memo(broker, ONE_MEMO, subject=subject)
+    assert out["accepted"] is False and out["code"] == "envelope_invalid" and why in out["reason"]
+    assert queued(queue) == []
 
 
 def test_a_memo_from_another_email_still_meets_the_running_draft(seat) -> None:
-    """Example 3, today's rule kept. FALSIFIER: drop the email from the
-    underway read and another email starts a second memo beside it."""
+    """Today's rule kept. FALSIFIER: drop the email from the underway read and
+    another email starts a second memo beside it."""
     broker, *_ = seat
-    first = _memo(broker)
+    first = _memo(broker, subject=RELEASE)
     other = submit(broker, document_class="memo", request_ref="<other@mail.firm.example>", request_text=TWO_MEMOS)
     assert other["accepted"] is False and other["code"] == "underway" and other["job_id"] == first["job_id"]
 
 
 def test_a_second_matter_in_one_email_is_its_own_job(seat) -> None:
-    """Example 5. The "one email starts one draft of each kind" refusal is
-    retired. FALSIFIER: leave the matter out of the duplicate read."""
+    """The "one email starts one draft of each kind" refusal is retired.
+    FALSIFIER: leave the matter out of the duplicate read."""
     broker, *_ = seat
     first = submit(broker, request_ref=REF)
     second = submit(broker, request_ref=REF, matter={"id": OTHER_MATTER, "number": "900202"})
@@ -114,42 +124,19 @@ def test_a_second_matter_in_one_email_is_its_own_job(seat) -> None:
     assert again["code"] == "already_queued" and again["queued_matter_number"] == "900202"
 
 
-def test_one_accepted_memo_leaves_the_others_owed_item_open(tmp_path) -> None:
-    """Example 4. FALSIFIER: drop ``keep`` and the first memo's job closes the
-    item SMD owes for the second."""
-    db = str(tmp_path / "audit.db")
-    env = {"matter": {"id": MATTER, "number": "900201"}, "request_ref": REF, "document_class": "memo"}
-    for _ in range(2):
-        assert smd_owed.owe_drafting(db, lambda r: 1, env, "lane_not_enabled") is True
-    assert smd_owed.close_for_job(db, REF, "memo", "900201", "01JOB1", keep=1) == 1
-    assert smd_owed.close_for_job(db, REF, "memo", "900201", "01JOB2") == 1
-    assert smd_owed.close_for_job(db, REF, "memo", "900201", "01JOB3") == 0
-
-
-def test_the_verb_keeps_one_owed_item_per_memo_still_to_start(seat) -> None:
-    broker, db, *_ = seat
-    env = {"matter": {"id": MATTER, "number": "900201"}, "request_ref": REF, "document_class": "memo"}
-    for _ in range(2):
-        smd_owed.owe_drafting(db, lambda r: 1, env, "lane_not_enabled")
-    _memo(broker)
-    assert len(smd_owed.open_items(db)["owed"]) == 1
-    _memo(broker)
-    assert smd_owed.open_items(db)["owed"] == []
-
-
-def test_a_job_numbered_0_writes_the_queue_file_as_before(seat) -> None:
-    """Example 6, the broker's half. FALSIFIER: always write ``ask_no`` and
-    every first job's queue file moves."""
+def test_a_job_with_no_subject_writes_the_queue_file_as_before(seat) -> None:
+    """FALSIFIER: always write ``subject`` or ``ask_no`` and every job's queue
+    file moves."""
     broker, _db, _yaml, queue = seat
     _memo(broker, ONE_MEMO)
     (record,) = [json.loads(p.read_text()) for p in queued(queue)]
-    assert "ask_no" not in record and record["request_text"] == ONE_MEMO
+    assert "ask_no" not in record and "subject" not in record and record["request_text"] == ONE_MEMO
 
 
-def test_the_new_key_builds_over_old_rows_and_keeps_them_number_0(tmp_path) -> None:
+def test_the_new_key_builds_over_old_rows(tmp_path) -> None:
     """An existing seat's table, made under the (email, class) key, gains the
-    column and the new key on its next open. FALSIFIER: create the new index
-    before the column exists and the upgrade raises."""
+    columns and the new key on its next open. FALSIFIER: create the new index
+    before the columns exist and the upgrade raises."""
     db = str(tmp_path / "old.db")
     conn = sqlite3.connect(db)
     conn.execute(CREATE_SQL)
@@ -166,11 +153,11 @@ def test_the_new_key_builds_over_old_rows_and_keeps_them_number_0(tmp_path) -> N
     conn.commit()
     conn.close()
     ledger = DraftingLedger(db, tmp_path / "q")
-    assert ledger.read("01OLD")["ask_no"] == 0
+    assert (ledger.read("01OLD")["ask_no"], ledger.read("01OLD")["subject"]) == (0, "")
     conn = sqlite3.connect(db)
     names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
     conn.close()
-    assert "uq_drafting_jobs_request_ask_live" in names and "uq_drafting_jobs_request_ref_class_live" not in names
+    assert "uq_drafting_jobs_request_subject_live" in names and "uq_drafting_jobs_request_ref_class_live" not in names
     env = {
         "matter": {"id": MATTER, "number": "900201"},
         "file_to": None,
@@ -179,27 +166,33 @@ def test_the_new_key_builds_over_old_rows_and_keeps_them_number_0(tmp_path) -> N
         "request_text": TWO_MEMOS,
         "document_class": "memo",
     }
-    assert ledger.submit(env)  # the email's second memo takes number 1
     with pytest.raises(SubmitRefused):
-        ledger.submit(env)
+        ledger.submit(env)  # no subject: the old job is this email's memo
+    assert ledger.submit(env | {"subject": FAULT})  # the email's second memo takes number 1
 
 
 def test_a_failed_memo_resumes_beside_its_emails_other_memo(seat) -> None:
     """FALSIFIER: drop the email from the resume's underway read, or the
-    number from its duplicate read, and the failed memo can never resume."""
+    subject from its duplicate read, and the failed memo can never resume."""
     broker, *_ = seat
-    one, two = _memo(broker), _memo(broker)
+    one, two = _memo(broker, subject=RELEASE), _memo(broker, subject=FAULT)
     call(broker, "drafting_job_record", uid=0, job_id=one["job_id"], state="running", fields={})
     call(broker, "drafting_job_record", uid=0, job_id=one["job_id"], state="failed", fields={"cents": 10})
     out = call(broker, "drafting_job_resume", uid=0, job_id=one["job_id"], reason="fixed the reader", by="staff")
     assert out["queued"] is True and two["accepted"] is True
 
 
-def test_a_reply_carries_the_number_only_above_0(seat) -> None:
-    """Every first job's reply is byte for byte what it was. FALSIFIER: return
-    the raw row and every root status reply gains ``ask_no``."""
+def test_a_reply_carries_the_number_and_subject_only_when_set(seat) -> None:
+    """Every job with no subject replies byte for byte as it did. FALSIFIER:
+    return the raw row and every root status reply gains both."""
     broker, *_ = seat
-    one, two = _memo(broker), _memo(broker)
-    first = call(broker, "drafting_job_status", uid=0, job_id=one["job_id"])["job"]
-    second = call(broker, "drafting_job_status", uid=0, job_id=two["job_id"])["job"]
-    assert "ask_no" not in first and second["ask_no"] == 1
+    plain = submit(broker, request_ref="<plain@mail.firm.example>", matter={"id": OTHER_MATTER, "number": "900202"})
+    one, two = _memo(broker, subject=RELEASE), _memo(broker, subject=FAULT)
+    status = [call(broker, "drafting_job_status", uid=0, job_id=j["job_id"])["job"] for j in (plain, one, two)]
+    assert "ask_no" not in status[0] and "subject" not in status[0]
+    assert "ask_no" not in status[1] and status[1]["subject"] == "bars claim release whether"
+    assert status[2]["ask_no"] == 1
+
+
+def test_key_is_the_subjects_words() -> None:
+    assert drafting_ask.key(" The Release ") == drafting_ask.key("release") == "release"
