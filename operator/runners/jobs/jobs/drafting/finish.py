@@ -458,11 +458,12 @@ class Finish(FinishReview):
 
     # ---- render once per unit -------------------------------------------------------
     def _names(self, u: Unit | None = None) -> dict[str, str]:
-        base = f"{self._title} - {self.job.matter_number} - {self.date_stamp}"
+        # An email's second memo on the matter is "Memo 2", by the broker's number (``job.numbered``).
+        base = f"{(title := self.job.numbered(self._title))} - {self.job.matter_number} - {self.date_stamp}"
         label = re.sub(r'[\\/:*?"<>|]', "", u.label) if u else ""
-        draft = f"{self._title} - {label} - {self.job.matter_number} - {self.date_stamp}" if u and u.key else base
+        draft = f"{title} - {label} - {self.job.matter_number} - {self.date_stamp}" if u and u.key else base
         return {
-            "folder": f"{self._title} {self.date_stamp} (Operator {self.job.job_id[-6:]})",
+            "folder": f"{title} {self.date_stamp} (Operator {self.job.job_id[-6:]})",
             "draft": f"{draft}.docx",
             "notes": f"{base} - attorney notes.docx",
         }

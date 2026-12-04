@@ -94,7 +94,10 @@ The request names one of these, in the firm's own words. Each maps to one class:
 | a deposition outline, depo outline, questions for a deposition                                                                                     | `depo_outline`       |
 
 One email may ask for two documents (a memo and a depo outline): submit one job per
-class, each on its own call. An ask that fits none of these (a demand is never this
+document, each on its own call. Two of the same class (two memos on different issues,
+sets to two parties, or one kind on two matters) are two calls with the same arguments
+but the matter; the broker reads the email and starts the second only when the email
+names a second issue, party or matter. An ask that fits none of these (a demand is never this
 skill; a motion, a letter to opposing counsel; a note or memo entry in the
 practice-management record, such as "add a note to file") submits nothing here and is
 never a paid job.

@@ -509,10 +509,38 @@ def test_the_same_email_on_the_same_matter_is_the_same_acknowledgment(
     assert out["say"] == ACK_4417 and JOB not in raw
 
 
-def test_a_second_matter_in_one_email_is_told_to_send_its_own(drafting, monkeypatch) -> None:
-    """ "Draft mediation briefs for 1001 and 1002": the second submit meets the
-    first's job under the email's key. FALSIFIER: acknowledge it and the firm is
-    told 1002 is with us while nothing was queued for it."""
+TWO_MEMOS = (
+    "Please prepare a memo on whether the release bars the claim. Also a memo on the "
+    "comparative fault allocation. Both on 900201."
+)
+
+
+def test_two_memos_in_one_email_are_two_submits_of_the_same_envelope(drafting) -> None:
+    """2026-12-03 (ss-console ``drafting_ask``): the broker, not the model,
+    tells a second memo from a resend, from the email's own words. The tool
+    sends today's envelope, key for key, each time. FALSIFIER: add a
+    model-written field and every envelope digest moves."""
+    mod, client = drafting
+    _email(text=TWO_MEMOS)
+    one = json.loads(mod.drafting_job_submit({**MATTER, "document_class": "memo"}))
+    two = json.loads(mod.drafting_job_submit({**MATTER, "document_class": "memo"}))
+    assert one["accepted"] is True and two["accepted"] is True and one["say"] == two["say"]
+    assert len(client.envelopes) == 2 and client.envelopes[0] == client.envelopes[1]
+    assert set(client.envelopes[0]) == {
+        "matter",
+        "file_to",
+        "requested_by",
+        "request_ref",
+        "request_text",
+        "document_class",
+    }
+
+
+def test_a_resend_on_a_matter_is_the_sentence_for_the_queued_draft(drafting, monkeypatch) -> None:
+    """The second-matter refusal is retired (2026-12-03): the broker keys on the
+    matter, so its duplicate is always the same draft, and the reply is that
+    draft's sentence. FALSIFIER: bring back "One email starts one draft of each
+    kind" and the firm is told to resend a request the Operator now takes."""
     mod, _ = drafting
     raw, out = _submit(
         mod,
@@ -521,18 +549,12 @@ def test_a_second_matter_in_one_email_is_told_to_send_its_own(drafting, monkeypa
             "accepted": False,
             "code": "already_queued",
             "job_id": JOB,
-            "queued_matter_number": "1001",
+            "queued_matter_number": "4417",
         },
-        matter_number="1002",
-        document_class="mediation_brief",
     )
-    assert out == {
-        "accepted": False,
-        "code": "second_matter",
-        "say": "Received. One email starts one draft of each kind, and this one already started the "
-        "mediation brief for matter 1001. Please send the request for matter 1002 in its own email.",
-    }
-    assert JOB not in raw
+    assert out["accepted"] is True and out["say"] == ACK_4417 and JOB not in raw
+    assert not hasattr(mod, "SECOND_MATTER_SAY")
+    assert "second_matter" not in mod.__loader__.get_source(mod.__name__)
 
 
 def test_every_broker_firm_code_has_a_sentence() -> None:

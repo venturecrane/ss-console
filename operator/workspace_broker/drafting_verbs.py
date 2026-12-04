@@ -43,8 +43,10 @@ THE SUBMIT CHECKS, in order, none of which spends anything:
    a discovery response revises EVERY document its request filed, one unit
    per file id (``drafting_revise_units``, 2026-11-21);
 8. the cycle's allowance has a draft left (a revision counts no draft);
-9. no unfinished draft of the same class on the matter (re-checked in the
-   ledger's write transaction, with the request-email duplicate).
+9. no unfinished draft of the same class on the matter from another email
+   (re-checked in the ledger's write transaction, with the request-email
+   duplicate: a second document of the class the email itself names is its own
+   job, ``drafting_ask``).
 
 Audit rows carry ids, counts, classes and states, never the request text.
 """
@@ -58,7 +60,7 @@ from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
-from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
+from . import delivery_proof, drafting_additions, drafting_ask, drafting_finish, drafting_progress, library_setup_verbs
 from . import drafting_lane_held, drafting_waiting, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
@@ -336,7 +338,7 @@ class DraftingVerbs:
             row = self._db.read(job_id)
             if row is None:
                 return {"ok": True, "job": None}
-            return {"ok": True, "job": row if full else DraftingLedger.project(row)}
+            return {"ok": True, "job": drafting_ask.shown(row) if full else DraftingLedger.project(row)}
         return {"ok": True, "jobs": [DraftingLedger.project(r) for r in self._db.recent(20)]}
 
     # -- submit ---------------------------------------------------------------
@@ -469,8 +471,9 @@ class DraftingVerbs:
             )
         except SubmitRefused as exc:
             return self._ledger_refused(refused, exc, asked if revise is not None else None)
-        # A job for the same email and class answers an owed item recorded for it.
-        smd_owed.close_for_job(self._db._db_path, envelope["request_ref"], klass, envelope["matter"]["number"], job_id)
+        # A job for the same email and class answers an owed item recorded for it;
+        # one for each document of the class the email still has to start stays.
+        drafting_ask.close_owed(self._db, envelope, job_id)
         out = self._accepted(job_id, envelope, state["remaining"], revise, started_by)
         return {**out, **also} if revise is not None else out
 
@@ -493,9 +496,8 @@ class DraftingVerbs:
             extra["underway"] = True
         elif exc.job_id:
             code = REFUSAL_DUPLICATE_CODE
-            # The matter that email's draft is queued on: the same matter is
-            # the same request, another is a second request one email cannot
-            # start (the overlay says which; the ledger's rule is unchanged).
+            # Where that email's draft on this matter stands, so the overlay's
+            # sentence is true for it.
             extra.update(drafting_waiting.queued_facts(self._db, exc.job_id))
         else:
             code = "allowance_spent"  # the ledger's own re-check
@@ -601,7 +603,7 @@ class DraftingVerbs:
         if row["state"] != "failed":
             raise ValueError(f"job {job_id} is {row['state']}, not failed; only a failed job resumes")
         drafting_finish.refuse_partial(job_id, row)  # a finisher version on the matter, unrecorded
-        twin = self._db.active_on_matter(row["matter_id"], row["document_class"])
+        twin = self._db.active_on_matter(row["matter_id"], row["document_class"], row["request_ref"])
         if twin is not None and twin != job_id:
             raise ValueError(f"job {twin} is already underway on this matter; resuming {job_id} would run it twice")
         again = self._db.live_for_ref(row["request_ref"], row["document_class"], job_id)

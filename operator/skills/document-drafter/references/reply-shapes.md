@@ -24,10 +24,9 @@ redraft in the firm's terms.
   and reply in this thread when the new version is filed." A refusal is one
   plain sentence the tool wrote, for example "Received. Drafting a deposition
   outline isn't switched on for your firm, so we have not started the
-  deposition outline for matter 900201." One email naming a second matter for
-  the same kind of draft: "Received. One email starts one draft of each kind,
-  and this one already started the mediation brief for matter 900201. Please
-  send the request for matter 900202 in its own email." Too many Word
+  deposition outline for matter 900201." Two of a kind in one email (two memos,
+  or the same kind on two matters) are two submits and two jobs; identical
+  acknowledgments are said once. Too many Word
   documents: "... Please send the request again with at most 6 Word documents
   attached." (nothing was queued, so a re-send starts clean). Stopped on our
   side: the same acknowledgment as accepted, because the request is recorded as

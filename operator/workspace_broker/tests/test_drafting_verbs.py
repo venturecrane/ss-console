@@ -514,9 +514,9 @@ def test_every_refusal_carries_its_closed_code(seat) -> None:
     # What the queued job is and where it stands, so the overlay's sentence is
     # true for it (review 2026-11-19); never its id in the reply.
     assert (again["queued_mode"], again["queued_state"]) == ("draft", "submitted")
-    # The same email naming a second matter is the same key, and says which matter is queued.
+    # The same email naming a second matter is its own job (2026-12-03, drafting_ask).
     second = submit(broker, matter={"id": OTHER_MATTER, "number": "900202"}, request_ref="<CA1x2y3z@mail.firm.example>")
-    assert second["code"] == drafting_verbs.REFUSAL_DUPLICATE_CODE and second["queued_matter_number"] == "900201"
+    assert second["accepted"] is True
     yaml_path.write_text(_yaml(classes="'memo'"))
     assert submit(broker, document_class="depo_outline")["code"] == "class_not_enabled"
     yaml_path.write_text(_yaml(allowance=1))

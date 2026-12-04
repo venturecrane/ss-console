@@ -7,13 +7,15 @@
             ["idx_drafting_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
             ["sqlite_autoindex_drafting_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
             [
-              "uq_drafting_jobs_request_ref_class_live",
+              "uq_drafting_jobs_request_ask_live",
               1,
               "c",
               1,
               [
                 [0, 9, "request_ref"],
-                [1, 7, "document_class"]
+                [1, 7, "document_class"],
+                [2, 24, "ask_no"],
+                [3, 4, "matter_id"]
               ]
             ]
           ],
@@ -25,13 +27,13 @@
             ],
             [
               "index",
-              "uq_drafting_jobs_request_ref_class_live",
-              "CREATE UNIQUE INDEX uq_drafting_jobs_request_ref_class_live ON drafting_jobs(request_ref, document_class) WHERE state != 'failed'"
+              "uq_drafting_jobs_request_ask_live",
+              "CREATE UNIQUE INDEX uq_drafting_jobs_request_ask_live ON drafting_jobs(request_ref, document_class, ask_no, matter_id) WHERE state != 'failed'"
             ],
             [
               "table",
               "drafting_jobs",
-              "CREATE TABLE drafting_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, document_class TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, revise_of TEXT, stage TEXT, progress TEXT, expected_finish TEXT, stage_seconds_json TEXT, request_words TEXT)"
+              "CREATE TABLE drafting_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, document_class TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, revise_of TEXT, stage TEXT, progress TEXT, expected_finish TEXT, stage_seconds_json TEXT, request_words TEXT, ask_no INTEGER NOT NULL DEFAULT 0)"
             ]
           ],
           "table_info": [
@@ -58,7 +60,8 @@
             [20, "progress", "TEXT", 0, null, 0],
             [21, "expected_finish", "TEXT", 0, null, 0],
             [22, "stage_seconds_json", "TEXT", 0, null, 0],
-            [23, "request_words", "TEXT", 0, null, 0]
+            [23, "request_words", "TEXT", 0, null, 0],
+            [24, "ask_no", "INTEGER", 1, "0", 0]
           ]
         },
         "drafting_spend": {
@@ -91,13 +94,15 @@
             ["idx_drafting_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
             ["sqlite_autoindex_drafting_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
             [
-              "uq_drafting_jobs_request_ref_class_live",
+              "uq_drafting_jobs_request_ask_live",
               1,
               "c",
               1,
               [
                 [0, 9, "request_ref"],
-                [1, 7, "document_class"]
+                [1, 7, "document_class"],
+                [2, 24, "ask_no"],
+                [3, 4, "matter_id"]
               ]
             ]
           ],
@@ -109,13 +114,13 @@
             ],
             [
               "index",
-              "uq_drafting_jobs_request_ref_class_live",
-              "CREATE UNIQUE INDEX uq_drafting_jobs_request_ref_class_live ON drafting_jobs(request_ref, document_class) WHERE state != 'failed'"
+              "uq_drafting_jobs_request_ask_live",
+              "CREATE UNIQUE INDEX uq_drafting_jobs_request_ask_live ON drafting_jobs(request_ref, document_class, ask_no, matter_id) WHERE state != 'failed'"
             ],
             [
               "table",
               "drafting_jobs",
-              "CREATE TABLE drafting_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, document_class TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, revise_of TEXT, stage TEXT, progress TEXT, expected_finish TEXT, stage_seconds_json TEXT, request_words TEXT)"
+              "CREATE TABLE drafting_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, document_class TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, revise_of TEXT, stage TEXT, progress TEXT, expected_finish TEXT, stage_seconds_json TEXT, request_words TEXT, ask_no INTEGER NOT NULL DEFAULT 0)"
             ]
           ],
           "table_info": [
@@ -142,7 +147,8 @@
             [20, "progress", "TEXT", 0, null, 0],
             [21, "expected_finish", "TEXT", 0, null, 0],
             [22, "stage_seconds_json", "TEXT", 0, null, 0],
-            [23, "request_words", "TEXT", 0, null, 0]
+            [23, "request_words", "TEXT", 0, null, 0],
+            [24, "ask_no", "INTEGER", 1, "0", 0]
           ]
         },
         "drafting_spend": {
@@ -175,13 +181,15 @@
             ["idx_drafting_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
             ["sqlite_autoindex_drafting_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
             [
-              "uq_drafting_jobs_request_ref_class_live",
+              "uq_drafting_jobs_request_ask_live",
               1,
               "c",
               1,
               [
                 [0, 9, "request_ref"],
-                [1, 7, "document_class"]
+                [1, 7, "document_class"],
+                [2, 24, "ask_no"],
+                [3, 4, "matter_id"]
               ]
             ]
           ],
@@ -193,13 +201,13 @@
             ],
             [
               "index",
-              "uq_drafting_jobs_request_ref_class_live",
-              "CREATE UNIQUE INDEX uq_drafting_jobs_request_ref_class_live ON drafting_jobs(request_ref, document_class) WHERE state != 'failed'"
+              "uq_drafting_jobs_request_ask_live",
+              "CREATE UNIQUE INDEX uq_drafting_jobs_request_ask_live ON drafting_jobs(request_ref, document_class, ask_no, matter_id) WHERE state != 'failed'"
             ],
             [
               "table",
               "drafting_jobs",
-              "CREATE TABLE drafting_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, document_class TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, revise_of TEXT, stage TEXT, progress TEXT, expected_finish TEXT, stage_seconds_json TEXT, request_words TEXT)"
+              "CREATE TABLE drafting_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, document_class TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, revise_of TEXT, stage TEXT, progress TEXT, expected_finish TEXT, stage_seconds_json TEXT, request_words TEXT, ask_no INTEGER NOT NULL DEFAULT 0)"
             ]
           ],
           "table_info": [
@@ -226,7 +234,8 @@
             [20, "progress", "TEXT", 0, null, 0],
             [21, "expected_finish", "TEXT", 0, null, 0],
             [22, "stage_seconds_json", "TEXT", 0, null, 0],
-            [23, "request_words", "TEXT", 0, null, 0]
+            [23, "request_words", "TEXT", 0, null, 0],
+            [24, "ask_no", "INTEGER", 1, "0", 0]
           ]
         },
         "drafting_spend": {
@@ -259,13 +268,15 @@
         ["idx_drafting_jobs_created", 0, "c", 0, [[0, 1, "created_at"]]],
         ["sqlite_autoindex_drafting_jobs_1", 1, "pk", 0, [[0, 0, "id"]]],
         [
-          "uq_drafting_jobs_request_ref_class_live",
+          "uq_drafting_jobs_request_ask_live",
           1,
           "c",
           1,
           [
             [0, 9, "request_ref"],
-            [1, 7, "document_class"]
+            [1, 7, "document_class"],
+            [2, 24, "ask_no"],
+            [3, 4, "matter_id"]
           ]
         ]
       ],
@@ -277,13 +288,13 @@
         ],
         [
           "index",
-          "uq_drafting_jobs_request_ref_class_live",
-          "CREATE UNIQUE INDEX uq_drafting_jobs_request_ref_class_live ON drafting_jobs(request_ref, document_class) WHERE state != 'failed'"
+          "uq_drafting_jobs_request_ask_live",
+          "CREATE UNIQUE INDEX uq_drafting_jobs_request_ask_live ON drafting_jobs(request_ref, document_class, ask_no, matter_id) WHERE state != 'failed'"
         ],
         [
           "table",
           "drafting_jobs",
-          "CREATE TABLE drafting_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, document_class TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, revise_of TEXT, stage TEXT, progress TEXT, expected_finish TEXT, stage_seconds_json TEXT, request_words TEXT)"
+          "CREATE TABLE drafting_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, document_class TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, revise_of TEXT, stage TEXT, progress TEXT, expected_finish TEXT, stage_seconds_json TEXT, request_words TEXT, ask_no INTEGER NOT NULL DEFAULT 0)"
         ]
       ],
       "table_info": [
@@ -310,7 +321,8 @@
         [20, "progress", "TEXT", 0, null, 0],
         [21, "expected_finish", "TEXT", 0, null, 0],
         [22, "stage_seconds_json", "TEXT", 0, null, 0],
-        [23, "request_words", "TEXT", 0, null, 0]
+        [23, "request_words", "TEXT", 0, null, 0],
+        [24, "ask_no", "INTEGER", 1, "0", 0]
       ]
     },
     "drafting_spend": {

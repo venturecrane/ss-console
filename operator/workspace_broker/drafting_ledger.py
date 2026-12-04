@@ -54,7 +54,9 @@ shape the runner is built to (``queue_record``)::
     {"kind": "drafting", "job_id", "matter_id", "matter_number",
      "document_class", "requester", "message_ref", "request_text",
      "file_to_matter_id" | null, "file_to_matter_number" | null,
-     "cap_cents"?: int}                    (only when the envelope set one)
+     "cap_cents"?: int,                    (only when the envelope set one)
+     "ask_no"?: int}                       (only above 0: the email's second or later
+                                           document of the class, ``drafting_ask``)
 
 THE ALLOWANCE is a COUNT of drafts per billing cycle (the firm's authored
 ``drafting_allowance_per_cycle``), on the chronology cycle's anchor, counted
@@ -65,8 +67,9 @@ spend already recorded, so the row still counts and a re-record is not billed
 twice.
 
 SUBMIT IS ATOMIC: inside one ``BEGIN IMMEDIATE`` it re-checks that this
-request email has not already queued this class, that no draft of the same
-class is unfinished on the matter, and that the cycle has a draft left.
+request email has not already queued every document of this class it asks for
+on this matter (``drafting_ask``), that no draft of the same class from another
+email is unfinished on the matter, and that the cycle has a draft left.
 
 THE REPLY is once per (attempt, outcome), a compare-and-set on ``reply_key``.
 """
@@ -80,7 +83,7 @@ import sqlite3
 from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
-from . import drafting_attachments, drafting_new_ask, drafting_progress, drafting_waiting
+from . import drafting_ask, drafting_attachments, drafting_new_ask, drafting_progress, drafting_waiting
 from .cycle_window import cycle_window
 from .lane_ledger import RecentJobs, ReplyOnce, SpendMeter, StateRecord, require_cents
 
@@ -150,16 +153,12 @@ CREATE_SQL = (
     ")"
 )
 CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_drafting_jobs_created ON drafting_jobs(created_at)"
-#: One live job per (request email, class): one email may ask for two
-#: documents. A FAILED job does not hold the email (2026-10-13, the litigation
+#: One live job per (request email, class) until 2026-12-03, now per (email,
+#: class, number, matter) (``drafting_ask.CREATE_KEY_SQL``). A FAILED job does not hold the email (2026-10-13, the litigation
 #: lane's twin rule): it filed nothing and the firm was told nothing, so the
 #: same email asked again is a legitimate fresh request. The pre-2026-10-13
 #: full index is dropped on upgrade.
 DROP_OLD_UNIQUE_REF_SQL = "DROP INDEX IF EXISTS uq_drafting_jobs_request_ref_class"
-CREATE_UNIQUE_REF_SQL = (
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_drafting_jobs_request_ref_class_live "
-    "ON drafting_jobs(request_ref, document_class) WHERE state != 'failed'"
-)
 CREATE_SPEND_SQL = (
     "CREATE TABLE IF NOT EXISTS drafting_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
 )
@@ -341,7 +340,6 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         conn.execute(CREATE_SQL)
         conn.execute(CREATE_INDEX_SQL)
         conn.execute(DROP_OLD_UNIQUE_REF_SQL)
-        conn.execute(CREATE_UNIQUE_REF_SQL)
         conn.execute(CREATE_SPEND_SQL)
         conn.execute(CREATE_SPEND_INDEX_SQL)
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(drafting_jobs)")}
@@ -350,6 +348,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         drafting_progress.ensure(conn)  # the progress note's columns (2026-11-24)
         drafting_new_ask.ensure(conn)  # the request's words, to tell a new ask from a change
         drafting_waiting.ensure(conn)  # a change kept waiting for a draft still running (2026-12-02)
+        drafting_ask.ensure(conn)  # two of a kind from one email (2026-12-03); replaces the (email, class) key
 
     # -- the cycle's count -------------------------------------------------
     def allowance(
@@ -446,43 +445,49 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
 
     # -- intake ------------------------------------------------------------
     def live_for_ref(self, ref: str, document_class: str, exclude: str) -> str | None:
-        """Another non-failed job holding this (request email, class), so a
-        resume of a failed one cannot collide with a fresh submission since."""
+        """Another non-failed job holding this (request email, class) and
+        ``exclude``'s matter and number (``drafting_ask``), so a resume of a
+        failed one cannot collide with a fresh submission since."""
         conn = self._connect()
         try:
             row = conn.execute(
                 "SELECT id FROM drafting_jobs WHERE request_ref=? AND document_class=? AND id != ? "
-                "AND state != 'failed' LIMIT 1",
-                (ref, document_class, exclude),
+                "AND state != 'failed' AND (matter_id, ask_no) = (SELECT matter_id, ask_no FROM drafting_jobs "
+                "WHERE id = ?) LIMIT 1",
+                (ref, document_class, exclude, exclude),
             ).fetchone()
             return row["id"] if row else None
         finally:
             conn.close()
 
-    def active_on_matter(self, matter_id: str, document_class: str) -> str | None:
-        """An unfinished draft of this class on this matter."""
+    def active_on_matter(self, matter_id: str, document_class: str, request_ref: str = "") -> str | None:
+        """An unfinished draft of this class on this matter; with ``request_ref``,
+        from another email (the same email's are its other documents)."""
         conn = self._connect()
         try:
             row = conn.execute(
                 "SELECT id FROM drafting_jobs WHERE matter_id=? AND document_class=? "
-                "AND state NOT IN ('delivered','failed','held') ORDER BY created_at DESC LIMIT 1",
-                (matter_id, document_class),
+                "AND state NOT IN ('delivered','failed','held') AND (? = '' OR request_ref != ?) "
+                "ORDER BY created_at DESC LIMIT 1",
+                (matter_id, document_class, request_ref, request_ref),
             ).fetchone()
             return row["id"] if row else None
         finally:
             conn.close()
 
     @staticmethod
-    def _collisions(conn: sqlite3.Connection, env: dict[str, Any], klass: str, revise: dict[str, Any] | None) -> None:
-        """Refuse (rolled back) what this email may not start now: its own job
-        again, its revision that failed after filing, or a revision of the same
-        documents still in flight."""
+    def _collisions(conn: sqlite3.Connection, env: dict[str, Any], klass: str, revise: dict[str, Any] | None) -> int:
+        """The number this submit takes (``drafting_ask.slot``), or refuse
+        (rolled back) what this email may not start now: its own job again, its
+        revision that failed after filing, or a revision of the same documents
+        still in flight."""
         dup = conn.execute(
-            "SELECT id FROM drafting_jobs WHERE request_ref=? AND document_class=? AND state != 'failed' "
-            "ORDER BY created_at DESC LIMIT 1",
-            (env["request_ref"], klass),
+            "SELECT id FROM drafting_jobs WHERE request_ref=? AND document_class=? AND matter_id=? "
+            "AND state != 'failed' ORDER BY created_at DESC LIMIT 1",
+            (env["request_ref"], klass, env["matter"]["id"]),
         ).fetchone()
-        if dup is not None:
+        number = drafting_ask.slot(conn, env, klass, CLASS_LABEL[klass], revise)
+        if dup is not None and number is None:
             conn.rollback()
             raise SubmitRefused(f"that request email already queued drafting job {dup['id']}", dup["id"])
         # A revision of this email that failed after filing some new versions:
@@ -506,17 +511,20 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         # attorney's change to the delivered sets would otherwise land only in
         # the running draft, 2026-11-24). Only another revision in flight does,
         # and then the change is not refused: the broker keeps it waiting for
-        # that revision and runs it when it ends (``drafting_waiting``).
+        # that revision and runs it when it ends (``drafting_waiting``). A fresh
+        # draft from this same email is its other document of the class: it
+        # waits its turn (``drafting_ask``).
         twin = conn.execute(
             "SELECT id FROM drafting_jobs WHERE matter_id=? AND document_class=? "
             "AND state NOT IN ('delivered','failed','held') AND (? = 0 OR revise_of IS NOT NULL) "
-            "ORDER BY created_at DESC LIMIT 1",
-            (env["matter"]["id"], klass, int(revise is not None)),
+            "AND (? = 1 OR request_ref != ?) ORDER BY created_at DESC LIMIT 1",
+            (env["matter"]["id"], klass, int(revise is not None), int(revise is not None), env["request_ref"]),
         ).fetchone()
         if twin is not None:
             conn.rollback()
             what = f"{CLASS_LABEL[klass]} on this matter is already underway as job {twin['id']}"
             raise SubmitRefused(what, twin["id"], underway=True)
+        return number or 0
 
     def submit(
         self,
@@ -537,7 +545,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            self._collisions(conn, env, klass, revise)
+            number = self._collisions(conn, env, klass, revise)
             if allowance is not None and revise is None:
                 window = cycle_window(now, anchor_day, effective_from)
                 used = self._used(conn, window.start, window.end)
@@ -548,8 +556,8 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                     )
             conn.execute(
                 "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
-                "file_to_matter_id, document_class, requester, request_ref, envelope_digest, revise_of) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "file_to_matter_id, document_class, requester, request_ref, envelope_digest, revise_of, ask_no) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     job_id,
                     now,
@@ -563,13 +571,14 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                     env["request_ref"],
                     digest(env),
                     revise["prior_job_id"] if revise else None,
+                    number,
                 ),
             )
             drafting_new_ask.record(conn, job_id, env["request_text"])
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queue_record(env, job_id, revise))
+        self._write_queue(job_id, queue_record(env, job_id, revise) | drafting_ask.queued(number))
         return job_id
 
     # -- reads -------------------------------------------------------------
