@@ -44,7 +44,7 @@ REGIONS: dict[str, str] = {
     "shoulder": r"shoulder|rotator cuff|clavicle|scapula|acromioclavicular|ac joint|labrum|labral",
     "arm": r"arm|upper arm|humerus|humeral|elbow|forearm|olecranon",
     "wrist and hand": r"wrist|hand|finger|fingers|thumb|carpal|metacarpal|scaphoid|distal radius|radius|ulna|ulnar",
-    "chest": r"chest wall|rib|ribs|sternum|sternal|clavicular",
+    "chest": r"chest (?:wall|contusions?|injury|injuries|trauma)|rib|ribs|sternum|sternal|clavicular",
     "abdomen": r"abdomen|abdominal|spleen|splenic|liver laceration|kidney contusion|"
     r"seat[- ]?belt (?:sign|injury|injuries|abrasion|contusion|mark)",
     "hip and pelvis": r"hip|pelvis|pelvic|acetabulum|acetabular|groin",
@@ -66,7 +66,7 @@ SEQUELAE: dict[str, str] = {
     "gait and fall": r"gait|falls?|fell|unsteady|balance|assistive device|cane|walker",
     "wound": r"wounds?|lacerations?|sutures?|stitches|wound infection|infected (?:wound|incision|laceration|hardware)|"
     r"surgical site infection|cellulitis|osteomyelitis|scar\w*|"
-    r"bites?|puncture",
+    r"bites?|puncture|abrasions?|road rash",
     "clot": r"dvt|deep vein thrombosis|thrombo\w*|clot|pulmonary embol\w*",
     "side effect": r"side effects?|adverse (?:drug )?reaction|reaction to|allergic reaction to",
     "surgical follow-up": r"post[- ]?op\w*|surgical follow[- ]?up|suture removal|hardware|incision|"
@@ -85,7 +85,7 @@ UNRELATED: dict[str, str] = {
     r"preventive|screening|immunizations?|vaccin\w*|well child",
     "dental": r"dental|tooth|teeth|cavity|caries|root canal",
     "vision": r"eye exam|vision screening|glasses|contact lens\w*|cataract|glaucoma",
-    "dermatologic": r"rash|acne|eczema|psoriasis|mole check|skin check|dermatitis",
+    "dermatologic": r"(?<!road\s)rash|acne|eczema|psoriasis|mole check|skin check|dermatitis",
     # Nausea or vomiting alone is no stomach illness (a session's "nausea and dizziness
     # during exercises"): with an abdominal or GI word beside it, that word matches.
     "gastrointestinal illness": r"gastroenteritis|diarrhea|reflux|gerd|constipation|colonoscopy|"
@@ -133,7 +133,8 @@ def table_version() -> str:
     """A hash of the tables, for ``relation.json``'s key: a table change re-decides."""
     blob = repr((sorted(REGIONS.items()), sorted(SEQUELAE.items()), sorted(UNRELATED.items()), _LABELS.pattern,
                  CONTEXT.pattern, A.PRE.pattern, A.POST.pattern, LEAD_WORDS, WINDOW, RULE_OUT_CLOT.pattern, ABDOMINAL_TRAUMA.pattern,
-                 OPERATIVE.pattern))  # fmt: skip
+                 OPERATIVE.pattern, sorted((k, sorted(v)) for k, v in UNRELATED_AREAS.items()),
+                 sorted(A.QUALIFIER)))  # fmt: skip
     return hashlib.sha256(blob.encode()).hexdigest()[:12]
 
 
@@ -178,13 +179,34 @@ ABDOMINAL_TRAUMA = re.compile(
 )
 
 
-def unrelated_hits(text: str) -> set[str]:
-    """The unrelated reasons a reason line affirms ("denies chest pain" is no cardiac visit)."""
+#: Each unrelated class's body area(s): a class whose area is a CLAIM region
+#: never fires (chest pain after a chest contusion is no cardiac visit). A
+#: class with no area here (influenza, routine care) is unrelated anywhere.
+UNRELATED_AREAS: dict[str, frozenset[str]] = {
+    "cardiac": frozenset({"chest"}),
+    "respiratory infection": frozenset({"chest"}),
+    "gastrointestinal illness": frozenset({"abdomen"}),
+    "urinary": frozenset({"abdomen", "hip and pelvis"}),
+    "obstetric": frozenset({"abdomen", "hip and pelvis"}),
+    "dental": frozenset({"face"}),
+    "vision": frozenset({"face"}),
+    "ear": frozenset({"head", "face"}),
+    "vascular": frozenset({"leg", "knee", "ankle and foot"}),
+}
+
+
+def unrelated_hits(text: str, claimed: Iterable[str] = ()) -> set[str]:
+    """The unrelated reasons a reason line affirms ("denies chest pain" is no cardiac visit),
+    none whose body area is among `claimed`, the claim's regions (``UNRELATED_AREAS``)."""
     t = A.affirmed(text)
     got = {name for name, rx in _UNRELATED_RX.items() if rx.search(t)}
     if ABDOMINAL_TRAUMA.search(t):
         got.discard("gastrointestinal illness")
-    return got | ({"vascular"} if RULE_OUT_CLOT.search(text or "") else set())
+    if "chest" in regions_in(t):  # "chest pain, chest wall contusion" is the chest injury, not the heart
+        got.discard("cardiac")
+    got |= {"vascular"} if RULE_OUT_CLOT.search(text or "") else set()
+    areas = set(claimed)
+    return {name for name in got if not UNRELATED_AREAS.get(name, frozenset()) & areas}
 
 
 #: A reason line's label: what it is, then the text after it on its line

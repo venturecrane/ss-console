@@ -136,11 +136,12 @@ def test_an_added_paragraph_closes_a_coverage_miss(tmp_path: Path) -> None:
     assert out.index("no loss of consciousness") < out.index("Cyclobenzaprine")
 
 
-def test_misses_within_the_lever_deliver(tmp_path: Path) -> None:
+def test_misses_within_the_lever_deliver_when_the_firm_holds_coverage(tmp_path: Path) -> None:
+    held = {V.HOLD_LEVER: [*V.DEFAULT_HOLD, "coverage"]}
     d = build(tmp_path, merged=ENTRY.replace("BP 142/88", "BP 124/88"))
-    assert V.run(sr(d, Client([{"replace": [], "add": []}]))) == V.EXIT_HELD
+    assert V.run(sr(d, Client([{"replace": [], "add": []}]), held)) == V.EXIT_HELD
     d2 = build(tmp_path / "b", merged=ENTRY.replace("BP 142/88", "BP 124/88"))
-    assert V.run(sr(d2, Client([{"replace": [], "add": []}]), {V.LEVER: 1})) == 0
+    assert V.run(sr(d2, Client([{"replace": [], "add": []}]), {**held, V.LEVER: 1})) == 0
 
 
 def test_a_faithful_entry_asks_nothing(tmp_path: Path) -> None:
@@ -235,3 +236,110 @@ def test_measure_reports_residual_entries_on_their_own_line(tmp_path: Path, caps
     res = [ln for ln in lines if ln.startswith("residual:")]
     assert res == ["residual: 1 entries, 1 with a fabrication problem, widened 0, fabrication {'number': 1}"]
     assert not any(w in " ".join(lines).lower() for w in ("pain", "rehab", "pt.pdf", " 7 "))
+
+
+# ---------------------------------------------------------------------------
+# What holds (citation, number, repeats) and what is only reported
+# ---------------------------------------------------------------------------
+
+#: A second visit, on its own file (Exhibit 3).
+PACKET_B = (
+    "[visit v002 | date of service 03/09/2025 | Northgate Medical Center | every print of this one visit follows]\n\n"
+    "=== FILE: ed-b.pdf (fileId f3) ===\n[p.1]\nFollow up. Neck pain improving.\n"
+)
+EMPTY: dict[str, list] = {"replace": [], "add": []}
+
+
+def build2(tmp_path: Path, merged: str) -> Path:
+    """`build`, plus a second visit (v002, Exhibit 3) and a set-aside print of v001 (Exhibit 1 p. 3)."""
+    second = (
+        "\n\n03/09/2025\nNorthgate Medical Center | History\n\nFollow up; neck pain improving. (Exhibit 3 - p. 1)\n"
+    )
+    d = build(tmp_path, merged=merged.rstrip("\n") + second)
+    (d / "visit-packets" / "003.txt").write_text(PACKET_B, encoding="utf-8")
+    rec = json.loads((d / "visits.json").read_text(encoding="utf-8"))
+    rec["packets"].append({"i": 3, "kind": "visit", "vid": "v002", "file": "visit-packets/003.txt"})
+    rec["visits"][0]["aside"] = [{"file": "ed-a.pdf", "pages": [3], "cover": {"file": "ed-a.pdf", "pages": [1]}}]
+    rec["visits"].append({"vid": "v002", "date": "2025-03-09", "facility": "Northgate Medical Center"})
+    (d / "visits.json").write_text(json.dumps(rec), encoding="utf-8")
+    (d / "exhibit_map.json").write_text(json.dumps({"ed-a.pdf": 1, "pt.pdf": 2, "ed-b.pdf": 3}), encoding="utf-8")
+    return d
+
+
+def outcome(d: Path, c: Client, levers: dict[str, Any] | None = None) -> tuple[int, dict[str, Any], str]:
+    """(exit, visit_check.json, the repair request sent or "")."""
+    code = V.run(sr(d, c, levers))
+    asked = c.calls[0][1]["messages"][0]["content"] if c.calls else ""
+    return code, json.loads((d / V.RECORD).read_text(encoding="utf-8")), asked
+
+
+def test_the_control_passes_with_report_only_counts_recorded(tmp_path: Path) -> None:
+    code, rec, _ = outcome(build2(tmp_path, FAITHFUL), Raises())
+    assert code == 0 and rec["hold"] == list(V.DEFAULT_HOLD)
+    assert rec["held_by_class"] == {} and rec["reported_by_class"] == {} and rec["held"] == 0
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        ("BP 124/88", "BP 134/88"),
+        ("Cyclobenzaprine 10 mg", "Cyclobenzaprine 15 mg"),
+        ("(Exhibit 1 - p. 2)", "(Exhibit 3 - p. 1)"),
+    ],  # fmt: skip
+    ids=["changed vital", "changed dose", "citation moved to another visit"],
+)
+def test_each_mutation_of_a_held_class_holds(tmp_path: Path, change: tuple[str, str]) -> None:
+    assert change[0] in FAITHFUL
+    code, rec, asked = outcome(build2(tmp_path, FAITHFUL.replace(*change)), Client([EMPTY]))
+    assert code == V.EXIT_HELD and rec["held"], rec
+    assert rec["held_by_class"] and set(rec["held_by_class"]) <= {"citation", "number"}
+    assert '"problems"' in asked
+
+
+@pytest.mark.parametrize(
+    "change, kind",
+    [
+        (("No loss of consciousness.", "Loss of consciousness."), "finding"),
+        (("No loss of consciousness.", ""), "coverage"),
+        (("No loss of consciousness.", "No loss of consciousness. No chest pain."), "negation"),
+    ],  # fmt: skip
+    ids=["dropped negation", "deleted no loss of consciousness", "negation not on the page"],
+)
+def test_negation_finding_and_coverage_are_reported_and_asked_never_held(
+    tmp_path: Path, change: tuple[str, str], kind: str
+) -> None:
+    d = build2(tmp_path, FAITHFUL.replace(*change))
+    code, rec, asked = outcome(d, Client([EMPTY]))
+    assert code == 0 and rec["held"] == 0 and rec["held_by_class"] == {}, rec
+    assert rec["reported_by_class"].get(kind), rec["reported_by_class"]
+    assert "consciousness" in asked or "chest" in asked, "the repair request names it"
+    assert "check" in json.loads((d / "visits.json").read_text(encoding="utf-8"))
+
+
+def test_a_firm_can_switch_a_reported_class_back_to_holding(tmp_path: Path) -> None:
+    lever = {V.HOLD_LEVER: [*V.DEFAULT_HOLD, "finding"]}
+    code, rec, _ = outcome(build2(tmp_path, FAITHFUL.replace("No loss", "Loss")), Client([EMPTY]), lever)
+    assert code == V.EXIT_HELD and set(rec["held_by_class"]) == {"finding"}, rec
+
+
+def test_a_number_on_a_neighbouring_kept_page_widens_and_passes(tmp_path: Path) -> None:
+    entry = FAITHFUL.replace(
+        "Cyclobenzaprine 10 mg was given by mouth. (Exhibit 1 - p. 2)",
+        "Cyclobenzaprine dose 10 by mouth. (Exhibit 1 - p. 1)",
+    )
+    d = build2(tmp_path, entry)
+    code, rec, _ = outcome(d, Raises())
+    assert code == 0 and rec["widened"] >= 1, rec
+    assert "Cyclobenzaprine dose 10 by mouth. (Exhibit 1 - p. 1, 2)" in (d / "merged.md").read_text(encoding="utf-8")
+
+
+def test_a_citation_of_a_set_aside_print_of_the_visit_passes(tmp_path: Path) -> None:
+    entry = FAITHFUL.replace("(Exhibit 1 - p. 2)", "(Exhibit 1 - p. 2, 3)")
+    code, rec, _ = outcome(build2(tmp_path, entry), Raises())
+    assert code == 0 and rec["held_by_class"] == {}, rec
+
+
+def test_a_visit_with_no_entry_holds_unless_repeats_is_reported(tmp_path: Path) -> None:
+    assert V.run(sr(build(tmp_path, merged=""), Raises())) == V.EXIT_HELD
+    lever = {V.HOLD_LEVER: ["citation", "number"]}
+    assert V.run(sr(build(tmp_path / "b", merged=""), Raises(), lever)) == 0

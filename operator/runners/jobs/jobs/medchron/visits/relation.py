@@ -51,7 +51,7 @@ from datetime import date as _date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import labels as L, regions as RG, signals as S
+from . import labels as L, regions as RG, signals as S, switches as SW
 
 if TYPE_CHECKING:
     from .cut import Cut, Visit
@@ -62,7 +62,9 @@ R4_REGION, R4_SEQUELA, R4_DAYS, R4_FACILITY = "R4 region", "R4 sequela", "R4 30 
 R5, R5P, R6 = "R5 unrelated", "R5p primary unrelated", "undecided"
 #: A therapy session, or a visit at a facility with TREATING_VISITS or more R1 / R4 region / R4 sequela visits.
 R4_TREATING, TREATING_VISITS = "R4 treating facility", 3
-RULES = (R1, NO_REGIONS, ITEMIZED, R4_REGION, R4_SEQUELA, R4_DAYS, R4_FACILITY, R4_TREATING, R5P, R5, R6)
+#: The history split switched off (``switches.history_split``): every visit is TREATMENT.
+SPLIT_OFF = "history split off"
+RULES = (R1, NO_REGIONS, ITEMIZED, R4_REGION, R4_SEQUELA, R4_DAYS, R4_FACILITY, R4_TREATING, R5P, R5, R6, SPLIT_OFF)
 #: A visit at most this many days after the incident is the accident's treatment.
 WITHIN_DAYS = 30
 #: A clot is the accident's sequela only within CLOT_DAYS of the incident, or
@@ -158,7 +160,20 @@ def _hit(rs: list[RG.Reason], test: Any) -> tuple[RG.Reason, list[str]] | None:
 
 
 def decide(c: Cut, claim: Claim) -> dict[str, Decision]:
-    """vid -> its decision (the module's rules, in order)."""
+    """vid -> its decision (the module's rules, in order). The cut's switches
+    (``switches``) can turn the split off (every visit TREATMENT, SPLIT_OFF)
+    or R5 / R5p off (such a visit is undecided, R6, TREATMENT)."""
+    sw = getattr(c, "switches", None)
+    if sw is not None and not sw.history_split:
+        return {v.vid: Decision(v.vid, v.date, v.facility, TREATMENT, SPLIT_OFF) for v in c.visits.values()}
+    out = _decide(c, claim)
+    for vid, d in out.items():
+        if sw is not None and ((d.rule == R5 and not sw.r5_unrelated) or (d.rule == R5P and not sw.r5p_primary)):
+            out[vid] = Decision(d.vid, d.date, d.facility, TREATMENT, R6, None, [f"{d.rule} switched off"])
+    return out
+
+
+def _decide(c: Cut, claim: Claim) -> dict[str, Decision]:
     visits = list(c.visits.values())
     rs = {v.vid: reasons(v) for v in visits}
     out: dict[str, Decision] = {}
@@ -174,7 +189,7 @@ def decide(c: Cut, claim: Claim) -> dict[str, Decision]:
     region = {v.vid: _hit(rs[v.vid], lambda r: RG.region_hits(r.text) & claimed) for v in visits}
     seeded = [v for v in visits if v.vid in out or region[v.vid]]
     ctx = _Ctx(claim, [(v.vid, v.date, S.facility_key(v.facility)) for v in seeded],
-               [v.date for v in seeded if _surgery(v)])  # fmt: skip
+               [v.date for v in seeded if _surgery(v)], frozenset(claimed))  # fmt: skip
     for v in rest:
         out[v.vid] = _one(v, rs[v.vid], region[v.vid], ctx)
     # R5 reads only the complaint, reason or first diagnosis line; neither R5 nor
@@ -200,6 +215,8 @@ class _Ctx:
     seeds: list[tuple[str, str, str]]
     #: The dates of the seeds that are surgeries (``regions.OPERATIVE``).
     surgeries: list[str]
+    #: The claim's regions: an unrelated class of one of their body areas never fires (``regions.UNRELATED_AREAS``).
+    claimed: frozenset[str] = frozenset()
 
 
 def _surgery(v: Visit) -> bool:
@@ -240,7 +257,10 @@ def _one(v: Visit, rs: list[RG.Reason], region: tuple[RG.Reason, list[str]] | No
     first = (
         None
         if near
-        else _hit(primary(rs), lambda r: set() if RG.sequela_hits(r.text, r.kind) else RG.unrelated_hits(r.text))
+        else _hit(
+            primary(rs),
+            lambda r: set() if RG.sequela_hits(r.text, r.kind) else RG.unrelated_hits(r.text, ctx.claimed),
+        )
     )
     clot = _clot_ok(v.date, ctx)
     seq = _hit([r for r in rs if r.kind in ("cc", "dx")],
@@ -261,7 +281,7 @@ def _one(v: Visit, rs: list[RG.Reason], region: tuple[RG.Reason, list[str]] | No
         d.relation, d.rule, d.evidence = HISTORY, rule, first[0]
         d.detail = first[1] + ([f"primary reason over {kept_by}"] if kept_by else [])
         return d
-    if (un := _hit(rs, lambda r: RG.unrelated_hits(r.text))) is not None:
+    if (un := _hit(rs, lambda r: RG.unrelated_hits(r.text, ctx.claimed))) is not None:
         d.relation, d.rule, d.evidence, d.detail = HISTORY, R5, un[0], un[1]
     return d
 
@@ -338,7 +358,9 @@ def write(
     for v in c.visits.values():
         d = decisions[v.vid]
         rows.append({**d.as_json(), **({"entry": entry(v, d)} if d.relation == HISTORY else {})})
-    rec = {"key": claim.key(), "tables": RG.table_version(), "counts": counts(decisions), "visits": rows,
+    sw = getattr(c, "switches", None)
+    on = sw.on() if sw is not None else list(SW.NAMES)
+    rec = {"key": claim.key(), "tables": RG.table_version(), "switches_on": on, "counts": counts(decisions), "visits": rows,
            **(extra or {})}  # fmt: skip
     tmp = Path(run_dir) / (NAME + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")

@@ -26,7 +26,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..update import billing_page
-from . import listing as LS, page_kinds as PK
+from . import listing as LS, page_kinds as PK, switches as SW
 
 if TYPE_CHECKING:
     from .cut import Visit
@@ -41,17 +41,17 @@ NON_CLINICAL = frozenset({
 })  # fmt: skip
 
 
-def page_class(text: str, cfg: Any) -> str | None:
+def page_class(text: str, cfg: Any, sw: SW.Switches = SW.ALL_ON) -> str | None:
     """BILLING or NONRECORD for a page that is not care, else None (clinical)."""
     if LS.CARE.search(text or "") or LS._blocks(text):
         return None
-    kind = LS.kind_of(text, cfg)
+    kind = LS.kind_of(text, cfg, sw)
     if kind == STATEMENT or billing_page.is_billing(text) or PK.itemization(text):
         return BILLING
     return NONRECORD if kind in NON_CLINICAL else None
 
 
-def demote(visits: list[Visit], fcs: list[FileCut], cfg: Any) -> list[Visit]:
+def demote(visits: list[Visit], fcs: list[FileCut], cfg: Any, sw: SW.Switches = SW.ALL_ON) -> list[Visit]:
     """The visits that stay; each other one's lines go back to its files' residual (the module)."""
     by_file = {fc.file_index: fc for fc in fcs}
     owner: dict[tuple[int, int], str] = {}  # (file index, page) -> the one visit on it, or "" for two
@@ -62,7 +62,7 @@ def demote(visits: list[Visit], fcs: list[FileCut], cfg: Any) -> list[Visit]:
                 owner[at] = v.vid if owner.get(at, v.vid) == v.vid else ""
     keep: list[Visit] = []
     for v in visits:
-        marks = _marks(v, by_file, owner, cfg)
+        marks = _marks(v, by_file, owner, cfg, sw)
         if marks is None:
             keep.append(v)
             continue
@@ -76,7 +76,9 @@ def demote(visits: list[Visit], fcs: list[FileCut], cfg: Any) -> list[Visit]:
     return keep
 
 
-def _marks(v: Visit, by_file: dict[int, FileCut], owner: dict[tuple[int, int], str], cfg: Any) -> dict[Any, str] | None:
+def _marks(
+    v: Visit, by_file: dict[int, FileCut], owner: dict[tuple[int, int], str], cfg: Any, sw: SW.Switches
+) -> dict[Any, str] | None:
     """(file index, page) -> its residual mark when every page of `v` is not care, else None."""
     pages: dict[tuple[int, int], list[tuple[int, str]]] = {}
     for s in v.members:
@@ -87,7 +89,7 @@ def _marks(v: Visit, by_file: dict[int, FileCut], owner: dict[tuple[int, int], s
         if owner.get((fi, p)) != v.vid:
             return None
         lines = lines + [(i, t) for q, i, t in by_file[fi].residual if q == p]
-        why = page_class("\n".join(t for _, t in sorted(lines)), cfg)
+        why = page_class("\n".join(t for _, t in sorted(lines)), cfg, sw)
         if why is None:
             return None
         out[(fi, p)] = why

@@ -153,20 +153,29 @@ def retire(d: Path, i: int) -> None:
     C.clear_unread(d, i)
 
 
-def history_vids(d: Path, c2: Any) -> set[str]:
-    """The HISTORY visits of ``relation.json`` the re-cut kept (same id, same
-    date): still code's, never sent to the writer (``visit_cut.SHORT_HISTORY``)."""
+def redecide(sr: Any, d: Path, c2: Any) -> set[str]:
+    """``relation.json`` decided again on the re-cut and written before any
+    packet is built: a visit that gained pages, or a visit another joined, is
+    judged as it now stands, and each HISTORY visit's short entry and its
+    pages line are rebuilt from its re-cut pages. A visit that became
+    TREATMENT is sent to the writer. The listed runs and the pages left out
+    are kept as ``visit_cut`` wrote them. Returns the HISTORY visits code
+    writes (``visit_cut.SHORT_HISTORY``)."""
     from ..medchron.visits import relation as RL
+    from .visit_cut import SHORT_HISTORY, claim
 
-    p = d / RL.NAME
-    try:
-        rows = json.loads(p.read_text(encoding="utf-8")).get("visits") or [] if p.is_file() else []
-    except (OSError, ValueError, AttributeError):
+    old = LY.relation(d)
+    if old is None:
         return set()
-    dates = {v.vid: v.date for v in c2.visits.values()}
-    return {
-        str(r["vid"]) for r in rows if r.get("relation") == RL.HISTORY and dates.get(str(r.get("vid"))) == r.get("date")
-    }
+    cl = claim(sr)
+    rel = RL.decide(c2, cl)
+    was = {str(r.get("vid")): r.get("relation") for r in old.get("visits") or []}
+    keep = {k: v for k, v in old.items() if k not in ("key", "tables", "switches_on", "counts", "visits")}
+    RL.write(d, c2, cl, rel, keep)
+    changed = sorted(vid for vid, dec in rel.items() if was.get(vid) != dec.relation)
+    if changed and hasattr(sr, "log"):
+        sr.log(f"visit re-cut: relation decided again; {len(changed)} visit(s) new or changed: {changed}")
+    return RL.history(rel) if SHORT_HISTORY else set()
 
 
 def run(sr: StageRun, d: Path, rows: list[dict[str, Any]], holds: list[dict[str, Any]]) -> bool:
@@ -190,7 +199,8 @@ def run(sr: StageRun, d: Path, rows: list[dict[str, Any]], holds: list[dict[str,
         )
         _write(d, {**out, "refused": str(exc)})
         return False
-    packets = build(c2, max_tokens, history_vids(d, c2), LY.left_out_pages(LY.relation(d)))
+    gone = LY.left_out_pages(LY.relation(d))
+    packets = build(c2, max_tokens, redecide(sr, d, c2), gone)
     kept, retired = renumber(rows, d, packets)
     out.update(moves=moves.__dict__, kept=kept, retired=retired, changed=bool(retired) or len(packets) != len(kept))
     if out["changed"]:

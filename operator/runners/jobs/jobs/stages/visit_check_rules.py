@@ -6,8 +6,8 @@ one spelling so a value is compared, never its spelling; ``number_keys`` and
 ``key_pool`` are the values a text states outside its citations.
 
 * ``fabrication(entry_paras, pages)``: per paragraph, a number on no cited
-  page (``widen_to`` when its labelled clinical value is printed on another
-  page given), a negation whose object words share no negated sentence on a
+  page (``widen_to`` the other kept pages printing its labelled clinical
+  value, else the first kept page whose numbers hold it), a negation whose object words share no negated sentence on a
   cited page, a positive finding the cited pages state only negated, and a
   citation of a page not given.
 * ``coverage(entry_text, sections)``: the clinical values, drug names and
@@ -211,32 +211,48 @@ def cite_text(pages: Iterable[Key]) -> str:
 
 
 # ---- fabrication ---------------------------------------------------------------------
-def _number_problems(i: int, para: str, cited: list[Key], pages: dict[Key, str]) -> list[dict[str, Any]]:
+def _number_problems(
+    i: int, para: str, cited: list[Key], pages: dict[Key, str], bare: bool = True
+) -> list[dict[str, Any]]:
     pool = set().union(*(key_pool(pages[k]) for k in cited)) if cited else set()
     out = []
     for k in number_keys(para):
         if in_pool(k, pool):
             continue
         cvs = [cv for cv in values(para) if value_number(cv) == k]
-        widen = sorted((pk for pk, t in pages.items() if pk not in cited and any(cv in values(t) for cv in cvs)),
-                       key=str) if cvs else []  # fmt: skip
+        others = sorted((pk for pk in pages if pk not in cited), key=str)
+        # A labelled value widens to every kept page printing it; a bare number
+        # to the first kept page whose numbers hold it when `bare` (by code, no repair).
+        widen = [pk for pk in others if any(cv in values(pages[pk]) for cv in cvs)] if cvs else []
+        if bare:
+            widen = widen or next(([pk] for pk in others if in_pool(k, key_pool(pages[pk]))), [])
         out.append({"para": i, "kind": "number", "item": k.removeprefix("t "), "widen_to": widen or None})
     return out
 
 
-def fabrication(entry_paras: list[str], pages: dict[Any, str], alias: dict[str, Hashable] | None = None) -> list[dict]:
+def fabrication(
+    entry_paras: list[str],
+    pages: dict[Any, str],
+    alias: dict[str, Hashable] | None = None,
+    also: Iterable[Any] = (),
+    bare: bool = True,
+) -> list[dict]:
     """One dict per problem: ``{"para", "kind", "item", "widen_to"}``. `pages` is
-    {(file, page): text} of the visit's KEPT pages."""
+    {(file, page): text} of the visit's KEPT pages; `also` the visit's other
+    pages a citation may name (set-aside prints, addenda), carrying no text.
+    `bare` False (a residual entry, whose pages are every packet's): a bare
+    number off its cited pages goes to the repair, never a widened citation."""
+    allowed = set(pages) | set(also)
     out: list[dict[str, Any]] = []
     for i, para in enumerate(entry_paras):
         cites = cites_of(para, alias)
         if not cites:
             out.append({"para": i, "kind": "citation", "item": "uncited", "widen_to": None})
-        for k in sorted(cites - set(pages), key=str):
+        for k in sorted(cites - allowed, key=str):
             out.append({"para": i, "kind": "citation", "item": f"{k[0]} p. {k[1]}", "widen_to": None})
         cited = [k for k in cites if k in pages]
         text = "\n".join(pages[k] for k in cited)
-        out += _number_problems(i, para, cited, pages)
+        out += _number_problems(i, para, cited, pages, bare)
         for s in sentences(para):
             for objs in negated_objects(s):
                 if not negated_in(objs, text):

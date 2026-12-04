@@ -23,6 +23,7 @@ of its own.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -78,14 +79,37 @@ def regroup(d: Path, entries: list[dict[str, Any]], canon: Any) -> dict[tuple[st
             by_visit.setdefault(vid, []).append(e)
         else:
             groups.setdefault((e["date"], e["key"]), []).append(e)
+    labels: dict[str, str] = {}
     for vid, frags in by_visit.items():
         v = visits[vid]
         # A visit no letterhead names keeps the provider its first fragment's writer named.
         label = v.get("facility") or frags[0]["provider"]
+        labels[vid] = label
         for e in frags:
             _rewrite(e, v["date"], label)
         groups.setdefault((v["date"], f"{norm_provider(label)}\x00{vid}"), []).extend(frags)
+    write_labels(d, labels)
     return groups
+
+
+#: Each visit's provider line as assemble wrote it, by visit id (``visit_check.match``).
+LABELS = "visit_labels.json"
+
+
+def write_labels(d: Path, labels: dict[str, str]) -> None:
+    """The provider line every fragment of each visit was given, so a reader of
+    the entries ties an entry to the visit whose packet it was written from,
+    a visit with no facility on its letterhead too, never re-matched by
+    facility."""
+    (Path(d) / LABELS).write_text(json.dumps(labels, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def read_labels(d: Path) -> dict[str, str]:
+    try:
+        got = json.loads((Path(d) / LABELS).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): str(v) for k, v in got.items()} if isinstance(got, dict) else {}
 
 
 def cluster_key(key: str) -> str:

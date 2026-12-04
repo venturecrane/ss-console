@@ -8,6 +8,7 @@ import json
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace as NS
+from typing import Any
 
 import pytest
 
@@ -17,7 +18,8 @@ from jobs.medchron.update import body as B, docx_md
 from jobs.medchron.visits import layout as LY, packets as PKT, page_kinds as PGK, relation as RL
 from jobs.proof import holds
 from jobs.stages import build_doc as BD, exhibit_merge, review_evidence, review_settle, review_tables, strip
-from jobs.stages import update_base, visit_recut
+from jobs.stages import update_base, visit_cut, visit_recut
+import test_visit_relation as VR
 from update_testkit import HEADINGS, cfg, render
 
 TREAT_1 = "03/02/2025\nSpine Clinic | Office Visit\n\nNeck pain after the collision, rated 6 of 10. (Exhibit 1 - p. 1)"
@@ -275,18 +277,52 @@ def test_the_update_refusal_is_a_named_held_exit_the_holds_classify():
     assert holds.classify("medchron", reason + "; last output: x") == (holds.SMD_FINISHING, "update_held")
 
 
-def test_a_recut_never_sends_a_history_visit_it_kept_to_the_writer(tmp_path):
-    d = rel_dir(tmp_path)
-    c2 = NS(
-        visits={
-            ("2024-01-05", "family clinic"): NS(vid="v01", date="2024-01-05"),
-            ("2025-03-02", "spine clinic"): NS(vid="v02", date="2025-03-02"),
-        }
-    )
-    assert visit_recut.history_vids(d, c2) == {"v01"}
-    c2.visits[("2024-01-05", "family clinic")] = NS(vid="v01", date="2024-01-06")  # the re-cut moved it
-    assert visit_recut.history_vids(d, c2) == set()
-    assert visit_recut.history_vids(tmp_path / "nowhere", c2) == set()
+def _recut_run(tmp_path: Path, before: Any) -> tuple[Path, NS]:
+    """A run dir whose relation.json visit_cut wrote for `before`, and the stage run the re-cut sees."""
+    sr = NS(cfg=None, job=NS(injuries="lumbar strain and neck strain", incident_date=VR.INCIDENT), logs=[])
+    sr.log = sr.logs.append
+    cl = visit_cut.claim(sr)  # type: ignore[arg-type]
+    RL.write(tmp_path, before, cl, RL.decide(before, cl), {"listed": [], "left_out": LEFT})
+    return tmp_path, sr
+
+
+def _one_visit(*bodies: str) -> Any:
+    """One visit at the family clinic on 09/10/2025, one page per body."""
+    name = "v01.pdf"
+    texts = {name: VR.doc(*(VR.page(VR.CLINIC, "09/10/2025", b) for b in bodies))}
+    rows = {
+        (name, i + 1): {"facility": VR.CLINIC, "dates": [{"d": "09/10/2025", "r": "service"}]}
+        for i in range(len(bodies))
+    }
+    return VR.CUT.cut(texts, labels=VR.Rows(rows))
+
+
+def test_a_recut_history_visit_that_gained_pages_gets_its_entry_and_pages_line_rebuilt(tmp_path):
+    before = _one_visit("Chief complaint: influenza")
+    d, sr = _recut_run(tmp_path, before)
+    (row,) = json.loads((d / RL.NAME).read_text())["visits"]
+    assert row["relation"] == RL.HISTORY and row["entry"].endswith("(FILE: v01.pdf, p. 1)")
+    after = _one_visit("Chief complaint: influenza", "Rapid influenza swab positive. Rest and fluids.")
+    (v,) = after.visits.values()
+    hist = visit_recut.redecide(sr, d, after)
+    rel = json.loads((d / RL.NAME).read_text())
+    (row,) = rel["visits"]
+    assert hist == {v.vid} and row["entry"].endswith("(FILE: v01.pdf, p. 1-2)"), row["entry"]
+    assert rel["left_out"] == LEFT and rel["listed"] == [], "visit_cut's listing and left-out pages are kept"
+    assert not [p for p in PKT.build(after, 128000, hist) if p.vid == v.vid], "still code's, never sent"
+
+
+def test_a_recut_visit_joined_by_treatment_is_decided_again_and_sent_to_the_writer(tmp_path):
+    before = _one_visit("Chief complaint: influenza")
+    d, sr = _recut_run(tmp_path, before)
+    after = _one_visit("Chief complaint: influenza", "Chief complaint: neck pain after the motor vehicle collision.")
+    (v,) = after.visits.values()
+    hist = visit_recut.redecide(sr, d, after)
+    (row,) = json.loads((d / RL.NAME).read_text())["visits"]
+    assert hist == set() and row["relation"] == RL.TREATMENT and "entry" not in row
+    assert [p.vid for p in PKT.build(after, 128000, hist) if p.vid == v.vid], "a visit no longer HISTORY gets a packet"
+    assert any("decided again" in ln for ln in sr.logs)
+    assert visit_recut.redecide(sr, tmp_path / "nowhere", after) == set(), "no relation.json: nothing to decide"
 
 
 def test_a_file_name_with_its_own_parentheses_is_still_a_citation():

@@ -116,6 +116,10 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # entry may leave out after visit_check's repair before the job holds
         # (stages/visit_check.py). Absent means 0.
         "visit_check_max_misses": ("int", False),
+        # Which visit_check classes hold the job (stages/visit_check.py
+        # HOLD_CLASSES); every other class is reported in visit_check.json and
+        # the job goes on. Absent means citation, number, repeats.
+        "visit_check_hold": ("list[str]", False),
     },
     "chronology": {
         "treatment_gap_days": ("int", True),
@@ -149,6 +153,10 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # retired recompose's value) is read as `visit_first`. Absent means
         # `each_writeup`. Recorded per unit at ``visit_cut`` (``medchron/form``).
         "visits": ("str", False),
+        # The visit-first shortening rules turned off (``visits/switches``):
+        # each one off restores the safe form (a visit written as treatment,
+        # a page kept in its window). Absent means every rule on.
+        "visits_off": ("list[str]", False),
     },
     "budget": {
         "per_job_cap_usd": ("float", True),
@@ -374,6 +382,11 @@ def _audit_lever_checks(levers: dict[str, Any]) -> list[str]:
     workers = levers.get("audit_workers")
     if workers is not None and not 1 <= int(workers) <= MAX_AUDIT_WORKERS:
         out.append(f"levers.audit_workers: between 1 and {MAX_AUDIT_WORKERS}")
+    from ..stages.visit_check import HOLD_CLASSES  # lazy: the stage imports this module's siblings
+
+    bad = sorted({str(c) for c in levers.get("visit_check_hold") or ()} - set(HOLD_CLASSES))
+    if bad:
+        out.append(f"levers.visit_check_hold: unknown class(es) {bad}; expected among {list(HOLD_CLASSES)}")
     return out
 
 
@@ -388,6 +401,11 @@ def _chronology_checks(chron: dict[str, Any]) -> list[str]:
     ):
         if chron.get(key) not in (None, *allowed):
             out.append(f"chronology.{key}: expected one of {sorted(allowed)}")
+    from .visits.switches import NAMES
+
+    bad = sorted(set(chron.get("visits_off") or []) - set(NAMES)) if isinstance(chron.get("visits_off"), list) else []
+    if bad:
+        out.append(f"chronology.visits_off: unknown switch(es) {bad}; expected among {list(NAMES)}")
     return out
 
 

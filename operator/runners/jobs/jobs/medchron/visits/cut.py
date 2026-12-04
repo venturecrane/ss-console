@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from .signals import same_place, shingles
-from . import labels as L, signals as S
+from . import labels as L, signals as S, switches as SW
 from .carry import copies, dated_care
 from .nonvisits import demote
 from .window_copies import window_copies
@@ -94,6 +94,8 @@ class Cut:
     #: (date, facility) -> visit, in date order.
     visits: dict[tuple[str, str], Visit]
     canon: Any = None
+    #: The shortening rules' off-switches this cut was made with (``switches``).
+    switches: SW.Switches = SW.ALL_ON
 
     @property
     def residual(self) -> list[tuple[str, int]]:
@@ -157,8 +159,9 @@ def cut(
     *,
     firm_aliases: dict[str, list[str]] | None = None,
     labels: L.LabelsFor | None = None,
+    switches: SW.Switches | None = None,
 ) -> Cut:
-    """The unit's files cut into visits."""
+    """The unit's files cut into visits (`switches`: the firm's, ``chronology.visits_off``, when None)."""
     if isinstance(files, dict):
         texts = files
         rows = [{"id": name, "name": name, "ext": ""} for name in texts]
@@ -168,12 +171,16 @@ def cut(
     canon = _canon(cfg, firm_aliases)
     reader = read or (lambda f: Path(f["text_path"]).read_text(encoding="utf-8", errors="replace"))
     fcs = [cut_file(k, f, reader(f), cfg, canon, labels) for k, f in enumerate(rows, 1)]
+    sw = switches if switches is not None else SW.from_cfg(cfg)
     copies(fcs)  # residual pages that copy a kept page join its visit (``carry``)
-    window_copies(fcs)  # residual pages that copy an earlier residual page are set aside
+    if sw.window_copies:
+        window_copies(fcs)  # residual pages that copy an earlier residual page are set aside
     visits = list(group([s for fc in fcs for s in fc.sections], fcs).values())
-    kept = demote(visits, fcs, cfg)  # a dated bill, filing or fax cover is no visit (``nonvisits``)
-    joined = dated_care(kept, fcs, canon)  # a residual care page of one visit's date joins it (``carry``)
-    out = Cut(fcs, number(kept) if joined or len(kept) < len(visits) else {v.key: v for v in kept}, canon)
+    # a dated bill, filing or fax cover is no visit (``nonvisits``)
+    kept = demote(visits, fcs, cfg, sw) if sw.nonvisit_demote else visits
+    # a residual care page of one visit's date joins it (``carry``)
+    joined = dated_care(kept, fcs, canon) if sw.dated_care_attach else False
+    out = Cut(fcs, number(kept) if joined or len(kept) < len(visits) else {v.key: v for v in kept}, canon, sw)
     check(out)
     return out
 

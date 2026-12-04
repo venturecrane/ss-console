@@ -11,8 +11,12 @@ or "except". In a clause:
 
 * a cue that negates what FOLLOWS it (``PRE``: visit_check's NEGATION words
   that precede their object, "negative for", "ruled out", "free of") removes
-  the clause from the cue on, across its commas: "denies headache, neck pain"
-  negates both;
+  its own item from the cue on, and runs on over the comma-separated items
+  after it while each reads as one more of the same list (``runs_on``: a
+  finding, no state, no verb, not opening with a side or a severity):
+  "denies headache, neck pain" negates both, "denies headache, left rib
+  fractures" keeps the rib fractures. "without" covers its own item only:
+  "chest pain without radiation, left rib fractures" keeps both findings;
 * a cue that negates what PRECEDES it (``POST``: none, absent, resolved,
   unremarkable, negative) removes its comma-separated part of the clause:
   "headache: none, neck pain 6/10" keeps the neck pain.
@@ -39,12 +43,38 @@ POST = re.compile(r"(?i)(?<![\w/])(?:none|absent|resolved|unremarkable|negative)
 _CLAUSE = re.compile(r"(?i)[.;!?](?:\s|$)|\n|\bbut\b|\bhowever\b|\bexcept\b")
 
 
+#: A forward cue that covers only its own item: "without radiation, left rib
+#: fractures" negates the radiation alone.
+_OWN_ITEM = re.compile(r"(?i)^without$")
+#: A list item opening with one of these is a new finding, never the negated
+#: list run on: a side, a level of severity or a count of its own.
+QUALIFIER = frozenset(
+    """left right bilateral both l r lt rt acute chronic mild moderate severe multiple new old displaced
+    nondisplaced non-displaced comminuted complete partial worsening worse increased decreased persistent""".split()
+)
+_FIRST = re.compile(r"[A-Za-z][A-Za-z\-]*")
+
+
+def runs_on(item: str) -> bool:
+    """`item` continues a negated list: a finding read as one more of the same
+    list (``visit_check_negation.noun_like``), not opening with a qualifier."""
+    from ...stages.visit_check_negation import noun_like
+
+    first = _FIRST.search(item)
+    return noun_like(item) and (first is None or first.group(0).lower() not in QUALIFIER)
+
+
 def _clause(text: str) -> str:
     kept: list[str] = []
+    run = False
     for part in text.split(","):
         if (m := PRE.search(part)) is not None:
             kept.append(part[: m.start()])
-            break  # the negation runs on through the clause's list
+            run = not _OWN_ITEM.match(m.group(0))  # the negation runs on over its list
+            continue
+        if run and runs_on(part):
+            continue
+        run = False
         if POST.search(part):
             continue
         kept.append(part)

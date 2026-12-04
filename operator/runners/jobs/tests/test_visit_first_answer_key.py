@@ -645,14 +645,19 @@ def test_fabrication_the_extended_negation_set(negation):
     assert V.fabrication(["No blood in the urine screen. (FILE: lab.pdf, p. 1)"], pages) == []
 
 
-def test_fabrication_a_bare_number_found_only_off_the_cited_pages_does_not_widen_the_citation():
-    """Critic: a bare number on another kept page of the visit, not on the cited
-    one, is a problem for the repair, never a widened citation."""
+def test_fabrication_a_bare_number_found_off_the_cited_pages_widens_to_its_kept_page():
+    """Lead, 12-04: a number on another kept page of the visit widens the
+    citation by code (a visit's entry); a residual entry (``bare=False``) and a
+    number on no kept page still go to the repair."""
     from jobs.stages import visit_check as V
 
     pages = {("ed-a.pdf", 2): "Patient comfortable, resting.", ("ed-a.pdf", 5): "Dose given: 600 at 14:10."}
     got = V.fabrication(["Ibuprofen 600 was given. (FILE: ed-a.pdf, p. 2)"], pages)
-    assert any(p["kind"] == "number" and "600" in p["item"] for p in unfixable(got))
+    assert not unfixable(got) and [p["widen_to"] for p in got] == [[("ed-a.pdf", 5)]]
+    res = V.fabrication(["Ibuprofen 600 was given. (FILE: ed-a.pdf, p. 2)"], pages, bare=False)
+    assert any(p["kind"] == "number" and "600" in p["item"] for p in unfixable(res))
+    off = V.fabrication(["Ibuprofen 800 was given. (FILE: ed-a.pdf, p. 2)"], pages)
+    assert any(p["kind"] == "number" and "800" in p["item"] for p in unfixable(off))
 
 
 def test_fabrication_a_labelled_value_found_off_the_cited_pages_widens_the_citation():

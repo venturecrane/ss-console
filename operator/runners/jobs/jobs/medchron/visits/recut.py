@@ -172,7 +172,7 @@ def recut(
         if v.key in out:
             v.alt = f"{v.facility} ({v.vid})".strip()
         out[v.key] = v
-    new = Cut(files, out, c.canon)
+    new = Cut(files, out, c.canon, c.switches)
     check(new)
     return new
 

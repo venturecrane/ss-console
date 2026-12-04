@@ -144,8 +144,9 @@ def left_out(c: Any, listed: list[Any]) -> dict[str, Any]:
     marked billing is billing. The counts are ``listing.kinds_left_out``'s
     (called after ``listing``, which marks itemization pages billing)."""
     kinds, n_billing = LS.kinds_left_out(c, listed)
-    billing = {(str(fc.file["id"]), p) for fc in c.files for p, _, _ in fc.residual
-               if fc.residual_pages.get(p) == "billing"}  # fmt: skip
+    billing = LS.billing_left_out(c)  # a billing page carrying care is written in its window
+    if not getattr(getattr(c, "switches", None), "billing_left_out", True):  # switched off: windows write them
+        billing, n_billing = set(), 0
     admin = {(r.file_id, p) for r in listed if r.kind not in KEPT_KINDS for p in r.pages}
     return {"admin": sum(n for k, n in kinds.items() if k not in KEPT_KINDS), "billing": n_billing,
             "pages": sorted([f, p] for f, p in admin | billing)}  # fmt: skip

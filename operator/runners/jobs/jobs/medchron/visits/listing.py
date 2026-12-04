@@ -49,7 +49,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ..update import handwritten as H
-from . import page_kinds as PK, regions as RG, signals as S
+from . import page_kinds as PK, regions as RG, signals as S, switches as SW
 
 if TYPE_CHECKING:
     from .cut import Cut
@@ -148,10 +148,13 @@ LABELLED = re.compile(
 )
 #: A note's own headings or a sentence of care: such a page is a record of
 #: care whatever its title says ("LEDGER" over a progress note), and never lists.
+#: A heading counts with its colon, or with none when it stands alone on its
+#: line (a report's "FINDINGS" and "IMPRESSION").
 CARE = re.compile(
     r"(?im)^\s*(?:chief complaint|cc|hpi|history of present illness|subjective|objective|assessment(?: and plan)?|"
-    r"impressions?|diagnos[ie]s|physical exam(?:ination)?|exam|review of systems|ros|vital signs|vitals|"
-    r"plan(?: of care)?|reason for (?:visit|referral)|referral reason)\s*:|\b(?:presents? with|presented with|complains? of|on (?:physical )?"
+    r"impressions?|findings|diagnos[ie]s|physical exam(?:ination)?|exam|review of systems|ros|vital signs|vitals|"
+    r"plan(?: of care)?|reason for (?:visit|referral)|referral reason)\s*(?::|$)"
+    r"|\b(?:presents? with|presented with|complains? of|on (?:physical )?"
     r"exam(?:ination)?|tenderness|range of motion|seen (?:today|in clinic))\b"
     # A follow-up interval is a line of care ("Follow up in 2 weeks", "RTC 6 weeks").
     r"|\bfollow[- ]?up\s*(?::|in\b|visit|appointment)|\breturn (?:to (?:clinic|the office) )?in \d+\s*"
@@ -196,18 +199,20 @@ def title_kind(text: str, cfg: Any) -> tuple[str, bool] | None:
     return None
 
 
-def kind_of(text: str, cfg: Any) -> str | None:
-    """The page's listing kind, or None (it stays in its window)."""
+def kind_of(text: str, cfg: Any, sw: SW.Switches = SW.ALL_ON) -> str | None:
+    """The page's listing kind, or None (it stays in its window). A switch
+    turned off (``switches``) takes its rule out: the page stays in its window."""
     if H.is_handwritten(text) or CARE.search(text or ""):
         return None
     n = len(_WORDS.findall(text or ""))
-    got = title_kind(text, cfg)
+    got = title_kind(text, cfg) if sw.listing_titled_kinds else None
     if got is None:
-        if (sig := PK.signature_kind(text)) is not None:
+        if (sig := PK.signature_kind(text) if sw.listing_signature_kinds else None) is not None:
             return None if _blocks(text) else sig
         if n < BLANK_WORDS:
-            return BLANK if not _blocks(text) and not _clinical(text) and not RG.mentions(text) else None
-        return PK.OTHER if not _blocks(text) and PK.no_care(text) else None
+            ok = sw.listing_blank and not _blocks(text) and not _clinical(text) and not RG.mentions(text)
+            return BLANK if ok else None
+        return PK.OTHER if sw.listing_no_care and not _blocks(text) and PK.no_care(text) else None
     kind, clinical = got
     if clinical:  # the full item test, and a drug anywhere (visit_check skips a medication list's own lines)
         return kind if n >= MIN_WORDS and not _clinical(text) and not _blocks(text) else None
@@ -224,8 +229,12 @@ def dx_index(text: str) -> bool:
 def continues(text: str, kind: str, cfg: Any) -> bool:
     """An untitled page that may carry on a listed `kind` run: no other kind's
     title, no care, no drug or labelled value, no line that opens a visit, and
-    for a clinical kind (a leaflet's second page) the full item test too."""
+    for a clinical kind (a leaflet's second page) the full item test too. A page
+    carrying any care (``page_kinds.no_care``: a reading word, a result, an
+    encounter heading, an affirmed region) never joins, whatever came before it."""
     if H.is_handwritten(text) or CARE.search(text or "") or title_kind(text, cfg) is not None or _blocks(text):
+        return False
+    if not PK.no_care(text):
         return False
     if kind in _CLINICAL_KINDS and _clinical(text):
         return False
@@ -276,6 +285,7 @@ def listing(c: Cut, cfg: Any) -> list[Listed]:
     A page itemizing medical services is marked billing here (``FileCut.residual_pages``)."""
     from .window_copies import WINDOW_COPY
 
+    sw = getattr(c, "switches", SW.ALL_ON)
     out: list[Listed] = []
     for fc in c.files:
         text: dict[int, list[str]] = {}
@@ -284,14 +294,21 @@ def listing(c: Cut, cfg: Any) -> list[Listed]:
         copied = {ln[0] for a in fc.aside if a.section.kind == WINDOW_COPY for ln in a.section.lines}
         for p in sorted(text):
             page = "\n".join(text[p])
-            if fc.residual_pages.get(p) != "billing" and not CARE.search(page) and PK.itemization(page):
+            # A page naming a drug (a pharmacy history priced by date) is a medication list, kept.
+            if (
+                fc.residual_pages.get(p) != "billing"
+                and not CARE.search(page)
+                and not _blocks(page)
+                and PK.itemization(page)
+            ):
                 fc.residual_pages[p] = "billing"
             if fc.residual_pages.get(p) == "billing" or p in copied:
                 continue
             last = out[-1] if out else None
             follows = last is not None and last.file_id == str(fc.file["id"]) and last.pages[-1] == p - 1
-            kind = kind_of(page, cfg)
-            if kind in (None, PK.OTHER) and follows and last is not None and _carries(page, last, cfg):
+            kind = kind_of(page, cfg, sw)
+            joins = sw.listing_run_continuation and follows and last is not None
+            if kind in (None, PK.OTHER) and joins and last is not None and _carries(page, last, cfg):
                 kind = last.kind
             if kind is None:
                 continue
@@ -313,8 +330,43 @@ def kinds_left_out(c: Cut, rows: list[Listed]) -> tuple[dict[str, int], int]:
     by: dict[str, int] = {}
     for r in rows:
         by[r.kind] = by.get(r.kind, 0) + len(r.pages)
-    billing = sum(1 for fc in c.files for why in fc.residual_pages.values() if why == "billing")
-    return dict(sorted(by.items(), key=lambda kv: (-kv[1], kv[0]))), billing
+    return dict(sorted(by.items(), key=lambda kv: (-kv[1], kv[0]))), len(billing_left_out(c))
+
+
+def billing_left_out(c: Cut) -> set[tuple[str, int]]:
+    """(file id, page) of each billing-marked residual page that may be left
+    out: whatever marked it billing (``billing_page.is_billing``, an
+    itemization, a statement, a demoted non-visit), a page carrying care is
+    written in its window (``bill_without_care``)."""
+    out: set[tuple[str, int]] = set()
+    for fc in c.files:
+        text: dict[int, list[str]] = {}
+        for p, _, t in fc.residual:
+            if fc.residual_pages.get(p) == "billing":
+                text.setdefault(p, []).append(t)
+        out |= {(str(fc.file["id"]), p) for p, lines in text.items() if bill_without_care("\n".join(lines))}
+    return out
+
+
+def bill_without_care(text: str) -> bool:
+    """A billing page that carries no care: no care heading or sentence, no
+    drug or labelled value, no reading word ("findings", "impression") and no
+    affirmed region or sequela. A claim form passes on its title or boxes
+    alone: its "DIAGNOSIS" box and codes are no care."""
+    if CARE.search(text or "") or _blocks(text):
+        return False
+    if PK.signature_kind(text) == PK.CLAIM_FORM:
+        return True
+    t = S.clean(text)
+    return not (_BILL_READING.search(t) or RG.region_hits(t) or RG.sequela_hits(t))
+
+
+#: ``page_kinds.READING`` without the words a bill prints itself ("plan
+#: paid", "payment history", "diagnosis code", "medical necessity").
+_BILL_READING = re.compile(
+    r"(?i)\b(?:impressions?|interpretation|findings|assessment|exam(?:ination)?|opinions?|causation|"
+    r"apportion\w*|impairment|maximum medical improvement|mmi)\b"
+)
 
 
 def no_care_pages(rows: list[Listed]) -> list[dict[str, Any]]:

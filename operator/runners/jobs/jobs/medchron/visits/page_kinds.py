@@ -73,9 +73,12 @@ _EEG_NOT = _rx(
 #: A brain region or a frequency band with a value near it (a QEEG report's findings).
 _EEG_VALUE = re.compile(r"(?i)\b(?:frontal|temporal|parietal|occipital|alpha|beta|theta|delta)\b[^\n\d]{0,30}\d")
 _RAW_WORDS = re.compile(r"[A-Za-z0-9']+")
+#: A 10-20 system electrode or a pair of them ("Fp1-F3", "C3", "Cz").
+_ELECTRODES = re.compile(r"(?i)\b(?:fp|f|c|p|o|t|a)[1-9z](?:\s*-\s*(?:fp|f|c|p|o|t|a)[1-9z])?\b")
 #: The words of a reading, an exam or a plan: a page carrying one is care, whatever it lacks.
 READING = _rx(
-    r"impressions?|interpretation|findings|assessment|diagnos\w*|plan|history|exam\w*|medical(?:ly)? necess\w*"
+    r"impressions?|interpretation|findings|assessment|diagnos\w*|plan|history|exam\w*|medical(?:ly)? necess\w*|"
+    r"opinions?|causation|apportion\w*|impairment|maximum medical improvement|mmi"
 )
 #: A date-of-service or encounter heading.
 ENCOUNTER = _rx(
@@ -100,10 +103,18 @@ def _top(text: str) -> str:
 
 
 def signature_kind(text: str) -> str | None:
-    """The page's kind by its content signature, or None."""
+    """The page's kind by its content signature, or None. Past the claim form
+    (whose boxes print "DIAGNOSIS" and codes), a page with reading words
+    (``READING``: "FINAL DIAGNOSIS", an opinion's "history") or an affirmed
+    region or sequela is care, whatever header it carries (a surgical pathology
+    report's accession block, an IME's claim number and adjuster)."""
     top, whole = _top(text), S.clean(text)
     if _CLAIM_TITLE.search(top) or all(rx.search(whole) for rx in _CLAIM_BOXES):
         return CLAIM_FORM
+    # An EEG page's electrode pairs ("C3-P3", "T3-T5") are no spinal levels.
+    body = _ELECTRODES.sub(" ", whole) if len({m.group(0).lower() for m in _EEG.finditer(whole)}) >= 2 else whole
+    if READING.search(whole) or RG.region_hits(body) or RG.sequela_hits(body):
+        return None
     if (_INSURER.search(whole) or (_CLAIM_NO.search(whole) and _CLAIM_WITH.search(whole))) and not _NOT_LETTER.search(
         whole
     ):

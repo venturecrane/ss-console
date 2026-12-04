@@ -1,4 +1,4 @@
-"""`python -m jobs.medchron.visits measure <run dir> [--firm firm.yaml] [--max-tokens N] [--labels code|entries|saved] [--dob MM/DD/YYYY]`
+"""`python -m jobs.medchron.visits measure <run dir> [--firm firm.yaml] [--max-tokens N] [--labels code|entries|saved] [--dob MM/DD/YYYY] [--off NAME,NAME]`
 
 Cuts the unit's visits in memory, $0 and writing nothing, and prints what the
 visit-first writer would be sent: visits, pages per visit, set-aside pages
@@ -11,6 +11,9 @@ real acceptance code (``stand_in``: ``code``, ``entries``; ``saved``: the
 model answers already saved under ``visit_answers/``), and prints the pages
 each labelled and keyed, the record pages' characters, and the labeller's
 projected dollars at the mechanical tier's rate (``labeller_usd``).
+
+``--off`` turns visit switches off for this run (``switches``), on top of the
+firm's ``chronology.visits_off``.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import labels as L
+from . import labels as L, switches as SW
 from .cut import PartitionError, cut
 from .packets import build, packet_chars
 from .record import counts, set_aside_pages
@@ -107,6 +110,7 @@ def measure(
     labels: str | None = None,
     dob: str | None = None,
     relation: Path | None = None,
+    off: list[str] | None = None,
 ) -> list[str]:
     from .. import config as config_mod
 
@@ -118,13 +122,14 @@ def measure(
     mt = max_tokens or (int(cfg.get("levers", "compose_max_tokens", DEFAULT_MAX_TOKENS)) if cfg else DEFAULT_MAX_TOKENS)
     lab = reader(labels, run_dir, cfg, dob or _dob(run_dir, unit))
     try:
-        c = cut(files, cfg, labels=lab)
+        c = cut(files, cfg, labels=lab, switches=SW.from_cfg(cfg, off or ()))
     except PartitionError as exc:
         return [f"REFUSED: partition invariant: {exc}"]
     packets = build(c, mt)
     n = counts(c, packets)
     out = [
         f"unit {unit}: {len(files)} files, packet {packet_chars(mt):,} chars (max_tokens {mt})",
+        f"switches off: {', '.join(x for x in SW.NAMES if x not in c.switches.on()) or 'none'}",
         f"visits: {n['visits']}",
         f"pages per visit: median {n['pages_per_visit_median']}, max {n['pages_per_visit_max']}",
         f"set-aside pages: {n['set_aside_pages']}",
@@ -169,8 +174,13 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--labels", choices=("code", "entries", "saved"))
     m.add_argument("--dob")
     m.add_argument("--relation", type=Path, metavar="JOB_DIR", help="the job's directory (job.yaml): the claim")
+    m.add_argument("--off", default="", metavar="NAME,NAME", help=f"switches to turn off: {', '.join(SW.NAMES)}")
     a = ap.parse_args(argv)
-    lines = measure(a.run_dir, a.firm, a.max_tokens, a.labels, a.dob, a.relation)
+    try:
+        SW.ALL_ON.off(a.off.split(","))
+    except ValueError as exc:
+        ap.error(str(exc))
+    lines = measure(a.run_dir, a.firm, a.max_tokens, a.labels, a.dob, a.relation, off=a.off.split(","))
     print("\n".join(lines))
     return 2 if lines and lines[0].startswith("REFUSED") else 0
 

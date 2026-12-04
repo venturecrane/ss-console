@@ -190,22 +190,28 @@ REPEAT_SOURCE = "coverage_gate: visit_cut set every page of the file aside as a 
 
 
 def set_aside_files(run_dir: Path) -> dict[str, str]:
-    """``{file id: reason}`` for each file every page of which ``visit_cut``
-    set aside as a repeat print (``visits.json``): no page of it is kept in a
-    visit, an addendum or the residual. The writer never sees it, so it draws
-    no entry; it is explained by rule and named in Limitations, never held as
+    """``{file id: reason}`` for each file ``visit_cut`` set aside as a repeat
+    print (``visits.json``): a visit's print (``aside``) or a window copy of
+    another file's page (``residual_aside``), with every other page of it left
+    out as administrative or billing (``layout.left_out``) and none kept in a
+    visit, an addendum or a window. The writer never sees it, so it draws no
+    entry; it is explained by rule and named in Limitations, never held as
     loss. Empty outside the visit-first form."""
-    from ..medchron.visits import record as R
+    from ..medchron.visits import layout, record as R
 
     rec = R.read(run_dir)
     if rec is None:
         return {}
-    kept = {str(r.get("file_id")) for r in rec.get("residual") or []}
+    gone = layout.left_out_pages(layout.relation(run_dir))
+    kept = {str(r.get("file_id")) for r in rec.get("residual") or []
+            if not all((str(r.get("file_id")), int(p)) in gone for p in r.get("pages") or [])}  # fmt: skip
     aside: dict[str, str] = {}
     for v in rec.get("visits") or []:
         kept |= {str(w.get("file_id")) for w in (v.get("kept") or []) + (v.get("addenda") or [])}
         for a in v.get("aside") or []:
             aside.setdefault(str(a.get("file_id")), str((a.get("cover") or {}).get("file") or "another file"))
+    for a in rec.get("residual_aside") or []:
+        aside.setdefault(str(a.get("file_id")), str((a.get("cover") or {}).get("file") or "another file"))
     return {fid: REPEAT_REASON.format(cover=cover) for fid, cover in aside.items() if fid not in kept}
 
 

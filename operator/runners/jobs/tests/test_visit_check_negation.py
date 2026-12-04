@@ -106,13 +106,17 @@ def test_a_citation_moved_to_another_visits_page_is_caught():
     assert any(p["kind"] == "citation" and "9" in p["item"] for p in problems)
 
 
-def test_a_number_found_only_on_an_uncited_page_of_the_visit_is_still_a_problem():
-    """A bare number goes to the repair; a labelled value widens (the existing rule)."""
+def test_a_number_on_an_uncited_kept_page_widens_and_one_on_no_kept_page_is_a_problem():
+    """Lead, 12-04: a number, bare or labelled, printed on another kept page
+    of the visit widens the citation by code; one on no kept page is a
+    problem (the held class ``number``)."""
     pages = {**PAGES, (EX, 5): "Ice applied 3 times. Pain 7/10 at discharge."}
     problems, _ = run([*control(), f"Ice was applied 3 times. {cite(3)}"], pages)
-    assert any(p["kind"] == "number" and p["item"] == "3" for p in problems)
+    assert problems == []
     problems, _ = run([*control(), f"Pain was 7 at discharge. {cite(3)}"], pages)
     assert problems == []
+    problems, _ = run([*control(), f"Ice was applied 4 times. {cite(3)}"], pages)
+    assert any(p["kind"] == "number" and p["item"] == "4" for p in problems)
 
 
 # ---- class 1: coverage counts only clinical negations ------------------------------

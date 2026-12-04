@@ -10,9 +10,9 @@ merge's joined ones, citations already ``(Exhibit N - p. M)``) and
   every negation with its object word in one sentence of a cited page; no
   positive finding a cited page states only negated; every citation a kept
   page of the visit. A number found only off the cited pages widens the
-  citation when its labelled clinical value (``values.clinical_values``,
-  e.g. ``bp 142/88``) is printed on another kept page; a bare number goes to
-  the repair. Not seen, by design: a change of wording with no number,
+  citation to the kept pages printing its labelled clinical value
+  (``values.clinical_values``, e.g. ``bp 142/88``), else to the first kept
+  page whose numbers hold it. Not seen, by design: a change of wording with no number,
   negation, value or drug in it.
 * Coverage (``coverage``): clinical values, drug names
   (``audit/anchors_drugs.txt``) and clinical negated findings (by the
@@ -30,13 +30,21 @@ merge's joined ones, citations already ``(Exhibit N - p. M)``) and
   sentence it returns; a rejected one changes nothing. Answers are saved
   (``saved_answers``) under ``runs/<unit>/visit_answers/``.
 
+What holds and what is reported (``levers.visit_check_hold``, HOLD_CLASSES;
+default ``citation``, ``number``, ``repeats``): a citation of a page that is
+not a kept, set-aside or addendum page of the visit; a number on no kept
+page of the visit (one on another kept page widens the citation by code); a
+visit with more than one entry, or a non-history visit with none. Negation,
+"finding" and coverage problems are named in the repair request and, left
+after it, counted in ``reported_by_class`` and never hold, unless the firm
+lists their class (``coverage`` then holds over ``visit_check_max_misses``).
+
 Exits: 0 delivered (entries rewritten, a ``check`` counts row in visits.json);
-2 held (a fabrication left, or more coverage misses in a visit than the
-``levers.visit_check_max_misses`` lever, default 0, after the repair); 3 held
+2 held (a held class left after the repair, or a visit with no entry); 3 held
 (a visit with more than one entry); 75 failed, resumable (a repair request
 refused or cut off after its retries; saved answers kept). A held run leaves
 the entries as merge wrote them. The record ``runs/<unit>/visit_check.json``
-holds counts only.
+holds counts only, by class held and reported.
 
 ``python -m jobs.stages.visit_check measure <run dir>`` prints per visit the
 fabrication problems and coverage misses by kind, residual entries on one line, $0, no model, and never a
@@ -73,6 +81,14 @@ EXIT_HELD, EXIT_REPEAT, EXIT_INFRA = 2, 3, 75
 #: Coverage misses a visit may keep after its repair (the firm's lever).
 LEVER = "visit_check_max_misses"
 DEFAULT_MAX_MISSES = 0
+#: The classes a firm may set to hold (``levers.visit_check_hold``): a citation
+#: of a page not the visit's; a number on no kept page of the visit; a visit
+#: with more than one entry or a non-history visit with none; a negation; a
+#: positive finding the cited pages state only negated; coverage misses over
+#: ``visit_check_max_misses``. A class not held is reported, never held.
+HOLD_CLASSES = ("citation", "number", "repeats", "negation", "finding", "coverage")
+HOLD_LEVER = "visit_check_hold"
+DEFAULT_HOLD = ("citation", "number", "repeats")
 RECORD, ANSWERS, ORIG = "visit_check.json", "visit_answers", "visit_check"
 FILES = ("entries.md", "merged.md")
 PROMPT = "visit-check-repair-system"
@@ -120,9 +136,16 @@ class VisitPages:
     facility: str
     pages: dict[Key, str] = field(default_factory=dict)
     names: dict[Key, str] = field(default_factory=dict)  # page key -> its file name
+    #: The visit's set-aside and addendum pages: a citation may name them; no text.
+    also: set[Key] = field(default_factory=set)
 
 
 RESIDUAL = "residual"
+
+
+def _also(v: dict[str, Any], exhibit: dict[str, int]) -> set[Key]:
+    rows = [*(v.get("aside") or []), *(v.get("addenda") or []), *(v.get("kept") or [])]
+    return {(exhibit.get(str(r.get("file")), str(r.get("file"))), int(p)) for r in rows for p in r.get("pages") or []}
 
 
 def _read_packet(path: Path, exhibit: dict[str, int], v: VisitPages) -> None:
@@ -142,7 +165,8 @@ def _read_packet(path: Path, exhibit: dict[str, int], v: VisitPages) -> None:
 def visit_pages(run_dir: Path, rec: dict[str, Any], exhibit: dict[str, int]) -> dict[str, VisitPages]:
     """Each visit's kept page texts from its packets; under RESIDUAL, every page
     any packet carries (what a residual entry may cite)."""
-    out = {str(v["vid"]): VisitPages(str(v["vid"]), str(v["date"]), str(v.get("facility") or ""))
+    out = {str(v["vid"]): VisitPages(str(v["vid"]), str(v["date"]), str(v.get("facility") or ""),
+                                     also=_also(v, exhibit))
            for v in rec.get("visits") or []}  # fmt: skip
     every = VisitPages(RESIDUAL, "", "")
     for row in rec.get("packets") or []:
@@ -159,16 +183,31 @@ def _fkey(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
 
 
-def match(entries: list[Entry], visits: dict[str, VisitPages], alias: dict[str, Hashable]) -> None:
-    """Each entry's visit: same date and facility, else the same-date visit
-    holding most of its citations (more than half); else none (a residual entry)."""
+def match(
+    entries: list[Entry],
+    visits: dict[str, VisitPages],
+    alias: dict[str, Hashable],
+    labels: dict[str, str] | None = None,
+) -> None:
+    """Each entry's visit: the same-date visit whose provider line assemble
+    wrote from that visit's packet (``labels``, by visit id; its facility
+    when no label was recorded), the one holding most of its citations when
+    two share the line; else the same-date visit holding more than half its
+    citations; else none (a residual entry)."""
+    labels = labels or {}
     for e in entries:
         if e.code:
             continue
         same = [v for k, v in visits.items() if k != RESIDUAL and v.date == e.iso]
-        hit = [v for v in same if v.facility and _fkey(v.facility) == _fkey(e.provider)]
+        cites = cites_of(e.text, alias)
+        hit = [
+            v
+            for v in same
+            if (labels.get(v.vid) or v.facility) and _fkey(labels.get(v.vid) or v.facility) == _fkey(e.provider)
+        ]
+        if len(hit) > 1:
+            hit = sorted(hit, key=lambda v: -len(cites & set(v.pages)))
         if not hit:
-            cites = cites_of(e.text, alias)
             best = max(same, key=lambda v: len(cites & set(v.pages)), default=None)
             hit = [best] if best is not None and cites and len(cites & set(best.pages)) * 2 > len(cites) else []
         e.vid = hit[0].vid if hit else ""
@@ -200,11 +239,23 @@ def _rewidth(e: Entry, problems: list[dict], alias: dict[str, Hashable]) -> int:
 def check(e: Entry, v: VisitPages, alias: dict[str, Hashable], cover: bool = True) -> Result:
     """Fabrication (citations widened in place); coverage only for a visit's entry."""
     paras = [e.blocks[i] for i in e.paras()]
-    r = Result(problems=fabrication(paras, v.pages, alias))
+    r = Result(problems=fabrication(paras, v.pages, alias, v.also, bare=cover))
     r.widened = _rewidth(e, r.problems, alias)
     r.problems = unfixable(r.problems)
     r.missed = misses(e.text, v.pages.values()) if cover else []
     return r
+
+
+def held(r: Result, hold: tuple[str, ...], max_misses: int) -> bool:
+    """A problem of a held class left after the repair; every other class is reported."""
+    return any(p["kind"] in hold for p in r.problems) or ("coverage" in hold and len(r.missed) > max_misses)
+
+
+def by_class(results: list[Result], hold: tuple[str, ...], keep: bool) -> dict[str, int]:
+    """Problems left after the repair by class: the held classes (`keep`) or the reported ones."""
+    n = Counter(p["kind"] for r in results for p in r.problems)
+    n["coverage"] = sum(len(r.missed) for r in results)
+    return {k: c for k, c in sorted(n.items()) if c and (k in hold) == keep}
 
 
 def page_id(k: Key) -> str:
@@ -254,16 +305,28 @@ def validator(e: Entry, v: VisitPages) -> Any:
     return validate
 
 
-def apply_repair(e: Entry, v: VisitPages, reply: dict[str, list], alias: dict[str, Hashable], r: Result) -> None:
-    """Each returned paragraph re-checked by code; one with a problem changes nothing."""
+def apply_repair(
+    e: Entry,
+    v: VisitPages,
+    reply: dict[str, list],
+    alias: dict[str, Hashable],
+    r: Result,
+    hold: tuple[str, ...] = DEFAULT_HOLD,
+) -> None:
+    """Each returned paragraph re-checked by code: one with a problem of a held
+    class, or more reported problems than the paragraph it replaces, changes nothing."""
     paras = e.paras()
 
-    def ok(text: str) -> bool:
-        return not unfixable(fabrication([text], v.pages, alias))
+    def problems(text: str) -> list[dict]:
+        return unfixable(fabrication([text], v.pages, alias, v.also))
+
+    def ok(text: str, before: str = "") -> bool:
+        got = problems(text)
+        return not any(p["kind"] in hold for p in got) and len(got) <= (len(problems(before)) if before else 0)
 
     for row in reply["replace"]:
         text = f"{row['t']} {cite_text(row['pages'])}"
-        if ok(text):
+        if ok(text, e.blocks[paras[int(row["id"][1:]) - 1]]):
             e.blocks[paras[int(row["id"][1:]) - 1]] = text
             r.accepted += 1
         else:
@@ -281,14 +344,23 @@ def apply_repair(e: Entry, v: VisitPages, reply: dict[str, list], alias: dict[st
         e.blocks.insert(at + 1, text)
 
 
-def run_visit(e: Entry, v: VisitPages, alias: dict[str, Hashable], ask: Any, key: str, cover: bool = True) -> Result:
-    """Check; if anything fails, one repair request (`ask(user, validate, key)`); check again."""
+def run_visit(
+    e: Entry,
+    v: VisitPages,
+    alias: dict[str, Hashable],
+    ask: Any,
+    key: str,
+    cover: bool = True,
+    hold: tuple[str, ...] = DEFAULT_HOLD,
+) -> Result:
+    """Check; if anything fails, held class or reported, one repair request
+    naming all of it (`ask(user, validate, key)`); check again."""
     r = check(e, v, alias, cover)
     if not r.problems and not r.missed:
         return r
     reply = ask(repair_request(e, v, r), validator(e, v), key)
     done = Result(repaired=True)
-    apply_repair(e, v, reply, alias, done)
+    apply_repair(e, v, reply, alias, done, hold)
     after = check(e, v, alias, cover)
     after.repaired, after.accepted, after.rejected = True, done.accepted, done.rejected
     after.widened += r.widened
@@ -339,7 +411,9 @@ def plan(d: Path, rec: dict[str, Any], keep: bool) -> Plan:
         e.code = LY.key(e.text) in keys
     for r in LY.history_rows(d):
         visits.pop(str(r["vid"]), None)
-    match(entries, visits, alias)
+    from .assemble_visits import read_labels
+
+    match(entries, visits, alias, read_labels(d))
     n = Counter(e.vid for e in entries if e.vid)
     return Plan(entries, visits, alias, sorted(k for k, c in n.items() if c > 1),
                 sorted(k for k in visits if k != RESIDUAL and not n.get(k)))  # fmt: skip
@@ -361,19 +435,22 @@ def checks(p: Plan) -> list[tuple[str, Entry, VisitPages, bool]]:
     return out
 
 
-def counts(p: Plan, results: dict[str, Result], max_misses: int) -> dict[str, Any]:
+def counts(
+    p: Plan, results: dict[str, Result], max_misses: int, hold: tuple[str, ...] = DEFAULT_HOLD
+) -> dict[str, Any]:
     rs = list(results.values())
     res = [r for k, r in results.items() if k.startswith(RESIDUAL)]
     return {
+        "hold": list(hold), "held_by_class": by_class(rs, hold, True), "reported_by_class": by_class(rs, hold, False),
         "visits": len(p.visits) - 1, "checked": len(rs) - len(res), "residual_checked": len(res),
-        "residual_held": sum(bool(r.problems) for r in res), "repeated_visits": len(p.repeats),
+        "residual_held": sum(held(r, hold, max_misses) for r in res), "repeated_visits": len(p.repeats),
         "visits_without_entry": len(p.empty), "repaired": sum(r.repaired for r in rs),
         "accepted": sum(r.accepted for r in rs), "rejected": sum(r.rejected for r in rs),
         "widened": sum(r.widened for r in rs), "fabrication_left": sum(len(r.problems) for r in rs),
         "fabrication_by_kind": dict(Counter(x["kind"] for r in rs for x in r.problems)),
         "misses_left": sum(len(r.missed) for r in rs), "max_misses": max_misses,
         "misses_by_kind": dict(Counter(k for r in rs for k, _ in r.missed)),
-        "held": sum(bool(r.problems) or len(r.missed) > max_misses for r in rs),
+        "held": sum(held(r, hold, max_misses) for r in rs),
     }  # fmt: skip
 
 
@@ -388,14 +465,15 @@ def run(sr: Any) -> int:
         sr.log(f"visit_check {sr.unit.unit}: not the visit-first form; nothing to check")
         return 0
     max_misses = int(sr.cfg.get("levers", LEVER, DEFAULT_MAX_MISSES) or 0)
+    hold = tuple(sr.cfg.get("levers", HOLD_LEVER) or DEFAULT_HOLD)
     p = plan(d, rec, keep=True)
 
     def record(extra: dict[str, Any], results: dict[str, Result]) -> dict[str, Any]:
-        row = {**counts(p, results, max_misses), **extra}
+        row = {**counts(p, results, max_misses, hold), **extra}
         _atomic(d / RECORD, json.dumps(row, indent=1) + "\n")
         return row
 
-    if p.repeats:
+    if p.repeats and "repeats" in hold:
         record({"held": "a visit has more than one entry"}, {})
         sr.log(f"visit_check: HELD, {len(p.repeats)} visit(s) with more than one entry")
         return EXIT_REPEAT
@@ -403,7 +481,7 @@ def run(sr: Any) -> int:
     results: dict[str, Result] = {}
     for key, e, v, cover in checks(p):
         try:
-            results[key] = run_visit(e, v, p.alias, ask, key, cover)
+            results[key] = run_visit(e, v, p.alias, ask, key, cover, hold)
         except LimitHold:
             raise
         except SA.AskFailed as exc:
@@ -411,11 +489,13 @@ def run(sr: Any) -> int:
             sr.log(f"visit_check: FAILED (resumable) on {key}: the repair request {exc.reason}")
             return EXIT_INFRA
     row = record({}, results)
-    if row["held"] or p.empty:
-        record({"held": "fabrication or coverage misses after the repair, or a visit with no entry"}, results)
-        sr.log(f"visit_check: HELD, {row['held']} visit(s) or residual entries fail, "
-               f"{len(p.empty)} visit(s) without an entry")  # fmt: skip
+    if row["held"] or (p.empty and "repeats" in hold):
+        record({"held": "a held class left after the repair, or a visit with no entry"}, results)
+        sr.log(f"visit_check: HELD, {row['held']} visit(s) or residual entries fail "
+               f"({row['held_by_class']}), {len(p.empty)} visit(s) without an entry")  # fmt: skip
         return EXIT_HELD
+    if row["reported_by_class"]:
+        sr.log(f"visit_check: reported, not held: {row['reported_by_class']}")
     for name in FILES:
         text = "\n\n".join(e.text for e in p.entries if e.file == name)
         _atomic(d / name, text + "\n\n" if text else "")
