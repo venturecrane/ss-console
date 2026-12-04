@@ -29,8 +29,11 @@ an insert row per added paragraph), then
   cannot tell it from a good revision; the hold-only reader reads it.
 
 ``--wrong``: rows are derived prior -> wrong (a first round a later round
-corrected) and go through ``accept``; the report says which reasons fired, or
-"accepted", and how many paragraphs of the wrong round differ from the final.
+corrected) and go through ``accept``, then the lane's checks (``lane.control``:
+the correct final first, as the control); the report says which reasons
+fired, "control_failed" when the checks refuse the correct final too (not a
+catch), or "accepted", and how many paragraphs of the wrong round differ from
+the final.
 
 No model, no network, nothing written: a JSON report on stdout. Exit 1 only when
 a seed's outcome is not its expected one, or the mechanics refuse a hand
@@ -49,7 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import newfacts
-from . import accept as gate, asks as asks_mod, edits as ed_mod, facts, structure
+from . import accept as gate, asks as asks_mod, edits as ed_mod, facts, lane, structure
 
 _TOKEN = re.compile(r"\s+|\w+|[^\w\s]")
 _FACT_CODES = {
@@ -447,7 +450,10 @@ def replay_wrong(prior: bytes, final: bytes, wrong: bytes, request: str, sources
         if rows
         else {"accepted": False, "note": "no rows"}
     )
-    rep["verdict"] = "accepted" if rep["gate"].get("accepted") else rep["gate"].get("codes", [])
+    rep["lane"] = (
+        lane.control(prior, final, wrong, request) if rep["gate"].get("accepted") else {"skipped": "gate refused"}
+    )
+    rep["verdict"] = lane.wrong_verdict(rep["gate"], rep["lane"])
     tw, tf = _texts(wrong), _texts(final)
     rep["wrong_vs_final"] = {"paragraphs_wrong": len(tw), "paragraphs_final": len(tf), "differing": _differing(tw, tf)}
     return rep

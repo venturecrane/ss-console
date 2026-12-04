@@ -41,16 +41,29 @@ A kind is the job's `document_class` for a new draft (`discovery_response`,
 `discovery_set`, `mediation_brief`, `memo`, `depo_outline`), or
 `revise_<document_class>` for a revision of a filed document.
 
-1. Run the canary on the workspace and read its `finisher:` lines (all PASS):
+Only `revise_discovery_response` can be switched on: it is the one kind whose
+delivery checks the finisher runs (`finisher/lane.py`: the request match, the
+change's proof, the format, the firm's objection words and rules). Every other
+kind is refused at the pull (`no_lane_checks`, held `pull_failed`) before
+the agent reads anything, whatever this list says, and SMD finishes it by
+hand. A job whose checks cannot run (its filed document or the firm's rules
+do not read, or a rule has no code) stops at the submit and holds as
+`refused_*:<code>`; nothing is filed.
+
+1. Rehearse it at $0 on saved wrong revisions of past jobs
+   (`python -m jobs.drafting.finisher.replay --prior p.docx --final f.docx --wrong w.docx --request r.txt`):
+   each must read `"verdict"` other than `"accepted"`; its `lane` key shows the
+   delivery checks' refusal where the gate's mechanics alone would pass it.
+2. Run the canary on the workspace and read its `finisher:` lines (all PASS):
    `fly ssh console -a ops-<slug> -u ops -C /opt/ops/bin/ops-selftest`.
-2. In a reviewed PR, add the kind to that workspace's entry in
+3. In a reviewed PR, add the kind to that workspace's entry in
    `operator/ops-machine/workspaces.json`:
 
    ```json
    "finisher": { "enabled_kinds": ["revise_discovery_response"] }
    ```
 
-3. After it merges, smd-ops reads it from its checkout of main within the hour
+4. After it merges, smd-ops reads it from its checkout of main within the hour
    (ops-triage moves that checkout to main every hour). Off is the same edit
    with the kind removed.
 
@@ -61,7 +74,7 @@ names the job id, its kind, the attempts used and why it held:
 
 | Reason                                 | Meaning                                                                                                               |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `refused_twice:<codes>`                | The code refused both rounds of edits; the codes are the gate's reasons.                                              |
+| `refused_twice:<codes>`                | The code refused both rounds of edits; the codes are the gate's or the delivery checks' reasons.                      |
 | `refused_then_stopped:<codes>`         | One round was refused and the session ended without a second.                                                         |
 | `wall_clock`, `turn_cap`, `budget_cap` | The session reached a cap.                                                                                            |
 | `budget_exhausted`                     | Attempt 1 spent the job's dollars, or did not report its spend (counted as the whole $8); attempt 2 was not started.  |
