@@ -142,6 +142,12 @@ class _Store:
         return self._shas[rid]
 
 
+def _rows(data: Path, only: frozenset[str] | None) -> list[dict[str, Any]]:
+    """The extracted documents, or just the ``only`` ones."""
+    rows = [json.loads(line) for line in (data / "extracted.jsonl").read_text(encoding="utf-8").splitlines() if line]
+    return rows if only is None else [r for r in rows if str(r.get("id")) in only]
+
+
 def run(
     data: Path,
     doorway: Any,
@@ -152,16 +158,20 @@ def run(
     matter_id: str = "",
     lane: str = "demand",
     record_to: Path | None = None,
+    only: frozenset[str] | None = None,
 ) -> list[str]:
     """Transcribe every queued page. Returns the names of the documents whose
     text is now (partly) a machine transcription; raises ``LimitHold`` through
     when a limit stops it, leaving every finished page checkpointed. A page
     the store holds (``matter/store``, on when the seat names it) is written
     from it; ``matter_id`` is what a fresh reading is kept for (none: nothing
-    is kept), ``record_to`` the job's ``page_store.json``."""
+    is kept), ``record_to`` the job's ``page_store.json``. ``only``: just these
+    documents, early (the drafting finder's scans, ``served_plan``); their pages
+    are checkpointed as any page is, so the full run later pays nothing for
+    them, and ``transcribed.json`` is left for that run to write."""
     import pymupdf
 
-    rows = [json.loads(line) for line in (data / "extracted.jsonl").read_text(encoding="utf-8").splitlines() if line]
+    rows = _rows(data, only)
     (data / "partial").mkdir(parents=True, exist_ok=True)
     st = _Store(lane, model, matter_id, log, record_to)
     jobs: list[tuple[dict[str, Any], int, str]] = []
@@ -223,5 +233,6 @@ def run(
         tp = Path(r["text_path"])
         tp.write_text(_merge(tp.read_text(encoding="utf-8"), have, int(r.get("pages") or 1)), encoding="utf-8")
         machine.append(str(r["name"]))
-    (data / "transcribed.json").write_text(json.dumps(machine, indent=1), encoding="utf-8")
+    if only is None:
+        (data / "transcribed.json").write_text(json.dumps(machine, indent=1), encoding="utf-8")
     return machine

@@ -41,7 +41,11 @@ The schema (the engagements author writes to exactly this)::
                             table_font_pt, table_header_fill, table_total_fill,
                             table_border_pt}}   every layout key optional
     classes:     {<class>: {skeleton, prompts: {digest, compose, audit, repair},
-                  exemplars: [paths]}}   one entry for each of the five classes
+                  exemplars: [path | {path, set_type}]}}   one entry for each of the
+                 five classes; an exemplar of a discovery class may name the set type
+                 it is (a set_items/set_types word), and a unit drafting that set type
+                 reads those first, then the untagged ones, never another type's
+                 (exemplars.py)
     attachments: {decl_2030_050, pos, decl_2033_050?}   decl_2033_050 accepted and
                  pinned; nothing reads it until the counts change (counts.py)
     inputs:      {<relative path>: <sha256>}   every file referenced above
@@ -92,7 +96,8 @@ from .. import seat_layout
 from ..firm_config import FirmConfigError, FirmFile
 
 from . import attorneys as attorneys_mod, citations, counts, evidence_config, firm_format, opening_demand, page_limits
-from . import exhibit_plan, paper_profiles, response_scope, rules_uncoded, sets as sets_mod
+from . import exemplars as exemplars_mod, exhibit_plan, paper_profiles, response_scope, rules_uncoded
+from . import sets as sets_mod
 from .firm_format import FORMAT_KEY_HOME as FORMAT_KEY_HOME, LAYOUT_KEYS as LAYOUT_KEYS
 from .firm_format import PLEADING_KEYS as PLEADING_KEYS, _pleading
 from .forms import policy as form_policy
@@ -175,6 +180,8 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]] | None | str] = {
         # layout.<class> is laid over it as authored.
         "firm_bases": ("map", False),
     },
+    # {<class>: {skeleton, prompts, exemplars}} (_class_entry); an exemplar is a
+    # path or {path, set_type} (exemplars.py).
     "classes": None,
     "attachments": {"decl_2030_050": ("str", True), "pos": ("str", True), "decl_2033_050": ("str", False)},
     "inputs": None,
@@ -267,9 +274,7 @@ def _class_entry(cls: str, entry: Any) -> list[str]:
         out.append(f"{where}.prompts: expected exactly {list(PROMPT_KEYS)}")
     else:
         out += [f"{where}.prompts.{k}: expected a path" for k in PROMPT_KEYS if not _type_ok(prompts[k], "path")]
-    if not isinstance(entry["exemplars"], list) or not all(_type_ok(x, "path") for x in entry["exemplars"]):
-        out.append(f"{where}.exemplars: expected a list of paths")
-    return out
+    return out + exemplars_mod.validate(cls, entry["exemplars"])
 
 
 def _layout(layout: dict) -> list[str]:
@@ -295,7 +300,7 @@ def referenced_paths(data: dict[str, Any]) -> list[tuple[str, str]]:
     for cls, entry in data["classes"].items():
         refs.append((f"classes.{cls}.skeleton", entry["skeleton"]))
         refs += [(f"classes.{cls}.prompts.{k}", v) for k, v in entry["prompts"].items()]
-        refs += [(f"classes.{cls}.exemplars[{i}]", v) for i, v in enumerate(entry["exemplars"])]
+        refs += [(f"classes.{cls}.exemplars[{i}]", exemplars_mod.path_of(v)) for i, v in enumerate(entry["exemplars"])]
     bases = data["format"].get("firm_bases") or {}
     refs += [(f"format.firm_bases.{c}", b["path"]) for c, b in bases.items()]
     refs += phrase_book.referenced_paths(data) + paper_profiles.referenced_paths(data)
@@ -438,8 +443,14 @@ class DraftingFirm:
     def prompt(self, cls: str, stage: str) -> str:
         return self.read(self.data["classes"][cls]["prompts"][stage])
 
-    def exemplar_paths(self, cls: str) -> list[Path]:
-        return [self.root / p for p in self.data["classes"][cls]["exemplars"]]
+    def exemplar_paths(self, cls: str, set_type: str | None = None) -> list[Path]:
+        """The class's exemplars a unit drafting ``set_type`` reads, best first
+        (``exemplars.pick``); every one, in order, when none is tagged."""
+        return [self.root / p for p in exemplars_mod.pick(self.data["classes"][cls]["exemplars"], cls, set_type)]
+
+    def exemplar_note(self, cls: str, set_type: str | None = None) -> list[str]:
+        """The attorney's line when no exemplar is of this unit's kind (``exemplars.note``)."""
+        return exemplars_mod.note(self.data["classes"][cls]["exemplars"], cls, set_type)
 
     def _pinned_base(self, cls: str, contract: str) -> tuple[Path, dict[str, str]] | None:
         b = (self.data["format"].get("firm_bases") or {}).get(cls)

@@ -278,6 +278,7 @@ def _with_logic_in_code(block: str) -> str:
         "layout_into_library",
         "rules_by_hand",
         "paper_revise",
+        "library_examples",
     ],
 )
 @pytest.mark.parametrize("mode", ["observe", "enforce"])

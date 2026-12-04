@@ -13,6 +13,7 @@ customer.yaml on every call (ADR 0104).
       layout_into_library: observe    # or enforce
       rules_by_hand: observe          # or enforce
       paper_revise: observe           # or enforce
+      library_examples: observe       # or enforce
 
 WHY THE SWITCH EXISTS. A merge reaches a client seat without a person, in the
 ring before the pilot. Anything that can refuse an act or change what a firm
@@ -101,6 +102,13 @@ RULES_BY_HAND = "rules_by_hand"
 #: writer would have done. Only an exact ``enforce`` turns it on; observe,
 #: absent or unreadable is the behavior before it existed.
 PAPER_REVISE = "paper_revise"
+#: Whether the root-side library writer accepts an "example" (one of the firm's
+#: own finished documents a first draft follows, ``establish_intake/
+#: library_accept.py``). A seat running an image from before that contract reads
+#: a ledger holding one as unusable, so none is accepted until every seat runs
+#: the release that reads it. Only an exact ``enforce`` turns it on; observe,
+#: absent or unreadable refuses the example and writes nothing.
+LIBRARY_EXAMPLES = "library_examples"
 KEYS = (
     PRINTED_SOURCE_CHECK,
     POST_RECORD_DERIVATION,
@@ -113,6 +121,7 @@ KEYS = (
     LAYOUT_INTO_LIBRARY,
     RULES_BY_HAND,
     PAPER_REVISE,
+    LIBRARY_EXAMPLES,
 )
 
 #: The same file by either name: the entrypoint exports both, the gateway and
@@ -193,6 +202,7 @@ __all__ = [
     "FIXED_WORDING",
     "KEYS",
     "LAYOUT_INTO_LIBRARY",
+    "LIBRARY_EXAMPLES",
     "LIBRARY_EDIT_NOTICE",
     "LIBRARY_SETUP",
     "MODES",

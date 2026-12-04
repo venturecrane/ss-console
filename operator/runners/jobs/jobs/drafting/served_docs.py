@@ -15,9 +15,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..stages.pleading_margin import strip_page
+
 #: What one call reads: the first three pages and the last page, at most this.
 EXCERPT_CHARS = 12_000
-_PAGE = re.compile(r"(?m)^\[p\.(\d+)\]$")
+#: A page mark, also as the transcription writes it over a scanned page
+#: (``demand/transcribe._merge``: "[p.3] (machine transcription)").
+_PAGE = re.compile(r"(?m)^\[p\.(\d+)\](?: \(machine transcription\))?$")
 
 
 @dataclass
@@ -41,18 +45,30 @@ class Doc:
     def text(self) -> str:
         return "\n".join(self.pages[n] for n in sorted(self.pages))
 
-    def excerpt(self) -> str:
+    def _picked(self) -> str:
         nums = sorted(self.pages)
         pick = [*nums[:3], *([nums[-1]] if len(nums) > 3 else [])]
-        out = "\n".join(f"[p.{n}]\n{self.pages[n]}" for n in pick)
+        return "\n".join(f"[p.{n}]\n{self.pages[n]}" for n in pick)
+
+    def excerpt_whole(self) -> bool:
+        """The one read's excerpt (:meth:`excerpt`) holds every page, uncut."""
+        return len(self.pages) <= 4 and len(self._picked()) <= EXCERPT_CHARS
+
+    def excerpt(self) -> str:
+        out = self._picked()
         return out if len(out) <= EXCERPT_CHARS else out[: EXCERPT_CHARS - 3000] + "\n...\n" + out[-3000:]
 
 
 def _pages(text: str) -> dict[int, str]:
+    """Each page's text, pleading paper's margin line numbers removed (``stages/pleading_margin``):
+    every reader of a page (party lines, SET lines, the request slice) expects a line to open
+    with its own words (2026-12-03: two served sets printed "17   1.   Please produce ...", so no
+    party line and no request number opened a line, and both sets were missed). Idempotent: a
+    text the pull already cleaned comes back unchanged."""
     marks = list(_PAGE.finditer(text))
     if not marks:
-        return {1: text} if text.strip() else {}
-    return {int(m.group(1)): text[m.end() : (marks[i + 1].start() if i + 1 < len(marks) else len(text))].strip()
+        return {1: strip_page(text).strip()} if text.strip() else {}
+    return {int(m.group(1)): strip_page(text[m.end() : (marks[i + 1].start() if i + 1 < len(marks) else len(text))]).strip()
             for i, m in enumerate(marks)}  # fmt: skip
 
 

@@ -39,7 +39,7 @@ from .. import firm_wording
 from ..demand import draft as d_mod
 from ..demand.gapaudit import output_max
 from ..demand.summarize import sha
-from . import caption_stage, compose, evidence_config, gate, render
+from . import caption_stage, compose, evidence_config, gate, library_examples, render
 from .evidence import extract, images, index, lint as lint_mod, prompts as ev_prompts, render as ev_render, verify
 from .evidence.shapes import Candidate, DocPages, Ledger, Span
 from .outcome import WALL_SENTENCE, DraftingFailed, DraftingHold
@@ -288,14 +288,14 @@ class EvidenceLane:
             4,
             self.log,
             skeleton=self._skeleton(),
+            set_type=u.variant,
         )
         d.compose_prompt = self.evidence.compose_prompt
-        return firm_wording.attach(d, self.data, u.variant)  # this unit's set type's rules
+        d = firm_wording.attach(d, self.data, u.variant)  # this unit's set type's rules
+        return library_examples.attach(d, self, u.key)
 
     def _skeleton(self) -> str:
-        cp = self.data / "caption.json"
-        cap = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None
-        return caption_stage.fill_skeleton(self.firm.skeleton(self.cls), cap)
+        return caption_stage.filled_skeleton(self.firm, self.cls, self.data)
 
     def exempt(self) -> list[str]:
         """The firm's own words and the code-read record fields: lint never

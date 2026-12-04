@@ -36,7 +36,7 @@ def _chain(spec: Any, file_id: str) -> tuple[tuple[str, str], ...]:
     if ledger is None:
         return ()
     entries = (*ledger.superseded, *ledger.entries)
-    return tuple((e.accepted_by, e.accepted_at) for e in entries if e.file_id == file_id)
+    return tuple((e.accepted_by, e.accepted_at) for e in entries if e.file_id == file_id and not e.is_example)
 
 
 def facts(run: Any, res: Any, replaced: bytes | None) -> LP.Facts | None:

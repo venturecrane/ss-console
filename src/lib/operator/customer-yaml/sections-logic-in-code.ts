@@ -24,6 +24,7 @@ export const LOGIC_IN_CODE_SWITCHES = [
   'layout_into_library',
   'rules_by_hand',
   'paper_revise',
+  'library_examples',
 ] as const
 
 export const LOGIC_IN_CODE_MODES = ['observe', 'enforce'] as const

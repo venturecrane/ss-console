@@ -80,7 +80,9 @@ from pathlib import Path
 from typing import Any
 
 from .. import firm_wording
-from . import parties, served_form
+from . import served_form
+from .party_lines import OURS, line_sides
+from .served_docs import other_side
 from .outcome import DraftingFailed
 from .set_types import SET_TYPES as SET_TYPES  # set type -> (set label, request label)
 
@@ -265,9 +267,6 @@ def numbering(text: str) -> list[int]:
     return [int(m.group(1)) for m in _SERVED_ITEM.finditer(text or "")]
 
 
-_numbering = numbering
-
-
 def run_start(found: list[int], count: int | None, set_number: int) -> int | None:
     """The first number of ``found`` when it is ONE run of ``count`` numbers in
     order, each once, from 1 or more (1 to 25; 26 to 50 for a set continuing an
@@ -335,12 +334,13 @@ def _kind(i: int, raw: dict[str, Any], problems: list[str], other: list[str]) ->
     return st
 
 
-def _ours(i: int, responding: str, clients: list[str] | None, problems: list[str]) -> None:
-    """An Operator set answers for our client: its responding party is one of
-    the client's names in the job's own record, else SMD drafts it."""
+def _ours(i: int, responding: str, clients: list[str] | None, problems: list[str], others: list[str]) -> None:
+    """An Operator set answers for our client: its responding party names our
+    clients in the job's own record and nothing else, by the finder's own test
+    (``party_lines.line_sides``, with the record's other side), else SMD drafts it."""
     if clients is None:
         return
-    if not any(parties.same(responding, c) for c in clients):
+    if line_sides(responding, clients, others) != OURS:
         names = "; ".join(clients) or "none"
         problems.append(
             f'set {i}: responding_party "{responding[:80]}" is not our client on this matter (the record names: '
@@ -379,6 +379,7 @@ def _one(
     other: list[str],
     clients: list[str] | None = None,
     form_by_operator: bool = False,
+    record_others: list[str] | None = None,
 ) -> ServedSet | None:
     if not isinstance(raw, dict):
         problems.append(f"set {i}: not an object")
@@ -401,12 +402,8 @@ def _one(
         problems.append(f"set {i}: first_number is for a set numbered by whole numbers, not a form set")
         return None
     first = _first(i, raw, text, problems)
-    if raw["drafted_by"] == OPERATOR and st == served_form.FORM_TYPE:
-        _ours(i, raw["responding_party"].strip(), clients, problems)
-        if problems:
-            return None
-    elif raw["drafted_by"] == OPERATOR:
-        _ours(i, raw["responding_party"].strip(), clients, problems)
+    if raw["drafted_by"] == OPERATOR:
+        _ours(i, raw["responding_party"].strip(), clients, problems, record_others or [])
         if problems:
             return None
     return ServedSet(
@@ -442,7 +439,7 @@ def _first(i: int, raw: dict[str, Any], text: str, problems: list[str]) -> int:
     if isinstance(given, int) and given > 1 and raw.get("set_number", 0) < 2:
         problems.append(f"set {i}: first_number is {given} but Set One is numbered from 1")
         return 1
-    found = _numbering(text)
+    found = numbering(text)
     start = run_start(found, raw.get(COUNT), raw.get("set_number", 0))
     if raw["drafted_by"] != OPERATOR:
         if isinstance(given, int) and start is not None and given != start:
@@ -462,7 +459,9 @@ def _first(i: int, raw: dict[str, Any], text: str, problems: list[str]) -> int:
     return start
 
 
-def read(job_dir: Path, clients: list[str] | None = None, form_by_operator: bool = False) -> list[ServedSet]:
+def read(
+    job_dir: Path, clients: list[str] | None = None, form_by_operator: bool = False, others: list[str] | None = None
+) -> list[ServedSet]:
     """The served sets SMD named, validated strictly; ``DraftingFailed`` with
     ``served_unknown``, ``served_other_set`` or ``served_invalid``."""
     p = Path(job_dir) / FILE
@@ -470,14 +469,18 @@ def read(job_dir: Path, clients: list[str] | None = None, form_by_operator: bool
         raise _fail("served_invalid", f"{FILE} in the job directory is not a plain file")
     if not p.is_file():
         raise _fail("served_unknown", f"SMD has not named the served sets: no {FILE} in the job directory")
-    return parse(p.read_bytes(), Path(job_dir), clients, form_by_operator)
+    return parse(p.read_bytes(), Path(job_dir), clients, form_by_operator, others)
 
 
-def parse(raw: bytes, base: Path, clients: list[str] | None = None, form_by_operator: bool = False) -> list[ServedSet]:
+def parse(
+    raw: bytes, base: Path, clients: list[str] | None = None, form_by_operator: bool = False,
+    others: list[str] | None = None,
+) -> list[ServedSet]:  # fmt: skip
     """``read``'s validator on a file's bytes; a ``request_text_path`` is read
     from inside ``base`` (the job dir, or the staff file's own folder for the
     CLI). ``clients``: our client's names in the job's record; an Operator set
-    must answer for one of them (None: not checked, a laptop rehearsal).
+    must answer for one of them (None: not checked, a laptop rehearsal);
+    ``others``: the record's other side (``served_docs.other_side``).
     ``form_by_operator``: the firm's answer (``forms.lane_hook.by_operator``);
     False refuses an Operator form set."""
     try:
@@ -491,7 +494,7 @@ def parse(raw: bytes, base: Path, clients: list[str] | None = None, form_by_oper
     out: list[ServedSet] = []
     for i, item in enumerate(doc["sets"], 1):
         before = len(problems)
-        got = _one(base, i, item, problems, other, clients, form_by_operator)
+        got = _one(base, i, item, problems, other, clients, form_by_operator, others)
         if got is not None and len(problems) == before:
             out.append(got)
     if other:
@@ -553,7 +556,7 @@ def frozen(data: Path, job_dir: Path, form_by_operator: bool = False) -> list[Se
     p = Path(data) / PLAN
     if p.is_file():
         return [ServedSet(**s) for s in json.loads(p.read_text(encoding="utf-8"))["sets"]]
-    got = read(job_dir, clients_of(data), form_by_operator)
+    got = read(job_dir, clients_of(data), form_by_operator, other_side(data))
     _write_plan(data, got)
     return got
 
@@ -586,11 +589,16 @@ def has_plan(plan: list[dict[str, Any]]) -> bool:
 
 def plan_units(served: list[ServedSet]) -> list[dict[str, Any]]:
     """One unit per operator set, always keyed (so each carries its own
-    instruction and its own file name), with its index in the served plan."""
+    instruction and its own file name), with its index in the served plan. Two
+    sets of one label (co-plaintiffs each served one) carry their responding
+    party in the label, so each has its own title and file."""
     mine = [(i, s) for i, s in enumerate(served) if s.drafted_by == OPERATOR and not s.prior_draft]
+    labels = [s.label for _i, s in mine]
     return [
-        {"key": f"set-{n}", "variant": s.set_type, "label": s.label, "served": i} for n, (i, s) in enumerate(mine, 1)
-    ]
+        {"key": f"set-{n}", "variant": s.set_type, "served": i,
+         "label": f"{s.label} for {s.responding_party}" if labels.count(s.label) > 1 else s.label}
+        for n, (i, s) in enumerate(mine, 1)
+    ]  # fmt: skip
 
 
 def review_map(served: list[ServedSet], plan: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -637,9 +645,7 @@ def outcomes(served: list[ServedSet], plan: list[dict[str, Any]], names: dict[st
         elif s.drafted_by == OPERATOR and key in names:
             out.append({"set": s.label, "drafted_by": s.drafted_by, "status": FILED, "document": names[key]})
         else:
-            from .served_holds import review_row  # a held paper that may not be a set served on us
-
-            from .served_holds import firm_row
+            from .served_holds import firm_row, review_row  # a held paper that may not be a set served on us
 
             row = {"set": s.label, "drafted_by": s.drafted_by, "status": BEING_PREPARED, "document": None}
             out.append({**row, **review_row(s), **firm_row(bool(s.held))})
