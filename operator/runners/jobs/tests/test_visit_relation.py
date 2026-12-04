@@ -1,0 +1,388 @@
+"""Each visit's relation to the accident, the listed residual pages and the
+page ledger (``relation``, ``regions``, ``listing``, ``ledger``), at $0.
+
+Every doubt goes to TREATMENT: a visit is HISTORY only when no treatment rule
+holds and a reason line names a reason on the closed unrelated list.
+
+Every file, name and date here is invented.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from jobs.medchron.visits import (
+    cut as CUT,
+    labels as L,
+    ledger as LG,
+    listing as LS,
+    packets as PK,
+    regions as RG,
+    relation as RL,
+)
+
+INCIDENT = "2025-03-04"
+CLINIC = "SAGUARO FAMILY CLINIC"
+SPINE = "MESA VERDE SPINE CENTER"
+
+
+class Rows(L.Labeller):
+    """A reader answering from {(file, page): row}."""
+
+    def __init__(self, rows: dict[tuple[str, int], dict[str, Any]]) -> None:
+        super().__init__(None)
+        self.rows = rows
+
+    def answers(self, f: dict[str, Any], batch: list[Any]) -> dict[int, dict[str, Any]]:
+        got = {}
+        for pg in batch:
+            row = self.rows.get((f["name"], pg.number))
+            if row is not None:
+                got[pg.number] = {"page": pg.number, **row}
+        return got
+
+
+def page(fac: str, printed: str, *body: str) -> str:
+    head = f"{fac}\n" if fac else ""
+    return f"{head}OFFICE VISIT\nDate of service: {printed}\n" + "\n".join(body)
+
+
+def doc(*pages: str) -> str:
+    return "".join(f"[p.{i + 1}]\n{body.strip()}\n" for i, body in enumerate(pages))
+
+
+def visits(*specs: tuple[str, str, str]) -> CUT.Cut:
+    """One file per (facility, printed date, body) visit."""
+    texts, rows = {}, {}
+    for i, (fac, printed, body) in enumerate(specs):
+        name = f"v{i + 1:02d}.pdf"
+        texts[name] = doc(page(fac, printed, body))
+        row: dict[str, Any] = {"dates": [{"d": printed, "r": "service"}]}
+        if fac:
+            row["facility"] = fac
+        rows[(name, 1)] = row
+    return CUT.cut(texts, labels=Rows(rows))
+
+
+def decide(c: CUT.Cut, injuries: str = "lumbar strain and neck strain", **kw: Any) -> dict[str, RL.Decision]:
+    return RL.decide(c, RL.Claim(injuries, INCIDENT, kw.get("gap", 45), kw.get("pre", "include")))
+
+
+def by_date(c: CUT.Cut, got: dict[str, RL.Decision]) -> dict[str, tuple[str, str]]:
+    return {v.date: (got[v.vid].relation, got[v.vid].rule) for v in c.visits.values()}
+
+
+# ---------------------------------------------------------------------------
+# R1: the incident date printed on a loss line comes first
+# ---------------------------------------------------------------------------
+
+
+def test_r1_a_visit_printing_the_incident_date_on_a_loss_line_is_treatment_whatever_its_reason():
+    c = visits((CLINIC, "03/04/2024", "Date of injury: 03/04/2025\nChief complaint: annual physical exam"))
+    assert by_date(c, decide(c)) == {"2024-03-04": (RL.TREATMENT, RL.R1)}
+
+
+def test_r1_another_date_on_a_loss_line_is_not_the_incident():
+    c = visits((CLINIC, "09/10/2025", "Date of injury: 01/02/2020\nChief complaint: annual physical exam"))
+    assert by_date(c, decide(c)) == {"2025-09-10": (RL.HISTORY, RL.R5)}
+
+
+# ---------------------------------------------------------------------------
+# R2: the visit's own reason lines, with page and line
+# ---------------------------------------------------------------------------
+
+
+def test_r2_reason_lines_read_the_complaint_the_hpi_first_sentence_and_the_diagnoses():
+    lines = [
+        (3, 0, "Chief complaint: neck pain"),
+        (3, 1, "HISTORY OF PRESENT ILLNESS"),
+        (3, 2, "Patient reports neck pain since the collision"),
+        (3, 3, "on the highway. Worse with turning."),
+        (3, 4, "PAST HISTORY"),
+        (3, 5, "Appendectomy as a child."),
+        (4, 0, "Assessment:"),
+        (4, 1, "1. Cervical strain"),
+        (4, 2, "2. Muscle spasm"),
+        (4, 3, "Plan: therapy twice weekly"),
+    ]
+    got = [(r.kind, r.text, r.page, r.line) for r in RG.reason_lines(lines, "f1", "f1.pdf")]
+    assert got == [
+        ("cc", "neck pain", 3, 0),
+        ("hpi", "Patient reports neck pain since the collision on the highway.", 3, 2),
+        ("dx", "1. Cervical strain", 4, 1),
+        ("dx", "2. Muscle spasm", 4, 2),
+    ]
+
+
+def test_r2_the_evidence_names_its_file_page_and_line():
+    c = visits((CLINIC, "09/10/2025", "Reason for visit: influenza symptoms"))
+    v = next(iter(c.visits.values()))
+    at = next(n for _, n, t in v.prints.kept[0].lines if t.startswith("Reason for visit"))
+    got = decide(c)[v.vid].as_json()["evidence"]
+    assert got == {"kind": "cc", "file_id": "v01.pdf", "file": "v01.pdf", "page": 1, "line": at + 1}
+
+
+# ---------------------------------------------------------------------------
+# R3: the claim's regions; none means no split at all
+# ---------------------------------------------------------------------------
+
+
+def test_r3_an_empty_injuries_field_makes_every_visit_treatment():
+    c = visits(
+        (CLINIC, "09/10/2025", "Chief complaint: annual physical exam"),
+        (CLINIC, "11/10/2025", "Chief complaint: influenza"),
+    )
+    got = decide(c, injuries="")
+    assert {(d.relation, d.rule) for d in got.values()} == {(RL.TREATMENT, RL.NO_REGIONS)}
+    assert RL.counts(got) == {RL.NO_REGIONS: 2}
+
+
+def test_r3_injuries_naming_no_body_region_split_nothing():
+    c = visits((CLINIC, "09/10/2025", "Chief complaint: influenza"))
+    assert by_date(c, decide(c, injuries="pain and suffering")) == {"2025-09-10": (RL.TREATMENT, RL.NO_REGIONS)}
+
+
+def test_r3_the_diagnoses_of_an_incident_date_visit_add_regions():
+    c = visits(
+        (CLINIC, "03/04/2025", "Date of accident: 03/04/2025\nImpression: left shoulder sprain"),
+        (CLINIC, "12/01/2025", "Chief complaint: shoulder stiffness"),
+    )
+    assert by_date(c, decide(c, injuries="neck strain"))["2025-12-01"] == (RL.TREATMENT, RL.R4_REGION)
+
+
+# ---------------------------------------------------------------------------
+# R4: treatment by region, sequela, the first 30 days, or a seeded facility
+# ---------------------------------------------------------------------------
+
+
+def test_r4_a_later_history_of_collision_note_naming_the_claimed_region_is_treatment():
+    c = visits(
+        (CLINIC, "02/02/2026", "Chief complaint: cough\nHPI: Low back pain persists, history of collision last year.")
+    )
+    assert by_date(c, decide(c))["2026-02-02"] == (RL.TREATMENT, RL.R4_REGION)
+
+
+def test_r4_a_later_history_of_collision_note_naming_a_sequela_is_treatment():
+    c = visits((CLINIC, "02/02/2026", "Chief complaint: headaches since the collision, worse at night"))
+    assert by_date(c, decide(c))["2026-02-02"] == (RL.TREATMENT, RL.R4_SEQUELA)
+
+
+def test_r4_a_knee_visit_after_a_gait_change_is_treatment():
+    c = visits((SPINE, "01/20/2026", "Reason for visit: right knee pain after a change in gait favoring the back"))
+    got = decide(c, injuries="lumbar disc herniation")
+    assert by_date(c, got)["2026-01-20"] == (RL.TREATMENT, RL.R4_SEQUELA)
+    assert "gait and fall" in next(iter(got.values())).detail
+
+
+def test_r4_any_visit_within_30_days_of_the_incident_is_treatment():
+    c = visits((CLINIC, "03/24/2025", "Chief complaint: influenza"))
+    assert by_date(c, decide(c))["2025-03-24"] == (RL.TREATMENT, RL.R4_DAYS)
+
+
+def test_r4_the_same_facility_as_a_region_visit_within_the_gap_is_treatment_and_not_transitive():
+    c = visits(
+        (SPINE, "06/01/2025", "Chief complaint: low back pain"),
+        (SPINE, "07/11/2025", "Chief complaint: influenza"),  # 40 days after the seed
+        (SPINE, "08/20/2025", "Chief complaint: influenza"),  # 80 after the seed, 40 after the joined visit
+    )
+    got = by_date(c, decide(c))
+    assert got["2025-07-11"] == (RL.TREATMENT, RL.R4_FACILITY)
+    assert got["2025-08-20"] == (RL.HISTORY, RL.R5)
+
+
+def test_r4_a_facility_less_pair_never_joins():
+    c = visits(
+        ("", "06/01/2025", "Chief complaint: low back pain"),
+        ("", "06/11/2025", "Chief complaint: influenza"),
+    )
+    assert all(not v.facility for v in c.visits.values())
+    assert by_date(c, decide(c))["2025-06-11"] == (RL.HISTORY, RL.R5)
+
+
+# ---------------------------------------------------------------------------
+# R5, R6 and the pre-incident form
+# ---------------------------------------------------------------------------
+
+
+def test_r5_an_unrelated_reason_with_no_treatment_rule_is_history():
+    c = visits((CLINIC, "09/10/2025", "Chief complaint: pneumonia follow up"))
+    d = next(iter(decide(c).values()))
+    assert (d.relation, d.rule, d.detail) == (RL.HISTORY, RL.R5, ["respiratory infection"])
+
+
+def test_r6_a_visit_no_rule_decides_is_treatment_counted_undecided():
+    c = visits((CLINIC, "09/10/2025", "Chief complaint: follow up"))
+    got = decide(c)
+    assert by_date(c, got)["2025-09-10"] == (RL.TREATMENT, RL.R6) and RL.counts(got) == {RL.R6: 1}
+
+
+def test_a_visit_before_the_incident_follows_r4_and_r5():
+    c = visits(
+        (CLINIC, "01/05/2024", "Chief complaint: routine physical"),
+        (SPINE, "02/05/2024", "Chief complaint: low back pain"),
+    )
+    assert by_date(c, decide(c)) == {
+        "2024-01-05": (RL.HISTORY, RL.R5),
+        "2024-02-05": (RL.TREATMENT, RL.R4_REGION),
+    }
+
+
+def test_itemize_all_makes_every_pre_incident_visit_treatment():
+    c = visits((CLINIC, "01/05/2024", "Chief complaint: routine physical"))
+    assert by_date(c, decide(c, pre="itemize_all"))["2024-01-05"] == (RL.TREATMENT, RL.ITEMIZED)
+
+
+#: One phrase per closed unrelated entry, as a chief complaint would print it.
+UNRELATED_PHRASES = {
+    "cardiac": "chest pain on exertion",
+    "respiratory infection": "pneumonia",
+    "obstetric": "prenatal visit, 12 weeks",
+    "routine care": "annual physical",
+    "dental": "tooth abscess",
+    "vision": "eye exam for glasses",
+    "dermatologic": "itchy rash",
+    "gastrointestinal illness": "gastroenteritis",
+    "urinary": "urinary tract infection",
+    "endocrine": "diabetes follow up",
+    "cancer care": "chemotherapy cycle 3",
+    "flu or covid": "influenza",
+    "allergy": "seasonal allergies",
+    "ear": "ear infection",
+}
+
+
+def test_every_unrelated_entry_has_a_test():
+    assert set(UNRELATED_PHRASES) == set(RG.UNRELATED)
+
+
+def _unrelated_test(entry: str) -> Any:
+    def test() -> None:
+        c = visits((CLINIC, "09/10/2025", f"Chief complaint: {UNRELATED_PHRASES[entry]}"))
+        d = next(iter(decide(c).values()))
+        assert (d.relation, d.rule) == (RL.HISTORY, RL.R5) and entry in d.detail
+
+    return test
+
+
+# One test per closed unrelated entry: test_unrelated_cardiac, test_unrelated_dental, ...
+for _entry in UNRELATED_PHRASES:
+    globals()["test_unrelated_" + _entry.replace(" ", "_")] = _unrelated_test(_entry)
+
+
+# ---------------------------------------------------------------------------
+# The short entry, the packets and relation.json
+# ---------------------------------------------------------------------------
+
+
+def test_a_history_visit_gets_a_short_code_written_entry():
+    long_reason = "influenza " + " ".join(f"word{i}" for i in range(30))
+    c = visits((CLINIC, "09/10/2025", f"Chief complaint: {long_reason}"))
+    v = next(iter(c.visits.values()))
+    entry = RL.short_entry(v, decide(c)[v.vid])
+    assert entry.startswith("Visit for influenza word0")
+    assert "word18" in entry and "word19" not in entry, "at most 20 words of the reason line"
+    assert "(FILE: v01.pdf, p. 1). Pages of this visit: (FILE: v01.pdf, p. 1)" in entry
+
+
+def test_packets_skip_the_visits_named():
+    c = visits(
+        (CLINIC, "09/10/2025", "Chief complaint: influenza"),
+        (SPINE, "09/12/2025", "Chief complaint: low back pain"),
+    )
+    hist = RL.history(decide(c))
+    assert len(hist) == 1
+    sent = {p.vid for p in PK.build(c, 128000, hist) if p.vid}
+    assert sent == {v.vid for v in c.visits.values()} - hist
+    assert {p.vid for p in PK.build(c, 128000) if p.vid} == {v.vid for v in c.visits.values()}
+
+
+def test_relation_json_records_each_visit_and_its_key(tmp_path):
+    c = visits((CLINIC, "09/10/2025", "Chief complaint: influenza"))
+    claim = RL.Claim("lumbar strain", INCIDENT, 45, "include")
+    RL.write(tmp_path, c, claim, RL.decide(c, claim))
+    rec = json.loads((tmp_path / RL.NAME).read_text())
+    assert rec["key"] == claim.key() and rec["counts"] == {RL.R5: 1}
+    row = rec["visits"][0]
+    assert (row["date"], row["relation"], row["rule"]) == ("2025-09-10", RL.HISTORY, RL.R5)
+    assert row["facility_key"] and row["entry"].startswith("Visit for influenza")
+
+
+def test_the_key_changes_with_every_input():
+    base = RL.Claim("lumbar strain", INCIDENT, 45, "include")
+    others = [
+        RL.Claim("neck strain", INCIDENT, 45, "include"),
+        RL.Claim("lumbar strain", "2025-03-05", 45, "include"),
+        RL.Claim("lumbar strain", INCIDENT, 60, "include"),
+        RL.Claim("lumbar strain", INCIDENT, 45, "itemize_all"),
+    ]
+    assert len({base.key(), *(o.key() for o in others)}) == 5
+
+
+# ---------------------------------------------------------------------------
+# Listing residual pages, and the ledger
+# ---------------------------------------------------------------------------
+
+FILLER = " ".join(["The patient may revoke this at any time in writing to the office."] * 4)
+CONSENT = f"{CLINIC}\nCONSENT TO TREAT\n{FILLER}\nSignature of patient"
+AUTH = f"{CLINIC}\nAUTHORIZATION FOR RELEASE OF INFORMATION\n{FILLER}"
+LEAFLET = (f"{CLINIC}\nPATIENT EDUCATION: BACK STRAIN\n{FILLER}\nDo not drive after taking medicines that make "
+           "you sleepy. Call your doctor if pain is not improving after one week.")  # fmt: skip
+
+
+def residual_cut(*pages: str) -> CUT.Cut:
+    return CUT.cut({"forms.pdf": doc(*pages)}, labels=Rows({}))
+
+
+def test_consent_and_authorization_pages_are_listed_one_line_per_run():
+    c = residual_cut(CONSENT, CONSENT, AUTH)
+    assert [r.line for r in LS.listing(c, None)] == [
+        "Consent form (FILE: forms.pdf, p. 1-2)",
+        "Authorization or release (FILE: forms.pdf, p. 3)",
+    ]
+
+
+def test_a_leaflets_instructions_are_not_findings():
+    assert LS.kind_of(LEAFLET, None) == "Patient education"
+
+
+def test_a_handwritten_intake_form_is_never_listed():
+    assert LS.kind_of("[handwritten]\n" + CONSENT, None) is None
+
+
+def test_a_form_stating_a_clinical_value_drug_or_negated_finding_stays_in_its_window():
+    assert LS.kind_of(CONSENT + "\nBlood pressure 132/84", None) is None
+    assert LS.kind_of(CONSENT + "\nCurrent medicine: ibuprofen", None) is None
+    assert LS.kind_of(CONSENT + "\nPatient denies chest pain.", None) is None
+
+
+def test_a_short_or_untitled_page_stays_in_its_window():
+    assert LS.kind_of(f"{CLINIC}\nCONSENT TO TREAT\nSigned.", None) is None
+    assert LS.kind_of(f"{CLINIC}\nNOTES\n{FILLER}", None) is None
+
+
+def test_the_ledger_places_every_page_on_a_sample():
+    texts = {
+        "clinic.pdf": doc(
+            page(CLINIC, "09/10/2025", "Chief complaint: influenza"),
+            page(SPINE, "09/12/2025", "Chief complaint: low back pain"),
+            CONSENT,
+            f"{CLINIC}\nNOTES\n{FILLER}",
+        )
+    }
+    rows = {
+        ("clinic.pdf", 1): {"facility": CLINIC, "dates": [{"d": "09/10/2025", "r": "service"}]},
+        ("clinic.pdf", 2): {"facility": SPINE, "dates": [{"d": "09/12/2025", "r": "service"}]},
+    }
+    c = CUT.cut(texts, labels=Rows(rows))
+    got, listed = decide(c), LS.listing(c, None)
+    where = LG.places(c, got, listed)
+    assert {k: sorted(v) for k, v in where.items()} == {
+        ("clinic.pdf", 1): ["history"],
+        ("clinic.pdf", 2): ["treatment"],
+        ("clinic.pdf", 3): ["listed"],
+        ("clinic.pdf", 4): ["window"],
+    }
+    assert LG.ledger_holds(c, got, listed)
+    out = LG.lines(c, got, listed)
+    assert "ledger: 0 pages in no place, 0 pages split between places (holds)" in out

@@ -87,8 +87,25 @@ def label_lines(lab: L.Labeller, files: list[dict[str, Any]], cfg: Any, c: Any) 
     return out
 
 
+def relation_lines(c: Any, cfg: Any, job_dir: Path) -> list[str]:
+    """``--relation``: each visit's relation by rule, where every page goes, the projected words."""
+    from .. import job as job_mod
+    from . import ledger as LG, listing as LS, relation as RL
+
+    job = job_mod.load(job_dir)
+    gap = cfg.get("chronology", "treatment_gap_days", 45) if cfg is not None else 45
+    pre = cfg.get("chronology", "pre_incident_history", "") if cfg is not None else ""
+    claim = RL.Claim(job.injuries or "", job.incident_date or "", int(gap or 45), str(pre or ""))
+    return LG.lines(c, RL.decide(c, claim), LS.listing(c, cfg))
+
+
 def measure(
-    run_dir: Path, firm: Path | None, max_tokens: int | None, labels: str | None = None, dob: str | None = None
+    run_dir: Path,
+    firm: Path | None,
+    max_tokens: int | None,
+    labels: str | None = None,
+    dob: str | None = None,
+    relation: Path | None = None,
 ) -> list[str]:
     from .. import config as config_mod
 
@@ -126,6 +143,8 @@ def measure(
             out.append(f"  {v.vid} {v.date} {v.facility}: {n['multi_packet_visits'][v.vid]} packets, {pages} pages")
     if lab is not None:
         out += label_lines(lab, files, cfg, c)
+    if relation is not None:
+        out += relation_lines(c, cfg, relation)
     return out
 
 
@@ -148,8 +167,9 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--max-tokens", type=int)
     m.add_argument("--labels", choices=("code", "entries", "saved"))
     m.add_argument("--dob")
+    m.add_argument("--relation", type=Path, metavar="JOB_DIR", help="the job's directory (job.yaml): the claim")
     a = ap.parse_args(argv)
-    lines = measure(a.run_dir, a.firm, a.max_tokens, a.labels, a.dob)
+    lines = measure(a.run_dir, a.firm, a.max_tokens, a.labels, a.dob, a.relation)
     print("\n".join(lines))
     return 2 if lines and lines[0].startswith("REFUSED") else 0
 

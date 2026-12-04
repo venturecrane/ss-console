@@ -29,7 +29,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import date as _date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterable
 
 from .. import windows as WN
 from .signals import shingles
@@ -245,10 +245,13 @@ def residual_packets(fc: FileCut, limit: int) -> list[Packet]:
     return out
 
 
-def build(c: Cut, max_tokens: int) -> list[Packet]:
-    """Every request of the unit, numbered: visit packets in visit order, then residual windows."""
+def build(c: Cut, max_tokens: int, skip: Iterable[str] = ()) -> list[Packet]:
+    """Every request of the unit, numbered: visit packets in visit order, then
+    residual windows. A visit in `skip` (a HISTORY visit, ``relation``, whose
+    short entry code writes) is sent to no writer."""
     limit = packet_chars(max_tokens)
-    out = [p for v in c.visits.values() for p in visit_packets(v, limit)]
+    gone = set(skip)
+    out = [p for v in c.visits.values() if v.vid not in gone for p in visit_packets(v, limit)]
     out += [p for fc in c.files for p in residual_packets(fc, limit)]
     for i, p in enumerate(out, 1):
         p.i = i

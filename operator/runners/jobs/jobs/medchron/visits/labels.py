@@ -50,10 +50,10 @@ ROLES = KEYING_ROLES | {
     "admission", "discharge", "reported", "signed", "printed", "faxed", "birth", "loss", "other",
 }  # fmt: skip
 #: A line naming one of these dates never keys a page by any date it prints.
-REFUSED_LINE = re.compile(
-    r"(?i)\b(?:date\s+of\s+(?:loss|injury|accident|incident|bite)|(?:loss|injury|accident|incident)\s+date|"
-    r"d\.?o\.?[il]\b|printed|from\s*:|updated\s+by)"
-)
+_LOSS = r"date\s+of\s+(?:loss|injury|accident|incident|bite)|(?:loss|injury|accident|incident)\s+date|d\.?o\.?[il]\b"
+REFUSED_LINE = re.compile(rf"(?i)\b(?:{_LOSS}|printed|from\s*:|updated\s+by)")
+#: A line naming the date of loss, injury or accident (``relation`` R1).
+LOSS_LINE = re.compile(rf"(?i)\b(?:{_LOSS})")
 #: One page's answer at its densest (three dates, a stay, an 8-word facility),
 #: the shape ``prompts/visit-label-system.md`` asks for; ``measure`` prices
 #: output from it (``answer_tokens``).
