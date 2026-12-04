@@ -118,6 +118,12 @@ matter file again. Acknowledge it in those terms ("Received. The changes to the
 <document> for matter <number> are being made to the filed draft; I'll reply in this
 thread when they're filed.").
 
+A request that changes only how the filed document looks is the same kind of request:
+"make the margins 1 inch and use 12-point; it can go past 2 pages", "double-space it",
+"keep it to 3 pages". Submit it the same way, with the SAME class. The job makes those
+changes in the filed file itself, changing no word, and its reply names each change and
+the page count. Acknowledge it in the same terms as any change.
+
 **A follow-up on a draft still underway.** A reply in the thread of a draft not yet filed
 that adds to or changes what it asks for ("all appropriate topics, including those
 listed", "also cover the second defendant") must reach the draft, or the requester must

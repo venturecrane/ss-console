@@ -177,7 +177,12 @@ DRAFTING_NEXT = {
     "policy_missing": "author the firm's form_responses policy in drafting-firm.yaml, then resume",
     "rule_unplaced": "place the wording rule in form_responses.rules (apply or not), then resume",
     "rule_uncoded": "a rule the firm recorded has no code yet; finish this request by hand",
+    # Held, not failed: a format-only change nothing was filed for (revise/format_run.py).
+    "revise_format_unsupported": "a formatting change code does not make; make it in the filed file by hand",
+    "revise_format_unplaced": "the part a formatting change lays on was not found; make it by hand",
 }
+#: The held codes that page with a next step (every other code in ``DRAFTING_NEXT`` is a failure's).
+HELD_NEXT = frozenset({"revise_format_unsupported", "revise_format_unplaced"})
 
 
 def _drafting_next(d: Any, job_id: str, row: dict[str, Any]) -> str:
@@ -185,7 +190,8 @@ def _drafting_next(d: Any, job_id: str, row: dict[str, Any]) -> str:
     characters with the rule count in the job dir's smd-needs.json; "" for
     every other stop (a held ``request_incomplete`` pages SMD with its reason; the firm is told nothing)."""
     code = str(row.get("reason") or "").split(":", 1)[0].strip()
-    if row.get("state") != "failed" or code not in DRAFTING_NEXT:
+    want = "held" if code in HELD_NEXT else "failed"
+    if row.get("state") != want or code not in DRAFTING_NEXT:
         return ""
     line = DRAFTING_NEXT[code]
     try:

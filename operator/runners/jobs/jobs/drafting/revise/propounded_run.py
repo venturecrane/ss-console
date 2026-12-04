@@ -45,7 +45,7 @@ from .. import paper_profiles
 from ..outcome import DraftingFailed, DraftingHold, Verdict
 from ..paper.profile import StyleProfile
 from . import book_run as br, prior, propounded as pp, propounded_ask as pa, propounded_set as ps, set_units as su
-from . import fetch_filed, propounded_paper as ppr
+from . import fetch_filed, format_run, propounded_paper as ppr
 from .set_run import NOTES, REBASES, ReviseSetRun
 
 STAGES = ("destination", "revise-base", "revise-estimate", "revise-plan", "revise-edit", "manifest")
@@ -302,7 +302,7 @@ class PropoundedSetRun(ReviseSetRun):
 
     def _write_notes(self) -> None:
         lines = ["# Your changes, made in the filed sets", "", *self.reply_lines()]
-        self._atomic(NOTES, "\n".join(lines).rstrip() + "\n")
+        self._atomic(NOTES, format_run.with_unmade(self, "\n".join(lines).rstrip() + "\n"))
 
     # ---- filing --------------------------------------------------------------------------------
     def _rebase(self, k: int, sent: dict[str, Any]) -> None:
@@ -346,6 +346,8 @@ class PropoundedSetRun(ReviseSetRun):
 
     # ---- the walk -------------------------------------------------------------------------------
     def _walk(self) -> Verdict:
+        if format_run.taken(self):  # revise-ask: a change of formatting only (where its key is proven)
+            return format_run.walk_run(self)
         self._paper()  # the writer frozen at the job's first start
         if self._is_done("manifest"):
             return self._file()
@@ -360,6 +362,8 @@ class PropoundedSetRun(ReviseSetRun):
 
     def _current(self) -> str:
         st = self._state()
+        if st.get(format_run.STATE):
+            return format_run.current(self)
         return next((s for s in STAGES if st.get(s, {}).get("status") != "done"), "file")
 
 

@@ -87,6 +87,8 @@ codes:
       review_held,
       revise_base_unproven,
       revise_declaration,
+      revise_format_unplaced,
+      revise_format_unsupported,
       revise_item_left,
       revise_layout_lost,
       revise_scope_unclear,

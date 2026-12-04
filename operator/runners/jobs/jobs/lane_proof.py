@@ -69,6 +69,8 @@ DEADLINES_CLASS = "deadlines"
 REASSIGN_CLASS = "reassign"
 DISCOVERY12_CLASS = "discovery12"
 REVISE_PREFIX = "revise_"
+#: A change of formatting only to a filed document (``drafting/revise/format_run.py``).
+REVISE_FORMAT_CLASS = "revise_format"
 #: Amended discovery responses (``drafting/amended.py``).
 AMENDED_CLASS = "amended_discovery_response"
 #: Responses with the exhibit PDFs built and filed (``drafting/exhibit_stage.py``).
@@ -106,6 +108,11 @@ def lane_key(lane: str, envelope: dict[str, Any]) -> str:
             # files more on the matter; the runner marks the envelope when it takes
             # that path (drafting/exhibit_stage.py), so the proof result reads this key.
             return f"{skill}.{EXHIBITS_CLASS}"
+        if isinstance(envelope.get("revise"), dict) and envelope.get("format_only") is True:
+            # 2026-12-03: a change of formatting only, of any filed document, is one
+            # kind of job; the runner marks the envelope when it takes that path
+            # (drafting/revise/format_run.py), so the proof result reads this key.
+            return f"{skill}.{REVISE_FORMAT_CLASS}"
         if isinstance(envelope.get("revise"), dict):
             # 2026-11-04: revising a filed brief in place WRITES new versions
             # over the firm's files, so it waits for its own proof run, never

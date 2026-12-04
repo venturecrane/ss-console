@@ -40,7 +40,7 @@ from ..outcome import DraftingFailed, DraftingHold, Verdict, markers
 from ..forms import revise_hook as form_revise
 from ..run import DraftingRun
 from . import checklist as ck, checks, core, fetch_filed, filed as filed_mod, inplace, layout as lay
-from . import prior as prior_mod, sections as sec, versions
+from . import format_run, prior as prior_mod, sections as sec, versions
 
 #: The ceiling on one revision's model spend, whatever the firm's per-job cap.
 REVISE_CAP_USD = 10.0
@@ -400,6 +400,8 @@ class ReviseRun(DraftingRun):
         rec = form_revise.record_for(self)  # a form set the Operator drafted: revised from its saved values
         if rec is not None:
             return form_revise.walk(self, rec)
+        if format_run.taken(self):  # revise-ask: a change of formatting only (where its key is proven)
+            return format_run.walk_run(self)
         if self._is_done("manifest"):
             return self._file()
         self._stage("destination", self._destination)
@@ -415,6 +417,8 @@ class ReviseRun(DraftingRun):
 
     def _current(self) -> str:
         st = self._state()
+        if st.get(format_run.STATE):
+            return format_run.current(self)
         return next((s for s in STAGES if st.get(s, {}).get("status") != "done"), "file")
 
 
