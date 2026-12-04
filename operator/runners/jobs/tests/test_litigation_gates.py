@@ -90,15 +90,12 @@ def _set(m, path, value):
 CASES = [
     ("case status not normalized", ("case_status", "value"), "Open-ish"),
     ("no responsible person", ("responsible",), ""),
-    ("filed case with no complaint date", ("complaint_filed", "date"), None),
     ("future date", ("defendants", 0, "served", "date"), "2027-01-01"),
     ("date not YYYY-MM-DD", ("complaint_filed", "date"), "3/2/2026"),
     ("next court date is in the past (active case)", ("next_court_date", "date"), "2026-09-01"),
-    ("no defendants", ("defendants",), []),
     ("defendant status not normalized", ("defendants", 0, "status"), "Answered (probably)"),
     ("date without source", ("defendants", 0, "answered", "source"), None),
     ("case status without source", ("case_status", "source"), None),
-    ("answered but no answer date", ("defendants", 0, "answered"), {"date": None, "source": None}),
     ("answer date but status says no answer", ("defendants", 0, "status"), vocab.SERVED_NO_ANSWER),
     ("served date but status says not served", ("defendants", 0, "status"), vocab.NOT_SERVED),
     # 2026-11-02: "Served, no answer in file" beside its own "default entered" note.
@@ -150,6 +147,24 @@ def test_each_rule_refuses_its_violation(rule, path, value):
     assert not g["passed"] and rule in g["issues"], g
 
 
+#: Absences (2026-12-03 Upcoming Dates spec): each held the whole list; each now
+#: passes, named under the note that it printed as "Not in file".
+ABSENT = [
+    ("filed case with no complaint date", ("complaint_filed", "date"), None),
+    ("no defendants", ("defendants",), []),
+    ("answered but no answer date", ("defendants", 0, "answered"), {"date": None, "source": None}),
+]
+
+
+@pytest.mark.parametrize("rule,path,value", ABSENT)
+def test_an_absence_prints_not_in_file_and_does_not_hold(rule, path, value):
+    m = _set(copy.deepcopy(good()), path, value)
+    g = run([m])
+    assert g["passed"] and rule not in g["issues"], g
+    assert g["notes"][gates.PRINTED_NOT_IN_FILE][rule], g
+    assert set(gates.ABSENT_RULES) == {r for r, _p, _v in ABSENT}
+
+
 def test_a_duplicate_matter_is_refused():
     assert "duplicate matter" in run([good(), good()])["issues"]
 
@@ -171,9 +186,10 @@ def test_an_unclear_case_status_is_not_a_filed_case():
     m = good()
     m["complaint_filed"] = {"date": None, "source": None}
     m["case_status"] = {"value": vocab.UNCLEAR, "detail": "no complaint in the file", "source": None}
-    assert "filed case with no complaint date" not in run([m])["issues"]
+    assert "filed case with no complaint date" not in run([m])["notes"].get(gates.PRINTED_NOT_IN_FILE, {})
     m["case_status"] = {"value": vocab.SETTLED_OWED, "source": src("f0", "Complaint.pdf")}
-    assert "filed case with no complaint date" in run([m])["issues"]
+    # A status that claims filing, with no complaint date: the date prints "Not in file".
+    assert "filed case with no complaint date" in run([m])["notes"][gates.PRINTED_NOT_IN_FILE]
 
 
 def test_a_save_date_the_document_does_not_carry_is_refused():

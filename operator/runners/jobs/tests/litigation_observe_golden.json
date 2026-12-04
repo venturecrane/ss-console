@@ -1,7 +1,20 @@
 {
+  "allowed_changes": {
+    "runs/a check writes a future answer date and the gates hold": "2026-12-03 (Upcoming Dates spec): a date with no source no longer holds the whole list; the future, unsourced answer date the check wrote is cleared and prints 'Not in file' (notinfile.py), so this run delivers. A held list is now covered by a check stating a status the papers contradict (test_litigation_observe.CONTRADICTED)."
+  },
   "runs": {
     "a check writes a future answer date and the gates hold": {
-      "changes.json": null,
+      "changes.json": {
+        "11111111-1111-4111-8111-111111111111": [
+          {
+            "explained": true,
+            "new": "added to the list",
+            "old": null,
+            "path": "matter",
+            "why": "new matter"
+          }
+        ]
+      },
       "final.json": [
         {
           "case_name": "Gamma Example v. Delta Example",
@@ -27,7 +40,7 @@
           "defendants": [
             {
               "answered": {
-                "date": "2027-01-01",
+                "date": null,
                 "source": null
               },
               "flags": [],
@@ -68,6 +81,13 @@
             "event": "",
             "source": null
           },
+          "not_in_file": [
+            {
+              "path": "Delta Example: answered",
+              "rules": ["date without source", "future date"],
+              "was": "2027-01-01"
+            }
+          ],
           "number": "100001",
           "overturns": [
             {
@@ -95,15 +115,24 @@
         }
       ],
       "gates.json": {
-        "issues": {
-          "date without source": [["100001", "Delta Example: answered"]],
-          "future date": [["100001", "Delta Example: answered", "2027-01-01"]]
+        "issues": {},
+        "not_in_file": [
+          {
+            "number": "100001",
+            "path": "Delta Example: answered",
+            "rules": ["date without source", "future date"],
+            "was": "2027-01-01"
+          }
+        ],
+        "notes": {
+          "printed as Not in file": {
+            "answered but no answer date": [["100001", "Delta Example"]]
+          }
         },
-        "notes": {},
-        "passed": false
+        "passed": true
       },
-      "reason": "gate_refused: the gates refused the list: future date (1); date without source (1)",
-      "verdict": "held"
+      "reason": null,
+      "verdict": "delivered"
     },
     "a first read, with events beside its statuses": {
       "changes.json": {
