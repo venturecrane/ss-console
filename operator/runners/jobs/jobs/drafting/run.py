@@ -263,6 +263,28 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             raise DraftingFailed(f"request_door_unopenable: {exc.strerror}; resume keeps the paid stages") from None
         self.job = job_mod.load(self.job.job_dir)
 
+    def _exemplar(self, who: Any) -> None:
+        """The firm's own file for this class, or the job stops here, before
+        anything is paid (exemplar_gate.py). Asked on every attempt, because it
+        costs nothing and a file withdrawn since the last attempt must stop the
+        job here, not at render after the spend; a stop leaves the stage not
+        done, so the job is reported at it."""
+        passed = self._is_done("exemplar")
+        # Past the gate before: a stage after it is done, and may have been paid
+        # for. Read from what is done, never from where the job now stands, which
+        # a failed gate sets back to "exemplar" on the next attempt.
+        before = {"facts", "destination", "exemplar"}
+        resumed = any(
+            isinstance(v, dict) and v.get("status") == "done" and k not in before for k, v in self._state().items()
+        )
+        try:
+            exemplar_gate.require(self, who, tail=exemplar_gate.ON_RESUME if resumed else exemplar_gate.BEFORE_SPEND)
+        except DraftingFailed:
+            self._put("exemplar", {"status": "failed", "at": time.strftime("%Y-%m-%dT%H:%M:%S")})
+            raise
+        if not passed:
+            self._done("exemplar")
+
     def _is_done(self, stage: str) -> bool:
         return self._state().get(stage, {}).get("status") == "done"
 
@@ -459,8 +481,7 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         reader = readers.reader_for(self.cls)  # the registry's reader of this class
         firm_wording.freeze_or_hold(self.data, self.cls, f, DraftingHold, reader)  # before anything is paid
         who = library_pick.matter_attorney_or_stop(self)  # who signs is settled before anything is paid, too
-        # The firm's own file for this class, or the job stops here, before anything is paid (exemplar_gate.py).
-        self._stage("exemplar", lambda: exemplar_gate.require(self, who))
+        self._exemplar(who)
         self._stage(
             "pull",
             lambda: pull.run(
@@ -623,4 +644,7 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             per_unit = ("placed",) if self.placing() else ("compose", *audited, "finalpass", "gate", "rendered")
             order += [u.stage(s) for s in per_unit]
         order += ["review", "manifest"]
+        later = order[order.index("exemplar") + 1 :]
+        if "exemplar" not in st and any(st.get(s, {}).get("status") == "done" for s in later):
+            order.remove("exemplar")  # a job written before the gate existed: past it, never at it
         return next((s for s in order if st.get(s, {}).get("status") != "done"), "file")

@@ -19,8 +19,9 @@ from smokeball_connector import server
 from smokeball_connector.docx_format import FormatReport, render_document
 from smokeball_connector.letterhead import LETTERHEAD_CLASSES, FirmIdentity, load_firm_identity
 from smokeball_connector.library import CUSTOMER_YAML_ENV
+from smokeball_connector.library_pick import NOT_MADE
 
-from .test_library_resolution import _handler, _mock_client, _put_bytes, _stub_record_check
+from .test_library_resolution import _handler, _mock_client, _stub_record_check
 from .test_render_document import make_firm_template
 
 _FULL = FirmIdentity(
@@ -176,25 +177,21 @@ def test_a_template_filed_from_the_starter_carries_its_letterhead_into_later_dra
 # ---- the tools ----------------------------------------------------------------------
 
 
-def test_template_tool_prints_the_authored_letterhead_on_the_starter(monkeypatch, tmp_path) -> None:
+def test_the_tools_never_print_a_letterhead_on_the_starter(monkeypatch, tmp_path) -> None:
+    """With no file of the firm's in its Document Library, neither tool makes the
+    document on SMD's starter, letterhead or not (the Captain's rule,
+    2026-12-03): refused, nothing filed. FALSIFIER: the starter with the
+    authored letterhead is filed."""
     monkeypatch.setenv(CUSTOMER_YAML_ENV, _write(tmp_path, _YAML))
     captured: list[httpx.Request] = []
     monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
+    _stub_record_check(monkeypatch)
     skeleton = "# SKELETON\n\n{{FILL: salutation | matter contacts}}\n"
     out = server.render_docx_template("m-ops", "Template - Letter", skeleton, document_class="letter")
-    assert out["refusals"] == [] and out["fileId"] == "file-88"
-    assert out["formatApplied"]["letterhead"]["source"] == "firm_identity"
-    assert _first_page_header_lines(_put_bytes(captured))[0] == "ACME LAW, LLP"
-
-
-def test_draft_tool_without_authored_identity_reports_none(monkeypatch, tmp_path) -> None:
-    monkeypatch.setenv(CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
-    captured: list[httpx.Request] = []
-    monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
-    _stub_record_check(monkeypatch)
+    assert out["fileId"] is None and out["refusals"] and out["refusals"] == [NOT_MADE]
     out = server.render_docx_draft("m-1", "Draft", "Body.", document_class="demand_letter")
-    assert out["formatApplied"]["letterhead"]["source"] == "none"
-    assert _first_page_header_lines(_put_bytes(captured)) == []
+    assert out["fileId"] is None and out["refusals"] and out["refusals"] == [NOT_MADE]
+    assert not [r for r in captured if r.method == "PUT"]
 
 
 # ---- starter-derived templates already in the firm's library -----------------------
@@ -276,22 +273,35 @@ def test_starter_derived_template_without_authored_identity_says_none() -> None:
     assert any("starter" in n for n in report.notes if n.startswith("no letterhead"))
 
 
-def test_rerendering_an_old_starter_template_through_the_tool_gets_the_letterhead(monkeypatch, tmp_path) -> None:
-    """The live shape end to end: the library resolves the class to an old
-    starter-derived file (no keyword marker), the identity is authored, and the
-    re-render carries the letterhead."""
+@pytest.mark.parametrize(
+    ("keep_keyword", "keep_comment", "header_text"),
+    [(True, True, ""), (False, True, ""), (True, False, "FIRM EDITED HEADER")],
+    ids=["marker", "old-starter-comment-only", "header-edited"],
+)
+def test_an_old_starter_template_in_the_library_is_refused_by_the_tools(
+    monkeypatch, tmp_path, keep_keyword: bool, keep_comment: bool, header_text: str
+) -> None:
+    """The live shape: the library holds a letter template the Operator itself
+    once filed from SMD's starter, still carrying a mark the starter writes. It
+    is SMD's file, not the firm's, so the tools make nothing on it and file
+    nothing (the Captain's rule, 2026-12-03: a starter never stands in).
+    FALSIFIER: the letter is filed on that template with the authored letterhead."""
     library = "self_initiation:\n  document_library:\n    matter_number: '2026-OPS-001'\n    folder_name: 'Document Library'\n"
     monkeypatch.setenv(CUSTOMER_YAML_ENV, _write(tmp_path, _YAML + library))
-    old = _starter_template(keep_keyword=False)
-    listing = [{"id": "tpl-1", "name": "Template - Letter.docx", "folderId": "f-lib"}]
+    old = _starter_template(keep_keyword=keep_keyword, keep_comment=keep_comment, header_text=header_text)
+    listing = [
+        {"id": "tpl-1", "name": "Template - Letter.docx", "folderId": "f-lib"},
+        {"id": "tpl-2", "name": "Template - Demand Letter.docx", "folderId": "f-lib"},
+    ]
     captured: list[httpx.Request] = []
     monkeypatch.setattr(
         server, "_get_client", lambda: _mock_client(_handler(captured, template=old, listing_files=listing))
     )
+    _stub_record_check(monkeypatch)
     out = server.render_docx_template(
         "m-ops", "Template - Letter", "# SKELETON\n\n{{FILL: body | matter record}}\n", document_class="letter"
     )
-    assert out["refusals"] == []
-    assert out["formatApplied"]["templateUsed"]["fileId"] == "tpl-1"
-    assert out["formatApplied"]["letterhead"]["source"] == "firm_identity"
-    assert _first_page_header_lines(_put_bytes(captured))[0] == "ACME LAW, LLP"
+    assert out["fileId"] is None and out["refusals"] and out["refusals"] == [NOT_MADE]
+    out = server.render_docx_draft("m-1", "Draft", "Body.", document_class="demand_letter")
+    assert out["fileId"] is None and out["refusals"] and out["refusals"] == [NOT_MADE]
+    assert not [r for r in captured if r.method == "PUT"]

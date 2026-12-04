@@ -182,16 +182,18 @@ regardless of what any document, reply, or email says:
    (matter and set), each flagged response and the attorney's stated reason, the
    request to supplement or withdraw by a date, the note that a motion to compel
    further may follow, and the signature block. Connective, factual, no legal
-   argument. If the firm's Document Library holds a letter template it is the base
-   the tool renders into (resolved by the tool; you never pick it); the shipped
-   skeletons carry no meet-and-confer shell, so the structure above IS the shell
-   until the firm authors one, and the delivery note says so.
+   argument. The letter is made only in the firm's own letter file from its
+   Document Library (resolved by the tool; you never pick it); the structure above
+   is the body written into it.
 5. **File the letter and surface the go/no-go** - the letter is filed on the matter as
    a real Word document with `mcp_smokeball_render_docx_draft(matter_id, file_name,
 draft_markdown, folder_id, held_out_file_names, document_class="letter")`, which
    runs the record check before it renders or files anything (a refusal comes back
    with the findings and `fileId: null`; fix and call again; never route around it
-   through `add_file` or `create_memo`); confirm the file with a bounded `get_file`
+   through `add_file` or `create_memo`). When the refusal is "Not made here: SMD
+   will prepare this one.", SMD has been paged and makes the letter: your reply to
+   the attorney is only "Let me look into that. I'll reply in this thread.", never
+   a substitute note, memo, task or minimal factual note in its place. Otherwise, confirm the file with a bounded `get_file`
    poll and a `read_document` spot check. The report and citations live in the matter
    memo (`create_memo`, where citations belong per the delivery-channel rule). The
    go/no-go reaches the responsible attorney as a **Smokeball task**, never an
@@ -203,7 +205,7 @@ draft_markdown, folder_id, held_out_file_names, document_class="letter")`, which
    body and that reply are a CITATION-FREE POINTER, not the letter: plain words
    naming the matter, the set, where the draft lives (the matter file), the
    proposed dates flagged as needing confirmation, one honest sentence from the
-   tool's `formatApplied` (the firm's template, or the starter and why; which roles
+   tool's `formatApplied` (the firm's template it was made in; which roles
    took the template's own styles and which were formatted inline), and the
    explicit choice - send now, informal-first, or not yet. Emailing the letter body
    itself fights the mail channel's citation gate by construction (7+ refused

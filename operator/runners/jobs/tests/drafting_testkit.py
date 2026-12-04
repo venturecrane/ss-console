@@ -111,19 +111,29 @@ def firm_data(**over: Any) -> dict[str, Any]:
 _OWN_FILE: list[bytes] = []
 
 
+#: The invented firm's header line, on every page of its own Word file.
+OWN_FILE_HEADER = "EXAMPLE FIRM LLP"
+
+
 def own_file_bytes() -> bytes:
-    """An invented firm's own Word file: a styles file with SMD's role styles and
-    nothing else (the bytes the stock base saves, every zip member dated
-    1980-01-01 so the bytes and their sha256 are the same on every run)."""
+    """An invented firm's own Word file: a plain Word document carrying the
+    firm's header and none of SMD's starter (not made by ``open_as_base``, so
+    ``letterhead.is_starter_derived`` is False), every zip member dated
+    1980-01-01 so the bytes and their sha256 are the same on every run."""
     if not _OWN_FILE:
+        import datetime as dt
         import io
         import zipfile
 
-        from smokeball_connector.docx_base import open_as_base
-        from smokeball_connector.docx_format_types import FormatReport
+        import docx
 
+        d = docx.Document()
+        d.sections[0].header.paragraphs[0].text = OWN_FILE_HEADER
+        when = dt.datetime(2026, 1, 1)
+        cp = d.core_properties
+        cp.created, cp.modified, cp.last_modified_by, cp.title = when, when, "", ""
         raw = io.BytesIO()
-        open_as_base(None, FormatReport(document_class="memo")).save(raw)
+        d.save(raw)
         out = io.BytesIO()
         with zipfile.ZipFile(io.BytesIO(raw.getvalue())) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
             for item in src.infolist():

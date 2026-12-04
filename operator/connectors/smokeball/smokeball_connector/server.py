@@ -1381,16 +1381,16 @@ def _render_with_format(
     cfg = load_library_config()
     report.template_expected = cfg.authored
     report.class_template_name = cfg.template_name(document_class)
-    # The firm's accepted file when its ledger names one; else today's lookup (library_pick).
+    # The firm's accepted file when its ledger names one; else its file by the
+    # kind's name; else nothing is made (never SMD's starter, library_pick).
     pick = chat_base(_get_client, cfg, document_class, matter_id)
-    if pick.refusal:
-        return b"", report.to_dict(), pick.refusal, chat_record(pick, None)
-    base = base_for(pick, _get_client, cfg, document_class, report)
+    base = pick if pick.refusal else base_for(pick, _get_client, cfg, document_class, report)
+    if not isinstance(base, bytes):  # refused: the library's answer, or no file of the firm's
+        return b"", report.to_dict(), base.refusal, chat_record(base, None)
     library = chat_record(pick, base, (report.template_used or {}).get("name", ""))
     try:
-        # The letterhead is AUTHORED config printed by code, never model text,
-        # so it never meets the content gate. render_document applies it only
-        # on the starter; a firm's own base keeps the header the firm built.
+        # The letterhead is never model text: the firm's own base keeps the
+        # header the firm built.
         data, report = render_document(markdown, document_class, base, report, firm_identity=load_firm_identity())
     except FormatRefused as exc:
         return b"", report.to_dict(), f"format refused: {exc}", library
@@ -1460,12 +1460,12 @@ def render_docx_template(
 
     **Firm format (``document_class``).** Pass ``document_class`` (one of
     ``discovery_set``, ``discovery_response``, ``demand_letter``,
-    ``mediation_brief``, ``memo``, ``depo_outline``, ``letter``) and the .docx is rendered INTO the
-    firm's own Word template for that class when one is authored in the firm's
-    Document Library (resolved here, deterministically, from the seat's
-    customer.yaml: you never pick a template), else onto the SMD starter base
-    (Times New Roman 12, the named styles defined). Code owns typography; you
-    write content only. The grammar you write is small: ``#``/``##``/``###``
+    ``mediation_brief``, ``memo``, ``depo_outline``, ``letter``, and the rest
+    ``render_docx_draft`` names) and the .docx is rendered INTO the firm's own Word file for that class from its Document
+    Library (resolved here, deterministically: you never pick one). With no
+    such file nothing is made and the refusal is "Not made here: SMD will
+    prepare this one."; reply only "Let me look into that. I'll reply in this
+    thread." Code owns typography; you write content only. The grammar you write is small: ``#``/``##``/``###``
     headings (write the numeral yourself, ``## I. Introduction``; the renderer
     styles the level and never renumbers), paragraphs with ``**bold**``/
     ``*italic*``, ``-`` bullets, literal ``1.`` numbered items, pipe tables
@@ -1477,18 +1477,16 @@ def render_docx_template(
     item text; write the label and its NUMBER yourself, from the propounded
     set. Write the caption, signature block, and proof of service as content
     exactly as the skeleton shows; nothing is added by code, including any
-    declaration or count. The return carries ``formatApplied`` (template used
-    or starter, ``templateExpected``, fallbacks, the template's header/footer
-    text): state it honestly in the delivery note. Omit ``document_class`` for
-    the legacy stock render, unchanged.
+    declaration or count. The return carries ``formatApplied`` (the firm's file
+    used, ``templateExpected``, fallbacks, its header/footer text): state it
+    honestly in the delivery note. Omit ``document_class`` only for a reference
+    template that is none of the seven, filed under its own name.
 
     **Letterhead is never yours to write.** For ``letter`` and ``demand_letter``
-    the first page's letterhead comes from the firm's own template file when
-    one resolves, else from the firm's AUTHORED identity (``firm_identity`` in
-    customer.yaml), printed by this tool into the starter's first-page header.
-    Do not type the firm's name, address, telephone, fax or website as a
-    letterhead, and do not marker one: ``formatApplied.letterhead`` says which
-    source applied, or that neither exists, and that is what the report states.
+    the first page's letterhead comes from the firm's own file. Do not type the
+    firm's name, address, telephone, fax or website as a letterhead, and do not
+    marker one: ``formatApplied.letterhead`` says what applied, and that is what
+    the report states.
 
     **The class's template has ONE name, and this tool enforces it.** With a
     ``document_class``, ``formatApplied.classTemplateName`` is the name the
@@ -1641,12 +1639,16 @@ def render_docx_draft(
 
     **Firm format (``document_class``).** Pass ``document_class`` (one of
     ``discovery_set``, ``discovery_response``, ``demand_letter``,
-    ``mediation_brief``, ``memo``, ``depo_outline``, ``letter``) and the .docx is rendered INTO the
-    firm's own Word template for that class when one is authored in the firm's
-    Document Library (resolved here, deterministically, from the seat's
-    customer.yaml: you never pick a template), else onto the SMD starter base
-    (Times New Roman 12, the named styles defined). Code owns typography; you
-    write content only. The grammar you write is small: ``#``/``##``/``###``
+    ``mediation_brief``, ``memo``, ``depo_outline``, ``letter``,
+    ``settlement_statement``, ``separate_statement``, ``motion_package``,
+    ``minors_compromise``, ``trial_binder``, ``production_list``; required) and
+    the .docx is rendered INTO the firm's own Word file for that class from its
+    Document Library (resolved here, deterministically: you never pick one). A
+    ``production_list`` with no firm list file is a plain list. Otherwise with
+    no such file, or no ``document_class``, nothing is made and the refusal is
+    "Not made here: SMD will prepare this one."; reply only "Let me look into
+    that. I'll reply in this thread." Code owns typography; you write content
+    only. The grammar you write is small: ``#``/``##``/``###``
     headings (write the numeral yourself, ``## I. Introduction``; the renderer
     styles the level and never renumbers), paragraphs with ``**bold**``/
     ``*italic*``, ``-`` bullets, literal ``1.`` numbered items, pipe tables
@@ -1658,18 +1660,15 @@ def render_docx_draft(
     item text; write the label and its NUMBER yourself, from the propounded
     set. Write the caption, signature block, and proof of service as content
     exactly as the skeleton shows; nothing is added by code, including any
-    declaration or count. The return carries ``formatApplied`` (template used
-    or starter, ``templateExpected``, fallbacks, the template's header/footer
-    text): state it honestly in the delivery note. Omit ``document_class`` for
-    the legacy stock render, unchanged.
+    declaration or count. The return carries ``formatApplied`` (the firm's file
+    used, ``templateExpected``, fallbacks, its header/footer text): state it
+    honestly in the delivery note.
 
     **Letterhead is never yours to write.** For ``letter`` and ``demand_letter``
-    the first page's letterhead comes from the firm's own template file when
-    one resolves, else from the firm's AUTHORED identity (``firm_identity`` in
-    customer.yaml), printed by this tool into the starter's first-page header.
-    Do not type the firm's name, address, telephone, fax or website as a
-    letterhead, and do not marker one: ``formatApplied.letterhead`` says which
-    source applied, or that neither exists, and that is what the report states.
+    the first page's letterhead comes from the firm's own file. Do not type the
+    firm's name, address, telephone, fax or website as a letterhead, and do not
+    marker one: ``formatApplied.letterhead`` says what applied, and that is what
+    the report states.
 
     **Held out means not named.** A document named in ``held_out_file_names``
     is refused if its name appears in the draft's body: what the attorney
@@ -1693,12 +1692,14 @@ def render_docx_draft(
     product into the firm's record. Nothing leaves the firm; delivery to anyone
     outside is a separate, separately-gated act."""
     from . import draft_budget as budget
-    from .list_check import REVISE, list_refusal, record_check_refusal, refused, render_refusal
+    from .list_check import REVISE, list_refusal, no_class_refusal, record_check_refusal, refused, render_refusal
     from .record_check import run_record_check
     from .render import TemplateContentRefused, check_draft_content
 
     if not file_name.lower().endswith(".docx"):
         file_name = f"{file_name}.docx"
+    if not document_class:  # a draft is made only in the firm's own file for its class
+        return no_class_refusal(matter_id, file_name)
     try:
         check_draft_content(draft_markdown)
     except TemplateContentRefused as exc:
@@ -1746,9 +1747,7 @@ def render_docx_draft(
     if refusal:
         return render_refusal(matter_id, file_name, refusal, format_applied, library)
     encoded = base64.b64encode(data).decode("ascii")
-    extra = {"formatApplied": format_applied} if format_applied is not None else {}
-    if library is not None:
-        extra["libraryResolution"] = library
+    extra = {"formatApplied": format_applied, "libraryResolution": library}  # always set: a draft has a class
     return budget.file_by(
         clock,
         lambda: add_file(matter_id, file_name, content_base64=encoded, folder_id=folder_id),

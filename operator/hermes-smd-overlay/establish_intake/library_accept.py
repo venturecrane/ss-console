@@ -76,6 +76,11 @@ DOCUMENT_CLASSES = (
     "depo_outline",
     "letter",
     "settlement_statement",
+    "separate_statement",
+    "motion_package",
+    "minors_compromise",
+    "trial_binder",
+    "production_list",
 )
 
 #: The registry's variants, for the kinds that have them (the rest have none).

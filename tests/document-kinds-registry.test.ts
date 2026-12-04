@@ -120,10 +120,10 @@ function disagreement(
 }
 
 describe('the registry itself', () => {
-  it('declares eight kinds, each once, each with a known producer', () => {
+  it('declares thirteen kinds, each once, each with a known producer', () => {
     expect(registry.version).toBe(1)
-    expect(KINDS).toHaveLength(8)
-    expect(new Set(KINDS).size).toBe(8)
+    expect(KINDS).toHaveLength(13)
+    expect(new Set(KINDS).size).toBe(13)
     for (const k of registry.kinds) {
       expect(k.library_title, k.key).toMatch(/^[A-Z][A-Za-z ]+$/)
       expect(Array.isArray(k.variants), k.key).toBe(true)

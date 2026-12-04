@@ -271,3 +271,12 @@ def render_refusal(
     """A format or template-name refusal from either render tool."""
     extra = {"libraryResolution": library} if library is not None else {}
     return refused(matter_id, file_name, reason, [refusal], status=status, formatApplied=format_applied, **extra)
+
+
+def no_class_refusal(matter_id: str, file_name: str) -> dict[str, Any]:
+    """``render_docx_draft`` with no ``document_class``: a draft is made only in
+    the firm's own file for its class, so nothing is read, made or filed, and
+    the ``refused`` status pages SMD (``library_pick.NOT_MADE``)."""
+    from .library_pick import NOT_MADE
+
+    return refused(matter_id, file_name, "no_document_class", [NOT_MADE])

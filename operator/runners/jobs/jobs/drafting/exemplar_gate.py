@@ -3,30 +3,36 @@
 and written in the firm's own voice, the first time. A kind of document the
 firm has given no file for is a gap SMD builds, never a fallback.
 
-``require`` runs right after the matter's facts and destination are read and
-before the pull, the transcription and the digest (``run._walk``), so a class
-with no file of the firm's stops before anything is paid: ``no_firm_exemplar``,
-failed, SMD's, resumable once the file is pinned or accepted, the firm told
-nothing (``endings.py``).
+``require`` runs on every attempt right after the matter's facts and destination
+are read and before the pull, the transcription and the digest (``run._walk``),
+so a class with no usable file of the firm's stops before anything is paid:
+``no_firm_exemplar``, failed, SMD's, resumable once the file is pinned or
+accepted, the firm told nothing (``endings.py``). It asks nothing that costs:
+the resolver reads the seat's ledger and kept copies.
 
-A class passes when the firm's file for it is pinned in its drafting file
-(``format.firm_bases.<class>``, marked or styles) or accepted in its document
-library (an entry in the seat's installed ledger for the class, the firm's or
-the matter attorney's own). A class listed in ``EXEMPLARS_REQUIRED`` also needs
-the firm's finished documents pinned (``classes.<class>.exemplars``); it stops
-with the detail ``voice`` without them.
+The gate asks the one rule the file is chosen by at render
+(``library_pick.refusal``), so every file the render would refuse is refused
+here first: no pin and nothing accepted, a pin or an accepted file that is SMD's
+starter or made from it (by the marks the starter writes into its properties,
+never by the role styles every render adds), an accepted file
+the seat holds no copy of or whose contract the job cannot read, a ledger that
+cannot be read (``firm_base_unfit``, the code the render stops with). A class
+listed in ``EXEMPLARS_REQUIRED`` also needs the firm's finished documents
+pinned (``classes.<class>.exemplars``); it stops with the detail ``voice``
+without them.
 
-A revision is made in the filed document itself, so it never reaches this
-gate: its runners have their own walks (``revise/``).
+A revision of a brief is made in the filed document itself and never reaches
+this gate (``revise/run.py``). A revision of a form set lays its paper out in
+the class's file again, so its walk asks the gate before its paid call
+(``forms/revise_hook.py``).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from operator_connector_sdk.library import Attorney, read_installed
+from operator_connector_sdk.library import Attorney
 
-from .firm_rules import _spec_dir
 from .outcome import DraftingFailed
 
 CODE = "no_firm_exemplar"
@@ -36,47 +42,38 @@ BASE, VOICE = "base", "voice"
 #: (``classes.<class>.exemplars``). Closed and in code; empty until the firm's
 #: finals are pinned, because a listed class with none stops every request of it.
 EXEMPLARS_REQUIRED: tuple[str, ...] = ()
+#: What was done before the gate stops a job: on its first attempt nothing was
+#: paid or filed; on a resume, what was paid before stays paid and nothing more is.
+BEFORE_SPEND = "nothing was started"
+ON_RESUME = "nothing more was started and nothing was filed"
 
 
-def refused(cls: str, detail: str) -> DraftingFailed:
-    """The failure for a class with no file of the firm's: never client text."""
+def refused(cls: str, detail: str, *, why: str = "", tail: str = BEFORE_SPEND) -> DraftingFailed:
+    """The failure for a class with no file of the firm's: never client text.
+    ``tail`` is what was done before the stop, true where it is raised."""
     if detail == VOICE:
-        why = f"the firm has no finished document of its own pinned for {cls} (classes.{cls}.exemplars is empty)"
+        why = why or f"the firm has no finished document of its own pinned for {cls} (classes.{cls}.exemplars is empty)"
     else:
-        why = (
+        why = why or (
             f"the firm has no Word file of its own for {cls}: none pinned in format.firm_bases "
             "and none accepted in its library"
         )
-    return DraftingFailed(f"{CODE}: {detail}: {why}; nothing was started")
+    return DraftingFailed(f"{CODE}: {detail}: {why}; {tail}")
 
 
-def _accepted(cls: str, attorney: Attorney | None) -> bool:
-    """An entry for the class in the seat's installed ledger: the matter
-    attorney's own or the firm's (the slots ``resolve`` reads). A ledger that
-    cannot be read accepts nothing."""
-    ledger = read_installed(_spec_dir()).ledger
-    if ledger is None:
-        return False
-    if attorney is not None and ledger.entry_for(cls, attorney.key) is not None:
-        return True
-    return ledger.entry_for(cls, None) is not None
+def require(run: Any, attorney: Attorney | None, *, tail: str = BEFORE_SPEND) -> None:
+    """Raise ``no_firm_exemplar`` (or ``firm_base_unfit``) unless the class's
+    file is one the render will lay the document out in: the rule
+    ``library_pick.refusal`` holds for both. A listed class
+    (``EXEMPLARS_REQUIRED``) also needs the firm's finished documents."""
+    from . import library_pick
 
-
-def has_base(run: Any, attorney: Attorney | None) -> bool:
-    """The class's Word file is the firm's: pinned (marked or styles) or accepted."""
-    firm = run.firm
-    if firm.firm_base(run.cls) is not None or firm.styles_base(run.cls) is not None:
-        return True
-    return _accepted(run.cls, attorney)
-
-
-def require(run: Any, attorney: Attorney | None) -> None:
-    """Raise ``no_firm_exemplar`` unless the class has the firm's own file (and,
-    when ``EXEMPLARS_REQUIRED`` lists it, the firm's finished documents)."""
-    if not has_base(run, attorney):
-        raise refused(run.cls, BASE)
+    placing = getattr(run, "placing", None)
+    marked_ok = not (placing() if callable(placing) else False)  # the placing path lays no marked file
+    res = library_pick.ask(run, attorney)
+    library_pick.stop_if_refused(run, res, marked_ok=marked_ok, tail=tail)
     if run.cls in EXEMPLARS_REQUIRED and not run.firm.exemplar_paths(run.cls):
-        raise refused(run.cls, VOICE)
+        raise refused(run.cls, VOICE, tail=tail)
 
 
 def report(data: dict[str, Any]) -> list[str]:
@@ -115,7 +112,18 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if lines and all(x.endswith("passes yes") for x in lines) else 1
 
 
-__all__ = ["BASE", "CODE", "EXEMPLARS_REQUIRED", "VOICE", "has_base", "main", "refused", "report", "require"]
+__all__ = [
+    "BASE",
+    "BEFORE_SPEND",
+    "CODE",
+    "ON_RESUME",
+    "EXEMPLARS_REQUIRED",
+    "VOICE",
+    "main",
+    "refused",
+    "report",
+    "require",
+]
 
 if __name__ == "__main__":
     raise SystemExit(main())

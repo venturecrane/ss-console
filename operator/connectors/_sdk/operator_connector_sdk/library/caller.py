@@ -69,8 +69,11 @@ ACCEPTED = "accepted_library_file"
 PINNED = "pinned_firm_input"
 BY_NAME = "library_file_by_name"
 STARTER = "starter"
+#: A blank Word document: SMD's own working list when the firm has no list file
+#: (the chat tool's plain kinds), never a firm form and never the starter.
+PLAIN = "plain_working_document"
 NOT_STARTED = "not_started"
-FALLBACKS = (PINNED, BY_NAME, STARTER)
+FALLBACKS = (PINNED, BY_NAME, STARTER, PLAIN)
 SOURCES = (ACCEPTED, *FALLBACKS, NOT_STARTED)
 
 #: Who said yes to a firm's own edit of its accepted file: no person; the code.
@@ -386,6 +389,7 @@ __all__ = [
     "NOT_STARTED",
     "PATHS",
     "PINNED",
+    "PLAIN",
     "READER",
     "RECORD_NAME",
     "RECORD_SCHEMA_VERSION",

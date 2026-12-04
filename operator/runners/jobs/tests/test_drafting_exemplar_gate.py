@@ -128,12 +128,25 @@ def test_the_same_job_resumes_once_the_firms_file_is_pinned(tmp_path, opened):
 
 
 def test_a_pinned_file_passes_and_the_document_is_laid_out_in_it(tmp_path, opened):
-    """FALSIFIER: a gate that ignored pins stops every A&P class."""
-    from drafting_testkit import own_file_bytes
+    """FALSIFIER: a gate that ignored pins stops every A&P class. The file is
+    the firm's (not SMD's starter, ``is_starter_derived``), it is the one the
+    renderer opened, and the filed document carries the firm's own header."""
+    import io
 
+    import docx
+    from smokeball_connector.letterhead import is_starter_derived
+
+    from drafting_testkit import OWN_FILE_HEADER, own_file_bytes
+
+    own = own_file_bytes()
+    assert not is_starter_derived(docx.Document(io.BytesIO(own)))
     r, v, _seat, client = _run(tmp_path, own_files=True)
     assert v.outcome == "delivered", (v.stage, v.reason)
-    assert client.calls and opened == [own_file_bytes()]
+    assert client.calls and opened == [own]
+    filed = [f for f in deliver.out_dir(r.data).glob("*.docx") if not f.name.endswith("attorney notes.docx")]
+    assert len(filed) == 1
+    made = docx.Document(str(filed[0]))  # (the render adds SMD's role styles to any base it opens)
+    assert OWN_FILE_HEADER in [p.text for p in made.sections[0].header.paragraphs]
     assert json.loads((r.data / "state.json").read_text())["exemplar"]["status"] == "done"
 
 
@@ -172,8 +185,10 @@ def _fake(tmp_path: Path, cls: str = CLS, *, exemplars: tuple[str, ...] = ()) ->
     return SimpleNamespace(cls=cls, data=data, seat=None, firm=firm)
 
 
-def test_an_attorneys_own_accepted_file_passes_for_that_attorneys_matter_only(spec, tmp_path):
-    lt.install(spec, lt.entry(MemoryLibrary(), "acc-1", CLS, b"x", attorney="a-one"))
+def test_an_attorneys_own_accepted_file_passes_for_that_attorneys_matter_only(spec, tmp_path, monkeypatch):
+    lib = MemoryLibrary()
+    lt.install(spec, lt.entry(lib, "acc-1", CLS, _styles_file("ALPHA EXAMPLE LAW"), attorney="a-one"))
+    monkeypatch.setattr(library_pick, "open_store", lambda _seat: lib)
     ann = Attorney("a-one", "Alpha Example")
     exemplar_gate.require(_fake(tmp_path), ann)
     with pytest.raises(DraftingFailed, match=f"^{REASON}: base: "):
@@ -182,10 +197,12 @@ def test_an_attorneys_own_accepted_file_passes_for_that_attorneys_matter_only(sp
         exemplar_gate.require(_fake(tmp_path), None)
 
 
-def test_an_unreadable_ledger_accepts_nothing(spec, tmp_path):
+def test_an_unreadable_ledger_stops_at_the_gate_with_the_renders_own_code(spec, tmp_path):
+    """The render refuses a job whose ledger cannot be read (``firm_base_unfit``),
+    pinned file or not; the gate asks the same rule, so it refuses first."""
     lt.install(spec, lt.entry(MemoryLibrary(), "acc-1", CLS, b"x"))
     (spec / "library" / "accepted.json").write_text("{}")
-    with pytest.raises(DraftingFailed, match=f"^{REASON}: base: "):
+    with pytest.raises(DraftingFailed, match="^firm_base_unfit: .*cannot_look"):
         exemplar_gate.require(_fake(tmp_path), None)
 
 
@@ -235,7 +252,7 @@ def test_no_class_requires_exemplars_today():
 def test_a_listed_class_with_no_exemplars_stops_with_voice_and_with_them_passes(tmp_path, monkeypatch):
     """FALSIFIER: a gate that never reads the tuple passes the listed class."""
     monkeypatch.setattr(exemplar_gate, "EXEMPLARS_REQUIRED", (CLS,))
-    monkeypatch.setattr(exemplar_gate, "has_base", lambda _run, _who: True)
+    monkeypatch.setattr(library_pick, "stop_if_refused", lambda *_a, **_k: None)  # the base is not the question
     with pytest.raises(DraftingFailed, match=f"^{REASON}: voice: "):
         exemplar_gate.require(_fake(tmp_path), None)
     exemplar_gate.require(_fake(tmp_path, exemplars=("final-one.md",)), None)

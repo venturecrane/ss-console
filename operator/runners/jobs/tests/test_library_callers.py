@@ -454,6 +454,10 @@ def _chat(monkeypatch, tmp_path) -> tuple[bytes | None, dict]:
     )
     monkeypatch.setenv(library.CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
     monkeypatch.setattr(server, "_get_client", lambda: SimpleNamespace())
+    # With nothing accepted, the firm's file of the kind's name in its Document
+    # Library (never SMD's starter, which the tool refuses since 2026-12-03).
+    by_name = library.ResolvedTemplate(_styles_file("BY NAME"), "Template - Memo.docx", "tpl-1", "m-lib", "f-lib")
+    monkeypatch.setattr(library, "resolve_template", lambda *_a: by_name)
     _data, _fmt, refusal, record = server._render_with_format("# Heading\n\nBody.", "memo")
     assert refusal is None
     return seen[0], record

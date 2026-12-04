@@ -217,7 +217,7 @@ columns.
    it in the Gaps section (Shape B if it blocks assembly). Never invent the missing
    piece.
 5. **File and log** - The assembled artifact is a Word document: file it with
-   `mcp_smokeball_render_docx_draft` (Shape A in `references/output-format.md` is the
+   `mcp_smokeball_render_docx_draft` with `document_class="separate_statement"` (Shape A in `references/output-format.md` is the
    `draft_markdown`) and confirm it with `get_file` and a `read_document` spot check;
    the note names the file. Log the assembly with one file note
    (`create_memo`: what was assembled into which file, and the gaps). The statement is
