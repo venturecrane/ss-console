@@ -4,6 +4,7 @@
   "tracking": "https://github.com/venturecrane/ss-console/issues/3432",
   "allow": {
     "GHSA-mrhx-c7xc-m3w5": "zod <4.6.6, only in operator/npm/clio-mcp: @oktopeak/clio-mcp (latest 2.4.0) requires zod ^3 and no 3.x carries the fix (rechecked 2026-11-02: 2.4.0 still requires ^3.25.76, the only patched zod is 4.6.6+); the Clio MCP is enabled on no seat (only _template references clio), so nothing reaches it. Root is fixed (zod 4.6.7).",
+    "GHSA-m6qr-m48x-3xhh": "cross-spawn >=7.0.4 <7.1.0 argument injection ON WINDOWS only (backslashes before a double quote); advisory published 2026-12-04, same package, same fix and same reach as GHSA-ghv9-86vm-4v8m: no seat, worker or CI runner here runs Windows, reached only through eslint (dev tooling) and clio-mcp (enabled on no seat). Patched 7.1.0 (2026-11-28) clears the .npmrc cooldown on 2026-12-05; dependabot #4288/#4289 land it.",
     "GHSA-ghv9-86vm-4v8m": "cross-spawn <7.1.0 command injection when spawning batch files ON WINDOWS only: no seat, worker or CI runner here runs Windows; reached only through eslint (dev tooling). The patched 7.1.0 was published 2026-11-28 and clears the .npmrc 7-day cooldown on 2026-12-05."
   }
 }
