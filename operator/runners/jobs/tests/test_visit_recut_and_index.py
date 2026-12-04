@@ -213,6 +213,18 @@ def test_halves_are_split_again_down_to_one_page_and_only_one_page_still_cut_off
     assert R.read(sr.d) is None
 
 
+def test_the_saved_reader_finds_the_halves_of_a_batch_cut_off_and_split(tmp_path: Path):
+    sr = sr_for(tmp_path, {"many.pdf": MANY}, LongPages(most=2))  # type: ignore[arg-type]
+    assert visit_cut.run(sr) == 0
+    calls = len(sr.doorway.calls)
+    f = json.loads((sr.slug_dir / "units" / "u.json").read_text(encoding="utf-8"))[0]
+    saved = IX.Saved(sr.d, "mech-model")
+    got = saved(f, L.WN.pages_of(MANY))
+    assert sorted(got) == list(range(1, 11)), "every page answered in a half is read back at $0"
+    assert saved.found == len([c for c in sr.doorway.calls if len(c) <= 2]), "one saved answer per answered half"
+    assert len(sr.doorway.calls) == calls
+
+
 def test_record_pages_go_out_ten_consecutive_pages_of_one_file_at_a_time(tmp_path: Path):
     many = doc(*[f"{FAC}\nExercise log\n{BODY_A}"] * 25)
     bill = "STATEMENT OF ACCOUNT\nAmount due $120.00\nCPT 97110 therapeutic exercise $120.00\nBalance due $120.00"

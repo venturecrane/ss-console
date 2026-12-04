@@ -156,3 +156,87 @@ def test_recorded_labels_replay_to_the_same_cut():
     first = CUT.cut(files, labels=reader)
     again = CUT.cut(files, labels=L.Replay(reader.recorded))
     assert sorted(first.visits) == sorted(again.visits) == [("2026-01-14", FAC)]
+
+
+# ---------------------------------------------------------------------------
+# Day-month-name dates (an imaging centre prints 14-Jan-2026)
+# ---------------------------------------------------------------------------
+
+
+def test_a_hyphenated_day_month_four_digit_year_is_read():
+    assert S.dates_in("Exam date: 14-Jan-2026") == ["2026-01-14"]
+    assert S.dates_in("Exam date: 3-september-2025") == ["2025-09-03"]
+
+
+def test_a_hyphenated_day_month_two_digit_year_is_read():
+    assert S.dates_in("Exam date: 14-JAN-26") == ["2026-01-14"]
+
+
+def test_a_day_month_year_with_no_separator_is_read():
+    assert S.dates_in("Exam date: 14Jan2026") == ["2026-01-14"]
+    assert S.dates_in("Exam date: 14jan26") == ["2026-01-14"]
+
+
+def test_a_day_month_run_into_other_characters_is_not_a_date():
+    assert S.dates_in("Ref 114Jan2026 / A14Jan2026 / 14-Jan2026 / Jan-26") == []
+
+
+def test_an_mri_page_keys_by_its_performed_day_month_name_date():
+    page = f"{FAC}\nMRI cervical spine without contrast\nExam performed: 14-Jan-2026\nNo fracture. C5-6 disc bulge."
+    files = {"mri.pdf": doc(page, f"{FAC}\nImpression: C5-6 disc bulge without stenosis.\nRead 15-Jan-26")}
+    rows = {("mri.pdf", 1): {"facility": FAC, "starts": True, "dates": [d("14-Jan-2026", "performed")]},
+            ("mri.pdf", 2): {"facility": FAC, "starts": False, "dates": [d("15-Jan-26", "reported")]}}  # fmt: skip
+    c = CUT.cut(files, labels=Rows(rows))
+    assert c.files[0].labels[1].date == "2026-01-14"
+    assert sorted(c.visits) == [("2026-01-14", FAC)]
+    assert {p for s in c.visits[("2026-01-14", FAC)].sections for p in s.pages} == {1, 2}
+    all_placed(files, c)
+
+
+# ---------------------------------------------------------------------------
+# Stay banners: a page whose only dates are its stay keys to the stay
+# ---------------------------------------------------------------------------
+
+ED_BANNER = f"{FAC}\nDOE, PAT  MRN 0001234  Adm: 02/20/2026  D/C: 02/20/2026"
+ONE_DAY = {"admit": "02/20/2026", "discharge": "02/20/2026"}
+
+
+def test_a_one_day_ed_stay_whose_pages_print_only_the_banner_is_one_visit():
+    files = {"ed.pdf": doc(
+        f"{ED_BANNER}\nEmergency department record\nChief complaint: neck pain after a collision.",
+        f"{ED_BANNER}\nNursing notes\nPain four of ten, ice applied, ambulatory.",
+        f"{ED_BANNER}\nDischarge instructions\nCervical strain. Ibuprofen as directed.",
+    )}  # fmt: skip
+    rows = {("ed.pdf", p): {"facility": FAC, "starts": True, "stay": ONE_DAY,
+                            "dates": [d("02/20/2026", "admission")]} for p in (1, 2, 3)}  # fmt: skip
+    c = CUT.cut(files, labels=Rows(rows))
+    assert all(c.files[0].labels[p].by_stay and c.files[0].labels[p].date == "2026-02-20" for p in (1, 2, 3))
+    assert sorted(c.visits) == [("2026-02-20", FAC)] and c.residual == []
+    assert {p for s in c.visits[("2026-02-20", FAC)].sections for p in s.pages} == {1, 2, 3}
+    all_placed(files, c)
+
+
+def test_a_two_day_stay_keeps_own_dated_pages_and_puts_banner_only_pages_in_the_discharge_day():
+    banner = f"{FAC}\nDOE, PAT  MRN 0001234  Adm: 02/20/2026  D/C: 02/21/2026"
+    stay = {"admit": "02/20/2026", "discharge": "02/21/2026"}
+    files = {"stay.pdf": doc(
+        f"{banner}\nED provider note\nDate of service: 02/20/2026\nNeck pain after a collision; observed overnight.",
+        f"{banner}\nCT cervical spine negative. Admitted to observation for pain control.",
+        f"{banner}\nObservation unit record\nPain controlled overnight on oral medication.",
+        f"{banner}\nWalking the hall, tolerating diet. Discharged home with a soft collar.",
+    )}  # fmt: skip
+    rows = {("stay.pdf", 2): {"facility": FAC, "starts": False, "stay": stay, "dates": []},
+            ("stay.pdf", 3): {"facility": FAC, "starts": True, "stay": stay, "dates": []},
+            ("stay.pdf", 4): {"facility": FAC, "starts": False, "stay": stay, "dates": []}}  # fmt: skip
+    c = CUT.cut(files, labels=Rows(rows))
+    assert sorted(c.visits) == [("2026-02-20", FAC), ("2026-02-21", FAC)] and c.residual == []
+    assert {p for s in c.visits[("2026-02-20", FAC)].sections for p in s.pages} == {1, 2}, "a note's second page"
+    assert {p for s in c.visits[("2026-02-21", FAC)].sections for p in s.pages} == {3, 4}
+    all_placed(files, c)
+
+
+def test_a_stay_not_printed_on_the_page_keys_nothing():
+    lab = L.page_label({"stay": ONE_DAY, "dates": []}, f"{FAC}\nNursing notes\nPain four of ten.", None)
+    assert lab.date is None and not lab.by_stay
+    half = L.page_label({"stay": {"admit": "02/20/2026", "discharge": ""}, "dates": []}, ED_BANNER, None)
+    assert half.date is None, "a stay with no discharge date keys nothing"

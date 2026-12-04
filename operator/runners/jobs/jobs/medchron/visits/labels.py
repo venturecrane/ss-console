@@ -20,6 +20,11 @@ Code finds each date on the page's own lines, so the reader quotes none. Code de
 * inside a stay (the page states an admit date), it falls within admit through
   discharge.
 
+A page with no accepted date whose answer gives a stay, its admit and
+discharge both printed on the page (a hospital banner, "Adm: ..., D/C: ..."),
+keys to the stay's discharge date (``stay_key``, ``Label.by_stay``), unless the reader
+named a date of the page's own care that code refused (``offered``).
+
 A page with one accepted date is labelled with it (``Label.date``); a page with
 two keeps both (``Label.dates``) and no single date: unless the line cutter
 splits it by its own opening lines, it is residual (``sections.cut_file``).
@@ -71,10 +76,13 @@ class Label:
     stay: tuple[str | None, str | None] | None = None
     #: Every accepted date; two or more and the page has no single date.
     dates: tuple[str, ...] = ()
+    #: The page has no accepted date of its own and keys to its stay (``stay_key``).
+    by_stay: bool = False
 
     def as_json(self) -> dict[str, Any]:
         return {"date": self.date, "facility": self.facility, "starts_document": self.starts_document,
-                "stay": list(self.stay) if self.stay else None, "dates": list(self.dates)}  # fmt: skip
+                "stay": list(self.stay) if self.stay else None, "dates": list(self.dates),
+                "by_stay": self.by_stay}  # fmt: skip
 
     @classmethod
     def from_json(cls, row: dict[str, Any]) -> Label:
@@ -85,6 +93,7 @@ class Label:
             bool(row.get("starts_document")),
             (stay[0] or None, stay[1] or None) if isinstance(stay, list) and len(stay) == 2 else None,
             tuple(str(d) for d in row.get("dates") or ()),
+            bool(row.get("by_stay")),
         )
 
 
@@ -138,13 +147,38 @@ def accepted(row: dict[str, Any], text: str, dob: str | None) -> tuple[str, ...]
     return tuple(sorted(out))
 
 
+def offered(row: dict[str, Any]) -> bool:
+    """The reader named a date of this page's own care (any keying role), accepted or not:
+    a page whose own date code refused (outside its stay, a fax stamp) never keys to the stay."""
+    return any(isinstance(d, dict) and str(d.get("r") or "").strip().lower() in KEYING_ROLES
+               for d in row.get("dates") or [])  # fmt: skip
+
+
+def stay_key(stay: tuple[str | None, str | None] | None, text: str) -> str | None:
+    """The date a page with no accepted date of its own keys to by its stay
+    banner: the discharge date, when the admit and discharge dates are both
+    parsed and both printed on a line of the page. A one-day stay keys to that
+    day; a longer stay's banner-only page joins the visit of its discharge
+    date at its facility."""
+    if stay is None or not stay[0] or not stay[1] or stay[1] < stay[0]:
+        return None
+    # The page's own lines, its patient banner kept: a hospital prints the stay
+    # on the same line as the name, birth date and MRN (``signals.PATIENT_BANNER``).
+    printed = {d for ln in str(text or "").splitlines() for d in S.dates_in(ln)}
+    return stay[1] if {stay[0], stay[1]} <= printed else None
+
+
 def page_label(row: dict[str, Any], text: str, dob: str | None, canon: Any = None) -> Label:
-    """The label of one page from its answer row, accepted by code."""
+    """The label of one page from its answer row, accepted by code; a page with
+    no accepted date keys to its printed stay (``stay_key``)."""
     dates = accepted(row, text, dob)
     fac = str(row.get("facility") or "").strip() or None
     if fac and canon is not None:
         fac = canon(fac)
-    return Label(dates[0] if len(dates) == 1 else None, fac, bool(row.get("starts")), stay_of(row), dates)
+    stay = stay_of(row)
+    if not offered(row) and (by_stay := stay_key(stay, text)):
+        return Label(by_stay, fac, bool(row.get("starts")), stay, (by_stay,), by_stay=True)
+    return Label(dates[0] if len(dates) == 1 else None, fac, bool(row.get("starts")), stay, dates)
 
 
 def rows_by_page(answer: Any) -> dict[int, dict[str, Any]]:

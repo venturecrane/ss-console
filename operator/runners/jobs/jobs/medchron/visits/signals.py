@@ -1,7 +1,8 @@
 """What code reads off a line or a page before any visit is cut. $0, no model.
 
 * dates in every spelling a record prints them (03/04/2025, 03-04-2025,
-  2025-03-04, March 4, 2025, 4 March 2025), each as ISO ``YYYY-MM-DD``;
+  2025-03-04, March 4, 2025, 4 March 2025, 04-Mar-2025, 04-Mar-25, 04Mar2025),
+  each as ISO ``YYYY-MM-DD``;
 * the line that opens a section (``opening``): a date-of-service or author
   heading, an exam, study, collected, procedure or report date line, or an
   enumerated session line ("Visit 5, 04/02/2025", "Session 3"), never a
@@ -52,6 +53,9 @@ _MDY = re.compile(r"(?<![\d/-])(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})(?![\d/-])
 _ISO = re.compile(r"(?<![\d/-])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d/-])")
 _MDY_NAME = re.compile(rf"\b({_MON})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})\b", re.I)
 _DMY_NAME = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MON})\.?,?\s+(\d{{4}})\b", re.I)
+#: 14-Jan-2026, 14-Jan-26, 14Jan2026, 14JAN26: the same separator (a hyphen or
+#: none) on both sides of the month.
+_DMON = re.compile(rf"(?<![\w/-])(\d{{1,2}})(-?)({_MON})\2(\d{{4}}|\d{{2}})(?![\w/-])", re.I)
 
 
 def _iso(y: int, m: int, d: int) -> str | None:
@@ -76,6 +80,9 @@ def dates_in(text: str) -> list[str]:
             found.append((m.start(), d))
     for m in _DMY_NAME.finditer(text or ""):
         if d := _iso(int(m.group(3)), MONTHS[m.group(2).lower()], int(m.group(1))):
+            found.append((m.start(), d))
+    for m in _DMON.finditer(text or ""):
+        if d := _iso(int(m.group(4)), MONTHS[m.group(3).lower()], int(m.group(1))):
             found.append((m.start(), d))
     return list(dict.fromkeys(d for _, d in sorted(found)))
 

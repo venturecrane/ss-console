@@ -326,7 +326,9 @@ def _by_label(
 ) -> Section | None:
     """A page with no opening line, decided by its label; the running section after it.
 
-    In this order: (b) an accepted date other than the running section's, or
+    In this order: (b0) a page keyed only by its stay banner (``labels.stay_key``)
+    that starts no document continues a running section of the same stay and
+    facility (a note's second page); (b) an accepted date other than the running section's, or
     another facility: a section of kind "page" opens at the page top; (c) the
     running section's date: the page continues it; (d) no date and no new
     document: the page continues the running section; (e) otherwise (two
@@ -336,6 +338,9 @@ def _by_label(
     lines = [(page, n, ln) for n, ln in numbered]
     where = fac or lab.facility
     other_place = bool(cur and where and cur.facility and S.facility_key(where) != S.facility_key(cur.facility))
+    if cur is not None and _inside_stay(lab, cur) and not lab.starts_document and not other_place:  # (b0)
+        cur.lines.extend(lines)
+        return cur
     if lab.date and (cur is None or lab.date != cur.date or other_place):  # (b)
         new = Section(file_index, f, lab.date, "page", where)
         new.dates.add(lab.date)
@@ -352,6 +357,15 @@ def _by_label(
     if lab.starts_document or lab.dates or other_place:
         starts.add(page)
     return None
+
+
+def _inside_stay(lab: L.Label, cur: Section) -> bool:
+    """`lab` is keyed by its stay banner alone and the running section's date
+    falls inside that stay."""
+    if not lab.by_stay or lab.stay is None or not cur.date:
+        return False
+    admit, discharge = lab.stay
+    return bool(admit and discharge and admit <= cur.date <= discharge)
 
 
 def _undated_runs(

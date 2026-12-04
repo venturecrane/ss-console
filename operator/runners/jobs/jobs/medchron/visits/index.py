@@ -127,14 +127,22 @@ class Saved(L.Labeller):
         self.found = 0
 
     def answers(self, f: dict[str, Any], batch: list[WN.Page]) -> dict[int, dict[str, Any]]:
+        """One batch's saved rows; a batch with no usable answer of its own (cut
+        off, or never saved whole) is read from its halves, split exactly as
+        ``Indexer.answers`` splits it, down to one page."""
         user = L.render(f, batch)
         path = SA.saved_path(self.cache, KIND, self.system, self.model, user)
         try:
             saved = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
         except (OSError, ValueError):
             saved = None
-        if not isinstance(saved, dict) or saved.get("stop_reason") in ("refusal", "max_tokens"):
+        if isinstance(saved, dict) and saved.get("stop_reason") == "refusal":
             return {}
+        if not isinstance(saved, dict) or saved.get("stop_reason") == "max_tokens":
+            if len(batch) == 1:
+                return {}
+            half = len(batch) // 2
+            return {**self.answers(f, batch[:half]), **self.answers(f, batch[half:])}
         got = valid(SA.parse_json(str(saved.get("text") or "")))
         if got is None:
             return {}
