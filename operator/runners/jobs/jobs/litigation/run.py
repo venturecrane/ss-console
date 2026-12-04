@@ -146,8 +146,14 @@ class LitigationRun(BookStages, RunBase):
 
     # ---- stages -----------------------------------------------------------------------
     def _inventory(self) -> None:
-        inv = inventory.build(self.seat, self.firm, self.job, self.data, self.log)
+        inv = inventory.build(
+            self.seat, self.firm, self.job, self.data, self.log, manifest.tracked(self.state), self._number_of
+        )
         dump(self.data / "inventory.json", inv)
+
+    def _number_of(self, mid: str) -> str:
+        """A matter's number as the last list stored it; its id when none did."""
+        return str((manifest.load_prior(self.state, mid) or {}).get("number") or mid)
 
     def _matters(self) -> list[dict[str, Any]]:
         return list(self._json("inventory.json")["matters"])
@@ -396,10 +402,12 @@ class LitigationRun(BookStages, RunBase):
         if cleared:
             g["not_in_file"] = cleared
         # A matter whose Smokeball stage could not be read is off this list, by
-        # name; the rest of the list goes out (``stage.py``).
-        no_stage = self._json("inventory.json").get("stage_unreadable") or []
-        if no_stage:
-            g["notes"][stage_mod.UNREADABLE] = [(x["number"], x["why"]) for x in no_stage]
+        # name; the rest of the list goes out. A matter the last list carried
+        # that this one does not is named with why (``stage.py``).
+        inv = self._json("inventory.json")
+        for note, key in ((stage_mod.UNREADABLE, "stage_unreadable"), (stage_mod.LEFT, "left_scope")):
+            if inv.get(key):
+                g["notes"][note] = [(x["number"], x["why"]) for x in inv[key]]
         unread = passes.unread_matters(self)
         if unread:  # every other matter was read; the list holds until these are
             g["issues"]["matter could not be read"] = [(u["number"], u["stage"], u["reason"][:120]) for u in unread]
