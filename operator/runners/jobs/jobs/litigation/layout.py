@@ -61,6 +61,9 @@ KEY = "printout"
 SECTIONS = ("dates", "defendants", "discovery", "case_notes", "disc_responses_due", "depositions")
 #: The sections the PDF printed before the recipe, in their order: the default.
 DEFAULT_SECTIONS = SECTIONS[:4]
+#: The sections that carry a case's dates: printed under every recipe
+#: (``Layout.sections_for``), after the recipe's own where it leaves one out.
+DATED = ("dates", "defendants", "discovery")
 ORDERS = ("kind", "date")
 DEFAULT_TITLE = "Court dates"
 #: A defendant column the recipe adds beside ``percase.DEF_COLS``: the answer's filed date.
@@ -104,14 +107,14 @@ class Layout:
     columns: tuple[str, ...] | None = None  # None: every defendant column
 
     def shows(self, section: str) -> bool:
-        return section in self.sections
+        """The section prints: the recipe lists it, or it carries dates (``DATED``)."""
+        return section in self.sections or section in DATED
 
     def sections_for(self, m: dict[str, Any]) -> tuple[str, ...]:
-        """The case's sections: the recipe's, and the 12-section discovery
-        after them where the case holds that read and the recipe left it out."""
-        if isinstance(m.get("discovery12"), dict) and "discovery" not in self.sections:
-            return (*self.sections, "discovery")
-        return self.sections
+        """The case's sections: the recipe's, in its order, then every section
+        that carries a date (``DATED``) the recipe left out, in the default
+        order. A recipe chooses and orders; it never drops a date."""
+        return (*self.sections, *(s for s in DATED if s not in self.sections))
 
     def _as(self, kind: str | None) -> str | None:
         """The kind as the recipe names it: itself, or its parent when only that is listed."""

@@ -73,14 +73,18 @@ def test_the_title_heads_the_court_dates(tmp_path: Path):
     assert "\nCalendar\n" in text and "\nCourt dates\n" not in text
 
 
-def test_sections_are_left_out_and_reordered(tmp_path: Path):
+def test_sections_are_reordered_and_a_dated_one_is_never_dropped(tmp_path: Path):
+    """A recipe orders its sections and may leave out Case notes; every section
+    carrying a date (court dates, defendants, discovery) still prints, after
+    the recipe's own (re-review of #4357)."""
     shown = _case("merged")["shown"]
     text = _text(tmp_path, shown, _lay(sections=["defendants", "dates"]))
     page = _page(text, "1006")
-    assert page.index("Defendants") < page.index("Court dates")
-    assert "\nDiscovery\n" not in text and "Case notes" not in text
-    only = _text(tmp_path, shown, _lay(sections=["dates"]))
-    assert "Defendants" not in only and "Court dates" in only
+    assert page.index("Defendants") < page.index("Court dates") < page.index("\nDiscovery\n")
+    assert "Case notes" not in text
+    only = _page(_text(tmp_path, shown, _lay(sections=["dates"])), "1006")
+    assert only.index("Court dates") < only.index("Defendants") < only.index("\nDiscovery\n")
+    assert layout.Layout(sections=("case_notes",)).sections_for({}) == ("case_notes", *layout.DATED)
 
 
 def test_next_row_off_prints_each_calendar_event_once(tmp_path: Path):
@@ -222,12 +226,13 @@ def test_the_read_back_passes_under_a_recipe_and_fails_on_a_missing_date(tmp_pat
 
 
 def test_the_read_back_does_not_ask_for_a_section_the_recipe_leaves_out(tmp_path: Path):
-    shown = _case("court_only")["shown"]
+    """Case notes, the one section carrying no date, may be left out."""
+    shown = _case("merged")["shown"]
     lay = _lay(sections=["dates"])
     out = tmp_path / "x.pdf"
     printout.build(shown, out, AS_OF, layout=lay)
     assert printout.check(out, shown, lay) == []
-    assert any("sections are not printed (Defendants" in p for p in printout.check(out, shown))
+    assert any("sections are not printed (Case notes" in p for p in printout.check(out, shown))
 
 
 def test_the_discovery_job_keeps_its_breakdown_under_any_recipe(tmp_path: Path):
@@ -423,17 +428,23 @@ def test_the_disc_responses_due_fill_from_the_discovery_read():
     assert len(rows) == 1 and rows[0][2].startswith("2027-01-25 (RFP.pdf")
 
 
-def _not_filed(notes: str) -> dict[str, Any]:
+def _not_filed(notes: str, settled: bool = False) -> dict[str, Any]:
     m = copy.deepcopy(_matter(_case("merged")["shown"], "1006"))
+    if settled:  # a recorded settlement: each defendant's status
+        m["defendants"] = [{**d, "status": "Settled"} for d in m["defendants"]] or [
+            {"name": "Def", "status": "Settled"}
+        ]
     return {**m, "complaint_filed": {}, "notes": notes}
 
 
 def test_the_no_suit_line_prints_only_for_a_case_settled_before_suit(tmp_path: Path):
     line = FIRM_RECIPE["no_suit"]
     lay = _lay(no_suit=line)
-    settled, open_ = _not_filed("Settled before suit; release signed."), _not_filed("Demand out to the carrier.")
+    settled, open_ = _not_filed("Release signed.", settled=True), _not_filed("Demand out to the carrier.")
     assert printpage.suit_line(settled, lay) == line
     assert printpage.suit_line(open_, lay) == "No complaint filed"
+    # Words in the notes never make the line (re-review of #4357): only a recorded settlement does.
+    assert printpage.suit_line(_not_filed("Settled before suit; release signed."), lay) == "No complaint filed"
     assert printpage.suit_line(_not_filed("Not settled yet."), lay) == "No complaint filed"
     assert printpage.suit_line(settled, layout.DEFAULT) == ""  # no recipe: nothing new
     filed = _matter(_case("merged")["shown"], "1006")  # a complaint date: no line
@@ -448,6 +459,7 @@ def test_the_firms_recipe_prints_and_reads_back(tmp_path: Path):
     printout.build(shown, out, AS_OF, layout=lay)
     text = "\f".join(printout.text_of(out))
     assert "Upcoming Dates" in text and "Next court date" not in text and "Court papers say" not in text
-    assert "Defendant\nstatus" not in text and "Case notes" not in text and "\nDiscovery\n" not in text
+    assert "Defendant\nstatus" not in text and "Case notes" not in text
+    assert "\nDiscovery\n" in text  # it carries dates: no recipe drops it (re-review of #4357)
     assert "2027-01-11" not in _page(text, "1001")  # a discovery cutoff: not one of the firm's kinds
     assert printout.check(out, shown, lay) == [] and printout.scan(out) == []
