@@ -13,9 +13,11 @@ Every answer goes through ``stages/saved_answers.ask``: saved by sha256 of
 nothing twice. The accepted labels are recorded in ``visits.json``
 (``page_labels``) and given back at $0 (``labels.Replay``) by ``map``'s re-cut.
 
-A request refused, or cut off at its output limit, after its attempts raises
-``saved_answers.Refused``/``CutOff``; ``visit_cut`` exits 75 (failed,
-resumable: every saved answer is kept). A reply that never parses as the
+A request cut off at its output limit after its attempts is split in half and
+each half asked on its own, down to one page. A request refused after its
+attempts, or one page still cut off, raises ``saved_answers.Refused``/
+``CutOff``; ``visit_cut`` exits 75 (failed, resumable: every saved answer is
+kept). Each reply's output tokens per page are logged. A reply that never parses as the
 JSON asked for (``Invalid``) labels nothing: those pages are cut by their
 own opening lines and page titles alone.
 """
@@ -57,9 +59,16 @@ class Indexer(L.Labeller):
         self.cache = Path(run_dir) / DIR
         self.system = prompts.raw(PROMPT)
         self.model = llm.model_for(sr.cfg, TIER)
+        self.splits = 0
 
     def answers(self, f: dict[str, Any], batch: list[WN.Page]) -> dict[int, dict[str, Any]]:
+        """The rows of one batch. A batch cut off at its larger cap is split in
+        half and each half asked on its own (its own saved answer, keyed by its
+        own text), down to one page; only one page still cut off raises."""
+        key = f"{f['id']}:{batch[0].number}-{batch[-1].number}"
         try:
+            if len(batch) > 1 and self._cut_off_before(L.render(f, batch)):
+                raise SA.CutOff(KIND, key, 0, "on an earlier run")  # a resume never pays for it again
             got = SA.ask(
                 self.sr.doorway,
                 self.system,
@@ -68,15 +77,42 @@ class Indexer(L.Labeller):
                 self.cache,
                 stage=STAGE,
                 kind=KIND,
-                key=f"{f['id']}:{batch[0].number}-{batch[-1].number}",
+                key=key,
                 validate=valid,
                 max_tokens=MAX_TOKENS,
                 retry_max_tokens=RETRY_MAX_TOKENS,
                 log=self.sr.log,
+                on_reply=lambda r: self._tokens(key, len(batch), r),
             )
         except SA.Invalid:
             return {}
+        except SA.CutOff:
+            if len(batch) == 1:
+                raise
+            half = len(batch) // 2
+            self.splits += 1
+            self.sr.log(f"  {STAGE} {KIND} {key}: cut off at {RETRY_MAX_TOKENS} tokens; asking its halves")
+            return {**self.answers(f, batch[:half]), **self.answers(f, batch[half:])}
         return L.rows_by_page(got)
+
+    def _cut_off_before(self, user: str) -> bool:
+        """This request's saved answer was cut off at the larger cap after its attempts."""
+        path = SA.saved_path(self.cache, KIND, self.system, self.model, user)
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+        except (OSError, ValueError):
+            return False
+        return (
+            isinstance(saved, dict)
+            and saved.get("stop_reason") == "max_tokens"
+            and int(saved.get("attempt") or 0) >= SA.ATTEMPTS
+        )
+
+    def _tokens(self, key: str, pages: int, reply: Any) -> None:
+        out = getattr(getattr(reply, "usage", None), "output_tokens", None)
+        if isinstance(out, int):
+            stop = getattr(reply, "stop_reason", None)
+            self.sr.log(f"  {STAGE} {KIND} {key}: {out} output tokens, {out // max(pages, 1)} a page ({stop})")
 
 
 class Saved(L.Labeller):

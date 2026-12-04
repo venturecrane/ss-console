@@ -21,6 +21,7 @@ Every file and name here is invented.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace as NS
 from typing import Any
@@ -164,6 +165,50 @@ def test_a_label_request_refused_or_cut_off_after_its_attempts_fails_resumable(t
     assert list((sr.d / IX.DIR).glob(f"{IX.KIND}-*.json")), "the failed answer is kept for the next run"
     if stop == "max_tokens":
         assert sr.doorway.calls[1]["max_tokens"] == IX.RETRY_MAX_TOKENS
+
+
+class LongPages:
+    """Labels every page with no date, but cuts off any request over `most` pages; records each call's pages."""
+
+    def __init__(self, most: int = 10) -> None:
+        self.most = most
+        self.calls: list[list[int]] = []
+
+    def call(self, stage: str, **kw: Any) -> NS:
+        pages = [int(p) for p in re.findall(r"\[p\.(\d+)\]", kw["messages"][0]["content"])]
+        self.calls.append(pages)
+        if len(pages) > self.most:
+            return NS(text='{"pages": [', stop_reason="max_tokens", usage=NS(output_tokens=kw["max_tokens"]))
+        rows = [{"page": p, "service_dates": [], "starts_document": False} for p in pages]
+        return NS(text=json.dumps({"pages": rows}), stop_reason="end_turn", usage=NS(output_tokens=40 * len(pages)))
+
+
+MANY = doc(*[f"{FAC}\nExercise log\n{BODY_A}"] * 20)
+
+
+def test_a_batch_cut_off_after_its_retry_is_asked_in_halves_and_every_page_is_labelled(tmp_path: Path):
+    sr = sr_for(tmp_path, {"many.pdf": MANY}, LongPages())  # type: ignore[arg-type]
+    assert visit_cut.run(sr) == 0
+    calls = sr.doorway.calls
+    assert [len(c) for c in calls] == [20, 20, 10, 10], "the whole batch twice, then each half once"
+    rec = R.read(sr.d)
+    assert rec is not None and sorted(rec["page_labels"]) == sorted(f"id-many:{p}" for p in range(1, 21))
+    assert any("16000 output tokens, 800 a page (max_tokens)" in ln for ln in sr.lines)
+    assert any("40 a page (end_turn)" in ln for ln in sr.lines)
+    assert len(list((sr.d / IX.DIR).glob(f"{IX.KIND}-*.json"))) == 3, "each half is its own saved answer"
+    assert visit_cut.run(sr) == 0  # a resume
+    assert len(calls) == 4, "a resume pays neither for the cut-off batch nor for the halves"
+
+
+def test_halves_are_split_again_down_to_one_page_and_only_one_page_still_cut_off_fails(tmp_path: Path):
+    sr = sr_for(tmp_path, {"many.pdf": MANY}, LongPages(most=4))  # type: ignore[arg-type]
+    assert visit_cut.run(sr) == 0
+    rec = R.read(sr.d)
+    assert rec is not None and len(rec["page_labels"]) == 20
+    assert max(len(c) for c in sr.doorway.calls if len(c) <= 4) <= 4
+    sr = sr_for(tmp_path / "one", {"many.pdf": MANY}, LongPages(most=0))  # type: ignore[arg-type]
+    assert visit_cut.run(sr) == visit_cut.EXIT_INFRA == 75
+    assert R.read(sr.d) is None
 
 
 def test_record_pages_go_out_twenty_consecutive_pages_of_one_file_at_a_time(tmp_path: Path):

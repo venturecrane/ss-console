@@ -116,10 +116,12 @@ def ask(
     effort: str = EFFORT,
     reraise: tuple[type[BaseException], ...] = (),
     log: Callable[[str], None] | None = None,
+    on_reply: Callable[[Any], None] | None = None,
 ) -> Any:
     """The validated answer to one request. `validate(parsed, attempt)`
     returns the answer or None (the default accepts any parsed JSON value).
-    Raises ``Refused``/``CutOff``/``Invalid`` after `attempts` failed attempts."""
+    Raises ``Refused``/``CutOff``/``Invalid`` after `attempts` failed attempts.
+    `on_reply(result)` sees every reply as it arrives (its usage, its stop reason)."""
     check = validate or (lambda data, _attempt: data)
     h = request_hash(system, model, user)
     path = Path(cache_dir) / f"{kind}-{h[:32]}.json"
@@ -157,6 +159,8 @@ def ask(
             last = Invalid
             continue
         stop = getattr(r, "stop_reason", None)
+        if on_reply is not None:
+            on_reply(r)
         _save(path, {"hash": h, "model": model, "text": r.text, "stop_reason": stop, "attempt": attempt})
         if stop == "refusal":
             say(f"  {stage} {kind} {key} attempt {attempt} refused")
