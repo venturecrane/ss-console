@@ -144,11 +144,11 @@ from . import (
 )
 
 # The relay decision's checks (steps 1 to 7 of ``_relay_draft``, with step 5b's
-# ``question_check``) and what the relay does once the reply is out (the send
-# record), each a fresh copy for this module: a copy reads this module's names
-# at call time, so a plugin loaded twice (the tests load it per test) must not
-# share the first load's copy.
-for _fresh in ("relay_checks", "question_check", "relay_sent"):
+# ``question_check`` and step 5c's ``negation_check``) and what the relay does
+# once the reply is out (the send record), each a fresh copy for this module: a
+# copy reads this module's names at call time, so a plugin loaded twice (the
+# tests load it per test) must not share the first load's copy.
+for _fresh in ("relay_checks", "question_check", "negation_check", "relay_sent"):
     sys.modules.pop(f"{__name__}.{_fresh}", None)
 relay_checks = importlib.import_module(f"{__name__}.relay_checks")
 relay_sent = importlib.import_module(f"{__name__}.relay_sent")
