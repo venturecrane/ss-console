@@ -31,6 +31,8 @@ The schema::
     email_months:          int >= 1        older emails are not candidates (12)
     min_court_hits:        int >= 1        court-named files a matter needs (1)
     matter_statuses:       [str]           Smokeball statuses listed (["Open"])
+    litigation_stages:     [str]           the Smokeball matter stages the status list
+                                           covers (["Complaint Filed"]; ``stage.py``)
     tool_iterations:       int >= 4        the extract read's call cap (10); verify and audit get half
     fetch_caps:            {court, server, discovery, email, total: int}   per matter
     concurrency:           int >= 1        parallel model calls in extract (5)
@@ -78,6 +80,7 @@ OPTIONAL: dict[str, tuple[str, Any]] = {
     "email_months": ("int1", 12),
     "min_court_hits": ("int1", 1),
     "matter_statuses": ("strs", ["Open"]),
+    "litigation_stages": ("strs", ["Complaint Filed"]),
     "tool_iterations": ("int4", 10),
     "chunk_chars": ("int5000", 20000),
     "timezone": ("str", "America/Los_Angeles"),

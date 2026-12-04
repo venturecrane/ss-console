@@ -16,7 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from . import book, courtdates, deliver, gates, percase, printout, review as review_mod
+from . import book, courtdates, deliver, gates, percase, printout, review as review_mod, upcoming
 from .outcome import LitigationFailed
 from .tools import dump
 
@@ -56,7 +56,7 @@ class BookStages:
             self.log(f"[calendar] no seat to read the calendar from ({type(exc).__name__})")
             seat = None
         cal = courtdates.pull(seat, [str(m["matter_id"]) for m in finals], self.data, self.log)
-        shown = courtdates.shown(finals, cal, self.today)
+        shown = upcoming.for_run(self, courtdates.shown(finals, cal, self.today), seat)
         dump(self.data / "shown.json", shown)
         return shown
 

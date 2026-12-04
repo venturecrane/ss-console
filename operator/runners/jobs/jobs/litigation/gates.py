@@ -17,6 +17,10 @@ Every rule of the hand run's ``qa.py``, plus the ones its failures added:
 * the BUILT workbook carries no internal vocabulary (``leak_scan``).
 
 Each rule returns the items it refuses; ``passed`` is every list empty.
+Since 2026-12-03 one value no longer holds the whole list: the run clears each
+value a rule would refuse before the gates judge (``notinfile.py``), so it
+prints "Not in file", and the rules that name an absence (``ABSENT_RULES``)
+are recorded in ``notes``, not ``issues``.
 ``notes`` (``soft_notes``) are recorded and never held on: papers sent out
 for service after the service date is a legitimate re-service. A court-only
 list (``discovery=False``) does not judge discovery values it did not read.
@@ -60,6 +64,19 @@ NOTE_RULE = "note states a default, dismissal or answer but status says no answe
 #: them just before the gates, so this is only a list changed by another hand
 #: (a hand finish, a stored report edited): refused, never printed.
 DERIVED_RULE = "status does not follow from its events"
+NOT_ON_MATTER = "source is not a file on the matter"
+SAVE_DATE = "date is the Smokeball save date, not in the document"
+#: 2026-12-03, the firm's spec: a value that is not in the file prints "Not in
+#: file" and never holds the whole list. These rules name an ABSENCE (nothing to
+#: clear): they are recorded in ``notes`` and the list goes out. Every other
+#: per-value rule is settled before the gates by ``notinfile.settle`` (the bad
+#: value cleared, so it prints "Not in file"); one still standing after that
+#: holds, because the list would print it. What holds the whole list is what
+#: makes the whole list wrong: a matter not read, a duplicate, internal text, a
+#: settlement mention no pass checked.
+ABSENT_RULES = ("filed case with no complaint date", "no defendants", "answered but no answer date")
+#: The ``notes`` key the absences are recorded under.
+PRINTED_NOT_IN_FILE = "printed as Not in file"
 
 
 def _dated(m: dict[str, Any], discovery: bool = True) -> list[tuple[str, dict[str, Any]]]:
@@ -157,22 +174,36 @@ def _case_rules(m: dict[str, Any], n: str, out: dict[str, list[Any]]) -> None:
         out["em dash in text"].append(n)
 
 
+#: How each date rule names its item in ``gates.json`` (the rest: matter, path, date).
+_ITEM: dict[str, Callable[[str, str, Any], tuple[Any, ...]]] = {
+    "date without source": lambda n, p, d: (n, p),
+    "next court date is in the past (active case)": lambda n, p, d: (n, d),
+}
+
+
+def date_problems(path: str, v: dict[str, Any], t: str, cs: str) -> list[str]:
+    """The date rules one value breaks (``t`` is today, ISO; ``cs`` the case
+    status). One home: the gates judge with it, and ``notinfile`` clears what
+    it names before the list is built."""
+    d = v.get("date")
+    if d is None:
+        return []
+    if not (isinstance(d, str) and DATE.match(d)):
+        return ["date not YYYY-MM-DD"]
+    out = [] if v.get("source") else ["date without source"]
+    if path == "next_court_date":
+        if d < t and cs in (vocab.ACTIVE, vocab.STAYED):
+            out.append("next court date is in the past (active case)")
+    elif d > t:
+        out.append("future date")
+    return out
+
+
 def _date_rules(m: dict[str, Any], n: str, t: str, out: dict[str, list[Any]], discovery: bool = True) -> None:
     cs = _status(m)
     for path, v in _dated(m, discovery):
-        d = v.get("date")
-        if d is None:
-            continue
-        if not (isinstance(d, str) and DATE.match(d)):
-            out["date not YYYY-MM-DD"].append((n, path, d))
-            continue
-        if not v.get("source"):
-            out["date without source"].append((n, path))
-        if path == "next_court_date":
-            if d < t and cs in (vocab.ACTIVE, vocab.STAYED):
-                out["next court date is in the past (active case)"].append((n, d))
-        elif d > t:
-            out["future date"].append((n, path, d))
+        for rule in date_problems(path, v, t, cs):
+            out[rule].append(_ITEM.get(rule, lambda n, p, d: (n, p, d))(n, path, v.get("date")))
 
 
 def _defendant_rules(m: dict[str, Any], n: str, out: dict[str, list[Any]], today: dt.date) -> None:
@@ -242,6 +273,25 @@ def rule_matters(ms: list[dict[str, Any]], today: dt.date, discovery: bool = Tru
     return out
 
 
+def source_problem(
+    mid: str, v: Any, files: dict[str, set[str]], saved: dict[str, dict[str, set[str]]], text_of: TextOf
+) -> str | None:
+    """The source rule one value breaks, or None: its source is not a file on
+    the matter, or its date is that file's Smokeball save date and the file's
+    text does not carry it. One home, as ``date_problems``."""
+    src = v.get("source") if isinstance(v, dict) else None
+    if not src:
+        return None
+    fid = str(src.get("file_id") or "")
+    if fid not in files.get(mid, set()):
+        return NOT_ON_MATTER
+    d = v.get("date")
+    if not (isinstance(d, str) and DATE.match(d)) or d not in saved.get(mid, {}).get(fid, set()):
+        return None
+    text = text_of(mid, fid)
+    return None if text is not None and text_carries(text, d) else SAVE_DATE
+
+
 def rule_sources(
     ms: list[dict[str, Any]],
     files: dict[str, set[str]],
@@ -250,25 +300,14 @@ def rule_sources(
     discovery: bool = True,
 ) -> dict[str, list[Any]]:
     """Every source is a file on the matter; a save date is not a court date."""
-    bad, save = [], []
+    out: dict[str, list[Any]] = {NOT_ON_MATTER: [], SAVE_DATE: []}
     for m in ms:
         mid, n = str(m.get("matter_id")), str(m.get("number"))
-        vals = _dated(m, discovery) + [("case_status", m.get("case_status") or {})]
-        for path, v in vals:
-            src = v.get("source") if isinstance(v, dict) else None
-            if not src:
-                continue
-            fid = str(src.get("file_id") or "")
-            if fid not in files.get(mid, set()):
-                bad.append((n, path))
-                continue
-            d = v.get("date")
-            if not (isinstance(d, str) and DATE.match(d)) or d not in saved.get(mid, {}).get(fid, set()):
-                continue
-            text = text_of(mid, fid)
-            if text is None or not text_carries(text, d):
-                save.append((n, path, d))
-    return {"source is not a file on the matter": bad, "date is the Smokeball save date, not in the document": save}
+        for path, v in _dated(m, discovery) + [("case_status", m.get("case_status") or {})]:
+            rule = source_problem(mid, v, files, saved, text_of)
+            if rule is not None:
+                out[rule].append((n, path) if rule == NOT_ON_MATTER else (n, path, v.get("date")))
+    return out
 
 
 def rule_integrity(ms: list[dict[str, Any]]) -> dict[str, list[Any]]:
@@ -313,8 +352,12 @@ def run(
     issues.update(rule_sources(ms, files, saved, text_of, discovery))
     issues.update(rule_integrity(ms))
     issues.update(rule_settlement(ms, hits))
+    notes: dict[str, Any] = dict(soft_notes(ms))
+    absent = {k: issues.pop(k) for k in ABSENT_RULES if issues.get(k)}
+    if absent:
+        notes[PRINTED_NOT_IN_FILE] = absent
     issues = {k: v for k, v in issues.items() if v}
-    return {"passed": not issues, "issues": issues, "notes": soft_notes(ms)}
+    return {"passed": not issues, "issues": issues, "notes": notes}
 
 
 def leak_scan(xlsx: Path) -> list[tuple[str, str, str]]:
