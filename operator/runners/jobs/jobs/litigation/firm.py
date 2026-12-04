@@ -40,6 +40,9 @@ The schema::
     doc_context_chars:     int >= 1        of which one document at most (6000)
     chunk_chars:           int >= 5000     one fetch_doc page (20000)
     timezone:              IANA name       "today" for the date gates
+    printout:              {title, sections, sourced_dates, no_suit, dates, defendants}   the court-dates PDF's
+                                           recipe (``layout.py``); absent prints it as before; a
+                                           bad one prints as before and alerts SMD, never refused
 """
 
 from __future__ import annotations
@@ -86,6 +89,7 @@ OPTIONAL: dict[str, tuple[str, Any]] = {
     "read_workers": ("workers", 4),
     "context_chars": ("int5000", 60000),
     "doc_context_chars": ("int1", 6000),
+    "printout": ("printout", {}),
 }
 MODEL_KEYS = ("read", "verify", "audit")
 #: transcription: the vision OCR model (defaults to models.read).
@@ -179,6 +183,8 @@ def _check(key: str, v: Any, kind: str) -> list[str]:
         return _check_scalar(key, v, kind)
     if kind in ("strs", "regexes", "strmap", "attorneys"):
         return _check_collection(key, v, kind)
+    if kind == "printout":  # a refused recipe prints the default and alerts SMD (layout.refused)
+        return []
     return [f"{key}: unknown kind {kind}"]
 
 
