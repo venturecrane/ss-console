@@ -213,6 +213,12 @@ RELAY = Decision(
             "recorded _held",
         ),
         (
+            "firm_question.hold",
+            "step 5b (2026-11-23): the question scan of an in-turn reply to firm staff on a "
+            "law-firm seat and its redraft cap; None in every case whose body asks nothing, "
+            "and a firm_question hold is the recorded _held",
+        ),
+        (
             "turn_says.limit_hold",
             "the limit rule (2026-11-24): a reply to anyone but SMD that states a limit of "
             "the Operator's own, and its redraft cap; None in every case but limit_named, "

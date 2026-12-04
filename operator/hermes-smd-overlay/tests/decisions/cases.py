@@ -181,6 +181,33 @@ RELAY: tuple[Case, ...] = (
             }
         },
     ),
+    # Step 5b (2026-11-23): an in-turn reply to firm staff that asks them something.
+    case(
+        "firm_question",
+        "guard",
+        knobs={
+            "args": {
+                "to": ["greg@whitfield.example"],
+                "subject": "Re: New matter",
+                "text": "How many interrogatories should each set be cut to?",
+                "html": "",
+            }
+        },
+    ),
+    # Step 5b (2026-12-03): a follow-up to a delivered list answered by asking
+    # whose cases; held, and the redraft reads it as about the delivered list.
+    case(
+        "firm_question_whose",
+        "guard",
+        knobs={
+            "args": {
+                "to": ["greg@whitfield.example"],
+                "subject": "Re: Litigation status",
+                "text": "Whose cases do you want on the list?",
+                "html": "",
+            }
+        },
+    ),
     # The limit rule (2026-11-24): a reply stating a limit of the Operator's own.
     case(
         "limit_named",
