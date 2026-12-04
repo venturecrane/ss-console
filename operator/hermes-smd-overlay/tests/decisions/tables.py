@@ -219,6 +219,13 @@ RELAY = Decision(
             "and a firm_question hold is the recorded _held",
         ),
         (
+            "filed_claims.hold",
+            "step 5c (2026-12-03): the contradiction and filed-work scan of an in-turn reply "
+            "to firm staff on a law-firm seat and its redraft cap; None in every case whose "
+            "body contradicts no one and denies no filing, and a filed_negation hold is the "
+            "recorded _held",
+        ),
+        (
             "turn_says.limit_hold",
             "the limit rule (2026-11-24): a reply to anyone but SMD that states a limit of "
             "the Operator's own, and its redraft cap; None in every case but limit_named, "

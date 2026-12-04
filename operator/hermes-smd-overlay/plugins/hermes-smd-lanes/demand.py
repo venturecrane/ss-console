@@ -22,7 +22,7 @@ import json
 import logging
 from typing import Any
 
-from shared import inbound, provenance
+from shared import filed_claims, inbound, provenance
 from shared.cron_attribution import parse_cron_session
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
@@ -135,9 +135,10 @@ def demand_job_status(args: dict[str, Any], **_: Any) -> str:
     job_id = str(args.get("job_id") or "").strip() or None
     resp = JobsBrokerClient().demand_status(job_id)
     if not job_id:
-        return json.dumps({"jobs": resp.get("jobs") or []}, ensure_ascii=False)
+        jobs = resp.get("jobs") or []
+        return json.dumps(filed_claims.with_state_note({"jobs": jobs}, jobs), ensure_ascii=False)
     job = resp.get("job")
-    out: dict[str, Any] = {"job": job}
+    out: dict[str, Any] = filed_claims.with_state_note({"job": job}, job)
     if isinstance(job, dict) and job.get("state") == "failed":
         # A failed demand job is SMD's to resolve, never the client's. This
         # shape is what the audit plugin records as a shortfall (code

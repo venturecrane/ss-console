@@ -182,10 +182,17 @@ class JobsBrokerClient:
         return self._request({"action": "note_job_status", "job_id": job_id})
 
     # -- the turn's thread (ss-console operator/workspace_broker/thread_recent.py) --
-    def thread_recent(self, graph_message_id: str) -> dict[str, Any]:
+    def thread_recent(
+        self, graph_message_id: str, matters: list[str] | None = None
+    ) -> dict[str, Any]:
         """What this mailbox sent in the thread of the turn's own email, and the
-        drafting files delivered for it: times, previews and file names."""
-        return self._request({"action": "thread_recent", "graph_message_id": graph_message_id})
+        files delivered for it: times, previews and file names. With
+        ``matters``, also ``on_matters``: every record of work delivered on
+        them, hand filings included (``matter_work.delivered_work``)."""
+        payload: dict[str, Any] = {"action": "thread_recent", "graph_message_id": graph_message_id}
+        if matters:
+            payload["matters"] = list(matters)
+        return self._request(payload)
 
     def list_all(self) -> list[dict[str, Any]]:
         return list(self._request({"action": "medchron_job_list"}).get("jobs") or [])
