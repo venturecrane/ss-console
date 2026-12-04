@@ -39,6 +39,12 @@ RETRY = "Reply with the JSON object only."
 _LABEL = re.compile(r"^\s*(?:\(?\d{1,2}[.)]|\(?[a-z][.)]|[-*•])\s*$", re.I)
 
 
+#: Between two of his points only white space and the next point's numbering
+#: label may sit ("2)", "(b)", "-"): other words there are a point the read
+#: dropped or cut short.
+_GAP_LABEL = re.compile(r"^\s*(?:\(?\d{1,2}[.)]|\(?[a-z][.)]|[-*•])?\s*$", re.I)
+
+
 class PointsUnproven(RuntimeError):
     """A point is not a run of his email, in order, after one retry."""
 
@@ -79,6 +85,10 @@ def prove(email: str, claimed: list[str]) -> Points:
             raise PointsUnproven(f"point {i} {why}")
         out.append(Point(m.start(), m.end(), email[m.start() : m.end()]))
         at = m.end()
+    for i, (a, b) in enumerate(zip(out, out[1:]), 1):
+        left = [ln for ln in email[a.end : b.start].splitlines() if ln.strip() and not _GAP_LABEL.match(ln)]
+        if left:
+            raise PointsUnproven(f"point {i} or {i + 1} leaves out the email's words: {' '.join(left[0].split())[:80]}")
     return Points(out, unused(email, out))
 
 
@@ -167,15 +177,33 @@ _MONTH_NO = {
 }
 
 
-def _month_days(text: str) -> list[tuple[int, int, int | None]]:
-    """(month, day, year or None) for every date the point writes."""
+def _month_days(text: str) -> list[tuple[int, int, int, int | None]]:
+    """(where, month, day, year or None) for every date the point writes."""
     out = []
     for m in _MD_SLASH.finditer(text):
         y = int(m.group(3)) if m.group(3) else None
-        out.append((int(m.group(1)), int(m.group(2)), (y + 2000 if y is not None and y < 100 else y)))
+        out.append((m.start(), int(m.group(1)), int(m.group(2)), (y + 2000 if y is not None and y < 100 else y)))
     for m in _MD_WORDY.finditer(text):
-        out.append((_MONTH_NO[m.group(1).lower()], int(m.group(2)), int(m.group(3)) if m.group(3) else None))
-    return [(mo, d, y) for mo, d, y in out if 1 <= mo <= 12 and 1 <= d <= 31]
+        yr = int(m.group(3)) if m.group(3) else None
+        out.append((m.start(), _MONTH_NO[m.group(1).lower()], int(m.group(2)), yr))
+    return [(at, mo, d, y) for at, mo, d, y in out if 1 <= mo <= 12 and 1 <= d <= 31]
+
+
+def _dates_for(text: str, kinds: list[str]) -> list[tuple[str, int, int, int | None]]:
+    """Each date with the value it is about: the point's one kind, or, when the
+    point names both the hearing and the CMC, the nearer of the two words before
+    the date (a date with neither word before it is compared with nothing)."""
+    pats = {"cmc": _CMC_WORDS, "osc_hearing": _HEARING_WORDS}
+    out = []
+    for at, mo, d, y in _month_days(text):
+        if len(kinds) == 1:
+            out.append((kinds[0], mo, d, y))
+            continue
+        before = {k: max((m.end() for m in pats[k].finditer(text, 0, at)), default=-1) for k in kinds}
+        k = max(before, key=lambda kk: before[kk])
+        if before[k] >= 0:
+            out.append((k, mo, d, y))
+    return out
 
 
 def _said(mo: int, d: int, y: int | None) -> str:
@@ -197,8 +225,10 @@ def source_noun(name: str) -> str:
     return "paper"
 
 
-def _date_differences(i: int, text: str, k: str, court: dict[str, Any]) -> list[dict[str, Any]]:
-    """Point ``i``'s dates that are not the court's ``k`` date."""
+def _date_differences(
+    i: int, dates: list[tuple[int, int, int | None]], k: str, court: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Point ``i``'s dates about ``k`` that are not the court's ``k`` date."""
     import datetime as dt
 
     day = dt.date.fromisoformat(court["date"])
@@ -212,7 +242,7 @@ def _date_differences(i: int, text: str, k: str, court: dict[str, Any]) -> list[
             "paper": _paper(court["name"]),
             "source": source_noun(court["name"]),
         }
-        for mo, d, y in _month_days(text)
+        for mo, d, y in dates
         if (mo, d) != (day.month, day.day) or (y is not None and y != day.year)
     ]
 
@@ -225,9 +255,11 @@ def differences(points: list[Point], values: dict[str, Any], case_number: str) -
     want = re.sub(r"[^A-Za-z0-9]", "", case_number).upper()
     for i, p in enumerate(points, 1):
         kinds = [k for k, pat in (("cmc", _CMC_WORDS), ("osc_hearing", _HEARING_WORDS)) if pat.search(p.text)]
-        court = values.get(kinds[0]) if kinds else None
-        if court:
-            out += _date_differences(i, p.text, kinds[0], court)
+        dated = _dates_for(p.text, kinds) if kinds else []
+        for k in kinds:
+            court = values.get(k)
+            if court:
+                out += _date_differences(i, [(mo, d, y) for kk, mo, d, y in dated if kk == k], k, court)
         for tok in _CASE_TOKEN.findall(p.text) if want else []:
             got = re.sub(r"[^A-Za-z0-9]", "", tok).upper()
             looks = bool(re.search(r"\d{3}", got)) and len(got) >= 6

@@ -96,7 +96,9 @@ def title_and_hearing(line: str) -> tuple[str, list[tuple[str, str]]]:
     for m in _HEARING_LINE.finditer(rest):
         word = m.group(1).lower().rstrip(".")
         key = _HEARING_LABEL.get("dept" if word.startswith("dep") else word)
-        if key:
+        # The first line per value only: a later "Trial Date:" or "Filed Date:"
+        # in the same cell is another date, never the hearing's.
+        if key and key not in {k for _, k in hearing}:
             hearing.append((M._fold(m.group(0)), key))
     return title, hearing
 

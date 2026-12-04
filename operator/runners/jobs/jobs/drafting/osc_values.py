@@ -244,6 +244,12 @@ def _page(papers: dict[str, Paper], n: dict[str, Any], refused: list[str], what:
     return paper, page
 
 
+def _ymd(issued: dt.date | None, dated: str) -> str:
+    """A paper's date as digits only ("20270220"), whether code read it printed
+    on the paper or from its file name ("2027-02-20" and "20270110" sort alike)."""
+    return issued.strftime("%Y%m%d") if issued else re.sub(r"\D", "", dated or "")
+
+
 def check(answer: dict[str, Any], papers: list[Paper]) -> dict[str, Any]:
     """The values that stand, each with its paper and page, and the refused
     ones named for the notes."""
@@ -265,7 +271,7 @@ def check(answer: dict[str, Any], papers: list[Paper]) -> dict[str, Any]:
             continue
         issued = _iso(n.get("paper_date"))
         issued_ok = issued is not None and any(issued in dates_on(t) for t in paper.pages.values())
-        key = ((issued.isoformat() if issued_ok and issued else paper.dated), -rank[paper.id], day.isoformat())
+        key = (_ymd(issued if issued_ok else None, paper.dated), -rank[paper.id], day.isoformat())
         at = {"doc": paper.id, "name": paper.name, "page": int(n["page"])}
         kept[what].append((key, {"date": day.isoformat(), **at}))
         tm = " ".join(str(n.get("time") or "").split())
@@ -281,6 +287,11 @@ def check(answer: dict[str, Any], papers: list[Paper]) -> dict[str, Any]:
             else:
                 refused.append(f"the department: {dept} is not printed after Dept. on {paper.name} p. {n['page']}")
     out: dict[str, Any] = {k: (max(v, key=lambda kv: kv[0])[1] if v else None) for k, v in kept.items()}
+    # The time and the department stand only from the notice the hearing date
+    # stands from; another notice's would describe another hearing (the marker stays).
+    chosen = max((kv[0] for kv in kept[HEARING]), default=None)
+    for k in ("time", "department"):
+        out[k] = next((v for key, v in kept[k] if key == chosen), None)
     out["subject"] = _subject(answer.get("subject"), by_id, refused)
     out["refused"] = refused
     return out

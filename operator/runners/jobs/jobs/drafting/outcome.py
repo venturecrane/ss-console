@@ -86,6 +86,10 @@ REASON_CODES = (
     # A response to an OSC whose file holds no court paper carrying the matter's case number (osc.py):
     # held for SMD before the court's values are read, the firm told nothing; never a value guessed.
     "no_court_paper",
+    # A response to an OSC whose read of his points or of the court papers failed its code check after one
+    # retry (osc_points.prove, osc_values.read): failed, resumable, SMD alerted; never a point or value guessed.
+    "osc_points_unproven",
+    "osc_values_unread",
     # The request serves a set on a name that is none of the matter's parties, or two of them (parties.py):
     # failed before any compose, SMD alerted; never a guess.
     "party_unknown",
