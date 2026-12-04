@@ -36,17 +36,34 @@ holds the rule exactly as he wrote it, one sentence or a few.
 ```bash
 PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
   -m workspace_broker.rule_record --sender <attorney address> --message-id <graph id> \
-  --text-file rule.txt --doc-kinds discovery_response \
+  --text-file rule.txt --doc-kinds discovery_response --kind written \
   --by scott@smd.services --reason "<why SMD records it>" --dry-run
 PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
   -m workspace_broker.rule_record --sender <attorney address> --message-id <graph id> \
-  --text-file rule.txt --doc-kinds discovery_response \
+  --text-file rule.txt --doc-kinds discovery_response --kind written \
   --by scott@smd.services --reason "<why SMD records it>" --confirm <digest>
 ```
 
 `--output-class` defaults to `work_product` and `--property` to `voice` (use
 `format` for a layout rule). `--doc-kinds` is one or more of the wording store's
 kinds, comma separated; `--attorney "<name>"` limits the rule to his documents.
+
+`--kind` is required: how a job applies the rule. `written` the drafter follows
+it in its words; `word_search` it quotes a passage to find; `layout` a `format`
+rule about the page; `judgment` a call weighed case by case; `exhibits` it asks
+for exhibits; `none` it asks for something else to be made (an index, a table,
+a declaration, a proof of service, a verification, a caption, a signature
+block). The seat checks it against his words and stores `none` where the rule
+is not that kind: `layout` the layout compiler cannot read, `word_search` with
+no quoted passage, `exhibits` naming no exhibit, and `written`, `judgment` or
+`word_search` naming a thing to be made. The dry run prints the kind it will
+store and one line saying what that does. A discovery-response job planning a
+set a `none` rule covers stops before any spend, as does one an `exhibits` rule
+covers, except requests for production while the firm's exhibit build is on;
+nothing else stops, and memos, briefs and demands never stop on a rule's kind.
+To let such a job draft after code can apply the rule, add an entry to the firm
+file's `rules_without_code` with `kind:` (for example `kind: written`) on the
+set types it lists.
 The dry run prints the rule, the subject, the email it cites and a digest, and
 writes nothing. The live run must repeat that digest. It prints the new rule's
 id and its install run. One rule per run: five rules are five dry runs and five
