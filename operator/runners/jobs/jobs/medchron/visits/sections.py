@@ -248,9 +248,6 @@ def cut_file(
             continue
         lab = page_labels.get(pg.number)
         fac, top, summary, named, dated = _page_facts(pg, numbered, canon, mast, lab)
-        lines = [ln for _, ln in numbered]
-        here: list[tuple[int, int, str]] = []  # this page's lines above its first heading
-        opened = False
         prev, title = title, (named if named and not CONTINUED.search(named) else title)
         if not dated and lab is not None:
             cur = _by_label(lab, pg.number, numbered, fac, cur, sections, held, starts, file_index, f, canon)
@@ -258,30 +255,7 @@ def cut_file(
         if lab is None and new_document(named, prev, dated):
             cur = None  # this page starts a document no date keys: it does not ride into the note above
             starts.add(pg.number)
-        for i, (n, ln) in enumerate(numbered):
-            op = S.opening(ln, _inked_before(lines, i), top=ln in top, summary=summary)
-            if op is not None and cur is not None and op.date == cur.date and fac == cur.facility:
-                cur.heads.add(op.date)
-                op = None  # a per-page header repeating the running note's own date, never another date it printed
-            if op is not None:
-                new = Section(file_index, f, op.date, op.kind, fac)
-                new.dates.add(op.date)
-                new.heads.add(op.date)
-                if not opened and here and (cur is None or all(_headingish(t) for _, _, t in here)):
-                    if cur is not None:
-                        del cur.lines[len(cur.lines) - len(here) :]
-                    new.lines.extend(here)
-                cur, opened = new, True
-                sections.append(cur)
-                cur.lines.append((pg.number, n, ln))
-                continue
-            if not opened:
-                here.append((pg.number, n, ln))
-            if cur is None:
-                continue
-            if (o2 := S.opening(ln, _inked_before(lines, i), top=True)) is not None:
-                cur.dates.add(o2.date)
-            cur.lines.append((pg.number, n, ln))
+        cur, here = _by_lines(pg.number, numbered, top, summary, fac, cur, sections, file_index, f)
         if cur is None:
             held[pg.number] = here
     _take_held(sections, held, whole, starts, page_labels, canon)
@@ -293,6 +267,49 @@ def cut_file(
         s.furniture = furn
         s.sid = f"f{file_index:03d}s{k:03d}"
     return FileCut(file_index, f, sections, residual, whole, every, undated, page_labels)
+
+
+def _by_lines(
+    page: int,
+    numbered: list[tuple[int, str]],
+    top: Any,
+    summary: Any,
+    fac: str,
+    cur: Section | None,
+    sections: list[Section],
+    file_index: int,
+    f: dict[str, Any],
+) -> tuple[Section | None, list[tuple[int, int, str]]]:
+    """One dated page cut by its opening lines (``cut_file``): (the section
+    running at its end, the page's lines above its first heading)."""
+    lines = [ln for _, ln in numbered]
+    here: list[tuple[int, int, str]] = []  # this page's lines above its first heading
+    opened = False
+    for i, (n, ln) in enumerate(numbered):
+        op = S.opening(ln, _inked_before(lines, i), top=ln in top, summary=summary)
+        if op is not None and cur is not None and op.date == cur.date and fac == cur.facility:
+            cur.heads.add(op.date)
+            op = None  # a per-page header repeating the running note's own date, never another date it printed
+        if op is not None:
+            new = Section(file_index, f, op.date, op.kind, fac)
+            new.dates.add(op.date)
+            new.heads.add(op.date)
+            if not opened and here and (cur is None or all(_headingish(t) for _, _, t in here)):
+                if cur is not None:
+                    del cur.lines[len(cur.lines) - len(here) :]
+                new.lines.extend(here)
+            cur, opened = new, True
+            sections.append(cur)
+            cur.lines.append((page, n, ln))
+            continue
+        if not opened:
+            here.append((page, n, ln))
+        if cur is None:
+            continue
+        if (o2 := S.opening(ln, _inked_before(lines, i), top=True)) is not None:
+            cur.dates.add(o2.date)
+        cur.lines.append((page, n, ln))
+    return cur, here
 
 
 def _page_facts(

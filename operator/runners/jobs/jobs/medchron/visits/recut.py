@@ -107,43 +107,74 @@ def recut(
     log = moves if moves is not None else Moves()
     files = [replace(fc, residual=list(fc.residual), residual_pages=dict(fc.residual_pages), undated=list(fc.undated))
              for fc in c.files]  # fmt: skip
-    by_index = {fc.file_index: fc for fc in files}
-    home: dict[str, str] = {}
-    groups: dict[tuple[str, str], list[Section]] = {}
-    labels: dict[tuple[str, str], str] = {}
-    gkey: dict[str, tuple[str, str]] = {}
+    g = _groups(c)
+    _move_out(c, g, not_this_visit, log)
+    _join_residual(c, g, files, residual_entries, log)
+    new = Cut(files, _build(c, g, log), c.canon, c.switches)
+    check(new)
+    return new
+
+
+@dataclass
+class _Groups:
+    """The re-cut's working state: sections by (date, facility key), each
+    group's label, each section's old visit, and each old visit's group."""
+
+    groups: dict[tuple[str, str], list[Section]] = field(default_factory=dict)
+    labels: dict[tuple[str, str], str] = field(default_factory=dict)
+    home: dict[str, str] = field(default_factory=dict)
+    gkey: dict[str, tuple[str, str]] = field(default_factory=dict)
+
+
+def _groups(c: Cut) -> _Groups:
+    g = _Groups()
     for v in c.visits.values():
         k = (v.date, S.facility_key(v.facility) or v.vid)
-        if k in groups:  # two visits of one date and name the cut could not join stay two
+        if k in g.groups:  # two visits of one date and name the cut could not join stay two
             k = (v.date, f"{k[1]}#{v.vid}")
-        groups[k] = [_copy(s) for s in v.members]
-        labels[k] = v.facility
-        for s in groups[k]:
-            home[s.sid] = v.vid
-        gkey[v.vid] = k
+        g.groups[k] = [_copy(s) for s in v.members]
+        g.labels[k] = v.facility
+        for s in g.groups[k]:
+            g.home[s.sid] = v.vid
+        g.gkey[v.vid] = k
+    return g
+
+
+def _named(s: Section, row: dict[str, Any]) -> bool:
+    """The row names this section (its file, its sid when given, its page when given)."""
+    if s.file_id != str(row.get("file_id") or s.file_id) or (row.get("sid") and s.sid != row["sid"]):
+        return False
+    return row.get("page") is None or int(row["page"]) in s.pages
+
+
+def _move_out(c: Cut, g: _Groups, not_this_visit: Iterable[dict[str, Any]], log: Moves) -> None:
+    """Each named section moved to the visit of another heading date printed on it."""
     dates = {v.date for v in c.visits.values()}
     for row in not_this_visit:
         v = _visit_of(c, row)
         if v is None:
             continue
-        k = gkey[v.vid]
-        for s in list(groups[k]):
-            if s.file_id != str(row.get("file_id") or s.file_id) or (row.get("sid") and s.sid != row["sid"]):
-                continue
-            if row.get("page") is not None and int(row["page"]) not in s.pages:
-                continue
+        k = g.gkey[v.vid]
+        for s in [s for s in g.groups[k] if _named(s, row)]:
             d = _other_date(s, v.date, row.get("date"), dates)
             if d is None:
                 log.refused.append({"vid": v.vid, "sid": s.sid, "why": "no heading date of another visit"})
                 continue
-            groups[k].remove(s)
+            g.groups[k].remove(s)
             s.date = d
             s.dates.add(d)
             s.heads = {d}  # re-keyed by the heading date of another visit the move found printed on it
             to = (d, S.facility_key(s.facility or v.facility) or f"#{s.sid}")
-            groups.setdefault(to, []).append(s)
-            labels.setdefault(to, s.facility or v.facility)
+            g.groups.setdefault(to, []).append(s)
+            g.labels.setdefault(to, s.facility or v.facility)
             log.moved.append({"sid": s.sid, "from": v.vid, "to_date": d})
+
+
+def _join_residual(
+    c: Cut, g: _Groups, files: list[Any], residual_entries: Iterable[dict[str, Any]], log: Moves
+) -> None:
+    """Each residual entry's pages joined to the visit of its date and provider."""
+    by_index = {fc.file_index: fc for fc in files}
     for row in residual_entries:
         want = (str(row.get("date") or ""), S.facility_key(_canon_name(c, str(row.get("provider") or ""))))
         v = next((v for v in c.visits.values() if (v.date, S.facility_key(v.facility)) == want and v.facility), None)
@@ -152,19 +183,23 @@ def recut(
             continue
         sec = residual_section(by_index[fc.file_index], row.get("pages") or [], v.date, v.facility)
         if sec is not None:
-            groups[gkey[v.vid]].append(sec)
-            home[sec.sid] = v.vid
+            g.groups[g.gkey[v.vid]].append(sec)
+            g.home[sec.sid] = v.vid
             log.residual_joined.append({"vid": v.vid, "file_id": fc.file["id"], "pages": list(sec.pages)})
-    groups = {k: ss for k, ss in groups.items() if ss}
+
+
+def _build(c: Cut, g: _Groups, log: Moves) -> dict[tuple[str, str], Visit]:
+    """The visits the groups make: same-date groups joined, numbered, ordered."""
+    groups = {k: ss for k, ss in g.groups.items() if ss}
     built = []
     for keys in _join_same_date(groups):
         members = sorted((s for k in keys for s in groups[k]), key=lambda s: (s.file_index, s.start))
         size = {k: sum(s.chars() for s in groups[k]) for k in keys}
-        fac = labels[max(keys, key=lambda k: (bool(labels[k]), size[k]))]
+        fac = g.labels[max(keys, key=lambda k: (bool(g.labels[k]), size[k]))]
         if len(keys) > 1:
-            log.joined.append(sorted({home.get(s.sid, "new") for s in members}))
+            log.joined.append(sorted({g.home.get(s.sid, "new") for s in members}))
         built.append(Visit("", keys[0][0], fac, members))
-    _number(built, home, c)
+    _number(built, g.home, c)
     built.sort(key=lambda v: (v.date, S.facility_key(v.facility), v.members[0].file_index, v.members[0].start))
     out: dict[tuple[str, str], Visit] = {}
     for v in built:
@@ -172,9 +207,7 @@ def recut(
         if v.key in out:
             v.alt = f"{v.facility} ({v.vid})".strip()
         out[v.key] = v
-    new = Cut(files, out, c.canon, c.switches)
-    check(new)
-    return new
+    return out
 
 
 def _canon_name(c: Cut, name: str) -> str:

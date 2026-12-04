@@ -191,9 +191,8 @@ def _canon(sr: StageRun) -> Any:
         return None
 
 
-def run(sr: StageRun) -> int:
-    d = sr.slug_dir / "runs" / sr.unit.unit
-    maps = sorted(p.name for p in d.iterdir() if MAP_FILE.match(p.name))
+def _unrepaired(d: Path, maps: list[str]) -> list[str]:
+    """The chunks whose last answer stopped at max_tokens and still have a map file."""
     trunc: set[str] = set()
     for u in read_usage(d):
         if u.get("stop") == "max_tokens":
@@ -206,7 +205,28 @@ def run(sr: StageRun) -> int:
         if m is None:
             continue
         live.add(f"{int(m.group(1))}.{m.group(2)}" if m.group(2) else m.group(1))
-    unrepaired = sorted(trunc & live)
+    return sorted(trunc & live)
+
+
+def _groups(
+    sr: StageRun, d: Path, entries: list[dict[str, Any]], visit_first: bool
+) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """The entry fragments by (date, key); visit first: one group per visit, headers from its key."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    if visit_first:
+        from . import assemble_visits as AV  # imports this module
+
+        groups.update(AV.regroup(d, entries, _canon(sr)))
+    else:
+        for e in entries:
+            groups[(e["date"], e["key"])].append(e)
+    return groups
+
+
+def run(sr: StageRun) -> int:
+    d = sr.slug_dir / "runs" / sr.unit.unit
+    maps = sorted(p.name for p in d.iterdir() if MAP_FILE.match(p.name))
+    unrepaired = _unrepaired(d, maps)
     if unrepaired:
         sr.log(f"REFUSING TO ASSEMBLE: chunk(s) {unrepaired} truncated at max_tokens and not repaired")
         return 1
@@ -226,12 +246,7 @@ def run(sr: StageRun) -> int:
     exhibit = exhibit_numbers(entries, resolve)
     (d / "exhibit_map.json").write_text(json.dumps(exhibit, indent=1), encoding="utf-8")
 
-    groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
-    if visit_first:  # visit first: one group per visit, headers from its key
-        groups.update(AV.regroup(d, entries, _canon(sr)))
-    else:
-        for e in entries:
-            groups[(e["date"], e["key"])].append(e)
+    groups = _groups(sr, d, entries, visit_first)
     singles, clusters = [], []
     for (dt, key), grp in sorted(groups.items()):
         (singles.append(grp[0]) if len(grp) == 1 else clusters.append((dt, AV.cluster_key(key), grp)))
@@ -246,6 +261,12 @@ def run(sr: StageRun) -> int:
         (d / fname).write_text("\n\n".join(bucket), encoding="utf-8")
     sr.log(f"{sr.unit.unit}: {len(maps)} map files, {len(entries)} entry fragments")
     sr.log(f"  {len(singles)} standalone, {len(clusters)} clusters to merge")
+    _log_tail(sr, exhibit, resolve, entries)
+    return 0
+
+
+def _log_tail(sr: StageRun, exhibit: dict[str, int], resolve: Resolver, entries: list[dict[str, Any]]) -> None:
+    """``run``'s closing log lines: exhibit count, unresolved names, date span."""
     sr.log(f"  {len(exhibit)} source files -> exhibit numbers")
     if resolve.unresolved:
         sr.log(f"  UNRESOLVED cited file name(s): {len(resolve.unresolved)}")
@@ -254,4 +275,3 @@ def run(sr: StageRun) -> int:
     dates = sorted({e["date"] for e in entries})
     if dates:
         sr.log(f"  date span {dates[0]} .. {dates[-1]} ({len(dates)} distinct)")
-    return 0
