@@ -26,7 +26,10 @@ model relayed mechanics, or promised what the job would do. The sentences:
 * accepted, a revision of a filed draft: the revise sentence;
 * refused for a FIRM cause (``FIRM_SAY``): one plain sentence each;
 * the same email already started this kind of draft: the acknowledgment on the
-  same matter, ``SECOND_MATTER_SAY`` on another (nothing is queued for it);
+  same matter; on another matter (nothing is queued for it, since the email
+  and the kind are the ledger's key) "Let me look into that. I'll reply in
+  this thread.", whose ``looking_into`` stamp records it as work SMD owes: the
+  firm is never asked to send a matter in its own email (2026-12-03);
 * refused on SMD's side (owner's ruling, 2026-11-19: our failure is not the
   attorney's problem, and he is not told of it): the NORMAL acknowledgment, but
   only when the broker answered ``smd_told: true``, i.e. it recorded the
@@ -151,10 +154,10 @@ NEW_ASK_INSTRUCTION = (
     "This email asks for a new document, not a change to the draft in progress: submit it as its own "
     "request with drafting_job_submit."
 )
-_NOT_ADDED = (
-    "Received. What you wrote was not added to the draft in progress. Please reply again in this thread "
-    "and we will look at it."
-)
+#: An addition that could not be carried (2026-12-03: never "please reply again"):
+#: the Operator owns the follow-up, and the reply's ``looking_into`` stamp
+#: records it as work SMD owes (``shared.reply_could_not.LOOK_INTO``).
+_NOT_ADDED = drafting_filed.LOOK_INTO_SAY
 
 
 #: The firm's own causes for a refused submit (ss-console
@@ -175,30 +178,22 @@ FIRM_SAY = {
         "Received. The {doc} {is_} already being drafted from an earlier email, so this one did not start a "
         "second draft. We'll reply in that thread when it's filed."
     ),
-    "too_many_attachments": (
-        "Received. This email attaches more Word documents than we can take in one request (at most "
-        f"{MAX_ATTACHMENTS}), so we have not started the {{doc}}. Please send the request again with at most "
-        f"{MAX_ATTACHMENTS} Word documents attached."
-    ),
-    "attachments_too_large": (
-        "Received. The attached Word documents are too large to take together in one request, so we have "
-        "not started the {doc}. Please send the request again with fewer or smaller Word documents attached."
-    ),
 }
+#: The overlay's own limits on a request's Word documents (the broker's socket
+#: takes one line of at most 1 MiB): the firm is never asked to send the
+#: request again (2026-12-03). The Operator owns the follow-up, and the reply's
+#: ``looking_into`` stamp records the request as work SMD owes.
+LOOK_INTO_CODES = frozenset({"too_many_attachments", "attachments_too_large"})
 #: The same request email already queued a draft of this kind (ss-console
 #: ``drafting_verbs.REFUSAL_DUPLICATE_CODE``, keyed on the email and the class,
 #: never the matter). On the same matter it is the same request, answered with
-#: the acknowledgment; on another matter it is a second request one email cannot
-#: start, and nothing was queued for it.
+#: the acknowledgment; on another matter nothing was queued for it, and the
+#: Operator owns the follow-up (:data:`drafting_filed.LOOK_INTO_SAY`).
 DUPLICATE_CODE = "already_queued"
 #: A drafting request that names no matter (review 2026-11-19): a required
 #: block asking for the number in plain words.
 MATTER_NUMBER_SAY = "Received. Which matter is this for? Please reply with the matter number."
 
-SECOND_MATTER_SAY = (
-    "Received. One email starts one draft of each kind, and this one already started the {queued}. "
-    "Please send the request for matter {number} in its own email."
-)
 #: The relay's "no fixed sentence for this point" say (``shared.turn_says.SAY_NONE``).
 SAY_NONE = "none"
 #: What the model is told with a ``none``: no claim about this request at all.
@@ -266,6 +261,8 @@ def refusal_say(code: str, klass: str, number: str, *, smd_told: bool = False) -
     hand = drafting_filed.hand_say(code, smd_told, SAY_NONE)
     if hand is not None:
         return hand  # SMD revises the filed documents: the Operator owns the follow-up
+    if code in LOOK_INTO_CODES:
+        return drafting_filed.LOOK_INTO_SAY
     template = FIRM_SAY.get(code)
     if template is None:
         return acknowledgment(klass, number) if smd_told else SAY_NONE
@@ -305,10 +302,9 @@ def _say(result: str, resp: dict[str, Any]) -> str:
     if queued is not None:
         return queued  # a closed-door addition: queued as a revision, or SMD's
     if result == "job_ended" and state == "held":
-        return (
-            f"Received. What you wrote was not added to the {doc}, because that draft is on hold, as our earlier "
-            "reply in this thread explains. To go ahead with it, please send the full request again."
-        )
+        # Not carried, and never handed back to the firm (2026-12-03): the
+        # Operator owns the follow-up, like every addition not added.
+        return _NOT_ADDED
     if result == "job_ended" and state == "failed":
         # Our failure is not the attorney's problem (owner's ruling, 2026-11-20):
         # the revise acknowledgment, true because the broker recorded the
@@ -321,11 +317,8 @@ def _say(result: str, resp: dict[str, Any]) -> str:
             f"Received. What you wrote was not added to the {doc}, because changes to a draft in progress come "
             "from the person who asked for it."
         )
-    if result == "other_thread":
-        return (
-            f"Received. What you wrote was not added to the {doc}, which is already underway from another email "
-            "thread. Please send it as a reply in that thread."
-        )
+    # Held, another thread's draft, and every other addition not carried: the
+    # Operator owns the follow-up (2026-12-03); the firm is never handed it back.
     return _NOT_ADDED
 
 
@@ -433,10 +426,11 @@ def _job_of(job_id: str) -> dict[str, Any] | None:
 def _duplicate(resp: dict[str, Any], klass: str, number: str) -> str:
     """The same email already queued a draft of this kind. On the same matter it
     is the same request: the sentence true for that job (a revision, or a draft
-    already filed or on hold). On another matter, a second request."""
+    already filed or on hold). On another matter nothing was queued: the
+    Operator owns the follow-up, never a request to send it again."""
     queued = _number(resp.get("queued_matter_number"))
     if queued != number:
-        say = SECOND_MATTER_SAY.format(queued=_doc(klass, queued), number=number)
+        say = drafting_filed.LOOK_INTO_SAY
         return json.dumps(
             {"accepted": False, "code": "second_matter", "say": say}, ensure_ascii=False
         )

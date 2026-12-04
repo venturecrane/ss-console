@@ -12,6 +12,8 @@ import pytest
 from shared import inbound, provenance, request_index
 from shared.action_classes import ActionClass, classify_tool
 
+#: What an addition that could not be carried answers (never "please reply again").
+LOOK_INTO = "Let me look into that. I'll reply in this thread."
 ADMIN = "admin@firm.example"
 ASKED = "<asked-1@mail.firm.example>"
 LATER = "<later-1@mail.firm.example>"
@@ -167,7 +169,7 @@ def test_a_turn_no_email_opened_adds_nothing(seat) -> None:
     mod, client = seat
     out = _ask(mod)
     assert out["applied"] is False and client.calls == []
-    assert "not added" in out["say"]
+    assert out["say"] == LOOK_INTO  # never "reply again" (2026-12-03)
 
 
 def test_an_unindexed_email_adds_nothing_and_says_so(seat) -> None:
@@ -175,7 +177,7 @@ def test_an_unindexed_email_adds_nothing_and_says_so(seat) -> None:
     _email()
     out = _ask(mod)
     assert out["result"] == "could_not_read" and client.calls == []
-    assert "not added" in out["say"]
+    assert out["say"] == LOOK_INTO  # never "reply again" (2026-12-03)
 
 
 def test_an_index_that_cannot_be_read_is_not_nothing_to_add(seat, monkeypatch) -> None:
@@ -211,13 +213,15 @@ def test_words_the_index_cut_are_refused_rather_than_half_applied(seat) -> None:
     [
         ({"result": "applied"}, "We added what you wrote"),
         ({"result": "compose_started", "smd_told": True}, "We'll make those changes"),
-        ({"result": "job_ended", "state": "held"}, "on hold"),
+        # 2026-12-03: a held draft and another thread's draft were answered
+        # "not added", which hands the follow-up back to the firm.
+        ({"result": "job_ended", "state": "held"}, LOOK_INTO),
         ({"result": "job_ended", "state": "failed", "smd_told": True}, "We'll make those changes"),
         ({"result": "not_requester"}, "from the person who asked"),
-        ({"result": "other_thread"}, "another email thread"),
-        ({"result": "not_confirmed"}, "not added"),
-        ({"result": "no_such_job"}, "not added"),
-        ({"result": "too_long"}, "not added"),
+        ({"result": "other_thread"}, LOOK_INTO),
+        ({"result": "not_confirmed"}, LOOK_INTO),
+        ({"result": "no_such_job"}, LOOK_INTO),
+        ({"result": "too_long"}, LOOK_INTO),
     ],
 )
 def test_the_reply_is_the_results_and_only_applied_says_it_landed(seat, answer, needle) -> None:
@@ -274,7 +278,7 @@ def test_no_fixed_sentence_the_lane_says_to_the_firm_names_our_side(seat) -> Non
     """Every sentence the drafting lane can put in a reply, scanned: none tells
     the firm that something broke on our side or that SMD was told."""
     mod, _client = seat
-    said: list[str] = [mod._NOT_ADDED, mod.MATTER_NUMBER_SAY, mod.SECOND_MATTER_SAY]
+    said: list[str] = [mod._NOT_ADDED, mod.MATTER_NUMBER_SAY]
     for klass in mod.DOCUMENT_CLASSES:
         said += [
             mod.acknowledgment(klass, "900201"),
@@ -446,4 +450,4 @@ def test_a_broker_that_does_not_answer_says_not_added(seat, monkeypatch) -> None
 
     monkeypatch.setattr(mod, "JobsBrokerClient", lambda **_: _Down())
     out = _ask(mod)
-    assert out["result"] == "not_confirmed" and "not added" in out["say"]
+    assert out["result"] == "not_confirmed" and out["say"] == LOOK_INTO
