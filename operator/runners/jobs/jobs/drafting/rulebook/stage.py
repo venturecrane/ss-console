@@ -13,19 +13,18 @@ gate) or filed (``revise``), the same steps:
 4. the grid (``grid.ask``: one call per document, cached) for judged clauses;
    ``always`` clauses decided by code for every item;
 5. the makers (``makers.py``), one cell at a time on the document's own
-   blocks; a ground with no book sentence is left (``phrase_missing``), and
-   the job holds (``book_run.stage_left``): an objection is filed only in the
-   firm's own book words or a firm rule's phrase (r22, 2026-12-02);
+   blocks; a ground with no book sentence is left (``phrase_missing``), never
+   written: an objection is only the firm's book words or a rule's phrase (r22);
+   a removal cuts only words the rule asked to cut (``parts.asked``);
 6. the check again: every sentence made is in its response, every sentence
    removed is gone.
 
-Holds (``endings.py``): a rule read or grid still refused after its asks is
-``rule_unchecked``; a ``conflict`` on a clause, or a made sentence the
-re-check cannot find (found as a run of sentences, ``parts.runs``), is
-``rule_unmet``. Two cells that disagree about one sentence (one writes it,
-another removes it) are ``rule_unmet`` too: a person settles which rule wins. A ground with no sentence, an exhibit the index cannot name,
-and the rest of the makers' reasons are LEFT: the response stays as filed and
-the notes name it, from :data:`NOTES`, never model text.
+Nothing here halts a request over a firm rule (rule keeper R1, 2026-12-04):
+what the stage cannot do is LEFT, the response as given, the notes naming it
+(:data:`NOTES`, ``left_notes``), never model text. Rules not read, a grid
+refused, a clause in conflict, a removal sharing its sentence, and a recheck
+miss (then the WHOLE document as given) are the ``left_notes.CODES``. A row
+the request or a letter asked still holds the job (``book_run.stage_left``).
 
 A propounded set is checked, never written (``sets_check``): count and topic
 clauses return findings for the set lane's repair, the markdown as given.
@@ -35,13 +34,14 @@ An amended response is a response document like any other. The result is kept at
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Iterable
 
 from ... import firm_wording
 from ..endings import FIRM_MESSAGES
 from ..paper import target as tg
-from . import book as book_mod, grid, makers, parts as parts_mod, reading, sets_check
+from . import book as book_mod, grid, left_notes, makers, parts as parts_mod, reading, sets_check
 from .book import Book
 from .types import (
     ITEM_WORD,
@@ -191,6 +191,10 @@ class _Make:
         self.tails: list[str] = []
         #: Every (item, key) a write asked for, written or already there.
         self.writes: list[tuple[str, str]] = []
+        #: The notes lines of what was left: all that stays true when the document goes back as given.
+        self.kept: list[str] = []
+        #: Every (item, key) one rule writes and another removes (``recheck``).
+        self.clash: set[tuple[str, str]] = set()
 
     def _done(
         self, c: Clause, item: str, key: str, how: str, sentence: str, present: bool, checked: bool = True
@@ -202,7 +206,9 @@ class _Make:
 
     def _leave(self, c: Clause, item: str, reason: str) -> None:
         self.left.append(Left(source(c), item, reason))
-        self.notes.append(NOTES[reason].format(item=item, by=by(c)))
+        if reason in NOTES:  # the rest are worded per rule (``left_notes``)
+            self.notes.append(NOTES[reason].format(item=item, by=by(c)))
+            self.kept.append(self.notes[-1])
 
     def _land(self, c: Clause, cell: Cell, key: str, got: tuple[list[str], str], sentence: str, how: str) -> None:
         blocks, why = got
@@ -244,6 +250,8 @@ class _Make:
         book, d = self.d.book, self.d
         own = d.own(cell.item)
         pieces: list[Part] = []
+        texts = [book.entries[k].text for k in {*cell.keys, *c.keys} if k in book.entries]
+        whole = {h for t in texts for h in parts_mod.spoken(own, t)}
         if cell.sentences:
             gone = {h for s in cell.sentences for h in parts_mod.holds(own, s)}
         else:
@@ -256,7 +264,14 @@ class _Make:
             pieces = parts_mod.pieces(tuple(p for p in own if p not in gone), texts, leads)
         if not gone and not pieces:
             return
-        tail = parts_mod.dangling(own, gone)
+        ks = frozenset({*cell.keys, *c.keys})
+        cut = parts_mod.asked(sorted(gone, key=lambda p: (p.block, p.at)), whole | set(pieces), c.quote, ks)
+        tail = parts_mod.dangling(own, gone & set(cut or ()))
+        if cut is None or (tail is not None and not parts_mod.trails(tail, whole)):
+            self._leave(c, cell.item, left_notes.SHARED)  # it would cut words the rule did not ask to cut
+            self.removes -= {(cell.item, k) for k in cell.keys}  # left, so never rechecked as gone
+            return
+        gone = set(cut)
         blocks, why = makers.cut_parts(d.blocks, [*gone, *pieces, tail]) if tail else (d.blocks, makers.EMPTIES)
         if tail and not why:
             self.tails.append(cell.item)
@@ -287,11 +302,23 @@ class _Make:
                 out.append(f"response {item}: {'missing' if present else 'still holds'} {sentence[:80]!r}")
         for item, key in dict.fromkeys(self.writes):
             if (item, key) in self.removes:
+                self.clash.add((item, key))
                 out.append(f"response {item}: one rule writes {key!r} and another removes it")
         for item in dict.fromkeys(self.tails):
             if parts_mod.ends_open(self.d.own(item)):
                 out.append(f"response {item}: still ends leading into words a rule removed")
         return out + self._residue()
+
+    def undone(self, cells: list[Cell], by_id: dict[str, Clause]) -> list[Left]:
+        """Every (rule, response) asked, once the document goes back as given
+        after a recheck miss: ``rule_unmet_conflict`` where one rule writes
+        what another removes, ``rule_unmet_recheck`` for the rest."""
+        out = []
+        for cell in cells:
+            clash = any((cell.item, k) in self.clash for k in cell.keys)
+            code = left_notes.UNMET_CONFLICT if clash else left_notes.UNMET_RECHECK
+            out.append(Left(source(by_id[cell.clause]), cell.item, code))
+        return list(dict.fromkeys(out))
 
     def _residue(self) -> list[str]:
         """Every removed entry whose words are still in the response, read as one
@@ -312,28 +339,46 @@ class _Make:
         return out
 
 
-def _clauses(job: StageJob, doc: StageDoc, rules: list[dict[str, Any]], dtype: str) -> tuple[list[Clause], Book]:
-    clauses, book = _read_rules(job, rules)
+def _clauses(
+    job: StageJob, doc: StageDoc, rules: list[dict[str, Any]], dtype: str
+) -> tuple[list[Clause], Book, list[Left]]:
+    """The clauses for this document and the book, and the row left when the
+    rules could not be read: then the request's own instructions only, on the
+    firm's book as authored (rule keeper R1: no rule halts the request)."""
+    got = _read_rules(job, rules, quiet=True)
+    if got is None:
+        book = book_mod.load(job.firm) or Book()
+        return _instructions(doc, dtype, book), book, [Left("rule:*", "", left_notes.UNCHECKED_READ)]
+    clauses, book = got
     mine = [c for c in clauses if c.standing and c.act in MADE and dtype in c.doc_types and _makeable(c)]
-    return mine + _instructions(doc, dtype, book), book
+    return mine + _instructions(doc, dtype, book), book, []
 
 
-def _cells(job: StageJob, doc: StageDoc, d: _Doc, clauses: list[Clause]) -> list[Cell]:
+def _cells(job: StageJob, doc: StageDoc, d: _Doc, clauses: list[Clause]) -> tuple[list[Cell], list[Left]]:
+    """The cells to make, and what is left before any is made: each judged
+    clause when the grid was refused (the decided ones are still made), each
+    cell the grid found would contradict its response. Each refusal's whole
+    problem list is kept beside the job (``reading.refused``)."""
     items = d.base.numbers
     decided = [c for c in clauses if _decided(c, d.book)]
     judged = [c for c in clauses if c not in decided]
     own = {i: d.own(i) for i in items}
+    left: list[Left] = []
     try:
         cells = grid.ask(Path(job.data) / DIR, judged, d.base, own, d.book, job.ask)
     except grid.GridRefused as exc:
         why = f"rule_unchecked: the rule grid for document {doc.key} was refused"
-        raise reading.refused(job.data, doc.key, why, exc.problems) from None
-    clash = [f"response {c.item} would contradict clause {c.clause}" for c in cells if c.state == "conflict"]
+        reading.refused(job.data, doc.key, why, exc.problems)
+        cells, left = [], [Left(source(c), "", left_notes.UNCHECKED_GRID) for c in judged]
+    by_id = {c.id: c for c in clauses}
+    clash = [c for c in cells if c.state == "conflict"]
     if clash:
-        raise reading.refused(job.data, doc.key, f"rule_unmet: document {doc.key}", clash)
+        why = [f"response {c.item} would contradict clause {c.clause}" for c in clash]
+        reading.refused(job.data, doc.key, f"rule_unmet: document {doc.key}", why)
+        left += [Left(source(by_id[c.clause]), c.item, left_notes.UNMET_CONFLICT) for c in clash]
     order = {c.id: n for n, c in enumerate(clauses)}
     out = _code_cells(decided, items, d.book) + [c for c in cells if c.state == "apply"]
-    return sorted(out, key=lambda c: (items.index(c.item), order[c.clause]))
+    return sorted(out, key=lambda c: (items.index(c.item), order[c.clause])), left
 
 
 def _keep(job: StageJob, doc: StageDoc, res: StageResult) -> None:
@@ -347,12 +392,17 @@ def _keep(job: StageJob, doc: StageDoc, res: StageResult) -> None:
     reading.save(p, json.dumps(body, indent=1))
 
 
-def _read_rules(job: StageJob, rules: list[dict[str, Any]]) -> tuple[list[Clause], Book]:
+def _read_rules(job: StageJob, rules: list[dict[str, Any]], quiet: bool = False) -> tuple[list[Clause], Book] | None:
+    """The rules read into clauses. Refused: the record kept, then the job's
+    ending raised, or None when ``quiet`` (a response document goes on)."""
     try:
         return reading.read(job.data, rules, book_mod.load(job.firm) or Book(), job.ask)
     except reading.ReadRefused as exc:
         why = "rule_unchecked: the firm's rules could not be read into clauses"
-        raise reading.refused(job.data, "rules", why, exc.problems) from None
+        err = reading.refused(job.data, "rules", why, exc.problems)
+        if quiet:
+            return None
+        raise err from None
 
 
 def run(job: StageJob, doc: StageDoc) -> StageResult:
@@ -371,7 +421,7 @@ def run(job: StageJob, doc: StageDoc) -> StageResult:
         rules = frozen(job.data, _set_type(doc, set_type))
         if not rules or not reqs:
             return StageResult(md=doc.md)
-        res = sets_check.run(job.data, doc.md, _read_rules(job, rules)[0], job.ask)
+        res = sets_check.run(job.data, doc.md, (_read_rules(job, rules) or ([], Book()))[0], job.ask)
         _keep(job, doc, res)
         return res
     rules = frozen(job.data, _set_type(doc, base.set_type))
@@ -385,19 +435,32 @@ def _responses(job: StageJob, doc: StageDoc, rules: list[dict[str, Any]], base: 
     dtype = SET_DOC.get(base.set_type, "")
     if not dtype:
         return StageResult(md=doc.md)
-    clauses, book = _clauses(job, doc, rules, dtype)
+    clauses, book, pre = _clauses(job, doc, rules, dtype)
     if not clauses:
-        return StageResult(md=doc.md)
+        return _ended(job, doc, rules, StageResult(doc.md, left=tuple(pre))) if pre else StageResult(md=doc.md)
     d = _Doc(doc.md, doc.hint, book)
-    cells = _cells(job, doc, d, clauses)
+    cells, more = _cells(job, doc, d, clauses)
+    pre += more
     by_id = {c.id: c for c in clauses}
     make = _Make(d, ITEM_WORD[dtype])
     for cell in cells:
         make.cell(by_id[cell.clause], cell)
     off = make.recheck()
-    if off:
-        raise reading.refused(job.data, doc.key, f"rule_unmet: document {doc.key}", off)
-    res = StageResult(d.doc.md, tuple(make.applied), tuple(make.left), (), tuple(make.notes))
+    if off:  # the WHOLE document as given, every (rule, response) asked named (rule keeper R1)
+        reading.refused(job.data, doc.key, f"rule_unmet: document {doc.key}", off)
+        left = (*pre, *make.left, *make.undone(cells, by_id))
+        return _ended(job, doc, rules, StageResult(doc.md, (), left, (), tuple(make.kept)))
+    return _ended(
+        job, doc, rules, StageResult(d.doc.md, tuple(make.applied), (*pre, *make.left), (), tuple(make.notes))
+    )
+
+
+def _ended(job: StageJob, doc: StageDoc, rules: list[dict[str, Any]], res: StageResult) -> StageResult:
+    """``res`` with a line per rule for what it left of :data:`left_notes.CODES`, kept."""
+    rows = [(x.item, x.reason, x.source) for x in res.left]
+    word = "drafted" if job.mode == "first_draft" else "filed"
+    extra = left_notes.lines(rows, {str(r["rule_id"]): r for r in rules}, word)
+    res = replace(res, notes=(*res.notes, *extra)) if extra else res
     _keep(job, doc, res)
     return res
 

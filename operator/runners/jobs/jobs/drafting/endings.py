@@ -49,6 +49,8 @@ FIRM_MESSAGES: dict[str, str] = {
         "{item}: a draft of these responses is already on the matter, so no new one was made; "
         "changes sent in reply to this email are made to that draft"
     ),
+    # The firm-rules stage's per-rule lines (``rulebook/left_notes.LINES``) name the rule by its words.
+    "rule_left": "{item}: a firm rule was not confirmed here; the notes name the rule",
 }
 
 
@@ -134,6 +136,13 @@ ENDINGS: dict[str, Ending] = {
     # Filed with the response left as drafted and named in the notes, SMD paged.
     "phrase_missing": Ending("smd", ("delivered",), False, "phrase_missing"),
     "exhibit_unresolved": Ending("smd", ("delivered",), False, "exhibit_unresolved"),
+    # Filed, what a firm rule could not confirm named in the notes (rulebook/left_notes.py). ``rule_left``
+    # never pages; the four that lead the reason when a fault of ours left the rule do.
+    "rule_left": Ending("smd", ("delivered",), False, "rule_left"),
+    "rule_unmet_conflict": Ending("smd", ("delivered",), False, "rule_left"),
+    "rule_unmet_recheck": Ending("smd", ("delivered",), False, "rule_left"),
+    "rule_unchecked_read": Ending("smd", ("delivered",), False, "rule_left"),
+    "rule_unchecked_grid": Ending("smd", ("delivered",), False, "rule_left"),
     # A response naming an exhibit that is not delivered is never filed (exhibit_index.missing).
     "exhibit_missing": _f(),
     # The responses filed, the exhibits held (exhibit_stage.py): SMD finishes them, the reply names only what

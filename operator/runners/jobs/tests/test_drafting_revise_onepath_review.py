@@ -19,7 +19,7 @@ from test_drafting_revise_set import text_of
 
 from jobs.drafting.outcome import DraftingFailed
 from jobs.drafting.paper import carry, target as tg, vocab
-from jobs.drafting.rulebook import book as book_mod, makers, parts
+from jobs.drafting.rulebook import book as book_mod, hook as rule_hook, makers, parts
 from jobs.drafting.rulebook.book import bare
 from jobs.drafting.revise import book_run, instructions as ins_mod, set_units as su
 
@@ -532,10 +532,10 @@ def test_a_candidate_marker_in_the_drafts_own_words_holds_before_any_write(world
     assert not list((jd / "data" / "units").glob("*/render.json"))  # held before the render step
 
 
-def test_a_first_draft_with_an_asked_objection_the_book_lacks_holds(tmp_path) -> None:
-    """``rulebook.hook.at_gate``: a first draft never delivers with an asked
-    objection dropped. FALSIFIER: return the stage's markdown and the draft
-    delivers with the objection named only in its notes."""
+def test_a_first_draft_with_an_objection_the_book_lacks_holds_only_when_the_request_asked(tmp_path) -> None:
+    """``rulebook.hook.at_gate``: a first draft never delivers with an objection
+    the REQUEST asked dropped. One a firm RULE asks is delivered, the response
+    left as drafted and named in the notes (rule keeper R1)."""
     from test_drafting_rulebook_first_draft import DRAFTED, _run as fd_run, _unit
     from test_drafting_rulebook_stage import Model
 
@@ -545,9 +545,17 @@ def test_a_first_draft_with_an_asked_objection_the_book_lacks_holds(tmp_path) ->
     read = {"rules": [{"rule": "r9", "clauses": [{"quote": "object that it is cumulative", "standing": True,
                                                   "act": "add_objection", "doc_types": ["rfp_response"],
                                                   "grounds": ["cumulative"], "when": "always"}]}]}  # fmt: skip
-    with pytest.raises(tg.Held) as got:
-        hook.at_gate(fd_run(tmp_path, Model(**{reading.STAGE: read}), rules), _unit(tmp_path), DRAFTED)
-    assert str(got.value) == "held_for_smd: objection_not_in_book: set-1 No. 1; set-1 No. 2; nothing was filed"
+    got = hook.at_gate(fd_run(tmp_path, Model(**{reading.STAGE: read}), rules), _unit(tmp_path), DRAFTED)
+    assert "Response 1: left as drafted; the firm's standard wording has no sentence for this objection." in got
+    from jobs.drafting.rulebook import stage
+    from jobs.drafting.rulebook.types import Left, StageResult
+
+    email = StageResult(DRAFTED, (), (Left("email", "1", "phrase_missing"),), (), ())
+    run = fd_run(tmp_path, Model(**{reading.STAGE: read}), rules)
+    with pytest.MonkeyPatch.context() as mp, pytest.raises(tg.Held) as held:
+        mp.setattr(stage, "run", lambda *_a, **_k: email)
+        hook.at_gate(run, _unit(tmp_path), DRAFTED)
+    assert str(held.value) == "held_for_smd: objection_not_in_book: set-1 No. 1; nothing was filed"
 
 
 class _Stop(BaseException):
@@ -588,7 +596,10 @@ def test_a_stage_result_from_before_the_release_is_made_again_before_its_render(
     with pytest.raises(_Stop):
         _run(world, seat)
     jd = world / "jobs" / "01JBBBBBBBBBBBBBBBBBBBBBBB"
-    assert json.loads((jd / "data" / "units" / "00" / book_run.STAGE_FILE).read_text())["firm_check"] == 1
+    assert (
+        json.loads((jd / "data" / "units" / "00" / book_run.STAGE_FILE).read_text())["firm_check"]
+        == rule_hook.FIRM_CHECK
+    )
     _main_shaped(jd, book_run.STAGE_FILE)
     seen = len(stage.seen)
     stage.plans["requests_for_production"] = _left_three
@@ -620,7 +631,7 @@ def test_a_render_from_before_the_release_is_made_again_before_it_files(world, s
     with pytest.raises(_Stop):
         _run(world, seat)
     jd = world / "jobs" / "01JBBBBBBBBBBBBBBBBBBBBBBB"
-    assert json.loads((jd / "data" / "units" / "00" / "render.json").read_text())["firm_check"] == 1
+    assert json.loads((jd / "data" / "units" / "00" / "render.json").read_text())["firm_check"] == rule_hook.FIRM_CHECK
     _main_shaped(jd, book_run.STAGE_FILE)
     _main_shaped(jd, "render.json")
     seen = len(stage.seen)
@@ -628,4 +639,56 @@ def test_a_render_from_before_the_release_is_made_again_before_it_files(world, s
     v, _c, _jd = _run(world, seat)
     assert len(stage.seen) == seen + 1
     assert v.reason == "held_for_smd: objection_not_in_book: unit 00 No. 3; nothing was filed", v.reason
+    assert _SEATS["seat"].sent == []
+
+
+# ---- rule keeper R1 (2026-12-04): a firm rule never halts a revision ---------------------------
+@pytest.mark.parametrize(
+    "code",
+    # the guard's, a fault of ours, the grid refused; and once stage_left: no index to name the exhibit by
+    # (the no-index production set), and an objection ground the book has no sentence for
+    ["shared_sentence", "rule_unmet_conflict", "rule_unchecked_grid", makers.EXHIBIT, "phrase_missing"],
+)
+def test_a_firm_rule_the_stage_left_files_the_change_and_names_the_rule(world, stage, code) -> None:
+    """Once ``stage_left`` (held, nothing filed). Now response 2's change files,
+    response 3 stays as given, and the notes name the rule by its own words
+    with "not confirmed". FALSIFIER: hold on any left row and nothing files;
+    word the line from the reason alone and the rule is never named."""
+    from test_drafting_revise_book import NO_DOCS_RULE
+
+    from jobs.drafting.rulebook import left_notes
+    from jobs.drafting.rulebook.types import Applied, Left, StageResult
+
+    def plan(doc):
+        md = doc.md.replace("answers item 2. No documents exist.", "answers item 2. None.", 1)
+        item = "" if code == left_notes.UNCHECKED_GRID else "3"
+        return StageResult(md=md, applied=(Applied("rule:wr-plain", "2"),), left=(Left("rule:wr-plain", item, code),))
+
+    stage.plans["requests_for_production"] = plan
+    v, _c, _jd = _run(world, _seat(_twenty(notes=True)))
+    assert v.outcome == "delivered", v.reason
+    lead = code if code in left_notes.DEFECTS else left_notes.RULE_LEFT
+    assert v.reason.startswith(f"{lead}: unit 00"), v.reason
+    text = " ".join(text_of(_sent(world, "file-rfp")))
+    assert "answers item 2. None." in text and "answers item 3. No documents exist." in text
+    if code in left_notes.CODES:  # grouped by rule, named by its own words
+        said = text.replace("The firm's", "the firm's")
+        assert f"the firm's rule {left_notes.words(NO_DOCS_RULE['text'])} was not confirmed" in said
+    else:  # the stage's own per-reason line, kept
+        from jobs.drafting.rulebook.stage import NOTES
+
+        assert NOTES[code].format(item="3", by="by rule wr-plain", rule="wr-plain") in text
+    assert "not applied" not in text
+
+
+def test_an_email_change_left_still_holds_beside_a_firm_rule_left(world, stage) -> None:
+    """Only the firm's rule is un-held: what the request asked and the stage
+    left still holds the revision, and nothing files."""
+    from jobs.drafting.rulebook.types import Left, StageResult
+
+    stage.plans["requests_for_production"] = lambda doc: StageResult(
+        md=doc.md, left=(Left("rule:wr-plain", "2", "shared_sentence"), Left("email", "3", makers.NO_PARAGRAPH))
+    )
+    v, _c, _jd = _run(world, _seat(_twenty()), [ITEM_ADD], request=EMAIL_ADD)
+    assert v.reason == f"held_for_smd: stage_left: unit 00 response(s) 3 ({makers.NO_PARAGRAPH}); nothing was filed"
     assert _SEATS["seat"].sent == []

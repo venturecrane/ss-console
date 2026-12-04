@@ -17,7 +17,8 @@ _ALLOWED = {
     ("firm", ("held",)): {"firm_told"},
     ("smd", ("held", "failed")): {"smd_check"},
     ("smd", ("held",)): {"smd_request"},
-    ("smd", ("delivered",)): {"smd_noted"},
+    # ``notes_only``: a firm rule left and nothing worse, named in the notes, never paging (rule keeper R1).
+    ("smd", ("delivered",)): {"smd_noted", "notes_only"},
     ("firm", ("delivered",)): {"firm_told"},
 }
 
@@ -83,3 +84,21 @@ def test_triage_falls_back_for_another_lane_or_an_unknown_code():
     assert triage.next_step("drafting", "not_a_code") is None
     assert triage.next_step("drafting", None) is None
     assert triage.next_step("drafting", "served_amended") == triage.STEPS["smd_hand"]
+
+
+def test_a_firm_rule_left_never_pages_smd_and_a_fault_of_ours_does():
+    """Rule keeper R1: ``rule_left`` is the only notes-only code, and ``noted``
+    returns None for it; each of the four defects leads the reason and is named."""
+    from jobs.drafting.rulebook import left_notes
+
+    assert [c for c, cls in triage.TRIAGE.items() if cls == "notes_only"] == ["rule_left"]
+    rows = [("unit 00", "3", left_notes.SHARED, "rule:r1")]
+    reason = left_notes.reason(rows, None)
+    assert reason is not None and reason.startswith("rule_left: ")
+    assert triage.noted("drafting", reason) is None
+    for code in left_notes.DEFECTS:
+        reason = left_notes.reason([*rows, ("unit 01", "", code, "rule:r2")], "exhibit_unresolved: invented")
+        assert reason is not None and reason.startswith(f"{code}: ") and "exhibit_unresolved" in reason
+        assert triage.noted("drafting", reason) == triage.CODE_STEPS[code]
+    # email- and letter-sourced rows are never the firm rule's: they keep their hold, not this reason
+    assert left_notes.reason([("unit 00", "3", "phrase_missing", "email")], None) is None

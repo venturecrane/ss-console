@@ -15,6 +15,7 @@ from ... import firm_wording
 from .. import wording
 from ..endings import FIRM_MESSAGES
 from ..outcome import DraftingFailed
+from ..rulebook import left_notes
 
 #: Why a response or a line was left as filed, per reason code. A code the
 #: endings table words for the firm (``FIRM_MESSAGES``) is worded from there.
@@ -82,8 +83,13 @@ def unit_lines(name: str, rec: dict[str, Any], rules: dict[str, dict[str, Any]])
         lines.append(f'- Response {fact["number"]}: added "{fact["text"]}" (per attorney, from your request).')
     for d in rec.get("index_did") or []:
         lines.append(f"- Index of Exhibits: {d}.")
-    for number, code, what in rec.get("left") or []:
-        lines.append("- " + left_line(str(number), code, str(what)))
+    left = rec.get("left") or []
+    for number, code, what in left:
+        if code not in left_notes.CODES:
+            lines.append("- " + left_line(str(number), code, str(what)))
+    # What a firm rule could not confirm: one line per rule, named by its words (rule keeper R1).
+    mine = [(str(n), str(c), str(w)) for n, c, w in left if c in left_notes.CODES]
+    lines += ["- " + x for x in left_notes.lines(mine, rules, "filed")]
     if rec.get("newer_than_delivery"):
         lines.append("Revised on the version as the firm last saved it, not as delivered.")
     return [*lines, ""]

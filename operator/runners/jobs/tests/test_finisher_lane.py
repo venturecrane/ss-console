@@ -403,3 +403,33 @@ def test_a_rule_with_no_words_does_not_hold_a_revision_with_the_stage_off(world:
     rows = [{"ask": 1, "region": "block:10", "old": "None were sent.", "new": "There are no letters."}]
     got = _finish(lane, seat, rows, [{"i": 1, "quote": req}])
     assert got["ok"] and got["accepted"] and got["filed"], got
+
+
+# ---- rule keeper R1 (2026-12-04): what the finisher's firm-rules check stops on ----------------
+@pytest.mark.parametrize(
+    "left, stops",
+    [
+        (("rule:r1", "phrase_missing"), None),  # a firm rule's objection with no book words: never a stop
+        (("email", "phrase_missing"), "objection_not_in_book"),  # one the request asked still stops
+        (("rule:r1", "rule_unmet_conflict"), "rule_unmet"),  # the finisher writes no notes: a fault still stops
+        (("rule:r1", "rule_unchecked_grid"), "rule_unchecked"),
+    ],
+)
+def test_the_finisher_stops_only_on_what_it_cannot_name(tmp_path, monkeypatch, left, stops) -> None:
+    """The stage no longer raises on a firm rule; the finisher, with no notes
+    channel of its own, still stops on a fault of ours under the code it
+    stopped with before, and never on a firm rule's missing book words."""
+    from types import SimpleNamespace
+
+    from jobs.drafting.finisher import lane
+    from jobs.drafting.rulebook.types import Left, StageResult
+
+    got = StageResult("invented", (), (Left(left[0], "1", left[1]),))
+    monkeypatch.setattr(lane.rule_stage, "run", lambda *_a, **_k: got)
+    job = SimpleNamespace(data=tmp_path, firm="invented-firm", cls="discovery_response", set_type=None)
+    if stops is None:
+        assert lane._stage(job, "invented", "requests_for_production", lambda *a, **k: None, "00") == []
+        return
+    with pytest.raises(lane.Held) as held:
+        lane._stage(job, "invented", "requests_for_production", lambda *a, **k: None, "00")
+    assert held.value.code == stops

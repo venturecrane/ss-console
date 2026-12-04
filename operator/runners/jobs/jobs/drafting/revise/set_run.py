@@ -61,7 +61,7 @@ from ...proof.readback import remote_sha
 from ...demand import deliver
 from .. import review as review_mod, rules_uncoded
 from ..outcome import DraftingFailed, DraftingHold, Verdict
-from ..rulebook import hook as rule_hook
+from ..rulebook import hook as rule_hook, left_notes
 from ..served import stop_note
 from ..paper import carry, target as tg
 from . import book_run as br, checklist as ck, fetch_filed, rules as rules_mod, set_units as su
@@ -535,7 +535,8 @@ class ReviseSetRun(ReviseRun):
             "revise_of": self.revise["prior_job_id"],
             "documents": len(self.units),
         }
-        left = br.left_reason(self) if br.on(self) else None  # changes left for SMD, named for the triage
+        # A firm-rule defect first, then changes left for SMD, then a firm rule left (``left_notes.reason``).
+        left = left_notes.reason(br.rule_rows(self), br.left_reason(self)) if br.on(self) else None
         return Verdict(
             "delivered", stage="file", folder_id=self.revise["folder_id"], files=files, proof=proof, reason=left
         )

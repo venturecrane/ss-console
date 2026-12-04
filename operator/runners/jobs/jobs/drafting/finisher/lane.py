@@ -68,7 +68,7 @@ from .. import rules_uncoded
 from ..outcome import DraftingFailed
 from ..paper import carry, target as tg
 from ..revise import instructions as ins_mod, numbers as num, rules as rules_mod, set_units as su
-from ..rulebook import book as book_mod, hook as rule_hook, stage as rule_stage
+from ..rulebook import book as book_mod, hook as rule_hook, left_notes, stage as rule_stage
 from ..rulebook.types import ITEM_WORD, SET_DOC, StageDoc, StageJob
 from . import asks as asks_mod
 from .edits import Reason
@@ -309,7 +309,16 @@ def _stage(job: Job, md: str, set_type: str, ask: Ask, key: str) -> list[tuple[s
     except DraftingFailed as exc:
         code = str(exc).split(":", 1)[0]
         raise Held(code if code.startswith("rule_") else "rule_unchecked", str(exc)[:300]) from None
-    missing = [x.item for x in res.left if x.reason == rule_hook.PHRASE_MISSING]
+    # The stage no longer stops on these (rule keeper R1): it leaves them for a
+    # notes line. The finisher writes no notes, so what it could not check
+    # still stops it here, under the code it stopped with before.
+    defect = next((x.reason for x in res.left if x.reason in left_notes.DEFECTS), None)
+    if defect:
+        code = "rule_unmet" if defect.startswith("rule_unmet") else "rule_unchecked"
+        raise Held(code, f"{defect}: the firm-rules stage could not check {key}"[:300])
+    # An objection a firm rule asks that the book has no words for is left, never
+    # a hold (rule keeper R1); one the request asked still holds.
+    missing = [x.item for x in res.left if x.reason == rule_hook.PHRASE_MISSING and not left_notes.firm(x.source)]
     if missing:
         raise Held(
             "objection_not_in_book",

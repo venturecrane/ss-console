@@ -20,7 +20,7 @@ from jobs_testkit import PRICING
 from jobs import firm_wording, spend
 from jobs.drafting import render
 from jobs.drafting.outcome import DraftingFailed
-from jobs.drafting.rulebook import grid, hook, reading, sets_check, stage
+from jobs.drafting.rulebook import grid, hook, left_notes, reading, sets_check, stage
 from jobs.drafting.rulebook.types import StageDoc, StageJob
 from jobs.drafting.run import DraftingRun
 
@@ -292,14 +292,19 @@ def _gated_on_main(tmp_path: Path, monkeypatch, gate_json: dict):
     return run, u, final
 
 
-def test_a_first_draft_gated_before_the_check_is_gated_again_and_held(tmp_path, monkeypatch):
+def test_a_first_draft_gated_before_the_check_is_gated_again_and_named(tmp_path, monkeypatch):
     """Stopped after its gate on a release without the check, resumed on this
-    one: the gate runs again and the asked objection with no book words holds.
-    FALSIFIER: keep every done gate and the model's objection files."""
-    run, u, _final = _gated_on_main(tmp_path, monkeypatch, {"passed": True, "refusals": [], "repairs": []})
-    with pytest.raises(DraftingFailed, match="^held_for_smd: objection_not_in_book: set-1 No. 1; set-1 No. 2;"):
-        run._gate(u, "the draft, never read on a resume")
-    assert not run._is_done(u.stage("gate"))
+    one: the gate runs again. The objection a firm RULE asks that the book has
+    no words for once held the job; now it is delivered without the model's
+    as drafted, and the notes say each response was left as drafted (rule
+    keeper R1). FALSIFIER: keep every done gate and the model's objection files."""
+    run, u, final = _gated_on_main(tmp_path, monkeypatch, {"passed": True, "refusals": [], "repairs": []})
+    got = run._gate(u, "the draft, never read on a resume")
+    assert got != final and (run.data / reading.FILE).exists()  # gated again, never kept
+    for n in ("1", "2"):
+        assert f"Response {n}: left as drafted; the firm's standard wording has no sentence" in got
+    assert [r[1:] for r in left_notes.kept(run.data)] == [("1", "phrase_missing", "rule:r9"),
+                                                          ("2", "phrase_missing", "rule:r9")]  # fmt: skip
 
 
 def test_a_first_draft_gated_under_the_check_is_kept_as_gated(tmp_path, monkeypatch):
