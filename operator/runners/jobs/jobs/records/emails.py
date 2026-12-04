@@ -13,7 +13,9 @@ Subject as the message carries them, its body text, then each PDF attached to
 the email (its pages, as sent) and each attached photo (a page each). Any other
 attachment (a Word file, a spreadsheet, another email) is named at the end of
 the first part by its file name, so the reader knows it was there and is not in
-this copy. The email is read with the demand lane's reader
+this copy. An attachment whose name marks it internal (the default words and the
+firm's own, ``rank.internal``) is left out and named the same way: an internal
+paper never rides out inside an email (2026-12-03). The email is read with the demand lane's reader
 (``demand.pull._open_msg``: the cp1252 retry included), so the two lanes read
 an email the same way.
 
@@ -25,6 +27,7 @@ words a person asks with are often only in its body.
 from __future__ import annotations
 
 import html
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -117,16 +120,20 @@ def _part(name: str, data: Any) -> bytes | None:
     return None
 
 
-def to_pdf(msg: dict[str, Any], dest: Path) -> dict[str, Any]:
+def to_pdf(msg: dict[str, Any], dest: Path, internal: Callable[[str], bool] | None = None) -> dict[str, Any]:
     """Write the email as one PDF at ``dest``; returns the attachment names
-    that went in (``included``) and those named as not in this copy (``left_out``)."""
+    that went in (``included``) and those named as not in this copy (``left_out``).
+    An attachment whose name ``internal`` marks (the records lane passes
+    ``rank.internal`` with the firm's words: attorney notes, privileged, the
+    firm's own) is never put in the copy; it is named as left out like any
+    attachment that is not a PDF or a photo."""
     import pymupdf
 
     parts: list[bytes] = []
     included: list[str] = []
     left_out: list[str] = []
     for name, data in msg.get("attachments") or []:
-        got = _part(str(name), data)
+        got = None if internal is not None and internal(str(name)) else _part(str(name), data)
         if got is None:
             left_out.append(str(name))
         else:

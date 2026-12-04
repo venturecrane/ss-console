@@ -4,9 +4,14 @@
 number its section, the official text exactly as printed (whitespace
 normalised, line-break hyphenation repaired), its lettered subparts, the
 defined terms it uses, what it repeats over where the form's words say so,
-and the page and rectangle of its checkbox. The data ships as a JSON file in
-this package, beside this module (the wheel ships non-Python package files,
-as the chronology lane's prompts and drug list show).
+and the page and rectangle of its checkbox; a hash of each page's text, which
+the blank check holds every blank to; and per blank (keyed by its sha256: the
+court's, and each firm copy added by the build tool) its ``form_spec.Layout``:
+the text field of each role (``ROLES``) and the checkbox of each box, as that
+blank names them. ``disc001.spec`` makes the form's ``FormSpec`` from it.
+The data ships as a JSON file in this package, beside this module (the wheel
+ships non-Python package files, as the chronology lane's prompts and drug
+list show).
 """
 
 from __future__ import annotations
@@ -17,15 +22,26 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 
+from .form_spec import Layout, SpecError, parse_layout
+
 DISC_001 = "DISC-001"
 #: form id -> revision -> the catalogue file in this package.
 _FILES: Mapping[str, Mapping[str, str]] = {DISC_001: {"Rev. January 1, 2024": "disc001-rev-2024-01-01.json"}}
 #: The revision a served DISC-001 prints today.
 CURRENT = "Rev. January 1, 2024"
 REPEATS = frozenset({"provider", "employer", "person", "item", "vehicle", "none", "unknown"})
+#: Every text field a propounding party fills, by role (the build tool finds
+#: each one from the label printed beside it; its FIELD_LABELS keys are these).
+ROLES = (
+    "attorney_name", "bar_number", "firm_name", "street", "city", "state", "zip", "telephone", "fax",
+    "email", "attorney_for", "county", "short_title", "case_number", "asking_party", "answering_party",
+    "set_number", "date", "definition_text", "signature_name",
+)  # fmt: skip
+#: Roles a blank may lack: the court's blank has no signature-name field.
+OPTIONAL_ROLES: frozenset[str] = frozenset({"signature_name"})
 
 
-class CatalogueError(ValueError):
+class CatalogueError(SpecError):
     """An unknown form or revision, or a number the form does not carry."""
 
 
@@ -75,6 +91,17 @@ class Catalogue:
     instructions_answering: tuple[tuple[str, str], ...]
     definition_boxes: Mapping[str, Box]
     page_size: tuple[float, float]
+    blanks: Mapping[str, Layout]  # blank sha256 -> its layout
+    page_text_sha256: tuple[str, ...]  # each page's text layer, whitespace normalised
+
+    @property
+    def pages(self) -> int:
+        return len(self.page_text_sha256)
+
+    @property
+    def box_keys(self) -> tuple[str, ...]:
+        """Every box on the form, in form order: the interrogatories, then Sec. 4(a)."""
+        return (*self.numbers, *self.definition_boxes)
 
     @property
     def numbers(self) -> tuple[str, ...]:
@@ -122,6 +149,20 @@ def from_data(data: Mapping[str, Any]) -> Catalogue:
     bad = [i.number for i in items if i.repeats_over not in REPEATS]
     if bad:
         raise CatalogueError(f"repeats_over not one of {sorted(REPEATS)}: {bad}")
+    pages = tuple(str(h) for h in data["source"]["page_text_sha256"])
+    if len(pages) != int(data["source"]["pages"]):
+        raise CatalogueError("the catalogue holds a page text hash for some pages only")
+    keys = (*(i.number for i in items), *(str(k) for k in data["definition_boxes"]))
+    try:
+        blanks = {
+            str(sha): parse_layout(str(sha), raw, roles=ROLES, optional=OPTIONAL_ROLES, keys=keys)
+            for sha, raw in data["blanks"].items()
+        }
+    except SpecError as exc:
+        raise CatalogueError(str(exc)) from None
+    court = blanks.get(str(data["source"]["sha256"]))
+    if court is None or court.kind != "court":
+        raise CatalogueError("the catalogue holds no court layout for its own source blank")
     return Catalogue(
         form=str(data["form"]),
         revision=str(data["revision"]),
@@ -132,6 +173,8 @@ def from_data(data: Mapping[str, Any]) -> Catalogue:
         instructions_answering=tuple((str(k), str(t)) for k, t in data["instructions_answering"]),
         definition_boxes={str(k): _box(v) for k, v in data["definition_boxes"].items()},
         page_size=(float(data["page_size"][0]), float(data["page_size"][1])),
+        blanks=blanks,
+        page_text_sha256=pages,
     )
 
 

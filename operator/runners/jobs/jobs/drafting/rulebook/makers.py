@@ -61,8 +61,17 @@ def _join(left: str, right: str) -> str:
 
 
 def _drop(blocks: list[str], p: Part) -> None:
+    """``p`` out of its block. A lead-in clause cut from the front of a
+    sentence ("..., " or "...: ") leaves the answer starting its own sentence,
+    capitalised."""
     b = blocks[p.block]
-    blocks[p.block] = _join(b[: p.at], b[p.at + len(p.text) :])
+    left, right = b[: p.at], b[p.at + len(p.text) :]
+    starts = not left.strip() or left.rstrip()[-1] in '.;?!)”"'
+    if p.text.rstrip().endswith((",", ":")) and starts:
+        lead = len(right) - len(right.lstrip())
+        if right[lead : lead + 1].islower():
+            right = right[:lead] + right[lead].upper() + right[lead + 1 :]
+    blocks[p.block] = _join(left, right)
 
 
 def short_clause(sentence: str, names: tuple[str, ...]) -> str:
@@ -155,8 +164,14 @@ def put(blocks: list[str], own: tuple[Part, ...], sentence: str, sentences: tupl
 
 
 def cut(blocks: list[str], own: tuple[Part, ...], sentences: tuple[str, ...]) -> tuple[list[str], str]:
+    return cut_parts(blocks, {h for s in sentences for h in parts_mod.holds(own, s)})
+
+
+def cut_parts(blocks: list[str], parts: set[Part] | list[Part]) -> tuple[list[str], str]:
+    """``blocks`` without ``parts``; the blocks as given and :data:`EMPTIES`
+    when that would leave a paragraph empty."""
     out = list(blocks)
-    gone = sorted({h for s in sentences for h in parts_mod.holds(own, s)}, key=lambda p: (p.block, p.at))
+    gone = sorted(set(parts), key=lambda p: (p.block, p.at))
     for p in reversed(gone):
         _drop(out, p)
     if any(not out[p.block].strip() for p in gone):

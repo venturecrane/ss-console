@@ -48,6 +48,12 @@ STEPS: dict[str, str] = {
 #: ``smd_noted`` line ("named in the notes") sent SMD looking for a line that
 #: is not there.
 CODE_STEPS: dict[str, str] = {
+    # Not "outside what the Operator drafts": a firm rule code could not meet on this document, and
+    # running it again stops the same way (endings.py: not resumable).
+    "rule_unmet": (
+        "A firm rule could not be met by code on this document, and running it again stops the same way. Read "
+        "the problem list saved beside the job (rulebook/refused-<document>.json), then finish the document by hand."
+    ),
     "exhibit_hold": (
         "Delivered: the responses were filed with no exhibits and no Index of Exhibits, and the firm was told "
         "nothing of them. Read the hold's reason on the seat, then build and file the exhibits and the index."
@@ -110,7 +116,7 @@ TRIAGE: dict[str, str] = {
     "request_too_large": "smd_resume",
     "request_door_unopenable": "smd_resume",
     "rule_unchecked": "smd_resume",
-    "rule_unmet": "smd_resume",
+    "rule_unmet": "smd_hand",
     "rule_changed": "smd_resume",
     "phrase_missing": "smd_noted",
     "exhibit_unresolved": "smd_noted",
