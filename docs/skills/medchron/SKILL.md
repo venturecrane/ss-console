@@ -517,9 +517,9 @@ rather than commands, and each one was learned from a delivered defect:
 - **`visit_cut` runs before `map`, `visit_check` between `merge` and `group`**
   (plan chron-visit-first). In the visit-first form (`chronology.visits:
 visit_first`, and every redo) `visit_cut` cuts each visit out of the pages,
-  $0, and `map` writes one request per visit from every print of it, so a
+  at no model cost, and `map` writes one request per visit from every print of it, so a
   visit printed in five files is written once, not five times. Inside `map`,
-  one re-cut pass (`visit_recut`, $0, once per unit) moves pages an answer
+  one re-cut pass (`visit_recut`, no model cost, once per unit) moves pages an answer
   shows belong to another visit and rewrites only the changed packets; a
   packet still answered with other than one entry holds the job. `visit_check`
   holds a visit whose number, drug or negation is not on a page it cites. In
