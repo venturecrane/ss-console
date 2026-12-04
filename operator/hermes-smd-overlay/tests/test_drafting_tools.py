@@ -509,10 +509,12 @@ def test_the_same_email_on_the_same_matter_is_the_same_acknowledgment(
     assert out["say"] == ACK_4417 and JOB not in raw
 
 
-def test_a_second_matter_in_one_email_is_told_to_send_its_own(drafting, monkeypatch) -> None:
+def test_a_second_matter_in_one_email_is_looked_into_never_sent_back(drafting, monkeypatch) -> None:
     """ "Draft mediation briefs for 1001 and 1002": the second submit meets the
-    first's job under the email's key. FALSIFIER: acknowledge it and the firm is
-    told 1002 is with us while nothing was queued for it."""
+    first's job under the email's key. Nothing was queued, so it is not
+    acknowledged; the firm is never asked to send 1002 in its own email
+    (2026-12-03): the reply's looking_into stamp records it as work SMD owes.
+    FALSIFIER: acknowledge it and the firm is told 1002 is with us."""
     mod, _ = drafting
     raw, out = _submit(
         mod,
@@ -529,8 +531,7 @@ def test_a_second_matter_in_one_email_is_told_to_send_its_own(drafting, monkeypa
     assert out == {
         "accepted": False,
         "code": "second_matter",
-        "say": "Received. One email starts one draft of each kind, and this one already started the "
-        "mediation brief for matter 1001. Please send the request for matter 1002 in its own email.",
+        "say": "Let me look into that. I'll reply in this thread.",
     }
     assert JOB not in raw
 
