@@ -15,6 +15,16 @@ contents, the checkbox rectangles from the form's drawn boxes and its AcroForm
 widgets. Two things are authored here, each a fact about the form's printed
 wording and each checked by a test against the extracted text:
 
+The catalogue also holds one LAYOUT per blank, keyed by the blank's sha256
+(``blank_layout.py`` finds each field's role from the label printed beside it
+and each checkbox's number from the printed box it sits in): the court's
+blank here, and a firm's own copy added with
+
+    python tools/forms/build_catalog.py --blank FIRM_BLANK.pdf   # in the client workspace
+
+which refuses a copy whose printed pages are not the court form's. A rebuild
+keeps the firm layouts already in the JSON (their blanks are not in git).
+
 * ``KEEP_HYPHEN``: line-end hyphens that are part of the word ("self-" in
   2.6(b) prints "self-employment"); every other line-end hyphen is a break;
 * ``REPEATS_OVER``: what an interrogatory asks about "for each" of, where its
@@ -39,6 +49,18 @@ RUNNER = HERE.parents[1]  # operator/runners/jobs
 SOURCE = HERE / "disc001-rev-2024-01-01.pdf"
 OUTPUT = RUNNER / "jobs" / "drafting" / "forms" / "disc001-rev-2024-01-01.json"
 SOURCE_SHA256 = "d7b3dfa21d04759e7059eab9426afba0e44c50a256b4cc0ad2189cf8f2106f1e"
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))  # blank_layout.py, the sibling tool module
+
+import blank_layout  # noqa: E402 - the sibling path insert above must run first
+
+
+def printed_text_sha256(data: bytes) -> list[str]:
+    """Each page's printed text, widgets removed (the one rule the blank check applies)."""
+    from jobs.drafting.forms.form_fill import printed_text_sha256 as printed
+
+    return printed(data)
+
 
 COLUMN_X = 300.0  # the form is two columns on a 612-point page
 HEADER_Y = 45.0  # the "DISC-001" running head sits above this
@@ -373,7 +395,13 @@ def build(pdf: Path = SOURCE) -> dict[str, Any]:
         "form": "DISC-001",
         "revision": ws(rev.group(1)),
         "title": ws((doc.metadata or {}).get("title") or ""),
-        "source": {"file": f"tools/forms/{pdf.name}", "sha256": sha, "bytes": len(data), "pages": doc.page_count},
+        "source": {
+            "file": f"tools/forms/{pdf.name}",
+            "sha256": sha,
+            "bytes": len(data),
+            "pages": doc.page_count,
+            "page_text_sha256": printed_text_sha256(data),
+        },
         "page_size": [round(doc[0].rect.width, 1), round(doc[0].rect.height, 1)],
         "generated_by": "python tools/forms/build_catalog.py",
         "defined_terms": list(DEFINED_TERMS),
@@ -384,15 +412,62 @@ def build(pdf: Path = SOURCE) -> dict[str, Any]:
         "reserved_sections": [s["number"] for s in sections if s["number"] not in used],
         "interrogatories": items,
         "definition_boxes": defs,
+        "blanks": {sha: blank_layout.layout(doc, "court", printed_boxes(items, defs)), **firm_blanks()},
         "repairs": repairs,
         "field_name_notes": notes,
     }
 
 
+def printed_boxes(items: list[dict[str, Any]], defs: dict[str, Any]) -> dict[str, tuple[int, list[float]]]:
+    """key -> (page, printed box rectangle), interrogatories then the Sec. 4(a) boxes."""
+    out = {i["number"]: (i["box"]["page"], i["box"]["rect"]) for i in items}
+    out.update({k: (d["page"], d["rect"]) for k, d in defs.items()})
+    return out
+
+
+def firm_blanks(output: Path = OUTPUT) -> dict[str, Any]:
+    """The firm layouts already in the committed JSON, kept across a rebuild."""
+    if not output.exists():
+        return {}
+    blanks = json.loads(output.read_text(encoding="utf-8")).get("blanks", {})
+    return {sha: lay for sha, lay in blanks.items() if lay.get("kind") == "firm"}
+
+
+def firm_layout(blank: bytes, committed: dict[str, Any]) -> dict[str, Any]:
+    """A firm blank's layout, against the committed catalogue: its printed pages
+    must be the court form's, page by page, before any field is mapped."""
+    import pymupdf
+
+    doc = pymupdf.open(stream=blank, filetype="pdf")
+    texts = printed_text_sha256(blank)
+    differ = [i + 1 for i, (a, b) in enumerate(zip(texts, committed["source"]["page_text_sha256"])) if a != b]
+    if len(texts) != committed["source"]["pages"] or differ:
+        raise ValueError(f"the blank's printed pages are not the court form's (pages {differ or 'count'}); refused")
+    printed = printed_boxes(committed["interrogatories"], committed["definition_boxes"])
+    return blank_layout.layout(doc, "firm", printed)
+
+
+def add_blank(path: Path) -> int:
+    data = path.read_bytes()
+    sha = hashlib.sha256(data).hexdigest()
+    committed = json.loads(OUTPUT.read_text(encoding="utf-8"))
+    try:
+        committed["blanks"][sha] = firm_layout(data, committed)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    OUTPUT.write_text(json.dumps(committed, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    print(f"added the firm blank {sha} to {OUTPUT.name}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Build the DISC-001 catalogue from the official PDF.")
     ap.add_argument("--check", action="store_true", help="exit 1 when the committed JSON differs from the PDF")
+    ap.add_argument("--blank", type=Path, help="add a firm's own blank copy's layout, keyed by its sha256")
     args = ap.parse_args(argv)
+    if args.blank:
+        return add_blank(args.blank)
     built = build()
     if built["source"]["sha256"] != SOURCE_SHA256:
         print(f"the source PDF's sha256 is {built['source']['sha256']}, not the pinned one", file=sys.stderr)

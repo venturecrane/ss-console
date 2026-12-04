@@ -6,7 +6,17 @@
     "file": "tools/forms/disc001-rev-2024-01-01.pdf",
     "sha256": "d7b3dfa21d04759e7059eab9426afba0e44c50a256b4cc0ad2189cf8f2106f1e",
     "bytes": 270459,
-    "pages": 8
+    "pages": 8,
+    "page_text_sha256": [
+      "87723d5272f3bd98c2d0e1a7188f9868e3b0a15c5a1f28f8b56ae9605accc6b5",
+      "57c0b642a438f138bc9575036fc764f73069d10a8f1158300c65491dfbb1123a",
+      "86dad8359bb227d97ef35cda6ff7c5710c677515c814e0f74ef7d3a160a5dccb",
+      "45c8cfbb6f72c4a7ae43352d903a4bbd20dde3927648f1fba9bb20c9f02d3b38",
+      "fd05b58981033ce4107d5e4ad957e5b4379ef7d9faa7c6bf753e23af3362ed51",
+      "d033d259eacbdc2d49c52ba0d27d59af1fce92f607d301ffbd08d62007dce8e8",
+      "6556d71d83f51c2be98cc3d13322d797959b9053b522dd232d931d315ad7b7e9",
+      "f4847488cb58e8eb827c0205a8df90ed6994c591ff88c7683f5174909fc852e5"
+    ]
   },
   "page_size": [612.0, 792.0],
   "generated_by": "python tools/forms/build_catalog.py",
@@ -2076,6 +2086,586 @@
       "page": 1,
       "rect": [36.0, 49.7, 54.0, 58.7],
       "widget": [40.9, 49.7, 49.9, 58.7]
+    }
+  },
+  "blanks": {
+    "d7b3dfa21d04759e7059eab9426afba0e44c50a256b4cc0ad2189cf8f2106f1e": {
+      "kind": "court",
+      "fields": {
+        "attorney_name": {
+          "name": "DISC-001[0].Page1[0].Table[0].AttyPartyInfo[0].Name[0]",
+          "page": 0,
+          "rect": [56.7, 62.0, 573.4, 71.0],
+          "label": "NAME:"
+        },
+        "bar_number": {
+          "name": "DISC-001[0].Page1[0].Table[0].AttyPartyInfo[0].AttyBarNo[0]",
+          "page": 0,
+          "rect": [488.3, 50.4, 573.4, 59.4],
+          "label": "STATE BAR NUMBER:"
+        },
+        "firm_name": {
+          "name": "DISC-001[0].Page1[0].Table[0].AttyPartyInfo[0].AttyFirm[0]",
+          "page": 0,
+          "rect": [72.8, 73.5, 573.4, 82.5],
+          "label": "FIRM NAME:"
+        },
+        "street": {
+          "name": "DISC-001[0].Page1[0].Table[0].AttyPartyInfo[0].Street[0]",
+          "page": 0,
+          "rect": [94.7, 85.2, 572.4, 94.2],
+          "label": "STREET ADDRESS:"
+        },
+        "city": {
+          "name": "DISC-001[0].Page1[0].Table[0].AttyPartyInfo[0].City[0]",
+          "page": 0,
+          "rect": [53.5, 96.7, 420.0, 105.7],
+          "label": "CITY:"
+        },
+        "state": {
+          "name": "DISC-001[0].Page1[0].Table[0].AttyPartyInfo[0].State[0]",
+          "page": 0,
+          "rect": [444.8, 96.7, 475.0, 105.7],
+          "label": "STATE:"
+        },
+        "zip": {
+          "name": "DISC-001[0].Page1[0].Table[0].AttyPartyInfo[0].Zip[0]",
+          "page": 0,
+          "rect": [506.2, 96.7, 573.4, 105.7],
+          "label": "ZIP CODE:"
+        },
+        "telephone": {
+          "name": "DISC-001[0].Page1[0].Table[0].AttyPartyInfo[0].Phone[0]",
+          "page": 0,
+          "rect": [88.9, 108.3, 361.7, 117.3],
+          "label": "TELEPHONE NO.:"
+        },
+        "fax": {
+          "name": "DISC-001[0].Page1[0].Table[0].AttyPartyInfo[0].Fax[0]",
+          "page": 0,
+          "rect": [410.2, 108.3, 573.4, 117.3],
+          "label": "FAX NO.:"
+        },
+        "email": {
+          "name": "DISC-001[0].Page1[0].Table[0].AttyPartyInfo[0].Email[0]",
+          "page": 0,
+          "rect": [90.2, 119.8, 572.0, 128.8],
+          "label": "EMAIL ADDRESS:"
+        },
+        "attorney_for": {
+          "name": "DISC-001[0].Page1[0].Table[0].AttyPartyInfo[0].AttyFor[0]",
+          "page": 0,
+          "rect": [106.9, 131.4, 572.6, 140.4],
+          "label": "ATTORNEY FOR (name):"
+        },
+        "county": {
+          "name": "DISC-001[0].Page1[0].Table[0].Info2[0].TextField4[0]",
+          "page": 0,
+          "rect": [228.2, 145.4, 573.4, 155.4],
+          "label": "SUPERIOR COURT OF CALIFORNIA, COUNTY OF"
+        },
+        "short_title": {
+          "name": "DISC-001[0].Page1[0].Table[0].TextField8[0]",
+          "page": 0,
+          "rect": [37.6, 175.1, 574.3, 186.9],
+          "label": "SHORT TITLE OF CASE:"
+        },
+        "case_number": {
+          "name": "DISC-001[0].Page1[0].Table[0].Cell[0].CaseNumber[0]",
+          "page": 0,
+          "rect": [381.9, 205.7, 574.3, 219.6],
+          "label": "CASE NUMBER:"
+        },
+        "asking_party": {
+          "name": "DISC-001[0].Page1[0].Table[0].Info3[0].TextField5[0]",
+          "page": 0,
+          "rect": [115.3, 217.0, 375.2, 226.7],
+          "label": "Asking Party:"
+        },
+        "answering_party": {
+          "name": "DISC-001[0].Page1[0].Table[0].Info3[0].TextField6[0]",
+          "page": 0,
+          "rect": [115.3, 233.5, 375.0, 243.5],
+          "label": "Answering Party:"
+        },
+        "set_number": {
+          "name": "DISC-001[0].Page1[0].Table[0].Info3[0].TextField7[0]",
+          "page": 0,
+          "rect": [114.8, 250.0, 374.4, 260.4],
+          "label": "Set No.:"
+        },
+        "date": {
+          "name": "DISC-001[0].Page1[0].Sigsub[0].DateField1[0]",
+          "page": 0,
+          "rect": [310.1, 604.6, 409.6, 615.5],
+          "label": "(Date)"
+        },
+        "definition_text": {
+          "name": "DISC-001[0].Page2[0].Page2[0].Set1[0].List4[0].Lia[0].FillText36[0]",
+          "page": 1,
+          "rect": [60.4, 82.6, 293.8, 134.0],
+          "label": "(2) INCIDENT means (insert your definition here or"
+        }
+      },
+      "boxes": {
+        "1.1": {
+          "name": "DISC-001[0].Page2[0].Page2[0].List1\\.0[0].item1\\.0[0].Identity[0]",
+          "page": 1,
+          "rect": [314.3, 66.3, 323.3, 75.3]
+        },
+        "2.1": {
+          "name": "DISC-001[0].Page2[0].Page2[0].List2\\.1[0].GenBkgrd[0]",
+          "page": 1,
+          "rect": [315.0, 139.2, 324.0, 148.2]
+        },
+        "2.2": {
+          "name": "DISC-001[0].Page2[0].Page2[0].List2\\.2[0].item2\\.2[0].GenBkgrd2[0]",
+          "page": 1,
+          "rect": [315.0, 190.5, 324.0, 199.5]
+        },
+        "2.3": {
+          "name": "DISC-001[0].Page2[0].Page2[0].List2\\.3[0].GenBkgrd3[0]",
+          "page": 1,
+          "rect": [315.0, 204.2, 324.0, 213.2]
+        },
+        "2.4": {
+          "name": "DISC-001[0].Page2[0].Page2[0].List2\\.4[0].GenBkgrd4[0]",
+          "page": 1,
+          "rect": [315.0, 280.8, 324.0, 289.8]
+        },
+        "2.5": {
+          "name": "DISC-001[0].Page2[0].Page2[0].List2\\.5[0].GenBkgrd5[0]",
+          "page": 1,
+          "rect": [315.0, 369.5, 324.0, 378.5]
+        },
+        "2.6": {
+          "name": "DISC-001[0].Page2[0].Page2[0].List2\\.6[0].GenBkgrd6[0]",
+          "page": 1,
+          "rect": [315.0, 435.0, 324.0, 444.0]
+        },
+        "2.7": {
+          "name": "DISC-001[0].Page2[0].Page2[0].List2\\.7[0].GenBkgrd7[0]",
+          "page": 1,
+          "rect": [315.0, 519.8, 324.0, 528.8]
+        },
+        "2.8": {
+          "name": "DISC-001[0].Page2[0].Page2[0].List2\\.8[0].GenBkgrd8[0]",
+          "page": 1,
+          "rect": [315.0, 606.2, 324.0, 615.2]
+        },
+        "2.9": {
+          "name": "DISC-001[0].Page2[0].Page2[0].List2\\.9[0].item2\\.9[0].GenBkgrd9[0]",
+          "page": 1,
+          "rect": [315.0, 681.0, 324.0, 690.0]
+        },
+        "2.10": {
+          "name": "DISC-001[0].Page2[0].Page2[0].List2\\.10[0].item2\\.10[0].GenBkgrd10[0]",
+          "page": 1,
+          "rect": [315.0, 706.3, 324.0, 715.3]
+        },
+        "2.11": {
+          "name": "DISC-001[0].Page3[0].Set1[0].List2\\.11[0].GenBkgrd11[0]",
+          "page": 2,
+          "rect": [40.9, 52.8, 49.9, 61.8]
+        },
+        "2.12": {
+          "name": "DISC-001[0].Page3[0].Set1[0].List2\\.12[0].GenBkgrd12[0]",
+          "page": 2,
+          "rect": [40.9, 113.9, 49.9, 122.9]
+        },
+        "2.13": {
+          "name": "DISC-001[0].Page3[0].Set1[0].List2\\.13[0].GenBkgrd13[0]",
+          "page": 2,
+          "rect": [40.9, 206.7, 49.9, 215.7]
+        },
+        "3.1": {
+          "name": "DISC-001[0].Page3[0].Set1[0].List3\\.1[0].GenBkgrdBiz[0]",
+          "page": 2,
+          "rect": [40.9, 440.1, 49.9, 449.1]
+        },
+        "3.2": {
+          "name": "DISC-001[0].Page3[0].Set1[0].List3\\.2[0].GenBkgrdBiz2[0]",
+          "page": 2,
+          "rect": [40.9, 524.4, 49.9, 533.4]
+        },
+        "3.3": {
+          "name": "DISC-001[0].Page3[0].Set1[0].List3\\.3[0].GenBkgrdBiz3[0]",
+          "page": 2,
+          "rect": [40.9, 624.8, 49.9, 633.8]
+        },
+        "3.4": {
+          "name": "DISC-001[0].Page3[0].List3\\.4[0].GenBkgrdBiz4[0]",
+          "page": 2,
+          "rect": [315.8, 52.8, 324.8, 61.8]
+        },
+        "3.5": {
+          "name": "DISC-001[0].Page3[0].List3\\.5[0].GenBkgrdBiz5[0]",
+          "page": 2,
+          "rect": [315.8, 132.0, 324.8, 141.0]
+        },
+        "3.6": {
+          "name": "DISC-001[0].Page3[0].List3\\.6[0].GenBkgrdBiz6[0]",
+          "page": 2,
+          "rect": [315.8, 210.0, 324.8, 219.0]
+        },
+        "3.7": {
+          "name": "DISC-001[0].Page3[0].List3\\.7[0].GenBkgrdBiz7[0]",
+          "page": 2,
+          "rect": [315.8, 290.5, 324.8, 299.5]
+        },
+        "4.1": {
+          "name": "DISC-001[0].Page3[0].List4\\.1[0].Insurance[0]",
+          "page": 2,
+          "rect": [315.8, 381.1, 324.8, 390.1]
+        },
+        "4.2": {
+          "name": "DISC-001[0].Page3[0].List4\\.2[0].item4\\.2[0].Insurance2[0]",
+          "page": 2,
+          "rect": [315.8, 602.4, 324.8, 611.4]
+        },
+        "6.1": {
+          "name": "DISC-001[0].Page3[0].List6\\.1[0].item6\\.1[0].PMEInjuries[0]",
+          "page": 2,
+          "rect": [315.8, 666.8, 324.8, 675.8]
+        },
+        "6.2": {
+          "name": "DISC-001[0].Page3[0].List6\\.2[0].item6\\.2[0].PMEInjuries2[0]",
+          "page": 2,
+          "rect": [315.8, 702.5, 324.8, 711.5]
+        },
+        "6.3": {
+          "name": "DISC-001[0].Page4[0].Set1[0].List6\\.3[0].PMEInjuries3[0]",
+          "page": 3,
+          "rect": [40.9, 62.6, 49.9, 71.6]
+        },
+        "6.4": {
+          "name": "DISC-001[0].Page4[0].Set1[0].List6\\.4[0].PMEInjuries4[0]",
+          "page": 3,
+          "rect": [40.2, 143.7, 49.2, 152.7]
+        },
+        "6.5": {
+          "name": "DISC-001[0].Page4[0].Set1[0].List6\\.5[0].PMEInjuries5[0]",
+          "page": 3,
+          "rect": [40.9, 290.4, 49.9, 299.4]
+        },
+        "6.6": {
+          "name": "DISC-001[0].Page4[0].Set1[0].List6\\.6[0].PMEInjuries6[0]",
+          "page": 3,
+          "rect": [40.9, 396.0, 49.9, 405.0]
+        },
+        "6.7": {
+          "name": "DISC-001[0].Page4[0].Set1[0].List6\\.7[0].PMEInjuries7[0]",
+          "page": 3,
+          "rect": [41.7, 509.8, 50.7, 518.8]
+        },
+        "7.1": {
+          "name": "DISC-001[0].Page4[0].List7\\.1[0].PropDam[0]",
+          "page": 3,
+          "rect": [40.9, 645.3, 49.9, 654.3]
+        },
+        "7.2": {
+          "name": "DISC-001[0].Page4[0].List7\\.2[0].PropDam2[0]",
+          "page": 3,
+          "rect": [315.0, 135.2, 324.0, 144.2]
+        },
+        "7.3": {
+          "name": "DISC-001[0].Page4[0].List7\\.3[0].PropDam3[0]",
+          "page": 3,
+          "rect": [315.0, 249.1, 324.0, 258.1]
+        },
+        "8.1": {
+          "name": "DISC-001[0].Page4[0].List8\\.1[0].item8\\.1[0].LostincomeEarn[0]",
+          "page": 3,
+          "rect": [315.0, 391.3, 324.0, 400.3]
+        },
+        "8.2": {
+          "name": "DISC-001[0].Page4[0].List8\\.2[0].LostincomeEarn2[0]",
+          "page": 3,
+          "rect": [315.0, 428.8, 324.0, 437.8]
+        },
+        "8.3": {
+          "name": "DISC-001[0].Page4[0].List8\\.3[0].item8\\.3[0].LostincomeEarn3[0]",
+          "page": 3,
+          "rect": [315.0, 488.7, 324.0, 497.7]
+        },
+        "8.4": {
+          "name": "DISC-001[0].Page4[0].List8\\.4[0].item8\\.4[0].LostincomeEarn4[0]",
+          "page": 3,
+          "rect": [315.0, 516.6, 324.0, 525.6]
+        },
+        "8.5": {
+          "name": "DISC-001[0].Page4[0].List8\\.5[0].item8\\.5[0].LostincomeEarn5[0]",
+          "page": 3,
+          "rect": [315.0, 544.5, 324.0, 553.5]
+        },
+        "8.6": {
+          "name": "DISC-001[0].Page4[0].List8\\.6[0].item8\\.6[0].LostincomeEarn6[0]",
+          "page": 3,
+          "rect": [315.0, 572.3, 324.0, 581.3]
+        },
+        "8.7": {
+          "name": "DISC-001[0].Page4[0].List8\\.7[0].item8\\.7[0].LostincomeEarn7[0]",
+          "page": 3,
+          "rect": [315.0, 600.2, 324.0, 609.2]
+        },
+        "8.8": {
+          "name": "DISC-001[0].Page4[0].List8\\.8[0].LostincomeEarn8[0]",
+          "page": 3,
+          "rect": [315.0, 628.1, 324.0, 637.1]
+        },
+        "9.1": {
+          "name": "DISC-001[0].Page5[0].Set1[0].List9\\.1[0].OtherDam[0]",
+          "page": 4,
+          "rect": [40.9, 80.5, 49.9, 89.5]
+        },
+        "9.2": {
+          "name": "DISC-001[0].Page5[0].Set1[0].List9\\.2[0].item9\\.2[0].OtherDam2[0]",
+          "page": 4,
+          "rect": [41.2, 186.9, 50.2, 195.9]
+        },
+        "10.1": {
+          "name": "DISC-001[0].Page5[0].Set1[0].List10\\.1[0].MedHist[0]",
+          "page": 4,
+          "rect": [40.9, 265.3, 49.9, 274.3]
+        },
+        "10.2": {
+          "name": "DISC-001[0].Page5[0].Set1[0].List10\\.2[0].item10\\.2[0].MedHist2[0]",
+          "page": 4,
+          "rect": [40.9, 385.0, 49.9, 394.0]
+        },
+        "10.3": {
+          "name": "DISC-001[0].Page5[0].Set1[0].List10\\.3[0].MedHist3[0]",
+          "page": 4,
+          "rect": [40.9, 433.8, 49.9, 442.8]
+        },
+        "11.1": {
+          "name": "DISC-001[0].Page5[0].List11\\.1[0].OthPrvClaims[0]",
+          "page": 4,
+          "rect": [40.9, 612.0, 49.9, 621.0]
+        },
+        "11.2": {
+          "name": "DISC-001[0].Page5[0].List11\\.2[0].OthPrvClaims[0]",
+          "page": 4,
+          "rect": [315.0, 150.2, 324.0, 159.2]
+        },
+        "12.1": {
+          "name": "DISC-001[0].Page5[0].List12\\.1[0].InvestigatGen[0]",
+          "page": 4,
+          "rect": [315.0, 371.5, 324.0, 380.5]
+        },
+        "12.2": {
+          "name": "DISC-001[0].Page5[0].List12\\.2[0].InvestigatGen2[0]",
+          "page": 4,
+          "rect": [315.0, 506.7, 324.0, 515.7]
+        },
+        "12.3": {
+          "name": "DISC-001[0].Page5[0].List12\\.3[0].InvestigatGen3[0]",
+          "page": 4,
+          "rect": [315.0, 603.0, 324.0, 612.0]
+        },
+        "12.4": {
+          "name": "DISC-001[0].Page6[0].Set1[0].List12\\.4[0].InvestigatGen[0]",
+          "page": 5,
+          "rect": [40.2, 54.6, 49.2, 63.6]
+        },
+        "12.5": {
+          "name": "DISC-001[0].Page6[0].Set1[0].List12\\.5[0].CheckBox34[0]",
+          "page": 5,
+          "rect": [40.9, 235.4, 49.9, 244.4]
+        },
+        "12.6": {
+          "name": "DISC-001[0].Page6[0].Set1[0].List12\\.6[0].CheckBox35[0]",
+          "page": 5,
+          "rect": [40.9, 350.5, 49.9, 359.5]
+        },
+        "12.7": {
+          "name": "DISC-001[0].Page6[0].Set1[0].List12\\.7[0].CheckBox36[0]",
+          "page": 5,
+          "rect": [40.9, 459.9, 49.9, 468.9]
+        },
+        "13.1": {
+          "name": "DISC-001[0].Page6[0].Set1[0].List13\\.1[0].CheckBox37[0]",
+          "page": 5,
+          "rect": [40.9, 567.4, 49.9, 576.4]
+        },
+        "13.2": {
+          "name": "DISC-001[0].Page6[0].List13\\.2[0].CheckBox38[0]",
+          "page": 5,
+          "rect": [314.8, 54.8, 323.8, 63.8]
+        },
+        "14.1": {
+          "name": "DISC-001[0].Page6[0].List14\\.1[0].item14\\.1[0].StatRegViolation[0]",
+          "page": 5,
+          "rect": [315.0, 158.1, 324.0, 167.1]
+        },
+        "14.2": {
+          "name": "DISC-001[0].Page6[0].List14\\.2[0].StatRegViolation2[0]",
+          "page": 5,
+          "rect": [315.0, 233.8, 324.0, 242.8]
+        },
+        "15.1": {
+          "name": "DISC-001[0].Page6[0].List15\\.1[0].DSADefenses[0]",
+          "page": 5,
+          "rect": [314.9, 359.8, 323.9, 368.8]
+        },
+        "16.1": {
+          "name": "DISC-001[0].Page6[0].List16\\.1[0].DefContend[0]",
+          "page": 5,
+          "rect": [314.7, 507.9, 323.7, 516.9]
+        },
+        "16.2": {
+          "name": "DISC-001[0].Page6[0].List16\\.2[0].DefContend2[0]",
+          "page": 5,
+          "rect": [315.0, 649.4, 324.0, 658.4]
+        },
+        "16.3": {
+          "name": "DISC-001[0].Page7[0].Set1[0].List16\\.3[0].DefContend3[0]",
+          "page": 6,
+          "rect": [41.2, 48.9, 50.2, 57.9]
+        },
+        "16.4": {
+          "name": "DISC-001[0].Page7[0].Set1[0].List16\\.4[0].DefContend4[0]",
+          "page": 6,
+          "rect": [41.2, 186.4, 50.2, 195.4]
+        },
+        "16.5": {
+          "name": "DISC-001[0].Page7[0].Set1[0].List16\\.5[0].DefContend5[0]",
+          "page": 6,
+          "rect": [41.2, 325.7, 50.2, 334.7]
+        },
+        "16.6": {
+          "name": "DISC-001[0].Page7[0].Set1[0].List16\\.6[0].DefContend6[0]",
+          "page": 6,
+          "rect": [41.2, 462.7, 50.2, 471.7]
+        },
+        "16.7": {
+          "name": "DISC-001[0].Page7[0].Set1[0].List16\\.7[0].DefContend7[0]",
+          "page": 6,
+          "rect": [41.2, 600.8, 50.2, 609.8]
+        },
+        "16.8": {
+          "name": "DISC-001[0].Page7[0].List16\\.8[0].DefContend8[0]",
+          "page": 6,
+          "rect": [316.5, 49.8, 325.5, 58.8]
+        },
+        "16.9": {
+          "name": "DISC-001[0].Page7[0].List16\\.9[0].DefContend9[0]",
+          "page": 6,
+          "rect": [316.5, 186.7, 325.5, 195.7]
+        },
+        "16.10": {
+          "name": "DISC-001[0].Page7[0].List16\\.10[0].DefContend10[0]",
+          "page": 6,
+          "rect": [316.5, 309.5, 325.5, 318.5]
+        },
+        "17.1": {
+          "name": "DISC-001[0].Page7[0].List17\\.1[0].RespReqAd[0]",
+          "page": 6,
+          "rect": [316.5, 467.2, 325.5, 476.2]
+        },
+        "20.1": {
+          "name": "DISC-001[0].Page7[0].List20\\.1[0].item20\\.1[0].IncOccrdMV[0]",
+          "page": 6,
+          "rect": [316.5, 659.2, 325.5, 668.2]
+        },
+        "20.2": {
+          "name": "DISC-001[0].Page7[0].List20\\.2[0].IncOccrdMV2[0]",
+          "page": 6,
+          "rect": [316.5, 685.1, 325.5, 694.1]
+        },
+        "20.3": {
+          "name": "DISC-001[0].Page8[0].Set1[0].List20\\.3[0].item20\\.3[0].IncOccrdMV3[0]",
+          "page": 7,
+          "rect": [41.2, 190.8, 50.2, 199.8]
+        },
+        "20.4": {
+          "name": "DISC-001[0].Page8[0].Set1[0].List20\\.4[0].item20\\.4[0].IncOccrdMV4[0]",
+          "page": 7,
+          "rect": [41.2, 217.7, 50.2, 226.7]
+        },
+        "20.5": {
+          "name": "DISC-001[0].Page8[0].Set1[0].List20\\.5[0].item20\\.5[0].IncOccrdMV5[0]",
+          "page": 7,
+          "rect": [41.2, 265.6, 50.2, 274.6]
+        },
+        "20.6": {
+          "name": "DISC-001[0].Page8[0].Set1[0].List20\\.6[0].item20\\.6[0].IncOccrdMV6[0]",
+          "page": 7,
+          "rect": [41.2, 312.4, 50.2, 321.4]
+        },
+        "20.7": {
+          "name": "DISC-001[0].Page8[0].Set1[0].List20\\.7[0].IncOccrdMV7[0]",
+          "page": 7,
+          "rect": [41.2, 348.9, 50.2, 357.9]
+        },
+        "20.8": {
+          "name": "DISC-001[0].Page8[0].Set1[0].List20\\.8[0].IncOccrdMV8[0]",
+          "page": 7,
+          "rect": [41.2, 447.6, 50.2, 456.6]
+        },
+        "20.9": {
+          "name": "DISC-001[0].Page8[0].Set1[0].List20\\.9[0].IncOccrdMV9[0]",
+          "page": 7,
+          "rect": [41.2, 513.6, 50.2, 522.6]
+        },
+        "20.10": {
+          "name": "DISC-001[0].Page8[0].List20\\.10[0].IncOccrdMV[0]",
+          "page": 7,
+          "rect": [41.2, 632.2, 50.2, 641.2]
+        },
+        "20.11": {
+          "name": "DISC-001[0].Page8[0].List20\\.11[0].item20\\.11[0].IncOccrdMV11[0]",
+          "page": 7,
+          "rect": [315.0, 84.1, 324.0, 93.1]
+        },
+        "50.1": {
+          "name": "DISC-001[0].Page8[0].List50\\.1[0].Contract[0]",
+          "page": 7,
+          "rect": [315.0, 204.2, 324.0, 213.2]
+        },
+        "50.2": {
+          "name": "DISC-001[0].Page8[0].List50\\.2[0].item50\\.2[0].Contract2[0]",
+          "page": 7,
+          "rect": [315.0, 496.8, 324.0, 505.8]
+        },
+        "50.3": {
+          "name": "DISC-001[0].Page8[0].List50\\.3[0].item50\\.3[0].Contract3[0]",
+          "page": 7,
+          "rect": [315.0, 546.4, 324.0, 555.4]
+        },
+        "50.4": {
+          "name": "DISC-001[0].Page8[0].List50\\.4[0].item50\\.4[0].Contract4[0]",
+          "page": 7,
+          "rect": [315.0, 584.5, 324.0, 593.5]
+        },
+        "50.5": {
+          "name": "DISC-001[0].Page8[0].List50\\.5[0].item50\\.5[0].Contract5[0]",
+          "page": 7,
+          "rect": [315.0, 635.4, 324.0, 644.4]
+        },
+        "50.6": {
+          "name": "DISC-001[0].Page8[0].List50\\.6[0].item50\\.6[0].Contract6[0]",
+          "page": 7,
+          "rect": [315.0, 674.3, 324.0, 683.3]
+        },
+        "4(a)(1)": {
+          "name": "DISC-001[0].Page1[0].List4[0].Lia[0].Definitions[0]",
+          "page": 0,
+          "rect": [341.8, 681.7, 350.8, 690.7]
+        },
+        "4(a)(2)": {
+          "name": "DISC-001[0].Page2[0].Page2[0].Set1[0].List4[0].Lia[0].Definitions[0]",
+          "page": 1,
+          "rect": [40.9, 49.7, 49.9, 58.7]
+        }
+      },
+      "extras": [
+        "DISC-001[0].Page1[0].Footer1[0].CourtLink[0]",
+        "DISC-001[0].Page8[0].Footer8[0].FooterButtons[0].Print[0]",
+        "DISC-001[0].Page8[0].Footer8[0].FooterButtons[0].Reset[0]",
+        "DISC-001[0].Page8[0].Footer8[0].FooterButtons[0].Save[0]",
+        "DISC-001[0].Page8[0].Footer8[0].FooterButtons[0].Warning[0]"
+      ]
     }
   },
   "repairs": [
