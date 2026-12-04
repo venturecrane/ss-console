@@ -135,6 +135,9 @@ def _due(
     if screen:
         who = dd_owner.owner(row or {})
         tag = rd.TAG_COMPUTED if who == dd_owner.OPERATOR else dd.SCREEN
+        # The screen's date names the date served only when it is the one worked out from it.
+        if screen != proposal:
+            basis = {**basis, "served": None, "method": None}
         return {**_v(screen, tag, dd.SCREEN), "basis": {**basis, "rule": _DD_RULE[who]}}
     if not proposal:
         return {**NONE, "basis": basis}

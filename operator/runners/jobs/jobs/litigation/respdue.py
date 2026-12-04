@@ -90,9 +90,13 @@ _ZIP_STATE = re.compile(r"\b([A-Z]{2})\.?,?\s+\d{5}(?:-\d{4})?\b")
 _NAMED_STATE = re.compile(
     r"(?i)\b(" + "|".join(sorted(_STATE_NAMES, key=len, reverse=True)).replace(" ", r"\s+") + r")\.?,?\s+\d{5}\b"
 )
+#: A foreign address: its line ends with the country ("Tijuana, Baja California,
+#: Mexico"), or the proof says the place is outside the United States. A country
+#: word inside a line ("9 India St", "La Canada Flintridge") is not one.
 _ABROAD = re.compile(
-    r"(?i)\boutside\s+(of\s+)?the\s+united\s+states\b|(?<!new\s)\bmexico\b|\bcanada\b|\bunited\s+kingdom\b|"
-    r"\baustralia\b|\bphilippines\b|\bjapan\b|\bchina\b|\bgermany\b|\bfrance\b|\bindia\b|\bkorea\b"
+    r"(?i)\boutside\s+(of\s+)?the\s+united\s+states\b|"
+    r"(?<!new\s)\b(mexico|canada|united\s+kingdom|australia|philippines|japan|china|germany|france|india|korea)"
+    r"\W*$"
 )
 TextOf = Callable[[str, str], "str | None"]
 _ORDINALS = {
@@ -122,13 +126,22 @@ def method_in(text: str | None) -> str | None:
 def mail_place(text: str | None) -> str:
     """Where a mailed set went, from its proof of service's addresses (CCP
     1013(a)): ``PLACE_ABROAD`` when one is outside the United States,
-    ``PLACE_US`` when one is in another state, else ``PLACE_CA``."""
+    ``PLACE_US`` when one is in another state, else ``PLACE_CA``. Read line
+    by line: a line with a US state and ZIP is a US address, whatever else it
+    says ("La Canada Flintridge, CA 91011", "9 India St, San Diego, CA 92101");
+    a country counts only on a line with none. Unsure is California, the
+    earlier due date."""
     heads = list(_POS.finditer(text or ""))
     pos = (text or "")[heads[-1].start() :] if heads else ""
-    if _ABROAD.search(pos):
+    states: set[str] = set()
+    abroad = False
+    for line in pos.splitlines():
+        here = {m.group(1) for m in _ZIP_STATE.finditer(line) if m.group(1) in _STATE_CODES}
+        here |= {_STATE_NAMES[" ".join(m.group(1).lower().split())] for m in _NAMED_STATE.finditer(line)}
+        states |= here
+        abroad = abroad or (not here and bool(_ABROAD.search(line)))
+    if abroad:
         return PLACE_ABROAD
-    states = {m.group(1) for m in _ZIP_STATE.finditer(pos) if m.group(1) in _STATE_CODES}
-    states |= {_STATE_NAMES[m.group(1).lower()] for m in _NAMED_STATE.finditer(pos)}
     return PLACE_US if states - {"CA"} else PLACE_CA
 
 

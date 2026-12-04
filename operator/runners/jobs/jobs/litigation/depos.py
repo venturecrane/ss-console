@@ -7,9 +7,11 @@ The firm's markups (2026-12-03):
 * Date Set and Date Taken come from the matter's deposition calendar entries
   (``courtdates.pull``, the same read the court dates use), leaving out the
   entries about a deposition that are not the deposition: its prep, its notice
-  ("Notice of", "NOD"; "noticed by" and "confirmed" are the deposition), its
-  subpoena, a due or last-day reminder; and an entry cancelled, vacated, off
-  calendar, continued or rescheduled, which never sets either date. The next
+  ("Notice of", "depo notice served", "NOD"; "noticed by" and "confirmed" are
+  the deposition), its subpoena, a due or last-day reminder; and an entry
+  cancelled, vacated, off calendar, or continued or rescheduled TO another
+  day, which never sets either date ("continued from 10/5" is the deposition;
+  on the screen only cancelled, vacated or off calendar clears a date). The next
   entry on or after today is the Date Set; the latest before today is the
   Date Taken. Tagged "calendar".
 * The Discovery Details screen's Depositions tab (``discdetails.py``: Party,
@@ -54,14 +56,20 @@ _ROLE_OF = {PLAINTIFF: ROLE_PLAINTIFF, DEFENDANTS: ROLE_DEFENDANT}
 FIELDS = ("date_set", "date_taken", "transcript_in")
 _DEPO = re.compile(r"(?i)\bdepo(s|sitions?)?\b")
 #: An entry about a deposition that is not the deposition: its notice (the
-#: paper, "Notice of Depo", "NOD"), prep, subpoena, a due or last-day reminder.
-#: "Noticed by Defendant" and "CONFIRMED" are the deposition itself.
+#: paper: "Notice of Depo", "Depo notice served", "Send depo notice", a
+#: re-notice, "NOD"), prep, subpoena, serving or sending, a due or last-day
+#: reminder. "Noticed by Defendant" and "CONFIRMED" are the deposition itself.
 _NOT_THE_DEPO = re.compile(
-    r"(?i)\bprep\w*|\bnotice\s+of\b|\bNOD\b|\bsubpoena\w*|\bSDT\b|\bdue\b|\blast\s+day\b|\bdeadline\b|"
-    r"\breminder\b|\boutline\b|\bsummary\b|\bserve\b|\bobjection\w*"
+    r"(?i)\bprep\w*|\b(re-?)?notice\b|\bNOD\b|\bsubpoena\w*|\bSDT\b|\bdue\b|\blast\s+day\b|\bdeadline\b|"
+    r"\breminder\b|\boutline\b|\bsummary\b|\bserved?\b|\bsend\b|\bobjection\w*"
 )
-#: A deposition that is not happening on that date: never a Date Set or Date Taken.
-_OFF = re.compile(r"(?i)\bcancel+\w*|\bvacat\w*|\boff[- ]calendar\b|\bcontinued\b|\bresched\w*")
+#: A calendar entry for a deposition not happening on its date: cancelled,
+#: vacated, off calendar, or moved TO another day. One moved FROM another day
+#: ("continued from 10/5", "RESCHEDULED", "reset from") is the deposition.
+_OFF = re.compile(r"(?i)\bcancel+\w*|\bvacat\w*|\boff[- ]calendar\b|\b(continued|resched\w*|reset)\s+(to|until)\b")
+#: A Discovery Details row whose date is not a deposition: cancelled, vacated
+#: or off calendar. "Continued from 10/5 by stipulation" keeps its date.
+_OFF_SCREEN = re.compile(r"(?i)\bcancel+\w*|\bvacat\w*|\boff[- ]calendar\b")
 _TRANSCRIPT = re.compile(r"(?i)\btranscripts?\b")
 _EMAIL = re.compile(r"(?i)^\s*(re|fw|fwd)\s*:")
 _SIDE_WORDS = {
@@ -183,7 +191,7 @@ def _entries(
     out: list[tuple[str, str, Any]] = []
     for r in rows:
         if r.get("tab") == dd.DEPOSITIONS:
-            off = _OFF.search(str(r.get("description") or ""))
+            off = _OFF_SCREEN.search(str(r.get("description") or ""))
             out.append(("screen", str(r.get("deponent") or r.get("party") or ""), {**r, "date": None} if off else r))
     for e in events:
         subj = " ".join(str(e.get("subject") or "").split())

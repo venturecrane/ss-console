@@ -64,6 +64,16 @@ def test_a_firm_row_whose_due_equals_smds_proposal_stays_the_firms():
     assert got["due"]["tag"] == "Discovery Details" and "firm's entry" in got["due"]["basis"]["rule"]
 
 
+def test_a_screen_due_names_the_date_served_only_when_worked_out_from_it():
+    served = {"date": "2026-03-02", "tag": respdue.TAG_PAPERS, "source": {"name": "Set One POS.pdf"}}
+    proposal = respdue.due_from_service(dt.date(2026, 3, 2), None)[0].isoformat()
+    for notes in ("Due (computed)", "calendared by CS"):
+        other = discsets._due({"due": "2026-05-15", "notes": notes}, served, None, "")
+        assert other["date"] == "2026-05-15" and other["basis"]["served"] is None, notes
+        same = discsets._due({"due": proposal, "notes": notes}, served, None, "")
+        assert same["basis"]["served"] == "2026-03-02", notes
+
+
 # ---- mail outside California -----------------------------------------------------------------------
 def test_mail_to_another_state_adds_ten_days_and_abroad_twenty():
     reno = "PROOF OF SERVICE I served by mail, deposited in the United States mail, addressed to: 1 Main St, Reno, NV 89501"
@@ -87,6 +97,20 @@ def test_mail_to_another_state_adds_ten_days_and_abroad_twenty():
     assert got["due"]["date"] == "2027-01-04" and got["due"]["tag"] == respdue.TAG_PAPERS
     # Within California it stays +5: 11/12 + 35 = 12/17.
     assert respdue.due_from_service(dt.date(2026, 11, 12), "mail", respdue.PLACE_CA)[0] == dt.date(2026, 12, 17)
+
+
+def test_a_country_word_inside_a_california_address_is_not_abroad():
+    for addr in ("100 Foothill Blvd, La Canada Flintridge, CA 91011", "9 India St, San Diego, CA 92101",
+                 "100 Foothill Blvd\nLa Canada Flintridge, California 91011", "9 India St\nSan Diego, CA 92101",
+                 "1 Japan Way, Fresno, CA 93650", "2 Mexico Ave, Calexico, CA 92231",
+                 "2 Rio St, Calexico, CA 92231, near Mexico"):  # fmt: skip
+        assert respdue.mail_place(f"PROOF OF SERVICE\nI served by mail addressed to: Jane Roe, {addr}\n") == (
+            respdue.PLACE_CA
+        ), addr
+    # A line with no US state and ZIP that ends in the country is abroad.
+    assert respdue.mail_place("PROOF OF SERVICE\nby mail to: 1 Calle Uno\nTijuana, B.C.\nMexico\n") == (
+        respdue.PLACE_ABROAD
+    )
 
 
 # ---- the holidays and the roll, from the statute text ----------------------------------------------
@@ -139,12 +163,45 @@ def test_a_notice_of_deposition_entry_is_not_the_deposition():
 def test_a_cancelled_or_moved_deposition_sets_no_date():
     events = [_ev(s, "2026-10-15") for s in (
         "CANCELLED - Depo of Gamma Example", "Depo of Gamma Example VACATED", "Depo of Gamma Example - off calendar",
-        "Depo of Gamma Example continued", "Depo of Gamma Example rescheduled")]  # fmt: skip
+        "Depo of Gamma Example continued to 12/1", "Depo of Gamma Example rescheduled to 12/1",
+        "Depo of Gamma Example reset to 12/1")]  # fmt: skip
     events += [_ev("Depo of Gamma Example cancelled", "2026-11-20")]
     assert depos.depositions(_m(), events, [], [], TODAY)["rows"] == []
-    screen = [{"tab": "Depositions", "deponent": "Gamma Example", "description": "Cancelled", "date": "10/15/2026"}]
-    [row] = depos.depositions(_m(), [], screen, [], TODAY)["rows"]
-    assert row["date_taken"]["date"] is None and row["date_set"]["date"] is None
+    for words in ("Cancelled", "Vacated by stipulation", "Off calendar"):
+        screen = [{"tab": "Depositions", "deponent": "Gamma Example", "description": words, "date": "10/15/2026"}]
+        [row] = depos.depositions(_m(), [], screen, [], TODAY)["rows"]
+        assert row["date_taken"]["date"] is None and row["date_set"]["date"] is None, words
+
+
+def test_a_deposition_moved_from_another_day_keeps_its_date():
+    for subject in ("Depo of Gamma Example (continued from 10/5)", "RESCHEDULED - Depo of Gamma Example",
+                    "Depo of Gamma Example - reset from 10/5"):  # fmt: skip
+        [row] = depos.depositions(_m(), [_ev(subject, "2026-12-10")], [], [], TODAY)["rows"]
+        assert row["date_set"]["date"] == "2026-12-10", subject
+    # On the screen only cancelled, vacated or off calendar clears the row's date.
+    for words in ("Continued from 10/5 by stipulation", "Continued to 12/10 by stipulation"):
+        screen = [{"tab": "Depositions", "deponent": "Gamma Example", "description": words, "date": "12/10/2026"}]
+        [row] = depos.depositions(_m(), [], screen, [], TODAY)["rows"]
+        assert row["date_set"]["date"] == "2026-12-10", words
+
+
+def test_serving_or_sending_the_depo_notice_is_not_the_deposition():
+    for subject in ("Depo notice served - Gamma Example", "Send depo notice to Gamma Example",
+                    "Depo re-notice - Gamma Example", "Serve depo notice - Gamma Example",
+                    "Depo of Gamma Example - served", "Send Depo of Gamma Example to reporter"):  # fmt: skip
+        assert depos.depositions(_m(), [_ev(subject, "2026-10-20")], [], [], TODAY)["rows"] == [], subject
+    [row] = depos.depositions(_m(), [_ev("Depo of Gamma Example, noticed by Defendant", "2026-10-20")], [], [], TODAY)[
+        "rows"
+    ]
+    assert row["date_taken"]["date"] == "2026-10-20"
+
+
+def test_a_surname_only_entry_beside_two_screen_deponents_dates_neither():
+    rows = [{"tab": "Depositions", "deponent": "Alice Quillon"}, {"tab": "Depositions", "deponent": "Bob Quillon"}]
+    got = depos.depositions(_m(), [_ev("Deposition of Quillon", "2027-01-10")], rows, [], TODAY)["rows"]
+    by = {r["deponent"]: r for r in got}
+    assert by["Alice Quillon"]["date_set"] == depos.NONE and by["Bob Quillon"]["date_set"] == depos.NONE
+    assert by["Quillon"]["date_set"] == depos.NONE and by["Quillon"]["note"] == depos.AMBIGUOUS
 
 
 def test_a_surname_only_entry_that_fits_two_deponents_joins_neither():

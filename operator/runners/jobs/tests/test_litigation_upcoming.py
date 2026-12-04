@@ -204,7 +204,8 @@ def test_the_screens_entry_wins_the_due_and_gives_the_answered_date():
     rows = {(r["kind"], r["party"]): r for r in discsets.discovery(m, details, [], text_of)["rows"]}
     delta = rows[(dd.INTERROGATORIES, "Delta Example")]
     assert (delta["due"]["date"], delta["due"]["tag"]) == ("2026-10-01", "Discovery Details")
-    assert delta["due"]["basis"]["served"] == "2026-09-15" and "firm's entry" in delta["due"]["basis"]["rule"]
+    # 10/01 is not worked out from 9/15, so the basis names no date served.
+    assert delta["due"]["basis"]["served"] is None and "firm's entry" in delta["due"]["basis"]["rule"]
     assert delta["responses_served"] == {
         "date": "2026-10-02",
         "tag": "Discovery Details",
