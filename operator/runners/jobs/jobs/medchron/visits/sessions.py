@@ -9,6 +9,9 @@ three words before it) with the date right after it, never a line naming
 another visit (next, last, return, follow-up, prior, previous, scheduled)
 or a signature (``signals.NEVER``), the page is cut by line at those
 headings, each line range keyed to its own date and cited to the same page.
+Every heading date code accepts counts (``labels.session_dates``), whether or
+not the reader listed it: a reader that lists two of a page's three sessions
+must not leave the third riding with the second.
 The lines above the first heading continue the running section, else go
 with the first heading (plan, piece 1, design point 1: line-level sections).
 """
@@ -16,7 +19,7 @@ with the first heading (plan, piece 1, design point 1: line-level sections).
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from . import signals as S
 
@@ -29,20 +32,39 @@ HEAD = re.compile(
 HEAD_MAX = 100
 
 
+#: A heading whose date ends in a colon may run on with text on its line
+#: ("Patient's therapy encounter 03/20/2024: tolerated well").
+COLON = re.compile(r"\s*:")
+
+
+def heading(line: str) -> tuple[str, str] | None:
+    """(date, heading text) a session heading line states, or None. The
+    heading text is the line through its date (and colon); a line whose date
+    ends in a colon is a heading whatever follows it, any other is a heading
+    only when short and not a sentence."""
+    t = line.strip()
+    spans = S.date_spans(t)
+    if not t or not spans:
+        return None
+    start, end, iso = spans[0]
+    colon = COLON.match(t, end)
+    head = t[: colon.end()] if colon else t
+    if not colon and (len(t) > HEAD_MAX or t.endswith((".", ",", ";"))):
+        return None
+    return (iso, head) if HEAD.fullmatch(t[:start]) and not S.NEVER.search(head) else None
+
+
 def heading_date(line: str) -> str | None:
     """The date a session heading line states, or None."""
-    t = line.strip()
-    if not t or len(t) > HEAD_MAX or t.endswith((".", ",", ";")) or S.NEVER.search(t):
-        return None
-    spans = S.date_spans(t)
-    if not spans:
-        return None
-    start, _, iso = spans[0]
-    return iso if HEAD.fullmatch(t[:start]) else None
+    got = heading(line)
+    return got[0] if got else None
 
 
-def cuts(lines: Sequence[str], accepted: tuple[str, ...]) -> list[tuple[int, str]] | None:
+def cuts(lines: Sequence[str], accepted: Iterable[str]) -> list[tuple[int, str]] | None:
     """(line index, date) of each session heading whose date is among
-    `accepted`, when there are two or more such dates; else None."""
+    `accepted` (``labels.session_dates``: every heading date code accepts,
+    listed by the reader or not), when there are two or more such dates;
+    else None. A page of one heading never cuts."""
+    accepted = frozenset(accepted)
     heads = [(i, d) for i, ln in enumerate(lines) if (d := heading_date(ln)) is not None and d in accepted]
     return heads if len({d for _, d in heads}) >= 2 else None

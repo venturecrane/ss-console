@@ -89,6 +89,38 @@ def test_lines_above_the_first_session_heading_continue_the_running_section():
     assert sorted(got) == ["2024-06-24", "2024-07-01", "2024-07-08"]
 
 
+def test_every_session_heading_code_accepts_cuts_the_page_though_the_reader_listed_two():
+    page = (f"{FAC}\nTherapy session 07/01/2024\nCervical traction 10 minutes.\n"
+            "Therapy session 07/08/2024\nManual therapy to the neck.\n"
+            "Therapy session 07/15/2024\nScapular strengthening, discharged to home program.")  # fmt: skip
+    rows = {1: {"facility": FAC, "dates": svc("07/01/2024", "07/08/2024")}}
+    c = CUT.cut({"pt.pdf": doc(page)}, labels=Rows(rows))
+    got = lines_by_date(c)
+    assert sorted(got) == ["2024-07-01", "2024-07-08", "2024-07-15"]
+    assert got["2024-07-08"][-1] == "Manual therapy to the neck.", "the third session no longer rides with the second"
+    assert "Scapular strengthening, discharged to home program." in got["2024-07-15"]
+    holds(c)
+
+
+def test_a_possessive_encounter_heading_with_text_after_its_colon_is_a_heading():
+    first = "Patient's therapy encounter 03/20/2024: tolerated cervical traction, pain 5/10 after."
+    page = f"{FAC}\n{first}\nHome program reviewed.\nPatient's therapy encounter 03/27/2024: pain 3/10 after."
+    assert SN.heading_date(first) == "2024-03-20" and len(first) <= 100
+    rows = {1: {"facility": FAC, "dates": svc("03/20/2024")}}
+    got = lines_by_date(CUT.cut({"pt.pdf": doc(page)}, labels=Rows(rows)))
+    assert sorted(got) == ["2024-03-20", "2024-03-27"] and "Home program reviewed." in got["2024-03-20"]
+
+
+def test_one_session_heading_and_a_date_in_a_sentence_never_cut_the_page():
+    page = (f"{FAC}\nTherapy session 07/01/2024\nCervical traction 10 minutes.\n"
+            "Patient reports a flare-up on 06/28/2024 after lifting groceries.")  # fmt: skip
+    rows = {1: {"facility": FAC, "dates": svc("07/01/2024", "06/28/2024")}}
+    lab = L.page_label(rows[1], page, None)
+    assert lab.sessions == ("2024-07-01",) and lab.date is None
+    c = CUT.cut({"pt.pdf": doc(page)}, labels=Rows(rows))
+    assert c.visits == {} and c.residual == [("pt.pdf", 1)]
+
+
 def test_a_next_session_line_opens_nothing():
     page = f"{FAC}\nTherapy session 07/01/2024\nCervical traction 10 minutes.\nNext session 07/15/2024"
     rows = {1: {"facility": FAC, "dates": svc("07/01/2024", "07/15/2024")}}

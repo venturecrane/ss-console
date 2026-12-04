@@ -43,7 +43,7 @@ from typing import Any
 
 from ...filing import full_name
 from .. import windows as WN
-from . import signals as S, stay as ST
+from . import sessions as SN, signals as S, stay as ST
 
 KEYING_ROLES = frozenset({"service", "performed", "collected"})
 ROLES = KEYING_ROLES | {
@@ -86,12 +86,14 @@ class Label:
     by_stamps: bool = False
     #: The reader's facility is printed on the page (``signals.printed``): it names the page's facility.
     facility_printed: bool = False
+    #: The dates of the page's session headings code accepts (``session_dates``).
+    sessions: tuple[str, ...] = ()
 
     def as_json(self) -> dict[str, Any]:
         return {"date": self.date, "facility": self.facility, "starts_document": self.starts_document,
                 "stay": list(self.stay) if self.stay else None, "dates": list(self.dates),
                 "by_stay": self.by_stay, "by_stamps": self.by_stamps,
-                "facility_printed": self.facility_printed}  # fmt: skip
+                "facility_printed": self.facility_printed, "sessions": list(self.sessions)}  # fmt: skip
 
     @classmethod
     def from_json(cls, row: dict[str, Any]) -> Label:
@@ -105,6 +107,7 @@ class Label:
             bool(row.get("by_stay")),
             bool(row.get("by_stamps")),
             bool(row.get("facility_printed")),
+            tuple(str(d) for d in row.get("sessions") or ()),
         )
 
 
@@ -145,6 +148,21 @@ def acceptable(date: str, text: str, dob: str | None, stay: tuple[str | None, st
     return True
 
 
+def session_dates(text: str, dob: str | None, stay: ST.Stay | None) -> tuple[str, ...]:
+    """The dates of the page's session headings (``sessions.heading``) that pass
+    the checks a reader's date passes, on the heading itself: not a refused
+    line, not the date of birth, inside the stay."""
+    out: set[str] = set()
+    for ln in S.clean(text).splitlines():
+        got = SN.heading(ln)
+        if got is None or refused(got[1]) or (dob and is_birth(got[0], dob)):
+            continue
+        if stay is not None and ((stay[0] and got[0] < stay[0]) or (stay[1] and got[0] > stay[1])):
+            continue
+        out.add(got[0])
+    return tuple(sorted(out))
+
+
 def accepted(row: dict[str, Any], text: str, dob: str | None, stay: ST.Stay | None) -> tuple[str, ...]:
     """The dates of one page's answer row that may key the page, in date order."""
     out: set[str] = set()
@@ -178,7 +196,8 @@ def page_label(row: dict[str, Any], text: str, dob: str | None, canon: Any = Non
     dates = accepted(row, text, dob, stay)
     raw = str(row.get("facility") or "").strip() or None
     fac = canon(raw) if raw and canon is not None else raw
-    base = Label(None, fac, bool(row.get("starts")), stay, facility_printed=S.printed(raw, text))
+    base = Label(None, fac, bool(row.get("starts")), stay, facility_printed=S.printed(raw, text),
+                 sessions=session_dates(text, dob, stay))  # fmt: skip
     if not dates and stay is not None and not ST.outside(row, stay, KEYING_ROLES) and (day := stay_key(stay, text)):
         if stay[0] != stay[1] and (stamped := ST.stamp_day(text, stay)):
             return replace(base, date=stamped, dates=(stamped,), by_stamps=True)

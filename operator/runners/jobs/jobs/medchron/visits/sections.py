@@ -329,13 +329,13 @@ def _by_label(
 ) -> Section | None:
     """A page with no opening line, decided by its label; the running section after it.
 
-    In this order: (b0) a page keyed only by its stay banner (``labels.stay_key``)
+    In this order: (s) two or more session headings whose dates code accepts
+    (``labels.session_dates``, listed by the reader or not): the page is cut by
+    line at them (``sessions``, ``_by_sessions``); (b0) a page keyed only by its stay banner (``labels.stay_key``)
     that starts no document continues a running section of the same stay and
     facility (a note's second page); (b) an accepted date other than the running section's, or
     another facility: a section of kind "page" opens at the page top; (c) the
-    running section's date: the page continues it; (b2) two or more accepted
-    dates code finds on session headings: the page is cut by line at them
-    (``sessions``, ``_by_sessions``); (d) no date and no new
+    running section's date: the page continues it; (d) no date and no new
     document: the page continues the running section; (e) otherwise (two
     accepted dates the line cutter cannot split, a new document with no date,
     another facility with no date, nothing running): residual. ((a), a page
@@ -343,6 +343,8 @@ def _by_label(
     lines = [(page, n, ln) for n, ln in numbered]
     where = fac or lab.facility
     other_place = bool(cur and where and cur.facility and S.facility_key(where) != S.facility_key(cur.facility))
+    if heads := SN.cuts([ln for _, ln in numbered], lab.sessions):  # (s)
+        return _by_sessions(heads, lines, where, None if other_place else cur, sections, file_index, f)
     if cur is not None and _inside_stay(lab, cur) and not lab.starts_document and not other_place:  # (b0)
         cur.lines.extend(lines)
         return cur
@@ -353,8 +355,6 @@ def _by_label(
         new.lines.extend(lines)
         sections.append(new)
         return new
-    if len(lab.dates) > 1 and (heads := SN.cuts([ln for _, ln in numbered], lab.dates)):  # (b2)
-        return _by_sessions(heads, lines, where, None if other_place else cur, sections, file_index, f)
     same = lab.date is not None  # (c): with (b) passed, the running section's date and place
     undated = not lab.dates and not lab.starts_document and not other_place  # (d)
     if cur is not None and (same or undated):
@@ -375,7 +375,7 @@ def _by_sessions(
     file_index: int,
     f: dict[str, Any],
 ) -> Section:
-    """(b2): a page of several sessions cut at its session headings, each line
+    """(s): a page of several sessions cut at its session headings, each line
     range keyed to its own date; the lines above the first heading continue
     the running section, else go with the first heading. A heading of the
     running section's own date and place continues it."""
