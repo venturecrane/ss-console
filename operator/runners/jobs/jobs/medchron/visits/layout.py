@@ -99,12 +99,21 @@ def history_keys(run_dir: Path) -> set[str]:
 
 
 def history_fragments(run_dir: Path) -> list[dict[str, Any]]:
-    """Each code-written history entry as an ``assemble`` fragment (``assemble.parse_maps``' shape)."""
+    """Each code-written history entry as an ``assemble`` fragment (``assemble.parse_maps``' shape).
+    Its ``seen`` names the file id of each file its citations spell, as a
+    chunk's FILE headers do, so a name two unit files share (one already
+    ending in its extension) resolves to the visit's own file."""
+    rec = R.read(Path(run_dir)) or {}
     out = []
     for r in history_rows(run_dir):
         text = str(r["entry"])
         prov = text.splitlines()[1].split("|", 1)[0].strip()
-        out.append({"date": str(r["date"]), "provider": prov, "key": "", "text": text, "src": SRC, "seen": {},
+        seen: dict[str, set[str]] = {}
+        for v in rec.get("visits") or []:
+            if str(v.get("vid")) == str(r["vid"]):
+                for w in v.get("kept") or []:
+                    seen.setdefault(str(w.get("file")), set()).add(str(w.get("file_id")))
+        out.append({"date": str(r["date"]), "provider": prov, "key": "", "text": text, "src": SRC, "seen": seen,
                     "vid": str(r["vid"])})  # fmt: skip
     return out
 

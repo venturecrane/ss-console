@@ -64,6 +64,7 @@ from typing import Any, Hashable
 
 from .visit_check_rules import (
     CITES,
+    FILE_CITE,
     TRAILING_CITES,
     Key,
     cite_text,
@@ -143,21 +144,50 @@ class VisitPages:
 RESIDUAL = "residual"
 
 
-def _also(v: dict[str, Any], exhibit: dict[str, int]) -> set[Key]:
+def exhibit_ids(d: Path, exhibit: dict[str, int]) -> dict[str, int]:
+    """{unit file id: exhibit number}. ``exhibit_map.json`` is keyed by the
+    unit file's name joined to its extension (``assemble``), while a packet,
+    ``visits.json`` and an entry's citation spell the file ``filing.full_name``
+    (the extension once): a name that already ends in its extension is spelled
+    two ways, so a packet's file is numbered by its id, never by its name."""
+    from .coverage import file_key  # the exhibit map's own spelling
+
+    units = Path(d).parent.parent / "units" / f"{Path(d).name}.json"
+    try:
+        rows = json.loads(units.read_text(encoding="utf-8")) if units.is_file() else []
+    except (OSError, ValueError):
+        rows = []
+    out: dict[str, int] = {}
+    for f in rows if isinstance(rows, list) else []:
+        if not isinstance(f, dict) or f.get("id") is None:
+            continue
+        n = exhibit.get(file_key(f))
+        if n is not None:
+            out[str(f["id"])] = n
+    return out
+
+
+def _number(name: str, fid: str, exhibit: dict[str, int], ids: dict[str, int]) -> Hashable:
+    return ids.get(fid) or exhibit.get(name, name)
+
+
+def _also(v: dict[str, Any], exhibit: dict[str, int], ids: dict[str, int] | None = None) -> set[Key]:
     rows = [*(v.get("aside") or []), *(v.get("addenda") or []), *(v.get("kept") or [])]
-    return {(exhibit.get(str(r.get("file")), str(r.get("file"))), int(p)) for r in rows for p in r.get("pages") or []}
+    return {(_number(str(r.get("file")), str(r.get("file_id")), exhibit, ids or {}), int(p))
+            for r in rows for p in r.get("pages") or []}  # fmt: skip
 
 
-def _read_packet(path: Path, exhibit: dict[str, int], v: VisitPages) -> None:
-    """A packet's page texts into `v`, keyed (exhibit, page) where the file is numbered."""
-    name, page = "", 0
+def _read_packet(path: Path, exhibit: dict[str, int], v: VisitPages, ids: dict[str, int] | None = None) -> None:
+    """A packet's page texts into `v`, keyed (exhibit, page) where the file is
+    numbered: by the file id its header carries (``exhibit_ids``), else its name."""
+    name, fid, page = "", "", 0
     for line in path.read_text(encoding="utf-8").splitlines():
-        if m := re.match(r"=== FILE: (.+?) \(fileId [^)]*\) ===", line):
-            name = m.group(1)
+        if m := re.match(r"=== FILE: (.+?) \(fileId ([^)]*)\) ===", line):
+            name, fid = m.group(1), m.group(2).strip()
         elif m := re.fullmatch(r"\[p\.(\d+)\]", line.strip()):
             page = int(m.group(1))
         elif name and page and not line.startswith("[visit "):
-            k: Key = (exhibit.get(name, name), page)
+            k: Key = (_number(name, fid, exhibit, ids or {}), page)
             v.pages[k] = v.pages.get(k, "") + line + "\n"
             v.names[k] = name
 
@@ -165,18 +195,40 @@ def _read_packet(path: Path, exhibit: dict[str, int], v: VisitPages) -> None:
 def visit_pages(run_dir: Path, rec: dict[str, Any], exhibit: dict[str, int]) -> dict[str, VisitPages]:
     """Each visit's kept page texts from its packets; under RESIDUAL, every page
     any packet carries (what a residual entry may cite)."""
+    ids = exhibit_ids(Path(run_dir), exhibit)
     out = {str(v["vid"]): VisitPages(str(v["vid"]), str(v["date"]), str(v.get("facility") or ""),
-                                     also=_also(v, exhibit))
+                                     also=_also(v, exhibit, ids))
            for v in rec.get("visits") or []}  # fmt: skip
     every = VisitPages(RESIDUAL, "", "")
     for row in rec.get("packets") or []:
         path = Path(run_dir) / str(row["file"])
-        _read_packet(path, exhibit, every)
+        _read_packet(path, exhibit, every, ids)
         v = out.get(str(row.get("vid") or ""))
         if v is not None and row.get("kind") == "visit":
-            _read_packet(path, exhibit, v)
+            _read_packet(path, exhibit, v, ids)
     out[RESIDUAL] = every
     return out
+
+
+def packet_names(d: Path, ids: dict[str, int]) -> dict[str, int]:
+    """{file name as packets spell it: exhibit}, from ``visits.json``'s rows (name and id)."""
+    from ..medchron.visits import record as R
+
+    rec = R.read(Path(d)) or {}
+    rows = [w for v in rec.get("visits") or [] for w in (v.get("kept") or []) + (v.get("aside") or [])]
+    rows += list(rec.get("residual") or [])
+    return {str(r.get("file")): ids[str(r.get("file_id"))] for r in rows if str(r.get("file_id")) in ids}
+
+
+def exhibit_cites(text: str, alias: dict[str, Hashable]) -> str:
+    """Each ``(FILE: name, p. N)`` in a repair's text whose name numbers
+    (``alias``) rewritten as ``(Exhibit K - p. N)``, as first-pass cites are."""
+
+    def one(m: re.Match) -> str:
+        keys = cites_of(m.group(0), alias)
+        return cite_text(keys) if keys and all(isinstance(k, int) for k, _ in keys) else m.group(0)
+
+    return FILE_CITE.sub(one, text or "")
 
 
 def _fkey(s: str) -> str:
@@ -314,8 +366,11 @@ def apply_repair(
     hold: tuple[str, ...] = DEFAULT_HOLD,
 ) -> None:
     """Each returned paragraph re-checked by code: one with a problem of a held
-    class, or more reported problems than the paragraph it replaces, changes nothing."""
+    class, or more reported problems than the paragraph it replaces, changes nothing.
+    A ``(FILE: name, ...)`` cite in a returned text numbers as this visit's own
+    page of that name does (its packet's file id), else as ``alias``."""
     paras = e.paras()
+    own = {**alias, **{nm: k[0] for k, nm in v.names.items() if isinstance(k[0], int)}}
 
     def problems(text: str) -> list[dict]:
         return unfixable(fabrication([text], v.pages, alias, v.also))
@@ -325,7 +380,7 @@ def apply_repair(
         return not any(p["kind"] in hold for p in got) and len(got) <= (len(problems(before)) if before else 0)
 
     for row in reply["replace"]:
-        text = f"{row['t']} {cite_text(row['pages'])}"
+        text = f"{exhibit_cites(row['t'], own)} {cite_text(row['pages'])}"
         if ok(text, e.blocks[paras[int(row["id"][1:]) - 1]]):
             e.blocks[paras[int(row["id"][1:]) - 1]] = text
             r.accepted += 1
@@ -333,7 +388,7 @@ def apply_repair(
             r.rejected += 1
     adds: list[tuple[int, str]] = []
     for row in reply["add"]:
-        text = f"{row['t']} {cite_text(row['pages'])}"
+        text = f"{exhibit_cites(row['t'], own)} {cite_text(row['pages'])}"
         at = paras[int(row["id"][1:]) - 1] if row["id"] else len(e.blocks) - 1
         if ok(text):
             adds.append((at, text))
@@ -400,6 +455,10 @@ def plan(d: Path, rec: dict[str, Any], keep: bool) -> Plan:
     exhibit = {str(k): int(n) for k, n in json.loads((d / "exhibit_map.json").read_text(encoding="utf-8")).items()} \
         if (d / "exhibit_map.json").is_file() else {}  # fmt: skip
     alias: dict[str, Hashable] = dict(exhibit)
+    # A page's file name as the packet spells it (``filing.full_name``) numbers
+    # like its exhibit-map spelling, where the two differ and the name is free.
+    for name, n in packet_names(d, exhibit_ids(d, exhibit)).items():
+        alias.setdefault(name, n)
     src = originals(d, keep)
     entries = [e for name in FILES for e in read_entries(src[name], name)]
     visits = visit_pages(d, rec, exhibit)
