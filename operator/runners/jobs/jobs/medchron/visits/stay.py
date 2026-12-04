@@ -34,7 +34,11 @@ TIME_AFTER = re.compile(
     r"(?i)^\s*(?:@|at)?\s*(?:(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:\s*[ap]\.?m\.?)?|(?:[01]\d|2[0-3])[0-5]\d)\b"
 )
 PERFORMED_BEFORE = re.compile(r"(?i)\bperformed\s*(?:on|date)?\s*[:#-]?\s*$")
-WEEKDAY_BEFORE = re.compile(r"(?i)\b(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s*$")
+#: A flowsheet heading's weekday right before its date ("Saturday, February 21",
+#: "Sat February 21", "THU. 02/19"); never a word that only starts like one.
+WEEKDAY_BEFORE = re.compile(
+    r"(?i)\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\.?,?\s*$"
+)
 BANNER_BEFORE = re.compile(r"(?i)\b(?:adm\w*|disch\w*|d/c)\b\.?\s*(?:date)?\s*[:#-]?\s*$")
 PRINT_LINE = re.compile(r"(?i)\bprint(?:ed|\s+date)\b")
 #: The share of a page's stamps one day must hold to key the page.

@@ -72,6 +72,30 @@ def test_a_performed_line_and_a_weekday_flowsheet_heading_are_stamps():
     assert L.page_label({"stay": STAY4, "dates": []}, sheet, None).date == "2026-02-21"
 
 
+STAY2 = {"admit": "02/20/2026", "discharge": "02/21/2026"}
+BANNER2 = f"{FAC}\nDOE, PAT  MRN 0004321  Adm: 02/20/2026  D/C: 02/21/2026"
+
+
+def test_a_flowsheet_page_headed_with_a_short_weekday_keys_to_its_day_not_the_running_section():
+    files = {"stay.pdf": doc(
+        f"{BANNER2}\nED provider note\nDate of service: 02/20/2026\nNeck pain after a collision; admitted.",
+        f"{BANNER2}\nVital Signs Flowsheet - Sat February 21, 2026\n0800  BP 128/76  HR 82\n1200  BP 124/74  HR 78",
+    )}  # fmt: skip
+    rows = {2: {"facility": FAC, "starts": False, "stay": STAY2, "dates": []}}
+    lab = L.page_label(rows[2], files["stay.pdf"].split("[p.2]")[1], None)
+    assert (lab.date, lab.by_stamps) == ("2026-02-21", True)
+    assert pages_of(CUT.cut(files, labels=Rows(rows))) == {("2026-02-20", FAC): [1], ("2026-02-21", FAC): [2]}
+    for heading in ("Tue. February 17, 2026", "THURS, February 19, 2026", "wed 02/18/2026", "Thur February 19, 2026"):
+        assert ST.stamps(f"Flowsheet - {heading}", ("2026-02-16", "2026-02-20")), heading
+
+
+def test_a_word_that_starts_like_a_weekday_is_not_a_stamp():
+    text = f"{BANNER2}\nCondition: Satisfactory February 21, 2026\nResting comfortably."
+    assert ST.stamps(text, ("2026-02-20", "2026-02-21")) == []
+    assert not ST.WEEKDAY_BEFORE.search("Condition: Satisfactory ")
+    assert ST.stamps("Flowsheet - Saturday, February 21, 2026", ("2026-02-20", "2026-02-21")), "full names still count"
+
+
 def test_mixed_stamps_and_fax_or_print_stamps_leave_the_page_on_the_discharge_day():
     mixed = f"{BANNER4}\nNursing notes\n02/21/26 0800 up to chair\n02/22/26 0800 walked the hall"
     lab = L.page_label({"stay": STAY4, "dates": []}, mixed, None)
@@ -202,3 +226,49 @@ def test_two_same_date_visits_whose_facilities_are_two_edits_apart_join():
     far = "NORTHGATE HEALTH CLINIC\nNursing notes\nDate of service: 05/02/2026\nIce applied, resting."
     assert len(CUT.cut({"a.pdf": doc(a), "b.pdf": doc(far)}).visits) == 2, "another facility stays apart"
     assert S.near("northgaet medical center", "northgate medical center") and not S.near("abc clinic", "xyz clinic")
+
+
+MVH = "MESA VERDE HOSPITAL GILBERT"
+
+
+def test_a_visit_named_with_its_department_joins_the_same_date_visit_of_its_hospital():
+    a = f"{MVH}\nED provider note\nDate of service: 05/02/2026\nNeck pain after a collision."
+    b = f"{MVH} EMERGENCY DEPARTMENT\nTriage record\nDate of service: 05/02/2026\nArrived by ambulance, collar on."
+    (v,) = CUT.cut({"a.pdf": doc(a), "b.pdf": doc(b)}).visits.values()
+    assert sorted({s.file_id for s in v.members}) == ["a.pdf", "b.pdf"]
+    assert CUT.same_place("mesa verde hospital gilbert", "mesa verde hospital gilbert emergency department")
+
+
+def test_department_words_never_join_two_places_that_share_only_a_name():
+    a = "LAKESIDE URGENT CARE\nOffice visit\nDate of service: 05/02/2026\nLow back pain, lifting injury."
+    b = "LAKESIDE IMAGING ASSOCIATES\nX-ray lumbar spine\nDate of service: 05/02/2026\nNo fracture seen."
+    assert len(CUT.cut({"a.pdf": doc(a), "b.pdf": doc(b)}).visits) == 2
+    assert not CUT.same_place("lakeside urgent care", "lakeside imaging associates")
+    assert not CUT.same_place("lakeside clinic", "lakeside clinic radiology"), "one word left: never joins this way"
+
+
+GARBLED_MRI = "~~ #@ RVW 4& ~~\nMRI lumbar spine without contrast\nExam date: 05/02/2026\nL4-5 disc protrusion."
+LAKEVIEW = "LAKEVIEW IMAGING\nReport addendum\nDate of service: 05/02/2026\nCompared with prior radiographs."
+NORTHGATE = f"{SMC}\nOffice visit\nDate of service: 05/02/2026\nLow back pain, seen after the MRI."
+MRI_ROW = {1: {"facility": "Lakeview Imaging", "dates": [d("05/02/2026", "performed")]}}
+
+
+class MriOnly(Rows):
+    """The reader labels only the MRI file's page."""
+
+    def answers(self, f: dict[str, Any], batch: list[Any]) -> dict[int, dict[str, Any]]:
+        return super().answers(f, batch) if f["id"] == "mri.pdf" else {}
+
+
+def test_a_visit_with_no_facility_joins_the_same_date_visit_the_reader_named_on_its_pages():
+    files = {"mri.pdf": doc(GARBLED_MRI), "lv.pdf": doc(LAKEVIEW), "ng.pdf": doc(NORTHGATE)}
+    c = CUT.cut(files, labels=MriOnly(MRI_ROW))
+    assert c.files[0].labels[1].facility_printed is False, "the garbled letterhead does not print it"
+    by_file = {s.file_id: k for k, v in c.visits.items() for s in v.members}
+    assert by_file["mri.pdf"] == by_file["lv.pdf"] != by_file["ng.pdf"]
+
+
+def test_a_visit_with_no_facility_whose_reader_name_matches_no_visit_stays_apart():
+    files = {"mri.pdf": doc(GARBLED_MRI), "ng.pdf": doc(NORTHGATE)}
+    c = CUT.cut(files, labels=MriOnly(MRI_ROW))
+    assert len(c.visits) == 2

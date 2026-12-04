@@ -42,6 +42,12 @@ from .prints import Addendum, Aside, Prints, choose
 from .sections import FileCut, Section, cut_file
 
 JOIN_SHARE = 0.5
+#: Words a facility key drops before one key is matched as part of another
+#: ("Mesa Verde Hospital Gilbert" and its "... Emergency Department").
+DEPARTMENT_WORDS = frozenset(
+    {"emergency", "department", "dept", "er", "ed", "radiology", "imaging", "laboratory", "lab",
+     "outpatient", "inpatient", "clinic", "of", "the"}
+)  # fmt: skip
 NO_FACILITY = ""
 
 
@@ -210,10 +216,16 @@ def group(secs: list[Section], fcs: list[FileCut]) -> dict[tuple[str, str], Visi
 def _join_loose(
     fc: FileCut, s: Section, groups: dict[tuple[str, str], list[Section]], owner: dict[str, tuple[str, str]]
 ) -> tuple[str, str] | None:
-    """The visit of `s`'s date a facility-less section joins, or None."""
+    """The visit of `s`'s date a facility-less section joins, or None: the one
+    whose facility key is the facility the reader gave on its pages (printed or
+    not), else a neighbour, a shared encounter id or JOIN_SHARE of shingles."""
     same = [key for key in groups if key[0] == s.date and not key[1].startswith("#")]
     if not same:
         return None
+    named = {S.facility_key(lab.facility) for p in s.pages if (lab := fc.labels.get(p)) and lab.facility}
+    hits = [key for key in same if key[1] in named]
+    if len(named) == 1 and len(hits) == 1:
+        return hits[0]
     k = fc.sections.index(s)
     for j in (k - 1, k + 1):
         if 0 <= j < len(fc.sections) and (key := owner.get(fc.sections[j].sid)) in same:
@@ -226,9 +238,18 @@ def _join_loose(
     return best if _share(sh, _shingles(groups[best])) >= JOIN_SHARE else None
 
 
+def same_place(a: str, b: str) -> bool:
+    """Two facility keys name one place: with DEPARTMENT_WORDS dropped, each
+    keeps at least two words and one's words are all in the other's."""
+    x, y = (set(k.split()) - DEPARTMENT_WORDS for k in (a, b))
+    return len(x) >= 2 and len(y) >= 2 and (x <= y or y <= x)
+
+
 def _join_same_date(groups: dict[tuple[str, str], list[Section]]) -> list[list[tuple[str, str]]]:
     """Visit keys joined: one date, and facility keys at most two edits apart
-    (``signals.near``, an OCR "Northgaet"), a shared encounter id or JOIN_SHARE of shingles."""
+    (``signals.near``, an OCR "Northgaet") or one a part of the other once
+    department words are dropped (``same_place``), a shared encounter id or
+    JOIN_SHARE of shingles."""
     parent = {key: key for key in groups}
 
     def find(x: tuple[str, str]) -> tuple[str, str]:
@@ -247,7 +268,8 @@ def _join_same_date(groups: dict[tuple[str, str], list[Section]]) -> list[list[t
         for a in range(len(keys)):
             for b in range(a + 1, len(keys)):
                 x, y = keys[a], keys[b]
-                near = not (x[1].startswith("#") or y[1].startswith("#")) and S.near(x[1], y[1])
+                named = not (x[1].startswith("#") or y[1].startswith("#"))
+                near = named and (S.near(x[1], y[1]) or same_place(x[1], y[1]))
                 if near or ids[x] & ids[y] or _share(sh[x], sh[y]) >= JOIN_SHARE:
                     parent[find(y)] = find(x)
     out: dict[tuple[str, str], list[tuple[str, str]]] = {}
