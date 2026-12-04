@@ -84,8 +84,8 @@ class Doorway:
 
 def label_reply(date: str, pages: int = 1) -> tuple[str, str]:
     """Every page labelled with `date` as its service date (none when empty)."""
-    rows = [{"page": n, "facility": FAC, "starts_document": n == 1,
-             "service_dates": [{"as_printed": date, "role": "service", "line": "Therapy summary"}] if date else []}
+    rows = [{"page": n, "facility": FAC, "starts": n == 1,
+             "dates": [{"d": date, "r": "service"}] if date else []}
             for n in range(1, pages + 1)]  # fmt: skip
     return json.dumps({"pages": rows}), "end_turn"
 
@@ -120,7 +120,7 @@ def test_a_label_date_printed_on_the_page_is_accepted_saved_recorded_and_reused(
     assert len(sr.doorway.calls) == 1
     call = sr.doorway.calls[0]
     assert call["stage"] == "visit_cut" and call["model"] == "mech-model"
-    assert "[p.1]" in call["messages"][0]["content"] and '"service_dates"' in call["system"]
+    assert "[p.1]" in call["messages"][0]["content"] and '"dates"' in call["system"] and '"line"' not in call["system"]
     rec = R.read(sr.d)
     assert rec is not None and [(v["date"], v["facility"].upper()) for v in rec["visits"]] == [("2025-02-11", FAC)]
     assert rec["page_labels"]["id-pt:1"]["date"] == "2025-02-11" and rec["residual"] == []
@@ -170,7 +170,7 @@ def test_a_label_request_refused_or_cut_off_after_its_attempts_fails_resumable(t
 class LongPages:
     """Labels every page with no date, but cuts off any request over `most` pages; records each call's pages."""
 
-    def __init__(self, most: int = 10) -> None:
+    def __init__(self, most: int = 5) -> None:
         self.most = most
         self.calls: list[list[int]] = []
 
@@ -179,21 +179,22 @@ class LongPages:
         self.calls.append(pages)
         if len(pages) > self.most:
             return NS(text='{"pages": [', stop_reason="max_tokens", usage=NS(output_tokens=kw["max_tokens"]))
-        rows = [{"page": p, "service_dates": [], "starts_document": False} for p in pages]
+        rows = [{"page": p, "dates": [], "starts": False} for p in pages]
         return NS(text=json.dumps({"pages": rows}), stop_reason="end_turn", usage=NS(output_tokens=40 * len(pages)))
 
 
-MANY = doc(*[f"{FAC}\nExercise log\n{BODY_A}"] * 20)
+MANY = doc(*[f"{FAC}\nExercise log\n{BODY_A}"] * 10)
 
 
 def test_a_batch_cut_off_after_its_retry_is_asked_in_halves_and_every_page_is_labelled(tmp_path: Path):
     sr = sr_for(tmp_path, {"many.pdf": MANY}, LongPages())  # type: ignore[arg-type]
     assert visit_cut.run(sr) == 0
     calls = sr.doorway.calls
-    assert [len(c) for c in calls] == [20, 20, 10, 10], "the whole batch twice, then each half once"
+    assert [len(c) for c in calls] == [10, 10, 5, 5], "the whole batch twice, then each half once"
     rec = R.read(sr.d)
-    assert rec is not None and sorted(rec["page_labels"]) == sorted(f"id-many:{p}" for p in range(1, 21))
-    assert any("16000 output tokens, 800 a page (max_tokens)" in ln for ln in sr.lines)
+    assert rec is not None and sorted(rec["page_labels"]) == sorted(f"id-many:{p}" for p in range(1, 11))
+    assert any(f"{IX.RETRY_MAX_TOKENS} output tokens, {IX.RETRY_MAX_TOKENS // 10} a page (max_tokens)" in ln
+               for ln in sr.lines)  # fmt: skip
     assert any("40 a page (end_turn)" in ln for ln in sr.lines)
     assert len(list((sr.d / IX.DIR).glob(f"{IX.KIND}-*.json"))) == 3, "each half is its own saved answer"
     assert visit_cut.run(sr) == 0  # a resume
@@ -201,24 +202,25 @@ def test_a_batch_cut_off_after_its_retry_is_asked_in_halves_and_every_page_is_la
 
 
 def test_halves_are_split_again_down_to_one_page_and_only_one_page_still_cut_off_fails(tmp_path: Path):
-    sr = sr_for(tmp_path, {"many.pdf": MANY}, LongPages(most=4))  # type: ignore[arg-type]
+    sr = sr_for(tmp_path, {"many.pdf": MANY}, LongPages(most=2))  # type: ignore[arg-type]
     assert visit_cut.run(sr) == 0
     rec = R.read(sr.d)
-    assert rec is not None and len(rec["page_labels"]) == 20
-    assert max(len(c) for c in sr.doorway.calls if len(c) <= 4) <= 4
+    assert rec is not None and len(rec["page_labels"]) == 10
+    answered = [c for c in sr.doorway.calls if len(c) <= 2]
+    assert sorted(p for c in answered for p in c) == list(range(1, 11)), "10 to 5 to 2 and 3 to 1 and 2"
     sr = sr_for(tmp_path / "one", {"many.pdf": MANY}, LongPages(most=0))  # type: ignore[arg-type]
     assert visit_cut.run(sr) == visit_cut.EXIT_INFRA == 75
     assert R.read(sr.d) is None
 
 
-def test_record_pages_go_out_twenty_consecutive_pages_of_one_file_at_a_time(tmp_path: Path):
+def test_record_pages_go_out_ten_consecutive_pages_of_one_file_at_a_time(tmp_path: Path):
     many = doc(*[f"{FAC}\nExercise log\n{BODY_A}"] * 25)
     bill = "STATEMENT OF ACCOUNT\nAmount due $120.00\nCPT 97110 therapeutic exercise $120.00\nBalance due $120.00"
     files = {"many.pdf": many, **moved_files(), "bill.pdf": doc(bill)}
     sr = sr_for(tmp_path, files, Doorway(label_reply("")))
     assert visit_cut.run(sr) == 0
     sent = [c["messages"][0]["content"] for c in sr.doorway.calls]
-    assert [t.count("[p.") for t in sent] == [20, 5, 2, 1], "a.pdf and b.pdf are labelled too; the bill is not"
+    assert [t.count("[p.") for t in sent] == [10, 10, 5, 2, 1], "a.pdf and b.pdf are labelled too; the bill is not"
     assert all(t.count("=== FILE:") == 1 for t in sent)
 
 

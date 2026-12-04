@@ -1,9 +1,10 @@
 """Each record page's date and facility, as a reader states them and code accepts them. $0 here.
 
 A reader (the labeller, ``index.Indexer``, or a stand-in, ``stand_in``) answers
-per page: the dates printed on it with the role each plays (``ROLES``) and the
-line that prints it, the facility, whether a new document starts on it, and a
-stay's admit and discharge dates. Code decides what keys the page
+per page, as compactly as it can (``ANSWER``): at most three dates that could
+key the page, each with its role (``d``, ``r``), the facility, whether a new
+document starts on it (``starts``), and a stay's admit and discharge dates.
+Code finds each date on the page's own lines, so the reader quotes none. Code decides what keys the page
 (``accepted``). A date keys a page only when all of these hold:
 
 * its role is service, performed or collected (``KEYING_ROLES``): an admission,
@@ -44,8 +45,19 @@ REFUSED_LINE = re.compile(
     r"(?i)\b(?:date\s+of\s+(?:loss|injury|accident|incident|bite)|(?:loss|injury|accident|incident)\s+date|"
     r"d\.?o\.?[il]\b|printed|from\s*:|updated\s+by)"
 )
+#: One page's answer at its densest (three dates, a stay, an 8-word facility),
+#: the shape ``prompts/visit-label-system.md`` asks for; ``measure`` prices
+#: output from it (``answer_tokens``).
+ANSWER = (
+    '{"page":123,"dates":[{"d":"01/14/2026","r":"service"},{"d":"01/14/2026","r":"performed"},'
+    '{"d":"01/15/2026","r":"collected"}],"facility":"Valley Medical Center Department of Emergency Medicine",'
+    '"starts":true,"stay":{"admit":"01/14/2026","discharge":"01/19/2026"}},'
+)
+#: Characters per output token for this JSON (digits, quotes and short keys
+#: tokenize densely; ``update/review_pages.CHARS_PER_TOKEN`` is 4 for prose).
+JSON_CHARS_PER_TOKEN = 3
 #: Consecutive record pages of one file per labelling request.
-BATCH = 20
+BATCH = 10
 
 
 @dataclass(frozen=True)
@@ -117,10 +129,10 @@ def accepted(row: dict[str, Any], text: str, dob: str | None) -> tuple[str, ...]
     """The dates of one page's answer row that may key the page, in date order."""
     stay = stay_of(row)
     out: set[str] = set()
-    for d in row.get("service_dates") or []:
-        if not isinstance(d, dict) or str(d.get("role") or "").strip().lower() not in KEYING_ROLES:
+    for d in row.get("dates") or []:
+        if not isinstance(d, dict) or str(d.get("r") or "").strip().lower() not in KEYING_ROLES:
             continue
-        date = iso(d.get("as_printed"))
+        date = iso(d.get("d"))
         if date and acceptable(date, text, dob, stay):
             out.add(date)
     return tuple(sorted(out))
@@ -132,7 +144,7 @@ def page_label(row: dict[str, Any], text: str, dob: str | None, canon: Any = Non
     fac = str(row.get("facility") or "").strip() or None
     if fac and canon is not None:
         fac = canon(fac)
-    return Label(dates[0] if len(dates) == 1 else None, fac, bool(row.get("starts_document")), stay_of(row), dates)
+    return Label(dates[0] if len(dates) == 1 else None, fac, bool(row.get("starts")), stay_of(row), dates)
 
 
 def rows_by_page(answer: Any) -> dict[int, dict[str, Any]]:
@@ -143,6 +155,11 @@ def rows_by_page(answer: Any) -> dict[int, dict[str, Any]]:
         if isinstance(row, dict) and isinstance(row.get("page"), int):
             out.setdefault(row["page"], row)
     return out
+
+
+def answer_tokens() -> int:
+    """Output tokens one page's answer is expected to cost at its densest."""
+    return -(-len(ANSWER) // JSON_CHARS_PER_TOKEN)
 
 
 def batches(pages: list[WN.Page], size: int = BATCH) -> list[list[WN.Page]]:

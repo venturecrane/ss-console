@@ -30,9 +30,6 @@ from .record import counts, set_aside_pages
 DEFAULT_MAX_TOKENS = 128000
 
 
-#: Output tokens per labelled page: a JSON row of a few dates, lines and a
-#: facility (an assumption until a labeller's bill replaces it).
-OUT_PER_PAGE = 150
 CHARS_PER_TOKEN = 4
 
 
@@ -48,12 +45,14 @@ def labeller_usd(lab: L.Labeller, cfg: Any) -> str:
         model = llm.model_for(cfg, IX.TIER)
         system = len(prompts_raw(IX.PROMPT))
         tokens_in = (lab.chars + lab.requests * system) / CHARS_PER_TOKEN
-        usd = budget.Pricing.load(card).price_row(
-            {"model": model, "in": int(tokens_in), "out": lab.pages * OUT_PER_PAGE}
-        )
+        out = lab.pages * L.answer_tokens()
+        usd = budget.Pricing.load(card).price_row({"model": model, "in": int(tokens_in), "out": out})
     except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
         return f"not measured ({str(exc)[:80]})"
-    return f"${float(usd):.2f} projected by code ({model}, {lab.requests} requests, {OUT_PER_PAGE} output tokens a page assumed)"
+    return (
+        f"${float(usd):.2f} projected by code ({model}, {lab.requests} requests, {int(tokens_in):,} tokens in, "
+        f"{out:,} out at {L.answer_tokens()} a page, every page priced as the densest answer, labels.ANSWER)"
+    )
 
 
 def prompts_raw(name: str) -> str:

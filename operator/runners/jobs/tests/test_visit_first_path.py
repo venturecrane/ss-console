@@ -89,7 +89,7 @@ class StandInWriter:
         if system.startswith("You label pages"):  # visit_cut's labeller: no date on any page
             with self.lock:
                 self.index.append(text)
-            reply = json.dumps({"pages": [{"page": int(p), "service_dates": []} for p in PAGE.findall(text)]})
+            reply = json.dumps({"pages": [{"page": int(p), "dates": []} for p in PAGE.findall(text)]})
         else:
             reply = self.answer(text)
         usage = NS(input_tokens=len(text) // 4, output_tokens=len(reply) // 4)

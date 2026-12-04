@@ -4,7 +4,7 @@ shows what the cut does with page labels before a paid request is sent.
 
 * ``Code``: a page on which exactly one date code would accept is printed gets
   that date with role "service"; the facility is the page's letterhead
-  (``signals.facility``); ``starts_document`` is the page-title test the cut
+  (``signals.facility``); ``starts`` is the page-title test the cut
   falls back on (``sections.new_document``).
 * ``Entries``: each delivered entry's date for the pages it cites, from the
   job's ``entries.md`` and ``merged.md`` (``(FILE: <name>, p. N)`` cites, and
@@ -57,9 +57,9 @@ class _Pages(L.Labeller):
             self.title = named
         return {
             "page": pg.number,
-            "service_dates": [{"as_printed": d, "role": "service", "line": ""} for d in dates],
+            "dates": [{"d": d, "r": "service"} for d in dates],
             "facility": fac or "",
-            "starts_document": starts,
+            "starts": starts,
         }
 
 

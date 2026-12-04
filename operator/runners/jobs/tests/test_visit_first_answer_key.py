@@ -297,8 +297,8 @@ def Reader(*dates: tuple[str, str]):
     class Same(L.Labeller):
         def answers(self, f, batch):
             self.files = [*getattr(self, "files", []), f["id"]]
-            rows = [{"as_printed": d, "role": role, "line": ""} for d, role in dates]
-            return {pg.number: {"page": pg.number, "service_dates": rows} for pg in batch}
+            rows = [{"d": d, "r": role} for d, role in dates]
+            return {pg.number: {"page": pg.number, "dates": rows} for pg in batch}
 
     return Same()
 

@@ -68,8 +68,8 @@ def test_a_label_date_keeps_one_undated_document_in_its_visit_and_a_new_undated_
 
     class Reader(L.Labeller):
         def answers(self, f, batch):
-            rows = {2: {"service_dates": [{"as_printed": "11/10/2025", "role": "service"}], "starts_document": True},
-                    3: {"service_dates": [], "starts_document": True}}  # fmt: skip
+            rows = {2: {"dates": [{"d": "11/10/2025", "r": "service"}], "starts": True},
+                    3: {"dates": [], "starts": True}}  # fmt: skip
             return {pg.number: {"page": pg.number, **rows[pg.number]} for pg in batch if pg.number in rows}
 
     c = CUT.cut({"pc.pdf": text}, labels=Reader())
