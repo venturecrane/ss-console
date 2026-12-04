@@ -32,7 +32,9 @@ The schema::
     min_court_hits:        int >= 1        court-named files a matter needs (1)
     matter_statuses:       [str]           Smokeball statuses listed (["Open"])
     litigation_stages:     [str]           the Smokeball matter stages the status list
-                                           covers (["Complaint Filed"]; ``stage.py``)
+                                           covers, matched exactly after trimming (the
+                                           firm's eight litigation stage names;
+                                           ``stage.DEFAULT_STAGES``)
     tool_iterations:       int >= 4        the extract read's call cap (10); verify and audit get half
     fetch_caps:            {court, server, discovery, email, total: int}   per matter
     concurrency:           int >= 1        parallel model calls in extract (5)
@@ -54,7 +56,7 @@ from typing import Any
 from .. import seat_layout
 from ..firm_config import FirmConfigError, FirmFile
 
-from . import vocab
+from . import stage, vocab
 
 ENV_DIR = "JOBS_LITIGATION_INPUTS"
 DEFAULT_DIR = seat_layout.LITIGATION_INPUTS
@@ -80,7 +82,7 @@ OPTIONAL: dict[str, tuple[str, Any]] = {
     "email_months": ("int1", 12),
     "min_court_hits": ("int1", 1),
     "matter_statuses": ("strs", ["Open"]),
-    "litigation_stages": ("strs", ["Complaint Filed"]),
+    "litigation_stages": ("strs", list(stage.DEFAULT_STAGES)),
     "tool_iterations": ("int4", 10),
     "chunk_chars": ("int5000", 20000),
     "timezone": ("str", "America/Los_Angeles"),
