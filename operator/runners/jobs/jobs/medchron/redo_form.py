@@ -318,6 +318,19 @@ def _reuse(source: Path, unit: str, cfg: Any, env: dict[str, Any], known: str) -
     return {"preincident_verdicts_reused": hit, "preincident_verdicts_paid": len(pre) - hit}
 
 
+def incident_dates(given: list[str]) -> list[str]:
+    """``--incident-date`` values, each a real YYYY-MM-DD date. Raises Refused."""
+    import datetime as _dt
+
+    out = []
+    for g in given:
+        try:
+            out.append(_dt.date.fromisoformat(g.strip()).isoformat())
+        except ValueError:
+            raise Refused(f"--incident-date {g!r} is not a YYYY-MM-DD date; nothing was staged or queued") from None
+    return sorted(set(out))
+
+
 def plan(
     d: Any,
     old: str,
@@ -407,7 +420,7 @@ def submit(d: Any, request: dict[str, Any]) -> dict[str, Any]:
     return resp
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="jobs.medchron.redo_form", description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("old_job_id", help="the delivered job to redo in the current form")
     ap.add_argument("--by", required=True, help="who asked for the redo")
@@ -423,7 +436,18 @@ def main(argv: list[str] | None = None) -> int:
         metavar="JOB_ID",
         help="a failed redo of this job that SMD has dealt with; the broker records the mark (repeatable)",
     )
-    a = ap.parse_args(argv)
+    ap.add_argument(
+        "--incident-date",
+        action="append",
+        default=[],
+        metavar="YYYY-MM-DD",
+        help="another incident the claim names; joins the delivered job's incident dates (repeatable)",
+    )
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = _parser().parse_args(argv)
     if os.geteuid() != 0:
         print("REFUSED: run as root on the seat (the broker takes a redo from root only)", file=sys.stderr)
         return 2
@@ -449,6 +473,8 @@ def main(argv: list[str] | None = None) -> int:
         work = request["work"]
         if a.handled:
             request["redo"]["handled"] = list(a.handled)
+        if a.incident_date:
+            request["redo"]["incident_dates"] = incident_dates(a.incident_date)
         from . import config as config_mod, redo_plan
 
         cfg = config_mod.load(d.firm_config)

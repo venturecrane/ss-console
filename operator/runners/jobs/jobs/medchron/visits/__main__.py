@@ -1,4 +1,8 @@
-"""`python -m jobs.medchron.visits measure <run dir> [--firm firm.yaml] [--max-tokens N] [--labels code|entries|saved] [--dob MM/DD/YYYY] [--off NAME,NAME]`
+"""`python -m jobs.medchron.visits sample <job dir> --run <run dir> --vids v001,v002 --cap <usd> [--firm firm.yaml]`
+writes and checks the named visits as the job would, into a scratch dir, and
+never delivers (``sample``: paid, under the cap).
+
+`python -m jobs.medchron.visits measure <run dir> [--firm firm.yaml] [--max-tokens N] [--labels code|entries|saved] [--dob MM/DD/YYYY] [--off NAME,NAME]`
 
 Cuts the unit's visits in memory, $0 and writing nothing, and prints what the
 visit-first writer would be sent: visits, pages per visit, set-aside pages
@@ -20,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -33,35 +36,23 @@ from .record import counts, set_aside_pages
 DEFAULT_MAX_TOKENS = 128000
 
 
-CHARS_PER_TOKEN = 4
-
-
 def labeller_usd(lab: L.Labeller, cfg: Any) -> str:
-    """The labeller's projected dollars for `lab`'s requests, or why not."""
+    """The labeller's projected dollars for `lab`'s requests, or why not (``label_price``)."""
     from ... import budget, llm
-    from . import index as IX
+    from . import index as IX, label_price as LP
 
     try:
-        card = Path(os.environ.get(budget.PRICING_ENV) or budget.PRICING_DEFAULT)
-        if not card.is_file():
-            card = Path(__file__).resolve().parents[5] / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
+        from .sample import card_path
+
         model = llm.model_for(cfg, IX.TIER)
-        system = len(prompts_raw(IX.PROMPT))
-        tokens_in = (lab.chars + lab.requests * system) / CHARS_PER_TOKEN
-        out = lab.pages * L.answer_tokens()
-        usd = budget.Pricing.load(card).price_row({"model": model, "in": int(tokens_in), "out": out})
+        tokens_in, out = LP.tokens(lab.requests, lab.pages, lab.chars)
+        usd = LP.usd(lab.requests, lab.pages, lab.chars, cfg, budget.Pricing.load(card_path()))
     except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
         return f"not measured ({str(exc)[:80]})"
     return (
-        f"${float(usd):.2f} projected by code ({model}, {lab.requests} requests, {int(tokens_in):,} tokens in, "
+        f"${usd:.2f} projected by code ({model}, {lab.requests} requests, {tokens_in:,} tokens in, "
         f"{out:,} out at {L.answer_tokens()} a page, every page priced as the densest answer, labels.ANSWER)"
     )
-
-
-def prompts_raw(name: str) -> str:
-    from .. import prompts
-
-    return prompts.raw(name)
 
 
 def reader(kind: str | None, run_dir: Path, cfg: Any, dob: str | None) -> L.Labeller | None:
@@ -154,6 +145,20 @@ def measure(
     return out
 
 
+def _sample(a: argparse.Namespace) -> int:
+    from .. import config as config_mod
+    from . import sample as S
+
+    vids = [v.strip() for v in a.vids.split(",") if v.strip()]
+    if not vids or a.cap <= 0:
+        print("REFUSED: name at least one visit and a cap above zero")
+        return 2
+    cfg = config_mod.load(str(a.firm) if a.firm else None)
+    rc, lines = S.run(a.job_dir, a.run, vids, a.cap, cfg, log=lambda m: print(f"  . {m}", file=sys.stderr))
+    print("\n".join(lines))
+    return rc
+
+
 def _dob(run_dir: Path, unit: str) -> str | None:
     """The unit's date of birth from ``units.json`` beside its run dirs, if recorded."""
     try:
@@ -175,7 +180,15 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--dob")
     m.add_argument("--relation", type=Path, metavar="JOB_DIR", help="the job's directory (job.yaml): the claim")
     m.add_argument("--off", default="", metavar="NAME,NAME", help=f"switches to turn off: {', '.join(SW.NAMES)}")
+    sm = sub.add_parser("sample", help="write and check a few visits as the job would, into a scratch dir; paid")
+    sm.add_argument("job_dir", type=Path, help="the job's directory (job.yaml)")
+    sm.add_argument("--run", type=Path, required=True, help="the unit's run dir, <slug dir>/runs/<unit>")
+    sm.add_argument("--vids", required=True, help="the visits to write, v001,v002,...")
+    sm.add_argument("--cap", type=float, required=True, help="dollars; no call is made that would pass it")
+    sm.add_argument("--firm", type=Path, help="the firm's firm.yaml (default: the seat's)")
     a = ap.parse_args(argv)
+    if a.cmd == "sample":
+        return _sample(a)
     try:
         SW.ALL_ON.off(a.off.split(","))
     except ValueError as exc:

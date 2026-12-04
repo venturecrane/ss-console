@@ -62,6 +62,7 @@ from .medchron_update import client_keys
 
 #: A job id (a ULID), as the runner's ``medchron/job.py`` reads ``redo_of``.
 _JOB_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 #: The staging token ``redo_form`` names the saved work by (the runner's
 #: ``redo_seed.staging``): one directory name, never a path.
@@ -192,6 +193,9 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
     check_only = raw.get("check_only", False)
     if not isinstance(check_only, bool):
         raise RedoRefused("bad_request", "redo.check_only must be true or false")
+    dates = raw.get("incident_dates", [])
+    if not isinstance(dates, list) or not all(isinstance(d, str) and _DATE_RE.match(d) for d in dates):
+        raise RedoRefused("bad_request", "redo.incident_dates must list YYYY-MM-DD dates")
     return {
         "of": of,
         "by": by[:120],
@@ -201,6 +205,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
         "staging": staging,
         "handled": list(dict.fromkeys(handled)),
         "check_only": check_only,
+        "incident_dates": sorted(set(dates)),
     }
 
 
@@ -266,6 +271,12 @@ def envelope(ledger: Any, redo: dict[str, Any], given: dict[str, Any]) -> dict[s
             "bad_request",
             "the delivered job's incident date is not on record; pass its envelope (--envelope) to redo it",
         )
+    if redo.get("incident_dates"):
+        # Root's other incident dates (``redo_form --incident-date``) join the
+        # delivered job's own: a redo corrects the claim, never narrows it.
+        inc = dict(work["incident"])
+        inc["dates"] = sorted({*(str(d) for d in inc.get("dates") or []), *redo["incident_dates"]})
+        work = {**work, "incident": inc}
     out: dict[str, Any] = {
         "matter": {"id": row["matter_id"], "number": row["matter_number"], "title": work.get("title") or ""},
         "units": units,
