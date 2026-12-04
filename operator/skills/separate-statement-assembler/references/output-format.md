@@ -8,7 +8,8 @@ labeled blank for the attorney and is never filled.
 ## Shape A - Assembled separate statement (staged for attorney finalization)
 
 The block below, down to its File note, is the `draft_markdown` of
-`mcp_smokeball_render_docx_draft(matter_id, file_name, draft_markdown, folder_id)`: a Word
+`mcp_smokeball_render_docx_draft(matter_id, file_name, draft_markdown, folder_id,
+document_class="separate_statement")`: a Word
 document filed in the matter (omit `document_class`; tables belong here, never in a
 note), named "<today> Separate Statement (draft) - <Client>" (the tool adds `.docx`) and confirmed
 with `get_file` and a `read_document` spot check. It is never written into a note and

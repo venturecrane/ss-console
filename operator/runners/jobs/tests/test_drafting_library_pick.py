@@ -3,10 +3,12 @@ made in (design 2026-11-06, piece 2; ``jobs/drafting/library_pick.py``).
 
 NOTHING CHANGES WITH NOTHING ACCEPTED (every seat today). A whole job is run
 twice on the same made-up inputs: once through the resolver, once with the
-choice made the way origin/main makes it (the pinned firm base, else the
-starter: ``_as_on_main``). The filed documents are compared member by member
-(a .docx's zip headers carry the save time). Both today's shapes are run: a
-brief on SMD's starter and a brief in a pinned firm base.
+choice made the way origin/main makes it (the pinned firm file:
+``_as_on_main``). The filed documents are compared member by member (a .docx's
+zip headers carry the save time). Both shapes of pin are run: a brief on the
+firm's pinned styles file and a brief in a pinned (marked) firm base. With no
+pin and nothing accepted, the document is never laid out on SMD's starter: the
+job stops (``exemplar_gate.py``, ``test_drafting_exemplar_gate.py``).
 
 THEN: an accepted styles file is the renderer's base, an accepted marked file
 is the firm base the class's plan fills, the accepted file wins over a pin,
@@ -25,7 +27,7 @@ import docx
 import pytest
 
 import library_testkit as lt
-from drafting_testkit import ScriptedClient, make_inputs, make_job, seat_with, standard_docs
+from drafting_testkit import ScriptedClient, make_inputs, make_job, own_file_bytes, seat_with, standard_docs
 from jobs_testkit import PRICING
 from operator_connector_sdk.library import MARKED, PROTOTYPES, MemoryLibrary, Resolution
 from operator_connector_sdk.library.caller import record_problems
@@ -82,9 +84,12 @@ def laid(monkeypatch) -> list[bytes]:
 
 
 def _as_on_main(run, *, marked_ok: bool = True) -> library_pick.DraftBase:
-    """The base origin/main chooses: the pinned firm base, else the starter."""
+    """The base origin/main chooses with a pin: the pinned firm base, or the pinned styles file."""
+    styles = run.firm.styles_base(run.cls)
     return library_pick.DraftBase(
-        Resolution("none_accepted", run.cls), held=run.firm.firm_base(run.cls) if marked_ok else None
+        Resolution("none_accepted", run.cls),
+        styles=styles[0].read_bytes() if styles is not None else None,
+        held=run.firm.firm_base(run.cls) if marked_ok else None,
     )
 
 
@@ -118,15 +123,23 @@ def _filed(r: DraftingRun) -> bytes:
 
 
 @pytest.mark.parametrize("state", lt.STATES)
-def test_with_nothing_accepted_the_brief_on_the_starter_is_the_same(state, spec, tmp_path, monkeypatch, opened):
+def test_with_nothing_accepted_the_brief_on_the_pinned_styles_file_is_the_same(
+    state, spec, tmp_path, monkeypatch, opened
+):
     lt.state(spec, state)
     r, v, log = _run(tmp_path / "new")
     assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
     rec = lt.record(r.data)
     assert record_problems(rec) == [] and rec["path"] == "drafting_job"
     assert rec["resolution"]["status"] == "none_accepted"
-    assert rec["base"] == {"source": "starter", "sha256": None, "name": "", "contract": ""}
-    assert opened == [None]
+    sha = hashlib.sha256(own_file_bytes()).hexdigest()
+    assert rec["base"] == {
+        "source": "pinned_firm_input",
+        "sha256": sha,
+        "name": "own-mediation_brief.docx",
+        "contract": "styles",
+    }
+    assert opened == [own_file_bytes()]
     monkeypatch.setattr(library_pick, "pick_base", _as_on_main)
     old, v2, _ = _run(tmp_path / "old")
     assert v2.outcome == "delivered"
@@ -280,13 +293,15 @@ def _fake_run(tmp_path: Path, cls: str, held=None) -> SimpleNamespace:
     )
 
 
-def test_placing_lays_no_firm_base_today_and_takes_no_marked_file(spec, tmp_path, monkeypatch, tmpl):
+def test_placing_lays_no_marked_file_and_never_the_starter_in_its_place(spec, tmp_path, monkeypatch, tmpl):
+    """A marked pin on the placing path, nothing accepted: the job stops
+    (``no_firm_exemplar``), where main laid the placed set on SMD's starter."""
     pin = tmp_path / "pin.docx"
     pin.write_bytes(tmpl.bytes)
     run = _fake_run(tmp_path, "discovery_set", held=(pin, {"name": "pin.docx"}))
-    out = library_pick.pick_base(run, marked_ok=False)
-    assert out.held is None and out.styles is None
-    assert lt.record(run.data)["base"]["source"] == "starter"
+    with pytest.raises(DraftingFailed, match="^no_firm_exemplar: base: "):
+        library_pick.pick_base(run, marked_ok=False)
+    assert lt.record(run.data)["base"]["source"] == "not_started"
     lib = MemoryLibrary()
     lt.install(spec, lt.entry(lib, "acc-1", "discovery_set", tmpl.bytes, contract=MARKED))
     monkeypatch.setattr(library_pick, "open_store", lambda _seat: lib)
