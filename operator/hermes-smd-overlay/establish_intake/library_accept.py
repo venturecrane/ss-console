@@ -33,7 +33,8 @@ follows. It is the one contract the no-client-text check does not judge: a
 finished document holds its own case's words by design, and a draft never
 copies them (the drafter is told an example gives FORMAT and VOICE, never
 facts). It still must be a Word package. It may name the set type it is
-(:data:`EXAMPLE_SET_TYPES`), only for a discovery kind; several examples are
+(:data:`EXAMPLE_SET_TYPES`), and must for a discovery kind; it is refused for a
+kind no draft reads an example for (:data:`EXAMPLE_KINDS`); several examples are
 accepted for one slot, in order, and an example replaces nothing. Until the
 seat's ``logic_in_code.library_examples`` switch is an exact ``enforce`` an
 example is refused and nothing is written: a seat on an older image reads a
@@ -115,6 +116,10 @@ EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {
         "requests_for_admission",
     ),
 }
+#: The kinds the drafting lane reads examples for (``jobs/library_setup/stock.
+#: EXAMPLE_KINDS``, pinned by the same test): an example of any other kind, a
+#: demand's say, would sit in the library and never be read.
+EXAMPLE_KINDS = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
 #: A demand prototype's tag, the only words its body may hold (``demand/house.py``).
 PROTO_TAG = re.compile(r"\APROTO:\w+\Z")
 #: Why a prototypes file with no declared tag is refused.
@@ -327,11 +332,17 @@ def _example_held(acc: Acceptance) -> list[str]:
 
 
 def _set_type_refusals(acc: Acceptance) -> list[str]:
+    if acc.contract == L.EXAMPLE and acc.kind not in EXAMPLE_KINDS:
+        return [
+            f"no document of kind {acc.kind!r} is drafted from an example ({list(EXAMPLE_KINDS)})"
+        ]
+    allowed = EXAMPLE_SET_TYPES.get(acc.kind, ())
+    if acc.contract == L.EXAMPLE and allowed and acc.set_type is None:
+        return [f"a {acc.kind} example must say which kind of set it is ({list(allowed)})"]
     if acc.set_type is None:
         return []
     if acc.contract != L.EXAMPLE:
         return ["only an example names a set type"]
-    allowed = EXAMPLE_SET_TYPES.get(acc.kind, ())
     if acc.set_type not in allowed:
         return [
             f"set type {acc.set_type!r} is not one a {acc.kind} example may name ({list(allowed)})"
@@ -477,6 +488,7 @@ def accept_file(acc: Acceptance, vault: Vault) -> AcceptResult:
 __all__ = [
     "COPY_NAME",
     "DOCUMENT_CLASSES",
+    "EXAMPLE_KINDS",
     "EXAMPLE_SET_TYPES",
     "SCOPE",
     "SUBMISSION",

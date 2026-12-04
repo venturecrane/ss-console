@@ -7,12 +7,14 @@ into the library whole (ledger contract ``example``, ``operator_connector_sdk.
 library.ledger``), for a document class and, for a discovery class, the kind of
 set it is. For one unit of class C and set type T, for the matter's attorney:
 
-1. the library's examples for (C, T, the attorney), then (C, T, the firm), then
-   the examples of C that name no set type (the attorney's, then the firm's), in
-   acceptance order. Never another set type's: a response to requests for
-   admission is never written from a response to requests for production. An
-   example used wins over the firm file's ``exemplars`` paths, and the record
-   names the paths it replaced (as an accepted base names the pin it replaced);
+1. the library's examples for (C, T, the attorney), then (C, T, the firm), in
+   acceptance order; a unit with no set type reads the examples of C that name
+   none, the same way. Never another set type's, and never an untyped one for a
+   typed unit: a response to requests for admission is never written from a
+   response to requests for production (the ledger and both writers refuse a
+   discovery example that names no set type). An example used wins over the
+   firm file's ``exemplars`` paths, and the record names the paths it replaced
+   (as an accepted base names the pin it replaced);
 2. none of those: the firm file's ``exemplars`` paths, exactly as before the
    library held examples (``exemplars.pick``);
 3. neither, while the library holds examples of C of other kinds: no example,
@@ -28,7 +30,9 @@ missing or changed, stops the job (``firm_base_unfit``): "could not look" is
 never "none", so a draft is never written on the firm file's list instead.
 
 The choice is made once per unit and kept beside it (:data:`CHOICE`): a resumed
-job, and a later revision of the unit, read the same files. At render the job's
+job reads the same files, and stops (``firm_base_unfit``) if one of them has
+since left the library, rather than choosing again mid-job. A revision is a job
+of its own and chooses again from the library as it is then. At render the job's
 ``library-resolution.json`` gains the unit's block (``caller.EXAMPLES``: ids,
 versions, digests, the firm-file paths replaced). The notes never name the
 example's file: it is another matter's paper, and its name carries that client's.
@@ -76,10 +80,7 @@ class Example:
 
 def candidates(ledger: Ledger, cls: str, set_type: str | None, attorney: str | None) -> list[Entry]:
     """The library's examples for one unit, best first (module rule 1), each file once."""
-    order: list[tuple[str | None, str | None]] = []
-    if set_type is not None:
-        order += [(set_type, attorney), (set_type, None)]
-    order += [(None, attorney), (None, None)]
+    order = [(set_type, attorney), (set_type, None)]
     out: list[Entry] = []
     for st, who in dict.fromkeys(order):
         seen = {x.sha256 for x in out}

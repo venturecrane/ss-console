@@ -23,6 +23,8 @@ This file provides guidance for Claude Code agents working in this repository.
 - `records`: sends a colleague the documents they asked for from one matter's file.
 - `note`: sends a colleague SMD's approved note, word for word.
 
+**The firm's Document Library is part of the product.** Each firm keeps its own forms, bases and finished examples in the 'Document Library' folder of the Operator's own matter (`customer.yaml` `self_initiation.document_library`), read through `operator_connector_sdk.library` (`drafting/library_pick.py`). Every document the Operator makes starts from it, in the firm's own format and voice. Before any work on a firm document, read what the library holds; firm files go into the library and are read from it, never into the repo, a vault upload or a pinned path as a way around it. (Captain, 2026-12-03: a selling point of the product, overlooked by agents, the Operator and the code.)
+
 Which kinds are proven on a seat, and when: `operator/customers/<slug>/lane-proofs.yaml` (an unproven kind waits for a dry run, `docs/runbooks/operator/lane-proof.md`). How real requests are ending, per seat and lane: `.claude/bin/lanes`. Read it before designing a change to a lane, and name the line the change is meant to move.
 
 **What matters most now.** A request the client sends is finished by the Operator itself, correctly, with nobody at SMD stepping in. Drafting is where most requests and most misses are (`.claude/bin/lanes`). A change is judged by whether it moves that.

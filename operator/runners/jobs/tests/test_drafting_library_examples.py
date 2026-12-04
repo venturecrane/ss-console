@@ -16,6 +16,7 @@ import hashlib
 import io
 import json
 from dataclasses import replace
+from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -25,6 +26,7 @@ import pytest
 
 import library_testkit as lt
 from operator_connector_sdk.library import EXAMPLE, STYLES, Entry, MemoryLibrary
+from operator_connector_sdk.library.ledger import TYPED_EXAMPLE_KINDS, AcceptanceInvalid, Ledger
 from operator_connector_sdk.library.caller import EXAMPLES, record_problems
 from jobs.drafting import compose, firm_rules, library_examples as LE, library_pick, set_items
 from jobs.drafting.outcome import DraftingFailed
@@ -37,6 +39,7 @@ RFA, SROG = "requests_for_admission", "special_interrogatories"
 STOCKED = "smd:from-firm-filing"
 
 
+@cache  # one paper per words: a docx package stamps the time it is saved
 def _paper(words: str) -> bytes:
     d = docx.Document()
     d.core_properties.author = d.core_properties.last_modified_by = "Firm Staff"  # the firm's own paper
@@ -97,17 +100,23 @@ def test_a_response_reads_the_librarys_response_of_its_own_set_type_and_never_an
 
 @pytest.mark.parametrize("kind", list(set_items.WORDS))
 def test_a_propounded_set_reads_the_librarys_set_of_its_own_type(tmp_path, spec, lib, kind):
-    lt.install(
-        spec, *(_ex(lib, f"lib-{t}", PROPOUNDED, t) for t in set_items.WORDS), _ex(lib, "lib-any", PROPOUNDED, None)
-    )
+    lt.install(spec, *(_ex(lib, f"lib-{t}", PROPOUNDED, t) for t in set_items.WORDS))
     ex = _attached(_run(tmp_path, _firm(tmp_path, {}), PROPOUNDED), kind).exemplars()
-    assert f"LIBRARY EXAMPLE lib-{kind}\n" in ex and "lib-any" not in ex
+    assert f"LIBRARY EXAMPLE lib-{kind}\n" in ex
+    assert [w for w in set_items.WORDS if f"lib-{w}" in ex] == [kind]
 
 
-def test_an_untyped_example_stands_in_only_when_none_is_of_the_type(tmp_path, spec, lib):
-    lt.install(spec, _ex(lib, "lib-srog", RESPONSE, SROG), _ex(lib, "lib-any", RESPONSE, None))
-    run = _run(tmp_path, _firm(tmp_path, {}), RESPONSE)
-    assert "LIBRARY EXAMPLE lib-any\n" in _attached(run, RFA).exemplars()
+@pytest.mark.parametrize("cls", [RESPONSE, PROPOUNDED])
+def test_a_discovery_example_that_names_no_set_type_is_never_accepted(spec, lib, cls):
+    with pytest.raises(AcceptanceInvalid, match="set_type is required"):
+        lt.install(spec, _ex(lib, "lib-any", cls, None))
+
+
+def test_an_untyped_example_never_stands_in_for_a_typed_unit():
+    """Even a ledger built by hand, past the checks, gives a typed unit none."""
+    untyped = replace(_ex(MemoryLibrary(), "lib-any", RESPONSE, SROG), set_type=None)
+    assert LE.candidates(Ledger(entries=(untyped,)), RESPONSE, RFA, None) == []
+    assert LE.candidates(Ledger(entries=(untyped,)), RESPONSE, None, None) == [untyped]
 
 
 def test_the_matter_attorneys_own_example_comes_first(tmp_path, spec, lib, monkeypatch):
@@ -211,7 +220,7 @@ def test_the_choice_is_kept_so_a_resumed_unit_reads_the_same_files(tmp_path, spe
     lt.install(spec, _ex(lib, "lib-first", RESPONSE, RFA))
     run = _run(tmp_path, _firm(tmp_path, {}), RESPONSE)
     first = _attached(run, RFA).exemplars()
-    lt.install(spec, _ex(lib, "lib-first", RESPONSE, RFA), _ex(lib, "lib-later", RESPONSE, None))
+    lt.install(spec, _ex(lib, "lib-first", RESPONSE, RFA), _ex(lib, "lib-later", RESPONSE, RFA))
     again = _attached(run, RFA).exemplars()
     assert again == first and "lib-first" in again
 
@@ -269,7 +278,11 @@ def test_an_example_of_the_same_file_is_not_in_the_bases_acceptance_chain(spec, 
 
     base = lt.entry(lib, "f-base", "discovery_set", _paper("base"))
     lt.install(
-        spec, base, replace(base, contract=EXAMPLE, accepted_by=f"{STOCKED}:f-base", accepted_at="2026-12-02T10:00:00Z")
+        spec,
+        base,
+        replace(
+            base, contract=EXAMPLE, set_type=RFA, accepted_by=f"{STOCKED}:f-base", accepted_at="2026-12-02T10:00:00Z"
+        ),
     )
     assert layout_facts._chain(spec, "f-base") == ((base.accepted_by, base.accepted_at),)
 
@@ -283,6 +296,11 @@ def test_the_root_writers_example_set_types_are_the_jobs():
     )
     got = ast.literal_eval(node.value)
     assert got == {"discovery_set": tuple(set_items.WORDS), "discovery_response": tuple(SET_TYPES)}
+    kinds = next(
+        n for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "EXAMPLE_KINDS"
+    )
+    assert ast.literal_eval(kinds.value) == stock.EXAMPLE_KINDS
+    assert tuple(got) == TYPED_EXAMPLE_KINDS, "the ledger's typed kinds are the ones that name a set type"
 
 
 # ---- stocking an example -----------------------------------------------------------------------
@@ -299,6 +317,30 @@ def test_stocking_refuses_a_set_type_the_kind_has_not(kind, set_type):
         None,
         {"status": "refused", "code": "set_type_not_for_kind"},
     )
+
+
+@pytest.mark.parametrize("kind", [RESPONSE, PROPOUNDED])
+def test_stocking_refuses_a_discovery_example_that_names_no_set_type(kind):
+    assert stock.example_made(kind, _paper("filed"), None) == (None, {"status": "refused", "code": "set_type_required"})
+
+
+def test_stocking_an_untyped_example_of_a_kind_with_no_set_types_is_made():
+    made, _ = stock.example_made("memo", _paper("filed"), None)
+    assert made is not None and made.set_type is None
+
+
+@pytest.mark.parametrize("kind", ["demand_letter.pre_suit", "demand_letter"])
+def test_stocking_refuses_an_example_of_a_kind_nothing_drafts_from(kind, tmp_path, monkeypatch):
+    assert stock.example_made(kind, _paper("filed"), None)[1]["code"] == "kind_has_no_examples"
+    paper = tmp_path / "d.docx"
+    paper.write_bytes(_paper("filed"))
+    monkeypatch.setattr(stock.accept_mod, "attorney_blocks", lambda _i: {})
+    monkeypatch.setattr(stock.accept_mod, "identity", lambda _i: None)
+    args = SimpleNamespace(
+        inputs=None, kind=kind, example=True, set_type=None, layout="house", docx=str(paper),
+        source_file_id="s-1", source_version="filed", attorney=None, out=str(tmp_path / "out"), allow_partial=False,
+    )  # fmt: skip
+    assert stock.cmd(args) == 1 and not (tmp_path / "out").exists()
 
 
 def test_stocking_refuses_a_paper_the_operator_wrote(monkeypatch):

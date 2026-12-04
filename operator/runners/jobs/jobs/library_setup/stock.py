@@ -33,8 +33,9 @@ a finished document whose wording and voice a first draft of its kind follows
 runs on it (the root writer exempts this contract alone); a paper the Operator
 wrote is still refused. ``--set-type`` names the kind of discovery set it is,
 so a response to requests for admission follows the firm's own response to
-requests for admission. Its contract is ``example``; it joins the slot's list
-and replaces nothing.
+requests for admission; a discovery example must name it. Only a kind the
+drafting lane reads examples for (:data:`EXAMPLE_KINDS`) takes one. Its contract
+is ``example``; it joins the slot's list and replaces nothing.
 """
 
 from __future__ import annotations
@@ -79,7 +80,11 @@ def example_made(kind: str, blob: bytes, set_type: str | None) -> tuple[Example 
     from ..drafting import set_items
     from ..firmbase.adopt import operator_authored
 
+    if kind not in EXAMPLE_KINDS:
+        return None, {"status": "refused", "code": "kind_has_no_examples"}
     allowed = {"discovery_set": tuple(set_items.WORDS), "discovery_response": tuple(SET_TYPES)}.get(kind, ())
+    if allowed and set_type is None:
+        return None, {"status": "refused", "code": "set_type_required"}
     if set_type is not None and set_type not in allowed:
         return None, {"status": "refused", "code": "set_type_not_for_kind"}
     if operator_authored(blob):

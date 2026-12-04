@@ -131,6 +131,15 @@ def test_an_example_must_still_be_a_word_package(tmp_path: Path) -> None:
             {"contract": L.STYLES, "fixed_strings": FIXED, "data": docx()},
             "only an example names a set type",
         ),
+        ({"set_type": None}, "a discovery_response example must say which kind of set it is"),
+        (
+            {"kind": "discovery_set", "set_type": None},
+            "a discovery_set example must say which kind of set it is",
+        ),
+        (
+            {"kind": "demand_letter.pre_suit", "set_type": None},
+            "no document of kind 'demand_letter.pre_suit' is drafted from an example",
+        ),
     ],
 )
 def test_a_set_type_is_checked(tmp_path: Path, over: dict, why: str) -> None:
@@ -262,3 +271,15 @@ def test_a_base_is_accepted_with_the_switch_off(tmp_path: Path, monkeypatch) -> 
     fake = FakeVault()
     base = _acc(contract=L.STYLES, set_type=None, fixed_strings=FIXED, data=docx())
     assert LA.accept_file(base, _vault(tmp_path, fake)).status == "installed"
+
+
+def test_an_untyped_example_of_a_kind_with_no_set_types_is_accepted(tmp_path: Path) -> None:
+    fake = FakeVault()
+    out = LA.accept_file(_acc(kind="memo", set_type=None), _vault(tmp_path, fake))
+    assert out.status == "installed", out.reasons
+    assert [e.kind for e in _ledger(fake).examples_for("memo", None, None)] == ["memo"]
+
+
+def test_the_ledgers_typed_kinds_are_the_writers() -> None:
+    assert tuple(LA.EXAMPLE_SET_TYPES) == L.TYPED_EXAMPLE_KINDS
+    assert set(L.TYPED_EXAMPLE_KINDS) <= set(LA.EXAMPLE_KINDS)
