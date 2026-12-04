@@ -35,8 +35,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import threading
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -286,6 +288,11 @@ class ReadRefused(ValueError):
         #: The sorted shas of the rules unread when it was refused (the refused-rules record's key).
         self.shas = shas or []
 
+    def key(self) -> dict[str, Any]:
+        """What the refused-rules record is keyed by (:func:`read`): the rules
+        still unread, the reader that refused them, and this run."""
+        return {"shas": self.shas, "reader": READER_VERSION, "run": RUN}
+
 
 def _cache(data: Path) -> dict[str, Any]:
     p = Path(data) / FILE
@@ -358,9 +365,26 @@ def _ask(rules: list[dict[str, Any]], book: Book, ask: Ask) -> tuple[dict[str, d
 #: A read refused for exactly these unread rules (their shas), kept so a response
 #: document's quiet read is paid for once per job, not once per document and again
 #: on a resume (review R1-4, F2, 2026-12-04): the refused-rules record keeps the
-#: sorted shas of the rules unread, and only the same shas skip the ask. A changed
-#: rule is a new set: asked again.
+#: sorted shas of the rules still unread after the refusal, and only the same
+#: shas under the same :data:`READER_VERSION` in the same :data:`RUN` skip the ask.
+#: A changed rule is a new set, a release that changes the reader a new reader, and
+#: a resume a new run: asked again.
 REFUSED_FILE = f"{REFUSED_DIR}/refused-rules.json"
+#: Raised by any release that changes how rules are read or checked (``SYSTEM``,
+#: ``_ask``'s checks): a refusal kept under an older reader is asked once more
+#: (review N2).
+READER_VERSION = 1
+#: This run of the job. Each attempt is its own child process (``jobs/child.py``),
+#: so a resume is a new run: a refusal is reused only inside the run that met it,
+#: and a resume after an outage that has passed asks once more (review N2).
+RUN = f"{os.getpid()}-{uuid.uuid4().hex[:12]}"
+
+
+def unread(data: Path, rules: list[dict[str, Any]]) -> list[str]:
+    """The sorted shas of ``rules`` not in the job's rule read: the refused
+    record's key (a batch verified before a refusal is read, so not in it)."""
+    cache = _cache(data)
+    return sorted(sha(r) for r in rules if sha(r) not in cache)
 
 
 def read(
@@ -376,18 +400,20 @@ def read(
     with lock(data):
         if not remember:
             return _read(data, rules, book, ask)
-        cache, marker = _cache(data), Path(data) / REFUSED_FILE
-        shas = sorted(sha(r) for r in rules if sha(r) not in cache)
+        marker = Path(data) / REFUSED_FILE
+        shas = unread(data, rules)
         try:
             kept = json.loads(marker.read_text(encoding="utf-8")) if marker.is_file() else {}
         except (OSError, ValueError):
             kept = {}
-        if shas and kept.get("shas") == shas:
+        if shas and kept.get("shas") == shas and kept.get("reader") == READER_VERSION and kept.get("run") == RUN:
             raise ReadRefused(list(kept.get("problems") or ["refused before"]), shas)
         try:
             return _read(data, rules, book, ask)
         except ReadRefused as exc:
-            exc.shas = shas  # the caller keeps them in the record (``stage._read_rules``)
+            # After the failure: a batch verified before it is kept and read, so it is not
+            # in the key (review N1); the caller keeps them in the record (``stage._read_rules``).
+            exc.shas = unread(data, rules)
             raise
 
 

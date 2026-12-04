@@ -859,32 +859,40 @@ def test_the_entrys_words_inside_a_longer_sentence_are_left_and_named(tmp_path, 
     assert res.notes and "not confirmed" in res.notes[0]
 
 
-def test_a_refused_rule_read_is_paid_for_once_per_job(tmp_path):
-    """Review R1-4: each response document asked the refused read again, and a
-    resume asked it once more. The refusal is kept for the same unread rules:
-    the second document and the resume make no model call."""
+def test_a_refused_rule_read_is_paid_for_once_per_run(tmp_path, monkeypatch):
+    """Review R1-4: each response document asked the refused read again. The
+    refusal is kept for the same unread rules in the same run: the second
+    document makes no model call. A changed rule is asked again; a resume is a
+    new run (review N2) and asks once more, so an outage that has passed is not
+    carried past it."""
     model = Model(**{reading.STAGE: "{}"})
     first = stage.run(_job(tmp_path, model), _doc())
     paid = len(model.calls)
     assert paid and first.left[0].reason == left_notes.UNCHECKED_READ
     second = stage.run(_job(tmp_path, model), StageDoc(key="01", md=MD, doc_type="requests_for_production",
                                                          hint="requests_for_production"))  # fmt: skip
-    again = stage.run(_job(tmp_path, Model(**{reading.STAGE: "{}"})), _doc())
     assert len(model.calls) == paid and second.left[0].reason == left_notes.UNCHECKED_READ
-    assert again.left[0].reason == left_notes.UNCHECKED_READ
-    # review F2: the refused-rules record keeps the sorted shas of the rules it could not read
+    # review F2/N2: the refused-rules record keeps the rules it could not read, the reader and the run
     record = json.loads((tmp_path / stage.DIR / "refused-rules.json").read_text())
     assert record["shas"] == sorted(reading.sha(r) for r in RULES) and record["problems"]
+    assert (record["reader"], record["run"]) == (reading.READER_VERSION, reading.RUN)
     changed = [{**RULES[0], "text": RULES[0]["text"] + " Invented addition."}, *RULES[1:]]
     fresh = Model(**{reading.STAGE: "{}"})
     stage.run(_job(tmp_path, fresh, changed), _doc())
     assert fresh.calls  # a changed rule is a new set: asked again
+    monkeypatch.setattr(reading, "RUN", "a-resumed-run")
+    healthy = Model()
+    resumed = stage.run(_job(tmp_path, healthy), _doc())  # the outage passed
+    assert healthy.stages()[0] == reading.STAGE  # asked again on the resume
+    assert not any(x.reason == left_notes.UNCHECKED_READ for x in resumed.left)
 
 
 def test_a_rule_is_named_past_its_abbreviations_and_capped():
     """Review R1-8: the name was cut at "Cal."."""
     cite = "Always cite Cal. Code Civ. Proc. section 2031.240 when withholding documents."
     assert left_notes.words(cite + " Second sentence.") == f'"{cite}"'
+    # a number before a stop ends the sentence (round-2 probe)
+    assert left_notes.words("Never object to Request No. 5. Always answer it.") == '"Never object to Request No. 5."'
     long = "Always " + "say the invented words again " * 10 + "now."
     got = left_notes.words(long)
     assert got.endswith('..."') and len(got) <= left_notes.CAP + 5
@@ -904,3 +912,50 @@ def test_a_conflict_and_a_recheck_on_one_document_keep_their_own_records(tmp_pat
         kept = json.loads((tmp_path / stage.DIR / f"refused-00-{kind}.json").read_text())
         assert kept["problems"] == [f"invented {kind}"]
         assert f"refused-<document>-{kind}.json" in triage.CODE_STEPS[f"rule_unmet_{kind}"]
+
+
+class _SecondBatchRefused(Model):
+    """The rule read: the first batch answered, every later batch refused."""
+
+    def __call__(self, stage_name, system, user, max_tokens):
+        self.calls.append((stage_name, user))
+        if stage_name != reading.STAGE or len(self.calls) == 1:
+            return json.dumps(self.answers[stage_name])
+        return "{}"
+
+
+def test_a_refusal_after_a_verified_batch_is_paid_for_once(tmp_path, monkeypatch):
+    """Review N1: the refused record's key was taken before the read, while the
+    read keeps a batch it verified before it refuses, so the next document's
+    key differed and it asked once more. The key is taken after the failure."""
+    rules = [{"rule_id": f"x{n}", "text": f"Rule {n}: on every production response object that it is cumulative."}
+             for n in range(8)]  # fmt: skip
+    clause = {"quote": "object that it is cumulative", "standing": True, "act": "add_objection",
+              "doc_types": ["rfp_response"], "grounds": ["cumulative"], "when": "always"}  # fmt: skip
+    first = {"rules": [{"rule": f"x{n}", "clauses": [clause]} for n in range(reading.BATCH)]}
+    model = _SecondBatchRefused(**{reading.STAGE: first})
+    res = stage.run(_job(tmp_path, model, rules), _doc())
+    paid = len(model.calls)
+    assert res.left and res.left[0].reason == left_notes.UNCHECKED_READ
+    cached = reading.unread(tmp_path, rules)
+    assert len(cached) == 8 - reading.BATCH  # the first batch was kept
+    record = json.loads((tmp_path / stage.DIR / "refused-rules.json").read_text())
+    assert record["shas"] == cached and record["reader"] == reading.READER_VERSION
+    for key in ("01", "02"):  # documents 2 and 3
+        again = stage.run(_job(tmp_path, model, rules), StageDoc(key=key, md=MD, doc_type="requests_for_production",
+                                                                  hint="requests_for_production"))  # fmt: skip
+        assert again.left[0].reason == left_notes.UNCHECKED_READ
+    assert len(model.calls) == paid
+
+
+def test_a_refusal_kept_under_an_older_reader_is_asked_once_more(tmp_path, monkeypatch):
+    """Review N2: a release that fixes the reader asks the refused rules again."""
+    model = Model(**{reading.STAGE: "{}"})
+    stage.run(_job(tmp_path, model), _doc())
+    paid = len(model.calls)
+    monkeypatch.setattr(reading, "READER_VERSION", reading.READER_VERSION + 1)
+    stage.run(_job(tmp_path, model), _doc())
+    assert len(model.calls) > paid
+    paid = len(model.calls)
+    stage.run(_job(tmp_path, model), _doc())  # kept again under the new reader: no third ask
+    assert len(model.calls) == paid

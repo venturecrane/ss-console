@@ -671,7 +671,7 @@ def test_a_firm_rule_the_stage_left_files_the_change_and_names_the_rule(world, s
     v, _c, _jd = _run(world, _seat(_twenty(notes=True)))
     assert v.outcome == "delivered", v.reason
     lead = code if code in left_notes.DEFECTS else left_notes.RULE_LEFT
-    assert v.reason.startswith(f"{lead}: unit 00"), v.reason
+    assert v.reason == f"{lead}: {code} 1", v.reason  # codes and counts only (review R2-A)
     text = " ".join(text_of(_sent(world, "file-rfp")))
     assert "answers item 2. None." in text and "answers item 3. No documents exist." in text
     # every firm-rule row is grouped by rule and named by its own words (review R1 F5)

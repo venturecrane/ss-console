@@ -216,7 +216,7 @@ def test_a_delivery_with_an_exhibit_hold_and_a_firm_rule_defect_names_both():
     Every known code it carries is kept (never the free text) and each is named."""
     from bin.lib import work_health_drafting as triage
 
-    reason = "exhibit_hold: invented text; rule_unmet_conflict: unit 00 No. 3 (rule_unmet_conflict, rule:r1)"
+    reason = "exhibit_hold: invented text; rule_unmet_conflict: rule_unmet_conflict 1, shared_sentence 2"
     rows = [
         _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="201208"),
         _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=1), reason=reason),
@@ -225,7 +225,7 @@ def test_a_delivery_with_an_exhibit_hold_and_a_firm_rule_defect_names_both():
     assert "(exhibit_hold rule_unmet_conflict)" in held.what and "invented" not in held.what
     assert triage.CODE_STEPS["exhibit_hold"] in held.todo and triage.CODE_STEPS["rule_unmet_conflict"] in held.todo
     # a firm rule left and nothing worse never pages
-    rows[1] = _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=1), reason="rule_left: unit 00 No. 3 (x, rule:r1)")
+    rows[1] = _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=1), reason="rule_left: shared_sentence 1")
     assert [i for i in wh.job_items(SEAT, rows, CFG, NOW) if i.kind == "job_held"] == []
 
 

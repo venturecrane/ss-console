@@ -402,7 +402,7 @@ def _read_rules(job: StageJob, rules: list[dict[str, Any]], quiet: bool = False)
         return reading.read(job.data, rules, book_mod.load(job.firm) or Book(), job.ask, remember=quiet)
     except reading.ReadRefused as exc:
         why = "rule_unchecked: the firm's rules could not be read into clauses"
-        err = reading.refused(job.data, "rules", why, exc.problems, {"shas": exc.shas} if quiet else None)
+        err = reading.refused(job.data, "rules", why, exc.problems, exc.key() if quiet else None)
         if quiet:
             return None
         raise err from None

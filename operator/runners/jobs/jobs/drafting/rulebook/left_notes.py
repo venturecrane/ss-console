@@ -12,12 +12,12 @@ changes made would make false (review R1 F3, F5).
 One writer for both lanes: a first draft's notes (``stage``) and a revision's
 (``revise/notes_book.unit_lines``).
 
-The delivered reason (:func:`reason`) keeps the lane's own reason first (an
-exhibit hold and the firm's message are read from its code), then a defect code
-when there is one (:data:`DEFECTS`), each part at most 200 characters so both
-survive the 480-character cut; the hourly triage names every SMD code in it
-(``work_health_drafting.noted``). A left row and nothing worse ends
-``rule_left``, which never pages SMD.
+The delivered reason (:func:`compose`) is today's reason, byte for byte, when
+no firm rule was left. When one was, a short mark of codes and counts follows
+it (a defect code when there is one, :data:`DEFECTS`, else ``rule_left``), and
+the free text before it is cut so the whole fits :data:`LIMIT` with every code
+whole; the hourly triage names every SMD code in it
+(``work_health_drafting.carried``, ``noted``). ``rule_left`` never pages SMD.
 """
 
 from __future__ import annotations
@@ -71,9 +71,11 @@ FIRM_LINES: dict[str, str] = {
 #: What a clause that is not a recorded rule is named by.
 _ASKED = {"email": "the change the request asks", "letter": "the change the other side's letter asks"}
 _SENTENCE_END = re.compile(r"[.!?][\"”')\]]*(?=\s|$)")
-#: A short capitalised word or a number before a full stop is an abbreviation or
-#: a citation ("Cal.", "Proc.", "No. 2031."), never a sentence's end (review R1-8).
-_ABBREV = re.compile(r"(?:\b[A-Z][A-Za-z]{0,4}|\b\d[\d.]*)$")
+#: A short capitalised word before a full stop is an abbreviation ("Cal.",
+#: "Proc.", "No."), never a sentence's end (review R1-8). A number before one
+#: ends a sentence ("Request No. 5. Always ..."); a decimal ("2031.240") has no
+#: space after its stop, so it never matches a sentence end at all.
+_ABBREV = re.compile(r"\b[A-Z][A-Za-z]{0,4}$")
 CAP = 160
 
 
@@ -135,22 +137,44 @@ def firm(source: str) -> bool:
     return str(source).startswith("rule:")
 
 
-#: Each part of a delivered reason: two of them always survive the 480-character cut.
+#: The delivered reason's length: the ledger keeps no more (``outcome``).
+LIMIT = 480
+#: An exhibit hold's part of a reason that carries a mark (review N4, B).
 PART = 200
 
 
+def mark(rows: Iterable[tuple[str, str, str, str]]) -> str | None:
+    """The firm-rule rows left, as (document, item, reason, source), as codes
+    and counts only, never free text: the defect when there is one, else
+    ``rule_left``, then each reason left with its count. None when no firm row."""
+    counts: dict[str, int] = {}
+    for _d, _i, c, s in rows:
+        if firm(s):
+            counts[c] = counts.get(c, 0) + 1
+    if not counts:
+        return None
+    lead = next((c for c in DEFECTS if c in counts), RULE_LEFT)
+    return f"{lead}: " + ", ".join(f"{c} {n}" for c, n in counts.items())
+
+
+def compose(rows: Iterable[tuple[str, str, str, str]], hold: str | None, other: str | None) -> str | None:
+    """A delivered verdict's reason: an exhibit ``hold`` (SMD's), then ``other``
+    (the lane's own reason: what the firm is told and what else SMD owes), then
+    the firm-rule :func:`mark`. With no firm row it is today's reason exactly
+    (review R2-A). With one, the hold's text is cut to :data:`PART` and
+    ``other``'s to what is left of :data:`LIMIT`, so every code stays whole."""
+    m = mark(rows)
+    if m is None:
+        return "; ".join(x for x in (hold, other) if x) or None
+    hold = hold[:PART] if hold else None
+    room = LIMIT - len(m) - 2 - (len(hold) + 2 if hold else 0)
+    other = other[: max(room, 0)] if other else None
+    return "; ".join(x for x in (hold, other, m) if x)
+
+
 def reason(rows: Iterable[tuple[str, str, str, str]], other: str | None) -> str | None:
-    """A delivered verdict's reason from the firm-rule rows left, as (document,
-    item, reason, source), after ``other`` (the lane's own reason, whose code
-    says what the firm is told and what SMD owes): then a defect when there is
-    one, else ``rule_left`` when a rule was left. Each part at most :data:`PART`
-    characters. None when nothing was left and ``other`` is None."""
-    mine = [r for r in rows if firm(r[3])]
-    said = "; ".join(f"{d} No. {i} ({c}, {s})" if i else f"{d} ({c}, {s})" for d, i, c, s in mine)
-    codes = {r[2] for r in mine}
-    lead = next((c for c in DEFECTS if c in codes), RULE_LEFT if mine else None)
-    mark = f"{lead}: {said}"[:PART] if lead else None
-    return "; ".join(x for x in ((other or "")[:PART], mark) if x) or None
+    """:func:`compose` with no exhibit hold (a revision)."""
+    return compose(rows, None, other)
 
 
 #: Where a first draft's gate keeps each unit's firm-rule rows left (one file per
