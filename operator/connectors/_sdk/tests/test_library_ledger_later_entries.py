@@ -1,7 +1,7 @@
 """A later release's ledger entry is kept, not refused (2026-12-03).
 
 A seat rolled back past the release that wrote an entry of a contract this code
-does not know (the drafting lane's "example"), or a ``set_type`` key, must keep
+does not know (here a made-up ``letterhead``), or a ``set_type`` key, must keep
 drafting on its bases: the ledger still reads, the unknown entry is never read or
 counted in a slot, a rewrite keeps it as written, and its copy is still named so
 the spec applier does not prune it.
@@ -19,6 +19,8 @@ from operator_connector_sdk.library import ledger as L
 SHA_A = hashlib.sha256(b"a").hexdigest()
 SHA_B = hashlib.sha256(b"b").hexdigest()
 SHA_C = hashlib.sha256(b"c").hexdigest()
+#: A contract no release has: the shape a later release's word takes.
+LATER = "letterhead"
 
 
 def _base(**kw) -> dict:
@@ -43,7 +45,7 @@ def _later(**kw) -> dict:
             "file_id": "f-ex",
             "version": "f-ex-v1",
             "sha256": SHA_B,
-            "contract": "example",
+            "contract": LATER,
             "set_type": "rfa",
             "accepted_by": "smd:from-firm-filing:f-ex",
             **kw,
@@ -115,14 +117,14 @@ def test_a_known_entry_is_still_checked_in_full() -> None:
         L.parse_ledger(_doc([_base(color="red")]))
 
 
-@pytest.mark.parametrize("contract", [None, "", 7, ["example"]])
+@pytest.mark.parametrize("contract", [None, "", 7, [LATER]])
 def test_an_entry_with_no_contract_word_is_still_invalid(contract) -> None:
     with pytest.raises(L.LedgerInvalid):
         L.parse_ledger(_doc([_base(contract=contract)]))
 
 
 def test_an_acceptance_of_an_unknown_contract_is_still_refused() -> None:
-    acc = L.Entry(**{**_base(contract="example"), "replaces": None})
+    acc = L.Entry(**{**_base(contract=LATER), "replaces": None})
     with pytest.raises(L.AcceptanceInvalid):
         L.accept(L.Ledger(), acc)
 
@@ -131,3 +133,28 @@ def test_a_ledger_with_no_later_entry_dumps_as_before() -> None:
     led = L.parse_ledger(_doc([_base()]))
     expected = {"schema_version": 1, "entries": [_base()], "superseded": []}
     assert L.dump_ledger(led) == json.dumps(expected, indent=2, sort_keys=True).encode() + b"\n"
+
+
+@pytest.mark.parametrize("word", ["Styles", "styles ", " styles", "STYLES", "style", "styles\n", "Marked", "prototype"])
+def test_a_near_miss_of_a_known_contract_is_checked_and_refused_never_a_later_entry(word) -> None:
+    with pytest.raises(L.LedgerInvalid) as exc:
+        L.parse_ledger(_doc([_base(contract=word)]))
+    assert "contract must be one of" in str(exc.value)
+
+
+@pytest.mark.parametrize("word", ["Letterhead", "letterhead ", "letter-head", "1letterhead"])
+def test_a_contract_that_is_not_a_lowercase_word_is_never_a_later_entry(word) -> None:
+    with pytest.raises(L.LedgerInvalid):
+        L.parse_ledger(_doc([_base(), _later(contract=word)]))
+
+
+def test_a_digest_with_a_trailing_newline_is_not_a_sha256() -> None:
+    with pytest.raises(L.LedgerInvalid):
+        L.parse_ledger(_doc([_base(sha256=SHA_A + "\n")]))
+    led = L.parse_ledger(_doc([_base(), _later(sha256=SHA_B + "\n")]))
+    assert led.file_shas() == {SHA_A}
+
+
+def test_a_ledger_holding_a_later_entry_is_still_hashable() -> None:
+    led = L.parse_ledger(_doc([_base(), _later()]))
+    assert hash(led) == hash(L.parse_ledger(_doc([_base(), _later()])))

@@ -160,8 +160,8 @@ def test_a_replaced_entrys_copy_is_pruned(tmp_path: Path) -> None:
 def test_a_later_releases_entry_installs_its_copy_and_a_base_change_keeps_it(
     tmp_path: Path,
 ) -> None:
-    """A seat rolled back past the release that accepted a firm example (a contract this
-    code does not know) still installs the ledger, keeps the example's copy, and a base
+    """A seat rolled back past a release that accepted a file of a contract this code
+    does not know (a made-up ``letterhead``) still installs the ledger, keeps its copy, and a base
     accepted afterwards neither drops the entry nor prunes the copy."""
     ex = docx(p("a finished set"))
     vault = _vault((_entry("memo", A), A))
@@ -170,7 +170,7 @@ def test_a_later_releases_entry_installs_its_copy_and_a_base_change_keeps_it(
         **doc["entries"][0],
         "file_id": "f-ex",
         "sha256": sha(ex),
-        "contract": "example",
+        "contract": "letterhead",
         "set_type": "rfa",
     }
     doc["entries"].append(later)
