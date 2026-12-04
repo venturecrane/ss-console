@@ -115,6 +115,8 @@ class FileCut:
     undated: list[Section] = field(default_factory=list)
     #: page -> its accepted label (``labels``), for the pages a reader labelled.
     labels: dict[int, L.Label] = field(default_factory=dict)
+    #: Residual pages set aside as copies of an earlier residual page (``window_copies``).
+    aside: list[Any] = field(default_factory=list)
 
     @property
     def name(self) -> str:

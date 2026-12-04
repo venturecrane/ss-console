@@ -270,13 +270,17 @@ def counts(decisions: dict[str, Decision]) -> dict[str, int]:
     return {rule: n[rule] for rule in RULES if n[rule]}
 
 
-def write(run_dir: Path, c: Cut, claim: Claim, decisions: dict[str, Decision]) -> dict[str, Any]:
-    """``relation.json``: the key, the counts, each visit's decision and each HISTORY visit's short entry."""
+def write(
+    run_dir: Path, c: Cut, claim: Claim, decisions: dict[str, Decision], extra: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """``relation.json``: the key, the counts, each visit's decision and each HISTORY visit's short entry
+    (and `extra`: the pages the listing's general no-care rule took, ``listing.no_care_pages``)."""
     rows = []
     for v in c.visits.values():
         d = decisions[v.vid]
         rows.append({**d.as_json(), **({"entry": short_entry(v, d)} if d.relation == HISTORY else {})})
-    rec = {"key": claim.key(), "tables": RG.table_version(), "counts": counts(decisions), "visits": rows}
+    rec = {"key": claim.key(), "tables": RG.table_version(), "counts": counts(decisions), "visits": rows,
+           **(extra or {})}  # fmt: skip
     tmp = Path(run_dir) / (NAME + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
     tmp.replace(Path(run_dir) / NAME)

@@ -127,6 +127,7 @@ def test_a_label_date_printed_on_the_page_is_accepted_saved_recorded_and_reused(
     assert len(list((sr.d / IX.DIR).glob(f"{IX.KIND}-*.json"))) == 1
     rel = json.loads((sr.d / "relation.json").read_text())
     assert [(v["date"], v["relation"]) for v in rel["visits"]] == [("2025-02-11", "treatment")]
+    assert rel["no_care_pages"] == {"count": 0, "pages": []}, "the spot-check list is always written"
     assert visit_cut.run(sr) == 0  # a resume
     assert len(sr.doorway.calls) == 1, "the saved answer is reused, nothing asked twice"
 

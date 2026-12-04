@@ -17,7 +17,7 @@ from collections import Counter
 from typing import TYPE_CHECKING
 
 from . import relation as RL
-from .listing import Listed, listed_pages
+from .listing import Listed, listed_pages, no_care_pages
 from .record import set_aside_pages
 
 if TYPE_CHECKING:
@@ -42,6 +42,10 @@ def places(c: Cut, decisions: dict[str, RL.Decision], listed: list[Listed]) -> d
                 out[(s.file_id, p)].add(where)
     for key in set_aside_pages(c):
         out[key].add("set aside")
+    for fc in c.files:
+        for ra in fc.aside:  # a window copy whose addendum stays residual is split, set aside and window
+            for p in ra.section.pages:
+                out[(str(fc.file["id"]), p)].add("set aside")
     gone = listed_pages(listed)
     for fc in c.files:
         fid = str(fc.file["id"])
@@ -74,6 +78,8 @@ def lines(c: Cut, decisions: dict[str, RL.Decision], listed: list[Listed]) -> li
     listw = sum(r.words() for r in listed)
     win = sum(1 for got in where.values() if got & {"window", "billing"})
     words = {"treatment": treat * TREATMENT_WORDS, "history": hist, "listed": listw, "windows": win * WINDOW_WORDS}
+    other = len(no_care_pages(listed))
+    out.append(f"no-care pages listed: {other} (relation.json no_care_pages)")
     out.append("projected words: " + ", ".join(f"{k} {round(v):,}" for k, v in words.items())
                + f"; total {round(sum(words.values())):,}")  # fmt: skip
     return out

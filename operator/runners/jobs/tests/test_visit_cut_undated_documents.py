@@ -60,8 +60,9 @@ def test_an_undated_document_after_a_dated_note_does_not_join_its_visit_in_a_fil
     c = CUT.cut({"ed.pdf": doc(*ED_FILE, later)})
     assert visit_pages(c) == {"2026-01-14": [1, 2], "2026-01-20": [6]}
     (fc,) = c.files
-    assert [u.pages for u in fc.undated] == [(3, 4), (5,)]
-    assert all(fc.residual_pages[p] == "undated" for p in (3, 4, 5))
+    assert [u.pages for u in fc.undated] == [(3,), (5,)]
+    assert all(fc.residual_pages[p] == "undated" for p in (3, 5))
+    assert [(ra.section.pages, ra.cover_page) for ra in fc.aside] == [((4,), 3)], "the leaflet's reprint is set aside"
 
 
 def test_a_file_that_is_one_visit_takes_its_undated_leaflet_but_never_a_page_printing_another_date():

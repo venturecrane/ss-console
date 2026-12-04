@@ -31,7 +31,7 @@ its attempts; every saved answer is kept and the next run reuses it.
 
 from __future__ import annotations
 
-from ..medchron.visits import index as IX, record as R, relation as RL
+from ..medchron.visits import index as IX, listing as LS, record as R, relation as RL
 from ..medchron.visits.cut import PartitionError, cut
 from ..medchron.visits.packets import build, packet_chars
 from . import compose_visits as CV, visit_recut as RV
@@ -77,7 +77,8 @@ def run(sr: StageRun) -> int:
         return EXIT_INFRA
     cl = claim(sr)
     rel = RL.decide(c, cl)
-    RL.write(d, c, cl, rel)
+    other = LS.no_care_pages(LS.listing(c, sr.cfg))
+    RL.write(d, c, cl, rel, {"no_care_pages": {"count": len(other), "pages": other}})
     packets = build(c, max_tokens, RL.history(rel) if SHORT_HISTORY else ())
     rec = R.write(d, c, packets, packet_chars(max_tokens), {"page_labels": labeller.recorded})
     for stale in (RV.RECORD, CV.HOLDS):  # a new cut gets its own one re-cut pass and its own holds
@@ -90,7 +91,7 @@ def run(sr: StageRun) -> int:
         f"{labeller.requests} labelling requests for {labeller.pages} pages ({dated} pages keyed by an accepted date; "
         f"{n['undated_runs']} undated runs left residual)"
     )
-    sr.log(f"visit_cut {unit}: relation by rule {RL.counts(rel)}")
+    sr.log(f"visit_cut {unit}: relation by rule {RL.counts(rel)}; {len(other)} pages listed as without care content")
     if n["multi_packet_visits"]:
         sr.log(f"  visits needing more than one packet: {n['multi_packet_visits']}")
     return 0

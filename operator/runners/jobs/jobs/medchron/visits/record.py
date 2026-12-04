@@ -88,6 +88,13 @@ def set_aside_pages(c: Cut) -> dict[tuple[str, int], dict[str, Any]]:
                 if key not in kept:
                     out[key] = {"doc": str(a.cover.file["id"]), "file": a.cover.name, "page": a.cover.pages[0],
                                 "last": a.cover.pages[-1], "exact": False}  # fmt: skip
+    for fc in c.files:
+        for ra in fc.aside:
+            for p in ra.section.pages:
+                key = (str(fc.file["id"]), p)
+                if key not in kept:
+                    out[key] = {"doc": ra.cover_file_id, "file": ra.cover_file, "page": ra.cover_page,
+                                "last": ra.cover_page, "exact": False}  # fmt: skip
     return out
 
 
@@ -122,8 +129,12 @@ def write(
          "pages": sorted({p for p, _, _ in fc.residual}), "whole_pages": {str(k): w for k, w in fc.residual_pages.items()}}
         for fc in c.files if fc.residual
     ]  # fmt: skip
+    residual_aside = [
+        {**_where(ra.section), "cover": {"file": ra.cover_file, "file_id": ra.cover_file_id, "page": ra.cover_page}}
+        for fc in c.files for ra in fc.aside
+    ]  # fmt: skip
     rec = {"form": VISIT_FIRST, "packet_chars": packet_chars, "counts": counts(c, packets), "visits": visits,
-           "packets": rows, "residual": residual, **(extra or {})}  # fmt: skip
+           "packets": rows, "residual": residual, "residual_aside": residual_aside, **(extra or {})}  # fmt: skip
     tmp = run_dir / (NAME + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
     tmp.replace(run_dir / NAME)

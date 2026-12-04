@@ -19,6 +19,8 @@ from jobs.medchron.visits import (
     ledger as LG,
     listing as LS,
     packets as PK,
+    page_kinds as PGK,
+    record as REC,
     regions as RG,
     relation as RL,
 )
@@ -581,7 +583,8 @@ def residual_cut(*pages: str) -> CUT.Cut:
 
 
 def test_consent_and_authorization_pages_are_listed_one_line_per_run():
-    c = residual_cut(CONSENT, CONSENT, AUTH)
+    page2 = f"{CLINIC}\nCONSENT TO TREAT (CONTINUED)\n" + " ".join(["Payment is due at the time of service."] * 6)
+    c = residual_cut(CONSENT, page2, AUTH)
     assert [r.line for r in LS.listing(c, None)] == [
         "Consent form (FILE: forms.pdf, p. 1-2)",
         "Authorization or release (FILE: forms.pdf, p. 3)",
@@ -604,7 +607,7 @@ def test_a_form_stating_a_clinical_value_drug_or_negated_finding_stays_in_its_wi
 
 def test_a_short_or_untitled_page_stays_in_its_window():
     assert LS.kind_of(f"{CLINIC}\nCONSENT TO TREAT\nSigned.", None) is None, "a clinical kind needs 40 words"
-    assert LS.kind_of(f"{CLINIC}\nNOTES\n{FILLER}", None) is None
+    assert LS.kind_of(f"{CLINIC}\nNOTES\nSeen today. {FILLER}", None) is None
 
 
 #: One short page per non-clinical kind, titled in its top lines (invented).
@@ -678,7 +681,8 @@ def test_a_care_page_stops_a_run_and_nothing_after_it_rejoins():
     pages = [FILING_P1, FILING_MORE.format(n=2), "Patient presents with neck pain after the collision.",
              FILING_MORE.format(n=4)]  # fmt: skip
     assert [r.line for r in LS.listing(residual_cut(*pages), None)] == [
-        "Court or legal filing (FILE: forms.pdf, p. 1-2)"
+        "Court or legal filing (FILE: forms.pdf, p. 1-2)",
+        "Other page without care content (FILE: forms.pdf, p. 4)",  # the general rule, never the filing's run
     ]
 
 
@@ -697,6 +701,97 @@ def test_a_page_naming_diagnoses_with_page_numbers_lists_as_an_index_of_diagnose
     index = "RECORDS INDEX\nM54.2 Cervicalgia ..... 14\nS13.4XXA Sprain of neck ..... 15\nM54.50 Low back pain ..... 22"
     assert LS.kind_of(index, None) == LS.INDEX_OF_DIAGNOSES
     assert LS.kind_of("RECORDS INDEX\n1. Office notes 1-40\n2. Imaging 41-55", None) == "Records index"
+
+
+CLAIM_FORM = ("HEALTH INSURANCE CLAIM FORM\nAPPROVED BY NATIONAL UNIFORM CLAIM COMMITTEE\n1. MEDICARE MEDICAID\n"
+              "1a. INSURED'S I.D. NUMBER 00X1234\n12. PATIENT'S OR AUTHORIZED PERSON'S SIGNATURE on file")  # fmt: skip
+INSURER = ("Re: conditional payment letter\nMedicare Secondary Payer Recovery Contractor\n"
+           "Our records show payments of 1,204.11 may be related to this claim. No action is needed.")  # fmt: skip
+LAB_LIST = "ACCESSION LIST\nAccession Specimen Collected Received\n24-118 Blood 04/02 08:10 04/02 09:00\n24-119 Urine 04/02 08:12"
+EEG_PAGE = "Montage: bipolar longitudinal\nSensitivity 7 uV/mm   30 mm/sec\nFp1-F3\nF3-C3\nC3-P3\nChannel 4"
+MISC = ("Thank you for your request. Copies will be mailed within ten business days of the date we receive "
+        "payment. No refunds are issued for duplicate requests made in error.")  # fmt: skip
+
+
+def test_lists_an_insurance_claim_form_by_its_form_name_or_its_boxes():
+    assert LS.kind_of(CLAIM_FORM, None) == PGK.CLAIM_FORM
+    boxes = "Item 1a INSURED'S ID 00X1234\nItem 12 PATIENT'S OR AUTHORIZED PERSON'S SIGNATURE on file"
+    assert LS.kind_of(boxes, None) == PGK.CLAIM_FORM
+
+
+def test_lists_insurer_or_medicare_correspondence():
+    assert LS.kind_of(INSURER, None) == PGK.INSURER
+    adj = "Re: your client\nClaim number 55-0102 Policy number AZ-778\nPlease direct questions to the adjuster below."
+    assert LS.kind_of(adj, None) == PGK.INSURER
+
+
+def test_a_letter_of_medical_necessity_never_lists():
+    letter = ("Re: claim number 55-0102, policy number AZ-778\nThe requested therapy is medically necessary for "
+              "the diagnosis below. Please approve the request for the adjuster's file.")  # fmt: skip
+    assert LS.kind_of(letter, None) is None
+
+
+def test_lists_a_lab_accession_list_but_never_a_results_page():
+    assert LS.kind_of(LAB_LIST, None) == PGK.LAB_LIST
+    assert LS.kind_of(LAB_LIST + "\nWBC 11.2", None) is None
+    assert LS.kind_of("Accession 24-118 Specimen blood Collected 04/02\nResult: glucose 212 mg/dL", None) is None
+
+
+def test_lists_an_eeg_figure_page_but_never_its_interpretation():
+    assert LS.kind_of(EEG_PAGE, None) == PGK.EEG_FIGURE
+    assert LS.kind_of(EEG_PAGE + "\nInterpretation: normal awake record", None) is None
+    assert LS.kind_of(EEG_PAGE + "\nImpression - mild slowing", None) is None
+
+
+def test_an_untitled_page_without_care_lists_under_the_general_rule():
+    assert LS.kind_of(MISC, None) == PGK.OTHER
+    assert LS.kind_of(MISC + " The patient denies neck pain.", None) == PGK.OTHER, "a negated region is no care"
+
+
+def test_the_general_rule_never_takes_a_page_with_care():
+    for add in (" Neck pain is worse.", " Date of service: 04/02/2025.", " History of asthma.", " Plan reviewed.",
+                " Encounter #41.", " Take ibuprofen.", " BP 130/80.", " Exam unremarkable."):  # fmt: skip
+        assert LS.kind_of(MISC + add, None) is None, add
+    assert LS.kind_of("REFERRAL\nReason for referral: evaluation and treatment.\n" + MISC, None) is None
+
+
+def test_the_general_rules_pages_are_named_for_a_spot_check():
+    rows = LS.listing(residual_cut(MISC, CLAIM_FORM, MISC.replace("ten", "five") + " Thanks."), None)
+    assert LS.no_care_pages(rows) == [
+        {"file_id": "forms.pdf", "file": "forms.pdf", "page": 1},
+        {"file_id": "forms.pdf", "file": "forms.pdf", "page": 3},
+    ]
+    assert "no-care pages listed: 2 (relation.json no_care_pages)" in LG.lines(CUT.cut({}), {}, rows)
+
+
+def test_three_prints_of_one_page_across_files_give_one_window_page_and_two_set_aside():
+    text = MISC + " Signed by the custodian."
+    c = CUT.cut({"a.pdf": doc(text), "b.pdf": doc(text), "c.pdf": doc(text)}, labels=Rows({}))
+    assert [str(fc.file["id"]) for fc in c.files if fc.residual] == ["a.pdf"]
+    asides = [(str(fc.file["id"]), ra.cover_file_id, ra.cover_page) for fc in c.files for ra in fc.aside]
+    assert asides == [("b.pdf", "a.pdf", 1), ("c.pdf", "a.pdf", 1)], "both point to the root, never to a copy"
+    where = LG.places(c, {}, LS.listing(c, None))
+    assert {k: sorted(v) for k, v in where.items()} == {
+        ("a.pdf", 1): ["listed"], ("b.pdf", 1): ["set aside"], ("c.pdf", 1): ["set aside"]}  # fmt: skip
+    assert REC.set_aside_pages(c)[("b.pdf", 1)]["page"] == 1
+
+
+def test_a_window_copy_keeps_the_lines_its_cover_lacks_as_its_addendum():
+    a = f"{MISC}\n{MISC.replace('ten', 'twenty')}\n{MISC.replace('ten', 'thirty')}"
+    b = a + "\nAddendum: a second copy went to counsel on request."
+    c = CUT.cut({"a.pdf": doc(a), "b.pdf": doc(b)}, labels=Rows({}))
+    fb = c.files[1]
+    assert [t for _, _, t in fb.residual] == ["Addendum: a second copy went to counsel on request."]
+    assert fb.aside and fb.aside[0].cover_file_id == "a.pdf"
+    assert not CUT.partition_problems(None, c)
+
+
+def test_a_copy_of_a_copy_points_to_the_root():
+    base = f"{MISC}\n{MISC.replace('ten', 'twenty')}\n{MISC.replace('ten', 'thirty')}\n"
+    root, near, nearer = f"{base} Reference 1.", f"{base} Reference 2.", f"{base} Reference 2. Copy."
+    c = CUT.cut({"a.pdf": doc(root), "b.pdf": doc(near), "c.pdf": doc(nearer)}, labels=Rows({}))
+    assert [(str(fc.file["id"]), ra.cover_file_id) for fc in c.files for ra in fc.aside] == [
+        ("b.pdf", "a.pdf"), ("c.pdf", "a.pdf")]  # fmt: skip
 
 
 def test_a_leaflet_naming_a_drug_keeps_the_full_item_test():

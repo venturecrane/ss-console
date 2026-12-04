@@ -26,6 +26,12 @@ kind, no care, no drug, no labelled value and no line that opens a visit
 (``continues``). A page that names diagnoses with page numbers lists as an
 INDEX_OF_DIAGNOSES, so the attorney knows the index exists.
 
+Pages known by their content rather than a title (a claim form, insurer
+correspondence, a lab accession list, an EEG figure page), and last the
+general rule for an untitled page that carries no care at all, are
+``page_kinds``; every page the general rule takes is named in
+``relation.json`` (``no_care_pages``).
+
 A run of pages of one kind in one file is one line, written by code:
 "<kind> (FILE: <file>, p. <a>-<b>)".
 """
@@ -37,7 +43,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ..update import handwritten as H
-from . import regions as RG, signals as S
+from . import page_kinds as PK, regions as RG, signals as S
 
 if TYPE_CHECKING:
     from .cut import Cut
@@ -132,7 +138,7 @@ LABELLED = re.compile(
 CARE = re.compile(
     r"(?im)^\s*(?:chief complaint|cc|hpi|history of present illness|subjective|objective|assessment(?: and plan)?|"
     r"impressions?|diagnos[ie]s|physical exam(?:ination)?|exam|review of systems|ros|vital signs|vitals|"
-    r"plan(?: of care)?|reason for visit)\s*:|\b(?:presents? with|presented with|complains? of|on (?:physical )?"
+    r"plan(?: of care)?|reason for (?:visit|referral)|referral reason)\s*:|\b(?:presents? with|presented with|complains? of|on (?:physical )?"
     r"exam(?:ination)?|tenderness|range of motion|seen (?:today|in clinic))\b"
 )
 _WORDS = re.compile(r"[A-Za-z0-9']+")
@@ -181,9 +187,11 @@ def kind_of(text: str, cfg: Any) -> str | None:
     n = len(_WORDS.findall(text or ""))
     got = title_kind(text, cfg)
     if got is None:
-        return (
-            BLANK if n < BLANK_WORDS and not _blocks(text) and not _clinical(text) and not RG.mentions(text) else None
-        )
+        if (sig := PK.signature_kind(text)) is not None:
+            return None if _blocks(text) else sig
+        if n < BLANK_WORDS:
+            return BLANK if not _blocks(text) and not _clinical(text) and not RG.mentions(text) else None
+        return PK.OTHER if not _blocks(text) and PK.no_care(text) else None
     kind, clinical = got
     if clinical:  # the full item test, and a drug anywhere (visit_check skips a medication list's own lines)
         return kind if n >= MIN_WORDS and not _clinical(text) and not _blocks(text) else None
@@ -253,7 +261,7 @@ def listing(c: Cut, cfg: Any) -> list[Listed]:
             last = out[-1] if out else None
             follows = last is not None and last.file_id == str(fc.file["id"]) and last.pages[-1] == p - 1
             kind = kind_of(page, cfg)
-            if kind is None and follows and last is not None and continues(page, last.kind, cfg):
+            if kind in (None, PK.OTHER) and follows and last is not None and continues(page, last.kind, cfg):
                 kind = last.kind
             if kind is None:
                 continue
@@ -266,3 +274,8 @@ def listing(c: Cut, cfg: Any) -> list[Listed]:
 
 def listed_pages(rows: list[Listed]) -> set[tuple[str, int]]:
     return {(r.file_id, p) for r in rows for p in r.pages}
+
+
+def no_care_pages(rows: list[Listed]) -> list[dict[str, Any]]:
+    """Every page the general no-care rule listed, for a spot-check to read (``relation.json``)."""
+    return [{"file_id": r.file_id, "file": r.file, "page": p} for r in rows if r.kind == PK.OTHER for p in r.pages]

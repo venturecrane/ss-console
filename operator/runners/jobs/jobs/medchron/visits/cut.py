@@ -39,6 +39,7 @@ from typing import Any
 from .signals import same_place, shingles
 from . import labels as L, signals as S
 from .carry import copies
+from .window_copies import window_copies
 from .prints import Addendum, Aside, Prints, choose
 from .sections import FileCut, Section, cut_file
 
@@ -164,6 +165,7 @@ def cut(
     reader = read or (lambda f: Path(f["text_path"]).read_text(encoding="utf-8", errors="replace"))
     fcs = [cut_file(k, f, reader(f), cfg, canon, labels) for k, f in enumerate(rows, 1)]
     copies(fcs)  # residual pages that copy a kept page join its visit (``carry``)
+    window_copies(fcs)  # residual pages that copy an earlier residual page are set aside
     out = Cut(fcs, group([s for fc in fcs for s in fc.sections], fcs), canon)
     check(out)
     return out
@@ -292,6 +294,8 @@ def partition_problems(files: Any, c: Cut) -> list[str]:
             for a in v.prints.set_aside:
                 if a.section.file_index == fc.file_index:
                     seen.update((p, i) for p, i, _ in a.section.lines)
+        for ra in fc.aside:
+            seen.update((p, i) for p, i, _ in ra.section.lines)
         for addr in fc.every:
             if seen[addr] != 1:
                 out.append(f"{fc.name} p.{addr[0]} line {addr[1] + 1} is in {seen[addr]} places, not one")
