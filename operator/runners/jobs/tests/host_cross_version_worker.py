@@ -83,10 +83,10 @@ def _build(init: dict[str, Any], now: dict[str, float]) -> tuple[Any, Any, _Line
 def main() -> int:
     init = json.loads(sys.stdin.readline())
     now = {"t": float(init["now"])}
-    lane, launches, handler = _build(init, now)
+    from host_matrix_kit import machine_stopping
 
-    def mark() -> bool:  # the Machine-stop cell's own test: the child is under way
-        return any(lane.run_dir.glob("*jobs/*/.host-matrix-running"))
+    lane, launches, handler = _build(init, now)
+    mark = machine_stopping(lane)  # the Machine-stop cell's own test: the child is under way
 
     for line in sys.stdin:
         cmd = json.loads(line)

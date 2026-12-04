@@ -138,13 +138,15 @@ def order(
     return sorted(ids, key=key)
 
 
-def named_for(rec: dict[str, Any], ids: list[str], files: dict[str, Any]) -> dict[str, int]:
+def named_for(
+    rec: dict[str, Any], ids: list[str], files: dict[str, Any], marks: rank.Marks = rank.NO_MARKS
+) -> dict[str, int]:
     """The record's candidates named for the document it asks for, each with
-    its name's :func:`rank.extra_words`."""
+    its name's :func:`rank.extra_words`. ``marks``: the firm's internal words."""
     return {
         fid: rank.extra_words(rec, files[fid].get("name"))
         for fid in ids
-        if rank.names_the_document(rec, files[fid].get("name"))
+        if rank.names_the_document(rec, files[fid].get("name"), marks)
     }
 
 
@@ -152,7 +154,9 @@ def named_for(rec: dict[str, Any], ids: list[str], files: dict[str, Any]) -> dic
 WHOLE_SHARE = 0.8
 
 
-def whole_or_cut(rec: dict[str, Any], meta: dict[str, Any], out: dict[str, Any]) -> dict[str, Any]:
+def whole_or_cut(
+    rec: dict[str, Any], meta: dict[str, Any], out: dict[str, Any], marks: rank.Marks = rank.NO_MARKS
+) -> dict[str, Any]:
     """A find in a file named for the document: the whole file
     (:func:`assemble.whole`) when every page was read (a partly read file is
     never sent whole) and either its name IS the document
@@ -168,7 +172,7 @@ def whole_or_cut(rec: dict[str, Any], meta: dict[str, Any], out: dict[str, Any])
         return out
     if int(meta.get("size") or 0) > mf.MAX_FILE_BYTES:
         return out
-    if rank.is_the_document(rec, meta.get("name")) or assemble.covered(out) >= WHOLE_SHARE * total:
+    if rank.is_the_document(rec, meta.get("name"), marks) or assemble.covered(out) >= WHOLE_SHARE * total:
         return assemble.whole(rec, meta)
     return out
 
@@ -193,7 +197,7 @@ def orders(run: Any) -> dict[str, list[str]]:
     scores = _read(run.data / SCORES, {}) or {}
     recs = {str(r["n"]): r for r in run._records()}
     out = {
-        n: order(list(ids), files, scores.get(n), named_for(recs.get(n) or {}, list(ids), files))
+        n: order(list(ids), files, scores.get(n), named_for(recs.get(n) or {}, list(ids), files, rank.marks_of(run)))
         for n, ids in cand.items()
     }
     dump(run.data / ORDER, out)
@@ -270,7 +274,7 @@ def locate_one(
     except pf.FinderRefused as exc:
         raise RecordsHold(f"finder_failed: {exc}") from exc
     if rec is not None:
-        out = whole_or_cut(rec, meta, out)
+        out = whole_or_cut(rec, meta, out, rank.marks_of(run))
     return _keep(run, n, fid, mid, meta, out, save=not extra or assemble.found(out))
 
 
@@ -390,7 +394,7 @@ def locate(run: Any, hook: Any, stop_cls: type[BaseException]) -> None:
             continue
         pending, named, found = "", False, False
         ids = orders(run).get(str(n)) or []
-        documents = named_for(rec, ids, files)
+        documents = named_for(rec, ids, files, rank.marks_of(run))
         for fid in ids:
             stop_request.check("records")
             extra = int((scores.get(str(n)) or {}).get(fid, 1)) == 0

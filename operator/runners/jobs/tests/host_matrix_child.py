@@ -43,8 +43,13 @@ def _wait_for_stop(job_dir: Path) -> None:
 
     # The matrix stops the Machine only once the run is under way (its
     # ``stopping`` reads this mark), so a slow interpreter start under load
-    # cannot turn a checkpoint into a terminate.
-    (job_dir / ".host-matrix-running").write_text("1")
+    # cannot turn a checkpoint into a terminate. The mark says whether this
+    # run armed the checkpoint (``host_matrix_kit.machine_stopping`` sets the
+    # drain deadline from it); written whole, so it is never read half-done.
+    armed = stop_request._Armed.path is not None  # what the real CLI armed for this subcommand
+    tmp = job_dir / ".host-matrix-running.tmp"
+    tmp.write_text("armed" if armed else "unarmed")
+    tmp.replace(job_dir / ".host-matrix-running")
     end = time.monotonic() + 30
     while time.monotonic() < end:
         stop_request.check("host matrix")
