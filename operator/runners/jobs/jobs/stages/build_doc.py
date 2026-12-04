@@ -9,6 +9,15 @@ so they cannot disagree with the body; ICD descriptors come from the vendored
 CMS tables (a code the tables do not carry is left blank); the provider table
 is facility level through the same canon the exhibits use.
 
+In the visit-first form (``runs/<unit>/relation.json``,
+``medchron/visits/layout``) the Medical Chronology holds the treatment
+entries first, by date, then "## Other Medical History" with a code note and
+the visits relation.json calls history, each the short entry code wrote; an
+entry relation.json does not name is treatment. The Diagnostic Highlights
+read the treatment entries only; the provider table reads every entry. After
+the Exhibit List, "## Other Pages in the Records" lists each run of listed
+pages (kind, file, pages), the pages without care content last.
+
 Refuses (exit 1) when text precedes the first dated entry and is not a Prior
 Medical History heading: that text would be dropped by the entry parser and
 the section would be missing from the deliverable with nothing downstream
@@ -20,10 +29,12 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
+from pathlib import Path
 from typing import Any
 
 from ..medchron import icd_tables, meta_markers
 from ..medchron.lane_ref import lane_references
+from ..medchron.visits import layout as LY
 from .base import StageRun, read_json
 from .group import Canon, index_rows
 from .limitations import section as limitations_section
@@ -58,6 +69,15 @@ def split_prior(text: str) -> tuple[str, str]:
 
 
 def parse_entries(text: str) -> list[dict[str, Any]]:
+    """The dated entries of a body, by date; an entry under "## Other
+    Medical History" carries ``history: True`` (``layout.split_body``)."""
+    treatment, history = LY.split_body(text)
+    out = _entries(treatment, False) + _entries(history, True)
+    out.sort(key=lambda x: x["iso"])
+    return out
+
+
+def _entries(text: str, history: bool) -> list[dict[str, Any]]:
     entries = []
     for e in ENTRY.split(text):
         e = e.strip()
@@ -74,9 +94,9 @@ def parse_entries(text: str) -> list[dict[str, Any]]:
                 "provider": prov,
                 "text": e,
                 "ref": first_cite.group(0)[1:-1] if first_cite else "",
+                "history": history,
             }
         )
-    entries.sort(key=lambda x: x["iso"])
     return entries
 
 
@@ -130,6 +150,52 @@ def _toks(s: str) -> set[str]:
     return set(re.findall(r"[a-z]{4,}", (s or "").lower()))
 
 
+def _mark_history(rd: Path, entries: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Visit first: the entries relation.json calls history go to their own
+    section (each entry's ``history``). The relation, or None outside that form."""
+    rel = LY.relation(rd)
+    if rel is not None:
+        keys = LY.history_keys(rd)
+        for e in entries:
+            e["history"] = LY.key(e["text"]) in keys
+    return rel
+
+
+def _descriptors(sr: StageRun, rd: Path, icd: dict[Any, Any]) -> dict[str, str] | None:
+    """Each ICD code's description from the tables (written to
+    ``icd_descriptors.json``); None when the tables are missing (said)."""
+    desc: dict[str, str] = {}
+    if not icd:
+        return desc
+    try:
+        tables = icd_tables.load(sr.job.install_root)
+    except icd_tables.TablesMissing as exc:
+        sr.log(str(exc))
+        return None
+    blank = []
+    for _key, (_d, code, _prov) in sorted(icd.items()):
+        label = icd_tables.describe(code, tables)
+        (desc.__setitem__(code, label) if label else blank.append(code))
+    (rd / "icd_descriptors.json").write_text(json.dumps(desc, indent=1), encoding="utf-8")
+    sr.log(
+        f"  ICD descriptors: {len(desc)}/{len(icd)} resolved, {len(blank)} left blank"
+        + (f": {', '.join(blank)}" if blank else "")
+    )
+    return desc
+
+
+def _icd_rows(icd: dict[Any, Any], treated: list[dict[str, Any]], desc: dict[str, str]) -> list[str]:
+    """The Diagnostic Highlights rows, each referenced to the same-day entry of its provider."""
+    out = []
+    for _key, (first, code, prov) in sorted(icd.items(), key=lambda kv: (kv[1][0], kv[1][1])):
+        same_day = [e for e in treated if e["iso"] == first]
+        best = max(same_day, key=lambda e: len(_toks(e["provider"]) & _toks(prov)), default=None)
+        out.append(
+            f"| {code} | {desc.get(code, '')} | {first[5:7]}/{first[8:10]}/{first[:4]} | {best['ref'] if best else ''} |"
+        )
+    return out
+
+
 def run(sr: StageRun) -> int:
     d = sr.slug_dir
     unit = sr.unit.unit
@@ -147,25 +213,14 @@ def run(sr: StageRun) -> int:
             sr.log(f"REFUSING TO BUILD: {exc}")
             return 1
     entries = parse_entries(text)
+    rel = _mark_history(rd, entries)
+    treated = [e for e in entries if not e["history"]]
     canon = Canon(sr.cfg)
     rows = provider_rows(entries, canon)
-    icd = icd_codes(rd, {e["iso"] for e in entries})
-    desc: dict[str, str] = {}
-    if icd:
-        try:
-            tables = icd_tables.load(sr.job.install_root)
-        except icd_tables.TablesMissing as exc:
-            sr.log(str(exc))
-            return 1
-        blank = []
-        for _key, (_d, code, _prov) in sorted(icd.items()):
-            label = icd_tables.describe(code, tables)
-            (desc.__setitem__(code, label) if label else blank.append(code))
-        (rd / "icd_descriptors.json").write_text(json.dumps(desc, indent=1), encoding="utf-8")
-        sr.log(
-            f"  ICD descriptors: {len(desc)}/{len(icd)} resolved, {len(blank)} left blank"
-            + (f": {', '.join(blank)}" if blank else "")
-        )
+    icd = icd_codes(rd, {e["iso"] for e in treated})
+    desc = _descriptors(sr, rd, icd)
+    if desc is None:
+        return 1
     note = (
         (rd / "preincident_note.txt").read_text(encoding="utf-8").strip()
         if (rd / "preincident_note.txt").is_file()
@@ -179,18 +234,13 @@ def run(sr: StageRun) -> int:
     ]
     o += [f"| {prov} | {period} | {n} | {ref} |" for _, prov, period, n, ref in rows]
     o += ["", "## Diagnostic Highlights\n", "| ICD Code | Description | First Diagnosed | Reference |"]
-    for _key, (first, code, prov) in sorted(icd.items(), key=lambda kv: (kv[1][0], kv[1][1])):
-        same_day = [e for e in entries if e["iso"] == first]
-        best = max(same_day, key=lambda e: len(_toks(e.get("provider")) & _toks(prov)), default=None)
-        o.append(
-            f"| {code} | {desc.get(code, '')} | {first[5:7]}/{first[8:10]}/{first[:4]} | {best['ref'] if best else ''} |"
-        )
+    o += _icd_rows(icd, treated, desc)
     o += ["", "## Medical Chronology\n"]
     if prior_block:
         o.append(prior_block + "\n")
     if note:
         o.append(note + "\n")
-    o += [e["text"] + "\n" for e in entries]
+    o += LY.body_lines([e["text"] for e in treated], [e["text"] for e in entries if e["history"]])
     o += ["## Exhibit List\n", "| Exhibit No. | Description |"]
     o += [f"| {e['exhibit']} | {e['title'].split(' - ', 1)[1]} |" for e in pm]
     o += limitations_section(d, unit, sr.log, sr.cfg)
@@ -201,4 +251,10 @@ def run(sr: StageRun) -> int:
         f"{unit}: {len(entries)} entries ({pre} pre-incident), {len(rows)} providers, {len(icd)} ICD codes, "
         f"{len(pm)} exhibits, {len(out.split())} words"
     )
+    if rel is not None:
+        lo = rel.get("left_out") or {}
+        sr.log(
+            f"  {len(entries) - len(treated)} entries under {LY.HEADING}; left out of the document: "
+            f"{lo.get('admin', 0)} administrative and {lo.get('billing', 0)} billing pages"
+        )
     return 0

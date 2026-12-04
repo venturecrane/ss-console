@@ -14,6 +14,7 @@ from typing import Any
 
 from .. import wording
 from ..medchron.audit import claims as CL
+from ..medchron.visits.layout import HEAD_LINE as _HIST
 from ..proof import review
 from .base import StageRun
 from .group import PLACEHOLDER
@@ -69,12 +70,13 @@ def _has(text: str | None, frags: list[str]) -> bool:
 
 def _body_range(lines: list[str]) -> tuple[int, int] | None:
     """[start, end) line indices of the entries body: after "## Medical
-    Chronology", before the next "## " heading. Limitations and the Exhibit
-    List are never inside it."""
+    Chronology", before the next "## " heading but Other Medical History's
+    (its entries are body too). Limitations and the Exhibit List never are."""
     start = next((i for i, ln in enumerate(lines) if ln.strip() == CL.BODY_START), None)
     if start is None:
         return None
-    end = next((j for j in range(start + 1, len(lines)) if lines[j].startswith("## ")), len(lines))
+    heads = (j for j in range(start + 1, len(lines)) if lines[j].startswith("## ") and lines[j].strip() != _HIST)
+    end = next(heads, len(lines))
     return start + 1, end
 
 

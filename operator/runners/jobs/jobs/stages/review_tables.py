@@ -35,7 +35,8 @@ _FIRST_ENTRY = re.compile(r"(?m)^\d{2}/\d{2}/\d{4}\s*$")
 
 
 def _entries(md: str) -> list[dict[str, Any]]:
-    """The dated entries of the chronology body (``build_doc.parse_entries``)."""
+    """The dated entries of the chronology body (``build_doc.parse_entries``);
+    one under "## Other Medical History" carries ``history: True``."""
     start = md.find("## Medical Chronology")
     end = md.find("## Exhibit List", start)
     body = md[start : end if end > 0 else len(md)] if start >= 0 else ""
@@ -81,8 +82,9 @@ def rederive(sr: StageRun, before: str, after: str) -> str:
     sec = _section(lines, HIGHLIGHTS)
     if sec is not None:
         rd = sr.slug_dir / "runs" / sr.unit.unit
-        was = BD.icd_codes(rd, {e["iso"] for e in _entries(before)})
-        now = BD.icd_codes(rd, {e["iso"] for e in entries})
+        # The Diagnostic Highlights read the treatment entries only (build_doc).
+        was = BD.icd_codes(rd, {e["iso"] for e in _entries(before) if not e["history"]})
+        now = BD.icd_codes(rd, {e["iso"] for e in entries if not e["history"]})
         first, end = sec
         out: list[str] = []
         for ln in lines[first:end]:
@@ -97,7 +99,7 @@ def rederive(sr: StageRun, before: str, after: str) -> str:
             if key not in now:
                 continue  # only the removed entry carried it
             day, code, prov = now[key]
-            same_day = [e for e in entries if e["iso"] == day]
+            same_day = [e for e in entries if e["iso"] == day and not e["history"]]
             best = max(
                 same_day, key=lambda e: len(BD._toks(str(e.get("provider") or "")) & BD._toks(prov)), default=None
             )

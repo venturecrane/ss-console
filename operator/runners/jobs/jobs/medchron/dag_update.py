@@ -54,6 +54,7 @@ UPDATE_STAGES: tuple[Stage, ...] = (
         exit_map={
             1: (FAILED, "update_base: the delivered package could not be pulled; a rerun pulls it again"),
             2: _HELD_UPDATE,
+            _ubase.EXIT_TWO_SECTIONS: (HELD, _ubase.TWO_SECTIONS),
         },
     ),
     _reuse("decide_selection", requires=("update_base",)),
@@ -105,8 +106,9 @@ UPDATE_STAGES: tuple[Stage, ...] = (
     _reuse("map", requires=("update_select",)),
     BY_NAME["repair_truncated"],
     BY_NAME["assemble"],
-    # The full lane's merge reopens visit_once, which an update does not run
-    # (delivered entries stay byte-identical; plan chron-visit-once).
+    # The full lane's merge reopens visit_check, which an update does not run
+    # (delivered entries stay byte-identical; an update keeps its windows,
+    # plan chron-visit-first).
     _reuse("merge", invalidates=()),
     # Before collect: the diagnosis claims the audit reads carry the code the
     # tables read for the record's date (``update/icd.py``).

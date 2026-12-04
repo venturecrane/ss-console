@@ -5,6 +5,11 @@ Chronology (an optional preamble, then the dated entries), Exhibit List, and
 Records Reviewed and Limitations, which a chronology rendered before that
 section existed may lack (a section the delivered document lacks is not one
 an update invents).
+
+A visit-first chronology (``medchron/visits/layout``) has a section no
+update carries yet: "## Other Medical History" inside the Medical Chronology.
+``sections`` refuses such a document (``TwoSections``) rather than read its
+entries as one list and drop the second section's place.
 """
 
 from __future__ import annotations
@@ -35,8 +40,23 @@ PRE_NOTE = re.compile(r"\[NTD: \d+ additional pre-incident encounters?[^\]]*not 
 PMH_HEAD = re.compile(r"(?m)^\**Prior Medical History\**\s*$")
 
 
+#: The visit-first section an update does not carry (``visits/layout.HEAD_LINE``).
+NOT_CARRIED = ("## Other Medical History",)
+
+
+class TwoSections(ValueError):
+    """The delivered chronology has a section an update does not carry yet."""
+
+
+def refuse_two_sections(md: str) -> None:
+    for h in NOT_CARRIED:
+        if re.search(r"(?m)^" + re.escape(h) + r"\s*$", md):
+            raise TwoSections(f"the delivered chronology has an {h[3:]!r} section, which an update does not carry yet")
+
+
 def sections(md: str) -> dict[str, str]:
     """{title, <section header>: the text after it up to the next header}."""
+    refuse_two_sections(md)
     pos = []
     for h in SECTIONS:
         m = re.search(r"(?m)^" + re.escape(h) + r"\s*$", md)

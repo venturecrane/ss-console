@@ -12,6 +12,12 @@ Under `chronology.pre_incident_history: itemize_all` the firm wants every
 pre-incident encounter itemized: no call is made, every entry is kept, the
 omitted list is empty, and any note from an earlier run is removed.
 
+In the visit-first form (``runs/<unit>/relation.json``) code has decided
+each visit's place already (``medchron/visits/relation``): every entry is
+kept, nothing is triaged and no model call is made, as under itemize_all;
+build_doc prints the visits relation.json calls history in their own
+section after the accident's treatment.
+
 Refuses (exit 1) to scope a document whose merged clusters are missing: a
 merge once failed, merged.md never appeared, and this step happily produced
 a 155-entry document with all 34 clusters absent and nothing saying so.
@@ -242,7 +248,9 @@ def brief(i: int, e: dict[str, str]) -> str:
     return f"{i}. {e['iso']} | {head[:90]}\n   {' '.join(dx)[:600]}"
 
 
-def _itemize_all(sr: StageRun, d: Path, pre: list[dict[str, str]], post: list[dict[str, str]]) -> int:
+def _itemize_all(
+    sr: StageRun, d: Path, pre: list[dict[str, str]], post: list[dict[str, str]], why: str = "itemize_all"
+) -> int:
     """`chronology.pre_incident_history: itemize_all`: the firm wants every
     pre-incident encounter in the chronology, so nothing is triaged and no
     model call is made. Every entry is kept, the omitted list is empty, and a
@@ -256,7 +264,7 @@ def _itemize_all(sr: StageRun, d: Path, pre: list[dict[str, str]], post: list[di
     kept = sorted(pre + post, key=lambda x: x["iso"])
     (d / "entries_scoped.md").write_text("\n\n".join(e["text"] for e in kept), encoding="utf-8")
     (d / "omitted_preincident.json").write_text(json.dumps([], indent=1), encoding="utf-8")
-    sr.log(f"  pre-incident: itemize_all, {len(pre)} kept, none triaged (no model call)")
+    sr.log(f"  pre-incident: {why}, {len(pre)} kept, none triaged (no model call)")
     sr.log(f"  scoped document: {len(kept)} entries")
     return 0
 
@@ -265,7 +273,7 @@ def _verdicts(sr: StageRun, d: Path, pre: list[dict[str, str]]) -> dict[int, tup
     """Each pre-incident entry's (MATERIAL|OMIT, reason) by its number. One
     paid call over the entries not already decided: a redo reuses the
     delivered job's verdict for a visit (date and provider key) asked with the
-    same model, prompt and injuries that ``visit_once`` did not recompose
+    same model, prompt and injuries that the redo did not write anew
     (``medchron/redo_reuse``). The triage file records every verdict, in
     this run's numbering."""
     from ..medchron import redo_reuse
@@ -274,7 +282,7 @@ def _verdicts(sr: StageRun, d: Path, pre: list[dict[str, str]]) -> dict[int, tup
     system = prompts.load("filter-system", sr.cfg)
     asked = redo_reuse.prompt_sha(system)
     prior = redo_reuse.filter_verdicts(sr)  # {} unless a redo
-    new = redo_reuse.recomposed(d) if prior else set()  # visits visit_once rewrote: asked again
+    new = redo_reuse.recomposed(d) if prior else set()  # visits written anew: asked again
     keys = [redo_reuse.filter_key(e["text"], model, injuries, asked) for e in pre]
     verdict: dict[int, tuple[str, str]] = {}
     ask: list[int] = []
@@ -339,6 +347,10 @@ def run(sr: StageRun) -> int:
     sr.log(f"{sr.unit.unit}: {len(pre)} pre-incident, {len(post)} post-incident")
     if sr.cfg.itemize_all_pre_incident:
         return _itemize_all(sr, d, pre, post)
+    from ..medchron.visits import layout
+
+    if layout.relation(d) is not None:  # visit first: relation.json placed every visit, by code
+        return _itemize_all(sr, d, pre, post, "placed by relation.json")
     verdict = _verdicts(sr, d, pre) if pre else {}
     keep_pre, omit_pre = [], []
     for i, e in enumerate(pre, 1):

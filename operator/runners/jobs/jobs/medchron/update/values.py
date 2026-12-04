@@ -45,7 +45,8 @@ def numbers(text: str | None) -> set[str]:
 #: time ("08:00", "20:15", "at 0800"), a 12-hour time with am/pm, and an hour
 #: 1 to 12 with neither ("8:00": morning or evening). n/n is never read as a
 #: date: "pain 3/10" and "strength 4/5" stay fractions. Unequal spellings stay
-#: unequal (2026-12-02, chron-visit-once-2: fail toward keeping). Seconds are
+#: unequal (2026-12-02, decided in the visit-once plan, since replaced by
+#: visit-first: fail toward keeping). Seconds are
 #: read and kept ("08:00:15" is not "08:00:45", nor "08:00").
 _CUED = re.compile(r"(?:(?<![a-z])at\s+|@\s*)(\d{4})(?!\d)|(?<![\d:./])(\d{4})\s*(?:hrs?\b|h\b)", re.I)
 _HMM = re.compile(r"(?<![\d:./])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\d:])(?:\s*([ap])\.?\s?m\b\.?)?", re.I)

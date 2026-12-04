@@ -22,16 +22,24 @@ Decided at the first map start (``begin``):
 ``read`` is the recorded form, absent meaning `include` (a job that never
 reached a map start under this code wrote nothing in the other form).
 
-VISITS (2026-12-02). The same record carries ``visits: once | each_writeup``,
-how a visit written up by several windows reads (``chronology.visits``,
-``stages/visit_once``). Decided at the first ``visit_once`` start
+VISITS (2026-12-03, plan chron-visit-first). The same record carries
+``visits: visit_first | each_writeup``: whether the writer reads each visit
+cut out of the pages (``visit_cut``) or each window of pages as it comes
+(``chronology.visits``). Decided at the first ``visit_cut`` start
 (``visits_form``):
 
-* a value already recorded is kept;
-* a REDO (``job.redo_of``) is `once`: the redo exists to state each visit once;
-* a unit whose ``group`` is already done (a job resumed across the release
-  that added the stage) is `each_writeup`, and the stage changes nothing;
-* otherwise the firm's setting (``config.visits``), absent `each_writeup`.
+* a value already recorded is kept; the retired recompose's `once`
+  (``visit_once``, removed 2026-12-03) is never kept: its map was written a
+  window at a time, so the unit finishes `each_writeup`, and a redo that
+  recorded it is refused (``redo_resubmit``) to be submitted again;
+* a REDO (``job.redo_of``) is `visit_first`: the redo exists to state each
+  visit once, and it is seeded from before ``visit_cut`` (``redo_seed``);
+* an UPDATE is `each_writeup`: delivered entries stay byte-identical (the
+  update lane runs neither visit stage);
+* a unit whose ``map`` is already done (a job resumed across the release that
+  added the form) is `each_writeup`, and the visit stages change nothing;
+* otherwise the firm's setting (``config.visits_setting``), absent
+  `each_writeup`.
 """
 
 from __future__ import annotations
@@ -40,7 +48,15 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .config import ADMIN_PAGES_FORMS, ADMIN_INCLUDE, VISITS_EACH, VISITS_FORMS, VISITS_ONCE
+from .config import (
+    ADMIN_PAGES_FORMS,
+    ADMIN_INCLUDE,
+    VISITS_EACH,
+    VISITS_FIRST,
+    VISITS_FORMS,
+    VISITS_ONCE,
+    visits_setting,
+)
 from .state import state_path
 
 FORM = "form.json"
@@ -110,55 +126,58 @@ def _record(slug_dir: Path, unit: str) -> dict[str, Any]:
 
 
 def visits_read(slug_dir: Path, unit: str) -> str | None:
-    """The visits form recorded for `unit`, or None when none is."""
+    """The visits form recorded for `unit`, or None when none is (the
+    retired `once` is not a form: ``visits_form`` replaces it)."""
     v = _record(slug_dir, unit).get("visits")
     return str(v) if v in VISITS_FORMS else None
 
 
-def _group_done(slug_dir: Path, unit: str) -> bool:
+def _map_done(slug_dir: Path, unit: str) -> bool:
     p = state_path(Path(slug_dir).parent, Path(slug_dir).name, unit)
     try:
         rec = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
     except (OSError, ValueError):
         return False
-    stage = ((rec.get("stages") or {}) if isinstance(rec, dict) else {}).get("group") or {}
+    stage = ((rec.get("stages") or {}) if isinstance(rec, dict) else {}).get("map") or {}
     return isinstance(stage, dict) and stage.get("status") == "done"
 
 
 def visits_decide(slug_dir: Path, unit: str, cfg: Any, job: Any) -> tuple[str, str]:
     """(visits form, why) for a unit with none recorded."""
     if getattr(job, "redo_of", None):
-        return VISITS_ONCE, "a redo states each visit once"
-    if _group_done(slug_dir, unit):
-        return VISITS_EACH, "group was done before the visits form was recorded"
-    form = getattr(cfg, "visits", None) or VISITS_EACH
-    return (form if form in VISITS_FORMS else VISITS_EACH), "the firm's setting at the first visit_once start"
+        return VISITS_FIRST, "a redo states each visit once"
+    if getattr(job, "update", None) is not None:
+        return VISITS_EACH, "an update keeps the delivered chronology's windows"
+    if _map_done(slug_dir, unit):
+        return VISITS_EACH, "map was done before the visits form was recorded"
+    return visits_setting(getattr(cfg, "visits", None)), "the firm's setting at the first visit_cut start"
+
+
+def redo_resubmit(slug_dir: Path, unit: str, job: Any) -> str | None:
+    """Why this redo's unit cannot go on in this release, else None: it
+    recorded the retired `once`, or its map was seeded done (a redo staged
+    before 2026-12-03 began at the merge, its windows already written). It is
+    refused at ``visit_cut``, $0, and submitted again."""
+    if not getattr(job, "redo_of", None) or visits_read(slug_dir, unit) is not None:
+        return None
+    if _record(Path(slug_dir), unit).get("visits") == VISITS_ONCE:
+        return "the redo began in the retired visit_once form"
+    if _map_done(slug_dir, unit):
+        return "the redo was seeded with its windows already written (staged before visit_cut existed)"
+    return None
 
 
 def visits_form(sr: Any) -> str:
     """This stage run's unit's visits form: the recorded one, else decided
-    (``visits_decide``) and recorded beside the admin-pages form."""
+    (``visits_decide``) and recorded beside the admin-pages form. A recorded
+    `once` is replaced by `each_writeup` (``redo_resubmit`` stops a redo first)."""
     slug_dir, unit = Path(sr.slug_dir), sr.unit.unit
     if (kept := visits_read(slug_dir, unit)) is not None:
         return kept
-    job = getattr(sr, "job", None)
-    form, why = visits_decide(slug_dir, unit, sr.cfg, job)
-    redo_of = getattr(job, "redo_of", None)
-    if redo_of:
-        _mark_redo(slug_dir, unit, str(redo_of))
+    if _record(slug_dir, unit).get("visits") == VISITS_ONCE:
+        return visits_set(slug_dir, unit, VISITS_EACH, "recorded `once` before visit_cut existed; map was per window")
+    form, why = visits_decide(slug_dir, unit, sr.cfg, getattr(sr, "job", None))
     return visits_set(slug_dir, unit, form, why)
-
-
-def _mark_redo(slug_dir: Path, unit: str, redo_of: str) -> None:
-    """Record that `unit` belongs to a redo (``redo_marked``)."""
-    rec = _record(slug_dir, unit)
-    rec["redo_of"] = redo_of
-    _write(slug_dir, unit, rec)
-
-
-def redo_marked(slug_dir: Path, unit: str) -> bool:
-    """`unit` belongs to a redo: ``visit_once release`` refuses it."""
-    return bool(_record(Path(slug_dir), unit).get("redo_of"))
 
 
 def visits_set(slug_dir: Path, unit: str, form: str, why: str) -> str:

@@ -181,9 +181,18 @@ def _substitute_entry(e: dict[str, Any], exhibit: dict[str, int], resolve: Resol
     return substitute(e["text"], exhibit, resolve)
 
 
-def run(sr: StageRun) -> int:
-    d = sr.slug_dir / "runs" / sr.unit.unit
-    maps = sorted(p.name for p in d.iterdir() if MAP_FILE.match(p.name))
+def _canon(sr: StageRun) -> Any:
+    """The firm's provider canon, or None when the config cannot build one."""
+    try:
+        from .group import Canon
+
+        return Canon(sr.cfg)
+    except Exception:  # noqa: BLE001 - a residual fragment then joins no visit, as before
+        return None
+
+
+def _unrepaired(d: Path, maps: list[str]) -> list[str]:
+    """The chunks whose last answer stopped at max_tokens and still have a map file."""
     trunc: set[str] = set()
     for u in read_usage(d):
         if u.get("stop") == "max_tokens":
@@ -196,7 +205,28 @@ def run(sr: StageRun) -> int:
         if m is None:
             continue
         live.add(f"{int(m.group(1))}.{m.group(2)}" if m.group(2) else m.group(1))
-    unrepaired = sorted(trunc & live)
+    return sorted(trunc & live)
+
+
+def _groups(
+    sr: StageRun, d: Path, entries: list[dict[str, Any]], visit_first: bool
+) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """The entry fragments by (date, key); visit first: one group per visit, headers from its key."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    if visit_first:
+        from . import assemble_visits as AV  # imports this module
+
+        groups.update(AV.regroup(d, entries, _canon(sr)))
+    else:
+        for e in entries:
+            groups[(e["date"], e["key"])].append(e)
+    return groups
+
+
+def run(sr: StageRun) -> int:
+    d = sr.slug_dir / "runs" / sr.unit.unit
+    maps = sorted(p.name for p in d.iterdir() if MAP_FILE.match(p.name))
+    unrepaired = _unrepaired(d, maps)
     if unrepaired:
         sr.log(f"REFUSING TO ASSEMBLE: chunk(s) {unrepaired} truncated at max_tokens and not repaired")
         return 1
@@ -205,18 +235,21 @@ def run(sr: StageRun) -> int:
         sr.log(f"REFUSING TO ASSEMBLE: chunk(s) {refused} were refused and carry no entries")
         return 1
     entries, buckets = parse_maps(d, maps)
+    from . import assemble_visits as AV  # imports this module
+
+    visit_first = AV.applies(sr.slug_dir, sr.unit.unit, d)
+    if visit_first:  # each HISTORY visit's code-written entry, numbered and grouped like the rest
+        entries += AV.history_fragments(d)
     unit_files = read_json(sr.slug_dir / "units" / f"{sr.unit.unit}.json", [])
     real_names = [f["name"] + (f.get("ext") or "") for f in unit_files]
     resolve = Resolver(real_names, {f["id"]: n for f, n in zip(unit_files, real_names)})
     exhibit = exhibit_numbers(entries, resolve)
     (d / "exhibit_map.json").write_text(json.dumps(exhibit, indent=1), encoding="utf-8")
 
-    groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
-    for e in entries:
-        groups[(e["date"], e["key"])].append(e)
+    groups = _groups(sr, d, entries, visit_first)
     singles, clusters = [], []
     for (dt, key), grp in sorted(groups.items()):
-        (singles.append(grp[0]) if len(grp) == 1 else clusters.append((dt, key, grp)))
+        (singles.append(grp[0]) if len(grp) == 1 else clusters.append((dt, AV.cluster_key(key), grp)))
     with (d / "entries.md").open("w", encoding="utf-8") as fh:
         for e in sorted(singles, key=lambda x: x["date"]):
             fh.write(_substitute_entry(e, exhibit, resolve) + "\n\n")
@@ -228,6 +261,12 @@ def run(sr: StageRun) -> int:
         (d / fname).write_text("\n\n".join(bucket), encoding="utf-8")
     sr.log(f"{sr.unit.unit}: {len(maps)} map files, {len(entries)} entry fragments")
     sr.log(f"  {len(singles)} standalone, {len(clusters)} clusters to merge")
+    _log_tail(sr, exhibit, resolve, entries)
+    return 0
+
+
+def _log_tail(sr: StageRun, exhibit: dict[str, int], resolve: Resolver, entries: list[dict[str, Any]]) -> None:
+    """``run``'s closing log lines: exhibit count, unresolved names, date span."""
     sr.log(f"  {len(exhibit)} source files -> exhibit numbers")
     if resolve.unresolved:
         sr.log(f"  UNRESOLVED cited file name(s): {len(resolve.unresolved)}")
@@ -236,4 +275,3 @@ def run(sr: StageRun) -> int:
     dates = sorted({e["date"] for e in entries})
     if dates:
         sr.log(f"  date span {dates[0]} .. {dates[-1]} ({len(dates)} distinct)")
-    return 0

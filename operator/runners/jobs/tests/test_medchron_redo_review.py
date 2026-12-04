@@ -1,163 +1,28 @@
 """The runner's half of the redo review's fixes (2026-12-03). Synthetic values.
 
-* In a redo, ``visit_once`` itself stops the job (exit 2, held, merged.md the
-  union) the moment it cannot state every eligible visit once: a visit fell
-  back, one was not composed for want of budget, or none was composed. The
-  budget stopping a call is never a fall-back: that visit and every later one
-  are not_selected.
-* A redo's unit in the each write-up form holds, and ``visit_once release``
-  refuses a redo's unit.
 * ``redo_form`` reads the month's spend from the broker's allowance, asks the
   broker to run every submit check before it stages, and passes SMD's
   ``--handled`` marks; whether a failed redo blocks is the broker's check.
 * The lane never holds a filed redo because the newer-delivery read failed: it
   leaves the ending unrecorded, parked, and reads again on a later poll.
+
+The review's first three fixes held a redo at ``visit_once``, removed with
+that stage (plan chron-visit-first): a redo now writes visit first, and
+``render``'s backstop (``redo.not_once``, ``tests/test_medchron_redo.py``)
+holds one whose record does not show each visit written once.
 """
 
 from __future__ import annotations
 
-import json
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 from typing import Any
 
 import pytest
 
-from jobs.medchron import form as FORM, redo_form, redo_live
+from jobs.medchron import redo_form, redo_live
 from jobs.medchron.lane import MedchronLane
-from jobs.stages import visit_once as vo, visit_once_redo as R
 from test_medchron_redo_guards import NEWER, _main_with
-from test_compose_stages import firm_headings  # noqa: F401 - firm_headings is a pytest fixture, used by name
-from test_visit_once_stage import REDO_OF, Calls, Pricing, V, _record, _seed, _use, stage  # noqa: F401 - stage is a pytest fixture, used by name
-
-
-def _redo(sr: Any) -> Path:
-    """Make ``sr`` a redo with its side copy present (no prior edits)."""
-    sr.job = replace(sr.job, redo_of=REDO_OF)
-    prior = sr.slug_dir.parent / vo.PRIOR_DIR / "runs" / sr.unit.unit
-    prior.mkdir(parents=True)
-    (prior / "entry_read.json").write_text(json.dumps({"applied": 0}))
-    return prior
-
-
-# -- fix 1: the budget stop is not a fall-back ----------------------------------------
-
-
-def test_the_budget_stopping_a_call_leaves_that_visit_and_the_rest_not_selected(stage, monkeypatch):
-    sr, _ = stage
-    big, small = V(5, pages=tuple(range(1, 31))), V(6, ex=2, fragments=2)
-    d = _seed(sr, [big, small])
-    calls = Calls([big, small])
-    calls.per_piece = 1.0
-    _use(monkeypatch, calls)
-    monkeypatch.setattr(vo, "money", lambda _sr: (40 * vo.RATE + 0.05, 0.0, Pricing()))
-    assert vo.run(sr) == 0  # not a redo: the stage ends with counts, as before
-    rec = _record(d)
-    assert rec["fell_back"] == 0 and rec["fell_back_by_reason"] == {}
-    assert rec["not_selected"] == 2 and rec["composed"] == 0
-
-
-# -- fix 2: a redo stops at visit_once --------------------------------------------------
-
-
-def test_a_redo_the_budget_stops_holds_at_visit_once(stage, monkeypatch):
-    sr, _ = stage
-    big, small = V(5, pages=tuple(range(1, 31))), V(6, ex=2, fragments=2)
-    d = _seed(sr, [big, small])
-    _redo(sr)
-    calls = Calls([big, small])
-    calls.per_piece = 1.0
-    _use(monkeypatch, calls)
-    monkeypatch.setattr(vo, "money", lambda _sr: (40 * vo.RATE + 0.05, 0.0, Pricing()))
-    assert vo.run(sr) == R.EXIT_REDO
-    rec = _record(d)
-    assert rec["form"] == "once" and "not composed" in rec["held"] and rec["not_selected"] == 2
-    assert (d / "merged.md").read_bytes() == (d / "merged_union.md").read_bytes()
-
-
-def test_a_redo_with_visits_left_not_selected_holds_at_visit_once(stage, monkeypatch):
-    sr, _ = stage
-    vs = [V(k + 1, ex=k + 1) for k in range(5)]
-    d = _seed(sr, vs)
-    _redo(sr)
-    _use(monkeypatch, Calls(vs))
-    monkeypatch.setattr(vo, "money", lambda _sr: (3 * 10 * vo.RATE + 0.1, 0.0, Pricing()))
-    assert vo.run(sr) == R.EXIT_REDO
-    rec = _record(d)
-    assert rec["composed"] == 3 and rec["not_selected"] == 2 and "2 eligible visit(s)" in rec["held"]
-    assert (d / "merged.md").read_bytes() == (d / "merged_union.md").read_bytes()
-
-
-def test_a_redo_that_composes_every_visit_passes_visit_once(stage, monkeypatch):
-    sr, _ = stage
-    vs = [V(k + 1, ex=k + 1) for k in range(3)]
-    d = _seed(sr, vs)
-    _redo(sr)
-    _use(monkeypatch, Calls(vs))
-    assert vo.run(sr) == 0
-    rec = _record(d)
-    assert rec["composed"] == 3 and rec["not_selected"] == 0 and "held" not in rec
-
-
-def test_short_names_each_way_a_redo_cannot_state_every_visit_once():
-    ok, fell = NS(status="composed"), NS(status="fell_back")
-    plan = NS(eligible=[1, 2], not_selected=[])
-    assert R.short(plan, {0: ok, 1: ok}) is None
-    assert "fell back" in str(R.short(plan, {0: ok, 1: fell}))
-    assert "not composed" in str(R.short(NS(eligible=[1, 2], not_selected=[2]), {0: ok}))
-    assert "none of 2" in str(R.short(plan, {}))
-    assert R.short(NS(eligible=[], not_selected=[]), {}) is None
-
-
-def test_a_redo_stop_at_visit_once_holds_the_job_as_redo_no_collapse():
-    """Both redo stops exit ``EXIT_REDO``, which the DAG maps to a HELD job whose
-    reason reads as ``redo_no_collapse`` (paged to SMD), never the ordinary
-    visit_once hold a first-time chronology reaches."""
-    from jobs.medchron import dag
-    from jobs.proof import holds
-
-    stage_ = dag.by_name()["visit_once"]
-    outcome, reason = stage_.exit_map[R.EXIT_REDO]
-    assert R.EXIT_REDO not in (vo.EXIT_HELD, vo.EXIT_REFUSED)
-    assert (outcome, reason) == (
-        dag.HELD,
-        "redo_no_collapse: visit_once: the redo cannot state every eligible visit once",
-    )
-    assert holds.classify("medchron", reason) == (holds.SMD_FINISHING, "gate_held")
-    assert stage_.exit_map[vo.EXIT_HELD][1].startswith("visit_once held:")
-
-
-# -- fix 3: each write-up never serves a redo -------------------------------------------
-
-
-def test_a_redo_unit_in_the_each_writeup_form_holds_and_release_refuses_it(stage, monkeypatch):
-    sr, _ = stage
-    v = V(5)
-    d = _seed(sr, [v])
-    _redo(sr)
-    FORM.visits_set(sr.slug_dir, sr.unit.unit, "each_writeup", "invented: set by hand")
-    monkeypatch.setattr(vo, "_calls", lambda: pytest.fail("a held redo spends nothing"))
-    assert vo.run(sr) == R.EXIT_REDO
-    assert _record(d)["held"] == R.EACH_HELD
-    argv = ["release", "--slug-dir", str(sr.slug_dir), "--unit", sr.unit.unit, "--why", "held twice"]
-    assert vo.main(argv) == 2
-    with pytest.raises(R.ReleaseRefused, match="belongs to a redo"):
-        vo.release(sr.slug_dir, sr.unit.unit, "held twice")
-
-
-def test_release_refuses_a_unit_recorded_as_a_redos_even_without_its_side_copy(stage, monkeypatch):
-    sr, _ = stage
-    _seed(sr, [V(5)])
-    sr.job = replace(sr.job, redo_of=REDO_OF)
-    FORM.visits_form(sr)  # records the form, and that the unit is a redo's
-    assert FORM.redo_marked(sr.slug_dir, sr.unit.unit)
-    with pytest.raises(R.ReleaseRefused):
-        vo.release(sr.slug_dir, sr.unit.unit, "held twice")
-    sr.job = replace(sr.job, redo_of=None)
-    other = sr.slug_dir / "runs" / "beta"
-    other.mkdir(parents=True)
-    assert vo.release(sr.slug_dir, "beta", "held twice") == "each_writeup"  # not a redo's: released
 
 
 # -- fixes 4 to 6: the command -----------------------------------------------------------

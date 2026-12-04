@@ -240,6 +240,17 @@ codes:
       update_summary,
       upload,
       vision,
+      # Visit first (plan chron-visit-first, 2026-12-03): visit_cut refused
+      # (exit 3, a redo begun in the retired visit_once form; exit 4, the
+      # partition invariant) or incomplete (75); visit_check held (2, a
+      # number, drug or negation not on a cited page; 3, a visit with more
+      # than one entry) or incomplete (75). map held (2, a visit packet's
+      # answer with zero or several entries) reads as `map`, above.
+      # visit_once (the recompose after merge, 2026-12-02) is removed from
+      # the DAG; it stays listed so an ending it wrote on a seat before the
+      # release still reads as a known cause.
+      visit_check,
+      visit_cut,
       visit_once,
       medchron_claim_audit,
       medchron_cross_client_gate,
@@ -250,7 +261,7 @@ codes:
       'no',
       # From the chronology PRs not yet on main (2026-12-02): #4315 the redo
       # (render exit 2 render_unmeasured fails; render exit 3 redo_no_collapse
-      # holds and pages SMD when the redo's visit_once record does not show
+      # holds and pages SMD when the redo's visits.json record does not show
       # each visit written once, or its pages did not fall under 85% of the
       # delivered ones; the code keeps the merge-era name, "collapse", so the
       # registry is unchanged; list_matter exit 4 redo_unseeded; the submit-side
@@ -529,6 +540,7 @@ sub_codes:
         retire_failed,
         chronology_moved,
         upload_unproven,
+        two_sections,
       ]
     # No site emits a sub yet: the update sites write the words below.
     emitted_by: {}
@@ -539,6 +551,7 @@ sub_codes:
       retire_failed: "the reason's 'could not be retired' or 'still reads present after its delete' words"
       chronology_moved: "the reason's 'is no longer in its folder' words"
       upload_unproven: "the reason's 'not every new file is proven' words"
+      two_sections: "the reason's 'which an update does not carry yet' words"
     words:
       nothing_new: '\bnothing new to\b'
       another_person: '\bname a different person\b'
@@ -546,6 +559,7 @@ sub_codes:
       retire_failed: '\bcould not be retired\b|\bstill reads present after its delete\b'
       chronology_moved: '\bis no longer in its folder\b'
       upload_unproven: '\bnot every new file is proven\b'
+      two_sections: '\bwhich an update does not carry yet\b'
     means:
       nothing_new: the update found nothing new to add to the delivered chronology
       another_person: a new record names a different person than the client
@@ -553,6 +567,7 @@ sub_codes:
       retire_failed: the earlier chronology could not be retired after the update was filed
       chronology_moved: the delivered chronology is no longer in its folder
       upload_unproven: not every new file could be proven uploaded
+      two_sections: the delivered chronology has an Other Medical History section, which an update does not carry yet
   served_ambiguous:
     # runners/jobs/jobs/drafting/served_find.py
     subs:

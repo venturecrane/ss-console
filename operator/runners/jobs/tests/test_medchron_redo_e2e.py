@@ -6,14 +6,16 @@ corrections. An earlier seeding carried the stale files into the redo, which
 then shipped the old body (without its Prior Medical History) and the old
 exhibit merges in its Limitations; a later one dropped SMD's corrections. This
 test delivers a job, plants exactly those files in it, seeds a redo from it,
-and runs the redo: the filed body is the redo's own, from the redo's merge on,
-SMD's correction is in it, and every entry the delivered job already paid for
-costs nothing again.
+and runs the redo: the filed body is the redo's own, written visit first from
+``visit_cut`` on (plan chron-visit-first), every visit placed by
+relation.json, and it pays again only for what it wrote anew (no window, no
+scanned-page label, no pre-incident triage or summary).
 """
 
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -22,6 +24,8 @@ import pytest
 import yaml
 
 from jobs.medchron import dag, redo, redo_live, redo_seed
+from jobs.medchron.visits import layout as LY
+from jobs.stages import visit_check
 from test_decisions_driver import REAL_MAP, _driver, _NoNetwork, _Stream, _text_msg
 from jobs_testkit import seed_folders
 
@@ -36,6 +40,42 @@ MAP = REAL_MAP.replace(
     "The patient reports neck stiffness before the collision. (FILE: f1.pdf, p. 2)\n\n",
     1,
 ).replace("## INDEX\n", "## INDEX\n2025-12-01 | Example Clinic | M54.2 | f1.pdf\n", 1)
+#: The redo writes visit first (plan chron-visit-first): the seeded page text
+#: is given a date of service per visit, so ``visit_cut`` cuts two visits, the
+#: pre-incident one and the one after the collision.
+VISIT_PAGES = (
+    "[p.1]\nExample Clinic\nOffice Visit\nDate of Service: 12/01/2025\n"
+    "The patient reports neck stiffness before the collision.\n"
+    "[p.2]\nExample Clinic\nOffice Visit\nDate of Service: 01/20/2026\n"
+    "The patient reports neck pain after the collision rated 6 of 10.\n"
+)
+VISIT_HEAD = re.compile(r"^\[visit (v\d+) \| date of service (\d{2}/\d{2}/\d{4}) \| (.+?) \|")
+FILE_HDR = re.compile(r"(?m)^(=== FILE: (.+?) \(fileId [^)]*\) ===)$")
+
+
+def _visit_answer(text: str) -> str | None:
+    """The writer's answer to a visit packet (one entry, citing the visit's
+    first page, in the page's own words), or None for any other request."""
+    m, heads = VISIT_HEAD.match(text), FILE_HDR.findall(text)
+    if m is None or not heads:
+        return None
+    date, fac = m.group(2), m.group(3)
+    said = (
+        "neck stiffness before the collision"
+        if date.endswith("2025")
+        else "neck pain after the collision rated 6 of 10"
+    )
+    page = re.search(r"\[p\.(\d+)\]", text[text.index(heads[0][0]) :])
+    cite = f"(FILE: {heads[0][1]}, p. {page.group(1) if page else 1})"
+    y, mo, d = date[6:], date[:2], date[3:5]
+    seen = "\n".join(f"{h} entries: 1" for h, _ in heads)
+    return (
+        f"## ENTRIES\n{date}\n{fac} | Patient Complaints & Limitations\n\nThe patient reports {said}. {cite}\n\n"
+        f"## INDEX\n{y}-{mo}-{d} | {fac} | M54.2 | {heads[0][1]}\n\n## BILLING-DATES\nnone in this chunk\n\n"
+        f"## CONFLICTS / REFERENCED-BUT-ABSENT\nnone observed\n\n## FILES-SEEN\n{seen}\n"
+    )
+
+
 STALE_MERGE = [
     {
         "kept": 1,
@@ -67,6 +107,8 @@ class _Client(_NoNetwork):
             return "classify"
         if kw.get("tool_choice"):
             return "verify"
+        if sysm.startswith("You label pages"):
+            return "label"
         return "other"
 
     def __init__(self) -> None:
@@ -92,6 +134,12 @@ class _Client(_NoNetwork):
         if kind in ("entry_read", "review"):
             return super().stream(**kw)
         self.calls.append(kw)
+        content = kw["messages"][0]["content"]
+        text = content if isinstance(content, str) else "".join(b.get("text", "") for b in content)
+        visit = _visit_answer(text)
+        if visit is not None:
+            self.kinds[-1] = "visit"
+            return _Stream(_text_msg(visit))
         return _Stream(_text_msg(MAP))
 
 
@@ -101,7 +149,7 @@ def _set_job(job_dir: Path, **fields: Any) -> None:
     (job_dir / "job.yaml").write_text(yaml.safe_dump(body, sort_keys=False))
 
 
-def test_a_seeded_redo_files_its_own_merge_and_pays_nothing_for_unchanged_entries(
+def test_a_seeded_redo_files_its_own_visits_and_pays_only_for_what_it_wrote_anew(
     tmp_path: Path,
     job_dir: Path,
     firm_config_path: Path,
@@ -137,28 +185,45 @@ def test_a_seeded_redo_files_its_own_merge_and_pays_nothing_for_unchanged_entrie
     assert not (sd / "drops.json").exists()  # a decision file is never copied into a redo
 
     _set_job(job_dir, redo_of=OLD, redo_newer="none", redo_pages_before=3)
+    (sd / "text" / "f1.txt").write_text(VISIT_PAGES)
 
     monkeypatch.setattr(redo, "record", lambda rd, dst, firm_form=None, convert=None: 2)
     # The lane's live answer just before filing: no newer chronology (``redo_live``).
     monkeypatch.setattr(redo_live, "ask", lambda _jd: "none")
+    # visit_check is proven against real pages in its own tests; this scripted
+    # writer's text is not the sample's pages, so its check passes here.
+    monkeypatch.setattr(visit_check, "check", lambda *_a, **_k: visit_check.Result())
     again = _Client()
     d = _driver(job_dir, firm_config_path, pricing_path, client=again)
     o = d.run()[0]
     assert o.outcome == "delivered", o
 
     body = (run / "final-chronology.md").read_text()
-    # The redo's own body, from its own merge on, and visit_once's own record of it.
+    # The redo's own body, written visit first, and visit_cut's own record of it.
     assert "OLD BODY" not in body
-    rec = json.loads((run / redo.VISIT_ONCE_FILE).read_text())
-    assert rec["form"] == "once" and rec["fell_back"] == 0 and (run / "entries_final.md").is_file()
+    rec = json.loads((run / redo.VISITS_FILE).read_text())
+    assert rec["form"] == "visit_first" and rec["counts"]["visits"] > 0 and isinstance(rec.get("check"), dict)
+    assert (run / "entries_final.md").is_file()
     assert "neck pain after the collision" in body
-    # Its Prior Medical History, which the old body lacked once copied.
-    assert "Prior Medical History" in body and "neck stiffness before the collision" in body
+    # The visit before the collision, which the old body lacked once copied.
+    # relation.json placed it by code (this job names no injuries, so no visit
+    # is history): no Prior Medical History block, no triage, and it is an
+    # itemized entry (``medchron/visits/layout``).
+    rel = json.loads((run / "relation.json").read_text())
+    assert {v["relation"] for v in rel["visits"]} == {"treatment"}, rel["counts"]
+    treat, hist = LY.split_body(body.split("## Medical Chronology\n", 1)[1].split("## Exhibit List", 1)[0])
+    assert "Prior Medical History" not in body and LY.HEAD_LINE not in body and not hist
+    assert "neck stiffness before the collision" in treat
     # Limitations name only the redo's own exhibit merges (here: none).
     assert "old-stale-duplicate.pdf" not in body and "old-kept-copy.pdf" not in body
     merges = run / "exhibit_merges.json"
     assert not merges.exists() or json.loads(merges.read_text()) == []
-    # Nothing already paid for is paid again: no map, no pre-incident verdict,
-    # no scanned-page label, no entry read.
-    paid = [k for k in again.kinds if k in ("other", "filter", "classify", "entry_read")]
-    assert paid == [], again.kinds
+    # What the redo pays again is only what it wrote anew: one writer request
+    # per visit and an entry read for each new entry (plan chron-visit-first),
+    # and visit_cut's page labels, which the delivered windows job never asked
+    # for. No pre-incident verdict and no summary: relation.json placed every
+    # visit. No 12-page window is written, and no scanned-page label is paid again.
+    assert again.kinds.count("visit") == 2 and "other" not in again.kinds and "classify" not in again.kinds
+    assert again.kinds.count("label") >= 1 and "label" not in first.kinds, again.kinds
+    assert "filter" not in again.kinds and "summarize" not in again.kinds, again.kinds
+    assert again.kinds.count("entry_read") == 2, again.kinds

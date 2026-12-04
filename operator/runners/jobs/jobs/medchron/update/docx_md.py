@@ -192,10 +192,19 @@ def _preamble_md(paras: list[tuple[str, str]]) -> list[str]:
     return [b.rstrip("\x00") for b in blocks]
 
 
+#: The visit-first chronology's section (``visits/layout``): an Other Medical History
+#: heading under the Medical Summary.
+NOT_CARRIED = ("Other Medical History",)
+
+
 def docx_to_md(docx_path: Path, subsections: set[str], plain: bool = False) -> str:
     """Rebuild build_doc's markdown from a chronology the seat renderer made
-    (or, `plain`, from one another renderer made: no bold markup)."""
+    (or, `plain`, from one another renderer made: no bold markup). A
+    visit-first chronology's second entry table is refused
+    (``body.TwoSections``), never read as if the document had one."""
     import docx
+
+    from .body import TwoSections
 
     d = docx.Document(str(docx_path))
     title, limits, prov, icd, pre, entries, exhibits = "", [], [], [], [], [], []
@@ -207,6 +216,14 @@ def docx_to_md(docx_path: Path, subsections: set[str], plain: bool = False) -> s
                 title = x.text.strip()
             elif _section_of(x) is not None:
                 sec = _section_of(x)
+                if sec in NOT_CARRIED:
+                    raise TwoSections(
+                        f"the delivered chronology has an {sec!r} section, which an update does not carry yet"
+                    )
+            elif st.startswith("Heading") and x.text.strip() in NOT_CARRIED:
+                raise TwoSections(
+                    f"the delivered chronology has an {x.text.strip()!r} section, which an update does not carry yet"
+                )
             elif sec == LIMITS and x.text.strip():
                 limits.append(("* " if st == "List Bullet" else "") + _runs_md(x, plain))
             elif sec == SUMMARY and x.text.strip():
@@ -219,6 +236,8 @@ def docx_to_md(docx_path: Path, subsections: set[str], plain: bool = False) -> s
         elif sec == "Exhibit List":
             exhibits = _table_md(x)
         elif sec == SUMMARY:
+            if entries:
+                raise TwoSections("the delivered chronology has two entry tables, which an update does not carry yet")
             entries = _entries_md(x, subsections)
     o = [f"{title}\n", "## Treatment Timeline\n", *prov, "", "## Diagnostic Highlights\n", *icd, ""]
     o.append("## Medical Chronology\n")
