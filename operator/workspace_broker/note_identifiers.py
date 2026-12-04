@@ -193,16 +193,59 @@ def uncorroborated(
     carried. A number or date is now vouched for by the request OR by the
     documents being filed with the note, each text scanned on its own (never
     joined, so no run is made across two documents), and by nothing else: not
-    the matter's other files."""
+    the matter's other files.
+
+    A filed document vouches for a bare number only as a WHOLE TOKEN
+    (2026-12-03, when filed PDFs began to be read). The note's token holding the
+    number ("CIV-010", "25CV01234", "318") must appear as that same token in the
+    filed text, outside the filed text's own dates and case numbers. A digit
+    run inside a filed token vouches for nothing on its own: a form number
+    CIV-010 cannot vouch for a matter number 010, nor a revision date's year
+    for a bare year elsewhere in the note. Structured identifiers (dates, case
+    numbers) from a filed document still match whole, by canonical form. The
+    request and thread channels keep every digit run: "Matter 203795" and
+    "No. 24-203795" in the firm's own email both vouch for 203795."""
     note_hits = structured(note)
-    sources = [anchor or "", *(t for t in (*thread, *filed) if isinstance(t, str))]
-    known = {h.canonical for src in sources for h in structured(src)}
-    # Every digit run in a source counts, inside a structured span or not:
-    # "Matter 203795" and "No. 24-203795" both vouch for 203795.
-    known_runs = {m.group(0) for src in sources for m in _BARE_RUN_RE.finditer(src)}
+    firm = [anchor or "", *(t for t in thread if isinstance(t, str))]
+    docs = [t for t in filed if isinstance(t, str)]
+    known = {h.canonical for src in (*firm, *docs) for h in structured(src)}
+    known_runs = {m.group(0) for src in firm for m in _BARE_RUN_RE.finditer(src)}
+    filed_tokens = {tok for src in docs for tok in _whole_tokens(src)}
     ambient = ambient_dates(now)
     out = [h for h in note_hits if h.canonical not in known and not (h.kind == "date" and h.canonical in ambient)]
-    out += [h for h in bare_runs(note, outside=[h.span for h in note_hits]) if h.canonical not in known_runs]
+    out += [
+        h
+        for h in bare_runs(note, outside=[h.span for h in note_hits])
+        if h.canonical not in known_runs and _token_at(note, h.span) not in filed_tokens
+    ]
+    return out
+
+
+def _strip_token(raw: str) -> str:
+    """A whitespace-delimited token without the punctuation around it:
+    "(CIV-010]," is "CIV-010"."""
+    return re.sub(r"^[^0-9A-Za-z]+|[^0-9A-Za-z]+$", "", raw)
+
+
+def _token_at(text: str, span: tuple[int, int]) -> str:
+    """The whole token of ``text`` that holds ``span``."""
+    start = span[0]
+    while start > 0 and not text[start - 1].isspace():
+        start -= 1
+    end = span[1]
+    while end < len(text) and not text[end].isspace():
+        end += 1
+    return _strip_token(text[start:end])
+
+
+def _whole_tokens(text: str) -> set[str]:
+    """Every whole token of a filed text that carries a digit, outside the
+    text's own structured identifiers (a date's pieces are not tokens)."""
+    spans = [h.span for h in structured(text)]
+    out: set[str] = set()
+    for m in re.finditer(r"\S+", text):
+        if any(c.isdigit() for c in m.group(0)) and not any(a < m.end() and m.start() < b for a, b in spans):
+            out.add(_strip_token(m.group(0)))
     return out
 
 

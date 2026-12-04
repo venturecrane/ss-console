@@ -396,6 +396,44 @@ def test_two_filed_documents_are_never_joined_into_one_number(tmp_path: Path) ->
     assert out["accepted"] is False and "4127" in out["reason"]
 
 
+# A filed fillable court form, as note_by_smd.filed_documents reads it: the
+# page's printed text, then each field's value (2026-12-03). Invented values.
+FORM_TEXT = "CASE MANAGEMENT STATEMENT\nCIV-010 [Rev. January 1, 2024]\nPage 1 of 6\n25CV01234\n"
+FORM = [{"sha256": SHA_A, "text": FORM_TEXT}]
+
+
+def test_a_filed_form_vouches_for_its_printed_number_and_revision(tmp_path: Path) -> None:
+    """A reply naming the form number and revision date printed on the form it
+    files, and the case number typed into it, passes."""
+    broker, _ = _seat(tmp_path)
+    note = "Hi,\n\nMatter 900417: the statement on form CIV-010 (rev. January 1, 2024) is filed in 25CV01234.\n"
+    out = _preview(broker, text=note, filed=FORM)
+    assert out["accepted"] is True, out.get("reason")
+
+
+def test_a_form_numbers_digits_do_not_vouch_for_a_matter_number(tmp_path: Path) -> None:
+    """FALSIFIER: 010 is a digit run inside CIV-010. A filed form vouches only
+    for its whole tokens, so a matter number 010 is still refused."""
+    broker, _ = _seat(tmp_path)
+    out = _preview(broker, text="Matter 900417 and matter 010 are filed.", filed=FORM)
+    assert out["accepted"] is False and "010" in out["reason"]
+
+
+def test_a_revision_dates_year_does_not_vouch_for_a_bare_year(tmp_path: Path) -> None:
+    """FALSIFIER: 2024 is a piece of the form's revision date, not a token of
+    its own; the same year said elsewhere in the note is refused."""
+    broker, _ = _seat(tmp_path)
+    out = _preview(broker, text="Matter 900417: she has been treated since 2024.", filed=FORM)
+    assert out["accepted"] is False and "2024" in out["reason"]
+
+
+def test_a_number_inside_a_case_number_does_not_vouch_from_a_filed_form(tmp_path: Path) -> None:
+    """FALSIFIER: 01234 is a run inside the typed case number 25CV01234."""
+    broker, _ = _seat(tmp_path)
+    out = _preview(broker, text="Matter 900417 cites page 01234.", filed=FORM)
+    assert out["accepted"] is False and "01234" in out["reason"]
+
+
 def test_a_long_note_is_refused_with_filed_documents_too(tmp_path: Path) -> None:
     broker, _ = _seat(tmp_path)
     out = _preview(broker, text="x" * 2001, filed=FILED)

@@ -339,12 +339,23 @@ def _open_any(src: bytes | Path | str) -> Any:
     return pymupdf.open(str(src))
 
 
-def page_texts(path: bytes | Path | str) -> list[str]:
+def page_texts(path: bytes | Path | str, *, fields: bool = False) -> list[str]:
     """Every page's text layer of a whole PDF (pymupdf, no lock), from a path
     or the file's bytes. Raises what the open raises; each caller keeps its own
-    handling."""
+    handling.
+
+    ``fields``: each page's text is followed by the value of every form field
+    on it, one per line. A fillable court form's typed answers live in its
+    fields, not its text layer, so a reader of what the filed form says needs
+    both (the SMD note's filed documents, ``note_by_smd.filed_documents``)."""
     with _open_any(path) as doc:
-        return [pg.get_text() for pg in doc]
+        if not fields:
+            return [pg.get_text() for pg in doc]
+        out: list[str] = []
+        for pg in doc:
+            values = [str(w.field_value) for w in pg.widgets() if isinstance(w.field_value, str) and w.field_value]
+            out.append("\n".join([pg.get_text(), *values]))
+        return out
 
 
 def page_grays(src: bytes | Path | str, dpi: int = 150) -> list[Any]:
