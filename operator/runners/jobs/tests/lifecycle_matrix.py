@@ -1053,6 +1053,13 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
      "test_drafting_revise_write_asks.py::test_a_write_over_the_jobs_cap_holds_over_cap_and_the_writer_calls_nothing"),
     ("change_write_fails_its_check", "held_for_smd", "smd", ("failed",), "", "smd_resume",
      "test_drafting_revise_write_asks.py::test_a_write_failing_its_check_twice_holds_check_failed"),
+    # Firm-paper holds (2026-12-03, ``paper/conform.refusals``): a served set departing from a habit the
+    # firm's file holds is held for SMD alone (SMD paged once); the other sets are delivered.
+    ("firm_paper_departure_holds_its_set_alone", "", "firm", ("delivered",), "", "",
+     "test_drafting_paper_holds.py::test_a_served_set_departing_from_a_held_habit_is_held_alone_and_the_other_delivers"),
+    # A one-document first draft departing from a held habit ends as any format refusal: nothing filed.
+    ("first_draft_departing_from_a_held_habit_files_nothing", "format_check", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_paper_holds.py::test_a_set_sent_out_departing_from_a_held_habit_is_refused"),
     # A change step 2 already served ends as it did: its act now decided by code from his quote.
     ("change_step_two_served_ends_as_before", "", "firm", ("delivered",), "", "",
      "test_drafting_revise_onepath.py::test_an_objection_added_to_response_4_keeps_its_answer"),

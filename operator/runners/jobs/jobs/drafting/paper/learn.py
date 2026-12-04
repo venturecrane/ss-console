@@ -13,6 +13,15 @@ paper and relearning. The report gives each template's paper count. A paper
 the reader cannot read, or of another type, stops the learn: the fix is the
 reader, not a profile that skips it. Pure code, $0, no model call. Prints
 field values only, never document text.
+
+    python -m jobs.drafting.paper.learn <dir-of-docx> --type <type> --leave-one-out
+
+chooses which fields the firm's file may HOLD a first draft to
+(``paper_profiles.<type>.hold``): for each final it learns from all the others,
+checks the one left out on every field as the quality checker would
+(``conform.refused``), and prints per field how many of the finals would have
+been refused. A field no final is refused on is one the firm's own papers
+keep. Counts only, no text; nothing is written.
 """
 
 from __future__ import annotations
@@ -72,12 +81,36 @@ def learn(doc_type: str, paths: Iterable[Path], firm: str = "") -> StyleProfile:
     """The profile of the Word files at ``paths``, all of ``doc_type``. An
     unfinished file (``read.unfinished``: tracked changes, an empty template
     field) refuses the whole learn, like any file that does not read."""
+    return learn_papers(doc_type, _read_all(paths), firm)
 
-    def got(p: Path) -> Paper | Unread:
+
+def leave_one_out(doc_type: str, papers: Iterable[tuple[str, Paper | Unread]]) -> tuple[int, dict[str, int]]:
+    """How many finals there are, and per field (``FIELDS``) how many of them
+    the quality checker would refuse when learned from all the others."""
+    from .conform import refused_fields
+
+    read_ok = _papers(doc_type, papers)
+    if len(read_ok) < 2:
+        raise LearnError("leave-one-out needs two papers or more")
+    counts = dict.fromkeys(FIELDS, 0)
+    for i, (_name, paper) in enumerate(read_ok):
+        prof = learn_papers(doc_type, read_ok[:i] + read_ok[i + 1 :])
+        for _t, name, _want, _got in refused_fields(paper, prof, FIELDS):
+            counts[name] += 1
+    return len(read_ok), counts
+
+
+def _read_all(paths: Iterable[Path]) -> list[tuple[str, Paper | Unread]]:
+    out: list[tuple[str, Paper | Unread]] = []
+    for p in paths:
         bl = blocks_mod.read_docx(p)
-        return read_mod.unfinished(bl) or read_mod.read(bl)
+        out.append((p.name, read_mod.unfinished(bl) or read_mod.read(bl)))
+    return out
 
-    return learn_papers(doc_type, ((p.name, got(p)) for p in paths), firm)
+
+def describe_loo(total: int, counts: dict[str, int]) -> list[str]:
+    """One line per field: how many of the ``total`` finals it would refuse."""
+    return [f"leave-one-out: {total} finals"] + [f"  {name}: {n} of {total} refused" for name, n in counts.items()]
 
 
 def describe(prof: StyleProfile) -> list[str]:
@@ -100,10 +133,20 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m jobs.drafting.paper.learn")
     ap.add_argument("folder", type=Path)
     ap.add_argument("--type", required=True, dest="doc_type")
-    ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--out", type=Path)
     ap.add_argument("--firm", default="")
+    ap.add_argument("--leave-one-out", action="store_true", dest="loo")
     a = ap.parse_args(argv)
     files = sorted(a.folder.glob("*.docx"))
+    if a.loo:
+        try:
+            print("\n".join(describe_loo(*leave_one_out(a.doc_type, _read_all(files)))))
+        except LearnError as e:
+            print(f"not checked: {e}")
+            return 1
+        return 0
+    if a.out is None:
+        ap.error("--out is required unless --leave-one-out")
     try:
         prof = learn(a.doc_type, files, a.firm)
     except LearnError as e:

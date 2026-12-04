@@ -47,6 +47,8 @@ LETTER = (12240, 15840)
 _ROMAN = re.compile(r"^\s*[IVXLC]+\.\s*", re.I)
 _NUMBERED = re.compile(r"^\s*\S{1,6}\t")
 _ALIGN = {"center": "CENTER", "left": "LEFT"}
+#: How the job's ending names a refused rendered document, before its findings.
+REFUSED = "format_check: the format check refused the rendered document: "
 
 
 @dataclass
