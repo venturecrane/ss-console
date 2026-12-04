@@ -71,6 +71,7 @@ codes:
       length_limit,
       limit,
       markup_lint,
+      no_firm_exemplar,
       no_readable_documents,
       no_verdict,
       notes_unclean,

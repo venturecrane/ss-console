@@ -31,6 +31,8 @@ The schema::
     email_months:          int >= 1        older emails are not candidates (12)
     min_court_hits:        int >= 1        court-named files a matter needs (1)
     matter_statuses:       [str]           Smokeball statuses listed (["Open"])
+    litigation_stages:     [str]           the Smokeball matter stages the status list
+                                           covers (["Complaint Filed"]; ``stage.py``)
     tool_iterations:       int >= 4        the extract read's call cap (10); verify and audit get half
     fetch_caps:            {court, server, discovery, email, total: int}   per matter
     concurrency:           int >= 1        parallel model calls in extract (5)
@@ -40,6 +42,9 @@ The schema::
     doc_context_chars:     int >= 1        of which one document at most (6000)
     chunk_chars:           int >= 5000     one fetch_doc page (20000)
     timezone:              IANA name       "today" for the date gates
+    printout:              {title, sections, sourced_dates, no_suit, dates, defendants}   the court-dates PDF's
+                                           recipe (``layout.py``); absent prints it as before; a
+                                           bad one prints as before and alerts SMD, never refused
 """
 
 from __future__ import annotations
@@ -78,6 +83,7 @@ OPTIONAL: dict[str, tuple[str, Any]] = {
     "email_months": ("int1", 12),
     "min_court_hits": ("int1", 1),
     "matter_statuses": ("strs", ["Open"]),
+    "litigation_stages": ("strs", ["Complaint Filed"]),
     "tool_iterations": ("int4", 10),
     "chunk_chars": ("int5000", 20000),
     "timezone": ("str", "America/Los_Angeles"),
@@ -86,6 +92,7 @@ OPTIONAL: dict[str, tuple[str, Any]] = {
     "read_workers": ("workers", 4),
     "context_chars": ("int5000", 60000),
     "doc_context_chars": ("int1", 6000),
+    "printout": ("printout", {}),
 }
 MODEL_KEYS = ("read", "verify", "audit")
 #: transcription: the vision OCR model (defaults to models.read).
@@ -179,6 +186,8 @@ def _check(key: str, v: Any, kind: str) -> list[str]:
         return _check_scalar(key, v, kind)
     if kind in ("strs", "regexes", "strmap", "attorneys"):
         return _check_collection(key, v, kind)
+    if kind == "printout":  # a refused recipe prints the default and alerts SMD (layout.refused)
+        return []
     return [f"{key}: unknown kind {kind}"]
 
 

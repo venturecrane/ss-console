@@ -40,6 +40,7 @@ from . import (
     defstatus,
     finalload,
     manifest,
+    notinfile,
     parity,
     passes,
     read,
@@ -51,6 +52,7 @@ from . import (
 from .. import textcache
 from ..matter import store as page_store_mod
 from .progress import Progress
+from . import stage as stage_mod
 from .bookstages import DISCOVERY_AS_LAST_READ, PER_CASE_ROLE, PRINTOUT_ROLE, BookStages  # noqa: F401 - re-exported for tests and callers that import these from run
 from .runbase import RunBase
 from .outcome import REASON, LitigationFailed, LitigationHold, Verdict
@@ -144,7 +146,7 @@ class LitigationRun(BookStages, RunBase):
 
     # ---- stages -----------------------------------------------------------------------
     def _inventory(self) -> None:
-        inv = inventory.build(self.seat, self.firm, self.job, manifest.tracked(self.state), self.data, self.log)
+        inv = inventory.build(self.seat, self.firm, self.job, self.data, self.log)
         dump(self.data / "inventory.json", inv)
 
     def _matters(self) -> list[dict[str, Any]]:
@@ -313,6 +315,19 @@ class LitigationRun(BookStages, RunBase):
         for d in result.get("defendants") or []:
             d.pop("shadow", None)  # the shadow record is never the list's (``statusshadow``)
         answers.repick_court(result, self.today)
+        # A value the gates would refuse prints "Not in file", never holds the
+        # list; the last list's supported value comes back through the carry.
+        files, saved = self._file_sets(mid)
+        result["matter_id"] = mid
+        cleared = notinfile.settle_one(
+            result,
+            today=self.today,
+            files=files,
+            saved=saved,
+            text_of=self._text_of,
+            discovery=not self._court_only(),
+            statuses=False,
+        )
         self._carry(mid, result)
         # Every derived status from the events as they now stand. A stored
         # no-answer status beside a note stating a default, dismissal or answer
@@ -332,18 +347,26 @@ class LitigationRun(BookStages, RunBase):
         out["matter_flags"] = flags
         out["settlement_reviewed"] = (r3 or {}).get("settlement_reviewed") or []
         out["overturns"] = log
+        if cleared:  # written only when something was cleared: a clean matter is unchanged
+            out["not_in_file"] = cleared
         return out
+
+    def _file_sets(self, mid: str) -> tuple[dict[str, set[str]], dict[str, dict[str, set[str]]]]:
+        """``({mid: file ids on the matter}, {mid: {file id: its saved days}})``, the gates' shape."""
+        fs = inventory.files_of(self.data, mid)
+        saved = {str(f["id"]): {str(f.get(k) or "")[:10] for k in ("created", "modified")} for f in fs}
+        return {mid: {str(f["id"]) for f in fs}}, {mid: saved}
 
     def _carry(self, mid: str, result: dict[str, Any]) -> list[str]:
         """The last list's values this read left empty, kept (``carry.py``)."""
         p = self._plan().get(mid) or {}
-        fs = inventory.files_of(self.data, mid)
+        files, saved = self._file_sets(mid)
         return carry.carry_forward(
             manifest.load_prior(self.state, mid),
             result,
             moved=set(p.get("moved") or []),
-            on_matter={str(f["id"]) for f in fs},
-            saved={str(f["id"]): {str(f.get(k) or "")[:10] for k in ("created", "modified")} for f in fs},
+            on_matter=files[mid],
+            saved=saved[mid],
             unsupported=self._unsupported(p),
             text_of=lambda fid: self._text_of(mid, fid),
             today=self.today,
@@ -357,15 +380,26 @@ class LitigationRun(BookStages, RunBase):
 
     def _gates(self) -> None:
         ms = self._finals()
-        dump(self.data / "final.json", ms)
         files, saved, hits = {}, {}, {}
         for m in self._matters():
-            fs = inventory.files_of(self.data, m["id"])
-            files[m["id"]] = {str(f["id"]) for f in fs}
-            saved[m["id"]] = {str(f["id"]): {str(f.get(k) or "")[:10] for k in ("created", "modified")} for f in fs}
+            f1, s1 = self._file_sets(m["id"])
+            files.update(f1)
+            saved.update(s1)
             hits[m["id"]] = list((self._mjson(m["id"], "read3.json") or {}).get("hits_asked") or [])
         disc = not self._court_only()  # a court-only list is not judged on discovery it did not read
+        # What a carry brought back, or a matter with no responsible person,
+        # settled as in ``final``; the list goes out with "Not in file" there.
+        late = notinfile.settle(ms, today=self.today, files=files, saved=saved, text_of=self._text_of, discovery=disc)
+        dump(self.data / "final.json", ms)
         g = gates.run(ms, today=self.today, files=files, saved=saved, text_of=self._text_of, hits=hits, discovery=disc)
+        cleared = [{"number": m["number"], **r} for m in ms for r in m.get("not_in_file") or []] + late
+        if cleared:
+            g["not_in_file"] = cleared
+        # A matter whose Smokeball stage could not be read is off this list, by
+        # name; the rest of the list goes out (``stage.py``).
+        no_stage = self._json("inventory.json").get("stage_unreadable") or []
+        if no_stage:
+            g["notes"][stage_mod.UNREADABLE] = [(x["number"], x["why"]) for x in no_stage]
         unread = passes.unread_matters(self)
         if unread:  # every other matter was read; the list holds until these are
             g["issues"]["matter could not be read"] = [(u["number"], u["stage"], u["reason"][:120]) for u in unread]
@@ -430,7 +464,7 @@ class LitigationRun(BookStages, RunBase):
         flags = self._flags_new()
         for m in self._json("final.json"):
             mid = m["matter_id"]
-            keep = {k: v for k, v in m.items() if k not in ("overturns", "responsible", "integrity")}
+            keep = {k: v for k, v in m.items() if k not in ("overturns", "responsible", "integrity", "not_in_file")}
             keep["provenance"] = {
                 "job_id": self.job.job_id,
                 "read_at": self.today.isoformat(),
@@ -499,6 +533,7 @@ class LitigationRun(BookStages, RunBase):
                 "review": str(self._state().get("review_status") or "code_only"),
                 "review_cents": 0,
                 "review_model": "",
+                **self._printout_alerts(),
             },
         )
 

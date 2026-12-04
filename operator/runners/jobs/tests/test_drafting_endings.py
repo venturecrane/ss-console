@@ -40,7 +40,8 @@ def test_every_reason_code_has_a_triage_row_that_agrees_with_its_ending(code):
     cls = triage.TRIAGE.get(code)
     assert cls in triage.STEPS, f"{code}: no triage row"
     if e.ends == ("failed",):
-        allowed = {"smd_resume", "smd_hand"} if e.resumable else {"smd_fix"}
+        # By hand needs no resume: a stop that would only stop again is finished by hand too.
+        allowed = {"smd_resume", "smd_hand"} if e.resumable else {"smd_fix", "smd_hand"}
         if code.startswith("finisher_"):  # the finisher's own, each its own line (finisher/flight.py)
             allowed = {code}
     else:
@@ -60,6 +61,16 @@ def test_the_new_discovery_codes_are_reason_codes_with_their_owners():
     assert endings.ending("prior_draft_routed").owner == "firm"
     for code in ("rule_unmet", "phrase_missing", "prior_draft_routed"):
         assert outcome.REASON.match(f"{code}: an invented sentence")
+
+
+def test_a_rule_unmet_stop_is_finished_by_hand_never_resumed():
+    """Re-review of #4348 (2026-12-03): the stop is deterministic (same document,
+    cached rule read and grid), so a resume stops the same way again."""
+    e = endings.ending("rule_unmet")
+    assert (e.owner, e.ends, e.resumable, e.message) == ("smd", ("failed",), False, "none")
+    assert triage.TRIAGE["rule_unmet"] == "smd_hand"
+    line = triage.next_step("drafting", "rule_unmet") or ""
+    assert "by hand" in line and "refused-" in line
 
 
 def test_a_delivered_ending_says_its_line_with_the_item_filled():

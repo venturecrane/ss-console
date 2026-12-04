@@ -189,7 +189,7 @@ Shape B).
    with no final payoff, fee or costs not recorded, funds not yet in trust) is called
    out. A missing core input yields Shape B (cannot assemble the net), never a guess.
 5. **File and log.** The assembled artifact is a Word document: file it with
-   `mcp_smokeball_render_docx_draft` (Shape A in `references/output-format.md` is the
+   `mcp_smokeball_render_docx_draft` with `document_class="settlement_statement"` (Shape A in `references/output-format.md` is the
    `draft_markdown`) and confirm it with `get_file` and a `read_document` spot check;
    the note names the file. Then write the file note
    (`create_memo`: the header line and two plain lines, per `references/output-format.md`)

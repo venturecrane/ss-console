@@ -109,6 +109,19 @@ def test_a_full_list_still_holds_on_an_unexplained_discovery_change(tmp_path, mo
     assert v.verdict != "delivered" and "parity_hold" in (v.reason or ""), v.reason
 
 
+def test_a_court_only_list_does_not_read_the_discovery_screens(tmp_path):
+    """The Discovery Details screens failing for every matter fails a full list
+    (the API is down); a court-only list never reads them, so it delivers."""
+    for text, verdict in ((REQUEST, "delivered"), ("Send me a fresh litigation status list.", "failed")):
+        (tmp_path / verdict).mkdir()
+        (tmp_path / verdict / "pricing.json").write_text((tmp_path / "pricing.json").read_text())
+        r = _run(tmp_path / verdict, text)
+        r.seat.layout_errors[M1] = OSError("layouts down")
+        v = r.run()
+        assert v.verdict == verdict, v.reason
+        assert verdict == "delivered" or "Discovery Details" in (v.reason or "")
+
+
 def test_a_full_request_still_reads_discovery_and_shows_its_tab(tmp_path):
     r = _run(tmp_path, "Send me a fresh litigation status list.")
     v = r.run()

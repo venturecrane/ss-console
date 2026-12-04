@@ -6,6 +6,7 @@ stage: what code writes, what it leaves and names, and every hold.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,7 +14,7 @@ import pytest
 
 from jobs import firm_wording
 from jobs.drafting.outcome import DraftingFailed
-from jobs.drafting.rulebook import grid, hook, makers, reading, stage
+from jobs.drafting.rulebook import book as book_mod, grid, hook, makers, reading, stage
 from jobs.drafting.rulebook.types import Instruction, StageDoc, StageJob
 
 from test_drafting_rulebook import BOOK_ROWS, MD
@@ -148,11 +149,415 @@ def test_a_conflict_holds_the_document(tmp_path):
         stage.run(_job(tmp_path, Model(**{grid.STAGE: g})), _doc())
 
 
+def test_a_conflict_is_never_asked_again_and_holds_the_document(tmp_path):
+    """Review R1/R2 (2026-12-03): a second look at a conflict could keep "does
+    not object" beside an added objection, or quietly drop the rule. A conflict
+    is asked once and ends the job ``rule_unmet``."""
+    md = MD.replace(
+        "Responding Party objects to this Request on the ground that it is overbroad. ",
+        "Responding Party does not object to this Request. ",
+    )
+    first = {
+        "items": [{"item": "1", "marks": "YN", "cells": {"1": {"state": "conflict"}}}, {"item": "2", "marks": "NN"}]
+    }
+    later = {"items": [{"item": "1", "marks": "YN", "cells": {"1": {"state": "apply", "keys": ["privacy"],
+                                                                    "sentences": ["Responding Party does not object to this Request."]}}}]}  # fmt: skip
+    answers = {reading.STAGE: [READ], grid.STAGE: [first, later]}
+    asked: list[str] = []
+
+    def ask(stage_name, system, user, max_tokens):
+        asked.append(stage_name)
+        return json.dumps(answers[stage_name].pop(0))
+
+    doc = StageDoc(key="00", md=md, doc_type="requests_for_production", hint="requests_for_production")
+    with pytest.raises(DraftingFailed, match="^rule_unmet: .*would contradict clause r1#1"):
+        stage.run(_job(tmp_path, ask), doc)
+    assert asked.count(grid.STAGE) == 1
+
+
+TWO_RULES = [{"rule_id": "t1", "doc_kinds": ["discovery_response"],
+              "text": 'For bills respond "No bills exist in this invented matter. Responding Party stands on its objections."'}]  # fmt: skip
+TWO_READ = {"rules": [{"rule": "t1", "clauses": [{"quote": TWO_RULES[0]["text"], "standing": True,
+                                                  "act": "use_phrase", "doc_types": ["rfp_response"]}]}]}  # fmt: skip
+TWO_GRID = {"items": [{"item": "1", "marks": "N"},
+                      {"item": "2", "marks": "Y", "cells": {"1": {"state": "apply", "keys": ["t1#1"],
+                                                                  "sentences": ["Responding Party will produce the bills he has."]}}}]}  # fmt: skip
+
+
+def test_a_firm_phrase_of_two_sentences_written_right_is_found_by_the_recheck(tmp_path):
+    """2026-12-03 (rule_unmet): the re-check looked for the phrase as ONE
+    sentence; written, it reads as two, so a correct document stopped."""
+    model = Model(**{reading.STAGE: TWO_READ, grid.STAGE: TWO_GRID})
+    res = stage.run(_job(tmp_path, model, TWO_RULES), _doc())
+    assert "No bills exist in this invented matter. Responding Party stands on its objections." in res.md
+    assert "the bills he has" not in res.md and res.applied[0].item == "2"
+
+
+FROG_MD = """PLAINTIFF'S RESPONSES TO FORM INTERROGATORIES, SET ONE
+
+FORM INTERROGATORY NO. 6.2:
+
+Identify each invented injury.
+
+RESPONSE TO FORM INTERROGATORY NO. 6.2:
+
+Responding Party will provide the invented answer later.
+
+FORM INTERROGATORY NO. 6.3:
+
+State for each invented provider:
+(a) the name;
+(b) the dates.
+
+RESPONSE TO FORM INTERROGATORY NO. 6.3:
+
+(a) Invented Clinic.
+(b) Responding Party will provide the invented answer later.
+"""
+FROG_RULES = [{"rule_id": "f1", "doc_kinds": ["discovery_response"],
+               "text": 'For injuries respond "Discovery is continuing. Responding Party reserves the right to amend."'}]  # fmt: skip
+FROG_READ = {"rules": [{"rule": "f1", "clauses": [{"quote": FROG_RULES[0]["text"], "standing": True,
+                                                   "act": "use_phrase", "doc_types": ["frog_response"]}]}]}  # fmt: skip
+LATER = "Responding Party will provide the invented answer later."
+
+
+def test_a_firm_phrase_written_into_a_dotted_response_and_its_subpart_is_found(tmp_path):
+    """12-02 (rule_unmet "response 6.2: missing ...; 6.3; 6.7"): written right
+    into form interrogatory responses, the phrase was not found again: it reads
+    as two sentences, and inside subpart (b) the marker glued the sentence
+    before it to the first of them."""
+    cell = {"1": {"state": "apply", "keys": ["f1#1"], "sentences": [LATER]}}
+    g = {"items": [{"item": "6.2", "marks": "Y", "cells": cell}, {"item": "6.3", "marks": "Y", "cells": cell}]}
+    doc = StageDoc(key="00", md=FROG_MD, doc_type="form_interrogatories", hint="form_interrogatories")
+    res = stage.run(_job(tmp_path, Model(**{reading.STAGE: FROG_READ, grid.STAGE: g}), FROG_RULES), doc)
+    assert [a.item for a in res.applied] == ["6.2", "6.3"] and LATER not in res.md
+    assert "(a) Invented Clinic. (b) Discovery is continuing. Responding Party reserves the right to amend." in res.md
+
+
+R6 = {"rule_id": "r6", "doc_kinds": ["discovery_response"], "text": "Never use the privacy objection on photographs."}
+R6_READ = {"rule": "r6", "clauses": [{"quote": "never use the privacy objection", "standing": True,
+                                      "act": "remove_part", "doc_types": ["rfp_response"], "keys": ["privacy"]}]}  # fmt: skip
+
+
+@pytest.mark.parametrize("later_removes", [True, False])
+def test_two_rules_that_write_and_remove_one_sentence_hold_the_document(tmp_path, later_removes):
+    """Review R3 (2026-12-03): the rule listed later decided the sentence, so
+    the firm's listing order silently picked a winner. Two rules that disagree
+    about one sentence stop the job for a person."""
+    pairs = [(RULES[0], READ["rules"][0]), (R6, R6_READ)]
+    if not later_removes:
+        pairs.reverse()
+    rules, read = [p[0] for p in pairs], {"rules": [p[1] for p in pairs]}
+    g = {"items": [{"item": "1", "marks": "YY", "cells": {"1": {"state": "apply", "keys": ["privacy"]},
+                                                         "2": {"state": "apply", "keys": ["privacy"]}}},
+                   {"item": "2", "marks": "NN"}]}  # fmt: skip
+    with pytest.raises(DraftingFailed, match="^rule_unmet: "):
+        stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), rules), _doc())
+
+
+def test_a_phrase_already_there_that_another_rule_removes_holds_the_document(tmp_path):
+    """Re-review B (2026-12-03): rule 1's objection was already in the response
+    (nothing written), rule 2 then removed it, and the job ended clean with the
+    objection silently gone. A write that found its words already there still
+    counts as a write."""
+    md = MD.replace("overbroad. Without", f"overbroad. {PRIV} Without")
+    rules, read = [RULES[0], R6], {"rules": [READ["rules"][0], R6_READ]}
+    g = {"items": [{"item": "1", "marks": "YY", "cells": {"1": {"state": "apply", "keys": ["privacy"]},
+                                                         "2": {"state": "apply", "keys": ["privacy"]}}},
+                   {"item": "2", "marks": "NN"}]}  # fmt: skip
+    doc = StageDoc(key="00", md=md, doc_type="requests_for_production", hint="requests_for_production")
+    with pytest.raises(DraftingFailed, match="one rule writes 'privacy' and another removes it"):
+        stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), rules), doc)
+
+
+@pytest.mark.parametrize("when", ["judged", "always"])
+def test_a_removal_that_finds_nothing_it_names_complies(tmp_path, when):
+    """Final review (2026-12-03): "never use the privacy objection on
+    photographs" on a draft that simply has none is the common case. A removal
+    that finds nothing of its key complies, whatever its ``when``."""
+    read = {"rules": [{**R6_READ, "clauses": [{**R6_READ["clauses"][0], "when": when}]}]}
+    g = {"items": [{"item": "1", "marks": "Y", "cells": {"1": {"state": "apply", "keys": ["privacy"]}}},
+                   {"item": "2", "marks": "N"}]}  # fmt: skip
+    res = stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), [R6]), _doc())
+    assert res.md == MD and not res.applied
+
+
+#: A book entry that opens with the book's own transition, which it also keys alone.
+COMBO = "Without waiving said objections, Responding Party responds as follows: Responding Party will comply."
+
+
+@pytest.mark.parametrize("when", ["always", "judged"])
+def test_an_entry_opening_with_the_books_own_transition_is_found_and_removed_whole(tmp_path, monkeypatch, when):
+    """Final review (2026-12-03): the transition part already carried its own
+    key, so the longer entry was never found: an ``always`` removal missed it
+    silently. The longer entry now wins for every part of its run."""
+    rows = [*BOOK_ROWS, {"key": "combo", "kind": "disposition", "names": ["comply"], "sets": [],
+                         "source": "invented", "text": COMBO}]  # fmt: skip
+    monkeypatch.setattr(sys.modules[__name__], "BOOK_ROWS", rows)
+    md = MD.replace("Responding Party will produce the bills he has.",
+                    f"Responding Party objects to this Request on the ground that it is overbroad. {COMBO}")  # fmt: skip
+    rule = {"rule_id": "r9", "doc_kinds": ["discovery_response"], "text": "Never say we will comply."}
+    read = {"rules": [{"rule": "r9", "clauses": [{"quote": "never say we will comply", "standing": True,
+                                                  "act": "remove_part", "doc_types": ["rfp_response"],
+                                                  "keys": ["combo"], "when": when}]}]}  # fmt: skip
+    g = {"items": [{"item": "1", "marks": "N"}, {"item": "2", "marks": "Y",
+                                                 "cells": {"1": {"state": "apply", "keys": ["combo"]}}}]}  # fmt: skip
+    doc = StageDoc(key="00", md=md, doc_type="requests_for_production", hint="requests_for_production")
+    res = stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), [rule]), doc)
+    assert "will comply" not in res.md and "said objections" not in res.md.split("NO. 2:")[-1]
+    assert {a.item for a in res.applied} == {"2"}  # one entry per sentence the run held
+
+
+COMPLY = "Responding Party will comply."
+LEAD = "Responding Party objects to this Request on the ground that it is overbroad."
+
+
+def _body(res) -> str:
+    """Response 2's words as made."""
+    return res.md.split("RESPONSE TO REQUEST FOR PRODUCTION NO. 2:")[-1].split("INDEX OF EXHIBITS")[0].strip()
+
+
+def _never_comply(
+    tmp_path, monkeypatch, entries: dict[str, str], answer: str, key: str, when: str, kind: str = "disposition"
+):
+    """Response 2 answered with ``answer``, the book holding ``entries`` too
+    (each of ``kind``), and one rule removing ``key`` from it."""
+    rows = [*BOOK_ROWS, *({"key": k, "kind": kind, "names": ["comply"], "sets": [],
+                           "source": "invented", "text": t} for k, t in entries.items())]  # fmt: skip
+    monkeypatch.setattr(sys.modules[__name__], "BOOK_ROWS", rows)
+    md = MD.replace("Responding Party will produce the bills he has.", answer)
+    rule = {"rule_id": "r9", "doc_kinds": ["discovery_response"], "text": "Never say we will comply."}
+    read = {"rules": [{"rule": "r9", "clauses": [{"quote": "never say we will comply", "standing": True,
+                                                  "act": "remove_part", "doc_types": ["rfp_response"],
+                                                  "keys": [key], "when": when}]}]}  # fmt: skip
+    g = {"items": [{"item": "1", "marks": "N"}, {"item": "2", "marks": "Y",
+                                                 "cells": {"1": {"state": "apply", "keys": [key]}}}]}  # fmt: skip
+    doc = StageDoc(key="00", md=md, doc_type="requests_for_production", hint="requests_for_production")
+    return stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), [rule]), doc)
+
+
+def test_a_shorter_entry_inside_a_longer_entrys_run_is_cut_by_its_words(tmp_path, monkeypatch):
+    """#4348 review P0 (2026-12-03): the run was keyed to the longer entry, so
+    removing the shorter one found no part with its key and "complied" while
+    its sentence shipped. A part is cut by its words as well as by its key; the
+    transition it leaves leading into nothing goes too (re-review, 2026-12-03: a
+    response never ends on a colon), and the objection before it stays."""
+    res = _never_comply(tmp_path, monkeypatch, {"comply": COMPLY, "combo": COMBO},
+                        f"Responding Party objects to this Request on the ground that it is overbroad. {COMBO}",
+                        "comply", "always")  # fmt: skip
+    body = res.md.split("RESPONSE TO REQUEST FOR PRODUCTION NO. 2:")[-1].split("INDEX OF EXHIBITS")[0].strip()
+    assert body == "Responding Party objects to this Request on the ground that it is overbroad.", body
+
+
+#: The same entry in words the firm's book keeps, one sentence longer or a word inside another.
+KEPT = [
+    ({"comply": COMPLY}, "Responding Party will comply with this request as to documents in its possession.", "comply"),
+    ({"none": "None."}, "Responding Party is aware of nonetheless relevant records and will produce them.", "none"),
+]
+
+
+@pytest.mark.parametrize("entries,answer,key", KEPT, ids=["a_longer_sentence", "a_word_inside_a_word"])
+def test_a_removed_entrys_words_inside_a_longer_kept_sentence_do_not_stop_the_job(
+    tmp_path, monkeypatch, entries, answer, key
+):
+    """Re-review (2026-12-03): the residue search was a substring search, so
+    "will comply." stopped the job inside "will comply with this request". An
+    entry that is a sentence is found only where a sentence starts and ends."""
+    res = _never_comply(tmp_path, monkeypatch, entries, answer, key, "judged")
+    assert answer in res.md
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        COMBO.replace("follows:", "follows;"),
+        COMBO.replace("objections,", "objections"),
+        COMBO.replace("follows: ", "follows: (a) "),
+        COMBO.replace("comply", "com­ply"),
+    ],
+    ids=["semicolon_for_colon", "comma_dropped", "subpart_marker_between", "soft_hyphen"],
+)
+def test_a_removed_entry_in_other_punctuation_is_still_cut(tmp_path, monkeypatch, answer):
+    """Re-review (2026-12-03): the cut and the recheck read the entry's exact
+    punctuation, so ";" for ":", a dropped comma, "(a)" or a soft hyphen shipped
+    the removed words. Both read words alone now."""
+    lead = "Responding Party objects to this Request on the ground that it is overbroad."
+    res = _never_comply(tmp_path, monkeypatch, {"combo": COMBO}, f"{lead} {answer}", "combo", "judged")
+    body = res.md.split("RESPONSE TO REQUEST FOR PRODUCTION NO. 2:")[-1].split("INDEX OF EXHIBITS")[0].strip()
+    assert body == lead, body
+
+
+@pytest.mark.parametrize(
+    "entries,answer,key",
+    [
+        (
+            {"combo": COMBO},
+            "Without waiving said objections, Responding Party responds as follows:\n\n" + COMPLY,
+            "combo",
+        ),
+        ({"comply": COMPLY}, LEAD[:-1] + " " + COMPLY, "comply"),
+        ({"comply": COMPLY}, LEAD[:-1] + " — " + COMPLY, "comply"),
+        ({"comply": COMPLY}, LEAD[:-1] + ", and " + COMPLY, "comply"),
+    ],
+    ids=["split_across_paragraphs", "no_full_stop_before", "after_a_dash", "after_a_comma"],
+)
+def test_removed_words_no_sentence_of_their_own_holds_hold_the_document(tmp_path, monkeypatch, entries, answer, key):
+    """#4348 reviews (2026-12-03): a removal is proven by the words being gone,
+    read across the response's sentences and paragraphs, with no sentence start
+    needed before them (a miss ships to the firm; a false stop is only hand
+    work). Words that are no whole sentence of one paragraph cannot be cut by
+    code, so the job stops for a person."""
+    with pytest.raises(DraftingFailed, match=rf"^rule_unmet: .*still holds the words of '{key}'"):
+        _never_comply(tmp_path, monkeypatch, entries, answer, key, "judged")
+
+
+#: The removed sentence as the splitter leaves it joined to the one before.
+JOINED = {
+    "unsplit_sentence_after": f"{LEAD} {COMPLY} Investigation continues.",
+    "clause_before_a_semicolon": f"{LEAD} Responding Party will comply; investigation continues.",
+    "footnote_before_stop": f"{LEAD} " + COMPLY.replace("comply.", "comply¹."),
+    "footnote_after_stop": f"{LEAD} " + COMPLY.replace("comply.", "comply.¹"),
+    "space_before_stop": f"{LEAD} " + COMPLY.replace(".", " ."),
+    "non_breaking_space": f"{LEAD} " + COMPLY.replace("Responding Party", "Responding Party"),
+    "non_breaking_space_after_stop": f"{LEAD} {COMPLY}",
+    "soft_hyphen": f"{LEAD} " + COMPLY.replace("will", "w­ill"),
+    "quoted": f'{LEAD} "{COMPLY}"',
+    "parenthesised": f"{LEAD} ({COMPLY})",
+    "capitals": f"{LEAD} {COMPLY.upper()}",
+}
+LEFT = {
+    "unsplit_sentence_after": f"{LEAD} Investigation continues.",
+    "clause_before_a_semicolon": f"{LEAD} investigation continues.",
+}
+
+
+@pytest.mark.parametrize("case", list(JOINED))
+def test_a_removed_sentence_joined_to_another_is_cut_out_of_it(tmp_path, monkeypatch, case):
+    """#4348 re-review (2026-12-03): each of these shipped the removed sentence
+    or stopped the job. A whole sentence inside a longer part is cut by its
+    words' span; the rest of the part stays."""
+    res = _never_comply(tmp_path, monkeypatch, {"comply": COMPLY}, JOINED[case], "comply", "judged")
+    body = _body(res)
+    assert "responding party will comply" not in " ".join(book_mod.tokens(body)), body
+    assert body == LEFT.get(case, LEAD), body
+
+
+def test_words_that_run_on_past_the_removed_sentence_are_another_sentence(tmp_path, monkeypatch):
+    """The end edge is kept (lead, 2026-12-03): an entry ending "." is found only
+    where a sentence ends, so "will comply and Exhibit A is attached" is a
+    different sentence, as "will comply with this request" is (``KEPT``)."""
+    answer = f"{LEAD} Responding Party will comply and Exhibit A is attached."
+    res = _never_comply(tmp_path, monkeypatch, {"comply": COMPLY}, answer, "comply", "judged")
+    assert _body(res) == answer
+
+
+TRANS = "Without waiving said objections, Responding Party responds as follows:"
+
+
+def test_a_transition_cut_with_its_answer_does_not_stop_on_an_earlier_identical_one(tmp_path, monkeypatch):
+    """#4348 re-review (2026-12-03): the cut transition was checked gone by its
+    text, and the kept transition before it, word for word the same, stopped the
+    job. It is checked by where it stood: the response no longer ends on it."""
+    answer = f"{LEAD} {TRANS} Responding Party will produce the bills he has. {TRANS} {COMPLY}"
+    res = _never_comply(tmp_path, monkeypatch, {"comply": COMPLY}, answer, "comply", "judged")
+    assert _body(res) == f"{LEAD} {TRANS} Responding Party will produce the bills he has."
+
+
+ANSWER = "Responding Party will produce the bills he has."
+#: (removed transition entry, response 2 after the objection, what is left after it).
+LEAD_INS = {
+    "subject_to_and_without_waiving": (
+        "Without waiving said objections,",
+        f"Subject to and without waiving said objections, {ANSWER}",
+        ANSWER,
+    ),
+    "the_entry_itself_before_a_lower_case_answer": (
+        "Without waiving said objections,",
+        "Without waiving said objections, the bills he has are attached.",
+        "The bills he has are attached.",
+    ),
+    "longer_after_the_words": (
+        "Subject to the foregoing objections,",
+        f"Subject to the foregoing objections and without waiving them, {ANSWER}",
+        ANSWER,
+    ),
+    "a_whole_transition_longer_than_the_entry": (
+        TRANS,
+        f"Subject to and without waiving said objections, Responding Party responds as follows: {ANSWER}",
+        ANSWER,
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(LEAD_INS))
+def test_a_removed_transition_inside_a_longer_lead_in_cuts_the_whole_lead_in(tmp_path, monkeypatch, case):
+    """Lead (2026-12-03): "Subject to and without waiving said objections, ..."
+    is one of the commonest openings in discovery responses, so stopping on it
+    would send a large share of drafts to hand work. A removed transition inside
+    a longer lead-in clause takes the clause, from its sentence's start through
+    the comma or colon before the answer; the answer starts with its own first
+    word, capitalised."""
+    entry, said, left = LEAD_INS[case]
+    res = _never_comply(tmp_path, monkeypatch, {"t": entry}, f"{LEAD} {said}", "t", "judged", kind="transition")
+    assert _body(res) == f"{LEAD} {left}"
+
+
+def test_a_removed_transition_with_no_comma_after_it_holds_the_document(tmp_path, monkeypatch):
+    """No comma closes the clause, so code cannot tell where the answer starts:
+    the job stops for a person."""
+    said = f"Subject to and without waiving said objections {ANSWER}"
+    with pytest.raises(DraftingFailed, match=r"^rule_unmet: .*still holds the words of 't'"):
+        _never_comply(
+            tmp_path, monkeypatch, {"t": "Without waiving said objections,"}, f"{LEAD} {said}", "t", "judged",
+            kind="transition",
+        )  # fmt: skip
+
+
+#: A firm phrase the sentence splitter cuts in two, with an inline list inside it.
+LISTED = "Responding Party objects to this {item} as compound. Responding Party stands on (i) its objection; (ii) its rights."
+
+
+def test_a_firm_phrase_cut_in_two_is_one_phrase_and_a_removal_by_key_takes_it_all(tmp_path, monkeypatch):
+    """Re-review C (2026-12-03): the subpart split cut an inline list "(i) ...;
+    (ii) ..." into pieces and the book found none of them, so a removal by key
+    silently removed nothing. ";" no longer splits, and a run of parts that is
+    one book entry carries its key."""
+    rows = [*BOOK_ROWS, {"key": "compound", "kind": "objection", "names": ["compound"], "sets": [],
+                         "source": "invented", "text": LISTED}]  # fmt: skip
+    monkeypatch.setattr(sys.modules[__name__], "BOOK_ROWS", rows)
+    words = LISTED.replace("{item}", "Request")
+    md = MD.replace("overbroad. Without", f"overbroad. {words} Without")
+    rule = {"rule_id": "r8", "doc_kinds": ["discovery_response"], "text": "Never use the compound objection."}
+    read = {"rules": [{"rule": "r8", "clauses": [{"quote": "never use the compound objection", "standing": True,
+                                                  "act": "remove_part", "doc_types": ["rfp_response"],
+                                                  "keys": ["compound"]}]}]}  # fmt: skip
+    g = {"items": [{"item": "1", "marks": "Y", "cells": {"1": {"state": "apply", "keys": ["compound"]}}},
+                   {"item": "2", "marks": "N"}]}  # fmt: skip
+    doc = StageDoc(key="00", md=md, doc_type="requests_for_production", hint="requests_for_production")
+    res = stage.run(_job(tmp_path, Model(**{reading.STAGE: read, grid.STAGE: g}), [rule]), doc)
+    assert "compound" not in res.md and "its rights" not in res.md
+    assert "overbroad. Without waiving" in res.md
+
+
 def test_a_refused_grid_or_rule_read_holds_unchecked(tmp_path):
     with pytest.raises(DraftingFailed, match="^rule_unchecked: the rule grid"):
         stage.run(_job(tmp_path / "g", Model(**{grid.STAGE: "{}"})), _doc())
     with pytest.raises(DraftingFailed, match="^rule_unchecked: the firm's rules could not be read"):
         stage.run(_job(tmp_path / "r", Model(**{reading.STAGE: "{}"})), _doc())
+
+
+def test_a_refusal_keeps_its_whole_problem_list_beside_the_job(tmp_path):
+    """2026-12-03: a stop's cause was kept only as the ending's first 480
+    characters, once cut at 105. The whole list is kept in rulebook/."""
+    rows = [{"item": "1", "marks": "YYYY"}, {"item": "2", "marks": "Q"}]
+    with pytest.raises(DraftingFailed) as got:
+        stage.run(_job(tmp_path / "g", Model(**{grid.STAGE: {"items": rows}})), _doc())
+    kept = json.loads((tmp_path / "g" / stage.DIR / "refused-00.json").read_text())
+    assert kept["reason"] == "rule_unchecked: the rule grid for document 00 was refused"
+    assert len(kept["problems"]) == 2 and str(got.value) == f"{kept['reason']}: {'; '.join(kept['problems'])}"
+    with pytest.raises(DraftingFailed):
+        stage.run(_job(tmp_path / "r", Model(**{reading.STAGE: "{}"})), _doc())
+    assert json.loads((tmp_path / "r" / stage.DIR / "refused-rules.json").read_text())["problems"]
 
 
 def test_a_made_sentence_the_recheck_cannot_find_holds_unmet(tmp_path, monkeypatch):

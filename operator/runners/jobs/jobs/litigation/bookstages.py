@@ -16,7 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from . import book, courtdates, deliver, gates, percase, printout, review as review_mod
+from . import book, courtdates, deliver, gates, layout, percase, printout, review as review_mod, upcoming
 from .outcome import LitigationFailed
 from .tools import dump
 
@@ -41,6 +41,7 @@ class BookStages:
     _matters: Any
     _court_only: Any
     _put: Any
+    firm: Any
 
     def _out(self) -> Path:
         return self.data / "out" / f"Litigation status {self.today.isoformat()} (Operator {self.job.job_id[-6:]}).xlsx"
@@ -56,7 +57,7 @@ class BookStages:
             self.log(f"[calendar] no seat to read the calendar from ({type(exc).__name__})")
             seat = None
         cal = courtdates.pull(seat, [str(m["matter_id"]) for m in finals], self.data, self.log)
-        shown = courtdates.shown(finals, cal, self.today)
+        shown = upcoming.for_run(self, courtdates.shown(finals, cal, self.today), seat)
         dump(self.data / "shown.json", shown)
         return shown
 
@@ -95,9 +96,11 @@ class BookStages:
         """The printable PDF (``printout.py``) from the same shown values; a
         leak in its text deletes it and fails the run, as for the workbooks."""
         note = DISCOVERY_AS_LAST_READ if self._court_only() else ""
-        stats = printout.build(self._shown(), self._printout_out(), self.today, discovery_note=note)
+        stats = printout.build(
+            self._shown(), self._printout_out(), self.today, discovery_note=note, layout=layout.for_firm(self.firm)
+        )
         leaks = printout.scan(self._printout_out())
-        dump(self.data / "book-printout.json", {**stats, "leaks": leaks})
+        dump(self.data / "book-printout.json", {**stats, "leaks": leaks, **printout.refused_note(self.firm, self.log)})
         if leaks:
             self._printout_out().unlink(missing_ok=True)
             raise LitigationFailed(
@@ -126,7 +129,11 @@ class BookStages:
         self._ensure_per_case()
         args = (self.data, self.job.job_dir, self._out(), self._shown(), self._matters())
         status = review_mod.run(
-            *args, tagged=self._tagged(), per_case=self._per_case_out(), printout=self._printout_out()
+            *args,
+            tagged=self._tagged(),
+            per_case=self._per_case_out(),
+            printout=self._printout_out(),
+            printout_layout=layout.for_firm(self.firm),
         )
         self._put("review_status", status)
 

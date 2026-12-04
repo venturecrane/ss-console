@@ -39,6 +39,7 @@ _FOUR = (
     "layout_into_library",
     "rules_by_hand",
     "paper_revise",
+    "library_examples",
 )
 
 

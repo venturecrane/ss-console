@@ -193,17 +193,81 @@ def uncorroborated(
     carried. A number or date is now vouched for by the request OR by the
     documents being filed with the note, each text scanned on its own (never
     joined, so no run is made across two documents), and by nothing else: not
-    the matter's other files."""
+    the matter's other files.
+
+    A filed document vouches for a bare number by its digit runs, with two
+    exceptions (2026-12-03, when filed PDFs began to be read):
+
+    * a CODE, a filed token whose digits are joined to letters ("CIV-010",
+      "25CV01234"), vouches only as that whole token: the note's token holding
+      the number must be the same code, case aside. So a form number CIV-010
+      cannot vouch for a matter number 010;
+    * a run inside one of the filed text's own dates or case numbers vouches
+      for nothing on its own: a revision date's year is not a bare year. Those
+      identifiers still match whole, by canonical form.
+
+    Every other filed run vouches as a run, so "$100,000.00" vouches for
+    "$100,000", "pp. 318-320" for "page 318" and "section 4127(a)" for
+    "section 4127": true numbers like those the 2026-12-02 notes were refused
+    for. The request and thread channels keep every digit run: "Matter 203795"
+    and "No. 24-203795" in the firm's own email both vouch for 203795."""
     note_hits = structured(note)
-    sources = [anchor or "", *(t for t in (*thread, *filed) if isinstance(t, str))]
-    known = {h.canonical for src in sources for h in structured(src)}
-    # Every digit run in a source counts, inside a structured span or not:
-    # "Matter 203795" and "No. 24-203795" both vouch for 203795.
-    known_runs = {m.group(0) for src in sources for m in _BARE_RUN_RE.finditer(src)}
+    firm = [anchor or "", *(t for t in thread if isinstance(t, str))]
+    docs = [t for t in filed if isinstance(t, str)]
+    known = {h.canonical for src in (*firm, *docs) for h in structured(src)}
+    known_runs = {m.group(0) for src in firm for m in _BARE_RUN_RE.finditer(src)}
+    codes: set[str] = set()
+    for src in docs:
+        runs, found = _filed_runs_and_codes(src)
+        known_runs |= runs
+        codes |= found
     ambient = ambient_dates(now)
     out = [h for h in note_hits if h.canonical not in known and not (h.kind == "date" and h.canonical in ambient)]
-    out += [h for h in bare_runs(note, outside=[h.span for h in note_hits]) if h.canonical not in known_runs]
+    out += [
+        h
+        for h in bare_runs(note, outside=[h.span for h in note_hits])
+        if h.canonical not in known_runs and _token_at(note, h.span).upper() not in codes
+    ]
     return out
+
+
+#: A token whose digits are joined to letters, with at most a hyphen between:
+#: a form number or a court's case number ("CIV-010", "25CV01234").
+_CODE_RE = re.compile(r"[A-Za-z]-?\d|\d-?[A-Za-z]")
+
+
+def _strip_token(raw: str) -> str:
+    """A whitespace-delimited token without the punctuation around it:
+    "(CIV-010]," is "CIV-010"."""
+    return re.sub(r"^[^0-9A-Za-z]+|[^0-9A-Za-z]+$", "", raw)
+
+
+def _token_at(text: str, span: tuple[int, int]) -> str:
+    """The whole token of ``text`` that holds ``span``."""
+    start = span[0]
+    while start > 0 and not text[start - 1].isspace():
+        start -= 1
+    end = span[1]
+    while end < len(text) and not text[end].isspace():
+        end += 1
+    return _strip_token(text[start:end])
+
+
+def _filed_runs_and_codes(text: str) -> tuple[set[str], set[str]]:
+    """A filed text's (digit runs that vouch alone, codes upper-cased). A token
+    overlapping one of the text's own structured identifiers gives neither."""
+    spans = [h.span for h in structured(text)]
+    runs: set[str] = set()
+    codes: set[str] = set()
+    for m in re.finditer(r"\S+", text):
+        tok = m.group(0)
+        if not any(c.isdigit() for c in tok) or any(a < m.end() and m.start() < b for a, b in spans):
+            continue
+        if _CODE_RE.search(tok):
+            codes.add(_strip_token(tok).upper())
+        else:
+            runs |= {r.group(0) for r in _BARE_RUN_RE.finditer(tok)}
+    return runs, codes
 
 
 def new_message_scan(note: str, *, now: datetime.datetime | None = None) -> tuple[list[str], list[Hit]]:

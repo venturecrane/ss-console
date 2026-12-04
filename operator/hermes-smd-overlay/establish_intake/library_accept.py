@@ -27,6 +27,19 @@ prototype, so a sample paragraph is refused (2026-11-25; until then every
 prototypes file was refused); the slot's accepted file is not the
 one the acceptance says it replaces; or the ledger cannot hold the entry.
 
+AN EXAMPLE (contract ``example``, 2026-12-03) is one of the firm's own finished
+documents, kept whole, whose wording and voice a first draft of the kind
+follows. It is the one contract the no-client-text check does not judge: a
+finished document holds its own case's words by design, and a draft never
+copies them (the drafter is told an example gives FORMAT and VOICE, never
+facts). It still must be a Word package. It may name the set type it is
+(:data:`EXAMPLE_SET_TYPES`), and must for a discovery kind; it is refused for a
+kind no draft reads an example for (:data:`EXAMPLE_KINDS`); several examples are
+accepted for one slot, in order, and an example replaces nothing. Until the
+seat's ``logic_in_code.library_examples`` switch is an exact ``enforce`` an
+example is refused and nothing is written: a seat on an older image reads a
+ledger holding one as unusable, so none goes in before every seat reads it.
+
 HOW IT IS REACHED (design 2026-11-06, piece 3b). A firm administrator chooses one
 of the documents a "set up our ..." job listed; the broker checks the choice in
 code (``workspace_broker/library_setup_choose.py``); the drafting lane's job
@@ -59,10 +72,12 @@ from establish_intake.intake import (
     STATUS_REJECTED,
 )
 from shared import library_ledger as L
+from shared import logic_in_code
 from spec_applier import library as lib
 from spec_applier.applier import SpecApplyError
 
 SCOPE = "library_accept"
+EXAMPLES_HELD = "this seat does not accept examples yet (logic_in_code.library_examples is off); nothing written"
 SUBMISSION = "submission.json"
 COPY_NAME = "file.docx"
 
@@ -76,6 +91,11 @@ DOCUMENT_CLASSES = (
     "depo_outline",
     "letter",
     "settlement_statement",
+    "separate_statement",
+    "motion_package",
+    "minors_compromise",
+    "trial_binder",
+    "production_list",
 )
 
 #: The registry's variants, for the kinds that have them (the rest have none).
@@ -84,6 +104,27 @@ KIND_VARIANTS: dict[str, tuple[str, ...]] = {
 }
 #: Every kind to its variants, the shape ``library_ledger.slot_problems`` reads.
 REGISTRY: dict[str, tuple[str, ...]] = {k: KIND_VARIANTS.get(k, ()) for k in DOCUMENT_CLASSES}
+#: The set types an example of each discovery kind may name: the sets the
+#: drafting job writes (``jobs/drafting/set_items.WORDS``) and, for a response,
+#: the sets it answers (``jobs/drafting/set_types.SET_TYPES``). Pinned to both by
+#: ``runners/jobs/tests/test_drafting_library_examples.py``.
+EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {
+    "discovery_set": (
+        "special_interrogatories",
+        "requests_for_admission",
+        "requests_for_production",
+    ),
+    "discovery_response": (
+        "special_interrogatories",
+        "requests_for_production",
+        "form_interrogatories",
+        "requests_for_admission",
+    ),
+}
+#: The kinds the drafting lane reads examples for (``jobs/library_setup/stock.
+#: EXAMPLE_KINDS``, pinned by the same test): an example of any other kind, a
+#: demand's say, would sit in the library and never be read.
+EXAMPLE_KINDS = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
 #: A demand prototype's tag, the only words its body may hold (``demand/house.py``).
 PROTO_TAG = re.compile(r"\APROTO:\w+\Z")
 #: Why a prototypes file with no declared tag is refused.
@@ -106,13 +147,15 @@ SUBMISSION_FIELDS: dict[str, str] = {
     "acceptance.attorney": "the attorney key, or null for the firm's own file",
     "acceptance.file_id": "the file in the library",
     "acceptance.version": "the accepted saved version",
-    "acceptance.contract": '"styles", "marked" or "prototypes" (a demand reference: its body holds its tags only)',
+    "acceptance.contract": '"styles", "marked", "prototypes" (a demand reference: its body holds its tags only) '
+    'or "example" (a finished document of the firm\'s, kept whole)',
     "acceptance.accepted_by": "who said yes",
     "acceptance.accepted_at": "when, ISO 8601 UTC",
     "acceptance.sha256": "the broker's sha256 of file.docx",
     "acceptance.fixed_strings": "the form's fixed text, a list of strings",
     "acceptance.replaces": "the slot's accepted file this replaces {file_id, version, sha256}, or null",
     "acceptance.chart_source": "a memo's tables' look from another file {from, file_id, sha256}, or null",
+    "acceptance.set_type": "an example's set type (EXAMPLE_SET_TYPES), or null",
 }
 
 _ACCEPTANCE_KEYS = frozenset(
@@ -133,6 +176,7 @@ class Acceptance:
     fixed_strings: tuple[str, ...] = ()
     replaces: L.Replaced | None = None
     chart_source: dict[str, str] | None = None
+    set_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -177,17 +221,22 @@ def parse_submission(sub: Any, data: bytes) -> tuple[Acceptance | None, list[str
     if isinstance(raw, dict) and "chart_source" not in raw:
         # Optional: a broker built before memos took another file's chart look sends none.
         raw = {**raw, "chart_source": None}
+    if isinstance(raw, dict) and "set_type" not in raw:
+        # Optional: only an example names one, and a broker built before examples sends none.
+        raw = {**raw, "set_type": None}
     if not isinstance(raw, dict) or set(raw) != _ACCEPTANCE_KEYS:
         return None, [f"acceptance must carry exactly {sorted(_ACCEPTANCE_KEYS)}"]
     problems = [
         f"acceptance.{k} must be a string"
         for k in sorted(
-            _ACCEPTANCE_KEYS - {"attorney", "fixed_strings", "replaces", "chart_source"}
+            _ACCEPTANCE_KEYS - {"attorney", "fixed_strings", "replaces", "chart_source", "set_type"}
         )
         if not isinstance(raw[k], str)
     ]
     if raw["attorney"] is not None and not isinstance(raw["attorney"], str):
         problems.append("acceptance.attorney must be a string or null")
+    if raw["set_type"] is not None and not isinstance(raw["set_type"], str):
+        problems.append("acceptance.set_type must be a string or null")
     fixed = raw["fixed_strings"]
     if not isinstance(fixed, list) or not all(isinstance(s, str) for s in fixed):
         problems.append("acceptance.fixed_strings must be a list of strings")
@@ -213,6 +262,7 @@ def parse_submission(sub: Any, data: bytes) -> tuple[Acceptance | None, list[str
             chart_source=dict(raw["chart_source"])
             if isinstance(raw["chart_source"], dict)
             else None,
+            set_type=raw["set_type"],
         ),
         [],
     )
@@ -256,8 +306,13 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
         out.append(
             f"at most {MAX_FIXED_STRINGS} fixed strings of at most {MAX_FIXED_CHARS} characters"
         )
+    out += _set_type_refusals(acc) + _example_held(acc)
     if not blank_form.is_word_package(acc.data):
         return [*out, "the file is not a Word document package (.docx)"], ()
+    if acc.contract == L.EXAMPLE:
+        # A finished document of the firm's, kept whole: its case words are the
+        # point of it, and a draft takes only its format and voice (module doc).
+        return out, ()
     document_fixed = None
     if acc.contract == L.PROTOTYPES:
         # A prototypes file is judged strictly: its body may hold its PROTO:<kind>
@@ -271,7 +326,39 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
     return out, checked.fixed_used
 
 
+def _example_held(acc: Acceptance) -> list[str]:
+    """An example is refused until the seat's switch is an exact enforce (module doc)."""
+    if acc.contract != L.EXAMPLE:
+        return []
+    switch = logic_in_code.load_switch(logic_in_code.LIBRARY_EXAMPLES)
+    if switch.mode == logic_in_code.ENFORCE and switch.error is None:
+        return []
+    return [EXAMPLES_HELD]
+
+
+def _set_type_refusals(acc: Acceptance) -> list[str]:
+    if acc.contract == L.EXAMPLE and acc.kind not in EXAMPLE_KINDS:
+        return [
+            f"no document of kind {acc.kind!r} is drafted from an example ({list(EXAMPLE_KINDS)})"
+        ]
+    allowed = EXAMPLE_SET_TYPES.get(acc.kind, ())
+    if acc.contract == L.EXAMPLE and allowed and acc.set_type is None:
+        return [f"a {acc.kind} example must say which kind of set it is ({list(allowed)})"]
+    if acc.set_type is None:
+        return []
+    if acc.contract != L.EXAMPLE:
+        return ["only an example names a set type"]
+    if acc.set_type not in allowed:
+        return [
+            f"set type {acc.set_type!r} is not one a {acc.kind} example may name ({list(allowed)})"
+        ]
+    return []
+
+
 def _slot_problems(ledger: L.Ledger, acc: Acceptance) -> list[str]:
+    if acc.contract == L.EXAMPLE:
+        # An example joins its slot's list; it replaces nothing.
+        return [] if acc.replaces is None else ["an example replaces nothing; nothing written"]
     current = ledger.entry_for(acc.kind, acc.attorney)
     now = L.Replaced(current.file_id, current.version, current.sha256) if current else None
     if now == acc.replaces:
@@ -343,6 +430,7 @@ def _entry(acc: Acceptance, digest: str) -> L.Entry:
         accepted_by=acc.accepted_by,
         accepted_at=acc.accepted_at,
         chart_source=acc.chart_source,
+        set_type=acc.set_type,
     )
 
 
@@ -405,6 +493,8 @@ def accept_file(acc: Acceptance, vault: Vault) -> AcceptResult:
 __all__ = [
     "COPY_NAME",
     "DOCUMENT_CLASSES",
+    "EXAMPLE_KINDS",
+    "EXAMPLE_SET_TYPES",
     "SCOPE",
     "SUBMISSION",
     "SUBMISSION_FIELDS",

@@ -405,11 +405,10 @@ def test_two_different_sets_of_one_type_and_number_stop_served_ambiguous(tmp_pat
 @pytest.mark.parametrize(
     "over",
     [
-        {"propounding_party": "Defendant OMEGA EXAMPLE LLC"},  # a party not on the page
-        {"set_number": 2},  # on no SET line
+        # A party, a set number or a date the paper itself settles is taken from the
+        # paper (test_drafting_served_settles.py); these two it cannot settle.
         {"set_type": "requests_for_admission"},  # not the title code read
         {"responding_party": f"Defendant {DEF}"},  # on the page, but not our client
-        {"date_served": "2026-09-09"},  # a date not on the page
     ],
 )
 def test_a_read_value_code_cannot_confirm_goes_to_smd_never_trusted(tmp_path, over):
@@ -562,8 +561,10 @@ def _two_forms(tmp_path: Path) -> list[dict]:
              "path": paths[1]}]  # fmt: skip
 
 
-def test_an_emailed_copy_of_a_served_form_folds_by_its_pixel_read_before_any_model_read(tmp_path, monkeypatch):
-    """F1: two forms whose $0 pixel read agrees (checked numbers and revision) are one set."""
+def test_an_emailed_copy_of_a_served_form_is_one_set_by_its_pixel_read(tmp_path, monkeypatch):
+    """F1: two forms whose $0 pixel read agrees (checked numbers and revision) are one set. A form
+    prints no responding line code can read, so both are read first (``served_fold._same_set``):
+    the same boxes for one responding party are then one set (``served_holds.settle_label``)."""
     from jobs.drafting.forms import read_stage
 
     read = {"checked": ["1.1", "6.4", "8.1"], "form_revision": "Rev. January 1, 2024"}
@@ -571,10 +572,11 @@ def test_an_emailed_copy_of_a_served_form_folds_by_its_pixel_read_before_any_mod
     data, jd = matter(tmp_path, _two_forms(tmp_path))
     fake = Fake({"DISC-001": THREE["DISC-001"]})
     run(data, jd, fake)
-    assert len(fake.seen) == 1
-    assert json.loads((jd / served.FILE).read_text())["sets"][0]["source"] == "ff"
+    assert len(fake.seen) == 2
+    (s,) = json.loads((jd / served.FILE).read_text())["sets"]
+    assert s["source"] == "ff"
     rows = {r["id"]: r for r in json.loads((jd / served_find.REPORT).read_text())["candidates"]}
-    assert "a copy of" in rows["fa"]["why"]
+    assert "a copy of" in rows["fa"]["why"] and "the same checked boxes" in rows["fa"]["why"]
     # Two forms whose boxes differ are two papers: both read, and one label stops served_ambiguous.
     marks = iter([read, {**read, "checked": ["1.1", "9.1"]}])
     monkeypatch.setattr(read_stage, "pixel_read", lambda path: next(marks))

@@ -93,3 +93,36 @@ kinds:
     variants: []
     produced_by: [chat_tool]
     reader: client
+
+  # Made in a chat turn by the skill named for each (2026-12-03): every draft names
+  # its class, so each starts from the firm's own file of its kind. A production
+  # list with no firm file is a plain list (library_pick.PLAIN_KINDS).
+  - key: separate_statement
+    library_title: Separate Statement
+    variants: []
+    produced_by: [chat_tool]
+    reader: court
+
+  - key: motion_package
+    library_title: Motion Package
+    variants: []
+    produced_by: [chat_tool]
+    reader: court
+
+  - key: minors_compromise
+    library_title: Minors Compromise
+    variants: []
+    produced_by: [chat_tool]
+    reader: court
+
+  - key: trial_binder
+    library_title: Trial Binder
+    variants: []
+    produced_by: [chat_tool]
+    reader: court
+
+  - key: production_list
+    library_title: Production List
+    variants: []
+    produced_by: [chat_tool]
+    reader: internal

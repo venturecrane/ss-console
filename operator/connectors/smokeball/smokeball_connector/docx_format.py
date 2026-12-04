@@ -88,6 +88,11 @@ DOCUMENT_CLASSES = (
     "depo_outline",
     "letter",
     "settlement_statement",
+    "separate_statement",
+    "motion_package",
+    "minors_compromise",
+    "trial_binder",
+    "production_list",
 )
 
 # ---- Rendering -----------------------------------------------------------------

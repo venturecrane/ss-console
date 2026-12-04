@@ -32,7 +32,7 @@ from typing import Any
 
 from ... import proof_mode
 from ...llm import Item, Result
-from .. import courtdates, defstatus, deliver, gates, inventory, manifest, passes, printout
+from .. import courtdates, defstatus, deliver, gates, inventory, layout, manifest, passes, printout
 from ..outcome import LitigationFailed, LitigationHold, Verdict
 from ..run import STAGES, LitigationRun
 from ..tools import dump
@@ -468,7 +468,9 @@ class Discovery12Run(LitigationRun):
         except Exception:  # noqa: BLE001 - no seat (an offline replay): the papers' dates stand alone
             seat = None
         cal = courtdates.pull(seat, [str(m["matter_id"]) for m in out], self.data, self.log)
-        return courtdates.shown(out, cal, self.today)
+        from ..upcoming import for_run  # the Upcoming Dates values, as the status list shows them
+
+        return for_run(self, courtdates.shown(out, cal, self.today), seat)
 
     def _completed(self) -> list[dict[str, Any]]:
         """final.json completed from the status list's own values (``complete.py``),
@@ -498,9 +500,9 @@ class Discovery12Run(LitigationRun):
         gates.leak_gate(self._out(), self.data / "book.json", stats)
         shown = self._status_values(finals)
         dump(self.data / "shown.json", shown)
-        pstats = printout.build(shown, self._pdf(), self.today)
+        pstats = printout.build(shown, self._pdf(), self.today, layout=layout.for_firm(self.firm))
         leaks = printout.scan(self._pdf())
-        dump(self.data / "book-printout.json", {**pstats, "leaks": leaks})
+        dump(self.data / "book-printout.json", {**pstats, "leaks": leaks, **printout.refused_note(self.firm, self.log)})
         if leaks:
             self._pdf().unlink(missing_ok=True)
             raise LitigationFailed(f"leak_found: the built print-out carries internal text in {len(leaks)} places")
@@ -508,7 +510,7 @@ class Discovery12Run(LitigationRun):
     def _review(self) -> None:
         built = self._json("book.json")
         problems = book.check(self._out().read_bytes(), self._json("final-complete.json"))
-        problems += printout.check(self._pdf(), self._json("shown.json"))
+        problems += printout.check(self._pdf(), self._json("shown.json"), layout.for_firm(self.firm))
         dump(self.data / "review.json", {"problems": problems, "rows": built.get("rows")})
         if problems:
             raise LitigationFailed(f"review_held: {len(problems)} findings in the built files; nothing was filed")
@@ -612,5 +614,6 @@ class Discovery12Run(LitigationRun):
                 "review": "code_only",
                 "review_cents": 0,
                 "review_model": "",
+                **self._printout_alerts(),
             },
         )

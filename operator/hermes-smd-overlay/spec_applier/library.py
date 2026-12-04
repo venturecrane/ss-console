@@ -172,10 +172,10 @@ def library_signature(s3_client: Any, bucket: str, slug: str) -> str | None:
 def _pull_copies(
     s3_client: Any, bucket: str, slug: str, ledger: Any
 ) -> tuple[dict[str, bytes], list[str]]:
-    """Each copy the ledger's entries name, verified against its name BEFORE install."""
+    """Each copy the ledger's current entries name, a later release's too, checked BEFORE install."""
     copies: dict[str, bytes] = {}
     errors: list[str] = []
-    for digest in sorted({e.sha256 for e in ledger.entries}):
+    for digest in sorted(ledger.file_shas()):
         key = copy_key(slug, digest)
         data = get_object(s3_client, bucket, key)
         if data is None:

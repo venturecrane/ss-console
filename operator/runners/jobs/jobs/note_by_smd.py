@@ -224,8 +224,29 @@ def _unrecorded_filing(a: argparse.Namespace, audit_db: str | None, request_db: 
 
 # -- the documents filed with the note ----------------------------------------------
 
-#: The files whose words this command reads: a Word file, or plain text.
+#: The files whose words this command reads: a Word file, a PDF, or plain text.
 TEXT_SUFFIXES = (".txt", ".md")
+
+
+def _pdf_words(raw: str, data: bytes) -> str:
+    """A filed PDF's words: every page's text layer plus each form field's
+    value, through the lanes' one PDF reader.
+
+    WHY (2026-12-03). A reply was refused for naming a court form's number and
+    revision date, both printed on the fillable PDF it had just filed, because
+    a PDF handed the check no text at all. A PDF that will not open, or that
+    has no words to read (a scan with no text layer), is refused as before: it
+    can vouch for nothing."""
+    from .matter.pdf import page_texts  # the one PDF reader
+
+    try:
+        pages = page_texts(data, fields=True)
+    except Exception as exc:  # any open failure means the words cannot be read: refused, named
+        raise Refused(f"--filed {raw}: this PDF cannot be opened ({type(exc).__name__})") from exc
+    text = "\n".join(pages)
+    if not text.strip():
+        raise Refused(f"--filed {raw}: this PDF has no words to read (a scan with no text layer)")
+    return text
 
 
 def filed_documents(paths: list[str]) -> list[dict[str, str]]:
@@ -245,8 +266,10 @@ def filed_documents(paths: list[str]) -> list[dict[str, str]]:
             text = docx_text(path)
         elif path.suffix.lower() in TEXT_SUFFIXES:
             text = data.decode("utf-8", errors="replace")
+        elif path.suffix.lower() == ".pdf":
+            text = _pdf_words(raw, data)
         else:
-            raise Refused(f"--filed {raw}: only a Word (.docx) or text file's words are read here")
+            raise Refused(f"--filed {raw}: only a Word (.docx), PDF or text file's words are read here")
         out.append({"sha256": hashlib.sha256(data).hexdigest(), "text": text})
     return out
 

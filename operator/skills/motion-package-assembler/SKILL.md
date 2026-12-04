@@ -232,7 +232,7 @@ checklist and marks each item for the attorney to confirm; it never silently sel
 6. **Stage + log** - return the assembled package as a **draft staged for the attorney to
    finalize and file**, with the component checklist, the format-confirm prompts, the
    staged hearing, and the tentative-ruling reminder. The assembled artifact is a Word document: file it with
-   `mcp_smokeball_render_docx_draft` (Shape A in `references/output-format.md` is the
+   `mcp_smokeball_render_docx_draft` with `document_class="motion_package"` (Shape A in `references/output-format.md` is the
    `draft_markdown`) and confirm it with `get_file` and a `read_document` spot check;
    the note names the file. Log with
    one file note (`create_memo`). It does not file with the court, serve, or reserve,
