@@ -38,7 +38,7 @@ from ... import firm_wording
 from ...demand import deliver
 from .. import served
 from ..outcome import DraftingFailed, DraftingHold
-from ..rulebook import book as book_mod, hook as rule_hook, reading as rule_reading, stage as rule_stage
+from ..rulebook import book as book_mod, hook as rule_hook, left_notes, reading as rule_reading, stage as rule_stage
 from ..rulebook.types import SET_DOC, Applied, Finding, Instruction, Left, StageDoc, StageJob, StageResult
 from ..paper import carry, target as tg
 from . import fetch_filed, index_fix, instructions as ins_mod, markers, notes_book, prior as prior_mod
@@ -163,18 +163,22 @@ def values(run: Any) -> None:
 
 
 def stage_left(run: Any) -> None:
-    """Hold when the stage left any response it was asked to change: a set
-    filed without what the attorney, a letter or the firm's rule asked is a
+    """Hold when the stage left a response the REQUEST or the other side's
+    LETTER asked to change: a set filed without what the attorney asked is a
     wrong document (2026-12-02). An objection the firm's book has no sentence
     for is ``objection_not_in_book``, named by document and number: an added
     objection is only ever the book's words or a firm rule's phrase, and SMD
     finishes the rest. Any other change left (an exhibit the index cannot
     name, no place to put it) is ``stage_left``. Nothing is filed. Also
     checked again before the first upload (``set_run._plan``), after any
-    rebase ran the stage again."""
+    rebase ran the stage again. What a firm RULE asked and the stage left
+    holds nothing: it is filed as given and named in the notes (rule keeper
+    R1, 2026-12-04; ``rule_rows``)."""
     missing, other = [], []
     for k in run._scoped():
-        left = (run._ujson(k, STAGE_FILE) or {}).get("left") or []
+        left = [
+            x for x in (run._ujson(k, STAGE_FILE) or {}).get("left") or [] if not left_notes.firm(x.get("source", ""))
+        ]
         missing += [
             f"unit {k:02d} No. {n}"
             for n in dict.fromkeys(str(x["item"]) for x in left if x["reason"] == PHRASE_MISSING)
@@ -188,6 +192,16 @@ def stage_left(run: Any) -> None:
         raise tg.held("objection_not_in_book", "; ".join(missing))
     if other:
         raise tg.held("stage_left", "; ".join(other))
+
+
+def rule_rows(run: Any) -> list[tuple[str, str, str, str]]:
+    """Every firm-rule row the stage left, as (document, item, reason, source),
+    for the delivered reason (``left_notes.reason``)."""
+    out = []
+    for k in run._scoped():
+        for x in (run._ujson(k, STAGE_FILE) or {}).get("left") or []:
+            out.append((f"unit {k:02d}", str(x["item"]), str(x["reason"]), str(x.get("source", ""))))
+    return out
 
 
 def _doable(exc: ins_mod.InstructionsRefused) -> ins_mod.Read:
@@ -662,5 +676,6 @@ __all__ = [
     "pair_indexes",
     "rebase",
     "render_set",
+    "rule_rows",
     "values",
 ]

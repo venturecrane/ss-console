@@ -365,7 +365,10 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         if state == "RESUME_REQUESTED":
             job.resumes.append(ts)
             continue
-        job.events.append((ts, state, reason_token(md.get("reason"))))
+        token = reason_token(md.get("reason"))
+        if state == "DELIVERED":  # every code it carries: an exhibit hold and a firm rule's defect both
+            token = work_health_drafting.carried(lane, md.get("reason")) or token
+        job.events.append((ts, state, token))
         if state == "DELIVERED":
             job.finished_by = "operator" if md.get("finished_by") == "operator" else None
         if isinstance(md.get("matter_number"), str) and md["matter_number"]:

@@ -13,7 +13,7 @@ from typing import Any, cast
 
 from .. import render
 from ..paper import target as tg
-from . import book, stage
+from . import book, left_notes, stage
 from .types import Ask, Mode, StageDoc, StageJob
 
 #: The stage's reason for an objection the book has no sentence for (``stage.NOTES``).
@@ -22,7 +22,9 @@ PHRASE_MISSING = "phrase_missing"
 #: ``gate.json``. A gate done by a release before the check (its objection could
 #: be a model's sentence, r22 2026-12-02) is done again on resume (:func:`gated`).
 #: The revise lane's stage results and renders carry it too (``revise.book_run.firm_checked``).
-FIRM_CHECK = 1
+#: 2 (rule keeper R1, 2026-12-04): a stage result made before the removal guard
+#: (``parts.asked``) could cut words a rule did not ask to cut, so it is made again.
+FIRM_CHECK = 2
 
 
 def gated(run: Any, gate_json: Any) -> bool:
@@ -63,11 +65,13 @@ def at_gate(run: Any, unit: Any, md: str) -> str:
     body, notes = render.split_notes(md)
     doc = StageDoc(key=unit.key or "doc", md=body, doc_type=unit.variant or run.cls, hint=unit.variant)
     res = stage.run(_job(run, run.data, "first_draft"), doc)
-    missing = dict.fromkeys(x.item for x in res.left if x.reason == PHRASE_MISSING)
+    missing = dict.fromkeys(x.item for x in res.left if x.reason == PHRASE_MISSING and not left_notes.firm(x.source))
     if missing:
-        # An asked objection the firm's book has no words for: never delivered
-        # dropped, never a sentence of the model's (r22, 2026-12-02). SMD's.
+        # An objection the request asked that the firm's book has no words for:
+        # never delivered dropped, never a model's sentence (r22). SMD's. One a
+        # firm RULE asks is left and named in the notes (rule keeper R1).
         raise tg.held("objection_not_in_book", "; ".join(f"{doc.key} No. {n}" for n in missing))
+    left_notes.keep(run.data, doc.key, [(x.item, x.reason, x.source) for x in res.left if left_notes.firm(x.source)])
     if res.md == body and not res.notes:
         return md
     notes = "\n".join([notes, *(f"- {n}" for n in res.notes)]).strip()

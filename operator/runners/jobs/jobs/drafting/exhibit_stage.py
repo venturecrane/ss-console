@@ -105,11 +105,6 @@ def held(data: Path) -> str | None:
     return str(rec["hold"]) if isinstance(rec, dict) and rec.get("hold") else None
 
 
-def reason(data: Path, other: str | None) -> str | None:
-    """A delivered verdict's reason: the exhibits' hold first (SMD's), then ``other``."""
-    return "; ".join(x for x in (held(data), other) if x) or None
-
-
 def hold(data: Path, why: str, log: Any = print) -> str:
     """Set the plan aside and record the hold; returns the reason."""
     data = Path(data)

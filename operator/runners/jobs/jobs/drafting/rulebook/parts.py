@@ -238,8 +238,11 @@ def _clause(p: Part, s: int, e: int) -> tuple[int, int] | None:
         a += 1
     if re.search(r"[,:]", p.text[a:s]):
         return None
-    if p.role == "transition":
+    if p.role == "transition" and _lead_only(p) is None:
         return a, len(p.text.rstrip())
+    # A transition that carries an answer behind its lead (review R1-1, 2026-12-04:
+    # "..., Responding Party will produce the following documents:" was cut whole)
+    # ends at its first comma or colon, like any other part.
     m = _CLAUSE_END.search(p.text, e)
     if not m or m.group() not in ",:":
         return None
@@ -262,6 +265,59 @@ def ends_open(parts: tuple[Part, ...]) -> bool:
     or a sentence ending ":"."""
     last = parts[-1] if parts else None
     return bool(last) and (last.role == "transition" or last.text.rstrip(" \"'”").endswith(":"))
+
+
+#: A transition's own "Responding Party responds as follows:": no answer behind the lead.
+_RESPONDS = re.compile(r"(?i)^\S+(?:\s+\S+)?\s+responds?\s+as\s+follows:?$")
+
+
+def _lead_only(p: Part) -> Part | None:
+    """A sentence that opens with a transition's lead and carries an answer
+    behind it ("Without waiving said objections, Responding Party will
+    produce ..."), as the lead alone; None when it is no such sentence."""
+    rest = vocab.lead_rest(p.text)
+    if rest is None or _RESPONDS.match(rest):
+        return None
+    m = vocab.LEAD.match(p.text)
+    at = m.start("rest") if m else -1
+    return Part(p.text[:at].rstrip(), p.role, p.key, p.ground, p.block, p.at) if at > 0 else None
+
+
+def _bare_transition(p: Part) -> bool:
+    """A transition with no answer behind it: the book's or the paper's own."""
+    return (p.role == "transition" or vocab.transition(p.text)) and (
+        vocab.lead_rest(p.text) is None or bool(_RESPONDS.match(vocab.lead_rest(p.text) or ""))
+    )
+
+
+def asked(cut: list[Part], whole: set[Part], quote: str, keys: frozenset[str] = frozenset()) -> list[Part] | None:
+    """The removal guard (rule keeper R1, 2026-12-04): what a removal may cut of
+    ``cut``, checked by the WORDS removed, never by a sentence's role. Each part
+    must be, whole, one of: a removed book entry's sentence (a part keyed by one
+    of ``keys``, the entries the removal names, or in ``whole``, the runs that
+    say a removed entry's words, :func:`spoken`, and the pieces :func:`inside`
+    and :func:`lead_ins` cut out); the clause's own words
+    (``quote``, the rule's words the clause was read from); or a transition with
+    no answer behind it. Anything else, a sentence whose lead alone could go
+    among them (review R1-6: the rest of what was named would stay, and the
+    removal would read as done), would cut or claim words the rule did not ask
+    to cut: None, and nothing of the removal is made (the stage leaves it
+    ``shared_sentence``). A lead-in is cut out of a longer sentence only as a
+    piece (:func:`lead_ins`), which ends at its first comma or colon."""
+    own = Said([quote]) if quote.strip() else None
+    for p in cut:
+        if not (p.key in keys or p in whole or _bare_transition(p) or (own is not None and own.spans(p.text))):
+            return None
+    return list(cut)
+
+
+def trails(tail: Part, whole: set[Part], keys: frozenset[str] = frozenset()) -> bool:
+    """Whether the part a removal leaves leading into nothing (:func:`dangling`)
+    may go with it: a removed entry's sentence (keyed by one of ``keys``, or in
+    ``whole``) or a transition with no answer behind it, never a sentence that
+    still says something ("Responding Party will produce the following:"), even
+    one the book keys (review R1-2)."""
+    return tail.key in keys or tail in whole or _bare_transition(tail)
 
 
 def holds(parts: tuple[Part, ...], sentence: str) -> list[Part]:

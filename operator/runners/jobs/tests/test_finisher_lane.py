@@ -403,3 +403,48 @@ def test_a_rule_with_no_words_does_not_hold_a_revision_with_the_stage_off(world:
     rows = [{"ask": 1, "region": "block:10", "old": "None were sent.", "new": "There are no letters."}]
     got = _finish(lane, seat, rows, [{"i": 1, "quote": req}])
     assert got["ok"] and got["accepted"] and got["filed"], got
+
+
+# ---- rule keeper R1 (2026-12-04): what the finisher's firm-rules check stops on ----------------
+@pytest.mark.parametrize(
+    "left, stops, key",
+    [
+        # the revision: an objection with no book words stops as before R1; a sentence that says more (R1-7)
+        (("rule:r1", "phrase_missing"), "objection_not_in_book", "finisher"),
+        (("email", "phrase_missing"), "objection_not_in_book", "finisher"),
+        (("rule:r1", "shared_sentence"), "rule_unmet", "finisher"),
+        # the makers' other reasons pass, as before R1 (review N3)
+        (("rule:r1", "no_paragraph"), None, "finisher"),
+        (("rule:r1", "exhibit_unresolved"), None, "finisher"),
+        (("rule:r1", "no_transition"), None, "finisher"),
+        (("rule:r1", "empties_paragraph"), None, "finisher"),
+        (("email", "no_paragraph"), None, "finisher"),
+        # the base as filed is read, never stopped on, for any firm row (review N3)
+        (("rule:r1", "phrase_missing"), None, "finisher-base"),
+        (("rule:r1", "shared_sentence"), None, "finisher-base"),
+        # the finisher writes no notes: a fault of ours still stops, on either call
+        (("rule:r1", "rule_unmet_conflict"), "rule_unmet", "finisher"),
+        (("rule:r1", "rule_unchecked_grid"), "rule_unchecked", "finisher"),
+        (("rule:r1", "rule_unmet_recheck"), "rule_unmet", "finisher-base"),
+    ],
+)
+def test_the_finisher_stops_only_on_what_it_cannot_name(tmp_path, monkeypatch, left, stops, key) -> None:
+    """The stage no longer raises on a firm rule; the finisher, with no notes
+    channel of its own, still stops on a fault of ours, and on the revision on
+    an objection with no book words or a sentence a rule would cut that says
+    more."""
+    from types import SimpleNamespace
+
+    from jobs.drafting.finisher import lane
+    from jobs.drafting.rulebook.types import Left, StageResult
+
+    got = StageResult("invented", (), (Left(left[0], "1", left[1]),))
+    monkeypatch.setattr(lane.rule_stage, "run", lambda *_a, **_k: got)
+    job = SimpleNamespace(data=tmp_path, firm="invented-firm", cls="discovery_response", set_type=None)
+    assert key in ("finisher", lane.BASE_KEY)
+    if stops is None:
+        assert lane._stage(job, "invented", "requests_for_production", lambda *a, **k: None, key) == []
+        return
+    with pytest.raises(lane.Held) as held:
+        lane._stage(job, "invented", "requests_for_production", lambda *a, **k: None, key)
+    assert held.value.code == stops

@@ -86,6 +86,7 @@ from . import (
 from .evidence_lane import CHARGES_LINE, EvidenceLane
 from .forms import lane_hook as form_hook
 from .placing import Placing
+from .rulebook import left_notes
 from .run_ask import DoorwayAsk
 from .run_free import RESPONSE as RESPONSE, FreeStages
 from .served_plan import DiscoveryPlan
@@ -461,8 +462,12 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         return Verdict(
             "delivered",
             stage="file",
-            # Exhibits held (SMD paged) first, then a set already drafted on the matter (named in the reply).
-            reason=exhibit_stage.reason(self.data, served_mod.prior_reason(rows or [])),
+            # Exhibits held first (SMD paged, its code read by the hourly triage), then a set already
+            # drafted on the matter (named in the reply), then a firm rule's defect or a firm rule left
+            # (``rulebook/left_notes``; the triage names every code it carries, review F1).
+            reason=left_notes.compose(
+                left_notes.kept(self.data), exhibit_stage.held(self.data), served_mod.prior_reason(rows or [])
+            ),
             folder_id=str(rec.get("folder_id")),
             files=[{"name": m["name"], "size": m["bytes"], "role": m.get("role")} for m in manifest],
             proof=proof,

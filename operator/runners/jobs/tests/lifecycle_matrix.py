@@ -1060,6 +1060,27 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # A change step 2 already served ends as it did: its act now decided by code from his quote.
     ("change_step_two_served_ends_as_before", "", "firm", ("delivered",), "", "",
      "test_drafting_revise_onepath.py::test_an_objection_added_to_response_4_keeps_its_answer"),
+    # Rule keeper R1 (2026-12-04): the firm-rules stage never halts a request over a firm rule. Each
+    # once held or failed the whole job; now delivered, the rule named in the attorney notes. A fault of
+    # ours (grid or read refused, a conflict, a recheck miss) is named to SMD every time; a rule left
+    # and nothing worse (``rule_left``) never pages. The firm hears no table line: the attorney notes
+    # name the rule (review F6, as ``endings.SILENT_DELIVERED``).
+    ("rule_grid_refused_delivers_named", "rule_unchecked_grid", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_rulebook_stage.py::test_a_refused_grid_or_rule_read_is_delivered_unchecked_and_named"),
+    ("rule_read_refused_delivers_named", "rule_unchecked_read", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_rulebook_stage.py::test_a_refused_grid_or_rule_read_is_delivered_unchecked_and_named"),
+    ("rule_conflict_delivers_named", "rule_unmet_conflict", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_rulebook_stage.py::test_a_conflict_is_left_on_its_response_and_named"),
+    ("rule_recheck_miss_delivers_as_given", "rule_unmet_recheck", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_rulebook_stage.py::test_a_made_sentence_the_recheck_cannot_find_returns_the_whole_document_as_given"),
+    ("rule_no_index_production_set_files", "rule_left", "smd", ("delivered",), "", "notes_only",
+     "test_drafting_revise_onepath_review.py::test_a_firm_rule_the_stage_left_files_the_change_and_names_the_rule"),
+    ("rule_missing_book_ground_delivers", "rule_left", "smd", ("delivered",), "", "notes_only",
+     "test_drafting_rulebook_first_draft.py::test_a_first_draft_gated_before_the_check_is_gated_again_and_named"),
+    ("rule_shared_sentence_never_cut", "rule_left", "smd", ("delivered",), "", "notes_only",
+     "test_drafting_rulebook_stage.py::test_a_sentence_that_also_says_something_else_is_never_cut"),
+    ("email_change_left_still_holds", "held_for_smd", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_revise_onepath_review.py::test_an_email_change_left_still_holds_beside_a_firm_rule_left"),
 )  # fmt: skip
 
 
