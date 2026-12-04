@@ -29,7 +29,7 @@ from ...filing import full_name
 from .. import windows as WN
 from ..update import noteheading as NH
 from ..update.select import PAGE_MARK
-from . import signals as S
+from . import labels as L, signals as S
 
 #: (page number, line number in the file's text): where one line of a file is.
 Addr = tuple[int, int]
@@ -110,27 +110,15 @@ class FileCut:
     residual_pages: dict[int, str]
     #: Every line address of the file, for the partition invariant.
     every: list[Addr]
-    #: Each run of pages that hold words but no dated heading (ahead of the
-    #: first one, or a new document a page title starts after a dated note),
-    #: as a section no date keys: what an index request would date.
+    #: Each run of residual pages that hold words (no opening line and no
+    #: accepted label date keys them), as a section no date keys.
     undated: list[Section] = field(default_factory=list)
+    #: page -> its accepted label (``labels``), for the pages a reader labelled.
+    labels: dict[int, L.Label] = field(default_factory=dict)
 
     @property
     def name(self) -> str:
         return full_name(self.file)
-
-    def promote(self, sec: Section, date: str) -> None:
-        """An undated section dated by an index request: out of the residual, among the sections in file order."""
-        sec.date = date
-        sec.dates.add(date)
-        sec.heads = {date}
-        mine = sec.addrs()
-        self.residual = [ln for ln in self.residual if (ln[0], ln[1]) not in mine]
-        for p in sec.pages:
-            self.residual_pages.pop(p, None)
-        self.sections.append(sec)
-        self.sections.sort(key=lambda s: s.start)
-        self.undated = [u for u in self.undated if u is not sec]
 
 
 #: A line among a page's first EDGE letterhead lines (``signals.letterhead``),
@@ -188,7 +176,7 @@ def new_document(title: str | None, running: str | None, dated: bool) -> bool:
     """A page with no dated heading whose title names another document than the
     running section's (not a "(continued)" page of it) starts a document no
     date keys: it never rides into the visit above it (plan, "Sections code
-    cannot date": an index request, then a residual window)."""
+    cannot date"). The fallback when a page has no label."""
     return (
         bool(title)
         and not dated
@@ -230,11 +218,17 @@ def page_lines(txt: str, pages: list[WN.Page]) -> list[list[tuple[int, str]]]:
     ]
 
 
-def cut_file(file_index: int, f: dict[str, Any], txt: str, cfg: Any, canon: Any) -> FileCut:
-    """The file's text (``text/<id>.txt``) cut into sections and residual pages."""
+def cut_file(
+    file_index: int, f: dict[str, Any], txt: str, cfg: Any, canon: Any, labels: L.LabelsFor | None = None
+) -> FileCut:
+    """The file's text (``text/<id>.txt``) cut into sections and residual pages:
+    a page with an opening line (``signals.opening``) by its lines, else by its
+    label (``_by_label``), else by its page title (``new_document``)."""
     pages = WN.pages_of(txt)
     if not pages:  # no page marks (a word-processing file): the file is one page 1
         pages = [WN.Page(1, 0, len(txt), txt)]
+    record = [pg for pg in pages if not S.residual_page(pg.text, cfg)]
+    page_labels = labels(f, record, canon) if labels is not None and record else {}
     sections: list[Section] = []
     whole: dict[int, str] = {}
     held: dict[int, list[tuple[int, int, str]]] = {}  # residual pages' lines
@@ -250,22 +244,21 @@ def cut_file(file_index: int, f: dict[str, Any], txt: str, cfg: Any, canon: Any)
             whole[pg.number] = why
             held[pg.number] = [(pg.number, n, ln) for n, ln in numbered]
             continue
-        fac = S.facility(pg.text, canon) or None
-        top = set(NH.top_lines(pg.text)) | set([t for t in pg.text.split("\n") if t.strip()][:TOP_LINES])
-        summary = bool(S.DISCHARGE_SUMMARY.search("\n".join(S.letterhead(pg.text) + list(top))))
+        fac, top, summary, named, dated = _page_facts(pg, numbered, canon, mast)
         lines = [ln for _, ln in numbered]
         here: list[tuple[int, int, str]] = []  # this page's lines above its first heading
         opened = False
-        named = page_title([t for t in pg.text.split("\n") if t.strip()][:TOP_LINES], mast, fac)
-        dated = any(
-            S.opening(ln, _inked_before(lines, i), top=ln in top, summary=summary) is not None
-            for i, (_, ln) in enumerate(numbered)
-        )
-        if new_document(named, title, dated):
+        if named and not CONTINUED.search(named):
+            prev, title = title, named
+        else:
+            prev = title
+        lab = page_labels.get(pg.number)
+        if not dated and lab is not None:
+            cur = _by_label(lab, pg.number, numbered, fac, cur, sections, held, starts, file_index, f, canon)
+            continue
+        if lab is None and new_document(named, prev, dated):
             cur = None  # this page starts a document no date keys: it does not ride into the note above
             starts.add(pg.number)
-        if named and not CONTINUED.search(named):
-            title = named
         for i, (n, ln) in enumerate(numbered):
             op = S.opening(ln, _inked_before(lines, i), top=ln in top, summary=summary)
             if op is not None and cur is not None and op.date == cur.date and fac == cur.facility:
@@ -299,7 +292,66 @@ def cut_file(file_index: int, f: dict[str, Any], txt: str, cfg: Any, canon: Any)
     for k, s in enumerate(sections, 1):
         s.furniture = furn
         s.sid = f"f{file_index:03d}s{k:03d}"
-    return FileCut(file_index, f, sections, residual, whole, every, undated)
+    return FileCut(file_index, f, sections, residual, whole, every, undated, page_labels)
+
+
+def _page_facts(
+    pg: WN.Page, numbered: list[tuple[int, str]], canon: Any, mast: frozenset[str]
+) -> tuple[str | None, set[str], bool, str | None, bool]:
+    """A page's (letterhead facility, top lines, is a discharge summary, page title, has an opening line)."""
+    fac = S.facility(pg.text, canon) or None
+    inked = [t for t in pg.text.split("\n") if t.strip()]
+    top = set(NH.top_lines(pg.text)) | set(inked[:TOP_LINES])
+    summary = bool(S.DISCHARGE_SUMMARY.search("\n".join(S.letterhead(pg.text) + list(top))))
+    lines = [ln for _, ln in numbered]
+    dated = any(
+        S.opening(ln, _inked_before(lines, i), top=ln in top, summary=summary) is not None
+        for i, (_, ln) in enumerate(numbered)
+    )
+    return fac, top, summary, page_title(inked[:TOP_LINES], mast, fac), dated
+
+
+def _by_label(
+    lab: L.Label,
+    page: int,
+    numbered: list[tuple[int, str]],
+    fac: str | None,
+    cur: Section | None,
+    sections: list[Section],
+    held: dict[int, list[tuple[int, int, str]]],
+    starts: set[int],
+    file_index: int,
+    f: dict[str, Any],
+    canon: Any,
+) -> Section | None:
+    """A page with no opening line, decided by its label; the running section after it.
+
+    In this order: (b) an accepted date other than the running section's, or
+    another facility: a section of kind "page" opens at the page top; (c) the
+    running section's date: the page continues it; (d) no date and no new
+    document: the page continues the running section; (e) otherwise (two
+    accepted dates the line cutter cannot split, a new document with no date,
+    another facility with no date, nothing running): residual. ((a), a page
+    with an opening line, is cut by its lines in ``cut_file``.)"""
+    lines = [(page, n, ln) for n, ln in numbered]
+    where = fac or lab.facility
+    other_place = bool(cur and where and cur.facility and S.facility_key(where) != S.facility_key(cur.facility))
+    if lab.date and (cur is None or lab.date != cur.date or other_place):  # (b)
+        new = Section(file_index, f, lab.date, "page", where)
+        new.dates.add(lab.date)
+        new.heads.add(lab.date)
+        new.lines.extend(lines)
+        sections.append(new)
+        return new
+    same = lab.date is not None  # (c): with (b) passed, the running section's date and place
+    undated = not lab.dates and not lab.starts_document and not other_place  # (d)
+    if cur is not None and (same or undated):
+        cur.lines.extend(lines)
+        return cur
+    held[page] = lines  # (e)
+    if lab.starts_document or lab.dates or other_place:
+        starts.add(page)
+    return None
 
 
 def _undated_runs(

@@ -8,18 +8,18 @@ visit, and writes ``runs/<unit>/visits.json`` and the writer's packets
 (``stages/compose_visits``). In any other form it does nothing and ``map``
 cuts its windows as before.
 
-The cut is code's and costs nothing, but for one request per section code
-cannot date (the pages of a file ahead of its first dated heading): the index
-request on the mechanical tier (``medchron/visits/index``), its count set by
-code, each answer saved under ``runs/<unit>/visit_answers/``. A returned date
-is accepted only when that section prints it on a heading or service line;
-otherwise the pages stay residual. The answers are recorded in
-``visits.json`` (``index_answers``) so ``map``'s re-cut rebuilds the same
-cut without asking again.
+The cut is code's, but for the labeller (``medchron/visits/index``): every
+record page of each file (billing and non-record pages left out) is read on
+the mechanical tier in requests of about 20 consecutive pages, each answer
+saved under ``runs/<unit>/visit_answers/``. A page's date keys it only by the
+acceptance rules in code (``medchron/visits/labels``); a page no line and no
+accepted date keys stays residual. The accepted labels are recorded in
+``visits.json`` (``page_labels``) so ``map``'s re-cut rebuilds the same cut
+without asking again.
 
 Exit 4 (REFUSED, nothing spent): the cut breaks the partition invariant, a
 line of a file in no place or in two (``cut.PartitionError``).
-Exit 75 (FAILED, resumable): an index request was refused or cut off after
+Exit 75 (FAILED, resumable): a labelling request was refused or cut off after
 its attempts; every saved answer is kept and the next run reuses it.
 """
 
@@ -32,7 +32,7 @@ from . import compose_visits as CV, visit_recut as RV
 from .base import StageRun, read_json
 
 #: Exit codes (``medchron/dag``): the partition invariant failed (REFUSED, $0);
-#: an index request failed after its attempts (FAILED, resumable).
+#: a labelling request failed after its attempts (FAILED, resumable).
 EXIT_PARTITION, EXIT_INFRA = 4, 75
 
 
@@ -48,9 +48,9 @@ def run(sr: StageRun) -> int:
     d = sr.slug_dir / "runs" / unit
     d.mkdir(parents=True, exist_ok=True)
     max_tokens = int(sr.cfg.get("levers", "compose_max_tokens", 128000))
-    indexer = IX.Indexer(sr, d)
+    labeller = IX.Indexer(sr, d, getattr(sr.unit, "dob", None))
     try:
-        c = cut(unit_files(sr), sr.cfg, index=indexer)
+        c = cut(unit_files(sr), sr.cfg, labels=labeller)
     except PartitionError as exc:
         sr.log(f"VISIT_CUT REFUSED {unit}: the partition invariant failed: {exc}")
         return EXIT_PARTITION
@@ -58,15 +58,16 @@ def run(sr: StageRun) -> int:
         sr.log(f"VISIT_CUT FAILED {unit}: {exc}; the answers saved so far are kept for the next run")
         return EXIT_INFRA
     packets = build(c, max_tokens)
-    rec = R.write(d, c, packets, packet_chars(max_tokens), {"index_answers": indexer.answers})
+    rec = R.write(d, c, packets, packet_chars(max_tokens), {"page_labels": labeller.recorded})
     for stale in (RV.RECORD, CV.HOLDS):  # a new cut gets its own one re-cut pass and its own holds
         (d / stale).unlink(missing_ok=True)
     n = rec["counts"]
-    dated = sum(1 for v in indexer.answers.values() if v)
+    dated = sum(1 for v in labeller.recorded.values() if v.get("date"))
     sr.log(
         f"visit_cut {unit}: {n['visits']} visits, {n['packets']} packets, {n['residual_windows']} residual windows; "
         f"{n['set_aside_pages']} pages set aside as repeat prints, {n['residual_pages']} residual pages; "
-        f"{indexer.asked} index requests ({dated} returned a date; {n['index_requests_needed']} sections still undated)"
+        f"{labeller.requests} labelling requests for {labeller.pages} pages ({dated} pages keyed by an accepted date; "
+        f"{n['undated_runs']} undated runs left residual)"
     )
     if n["multi_packet_visits"]:
         sr.log(f"  visits needing more than one packet: {n['multi_packet_visits']}")

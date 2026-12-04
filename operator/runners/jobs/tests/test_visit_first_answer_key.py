@@ -22,14 +22,15 @@ and a ``(FILE: <name>, p. N)`` citation. Dates are ISO ``YYYY-MM-DD``.
         section's heading/service lines state); ``.date`` (the ISO date that
         keys it, or None when code cannot date it); ``.facility`` (str or None);
         ``.text`` (its lines joined).
-    ``cut(files, firm_aliases=None, index=None) -> Cut``
+    ``cut(files, firm_aliases=None, labels=None) -> Cut``
         ``files``: {file name: file text}. ``firm_aliases``: {canonical
         facility: [spellings]} (the firm's ``providers.aliases``); a matched
-        letterhead keys the visit by the canonical name. ``index``: the
-        mechanical-tier index request, a callable(Section) -> ISO date or None,
-        called once per section code cannot date; its date is accepted only when
-        printed on a heading or service line of that section, else the section's
-        pages go to ``residual``.
+        letterhead keys the visit by the canonical name. ``labels``: the
+        mechanical-tier labeller (``visits.labels.Labeller``), called once per
+        file with its record pages; a page's date keys it only by code's
+        acceptance (its role, a line of the page printing it that names no
+        signature, loss, print or fax, not the date of birth, inside a stay),
+        else a page with no opening line of its own goes to ``residual``.
         Cut: ``.visits`` ({(date, facility): Visit}, a plain dict);
         ``.residual`` (list of (file_id, page) left for today's windows).
         Visit: ``.key``; ``.sections`` (kept Sections); ``.set_aside`` (items
@@ -289,30 +290,38 @@ def test_example_6_a_negated_finding_left_out_is_a_coverage_miss():
     assert V.coverage(full, [section]) == []
 
 
-def test_example_7_an_index_date_not_printed_on_the_page_is_discarded_and_the_page_is_residual():
-    """Example 7: the index request returns 02/11/2025 for an undated page that
-    prints that date only in its signature: discarded; the page goes to a
-    residual window as today. Code calls the index once per undated section."""
+def Reader(*dates: tuple[str, str]):
+    """A labeller answering every page with the same (date, role) rows; records the files it read."""
+    from jobs.medchron.visits import labels as L
+
+    class Same(L.Labeller):
+        def answers(self, f, batch):
+            self.files = [*getattr(self, "files", []), f["id"]]
+            rows = [{"as_printed": d, "role": role, "line": ""} for d, role in dates]
+            return {pg.number: {"page": pg.number, "service_dates": rows} for pg in batch}
+
+    return Same()
+
+
+def test_example_7_a_label_date_printed_only_in_a_signature_is_refused_and_the_page_is_residual():
+    """Example 7: the labeller calls 02/11/2025 the service date of a page that
+    prints it only in its signature: refused; the page goes to a residual
+    window as today. Code labels each file's record pages once."""
     files = {"pt-misc.pdf": doc("Home exercise review\nPatient performed chin tucks and scapular retraction "
                                 "with good form.\nElectronically signed by J. Roe, PT 02/11/2025")}  # fmt: skip
-    asked = []
-
-    def index(section):
-        asked.append(section)
-        return "2025-02-11"
-
-    c = C().cut(files, index=index)
-    assert len(asked) == 1
+    reader = Reader(("02/11/2025", "service"))
+    c = C().cut(files, labels=reader)
+    assert reader.files == ["pt-misc.pdf"]
     assert c.visits == {}
     assert ("pt-misc.pdf", 1) in c.residual
     all_lines_placed(files, c)
 
 
-def test_example_7b_an_index_date_found_only_in_a_sentence_is_refused():
-    """Example 7 (plan "Sections code cannot date"): a date in a sentence is refused."""
+def test_example_7b_a_date_in_a_sentence_the_reader_calls_the_loss_date_is_refused():
+    """Example 7 (plan "Sections code cannot date"): a date in a sentence keys nothing by its role."""
     files = {"note.pdf": doc("Patient states the pain began 02/11/2025 while lifting boxes at work.\n"
                              "Range of motion limited in rotation.")}  # fmt: skip
-    c = C().cut(files, index=lambda s: "2025-02-11")
+    c = C().cut(files, labels=Reader(("02/11/2025", "loss")))
     assert c.visits == {} and ("note.pdf", 1) in c.residual
 
 

@@ -43,7 +43,7 @@ VISIT_CUT_EXITS: dict[int, tuple[str, str]] = {
     ),
     CUT_INFRA: (
         FAILED,
-        "visit_cut incomplete: an index request was refused or cut off after its retries; every "
+        "visit_cut incomplete: a page-labelling request was refused or cut off after its retries; every "
         "saved answer is kept and a rerun resumes it",
     ),
 }

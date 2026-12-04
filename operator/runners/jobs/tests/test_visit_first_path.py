@@ -86,10 +86,10 @@ class StandInWriter:
         text = content if isinstance(content, str) else "".join(b.get("text", "") for b in content)
         system = params.get("system")
         system = system if isinstance(system, str) else "".join(b.get("text", "") for b in system or [])
-        if system.startswith("You index pages"):  # visit_cut's index request: no section date found
+        if system.startswith("You label pages"):  # visit_cut's labeller: no date on any page
             with self.lock:
                 self.index.append(text)
-            reply = json.dumps({"pages": [{"page": int(p), "sections": []} for p in PAGE.findall(text)]})
+            reply = json.dumps({"pages": [{"page": int(p), "service_dates": []} for p in PAGE.findall(text)]})
         else:
             reply = self.answer(text)
         usage = NS(input_tokens=len(text) // 4, output_tokens=len(reply) // 4)
@@ -157,7 +157,9 @@ def test_every_stage_finished_and_the_writer_got_only_packets_and_windows(ran):
     assert ran["rcs"] == {"visit_cut": 0, "map": 0, "assemble": 0, "merge": 0}, "\n".join(ran["log"][-60:])
     rec = json.loads((ran["d"] / "visits.json").read_text(encoding="utf-8"))
     assert len(ran["writer"].requests) == len(rec["packets"])
-    assert len(ran["writer"].index) == len(rec["index_answers"]) >= 1, "one index request per undated section"
+    files = {k.split(":")[0] for k in rec["page_labels"]}
+    assert len(ran["writer"].index) >= len(files) >= 1, "every file's record pages are labelled"
+    assert all(v["date"] is None for v in rec["page_labels"].values()), "a page printing no date keys nothing"
     assert json.loads((ran["d"] / "visit_recut.json").read_text(encoding="utf-8"))["changed"] is False
     assert any(int(p["parts"]) > 1 for p in rec["packets"]), "the small packet size splits some visit"
     kinds = Counter(p["kind"] for p in rec["packets"])

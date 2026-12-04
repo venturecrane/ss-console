@@ -6,7 +6,7 @@ Causes found on the sample's oversized visits (whitfield, chen, ramirez):
    summary or results print-out "as of" a later day, a disclosure log) rode
    into the dated note above it by contiguity, so one visit carried hundreds
    of pages from other days. A page whose title names another document, with
-   no dated heading, now starts a section no date keys: an index request, then
+   no dated heading, now starts a section no date keys: its page label, then
    a residual window.
 2. That break must not fire on the same note's own pages: a "(CONTINUED)" page,
    a page headed by one of the note's parts ("ASSESSMENT AND PLAN"), or a page
@@ -57,20 +57,22 @@ def test_an_undated_document_after_a_dated_note_does_not_join_its_visit():
     assert all(fc.residual_pages[p] == "undated" for p in (3, 4, 5))
 
 
-def test_an_index_date_promotes_one_undated_document_and_leaves_the_others():
+def test_a_label_date_keeps_one_undated_document_in_its_visit_and_a_new_undated_one_leaves():
+    from jobs.medchron.visits import labels as L
+
     text = doc(
         page("OFFICE VISIT", f"Date of service: 11/10/2025\n{NOTE}"),
         page("REFERRAL", "Referral date 11/10/2025\nReferred to spine surgery for evaluation."),
         page("DISCLOSURE LOG", "Release of information log\nRecords sent to counsel."),
     )
-    asked: list[tuple[int, ...]] = []
 
-    def index(sec):
-        asked.append(sec.pages)
-        return "2025-11-10" if sec.pages == (2,) else None
+    class Reader(L.Labeller):
+        def answers(self, f, batch):
+            rows = {2: {"service_dates": [{"as_printed": "11/10/2025", "role": "service"}], "starts_document": True},
+                    3: {"service_dates": [], "starts_document": True}}  # fmt: skip
+            return {pg.number: {"page": pg.number, **rows[pg.number]} for pg in batch if pg.number in rows}
 
-    c = CUT.cut({"pc.pdf": text}, index=index)
-    assert asked == [(2,), (3,)]
+    c = CUT.cut({"pc.pdf": text}, labels=Reader())
     assert visit_pages(c) == {"2025-11-10": [1, 2]}
     assert c.files[0].residual_pages == {3: "undated"}
 

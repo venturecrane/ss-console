@@ -12,10 +12,10 @@ and the same letterhead facility are one visit, whichever file prints them.
   shared encounter id or JOIN_SHARE of their shingles, never on names alone
   ("Lakeside Urgent Care" and "Lakeside Imaging Associates" stay two).
 * Inside each visit, repeat prints are set aside (``prints``).
-* A file's pages ahead of its first dated heading are one undated section.
-  With an index request (``index``: section -> ISO date or None, called once
-  per undated section) its date is accepted only when a heading or service
-  line of the section prints it; otherwise its pages stay residual.
+* A page with no opening line is decided by its label (``labels``, a reader's
+  per-page date, facility and document start, accepted by code): see
+  ``sections.cut_file``. Pages no line and no accepted label date keys are
+  residual, in runs (``FileCut.undated``).
 
 The partition invariant: every line of every file is in exactly one kept
 section, one set-aside section with a named cover, or one residual page
@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from .signals import shingles
-from . import signals as S
+from . import labels as L, signals as S
 from .prints import Addendum, Aside, Prints, choose
 from .sections import FileCut, Section, cut_file
 
@@ -95,7 +95,7 @@ class Cut:
         return [(str(fc.file["id"]), p) for fc in self.files for p in sorted(fc.residual_pages)]
 
     def undated_sections(self) -> int:
-        """Sections no date keys: what the index requests would date (one each)."""
+        """Runs of residual pages that hold words: no line and no accepted label date keys them."""
         return sum(len(fc.undated) for fc in self.files)
 
 
@@ -144,33 +144,13 @@ def sections(file_text: str, file_id: str, firm_aliases: dict[str, list[str]] | 
     return cut_file(1, f, file_text, None, _canon(None, firm_aliases)).sections
 
 
-def _printed(sec: Section, date: str) -> bool:
-    """`date` is printed on a heading or service line of `sec` (never a signature or a sentence)."""
-    lines = [t for _, _, t in sec.lines]
-    for i, t in enumerate(lines):
-        before = next((b for b in reversed(lines[:i]) if b.strip()), "")
-        op = S.opening(t, before, top=True)
-        if op is not None and op.date == date:
-            return True
-        st = t.strip()
-        if (
-            date in S.dates_in(t)
-            and len(st) <= 80
-            and not st.endswith((".", ",", ";"))
-            and not S.NEVER.search(t)
-            and not S.BANNER.search(t)
-        ):
-            return True
-    return False
-
-
 def cut(
     files: list[dict[str, Any]] | dict[str, str],
     cfg: Any = None,
     read: Callable[[dict[str, Any]], str] | None = None,
     *,
     firm_aliases: dict[str, list[str]] | None = None,
-    index: Callable[[Section], str | None] | None = None,
+    labels: L.LabelsFor | None = None,
 ) -> Cut:
     """The unit's files cut into visits."""
     if isinstance(files, dict):
@@ -181,13 +161,7 @@ def cut(
         rows = files
     canon = _canon(cfg, firm_aliases)
     reader = read or (lambda f: Path(f["text_path"]).read_text(encoding="utf-8", errors="replace"))
-    fcs = [cut_file(k, f, reader(f), cfg, canon) for k, f in enumerate(rows, 1)]
-    if index is not None:
-        for fc in fcs:
-            for sec in list(fc.undated):
-                got = index(sec)
-                if got and _printed(sec, got):
-                    fc.promote(sec, got)
+    fcs = [cut_file(k, f, reader(f), cfg, canon, labels) for k, f in enumerate(rows, 1)]
     out = Cut(fcs, group([s for fc in fcs for s in fc.sections], fcs), canon)
     check(out)
     return out

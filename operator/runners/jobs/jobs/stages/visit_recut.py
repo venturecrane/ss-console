@@ -12,8 +12,8 @@ come from the answers (``medchron/visits/recut`` decides what moves):
   spells it) are a visit's date and facility, with the pages it cites.
 
 With no input the pass records that it ran and changes nothing. Otherwise
-the cut is rebuilt from the unit's files and ``visit_cut``'s saved index
-answers (no request is sent), re-cut, and written again (``visits.json``,
+the cut is rebuilt from the unit's files and ``visit_cut``'s recorded page
+labels (no request is sent), re-cut, and written again (``visits.json``,
 the packets, the set-aside rows of ``pages.jsonl``). A new packet whose text
 is byte-for-byte an old packet's keeps that old number, and so its chunk
 sha and its map; every other new packet takes a number after the old ones.
@@ -32,7 +32,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..medchron.visits import index as IX, record as R, signals as S
+from ..medchron.visits import labels as L, record as R, signals as S
 from ..medchron.visits.cut import PartitionError, cut
 from ..medchron.visits.packets import RESIDUAL, VISIT, Packet, build
 from ..medchron.visits.recut import Moves, recut
@@ -166,7 +166,7 @@ def run(sr: StageRun, d: Path, rows: list[dict[str, Any]], holds: list[dict[str,
     max_tokens = int(sr.cfg.get("levers", "compose_max_tokens", 128000))
     moves = Moves()
     try:
-        c = cut(unit_files(sr), sr.cfg, index=IX.replay(rec.get("index_answers") or {}))
+        c = cut(unit_files(sr), sr.cfg, labels=L.Replay(rec.get("page_labels")))
         c2 = recut(c, got["not_this_visit"], got["residual_entries"], moves)
     except PartitionError as exc:
         sr.log(
@@ -180,7 +180,7 @@ def run(sr: StageRun, d: Path, rows: list[dict[str, Any]], holds: list[dict[str,
     if out["changed"]:
         for i in retired:
             retire(d, i)
-        R.write(d, c2, packets, int(rec.get("packet_chars") or 0), {"index_answers": rec.get("index_answers") or {}})
+        R.write(d, c2, packets, int(rec.get("packet_chars") or 0), {"page_labels": rec.get("page_labels") or {}})
     _write(d, out)
     sr.log(
         f"visit re-cut {sr.unit.unit}: {len(moves.moved)} section(s) moved, {len(moves.refused)} move(s) refused "

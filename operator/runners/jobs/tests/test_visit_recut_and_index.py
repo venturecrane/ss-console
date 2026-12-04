@@ -1,10 +1,12 @@
 """The visit-first cut's two model-facing pieces at $0 (plan chron-visit-first, section 1).
 
-The index request (``medchron/visits/index``, sent by ``stages/visit_cut``):
-one per section code cannot date, on the mechanical tier; a returned date is
-accepted only when the section prints it on a heading or service line; each
-answer is saved under ``runs/<unit>/visit_answers/`` and reused; a request
-refused after its attempts ends ``visit_cut`` with 75.
+The labeller (``medchron/visits/index``, sent by ``stages/visit_cut``): every
+record page of each file, in requests of about 20 consecutive pages, on the
+mechanical tier; a page's date keys it only by code's acceptance
+(``medchron/visits/labels``); each answer is saved under
+``runs/<unit>/visit_answers/`` and reused; the accepted labels are recorded in
+``visits.json`` and replayed by the re-cut at $0; a request refused after its
+attempts ends ``visit_cut`` with 75.
 
 The one re-cut pass (``medchron/visits/recut``, run by ``stages/visit_recut``
 inside ``map``): a NOT-THIS-VISIT row moves a whole section only on a printed
@@ -25,7 +27,7 @@ from typing import Any
 
 import pytest
 
-from jobs.medchron.visits import cut as CUT, index as IX, record as R
+from jobs.medchron.visits import cut as CUT, index as IX, labels as L, record as R
 from jobs.medchron.visits.recut import Moves, recut
 from jobs.stages import compose_visits as CV, visit_cut, visit_recut as RV
 
@@ -79,11 +81,12 @@ class Doorway:
         return NS(text=text, stop_reason=stop)
 
 
-def index_reply(date: str) -> tuple[str, str]:
-    row = {"page": 1, "continues_previous": False, "dates": [], "running_header": "", "note_label": "",
-           "page_of": "", "legible": True,
-           "sections": [{"heading": "Therapy summary", "document_type": "progress note", "date": date, "provider": FAC}]}  # fmt: skip
-    return json.dumps({"pages": [row]}), "end_turn"
+def label_reply(date: str, pages: int = 1) -> tuple[str, str]:
+    """Every page labelled with `date` as its service date (none when empty)."""
+    rows = [{"page": n, "facility": FAC, "starts_document": n == 1,
+             "service_dates": [{"as_printed": date, "role": "service", "line": "Therapy summary"}] if date else []}
+            for n in range(1, pages + 1)]  # fmt: skip
+    return json.dumps({"pages": rows}), "end_turn"
 
 
 def sr_for(tmp: Path, files: dict[str, str], doorway: Doorway | None = None) -> NS:
@@ -110,53 +113,68 @@ def sr_for(tmp: Path, files: dict[str, str], doorway: Doorway | None = None) -> 
 # ---------------------------------------------------------------------------
 
 
-def test_the_index_date_printed_on_a_heading_line_is_accepted_saved_and_reused(tmp_path: Path):
-    sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(index_reply("02/11/2025")))
+def test_a_label_date_printed_on_the_page_is_accepted_saved_recorded_and_reused(tmp_path: Path):
+    sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(label_reply("02/11/2025")))
     assert visit_cut.run(sr) == 0
     assert len(sr.doorway.calls) == 1
     call = sr.doorway.calls[0]
     assert call["stage"] == "visit_cut" and call["model"] == "mech-model"
-    assert "[p.1]" in call["messages"][0]["content"] and '"pages"' in call["system"]
+    assert "[p.1]" in call["messages"][0]["content"] and '"service_dates"' in call["system"]
     rec = R.read(sr.d)
     assert rec is not None and [(v["date"], v["facility"].upper()) for v in rec["visits"]] == [("2025-02-11", FAC)]
-    assert rec["index_answers"] == {"f001u001": "2025-02-11"} and rec["residual"] == []
-    saved = list((sr.d / IX.DIR).glob("index-*.json"))
-    assert len(saved) == 1
+    assert rec["page_labels"]["id-pt:1"]["date"] == "2025-02-11" and rec["residual"] == []
+    assert len(list((sr.d / IX.DIR).glob(f"{IX.KIND}-*.json"))) == 1
     assert visit_cut.run(sr) == 0  # a resume
     assert len(sr.doorway.calls) == 1, "the saved answer is reused, nothing asked twice"
 
 
-def test_an_index_date_the_section_does_not_print_leaves_its_pages_residual(tmp_path: Path):
-    sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(index_reply("02/12/2025")))
+def test_the_recut_replays_the_recorded_labels_without_asking(tmp_path: Path):
+    sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(label_reply("02/11/2025")))
+    assert visit_cut.run(sr) == 0
+    rec = R.read(sr.d)
+    assert rec is not None
+    c = CUT.cut(visit_cut.unit_files(sr), sr.cfg, labels=L.Replay(rec["page_labels"]))
+    assert [(d, f.upper()) for d, f in c.visits] == [("2025-02-11", FAC)]
+    assert CUT.cut(visit_cut.unit_files(sr), sr.cfg).visits == {}, "without the labels the page is residual"
+    assert len(sr.doorway.calls) == 1
+
+
+def test_a_label_date_the_page_does_not_print_leaves_it_residual(tmp_path: Path):
+    sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(label_reply("02/12/2025")))
     assert visit_cut.run(sr) == 0
     rec = R.read(sr.d)
     assert rec is not None and rec["visits"] == []
     assert [(r["file_id"], r["pages"]) for r in rec["residual"]] == [("id-pt", [1])]
 
 
-def test_a_reply_that_is_not_the_index_shape_is_no_date(tmp_path: Path):
-    sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(("I cannot index this.", "end_turn")))
+def test_a_reply_that_is_not_the_label_shape_labels_nothing(tmp_path: Path):
+    sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(("I cannot label this.", "end_turn")))
     assert visit_cut.run(sr) == 0
-    assert len(sr.doorway.calls) == 2  # asked again once, then no date
-    assert R.read(sr.d)["visits"] == []  # type: ignore[index]
+    assert len(sr.doorway.calls) == 2  # asked again once, then no label
+    rec = R.read(sr.d)
+    assert rec is not None and rec["visits"] == [] and rec["page_labels"] == {}
 
 
 @pytest.mark.parametrize("stop", ["refusal", "max_tokens"])
-def test_an_index_request_refused_or_cut_off_after_its_attempts_fails_resumable(tmp_path: Path, stop: str):
+def test_a_label_request_refused_or_cut_off_after_its_attempts_fails_resumable(tmp_path: Path, stop: str):
     sr = sr_for(tmp_path, {"pt.pdf": UNDATED}, Doorway(("", stop)))
     assert visit_cut.run(sr) == visit_cut.EXIT_INFRA == 75
     assert len(sr.doorway.calls) == 2
     assert R.read(sr.d) is None, "no packets written"
-    assert list((sr.d / IX.DIR).glob("index-*.json")), "the failed answer is kept for the next run"
+    assert list((sr.d / IX.DIR).glob(f"{IX.KIND}-*.json")), "the failed answer is kept for the next run"
     if stop == "max_tokens":
         assert sr.doorway.calls[1]["max_tokens"] == IX.RETRY_MAX_TOKENS
 
 
-def test_code_sets_the_index_request_count_one_per_undated_section(tmp_path: Path):
-    files = {"pt.pdf": UNDATED, "pt2.pdf": UNDATED.replace("02/11", "02/18"), **moved_files()}
-    sr = sr_for(tmp_path, files, Doorway(index_reply("")))
+def test_record_pages_go_out_twenty_consecutive_pages_of_one_file_at_a_time(tmp_path: Path):
+    many = doc(*[f"{FAC}\nExercise log\n{BODY_A}"] * 25)
+    bill = "STATEMENT OF ACCOUNT\nAmount due $120.00\nCPT 97110 therapeutic exercise $120.00\nBalance due $120.00"
+    files = {"many.pdf": many, **moved_files(), "bill.pdf": doc(bill)}
+    sr = sr_for(tmp_path, files, Doorway(label_reply("")))
     assert visit_cut.run(sr) == 0
-    assert len(sr.doorway.calls) == 2  # a.pdf and b.pdf open on dated headings: no request
+    sent = [c["messages"][0]["content"] for c in sr.doorway.calls]
+    assert [t.count("[p.") for t in sent] == [20, 5, 2, 1], "a.pdf and b.pdf are labelled too; the bill is not"
+    assert all(t.count("=== FILE:") == 1 for t in sent)
 
 
 # ---------------------------------------------------------------------------
@@ -224,7 +242,7 @@ def test_the_recut_retires_only_changed_packets_and_their_maps(tmp_path: Path):
     assert not (sr.d / "map-01.md").exists() and not (sr.d / "chunk-02.txt").exists()
     rec = json.loads((sr.d / RV.RECORD).read_text(encoding="utf-8"))
     assert rec["changed"] and rec["retired"] == [1, 2] and rec["moves"]["moved"]
-    assert R.read(sr.d)["index_answers"] == {}  # type: ignore[index]
+    assert R.read(sr.d)["page_labels"] == {}  # type: ignore[index]
 
 
 def test_a_count_other_than_one_holds_only_after_the_recut_and_the_recut_runs_once(tmp_path, monkeypatch):

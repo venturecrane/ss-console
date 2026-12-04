@@ -5,7 +5,7 @@ Three inputs move sections between visits, and only these (plan, "Cutting"):
 (a) A writer's ``NOT-THIS-VISIT`` row, or a packet answer holding more than
     one entry (its own date lines, found by code): a whole section moves, and
     only when code finds a heading date of another visit printed on that
-    section (``cut._printed``: a heading or service line, never a sentence or
+    section (``_printed``: a heading or service line, never a sentence or
     a signature). A row naming an undated continuation page moves nothing;
     the lines stay in the visit and in its coverage.
 (b) Two visits of one date join only on a shared encounter id or at least
@@ -28,7 +28,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Iterable
 
 from . import signals as S
-from .cut import JOIN_SHARE, Cut, Visit, _join_same_date, _printed, check
+from .cut import JOIN_SHARE, Cut, Visit, _join_same_date, check
 from .prints import choose
 from .sections import FileCut, Section
 
@@ -56,6 +56,26 @@ def _visit_of(c: Cut, row: dict[str, Any]) -> Visit | None:
         return c.visits[k]
     vid = row.get("vid")
     return next((v for v in c.visits.values() if v.vid == vid), None) if vid else None
+
+
+def _printed(sec: Section, date: str) -> bool:
+    """`date` is printed on a heading or service line of `sec` (never a signature or a sentence)."""
+    lines = [t for _, _, t in sec.lines]
+    for i, t in enumerate(lines):
+        before = next((b for b in reversed(lines[:i]) if b.strip()), "")
+        op = S.opening(t, before, top=True)
+        if op is not None and op.date == date:
+            return True
+        st = t.strip()
+        if (
+            date in S.dates_in(t)
+            and len(st) <= 80
+            and not st.endswith((".", ",", ";"))
+            and not S.NEVER.search(t)
+            and not S.BANNER.search(t)
+        ):
+            return True
+    return False
 
 
 def _other_date(s: Section, own: str, want: str | None, dates: set[str]) -> str | None:

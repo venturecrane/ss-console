@@ -94,7 +94,7 @@ SEED_ALLOW: tuple[str, ...] = (
     "runs/*/state.json",
     "runs/*/form.json",
     "runs/*/identity_*.json",
-    # The visit stages' saved paid answers (visit_cut's index requests,
+    # The visit stages' saved paid answers (visit_cut's page labels,
     # visit_check's repairs), each keyed by sha256 of its system prompt, model
     # and request text (``saved_answers``): a redo asking the same request
     # reads it and pays nothing; a changed request misses it and is asked.

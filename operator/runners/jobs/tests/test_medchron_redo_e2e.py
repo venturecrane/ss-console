@@ -105,6 +105,8 @@ class _Client(_NoNetwork):
             return "classify"
         if kw.get("tool_choice"):
             return "verify"
+        if sysm.startswith("You label pages"):
+            return "label"
         return "other"
 
     def __init__(self) -> None:
@@ -209,7 +211,9 @@ def test_a_seeded_redo_files_its_own_visits_and_pays_only_for_what_it_wrote_anew
     assert not merges.exists() or json.loads(merges.read_text()) == []
     # What the redo pays again is only what it wrote anew: one writer request
     # per visit, the pre-incident verdict and an entry read for each new entry
-    # (plan chron-visit-first). No 12-page window is written, and no
-    # scanned-page label is paid again.
+    # (plan chron-visit-first), and visit_cut's page labels, which the
+    # delivered windows job never asked for. No 12-page window is written, and
+    # no scanned-page label is paid again.
     assert again.kinds.count("visit") == 2 and "other" not in again.kinds and "classify" not in again.kinds
+    assert again.kinds.count("label") >= 1 and "label" not in first.kinds, again.kinds
     assert again.kinds.count("filter") == 1 and again.kinds.count("entry_read") == 2, again.kinds

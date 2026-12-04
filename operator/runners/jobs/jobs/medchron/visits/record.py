@@ -63,7 +63,7 @@ def counts(c: Cut, packets: list[Packet]) -> dict[str, Any]:
         "pages_per_visit_median": sorted(pages_per_visit)[len(pages_per_visit) // 2] if pages_per_visit else 0,
         "set_aside_pages": len(set_aside_pages(c)),
         "residual_pages": sum(len({p for p, _, _ in fc.residual}) for fc in c.files),
-        "index_requests_needed": c.undated_sections(),
+        "undated_runs": c.undated_sections(),
         "packets": len(vp),
         "residual_windows": len(packets) - len(vp),
         "multi_packet_visits": {vid: n for vid, n in sorted(parts.items()) if n > 1},

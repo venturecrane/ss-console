@@ -1,19 +1,28 @@
-"""`python -m jobs.medchron.visits measure <run dir> [--firm firm.yaml] [--max-tokens N]`
+"""`python -m jobs.medchron.visits measure <run dir> [--firm firm.yaml] [--max-tokens N] [--labels code|entries|saved] [--dob MM/DD/YYYY]`
 
 Cuts the unit's visits in memory, $0 and writing nothing, and prints what the
 visit-first writer would be sent: visits, pages per visit, set-aside pages
-with their covers, residual pages, index requests needed, packets, and the
-visits needing more than one packet with their page counts. <run dir> is
+with their covers, residual pages, undated runs, packets, and the visits
+needing more than one packet with their page counts. <run dir> is
 ``<slug dir>/runs/<unit>``; the unit's files are ``<slug dir>/units/<unit>.json``.
+
+``--labels`` cuts with a stand-in reader in the labeller's place, through the
+real acceptance code (``stand_in``: ``code``, ``entries``; ``saved``: the
+model answers already saved under ``visit_answers/``), and prints the pages
+each labelled and keyed, the record pages' characters, and the labeller's
+projected dollars at the mechanical tier's rate (``labeller_usd``).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
+from typing import Any
 
+from . import labels as L
 from .cut import PartitionError, cut
 from .packets import build, packet_chars
 from .record import counts, set_aside_pages
@@ -21,7 +30,67 @@ from .record import counts, set_aside_pages
 DEFAULT_MAX_TOKENS = 128000
 
 
-def measure(run_dir: Path, firm: Path | None, max_tokens: int | None) -> list[str]:
+#: Output tokens per labelled page: a JSON row of a few dates, lines and a
+#: facility (an assumption until a labeller's bill replaces it).
+OUT_PER_PAGE = 150
+CHARS_PER_TOKEN = 4
+
+
+def labeller_usd(lab: L.Labeller, cfg: Any) -> str:
+    """The labeller's projected dollars for `lab`'s requests, or why not."""
+    from ... import budget, llm
+    from . import index as IX
+
+    try:
+        card = Path(os.environ.get(budget.PRICING_ENV) or budget.PRICING_DEFAULT)
+        if not card.is_file():
+            card = Path(__file__).resolve().parents[5] / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
+        model = llm.model_for(cfg, IX.TIER)
+        system = len(prompts_raw(IX.PROMPT))
+        tokens_in = (lab.chars + lab.requests * system) / CHARS_PER_TOKEN
+        usd = budget.Pricing.load(card).price_row(
+            {"model": model, "in": int(tokens_in), "out": lab.pages * OUT_PER_PAGE}
+        )
+    except Exception as exc:  # noqa: BLE001 - a missing figure is said, never fatal
+        return f"not measured ({str(exc)[:80]})"
+    return f"${float(usd):.2f} projected by code ({model}, {lab.requests} requests, {OUT_PER_PAGE} output tokens a page assumed)"
+
+
+def prompts_raw(name: str) -> str:
+    from .. import prompts
+
+    return prompts.raw(name)
+
+
+def reader(kind: str | None, run_dir: Path, cfg: Any, dob: str | None) -> L.Labeller | None:
+    from . import index as IX, stand_in as SI
+
+    if kind == "code":
+        return SI.Code(dob)
+    if kind == "entries":
+        return SI.Entries(run_dir, dob)
+    if kind == "saved":
+        from ... import llm
+
+        return IX.Saved(run_dir, llm.model_for(cfg, IX.TIER) if cfg else "", dob)
+    return None
+
+
+def label_lines(lab: L.Labeller, files: list[dict[str, Any]], cfg: Any, c: Any) -> list[str]:
+    keyed = sum(1 for r in lab.recorded.values() if r.get("date"))
+    two = sum(1 for r in lab.recorded.values() if len(r.get("dates") or ()) > 1)
+    out = [
+        f"labels: {lab.pages} record pages in {lab.requests} requests; {len(lab.recorded)} labelled, "
+        f"{keyed} keyed by one accepted date, {two} with two or more accepted dates",
+        f"record page characters: {lab.chars:,} total, {lab.chars // max(lab.pages, 1):,} per page",
+        f"labeller: {labeller_usd(lab, cfg) if cfg else 'not measured (no firm config)'}",
+    ]
+    return out
+
+
+def measure(
+    run_dir: Path, firm: Path | None, max_tokens: int | None, labels: str | None = None, dob: str | None = None
+) -> list[str]:
     from .. import config as config_mod
 
     run_dir = Path(run_dir)
@@ -30,8 +99,9 @@ def measure(run_dir: Path, firm: Path | None, max_tokens: int | None) -> list[st
     files = [f for f in files if f.get("compose", True)]
     cfg = config_mod.load(str(firm)) if firm else None
     mt = max_tokens or (int(cfg.get("levers", "compose_max_tokens", DEFAULT_MAX_TOKENS)) if cfg else DEFAULT_MAX_TOKENS)
+    lab = reader(labels, run_dir, cfg, dob or _dob(run_dir, unit))
     try:
-        c = cut(files, cfg)
+        c = cut(files, cfg, labels=lab)
     except PartitionError as exc:
         return [f"REFUSED: partition invariant: {exc}"]
     packets = build(c, mt)
@@ -47,7 +117,7 @@ def measure(run_dir: Path, firm: Path | None, max_tokens: int | None) -> list[st
         out.append(f"  {name} p.{page} covered by {cover['file']} pp.{cover['page']}-{cover['last']}")
     out += [
         f"residual pages: {n['residual_pages']}",
-        f"index requests needed: {n['index_requests_needed']}",
+        f"undated runs left residual: {n['undated_runs']}",
         f"packets: {n['packets']} (plus {n['residual_windows']} residual windows)",
         f"multi-packet visits: {len(n['multi_packet_visits'])}",
     ]
@@ -55,7 +125,19 @@ def measure(run_dir: Path, firm: Path | None, max_tokens: int | None) -> list[st
         if v.vid in n["multi_packet_visits"]:
             pages = len({(s.file_index, p) for s in v.prints.kept for p in s.pages})
             out.append(f"  {v.vid} {v.date} {v.facility}: {n['multi_packet_visits'][v.vid]} packets, {pages} pages")
+    if lab is not None:
+        out += label_lines(lab, files, cfg, c)
     return out
+
+
+def _dob(run_dir: Path, unit: str) -> str | None:
+    """The unit's date of birth from ``units.json`` beside its run dirs, if recorded."""
+    try:
+        got = json.loads((run_dir.parent.parent / "units.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    row = got.get(unit) if isinstance(got, dict) else None
+    return str(row.get("dob") or "") or None if isinstance(row, dict) else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -65,8 +147,10 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("run_dir", type=Path)
     m.add_argument("--firm", type=Path)
     m.add_argument("--max-tokens", type=int)
+    m.add_argument("--labels", choices=("code", "entries", "saved"))
+    m.add_argument("--dob")
     a = ap.parse_args(argv)
-    lines = measure(a.run_dir, a.firm, a.max_tokens)
+    lines = measure(a.run_dir, a.firm, a.max_tokens, a.labels, a.dob)
     print("\n".join(lines))
     return 2 if lines and lines[0].startswith("REFUSED") else 0
 
