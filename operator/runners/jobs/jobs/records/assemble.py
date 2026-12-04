@@ -36,6 +36,41 @@ def found(result: dict[str, Any]) -> bool:
     return any(item.get("found") and item.get("ranges") for item in result.get("items") or [])
 
 
+def whole(rec: dict[str, Any], meta: dict[str, Any]) -> dict[str, Any]:
+    """A file that IS the document the record asks for, in the finder's
+    shape: found, every page (``namedFile``), so the cut sends the file
+    exactly as the matter holds it and the facts say "the whole file"."""
+    total = int(meta["page_count"])
+    return {
+        "schemaVersion": 2,
+        "pageCount": total,
+        "counts": {"pages": total, "read": 0, "unreadable": 0, "notReached": 0},
+        "namedFile": True,
+        "items": [
+            {
+                "asked": rec["asked"],
+                "found": True,
+                "established": True,
+                "ranges": [{"pages": f"1-{total}" if total > 1 else "1"}],
+            }
+        ],
+    }
+
+
+_RANGE = re.compile(r"(\d+)(?:\s*-\s*(\d+))?")
+
+
+def covered(result: dict[str, Any]) -> int:
+    """How many of the file's pages the found items' ranges hold, each once."""
+    pages: set[int] = set()
+    for item in result.get("items") or []:
+        if item.get("found"):
+            for rng in item.get("ranges") or []:
+                for lo, hi in _RANGE.findall(str(rng.get("pages") or "")):
+                    pages.update(range(int(lo), int(hi or lo) + 1))
+    return len(pages)
+
+
 def merge(
     located: list[tuple[int, str, dict[str, Any]]],
 ) -> tuple[dict[str, dict[str, Any]], dict[tuple[str, int], int]]:
@@ -389,6 +424,7 @@ __all__ = [
     "HELD_LINE",
     "OPENING",
     "compose",
+    "covered",
     "found",
     "merge",
     "one_heading",
@@ -396,4 +432,5 @@ __all__ = [
     "outcomes",
     "ranges_to_cut",
     "render",
+    "whole",
 ]

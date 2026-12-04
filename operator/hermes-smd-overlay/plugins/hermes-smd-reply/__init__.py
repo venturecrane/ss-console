@@ -1267,13 +1267,14 @@ def _review_one(row: dict[str, Any]) -> None:
     if not (closed or word == "approve") or not matter_file_review.claim_exit(row):
         return
     if closed:
-        rej, exp = matter_file_review.STATUS_REJECTED, matter_file_review.STATUS_EXPIRED
-        status = rej if word == "reject" else exp
-        matter_file_review.finish_claimed(row, status)
+        status = matter_file_review.closed_status(word)
+        # A reject's cause (wrong_file, wrong_pages, ...) rides on its audit row.
+        why = matter_file_review.finish_claimed(row, status)
         _emit_reply_event(
             action_type="REPLY_HELD",
             metadata={
                 "reason": f"matter_files_review_{status}",
+                **({"reject_reason": why} if why else {}),
                 "review_id": row.get("id"),
                 # The email the reply answers, so an expired review's page
                 # names that request (A&P 2026-11-03: "no request linked").

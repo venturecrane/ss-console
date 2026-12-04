@@ -272,13 +272,19 @@ def test_an_uncited_event_would_hold_while_the_list_delivers(tmp_path: Path) -> 
     assert row["derived"] == vocab.D_UNCLEAR and row["why"] == ["date without source: settled"]
 
 
+#: A check states a status the defendant's own papers contradict (served and
+#: answered, "Not served"): a conflict, not an absence, so it still holds the
+#: list. (A future answer date with no source no longer holds: it prints "Not
+#: in file", ``notinfile.py``.)
+CONTRADICTED = {"path": "defendants[Delta Example].status", "verdict": "overturned", "corrected": vocab.NOT_SERVED}
+
+
 def test_a_gate_as_it_is_is_not_counted_as_a_new_hold(tmp_path: Path) -> None:
-    bad = {"path": "defendants[Delta Example].answered", "verdict": "overturned", "corrected": {"date": "2027-01-01"}}
-    v = _run(tmp_path, ScriptedLit(verdicts=[bad]), LitSeat({M1: matter_docs()})).run()
-    assert v.verdict == "held"
+    v = _run(tmp_path, ScriptedLit(verdicts=[CONTRADICTED]), LitSeat({M1: matter_docs()})).run()
+    assert v.verdict == "held", v.reason
     c = _doc(tmp_path)["counts"]
     assert c["list_held_by_the_gates_as_they_are"] is True
-    assert not any("future date" in w and "answered" in w for w in c["reasons"])
+    assert not any("served date but status says not served" in w for w in c["reasons"])
 
 
 def test_a_status_falling_below_the_last_lists_is_a_parity_reason(tmp_path: Path) -> None:
@@ -383,8 +389,7 @@ def test_the_read_command_gives_the_rate(tmp_path: Path, capsys: pytest.CaptureF
 
 
 def test_a_held_list_commits_no_events(tmp_path: Path) -> None:
-    bad = {"path": "defendants[Delta Example].answered", "verdict": "overturned", "corrected": {"date": "2027-01-01"}}
-    client = ScriptedLit(result_fn=_shadow_result(dismissed=("2026-06-01", "f-a1")), verdicts=[bad])
+    client = ScriptedLit(result_fn=_shadow_result(dismissed=("2026-06-01", "f-a1")), verdicts=[CONTRADICTED])
     assert _run(tmp_path, client, LitSeat({M1: matter_docs()})).run().verdict == "held"
     assert not (tmp_path / "state" / "status_shadow" / "events").exists()
     assert (tmp_path / "state" / "status_shadow" / "runs").exists()

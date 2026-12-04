@@ -499,3 +499,112 @@ def test_bind_swaps_and_checks_a_person_written_given_first():
     same, none, _ = parties.bind(out, "MARROWDALE, PETRA", PEOPLE_PLANNED)
     assert same == out and none == []
     assert parties._names("YOU means Orson Quillfeather.", "QUILLFEATHER, ORSON")
+
+
+# ---- the matter record decides a caption code cannot split (2026-11-24) -------------------------
+#: The record's other-side contacts, spelled as the firm's contacts are (case differs from the caption's).
+RECORD_TWO = ("Exampletown Unified School District", "City of Exampletown")
+
+
+def test_every_defendant_on_an_unsplittable_caption_is_the_records_parties_when_they_cover_it():
+    """2026-11-24: "to every defendant" stopped, "the caption cannot be split",
+    though the firm's matter record named each party. FALSIFIER: ignore the
+    record and this stops as before."""
+    value = f"{DISTRICT}, {CITY}, and DOES 1 - 100"
+    with pytest.raises(parties.PartyUnknown, match="cannot be split"):
+        parties.resolve("Draft RFAs set one to all defendants.", [value])
+    got = parties.resolve("Draft RFAs set one to all defendants.", [value], record=RECORD_TWO)
+    assert got.planned == [DISTRICT, CITY]  # the caption's printed form
+
+
+def test_the_record_naming_one_party_for_a_two_piece_value_plans_one():
+    """Whether "<District>, City of X" is one party or two is the record's to say."""
+    value = f"{DISTRICT}, {CITY}, and DOES 1 - 100"
+    one = (f"{DISTRICT}, {CITY}".title(),)
+    got = parties.resolve("Draft RFAs set one to the defendant.", [value], record=one)
+    assert got.planned == [] and got.known == [f"{DISTRICT}, {CITY}"]
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        ("Exampletown Unified School District",),  # the City is printed and in no record party: never dropped
+        (),  # no record: as before
+        ("Exampletown Unified School District", "Exampletown Unified School District, City of Exampletown"),
+    ],
+)
+def test_a_piece_no_record_party_covers_still_stops(record):
+    with pytest.raises(parties.PartyUnknown):
+        parties.resolve("Draft RFAs set one to all defendants.", [V1], record=record)
+    with pytest.raises(parties.PartyUnknown, match="names none"):
+        parties.resolve("Draft RFAs set one to the defendant.", [V1], record=record)
+
+
+def test_the_job_reads_the_record_parties_from_its_caption_file(tmp_path):
+    value = f"{DISTRICT}, {CITY}, and DOES 1 - 100"
+    data = tmp_path / "data"
+    data.mkdir()
+    cap = {
+        "fields": {"plaintiffs": [{"value": "ALPHA EXAMPLE"}], "defendants": [{"value": value}]},
+        "parties": [{"side": "client", "name": "Alpha Example"}, *({"side": "other", "name": n} for n in RECORD_TWO)],
+    }
+    (data / "caption.json").write_text(json.dumps(cap), encoding="utf-8")
+    (data / "facts.json").write_text(json.dumps({"client_names": ["Alpha Example"]}), encoding="utf-8")
+    assert parties.served_on(data, tmp_path, "Draft RFAs set one to all defendants.") == [DISTRICT, CITY]
+
+
+# ---- review, 2026-12-03: a defendant named "A ..." / "An ..." is a party, never a description ----
+NF_PD, NF_CITY = "Northfield Police Department", "City of Northfield"
+NF_TD = "Northfield Transit District"
+
+
+@pytest.mark.parametrize(
+    "value, record, want",
+    [
+        ("NORTHFIELD POLICE DEPARTMENT, CITY OF NORTHFIELD, and DOES 1-50", (NF_PD, NF_CITY), 2),
+        ("NORTHFIELD POLICE DEPARTMENT, CITY OF NORTHFIELD, and DOES 1-50", (NF_CITY,), None),
+        ("NORTHFIELD POLICE DEPARTMENT, CITY OF NORTHFIELD, and DOES 1-50", (NF_PD,), None),
+        ("NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, A PLUS TOWING, and DOES 1-50", (NF_TD, NF_CITY), None),
+        (
+            "NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, AN EXAMPLE SERVICES CORP, and DOES 1-50",
+            (NF_TD, NF_CITY),
+            None,
+        ),
+        (
+            "NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, individually and dba NORTHFIELD BUS LINES",
+            (NF_TD, NF_CITY),
+            None,
+        ),
+        ("NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, JOHN ROE", (NF_TD, NF_CITY, "John Roe Jr."), None),
+    ],
+)
+def test_the_record_splits_a_caption_only_when_it_covers_every_party(value, record, want):
+    """FALSIFIER: count every a/an piece as a description and "A PLUS TOWING"
+    is dropped: the sets go to two defendants of three."""
+    if want is None:
+        with pytest.raises(parties.Undecided):
+            parties.split(value, record)
+    else:
+        assert len(parties.split(value, record)) == want
+
+
+@pytest.mark.parametrize(
+    "value, want",
+    [
+        ("A PLUS TOWING, a California corporation", ["A PLUS TOWING"]),
+        ("CITY OF EXAMPLETOWN, a public entity; A PLUS TOWING; and DOES 1 to 5", [CITY, "A PLUS TOWING"]),
+        ("AN EXAMPLE SERVICES CORPORATION", ["AN EXAMPLE SERVICES CORPORATION"]),
+        ("AN EXAMPLE SERVICES CORP, an unknown business entity", ["AN EXAMPLE SERVICES CORP"]),
+        (
+            "DELTA EXAMPLE, an individual; BETA LLC, a limited liability company; and DOES 1-10",
+            ["DELTA EXAMPLE", "BETA LLC"],
+        ),
+    ],
+)
+def test_an_a_or_an_name_is_a_party_and_an_a_or_an_description_is_not(value, want):
+    assert parties.entities(value) == want
+
+
+def test_every_defendant_counts_a_party_named_a_or_an():
+    value = "CITY OF EXAMPLETOWN, a public entity; A PLUS TOWING; and DOES 1 to 5"
+    assert parties.resolve("Draft RFAs set one to all defendants.", [value]).planned == [CITY, "A PLUS TOWING"]

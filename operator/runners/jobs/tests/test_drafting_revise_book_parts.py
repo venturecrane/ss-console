@@ -646,3 +646,100 @@ def test_the_model_is_told_to_list_every_change_and_may_answer_other() -> None:
     assert "List EVERY change" in ins.SYSTEM and '"other"' in ins.SYSTEM
     assert "leave out general rules that name none" not in ins.SYSTEM
     assert ins.MODES == ("add", "replace", "remove", "other") and ins.PARTS == ("objections", "answer", "whole")
+
+
+# ---- a bare run of filed form interrogatory numbers (2026-12-01) -------------------------------
+BARE_DOCS = [
+    ins.Doc("00", "special_interrogatories", ("1", "2", "3")),
+    ins.Doc("02", "form_interrogatories", ("1.1", "8.1", "8.2", "8.3", "10.1")),
+]
+
+
+@pytest.mark.parametrize(
+    "text, want",
+    [
+        ("Please fill in 8.1 through 8.3 from the records.", ("8.1", "8.2", "8.3")),
+        ("Add the earlier condition to 10.1.", ("10.1",)),
+        ("8.1 and 8.2 need the employer.", ("8.1", "8.2")),
+        # A figure that is no filed response is never read.
+        ("He missed 1.5 days and 3.25 hours.", ()),
+        # One number of a run that no document has: the run is not read.
+        ("Update 8.1 through 8.9 please.", ()),
+        ("See section 8.1 of the policy.", ()),
+        # A filed number followed by a unit is a quantity (review, 2026-12-03).
+        *(
+            (f"Note that he lost {n} {unit} after the fall.", ())
+            for n, unit in (
+                ("8.2", "days"),
+                ("8.3", "weeks"),
+                ("1.1", "months"),
+                ("10.1", "years"),
+                ("8.1", "hours"),
+                ("8.2", "minutes"),
+                ("8.3", "feet"),
+                ("8.1", "inches"),
+                ("8.2", "pounds"),
+                ("8.3", "miles"),
+                ("8.1", "percent"),
+                ("8.2", "times"),
+                ("8.3", "x"),
+                ("8.1", "ft"),
+                ("8.2", "hrs"),
+                ("8.3", "mins"),
+                ("1.1", "lbs"),
+            )
+        ),
+        ("Wages fell 8.2% after the fall.", ()),
+        ("The bill was $8.3 thousand.", ()),
+        ("He missed 8.2 weeks of work, please update 8.3.", ("8.3",)),
+    ],
+)
+def test_a_bare_run_of_filed_dotted_responses_is_read(text, want) -> None:
+    """FALSIFIER: read bare dotted numbers only after a lead word, a series or
+    a dotted number, and "8.1 through 8.3" names nothing."""
+    known = ins.dotted_responses(BARE_DOCS)
+    assert num.numbers_in(text) == ()  # without the filed numbers, nothing (as before)
+    assert tuple(n for _s, _e, ns in num.mentions(text, known=known) for n in ns) == want
+
+
+def test_an_email_naming_filed_form_numbers_bare_is_read_not_refused() -> None:
+    """2026-12-01: quotes naming 8.1 to 8.8 and 10.1 with no lead word read no
+    number, so the items were refused and the request stopped (revise_unchecked).
+    FALSIFIER: drop ``dotted_responses`` from ``_marks`` and both are refused."""
+    email = (
+        "Please add a relevance objection to 8.1 through 8.3.\n"
+        "And 10.1 should include a relevance objection too.\nExample Attorney"
+    )
+    raw = {"items": [
+        _item(quote="add a relevance objection to 8.1 through 8.3", numbers=["8.1", "8.2", "8.3"]),
+        _item(quote="10.1 should include a relevance objection", numbers=["10.1"]),
+    ]}  # fmt: skip
+    got, problems = ins.check(raw, email, BARE_DOCS, BOOK)
+    assert problems == []
+    assert [i.numbers for i in got.instructions["02"]] == [("8.1", "8.2", "8.3"), ("10.1",)]
+
+
+def test_a_bare_filed_dotted_number_no_item_keeps_is_still_named() -> None:
+    """Read anywhere means it must be covered too: never dropped."""
+    email = "Please add a relevance objection to 8.1. Also 10.1 needs work.\nExample Attorney"
+    raw = {"items": [_item(quote="Please add a relevance objection to 8.1", numbers=["8.1"])]}
+    _got, problems = ins.check(raw, email, BARE_DOCS, BOOK)
+    assert any("response(s) 10.1" in p for p in problems), problems
+
+
+@pytest.mark.parametrize(
+    "text, want",
+    [
+        # 2026-12-01: "number 200xxx," (a six-figure claim number) read as response 200.
+        ("Our claim number 204517, please update response 3.", ("3",)),
+        ("Re number 204517, revise response 3.", ("3",)),
+        ("Reference number 2045173: revise No. 3.", ("3",)),
+        ("Number 20451 is the claim; fix request 12.", ("12",)),
+        ("number 204517", ()),
+    ],
+)
+def test_a_longer_number_is_never_read_as_a_response(text, want) -> None:
+    """FALSIFIER: a response number with no boundary after it (the code the
+    12-01 job ran) reads "200" out of "number 200xxx"; a number of more than
+    four figures is never a response."""
+    assert tuple(n for _s, _e, ns in num.mentions(text) for n in ns) == want

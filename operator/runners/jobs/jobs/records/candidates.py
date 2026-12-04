@@ -83,6 +83,8 @@ def email_hits(run: Any, mid: str, rows: list[dict[str, Any]], rec: dict[str, An
             msg = emails.read(email_raw(run, mid, fid))
         except (emails.EmailUnreadable, mf.StageRefused, OSError):
             continue  # an email that cannot be read is not a match; it is never guessed at
+        if rank.internal(row.get("name"), rec) or rank.internal(msg.get("subject"), rec):
+            continue  # an internal email (attorney notes, SMD's own) is never a record
         sc = rank.text_matches(emails.search_text(msg), rec)
         if sc > 0:
             hits.append((fid, sc))
@@ -117,7 +119,9 @@ def ranked(run: Any, mid: str, rec: dict[str, Any], files: dict[str, Any]) -> li
                 f"hold one, more than the {MAX_EVERY_CANDIDATES} one request reads and carries"
             )
         return free + priced
-    extras = free_mod.extras(run, mid, rows, files, dict(got))
+    extras = [
+        e for e in free_mod.extras(run, mid, rows, files, dict(got)) if not rank.internal(files[e[0]].get("name"), rec)
+    ]
     if not got and not extras:
         # Nothing on the matter is named for it: its emails, by subject and body.
         got = [(fid, sc) for fid, sc in email_hits(run, mid, rows, rec) if run._fetch(mid, fid, files)]
