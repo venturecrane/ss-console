@@ -41,6 +41,10 @@ opposites and only one of them is a question:
   drew no entry from it, which is what ``entries: 0`` says, so it is
   explained by the same rule (2026-11-06: an emailed signature graphic held
   a finished chronology and SMD accounted for it by hand).
+* every page of the file set aside by ``visit_cut`` as a repeat print of a
+  visit another file states (``set_aside_files``, plan chron-visit-first):
+  the writer never saw it, so it drew no entry; explained by rule with the
+  file it repeats, and named in Limitations, never held.
 * ``entries: N`` above zero otherwise, or no FILES-SEEN line at all: the
   composer drew entries from it (or never accounted for it) and the document
   cites none. That is pipeline LOSS, never a disclosure (the 08-27 rule: no
@@ -178,6 +182,53 @@ def omitted_by_rule(run_dir: Path) -> dict[str, str]:
     return out
 
 
+#: The factual reason for a file every page of which ``visit_cut`` set aside as
+#: a repeat print of a visit another file states (plan chron-visit-first).
+REPEAT_REASON = "every page of it repeats a record printed in {cover}, which this chronology cites; set aside by rule"
+#: The recorded source of that rule row.
+REPEAT_SOURCE = "coverage_gate: visit_cut set every page of the file aside as a repeat print (visits.json)"
+
+
+def set_aside_files(run_dir: Path) -> dict[str, str]:
+    """``{file id: reason}`` for each file ``visit_cut`` set aside as a repeat
+    print (``visits.json``): a visit's print (``aside``) or a window copy of
+    another file's page (``residual_aside``), with every other page of it left
+    out as administrative or billing (``layout.left_out``) and none kept in a
+    visit, an addendum or a window. The writer never sees it, so it draws no
+    entry; it is explained by rule and named in Limitations, never held as
+    loss. Empty outside the visit-first form."""
+    from ..medchron.visits import layout, record as R
+
+    rec = R.read(run_dir)
+    if rec is None:
+        return {}
+    gone = layout.left_out_pages(layout.relation(run_dir))
+    kept = {str(r.get("file_id")) for r in rec.get("residual") or []
+            if not all((str(r.get("file_id")), int(p)) in gone for p in r.get("pages") or [])}  # fmt: skip
+    aside: dict[str, str] = {}
+    for v in rec.get("visits") or []:
+        kept |= {str(w.get("file_id")) for w in (v.get("kept") or []) + (v.get("addenda") or [])}
+        for a in v.get("aside") or []:
+            aside.setdefault(str(a.get("file_id")), str((a.get("cover") or {}).get("file") or "another file"))
+    for a in rec.get("residual_aside") or []:
+        aside.setdefault(str(a.get("file_id")), str((a.get("cover") or {}).get("file") or "another file"))
+    return {fid: REPEAT_REASON.format(cover=cover) for fid, cover in aside.items() if fid not in kept}
+
+
+def _left_out_files(run_dir: Path) -> set[str]:
+    """Visit-first files every page of which is an administrative or billing
+    page no window carries (``visits/layout.left_out_files``)."""
+    from ..medchron.visits import layout
+
+    return layout.left_out_files(run_dir)
+
+
+def _left_out_reason() -> str:
+    from ..medchron.visits import layout
+
+    return layout.LEFT_OUT_REASON
+
+
 def entry_counts(run_dir: Path, unit_files: list[dict[str, Any]]) -> dict[str, int]:
     """Per unit file, the entries the composer said it drew from the file,
     summed over every FILES-SEEN line that carries a count (a file split
@@ -293,6 +344,8 @@ def rule_rows(slug_dir: Path, unit: str, cfg: Any) -> list[dict[str, str]]:
     counts = entry_counts(rd, unit_files)
     omitted = omitted_by_rule(rd)
     silent = silent_reads(rd, unit_files)
+    repeats = set_aside_files(rd)
+    left_out = _left_out_files(rd)
     said = {**composer_dispositions(rd, unit_files), **coverage_decide.reasons(slug_dir, unit, by_rule=False)}
     rules, billing = exclusions(cfg), _billing_names(slug_dir)
     # A file the document cites is never "no entry is drawn from it", whatever
@@ -302,9 +355,10 @@ def rule_rows(slug_dir: Path, unit: str, cfg: Any) -> list[dict[str, str]]:
     out = []
     for f in unit_files:
         name = file_key(f)
-        if name in cited or _settled(name, f, billing, rules, said):
-            continue
-        why = NO_ENCOUNTER if counts.get(name) == 0 or name in silent else omitted.get(name)
+        if name in cited or _settled(name, f, billing, rules, said) or str(f.get("id") or "") in left_out:
+            continue  # a left-out file is counted in Limitations' one sentence, never named
+        why = repeats.get(str(f.get("id") or ""))
+        why = why or (NO_ENCOUNTER if counts.get(name) == 0 or name in silent else omitted.get(name))
         if why:
             out.append({"id": str(f.get("id") or ""), "name": name, "reason": why})
     return out
@@ -460,13 +514,21 @@ def _account(
     counts = entry_counts(sr.slug_dir / "runs" / sr.unit.unit, unit_files)
     omitted = omitted_by_rule(sr.slug_dir / "runs" / sr.unit.unit)
     silent = silent_reads(sr.slug_dir / "runs" / sr.unit.unit, unit_files)
+    repeats = set_aside_files(sr.slug_dir / "runs" / sr.unit.unit)
+    left_out = _left_out_files(sr.slug_dir / "runs" / sr.unit.unit)
     unexplained: list[str] = []
     explained: list[tuple[str, str]] = []
     by_rule: list[dict[str, str]] = []
     for name in sorted(set(in_unit) - cited_files):
         f = in_unit[name]
         reason = _settled(name, f, billing_names, rules, said) or _tiny_image(raw_by_id, f)
-        if reason is None and counts.get(name) == 0:
+        if reason is None and str(f.get("id") or "") in left_out:
+            reason = _left_out_reason()
+        elif reason is None and str(f.get("id") or "") in repeats:
+            # Every page a repeat print visit_cut set aside: the writer never saw it.
+            reason = repeats[str(f.get("id") or "")]
+            by_rule.append({"id": str(f.get("id") or ""), "name": name, "reason": reason, "source": REPEAT_SOURCE})
+        elif reason is None and counts.get(name) == 0:
             # The composer read it and drew no entry: the record's own account.
             reason = NO_ENCOUNTER
             by_rule.append({"id": str(f.get("id") or ""), "name": name, "reason": reason})

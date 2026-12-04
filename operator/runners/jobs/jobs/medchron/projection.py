@@ -86,22 +86,24 @@ def stage_usd(drv: Any, stage: Any, ctx: Any, extracted: Path) -> float | None:
         return None if n is None else n * drv.limits.usd_per_audit_claim
     if stage.name == "update_review":
         return _update_review(drv, ctx)
-    if stage.name == "visit_once":
-        return _visit_once(drv, ctx)
+    if stage.name in ("map", "visit_check"):
+        return _visits(drv, stage.name, ctx)
     return None
 
 
-def _visit_once(drv: Any, ctx: Any) -> float | None:
-    """The compose projection ``stages/visit_once.projected_usd`` prices before any call
-    (selected visits' page-citations at the measured rate; $0 in the
-    `each_writeup` form). Like the review's, computed outside the stage's
+def _visits(drv: Any, name: str, ctx: Any) -> float | None:
+    """The visit-first writer's packets not yet written (``map``) and its
+    check's repair requests (``visit_check``), re-priced from the writer's own
+    spend every ten packets (``visit_price``); None outside that form (a map of
+    windows carries no projection, as before). Computed outside the stage's
     error handling: one that cannot be computed is UNPROJECTED, never fatal."""
-    try:
-        from ..stages import visit_once
+    from . import visit_price
 
-        return visit_once.projected_usd(drv._stage_run(ctx.unit, drv.log))
+    fn = visit_price.map_usd if name == "map" else visit_price.check_usd
+    try:
+        return fn(drv.slug_dir, ctx.unit.unit, drv.cfg, drv.pricing)
     except Exception as exc:  # noqa: BLE001 - a projection that cannot be computed is unprojected, never fatal
-        drv.log(f"[limits] visit_once: the projection could not be computed ({type(exc).__name__})")
+        drv.log(f"[limits] {name}: the projection could not be computed ({type(exc).__name__})")
         return None
 
 

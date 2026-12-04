@@ -172,6 +172,17 @@ def _prior_history_lines(d: Path, unit: str | None) -> list[str]:
     ]
 
 
+def _relation_lines(d: Path, unit: str | None) -> list[str]:
+    """The visit-first form's two sections, counted (``medchron/visits/layout``):
+    the visits under Other Medical History and the pages under Other Pages in the Records."""
+    from ..medchron.visits import layout
+
+    out: list[str] = []
+    for p in _unit_files(d, unit, "runs", "relation.json"):
+        out += layout.limitations_lines(layout.relation(p.parent), len(layout.history_rows(p.parent)))
+    return out
+
+
 #: Attachment kinds the email index drops that could hold a record: a kind it
 #: does not open (an archive, a nested email), or a small non-image file.
 _NOT_OPENED_IMAGE = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".gif"}

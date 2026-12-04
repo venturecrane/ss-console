@@ -144,7 +144,6 @@
     "rehearsal/drivers.py::drive_leg": 18,
     "rehearsal/run.py::run_suite": 16,
     "runners/jobs/jobs/llm.py::_round": 17,
-    "runners/jobs/jobs/stages/assemble.py::run": 16,
     "runners/jobs/jobs/stages/merge.py::merge_cluster": 19,
     "runners/jobs/jobs/stages/merge.py::parse_fragment": 16,
     "skills/client-verification-tracker/dispatch_envelope.py::build_and_write": 21,

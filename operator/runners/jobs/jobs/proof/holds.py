@@ -82,6 +82,8 @@ _UPDATE_HELD = (
     ("still reads present after its delete", SMD_FINISHING_FILED, "upload_held"),
     ("is no longer in its folder", SMD_FINISHING, "upload_held"),
     ("not every new file is proven", SMD_FINISHING, "upload_held"),
+    # A delivered visit-first chronology (update_base exit 3): SMD finishes it.
+    ("which an update does not carry yet", SMD_FINISHING, "update_held"),
 )
 
 _LITIGATION = {

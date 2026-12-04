@@ -36,7 +36,11 @@ def _provider_of(lines: list[str], headings: set[str]) -> str:
 
 
 def load(md_text: str, canon: Callable[[str], str], headings: set[str]) -> dict[str, list[date]]:
-    body = md_text.split("## Medical Chronology\n", 1)[1].split("## Exhibit List", 1)[0]
+    """Each lane's treatment dates. The visits under Other Medical History are
+    not treatment: they draw no marker and make no gap (``visits/layout``)."""
+    from .visits.layout import split_body
+
+    body, _history = split_body(md_text.split("## Medical Chronology\n", 1)[1].split("## Exhibit List", 1)[0])
     per: dict[str, set[date]] = defaultdict(set)
     for chunk in ENTRY_SPLIT.split(body):
         chunk = chunk.strip()

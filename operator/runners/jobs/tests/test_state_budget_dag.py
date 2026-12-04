@@ -156,9 +156,10 @@ def test_dag_encodes_the_runbook_invariants() -> None:
     assert o.index("coverage_gate") < o.index("audit") < o.index("render")
     assert "audit" in dag.BY_NAME["build_doc"].invalidates
     assert dag.BY_NAME["repair_truncated"].requires == ("map",)  # unconditional, never gated on map output
-    assert o.index("merge") < o.index("visit_once") < o.index("group")
-    assert dag.BY_NAME["merge"].invalidates == ("visit_once",)
-    assert "visit_once" in dag.BY_NAME["group"].requires and "visit_once" in dag.BY_NAME["filter"].requires
+    assert o.index("build_units") < o.index("visit_cut") < o.index("map")
+    assert o.index("merge") < o.index("visit_check") < o.index("group")
+    assert dag.BY_NAME["merge"].invalidates == ("visit_check",)
+    assert "visit_check" in dag.BY_NAME["group"].requires and "visit_check" in dag.BY_NAME["filter"].requires
 
 
 def test_paid_stages_are_the_model_stages() -> None:
@@ -169,7 +170,7 @@ def test_paid_stages_are_the_model_stages() -> None:
         "map",
         "repair_truncated",
         "merge",
-        "visit_once",  # each visit stated once, composed from its pages (2026-12-02)
+        "visit_check",  # a visit-first entry's numbers, drugs and negations on its pages (2026-12-03)
         "filter",
         "condense",
         "summarize",
@@ -201,8 +202,38 @@ def test_the_gates_behind_the_paid_merge_carry_standalone_probes() -> None:
     the chronology lacks) is the fourth."""
     assert {s.name for s in dag.STAGES if s.rehearse is not None} == {
         "merge",
-        "visit_once",
         "coverage_gate",
         "audit",
         "dos_check",
     }
+
+
+def test_the_visit_stages_exit_numbers_and_words_match_their_stage_modules():
+    """``dag_visits`` spells the visit stages' exits and the dag's outcome
+    words so the order imports no stage module; they stay equal to the source."""
+    from jobs.medchron import dag, dag_visits as V
+    from jobs.stages import visit_check, visit_cut
+
+    assert (V.REFUSED, V.HELD, V.FAILED) == (dag.REFUSED, dag.HELD, dag.FAILED)
+    assert (V.CUT_PARTITION, V.CUT_INFRA) == (visit_cut.EXIT_PARTITION, visit_cut.EXIT_INFRA)
+    assert (V.CHECK_HELD, V.CHECK_REPEAT, V.CHECK_INFRA) == (
+        visit_check.EXIT_HELD,
+        visit_check.EXIT_REPEAT,
+        visit_check.EXIT_INFRA,
+    )
+    assert dag.BY_NAME["visit_cut"].exit_map is V.VISIT_CUT_EXITS
+    assert dag.BY_NAME["visit_check"].exit_map is V.VISIT_CHECK_EXITS
+
+
+def test_a_firm_may_set_visit_checks_miss_allowance_and_nothing_else_unknown(firm_config_path):
+    """``levers.visit_check_max_misses`` (stages/visit_check.py) is a known
+    lever; the lever set stays closed."""
+    import yaml
+
+    from jobs.medchron import config as config_mod
+
+    data = yaml.safe_load(firm_config_path.read_text())
+    data.setdefault("levers", {})["visit_check_max_misses"] = 2
+    assert config_mod.validate(data) == []
+    data["levers"]["visit_check_max_missez"] = 2
+    assert any("visit_check_max_missez" in p for p in config_mod.validate(data))

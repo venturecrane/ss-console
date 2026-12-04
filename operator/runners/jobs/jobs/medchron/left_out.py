@@ -5,7 +5,8 @@ WHY (2026-12-02). The firm asked for administrative pages (consent,
 registration, insurance, privacy and release forms, signature and attestation
 pages, patient-rights notices) to be left out of the entries, and for every
 clinical page to stay. Whether a page is administrative is the writer's
-decision (the design critique of the visit-once plan, issue 7). Without a
+decision (the design critique of the visit-once plan, issue 7; that plan's
+stage is replaced by visit-first, and the decision stands). Without a
 record of what it left out, the Limitations sentence would assert a class
 was left out whether or not one was. So in the omit form the writer returns,
 per window, a LEFT-OUT block listing each page it left out and its class,

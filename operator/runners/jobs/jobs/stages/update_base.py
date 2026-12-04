@@ -26,6 +26,12 @@ The delivered exhibits are copied to ``out/<unit>/`` as well: the audit of the
 new claims renders cited pages from there (a new claim may cite a delivered
 exhibit), and the pre-delivery review checks every citation
 against the exhibits the firm will hold.
+
+Exit 3 (held, $0, nothing changed): the delivered chronology is a
+visit-first one with an Other Medical History section
+(``medchron/visits/layout``). An update does not carry it yet, and reading
+its entries as one list would drop the second section's place silently, so
+it is refused (``body.TwoSections``).
 """
 
 from __future__ import annotations
@@ -43,6 +49,12 @@ from .base import StageRun, read_json
 from .render import render_text
 
 HELD = "update_held: "
+#: A delivered visit-first chronology with a second section (``dag_update``: held).
+EXIT_TWO_SECTIONS = 3
+TWO_SECTIONS = (
+    "update_held: the delivered chronology has an Other Medical History section, which an update does not "
+    "carry yet; nothing was changed"
+)
 
 
 def update_dir(sr: StageRun) -> Path:
@@ -151,7 +163,11 @@ def run(sr: StageRun) -> int:
         sr.log(f"the delivered package could not be pulled in full: {'; '.join(failed[:5])}")
         return 1
     docx = dd / where["chronology"]["name"]
-    md, renderer, diffs = _prove(sr, docx, ud)
+    try:
+        md, renderer, diffs = _prove(sr, docx, ud)
+    except B.TwoSections as exc:  # a visit-first chronology: refused before anything is changed
+        sr.log(HELD + f"{exc}; nothing was changed")
+        return EXIT_TWO_SECTIONS
     # The local proof record (on the seat's data root, never in the job's
     # reason) keeps the differing paragraphs for whoever finishes the hold.
     (ud / "base_proof.json").write_text(

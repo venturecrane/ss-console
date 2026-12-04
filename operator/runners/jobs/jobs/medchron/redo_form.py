@@ -7,9 +7,9 @@ WHY (2026-12-02). We changed the chronology's form (each visit written once).
 A delivered chronology could not be rebuilt in it: a RUN on a matter that holds
 one is refused, and a delivered job does not resume. This queues a NEW job,
 ``redo_of`` naming the delivered one (only root can set it), that REBUILDS from
-the delivered job's saved work and re-runs only from the merge on
-(``redo_seed``): nothing is downloaded or read again, and the entry audit pays
-only for entries the merge changed.
+the delivered job's saved work and re-runs from ``visit_cut`` on
+(``redo_seed``): nothing is downloaded or read again; every visit is cut out
+of the pages and written once again (plan chron-visit-first).
 
 WHAT IT DOES, in order:
 
@@ -36,7 +36,7 @@ WHAT IT DOES, in order:
    reply possible is refused before anything is staged.
 3. Stages the delivered job's saved work (its own ``data/<slug>/``, or the copy
    named with ``--saved-work``) under a token unique to this run
-   (``redo_seed.stage``): only what the stages before the merge wrote, plus a
+   (``redo_seed.stage``): only what the stages before ``visit_cut`` wrote, plus a
    read-only side copy of the rest for ``redo_reuse``. The token rides the
    redo's envelope (``redo_staging``), so no other run ever touches it. A
    delivered job that holds any recorded decision is refused, never carried
@@ -56,12 +56,12 @@ fixed redo wording with both page counts (``delivered_matter`` ``redo``).
 ``--dry-run`` measures, prints the request and what the rebuild would change
 and buy, counted with the same content keys the run reuses answers by
 (``estimate``), and stages and submits nothing. Both a dry run and a real one
-print or check the projection (``redo_plan``: the merge, ``visit_once``'s own
-plan and what every later stage cost the delivered job): a projected total
-over the limit the job runs under (``--cap``, the firm's per-job cap, or what
-the month's budget leaves by the broker's allowance), a plan that cannot
-compose every eligible visit, or a ``visit_once`` that would not start,
-refuses the redo before anything is staged.
+print or check the projection (``redo_plan``: the visits cut from the saved
+pages, the writer and ``visit_check`` priced per packet, and what every stage
+from the merge on cost the delivered job): a projected total over the limit
+the job runs under (``--cap``, the firm's per-job cap, or what the month's
+budget leaves by the broker's allowance), or pages that would not cut (the
+partition refused, or no visit), refuses the redo before anything is staged.
 """
 
 from __future__ import annotations
@@ -461,7 +461,7 @@ def main(argv: list[str] | None = None) -> int:
             redo_plan.check(projection)
             broker_check(d, request)
             return 0
-        redo_plan.check(projection)  # over the limit, or visit_once would not compose every visit
+        redo_plan.check(projection)  # over the limit, or the pages would not cut into visits
         running = in_flight(d, a.old_job_id)
         if running is not None:
             raise Refused(f"job {running} already redoes job {a.old_job_id}; nothing was staged or queued")
