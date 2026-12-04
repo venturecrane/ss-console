@@ -29,7 +29,7 @@ from ...filing import full_name
 from .. import windows as WN
 from ..update import noteheading as NH
 from ..update.select import PAGE_MARK
-from . import labels as L, signals as S
+from . import labels as L, sessions as SN, signals as S
 
 #: (page number, line number in the file's text): where one line of a file is.
 Addr = tuple[int, int]
@@ -282,7 +282,7 @@ def cut_file(
             cur.lines.append((pg.number, n, ln))
         if cur is None:
             held[pg.number] = here
-    _one_visit(sections, held, whole, page_labels)
+    _take_held(sections, held, whole, starts, page_labels, canon)
     residual = [ln for p in sorted(held) for ln in held[p]]
     undated = _undated_runs(file_index, f, txt, pages, held, whole, starts, furn, canon)
     for p in sorted(held):
@@ -333,7 +333,9 @@ def _by_label(
     that starts no document continues a running section of the same stay and
     facility (a note's second page); (b) an accepted date other than the running section's, or
     another facility: a section of kind "page" opens at the page top; (c) the
-    running section's date: the page continues it; (d) no date and no new
+    running section's date: the page continues it; (b2) two or more accepted
+    dates code finds on session headings: the page is cut by line at them
+    (``sessions``, ``_by_sessions``); (d) no date and no new
     document: the page continues the running section; (e) otherwise (two
     accepted dates the line cutter cannot split, a new document with no date,
     another facility with no date, nothing running): residual. ((a), a page
@@ -351,6 +353,8 @@ def _by_label(
         new.lines.extend(lines)
         sections.append(new)
         return new
+    if len(lab.dates) > 1 and (heads := SN.cuts([ln for _, ln in numbered], lab.dates)):  # (b2)
+        return _by_sessions(heads, lines, where, None if other_place else cur, sections, file_index, f)
     same = lab.date is not None  # (c): with (b) passed, the running section's date and place
     undated = not lab.dates and not lab.starts_document and not other_place  # (d)
     if cur is not None and (same or undated):
@@ -362,6 +366,37 @@ def _by_label(
     return None
 
 
+def _by_sessions(
+    heads: list[tuple[int, str]],
+    lines: list[tuple[int, int, str]],
+    where: str | None,
+    cur: Section | None,
+    sections: list[Section],
+    file_index: int,
+    f: dict[str, Any],
+) -> Section:
+    """(b2): a page of several sessions cut at its session headings, each line
+    range keyed to its own date; the lines above the first heading continue
+    the running section, else go with the first heading. A heading of the
+    running section's own date and place continues it."""
+    pre = lines[: heads[0][0]]
+    if cur is not None:
+        cur.lines.extend(pre)
+        pre = []
+    ends = [i for i, _ in heads[1:]] + [len(lines)]
+    for (i, d), end in zip(heads, ends):
+        place = S.facility_key(where or "")
+        if cur is None or d != cur.date or (place and place != S.facility_key(cur.facility or where or "")):
+            cur = Section(file_index, f, d, "session", where)
+            cur.dates.add(d)
+            sections.append(cur)
+        cur.heads.add(d)
+        cur.lines.extend(pre + lines[i:end])
+        pre = []
+    assert cur is not None
+    return cur
+
+
 def _inside_stay(lab: L.Label, cur: Section) -> bool:
     """`lab` is keyed by its stay banner alone and the running section's date
     falls inside that stay."""
@@ -369,6 +404,22 @@ def _inside_stay(lab: L.Label, cur: Section) -> bool:
         return False
     admit, discharge = lab.stay
     return bool(admit and discharge and admit <= cur.date <= discharge)
+
+
+def _take_held(
+    sections: list[Section],
+    held: dict[int, list[tuple[int, int, str]]],
+    whole: dict[int, str],
+    starts: set[int],
+    labels: dict[int, L.Label],
+    canon: Any,
+) -> None:
+    """Held pages a kept visit takes: a one-visit file's undated pages
+    (``_one_visit``), then undated continuations (``carry.continuations``)."""
+    from .carry import continuations  # carry builds on this module
+
+    _one_visit(sections, held, whole, labels)
+    continuations(sections, held, whole, starts, labels, canon)
 
 
 def _one_visit(

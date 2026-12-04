@@ -242,6 +242,21 @@ def near(a: str, b: str, most: int = 2) -> bool:
     return row[-1] <= most
 
 
+#: Words a facility key drops before one key is matched as part of another
+#: ("Mesa Verde Hospital Gilbert" and its "... Emergency Department").
+DEPARTMENT_WORDS = frozenset(
+    {"emergency", "department", "dept", "er", "ed", "radiology", "imaging", "laboratory", "lab",
+     "outpatient", "inpatient", "clinic", "of", "the"}
+)  # fmt: skip
+
+
+def same_place(a: str, b: str) -> bool:
+    """Two facility keys name one place: with DEPARTMENT_WORDS dropped, each
+    keeps at least two words and one's words are all in the other's."""
+    x, y = (set(k.split()) - DEPARTMENT_WORDS for k in (a, b))
+    return len(x) >= 2 and len(y) >= 2 and (x <= y or y <= x)
+
+
 def facility(text: str, canon: Any) -> str:
     """The facility a page's letterhead names: the firm's alias label when one
     matches, else the first letterhead line with a facility word, as the firm

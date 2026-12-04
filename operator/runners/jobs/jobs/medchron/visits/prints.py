@@ -19,6 +19,14 @@ the longer print (it holds all of A plus its addendum) the same holds: the
 report is stated once from A, the addendum from B. Lines on pages of their
 own (more pages of the note) are no addendum: that print is kept whole.
 
+A copy (a residual page ``carry.copies`` matched to a kept page of the
+visit) is tried last, against the kept print it shares the most with: when
+the visit holds everything it says, or it shares ADDENDUM_SHARE of its
+shingles with that print, it is set aside with that print as its cover, and
+the lines it prints that the cover does not are kept as an addendum (a copy
+lacks the date line that kept it out of the visit, so the cover's own lines
+need not all be on it). Otherwise it is kept whole.
+
 Each comparison drops the furniture of every file of the visit (``sections.
 furniture``) and what ``signals.clean`` drops (fax headers, stamps, banners),
 on both sides alike.
@@ -35,6 +43,8 @@ from . import signals as S
 from .sections import Section
 
 ADDENDUM_SHARE = 0.8
+#: The kind of a section ``carry.copies`` made of a residual copy page.
+COPY = "copy"
 
 
 @dataclass
@@ -127,6 +137,18 @@ def _added(b: Section, a: Section, w: _Words) -> list[int] | None:
     return new
 
 
+def _copy_added(b: Section, a: Section, kept: list[Section], w: _Words) -> list[int] | None:
+    """Indices of copy B's lines that cover A does not print ([] when the
+    visit holds B), or None when B is no copy of A (it is kept whole)."""
+    if contained.holds(w.facts(b), [w.facts(k) for k in kept]):
+        return []
+    mine = w.shingles(b)
+    if not mine or len(mine & w.shingles(a)) / len(mine) < ADDENDUM_SHARE:
+        return None
+    have, clean = w.norms(a), w.norms(b)
+    return [k for k, (_, _, t) in enumerate(b.lines) if (n := _norm(t)) and n in clean and n not in have]
+
+
 def _addendum(b: Section, a: Section, new: list[int]) -> Addendum:
     keep = sorted({j for k in new for j in (k - 1, k) if j >= 0})
     part = Section(b.file_index, b.file, b.date, b.kind, b.facility, [b.lines[k] for k in keep], set(b.dates))
@@ -143,11 +165,16 @@ def _addendum(b: Section, a: Section, new: list[int]) -> Addendum:
 def choose(sections: list[Section]) -> Prints:
     """Every section of one visit: kept, set aside with its cover, or set aside with an addendum."""
     w = _Words(sections)
-    order = sorted(sections, key=lambda s: (-len(w.text(s)), s.file_index, s.start))
+    order = sorted(sections, key=lambda s: (s.kind == COPY, -len(w.text(s)), s.file_index, s.start))
     out = Prints()
     for s in order:
         if not out.kept:
             out.kept.append(s)
+            continue
+        if s.kind == COPY and (new := _copy_added(s, cover := _cover(s, out.kept, w), out.kept, w)) is not None:
+            out.set_aside.append(Aside(s, cover))
+            if new:
+                out.addenda.append(_addendum(s, cover, new))
             continue
         if contained.holds(w.facts(s), [w.facts(k) for k in out.kept]):
             cover = _cover(s, out.kept, w)

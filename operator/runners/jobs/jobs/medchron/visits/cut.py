@@ -36,18 +36,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .signals import shingles
+from .signals import same_place, shingles
 from . import labels as L, signals as S
+from .carry import copies
 from .prints import Addendum, Aside, Prints, choose
 from .sections import FileCut, Section, cut_file
 
 JOIN_SHARE = 0.5
-#: Words a facility key drops before one key is matched as part of another
-#: ("Mesa Verde Hospital Gilbert" and its "... Emergency Department").
-DEPARTMENT_WORDS = frozenset(
-    {"emergency", "department", "dept", "er", "ed", "radiology", "imaging", "laboratory", "lab",
-     "outpatient", "inpatient", "clinic", "of", "the"}
-)  # fmt: skip
 NO_FACILITY = ""
 
 
@@ -168,6 +163,7 @@ def cut(
     canon = _canon(cfg, firm_aliases)
     reader = read or (lambda f: Path(f["text_path"]).read_text(encoding="utf-8", errors="replace"))
     fcs = [cut_file(k, f, reader(f), cfg, canon, labels) for k, f in enumerate(rows, 1)]
+    copies(fcs)  # residual pages that copy a kept page join its visit (``carry``)
     out = Cut(fcs, group([s for fc in fcs for s in fc.sections], fcs), canon)
     check(out)
     return out
@@ -236,13 +232,6 @@ def _join_loose(
             return key
     best = max(same, key=lambda key: _share(sh, _shingles(groups[key])))
     return best if _share(sh, _shingles(groups[best])) >= JOIN_SHARE else None
-
-
-def same_place(a: str, b: str) -> bool:
-    """Two facility keys name one place: with DEPARTMENT_WORDS dropped, each
-    keeps at least two words and one's words are all in the other's."""
-    x, y = (set(k.split()) - DEPARTMENT_WORDS for k in (a, b))
-    return len(x) >= 2 and len(y) >= 2 and (x <= y or y <= x)
 
 
 def _join_same_date(groups: dict[tuple[str, str], list[Section]]) -> list[list[tuple[str, str]]]:

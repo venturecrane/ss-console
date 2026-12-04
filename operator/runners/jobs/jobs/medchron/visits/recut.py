@@ -28,9 +28,10 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Iterable
 
 from . import signals as S
+from .carry import residual_section
 from .cut import JOIN_SHARE, Cut, Visit, _join_same_date, check
 from .prints import choose
-from .sections import FileCut, Section
+from .sections import Section
 
 __all__ = ["JOIN_SHARE", "Moves", "recut"]
 
@@ -93,24 +94,6 @@ def _copy(s: Section) -> Section:
     return replace(s, lines=list(s.lines), dates=set(s.dates), heads=set(s.heads))
 
 
-def _residual_section(fc: FileCut, pages: Iterable[int], date: str, facility: str) -> Section | None:
-    """The undated residual pages `pages` of `fc`, out of the residual, as one section of `date`."""
-    take = sorted({int(p) for p in pages if fc.residual_pages.get(int(p)) == "undated"})
-    lines = [ln for ln in fc.residual if ln[0] in take]
-    if not lines:
-        return None
-    fc.residual = [ln for ln in fc.residual if ln[0] not in take]
-    for p in take:
-        fc.residual_pages.pop(p, None)
-    gone = {(p, i) for p, i, _ in lines}
-    left = [replace(u, lines=[ln for ln in u.lines if (ln[0], ln[1]) not in gone]) for u in fc.undated]
-    fc.undated = [u for u in left if any(t.strip() for _, _, t in u.lines)]
-    sec = Section(fc.file_index, fc.file, date, "residual", facility or None, lines, {date}, heads={date})
-    sec.sid = f"f{fc.file_index:03d}r{take[0]:04d}"
-    sec.furniture = next((s.furniture for s in fc.sections), frozenset())
-    return sec
-
-
 def recut(
     c: Cut,
     not_this_visit: Iterable[dict[str, Any]] = (),
@@ -167,7 +150,7 @@ def recut(
         fc = next((f for f in files if str(f.file["id"]) == str(row.get("file_id"))), None)
         if v is None or fc is None:
             continue
-        sec = _residual_section(by_index[fc.file_index], row.get("pages") or [], v.date, v.facility)
+        sec = residual_section(by_index[fc.file_index], row.get("pages") or [], v.date, v.facility)
         if sec is not None:
             groups[gkey[v.vid]].append(sec)
             home[sec.sid] = v.vid
