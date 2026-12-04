@@ -187,13 +187,18 @@ class _Make:
         self.notes: list[str] = []
         self.expect: list[tuple[str, str, bool]] = []
         self.removes: set[tuple[str, str]] = set()
+        #: Responses whose transition left leading into nothing was cut: each must not end on one.
+        self.tails: list[str] = []
         #: Every (item, key) a write asked for, written or already there.
         self.writes: list[tuple[str, str]] = []
 
-    def _done(self, c: Clause, item: str, key: str, how: str, sentence: str, present: bool) -> None:
+    def _done(
+        self, c: Clause, item: str, key: str, how: str, sentence: str, present: bool, checked: bool = True
+    ) -> None:
         self.applied.append(Applied(source(c), item, key))
         self.notes.append(NOTES[how].format(item=item, by=by(c)))
-        self.expect.append((item, sentence, present))
+        if checked:
+            self.expect.append((item, sentence, present))
 
     def _leave(self, c: Clause, item: str, reason: str) -> None:
         self.left.append(Left(source(c), item, reason))
@@ -238,26 +243,38 @@ class _Make:
         into nothing. Nothing of it there: the response complies."""
         book, d = self.d.book, self.d
         own = d.own(cell.item)
+        pieces: list[Part] = []
         if cell.sentences:
             gone = {h for s in cell.sentences for h in parts_mod.holds(own, s)}
         else:
             texts = [book.entries[k].text for k in cell.keys if k in book.entries]
             gone = {p for p in own if p.key and p.key in cell.keys}
             gone |= {h for t in texts for h in parts_mod.spoken(own, t)}
-        if not gone:
+            leads = [
+                book.entries[k].text for k in cell.keys if k in book.entries and book.entries[k].kind == "transition"
+            ]
+            pieces = parts_mod.pieces(tuple(p for p in own if p not in gone), texts, leads)
+        if not gone and not pieces:
             return
-        tail = parts_mod.dangling(tuple(p for p in own if p not in gone))
-        blocks, why = makers.cut_parts(d.blocks, gone | {tail}) if tail else (d.blocks, makers.EMPTIES)
+        tail = parts_mod.dangling(own, gone)
+        blocks, why = makers.cut_parts(d.blocks, [*gone, *pieces, tail]) if tail else (d.blocks, makers.EMPTIES)
         if tail and not why:
-            gone.add(tail)
+            self.tails.append(cell.item)
         else:  # nothing left dangling, or cutting it too would leave a paragraph empty
-            blocks, why = makers.cut_parts(d.blocks, gone)
+            tail = None
+            blocks, why = makers.cut_parts(d.blocks, [*gone, *pieces])
         if why:
             self._leave(c, cell.item, why)
             return
         d.blocks = blocks
-        for p in sorted(gone, key=lambda p: (p.block, p.at)):
-            self._done(c, cell.item, "", "remove_part", p.text, False)
+        # A sentence the grid named is checked gone by its text; a removal by key by
+        # its entry's words (``_residue``); the transition left leading into nothing
+        # by where it stood (``tails``), never by its text, which an earlier
+        # transition the response keeps may share.
+        for p in sorted([*gone, *pieces], key=lambda p: (p.block, p.at)):
+            self._done(c, cell.item, "", "remove_part", p.text, False, checked=bool(cell.sentences))
+        if tail:
+            self._done(c, cell.item, "", "remove_part", tail.text, False, checked=False)
 
     def recheck(self) -> list[str]:
         """What the made document does not hold that the makers wrote, or still
@@ -271,6 +288,9 @@ class _Make:
         for item, key in dict.fromkeys(self.writes):
             if (item, key) in self.removes:
                 out.append(f"response {item}: one rule writes {key!r} and another removes it")
+        for item in dict.fromkeys(self.tails):
+            if parts_mod.ends_open(self.d.own(item)):
+                out.append(f"response {item}: still ends leading into words a rule removed")
         return out + self._residue()
 
     def _residue(self) -> list[str]:

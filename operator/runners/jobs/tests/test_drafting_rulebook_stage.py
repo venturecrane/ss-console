@@ -14,7 +14,7 @@ import pytest
 
 from jobs import firm_wording
 from jobs.drafting.outcome import DraftingFailed
-from jobs.drafting.rulebook import grid, hook, makers, reading, stage
+from jobs.drafting.rulebook import book as book_mod, grid, hook, makers, reading, stage
 from jobs.drafting.rulebook.types import Instruction, StageDoc, StageJob
 
 from test_drafting_rulebook import BOOK_ROWS, MD
@@ -309,12 +309,20 @@ def test_an_entry_opening_with_the_books_own_transition_is_found_and_removed_who
 
 
 COMPLY = "Responding Party will comply."
+LEAD = "Responding Party objects to this Request on the ground that it is overbroad."
 
 
-def _never_comply(tmp_path, monkeypatch, entries: dict[str, str], answer: str, key: str, when: str):
-    """Response 2 answered with ``answer``, the book holding ``entries`` too,
-    and one rule removing ``key`` from it."""
-    rows = [*BOOK_ROWS, *({"key": k, "kind": "disposition", "names": ["comply"], "sets": [],
+def _body(res) -> str:
+    """Response 2's words as made."""
+    return res.md.split("RESPONSE TO REQUEST FOR PRODUCTION NO. 2:")[-1].split("INDEX OF EXHIBITS")[0].strip()
+
+
+def _never_comply(
+    tmp_path, monkeypatch, entries: dict[str, str], answer: str, key: str, when: str, kind: str = "disposition"
+):
+    """Response 2 answered with ``answer``, the book holding ``entries`` too
+    (each of ``kind``), and one rule removing ``key`` from it."""
+    rows = [*BOOK_ROWS, *({"key": k, "kind": kind, "names": ["comply"], "sets": [],
                            "source": "invented", "text": t} for k, t in entries.items())]  # fmt: skip
     monkeypatch.setattr(sys.modules[__name__], "BOOK_ROWS", rows)
     md = MD.replace("Responding Party will produce the bills he has.", answer)
@@ -382,22 +390,127 @@ def test_a_removed_entry_in_other_punctuation_is_still_cut(tmp_path, monkeypatch
 @pytest.mark.parametrize(
     "entries,answer,key",
     [
-        ({"comply": COMPLY}, f"{COMPLY} Investigation continues.", "comply"),
         (
             {"combo": COMBO},
             "Without waiving said objections, Responding Party responds as follows:\n\n" + COMPLY,
             "combo",
         ),
+        ({"comply": COMPLY}, LEAD[:-1] + " " + COMPLY, "comply"),
+        ({"comply": COMPLY}, LEAD[:-1] + " — " + COMPLY, "comply"),
+        ({"comply": COMPLY}, LEAD[:-1] + ", and " + COMPLY, "comply"),
     ],
-    ids=["inside_an_unsplit_sentence", "split_across_paragraphs"],
+    ids=["split_across_paragraphs", "no_full_stop_before", "after_a_dash", "after_a_comma"],
 )
-def test_removed_words_left_where_no_part_carries_them_hold_the_document(tmp_path, monkeypatch, entries, answer, key):
-    """#4348 review P0 (2026-12-03): a removal is proven by the words being
-    gone, read across the response's sentences and paragraphs. Words no part
-    carries alone (a sentence the reader did not split, an entry split over two
-    paragraphs) cannot be cut by code, so the job stops for a person."""
+def test_removed_words_no_sentence_of_their_own_holds_hold_the_document(tmp_path, monkeypatch, entries, answer, key):
+    """#4348 reviews (2026-12-03): a removal is proven by the words being gone,
+    read across the response's sentences and paragraphs, with no sentence start
+    needed before them (a miss ships to the firm; a false stop is only hand
+    work). Words that are no whole sentence of one paragraph cannot be cut by
+    code, so the job stops for a person."""
     with pytest.raises(DraftingFailed, match=rf"^rule_unmet: .*still holds the words of '{key}'"):
         _never_comply(tmp_path, monkeypatch, entries, answer, key, "judged")
+
+
+#: The removed sentence as the splitter leaves it joined to the one before.
+JOINED = {
+    "unsplit_sentence_after": f"{LEAD} {COMPLY} Investigation continues.",
+    "clause_before_a_semicolon": f"{LEAD} Responding Party will comply; investigation continues.",
+    "footnote_before_stop": f"{LEAD} " + COMPLY.replace("comply.", "comply¹."),
+    "footnote_after_stop": f"{LEAD} " + COMPLY.replace("comply.", "comply.¹"),
+    "space_before_stop": f"{LEAD} " + COMPLY.replace(".", " ."),
+    "non_breaking_space": f"{LEAD} " + COMPLY.replace("Responding Party", "Responding Party"),
+    "non_breaking_space_after_stop": f"{LEAD} {COMPLY}",
+    "soft_hyphen": f"{LEAD} " + COMPLY.replace("will", "w­ill"),
+    "quoted": f'{LEAD} "{COMPLY}"',
+    "parenthesised": f"{LEAD} ({COMPLY})",
+    "capitals": f"{LEAD} {COMPLY.upper()}",
+}
+LEFT = {
+    "unsplit_sentence_after": f"{LEAD} Investigation continues.",
+    "clause_before_a_semicolon": f"{LEAD} investigation continues.",
+}
+
+
+@pytest.mark.parametrize("case", list(JOINED))
+def test_a_removed_sentence_joined_to_another_is_cut_out_of_it(tmp_path, monkeypatch, case):
+    """#4348 re-review (2026-12-03): each of these shipped the removed sentence
+    or stopped the job. A whole sentence inside a longer part is cut by its
+    words' span; the rest of the part stays."""
+    res = _never_comply(tmp_path, monkeypatch, {"comply": COMPLY}, JOINED[case], "comply", "judged")
+    body = _body(res)
+    assert "responding party will comply" not in " ".join(book_mod.tokens(body)), body
+    assert body == LEFT.get(case, LEAD), body
+
+
+def test_words_that_run_on_past_the_removed_sentence_are_another_sentence(tmp_path, monkeypatch):
+    """The end edge is kept (lead, 2026-12-03): an entry ending "." is found only
+    where a sentence ends, so "will comply and Exhibit A is attached" is a
+    different sentence, as "will comply with this request" is (``KEPT``)."""
+    answer = f"{LEAD} Responding Party will comply and Exhibit A is attached."
+    res = _never_comply(tmp_path, monkeypatch, {"comply": COMPLY}, answer, "comply", "judged")
+    assert _body(res) == answer
+
+
+TRANS = "Without waiving said objections, Responding Party responds as follows:"
+
+
+def test_a_transition_cut_with_its_answer_does_not_stop_on_an_earlier_identical_one(tmp_path, monkeypatch):
+    """#4348 re-review (2026-12-03): the cut transition was checked gone by its
+    text, and the kept transition before it, word for word the same, stopped the
+    job. It is checked by where it stood: the response no longer ends on it."""
+    answer = f"{LEAD} {TRANS} Responding Party will produce the bills he has. {TRANS} {COMPLY}"
+    res = _never_comply(tmp_path, monkeypatch, {"comply": COMPLY}, answer, "comply", "judged")
+    assert _body(res) == f"{LEAD} {TRANS} Responding Party will produce the bills he has."
+
+
+ANSWER = "Responding Party will produce the bills he has."
+#: (removed transition entry, response 2 after the objection, what is left after it).
+LEAD_INS = {
+    "subject_to_and_without_waiving": (
+        "Without waiving said objections,",
+        f"Subject to and without waiving said objections, {ANSWER}",
+        ANSWER,
+    ),
+    "the_entry_itself_before_a_lower_case_answer": (
+        "Without waiving said objections,",
+        "Without waiving said objections, the bills he has are attached.",
+        "The bills he has are attached.",
+    ),
+    "longer_after_the_words": (
+        "Subject to the foregoing objections,",
+        f"Subject to the foregoing objections and without waiving them, {ANSWER}",
+        ANSWER,
+    ),
+    "a_whole_transition_longer_than_the_entry": (
+        TRANS,
+        f"Subject to and without waiving said objections, Responding Party responds as follows: {ANSWER}",
+        ANSWER,
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(LEAD_INS))
+def test_a_removed_transition_inside_a_longer_lead_in_cuts_the_whole_lead_in(tmp_path, monkeypatch, case):
+    """Lead (2026-12-03): "Subject to and without waiving said objections, ..."
+    is one of the commonest openings in discovery responses, so stopping on it
+    would send a large share of drafts to hand work. A removed transition inside
+    a longer lead-in clause takes the clause, from its sentence's start through
+    the comma or colon before the answer; the answer starts with its own first
+    word, capitalised."""
+    entry, said, left = LEAD_INS[case]
+    res = _never_comply(tmp_path, monkeypatch, {"t": entry}, f"{LEAD} {said}", "t", "judged", kind="transition")
+    assert _body(res) == f"{LEAD} {left}"
+
+
+def test_a_removed_transition_with_no_comma_after_it_holds_the_document(tmp_path, monkeypatch):
+    """No comma closes the clause, so code cannot tell where the answer starts:
+    the job stops for a person."""
+    said = f"Subject to and without waiving said objections {ANSWER}"
+    with pytest.raises(DraftingFailed, match=r"^rule_unmet: .*still holds the words of 't'"):
+        _never_comply(
+            tmp_path, monkeypatch, {"t": "Without waiving said objections,"}, f"{LEAD} {said}", "t", "judged",
+            kind="transition",
+        )  # fmt: skip
 
 
 #: A firm phrase the sentence splitter cuts in two, with an inline list inside it.

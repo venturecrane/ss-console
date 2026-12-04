@@ -61,8 +61,17 @@ def _join(left: str, right: str) -> str:
 
 
 def _drop(blocks: list[str], p: Part) -> None:
+    """``p`` out of its block. A lead-in clause cut from the front of a
+    sentence ("..., " or "...: ") leaves the answer starting its own sentence,
+    capitalised."""
     b = blocks[p.block]
-    blocks[p.block] = _join(b[: p.at], b[p.at + len(p.text) :])
+    left, right = b[: p.at], b[p.at + len(p.text) :]
+    starts = not left.strip() or left.rstrip()[-1] in '.;?!)”"'
+    if p.text.rstrip().endswith((",", ":")) and starts:
+        lead = len(right) - len(right.lstrip())
+        if right[lead : lead + 1].islower():
+            right = right[:lead] + right[lead].upper() + right[lead + 1 :]
+    blocks[p.block] = _join(left, right)
 
 
 def short_clause(sentence: str, names: tuple[str, ...]) -> str:

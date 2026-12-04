@@ -135,19 +135,31 @@ def _bare_cached(text: str) -> str:
 
 
 # The one form a removal is cut and proven by (review of #4348, 2026-12-03): bare
-# word tokens, case folded, soft hyphens and zero-width characters gone, subpart
-# markers dropped, punctuation ignored. A sentence with a dropped comma, ";" for
-# ":", "(a)" between its halves or a soft hyphen inside a word is the same words.
-_INVISIBLE = dict.fromkeys(map(ord, "­​‌‍⁠﻿"))
+# word tokens, case folded, soft hyphens, zero-width characters and footnote
+# marks gone, subpart markers dropped, punctuation ignored. A sentence with a
+# dropped comma, ";" for ":", "(a)" between its halves, a soft hyphen inside a
+# word or "comply¹." is the same words.
+#: Gone from a word: soft hyphen, zero-width characters, superscripts (footnote marks).
+_DROP = frozenset("­​‌‍⁠﻿¹²³⁰ⁱ⁴⁵⁶⁷⁸⁹ⁿ")
 _MARKER = re.compile(r"\((?:[a-h]|[ivx]{1,4})\)")
 _WORD = re.compile(r"\w+")
 #: A mark that ends one sentence or clause and starts the next.
 _STOP = re.compile(r"[.:;?!]")
+#: What opens a sentence before its first word.
+_OPENS = "\"'“‘(["
 _TOKEN_SLOT = {"{item}": r"\w+(?: \w+){0,4}?", "{exhibit}": r"\w{1,2}(?: (?:and )?\w{1,2})*"}
 
 
+def _clean_map(text: str) -> tuple[str, list[int]]:
+    """``text`` cleaned for comparison, and each cleaned character's offset in
+    ``text`` (a subpart marker becomes spaces, a dropped mark goes)."""
+    spaced = _MARKER.sub(lambda m: " " * len(m.group()), str(text or ""))
+    keep = [i for i, ch in enumerate(spaced) if ch not in _DROP]
+    return "".join(spaced[i] for i in keep), keep
+
+
 def _clean(text: str) -> str:
-    return _MARKER.sub(" ", str(text or "").translate(_INVISIBLE))
+    return _clean_map(text)[0]
 
 
 def tokens(text: str) -> tuple[str, ...]:
@@ -158,14 +170,14 @@ def tokens(text: str) -> tuple[str, ...]:
 @dataclass(frozen=True)
 class Form:
     """An entry's words in the comparison form: a pattern over tokens joined by
-    one space, and whether a match must start and end where a sentence does
-    (an entry that opens with a capital and closes with ".", ":" or the like is
-    a sentence, never the head of a longer one: "will comply." is not in "will
-    comply with this request", "Without waiving" is not in "Subject to and
-    without waiving")."""
+    one space, and whether a match must end where a sentence or clause does (an
+    entry closing with ".", ":" or the like: "will comply." is not in "will
+    comply with this request"). A match never needs a sentence start before
+    it: words run on from the sentence before ("overbroad Responding Party will
+    comply.") are still said (re-review, 2026-12-03: a miss ships to the firm,
+    a false stop is only hand work)."""
 
     pattern: re.Pattern[str]
-    starts: bool
     ends: bool
 
 
@@ -182,53 +194,88 @@ def form(text: str) -> Form:
             words[-1] = "exhibits?"
         out.append(" ".join(words))
     body = " ".join(p for p in out if p)
-    edge = norm(text).strip(" \"'")
-    return Form(re.compile(rf"(?:{body})(?= |$)"), edge[:1].isupper(), edge[-1:] in ".:;?!")
+    edge = "".join(ch for ch in norm(text) if ch not in _DROP).rstrip(" \"'”’)]")
+    return Form(re.compile(rf"(?:{body})(?= |$)"), edge[-1:] in ".:;?!")
+
+
+@dataclass(frozen=True)
+class Token:
+    word: str
+    part: int
+    #: Offsets in its part's text.
+    start: int
+    end: int
+    #: A sentence or clause starts before it (its part's first word, or after . : ; ? !).
+    opens: bool
+    #: One ends after it.
+    closes: bool
 
 
 class Said:
-    """Words as a response says them, read across its parts: each token with
-    whether a sentence starts before it and ends after it (a part's own edges
-    are sentence edges)."""
+    """Words as a response says them, read across its parts, each token with
+    where it stands in its part and whether a sentence edge is before or
+    after it (a part's own edges are sentence edges)."""
 
     def __init__(self, texts: list[str] | tuple[str, ...]) -> None:
-        self.words: list[str] = []
-        self.starts: list[bool] = []
-        self.ends: list[bool] = []
-        for text in texts:
-            clean = _clean(text)
-            got = list(_WORD.finditer(clean))
-            for n, m in enumerate(got):
-                before = clean[got[n - 1].end() : m.start()] if n else ""
-                after = clean[m.end() : got[n + 1].start()] if n + 1 < len(got) else ""
-                self.words.append(m.group().casefold())
-                self.starts.append(n == 0 or bool(_STOP.search(before)))
-                self.ends.append(n + 1 == len(got) or bool(_STOP.search(after)))
-        self.joined = " ".join(self.words)
+        self.texts = list(texts)
+        self.toks: list[Token] = []
+        for k, text in enumerate(self.texts):
+            self.toks += _part_tokens(k, text)
+        self.joined = " ".join(t.word for t in self.toks)
         self._at: list[int] = []
         pos = 0
-        for w in self.words:
+        for t in self.toks:
             self._at.append(pos)
-            pos += len(w) + 1
+            pos += len(t.word) + 1
 
     def spans(self, text: str) -> list[tuple[int, int]]:
-        """Each (first, last + 1) token span where ``text``'s words stand as
-        :class:`Form` requires."""
+        """Each (first, last + 1) token span where ``text``'s words stand,
+        across parts, ending where :class:`Form` requires."""
         f, out = form(text), []
         for i, at in enumerate(self._at):
-            if f.starts and not self.starts[i]:
-                continue
             m = f.pattern.match(self.joined, at)
             if not m:
                 continue
             j = i + m.group().count(" ") + 1
-            if not f.ends or self.ends[j - 1]:
+            if not f.ends or self.toks[j - 1].closes:
                 out.append((i, j))
         return out
 
     def whole(self, text: str) -> bool:
         """Whether these words are ``text``'s words and nothing more."""
-        return bool(self.words) and bool(form(text).pattern.fullmatch(self.joined))
+        return bool(self.toks) and bool(form(text).pattern.fullmatch(self.joined))
+
+    def sentences(self, text: str) -> list[tuple[int, int, int]]:
+        """(part, start, end): each place inside ONE part where ``text``'s words
+        are a whole sentence of it (an edge before and after), as character
+        offsets in that part's text widened over the quotes, brackets and
+        marks around it. What a removal cuts out of a longer part."""
+        out = []
+        for i, j in self.spans(text):
+            first, last = self.toks[i], self.toks[j - 1]
+            if first.part != last.part or not (first.opens and last.closes):
+                continue
+            src = self.texts[first.part]
+            a, b = first.start, last.end
+            while a > 0 and src[a - 1] in _OPENS:
+                a -= 1
+            while b < len(src) and not src[b].isspace() and not src[b].isalnum():
+                b += 1
+            out.append((first.part, a, b))
+        return out
+
+
+def _part_tokens(k: int, text: str) -> list[Token]:
+    clean, at = _clean_map(text)
+    got = list(_WORD.finditer(clean))
+    out = []
+    for n, m in enumerate(got):
+        before = clean[got[n - 1].end() : m.start()] if n else ""
+        after = clean[m.end() : got[n + 1].start()] if n + 1 < len(got) else ""
+        opens = n == 0 or bool(_STOP.search(before))
+        closes = n + 1 == len(got) or bool(_STOP.search(after))
+        out.append(Token(m.group().casefold(), k, at[m.start()], at[m.end() - 1] + 1, opens, closes))
+    return out
 
 
 def _pattern(text: str) -> re.Pattern[str]:
