@@ -103,10 +103,12 @@ def test_file_shas_names_a_later_entrys_copy_and_skips_a_malformed_digest() -> N
     assert led.file_shas() == {SHA_A, SHA_B}
 
 
-def test_a_set_type_key_on_a_known_entry_is_ignored() -> None:
-    led = L.parse_ledger(_doc([_base(set_type="rfa")]))
-    assert led.entries[0].file_id == "f-1"
-    assert "set_type" not in json.loads(L.dump_ledger(led))["entries"][0]
+def test_a_set_type_key_on_a_base_is_refused_now_this_release_knows_it() -> None:
+    """The release before the example contract read past a base's set_type; this one
+    knows the key and holds it to an example (``test_library_examples_ledger.py``)."""
+    with pytest.raises(L.LedgerInvalid) as exc:
+        L.parse_ledger(_doc([_base(set_type="rfa")]))
+    assert "set_type is for an example only" in str(exc.value)
 
 
 def test_a_known_entry_is_still_checked_in_full() -> None:

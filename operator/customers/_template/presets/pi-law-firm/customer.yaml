@@ -240,6 +240,7 @@ connectors:
 #   status_from_events: observe       # a defendant's status worked out from its events
 #   layout_into_library: observe      # a layout rule is written into the firm's library file
 #   paper_revise: observe             # a filed set's revision is written by the paper writer
+#   library_examples: observe         # the firm's finished documents can be kept as drafting examples
 
 # ---- SCOPE ----
 scope:
