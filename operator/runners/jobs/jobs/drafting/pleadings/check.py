@@ -265,6 +265,11 @@ class Checked:
     counsel: list[Counsel]
     #: (what, why) for each value code refused: SMD's notes, never the firm's.
     dropped: list[tuple[str, str]] = field(default_factory=list)
+    #: The pleadings the read named that code could not stand on their own pages:
+    #: a chart without them is held for SMD, never filed short a row.
+    lost: list[str] = field(default_factory=list)
+    #: SMD's notes on copies of one pleading kept as one row.
+    merged: list[str] = field(default_factory=list)
 
 
 #: A second, independent read of a page image's filed date: (doc, page) -> ISO date or None.
@@ -293,27 +298,51 @@ class _Pages:
         return self._paged[doc].get(page, "")
 
 
-def _name(v: Any, src: _Pages) -> str | None:
+def _own(v: Any, doc: int) -> tuple[int, int] | None:
+    """The value's cite, only when it is on the pleading's own document: a row
+    never takes another paper's filed date, filer, defendant or Doe names."""
     ref = _ref(v)
+    return ref if ref is not None and ref[0] == doc else None
+
+
+def _name(v: Any, src: _Pages, doc: int) -> str | None:
+    ref = _own(v, doc)
     name = str((v or {}).get("name") or "").strip() if isinstance(v, dict) else ""
     return name if ref and name and on_page(src.page(*ref), name) else None
 
 
-def _filed(v: Any, src: _Pages, stamp: StampRead | None) -> tuple[dt.date | None, str]:
+#: How many lines under the filing mark its date may sit on (a stamp's date line).
+STAMP_LINES = 2
+
+
+def stamp_dates(page_text: str) -> set[dt.date]:
+    """The dates on a filing mark's own line or the next two: the stamp, never
+    a hearing date or a signature date elsewhere on a stamped page."""
+    lines = page_text.splitlines()
+    out: set[dt.date] = set()
+    for i, line in enumerate(lines):
+        if FILED_MARK.search(line):
+            out |= dates_on("\n".join(lines[i : i + 1 + STAMP_LINES]))
+    return out
+
+
+def _filed(v: Any, src: _Pages, stamp: StampRead | None, doc: int) -> tuple[dt.date | None, str]:
     """(the filed date, why it was refused or "")."""
     ref, when = _ref(v), iso((v or {}).get("date") if isinstance(v, dict) else None)
     if ref is None or when is None:
         return None, "no dated cite"
+    if ref[0] != doc:
+        return None, "the date is cited from another paper"
     text = src.page(*ref)
-    if FILED_MARK.search(text) and when in dates_on(text):
+    if when in stamp_dates(text):
         return when, ""
     if (v or {}).get("from_image") and stamp is not None and iso(stamp(*ref)) == when:
         return when, ""
-    return None, "the date is not a filed date written on its cited page"
+    return None, "the date is not a filing mark's date on its cited page"
 
 
-def _doe(v: Any, src: _Pages) -> tuple[str, str] | None:
-    ref = _ref(v)
+def _doe(v: Any, src: _Pages, doc: int) -> tuple[str, str] | None:
+    ref = _own(v, doc)
     if not ref or not isinstance(v, dict):
         return None
     text = src.page(*ref)
@@ -321,21 +350,23 @@ def _doe(v: Any, src: _Pages) -> tuple[str, str] | None:
     return (fict.strip(), true.strip()) if on_page(text, fict) and on_page(text, true) else None
 
 
-def _pleading(raw: dict[str, Any], src: _Pages, stamp: StampRead | None, dropped: list) -> Pleading | None:
+def _pleading(raw: dict[str, Any], src: _Pages, stamp: StampRead | None, out: Checked) -> Pleading | None:
     ref, title = _ref(raw), str(raw.get("title") or "").strip()
-    kind = kind_of(title)
+    kind, dropped = kind_of(title), out.dropped
     if ref is None or kind is None or not on_page(src.page(*ref), title):
         dropped.append((f"pleading {title or '(untitled)'}", "not a pleading title on its cited page"))
+        if kind is not None:
+            out.lost.append(title)
         return None
     p = Pleading(title, kind, family(kind, title), ordinal(title), ref[0])
-    p.filed, why = _filed(raw.get("filed"), src, stamp)
+    p.filed, why = _filed(raw.get("filed"), src, stamp, p.doc)
     if why:
         dropped.append((f"{title}: filed date", why))
     for key in ("filed_by", "against"):
         for v in raw.get(key) or []:
-            got = _name(v, src)
+            got = _name(v, src, p.doc)
             if got is None:
-                dropped.append((f"{title}: {key.replace('_', ' ')}", "the name is not on its cited page"))
+                dropped.append((f"{title}: {key.replace('_', ' ')}", "the name is not on the pleading's own page"))
             elif got not in getattr(p, key):
                 getattr(p, key).append(got)
     code = causes_in(src.texts.get(ref[0], ""))
@@ -345,7 +376,7 @@ def _pleading(raw: dict[str, Any], src: _Pages, stamp: StampRead | None, dropped
         if p.causes is None:
             dropped.append((f"{title}: causes of action", "the read's causes are not the pleading's own headings"))
     if kind == DOE_AMENDMENT:
-        p.doe = _doe(raw.get("doe"), src)
+        p.doe = _doe(raw.get("doe"), src, p.doc)
         if p.doe is None:
             dropped.append((f"{title}: Doe names", "the fictitious and true names are not on its cited page"))
     return p
@@ -374,30 +405,95 @@ def _order(p: Pleading) -> tuple[int, dt.date, int, int]:
     return (p.filed is None, p.filed or dt.date.max, 0 if p.kind != DOE_AMENDMENT else 1, p.ordinal)
 
 
+#: The line that closes a counsel block: "Attorneys for Defendant ACME".
+_FOR = re.compile(r"(?i)\b(?:attorneys?|counsel)\s+(?:of\s+record\s+)?for\b")
+_SERVICE = re.compile(r"(?i)\bproof\s+of\s+(?:electronic\s+)?service\b|\bservice\s+list\b")
+
+
+def counsel_blocks(page_text: str, party: str) -> list[str]:
+    """The counsel blocks that name the party: each runs from the line after the
+    last "attorneys for" line to its own "attorneys for <party>" line (the next
+    line too, when the party's name runs onto it)."""
+    lines, out, start = page_text.splitlines(), [], 0
+    for i, line in enumerate(lines):
+        m = _FOR.search(line)
+        if m is None:
+            continue
+        tail = line[m.end() :]
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        if on_page(tail, party):
+            out.append("\n".join(lines[start : i + 1]))
+        elif on_page(f"{tail}\n{nxt}", party):
+            out.append("\n".join(lines[start : i + 2]))
+        start = i + 1
+    return out
+
+
 def _counsel(raw: dict[str, Any], src: _Pages, dropped: list) -> Counsel | None:
     ref = _ref(raw)
     party = str(raw.get("party") or "").strip()
     if ref is None or not on_page(src.page(*ref), party):
         dropped.append((f"counsel for {party or '(unnamed)'}", "the party is not on its cited page"))
         return None
-    text = src.page(*ref)
+    page = src.page(*ref)
+    paper = str(raw.get("paper") or "other")
+    blocks = counsel_blocks(page, party)
+    if blocks:
+        text = "\n".join(blocks)
+    elif paper == "proof_of_service" or _SERVICE.search(page):
+        # A service list names every side's counsel on one page: with no block
+        # tying a firm to this party, the page is no source of its counsel.
+        dropped.append((f"counsel for {party}", "a service list with no attorneys-for block naming the party"))
+        return None
+    else:
+        text = page
     firm = str(raw.get("firm") or "").strip() or None
     attorney = str(raw.get("attorney") or "").strip() or None
     firm = firm if firm and on_page(text, firm) else None
     attorney = attorney if attorney and on_page(text, attorney) else None
     when = iso(raw.get("date"))
-    when = when if when in dates_on(text) else None
-    return Counsel(party, firm, attorney, str(raw.get("paper") or "other"), when, ref[0])
+    when = when if when in dates_on(page) else None
+    return Counsel(party, firm, attorney, paper, when, ref[0])
+
+
+def _same(a: Pleading, b: Pleading) -> bool:
+    """Two copies of one pleading: one kind, ordinal and filer, and one filed
+    date where both have one (a Doe amendment, the same names too)."""
+    return (
+        (a.kind, a.family, a.ordinal, a.doe) == (b.kind, b.family, b.ordinal, b.doe)
+        and set(a.filed_by) == set(b.filed_by)
+        and (a.filed is None or b.filed is None or a.filed == b.filed)
+    )
+
+
+def _found(p: Pleading) -> tuple[bool, int]:
+    """Which copy is kept: the conformed one (its filed date stood), then the fuller."""
+    return p.filed is not None, len(p.against) + len(p.causes or []) + (p.doe is not None)
+
+
+def merge_copies(rows: list[Pleading], notes: list[str]) -> list[Pleading]:
+    """One row per pleading, keeping the conformed copy of each."""
+    out: list[Pleading] = []
+    for p in rows:
+        twin = next((q for q in out if _same(p, q)), None)
+        if twin is None:
+            out.append(p)
+            continue
+        keep, other = (p, twin) if _found(p) > _found(twin) else (twin, p)
+        out[out.index(twin)] = keep
+        notes.append(f"{keep.title}: doc {other.doc} is a copy of doc {keep.doc}; one row kept (doc {keep.doc})")
+    return out
 
 
 def checked(raw: dict[str, Any], texts: dict[int, str], stamp: StampRead | None = None) -> Checked:
     """What of the read stands on its cited pages, in filed order."""
-    src, dropped = _Pages(texts), []
-    rows = [p for p in (_pleading(r, src, stamp, dropped) for r in raw.get("pleadings") or [] if isinstance(r, dict))]
-    kept = sorted((p for p in rows if p is not None), key=_order)
-    amends(kept)
-    counsel = [c for c in (_counsel(r, src, dropped) for r in raw.get("counsel") or [] if isinstance(r, dict))]
-    return Checked(kept, [c for c in counsel if c is not None], dropped)
+    src, out = _Pages(texts), Checked([], [])
+    rows = [_pleading(r, src, stamp, out) for r in raw.get("pleadings") or [] if isinstance(r, dict)]
+    out.pleadings = sorted(merge_copies([p for p in rows if p is not None], out.merged), key=_order)
+    amends(out.pleadings)
+    counsel = [_counsel(r, src, out.dropped) for r in raw.get("counsel") or [] if isinstance(r, dict)]
+    out.counsel = [c for c in counsel if c is not None]
+    return out
 
 
 __all__ = [
@@ -414,9 +510,12 @@ __all__ = [
     "amends",
     "causes_in",
     "checked",
+    "counsel_blocks",
     "dates_on",
     "kind_of",
+    "merge_copies",
     "on_page",
     "ordinal",
     "pages",
+    "stamp_dates",
 ]

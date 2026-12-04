@@ -6,8 +6,8 @@ model's. A value the ledger does not hold prints :data:`NOT_FOUND`, and the list
 under the tables names each such value once (``Ledger.missing``).
 
 The chart is laid in the firm's own chart file by the memo plan
-(``memo_base.fill``): the front (a title, and the firm's notice and memo lines
-when its file has places for them), then a heading and a table per part.
+(``memo_base.fill``): the front (a title, and memo lines when the firm's file
+has places for them; never a notice of SMD's), then a heading and a table per part.
 :func:`read_back` then opens the rendered file and compares it, cell for cell,
 with the rows it was poured from.
 """
@@ -25,8 +25,6 @@ from .pleadings.ledger import Ledger, Party, us_date
 CLS = "pleadings_chart"
 TITLE = "Pleadings and Parties Chart"
 NOT_FOUND = "Not found in the file"
-#: The bold line under the title, only when the firm's chart file has a place for one.
-NOTICE = "PRIVILEGED AND CONFIDENTIAL: ATTORNEY WORK PRODUCT"
 PLEADINGS_HEAD = ("Pleading", "Filed", "Filed By", "Against", "Causes of Action")
 PARTIES_HEAD = ("Party", "Role", "Counsel (Firm)", "Attorney")
 HEADINGS = ("Pleadings", "Parties", NOT_FOUND)
@@ -99,16 +97,17 @@ class Front:
     """What the firm's chart file has a place for above its first heading."""
 
     meta: tuple[str, ...] = ()
-    notice: bool = False
     heading_level: int = 1
 
 
 def front_of(slots: Any, matter_number: str, date: str) -> Front:
     """The front the firm's chart file takes, from its marked places: memo
-    lines (the matter and the date, closed words) only where it has them."""
+    lines (the matter and the date, closed words) only where it has them. No
+    notice line is ever SMD's words: a firm's notice place is left empty
+    (``chart_base.NOTICE_LEFT_EMPTY``)."""
     levels = sorted(int(s[6:]) for s in slots if re.fullmatch(r"body\.h\d", s))
     meta = (f"Matter: {matter_number}", f"Date: {date}") if "front.meta" in slots else ()
-    return Front(meta=meta, notice="front.notice" in slots, heading_level=levels[0] if levels else 1)
+    return Front(meta=meta, heading_level=levels[0] if levels else 1)
 
 
 def _table(rows: list[list[str]]) -> list[str]:
@@ -119,8 +118,6 @@ def _table(rows: list[list[str]]) -> list[str]:
 def markdown(t: Tables, front: Front) -> str:
     """The chart as the memo plan reads a draft: front lines, then the parts."""
     lines = [f"**{TITLE}**", ""]
-    if front.notice:
-        lines += [f"**{NOTICE}**", ""]
     for m in front.meta:
         lines += [m, ""]
     h = "#" * front.heading_level
@@ -161,7 +158,6 @@ def read_back(blob: bytes, t: Tables) -> list[str]:
 __all__ = [
     "CLS",
     "HEADINGS",
-    "NOTICE",
     "NOT_FOUND",
     "PARTIES_HEAD",
     "PLEADINGS_HEAD",
