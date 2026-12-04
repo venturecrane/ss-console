@@ -267,22 +267,37 @@ def _exact_ok(p: Any, want_pt: float) -> bool:
 
 
 def check_docx(
-    path: Any, layout: dict[str, Any], size_pt: float, skip_tables: int, cls: str = "mediation_brief"
+    path: Any,
+    layout: dict[str, Any],
+    size_pt: float,
+    skip_tables: int,
+    cls: str = "mediation_brief",
+    *,
+    letter: bool = False,
+    base: Any = None,
 ) -> list[str]:
     """What a formatting item asked of the file, read from its XML. Empty is
-    met; every key it can carry is read here, so none is met on trust."""
+    met; every key it can carry is read here, so none is met on trust.
+    ``letter``: the body is a letter's, from its salutation to its closing.
+    ``base``: the file as filed; with new margins, every body table must sit
+    where it sat on the page (``table_place``)."""
     import docx
 
-    from .. import briefpage
-    from . import filed, layout as lay
+    from . import filed, format_keys as fk, inplace, layout as lay
 
     d, out = docx.Document(str(path)), []
     # The body is what follows the first heading, by role (the firm's style
     # names or SMD's): the front matter above it keeps the caption's own
-    # spacing by design, and the signature lines are briefpage's.
-    held = {id(p._p) for p in briefpage.signature_lines(d)}
-    body = [p for p in filed.body_paragraphs(d) if id(p._p) not in held]
+    # spacing by design, and the signature lines are briefpage's. A letter's
+    # is between its salutation and its closing (``inplace.body``).
+    try:
+        body = inplace.body(d, letter)
+    except filed.Unplaced as exc:
+        body = []
+        if any(k not in fk.MARGIN_KEYS and k != fk.PAGE_LIMIT for k in layout):  # margins need no body
+            out.append(f"the body could not be found: {exc}")
     heads = [p for p in d.paragraphs if lay.heading_level(p) and p.text.strip()]
+    out += _page_keys(d, layout, body, base)
     for paras, what, exact_key, multiple_key in (
         (body, "body paragraph(s)", "line_spacing_pt", "line_spacing"),
         (heads, "heading(s)", "heading_line_spacing_pt", "heading_line_spacing"),
@@ -334,6 +349,44 @@ def check_docx(
         if bad:
             out.append(f"{len(bad)} table(s) without {layout['table_border_pt']} pt borders")
     out += _subparts(d, layout)
+    return out
+
+
+def _page_keys(d: Any, layout: dict[str, Any], body: list[Any], base: Any = None) -> list[str]:
+    """A format-only revision's keys (``format_keys``): every section's margins
+    and every body text run's size, read from the XML. A page limit is the
+    run's to measure (``format_run``), never met here."""
+    from . import format_keys as fk, inplace
+
+    out: list[str] = []
+    want = fk.margins(layout)
+    if want:
+        sects = inplace.sections(d)
+        bad = 0
+        for sp in sects:
+            pg = sp.find(f"{_W}pgMar")
+            got = {s: (pg.get(f"{_W}{s}") if pg is not None else None) for s in want}
+            bad += any(got[s] != str(round(v * 1440)) for s, v in want.items())
+        if bad or not sects:
+            said = ", ".join(f"{s} {v:g} in" for s, v in want.items())
+            out.append(f"{bad} of {len(sects)} section(s) without margins {said}")
+        if base is not None:
+            import docx
+
+            from . import table_place
+
+            out += table_place.moved(docx.Document(str(base)).element.body, d.element.body)
+    if fk.FONT_KEY in layout:
+        half = str(round(float(layout[fk.FONT_KEY]) * 2))
+        runs = inplace.text_runs(body)
+
+        def size(r: Any, tag: str) -> str | None:
+            el = r.find(f"{_W}rPr/{_W}{tag}")
+            return el.get(f"{_W}val") if el is not None else None
+
+        bad_runs = [r for r in runs if size(r, "sz") != half or size(r, "szCs") != half]
+        if bad_runs or not runs:
+            out.append(f"{len(bad_runs)} of {len(runs)} body text run(s) not at {layout[fk.FONT_KEY]:g} pt")
     return out
 
 

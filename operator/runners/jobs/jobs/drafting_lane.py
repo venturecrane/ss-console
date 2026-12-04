@@ -371,8 +371,9 @@ class DraftingLane(Daemon):
             if v.get("served_sets"):
                 # A response job's served sets, filed or being prepared by us (drafting/served.py).
                 fields["delivery"]["served_sets"] = list(v["served_sets"])
-            for key in ("set_lines", "sets_left"):
-                # A propounded revision's one line per set, changed or left (revise/propounded_run.py).
+            for key in ("set_lines", "sets_left", "format_lines"):
+                # A propounded revision's one line per set, changed or left (revise/propounded_run.py);
+                # a formatting-only revision's change in his words and its pages (revise/format_run.py).
                 got = (v.get("proof") or {}).get(key)
                 if isinstance(got, list) and got:
                     fields["delivery"][key] = [str(x) for x in got]

@@ -8,6 +8,7 @@ relative ask ("more space") must go beyond the filed value.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,43 @@ def body_paragraphs(doc: Any) -> list[Any]:
     paras = list(doc.paragraphs)
     first = next((i for i, p in enumerate(paras) if lay.heading_level(p)), len(paras))
     return [p for p in paras[first:] if p.text.strip() and not lay.heading_level(p) and not lay.is_list(p)]
+
+
+# ---- a letter's body: from its salutation to its closing ------------------------------
+class Unplaced(ValueError):
+    """The body a formatting ask is about cannot be found exactly once."""
+
+
+_SALUTATION = re.compile(r"^\s*(?:dear|to\s+whom\s+it\s+may\s+concern|hello|hi)\b[^\n]{0,60}[,:]\s*$", re.I)
+_CLOSING = re.compile(
+    r"^\s*(?:sincerely(?:\s+yours)?|very\s+truly\s+yours|yours\s+(?:truly|sincerely|very\s+truly)|truly\s+yours|"
+    r"respectfully(?:\s+(?:yours|submitted))?|best\s+regards|kind\s+regards|regards|cordially)\s*,?\s*$",
+    re.I,
+)
+
+
+def has_headings(doc: Any) -> bool:
+    return any(p.text.strip() and lay.heading_level(p) for p in doc.paragraphs)
+
+
+def is_letter(doc: Any) -> bool:
+    """No heading, and a salutation: its body is a letter's (``letter_body``)."""
+    return not has_headings(doc) and any(_SALUTATION.match(p.text) for p in doc.paragraphs)
+
+
+def letter_body(doc: Any) -> list[Any]:
+    """A letter's body: the paragraphs with text after its salutation and
+    before its closing, each found exactly once, the closing after the
+    salutation; otherwise ``Unplaced``, never a guess."""
+    paras = list(doc.paragraphs)
+    sal = [i for i, p in enumerate(paras) if _SALUTATION.match(p.text)]
+    clo = [i for i, p in enumerate(paras) if _CLOSING.match(p.text)]
+    if len(sal) != 1 or len(clo) != 1:
+        raise Unplaced(f"the letter has {len(sal)} salutation(s) and {len(clo)} closing(s), not one of each")
+    body = [p for p in paras[sal[0] + 1 : clo[0]] if p.text.strip()]
+    if not body:
+        raise Unplaced("the letter has no paragraph between its salutation and its closing")
+    return body
 
 
 # ---- the value a key has in the filed file -------------------------------------------

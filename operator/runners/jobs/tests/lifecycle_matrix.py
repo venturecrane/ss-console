@@ -1056,6 +1056,17 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # A change step 2 already served ends as it did: its act now decided by code from his quote.
     ("change_step_two_served_ends_as_before", "", "firm", ("delivered",), "", "",
      "test_drafting_revise_onepath.py::test_an_objection_added_to_response_4_keeps_its_answer"),
+    # Formatting only (2026-12-03): made in the filed file by code, every word proven the same.
+    ("format_only_change_filed", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_format.py::test_example_margins_type_size_and_more_pages_are_filed"),
+    ("format_only_ask_no_key_makes", "revise_format_unsupported", "smd", ("held",), "", "smd_request",
+     "test_drafting_revise_format.py::test_example_garamond_holds_and_files_nothing"),
+    ("format_only_over_the_page_limit_asked", "revise_format_unsupported", "smd", ("held",), "", "smd_request",
+     "test_drafting_revise_format.py::test_a_change_over_the_page_limit_he_set_files_nothing"),
+    ("format_only_letter_body_not_found_once", "revise_format_unplaced", "smd", ("held",), "", "smd_request",
+     "test_drafting_revise_format.py::test_a_letter_whose_closing_is_not_found_once_holds_unplaced"),
+    ("format_only_page_allowance_alone", "revise_unchanged", "firm", ("held",), "", "firm_told",
+     "test_drafting_revise_format.py::test_example_a_page_allowance_alone_changes_nothing"),
 )  # fmt: skip
 
 

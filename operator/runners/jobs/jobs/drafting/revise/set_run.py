@@ -65,7 +65,7 @@ from ..rulebook import hook as rule_hook
 from ..served import stop_note
 from ..paper import carry, target as tg
 from . import book_run as br, checklist as ck, fetch_filed, rules as rules_mod, set_units as su
-from . import staff_kept, versions
+from . import format_run, staff_kept, versions
 from .run import ReviseRun
 
 STAGES = (
@@ -352,7 +352,7 @@ class ReviseSetRun(ReviseRun):
     def _write_notes(self) -> None:
         """The job's notes: per document what changed, what was left and why."""
         if br.on(self):
-            self._atomic(NOTES, br.notes(self))
+            self._atomic(NOTES, format_run.with_unmade(self, br.notes(self)))
             return
         lines = ["# The firm's standing rules, made in the filed responses", ""]
         left = self._json("rules-in-force.json").get("without_wording") or []
@@ -374,7 +374,7 @@ class ReviseSetRun(ReviseRun):
             for c in rules_mod.from_json(p.read_text(encoding="utf-8"))[1] if p.is_file() else []:
                 lines.append(f"- Response {c.request}: rule {c.rule} not applied; it would contradict it ({c.why}).")
             lines += [f"- {s}" for s in rec.get("skipped") or []] + [""]
-        self._atomic(NOTES, "\n".join(lines).rstrip() + "\n")
+        self._atomic(NOTES, format_run.with_unmade(self, "\n".join(lines).rstrip() + "\n"))
 
     def _changed_units(self) -> list[int]:
         return [k for k in range(len(self.units)) if (self._ujson(k, "render.json") or {}).get("out")]
@@ -541,6 +541,8 @@ class ReviseSetRun(ReviseRun):
 
     # ---- the walk ---------------------------------------------------------------
     def _walk(self) -> Verdict:
+        if format_run.taken(self):  # revise-ask: a change of formatting only (where its key is proven)
+            return format_run.walk_run(self)
         if self._is_done("manifest"):
             return self._file()
         self._stage("destination", self._destination)
@@ -556,6 +558,8 @@ class ReviseSetRun(ReviseRun):
 
     def _current(self) -> str:
         st = self._state()
+        if st.get(format_run.STATE):
+            return format_run.current(self)
         return next((s for s in STAGES if st.get(s, {}).get("status") != "done"), "file")
 
 
