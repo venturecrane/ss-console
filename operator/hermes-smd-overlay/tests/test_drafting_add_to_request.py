@@ -213,10 +213,12 @@ def test_words_the_index_cut_are_refused_rather_than_half_applied(seat) -> None:
     [
         ({"result": "applied"}, "We added what you wrote"),
         ({"result": "compose_started", "smd_told": True}, "We'll make those changes"),
-        ({"result": "job_ended", "state": "held"}, "on hold"),
+        # 2026-12-03: a held draft and another thread's draft were answered
+        # "not added", which hands the follow-up back to the firm.
+        ({"result": "job_ended", "state": "held"}, LOOK_INTO),
         ({"result": "job_ended", "state": "failed", "smd_told": True}, "We'll make those changes"),
         ({"result": "not_requester"}, "from the person who asked"),
-        ({"result": "other_thread"}, "another email thread"),
+        ({"result": "other_thread"}, LOOK_INTO),
         ({"result": "not_confirmed"}, LOOK_INTO),
         ({"result": "no_such_job"}, LOOK_INTO),
         ({"result": "too_long"}, LOOK_INTO),

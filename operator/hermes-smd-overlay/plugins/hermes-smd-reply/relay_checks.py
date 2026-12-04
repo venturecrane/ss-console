@@ -408,11 +408,15 @@ def body_and_facts(
 # compared as drafted.
 
 #: The tools whose ``say`` is a required block of the reply, by their own contract.
-#: ``demand_job_submit``: only its joint-demand door's result carries a say
-#: (``demand.JOINT_SAY``); ``establish_propose``: only on a rules_by_hand seat.
 SAY_TOOLS = frozenset(
-    {"records_job_submit", "drafting_job_submit", "drafting_job_add_to_request"}
-    | {"demand_job_submit", "operator_help_note", "establish_propose"}
+    {
+        "records_job_submit",
+        "drafting_job_submit",
+        "drafting_job_add_to_request",
+        "operator_help_note",
+        # Only on a rules_by_hand seat does its result carry a say.
+        "establish_propose",
+    }
 )
 #: The hold reason a reply with other words is held under, and its notice.
 SAY_HOLD_REASON = "fixed_wording"

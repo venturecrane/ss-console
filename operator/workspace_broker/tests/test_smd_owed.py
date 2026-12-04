@@ -118,20 +118,6 @@ def test_the_agent_records_a_help_question_keyed_on_its_email(owed_seat) -> None
     }
 
 
-def test_a_joint_demand_is_the_demand_lanes_owed_work(owed_seat) -> None:
-    """2026-12-03: one demand asked across several matters has no code yet, so
-    the demand lane's joint door records it and the firm hears "underway".
-    FALSIFIER: drop ``demand_joint`` from AGENT_KINDS and the verb refuses it,
-    so the door could never say underway."""
-    broker, db, _yaml, _q = owed_seat
-    detail = "a demand across matters 900201, 900202 (kind demand_joint, no code yet)"
-    out = call(broker, "smd_owed_record", pid=1, uid=AGENT_UID, kind="demand_joint", request_ref=ASKING, detail=detail)
-    assert out == {"ok": True, "smd_told": True}
-    (alert,) = _alerts(db)
-    assert (alert["kind"], alert["request_ref"], alert["lane"]) == ("demand_joint", ASKING, "demand")
-    assert [(r["kind"], r["detail"]) for r in _open(db)] == [("demand_joint", detail)]
-
-
 def test_a_reply_that_left_the_person_waiting_is_owed_once_per_email(owed_seat) -> None:
     """2026-11-25: a "Let me look into that" reply wrote no owed item and sat 19
     hours. FALSIFIER: drop the reply_not_fulfilled branch and the verb refuses

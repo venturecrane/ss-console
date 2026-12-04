@@ -302,10 +302,9 @@ def _say(result: str, resp: dict[str, Any]) -> str:
     if queued is not None:
         return queued  # a closed-door addition: queued as a revision, or SMD's
     if result == "job_ended" and state == "held":
-        return (
-            f"Received. What you wrote was not added to the {doc}, because that draft is on hold, as our earlier "
-            "reply in this thread explains."
-        )
+        # Not carried, and never handed back to the firm (2026-12-03): the
+        # Operator owns the follow-up, like every addition not added.
+        return _NOT_ADDED
     if result == "job_ended" and state == "failed":
         # Our failure is not the attorney's problem (owner's ruling, 2026-11-20):
         # the revise acknowledgment, true because the broker recorded the
@@ -318,11 +317,8 @@ def _say(result: str, resp: dict[str, Any]) -> str:
             f"Received. What you wrote was not added to the {doc}, because changes to a draft in progress come "
             "from the person who asked for it."
         )
-    if result == "other_thread":
-        return (
-            f"Received. What you wrote was not added to the {doc}, which is already underway from another email "
-            "thread."
-        )
+    # Held, another thread's draft, and every other addition not carried: the
+    # Operator owns the follow-up (2026-12-03); the firm is never handed it back.
     return _NOT_ADDED
 
 
