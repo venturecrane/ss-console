@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from jobs.litigation import courtdates, firm, layout, printout, printpage
+from jobs.litigation import courtdates, firm, layout, printout, printpage, upcomingpage
 from jobs.litigation.courtdates import STAFF
 from litigation_testkit import firm_data
 
@@ -30,7 +30,7 @@ FIRM_RECIPE: dict[str, Any] = {
     "sourced_dates": True,
     "no_suit": "No complaint filed (settled before suit)",
     "dates": {"next_row": False, "label_column": False, "kinds": ["trial", "msc", "cmc", "mediation", "hearing"]},
-    "defendants": {"columns": ["Defendant", "Served", "Filed"]},
+    "defendants": {"columns": ["Defendant", "FILED", "Sent out for service", "Served", "Answered"]},
 }
 
 
@@ -78,15 +78,14 @@ def test_the_firm_recipe_does_not_strip_the_discovery_breakdown_from_the_discove
 
 
 # ---- 2. the read-back passes while the PDF is wrong ---------------------------------------------
-def test_the_read_back_catches_a_dropped_disc_responses_due_section(tmp_path: Path, monkeypatch):
-    """The Disc Responses Due dates are the 12-section due dates, which the
+def test_the_read_back_catches_a_dropped_discovery_table(tmp_path: Path, monkeypatch):
+    """The Discovery table's dates are the 12-section dates, which the
     discovery section also prints; the check searches the whole document, so the
-    section can vanish and the check still passes."""
+    table can vanish and the check still passes. (Its heading is missed.)"""
     m = _d12_case()
     lay = _lay(sections=["dates", "discovery", "disc_responses_due"])
-    monkeypatch.setattr(printpage, "_disc_due_html", lambda _m: "")  # a build that drops the section
-    out, text = _build(tmp_path, [m], lay)
-    assert "Disc Responses Due" not in text
+    monkeypatch.setattr(upcomingpage, "discovery_html", lambda *_a: "")  # a build that drops the table
+    out, _text = _build(tmp_path, [m], lay)
     assert printout.check(out, [m], lay) != []
 
 
@@ -111,20 +110,20 @@ def test_depositions_read_the_depositions_the_job_holds(tmp_path: Path):
     section, printed on the same page. The Depositions table says Not in file
     in all six cells regardless."""
     m = _d12_case()
-    cells = [c for r in printpage.depo_rows(m) for c in r[1:]]
-    assert cells != [layout.NOT_IN_FILE] * 6
+    cells = [c for r in upcomingpage.depo_rows(m) for c in r[1:3]]
+    assert cells and set(cells) != {layout.NOT_IN_FILE}
 
 
 def test_disc_responses_due_reads_the_status_list_block(tmp_path: Path):
-    """d12_held() reads status_rows; disc_due_rows() does not, so a due date the
-    discovery section prints is reported as Not in file."""
+    """d12_held() reads status_rows; the Discovery table must too, or a due date
+    the discovery section prints is reported as Not in file."""
     m = _shown("discovery12")[0]
     m["discovery12"]["status_rows"] = [{
         "item": "Form Interrogatories Set One", "direction": "Served on client", "party": "Def",
         "served": {"date": None, "source": None}, "due": {"date": "2027-01-30", "source": {"name": "FROG.pdf"}},
         "response": {"date": None, "source": None}, "extension": {"date": None, "source": None}, "notes": "",
     }]  # fmt: skip
-    assert printpage.disc_due_rows(m) != []
+    assert any("2027-01-30" in r[4] for r in upcomingpage.disc_rows(m)[0])
 
 
 def test_an_unread_discovery_is_not_reported_as_not_in_file():
@@ -132,7 +131,7 @@ def test_an_unread_discovery_is_not_reported_as_not_in_file():
     Responses Due: a finding that nothing was due, from a read that never happened."""
     m = _shown("discovery12")[0]
     m["discovery12"] = {"declined": True, "read": False, "sections": {}}
-    html = printpage._disc_due_html(m)
+    html = upcomingpage.discovery_html(m, printpage.esc, printpage.table)
     assert layout.NOT_IN_FILE not in html
 
 

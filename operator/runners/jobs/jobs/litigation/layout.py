@@ -14,7 +14,7 @@ and ``discovery12/run.py``) and by the read-back check that follows them::
         order: kind                    # kind (the order of ``kinds``) or date (earliest first)
         kinds: [trial, msc, cmc, mediation, hearing]
       defendants:
-        columns: [Defendant, Served, Filed]   # which, in this order
+        columns: [Defendant, FILED, Sent out for service, Served, Answered]   # which, in this order
 
 Absent, empty, or any key left out, prints exactly what the PDF printed before
 the key existed (``DEFAULT``). Every list is a closed set. A recipe with a
@@ -24,12 +24,13 @@ file is still valid, ``firm.validate``), because a typo in the print-out's look
 must not cost the firm its status list.
 
 Sections: ``dates``, ``defendants``, ``discovery`` and ``case_notes`` are the
-ones the PDF always printed. ``disc_responses_due`` (each discovery set's
-response due date) and ``depositions`` (a plaintiff row and a defendants row:
-Date Set, Date Taken, Transcript In) are the firm's, read from the discovery
-the job holds (``printpage.py``). A case that holds the 12-section discovery
-read (the discovery job) always prints it, listed or not: it is that job's
-product (``Layout.sections_for``).
+ones the PDF always printed. ``disc_responses_due`` (the Discovery table: every
+written set both ways, Direction | Set | Party | Date served | Due | Served) and
+``depositions`` (one row per deponent by name: Date Set, Date Taken, Transcript
+in) are the firm's second markup (2026-12-03, ``upcomingpage.py``). Every
+section carrying a date (``DATED``) prints under every recipe, and the firm's
+two print for a case holding their values (``HELD_BY``): a recipe chooses and
+orders, it never drops a date (``Layout.sections_for``).
 
 ``next_row: false`` prints one row per calendar event: the next court date is
 not repeated as a row of its own when another row is the same event (date,
@@ -41,15 +42,13 @@ kind the code splits out of a listed one (``pretrial`` out of ``hearing``)
 prints under its parent when the recipe does not name it (``PARENT``), so a
 newer kind never vanishes from an older recipe.
 
-``sourced_dates: true``: the firm's dates (a court date, a defendant's Served,
-Answered or Filed date, Disc Responses Due, Depositions) print as "<date>
-(<source>)", "<date> (source not recorded)" when no paper is named, and "Not in
-file" when the read found none. Every other date on the page (Complaint filed,
-Sent out for service, the discovery tables) prints with its source the same
-way. A date the job holds always prints; none is hidden for lack of a source.
-``Filed`` is the date the defendant's answer was filed. ``no_suit``: the line a
-Not filed case prints when its own record says it settled before suit; any
-other Not filed case with no complaint prints "No complaint filed".
+A date whose table has no Source column for it carries its paper inline,
+"<date> (<source>)". ``sourced_dates: true``: one naming no paper says "(source
+not recorded)" (in a Source column, "source not recorded"); a date the job does
+not hold is "Not in file". A date the job holds always prints; none is hidden
+for lack of a source. ``FILED`` is the complaint's filing date. ``no_suit``: the
+line a Not filed case prints when it records a settlement; any other Not filed
+case with no complaint prints "No complaint filed".
 """
 
 from __future__ import annotations
@@ -64,10 +63,14 @@ DEFAULT_SECTIONS = SECTIONS[:4]
 #: The sections that carry a case's dates: printed under every recipe
 #: (``Layout.sections_for``), after the recipe's own where it leaves one out.
 DATED = ("dates", "defendants", "discovery")
+#: The firm's sections that print a case's dates where it holds them: forced on
+#: (``Layout.sections_for``) for a case holding that value (``upcoming.py``).
+HELD_BY = {"disc_responses_due": "discovery", "depositions": "depositions"}
 ORDERS = ("kind", "date")
 DEFAULT_TITLE = "Court dates"
-#: A defendant column the recipe adds beside ``percase.DEF_COLS``: the answer's filed date.
-FILED = "Filed"
+#: A defendant column the recipe adds beside ``percase.DEF_COLS``: the complaint's
+#: filing date, as the firm's second markup heads it (2026-12-03).
+FILED = "FILED"
 NOT_IN_FILE = "Not in file"
 #: A kind the code splits out of an older one, and that older one: an
 #: unlisted child prints wherever its parent is kept (PR #4350 adds pretrial).
@@ -114,7 +117,8 @@ class Layout:
         """The case's sections: the recipe's, in its order, then every section
         that carries a date (``DATED``) the recipe left out, in the default
         order. A recipe chooses and orders; it never drops a date."""
-        return (*self.sections, *(s for s in DATED if s not in self.sections))
+        held = [s for s, key in HELD_BY.items() if isinstance(m.get(key), dict)]
+        return (*self.sections, *(s for s in (*DATED, *held) if s not in self.sections))
 
     def _as(self, kind: str | None) -> str | None:
         """The kind as the recipe names it: itself, or its parent when only that is listed."""
