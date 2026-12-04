@@ -558,7 +558,11 @@ def chunk_set(d: Path, files: list[dict[str, Any]], chunk: int) -> tuple[list[st
     holds every chunk of the 240,000-character set it was cut into before
     windows existed: that unit keeps its old set, so a held job resuming
     after the change is neither billed again for chunks it composed nor
-    assembled from maps of two different cuts."""
+    assembled from maps of two different cuts.
+
+    The third set, one packet per visit, is the visit-first form's
+    (``stages/compose_visits``): ``visit_cut`` cut it, and ``run`` sends it
+    instead of calling this."""
     windows = build_chunks(files, chunk, cut=WN.cut)
     if not (d / "chunk-01.txt").is_file() and not (d / "chunk-01.sha").is_file():
         return windows, f"windows of at most {WN.WINDOW_PAGES} pages"
@@ -601,12 +605,25 @@ def run(sr: StageRun) -> int:
     max_tokens = int(sr.cfg.get("levers", "compose_max_tokens", 128000))
     chunk = chunk_size(max_tokens)
     system = writer_system(sr)
+    from . import compose_visits  # the third chunk set: one packet per visit (imports this module)
+
+    if compose_visits.applies(sr, d):
+        return compose_visits.run(sr, d, system, max_tokens)
     chunks, rule = chunk_set(d, files, chunk)
     sr.log(f"compose window: max_tokens={max_tokens}; CHUNK={chunk:,} chars; cut by {rule}")
     sr.log(f"{sr.unit.unit}: {len(files)} files -> {len(chunks)} chunks ({[len(c) for c in chunks]} chars)")
+    todo = prepare(sr, d, list(enumerate(chunks, 1)))
+    sr.log(f"{len(chunks) - len(todo)} chunk(s) already composed, {len(todo)} to run")
+    comp = compose_todo(sr, d, todo, system, max_tokens)
+    return finish(sr, d, comp, list(range(1, len(chunks) + 1)))
 
+
+def prepare(sr: StageRun, d: Path, chunks: list[tuple[int, str]]) -> list[Chunk]:
+    """The pieces still to compose among numbered `chunks`: a chunk already
+    composed from the same bytes is skipped, an open queue is resumed, and a
+    changed chunk is cleared and written again."""
     todo: list[Chunk] = []
-    for i, ch in enumerate(chunks, 1):
+    for i, ch in chunks:
         h = sha(ch)
         same = recorded_sha(d, i) == h
         if produced(d, i) and same:
@@ -624,18 +641,26 @@ def run(sr: StageRun) -> int:
         (d / f"chunk-{i:02d}.txt").write_text(ch, encoding="utf-8")
         (d / f"chunk-{i:02d}.sha").write_text(h + "\n", encoding="utf-8")
         todo.append(Chunk(i, ch))
-    sr.log(f"{len(chunks) - len(todo)} chunk(s) already composed, {len(todo)} to run")
+    return todo
 
+
+def compose_todo(sr: StageRun, d: Path, todo: list[Chunk], system: str, max_tokens: int) -> "_Composer":
     models = {t: llm.model_for(sr.cfg, t) for t in ("composition", "judgment")}
     comp = _Composer(sr, d, models, system, max_tokens, omit=omits(sr))
+    if not todo:
+        return comp
     if "compose" in sr.doorway.batch_stages:
         comp.run_batched(todo)
     else:
         compose_pool.run(comp, todo)
+    return comp
 
-    done = [i for i in range(1, len(chunks) + 1) if produced(d, i)]
-    missing = [i for i in range(1, len(chunks) + 1) if i not in done]
-    sr.log(f"MAP {sr.unit.unit}: {len(done)}/{len(chunks)} chunks produced output")
+
+def finish(sr: StageRun, d: Path, comp: "_Composer", numbers: list[int]) -> int:
+    """The stage's exit: every numbered chunk produced, or why not."""
+    done = [i for i in numbers if produced(d, i)]
+    missing = [i for i in numbers if i not in done]
+    sr.log(f"MAP {sr.unit.unit}: {len(done)}/{len(numbers)} chunks produced output")
     sr.log(f"TRUNCATED chunks: {comp.truncated}")
     if comp.refused:
         sr.log(f"REFUSED on every attempt, pages named as unread: {comp.refused}")

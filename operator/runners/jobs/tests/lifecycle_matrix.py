@@ -1059,6 +1059,43 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
 )  # fmt: skip
 
 
+# ---- the chronology's visit-first endings (plan "chron-visit-first", piece 1, "7. Endings") ---------
+# Written before the build, from the plan's endings table, by an agent that is
+# not the builder. Each row is an exit the dag must declare (``dag.stages()``);
+# once declared, ``cells()`` makes it a running/exit.run.<stage>.<code> cell of
+# the golden above, graded on (a)-(e) like every other (regenerate with --write).
+# The firm is told nothing on any of these (plan: "Firm told nothing on any
+# hold; the watch session answers"); the cell grades firm_messages == 0.
+# The ``visit_once`` cells stay until that stage is removed (another builder's
+# job); these rows sit beside them.
+# Each row: (name, stage, exit code, outcome, words the exit's reason must
+# carry, the plan line it encodes). The code numbers are this answer key's
+# choice; the builder may renumber in both places.
+VISIT_FIRST_ROWS: tuple[tuple[str, str, int, str, str, str], ...] = (
+    # Partition invariant fails: a page line in no kept section, no set-aside
+    # section with a named cover and no residual window. $0, nothing written.
+    ("visit_cut_partition_refused", "visit_cut", 4, "refused", "visit_cut",
+     "Refused, visit_cut: partition invariant fails, $0"),
+    # An index request (a section code cannot date) refused or cut off after
+    # its retries: failed, resumable, every saved answer kept.
+    ("visit_cut_index_request_failed_resumable", "visit_cut", 75, "failed", "visit_cut",
+     "Failed, resumable: an index request refused or cut off after its retries"),
+    # A packet answer with zero or several entries after the one re-cut.
+    ("map_packet_not_one_entry_held", "map", 2, "held", "map",
+     "Held, map: a packet answer with zero or several entries after the re-cut"),
+    # A number, drug or negation not on a cited page, or coverage misses over
+    # the measured threshold, after the one repair request.
+    ("visit_check_fabrication_or_coverage_held", "visit_check", 2, "held", "visit_check",
+     "Held, visit_check exit 2: not on a cited page, or coverage misses over the threshold after the repair"),
+    # Any visit key with more than one entry after the re-cut: no repeats ship.
+    ("visit_check_repeat_entry_held", "visit_check", 3, "held", "visit_check",
+     "Held, visit_check exit 3: any visit key with more than one entry after the re-cut"),
+    # A repair request refused or cut off after its retries.
+    ("visit_check_repair_request_failed_resumable", "visit_check", 75, "failed", "visit_check",
+     "Failed, resumable: a repair request refused or cut off after its retries"),
+)  # fmt: skip
+
+
 def _write() -> int:
     """Every cell under ``JOBS_WRITE_LIFECYCLE_GOLDENS`` (parallel), then the combine."""
     import os

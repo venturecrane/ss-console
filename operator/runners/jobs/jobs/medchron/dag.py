@@ -66,6 +66,7 @@ from ..stages import (
     summarize as _summarize,
     units as _units,
     vision as _vision,
+    visit_cut as _visit_cut,
 )
 
 # Outcome vocabulary shared with state.py. HOLD and REFUSE never write to the
@@ -242,15 +243,42 @@ STAGES: tuple[Stage, ...] = (
     # which names every excluded file to the firm; decided after the document
     # they could only be disclosed by rebuilding it (Curtis, redo_doc).
     Stage("decide_orphans", "", _slug_unit, requires=("identity",), decision="orphans"),
+    # Visit first (plan chron-visit-first): every visit cut out of the pages
+    # before the writer runs, $0. Does nothing unless the unit's form.json
+    # says `visit_first`; map then sends its windows as before.
+    Stage(
+        "visit_cut",
+        "",
+        _slug_unit,
+        requires=("decide_orphans",),
+        runner=_visit_cut.run,
+        exit_map={
+            _visit_cut.EXIT_PARTITION: (
+                REFUSED,
+                "visit_cut refused: the partition invariant failed (a page line in no kept section, no "
+                "set-aside section with a named cover and no residual page); $0, nothing written",
+            ),
+            _visit_cut.EXIT_INFRA: (
+                FAILED,
+                "visit_cut incomplete: an index request was refused or cut off after its retries; every "
+                "saved answer is kept and a rerun resumes it",
+            ),
+        },
+    ),
     # ---- paid: composition ------------------------------------------------
     Stage(
         "map",
         "",
         lambda c: [c.slug, c.unit.unit, f"units/{c.unit.unit}.json"],
         paid=True,
-        requires=("decide_orphans",),
+        requires=("visit_cut",),
         runner=_compose.run,
         exit_map={
+            2: (
+                HELD,
+                "map held: a visit packet's answer holds zero or several entries (visit_holds.json names "
+                "the packets); the firm is told nothing",
+            ),
             1: (
                 FAILED,
                 "map incomplete: a chunk has no output and no recorded reason (a pipeline defect; "

@@ -181,6 +181,16 @@ def _substitute_entry(e: dict[str, Any], exhibit: dict[str, int], resolve: Resol
     return substitute(e["text"], exhibit, resolve)
 
 
+def _canon(sr: StageRun) -> Any:
+    """The firm's provider canon, or None when the config cannot build one."""
+    try:
+        from .group import Canon
+
+        return Canon(sr.cfg)
+    except Exception:  # noqa: BLE001 - a residual fragment then joins no visit, as before
+        return None
+
+
 def run(sr: StageRun) -> int:
     d = sr.slug_dir / "runs" / sr.unit.unit
     maps = sorted(p.name for p in d.iterdir() if MAP_FILE.match(p.name))
@@ -212,11 +222,16 @@ def run(sr: StageRun) -> int:
     (d / "exhibit_map.json").write_text(json.dumps(exhibit, indent=1), encoding="utf-8")
 
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
-    for e in entries:
-        groups[(e["date"], e["key"])].append(e)
+    from . import assemble_visits as AV  # imports this module
+
+    if AV.applies(sr.slug_dir, sr.unit.unit, d):  # visit first: one group per visit, headers from its key
+        groups.update(AV.regroup(d, entries, _canon(sr)))
+    else:
+        for e in entries:
+            groups[(e["date"], e["key"])].append(e)
     singles, clusters = [], []
     for (dt, key), grp in sorted(groups.items()):
-        (singles.append(grp[0]) if len(grp) == 1 else clusters.append((dt, key, grp)))
+        (singles.append(grp[0]) if len(grp) == 1 else clusters.append((dt, AV.cluster_key(key), grp)))
     with (d / "entries.md").open("w", encoding="utf-8") as fh:
         for e in sorted(singles, key=lambda x: x["date"]):
             fh.write(_substitute_entry(e, exhibit, resolve) + "\n\n")
