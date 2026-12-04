@@ -59,12 +59,11 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import firm_wording, limits as limits_mod, paid, proof_mode, request_additions, request_size, stop_request
-from ..demand import deliver, preflight, pull, summarize, transcribe
+from ..demand import deliver, pull, summarize
 from ..demand.firm import DemandFirm
 from operator_connector_sdk.library import readers
 
 from ..attorneys.seat import roster_for
-from ..matter import store as page_store_mod
 from ..proof import readback as readback_mod, review as proof_review
 from . import (
     caption as caption_mod,
@@ -85,6 +84,7 @@ from . import (
 )
 from .evidence_lane import CHARGES_LINE, EvidenceLane
 from .forms import lane_hook as form_hook
+from .osc import OscResponse
 from .placing import Placing
 from .run_ask import DoorwayAsk
 from .run_free import RESPONSE as RESPONSE, FreeStages
@@ -112,6 +112,7 @@ TITLES = {
     "discovery_response": "Discovery Responses",
     "memo": "Memo",
     "depo_outline": "Deposition Outline",
+    "osc_response": "Response to OSC",
 }
 CONDENSE_PROMPT = (
     "Condense these record digests to about the target length. Keep every citation exactly as written, every "
@@ -161,7 +162,7 @@ CAP_OVER_FIRM = (
 )
 
 
-class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
+class DraftingRun(EvidenceLane, Placing, OscResponse, DiscoveryPlan, FreeStages, DoorwayAsk):
     def __init__(
         self,
         job_dir: Path,
@@ -452,7 +453,9 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         except readback_mod.ReadbackShort:
             raise DraftingFailed(SHORT) from None
         rv = review_mod.load(self.data) or {}
-        proof.update(review="released" if rv.get("released") else "passed", review_model=str(rv.get("model") or ""))
+        status = "released" if rv.get("released") else "passed"
+        # A response to an OSC is assembled and proven by code alone (osc.py): no review model.
+        proof.update(review="code_only" if self.osc() else status, review_model=str(rv.get("model") or ""))
         rows = self.served_outcomes()
         if rows is not None:
             # Every served set, filed or being prepared by us: what the
@@ -469,6 +472,7 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             smd_released=released or form_released,
             smd_released_class=form_hook.FORM_SET if form_released else "",
             served_sets=rows or [],
+            osc_statements=self.osc_statements(),
         )
 
     def _walk(self) -> Verdict:
@@ -482,6 +486,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         firm_wording.freeze_or_hold(self.data, self.cls, f, DraftingHold, reader)  # before anything is paid
         who = library_pick.matter_attorney_or_stop(self)  # who signs is settled before anything is paid, too
         self._exemplar(who)
+        if self.osc():
+            self._stage("osc-frame", self._osc_frame)  # the firm's own frame read, before anything is pulled
         self._stage(
             "pull",
             lambda: pull.run(
@@ -495,6 +501,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             ),
         )
         self._stage("preflight", self._preflight)
+        if self.osc():
+            return self._osc_walk()
         if self.placing():
             # The attorney's own sets: no transcription, no digest, no compose.
             # The caption is read off the court's paper; his text is placed as
@@ -518,30 +526,7 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
                 # matter does not have stops after one caption read.
                 self._stage("caption", self._caption)
                 self._stage("plan", self.units)
-        transcribing = not self._is_done("transcribe")
-        self._stage(
-            "transcribe",
-            lambda: transcribe.run(
-                self.data,
-                self.doorway,
-                self.firm.model("transcription"),
-                self.log,
-                CONCURRENCY,
-                matter_id=self.job.matter_id,
-                lane="drafting",
-                record_to=self.job.job_dir / page_store_mod.RECORD,
-            ),  # fmt: skip
-        )
-        if transcribing and self.reexec is not None:
-            # Reading page images grows the heap far past what the rest of the
-            # job needs, and the process does not give it back: a 1,083-page
-            # file was killed at its 1 GiB cap while rendering, long after the
-            # images were done with. Every stage so far is on disk, so a fresh process picks up
-            # at the next one with none of that heap.
-            self.log("  transcription done; continuing in a fresh process")
-            self.reexec()
-        client = set(f.get("client_emails") or [])
-        self._stage("wall-transcribed", lambda: preflight.wall_printed_emails(self.data, self.dview, client, self.log))
+        self._transcribed()
         if self.evidence.ledger:
             # The evidence-first path (evidence_lane.py): the whole file read
             # into verified facts; digest.md is the fact index's text.
@@ -619,6 +604,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             return "unknown"
 
     def _current(self) -> str:
+        if self.osc():
+            return self._osc_current()
         mid = ("evidence-extract", "evidence-verify", "evidence-images", "index") if self.evidence.ledger else ()
         plan = ("find", "plan", "scope") if self.cls in served_mod.PLANNED_CLASSES else ()
         head = (

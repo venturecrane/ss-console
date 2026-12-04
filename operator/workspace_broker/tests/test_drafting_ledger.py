@@ -47,8 +47,15 @@ def ledger(tmp_path):
     return DraftingLedger(str(tmp_path / "audit.db"), tmp_path / "queue")
 
 
-def test_the_classes_are_the_five_the_runner_builds() -> None:
-    assert DOCUMENT_CLASSES == ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
+def test_the_classes_are_the_six_the_runner_builds() -> None:
+    assert DOCUMENT_CLASSES == (
+        "mediation_brief",
+        "discovery_set",
+        "discovery_response",
+        "memo",
+        "depo_outline",
+        "osc_response",
+    )
 
 
 def test_the_envelope_is_exact_and_normalized() -> None:

@@ -360,6 +360,46 @@ def _without_dates(raw: bytes) -> bytes:
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
+#: A response to an Order to Show Cause (kind 3, ``osc_frame``): the court's
+#: values in the firm's own sentences become marked places, which the job fills
+#: from the court's papers (``drafting/osc_values.py``).
+OSC_VALUES = ("osc_hearing_date", "osc_hearing_time", "department", "cmc_date", "osc_subject")
+_DEPT_AT = re.compile(r"(?i)\b(dep(?:artmen)?t\.?\s*(?:no\.?\s*)?:?\s*)([A-Z0-9][A-Z0-9-]{0,5})\b")
+_TIME_AT = re.compile(r"(?i)\b\d{1,2}:\d{2}\s*[ap]\.?\s?m\b\.?")
+_SET_FOR = re.compile(r"(?i)(hearing|set|scheduled|continued|calendared|held|on)\b[^.;]{0,40}$")
+_CMC_NEAR = re.compile(r"(?i)case\s+management|\bCMC\b")
+_OSC_NEAR = re.compile(r"(?i)show\s+cause|\bOSC\b|hearing")
+_SUBJECT_AT = re.compile(
+    r"(?i)(show\s+cause|\bOSC\b)(,?\s+(?:re:?|regarding)\s+)([^.;\n\[]+?)(?=\s*(?:[.;,]|\bset\b|\bon\b|$))"
+)
+
+
+def osc_marks(text: str) -> str:
+    """One paragraph of the firm's OSC response with its court values marked:
+    a date the paragraph says a hearing is set for (the nearer of "case
+    management" and the OSC words names which), the time beside it, the
+    department, and what the OSC is about after "re:". A date written any other
+    way (when the OSC issued, when service was made) is left, so the paragraph
+    is judged a case fact and dropped alone."""
+    text = _SUBJECT_AT.sub(lambda m: f"{m.group(1)}{m.group(2)}[[v.osc_subject]]", text)
+    text = _DEPT_AT.sub(r"\1[[v.department]]", text)
+
+    def date(m: re.Match[str]) -> str:
+        before = text[max(0, m.start() - 120) : m.start()]
+        if not _SET_FOR.search(before[-60:]):
+            return m.group(0)
+        cmc = [x.end() for x in _CMC_NEAR.finditer(before)]
+        osc = [x.end() for x in _OSC_NEAR.finditer(before)]
+        if not cmc and not osc:
+            return m.group(0)
+        return "[[v.cmc_date]]" if cmc and (not osc or cmc[-1] > osc[-1]) else "[[v.osc_hearing_date]]"
+
+    text = K.DATE.sub(date, text)
+    if "[[v.osc_hearing_date]]" in text:
+        text = _TIME_AT.sub("[[v.osc_hearing_time]]", text)
+    return text
+
+
 def make_frame(kind: str, blob: bytes, identity: list[str], blocks: Iterable[Iterable[str]] = ()) -> FrameMade:
     """The discovery library file for ``kind`` made from the firm's filed paper
     ``blob``: its styles base with its frame. Raises ``Unusable`` with a code."""
@@ -380,6 +420,7 @@ def make_frame(kind: str, blob: bytes, identity: list[str], blocks: Iterable[Ite
 
 __all__ = [
     "HOLE",
+    "OSC_VALUES",
     "VOCAB",
     "FrameMade",
     "blank_regions",
@@ -387,5 +428,6 @@ __all__ = [
     "fixed_of",
     "frame_paragraphs",
     "make_frame",
+    "osc_marks",
     "retitled_footers",
 ]
