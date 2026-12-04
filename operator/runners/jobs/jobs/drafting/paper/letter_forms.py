@@ -18,6 +18,11 @@ values one letter happened to carry.
   space, the signer's name as ``{name}`` and each title line as a pattern,
   keyed by a hash of the signer's name line (``signature``, ``signer_key``):
   no name or firm word is kept.
+
+No learned form holds a person's name: ``persons`` gives the names one read
+letter carries (its signers, addressee, cc names, salutation), and
+``holds_name`` says whether a letter's measures hold any name the firm's
+letters carry; the learner leaves such a letter out (``name_in_form``).
 """
 
 from __future__ import annotations
@@ -25,14 +30,14 @@ from __future__ import annotations
 import hashlib
 import re
 
-from . import letter as letter_mod
+from . import letter as letter_mod, letter_foot as foot
 
 HONORIFICS = frozenset({"mr", "mrs", "ms", "mx", "miss", "dr", "judge", "hon", "honorable", "professor", "prof"})
 #: Salutation words that name a role, not a person: kept as written.
 _ROLE_WORDS = frozenset(
     {"counsel", "sir", "sirs", "madam", "madams", "colleague", "colleagues", "adjuster", "claims", "team", "all"}
 )
-_SAL = re.compile(r"^(dear)\s+(.+?)\s*([:,])$", re.I)
+_SAL = re.compile(r"^(dear|hello|hi|greetings)\s+(.+?)\s*([:,])$", re.I)
 _LABEL = re.compile(r"^([A-Za-z][A-Za-z .'#/&()-]{0,39}?)\s*:(?!\d)")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _NUMBER = re.compile(r"\(?\d[\d() .-]{5,}\d")
@@ -96,6 +101,56 @@ def initials_form(text: str) -> str:
     return "".join("X" if c.isupper() else "x" if c.islower() else c for c in text.replace(" ", ""))
 
 
+_WORD = re.compile(r"[a-z][a-z'-]*")
+#: The most words a person's name runs to.
+_NAME_WORDS = 5
+
+
+def _words(text: str) -> list[str]:
+    return _WORD.findall(text.lower())
+
+
+def _name(text: str) -> str | None:
+    """A person's name as its folded words (two or more), "/s/", a title after
+    a comma ("Pat Example, Esq.") and an honorific left off; None when the
+    line names no person (a firm, a role)."""
+    t = " ".join(text.split()).removeprefix("/s/").strip()
+    t = t.split(",", 1)[0]
+    if not foot.is_name(t) or foot.FIRM_WORDS.search(t):
+        return None
+    words = _words(t)
+    words = words[1:] if words and words[0] in HONORIFICS else words
+    if len(words) < 2 or len(words) > _NAME_WORDS or all(w in _ROLE_WORDS for w in words):
+        return None
+    return " ".join(words)
+
+
+def persons(lt: letter_mod.Letter) -> set[str]:
+    """The persons' names this letter carries: each signer, the addressee's
+    name line, each name on a cc line and the salutation's name."""
+    lines = [lt.block(ids[0]).text for ids in lt.signers()]
+    lines += [lt.block(i).text for i in lt.addressee[:1]]
+    for i in lt.cc:
+        text = lt.block(i).text
+        text = text[len(letter_mod.label(text, letter_mod.CC_LABEL)) :]
+        lines += re.split(r"[;,]|\band\b", text)
+    if lt.salutation is not None:
+        m = _SAL.match(" ".join(lt.block(lt.salutation).text.split()))
+        lines += [m.group(2)] if m is not None else []
+    return {n for n in map(_name, lines) if n is not None}
+
+
+def holds_name(values: list[str], names: set[str]) -> bool:
+    """Whether any of these learned values holds one of ``names``
+    (``persons`` folded), as whole words."""
+    for v in values:
+        words = _words(v)
+        for size in range(2, _NAME_WORDS + 1):
+            if any(" ".join(words[k : k + size]) in names for k in range(len(words) - size + 1)):
+                return True
+    return False
+
+
 def signer_key(name_line: str) -> str:
     """A signer's key: the first 16 hex of the sha256 of the name line (case
     and spacing folded), never the name. A later piece keys an authored
@@ -113,4 +168,15 @@ def signature(lt: letter_mod.Letter, ids: list[str], gap: int) -> tuple[str, str
     return signer_key(lt.block(ids[0]).text), "\n".join(lines)
 
 
-__all__ = ["ROLES", "initials_form", "pattern", "re_fields", "role", "salutation_form", "signature", "signer_key"]
+__all__ = [
+    "ROLES",
+    "holds_name",
+    "initials_form",
+    "persons",
+    "pattern",
+    "re_fields",
+    "role",
+    "salutation_form",
+    "signature",
+    "signer_key",
+]

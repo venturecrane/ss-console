@@ -36,7 +36,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from . import blocks as blocks_mod, letter as letter_mod, letter_profile, read as read_mod
+from . import blocks as blocks_mod, letter as letter_mod, letter_forms, letter_profile, read as read_mod
 from .model import Paper, Unread
 from .profile import StyleProfile, Template, add, core_key
 
@@ -123,20 +123,43 @@ def _read_letters(
     paths: Iterable[Path], identity: Any = None, ids: dict[Path, str] | None = None
 ) -> tuple[list[Measured], list[tuple[int, str]]]:
     """Each read letter's source and measures, and each unread letter as its
-    position in ``paths`` (from 1) and reason code, never its name."""
+    position in ``paths`` (from 1) and reason code, never its name.
+
+    Every letter is read against what the firm's letters agree on
+    (``letter.agree``), so a line is decided by the firm's own repetition
+    before its shape. A letter whose measures would keep a person's name the
+    firm's letters carry is left out as ``name_in_form``: a template learned
+    from fewer letters, never one holding a name."""
     from smokeball_connector import letterhead as ours
 
     identity = ours.load_firm_identity() if identity is None else identity
-    seen: list[Measured] = []
     unread: list[tuple[int, str]] = []
+    opened: list[tuple[int, Path, list[Any]]] = []
     for n, p in enumerate(paths, 1):
-        doc, got = letter_mod.read_file(p, identity)
+        doc, made = letter_mod.open_letter(p, identity)
+        if made:
+            unread.append((n, "starter_derived"))
+        else:
+            opened.append((n, p, letter_mod.blocks_of(doc)))
+    agreed = letter_mod.agree([b for _, _, b in opened])
+    names: set[str] = set()
+    kept: list[tuple[int, dict[str, str], dict[str, Any]]] = []
+    for n, p, blocks in opened:
+        got = letter_mod.read(blocks, agreed)
         if isinstance(got, letter_mod.Unread):
             unread.append((n, got.code))
             continue
+        names |= letter_forms.persons(got)
         source = {"file_id": (ids or {}).get(p) or file_id(p), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
-        seen.append((source, letter_profile.measure(doc, got)))
-    return seen, unread
+        kept.append((n, source, letter_profile.measure(letter_mod.document(p), got, agreed)))
+    seen: list[Measured] = []
+    for n, source, measured in kept:
+        values = [str(v) for obs in measured.values() for v, _ in obs]
+        if letter_forms.holds_name(values, names):
+            unread.append((n, "name_in_form"))
+        else:
+            seen.append((source, measured))
+    return seen, sorted(unread)
 
 
 def _unread_line(unread: list[tuple[int, str]]) -> str:

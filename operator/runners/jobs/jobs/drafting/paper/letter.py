@@ -18,6 +18,11 @@ exactly one part.
 ``Letter`` or an ``Unread`` naming a reason code (``CODES``) and the block it
 stopped at, never words: the learner's report counts letters by code.
 
+A line over the date is decided by what the firm's letters agree on
+(``agree``, ``letter_agreement``): with no header letterhead, a line only
+some of the firm's letters carry is a legend, never the letterhead. A foot
+line is decided by its label, then its shape (``letter_foot``).
+
 Pure code, $0. Nothing routes to it yet; the revise lane's letter-body
 selector is pointed at it in a later piece.
 """
@@ -30,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from . import blocks as blocks_mod, letter_foot as foot
+from .letter_agreement import Agreed, fold
 from .letter_foot import index_of
 from .model import Block
 
@@ -47,6 +53,7 @@ CODES = (
     "no_body",
     "no_signer",
     "signature_unplaced",
+    "name_in_form",
     "starter_derived",
 )
 
@@ -67,6 +74,12 @@ _DELIVERY = re.compile(
 #: A delivery line that runs onto the next ("VIA FACSIMILE AND" / "U.S. MAIL").
 _OPEN_END = re.compile(r"(?:\band|\bor|&|,|/)$", re.I)
 _JOIN_START = re.compile(r"^(?:and|or|&)\b", re.I)
+#: A legend: words no letterhead prints ("Confidential Settlement Communication").
+_LEGEND = re.compile(
+    r"\b(confidential|privileged|settlement|without prejudice|work product|attorney[- ]client|"
+    r"(?:in)?admissible|rule 408|evidence code|personal and private)\b",
+    re.I,
+)
 _RE = re.compile(r"^(?:re|in re|subject|regarding)(?=\s*:|\s|$)", re.I)
 #: A labelled line ("Your Insured:", "Claim No.:"); the labels a firm puts in
 #: the addressee block (attention, contact numbers) are never re-block lines.
@@ -269,8 +282,11 @@ def _unfinished(blocks: list[Block]) -> Unread | None:
     return None if unfilled is None else Unread("placeholder", unfilled.id)
 
 
-def read(blocks: list[Block]) -> Letter | Unread:
-    """The letter these blocks are (``blocks_of``), or the code of why not."""
+def read(blocks: list[Block], agreed: Agreed | None = None) -> Letter | Unread:
+    """The letter these blocks are (``blocks_of``), or the code of why not.
+    ``agreed`` is what the firm's letters agree on (``agree``); without it
+    the letter is read on its own, by shape alone."""
+    agreed = agreed or Agreed()
     if not blocks:
         return Unread("empty")
     stop = _unfinished(blocks)
@@ -300,7 +316,7 @@ def read(blocks: list[Block]) -> Letter | Unread:
     if isinstance(signed, foot.Stop):
         return Unread(signed.code, signed.block_id)
     firm, signers, trail = signed
-    letterhead, sent, legend = _above(header, body[:date_at])
+    letterhead, sent, legend = _above(header, body[:date_at], agreed)
     return Letter(
         letterhead=letterhead,
         date=body[date_at].id,
@@ -326,46 +342,97 @@ def read(blocks: list[Block]) -> Letter | Unread:
 def _head_end(body: list[Block], date_at: int, close_at: int) -> int | None:
     """Where a letter with no salutation's body starts: after the re's lines
     (its table, or its line and the lines straight under it), else after the
-    addressee's lines; None when no body would be left before the closing."""
+    addressee's lines; None when no body would be left before the closing. A
+    line that ends a sentence is the body's, straight under them or not."""
     between = body[date_at + 1 : close_at]
     sent = set(delivery_lines([b.text for b in between]))
     re_at = next((k for k, b in enumerate(between) if _RE.match(b.text.split(" | ", 1)[0])), None)
     k = re_at if re_at is not None else next((n for n in range(len(between)) if n not in sent), None)
     if k is None:
         return None
-    while k + 1 < len(between) and index_of(between[k + 1].id) - index_of(between[k].id) <= 1:
+    while (
+        k + 1 < len(between)
+        and index_of(between[k + 1].id) - index_of(between[k].id) <= 1
+        and not foot.ends_sentence(between[k + 1].text)
+    ):
         k += 1
     end = date_at + 1 + k + 1
     return end if end < close_at else None
 
 
-def _above(header: list[str], above: list[Block]) -> tuple[list[str], list[str], list[str]]:
+def letterhead_lines(texts: list[str], agreed: Agreed | None = None) -> list[int]:
+    """Which lines over the date of a letter with no header letterhead are
+    its typed letterhead, by position. Delivery words never are; a legend
+    never is (legend words, or a line only some of the firm's letters carry,
+    ``Agreed.is_letterhead``)."""
+    agreed = agreed or Agreed()
+    sent = set(delivery_lines(texts))
+    out = []
+    for k, t in enumerate(texts):
+        if k in sent or _LEGEND.search(t):
+            continue
+        if agreed.is_letterhead(t) is not False:
+            out.append(k)
+    return out
+
+
+def _above(header: list[str], above: list[Block], agreed: Agreed) -> tuple[list[str], list[str], list[str]]:
     """Letterhead, delivery and legend ids over the date, as
     ``letterhead.find`` places the letterhead: the page-one header's blocks
-    and a table opening the body; only with neither, the paragraphs above
-    the date. Delivery words are never letterhead."""
+    and a table opening the body; only with neither, the lines over the date
+    ``letterhead_lines`` names. The rest are legend."""
     lead = above[0] if above and above[0].in_table else None
     table = [] if lead is None else [b.id for b in above if b.in_table and _table(b.id) == _table(lead.id)]
     rest = [b for b in above if b.id not in table]
     sent = _delivery(rest)
-    others = [b.id for b in rest if b.id not in sent]
     if header or table:
-        return header + table, sent, others
-    return others, sent, []
+        return header + table, sent, [b.id for b in rest if b.id not in sent]
+    typed = {rest[k].id for k in letterhead_lines([b.text for b in rest], agreed)}
+    return [b.id for b in rest if b.id in typed], sent, [b.id for b in rest if b.id not in typed and b.id not in sent]
 
 
-def read_file(path: Path, identity: Any = None) -> tuple[Any, Letter | Unread]:
-    """The open Document at ``path`` and the letter read from it. A file we
-    made is ``starter_derived``, never a firm's own letter: the one check is
+def _anchors(blocks: list[Block]) -> list[Block] | None:
+    """A letter's body lines over its date, without reading it; None with no date."""
+    body = [b for b in blocks if not b.id.startswith("h.")]
+    date_at = next((k for k, b in enumerate(body) if is_date(b.text)), None)
+    return None if date_at is None else body[:date_at]
+
+
+def agree(letters: list[list[Block]]) -> Agreed:
+    """What the firm's letters (each as ``blocks_of``) agree on: of those
+    with no header letterhead and no table opening the body, how many carry
+    each line over the date."""
+    above_n: dict[str, int] = {}
+    plain = 0
+    for blocks in letters:
+        got = _anchors(blocks)
+        if got is None:
+            continue
+        above = got
+        if any(b.id.startswith("h.") for b in blocks) or (above and above[0].in_table):
+            continue
+        plain += 1
+        for t in {fold(b.text) for b in above}:
+            above_n[t] = above_n.get(t, 0) + 1
+    return Agreed(letters=len(letters), plain=plain, above=above_n)
+
+
+def document(path: Path) -> Any:
+    """The open python-docx Document at ``path``."""
+    import docx
+
+    return docx.Document(str(path))
+
+
+def open_letter(path: Path, identity: Any = None) -> tuple[Any, bool]:
+    """The open Document at ``path``, and whether it is a file we made
+    (``starter_derived``, never a firm's own letter): the one check is
     ``smokeball_connector.letterhead.is_starter_derived``, against
     ``identity`` (the seat's authored ``firm_identity`` when None)."""
-    import docx
     from smokeball_connector import letterhead as ours
 
-    doc = docx.Document(str(path))
-    if ours.is_starter_derived(doc, ours.load_firm_identity() if identity is None else identity):
-        return doc, Unread("starter_derived")
-    return doc, read(blocks_of(doc))
+    doc = document(path)
+    return doc, ours.is_starter_derived(doc, ours.load_firm_identity() if identity is None else identity)
 
 
 def label(text: str, pat: re.Pattern[str]) -> str:

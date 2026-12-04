@@ -125,8 +125,8 @@ def _in(twips: int) -> float:
     return round(twips / lh_mod.TWIPS, 3)
 
 
-def _letterhead(doc: Any, out: dict[str, list[Seen]]) -> None:
-    lh = lh_mod.find(doc)
+def _letterhead(doc: Any, out: dict[str, list[Seen]], agreed: Any) -> None:
+    lh = lh_mod.find(doc, agreed)
     out["letterhead.place"] = [(lh.place, None)]
     if lh.place == "none":
         return
@@ -282,11 +282,13 @@ def _page2(doc: Any) -> str:
     return "own" if sec.different_first_page_header_footer else "same"
 
 
-def measure(doc: Any, lt: letter_mod.Letter) -> dict[str, list[Seen]]:
+def measure(doc: Any, lt: letter_mod.Letter, agreed: Any = None) -> dict[str, list[Seen]]:
     """Every style value this letter shows, per field, each with the block it
-    was measured on (None for what belongs to the page, not a block)."""
+    was measured on (None for what belongs to the page, not a block).
+    ``agreed`` is what the firm's letters agree on (``letter.agree``), as the
+    letter was read with."""
     out: dict[str, list[Seen]] = {"type": [(TYPE, lt.date)]}
-    _letterhead(doc, out)
+    _letterhead(doc, out, agreed)
     _margins(doc, out)
     _body(doc, lt, out)
     _head(lt, out)

@@ -104,8 +104,10 @@ def _page_width(doc: Any) -> int:
     return 12240 if sz is None else int(sz.get(f"{_W}w", "12240"))
 
 
-def find(doc: Any) -> Letterhead:
-    """The letterhead of ``doc`` (module docstring)."""
+def find(doc: Any, agreed: Any = None) -> Letterhead:
+    """The letterhead of ``doc`` (module docstring); over the date, the
+    lines ``letter.letterhead_lines`` names against what the firm's letters
+    agree on (``agreed``, a ``letter_agreement.Agreed``)."""
     pieces: list[Piece] = []
     hdr = letter.page_one_header(doc.sections[0])
     if hdr is not None:
@@ -119,8 +121,8 @@ def find(doc: Any) -> Letterhead:
         place = "body_table" if place == "none" else place
     elif not pieces:
         # Only with no header letterhead are the lines over the date the
-        # letterhead; delivery words there never are (``letter._above``).
-        above = _above_date(body)
+        # letterhead; delivery words and a legend there never are.
+        above = _above_date(body, agreed)
         pieces += [Piece(el, doc.part, "body") for el in above]
         place = "body_paragraphs" if above else place
     return Letterhead(place, pieces, _page_width(doc))
@@ -130,12 +132,11 @@ def _is_box(el: Any) -> bool:
     return el.tag in (f"{_W}p", f"{_W}tbl")
 
 
-def _above_date(body: list[Any]) -> list[Any]:
+def _above_date(body: list[Any], agreed: Any) -> list[Any]:
     for k, el in enumerate(body):
         if el.tag == f"{_W}p" and letter.is_date(blocks_mod._own_text(el)):
             paras = [x for x in body[:k] if x.tag == f"{_W}p"]
-            sent = set(letter.delivery_lines([blocks_mod._own_text(x) for x in paras]))
-            return [x for n, x in enumerate(paras) if n not in sent]
+            return [paras[n] for n in letter.letterhead_lines([blocks_mod._own_text(x) for x in paras], agreed)]
     return []
 
 
