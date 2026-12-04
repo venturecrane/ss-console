@@ -9,7 +9,9 @@
 
 # ---------- Step 2f'': the matter records lane's firm inputs ----------
 # The records job (runners/jobs/jobs/records/) reads the firm's
-# records-firm.yaml (per_job_cap_usd, monthly_budget_usd, usd_per_page),
+# records-firm.yaml (per_job_cap_usd, monthly_budget_usd, usd_per_page; optional
+# internal_name_words, internal_folder_names: the firm's own internal papers,
+# added to the shared default list, schema in jobs/records/firm.py),
 # private, in engagements operator/customers/<slug>/records/. Validated against
 # THIS checkout's runner (python -m jobs.records.firm: exit 0 OK, 1
 # problems, 2 usage), refused unless it is engagements origin/main, and SYNCED

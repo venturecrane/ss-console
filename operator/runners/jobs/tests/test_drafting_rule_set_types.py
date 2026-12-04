@@ -396,6 +396,7 @@ UNFILTERED = {
     "drafting/meetconfer/memo.py": "names rules by the ids the stage applied to each response; applies nothing",
     "drafting/revise/set_run.py": "rules in force for the job; each document filters (_unit_rules, book_run)",
     "drafting/rulebook/stage.py": "skips a job with no rule at all, and sizes the read; documents filter",
+    "drafting/finisher/lane.py": "whether the job froze rules at all (held rules_unread); rules applied are rules_for",
 }
 
 

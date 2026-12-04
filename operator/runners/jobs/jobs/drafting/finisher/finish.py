@@ -39,7 +39,15 @@ where the attorney sees each line of his email, each value changed and each
 paragraph added or removed (``notes.py``). A job whose filed draft has no
 notes file is refused ``no_notes_file``.
 
-THE READER. After the gate accepts and before anything is filed, a second
+THE LANE'S CHECKS. After the gate accepts and before the reader, the revision
+passes the checks the revise lane's own delivery of the same kind passes
+(``lane.py``): the request match, the change's proof, the format and the
+firm's rules. A refusal goes back to the agent like any refusal; a revision
+no round can make deliverable is held, nothing filed. A kind whose lane
+checks are not wired there is held ``no_lane_checks`` before the agent reads
+anything: it is never finished, and SMD finishes it by hand as before.
+
+THE READER. After the gate and the lane's checks accept and before anything is filed, a second
 model reads the base, the revision and the email (``reader.py``, hold-only):
 its refusal goes back to the agent like any refusal; a reader that fails holds
 (``reader_failed``, nothing filed).
@@ -63,7 +71,7 @@ from ... import hand_notify
 from ...matter import pull as matter_pull
 from .. import endings, outcome
 from ..evidence import extract
-from . import accept as gate, asks as asks_mod, edits as ed_mod, flight
+from . import accept as gate, asks as asks_mod, edits as ed_mod, flight, lane
 
 logger = logging.getLogger("jobs.daemon")
 
@@ -237,6 +245,7 @@ def inputs(
     _row(d, job_id)
     env = _envelope(d, job_id)
     matter, draft, _notes = _target(env, job_id)
+    _lane_kind(env, job_id)
     here = d.job_dir(job_id) / DIR
     cur = _current(seat_factory(), matter, str(draft["file_id"]), here / "base.docx")
     base = gate.newest([{k: v for k, v in cur.items() if k != "bytes"}])
@@ -254,6 +263,17 @@ def inputs(
         "sources": [{"file": k, "text": v} for k, v in sources.items()],
         "sources_omitted": omitted,
     }
+
+
+def _lane_kind(env: dict[str, Any], job_id: str) -> None:
+    """Only a kind whose lane checks ``lane.py`` runs is ever finished."""
+    kind = kind_of(env)
+    if not lane.supported(kind):
+        msg = (
+            f"job {job_id} is a {kind or 'job of no kind'}; the finisher files only a kind whose delivery checks it "
+            "runs; finish it by hand"
+        )
+        raise Stop("no_lane_checks", msg)
 
 
 # ---- finish -----------------------------------------------------------------------------
@@ -294,12 +314,24 @@ def reader_ask(d: Any, job_id: str) -> Callable[[str, str, str, int], str]:
     """The reader's model call (``revise.edit.Ask``): the firm's review model,
     through the paid doorway, recorded on the job's own usage ledger, so the
     delivered row's cents include it (``spend.recorded_cents``)."""
+    from .. import firm as firm_mod, review
+
+    return _paid_ask(d, job_id, review.model_for(firm_mod.load(d.inputs_dir)))
+
+
+def audit_ask(d: Any, job_id: str) -> Callable[[str, str, str, int], str]:
+    """The lane's rules reader's model call: the firm's audit model (as
+    ``set_run._values`` asks it), on the same paid doorway and ledger."""
+    from .. import firm as firm_mod
+
+    return _paid_ask(d, job_id, firm_mod.load(d.inputs_dir).model("audit"))
+
+
+def _paid_ask(d: Any, job_id: str, model: str) -> Callable[[str, str, str, int], str]:
     from ...ledger import Ledger
     from ...llm import Doorway
     from ...paid import LEDGER_NAME
-    from .. import firm as firm_mod, review
 
-    model = review.model_for(firm_mod.load(d.inputs_dir))
     data = d.job_dir(job_id) / "data"
     data.mkdir(parents=True, exist_ok=True)
     door = Doorway(ledger=Ledger(data / LEDGER_NAME), log=logger.info)
@@ -340,6 +372,39 @@ def request_days(job_id: str, now: Any = None) -> list[Any]:
     return sorted(set(out))
 
 
+def lane_check(
+    d: Any,
+    job_id: str,
+    env: dict[str, Any],
+    base: bytes,
+    got: Any,
+    *,
+    ask_factory: Callable[[Any, str], Any] = audit_ask,
+) -> list[Any]:
+    """The revise lane's own checks on the accepted revision (``lane.check``):
+    its refusals, or ``lane.Held``. The firm, the frozen rules and the email
+    are the job's own; the asks are those the agent quoted; ``ask_factory``
+    makes the rules reader's paid call (``audit_ask``)."""
+    from .. import firm as firm_mod
+
+    try:
+        firm = firm_mod.load(d.inputs_dir)
+    except Exception as exc:  # noqa: BLE001 - any unreadable firm holds: nothing files unchecked
+        raise lane.Held("firm_unread", f"the firm's drafting inputs do not read ({type(exc).__name__})") from None
+    asks = [a for a in got.report.get("asks") or [] if isinstance(a, dict)]
+    draft = next((f for f in (env.get("revise") or {}).get("files") or [] if f.get("role") == "draft"), {})
+    job = lane.Job(
+        cls=str(env.get("document_class") or ""),
+        set_type=str(draft.get("set_type") or "") or None,
+        firm=firm,
+        data=d.job_dir(job_id) / "data",
+        request="\n".join(asks_mod.own_lines(str(env.get("request_text") or ""))),
+        edited=tuple(str(a.get("text") or "") for a in asks if a.get("edited")),
+        declared=tuple(str(a.get("text") or "") for a in asks if not a.get("edited")),
+    )
+    return lane.check(base, got.docx_bytes, job, d.job_dir(job_id) / DIR / "lane", ask_factory(d, job_id))
+
+
 def read_check(base: bytes, got: Any, request: str, sources: dict[str, str], *, ask: Any) -> list[Any]:
     """The hold-only reader (``reader.check``): its refusal reasons, or []. A
     tree without the reader fails closed (``reader_unread``): nothing files unread."""
@@ -359,6 +424,7 @@ def finish(
     seat_factory: Callable[[], Any] = hand_notify._seat_client,
     firm_name: Callable[[], str] | None = None,
     ask_factory: Callable[[Any, str], Any] | None = None,
+    lane_check_fn: Callable[..., list[Any]] | None = None,
 ) -> dict[str, Any]:
     """Accepted and filed, refused with reasons, or a ``Stop``. Answers once per
     (job, submission, base): ``serve`` keeps the answer and gives it again on a
@@ -369,6 +435,7 @@ def finish(
     _row(d, job_id)
     env = _envelope(d, job_id)
     matter, draft, notes = _target(env, job_id)
+    _lane_kind(env, job_id)
     try:
         handed = json.loads((here / "inputs.json").read_text(encoding="utf-8"))
         base = (here / "base.docx").read_bytes()
@@ -388,6 +455,12 @@ def finish(
     if isinstance(got, gate.Refused):
         return refused([r.as_dict() for r in got.reasons])
     try:
+        lane_why = (lane_check_fn or lane_check)(d, job_id, env, base, got)
+    except lane.Held as exc:
+        raise Stop(exc.code, f"{exc.why}; nothing was filed") from None
+    if lane_why:
+        return refused([r.as_dict() for r in lane_why])
+    try:
         why = read_check(base, got, request, sources, ask=(ask_factory or reader_ask)(d, job_id))
     except Exception as exc:
         logger.exception("the finisher's reader for job %s failed", job_id)
@@ -406,6 +479,7 @@ def finish(
 
 __all__ = [
     "Stop",
+    "audit_ask",
     "blocks_of",
     "eligible_code",
     "finish",
@@ -414,6 +488,7 @@ __all__ = [
     "inputs",
     "key_of",
     "kind_of",
+    "lane_check",
     "queued",
     "read_check",
     "reader_ask",
