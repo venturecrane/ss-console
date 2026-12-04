@@ -13,6 +13,7 @@ import json
 from typing import Any
 
 from jobs.medchron.visits import (
+    affirm as AF,
     cut as CUT,
     labels as L,
     ledger as LG,
@@ -151,6 +152,29 @@ def test_r3_the_diagnoses_of_an_incident_date_visit_add_regions():
     assert by_date(c, decide(c, injuries="neck strain"))["2025-12-01"] == (RL.TREATMENT, RL.R4_REGION)
 
 
+def test_r3_with_no_injuries_listed_an_incident_date_visits_diagnoses_are_the_claims_regions():
+    c = visits(
+        (CLINIC, "03/04/2025", "Date of loss: 03/04/2025\nAssessment: cervical strain"),
+        (CLINIC, "11/01/2025", "Chief complaint: chest pain on exertion"),
+        (SPINE, "11/03/2025", "Chief complaint: neck stiffness"),
+    )
+    got = decide(c, injuries="")
+    assert by_date(c, got) == {
+        "2025-03-04": (RL.TREATMENT, RL.R1),
+        "2025-11-01": (RL.HISTORY, RL.R5),
+        "2025-11-03": (RL.TREATMENT, RL.R4_REGION),
+    }
+    assert RL.NO_REGIONS not in RL.counts(got)
+
+
+def test_r3_with_no_injuries_listed_and_no_incident_date_visit_every_visit_is_treatment():
+    c = visits(
+        (CLINIC, "11/01/2025", "Chief complaint: chest pain on exertion"),
+        (SPINE, "11/03/2025", "Chief complaint: neck stiffness"),
+    )
+    assert {r for r in by_date(c, decide(c, injuries="")).values()} == {(RL.TREATMENT, RL.NO_REGIONS)}
+
+
 # ---------------------------------------------------------------------------
 # R4: treatment by region, sequela, the first 30 days, or a seeded facility
 # ---------------------------------------------------------------------------
@@ -198,6 +222,87 @@ def test_r4_a_facility_less_pair_never_joins():
     )
     assert all(not v.facility for v in c.visits.values())
     assert by_date(c, decide(c))["2025-06-11"] == (RL.HISTORY, RL.R5)
+
+
+# ---------------------------------------------------------------------------
+# Negated mentions are no hits (``affirm``); a sequela word counts only where
+# the line is about it
+# ---------------------------------------------------------------------------
+
+#: One reason line per negation word: each names the neck only to negate it.
+NEGATED = {
+    "absent": "neck tenderness absent",
+    "denied": "denied neck pain",
+    "denies": "denies neck pain",
+    "deny": "patients deny neck pain",
+    "negative": "neck films negative",
+    "never": "never had neck pain",
+    "no": "no neck tenderness",
+    "none": "neck pain: none",
+    "not": "not reporting any neck pain",
+    "resolved": "neck pain resolved",
+    "unremarkable": "neck unremarkable",
+    "without": "without neck pain",
+}
+
+
+def test_every_negation_word_has_a_test():
+    assert set(NEGATED) == set(AF.WORDS)
+
+
+def _negation_test(word: str) -> Any:
+    def test() -> None:
+        line = NEGATED[word]
+        assert RG.region_hits(line) == set(), line
+        assert RG.region_hits("low back pain; " + line) == {"lower back"}, "only the negated clause goes"
+
+    return test
+
+
+# One test per negation word: test_negated_absent, test_negated_denies, ...
+for _word in NEGATED:
+    globals()["test_negated_" + _word] = _negation_test(_word)
+
+
+def test_negated_phrases_negate_their_whole_list():
+    assert RG.region_hits("negative for neck pain, back pain") == set()
+    assert RG.region_hits("ruled out cervical fracture") == set()
+    assert RG.region_hits("free of neck pain") == set()
+    assert RG.region_hits("denies headache, neck pain, back pain") == set()
+
+
+def test_a_negation_ends_at_its_clause():
+    assert RG.region_hits("no neck pain but low back pain persists") == {"lower back"}
+    assert RG.region_hits("headache: none, neck pain 6/10") == {"neck"}
+    assert RG.region_hits("neck pain, no radiation") == {"neck"}
+
+
+def test_a_review_of_systems_line_is_not_a_hit():
+    line = "ROS: negative for headache, neck pain"
+    assert RG.region_hits(line) == set() and RG.sequela_hits(line, "cc") == set()
+    c = visits((CLINIC, "09/10/2025", f"Chief complaint: influenza. {line}"))
+    assert by_date(c, decide(c))["2025-09-10"] == (RL.HISTORY, RL.R5)
+
+
+def test_a_stay_naming_the_claimed_regions_only_negated_is_not_kept_by_them():
+    c = visits(
+        (
+            CLINIC,
+            "09/10/2025",
+            "Chief complaint: chest pain\nHPI: Denies back pain, neck pain or headache."
+            "\nImpression: no neck tenderness; negative for headache",
+        ),
+    )
+    assert by_date(c, decide(c))["2025-09-10"] == (RL.HISTORY, RL.R5)
+
+
+def test_a_sequela_word_counts_only_where_the_line_is_about_it():
+    assert RG.sequela_hits("insomnia", "cc") == {"mental health"}, "the complaint itself"
+    assert RG.sequela_hits("Patient reports insomnia since the collision", "hpi") == {"mental health"}
+    assert RG.sequela_hits("Headaches since the collision", "hpi") == {"headache"}
+    assert RG.sequela_hits("Balance due at checkout is forty dollars", "hpi") == set()
+    assert RG.sequela_hits("Here for influenza with a printed sleep hygiene handout given today", "cc") == set()
+    assert RG.sequela_hits("denies headache", "cc") == set()
 
 
 # ---------------------------------------------------------------------------

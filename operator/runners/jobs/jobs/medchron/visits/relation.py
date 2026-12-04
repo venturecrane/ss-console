@@ -7,11 +7,13 @@ R1  A kept page prints the incident date on a loss, injury or accident line
     (``labels.LOSS_LINE``): TREATMENT. First, so a visit dated wrongly never
     becomes history.
 R3  The claim's regions are the body regions its injury words name
-    (``regions.REGIONS`` over ``job.injuries``) plus those the diagnosis lines
-    of the R1 visits name. A claim with no region is not split at all: every
-    visit is TREATMENT, counted "no claim regions" (a refusal, not a failure).
+    (``regions.REGIONS`` over ``job.injuries``, often empty) plus those the
+    diagnosis lines of the R1 visits affirm. A claim with no region from
+    either is not split at all: every visit is TREATMENT, counted "no claim
+    regions" (a refusal, not a failure).
 R4  TREATMENT when a reason line of the visit (``regions.reason_lines``)
-    names a claim region or a known sequela (``regions.SEQUELAE``); or the
+    affirms a claim region (a negated mention, "denies neck pain", is none:
+    ``affirm``) or is about a known sequela (``regions.sequela_hits``); or the
     visit is within WITHIN_DAYS days after the incident; or it is at the same
     named facility as an R1 visit or a region-matched visit within the firm's
     ``treatment_gap_days`` (only those visits seed this rule; it is not
@@ -118,7 +120,7 @@ def _days(a: str, b: str) -> int | None:
 
 def _hit(rs: list[RG.Reason], test: Any) -> tuple[RG.Reason, list[str]] | None:
     for r in rs:
-        got = sorted(test(r.text))
+        got = sorted(test(r))
         if got:
             return r, got
     return None
@@ -133,13 +135,12 @@ def decide(c: Cut, claim: Claim) -> dict[str, Decision]:
         if (ev := incident_line(v, claim.incident)) is not None:
             out[v.vid] = Decision(v.vid, v.date, v.facility, TREATMENT, R1, ev)
     claimed = RG.regions_in(claim.injuries)
-    if claimed:
-        claimed |= {g for vid in out for r in rs[vid] if r.kind == "dx" for g in RG.regions_in(r.text)}
+    claimed |= {g for vid in out for r in rs[vid] if r.kind == "dx" for g in RG.region_hits(r.text)}
     rest = [v for v in visits if v.vid not in out]
     if not claimed:
         out.update({v.vid: Decision(v.vid, v.date, v.facility, TREATMENT, NO_REGIONS) for v in rest})
         return out
-    region = {v.vid: _hit(rs[v.vid], lambda t: RG.regions_in(t) & claimed) for v in visits}
+    region = {v.vid: _hit(rs[v.vid], lambda r: RG.region_hits(r.text) & claimed) for v in visits}
     seeds = [(v.vid, v.date, S.facility_key(v.facility)) for v in visits if v.vid in out or region[v.vid]]
     for v in rest:
         out[v.vid] = _one(v, rs[v.vid], region[v.vid], seeds, claim)
@@ -158,7 +159,7 @@ def _one(
     if region is not None:
         d.rule, d.evidence, d.detail = R4_REGION, region[0], region[1]
         return d
-    if (seq := _hit(rs, RG.sequelae_in)) is not None:
+    if (seq := _hit(rs, lambda r: RG.sequela_hits(r.text, r.kind))) is not None:
         d.rule, d.evidence, d.detail = R4_SEQUELA, seq[0], seq[1]
         return d
     if after is not None and 0 <= after <= WITHIN_DAYS:
@@ -170,7 +171,7 @@ def _one(
         if fk and sk == fk and vid != v.vid and gap is not None and abs(gap) <= claim.gap_days:
             d.rule, d.detail = R4_FACILITY, [f"same facility as {vid}, {abs(gap)} days apart"]
             return d
-    if (un := _hit(rs, RG.unrelated_in)) is not None:
+    if (un := _hit(rs, lambda r: RG.unrelated_hits(r.text))) is not None:
         d.relation, d.rule, d.evidence, d.detail = HISTORY, R5, un[0], un[1]
     return d
 

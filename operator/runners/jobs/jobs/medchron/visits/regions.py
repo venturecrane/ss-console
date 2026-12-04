@@ -26,6 +26,8 @@ import re
 from dataclasses import dataclass
 from typing import Iterable
 
+from . import affirm as A
+
 #: Body region -> its words (whole words, case ignored). Laterality is not a region.
 REGIONS: dict[str, str] = {
     "head": r"head|skull|scalp|concussion|concussive|tbi|brain|intracranial|forehead",
@@ -90,22 +92,59 @@ UNRELATED: dict[str, str] = {
 _UNRELATED_RX = {name: re.compile(rf"(?i)(?<![a-z0-9])(?:{words})(?![a-z0-9])") for name, words in UNRELATED.items()}
 
 
+#: A sequela word counts in a reason line only where the line is ABOUT it:
+#: within the first LEAD_WORDS words of a complaint or a diagnosis line, or
+#: within WINDOW words of a clinical context word in its clause ("headaches
+#: since the collision", "referred for pain management"). Elsewhere it is
+#: boilerplate ("balance due", "sleep hygiene handout").
+LEAD_WORDS, WINDOW = 4, 5
+CONTEXT = re.compile(
+    r"(?i)(?<![a-z])(?:pain\w*|aches?|aching|complain\w*|symptom\w*|reports?|reported|presents?|presented|"
+    r"worse\w*|persist\w*|ongoing|chronic|since|after|following|due to|secondary to|treat\w*|therap\w*|"
+    r"eval\w*|follow[- ]?up|f/u|s/p|status post|diagnos\w*|difficult\w*|problems?|trouble|disorder|syndrome|"
+    r"injur\w*|accident|collision|mv[ac]|trauma\w*|referr\w*|onset|new|increas\w*|recurr\w*)(?![a-z])"
+)
+_WORD = re.compile(r"[A-Za-z0-9/']+")
+
+
 def table_version() -> str:
     """A hash of the tables, for ``relation.json``'s key: a table change re-decides."""
-    blob = repr((sorted(REGIONS.items()), sorted(SEQUELAE.items()), sorted(UNRELATED.items()), _LABELS.pattern))
+    blob = repr((sorted(REGIONS.items()), sorted(SEQUELAE.items()), sorted(UNRELATED.items()), _LABELS.pattern,
+                 CONTEXT.pattern, A.PRE.pattern, A.POST.pattern, LEAD_WORDS, WINDOW))  # fmt: skip
     return hashlib.sha256(blob.encode()).hexdigest()[:12]
 
 
 def regions_in(text: str) -> set[str]:
+    """The body regions `text` names, negated or not (for the claim's injury words)."""
     return {name for name, rx in _REGION_RX.items() if rx.search(text or "")}
 
 
-def sequelae_in(text: str) -> set[str]:
-    return {name for name, rx in _SEQUELA_RX.items() if rx.search(text or "")}
+def region_hits(text: str) -> set[str]:
+    """The body regions a reason line affirms (``affirm``: "denies neck pain" names none)."""
+    return regions_in(A.affirmed(text))
 
 
-def unrelated_in(text: str) -> set[str]:
-    return {name for name, rx in _UNRELATED_RX.items() if rx.search(text or "")}
+def _about(t: str, start: int, end: int, lead: bool) -> bool:
+    before, after = t[:start].split(A.SEP)[-1], t[end:].split(A.SEP)[0]
+    if lead and len(_WORD.findall(t[:start])) < LEAD_WORDS:
+        return True
+    near = " ".join(_WORD.findall(before)[-WINDOW:] + _WORD.findall(after)[:WINDOW])
+    return CONTEXT.search(near) is not None
+
+
+def sequela_hits(text: str, kind: str = "hpi") -> set[str]:
+    """The sequela classes a reason line affirms where it is about them (LEAD_WORDS, CONTEXT)."""
+    t = A.affirmed(text)
+    lead = kind in ("cc", "dx")
+    return {
+        name for name, rx in _SEQUELA_RX.items() if any(_about(t, m.start(), m.end(), lead) for m in rx.finditer(t))
+    }
+
+
+def unrelated_hits(text: str) -> set[str]:
+    """The unrelated reasons a reason line affirms ("denies chest pain" is no cardiac visit)."""
+    t = A.affirmed(text)
+    return {name for name, rx in _UNRELATED_RX.items() if rx.search(t)}
 
 
 #: A reason line's label: what it is, then the text after it on its line
