@@ -292,7 +292,10 @@ class OscResponse(Finish):
         self._write("preflight.json", report)
 
     def _osc_points(self) -> None:
-        got = osc_points.read(self.doorway, self.firm.model("transcription"), self.job.request_text, self.log)
+        try:
+            got = osc_points.read(self.doorway, self.firm.model("transcription"), self.job.request_text, self.log)
+        except osc_points.PointsUnproven as exc:
+            raise DraftingFailed(f"osc_points_unproven: his points were not read word for word: {exc}") from None
         self._write("osc-points.json", osc_points.as_json(got))
 
     def _points(self) -> osc_points.Points:
@@ -312,7 +315,10 @@ class OscResponse(Finish):
             raise DraftingHold(
                 "no_court_paper: no court paper in the file carries this matter's case number; nothing was filed"
             )
-        answer = osc_values.read(self.doorway, self.firm.model("transcription"), papers, self.log)
+        try:
+            answer = osc_values.read(self.doorway, self.firm.model("transcription"), papers, self.log)
+        except osc_values.ValuesUnread as exc:
+            raise DraftingFailed(f"osc_values_unread: {exc}") from None
         checked = osc_values.check(answer, papers)
         checked["calendar"] = self._calendar(checked)
         self._write("osc-values.json", checked)

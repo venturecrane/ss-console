@@ -484,3 +484,96 @@ def test_the_rehearsal_scores_a_recorded_case_against_its_key(tmp_path):
     assert got["misses"] == [], got
     wrong = osc_rehearse.score(frame_blob(), case, {**key, "osc_hearing": "2025-12-12"})
     assert any("osc_hearing" in m for m in wrong["misses"])
+
+
+# ---- review r145: five holes, each failing without its fix ---------------------------------
+
+
+def test_a_paper_date_read_from_the_paper_sorts_with_one_read_from_a_file_name():
+    """F1: "2027-02-20" (printed on the newer paper) against "20270110" (an older
+    paper's file name): one format, so the newer paper's hearing stands."""
+    old = osc_values.Paper(
+        "a", "Notice of OSC 01-10-27.pdf", {1: "OSC hearing set for March 4, 2027 Dept. 9"}, "20270110"
+    )
+    new = osc_values.Paper(
+        "b", "Notice of Continuance.pdf", {1: "Dated February 20, 2027. OSC continued to April 15, 2027"}, "0000"
+    )
+    answer = {
+        "notices": [
+            {"value": "osc_hearing", "date": "2027-03-04", "doc": "a", "page": 1},
+            {"value": "osc_hearing", "date": "2027-04-15", "doc": "b", "page": 1, "paper_date": "2027-02-20"},
+        ]
+    }
+    got = osc_values.check(answer, [old, new])
+    assert got["osc_hearing"]["date"] == "2027-04-15"
+
+
+def test_the_time_and_department_come_only_from_the_hearing_dates_own_notice():
+    """F2: the newer paper continues the OSC and prints no time or department;
+    the older notice's 8:30 and Dept. 9 belong to another hearing: markers stay."""
+    old = osc_values.Paper(
+        "a", "Notice of OSC 01-10-27.pdf", {1: "OSC hearing March 4, 2027 at 8:30 a.m. in Dept. 9"}, "20270110"
+    )
+    new = osc_values.Paper("b", "Minute Order 02-20-27.pdf", {1: "OSC continued to April 15, 2027."}, "20270220")
+    first = {"value": "osc_hearing", "date": "2027-03-04", "time": "8:30 a.m.", "department": "9", "doc": "a"}
+    answer = {"notices": [{**first, "page": 1}, {"value": "osc_hearing", "date": "2027-04-15", "doc": "b", "page": 1}]}
+    got = osc_values.check(answer, [new, old])
+    assert got["osc_hearing"]["date"] == "2027-04-15"
+    assert got["time"] is None and got["department"] is None
+
+
+@pytest.mark.parametrize(
+    "email,claimed",
+    [
+        # a point cut short: "and filed the proof on 9/5." is left between point 1 and point 2
+        (
+            "1) We served Roe on 9/2 and filed the proof on 9/5.\n2) Ask to discharge.",
+            ["We served Roe on 9/2", "Ask to discharge."],
+        ),
+        # a point dropped: point 2 sits between the read's two points
+        ("1) Alpha point.\n2) Beta point.\n3) Gamma point.", ["Alpha point.", "Gamma point."]),
+    ],
+)
+def test_a_dropped_or_cut_short_point_is_refused(email, claimed):
+    """F3: words between the first point and the last that no point uses."""
+    with pytest.raises(osc_points.PointsUnproven):
+        osc_points.prove(email, claimed)
+
+
+def test_numbering_labels_between_points_are_not_left_out_words():
+    email = "Hi,\n1) Alpha point.\n\n(b) Beta point.\n- Gamma point.\nThanks"
+    got = osc_points.prove(email, ["Alpha point.", "Beta point.", "Gamma point."])
+    assert [p.text for p in got.points] == ["Alpha point.", "Beta point.", "Gamma point."]
+
+
+def test_a_trial_date_in_the_caption_is_not_a_hearing_line():
+    """F4: "Trial Date:" after the hearing's "Date:" is another date."""
+    _title, hearing = O.title_and_hearing(
+        "Case No. ZZ99CV0001 | PLAINTIFF'S RESPONSE TO ORDER TO SHOW CAUSE RE: DISMISSAL Date: Jan 2 Time: 8:30 "
+        "Dept.: 9 Action Filed: 1/1/25 Trial Date: None set"
+    )
+    assert [k for _label, k in hearing] == ["osc_hearing_date", "osc_hearing_time", "department"]
+
+
+def test_a_point_naming_the_hearing_and_the_cmc_compares_each_date_with_its_own():
+    """F5: 3/4 follows "hearing", 5/6 follows "CMC": both agree, nothing to say."""
+    text = "The OSC hearing is 3/4 and the CMC is 5/6."
+    pts = osc_points.prove(f"1) {text}", [text])
+    vals = {
+        "osc_hearing": {"date": "2027-03-04", "name": "Notice of OSC.pdf"},
+        "cmc": {"date": "2027-05-06", "name": "Notice of CMC.pdf"},
+    }
+    assert osc_points.differences(pts.points, vals, "ZZ99CV0001") == []
+    vals["cmc"]["date"] = "2027-05-07"
+    said = osc_points.differences(pts.points, vals, "ZZ99CV0001")
+    assert [(s["what"], s["given"]) for s in said] == [("CMC", "May 6")]
+
+
+def test_points_the_read_cannot_prove_fail_with_their_own_code(tmp_path):
+    _r, v, _seat = _run(tmp_path, OscClient(points=["We served Delta", "The hearing is 12/12."]))
+    assert v.outcome == "failed" and v.reason.startswith("osc_points_unproven"), v.reason
+
+
+def test_court_values_the_read_never_returns_fail_with_their_own_code(tmp_path):
+    _r, v, _seat = _run(tmp_path, OscClient(values="no json here"))
+    assert v.outcome == "failed" and v.reason.startswith("osc_values_unread"), v.reason

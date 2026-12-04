@@ -76,6 +76,8 @@ codes:
       no_readable_documents,
       no_verdict,
       notes_unclean,
+      osc_points_unproven,
+      osc_values_unread,
       party_mismatch,
       party_unknown,
       phrase_missing,

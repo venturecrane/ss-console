@@ -96,6 +96,8 @@ TRIAGE: dict[str, str] = {
     "firm_base_lost": "smd_resume",
     "no_firm_exemplar": "smd_resume",
     "no_court_paper": "smd_request",
+    "osc_points_unproven": "smd_resume",
+    "osc_values_unread": "smd_resume",
     "party_unknown": "smd_resume",
     "party_mismatch": "smd_resume",
     "attorney_not_rostered": "firm_told",

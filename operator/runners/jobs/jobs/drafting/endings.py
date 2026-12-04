@@ -103,6 +103,8 @@ ENDINGS: dict[str, Ending] = {
     "no_firm_exemplar": _f(),
     # A response to an OSC with no court paper of this matter in the file (osc.py): SMD's, the firm told nothing.
     "no_court_paper": Ending("smd", ("held",), False, "none"),
+    "osc_points_unproven": _f(),
+    "osc_values_unread": _f(),
     "party_unknown": _f(),
     "party_mismatch": _f(),
     "attorney_not_rostered": _held(),
