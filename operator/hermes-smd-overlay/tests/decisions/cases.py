@@ -208,6 +208,20 @@ RELAY: tuple[Case, ...] = (
             }
         },
     ),
+    # Step 5c (2026-12-03): a reply that denies filed work (or contradicts the
+    # person) is held whatever the record says.
+    case(
+        "filed_negation",
+        "guard",
+        knobs={
+            "args": {
+                "to": ["greg@whitfield.example"],
+                "subject": "Re: Joint demand",
+                "text": "The demand job did not complete and no document was filed on that matter.",
+                "html": "",
+            }
+        },
+    ),
     # The limit rule (2026-11-24): a reply stating a limit of the Operator's own.
     case(
         "limit_named",

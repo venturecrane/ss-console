@@ -49,6 +49,11 @@ REPLY_HOLD_REASONS = frozenset(
         # (``shared.firm_question``, 2026-11-23): held for the redraft that
         # states what will be done; past its cap it stays held.
         "firm_question",
+        # A reply to firm staff that contradicts them about what was said or
+        # filed, says a job failed or did not complete, or says something is
+        # not filed without code finding nothing (``shared.filed_claims``,
+        # 2026-12-03): held for the redraft; past its cap it stays held.
+        "filed_negation",
     }
 )
 

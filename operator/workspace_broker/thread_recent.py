@@ -31,6 +31,12 @@ the turn had no record of the list, because ``filed`` read the drafting lane
 alone. A follow-up in the thread of a delivered job is about THAT job, and
 the turn can read it so only when it sees the job, whatever its lane.
 
+HAND FILINGS COUNT (2026-12-03, ``matter_work``). What SMD filed by hand for a
+stopped job is a delivery: ``filed`` lists it too (``by_hand``). A request may
+name ``matters`` (digits, at most five): ``on_matters`` is then every record of
+work delivered on them (``matter_work.delivered_work``), which the reply's
+negation check reads before a reply may say something is not filed.
+
 Each section is read on its own: a failed read drops that section (``null``,
 with its ``*_error``), never the other. The gateway calls this under a short
 client timeout, so it costs at most four Graph reads (the Inbox id is cached,
@@ -52,7 +58,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import msgraph_lookup
+from . import matter_work, msgraph_lookup
 from .broker_context import BrokerContext
 from .msgraph_ops import SENT_ITEMS_FOLDER, MsGraphRefused
 from .recipient_policy import normalize_address
@@ -63,6 +69,9 @@ VERBS: tuple[str, ...] = ("thread_recent",)
 MAX_SENT = 5
 PREVIEW_CHARS = 240
 WINDOW_DAYS = 14
+#: How far back a matter's own record of delivered work is read for a reply
+#: that says something about it (``on_matters``).
+MATTER_WINDOW_DAYS = 365
 MAX_ATTACHMENTS = 10
 MAX_REFS = 50
 _GRAPH_ID = re.compile(r"^[A-Za-z0-9=_-]{16,512}$")
@@ -302,13 +311,16 @@ def delivered_for_refs(db_path: str, refs: list[str], since: str) -> list[dict[s
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
-        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tables = matter_work.tables_of(conn)
         out = [
             f
             for table, label, sql in _DELIVERING
             if table in tables
             for f in _lane(conn, table, label, sql, (since, wanted))
         ]
+        # What SMD filed by hand for a stopped job in this thread is a
+        # delivery too (2026-12-03, ``matter_work``).
+        out += matter_work.hand_filed(conn, tables, [], json.loads(wanted), since)
     finally:
         conn.close()
     out.sort(key=lambda f: f["at"])
@@ -352,7 +364,7 @@ def recent(broker: BrokerContext, request: dict[str, Any], *, now: datetime | No
     since = (moment - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     sent, sent_err = _section("sent", lambda: _sent(ops, conversation_id, since, sender))
     filed, filed_err = _section("filed", lambda: _filed(broker, ops, conversation_id, since))
-    return {
+    out = {
         "ok": True,
         "accepted": True,
         "received_at": str(found.get("received_at") or ""),
@@ -362,6 +374,20 @@ def recent(broker: BrokerContext, request: dict[str, Any], *, now: datetime | No
         **sent_err,
         **filed_err,
     }
+    matters = matter_work.matter_numbers(request.get("matters"))
+    if matters:
+        # The reply's negation check asks about the matters a sentence names
+        # (overlay ``shared/filed_claims.py``): every record of work on them.
+        out["on_matters"], err = _section("on_matters", lambda: _on_matters(broker, matters, moment))
+        out.update(err)
+    return out
+
+
+def _on_matters(broker: BrokerContext, matters: list[str], moment: datetime) -> list[dict[str, Any]]:
+    if not broker.audit_db_path:
+        raise LookupError("no audit db on this seat")
+    since = (moment - timedelta(days=MATTER_WINDOW_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return matter_work.delivered_work(str(broker.audit_db_path), matters=matters, since=since)
 
 
 def recent_verb(
