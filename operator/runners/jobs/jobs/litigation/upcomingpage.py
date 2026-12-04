@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import book
+from . import book, respdue
 from .discdetails import SCREEN as FIRM_ENTRY  # the tag of a due date the firm entered itself
 from .discsets import PROPOUNDED, RECEIVED
 from .layout import NOT_IN_FILE
@@ -86,12 +86,23 @@ def _due(v: Any, sourced: bool) -> tuple[str, str]:
     v = v if isinstance(v, dict) else {}
     if not v.get("date"):
         return NOT_IN_FILE, ""
-    if v.get("tag") == FIRM_ENTRY:
-        return held(v, sourced), ""
     basis = v.get("basis") or {}
     on = basis.get("served")
-    said = "; ".join(x for x in (f"from served {on}" if on else "computed", book._src(v)) if x)
+    if v.get("tag") == FIRM_ENTRY or not on or _worked_out(on, basis.get("method")) != v["date"]:
+        return held(v, sourced), ""  # not the date served's own proposal: its paper (Discovery Details) says so
+    said = "; ".join(x for x in (f"from served {on}", book._src(v)) if x)
     return f"{v['date']} ({said})", str(basis.get("rule") or "")
+
+
+def _worked_out(on: str, method: Any) -> str:
+    """The due date the served date works out to (``respdue.due_from_service``)."""
+    import datetime as dt
+
+    try:
+        due = respdue.due_from_service(dt.date.fromisoformat(str(on)), method)[0]
+    except ValueError:
+        return ""
+    return due.isoformat() if due else ""
 
 
 def disc_rows(m: dict[str, Any], sourced: bool = False) -> tuple[list[list[str]], list[str]]:

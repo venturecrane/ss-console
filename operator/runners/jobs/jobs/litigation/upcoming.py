@@ -46,13 +46,16 @@ DEFENDANT_FIELDS = ("filed", "sent_for_service", "served", "answered")
 
 
 def _read_value(v: Any) -> dict[str, Any]:
-    """A read's cited value in the printed shape; one with no cited file is not in file."""
+    """A read's value in the printed shape. One naming no paper keeps its date
+    with no source (it prints "source not recorded"); a held date is never
+    dropped for lack of a source (review of #4367)."""
     v = v if isinstance(v, dict) else {}
     src = v.get("source") if isinstance(v.get("source"), dict) else None
     date = discdetails.to_iso(v.get("date"))
-    if not (date and src):
+    if not date:
         return dict(depos.NONE)
-    return {"date": date, "tag": respdue.TAG_PAPERS, "source": {"name": str(src.get("name") or "")}}
+    out = {"date": date, "tag": respdue.TAG_PAPERS, "source": {"name": str(src.get("name") or "")} if src else None}
+    return {**out, "method": v["method"]} if v.get("method") else out
 
 
 def defendant_dates(m: dict[str, Any]) -> list[dict[str, Any]]:

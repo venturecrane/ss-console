@@ -64,13 +64,16 @@ DEFAULT_SECTIONS = SECTIONS[:4]
 #: (``Layout.sections_for``), after the recipe's own where it leaves one out.
 DATED = ("dates", "defendants", "discovery")
 #: The firm's sections that print a case's dates where it holds them: forced on
-#: (``Layout.sections_for``) for a case holding that value (``upcoming.py``).
+#: (``Layout.sections_for``) under a firm's recipe for a case whose value has
+#: rows (``upcoming.py``); never on ``DEFAULT``, the page before any recipe.
 HELD_BY = {"disc_responses_due": "discovery", "depositions": "depositions"}
 ORDERS = ("kind", "date")
 DEFAULT_TITLE = "Court dates"
 #: A defendant column the recipe adds beside ``percase.DEF_COLS``: the complaint's
 #: filing date, as the firm's second markup heads it (2026-12-03).
 FILED = "FILED"
+#: The column's name in a recipe written for #4357; read as ``FILED``.
+FILED_ALIAS = "Filed"
 NOT_IN_FILE = "Not in file"
 #: A kind the code splits out of an older one, and that older one: an
 #: unlisted child prints wherever its parent is kept (PR #4350 adds pretrial).
@@ -94,7 +97,7 @@ def def_columns() -> tuple[str, ...]:
     """The per-defendant columns (``percase.DEF_COLS``) and ``Filed``; imported late as ``kinds``."""
     from .percase import DEF_COLS
 
-    return (*DEF_COLS, FILED)
+    return (*DEF_COLS, FILED, FILED_ALIAS)
 
 
 @dataclass(frozen=True)
@@ -117,7 +120,7 @@ class Layout:
         """The case's sections: the recipe's, in its order, then every section
         that carries a date (``DATED``) the recipe left out, in the default
         order. A recipe chooses and orders; it never drops a date."""
-        held = [s for s, key in HELD_BY.items() if isinstance(m.get(key), dict)]
+        held = [] if self == DEFAULT else [s for s, key in HELD_BY.items() if (m.get(key) or {}).get("rows")]
         return (*self.sections, *(s for s in (*DATED, *held) if s not in self.sections))
 
     def _as(self, kind: str | None) -> str | None:
@@ -222,7 +225,7 @@ def of(data: dict[str, Any] | None) -> Layout:
         label_column=bool(dates.get("label_column", True)),
         order=str(dates.get("order", "kind")),
         kinds=tuple(dates["kinds"]) if "kinds" in dates else None,
-        columns=tuple(cols) if cols is not None else None,
+        columns=tuple(FILED if c == FILED_ALIAS else c for c in cols) if cols is not None else None,
     )
 
 

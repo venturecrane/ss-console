@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from jobs.litigation import firm, layout, printout, printpage, upcomingpage as up
+from jobs.litigation import firm, layout, printout, printpage, upcoming, upcomingpage as up
 from litigation_testkit import firm_data
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "litigation_printout" / "today.json").read_text())
@@ -58,7 +58,7 @@ def _set(direction: str, set_: str, party: str, served: Any, due: Any, done: Any
 def _upcoming() -> dict[str, Any]:
     """Case 1001 with the three values the status list adds (``upcoming.add``)."""
     m = _m1001()
-    computed = {**_v("2027-01-05", "computed", "FROG.pdf"),
+    computed = {**_v("2026-12-31", "computed", "FROG.pdf"),
                 "basis": {"served": "2026-12-01", "method": None, "rule": "30 days from service"}}  # fmt: skip
     by_mail = {**_v("2027-01-12", "papers", "RFP.pdf"),
                "basis": {"served": "2026-12-08", "method": "mail", "rule": "served by mail: 30 days + 5 days"}}  # fmt: skip
@@ -112,7 +112,7 @@ def test_the_discovery_table_lists_every_set_both_ways():
     rows, rules = up.disc_rows(_upcoming())
     assert rows == [
         ["Received", "Form Interrogatories Set One", "Def One", "2026-12-01 (Paper.pdf)",
-         "2027-01-05 (from served 2026-12-01; FROG.pdf)", "Not in file"],
+         "2026-12-31 (from served 2026-12-01; FROG.pdf)", "Not in file"],
         ["Propounded", "Document Production Set Two", "Def Two", "2026-12-08 (Paper.pdf)",
          "2027-01-12 (from served 2026-12-08; RFP.pdf)", "2027-01-10 (Paper.pdf)"],
         ["Received", "Special Interrogatories Set One", "Def Two", "2026-12-10 (Paper.pdf)",
@@ -124,7 +124,7 @@ def test_the_discovery_table_lists_every_set_both_ways():
 def test_the_discovery_table_has_no_source_column_and_one_footnote(tmp_path: Path):
     _out, text = _page(tmp_path, [_upcoming()], _lay(sections=["disc_responses_due"]))
     assert "Direction Set Party Date served Due Served" in text
-    assert "2027-01-05(fromserved2026-12-01;FROG.pdf)" in _flat(text)
+    assert "2026-12-31(fromserved2026-12-01;FROG.pdf)" in _flat(text)
     note = f"{up.DUE_NOTE}: 30 days from service; served by mail: 30 days + 5 days."
     assert text.count(note) == 1
 
@@ -206,7 +206,7 @@ def test_the_firms_sections_fall_back_to_the_discovery_read():
 def test_a_case_holding_the_values_prints_them_whatever_the_recipe(tmp_path: Path):
     """A recipe that leaves out the firm's sections: a case holding their values prints them anyway."""
     m = _upcoming()
-    lay = _lay(sections=["dates"])
+    lay = _lay(sections=["dates"], defendants=FIRM_RECIPE["defendants"])
     assert lay.sections_for(m)[-2:] == ("disc_responses_due", "depositions")
     assert lay.sections_for(_m1001()) == ("dates", *layout.DATED[1:])
     out, _text = _page(tmp_path, [m], lay)
@@ -235,3 +235,50 @@ def test_the_firms_recipe_prints_and_reads_back(tmp_path: Path):
     assert "Upcoming Dates" in text and "Next court date" not in text and "Court papers say" not in text
     assert "Defendant\nstatus" not in text and "Case notes" not in text and "Disc Responses Due" not in text
     assert printout.check(out, shown, lay) == [] and printout.scan(out) == []
+
+
+# ---- the review of #4367 --------------------------------------------------------------------------
+def _with_upcoming(m: dict[str, Any]) -> dict[str, Any]:
+    """What the status list does to every shown matter (``upcoming.add``), with nothing read."""
+    mid = str(m["matter_id"])
+    upcoming.add([m], {mid: []}, {mid: []}, lambda _mid: [], lambda *_a: "", AS_OF)
+    return m
+
+
+def test_a_held_date_naming_no_paper_survives_the_status_list(tmp_path: Path):
+    m = _m1001()
+    m["defendants"] = [
+        {"name": "Acme Corp", "status": "Served", "served": {"date": "2026-02-10", "method": "personal"}}
+    ]
+    m = _with_upcoming(m)
+    assert m["defendant_dates"][0]["served"]["date"] == "2026-02-10"
+    for lay in (layout.DEFAULT, _lay(**FIRM_RECIPE)):
+        out, text = _page(tmp_path, [m], lay)
+        assert "2026-02-10" in text and printout.check(out, [m], lay) == []
+    assert "2026-02-10 (personal; source not recorded)" in _page(tmp_path, [m], _lay(**FIRM_RECIPE))[1]
+
+
+def test_the_page_before_any_recipe_is_unchanged_by_the_status_lists_values(tmp_path: Path):
+    m = _m1001()
+    _o, before = _page(tmp_path, [copy.deepcopy(m)], layout.DEFAULT)
+    after_m = _with_upcoming(m)
+    out, after = _page(tmp_path, [after_m], layout.DEFAULT)
+    assert after == before and printout.check(out, [after_m], layout.DEFAULT) == []
+    assert layout.DEFAULT.sections_for(_upcoming()) == (*layout.DEFAULT_SECTIONS,)
+    empty = {**_upcoming(), "discovery": {"rows": []}, "depositions": {"rows": []}}
+    assert "depositions" not in _lay(sections=["dates"]).sections_for(empty)
+
+
+def test_a_recipe_naming_the_filed_column_is_still_read():
+    """A recipe written for #4357 names the column "Filed": it is read as FILED, not refused."""
+    body = {"title": "Upcoming Dates", "defendants": {"columns": ["Defendant", "Served", "Filed"]}}
+    assert layout.validate(body) == []
+    assert _lay(**body).columns == ("Defendant", "Served", "FILED")
+
+
+def test_a_due_not_worked_out_from_the_served_date_does_not_name_it():
+    m = _upcoming()
+    m["discovery"]["rows"][0]["due"] = {**_v("2027-02-15", "computed", "Discovery Details"),
+                                        "basis": {"served": "2026-12-01", "method": None, "rule": "x"}}  # fmt: skip
+    rows, rules = up.disc_rows(m)
+    assert rows[0][4] == "2027-02-15 (Discovery Details)" and "x" not in rules

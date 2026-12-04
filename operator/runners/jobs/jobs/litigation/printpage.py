@@ -102,8 +102,11 @@ def held_dates(m: dict[str, Any], lay: Layout) -> list[tuple[str, str]]:
         if isinstance(d, dict):
             vs += [d.get("sent_for_service"), d.get("served"), d.get("answered")]
     vs += [d.get(k) for d in _dicts(m.get("defendant_dates")) for k in up.DEF_KEYS]
-    vs += [r.get(k) for r in _dicts((m.get("discovery") or {}).get("rows")) for k in up.DISC_KEYS]
-    vs += [r.get(k) for r in _dicts((m.get("depositions") or {}).get("rows")) for k in up.DEPO_KEYS]
+    shown = lay.sections_for(m)  # the firm's sections: held where a recipe prints them (``layout.HELD_BY``)
+    if "disc_responses_due" in shown:
+        vs += [r.get(k) for r in _dicts((m.get("discovery") or {}).get("rows")) for k in up.DISC_KEYS]
+    if "depositions" in shown:
+        vs += [r.get(k) for r in _dicts((m.get("depositions") or {}).get("rows")) for k in up.DEPO_KEYS]
     if not isinstance(m.get("discovery12"), dict):  # a 12-section read supersedes the list's rows (``d12_held``)
         vs += list(m.get("discovery_propounded") or [])
         for r in m.get("discovery_served_on_client") or []:
@@ -235,7 +238,7 @@ def _defendants_html(m: dict[str, Any], drows: list[tuple[list[Any], dict[str, A
     """``drows``: each defendant's cells (``percase.DEF_COLS``) and its values."""
     if not drows:
         return f"<h2>Defendants</h2><p>{esc(percase.NO_DEFENDANTS)}</p>"
-    if lay.columns is None and not lay.sourced_dates and "defendant_dates" not in m:
+    if lay.columns is None and not lay.sourced_dates:  # the page before any recipe, as it always printed
         return "<h2>Defendants</h2>" + table(percase.DEF_COLS, [c for c, _d in drows])
     return "<h2>Defendants</h2>" + table(*_def_rows(m, drows, lay))
 
