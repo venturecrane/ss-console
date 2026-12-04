@@ -120,6 +120,14 @@ def fill_skeleton(skeleton: str, cap: dict[str, Any] | None) -> str:
     return _SLOT.sub(one, skeleton)
 
 
+def filled_skeleton(firm: Any, cls: str, data: Path) -> str:
+    """The firm's skeleton for ``cls`` with the job's caption (``data/caption.json``)
+    filled by :func:`fill_skeleton`; every slot marked when no caption was read."""
+    cp = data / "caption.json"
+    cap = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None
+    return fill_skeleton(firm.skeleton(cls), cap)
+
+
 def context(cap: dict[str, Any]) -> list[str]:
     """What compose and audit receive from ``caption.json``: the court's caption,
     then the firm's authored attorney block when one was chosen (attorneys.py)."""

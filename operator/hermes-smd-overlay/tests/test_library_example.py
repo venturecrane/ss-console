@@ -1,0 +1,211 @@
+"""An EXAMPLE in the firm's Document Library (2026-12-03): one of the firm's own
+finished documents, accepted whole, whose wording and voice a first draft of the
+kind follows. The root writer exempts this contract alone from the no-client-text
+check (a finished document holds its case's words by design), keeps every base
+under it, and adds examples to a slot without replacing anything.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from establish_intake import library_accept as LA
+from establish_intake import library_stock as S
+from shared import library_ledger as L
+from spec_applier import library as lib
+from tests.library_fixtures import FIXED, FakeVault, docx, p, sha
+
+SLUG = "example-firm"
+NOW = "2026-12-03T17:00:00Z"
+#: A finished response: a made-up party's name and facts, as a filed paper holds them.
+FINISHED = docx(p("Responding party Pat Example answers Request No. 1: Admit."))
+OTHER = docx(p("Responding party Pat Example answers Request No. 1: Deny."))
+
+
+def _acc(data: bytes = FINISHED, **over) -> LA.Acceptance:
+    base = LA.Acceptance(
+        kind="discovery_response",
+        attorney=None,
+        file_id="f-filed",
+        version="filed",
+        contract=L.EXAMPLE,
+        accepted_by="smd:from-firm-filing:f-filed",
+        accepted_at=NOW,
+        data=data,
+        fixed_strings=(),
+        set_type="requests_for_admission",
+    )
+    return replace(base, **over)
+
+
+def _vault(tmp_path: Path, fake: FakeVault) -> LA.Vault:
+    spec_dir = tmp_path / "specs"
+
+    def sleep(_s: float) -> None:
+        lib.apply_library(s3_client=fake, bucket=fake.bucket, slug=SLUG, spec_dir=spec_dir)
+
+    clock = iter(range(1000))
+    return LA.Vault(
+        fake,
+        fake.bucket,
+        SLUG,
+        spec_dir,
+        sleep_fn=sleep,
+        now_fn=lambda: next(clock),
+        converge_timeout=5,
+    )
+
+
+def _ledger(fake: FakeVault) -> L.Ledger:
+    return L.parse_ledger(fake.objects[lib.ledger_key(SLUG)])
+
+
+def test_a_finished_document_is_accepted_whole_as_an_example(tmp_path: Path) -> None:
+    fake = FakeVault()
+    out = LA.accept_file(_acc(), _vault(tmp_path, fake))
+    assert out.status == "installed", out.reasons
+    (e,) = _ledger(fake).examples_for("discovery_response", "requests_for_admission", None)
+    assert (e.sha256, e.contract, e.set_type) == (
+        sha(FINISHED),
+        L.EXAMPLE,
+        "requests_for_admission",
+    )
+    assert fake.objects[lib.copy_key(SLUG, sha(FINISHED))] == FINISHED
+    assert _ledger(fake).entry_for("discovery_response", None) is None  # an example is never a base
+
+
+@pytest.mark.parametrize("contract", [L.STYLES, L.MARKED])
+def test_a_base_holding_the_same_words_is_still_refused_by_the_no_client_text_check(
+    tmp_path: Path, contract: str
+) -> None:
+    fake = FakeVault()
+    out = LA.accept_file(
+        _acc(contract=contract, set_type=None, fixed_strings=FIXED), _vault(tmp_path, fake)
+    )
+    assert out.status == "rejected"
+    assert any("no-client-text check" in r for r in out.reasons), out.reasons
+    assert lib.ledger_key(SLUG) not in fake.objects
+
+
+def test_an_example_must_still_be_a_word_package(tmp_path: Path) -> None:
+    out = LA.accept_file(_acc(data=b"plain text"), _vault(tmp_path, FakeVault()))
+    assert out.status == "rejected" and any("Word document package" in r for r in out.reasons)
+
+
+@pytest.mark.parametrize(
+    ("over", "why"),
+    [
+        (
+            {"set_type": "requests_for_inspection"},
+            "is not one a discovery_response example may name",
+        ),
+        (
+            {"kind": "memo", "set_type": "requests_for_admission"},
+            "is not one a memo example may name",
+        ),
+        (
+            {"kind": "discovery_set", "set_type": "form_interrogatories"},
+            "is not one a discovery_set example",
+        ),
+        (
+            {"contract": L.STYLES, "fixed_strings": FIXED, "data": docx()},
+            "only an example names a set type",
+        ),
+    ],
+)
+def test_a_set_type_is_checked(tmp_path: Path, over: dict, why: str) -> None:
+    out = LA.accept_file(_acc(**over), _vault(tmp_path, FakeVault()))
+    assert out.status == "rejected" and any(why in r for r in out.reasons), out.reasons
+
+
+def test_several_examples_join_one_slot_in_order_and_replace_nothing(tmp_path: Path) -> None:
+    fake = FakeVault()
+    vault = _vault(tmp_path, fake)
+    base = docx()
+    assert LA.accept_file(
+        _acc(contract=L.STYLES, set_type=None, fixed_strings=FIXED, data=base), vault
+    ).status == ("installed")
+    for data, fid in ((FINISHED, "f-1"), (OTHER, "f-2"), (FINISHED, "f-1")):
+        assert LA.accept_file(_acc(data=data, file_id=fid), vault).status == "installed"
+    ledger = _ledger(fake)
+    got = ledger.examples_for("discovery_response", "requests_for_admission", None)
+    assert [e.sha256 for e in got] == [
+        sha(FINISHED),
+        sha(OTHER),
+    ]  # the same file again is not a second
+    assert ledger.entry_for("discovery_response", None).sha256 == sha(base)  # the base is untouched
+    assert ledger.superseded == ()
+
+
+def test_a_submission_without_a_set_type_reads_as_none() -> None:
+    sub = {
+        "scope": LA.SCOPE,
+        "phase": "install",
+        "run_id": "run-1",
+        "created_at": NOW,
+        "acceptance": {
+            "kind": "memo",
+            "attorney": None,
+            "file_id": "f-memo",
+            "version": "v1",
+            "contract": L.EXAMPLE,
+            "accepted_by": "admin@firm.example",
+            "accepted_at": NOW,
+            "fixed_strings": [],
+            "replaces": None,
+            "sha256": sha(FINISHED),
+        },
+    }
+    acc, problems = LA.parse_submission(sub, FINISHED)
+    assert problems == [] and acc is not None and acc.set_type is None and acc.contract == L.EXAMPLE
+
+
+def _made(tmp_path: Path, name: str, data: bytes, set_type: str | None) -> Path:
+    d = tmp_path / name
+    d.mkdir()
+    (d / S.MADE).write_bytes(data)
+    side = {
+        "kind": "discovery_response",
+        "attorney": None,
+        "source_file_id": name,
+        "source_version": "filed",
+        "contract": L.EXAMPLE,
+        "fixed_strings": [],
+        "set_type": set_type,
+    }
+    (d / S.SIDECAR).write_text(json.dumps(side), encoding="utf-8")
+    return d
+
+
+def test_smd_stocks_examples_from_filed_papers_without_replace_current(tmp_path: Path) -> None:
+    fake = FakeVault()
+    vault = _vault(tmp_path, fake)
+    base = _acc(contract=L.STYLES, set_type=None, fixed_strings=FIXED, data=docx())
+    assert LA.accept_file(base, vault).status == "installed"  # the slot already holds its base
+    for name, data in (("file-1", FINISHED), ("file-2", OTHER)):
+        out = S.stock(_made(tmp_path, name, data, "requests_for_admission"), vault, replace_current=False,
+                      check_only=False, now=NOW)  # fmt: skip
+        assert out["status"] == "installed", out
+    got = _ledger(fake).examples_for("discovery_response", "requests_for_admission", None)
+    assert [e.accepted_by for e in got] == [
+        "smd:from-firm-filing:file-1",
+        "smd:from-firm-filing:file-2",
+    ]
+
+
+def test_a_frame_sidecars_set_type_is_not_a_slot(tmp_path: Path) -> None:
+    """A styles frame's sidecar names the set type it was made from; that never
+    makes the base a typed slot (only an example's set type is)."""
+    d = _made(tmp_path, "frame", docx(), "requests_for_admission")
+    side = json.loads((d / S.SIDECAR).read_text())
+    (d / S.SIDECAR).write_text(
+        json.dumps({**side, "contract": L.STYLES, "fixed_strings": list(FIXED)})
+    )
+    fake = FakeVault()
+    out = S.stock(d, _vault(tmp_path, fake), replace_current=False, check_only=False, now=NOW)
+    assert out["status"] == "installed", out
+    assert _ledger(fake).entry_for("discovery_response", None).set_type is None

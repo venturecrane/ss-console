@@ -16,7 +16,9 @@ gone; ``accepted_by`` records who stocked it and from which filed paper:
 
 THE REPLACES CHECK. A slot that already holds a file is replaced only with
 ``--replace-current``, and then only the file read at the start: a change in
-between refuses, as it does for a firm's own acceptance.
+between refuses, as it does for a firm's own acceptance. An example (contract
+``example``, the sidecar's optional ``set_type``) replaces nothing: it joins its
+slot's list, so it needs no ``--replace-current``.
 
 Usage, as root with the intake's environment::
 
@@ -83,6 +85,10 @@ def acceptance(
         data=data,
         fixed_strings=tuple(str(s) for s in side["fixed_strings"] or ()),
         replaces=replaces,
+        # A frame's sidecar names the set type it was made from; only an example's is its slot's.
+        set_type=str(side["set_type"])
+        if side.get("set_type") and side["contract"] == L.EXAMPLE
+        else None,
     )
 
 
@@ -104,7 +110,7 @@ def stock(
     problems, fixed_used = A.refusals(draft)
     if problems:
         return {"status": STATUS_REJECTED, "reasons": problems}
-    now_held = current(vault, draft.kind, draft.attorney)
+    now_held = None if draft.contract == L.EXAMPLE else current(vault, draft.kind, draft.attorney)
     if now_held is not None and not replace_current:
         return {
             "status": STATUS_REJECTED,

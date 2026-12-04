@@ -26,6 +26,15 @@ its formatting and only its tag, the letterhead and footer keep the firm's
 fixed wording, and the file must carry every kind the ``--layout`` writer
 needs. Its contract is ``prototypes``; the root writer judges its body to hold
 the tags and nothing else.
+
+AN EXAMPLE (``--example``, 2026-12-03) is the firm's filed paper kept whole:
+a finished document whose wording and voice a first draft of its kind follows
+(``jobs/drafting/examples``). Nothing is taken out, so no no-client-text check
+runs on it (the root writer exempts this contract alone); a paper the Operator
+wrote is still refused. ``--set-type`` names the kind of discovery set it is,
+so a response to requests for admission follows the firm's own response to
+requests for admission. Its contract is ``example``; it joins the slot's list
+and replaces nothing.
 """
 
 from __future__ import annotations
@@ -35,6 +44,7 @@ import contextlib
 import json
 import os
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +57,34 @@ MADE, SIDECAR = "library-file.docx", "library-file.json"
 
 
 DEMAND_KINDS = ("demand_letter.pre_suit", "demand_letter.litigation")
+#: The drafting kinds an example may be stocked for (``jobs/drafting/firm.CLASSES``).
+EXAMPLE_KINDS = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
+EXAMPLE = "example"
+
+
+@dataclass(frozen=True)
+class Example:
+    """A finished paper kept whole, in the shape :func:`write` reads."""
+
+    data: bytes
+    set_type: str | None
+    fixed_strings: tuple[str, ...] = ()
+    counts: dict[str, int] = field(default_factory=dict)
+
+
+def example_made(kind: str, blob: bytes, set_type: str | None) -> tuple[Example | None, dict[str, Any]]:
+    """(the example or None, the answer). The paper is kept whole; one the
+    Operator wrote is refused (our words must never become the firm's voice)."""
+    from ..drafting.set_types import SET_TYPES
+    from ..drafting import set_items
+    from ..firmbase.adopt import operator_authored
+
+    allowed = {"discovery_set": tuple(set_items.WORDS), "discovery_response": tuple(SET_TYPES)}.get(kind, ())
+    if set_type is not None and set_type not in allowed:
+        return None, {"status": "refused", "code": "set_type_not_for_kind"}
+    if operator_authored(blob):
+        return None, {"status": "refused", "code": "operator_authored"}
+    return Example(blob, set_type), {"status": "made", "contract": EXAMPLE, "set_type": set_type}
 
 
 def demand_made(blob: bytes, layout: str, identity: list[str]) -> tuple[Any, dict[str, Any]]:
@@ -128,7 +166,12 @@ def cmd(args: argparse.Namespace) -> int:
         blocks = accept_mod.attorney_blocks(inputs)
         identity = accept_mod.identity(inputs)
         blob = Path(args.docx).read_bytes()
-        if args.kind in DEMAND_KINDS:
+        if args.example:
+            made, answer = example_made(args.kind, blob, args.set_type)
+            contract = EXAMPLE
+        elif args.kind not in ("discovery_response", "discovery_set", *DEMAND_KINDS) or args.set_type:
+            made, answer, contract = None, {"status": "refused", "code": "example_only"}, ""
+        elif args.kind in DEMAND_KINDS:
             made, answer = demand_made(blob, args.layout, identity)
             contract = "prototypes"
         else:
@@ -143,7 +186,9 @@ def cmd(args: argparse.Namespace) -> int:
 
 def add_parser(sub: Any) -> None:
     p = sub.add_parser("library-stock", help="make a firm's discovery or demand library file from its own papers")
-    p.add_argument("--kind", required=True, choices=("discovery_response", "discovery_set", *DEMAND_KINDS))
+    p.add_argument("--kind", required=True, choices=tuple(dict.fromkeys((*EXAMPLE_KINDS, *DEMAND_KINDS))))
+    p.add_argument("--example", action="store_true", help="stock the paper whole, as a wording and voice example")
+    p.add_argument("--set-type", default=None, help="an example's kind of discovery set (requests_for_admission)")
     p.add_argument(
         "--layout", default="house", choices=("house", "numbered", "crabtree"), help="a demand's writer layout"
     )
@@ -159,4 +204,17 @@ def add_parser(sub: Any) -> None:
     p.set_defaults(fn=cmd)
 
 
-__all__ = ["DEMAND_KINDS", "MADE", "SIDECAR", "add_parser", "cmd", "demand_made", "made_for", "write"]
+__all__ = [
+    "DEMAND_KINDS",
+    "EXAMPLE",
+    "EXAMPLE_KINDS",
+    "MADE",
+    "SIDECAR",
+    "Example",
+    "add_parser",
+    "cmd",
+    "demand_made",
+    "example_made",
+    "made_for",
+    "write",
+]

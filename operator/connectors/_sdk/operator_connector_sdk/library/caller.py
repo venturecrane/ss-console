@@ -93,7 +93,18 @@ _PRECEDENCE_KEYS = frozenset({"winners", "replaced", "unplaced"})
 #: (``frame`` / ``draft``). Codes only.
 FRAME = "frame"
 _FRAME_KEYS = frozenset({"frame_from", "used_for", "closing_from"})
-_OPTIONAL_KEYS = frozenset({FIRM_EDIT, LAYOUT_PRECEDENCE, READER, FRAME})
+#: The firm's finished documents each drafted unit took its wording and voice
+#: from (``runners/jobs/jobs/drafting/examples``), by unit key ("" for a job's
+#: one document): where they came from (``library``: accepted examples in the
+#: firm's Document Library; ``firm_inputs``: the firm file's exemplar paths, on
+#: a seat with no example accepted for it; ``none``), the set type, each library
+#: file by id, version and sha256, and the firm-file paths a library example
+#: replaced. Ids, codes and digests only: an example's name carries its client's.
+EXAMPLES = "examples"
+EXAMPLE_SOURCES = ("library", "firm_inputs", "none")
+_EXAMPLE_KEYS = frozenset({"source", "set_type", "files", "replaced"})
+_EXAMPLE_FILE_KEYS = frozenset({"file_id", "version", "sha256", "accepted_by", "attorney"})
+_OPTIONAL_KEYS = frozenset({FIRM_EDIT, LAYOUT_PRECEDENCE, READER, FRAME, EXAMPLES})
 _RECORD_KEYS = frozenset({"schema_version", "path", "kind", "resolution", "base", "overridden"})
 _EDIT_KEYS = frozenset({"status", "code", "version", "replaces_version", "sha256", "accepted_at", "install"})
 EDIT_USED = "used"
@@ -161,7 +172,7 @@ def needs_matter_attorney(ledger_read: LedgerRead, kind: str) -> bool:
     ledger = ledger_read.ledger
     if ledger is None:
         return False
-    return any(e.kind == kind and e.attorney is not None for e in ledger.entries)
+    return any(e.kind == kind and e.attorney is not None and not e.is_example for e in ledger.entries)
 
 
 class LazyStore:
@@ -315,6 +326,7 @@ def record_problems(doc: Any) -> list[str]:
     out += precedence_problems(doc[LAYOUT_PRECEDENCE]) if LAYOUT_PRECEDENCE in doc else []
     out += readers_mod.record_problems(doc[READER]) if READER in doc else []
     out += _frame_problems(doc[FRAME]) if FRAME in doc else []
+    out += examples_problems(doc[EXAMPLES]) if EXAMPLES in doc else []
     if doc["schema_version"] != RECORD_SCHEMA_VERSION:
         out.append(f"schema {doc['schema_version']!r}")
     if doc["path"] not in PATHS:
@@ -343,10 +355,27 @@ def _frame_problems(block: Any) -> list[str]:
     return [] if ok else [f"{FRAME} is not {{frame_from, used_for: [kinds], closing_from: frame|draft}}"]
 
 
+def examples_problems(block: Any) -> list[str]:
+    """Every reason ``block`` is not a record's ``examples`` block."""
+    if not isinstance(block, dict):
+        return [f"{EXAMPLES} is a map of unit key to its examples"]
+    out = []
+    for unit, b in block.items():
+        if not isinstance(b, dict) or set(b) != _EXAMPLE_KEYS or b["source"] not in EXAMPLE_SOURCES:
+            out.append(f"{EXAMPLES}.{unit} is not {{source: {'|'.join(EXAMPLE_SOURCES)}, set_type, files, replaced}}")
+        elif not isinstance(b["files"], list) or not all(
+            isinstance(f, dict) and set(f) == _EXAMPLE_FILE_KEYS and _SHA.match(str(f["sha256"])) for f in b["files"]
+        ):
+            out.append(f"{EXAMPLES}.{unit}.files are {sorted(_EXAMPLE_FILE_KEYS)}, each with a sha256")
+        elif (b["source"] == "library") != bool(b["files"]) or not isinstance(b["replaced"], list):
+            out.append(f"{EXAMPLES}.{unit}: library files exactly when the source is the library")
+    return out
+
+
 def add_to_record(directory: str | Path, key: str, block: dict[str, Any]) -> Path:
     """The record already beside the document, with one optional key added.
     Raises ``ValueError`` when there is no record, or the result is not one."""
-    if key not in (LAYOUT_PRECEDENCE, FRAME):
+    if key not in (LAYOUT_PRECEDENCE, FRAME, EXAMPLES):
         raise ValueError(f"{key!r} is not a key a record gains after it is written")
     try:
         doc = json.loads((Path(directory) / RECORD_NAME).read_text(encoding="utf-8"))
@@ -378,6 +407,8 @@ __all__ = [
     "DRAFTING_JOB",
     "EDIT_REFUSED",
     "EDIT_USED",
+    "EXAMPLES",
+    "EXAMPLE_SOURCES",
     "FALLBACKS",
     "FIRM_EDIT",
     "FIRM_MADE",
@@ -401,6 +432,7 @@ __all__ = [
     "build_record",
     "check_used",
     "edit_problems",
+    "examples_problems",
     "known_attorneys",
     "matter_attorney",
     "needs_matter_attorney",
