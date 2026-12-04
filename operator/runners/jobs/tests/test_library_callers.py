@@ -103,6 +103,10 @@ EXEMPT = {
         "the $0 rehearsal of the order of layout precedence: lays a fictional brief in a copy of the "
         "file to ask the format check about its margins, files nothing"
     ),
+    (f"{CONNECTOR}/library.py", "classless_render"): (
+        "a classless reference template (render_docx_template with no document_class), filed only "
+        "on the firm's Document Library matter: a library file itself, never a document of a kind"
+    ),
     (f"{JOBS}/drafting/revise/rehearse.py", "rehearse"): (
         "revise mode proves the filed brief renders back as filed: a revision is made in the "
         "filed document itself, never a new document from a library file"
@@ -454,6 +458,10 @@ def _chat(monkeypatch, tmp_path) -> tuple[bytes | None, dict]:
     )
     monkeypatch.setenv(library.CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
     monkeypatch.setattr(server, "_get_client", lambda: SimpleNamespace())
+    # With nothing accepted, the firm's file of the kind's name in its Document
+    # Library (never SMD's starter, which the tool refuses since 2026-12-03).
+    by_name = library.ResolvedTemplate(_styles_file("BY NAME"), "Template - Memo.docx", "tpl-1", "m-lib", "f-lib")
+    monkeypatch.setattr(library, "resolve_template", lambda *_a: by_name)
     _data, _fmt, refusal, record = server._render_with_format("# Heading\n\nBody.", "memo")
     assert refusal is None
     return seen[0], record
@@ -462,13 +470,18 @@ def _chat(monkeypatch, tmp_path) -> tuple[bytes | None, dict]:
 def _drafting(monkeypatch, tmp_path) -> tuple[bytes | None, dict]:
     from smokeball_connector import docx_format
 
+    from drafting_testkit import own_file_bytes
+
     from jobs.drafting import library_pick, render
 
+    # The firm's own styles file pinned: a drafted document is never laid out on SMD's starter.
+    pin = tmp_path / "own-memo.docx"
+    pin.write_bytes(own_file_bytes())
     run = SimpleNamespace(
         cls="memo",
         data=tmp_path / "data",
         seat=None,
-        firm=SimpleNamespace(firm_base=lambda _c: None, styles_base=lambda _c: None),
+        firm=SimpleNamespace(firm_base=lambda _c: None, styles_base=lambda _c: (pin, {"name": ""})),
     )
     run.data.mkdir()
     made_in = library_pick.pick_base(run)

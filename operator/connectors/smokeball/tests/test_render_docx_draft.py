@@ -38,6 +38,9 @@ from smokeball_connector.render import (
     render_markdown_to_docx,
 )
 
+# A draft is made only in a firm file for its class (conftest.drafts_in_a_firm_memo).
+pytestmark = pytest.mark.usefixtures("drafts_in_a_firm_memo")
+
 _UPLOAD_URL = "https://s3.example.com/apiuploads/draft-1?X-Amz-Signature=deadbeef"
 
 _FILLED_DRAFT = """# DEMAND LETTER DRAFT - ATTORNEY REVIEW REQUIRED

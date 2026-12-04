@@ -108,9 +108,64 @@ def firm_data(**over: Any) -> dict[str, Any]:
     return data
 
 
-def make_inputs(root: Path, **over: Any) -> Path:
+_OWN_FILE: list[bytes] = []
+
+
+#: The invented firm's header line, on every page of its own Word file.
+OWN_FILE_HEADER = "EXAMPLE FIRM LLP"
+
+
+def own_file_bytes() -> bytes:
+    """An invented firm's own Word file: a plain Word document carrying the
+    firm's header and none of SMD's starter (not made by ``open_as_base``, so
+    ``letterhead.is_starter_derived`` is False), every zip member dated
+    1980-01-01 so the bytes and their sha256 are the same on every run."""
+    if not _OWN_FILE:
+        import datetime as dt
+        import io
+        import zipfile
+
+        import docx
+
+        d = docx.Document()
+        d.sections[0].header.paragraphs[0].text = OWN_FILE_HEADER
+        when = dt.datetime(2026, 1, 1)
+        cp = d.core_properties
+        cp.created, cp.modified, cp.last_modified_by, cp.title = when, when, "", ""
+        raw = io.BytesIO()
+        d.save(raw)
+        out = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(raw.getvalue())) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+            for item in src.infolist():
+                dst.writestr(zipfile.ZipInfo(item.filename, (1980, 1, 1, 0, 0, 0)), src.read(item.filename))
+        _OWN_FILE.append(out.getvalue())
+    return _OWN_FILE[0]
+
+
+def pin_own_files(data: dict[str, Any], root: Path) -> None:
+    """Every class with no pin gets a styles pin on ``own_file_bytes`` (a drafted
+    document is never laid out on SMD's starter: ``exemplar_gate.py``). A class
+    the test pinned keeps its pin."""
+    data["format"] = dict(data["format"])  # never the caller's dict: a test's FORMAT is shared
+    bases = data["format"]["firm_bases"] = dict(data["format"].get("firm_bases") or {})
+    blob = own_file_bytes()
+    for c in CLASSES:
+        if c in bases:
+            continue
+        rel = f"own-{c}.docx"
+        (root / rel).write_bytes(blob)
+        sha = hashlib.sha256(blob).hexdigest()
+        source = {"matter_id": "m-example", "file_id": f"f-own-{c}", "name": "", "sha256": sha}
+        bases[c] = {"path": rel, "contract": "styles", "source": source}
+
+
+def make_inputs(root: Path, own_files: bool = True, **over: Any) -> Path:
+    """The firm's inputs. ``own_files``: pin the invented firm's own Word file
+    for every class the test did not pin (False: a firm with none)."""
     root.mkdir(parents=True, exist_ok=True)
     data = firm_data(**over)
+    if own_files:
+        pin_own_files(data, root)
     files = {
         "house-style.md": "Times New Roman 12. Roman numerals centered and bold only.",
         "decl-2030-050.md": DECL,
@@ -128,6 +183,9 @@ def make_inputs(root: Path, **over: Any) -> Path:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
         inputs[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
+    for b in (data["format"].get("firm_bases") or {}).values():
+        if str(b.get("path", "")).startswith("own-") and (root / b["path"]).is_file():
+            inputs[b["path"]] = hashlib.sha256((root / b["path"]).read_bytes()).hexdigest()
     data["inputs"] = inputs
     (root / "drafting-firm.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return root

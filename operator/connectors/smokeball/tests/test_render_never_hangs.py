@@ -23,6 +23,9 @@ import pytest
 from smokeball_connector import draft_budget, draft_sources, readback, server
 from smokeball_connector import record_check as rc
 
+# A draft is made only in a firm file for its class (conftest.drafts_in_a_firm_memo).
+pytestmark = pytest.mark.usefixtures("drafts_in_a_firm_memo")
+
 DRAFT = "# DRAFT\n\nThe intake note records the first visit on the listed day.\n"
 UPLOAD_URL = "https://s3.example.com/apiuploads/draft-9?X-Amz-Signature=cafe"
 

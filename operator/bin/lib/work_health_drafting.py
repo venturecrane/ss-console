@@ -94,6 +94,7 @@ TRIAGE: dict[str, str] = {
     "revise_set_unsupported": "smd_request",
     "firm_base_unfit": "smd_resume",
     "firm_base_lost": "smd_resume",
+    "no_firm_exemplar": "smd_resume",
     "party_unknown": "smd_resume",
     "party_mismatch": "smd_resume",
     "attorney_not_rostered": "firm_told",

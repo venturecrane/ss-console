@@ -32,6 +32,53 @@ def logic_enforced(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(logic_in_code, "load_switch", lambda key, path=None: logic_in_code.Switch(key, "enforce"))
 
 
+@pytest.fixture
+def on_the_library_matter(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For a test of a classless template's render, gates or filing, not of
+    where it may be filed: the call's matter is the firm's Document Library
+    matter (``library.classless_matter_refusal`` passes). The tests of the
+    refusal off it are in test_library_resolution.py."""
+    from smokeball_connector import library
+
+    monkeypatch.setattr(library, "classless_matter_refusal", lambda *_a, **_k: None)
+
+
+@pytest.fixture
+def drafts_in_a_firm_memo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For a test of the draft tool's gates and filing, not of which file it is
+    made in: a call that names no ``document_class`` is made a ``memo``, and the
+    firm's Document Library gives a firm memo file by name. A draft with no
+    class, or no firm file, is refused (``library_pick.NOT_MADE``); the tests of
+    that are in test_library_resolution.py and test_library_pick.py."""
+    import inspect
+    import io
+
+    import docx
+
+    from smokeball_connector import library_pick, server
+
+    doc = docx.Document()
+    doc.sections[0].header.paragraphs[0].text = "EXAMPLE LAW"
+    buf = io.BytesIO()
+    doc.save(buf)
+    firm = buf.getvalue()
+
+    def by_name(_factory, _cfg, _kind, report):
+        report.template_used = {"name": "Template - Memo.docx", "fileId": "tpl-memo", "sha256": ""}
+        return firm
+
+    monkeypatch.setattr(library_pick, "_by_name", by_name)
+    real = server.render_docx_draft
+    sig = inspect.signature(real)
+
+    def as_memo(*args, **kwargs):
+        bound = sig.bind(*args, **kwargs)
+        bound.arguments["document_class"] = bound.arguments.get("document_class") or "memo"
+        return real(*bound.args, **bound.kwargs)
+
+    monkeypatch.setattr(server, "render_docx_draft", as_memo)
+
+
 @pytest.fixture(autouse=True)
 def _readback_never_sleeps(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(readback, "SLEEP", lambda _seconds: None)

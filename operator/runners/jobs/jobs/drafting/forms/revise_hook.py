@@ -18,6 +18,7 @@ import shutil
 from typing import Any
 
 from ...demand import deliver
+from .. import exemplar_gate, library_pick
 from ..outcome import DraftingFailed, Verdict
 from . import answer_render, answer_stage, revise_stage
 from .catalog import load
@@ -106,6 +107,12 @@ def walk(run: Any, rec: dict[str, Any]) -> Verdict:
     if run._is_done("manifest"):
         return run._file()
     run._stage("destination", run._destination)
+    # The revised paper is laid out in the class's file again (run._render_unit),
+    # so the file is asked for before the paid call, on every attempt: never
+    # SMD's starter (exemplar_gate.py).
+    paid = run._is_done("form-revise")
+    tail = exemplar_gate.ON_RESUME if paid else exemplar_gate.BEFORE_SPEND
+    exemplar_gate.require(run, library_pick.matter_attorney_or_stop(run), tail=tail)
     run._close_request()
     run._stage("form-revise", lambda: _revise(run, rec))
     u = Unit("", rec["label"], FORM_SET, None, run.data)

@@ -216,7 +216,7 @@ surfaces** (Shape B), not a set it composes.
    (`create_task`) so they stay visible.
 6. **File + log** - the assembled binder index is a **draft staged for the
    attorney to finalize**. The assembled artifact is a Word document: file it with
-   `mcp_smokeball_render_docx_draft` (Shape A in `references/output-format.md` is the
+   `mcp_smokeball_render_docx_draft` with `document_class="trial_binder"` (Shape A in `references/output-format.md` is the
    `draft_markdown`) and confirm it with `get_file` and a `read_document` spot check;
    the note names the file. Log the assembly and the captured
    deadlines with one file note (`create_memo`). It does not file the binder, does not serve anything,
@@ -245,7 +245,7 @@ unless the job hit a real gap it must name.
 
 **A finalized list is a Word document, rendered, never a text file.** Both finalize
 jobs file the final list with `mcp_smokeball_render_docx_draft(matter_id, file_name,
-draft_markdown, folder_id)`, the same render path the drafting routines use to file
+draft_markdown, folder_id, document_class="trial_binder")`, the same render path the drafting routines use to file
 a Word document, and never with `add_file` / `content_text`: a `.txt` final list is
 not the deliverable,
 because an attorney cannot edit it in Word and it carries no caption. Omit
@@ -298,7 +298,7 @@ Produces one document and one memo; no binder, no deadline capture, no tracking 
    question asked about and the attorney confirmed. Any other open note or blank in the
    draft stays open and is named in the report. Never add, remove, reorder or describe
    a witness on your own.
-3. **Render it as a Word document.** `mcp_smokeball_render_docx_draft` in the draft's
+3. **Render it as a Word document.** `mcp_smokeball_render_docx_draft` (`document_class="trial_binder"`) in the draft's
    folder, per "A finalized list is a Word document" above: the draft's caption block,
    the title without the draft marking, every entry, and the signature placeholder
    `{{ATTORNEY: signature block}}`. Named as the draft is named, with today's date
@@ -325,7 +325,7 @@ Produces one document and one memo; no binder, no deadline capture, no tracking 
    holds; the note asking to confirm them goes). Any other open note or blank figure
    stays open and is named in the report. Never add, remove, renumber or describe an
    exhibit on your own, and never total or compute a figure.
-3. **Render it as a Word document.** `mcp_smokeball_render_docx_draft` in the draft's
+3. **Render it as a Word document.** `mcp_smokeball_render_docx_draft` (`document_class="trial_binder"`) in the draft's
    folder, per "A finalized list is a Word document" above: the draft's caption block,
    the title without the draft marking, every entry, and the signature placeholder
    `{{ATTORNEY: signature block}}`. Named as the draft is named, with today's date

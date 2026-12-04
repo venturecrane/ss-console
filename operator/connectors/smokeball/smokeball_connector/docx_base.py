@@ -50,6 +50,17 @@ def _is_dotx(blob: bytes) -> bool:
         return False
 
 
+def plain_base() -> bytes:
+    """A blank Word document, python-docx's own default: the base of a plain
+    working list (``library_pick.PLAIN_KINDS``). Never the starter: no marker,
+    no header, none of SMD's role styles."""
+    import docx
+
+    buf = io.BytesIO()
+    docx.Document().save(buf)
+    return buf.getvalue()
+
+
 def open_as_base(blob: bytes | None, report: FormatReport):
     """Open the firm's template (or the stock base) and clear its body, keeping
     the final ``w:sectPr`` so page setup, headers and footers survive.

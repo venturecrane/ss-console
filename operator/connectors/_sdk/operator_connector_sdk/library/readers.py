@@ -62,6 +62,11 @@ KIND_READERS: dict[str, str] = {
     "depo_outline": "internal",
     "letter": "addressee",
     "settlement_statement": "client",
+    "separate_statement": "court",
+    "motion_package": "court",
+    "minors_compromise": "court",
+    "trial_binder": "court",
+    "production_list": "internal",
 }
 #: A variant whose reader is not its kind's, the registry's ``variant_readers``.
 VARIANT_READERS: dict[str, dict[str, str]] = {

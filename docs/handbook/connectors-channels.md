@@ -100,7 +100,7 @@ Firms scan the day's post as **one PDF holding several letters for several matte
 
 #### The firm's letterhead
 
-Letters and demand letters rendered on the starter base carry the firm's letterhead, printed by tool code from the `firm_identity` block the firm authors in `customer.yaml` (`letterhead.py`). The model never types it, so it never meets the content gate that would refuse its street number and phone digits. The firm's own Word template wins untouched; with no template and no authored identity, the document carries no letterhead and says so, rather than inventing one.
+A letter or demand letter carries the firm's letterhead from the firm's own Word template, untouched; the model never types it, so it never meets the content gate that would refuse its street number and phone digits. With no template of the kind at all, nothing is made: no document is laid out on SMD's starter (2026-12-03). A library template the Operator once filed from the starter is SMD's file, not the firm's, and the tools refuse it the same way (`library_pick.is_starter`); a letter then comes from the firm's own letters, and until a firm has one SMD makes it by hand.
 
 #### The firm's own form letters
 

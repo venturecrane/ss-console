@@ -213,7 +213,7 @@ posture; an unconfirmed write is surfaced, never reported as done.
 6. **Surface the fund handling** - note that a post-approval disposition must be
    decided; if authored, prepare the matching MC-355 / MC-356 for finalization.
 7. **File and log** - The assembled artifact is a Word document: file it with
-   `mcp_smokeball_render_docx_draft` (Shape A in `references/output-format.md` is the
+   `mcp_smokeball_render_docx_draft` with `document_class="minors_compromise"` (Shape A in `references/output-format.md` is the
    `draft_markdown`) and confirm it with `get_file` and a `read_document` spot check;
    the note names the file. Then `create_memo` writes the
    file note (the header line and two plain lines: what was assembled into which file

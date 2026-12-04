@@ -7,7 +7,8 @@ Three claims, each a group below:
   ledger at all, a manifest that names none, or an empty ledger, the filed
   document is the one today's code makes: compared, member by member, with the
   render today's code path produces for the same input (the firm's file by
-  name, or the starter). Member comparison because a .docx is a zip whose
+  name); with no such file nothing is made, never SMD's starter (2026-12-03).
+  Member comparison because a .docx is a zip whose
   entry headers carry the save time (``test_library_resolution._docx_members``).
 * AN ACCEPTED FILE IS THE BASE, and today's by-name lookup is never made.
 * EVERY OTHER ANSWER REFUSES, files nothing, and never falls back.
@@ -141,21 +142,27 @@ def test_with_nothing_accepted_the_firms_file_by_name_is_used_as_today(spec, sta
 
 
 @pytest.mark.parametrize("state", ["absent", "manifest_only", "empty"])
-def test_with_nothing_accepted_and_no_library_the_starter_is_used_as_today(spec, state, monkeypatch, tmp_path, opened):
+def test_with_nothing_accepted_and_no_file_by_name_nothing_is_made(spec, state, monkeypatch, tmp_path, opened):
+    """Never SMD's starter (the Captain's rule, 2026-12-03): the tool says the
+    firm has no document of the kind in its Document Library, files nothing and
+    offers nothing. FALSIFIER: today's code renders on the starter and files it."""
     _ledger_state(spec, state)
     monkeypatch.setenv(library.CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
     captured: list[httpx.Request] = []
     out = _draft(monkeypatch, captured)
-    assert _docx_members(_uploaded(captured)) == _docx_members(_today(None))
-    assert opened == [None]
+    assert out["fileId"] is None and out["refusals"] == [library_pick.NOT_MADE]
+    assert opened == [] and not [r for r in captured if r.method == "PUT"]
     rec = out["libraryResolution"]
-    assert rec["base"] == {"source": "starter", "sha256": None, "name": "", "contract": ""}
-    assert out["formatApplied"]["templateUsed"] is None
+    assert record_problems(rec) == []
+    assert rec["resolution"]["status"] == "refused"
+    assert rec["base"] == {"source": "not_started", "sha256": None, "name": "", "contract": ""}
 
 
 def test_the_record_is_complete_and_stable(spec, monkeypatch, tmp_path):
-    monkeypatch.setenv(library.CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
-    out = _draft(monkeypatch, [])
+    _authored(tmp_path, monkeypatch)
+    template = make_firm_template(header_text="EXAMPLE LAW")
+    listing = [{"id": "tpl-1", "name": "Template - Memo.docx", "folderId": "f-lib"}]
+    out = _draft(monkeypatch, [], template=template, listing_files=listing)
     assert out["libraryResolution"] == {
         "schema_version": 1,
         "path": "chat_tool",
@@ -169,7 +176,12 @@ def test_the_record_is_complete_and_stable(spec, monkeypatch, tmp_path):
             "file": None,
             "newer_version": None,
         },
-        "base": {"source": "starter", "sha256": None, "name": "", "contract": ""},
+        "base": {
+            "source": "library_file_by_name",
+            "sha256": hashlib.sha256(template).hexdigest(),
+            "name": "Template - Memo.docx",
+            "contract": "",
+        },
         "overridden": None,
         # Who it is written for (the registry's reader) and the profile that
         # carried it: the chat turn reads only the installed voice (piece 7).
@@ -252,7 +264,7 @@ def test_the_matter_attorneys_own_file_is_used_when_one_is_accepted(spec, monkey
 
 def _refused(out: dict, captured: list[httpx.Request], status: str) -> None:
     assert out["fileId"] is None and len(out["refusals"]) == 1
-    assert out["refusals"][0].startswith("Not made and nothing filed:")
+    assert out["refusals"][0].startswith("Not made")
     assert chr(0x2014) not in out["refusals"][0]
     assert _uploaded(captured) is None
     assert not [r for r in captured if r.method == "POST" and r.url.path.endswith("/documents/files")]
@@ -304,6 +316,58 @@ def test_a_library_that_cannot_be_reached_refuses(spec, monkeypatch, opened):
     lib.unavailable = "the case system timed out"
     captured: list[httpx.Request] = []
     _refused(_draft(monkeypatch, captured), captured, "cannot_look")
+
+
+def _starter_file() -> bytes:
+    """A file the Operator once made on SMD's starter (no firm base)."""
+    return render_document("# SKELETON\n\nBody.", KIND, None, FormatReport(KIND))[0]
+
+
+def test_an_accepted_file_made_from_the_starter_is_refused(spec, monkeypatch, opened):
+    """A starter never stands in (the Captain's rule, 2026-12-03), even when it
+    was accepted. FALSIFIER: the draft is filed on the starter file."""
+    starter = _starter_file()
+    assert library_pick.is_starter(starter) and not library_pick.is_starter(make_firm_template())
+    _accepted_library(monkeypatch, spec, starter)
+    captured: list[httpx.Request] = []
+    out = _draft(monkeypatch, captured)
+    _refused(out, captured, "refused")
+    assert out["refusals"] == [library_pick.NOT_MADE]
+    assert opened == []
+
+
+@pytest.mark.parametrize("state", ["absent", "empty"])
+def test_a_file_by_name_made_from_the_starter_is_refused(spec, state, monkeypatch, tmp_path, opened):
+    """The library's file of the kind's name is one the Operator filed from the
+    starter: SMD's, not the firm's, so nothing is made. FALSIFIER: filed on it."""
+    _ledger_state(spec, state)
+    _authored(tmp_path, monkeypatch)
+    listing = [{"id": "tpl-1", "name": "Template - Memo.docx", "folderId": "f-lib"}]
+    captured: list[httpx.Request] = []
+    out = _draft(monkeypatch, captured, template=_starter_file(), listing_files=listing)
+    _refused(out, captured, "refused")
+    assert out["refusals"] == [library_pick.NOT_MADE]
+    assert out["formatApplied"]["templateUsed"] is None
+    assert any(library_pick.STARTER_FILE in n for n in out["formatApplied"]["notes"])
+    assert opened == []
+
+
+def test_a_document_delivered_on_the_firms_file_is_the_firms_not_the_starter(spec, monkeypatch, tmp_path, opened):
+    """Every render adds SMD's eight role styles to the firm's file. A document
+    the Operator delivered on the firm's own file, then kept in the library as
+    the firm's, carries all eight and none of the starter's marks: it is the
+    firm's, and the draft is made in it. FALSIFIER: refused as the starter."""
+    delivered = render_document("Body.", KIND, make_firm_template(header_text="EXAMPLE LAW"), FormatReport(KIND))[0]
+    assert not library_pick.is_starter(delivered)
+    _authored(tmp_path, monkeypatch)
+    listing = [{"id": "tpl-1", "name": "Template - Memo.docx", "folderId": "f-lib"}]
+    captured: list[httpx.Request] = []
+    out = _draft(monkeypatch, captured, template=delivered, listing_files=listing)
+    assert out["refusals"] == [] and opened == [delivered]
+
+
+def test_a_file_that_will_not_open_is_not_called_the_starter():
+    assert library_pick.is_starter(b"not a word file") is False
 
 
 def test_a_marked_file_is_refused_never_written_into_as_a_styles_file(spec, monkeypatch, opened):

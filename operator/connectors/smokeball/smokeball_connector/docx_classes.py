@@ -119,6 +119,11 @@ CLASS_RULES: dict[str, ClassRules] = {
     "depo_outline": ClassRules(heading_align=("left", "left", "left"), page_numbers=True),
     "letter": ClassRules(heading_align=("left", "left", "left"), page_numbers=False),
     "settlement_statement": ClassRules(heading_align=("left", "left", "left"), page_numbers=True),
+    "separate_statement": ClassRules(heading_align=("left", "left", "left"), page_numbers=True),
+    "motion_package": ClassRules(heading_align=("left", "left", "left"), page_numbers=True),
+    "minors_compromise": ClassRules(heading_align=("left", "left", "left"), page_numbers=True),
+    "trial_binder": ClassRules(heading_align=("left", "left", "left"), page_numbers=True),
+    "production_list": ClassRules(heading_align=("left", "left", "left"), page_numbers=True),
 }
 
 

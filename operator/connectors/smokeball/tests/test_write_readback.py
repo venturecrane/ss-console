@@ -228,6 +228,7 @@ def test_a_file_over_the_download_limit_is_proven_by_size_and_says_so(
     assert out["readback"] == "confirmed" and "not hashed" in out["readback_detail"]
 
 
+@pytest.mark.usefixtures("on_the_library_matter")
 def test_a_rendered_draft_keeps_its_keys_and_carries_the_shortfall(
     tenant: Tenant, monkeypatch: pytest.MonkeyPatch
 ) -> None:

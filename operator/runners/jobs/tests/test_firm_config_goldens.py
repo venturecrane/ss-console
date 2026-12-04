@@ -116,7 +116,11 @@ def lanes(mp: pytest.MonkeyPatch | None) -> dict[str, Lane]:
             },
         ),
         "drafting": Lane(
-            drafting_firm, "drafting-firm.yaml", firm_cli("jobs.drafting.firm"), {"kit": drafting_testkit.make_inputs}
+            drafting_firm,
+            "drafting-firm.yaml",
+            firm_cli("jobs.drafting.firm"),
+            # The kit as the golden was taken: no own-file pins (the loader's answers, not the drafting gate's).
+            {"kit": lambda r: drafting_testkit.make_inputs(r, own_files=False)},
         ),
         "litigation": Lane(
             litigation_firm,

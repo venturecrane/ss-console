@@ -36,8 +36,6 @@ from smokeball_connector.library import (
     resolve_template,
     same_named_ids,
 )
-from smokeball_connector.render import render_markdown_to_docx
-
 from .test_render_document import DISCOVERY_MD, make_firm_template
 
 _UPLOAD_URL = "https://s3.example.com/apiuploads/draft-2?X-Amz-Signature=deadbeef"
@@ -554,43 +552,72 @@ def _docx_members(data: bytes) -> dict[str, bytes]:
         return {name: zf.read(name) for name in zf.namelist()}
 
 
-def test_no_document_class_is_the_stock_render_byte_for_byte(monkeypatch, tmp_path) -> None:
+def test_a_draft_with_no_document_class_is_refused_before_any_read(monkeypatch, tmp_path) -> None:
+    """No draft without a firm file: a draft that names no class has none, so
+    nothing is read, rendered or filed, and the refusal pages SMD (status
+    refused). FALSIFIER: today's code files the stock render."""
+    from smokeball_connector.library_pick import NOT_MADE
+
     captured: list[httpx.Request] = []
     monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
     _stub_record_check(monkeypatch)
     out = server.render_docx_draft("m-1", "Draft", "Body text.")
-    assert "formatApplied" not in out
-    assert _docx_members(_put_bytes(captured)) == _docx_members(render_markdown_to_docx("Body text."))
+    assert out["fileId"] is None and out["refusals"] == [NOT_MADE]
+    assert (out["status"], out["reason"]) == ("refused", "no_document_class")
+    assert out["fileName"] == "Draft.docx"  # which document was not made, at runtime only
+    assert captured == []
 
 
-def test_document_class_without_an_authored_library_renders_on_the_starter_and_says_so(monkeypatch, tmp_path) -> None:
+def _no_firm_file(out: dict, captured: list[httpx.Request], kind: str) -> None:
+    """Refused, nothing filed, nothing offered: never SMD's starter (2026-12-03)."""
+    from smokeball_connector.library_pick import NOT_MADE
+
+    assert out["fileId"] is None
+    assert out["refusals"] == [NOT_MADE]
+    assert not [r for r in captured if r.method == "PUT"]
+
+
+def test_document_class_without_an_authored_library_is_refused_and_nothing_is_filed(monkeypatch, tmp_path) -> None:
+    """FALSIFIER: the tool lays the draft out on SMD's starter and files it."""
     monkeypatch.setenv(CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
     captured: list[httpx.Request] = []
     monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
     _stub_record_check(monkeypatch)
     out = server.render_docx_draft("m-1", "Draft", DISCOVERY_MD, document_class="discovery_set")
-    fa = out["formatApplied"]
-    assert out["fileId"] == "file-88" and out["refusals"] == []
-    assert fa["templateUsed"] is None and fa["templateExpected"] is False
-    assert any("not authored" in n for n in fa["notes"])
-    assert fa["blocksStyled"]["labels"] == 2
-    # The falsifier: class changes the CONTENT. Compared as members, not raw
-    # archive bytes — raw bytes differ on zip mtimes alone (see _docx_members),
-    # which would let this pass even if the class changed nothing.
-    assert _docx_members(_put_bytes(captured)) != _docx_members(render_markdown_to_docx(DISCOVERY_MD))
-    assert hashlib.sha256(_put_bytes(captured)).hexdigest() == out["sha256"]
+    _no_firm_file(out, captured, "discovery_set")
 
 
-def test_authored_library_but_no_template_file_is_expected_and_loud(monkeypatch, tmp_path) -> None:
+def test_authored_library_but_no_template_file_is_refused_and_says_which(monkeypatch, tmp_path) -> None:
     _authored(tmp_path, monkeypatch)
     captured: list[httpx.Request] = []
     monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured, listing_files=[])))
     _stub_record_check(monkeypatch)
     out = server.render_docx_draft("m-1", "Draft", "Body.", document_class="memo")
-    fa = out["formatApplied"]
-    assert out["fileId"] == "file-88"
-    assert fa["templateExpected"] is True and fa["templateUsed"] is None
-    assert any("Template - Memo.docx" in n for n in fa["notes"])
+    _no_firm_file(out, captured, "memo")
+    assert "Template - Memo.docx" in out["libraryResolution"]["resolution"]["reason"]
+
+
+def test_a_library_that_could_not_be_read_is_not_said_to_have_no_file(monkeypatch, tmp_path) -> None:
+    """A lookup that failed is not "the firm has none": the words say nothing of
+    the firm's library, the cause is in the record for SMD, and the refusal
+    pages SMD (status refused)."""
+    from smokeball_connector.library_pick import NOT_MADE
+
+    _authored(tmp_path, monkeypatch)
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/matters":
+            return httpx.Response(503, json={})
+        return _handler(captured)(request)
+
+    monkeypatch.setattr(server, "_get_client", lambda: _mock_client(handler))
+    _stub_record_check(monkeypatch)
+    out = server.render_docx_draft("m-1", "Draft", "Body.", document_class="memo")
+    assert out["fileId"] is None and out["refusals"] == [NOT_MADE]
+    assert out["status"] == "refused" and out["reason"] == "format_refused"
+    assert "could not" in out["libraryResolution"]["resolution"]["reason"]
+    assert not [r for r in captured if r.method == "PUT"]
 
 
 def test_firm_template_resolves_and_the_draft_renders_into_it(monkeypatch, tmp_path) -> None:
@@ -639,16 +666,29 @@ def test_unknown_document_class_is_a_refusal_with_the_list(monkeypatch, tmp_path
     assert not [r for r in captured if r.method == "PUT"]
 
 
-def test_render_docx_template_with_a_class_renders_the_skeleton_on_the_starter(monkeypatch, tmp_path) -> None:
+def test_render_docx_template_with_a_class_and_no_firm_file_is_refused(monkeypatch, tmp_path) -> None:
+    """A template is never made on SMD's starter either: the firm's own file goes first."""
     monkeypatch.setenv(CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
     captured: list[httpx.Request] = []
     monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
     skeleton = "# SKELETON\n## I. Section\n{{FILL: thing | source}}\n"
     out = server.render_docx_template("m-ops", "Template - Memo", skeleton, folder_id="f-lib", document_class="memo")
+    _no_firm_file(out, captured, "memo")
+
+
+def test_render_docx_template_with_a_class_renders_the_skeleton_in_the_firms_file(monkeypatch, tmp_path) -> None:
+    _authored(tmp_path, monkeypatch)
+    template = make_firm_template(header_text="ACME LAW, LLP")
+    listing = [{"id": "tpl-1", "name": "Template - Memo.docx", "folderId": "f-lib"}]
+    captured: list[httpx.Request] = []
+    monkeypatch.setattr(
+        server, "_get_client", lambda: _mock_client(_handler(captured, template=template, listing_files=listing))
+    )
+    skeleton = "# SKELETON\n## I. Section\n{{FILL: thing | source}}\n"
+    out = server.render_docx_template("m-ops", "Template - Memo", skeleton, folder_id="f-lib", document_class="memo")
     assert out["fileId"] == "file-88" and out["fileName"] == "Template - Memo.docx"
-    assert out["formatApplied"]["class"] == "memo"
     doc = Document(io.BytesIO(_put_bytes(captured)))
-    assert "SMD Item Label" in [s.name for s in doc.styles]  # the starter carries the named styles for the firm to edit
+    assert doc.sections[0].header.paragraphs[0].text.startswith("ACME LAW, LLP")
     assert any("{{FILL: thing | source}}" in p.text for p in doc.paragraphs)
 
 
@@ -712,13 +752,13 @@ def test_collect_matter_sources_skips_library_templates(monkeypatch, tmp_path) -
 
 
 @pytest.mark.parametrize("cls", ["discovery_set", "mediation_brief", "letter"])
-def test_every_class_files_on_the_starter(monkeypatch, tmp_path, cls: str) -> None:
+def test_no_class_is_ever_filed_on_the_starter(monkeypatch, tmp_path, cls: str) -> None:
     monkeypatch.setenv(CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
     captured: list[httpx.Request] = []
     monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
     _stub_record_check(monkeypatch)
     out = server.render_docx_draft("m-1", "Draft", DISCOVERY_MD, document_class=cls)
-    assert out["fileId"] == "file-88" and out["formatApplied"]["class"] == cls
+    _no_firm_file(out, captured, cls)
 
 
 # --- One naming authority (ss#2490) -------------------------------------------
@@ -730,6 +770,13 @@ def test_every_class_files_on_the_starter(monkeypatch, tmp_path, cls: str) -> No
 # convention unless the blessing named it otherwise", which assumed no override
 # existed yet — an ordering assumption that is false on any seat configured in an
 # earlier cycle. Prose could not close it; these pin the mechanical check.
+
+
+def _with_firm_file(monkeypatch, captured: list[httpx.Request], name: str) -> None:
+    """The firm's own file of the class, by ``name``, in its Document Library."""
+    listing = [{"id": "tpl-1", "name": name, "folderId": "f-lib"}]
+    handler = _handler(captured, template=make_firm_template(header_text="ACME LAW, LLP"), listing_files=listing)
+    monkeypatch.setattr(server, "_get_client", lambda: _mock_client(handler))
 
 
 def _authored_with_override(tmp_path, monkeypatch) -> None:
@@ -756,7 +803,7 @@ def test_names_agree_ignores_case_space_and_extension() -> None:
 def test_class_template_name_is_reported_so_the_skill_need_not_guess(monkeypatch, tmp_path) -> None:
     _authored_with_override(tmp_path, monkeypatch)
     captured: list[httpx.Request] = []
-    monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
+    _with_firm_file(monkeypatch, captured, "Firm Demand Shell.docx")
     out = server.render_docx_template("m-1", "Firm Demand Shell.docx", "# Shell\n", document_class="demand_letter")
     assert out["formatApplied"]["classTemplateName"] == "Firm Demand Shell.docx"
     assert out["refusals"] == []
@@ -767,7 +814,7 @@ def test_filing_a_class_template_under_a_name_the_renderer_will_not_open_is_refu
     because this seat authors an override. Refused, not filed-and-warned."""
     _authored_with_override(tmp_path, monkeypatch)
     captured: list[httpx.Request] = []
-    monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
+    _with_firm_file(monkeypatch, captured, "Firm Demand Shell.docx")
     out = server.render_docx_template(
         "m-1", "Template - Demand Letter.docx", "# Shell\n", document_class="demand_letter"
     )
@@ -781,7 +828,7 @@ def test_filing_a_class_template_under_a_name_the_renderer_will_not_open_is_refu
 def test_the_convention_name_is_accepted_when_no_override_is_authored(monkeypatch, tmp_path) -> None:
     _authored(tmp_path, monkeypatch)
     captured: list[httpx.Request] = []
-    monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
+    _with_firm_file(monkeypatch, captured, "Template - Demand Letter.docx")
     out = server.render_docx_template(
         "m-1", "Template - Demand Letter.docx", "# Shell\n", document_class="demand_letter"
     )
@@ -793,12 +840,13 @@ def test_a_draft_is_never_subject_to_the_class_template_name(monkeypatch, tmp_pa
     keep its own name, or every drafting lane breaks."""
     _authored_with_override(tmp_path, monkeypatch)
     captured: list[httpx.Request] = []
-    monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
+    _with_firm_file(monkeypatch, captured, "Firm Demand Shell.docx")
     _stub_record_check(monkeypatch)
     out = server.render_docx_draft("m-1", "DRAFT Demand - Alvarez", DISCOVERY_MD, document_class="demand_letter")
     assert out["refusals"] == [] and out["fileId"] == "file-88"
 
 
+@pytest.mark.usefixtures("on_the_library_matter")
 def test_no_document_class_means_no_name_opinion(monkeypatch, tmp_path) -> None:
     _authored_with_override(tmp_path, monkeypatch)
     captured: list[httpx.Request] = []
@@ -807,6 +855,7 @@ def test_no_document_class_means_no_name_opinion(monkeypatch, tmp_path) -> None:
     assert out["refusals"] == [] and "formatApplied" not in out
 
 
+@pytest.mark.usefixtures("on_the_library_matter")
 @pytest.mark.parametrize(
     ("file_name", "cls"),
     [
@@ -830,6 +879,7 @@ def test_a_classless_template_may_not_take_a_class_template_name(monkeypatch, tm
     assert not [r for r in captured if r.method == "PUT"]
 
 
+@pytest.mark.usefixtures("on_the_library_matter")
 def test_the_convention_name_is_free_when_the_class_is_overridden(monkeypatch, tmp_path) -> None:
     """The reserved names are the ones the renderer would OPEN. With the demand
     class overridden to the firm's own name, the convention demand name opens
@@ -839,6 +889,49 @@ def test_the_convention_name_is_free_when_the_class_is_overridden(monkeypatch, t
     monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
     out = server.render_docx_template("m-1", "Template - Demand Letter.docx", "# Reference\n")
     assert out["refusals"] == []
+
+
+# ---- a classless template is filed only on the library matter (2026-12-03) ----------
+
+
+@pytest.mark.parametrize(("authored", "matter"), [(False, "m-ops"), (True, "m-1")])
+def test_a_classless_template_off_the_library_matter_is_refused(monkeypatch, tmp_path, authored, matter) -> None:
+    """FALSIFIER: the classless template is rendered on SMD's stock base and
+    filed on whatever matter the call names."""
+    if authored:
+        _authored(tmp_path, monkeypatch)
+    else:
+        monkeypatch.setenv(CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
+    captured: list[httpx.Request] = []
+    monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
+    out = server.render_docx_template(matter, "Intake Shell.docx", "# Shell\n")
+    assert out["fileId"] is None and out["status"] == "refused"
+    assert out["refusals"][0].startswith("Not made here: a template with no document_class")
+    assert not [r for r in captured if r.method == "PUT" or r.url.path.endswith("/documents/files")]
+
+
+def test_a_classless_template_on_the_library_matter_is_filed(monkeypatch, tmp_path) -> None:
+    _authored(tmp_path, monkeypatch)
+    captured: list[httpx.Request] = []
+    monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
+    out = server.render_docx_template("m-ops", "Intake Shell.docx", "# Shell\n")
+    assert out["refusals"] == [] and out["fileId"] == "file-88"
+
+
+def test_a_not_made_refusal_tells_the_model_not_to_call_again(monkeypatch, tmp_path) -> None:
+    """FALSIFIER: the generic refused note ("call again if you can") lets the
+    model retry the same document under another class."""
+    from smokeball_connector.library_pick import NOT_MADE
+    from smokeball_connector.list_check import NOT_MADE_NOTE
+
+    monkeypatch.setenv(CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
+    captured: list[httpx.Request] = []
+    monkeypatch.setattr(server, "_get_client", lambda: _mock_client(_handler(captured)))
+    _stub_record_check(monkeypatch)
+    for kwargs in ({"document_class": "memo"}, {}):
+        out = server.render_docx_draft("m-1", "Draft", "Body.", **kwargs)
+        assert out["refusals"] == [NOT_MADE], kwargs
+        assert out["note"] == NOT_MADE_NOTE and "Do not call again" in out["note"]
 
 
 # ---- the three-state matter lookup (ss-console#2536) ---------------------------------
