@@ -314,6 +314,21 @@ def test_any_other_held_revision_is_not_called_undrafted_and_relays_no_reason() 
 # -- a revision of filed propounded sets (revise/propounded_run.py, 2026-11-26) -----------
 
 
+def test_a_formatting_only_revision_names_each_change_in_his_words_and_the_pages() -> None:
+    """revise/format_run.py: a change made in the filed file by code; the reply
+    lists each change as he asked it, then the page count, and asks nothing."""
+    lines_ = ['"make the margins 1 inch": made.', '"use 12-point": made.', "3 pages now; it was 2."]
+    delivery = {"files": [{"role": "draft", "name": "Brief.docx"}], "format_lines": lines_}
+    (text,) = fixed_wording.render("drafting_job", _revision(state="delivered", delivery_json=json.dumps(delivery)))
+    assert text.startswith("The document for matter 900201 is filed as new versions of the same files in the same")
+    assert "Only the formatting changed; no word did:\n" + "\n".join(lines_) in text
+    assert "attorney notes" not in text and "?" not in text
+    # A revision without formatting lines reads exactly as before.
+    plain = {"files": [{"role": "draft", "name": "Brief.docx"}]}
+    (before,) = fixed_wording.render("drafting_job", _revision(state="delivered", delivery_json=json.dumps(plain)))
+    assert "formatting" not in before
+
+
 def test_a_delivered_set_revision_lists_one_line_per_set_and_asks_nothing() -> None:
     """FALSIFIER: render it as the brief's revision, and the attorney reads that
     "the document" was filed and that notes list his changes, with no notes filed.

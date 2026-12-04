@@ -75,6 +75,12 @@ REASON_CODES = (
     "revise_scope_unclear",
     "revise_declaration",
     "revise_set_unsupported",
+    # A format-only revision (revise/format_run.py), each held for SMD before anything is filed, the
+    # attorney asked nothing: a base that is not a Word file, tracked changes or comments, margins on
+    # pleading paper, a formatting ask no key makes, pages over the limit he set or not measurable;
+    # or the part an ask lays on (a letter's body, a section's margins) not found exactly once.
+    "revise_format_unsupported",
+    "revise_format_unplaced",
     # A brief in the firm's own file (brief_base.py): the draft has what the base cannot place.
     "firm_base_unfit",
     # A brief in the firm's own file (firmbase): more than its slots differ: failed, nothing filed.

@@ -136,6 +136,8 @@ WORD_WRITERS = {
     f"{JOBS}/drafting/briefpage.py": "edits the rendered file in place (brief page rules)",
     f"{JOBS}/drafting/response_page.py": "edits the rendered file in place (a response's page on plain paper)",
     f"{JOBS}/drafting/revise/inplace.py": "a revision, edited in the filed document itself",
+    f"{JOBS}/drafting/revise/format_run.py": "a formatting-only revision, saved through inplace in the filed document",
+    f"{JOBS}/drafting/revise/format_rehearse.py": "the $0 rehearsal's planted controls (a word, a tracked insertion); files nothing",
     f"{JOBS}/drafting/finisher/accept.py": "the finisher's checked edit rows, applied to the filed document itself",
     f"{JOBS}/drafting/paper/write.py": "a paper revision, edited in the filed document itself (shadow, slice 3)",
     f"{JOBS}/firmbase/adopt.py": "makes a firm base from a firm document (setup, a later piece); files nothing",

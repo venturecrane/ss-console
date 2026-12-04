@@ -97,6 +97,9 @@ ENDINGS: dict[str, Ending] = {
     "revise_scope_unclear": Ending("smd", ("held",), False, "none"),
     "revise_declaration": Ending("smd", ("held",), False, "none"),
     "revise_set_unsupported": Ending("smd", ("held",), False, "none"),
+    # A format-only revision SMD finishes: held, nothing filed, the firm asked nothing (no client loops).
+    "revise_format_unsupported": Ending("smd", ("held",), False, "none"),
+    "revise_format_unplaced": Ending("smd", ("held",), False, "none"),
     "firm_base_unfit": _f(),
     "firm_base_lost": _f(),
     # No Word file of the firm's for the class: before any spend; SMD pins or accepts one, then resumes.

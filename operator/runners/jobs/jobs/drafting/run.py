@@ -575,7 +575,7 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         try:
             if self.cap_over_firm:
                 raise limits_mod.LimitHold(limits_mod.CAP_SETTING, CAP_OVER_FIRM)
-            v = self._walk()
+            v = self._walk_job()
         except limits_mod.LimitHold as hold:
             v = Verdict("failed", stage=hold.setting, reason=f"limit: {hold.reason}")
         except request_size.RequestTooLarge as exc:  # our machinery's: failed, resumable, SMD told, the firm not
@@ -614,6 +614,12 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             e = self._json("preflight.json")
             v.documents, v.pages = int(e["documents"]), int(e["estimate"]["pages"])
         return v
+
+    def _walk_job(self) -> Verdict:
+        """The job's walk. A runner that can take another path before its own
+        (``revise/run.py``: a change of formatting only) overrides this, so every
+        subclass's ``_walk`` stays its own."""
+        return self._walk()
 
     def _at(self) -> str:
         """``_current`` for a verdict: a stage reader that itself raises names no

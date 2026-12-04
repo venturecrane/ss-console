@@ -304,19 +304,28 @@ def _insert(ed: Edit, el: Any, anchor: Any, pairs: list[tuple[Any, str]]) -> Non
 
 
 # ---- layout ---------------------------------------------------------------------------
-def _paras_for(ed: Edit, key: str) -> list[Any]:
+def body(doc: Any, letter: bool = False) -> list[Any]:
+    """The body paragraphs a body key lays on: a brief's after its first heading
+    less the signature lines, or a letter's from its salutation to its closing
+    (``filed.letter_body``, which raises ``filed.Unplaced``)."""
+    if letter:
+        return filed_mod.letter_body(doc)
+    held = {id(p._p) for p in briefpage.signature_lines(doc)}
+    return [p for p in filed_mod.body_paragraphs(doc) if id(p._p) not in held]
+
+
+def _paras_for(ed: Edit, key: str, letter: bool = False) -> list[Any]:
     doc = ed.doc
     if key in ("line_spacing", "line_spacing_pt"):
-        held = {id(p._p) for p in briefpage.signature_lines(doc)}
-        return [p for p in filed_mod.body_paragraphs(doc) if id(p._p) not in held]
+        return body(doc, letter)
     return [p for p in doc.paragraphs if p.text.strip() and lay.heading_level(p)]
 
 
-def _spacing(ed: Edit, key: str, v: Any) -> None:
+def _spacing(ed: Edit, key: str, v: Any, letter: bool = False) -> None:
     from docx.enum.text import WD_LINE_SPACING
     from docx.shared import Pt
 
-    for p in _paras_for(ed, key):
+    for p in _paras_for(ed, key, letter):
         pf = p.paragraph_format
         if key.endswith("space_before_pt"):
             pf.space_before = Pt(float(v))
@@ -521,17 +530,87 @@ def _subparts(ed: Edit, v: Any) -> None:
         ed.mark(p._p, _INDENT)
 
 
-def edit_layout(ed: Edit, layout: dict[str, Any]) -> None:
-    """Each asked layout key made on the filed elements it names."""
+def sections(doc: Any) -> list[Any]:
+    """Every section's properties in the body, the last one's too; never the
+    earlier properties a tracked section change keeps."""
+    return [sp for sp in doc.element.body.iter(f"{_W}sectPr") if sp.getparent().tag != f"{_W}sectPrChange"]
+
+
+def _margins(ed: Edit, layout: dict[str, Any]) -> None:
+    """Each asked side of every section's page margins (``w:pgMar``), in
+    twentieths of a point, and nothing else of the section. A section with no
+    margins to set is ``filed.Unplaced``, never one made up."""
+    from . import format_keys as fk, table_place
+
+    want = fk.margins(layout)
+    if any(sp.find(f"{_W}pgMar") is None for sp in sections(ed.doc)):
+        raise filed_mod.Unplaced("a section of the document has no page margins to set")
+    for sp, tables in table_place.section_tables(ed.doc.element.body):
+        pg = sp.find(f"{_W}pgMar")
+        old = {s: int(float(pg.get(f"{_W}{s}") or 0)) for s in ("left", "right")}
+        page = sp.find(f"{_W}pgSz")
+        width = int(float(page.get(f"{_W}w"))) - old["left"] - old["right"] if page is not None else None
+        for side, inches in want.items():
+            pg.set(f"{_W}{side}", str(round(inches * 1440)))
+        ed.mark(sp, Allow.PAGE_MARGINS)
+        for tbl in tables:  # each table keeps its place on the page (table_place.py)
+            table_place.keep_place(tbl, int(pg.get(f"{_W}left") or 0) - old["left"], width)
+            ed.mark(tbl, Allow.TABLE_PLACE)
+
+
+def text_runs(paras: list[Any]) -> list[Any]:
+    """The runs carrying text in ``paras``, hyperlinked runs among them (as ``w:r`` elements)."""
+    out = []
+    for p in paras:
+        for r in p._p.iter(f"{_W}r"):
+            up = r.getparent()
+            direct = up is p._p or (up.tag == f"{_W}hyperlink" and up.getparent() is p._p)
+            if direct and "".join(t.text or "" for t in r.findall(f"{_W}t")).strip():
+                out.append(r)
+    return out
+
+
+def _font(ed: Edit, v: Any, letter: bool = False) -> None:
+    """The body's text runs at ``v`` points (``w:sz`` and ``w:szCs``, in half
+    points), each run's own properties; the styles part is never touched, so a
+    heading, a caption or a chart keeps its size."""
+    from docx.oxml import OxmlElement
+
+    half = str(round(float(v) * 2))
+    paras = body(ed.doc, letter)
+    for r in text_runs(paras):
+        rpr = r.find(f"{_W}rPr")
+        if rpr is None:
+            rpr = OxmlElement("w:rPr")
+            r.insert(0, rpr)
+        for tag in ("sz", "szCs"):
+            el = OxmlElement(f"w:{tag}")
+            el.set(f"{_W}val", half)
+            charts.put(rpr, tag, el, charts.RPR)
+    for p in paras:
+        ed.mark(p._p, Allow.FONT_SIZE)
+
+
+def edit_layout(ed: Edit, layout: dict[str, Any], *, letter: bool = False) -> None:
+    """Each asked layout key made on the filed elements it names. ``letter``: a
+    body key lays on a letter's body (``body``), not a brief's."""
+    from . import format_keys as fk
+
+    if any(k in layout for k in fk.MARGIN_KEYS):
+        _margins(ed, layout)
     for key, v in layout.items():
-        if key == "subpart_indent_in":
+        if key in fk.MARGIN_KEYS or key == fk.PAGE_LIMIT:
+            continue
+        if key == fk.FONT_KEY:
+            _font(ed, v, letter)
+        elif key == "subpart_indent_in":
             _subparts(ed, v)
         elif key in lay.FRONT_KEYS:
             _front(ed, key, v)
         elif key.startswith("table_"):
             _tables(ed, key, v)
         else:
-            _spacing(ed, key, v)
+            _spacing(ed, key, v, letter)
 
 
 # ---- the proof --------------------------------------------------------------------------
