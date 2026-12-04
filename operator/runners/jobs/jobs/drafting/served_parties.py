@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import served_formset as formset, served_holds as holds
-from .party_lines import OURS, THEIRS, line_sides, names_client
+from .party_lines import OURS, THEIRS, UNKNOWN, line_sides, names_client
 from .served_docs import Doc
 from .served_holds import Stop
 from .served_page import _ASKING, _value, date_on_page, on_page, ours, set_numbers
@@ -80,6 +80,10 @@ def check_parties(
         if not on_page(v[k], d.text):
             if not printed:
                 return f"{k} {v[k][:80]!r} is not on the paper", holds.CHECK
+            # The asking line stands in only when it names a party the record knows
+            # (a matter whose record names no other side has nothing to read it against).
+            if k == "propounding_party" and others and line_sides(printed, clients, others) == UNKNOWN:
+                return f"{k} {v[k][:80]!r} is not on the paper and the asking line {printed[:80]!r} names no party of the record", holds.CHECK  # fmt: skip
             (took if took is not None else {})[k], v[k] = v[k], printed
     printed = _value(_RESPONDING, d.first)
     if printed and names_client(printed, clients) and line_sides(printed, clients, others) != OURS:

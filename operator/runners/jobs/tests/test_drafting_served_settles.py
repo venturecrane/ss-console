@@ -881,3 +881,57 @@ def test_a_no_colon_party_label_in_prose_is_no_party_line():
 
     for prose in ("Responding Party shall answer each request.\n", "RESPONDING PARTY shall answer.\n"):
         assert served_page._value(served_page._RESPONDING, prose) == ""
+    # Prose in capitals (review of #4365): a possessive, a comma, an upper-case verb.
+    # MUTATION: let any no-colon capitals label be a line (``(?![ \t]*[a-z:])``) and each reads as one.
+    for prose in ("RESPONDING PARTY'S ATTORNEYS OF RECORD AND AGENTS\n", "RESPONDING PARTY, OMEGA SAMPLE, AND AGENTS\n",
+                  "RESPONDING PARTY SHALL ANSWER EACH INTERROGATORY\n"):  # fmt: skip
+        assert served_page._value(served_page._RESPONDING, prose) == "", prose
+    assert served_page._value(served_page._ASKING, "PROPOUNDING PARTY Defendant OMEGA\n") == "Defendant OMEGA"
+
+
+def test_an_asking_line_that_names_no_party_of_the_record_never_stands_in_for_the_read(tmp_path):
+    """The read's asking party is off the page and the paper's asking line names no party the
+    record knows: held, never taken. MUTATION: drop the known-side check in ``check_parties``."""
+    pages = srog(4, "PROPOUNDING")
+    pages[0] = pages[0].replace(f"PROPOUNDING PARTY: Defendant {DEF}", "PROPOUNDING PARTY: Counsel of record")
+    others = ["Defendant DELTA EXAMPLE CORPORATION"]
+    data, jd = matter(
+        tmp_path, [{"id": "s1", "name": "s.pdf", "pages": pages}, {"id": "p1", "name": "p.pdf", "pages": rfp()}]
+    )
+    reads = {"SPECIAL": values("special_interrogatories", 4, propounding_party="Defendant OMEGA LLC"),
+             "DEMAND FOR PRODUCTION AND INSPECTION": values("requests_for_production", 19)}  # fmt: skip
+    _find(data, jd, Fake(reads), [CLIENT], others)
+    assert next(s for s in _sets(jd) if s["source"] == "s1")["held"] == holds.CHECK
+
+
+@pytest.mark.parametrize(
+    "label", ["Set No.: One", "Case No. 24CV0001\nSET NO.: ONE", "Trial date none set\nSET NO.: ONE"]
+)
+def test_a_party_printed_beside_its_label_ending_in_a_comma_is_whole(tmp_path, label):
+    """ "RESPONDING PARTY: Plaintiff, GAMMA EXAMPLE," then a mixed-case label line: the value stops at
+    its own line (main drafted it). MUTATION: let a same-line value go on after a comma."""
+    pages = srog(4)
+    pages[0] = pages[0].replace("RESPONDING PARTY: Plaintiff GAMMA EXAMPLE\nSET NO.: ONE",
+                                f"RESPONDING PARTY: Plaintiff, GAMMA EXAMPLE,\n{label}")  # fmt: skip
+    data, jd = matter(tmp_path, [{"id": "s1", "name": "s.pdf", "pages": pages}])
+    run(data, jd, Fake({"SPECIAL": values("special_interrogatories", 4, responding_party="Plaintiff, GAMMA EXAMPLE")}))
+    (s,) = _drafted(jd)
+    assert s.source == "s1"
+
+
+def test_a_count_no_read_gives_never_settles_on_a_run_code_located_without_a_heading(tmp_path):
+    """No heading the title list knows, and a sub-list "1. ... 2. ..." inside the last request is the
+    one unbroken run to the end: the count is no count. MUTATION: let a located run settle a None count."""
+    reqs = "".join(f"{i}. State example fact {i}.\n" for i in range(1, 21))
+    body = (
+        "DEFINITIONS\n1. YOU means plaintiff.\n2. INCIDENT means the collision.\n"
+        + reqs
+        + "1. the name;\n2. the address.\n"
+    )
+    pages = [srog(4)[0], body, END]
+    data, jd = matter(
+        tmp_path, [{"id": "s1", "name": "s.pdf", "pages": pages}, {"id": "p1", "name": "p.pdf", "pages": rfp()}]
+    )
+    run(data, jd, Fake({"SPECIAL": values("special_interrogatories", 20, request_count=None),
+                        "DEMAND FOR PRODUCTION AND INSPECTION": values("requests_for_production", 19)}))  # fmt: skip
+    assert next(s for s in _sets(jd) if s["source"] == "s1")["held"] == holds.UNNUMBERED

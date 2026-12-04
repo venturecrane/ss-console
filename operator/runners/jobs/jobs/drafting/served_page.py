@@ -55,18 +55,24 @@ def _value(rx: re.Pattern[str], text: str) -> str:
     if not m:
         return ""
     rest = [ln.strip(" \t|") for ln in text[m.end() :].splitlines() if ln.strip(" \t|")]
-    value = m.group(1).strip(" \t|") or (rest.pop(0) if rest else "")
+    same_line = m.group(1).strip(" \t|")
+    value = same_line or (rest.pop(0) if rest else "")
     # A value broken over lines ("Plaintiffs <A> and" / "<B>") goes on to the next
-    # line, never into the next label ("SET NO.: ONE", "RESPONDING PARTY:").
-    while rest and _GOES_ON.search(value) and not _LABEL.match(rest[0]):
+    # line, never into the next label ("SET NO.: ONE", "Set No.: One", "Case No."). A
+    # value printed beside its label that ends in a comma is whole ("Plaintiff, <A>,"):
+    # only one that began on the next line goes on after a comma.
+    goes_on = _GOES_ON if not same_line else _JOINS
+    while rest and goes_on.search(value) and not _LABEL.match(rest[0]):
         value = f"{value} {rest.pop(0)}"
+        goes_on = _GOES_ON
     return value
 
 
 _GOES_ON = re.compile(r"(?i)(?:\band|&|,)\s*$")
+_JOINS = re.compile(r"(?i)(?:\band|&)\s*$")
 #: A label line: a capitalised "WORD:" or "TWO WORDS:" prefix, a party line, or a SET line.
 _LABEL = re.compile(
-    r"^(?:[A-Z][A-Z.'’&/-]*(?:[ \t]+[A-Z][A-Z.'’&/-]*){0,3}[ \t]*:|SET\b|"
+    r"^(?:[A-Z][A-Z.'’&/-]*(?:[ \t]+[A-Z][A-Z.'’&/-]*){0,3}[ \t]*:|(?i:SET|CASE[ \t]+NO)\b|"
     + "(?:" + "|".join(w for ws in PARTY_WORDS.values() for w in ws) + r")[ \t]+PART(?:Y|IES)\b)"
 )  # fmt: skip
 

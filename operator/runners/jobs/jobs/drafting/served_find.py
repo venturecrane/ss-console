@@ -91,7 +91,7 @@ from .served_fold import with_priors as with_priors
 from .served_holds import Stop as Stop
 from .party_lines import names_client
 from .served_parties import answering, check_common, check_parties, form_parties
-from .served_slice import RESPONDING as _RESPONDING, run_ends, slice_requests as _slice
+from .served_slice import LOCATED, RESPONDING as _RESPONDING, run_ends, slice_requests as _slice
 from .served_page import WORD_EXTS as WORD_EXTS, _ASKING, _value, classify as classify
 from .served_page import date_on_page as date_on_page, is_form as is_form, norm as norm, on_page as on_page
 from .served_page import ours as ours, response_type as response_type, set_numbers as set_numbers
@@ -272,7 +272,7 @@ def read_set(
         how = "its requests are numbered from above 1, so it is not Set One" if got else ""
         extra["two_set_numbers"] = {"numbers": twice[0], "lines": twice[1], "settled_by": how}
     first = served_mod.run_start(found, v["request_count"], n)
-    if first is None and _count_from_text(d, found, n, v["request_count"]):
+    if first is None and _count_from_text(d, found, n, v["request_count"], style):
         # The read did not see every page, or gave no count: the paper's own run is the count.
         extra["count_from_text"] = {"read": v["request_count"], "numbered": len(found)}
         v = {**v, "request_count": len(found)}
@@ -289,14 +289,18 @@ def read_set(
     return s, {"values": v, "numbered_as": style, **extra}
 
 
-def _count_from_text(d: Doc, found: list[int], n: int, said: Any) -> bool:
+def _count_from_text(d: Doc, found: list[int], n: int, said: Any, style: str = "") -> bool:
     """The request count is the paper's own numbering, not the read's, when the
     read could not see every page (``Doc.excerpt_whole``), counted fewer than the
     paper numbers (a read counting more may have seen a page the file lacks),
     every page has text, and the numbering is one unbroken run that provably
     ends where the paper's signature or proof of service follows it
     (``served_slice.run_ends``). A read that gave no count (``said`` None) is
-    settled the same way, whatever it saw."""
+    settled the same way, whatever it saw. A run code located with no heading
+    (``served_slice.LOCATED``) settles nothing: a sub-list inside the last
+    request may be that run, so only a read's count equal to it stands."""
+    if style == LOCATED:
+        return False
     if said is not None and (not isinstance(said, int) or said > len(found) or d.excerpt_whole()):
         return False
     if not found or served_mod.run_start(found, len(found), n) is None:
