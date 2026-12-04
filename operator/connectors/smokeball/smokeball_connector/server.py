@@ -1369,12 +1369,11 @@ def _render_with_format(
     uploaded. ``libraryResolution`` is the accepted-file record
     (``library_pick``), None only for a classless render."""
     from .docx_format import DOCUMENT_CLASSES, FormatRefused, FormatReport, load_firm_identity, render_document
-    from .library import load_library_config
+    from .library import classless_render, load_library_config
     from .library_pick import base_for, chat_base, chat_record
-    from .render import render_markdown_to_docx
 
-    if not document_class:
-        return render_markdown_to_docx(markdown), None, None, None
+    if not document_class:  # a reference template, filed only on the library matter (library.py)
+        return classless_render(_get_client, matter_id or "", markdown)
     if document_class not in DOCUMENT_CLASSES:
         return b"", None, (f"unknown document_class {document_class!r}; one of: {', '.join(DOCUMENT_CLASSES)}"), None
     report = FormatReport(document_class=document_class)
@@ -1516,7 +1515,7 @@ def render_docx_template(
         check_template_content(skeleton_markdown)
     except TemplateContentRefused as exc:
         return refused(matter_id, file_name, "content_gate", [str(v) for v in exc.violations], status=REVISE)
-    data, format_applied, refusal, library = _render_with_format(skeleton_markdown, document_class)
+    data, format_applied, refusal, library = _render_with_format(skeleton_markdown, document_class, matter_id)
     # A format refusal is final (SMD paged); a naming refusal is fixed by
     # calling again under the right name (revise).
     reason, status = ("format_refused", "refused") if refusal else ("template_name", REVISE)

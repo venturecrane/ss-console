@@ -245,15 +245,17 @@ def base_for(
         got = _NotFirm(STARTER_FILE)
     if isinstance(got, bytes):
         return got
-    if kind in PLAIN_KINDS and not got.transient:
+    if kind in PLAIN_KINDS and not got.transient and got.matter_id is not None:
         report.notes.append(f"no firm file for {kind}: {PLAIN_NOTE}")
         return plain_base()
     return no_document(pick, kind, got.reason, transient=got.transient)
 
 
-#: The kinds that are SMD's own working documents, not firm forms: with no firm
-#: file of the kind (and a lookup that did not fail), the document is a plain
-#: list on a blank Word document, no letterhead and nothing of the starter.
+#: The kinds that are SMD's own working documents, not firm forms: when the
+#: firm's library matter was found and listed and holds no file of the kind,
+#: the document is a plain list on a blank Word document, no letterhead and
+#: nothing of the starter. A library not set up, not found, or not readable
+#: refuses, as for every other kind.
 PLAIN_KINDS = ("production_list",)
 PLAIN_NOTE = "a plain list on a blank Word document (SMD's working document, not a firm form)"
 
@@ -262,6 +264,7 @@ PLAIN_NOTE = "a plain list on a blank Word document (SMD's working document, not
 class _NotFirm:
     reason: str
     transient: bool = False
+    matter_id: str | None = None
 
 
 #: Why a library file that came from SMD's starter is not the firm's own document.

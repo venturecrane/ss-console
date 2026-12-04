@@ -509,6 +509,33 @@ def _entry_folder_id(entry: dict[str, Any]) -> str | None:
     return None
 
 
+def classless_matter_refusal(client_factory: Any, matter_id: str, cfg: LibraryConfig | None = None) -> str | None:
+    """A template with no ``document_class`` is an additional, reference-only
+    file of the firm's Document Library, rendered on no firm file of a kind. It
+    is filed only on the authored library matter: anywhere else it would be a
+    document made on SMD's stock base. The refusal, or None on the library
+    matter. A lookup that could not finish refuses: "could not check" is never
+    "it is the library"."""
+    cfg = cfg or load_library_config()
+    if not cfg.authored:
+        return "Not made here: a template with no document_class is filed only in the firm's Document Library, and its location is not set."
+    lookup = lookup_matter(client_factory(), number=cfg.matter_number or "")
+    if lookup.found and lookup.matter_id == matter_id:
+        return None
+    why = "could not be looked up just now" if lookup.failed else "is not this matter"
+    return f"Not made here: a template with no document_class is filed only on the firm's Document Library matter, which {why}."
+
+
+def classless_render(client_factory: Any, matter_id: str, markdown: str) -> tuple[bytes, None, str | None, None]:
+    """A classless template's render, in ``server._render_with_format``'s shape:
+    the refusal off the library matter (:func:`classless_matter_refusal`), else
+    the stock render of a reference template."""
+    from .render import render_markdown_to_docx
+
+    off = classless_matter_refusal(client_factory, matter_id)
+    return (b"", None, off, None) if off else (render_markdown_to_docx(markdown), None, None, None)
+
+
 def resolve_template(client: Any, cfg: LibraryConfig, document_class: str) -> ResolvedTemplate | NotResolved:
     """The one class template, or the reason there is none. Never raises on a
     missing piece; a transport error downloading a FOUND template does raise,

@@ -103,6 +103,10 @@ EXEMPT = {
         "the $0 rehearsal of the order of layout precedence: lays a fictional brief in a copy of the "
         "file to ask the format check about its margins, files nothing"
     ),
+    (f"{CONNECTOR}/library.py", "classless_render"): (
+        "a classless reference template (render_docx_template with no document_class), filed only "
+        "on the firm's Document Library matter: a library file itself, never a document of a kind"
+    ),
     (f"{JOBS}/drafting/revise/rehearse.py", "rehearse"): (
         "revise mode proves the filed brief renders back as filed: a revision is made in the "
         "filed document itself, never a new document from a library file"

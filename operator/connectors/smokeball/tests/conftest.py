@@ -33,6 +33,17 @@ def logic_enforced(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+def on_the_library_matter(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For a test of a classless template's render, gates or filing, not of
+    where it may be filed: the call's matter is the firm's Document Library
+    matter (``library.classless_matter_refusal`` passes). The tests of the
+    refusal off it are in test_library_resolution.py."""
+    from smokeball_connector import library
+
+    monkeypatch.setattr(library, "classless_matter_refusal", lambda *_a, **_k: None)
+
+
+@pytest.fixture
 def drafts_in_a_firm_memo(monkeypatch: pytest.MonkeyPatch) -> None:
     """For a test of the draft tool's gates and filing, not of which file it is
     made in: a call that names no ``document_class`` is made a ``memo``, and the

@@ -40,11 +40,44 @@ def _route(**kw):
     )
 
 
+def _library_listed(monkeypatch, tmp_path) -> list[httpx.Request]:
+    """The list's real path, with the firm's library matter found and listed:
+    it holds no list file. The folder count stays stubbed by ``_setup``."""
+    from .test_render_docx_draft import _tree_handler
+
+    _authored(tmp_path, monkeypatch)
+    captured = _setup(monkeypatch)
+    tree = _tree_handler(captured)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/matters":
+            captured.append(request)
+            return httpx.Response(200, json={"value": [{"id": "m-ops", "number": "2026-OPS-001"}]})
+        return tree(request)
+
+    monkeypatch.setattr(server, "_get_client", lambda: _mock_client(handler))
+    return captured
+
+
+def test_a_library_not_set_up_or_not_found_refuses_never_a_plain_list(monkeypatch, tmp_path) -> None:
+    """A plain list only once the firm's library was found and listed: with its
+    location not authored, or its matter not found, the firm may have a list
+    file nobody looked at. FALSIFIER: either files a plain list."""
+    monkeypatch.setenv(CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
+    captured = _setup(monkeypatch)
+    out = _route()
+    assert out["fileId"] is None and out["refusals"] == [NOT_MADE]
+
+    _authored(tmp_path, monkeypatch)  # authored, but the tree handler's /matters lists no library matter
+    out = _route()
+    assert out["fileId"] is None and out["refusals"] == [NOT_MADE]
+    assert not [r for r in captured if r.method == "PUT"]
+
+
 def test_with_no_firm_list_file_the_list_is_a_plain_list_and_is_filed(monkeypatch, tmp_path) -> None:
     """FALSIFIER: the no-starter rule refuses it ("Not made here"), or it is laid
     out on SMD's starter with its letterhead."""
-    monkeypatch.setenv(CUSTOMER_YAML_ENV, str(tmp_path / "absent.yaml"))
-    captured = _setup(monkeypatch)
+    captured = _library_listed(monkeypatch, tmp_path)
 
     out = _route()
 
