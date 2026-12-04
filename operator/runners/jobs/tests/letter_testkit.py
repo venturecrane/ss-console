@@ -25,6 +25,8 @@ from jobs.drafting.paper import letterhead as lh_mod
 
 FIRM = "INVENTED LAW GROUP LLP"
 STREET = "100 Example Avenue, Suite 1, Testville, AZ 85000"
+COUNSEL = ("Pat Example, Esq.", "Example Defense LLP", "200 Sample Road", "Testville, AZ 85001")
+INSURER = ("Sam Adjuster", "Invented Mutual Insurance Company", "300 Policy Lane", "Testville, AZ 85002")
 
 
 @dataclass
@@ -46,6 +48,13 @@ class LetterSpec:
     table_ind: int = -360
     header_ind: int = -540
     body_font: str = "Book Antiqua"
+    addressee: tuple[str, ...] = COUNSEL
+    #: The re's lines under its first, each "label: value".
+    re_lines: tuple[str, ...] = ("Claim No.: 0000-TEST",)
+    delivery_words: str = "VIA EMAIL ONLY"
+    signer: str = "Alex Sample"
+    titles: tuple[str, ...] = ("Attorney at Law",)
+    initials: str = "AS/rt"
 
 
 def _table(doc: Any, rows: list[list[str]]) -> Any:
@@ -104,9 +113,10 @@ def _re(doc: Any, spec: LetterSpec) -> None:
     if spec.re == "tab":
         p = doc.add_paragraph()
         p.add_run("Re:\tSample v. Invented").bold = True
-        doc.add_paragraph("\tClaim No.: 0000-TEST")
+        for line in spec.re_lines:
+            doc.add_paragraph(f"\t{line}")
     elif spec.re == "table":
-        _table(doc, [["Re:", "Sample v. Invented"], ["", "Claim No.: 0000-TEST"]])
+        _table(doc, [["Re:", "Sample v. Invented"], *(["", line] for line in spec.re_lines)])
     doc.add_paragraph()
 
 
@@ -132,12 +142,13 @@ def _foot(doc: Any, spec: LetterSpec) -> None:
         doc.add_paragraph(FIRM)
     for _ in range(3):
         doc.add_paragraph()
-    doc.add_paragraph("Alex Sample")
+    doc.add_paragraph(spec.signer)
     if spec.title:
-        doc.add_paragraph("Attorney at Law")
+        for line in spec.titles:
+            doc.add_paragraph(line)
     if spec.tail:
         doc.add_paragraph()
-        doc.add_paragraph("AS/rt")
+        doc.add_paragraph(spec.initials)
         doc.add_paragraph("Enclosures")
         doc.add_paragraph("cc:\tTest Client (via email)")
 
@@ -151,8 +162,8 @@ def build(spec: LetterSpec | None = None) -> Any:
     doc.add_paragraph(spec.date)
     doc.add_paragraph()
     if spec.delivery:
-        doc.add_paragraph("VIA EMAIL ONLY")
-    for line in ("Pat Example, Esq.", "Example Defense LLP", "200 Sample Road", "Testville, AZ 85001"):
+        doc.add_paragraph(spec.delivery_words)
+    for line in spec.addressee:
         doc.add_paragraph(line)
     doc.add_paragraph()
     _re(doc, spec)

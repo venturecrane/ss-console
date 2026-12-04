@@ -112,15 +112,17 @@ def find(doc: Any) -> Letterhead:
         pieces += [
             Piece(el, hdr.part, "header") for el in hdr._element.iterchildren() if _is_box(el) and _has_content(el)
         ]
-    body = [el for el in doc.element.body.iterchildren() if _is_box(el)]
+    body = [el for el in doc.element.body.iterchildren() if _is_box(el) and _has_content(el)]
     place = "header" if pieces else "none"
     if body and body[0].tag == f"{_W}tbl":
         pieces.append(Piece(body[0], doc.part, "body"))
         place = "body_table" if place == "none" else place
-    else:
+    elif not pieces:
+        # Only with no header letterhead are the lines over the date the
+        # letterhead; delivery words there never are (``letter._above``).
         above = _above_date(body)
         pieces += [Piece(el, doc.part, "body") for el in above]
-        place = "body_paragraphs" if place == "none" and above else place
+        place = "body_paragraphs" if above else place
     return Letterhead(place, pieces, _page_width(doc))
 
 
@@ -131,7 +133,9 @@ def _is_box(el: Any) -> bool:
 def _above_date(body: list[Any]) -> list[Any]:
     for k, el in enumerate(body):
         if el.tag == f"{_W}p" and letter.is_date(blocks_mod._own_text(el)):
-            return [x for x in body[:k] if x.tag == f"{_W}p" and _has_content(x)]
+            paras = [x for x in body[:k] if x.tag == f"{_W}p"]
+            sent = set(letter.delivery_lines([blocks_mod._own_text(x) for x in paras]))
+            return [x for n, x in enumerate(paras) if n not in sent]
     return []
 
 

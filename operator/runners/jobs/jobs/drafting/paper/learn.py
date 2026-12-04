@@ -16,8 +16,9 @@ field values only, never document text.
 
 ``--type letter`` reads every .docx with the letter reader (``letter.py``)
 and learns a ``letter_profile.LetterProfile`` the same way, grouped on
-``letter_profile.CORE``; the first letter it does not read stops the learn,
-its reason code named. ``--report`` (letters only) writes nothing and prints
+``letter_profile.CORE``; a letter it does not read is left out and counted
+by its reason code, and fewer than half read refuses the learn. No output
+names a file: an unread letter is its position and code. ``--report`` (letters only) writes nothing and prints
 counts only, never words or file names: letters read and unread, unread
 letters by reason code, and per template its letter count and per field the
 number of values its letters showed::
@@ -28,6 +29,7 @@ number of values its letters showed::
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 from collections import Counter
 from collections.abc import Iterable
@@ -108,52 +110,91 @@ def describe(prof: StyleProfile) -> list[str]:
     return out
 
 
-_read_letter = letter_mod.read_file
+def file_id(path: Path) -> str:
+    """A letter's id in a profile's ``sources`` when the caller names none:
+    the first 16 hex of the sha256 of its file name, never the name."""
+    return hashlib.sha256(path.name.encode()).hexdigest()[:16]
 
 
-def learn_letters(paths: Iterable[Path], firm: str = "") -> StyleProfile:
-    """The letter profile of the Word files at ``paths``. The first letter the
-    letter reader does not read stops the learn, its reason code named."""
-    seen = []
-    for p in paths:
-        doc, got = _read_letter(p)
+Measured = tuple[dict[str, str], dict[str, Any]]
+
+
+def _read_letters(
+    paths: Iterable[Path], identity: Any = None, ids: dict[Path, str] | None = None
+) -> tuple[list[Measured], list[tuple[int, str]]]:
+    """Each read letter's source and measures, and each unread letter as its
+    position in ``paths`` (from 1) and reason code, never its name."""
+    from smokeball_connector import letterhead as ours
+
+    identity = ours.load_firm_identity() if identity is None else identity
+    seen: list[Measured] = []
+    unread: list[tuple[int, str]] = []
+    for n, p in enumerate(paths, 1):
+        doc, got = letter_mod.read_file(p, identity)
         if isinstance(got, letter_mod.Unread):
-            raise LearnError(f"{p.name}: unread letter code={got.code} block={got.block_id}")
-        seen.append(letter_profile.measure(doc, got))
-    if not seen:
-        raise LearnError("no letters to learn from")
-    by_key: dict[tuple[tuple[str, ...] | None, ...], list[dict[str, Any]]] = {}
-    for s in seen:
-        by_key.setdefault(letter_profile.core_key(s), []).append(s)
+            unread.append((n, got.code))
+            continue
+        source = {"file_id": (ids or {}).get(p) or file_id(p), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+        seen.append((source, letter_profile.measure(doc, got)))
+    return seen, unread
+
+
+def _unread_line(unread: list[tuple[int, str]]) -> str:
+    return ", ".join(f"#{n} {code}" for n, code in unread)
+
+
+def _letter_profile(seen: list[Measured], unread: list[tuple[int, str]], firm: str) -> letter_profile.LetterProfile:
+    by_key: dict[tuple[tuple[str, ...] | None, ...], list[Measured]] = {}
+    for src, s in seen:
+        by_key.setdefault(letter_profile.core_key(s), []).append((src, s))
     prof = letter_profile.LetterProfile(type=letter_profile.TYPE, firm=firm, documents=len(seen))
+    prof.unread = dict(Counter(code for _, code in unread).most_common())
     for group in sorted(by_key.values(), key=len, reverse=True):
         t = letter_profile.LetterTemplate(f"t{len(prof.templates) + 1}")
-        for s in group:
+        for src, s in group:
             letter_profile.add(t, s)
+            prof.sources.append({**src, "template": t.name})
+        letter_profile.settle(t)
         prof.templates.append(t)
     return prof
 
 
-def report_letters(paths: Iterable[Path]) -> list[str]:
+def learn_letters(
+    paths: Iterable[Path], firm: str = "", identity: Any = None, ids: dict[Path, str] | None = None
+) -> letter_profile.LetterProfile:
+    """The letter profile of the Word files at ``paths``. A letter the letter
+    reader does not read (a file we made among them: ``starter_derived``,
+    against ``identity``) is left out and counted by its reason code in the
+    profile's ``unread``; fewer than half read refuses the learn, the unread
+    named by position and code only. ``ids`` names each file's id in
+    ``sources`` (else ``file_id``)."""
+    seen, unread = _read_letters(paths, identity, ids)
+    total = len(seen) + len(unread)
+    if not seen or 2 * len(seen) < total:
+        raise LearnError(f"{len(seen)} of {total} letters read, fewer than half; unread {_unread_line(unread)}")
+    return _letter_profile(seen, unread, firm)
+
+
+def _counted(t: letter_profile.LetterTemplate, name: str) -> str:
+    n = list(t.counts.get(name, {}).values())
+    return f"    {name}: {len(t.variants(name))} values, letters per value {n}"
+
+
+def report_letters(paths: Iterable[Path], identity: Any = None) -> list[str]:
     """Counts only, never words or file names: letters read and unread, unread
-    by reason code, and per template its letter count and, per field, how many
-    letters showed it and how many values they showed. Writes no profile."""
-    unread: Counter[str] = Counter()
-    read_ok: list[Path] = []
-    for p in paths:
-        _, got = _read_letter(p)
-        if isinstance(got, letter_mod.Unread):
-            unread[got.code] += 1
-        else:
-            read_ok.append(p)
-    out = [f"letter: {len(read_ok)} read, {sum(unread.values())} unread"]
-    out += [f"  unread {code}: {n}" for code, n in sorted(unread.items())]
-    if not read_ok:
+    by reason code and each unread letter by its position and code, and per
+    template its letter count, per field how many values its letters showed
+    and how many letters showed each, and how many signers. Writes no profile."""
+    seen, unread = _read_letters(paths, identity)
+    out = [f"letter: {len(seen)} read, {len(unread)} unread"]
+    out += [f"  unread {code}: {n}" for code, n in sorted(Counter(c for _, c in unread).items())]
+    out += [f"  unread letter #{n}: {code}" for n, code in unread]
+    if not seen:
         return out
-    prof = learn_letters(read_ok)
-    for t in prof.templates:
-        out.append(f"  template {t.name}: {t.documents} letters")
-        out += [f"    {name}: {len(t.variants(name))} values" for name in letter_profile.FIELDS if t.variants(name)]
+    for t in _letter_profile(seen, unread, "").templates:
+        assert isinstance(t, letter_profile.LetterTemplate)
+        out.append(f"  template {t.name}: {t.documents} letters, {len(t.signatures)} signers")
+        out += [_counted(t, name) for name in letter_profile.FIELDS if t.variants(name)]
     return out
 
 
@@ -181,6 +222,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     prof.save(a.out)
     print("\n".join(describe(prof)))
+    if isinstance(prof, letter_profile.LetterProfile):
+        print("\n".join(f"  unread {code}: {n}" for code, n in prof.unread.items()))
     print(f"wrote {a.out}")
     return 0
 
