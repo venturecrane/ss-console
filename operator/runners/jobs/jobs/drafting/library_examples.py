@@ -37,7 +37,6 @@ example's file: it is another matter's paper, and its name carries that client's
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,6 +53,7 @@ from operator_connector_sdk.library import (
 )
 from operator_connector_sdk.library.caller import EXAMPLES, RECORD_NAME, LazyStore, add_to_record
 
+from ..matter import word
 from . import exemplars
 from .brief_base import unfit
 from .firm_rules import _spec_dir
@@ -72,12 +72,6 @@ class Example:
 
     label: str
     text: str
-
-
-def _docx_text(data: bytes) -> str:
-    import docx
-
-    return "\n".join(p.text for p in docx.Document(io.BytesIO(data)).paragraphs)
 
 
 def candidates(ledger: Ledger, cls: str, set_type: str | None, attorney: str | None) -> list[Entry]:
@@ -138,7 +132,7 @@ def _loaded(run: Any, cls: str, files: list[dict[str, Any]]) -> list[Example]:
         res = resolve_entry(store, entry, copies_dir(_spec_dir()))
         if res.status != RESOLVED or res.data is None or hashlib.sha256(res.data).hexdigest() != f["sha256"]:
             raise unfit(f"the firm's document library cannot give this document's example ({res.status})")
-        out.append(Example(f"the firm's Document Library file {f['file_id']}", _docx_text(res.data)))
+        out.append(Example(f"the firm's Document Library file {f['file_id']}", word.docx_text(res.data)))
     return out
 
 

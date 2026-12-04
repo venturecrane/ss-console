@@ -18,7 +18,9 @@ THE REPLACES CHECK. A slot that already holds a file is replaced only with
 ``--replace-current``, and then only the file read at the start: a change in
 between refuses, as it does for a firm's own acceptance. An example (contract
 ``example``, the sidecar's optional ``set_type``) replaces nothing: it joins its
-slot's list, so it needs no ``--replace-current``.
+slot's list, so it needs no ``--replace-current``. It is refused, check-only
+included, while the seat's ``logic_in_code.library_examples`` switch is not an
+exact ``enforce`` (the same check the writer makes, ``library_accept.refusals``).
 
 Usage, as root with the intake's environment::
 

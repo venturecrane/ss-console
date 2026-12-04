@@ -34,7 +34,10 @@ finished document holds its own case's words by design, and a draft never
 copies them (the drafter is told an example gives FORMAT and VOICE, never
 facts). It still must be a Word package. It may name the set type it is
 (:data:`EXAMPLE_SET_TYPES`), only for a discovery kind; several examples are
-accepted for one slot, in order, and an example replaces nothing.
+accepted for one slot, in order, and an example replaces nothing. Until the
+seat's ``logic_in_code.library_examples`` switch is an exact ``enforce`` an
+example is refused and nothing is written: a seat on an older image reads a
+ledger holding one as unusable, so none goes in before every seat reads it.
 
 HOW IT IS REACHED (design 2026-11-06, piece 3b). A firm administrator chooses one
 of the documents a "set up our ..." job listed; the broker checks the choice in
@@ -68,10 +71,12 @@ from establish_intake.intake import (
     STATUS_REJECTED,
 )
 from shared import library_ledger as L
+from shared import logic_in_code
 from spec_applier import library as lib
 from spec_applier.applier import SpecApplyError
 
 SCOPE = "library_accept"
+EXAMPLES_HELD = "this seat does not accept examples yet (logic_in_code.library_examples is off); nothing written"
 SUBMISSION = "submission.json"
 COPY_NAME = "file.docx"
 
@@ -291,7 +296,7 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
         out.append(
             f"at most {MAX_FIXED_STRINGS} fixed strings of at most {MAX_FIXED_CHARS} characters"
         )
-    out += _set_type_refusals(acc)
+    out += _set_type_refusals(acc) + _example_held(acc)
     if not blank_form.is_word_package(acc.data):
         return [*out, "the file is not a Word document package (.docx)"], ()
     if acc.contract == L.EXAMPLE:
@@ -309,6 +314,16 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
     checked = blank_form.check(acc.data, acc.fixed_strings, document_fixed=document_fixed)
     out += [f"no-client-text check: {p}" for p in checked.problems]
     return out, checked.fixed_used
+
+
+def _example_held(acc: Acceptance) -> list[str]:
+    """An example is refused until the seat's switch is an exact enforce (module doc)."""
+    if acc.contract != L.EXAMPLE:
+        return []
+    switch = logic_in_code.load_switch(logic_in_code.LIBRARY_EXAMPLES)
+    if switch.mode == logic_in_code.ENFORCE and switch.error is None:
+        return []
+    return [EXAMPLES_HELD]
 
 
 def _set_type_refusals(acc: Acceptance) -> list[str]:

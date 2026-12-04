@@ -2,7 +2,8 @@
 finished documents, accepted whole, whose wording and voice a first draft of the
 kind follows. The root writer exempts this contract alone from the no-client-text
 check (a finished document holds its case's words by design), keeps every base
-under it, and adds examples to a slot without replacing anything.
+under it, and adds examples to a slot without replacing anything. It accepts
+none while the seat's ``logic_in_code.library_examples`` switch is off.
 """
 
 from __future__ import annotations
@@ -40,6 +41,21 @@ def _acc(data: bytes = FINISHED, **over) -> LA.Acceptance:
         set_type="requests_for_admission",
     )
     return replace(base, **over)
+
+
+def _switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None) -> None:
+    """The seat's customer.yaml as ``text`` (None: no file at all)."""
+    path = tmp_path / "customer.yaml"
+    path.unlink(missing_ok=True)
+    if text is not None:
+        path.write_text(text)
+    for name in ("SMD_CUSTOMER_YAML_PATH", "SMD_CUSTOMER_YAML"):
+        monkeypatch.setenv(name, str(path))
+
+
+@pytest.fixture(autouse=True)
+def examples_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _switch(tmp_path, monkeypatch, "logic_in_code:\n  library_examples: enforce\n")
 
 
 def _vault(tmp_path: Path, fake: FakeVault) -> LA.Vault:
@@ -209,3 +225,40 @@ def test_a_frame_sidecars_set_type_is_not_a_slot(tmp_path: Path) -> None:
     out = S.stock(d, _vault(tmp_path, fake), replace_current=False, check_only=False, now=NOW)
     assert out["status"] == "installed", out
     assert _ledger(fake).entry_for("discovery_response", None).set_type is None
+
+
+# ---- the hold: none is accepted until the seat's switch is an exact enforce ---------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        None,
+        "client_name: Example\n",
+        "logic_in_code:\n  library_examples: observe\n",
+        "logic_in_code:\n  library_examples: on\n",
+        "logic_in_code: [unreadable\n",
+    ],
+    ids=["no-file", "absent", "observe", "not-a-mode", "unparseable"],
+)
+def test_an_example_is_refused_and_nothing_written_until_the_switch_is_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None
+) -> None:
+    _switch(tmp_path, monkeypatch, text)
+    fake = FakeVault()
+    out = LA.accept_file(_acc(), _vault(tmp_path, fake))
+    assert out.status == "rejected" and LA.EXAMPLES_HELD in out.reasons
+    assert fake.objects == {}
+    for check_only in (True, False):
+        got = S.stock(_made(tmp_path, f"file-{check_only}", FINISHED, "requests_for_admission"),
+                      _vault(tmp_path, fake), replace_current=False, check_only=check_only,
+                      now=NOW)  # fmt: skip
+        assert got["status"] == "rejected" and LA.EXAMPLES_HELD in got["reasons"], got
+    assert fake.objects == {}
+
+
+def test_a_base_is_accepted_with_the_switch_off(tmp_path: Path, monkeypatch) -> None:
+    _switch(tmp_path, monkeypatch, None)
+    fake = FakeVault()
+    base = _acc(contract=L.STYLES, set_type=None, fixed_strings=FIXED, data=docx())
+    assert LA.accept_file(base, _vault(tmp_path, fake)).status == "installed"

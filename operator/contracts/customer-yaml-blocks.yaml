@@ -472,7 +472,9 @@ top_level:
       runner reads status_from_events and paper_revise through the connector's copy in its own venv.
       paper_revise is the exception to the unreadable rule: its caller
       (revise/propounded_paper.py current_mode) writes with the paper writer only on an
-      exact enforce, so an unreadable paper_revise value observes.
+      exact enforce, so an unreadable paper_revise value observes. library_examples (the root
+      library writer, establish_intake/library_accept.py) is the same: only an exact enforce
+      accepts a firm example.
   gmail_push:
     status: inert
     materializer: src/lib/operator/customer-yaml/sections-gmail-push.ts (validation only)
