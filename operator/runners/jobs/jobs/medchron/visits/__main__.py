@@ -95,7 +95,8 @@ def relation_lines(c: Any, cfg: Any, job_dir: Path) -> list[str]:
     job = job_mod.load(job_dir)
     gap = cfg.get("chronology", "treatment_gap_days", 45) if cfg is not None else 45
     pre = cfg.get("chronology", "pre_incident_history", "") if cfg is not None else ""
-    claim = RL.Claim(job.injuries or "", job.incident_date or "", int(gap or 45), str(pre or ""))
+    claim = RL.Claim(job.injuries or "", job.incident_date or "", int(gap or 45), str(pre or ""),
+                     tuple(job.other_incident_dates))  # fmt: skip
     return LG.lines(c, RL.decide(c, claim), LS.listing(c, cfg))
 
 

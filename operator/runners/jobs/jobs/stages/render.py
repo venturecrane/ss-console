@@ -11,6 +11,12 @@ and render before the entry table; markdown emphasis on their labels is
 rendered as bold runs, not printed as asterisks. Timeline images render next
 to the output document, never in a shared directory (one client's calendar
 once rendered inside another's chronology).
+
+A visit-first chronology (``medchron/visits/layout``) renders two tables
+under the Medical Summary: the treatment entries, then, headed "Other
+Medical History" with its note, the history entries. Its "Other Pages in the
+Records" list renders after the Exhibit List, one row per listed run. The
+timeline and its gap bars read the treatment entries only.
 """
 
 from __future__ import annotations
@@ -22,6 +28,7 @@ from typing import Any, Callable
 
 from ..medchron import docx_style as S, timeline
 from ..medchron.update.repeats import ADDITIONAL
+from ..medchron.visits import layout as LY
 from .base import StageRun
 from .group import Canon
 from ..text_rules import DATE_HEAD, ENTRY_START as ENTRY_SPLIT
@@ -209,6 +216,16 @@ def _preamble(doc: Any, body: str) -> None:
     doc.add_paragraph("")
 
 
+def _history(doc: Any, entries: list[dict[str, Any]], headings: set[str], font: str) -> None:
+    """The second table under the Medical Summary: its heading, its note, its entries."""
+    if not entries:
+        return
+    doc.add_paragraph("")
+    doc.add_paragraph(LY.HEADING, style="Heading 2")
+    emit_markdown_para(doc, LY.NOTE)
+    body_table(doc, entries, headings, font)
+
+
 def _timeline(doc: Any, visuals: dict[str, Any], imgdir: Any, font: str) -> None:
     from docx.shared import Inches
 
@@ -244,14 +261,14 @@ def render_text(text: str, dst: Path, *, cfg: Any, incident_date: str, log: Call
         for ln in section(text, "Diagnostic Highlights", "Medical Chronology").splitlines()
         if ln.strip().startswith("|")
     ]
-    body = section(text, "Medical Chronology", "Exhibit List")
+    body, hist_body = LY.split_body(section(text, "Medical Chronology", "Exhibit List"))
     ex_block = text.split("## Exhibit List", 1)[1].split(LIMITS, 1)[0]
     ex_rows = [ln for ln in ex_block.splitlines() if ln.strip().startswith("|")]
     limits_block = text.split(LIMITS, 1)[1] if LIMITS in text else ""
     incident = date(*(int(x) for x in incident_date.split("-")))
     imgdir = out_dir / "img"
     visuals = timeline.render(
-        text,
+        LY.treatment_only(text),
         imgdir,
         incident,
         int(cfg.get("chronology", "treatment_gap_days", 45)),
@@ -276,13 +293,15 @@ def render_text(text: str, dst: Path, *, cfg: Any, incident_date: str, log: Call
     _preamble(doc, body)
     entries = parse_entries(body)
     body_table(doc, entries, headings, font)
+    history = parse_entries(hist_body)
+    _history(doc, history, headings, font)
     doc.add_paragraph("")
     doc.add_paragraph("5.  Exhibit List", style="Heading 1")
     summary_table(doc, ex_rows, [1.25, 5.25], font, header_fill="f3f6fe", bold_first_col=False)
     out_dir.mkdir(parents=True, exist_ok=True)
     doc.save(str(dst))
     log(
-        f"wrote {dst.name}: {len(entries)} entries, {max(len(prov_rows) - 1, 0)} providers, {max(len(icd_rows) - 1, 0)} ICD rows, "
+        f"wrote {dst.name}: {len(entries)} entries{f' and {len(history)} under {LY.HEADING}' if history else ''}, {max(len(prov_rows) - 1, 0)} providers, {max(len(icd_rows) - 1, 0)} ICD rows, "
         f"{max(len(ex_rows) - 1, 0)} exhibits, {len(visuals['years'])} calendar year(s), {len(visuals['gaps'])} gap bar(s), "
         f"{limits_emitted} limitations line(s)"
     )

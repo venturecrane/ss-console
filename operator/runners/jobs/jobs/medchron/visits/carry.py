@@ -13,6 +13,12 @@ Two kinds, each moved whole into a visit as a section of its own:
   of its 8-word shingles with one page kept in a visit joins that page's
   visit, where ``prints.choose`` sets it aside with its cover and keeps the
   lines the cover does not print as an addendum.
+* A dated care page (``dated_care``, after the visits are grouped): a
+  residual page with a care heading or sentence (``listing.CARE``) printing
+  exactly one date (a birth-date line aside), where exactly one visit of that
+  date has a kept page in the same file, joins that visit. Never when two
+  visits of the date have pages in the file, never across files, never a
+  page naming another facility on its letterhead.
 
 Every line still ends in exactly one kept section, set-aside section with a
 cover, or residual page (``cut.check``).
@@ -20,13 +26,17 @@ cover, or residual page (``cut.check``).
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import replace
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any, Iterable
 
 from . import labels as L, sessions as SN, signals as S
 from .prints import COPY
 from .sections import FileCut, Section
+
+if TYPE_CHECKING:
+    from .cut import Visit
 
 #: An undated page at most this many pages after a kept page continues it.
 CARRY = 3
@@ -130,6 +140,46 @@ def copies(fcs: list[FileCut]) -> None:
             if sec is not None:
                 fc.sections.append(replace(sec, kind=COPY))
         fc.sections.sort(key=lambda s: s.start)
+
+
+#: A birth-date line prints a date that is never a date of service.
+_BIRTH = re.compile(r"(?i)\b(?:dob|d\.o\.b|date of birth|birth ?date|born)\b")
+
+
+def dated_care(visits: list[Visit], fcs: list[FileCut], canon: Any = None) -> bool:
+    """Each undated residual care page printing one date that exactly one visit
+    with a kept page in its file holds joins that visit (the module's guards).
+    True when any page joined (the caller re-chooses the visits' prints)."""
+    from .listing import CARE
+
+    joined = False
+    for fc in fcs:
+        here: dict[str, list[Visit]] = {}
+        for v in visits:
+            if any(s.file_index == fc.file_index for s in v.prints.kept):
+                here.setdefault(v.date, []).append(v)
+        copied = {p for a in fc.aside for p, _, _ in a.section.lines}
+        text: dict[int, list[str]] = {}
+        for p, _, t in fc.residual:
+            text.setdefault(p, []).append(t)
+        for p in sorted(text):
+            page = "\n".join(text[p])
+            if fc.residual_pages.get(p) != "undated" or p in copied or not CARE.search(page):
+                continue
+            dates = S.dates_in("\n".join(t for t in S.clean(page).splitlines() if not _BIRTH.search(t)))
+            hits = here.get(dates[0], []) if len(dates) == 1 else []
+            if len(hits) != 1 or _another_place(S.brand(page, canon) or S.facility(page, canon), hits[0].facility):
+                continue
+            v = hits[0]
+            sec = residual_section(fc, [p], v.date, v.facility)
+            if sec is None:
+                continue
+            fc.sections.append(sec)
+            v.members.append(sec)
+            v.members.sort(key=lambda s: (s.file_index, s.start))
+            joined = True
+        fc.sections.sort(key=lambda s: s.start)
+    return joined
 
 
 def residual_section(fc: FileCut, pages: Iterable[int], date: str, facility: str) -> Section | None:

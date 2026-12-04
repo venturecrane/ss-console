@@ -86,7 +86,9 @@ UNRELATED: dict[str, str] = {
     "dental": r"dental|tooth|teeth|cavity|caries|root canal",
     "vision": r"eye exam|vision screening|glasses|contact lens\w*|cataract|glaucoma",
     "dermatologic": r"rash|acne|eczema|psoriasis|mole check|skin check|dermatitis",
-    "gastrointestinal illness": r"gastroenteritis|nausea|vomiting|diarrhea|reflux|gerd|constipation|colonoscopy|"
+    # Nausea or vomiting alone is no stomach illness (a session's "nausea and dizziness
+    # during exercises"): with an abdominal or GI word beside it, that word matches.
+    "gastrointestinal illness": r"gastroenteritis|diarrhea|reflux|gerd|constipation|colonoscopy|"
     r"abdominal pain|epigastric pain|epigastric|(?:ruq|luq|rlq|llq) (?:pain|tenderness)|"
     r"(?:right|left) (?:upper|lower) quadrant (?:abdominal )?pain|gall ?bladder|cholecystitis|cholelithiasis|"
     r"gallstones?|appendicitis|appendectomy|pancreatitis",

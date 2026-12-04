@@ -7,8 +7,9 @@ then shipped the old body (without its Prior Medical History) and the old
 exhibit merges in its Limitations; a later one dropped SMD's corrections. This
 test delivers a job, plants exactly those files in it, seeds a redo from it,
 and runs the redo: the filed body is the redo's own, written visit first from
-``visit_cut`` on (plan chron-visit-first), and it pays again only for what it
-wrote anew (no window, no scanned-page label).
+``visit_cut`` on (plan chron-visit-first), every visit placed by
+relation.json, and it pays again only for what it wrote anew (no window, no
+scanned-page label, no pre-incident triage or summary).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import pytest
 import yaml
 
 from jobs.medchron import dag, redo, redo_live, redo_seed
+from jobs.medchron.visits import layout as LY
 from jobs.stages import visit_check
 from test_decisions_driver import REAL_MAP, _driver, _NoNetwork, _Stream, _text_msg
 from jobs_testkit import seed_folders
@@ -203,17 +205,25 @@ def test_a_seeded_redo_files_its_own_visits_and_pays_only_for_what_it_wrote_anew
     assert rec["form"] == "visit_first" and rec["counts"]["visits"] > 0 and isinstance(rec.get("check"), dict)
     assert (run / "entries_final.md").is_file()
     assert "neck pain after the collision" in body
-    # Its Prior Medical History, which the old body lacked once copied.
-    assert "Prior Medical History" in body and "neck stiffness before the collision" in body
+    # The visit before the collision, which the old body lacked once copied.
+    # relation.json placed it by code (this job names no injuries, so no visit
+    # is history): no Prior Medical History block, no triage, and it is an
+    # itemized entry (``medchron/visits/layout``).
+    rel = json.loads((run / "relation.json").read_text())
+    assert {v["relation"] for v in rel["visits"]} == {"treatment"}, rel["counts"]
+    treat, hist = LY.split_body(body.split("## Medical Chronology\n", 1)[1].split("## Exhibit List", 1)[0])
+    assert "Prior Medical History" not in body and LY.HEAD_LINE not in body and not hist
+    assert "neck stiffness before the collision" in treat
     # Limitations name only the redo's own exhibit merges (here: none).
     assert "old-stale-duplicate.pdf" not in body and "old-kept-copy.pdf" not in body
     merges = run / "exhibit_merges.json"
     assert not merges.exists() or json.loads(merges.read_text()) == []
     # What the redo pays again is only what it wrote anew: one writer request
-    # per visit, the pre-incident verdict and an entry read for each new entry
-    # (plan chron-visit-first), and visit_cut's page labels, which the
-    # delivered windows job never asked for. No 12-page window is written, and
-    # no scanned-page label is paid again.
+    # per visit and an entry read for each new entry (plan chron-visit-first),
+    # and visit_cut's page labels, which the delivered windows job never asked
+    # for. No pre-incident verdict and no summary: relation.json placed every
+    # visit. No 12-page window is written, and no scanned-page label is paid again.
     assert again.kinds.count("visit") == 2 and "other" not in again.kinds and "classify" not in again.kinds
     assert again.kinds.count("label") >= 1 and "label" not in first.kinds, again.kinds
-    assert again.kinds.count("filter") == 1 and again.kinds.count("entry_read") == 2, again.kinds
+    assert "filter" not in again.kinds and "summarize" not in again.kinds, again.kinds
+    assert again.kinds.count("entry_read") == 2, again.kinds

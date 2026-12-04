@@ -32,7 +32,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..medchron.visits import labels as L, record as R, signals as S
+from ..medchron.visits import labels as L, layout as LY, record as R, signals as S
 from ..medchron.visits.cut import PartitionError, cut
 from ..medchron.visits.packets import RESIDUAL, VISIT, Packet, build
 from ..medchron.visits.recut import Moves, recut
@@ -153,6 +153,22 @@ def retire(d: Path, i: int) -> None:
     C.clear_unread(d, i)
 
 
+def history_vids(d: Path, c2: Any) -> set[str]:
+    """The HISTORY visits of ``relation.json`` the re-cut kept (same id, same
+    date): still code's, never sent to the writer (``visit_cut.SHORT_HISTORY``)."""
+    from ..medchron.visits import relation as RL
+
+    p = d / RL.NAME
+    try:
+        rows = json.loads(p.read_text(encoding="utf-8")).get("visits") or [] if p.is_file() else []
+    except (OSError, ValueError, AttributeError):
+        return set()
+    dates = {v.vid: v.date for v in c2.visits.values()}
+    return {
+        str(r["vid"]) for r in rows if r.get("relation") == RL.HISTORY and dates.get(str(r.get("vid"))) == r.get("date")
+    }
+
+
 def run(sr: StageRun, d: Path, rows: list[dict[str, Any]], holds: list[dict[str, Any]]) -> bool:
     """The re-cut, once. True when it changed the packets (``map`` composes the new ones)."""
     from .visit_cut import unit_files
@@ -174,7 +190,7 @@ def run(sr: StageRun, d: Path, rows: list[dict[str, Any]], holds: list[dict[str,
         )
         _write(d, {**out, "refused": str(exc)})
         return False
-    packets = build(c2, max_tokens)
+    packets = build(c2, max_tokens, history_vids(d, c2), LY.left_out_pages(LY.relation(d)))
     kept, retired = renumber(rows, d, packets)
     out.update(moves=moves.__dict__, kept=kept, retired=retired, changed=bool(retired) or len(packets) != len(kept))
     if out["changed"]:

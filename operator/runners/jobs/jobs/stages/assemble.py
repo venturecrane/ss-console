@@ -215,6 +215,11 @@ def run(sr: StageRun) -> int:
         sr.log(f"REFUSING TO ASSEMBLE: chunk(s) {refused} were refused and carry no entries")
         return 1
     entries, buckets = parse_maps(d, maps)
+    from . import assemble_visits as AV  # imports this module
+
+    visit_first = AV.applies(sr.slug_dir, sr.unit.unit, d)
+    if visit_first:  # each HISTORY visit's code-written entry, numbered and grouped like the rest
+        entries += AV.history_fragments(d)
     unit_files = read_json(sr.slug_dir / "units" / f"{sr.unit.unit}.json", [])
     real_names = [f["name"] + (f.get("ext") or "") for f in unit_files]
     resolve = Resolver(real_names, {f["id"]: n for f, n in zip(unit_files, real_names)})
@@ -222,9 +227,7 @@ def run(sr: StageRun) -> int:
     (d / "exhibit_map.json").write_text(json.dumps(exhibit, indent=1), encoding="utf-8")
 
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
-    from . import assemble_visits as AV  # imports this module
-
-    if AV.applies(sr.slug_dir, sr.unit.unit, d):  # visit first: one group per visit, headers from its key
+    if visit_first:  # visit first: one group per visit, headers from its key
         groups.update(AV.regroup(d, entries, _canon(sr)))
     else:
         for e in entries:

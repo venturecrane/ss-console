@@ -13,6 +13,12 @@ visit carries one date and one provider and ``merge`` joins them at $0.
 A residual window's fragment joins a visit when its date and its provider,
 as the firm's canon spells it, are that visit's date and facility; any
 other is grouped as before.
+
+A HISTORY visit (``relation.json``) has no packet: its whole entry is code's
+(``layout.history_fragments``) and is a group of its own. A residual
+window's fragment never joins it, so the short entry stays code's word for
+word (``build_doc`` tells it by its lines) and the window's text is an entry
+of its own.
 """
 
 from __future__ import annotations
@@ -20,7 +26,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..medchron.visits import record as R
+from ..medchron.visits import layout as LY, record as R
 from ..medchron.visits import signals as S
 from ..medchron.visits.packets import VISIT, us_date
 from .assemble import MAP_FILE, norm_provider
@@ -28,6 +34,11 @@ from .assemble import MAP_FILE, norm_provider
 
 def applies(slug_dir: Path, unit: str, d: Path) -> bool:
     return R.is_visit_first(slug_dir, unit) and R.read(d) is not None
+
+
+def history_fragments(d: Path) -> list[dict[str, Any]]:
+    """The code-written entries of the unit's HISTORY visits, as fragments."""
+    return LY.history_fragments(d)
 
 
 def _rewrite(e: dict[str, Any], date: str, label: str) -> None:
@@ -47,12 +58,16 @@ def regroup(d: Path, entries: list[dict[str, Any]], canon: Any) -> dict[tuple[st
     rec = R.read(d) or {}
     visits = R.visits_by_id(rec)
     by_key: dict[tuple[str, str], str] = {}
+    hist = {str(e["vid"]) for e in entries if e.get("src") == LY.SRC}
     for vid, v in visits.items():
-        if v.get("facility"):
+        if v.get("facility") and vid not in hist:
             by_key.setdefault((v["date"], S.facility_key(v["facility"])), vid)
     by_visit: dict[str, list[dict[str, Any]]] = {}
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for e in entries:
+        if e.get("src") == LY.SRC:
+            groups.setdefault((e["date"], f"{norm_provider(e['provider'])}\x00{e['vid']}"), []).append(e)
+            continue
         m = MAP_FILE.match(e["src"])
         row = R.packet_of(rec, int(m.group(1))) if m else None
         vid = str(row["vid"]) if row and row.get("kind") == VISIT else None

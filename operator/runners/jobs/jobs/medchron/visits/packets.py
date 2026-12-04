@@ -218,14 +218,18 @@ def packets(visit: Visit, max_chars: int) -> list[Packet]:
     return visit_packets(visit, max_chars)
 
 
-def residual_packets(fc: FileCut, limit: int) -> list[Packet]:
-    """The file's residual pages in windows of at most WINDOW_PAGES pages."""
+def residual_packets(fc: FileCut, limit: int, leave_out: Iterable[tuple[str, int]] = ()) -> list[Packet]:
+    """The file's residual pages in windows of at most WINDOW_PAGES pages; a
+    page in `leave_out` (an administrative or billing page, ``layout.left_out``)
+    is in no window."""
     if not fc.residual:
         return []
     fid = str(fc.file["id"])
+    gone = {p for f, p in leave_out if f == fid}
     by_page: dict[int, list[str]] = {}
     for p, _, t in fc.residual:
-        by_page.setdefault(p, []).append(t)
+        if p not in gone:
+            by_page.setdefault(p, []).append(t)
     pages = [(p, f"[p.{p}]\n" + "\n".join(ts) + "\n") for p, ts in sorted(by_page.items())]
     hdr = f"=== FILE: {fc.name} (fileId {fid}) ===\n"
     out: list[Packet] = []
@@ -245,14 +249,16 @@ def residual_packets(fc: FileCut, limit: int) -> list[Packet]:
     return out
 
 
-def build(c: Cut, max_tokens: int, skip: Iterable[str] = ()) -> list[Packet]:
+def build(c: Cut, max_tokens: int, skip: Iterable[str] = (), leave_out: Iterable[tuple[str, int]] = ()) -> list[Packet]:
     """Every request of the unit, numbered: visit packets in visit order, then
     residual windows. A visit in `skip` (a HISTORY visit, ``relation``, whose
-    short entry code writes) is sent to no writer."""
+    short entry code writes) is sent to no writer, nor is a residual page in
+    `leave_out` (``layout.left_out``: administrative and billing pages)."""
     limit = packet_chars(max_tokens)
     gone = set(skip)
+    out_pages = set(leave_out)
     out = [p for v in c.visits.values() if v.vid not in gone for p in visit_packets(v, limit)]
-    out += [p for fc in c.files for p in residual_packets(fc, limit)]
+    out += [p for fc in c.files for p in residual_packets(fc, limit, out_pages)]
     for i, p in enumerate(out, 1):
         p.i = i
     return out

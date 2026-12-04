@@ -12,6 +12,9 @@ and the same letterhead facility are one visit, whichever file prints them.
   shared encounter id or JOIN_SHARE of their shingles, never on names alone
   ("Lakeside Urgent Care" and "Lakeside Imaging Associates" stay two).
 * Inside each visit, repeat prints are set aside (``prints``).
+* A "visit" every page of which is a bill, an EOB or a non-clinical paper (a
+  court filing, a fax cover) goes back to the residual (``nonvisits``); then a
+  residual care page printing one visit's date joins it (``carry.dated_care``).
 * A page with no opening line is decided by its label (``labels``, a reader's
   per-page date, facility and document start, accepted by code): see
   ``sections.cut_file``. Pages no line and no accepted label date keys are
@@ -38,7 +41,8 @@ from typing import Any
 
 from .signals import same_place, shingles
 from . import labels as L, signals as S
-from .carry import copies
+from .carry import copies, dated_care
+from .nonvisits import demote
 from .window_copies import window_copies
 from .prints import Addendum, Aside, Prints, choose
 from .sections import FileCut, Section, cut_file
@@ -166,7 +170,10 @@ def cut(
     fcs = [cut_file(k, f, reader(f), cfg, canon, labels) for k, f in enumerate(rows, 1)]
     copies(fcs)  # residual pages that copy a kept page join its visit (``carry``)
     window_copies(fcs)  # residual pages that copy an earlier residual page are set aside
-    out = Cut(fcs, group([s for fc in fcs for s in fc.sections], fcs), canon)
+    visits = list(group([s for fc in fcs for s in fc.sections], fcs).values())
+    kept = demote(visits, fcs, cfg)  # a dated bill, filing or fax cover is no visit (``nonvisits``)
+    joined = dated_care(kept, fcs, canon)  # a residual care page of one visit's date joins it (``carry``)
+    out = Cut(fcs, number(kept) if joined or len(kept) < len(visits) else {v.key: v for v in kept}, canon)
     check(out)
     return out
 
@@ -200,11 +207,17 @@ def group(secs: list[Section], fcs: list[FileCut]) -> dict[tuple[str, str], Visi
             names.update(label.get(key) or {})
         named = [(n, c) for n, c in names.most_common() if n]
         visits.append(Visit("", min(keys)[0], named[0][0] if named else NO_FACILITY, members))
+    return number(visits)
+
+
+def number(visits: list[Visit]) -> dict[tuple[str, str], Visit]:
+    """Visits numbered and keyed in date order, each one's prints chosen from its sections."""
     visits.sort(key=lambda v: (v.date, S.facility_key(v.facility), v.members[0].file_index, v.members[0].start))
     out: dict[tuple[str, str], Visit] = {}
     for n, v in enumerate(visits, 1):
         v.vid = f"v{n:03d}"
         v.prints = choose(v.members)
+        v.alt = ""
         if v.key in out:  # two facility-less visits of one date code could not join
             v.alt = f"{v.facility} ({v.vid})".strip()
         out[v.key] = v

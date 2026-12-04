@@ -14,6 +14,12 @@ one spelling so a value is compared, never its spelling; ``number_keys`` and
   negated findings the sections state and the entry does not; grid lines and
   home-medication lists are never items.
 
+How a negation is read (cue, scope, object key, which ones coverage counts,
+wrapped lines, OCR spaces) is ``visit_check_negation``. ``prep`` also drops
+phone and fax numbers, spells a spinal level one way ("C6-7" = "C67" = "C6 7")
+and mends "y ear"; a clock time matches on a 12-hour dial (``same_time``); one
+bracket may hold several citations split at ";".
+
 Not seen, by design: a change of wording with no number, negation, value or
 drug in it. That rests on the single request reading every print.
 """
@@ -24,6 +30,8 @@ import re
 from typing import Any, Hashable, Iterable
 
 from ..medchron.update.values import clinical_values, fact_number_list, fact_numbers, norm_number
+from . import visit_check_negation as N
+from .visit_check_negation import NEGATION as NEGATION, content as content, stem as stem
 
 Key = tuple[Hashable, int]
 
@@ -43,26 +51,35 @@ FILE_CITE = re.compile(r"\(FILE:\s*((?:(?!,\s*p\.).)+?)((?:,\s*p\.\s*[0-9,\s\-]+
 EX_CITE = re.compile(r"\(Exhibit (\d+)(?:\s*-\s*p\.\s*([0-9,\s\-]+?))?\s*\)")
 TRAILING_CITES = re.compile(r"(?:\s*" + CITES.pattern + r")+\.?\s*$")
 
-NEGATION = frozenset("no not denies denied deny without negative none never absent unremarkable".split())
-HEDGE = frozenset("possible possibly probable probably likely unlikely suspected suspect suspicious questionable "
-                  "may might cannot uncertain versus vs".split())  # fmt: skip
-SIDE = frozenset("left right bilateral bilaterally".split())
-#: The negation cues read in a sentence: NEGATION plus the plan's phrases.
+#: The negation cues read in a sentence (any cue, forward or backward, ``visit_check_negation``).
 NEG_CUE = re.compile(r"(?i)(?<![\w/])(?:ruled? out|rules out|r/o|negative for|free of|"
                      + "|".join(sorted(NEGATION, key=len, reverse=True)) + r")(?![\w/])")  # fmt: skip
-SCOPE_END = re.compile(r"(?i)\bbut\b|\bhowever\b|;")
-LIST_SEP = re.compile(r"(?i),|\bor\b|\band\b|\bnor\b|/(?!o\b)")
-_STOP = frozenset(
-    """the and for with was were are has had have his her their there this that these those any
-    acute evidence signs sign significant obvious patient seen noted found identified present reported evident
-    appreciated observed today also complaints complaint other further history from into onto upon per its
-    who which while been being does did very more less some all new recent given""".split()
-)
+#: A phone or fax number: never a clinical number.
+_PHONE = re.compile(r"(?i)(?<![\d/.])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s*\d{3}[\s.-]?\d{4}|\d{3}[.-]\d{3}[.-]\d{4})(?![\d/])|"
+                    r"\b(?:phone|fax|tel|ph|cell)\b\W{0,4}\d{10}\b")  # fmt: skip
+#: A spinal level in any spelling ("C6-7", "C6-C7", "C67", "C6 7", "L5-S1"): one spelling.
+_LEVEL = re.compile(r"(?<![A-Za-z0-9])([CTL])(\d{1,2})\s?[-\u2013/]?\s?([CTLS]?)(\d{1,2})(?!\d)", re.I)
+#: Run first: "C67" (two single digits run together) before the spaced spellings.
+_LEVEL_RUN = re.compile(r"(?<![A-Za-z0-9])([CTL])(\d)()(\d)(?![\d.])", re.I)
+_NEXT = {"C": "T", "T": "L", "L": "S"}
+_LAST = {"C": 7, "T": 12, "L": 5}
+#: OCR's space inside a word a number sits beside ("67 y ear old").
+_OCR_YEAR = re.compile(r"(?i)\b(y)\s+(ears?)\b")
+
+
+def _level(m: re.Match[str]) -> str:
+    a, b = m.group(1).upper(), (m.group(3) or m.group(1)).upper()
+    n1, n2 = int(m.group(2)), int(m.group(4))
+    if (b == a and n2 == n1 + 1) or (b == _NEXT.get(a) and n1 == _LAST.get(a) and n2 == 1):
+        return f"{a}{n1}-{b}{n2}"
+    return m.group(0)
 
 
 def prep(text: str) -> str:
     """Citations out; dates in one spelling (m/d/yyyy); thousands separators out."""
     t = CITES.sub(" ", text or "")
+    t = _PHONE.sub(" ", t)
+    t = _LEVEL.sub(_level, _LEVEL_RUN.sub(_level, _OCR_YEAR.sub(r"\1\2", t)))
     t = _MDY_NAME.sub(lambda m: f"{MONTHS[m.group(1).lower()]}/{int(m.group(2))}/{m.group(3)}", t)
     t = _DMY_NAME.sub(lambda m: f"{MONTHS[m.group(2).lower()]}/{int(m.group(1))}/{m.group(3)}", t)
     t = _ISO.sub(lambda m: f"{int(m.group(2))}/{int(m.group(3))}/{m.group(1)}", t)
@@ -91,6 +108,19 @@ def key_pool(text: str) -> set[str]:
     return {key_of(t) for t in fact_number_list(prep(text))}
 
 
+def same_time(k: str) -> set[str]:
+    """A value's spellings as a clock time on a 12-hour dial: "t 20:15", "t 08:15",
+    "8:15 pm" and a bare "2015" or "0815" are one time; any other value is itself."""
+    m = re.fullmatch(r"t (\d{2}):(\d{2}(?::\d{2})?)", k) or re.fullmatch(r"(\d{1,2})(\d{2})", k)
+    if not m or int(m.group(1)) > 23 or int(m.group(2)[:2]) > 59:
+        return {k}
+    return {k, f"t12 {int(m.group(1)) % 12}:{m.group(2)}"}
+
+
+def in_pool(k: str, pool: set[str]) -> bool:
+    return k in pool or bool(same_time(k) & {x for p in pool for x in same_time(p)})
+
+
 def values(text: str) -> set[str]:
     return clinical_values(prep(text))
 
@@ -100,74 +130,36 @@ def value_number(cv: str) -> str:
     return next((norm_number(t) for t in cv.split() if any(c.isdigit() for c in t)), "")
 
 
-# ---- words, sentences and negations ------------------------------------------------
-def stem(w: str) -> str:
-    w = w.lower()
-    if len(w) > 4 and w.endswith("es") and not w.endswith("ses"):
-        return w[:-2] if w[-3] in "hsxz" else w[:-1]
-    return w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
-
-
-def content(text: str, n: int | None = None) -> list[str]:
-    out = [stem(w) for w in re.findall(r"[A-Za-z][A-Za-z\-]+", text)
-           if len(w) >= 3 and w.lower() not in _STOP and not NEG_CUE.fullmatch(w)]  # fmt: skip
-    return out[:n] if n else out
-
-
+# ---- words, sentences and negations (the rules: ``visit_check_negation``) ----------
 def sentences(text: str) -> list[str]:
-    t = CITES.sub(" ", text or "")
+    """Sentences, wrapped printed lines joined first (``N.join_wrapped``)."""
+    t = N.join_wrapped(CITES.sub(" ", text or ""))
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", t) if s.strip()]
 
 
-def split_neg(sentence: str) -> tuple[str, str, str] | None:
-    """(before the first negation cue, its scope up to but/however/;, the rest), or None."""
-    m = NEG_CUE.search(sentence)
-    if not m:
-        return None
-    rest = sentence[m.end() :]
-    end = SCOPE_END.search(rest)
-    cut = end.start() if end else len(rest)
-    return sentence[: m.start()], rest[:cut], rest[cut:]
-
-
-def negated_objects(sentence: str) -> list[tuple[str, ...]]:
-    """Each listed object of the sentence's negation, as its first two content words."""
-    got = split_neg(sentence)
-    if got is None:
-        return []
-    out = []
-    for chunk in LIST_SEP.split(got[1]):
-        ws = tuple(content(chunk, 2))
-        if ws and ws not in out:
-            out.append(ws)
-    return out
+def negated_objects(sentence: str, backward: bool = True) -> list[tuple[str, ...]]:
+    """The key words of each negated item of the sentence (``N.spans``)."""
+    return N.objects(sentence, backward)
 
 
 def negated_in(objs: tuple[str, ...], text: str) -> bool:
-    """One sentence of `text` states a negation and every object word."""
-    for s in sentences(text):
-        if NEG_CUE.search(s) and set(objs) <= set(content(s)):
-            return True
-    return False
+    """One sentence of `text` (a dangling cue carried) negates every key word of `objs`."""
+    return any(N.states(objs, N.negated_text(s)) for s in N.carried(sentences(text)))
 
 
 def parts(sentence: str) -> list[tuple[str, bool]]:
-    """The sentence as (text, inside a negation's scope) segments, every cue read."""
-    out, rest = [], sentence
-    while rest.strip():
-        got = split_neg(rest)
-        if got is None:
-            out.append((rest, False))
-            break
-        out += [(got[0], False), (got[1], True)]
-        rest = got[2]
-    return out
+    """The sentence as (text, inside a negation's scope) segments."""
+    out, at = [], 0
+    for a, b in N.spans(sentence):
+        out += [(sentence[at:a], False), (sentence[a:b], True)]
+        at = b
+    return [*out, (sentence[at:], False)]
 
 
 def only_negated(word: str, text: str) -> bool:
     """`text` states `word`, and every time inside a negation's scope."""
     seen = False
-    for s in sentences(text):
+    for s in N.carried(sentences(text)):
         for seg, neg in parts(s):
             if word in content(seg):
                 if not neg:
@@ -194,14 +186,18 @@ def file_name(raw: str) -> str:
 
 
 def cites_of(text: str, alias: dict[str, Hashable] | None = None) -> set[Key]:
-    """(file, page) of every citation; a FILE name maps through `alias` (name -> exhibit)."""
+    """(file, page) of every citation; a FILE name maps through `alias` (name -> exhibit).
+    One bracket may hold several, split at ";" ("(Exhibit 1 - p. 2; Exhibit 3 - p. 4)")."""
     out: set[Key] = set()
-    for name, spec in FILE_CITE.findall(text or ""):
-        k = file_name(name)
-        k2: Hashable = (alias or {}).get(k, k)
-        out |= {(k2, p) for g in re.split(r",\s*p\.\s*", spec) for p in expand(g.strip(", p."))}
-    for ex, spec in EX_CITE.findall(text or ""):
-        out |= {(int(ex), p) for p in expand(spec)}
+    for m in CITES.finditer(text or ""):
+        for piece in m.group(0)[1:-1].split(";"):
+            one = f"({piece.strip()})"
+            for name, spec in FILE_CITE.findall(one):
+                k = file_name(name)
+                k2: Hashable = (alias or {}).get(k, k)
+                out |= {(k2, p) for g in re.split(r",\s*p\.\s*", spec) for p in expand(g.strip(", p."))}
+            for ex, spec in EX_CITE.findall(one):
+                out |= {(int(ex), p) for p in expand(spec)}
     return out
 
 
@@ -219,7 +215,7 @@ def _number_problems(i: int, para: str, cited: list[Key], pages: dict[Key, str])
     pool = set().union(*(key_pool(pages[k]) for k in cited)) if cited else set()
     out = []
     for k in number_keys(para):
-        if k in pool:
+        if in_pool(k, pool):
             continue
         cvs = [cv for cv in values(para) if value_number(cv) == k]
         widen = sorted((pk for pk, t in pages.items() if pk not in cited and any(cv in values(t) for cv in cvs)),
@@ -297,8 +293,10 @@ def countable_lines(text: str) -> list[str]:
     return out
 
 
-def items_of(text: str) -> dict[str, tuple[str, Any]]:
-    """label -> (kind, what an entry must state) for the countable lines of `text`."""
+def items_of(text: str, regions: bool = False) -> dict[str, tuple[str, Any]]:
+    """label -> (kind, what an entry must state) for the countable lines of `text`.
+    `regions`: negations under a consent, financial or education heading are no
+    items (coverage reads with it; ``listing`` asks whether a page states any care)."""
     out: dict[str, tuple[str, Any]] = {}
     body = "\n".join(countable_lines(text))
     for cv in sorted(values(body)):
@@ -307,9 +305,24 @@ def items_of(text: str) -> dict[str, tuple[str, Any]]:
     for d in sorted(_drugs()):
         if re.search(rf"(?<![a-z]){re.escape(d)}(?![a-z])", low):
             out.setdefault(f"drug {d}", ("drug", d))
-    for s in sentences(body):
-        for objs in negated_objects(s):
-            out.setdefault(f"negated {' '.join(objs)}", ("negated", objs))
+    for objs in clinical_negations(text, regions):
+        out.setdefault(f"negated {' '.join(objs)}", ("negated", objs))
+    return out
+
+
+def clinical_negations(text: str, regions: bool = True) -> list[tuple[str, ...]]:
+    """The negated findings coverage counts (``visit_check_negation``): a forward
+    cue's clinical object, in a sentence that is no instruction or signer's
+    statement, on a countable line under no consent, financial or education heading."""
+    out: list[tuple[str, ...]] = []
+    lines = countable_lines(text)
+    for run in N.clinical_lines(lines) if regions else [lines]:
+        for s in N.carried(sentences("\n".join(run))):
+            if not N.counted_sentence(s):
+                continue
+            for objs in negated_objects(s, backward=False):
+                if N.is_clinical(objs) and objs not in out:
+                    out.append(objs)
     return out
 
 
@@ -325,7 +338,7 @@ def misses(entry_text: str, sections: Iterable[Any]) -> list[tuple[str, str]]:
     """(kind, label) of each item the sections state and the entry does not."""
     seen: dict[str, tuple[str, Any]] = {}
     for s in sections:
-        for label, item in items_of(s if isinstance(s, str) else s.text).items():
+        for label, item in items_of(s if isinstance(s, str) else s.text, regions=True).items():
             seen.setdefault(label, item)
     return [(k, label) for label, (k, what) in seen.items() if not covered(k, what, entry_text)]
 

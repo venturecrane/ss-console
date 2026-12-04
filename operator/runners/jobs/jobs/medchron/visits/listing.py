@@ -23,7 +23,13 @@ when ALL of these hold, else it stays in its window:
 An untitled page directly after a listed page of the same file joins that
 run (a filing's or a lien's later pages) when it carries no title of another
 kind, no care, no drug, no labelled value and no line that opens a visit
-(``continues``). A page that names diagnoses with page numbers lists as an
+(``continues``). A continuation never makes a page a blank page, and takes a
+page of more than CONTINUE_MAX raw words only into a run of a titled
+non-clinical kind (``LONG_RUN_KINDS``).
+
+Never listed: a page itemizing medical services (``page_kinds.itemization``),
+which is marked billing in the cut, and a page some of whose lines were set
+aside as a window copy (its remainder is an addendum, read in its window). A page that names diagnoses with page numbers lists as an
 INDEX_OF_DIAGNOSES, so the attorney knows the index exists.
 
 Pages known by their content rather than a title (a claim form, insurer
@@ -123,6 +129,13 @@ TITLE_LINES, TITLE_MAX = 5, 80
 #: than BLANK_WORDS words and no care in it lists as a blank page.
 MIN_WORDS, BLANK_WORDS = 40, 15
 NONRECORD = "Non-record page"
+#: A continuation takes a page of more than CONTINUE_MAX raw words only into a run of one of these.
+CONTINUE_MAX = 150
+LONG_RUN_KINDS = frozenset({
+    "Court or legal filing", "Lien or payoff notice", "Records custodian certification",
+    "Person search or DMV report", "Property or public record", "Records index",
+    PK.INSURER, PK.CLAIM_FORM, "Insurance or financial statement",
+})  # fmt: skip
 BLANK = "Blank page"
 #: A clinical value with its label (the only values that keep a non-clinical
 #: page in its window; a bare number, a page count, a fax stamp, an account
@@ -140,6 +153,9 @@ CARE = re.compile(
     r"impressions?|diagnos[ie]s|physical exam(?:ination)?|exam|review of systems|ros|vital signs|vitals|"
     r"plan(?: of care)?|reason for (?:visit|referral)|referral reason)\s*:|\b(?:presents? with|presented with|complains? of|on (?:physical )?"
     r"exam(?:ination)?|tenderness|range of motion|seen (?:today|in clinic))\b"
+    # A follow-up interval is a line of care ("Follow up in 2 weeks", "RTC 6 weeks").
+    r"|\bfollow[- ]?up\s*(?::|in\b|visit|appointment)|\breturn (?:to (?:clinic|the office) )?in \d+\s*"
+    r"(?:days?|weeks?|months?|wks?)\b|\brtc\b"
 )
 _WORDS = re.compile(r"[A-Za-z0-9']+")
 INDEX_OF_DIAGNOSES = "Index of diagnoses"
@@ -247,21 +263,35 @@ def _firm_kind(text: str, cfg: Any) -> str:
     return NONRECORD
 
 
+def _carries(page: str, last: Listed, cfg: Any) -> bool:
+    """`page` joins the run `last` (``continues``; never into a blank page; a long page only into a titled
+    non-clinical run)."""
+    if last.kind == BLANK or not continues(page, last.kind, cfg):
+        return False
+    return len(_WORDS.findall(page)) <= CONTINUE_MAX or last.kind in LONG_RUN_KINDS
+
+
 def listing(c: Cut, cfg: Any) -> list[Listed]:
-    """The listed runs of every file's residual pages (billing pages never), in file and page order."""
+    """The listed runs of every file's residual pages (billing pages never), in file and page order.
+    A page itemizing medical services is marked billing here (``FileCut.residual_pages``)."""
+    from .window_copies import WINDOW_COPY
+
     out: list[Listed] = []
     for fc in c.files:
         text: dict[int, list[str]] = {}
         for p, _, t in fc.residual:
             text.setdefault(p, []).append(t)
+        copied = {ln[0] for a in fc.aside if a.section.kind == WINDOW_COPY for ln in a.section.lines}
         for p in sorted(text):
-            if fc.residual_pages.get(p) == "billing":
-                continue
             page = "\n".join(text[p])
+            if fc.residual_pages.get(p) != "billing" and not CARE.search(page) and PK.itemization(page):
+                fc.residual_pages[p] = "billing"
+            if fc.residual_pages.get(p) == "billing" or p in copied:
+                continue
             last = out[-1] if out else None
             follows = last is not None and last.file_id == str(fc.file["id"]) and last.pages[-1] == p - 1
             kind = kind_of(page, cfg)
-            if kind in (None, PK.OTHER) and follows and last is not None and continues(page, last.kind, cfg):
+            if kind in (None, PK.OTHER) and follows and last is not None and _carries(page, last, cfg):
                 kind = last.kind
             if kind is None:
                 continue
@@ -274,6 +304,17 @@ def listing(c: Cut, cfg: Any) -> list[Listed]:
 
 def listed_pages(rows: list[Listed]) -> set[tuple[str, int]]:
     return {(r.file_id, p) for r in rows for p in r.pages}
+
+
+def kinds_left_out(c: Cut, rows: list[Listed]) -> tuple[dict[str, int], int]:
+    """({kind: listed pages}, billing pages): the counts behind the one line
+    saying which administrative pages the chronology leaves out. Run after
+    ``listing``, which marks itemization pages billing."""
+    by: dict[str, int] = {}
+    for r in rows:
+        by[r.kind] = by.get(r.kind, 0) + len(r.pages)
+    billing = sum(1 for fc in c.files for why in fc.residual_pages.values() if why == "billing")
+    return dict(sorted(by.items(), key=lambda kv: (-kv[1], kv[0]))), billing
 
 
 def no_care_pages(rows: list[Listed]) -> list[dict[str, Any]]:

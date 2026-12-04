@@ -534,6 +534,7 @@ sub_codes:
         retire_failed,
         chronology_moved,
         upload_unproven,
+        two_sections,
       ]
     # No site emits a sub yet: the update sites write the words below.
     emitted_by: {}
@@ -544,6 +545,7 @@ sub_codes:
       retire_failed: "the reason's 'could not be retired' or 'still reads present after its delete' words"
       chronology_moved: "the reason's 'is no longer in its folder' words"
       upload_unproven: "the reason's 'not every new file is proven' words"
+      two_sections: "the reason's 'which an update does not carry yet' words"
     words:
       nothing_new: '\bnothing new to\b'
       another_person: '\bname a different person\b'
@@ -551,6 +553,7 @@ sub_codes:
       retire_failed: '\bcould not be retired\b|\bstill reads present after its delete\b'
       chronology_moved: '\bis no longer in its folder\b'
       upload_unproven: '\bnot every new file is proven\b'
+      two_sections: '\bwhich an update does not carry yet\b'
     means:
       nothing_new: the update found nothing new to add to the delivered chronology
       another_person: a new record names a different person than the client
@@ -558,6 +561,7 @@ sub_codes:
       retire_failed: the earlier chronology could not be retired after the update was filed
       chronology_moved: the delivered chronology is no longer in its folder
       upload_unproven: not every new file could be proven uploaded
+      two_sections: the delivered chronology has an Other Medical History section, which an update does not carry yet
   served_ambiguous:
     # runners/jobs/jobs/drafting/served_find.py
     subs:

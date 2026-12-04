@@ -31,6 +31,7 @@ from typing import Any
 from ..medchron.audit import claims as CL
 from ..medchron.audit.page_text import PageIndex, exhibit_paths
 from ..medchron.gates import foreign_identity as FI
+from ..medchron.visits import layout as LY
 from ..proof import review as proof_review
 from .base import StageRun
 from ..text_rules import EXHIBIT_PAGE_MENTION as _EXHIBIT_PAGE, US_DATE as _DATE
@@ -286,6 +287,10 @@ def entries(md: str) -> tuple[tuple[int, int, str] | None, list[tuple[int, int, 
     ends = [m.start() for h in B.SECTIONS[3:] for m in [re.search(rf"(?m)^{re.escape(h)}\s*$", md[start:])] if m]
     end = start + min(ends) if ends else len(md)
     cuts = [m.start() for m in B.ENTRY.finditer(md, start, end)] + [end]
+    # The "## Other Medical History" heading and its note end the treatment
+    # entry before them: they are part of no entry (``visits/layout``).
+    head2 = re.search(rf"(?m)^{re.escape(LY.HEAD_LINE)}\s*$", md[start:end])
+    stops = [start + head2.start()] if head2 else []
     lines = md.splitlines(keepends=True)
 
     def span(a: int, b: int) -> tuple[int, int, str]:
@@ -293,7 +298,8 @@ def entries(md: str) -> tuple[tuple[int, int, str] | None, list[tuple[int, int, 
         lb = len(lines) if b >= len(md) else md[:b].count("\n")
         return la, lb, "".join(lines[la:lb])
 
-    return span(start, cuts[0]), [span(a, b) for a, b in zip(cuts, cuts[1:])]
+    ends = [min([b, *(s for s in stops if a < s < b)]) for a, b in zip(cuts, cuts[1:])]
+    return span(start, min([cuts[0], *stops])), [span(a, b) for a, b in zip(cuts, ends)]
 
 
 def finding_pages(md: str, text: str) -> list[tuple[int, int]]:

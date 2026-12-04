@@ -209,6 +209,20 @@ def set_aside_files(run_dir: Path) -> dict[str, str]:
     return {fid: REPEAT_REASON.format(cover=cover) for fid, cover in aside.items() if fid not in kept}
 
 
+def _left_out_files(run_dir: Path) -> set[str]:
+    """Visit-first files every page of which is an administrative or billing
+    page no window carries (``visits/layout.left_out_files``)."""
+    from ..medchron.visits import layout
+
+    return layout.left_out_files(run_dir)
+
+
+def _left_out_reason() -> str:
+    from ..medchron.visits import layout
+
+    return layout.LEFT_OUT_REASON
+
+
 def entry_counts(run_dir: Path, unit_files: list[dict[str, Any]]) -> dict[str, int]:
     """Per unit file, the entries the composer said it drew from the file,
     summed over every FILES-SEEN line that carries a count (a file split
@@ -325,6 +339,7 @@ def rule_rows(slug_dir: Path, unit: str, cfg: Any) -> list[dict[str, str]]:
     omitted = omitted_by_rule(rd)
     silent = silent_reads(rd, unit_files)
     repeats = set_aside_files(rd)
+    left_out = _left_out_files(rd)
     said = {**composer_dispositions(rd, unit_files), **coverage_decide.reasons(slug_dir, unit, by_rule=False)}
     rules, billing = exclusions(cfg), _billing_names(slug_dir)
     # A file the document cites is never "no entry is drawn from it", whatever
@@ -334,8 +349,8 @@ def rule_rows(slug_dir: Path, unit: str, cfg: Any) -> list[dict[str, str]]:
     out = []
     for f in unit_files:
         name = file_key(f)
-        if name in cited or _settled(name, f, billing, rules, said):
-            continue
+        if name in cited or _settled(name, f, billing, rules, said) or str(f.get("id") or "") in left_out:
+            continue  # a left-out file is counted in Limitations' one sentence, never named
         why = repeats.get(str(f.get("id") or ""))
         why = why or (NO_ENCOUNTER if counts.get(name) == 0 or name in silent else omitted.get(name))
         if why:
@@ -494,13 +509,16 @@ def _account(
     omitted = omitted_by_rule(sr.slug_dir / "runs" / sr.unit.unit)
     silent = silent_reads(sr.slug_dir / "runs" / sr.unit.unit, unit_files)
     repeats = set_aside_files(sr.slug_dir / "runs" / sr.unit.unit)
+    left_out = _left_out_files(sr.slug_dir / "runs" / sr.unit.unit)
     unexplained: list[str] = []
     explained: list[tuple[str, str]] = []
     by_rule: list[dict[str, str]] = []
     for name in sorted(set(in_unit) - cited_files):
         f = in_unit[name]
         reason = _settled(name, f, billing_names, rules, said) or _tiny_image(raw_by_id, f)
-        if reason is None and str(f.get("id") or "") in repeats:
+        if reason is None and str(f.get("id") or "") in left_out:
+            reason = _left_out_reason()
+        elif reason is None and str(f.get("id") or "") in repeats:
             # Every page a repeat print visit_cut set aside: the writer never saw it.
             reason = repeats[str(f.get("id") or "")]
             by_rule.append({"id": str(f.get("id") or ""), "name": name, "reason": reason, "source": REPEAT_SOURCE})

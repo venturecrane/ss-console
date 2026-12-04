@@ -15,8 +15,10 @@ merge's joined ones, citations already ``(Exhibit N - p. M)``) and
   the repair. Not seen, by design: a change of wording with no number,
   negation, value or drug in it.
 * Coverage (``coverage``): clinical values, drug names
-  (``audit/anchors_drugs.txt``) and negated findings (by object word) the
-  kept sections state and the entry does not. Grid lines (flowsheets,
+  (``audit/anchors_drugs.txt``) and clinical negated findings (by the
+  object's clinical words; never consent, financial, leaflet, form-field or
+  instruction text, ``visit_check_negation``) the kept sections state and the
+  entry does not. Grid lines (flowsheets,
   treatment logs) and home-medication lists are never items; set-aside
   prints are not kept sections, so they never are either.
 * An entry no visit holds (a residual window's) gets the fabrication check
@@ -84,6 +86,8 @@ class Entry:
     blocks: list[str]
     file: str
     vid: str = ""
+    #: A HISTORY visit's entry, written by code from its own lines (``layout``): never checked or repaired.
+    code: bool = False
 
     @property
     def text(self) -> str:
@@ -159,6 +163,8 @@ def match(entries: list[Entry], visits: dict[str, VisitPages], alias: dict[str, 
     """Each entry's visit: same date and facility, else the same-date visit
     holding most of its citations (more than half); else none (a residual entry)."""
     for e in entries:
+        if e.code:
+            continue
         same = [v for k, v in visits.items() if k != RESIDUAL and v.date == e.iso]
         hit = [v for v in same if v.facility and _fkey(v.facility) == _fkey(e.provider)]
         if not hit:
@@ -209,7 +215,7 @@ def repair_request(e: Entry, v: VisitPages, r: Result) -> str:
     paras = e.paras()
     where: dict[str, str] = {}
     for k, t in v.pages.items():
-        for label in items_of(t):
+        for label in items_of(t, regions=True):
             where.setdefault(label, page_id(k))
     body = {
         "paragraphs": [{"id": f"P{n + 1}", "text": e.blocks[i]} for n, i in enumerate(paras)],
@@ -325,6 +331,14 @@ def plan(d: Path, rec: dict[str, Any], keep: bool) -> Plan:
     src = originals(d, keep)
     entries = [e for name in FILES for e in read_entries(src[name], name)]
     visits = visit_pages(d, rec, exhibit)
+    from ..medchron.visits import layout as LY
+
+    # A HISTORY visit has no packet and its entry is code's: neither is a visit to check.
+    keys = LY.history_keys(d)
+    for e in entries:
+        e.code = LY.key(e.text) in keys
+    for r in LY.history_rows(d):
+        visits.pop(str(r["vid"]), None)
     match(entries, visits, alias)
     n = Counter(e.vid for e in entries if e.vid)
     return Plan(entries, visits, alias, sorted(k for k, c in n.items() if c > 1),
@@ -337,6 +351,8 @@ def checks(p: Plan) -> list[tuple[str, Entry, VisitPages, bool]]:
     fabrication only (it has no visit sections to cover)."""
     out, n = [], 0
     for e in p.entries:
+        if e.code:
+            continue
         if e.vid:
             out.append((e.vid, e, p.visits[e.vid], True))
         else:
@@ -436,7 +452,7 @@ def measure(run_dir: Path) -> list[str]:
         return [f"no {R.NAME} in {d.name}: not the visit-first form"]
     p = plan(d, rec, keep=False)
     out = [f"unit {d.name}: {len(p.visits) - 1} visits, {len(p.entries)} entries "
-           f"({sum(1 for e in p.entries if not e.vid)} residual), {len(p.repeats)} visits with >1 entry, "
+           f"({sum(1 for e in p.entries if not e.vid and not e.code)} residual), {len(p.repeats)} visits with >1 entry, "
            f"{len(p.empty)} without an entry"]  # fmt: skip
     per: list[int] = []
     tot_f, tot_m, res_f = Counter(), Counter(), Counter()

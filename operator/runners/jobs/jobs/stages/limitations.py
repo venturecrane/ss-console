@@ -40,6 +40,7 @@ from .limitations_rules import (
     _map_unread_lines,
     _merge_lines,
     _prior_history_lines,
+    _relation_lines,
     _rendered_lines,
     _unattributed_lines,
     _review_left_out_lines,
@@ -414,6 +415,7 @@ def section(slug_dir: Path, unit: str | None, log: Callable[[str], None], cfg: A
     o += _unattributed_lines(slug_dir, unit)
     o += _billing_lines(slug_dir, unit, log)
     o += _prior_history_lines(slug_dir, unit)
+    o += _relation_lines(slug_dir, unit)
     o += _review_left_out_lines(slug_dir, unit, log)
     o += _admin_left_out_lines(slug_dir, unit)
     o += _not_used_lines(slug_dir, byid, unit, cfg)

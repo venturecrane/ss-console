@@ -54,6 +54,7 @@ UPDATE_STAGES: tuple[Stage, ...] = (
         exit_map={
             1: (FAILED, "update_base: the delivered package could not be pulled; a rerun pulls it again"),
             2: _HELD_UPDATE,
+            _ubase.EXIT_TWO_SECTIONS: (HELD, _ubase.TWO_SECTIONS),
         },
     ),
     _reuse("decide_selection", requires=("update_base",)),

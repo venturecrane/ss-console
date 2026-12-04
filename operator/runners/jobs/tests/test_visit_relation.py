@@ -23,6 +23,7 @@ from jobs.medchron.visits import (
     record as REC,
     regions as RG,
     relation as RL,
+    signals as SG,
 )
 
 INCIDENT = "2025-03-04"
@@ -477,7 +478,7 @@ MORE_PHRASES = {
         "acute appendicitis",
         "pancreatitis",
         "constipation",
-        "nausea and vomiting",
+        "nausea and vomiting with abdominal pain",
     ],
     "urinary": ["dysuria", "kidney stone"],
     "endocrine": ["thyroid recheck", "high cholesterol"],
@@ -553,7 +554,7 @@ def test_relation_json_records_each_visit_and_its_key(tmp_path):
     assert rec["key"] == claim.key() and rec["counts"] == {RL.R5: 1}
     row = rec["visits"][0]
     assert (row["date"], row["relation"], row["rule"]) == ("2025-09-10", RL.HISTORY, RL.R5)
-    assert row["facility_key"] and row["entry"].startswith("Visit for influenza")
+    assert row["facility_key"] and row["entry"].splitlines()[3].startswith("Visit for influenza")
 
 
 def test_the_key_changes_with_every_input():
@@ -823,3 +824,190 @@ def test_the_ledger_places_every_page_on_a_sample():
     assert LG.ledger_holds(c, got, listed)
     out = LG.lines(c, got, listed)
     assert "ledger: 0 pages in no place, 0 pages split between places (holds)" in out
+
+
+# ---------------------------------------------------------------------------
+# Wrong history and wrong listings found by the $0 measure (every value invented)
+# ---------------------------------------------------------------------------
+THERAPY = "DESERT BLOOM PHYSICAL THERAPY"
+
+
+def session(printed: str, *body: str) -> CUT.Cut:
+    text = f"{THERAPY}\nPHYSICAL THERAPY DAILY NOTE\nSession 7, {printed}\n" + "\n".join(body)
+    row = {"dates": [{"d": printed, "r": "service"}], "facility": THERAPY}
+    return CUT.cut({"pt.pdf": doc(text)}, labels=Rows({("pt.pdf", 1): row}))
+
+
+def test_a_therapy_session_with_nausea_and_dizziness_during_exercises_is_treatment():
+    c = session("09/10/2025", "Subjective: patient reports nausea and dizziness during exercises.",
+                "Therapeutic exercise 30 minutes.")  # fmt: skip
+    ((rel, _),) = by_date(c, decide(c)).values()
+    assert rel == RL.TREATMENT
+    assert RG.unrelated_hits("nausea and dizziness during exercises") == set()
+    assert {"dizziness", "vertigo"} <= set(RG.SEQUELAE["headache"].split("|"))
+
+
+def test_a_therapy_session_is_never_history_whatever_its_complaint():
+    c = session("12/10/2025", "Chief complaint: cough", "Therapeutic exercise 30 minutes.")
+    assert by_date(c, decide(c)) == {"2025-12-10": (RL.TREATMENT, RL.R4_TREATING)}
+
+
+def test_nausea_vomiting_and_epigastric_pain_months_later_is_gi_history():
+    c = visits(("CANYON RIDGE EMERGENCY", "07/10/2025", "Chief complaint: nausea, vomiting and epigastric pain"))
+    assert by_date(c, decide(c)) == {"2025-07-10": (RL.HISTORY, RL.R5)}
+    assert RG.unrelated_hits("nausea and vomiting") == set()
+
+
+def test_a_facility_with_three_region_visits_treats_a_later_unrelated_complaint():
+    c = visits((CLINIC, "04/01/2025", "Chief complaint: neck pain"), (CLINIC, "04/15/2025", "Chief complaint: neck pain"),
+               (CLINIC, "05/01/2025", "Chief complaint: low back pain"), (CLINIC, "12/20/2025", "Chief complaint: cough"))  # fmt: skip
+    assert by_date(c, decide(c))["2025-12-20"] == (RL.TREATMENT, RL.R4_TREATING)
+    two = visits((CLINIC, "04/01/2025", "Chief complaint: neck pain"), (CLINIC, "04/15/2025", "Chief complaint: neck pain"),
+                 (CLINIC, "12/20/2025", "Chief complaint: cough"))  # fmt: skip
+    assert by_date(two, decide(two))["2025-12-20"] == (RL.HISTORY, RL.R5), "two treatment visits are not enough"
+
+
+def test_r5_needs_the_unrelated_reason_on_a_primary_line():
+    c = visits((CLINIC, "09/10/2025", "History of present illness: patient has a cough for a week.\nPlan: rest"))
+    assert by_date(c, decide(c)) == {"2025-09-10": (RL.TREATMENT, RL.R6)}
+
+
+CLINICAL_PROSE = " ".join(["The patient tolerated the session and the home program was reviewed today."] * 40)
+
+
+def test_a_continuation_never_makes_a_long_page_blank_or_takes_it_into_a_clinical_kind_run():
+    rows = LS.listing(residual_cut("Page 2 of 9", CLINICAL_PROSE), None)
+    assert not any(r.kind == LS.BLANK and 2 in r.pages for r in rows)
+    long = " ".join(["Payment is due at the time of service and may be billed to the account."] * 15)
+    rows = LS.listing(residual_cut(CONSENT, long), None)
+    assert not any(r.kind == "Consent form" and 2 in r.pages for r in rows)
+    filing = "SUPERIOR COURT OF THE STATE\nCOMPLAINT FOR DAMAGES\nPlaintiff alleges the following."
+    more = " ".join(["Defendant failed to stop at the signal and struck the vehicle of the plaintiff."] * 15)
+    lines = [r.line for r in LS.listing(residual_cut(filing, more), None)]
+    assert lines == ["Court or legal filing (FILE: forms.pdf, p. 1-2)"]
+
+
+QEEG = ("Montage: bipolar longitudinal\nSensitivity 7 uV/mm\nFrontal alpha power 12.4 uV\n"
+        "Temporal theta 3.1 Hz\nParietal beta 18.2\nOccipital delta 2.2")  # fmt: skip
+
+
+def test_an_eeg_page_holding_report_values_or_prose_never_lists():
+    assert LS.kind_of(EEG_PAGE, None) == PGK.EEG_FIGURE
+    assert LS.kind_of(QEEG, None) is None
+    assert LS.kind_of(EEG_PAGE + "\nz-score 2.1", None) is None
+    assert LS.kind_of(EEG_PAGE + "\n" + " ".join(["channel"] * 60), None) is None, "60 raw words or more"
+
+
+ITEMIZED = "\n".join(
+    ["ITEMIZATION OF MEDICAL SERVICES", "Date of service  Code  Description  Amount"]
+    + [f"04/{d:02d}/2025  97110  Therapeutic exercise  {120 + d}.00" for d in range(1, 9)]
+    + ["S13.4XXA  M54.2", "Total 1,032.00"]
+)
+
+
+def test_an_itemization_of_services_is_billing_and_never_listed():
+    assert PGK.itemization(ITEMIZED)
+    assert not PGK.itemization(MISC)
+    c = residual_cut(ITEMIZED, ITEMIZED.replace("04/", "05/"))
+    assert LS.listing(c, None) == []
+    assert c.files[0].residual_pages.get(1) == "billing"
+
+
+def test_a_results_page_or_a_follow_up_line_never_lists():
+    assert LS.kind_of(MISC + " Total score 24 of 30, 62nd percentile.", None) is None
+    rows = "\n".join(f"Trial {i}: {20 + i} sec" for i in range(4))
+    assert LS.kind_of(MISC + "\n" + rows, None) is None
+    for line in ("Follow up in 2 weeks.", "Follow-up: 6 weeks", "Return in 3 months.", "RTC 4 weeks."):
+        assert LS.kind_of(MISC + "\n" + line, None) is None, line
+
+
+def test_a_window_copys_remainder_is_never_listed():
+    a = f"{MISC}\n{MISC.replace('ten', 'twenty')}\n{MISC.replace('ten', 'thirty')}"
+    c = CUT.cut({"a.pdf": doc(a), "b.pdf": doc(a + "\nA second copy went to counsel.")}, labels=Rows({}))
+    assert c.files[1].residual
+    assert not [r for r in LS.listing(c, None) if r.file_id == "b.pdf"]
+
+
+def test_a_window_copy_dated_for_another_visit_keeps_its_date_line_as_addendum():
+    table = "\n".join(f"Exercise {n}: bridges 3 sets of 10 reps, rows 3 sets of 12 reps, band walks" for n in range(6))
+    banner = "Patient: Sample Patient DOB: 01/02/1980 MRN 5512 Visit {}"
+    cover, copy = f"{banner.format('04/02/2025')}\n{table}", f"{banner.format('04/09/2025')}\n{table}"
+    c = CUT.cut({"a.pdf": doc(cover), "b.pdf": doc(copy)}, labels=Rows({}))
+    fb = c.files[1]
+    assert fb.aside, "the copy is set aside"
+    cover_dates = {d for _, _, t in c.files[0].residual for d in SG.dates_in(t)}
+    taken = {d for a in fb.aside for _, _, t in a.section.lines for d in SG.dates_in(t)}
+    assert taken <= cover_dates
+    assert any("2025-04-09" in SG.dates_in(t) for _, _, t in fb.residual)
+
+
+# ---------------------------------------------------------------------------
+# Two incidents: a request covering two accidents uses every date of loss
+# ---------------------------------------------------------------------------
+
+SECOND = "2025-08-01"
+
+
+def two(c: CUT.Cut, others: tuple[str, ...], injuries: str = "lumbar strain and neck strain", pre: str = "include"):
+    return by_date(c, RL.decide(c, RL.Claim(injuries, INCIDENT, 45, pre, others)))
+
+
+def test_two_incidents_r1_takes_a_loss_line_printing_either_date():
+    c = visits((CLINIC, "09/10/2025", "Date of injury: 08/01/2025\nChief complaint: influenza"))
+    assert two(c, (SECOND,))["2025-09-10"] == (RL.TREATMENT, RL.R1)
+    assert two(c, ())["2025-09-10"] == (RL.HISTORY, RL.R5), "control: one incident, the loss line is another date"
+
+
+def test_two_incidents_thirty_days_run_from_either_incident():
+    c = visits((CLINIC, "08/20/2025", "Chief complaint: influenza"))
+    assert two(c, (SECOND,))["2025-08-20"] == (RL.TREATMENT, RL.R4_DAYS)
+    assert two(c, ())["2025-08-20"] == (RL.HISTORY, RL.R5)
+
+
+def test_two_incidents_before_the_incident_means_before_the_earliest():
+    c = visits(
+        (CLINIC, "01/10/2025", "Chief complaint: influenza"),
+        (CLINIC, "06/01/2025", "Chief complaint: influenza"),
+    )
+    got = RL.decide(c, RL.Claim("lumbar strain", SECOND, 45, "itemize_all", (INCIDENT,)))
+    assert by_date(c, got) == {"2025-01-10": (RL.TREATMENT, RL.ITEMIZED), "2025-06-01": (RL.HISTORY, RL.R5)}
+
+
+def test_two_incidents_seed_claim_regions_from_the_r1_visits_of_either():
+    c = visits(
+        (CLINIC, "08/02/2025", "Date of accident: 08/01/2025\nAssessment:\n1. Cervical strain"),
+        (CLINIC, "02/10/2026", "Chief complaint: neck pain"),
+    )
+    assert two(c, (SECOND,), injuries="")["2026-02-10"] == (RL.TREATMENT, RL.R4_REGION)
+    assert two(c, (), injuries="")["2026-02-10"] == (RL.TREATMENT, RL.NO_REGIONS)
+
+
+def test_two_incidents_the_clot_window_runs_from_the_latest_incident_before_the_visit():
+    c = visits((CLINIC, "12/01/2025", "Reason for visit: DVT of the left calf"))
+    assert two(c, (SECOND,))["2025-12-01"] == (RL.TREATMENT, RL.R4_SEQUELA)
+    assert two(c, ())["2025-12-01"] != (RL.TREATMENT, RL.R4_SEQUELA), "control: 272 days after the one incident"
+
+
+def test_two_incidents_change_the_relation_key_and_one_keeps_it():
+    one = RL.Claim("neck strain", INCIDENT)
+    assert RL.Claim("neck strain", INCIDENT, others=()).key() == one.key()
+    assert RL.Claim("neck strain", INCIDENT, others=(SECOND,)).key() != one.key()
+    assert RL.Claim("neck strain", INCIDENT, others=(SECOND,)).dates == [INCIDENT, SECOND]
+
+
+def test_the_job_carries_every_incident_date(tmp_path):
+    import pytest
+    import yaml
+
+    from jobs.medchron import job as job_mod
+    from jobs_testkit import job_yaml
+
+    body = yaml.safe_load(job_yaml(tmp_path))
+    first = body["incident"]["date"]
+    assert job_mod.parse(body, path=tmp_path / "job.yaml").incident_dates == [first]
+    body["incident"]["dates"] = ["2027-02-03", first]
+    j = job_mod.parse(body, path=tmp_path / "job.yaml")
+    assert (j.incident_date, j.other_incident_dates, j.incident_dates) == (first, ["2027-02-03"], [first, "2027-02-03"])
+    body["incident"]["dates"] = ["02/03/2027"]
+    with pytest.raises(job_mod.JobError, match="incident.dates"):
+        job_mod.parse(body, path=tmp_path / "job.yaml")

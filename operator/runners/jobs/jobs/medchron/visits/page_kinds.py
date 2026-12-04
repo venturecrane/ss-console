@@ -17,14 +17,22 @@ each kind has its own guard below.
   collected and received headings, and no result (no value, no result,
   reference range, flag or abnormal word).
 * An EEG or monitoring figure page: two of its montage words, fewer than
-  PROSE_MAX words of prose, and never an impression, interpretation,
-  findings, assessment or conclusion.
+  PROSE_MAX words on the WHOLE page as printed, and never a reading word
+  (finding, impression, interpretation, abnormal, elevated, reduced, z-score,
+  percentile, assessment, conclusion) nor a brain region or band with a
+  value ("frontal alpha 12.4", "theta 3.1"): a QEEG report is care.
 
 And last, the general rule (``no_care``): an untitled page of at least
 ``listing.BLANK_WORDS`` words lists as OTHER when it carries no care at all:
 no affirmed body region or sequela word, no line that opens a visit, no
 date-of-service or encounter heading, and none of the words of a reading
-(``READING``). A negated mention is no care ("no known allergies" on a form).
+(``READING``), and no result (``RESULT``: a score, percentile, result,
+value or normal range, or RESULT_ROWS lines of numbers with units). A
+negated mention is no care ("no known allergies" on a form).
+
+``itemization``: a page of itemized medical services (amounts beside
+procedure codes or ICD-10 codes, or a date-of-service column with amounts)
+and no care heading is billing; ``listing`` marks it so and never lists it.
 """
 
 from __future__ import annotations
@@ -58,7 +66,13 @@ _LAB_WORDS = ("accession", "specimen", "collected", "received")
 _LAB_RESULT = _rx(r"results?|reference (?:range|interval)|ref\.? range|flag|abnormal|normal range|units?")
 _EEG = _rx(r"montage|sensitivity|[µu]v(?:/mm)?|mm/s(?:ec)?|channels?|electrodes?|lff|hff|notch|fp[12]|eeg|ekg|"
            r"telemetry|epoch|amplitude|hz")  # fmt: skip
-_EEG_NOT = _rx(r"impressions?|interpretation|findings|assessment|conclusions?|summary")
+_EEG_NOT = _rx(
+    r"impressions?|interpretations?|findings?|assessment|conclusions?|summary|abnormal\w*|elevat\w*|"
+    r"reduc\w*|z[- ]?scores?|percentiles?"
+)
+#: A brain region or a frequency band with a value near it (a QEEG report's findings).
+_EEG_VALUE = re.compile(r"(?i)\b(?:frontal|temporal|parietal|occipital|alpha|beta|theta|delta)\b[^\n\d]{0,30}\d")
+_RAW_WORDS = re.compile(r"[A-Za-z0-9']+")
 #: The words of a reading, an exam or a plan: a page carrying one is care, whatever it lacks.
 READING = _rx(
     r"impressions?|interpretation|findings|assessment|diagnos\w*|plan|history|exam\w*|medical(?:ly)? necess\w*"
@@ -68,7 +82,15 @@ ENCOUNTER = _rx(
     r"date of (?:service|visit|encounter|admission)|dos|service date|visit date|admit(?:ted)? date|"
     r"encounter(?: date| no\.?| number| #| id)?"
 )
-_PROSE_LINE = 6
+#: A result: a page carrying one is care (a test's scores, a lab's values).
+RESULT = _rx(r"scores?|percentiles?|results?|values?|normal range|reference (?:range|interval)")
+_UNIT_ROW = re.compile(r"(?i)\d+(?:\.\d+)?\s*(?:%|mg|mcg|ms|hz|[µu]v|mm|cm|kg|lbs?|sec|ml|mmhg|bpm|points?)(?![a-z])")
+#: This many lines carrying a number with a unit make a table of results.
+RESULT_ROWS = 3
+_AMOUNT = re.compile(r"\$?\b\d{1,3}(?:,\d{3})*\.\d{2}\b")
+_CPT = re.compile(r"(?<![\d.$,])\d{5}(?:-[A-Z0-9]{2})?(?![\d.,])")
+_ICD10 = re.compile(r"\b[A-TV-Z]\d{2}\.[0-9A-Z]{1,4}\b")
+_DOS = _rx(r"date of service|dates of service|dos|service date")
 
 
 def _top(text: str) -> str:
@@ -88,8 +110,9 @@ def signature_kind(text: str) -> str | None:
         return INSURER
     if sum(1 for w in _LAB_WORDS if re.search(rf"(?i)\b{w}\b", top)) >= 2 and not _has_result(whole):
         return LAB_LIST
-    if len({m.group(0).lower() for m in _EEG.finditer(whole)}) >= 2 and _prose(whole) < PROSE_MAX:
-        return None if _EEG_NOT.search(whole) else EEG_FIGURE
+    if len({m.group(0).lower() for m in _EEG.finditer(whole)}) >= 2:
+        figure = len(_RAW_WORDS.findall(text or "")) < PROSE_MAX
+        return EEG_FIGURE if figure and not _EEG_NOT.search(whole) and not _EEG_VALUE.search(text or "") else None
     return None
 
 
@@ -99,21 +122,26 @@ def _has_result(text: str) -> bool:
     return bool(_LAB_RESULT.search(text)) or bool(values(text))
 
 
-def _prose(text: str) -> int:
-    """Words on lines of at least _PROSE_LINE words: sentences, not a figure's labels."""
-    n = 0
-    for t in text.splitlines():
-        words = re.findall(r"[A-Za-z]{2,}", t)
-        if len(words) >= _PROSE_LINE:
-            n += len(words)
-    return n
-
-
 def no_care(text: str) -> bool:
     """The page carries no care (the general rule; the caller has already
     refused handwriting, a care heading or sentence, a drug and a labelled value)."""
     t = S.clean(text)
-    if READING.search(t) or ENCOUNTER.search(t) or RG.mentions(A.affirmed(t)):
+    if READING.search(t) or ENCOUNTER.search(t) or RESULT.search(t) or RG.mentions(A.affirmed(t)):
+        return False
+    if sum(1 for x in t.splitlines() if _UNIT_ROW.search(x)) >= RESULT_ROWS:
         return False
     lines = [x for x in t.splitlines() if x.strip()]
     return not any(S.opening(x, lines[i - 1] if i else "", top=True) for i, x in enumerate(lines))
+
+
+def itemization(text: str) -> bool:
+    """Itemized medical services: two lines with an amount beside a procedure code,
+    or two amounts with two ICD-10 codes or a date-of-service column (the caller
+    refuses a page with a care heading or sentence first)."""
+    lines = (text or "").splitlines()
+    priced = [x for x in lines if _AMOUNT.search(x)]
+    if len(priced) < 2:
+        return False
+    if sum(1 for x in priced if _CPT.search(_AMOUNT.sub(" ", x))) >= 2:
+        return True
+    return len(_ICD10.findall(text or "")) >= 2 or bool(_DOS.search(text or ""))
