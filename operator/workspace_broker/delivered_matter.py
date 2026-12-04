@@ -178,6 +178,8 @@ SENTENCES: dict[str, dict[str, str]] = {
             "each named exactly as filed."
         ),
         "revise_history": "The earlier versions stay in each file's version history.",
+        # A formatting-only revision (revise/format_run.py): each change in his words, then the pages.
+        "revise_format_lead": "Only the formatting changed; no word did:",
         "revise_notes": "The attorney notes list each change asked for, whether it was made, and why any was not.",
         "revise_unchanged": (
             "No new version of the document for matter {number} was filed, because nothing in the brief would "
@@ -482,6 +484,7 @@ def _revise_delivered(row: dict[str, Any], files: list[Any], delivery: dict[str,
         return _revise_sets(number, sets, files, delivery)
     notes = bool(names(files, "attorney_notes"))
     lead, bare = ("revise_lead", "revise_lead_bare") if notes else ("revise_doc_lead", "revise_doc_lead_bare")
+    fmt = [t for t in (_text(x) for x in delivery.get("format_lines") or []) if t]
     return compose(
         paragraph(
             first(
@@ -491,6 +494,7 @@ def _revise_delivered(row: dict[str, Any], files: list[Any], delivery: dict[str,
             _s("drafting", "revise_history"),
             _s("drafting", "revise_notes") if notes else None,
         ),
+        lines(_s("drafting", "revise_format_lead") or "", *fmt) if fmt else "",
         _markers(delivery),
         _not_covered(delivery),
         _s("drafting", "outside") or "",

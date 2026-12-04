@@ -43,6 +43,13 @@ class Allow:
     CHART_FONT = re.compile(r"^tbl/tr\[\d+\]/tc\[\d+\]/p\[\d+\]/r\[\d+\]/rPr\[0\](/(sz|szCs)\[0\]@?)?$")
     CHART_FILL = re.compile(r"^tbl/tr\[\d+\]/tc\[\d+\]/tcPr\[0\](/shd\[0\]@?)?$")
     CHART_BORDERS = re.compile(r"^tbl/tblPr\[0\]/tblBorders\[0\](/\w+\[0\]@?)?@?$")
+    #: A section's page margins (a format-only revision): its pgMar's attributes, nothing else of the section.
+    PAGE_MARGINS = re.compile(r"^(?:p/pPr\[0\]/sectPr\[0\]|sectPr)/pgMar\[0\]@$")
+    #: A body text run's type size (a format-only revision): its sz and szCs, and the rPr that holds them.
+    FONT_SIZE = re.compile(r"^p/(?:hyperlink\[\d+\]/)?r\[\d+\]/rPr\[0\](/(?:sz|szCs)\[0\]@?)?$")
+    #: A body table kept in its place when the page margins move (``revise/table_place.py``): its
+    #: indent, its width, a floating table's horizontal offset, and the tblPr that holds them.
+    TABLE_PLACE = re.compile(r"^tbl/tblPr\[0\](/(?:tblInd|tblW|tblpPr)\[0\]@?)?$")
     ANYWHERE = re.compile(r"")
 
     @staticmethod
