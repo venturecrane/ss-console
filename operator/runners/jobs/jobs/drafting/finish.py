@@ -470,7 +470,8 @@ class Finish(FinishReview):
     def _render_unit(self, u: Unit, md: str, digest: str) -> None:
         if self._is_done(u.stage("rendered")):
             return
-        doc, style = conform.at_render(self, u, render.split_notes(md)[0])  # the firm's habits (paper/conform.py)
+        styled = conform.at_render(self, u, render.split_notes(md)[0])  # the firm's habits (paper/conform.py)
+        doc = styled.doc
         lines = self._block_lines()
         address = [
             x for x in lines[1:] if not re.search(r"(?i)@|\(\d{3}\)|telephone|facsimile|fax|\bLLP\b|\bLLC\b|\bPC\b", x)
@@ -488,7 +489,7 @@ class Finish(FinishReview):
         )
         attachments = self.firm.data["attachments"]
         res = format_check.check(path, self.cls, checked, digest, self.corpus(), paper, cites, attachments)
-        attached += conform.rendered(path, style)  # a habit left as drafted, for the attorney
+        attached += conform.rendered(path, styled.profile, styled.checked)  # a habit left as drafted, for the attorney
         if self.cls == "discovery_set":
             # A capitalized term the set uses and never defines: the code check
             # that blocks, behind the audit's TERM verdict (compose.py).
@@ -509,10 +510,10 @@ class Finish(FinishReview):
             self._put(u.stage("gate"), {"status": "reopened"})
             self._render_unit(u, self._gate(u, (u.data / FINAL).read_text(encoding="utf-8")), digest)
             return
+        # A held habit of the firm's papers departed from: ours, last, no repair (paper/conform.py; unit_holds.py).
+        res.fails += conform.refusals(path, styled.profile, styled.held, styled.exempt)
         if not res.ok:
-            raise DraftingFailed(
-                "format_check: the format check refused the rendered document: " + "; ".join(res.fails)[:400]
-            )
+            raise DraftingFailed(format_check.REFUSED + "; ".join(res.fails)[:400])
         index = self._alone_index(u, dest, fmt, paper, made_in, digest, cites)
         self._uwrite(
             u,

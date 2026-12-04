@@ -19,6 +19,12 @@ response job: a later set was never composed. Each served set is its own unit
   set's reason named (one set: its own reason, exactly as before).
 
 A propounded set (``discovery_set``) or a one-document job ends as it always did.
+
+2026-12-03: a served set whose rendered draft departs from the firm's own
+finished papers on a habit the firm's file holds (``paper/conform.refusals``)
+is held the same way: its ending is a format refusal made only of firm-paper
+findings (``FIRM_PAPER``), so one set's departure holds that set and not the
+whole job. A format refusal naming anything else ends the job as before.
 """
 
 from __future__ import annotations
@@ -29,10 +35,15 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
+from .format_check import REFUSED
 from .outcome import DraftingFailed
+from .paper.conform import PREFIX
 
 HOLDS = "unit-holds.json"
 CODE = "audit_unrepaired"
+#: A format refusal whose first finding is the firm's paper. ``finish._render_unit``
+#: adds those findings last, so the refusal starts with one only when it names nothing else.
+FIRM_PAPER = REFUSED + PREFIX
 _WHY = "held for SMD; the other sets went on"
 _LOCK = threading.Lock()
 
@@ -48,11 +59,12 @@ def _holdable(run: Any, unit: Any) -> bool:
 
 def guarded(run: Any, unit: Any, work: Callable[[], None]) -> None:
     """``work`` (one unit's draft, gate and render); a served set's unrepaired
-    audit recorded as that set's hold instead of the job's ending."""
+    audit, or its departure from the firm's paper, recorded as that set's hold
+    instead of the job's ending."""
     try:
         work()
     except DraftingFailed as exc:
-        if not (_holdable(run, unit) and str(exc).startswith(CODE + ":")):
+        if not (_holdable(run, unit) and str(exc).startswith((CODE + ":", FIRM_PAPER))):
             raise
         with _LOCK:
             held = load(run.data)
@@ -74,7 +86,11 @@ def _page(run: Any, unit: Any, reason: str) -> None:
         "job_id": str(run.job.job_id),
         "set": unit.label,
         # Each finding kind's name, however the reason words its places ("DRIFTS at No. 2").
-        "kinds": [*(dict.fromkeys(re.findall(r"\b[A-Z][A-Z_]{2,}\b", m.group(2))) if m else []), "held for SMD"],
+        "kinds": [
+            *(dict.fromkeys(re.findall(r"\b[A-Z][A-Z_]{2,}\b", m.group(2))) if m else []),
+            *([PREFIX] if reason.startswith(FIRM_PAPER) else []),
+            "held for SMD",
+        ],
         "count": int(m.group(1)) if m else 1,
         "why": _WHY,
     }
@@ -106,9 +122,13 @@ def after(run: Any) -> None:
             rb._write(p, [r for r in rec if r.get("why") != _WHY])
     if len(rows) == 1:
         raise DraftingFailed(rows[0]["reason"])
+    # The sets' own reason code when they share one (a firm-paper hold is a
+    # format refusal), else the audit's, as before.
+    codes = {r["reason"].partition(":")[0] for r in rows}
+    code = codes.pop() if len(codes) == 1 else CODE
     raise DraftingFailed(
-        f"{CODE}: every served set was held for SMD: "
-        + "; ".join(f"{r['label']}: {r['reason'].removeprefix(CODE + ': ')}" for r in rows)
+        f"{code}: every served set was held for SMD: "
+        + "; ".join(f"{r['label']}: {r['reason'].removeprefix(code + ': ')}" for r in rows)
     )
 
 

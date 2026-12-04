@@ -44,6 +44,20 @@ The template is the one the draft fits on the profile's core fields
 (``profile.CORE``), else the one most of the firm's papers follow, among
 those agreeing on whether definitions are present at all.
 
+A third step holds the job, and only where the firm's file asks:
+
+* :func:`refusals` holds the draft to the habits the firm's file names
+  (``paper_profiles.<type>.hold``). A held field the chosen template holds
+  ONE value for, that template resting on ``HOLD_MIN_PAPERS`` or more of the
+  firm's papers, and the rendered draft showing another value, is a refusal
+  of the quality checker ("firm paper (template t1): definitions.numbered
+  expected false got true"), not a note. A field the firm's papers disagree
+  on never refuses. A rendered file the reader cannot read, for a type with
+  held fields, is a refusal naming that. A response whose definitions may
+  restate the served paper's (:func:`draft` leaves them as drafted) is exempt
+  on the definitions fields (``DEFINITION_FIELDS``). No ``hold``: nothing
+  refuses, and the job is what it was.
+
 The job calls both only for a unit whose type the firm pinned a profile for
 (``finish._render_unit`` through :func:`for_unit`); with none pinned neither
 runs, so the draft is byte for byte what it was.
@@ -51,12 +65,13 @@ runs, so the draft is byte for byte what it was.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
-from .profile import CORE, StyleProfile, Template, Value, measure
+from .profile import CORE, FIELDS, StyleProfile, Template, Value, measure
 
 #: One quoted defined term: its bold mark, quote, words, punctuation inside the
 #: closing quote, closing quote, punctuation after it, closing bold mark.
@@ -261,42 +276,158 @@ def draft(md: str, profile: StyleProfile, served: str | None = "") -> tuple[str,
     return new, [f"firm style (template {t.name}): {len(rows)} definition opening(s) put in the firm's habits"]
 
 
-def rendered(path: Path, profile: StyleProfile | None) -> list[str]:
+#: The prefix of every refusal :func:`refusals` gives (``unit_holds`` holds the set on it).
+PREFIX = "firm paper"
+#: A template fewer of the firm's papers show never refuses a draft: one paper
+#: is a layout, not yet a habit. A constant of the check, not a firm's habit.
+HOLD_MIN_PAPERS = 2
+#: The fields a response whose definitions may restate the served paper's is exempt on.
+DEFINITION_FIELDS = (
+    "definitions.present",
+    "definitions.numbered",
+    "term_quote.mark",
+    "term_quote.punct",
+    "plural_form",
+    "plural_join",
+)
+
+
+class Styled(NamedTuple):
+    """What :func:`at_render` gives the job: the draft in the firm's habits,
+    the profile it was held to, the fields the firm holds it to, and the
+    fields it is exempt on."""
+
+    doc: str
+    profile: StyleProfile | None
+    held: tuple[str, ...] = ()
+    exempt: tuple[str, ...] = ()
+
+    @property
+    def checked(self) -> tuple[str, ...]:
+        """The held fields :func:`refusals` checks: held, less the exempt."""
+        return tuple(h for h in self.held if h not in self.exempt)
+
+
+def rendered(path: Path, profile: StyleProfile | None, held: tuple[str, ...] = ()) -> list[str]:
     """Each definitions habit and section title of the rendered file that
-    still differs from the firm's template, as lines for the attorney notes.
-    No profile, a file the reader cannot read, a profile value of an odd
-    shape, or any other error, says nothing: a style note never fails the job
-    it describes."""
+    still differs from the firm's template, as lines for the attorney notes;
+    a held field :func:`refusals` refuses on is not also a note. No profile,
+    a file the reader cannot read, a profile value of an odd shape, or any
+    other error, says nothing: a style note never fails the job it describes."""
     if profile is None:
         return []
     try:
-        return _notes(path, profile)
+        return _notes(path, profile, held)
     except Exception:  # noqa: BLE001 - a style note never fails the job it describes
         return []
 
 
-def _notes(path: Path, profile: StyleProfile) -> list[str]:
+def _read(path: Path) -> Any:
     from . import blocks as blocks_mod, read as read_mod
-    from .model import Unread
 
-    paper = read_mod.read(blocks_mod.read_docx(path))
-    if isinstance(paper, Unread):
-        return []
+    return read_mod.read(blocks_mod.read_docx(path))
+
+
+def measured(paper: Any) -> dict[str, list[Any]]:
+    """What ``paper`` shows on each profile field. The comma is measured on
+    single terms that have one: the profile's value never says a comma belongs
+    before "means" (the module docstring)."""
     seen = measure(paper)
-    # The comma is measured on single terms that have one: the profile's value
-    # never says a comma belongs before "means" (the module docstring).
     seen["term_quote.punct"] = [
         (d.punct, d.ids[0]) for d in paper.definitions if d.plural_form == "none" and d.punct != "none"
     ]
+    return seen
+
+
+def _misses(t: Template, seen: dict[str, list[Any]]) -> dict[str, tuple[list[Value], list[Value]]]:
+    """Each field the paper departs from ``t`` on: what ``t`` holds, and the
+    paper's values it does not."""
+    out = {}
+    for name in FIELDS:
+        want = t.variants(name)
+        bad = [v for v, _b in seen.get(name, []) if want and not _fits(t, name, v)]
+        if bad:
+            out[name] = (want, bad)
+    return out
+
+
+def _refuses(t: Template, want: list[Value]) -> bool:
+    """A departure from ``t`` on a held field refuses: the template's papers
+    agree on ONE value and enough of the firm's papers rest on it."""
+    return len(want) == 1 and t.documents >= HOLD_MIN_PAPERS
+
+
+def refused_fields(
+    paper: Any, profile: StyleProfile, held: tuple[str, ...], exempt: tuple[str, ...] = ()
+) -> list[tuple[str, str, Value, Value]]:
+    """``(template, field, expected, got)`` for each held field (less
+    ``exempt``) the read ``paper`` departs from the firm's template on (the
+    module docstring). With no template agreeing on whether definitions are
+    present, the one most of the firm's papers follow holds it."""
+    seen = measured(paper)
+    t = choose(profile, {k: v[0][0] for k, v in seen.items() if v})
+    t = t or max(profile.templates, key=lambda x: x.documents, default=None)
+    if t is None:
+        return []
+    return [
+        (t.name, name, want[0], bad[0])
+        for name, (want, bad) in _misses(t, seen).items()
+        if name in held and name not in exempt and _refuses(t, want)
+    ]
+
+
+def refused(paper: Any, profile: StyleProfile, held: tuple[str, ...], exempt: tuple[str, ...] = ()) -> list[str]:
+    """:func:`refused_fields` as the quality checker's refusal lines."""
+    return [
+        f"{PREFIX} (template {t}): {name} expected {_shown(want)} got {_shown(got)}"
+        for t, name, want, got in refused_fields(paper, profile, held, exempt)
+    ]
+
+
+def refusals(
+    path: Path, profile: StyleProfile | None, held: tuple[str, ...], exempt: tuple[str, ...] = ()
+) -> list[str]:
+    """The quality checker's refusals of the rendered first draft at ``path``
+    on the habits the firm holds it to. No held field: none. A profile that
+    does not read, a rendered file the reader cannot read, or a check that
+    cannot run, is a refusal naming that: a held habit is never passed unread."""
+    if not held:
+        return []
+    from .model import Unread
+
+    if profile is None:
+        return [f"{PREFIX}: the firm's style profile does not read, so the habits it holds cannot be checked"]
+    try:
+        paper = _read(path)
+        if isinstance(paper, Unread):
+            return [
+                f"{PREFIX}: the rendered draft does not read (region {paper.region}); its held habits are unchecked"
+            ]
+        return refused(paper, profile, held, exempt)
+    except Exception as exc:  # noqa: BLE001 - a check that cannot run refuses; it never passes a draft unread
+        return [f"{PREFIX}: the rendered draft could not be checked ({exc.__class__.__name__})"]
+
+
+def _shown(v: Value) -> str:
+    return json.dumps(v, ensure_ascii=False) if isinstance(v, bool) else str(v)
+
+
+def _notes(path: Path, profile: StyleProfile, held: tuple[str, ...] = ()) -> list[str]:
+    from .model import Unread
+
+    paper = _read(path)
+    if isinstance(paper, Unread):
+        return []
+    seen = measured(paper)
     t = choose(profile, {k: v[0][0] for k, v in seen.items() if v})
     if t is None:
         return []
+    misses = _misses(t, seen)
     out = []
     for name, said in _SAID.items():
-        want = t.variants(name)
-        bad = [v for v, _b in seen.get(name, []) if want and not _fits(t, name, v)]
-        if not bad:
+        if name not in misses or (name in held and _refuses(t, misses[name][0])):
             continue
+        want, bad = misses[name]
         if name == "definitions.numbered" and isinstance(bad[0], bool):
             out.append(f"Firm style, {said}: {_YES_NO[bad[0]]}")
         else:
@@ -357,24 +488,66 @@ def served_paper(run: Any, u: Any) -> str | None:
     return doc.text if doc is not None and doc.text.strip() else None
 
 
-def at_render(run: Any, u: Any, doc: str) -> tuple[str, StyleProfile | None]:
+def held_for(run: Any, u: Any) -> tuple[str, ...]:
+    """The fields the firm holds this unit's type to (``paper_profiles.held``)."""
+    from .. import paper_profiles
+
+    return paper_profiles.held(getattr(run.firm, "data", None) or {}, profile_type(run.cls, u.variant))
+
+
+def restates_served(md: str, served: str | None) -> bool:
+    """Whether a response's definitions may restate the served paper's: no
+    served paper in hand, or one quoting any of its defined terms (the guard
+    :func:`draft` leaves them as drafted on). A section code cannot split is
+    read for every quoted term in the draft."""
+    if served is None:
+        return True
+    try:
+        terms = _terms([m for _at, m in _section(md)[0]])
+    except _Unsure:
+        terms = {" ".join(m.group(3).split()) for m in re.finditer(_TERM, md)}
+    return bool(terms) and _quoted_in(served, terms)
+
+
+def at_render(run: Any, u: Any, doc: str) -> Styled:
     """``finish._render_unit``'s one call: the unit's draft in the firm's
-    habits and the profile it was held to (for :func:`rendered`); with no
-    profile pinned for its type, the draft unchanged and None. A response is
-    held against its full served paper (:func:`served_paper`); any error
-    leaves the draft as drafted."""
+    habits, the profile it was held to (for :func:`rendered` and
+    :func:`refusals`), the fields the firm holds it to and the fields it is
+    exempt on; with no profile pinned for its type, the draft unchanged and
+    None. A response is held against its full served paper
+    (:func:`served_paper`); any error leaves the draft as drafted."""
     style = for_unit(run.firm, run.cls, u.variant, run.log)
+    held = held_for(run, u)
     if style is None:
-        return doc, None
+        return Styled(doc, None, held)
     try:
         served = served_paper(run, u) if run.cls == "discovery_response" else ""
         new, changed = draft(doc, style, served)
+        exempt = DEFINITION_FIELDS if served != "" and restates_served(doc, served) else ()
     except Exception as exc:  # noqa: BLE001 - the firm's habits never fail the job
         run.log(f"  firm style: not applied ({exc.__class__.__name__}); drafted as is")
-        return doc, style
+        return Styled(doc, style, held)
     for line in changed:
         run.log(f"  {line}")
-    return new, style
+    return Styled(new, style, held, exempt)
 
 
-__all__ = ["at_render", "choose", "draft", "for_unit", "profile_type", "rendered", "served_paper"]
+__all__ = [
+    "DEFINITION_FIELDS",
+    "HOLD_MIN_PAPERS",
+    "PREFIX",
+    "Styled",
+    "at_render",
+    "choose",
+    "draft",
+    "for_unit",
+    "held_for",
+    "measured",
+    "profile_type",
+    "refusals",
+    "refused",
+    "refused_fields",
+    "rendered",
+    "restates_served",
+    "served_paper",
+]

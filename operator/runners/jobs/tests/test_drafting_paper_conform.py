@@ -361,7 +361,7 @@ def test_an_odd_profile_value_never_fails_the_job(tmp_path, pricing):
         mock.patch.object(conform, "for_unit", return_value=odd),
         mock.patch.object(conform, "draft", side_effect=TypeError("x")),
     ):
-        assert conform.at_render(Run(), U(), ONE) == (ONE, odd)
+        assert conform.at_render(Run(), U(), ONE) == (ONE, odd, (), ())
     assert any("not applied" in line for line in Run.logged)
 
 

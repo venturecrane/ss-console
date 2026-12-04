@@ -71,9 +71,10 @@ The schema (the engagements author writes to exactly this)::
                  set one rides on stops before spend (rules_uncoded.py)
     discovery_counts: {<variant>: {min?, max?}}   OPTIONAL, a propounded set's
                  request count targets (counts.py); absent, counts as before
-    paper_profiles: {<paper type>: {path}}   OPTIONAL, the style profile a filed
-                 set's revision and a first draft of a set or a response
-                 are written to (paper_profiles.py)
+    paper_profiles: {<paper type>: {path, hold?: [<profile field>, ...]}}   OPTIONAL,
+                 the style profile a filed set's revision and a first draft of
+                 a set or a response are written to; a first draft departing
+                 from it on a ``hold`` field is refused (paper_profiles.py)
 
 ``delivery`` is the one optional section: the matter numbers a job may file to
 when they are not the matter it read (the firm's Operator library matter, for
