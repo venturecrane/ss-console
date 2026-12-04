@@ -146,7 +146,7 @@ def test_defendant_columns_are_filtered_and_ordered(tmp_path: Path):
     assert "Served\nDefendant" in page and "Def Two" in page and "2026-02-03" in page
 
 
-# ---- a bad recipe is refused at load -----------------------------------------------------------
+# ---- a bad recipe prints the default and tells SMD; it never refuses the firm file ----------------
 @pytest.mark.parametrize(
     "body, says",
     [
@@ -166,9 +166,32 @@ def test_defendant_columns_are_filtered_and_ordered(tmp_path: Path):
         ("all", "printout: expected a map"),
     ],
 )
-def test_a_bad_recipe_is_refused_by_the_firm_file(body: Any, says: str):
-    problems = firm.validate(firm_data(printout=body))
+def test_a_bad_recipe_prints_the_default_and_names_its_problem(body: Any, says: str):
+    data = firm_data(printout=body)
+    problems = layout.refused(data)
     assert any(p.startswith(says) for p in problems), problems
+    assert firm.validate(data) == []  # the status list still runs
+    assert layout.of(data) == layout.DEFAULT
+
+
+def test_a_refused_recipe_is_logged_and_raises_smds_alert():
+    logged: list[str] = []
+    bad = firm.LitigationFirm(root=Path("."), data=firm_data(printout={"sections": ["dates", "exhibits"]}))
+    stats = printout.refused_note(bad, logged.append)
+    assert stats["recipe_refused"] and "exhibits" in logged[0]
+    assert printout.alerts(stats) == ["stage_refused"]
+    good = firm.LitigationFirm(root=Path("."), data=firm_data(printout={"title": "Dates"}))
+    assert printout.refused_note(good, logged.append) == {} and printout.alerts({}) == [] and len(logged) == 1
+
+
+def test_a_kind_split_out_of_a_listed_one_prints_under_it():
+    """``pretrial`` (PR #4350) is accepted with or without the code that
+    makes it, and an older recipe listing only ``hearing`` keeps it."""
+    assert layout.validate({"dates": {"kinds": ["trial", "pretrial"]}}) == []
+    old = layout.Layout(kinds=("trial", "hearing"))
+    assert old.kind_kept("pretrial") and old.kind_rank("pretrial") == old.kind_rank("hearing") == 1
+    assert not layout.Layout(kinds=("trial",)).kind_kept("pretrial")
+    assert layout.Layout(kinds=("pretrial", "hearing")).kind_rank("pretrial") == 0
 
 
 def test_a_good_recipe_passes_the_firm_file():
@@ -195,16 +218,46 @@ def test_the_read_back_passes_under_a_recipe_and_fails_on_a_missing_date(tmp_pat
     _matter(planted, "1001")["court_dates"]["rows"].append(
         ["Trial", {"date": "2027-05-05", "time": "", "what": "x", "source": STAFF}]
     )
-    assert any("court dates are not printed" in p for p in printout.check(out, planted, lay))
+    assert any("dates are not printed on its pages" in p for p in printout.check(out, planted, lay))
 
 
 def test_the_read_back_does_not_ask_for_a_section_the_recipe_leaves_out(tmp_path: Path):
+    shown = _case("court_only")["shown"]
+    lay = _lay(sections=["dates"])
+    out = tmp_path / "x.pdf"
+    printout.build(shown, out, AS_OF, layout=lay)
+    assert printout.check(out, shown, lay) == []
+    assert any("sections are not printed (Defendants" in p for p in printout.check(out, shown))
+
+
+def test_the_discovery_job_keeps_its_breakdown_under_any_recipe(tmp_path: Path):
     c = _case("discovery12")
     lay = _lay(sections=["dates"])
     out = tmp_path / "x.pdf"
     printout.build(c["shown"], out, AS_OF, layout=lay)
+    text = "\n".join(printout.text_of(out))
+    assert "Discovery (12 sections)" in text and "twelve sections" in text
     assert printout.check(out, c["shown"], lay) == []
-    assert any("discovery dates are not printed" in p for p in printout.check(out, c["shown"]))
+
+
+def test_the_read_back_catches_a_date_printed_twice_with_next_row_off(tmp_path: Path):
+    m = _matter(_case("merged")["shown"], "1001")
+    on, off = _lay(dates={"next_row": True}), _lay(dates={"next_row": False})
+    out = tmp_path / "x.pdf"
+    printout.build([m], out, AS_OF, layout=on)  # the Next row repeats the MSC row
+    assert printout.check(out, [m], on) == []
+    assert any("printed more than once" in p for p in printout.check(out, [m], off))
+
+
+def test_the_read_back_reads_the_defendants_dates(tmp_path: Path):
+    m = _matter(_case("merged")["shown"], "1001")
+    lay = _lay(defendants={"columns": ["Defendant", "Served", "Filed"]})
+    out = tmp_path / "x.pdf"
+    printout.build([m], out, AS_OF, layout=lay)
+    assert printout.check(out, [m], lay) == []
+    planted = copy.deepcopy(m)
+    planted["defendants"][1]["answered"] = {"date": "2026-04-04"}
+    assert any("dates are not printed on its pages" in p for p in printout.check(out, [planted], lay))
 
 
 # ---- the replay ---------------------------------------------------------------------------------
@@ -292,37 +345,71 @@ def test_the_filed_column_is_the_answers_filed_date(tmp_path: Path):
 
 
 def test_a_date_prints_only_with_its_source(tmp_path: Path):
-    m = _sourced_case()
+    """A held date always prints: with its paper, or saying none is named."""
+    m = _sourced_case(complaint_filed={"date": "2026-01-02"})
     m["court_dates"]["rows"].append(["Hearing", {"date": "2027-06-06", "time": "", "what": "x", "source": ""}])
     lay = _lay(sourced_dates=True, defendants={"columns": ["Defendant", "Served"]})
     rows = printout.court_rows(m, lay)
-    assert [r[1] for r in rows if r[0] == "Hearing"] == ["Not in file"]
+    assert [r[1::3] for r in rows if r[0] == "Hearing"] == [["2027-06-06", "source not recorded"]]
     page = _page(_text(tmp_path, [m], lay), "1001")
-    assert "2026-02-01 (POS.pdf)" in page and "2026-02-03" not in page and "2027-06-06" not in page
+    assert "2026-02-01 (POS.pdf)" in page and "2026-02-03 (source not recorded)" in page
+    assert "2026-01-02 (source not recorded)" in page  # Complaint filed, no paper named: still printed
+    assert "Not in file" not in page
 
 
-def test_the_firms_sections_print_not_in_file_when_the_job_holds_nothing(tmp_path: Path):
-    m = _sourced_case()
-    page = _page(_text(tmp_path, [m], _lay(sections=["disc_responses_due", "depositions"])), "1001")
-    assert "Disc Responses Due" in page and "Depositions" in page
-    assert "Date Set" in page and "Transcript In" in page and "Plaintiff" in page
-    assert page.count("Not in file") == 7  # the due list, then six deposition cells
+def _d12_case(**sections: Any) -> dict[str, Any]:
+    m = copy.deepcopy(_case("discovery12")["shown"][0])
+    m["discovery12"]["sections"] = {k: [] for k in m["discovery12"]["sections"]} | sections
+    m["discovery12"].pop("status_rows", None)
+    return m
+
+
+def _entry(item: str, direction: str, **dates: Any) -> dict[str, Any]:
+    none = {"date": None, "source": None}
+    return {"item": item, "direction": direction, "party": "Def One", "notes": "",
+            **{f: dates.get(f, none) for f in ("served", "due", "response", "extension")}}  # fmt: skip
+
+
+def test_the_firms_sections_say_when_no_discovery_was_read(tmp_path: Path):
+    lay = _lay(sections=["disc_responses_due", "depositions"])
+    page = _page(_text(tmp_path, [_sourced_case()], lay), "1001")  # a status list: no discovery read
+    assert page.count(printpage.DISC_UNREAD) == 2 and "Not in file" not in page and "Date Set" not in page
+    declined = _d12_case()
+    declined["discovery12"].update(declined=True, read=False)
+    assert printpage.D12_DECLINED in printpage._disc_due_html(declined)
+    nothing = _page(_text(tmp_path, [_d12_case()], lay), _d12_case()["number"])  # read, nothing due
+    assert "Date Set" in nothing and nothing.count("Not in file") == 5  # the due list, four depo dates
 
 
 def test_the_firms_sections_print_what_the_job_holds(tmp_path: Path):
-    m = _sourced_case(
-        disc_responses_due=[{"set": "Special Interrogatories Set One", "party": "Def One",
-                             "due": {"date": "2027-01-20", "source": {"name": "SROG.pdf"}}}],
-        depositions={"plaintiff": {"date_set": {"date": "2027-02-02", "source": {"name": "Notice of depo.pdf"}}}},
+    pos = {"date": "2026-11-20", "source": {"name": "Depo notice.pdf"}}
+    m = _d12_case(
+        rfps=[_entry("Requests for Production Set One", "served on the firm's client",
+                     due={"date": "2027-01-20", "source": {"name": "RFP.pdf"}})],
+        depositions=[
+            _entry("Notice of deposition", "served on the firm's client", served=pos,
+                   due={"date": "2027-02-02", "source": {"name": "Depo notice.pdf"}}),
+            _entry("Deposition of Def One", "propounded by the firm",
+                   due={"date": "2027-02-09", "source": {"name": "Our notice.pdf"}},
+                   response={"value": "yes", "date": "2027-02-09", "source": {"name": "Transcript.pdf"}}),
+        ],
     )  # fmt: skip
+    m["discovery12"]["status_rows"] = [_entry("Form Interrogatories Set One", "served on the firm's client",
+                                              due={"date": "2027-01-30", "source": {"name": "FROG.pdf"}})]  # fmt: skip
+    assert [r[0] for r in printpage.disc_due_rows(m)] == ["Requests for Production Set One",
+                                                          "Form Interrogatories Set One"]  # fmt: skip
+    assert printpage.depo_rows(m) == [
+        ["Plaintiff", "2027-02-02 (Depo notice.pdf)", "Not in file", "Not read yet"],
+        ["Defendants", "2027-02-09 (Our notice.pdf)", "2027-02-09 (Transcript.pdf)", "Not read yet"],
+    ]
     lay = _lay(sections=["disc_responses_due", "depositions"])
     out = tmp_path / "x.pdf"
     printout.build([m], out, AS_OF, layout=lay)
     page = "\n".join(printout.text_of(out))
-    assert "2027-01-20 (SROG.pdf)" in page and "2027-02-02" in page and page.count("Not in file") == 5
+    assert "2027-01-20 (RFP.pdf)" in page and "2027-01-30 (FROG.pdf)" in page
     assert printout.check(out, [m], lay) == []
     planted = copy.deepcopy(m)
-    planted["depositions"]["defendants"] = {"date_taken": {"date": "2027-03-03", "source": {"name": "Depo.pdf"}}}
+    planted["discovery12"]["sections"]["depositions"][0]["due"]["date"] = "2027-03-03"
     assert any("not printed" in p for p in printout.check(out, [planted], lay))
 
 
@@ -330,17 +417,28 @@ def test_the_disc_responses_due_fill_from_the_discovery_read():
     c = _case("discovery12")
     m = c["shown"][0]
     due = {"date": "2027-01-25", "source": {"file_id": "f", "name": "RFP.pdf", "doc_date": "2026-12-26"}}
-    first = next(iter(m["discovery12"]["sections"]))
+    first = next(k for k in m["discovery12"]["sections"] if k != "depositions")
     m["discovery12"]["sections"][first][0]["due"] = due
     rows = printpage.disc_due_rows(m)
     assert len(rows) == 1 and rows[0][2].startswith("2027-01-25 (RFP.pdf")
 
 
-def test_a_case_with_no_suit_prints_its_own_line(tmp_path: Path):
-    shown = _case("merged")["shown"]
-    text = _text(tmp_path, shown, _lay(no_suit="No complaint filed (settled before suit)"))
-    assert _page(text, "1006").count("No complaint filed (settled before suit)") == 1
-    assert text.count("No complaint filed (settled before suit)") == 1
+def _not_filed(notes: str) -> dict[str, Any]:
+    m = copy.deepcopy(_matter(_case("merged")["shown"], "1006"))
+    return {**m, "complaint_filed": {}, "notes": notes}
+
+
+def test_the_no_suit_line_prints_only_for_a_case_settled_before_suit(tmp_path: Path):
+    line = FIRM_RECIPE["no_suit"]
+    lay = _lay(no_suit=line)
+    settled, open_ = _not_filed("Settled before suit; release signed."), _not_filed("Demand out to the carrier.")
+    assert printpage.suit_line(settled, lay) == line
+    assert printpage.suit_line(open_, lay) == "No complaint filed"
+    assert printpage.suit_line(_not_filed("Not settled yet."), lay) == "No complaint filed"
+    assert printpage.suit_line(settled, layout.DEFAULT) == ""  # no recipe: nothing new
+    filed = _matter(_case("merged")["shown"], "1006")  # a complaint date: no line
+    assert printpage.suit_line(filed, lay) == ""
+    assert _text(tmp_path, [settled], lay).count(line) == 1
 
 
 def test_the_firms_recipe_prints_and_reads_back(tmp_path: Path):

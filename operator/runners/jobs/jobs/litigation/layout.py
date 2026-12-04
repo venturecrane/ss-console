@@ -6,8 +6,8 @@ and ``discovery12/run.py``) and by the read-back check that follows them::
     printout:
       title: Upcoming Dates            # the heading over a case's court dates
       sections: [dates, defendants, disc_responses_due, depositions]   # which, in this order
-      sourced_dates: true              # a date prints with its source, or "Not in file"
-      no_suit: No complaint filed (settled before suit)   # a Not filed case's own line
+      sourced_dates: true              # a date prints with its source
+      no_suit: No complaint filed (settled before suit)   # a case settled before suit
       dates:
         next_row: false                # no "Next court date" row of its own
         label_column: false            # columns Date | Time | What | Source
@@ -16,28 +16,40 @@ and ``discovery12/run.py``) and by the read-back check that follows them::
       defendants:
         columns: [Defendant, Served, Filed]   # which, in this order
 
-Absent, or any key left out, prints exactly what the PDF printed before the
-key existed (``DEFAULT``). Every list is a closed set and an unknown value is
-an error, never a default, like the rest of the file (``firm.validate``).
+Absent, empty, or any key left out, prints exactly what the PDF printed before
+the key existed (``DEFAULT``). Every list is a closed set. A recipe with a
+problem never stops a job: the PDF prints with ``DEFAULT``, and the job records
+the problems and raises SMD's ``stage_refused`` alert (``refused``; the firm
+file is still valid, ``firm.validate``), because a typo in the print-out's look
+must not cost the firm its status list.
 
 Sections: ``dates``, ``defendants``, ``discovery`` and ``case_notes`` are the
 ones the PDF always printed. ``disc_responses_due`` (each discovery set's
 response due date) and ``depositions`` (a plaintiff row and a defendants row:
-Date Set, Date Taken, Transcript In) are the firm's; each prints "Not in file"
-for a value the job data does not hold (``printpage.py`` names the fields).
+Date Set, Date Taken, Transcript In) are the firm's, read from the discovery
+the job holds (``printpage.py``). A case that holds the 12-section discovery
+read (the discovery job) always prints it, listed or not: it is that job's
+product (``Layout.sections_for``).
 
 ``next_row: false`` prints one row per calendar event: the next court date is
-not repeated as a row of its own. It still prints when no other row carries its
-date and time (a date only the court papers give, or a kind ``kinds`` leaves
-out), so a firm's recipe can never drop the next date. ``kinds`` filters the
-calendar's rows and, with ``order: kind``, orders them; the next court date and
-a "Court papers say" row are not calendar kinds and are never filtered.
+not repeated as a row of its own when another row is the same event (date,
+time and subject). It still prints otherwise (a date only the court papers
+give, or a kind ``kinds`` leaves out), so a recipe can never drop the next
+date. ``kinds`` filters the calendar's rows and, with ``order: kind``, orders
+them; the next court date and a "Court papers say" row are never filtered. A
+kind the code splits out of a listed one (``pretrial`` out of ``hearing``)
+prints under its parent when the recipe does not name it (``PARENT``), so a
+newer kind never vanishes from an older recipe.
 
-``sourced_dates: true``: a court date, a defendant's Served, Answered or Filed
-date, prints as "<date> (<source>)" where the date names its paper, and "Not in
-file" where it names none or there is no date. ``Filed`` is the date the
-defendant's answer was filed. ``no_suit``: the line a case whose status is Not
-filed prints under its heading.
+``sourced_dates: true``: the firm's dates (a court date, a defendant's Served,
+Answered or Filed date, Disc Responses Due, Depositions) print as "<date>
+(<source>)", "<date> (source not recorded)" when no paper is named, and "Not in
+file" when the read found none. Every other date on the page (Complaint filed,
+Sent out for service, the discovery tables) prints with its source the same
+way. A date the job holds always prints; none is hidden for lack of a source.
+``Filed`` is the date the defendant's answer was filed. ``no_suit``: the line a
+Not filed case prints when its own record says it settled before suit; any
+other Not filed case with no complaint prints "No complaint filed".
 """
 
 from __future__ import annotations
@@ -54,6 +66,9 @@ DEFAULT_TITLE = "Court dates"
 #: A defendant column the recipe adds beside ``percase.DEF_COLS``: the answer's filed date.
 FILED = "Filed"
 NOT_IN_FILE = "Not in file"
+#: A kind the code splits out of an older one, and that older one: an
+#: unlisted child prints wherever its parent is kept (PR #4350 adds pretrial).
+PARENT = {"pretrial": "hearing"}
 _TOP = ("title", "sections", "sourced_dates", "no_suit", "dates", "defendants")
 _DATES = ("next_row", "label_column", "order", "kinds")
 _DEFENDANTS = ("columns",)
@@ -65,7 +80,8 @@ def kinds() -> tuple[str, ...]:
     imports this module."""
     from .courtdates import KINDS
 
-    return tuple(k for k, _label in KINDS)
+    have = tuple(k for k, _label in KINDS)
+    return have + tuple(k for k in PARENT if k not in have)
 
 
 def def_columns() -> tuple[str, ...]:
@@ -90,12 +106,26 @@ class Layout:
     def shows(self, section: str) -> bool:
         return section in self.sections
 
+    def sections_for(self, m: dict[str, Any]) -> tuple[str, ...]:
+        """The case's sections: the recipe's, and the 12-section discovery
+        after them where the case holds that read and the recipe left it out."""
+        if isinstance(m.get("discovery12"), dict) and "discovery" not in self.sections:
+            return (*self.sections, "discovery")
+        return self.sections
+
+    def _as(self, kind: str | None) -> str | None:
+        """The kind as the recipe names it: itself, or its parent when only that is listed."""
+        if self.kinds is None or kind is None or kind in self.kinds:
+            return kind
+        return PARENT.get(kind, kind)
+
     def kind_kept(self, kind: str | None) -> bool:
-        return self.kinds is None or kind is None or kind in self.kinds
+        return self.kinds is None or kind is None or self._as(kind) in self.kinds
 
     def kind_rank(self, kind: str | None) -> int:
         """A kept kind's place in ``kinds``; every kind keeps its place without one."""
-        return self.kinds.index(kind) if self.kinds is not None and kind in self.kinds else 0
+        named = self._as(kind)
+        return self.kinds.index(named) if self.kinds is not None and named in self.kinds else 0
 
 
 DEFAULT = Layout()
@@ -146,7 +176,10 @@ def _defendants(v: Any) -> list[str]:
 
 
 def validate(body: Any) -> list[str]:
-    """Every problem in the ``printout`` map as ``printout.<key>: message``."""
+    """Every problem in the ``printout`` map as ``printout.<key>: message``;
+    an empty key (YAML null) is no recipe."""
+    if body is None:
+        return []
     if not isinstance(body, dict):
         return [f"{KEY}: expected a map of {list(_TOP)}"]
     out = _unknown(KEY, body, _TOP) + _texts(KEY, body, ("title", "no_suit")) + _bools(KEY, body, ("sourced_dates",))
@@ -159,10 +192,18 @@ def validate(body: Any) -> list[str]:
     return out
 
 
+def refused(data: dict[str, Any] | None) -> list[str]:
+    """The problems of the recipe in a firm file's data; empty when it has
+    none or it is sound. A refused recipe prints ``DEFAULT`` (``of``)."""
+    return validate((data or {}).get(KEY))
+
+
 def of(data: dict[str, Any] | None) -> Layout:
-    """The layout a firm file's data names; ``DEFAULT`` where it names none.
-    Assumes ``validate`` passed (the firm file is validated on load)."""
+    """The layout a firm file's data names; ``DEFAULT`` where it names none
+    or its recipe is refused (``refused``)."""
     body = (data or {}).get(KEY) or {}
+    if refused(data):
+        return DEFAULT
     dates = body.get("dates") or {}
     cols = (body.get("defendants") or {}).get("columns")
     return Layout(
@@ -181,5 +222,14 @@ def of(data: dict[str, Any] | None) -> Layout:
 def for_firm(firm: Any) -> Layout:
     """The layout of a loaded ``LitigationFirm``; ``DEFAULT`` for a run with
     no firm data (a replay or a test double)."""
+    return of(_data(firm))
+
+
+def refused_for(firm: Any) -> list[str]:
+    """``refused`` for a loaded ``LitigationFirm``."""
+    return refused(_data(firm))
+
+
+def _data(firm: Any) -> dict[str, Any] | None:
     data = getattr(firm, "data", None)
-    return of(data if isinstance(data, dict) else None)
+    return data if isinstance(data, dict) else None

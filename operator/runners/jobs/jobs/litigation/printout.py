@@ -34,10 +34,15 @@ from .printpage import (  # re-exported: the read-back, the review and the tests
     case_name as _case,
     court_rows,
     d12_dates,
+    defendant_dates,
     esc as _e,
+    headings,
     section_dates,
 )
-from .layout import NOT_IN_FILE
+
+#: The proof alert a job raises when the firm's recipe was refused and the
+#: print-out fell back to the default (``layout.refused``): SMD only.
+RECIPE_REFUSED = "stage_refused"
 
 SUFFIX = " court dates"
 PAGE_W, PAGE_H = 612.0, 792.0  # portrait Letter, points (Chris prints portrait, 2026-10-30)
@@ -77,7 +82,7 @@ def order(ms: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(ms, key=lambda m: ((m.get("responsible") or "~").lower(), str(_case(m)).lower()))
 
 
-def _cover(ms: list[dict[str, Any]], as_of: dt.date, discovery_note: str, lay: Layout = DEFAULT_LAYOUT) -> str:
+def _cover(ms: list[dict[str, Any]], as_of: dt.date, discovery_note: str) -> str:
     flagged = sum(1 for m in ms if (m.get("court_dates") or {}).get("flag"))
     dated = sum(1 for m in ms if (m.get("next_court_date") or {}).get("date"))
     lines = [
@@ -90,7 +95,7 @@ def _cover(ms: list[dict[str, Any]], as_of: dt.date, discovery_note: str, lay: L
     ]
     if discovery_note:
         lines.append(discovery_note)
-    if lay.shows("discovery") and any(isinstance(m.get("discovery12"), dict) for m in ms):
+    if any(isinstance(m.get("discovery12"), dict) for m in ms):  # always printed (Layout.sections_for)
         lines.append(
             "Discovery is shown in twelve sections. Each date names the paper it was read from; "
             "a section with nothing found reads None in file."
@@ -178,11 +183,9 @@ def build(
     import pymupdf
 
     cases = order(ms)
-    by_def: dict[int, list[tuple[list[Any], dict[str, Any]]]] = {}
-    for r in book.defendant_rows(ms):
-        by_def.setdefault(id(r["m"]), []).append((r["cells"][7:], r["d"]))
+    by_def = _by_defendant(ms)
     doc = pymupdf.open()
-    pages = _place(doc, _cover(cases, as_of, discovery_note, layout))
+    pages = _place(doc, _cover(cases, as_of, discovery_note))
     starts = []
     for m in cases:
         disc = [r[3:] for r in book._discovery_rows([m])]
@@ -229,27 +232,124 @@ def scan(pdf: Path) -> list[tuple[str, str, str]]:
     return out
 
 
+def refused_note(firm: Any, log: Any) -> dict[str, Any]:
+    """A refused recipe (``layout.refused``), noted in the job's log and its
+    ``book-printout.json`` for SMD; the print-out was built with the default.
+    Empty when the recipe is sound or absent."""
+    from .layout import refused_for
+
+    problems = refused_for(firm)
+    if not problems:
+        return {}
+    log(f"[printout] the firm's printout recipe was refused, printed with the default: {'; '.join(problems)}"[:600])
+    return {"recipe_refused": problems}
+
+
+def alerts(stats: dict[str, Any]) -> list[str]:
+    """The proof alerts a print-out's stats owe SMD (``proof.alerts``)."""
+    return [RECIPE_REFUSED] if stats.get("recipe_refused") else []
+
+
+def _by_defendant(ms: list[dict[str, Any]]) -> dict[int, list[tuple[list[Any], dict[str, Any]]]]:
+    """Each case's defendants: their cells (``percase.DEF_COLS``) and values."""
+    out: dict[int, list[tuple[list[Any], dict[str, Any]]]] = {}
+    for r in book.defendant_rows(ms):
+        out.setdefault(id(r["m"]), []).append((r["cells"][7:], r["d"]))
+    return out
+
+
+def _opens(page: str, number: str) -> bool:
+    """The page opens with the case's heading: its number, then its name (if any)."""
+    first = page.lstrip().split("\n", 1)[0]
+    return first == number or first.startswith(f"{number} ")
+
+
+def case_pages(pages: list[str], cases: list[dict[str, Any]]) -> list[str | None]:
+    """Each case's own pages as one text, in ``cases`` order (the order they
+    were built in); None for a case whose heading opens no page. A case's
+    pages run from the page its heading opens to the next case's."""
+    starts: list[int | None] = []
+    at = 1  # page 0 is the cover
+    for m in cases:
+        head = str(m.get("number"))
+        hit = next((i for i in range(at, len(pages)) if _opens(pages[i], head)), None)
+        starts.append(hit)
+        at = hit + 1 if hit is not None else at
+    found = sorted(s for s in starts if s is not None)
+    out: list[str | None] = []
+    for s in starts:
+        end = next((f for f in found if f > s), len(pages)) if s is not None else 0
+        out.append("\n".join(pages[s:end]) if s is not None else None)
+    return out
+
+
+def _in_order(lines: list[str], want: list[str]) -> list[str]:
+    """The headings in ``want`` not found as lines, in order, in ``lines``."""
+    at, lost = 0, []
+    for h in want:
+        hit = next((i for i in range(at, len(lines)) if lines[i] == h), None)
+        if hit is None:
+            lost.append(h)
+        else:
+            at = hit + 1
+    return lost
+
+
+def _dates_part(lines: list[str], want: list[str], title: str) -> str:
+    """The text of the case's dates section: from its title to the next heading."""
+    if title not in lines:
+        return ""
+    a = lines.index(title)
+    nxt = want[want.index(title) + 1] if title in want and want.index(title) + 1 < len(want) else None
+    b = next((i for i in range(a + 1, len(lines)) if lines[i] == nxt), len(lines)) if nxt else len(lines)
+    return "\n".join(lines[a:b])
+
+
+def _case_problems(m: dict[str, Any], text: str, drows: list[Any], lay: Layout) -> list[str]:
+    """One case's page text against what the recipe prints for it."""
+    n, out = m.get("number"), []
+    lines = [ln.strip() for ln in text.splitlines()]
+    want = headings(m, lay)
+    lost = _in_order(lines, want)
+    if lost:
+        out.append(f"matter {n}: {len(lost)} sections are not printed ({', '.join(lost)})")
+    rows = court_rows(m, lay) if lay.shows("dates") else []
+    dates = {r[1] for r in rows if r[1]} | set(section_dates(m, lay))
+    dates |= set(defendant_dates(drows, lay)) if lay.shows("defendants") else set()
+    missing = [d for d in sorted(dates) if str(d) not in text]
+    if missing:
+        out.append(f"matter {n}: {len(missing)} dates are not printed on its pages")
+    if rows and not lay.next_row:  # one event, one row: no date printed more often than its rows hold it
+        part = _dates_part(lines, want, lay.title)
+        twice = [
+            d
+            for d in {str(r[1]) for r in rows if r[1]}
+            if part.count(d) > sum(str(c).count(d) for r in rows for c in r)
+        ]
+        if twice:
+            out.append(f"matter {n}: {len(twice)} court dates are printed more than once")
+    d12 = sorted(set(d12_dates(m)))
+    gone = [d for d in d12 if d not in text]
+    if gone:
+        out.append(f"matter {n}: {len(gone)} discovery dates are not printed on its pages")
+    return out
+
+
 def check(pdf: Path, ms: list[dict[str, Any]], layout: Layout = DEFAULT_LAYOUT) -> list[str]:
-    """The built PDF re-read from its text against the shown values: every
-    case's heading once, and every upcoming court date and discovery date the
-    recipe (``layout.py``) prints for it printed on that case's pages. Empty
-    means it agrees."""
-    pages = text_of(pdf)
-    whole = "\n".join(pages)
+    """The built PDF re-read from its text against the shown values, each
+    case on its own pages: its heading, every section the recipe
+    (``layout.py``) prints for it in order, and every court date, defendant
+    date, firm-section date and discovery date it prints; with ``next_row``
+    off, no court date more often than its rows. A case's 12-section
+    discovery is always checked. Empty means it agrees."""
+    cases = order(ms)
+    by_def = _by_defendant(ms)
     out = []
-    for m in order(ms):
-        head = f"{m.get('number')} "
-        if whole.count(f"\n{head}") + whole.startswith(head) < 1:
+    for m, text in zip(cases, case_pages(text_of(pdf), cases)):
+        if text is None:
             out.append(f"matter {m.get('number')} has no page in the print-out")
             continue
-        rows = court_rows(m, layout) if layout.shows("dates") else []
-        dates = {r[1] for r in rows if r[1] and r[1] != NOT_IN_FILE} | set(section_dates(m, layout))
-        missing = [d for d in sorted(dates) if str(d) not in whole]
-        if missing:
-            out.append(f"matter {m.get('number')}: {len(missing)} court dates are not printed")
-        lost = [d for d in sorted(set(d12_dates(m) if layout.shows("discovery") else [])) if d not in whole]
-        if lost:
-            out.append(f"matter {m.get('number')}: {len(lost)} discovery dates are not printed")
+        out += _case_problems(m, text, by_def.get(id(m), []), layout)
     return out
 
 

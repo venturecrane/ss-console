@@ -24,8 +24,8 @@ from pathlib import Path
 from typing import Any
 
 from . import book, courtdates, layout as layout_mod, printout
-from .layout import DEFAULT, NOT_IN_FILE, Layout
-from .printpage import court_rows, depo_rows, disc_due_rows
+from .layout import DEFAULT, Layout
+from .printpage import court_rows, dates_in, event_of, depo_rows, disc_due_rows, disc_unread
 
 
 def load_layout(path: Path | None) -> Layout:
@@ -77,9 +77,9 @@ def remerged(
     return out
 
 
-def _dupes(m: dict[str, Any], lay: Layout) -> set[tuple[Any, Any]]:
-    """The (date, time) of every court-date event that prints in more than one row."""
-    seen = Counter((r[1], r[2]) for r in court_rows(m, lay))
+def _dupes(m: dict[str, Any], lay: Layout) -> set[tuple[str, str, str]]:
+    """Every court-date event (date, time, subject) that prints in more than one row."""
+    seen = Counter(event_of(r) for r in court_rows(m, lay))
     return {k for k, n in seen.items() if n > 1}
 
 
@@ -96,9 +96,8 @@ def counts(before: list[dict[str, Any]], now: list[dict[str, Any]], lay: Layout)
         out["discovery_rows"] += len(book._discovery_rows([m])) if lay.shows("discovery") else 0
         out["case_notes"] += int(lay.shows("case_notes") and bool(book.case_notes_text(m)))
         out["disc_responses_due_rows"] += len(disc_due_rows(m)) if lay.shows("disc_responses_due") else 0
-        out["depositions_dates_in_file"] += (
-            len([c for r in depo_rows(m) for c in r[1:] if c != NOT_IN_FILE]) if (lay.shows("depositions")) else 0
-        )
+        held = lay.shows("depositions") and not disc_unread(m)
+        out["depositions_dates_in_file"] += len(dates_in([c for r in depo_rows(m) for c in r[1:]])) if held else 0
         out["twice_before_once_now"] += len(was.get(str(m.get("matter_id")), set()) - _dupes(m, lay))
     return dict(out)
 

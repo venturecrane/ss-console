@@ -41,7 +41,8 @@ The schema::
     chunk_chars:           int >= 5000     one fetch_doc page (20000)
     timezone:              IANA name       "today" for the date gates
     printout:              {title, sections, sourced_dates, no_suit, dates, defendants}   the court-dates PDF's
-                                           recipe (``layout.py``); absent prints it as before
+                                           recipe (``layout.py``); absent prints it as before; a
+                                           bad one prints as before and alerts SMD, never refused
 """
 
 from __future__ import annotations
@@ -54,7 +55,7 @@ from typing import Any
 from .. import seat_layout
 from ..firm_config import FirmConfigError, FirmFile
 
-from . import layout, vocab
+from . import vocab
 
 ENV_DIR = "JOBS_LITIGATION_INPUTS"
 DEFAULT_DIR = seat_layout.LITIGATION_INPUTS
@@ -182,8 +183,8 @@ def _check(key: str, v: Any, kind: str) -> list[str]:
         return _check_scalar(key, v, kind)
     if kind in ("strs", "regexes", "strmap", "attorneys"):
         return _check_collection(key, v, kind)
-    if kind == "printout":
-        return layout.validate(v)
+    if kind == "printout":  # a refused recipe prints the default and alerts SMD (layout.refused)
+        return []
     return [f"{key}: unknown kind {kind}"]
 
 

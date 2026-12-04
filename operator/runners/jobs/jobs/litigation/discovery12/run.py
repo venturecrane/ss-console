@@ -500,7 +500,7 @@ class Discovery12Run(LitigationRun):
         dump(self.data / "shown.json", shown)
         pstats = printout.build(shown, self._pdf(), self.today, layout=layout.for_firm(self.firm))
         leaks = printout.scan(self._pdf())
-        dump(self.data / "book-printout.json", {**pstats, "leaks": leaks})
+        dump(self.data / "book-printout.json", {**pstats, "leaks": leaks, **printout.refused_note(self.firm, self.log)})
         if leaks:
             self._pdf().unlink(missing_ok=True)
             raise LitigationFailed(f"leak_found: the built print-out carries internal text in {len(leaks)} places")
@@ -612,5 +612,6 @@ class Discovery12Run(LitigationRun):
                 "review": "code_only",
                 "review_cents": 0,
                 "review_model": "",
+                **self._printout_alerts(),
             },
         )

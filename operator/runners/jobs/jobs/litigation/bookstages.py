@@ -100,7 +100,7 @@ class BookStages:
             self._shown(), self._printout_out(), self.today, discovery_note=note, layout=layout.for_firm(self.firm)
         )
         leaks = printout.scan(self._printout_out())
-        dump(self.data / "book-printout.json", {**stats, "leaks": leaks})
+        dump(self.data / "book-printout.json", {**stats, "leaks": leaks, **printout.refused_note(self.firm, self.log)})
         if leaks:
             self._printout_out().unlink(missing_ok=True)
             raise LitigationFailed(
