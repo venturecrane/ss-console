@@ -27,8 +27,8 @@ packets) is held against ``--cap``: a call that would pass it is never made,
 and the sample stops there and prints what it has.
 
 THE CLIENT. The doorway the stages use: ``client_factory`` when given (the
-tests' scripted client), else the Anthropic SDK client, which reads
-``ANTHROPIC_API_KEY`` from the environment.
+tests' scripted client), else the Anthropic SDK client, which reads its
+key from the environment the way every stage does.
 """
 
 from __future__ import annotations
