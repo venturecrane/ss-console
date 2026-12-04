@@ -213,8 +213,19 @@ def reader(answer: str = MET) -> Any:
     return lambda _d, _j: lambda stage, system, user, max_tokens: answer
 
 
+def lane_passes(*_a: Any) -> list[Any]:
+    """The lane's checks stood in for: these tests are the filing's; the lane's
+    checks are ``test_finisher_lane.py``'s, run there on numbered responses."""
+    return []
+
+
 def _kw(seat: Seat) -> dict[str, Any]:
-    return {"seat_factory": lambda: seat, "firm_name": lambda: "Example Firm", "ask_factory": reader()}
+    return {
+        "seat_factory": lambda: seat,
+        "firm_name": lambda: "Example Firm",
+        "ask_factory": reader(),
+        "lane_check_fn": lane_passes,
+    }
 
 
 ASKS = [

@@ -227,6 +227,15 @@ class RunBase(RunPlumbing):
     def _json(self, name: str) -> Any:
         return json.loads((self.data / name).read_text(encoding="utf-8"))
 
+    def _printout_alerts(self) -> dict[str, Any]:
+        """``proof.alerts`` the print-out owes SMD (a refused recipe,
+        ``printout.alerts``); empty when it owes none."""
+        from .printout import alerts
+
+        p = self.data / "book-printout.json"
+        got = alerts(self._json(p.name)) if p.is_file() else []
+        return {"alerts": got} if got else {}
+
     def _mfile(self, mid: str, name: str) -> Path:
         return fetch_mod.matter_dir(self.data, mid) / name
 

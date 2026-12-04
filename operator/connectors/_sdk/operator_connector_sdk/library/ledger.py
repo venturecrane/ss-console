@@ -38,6 +38,19 @@ the list. One entry per (kind, attorney or none) slot:
 A replaced entry moves to ``superseded``, so the ledger answers "what did we use
 before" without a second store.
 
+A LATER RELEASE'S ENTRY IS KEPT, NOT REFUSED (2026-12-03). An entry whose
+``contract`` is a word this code does not know is a later release's (the drafting
+lane's "example", a finished firm document a first draft follows). It is not
+checked, not read and not counted in a slot: it rides in ``Ledger.others`` (and
+``others_superseded``) exactly as written, a rewrite puts it back after the known
+entries, and the spec applier still installs the copy it names
+(:meth:`Ledger.file_shas`), so a seat rolled back past that release keeps
+drafting on its bases and loses nothing it will need again. A known entry's
+``set_type`` key (that release's discovery set type) is ignored the same way.
+Only a lowercase word (``[a-z][a-z_]*``) that is not a known contract written
+another way counts: "Styles", "styles ", "style" or "STYLES" is a typo of a base,
+checked in full and refused as before, never a base silently gone from its slot.
+
 WHERE IT LIVES ON A SEAT, and what writes it. In the seat's root-owned spec
 store, beside ``layout.json``: ``<SMD_SPEC_DIR>/library/accepted.json``
 (``/var/lib/smd-config/specs/library/accepted.json``), its sha256 recorded by
@@ -68,7 +81,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -88,6 +101,8 @@ EMPTY = "empty"
 UNUSABLE = "unusable"
 
 _SHA = re.compile(r"^[0-9a-f]{64}$")
+#: The shape of a contract word a later release may add (``example``).
+_CONTRACT_WORD = re.compile(r"[a-z][a-z_]*")
 _SLOT = re.compile(r"^([a-z][a-z0-9_]*)(?:\.([a-z][a-z0-9_]*))?$")
 _WHEN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
 _ENTRY_KEYS = frozenset(
@@ -107,6 +122,8 @@ _REPLACED_KEYS = frozenset({"file_id", "version", "sha256"})
 CHART_SOURCE = "chart_source"
 CHART_FROM = ("firm_memo", "body_look")
 _TOP_KEYS = frozenset({"schema_version", "entries", "superseded"})
+#: A later release's optional key on an entry, read past (module docstring).
+_IGNORED_KEYS = frozenset({"set_type"})
 
 
 class LedgerInvalid(ValueError):
@@ -155,6 +172,16 @@ Acceptance = Entry
 class Ledger:
     entries: tuple[Entry, ...] = ()
     superseded: tuple[Entry, ...] = ()
+    #: A later release's entries (an unknown contract), as written; never read here.
+    others: tuple[dict[str, Any], ...] = field(default=(), hash=False)
+    others_superseded: tuple[dict[str, Any], ...] = field(default=(), hash=False)
+
+    def file_shas(self) -> set[str]:
+        """The copy of every current entry, a later release's included, so none is pruned."""
+        later = {r.get("sha256") for r in self.others}
+        return {e.sha256 for e in self.entries} | {
+            d for d in later if isinstance(d, str) and _SHA.fullmatch(d)
+        }
 
     def entry_for(self, kind: str, attorney: str | None) -> Entry | None:
         for entry in self.entries:
@@ -224,7 +251,7 @@ def _replaced_problems(where: str, raw: Any) -> list[str]:
     if not isinstance(raw, dict) or set(raw) != _REPLACED_KEYS:
         return [f"{where}.replaces must be null or {{file_id, version, sha256}}"]
     out = [f"{where}.replaces.{k} is empty" for k in ("file_id", "version") if not _text(raw[k])]
-    if not isinstance(raw["sha256"], str) or not _SHA.match(raw["sha256"]):
+    if not isinstance(raw["sha256"], str) or not _SHA.fullmatch(raw["sha256"]):
         out.append(f"{where}.replaces.sha256 is not a sha256")
     return out
 
@@ -240,19 +267,39 @@ def chart_source_problems(where: str, raw: Any) -> list[str]:
     ):
         return [f"{where}.chart_source must be {{from: firm_memo|body_look, file_id, sha256}}"]
     if raw["from"] == "firm_memo" and not (
-        _text(raw["file_id"]) and isinstance(raw["sha256"], str) and _SHA.match(raw["sha256"])
+        _text(raw["file_id"]) and isinstance(raw["sha256"], str) and _SHA.fullmatch(raw["sha256"])
     ):
         return [f"{where}.chart_source names the firm's memo by file id and sha256"]
     return []
 
 
+def _near_known(word: str) -> bool:
+    """A known contract written another way ("Styles", "styles ", "style"): a typo, never new."""
+    folded = word.strip().casefold().rstrip("s")
+    return any(folded == known.rstrip("s") for known in CONTRACTS)
+
+
+def _later(raw: Any) -> bool:
+    """A later release's entry: an object whose contract is a lowercase word this code
+    does not know and that is not a known contract written another way. Anything else
+    is checked in full, so a near miss refuses the ledger as before."""
+    if not isinstance(raw, dict):
+        return False
+    word = raw.get("contract")
+    return (
+        isinstance(word, str)
+        and _CONTRACT_WORD.fullmatch(word) is not None
+        and not _near_known(word)
+    )
+
+
 def _entry_problems(where: str, raw: Any) -> list[str]:
     if not isinstance(raw, dict):
         return [f"{where} is not an object"]
-    if set(raw) - {CHART_SOURCE} != _ENTRY_KEYS:
+    if set(raw) - {CHART_SOURCE} - _IGNORED_KEYS != _ENTRY_KEYS:
         missing, extra = (
             sorted(_ENTRY_KEYS - set(raw)),
-            sorted(set(raw) - _ENTRY_KEYS - {CHART_SOURCE}),
+            sorted(set(raw) - _ENTRY_KEYS - {CHART_SOURCE} - _IGNORED_KEYS),
         )
         return [f"{where} has missing keys {missing} or unknown keys {extra}"]
     out = [
@@ -267,7 +314,7 @@ def _entry_problems(where: str, raw: Any) -> list[str]:
             out.append(f"{where}.kind: {exc}")
     if raw["attorney"] is not None and not _text(raw["attorney"]):
         out.append(f"{where}.attorney must be null or an attorney key")
-    if not isinstance(raw["sha256"], str) or not _SHA.match(raw["sha256"]):
+    if not isinstance(raw["sha256"], str) or not _SHA.fullmatch(raw["sha256"]):
         out.append(f"{where}.sha256 is not a lowercase sha256")
     if raw["contract"] not in CONTRACTS:
         out.append(f"{where}.contract must be one of {list(CONTRACTS)}")
@@ -291,11 +338,11 @@ def validate_ledger(doc: Any) -> list[str]:
             out.append(f"{name} is not a list")
             continue
         for i, raw in enumerate(doc[name]):
-            out += _entry_problems(f"{name}[{i}]", raw)
+            out += [] if _later(raw) else _entry_problems(f"{name}[{i}]", raw)
     if out:
         return out
     seen: set[tuple[Any, Any]] = set()
-    for raw in doc["entries"]:
+    for raw in (r for r in doc["entries"] if not _later(r)):
         slot = (raw["kind"], raw["attorney"])
         if slot in seen:
             out.append(f"two accepted files for kind {slot[0]!r}, attorney {slot[1]!r}")
@@ -353,8 +400,10 @@ def parse_ledger(data: bytes) -> Ledger:
     if problems:
         raise LedgerInvalid(problems)
     return Ledger(
-        entries=tuple(_entry(e) for e in doc["entries"]),
-        superseded=tuple(_entry(e) for e in doc["superseded"]),
+        entries=tuple(_entry(e) for e in doc["entries"] if not _later(e)),
+        superseded=tuple(_entry(e) for e in doc["superseded"] if not _later(e)),
+        others=tuple(e for e in doc["entries"] if _later(e)),
+        others_superseded=tuple(e for e in doc["superseded"] if _later(e)),
     )
 
 
@@ -362,8 +411,8 @@ def dump_ledger(ledger: Ledger) -> bytes:
     """The ledger's bytes, deterministic, so root can digest what it wrote."""
     doc = {
         "schema_version": SCHEMA_VERSION,
-        "entries": [_entry_json(e) for e in ledger.entries],
-        "superseded": [_entry_json(e) for e in ledger.superseded],
+        "entries": [_entry_json(e) for e in ledger.entries] + list(ledger.others),
+        "superseded": [_entry_json(e) for e in ledger.superseded] + list(ledger.others_superseded),
     }
     return json.dumps(doc, indent=2, sort_keys=True).encode("utf-8") + b"\n"
 
@@ -409,7 +458,7 @@ def accept(ledger: Ledger, acceptance: Acceptance) -> Ledger:
     )
     kept = tuple(e for e in ledger.entries if e.slot != placed.slot)
     superseded = ledger.superseded + ((current,) if current else ())
-    return Ledger(entries=kept + (placed,), superseded=superseded)
+    return replace(ledger, entries=kept + (placed,), superseded=superseded)
 
 
 # ---- the installed ledger -----------------------------------------------------------

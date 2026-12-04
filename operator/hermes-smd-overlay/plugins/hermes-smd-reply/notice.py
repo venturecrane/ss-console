@@ -144,6 +144,11 @@ _REASON_HINTS: dict[str, str] = {
         "reply is still yours. Draft it again without the phrase below, in the "
         "person's terms: what they asked, and what they will get."
     ),
+    "firm_question": (
+        "The reply asked the firm a question. Nothing was sent and the one reply "
+        "is still yours. Draft it again as statements of what you did or will do, "
+        "as described below."
+    ),
     "limit_named": (
         "The reply told the person something you cannot do. Nothing was sent and the one "
         "reply is still yours. Draft it again as the note below says."
@@ -152,7 +157,9 @@ _REASON_HINTS: dict[str, str] = {
 
 #: Holds whose guidance stands on every attempt: the redraft that clears them is
 #: named exactly, so "do not redraft" on a second hold would be the wrong advice.
-_EXACT_REDRAFT_REASONS = frozenset({"fixed_wording", "mechanics_named", "limit_named"})
+_EXACT_REDRAFT_REASONS = frozenset(
+    {"fixed_wording", "mechanics_named", "firm_question", "limit_named"}
+)
 #: The detail of a fixed-wording hold past the relay's redraft cap (relay_checks
 #: step 5a, every seat): the one case "draft it again" is the wrong advice.
 FIXED_WORDING_STOP = (
@@ -245,7 +252,8 @@ def render(notice: HoldNotice) -> str:
     )
     detail = _sanitize(notice.detail, _MAX_EXACT_DETAIL_LEN if exact else _MAX_DETAIL_LEN)
     if detail:
-        text += f" {'The broker says' if exact else 'What to correct'}: {detail}"
+        said = "The broker says" if exact and reason != "firm_question" else "What to correct"
+        text += f" {said}: {detail}"
     return text
 
 

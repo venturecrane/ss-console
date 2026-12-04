@@ -47,6 +47,7 @@ from shared import (
 )
 
 from . import binding, held_notice, job_reply, limit_check, notice, relay, working_drafts
+from .question_check import question_held
 
 _PACKAGE = __name__.rpartition(".")[0]
 #: The plugin module this copy of the steps serves. The plugin drops any earlier
@@ -367,6 +368,8 @@ def body_and_facts(
     if lim:
         _plugin._held(limit_check.LIMIT_HOLD_REASON, origin, rule=lim[0], _detail=lim[1])
         return None
+    if question_held(cfg, origin, bound, reply_to, send_text, send_html, say, session_id):
+        return None
     if facts is not None and not facts_hold:
         # The invariant, checked on the body that would go: no marker, and
         # the facts block present whenever there is one.
@@ -575,13 +578,7 @@ def _facts(session_id: str, origin: Any, args: dict[str, Any]) -> tuple[Any, str
 
 
 def _content_floor(
-    cfg: Any,
-    vertical: Any,
-    session_id: str,
-    origin: Any,
-    bound: Any,
-    reply_to: Any,
-    scan_text: str,
+    cfg: Any, vertical: Any, session_id: str, origin: Any, bound: Any, reply_to: Any, scan_text: str
 ) -> tuple[Any, bool] | None:
     """``(recipient_class, internal)``, or None once the outbound floors held it."""
     # (c) Re-apply the outbound floors to the draft body. ADR 0072 carve-out
