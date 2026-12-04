@@ -128,10 +128,12 @@ def load_firm_identity(path: str | None = None) -> FirmIdentity:
     return FirmIdentity(authored=True, source=path, **values)
 
 
-def is_starter_derived(doc) -> bool:
-    """Was this document rendered from the SMD starter base?
+def is_starter_derived(doc, identity: FirmIdentity | None = None) -> bool:
+    """Was this document made by us (rendered from the SMD starter base, or
+    headed by the letterhead we print), so never a firm's own file?
 
-    Three signals, any one sufficient, strongest first:
+    The ONE check, for the renderer and the letter learner alike. Four
+    signals, any one sufficient, strongest first:
 
     1. ``STARTER_MARKER`` in the core-properties keywords, which the starter
        writes explicitly for this purpose (since this change).
@@ -141,6 +143,10 @@ def is_starter_derived(doc) -> bool:
     3. The full SMD named-style contract defined as paragraph styles. A firm's
        own file has no reason to carry all eight; a starter-derived file whose
        properties Word dropped still does.
+    4. Only when ``identity`` is given and authored: the page-one header
+       prints exactly what ``apply_letterhead`` prints for it (``_printed``:
+       each line's words, alignment and runs; where it sits is left out). A
+       firm's own letterhead with the same name, set its own way, does not.
     """
     from docx.enum.style import WD_STYLE_TYPE
 
@@ -150,7 +156,37 @@ def is_starter_derived(doc) -> bool:
     if (cp.comments or "").startswith(STARTER_COMMENT_PREFIX):
         return True
     names = {s.name for s in doc.styles if getattr(s, "type", None) == WD_STYLE_TYPE.PARAGRAPH}
-    return all(n in names for n in NAMED_STYLES)
+    if all(n in names for n in NAMED_STYLES):
+        return True
+    if identity is None or not identity.lines():
+        return False
+    import docx
+
+    ours = docx.Document()
+    apply_letterhead(ours, identity)
+    mine = _printed(doc)
+    return bool(mine) and mine == _printed(ours)
+
+
+def _printed(doc) -> list[tuple[Any, ...]]:
+    """What the page-one header prints, line by line: its words, alignment,
+    border, and each run's words, bold and size. Empty when it prints nothing."""
+    from docx.oxml.ns import qn
+
+    section = doc.sections[0]
+    hdr = section.first_page_header if section.different_first_page_header_footer else section.header
+    if hdr.is_linked_to_previous:
+        return []
+    out: list[tuple[Any, ...]] = []
+    for p in hdr.paragraphs:
+        if not p.text.strip():
+            continue
+        runs = tuple((r.text, bool(r.bold), r.font.size) for r in p.runs if r.text)
+        border = p._p.find(f"{qn('w:pPr')}/{qn('w:pBdr')}") is not None
+        out.append((p.text, p.alignment, border, runs))
+    if hdr._element.find(f".//{qn('w:tbl')}") is not None or hdr._element.find(f".//{qn('w:drawing')}") is not None:
+        out.append(("table-or-picture",))
+    return out
 
 
 def headers_empty(doc) -> bool:
