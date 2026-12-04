@@ -244,15 +244,12 @@ def cut_file(
             whole[pg.number] = why
             held[pg.number] = [(pg.number, n, ln) for n, ln in numbered]
             continue
-        fac, top, summary, named, dated = _page_facts(pg, numbered, canon, mast)
+        lab = page_labels.get(pg.number)
+        fac, top, summary, named, dated = _page_facts(pg, numbered, canon, mast, lab)
         lines = [ln for _, ln in numbered]
         here: list[tuple[int, int, str]] = []  # this page's lines above its first heading
         opened = False
-        if named and not CONTINUED.search(named):
-            prev, title = title, named
-        else:
-            prev = title
-        lab = page_labels.get(pg.number)
+        prev, title = title, (named if named and not CONTINUED.search(named) else title)
         if not dated and lab is not None:
             cur = _by_label(lab, pg.number, numbered, fac, cur, sections, held, starts, file_index, f, canon)
             continue
@@ -285,6 +282,7 @@ def cut_file(
             cur.lines.append((pg.number, n, ln))
         if cur is None:
             held[pg.number] = here
+    _one_visit(sections, held, whole, page_labels)
     residual = [ln for p in sorted(held) for ln in held[p]]
     undated = _undated_runs(file_index, f, txt, pages, held, whole, starts, furn, canon)
     for p in sorted(held):
@@ -296,10 +294,15 @@ def cut_file(
 
 
 def _page_facts(
-    pg: WN.Page, numbered: list[tuple[int, str]], canon: Any, mast: frozenset[str]
+    pg: WN.Page, numbered: list[tuple[int, str]], canon: Any, mast: frozenset[str], lab: L.Label | None = None
 ) -> tuple[str | None, set[str], bool, str | None, bool]:
-    """A page's (letterhead facility, top lines, is a discharge summary, page title, has an opening line)."""
-    fac = S.facility(pg.text, canon) or None
+    """A page's (facility, top lines, is a discharge summary, page title, has an opening line).
+
+    The facility, in this order: a letterhead line matching a firm provider
+    alias; the reader's facility where the page prints it; the first
+    letterhead line with a facility word."""
+    reader = lab.facility if lab is not None and lab.facility_printed else None
+    fac = S.brand(pg.text, canon) or reader or S.facility(pg.text, canon) or None
     inked = [t for t in pg.text.split("\n") if t.strip()]
     top = set(NH.top_lines(pg.text)) | set(inked[:TOP_LINES])
     summary = bool(S.DISCHARGE_SUMMARY.search("\n".join(S.letterhead(pg.text) + list(top))))
@@ -366,6 +369,36 @@ def _inside_stay(lab: L.Label, cur: Section) -> bool:
         return False
     admit, discharge = lab.stay
     return bool(admit and discharge and admit <= cur.date <= discharge)
+
+
+def _one_visit(
+    sections: list[Section],
+    held: dict[int, list[tuple[int, int, str]]],
+    whole: dict[int, str],
+    labels: dict[int, L.Label],
+) -> None:
+    """A file whose every keyed page keys to one visit takes its undated residual
+    pages after its first keyed page (an after-visit summary, a medication
+    sheet, a garbled page) into that visit; a file whose keyed pages span two
+    or more visits keeps them residual. Billing and non-record pages
+    (``whole``) and pages with dates of their own stay where they are."""
+    if not sections or len({(s.date, S.facility_key(s.facility or "")) for s in sections}) != 1:
+        return
+    one = sections[0]
+    first = min(p for s in sections for p in s.pages)
+    joined = False
+    for page in sorted(held):
+        lab = labels.get(page)
+        if page < first or page in whole or (lab is not None and lab.dates) or not held[page]:
+            continue
+        if set(S.dates_in(S.FAX_HEADER.sub("", "\n".join(t for _, _, t in held[page])))) - {one.date}:
+            continue  # it prints another date ("Health summary as of ..."): not this visit's page
+        new = Section(one.file_index, one.file, one.date, "page", one.facility)
+        new.lines.extend(held.pop(page))
+        sections.append(new)
+        joined = True
+    if joined:
+        sections.sort(key=lambda s: s.lines[0][:2] if s.lines else (0, 0))
 
 
 def _undated_runs(

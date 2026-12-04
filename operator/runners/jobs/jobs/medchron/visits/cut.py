@@ -227,7 +227,8 @@ def _join_loose(
 
 
 def _join_same_date(groups: dict[tuple[str, str], list[Section]]) -> list[list[tuple[str, str]]]:
-    """Visit keys joined: one date, a shared encounter id or JOIN_SHARE of shingles."""
+    """Visit keys joined: one date, and facility keys at most two edits apart
+    (``signals.near``, an OCR "Northgaet"), a shared encounter id or JOIN_SHARE of shingles."""
     parent = {key: key for key in groups}
 
     def find(x: tuple[str, str]) -> tuple[str, str]:
@@ -246,7 +247,8 @@ def _join_same_date(groups: dict[tuple[str, str], list[Section]]) -> list[list[t
         for a in range(len(keys)):
             for b in range(a + 1, len(keys)):
                 x, y = keys[a], keys[b]
-                if ids[x] & ids[y] or _share(sh[x], sh[y]) >= JOIN_SHARE:
+                near = not (x[1].startswith("#") or y[1].startswith("#")) and S.near(x[1], y[1])
+                if near or ids[x] & ids[y] or _share(sh[x], sh[y]) >= JOIN_SHARE:
                     parent[find(y)] = find(x)
     out: dict[tuple[str, str], list[tuple[str, str]]] = {}
     for key in groups:

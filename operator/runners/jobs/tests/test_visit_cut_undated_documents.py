@@ -7,7 +7,11 @@ Causes found on the sample's oversized visits (whitfield, chen, ramirez):
    into the dated note above it by contiguity, so one visit carried hundreds
    of pages from other days. A page whose title names another document, with
    no dated heading, now starts a section no date keys: its page label, then
-   a residual window.
+   a residual window. In a file whose every keyed page keys to one visit, an
+   undated page after its first keyed page (an after-visit leaflet, a log)
+   joins that visit (``sections._one_visit``); one printing another date
+   ("as of" a later day) never does, nor does any page of a file whose keyed
+   pages span two visits.
 2. That break must not fire on the same note's own pages: a "(CONTINUED)" page,
    a page headed by one of the note's parts ("ASSESSMENT AND PLAN"), or a page
    whose top line is the facility's own letterhead.
@@ -39,25 +43,37 @@ def visit_pages(c: CUT.Cut) -> dict[str, list[int]]:
     return {v.date: sorted(p for s in v.prints.kept for p in s.pages) for v in c.visits.values()}
 
 
-def test_an_undated_document_after_a_dated_note_does_not_join_its_visit():
-    text = doc(
-        page("ED PROVIDER NOTE", f"Date of service: 01/14/2026\n{NOTE}"),
-        page("NURSING NOTES", f"Date: 01/14/2026\nPatient resting, pain four of ten.\n{NOTE}"),
-        page("PATIENT EDUCATION", f"Wrist Fracture and Splint Care\n{EDU}"),
-        page("PATIENT EDUCATION", f"Wrist Fracture and Splint Care\n{EDU}"),
-        page(
-            "HEALTH SUMMARY",
-            "Health summary as of 02/19/2026. Printed for release of information.\nProblem list: none.",
-        ),
-    )
-    c = CUT.cut({"ed.pdf": text})
-    assert visit_pages(c) == {"2026-01-14": [1, 2]}
+ED_FILE = (
+    page("ED PROVIDER NOTE", f"Date of service: 01/14/2026\n{NOTE}"),
+    page("NURSING NOTES", f"Date: 01/14/2026\nPatient resting, pain four of ten.\n{NOTE}"),
+    page("PATIENT EDUCATION", f"Wrist Fracture and Splint Care\n{EDU}"),
+    page("PATIENT EDUCATION", f"Wrist Fracture and Splint Care\n{EDU}"),
+    page(
+        "HEALTH SUMMARY",
+        "Health summary as of 02/19/2026. Printed for release of information.\nProblem list: none.",
+    ),
+)
+
+
+def test_an_undated_document_after_a_dated_note_does_not_join_its_visit_in_a_file_of_two_visits():
+    later = page("ORTHOPEDIC FOLLOW-UP", f"Date of service: 01/20/2026\n{NOTE}")
+    c = CUT.cut({"ed.pdf": doc(*ED_FILE, later)})
+    assert visit_pages(c) == {"2026-01-14": [1, 2], "2026-01-20": [6]}
     (fc,) = c.files
     assert [u.pages for u in fc.undated] == [(3, 4), (5,)]
     assert all(fc.residual_pages[p] == "undated" for p in (3, 4, 5))
 
 
-def test_a_label_date_keeps_one_undated_document_in_its_visit_and_a_new_undated_one_leaves():
+def test_a_file_that_is_one_visit_takes_its_undated_leaflet_but_never_a_page_printing_another_date():
+    c = CUT.cut({"ed.pdf": doc(*ED_FILE)})
+    (v,) = c.visits.values()
+    assert v.date == "2026-01-14"
+    assert sorted({p for s in v.members for p in s.pages}) == [1, 2, 3, 4], "the leaflet (and its reprint) join"
+    (fc,) = c.files
+    assert fc.residual_pages == {5: "undated"}, "as of 02/19/2026: another day"
+
+
+def test_a_label_date_keeps_one_undated_document_in_its_visit_and_a_one_visit_file_takes_its_log():
     from jobs.medchron.visits import labels as L
 
     text = doc(
@@ -73,8 +89,8 @@ def test_a_label_date_keeps_one_undated_document_in_its_visit_and_a_new_undated_
             return {pg.number: {"page": pg.number, **rows[pg.number]} for pg in batch if pg.number in rows}
 
     c = CUT.cut({"pc.pdf": text}, labels=Reader())
-    assert visit_pages(c) == {"2025-11-10": [1, 2]}
-    assert c.files[0].residual_pages == {3: "undated"}
+    assert visit_pages(c) == {"2025-11-10": [1, 2, 3]}
+    assert c.files[0].residual_pages == {}
 
 
 def test_the_same_notes_continued_part_and_letterhead_pages_stay_in_its_visit():

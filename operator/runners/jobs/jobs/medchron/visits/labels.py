@@ -20,10 +20,14 @@ Code finds each date on the page's own lines, so the reader quotes none. Code de
 * inside a stay (the page states an admit date), it falls within admit through
   discharge.
 
-A page with no accepted date whose answer gives a stay, its admit and
-discharge both printed on the page (a hospital banner, "Adm: ..., D/C: ..."),
-keys to the stay's discharge date (``stay_key``, ``Label.by_stay``), unless the reader
-named a date of the page's own care that code refused (``offered``).
+A page with no accepted date whose stay (the reader's, else the banner code
+reads, ``stay.printed``) has its admit and discharge both printed on the page
+keys to the stay (``stay_key``), unless the reader named a date of the page's
+own care outside it (``stay.outside``; a date refused for any other reason, a
+"(continued)" header, still falls back): a stay of one day keys to that day; in
+a longer stay, to the day its own time stamps name (``stay.stamp_day``,
+``Label.by_stamps``), else to the discharge day (``Label.by_stay``; a page that
+starts no document continues a running section of the stay, ``sections._by_label``).
 
 A page with one accepted date is labelled with it (``Label.date``); a page with
 two keeps both (``Label.dates``) and no single date: unless the line cutter
@@ -34,12 +38,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ...filing import full_name
 from .. import windows as WN
-from . import signals as S
+from . import signals as S, stay as ST
 
 KEYING_ROLES = frozenset({"service", "performed", "collected"})
 ROLES = KEYING_ROLES | {
@@ -55,7 +59,7 @@ REFUSED_LINE = re.compile(
 #: output from it (``answer_tokens``).
 ANSWER = (
     '{"page":123,"dates":[{"d":"01/14/2026","r":"service"},{"d":"01/14/2026","r":"performed"},'
-    '{"d":"01/15/2026","r":"collected"}],"facility":"Valley Medical Center Department of Emergency Medicine",'
+    '{"d":"01/15/2026","r":"collected"}],"facility":"Northgate Medical Center Department of Emergency Medicine",'
     '"starts":true,"stay":{"admit":"01/14/2026","discharge":"01/19/2026"}},'
 )
 #: Characters per output token for this JSON (digits, quotes and short keys
@@ -76,13 +80,18 @@ class Label:
     stay: tuple[str | None, str | None] | None = None
     #: Every accepted date; two or more and the page has no single date.
     dates: tuple[str, ...] = ()
-    #: The page has no accepted date of its own and keys to its stay (``stay_key``).
+    #: The page has no accepted date of its own and keys to its stay's discharge day (``stay_key``).
     by_stay: bool = False
+    #: The page keys to the day of its stay its own time stamps name (``stay.stamp_day``).
+    by_stamps: bool = False
+    #: The reader's facility is printed on the page (``signals.printed``): it names the page's facility.
+    facility_printed: bool = False
 
     def as_json(self) -> dict[str, Any]:
         return {"date": self.date, "facility": self.facility, "starts_document": self.starts_document,
                 "stay": list(self.stay) if self.stay else None, "dates": list(self.dates),
-                "by_stay": self.by_stay}  # fmt: skip
+                "by_stay": self.by_stay, "by_stamps": self.by_stamps,
+                "facility_printed": self.facility_printed}  # fmt: skip
 
     @classmethod
     def from_json(cls, row: dict[str, Any]) -> Label:
@@ -94,6 +103,8 @@ class Label:
             (stay[0] or None, stay[1] or None) if isinstance(stay, list) and len(stay) == 2 else None,
             tuple(str(d) for d in row.get("dates") or ()),
             bool(row.get("by_stay")),
+            bool(row.get("by_stamps")),
+            bool(row.get("facility_printed")),
         )
 
 
@@ -134,9 +145,8 @@ def acceptable(date: str, text: str, dob: str | None, stay: tuple[str | None, st
     return True
 
 
-def accepted(row: dict[str, Any], text: str, dob: str | None) -> tuple[str, ...]:
+def accepted(row: dict[str, Any], text: str, dob: str | None, stay: ST.Stay | None) -> tuple[str, ...]:
     """The dates of one page's answer row that may key the page, in date order."""
-    stay = stay_of(row)
     out: set[str] = set()
     for d in row.get("dates") or []:
         if not isinstance(d, dict) or str(d.get("r") or "").strip().lower() not in KEYING_ROLES:
@@ -145,13 +155,6 @@ def accepted(row: dict[str, Any], text: str, dob: str | None) -> tuple[str, ...]
         if date and acceptable(date, text, dob, stay):
             out.add(date)
     return tuple(sorted(out))
-
-
-def offered(row: dict[str, Any]) -> bool:
-    """The reader named a date of this page's own care (any keying role), accepted or not:
-    a page whose own date code refused (outside its stay, a fax stamp) never keys to the stay."""
-    return any(isinstance(d, dict) and str(d.get("r") or "").strip().lower() in KEYING_ROLES
-               for d in row.get("dates") or [])  # fmt: skip
 
 
 def stay_key(stay: tuple[str | None, str | None] | None, text: str) -> str | None:
@@ -170,15 +173,17 @@ def stay_key(stay: tuple[str | None, str | None] | None, text: str) -> str | Non
 
 def page_label(row: dict[str, Any], text: str, dob: str | None, canon: Any = None) -> Label:
     """The label of one page from its answer row, accepted by code; a page with
-    no accepted date keys to its printed stay (``stay_key``)."""
-    dates = accepted(row, text, dob)
-    fac = str(row.get("facility") or "").strip() or None
-    if fac and canon is not None:
-        fac = canon(fac)
-    stay = stay_of(row)
-    if not offered(row) and (by_stay := stay_key(stay, text)):
-        return Label(by_stay, fac, bool(row.get("starts")), stay, (by_stay,), by_stay=True)
-    return Label(dates[0] if len(dates) == 1 else None, fac, bool(row.get("starts")), stay, dates)
+    no accepted date keys to its printed stay (``stay_key``, the module's rules)."""
+    stay = stay_of(row) or ST.printed(text)
+    dates = accepted(row, text, dob, stay)
+    raw = str(row.get("facility") or "").strip() or None
+    fac = canon(raw) if raw and canon is not None else raw
+    base = Label(None, fac, bool(row.get("starts")), stay, facility_printed=S.printed(raw, text))
+    if not dates and stay is not None and not ST.outside(row, stay, KEYING_ROLES) and (day := stay_key(stay, text)):
+        if stay[0] != stay[1] and (stamped := ST.stamp_day(text, stay)):
+            return replace(base, date=stamped, dates=(stamped,), by_stamps=True)
+        return replace(base, date=day, dates=(day,), by_stay=True)
+    return replace(base, date=dates[0] if len(dates) == 1 else None, dates=dates)
 
 
 def rows_by_page(answer: Any) -> dict[int, dict[str, Any]]:

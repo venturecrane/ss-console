@@ -1,8 +1,8 @@
 """What code reads off a line or a page before any visit is cut. $0, no model.
 
 * dates in every spelling a record prints them (03/04/2025, 03-04-2025,
-  2025-03-04, March 4, 2025, 4 March 2025, 04-Mar-2025, 04-Mar-25, 04Mar2025),
-  each as ISO ``YYYY-MM-DD``;
+  2025-03-04, March 4, 2025, 4 March 2025, 04-Mar-2025, 04-Mar-25, 04Mar2025,
+  OCR's 3/ 4/ 2025 and 04-Mar-202502:15 PM), each as ISO ``YYYY-MM-DD``;
 * the line that opens a section (``opening``): a date-of-service or author
   heading, an exam, study, collected, procedure or report date line, or an
   enumerated session line ("Visit 5, 04/02/2025", "Session 3"), never a
@@ -56,6 +56,10 @@ _DMY_NAME = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MON})\.?,?\s+(\d{{4
 #: 14-Jan-2026, 14-Jan-26, 14Jan2026, 14JAN26: the same separator (a hyphen or
 #: none) on both sides of the month.
 _DMON = re.compile(rf"(?<![\w/-])(\d{{1,2}})(-?)({_MON})\2(\d{{4}}|\d{{2}})(?![\w/-])", re.I)
+#: The same with a time glued to its four-digit year ("14-Jun-202502:15 PM").
+_DMON_TIME = re.compile(rf"(?<![\w/-])(\d{{1,2}})(-?)({_MON})\2(\d{{4}})(?=\d{{1,2}}:\d{{2}})", re.I)
+#: 8/ 16/ 2025: an OCR space after each slash, digits on both sides of both.
+_MDY_SPACED = re.compile(r"(?<![\d/-])(\d{1,2})/ +(\d{1,2})/ +(\d{4}|\d{2})(?![\d/-])")
 
 
 def _iso(y: int, m: int, d: int) -> str | None:
@@ -66,25 +70,34 @@ def _iso(y: int, m: int, d: int) -> str | None:
     return f"{y:04d}-{m:02d}-{d:02d}"
 
 
+def date_spans(text: str) -> list[tuple[int, int, str]]:
+    """Every date `text` prints as (start, end, ISO), in order of appearance."""
+    t = text or ""
+    found: list[tuple[int, int, str]] = []
+
+    def add(m: re.Match[str], y: str, mo: str, d: str) -> None:
+        """One match; `mo` is a month number or a month name."""
+        if iso := _iso(int(y), int(mo) if mo.isdigit() else MONTHS[mo.lower()], int(d)):
+            found.append((m.start(), m.end(), iso))
+
+    for m in _ISO.finditer(t):
+        add(m, m.group(1), m.group(2), m.group(3))
+    for rx in (_MDY, _MDY_SPACED):
+        for m in rx.finditer(t):
+            add(m, m.group(3), m.group(1), m.group(2))
+    for m in _MDY_NAME.finditer(t):
+        add(m, m.group(3), m.group(1), m.group(2))
+    for m in _DMY_NAME.finditer(t):
+        add(m, m.group(3), m.group(2), m.group(1))
+    for rx in (_DMON, _DMON_TIME):
+        for m in rx.finditer(t):
+            add(m, m.group(4), m.group(3), m.group(1))
+    return sorted(found)
+
+
 def dates_in(text: str) -> list[str]:
     """Every date `text` prints, in order of appearance, as ISO, each once."""
-    found: list[tuple[int, str]] = []
-    for m in _ISO.finditer(text or ""):
-        if d := _iso(int(m.group(1)), int(m.group(2)), int(m.group(3))):
-            found.append((m.start(), d))
-    for m in _MDY.finditer(text or ""):
-        if d := _iso(int(m.group(3)), int(m.group(1)), int(m.group(2))):
-            found.append((m.start(), d))
-    for m in _MDY_NAME.finditer(text or ""):
-        if d := _iso(int(m.group(3)), MONTHS[m.group(1).lower()], int(m.group(2))):
-            found.append((m.start(), d))
-    for m in _DMY_NAME.finditer(text or ""):
-        if d := _iso(int(m.group(3)), MONTHS[m.group(2).lower()], int(m.group(1))):
-            found.append((m.start(), d))
-    for m in _DMON.finditer(text or ""):
-        if d := _iso(int(m.group(4)), MONTHS[m.group(3).lower()], int(m.group(1))):
-            found.append((m.start(), d))
-    return list(dict.fromkeys(d for _, d in sorted(found)))
+    return list(dict.fromkeys(d for _, _, d in date_spans(text)))
 
 
 #: The note's own date line: a date of service, a visit date, an author or
@@ -202,17 +215,42 @@ def letterhead(text: str) -> list[str]:
     return [ln.strip() for ln in clean(text).splitlines() if ln.strip()][:LETTERHEAD_LINES]
 
 
+def brand(text: str, canon: Any) -> str:
+    """The firm's alias label a letterhead line of the page matches, or ''."""
+    for ln in letterhead(text):
+        hit = canon.brand(ln) if canon is not None else None
+        if hit:
+            return str(hit)
+    return ""
+
+
+def printed(name: str | None, text: str) -> bool:
+    """`name` is printed on the page `text`, case, spacing and punctuation aside."""
+    key = facility_key(name or "")
+    return bool(key) and f" {key} " in f" {facility_key(text)} "
+
+
+def near(a: str, b: str, most: int = 2) -> bool:
+    """Two facility keys at most `most` edits apart (an OCR "northgaet" for "northgate")."""
+    if abs(len(a) - len(b)) > most:
+        return False
+    row = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        for j, cb in enumerate(b, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (ca != cb))
+    return row[-1] <= most
+
+
 def facility(text: str, canon: Any) -> str:
     """The facility a page's letterhead names: the firm's alias label when one
     matches, else the first letterhead line with a facility word, as the firm
     canon spells it; '' when the letterhead names none."""
     from ...stages.group import FACILITY_WORD
 
+    if hit := brand(text, canon):
+        return hit
     head = letterhead(text)
-    for ln in head:
-        hit = canon.brand(ln) if canon is not None else None
-        if hit:
-            return hit
     for ln in head:
         if FACILITY_WORD.search(ln) and not dates_in(ln) and len(ln) <= 80:
             name = canon(ln) if canon is not None else ln
