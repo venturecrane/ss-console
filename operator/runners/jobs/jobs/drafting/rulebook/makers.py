@@ -155,8 +155,14 @@ def put(blocks: list[str], own: tuple[Part, ...], sentence: str, sentences: tupl
 
 
 def cut(blocks: list[str], own: tuple[Part, ...], sentences: tuple[str, ...]) -> tuple[list[str], str]:
+    return cut_parts(blocks, {h for s in sentences for h in parts_mod.holds(own, s)})
+
+
+def cut_parts(blocks: list[str], parts: set[Part] | list[Part]) -> tuple[list[str], str]:
+    """``blocks`` without ``parts``; the blocks as given and :data:`EMPTIES`
+    when that would leave a paragraph empty."""
     out = list(blocks)
-    gone = sorted({h for s in sentences for h in parts_mod.holds(own, s)}, key=lambda p: (p.block, p.at))
+    gone = sorted(set(parts), key=lambda p: (p.block, p.at))
     for p in reversed(gone):
         _drop(out, p)
     if any(not out[p.block].strip() for p in gone):

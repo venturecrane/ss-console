@@ -331,13 +331,52 @@ def _never_comply(tmp_path, monkeypatch, entries: dict[str, str], answer: str, k
 def test_a_shorter_entry_inside_a_longer_entrys_run_is_cut_by_its_words(tmp_path, monkeypatch):
     """#4348 review P0 (2026-12-03): the run was keyed to the longer entry, so
     removing the shorter one found no part with its key and "complied" while
-    its sentence shipped. A part is cut by its words as well as by its key, and
-    only that part: the transition before it stays."""
+    its sentence shipped. A part is cut by its words as well as by its key; the
+    transition it leaves leading into nothing goes too (re-review, 2026-12-03: a
+    response never ends on a colon), and the objection before it stays."""
     res = _never_comply(tmp_path, monkeypatch, {"comply": COMPLY, "combo": COMBO},
                         f"Responding Party objects to this Request on the ground that it is overbroad. {COMBO}",
                         "comply", "always")  # fmt: skip
-    tail = res.md.split("NO. 2:")[-1]
-    assert "will comply" not in tail and "said objections, Responding Party responds as follows" in tail
+    body = res.md.split("RESPONSE TO REQUEST FOR PRODUCTION NO. 2:")[-1].split("INDEX OF EXHIBITS")[0].strip()
+    assert body == "Responding Party objects to this Request on the ground that it is overbroad.", body
+
+
+#: The same entry in words the firm's book keeps, one sentence longer or a word inside another.
+KEPT = [
+    ({"comply": COMPLY}, "Responding Party will comply with this request as to documents in its possession.", "comply"),
+    ({"none": "None."}, "Responding Party is aware of nonetheless relevant records and will produce them.", "none"),
+]
+
+
+@pytest.mark.parametrize("entries,answer,key", KEPT, ids=["a_longer_sentence", "a_word_inside_a_word"])
+def test_a_removed_entrys_words_inside_a_longer_kept_sentence_do_not_stop_the_job(
+    tmp_path, monkeypatch, entries, answer, key
+):
+    """Re-review (2026-12-03): the residue search was a substring search, so
+    "will comply." stopped the job inside "will comply with this request". An
+    entry that is a sentence is found only where a sentence starts and ends."""
+    res = _never_comply(tmp_path, monkeypatch, entries, answer, key, "judged")
+    assert answer in res.md
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        COMBO.replace("follows:", "follows;"),
+        COMBO.replace("objections,", "objections"),
+        COMBO.replace("follows: ", "follows: (a) "),
+        COMBO.replace("comply", "com­ply"),
+    ],
+    ids=["semicolon_for_colon", "comma_dropped", "subpart_marker_between", "soft_hyphen"],
+)
+def test_a_removed_entry_in_other_punctuation_is_still_cut(tmp_path, monkeypatch, answer):
+    """Re-review (2026-12-03): the cut and the recheck read the entry's exact
+    punctuation, so ";" for ":", a dropped comma, "(a)" or a soft hyphen shipped
+    the removed words. Both read words alone now."""
+    lead = "Responding Party objects to this Request on the ground that it is overbroad."
+    res = _never_comply(tmp_path, monkeypatch, {"combo": COMBO}, f"{lead} {answer}", "combo", "judged")
+    body = res.md.split("RESPONSE TO REQUEST FOR PRODUCTION NO. 2:")[-1].split("INDEX OF EXHIBITS")[0].strip()
+    assert body == lead, body
 
 
 @pytest.mark.parametrize(

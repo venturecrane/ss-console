@@ -129,10 +129,106 @@ def exhibit_pattern(text: str) -> re.Pattern[str]:
     return _pattern(text)
 
 
-def words_pattern(text: str) -> re.Pattern[str]:
-    """An entry's words as a pattern to search a ``fold``-ed text for, its
-    slots open (:func:`_pattern`)."""
-    return exhibit_pattern(text)
+@lru_cache(maxsize=4096)
+def _bare_cached(text: str) -> str:
+    return bare(text)
+
+
+# The one form a removal is cut and proven by (review of #4348, 2026-12-03): bare
+# word tokens, case folded, soft hyphens and zero-width characters gone, subpart
+# markers dropped, punctuation ignored. A sentence with a dropped comma, ";" for
+# ":", "(a)" between its halves or a soft hyphen inside a word is the same words.
+_INVISIBLE = dict.fromkeys(map(ord, "­​‌‍⁠﻿"))
+_MARKER = re.compile(r"\((?:[a-h]|[ivx]{1,4})\)")
+_WORD = re.compile(r"\w+")
+#: A mark that ends one sentence or clause and starts the next.
+_STOP = re.compile(r"[.:;?!]")
+_TOKEN_SLOT = {"{item}": r"\w+(?: \w+){0,4}?", "{exhibit}": r"\w{1,2}(?: (?:and )?\w{1,2})*"}
+
+
+def _clean(text: str) -> str:
+    return _MARKER.sub(" ", str(text or "").translate(_INVISIBLE))
+
+
+def tokens(text: str) -> tuple[str, ...]:
+    """``text``'s words in the one comparison form."""
+    return tuple(w.casefold() for w in _WORD.findall(_clean(text)))
+
+
+@dataclass(frozen=True)
+class Form:
+    """An entry's words in the comparison form: a pattern over tokens joined by
+    one space, and whether a match must start and end where a sentence does
+    (an entry that opens with a capital and closes with ".", ":" or the like is
+    a sentence, never the head of a longer one: "will comply." is not in "will
+    comply with this request", "Without waiving" is not in "Subject to and
+    without waiving")."""
+
+    pattern: re.Pattern[str]
+    starts: bool
+    ends: bool
+
+
+@lru_cache(maxsize=4096)
+def form(text: str) -> Form:
+    out = []
+    pieces = _SLOT.split(text)
+    for i, piece in enumerate(pieces):
+        if piece in _TOKEN_SLOT:
+            out.append(_TOKEN_SLOT[piece])
+            continue
+        words = [re.escape(w) for w in tokens(piece)]
+        if words and i + 1 < len(pieces) and pieces[i + 1] == "{exhibit}" and words[-1] == "exhibit":
+            words[-1] = "exhibits?"
+        out.append(" ".join(words))
+    body = " ".join(p for p in out if p)
+    edge = norm(text).strip(" \"'")
+    return Form(re.compile(rf"(?:{body})(?= |$)"), edge[:1].isupper(), edge[-1:] in ".:;?!")
+
+
+class Said:
+    """Words as a response says them, read across its parts: each token with
+    whether a sentence starts before it and ends after it (a part's own edges
+    are sentence edges)."""
+
+    def __init__(self, texts: list[str] | tuple[str, ...]) -> None:
+        self.words: list[str] = []
+        self.starts: list[bool] = []
+        self.ends: list[bool] = []
+        for text in texts:
+            clean = _clean(text)
+            got = list(_WORD.finditer(clean))
+            for n, m in enumerate(got):
+                before = clean[got[n - 1].end() : m.start()] if n else ""
+                after = clean[m.end() : got[n + 1].start()] if n + 1 < len(got) else ""
+                self.words.append(m.group().casefold())
+                self.starts.append(n == 0 or bool(_STOP.search(before)))
+                self.ends.append(n + 1 == len(got) or bool(_STOP.search(after)))
+        self.joined = " ".join(self.words)
+        self._at: list[int] = []
+        pos = 0
+        for w in self.words:
+            self._at.append(pos)
+            pos += len(w) + 1
+
+    def spans(self, text: str) -> list[tuple[int, int]]:
+        """Each (first, last + 1) token span where ``text``'s words stand as
+        :class:`Form` requires."""
+        f, out = form(text), []
+        for i, at in enumerate(self._at):
+            if f.starts and not self.starts[i]:
+                continue
+            m = f.pattern.match(self.joined, at)
+            if not m:
+                continue
+            j = i + m.group().count(" ") + 1
+            if not f.ends or self.ends[j - 1]:
+                out.append((i, j))
+        return out
+
+    def whole(self, text: str) -> bool:
+        """Whether these words are ``text``'s words and nothing more."""
+        return bool(self.words) and bool(form(text).pattern.fullmatch(self.joined))
 
 
 def _pattern(text: str) -> re.Pattern[str]:
@@ -196,6 +292,10 @@ class Entry:
 @dataclass(frozen=True)
 class Book:
     entries: dict[str, Entry] = field(default_factory=dict)
+    #: ``find``'s answers, per sentence: a response's parts are read again after
+    #: every change, so one sentence is looked up many times (200 responses took
+    #: 43 s, 2026-12-03).
+    _found: dict[str, str | None] = field(default_factory=dict, compare=False, repr=False)
 
     def text(self, key: str, item: str = "", exhibits: str = "") -> str:
         """An entry's words with its ``{item}`` and ``{exhibit}`` slots filled."""
@@ -213,13 +313,13 @@ class Book:
         """The key of the entry whose words are this sentence (quotes, spacing,
         case and end punctuation folded; a slot matches what fills it), else None."""
         want = bare(sentence)
-        for k, e in self.entries.items():
-            if bare(e.text) == want:
-                return k
-        for k, e in self.entries.items():
-            if _pattern(e.text).fullmatch(want):
-                return k
-        return None
+        if want in self._found:
+            return self._found[want]
+        got = next((k for k, e in self.entries.items() if _bare_cached(e.text) == want), None)
+        if got is None:
+            got = next((k for k, e in self.entries.items() if exhibit_pattern(e.text).fullmatch(want)), None)
+        self._found[want] = got
+        return got
 
     def of_kind(self, *kinds: str) -> list[Entry]:
         return [e for e in self.entries.values() if e.kind in kinds]

@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 
 from ..paper import target as tg, vocab
-from .book import Book, bare
+from .book import Book, Said, bare
 from .types import Part, PartsDoc
 
 #: Where one sentence of a response ends and the next begins: after a full stop,
@@ -148,6 +148,32 @@ def runs(parts: tuple[Part, ...], sentence: str) -> list[tuple[Part, ...]]:
     have = [bare(p.text) for p in parts]
     n = len(want)
     return [tuple(parts[i : i + n]) for i in range(len(parts) - n + 1) if have[i : i + n] == want]
+
+
+def spoken(parts: tuple[Part, ...], text: str) -> list[Part]:
+    """The parts that say ``text``'s words and nothing more, alone or as a run
+    of consecutive parts in one paragraph (``book.Said.whole``: punctuation,
+    case, soft hyphens and subpart markers aside). What a removal cuts."""
+    out: list[Part] = []
+    for i in range(len(parts)):
+        for n in range(1, min(RUN_MAX, len(parts) - i) + 1):
+            run = parts[i : i + n]
+            if run[-1].block != run[0].block:
+                break
+            if Said([p.text for p in run]).whole(text):
+                out += run
+                break
+    return list(dict.fromkeys(out))
+
+
+def dangling(parts: tuple[Part, ...]) -> Part | None:
+    """The response's last part when it leads into words that are no longer
+    there (a transition, or a sentence ending ":"): a response never ends on a
+    colon."""
+    last = parts[-1] if parts else None
+    if last and (last.role == "transition" or last.text.rstrip(" \"'”").endswith(":")):
+        return last
+    return None
 
 
 def holds(parts: tuple[Part, ...], sentence: str) -> list[Part]:

@@ -215,22 +215,7 @@ class _Make:
         book, d = self.d.book, self.d
         if c.act == "remove_part":
             self.removes |= {(cell.item, k) for k in cell.keys}
-            own = d.own(cell.item)
-            # By key, and by text: a part that is one of the keys' words on its own
-            # is cut even inside a longer entry's run (the transition alone, or the
-            # answer alone, out of "transition + answer").
-            gone = cell.sentences or tuple(
-                p.text for p in own if (p.key and p.key in cell.keys) or book.find(p.text) in cell.keys
-            )
-            if not gone:
-                return  # nothing of what it removes is in the response: it complies
-            blocks, why = makers.cut(d.blocks, own, gone)
-            if why:
-                self._leave(c, cell.item, why)
-                return
-            d.blocks = blocks
-            for s in gone:
-                self._done(c, cell.item, "", "remove_part", s, False)
+            self._remove(c, cell)
             return
         for key in cell.keys:
             sentence, why = makers.words(book, key, self.word, d.doc, cell.exhibits)
@@ -244,6 +229,35 @@ class _Make:
             self._land(c, cell, key, got, sentence, c.act)
         for _g in cell.grounds:  # no book sentence: left, never written (the job holds, ``book_run.stage_left``)
             self._leave(c, cell.item, "phrase_missing")
+
+    def _remove(self, c: Clause, cell: Cell) -> None:
+        """Cut what ``cell`` removes: the sentences the grid named, else every
+        part carrying one of its keys or saying one of their entries' words
+        (``parts.spoken``: inside a longer entry's run too, so the answer alone
+        goes out of "transition + answer"); then the transition left leading
+        into nothing. Nothing of it there: the response complies."""
+        book, d = self.d.book, self.d
+        own = d.own(cell.item)
+        if cell.sentences:
+            gone = {h for s in cell.sentences for h in parts_mod.holds(own, s)}
+        else:
+            texts = [book.entries[k].text for k in cell.keys if k in book.entries]
+            gone = {p for p in own if p.key and p.key in cell.keys}
+            gone |= {h for t in texts for h in parts_mod.spoken(own, t)}
+        if not gone:
+            return
+        tail = parts_mod.dangling(tuple(p for p in own if p not in gone))
+        blocks, why = makers.cut_parts(d.blocks, gone | {tail}) if tail else (d.blocks, makers.EMPTIES)
+        if tail and not why:
+            gone.add(tail)
+        else:  # nothing left dangling, or cutting it too would leave a paragraph empty
+            blocks, why = makers.cut_parts(d.blocks, gone)
+        if why:
+            self._leave(c, cell.item, why)
+            return
+        d.blocks = blocks
+        for p in sorted(gone, key=lambda p: (p.block, p.at)):
+            self._done(c, cell.item, "", "remove_part", p.text, False)
 
     def recheck(self) -> list[str]:
         """What the made document does not hold that the makers wrote, or still
@@ -266,13 +280,15 @@ class _Make:
         reader did not split, or an entry split over two paragraphs, still
         carries them)."""
         out = []
+        keys: dict[str, list[str]] = {}
         for item, key in sorted(self.removes):
-            entry = self.d.book.entries.get(key)
-            if entry is None:
-                continue
-            said = book_mod.fold(" ".join(p.text for p in self.d.own(item)))
-            if book_mod.words_pattern(entry.text).search(said):
-                out.append(f"response {item}: still holds the words of {key!r}, which a rule removes")
+            keys.setdefault(item, []).append(key)
+        for item, removed in keys.items():
+            said = book_mod.Said([p.text for p in self.d.own(item)])
+            for key in removed:
+                entry = self.d.book.entries.get(key)
+                if entry is not None and said.spans(entry.text):
+                    out.append(f"response {item}: still holds the words of {key!r}, which a rule removes")
         return out
 
 
