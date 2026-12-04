@@ -274,7 +274,7 @@ def _by_lines(
     numbered: list[tuple[int, str]],
     top: Any,
     summary: Any,
-    fac: str,
+    fac: str | None,
     cur: Section | None,
     sections: list[Section],
     file_index: int,
