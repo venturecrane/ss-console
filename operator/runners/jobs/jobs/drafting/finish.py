@@ -367,7 +367,9 @@ class Finish(FinishReview):
         if not self._is_done(u.stage("gate")):
             return self._gate_run(u, md)
         final = (u.data / FINAL).read_text(encoding="utf-8")
-        if rule_hook.gated(self, self._gate_json(u)):
+        # The manifest names what was filed: a resume after it never remakes a
+        # document against it (review F8: readback_mismatch, notes off the reason).
+        if self._is_done("manifest") or rule_hook.gated(self, self._gate_json(u)):
             return final
         # Gated by a release before the firm's-words check: done again on the
         # gated text, as a format repair reopens it (rulebook.hook.FIRM_CHECK).

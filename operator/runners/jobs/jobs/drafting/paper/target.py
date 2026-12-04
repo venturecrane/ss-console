@@ -484,9 +484,10 @@ HELD = "held_for_smd"
 #: ``check_failed``: an answer written from the records failed its check twice;
 #: ``revise_base_moved``: a document was saved again after the job read it,
 #: found just before the first upload (``set_run._base_moved``); ``stage_left``:
-#: the firm-rules stage left a response it was asked to change; ``objection_not_in_book``:
-#: an objection was asked that neither the firm's book nor a firm rule's phrase
-#: has words for (``book_run.stage_left``).
+#: the firm-rules stage left a response the request or the other side's letter
+#: asked to change; ``objection_not_in_book``: such an objection that neither the
+#: firm's book nor a firm rule's phrase has words for (``book_run.stage_left``).
+#: What a firm RULE asked is never held: it is named in the notes (rule keeper R1).
 HOLDS = (
     "region_change",
     "structure_change",

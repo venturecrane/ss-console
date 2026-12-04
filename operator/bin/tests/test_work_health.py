@@ -210,6 +210,25 @@ def test_a_drafting_job_delivered_with_its_exhibits_held_is_listed_for_smd():
     assert delivered(None) == []
 
 
+def test_a_delivery_with_an_exhibit_hold_and_a_firm_rule_defect_names_both():
+    """Rule keeper R1 review R1-3: the ledger kept only a reason's first word, so
+    a firm rule's defect after an exhibit hold never reached the hourly mail.
+    Every known code it carries is kept (never the free text) and each is named."""
+    from bin.lib import work_health_drafting as triage
+
+    reason = "exhibit_hold: invented text; rule_unmet_conflict: rule_unmet_conflict 1, shared_sentence 2"
+    rows = [
+        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="201208"),
+        _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=1), reason=reason),
+    ]
+    (held,) = [i for i in wh.job_items(SEAT, rows, CFG, NOW) if i.kind == "job_held"]
+    assert "(exhibit_hold rule_unmet_conflict)" in held.what and "invented" not in held.what
+    assert triage.CODE_STEPS["exhibit_hold"] in held.todo and triage.CODE_STEPS["rule_unmet_conflict"] in held.todo
+    # a firm rule left and nothing worse never pages
+    rows[1] = _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=1), reason="rule_left: shared_sentence 1")
+    assert [i for i in wh.job_items(SEAT, rows, CFG, NOW) if i.kind == "job_held"] == []
+
+
 def test_a_bad_ending_answered_by_a_later_delivery_on_the_matter_drops_off():
     rows = [
         _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3), job_id="A", matter_number="201208"),

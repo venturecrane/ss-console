@@ -68,7 +68,7 @@ from .. import rules_uncoded
 from ..outcome import DraftingFailed
 from ..paper import carry, target as tg
 from ..revise import instructions as ins_mod, numbers as num, rules as rules_mod, set_units as su
-from ..rulebook import book as book_mod, hook as rule_hook, stage as rule_stage
+from ..rulebook import book as book_mod, hook as rule_hook, left_notes, stage as rule_stage
 from ..rulebook.types import ITEM_WORD, SET_DOC, StageDoc, StageJob
 from . import asks as asks_mod
 from .edits import Reason
@@ -300,6 +300,10 @@ def _stage_off(b: tg.Document, rules: list[dict[str, Any]], ask: Ask) -> tuple[l
     return values, rules_mod.apply(b, values)[1]
 
 
+#: The key the base as filed is staged under (``_applied``): read, never held on.
+BASE_KEY = "finisher-base"
+
+
 def _stage(job: Job, md: str, set_type: str, ask: Ask, key: str) -> list[tuple[str, str]]:
     """(response, rule source) for each change the firm-rules stage would make in ``md``."""
     sj = StageJob(data=job.data, firm=job.firm, ask=ask, log=lambda _m: None, request_text="", mode="revise")
@@ -309,12 +313,27 @@ def _stage(job: Job, md: str, set_type: str, ask: Ask, key: str) -> list[tuple[s
     except DraftingFailed as exc:
         code = str(exc).split(":", 1)[0]
         raise Held(code if code.startswith("rule_") else "rule_unchecked", str(exc)[:300]) from None
-    missing = [x.item for x in res.left if x.reason == rule_hook.PHRASE_MISSING]
-    if missing:
-        raise Held(
-            "objection_not_in_book",
-            f"responses {', '.join(missing)}: a rule asks an objection the book has no words for",
-        )
+    # The stage no longer stops on these (rule keeper R1): it leaves them for a
+    # notes line. The finisher writes no notes, so a fault of ours still stops it,
+    # under the code it stopped with before.
+    defect = next((x.reason for x in res.left if x.reason in left_notes.DEFECTS), None)
+    if defect:
+        code = "rule_unmet" if defect.startswith("rule_unmet") else "rule_unchecked"
+        raise Held(code, f"{defect}: the firm-rules stage could not check {key}"[:300])
+    # On the revision only (the base as filed is read for what it already holds,
+    # never stopped on, review N3): an objection with no book words stops as it
+    # did before R1, and a sentence a firm rule would cut that says more (new).
+    # The makers' other reasons left pass, as before R1.
+    if key != BASE_KEY:
+        missing = [x.item for x in res.left if x.reason == rule_hook.PHRASE_MISSING]
+        if missing:
+            raise Held(
+                "objection_not_in_book",
+                f"responses {', '.join(missing)}: a rule asks an objection the book has no words for",
+            )
+        shared = [x.item for x in res.left if x.reason == left_notes.SHARED]
+        if shared:
+            raise Held("rule_unmet", f"responses {', '.join(shared)}: a firm rule would cut a sentence that says more")
     return [(x.item, x.source) for x in res.applied]
 
 
@@ -337,7 +356,7 @@ def _applied(
             raise _no_model()
         left = [f"{n} ({s})" for n, s in _stage(job, mds[1], set_type, ask, "finisher")]
         # Where the stage writes on the set as filed is where a rule's words belong.
-        placed = {n for n, _s in _stage(job, mds[0], set_type, ask, "finisher-base")} if extra else set()
+        placed = {n for n, _s in _stage(job, mds[0], set_type, ask, BASE_KEY)} if extra else set()
         ok = extra & placed
     else:
         # As the lane: a rule the firm gave no words for is set aside (``set_run._rules``).
