@@ -20,7 +20,7 @@ job with a served form set. For a form candidate:
   response on file, the one number a form draft on file names, or 1 when no
   form draft or response is on file (nothing shows an earlier form set);
   anything else is ``served_ambiguous`` for SMD, never a guess between numbers;
-* a party the read leaves empty comes from elsewhere (``served_find._form_parties``):
+* a party the read leaves empty comes from elsewhere (``served_parties.form_parties``):
   the answering party from the job's record, the asking party from the text
   sets served with the form, else the record (``asking``);
 * a form set our side propounded is no candidate at all (``ours_form``).
@@ -243,11 +243,16 @@ def ours_form(name: str, folder: str, *, our_role: str, ours_folders: set[str], 
     return ""
 
 
-def answering(clients: list[str]) -> str:
-    """Our client, when the record names exactly one (spellings of one party
-    count once); "" otherwise."""
-    distinct: list[str] = []
+def distinct(clients: list[str]) -> list[str]:
+    """Our clients, each party once (spellings of one party count once)."""
+    out: list[str] = []
     for c in clients:
-        if not any(parties.same(c, x) for x in distinct):
-            distinct.append(c)
-    return distinct[0] if len(distinct) == 1 else ""
+        if not any(parties.same(c, x) for x in out):
+            out.append(c)
+    return out
+
+
+def answering(clients: list[str]) -> str:
+    """Our client, when the record names exactly one; "" otherwise."""
+    one = distinct(clients)
+    return one[0] if len(one) == 1 else ""

@@ -22,23 +22,29 @@ from . import parties, served as served_mod, served_holds as holds, served_paper
 from .served import OPERATOR, SET_TYPES, ServedSet
 from .served_docs import Doc, load as _load
 from .served_page import _ASKING, _WORDS, _value, norm, set_numbers
+from .served_slice import RESPONDING as _RESPONDING
 from .served_slice import slice_requests as _slice
 
 _DISCOVERY_FOLDER = re.compile(r"(?i)\b(?:discovery|def|deposition)")
 
 
-def _set_key(d: Doc, kind: str) -> tuple[str, int, str, str]:
-    """(type, set number, asking party, a signature of its requests), by code.
+Key = tuple[str, int, str, str, str]
+
+
+def _set_key(d: Doc, kind: str) -> Key:
+    """(type, set number, asking party, a signature of its requests, responding
+    party), by code. Co-plaintiffs are each served the same requests: two papers
+    whose responding lines name different parties are two sets, never copies.
     The signature is the numbering with the first and last request's opening
     words when code slices requests and reads the SET line and the asking
     party; else the paper's whole text."""
-    nums, asking = set_numbers(d.first), _value(_ASKING, d.first)
+    nums, asking, responding = set_numbers(d.first), _value(_ASKING, d.first), _value(_RESPONDING, d.first)
     found = served_mod.numbered(_slice(d.pages, kind)[0]) if nums and asking else {}
     if found:
         ends = [norm(found[n])[:80] for n in (min(found), max(found))]
-        return kind, nums[0], asking, ",".join(map(str, sorted(found))) + "|" + "|".join(ends)
+        return kind, nums[0], asking, ",".join(map(str, sorted(found))) + "|" + "|".join(ends), responding
     # No SET line: never folded (two form sets differ only in their boxes, which are not text).
-    return kind, nums[0] if nums else 0, asking, norm(d.text) if nums else ""
+    return kind, nums[0] if nums else 0, asking, norm(d.text) if nums else "", responding
 
 
 def _home_rank(d: Doc) -> int:
@@ -73,21 +79,31 @@ def fold_copies(f: Any, served: list[tuple[Doc, str]]) -> list[tuple[Doc, str]]:
     return out
 
 
-def _fold_key(d: Doc, kind: str, served: list[tuple[Doc, str]]) -> tuple[str, int, str, str]:
+def _fold_key(d: Doc, kind: str, served: list[tuple[Doc, str]]) -> Key:
     """A form beside another form keys by the $0 pixel read (checked numbers and
     revision, ``served_papers.form_signature``): its text cannot tell an emailed
     copy from a different form set. Every other candidate keys by ``_set_key``."""
     if kind == "form_interrogatories" and sum(k == kind for _d, k in served) > 1:
         sig = papers.form_signature(d.path)
         if sig:
-            return kind, 0, "", sig
+            return kind, 0, "", sig, _value(_RESPONDING, d.first)
     return _set_key(d, kind)
 
 
-def _same_set(key: tuple[str, int, str, str], ok: tuple[str, int, str, str]) -> bool:
+def _same_set(key: Key, ok: Key) -> bool:
+    """One set only when code reads one responding party on both papers: the other side
+    serves the same set, word for word, on each party it sues (2026-12-03, a form and a
+    special set to our client were folded into the twins served on the plaintiff and
+    never read). A responding party code cannot read on either paper is no copy: both are read."""
     if ok[:2] != key[:2] or not key[3] or ok[3] != key[3]:
         return False
-    return parties.same(ok[2], key[2]) if ok[2] and key[2] else ok[2] == key[2]
+    if not (ok[4] and key[4] and parties.same(ok[4], key[4])):
+        return False
+    return _same_party(ok[2], key[2])
+
+
+def _same_party(a: str, b: str) -> bool:
+    return parties.same(a, b) if a and b else a == b
 
 
 def _stem(name: str) -> str:

@@ -109,7 +109,7 @@ class DiscoveryPlan:
             self.data,
             self.job.job_dir,
             self.job.request_text,
-            served_find.Reader(ask, spent, next_cost),
+            served_find.Reader(ask, spent, next_cost, transcribe=self._transcribe_scans),
             clients=clients_of(self.data),
             other_side=other_side(self.data),
             title=self._title,
@@ -128,6 +128,26 @@ class DiscoveryPlan:
             # key), and the other side's letters are read before the plan.
             amended.mark_envelope(self.job.job_dir)
             amended.challenge_stage(self.data, self.job.job_dir, amended.asker(self))
+
+    def _transcribe_scans(self, ids: list[str]) -> bool:
+        """The finder's scanned discovery papers, transcribed before it reads them:
+        the transcription stage's own pages, checkpointed, so that stage pays
+        nothing for them again. False (nothing read: each stays a scan, held)
+        when none has pages to read or they pass ``served_find.SCAN_PAGES``."""
+        from ..demand import transcribe
+        from ..matter import store as page_store_mod
+        from .run import CONCURRENCY
+
+        pages = served_find.scan_pages(self.data, ids)
+        if not pages or pages > served_find.SCAN_PAGES:
+            return False
+        self.log(f"  find: transcribing {pages} page(s) of {len(ids)} scanned discovery paper(s) before the read")
+        transcribe.run(
+            self.data, self.doorway, self.firm.model("transcription"), self.log, CONCURRENCY,
+            matter_id=self.job.matter_id, lane="drafting", record_to=self.job.job_dir / page_store_mod.RECORD,
+            only=frozenset(ids),
+        )  # fmt: skip
+        return True
 
     def _freeze_plan(self, plan: list[dict[str, Any]]) -> None:
         self._put("units", plan)

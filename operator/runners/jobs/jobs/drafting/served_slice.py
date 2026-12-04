@@ -24,9 +24,26 @@ _PARTY = r"PART(?:Y|IES)(?:[ \t]*/[ \t]*PART(?:Y|IES))?"
 PARTY_WORDS = {"asking": ("PROPOUNDING", "REQUESTING", "DEMANDING"), "responding": ("RESPONDING",)}
 
 
+#: The role words a caption's party value opens with.
+_ROLE = r"(?:CROSS-?)?(?:PLAINTIFFS?|DEFENDANTS?|COMPLAINANTS?|PETITIONERS?|RESPONDENTS?)"
+#: Between the side's word and PARTY: spaces, or a break onto the next line.
+_GAP = r"(?:[ \t]+|[ \t]*\n[ \t]*)"
+
+
 def _party_line(side: str) -> re.Pattern[str]:
+    """THE one reader of a party line, for both sides and every caller: "PROPOUNDING
+    PARTY:" in any case, or the label in the capitals a caption prints with no colon
+    ("PROPOUNDING PARTIES  Defendant X", measured 2026-12-03: a real set's asking line
+    printed so beside a RESPONDING line with one, and the set was never found). The word
+    and PARTY may break over two lines; the party may follow on the next line
+    (``served_page._value``). A no-colon label is a line only when a caption's gap
+    (two spaces, a tab, the line's end) or a role word follows it: prose never is
+    ("Responding Party shall", "RESPONDING PARTY'S COUNSEL", "RESPONDING PARTY, X, AND",
+    "RESPONDING PARTY SHALL ANSWER")."""
     words = "|".join(PARTY_WORDS[side])
-    return re.compile(rf"(?im)^[ \t]*(?:{words})[ \t]+{_PARTY}[ \t]*:[ \t]*(.*)$")
+    colon = rf"(?i:(?:{words}){_GAP}{_PARTY})[ \t]*:"
+    bare = rf"(?:{words}){_GAP}{_PARTY}(?=[ \t]{{2,}}|\t|[ \t]*$|[ \t]+(?i:{_ROLE})\b)"
+    return re.compile(rf"(?m)^[ \t]*(?:{colon}|{bare})[ \t]*(.*)$")
 
 
 RESPONDING = _party_line("responding")
@@ -84,11 +101,16 @@ def _clean(text: str, running: set[str] | None = None) -> str:
     return _MARGIN.sub("", _BLANK_RESPONSE.sub("", text))
 
 
-def _bare_start(body: str, kind: str) -> int:
+def _bare_start(body: str, kind: str) -> tuple[int, bool]:
     """Where the bare-numbered run begins: past the last section heading (a
     short title line) that a "1." line follows; with none, past the last such
     heading any numbered line follows (a later set continuing an earlier one's
-    numbering, "26."; 2026-11-30); else the start of the body."""
+    numbering, "26."; 2026-11-30); with no heading the title list knows, the one
+    "1." from which every numbered line to the end is one unbroken run
+    (2026-12-03: a production set's requests under "DOCUMENT PRODUCTION" were
+    read together with its numbered definitions); else the start of the body.
+    The flag: the start is that located run, so a sub-list inside the last
+    request may have won it (``LOCATED``: a count no read gives is no count)."""
     best = later = 0
     for m in TITLE[kind].finditer(body):
         line_end = body.find("\n", m.end())
@@ -97,24 +119,55 @@ def _bare_start(body: str, kind: str) -> int:
         if len(line.strip()) <= 80 and "SET" not in line.upper().split() and first:
             at = line_end if line_end >= 0 else len(body)
             best, later = (at, later) if first.group(1) == "1" else (best, at)
-    return best or later
+    if best or later:
+        return best or later, False
+    at = _whole_run(body)
+    return at, at > 0
+
+
+#: A bare run whose start no heading marked: code located it (``_bare_start``).
+LOCATED = "bare-located"
+
+
+def _whole_run(body: str) -> int:
+    marks = list(_BARE.finditer(body))
+    nums = [int(m.group(1)) for m in marks]
+    runs = [m.start() for i, m in enumerate(marks) if nums[i:] == list(range(1, len(nums) - i + 1))]
+    return runs[0] if runs else 0
+
+
+def _body(pages: dict[int, str]) -> tuple[str, re.Match[str] | None]:
+    """The paper's text after its RESPONDING line, cleaned, and where its
+    requests end (its "Dated" line or proof of service; None: no end found)."""
+    text = "\n".join(pages[n] for n in sorted(pages))
+    head = RESPONDING.search(text)
+    body = _clean(text[head.end() if head else 0 :], running_lines(pages))
+    return body, _END.search(body)
+
+
+def run_ends(pages: dict[int, str], next_number: int) -> bool:
+    """The requests provably end where the slice ends them: a "Dated" line or a
+    proof of service follows them, and after it no labelled request and no
+    request numbered ``next_number`` (the one after the run's last) appears."""
+    body, end = _body(pages)
+    if end is None:
+        return False
+    tail = body[end.start() :]
+    return not _LABELLED.search(tail) and all(int(m.group(1)) != next_number for m in _BARE.finditer(tail))
 
 
 def slice_requests(pages: dict[int, str], kind: str) -> tuple[str, str]:
-    """(the requests as ``served.numbering`` reads them, ``labelled`` | ``bare`` | "").
+    """(the requests as ``served.numbering`` reads them, ``labelled`` | ``bare`` | ``LOCATED`` | "").
 
     Labelled ("<label> NO. n") text is kept as served; a bare "n." run is
     labelled with the set's own request label, each request's words as served.
     A blank "RESPONSE:" line after a request is stripped either way."""
-    text = "\n".join(pages[n] for n in sorted(pages))
-    head = RESPONDING.search(text)
-    body = _clean(text[head.end() if head else 0 :], running_lines(pages))
-    end = _END.search(body)
+    body, end = _body(pages)
     body = body[: end.start()] if end else body
     lab = list(_LABELLED.finditer(body))
     if lab:
         return body[lab[0].start() :].strip(), "labelled"
-    start = _bare_start(body, kind)
+    start, located = _bare_start(body, kind)
     marks = list(_BARE.finditer(body, start))
     if not marks:
         return "", ""
@@ -123,4 +176,4 @@ def slice_requests(pages: dict[int, str], kind: str) -> tuple[str, str]:
         f"{label} NO. {m.group(1)}: " + " ".join(body[m.end() : (marks[i + 1].start() if i + 1 < len(marks) else len(body))].split())
         for i, m in enumerate(marks)
     ]  # fmt: skip
-    return "\n\n".join(items), "bare"
+    return "\n\n".join(items), LOCATED if located else "bare"

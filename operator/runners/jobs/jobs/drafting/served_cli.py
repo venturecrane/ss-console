@@ -34,6 +34,7 @@ from . import served_form
 from .forms.checked import compact
 from .outcome import DraftingFailed
 from .served import FILE, OPERATOR, PLAN, STOP_NOTE, ServedSet, clients_of, parse, plan_text, read, to_file
+from .served_docs import other_side
 
 USAGE = (__doc__ or "").split("\n\n")[1]
 from ..daemon import RUN_DIR_ENV, SOCKET_ENV  # noqa: E402 - the daemon's own names, one home
@@ -155,7 +156,8 @@ def _validated(source: Path, jd: Path) -> list[ServedSet]:
     try:
         # An Operator form set is accepted here; the job re-checks it against the
         # firm's form policy when it freezes the plan (served.frozen).
-        found = parse(Path(source).read_bytes(), Path(source).resolve().parent, clients_of(jd / "data"), True)
+        found = parse(Path(source).read_bytes(), Path(source).resolve().parent, clients_of(jd / "data"), True,
+                      other_side(jd / "data"))  # fmt: skip
     except DraftingFailed as exc:
         raise SystemExit(f"served: not written: {exc}") from None
     return _sourced(found, jd / "data" / "extracted.jsonl")

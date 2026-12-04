@@ -12,7 +12,10 @@ already in the job directory, the finder does nothing.
 
 - **Finds candidates by code**, from the first two pages of each file: an
   asking-party line (PROPOUNDING, REQUESTING or DEMANDING PARTY) and a
-  RESPONDING PARTY line and a title from the closed list (form, special or
+  RESPONDING PARTY line (one reader for both, `served_slice._party_line`:
+  PARTY or PARTIES, with a colon in any case or with none in a caption's
+  capitals, the label broken over two lines, the party on the same line or
+  the next; a sentence that opens "Responding Party shall" is no line) and a title from the closed list (form, special or
   specially prepared interrogatories; requests or demands for production or
   inspection; requests for admission), or a page that reads as the Judicial
   Council form (`DISC-001` and "Page N of 8"), which is always form
@@ -37,7 +40,12 @@ already in the job directory, the finder does nothing.
   numbering one unbroken run of the count, 1 to the count or, for a later set
   that continues an earlier set's numbering, on from its first number (Set Two
   numbered 26 to 50 after Set One's 1 to 25) (labelled "REQUEST FOR PRODUCTION NO. 3:" or a bare
-  "3." under the section heading; blank "RESPONSE:" lines are removed). A form
+  "3." under the section heading; under a heading the title list does not
+  know, such as "DOCUMENT PRODUCTION", the one "1." from which every numbered
+  line to the end is one unbroken run, so numbered definitions above it are
+  never read as requests; blank "RESPONSE:" lines are removed; pleading
+  paper's margin line numbers, printed in front of each line, are removed
+  from every page before any of this is read). A form
   set carries no request text: its `source` names the file, and its parties
   come from the form's text or the matter record (the report says which). A
   served form's text layer is usually the printed blank form, its fill-ins and
@@ -66,22 +74,68 @@ already in the job directory, the finder does nothing.
   Operator; form interrogatories, requests for admission and anything else,
   SMD (reported to the attorney as "being prepared by us").
 
+## What the finder settles from the paper itself
+
+Since 2026-12-03 the finder no longer holds a paper where the paper itself
+decides the answer (`served_find.py`, item 6):
+
+- a party the read names that is not on the paper: the paper's own
+  PROPOUNDING / REQUESTING / RESPONDING line. The RESPONDING line is read
+  against the matter record, never split by name grammar (`party_lines.py`):
+  each of our clients and each other-side party in the job's caption record is
+  found in the line (a middle initial, surname first, ", JR.", a corporate
+  suffix; an initial for a given name, never a surname, and only when the
+  caption record names the other side), and every word left must be a role
+  word (cross-complainant, intervenor, real party in interest) or a
+  description ("a minor", "an individual", "inclusive", a guardian ad litem and
+  the guardian's name, dba, successor in interest, trustee of, aka, sued as).
+  A name inside a longer record party's name is that party's. Our clients only:
+  ours. Our client beside anyone else: held, whatever the read says. Only the
+  record's other side: not ours. Anything else, or a line ending on "and":
+  held for SMD. `served.json`'s own check of an Operator set's responding
+  party is the same test. A line broken over two lines is read whole, never
+  into the next label line. A set number on no SET line: the one number the paper prints on
+  its first pages; a date served it does not print: dropped, the listed date
+  stands in. `found-report.json` keeps what the read said under `read_said`;
+- a read not in its closed shape: asked once more. A set number or count the
+  read leaves empty or gives as a word is not a failed read: the set number is
+  the one the paper prints on its first pages (two printed: held), the count is
+  the paper's own numbering as below;
+- a request count from a read that saw only part of a long paper, or that gave
+  none: the paper's own unbroken numbering, when the read counted fewer (never
+  more: a read counting more may have seen a page the file lacks), every page
+  has text and a "Dated" line or proof of service follows the last request
+  with no request after it (`count_from_text` in the report);
+- copies before any read: two papers fold into one only when code reads the
+  same responding party on both. The other side serves one set word for word
+  on each party it sues; a paper whose responding party code cannot read (a
+  form prints none) is never a copy, so both are read, and two forms with the
+  same checked boxes for one responding party are then one set;
+- two papers under one label: the same requests word for word to the same
+  responding party are one set (the other is a `copy`). Sets to two different
+  responding parties never share a label: co-plaintiffs who are both our
+  clients get two drafts, each titled and filed with its responding party; else the one paper with a proof of service, served no
+  earlier than the other, is the set and the other is held for review;
+- a scanned discovery paper: its pages are transcribed before the read (the
+  transcription stage's own pages, never paid twice; at most 60 pages), then
+  read like any other. A scan that still reads as nothing stays held.
+
 ## When the finder stops
 
 Each is a failed job before any large spend, resumable once SMD writes
 `served.json` with the command below. The attorney has the acknowledgment and
 hears nothing more. Read `found-report.json` in the job directory first.
 
-| Code                 | What it means                                                                                                                | What staff do                                                                                   |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `served_none`        | No served set in the matter file (or every one is answered, or none of the kinds asked)                                      | Check the file. Name the sets with `write` and resume, or tell the attorney through an SMD note |
-| `served_scan`        | Nothing read as text, and a no-text discovery file sits in a discovery folder                                                | Read the scan, name the set with `write` and resume, or draft by hand                           |
-| `served_ambiguous`   | Two different sets of one kind, number and asking party; a read value not on the paper; or a response paper code cannot pair | Decide from the papers, name the sets with `write`, resume                                      |
-| `served_unnumbered`  | The requests do not number one unbroken run of the count                                                                     | Put the requests in a text file numbered as served, `write`, resume                             |
-| `served_many`        | More than 12 served sets, or the stage would pass its 0.50 USD cap                                                           | Name the sets with `write`, resume                                                              |
-| `served_prior_draft` | An Operator draft of a set still owed is already on the matter                                                               | It is a revision: draft the change by hand                                                      |
-| `served_amended`     | The request asks for amended, further or supplemental responses (whether or not a served response is on file)                | Draft the amended responses by hand                                                             |
-| `served_other_set`   | A served set of a kind outside the list                                                                                      | Record it as type `other`, drafted by `smd`, with `write`; resume                               |
+| Code                 | What it means                                                                                                                                                                                                                                             | What staff do                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `served_none`        | No served set in the matter file (or every one is answered, none of the kinds asked, or every set's printed RESPONDING line names only parties the caption record puts on the other side; a missing, unclear or unrecorded line stays `served_ambiguous`) | Check the file. Name the sets with `write` and resume, or tell the attorney through an SMD note |
+| `served_scan`        | Nothing read as text, and a discovery file in a discovery folder is a scan its transcription did not make readable                                                                                                                                        | Read the scan, name the set with `write` and resume, or draft by hand                           |
+| `served_ambiguous`   | Two different sets of one label that no proof of service settles; a value the paper does not settle; an unpaired response                                                                                                                                 | Decide from the papers, name the sets with `write`, resume                                      |
+| `served_unnumbered`  | The requests do not number one unbroken run of the count, and the paper's own run does not provably end                                                                                                                                                   | Put the requests in a text file numbered as served, `write`, resume                             |
+| `served_many`        | More than 12 served sets, or the stage would pass its 0.50 USD cap                                                                                                                                                                                        | Name the sets with `write`, resume                                                              |
+| `served_prior_draft` | An Operator draft of a set still owed is already on the matter                                                                                                                                                                                            | It is a revision: draft the change by hand                                                      |
+| `served_amended`     | The request asks for amended, further or supplemental responses (whether or not a served response is on file)                                                                                                                                             | Draft the amended responses by hand                                                             |
+| `served_other_set`   | A served set of a kind outside the list                                                                                                                                                                                                                   | Record it as type `other`, drafted by `smd`, with `write`; resume                               |
 
 ## A served form interrogatory set
 
