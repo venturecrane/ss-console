@@ -44,7 +44,7 @@ from .lane_ledger import ReplyOnce, StateRecord
 JOB_KIND = "library_setup"
 #: Every kind the drafting job makes, in the document-kind registry's order
 #: (``runners/jobs/jobs/library_setup.KINDS``, pinned equal by test).
-KINDS = ("discovery_set", "discovery_response", "mediation_brief", "memo", "depo_outline")
+KINDS = ("discovery_set", "discovery_response", "mediation_brief", "memo", "depo_outline", "pleadings_chart")
 #: "Set up the document library": one job, one list per kind in ``KINDS``.
 LIBRARY = "library"
 MAX_POINT = 200

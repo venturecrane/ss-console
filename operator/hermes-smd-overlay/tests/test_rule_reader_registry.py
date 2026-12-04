@@ -360,6 +360,10 @@ def test_the_lane_kinds_are_exactly_the_kinds_the_job_lanes_read_rules_for():
     found = re.search(r"DOCUMENT_CLASSES = \(([^)]*)\)", lanes.read_text("utf-8"))
     assert found is not None
     drafting = set(re.findall(r'"([a-z_]+)"', found.group(1)))
+    # A class code lays from checked values composes nothing, so no wording rule reaches it.
+    laid = re.search(r"CODE_LAID_CLASSES = \(([^)]*)\)", lanes.read_text("utf-8"))
+    assert laid is not None
+    drafting -= set(re.findall(r'"([a-z_]+)"', laid.group(1)))
     firm_wording = (_JOBS_RUNNER / "jobs" / "firm_wording.py").read_text("utf-8")
     demand = set(re.findall(r'^DEMAND_KIND = "([a-z_]+)"$', firm_wording, re.M))
     assert wording_rules_store.LANE_KINDS == frozenset(drafting | demand)

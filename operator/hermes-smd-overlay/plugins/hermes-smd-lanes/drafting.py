@@ -78,7 +78,12 @@ DOCUMENT_CLASSES = (
     "discovery_response",
     "memo",
     "depo_outline",
+    "pleadings_chart",
 )
+#: The classes the job lays by code from checked values (the pleadings chart,
+#: ss-console jobs/drafting/charts.py): no compose, so no firm wording rule is
+#: read for them and none is ever called in effect for them.
+CODE_LAID_CLASSES = ("pleadings_chart",)
 
 
 #: The class whose request may carry the attorney's OWN documents: sets of
@@ -146,6 +151,7 @@ _DOCUMENT = {
     "discovery_response": "discovery responses",
     "memo": "memo",
     "depo_outline": "deposition outline",
+    "pleadings_chart": "pleadings and parties chart",
 }
 #: The broker waits up to 25 s for the runner's daemon; this outlasts that.
 ADD_TIMEOUT_SECONDS = 40.0
@@ -206,7 +212,7 @@ NONE_INSTRUCTION = (
 #: The document phrases that read as plural ("the discovery responses ... are").
 _PLURAL = frozenset({"discovery_response"})
 #: The document phrases a sentence counts with "a" ("drafting a memo").
-_COUNTED = frozenset({"mediation_brief", "memo", "depo_outline"})
+_COUNTED = frozenset({"mediation_brief", "memo", "depo_outline", "pleadings_chart"})
 
 
 def _doc(klass: str, number: str) -> str:
@@ -643,6 +649,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
 }
 
 __all__ = [
+    "CODE_LAID_CLASSES",
     "DOCUMENT_CLASSES",
     "TOOLS",
     "drafting_allowance",

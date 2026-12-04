@@ -122,6 +122,20 @@ RULES = {
         ),
         (300, 20000),
     ),
+    # A firm's chart of a matter's pleadings, parties or counsel (2026-12-03): the one
+    # a firm authored is a "Chart of Representation for All Defs"; others are a
+    # "pleadings chart", a "parties chart" or a "counsel list".
+    "pleadings_chart": ClassRule(
+        re.compile(
+            r"(?i)(pleadings?|parties|party|counsel|representation|service)[\s_-]*(and[\s_-]*\w+[\s_-]*)?(chart|list|table)"
+            r"|chart[\s_-]*of[\s_-]*(representation|pleadings?|parties|counsel)"
+        ),
+        re.compile(
+            r"(?i)(?<![a-z])(medical|med|chron\w*|billing|bills?|invoice|exhibit|privilege|witness|"
+            r"letter|ltr|email|pos|proof|notice|ntc|motion|order|calendar\w*)(?![a-z])"
+        ),
+        (20, 8000),
+    ),
 }
 
 

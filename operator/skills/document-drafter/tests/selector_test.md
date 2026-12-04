@@ -1,7 +1,7 @@
 # Selector Test: document-drafter
 
 Blind cross-skill selector simulation: does the router queue this skill for an
-administrator's request for one of the five litigation documents, and NOT for
+administrator's request for one of the six litigation documents, and NOT for
 its near-neighbors?
 
 ## Synthetic queries (each selects this skill, REQUEST mode)
@@ -14,6 +14,7 @@ its near-neighbors?
 | "Can you draft a memo to the file on the liability issues in 900201?"      | `memo`                                |
 | "Depo outline for the defendant driver's deposition on 900201, please."    | `depo_outline`                        |
 | "Draft a memo on 900201 and a depo outline for the treating doctor."       | `memo` + `depo_outline` (two submits) |
+| "Pleadings chart on 900201, please."                                       | `pleadings_chart`                     |
 
 ## Boundary (should NOT select this skill)
 

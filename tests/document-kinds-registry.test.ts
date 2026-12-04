@@ -120,10 +120,10 @@ function disagreement(
 }
 
 describe('the registry itself', () => {
-  it('declares thirteen kinds, each once, each with a known producer', () => {
+  it('declares fourteen kinds, each once, each with a known producer', () => {
     expect(registry.version).toBe(1)
-    expect(KINDS).toHaveLength(13)
-    expect(new Set(KINDS).size).toBe(13)
+    expect(KINDS).toHaveLength(14)
+    expect(new Set(KINDS).size).toBe(14)
     for (const k of registry.kinds) {
       expect(k.library_title, k.key).toMatch(/^[A-Z][A-Za-z ]+$/)
       expect(Array.isArray(k.variants), k.key).toBe(true)
@@ -193,8 +193,12 @@ describe('every copy of the kind list agrees with the registry', () => {
   const LEDGER = 'operator/workspace_broker/drafting_ledger.py'
   const LANE = 'operator/hermes-smd-overlay/plugins/hermes-smd-lanes/drafting.py'
 
-  it("the renderer's DOCUMENT_CLASSES is the registry, in its order", () => {
-    expect(disagreement(members(DOCX, PY_DOCUMENT_CLASSES, DQ), KINDS, 'ordered')).toBeNull()
+  it("the renderer's DOCUMENT_CLASSES is the registry's chat_tool kinds, in its order", () => {
+    // A kind only a job makes (the pleadings chart, laid by code from checked
+    // values) is never rendered in a chat turn, so the renderer does not list it.
+    expect(
+      disagreement(members(DOCX, PY_DOCUMENT_CLASSES, DQ), byProducer('chat_tool'), 'ordered')
+    ).toBeNull()
   })
 
   it("the library's CLASS_TITLES names every kind by its library title", () => {
@@ -216,12 +220,17 @@ describe('every copy of the kind list agrees with the registry', () => {
     expect(disagreement(members(ACCEPT, PY_DOCUMENT_CLASSES, DQ), KINDS, 'ordered')).toBeNull()
   })
 
-  it('every kind is made by the chat tool, which accepts the renderer list', () => {
-    expect(disagreement(byProducer('chat_tool'), KINDS, 'equal')).toBeNull()
+  it('the chat tool makes a subset of the kinds; every other kind is made by a job', () => {
+    expect(disagreement(byProducer('chat_tool'), KINDS, 'subset')).toBeNull()
+    for (const k of registry.kinds.filter((x) => !x.produced_by.includes('chat_tool')))
+      expect(k.produced_by, k.key).not.toHaveLength(0)
+    expect(registry.kinds.find((k) => k.key === 'pleadings_chart')?.produced_by).toEqual([
+      'drafting_job',
+    ])
   })
 
   it("the drafting ledger's kinds are exactly the registry's drafting_job kinds, a subset of all", () => {
-    // A subset by design: the drafting lane makes five kinds; a demand letter
+    // A subset by design: the drafting lane makes six kinds; a demand letter
     // is the demand lane's and a letter is made only in a chat turn.
     const ledger = members(LEDGER, PY_DOCUMENT_CLASSES, DQ)
     expect(disagreement(ledger, KINDS, 'subset')).toBeNull()
@@ -268,32 +277,36 @@ describe('every copy of the kind list agrees with the registry', () => {
     expect(problems).toEqual([])
   })
 
-  it("the library-sequence test's renderer list is every kind", () => {
+  // These three lists are the renderer's kinds; a job-only kind (laid by code,
+  // never rendered by the chat tool) is in none of them.
+  it("the library-sequence test's renderer list is every kind the renderer makes", () => {
     expect(
       disagreement(
         members('tests/self-initiation-sequence.test.ts', TS_DOCUMENT_CLASSES, /'([a-z_]+)'/g),
-        KINDS,
+        byProducer('chat_tool'),
         'equal'
       )
     ).toBeNull()
   })
 
-  it("the drafting discipline's document_class sentence names every kind", () => {
+  it("the drafting discipline's document_class sentence names every kind the renderer makes", () => {
     const text = read('operator/templates/drafting/drafting-discipline.md').replace(/\s+/g, ' ')
     const m = text.match(/with a `document_class` \(([^)]*)\)/)
     if (!m) throw new Error('the document_class sentence is gone from drafting-discipline.md')
     const listed = [...m[1].matchAll(/`([a-z_]+)`/g)].map((x) => x[1])
-    expect(disagreement(listed, KINDS, 'equal')).toBeNull()
+    expect(disagreement(listed, byProducer('chat_tool'), 'equal')).toBeNull()
   })
 
-  it("the establishment skill's class table and its description name every kind", () => {
+  it("the establishment skill's class table and its description name every kind the renderer makes", () => {
     const skill = read('operator/skills/document-library-establishment/SKILL.md')
     const table = [...skill.matchAll(/^\| `([a-z_]+)`\s+\|/gm)].map((x) => x[1])
-    expect(disagreement(table, KINDS, 'ordered')).toBeNull()
+    expect(disagreement(table, byProducer('chat_tool'), 'ordered')).toBeNull()
     const desc = skill.replace(/\s+/g, ' ').match(/drafting renderer knows \(([^)]*)\)/)
     if (!desc) throw new Error('the class list is gone from the skill description')
     const names = desc[1].split(',').map((s) => s.trim())
-    const titles = registry.kinds.map((k) => k.library_title.toLowerCase())
+    const titles = registry.kinds
+      .filter((k) => k.produced_by.includes('chat_tool'))
+      .map((k) => k.library_title.toLowerCase())
     expect(disagreement(names, titles, 'ordered')).toBeNull()
   })
 })

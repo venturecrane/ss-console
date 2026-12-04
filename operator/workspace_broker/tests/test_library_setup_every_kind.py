@@ -107,7 +107,14 @@ def _rendered(broker, jid: str) -> str:
 
 
 def test_the_kinds_are_every_kind_the_drafting_job_makes_in_the_registrys_order():
-    assert KINDS == ("discovery_set", "discovery_response", "mediation_brief", "memo", "depo_outline")
+    assert KINDS == (
+        "discovery_set",
+        "discovery_response",
+        "mediation_brief",
+        "memo",
+        "depo_outline",
+        "pleadings_chart",
+    )
     assert tuple(W.KIND_NAMES) == KINDS
 
 

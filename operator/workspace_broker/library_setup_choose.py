@@ -232,6 +232,7 @@ KIND_WORDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("mediation_brief", re.compile(r"(?i)\b(mediation\s+)?briefs?\b")),
     ("memo", re.compile(r"(?i)\bmemo(s|randa|randums?)?\b")),
     ("depo_outline", re.compile(r"(?i)\b(depo(sition)?s?\s+)?outlines?\b")),
+    ("pleadings_chart", re.compile(r"(?i)\b(pleadings?\s+(and\s+parties\s+)?)?charts?\b")),
 )
 _KEEP = re.compile(r"(?i)\b(keep|leave|unchanged|no\s+change|as\s+(it|they)\s+(is|are))\b")
 _EVERY = re.compile(r"(?i)\b(all|every|each)\b")

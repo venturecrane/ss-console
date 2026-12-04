@@ -4,7 +4,7 @@ The reference both modes read when the words of an email or a job report need
 mapping. The drafting itself, and the firm's house style for each class, live
 in the drafting job's own inputs on the Machine, never here.
 
-## The five classes
+## The six classes
 
 | Class                | The firm asks for                                                                                           | Never this class                                                        |
 | -------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -13,6 +13,7 @@ in the drafting job's own inputs on the Machine, never here.
 | `discovery_response` | our objections and answers to a set served on our client                                                    | a set we propound                                                       |
 | `memo`               | a drafted memo DOCUMENT: a case or legal memo to the file or to the attorney, filed as a Word document      | a note or memo entry in the practice-management record ("note to file") |
 | `depo_outline`       | a deposition outline, questions for a named deponent                                                        | a deposition notice or subpoena                                         |
+| `pleadings_chart`    | a chart of one matter's pleadings with its parties and their counsel                                        | the firm's litigation status list across its cases                      |
 
 A request whose words fit two classes or none is asked about in one sentence,
 and nothing is submitted until the requester answers.

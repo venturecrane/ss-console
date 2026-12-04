@@ -125,6 +125,7 @@ def test_the_schema_has_no_requester_field_and_the_tool_is_an_internal_write(set
         "mediation_brief",
         "memo",
         "depo_outline",
+        "pleadings_chart",
         "library",
     ]
     assert classify_tool("library_setup_submit").action_class is ActionClass.INTERNAL_WRITE
