@@ -137,25 +137,26 @@ def _sent(ops: Any, conversation_id: str, since: str, sender: str) -> list[dict[
 
 def _request_refs(ops: Any, conversation_id: str, since: str) -> list[str]:
     """The internet message ids of the newest emails this mailbox received in
-    the conversation within the window."""
+    the conversation within the window. The filter names the conversation
+    only, with no $orderby (a date clause or an order beside a conversation
+    filter on the whole mailbox risks Graph's InefficientFilter refusal), so
+    the window and the order are kept here."""
     path = (
         ops._mail_path("messages")
-        + f"?$select=internetMessageId,conversationId,receivedDateTime&$top={MAX_REFS}&$orderby="
-        + urllib.parse.quote("receivedDateTime desc", safe="")
-        + "&$filter="
-        + urllib.parse.quote(
-            f"receivedDateTime ge {since} and conversationId eq '{msgraph_lookup._quoted(conversation_id)}'",
-            safe="",
-        )
+        + f"?$select=internetMessageId,conversationId,receivedDateTime&$top={MAX_REFS}&$filter="
+        + urllib.parse.quote(f"conversationId eq '{msgraph_lookup._quoted(conversation_id)}'", safe="")
     )
     value = msgraph_lookup._read(ops, path).get("value")
-    return [
-        str(m.get("internetMessageId") or "")
+    rows = [
+        m
         for m in (value if isinstance(value, list) else [])
         if isinstance(m, dict)
         and str(m.get("conversationId") or "") == conversation_id
         and str(m.get("internetMessageId") or "")
+        and str(m.get("receivedDateTime") or "") >= since
     ]
+    rows.sort(key=lambda m: str(m.get("receivedDateTime") or ""), reverse=True)
+    return [str(m["internetMessageId"]) for m in rows]
 
 
 #: Each lane whose job ends in a deliverable the firm gets in the request's
@@ -168,49 +169,49 @@ _DELIVERING: tuple[tuple[str, str, str], ...] = (
         "drafting_jobs",
         "",
         "SELECT updated_at, delivery_json, document_class AS klass, NULL AS report, matter_number AS matter, "
-        "NULL AS scope FROM drafting_jobs "
+        "NULL AS scope, NULL AS requester FROM drafting_jobs "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at ASC LIMIT 20",
+        "ORDER BY updated_at DESC LIMIT 20",
     ),
     (
         "demand_jobs",
         "demand",
         "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_number AS matter, "
-        "NULL AS scope FROM demand_jobs "
+        "NULL AS scope, NULL AS requester FROM demand_jobs "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at ASC LIMIT 20",
+        "ORDER BY updated_at DESC LIMIT 20",
     ),
     (
         "medchron_jobs",
         "medical chronology",
         "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_number AS matter, "
-        "NULL AS scope FROM medchron_jobs "
+        "NULL AS scope, NULL AS requester FROM medchron_jobs "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at ASC LIMIT 20",
+        "ORDER BY updated_at DESC LIMIT 20",
     ),
     (
         "litigation_jobs",
         "litigation status list",
-        "SELECT updated_at, delivery_json, NULL AS klass, report, NULL AS matter, scope_json AS scope "
+        "SELECT updated_at, delivery_json, NULL AS klass, report, NULL AS matter, scope_json AS scope, requester "
         "FROM litigation_jobs "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at ASC LIMIT 20",
+        "ORDER BY updated_at DESC LIMIT 20",
     ),
     (
         "casefile_jobs",
         "case file status",
-        "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, NULL AS matter, scope_json AS scope "
+        "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, NULL AS matter, scope_json AS scope, requester "
         "FROM casefile_jobs "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at ASC LIMIT 20",
+        "ORDER BY updated_at DESC LIMIT 20",
     ),
     (
         "records_jobs",
         "documents from the matter's file",
         "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_id AS matter, "
-        "NULL AS scope FROM records_jobs "
+        "NULL AS scope, NULL AS requester FROM records_jobs "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at ASC LIMIT 20",
+        "ORDER BY updated_at DESC LIMIT 20",
     ),
 )
 _LITIGATION_REPORTS = {"deadlines": "deadlines report", "reassign": "staff reassignment"}
@@ -223,9 +224,12 @@ def _names(raw: Any) -> list[str]:
     return [" ".join(n.split()) for n in raw if isinstance(n, str) and n.strip()]
 
 
-def scope_words(raw: str | None) -> str:
+def scope_words(raw: str | None, requester: str = "") -> str:
     """A list job's scope as words: whose cases, or which matters. ``""`` for
-    a scope this does not know (the line then names no one)."""
+    a scope this does not know (the line then names no one). A scope that
+    includes the requester's own cases names the requester (the scope's own
+    address, else the job's ``requester``): "the requester's own" read by a
+    different sender in the thread is read as theirs."""
     try:
         scope = json.loads(raw or "")
     except ValueError:
@@ -237,8 +241,10 @@ def scope_words(raw: str | None) -> str:
     people = scope.get("people")
     if isinstance(people, dict):
         who = _names(people.get("names"))
-        if people.get("requester"):
-            who.append("the requester's own")
+        own = people.get("requester")
+        own = own if isinstance(own, str) and own.strip() else requester
+        if people.get("requester") and own.strip():
+            who.append(" ".join(own.split()))
         return ("cases of " + ", ".join(who)) if who else ""
     assisting = scope.get("assisting")
     if isinstance(assisting, dict) and _names(assisting.get("names")):
@@ -259,31 +265,48 @@ def _one(label: str, row: sqlite3.Row) -> dict[str, Any]:
     what = label or str(row["klass"] or "") or "document"
     if row["report"]:
         what = _LITIGATION_REPORTS.get(str(row["report"]), what)
+    matter = str(row["matter"] or "")
     out: dict[str, Any] = {
         "at": str(row["updated_at"] or ""),
         "document": what,
-        "matter": str(row["matter"] or ""),
+        # A records job may hold the matter's Smokeball uuid, which is no name
+        # the firm knows the matter by: the line then names no matter.
+        "matter": "" if _UUID.fullmatch(matter) else matter,
         "files": [str(f.get("name") or "")[:200] for f in files if isinstance(f, dict) and f.get("name")],
     }
     if row["scope"] is not None:
-        out["scope"] = scope_words(row["scope"])
+        out["scope"] = scope_words(row["scope"], str(row["requester"] or ""))
     return out
+
+
+_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def _lane(conn: sqlite3.Connection, table: str, label: str, sql: str, args: tuple[str, str]) -> list[dict[str, Any]]:
+    """One lane's newest deliveries, or none when its read fails (an older
+    table without a column this read names): one lane never costs the rest."""
+    try:
+        return [_one(label, row) for row in conn.execute(sql, args).fetchall()]
+    except sqlite3.Error as exc:
+        logger.warning("thread_recent: %s not read (%s)", table, type(exc).__name__)
+        return []
 
 
 def delivered_for_refs(db_path: str, refs: list[str], since: str) -> list[dict[str, Any]]:
     """Jobs in any delivering lane delivered at or after ``since`` for any of
     these request emails (internet message ids), oldest first, the newest
-    :data:`MAX_FILED`. A lane whose table this seat never made is skipped."""
+    :data:`MAX_FILED`. A lane whose table this seat never made, or whose read
+    fails, is skipped."""
     wanted = json.dumps([r for r in refs if isinstance(r, str) and r][:MAX_REFS])
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         out = [
-            _one(label, row)
+            f
             for table, label, sql in _DELIVERING
             if table in tables
-            for row in conn.execute(sql, (since, wanted)).fetchall()
+            for f in _lane(conn, table, label, sql, (since, wanted))
         ]
     finally:
         conn.close()

@@ -283,8 +283,10 @@ REDRAFT = (
     "A reply to the firm never asks them anything and never offers them choices. Draft it again as statements: "
     "say plainly what you did or will do. Read the earlier messages in this thread first and never contradict "
     "them; if what they asked is already done, say so in one line. When the thread so far shows a deliverable "
-    "sent or filed for a request in it, the email is about that deliverable: a change to it, or a narrower or "
-    "wider version of it, for the same people and matters unless it names others; never ask whose or which. "
+    "sent or filed for a request in it, an email asking for a change to the delivered document, or a narrower "
+    "or wider version of it, is about that document, for the same people and matters unless it names others; "
+    "never ask whose or which. A request for a different document or another matter is a new request, routed "
+    "on its own. "
     "Never guess which matter is meant: if the "
     "matter is unclear, or no reading of the request is plain, the whole reply is exactly: "
     + LOOK_INTO

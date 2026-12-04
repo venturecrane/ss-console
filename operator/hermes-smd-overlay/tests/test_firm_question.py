@@ -518,7 +518,7 @@ def test_a_follow_up_to_a_delivered_list_reads_as_about_that_list() -> None:
     )
     assert block.endswith(thread_recent.FOLLOW_UP)
     assert (
-        "Never ask whose cases, which matter or which document is meant." in thread_recent.FOLLOW_UP
+        "never ask whose cases, which matter or which document is meant." in thread_recent.FOLLOW_UP
     )
     # No delivery in the thread: no such line (a first request is not a follow-up).
     sent_only = {**LIST_DELIVERED, "filed": []}
@@ -534,8 +534,66 @@ def test_asking_whose_cases_after_a_delivery_is_held_with_the_follow_up_rule() -
     assert held is not None
     rule, detail = held
     assert rule == "firm_question" and WHOSE in detail
-    assert "the email is about that deliverable" in detail
+    assert "a change to the delivered document, or a narrower or wider version of it" in detail
     assert "never ask whose or which" in detail
+    assert (
+        "A request for a different document or another matter is a new request, routed on its own."
+        in detail
+    )
+
+
+def test_the_follow_up_rule_reads_the_same_in_the_block_and_the_redraft() -> None:
+    """FALSIFIER: the rule read "a change to it", so a request for another
+    document or matter in that thread was read as a change to the delivery.
+    The block and the redraft both say it covers only the delivered document
+    and that another document or matter is a new request."""
+    for words in (
+        "a change to the delivered document, or a narrower or wider version of it",
+        "for the same people and matters unless it names others",
+        "A request for a different document or another matter is a new request, routed on its own.",
+    ):
+        assert words in thread_recent.FOLLOW_UP
+        assert words in firm_question.REDRAFT
+
+
+def test_two_deliverables_in_the_thread_are_not_guessed_between() -> None:
+    """FALSIFIER: with a brief and a list both filed in one thread, the block
+    told the turn the email was about "that delivery" and to never ask which,
+    so it picked one. Two targets: the whole reply is the look-into line
+    unless the email names which."""
+    brief = {
+        "at": "2026-12-03T20:30:00Z",
+        "document": "mediation brief",
+        "matter": "900417",
+        "files": ["Mediation Brief v1.docx"],
+    }
+    two = {**LIST_DELIVERED, "filed": [brief, *LIST_DELIVERED["filed"]]}
+    block = thread_recent.render(two)
+    assert block.endswith(thread_recent.MANY_FILED)
+    assert thread_recent.FOLLOW_UP not in block
+    assert firm_question.LOOK_INTO in thread_recent.MANY_FILED
+    # Two versions of the one brief are one target: the follow-up rule stands.
+    v2 = {**brief, "at": "2026-12-03T20:45:00Z", "files": ["Mediation Brief v2.docx"]}
+    assert thread_recent.render({**LIST_DELIVERED, "filed": [brief, v2]}).endswith(
+        thread_recent.FOLLOW_UP
+    )
+
+
+def test_a_delivery_with_no_file_names_points_at_the_message_above() -> None:
+    """FALSIFIER: a records delivery (it records no file names) rendered "no
+    file names recorded", which reads as nothing sent. It points at the
+    message the documents went out in."""
+    records = {
+        "at": "2026-12-03T20:37:00Z",
+        "document": "documents from the matter's file",
+        "matter": "",
+        "files": [],
+    }
+    block = thread_recent.render({**LIST_DELIVERED, "filed": [records]})
+    assert (
+        "documents from the matter's file: the documents went out in the message listed above"
+        in block
+    )
 
 
 def test_no_thread_no_block() -> None:

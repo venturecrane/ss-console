@@ -207,7 +207,22 @@ def test_drafting_files_delivered_for_a_request_in_the_thread(tmp_path: Path) ->
         }
     ]
     refs_read = [urllib.parse.unquote(u) for _m, u in box.calls if "/messages?" in u and "/mailFolders/" not in u]
-    assert refs_read and "receivedDateTime ge " in refs_read[0] and "$orderby=receivedDateTime desc" in refs_read[0]
+    assert refs_read and "conversationId eq 'CONV-1'" in refs_read[0]
+
+
+def test_the_request_read_names_the_conversation_only_and_keeps_the_window_here(tmp_path: Path) -> None:
+    """FALSIFIER: the read joined a receivedDateTime clause and an $orderby to
+    the conversation filter, which Graph can refuse on a whole-mailbox read,
+    and then no delivery reached the turn. The read names the conversation
+    only; the window and the order are kept by code."""
+    broker, box = _seat(tmp_path, drafting=True)
+    old = {**box.message, "internetMessageId": "<old@x>", "receivedDateTime": "2020-01-01T00:00:00Z"}
+    box.received = [old, box.message]
+    _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories"), ("<old@x>", "delivered", "x")])
+    out = _ask(broker)
+    refs_read = [urllib.parse.unquote(u) for _m, u in box.calls if "/messages?" in u and "/mailFolders/" not in u]
+    assert refs_read and "receivedDateTime ge" not in refs_read[0] and "$orderby" not in refs_read[0]
+    assert [f["document"] for f in out["filed"]] == ["special_interrogatories"]
 
 
 def test_a_failed_sent_read_keeps_the_filed_section(tmp_path: Path) -> None:
@@ -280,7 +295,7 @@ def test_a_litigation_list_delivered_in_the_thread_reaches_the_turn_with_whose_c
             {"people": {"names": ["Dana Example", "Sam Example"], "requester": None}},
             "cases of Dana Example, Sam Example",
         ),
-        ({"people": {"names": [], "requester": "dana@firm.example"}}, "cases of the requester's own"),
+        ({"people": {"names": [], "requester": "dana@firm.example"}}, "cases of dana@firm.example"),
         ({"assisting": {"names": ["Dana Example"]}}, "files Dana Example assist on"),
         ({"matters": {"numbers": ["900417"]}}, "matters 900417"),
         ({"attorney_staff_ids": ["x"]}, "the attorneys and paralegals the request named"),
@@ -290,6 +305,98 @@ def test_a_litigation_list_delivered_in_the_thread_reaches_the_turn_with_whose_c
 def test_a_list_jobs_scope_reads_as_whose_cases(scope: dict, words: str) -> None:
     assert thread_recent.scope_words(json.dumps(scope)) == words
     assert thread_recent.scope_words("not json") == ""
+
+
+def test_a_requesters_own_cases_name_the_requester(tmp_path: Path) -> None:
+    """FALSIFIER: the line read "cases of the requester's own", which a
+    different sender in the thread reads as their own cases. It names the
+    requester: the scope's address, else the job's requester."""
+    assert "requester" not in thread_recent.scope_words(json.dumps({"people": {"requester": True}}))
+    assert thread_recent.scope_words(json.dumps({"people": {"requester": True}}), "sam@firm.example") == (
+        "cases of sam@firm.example"
+    )
+    broker, _box = _seat(tmp_path)
+    _litigation_row(broker, rb.IMID, "delivered", {"people": {"names": ["Dana Example"], "requester": True}})
+    assert _ask(broker)["filed"][0]["scope"] == f"cases of Dana Example, {rb.ADMIN}"
+
+
+def _records_row(db: str, ref: str, matter: str, delivery: dict) -> None:
+    from workspace_broker import records_ledger
+
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute(records_ledger.CREATE_SQL)
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        conn.execute(
+            "INSERT INTO records_jobs (job_id, request_ref, message_ref, matter_id, requester, state, created_at, "
+            "updated_at, trigger, ack, envelope_digest, delivery_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            ("R1", ref, "g", matter, rb.ADMIN, "delivered", now, now, "request", "turn", "d", json.dumps(delivery)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_a_records_delivery_never_names_a_uuid_as_the_matter(tmp_path: Path) -> None:
+    """FALSIFIER: a records job holding the matter's Smokeball uuid put the
+    uuid on the line as "matter <uuid>", a name the firm never uses."""
+    broker, _box = _seat(tmp_path)
+    _records_row(broker.audit_db_path, rb.IMID, "3f2a1b4c-0000-4000-8000-000000000001", {"status": "sent"})
+    [row] = _ask(broker)["filed"]
+    assert row["document"] == "documents from the matter's file" and row["matter"] == "" and row["files"] == []
+
+
+def test_the_newest_deliveries_of_a_busy_lane_are_kept(tmp_path: Path) -> None:
+    """FALSIFIER: each lane read its oldest 20, so a lane with more than 20
+    deliveries in the window dropped the newest, the one a follow-up is about."""
+    broker, _box = _seat(tmp_path, drafting=True)
+    _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories")])
+    conn = sqlite3.connect(broker.audit_db_path)
+    try:
+        conn.execute("UPDATE drafting_jobs SET updated_at = '2026-01-01T00:00:00.000Z'")
+        for n in range(25):
+            conn.execute(
+                "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
+                "file_to_matter_id, document_class, requester, request_ref, envelope_digest, delivery_json) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    f"N{n}",
+                    "x",
+                    f"2099-01-01T00:{n:02d}:00.000Z",
+                    "delivered",
+                    rb.MATTER,
+                    "900417",
+                    rb.MATTER,
+                    f"brief_{n}",
+                    rb.ADMIN,
+                    rb.IMID,
+                    "d",
+                    json.dumps({"files": [{"name": f"v{n}.docx"}]}),
+                ),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    filed = thread_recent.delivered_for_refs(broker.audit_db_path, [rb.IMID], "2000-01-01T00:00:00Z")
+    assert len(filed) == thread_recent.MAX_FILED and filed[-1]["files"] == ["v24.docx"]
+
+
+def test_one_lanes_failed_read_never_costs_the_others(tmp_path: Path) -> None:
+    """FALSIFIER: one lane's table lacking a column the read names (an older
+    seat's litigation_jobs) raised, and every lane's deliveries were lost."""
+    broker, _box = _seat(tmp_path, drafting=True)
+    _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories")])
+    conn = sqlite3.connect(broker.audit_db_path)
+    try:
+        conn.execute(
+            "CREATE TABLE litigation_jobs (id TEXT, updated_at TEXT, state TEXT, request_ref TEXT, "
+            "delivery_json TEXT, scope_json TEXT)"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    filed = thread_recent.delivered_for_refs(broker.audit_db_path, [rb.IMID], "2000-01-01T00:00:00Z")
+    assert [f["matter"] for f in filed] == ["900417"]
 
 
 def test_every_delivering_lane_is_read_and_a_missing_table_is_skipped(tmp_path: Path) -> None:

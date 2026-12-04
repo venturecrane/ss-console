@@ -28,6 +28,7 @@ from typing import Any
 
 from shared import inbound
 from shared.jobs_client import JobsBrokerClient
+from shared.reply_could_not import LOOK_INTO
 
 logger = logging.getLogger(__name__)
 
@@ -45,15 +46,37 @@ HEADER = (
 #: about that job (A&P 2026-12-03: a follow-up to a filed litigation status
 #: list was answered with a question asking whose cases were wanted).
 FOLLOW_UP = (
-    "The email you are answering follows that delivery in its own thread, so it is about it: a change to it, or "
-    "a narrower or wider version of it, for the same people and matters unless it names others. Do that, or say "
-    "in one line that it is done. Never ask whose cases, which matter or which document is meant."
+    "The email you are answering follows that delivery in its own thread. When it asks for a change to the "
+    "delivered document, or a narrower or wider version of it, it is about that document, for the same people "
+    "and matters unless it names others: do that, or say in one line that it is done, and never ask whose cases, "
+    "which matter or which document is meant. A request for a different document or another matter is a new "
+    "request, routed on its own."
 )
+
+#: More than one deliverable (document, matter, scope) filed in the thread: a
+#: follow-up that names none of them could mean any, so it is not guessed.
+MANY_FILED = (
+    "More than one deliverable was filed in this thread. Unless the email you are answering names which one it "
+    "means, the whole reply is exactly: " + LOOK_INTO
+)
+
+#: A delivery that recorded no file names (a records job sends the documents
+#: in its own message, which the lines above show).
+NO_FILE_NAMES = "the documents went out in the message listed above"
 
 
 def _when(at: str) -> str:
     text = str(at or "")
     return f"{text[:10]} {text[11:16]} UTC" if len(text) >= 16 else text
+
+
+def _target(f: dict[str, Any]) -> tuple[str, ...]:
+    """What a delivery was: its document, its matter and its scope. Two
+    versions of one brief are one target; a brief and a list are two."""
+    doc = str(f.get("document") or "document").replace("_", " ")
+    where = [f"matter {f['matter']}"] if f.get("matter") else []
+    where += [str(f["scope"])] if f.get("scope") else []
+    return (doc, *where)
 
 
 def render(answer: dict[str, Any] | None) -> str:
@@ -75,12 +98,9 @@ def render(answer: dict[str, Any] | None) -> str:
     if filed:
         lines.append("Delivered for a request in this thread:")
         for f in filed[-MAX_SHOWN:]:
-            names = ", ".join(str(n) for n in f.get("files") or [] if n) or "no file names recorded"
-            doc = str(f.get("document") or "document").replace("_", " ")
-            where = [f"matter {f['matter']}"] if f.get("matter") else []
-            where += [str(f["scope"])] if f.get("scope") else []
-            lines.append(f"- {_when(f.get('at', ''))}: {', '.join([doc, *where])}: {names}")
-        lines.append(FOLLOW_UP)
+            names = ", ".join(str(n) for n in f.get("files") or [] if n) or NO_FILE_NAMES
+            lines.append(f"- {_when(f.get('at', ''))}: {', '.join(_target(f))}: {names}")
+        lines.append(FOLLOW_UP if len({_target(f) for f in filed}) == 1 else MANY_FILED)
     if not lines:
         return ""
     return HEADER + "\n" + "\n".join(lines)
@@ -108,4 +128,12 @@ def context_for(session_id: str, user_message: Any, client: Any = None) -> str:
         return ""
 
 
-__all__ = ["FOLLOW_UP", "HEADER", "MAX_SHOWN", "context_for", "render"]
+__all__ = [
+    "FOLLOW_UP",
+    "HEADER",
+    "MANY_FILED",
+    "MAX_SHOWN",
+    "NO_FILE_NAMES",
+    "context_for",
+    "render",
+]
