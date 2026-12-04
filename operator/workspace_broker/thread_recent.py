@@ -135,12 +135,14 @@ def _sent(ops: Any, conversation_id: str, since: str, sender: str) -> list[dict[
     return list(reversed(out))
 
 
-def _request_refs(ops: Any, conversation_id: str, since: str) -> list[str]:
-    """The internet message ids of the newest emails this mailbox received in
-    the conversation within the window. The filter names the conversation
-    only, with no $orderby (a date clause or an order beside a conversation
-    filter on the whole mailbox risks Graph's InefficientFilter refusal), so
-    the window and the order are kept here."""
+def _request_refs(ops: Any, conversation_id: str) -> list[str]:
+    """The internet message ids of the emails this mailbox received in the
+    conversation, newest first. No date bound: a request received before the
+    window whose job was delivered inside it still counts, and each job's own
+    ``updated_at`` keeps the window. The filter names the conversation only,
+    with no $orderby (a date clause or an order beside a conversation filter
+    on the whole mailbox risks Graph's InefficientFilter refusal), so the order
+    is kept here."""
     path = (
         ops._mail_path("messages")
         + f"?$select=internetMessageId,conversationId,receivedDateTime&$top={MAX_REFS}&$filter="
@@ -153,7 +155,6 @@ def _request_refs(ops: Any, conversation_id: str, since: str) -> list[str]:
         if isinstance(m, dict)
         and str(m.get("conversationId") or "") == conversation_id
         and str(m.get("internetMessageId") or "")
-        and str(m.get("receivedDateTime") or "") >= since
     ]
     rows.sort(key=lambda m: str(m.get("receivedDateTime") or ""), reverse=True)
     return [str(m["internetMessageId"]) for m in rows]
@@ -317,7 +318,7 @@ def delivered_for_refs(db_path: str, refs: list[str], since: str) -> list[dict[s
 def _filed(broker: BrokerContext, ops: Any, conversation_id: str, since: str) -> list[dict[str, Any]]:
     if not broker.audit_db_path:
         return []
-    refs = _request_refs(ops, conversation_id, since)
+    refs = _request_refs(ops, conversation_id)
     return delivered_for_refs(str(broker.audit_db_path), refs, since) if refs else []
 
 

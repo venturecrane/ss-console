@@ -214,7 +214,8 @@ def test_the_request_read_names_the_conversation_only_and_keeps_the_window_here(
     """FALSIFIER: the read joined a receivedDateTime clause and an $orderby to
     the conversation filter, which Graph can refuse on a whole-mailbox read,
     and then no delivery reached the turn. The read names the conversation
-    only; the window and the order are kept by code."""
+    only. A request received before the window whose job was delivered inside
+    it is listed: the job's own ``updated_at`` keeps the window."""
     broker, box = _seat(tmp_path, drafting=True)
     old = {**box.message, "internetMessageId": "<old@x>", "receivedDateTime": "2020-01-01T00:00:00Z"}
     box.received = [old, box.message]
@@ -222,7 +223,38 @@ def test_the_request_read_names_the_conversation_only_and_keeps_the_window_here(
     out = _ask(broker)
     refs_read = [urllib.parse.unquote(u) for _m, u in box.calls if "/messages?" in u and "/mailFolders/" not in u]
     assert refs_read and "receivedDateTime ge" not in refs_read[0] and "$orderby" not in refs_read[0]
-    assert [f["document"] for f in out["filed"]] == ["special_interrogatories"]
+    assert sorted(f["document"] for f in out["filed"]) == ["special_interrogatories", "x"]
+
+
+def test_a_request_received_before_the_window_still_yields_its_ref(monkeypatch: pytest.MonkeyPatch) -> None:
+    """FALSIFIER (review repro, invented ids): a request received 11-17 whose
+    chronology was delivered 11-20 dropped out of a 12-03 follow-up's window
+    (11-19), so the follow-up saw no delivery."""
+
+    class _Ops:
+        def _mail_path(self, *parts: str) -> str:
+            return "/me/" + "/".join(parts)
+
+    rows = [
+        {"internetMessageId": "<req@x>", "conversationId": "C1", "receivedDateTime": "2026-11-17T15:00:00Z"},
+        {"internetMessageId": "<new@x>", "conversationId": "C1", "receivedDateTime": "2026-12-03T15:00:00Z"},
+        {"internetMessageId": "<else@x>", "conversationId": "C2", "receivedDateTime": "2026-12-03T16:00:00Z"},
+    ]
+    monkeypatch.setattr(thread_recent.msgraph_lookup, "_read", lambda _ops, _path: {"value": rows})
+    assert thread_recent._request_refs(_Ops(), "C1") == ["<new@x>", "<req@x>"]
+
+
+def test_a_delivery_before_the_window_is_not_listed(tmp_path: Path) -> None:
+    """The window is the job's: a delivery older than it stays out."""
+    broker, _box = _seat(tmp_path, drafting=True)
+    _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories")])
+    conn = sqlite3.connect(broker.audit_db_path)
+    try:
+        conn.execute("UPDATE drafting_jobs SET updated_at = '2020-01-01T00:00:00.000Z'")
+        conn.commit()
+    finally:
+        conn.close()
+    assert _ask(broker)["filed"] == []
 
 
 def test_a_failed_sent_read_keeps_the_filed_section(tmp_path: Path) -> None:

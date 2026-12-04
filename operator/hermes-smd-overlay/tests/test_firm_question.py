@@ -572,6 +572,16 @@ def test_two_deliverables_in_the_thread_are_not_guessed_between() -> None:
     assert block.endswith(thread_recent.MANY_FILED)
     assert thread_recent.FOLLOW_UP not in block
     assert firm_question.LOOK_INTO in thread_recent.MANY_FILED
+    # FALSIFIER (review repro): the two-deliverable line sent every reply to
+    # the look-into line, a new request for another document or matter too.
+    # It keeps the carve-out and holds only an unnamed change.
+    assert (
+        "A request for a different document or another matter is a new request, routed on its own."
+        in thread_recent.MANY_FILED
+    )
+    assert "When the email asks for a change to one of these and does not say which" in (
+        thread_recent.MANY_FILED
+    )
     # Two versions of the one brief are one target: the follow-up rule stands.
     v2 = {**brief, "at": "2026-12-03T20:45:00Z", "files": ["Mediation Brief v2.docx"]}
     assert thread_recent.render({**LIST_DELIVERED, "filed": [brief, v2]}).endswith(

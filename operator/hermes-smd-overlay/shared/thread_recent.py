@@ -56,8 +56,9 @@ FOLLOW_UP = (
 #: More than one deliverable (document, matter, scope) filed in the thread: a
 #: follow-up that names none of them could mean any, so it is not guessed.
 MANY_FILED = (
-    "More than one deliverable was filed in this thread. Unless the email you are answering names which one it "
-    "means, the whole reply is exactly: " + LOOK_INTO
+    "More than one deliverable was filed in this thread. A request for a different document or another matter "
+    "is a new request, routed on its own. When the email asks for a change to one of these and does not say "
+    "which, the whole reply is exactly: " + LOOK_INTO
 )
 
 #: A delivery that recorded no file names (a records job sends the documents
