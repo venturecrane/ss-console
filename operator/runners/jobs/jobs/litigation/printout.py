@@ -33,10 +33,9 @@ from .printpage import (  # re-exported: the read-back, the review and the tests
     case_html,
     case_name as _case,
     court_rows,
-    d12_dates,
-    defendant_dates,
     esc as _e,
     headings,
+    held_dates,
     section_dates,
 )
 
@@ -305,20 +304,31 @@ def _dates_part(lines: list[str], want: list[str], title: str) -> str:
     return "\n".join(lines[a:b])
 
 
-def _case_problems(m: dict[str, Any], text: str, drows: list[Any], lay: Layout) -> list[str]:
-    """One case's page text against what the recipe prints for it."""
+def _flat(t: str) -> str:
+    """Text with no whitespace: a value the layout wrapped across lines still matches."""
+    return "".join(str(t).split())
+
+
+def _case_problems(m: dict[str, Any], text: str, lay: Layout) -> list[str]:
+    """One case's page text against the case's own values: every section the
+    recipe prints for it, in order, and every date the case holds
+    (``held_dates``), whatever the recipe chose to print; under
+    ``sourced_dates`` each with its source."""
     n, out = m.get("number"), []
     lines = [ln.strip() for ln in text.splitlines()]
     want = headings(m, lay)
     lost = _in_order(lines, want)
     if lost:
         out.append(f"matter {n}: {len(lost)} sections are not printed ({', '.join(lost)})")
-    rows = court_rows(m, lay) if lay.shows("dates") else []
-    dates = {r[1] for r in rows if r[1]} | set(section_dates(m, lay))
-    dates |= set(defendant_dates(drows, lay)) if lay.shows("defendants") else set()
-    missing = [d for d in sorted(dates) if str(d) not in text]
+    flat, held = _flat(text), held_dates(m, lay)
+    worked_out = set(section_dates(m, lay))  # the firm sections' computed dates, on top of the held ones
+    missing = sorted({d for d, _s in held if d not in flat} | {d for d in worked_out if d not in flat})
     if missing:
         out.append(f"matter {n}: {len(missing)} dates are not printed on its pages")
+    bare = sorted({d for d, s in held if lay.sourced_dates and s and _flat(book.clean(s)) not in flat})
+    if bare:
+        out.append(f"matter {n}: {len(bare)} dates are printed without their source")
+    rows = court_rows(m, lay)
     if rows and not lay.next_row:  # one event, one row: no date printed more often than its rows hold it
         part = _dates_part(lines, want, lay.title)
         twice = [
@@ -328,28 +338,22 @@ def _case_problems(m: dict[str, Any], text: str, drows: list[Any], lay: Layout) 
         ]
         if twice:
             out.append(f"matter {n}: {len(twice)} court dates are printed more than once")
-    d12 = sorted(set(d12_dates(m)))
-    gone = [d for d in d12 if d not in text]
-    if gone:
-        out.append(f"matter {n}: {len(gone)} discovery dates are not printed on its pages")
     return out
 
 
 def check(pdf: Path, ms: list[dict[str, Any]], layout: Layout = DEFAULT_LAYOUT) -> list[str]:
     """The built PDF re-read from its text against the shown values, each
     case on its own pages: its heading, every section the recipe
-    (``layout.py``) prints for it in order, and every court date, defendant
-    date, firm-section date and discovery date it prints; with ``next_row``
-    off, no court date more often than its rows. A case's 12-section
-    discovery is always checked. Empty means it agrees."""
+    (``layout.py``) prints for it in order, and every date the case holds,
+    which no recipe shrinks (``printpage.held_dates``); with ``next_row``
+    off, no court date more often than its rows. Empty means it agrees."""
     cases = order(ms)
-    by_def = _by_defendant(ms)
     out = []
     for m, text in zip(cases, case_pages(text_of(pdf), cases)):
         if text is None:
             out.append(f"matter {m.get('number')} has no page in the print-out")
             continue
-        out += _case_problems(m, text, by_def.get(id(m), []), layout)
+        out += _case_problems(m, text, layout)
     return out
 
 

@@ -43,7 +43,6 @@ DISC_UNREAD = "Not read: this list does not read the discovery papers."
 #: prints, as "<date> (source not recorded)". A held date is never hidden.
 SOURCE_NOT_RECORDED = "source not recorded"
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}")
-_SETTLED = re.compile(r"(?<!not )(?<!never )\bsettled\b", re.I)
 NEXT_LABEL = "Next court date"
 PAPERS_SAY = "Court papers say"
 #: A calendar row's label back to its kind (``courtdates.KINDS``).
@@ -87,10 +86,38 @@ def sourced(v: Any) -> str:
     return f"{v['date']} ({book._src(v) or SOURCE_NOT_RECORDED})"
 
 
-def held(date: Any, src: Any) -> Any:
-    """Any other date under ``sourced_dates`` whose source is not beside it:
-    "<date> (source not recorded)" when it names no paper."""
-    return date if not date or src else f"{date} ({SOURCE_NOT_RECORDED})"
+def inline(v: Any, sourced: bool) -> str:
+    """A date whose source has no column of its own: the date, then in
+    brackets its method (if any) and its source, "2026-02-01 (personal; POS.pdf)";
+    under ``sourced_dates`` one naming no paper says "source not recorded"."""
+    v = v if isinstance(v, dict) else {}
+    if not v.get("date"):
+        return ""
+    src = book._src(v) or (SOURCE_NOT_RECORDED if sourced else "")
+    said = "; ".join(str(x) for x in (v.get("method") or v.get("event"), src) if x)
+    return f"{v['date']} ({said})" if said else str(v["date"])
+
+
+def held_dates(m: dict[str, Any], lay: Layout) -> list[tuple[str, str]]:
+    """Every date the case holds, with its source ("" for none): the read-back
+    looks for each on the case's pages, whatever the recipe prints. The one
+    choice a recipe makes here is which calendar kinds the court dates show
+    (``kinds``); the next court date and the papers' date are always held."""
+    vs: list[Any] = [m.get("next_court_date"), m.get("complaint_filed")]
+    cd = m.get("court_dates") or {}
+    if cd.get("flag"):
+        vs.append(cd.get("papers"))
+    rows = [r for label, r in cd.get("rows") or [] if lay.kind_kept(_KIND_OF.get(label))]
+    vs += [{"date": r.get("date"), "source": {"name": r.get("source")} if r.get("source") else None} for r in rows]
+    for d in m.get("defendants") or []:
+        if isinstance(d, dict):
+            vs += [d.get("sent_for_service"), d.get("served"), d.get("answered")]
+    if not isinstance(m.get("discovery12"), dict):  # a 12-section read supersedes the list's rows (``d12_held``)
+        vs += list(m.get("discovery_propounded") or [])
+        for r in m.get("discovery_served_on_client") or []:
+            vs += [r, r.get("responses_served")]
+    out = [(str(v["date"]), book._src(v)) for v in vs if isinstance(v, dict) and v.get("date")]
+    return out + d12_held(m)
 
 
 def dates_in(cells: list[Any]) -> list[str]:
@@ -176,35 +203,40 @@ def _dates_html(m: dict[str, Any], lay: Layout) -> str:
 
 
 # ---- defendants, discovery, notes ---------------------------------------------------------------
-#: A defendant's date columns and the value each is read from.
-_DEF_DATES = {"Served": "served", "Answered": "answered", FILED: "answered"}
+#: A defendant's date columns: the value each is read from, and its source
+#: column (``FILED``, the answer's filed date, has none).
 SENT = "Sent out for service"
+_DEF_DATES = {SENT: "sent_for_service", "Served": "served", "Answered": "answered", FILED: "answered"}
+_DEF_SRC = {SENT: f"{SENT} (source)", "Served": "Served (source)", "Answered": "Answered (source)"}
 
 
-def _def_cell(col: str, cells: list[Any], d: dict[str, Any], lay: Layout) -> Any:
-    if col in _DEF_DATES and (lay.sourced_dates or col == FILED):
-        v = d.get(_DEF_DATES[col])
-        return sourced(v) if lay.sourced_dates else book._date(v)
+def _def_cell(col: str, cols: list[str], cells: list[Any], d: dict[str, Any], lay: Layout) -> Any:
+    """A date whose source column is left out carries its source inline; a
+    source column under ``sourced_dates`` says when no paper is named."""
+    v = d.get(_DEF_DATES.get(col, ""))
+    if col in _DEF_DATES and _DEF_SRC.get(col) not in cols and isinstance(v, dict) and v.get("date"):
+        return inline(v, lay.sourced_dates)
+    if col == FILED:
+        return NOT_IN_FILE
     cell = cells[percase.DEF_COLS.index(col)]
-    if col == SENT and lay.sourced_dates and isinstance(v := d.get("sent_for_service"), dict) and v.get("date"):
-        return held(cell, book._src(v))
+    dated = next((k for k, s in _DEF_SRC.items() if s == col), None)
+    if dated and lay.sourced_dates and not cell and (d.get(_DEF_DATES[dated]) or {}).get("date"):
+        return SOURCE_NOT_RECORDED
     return cell
 
 
-def defendant_dates(drows: list[tuple[list[Any], dict[str, Any]]], lay: Layout) -> list[str]:
-    """Every date the case's defendants table prints in a date column (the read-back reads them)."""
-    cols = [c for c in lay.columns or percase.DEF_COLS if c in _DEF_DATES or c == SENT]
-    return dates_in([_def_cell(c, cells, d, lay) for cells, d in drows for c in cols])
+def _def_rows(drows: list[tuple[list[Any], dict[str, Any]]], lay: Layout) -> tuple[list[str], list[list[Any]]]:
+    cols = list(lay.columns or percase.DEF_COLS)
+    return cols, [[_def_cell(c, cols, cells, d, lay) for c in cols] for cells, d in drows]
 
 
 def _defendants_html(drows: list[tuple[list[Any], dict[str, Any]]], lay: Layout) -> str:
     """``drows``: each defendant's cells (``percase.DEF_COLS``) and its values."""
     if not drows:
         return f"<h2>Defendants</h2><p>{esc(percase.NO_DEFENDANTS)}</p>"
-    cols = list(lay.columns or percase.DEF_COLS)
-    if cols == percase.DEF_COLS and not lay.sourced_dates:
+    if lay.columns is None and not lay.sourced_dates:
         return "<h2>Defendants</h2>" + table(percase.DEF_COLS, [c for c, _d in drows])
-    return "<h2>Defendants</h2>" + table(cols, [[_def_cell(c, cells, d, lay) for c in cols] for cells, d in drows])
+    return "<h2>Defendants</h2>" + table(*_def_rows(drows, lay))
 
 
 def _d12(m: dict[str, Any]) -> dict[str, Any] | None:
@@ -310,8 +342,9 @@ def headings(m: dict[str, Any], lay: Layout) -> list[str]:
 def _discovery_html(m: dict[str, Any], disc: list[list[Any]], discovery_note: str, lay: Layout) -> str:
     if isinstance(m.get("discovery12"), dict):
         return discovery12_html(m["discovery12"], lay.sourced_dates)
-    if lay.sourced_dates:  # Date served | Source, and Responses date | Responses (source)
-        disc = [[*r[:3], held(r[3], r[4]), r[4], r[5], held(r[6], r[7]), r[7]] for r in disc]
+    if lay.sourced_dates:  # a date's own Source column says when no paper is named
+        disc = [[*r[:4], r[4] or (SOURCE_NOT_RECORDED if r[3] else ""), *r[5:7],
+                 r[7] or (SOURCE_NOT_RECORDED if r[6] else "")] for r in disc]  # fmt: skip
     parts = ["<h2>Discovery</h2>"]
     if discovery_note:
         parts.append(f"<p>{esc(discovery_note)}</p>")
@@ -328,8 +361,7 @@ def _facts(m: dict[str, Any], lay: Layout) -> list[tuple[str, Any]]:
     filed, why = percase.complaint(m)
     v = m.get("complaint_filed")
     if lay.sourced_dates and isinstance(v, dict) and v.get("date"):
-        src = book._src(v)
-        filed = held(f"{filed} ({src})" if src else filed, src)
+        filed = inline(v, True)
     fs: list[tuple[str, Any]] = [
         ("Matter #", m.get("number")),
         ("Responsible (Smokeball)", m.get("responsible") or ""),
@@ -342,14 +374,20 @@ def _facts(m: dict[str, Any], lay: Layout) -> list[tuple[str, Any]]:
     return fs
 
 
+def settled_before_suit(m: dict[str, Any]) -> bool:
+    """A recorded settlement: every defendant on the case carries the
+    Settled status or a dated settlement. Words in notes never count."""
+    ds = [d for d in m.get("defendants") or [] if isinstance(d, dict)]
+    return bool(ds) and all(d.get("status") == vocab.D_SETTLED or (d.get("settled") or {}).get("date") for d in ds)
+
+
 def suit_line(m: dict[str, Any], lay: Layout) -> str:
     """A Not filed case with no complaint, under a recipe naming ``no_suit``:
-    that line where the case's own record (status detail, notes, flags) says
-    it settled, else the neutral "No complaint filed"."""
+    that line where the case records a settlement (``settled_before_suit``),
+    else the neutral "No complaint filed"."""
     if not lay.no_suit or book._status(m) != vocab.NOT_FILED or book._date(m.get("complaint_filed")):
         return ""
-    said = " ".join(str(x) for x in ((m.get("case_status") or {}).get("detail"), book.not_filed_text(m)) if x)
-    return lay.no_suit if _SETTLED.search(said) else percase.NO_COMPLAINT
+    return lay.no_suit if settled_before_suit(m) else percase.NO_COMPLAINT
 
 
 def case_html(
@@ -438,9 +476,9 @@ def discovery12_html(d: dict[str, Any], sourced_only: bool = False) -> str:
     return "".join(parts)
 
 
-def d12_dates(m: dict[str, Any]) -> list[str]:
+def d12_held(m: dict[str, Any]) -> list[tuple[str, str]]:
     """Every date the case's discovery prints, sections and the status-list
-    block alike (the check reads them back)."""
+    block alike, with its source (the check reads them back)."""
     from .discovery12 import sections as d12
 
     d = m.get("discovery12")
@@ -449,4 +487,4 @@ def d12_dates(m: dict[str, Any]) -> list[str]:
     vs = [v for e in d.get("status_rows") or [] for f in d12.DATED if (v := e.get(f) or {}).get("date")]
     if d.get("read") and not d.get("declined"):
         vs = [v for _p, v in d12.dated_values(d)] + vs
-    return [str(v.get("date")) for v in vs]
+    return [(str(v.get("date")), book._src(v)) for v in vs]

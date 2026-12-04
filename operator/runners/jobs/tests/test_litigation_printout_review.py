@@ -116,7 +116,7 @@ def test_depositions_read_the_depositions_the_job_holds(tmp_path: Path):
 
 
 def test_disc_responses_due_reads_the_status_list_block(tmp_path: Path):
-    """d12_dates() reads status_rows; disc_due_rows() does not, so a due date the
+    """d12_held() reads status_rows; disc_due_rows() does not, so a due date the
     discovery section prints is reported as Not in file."""
     m = _shown("discovery12")[0]
     m["discovery12"]["status_rows"] = [{
@@ -159,8 +159,9 @@ def test_a_served_date_with_no_named_paper_is_not_called_not_in_file(tmp_path: P
 )
 def test_sourced_dates_print_every_held_date_with_its_source_or_say_none(tmp_path: Path, where: str, patch):
     """Changed by the lead's ruling (option B): a held date is never hidden. It
-    prints, and under sourced_dates never bare: "(source)" or "(source not
-    recorded)" follows it."""
+    prints, and under sourced_dates never bare. Changed again by the re-review:
+    a date with a Source column of its own (sent out for service, discovery)
+    says it there, once; one without (complaint filed) says it inline."""
     m = copy.deepcopy(next(x for x in _shown("merged") if x["number"] == "1001"))
     patch(m)
     want = {
@@ -171,8 +172,10 @@ def test_sourced_dates_print_every_held_date_with_its_source_or_say_none(tmp_pat
     lay = _lay(sourced_dates=True, sections=["dates", "defendants", "discovery"])
     _out, text = _build(tmp_path, [m], lay)
     d = want[where]
-    assert f"{d} (source not recorded)" in " ".join(text.split()), f"{where}: the held date is hidden or unlabelled"
-    assert not re.findall(rf"{d}(?!\s*\()", text), f"{where}: a bare date printed under sourced_dates"
+    text = " ".join(text.split())
+    said = rf"{d}\s*\(?source not recorded"
+    assert re.search(said, text), f"{where}: the held date is hidden or unlabelled"
+    assert len(re.findall(d, text)) == len(re.findall(said, text)), f"{where}: a bare date printed under sourced_dates"
 
 
 # ---- 5. next_row off: an untimed next date swallowed by another event's all-day row ---------------
