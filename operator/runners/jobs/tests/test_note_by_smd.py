@@ -420,10 +420,66 @@ def test_filed_documents_are_read_and_hashed(tmp_path: Path) -> None:
     assert "section 4127" in got[0]["text"] and "page 318" in got[0]["text"] and "03/03/2021" in got[1]["text"]
 
 
-@pytest.mark.parametrize("name", ["exhibit.pdf", "missing.docx"])
+def _fillable_form(path: Path, printed: str, typed: str, flags: int | None = None) -> None:
+    """A one-page fillable PDF: ``printed`` on the page, ``typed`` only as a
+    text field's value (its appearance is the blank one drawn before the value
+    was set, so the page's text layer never shows it, as a form filled by a
+    viewer that leaves appearances stale). ``flags``: the widget's annotation
+    flags (/F)."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), printed)
+    w = pymupdf.Widget()
+    w.field_name = "case_number"
+    w.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT
+    w.rect = pymupdf.Rect(72, 100, 300, 120)
+    w.field_value = ""
+    page.add_widget(w)
+    xref = next(page.widgets()).xref
+    doc.xref_set_key(xref, "V", f"({typed})")
+    if flags is not None:
+        doc.xref_set_key(xref, "F", str(flags))
+    doc.save(str(path))
+    doc.close()
+
+
+def test_a_filed_fillable_pdf_gives_its_printed_words_and_field_values(tmp_path: Path) -> None:
+    """2026-12-03: a reply was refused for naming the form number and revision
+    printed on the PDF it filed; a PDF handed the check no text. Invented values."""
+    import hashlib
+
+    form = tmp_path / "statement.pdf"
+    _fillable_form(form, "CIV-010 [Rev. January 1, 2024]", "25CV01234")
+    got = nbs.filed_documents([str(form)])
+    assert got[0]["sha256"] == hashlib.sha256(form.read_bytes()).hexdigest()
+    assert all(v in got[0]["text"] for v in ("CIV-010", "January 1, 2024", "25CV01234"))
+
+
+@pytest.mark.parametrize(("flag", "read"), [(None, True), (4, True), (2, False), (32, False), (34, False)])
+def test_a_hidden_or_noview_field_vouches_for_nothing(tmp_path: Path, flag: int | None, read: bool) -> None:
+    """FALSIFIER: a field flagged Hidden (2) or NoView (32) is not on the page
+    a reader sees, so its value is not part of what the filed form says. A
+    Print-only flag (4), the usual one, is read."""
+    form = tmp_path / "statement.pdf"
+    _fillable_form(form, "CIV-010", "777777", flags=flag)
+    assert ("777777" in nbs.filed_documents([str(form)])[0]["text"]) is read
+
+
+@pytest.mark.parametrize("name", ["exhibit.pdf", "scan.pdf", "missing.docx", "photo.jpg"])
 def test_a_file_whose_words_cannot_be_read_is_refused(tmp_path: Path, name: str) -> None:
-    if name.endswith(".pdf"):
+    if name == "exhibit.pdf":
         (tmp_path / name).write_bytes(b"%PDF-1.4")
+    elif name == "scan.pdf":  # a page with no text layer and no fields
+        import pymupdf
+
+        doc = pymupdf.open()
+        doc.new_page()
+        doc.save(str(tmp_path / name))
+        doc.close()
+    elif name == "photo.jpg":
+        (tmp_path / name).write_bytes(b"\xff\xd8\xff")
     with pytest.raises(nbs.Refused, match="--filed"):
         nbs.filed_documents([str(tmp_path / name)])
 
