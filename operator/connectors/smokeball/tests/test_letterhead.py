@@ -232,6 +232,19 @@ def test_the_starter_writes_its_recognition_marker() -> None:
     assert not is_starter_derived(Document(io.BytesIO(make_firm_template(header_image=False))))
 
 
+def test_a_letterhead_we_printed_is_ours_only_against_the_identity() -> None:
+    from smokeball_connector.letterhead import apply_letterhead, is_starter_derived
+
+    doc = Document()
+    apply_letterhead(doc, _FULL)
+    assert is_starter_derived(doc, _FULL)
+    assert not is_starter_derived(doc)  # the renderer's call: starter marks only
+    assert not is_starter_derived(doc, FirmIdentity(authored=False))
+    other = Document()
+    other.sections[0].header.paragraphs[0].add_run(_FULL.name or "")
+    assert not is_starter_derived(other, _FULL)
+
+
 @pytest.mark.parametrize(
     ("keep_keyword", "keep_comment"),
     [(True, True), (False, True), (False, False)],

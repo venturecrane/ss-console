@@ -50,12 +50,12 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from . import vocab
 from .model import Block, Paper, Unread
 
-Value = str | int | bool
+Value = str | int | float | bool
 #: One observation: the value and the block it was measured on.
 Seen = tuple[Value, str | None]
 
@@ -93,21 +93,25 @@ def region_of(name: str) -> str:
     return _REGION_OF.get(head, head)
 
 
-def _known(values: dict[str, Any]) -> dict[str, list[Any]]:
-    unknown = sorted(set(values) - set(FIELDS))
+def _known(values: dict[str, Any], fields: tuple[str, ...] = FIELDS) -> dict[str, list[Any]]:
+    unknown = sorted(set(values) - set(fields))
     if unknown:
         raise ValueError(f"style profile names unknown fields {unknown}")
     return {k: _as_list(v) for k, v in values.items()}
 
 
-def _written(values: dict[str, list[Value]]) -> dict[str, Any]:
-    return {k: _one_or_list(values[k]) for k in FIELDS if values.get(k)}
+def _written(values: dict[str, list[Value]], fields: tuple[str, ...] = FIELDS) -> dict[str, Any]:
+    return {k: _one_or_list(values[k]) for k in fields if values.get(k)}
 
 
 @dataclass
 class Template:
     """One layout the firm keeps for the type: the values its papers showed.
-    Where those papers agree a field holds one value."""
+    Where those papers agree a field holds one value. ``fields`` is the field
+    list of the profile's kind (a letter profile keeps its own,
+    ``letter_profile.FIELDS``)."""
+
+    fields: ClassVar[tuple[str, ...]] = FIELDS
 
     name: str
     documents: int = 0
@@ -118,17 +122,20 @@ class Template:
         return self.values.get(name, [])
 
     def to_json(self) -> dict[str, Any]:
-        return {"name": self.name, "documents": self.documents, "values": _written(self.values)}
+        return {"name": self.name, "documents": self.documents, "values": _written(self.values, self.fields)}
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Template:
-        return cls(str(data["name"]), int(data.get("documents", 0)), _known(data.get("values", {})))
+        return cls(str(data["name"]), int(data.get("documents", 0)), _known(data.get("values", {}), cls.fields))
 
 
 @dataclass
 class StyleProfile:
     """What one firm's papers of one type look like, one ``Template`` per
     layout it keeps."""
+
+    template_cls: ClassVar[type[Template]] = Template
+    schema: ClassVar[int] = SCHEMA
 
     type: str
     firm: str = ""
@@ -140,7 +147,7 @@ class StyleProfile:
 
     def to_json(self) -> dict[str, Any]:
         return {
-            "schema": SCHEMA,
+            "schema": self.schema,
             "type": self.type,
             "firm": self.firm,
             "documents": self.documents,
@@ -150,14 +157,14 @@ class StyleProfile:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> StyleProfile:
-        if data.get("schema") != SCHEMA:
-            raise ValueError(f"style profile schema {data.get('schema')!r}, expected {SCHEMA}")
+        if data.get("schema") != cls.schema:
+            raise ValueError(f"style profile schema {data.get('schema')!r}, expected {cls.schema}")
         return cls(
             type=str(data["type"]),
             firm=str(data.get("firm", "")),
             documents=int(data.get("documents", 0)),
             detectors={k: _as_list(v) for k, v in data.get("detectors", {}).items()},
-            templates=[Template.from_json(t) for t in data.get("templates", [])],
+            templates=[cls.template_cls.from_json(t) for t in data.get("templates", [])],
         )
 
     def save(self, path: Path) -> None:
