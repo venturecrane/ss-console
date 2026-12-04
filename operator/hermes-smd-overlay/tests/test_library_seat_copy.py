@@ -157,6 +157,37 @@ def test_a_replaced_entrys_copy_is_pruned(tmp_path: Path) -> None:
     assert _apply(vault, tmp_path).pruned == (lib.copy_rel(sha(A)),)
 
 
+def test_a_later_releases_entry_installs_its_copy_and_a_base_change_keeps_it(
+    tmp_path: Path,
+) -> None:
+    """A seat rolled back past the release that accepted a firm example (a contract this
+    code does not know) still installs the ledger, keeps the example's copy, and a base
+    accepted afterwards neither drops the entry nor prunes the copy."""
+    ex = docx(p("a finished set"))
+    vault = _vault((_entry("memo", A), A))
+    doc = json.loads(vault.objects[lib.ledger_key(SLUG)])
+    later = {
+        **doc["entries"][0],
+        "file_id": "f-ex",
+        "sha256": sha(ex),
+        "contract": "example",
+        "set_type": "rfa",
+    }
+    doc["entries"].append(later)
+    vault.objects[lib.ledger_key(SLUG)] = json.dumps(doc).encode()
+    vault.objects[lib.copy_key(SLUG, sha(ex))] = ex
+    assert _apply(vault, tmp_path).outcome is SpecApplyOutcome.APPLIED
+    assert (tmp_path / lib.copy_rel(sha(ex))).read_bytes() == ex
+    read = _sdk_read(tmp_path)
+    assert read.status == L.OK and [e.file_id for e in read.ledger.entries] == ["f-memo-firm"]
+    rebased = L.accept(L.parse_ledger(vault.objects[lib.ledger_key(SLUG)]), _entry("memo", B))
+    vault.objects[lib.ledger_key(SLUG)] = L.dump_ledger(rebased)
+    vault.objects[lib.copy_key(SLUG, sha(B))] = B
+    assert _apply(vault, tmp_path).pruned == (lib.copy_rel(sha(A)),)
+    assert (tmp_path / lib.copy_rel(sha(ex))).exists()
+    assert json.loads(vault.objects[lib.ledger_key(SLUG)])["entries"][-1] == later
+
+
 def test_removing_the_ledger_prunes_everything(tmp_path: Path) -> None:
     vault = _vault((_entry("memo", A), A), (_entry("letter", B), B))
     _apply(vault, tmp_path)

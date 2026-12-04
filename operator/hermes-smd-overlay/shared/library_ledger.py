@@ -38,6 +38,16 @@ the list. One entry per (kind, attorney or none) slot:
 A replaced entry moves to ``superseded``, so the ledger answers "what did we use
 before" without a second store.
 
+A LATER RELEASE'S ENTRY IS KEPT, NOT REFUSED (2026-12-03). An entry whose
+``contract`` is a word this code does not know is a later release's (the drafting
+lane's "example", a finished firm document a first draft follows). It is not
+checked, not read and not counted in a slot: it rides in ``Ledger.others`` (and
+``others_superseded``) exactly as written, a rewrite puts it back after the known
+entries, and the spec applier still installs the copy it names
+(:meth:`Ledger.file_shas`), so a seat rolled back past that release keeps
+drafting on its bases and loses nothing it will need again. A known entry's
+``set_type`` key (that release's discovery set type) is ignored the same way.
+
 WHERE IT LIVES ON A SEAT, and what writes it. In the seat's root-owned spec
 store, beside ``layout.json``: ``<SMD_SPEC_DIR>/library/accepted.json``
 (``/var/lib/smd-config/specs/library/accepted.json``), its sha256 recorded by
@@ -107,6 +117,8 @@ _REPLACED_KEYS = frozenset({"file_id", "version", "sha256"})
 CHART_SOURCE = "chart_source"
 CHART_FROM = ("firm_memo", "body_look")
 _TOP_KEYS = frozenset({"schema_version", "entries", "superseded"})
+#: A later release's optional key on an entry, read past (module docstring).
+_IGNORED_KEYS = frozenset({"set_type"})
 
 
 class LedgerInvalid(ValueError):
@@ -155,6 +167,16 @@ Acceptance = Entry
 class Ledger:
     entries: tuple[Entry, ...] = ()
     superseded: tuple[Entry, ...] = ()
+    #: A later release's entries (an unknown contract), as written; never read here.
+    others: tuple[dict[str, Any], ...] = ()
+    others_superseded: tuple[dict[str, Any], ...] = ()
+
+    def file_shas(self) -> set[str]:
+        """The copy of every current entry, a later release's included, so none is pruned."""
+        later = {r.get("sha256") for r in self.others}
+        return {e.sha256 for e in self.entries} | {
+            d for d in later if isinstance(d, str) and _SHA.match(d)
+        }
 
     def entry_for(self, kind: str, attorney: str | None) -> Entry | None:
         for entry in self.entries:
@@ -246,13 +268,18 @@ def chart_source_problems(where: str, raw: Any) -> list[str]:
     return []
 
 
+def _later(raw: Any) -> bool:
+    """A later release's entry: an object whose contract is a word this code does not know."""
+    return isinstance(raw, dict) and _text(raw.get("contract")) and raw["contract"] not in CONTRACTS
+
+
 def _entry_problems(where: str, raw: Any) -> list[str]:
     if not isinstance(raw, dict):
         return [f"{where} is not an object"]
-    if set(raw) - {CHART_SOURCE} != _ENTRY_KEYS:
+    if set(raw) - {CHART_SOURCE} - _IGNORED_KEYS != _ENTRY_KEYS:
         missing, extra = (
             sorted(_ENTRY_KEYS - set(raw)),
-            sorted(set(raw) - _ENTRY_KEYS - {CHART_SOURCE}),
+            sorted(set(raw) - _ENTRY_KEYS - {CHART_SOURCE} - _IGNORED_KEYS),
         )
         return [f"{where} has missing keys {missing} or unknown keys {extra}"]
     out = [
@@ -291,11 +318,11 @@ def validate_ledger(doc: Any) -> list[str]:
             out.append(f"{name} is not a list")
             continue
         for i, raw in enumerate(doc[name]):
-            out += _entry_problems(f"{name}[{i}]", raw)
+            out += [] if _later(raw) else _entry_problems(f"{name}[{i}]", raw)
     if out:
         return out
     seen: set[tuple[Any, Any]] = set()
-    for raw in doc["entries"]:
+    for raw in (r for r in doc["entries"] if not _later(r)):
         slot = (raw["kind"], raw["attorney"])
         if slot in seen:
             out.append(f"two accepted files for kind {slot[0]!r}, attorney {slot[1]!r}")
@@ -353,8 +380,10 @@ def parse_ledger(data: bytes) -> Ledger:
     if problems:
         raise LedgerInvalid(problems)
     return Ledger(
-        entries=tuple(_entry(e) for e in doc["entries"]),
-        superseded=tuple(_entry(e) for e in doc["superseded"]),
+        entries=tuple(_entry(e) for e in doc["entries"] if not _later(e)),
+        superseded=tuple(_entry(e) for e in doc["superseded"] if not _later(e)),
+        others=tuple(e for e in doc["entries"] if _later(e)),
+        others_superseded=tuple(e for e in doc["superseded"] if _later(e)),
     )
 
 
@@ -362,8 +391,8 @@ def dump_ledger(ledger: Ledger) -> bytes:
     """The ledger's bytes, deterministic, so root can digest what it wrote."""
     doc = {
         "schema_version": SCHEMA_VERSION,
-        "entries": [_entry_json(e) for e in ledger.entries],
-        "superseded": [_entry_json(e) for e in ledger.superseded],
+        "entries": [_entry_json(e) for e in ledger.entries] + list(ledger.others),
+        "superseded": [_entry_json(e) for e in ledger.superseded] + list(ledger.others_superseded),
     }
     return json.dumps(doc, indent=2, sort_keys=True).encode("utf-8") + b"\n"
 
@@ -409,7 +438,7 @@ def accept(ledger: Ledger, acceptance: Acceptance) -> Ledger:
     )
     kept = tuple(e for e in ledger.entries if e.slot != placed.slot)
     superseded = ledger.superseded + ((current,) if current else ())
-    return Ledger(entries=kept + (placed,), superseded=superseded)
+    return replace(ledger, entries=kept + (placed,), superseded=superseded)
 
 
 # ---- the installed ledger -----------------------------------------------------------
