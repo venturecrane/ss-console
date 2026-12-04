@@ -23,7 +23,7 @@ _INITIALS = re.compile(r"^[A-Za-z]{2,4}\s*[/:]\s*[A-Za-z]{2,4}$")
 CC_LABEL = re.compile(r"^(?:b?cc\s*[:.]?|c\s*:|cop(?:y|ies) to\s*:?)(?=\s|$)", re.I)
 ENC_LABEL = re.compile(r"^(enclosures?|encl?\.|encls\.|attachments?)(?=\s|:|$|\()", re.I)
 FIRM_WORDS = re.compile(
-    r"\b(llp|llc|pllc|p\.?c\.?|p\.?a\.?|apc|a\.?p\.?c\.?|ltd|chartered|corporation|law|firm|group|associates|attorneys)\b"
+    r"\b(llp|llc|pllc|p\.?c\.?|p\.?a\.?|apc|a\.?p\.?c\.?|ltd|chartered|corporation|law|firm|group|associates|attorneys|lawyers)\b"
     r"|&",
     re.I,
 )
@@ -32,7 +32,7 @@ _NOTE = re.compile(r"\b(dictated|transcribed|not read|in (?:his|her|their) absen
 #: Words a title line carries and a person's name does not.
 _TITLE_WORDS = re.compile(
     r"\b(attorneys?|lawyer|partner|associate|counsel|esq|esquire|paralegal|principal|shareholder|member|director|"
-    r"president|manag\w*|senior|legal|assistant|secretary|clerk|founder|owner|officer|agent|adjuster|specialist)\b",
+    r"president|manag\w*|senior|legal|assistant|secretary|clerk|founder|owner|officer|agent|adjuster|specialist|litigat\w*|chair\w*)\b",
     re.I,
 )
 _ID = re.compile(r"^[pt](\d+)")
@@ -128,12 +128,22 @@ def person_name(text: str) -> bool:
     return is_name(t) and 2 <= len(words) <= 5 and not FIRM_WORDS.search(t) and not _TITLE_WORDS.search(t)
 
 
+def _title_under(run: list[Block], k: int) -> bool:
+    """The line under the run's line ``k`` is a title line: a title word
+    ("Partner", "Associate") and no firm word, read before any comma as
+    ``person_name`` reads a name ("Alex Sample, Esq." names a person)."""
+    if k + 1 >= len(run):
+        return False
+    below = run[k + 1].text.split(",", 1)[0]
+    return bool(_TITLE_WORDS.search(below)) and not FIRM_WORDS.search(below)
+
+
 def _firm_at(run: list[Block], k: int) -> bool:
     """The run's line ``k`` is a firm line: firm words, or capitals over a
-    separate line naming a person."""
+    separate line naming a person (never over a title line: that is a signer)."""
     if FIRM_WORDS.search(run[k].text):
         return True
-    return _caps(run[k]) and k + 1 < len(run) and person_name(run[k + 1].text)
+    return _caps(run[k]) and not _title_under(run, k) and k + 1 < len(run) and person_name(run[k + 1].text)
 
 
 def _is_title(text: str) -> bool:
@@ -190,11 +200,15 @@ def _firm_lead(run: list[Block]) -> int:
 
 def _lone_firm(rest: list[list[Block]]) -> bool:
     """Whether the first run after the signature space is the firm's lines
-    alone: firm words, or capitals over the next run's line naming a person."""
+    alone: firm words, or capitals over the next run's line naming a person.
+    Capitals over a title line in their own run are a signer (two signers
+    stacked: "ALEX SAMPLE" / "Partner", then the next)."""
     first, nxt = rest[0], rest[1]
     if len(first) > FIRM_LINES or not is_name(nxt[0].text):
         return False
-    return bool(FIRM_WORDS.search(first[0].text)) or (_caps(first[0]) and person_name(nxt[0].text))
+    if FIRM_WORDS.search(first[0].text):
+        return True
+    return _caps(first[0]) and not _title_under(first, 0) and person_name(nxt[0].text)
 
 
 def signer(closing: Block, sign: list[Block]) -> Signed | Stop:

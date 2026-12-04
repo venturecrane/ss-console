@@ -139,6 +139,29 @@ def test_a_capitals_name_over_a_short_title_is_the_signer_even_when_repeated(tmp
     assert t.variants("closing.firm_line") == [False]
 
 
+def test_two_capitals_signers_stacked_are_two_signers_not_a_firm_line() -> None:
+    lt = _read([*HEAD, "Very truly yours,", "", "", "ALEX SAMPLE", "Partner", "", "JORDAN EXAMPLE", "Associate"])
+    assert lt.firm_line is None
+    assert _t(lt, lt.signer) == ["ALEX SAMPLE", "Partner"]
+    assert [_t(lt, c) for c in lt.cosigners] == [["JORDAN EXAMPLE", "Associate"]]
+
+
+@pytest.mark.parametrize("title", ["Trial Litigator", "Litigation Chair", "Department Chairman"])
+def test_a_capitals_name_over_a_litigation_or_chair_title_is_the_signer(title: str) -> None:
+    lt = _read([*HEAD, "Very truly yours,", "ALEX SAMPLE", title])
+    assert lt.firm_line is None and _t(lt, lt.signer) == ["ALEX SAMPLE", title]
+
+
+def test_a_capitals_firm_over_a_name_with_esq_stays_the_firm() -> None:
+    lt = _read([*HEAD, "Very truly yours,", "SMITH JONES", "Alex Sample, Esq.", "Partner"])
+    assert _t(lt, [lt.firm_line or ""]) == ["SMITH JONES"] and _t(lt, lt.signer)[0] == "Alex Sample, Esq."
+
+
+def test_lawyers_is_a_firm_word() -> None:
+    lt = _read([*HEAD, "Very truly yours,", "Invented Trial Lawyers", "Alex Sample", "Partner"])
+    assert _t(lt, [lt.firm_line or ""]) == ["Invented Trial Lawyers"] and _t(lt, lt.signer)[0] == "Alex Sample"
+
+
 def test_a_note_under_the_signer_is_trailer_not_a_title() -> None:
     lt = _read([*HEAD, "Sincerely,", "", "", "Alex Sample", "Attorney", "Dictated but not read"])
     assert _t(lt, lt.signer) == ["Alex Sample", "Attorney"] and _t(lt, lt.trailer) == ["Dictated but not read"]
