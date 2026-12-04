@@ -309,7 +309,8 @@ def test_the_printout_check_catches_a_discovery_date_not_printed(tmp_path):
     assert printout.check(out, [m]) == []
     planted = {**m, "discovery12": {"read": True, "flags": [], "sections": {"rfas": [{"item": "RFA",
                "served": {"date": "2026-02-02"}}]}}}  # fmt: skip
-    assert any("discovery dates are not printed" in p for p in printout.check(out, [planted]))
+    # One finding for every held date since the re-review of #4357 (``printpage.held_dates``).
+    assert any("dates are not printed on its pages" in p for p in printout.check(out, [planted]))
 
 
 def test_the_plan_takes_every_discovery_paper_uncapped(tmp_path):

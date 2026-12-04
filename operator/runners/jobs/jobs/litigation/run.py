@@ -499,6 +499,7 @@ class LitigationRun(BookStages, RunBase):
                 "review": str(self._state().get("review_status") or "code_only"),
                 "review_cents": 0,
                 "review_model": "",
+                **self._printout_alerts(),
             },
         )
 

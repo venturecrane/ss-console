@@ -1,0 +1,1509 @@
+{
+  "as_of": "2026-10-29",
+  "cases": {
+    "court_only": {
+      "discovery_note": "Discovery is shown as last read; it was not read again for this list.",
+      "shown": [
+        {
+          "case_name": "Zed v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": {
+              "date": "2027-01-04",
+              "source": "Smokeball calendar (LawToolBox)",
+              "time": "9:30 AM",
+              "what": "1/4 - Example. MSC dept 59"
+            },
+            "flag": "",
+            "next": {
+              "date": "2027-01-04",
+              "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+              "source": {
+                "name": "Smokeball calendar (LawToolBox)"
+              }
+            },
+            "papers": null,
+            "read": true,
+            "rows": [
+              [
+                "Trial",
+                {
+                  "date": "2027-02-09",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "8:30 AM",
+                  "what": "2/9 - Example. Trial Day 1 dept 47"
+                }
+              ],
+              [
+                "Settlement conference",
+                {
+                  "date": "2027-01-04",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "9:30 AM",
+                  "what": "1/4 - Example. MSC dept 59"
+                }
+              ],
+              [
+                "Mediation",
+                {
+                  "date": "2026-11-17",
+                  "source": "Smokeball calendar",
+                  "time": "1:00 PM",
+                  "what": "MEDIATION EXAMPLE"
+                }
+              ],
+              [
+                "Discovery cutoff",
+                {
+                  "date": "2027-01-11",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "MOTION/DISCOVERY CUT-OFF"
+                }
+              ],
+              [
+                "Expert exchange",
+                {
+                  "date": "2026-12-21",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "*Exchange expert info after demand"
+                }
+              ]
+            ]
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            },
+            {
+              "answered": {
+                "date": "2026-03-01"
+              },
+              "name": "Def Two",
+              "served": {
+                "date": "2026-02-03"
+              },
+              "status": "Answered"
+            }
+          ],
+          "matter_flags": [],
+          "matter_id": "m1",
+          "next_court_date": {
+            "date": "2027-01-04",
+            "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+            "source": {
+              "name": "Smokeball calendar (LawToolBox)"
+            }
+          },
+          "notes": "",
+          "number": "1001",
+          "responsible": "Avery"
+        },
+        {
+          "case_name": "Able v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": null,
+            "flag": "",
+            "next": null,
+            "papers": null,
+            "read": true,
+            "rows": []
+          },
+          "defendants": [],
+          "matter_flags": [],
+          "matter_id": "m2",
+          "next_court_date": {
+            "date": null,
+            "event": null,
+            "source": null
+          },
+          "notes": "",
+          "number": "1002",
+          "responsible": "Avery"
+        },
+        {
+          "case_name": "Mid v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": {
+              "date": "2027-01-04",
+              "source": "Smokeball calendar (LawToolBox)",
+              "time": "9:30 AM",
+              "what": "1/4 - Example. MSC dept 59"
+            },
+            "flag": "",
+            "next": {
+              "date": "2027-01-04",
+              "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+              "source": {
+                "name": "Smokeball calendar (LawToolBox)"
+              }
+            },
+            "papers": null,
+            "read": true,
+            "rows": [
+              [
+                "Trial",
+                {
+                  "date": "2027-02-09",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "8:30 AM",
+                  "what": "2/9 - Example. Trial Day 1 dept 47"
+                }
+              ],
+              [
+                "Settlement conference",
+                {
+                  "date": "2027-01-04",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "9:30 AM",
+                  "what": "1/4 - Example. MSC dept 59"
+                }
+              ],
+              [
+                "Mediation",
+                {
+                  "date": "2026-11-17",
+                  "source": "Smokeball calendar",
+                  "time": "1:00 PM",
+                  "what": "MEDIATION EXAMPLE"
+                }
+              ],
+              [
+                "Discovery cutoff",
+                {
+                  "date": "2027-01-11",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "MOTION/DISCOVERY CUT-OFF"
+                }
+              ],
+              [
+                "Expert exchange",
+                {
+                  "date": "2026-12-21",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "*Exchange expert info after demand"
+                }
+              ]
+            ]
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "matter_flags": [],
+          "matter_id": "m3",
+          "next_court_date": {
+            "date": "2027-01-04",
+            "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+            "source": {
+              "name": "Smokeball calendar (LawToolBox)"
+            }
+          },
+          "notes": "",
+          "number": "1003",
+          "responsible": "Blake"
+        },
+        {
+          "case_name": "Papers v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": null,
+            "flag": "",
+            "next": {
+              "date": "2027-03-01",
+              "event": "Hearing on demurrer",
+              "source": {
+                "doc_date": "2026-10-01",
+                "name": "Notice.pdf"
+              }
+            },
+            "papers": {
+              "date": "2027-03-01",
+              "event": "Hearing on demurrer",
+              "source": {
+                "doc_date": "2026-10-01",
+                "name": "Notice.pdf"
+              }
+            },
+            "read": false,
+            "rows": []
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "matter_flags": [],
+          "matter_id": "m4",
+          "next_court_date": {
+            "date": "2027-03-01",
+            "event": "Hearing on demurrer",
+            "source": {
+              "doc_date": "2026-10-01",
+              "name": "Notice.pdf"
+            }
+          },
+          "notes": "",
+          "number": "1004",
+          "responsible": "Blake"
+        },
+        {
+          "case_name": "Flag v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": {
+              "date": "2027-01-04",
+              "source": "Smokeball calendar (LawToolBox)",
+              "time": "9:30 AM",
+              "what": "1/4 - Example. MSC dept 59"
+            },
+            "flag": "Check: the court papers give a court date the calendar does not have",
+            "next": {
+              "date": "2026-12-01",
+              "event": "CMC",
+              "source": {
+                "doc_date": "2026-09-01",
+                "name": "Order.pdf"
+              }
+            },
+            "papers": {
+              "date": "2026-12-01",
+              "event": "CMC",
+              "source": {
+                "doc_date": "2026-09-01",
+                "name": "Order.pdf"
+              }
+            },
+            "read": true,
+            "rows": [
+              [
+                "Trial",
+                {
+                  "date": "2027-02-09",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "8:30 AM",
+                  "what": "2/9 - Example. Trial Day 1 dept 47"
+                }
+              ],
+              [
+                "Settlement conference",
+                {
+                  "date": "2027-01-04",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "9:30 AM",
+                  "what": "1/4 - Example. MSC dept 59"
+                }
+              ],
+              [
+                "Mediation",
+                {
+                  "date": "2026-11-17",
+                  "source": "Smokeball calendar",
+                  "time": "1:00 PM",
+                  "what": "MEDIATION EXAMPLE"
+                }
+              ],
+              [
+                "Discovery cutoff",
+                {
+                  "date": "2027-01-11",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "MOTION/DISCOVERY CUT-OFF"
+                }
+              ],
+              [
+                "Expert exchange",
+                {
+                  "date": "2026-12-21",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "*Exchange expert info after demand"
+                }
+              ]
+            ]
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "matter_flags": [
+            "Check: the court papers give a court date the calendar does not have: court papers 2026-12-01 (CMC); calendar 2027-01-04 (9:30 AM, 1/4 - Example. MSC dept 59)"
+          ],
+          "matter_id": "m5",
+          "next_court_date": {
+            "date": "2026-12-01",
+            "event": "CMC",
+            "source": {
+              "doc_date": "2026-09-01",
+              "name": "Order.pdf"
+            }
+          },
+          "notes": "",
+          "number": "1005",
+          "responsible": "Avery"
+        },
+        {
+          "case_name": "Pre v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Not filed"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": null,
+            "flag": "",
+            "next": null,
+            "papers": null,
+            "read": false,
+            "rows": []
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "matter_flags": [],
+          "matter_id": "m6",
+          "next_court_date": {
+            "date": null,
+            "event": null,
+            "source": null
+          },
+          "notes": "Waiting on records",
+          "number": "1006",
+          "responsible": "Cole"
+        },
+        {
+          "case_name": "Disc v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": {
+              "date": "2027-01-04",
+              "source": "Smokeball calendar (LawToolBox)",
+              "time": "9:30 AM",
+              "what": "1/4 - Example. MSC dept 59"
+            },
+            "flag": "",
+            "next": {
+              "date": "2027-01-04",
+              "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+              "source": {
+                "name": "Smokeball calendar (LawToolBox)"
+              }
+            },
+            "papers": null,
+            "read": true,
+            "rows": [
+              [
+                "Trial",
+                {
+                  "date": "2027-02-09",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "8:30 AM",
+                  "what": "2/9 - Example. Trial Day 1 dept 47"
+                }
+              ],
+              [
+                "Settlement conference",
+                {
+                  "date": "2027-01-04",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "9:30 AM",
+                  "what": "1/4 - Example. MSC dept 59"
+                }
+              ],
+              [
+                "Mediation",
+                {
+                  "date": "2026-11-17",
+                  "source": "Smokeball calendar",
+                  "time": "1:00 PM",
+                  "what": "MEDIATION EXAMPLE"
+                }
+              ],
+              [
+                "Discovery cutoff",
+                {
+                  "date": "2027-01-11",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "MOTION/DISCOVERY CUT-OFF"
+                }
+              ],
+              [
+                "Expert exchange",
+                {
+                  "date": "2026-12-21",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "*Exchange expert info after demand"
+                }
+              ]
+            ]
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "discovery_served_on_client": [
+            {
+              "date": "2026-01-02",
+              "responses_served": {
+                "value": "Yes"
+              },
+              "served_by": "Def One",
+              "set": "Form Interrogatories Set One",
+              "source": {
+                "name": "FROG.pdf"
+              }
+            }
+          ],
+          "matter_flags": [],
+          "matter_id": "m7",
+          "next_court_date": {
+            "date": "2027-01-04",
+            "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+            "source": {
+              "name": "Smokeball calendar (LawToolBox)"
+            }
+          },
+          "notes": "",
+          "number": "1007",
+          "responsible": "Cole"
+        }
+      ],
+      "text": [
+        "Litigation status, court dates, as of 2026-10-29\nCases: 7, in attorney order, then by case name. Each case starts on a new page.\nCases with an upcoming court date: 5.\nEach date names its source: the court paper it was read from, or the Smokeball calendar (entries LawToolBox made are marked\nLawToolBox).\nCases where the court papers give a court date the calendar does not have: 1. Each is marked on its page.\nDiscovery is shown as last read; it was not read again for this list.\npage 1 of 8\n",
+        "1002 Able v. Co\nMatter #: 1002\nResponsible (Smokeball): Avery\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nNo upcoming court date in the court papers or on the calendar.\nDefendants\nNo defendants listed for this case.\nDiscovery\nDiscovery is shown as last read; it was not read again for this list.\nNone listed.\n1002 Able v. Co    page 2 of 8\n",
+        "1005 Flag v. Co\nMatter #: 1005\nResponsible (Smokeball): Avery\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime\nWhat\nSource\nNext court date\n2026-12-01\nCMC\nOrder.pdf, 2026-09-01\nCourt papers say\n2026-12-01\nCMC\nOrder.pdf, 2026-09-01\nTrial\n2027-02-09 8:30 AM\n2/9 - Example. Trial Day 1 dept 47\nSmokeball calendar (LawToolBox)\nSettlement conference\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nMediation\n2026-11-17 1:00 PM\nMEDIATION EXAMPLE\nSmokeball calendar\nDiscovery cutoff\n2027-01-11\nMOTION/DISCO VERY CUT-OFF\nSmokeball calendar (LawToolBox)\nExpert exchange\n2026-12-21\n*Exchange expert info after demand\nSmokeball calendar (LawToolBox)\nCheck: the court papers give a court date the calendar does not have\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery\nDiscovery is shown as last read; it was not read again for this list.\nNone listed.\nCase notes\nCheck: the court papers give a court date the calendar does not have: court papers 2026-12-01 (CMC); calendar 2027-01-04 (9:30 AM, 1/4\n- Example. MSC dept 59)\n1005 Flag v. Co    page 3 of 8\n",
+        "1001 Zed v. Co\nMatter #: 1001\nResponsible (Smokeball): Avery\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime\nWhat\nSource\nNext court date\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nTrial\n2027-02-09 8:30 AM\n2/9 - Example. Trial Day 1 dept 47\nSmokeball calendar (LawToolBox)\nSettlement conference\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nMediation\n2026-11-17 1:00 PM\nMEDIATION EXAMPLE\nSmokeball calendar\nDiscovery cutoff\n2027-01-11\nMOTION/DISCO VERY CUT-OFF\nSmokeball calendar (LawToolBox)\nExpert exchange\n2026-12-21\n*Exchange expert info after demand\nSmokeball calendar (LawToolBox)\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered\nAnswered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDef Two\nAnswered\nNot read yet\n2026-02-03\n2026-03-01\nDiscovery\nDiscovery is shown as last read; it was not read again for this list.\nNone listed.\n1001 Zed v. Co    page 4 of 8\n",
+        "1003 Mid v. Co\nMatter #: 1003\nResponsible (Smokeball): Blake\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime\nWhat\nSource\nNext court date\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nTrial\n2027-02-09 8:30 AM\n2/9 - Example. Trial Day 1 dept 47\nSmokeball calendar (LawToolBox)\nSettlement conference\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nMediation\n2026-11-17 1:00 PM\nMEDIATION EXAMPLE\nSmokeball calendar\nDiscovery cutoff\n2027-01-11\nMOTION/DISCO VERY CUT-OFF\nSmokeball calendar (LawToolBox)\nExpert exchange\n2026-12-21\n*Exchange expert info after demand\nSmokeball calendar (LawToolBox)\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery\nDiscovery is shown as last read; it was not read again for this list.\nNone listed.\n1003 Mid v. Co    page 5 of 8\n",
+        "1004 Papers v. Co\nMatter #: 1004\nResponsible (Smokeball): Blake\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime What\nSource\nNext court date\n2027-03-01\nHearing on demurrer\nNotice.pdf, 2026-10-01\nThe calendar could not be read for this case; the court papers' date is shown alone.\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery\nDiscovery is shown as last read; it was not read again for this list.\nNone listed.\n1004 Papers v. Co    page 6 of 8\n",
+        "1007 Disc v. Co\nMatter #: 1007\nResponsible (Smokeball): Cole\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime\nWhat\nSource\nNext court date\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nTrial\n2027-02-09 8:30 AM\n2/9 - Example. Trial Day 1 dept 47\nSmokeball calendar (LawToolBox)\nSettlement conference\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nMediation\n2026-11-17 1:00 PM\nMEDIATION EXAMPLE\nSmokeball calendar\nDiscovery cutoff\n2027-01-11\nMOTION/DISCO VERY CUT-OFF\nSmokeball calendar (LawToolBox)\nExpert exchange\n2026-12-21\n*Exchange expert info after demand\nSmokeball calendar (LawToolBox)\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery\nDiscovery is shown as last read; it was not read again for this list.\nDirection\nSet\nParty\nDate\nserved\nSource\nResponses\nserved\nResponses\ndate\nResponses\n(source)\nServed on the firm's\nclient\nForm Interrogatories\nSet One\nDef\nOne\n2026-01-02\nFROG.pdf Yes\n1007 Disc v. Co    page 7 of 8\n",
+        "1006 Pre v. Co\nMatter #: 1006\nResponsible (Smokeball): Cole\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Not filed\nNot filed: where it stands: Waiting on records\nCourt dates\nNo upcoming court date in the court papers or on the calendar.\nThe calendar could not be read for this case; the court papers' date is shown alone.\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery\nDiscovery is shown as last read; it was not read again for this list.\nNone listed.\nCase notes\nWaiting on records\n1006 Pre v. Co    page 8 of 8\n"
+      ]
+    },
+    "discovery12": {
+      "discovery_note": "",
+      "shown": [
+        {
+          "case_name": "D12 v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": {
+              "date": "2027-01-04",
+              "source": "Smokeball calendar (LawToolBox)",
+              "time": "9:30 AM",
+              "what": "1/4 - Example. MSC dept 59"
+            },
+            "flag": "",
+            "next": {
+              "date": "2027-01-04",
+              "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+              "source": {
+                "name": "Smokeball calendar (LawToolBox)"
+              }
+            },
+            "papers": null,
+            "read": true,
+            "rows": [
+              [
+                "Trial",
+                {
+                  "date": "2027-02-09",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "8:30 AM",
+                  "what": "2/9 - Example. Trial Day 1 dept 47"
+                }
+              ],
+              [
+                "Settlement conference",
+                {
+                  "date": "2027-01-04",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "9:30 AM",
+                  "what": "1/4 - Example. MSC dept 59"
+                }
+              ],
+              [
+                "Mediation",
+                {
+                  "date": "2026-11-17",
+                  "source": "Smokeball calendar",
+                  "time": "1:00 PM",
+                  "what": "MEDIATION EXAMPLE"
+                }
+              ],
+              [
+                "Discovery cutoff",
+                {
+                  "date": "2027-01-11",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "MOTION/DISCOVERY CUT-OFF"
+                }
+              ],
+              [
+                "Expert exchange",
+                {
+                  "date": "2026-12-21",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "*Exchange expert info after demand"
+                }
+              ]
+            ]
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "discovery12": {
+            "flags": ["Check the extension"],
+            "read": true,
+            "sections": {
+              "frogs": [
+                {
+                  "direction": "Served on client",
+                  "due": {
+                    "date": null,
+                    "source": null
+                  },
+                  "extension": {
+                    "date": null,
+                    "detail": "nnnnn nnnnn",
+                    "source": null
+                  },
+                  "item": "nnnnn nnnnn nnnnn",
+                  "notes": "nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn",
+                  "party": "nnnnnnn nnnnnnn",
+                  "response": {
+                    "date": "2026-02-01",
+                    "source": {
+                      "doc_date": "2026-02-01",
+                      "file_id": "f",
+                      "name": "f.pdf"
+                    },
+                    "value": "nnnnnn nnnnnn nnnnnn nnnnnn"
+                  },
+                  "served": {
+                    "date": null,
+                    "source": null
+                  }
+                },
+                {
+                  "direction": "Served on client",
+                  "due": {
+                    "date": null,
+                    "source": null
+                  },
+                  "extension": {
+                    "date": null,
+                    "detail": "nnnnn nnnnn",
+                    "source": null
+                  },
+                  "item": "nnnnn nnnnn nnnnn",
+                  "notes": "nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn",
+                  "party": "nnnnnnn nnnnnnn",
+                  "response": {
+                    "date": "2026-02-01",
+                    "source": {
+                      "doc_date": "2026-02-01",
+                      "file_id": "f",
+                      "name": "f.pdf"
+                    },
+                    "value": "nnnnnn nnnnnn nnnnnn nnnnnn"
+                  },
+                  "served": {
+                    "date": null,
+                    "source": null
+                  }
+                }
+              ],
+              "srogs": [
+                {
+                  "direction": "Served on client",
+                  "due": {
+                    "date": null,
+                    "source": null
+                  },
+                  "extension": {
+                    "date": null,
+                    "detail": "nnnnn nnnnn",
+                    "source": null
+                  },
+                  "item": "nnnnn nnnnn nnnnn",
+                  "notes": "nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn",
+                  "party": "nnnnnnn nnnnnnn",
+                  "response": {
+                    "date": "2026-02-01",
+                    "source": {
+                      "doc_date": "2026-02-01",
+                      "file_id": "f",
+                      "name": "f.pdf"
+                    },
+                    "value": "nnnnnn nnnnnn nnnnnn nnnnnn"
+                  },
+                  "served": {
+                    "date": null,
+                    "source": null
+                  }
+                },
+                {
+                  "direction": "Served on client",
+                  "due": {
+                    "date": null,
+                    "source": null
+                  },
+                  "extension": {
+                    "date": null,
+                    "detail": "nnnnn nnnnn",
+                    "source": null
+                  },
+                  "item": "nnnnn nnnnn nnnnn",
+                  "notes": "nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn",
+                  "party": "nnnnnnn nnnnnnn",
+                  "response": {
+                    "date": "2026-02-01",
+                    "source": {
+                      "doc_date": "2026-02-01",
+                      "file_id": "f",
+                      "name": "f.pdf"
+                    },
+                    "value": "nnnnnn nnnnnn nnnnnn nnnnnn"
+                  },
+                  "served": {
+                    "date": null,
+                    "source": null
+                  }
+                }
+              ]
+            }
+          },
+          "matter_flags": [],
+          "matter_id": "m8",
+          "next_court_date": {
+            "date": "2027-01-04",
+            "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+            "source": {
+              "name": "Smokeball calendar (LawToolBox)"
+            }
+          },
+          "notes": "",
+          "number": "1008",
+          "responsible": "Avery"
+        }
+      ],
+      "text": [
+        "Litigation status, court dates, as of 2026-10-29\nCases: 1, in attorney order, then by case name. Each case starts on a new page.\nCases with an upcoming court date: 1.\nEach date names its source: the court paper it was read from, or the Smokeball calendar (entries LawToolBox made are marked\nLawToolBox).\nCases where the court papers give a court date the calendar does not have: 0. Each is marked on its page.\nDiscovery is shown in twelve sections. Each date names the paper it was read from; a section with nothing found reads None in file.\npage 1 of 3\n",
+        "1008 D12 v. Co\nMatter #: 1008\nResponsible (Smokeball): Avery\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime\nWhat\nSource\nNext court date\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nTrial\n2027-02-09 8:30 AM\n2/9 - Example. Trial Day 1 dept 47\nSmokeball calendar (LawToolBox)\nSettlement conference\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nMediation\n2026-11-17 1:00 PM\nMEDIATION EXAMPLE\nSmokeball calendar\nDiscovery cutoff\n2027-01-11\nMOTION/DISCO VERY CUT-OFF\nSmokeball calendar (LawToolBox)\nExpert exchange\n2026-12-21\n*Exchange expert info after demand\nSmokeball calendar (LawToolBox)\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery (12 sections)\nForm interrogatories (FROGs)\nItem\nDirection\nParty\nServed Due Response\nExtension\nNotes\nnnnnn\nnnnnn\nnnnnn\nServed on\nclient\nnnnnnnn\nnnnnnnn\nnnnnnn nnnnnn\nnnnnnn nnnnnn\n2026-02-01 (f.pdf,\n2026-02-01)\nnnnnn\nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn\nnnnnn\nnnnnn\nnnnnn\nServed on\nclient\nnnnnnnn\nnnnnnnn\nnnnnnn nnnnnn\nnnnnnn nnnnnn\n2026-02-01 (f.pdf,\n2026-02-01)\nnnnnn\nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nSpecial interrogatories (SROGs)\nItem\nDirection\nParty\nServed Due Response\nExtension\nNotes\nnnnnn\nnnnnn\nnnnnn\nServed on\nclient\nnnnnnnn\nnnnnnnn\nnnnnnn nnnnnn\nnnnnnn nnnnnn\n2026-02-01 (f.pdf,\n2026-02-01)\nnnnnn\nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn\nnnnnn\nnnnnn\nnnnnn\nServed on\nclient\nnnnnnnn\nnnnnnnn\nnnnnnn nnnnnn\nnnnnnn nnnnnn\n2026-02-01 (f.pdf,\n2026-02-01)\nnnnnn\nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nnnnnnn nnnnnn nnnnnn nnnnnn nnnnnn\nRequests for production (RFPs)\nNone in file\nRequests for admission (RFAs)\nNone in file\nDepositions\nNone in file\nNonparty deposition subpoenas\nNone in file\n1008 D12 v. Co    page 2 of 3\n",
+        "Physical and mental examinations\nNone in file\nExpert discovery\nNone in file\nElectronically stored information (ESI)\nNone in file\nInspection and testing\nNone in file\nInitial disclosures\nNone in file\nSupplemental responses\nNone in file\nCheck the extension\n1008 D12 v. Co    page 3 of 3\n"
+      ]
+    },
+    "merged": {
+      "discovery_note": "",
+      "shown": [
+        {
+          "case_name": "Zed v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": {
+              "date": "2027-01-04",
+              "source": "Smokeball calendar (LawToolBox)",
+              "time": "9:30 AM",
+              "what": "1/4 - Example. MSC dept 59"
+            },
+            "flag": "",
+            "next": {
+              "date": "2027-01-04",
+              "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+              "source": {
+                "name": "Smokeball calendar (LawToolBox)"
+              }
+            },
+            "papers": null,
+            "read": true,
+            "rows": [
+              [
+                "Trial",
+                {
+                  "date": "2027-02-09",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "8:30 AM",
+                  "what": "2/9 - Example. Trial Day 1 dept 47"
+                }
+              ],
+              [
+                "Settlement conference",
+                {
+                  "date": "2027-01-04",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "9:30 AM",
+                  "what": "1/4 - Example. MSC dept 59"
+                }
+              ],
+              [
+                "Mediation",
+                {
+                  "date": "2026-11-17",
+                  "source": "Smokeball calendar",
+                  "time": "1:00 PM",
+                  "what": "MEDIATION EXAMPLE"
+                }
+              ],
+              [
+                "Discovery cutoff",
+                {
+                  "date": "2027-01-11",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "MOTION/DISCOVERY CUT-OFF"
+                }
+              ],
+              [
+                "Expert exchange",
+                {
+                  "date": "2026-12-21",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "*Exchange expert info after demand"
+                }
+              ]
+            ]
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            },
+            {
+              "answered": {
+                "date": "2026-03-01"
+              },
+              "name": "Def Two",
+              "served": {
+                "date": "2026-02-03"
+              },
+              "status": "Answered"
+            }
+          ],
+          "matter_flags": [],
+          "matter_id": "m1",
+          "next_court_date": {
+            "date": "2027-01-04",
+            "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+            "source": {
+              "name": "Smokeball calendar (LawToolBox)"
+            }
+          },
+          "notes": "",
+          "number": "1001",
+          "responsible": "Avery"
+        },
+        {
+          "case_name": "Able v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": null,
+            "flag": "",
+            "next": null,
+            "papers": null,
+            "read": true,
+            "rows": []
+          },
+          "defendants": [],
+          "matter_flags": [],
+          "matter_id": "m2",
+          "next_court_date": {
+            "date": null,
+            "event": null,
+            "source": null
+          },
+          "notes": "",
+          "number": "1002",
+          "responsible": "Avery"
+        },
+        {
+          "case_name": "Mid v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": {
+              "date": "2027-01-04",
+              "source": "Smokeball calendar (LawToolBox)",
+              "time": "9:30 AM",
+              "what": "1/4 - Example. MSC dept 59"
+            },
+            "flag": "",
+            "next": {
+              "date": "2027-01-04",
+              "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+              "source": {
+                "name": "Smokeball calendar (LawToolBox)"
+              }
+            },
+            "papers": null,
+            "read": true,
+            "rows": [
+              [
+                "Trial",
+                {
+                  "date": "2027-02-09",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "8:30 AM",
+                  "what": "2/9 - Example. Trial Day 1 dept 47"
+                }
+              ],
+              [
+                "Settlement conference",
+                {
+                  "date": "2027-01-04",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "9:30 AM",
+                  "what": "1/4 - Example. MSC dept 59"
+                }
+              ],
+              [
+                "Mediation",
+                {
+                  "date": "2026-11-17",
+                  "source": "Smokeball calendar",
+                  "time": "1:00 PM",
+                  "what": "MEDIATION EXAMPLE"
+                }
+              ],
+              [
+                "Discovery cutoff",
+                {
+                  "date": "2027-01-11",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "MOTION/DISCOVERY CUT-OFF"
+                }
+              ],
+              [
+                "Expert exchange",
+                {
+                  "date": "2026-12-21",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "*Exchange expert info after demand"
+                }
+              ]
+            ]
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "matter_flags": [],
+          "matter_id": "m3",
+          "next_court_date": {
+            "date": "2027-01-04",
+            "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+            "source": {
+              "name": "Smokeball calendar (LawToolBox)"
+            }
+          },
+          "notes": "",
+          "number": "1003",
+          "responsible": "Blake"
+        },
+        {
+          "case_name": "Papers v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": null,
+            "flag": "",
+            "next": {
+              "date": "2027-03-01",
+              "event": "Hearing on demurrer",
+              "source": {
+                "doc_date": "2026-10-01",
+                "name": "Notice.pdf"
+              }
+            },
+            "papers": {
+              "date": "2027-03-01",
+              "event": "Hearing on demurrer",
+              "source": {
+                "doc_date": "2026-10-01",
+                "name": "Notice.pdf"
+              }
+            },
+            "read": false,
+            "rows": []
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "matter_flags": [],
+          "matter_id": "m4",
+          "next_court_date": {
+            "date": "2027-03-01",
+            "event": "Hearing on demurrer",
+            "source": {
+              "doc_date": "2026-10-01",
+              "name": "Notice.pdf"
+            }
+          },
+          "notes": "",
+          "number": "1004",
+          "responsible": "Blake"
+        },
+        {
+          "case_name": "Flag v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": {
+              "date": "2027-01-04",
+              "source": "Smokeball calendar (LawToolBox)",
+              "time": "9:30 AM",
+              "what": "1/4 - Example. MSC dept 59"
+            },
+            "flag": "Check: the court papers give a court date the calendar does not have",
+            "next": {
+              "date": "2026-12-01",
+              "event": "CMC",
+              "source": {
+                "doc_date": "2026-09-01",
+                "name": "Order.pdf"
+              }
+            },
+            "papers": {
+              "date": "2026-12-01",
+              "event": "CMC",
+              "source": {
+                "doc_date": "2026-09-01",
+                "name": "Order.pdf"
+              }
+            },
+            "read": true,
+            "rows": [
+              [
+                "Trial",
+                {
+                  "date": "2027-02-09",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "8:30 AM",
+                  "what": "2/9 - Example. Trial Day 1 dept 47"
+                }
+              ],
+              [
+                "Settlement conference",
+                {
+                  "date": "2027-01-04",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "9:30 AM",
+                  "what": "1/4 - Example. MSC dept 59"
+                }
+              ],
+              [
+                "Mediation",
+                {
+                  "date": "2026-11-17",
+                  "source": "Smokeball calendar",
+                  "time": "1:00 PM",
+                  "what": "MEDIATION EXAMPLE"
+                }
+              ],
+              [
+                "Discovery cutoff",
+                {
+                  "date": "2027-01-11",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "MOTION/DISCOVERY CUT-OFF"
+                }
+              ],
+              [
+                "Expert exchange",
+                {
+                  "date": "2026-12-21",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "*Exchange expert info after demand"
+                }
+              ]
+            ]
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "matter_flags": [
+            "Check: the court papers give a court date the calendar does not have: court papers 2026-12-01 (CMC); calendar 2027-01-04 (9:30 AM, 1/4 - Example. MSC dept 59)"
+          ],
+          "matter_id": "m5",
+          "next_court_date": {
+            "date": "2026-12-01",
+            "event": "CMC",
+            "source": {
+              "doc_date": "2026-09-01",
+              "name": "Order.pdf"
+            }
+          },
+          "notes": "",
+          "number": "1005",
+          "responsible": "Avery"
+        },
+        {
+          "case_name": "Pre v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Not filed"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": null,
+            "flag": "",
+            "next": null,
+            "papers": null,
+            "read": false,
+            "rows": []
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "matter_flags": [],
+          "matter_id": "m6",
+          "next_court_date": {
+            "date": null,
+            "event": null,
+            "source": null
+          },
+          "notes": "Waiting on records",
+          "number": "1006",
+          "responsible": "Cole"
+        },
+        {
+          "case_name": "Disc v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": {
+              "date": "2027-01-04",
+              "source": "Smokeball calendar (LawToolBox)",
+              "time": "9:30 AM",
+              "what": "1/4 - Example. MSC dept 59"
+            },
+            "flag": "",
+            "next": {
+              "date": "2027-01-04",
+              "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+              "source": {
+                "name": "Smokeball calendar (LawToolBox)"
+              }
+            },
+            "papers": null,
+            "read": true,
+            "rows": [
+              [
+                "Trial",
+                {
+                  "date": "2027-02-09",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "8:30 AM",
+                  "what": "2/9 - Example. Trial Day 1 dept 47"
+                }
+              ],
+              [
+                "Settlement conference",
+                {
+                  "date": "2027-01-04",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "9:30 AM",
+                  "what": "1/4 - Example. MSC dept 59"
+                }
+              ],
+              [
+                "Mediation",
+                {
+                  "date": "2026-11-17",
+                  "source": "Smokeball calendar",
+                  "time": "1:00 PM",
+                  "what": "MEDIATION EXAMPLE"
+                }
+              ],
+              [
+                "Discovery cutoff",
+                {
+                  "date": "2027-01-11",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "MOTION/DISCOVERY CUT-OFF"
+                }
+              ],
+              [
+                "Expert exchange",
+                {
+                  "date": "2026-12-21",
+                  "source": "Smokeball calendar (LawToolBox)",
+                  "time": "",
+                  "what": "*Exchange expert info after demand"
+                }
+              ]
+            ]
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "discovery_served_on_client": [
+            {
+              "date": "2026-01-02",
+              "responses_served": {
+                "value": "Yes"
+              },
+              "served_by": "Def One",
+              "set": "Form Interrogatories Set One",
+              "source": {
+                "name": "FROG.pdf"
+              }
+            }
+          ],
+          "matter_flags": [],
+          "matter_id": "m7",
+          "next_court_date": {
+            "date": "2027-01-04",
+            "event": "9:30 AM, 1/4 - Example. MSC dept 59",
+            "source": {
+              "name": "Smokeball calendar (LawToolBox)"
+            }
+          },
+          "notes": "",
+          "number": "1007",
+          "responsible": "Cole"
+        }
+      ],
+      "text": [
+        "Litigation status, court dates, as of 2026-10-29\nCases: 7, in attorney order, then by case name. Each case starts on a new page.\nCases with an upcoming court date: 5.\nEach date names its source: the court paper it was read from, or the Smokeball calendar (entries LawToolBox made are marked\nLawToolBox).\nCases where the court papers give a court date the calendar does not have: 1. Each is marked on its page.\npage 1 of 8\n",
+        "1002 Able v. Co\nMatter #: 1002\nResponsible (Smokeball): Avery\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nNo upcoming court date in the court papers or on the calendar.\nDefendants\nNo defendants listed for this case.\nDiscovery\nNone listed.\n1002 Able v. Co    page 2 of 8\n",
+        "1005 Flag v. Co\nMatter #: 1005\nResponsible (Smokeball): Avery\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime\nWhat\nSource\nNext court date\n2026-12-01\nCMC\nOrder.pdf, 2026-09-01\nCourt papers say\n2026-12-01\nCMC\nOrder.pdf, 2026-09-01\nTrial\n2027-02-09 8:30 AM\n2/9 - Example. Trial Day 1 dept 47\nSmokeball calendar (LawToolBox)\nSettlement conference\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nMediation\n2026-11-17 1:00 PM\nMEDIATION EXAMPLE\nSmokeball calendar\nDiscovery cutoff\n2027-01-11\nMOTION/DISCO VERY CUT-OFF\nSmokeball calendar (LawToolBox)\nExpert exchange\n2026-12-21\n*Exchange expert info after demand\nSmokeball calendar (LawToolBox)\nCheck: the court papers give a court date the calendar does not have\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery\nNone listed.\nCase notes\nCheck: the court papers give a court date the calendar does not have: court papers 2026-12-01 (CMC); calendar 2027-01-04 (9:30 AM, 1/4\n- Example. MSC dept 59)\n1005 Flag v. Co    page 3 of 8\n",
+        "1001 Zed v. Co\nMatter #: 1001\nResponsible (Smokeball): Avery\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime\nWhat\nSource\nNext court date\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nTrial\n2027-02-09 8:30 AM\n2/9 - Example. Trial Day 1 dept 47\nSmokeball calendar (LawToolBox)\nSettlement conference\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nMediation\n2026-11-17 1:00 PM\nMEDIATION EXAMPLE\nSmokeball calendar\nDiscovery cutoff\n2027-01-11\nMOTION/DISCO VERY CUT-OFF\nSmokeball calendar (LawToolBox)\nExpert exchange\n2026-12-21\n*Exchange expert info after demand\nSmokeball calendar (LawToolBox)\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered\nAnswered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDef Two\nAnswered\nNot read yet\n2026-02-03\n2026-03-01\nDiscovery\nNone listed.\n1001 Zed v. Co    page 4 of 8\n",
+        "1003 Mid v. Co\nMatter #: 1003\nResponsible (Smokeball): Blake\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime\nWhat\nSource\nNext court date\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nTrial\n2027-02-09 8:30 AM\n2/9 - Example. Trial Day 1 dept 47\nSmokeball calendar (LawToolBox)\nSettlement conference\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nMediation\n2026-11-17 1:00 PM\nMEDIATION EXAMPLE\nSmokeball calendar\nDiscovery cutoff\n2027-01-11\nMOTION/DISCO VERY CUT-OFF\nSmokeball calendar (LawToolBox)\nExpert exchange\n2026-12-21\n*Exchange expert info after demand\nSmokeball calendar (LawToolBox)\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery\nNone listed.\n1003 Mid v. Co    page 5 of 8\n",
+        "1004 Papers v. Co\nMatter #: 1004\nResponsible (Smokeball): Blake\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime What\nSource\nNext court date\n2027-03-01\nHearing on demurrer\nNotice.pdf, 2026-10-01\nThe calendar could not be read for this case; the court papers' date is shown alone.\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery\nNone listed.\n1004 Papers v. Co    page 6 of 8\n",
+        "1007 Disc v. Co\nMatter #: 1007\nResponsible (Smokeball): Cole\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime\nWhat\nSource\nNext court date\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nTrial\n2027-02-09 8:30 AM\n2/9 - Example. Trial Day 1 dept 47\nSmokeball calendar (LawToolBox)\nSettlement conference\n2027-01-04 9:30 AM\n1/4 - Example. MSC dept 59\nSmokeball calendar (LawToolBox)\nMediation\n2026-11-17 1:00 PM\nMEDIATION EXAMPLE\nSmokeball calendar\nDiscovery cutoff\n2027-01-11\nMOTION/DISCO VERY CUT-OFF\nSmokeball calendar (LawToolBox)\nExpert exchange\n2026-12-21\n*Exchange expert info after demand\nSmokeball calendar (LawToolBox)\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery\nDirection\nSet\nParty\nDate\nserved\nSource\nResponses\nserved\nResponses\ndate\nResponses\n(source)\nServed on the firm's\nclient\nForm Interrogatories\nSet One\nDef\nOne\n2026-01-02\nFROG.pdf Yes\n1007 Disc v. Co    page 7 of 8\n",
+        "1006 Pre v. Co\nMatter #: 1006\nResponsible (Smokeball): Cole\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Not filed\nNot filed: where it stands: Waiting on records\nCourt dates\nNo upcoming court date in the court papers or on the calendar.\nThe calendar could not be read for this case; the court papers' date is shown alone.\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery\nNone listed.\nCase notes\nWaiting on records\n1006 Pre v. Co    page 8 of 8\n"
+      ]
+    },
+    "unread_calendar": {
+      "discovery_note": "",
+      "shown": [
+        {
+          "case_name": "Unread v. Co",
+          "case_number": "26CV0001",
+          "case_status": {
+            "detail": "",
+            "source": null,
+            "value": "Active"
+          },
+          "complaint_filed": {
+            "date": "2026-01-02",
+            "source": {
+              "name": "Complaint.pdf"
+            }
+          },
+          "court": "Superior Court",
+          "court_dates": {
+            "calendar": null,
+            "flag": "",
+            "next": {
+              "date": "2027-04-01",
+              "event": "Trial",
+              "source": {
+                "name": "Minute order.pdf"
+              }
+            },
+            "papers": {
+              "date": "2027-04-01",
+              "event": "Trial",
+              "source": {
+                "name": "Minute order.pdf"
+              }
+            },
+            "read": false,
+            "rows": []
+          },
+          "defendants": [
+            {
+              "answered": {},
+              "name": "Def One",
+              "served": {
+                "date": "2026-02-01"
+              },
+              "status": "Served"
+            }
+          ],
+          "matter_flags": [],
+          "matter_id": "m9",
+          "next_court_date": {
+            "date": "2027-04-01",
+            "event": "Trial",
+            "source": {
+              "name": "Minute order.pdf"
+            }
+          },
+          "notes": "",
+          "number": "1009",
+          "responsible": "Avery"
+        }
+      ],
+      "text": [
+        "Litigation status, court dates, as of 2026-10-29\nCases: 1, in attorney order, then by case name. Each case starts on a new page.\nCases with an upcoming court date: 1.\nEach date names its source: the court paper it was read from, or the Smokeball calendar (entries LawToolBox made are marked\nLawToolBox).\nCases where the court papers give a court date the calendar does not have: 0. Each is marked on its page.\npage 1 of 2\n",
+        "1009 Unread v. Co\nMatter #: 1009\nResponsible (Smokeball): Avery\nCourt / case no.: Superior Court 26CV0001\nComplaint filed: 2026-01-02\nCase status: Active\nCourt dates\nDate\nTime What Source\nNext court date\n2027-04-01\nTrial\nMinute order.pdf\nThe calendar could not be read for this case; the court papers' date is shown alone.\nDefendants\nDefendant Defendant\nstatus\nSent out for\nservice\nSent out for service\n(source)\nServed\nServed\n(source)\nAnswered Answered\n(source)\nNotes\nDef One\nServed\nNot read yet\n2026-02-01\nDiscovery\nNone listed.\n1009 Unread v. Co    page 2 of 2\n"
+      ]
+    }
+  }
+}
