@@ -50,10 +50,14 @@ if TYPE_CHECKING:
 TREATMENT, HISTORY = "treatment", "history"
 R1, NO_REGIONS, ITEMIZED = "R1 incident date", "no claim regions", "pre-incident itemized"
 R4_REGION, R4_SEQUELA, R4_DAYS, R4_FACILITY = "R4 region", "R4 sequela", "R4 30 days", "R4 facility"
-R5, R6 = "R5 unrelated", "undecided"
-RULES = (R1, NO_REGIONS, ITEMIZED, R4_REGION, R4_SEQUELA, R4_DAYS, R4_FACILITY, R5, R6)
+R5, R5P, R6 = "R5 unrelated", "R5p primary unrelated", "undecided"
+RULES = (R1, NO_REGIONS, ITEMIZED, R4_REGION, R4_SEQUELA, R4_DAYS, R4_FACILITY, R5P, R5, R6)
 #: A visit at most this many days after the incident is the accident's treatment.
 WITHIN_DAYS = 30
+#: A clot is the accident's sequela only within CLOT_DAYS of the incident, or
+#: within CLOT_AFTER_SURGERY days after a TREATMENT surgery (a 3-year-later
+#: leg-swelling stay is no sequela of the collision).
+CLOT_DAYS, CLOT_AFTER_SURGERY = 180, 90
 #: A short entry quotes at most this many words of its reason line.
 REASON_WORDS = 20
 NAME = "relation.json"
@@ -141,39 +145,90 @@ def decide(c: Cut, claim: Claim) -> dict[str, Decision]:
         out.update({v.vid: Decision(v.vid, v.date, v.facility, TREATMENT, NO_REGIONS) for v in rest})
         return out
     region = {v.vid: _hit(rs[v.vid], lambda r: RG.region_hits(r.text) & claimed) for v in visits}
-    seeds = [(v.vid, v.date, S.facility_key(v.facility)) for v in visits if v.vid in out or region[v.vid]]
+    seeded = [v for v in visits if v.vid in out or region[v.vid]]
+    ctx = _Ctx(claim, [(v.vid, v.date, S.facility_key(v.facility)) for v in seeded],
+               [v.date for v in seeded if _surgery(v)])  # fmt: skip
     for v in rest:
-        out[v.vid] = _one(v, rs[v.vid], region[v.vid], seeds, claim)
+        out[v.vid] = _one(v, rs[v.vid], region[v.vid], ctx)
     return out
 
 
-def _one(
-    v: Visit, rs: list[RG.Reason], region: tuple[RG.Reason, list[str]] | None, seeds: list, claim: Claim
-) -> Decision:
-    """R4 to R6 for one visit (R1 and the claim's regions already settled)."""
+@dataclass(frozen=True)
+class _Ctx:
+    claim: Claim
+    #: (vid, date, facility key) of each R1 or region-matched visit: the facility rule's seeds.
+    seeds: list[tuple[str, str, str]]
+    #: The dates of the seeds that are surgeries (``regions.OPERATIVE``).
+    surgeries: list[str]
+
+
+def _surgery(v: Visit) -> bool:
+    return any(RG.OPERATIVE.search(t) for s in v.prints.kept for _, _, t in s.lines)
+
+
+def _clot_ok(date: str, ctx: _Ctx) -> bool:
+    """A clot counts as a sequela near the incident or soon after a treatment surgery."""
+    after = _days(date, ctx.claim.incident) if ctx.claim.incident else None
+    if after is not None and 0 <= after <= CLOT_DAYS:
+        return True
+    return any((g := _days(date, s)) is not None and 0 <= g <= CLOT_AFTER_SURGERY for s in ctx.surgeries)
+
+
+def primary(rs: list[RG.Reason]) -> list[RG.Reason]:
+    """The lines that say what a visit is FOR: its complaint and reason lines and its first diagnosis line."""
+    first_dx = next((r for r in rs if r.kind == "dx"), None)
+    return [r for r in rs if r.kind == "cc" or r is first_dx]
+
+
+def _one(v: Visit, rs: list[RG.Reason], region: tuple[RG.Reason, list[str]] | None, ctx: _Ctx) -> Decision:
+    """R4 to R6 for one visit (R1 and the claim's regions already settled).
+
+    A region the visit's lines affirm, or the first 30 days, keeps it with the
+    treatment. A sequela (read on complaint, reason and diagnosis lines only)
+    or the facility rule keeps it too, unless its complaint, reason or first
+    diagnosis line names an unrelated reason: that primary reason wins (R5p)."""
     d = Decision(v.vid, v.date, v.facility, TREATMENT, R6)
-    after = _days(v.date, claim.incident) if claim.incident else None
-    if after is not None and after < 0 and claim.itemize_all:
+    after = _days(v.date, ctx.claim.incident) if ctx.claim.incident else None
+    if after is not None and after < 0 and ctx.claim.itemize_all:
         d.rule = ITEMIZED
         return d
     if region is not None:
         d.rule, d.evidence, d.detail = R4_REGION, region[0], region[1]
         return d
-    if (seq := _hit(rs, lambda r: RG.sequela_hits(r.text, r.kind))) is not None:
+    near = after is not None and 0 <= after <= WITHIN_DAYS
+    first = None if near else _hit(primary(rs), lambda r: RG.unrelated_hits(r.text))
+    clot = _clot_ok(v.date, ctx)
+    seq = _hit([r for r in rs if r.kind in ("cc", "dx")],
+               lambda r: RG.sequela_hits(r.text, r.kind) - (set() if clot else {"clot"}))  # fmt: skip
+    if seq is not None and first is None:
         d.rule, d.evidence, d.detail = R4_SEQUELA, seq[0], seq[1]
         return d
-    if after is not None and 0 <= after <= WITHIN_DAYS:
+    if near:
         d.rule, d.detail = R4_DAYS, [f"{after} days after the incident"]
         return d
-    fk = S.facility_key(v.facility)
-    for vid, when, sk in seeds:
-        gap = _days(v.date, when)
-        if fk and sk == fk and vid != v.vid and gap is not None and abs(gap) <= claim.gap_days:
-            d.rule, d.detail = R4_FACILITY, [f"same facility as {vid}, {abs(gap)} days apart"]
-            return d
+    fac = _same_facility(v, ctx)
+    if fac is not None and first is None:
+        d.rule, d.detail = R4_FACILITY, [fac]
+        return d
+    if first is not None:
+        kept_by = "a sequela" if seq is not None else "the facility rule" if fac is not None else ""
+        rule = R5P if kept_by else R5
+        d.relation, d.rule, d.evidence = HISTORY, rule, first[0]
+        d.detail = first[1] + ([f"primary reason over {kept_by}"] if kept_by else [])
+        return d
     if (un := _hit(rs, lambda r: RG.unrelated_hits(r.text))) is not None:
         d.relation, d.rule, d.evidence, d.detail = HISTORY, R5, un[0], un[1]
     return d
+
+
+def _same_facility(v: Visit, ctx: _Ctx) -> str | None:
+    """The seed visit at `v`'s named facility within the gap, said in words, or None (never transitive)."""
+    fk = S.facility_key(v.facility)
+    for vid, when, sk in ctx.seeds if fk else ():
+        gap = _days(v.date, when)
+        if sk == fk and vid != v.vid and gap is not None and abs(gap) <= ctx.claim.gap_days:
+            return f"same facility as {vid}, {abs(gap)} days apart"
+    return None
 
 
 def _ranges(pages: list[int]) -> str:

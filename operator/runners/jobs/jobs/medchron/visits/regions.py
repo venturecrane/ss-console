@@ -28,12 +28,17 @@ from typing import Iterable
 
 from . import affirm as A
 
+#: "thoracic" next to a word of the spine or its muscles, either side.
+_SPINE_WORD = r"(?:spine|spinal|back|strain|sprain|t-?spine|vertebra\w*|paraspinal\w*|musc\w*)"
+_THORACIC = rf"thoracic\s+{_SPINE_WORD}|{_SPINE_WORD}[\s,]+(?:of\s+the\s+)?thoracic(?!\s+(?:aort\w*|cavity|surg\w*))"
+
 #: Body region -> its words (whole words, case ignored). Laterality is not a region.
 REGIONS: dict[str, str] = {
     "head": r"head|skull|scalp|concussion|concussive|tbi|brain|intracranial|forehead",
     "face": r"face|facial|jaw|mandible|maxilla|tmj|nose|nasal|orbit|orbital|cheek|lip",
     "neck": r"neck|cervical|c-?spine|whiplash|c[1-7](?:-c?[1-7])?",
-    "upper back": r"thoracic|upper back|mid back|t-?spine|t(?:[1-9]|1[0-2])(?:-t?\d{1,2})?",
+    # "thoracic" alone is no region: "thoracic aorta", "thoracic surgery". Only beside a spine word.
+    "upper back": rf"{_THORACIC}|upper back|mid back|t-?spine|t(?:[1-9]|1[0-2])(?:-t?\d{{1,2}})?",
     "lower back": r"lumbar|lumbosacral|low back|lower back|l-?spine|sacral|sacrum|coccyx|sciatica|"
     r"l[1-5](?:-[ls]?[1-5])?|sacroiliac|si joint",
     "shoulder": r"shoulder|rotator cuff|clavicle|scapula|acromioclavicular|ac joint|labrum|labral",
@@ -85,10 +90,22 @@ UNRELATED: dict[str, str] = {
     "urinary": r"urinary tract infection|uti|dysuria|kidney stones?",
     "endocrine": r"diabetes|diabetic|thyroid|hypothyroid\w*|hyperthyroid\w*|a1c|hyperlipidemia|cholesterol",
     "cancer care": r"cancer|oncolog\w*|chemotherapy|radiation therapy|tumou?r|malignan\w*|mammogram",
-    "flu or covid": r"influenza|flu|covid(?:-19)?|sars-cov-2|coronavirus",
+    "flu or covid": r"influenza(?!\s+vaccin\w*)|flu(?!\s+(?:shot|vaccin\w*))|covid(?:-19)?(?!\s+vaccin\w*)|sars-cov-2|"
+    r"coronavirus",
     "allergy": r"seasonal allerg\w*|allergic rhinitis|hay fever",
     "ear": r"ear infection|otitis|earache|ear wax|cerumen",
+    "vascular": r"leg swelling|swelling of the (?:legs?|ankles?)|(?:lower extremity|leg|pedal|ankle) (?:swelling|edema)|"
+    r"venous (?:duplex|doppler|ultrasound|insufficiency|stasis)|varicos\w*|peripheral (?:vascular|arterial)|"
+    r"(?:dvt|deep vein thrombosis) (?:rule[- ]?out|r/o|study)",
 }
+#: "rule out DVT" names the reason for a venous study; ``affirm`` reads its
+#: "rule out" as a negation, so the phrase is matched on the line as printed.
+RULE_OUT_CLOT = re.compile(r"(?i)(?<![a-z])(?:rule[ds]?[- ]?out|r/o)\s+(?:a\s+|for\s+)?(?:dvt|deep vein thrombosis)\b")
+#: A visit that is a surgery: an operative report's own headings.
+OPERATIVE = re.compile(
+    r"(?i)\boperative (?:report|note)\b|\bop note\b|\bpre-?operative diagnos[ie]s\b|"
+    r"\bpost-?operative diagnos[ie]s\b|\bprocedures? performed\b|^\s*surgeon\s*:"
+)
 _UNRELATED_RX = {name: re.compile(rf"(?i)(?<![a-z0-9])(?:{words})(?![a-z0-9])") for name, words in UNRELATED.items()}
 
 
@@ -110,13 +127,19 @@ _WORD = re.compile(r"[A-Za-z0-9/']+")
 def table_version() -> str:
     """A hash of the tables, for ``relation.json``'s key: a table change re-decides."""
     blob = repr((sorted(REGIONS.items()), sorted(SEQUELAE.items()), sorted(UNRELATED.items()), _LABELS.pattern,
-                 CONTEXT.pattern, A.PRE.pattern, A.POST.pattern, LEAD_WORDS, WINDOW))  # fmt: skip
+                 CONTEXT.pattern, A.PRE.pattern, A.POST.pattern, LEAD_WORDS, WINDOW, RULE_OUT_CLOT.pattern,
+                 OPERATIVE.pattern))  # fmt: skip
     return hashlib.sha256(blob.encode()).hexdigest()[:12]
 
 
 def regions_in(text: str) -> set[str]:
     """The body regions `text` names, negated or not (for the claim's injury words)."""
     return {name for name, rx in _REGION_RX.items() if rx.search(text or "")}
+
+
+def mentions(text: str) -> bool:
+    """`text` names a body region or a sequela word anywhere (a "blank" page must name none)."""
+    return bool(regions_in(text)) or any(rx.search(text or "") for rx in _SEQUELA_RX.values())
 
 
 def region_hits(text: str) -> set[str]:
@@ -144,7 +167,8 @@ def sequela_hits(text: str, kind: str = "hpi") -> set[str]:
 def unrelated_hits(text: str) -> set[str]:
     """The unrelated reasons a reason line affirms ("denies chest pain" is no cardiac visit)."""
     t = A.affirmed(text)
-    return {name for name, rx in _UNRELATED_RX.items() if rx.search(t)}
+    got = {name for name, rx in _UNRELATED_RX.items() if rx.search(t)}
+    return got | ({"vascular"} if RULE_OUT_CLOT.search(text or "") else set())
 
 
 #: A reason line's label: what it is, then the text after it on its line
@@ -156,6 +180,7 @@ _LABELS = re.compile(
     r"procedures?(?: performed)?)"
     r"|(?P<hpi>hpi|history of present(?:ing)? illness|history|interval history|subjective)"
     r"|(?P<dx>assessment(?: and plan)?|impressions?|diagnos[ie]s|dx|final diagnos[ie]s|clinical impressions?|"
+    r"(?:pre|post)-?operative diagnos[ie]s|"
     r"a/p))(?:\s*[:#-]\s*(?P<rest>.*)|\s*)$"
 )
 #: An HPI's first sentence is read across at most this many lines.

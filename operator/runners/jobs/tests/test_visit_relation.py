@@ -207,12 +207,87 @@ def test_r4_any_visit_within_30_days_of_the_incident_is_treatment():
 def test_r4_the_same_facility_as_a_region_visit_within_the_gap_is_treatment_and_not_transitive():
     c = visits(
         (SPINE, "06/01/2025", "Chief complaint: low back pain"),
-        (SPINE, "07/11/2025", "Chief complaint: influenza"),  # 40 days after the seed
+        (SPINE, "07/11/2025", "Chief complaint: follow up"),  # 40 days after the seed
         (SPINE, "08/20/2025", "Chief complaint: influenza"),  # 80 after the seed, 40 after the joined visit
     )
     got = by_date(c, decide(c))
     assert got["2025-07-11"] == (RL.TREATMENT, RL.R4_FACILITY)
     assert got["2025-08-20"] == (RL.HISTORY, RL.R5)
+
+
+def test_r5p_a_primary_unrelated_reason_beats_the_facility_rule():
+    c = visits(
+        (SPINE, "06/01/2025", "Chief complaint: low back pain"),
+        (SPINE, "07/11/2025", "Chief complaint: influenza"),
+    )
+    d = decide(c)[next(v.vid for v in c.visits.values() if v.date == "2025-07-11")]
+    assert (d.relation, d.rule) == (RL.HISTORY, RL.R5P) and "primary reason over the facility rule" in d.detail
+
+
+def test_r5p_a_chest_pain_stay_kept_only_by_a_sequela_word_is_history():
+    c = visits((CLINIC, "06/02/2027", "Chief complaint: chest pain\nAssessment:\n1. Chest pain, atypical\n2. Anxiety"))
+    d = next(iter(decide(c).values()))
+    assert (d.relation, d.rule) == (RL.HISTORY, RL.R5P) and "primary reason over a sequela" in d.detail
+
+
+def test_r5p_the_first_diagnosis_line_is_a_primary_reason():
+    c = visits((CLINIC, "06/02/2027", "Chief complaint: follow up\nImpression:\n1. Pneumonia\n2. Insomnia"))
+    assert by_date(c, decide(c))["2027-06-02"] == (RL.HISTORY, RL.R5P)
+
+
+def test_r5p_a_region_on_a_diagnosis_line_still_wins():
+    c = visits((CLINIC, "06/02/2027", "Chief complaint: chest pain\nAssessment:\n1. Chest pain\n2. Cervical strain"))
+    assert by_date(c, decide(c))["2027-06-02"] == (RL.TREATMENT, RL.R4_REGION)
+
+
+def test_r5p_never_overrides_the_first_30_days():
+    c = visits((CLINIC, "03/20/2025", "Chief complaint: chest pain\nAssessment: chest pain, atypical"))
+    assert by_date(c, decide(c))["2025-03-20"] == (RL.TREATMENT, RL.R4_DAYS)
+
+
+def test_a_sequela_word_in_a_symptom_list_never_counts():
+    c = visits(
+        (
+            CLINIC,
+            "06/02/2027",
+            "Chief complaint: follow up\nHPI: Symptoms include headache and insomnia since the collision.",
+        )
+    )
+    assert by_date(c, decide(c))["2027-06-02"] == (RL.TREATMENT, RL.R6)
+
+
+def test_thoracic_counts_as_the_upper_back_only_beside_a_spine_word():
+    assert RG.region_hits("thoracic spine strain") == {"upper back"}
+    assert RG.region_hits("strain of the thoracic paraspinal muscles") == {"upper back"}
+    assert RG.region_hits("ectatic thoracic aorta, 4.1 cm") == set()
+    assert RG.region_hits("thoracic surgery consult") == set()
+    assert RG.region_hits("thoracic cavity clear") == set()
+    c = visits((CLINIC, "06/02/2027", "Impression: ectatic thoracic aorta"))
+    assert by_date(c, decide(c, injuries="thoracic spine sprain"))["2027-06-02"] == (RL.TREATMENT, RL.R6)
+
+
+def test_a_late_leg_swelling_stay_is_vascular_history_not_a_clot_sequela():
+    c = visits(
+        (CLINIC, "04/01/2028", "Reason for visit: left leg swelling, rule out DVT\nImpression: DVT of the left calf")
+    )
+    d = next(iter(decide(c).values()))
+    assert (d.relation, d.rule) == (RL.HISTORY, RL.R5) and "vascular" in d.detail
+
+
+def test_a_clot_within_180_days_of_the_incident_is_a_sequela():
+    c = visits((CLINIC, "07/01/2025", "Reason for visit: DVT of the left calf"))
+    assert by_date(c, decide(c))["2025-07-01"] == (RL.TREATMENT, RL.R4_SEQUELA)
+
+
+def test_a_clot_within_90_days_after_a_treatment_surgery_is_a_sequela():
+    c = visits(
+        (SPINE, "05/01/2026", "OPERATIVE REPORT\nPreoperative diagnosis: lumbar disc herniation"),
+        (CLINIC, "06/10/2026", "Reason for visit: DVT of the left calf"),
+        (CLINIC, "12/10/2026", "Reason for visit: DVT of the left calf"),
+    )
+    got = by_date(c, decide(c))
+    assert got["2026-06-10"] == (RL.TREATMENT, RL.R4_SEQUELA)
+    assert got["2026-12-10"] == (RL.TREATMENT, RL.R6), "no clot sequela, and no unrelated reason: undecided"
 
 
 def test_r4_a_facility_less_pair_never_joins():
@@ -354,7 +429,38 @@ UNRELATED_PHRASES = {
     "flu or covid": "influenza",
     "allergy": "seasonal allergies",
     "ear": "ear infection",
+    "vascular": "leg swelling",
 }
+
+#: More phrases per class: none may match another class (the cross-match check).
+MORE_PHRASES = {
+    "cardiac": ["palpitations", "atrial fibrillation follow up"],
+    "respiratory infection": ["acute bronchitis", "strep throat"],
+    "obstetric": ["postpartum check", "pap smear"],
+    "routine care": ["well child exam", "flu shot vaccination"],
+    "dental": ["root canal", "dental cleaning"],
+    "vision": ["cataract evaluation", "glaucoma check"],
+    "dermatologic": ["eczema flare", "acne"],
+    "gastrointestinal illness": ["diarrhea for two days", "acid reflux"],
+    "urinary": ["dysuria", "kidney stone"],
+    "endocrine": ["thyroid recheck", "high cholesterol"],
+    "cancer care": ["oncology consult", "breast cancer"],
+    "flu or covid": ["covid-19 positive", "coronavirus test"],
+    "allergy": ["allergic rhinitis", "hay fever"],
+    "ear": ["otitis media", "ear wax removal"],
+    "vascular": ["venous duplex of the left leg", "varicose veins"],
+}
+
+
+def test_no_unrelated_phrase_matches_another_class():
+    crossed = []
+    for entry, phrases in MORE_PHRASES.items():
+        for ph in [UNRELATED_PHRASES[entry], *phrases]:
+            got = RG.unrelated_hits(ph)
+            if got != {entry}:
+                crossed.append((ph, entry, sorted(got)))
+    assert crossed == []
+    assert set(MORE_PHRASES) == set(RG.UNRELATED)
 
 
 def test_every_unrelated_entry_has_a_test():
@@ -462,8 +568,70 @@ def test_a_form_stating_a_clinical_value_drug_or_negated_finding_stays_in_its_wi
 
 
 def test_a_short_or_untitled_page_stays_in_its_window():
-    assert LS.kind_of(f"{CLINIC}\nCONSENT TO TREAT\nSigned.", None) is None
+    assert LS.kind_of(f"{CLINIC}\nCONSENT TO TREAT\nSigned.", None) is None, "a clinical kind needs 40 words"
     assert LS.kind_of(f"{CLINIC}\nNOTES\n{FILLER}", None) is None
+
+
+#: One short page per non-clinical kind, titled in its top lines (invented).
+NONCLINICAL = {
+    "Court or legal filing": "SUPERIOR COURT OF THE STATE\nCOMPLAINT FOR DAMAGES\nPlaintiff alleges no fault of her own.",
+    "Lien or payoff notice": "NOTICE OF MEDICAL LIEN\nAmount claimed 4,250.00 on account 778812.",
+    "Records custodian certification": "CERTIFICATION OF CUSTODIAN OF RECORDS\nI am not a party. 212 pages.",
+    "Person search or DMV report": "COMPREHENSIVE REPORT\nPerson search results: 3 addresses, no bankruptcies.",
+    "Property or public record": "PROPERTY DETAIL REPORT\nParcel 123-45-678, assessed 412,000, no liens.",
+    "Records index": "RECORDS INDEX\n1. Office notes 1-40\n2. Imaging 41-55",
+    "Insurance or financial statement": "EXPLANATION OF BENEFITS\nThis is not a bill. Paid 174.80, you owe 43.70.",
+}
+
+
+def _nonclinical_test(kind: str) -> Any:
+    def test() -> None:
+        assert LS.kind_of(NONCLINICAL[kind], None) == kind, (
+            "listed at any length; a negation or bare digits never block"
+        )
+
+    return test
+
+
+# One test per non-clinical kind: test_lists_court_or_legal_filing, ...
+for _kind in NONCLINICAL:
+    globals()["test_lists_" + _kind.lower().replace(" ", "_")] = _nonclinical_test(_kind)
+
+
+def test_a_drug_or_a_labelled_value_keeps_a_non_clinical_page_in_its_window():
+    lien = NONCLINICAL["Lien or payoff notice"]
+    assert LS.kind_of(lien + "\nCharges include ibuprofen.", None) is None
+    assert LS.kind_of(lien + "\nBP 142/88 at intake.", None) is None
+    assert LS.kind_of(lien + "\nPain 7/10 at discharge.", None) is None
+    assert LS.kind_of(lien + "\nGlucose 212.", None) is None
+
+
+def test_an_untitled_near_empty_page_lists_as_blank_unless_it_names_care():
+    assert LS.kind_of("Page 14", None) == LS.BLANK
+    assert LS.kind_of("", None) == LS.BLANK
+    assert LS.kind_of("neck pain worse", None) is None
+    assert LS.kind_of("BP 120/80", None) is None
+
+
+def test_a_progress_note_under_a_non_clinical_looking_title_never_lists():
+    note = "ACCOUNT LEDGER\nAssessment: cervical strain, improving.\nPlan: continue therapy."
+    assert LS.kind_of(note, None) is None
+    assert LS.kind_of("RECORDS INDEX\nPatient presents with neck pain after the collision.", None) is None
+
+
+def test_a_court_complaint_title_is_not_a_chief_complaint():
+    assert LS.kind_of("Chief complaint: neck pain", None) is None
+    assert LS.kind_of("COMPLAINT\nPlaintiff alleges negligence.", None) == "Court or legal filing"
+
+
+def test_intake_and_medication_list_are_clinical_kinds():
+    assert LS.kind_of(f"{CLINIC}\nNEW PATIENT REGISTRATION\n{FILLER}", None) == "Intake form"
+    assert LS.kind_of(f"{CLINIC}\nNEW PATIENT REGISTRATION\nName, address.", None) is None, "40 words"
+    assert LS.kind_of(f"{CLINIC}\nMEDICATION LIST\n{FILLER}\nibuprofen 600 mg", None) is None
+
+
+def test_a_leaflet_naming_a_drug_keeps_the_full_item_test():
+    assert LS.kind_of(LEAFLET + "\nTake ibuprofen with food.", None) is None
 
 
 def test_the_ledger_places_every_page_on_a_sample():
