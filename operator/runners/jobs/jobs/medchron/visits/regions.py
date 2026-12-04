@@ -45,7 +45,8 @@ REGIONS: dict[str, str] = {
     "arm": r"arm|upper arm|humerus|humeral|elbow|forearm|olecranon",
     "wrist and hand": r"wrist|hand|finger|fingers|thumb|carpal|metacarpal|scaphoid|distal radius|radius|ulna|ulnar",
     "chest": r"chest wall|rib|ribs|sternum|sternal|clavicular",
-    "abdomen": r"abdomen|abdominal|spleen|splenic|liver laceration|kidney contusion",
+    "abdomen": r"abdomen|abdominal|spleen|splenic|liver laceration|kidney contusion|"
+    r"seat[- ]?belt (?:sign|injury|injuries|abrasion|contusion|mark)",
     "hip and pelvis": r"hip|pelvis|pelvic|acetabulum|acetabular|groin",
     "leg": r"leg|thigh|femur|femoral|tibia|tibial|fibula|fibular|shin|calf",
     "knee": r"knee|patella|patellar|meniscus|meniscal|acl|mcl|pcl",
@@ -85,8 +86,10 @@ UNRELATED: dict[str, str] = {
     "dental": r"dental|tooth|teeth|cavity|caries|root canal",
     "vision": r"eye exam|vision screening|glasses|contact lens\w*|cataract|glaucoma",
     "dermatologic": r"rash|acne|eczema|psoriasis|mole check|skin check|dermatitis",
-    "gastrointestinal illness": r"gastroenteritis|nausea and vomiting|diarrhea|reflux|gerd|constipation|"
-    r"colonoscopy",
+    "gastrointestinal illness": r"gastroenteritis|nausea|vomiting|diarrhea|reflux|gerd|constipation|colonoscopy|"
+    r"abdominal pain|epigastric pain|epigastric|(?:ruq|luq|rlq|llq) (?:pain|tenderness)|"
+    r"(?:right|left) (?:upper|lower) quadrant (?:abdominal )?pain|gall ?bladder|cholecystitis|cholelithiasis|"
+    r"gallstones?|appendicitis|appendectomy|pancreatitis",
     "urinary": r"urinary tract infection|uti|dysuria|kidney stones?",
     "endocrine": r"diabetes|diabetic|thyroid|hypothyroid\w*|hyperthyroid\w*|a1c|hyperlipidemia|cholesterol",
     "cancer care": r"cancer|oncolog\w*|chemotherapy|radiation therapy|tumou?r|malignan\w*|mammogram",
@@ -127,7 +130,7 @@ _WORD = re.compile(r"[A-Za-z0-9/']+")
 def table_version() -> str:
     """A hash of the tables, for ``relation.json``'s key: a table change re-decides."""
     blob = repr((sorted(REGIONS.items()), sorted(SEQUELAE.items()), sorted(UNRELATED.items()), _LABELS.pattern,
-                 CONTEXT.pattern, A.PRE.pattern, A.POST.pattern, LEAD_WORDS, WINDOW, RULE_OUT_CLOT.pattern,
+                 CONTEXT.pattern, A.PRE.pattern, A.POST.pattern, LEAD_WORDS, WINDOW, RULE_OUT_CLOT.pattern, ABDOMINAL_TRAUMA.pattern,
                  OPERATIVE.pattern))  # fmt: skip
     return hashlib.sha256(blob.encode()).hexdigest()[:12]
 
@@ -164,10 +167,21 @@ def sequela_hits(text: str, kind: str = "hpi") -> set[str]:
     }
 
 
+#: Blunt trauma to the abdomen belongs to the claim, never to a stomach illness:
+#: a line naming it is no gastrointestinal visit ("abdominal pain after the
+#: seat belt injury", "abdominal wall contusion").
+ABDOMINAL_TRAUMA = re.compile(
+    r"(?i)\b(?:blunt\s+)?abdom\w*(?:\s+wall)?\s+(?:trauma|contusion|injury|injuries|bruis\w*)"
+    r"|\bblunt\s+abdominal\b|\bseat[- ]?belt\b|\b(?:trauma|contusion|injury|bruis\w*)\s+(?:to|of)\s+the\s+abdom\w*"
+)
+
+
 def unrelated_hits(text: str) -> set[str]:
     """The unrelated reasons a reason line affirms ("denies chest pain" is no cardiac visit)."""
     t = A.affirmed(text)
     got = {name for name, rx in _UNRELATED_RX.items() if rx.search(t)}
+    if ABDOMINAL_TRAUMA.search(t):
+        got.discard("gastrointestinal illness")
     return got | ({"vascular"} if RULE_OUT_CLOT.search(text or "") else set())
 
 

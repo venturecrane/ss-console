@@ -256,6 +256,30 @@ def test_a_sequela_word_in_a_symptom_list_never_counts():
     assert by_date(c, decide(c))["2027-06-02"] == (RL.TREATMENT, RL.R6)
 
 
+def test_a_late_abdominal_pain_stay_is_gastrointestinal_history():
+    c = visits((CLINIC, "05/02/2027", "Chief complaint: abdominal pain, RUQ pain\nImpression: cholecystitis"))
+    d = next(iter(decide(c).values()))
+    assert d.relation == RL.HISTORY and "gastrointestinal illness" in d.detail
+
+
+def test_abdominal_pain_inside_30_days_stays_with_the_accident():
+    c = visits((CLINIC, "03/20/2025", "Chief complaint: abdominal pain\nImpression: nausea"))
+    assert by_date(c, decide(c))["2025-03-20"] == (RL.TREATMENT, RL.R4_DAYS)
+
+
+def test_blunt_abdominal_trauma_belongs_to_the_claim_never_to_a_stomach_illness():
+    for line in ("abdominal wall contusion", "seat belt sign, abdominal pain", "blunt abdominal trauma with nausea"):
+        assert "gastrointestinal illness" not in RG.unrelated_hits(line), line
+    assert RG.region_hits("seat belt sign across the lower abdomen") == {"abdomen"}
+    c = visits((CLINIC, "05/02/2027", "Chief complaint: abdominal pain after the seat belt injury"))
+    assert by_date(c, decide(c, injuries="seat belt injury"))["2027-05-02"] == (RL.TREATMENT, RL.R4_REGION)
+
+
+def test_a_primary_line_naming_a_sequela_is_no_primary_unrelated_reason():
+    c = visits((CLINIC, "05/02/2027", "Chief complaint: post-concussion headache with nausea"))
+    assert by_date(c, decide(c))["2027-05-02"] == (RL.TREATMENT, RL.R4_SEQUELA)
+
+
 def test_thoracic_counts_as_the_upper_back_only_beside_a_spine_word():
     assert RG.region_hits("thoracic spine strain") == {"upper back"}
     assert RG.region_hits("strain of the thoracic paraspinal muscles") == {"upper back"}
@@ -441,7 +465,18 @@ MORE_PHRASES = {
     "dental": ["root canal", "dental cleaning"],
     "vision": ["cataract evaluation", "glaucoma check"],
     "dermatologic": ["eczema flare", "acne"],
-    "gastrointestinal illness": ["diarrhea for two days", "acid reflux"],
+    "gastrointestinal illness": [
+        "diarrhea for two days",
+        "acid reflux",
+        "epigastric pain",
+        "LLQ pain",
+        "right lower quadrant pain",
+        "gallbladder attack",
+        "acute appendicitis",
+        "pancreatitis",
+        "constipation",
+        "nausea and vomiting",
+    ],
     "urinary": ["dysuria", "kidney stone"],
     "endocrine": ["thyroid recheck", "high cholesterol"],
     "cancer care": ["oncology consult", "breast cancer"],
@@ -630,6 +665,40 @@ def test_intake_and_medication_list_are_clinical_kinds():
     assert LS.kind_of(f"{CLINIC}\nMEDICATION LIST\n{FILLER}\nibuprofen 600 mg", None) is None
 
 
+FILING_P1 = "SUPERIOR COURT OF THE STATE\nCOMPLAINT FOR DAMAGES\n1. Plaintiff resides in the county."
+FILING_MORE = "{n}. Defendant did not stop at the signal and struck the plaintiff's vehicle. Damages exceed 25,000."
+
+
+def test_a_titled_filing_carries_its_untitled_pages_as_one_run():
+    c = residual_cut(FILING_P1, *(FILING_MORE.format(n=i) for i in range(2, 6)))
+    assert [r.line for r in LS.listing(c, None)] == ["Court or legal filing (FILE: forms.pdf, p. 1-5)"]
+
+
+def test_a_care_page_stops_a_run_and_nothing_after_it_rejoins():
+    pages = [FILING_P1, FILING_MORE.format(n=2), "Patient presents with neck pain after the collision.",
+             FILING_MORE.format(n=4)]  # fmt: skip
+    assert [r.line for r in LS.listing(residual_cut(*pages), None)] == [
+        "Court or legal filing (FILE: forms.pdf, p. 1-2)"
+    ]
+
+
+def test_a_continuation_stops_at_a_drug_a_value_a_visit_opening_or_another_title():
+    for stop in (
+        "Charges for ibuprofen.",
+        "BP 150/90.",
+        "Date of service: 04/02/2025\nRecheck.",
+        "NOTICE OF MEDICAL LIEN\n",
+    ):
+        got = [r.line for r in LS.listing(residual_cut(FILING_P1, stop), None)]
+        assert got[0] == "Court or legal filing (FILE: forms.pdf, p. 1)", stop
+
+
+def test_a_page_naming_diagnoses_with_page_numbers_lists_as_an_index_of_diagnoses():
+    index = "RECORDS INDEX\nM54.2 Cervicalgia ..... 14\nS13.4XXA Sprain of neck ..... 15\nM54.50 Low back pain ..... 22"
+    assert LS.kind_of(index, None) == LS.INDEX_OF_DIAGNOSES
+    assert LS.kind_of("RECORDS INDEX\n1. Office notes 1-40\n2. Imaging 41-55", None) == "Records index"
+
+
 def test_a_leaflet_naming_a_drug_keeps_the_full_item_test():
     assert LS.kind_of(LEAFLET + "\nTake ibuprofen with food.", None) is None
 
@@ -640,7 +709,7 @@ def test_the_ledger_places_every_page_on_a_sample():
             page(CLINIC, "09/10/2025", "Chief complaint: influenza"),
             page(SPINE, "09/12/2025", "Chief complaint: low back pain"),
             CONSENT,
-            f"{CLINIC}\nNOTES\n{FILLER}",
+            f"{CLINIC}\nNOTES\nSeen today for a recheck. {FILLER}",  # care: never a consent's continuation
         )
     }
     rows = {

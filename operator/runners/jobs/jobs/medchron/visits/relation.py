@@ -196,7 +196,12 @@ def _one(v: Visit, rs: list[RG.Reason], region: tuple[RG.Reason, list[str]] | No
         d.rule, d.evidence, d.detail = R4_REGION, region[0], region[1]
         return d
     near = after is not None and 0 <= after <= WITHIN_DAYS
-    first = None if near else _hit(primary(rs), lambda r: RG.unrelated_hits(r.text))
+    # A primary line that also names a sequela ("headache, nausea") is no primary unrelated reason.
+    first = (
+        None
+        if near
+        else _hit(primary(rs), lambda r: set() if RG.sequela_hits(r.text, r.kind) else RG.unrelated_hits(r.text))
+    )
     clot = _clot_ok(v.date, ctx)
     seq = _hit([r for r in rs if r.kind in ("cc", "dx")],
                lambda r: RG.sequela_hits(r.text, r.kind) - (set() if clot else {"clot"}))  # fmt: skip

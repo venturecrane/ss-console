@@ -20,6 +20,12 @@ when ALL of these hold, else it stays in its window:
   holds an entry to (``visit_check_rules.items_of``), a sentence of
   instructions aside ("Do not drive after ...").
 
+An untitled page directly after a listed page of the same file joins that
+run (a filing's or a lien's later pages) when it carries no title of another
+kind, no care, no drug, no labelled value and no line that opens a visit
+(``continues``). A page that names diagnoses with page numbers lists as an
+INDEX_OF_DIAGNOSES, so the attorney knows the index exists.
+
 A run of pages of one kind in one file is one line, written by code:
 "<kind> (FILE: <file>, p. <a>-<b>)".
 """
@@ -103,6 +109,7 @@ KINDS: tuple[tuple[str, str, bool], ...] = (
         True,
     ),
 )
+_CLINICAL_KINDS = frozenset(k for k, _, clin in KINDS if clin)
 _KIND_RX = [(k, re.compile(rf"(?i)(?<![a-z])(?:{w})(?![a-z])"), clin) for k, w, clin in KINDS]
 #: A title is among the page's first TITLE_LINES inked lines and is short.
 TITLE_LINES, TITLE_MAX = 5, 80
@@ -129,6 +136,14 @@ CARE = re.compile(
     r"exam(?:ination)?|tenderness|range of motion|seen (?:today|in clinic))\b"
 )
 _WORDS = re.compile(r"[A-Za-z0-9']+")
+INDEX_OF_DIAGNOSES = "Index of diagnoses"
+#: A line naming a diagnosis (an ICD-10 code, or a diagnosis word) and a page
+#: number: DX_INDEX_LINES of them make the page an index of diagnoses.
+_DX_ENTRY = re.compile(
+    r"(?i)(?:\b[A-TV-Z]\d{2}(?:\.[0-9A-Z]{1,4})?\b|\b(?:diagnos[ie]s|dx)\b).*?(?:\bp(?:age|g)?s?\.?\s*\d{1,4}\b|"
+    r"\.{3,}\s*\d{1,4}\s*$|\s\d{1,4}\s*$)"
+)
+DX_INDEX_LINES = 3
 
 
 @dataclass
@@ -172,7 +187,26 @@ def kind_of(text: str, cfg: Any) -> str | None:
     kind, clinical = got
     if clinical:  # the full item test, and a drug anywhere (visit_check skips a medication list's own lines)
         return kind if n >= MIN_WORDS and not _clinical(text) and not _blocks(text) else None
-    return None if _blocks(text) else kind
+    if _blocks(text):
+        return None
+    return INDEX_OF_DIAGNOSES if dx_index(text) else kind
+
+
+def dx_index(text: str) -> bool:
+    """The page names diagnoses with the pages they are on (a diagnosis index)."""
+    return sum(1 for t in (text or "").splitlines() if _DX_ENTRY.search(t)) >= DX_INDEX_LINES
+
+
+def continues(text: str, kind: str, cfg: Any) -> bool:
+    """An untitled page that may carry on a listed `kind` run: no other kind's
+    title, no care, no drug or labelled value, no line that opens a visit, and
+    for a clinical kind (a leaflet's second page) the full item test too."""
+    if H.is_handwritten(text) or CARE.search(text or "") or title_kind(text, cfg) is not None or _blocks(text):
+        return False
+    if kind in _CLINICAL_KINDS and _clinical(text):
+        return False
+    lines = [t for t in S.clean(text).splitlines() if t.strip()]
+    return not any(S.opening(t, lines[i - 1] if i else "", top=True) for i, t in enumerate(lines))
 
 
 def _blocks(text: str) -> bool:
@@ -215,11 +249,15 @@ def listing(c: Cut, cfg: Any) -> list[Listed]:
         for p in sorted(text):
             if fc.residual_pages.get(p) == "billing":
                 continue
-            kind = kind_of("\n".join(text[p]), cfg)
+            page = "\n".join(text[p])
+            last = out[-1] if out else None
+            follows = last is not None and last.file_id == str(fc.file["id"]) and last.pages[-1] == p - 1
+            kind = kind_of(page, cfg)
+            if kind is None and follows and last is not None and continues(page, last.kind, cfg):
+                kind = last.kind
             if kind is None:
                 continue
-            last = out[-1] if out else None
-            if last and last.file_id == str(fc.file["id"]) and last.kind == kind and last.pages[-1] == p - 1:
+            if follows and last is not None and last.kind == kind:
                 last.pages.append(p)
             else:
                 out.append(Listed(kind, str(fc.file["id"]), fc.name, [p]))
