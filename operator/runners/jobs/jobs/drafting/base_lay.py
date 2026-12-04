@@ -7,13 +7,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from . import brief_base, firm_rules, memo_base
+from . import brief_base, chart_base, firm_rules, memo_base
 from .brief_base import unfit
 
 #: class: (its fill, the format its check reads). The brief's is the default.
 PLANS = {
     "mediation_brief": (brief_base.fill, brief_base.checked_format),
     "memo": (memo_base.fill, memo_base.checked_format),
+    # The firm's own chart (chart_base.adopt), laid by the memo plan's fill
+    # (charts.py, chart_rows.py); its format check reads the family only.
+    "pleadings_chart": (memo_base.fill, chart_base.checked_format),
 }
 
 

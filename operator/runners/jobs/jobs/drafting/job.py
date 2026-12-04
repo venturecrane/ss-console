@@ -5,7 +5,7 @@ read fresh, never taken from the envelope).
 The envelope (the broker's ``drafting_job_submit`` writes exactly this)::
 
     {"kind": "drafting", "job_id": <ULID>, "matter_id": str, "matter_number": str,
-     "document_class": one of CLASSES, "requester": email, "message_ref": str,
+     "document_class": one of JOB_CLASSES, "requester": email, "message_ref": str,
      "request_text": str, "file_to_matter_id": str|null, "file_to_matter_number": str|null,
      "attachments"?: [{"filename": .docx, "sha256", "b64"}],   (the request email's own Word documents)
      "cap_cents"?: int > 0,                                    (SMD's cost cap for this one job; root only)
@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from ..job_lanes import LANE_REVISE_MAX_UNITS
-from .firm import CLASSES
+from .firm import JOB_CLASSES
 
 JOB_FILE = "job.json"
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
@@ -102,8 +102,8 @@ def parse(data: Any, job_dir: Path) -> DraftingJob:
     if not _UUID.match(mid) or not _NUMBER.match(number):
         raise DraftingJobError("matter_id and matter_number must name the matter")
     cls = data.get("document_class")
-    if cls not in CLASSES:
-        raise DraftingJobError(f"document_class must be one of {list(CLASSES)}")
+    if cls not in JOB_CLASSES:
+        raise DraftingJobError(f"document_class must be one of {list(JOB_CLASSES)}")
     requester = _str(data, "requester")
     if not _EMAIL.match(requester):
         raise DraftingJobError("requester must be an email address")

@@ -85,6 +85,7 @@ from . import (
 )
 from .evidence_lane import CHARGES_LINE, EvidenceLane
 from .forms import lane_hook as form_hook
+from .charts import Charts, chart_proof
 from .placing import Placing
 from .run_ask import DoorwayAsk
 from .run_free import RESPONSE as RESPONSE, FreeStages
@@ -112,6 +113,7 @@ TITLES = {
     "discovery_response": "Discovery Responses",
     "memo": "Memo",
     "depo_outline": "Deposition Outline",
+    "pleadings_chart": "Pleadings and Parties Chart",
 }
 CONDENSE_PROMPT = (
     "Condense these record digests to about the target length. Keep every citation exactly as written, every "
@@ -161,7 +163,7 @@ CAP_OVER_FIRM = (
 )
 
 
-class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
+class DraftingRun(EvidenceLane, Placing, Charts, DiscoveryPlan, FreeStages, DoorwayAsk):
     def __init__(
         self,
         job_dir: Path,
@@ -453,6 +455,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             raise DraftingFailed(SHORT) from None
         rv = review_mod.load(self.data) or {}
         proof.update(review="released" if rv.get("released") else "passed", review_model=str(rv.get("model") or ""))
+        if self.charting():
+            chart_proof(proof)  # checked by code alone, cell for cell (charts.py)
         rows = self.served_outcomes()
         if rows is not None:
             # Every served set, filed or being prepared by us: what the
@@ -503,6 +507,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             self._close_request()
             self._place_finish()
             return self._file()
+        if self.charting():
+            return self.chart_walk(f)  # the pleadings chart (charts.py)
         if self.cls == RESPONSE:
             # PR3 hook: the plan, then the scope, then the estimate over what is read.
             self._plan_before_spend()
@@ -518,6 +524,33 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
                 # matter does not have stops after one caption read.
                 self._stage("caption", self._caption)
                 self._stage("plan", self.units)
+        self._read_file(f)
+        if self.evidence.ledger:
+            # The evidence-first path (evidence_lane.py): the whole file read
+            # into verified facts; digest.md is the fact index's text.
+            digest = self.evidence_digest()
+        elif self.cls == RESPONSE:
+            # PR3 hook: no whole-file digest; each unit composes from its own pack,
+            # after the exhibit PDFs are built (exhibit_stage.py), so no response cites a page left out.
+            self._exhibits()
+            digest = self._packs()
+        else:
+            digest = self._digest()
+        # Measured, never refused: digest cites spanning a block of pages
+        # rather than the fact's own page (summarize.cite_widths).
+        self._done("summarize", **summarize.cite_widths(digest))
+        # What a repair is checked against, read while no repair is waiting (repair_guard).
+        self._stage("repair_index", lambda: repair_guard.prebuild(self.data, digest, self._corpus_text(), self.log))
+        if self.cls in CHARGES_CLASSES:
+            self._stage("howell", self._howell)
+        if self.cls in COURT_CLASSES:
+            self._stage("caption", self._caption)
+        self._close_request()
+        self._finish(digest)
+        return self._file()
+
+    def _read_file(self, f: dict[str, Any]) -> None:
+        """The pulled file's text: transcribed, then the printed emails behind the wall."""
         transcribing = not self._is_done("transcribe")
         self._stage(
             "transcribe",
@@ -542,29 +575,6 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             self.reexec()
         client = set(f.get("client_emails") or [])
         self._stage("wall-transcribed", lambda: preflight.wall_printed_emails(self.data, self.dview, client, self.log))
-        if self.evidence.ledger:
-            # The evidence-first path (evidence_lane.py): the whole file read
-            # into verified facts; digest.md is the fact index's text.
-            digest = self.evidence_digest()
-        elif self.cls == RESPONSE:
-            # PR3 hook: no whole-file digest; each unit composes from its own pack,
-            # after the exhibit PDFs are built (exhibit_stage.py), so no response cites a page left out.
-            self._exhibits()
-            digest = self._packs()
-        else:
-            digest = self._digest()
-        # Measured, never refused: digest cites spanning a block of pages
-        # rather than the fact's own page (summarize.cite_widths).
-        self._done("summarize", **summarize.cite_widths(digest))
-        # What a repair is checked against, read while no repair is waiting (repair_guard).
-        self._stage("repair_index", lambda: repair_guard.prebuild(self.data, digest, self._corpus_text(), self.log))
-        if self.cls in CHARGES_CLASSES:
-            self._stage("howell", self._howell)
-        if self.cls in COURT_CLASSES:
-            self._stage("caption", self._caption)
-        self._close_request()
-        self._finish(digest)
-        return self._file()
 
     def run(self) -> Verdict:
         try:
@@ -619,6 +629,8 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             return "unknown"
 
     def _current(self) -> str:
+        if self.charting():
+            return self.chart_current()
         mid = ("evidence-extract", "evidence-verify", "evidence-images", "index") if self.evidence.ledger else ()
         plan = ("find", "plan", "scope") if self.cls in served_mod.PLANNED_CLASSES else ()
         head = (

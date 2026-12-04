@@ -24,7 +24,14 @@ MATTER = {
     "matter_number": "900201",
     "document_class": "mediation_brief",
 }
-CLASSES = ["mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline"]
+CLASSES = [
+    "mediation_brief",
+    "discovery_set",
+    "discovery_response",
+    "memo",
+    "depo_outline",
+    "pleadings_chart",
+]
 
 
 class _Client:

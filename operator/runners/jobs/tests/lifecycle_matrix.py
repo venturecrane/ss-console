@@ -1060,6 +1060,17 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # A change step 2 already served ends as it did: its act now decided by code from his quote.
     ("change_step_two_served_ends_as_before", "", "firm", ("delivered",), "", "",
      "test_drafting_revise_onepath.py::test_an_objection_added_to_response_4_keeps_its_answer"),
+    # The pleadings and parties chart (charts.py): filed in the firm's own chart file, each value
+    # not found named once and asked of no one; no pleading at all is SMD's; an unreadable court
+    # paper is never "not found"; no chart file of the firm's stops before spend.
+    ("chart_delivered_with_each_gap_named_once", "", "firm", ("delivered",), "", "",
+     "test_drafting_pleadings_chart.py::test_the_job_files_the_chart_in_the_firms_file_with_each_gap_named_once"),
+    ("chart_with_no_pleading_held_for_smd", "pleadings_none", "smd", ("held",), "", "smd_request",
+     "test_drafting_pleadings_chart.py::test_no_pleading_in_the_file_is_held_for_smd"),
+    ("chart_unreadable_paper_fails", "record_unreadable", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_pleadings_chart.py::test_an_unreadable_court_paper_fails_rather_than_print_not_found"),
+    ("chart_with_no_firm_file_stops_before_spend", "no_firm_exemplar", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_pleadings_chart.py::test_no_chart_file_of_the_firms_stops_before_any_spend"),
 )  # fmt: skip
 
 

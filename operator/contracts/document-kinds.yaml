@@ -18,6 +18,7 @@
 #   produced_by    the paths that make it today:
 #                    chat_tool     render_docx_draft in a chat turn
 #                                  (smokeball_connector/server.py), every kind
+#                                  the renderer lists (docx_format.py)
 #                    drafting_job  the queued drafting lane
 #                                  (workspace_broker/drafting_ledger.py)
 #                    demand_job    the queued demand lane (jobs/demand/)
@@ -36,7 +37,8 @@
 #                  demand goes to defense counsel, not to a carrier
 #                  (readers.py VARIANT_READERS).
 #
-# Order is the renderer's (docx_format.py DOCUMENT_CLASSES).
+# Order is the renderer's (docx_format.py DOCUMENT_CLASSES), then the kinds only
+# a job makes, which the renderer does not list.
 # ============================================================================
 
 version: 1
@@ -125,4 +127,15 @@ kinds:
     library_title: Production List
     variants: []
     produced_by: [chat_tool]
+    reader: internal
+
+  # The pleadings and parties chart: every pleading with its filed date, filer,
+  # parties and causes, and each party's counsel now. Laid by code from values
+  # checked on their cited pages, in the firm's own chart file, by the drafting
+  # job only (jobs/drafting/charts.py); never a chat turn, so the renderer's
+  # list (docx_format.py DOCUMENT_CLASSES) does not carry it. Added 2026-12-03.
+  - key: pleadings_chart
+    library_title: Pleadings and Parties Chart
+    variants: []
+    produced_by: [drafting_job]
     reader: internal

@@ -49,6 +49,7 @@ KIND_NAMES = {
     "mediation_brief": ("mediation brief", "mediation briefs"),
     "memo": ("memo", "memos"),
     "depo_outline": ("deposition outline", "deposition outlines"),
+    "pleadings_chart": ("pleadings and parties chart", "pleadings and parties charts"),
 }
 #: "Set up the document library": every kind above, in this order.
 LIBRARY = "library"

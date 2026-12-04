@@ -48,9 +48,9 @@ def reason_code(exc: BaseException) -> str:
 
 
 def adopter(kind: str) -> Any:
-    from ..drafting import brief_base, memo_base
+    from ..drafting import brief_base, chart_base, memo_base
 
-    return {"mediation_brief": brief_base.adopt, "memo": memo_base.adopt}[kind]
+    return {"mediation_brief": brief_base.adopt, "memo": memo_base.adopt, "pleadings_chart": chart_base.adopt}[kind]
 
 
 #: A plan that raised something it does not name: the candidate is refused and
@@ -113,7 +113,7 @@ def contract_for(kind: str, blob: bytes, source: Source, pieces: list[str]) -> t
     boilerplate; otherwise, and for every other kind, it is made as a styles
     base: the firm's page, headers, footers and styles, the body written fresh.
     ("", refusals) when neither can be made, so the document is never listed."""
-    from . import MARKED, MARKED_KINDS, STYLES
+    from . import MARKED, MARKED_KINDS, MARKED_ONLY, STYLES
 
     refused: list[str] = []
     if kind in MARKED_KINDS:
@@ -121,6 +121,8 @@ def contract_for(kind: str, blob: bytes, source: Source, pieces: list[str]) -> t
         if not why:
             return MARKED, refused
         refused.append(f"marked_refused_{why}")
+    if kind in MARKED_ONLY:
+        return "", refused
     why = styles_fits(kind, blob, pieces)
     if not why:
         return STYLES, refused

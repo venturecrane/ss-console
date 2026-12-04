@@ -113,6 +113,13 @@ TITLE_WORDS = (
     "to",
     "for",
     "of",
+    # A chart's running title (2026-12-03): "Chart of Representation", "Pleadings Chart".
+    "chart",
+    "pleadings",
+    "parties",
+    "representation",
+    "counsel",
+    "all",
 )
 _LEFT_OK = re.compile(r"\A[\s\W_]*\Z")
 

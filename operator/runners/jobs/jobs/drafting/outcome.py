@@ -75,6 +75,9 @@ REASON_CODES = (
     "revise_scope_unclear",
     "revise_declaration",
     "revise_set_unsupported",
+    # A pleadings chart whose file holds no complaint or cross-complaint the read could stand on
+    # (charts.py), with no unreadable paper to blame: held, SMD's, the firm told nothing.
+    "pleadings_none",
     # A brief in the firm's own file (brief_base.py): the draft has what the base cannot place.
     "firm_base_unfit",
     # A brief in the firm's own file (firmbase): more than its slots differ: failed, nothing filed.
