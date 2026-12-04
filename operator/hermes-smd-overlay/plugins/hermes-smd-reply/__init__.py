@@ -113,6 +113,7 @@ from shared import (
     smd_owed,
     space,
     spec_gate,
+    thread_recent,
     tool_gate,
 )
 from shared.action_classes import ActionClass, BannedToolError, classify_tool
@@ -142,13 +143,14 @@ from . import (
     working_drafts,
 )
 
-# The relay decision's checks (steps 1 to 7 of ``_relay_draft``), a fresh copy
-# for this module: the copy reads this module's names at call time, so a plugin
-# loaded twice (the tests load it per test) must not share the first load's copy.
-sys.modules.pop(f"{__name__}.relay_checks", None)
+# The relay decision's checks (steps 1 to 7 of ``_relay_draft``, with step 5b's
+# ``question_check``) and what the relay does once the reply is out (the send
+# record), each a fresh copy for this module: a copy reads this module's names
+# at call time, so a plugin loaded twice (the tests load it per test) must not
+# share the first load's copy.
+for _fresh in ("relay_checks", "question_check", "relay_sent"):
+    sys.modules.pop(f"{__name__}.{_fresh}", None)
 relay_checks = importlib.import_module(f"{__name__}.relay_checks")
-# What the relay does once the reply is out (the send record), likewise fresh.
-sys.modules.pop(f"{__name__}.relay_sent", None)
 relay_sent = importlib.import_module(f"{__name__}.relay_sent")
 
 logger = logging.getLogger(__name__)
@@ -917,21 +919,23 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
     return {"action": "block", "message": message} if message else None
 
 
-def on_pre_llm_call(**kwargs: Any) -> None:
+def on_pre_llm_call(**kwargs: Any) -> dict | None:
     """Note a job's completion wake (binding.py), so only such a turn, or a
     scheduled one, may bind a reply, and a job's wake only to its own job.
-    Observes; injects nothing. Exception-safe."""
+
+    On a turn an email opened on a Graph seat, inject what this mailbox already
+    sent in that email's thread (``shared.thread_recent``, 2026-11-23), so the
+    reply never contradicts a delivery or a note already there. Exception-safe."""
+    session_id = kwargs.get("session_id")
+    sid = session_id if isinstance(session_id, str) else ""
     try:
-        session_id = kwargs.get("session_id")
         # A new turn: no draft or send attempted in it yet (text_delivery).
-        _TURN_SENDS.reset(session_id if isinstance(session_id, str) else "")
-        binding.TURN_SOURCES.note(
-            session_id if isinstance(session_id, str) else "",
-            kwargs.get("sender_id"),
-            kwargs.get("user_message"),
-        )
+        _TURN_SENDS.reset(sid)
+        binding.TURN_SOURCES.note(sid, kwargs.get("sender_id"), kwargs.get("user_message"))
     except Exception as exc:  # noqa: BLE001 - never raise out of a hook
         logger.warning("hermes-smd-reply: noting the turn's source failed (%s)", exc)
+    block = thread_recent.context_for(sid, kwargs.get("user_message"))
+    return {"context": block} if block else None
 
 
 def _record_binding(kwargs: dict[str, Any]) -> str | None:
@@ -1267,13 +1271,14 @@ def _review_one(row: dict[str, Any]) -> None:
     if not (closed or word == "approve") or not matter_file_review.claim_exit(row):
         return
     if closed:
-        rej, exp = matter_file_review.STATUS_REJECTED, matter_file_review.STATUS_EXPIRED
-        status = rej if word == "reject" else exp
-        matter_file_review.finish_claimed(row, status)
+        status = matter_file_review.closed_status(word)
+        # A reject's cause (wrong_file, wrong_pages, ...) rides on its audit row.
+        why = matter_file_review.finish_claimed(row, status)
         _emit_reply_event(
             action_type="REPLY_HELD",
             metadata={
                 "reason": f"matter_files_review_{status}",
+                **({"reject_reason": why} if why else {}),
                 "review_id": row.get("id"),
                 # The email the reply answers, so an expired review's page
                 # names that request (A&P 2026-11-03: "no request linked").

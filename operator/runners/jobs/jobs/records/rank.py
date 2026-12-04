@@ -24,6 +24,9 @@ page index first, then fewer pages), which needs the downloaded file.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
+import unicodedata
 from typing import Any
 
 #: Files kept for a record before the tie-break (the job then keeps the best 3).
@@ -108,6 +111,147 @@ def names_folder(rec: dict[str, Any], folder: Any) -> bool:
     return re.search(rf"\b{re.escape(name)} folder\b", asked) is not None
 
 
+def narrowed(rec: dict[str, Any]) -> bool:
+    """Does the record ask for a PART of a document: a date of service or a
+    page range in its hints, or a page range in its own words ("page 3 of",
+    "pages 12-14")? Only then is a found document cut to pages."""
+    hints = rec.get("hints") or {}
+    if hints.get("dates") or hints.get("date") or hints.get("pages"):
+        return True
+    return _PAGE_RANGE.search(str(rec.get("asked") or "")) is not None
+
+
+#: Our own and the firm's internal papers: never a record sent out, unless the
+#: request names one ("the attorney notes re the MRI"). The shared default every
+#: firm keeps: a firm's ``records-firm.yaml`` ADDS words and folders
+#: (:class:`Marks`), and can never remove one of these.
+_SEP = r"[\s_-]+"
+_INTERNAL = re.compile(
+    rf"\b(?:attorney{_SEP}notes?|notes?\s+re(?=[\s.:,;)]|$)|privileged|work{_SEP}product"
+    rf"|internal(?!{_SEP}med)|smd|memo{_SEP}to{_SEP}file|drafts?)\b"
+)
+
+
+@dataclass(frozen=True)
+class Marks:
+    """One firm's own internal-paper marks, beside :data:`_INTERNAL`: words a
+    file's name carries (``internal_name_words``) and whole folder names
+    (``internal_folder_names``), from ``records-firm.yaml`` (``firm.py``)."""
+
+    words: tuple[str, ...] = ()
+    folders: tuple[str, ...] = ()
+
+
+#: No firm marks: the shared default alone.
+NO_MARKS = Marks()
+
+
+#: A letter or digit run in any script (``_`` is a separator, not a letter).
+_ALNUM = re.compile(r"[^\W_]+")
+
+
+def phrase(text: Any) -> str:
+    """A firm mark's matching form, and a file name's or folder's: accents
+    folded ("Privilégié" is "privilegie"), casefolded, every run of letters or
+    digits joined by one space, so any other character (an apostrophe, a dot,
+    "&", "_", "-") separates words: "Attorney's Eyes Only" is "attorney s
+    eyes only" and "case.memo" is "case memo". Empty when the text has no
+    letter or digit (``firm.py`` refuses such an entry)."""
+    folded = "".join(
+        c for c in unicodedata.normalize("NFKD", str(text or "")) if not unicodedata.combining(c)
+    ).casefold()
+    return " ".join(_ALNUM.findall(folded))
+
+
+def _has(text: str, mark: str) -> bool:
+    """Does the :func:`phrase` ``text`` carry the phrase ``mark`` as whole words?"""
+    return bool(mark) and f" {mark} " in f" {text} "
+
+
+def marks_of(run: Any) -> Marks:
+    """The marks of the firm a job runs for (``run.firm``), or :data:`NO_MARKS`."""
+    firm = getattr(run, "firm", None)
+    return firm.internal_marks() if firm is not None else NO_MARKS
+
+
+def _internal_folder(rec: dict[str, Any], folder: Any, folders: tuple[str, ...]) -> bool:
+    """Is any folder of the path ``folder`` ("Medical/Attorney Work") one of the
+    firm's internal folder names, whole and case-insensitive, and not a folder
+    the record itself names (:func:`names_folder`)?"""
+    wanted = {phrase(f) for f in folders} - {""}
+    return any(
+        phrase(seg) in wanted and not names_folder(rec, seg) for seg in str(folder or "").split("/") if phrase(seg)
+    )
+
+
+def internal(name: Any, rec: dict[str, Any], marks: Marks = NO_MARKS, folder: Any = "") -> bool:
+    """Does the file's name mark it internal (:data:`_INTERNAL`, and the firm's
+    own ``marks.words``) in words the record does not itself ask with, or does
+    it sit in one of the firm's internal folders (``marks.folders``, by its
+    ``folder`` path)? Such a file is never a records candidate. Read on the
+    name as written, so "Notes Re-Evaluation" (a hyphen) and "Internal Med"
+    are a clinic's words, not ours. A firm's words are matched on the
+    :func:`phrase` of the name, the request's words on its phrase too."""
+    text = str(name or "").casefold()
+    found = {" ".join(_WORD.findall(m.group(0))) for m in _INTERNAL.finditer(text)}
+    asked = " ".join(_WORD.findall(str(rec.get("asked") or "").casefold()))
+    if any(re.search(rf"\b{re.escape(m)}\b", asked) is None for m in found):
+        return True
+    named, asked_phrase = phrase(name), phrase(rec.get("asked"))
+    if any(_has(named, w) and not _has(asked_phrase, w) for w in {phrase(w) for w in marks.words}):
+        return True
+    return bool(marks.folders) and _internal_folder(rec, folder, tuple(marks.folders))
+
+
+#: Kinds of document: filler for scoring (:data:`STOP`), but "the MRI report"
+#: is not "the MRI records", so a name must carry them to BE the document.
+_KIND = frozenset("records record notes note report reports visit visits".split())
+#: Words a document's own name may carry beside the record's: a copy's state,
+#: the file type, articles.
+_AS_FILED = frozenset("copy final signed executed conformed scanned pdf msg a an the of".split())
+
+
+def _document_words(rec: dict[str, Any]) -> set[str]:
+    provider, _asked, _dates = _words(rec)
+    asked = tokens(rec.get("asked")) - (STOP - _KIND) - CREDENTIALS
+    return {_stem(t) for t in provider | asked}
+
+
+def extra_words(rec: dict[str, Any], name: Any) -> int:
+    """Words of the file's name beyond the record's own, its provider's, a
+    date's and :data:`_AS_FILED`: "MRI report request letter" has 2 over "the
+    MRI report", "Valley Imaging MRI report 2025-03-04" none for a record whose
+    provider is Valley Imaging."""
+    provider, _asked, _dates = _words(rec)
+    allowed = {_stem(t) for t in provider} | _document_words(rec) | _AS_FILED
+    allowed |= set(_MONTHS) | {m[:3] for m in _MONTHS}
+    return sum(1 for t in tokens(name) if not t.isdigit() and _stem(t) not in allowed)
+
+
+def names_the_document(rec: dict[str, Any], name: Any, marks: Marks = NO_MARKS) -> bool:
+    """Is the file called ``name`` named for the document the record asks
+    for: one whole document (not narrowed, not every document of a kind), the
+    name carrying every word of the record, its provider's included
+    (:func:`text_matches`), and not an internal paper (:func:`internal`).
+    Such files are tried first, fewest :func:`extra_words` first
+    (``search.order``). The name may say more ("MRI records 2024-2026", "MRI
+    report request letter"), so this alone never sends a file whole
+    (:func:`is_the_document`).
+
+    2026-11-24: two jobs on one request sent pages 2-5 of a file the page
+    finder matched by its text, and SMD rejected both; the document asked for
+    was another file, 17 pages, sent whole by the next job."""
+    return not rec.get("every") and not narrowed(rec) and text_matches(name, rec) > 0 and not internal(name, rec, marks)
+
+
+def is_the_document(rec: dict[str, Any], name: Any, marks: Marks = NO_MARKS) -> bool:
+    """Is the file the document itself, by its name: :func:`names_the_document`,
+    the name carrying every word of the record, its kind included ("report",
+    "bills"), and nothing else but the provider, dates and :data:`_AS_FILED`."""
+    have = {_stem(t) for t in tokens(name)}
+    return names_the_document(rec, name, marks) and _document_words(rec) <= have and extra_words(rec, name) == 0
+
+
 def names_whole(rec: dict[str, Any], label: Any, folder: Any = "") -> bool:
     """Does the record NAME the file called ``label`` (a file's name, or its
     folder's), asking for the whole of it? Code, never a model: every word of
@@ -119,18 +263,18 @@ def names_whole(rec: dict[str, Any], label: Any, folder: Any = "") -> bool:
     Framing around the name is not narrowing: "the file named X.pdf on matter
     900417", "the document called X", "file X.pdf from the Y folder" (the
     file's own ``folder``)."""
-    hints = rec.get("hints") or {}
-    if hints.get("dates") or hints.get("date") or hints.get("pages"):
+    if narrowed(rec):
         return False
     raw = str(rec.get("asked") or "")
-    if _PAGE_RANGE.search(raw):  # "page 3 of", "pages 12-14": a part, never the whole
-        return False
     counts = set(_PAGE_COUNT.findall(raw))  # "the 17-page declaration"
-    asked = tokens(_MATTER_REF.sub(" ", raw)) - STOP - CREDENTIALS
-    want = tokens(label) - STOP - CREDENTIALS - {"pdf"}
-    if not want or not want <= asked:
+    # Kinds of document count ("report" is not "records", 2026-12-03): "the
+    # MRI report" never names "MRI Records.pdf", nor "MRI.pdf" whole.
+    stop = STOP - _KIND
+    asked = {_stem(t) for t in tokens(_MATTER_REF.sub(" ", raw)) - stop - CREDENTIALS}
+    want = {_stem(t) for t in tokens(label) - stop - CREDENTIALS - {"pdf"}}
+    if not want - {_stem(k) for k in _KIND} or not want <= asked:  # a kind alone names nothing
         return False
-    framed = tokens(folder) - STOP - CREDENTIALS if names_folder(rec, folder) else set()
+    framed = {_stem(t) for t in tokens(folder) - stop - CREDENTIALS} if names_folder(rec, folder) else set()
     extra = asked - want - _WHOLE_EXTRA - _FRAMING - framed
     if extra and (extra - {t for t in extra if t.isdigit() and t in counts} or not asked & {"page", "pages"}):
         return False
@@ -164,12 +308,22 @@ def text_matches(text: Any, rec: dict[str, Any]) -> int:
     return len(want) + len(dates & tokens(text))
 
 
-def rank(rows: list[dict[str, Any]], rec: dict[str, Any], top: int = TOP) -> list[tuple[str, int]]:
+def rank(
+    rows: list[dict[str, Any]],
+    rec: dict[str, Any],
+    top: int = TOP,
+    marks: Marks = NO_MARKS,
+    folder_of: Callable[[dict[str, Any]], str] | None = None,
+) -> list[tuple[str, int]]:
     """``[(file_id, score)]`` for the matter's PDFs and emails that score above
-    0, best first (smaller file, then id, breaking a tie), at most ``top``."""
+    0, best first (smaller file, then id, breaking a tie), at most ``top``. An
+    internal file (:func:`internal`: its name, and given ``folder_of`` its
+    folder's path) is never one."""
     scored = []
     for row in rows:
         if extension(row) not in EXTENSIONS or not row.get("id"):
+            continue
+        if internal(row.get("name"), rec, marks, folder_of(row) if folder_of else ""):
             continue
         s = score(row.get("name"), rec)
         if s > 0:
@@ -180,13 +334,22 @@ def rank(rows: list[dict[str, Any]], rec: dict[str, Any], top: int = TOP) -> lis
 __all__ = [
     "CREDENTIALS",
     "EXTENSIONS",
+    "NO_MARKS",
+    "Marks",
     "STOP",
     "TOP",
     "date_tokens",
     "extension",
+    "extra_words",
+    "internal",
     "is_pdf",
+    "is_the_document",
+    "marks_of",
     "names_folder",
+    "names_the_document",
     "names_whole",
+    "phrase",
+    "narrowed",
     "rank",
     "score",
     "text_matches",

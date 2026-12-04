@@ -343,6 +343,34 @@ class Launches:
     ending: str = "delivered"
 
 
+#: The Machine-stop cell's drain deadline for a child that armed the checkpoint.
+#: With the matrix's usual 0 s deadline the child had one ``child.POLL_SECONDS``
+#: wait to find the request and exit 76, and a laptop at load ~160 sometimes
+#: missed it: the same code logged a checkpoint one run and a terminate the
+#: next. The stub finds the request within 0.05 s of being scheduled, so this
+#: only has to outlast a starved scheduler; it stays under the stub's own 30 s
+#: run, so a checkpoint that never comes still ends in a terminate the golden
+#: shows. (The seat's deadline is ``child.DEFAULT_DRAIN_SECONDS``.)
+ARMED_DRAIN_SECONDS = 20.0
+
+
+def machine_stopping(lane: Any) -> Any:
+    """The Machine-stop cell's ``lane.stopping``: true once the child is under
+    way (``host_matrix_child`` writes the mark). The mark says whether the run
+    armed the checkpoint: an armed one gets :data:`ARMED_DRAIN_SECONDS` to take
+    it, an unarmed one (it never will) keeps the 0 s deadline and is terminated
+    at the first look, as before."""
+
+    def stopping() -> bool:
+        marks = [m.read_text(encoding="utf-8") for m in lane.run_dir.glob("*jobs/*/.host-matrix-running")]
+        if not marks:
+            return False
+        lane.drain_seconds = ARMED_DRAIN_SECONDS if "armed" in marks else 0.0
+        return True
+
+    return stopping
+
+
 def install_child(mp: Any, launches: Launches, seat: Seat) -> None:
     from jobs import child as child_mod
     from jobs.seat_layout import JOBS_BIN

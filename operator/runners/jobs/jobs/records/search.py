@@ -33,6 +33,13 @@
                                                                   its own match
 ====  ==========================================================  ==============================================
 
+"Cut" in A, C, E and F means the pages the match named. Files named for the
+document a record asks for (``rank.names_the_document``) are tried first,
+fewest extra name words first (:func:`order`); a find in one goes whole only
+when every page of it was read and its name IS the document
+(``rank.is_the_document``) or the find covers :data:`WHOLE_SHARE` of its pages
+(:func:`whole_or_cut`). Internal papers are never candidates (``rank.internal``).
+
 A record no file on the matter is named for (``rank.py``) holds before
 anything is read: ``scope_unresolved: no file on the matter is named for this
 record``. The month's budget still holds the whole job.
@@ -72,7 +79,7 @@ from smokeball_connector import page_finder as pf
 
 from .. import limits as limits_mod, stop_request
 from ..litigation.tools import dump
-from . import assemble, measure
+from . import assemble, measure, rank
 from .outcome import RecordsHold
 
 ORDER = "order.json"
@@ -97,8 +104,14 @@ def read_none(meta: dict[str, Any]) -> bool:
     return not pf.load_index(meta["sha256"])["pages"]
 
 
-def order(ids: list[str], files: dict[str, Any], scores: dict[str, int] | None = None) -> list[str]:
-    """FREE files first (every page already in the index: a match is all they
+def order(
+    ids: list[str], files: dict[str, Any], scores: dict[str, int] | None = None, named: dict[str, int] | None = None
+) -> list[str]:
+    """The files named for the document asked for (``named``: id to its
+    ``rank.extra_words``) before any other, free or priced, fewest extra words
+    first: a page of another file's text never stands in for the document a
+    file is named for (2026-11-24: pages 2-5 of a free file went twice while
+    the 17-page document sat unread). Then FREE files (every page already in the index: a match is all they
     cost), best score first among them; then the priced ones, best score first,
     a partly indexed file before an unindexed one of the same score (its read
     pages may answer for a match alone), then fewer pages; the id breaks a tie. On the real A&P request a record's
@@ -108,11 +121,60 @@ def order(ids: list[str], files: dict[str, Any], scores: dict[str, int] | None =
     first, so a whole document is tried before a 2-page scrap."""
     sc = scores or {}
 
+    nm = named or {}
+
     def key(fid: str) -> tuple[Any, ...]:
         priced, score, pages = unread(files[fid]) > 0, int(sc.get(fid, 0)), int(files[fid]["page_count"])
-        return (priced, -score, read_none(files[fid]), pages if priced or score else -pages, fid)
+        return (
+            fid not in nm,
+            nm.get(fid, 0),
+            priced,
+            -score,
+            read_none(files[fid]),
+            pages if priced or score else -pages,
+            fid,
+        )
 
     return sorted(ids, key=key)
+
+
+def named_for(
+    rec: dict[str, Any], ids: list[str], files: dict[str, Any], marks: rank.Marks = rank.NO_MARKS
+) -> dict[str, int]:
+    """The record's candidates named for the document it asks for, each with
+    its name's :func:`rank.extra_words`. ``marks``: the firm's internal words."""
+    return {
+        fid: rank.extra_words(rec, files[fid].get("name"))
+        for fid in ids
+        if rank.names_the_document(rec, files[fid].get("name"), marks)
+    }
+
+
+#: A find covering this share of a fully read file's pages is the file.
+WHOLE_SHARE = 0.8
+
+
+def whole_or_cut(
+    rec: dict[str, Any], meta: dict[str, Any], out: dict[str, Any], marks: rank.Marks = rank.NO_MARKS
+) -> dict[str, Any]:
+    """A find in a file named for the document: the whole file
+    (:func:`assemble.whole`) when every page was read (a partly read file is
+    never sent whole) and either its name IS the document
+    (``rank.is_the_document``) or the find covers :data:`WHOLE_SHARE` of its
+    pages; else the pages the match named. "the MRI report" never sends a
+    900-page "MRI records 2024-2026" or an "MRI report request letter" whole.
+    A file over the size one email carries is cut too: whole, it would hold
+    the job and send nothing."""
+    from smokeball_connector import matter_files as mf
+
+    total = int(meta["page_count"])
+    if not assemble.found(out) or unread(meta) > 0 or int((out.get("counts") or {}).get("notReached") or 0):
+        return out
+    if int(meta.get("size") or 0) > mf.MAX_FILE_BYTES:
+        return out
+    if rank.is_the_document(rec, meta.get("name"), marks) or assemble.covered(out) >= WHOLE_SHARE * total:
+        return assemble.whole(rec, meta)
+    return out
 
 
 def _read(path: Path, default: Any) -> Any:
@@ -133,7 +195,11 @@ def orders(run: Any) -> dict[str, list[str]]:
         return saved
     files, cand = run._json("files.json"), run._json("candidates.json")
     scores = _read(run.data / SCORES, {}) or {}
-    out = {n: order(list(ids), files, scores.get(n)) for n, ids in cand.items()}
+    recs = {str(r["n"]): r for r in run._records()}
+    out = {
+        n: order(list(ids), files, scores.get(n), named_for(recs.get(n) or {}, list(ids), files, rank.marks_of(run)))
+        for n, ids in cand.items()
+    }
     dump(run.data / ORDER, out)
     return out
 
@@ -182,13 +248,23 @@ def locate_path(run: Any, n: int, file_id: str) -> Path:
 
 
 def locate_one(
-    run: Any, n: int, fid: str, what: str, mid: str, meta: dict[str, Any], hook: Any, extra: bool = False
+    run: Any,
+    n: int,
+    fid: str,
+    what: str,
+    mid: str,
+    meta: dict[str, Any],
+    hook: Any,
+    extra: bool = False,
+    rec: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The (record, file) finder result: read back when saved, else the loop
     and ONE match. Saved (never overwritten) unless the match failed, so a
     re-run reads it back and pays nothing, and a failed match can be asked again.
     A free ``extra`` (no word of the record in its name) is saved only when
-    found: a not-found one is never named in the reply."""
+    found: a not-found one is never named in the reply. ``rec``, given when
+    the file is named for the document the record asks for: found, it may go
+    whole (:func:`whole_or_cut`)."""
     path = locate_path(run, n, fid)
     if path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
@@ -197,6 +273,8 @@ def locate_one(
         out = pf.locate_index(meta["sha256"], what, hook=hook)
     except pf.FinderRefused as exc:
         raise RecordsHold(f"finder_failed: {exc}") from exc
+    if rec is not None:
+        out = whole_or_cut(rec, meta, out, rank.marks_of(run))
     return _keep(run, n, fid, mid, meta, out, save=not extra or assemble.found(out))
 
 
@@ -250,26 +328,42 @@ def _priced(run: Any, fid: str, meta: dict[str, Any]) -> str | None:
 
 
 def _try(
-    run: Any, n: int, fid: str, rec: dict[str, Any], meta: dict[str, Any], hook: Any, stop_cls: Any, extra: bool = False
+    run: Any,
+    n: int,
+    fid: str,
+    rec: dict[str, Any],
+    meta: dict[str, Any],
+    hook: Any,
+    stop_cls: Any,
+    extra: bool = False,
+    named: bool = False,
 ) -> tuple[str, str]:
     """One (record, file) pair: ``(state, reason)``. ``found`` ends the record
     (A, C, E found); ``next`` tries the next file (B, D, and any free extra
     that does not answer: it was never named for the record, so it holds
     nothing); ``unsettled`` tries the next file and, with none left, holds the
     record (E not found, H); ``held`` holds it now (F, G)."""
-    state, reason = _try_one(run, n, fid, rec, meta, hook, stop_cls, extra)
+    state, reason = _try_one(run, n, fid, rec, meta, hook, stop_cls, extra, named)
     return ("next", "") if extra and state != "found" else (state, reason)
 
 
 def _try_one(
-    run: Any, n: int, fid: str, rec: dict[str, Any], meta: dict[str, Any], hook: Any, stop_cls: Any, extra: bool
+    run: Any,
+    n: int,
+    fid: str,
+    rec: dict[str, Any],
+    meta: dict[str, Any],
+    hook: Any,
+    stop_cls: Any,
+    extra: bool,
+    named: bool,
 ) -> tuple[str, str]:
     try:
         if not locate_path(run, n, fid).is_file():
             why = _priced(run, fid, meta)
             if why:
                 return ("found", "") if _read_part(run, n, fid, rec, meta, hook) else ("held", why)
-        out = locate_one(run, n, fid, rec["asked"], run._matter(), meta, hook, extra)
+        out = locate_one(run, n, fid, rec["asked"], run._matter(), meta, hook, extra, rec if named else None)
     except stop_cls as stop:
         reason = str(getattr(stop, "hold").reason)
         if not reason.startswith(limits_mod.CAP_SETTING):
@@ -299,11 +393,13 @@ def locate(run: Any, hook: Any, stop_cls: type[BaseException]) -> None:
         if n in holds:
             continue
         pending, named, found = "", False, False
-        for fid in orders(run).get(str(n)) or []:
+        ids = orders(run).get(str(n)) or []
+        documents = named_for(rec, ids, files, rank.marks_of(run))
+        for fid in ids:
             stop_request.check("records")
             extra = int((scores.get(str(n)) or {}).get(fid, 1)) == 0
             named = named or not extra
-            state, reason = _try(run, n, fid, rec, files[fid], hook, stop_cls, extra)
+            state, reason = _try(run, n, fid, rec, files[fid], hook, stop_cls, extra, fid in documents)
             if state == "found":
                 found = True
                 if rec.get("every"):
@@ -335,6 +431,7 @@ __all__ = [
     "locate",
     "locate_one",
     "locate_path",
+    "named_for",
     "order",
     "orders",
     "preflight",
@@ -342,4 +439,6 @@ __all__ = [
     "price_per_page",
     "read_all",
     "unread",
+    "whole_or_cut",
+    "WHOLE_SHARE",
 ]

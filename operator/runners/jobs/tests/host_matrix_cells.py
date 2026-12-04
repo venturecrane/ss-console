@@ -26,6 +26,7 @@ from host_matrix_kit import (
     build_broker,
     freeze_broker_clock,
     install_child,
+    machine_stopping,
     secret_names,
     seed_random,
     serve,
@@ -294,7 +295,7 @@ def _stopped_queued(r: Run) -> None:
 def _machine_stop(r: Run) -> None:
     r.submit()
     # The Machine stops once the child is under way (host_matrix_child writes the mark).
-    r.lane.stopping = lambda: any(r.seat.run_dir.glob("*jobs/*/.host-matrix-running"))
+    r.lane.stopping = machine_stopping(r.lane)
     r.tick("run, Machine stopping")
     r.lane.stopping = lambda: False
     r.launches.ending = "delivered"
