@@ -9,6 +9,9 @@ The envelope (the broker's ``drafting_job_submit`` writes exactly this)::
      "request_text": str, "file_to_matter_id": str|null, "file_to_matter_number": str|null,
      "attachments"?: [{"filename": .docx, "sha256", "b64"}],   (the request email's own Word documents)
      "cap_cents"?: int > 0,                                    (SMD's cost cap for this one job; root only)
+     "ask_no"?: int > 0,                                       (its email's second or later document of
+                                                                this class on the matter; ss-console
+                                                                ``workspace_broker/drafting_ask.py``)
      "revise"?: {"prior_job_id": <ULID>, "folder_id": str,
                  "files": [{"role", "file_id", "name", "size", "sha256"}]}}
                  (revise mode: the broker named the filed files from its delivery proof)
@@ -80,6 +83,16 @@ class DraftingJob:
     #: only LOWER the firm's cap: above it, the run refuses before anything is
     #: paid (``DraftingRun.run``).
     cap_cents: int | None = None
+    #: Which document of its class this is among those its email asks for on
+    #: the matter, from 0 (the broker's ``ask_no``). Above 0 its file names
+    #: carry the number (``finish._names``), so two never share a name.
+    ask_no: int = 0
+
+    def numbered(self, title: str) -> str:
+        """``title`` with this job's number among its email's documents of the
+        class ("Memo 2"); the title itself for the first. Code's number only,
+        never the model's words."""
+        return f"{title} {self.ask_no + 1}" if self.ask_no else title
 
     @property
     def data(self) -> Path:
@@ -124,6 +137,9 @@ def parse(data: Any, job_dir: Path) -> DraftingJob:
     cap = data.get("cap_cents")
     if cap is not None and not (isinstance(cap, int) and not isinstance(cap, bool) and cap > 0):
         raise DraftingJobError("cap_cents must be a whole number of cents above zero when present")
+    ask_no = data.get("ask_no", 0)
+    if not (isinstance(ask_no, int) and not isinstance(ask_no, bool) and ask_no >= 0):
+        raise DraftingJobError("ask_no must be a whole number, 0 or more, when present")
     return DraftingJob(
         job_dir=job_dir,
         job_id=job_id,
@@ -143,6 +159,7 @@ def parse(data: Any, job_dir: Path) -> DraftingJob:
         form_releases=_count(data.get("form_releases")),
         revise=_revise(data.get("revise")),
         cap_cents=cap,
+        ask_no=ask_no,
     )
 
 

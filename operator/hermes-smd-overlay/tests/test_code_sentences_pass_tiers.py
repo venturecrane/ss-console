@@ -126,9 +126,6 @@ def _fixed_sentences() -> list[str]:
             says.append(drafting.duplicate_say(klass, "4417", "draft", state))
         for code in drafting.FIRM_SAY:
             says.append(drafting.refusal_say(code, klass, "4417"))
-        says.append(
-            drafting.SECOND_MATTER_SAY.format(queued=drafting._doc(klass, "4417"), number="5520")
-        )
     for result, state in (
         ("applied", ""),
         ("compose_started", ""),

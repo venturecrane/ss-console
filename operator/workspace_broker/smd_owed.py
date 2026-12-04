@@ -309,11 +309,15 @@ def first_invalid(db_path: str | None, request_ref: str) -> bool:
         return False
 
 
-def close_for_job(db_path: str | None, request_ref: str, document_class: str, matter_number: str, job_id: str) -> int:
+def close_for_job(
+    db_path: str | None, request_ref: str, document_class: str, matter_number: str, job_id: str, *, keep: int = 0
+) -> int:
     """A job was accepted for the same email, class AND matter: its open owed
-    item is answered by that job, closed in the same step. One email asking for
+    items are answered by that job, closed in the same step. One email asking for
     the same kind of document on two matters still owes the other one (review
-    2026-11-19). Returns how many closed."""
+    2026-11-19), and one asking for two of a kind on one matter keeps ``keep``
+    items open, one per document it has still to start (``drafting_ask``, the
+    newest kept). Returns how many closed."""
     if not db_path:
         return 0
     try:
@@ -322,7 +326,9 @@ def close_for_job(db_path: str | None, request_ref: str, document_class: str, ma
             with conn:
                 return conn.execute(
                     "UPDATE smd_owed SET closed_at=?, closed_why=? WHERE kind IN (?, ?) AND request_ref=? "
-                    "AND document_class=? AND matter_number=? AND closed_at IS NULL",
+                    "AND document_class=? AND matter_number=? AND closed_at IS NULL AND id NOT IN ("
+                    "SELECT id FROM smd_owed WHERE kind IN (?, ?) AND request_ref=? AND document_class=? "
+                    "AND matter_number=? AND closed_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ?)",
                     (
                         _iso_utc(),
                         f"job {job_id} accepted for the same request",
@@ -331,6 +337,8 @@ def close_for_job(db_path: str | None, request_ref: str, document_class: str, ma
                         request_ref,
                         document_class,
                         matter_number,
+                        *(KIND_DRAFTING, KIND_ADDITION, request_ref, document_class, matter_number),
+                        max(int(keep), 0),
                     ),
                 ).rowcount
         finally:

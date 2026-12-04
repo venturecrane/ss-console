@@ -25,8 +25,11 @@ model relayed mechanics, or promised what the job would do. The sentences:
   the broker validated and echoed);
 * accepted, a revision of a filed draft: the revise sentence;
 * refused for a FIRM cause (``FIRM_SAY``): one plain sentence each;
-* the same email already started this kind of draft: the acknowledgment on the
-  same matter, ``SECOND_MATTER_SAY`` on another (nothing is queued for it);
+* the same email already started this draft: the sentence true for that job.
+  The same kind on another matter, or a second document of the kind the email
+  plainly asks for (two parties served, two issues), is its own job and its own
+  acknowledgment (2026-12-03, ss-console ``drafting_ask.py``; "one email starts
+  one draft of each kind" is retired);
 * refused on SMD's side (owner's ruling, 2026-11-19: our failure is not the
   attorney's problem, and he is not told of it): the NORMAL acknowledgment, but
   only when the broker answered ``smd_told: true``, i.e. it recorded the
@@ -185,20 +188,13 @@ FIRM_SAY = {
         "not started the {doc}. Please send the request again with fewer or smaller Word documents attached."
     ),
 }
-#: The same request email already queued a draft of this kind (ss-console
-#: ``drafting_verbs.REFUSAL_DUPLICATE_CODE``, keyed on the email and the class,
-#: never the matter). On the same matter it is the same request, answered with
-#: the acknowledgment; on another matter it is a second request one email cannot
-#: start, and nothing was queued for it.
+#: The same request email already queued this draft (ss-console
+#: ``drafting_verbs.REFUSAL_DUPLICATE_CODE``): the same request, answered with
+#: the sentence true for the job it queued.
 DUPLICATE_CODE = "already_queued"
 #: A drafting request that names no matter (review 2026-11-19): a required
 #: block asking for the number in plain words.
 MATTER_NUMBER_SAY = "Received. Which matter is this for? Please reply with the matter number."
-
-SECOND_MATTER_SAY = (
-    "Received. One email starts one draft of each kind, and this one already started the {queued}. "
-    "Please send the request for matter {number} in its own email."
-)
 #: The relay's "no fixed sentence for this point" say (``shared.turn_says.SAY_NONE``).
 SAY_NONE = "none"
 #: What the model is told with a ``none``: no claim about this request at all.
@@ -431,17 +427,11 @@ def _job_of(job_id: str) -> dict[str, Any] | None:
 
 
 def _duplicate(resp: dict[str, Any], klass: str, number: str) -> str:
-    """The same email already queued a draft of this kind. On the same matter it
-    is the same request: the sentence true for that job (a revision, or a draft
-    already filed or on hold). On another matter, a second request."""
-    queued = _number(resp.get("queued_matter_number"))
-    if queued != number:
-        say = SECOND_MATTER_SAY.format(queued=_doc(klass, queued), number=number)
-        return json.dumps(
-            {"accepted": False, "code": "second_matter", "say": say}, ensure_ascii=False
-        )
+    """The same email already queued this draft: the sentence true for that job
+    (a revision, or a draft already filed or on hold), on its matter."""
+    queued = _number(resp.get("queued_matter_number")) or number
     mode, state = str(resp.get("queued_mode") or ""), str(resp.get("queued_state") or "")
-    say = duplicate_say(klass, number, mode, state)
+    say = duplicate_say(klass, queued, mode, state)
     return json.dumps(
         {"accepted": True, "duplicate": DUPLICATE_CODE, "say": say}, ensure_ascii=False
     )
