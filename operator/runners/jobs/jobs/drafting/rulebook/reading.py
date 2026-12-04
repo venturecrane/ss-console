@@ -19,8 +19,14 @@ A clause from a part of the rule labelled for one response ("Response #9:",
 decides it; the model's ``standing`` alone never makes a one-matter clause
 standing.
 
-Every rule must come back with at least one clause. A refused answer is asked
-once more, told what failed; failing again raises :class:`ReadRefused`. Answers
+Code settles what it can: a quote's end punctuation, a quote that leaves words
+out ("add ... objection", each piece found in order), a ground named by another
+word of the same ground, a document type outside the rule's kinds beside one
+inside them (dropped), "[rule r1]" for r1.
+
+Every rule must come back with at least one clause. A rule is kept the first
+time every clause of it verifies; the rules still refused are asked again, told
+what failed, up to :data:`ROUNDS` asks, then :class:`ReadRefused`. Answers
 are cached per rule-text sha in ``rule-read.json`` in the job's data, so a
 resumed or re-rendered job asks nothing again.
 """
@@ -35,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from ...matter.store import write_atomic
+from ..outcome import DraftingFailed
 from ..verify.items import parse_json
 from .book import Book, Entry, entry_groups, fold, ground_groups, norm
 from .types import ACTS, DOC_TYPES, Ask, Clause
@@ -106,19 +113,55 @@ def user(rules: list[dict[str, Any]], book: Book, problems: list[str] | None = N
     return "\n".join(lines) + "\n"
 
 
-def _span(text: str, got: Any) -> str:
-    """``got`` folded when it is a span of the folded ``text``, else ""."""
+_GAP = re.compile(r"\s*(?:\.\.\.|…)\s*")
+#: The most characters a quote's left-out words may stand for.
+GAP_MAX = 80
+
+
+def _span(text: str, got: Any, gaps: bool = False) -> str:
+    """``got`` folded when it is a span of the folded ``text``, else "". Its end
+    punctuation is not the rule's words ("... the privacy objection." quoting a
+    rule that says "... the privacy objection;"). ``gaps``: a quote that leaves
+    words out ("add ... objection") is the span from its first piece to its
+    last, each piece found in order."""
     want = fold(str(got or "")).strip(" \"'")
-    return want if want and want in text else ""
+    for w in (want, want.rstrip(" .;,:")):
+        if w and w in text:
+            return w
+    pieces = [p.strip(" .;,:") for p in _GAP.split(want)] if gaps else []
+    if len(pieces) < 2 or not all(pieces):
+        return ""
+    at, start = 0, -1
+    for p in pieces:
+        found = text.find(p, at)
+        # a gap inside one sentence of the rule, never across into another of its clauses
+        if found < 0 or (start >= 0 and (found - at > GAP_MAX or any(m in text[at:found] for m in ".;"))):
+            return ""
+        start = found if start < 0 else start
+        at = found + len(p)
+    return text[start:at]
 
 
 def _doc_types(rule: dict[str, Any], raw: Any) -> tuple[tuple[str, ...], str]:
+    """The clause's document types the rule's recorded kinds allow. A type
+    outside them, or not one code knows, is dropped; refused only when none is
+    left (2026-12-03: one stray type cost the whole read)."""
     got = tuple(raw) if isinstance(raw, list) and all(isinstance(t, str) for t in raw) else ()
-    if not got or not set(got) <= set(DOC_TYPES):
-        return (), f"doc_types is one or more of {list(DOC_TYPES)}"
     kinds = rule.get("doc_kinds") or []
     allowed = {t for k in kinds for t in KIND_TYPES.get(k, ())} if kinds else set(DOC_TYPES)
-    return (got, "") if set(got) <= allowed else ((), "doc_types outside the rule's recorded document kinds")
+    kept = tuple(t for t in dict.fromkeys(got) if t in DOC_TYPES and t in allowed)
+    if kept:
+        return kept, ""
+    if not got or not set(got) & set(DOC_TYPES):
+        return (), f"doc_types is one or more of {list(DOC_TYPES)}"
+    return (), "doc_types outside the rule's recorded document kinds"
+
+
+def _groups(text: str) -> set[str]:
+    """The grounds ``text`` names, read as ``entry_groups`` reads an entry: "work
+    product privilege" is the work product ground, never the attorney-client
+    one, unless it says attorney-client too."""
+    return entry_groups(Entry("", "objection", "", (text,), (), ""))
 
 
 def _named(quote: str, book: Book, keys: Any, grounds: Any) -> tuple[tuple[str, ...], tuple[str, ...], str]:
@@ -132,7 +175,9 @@ def _named(quote: str, book: Book, keys: Any, grounds: Any) -> tuple[tuple[str, 
         if not any(fold(n) in quote for n in e.names) and not (ground_groups(quote) & entry_groups(e)):
             return (), (), f"key {k!r}: none of its short names {list(e.names)} is in the quote"
     for g in grounds:
-        if not fold(str(g)) or fold(str(g)) not in quote:
+        # by its words, or by a word of the same ground ("attorney-client" for a quote saying "privilege")
+        g = fold(str(g))
+        if not g or (g not in quote and not (_groups(g) & _groups(quote))):
             return (), (), f"ground {g!r} is not named in the quote"
     return tuple(str(k) for k in keys), tuple(fold(str(g)) for g in grounds), ""
 
@@ -171,7 +216,7 @@ def _clause(rule: dict[str, Any], n: int, raw: Any, book: Book) -> tuple[Clause 
     if not isinstance(raw, dict):
         return None, None, "a clause is an object"
     text = fold(rule_text(rule))
-    quote = _span(text, raw.get("quote"))
+    quote = _span(text, raw.get("quote"), gaps=True)
     if not quote:
         return None, None, "the quote is not copied exactly from the rule"
     if raw.get("act") not in ACTS or raw.get("when", "judged") not in WHENS:
@@ -192,33 +237,46 @@ def _clause(rule: dict[str, Any], n: int, raw: Any, book: Book) -> tuple[Clause 
 
 
 def check(raw: Any, rules: list[dict[str, Any]], book: Book) -> tuple[dict[str, dict[str, Any]], list[str]]:
-    """({rule id: {"clauses": [...], "entries": [...]}}, problems)."""
+    """({rule id: {"clauses": [...], "entries": [...]}} for each rule every
+    clause of which code verified, problems). A rule is kept or refused on its
+    own: a refused rule never costs the others."""
     got = raw.get("rules") if isinstance(raw, dict) else None
     if not isinstance(got, list):
         return {}, ['the answer is an object {"rules": [...]}']
     by_id = {str(r["rule_id"]): r for r in rules}
     out: dict[str, dict[str, Any]] = {}
+    seen: set[str] = set()
     problems: list[str] = []
     for row in got:
-        rid = str(row.get("rule") or "") if isinstance(row, dict) else ""
-        if rid not in by_id or rid in out:
+        rid = _rule_id(row.get("rule")) if isinstance(row, dict) else ""
+        if rid not in by_id or rid in seen:
             problems.append(f"rule {rid!r} is not one of the rules listed, or is listed twice")
+            out.pop(rid, None)
             continue
+        seen.add(rid)
         clauses = row.get("clauses")
         if not isinstance(clauses, list) or not clauses:
             problems.append(f"rule {rid}: at least one clause")
             continue
         rec: dict[str, Any] = {"clauses": [], "entries": []}
+        bad_rule = False
         for n, c in enumerate(clauses, 1):
             clause, entry, bad = _clause(by_id[rid], n, c, book)
             if bad:
                 problems.append(f"rule {rid} clause {n}: {bad}")
+                bad_rule = True
                 continue
             rec["clauses"].append(clause)
             rec["entries"] += [entry] if entry else []
-        out[rid] = rec
-    problems += [f"rule {rid}: missing from the answer" for rid in by_id if rid not in out]
+        if not bad_rule:
+            out[rid] = rec
+    problems += [f"rule {rid}: missing from the answer" for rid in by_id if rid not in seen]
     return out, problems
+
+
+def _rule_id(raw: Any) -> str:
+    """The rule id an answer names: "[rule r1]" and "rule r1" as the ask wrote them are "r1"."""
+    return re.sub(r"^\[?\s*(?:rule\s+)?|\s*\]$", "", str(raw if raw is not None else "").strip())
 
 
 class ReadRefused(ValueError):
@@ -245,6 +303,23 @@ def lock(data: Path) -> threading.Lock:
         return _LOCKS.setdefault(key, threading.Lock())
 
 
+#: Where a refusal's whole problem list is kept: the job's ending carries only
+#: its first 480 characters (2026-12-03: a stop's cause cut at 105 characters).
+REFUSED_DIR = "rulebook"
+
+
+def refused(data: Path, where: str, reason: str, problems: list[str]) -> DraftingFailed:
+    """The job's ending for a refusal, its whole problem list first kept at
+    ``<data>/rulebook/refused-<where>.json``."""
+    name = re.sub(r"[^\w.-]", "_", where) or "doc"
+    p = Path(data) / REFUSED_DIR / f"refused-{name}.json"
+    try:
+        save(p, json.dumps({"reason": reason, "problems": problems}, indent=1))
+    except OSError:
+        pass  # the ending stands without its record
+    return DraftingFailed(f"{reason}: {'; '.join(problems)}"[:480])
+
+
 def save(path: Path, text: str) -> None:
     """``text`` at ``path``, atomically, with a temporary name of this thread's
     own: two units writing at once never share a temporary file."""
@@ -256,13 +331,24 @@ def _save(data: Path, cache: dict[str, Any]) -> None:
     save(Path(data) / FILE, json.dumps(cache, indent=1, sort_keys=True))
 
 
-def _ask(rules: list[dict[str, Any]], book: Book, ask: Ask) -> dict[str, dict[str, Any]]:
+#: Asks per batch: the first, then for the rules still refused, twice more.
+ROUNDS = 3
+
+
+def _ask(rules: list[dict[str, Any]], book: Book, ask: Ask) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """(each rule's record, kept the first time code verifies it; the problems
+    of the rules still refused). A retry asks again only for the rules still
+    refused, told why (2026-12-03: one rule's bad clause refused its whole
+    batch, and the retry could break a rule the first answer had right)."""
+    kept: dict[str, dict[str, Any]] = {}
     problems: list[str] | None = None
-    for _ in range(2):
-        got, problems = check(parse_json(ask(STAGE, SYSTEM, user(rules, book, problems), MAX_TOKENS)), rules, book)
-        if not problems:
-            return got
-    raise ReadRefused(problems or ["no answer"])
+    for _ in range(ROUNDS):
+        todo = [r for r in rules if str(r["rule_id"]) not in kept]
+        got, problems = check(parse_json(ask(STAGE, SYSTEM, user(todo, book, problems), MAX_TOKENS)), todo, book)
+        kept.update(got)
+        if len(kept) == len(rules):
+            return kept, []
+    return kept, problems or ["no answer"]
 
 
 def read(data: Path, rules: list[dict[str, Any]], book: Book, ask: Ask | None) -> tuple[list[Clause], Book]:
@@ -283,14 +369,17 @@ def _read(data: Path, rules: list[dict[str, Any]], book: Book, ask: Ask | None) 
             raise ReadRefused([f"rule {r['rule_id']} is unread and no model call is available" for r in todo])
         for at in range(0, len(todo), BATCH):
             batch = todo[at : at + BATCH]
-            for rid, rec in _ask(batch, book, ask).items():
+            got, problems = _ask(batch, book, ask)
+            for rid, rec in got.items():
                 rule = next(r for r in batch if str(r["rule_id"]) == rid)
                 cache[sha(rule)] = {
                     "rule": rid,
                     "clauses": [c.to_dict() for c in rec["clauses"]],
                     "entries": [e.to_dict() for e in rec["entries"]],
                 }
-            _save(data, cache)
+            _save(data, cache)  # what was verified is kept, so a resumed job asks only for the rest
+            if problems:
+                raise ReadRefused(problems)
     clauses: list[Clause] = []
     entries: list[Entry] = []
     for r in rules:
