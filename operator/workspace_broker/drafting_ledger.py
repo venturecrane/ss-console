@@ -47,6 +47,12 @@ THE SUBMIT ENVELOPE (``validate_envelope``), the verb payload:
                                                         cap alone (2026-11-24, a
                                                         $35 cap SMD could enforce
                                                         only by watching).
+    subject           str (<= 200), optional            which document of the class
+                                                        this is when the email asks
+                                                        for two (the issue, or the
+                                                        party served), in the
+                                                        email's own words
+                                                        (``drafting_ask``)
 
 THE QUEUE FILE (``<queue>/<job_id>.json``), the runner's input, is the FLAT
 shape the runner is built to (``queue_record``)::
@@ -55,6 +61,7 @@ shape the runner is built to (``queue_record``)::
      "document_class", "requester", "message_ref", "request_text",
      "file_to_matter_id" | null, "file_to_matter_number" | null,
      "cap_cents"?: int,                    (only when the envelope set one)
+     "subject"?: str,                      (only when the envelope set one)
      "ask_no"?: int}                       (only above 0: the email's second or later
                                            document of the class, ``drafting_ask``)
 
@@ -67,8 +74,8 @@ spend already recorded, so the row still counts and a re-record is not billed
 twice.
 
 SUBMIT IS ATOMIC: inside one ``BEGIN IMMEDIATE`` it re-checks that this
-request email has not already queued every document of this class it asks for
-on this matter (``drafting_ask``), that no draft of the same class from another
+request email has not already queued this document (its class, matter and
+subject, ``drafting_ask``), that no draft of the same class from another
 email is unfinished on the matter, and that the cycle has a draft left.
 
 THE REPLY is once per (attempt, outcome), a compare-and-set on ``reply_key``.
@@ -154,7 +161,7 @@ CREATE_SQL = (
 )
 CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_drafting_jobs_created ON drafting_jobs(created_at)"
 #: One live job per (request email, class) until 2026-12-03, now per (email,
-#: class, number, matter) (``drafting_ask.CREATE_KEY_SQL``). A FAILED job does not hold the email (2026-10-13, the litigation
+#: class, matter, subject) (``drafting_ask.CREATE_KEY_SQL``). A FAILED job does not hold the email (2026-10-13, the litigation
 #: lane's twin rule): it filed nothing and the firm was told nothing, so the
 #: same email asked again is a legitimate fresh request. The pre-2026-10-13
 #: full index is dropped on upgrade.
@@ -231,7 +238,7 @@ def validate_envelope(req: Any) -> dict[str, Any]:
     keys = {"matter", "file_to", "requested_by", "request_ref", "request_text", "document_class"}
     # The sentence is the model's to correct its call by; cap_cents, root's own,
     # is left out of it (the frozen verb goldens hold its wording).
-    if not isinstance(req, dict) or not keys <= set(req) <= keys | {"attachments", "revise_of", CAP_KEY}:
+    if not isinstance(req, dict) or not keys <= set(req) <= keys | {"attachments", "revise_of", CAP_KEY, "subject"}:
         raise EnvelopeError(
             f"a drafting envelope carries exactly {sorted(keys)}, and optionally attachments (and, from root, revise_of)"
         )
@@ -258,6 +265,10 @@ def validate_envelope(req: Any) -> dict[str, Any]:
     klass = req["document_class"]
     if klass not in DOCUMENT_CLASSES:
         raise EnvelopeError(f"document_class must be one of {list(DOCUMENT_CLASSES)}")
+    try:
+        subject = drafting_ask.subject_of(req.get("subject"), text)
+    except ValueError as exc:
+        raise EnvelopeError(str(exc)) from None
     out = {
         "matter": matter,
         "file_to": file_to,
@@ -270,6 +281,8 @@ def validate_envelope(req: Any) -> dict[str, Any]:
         out["attachments"] = attachments
     if CAP_KEY in req:  # absent unless SMD capped this one job
         out[CAP_KEY] = cap
+    if subject:  # absent unless the email asks for two of a kind (``drafting_ask``)
+        out["subject"] = subject
     return out
 
 
@@ -446,13 +459,13 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
     # -- intake ------------------------------------------------------------
     def live_for_ref(self, ref: str, document_class: str, exclude: str) -> str | None:
         """Another non-failed job holding this (request email, class) and
-        ``exclude``'s matter and number (``drafting_ask``), so a resume of a
+        ``exclude``'s matter and subject (``drafting_ask``), so a resume of a
         failed one cannot collide with a fresh submission since."""
         conn = self._connect()
         try:
             row = conn.execute(
                 "SELECT id FROM drafting_jobs WHERE request_ref=? AND document_class=? AND id != ? "
-                "AND state != 'failed' AND (matter_id, ask_no) = (SELECT matter_id, ask_no FROM drafting_jobs "
+                "AND state != 'failed' AND (matter_id, subject) = (SELECT matter_id, subject FROM drafting_jobs "
                 "WHERE id = ?) LIMIT 1",
                 (ref, document_class, exclude, exclude),
             ).fetchone()
@@ -481,15 +494,10 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         (rolled back) what this email may not start now: its own job again, its
         revision that failed after filing, or a revision of the same documents
         still in flight."""
-        dup = conn.execute(
-            "SELECT id FROM drafting_jobs WHERE request_ref=? AND document_class=? AND matter_id=? "
-            "AND state != 'failed' ORDER BY created_at DESC LIMIT 1",
-            (env["request_ref"], klass, env["matter"]["id"]),
-        ).fetchone()
-        number = drafting_ask.slot(conn, env, klass, CLASS_LABEL[klass], revise)
-        if dup is not None and number is None:
+        number, dup = drafting_ask.slot(conn, env, klass, revise)
+        if dup is not None:
             conn.rollback()
-            raise SubmitRefused(f"that request email already queued drafting job {dup['id']}", dup["id"])
+            raise SubmitRefused(f"that request email already queued drafting job {dup}", dup)
         # A revision of this email that failed after filing some new versions:
         # it is resumed (SMD's), never started again, or the same added
         # requests land twice and the same cut takes twice as many.
@@ -556,8 +564,8 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                     )
             conn.execute(
                 "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
-                "file_to_matter_id, document_class, requester, request_ref, envelope_digest, revise_of, ask_no) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "file_to_matter_id, document_class, requester, request_ref, envelope_digest, revise_of, ask_no, subject) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     job_id,
                     now,
@@ -572,13 +580,14 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
                     digest(env),
                     revise["prior_job_id"] if revise else None,
                     number,
+                    drafting_ask.key(env.get("subject", "")),
                 ),
             )
             drafting_new_ask.record(conn, job_id, env["request_text"])
             conn.commit()
         finally:
             conn.close()
-        self._write_queue(job_id, queue_record(env, job_id, revise) | drafting_ask.queued(number))
+        self._write_queue(job_id, queue_record(env, job_id, revise) | drafting_ask.queued(number, env))
         return job_id
 
     # -- reads -------------------------------------------------------------

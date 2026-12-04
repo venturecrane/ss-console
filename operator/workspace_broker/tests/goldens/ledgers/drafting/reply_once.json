@@ -24,6 +24,7 @@
     "stage": null,
     "stage_seconds_json": null,
     "state": "delivered",
+    "subject": "",
     "updated_at": "2026-10-20T17:00:03.000Z"
   },
   "rows": [

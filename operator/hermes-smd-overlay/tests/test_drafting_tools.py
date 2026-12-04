@@ -515,17 +515,30 @@ TWO_MEMOS = (
 )
 
 
-def test_two_memos_in_one_email_are_two_submits_of_the_same_envelope(drafting) -> None:
-    """2026-12-03 (ss-console ``drafting_ask``): the broker, not the model,
-    tells a second memo from a resend, from the email's own words. The tool
-    sends today's envelope, key for key, each time. FALSIFIER: add a
-    model-written field and every envelope digest moves."""
+def test_two_memos_in_one_email_carry_their_subjects(drafting) -> None:
+    """2026-12-03 (ss-console ``drafting_ask``): a submit names which document
+    of the class it is; the broker checks the words. FALSIFIER: drop the
+    subject from the envelope and the broker takes the second memo for a retry
+    of the first."""
     mod, client = drafting
     _email(text=TWO_MEMOS)
-    one = json.loads(mod.drafting_job_submit({**MATTER, "document_class": "memo"}))
-    two = json.loads(mod.drafting_job_submit({**MATTER, "document_class": "memo"}))
+    one = json.loads(
+        mod.drafting_job_submit({**MATTER, "document_class": "memo", "subject": "the release"})
+    )
+    two = json.loads(
+        mod.drafting_job_submit(
+            {**MATTER, "document_class": "memo", "subject": "comparative fault"}
+        )
+    )
     assert one["accepted"] is True and two["accepted"] is True and one["say"] == two["say"]
-    assert len(client.envelopes) == 2 and client.envelopes[0] == client.envelopes[1]
+    assert [e["subject"] for e in client.envelopes] == ["the release", "comparative fault"]
+
+
+def test_a_submit_with_no_subject_sends_todays_envelope(drafting) -> None:
+    """FALSIFIER: always send ``subject`` and every envelope digest moves."""
+    mod, client = drafting
+    _email(text=TWO_MEMOS)
+    json.loads(mod.drafting_job_submit({**MATTER, "document_class": "memo", "subject": "  "}))
     assert set(client.envelopes[0]) == {
         "matter",
         "file_to",
