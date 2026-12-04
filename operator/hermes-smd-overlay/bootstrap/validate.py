@@ -38,6 +38,7 @@ except ImportError as exc:  # pragma: no cover - import-time guard
 
 from bootstrap import skill_settings_rules
 from bootstrap.secret_scan import finding_to_error, scan_parsed_value, scan_raw_yaml
+from shared import logic_in_code
 
 logger = logging.getLogger(__name__)
 
@@ -1443,24 +1444,13 @@ def _validate_matter_resolution_mode(
         _err(f"{prefix}: must be one of {list(MATTER_RESOLUTION_MODES)}; got {raw!r}", errors)
 
 
-#: The ``logic_in_code`` switches and their two values. Mirrors ss-console
-#: ``sections-logic-in-code.ts``; the runtime readers are the three byte-identical
-#: ``logic_in_code.py`` copies (connector, overlay ``shared/``, broker), which
-#: enforce on any value they do not recognise.
-LOGIC_IN_CODE_SWITCHES = (
-    "printed_source_check",
-    "post_record_derivation",
-    "conflict_fence",
-    "fixed_wording",
-    "wording_rules",
-    "library_setup",
-    "library_edit_notice",
-    "status_from_events",
-    "layout_into_library",
-    "rules_by_hand",
-    "paper_revise",
-)
-LOGIC_IN_CODE_MODES = ("observe", "enforce")
+#: The ``logic_in_code`` switches and their two values, read from the overlay's
+#: own runtime reader (``shared/logic_in_code.py``, byte-identical to the
+#: connector's and the broker's copies, which enforce on any value they do not
+#: recognise), so the validator and the reader cannot drift. Mirrored by ss-console
+#: ``sections-logic-in-code.ts``.
+LOGIC_IN_CODE_SWITCHES = logic_in_code.KEYS
+LOGIC_IN_CODE_MODES = logic_in_code.MODES
 
 
 def _validate_logic_in_code(cfg: dict[str, Any], errors: list[str]) -> None:

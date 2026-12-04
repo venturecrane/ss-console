@@ -282,6 +282,13 @@ class Drafter:
     #: A response unit's served requests by number (``repair_items.served_requests``),
     #: set by ``converge.served``; None for every other unit.
     served_requests: dict[int, str] | None = None
+    #: The unit's set type (``finish.Unit.variant``), which picks the firm's
+    #: exemplars of the same kind (``exemplars.pick``); None for a unit with none.
+    set_type: str | None = None
+    #: The unit's examples from the firm's Document Library
+    #: (``library_examples.attach``): when set, they stand in for the firm
+    #: file's exemplar paths (``[]``: none of this kind); None reads the paths.
+    library: list[Any] | None = None
 
     def __init__(
         self,
@@ -294,11 +301,13 @@ class Drafter:
         workers: int,
         log: Any,
         skeleton: str | None = None,
+        set_type: str | None = None,
     ) -> None:
         """``skeleton``: the class skeleton with its caption slots filled by code
-        (``caption_stage.fill_skeleton``); the firm's own when not given."""
+        (``caption_stage.fill_skeleton``); the firm's own when not given.
+        ``set_type``: the unit's set type, for its exemplars."""
         self.data, self.doorway, self.firm, self.cls, self.log = data, doorway, firm, document_class, log
-        self._skel = skeleton
+        self._skel, self.set_type = skeleton, set_type
         self.workers = workers
         self.context = "\n\n---\n\n".join([request_block(request), *context])
 
@@ -347,8 +356,17 @@ class Drafter:
         return SimpleNamespace(text=text, stop_reason=r.stop_reason)
 
     def exemplars(self) -> str:
+        """The firm's own documents of this unit's kind, trimmed: the same bytes
+        for the same firm inputs and set type (the paths in authored order)."""
         parts = []
-        for p in self.firm.exemplar_paths(self.cls)[:EXEMPLARS_USED]:
+        if self.library is not None:
+            for ex in self.library[:EXEMPLARS_USED]:
+                t = ex.text[:EXEMPLAR_CHARS]
+                parts.append(
+                    f"=== EXEMPLAR: {ex.label} (the firm's own document; its FORMAT and VOICE, never its facts) ===\n{t}"
+                )
+            return "\n\n".join(parts)
+        for p in self.firm.exemplar_paths(self.cls, self.set_type)[:EXEMPLARS_USED]:
             t = exemplar_text(p)[:EXEMPLAR_CHARS]
             parts.append(
                 f"=== EXEMPLAR: {p.name} (the firm's own document; its FORMAT and VOICE, never its facts) ===\n{t}"

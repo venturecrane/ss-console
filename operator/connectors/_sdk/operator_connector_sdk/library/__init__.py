@@ -12,6 +12,7 @@ from .copies import COPIES_REL, CopyRead, copies_dir, copy_rel, read_copy
 from .ledger import (
     CONTRACTS,
     EMPTY,
+    EXAMPLE,
     LEDGER_REL,
     MANIFEST_KEY,
     MARKED,
@@ -50,6 +51,7 @@ from .resolver import (
     Signer,
     UsedFile,
     resolve,
+    resolve_entry,
 )
 from .store import (
     FiledVersion,
@@ -67,6 +69,7 @@ __all__ = [
     "CONTRACTS",
     "COPY_MISSING",
     "EMPTY",
+    "EXAMPLE",
     "INTEGRITY_FAILURE",
     "LEDGER_REL",
     "MANIFEST_KEY",
@@ -109,6 +112,7 @@ __all__ = [
     "read_copy",
     "read_installed",
     "resolve",
+    "resolve_entry",
     "slot_name",
     "slot_problems",
     "validate_ledger",

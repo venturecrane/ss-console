@@ -1000,6 +1000,7 @@ export interface LogicInCode {
   layout_into_library?: LogicInCodeMode
   rules_by_hand?: LogicInCodeMode
   paper_revise?: LogicInCodeMode
+  library_examples?: LogicInCodeMode
 }
 
 /**

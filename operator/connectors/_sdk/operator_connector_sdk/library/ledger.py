@@ -23,7 +23,17 @@ the list. One entry per (kind, attorney or none) slot:
                  (``[[name]]``, the firm-base code); "prototypes": a firm document
                  holding one tagged prototype paragraph or table of each kind
                  (``PROTO:<kind>``), which the demand writer clones
-                 (``jobs/demand/house.py``)
+                 (``jobs/demand/house.py``); "example": one of the firm's own
+                 finished documents, kept whole, whose wording and voice a first
+                 draft of the kind follows (2026-12-03). An example is not a
+                 base: several may be accepted for one slot, in order, and
+                 :meth:`Ledger.entry_for` never returns one
+    set_type     OPTIONAL, an example only: the kind of discovery set it is
+                 (``requests_for_admission``), so a response to requests for
+                 admission follows the firm's own response to requests for
+                 admission and never its response to requests for production.
+                 Absent for an example of any set type and on every other entry,
+                 so a ledger written before it existed reads, and dumps, the same
     accepted_by  who said yes
     accepted_at  when, ISO 8601 UTC
     replaces     the slot's previous accepted file (file_id, version, sha256),
@@ -39,17 +49,15 @@ A replaced entry moves to ``superseded``, so the ledger answers "what did we use
 before" without a second store.
 
 A LATER RELEASE'S ENTRY IS KEPT, NOT REFUSED (2026-12-03). An entry whose
-``contract`` is a word this code does not know is a later release's (the drafting
-lane's "example", a finished firm document a first draft follows). It is not
+``contract`` is a word this code does not know is a later release's. It is not
 checked, not read and not counted in a slot: it rides in ``Ledger.others`` (and
 ``others_superseded``) exactly as written, a rewrite puts it back after the known
 entries, and the spec applier still installs the copy it names
 (:meth:`Ledger.file_shas`), so a seat rolled back past that release keeps
-drafting on its bases and loses nothing it will need again. A known entry's
-``set_type`` key (that release's discovery set type) is ignored the same way.
-Only a lowercase word (``[a-z][a-z_]*``) that is not a known contract written
-another way counts: "Styles", "styles ", "style" or "STYLES" is a typo of a base,
-checked in full and refused as before, never a base silently gone from its slot.
+drafting on its bases and loses nothing it will need again. Only a lowercase
+word (``[a-z][a-z_]*``) that is not a known contract written another way counts:
+"Styles", "styles ", "style" or "STYLES" is a typo of a base, checked in full and
+refused as before, never a base silently gone from its slot.
 
 WHERE IT LIVES ON A SEAT, and what writes it. In the seat's root-owned spec
 store, beside ``layout.json``: ``<SMD_SPEC_DIR>/library/accepted.json``
@@ -94,15 +102,19 @@ MANIFEST_KEY = "library_ledger"
 STYLES = "styles"
 MARKED = "marked"
 PROTOTYPES = "prototypes"
-CONTRACTS = (STYLES, MARKED, PROTOTYPES)
+EXAMPLE = "example"
+CONTRACTS = (STYLES, MARKED, PROTOTYPES, EXAMPLE)
 
 OK = "ok"
 EMPTY = "empty"
 UNUSABLE = "unusable"
 
 _SHA = re.compile(r"^[0-9a-f]{64}$")
-#: The shape of a contract word a later release may add (``example``).
+#: The shape of a contract word a later release may add.
 _CONTRACT_WORD = re.compile(r"[a-z][a-z_]*")
+#: The kinds whose example names the set type it is: a discovery example of no
+#: set type would stand in for every type, and a draft follows its own type only.
+TYPED_EXAMPLE_KINDS = ("discovery_set", "discovery_response")
 _SLOT = re.compile(r"^([a-z][a-z0-9_]*)(?:\.([a-z][a-z0-9_]*))?$")
 _WHEN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
 _ENTRY_KEYS = frozenset(
@@ -121,9 +133,9 @@ _ENTRY_KEYS = frozenset(
 _REPLACED_KEYS = frozenset({"file_id", "version", "sha256"})
 CHART_SOURCE = "chart_source"
 CHART_FROM = ("firm_memo", "body_look")
+SET_TYPE = "set_type"
+_OPTIONAL_KEYS = frozenset({CHART_SOURCE, SET_TYPE})
 _TOP_KEYS = frozenset({"schema_version", "entries", "superseded"})
-#: A later release's optional key on an entry, read past (module docstring).
-_IGNORED_KEYS = frozenset({"set_type"})
 
 
 class LedgerInvalid(ValueError):
@@ -157,10 +169,15 @@ class Entry:
     accepted_at: str
     replaces: Replaced | None = None
     chart_source: dict[str, str] | None = None
+    set_type: str | None = None
 
     @property
     def slot(self) -> tuple[str, str | None]:
         return (self.kind, self.attorney)
+
+    @property
+    def is_example(self) -> bool:
+        return self.contract == EXAMPLE
 
 
 #: An acceptance is an entry before it is placed: ``replaces`` is the ledger's
@@ -184,10 +201,20 @@ class Ledger:
         }
 
     def entry_for(self, kind: str, attorney: str | None) -> Entry | None:
+        """The slot's accepted base (never an example)."""
         for entry in self.entries:
-            if entry.slot == (kind, attorney):
+            if entry.slot == (kind, attorney) and not entry.is_example:
                 return entry
         return None
+
+    def examples_for(
+        self, kind: str, set_type: str | None, attorney: str | None
+    ) -> tuple[Entry, ...]:
+        """The examples accepted for exactly (kind, set_type, attorney), in acceptance order."""
+        want = (kind, set_type, attorney)
+        return tuple(
+            e for e in self.entries if e.is_example and (e.kind, e.set_type, e.attorney) == want
+        )
 
 
 @dataclass(frozen=True)
@@ -296,10 +323,10 @@ def _later(raw: Any) -> bool:
 def _entry_problems(where: str, raw: Any) -> list[str]:
     if not isinstance(raw, dict):
         return [f"{where} is not an object"]
-    if set(raw) - {CHART_SOURCE} - _IGNORED_KEYS != _ENTRY_KEYS:
+    if set(raw) - _OPTIONAL_KEYS != _ENTRY_KEYS:
         missing, extra = (
             sorted(_ENTRY_KEYS - set(raw)),
-            sorted(set(raw) - _ENTRY_KEYS - {CHART_SOURCE} - _IGNORED_KEYS),
+            sorted(set(raw) - _ENTRY_KEYS - _OPTIONAL_KEYS),
         )
         return [f"{where} has missing keys {missing} or unknown keys {extra}"]
     out = [
@@ -321,7 +348,25 @@ def _entry_problems(where: str, raw: Any) -> list[str]:
     if not isinstance(raw["accepted_at"], str) or not _WHEN.match(raw["accepted_at"]):
         out.append(f"{where}.accepted_at is not ISO 8601 UTC")
     out += chart_source_problems(where, raw.get(CHART_SOURCE))
+    out += _set_type_problems(where, raw)
     return out + _replaced_problems(where, raw["replaces"])
+
+
+def _set_type_problems(where: str, raw: dict[str, Any]) -> list[str]:
+    """An example's set type is one identifier word; no other entry carries one,
+    and an example replaces nothing (several are accepted for one slot)."""
+    out = []
+    if SET_TYPE in raw:
+        st = raw[SET_TYPE]
+        if raw["contract"] != EXAMPLE:
+            out.append(f"{where}.set_type is for an example only")
+        elif not isinstance(st, str) or not re.match(r"^[a-z][a-z0-9_]*$", st):
+            out.append(f"{where}.set_type is not a set type word")
+    if raw["contract"] == EXAMPLE and raw["replaces"] is not None:
+        out.append(f"{where}.replaces must be null for an example")
+    if raw["contract"] == EXAMPLE and raw["kind"] in TYPED_EXAMPLE_KINDS and not raw.get(SET_TYPE):
+        out.append(f"{where}.set_type is required: a {raw['kind']} example names its set type")
+    return out
 
 
 def validate_ledger(doc: Any) -> list[str]:
@@ -341,11 +386,17 @@ def validate_ledger(doc: Any) -> list[str]:
             out += [] if _later(raw) else _entry_problems(f"{name}[{i}]", raw)
     if out:
         return out
-    seen: set[tuple[Any, Any]] = set()
+    seen: set[tuple[Any, ...]] = set()
     for raw in (r for r in doc["entries"] if not _later(r)):
-        slot = (raw["kind"], raw["attorney"])
-        if slot in seen:
-            out.append(f"two accepted files for kind {slot[0]!r}, attorney {slot[1]!r}")
+        if raw["contract"] == EXAMPLE:
+            key = (raw["kind"], raw.get(SET_TYPE), raw["attorney"], raw["sha256"])
+            slot: tuple[Any, ...] = (EXAMPLE, *key)
+            if slot in seen:
+                out.append(f"the same example twice for kind {slot[1]!r}, set type {slot[2]!r}")
+        else:
+            slot = (raw["kind"], raw["attorney"])
+            if slot in seen:
+                out.append(f"two accepted files for kind {slot[0]!r}, attorney {slot[1]!r}")
         seen.add(slot)
     return out
 
@@ -366,6 +417,7 @@ def _entry(raw: dict[str, Any]) -> Entry:
         accepted_at=raw["accepted_at"],
         replaces=Replaced(rep["file_id"], rep["version"], rep["sha256"]) if rep else None,
         chart_source=dict(raw[CHART_SOURCE]) if raw.get(CHART_SOURCE) else None,
+        set_type=raw.get(SET_TYPE),
     )
 
 
@@ -387,6 +439,8 @@ def _entry_json(entry: Entry) -> dict[str, Any]:
     if entry.chart_source is not None:  # as given: the validator names any shape that is not one
         cs = entry.chart_source
         out[CHART_SOURCE] = dict(cs) if isinstance(cs, dict) else cs
+    if entry.set_type is not None:  # written only when present: older ledgers dump the same
+        out[SET_TYPE] = entry.set_type
     return out
 
 
@@ -434,6 +488,8 @@ def accept(ledger: Ledger, acceptance: Acceptance) -> Ledger:
         problems.append("acceptance.replaces is the ledger's to fill, not the caller's")
     if problems:
         raise AcceptanceInvalid("; ".join(problems))
+    if acceptance.is_example:
+        return _add_example(ledger, acceptance)
     current = ledger.entry_for(acceptance.kind, acceptance.attorney)
     if (
         current is not None
@@ -456,9 +512,18 @@ def accept(ledger: Ledger, acceptance: Acceptance) -> Ledger:
         acceptance,
         replaces=Replaced(current.file_id, current.version, current.sha256) if current else None,
     )
-    kept = tuple(e for e in ledger.entries if e.slot != placed.slot)
+    kept = tuple(e for e in ledger.entries if e.is_example or e.slot != placed.slot)
     superseded = ledger.superseded + ((current,) if current else ())
     return replace(ledger, entries=kept + (placed,), superseded=superseded)
+
+
+def _add_example(ledger: Ledger, acceptance: Acceptance) -> Ledger:
+    """An example joins its slot's list at the end; the very file already there
+    (same bytes) returns the ledger unchanged. Nothing is replaced."""
+    have = ledger.examples_for(acceptance.kind, acceptance.set_type, acceptance.attorney)
+    if any(e.sha256 == acceptance.sha256 for e in have):
+        return ledger
+    return replace(ledger, entries=ledger.entries + (acceptance,))
 
 
 # ---- the installed ledger -----------------------------------------------------------
@@ -523,6 +588,7 @@ __all__ = [
     "CHART_SOURCE",
     "CONTRACTS",
     "EMPTY",
+    "EXAMPLE",
     "LEDGER_REL",
     "MANIFEST",
     "MANIFEST_KEY",
@@ -530,7 +596,9 @@ __all__ = [
     "OK",
     "PROTOTYPES",
     "SCHEMA_VERSION",
+    "SET_TYPE",
     "STYLES",
+    "TYPED_EXAMPLE_KINDS",
     "UNUSABLE",
     "Acceptance",
     "AcceptanceInvalid",

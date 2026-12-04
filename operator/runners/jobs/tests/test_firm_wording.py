@@ -75,7 +75,7 @@ class _DraftingFirm:
     def prompt(self, cls: str, stage: str) -> str:
         return f"PROMPT {cls} {stage}"
 
-    def exemplar_paths(self, cls: str) -> list[Path]:
+    def exemplar_paths(self, cls: str, set_type: str | None = None) -> list[Path]:
         return []
 
 

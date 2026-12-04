@@ -238,6 +238,16 @@ def _check(
     return Resolution(status=RESOLVED, kind=kind, signer=signer, file=base.file, newer=newer, data=blob)
 
 
+def resolve_entry(store: LibraryStore, entry: Entry, copies_dir: str | Path) -> Resolution:
+    """One accepted entry's bytes, checked as a base's are: an entry SMD stocked
+    from a firm's filed paper from the seat's kept copy alone, any other from
+    that copy once the library still holds the accepted version. For a caller
+    that already chose the entry (an example, ``Ledger.examples_for``); RESOLVED
+    carries ``data``, every other answer names why and carries none."""
+    scope = FIRM_FILE if entry.attorney is None else ATTORNEY_FILE
+    return _check(store, entry.kind, None, entry, scope, copies_dir)
+
+
 def replace_status(res: Resolution, status: str, reason: str) -> Resolution:
     """``res`` with another status and reason, and never any bytes."""
     return Resolution(status=status, kind=res.kind, reason=reason, signer=res.signer, file=res.file, newer=res.newer)
@@ -298,4 +308,5 @@ __all__ = [
     "choose_signer",
     "replace_status",
     "resolve",
+    "resolve_entry",
 ]

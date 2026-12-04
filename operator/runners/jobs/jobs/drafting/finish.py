@@ -40,6 +40,7 @@ from .. import firm_wording
 from ..demand import deliver, finalpass, quotefix, summarize
 from . import caption_stage, citefix, compose, converge, format_check, gate, nestquote, page_limits, pincheck, quote_end
 from . import base_lay, counts, firm_frame, library_pick, pleading, prerender, render, review as review_mod, sets
+from . import library_examples as examples
 from . import grounding, notes as notes_mod, parties as parties_mod, settle as settle_mod, response_owned, unit_holds
 from . import amended, exhibit_index, exhibit_plan, exhibit_stage, repair_budget, repair_guard, served as served_mod
 from .meetconfer import memo as mc_memo
@@ -101,12 +102,10 @@ def writer(run: Any, data: Path, key: str, variant: str | None, context: list[st
     """The one writer a lane builds, a first draft's unit or a change's touched
     units (``Drafter.write_units``): the job's caption in the skeleton, the
     set's ledger tag, and the firm's rules for ``variant`` attached."""
-    cp = run.data / "caption.json"
-    cap = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None
     door = SetDoorway(run.doorway, key) if key else run.doorway
-    skeleton = caption_stage.fill_skeleton(run.firm.skeleton(run.cls), cap)
     args = (data, door, run.firm, run.cls, run.job.request_text, context, workers, run.log)
-    return firm_wording.attach(compose.Drafter(*args, skeleton=skeleton), run.data, variant)
+    d = compose.Drafter(*args, skeleton=caption_stage.filled_skeleton(run.firm, run.cls, run.data), set_type=variant)
+    return examples.attach(firm_wording.attach(d, run.data, variant), run, key)
 
 
 class Finish(FinishReview):
@@ -532,6 +531,7 @@ class Finish(FinishReview):
                     *self.rule_notes,
                     *exhibit_index.notes(u.data),
                     *response_owned.notes(u.data),
+                    *examples.notes(self, u.data, self.firm.exemplar_note(self.cls, u.variant)),  # library_examples.py
                     *(amended.unit_notes(self.data, u.key) if amended.is_unit(u.label) else []),
                 ],
                 "render_report": report.get("notes", []),
