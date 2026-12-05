@@ -52,6 +52,21 @@ STEPS: dict[str, str] = {
 #: ``smd_noted`` line ("named in the notes") sent SMD looking for a line that
 #: is not there.
 CODE_STEPS: dict[str, str] = {
+    # Not the request's fault (the class line says code could not read it): our installed rules store.
+    "rule_store_unusable": (
+        "Held before anything was paid: the firm's installed wording rules cannot be trusted. Read the "
+        "rule_store_unusable alert for the cause, repair the installed rules on the seat, then queue the request "
+        "again."
+    ),
+    # Not a fault to fix in code: a filing whose state only the matter's folder can tell (stages/upload.EXITS).
+    "filing_send_unknown": (
+        "A file's send failed and whether it reached the matter is unknown; running the job again sends nothing. "
+        "Read the job's folder on the matter, then finish the filing by hand and record it."
+    ),
+    "filing_record_predates": (
+        "The job's filing record is older than the sent flag, so what was sent cannot be told from it; running the "
+        "job again sends nothing. Read the job's folder on the matter, then finish the filing by hand and record it."
+    ),
     # Not "outside what the Operator drafts": a firm rule code could not meet on this document, and
     # running it again stops the same way (endings.py: not resumable).
     "rule_unmet": (
@@ -159,6 +174,9 @@ TRIAGE: dict[str, str] = {
     "prior_draft_routed": "firm_told",
     "finisher_unfiled": "finisher_unfiled",
     "finisher_partial": "finisher_partial",
+    "rule_store_unusable": "smd_request",
+    "filing_send_unknown": "smd_fix",
+    "filing_record_predates": "smd_fix",
 }
 
 

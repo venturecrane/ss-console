@@ -59,6 +59,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import firm_wording, limits as limits_mod, paid, proof_mode, request_additions, request_size, stop_request
+from ..filing import EXIT_PRE_FLAG, EXIT_SEND_UNKNOWN
 from ..demand import deliver, preflight, pull, summarize, transcribe
 from ..demand.firm import DemandFirm
 from operator_connector_sdk.library import readers
@@ -90,7 +91,6 @@ from .rulebook import left_notes
 from .run_ask import DoorwayAsk
 from .run_free import RESPONSE as RESPONSE, FreeStages
 from .served_plan import DiscoveryPlan
-from . import plan_early
 from .outcome import REASON, DraftingFailed, DraftingHold, Verdict
 
 
@@ -220,8 +220,11 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         self.notes: list[str] = []
         #: What the note with the document says about the rules (firm_rules.py).
         self.rule_notes: list[str] = []
-        #: The firm's installed layout rules this job follows (firm_rules.py).
-        self.rule_layout = rules_for_job(self)
+        #: The firm's installed layout rules this job follows (firm_rules.py). Laid
+        #: when the request door closes (``_close_request``): which paper the rules
+        #: are proven on is the request's to say, so it is read behind the door too.
+        self.rule_layout: dict[str, Any] = {}
+        self._door_closed = False
 
     # ---- plumbing ------------------------------------------------------------------
     @property
@@ -253,16 +256,28 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
 
     def _close_request(self) -> None:
         """From here the request is read, so it stops taking additions; what was
-        added before this is in the job file (``request_additions.py``).
+        added before this is in the job file (``request_additions.py``). Called
+        before the first stage that reads the request on every path of the walk
+        (a stage that decides from it what to draft, on which parties, on which
+        paper); once per process, a second call changes nothing.
+
+        2026-12-04 (review DC1): a discovery set's plan was frozen from the
+        request before the door closed, so "also requests for admission" was
+        answered as reaching the job and never drafted. The suite holds every
+        walk to it (``tests/conftest.py``, ``RequestBehindTheDoor``).
 
         A door this process cannot open (2026-11-24: a root-made lock, mode 0640)
         is a named, resumable failure: every paid stage is kept, and the next
         attempt opens it because the daemon hands the job dir to the child first."""
+        if self._door_closed:
+            return
         try:
             request_additions.close_door(self.job.job_dir)
         except request_additions.DoorUnopenable as exc:
             raise DraftingFailed(f"request_door_unopenable: {exc.strerror}; resume keeps the paid stages") from None
         self.job = job_mod.load(self.job.job_dir)
+        self._door_closed = True
+        self.rule_layout = rules_for_job(self)
 
     def _exemplar(self, who: Any) -> None:
         """The firm's own file for this class, or the job stops here, before
@@ -442,6 +457,12 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             raise DraftingFailed(str(rec["said"]))  # the upload stage's sha read-back: not our bytes
         if rec["exit"] == 1:
             raise DraftingHold(f"filing_refused: {rec.get('said') or 'the upload stage refused'}")
+        # A send of unknown outcome, or a record older than the sent flag: a person
+        # reads the folder, so neither is a short read-back (review 2026-12-04).
+        if rec["exit"] == EXIT_SEND_UNKNOWN:
+            raise DraftingFailed(f"filing_send_unknown: {deliver.unresolved(rec['exit'])}")
+        if rec["exit"] == EXIT_PRE_FLAG:
+            raise DraftingFailed(f"filing_record_predates: {deliver.unresolved(rec['exit'])}")
         if rec["exit"] != 0:
             raise DraftingFailed(SHORT)
         # Proven, not claimed (2026-10-13): every filed file downloaded by id
@@ -503,26 +524,12 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         if self.placing():
             # The attorney's own sets: no transcription, no digest, no compose.
             # The caption is read off the court's paper; his text is placed as
-            # it is (placing.py).
-            self._stage("caption", self._caption)
+            # it is (placing.py). The caption read looks for every party the request names.
             self._close_request()
+            self._stage("caption", self._caption)
             self._place_finish()
             return self._file()
-        if self.cls == RESPONSE:
-            # PR3 hook: the plan, then the scope, then the estimate over what is read.
-            self._plan_before_spend()
-            self._stage("scope", self._scope)
-            self._estimate()
-        else:
-            self._estimate()
-            # A response job's served sets, before anything is paid (served_plan.py).
-            self._plan_before_spend()
-            if self.cls == "discovery_set" and plan_early.settled(self.data):
-                # The caption and the party plan before the file is read, when the
-                # paper read now is the one read after (plan_early.py): a party the
-                # matter does not have stops after one caption read.
-                self._stage("caption", self._caption)
-                self._stage("plan", self.units)
+        self._before_the_read()
         transcribing = not self._is_done("transcribe")
         self._stage(
             "transcribe",
@@ -565,9 +572,10 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
         self._stage("repair_index", lambda: repair_guard.prebuild(self.data, digest, self._corpus_text(), self.log))
         if self.cls in CHARGES_CLASSES:
             self._stage("howell", self._howell)
+        # The caption read looks for every party the request names, and compose reads all of it.
+        self._close_request()
         if self.cls in COURT_CLASSES:
             self._stage("caption", self._caption)
-        self._close_request()
         self._finish(digest)
         return self._file()
 

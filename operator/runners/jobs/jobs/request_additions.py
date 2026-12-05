@@ -14,10 +14,15 @@ in ``child.run_child`` for as long as a job runs, so ``take`` runs from that
 wait, from the idle sleep and from every tick: all on the lane's own thread,
 which is also the only thing that claims a queue file.
 
-THE DOOR. A paid stage already done is never redone: a job reads its request only
-from compose on, so the words are good until then, and no stop or resume is
-needed. The child closes the door (:func:`close_door`) before the first stage
-that reads the request, and only then reloads its job file. Both sides hold a
+THE DOOR. A paid stage already done is never redone, so words are good until
+the first stage that reads the request, and no stop or resume is needed. The
+child closes the door (:func:`close_door`) before that stage, whichever it is
+(compose, or earlier: a caption read that looks for the parties the request
+names, a plan of which sets to draft), and only then reloads its job file.
+2026-12-04 (review DC1): a discovery set planned before its door closed, so
+"also requests for admission" was answered applied and never drafted; the
+jobs suite now fails any drafting walk that reads the request with the door
+open (``tests/conftest.py``). Both sides hold a
 ``flock`` across their one decision, so the daemon's "applied" can never be
 told to a job that has already read the request: either the words were written
 before the door closed, and the reload has them, or the door was closed and the

@@ -21,6 +21,7 @@ from . import (
     amended,
     challenge,
     parties,
+    plan_early,
     provenance,
     response_owned,
     rules_uncoded,
@@ -31,6 +32,7 @@ from . import (
 )
 from .forms import lane_hook, read_stage
 from .outcome import DraftingFailed
+from .run_free import RESPONSE
 from .served import PLAN_STOPS, PLANNED_CLASSES, clients_of, frozen, has_plan, outcomes, plan_units, review_map
 from ..attorneys.seat import roster_for
 from .served import stop_note
@@ -59,6 +61,33 @@ class DiscoveryPlan:
         def units(self) -> list[Any]: ...
         def _names(self, u: Any = None) -> dict[str, str]: ...
         def _served_on(self) -> list[str]: ...
+        def _close_request(self) -> None: ...
+        def _estimate(self) -> None: ...
+        def _scope(self) -> None: ...
+        def _caption(self) -> None: ...
+
+    def _before_the_read(self) -> None:
+        """What a job settles before its file is read (``run._walk``): the
+        estimate, and for a discovery job its plan. The request door closes
+        (``run._close_request``) before the first of them that reads the request:
+        the finder, which reads it for the served sets to answer, and the early
+        caption and plan, which read it for which sets, on which parties."""
+        if self.cls == RESPONSE:
+            # PR3 hook: the plan, then the scope, then the estimate over what is read.
+            self._close_request()
+            self._plan_before_spend()
+            self._stage("scope", self._scope)
+            self._estimate()
+            return
+        self._estimate()
+        self._plan_before_spend()  # a planned class's served sets, before anything is paid
+        if self.cls == "discovery_set" and plan_early.settled(self.data):
+            # The caption and the party plan before the file is read, when the
+            # paper read now is the one read after (plan_early.py): a party the
+            # matter does not have stops after one caption read.
+            self._close_request()
+            self._stage("caption", self._caption)
+            self._stage("plan", self.units)
 
     def _plan_before_spend(self) -> None:
         """A response job's served sets, after the estimate and before the

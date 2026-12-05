@@ -486,7 +486,10 @@ class DemandRun:
                 oc.coded(oc.FILING_REFUSED, f"filing refused: {rec.get('said') or 'the upload stage refused'}")
             )
         if rec["exit"] != 0:
-            raise DemandFailed(oc.coded(oc.UPLOAD_UNFINISHED, f"file: {review_stage.SHORT}"))
+            # A send of unknown outcome, or a record older than the sent flag, is no short read-back:
+            # the upload stage's own sentence says which (review 2026-12-04).
+            why = deliver.unresolved(rec["exit"]) or review_stage.SHORT
+            raise DemandFailed(oc.coded(oc.UPLOAD_UNFINISHED, f"file: {why}"))
         return Verdict(
             "delivered",
             stage="file",
