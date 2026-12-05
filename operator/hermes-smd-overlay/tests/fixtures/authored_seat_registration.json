@@ -1711,6 +1711,10 @@
    ],
    [
     "pre_llm_call",
+    "hermes-smd-couples-settings"
+   ],
+   [
+    "pre_llm_call",
     "hermes-smd-establishment"
    ],
    [

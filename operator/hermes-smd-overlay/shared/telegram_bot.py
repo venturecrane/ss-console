@@ -14,6 +14,7 @@ re-raised without the URL. The token never reaches a log.
 from __future__ import annotations
 
 import json
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -27,7 +28,17 @@ MAX_TEXT = 4096
 
 
 class TelegramSendError(RuntimeError):
-    """The Bot API did not accept the message. The message never names the token."""
+    """The Bot API did not accept the message. The message never names the token.
+
+    ``definite`` is True when the message certainly was not posted (nothing was
+    sent, or Telegram answered and refused it) and False when the request may
+    have reached Telegram before it failed (a timeout, a dropped connection). A
+    caller that retries must retry only a definite failure, or a person could
+    get the same message twice."""
+
+    def __init__(self, message: str, *, definite: bool = True) -> None:
+        super().__init__(message)
+        self.definite = definite
 
 
 def send_message(chat_id: str, text: str) -> int:
@@ -56,8 +67,17 @@ def send_message(chat_id: str, text: str) -> int:
         # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected - scheme and host are the constant _API (https); only the token and the fixed method name vary, so no caller can steer this to file:// or another host
         with urllib.request.urlopen(req, timeout=_TIMEOUT_S) as resp:  # noqa: S310
             body: Any = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        # A 4xx (429 included) is Telegram refusing the message: nothing was
+        # posted. A 5xx says nothing either way; the message may be out.
+        raise TelegramSendError(
+            f"Bot API sendMessage refused: HTTP {exc.code}",
+            definite=400 <= exc.code < 500,
+        ) from None
     except Exception as exc:  # noqa: BLE001 — strip the URL (it holds the token)
-        raise TelegramSendError(f"Bot API sendMessage failed: {type(exc).__name__}") from None
+        raise TelegramSendError(
+            f"Bot API sendMessage failed: {type(exc).__name__}", definite=False
+        ) from None
     if not isinstance(body, dict) or not body.get("ok"):
         desc = body.get("description") if isinstance(body, dict) else None
         raise TelegramSendError(f"Bot API sendMessage returned not ok: {desc}")

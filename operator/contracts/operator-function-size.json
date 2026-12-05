@@ -120,7 +120,6 @@
     "hermes-smd-overlay/plugins/hermes-smd-trust/__init__.py::_dispatch_internal_message": 28,
     "hermes-smd-overlay/plugins/hermes-smd-trust/send_as.py::propose": 16,
     "hermes-smd-overlay/plugins/hermes-smd-webhook-router/__init__.py::_dispatch": 40,
-    "hermes-smd-overlay/shared/couples_settings.py::parse_changes": 21,
     "hermes-smd-overlay/shared/escalation_ledger.py::validate_append": 26,
     "hermes-smd-overlay/shared/format_check.py::check": 16,
     "hermes-smd-overlay/shared/heartbeat.py::build_payload": 45,

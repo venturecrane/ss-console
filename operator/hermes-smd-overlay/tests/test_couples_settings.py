@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -629,9 +629,13 @@ def test_the_tools_register_only_on_a_seat_with_people(monkeypatch, tmp_path):
     class Ctx:
         def __init__(self) -> None:
             self.tools: list[str] = []
+            self.hooks: list[str] = []
 
         def register_tool(self, **kw: Any) -> None:
             self.tools.append(kw["name"])
+
+        def register_hook(self, name: str, callback: Any) -> None:
+            self.hooks.append(name)
 
     doc = seat_doc()
     doc.pop("people")
@@ -639,11 +643,12 @@ def test_the_tools_register_only_on_a_seat_with_people(monkeypatch, tmp_path):
     write_seat(monkeypatch, tmp_path, doc)
     ctx = Ctx()
     load_plugin("hermes-smd-couples-settings").register(ctx)
-    assert ctx.tools == []
+    assert ctx.tools == [] and ctx.hooks == []
     write_seat(monkeypatch, tmp_path, seat_doc())
     ctx = Ctx()
     load_plugin("hermes-smd-couples-settings").register(ctx)
     assert sorted(ctx.tools) == ["couples_settings_change", "couples_settings_read"]
+    assert ctx.hooks == ["pre_llm_call"]
     space._reset_cache_for_tests()
 
 
@@ -708,3 +713,214 @@ def test_a_persons_run_is_told_who_it_is_writing_to_and_who_their_partner_is(
     block = json.loads(capsys.readouterr().out.splitlines()[0])[couples_gate.CONTEXT_KEY]
     assert block["person_name"] == reader["name"]
     assert block["partner_names"] == [partner["name"]]
+
+
+# ---------------------------------------------------------------------------
+# 8. A written message: a partner's own words at the exact minute they chose
+# ---------------------------------------------------------------------------
+
+QUESTION = 'What is it that you miss about "B" today?\nTake your time 🌵'
+
+
+def _written(**over: Any) -> dict[str, Any]:
+    item = {
+        "op": "add_routine",
+        "kind": "written-message",
+        "for": "p2",
+        "days": list(couples_gate.DAYS),
+        "time": "14:27",
+        "text": QUESTION,
+    }
+    item.update(over)
+    return item
+
+
+def test_a_written_message_is_kept_byte_for_byte_at_any_minute(seat, monkeypatch):
+    """FALSIFIER: strip or render the text, or keep the quarter rule for it."""
+    set_timezone(seat, monkeypatch)
+    telegram_dm(monkeypatch, A_TG)
+    out = change(seat, [_written()])
+    assert out.startswith("DONE"), out
+    (routine,) = stored()["routines"]
+    assert routine["text"] == QUESTION
+    assert routine["time"] == "14:27" and routine["space"] == "person:p2"
+    assert routine["set_by"] == "p1" and isinstance(routine["set_at"], int)
+    # The confirmation quotes the stored text back for the partner to check.
+    quoted = json.dumps(QUESTION, ensure_ascii=False)
+    assert (
+        f"- New: written message for Ben, every day at 2:27 PM (America/Los_Angeles): {quoted}"
+        in out
+    )
+
+
+def test_the_settings_log_never_holds_the_words(seat, monkeypatch):
+    """FALSIFIER: pass the quoted summary to apply_changes."""
+    set_timezone(seat, monkeypatch)
+    telegram_dm(monkeypatch, A_TG)
+    assert change(seat, [_written()]).startswith("DONE")
+    rid = stored()["routines"][0]["id"]
+    out = change(seat, [{"op": "change_routine", "routine": rid, "text": "Second words"}])
+    assert out.startswith("DONE"), out
+    entries = json.dumps(stored()["log"], ensure_ascii=False)
+    assert "miss about" not in entries and "Second words" not in entries
+    assert "written message for Ben" in entries
+
+
+def test_only_new_words_change_who_set_a_written_message(seat, monkeypatch):
+    """Pausing, resuming or moving a partner's message does not make you its
+    author; rewriting its words does. FALSIFIER: stamp set_by on every change."""
+    set_timezone(seat, monkeypatch)
+    telegram_dm(monkeypatch, A_TG)
+    assert change(seat, [_written()]).startswith("DONE")
+    rid = stored()["routines"][0]["id"]
+    telegram_dm(monkeypatch, B_TG)
+    for item in (
+        {
+            "op": "pause_routine",
+            "routine": rid,
+            "until": (date.today() + timedelta(days=7)).isoformat(),
+        },
+        {"op": "resume_routine", "routine": rid},
+        {"op": "change_routine", "routine": rid, "time": "15:04", "days": ["fri"]},
+    ):
+        out = change(seat, [item])
+        assert out.startswith("DONE"), out
+        (routine,) = stored()["routines"]
+        assert routine["set_by"] == "p1", item["op"]
+        assert isinstance(routine["set_at"], int)
+    assert change(seat, [{"op": "change_routine", "routine": rid, "text": "Ben's words"}])
+    (routine,) = stored()["routines"]
+    assert routine["text"] == "Ben's words" and routine["set_by"] == "p2"
+
+
+def test_a_shared_written_message_is_for_both(seat, monkeypatch):
+    set_timezone(seat, monkeypatch)
+    telegram_dm(monkeypatch, B_TG)
+    out = change(seat, [_written(**{"for": "shared", "days": ["fri"], "time": "17:03"})])
+    assert out.startswith("DONE"), out
+    assert stored()["routines"][0]["space"] == "shared"
+    assert "written message for both of you, in one message, Fridays at 5:03 PM" in out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "   ",
+        "x" * 1001,
+        "\n".join(["line"] * 11),
+        "tab\there",
+        "bell\x07",
+        "carriage\rreturn",
+        "sep arator",
+    ],
+)
+def test_a_written_message_text_out_of_bounds_is_refused(seat, monkeypatch, text):
+    """FALSIFIER: any one of _text's checks."""
+    set_timezone(seat, monkeypatch)
+    before = stored()
+    telegram_dm(monkeypatch, A_TG)
+    out = change(seat, [_written(text=text)])
+    assert "refused" in out, out
+    assert stored() == before
+
+
+def test_a_written_message_at_the_limits_is_kept(seat, monkeypatch):
+    set_timezone(seat, monkeypatch)
+    telegram_dm(monkeypatch, A_TG)
+    longest = "x" * 1000
+    ten_lines = "\n".join(["line"] * 10)
+    out = change(seat, [_written(text=longest), _written(text=ten_lines, time="14:28")])
+    assert out.startswith("DONE"), out
+    assert [r["text"] for r in stored()["routines"]] == [longest, ten_lines]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        _written(**{"for": "p9"}),
+        {k: v for k, v in _written().items() if k != "text"},
+        {
+            "op": "add_routine",
+            "kind": "gratitude-prompts",
+            "for": "p1",
+            "days": ["sun"],
+            "time": "09:00",
+            "text": "words on a slot routine",
+        },
+    ],
+)
+def test_a_written_message_needs_a_known_person_and_text_only_where_it_belongs(
+    seat, monkeypatch, bad
+):
+    set_timezone(seat, monkeypatch)
+    before = stored()
+    telegram_dm(monkeypatch, A_TG)
+    out = change(seat, [bad])
+    assert "refused" in out, out
+    assert stored() == before
+
+
+def test_a_written_message_needs_the_timezone_first(seat, monkeypatch):
+    telegram_dm(monkeypatch, A_TG)
+    out = change(seat, [_written()])
+    assert "refused" in out and "timezone" in out
+
+
+def test_change_routine_moves_a_written_message_to_any_minute_but_not_a_slot(seat, monkeypatch):
+    """FALSIFIER: decide the quarter rule in parse_changes (kind unknown there)."""
+    set_timezone(seat, monkeypatch)
+    telegram_dm(monkeypatch, A_TG)
+    gratitude = {
+        "op": "add_routine",
+        "kind": "gratitude-prompts",
+        "for": "p1",
+        "days": ["sun"],
+        "time": "09:00",
+    }
+    assert change(seat, [_written(), gratitude]).startswith("DONE")
+    written, grat = stored()["routines"]
+    out = change(
+        seat,
+        [{"op": "change_routine", "routine": written["id"], "time": "07:41", "text": "New ✨"}],
+    )
+    assert out.startswith("DONE"), out
+    assert '7:41 AM (America/Los_Angeles): "New ✨"' in out
+    moved = stored()["routines"][0]
+    assert moved["time"] == "07:41" and moved["text"] == "New ✨"
+    out = change(seat, [{"op": "change_routine", "routine": grat["id"], "time": "09:10"}])
+    assert "refused" in out and "quarter hour" in out
+    out = change(seat, [{"op": "change_routine", "routine": grat["id"], "text": "no"}])
+    assert "refused" in out
+
+
+def test_remove_routine_removes_a_written_message(seat, monkeypatch):
+    set_timezone(seat, monkeypatch)
+    telegram_dm(monkeypatch, A_TG)
+    assert change(seat, [_written()]).startswith("DONE")
+    rid = stored()["routines"][0]["id"]
+    out = change(seat, [{"op": "remove_routine", "routine": rid}])
+    assert out.startswith("DONE") and "Removed: written message for Ben" in out
+    assert stored()["routines"] == []
+
+
+def test_the_recipient_sees_a_written_message_set_for_her(seat, monkeypatch):
+    """Visible to both, so the recipient can pause or remove it herself."""
+    set_timezone(seat, monkeypatch)
+    telegram_dm(monkeypatch, A_TG)
+    assert change(seat, [_written()]).startswith("DONE")
+    telegram_dm(monkeypatch, B_TG)
+    (routine,) = read(seat)["routines"]
+    assert routine["kind"] == "written-message" and routine["text"] == QUESTION
+
+
+def test_a_written_message_makes_no_slot_job(seat):
+    """written-message is code-sent: no quarter-hour job and no skill."""
+    doc = seat_doc()
+    specs = couples_slots.slot_specs(doc, doc["personas"][0], space.space_config())
+    assert specs and all(skill != "written-message" for skill, _ in specs)
+    assert "written-message" not in couples_settings.KINDS
+
+
+def test_a_written_message_is_available_on_every_couples_seat():
+    assert "written-message" in couples_settings.available_kinds({"personas": []})

@@ -36,7 +36,7 @@ Seats declared in the repository (`operator/customers/`). Whether each one is ru
 | `ashton-price` | client | operator | none | law-firm |
 | `ashton-price-marketing` | client | operator | marketing | law-firm |
 | `brokery` | client, stopped on purpose | hosted-agent | none | real-estate |
-| `captain-mark` | client, stopped on purpose | hosted-agent | couples | mixed |
+| `captain-mark` | client | hosted-agent | couples | mixed |
 
 **SMD's own: pre-production**
 
