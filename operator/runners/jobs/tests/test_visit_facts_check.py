@@ -187,16 +187,57 @@ def test_verdict_number_for_both_rows_of_a_swap() -> None:
     assert FC.verdict(NECK, paras) == "loose", "without the entry's rows no swap is named"
 
 
-def test_verdict_number_for_a_swap_inside_one_sentence() -> None:
-    pulse = Row("p", "vital", "Pulse 88 beats per minute", False)
-    resp = Row("r", "vital", "Respiratory rate 18 breaths per minute", False)
-    swap = ["Pulse was 18 beats per minute and respiratory rate 88 breaths per minute."]
-    assert [FC.verdict(r, swap, [pulse, resp]) for r in (pulse, resp)] == ["number", "number"]
-    right = ["Pulse was 88 beats per minute and respiratory rate 18 breaths per minute."]
-    assert [FC.verdict(r, right, [pulse, resp]) for r in (pulse, resp)] == ["stated", "stated"], "control"
-    split = ["Pulse 18 beats per minute; respiratory rate 88 breaths per minute, both at rest."]
-    assert [FC.verdict(r, split, [pulse, resp]) for r in (pulse, resp)] == ["number", "number"]
-    assert FC.verdict(NECK, ["Neck pain, rated 8/10, worse at night."], [NECK, BACK]) == "stated", "a bare clause"
+PULSE = Row("p", "vital", "Pulse 88 beats per minute", False)
+RESP = Row("r", "vital", "Respiratory rate 18 breaths per minute", False)
+
+
+def test_verdict_number_for_a_swap_across_sentences_that_share_a_word() -> None:
+    swap = ["Pulse 18 beats per minute. Respiratory rate 88 breaths per minute."]
+    assert [FC.verdict(r, swap, [PULSE, RESP]) for r in (PULSE, RESP)] == ["number", "number"]
+    right = ["Pulse 88 beats per minute. Respiratory rate 18 breaths per minute."]
+    assert [FC.verdict(r, right, [PULSE, RESP]) for r in (PULSE, RESP)] == ["stated", "stated"], "control"
+
+
+def test_verdict_reads_whole_sentences_for_a_swap() -> None:
+    one = ["Pulse was 88 beats per minute and respiratory rate 18 breaths per minute."]
+    assert [FC.verdict(r, one, [PULSE, RESP]) for r in (PULSE, RESP)] == ["stated", "stated"]
+    upper = Row("a", "result", "L4-5 disc bulge 3 mm", False, site="L4-5")
+    lower = Row("b", "result", "L5-S1 disc bulge 4 mm", False, site="L5-S1")
+    mri = ["MRI showed a disc bulge at L4-5 of 3 mm, L5-S1 bulge 4 mm."]
+    assert [FC.verdict(r, mri, [upper, lower]) for r in (upper, lower)] == ["stated", "stated"]
+    sitting = Row("s", "complaint", "Pain 7/10 worse with sitting", False, concept="sitting")
+    stiff = Row("t", "exam", "Low back stiffness", False, concept="low back stiffness")
+    para = ["Low back stiffness with pain 7/10, worse with sitting."]
+    assert FC.verdict(sitting, para, [sitting, stiff]) == "stated", "the number's clause lacks 'sitting'"
+
+
+def test_a_negation_covers_its_list_unless_a_later_item_has_its_own_cue() -> None:
+    row = Row("n", "complaint", "Neck stiffness", False)
+    assert FC.verdict(row, ["No fever, chills, neck stiffness."], [row]) == "polarity"
+    assert FC.verdict(row, ["No fever, chills, or neck stiffness."], [row]) == "polarity"
+    assert FC.verdict(row, ["No fever and neck stiffness."], [row]) == "polarity"
+    assert FC.verdict(row, ["No fever, neck stiffness, and no nausea."], [row]) == "stated"
+    assert FC.verdict(row, ["No fever, but neck stiffness."], [row]) == "stated"
+    assert FC.verdict(row, ["No fever; neck stiffness present."], [row]) == "stated"
+    assert FC.verdict(row, ["No fever, neck stiffness; no nausea."], [row]) == "polarity", "a cue past the list's end"
+    assert FC.verdict(row, ["No fever, chills, but neck stiffness."], [row]) == "stated"
+    assert FC.verdict(row, ["No fever, neck stiffness, but no nausea."], [row]) == "polarity", "'but' ends the list"
+    assert FC.verdict(row, ["No chills, and neck stiffness without fever."], [row]) == "stated", "its own cue after it"
+    assert FC.verdict(row, ["And neck stiffness was noted."], [row]) == "stated", "no list before it"
+    assert FC.verdict(row, ["No neck stiffness, fever or nausea."], [row]) == "polarity", "the cue's first item"
+    assert FC.verdict(row, ["Denied neck stiffness; no fever."], [row]) == "polarity"
+    assert FC.verdict(row, ["Neck stiffness absent."], [row]) == "polarity", "a trailing cue"
+
+
+def test_a_negated_row_worded_without_a_cue_needs_its_words_only() -> None:
+    row = Row("f", "result", "Low suspicion for fracture", True)
+    assert FC.verdict(row, ["Low suspicion for fracture on the films."], [row]) == "stated"
+    assert FC.verdict(row, ["Films were read."], [row]) == "absent"
+    assert FC.verdict(Row("h", "result", "Fracture unlikely", True), ["Fracture is unlikely."]) == "stated"
+    loc = Row("l", "exam", "Loss of consciousness", True)
+    assert FC.verdict(loc, ["He reported loss of consciousness."], [loc]) == "polarity", "no hedge: the flag rules"
+    cued = Row("g", "result", "No fracture", True)
+    assert FC.verdict(cued, ["A fracture was seen."], [cued]) == "polarity", "control: a cue in the row's own words"
 
 
 def test_verdict_polarity_for_a_positive_row_only_negated() -> None:
