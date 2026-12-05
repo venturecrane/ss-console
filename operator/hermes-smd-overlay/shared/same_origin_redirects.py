@@ -26,7 +26,7 @@ from __future__ import annotations
 import urllib.error
 import urllib.parse
 import urllib.request
-from email.message import Message
+from http.client import HTTPMessage
 from typing import IO, Any
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -62,7 +62,7 @@ class SameOriginRedirects(urllib.request.HTTPRedirectHandler):
         fp: IO[bytes],
         code: int,
         msg: str,
-        headers: Message,
+        headers: HTTPMessage,
         newurl: str,
     ) -> urllib.request.Request | None:
         if not same_origin(req.full_url, newurl):
