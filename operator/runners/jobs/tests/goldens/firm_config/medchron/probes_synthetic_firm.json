@@ -117,6 +117,7 @@
     "slug": "example-firm",
     "usd_per_audit_claim": 0.06,
     "usd_per_scanned_page": 0.03,
+    "visit_writer": "fact_list",
     "visits": "each_writeup"
   },
   "mutations": {

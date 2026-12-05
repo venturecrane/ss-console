@@ -32,7 +32,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..medchron.visits import labels as L, layout as LY, record as R, signals as S
+from ..medchron.visits import labels as L, layout as LY, record as R, signals as S, words as W
 from ..medchron.visits.cut import PartitionError, cut
 from ..medchron.visits.packets import RESIDUAL, VISIT, Packet, build
 from ..medchron.visits.recut import Moves, recut
@@ -200,13 +200,15 @@ def run(sr: StageRun, d: Path, rows: list[dict[str, Any]], holds: list[dict[str,
         _write(d, {**out, "refused": str(exc)})
         return False
     gone = LY.left_out_pages(LY.relation(d))
-    packets = build(c2, max_tokens, redecide(sr, d, c2), gone)
+    words = W.ceilings(c2, sr.cfg)
+    packets = build(c2, max_tokens, redecide(sr, d, c2), gone, words)
     kept, retired = renumber(rows, d, packets)
     out.update(moves=moves.__dict__, kept=kept, retired=retired, changed=bool(retired) or len(packets) != len(kept))
     if out["changed"]:
         for i in retired:
             retire(d, i)
-        R.write(d, c2, packets, int(rec.get("packet_chars") or 0), {"page_labels": rec.get("page_labels") or {}})
+        R.write(d, c2, packets, int(rec.get("packet_chars") or 0),
+                {"page_labels": rec.get("page_labels") or {}, W.KEY: words})  # fmt: skip
     _write(d, out)
     sr.log(
         f"visit re-cut {sr.unit.unit}: {len(moves.moved)} section(s) moved, {len(moves.refused)} move(s) refused "

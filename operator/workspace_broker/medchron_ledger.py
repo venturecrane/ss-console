@@ -303,6 +303,15 @@ def work_digest(envelope: dict[str, Any]) -> str:
     return digest(work)
 
 
+def _other_dates(incident: dict[str, Any]) -> dict[str, Any]:
+    """The claim's other incident dates (``job.incident.dates``): a visit near one
+    of them is the claim's too, never pre-incident history. {} when none."""
+    others = incident.get("dates") or []
+    if not isinstance(others, list) or not all(_DATE_RE.match(str(d)) for d in others):
+        raise EnvelopeError("incident.dates must be a list of YYYY-MM-DD dates")
+    return {"dates": sorted({str(d) for d in others})[:20]} if others else {}
+
+
 def validate_envelope(req: dict[str, Any]) -> dict[str, Any]:
     """The fields the broker owns, checked the way ``jobs.medchron.job.parse`` will
     check them again on the other side. Returns the envelope to queue (only
@@ -359,6 +368,7 @@ def validate_envelope(req: dict[str, Any]) -> dict[str, Any]:
         "units": out_units,
         "incident": {"date": str(incident["date"]), "source": str(incident["source"])},
     }
+    env["incident"].update(_other_dates(incident))
     if req.get("injuries"):
         env["injuries"] = str(req["injuries"])[:2000]
     if isinstance(req.get("selection"), dict):

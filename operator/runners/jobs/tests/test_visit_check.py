@@ -219,12 +219,23 @@ def test_a_residual_entry_widens_on_a_labelled_value_and_skips_coverage(tmp_path
     entry = RESIDUAL_ENTRY.replace("Pain was 7 of 10.", "Pain was 8 of 10.")
     d = build(tmp_path, merged=FAITHFUL, singles=entry)
     assert V.run(sr(d, Raises())) == 0
-    assert "(Exhibit 2 - p. 1, 2)" in (d / "entries.md").read_text(encoding="utf-8")
+    assert "(Exhibit 2 - p. 1-2)" in (d / "entries.md").read_text(encoding="utf-8")
 
 
 def test_a_residual_entry_with_a_bare_number_off_its_page_goes_to_the_repair(tmp_path: Path) -> None:
-    """A bare number found only on another page never widens the citation."""
+    """A bare number found only on another page never widens the citation: it
+    goes to the repair, and left after it is reported (``bare_number``), never held."""
     entry = RESIDUAL_ENTRY.replace("Pain was 7 of 10.", "The session lasted 8 minutes.")
+    d = build(tmp_path, merged=FAITHFUL, singles=entry)
+    client = Client([{"replace": [], "add": []}])
+    assert V.run(sr(d, client)) == 0
+    assert len(client.calls) == 1
+    rec = json.loads((d / V.RECORD).read_text(encoding="utf-8"))
+    assert rec["reported_by_class"].get("bare_number") == 1 and rec["held"] == 0
+
+
+def test_a_residual_entry_with_a_pain_score_off_its_page_holds(tmp_path: Path) -> None:
+    entry = RESIDUAL_ENTRY.replace("Pain was 7 of 10.", "Pain was 9 of 10.")
     d = build(tmp_path, merged=FAITHFUL, singles=entry)
     assert V.run(sr(d, Client([{"replace": [], "add": []}]))) == V.EXIT_HELD
 
@@ -330,7 +341,7 @@ def test_a_number_on_a_neighbouring_kept_page_widens_and_passes(tmp_path: Path) 
     d = build2(tmp_path, entry)
     code, rec, _ = outcome(d, Raises())
     assert code == 0 and rec["widened"] >= 1, rec
-    assert "Cyclobenzaprine dose 10 by mouth. (Exhibit 1 - p. 1, 2)" in (d / "merged.md").read_text(encoding="utf-8")
+    assert "Cyclobenzaprine dose 10 by mouth. (Exhibit 1 - p. 1-2)" in (d / "merged.md").read_text(encoding="utf-8")
 
 
 def test_a_citation_of_a_set_aside_print_of_the_visit_passes(tmp_path: Path) -> None:

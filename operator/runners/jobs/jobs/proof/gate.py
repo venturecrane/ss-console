@@ -52,6 +52,7 @@ CODES = frozenset(
         "update_held",  # an update into the delivered chronology could not go on
         "upload_held",  # filing or retiring on the matter did not finish
         "stage_refused",  # a stage refused its own input
+        "redo_held",  # a redo SMD asked to hold before filing waits on SMD (medchron/redo_hold)
         "limit_held",  # a cost cap, budget or page allowance held it
         "identity_held",  # a record names another person; the firm is asked
         # A served discovery set's repairs ran out and it filed with form

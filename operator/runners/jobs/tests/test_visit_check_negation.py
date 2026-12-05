@@ -109,14 +109,53 @@ def test_a_citation_moved_to_another_visits_page_is_caught():
 def test_a_number_on_an_uncited_kept_page_widens_and_one_on_no_kept_page_is_a_problem():
     """Lead, 12-04: a number, bare or labelled, printed on another kept page
     of the visit widens the citation by code; one on no kept page is a
-    problem (the held class ``number``)."""
+    problem: a labelled value or a date the held class ``number``, a count
+    ``bare_number`` (reported)."""
     pages = {**PAGES, (EX, 5): "Ice applied 3 times. Pain 7/10 at discharge."}
     problems, _ = run([*control(), f"Ice was applied 3 times. {cite(3)}"], pages)
     assert problems == []
     problems, _ = run([*control(), f"Pain was 7 at discharge. {cite(3)}"], pages)
     assert problems == []
     problems, _ = run([*control(), f"Ice was applied 4 times. {cite(3)}"], pages)
-    assert any(p["kind"] == "number" and p["item"] == "4" for p in problems)
+    assert [(p["kind"], p["item"]) for p in problems] == [("bare_number", "4")]
+    problems, _ = run([*control(), f"Pain was 8/10 at discharge. {cite(3)}"], pages)
+    assert any(p["kind"] == "number" for p in problems)
+
+
+# ---- the number check's false holds (lead, 12-04): fused table columns --------------
+FLOWSHEET = (
+    "Therapeutic exercise 1597110 units 2\n"  # 15 minutes ran into the code column
+    "Strength R/L 5/54/5 grip\n"  # a right/left pair ran together
+    "Ibuprofen 600 mg given at 14:05.\n"
+)
+
+
+def test_a_fused_column_still_finds_a_count_minutes_and_a_strength_pair():
+    pages = {**PAGES, (EX, 5): FLOWSHEET}
+    para = f"Therapeutic exercise for 15 minutes, 2 units; strength 5/5 on the right and 4/5 on the left. {cite(5)}"
+    problems, _ = run([*control(), para], pages)
+    assert problems == []
+
+
+def test_a_time_with_the_sentences_full_stop_is_found():
+    pages = {**PAGES, (EX, 5): FLOWSHEET}
+    problems, _ = run([*control(), f"Ibuprofen 600 mg was given at 14:05. {cite(5)}"], pages)
+    assert problems == []
+
+
+def test_a_held_value_is_never_found_in_a_fused_column():
+    """A changed dose or vital digit still fails, though its digits sit inside a fused number."""
+    pages = {**PAGES, (EX, 5): FLOWSHEET + "BP 151/92 HR 88\n"}
+    problems, _ = run([*control(), f"Ibuprofen 60 mg was given. {cite(5)}"], pages)
+    assert any(p["kind"] == "number" and p["item"] == "60" for p in problems)
+    problems, _ = run([*control(), f"BP 151/99 and pulse 8. {cite(5)}"], pages)
+    assert {p["item"] for p in problems if p["kind"] == "number"} >= {"151/99", "8"}
+
+
+def test_a_bare_number_on_no_page_is_reported_never_held():
+    problems, _ = run([*control(), f"Ice was applied 9 times. {cite(3)}"])
+    assert [p["kind"] for p in problems] == ["bare_number"]
+    assert "bare_number" not in V.DEFAULT_HOLD
 
 
 # ---- class 1: coverage counts only clinical negations ------------------------------

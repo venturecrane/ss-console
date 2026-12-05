@@ -120,6 +120,21 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # HOLD_CLASSES); every other class is reported in visit_check.json and
         # the job goes on. Absent means citation, number, repeats.
         "visit_check_hold": ("list[str]", False),
+        # Each visit's word ceiling (medchron/visits/words.py): the lesser of
+        # kept pages x visit_words_per_page and visit_words_cap by the visit's
+        # kind (own, discharge, study, session), never under visit_words_floor.
+        # Absent means 60 a page, caps 2600/3200/1200/600, floor 500: a guard,
+        # never a target (the writer keeps every finding and stops when stated).
+        "visit_words_per_page": ("int", False),
+        # The fact-list writer (stages/compose_facts): words an entry may run
+        # to a row (absent 9.5), the pages an extract request reads at most
+        # (absent 12; 0 reads a packet whole), and the gap pass that reads each
+        # chunk again for what its rows missed (absent means on).
+        "visit_words_per_row": ("float", False),
+        "visit_extract_pages": ("int", False),
+        "visit_gap_pass": ("bool", False),
+        "visit_words_cap": ("map", False),
+        "visit_words_floor": ("int", False),
     },
     "chronology": {
         "treatment_gap_days": ("int", True),
@@ -157,6 +172,13 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # each one off restores the safe form (a visit written as treatment,
         # a page kept in its window). Absent means every rule on.
         "visits_off": ("list[str]", False),
+        # fact_list | prose. How a visit-first visit's entry is written:
+        # `fact_list` lists each packet's facts as rows, joins them by code and
+        # writes the entry once from the list (``stages/compose_facts``);
+        # `prose` writes it from the pages, the form before 2026-12-04.
+        # Absent means `fact_list`. Recorded per unit at its first map
+        # (``medchron/form.visit_writer``), so a resumed job keeps its writer.
+        "visit_writer": ("str", False),
     },
     "budget": {
         "per_job_cap_usd": ("float", True),
@@ -214,6 +236,9 @@ VISITS_FIRST, VISITS_EACH, VISITS_ONCE = "visit_first", "each_writeup", "once"
 VISITS_FORMS = {VISITS_FIRST, VISITS_EACH}
 #: What a firm file may say: the two forms, and the retired value.
 VISITS_SETTINGS = VISITS_FORMS | {VISITS_ONCE}
+#: `chronology.visit_writer`: the visit-first writer (``stages/compose_facts``).
+WRITER_FACTS, WRITER_PROSE = "fact_list", "prose"
+VISIT_WRITERS = {WRITER_FACTS, WRITER_PROSE}
 
 
 def visits_setting(value: Any) -> str:
@@ -278,6 +303,12 @@ class FirmConfig:
         `each_writeup` (the form written before the setting existed), the
         retired `once` meaning `visit_first`."""
         return visits_setting(self.get("chronology", "visits"))
+
+    @property
+    def visit_writer(self) -> str:
+        """`chronology.visit_writer`, absent meaning `fact_list`."""
+        got = self.get("chronology", "visit_writer")
+        return str(got) if got in VISIT_WRITERS else WRITER_FACTS
 
     @property
     def itemize_all_pre_incident(self) -> bool:
@@ -398,6 +429,7 @@ def _chronology_checks(chron: dict[str, Any]) -> list[str]:
         ("entry_detail", ENTRY_DETAILS),
         ("admin_pages", ADMIN_PAGES_FORMS),
         ("visits", VISITS_SETTINGS),
+        ("visit_writer", VISIT_WRITERS),
     ):
         if chron.get(key) not in (None, *allowed):
             out.append(f"chronology.{key}: expected one of {sorted(allowed)}")

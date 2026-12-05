@@ -14,6 +14,8 @@ Per unit, from the delivered job's saved work and nothing else:
 
 * ``visits``: the cut, in memory, writing nothing (``visits.__main__``'s
   measure): visits, packets, residual windows, set-aside pages;
+* ``label_usd``: ``visit_cut``'s labelling of every record page no saved
+  answer labels (``visits.label_price``; ``labelling`` says it in words);
 * ``map_usd``: every packet priced as the writer is projected to cost
   (``visit_price.packets_usd``);
 * ``check_usd``: ``visit_check``'s repair requests (``visit_price.CHECK_SHARE``
@@ -69,9 +71,13 @@ def _read(saved: Path) -> Any:
     return read
 
 
-def _cut(saved: Path, unit: str, cfg: Any) -> tuple[dict[str, Any], list[int]] | str:
-    """(the cut's counts, each packet's characters), or why there is none."""
+def _cut(saved: Path, unit: str, cfg: Any, pricing: Any) -> tuple[dict[str, Any], list[int], Any] | str:
+    """(the cut's counts, each packet's characters, the labelling it pays
+    for), or why there is none. The cut reads the saved labeller answers
+    (``label_price.Pending``), as the redo's ``visit_cut`` reuses them."""
+    from .. import llm
     from ..stages.base import read_json
+    from .visits import index as IX, label_price as LP
     from .visits.cut import PartitionError, cut
     from .visits.packets import build
     from .visits.record import counts
@@ -79,12 +85,14 @@ def _cut(saved: Path, unit: str, cfg: Any) -> tuple[dict[str, Any], list[int]] |
     files = [f for f in read_json(saved / "units" / f"{unit}.json", []) if f.get("compose", True)]
     if not files:
         return "no composed files saved to cut"
+    lab = LP.Pending(saved / "runs" / unit, llm.model_for(cfg, IX.TIER))
     try:
-        c = cut(files, cfg, _read(saved))
+        c = cut(files, cfg, _read(saved), labels=lab)
     except PartitionError as exc:
         return f"visit_cut would refuse: the partition invariant failed ({exc})"
     packets = build(c, int(cfg.get("levers", "compose_max_tokens", 128000)))
-    return counts(c, packets), [len(p.text) for p in packets]
+    due = LP.Due(lab.due_pages, lab.due_requests, LP.usd(lab.due_requests, lab.due_pages, lab.due_chars, cfg, pricing))
+    return counts(c, packets), [len(p.text) for p in packets], due
 
 
 def project(saved: Path, units: list[str], cfg: Any, cap: float, old: str, month_cents_used: int) -> dict[str, Any]:
@@ -101,25 +109,32 @@ def project(saved: Path, units: list[str], cfg: Any, cap: float, old: str, month
         return out
     limit, pricing = got
     total = 0.0
+    from .visits.label_price import Due
+
+    labelling = Due(0, 0, 0.0)
     for u in units:
-        cut = _cut(Path(saved), u, cfg)
+        cut = _cut(Path(saved), u, cfg, pricing)
         if isinstance(cut, str):
             out["refused"] = f"unit {u}: {cut}"
             return out
-        n, chars = cut
+        n, chars, due = cut
         if not n["visits"]:
             out["refused"] = f"unit {u}: no visit to write once (the pages cut to none): the redo would change nothing"
             return out
         writer = visit_price.packets_usd(chars, cfg, pricing)
         row = {
             "visits": n,
+            "label_usd": round(due.usd, 2),
+            "labelling": due.line(),
             "map_usd": round(writer, 2),
             "check_usd": round(visit_price.CHECK_SHARE * writer, 2),
             "after_usd": round(_after_usd(Path(saved), u, pricing), 2),
         }
         out["units"][u] = row
-        total += writer * (1 + visit_price.CHECK_SHARE) + row["after_usd"]
+        total += due.usd + writer * (1 + visit_price.CHECK_SHARE) + row["after_usd"]
+        labelling = Due(labelling.pages + due.pages, labelling.requests + due.requests, labelling.usd + due.usd)
     out["total_usd"], out["limit_usd"] = round(total, 2), round(limit, 2)
+    out["labelling"] = labelling.line()
     if total > limit:
         out["refused"] = f"the projected total {total:.2f} USD is over the limit of {limit:.2f} USD"
     return out

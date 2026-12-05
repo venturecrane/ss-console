@@ -62,6 +62,7 @@ from .medchron_update import client_keys
 
 #: A job id (a ULID), as the runner's ``medchron/job.py`` reads ``redo_of``.
 _JOB_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 #: The staging token ``redo_form`` names the saved work by (the runner's
 #: ``redo_seed.staging``): one directory name, never a path.
@@ -141,7 +142,7 @@ def refusal_for_caller(request: dict[str, Any], peer_uid: int | None) -> str | N
     """A redo from anyone but root is refused (the agent never sets one)."""
     given = request.get("envelope")
     env: dict[str, Any] = given if isinstance(given, dict) else {}
-    asked = "redo" in request or "redo_of" in env or "redo_pages_before" in env
+    asked = any(k in env for k in ("redo_of", "redo_pages_before", "redo_hold_before_file")) or "redo" in request
     if asked and peer_uid != 0:
         return "redo_refused:not_root: a redo of a delivered chronology is SMD's act on the seat, never a submission; nothing was queued"
     return None
@@ -192,6 +193,12 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
     check_only = raw.get("check_only", False)
     if not isinstance(check_only, bool):
         raise RedoRefused("bad_request", "redo.check_only must be true or false")
+    hold = raw.get("hold_before_file", False)
+    if not isinstance(hold, bool):
+        raise RedoRefused("bad_request", "redo.hold_before_file must be true or false")
+    dates = raw.get("incident_dates", [])
+    if not isinstance(dates, list) or not all(isinstance(d, str) and _DATE_RE.match(d) for d in dates):
+        raise RedoRefused("bad_request", "redo.incident_dates must list YYYY-MM-DD dates")
     return {
         "of": of,
         "by": by[:120],
@@ -201,6 +208,8 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
         "staging": staging,
         "handled": list(dict.fromkeys(handled)),
         "check_only": check_only,
+        "incident_dates": sorted(set(dates)),
+        "hold_before_file": hold,
     }
 
 
@@ -223,6 +232,8 @@ def mark(validated: dict[str, Any], redo: dict[str, Any] | None) -> dict[str, An
         "redo_staging": redo["staging"],
         "redo_by": redo["by"],
         "redo_why": redo["why"],
+        # SMD adds to the rendered, reviewed redo before it files (``redo_release``).
+        **({"redo_hold_before_file": True} if redo.get("hold_before_file") else {}),
     }
 
 
@@ -266,6 +277,12 @@ def envelope(ledger: Any, redo: dict[str, Any], given: dict[str, Any]) -> dict[s
             "bad_request",
             "the delivered job's incident date is not on record; pass its envelope (--envelope) to redo it",
         )
+    if redo.get("incident_dates"):
+        # Root's other incident dates (``redo_form --incident-date``) join the
+        # delivered job's own: a redo corrects the claim, never narrows it.
+        inc = dict(work["incident"])
+        inc["dates"] = sorted({*(str(d) for d in inc.get("dates") or []), *redo["incident_dates"]})
+        work = {**work, "incident": inc}
     out: dict[str, Any] = {
         "matter": {"id": row["matter_id"], "number": row["matter_number"], "title": work.get("title") or ""},
         "units": units,
@@ -497,6 +514,29 @@ def headroom(ledger: Any, job_id: str) -> int:
     return int((ledger.read(str(row["redo_of"])) or {}).get("pages") or 0)
 
 
+def released_meta(delivery: dict[str, Any]) -> dict[str, Any]:
+    """A redo SMD held before filing and then released (``jobs.medchron.redo_release``):
+    who released it and why, and when SMD's document replaced the reviewed one,
+    both sha256s, for the DELIVERED audit row. {} for any other delivery."""
+    redo = delivery.get("redo")
+    got = redo.get("released") if isinstance(redo, dict) else None
+    if not isinstance(got, dict):
+        return {}
+    out: dict[str, Any] = {"replaced": got.get("replaced") is True}
+    for key, limit in (("by", 120), ("why", 500), ("sha_reviewed", 64), ("sha_filed", 64)):
+        if isinstance(got.get(key), str):
+            out[key] = got[key][:limit]
+    return {"redo_released": out}
+
+
+def delivered_meta(delivery: dict[str, Any]) -> dict[str, Any]:
+    """The DELIVERED audit row's delivery fields: each filed file's name, sha256
+    and bytes (at most 50), and a released redo's ``released_meta``."""
+    files = [{"name": f.get("name"), "sha256": f.get("sha256"), "bytes": f.get("bytes")}
+             for f in (delivery.get("files") or []) if isinstance(f, dict)]  # fmt: skip
+    return {"files": files[:50], **released_meta(delivery)}
+
+
 def on_delivered(ledger: Any, row: dict[str, Any]) -> dict[str, Any] | None:
     """At the redo's delivery: every live delivered row for the same matter and
     clients created at or before the row it rebuilds is superseded by it. A
@@ -541,6 +581,8 @@ __all__ = [
     "newer_delivery",
     "not_queued",
     "on_delivered",
+    "delivered_meta",
+    "released_meta",
     "parse",
     "raw_envelope",
     "refusal_for_caller",

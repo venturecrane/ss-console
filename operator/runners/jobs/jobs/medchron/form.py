@@ -55,6 +55,9 @@ from .config import (
     VISITS_FIRST,
     VISITS_FORMS,
     VISITS_ONCE,
+    VISIT_WRITERS,
+    WRITER_FACTS,
+    WRITER_PROSE,
     visits_setting,
 )
 from .state import state_path
@@ -196,3 +199,18 @@ def _write(slug_dir: Path, unit: str, rec: dict[str, Any]) -> None:
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
     tmp.replace(p)
+
+
+def visit_writer(sr: Any) -> str:
+    """The unit's visit-first writer (``chronology.visit_writer``): the recorded
+    one, else decided and recorded at its first map. A unit whose visit packets
+    already have maps began with the prose writer and keeps it."""
+    slug_dir, unit = Path(sr.slug_dir), sr.unit.unit
+    rec = _record(slug_dir, unit)
+    if rec.get("visit_writer") in VISIT_WRITERS:
+        return str(rec["visit_writer"])
+    run_dir = slug_dir / "runs" / unit
+    began = any(run_dir.glob("map-*.md")) and not (run_dir / "visit_facts").is_dir()
+    rec["visit_writer"] = WRITER_PROSE if began else str(getattr(sr.cfg, "visit_writer", WRITER_FACTS))
+    _write(slug_dir, unit, rec)
+    return str(rec["visit_writer"])

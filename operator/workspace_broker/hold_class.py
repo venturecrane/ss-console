@@ -146,6 +146,10 @@ def _medchron(reason: str) -> tuple[str, str | None]:
         return REROUTED_TO_UPDATE, None
     if reason.startswith("refused: "):
         return SMD_FINISHING, "stage_refused"
+    if reason.startswith(("redo_held_for_smd:", "redo_no_collapse: upload:")):
+        # SMD's own hold of a redo before it files (``medchron/redo_hold``,
+        # 2026-12-04): waiting on SMD to add to it and release it, not a failure.
+        return SMD_FINISHING, "redo_held"
     if reason.startswith(_LIMIT_SETTINGS):
         return SMD_FINISHING, "limit_held"
     if reason.startswith("update_held:"):

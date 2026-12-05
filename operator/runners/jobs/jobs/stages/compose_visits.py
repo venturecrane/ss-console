@@ -31,6 +31,14 @@ are renamed ``.retired``. Only the new packets are composed. The re-cut runs
 at most once per unit (``visit_recut.json`` records it). A count still
 other than one after it holds the job at $0 (``EXIT_HELD``), naming the
 packets in ``visit_holds.json``.
+
+THE WRITER (``chronology.visit_writer``, recorded per unit by
+``medchron/form.visit_writer``). `fact_list`, the default since 2026-12-04:
+the visit packets go to ``compose_facts`` (each packet's facts as rows, joined
+by code, the entry written once from the list), and only the residual windows
+to the composer above, as prose. `prose`: every packet goes to the composer.
+Either way the map files are the same shape, and the re-cut and the counts
+that follow read them alike.
 """
 
 from __future__ import annotations
@@ -119,13 +127,13 @@ def run(sr: StageRun, d: Path, system: str, max_tokens: int) -> int:
     system = system_prompt(system)
     rows = _rows(d)
     sr.log(f"compose: {len(rows)} visit packets and residual windows (visit_cut), max_tokens={max_tokens}")
-    rc = _compose(sr, d, rows, system, max_tokens)
+    rc = _write(sr, d, rows, system, max_tokens)
     if rc:
         return rc
     if not (d / RV.RECORD).exists():
         if RV.run(sr, d, rows, counts(d, rows)):
             rows = _rows(d)
-            rc = _compose(sr, d, rows, system, max_tokens)
+            rc = _write(sr, d, rows, system, max_tokens)
             if rc:
                 return rc
     holds = counts(d, rows)
@@ -138,6 +146,19 @@ def run(sr: StageRun, d: Path, system: str, max_tokens: int) -> int:
         return EXIT_HELD
     p.unlink(missing_ok=True)
     return 0
+
+
+def _write(sr: StageRun, d: Path, rows: list[dict[str, Any]], system: str, max_tokens: int) -> int:
+    """The packets written by the unit's writer (see THE WRITER)."""
+    from ..medchron import form as FORM
+    from ..medchron.config import WRITER_FACTS
+    from . import compose_facts as CF
+
+    if FORM.visit_writer(sr) != WRITER_FACTS:
+        return _compose(sr, d, rows, system, max_tokens)
+    windows = [r for r in rows if r["kind"] != R.VISIT]
+    rc = _compose(sr, d, windows, system, max_tokens) if windows else 0
+    return CF.run(sr, d, rows) or rc
 
 
 def _compose(sr: StageRun, d: Path, rows: list[dict[str, Any]], system: str, max_tokens: int) -> int:

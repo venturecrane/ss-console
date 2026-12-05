@@ -2898,6 +2898,7 @@ def test_the_proof_vocabulary_matches_the_broker_list():
         "update_held",
         "upload_held",
         "stage_refused",
+        "redo_held",
         "limit_held",
         "identity_held",
         "repair_unconverged",

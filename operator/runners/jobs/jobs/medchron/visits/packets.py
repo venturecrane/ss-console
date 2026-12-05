@@ -80,11 +80,14 @@ def accepted(answer_text: str) -> bool:
     return entry_count(answer_text) == 1
 
 
-def header(v: Visit, part: int, parts: int) -> str:
+def header(v: Visit, part: int, parts: int, words: int | None = None) -> str:
+    """The packet's first line; `words` the visit's ceiling (``visits.words``), stated last."""
     fac = v.facility or "no facility named on the letterhead"
     tail = f"; part {part} of {parts}" if parts > 1 else ""
+    most = f" | the whole entry at most {words} words" if words else ""
     return (
-        f"[visit {v.vid} | date of service {us_date(v.date)} | {fac} | every print of this one visit follows{tail}]\n\n"
+        f"[visit {v.vid} | date of service {us_date(v.date)} | {fac} | "
+        f"every print of this one visit follows{tail}{most}]\n\n"
     )
 
 
@@ -166,9 +169,10 @@ def _clusters(kept: list[Section]) -> list[list[Section]]:
 Block = tuple[str, str, str, set[int]]
 
 
-def visit_packets(v: Visit, limit: int) -> list[Packet]:
-    """One packet for the visit, or its parts in order when it is over `limit`."""
-    room = limit - len(header(v, 99, 99))
+def visit_packets(v: Visit, limit: int, words: int | None = None) -> list[Packet]:
+    """One packet for the visit, or its parts in order when it is over `limit`;
+    each header states the visit's word ceiling `words` when given."""
+    room = limit - len(header(v, 99, 99, words))
     adds: dict[tuple[str, int], list] = {}
     for ad in v.prints.addenda:
         adds.setdefault(ad.amends, []).append(ad)
@@ -201,7 +205,7 @@ def visit_packets(v: Visit, limit: int) -> list[Packet]:
     return [
         Packet(
             VISIT,
-            header(v, k, n) + "".join(b[2] for b in blks),
+            header(v, k, n, words) + "".join(b[2] for b in blks),
             v.vid,
             k,
             n,
@@ -249,15 +253,23 @@ def residual_packets(fc: FileCut, limit: int, leave_out: Iterable[tuple[str, int
     return out
 
 
-def build(c: Cut, max_tokens: int, skip: Iterable[str] = (), leave_out: Iterable[tuple[str, int]] = ()) -> list[Packet]:
+def build(
+    c: Cut,
+    max_tokens: int,
+    skip: Iterable[str] = (),
+    leave_out: Iterable[tuple[str, int]] = (),
+    words: dict[str, int] | None = None,
+) -> list[Packet]:
     """Every request of the unit, numbered: visit packets in visit order, then
     residual windows. A visit in `skip` (a HISTORY visit, ``relation``, whose
     short entry code writes) is sent to no writer, nor is a residual page in
-    `leave_out` (``layout.left_out``: administrative and billing pages)."""
+    `leave_out` (``layout.left_out``: administrative and billing pages).
+    `words` is each visit's word ceiling (``visits.words``), stated in its headers."""
     limit = packet_chars(max_tokens)
     gone = set(skip)
     out_pages = set(leave_out)
-    out = [p for v in c.visits.values() if v.vid not in gone for p in visit_packets(v, limit)]
+    ceil = words or {}
+    out = [p for v in c.visits.values() if v.vid not in gone for p in visit_packets(v, limit, ceil.get(v.vid))]
     out += [p for fc in c.files for p in residual_packets(fc, limit, out_pages)]
     for i, p in enumerate(out, 1):
         p.i = i

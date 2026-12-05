@@ -159,3 +159,30 @@ def test_the_visit_first_stages_sit_where_the_plan_puts_them_and_the_update_lane
     assert names.index("merge") < names.index("visit_check") < names.index("group")
     upd = [s.name for s in dag.stages(update=True)]
     assert "visit_cut" not in upd and "visit_check" not in upd
+
+
+# ---- a redo held before it files (``lifecycle_matrix.REDO_HOLD_ROWS``) ---------------------------
+
+
+@pytest.mark.parametrize("row", __import__("lifecycle_matrix").REDO_HOLD_ROWS, ids=lambda r: r[0])
+def test_a_redo_hold_row_agrees_with_the_dag_the_hold_classes_and_names_a_test_that_exists(row):
+    """Each ending of a redo held before filing: an upload exit the dag declares
+    (a cell of the golden) with the row's code, paged under the row's code and
+    released by ``redo_release``; or the release tool's own ending, run by the
+    named test."""
+    import importlib
+    from pathlib import Path
+
+    from jobs.proof import holds
+
+    _name, code, token, page, firm, where = row
+    mod_file, _, fn = where.partition("::")
+    assert (Path(__file__).parent / mod_file).is_file(), where
+    assert callable(getattr(importlib.import_module(mod_file[:-3]), fn, None)), where
+    if code is None:
+        return
+    got = {(s, c): (o, r) for f, s, c, o, r in exit_classes() if f == "run"}
+    outcome, reason = got[("upload", code)]
+    assert outcome == "held" and reason.startswith(f"{token}: ") and firm == 0
+    assert holds.classify("medchron", reason) == (holds.SMD_FINISHING, page)
+    assert f"running/exit.run.upload.{code}" in cells()
