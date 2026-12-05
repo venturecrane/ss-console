@@ -128,19 +128,13 @@ def prior_records(data: Path) -> list[dict[str, Any]]:
 def new_findings(filed: Path, out: Path, cls: str, fmt: dict[str, Any]) -> list[str]:
     """The format findings ``out`` has of a kind ``filed`` did not (``finding_kind``)."""
     paper = str(lay.read(filed)["paper"])
-    before = {finding_kind(f) for f in format_check.check(filed, cls, fmt, paper=paper).fails}
-    return [f for f in format_check.check(out, cls, fmt, paper=paper).fails if finding_kind(f) not in before]
+    return format_check.brought_in(
+        format_check.check(filed, cls, fmt, paper=paper).fails, format_check.check(out, cls, fmt, paper=paper).fails
+    )
 
 
-_COUNT = re.compile(r"\d+(?:\.\d+)?")
-
-
-def finding_kind(finding: str) -> str:
-    """A format finding with its counts removed. A filed file that already
-    fails the firm's format check keeps failing it after an edit with other
-    counts ("font: 182 run(s)" becomes "font: 178 run(s)"): the same kind, not
-    a new one. Only a kind the filed file did not have is brought in."""
-    return _COUNT.sub("#", finding)
+#: A format finding with its counts removed (``format_check.kind``).
+finding_kind = format_check.kind
 
 
 class Refused(ValueError):

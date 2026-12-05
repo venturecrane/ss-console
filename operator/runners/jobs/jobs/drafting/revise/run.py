@@ -307,7 +307,7 @@ class ReviseRun(DraftingRun):
         paper = str(self._filed_layout()["paper"])
         before = format_check.check(self._filed_path, self.cls, self._fmt(), paper=paper)
         res = format_check.check(path, self.cls, self._fmt(layout), paper=paper)
-        new = [f for f in res.fails if f not in before.fails]
+        new = format_check.brought_in(before.fails, res.fails)
         self._write("revise-format.json", {"filed_brief": before.fails, "revision": res.fails, "new": new})
         if new:
             raise DraftingFailed("format_check: the revision brings in: " + "; ".join(new)[:400])

@@ -546,10 +546,9 @@ class RunClient:
         return SimpleNamespace(content=[SimpleNamespace(type="text", text=text)], stop_reason="end_turn", usage=usage)
 
 
-def test_a_revision_runs_off_the_seat_to_new_versions_on_the_same_ids(tmp_path, renderer) -> None:
-    import io
-
-    import docx
+def _run_revise(tmp_path: Path, renderer: Any, filed: bytes | None = None) -> tuple[Any, Any, Any, Path]:
+    """The whole revise job, off a seat holding ``filed`` (the brief as rendered
+    by default), with the model doorways scripted: (verdict, seat, client, job dir)."""
     from demand_testkit import MATTER
     from drafting_testkit import envelope
     from jobs_testkit import PRICING
@@ -557,7 +556,8 @@ def test_a_revision_runs_off_the_seat_to_new_versions_on_the_same_ids(tmp_path, 
     from jobs.demand import deliver
     from jobs.drafting.revise.run import ReviseRun
 
-    filed = renderer(BRIEF, tmp_path / "filed.docx").read_bytes()
+    if filed is None:
+        filed = renderer(BRIEF, tmp_path / "filed.docx").read_bytes()
     notes_md = "# Attorney notes\n\nThe filed draft's notes.\n"
     notes = deliver.render_plain(notes_md, tmp_path, "n.docx", "Example").read_bytes()
     seat = RunSeat({"draft-0001": filed, "notes-0001": notes})
@@ -600,7 +600,15 @@ def test_a_revision_runs_off_the_seat_to_new_versions_on_the_same_ids(tmp_path, 
         client=client,
         log=lambda m: None,
     )
-    v = r.run()
+    return r.run(), seat, client, jd
+
+
+def test_a_revision_runs_off_the_seat_to_new_versions_on_the_same_ids(tmp_path, renderer) -> None:
+    import io
+
+    import docx
+
+    v, seat, client, _jd = _run_revise(tmp_path, renderer)
     assert v.outcome == "delivered", (v.stage, v.reason)
     # It never pulled the matter file: a checklist, the edited sections, their readings.
     assert set(client.stages) == {"checklist", "edit", "read"}
@@ -612,3 +620,111 @@ def test_a_revision_runs_off_the_seat_to_new_versions_on_the_same_ids(tmp_path, 
     assert "FILE:" not in text.split("STATEMENT OF FACTS")[1].split("LIABILITY")[0]
     ntext = "\n".join(p.text for p in docx.Document(io.BytesIO(seat.files["notes-0001"][-1])).paragraphs)
     assert "Not made, and why" in ntext and "c9" in ntext and "The filed draft's notes." in ntext
+
+
+# ---- a revision is stopped only by a format fault it brings in --------------------------------
+def _wrong_font(blob: bytes) -> bytes:
+    """Every body run in a font the firm never authored, as a filed file staff
+    retyped in another font arrives."""
+    import io
+
+    import docx
+
+    d = docx.Document(io.BytesIO(blob))
+    for p in d.paragraphs:
+        for r in p.runs:
+            if r.text.strip():
+                r.font.name = "Example Mono"
+    buf = io.BytesIO()
+    d.save(buf)
+    return buf.getvalue()
+
+
+def test_a_filed_font_fault_on_fewer_runs_after_the_revision_still_files(tmp_path, renderer) -> None:
+    """The filed brief fails the firm's font rule on many runs; the revision
+    rewrites some of those paragraphs in the firm's font, so the same check
+    fails on fewer. FALSIFIER: compare the findings' messages, which carry the
+    count, and the fewer-runs finding reads as new: format_check, nothing filed."""
+    filed = _wrong_font(renderer(BRIEF, tmp_path / "filed.docx").read_bytes())
+    v, seat, _client, jd = _run_revise(tmp_path, renderer, filed)
+    assert v.outcome == "delivered", (v.stage, v.reason)
+    assert seat.sent == ["draft-0001", "notes-0001"]
+    rec = json.loads((jd / "data" / "revise-format.json").read_text())
+    assert set(rec) == {"filed_brief", "revision", "new"} and rec["new"] == []
+    (was,) = [f for f in rec["filed_brief"] if f.startswith("font:")]
+    (now,) = [f for f in rec["revision"] if f.startswith("font:")]
+    assert was != now  # the count moved: the message differs, the check does not
+
+
+def _scripted_fails(monkeypatch: Any, filed_extra: list[str], revised_extra: list[str]) -> None:
+    """The real check, with findings added: ``filed_extra`` to the filed
+    brief's, ``revised_extra`` to the revision's."""
+    from jobs.drafting import format_check
+
+    real = format_check.check
+
+    def check(path: Path, *a: Any, **kw: Any) -> format_check.Result:
+        res = real(path, *a, **kw)
+        res.fails += {"draft.docx": filed_extra, "Brief.docx": revised_extra}.get(Path(path).name, [])
+        return res
+
+    monkeypatch.setattr(format_check, "check", check)
+
+
+def _held(v: Any, seat: Any) -> None:
+    assert v.outcome != "delivered" and "format_check" in v.reason, (v.stage, v.reason)
+    assert all(len(seat.files[f]) == 1 for f in ("draft-0001", "notes-0001"))
+
+
+def test_a_check_the_filed_brief_passed_and_the_revision_fails_stops_the_filing(
+    tmp_path, renderer, monkeypatch
+) -> None:
+    """The filed brief fails the font rule; the revision fails it too and also
+    fails a check the filed brief passed. FALSIFIER: drop the comparison, or
+    compare only the part before the colon, and the regression is filed."""
+    _scripted_fails(
+        monkeypatch,
+        ["font: 249 run(s) are not Example Serif 12"],
+        ["font: 214 run(s) are not Example Serif 12", "font: a chart run is not the firm's chart size"],
+    )
+    v, seat, _client, jd = _run_revise(tmp_path, renderer)
+    _held(v, seat)
+    assert "chart run" in v.reason and "214" not in v.reason
+    rec = json.loads((jd / "data" / "revise-format.json").read_text())
+    assert rec["new"] == ["font: a chart run is not the firm's chart size"]
+
+
+def test_the_same_check_failing_on_more_runs_is_the_filed_fault_and_files(tmp_path, renderer, monkeypatch) -> None:
+    """The rule: a check that already failed on the filed brief is the filed
+    brief's fault on any count, because words added to a paragraph that already
+    fails it carry its formatting. FALSIFIER: count more runs as brought in and
+    this revision is held."""
+    _scripted_fails(
+        monkeypatch,
+        ["font: 214 run(s) are not Example Serif 12"],
+        ["font: 249 run(s) are not Example Serif 12"],
+    )
+    v, seat, _client, jd = _run_revise(tmp_path, renderer)
+    assert v.outcome == "delivered", (v.stage, v.reason)
+    assert seat.sent == ["draft-0001", "notes-0001"]
+    assert json.loads((jd / "data" / "revise-format.json").read_text())["new"] == []
+
+
+def test_a_check_the_filed_brief_passed_stops_the_revision_on_any_count(tmp_path, renderer, monkeypatch) -> None:
+    """The filed brief passes the font check: a font finding on the revision
+    stops it, on any count, as before."""
+    _scripted_fails(monkeypatch, [], ["font: 3 run(s) are not Example Serif 12"])
+    v, seat, _client, jd = _run_revise(tmp_path, renderer)
+    _held(v, seat)
+    rec = json.loads((jd / "data" / "revise-format.json").read_text())
+    assert not [f for f in rec["filed_brief"] if f.startswith("font:")]
+    assert rec["new"] == ["font: 3 run(s) are not Example Serif 12"]
+
+
+def test_brought_in_drops_the_count_and_keeps_the_check() -> None:
+    from jobs.drafting import format_check
+
+    assert format_check.brought_in(
+        ["font: 249 run(s) are not Example Serif 12"],
+        ["font: 214 run(s) are not Example Serif 12", "paper: not US Letter"],
+    ) == ["paper: not US Letter"]
