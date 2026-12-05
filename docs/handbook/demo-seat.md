@@ -75,7 +75,8 @@ seats).
    never as an administrator.
 
 A code works for one person by default and expires in 14 days if unused. SMD removes a
-representative with `sender_enrollment_cli remove <address>` on the seat. Someone who is not
+representative with `sender_enrollment_cli remove <address>` on the seat; a code they
+already hold no longer works for them, and an administrator brings them back with a new code. Someone who is not
 an administrator and asks for a code is told only that access comes from SMD Services.
 
 ## The demo, act by act

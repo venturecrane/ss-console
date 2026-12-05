@@ -22,7 +22,8 @@ Commands:
   with expiry, uses and whether revoked. Never the code.
 * ``revoke CODE_ID``: the code stops working at once.
 * ``enrolled``: every enrolled address, with the label of the code it used.
-* ``remove ADDRESS``: the address is no longer listed for this seat, AND its
+* ``remove ADDRESS``: the address is no longer listed for this seat, no code
+  issued before the removal enrolls it again (only a fresh code does), AND its
   data is purged (``person_purge``): the person's directory in every store the
   seat walls per person, their per-sender memory, request-index, held-reply,
   help-pointer and sent-line rows, and any scheduled-send envelope naming them.
