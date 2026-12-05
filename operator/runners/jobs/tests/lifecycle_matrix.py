@@ -1081,6 +1081,13 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
      "test_drafting_rulebook_stage.py::test_a_sentence_that_also_says_something_else_is_never_cut"),
     ("email_change_left_still_holds", "held_for_smd", "smd", ("failed",), "", "smd_resume",
      "test_drafting_revise_onepath_review.py::test_an_email_change_left_still_holds_beside_a_firm_rule_left"),
+    # Firm style matcher (2026-12-04): the head of a discovery response is written by code from the
+    # firm's skeleton head slots; the drafter writes from the first section on.
+    ("response_head_written_by_code", "", "firm", ("delivered",), "", "",
+     "test_drafting_response_head.py::test_1_the_real_fused_cell_is_discarded_whole_one_title_the_right_case_number"),
+    # A head the firm's form prints and the job cannot fill (a forum, a side's role) stops before spend.
+    ("response_head_needs_a_value_stops_before_spend", "served_invalid", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_response_head.py::test_a_forum_nothing_names_stops_before_spend"),
 )  # fmt: skip
 
 
