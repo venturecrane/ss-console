@@ -20,6 +20,16 @@ phone and fax numbers, spells a spinal level one way ("C6-7" = "C67" = "C6 7")
 and mends "y ear"; a clock time matches on a 12-hour dial (``same_time``); one
 bracket may hold several citations split at ";".
 
+A number on no page holds (``number``) only when it is a labelled clinical
+value (a vital, a pain score, a lab or a dose, ``values.clinical_values``)
+or a date. Any other (a count, minutes, a code, a grade, a time) is
+``bare_number``, reported. Before a number is "on no page", each page is
+read again with the spaces and punctuation between digit groups taken out
+(``fused``), so a number whose table column ran into the next one in the
+page text (minutes into a code, "5/5" into "4/5") is still found, at a
+digit boundary on one side. A held value is never looked for so: a changed
+vital or dose digit must still fail.
+
 Not seen, by design: a change of wording with no number, negation, value or
 drug in it. That rests on the single request reading every print.
 """
@@ -201,23 +211,88 @@ def cites_of(text: str, alias: dict[str, Hashable] | None = None) -> set[Key]:
     return out
 
 
+def page_spec(pages: list[int]) -> str:
+    """Sorted pages in the house form: a run of consecutive pages as one range ("3-5, 9")."""
+    runs: list[list[int]] = []
+    for p in pages:
+        if runs and p == runs[-1][-1] + 1:
+            runs[-1].append(p)
+        else:
+            runs.append([p])
+    return ", ".join(f"{r[0]}-{r[-1]}" if len(r) > 1 else str(r[0]) for r in runs)
+
+
 def cite_text(pages: Iterable[Key]) -> str:
-    """``(Exhibit 4 - p. 3, 15)`` per exhibit; ``(FILE: name, p. 2)`` for a file with no number."""
+    """``(Exhibit 4 - p. 3-5, 15)`` per exhibit; ``(FILE: name, p. 2)`` for a file with no number."""
     by: dict[Hashable, list[int]] = {}
     for k, p in sorted(set(pages), key=lambda kp: (str(type(kp[0])), str(kp[0]), kp[1])):
         by.setdefault(k, []).append(p)
-    return " ".join(f"(Exhibit {k} - p. {', '.join(map(str, ps))})" if isinstance(k, int)
-                    else f"(FILE: {k}, p. {', '.join(map(str, ps))})" for k, ps in by.items())  # fmt: skip
+    return " ".join(f"(Exhibit {k} - p. {page_spec(ps)})" if isinstance(k, int)
+                    else f"(FILE: {k}, p. {page_spec(ps)})" for k, ps in by.items())  # fmt: skip
 
 
 # ---- fabrication ---------------------------------------------------------------------
+#: Spaces and punctuation between two digits: a table's columns fused in the page text.
+_DIGIT_GAP = re.compile(r"(?<=\d)[\s.,:;/()\-]+(?=\d)")
+_DATE_KEY = re.compile(r"\d{1,2}/\d{1,2}/\d{4}")
+_PAIN = re.compile(r"(\d{1,2})/10")
+
+
+def fused(text: str) -> str:
+    """The page with the gaps between digit groups taken out."""
+    return _DIGIT_GAP.sub("", prep(text))
+
+
+def in_fused(k: str, text: str) -> bool:
+    """The number's digits (two or more) open or close a longer run of the fused
+    page: its own column, with the next or the last one run into it."""
+    digits = re.sub(r"\D", "", k.removeprefix("t "))
+    if len(digits) < 2:
+        return False
+    return any(
+        len(r) > len(digits) and (r.startswith(digits) or r.endswith(digits)) for r in re.findall(r"\d+", fused(text))
+    )
+
+
+#: An age ("45-year-old", "age 45", "45 y/o"): a derived one is a fabrication (risk 7).
+_AGE = re.compile(r"(?i)\b(\d{1,3})(?:\s*-?\s*(?:years?|yrs?)(?:\s*-?\s*old)?|\s*y/?o)\b|\bage[d:]?\s+(\d{1,3})\b")
+
+
+def _dose(k: str, para: str) -> bool:
+    """`k` within three words after a drug name (a dose written without its unit)."""
+    drugs = _drugs()
+    toks = re.findall(r"[a-z][a-z-]+|\d+(?:[.,/:]\d+)*", prep(para).lower())
+    return any(t == k and any(w in drugs for w in toks[max(0, j - 3) : j]) for j, t in enumerate(toks))
+
+
+def clinical(k: str, para: str) -> bool:
+    """A date, an age, a dose, or a labelled clinical value the paragraph states (a pain score n/10 too)."""
+    if _DATE_KEY.fullmatch(k):
+        return True
+    cvs = values(para)
+    if any(value_number(cv) == k or cv.split(" ", 1)[-1] == k for cv in cvs):
+        return True
+    m = _PAIN.fullmatch(k)
+    if m and f"pain {m.group(1)}" in cvs:
+        return True
+    return any(k in (a, b) for a, b in _AGE.findall(prep(para))) or _dose(k, para)
+
+
+def _on(k: str, text: str, held: bool) -> bool:
+    """`k` on the page: a held value (a date, a labelled clinical value) as
+    printed; any other number in the fused page too."""
+    return in_pool(k, key_pool(text)) or (not held and in_fused(k, text))
+
+
 def _number_problems(
     i: int, para: str, cited: list[Key], pages: dict[Key, str], bare: bool = True
 ) -> list[dict[str, Any]]:
     pool = set().union(*(key_pool(pages[k]) for k in cited)) if cited else set()
+    text = "\n".join(pages[k] for k in cited)
     out = []
     for k in number_keys(para):
-        if in_pool(k, pool):
+        held = clinical(k, para)
+        if in_pool(k, pool) or (not held and in_fused(k, text)):
             continue
         cvs = [cv for cv in values(para) if value_number(cv) == k]
         others = sorted((pk for pk in pages if pk not in cited), key=str)
@@ -225,8 +300,15 @@ def _number_problems(
         # to the first kept page whose numbers hold it when `bare` (by code, no repair).
         widen = [pk for pk in others if any(cv in values(pages[pk]) for cv in cvs)] if cvs else []
         if bare:
-            widen = widen or next(([pk] for pk in others if in_pool(k, key_pool(pages[pk]))), [])
-        out.append({"para": i, "kind": "number", "item": k.removeprefix("t "), "widen_to": widen or None})
+            widen = widen or next(([pk] for pk in others if _on(k, pages[pk], held)), [])
+        out.append(
+            {
+                "para": i,
+                "kind": "number" if held else "bare_number",
+                "item": k.removeprefix("t "),
+                "widen_to": widen or None,
+            }
+        )
     return out
 
 

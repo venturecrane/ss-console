@@ -154,7 +154,8 @@ def _sample(a: argparse.Namespace) -> int:
         print("REFUSED: name at least one visit and a cap above zero")
         return 2
     cfg = config_mod.load(str(a.firm) if a.firm else None)
-    rc, lines = S.run(a.job_dir, a.run, vids, a.cap, cfg, log=lambda m: print(f"  . {m}", file=sys.stderr))
+    rc, lines = S.run(a.job_dir, a.run, vids, a.cap, cfg, resume=a.resume,
+                      log=lambda m: print(f"  . {m}", file=sys.stderr))  # fmt: skip
     print("\n".join(lines))
     return rc
 
@@ -186,6 +187,8 @@ def main(argv: list[str] | None = None) -> int:
     sm.add_argument("--vids", required=True, help="the visits to write, v001,v002,...")
     sm.add_argument("--cap", type=float, required=True, help="dollars; no call is made that would pass it")
     sm.add_argument("--firm", type=Path, help="the firm's firm.yaml (default: the seat's)")
+    sm.add_argument("--resume", type=Path, metavar="SCRATCH_DIR",
+                    help="carry on in an earlier sample's scratch dir (its visits written stay; its spend counts)")  # fmt: skip
     a = ap.parse_args(argv)
     if a.cmd == "sample":
         return _sample(a)

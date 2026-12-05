@@ -25,6 +25,11 @@ merge's joined ones, citations already ``(Exhibit N - p. M)``) and
   against every page the packets carry, with the same widening, repair and
   hold; it skips coverage, having no visit sections to cover.
 * The pure checks live in ``visit_check_rules``.
+* Length (``medchron/visits/words``): a visit's entry over ``words.OVER``
+  times the ceiling its packet stated is named in the repair request, told
+  to shorten (it may drop a paragraph whose every number and negation
+  another paragraph states, and a shortened paragraph keeps every number and
+  negation it had). Still over after it is counted (``over_ceiling``), never held.
 * One repair request per failing visit or residual entry (``visit-check-repair-system``): it
   names page ids, code writes the citations, and code re-checks every
   sentence it returns; a rejected one changes nothing. Answers are saved
@@ -62,6 +67,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Hashable
 
+from ..medchron.visits import words as W
 from .visit_check_rules import (
     CITES,
     FILE_CITE,
@@ -73,6 +79,9 @@ from .visit_check_rules import (
     fabrication,
     items_of,
     misses,
+    negated_objects,
+    number_keys,
+    sentences,
     unfixable,
 )
 
@@ -139,6 +148,8 @@ class VisitPages:
     names: dict[Key, str] = field(default_factory=dict)  # page key -> its file name
     #: The visit's set-aside and addendum pages: a citation may name them; no text.
     also: set[Key] = field(default_factory=set)
+    #: The word ceiling its packets stated (``words``); 0 when none was set.
+    words: int = 0
 
 
 RESIDUAL = "residual"
@@ -196,8 +207,9 @@ def visit_pages(run_dir: Path, rec: dict[str, Any], exhibit: dict[str, int]) -> 
     """Each visit's kept page texts from its packets; under RESIDUAL, every page
     any packet carries (what a residual entry may cite)."""
     ids = exhibit_ids(Path(run_dir), exhibit)
+    ceil = rec.get(W.KEY) or {}
     out = {str(v["vid"]): VisitPages(str(v["vid"]), str(v["date"]), str(v.get("facility") or ""),
-                                     also=_also(v, exhibit, ids))
+                                     also=_also(v, exhibit, ids), words=int(ceil.get(str(v["vid"])) or 0))
            for v in rec.get("visits") or []}  # fmt: skip
     every = VisitPages(RESIDUAL, "", "")
     for row in rec.get("packets") or []:
@@ -274,6 +286,10 @@ class Result:
     repaired: bool = False
     accepted: int = 0
     rejected: int = 0
+    #: The entry's words, and the ceiling it is over (0: within it, or none set).
+    words: int = 0
+    long: int = 0
+    dropped: int = 0
 
 
 def _rewidth(e: Entry, problems: list[dict], alias: dict[str, Hashable]) -> int:
@@ -295,6 +311,9 @@ def check(e: Entry, v: VisitPages, alias: dict[str, Hashable], cover: bool = Tru
     r.widened = _rewidth(e, r.problems, alias)
     r.problems = unfixable(r.problems)
     r.missed = misses(e.text, v.pages.values()) if cover else []
+    if cover and v.words:
+        r.words = W.count(e.text)
+        r.long = v.words if W.over(r.words, v.words) else 0
     return r
 
 
@@ -326,6 +345,9 @@ def repair_request(e: Entry, v: VisitPages, r: Result) -> str:
         "missing": [{"kind": k, "item": label.split(" ", 1)[1], "page": where.get(label, "")} for k, label in r.missed],
         "pages": [{"id": page_id(k), "text": t} for k, t in sorted(v.pages.items(), key=lambda kv: str(kv[0]))],
     }
+    if r.long:
+        body["shorten"] = {"to_words": r.long, "words_now": r.words,
+                           "rule": f"shorten to {r.long} words, drop repeats, keep every number and negation"}  # fmt: skip
     return json.dumps(body, indent=0)
 
 
@@ -345,13 +367,17 @@ def validator(e: Entry, v: VisitPages) -> Any:
     def validate(data: Any, _attempt: int) -> dict[str, list] | None:
         if not isinstance(data, dict):
             return None
-        out: dict[str, list] = {"replace": [], "add": []}
+        out: dict[str, list] = {"replace": [], "add": [], "drop": []}
         for part, need in (("replace", True), ("add", False)):
             for row in data.get(part) or []:
                 got = one(row, need)
                 if got is None:
                     return None
                 out[part].append(got)
+        drop = data.get("drop") or []
+        if not isinstance(drop, list) or any(str(x) not in ids for x in drop):
+            return None
+        out["drop"] = sorted({str(x) for x in drop})
         return out
 
     return validate
@@ -377,6 +403,8 @@ def apply_repair(
 
     def ok(text: str, before: str = "") -> bool:
         got = problems(text)
+        if before and r.long and not keeps(before, text, problems(before)):
+            return False  # a shortened paragraph keeps every number and negation it had
         return not any(p["kind"] in hold for p in got) and len(got) <= (len(problems(before)) if before else 0)
 
     for row in reply["replace"]:
@@ -395,8 +423,41 @@ def apply_repair(
             r.accepted += 1
         else:
             r.rejected += 1
+    gone = droppable(e, [paras[int(x[1:]) - 1] for x in reply.get("drop") or []]) if r.long else []
+    r.dropped += len(gone)
+    r.rejected += len(reply.get("drop") or []) - len(gone)
+    for i in gone:
+        e.blocks[i] = ""  # emptied in place, so the added paragraphs' places hold
     for at, text in sorted(adds, key=lambda a: -a[0]):
         e.blocks.insert(at + 1, text)
+    e.blocks = [b for b in e.blocks if b]
+
+
+def _facts(text: str) -> tuple[set[str], set[tuple[str, ...]]]:
+    """A paragraph's numbers and negated objects (what a shortening must keep)."""
+    return set(number_keys(text)), {o for s in sentences(CITES.sub(" ", text)) for o in negated_objects(s)}
+
+
+def keeps(before: str, after: str, flagged: list[dict]) -> bool:
+    """`after` states every number and negation `before` did, but the ones a
+    check flagged as not on the pages."""
+    bad = {str(p["item"]) for p in flagged}
+    n0, g0 = _facts(before)
+    n1, g1 = _facts(after)
+    return {k.removeprefix("t ") for k in n0 - n1} <= bad and all(" ".join(o) in bad for o in g0 - g1)
+
+
+def droppable(e: Entry, blocks: list[int]) -> list[int]:
+    """The blocks (of `blocks`) whose every number and negation another kept
+    paragraph of the entry states: a drop never loses one."""
+    out: list[int] = []
+    for i in blocks:
+        rest = [e.blocks[j] for j in e.paras() if j != i and j not in out]
+        n, g = _facts(e.blocks[i])
+        have_n, have_g = _facts("\n\n".join(rest))
+        if n <= have_n and g <= have_g:
+            out.append(i)
+    return out
 
 
 def run_visit(
@@ -411,13 +472,13 @@ def run_visit(
     """Check; if anything fails, held class or reported, one repair request
     naming all of it (`ask(user, validate, key)`); check again."""
     r = check(e, v, alias, cover)
-    if not r.problems and not r.missed:
+    if not r.problems and not r.missed and not r.long:
         return r
     reply = ask(repair_request(e, v, r), validator(e, v), key)
-    done = Result(repaired=True)
+    done = Result(repaired=True, long=r.long)
     apply_repair(e, v, reply, alias, done, hold)
     after = check(e, v, alias, cover)
-    after.repaired, after.accepted, after.rejected = True, done.accepted, done.rejected
+    after.repaired, after.accepted, after.rejected, after.dropped = True, done.accepted, done.rejected, done.dropped
     after.widened += r.widened
     return after
 
@@ -510,6 +571,7 @@ def counts(
         "misses_left": sum(len(r.missed) for r in rs), "max_misses": max_misses,
         "misses_by_kind": dict(Counter(k for r in rs for k, _ in r.missed)),
         "held": sum(held(r, hold, max_misses) for r in rs),
+        "over_ceiling": sum(bool(r.long) for r in rs), "dropped_for_length": sum(r.dropped for r in rs),
     }  # fmt: skip
 
 

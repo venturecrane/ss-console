@@ -35,7 +35,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..medchron.visits import index as IX, layout as LY, listing as LS, record as R, relation as RL
+from ..medchron.visits import index as IX, layout as LY, listing as LS, record as R, relation as RL, words as W
 from ..medchron.visits.cut import PartitionError, cut
 from ..medchron.visits.packets import build, packet_chars
 from . import compose_visits as CV, visit_recut as RV
@@ -120,8 +120,9 @@ def write(sr: StageRun, d: Path, c: Any, labeller: Any) -> dict[str, Any]:
     runs = [{"kind": r.kind, "file_id": r.file_id, "file": r.file, "pages": r.pages} for r in listed]
     lo = LY.left_out(c, listed)
     RL.write(d, c, cl, rel, {"listed": runs, "no_care_pages": {"count": len(other), "pages": other}, "left_out": lo})
-    packets = build(c, max_tokens, RL.history(rel) if SHORT_HISTORY else (), LY.left_out_pages({"left_out": lo}))
-    rec = R.write(d, c, packets, packet_chars(max_tokens), {"page_labels": labeller.recorded})
+    words = W.ceilings(c, sr.cfg)
+    packets = build(c, max_tokens, RL.history(rel) if SHORT_HISTORY else (), LY.left_out_pages({"left_out": lo}), words)
+    rec = R.write(d, c, packets, packet_chars(max_tokens), {"page_labels": labeller.recorded, W.KEY: words})
     for stale in (RV.RECORD, CV.HOLDS):  # a new cut gets its own one re-cut pass and its own holds
         (d / stale).unlink(missing_ok=True)
     n = rec["counts"]

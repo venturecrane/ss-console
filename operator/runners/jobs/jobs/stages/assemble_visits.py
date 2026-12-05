@@ -14,6 +14,13 @@ A residual window's fragment joins a visit when its date and its provider,
 as the firm's canon spells it, are that visit's date and facility; any
 other is grouped as before.
 
+A paragraph that says nothing the visit's earlier paragraphs do not is
+dropped (``drop_repeats``): every sentence of it, citations aside, is held
+by ONE earlier paragraph of the same visit (``update.contained.holds``:
+every word and number, in runs of the same order), so nothing new is ever
+dropped; a sentence too short to test is never held. The count is
+``visit_repeats.json``.
+
 A HISTORY visit (``relation.json``) has no packet: its whole entry is code's
 (``layout.history_fragments``) and is a group of its own. A residual
 window's fragment never joins it, so the short entry stays code's word for
@@ -24,9 +31,11 @@ of its own.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
+from ..medchron.update import contained as CT
 from ..medchron.visits import layout as LY, record as R
 from ..medchron.visits import signals as S
 from ..medchron.visits.packets import VISIT, us_date
@@ -80,7 +89,10 @@ def regroup(d: Path, entries: list[dict[str, Any]], canon: Any) -> dict[tuple[st
         else:
             groups.setdefault((e["date"], e["key"]), []).append(e)
     labels: dict[str, str] = {}
+    dropped: dict[str, int] = {}
     for vid, frags in by_visit.items():
+        dropped[vid] = drop_repeats(frags)
+        frags[:] = [e for e in frags if e["text"].strip()]
         v = visits[vid]
         # A visit no letterhead names keeps the provider its first fragment's writer named.
         label = v.get("facility") or frags[0]["provider"]
@@ -89,7 +101,84 @@ def regroup(d: Path, entries: list[dict[str, Any]], canon: Any) -> dict[tuple[st
             _rewrite(e, v["date"], label)
         groups.setdefault((v["date"], f"{norm_provider(label)}\x00{vid}"), []).extend(frags)
     write_labels(d, labels)
+    (Path(d) / REPEATS).write_text(json.dumps({"dropped": sum(dropped.values()),
+                                               "by_visit": {k: n for k, n in sorted(dropped.items()) if n}},
+                                              indent=1) + "\n", encoding="utf-8")  # fmt: skip
     return groups
+
+
+REPEATS = "visit_repeats.json"
+_CITED = re.compile(r"\((?:Exhibit \d+[^()]*|FILE:[^()]*)\)")
+_CITE_END = re.compile(_CITED.pattern + r"\.?\s*$")
+_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(])")
+
+
+def _held(para: str, earlier: list[CT.Facts]) -> bool:
+    """Every sentence of `para` is held by one earlier paragraph."""
+    body = _CITED.sub(" ", para).strip()
+    parts = [x for x in _SENTENCE.split(body) if x.strip()]
+    return bool(parts) and all(any(CT.holds(CT.facts(0, x), [q]) for q in earlier) for x in parts)
+
+
+def _heading(line: str) -> bool:
+    """A line merge reads as a heading (``merge.parse_fragment``): short, uncited, no closing stop."""
+    return not _CITED.search(line) and len(line) < 60 and line[:1].isupper() and not line.endswith((".", ",", ";"))
+
+
+def spans(lines: list[str]) -> list[tuple[int | None, list[int]]]:
+    """(heading line or None, [line indices]) of each cited paragraph below the two header lines."""
+    out: list[tuple[int | None, list[int]]] = []
+    head: int | None = None
+    buf: list[int] = []
+    for i in range(2, len(lines)):
+        ln = lines[i].strip()
+        if not ln:
+            continue
+        if not buf and _heading(ln):
+            head = i
+            continue
+        buf.append(i)
+        if _CITE_END.search(ln):
+            out.append((head, buf))
+            buf = []
+    return out
+
+
+def drop_repeats(frags: list[dict[str, Any]]) -> int:
+    """Each paragraph of a visit's fragments that an earlier paragraph of the
+    visit already holds, removed in place, with a heading every paragraph under
+    which went; a later fragment left with no paragraph is emptied. The count."""
+    earlier: list[CT.Facts] = []
+    n = 0
+    for k, e in enumerate(frags):
+        lines = e["text"].splitlines()
+        paras = spans(lines)
+        gone: set[int] = set()
+        for _, idx in paras:
+            text = " ".join(lines[i].strip() for i in idx)
+            if _held(text, earlier):
+                gone.update(idx)
+            else:
+                earlier.append(CT.facts(0, _CITED.sub(" ", text)))
+        if not gone:
+            continue
+        n += sum(1 for _, idx in paras if idx[0] in gone)
+        heads = {h for h, _ in paras if h is not None}
+        gone |= {h for h in heads if all(idx[0] in gone for hh, idx in paras if hh == h)}
+        left = [(h, idx) for h, idx in paras if idx[0] not in gone]
+        if left and left[0][0] is not None and "|" in lines[1]:  # line 2 names the first heading left
+            lines[1] = f"{lines[1].rsplit('|', 1)[0].rstrip()} | {lines[left[0][0]].strip()}"
+            gone.add(left[0][0])
+        e["text"] = "" if k and not left else _tidy([ln for i, ln in enumerate(lines) if i not in gone])
+    return n
+
+
+def _tidy(lines: list[str]) -> str:
+    out: list[str] = []
+    for ln in lines:
+        if ln.strip() or (out and out[-1].strip()):
+            out.append(ln)
+    return "\n".join(out).strip()
 
 
 #: Each visit's provider line as assemble wrote it, by visit id (``visit_check.match``).

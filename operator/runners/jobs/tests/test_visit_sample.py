@@ -81,12 +81,15 @@ def _tree(top: Path) -> dict[str, str]:
     return {str(p.relative_to(top)): hashlib.sha256(p.read_bytes()).hexdigest() for p in top.rglob("*") if p.is_file()}
 
 
-def _run(built: dict[str, Any], d: Path, vids: list[str], cap: float, stamp: str) -> tuple[int, list[str], Writer]:
+def _run(
+    built: dict[str, Any], d: Path, vids: list[str], cap: float, stamp: str, resume: Path | None = None
+) -> tuple[int, list[str], Writer]:
     w = Writer(built["heading"])
     mp = pytest.MonkeyPatch()
     mp.setattr(K, "PACKET_SHARE", 0.02)  # the cut the job's run made
     try:
-        rc, lines = S.run(built["root"] / "job", d, vids, cap, built["cfg"], client_factory=lambda: w, stamp=stamp)
+        rc, lines = S.run(built["root"] / "job", d, vids, cap, built["cfg"], client_factory=lambda: w, stamp=stamp,
+                          resume=resume)  # fmt: skip
     finally:
         mp.undo()
     return rc, lines, w
@@ -136,3 +139,19 @@ def test_a_page_with_no_saved_label_refuses_before_any_call(built, tmp_path):
 def test_a_visit_with_no_packet_is_refused(built):
     rc, lines, w = _run(built, built["d"], ["v999"], 50.0, "t4")
     assert rc == 2 and "v999" in lines[0] and not w.requests
+
+
+def test_resume_carries_on_in_the_earlier_scratch_dir_and_writes_no_visit_twice(built):
+    named = built["vids"][:1]
+    rc, lines, w = _run(built, built["d"], named, 50.0, "t5")
+    assert rc == 0 and w.requests, lines
+    scratch = built["d"].parent.parent.parent / S.SAMPLES / f"{built['d'].name}-t5"
+    rc, lines, w2 = _run(built, built["d"], named, 50.0, "ignored", resume=scratch)
+    assert rc == 0 and lines[0].endswith(str(scratch)), lines
+    assert not w2.requests, "a visit already written is not written again"
+    assert not (scratch.parent / f"{built['d'].name}-ignored").exists()
+
+
+def test_resume_into_a_dir_that_is_no_sample_is_refused(built, tmp_path):
+    rc, lines, w = _run(built, built["d"], built["vids"][:1], 50.0, "t6", resume=tmp_path / "nothing")
+    assert rc == 2 and "no earlier sample" in lines[0] and not w.requests

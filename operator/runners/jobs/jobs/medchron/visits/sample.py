@@ -148,6 +148,17 @@ def _text_path(f: dict[str, Any], slug: Path) -> str:
     return str(alt) if alt.is_file() else str(p)
 
 
+def resumed(run_dir: Path, root: Path) -> tuple[Path, Path]:
+    """(scratch slug dir, its run dir) of an earlier sample of this unit, to
+    carry on in: its maps, checks and spend ledger stay, so a written visit
+    is not written again and the cap counts what was spent before."""
+    root, unit = Path(root), Path(run_dir).name
+    d = root / "runs" / unit
+    if not (d / "form.json").is_file() or not (root / "units" / f"{unit}.json").is_file():
+        raise Refused(f"{root} is no earlier sample of unit {unit}")
+    return root, d
+
+
 def scratch(run_dir: Path, stamp: str | None = None) -> tuple[Path, Path]:
     """(scratch slug dir, its run dir): the unit's file list copied with each
     file's text path made readable, and the run's ``form.json`` with the
@@ -189,10 +200,12 @@ def run(
     client_factory: Callable[[], Any] | None = None,
     pricing: Any = None,
     stamp: str | None = None,
+    resume: Path | None = None,
     log: Callable[[str], None] = lambda _m: None,
 ) -> tuple[int, list[str]]:
     """(exit, lines): 0 every visit written and checked; 1 stopped at the cap;
-    2 refused, $0. The lines are what the command prints."""
+    2 refused, $0. The lines are what the command prints. `resume` carries on
+    in an earlier sample's scratch dir (``resumed``) instead of a new one."""
     from .. import job as job_mod
     from ...limits import LimitHold
     from ...stages import visit_cut as VCUT
@@ -208,7 +221,10 @@ def run(
 
         pricing = budget.Pricing.load(card_path())
     model = llm.model_for(cfg, IX.TIER)
-    root, d = scratch(Path(run_dir), stamp)
+    try:
+        root, d = resumed(Path(run_dir), resume) if resume else scratch(Path(run_dir), stamp)
+    except Refused as exc:
+        return 2, [f"REFUSED: {exc}"]
     guard = Guard(cap, d / "usage-ledger.jsonl", pricing)
     sr = _stage_run(job, cfg, unit, root, guard, client_factory, log)
     lab = StrictSaved(Path(run_dir), model, getattr(unit, "dob", None))
@@ -334,4 +350,4 @@ def remove(root: Path) -> None:
     shutil.rmtree(root, ignore_errors=True)
 
 
-__all__ = ["Refused", "StrictSaved", "Guard", "VisitRow", "scratch", "run", "remove"]
+__all__ = ["Refused", "StrictSaved", "Guard", "VisitRow", "scratch", "resumed", "run", "remove"]
