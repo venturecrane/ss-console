@@ -1,0 +1,89 @@
+"""The fact-list writer's entry checks, at $0.
+
+Every name, word and number here is invented.
+"""
+
+from __future__ import annotations
+
+from jobs.medchron.visits import facts_check as FC
+from jobs.medchron.visits.facts_merge import Row
+
+HEAD = "03/04/2025\nNorthgate Medical Center | Emergency visit"
+ROWS = [
+    Row("r1", "complaint", "Neck pain after a rear-end collision", False),
+    Row("r2", "vital", "BP 124/88, HR 92", False),
+    Row("r3", "exam", "Loss of consciousness", True),
+    Row("r4", "medication", "Cyclobenzaprine 10 mg by mouth", False),
+    Row("r5", "plan", "Follow up with the clinic in 3 days", False),
+    Row("r6", "result", "CT of the C6-7 level without acute fracture", False),
+]
+ENTRY = (
+    f"{HEAD}\n\n"
+    "Seen for neck pain after a rear-end collision. BP 124/88 and HR 92. He denied loss of consciousness. "
+    "(Exhibit 1 - p. 2-3)\n\n"
+    "Cyclobenzaprine 10 mg was given by mouth. CT at C6-C7 showed no acute fracture. "
+    "Follow up with the clinic in three days. (FILE: ed a.pdf, p. 14)"
+)
+
+
+def ids(rows: list[Row]) -> list[str]:
+    return [r.id for r in rows]
+
+
+# ---- missing_rows -------------------------------------------------------------------
+def test_the_control_entry_states_every_row() -> None:
+    assert FC.missing_rows(ROWS, ENTRY) == []
+
+
+def test_a_changed_number_or_a_dropped_fact_is_missing() -> None:
+    assert ids(FC.missing_rows(ROWS, ENTRY.replace("124/88", "134/88"))) == ["r2"]
+    assert ids(FC.missing_rows(ROWS, ENTRY.replace("Cyclobenzaprine 10 mg was given by mouth. ", ""))) == ["r4"]
+
+
+def test_a_negated_row_needs_a_negation_cue_in_its_sentence() -> None:
+    assert ids(FC.missing_rows(ROWS, ENTRY.replace("He denied loss", "He reported loss"))) == ["r3"]
+
+
+def test_half_the_content_words_must_share_one_sentence() -> None:
+    split = ENTRY.replace("Seen for neck pain after a rear-end collision.", "Seen for neck pain. Collision noted.")
+    row = [Row("x", "complaint", "Neck pain radiating shoulder after rear-end collision", False)]
+    assert ids(FC.missing_rows(row, split)) == ["x"], "2 of 6 words in any one sentence"
+    assert FC.missing_rows(row, ENTRY) == [], "control: 4 of 6 in one sentence"
+
+
+# ---- stray_numbers ------------------------------------------------------------------
+def test_the_control_has_no_stray_number_and_citations_and_header_are_ignored() -> None:
+    assert FC.stray_numbers(ROWS, ENTRY, [HEAD]) == []
+
+
+def test_an_invented_number_and_a_duration_in_words_are_stray() -> None:
+    assert FC.stray_numbers(ROWS, ENTRY.replace("HR 92", "HR 92, SpO2 97%"), [HEAD]) == ["2", "97"]
+    assert FC.stray_numbers(ROWS, ENTRY.replace("three days", "two weeks"), [HEAD]) == ["2"]
+
+
+def test_a_header_date_counts_unless_ignored() -> None:
+    assert FC.stray_numbers(ROWS, ENTRY) == ["3/4/2025"]
+
+
+# ---- repeats ------------------------------------------------------------------------
+def test_the_control_has_no_repeat() -> None:
+    assert FC.repeats(ENTRY, [HEAD]) == 0
+
+
+def test_a_repeated_vital_or_five_word_run_counts_once_per_paragraph() -> None:
+    again = ENTRY + "\n\nRecheck BP 124/88 later. (Exhibit 1 - p. 4)"
+    assert FC.repeats(again, [HEAD]) == 1
+    run = ENTRY + "\n\nShe was told to follow up with the clinic soon."
+    assert FC.repeats(run, [HEAD]) == 1
+
+
+def test_dates_short_numbers_and_citation_pages_never_repeat() -> None:
+    entry = f"{HEAD}\n\nPain 7 on 03/04/2025. (Exhibit 1 - p. 120)\n\nPain 6 on 03/04/2025. (Exhibit 1 - p. 120)"
+    assert FC.repeats(entry, [HEAD]) == 0
+
+
+# ---- words and ceiling ----------------------------------------------------------------
+def test_words_leave_out_citations_and_the_header_and_ceiling_rounds_up() -> None:
+    entry = f"{HEAD}\n\nNeck pain was noted today. (Exhibit 1 - p. 2)\n\nNo fracture. (FILE: ed a.pdf, p. 3)"
+    assert FC.words(entry) == 7
+    assert FC.ceiling(ROWS) == 57 and FC.ceiling(ROWS[:1]) == 10 and FC.ceiling([], 9.5) == 0
