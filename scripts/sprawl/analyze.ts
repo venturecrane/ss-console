@@ -59,11 +59,15 @@ const TEST_PATH = /(^|\/)tests?\/|(^|\/)test_[^/]*$|\.test\.[a-z]+$|_test\.py$|(
  * reads, so it must name every variable Broker.__init__ reads. The census's
  * customer.yaml detector (scripts/sprawl/customer-yaml-reads.ts) names the file,
  * its identifiers and its env variable because those are what it searches for.
+ * A code review's claims probe (docs/reviews/claims-<date>.probe.sh, the
+ * /code-review skill) greps for the literals whose restatement it guards, and
+ * each review carries the last probe forward as a new file, so counting it
+ * would charge every review one more restatement of each literal it watches.
  * Like concepts.ts stating its own vocabulary, each is the measure, not an
  * instance, and no census counts it.
  */
 export const INSTRUMENT_PATH =
-  /^(operator\/bin\/lib\/(seat_callers\/|golden_broker\.py$)|scripts\/sprawl\/customer-yaml-reads\.ts$)/
+  /^(operator\/bin\/lib\/(seat_callers\/|golden_broker\.py$)|scripts\/sprawl\/customer-yaml-reads\.ts$|docs\/reviews\/claims-[0-9-]+\.probe\.sh$)/
 
 export function isTestPath(path: string): boolean {
   return TEST_PATH.test(path)
