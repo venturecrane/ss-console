@@ -238,6 +238,76 @@ def test_a_revoked_code_enrolls_nothing(tmp_path: Path, store_dir: Path) -> None
     assert _redeem(_broker(tmp_path, GUIDE_YAML, FakeMail(REP, [code])), code)["outcome"] == "revoked"
 
 
+def test_a_removed_person_cannot_enroll_again_with_a_code_they_already_hold(tmp_path: Path, store_dir: Path) -> None:
+    """A removal sticks. The person redeemed a multi-use code with uses left,
+    and held a second shared code; once SMD removes them, neither enrolls them
+    again (code review 2026-12-04: a removal used to be undone by emailing the
+    same code). Other people sharing the code still enroll with it."""
+    store = se.EnrollmentStore(store_dir)
+    code, code_id = _issue(store_dir, max_uses=3)
+    other_code, _ = store.issue(label="rep-east", days=14, max_uses=5)
+    broker = _broker(tmp_path, GUIDE_YAML, FakeMail(REP, [code]))
+    assert _redeem(broker, code)["outcome"] == "enrolled"
+    assert store.remove(REP) is True
+
+    again = _redeem(broker, code)
+    assert again["outcome"] == "removed" and again["enrolled"] is False
+    assert _rows(tmp_path)[-1]["outcome"] == "removed" and _rows(tmp_path)[-1]["code_id"] == code_id
+    broker2 = _broker(tmp_path, GUIDE_YAML, FakeMail(REP, [other_code]))
+    assert _redeem(broker2, other_code)["outcome"] == "removed"
+    assert REP not in store.enrolled_addresses()
+    assert not authored_policy(broker.customer_path).allows_reply_to(REP)
+    # Nothing was consumed by the refused attempts.
+    assert {row.code_id: row.uses for row in store.codes()}[code_id] == 1
+
+    # The same code still works for someone else holding it.
+    other = "second@outside.example"
+    assert _redeem(_broker(tmp_path, GUIDE_YAML, FakeMail(other, [code])), code, sender=other)["outcome"] == "enrolled"
+
+    # The address is the same person whatever its case or spacing.
+    loud = "  REP@Outside.Example "
+    assert store.redeem(sender=loud, code=code, authenticated=True).outcome == "removed"
+
+
+def test_a_fresh_code_issued_after_a_removal_brings_the_person_back(tmp_path: Path, store_dir: Path) -> None:
+    """An administrator who wants the person back issues a new code: a code
+    issued after the removal enrolls them (ADR 0106 amendment 2026-12-04)."""
+    store = se.EnrollmentStore(store_dir)
+    start = se._now() - timedelta(hours=3)
+    old, _ = store.issue(label="rep-west", days=14, max_uses=3, now=start)
+    assert (
+        store.redeem(sender=REP, code=old, authenticated=True, now=start + timedelta(minutes=1)).outcome == "enrolled"
+    )
+    assert store.remove(REP, now=start + timedelta(hours=1)) is True
+    fresh, _ = store.issue(label="rep-west", days=14, name="Pat Rep", now=start + timedelta(hours=2))
+    attempt = store.redeem(sender=REP, code=fresh, authenticated=True)
+    assert attempt.outcome == "enrolled" and attempt.name == "Pat Rep"
+    assert REP in store.enrolled_addresses()
+
+
+def test_a_removal_keeps_only_a_hash_and_drops_it_once_every_older_code_has_expired(store_dir: Path) -> None:
+    """What the removal keeps: the sender key (a sha256 of the address, as the
+    audit ledger carries) and the time, never the address, and only until no
+    code issued before the removal can still be redeemed."""
+    store = se.EnrollmentStore(store_dir)
+    long_ago = se._now() - se.REMOVAL_KEPT - timedelta(days=1)
+    code, _ = store.issue(label="rep-west", days=1, max_uses=3, now=long_ago)
+    assert store.redeem(sender=REP, code=code, authenticated=True, now=long_ago).outcome == "enrolled"
+    assert store.remove(REP, now=long_ago) is True
+    db = store_dir / "private" / "codes.db"
+    raw = db.read_bytes()
+    assert REP.encode() not in raw
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT sender_key FROM removals").fetchall() == [(se.sender_key(REP),)]
+    # A later removal of someone else prunes the stale row.
+    other = "second@outside.example"
+    code2, _ = store.issue(label="rep-east", days=14)
+    assert store.redeem(sender=other, code=code2, authenticated=True).outcome == "enrolled"
+    assert store.remove(other) is True
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT sender_key FROM removals").fetchall() == [(se.sender_key(other),)]
+
+
 def test_a_sender_is_locked_out_after_repeated_wrong_codes(tmp_path: Path, store_dir: Path) -> None:
     code, _ = _issue(store_dir)
     wrong = "SMD-AAAA-BBBB-CCCC"
