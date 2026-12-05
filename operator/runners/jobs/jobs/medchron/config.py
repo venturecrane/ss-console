@@ -165,6 +165,13 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # each one off restores the safe form (a visit written as treatment,
         # a page kept in its window). Absent means every rule on.
         "visits_off": ("list[str]", False),
+        # fact_list | prose. How a visit-first visit's entry is written:
+        # `fact_list` lists each packet's facts as rows, joins them by code and
+        # writes the entry once from the list (``stages/compose_facts``);
+        # `prose` writes it from the pages, the form before 2026-12-04.
+        # Absent means `fact_list`. Recorded per unit at its first map
+        # (``medchron/form.visit_writer``), so a resumed job keeps its writer.
+        "visit_writer": ("str", False),
     },
     "budget": {
         "per_job_cap_usd": ("float", True),
@@ -222,6 +229,9 @@ VISITS_FIRST, VISITS_EACH, VISITS_ONCE = "visit_first", "each_writeup", "once"
 VISITS_FORMS = {VISITS_FIRST, VISITS_EACH}
 #: What a firm file may say: the two forms, and the retired value.
 VISITS_SETTINGS = VISITS_FORMS | {VISITS_ONCE}
+#: `chronology.visit_writer`: the visit-first writer (``stages/compose_facts``).
+WRITER_FACTS, WRITER_PROSE = "fact_list", "prose"
+VISIT_WRITERS = {WRITER_FACTS, WRITER_PROSE}
 
 
 def visits_setting(value: Any) -> str:
@@ -286,6 +296,12 @@ class FirmConfig:
         `each_writeup` (the form written before the setting existed), the
         retired `once` meaning `visit_first`."""
         return visits_setting(self.get("chronology", "visits"))
+
+    @property
+    def visit_writer(self) -> str:
+        """`chronology.visit_writer`, absent meaning `fact_list`."""
+        got = self.get("chronology", "visit_writer")
+        return str(got) if got in VISIT_WRITERS else WRITER_FACTS
 
     @property
     def itemize_all_pre_incident(self) -> bool:
@@ -406,6 +422,7 @@ def _chronology_checks(chron: dict[str, Any]) -> list[str]:
         ("entry_detail", ENTRY_DETAILS),
         ("admin_pages", ADMIN_PAGES_FORMS),
         ("visits", VISITS_SETTINGS),
+        ("visit_writer", VISIT_WRITERS),
     ):
         if chron.get(key) not in (None, *allowed):
             out.append(f"chronology.{key}: expected one of {sorted(allowed)}")

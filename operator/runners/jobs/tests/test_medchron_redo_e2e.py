@@ -76,6 +76,32 @@ def _visit_answer(text: str) -> str | None:
     )
 
 
+def _said(date: str) -> str:
+    return (
+        "neck stiffness before the collision"
+        if date.endswith("2025")
+        else "neck pain after the collision rated 6 of 10"
+    )
+
+
+def _extract_answer(text: str) -> str:
+    """The fact-list writer's extract (``compose_facts``, the default): the visit's one fact as a row."""
+    m, heads = VISIT_HEAD.match(text), FILE_HDR.findall(text)
+    assert m is not None and heads, "an extract request that is not a visit packet"
+    page = re.search(r"\[p\.(\d+)\]", text[text.index(heads[0][0]) :])
+    row = {"cat": "complaint", "fact": f"the patient reports {_said(m.group(2))}", "neg": False, "file": heads[0][1],
+           "p": int(page.group(1)) if page else 1}  # fmt: skip
+    return json.dumps({"rows": [row], "codes": ["M54.2"], "billing": [], "conflicts": [], "left_out": []})
+
+
+def _write_answer(text: str) -> str:
+    """The fact-list writer's write: each row in a paragraph of its own."""
+    rows = json.loads(text)["rows"]
+    return json.dumps({"paragraphs": [{"heading": "All Other Information",
+                                       "text": f"{r['fact'][:1].upper()}{r['fact'][1:]}.", "rows": [r["id"]]}
+                                      for r in rows]})  # fmt: skip
+
+
 STALE_MERGE = [
     {
         "kept": 1,
@@ -109,7 +135,17 @@ class _Client(_NoNetwork):
             return "verify"
         if sysm.startswith("You label pages"):
             return "label"
+        if sysm.startswith("You read one part of the record of ONE medical visit"):
+            return "visit"
+        if sysm.startswith("You write ONE entry"):
+            return "visit_write"
         return "other"
+
+    def _facts(self, kind: str, kw: dict[str, Any]) -> Any:
+        content = kw["messages"][0]["content"]
+        text = content if isinstance(content, str) else "".join(b.get("text", "") for b in content)
+        self.calls.append(kw)
+        return _text_msg(_extract_answer(text) if kind == "visit" else _write_answer(text))
 
     def __init__(self) -> None:
         super().__init__()
@@ -117,6 +153,8 @@ class _Client(_NoNetwork):
 
     def create(self, **kw: Any) -> Any:
         self.kinds.append(self._kind(kw))
+        if self.kinds[-1] in ("visit", "visit_write"):
+            return self._facts(self.kinds[-1], kw)
         if self.kinds[-1] == "summarize":
             self.calls.append(kw)
             return _text_msg(kw["messages"][0]["content"])
@@ -125,6 +163,8 @@ class _Client(_NoNetwork):
     def stream(self, **kw: Any) -> Any:
         self.kinds.append(self._kind(kw))
         kind = self.kinds[-1]
+        if kind in ("visit", "visit_write"):
+            return _Stream(self._facts(kind, kw))
         if kind == "filter":
             self.calls.append(kw)
             return _Stream(_text_msg("1 | MATERIAL | prior neck care, same region as the claim"))
@@ -218,12 +258,15 @@ def test_a_seeded_redo_files_its_own_visits_and_pays_only_for_what_it_wrote_anew
     assert "old-stale-duplicate.pdf" not in body and "old-kept-copy.pdf" not in body
     merges = run / "exhibit_merges.json"
     assert not merges.exists() or json.loads(merges.read_text()) == []
-    # What the redo pays again is only what it wrote anew: one writer request
-    # per visit and an entry read for each new entry (plan chron-visit-first),
+    # What the redo pays again is only what it wrote anew: one extract and one
+    # write request per visit (the fact-list writer, ``compose_facts``) and an
+    # entry read for each new entry (plan chron-visit-first),
     # and visit_cut's page labels, which the delivered windows job never asked
     # for. No pre-incident verdict and no summary: relation.json placed every
     # visit. No 12-page window is written, and no scanned-page label is paid again.
-    assert again.kinds.count("visit") == 2 and "other" not in again.kinds and "classify" not in again.kinds
+    # Three writes: the after-collision row runs 12 words against a 10-word ceiling, so it is asked once to be shorter.
+    assert again.kinds.count("visit") == 2 and again.kinds.count("visit_write") == 3, again.kinds
+    assert "other" not in again.kinds and "classify" not in again.kinds
     assert again.kinds.count("label") >= 1 and "label" not in first.kinds, again.kinds
     assert "filter" not in again.kinds and "summarize" not in again.kinds, again.kinds
     assert again.kinds.count("entry_read") == 2, again.kinds

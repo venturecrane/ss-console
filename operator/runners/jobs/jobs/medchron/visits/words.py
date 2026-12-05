@@ -26,6 +26,10 @@ and the cap for the visit's kind (``levers.visit_words_cap``, by the kind of
 its kept sections: ``discharge`` when one is a discharge summary, ``study``
 or ``session`` when every one is, else ``own``), never under
 ``levers.visit_words_floor``. Every number is a lever; the defaults are below.
+
+A WINDOW'S ENTRY (2026-12-04). An entry written from a residual window (pages
+no visit holds) has no visit to size it by, so its ceiling is the same rule on
+the pages its citations name, at the ``own`` cap (``cited_ceiling``).
 """
 
 from __future__ import annotations
@@ -85,6 +89,25 @@ def count(entry_text: str) -> int:
     """An entry's words below its date and provider lines, citations aside."""
     body = "\n".join((entry_text or "").splitlines()[2:])
     return len(_WORD.findall(_CITE.sub(" ", body)))
+
+
+def cited_pages(entry_text: str) -> int:
+    """The pages an entry's citations name, each (source, page) once."""
+    seen: set[tuple[str, int]] = set()
+    for m in _CITE.finditer(entry_text or ""):
+        src, _, spec = m.group(0).rpartition("p.")
+        for a, b in re.findall(r"(\d+)(?:\s*-\s*(\d+))?", spec if _ else ""):
+            hi = int(b or a)
+            seen |= {(src, p) for p in range(int(a), hi + 1)} if hi - int(a) <= 500 else set()
+    return len(seen)
+
+
+def cited_ceiling(entry_text: str, cfg: Any = None) -> int:
+    """A window entry's ceiling: the visit rule on the pages it cites, at the ``own`` cap."""
+    caps = {**CAPS, **{str(k): int(n) for k, n in (_lever(cfg, "visit_words_cap", {}) or {}).items()}}
+    per = int(_lever(cfg, "visit_words_per_page", PER_PAGE))
+    floor = int(_lever(cfg, "visit_words_floor", FLOOR))
+    return max(floor, min(cited_pages(entry_text) * per, caps[S.PRIMARY_KIND]))
 
 
 def over(words: int, limit: int | None) -> bool:

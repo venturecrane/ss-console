@@ -114,6 +114,16 @@ def test_only_the_named_visits_are_written_and_checked_and_nothing_of_the_job_ch
     for v in named:
         row = next(ln for ln in lines if ln.startswith(f"{v}:"))
         assert "entry words" in row and "held_by_class" in row and "reported_by_class" in row and "spend" in row
+        for said in (
+            "rows extracted",
+            "rows after merge",
+            "ceiling",
+            "missing rows after repair",
+            "stray numbers",
+            "repeats",
+        ):  # the fact-list writer's lines (``compose_facts``)
+            assert said in row, (said, row)
+    assert any(ln.startswith("residual windows:") for ln in lines), lines
     assert lines[-1].startswith("total spend")
 
 

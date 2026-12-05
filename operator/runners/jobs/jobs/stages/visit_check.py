@@ -69,6 +69,7 @@ from pathlib import Path
 from typing import Any, Hashable
 
 from ..medchron.visits import words as W
+from . import compose_facts as CF
 from .visit_check_rules import (
     CITES,
     FILE_CITE,
@@ -312,9 +313,10 @@ def check(e: Entry, v: VisitPages, alias: dict[str, Hashable], cover: bool = Tru
     r.widened = _rewidth(e, r.problems, alias)
     r.problems = unfixable(r.problems)
     r.missed = misses(e.text, v.pages.values()) if cover else []
-    if cover and v.words:
+    limit = v.words if cover else W.cited_ceiling(e.text)  # a window's entry: by the pages it cites
+    if limit:
         r.words = W.count(e.text)
-        r.long = v.words if W.over(r.words, v.words) else 0
+        r.long = limit if W.over(r.words, limit) else 0
     return r
 
 
@@ -542,6 +544,9 @@ def plan(d: Path, rec: dict[str, Any], keep: bool) -> Plan:
     src = originals(d, keep)
     entries = [e for name in FILES for e in read_entries(src[name], name)]
     visits = visit_pages(d, rec, exhibit)
+    # The fact-list writer measured its own length against its rows (``compose_facts``).
+    for v in visits.values() if CF.facts_form(d) else ():
+        v.words = 0
     from ..medchron.visits import layout as LY
 
     # A HISTORY visit has no packet and its entry is code's: neither is a visit to check.
@@ -622,6 +627,7 @@ def run(sr: Any) -> int:
     for key, e, v, cover in checks(p):
         try:
             results[key] = run_visit(e, v, p.alias, ask, key, cover, hold)
+            results[key].problems += CF.held_numbers(d, key)  # stray after the fact-list repair
         except LimitHold:
             raise
         except SA.AskFailed as exc:
@@ -676,19 +682,21 @@ def measure(run_dir: Path) -> list[str]:
            f"{len(p.empty)} without an entry"]  # fmt: skip
     per: list[int] = []
     tot_f, tot_m, res_f = Counter(), Counter(), Counter()
-    res_n = res_bad = res_widened = 0
+    res_n = res_bad = res_widened = res_words = vis_words = 0
     for key, e, v, cover in checks(p):
         r = check(Entry(list(e.blocks), e.file, e.vid), v, p.alias, cover)
         f, m = Counter(x["kind"] for x in r.problems), Counter(k for k, _ in r.missed)
         if not cover:
             res_n, res_bad, res_widened, res_f = res_n + 1, res_bad + bool(f), res_widened + r.widened, res_f + f
+            res_words += W.count(e.text)
             continue
-        tot_f, tot_m = tot_f + f, tot_m + m
+        tot_f, tot_m, vis_words = tot_f + f, tot_m + m, vis_words + W.count(e.text)
         per.append(len(r.missed))
         out.append(f"{key}: pages {len(v.pages)}, widened {r.widened}, fabrication "
                    f"{dict(sorted(f.items())) or 0}, coverage misses {dict(sorted(m.items())) or 0}")  # fmt: skip
     out.append(f"residual: {res_n} entries, {res_bad} with a fabrication problem, widened {res_widened}, "
                f"fabrication {dict(sorted(res_f.items())) or 0}")  # fmt: skip
+    out.append(f"words: visits {vis_words}, residual windows {res_words}")
     hist = Counter(per)
     out.append(f"total fabrication {dict(sorted(tot_f.items()))}, coverage misses {dict(sorted(tot_m.items()))}")
     out.append("visits by misses: " + ", ".join(f"{k}: {hist[k]}" for k in sorted(hist)))

@@ -101,7 +101,13 @@ def regroup(d: Path, entries: list[dict[str, Any]], canon: Any) -> dict[tuple[st
             _rewrite(e, v["date"], label)
         groups.setdefault((v["date"], f"{norm_provider(label)}\x00{vid}"), []).extend(frags)
     write_labels(d, labels)
-    (Path(d) / REPEATS).write_text(json.dumps({"dropped": sum(dropped.values()),
+    # A residual window's entries on one date and provider: repeats dropped as a visit's are (2026-12-04).
+    windows = 0
+    for key, frags in groups.items():
+        if "\x00" not in key[1]:
+            windows += drop_repeats(frags)
+            frags[:] = [e for e in frags if e["text"].strip()]
+    (Path(d) / REPEATS).write_text(json.dumps({"dropped": sum(dropped.values()) + windows, "windows": windows,
                                                "by_visit": {k: n for k, n in sorted(dropped.items()) if n}},
                                               indent=1) + "\n", encoding="utf-8")  # fmt: skip
     return groups

@@ -45,12 +45,16 @@ PAGE = re.compile(r"\[p\.(\d+)\]")
 class StandInWriter:
     """Answers the writer as a model would in shape: one entry per visit
     packet, one paragraph per print it holds, each citing that print's first
-    page; a residual window has no entries. Anything else raises."""
+    page; a residual window has no entries. The fact-list writer
+    (``compose_facts``, the default): a packet's extract lists one row per
+    print it holds, on that print's first page, and a write states each row in
+    a paragraph of its own. Anything else raises."""
 
     def __init__(self, heading: str) -> None:
         self.heading = heading
         self.requests: list[str] = []
         self.index: list[str] = []
+        self.writes: list[str] = []
         self.lock = threading.Lock()
         self.messages = NS(create=self._create, stream=self._stream, batches=None)
 
@@ -81,6 +85,30 @@ class StandInWriter:
             f"## FILES-SEEN\n{seen}\n"
         )
 
+    def extract(self, text: str) -> str:
+        """A packet's rows: one per print, "finding number k" on its first page."""
+        heads = FILE_HDR.findall(text)
+        if not heads or VISIT_HEAD.match(text) is None:
+            raise AssertionError("an extract request that is not a visit packet")
+        with self.lock:
+            self.requests.append(text)
+        rows = []
+        for k, (h, name) in enumerate(heads):
+            page = PAGE.search(text[text.index(h) + len(h) :])
+            if page:
+                rows.append({"cat": "exam", "fact": f"finding number {k + 1} of this print", "neg": False,
+                             "file": name, "p": int(page.group(1))})  # fmt: skip
+        return json.dumps({"rows": rows, "codes": [], "billing": [], "conflicts": [], "left_out": []})
+
+    def write(self, text: str) -> str:
+        """Each row stated in a paragraph of its own, under the one heading."""
+        req = json.loads(text)
+        with self.lock:
+            self.writes.append(text)
+        paras = [{"heading": self.heading, "text": f"The record states {r['fact']}.", "rows": [r["id"]]}
+                 for r in req["rows"]]  # fmt: skip
+        return json.dumps({"paragraphs": paras})
+
     def _reply(self, params: dict[str, Any]) -> NS:
         content = params["messages"][0]["content"]
         text = content if isinstance(content, str) else "".join(b.get("text", "") for b in content)
@@ -90,6 +118,10 @@ class StandInWriter:
             with self.lock:
                 self.index.append(text)
             reply = json.dumps({"pages": [{"page": int(p), "dates": []} for p in PAGE.findall(text)]})
+        elif system.startswith("You read one part of the record of ONE medical visit"):
+            reply = self.extract(text)
+        elif system.startswith("You write ONE entry"):
+            reply = self.write(text)
         else:
             reply = self.answer(text)
         usage = NS(input_tokens=len(text) // 4, output_tokens=len(reply) // 4)

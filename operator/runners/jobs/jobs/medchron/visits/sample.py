@@ -26,6 +26,13 @@ packet as the writer is priced; a repair at ``CHECK_SHARE`` of its visit's
 packets) is held against ``--cap``: a call that would pass it is never made,
 and the sample stops there and prints what it has.
 
+THE WRITER. The fact-list writer (``stages/compose_facts``), whatever the
+job's own unit recorded: each packet's facts listed, joined by code, the entry
+written once from the list and checked against it. Each visit's line adds what
+that came to: rows extracted and after the merge, the ceiling, rows missing
+and numbers stray after the repair, and repeats. Residual windows are never
+written in a sample, so their words are none of the total.
+
 THE CLIENT. The doorway the stages use: ``client_factory`` when given (the
 tests' scripted client), else the Anthropic SDK client, which reads its
 key from the environment the way every stage does.
@@ -40,6 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from ..config import WRITER_FACTS
 from . import index as IX, record as R
 
 #: Beside the job's slug dir (``data/visit-samples/``), never under it: a
@@ -119,10 +127,18 @@ class VisitRow:
     reported_by_class: dict[str, int] = field(default_factory=dict)
     spend: float = 0.0
     note: str = ""
+    #: What the fact-list writer recorded for the visit (``compose_facts.read``).
+    facts: dict[str, Any] = field(default_factory=dict)
 
     def line(self) -> str:
         state = "not checked" if self.held is None else ("HELD" if self.held else "passed")
-        return (f"{self.vid}: packets {self.packets}, entry words {self.words}, {state}, held_by_class "
+        f = self.facts
+        rows = (f"rows extracted {f.get('rows_extracted', 0)}, rows after merge {f.get('rows_after_merge', 0)}, "
+                f"ceiling {f.get('ceiling', 0)}"
+                f"{' (over)' if f.get('over_ceiling') else ''}, missing rows after repair "
+                f"{len(f.get('missing_after_repair') or [])}, stray numbers {len(f.get('stray_after_repair') or [])}, "
+                f"repeats {f.get('repeats', 0)}, ") if f else ""  # fmt: skip
+        return (f"{self.vid}: packets {self.packets}, {rows}entry words {self.words}, {state}, held_by_class "
                 f"{self.held_by_class or {}}, reported_by_class {self.reported_by_class or {}}, "
                 f"spend {self.spend:.2f} USD{'; ' + self.note if self.note else ''}")  # fmt: skip
 
@@ -176,6 +192,7 @@ def scratch(run_dir: Path, stamp: str | None = None) -> tuple[Path, Path]:
     if (run_dir / "form.json").is_file():
         form = json.loads((run_dir / "form.json").read_text(encoding="utf-8"))
     form["visits"] = R.VISIT_FIRST
+    form["visit_writer"] = WRITER_FACTS
     (d / "form.json").write_text(json.dumps(form, indent=1) + "\n", encoding="utf-8")
     return root, d
 
@@ -260,6 +277,7 @@ def run(
     lines += [r.line() for r in out.values()]
     if guard.joined:
         lines.append(f"joining parts (assemble, merge): spend {guard.joined:.2f} USD")
+    lines.append("residual windows: none written in a sample (0 words)")
     lines.append(f"total spend {guard.spent():.2f} USD of a {cap:.2f} USD cap"
                  + (f" (stopped before the call that would pass it: {guard.stopped})" if rc else ""))  # fmt: skip
     return rc, lines
@@ -267,20 +285,19 @@ def run(
 
 def _write(sr: Any, d: Path, rows: list[dict[str, Any]], vids: list[str], out: dict[str, VisitRow], guard: Guard,
            pricing: Any) -> None:  # fmt: skip
-    """The writer, each named visit's packets in part order (``compose_visits``)."""
+    """The fact-list writer on each named visit (``compose_facts``)."""
     from .. import visit_price
-    from ...stages import compose, compose_visits as CV
+    from ...stages import compose_facts as CF, compose_visits as CV
 
-    max_tokens = int(sr.cfg.get("levers", "compose_max_tokens", 128000))
-    system = CV.system_prompt(compose.writer_system(sr))
     for vid in vids:
         mine = sorted((r for r in rows if r["vid"] == vid), key=lambda r: int(r["part"]))
         before = guard.spent()
-        guard.next_usd = visit_price.packets_usd([max(int(r["chars"]) for r in mine)], sr.cfg, pricing)
+        guard.next_usd = visit_price.packets_usd([max(int(r["chars"]) for r in mine)], sr.cfg, pricing, d)
         try:
-            got = CV._compose(sr, d, mine, system, max_tokens)
+            got = CF.run(sr, d, mine)
         finally:
             out[vid].spend += guard.spent() - before
+        out[vid].facts = CF.read(d, vid) or {}
         holds = CV.counts(d, mine)
         if got or holds:
             out[vid].note = f"the writer's exit {got}" if got else f"the job's map would hold: {holds}"
@@ -312,7 +329,7 @@ def _join(sr: Any, guard: Guard, out: dict[str, VisitRow], pricing: Any) -> None
 def _check(sr: Any, d: Path, vids: list[str], out: dict[str, VisitRow], guard: Guard, pricing: Any) -> None:
     """The real ``visit_check`` on each named visit's entry: check, one repair, check again."""
     from .. import visit_price
-    from ...stages import saved_answers as SA, visit_check as VC
+    from ...stages import compose_facts as CF, saved_answers as SA, visit_check as VC
 
     hold = tuple(sr.cfg.get("levers", VC.HOLD_LEVER) or VC.DEFAULT_HOLD)
     max_misses = int(sr.cfg.get("levers", VC.LEVER, VC.DEFAULT_MAX_MISSES) or 0)
@@ -333,6 +350,7 @@ def _check(sr: Any, d: Path, vids: list[str], out: dict[str, VisitRow], guard: G
         guard.next_usd = visit_price.CHECK_SHARE * visit_price.packets_usd(chars, sr.cfg, pricing)
         try:
             r = VC.run_visit(e, p.visits[vid], p.alias, ask, vid, True, hold)
+            r.problems += CF.held_numbers(d, vid)
         except SA.AskFailed as exc:
             row.note = f"the repair request {exc.reason}"
             continue
