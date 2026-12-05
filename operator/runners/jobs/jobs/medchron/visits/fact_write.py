@@ -14,18 +14,31 @@ THE ORDER (checkpoint 2026-12-04: a repair after the shorten re-inflated
 entries past their ceiling, and rows dropped to fit it passed):
 
 1. WRITE.
-2. CHECK, by code (``facts_check``): (a) every row stated; (b) every number
-   of the entry, "three days" included, held by some row. Rows missing or
-   stray numbers go to ONE repair request, checked again.
-3. APPEND, by code: a row still missing after the repair is written by code,
-   one plain sentence from its fact clause under the heading its category
-   sits under, cited from its own pages (``code_appended``). No row is ever
-   missing from an entry.
-4. LENGTH, measured as the entry counts it (``facts_check.words``: headings
-   and text, citations and the two header lines out). Over ``OVER`` times the
-   ceiling: ONE request to write it shorter. The shorter answer is checked
-   again; one that drops a row or adds a stray number is refused and the
-   longer one kept. Still over, it is kept and counted (``over``), never held.
+2. CHECK, by code, in two levels (``unstated``): a row is stated when
+   ``facts_check.stated`` finds it in one sentence, OR one paragraph holds all
+   its numbers, side, site and degree words and half its content words, a
+   negated row's cue in the same sentence as its finding word (a row written
+   over two sentences, or as one item of a list sentence, is stated). Every
+   number of the entry, "three days" included, must be held by some row.
+   Rows failing both levels, or stray numbers, go to ONE repair request,
+   checked again.
+3. APPEND, by code: a row still failing both levels after the repair is
+   written by code as one plain sentence from its fact clause at the end of
+   the paragraph its category sits in, so it shares that paragraph's citation
+   (``code_appended``). No row is ever missing from an entry.
+4. LENGTH, measured after the appends as the entry counts it
+   (``facts_check.words``: headings and text, citations and the two header
+   lines out). Over ``OVER`` times the ceiling: ONE request to write it
+   shorter. The shorter answer is checked again; one that drops a row or adds
+   a stray number is refused and the longer one kept. Still over, it is kept
+   and counted, never held.
+
+CITATIONS (``entry``): the paragraphs under one heading are joined, up to
+``JOIN_WORDS`` words a paragraph, and each paragraph ends with ONE citation of
+the pages all its rows were read from, a run of pages as a range, one bracket
+per file ("(FILE: a.pdf, p. 3-5, 9) (FILE: b.pdf, p. 2)"). One bracket per
+file, not one bracket for all: ``assemble.substitute`` numbers exhibits one
+FILE bracket at a time and ``merge_falsify.CITE`` reads one exhibit a bracket.
 
 A stray number still there is held under the number class by ``visit_check``
 (``held_numbers``). A repeat across paragraphs is reported only.
@@ -34,12 +47,14 @@ A stray number still there is held under the number class by ``visit_check``
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from ...stages.visit_check_rules import CITES, cite_text
+from ...stages.visit_check_negation import BACKWARD, FORWARD, content
+from ...stages.visit_check_rules import CITES, cite_text, in_pool, number_keys, sentences
 from . import facts_check as FC
-from .facts_merge import Row
+from .facts_merge import Row, digits
 
 #: Rows per write request before the rows are split by heading group.
 SPLIT_AT = 250
@@ -52,6 +67,8 @@ GROUPS = (
 )
 #: An answer over this many times its ceiling is asked once to be shorter.
 OVER = 1.1
+#: Paragraphs under one heading are joined into one cited paragraph up to this many words.
+JOIN_WORDS = 400
 LEVER = "visit_words_per_row"
 Ask = Callable[[str, Callable[[Any, int], Any], str], Any]
 
@@ -137,18 +154,49 @@ def words(paras: list[Para]) -> int:
     return FC.words("\n".join(lines))
 
 
+def _words_of(text: str) -> set[str]:
+    return set(re.findall(r"[a-z]+", text.lower()))
+
+
+def in_paragraph(row: Row, para: str) -> bool:
+    """`row` stated across one paragraph: every number, side, site and degree word of it in `para` and half
+    its content words; a negated row's cue in the same sentence as its finding word (its concept, else any
+    content word of it)."""
+    text = digits(CITES.sub(" ", para))
+    pool = set(number_keys(text))
+    if not all(in_pool(k, pool) for k in number_keys(digits(row.fact))):
+        return False
+    if not _words_of(row.fact) & FC.MUST_MATCH <= _words_of(text):
+        return False
+    have, want = set(content(text)), set(content(digits(row.fact)))
+    if not set(content(row.site)) <= have or 2 * len(want & have) < len(want):
+        return False
+    finding = set(content(row.concept)) or want
+    return not row.neg or any(
+        bool(FORWARD.search(s) or BACKWARD.search(s)) and bool(finding & set(content(s))) for s in sentences(text)
+    )
+
+
+def unstated(rows: list[Row], paras: list[Para]) -> list[Row]:
+    """The rows neither one sentence (``facts_check.stated``) nor one paragraph (``in_paragraph``) states."""
+    return [r for r in FC.missing_rows(rows, body(paras)) if not any(in_paragraph(r, p.text) for p in paras)]
+
+
 def appended(rows: list[Row], missing: list[Row], paras: list[Para], hd: Any) -> list[Para]:
-    """`paras` with each missing row written by code: its fact clause as one sentence, under the heading the
-    paragraphs give its category (else the menu's last), naming only that row so it cites its own pages."""
+    """`paras` with each missing row written by code as one sentence from its fact clause, at the end of the
+    last paragraph its category sits in (else the menu's last heading's), naming the row there so the
+    paragraph's one citation takes its pages."""
     cat_of = {r.id: r.cat for r in rows}
-    home: dict[str, str] = {}
-    for p in paras:
-        for rid in p.rows:
-            home.setdefault(cat_of.get(rid, ""), p.heading)
-    out = list(paras)
+    out = [Para(p.heading, p.text, list(p.rows)) for p in paras]
     for r in missing:
+        home = next((p for p in reversed(out) if any(cat_of.get(x) == r.cat for x in p.rows)), None)
+        home = home or next((p for p in reversed(out) if p.heading == hd.canon[-1]), None)
+        if home is None:
+            home = Para(hd.canon[-1], "", [])
+            out.append(home)
         text = " ".join(r.fact.split()).rstrip(".;, ")
-        out.append(Para(home.get(r.cat) or hd.canon[-1], f"{text[:1].upper()}{text[1:]}.", [r.id]))
+        home.text = f"{home.text} {text[:1].upper()}{text[1:]}.".strip()
+        home.rows.append(r.id)
     order = {h: i for i, h in enumerate(hd.canon)}
     return sorted(out, key=lambda p: order.get(p.heading, len(order)))
 
@@ -167,13 +215,13 @@ def write_group(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ig
     shortened once if over, the shorter answer kept only when it still states every row."""
     w = Written(ceiling=FC.ceiling(rows, per_row))
     paras = _ask(ask, "write", rows, w.ceiling, hd, key, w)
-    missing = FC.missing_rows(rows, body(paras))
+    missing = unstated(rows, paras)
     stray = FC.stray_numbers(rows, body(paras), ignore)
     if missing or stray:
         w.repaired = 1
         paras = _ask(ask, "repair", rows, w.ceiling, hd, key, w, paragraphs=_shown(paras),
                      missing=[r.id for r in missing], stray=stray)  # fmt: skip
-        missing = FC.missing_rows(rows, body(paras))
+        missing = unstated(rows, paras)
         stray = FC.stray_numbers(rows, body(paras), ignore)
     w.missing = [r.id for r in missing]  # after the repair, before code wrote them
     if missing:
@@ -181,7 +229,7 @@ def write_group(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ig
     if words(paras) > OVER * w.ceiling:
         w.shortened = 1
         short = _ask(ask, "shorten", rows, w.ceiling, hd, key, w, paragraphs=_shown(paras))
-        if FC.missing_rows(rows, body(short)) or set(FC.stray_numbers(rows, body(short), ignore)) - set(stray):
+        if unstated(rows, short) or set(FC.stray_numbers(rows, body(short), ignore)) - set(stray):
             w.refused = 1
         else:
             paras = short
@@ -212,12 +260,26 @@ def write(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ignore: 
     return out
 
 
+def joined(paras: list[Para], most: int = JOIN_WORDS) -> list[Para]:
+    """Consecutive paragraphs under one heading as one, while the joined text stays within `most` words."""
+    out: list[Para] = []
+    for p in paras:
+        last = out[-1] if out else None
+        if last and last.heading == p.heading and len(f"{last.text} {p.text}".split()) <= most:
+            out[-1] = Para(last.heading, f"{last.text} {p.text}", last.rows + [r for r in p.rows if r not in last.rows])
+        else:
+            out.append(Para(p.heading, p.text, list(p.rows)))
+    return out
+
+
 def entry(date: str, facility: str, paras: list[Para], by_id: dict[str, Row]) -> str:
     """The entry in the house form: the date line, the facility line naming the
-    first heading, each further heading on its own line, every paragraph ending
-    with the citation of the pages its rows were read from."""
+    first heading, each further heading on its own line, the paragraphs under a
+    heading joined (``joined``), every paragraph ending with ONE citation of the
+    pages its rows were read from, pages as ranges, one bracket per file."""
     if not paras:
         return ""
+    paras = joined(paras)
     lines = [date, f"{facility} | {paras[0].heading}"]
     cur = paras[0].heading
     for p in paras:
@@ -229,8 +291,29 @@ def entry(date: str, facility: str, paras: list[Para], by_id: dict[str, Row]) ->
     return "\n".join(lines)
 
 
+def cite_words(entry_text: str) -> int:
+    """The words the entry's citations take."""
+    return sum(len(m.group(0).split()) for m in CITES.finditer(entry_text or ""))
+
+
 def repeats(paras: list[Para], ignore: list[str]) -> int:
     return FC.repeats(body(paras), ignore)
 
 
-__all__ = ["GROUPS", "OVER", "SPLIT_AT", "Para", "Written", "entry", "groups", "repeats", "write", "write_group"]
+__all__ = [
+    "GROUPS",
+    "JOIN_WORDS",
+    "OVER",
+    "SPLIT_AT",
+    "Para",
+    "Written",
+    "cite_words",
+    "entry",
+    "groups",
+    "in_paragraph",
+    "joined",
+    "repeats",
+    "unstated",
+    "write",
+    "write_group",
+]

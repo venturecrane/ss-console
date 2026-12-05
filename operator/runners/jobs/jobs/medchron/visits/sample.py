@@ -121,7 +121,9 @@ class Guard:
 class VisitRow:
     vid: str
     packets: int
+    #: The entry's words as its ceiling counts them (citations and the two header lines out), and its citations'.
     words: int = 0
+    cite_words: int = 0
     held: bool | None = None
     held_by_class: dict[str, int] = field(default_factory=dict)
     reported_by_class: dict[str, int] = field(default_factory=dict)
@@ -136,12 +138,12 @@ class VisitRow:
         rows = (f"rows extracted {f.get('rows_extracted', 0)} (gap pass {f.get('gap_rows', 0)}), "
                 f"rows after merge {f.get('rows_after_merge', 0)} "
                 f"(merged by key {f.get('merged_by_key', 0)}, by words {f.get('merged_by_words', 0)}), "
-                f"ceiling {f.get('ceiling', 0)}{' (OVER)' if f.get('over_ceiling') else ''}, "
+                f"ceiling {f.get('ceiling', 0)}{' (OVER)' if self.words > int(f.get('ceiling') or 0) else ''}, "
                 f"shortened {f.get('shortened', 0)}{' (refused)' if f.get('shorten_refused') else ''}, "
                 f"missing rows after repair {len(f.get('missing_after_repair') or [])}, "
                 f"code appended {len(f.get('code_appended') or [])}, "
                 f"stray numbers {len(f.get('stray_after_repair') or [])}, repeats {f.get('repeats', 0)}, ") if f else ""  # fmt: skip
-        return (f"{self.vid}: packets {self.packets}, {rows}entry words {self.words}, {state}, held_by_class "
+        return (f"{self.vid}: packets {self.packets}, {rows}entry words {self.words} (citations {self.cite_words}), {state}, held_by_class "
                 f"{self.held_by_class or {}}, reported_by_class {self.reported_by_class or {}}, "
                 f"spend {self.spend:.2f} USD{'; ' + self.note if self.note else ''}")  # fmt: skip
 
@@ -333,6 +335,7 @@ def _check(sr: Any, d: Path, vids: list[str], out: dict[str, VisitRow], guard: G
     """The real ``visit_check`` on each named visit's entry: check, one repair, check again."""
     from .. import visit_price
     from ...stages import compose_facts as CF, saved_answers as SA, visit_check as VC
+    from . import fact_write as FW, facts_check as FC
 
     hold = tuple(sr.cfg.get("levers", VC.HOLD_LEVER) or VC.DEFAULT_HOLD)
     max_misses = int(sr.cfg.get("levers", VC.LEVER, VC.DEFAULT_MAX_MISSES) or 0)
@@ -359,7 +362,7 @@ def _check(sr: Any, d: Path, vids: list[str], out: dict[str, VisitRow], guard: G
             continue
         finally:
             row.spend += guard.spent() - before
-        row.words = len(e.text.split())
+        row.words, row.cite_words = FC.words(e.text), FW.cite_words(e.text)
         row.held = VC.held(r, hold, max_misses)
         row.held_by_class = VC.by_class([r], hold, True)
         row.reported_by_class = VC.by_class([r], hold, False)
