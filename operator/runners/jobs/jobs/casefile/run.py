@@ -20,6 +20,15 @@
   with cents and tokens per stage and per matter.
 
 The run's "today" is frozen on the first attempt.
+
+SAFE POINTS (a Machine stop, or a release's pause, ``release_drain.py``). The
+run stops only where everything paid for is on disk: before each stage up to
+and including ``file`` (:data:`CHECKPOINT_STAGES`), and before each matter of
+the paid stage starts (``workers.in_parallel``: no new matter starts, every
+matter already reading finishes and saves its review first). From ``file`` on
+there is none: no stop ever sits between a File Status filed and the job's
+delivery recorded. A resume skips every finished stage and every matter with
+its review saved, so it pays for nothing twice.
 """
 
 from __future__ import annotations
@@ -49,6 +58,8 @@ from .deliver import DeliverMixin
 from .outcome import REASON, CasefileFailed, CasefileHold, Verdict
 
 STAGES = ("inventory", "screen", "matters", "rank", "propose", "book", "file", "workbook", "deliver", "report")
+#: The stages a stop may end the run before: none after the first filing.
+CHECKPOINT_STAGES = frozenset(STAGES[: STAGES.index("file") + 1])
 
 
 class CasefileCache(textcache.TextCache):
@@ -84,6 +95,8 @@ def no_ocr(_png: bytes) -> str:
 
 
 class CasefileRun(DeliverMixin, RunBase):
+    CHECKPOINT_STAGES = CHECKPOINT_STAGES
+
     def __init__(
         self,
         job_dir: Path,
@@ -208,7 +221,13 @@ class CasefileRun(DeliverMixin, RunBase):
         self.log(
             f"[matters] {len(todo)} to read; {sum(1 for p in plan.values() if p['mode'] == 'current')} already current"
         )
-        in_parallel(self, todo, lambda m, p: matter_mod.process(self, m, p), int(self.firm.get("read_workers")))
+        in_parallel(
+            self,
+            todo,
+            lambda m, p: matter_mod.process(self, m, p),
+            int(self.firm.get("read_workers")),
+            checkpoint=self.stop_check,
+        )
 
     def _walk(self) -> Verdict:
         steps = (
@@ -297,4 +316,4 @@ class CasefileRun(DeliverMixin, RunBase):
         return out
 
 
-__all__ = ["STAGES", "CasefileCache", "CasefileRun", "no_ocr"]
+__all__ = ["CHECKPOINT_STAGES", "STAGES", "CasefileCache", "CasefileRun", "no_ocr"]

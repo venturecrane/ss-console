@@ -119,8 +119,10 @@ class CasefileLane(DraftingLane):
     textcache_dir: str | None = None
     heartbeat_seconds: float = HEARTBEAT_SECONDS
     LANE = "casefile"
-    #: Not paused for a release: its one checkpoint fires mid-stage with sibling matters reading: their paid reads are re-paid.
-    DRAINS_FOR_RELEASE = False
+    #: Paused for a release at a safe point: before each stage up to the filing,
+    #: and before each matter starts, the matters already reading finishing
+    #: first (``litigation/workers.in_parallel``); none from the filing on.
+    DRAINS_FOR_RELEASE = True
     HEARTBEAT = "casefile-heartbeat"
     LOGGER = "jobs.casefile"
     DRAFTING_STEPS = False

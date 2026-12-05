@@ -1122,6 +1122,30 @@ VISIT_FIRST_ROWS: tuple[tuple[str, str, int, str, str, str], ...] = (
 )  # fmt: skip
 
 
+# ---- a release's pause on the records and case file lanes (2026-12-04, ``jobs/release_drain.py``) ---
+# Not an ending: the job stays claimed, writes no row, and resumes to the ending
+# it would have reached, paying for nothing twice and sending nothing twice.
+# The chronology's is the ``release_drain`` event of the cells above. Each row:
+# (name, lane, the safe point, what the firm is told ("" = nothing), the test
+# that runs it).
+RELEASE_PAUSE_ROWS: tuple[tuple[str, str, str, str, str], ...] = (
+    ("records_paused_before_a_stage", "records", "before each stage", "",
+     "test_release_pause_records_casefile.py::test_a_records_job_pauses_before_each_stage_and_the_resume_pays_for_nothing_twice"),
+    ("records_paused_between_two_pairs", "records", "between two (record, file) pairs of locate", "",
+     "test_release_pause_records_casefile.py::test_a_records_job_pauses_between_two_pairs_and_never_asks_an_unsaved_match_again"),
+    ("records_paused_then_resumed_to_one_ending", "records", "the lane: claimed, no row, then one ending", "",
+     "test_release_pause_records_casefile.py::test_the_lane_pauses_its_job_for_a_release_and_resumes_it_to_one_ending"),
+    ("casefile_paused_before_a_stage", "casefile", "before each stage up to the filing", "",
+     "test_release_pause_records_casefile.py::test_a_case_file_job_pauses_before_each_stage_to_the_filing_and_resumes_paying_and_filing_once"),
+    ("casefile_paused_between_two_matters", "casefile", "before a matter starts, those reading finishing first", "",
+     "test_release_pause_records_casefile.py::test_a_case_file_job_pauses_between_two_matters_and_reads_each_once"),
+    ("casefile_no_pause_from_the_filing_on", "casefile", "none: the release waits", "",
+     "test_release_pause_records_casefile.py::test_from_the_filing_on_a_stop_request_does_not_stop_the_case_file_job"),
+    ("casefile_paused_then_resumed_to_one_ending", "casefile", "the lane: claimed, no row, then one ending", "",
+     "test_release_pause_records_casefile.py::test_the_lane_pauses_its_job_for_a_release_and_resumes_it_to_one_ending"),
+)  # fmt: skip
+
+
 def _write() -> int:
     """Every cell under ``JOBS_WRITE_LIFECYCLE_GOLDENS`` (parallel), then the combine."""
     import os

@@ -199,8 +199,11 @@ class DraftingLane(Daemon):
     def _note_paused(self, job_id: str) -> None:
         """A release paused the job: one progress note (an internal
         ``DRAFTING_JOB_PROGRESS`` row, never shown to the firm), so the triage
-        measures the pause from its start; the resume records ``running``."""
-        progress_mod.paused(self, job_id, self.progress_sent, self.clock)
+        measures the pause from its start; the resume records ``running``.
+        A lane that reports no steps (records, case file) notes none, as the
+        chronology notes none."""
+        if self.DRAFTING_STEPS:
+            progress_mod.paused(self, job_id, self.progress_sent, self.clock)
 
     # -- one job (the host runs it: ``Daemon.run_job``) ---------------------------
     def _write_job(self, job_id: str) -> Path:

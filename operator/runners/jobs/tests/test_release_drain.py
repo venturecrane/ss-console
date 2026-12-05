@@ -136,10 +136,27 @@ def test_which_lanes_pause():
     from jobs.demand_lane import DemandLane
     from jobs.medchron.lane import MedchronLane
 
-    assert MedchronLane.DRAINS_FOR_RELEASE and drafting_lane.DraftingLane.DRAINS_FOR_RELEASE
-    for cls in (DemandLane, negotiation_lane.NegotiationLane, litigation_lane.LitigationLane,
-                records_lane.RecordsLane, casefile_lane.CasefileLane):  # fmt: skip
+    for cls in (MedchronLane, drafting_lane.DraftingLane, records_lane.RecordsLane, casefile_lane.CasefileLane):
+        assert cls.DRAINS_FOR_RELEASE is True, cls
+    for cls in (DemandLane, negotiation_lane.NegotiationLane, litigation_lane.LitigationLane):
         assert cls.DRAINS_FOR_RELEASE is False, cls
+
+
+def test_every_lane_the_fleet_may_pause_says_on_the_seat_that_it_can():
+    """The fleet's list (``operator/fleet/drain-lanes.yaml``) and the seat's
+    marks agree: a lane the fleet names and the seat does not mark is never
+    paused (``release_drain.wanted``), so the release would wait for nothing."""
+    from pathlib import Path as _P
+
+    import yaml
+
+    from jobs import casefile_lane, drafting_lane, records_lane
+    from jobs.medchron.lane import MedchronLane
+
+    listed = yaml.safe_load((_P(__file__).resolve().parents[3] / "fleet" / "drain-lanes.yaml").read_text())["lanes"]
+    marked = {c.LANE for c in (MedchronLane, drafting_lane.DraftingLane, records_lane.RecordsLane,
+                                casefile_lane.CasefileLane) if c.DRAINS_FOR_RELEASE}  # fmt: skip
+    assert set(listed) == marked
 
 
 @pytest.mark.parametrize("body", ["", "not json", "[]", '{"medchron": ""}', '{"medchron": null}'])
