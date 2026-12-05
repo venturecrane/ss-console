@@ -27,9 +27,10 @@ merge's joined ones, citations already ``(Exhibit N - p. M)``) and
 * The pure checks live in ``visit_check_rules``.
 * Length (``medchron/visits/words``): a visit's entry over ``words.OVER``
   times the ceiling its packet stated is named in the repair request, told
-  to shorten (it may drop a paragraph whose every number and negation
-  another paragraph states, and a shortened paragraph keeps every number and
-  negation it had). Still over after it is counted (``over_ceiling``), never held.
+  to remove repeats and administrative text only (it may drop a paragraph
+  whose every number, negation, drug and finding word another paragraph
+  states, and a shortened paragraph keeps every one it had). Still over
+  after it is counted (``over_ceiling``), never held.
 * One repair request per failing visit or residual entry (``visit-check-repair-system``): it
   names page ids, code writes the citations, and code re-checks every
   sentence it returns; a rejected one changes nothing. Answers are saved
@@ -347,7 +348,8 @@ def repair_request(e: Entry, v: VisitPages, r: Result) -> str:
     }
     if r.long:
         body["shorten"] = {"to_words": r.long, "words_now": r.words,
-                           "rule": f"shorten to {r.long} words, drop repeats, keep every number and negation"}  # fmt: skip
+                           "rule": f"at most {r.long} words: remove only repeats and administrative text, "
+                                   "never a finding"}  # fmt: skip
     return json.dumps(body, indent=0)
 
 
@@ -404,7 +406,7 @@ def apply_repair(
     def ok(text: str, before: str = "") -> bool:
         got = problems(text)
         if before and r.long and not keeps(before, text, problems(before)):
-            return False  # a shortened paragraph keeps every number and negation it had
+            return False  # a shortened paragraph keeps every number, negation, drug and finding it had
         return not any(p["kind"] in hold for p in got) and len(got) <= (len(problems(before)) if before else 0)
 
     for row in reply["replace"]:
@@ -433,29 +435,46 @@ def apply_repair(
     e.blocks = [b for b in e.blocks if b]
 
 
-def _facts(text: str) -> tuple[set[str], set[tuple[str, ...]]]:
-    """A paragraph's numbers and negated objects (what a shortening must keep)."""
-    return set(number_keys(text)), {o for s in sentences(CITES.sub(" ", text)) for o in negated_objects(s)}
+_TERM = re.compile(r"[A-Za-z][A-Za-z\-]+")
+
+
+def terms(text: str) -> set[str]:
+    """A paragraph's drugs (``items_of``'s drug items) and finding words
+    (``visit_check_negation.clinical_word``, by stem): what a shortening keeps
+    beside the numbers and negations (2026-12-04)."""
+    from . import visit_check_negation as N
+
+    plain = CITES.sub(" ", text)
+    drugs = {label.split(" ", 1)[1] for label in items_of(plain) if label.startswith("drug ")}
+    return drugs | {N.stem(w.lower()) for w in _TERM.findall(plain) if N.clinical_word(w)}
+
+
+def _facts(text: str) -> tuple[set[str], set[tuple[str, ...]], set[str]]:
+    """A paragraph's numbers, negated objects, drugs and finding words (what a shortening must keep)."""
+    negs = {o for s in sentences(CITES.sub(" ", text)) for o in negated_objects(s)}
+    return set(number_keys(text)), negs, terms(text)
 
 
 def keeps(before: str, after: str, flagged: list[dict]) -> bool:
-    """`after` states every number and negation `before` did, but the ones a
-    check flagged as not on the pages."""
+    """`after` states every number, negation, drug and finding word `before`
+    did, but the ones a check flagged as not on the pages."""
     bad = {str(p["item"]) for p in flagged}
-    n0, g0 = _facts(before)
-    n1, g1 = _facts(after)
-    return {k.removeprefix("t ") for k in n0 - n1} <= bad and all(" ".join(o) in bad for o in g0 - g1)
+    n0, g0, t0 = _facts(before)
+    n1, g1, t1 = _facts(after)
+    bad_terms = set().union(*(terms(b) for b in bad)) if bad else set()
+    lost_numbers = {k.removeprefix("t ") for k in n0 - n1} <= bad
+    return lost_numbers and all(" ".join(o) in bad for o in g0 - g1) and t0 - t1 <= bad_terms
 
 
 def droppable(e: Entry, blocks: list[int]) -> list[int]:
-    """The blocks (of `blocks`) whose every number and negation another kept
-    paragraph of the entry states: a drop never loses one."""
+    """The blocks (of `blocks`) whose every number, negation, drug and finding
+    word another kept paragraph of the entry states: a drop never loses one."""
     out: list[int] = []
     for i in blocks:
         rest = [e.blocks[j] for j in e.paras() if j != i and j not in out]
-        n, g = _facts(e.blocks[i])
-        have_n, have_g = _facts("\n\n".join(rest))
-        if n <= have_n and g <= have_g:
+        n, g, t = _facts(e.blocks[i])
+        have_n, have_g, have_t = _facts("\n\n".join(rest))
+        if n <= have_n and g <= have_g and t <= have_t:
             out.append(i)
     return out
 

@@ -4,8 +4,11 @@ The real writer's entries ran two to three times the firm's own: a fact in
 several paragraphs, page-break copies restated, administrative text written
 out. Code sets each visit a word ceiling the packet states
 (``visits.words``), drops a paragraph the visit's earlier paragraphs already
-hold (``assemble_visits.drop_repeats``), and sends an entry over 1.25 times
-its ceiling to the one repair request, told to shorten (``visit_check``).
+hold (``assemble_visits.drop_repeats``), and sends an entry over 1.5 times
+its ceiling to the one repair request, told to remove repeats and
+administrative text only (``visit_check``). The ceiling is a guard, never a
+target (2026-12-04): a shortening that loses a number, negation, drug or
+finding word is refused.
 
 Every file, name, date and value here is invented.
 """
@@ -49,7 +52,7 @@ def _frag(n: int, text: str) -> dict[str, Any]:
 def test_the_ceiling_is_set_by_kept_pages_and_kind_and_stated_in_the_packet():
     c = VR.visits((VR.CLINIC, "03/04/2025", "Neck pain after the collision."))
     v = next(iter(c.visits.values()))
-    assert W.ceiling(v) == W.FLOOR, "one page x 22 words is under the floor"
+    assert W.ceiling(v) == W.FLOOR, "one page x 60 words is under the floor"
     words = W.ceilings(c)
     packets = PK.build(c, 128000, words=words)
     assert f"| the whole entry at most {W.FLOOR} words]" in packets[0].text.splitlines()[0]
@@ -163,7 +166,7 @@ def test_an_entry_over_its_ceiling_asks_one_shorten_repair_and_drops_a_repeat():
 
     r = VC.run_visit(e, v, {}, ask, "v001")
     assert len(asked) == 1 and asked[0]["shorten"]["to_words"] == 10
-    assert "keep every number and negation" in asked[0]["shorten"]["rule"]
+    assert "never a finding" in asked[0]["shorten"]["rule"]
     assert r.dropped == 1 and len(e.paras()) == 2
     assert r.long, "still over after the repair: kept and counted"
     assert not VC.held(r, VC.DEFAULT_HOLD, 0)
@@ -198,3 +201,39 @@ def test_an_entry_within_its_ceiling_asks_nothing():
         raise AssertionError("no repair for an entry within its ceiling")
 
     assert not VC.run_visit(e, v, {}, ask, "v001").long
+
+
+def test_the_defaults_are_a_guard_sized_above_the_findings():
+    """60 a kept page, floor 500, caps own 2600, discharge 3200, study 1200,
+    session 600; the repair fires only over 1.5 times the ceiling."""
+    from jobs.medchron.visits import signals as S
+
+    assert (W.PER_PAGE, W.FLOOR, W.OVER) == (60, 500, 1.5)
+    assert W.CAPS == {S.PRIMARY_KIND: 2600, S.DISCHARGE_KIND: 3200, S.SECONDARY_KIND: 1200, S.SESSION_KIND: 600}
+    assert not W.over(750, 500) and W.over(751, 500)
+
+
+def test_a_shortening_that_loses_a_drug_or_a_finding_word_is_refused():
+    e = _entry(
+        "Neck pain and tenderness after the collision; given ibuprofen. (FILE: ed.pdf, p. 1)",
+        "BP 142/88 and pulse 76. Allergies: penicillin. (FILE: ed.pdf, p. 2)",
+    )
+    pages = {("ed.pdf", 1): "Neck pain and tenderness after the collision. Given ibuprofen.",
+             ("ed.pdf", 2): "BP 142/88. Pulse 76. Allergies: penicillin."}  # fmt: skip
+    v = VC.VisitPages("v001", "2025-03-04", HEAD, pages, words=5)
+    reply = {"replace": [{"id": "P1", "t": "Neck pain after the collision.", "pages": ["F:ed.pdf-p1"]},
+                         {"id": "P2", "t": "BP 142/88 and pulse 76.", "pages": ["F:ed.pdf-p2"]}],
+             "add": [], "drop": []}  # fmt: skip
+
+    def ask(user: str, validate: Any, key: str) -> Any:
+        return validate(reply, 0)
+
+    r = VC.run_visit(e, v, {}, ask, "v001")
+    assert "ibuprofen" in e.text and "tenderness" in e.text and "penicillin" in e.text
+    assert r.rejected == 2
+
+
+def test_terms_names_drugs_and_finding_words_but_not_admin_words():
+    got = VC.terms("Given ibuprofen for neck tenderness; insurance card copied. (FILE: ed.pdf, p. 1)")
+    assert "ibuprofen" in got and any(t.startswith("tender") for t in got)
+    assert "insurance" not in got and "card" not in got

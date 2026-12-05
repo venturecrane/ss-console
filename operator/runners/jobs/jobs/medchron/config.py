@@ -123,7 +123,8 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # Each visit's word ceiling (medchron/visits/words.py): the lesser of
         # kept pages x visit_words_per_page and visit_words_cap by the visit's
         # kind (own, discharge, study, session), never under visit_words_floor.
-        # Absent means 22 a page, caps 1800/2400/1000/500, floor 120.
+        # Absent means 60 a page, caps 2600/3200/1200/600, floor 500: a guard,
+        # never a target (the writer keeps every finding and stops when stated).
         "visit_words_per_page": ("int", False),
         "visit_words_cap": ("map", False),
         "visit_words_floor": ("int", False),
