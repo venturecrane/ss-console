@@ -191,15 +191,39 @@ def test_a_row_stated_in_two_paragraphs_is_reduced_to_one_and_still_passes_the_c
     assert FW.unstated(rows, w.paras) == [] and FW.restated(rows, w.paras) == []
 
 
-def test_a_shorter_answer_that_drops_the_restated_row_entirely_is_refused() -> None:
+def test_a_shorter_answer_that_drops_the_restated_row_entirely_is_kept_and_the_row_appended_once() -> None:
     rows = [r("R1", HIST, "history"), r("R2", "trapezius spasm", "exam", (2,))]
     twice = [{"heading": HEAD, "text": "Past surgical history: knee arthroscopy in 2016.", "rows": ["R1"]},
              {"heading": EXAM, "text": "Trapezius spasm. Past surgical history: knee arthroscopy in 2016.",
               "rows": ["R2"]}]  # fmt: skip
     ask, seen = asker([twice, [{"heading": EXAM, "text": "Trapezius spasm.", "rows": ["R2"]}]])
     w = FW.write_group(ask, rows, HD, "v1", 30.0, [])
-    assert [q["task"] for q in seen] == ["write", "shorten"] and w.refused == 1
-    assert FW.unstated(rows, w.paras) == []
+    assert [q["task"] for q in seen] == ["write", "shorten"] and not w.refused
+    assert w.appended_after_shorten == ["R1"] and FW.unstated(rows, w.paras) == []
+    assert FW.restated(rows, w.paras) == [], "stated once, by code"
+
+
+def test_a_shorter_answer_that_adds_a_stray_number_or_is_not_shorter_is_refused() -> None:
+    rows = [r("R1", HIST, "history"), r("R2", "trapezius spasm", "exam", (2,))]
+    twice = [{"heading": HEAD, "text": "Past surgical history: knee arthroscopy in 2016.", "rows": ["R1"]},
+             {"heading": EXAM, "text": "Trapezius spasm. Past surgical history: knee arthroscopy in 2016.",
+              "rows": ["R2"]}]  # fmt: skip
+    stray = [twice[0], {"heading": EXAM, "text": "Trapezius spasm, 3 sites.", "rows": ["R2"]}]
+    longer = [twice[0], {"heading": EXAM, "text": twice[1]["text"] + " Trapezius spasm was noted again.",
+                         "rows": ["R2"]}]  # fmt: skip
+    for answer in (stray, longer):
+        ask, seen = asker([twice, answer])
+        w = FW.write_group(ask, rows, HD, "v1", 30.0, [])
+        assert [q["task"] for q in seen] == ["write", "shorten"] and w.refused == 1
+        assert [p.text for p in w.paras] == [p["text"] for p in twice] and not w.appended_after_shorten
+
+
+def test_the_sample_line_counts_shortened_and_refused_groups() -> None:
+    from jobs.medchron.visits.sample import VisitRow
+
+    line = VisitRow("v001", 1, facts={"shortened": 2, "write_groups": 5, "shorten_refused": 1,
+                                         "appended_after_shorten": ["R4", "R9"]}).line()  # fmt: skip
+    assert "shortened 2 of 5 groups, 1 refused, appended after shorten 2" in line, line
 
 
 def test_an_impression_row_that_repeats_a_finding_row_is_untouched() -> None:

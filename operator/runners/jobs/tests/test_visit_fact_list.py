@@ -282,7 +282,7 @@ def test_a_repair_that_runs_long_is_then_shortened(tmp_path: Path) -> None:
     assert rec and rec["over_ceiling"] == 0 and rec["words"] <= rec["ceiling"] * FW.OVER
 
 
-def test_a_shorter_answer_that_drops_a_row_is_refused_and_the_longer_one_kept_and_counted(tmp_path: Path) -> None:
+def test_a_shorter_answer_that_drops_a_row_is_kept_and_the_row_appended_by_code(tmp_path: Path) -> None:
     def writer(req: dict[str, Any]) -> list[dict[str, Any]]:
         got = each(req)
         if req["task"] == "write":
@@ -295,8 +295,10 @@ def test_a_shorter_answer_that_drops_a_row_is_refused_and_the_longer_one_kept_an
     assert run(sr, d) == 0
     assert [w["task"] for w in c.writes] == ["write", "shorten"]
     rec = CF.read(d, "v001")
-    assert rec and rec["shorten_refused"] == 1 and rec["over_ceiling"] == 1
-    assert "Trapezius spasm" in CV.entries_of((d / "map-01.md").read_text(encoding="utf-8"))[0]
+    assert rec and rec["shorten_refused"] == 0 and rec["over_ceiling"] == 0
+    assert rec["appended_after_shorten"] == ["R2"] and rec["write_groups"] == 1
+    entry = CV.entries_of((d / "map-01.md").read_text(encoding="utf-8"))[0]
+    assert "Neck Neck" not in entry and "Trapezius spasm" in entry, entry
 
 
 THIRTY = {"a.pdf": list(range(1, 31))}

@@ -21,8 +21,8 @@ import math
 import re
 from typing import Iterable
 
-from ...stages.visit_check_negation import BACKWARD, FORWARD, content, key
-from ...stages.visit_check_rules import CITES, in_pool, negated_in, number_keys, only_negated, sentences
+from ...stages.visit_check_negation import BACKWARD, FORWARD, carried, content, key
+from ...stages.visit_check_rules import CITES, in_pool, negated_in, number_keys, parts, sentences
 from .facts_merge import LATERAL, Row, digits, weak
 
 #: Words a sentence must repeat to state a row that has them: its side, and its
@@ -76,18 +76,83 @@ def anchored(row: Row, sents: list[str]) -> bool:
     return True
 
 
+#: What ends a negated list: a semicolon or "but" ("No fever, but neck stiffness").
+_LIST_END = re.compile(r";|\bbut\b", re.I)
+
+
+def _item_negated(segs: list[tuple[str, bool]], i: int) -> bool:
+    """Segment `i` (a negation's scope, ``parts``) is negated: a cue's list ("No fever,
+    chills, or neck stiffness") covers every item, unless a later item of the same list
+    carries its own cue ("No fever, neck stiffness, and no nausea."): then only the items
+    right after a cue are. A scope with nothing before it (a trailing cue, "neck stiffness
+    absent") is negated."""
+    before = next((seg for seg, neg in reversed(segs[:i]) if not neg), "")
+    if not before.strip() or FORWARD.search(before):
+        return True
+    for seg, neg in segs[i + 1 :]:
+        if neg:
+            continue
+        if _LIST_END.search(seg):
+            return True
+        if FORWARD.search(seg):
+            return False
+    return True
+
+
+#: A negated list's last item that ``parts`` leaves outside the scope: ", or neck stiffness".
+_LAST_ITEM = re.compile(r"\s*,?\s*(?:or|and|nor)\s+(?P<item>.*?)\s*(?:;|\bbut\b|$)", re.I | re.S)
+
+
+def _last_item(segs: list[tuple[str, bool]], i: int) -> str:
+    """Segment `i`'s text that is the last item of the negated list before it, else "" (``parts``
+    alternates, so a segment after the first follows a negation's scope)."""
+    m = _LAST_ITEM.match(segs[i][0])
+    if not m or i == 0 or FORWARD.search(m["item"]):
+        return ""
+    return m["item"]
+
+
+def _only_negated(word: str, text: str) -> bool:
+    """`text` states `word`, and every time inside a negated list item (``_item_negated``),
+    a list's last item after ", or" counted as one."""
+    seen = False
+    for s in carried(sentences(text)):
+        segs = parts(s)
+        for i, (seg, neg) in enumerate(segs):
+            if word not in content(seg):
+                continue
+            item = seg if neg else _last_item(segs, i)
+            if not (word in content(item) and _item_negated(segs, i)):
+                return False
+            seen = True
+    return seen
+
+
+#: A negated row's own wording that carries its negation without a cue word ("low suspicion for fracture").
+HEDGE = re.compile(
+    r"(?i)\b(?:low (?:suspicion|probability|likelihood|concern)|unlikely|less likely|doubtful|improbable)\b"
+)
+
+
+def _own_polarity(row: Row) -> bool:
+    """The row's wording decides its polarity: a positive row worded with a cue ("without
+    fracture"), a negated row worded with a hedge (``HEDGE``)."""
+    return bool(HEDGE.search(row.fact)) if row.neg else _negated(row.fact)
+
+
 def polarity(row: Row, text: str) -> bool:
     """`text` states the row with its polarity: a negated row's key words (fact and
     site) inside one sentence's negation; a positive row's finding words not ONLY
-    inside negation (unless the row's own wording carries the negation)."""
+    negated (``_only_negated``). A row whose own wording decides its polarity
+    (``_own_polarity``) needs its words only."""
+    if _own_polarity(row):
+        return True
     if row.neg:
         objs = tuple(dict.fromkeys((*key(row.fact), *key(row.site))))
         return _negated(text) and (not objs or negated_in(objs, text))
-    if _negated(row.fact):
-        return True
     finding = content(row.concept) or content(digits(row.fact))
     present = [w for w in dict.fromkeys(finding) if w in set(content(text))]
-    return not present or not all(only_negated(w, text) for w in present)
+    return not present or not all(_only_negated(w, text) for w in present)
 
 
 def stated(row: Row, entry_sentences: list[str], pool: set[str]) -> bool:
@@ -141,28 +206,25 @@ def loose_in(row: Row, para: str) -> bool:
 
 def _flipped(row: Row, text: str) -> bool:
     """The row's finding words in `text` only with the opposite polarity: a positive row's only
-    negated (``polarity``); a negated row's present, but in no sentence carrying a negation cue."""
-    if not row.neg:
+    negated (``polarity``); a negated row's present, but in no sentence carrying a negation cue
+    (a negated row worded with a hedge, "low suspicion for fracture", is never flipped)."""
+    if not row.neg or _own_polarity(row):
         return not polarity(row, text)
     finding = set(content(row.concept)) or set(content(digits(row.fact)))
     homes = [s for s in sentences(text) if finding & set(content(s))]
     return bool(homes) and not any(_negated(s) for s in homes)
 
 
-#: Where a sentence's clauses part: a semicolon, a comma before a space, "and", "but", "while", "whereas".
-_CLAUSE = re.compile(r";|,\s|\s(?:and|but|while|whereas)\s", re.I)
-
-
 def _swapped(row: Row, text: str, rows: Iterable[Row]) -> bool:
-    """A number of the row sits only in clauses naming another row's words and none of this row's,
-    each side's words counted only where the other side lacks them ("minute" names neither of a
-    pulse and a breathing rate)."""
+    """A number of the row sits only in sentences naming another row's words and none of this
+    row's, each side's words counted only where the other side lacks them ("minute" names neither
+    of a pulse and a breathing rate). Whole sentences: a list ("L4-5 bulge 3 mm, L5-S1 bulge 4 mm")
+    or a scale ("7 on a 0 to 10 scale, worse with sitting") keeps its numbers with its words."""
     others = set().union(*(_anchor(r) for r in rows if r.id != row.id))
     own = _anchor(row) - others
     others -= _anchor(row)
-    clauses = [c for s in sentences(text) for c in _CLAUSE.split(s)]
     for k in {*number_keys(digits(row.fact)), *number_keys(digits(row.value))}:
-        homes = [set(content(c)) for c in clauses if in_pool(k, set(number_keys(digits(c))))]
+        homes = [set(content(s)) for s in sentences(text) if in_pool(k, set(number_keys(digits(s))))]
         if own and homes and all(not own & h and others & h for h in homes):
             return True
     return False
@@ -176,9 +238,9 @@ def verdict(row: Row, paragraphs: list[str], rows: Iterable[Row] = ()) -> str:
     ``stated`` (one sentence, ``stated``, or one paragraph, ``in_paragraph``); ``absent`` (no
     paragraph has even its words, ``loose_in``); ``polarity`` (its words only with the opposite
     polarity); ``number`` (a number of it only in another row's sentences: a swap); ``loose``
-    (its words are there, by pronoun, across sentences or in a list). A swap inside one sentence
-    ("pulse 18 and respiratory rate 88") passes the strict checks and is still ``number``: numbers
-    are placed by clause."""
+    (its words are there, by pronoun, across sentences or in a list). A swap the strict checks
+    pass on a shared word ("minute") is still ``number``; a swap inside one sentence that names
+    both rows is not caught (``_swapped`` reads whole sentences)."""
     rows = list(rows)
     if not missing_rows([row], "\n\n".join(paragraphs)) or any(in_paragraph(row, p) for p in paragraphs):
         whole = digits(CITES.sub(" ", "\n\n".join(paragraphs)))
