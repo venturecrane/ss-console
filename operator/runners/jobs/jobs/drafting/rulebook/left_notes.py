@@ -32,12 +32,16 @@ UNCHECKED_GRID = "rule_unchecked_grid"
 UNCHECKED_READ = "rule_unchecked_read"
 UNMET_CONFLICT = "rule_unmet_conflict"
 UNMET_RECHECK = "rule_unmet_recheck"
+#: The after-draft check (``check.py``): a rule a reader found unmet that code
+#: cannot make, and a check whose answer code refused.
+UNMET_CHECKED = "rule_unmet_checked"
+UNCHECKED_CHECK = "rule_unchecked_check"
 #: The left reasons this module words, grouped by rule (every other left reason
 #: keeps its own per-response line, ``stage.NOTES``).
-CODES = (SHARED, UNCHECKED_GRID, UNCHECKED_READ, UNMET_CONFLICT, UNMET_RECHECK)
+CODES = (SHARED, UNCHECKED_GRID, UNCHECKED_READ, UNMET_CONFLICT, UNMET_RECHECK, UNMET_CHECKED, UNCHECKED_CHECK)
 #: The left reasons that are a defect of ours, named in the delivered reason
 #: first, in this order (``work_health_drafting``: each named every time).
-DEFECTS = (UNMET_CONFLICT, UNMET_RECHECK, UNCHECKED_READ, UNCHECKED_GRID)
+DEFECTS = (UNMET_CONFLICT, UNMET_RECHECK, UNCHECKED_READ, UNCHECKED_GRID, UNMET_CHECKED, UNCHECKED_CHECK)
 #: A delivered job with a firm rule left and no defect.
 RULE_LEFT = "rule_left"
 
@@ -54,6 +58,8 @@ LINES: dict[str, str] = {
         "{items}: {rule} was not confirmed; it would contradict what the response says or another of the firm's rules."
     ),
     UNMET_RECHECK: "{rule} was not confirmed on {items_lower}; no change the firm's rules ask was made in this document.",
+    UNMET_CHECKED: "{items}: {rule} was checked after drafting and is not met; it asks a change code cannot make.",
+    UNCHECKED_CHECK: "{rule} was not confirmed on this document; the check after drafting could not be read.",
 }
 #: A firm rule's row left for one of the makers' own reasons (``stage.NOTES``
 #: words the request's and the letter's): worded here, by the rule's words.

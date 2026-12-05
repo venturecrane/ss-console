@@ -2,11 +2,14 @@
 
 Authored as an optional top-level section of ``drafting-firm.yaml``::
 
-    phrase_book: {path: <a JSON file pinned in inputs>, stages: [revise | first_draft, ...]}
+    phrase_book: {path: <a JSON file pinned in inputs>, stages: [revise | first_draft, ...],
+                  check_after: [revise | first_draft, ...]}   (check_after OPTIONAL)
 
 Absent, nothing reads it and every job runs as it did before the section
 existed. ``stages`` switches the rules stage on per mode, so revisions can go on
-before first drafts. The file is a list of entries ``{key, kind, text, names,
+before first drafts. ``check_after`` switches on, per mode the stage runs in,
+one more reader after drafting that checks the finished document against every
+rule code did not make (``check.py``). The file is a list of entries ``{key, kind, text, names,
 sets, source}`` (design C). ``{item}`` in an entry's text is the response's own
 word for what it answers ("Request", "Interrogatory"); ``{exhibit}`` is the
 exhibit letters code fills from the document's own index.
@@ -29,6 +32,8 @@ from .types import MODES
 
 KEY = "phrase_book"
 KEYS = ("path", "stages")
+#: The section's optional keys: the modes the after-draft check runs in (``check.py``).
+OPTIONAL_KEYS = ("check_after",)
 KINDS = ("objection", "disposition", "transition", "statement")
 ENTRY_KEYS = ("key", "kind", "text", "names", "sets", "source")
 #: The fewest words a long-form objection's shared lead-in has (``Book.objection_lead``).
@@ -294,9 +299,10 @@ def _pattern(text: str) -> re.Pattern[str]:
 
 
 def validate(body: object) -> list[str]:
-    """The section's closed shape: ``{path, stages: [one or more of MODES, no repeats]}``."""
-    if not isinstance(body, dict) or set(body) != set(KEYS):
-        return [f"{KEY}: expected exactly {{path, stages: [one or more of {list(MODES)}]}}"]
+    """The section's closed shape: ``{path, stages: [one or more of MODES, no
+    repeats]}``, and optionally ``check_after``: modes ``stages`` names, no repeats."""
+    if not isinstance(body, dict) or not set(KEYS) <= set(body) <= {*KEYS, *OPTIONAL_KEYS}:
+        return [f"{KEY}: expected exactly {{path, stages: [one or more of {list(MODES)}][, check_after]}}"]
     out = []
     if not isinstance(body["path"], str) or not body["path"].strip():
         out.append(f"{KEY}.path: expected a path in inputs")
@@ -306,6 +312,12 @@ def validate(body: object) -> list[str]:
     out += [f"{KEY}.stages: {s!r} is not one of {list(MODES)}" for s in stages if s not in MODES]
     if len(set(stages)) != len(stages):
         out.append(f"{KEY}.stages: a stage is named twice")
+    after = body.get("check_after", [])
+    if not isinstance(after, list) or not after and "check_after" in body:
+        return [*out, f"{KEY}.check_after: expected a list of one or more of the stages named"]
+    out += [f"{KEY}.check_after: {s!r} is not a stage named" for s in after if s not in stages]
+    if len(set(map(str, after))) != len(after):
+        out.append(f"{KEY}.check_after: a stage is named twice")
     return out
 
 
@@ -321,6 +333,14 @@ def stages(data: dict[str, Any] | None) -> tuple[str, ...]:
     if body is None or validate(body):
         return ()
     return tuple(body["stages"])
+
+
+def check_after(data: dict[str, Any] | None) -> tuple[str, ...]:
+    """The modes the firm switched the after-draft check on for; () when unauthored."""
+    body = (data or {}).get(KEY)
+    if body is None or validate(body):
+        return ()
+    return tuple(body.get("check_after") or ())
 
 
 @dataclass(frozen=True)

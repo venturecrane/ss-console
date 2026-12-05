@@ -148,6 +148,10 @@ REASON_CODES = (
     "rule_unmet_recheck",
     "rule_unchecked_read",
     "rule_unchecked_grid",
+    # The after-draft check (rulebook/check.py): a rule a reader found unmet that code cannot
+    # make, and a check whose answer code refused. Delivered, named in the notes, led with.
+    "rule_unmet_checked",
+    "rule_unchecked_check",
     # A first draft still names an exhibit that will not be delivered (no document left in it, or
     # not in the firm's table) after its repairs: nothing is filed; SMD finishes the set by hand.
     "exhibit_missing",
