@@ -203,6 +203,26 @@ def test_a_failed_redo_blocks_the_next_until_smd_marks_it_handled(verbs):
     assert medchron_redo.in_flight(v._db, old) == second["job_id"]  # the newer failure still blocks
 
 
+def test_two_earlier_redos_one_stopped_by_smd_and_one_failed_are_both_named_handled_in_one_submit(verbs):
+    v, _db, _queue = verbs
+    old = _delivered(v)
+    stopped = _submit_redo(v, old)["job_id"]
+    _fail(v, stopped)
+    conn = v._db._connect()  # SMD's stop is recorded as failed with its reason (``smd_stop.reason_of``)
+    conn.execute("UPDATE medchron_jobs SET reason='stopped_by_smd: by Sam SMD: held old form' WHERE id=?", (stopped,))
+    conn.commit()
+    conn.close()
+    failed = _submit_redo(v, old, staging=f"{old}-0002", handled=[stopped])["job_id"]
+    _fail(v, failed)
+    got = _submit_redo(v, old, staging=f"{old}-0003", handled=[failed])
+    assert got["accepted"], got  # the stopped one was marked handled by the submit that named it
+    _fail(v, got["job_id"])
+    named = [stopped, failed, got["job_id"]]  # one submit naming several, some already marked
+    assert _submit_redo(v, old, staging=f"{old}-0004", handled=named, check_only=True)["checked"]
+    last = _submit_redo(v, old, staging=f"{old}-0004", handled=named)
+    assert last["accepted"], last
+
+
 def test_only_a_failed_redo_of_the_same_job_may_be_named_handled(verbs):
     v, _db, _queue = verbs
     old = _delivered(v)

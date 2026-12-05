@@ -29,6 +29,12 @@ whose question is unchanged; no stage reads it as its own.
 2. ``seed`` (the daemon, root, writing the redo's ``job.yaml``) copies ``seed/``
    into the redo's ``data/<slug>/`` and ``prior/`` to ``data/redo-prior/``
    once, reopens every stage from ``visit_cut`` on, and writes ``redo-seed.json``.
+   The seed points every path the data files hold into the delivered job's
+   folder (or any job's) at the same file in the redo's own (``repoint``,
+   2026-12-05: a redo from a saved copy crashed at ``visit_cut`` on page text
+   named by the wiped folder). Staging refuses saved work that does not hold
+   every file its data files name (``missing``), so the seed never points at
+   a file that is not there.
 3. A redo not seeded is refused by its first stage, ``list_matter``
    (``listing.UNSEEDED_EXIT``), before it reads anything, so it can never fall
    back to a paid fresh run.
@@ -39,6 +45,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import os
+import re
 import shutil
 import stat
 from pathlib import Path
@@ -282,12 +289,115 @@ def stage(source: Path, dest: Path, units: list[str]) -> dict[str, Any]:
         raise SeedMissing(f"the delivered job's saved work is not at {source} (no assembled entries for {missing})")
     if dest.exists():
         raise SeedMissing(f"{dest} is already staged; nothing was copied")
-    why = present(source)
+    why = present(source) or missing_refusal(source)
     if why is not None:
         raise SeedMissing(why)
     seeded = _copy(source, dest / "seed", lambda rel: allowed(rel) and _unit_of(rel) in (None, *units))
     kept = _copy(source, dest / "prior", _prior_wanted, read_only=True)
     return {"files": seeded, "prior_files": kept, "units": list(units)}
+
+
+def foreign(value: Any, slug: str) -> str | None:
+    """The path under ``data/<slug>/`` that ``value`` names, when it is an
+    absolute path into a job's data folder (2026-12-05: the delivered job's
+    data files name its page text, raw files and attachments by absolute paths
+    into its own folder, which the 72-hour wipe removes), else None."""
+    if not isinstance(value, str) or not value.startswith("/"):
+        return None
+    m = re.match(rf"^/.*?/data/{re.escape(slug)}/(.+)$", value)
+    return m.group(1) if m else None
+
+
+def _strings(o: Any, fn: Any) -> Any:
+    """``o`` with every string ``s`` replaced by ``fn(s)``."""
+    if isinstance(o, dict):
+        return {k: _strings(v, fn) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_strings(v, fn) for v in o]
+    return fn(o) if isinstance(o, str) else o
+
+
+def _records(p: Path) -> list[Any]:
+    """The JSON value of a ``.json`` file, or each line's of a ``.jsonl`` one (unreadable lines left out)."""
+    text = p.read_text(encoding="utf-8", errors="replace")
+    if p.suffix == ".json":
+        try:
+            return [json.loads(text)]
+        except ValueError:
+            return []
+    out = []
+    for line in text.splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+def _data_files(root: Path) -> list[Path]:
+    """The seeded JSON and JSONL files under ``root`` (a delivered job's data folder or a staged seed)."""
+    return [
+        p for p in sorted(Path(root).rglob("*"))
+        if p.is_file() and p.suffix in (".json", ".jsonl") and allowed(p.relative_to(root))
+    ]  # fmt: skip
+
+
+def missing(source: Path) -> list[str]:
+    """The files the saved work's data files name (``foreign``) that it does not hold, sorted."""
+    source, gone = Path(source), set()
+
+    def note(s: str) -> str:
+        rel = foreign(s, source.name)
+        if rel is not None and not (source / rel).exists():
+            gone.add(rel)
+        return s
+
+    for p in _data_files(source):
+        for rec in _records(p):
+            _strings(rec, note)
+    return sorted(gone)
+
+
+def missing_refusal(source: Path) -> str | None:
+    """Why the saved work cannot be seeded (``missing``), or None."""
+    gone = missing(source)
+    if not gone:
+        return None
+    return (
+        f"the saved work is missing {len(gone)} file{'s' if len(gone) != 1 else ''} ({', '.join(gone[:3])}) "
+        "that its data files name; nothing was staged or queued"
+    )
+
+
+def repoint(slug_dir: Path) -> int:
+    """Point every path its data files hold into another job's ``data/<slug>/``
+    (``foreign``) at the same file under ``slug_dir``, rewriting only the files
+    that change. The number of files rewritten."""
+    slug_dir, n = Path(slug_dir), 0
+    own = f"{slug_dir}/"
+
+    def move(s: str) -> str:
+        rel = foreign(s, slug_dir.name)
+        return s if rel is None or s.startswith(own) else str(slug_dir / rel)
+
+    for p in _data_files(slug_dir):
+        recs = _records(p)
+        new = [_strings(r, move) for r in recs]
+        if new == recs:
+            continue
+        if p.suffix == ".json":
+            p.write_text(json.dumps(new[0], indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        else:
+            p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in new), encoding="utf-8")
+        n += 1
+    return n
+
+
+def local(source: Path, value: str) -> Path:
+    """The file ``value`` names, read from ``source`` (a saved copy of a job's data folder) when it names one under
+    some job's ``data/<slug>/`` (``foreign``), as the seed will point it."""
+    rel = foreign(value, Path(source).name)
+    return Path(source) / rel if rel is not None else Path(value)
 
 
 def _unit_of(rel: Path) -> str | None:
@@ -306,6 +416,7 @@ def seed(staged: Path, slug_dir: Path, units: list[str], reopen: list[str]) -> b
     if not (Path(staged) / "seed").is_dir():
         raise SeedMissing(f"no staged work at {staged}; nothing was read")
     shutil.copytree(Path(staged) / "seed", slug_dir, dirs_exist_ok=True)
+    repoint(slug_dir)  # the delivered job's paths name its own folder, which a wipe removes
     prior = slug_dir.parent / PRIOR
     if prior.exists():
         _writable(prior)
@@ -364,6 +475,11 @@ __all__ = [
     "SeedMissing",
     "allowed",
     "discard",
+    "foreign",
+    "local",
+    "missing",
+    "missing_refusal",
+    "repoint",
     "decision",
     "present",
     "seed",
