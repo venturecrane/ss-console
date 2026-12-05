@@ -135,6 +135,9 @@ exclude = [
     # The no-tools model client twin (overlay shared/model_call.py, stamped by
     # bin/gen-skill-shared.py): one set of bytes at the overlay's 100.
     "workspace_broker/model_call.py",
+    # The same-origin redirect opener twin (overlay shared/same_origin_redirects.py,
+    # stamped by bin/gen-skill-shared.py): one set of bytes at the overlay's 100.
+    "workspace_broker/same_origin_redirects.py",
 ]
 quote-style = "double"
 indent-style = "space"

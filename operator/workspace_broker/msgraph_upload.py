@@ -71,6 +71,7 @@ from .msgraph_attachments import (
 )
 from .msgraph_ops import TIMEOUT_S, MsGraphOps, MsGraphRefused, MsGraphTransportError
 from .recipient_policy import normalize_address
+from .same_origin_redirects import open_same_origin
 
 #: Graph refuses an upload session for a file smaller than 3 MB
 #: (ErrorAttachmentSizeShouldNotBeLessThanMinimumSize), so smaller files are
@@ -175,7 +176,7 @@ def _http(
         all_headers["Authorization"] = f"Bearer {ops._bearer()}"
     request = urllib.request.Request(url, data=body, method=method, headers=all_headers)  # noqa: S310 - every url is the https graph base or an allow-listed https uploadUrl
     try:
-        opener = ops._opener or urllib.request.urlopen
+        opener = ops._opener or open_same_origin
         # The url is the https-checked graph base plus a segment-checked path, or an uploadUrl
         # refused unless it is https on a Microsoft host (_checked_upload_url).
         # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
