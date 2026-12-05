@@ -488,6 +488,11 @@ class ReviseSetRun(ReviseRun):
                     "base_version": base["version"],
                 }
             )
+        if not plan:  # a rebase made every unit as filed (review 2026-12-04): never "delivered" with no file
+            raise DraftingHold(
+                "revise_unchanged: no new versions were filed, because once the firm's latest saves were read "
+                "no filed response would change"
+            )
         notes = br.notes_plan(self, (self.data / NOTES).read_text(encoding="utf-8")) if plan and br.on(self) else None
         return [*plan, notes] if notes else plan
 
