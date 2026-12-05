@@ -107,7 +107,8 @@ def writer(
     the set's ledger tag, and the firm's rules for ``variant`` attached."""
     door = SetDoorway(run.doorway, key) if key else run.doorway
     args = (data, door, run.firm, run.cls, run.job.request_text, context, workers, run.log)
-    skeleton = response_owned.compose_skeleton(owned, caption_stage.filled_skeleton(run.firm, run.cls, run.data))
+    filled = caption_stage.filled_skeleton(run.firm, run.cls, run.data)  # every caption slot already set
+    skeleton = response_owned.compose_skeleton(owned, filled, None)
     d = compose.Drafter(*args, skeleton=skeleton, set_type=variant)
     return examples.attach(firm_wording.attach(d, run.data, variant), run, key)
 
