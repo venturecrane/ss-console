@@ -581,6 +581,24 @@ def test_a_stalled_canary_holds_the_client_ring_through_a_promoting_tick(tmp_pat
     assert _deployed(w) == ["hermes-ap-staging"]
 
 
+def test_a_promoting_tick_whose_only_ring_held_at_its_canary_waits(tmp_path, monkeypatch) -> None:
+    """Nothing moved, so the run exits waiting (5) and does not start the next run at once.
+    FALSIFIER: report any ring taken as progress and the run exits 0 although no seat took it."""
+    w = _tick_world(tmp_path)
+    rid = w.rel["release_id"]
+    w.store.start_rollout({"rollout_id": "r0", "customer_slug": "ap-staging", "release_id": rid})
+    w.store.update_rollout("r0", "done")
+    calls = _spy_waves(monkeypatch)
+    rings = [Ring(0, ["ap-staging"], None, 0), Ring(1, list(CLIENTS), 20, 0)]
+    w.clock.t = T0
+    ticker = Ticker(w.store, w.logs.append, w.clock)  # type: ignore[arg-type]
+    code = ticker.run_promoting(
+        rings, [w.rel], lambda rel: _stalling(w, "ashton-price", "waiting_idle", rel), "h", refresh=lambda: [w.rel]
+    )
+    assert code == TICK_WAITING
+    assert calls == [["ashton-price"]]
+
+
 def test_the_next_tick_tries_another_canary_so_one_stuck_seat_never_holds_the_ring(tmp_path, monkeypatch) -> None:
     """The next tick resumes the ring with a canary that has not just stalled; once it is done the rest
     roll, the stuck seat last in line. FALSIFIER: always take the first seat in ring order as the canary

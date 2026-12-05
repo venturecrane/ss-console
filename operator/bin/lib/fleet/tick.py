@@ -504,6 +504,10 @@ class Ticker:
             return TICK_WAITING
         try:
             taken = set()
+            # A ring whose canary did not prove the release is taken (no second try this
+            # run) but did not move: a run where nothing moved waits (exit 5), so it does
+            # not start the next run at once (release-tick.yml "Start the next ring").
+            moved = False
             while True:
                 rel, plan = self._choose(rings, candidates, tag, taken)
                 if plan.code == TICK_PROGRESS and plan.ring is not None:
@@ -512,11 +516,13 @@ class Ticker:
                             f"tick {rel['release_id']}: ring {hold_ring} waits; the rings before it take "
                             "every release first"
                         )
-                        return TICK_PROGRESS if taken else TICK_WAITING
+                        return TICK_PROGRESS if moved else TICK_WAITING
                     taken.add(plan.ring.number)
                     newer_landed = (lambda: self._newer_than(refresh, newest)) if refresh is not None else yield_when
-                    if self._advance(rings, rel, plan, do_seat_for(rel), holder, lease, stop=newer_landed) == TICK_HALT:
+                    step = self._advance(rings, rel, plan, do_seat_for(rel), holder, lease, stop=newer_landed)
+                    if step == TICK_HALT:
                         return TICK_HALT
+                    moved = moved or step == TICK_PROGRESS
                     if refresh is not None:
                         fresh = refresh()
                         if fresh and fresh[0]["release_id"] != newest:
@@ -532,7 +538,7 @@ class Ticker:
                         )
                         return TICK_PROGRESS
                     continue
-                if taken:
+                if moved:
                     return TICK_PROGRESS
                 if plan.code == TICK_HALTED_STANDING:
                     return plan.code
