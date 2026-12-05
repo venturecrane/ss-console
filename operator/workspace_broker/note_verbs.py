@@ -228,7 +228,9 @@ def _filed_of(raw: Any) -> list[dict[str, str]]:
 
 def _unproven(broker: BrokerContext, shas: list[str], thread: str) -> list[str]:
     """The shas no delivery proof of a job in ``thread`` carries (``note_filed``)."""
-    return note_filed.unproven(broker.audit_db_path, shas, thread)
+    if not shas:
+        return []
+    return note_filed.unproven(broker.audit_db_path, shas, thread, note_filed.mailbox_thread(_ops(broker)))
 
 
 def _thread_texts(ops: MsGraphOps, found: dict[str, str], policy: Any) -> list[str]:
@@ -445,7 +447,10 @@ def record_verb(
             "confirm does not match a fresh preview of this note (the words, the email, its copy list or "
             "a matter changed since the dry run); run the dry run again and read it"
         )
-    unfiled = _unproven(broker, list(p.get("filed") or []), str(p.get("conversation_id") or ""))
+    try:
+        unfiled = _unproven(broker, list(p.get("filed") or []), str(p.get("conversation_id") or ""))
+    except note_filed.ThreadUnreadable as exc:
+        return _refusal(exc.reason())
     if unfiled:
         return _refusal(
             f"{len(unfiled)} document(s) the note cites as filed are not recorded as filed for a job in this "
