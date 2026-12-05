@@ -106,3 +106,14 @@
     changes only comments otherwise in the schema module. It accepts every input
     the old schema did, so every drafting input staged before it still
     validates; no seat sets a memo base yet; nothing to re-stage.
+- since: 0d05766959c223b2ea41930919b7e6c91819b2e4
+  lanes: [medchron]
+  date: '2026-12-05'
+  by: session chronology-visit-deduplication (scottdurgan), for #4386
+  why: >-
+    #4386 adds optional keys only to the chronology firm schema
+    (chronology.visit_writer, visit_extract_pages, visit_gap_pass,
+    visit_words_per_row, visit_words_per_page, visit_words_cap,
+    visit_words_floor), each with a default when absent. No existing key or
+    type changed, so every chronology input staged before it still validates;
+    no seat sets a new key; nothing to re-stage.
