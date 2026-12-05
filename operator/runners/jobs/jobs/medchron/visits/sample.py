@@ -140,7 +140,9 @@ class VisitRow:
                 f"(merged by key {f.get('merged_by_key', 0)}, by words {f.get('merged_by_words', 0)}), "
                 f"ceiling {f.get('ceiling', 0)}{' (OVER)' if self.words > int(f.get('ceiling') or 0) else ''}, "
                 f"shortened {f.get('shortened', 0)}{' (refused)' if f.get('shorten_refused') else ''}, "
+                f"absent before repair {len(f.get('absent_before_repair') or [])}, "
                 f"missing rows after repair {len(f.get('missing_after_repair') or [])}, "
+                f"conflicts {len(f.get('conflicts') or [])}, loose {len(f.get('loose') or [])}, "
                 f"code appended {len(f.get('code_appended') or [])}, "
                 f"stray numbers {len(f.get('stray_after_repair') or [])}, restated {len(f.get('restated') or [])}, "
                 f"repeats {f.get('repeats', 0)}, ") if f else ""  # fmt: skip

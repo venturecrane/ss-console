@@ -211,3 +211,68 @@ def test_an_impression_row_that_repeats_a_finding_row_is_untouched() -> None:
     w = FW.write_group(ask, rows, HD, "v1", 30.0, [])
     assert [q["task"] for q in seen] == ["write"] and w.restated == [] and not w.shortened
     assert [p.text for p in w.paras] == [a["text"] for a in answer]
+
+
+SWELL = "left knee swelling rated 6/10"
+PULSE, RESP = "pulse 88 beats per minute", "respiratory rate 18 breaths per minute"
+
+
+def test_a_row_stated_with_a_pronoun_is_neither_repaired_nor_appended() -> None:
+    rows = [r("R1", SWELL, concept="knee swelling", side="left")]
+    text = "Left knee swelling was noted. It was rated 6/10."
+    assert FC.verdict(rows[0], [text], rows) == "loose"
+    ask, seen = asker([[{"heading": EXAM, "text": text, "rows": ["R1"]}]])
+    w = FW.write_group(ask, rows, HD, "v1", 30.0, [])
+    assert [q["task"] for q in seen] == ["write"], "a loose row is stated: no repair"
+    assert not w.appended and not w.conflicts and not w.absent and w.loose == ["R1"]
+    assert w.paras[0].text == text
+
+
+def test_a_swapped_number_goes_to_the_repair_as_a_correction_and_if_uncorrected_is_appended_as_a_conflict() -> None:
+    rows = [r("R1", PULSE, "vital", concept="pulse"), r("R2", RESP, "vital", concept="respiratory rate")]
+    swapped = [{"heading": EXAM, "text": "Pulse 18 beats per minute. Respiratory rate 88 breaths per minute.",
+                "rows": ["R1", "R2"]}]  # fmt: skip
+    ask, seen = asker([swapped])
+    w = FW.write_group(ask, rows, HD, "v1", 30.0, [])
+    assert [q["task"] for q in seen][:2] == ["write", "repair"]
+    assert seen[1]["wrong"] == ["R1", "R2"] and "missing" not in seen[1], "a correction, never an addition"
+    assert w.conflicts == ["R1", "R2"] and w.appended[:2] == ["R1", "R2"] and not w.absent
+    assert "Pulse 88 beats per minute. Respiratory rate 18 breaths per minute." in w.paras[0].text
+
+    fixed = [{"heading": EXAM, "text": "Pulse 88 beats per minute. Respiratory rate 18 breaths per minute.",
+              "rows": ["R1", "R2"]}]  # fmt: skip
+    ask, seen = asker([swapped, fixed])
+    w = FW.write_group(ask, rows, HD, "v1", 30.0, [])
+    assert [q["task"] for q in seen] == ["write", "repair"] and not w.conflicts and not w.appended
+
+
+def test_a_shorter_answer_that_leaves_rows_loose_is_accepted() -> None:
+    rows = [r("R1", SWELL, concept="knee swelling", side="left")]
+    long = [
+        {
+            "heading": EXAM,
+            "text": "Left knee swelling rated 6/10 was noted on examination of the knee today, "
+            "with the swelling of the left knee described in detail and rated 6/10 by the patient.",
+            "rows": ["R1"],
+        }
+    ]
+    short = [{"heading": EXAM, "text": "Left knee swelling was noted. It was rated 6/10.", "rows": ["R1"]}]
+    ask, seen = asker([long, short])
+    w = FW.write_group(ask, rows, HD, "v1", 3.0, [])
+    assert [q["task"] for q in seen] == ["write", "shorten"]
+    assert not w.refused and w.paras[0].text == short[0]["text"] and w.loose == ["R1"] and not w.appended
+
+
+def test_restated_rows_are_removed_by_the_shorten_even_when_left_loose() -> None:
+    rows = [r("R1", SWELL, concept="knee swelling", side="left"), r("R2", "trapezius spasm", "exam", (2,))]
+    twice = [
+        {"heading": HEAD, "text": "Left knee swelling rated 6/10.", "rows": ["R1"]},
+        {"heading": EXAM, "text": "Trapezius spasm. Left knee swelling rated 6/10.", "rows": ["R2"]},
+    ]
+    once = [{"heading": HEAD, "text": "Left knee swelling was noted. It was rated 6/10.", "rows": ["R1"]},
+            {"heading": EXAM, "text": "Trapezius spasm.", "rows": ["R2"]}]  # fmt: skip
+    ask, seen = asker([twice, once])
+    w = FW.write_group(ask, rows, HD, "v1", 30.0, [])
+    assert [q["task"] for q in seen] == ["write", "shorten"] and seen[1]["restated"] == ["R1"]
+    assert not w.refused and [p.text for p in w.paras] == [p["text"] for p in once]
+    assert FW.restated(rows, w.paras) == [] and w.loose == ["R1"]

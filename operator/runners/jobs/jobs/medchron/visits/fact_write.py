@@ -14,23 +14,24 @@ THE ORDER (checkpoint 2026-12-04: a repair after the shorten re-inflated
 entries past their ceiling, and rows dropped to fit it passed):
 
 1. WRITE.
-2. CHECK, by code, in two levels (``unstated``): a row is stated when
-   ``facts_check.stated`` finds it in one sentence, OR one paragraph holds all
-   its numbers, side, site and degree words and half its content words, a
-   negated row's cue in the same sentence as its finding word (a row written
-   over two sentences, or as one item of a list sentence, is stated). Every
-   number of the entry, "three days" included, must be held by some row.
-   Rows failing both levels, or stray numbers, go to ONE repair request,
+2. CHECK, by code (``facts_check.verdict``): each row is stated, loose
+   (stated less exactly: counted as stated, sent nowhere), absent, or stated
+   wrongly (polarity or number). Every number of the entry, "three days"
+   included, must be held by some row. Absent rows (to add), wrong rows (to
+   correct in place, never add) and stray numbers go to ONE repair request,
    checked again.
-3. APPEND, by code: a row still failing both levels after the repair is
-   written by code as one plain sentence from its fact clause at the end of
-   the paragraph its category sits in, so it shares that paragraph's citation
-   (``code_appended``). No row is ever missing from an entry.
+3. APPEND, by code: a row still absent after the repair is written by code
+   as one plain sentence from its fact clause at the end of the paragraph its
+   category sits in, so it shares that paragraph's citation
+   (``code_appended``). A row still wrong is appended the same way, so the
+   correct fact is present, and counted as a conflict (reported, never held).
+   No row is ever missing from an entry.
 4. LENGTH, measured after the appends as the entry counts it
    (``facts_check.words``: headings and text, citations and the two header
    lines out). Over ``OVER`` times the ceiling: ONE request to write it
-   shorter. The shorter answer is checked again; one that drops a row or adds
-   a stray number is refused and the longer one kept. Still over, it is kept
+   shorter. The shorter answer is checked again; one that leaves a row absent
+   or wrong that was not before, or adds a stray number, is refused and the
+   longer one kept (a row it leaves loose is fine). Still over, it is kept
    and counted, never held. The same one request is made when a row is stated
    a second time (``restated``): it is told to state each listed row once, in
    the paragraph that names it, under the same refusal rule.
@@ -104,6 +105,12 @@ class Written:
     attached: list[str] = field(default_factory=list)
     #: Rows the answer stated a second time (``restated``), before the one shorter request.
     restated: list[str] = field(default_factory=list)
+    #: Rows the first answer left out (``facts_check.verdict`` "absent"), before the repair.
+    absent: list[str] = field(default_factory=list)
+    #: Rows still stated wrongly after the repair (a negation or a number): their plain sentence appended too.
+    conflicts: list[str] = field(default_factory=list)
+    #: Rows the final entry states loosely (``facts_check.verdict`` "loose"): counted as stated.
+    loose: list[str] = field(default_factory=list)
 
 
 def groups(rows: list[Row], split_at: int | None = None) -> list[list[Row]]:
@@ -211,6 +218,22 @@ def restated(rows: list[Row], paras: list[Para]) -> list[str]:
     return out
 
 
+#: A verdict that counts as stated (``facts_check.verdict``).
+SAID = ("stated", "loose")
+#: A verdict for a row the entry states wrongly: corrected by the repair, never added to.
+WRONG = ("polarity", "number")
+
+
+def verdicts(rows: list[Row], paras: list[Para]) -> dict[str, str]:
+    """Each row's ``facts_check.verdict`` on the paragraphs: stated, loose, absent, polarity or number."""
+    texts = [p.text for p in paras]
+    return {r.id: FC.verdict(r, texts, rows) for r in rows}
+
+
+def _of(v: dict[str, str], kinds: tuple[str, ...]) -> list[str]:
+    return [rid for rid, k in v.items() if k in kinds]
+
+
 def unstated(rows: list[Row], paras: list[Para]) -> list[Row]:
     """The rows neither one sentence (``facts_check.stated``) nor one paragraph (``in_paragraph``) states."""
     return [r for r in FC.missing_rows(rows, body(paras)) if not any(in_paragraph(r, p.text) for p in paras)]
@@ -237,14 +260,14 @@ def appended(rows: list[Row], missing: list[Row], paras: list[Para], hd: Any) ->
 
 def attach(rows: list[Row], paras: list[Para], hd: Any) -> tuple[list[Para], list[str], list[str]]:
     """(paragraphs, rows attached, rows appended): each row no paragraph names is named by the paragraph that
-    states it (``unstated``), else written by code (``appended``), so every row's pages are cited."""
+    states it (``facts_check.verdict`` stated or loose), else written by code (``appended``), so every row's pages are cited."""
     out = [Para(p.heading, p.text, list(p.rows)) for p in paras]
     named = {rid for p in out for rid in p.rows}
     attached, gone = [], []
     for r in rows:
         if r.id in named:
             continue
-        home = next((p for p in out if not unstated([r], [p])), None)
+        home = next((p for p in out if FC.verdict(r, [p.text], rows) in SAID), None)
         if home is None:
             gone.append(r)
         else:
@@ -262,34 +285,44 @@ def _shown(paras: list[Para]) -> list[dict[str, Any]]:
     return [{"heading": p.heading, "text": p.text, "rows": p.rows} for p in paras]
 
 
+def _bad(v: dict[str, str]) -> set[str]:
+    return set(_of(v, ("absent", *WRONG)))
+
+
 def write_group(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ignore: list[str]) -> Written:
-    """One request's paragraphs, in THE ORDER: written, repaired once, missing rows appended by code, then
-    shortened once if over, the shorter answer kept only when it still states every row."""
+    """One request's paragraphs, in THE ORDER: written; repaired once (rows left out to add, rows stated wrongly
+    to correct; a loose row is stated and sent nowhere); rows still left out or wrong appended by code; then
+    shortened once if over or restated, the shorter answer kept unless a row becomes left out or wrong."""
     w = Written(ceiling=FC.ceiling(rows, per_row))
+    by_id = {r.id: r for r in rows}
     paras = _ask(ask, "write", rows, w.ceiling, hd, key, w)
-    missing = unstated(rows, paras)
+    v = verdicts(rows, paras)
+    w.absent = _of(v, ("absent",))
     stray = FC.stray_numbers(rows, body(paras), ignore)
-    if missing or stray:
+    if w.absent or _of(v, WRONG) or stray:
         w.repaired = 1
         paras = _ask(ask, "repair", rows, w.ceiling, hd, key, w, paragraphs=_shown(paras),
-                     missing=[r.id for r in missing], stray=stray)  # fmt: skip
-        missing = unstated(rows, paras)
+                     missing=w.absent, wrong=_of(v, WRONG), stray=stray)  # fmt: skip
+        v = verdicts(rows, paras)
         stray = FC.stray_numbers(rows, body(paras), ignore)
-    w.missing = [r.id for r in missing]  # after the repair, before code wrote them
-    if missing:
-        paras, w.appended = appended(rows, missing, paras, hd), [r.id for r in missing]
+    w.missing, w.conflicts = _of(v, ("absent",)), _of(v, WRONG)  # after the repair, before code wrote them
+    if w.missing or w.conflicts:
+        add = w.missing + w.conflicts
+        paras, w.appended = appended(rows, [by_id[x] for x in add], paras, hd), add
     w.restated = restated(rows, paras)
     if words(paras) > OVER * w.ceiling or w.restated:
         w.shortened = 1
         short = _ask(ask, "shorten", rows, w.ceiling, hd, key, w, paragraphs=_shown(paras), restated=w.restated)
-        if unstated(rows, short) or set(FC.stray_numbers(rows, body(short), ignore)) - set(stray):
+        worse = _bad(verdicts(rows, short)) - _bad(verdicts(rows, paras))
+        if worse or set(FC.stray_numbers(rows, body(short), ignore)) - set(stray):
             w.refused = 1
         else:
             paras = short
     paras, w.attached, more = attach(rows, paras, hd)
     w.appended += more
-    # the final paragraphs' strays: an accepted shorter answer may have dropped one
+    # the final paragraphs' strays and loose rows: an accepted shorter answer may have dropped a number
     w.paras, w.words, w.stray = paras, words(paras), FC.stray_numbers(rows, body(paras), ignore)
+    w.loose = _of(verdicts(rows, paras), ("loose",))
     w.over = int(w.words > OVER * w.ceiling)
     return w
 
@@ -311,6 +344,9 @@ def write(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ignore: 
         out.refused += w.refused
         out.attached += w.attached
         out.restated += w.restated
+        out.absent += w.absent
+        out.conflicts += w.conflicts
+        out.loose += w.loose
     order = {h: i for i, h in enumerate(hd.canon)}
     out.paras.sort(key=lambda p: order.get(p.heading, len(order)))
     out.words = words(out.paras)

@@ -151,3 +151,82 @@ def test_a_rows_numbers_must_share_a_sentence_with_its_own_words() -> None:
     assert FC.missing_rows(rows, "Neck pain 8/10. Back pain 3/10.") == [], "control"
     keyed = [Row("k", "complaint", "rated 8/10", False, concept="neck pain")]
     assert ids(FC.missing_rows(keyed, "Neck pain was rated. Back pain was rated 8/10.")) == ["k"], "concept anchors"
+
+
+# verdict: how an entry carries a row the strict check refuses.
+NECK = Row("n", "complaint", "Neck pain 8/10", False)
+BACK = Row("b", "complaint", "Back pain 3/10", False)
+LUMBAR = Row("t", "exam", "Tenderness of the lumbar spine", False)
+NO_LUMBAR = Row("u", "exam", "No tenderness of the lumbar spine", True)
+
+
+def test_verdict_stated_in_one_sentence_or_one_paragraph() -> None:
+    assert FC.verdict(NECK, ["Neck pain was rated 8/10. (Exhibit 1 - p. 2)"], [NECK, BACK]) == "stated"
+    assert FC.verdict(LUMBAR, ["Lumbar spine exam: tenderness was found."], [LUMBAR]) == "stated"
+    row = Row("m", "exam", "Moderate tenderness of the lumbar spine", False, site="lumbar spine")
+    assert FC.verdict(row, ["The lumbar spine was examined. Moderate tenderness was found."]) == "stated"
+    row = Row("s", "exam", "Paraspinal muscle spasm with guarding and reduced rotation noted", False, concept="spasm")
+    assert FC.verdict(row, ["Spasm was present on exam."]) == "stated", "its concept states it"
+
+
+def test_verdict_absent_when_even_the_words_are_missing() -> None:
+    assert FC.verdict(NECK, ["Back pain was rated 3/10."], [NECK, BACK]) == "absent"
+    assert FC.verdict(NECK, ["Neck pain was reported."], [NECK]) == "absent", "its number is missing"
+    assert FC.verdict(Row("m", "exam", "Moderate neck pain", False), ["Neck pain was reported."]) == "absent"
+    assert FC.verdict(NECK, []) == "absent"
+
+
+def test_verdict_loose_for_a_pronoun_after_the_row_is_named() -> None:
+    para = "He reported neck pain after the collision. It was rated 8/10."
+    assert FC.verdict(NECK, [para], [NECK, BACK]) == "loose"
+
+
+def test_verdict_number_for_both_rows_of_a_swap() -> None:
+    paras = ["Neck pain 3/10. Back pain 8/10."]
+    assert [FC.verdict(r, paras, [NECK, BACK]) for r in (NECK, BACK)] == ["number", "number"]
+    assert FC.verdict(NECK, paras) == "loose", "without the entry's rows no swap is named"
+
+
+def test_verdict_number_for_a_swap_inside_one_sentence() -> None:
+    pulse = Row("p", "vital", "Pulse 88 beats per minute", False)
+    resp = Row("r", "vital", "Respiratory rate 18 breaths per minute", False)
+    swap = ["Pulse was 18 beats per minute and respiratory rate 88 breaths per minute."]
+    assert [FC.verdict(r, swap, [pulse, resp]) for r in (pulse, resp)] == ["number", "number"]
+    right = ["Pulse was 88 beats per minute and respiratory rate 18 breaths per minute."]
+    assert [FC.verdict(r, right, [pulse, resp]) for r in (pulse, resp)] == ["stated", "stated"], "control"
+    split = ["Pulse 18 beats per minute; respiratory rate 88 breaths per minute, both at rest."]
+    assert [FC.verdict(r, split, [pulse, resp]) for r in (pulse, resp)] == ["number", "number"]
+    assert FC.verdict(NECK, ["Neck pain, rated 8/10, worse at night."], [NECK, BACK]) == "stated", "a bare clause"
+
+
+def test_verdict_polarity_for_a_positive_row_only_negated() -> None:
+    assert FC.verdict(LUMBAR, ["No tenderness of the lumbar spine."], [LUMBAR]) == "polarity"
+    assert FC.verdict(NECK, ["No neck pain. Back ache 8/10."], [NECK, BACK]) == "polarity", "before number"
+
+
+def test_verdict_polarity_for_a_negated_row_only_affirmed() -> None:
+    assert FC.verdict(NO_LUMBAR, ["Tenderness of the lumbar spine."], [NO_LUMBAR]) == "polarity"
+    assert FC.verdict(NO_LUMBAR, ["No tenderness of the lumbar spine."], [NO_LUMBAR]) == "stated"
+    assert FC.verdict(NO_LUMBAR, ["Lumbar spine: no tenderness."], [NO_LUMBAR]) == "loose", "cue before, site after"
+
+
+def test_verdict_loose_for_a_negated_row_split_across_sentences() -> None:
+    para = "The lumbar spine was examined. It was not tender. Gait was steady."
+    assert FC.verdict(Row("u", "exam", "No tenderness of the lumbar spine", True, concept="tenderness"), [para]) == (
+        "loose"
+    )
+
+
+def test_verdict_takes_the_best_paragraph() -> None:
+    paras = ["No tenderness of the lumbar spine.", "Lumbar spine: tenderness was found."]
+    assert FC.verdict(LUMBAR, paras, [LUMBAR]) == "stated"
+    paras = ["Neck pain 3/10. Back pain 8/10.", "He reported neck pain. It was rated 8/10."]
+    assert FC.verdict(NECK, paras, [NECK, BACK]) == "loose"
+
+
+def test_in_paragraph_and_loose_in() -> None:
+    para = "He reported neck pain after the collision. It was rated 8/10."
+    assert FC.loose_in(NECK, para) and not FC.in_paragraph(NECK, para)
+    assert not FC.loose_in(Row("x", "exam", "Left neck pain 8/10", False), para), "side word missing"
+    assert not FC.loose_in(Row("x", "exam", "Neck pain 8/10", False, site="shoulder"), para), "site missing"
+    assert set(FC.VERDICTS) == {"stated", "absent", "polarity", "number", "loose"}

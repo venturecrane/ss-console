@@ -118,6 +118,80 @@ def stated(row: Row, entry_sentences: list[str], pool: set[str]) -> bool:
     return False
 
 
+def in_paragraph(row: Row, para: str) -> bool:
+    """`row` stated across one paragraph (the strict rule): every number of it in a sentence naming
+    the row's own words (``anchored``), every side, site and degree word of it in `para` and half its
+    content words, with its polarity (``polarity``)."""
+    text = digits(CITES.sub(" ", para))
+    return loose_in(row, text) and anchored(row, sentences(text)) and polarity(row, text)
+
+
+def loose_in(row: Row, para: str) -> bool:
+    """`row`'s words across one paragraph, nothing anchored and polarity aside: every number of its
+    fact in `para`, every side, site and degree word of it and half its content words."""
+    text = digits(CITES.sub(" ", para))
+    pool = set(number_keys(text))
+    if not all(in_pool(k, pool) for k in number_keys(digits(row.fact))):
+        return False
+    if not _plain_words(row.fact) & MUST_MATCH <= _plain_words(text):
+        return False
+    have, want = set(content(text)), set(content(digits(row.fact)))
+    return set(content(row.site)) <= have and 2 * len(want & have) >= len(want)
+
+
+def _flipped(row: Row, text: str) -> bool:
+    """The row's finding words in `text` only with the opposite polarity: a positive row's only
+    negated (``polarity``); a negated row's present, but in no sentence carrying a negation cue."""
+    if not row.neg:
+        return not polarity(row, text)
+    finding = set(content(row.concept)) or set(content(digits(row.fact)))
+    homes = [s for s in sentences(text) if finding & set(content(s))]
+    return bool(homes) and not any(_negated(s) for s in homes)
+
+
+#: Where a sentence's clauses part: a semicolon, a comma before a space, "and", "but", "while", "whereas".
+_CLAUSE = re.compile(r";|,\s|\s(?:and|but|while|whereas)\s", re.I)
+
+
+def _swapped(row: Row, text: str, rows: Iterable[Row]) -> bool:
+    """A number of the row sits only in clauses naming another row's words and none of this row's,
+    each side's words counted only where the other side lacks them ("minute" names neither of a
+    pulse and a breathing rate)."""
+    others = set().union(*(_anchor(r) for r in rows if r.id != row.id))
+    own = _anchor(row) - others
+    others -= _anchor(row)
+    clauses = [c for s in sentences(text) for c in _CLAUSE.split(s)]
+    for k in {*number_keys(digits(row.fact)), *number_keys(digits(row.value))}:
+        homes = [set(content(c)) for c in clauses if in_pool(k, set(number_keys(digits(c))))]
+        if own and homes and all(not own & h and others & h for h in homes):
+            return True
+    return False
+
+
+VERDICTS = ("stated", "absent", "polarity", "number", "loose")
+
+
+def verdict(row: Row, paragraphs: list[str], rows: Iterable[Row] = ()) -> str:
+    """How `paragraphs` (an entry's paragraph texts) carry `row`, `rows` being the entry's rows:
+    ``stated`` (one sentence, ``stated``, or one paragraph, ``in_paragraph``); ``absent`` (no
+    paragraph has even its words, ``loose_in``); ``polarity`` (its words only with the opposite
+    polarity); ``number`` (a number of it only in another row's sentences: a swap); ``loose``
+    (its words are there, by pronoun, across sentences or in a list). A swap inside one sentence
+    ("pulse 18 and respiratory rate 88") passes the strict checks and is still ``number``: numbers
+    are placed by clause."""
+    rows = list(rows)
+    if not missing_rows([row], "\n\n".join(paragraphs)) or any(in_paragraph(row, p) for p in paragraphs):
+        whole = digits(CITES.sub(" ", "\n\n".join(paragraphs)))
+        return "number" if _swapped(row, whole, rows) else "stated"
+    texts = [digits(CITES.sub(" ", p)) for p in paragraphs if loose_in(row, p)]
+    if not texts:
+        return "absent"
+    kept = [t for t in texts if not _flipped(row, t)]
+    if not kept:
+        return "polarity"
+    return "number" if all(_swapped(row, t, rows) for t in kept) else "loose"
+
+
 def missing_rows(rows: Iterable[Row], entry_text: str) -> list[Row]:
     """The rows `entry_text` does not state (``stated``)."""
     text = _plain(entry_text)
@@ -169,4 +243,15 @@ def ceiling(rows: Iterable[Row], words_per_row: float = WORDS_PER_ROW) -> int:
     return math.ceil(len(list(rows)) * words_per_row)
 
 
-__all__ = ["ceiling", "missing_rows", "repeats", "stated", "stray_numbers", "words"]
+__all__ = [
+    "VERDICTS",
+    "ceiling",
+    "in_paragraph",
+    "loose_in",
+    "missing_rows",
+    "repeats",
+    "stated",
+    "stray_numbers",
+    "verdict",
+    "words",
+]
