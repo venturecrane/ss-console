@@ -327,12 +327,17 @@ def test_twenty_one_in_words_is_one_number() -> None:
 OWN = ["Paragraph 2: delete the last sentence.", "Paragraph 4: delete the last sentence."]
 
 
-def test_a_span_occurring_twice_is_held_unread() -> None:
-    """MUTATION: drop the placed-once check in ``asks.verified`` and the span names either line."""
-    raw = [{"line": 1, "span": "delete the last sentence", "numbers_named": [], "keep": False}]
+def test_a_quote_occurring_twice_with_no_number_in_it_is_held() -> None:
+    """A quote that names no response cannot say which line it is: the lane's
+    reading leaves it (``no_response_named``) and the finisher holds it.
+    MUTATION: hand a ``CANNOT`` item out as an ask and either line reads as it."""
+    from jobs.drafting.revise import instructions as ins
+
+    raw = {"items": [{"quote": "delete the last sentence", "numbers": [], "mode": "remove", "part": "answer"}]}
+    docs = [ins.Doc("00", "", ("2", "4"))]
     with pytest.raises(asks_mod.Hold) as exc:
-        asks_mod.verified(raw, OWN)
-    assert exc.value.code == "ask_unread"
+        asks_mod.answered(raw, "\n".join(OWN), docs, None)
+    assert exc.value.code in ("ask_unread", "ask_names_no_response")
 
 
 def test_an_ambiguous_quote_marks_no_line_edited() -> None:

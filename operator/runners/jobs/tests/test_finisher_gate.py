@@ -38,7 +38,7 @@ def _texts(blob: bytes) -> list[str]:
 
 
 def _one(quote: str) -> list[asks.Ask]:
-    """One ask, as code freezes it (``asks.verified``)."""
+    """One ask, as code freezes it (``asks.read``)."""
     return [asks.Ask(1, quote)]
 
 
@@ -242,15 +242,12 @@ def test_a_citation_line_is_one_quotable_line_and_the_ps_is_own_text() -> None:
     assert own[-1] == "P.S. change 2 to 3" and "delete paragraph 5" not in asks.own_text(REQUEST)
 
 
-def _raw(span: str, line: int, numbers: list[str] | None = None, keep: bool = False) -> dict[str, Any]:
-    return {"line": line, "span": span, "numbers_named": numbers or [], "keep": keep}
-
-
-def test_a_span_from_the_quoted_history_is_held_unread() -> None:
-    """MUTATION: drop the verbatim check in ``asks._item`` and history reaches the agent as an ask."""
-    own = asks.own_lines(REQUEST)
+def test_a_quote_not_in_the_email_is_held_unread() -> None:
+    """The lane's own check (``instructions.check``) refuses a quote that is not
+    his words, and the finisher holds it, as the lane does."""
+    raw = {"items": [{"quote": "Please rewrite every response.", "numbers": [], "mode": "replace", "part": "answer"}]}
     with pytest.raises(asks.Hold) as exc:
-        asks.verified([_raw("Please delete paragraph 5.", 3)], own)
+        asks.answered(raw, REQUEST, [], None)
     assert exc.value.code == "ask_unread"
 
 

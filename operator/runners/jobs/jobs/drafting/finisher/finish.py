@@ -42,11 +42,11 @@ notes file is refused ``no_notes_file``.
 THE ASKS AND THE PULL. Before the agent reads anything, ``inputs`` reads the
 firm (``firm_unread``), runs the lane's preflight on the base (``lane.py``:
 ``lane_unread``, ``rules_unread``, ``rule_uncoded``) and fixes the email's
-asks (``asks.classify`` on the firm's review model, its cost on the job's
-usage ledger, then ``asks.verified``: ``ask_unread``,
-``ask_names_no_response``, ``ask_keep``, ``ask_compound``,
-``ask_outside_responses``, ``ask_reference``). Any of these is a ``Stop``: the
-pull fails with its code and no agent session starts. The verified list is
+asks as the revise lane reads them (``asks.read``: the lane's saved reading
+of this job, else ``revise/instructions.read`` on the firm's audit model, its
+cost on the job's usage ledger: ``ask_unread``, ``ask_names_no_response``,
+``ask_outside_responses``). Any of these is a ``Stop``: the
+pull fails with its code and no agent session starts. The list is
 frozen in ``finisher/inputs.json``, tied to the base's sha and to the
 email's own text: a later email added to the thread is read again, never
 reused. ``finish`` reads the frozen list; a submission carrying asks of its
@@ -287,20 +287,32 @@ def preflight(d: Any, job_id: str, env: dict[str, Any], base: bytes) -> lane.Pre
 
 
 def _asks_for(
-    d: Any, job_id: str, request: str, sha: str, pre: Any, classify_factory: Callable[[Any, str], Any]
+    d: Any, job_id: str, request: str, sha: str, pre: Any, read_factory: Callable[[Any, str], Any]
 ) -> list[asks_mod.Ask]:
-    """The asks frozen for this base and this email, else classified and
-    verified now (paid, on the job's ledger); ``asks.Hold`` when code will not
-    hand them out."""
+    """The asks frozen for this base and this email, else the revise lane's
+    reading of the email (its saved one, else read now on the audit model,
+    paid, on the job's ledger); ``asks.Hold`` when code will not hand them out.
+    ``read_factory`` gives the firm's book and the model (``reading_for``);
+    making it calls no model."""
     got = asks_mod.frozen(_kept(d.job_dir(job_id) / DIR).get("asks"), sha, request)
     if got is not None:
         return got
     try:
-        model = classify_factory(d, job_id)
-    except Exception as exc:  # noqa: BLE001 - a pull never fails without a code: any failure to reach the model holds
-        raise asks_mod.Hold(asks_mod.UNREAD, f"the classifier could not be reached ({type(exc).__name__})") from None
-    raw = asks_mod.classify(request, model)
-    return asks_mod.verified(raw, asks_mod.own_lines(request), getattr(pre, "dotted", frozenset()))
+        reading = read_factory(d, job_id)
+    except (lane.Held, asks_mod.Hold):
+        raise
+    except Exception as exc:  # noqa: BLE001 - a pull never fails without a code
+        raise asks_mod.Hold(asks_mod.UNREAD, f"the email could not be read ({type(exc).__name__})") from None
+    data = d.job_dir(job_id) / "data"
+    return asks_mod.read(data, request, asks_mod.docs_of(data, pre), reading)
+
+
+def reading_for(d: Any, job_id: str) -> asks_mod.Reading:
+    """What the revise lane reads the email with: the firm's phrase book and
+    the firm's audit model (``book_run.values``), on the job's ledger."""
+    from ..rulebook import book as book_mod
+
+    return asks_mod.Reading(book_mod.load(_firm(d)), audit_ask(d, job_id))
 
 
 def inputs(
@@ -308,7 +320,7 @@ def inputs(
     job_id: str,
     *,
     seat_factory: Callable[[], Any] = hand_notify._seat_client,
-    classify_factory: Callable[[Any, str], Any] | None = None,
+    read_factory: Callable[[Any, str], Any] | None = None,
     preflight_fn: Callable[..., Any] | None = None,
     **_: Any,
 ) -> dict[str, Any]:
@@ -327,7 +339,7 @@ def inputs(
     request = str(env.get("request_text") or "")
     try:
         pre = (preflight_fn or preflight)(d, job_id, env, cur["bytes"])
-        asks = _asks_for(d, job_id, request, str(base["sha256"]), pre, classify_factory or reader_ask)
+        asks = _asks_for(d, job_id, request, str(base["sha256"]), pre, read_factory or reading_for)
     except (lane.Held, asks_mod.Hold) as exc:
         raise Stop(exc.code, f"{exc.why}; nothing was handed out") from None
     kept = asks_mod.tied(asks, str(base["sha256"]), request)

@@ -29,7 +29,7 @@ THE CHECKS, each the lane's own code on the base as filed and the revision:
   ``rules_unread``;
 * the revision's read: it reads as the same numbered responses, else refused;
 * the request match (``instructions.py``'s code half), on the asks code
-  froze at pull time (``asks.verified``): every response number the email's
+  froze at pull time (``asks.read``): every response number the email's
   own lines name sits inside an ask (``instructions.uncovered``); every number
   an ask names is changed (``ask_partly_done``), a series as each response of
   it the document has; a response changes only when an ask names it, or when
@@ -424,10 +424,12 @@ def rehearse(
     firm: Any = None,
     data: Path | None = None,
 ) -> dict[str, Any]:
-    """The $0 replay's reading (``replay --wrong``): the asks of a hand answer
-    key in the classifier's shape (``raw_asks``) verified as at pull time
-    (``asks.verified``), then the lane's checks on the revision with no model
-    call, so a rule the reader would have to read is held ``rule_unchecked``.
+    """The $0 replay's reading (``replay --wrong``): a hand answer key in the
+    revise lane's reading shape (``raw_asks``: ``{"items": [...]}``, as
+    ``revise/instructions.py``'s model answers) checked by the lane's own
+    ``instructions.check`` and made the asks as at pull time (``asks.answered``),
+    then the lane's checks on the revision with no model call, so a rule the
+    reader would have to read is held ``rule_unchecked``.
     ``named``: the responses the asks name (the rehearsal reverts each).
     ``firm``: the firm's inputs (the book and the format; none, neither is
     checked); ``data``: a job data dir holding its frozen rules (none, no rules)."""
@@ -440,7 +442,9 @@ def rehearse(
         job = Job(cls, None, firm or SimpleNamespace(data={}), data, "\n".join(own), (), rules)
         try:
             pre = preflight(base, job, Path(tmp) / "lane")
-            job = replace(job, asks=tuple(asks_mod.verified(raw_asks, own, pre.dotted)))
+            book = book_mod.load(firm) if firm is not None else None
+            got = asks_mod.answered(raw_asks, request, asks_mod.docs_of(data, pre), book)
+            job = replace(job, asks=tuple(got))
             named = sorted(_named(job.asks, list(pre.doc.by_number()))[0] & set(pre.doc.by_number()), key=str)
             why = check(pre, revised, job, None)
         except (Held, asks_mod.Hold) as exc:

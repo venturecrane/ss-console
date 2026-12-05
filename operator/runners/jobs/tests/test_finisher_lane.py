@@ -9,8 +9,9 @@ gap is shown, not assumed) and, before the fix, filed by ``finish``; now the
 lane's checks refuse it and nothing is filed, nothing sent. A good revision
 still files, so the checks do not refuse everything.
 
-The asks are code's (second review of #4351): the classifier's model is faked
-(``tf.classify``: each line one ask unless a test gives its spans), the real
+The asks are code's, read as the revise lane reads the email: its reading
+model is faked (``tf.reading``: each line naming a response one change unless
+a test gives the items), the lane's own check of it is real, the real
 ``finish.preflight`` runs at the pull, and the agent submits rows alone.
 
 Every name, number and sentence is invented; no test makes a network call.
@@ -32,6 +33,7 @@ from test_drafting_revise_book import _book_inputs
 
 from jobs import firm_wording
 from jobs.drafting.finisher import accept as gate, asks as asks_mod, finish
+from jobs.drafting.revise import numbers as revise_numbers
 
 RFP = "REQUEST FOR PRODUCTION"
 ASKED = {
@@ -131,11 +133,11 @@ def world(tmp_path: Path) -> Any:
 _ROW = {"id": tf.JOB, "state": "failed", "reason": "revise_unchecked: the checklist was refused", "cents": 120}
 
 
-def _kw(seat: Any, ask: Any = None, spans: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
+def _kw(seat: Any, ask: Any = None, items: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """``tf._kw`` with the real preflight and the lane's real checks."""
     return {
         **tf._kw(seat),
-        "classify_factory": tf.classify(spans),
+        "read_factory": tf.reading(items),
         "preflight_fn": finish.preflight,
         "lane_check_fn": functools.partial(finish.lane_check, ask_factory=ask or _never),
     }
@@ -159,7 +161,8 @@ def _pull_held(lane: Any, seat: Any, **kw: Any) -> str:
 
 
 def _one(req: str) -> list[asks_mod.Ask]:
-    return asks_mod.verified([{"line": 1, "span": req, "numbers_named": [], "keep": False}], [req])
+    nums = tuple(n for _at, _e, ns in revise_numbers.mentions(req) for n in ns)
+    return [asks_mod.Ask(1, req, 1, nums)]
 
 
 def _codes(got: dict[str, Any]) -> set[str]:
@@ -244,11 +247,11 @@ def test_a_change_outside_the_responses_is_refused(world: Any) -> None:
 
 
 def test_a_response_number_the_email_names_outside_every_ask_is_held_at_the_pull(world: Any) -> None:
-    """Example 5: the classifier omits "Redo No. 4." No session is paid for."""
+    """Example 5: the reading omits "Redo No. 4."; the lane's own check refuses it. No session is paid for."""
     req = "For No. 2, please say there are no letters. Redo No. 4."
     lane, seat = world(req)
-    spans = {req: [{"span": "For No. 2, please say there are no letters.", "numbers_named": ["2"], "keep": False}]}
-    assert _pull_held(lane, seat, spans=spans) == "ask_unread"
+    items = [tf.item("For No. 2, please say there are no letters.", ["2"])]
+    assert _pull_held(lane, seat, items=items) == "ask_unread"
     _nothing_filed(lane, seat)
 
 
@@ -331,8 +334,13 @@ def test_rules_never_frozen_on_a_seat_with_rules_on_is_held(world: Any, monkeypa
 
 
 # ---- the $0 rehearsal reads the same checks (replay --wrong --asks) ---------------------------
-def _key(span: str, numbers: list[str], line: int = 1, keep: bool = False) -> dict[str, Any]:
-    return {"line": line, "span": span, "numbers_named": numbers, "keep": keep}
+def _key(quote: str, numbers: list[str]) -> dict[str, Any]:
+    """One change of a hand answer key, in the revise lane's reading shape."""
+    return tf.item(quote, numbers)
+
+
+def _keys(*items: dict[str, Any]) -> dict[str, Any]:
+    return {"items": list(items)}
 
 
 GOOD = _responses({2: "There are no letters."})
@@ -343,10 +351,10 @@ def test_the_rehearsal_reads_the_lanes_checks_on_the_frozen_asks() -> None:
     from jobs.drafting.finisher import lane
 
     req = "For No. 2, please say there are no letters."
-    key = [_key(req, ["2"])]
+    key = _keys(_key(req, ["2"]))
     assert lane.rehearse(BASE, GOOD, req, key) == {"accepted": True, "named": ["2"]}
     assert "response_unasked" in lane.rehearse(BASE, WRONG, req, key)["refused"]
-    assert lane.rehearse(BASE, GOOD, req, []) == {"held": "ask_unread"}
+    assert lane.rehearse(BASE, GOOD, req, _keys()) == {"held": "ask_unread"}
 
 
 def test_the_rehearsal_passes_only_a_case_every_check_holds_on() -> None:
@@ -355,7 +363,7 @@ def test_the_rehearsal_passes_only_a_case_every_check_holds_on() -> None:
     from jobs.drafting.finisher import replay
 
     req = "For No. 2, please say there are no letters."
-    rep = replay.rehearsal(BASE, GOOD, WRONG, req, {}, [_key(req, ["2"])])
+    rep = replay.rehearsal(BASE, GOOD, WRONG, req, {}, _keys(_key(req, ["2"])))
     assert rep["exit"] == 0 and rep["gate"]["accepted"], rep
     assert [(d["reverted"], d["lane"]["refused"]) for d in rep["reverted"]] == [("2", ["ask_partly_done"])]
 
@@ -365,7 +373,7 @@ def test_a_wrong_round_the_checks_accept_fails_the_rehearsal() -> None:
     from jobs.drafting.finisher import replay
 
     req = "For No. 2, please say there are no letters."
-    rep = replay.rehearsal(BASE, GOOD, GOOD, req, {}, [_key(req, ["2"])])
+    rep = replay.rehearsal(BASE, GOOD, GOOD, req, {}, _keys(_key(req, ["2"])))
     assert (rep["exit"], rep["verdict"]) == (1, "accepted"), rep
 
 
@@ -375,7 +383,7 @@ def test_a_control_the_checks_refuse_fails_the_rehearsal() -> None:
     from jobs.drafting.finisher import replay
 
     req = "For No. 3, please say there are no photographs."
-    rep = replay.rehearsal(BASE, GOOD, WRONG, req, {}, [_key(req, ["3"])])
+    rep = replay.rehearsal(BASE, GOOD, WRONG, req, {}, _keys(_key(req, ["3"])))
     assert (rep["exit"], rep["verdict"]) == (1, "control_failed"), rep
 
 
@@ -387,7 +395,7 @@ def test_a_revert_the_checks_accept_fails_the_rehearsal(monkeypatch: pytest.Monk
 
     req = "For No. 2, please say there are no letters."
     monkeypatch.setattr(lane, "changed", lambda *_a: set())
-    rep = replay.rehearsal(BASE, GOOD, WRONG, req, {}, [_key(req, ["2"])])
+    rep = replay.rehearsal(BASE, GOOD, WRONG, req, {}, _keys(_key(req, ["2"])))
     assert (rep["exit"], rep["verdict"]) == (1, "revert_not_refused"), rep
 
 
@@ -411,7 +419,7 @@ def test_a_failed_control_is_exit_1_even_where_the_paid_reader_would_be_needed(
     _rules(data, [RULE])
     monkeypatch.setattr(lane_mod, "rehearse", _with_rules(data)[1])
     req = "For No. 3, please say there are no photographs."
-    rep = replay.rehearsal(BASE, GOOD, GOOD, req, {}, [_key(req, ["3"])])
+    rep = replay.rehearsal(BASE, GOOD, GOOD, req, {}, _keys(_key(req, ["3"])))
     assert (rep["exit"], rep["verdict"]) == (1, "control_failed"), rep
 
 
@@ -431,7 +439,7 @@ def test_a_case_that_needs_the_paid_rules_reader_is_not_rehearsable(tmp_path: Pa
     rep_ = None
     try:
         lane_mod.rehearse = with_rules  # type: ignore[assignment]
-        rep_ = replay.rehearsal(BASE, GOOD, WRONG, req, {}, [_key(req, ["2"])])
+        rep_ = replay.rehearsal(BASE, GOOD, WRONG, req, {}, _keys(_key(req, ["2"])))
     finally:
         lane_mod.rehearse = real  # type: ignore[assignment]
     assert (rep_["exit"], rep_["verdict"]) == (2, "not_rehearsable"), rep_
@@ -444,7 +452,7 @@ def test_the_rehearsal_cli_needs_the_answer_key_and_returns_its_exit(tmp_path: P
     for name, blob in (("p.docx", BASE), ("f.docx", GOOD), ("w.docx", WRONG)):
         (tmp_path / name).write_bytes(blob)
     (tmp_path / "r.txt").write_text(req)
-    (tmp_path / "asks.json").write_text(json.dumps([_key(req, ["2"])]))
+    (tmp_path / "asks.json").write_text(json.dumps(_keys(_key(req, ["2"]))))
     args = ["--prior", str(tmp_path / "p.docx"), "--final", str(tmp_path / "f.docx"), "--request"]
     args += [str(tmp_path / "r.txt"), "--wrong", str(tmp_path / "w.docx")]
     with pytest.raises(SystemExit):
@@ -488,11 +496,12 @@ def test_rule_words_of_a_rule_for_another_set_type_are_not_rule_words_here(world
 
 def test_an_ask_to_leave_a_response_as_it_is_is_held_at_the_pull(world: Any) -> None:
     """Example 4. "No. 3" out of "Leave No. 3 as it is." never licenses a change
-    to No. 3 (finding 4): the email is held before any session."""
+    to No. 5 (finding 4): the reading lists no change for it, the lane's own
+    check finds No. 5 named outside every change, and the email is held
+    before any session, as the lane holds it."""
     req = "Update No. 2. Leave No. 5 as it is."
     lane, seat = world(req)
-    spans = {req: [_key("Update No. 2.", ["2"]), _key("Leave No. 5 as it is.", ["5"], keep=True)]}
-    assert _pull_held(lane, seat, spans=spans) == "ask_keep"
+    assert _pull_held(lane, seat, items=[_key("Update No. 2.", ["2"])]) == "ask_unread"
 
 
 def test_a_rule_with_no_words_does_not_hold_a_revision_with_the_stage_off(world: Any) -> None:
@@ -556,7 +565,7 @@ def test_the_finisher_stops_only_on_what_it_cannot_name(tmp_path, monkeypatch, l
 # ---- the examples of the code-owned asks design ----------------------------------------------
 SEVEN = _responses(count=8)
 BATES = "In Nos. 4 and 7 add the Bates range HART000120-000188. Thanks, Dana."
-BATES_SPANS = {BATES: [_key("In Nos. 4 and 7 add the Bates range HART000120-000188.", ["4", "7"])]}
+BATES_ITEMS = [_key("In Nos. 4 and 7 add the Bates range HART000120-000188.", ["4", "7"])]
 B4 = {
     "ask": 1,
     "region": "anchor:no such receipts",
@@ -569,7 +578,7 @@ B7 = {"ask": 1, "region": "anchor:produce record 7", "old": "record 7.", "new": 
 def test_an_ask_naming_two_responses_both_edited_is_filed_with_one_reply(world: Any) -> None:
     """Example 2: one ask naming Nos. 4 and 7; both edited, filed, one reply."""
     lane, seat = world(BATES, base=SEVEN)
-    got = _finish(lane, seat, [B4, B7], spans=BATES_SPANS)
+    got = _finish(lane, seat, [B4, B7], items=BATES_ITEMS)
     assert got["ok"] and got["accepted"] and got["filed"], got
     assert seat.sent == ["D1", "N1"]
     kept = json.loads((lane.job_dir(tf.JOB) / "finisher" / "inputs.json").read_text())
@@ -579,7 +588,7 @@ def test_an_ask_naming_two_responses_both_edited_is_filed_with_one_reply(world: 
 def test_an_ask_half_done_is_refused_and_the_second_round_files(world: Any) -> None:
     """Example 3. MUTATION: drop ``ask_partly_done`` from ``lane._match`` and No. 7 is never changed."""
     lane, seat = world(BATES, base=SEVEN)
-    assert "ask_partly_done" in _codes(_finish(lane, seat, [B4], spans=BATES_SPANS))
+    assert "ask_partly_done" in _codes(_finish(lane, seat, [B4], items=BATES_ITEMS))
     _nothing_filed(lane, seat)
     got = _again(lane, seat, [B4, B7])
     assert got["ok"] and got["accepted"] and got["filed"], got
@@ -592,7 +601,7 @@ def test_a_set_carrying_an_uncoded_firm_rule_is_held_at_the_pull(world: Any) -> 
     lane, seat = world(req, rules=[RULE], firm=no_code)
     seen: list[str] = []
     with pytest.raises(finish.Stop) as exc:
-        finish.inputs(lane, tf.JOB, **{**_kw(seat), "classify_factory": tf.classify(calls=seen)})
+        finish.inputs(lane, tf.JOB, **{**_kw(seat), "read_factory": tf.reading(calls=seen)})
     assert exc.value.error == "rule_uncoded" and seen == []
 
 
@@ -602,7 +611,7 @@ def test_an_unasked_response_reworded_is_refused_both_rounds(world: Any) -> None
     claim ``refused_twice`` (tests/ops-finisher.test.ts)."""
     lane, seat = world(BATES, base=SEVEN)
     extra = {"ask": 1, "region": "anchor:produce record 8", "old": "record 8.", "new": "record eight."}
-    assert "response_unasked" in _codes(_finish(lane, seat, [B4, B7, extra], spans=BATES_SPANS))
+    assert "response_unasked" in _codes(_finish(lane, seat, [B4, B7, extra], items=BATES_ITEMS))
     assert "response_unasked" in _codes(_again(lane, seat, [B4, B7, extra]))
     _nothing_filed(lane, seat)
 
@@ -631,10 +640,15 @@ def test_the_finishable_kinds_on_smd_ops_are_the_lanes() -> None:
     ],
 )
 def test_a_series_is_read_the_same_at_the_pull_and_in_the_lane(text: str, named: set[str]) -> None:
-    """The numbers code freezes (``num.mentions`` in ``asks.verified``) are the
-    numbers the lane holds the revision to (``lane._named``)."""
+    """The numbers the lane's reading freezes (``instructions.check``, through
+    ``asks.answered``) are the numbers the lane holds the revision to
+    (``lane._named``)."""
     from jobs.drafting.finisher import lane
 
     known = frozenset({"8.1", "8.2"})
-    got = asks_mod.verified([{"line": 1, "span": text, "numbers_named": [], "keep": False}], [text], known)
+    from jobs.drafting.revise import instructions as ins
+
+    docs = [ins.Doc("00", "", ("4", "5", "6", "7", *sorted(known), "9"))]
+    nums = list(named)
+    got = asks_mod.answered(_keys(_key(text, nums)), text, docs, None)
     assert lane._named(got, ["4", "5", "6", "7", "8.1", "8.2", "9"]) == (named, [])

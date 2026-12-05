@@ -9,7 +9,7 @@ refused with named reasons. Code decides; the model only proposed.
   ``old_not_found``, ``old_not_unique``, ``old_outside_region``,
   ``edits_overlap``): ``edits.locate``; an insert's or a delete's
   (``delete_text_mismatch``, ``template_not_paragraph``): ``structure.locate``;
-* the asks code froze at pull time (``asks.verified``; the agent submits
+* the asks code froze at pull time (``asks.read``; the agent submits
   none, and a submission carrying ``asks`` or a ``none`` row is
   ``edit_malformed``): a row naming no frozen ask (``ask_missing``,
   ``ask_unknown``), a frozen ask no row serves (``ask_uncovered``), no frozen
@@ -404,7 +404,7 @@ def accept(
     (with ``coverage``) every row naming one of the frozen ``asks`` and every
     one of them served (``asks.coverage``); or refused.
 
-    ``asks`` is the list code froze at pull time (``asks.verified``); with
+    ``asks`` is the list code froze at pull time (``asks.read``); with
     ``coverage`` and none it is ``asks_missing``. ``dates`` are the request's
     own days (the email's, the filing's), which a revision note may state
     though the email's text does not. ``coverage=False`` is the replay's: a

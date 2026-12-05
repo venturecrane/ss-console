@@ -51,16 +51,19 @@ whatever this list says, and SMD finishes it by hand.
 The pull also holds, before any session is paid for, a job whose checks
 cannot run (its filed document or the firm's rules do not read, or a rule
 has no code) and a job whose asks code will not hand to the agent. Code, not
-the agent, fixes the asks: one small call per line of the email on the
-firm's review model reads each request, and code then checks each against
-the email (`finisher/asks.py`). An ask that names no response number, an ask
-to leave something as it is, or an email code cannot read completely (a
-response number outside every ask) is held at the pull as
-`pull_failed:<code>`; nothing is filed.
+the agent, fixes the asks, and it reads the email exactly as the revision
+job itself does (`revise/instructions.py`): the reading that job already
+saved, else the same one call on the firm's audit model, with the same code
+checks of every quote and response number (`finisher/asks.py`). What that
+reading refuses (`ask_unread`), a change to no response's words
+(`ask_outside_responses`) and a change naming no response
+(`ask_names_no_response`) are held at the pull as `pull_failed:<code>`;
+nothing is filed.
 
 1. Rehearse it at $0 on saved wrong revisions of past jobs, each with a hand
-   answer key of the email's asks (`asks.json`, in the classifier's shape:
-   `[{"line": 1, "span": "<his words>", "numbers_named": ["4"], "keep": false}]`):
+   answer key of the email's changes (`asks.json`, in the revision job's
+   reading shape: `{"items": [{"quote": "<his words>", "set_type": "...",
+   "numbers": ["4"], "mode": "replace", "part": "answer", ...}]}`):
    `python -m jobs.drafting.finisher.replay --prior p.docx --final f.docx --wrong w.docx --request r.txt --asks asks.json`.
    The bar: exit 0 on every case. Exit 0 means the correct final passed the
    gate and the delivery checks, the wrong round was refused, and the correct
@@ -69,8 +72,8 @@ response number outside every ask) is held at the pull as
    `control_failed`, `accepted`, `revert_not_refused`); a failed control is
    always exit 1. Exit 2 is "not rehearsable": the verdict needs the paid
    rules reader; it is never counted as a pass. The rehearsal uses the hand
-   answer key and never calls the classifier: it proves code's checks on the
-   asks a person read, not the classifier's reading of the email.
+   answer key and never calls the reading model: it proves code's checks on
+   the changes a person read, not the model's reading of the email.
 2. Run the canary on the workspace and read its `finisher:` lines (all PASS):
    `fly ssh console -a ops-<slug> -u ops -C /opt/ops/bin/ops-selftest`.
 3. In a reviewed PR, add the kind to that workspace's entry in
@@ -96,7 +99,7 @@ names the job id, its kind, the attempts used and why it held:
 | `wall_clock`, `turn_cap`, `budget_cap` | The session reached a cap.                                                                                                                                                 |
 | `budget_exhausted`                     | Attempt 1 spent the job's dollars, or did not report its spend (counted as the whole $8); attempt 2 was not started.                                                       |
 | `no_submit`                            | The session ended without submitting anything.                                                                                                                             |
-| `pull_failed:<code>`                   | The pull held the job before any session: `ask_names_no_response`, `ask_keep`, `ask_compound`, `ask_outside_responses`, `ask_reference`, `ask_unread`, `rule_uncoded`, `lane_unread`, `no_lane_checks`, or the seat's other refusal. |
+| `pull_failed:<code>`                   | The pull held the job before any session: `ask_names_no_response`, `ask_outside_responses`, `ask_unread`, `rule_uncoded`, `lane_unread`, `no_lane_checks`, or the seat's other refusal. |
 | `pull_failed`, `not_on_volume`         | The inputs could not be fetched (no code recorded), or the job dir is not on the volume.                                                                                   |
 | `no_tool_key`                          | The workspace has no tool key in `~/.ops-secrets`.                                                                                                                         |
 | `expired`                              | Two attempts were cut off (the Machine stopped or the runner died) without recording an end.                                                                               |

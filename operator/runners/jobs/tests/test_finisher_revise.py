@@ -284,7 +284,8 @@ def test_replay_wrong_round(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     final = [FINAL[0], PRIOR[1], PRIOR[2]]
     wrong = [PRIOR[0].replace("once", "on June 9, 2030"), PRIOR[1], PRIOR[2]]
     (tmp_path / "r.txt").write_text(req, encoding="utf-8")
-    (tmp_path / "asks.json").write_text(json.dumps([{"line": 1, "span": req, "numbers_named": ["1"], "keep": False}]))
+    key = {"items": [{"quote": req, "numbers": ["1"], "set_type": "", "mode": "replace", "part": "answer"}]}
+    (tmp_path / "asks.json").write_text(json.dumps(key))
     args = ["--prior", str(_save(tmp_path / "p.docx", PRIOR)), "--final", str(_save(tmp_path / "f.docx", final))]
     args += ["--wrong", str(_save(tmp_path / "w.docx", wrong)), "--request", str(tmp_path / "r.txt")]
     args += ["--asks", str(tmp_path / "asks.json")]
