@@ -16,7 +16,9 @@ and its chunk hash with it: a resumed run whose earlier answers are kept
 sends the same bytes again and recomposes nothing.
 
 Code counts the entries in each packet's answer. Part 1 must hold exactly
-one; a later part one or none (nothing to add).
+one; a later part one or none (nothing to add). A part 1 the fact-list writer
+marked as holding no medical fact (``compose_facts.NO_FACT``) holds none; a
+hold names why when the writer recorded it (``compose_facts.read``, ``held``).
 
 After the writing, the one re-cut pass (``medchron/visits/recut``) runs when
 it has an input: a packet answer with a count other than one (its entries'
@@ -105,6 +107,8 @@ def written_so_far(d: Path, rows: list[dict[str, Any]], vid: str, before: int) -
 
 def counts(d: Path, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Each visit packet whose answer holds a count of entries code does not accept."""
+    from . import compose_facts as CF
+
     holds = []
     for row in rows:
         if row["kind"] != R.VISIT:
@@ -114,8 +118,10 @@ def counts(d: Path, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if _unread(txt):
                 continue
             n = K.entry_count(txt)
-            if n not in allowed:
-                holds.append({"i": row["i"], "vid": row["vid"], "part": row["part"], "entries": n})
+            if n not in allowed and not (n == 0 and CF.NO_FACT in txt):
+                why = (CF.read(d, str(row["vid"])) or {}).get("held")
+                holds.append({"i": row["i"], "vid": row["vid"], "part": row["part"], "entries": n,
+                              **({"why": why} if why else {})})  # fmt: skip
     return holds
 
 
@@ -142,7 +148,10 @@ def run(sr: StageRun, d: Path, system: str, max_tokens: int) -> int:
         p.write_text(json.dumps(holds, indent=1) + "\n", encoding="utf-8")
         sr.log(f"MAP HELD {sr.unit.unit}: {len(holds)} visit packet(s) answered with a count of entries other than one")
         for h in holds[:8]:
-            sr.log(f"  packet {h['i']} ({h['vid']} part {h['part']}): {h['entries']} entries")
+            sr.log(
+                f"  packet {h['i']} ({h['vid']} part {h['part']}): {h['entries']} entries"
+                + (f": {h['why']}" if h.get("why") else "")
+            )
         return EXIT_HELD
     p.unlink(missing_ok=True)
     return 0
@@ -158,7 +167,9 @@ def _write(sr: StageRun, d: Path, rows: list[dict[str, Any]], system: str, max_t
         return _compose(sr, d, rows, system, max_tokens)
     windows = [r for r in rows if r["kind"] != R.VISIT]
     rc = _compose(sr, d, windows, system, max_tokens) if windows else 0
-    return CF.run(sr, d, rows) or rc
+    rc = CF.run(sr, d, rows) or rc
+    prose = CF.prose_rows(d, rows)  # a visit with no row whose pages carry care (``compose_facts``)
+    return (_compose(sr, d, prose, system, max_tokens) if prose else 0) or rc
 
 
 def _compose(sr: StageRun, d: Path, rows: list[dict[str, Any]], system: str, max_tokens: int) -> int:

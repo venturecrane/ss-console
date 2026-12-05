@@ -169,6 +169,10 @@ def visit_counts(run_dir: Path) -> dict[str, int] | None:
     """The ``VISIT_COUNTS`` the record holds, for the delivered row."""
     rec = (visits(run_dir) or {}).get("counts") or {}
     got = {k: rec[k] for k in VISIT_COUNTS if isinstance(rec.get(k), int) and not isinstance(rec.get(k), bool)}
+    from ..stages import compose_facts as CF
+
+    if n := CF.no_fact_visits(Path(run_dir)):  # visits whose pages hold no medical fact (``compose_facts``)
+        got["no_medical_content"] = n
     return got or None
 
 

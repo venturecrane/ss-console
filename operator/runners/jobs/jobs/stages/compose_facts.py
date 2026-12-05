@@ -31,6 +31,25 @@ the repair holds the job under the number class in ``visit_check``
 
 A request with no valid answer after its attempts fails the stage resumable
 (``compose.INFRA_EXIT``): the answers that came back are kept.
+
+A VISIT WITH NO ROW (2026-12-05: a redo held at map on three visits whose
+first packet carried no entry). A chunk whose every row was dropped (a page
+it does not show, or a row that does not parse) is asked ONCE more, with
+``RETRY_NOTE`` added to its request (a new request, paid; every other saved
+answer is unchanged). A visit with no row after that:
+
+* nothing was dropped and a page carries care by the listing's guards
+  (``care_on``: a care heading or sentence, a drug or a labelled value): a
+  real note may hold a fact the extract missed, so the visit goes to the
+  prose writer (``to_prose``, ``prose_rows``; ``compose_visits._write``).
+* nothing was dropped and no page carries care: its pages hold no medical
+  fact. Its first packet's map says so (``NO_FACT``), which the entry count
+  accepts (``compose_visits``), ``visit_check`` does not count it a visit
+  without an entry, the Limitations lists its pages (``no_fact_pages``), and
+  the delivered row counts it (``redo.visit_counts``). Its record says
+  ``no_fact``.
+* rows were dropped: a fault. Its map holds no entry, so the map holds the
+  job, and its record and ``visit_holds.json`` name why (``held``).
 """
 
 from __future__ import annotations
@@ -60,6 +79,13 @@ DIR = "visit_facts"
 STAGE = "compose"
 #: Token caps: a large packet lists hundreds of rows.
 EXTRACT_TOKENS, WRITE_TOKENS, RETRY_TOKENS = 32_000, 32_000, 64_000
+#: Added to a chunk's request once when every row of its answer was dropped (A VISIT WITH NO ROW).
+RETRY_NOTE = (
+    "\n\n(Read again: every row of the last answer named a page this request does not show or did not parse. "
+    "Name each row's file and page exactly as the FILE and PAGE headers print them.)"
+)
+#: A visit's first packet map when its pages hold no medical fact (A VISIT WITH NO ROW).
+NO_FACT = "none in this chunk: no medical fact on these pages"
 WORKERS = 8
 
 
@@ -136,8 +162,12 @@ def _guarded(ctx: Ctx, what: str, fn: Callable[[], object]) -> Callable[[], None
 def _chunk(ctx: Ctx, row: dict[str, Any], k: int, text: str, n: int) -> tuple[dict[str, Any], list[Any], int]:
     """(chunk k's extract answer, its gap rows, how many of them parse) of packet `row` read in `n` chunks."""
     i, at = int(row["i"]), f"{row['vid']}.p{row['i']}.c{k}"
-    got = ctx.ask(EXTRACT, "extract", str(i) if n == 1 else f"{i}.x{k}", text, FR.valid, at, EXTRACT_TOKENS)
+    label = str(i) if n == 1 else f"{i}.x{k}"
+    got = ctx.ask(EXTRACT, "extract", label, text, FR.valid, at, EXTRACT_TOKENS)
     mine, dropped = FR.on_pages(got.get("rows") or [], text)
+    if dropped and not mine:  # every row dropped: asked once more (A VISIT WITH NO ROW)
+        got = ctx.ask(EXTRACT, "extract", f"{label}.r", text + RETRY_NOTE, FR.valid, f"{at}.retry", EXTRACT_TOKENS)
+        mine, dropped = FR.on_pages(got.get("rows") or [], text)
     got = {**got, "rows": mine, "dropped": dropped}
     if not FK.gap_on(ctx.sr.cfg):
         return got, [], 0
@@ -207,6 +237,8 @@ def write_visit(ctx: Ctx, vid: str, visit: dict[str, Any], mine: list[dict[str, 
     from ..medchron.visits.packets import us_date
 
     got = rows_of_visit(ctx, mine, replies)
+    if not got["rows"]:
+        return _no_row(ctx, vid, mine, got, replies)
     date, iso = us_date(str(visit["date"])), str(visit["date"])
     fac = str(visit.get("facility") or "the facility named in the record")
     first = int(mine[0]["i"])
@@ -234,6 +266,63 @@ def write_visit(ctx: Ctx, vid: str, visit: dict[str, Any], mine: list[dict[str, 
     (ctx.d / DIR).mkdir(exist_ok=True)
     (ctx.d / DIR / f"{vid}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
     return rec
+
+
+def _no_row(ctx: Ctx, vid: str, mine: list[dict[str, Any]], got: dict[str, Any],
+            replies: dict[int, dict[str, Any]]) -> dict[str, Any]:  # fmt: skip
+    """A visit with no row (A VISIT WITH NO ROW): its maps and its record."""
+    from ..medchron import left_out as LO
+
+    fault = got["unparsed"] > 0
+    rec = {"vid": vid, "packets": [int(p["i"]) for p in mine], "rows_extracted": got["extracted"],
+           "rows_unparsed": got["unparsed"], "gap_rows": got["gap"], "rows_after_merge": 0, "words": 0}  # fmt: skip
+    if not fault and any(care_on(t) for t in got["texts"]):
+        rec["to_prose"] = True
+        ctx.sr.log(f"compose (fact list): visit {vid} has no row but a page carries care: sent to the prose writer")
+        return _record(ctx, vid, rec)
+    for k, (p, text) in enumerate(zip(mine, got["texts"])):
+        body = FR.map_text(text, replies[int(p["i"])], "", "", set(), ctx.omit)
+        if k == 0 and not fault:
+            body = body.replace("## ENTRIES\nnone in this chunk", f"## ENTRIES\n{NO_FACT}", 1)
+        LO.write_map(ctx.d, f"map-{int(p['i']):02d}.md", body, ctx.omit, text)
+    pages: dict[str, set[int]] = {}
+    for t in got["texts"]:
+        for name, ps in FR.pages(t).items():
+            pages.setdefault(name, set()).update(ps)
+    if fault:
+        rec["held"] = (
+            f"every one of the {got['unparsed']} rows extracted named a page outside its request or did not parse"
+        )
+    else:
+        rec["no_fact"], rec["no_fact_pages"] = True, [[n, sorted(ps)] for n, ps in pages.items() if ps]
+    ctx.sr.log(f"compose (fact list): visit {vid} has no row: {rec.get('held') or 'no medical fact on its pages'}")
+    return _record(ctx, vid, rec)
+
+
+def _record(ctx: Ctx, vid: str, rec: dict[str, Any]) -> dict[str, Any]:
+    (ctx.d / DIR).mkdir(exist_ok=True)
+    (ctx.d / DIR / f"{vid}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
+    return rec
+
+
+def care_on(packet: str) -> bool:
+    """A page of `packet` carries care by the listing's guards (``nonvisits.page_class``: a care heading or
+    sentence, a drug or a labelled value); the packet's own header lines are not read."""
+    from ..medchron.visits import listing as LS
+
+    body = "\n".join(x for x in packet.splitlines() if not x.startswith("[visit ") and not FR.headers(x))
+    return bool(LS.CARE.search(body) or LS._blocks(body))
+
+
+def prose_rows(d: Path, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The visit packets of `rows` whose visit this writer sent to the prose writer (``to_prose``)."""
+    sent = {str(r["vid"]) for r in rows if r["kind"] == R.VISIT and (read(d, str(r["vid"])) or {}).get("to_prose")}
+    return [r for r in rows if r["kind"] == R.VISIT and str(r["vid"]) in sent]
+
+
+def no_fact_visits(d: Path) -> int:
+    """How many visits of run dir `d` this writer recorded as holding no medical fact."""
+    return sum(1 for p in (Path(d) / DIR).glob("*.json") if (read(d, p.stem) or {}).get("no_fact"))
 
 
 def run(sr: StageRun, d: Path, rows: list[dict[str, Any]]) -> int:

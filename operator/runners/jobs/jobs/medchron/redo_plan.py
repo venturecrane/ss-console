@@ -142,6 +142,9 @@ def project(saved: Path, units: list[str], cfg: Any, cap: float, old: str, month
         labelling = Due(labelling.pages + due.pages, labelling.requests + due.requests, labelling.usd + due.usd)
     out["total_usd"], out["limit_usd"] = round(total, 2), round(limit, 2)
     out["labelling"] = labelling.line()
+    if labelling.pages:  # the cut ran without the labels the run will pay for: it finds fewer visits
+        out["floor"] = (f"{labelling.pages} record pages have no saved label, so this cut finds fewer visits than "
+                        "the run will: map_usd, check_usd and total_usd are a floor, not an estimate")  # fmt: skip
     if total > limit:
         out["refused"] = f"the projected total {total:.2f} USD is over the limit of {limit:.2f} USD"
     return out
