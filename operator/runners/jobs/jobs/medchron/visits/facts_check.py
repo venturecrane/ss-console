@@ -23,8 +23,15 @@ from typing import Iterable
 
 from ...stages.visit_check_negation import BACKWARD, FORWARD, content
 from ...stages.visit_check_rules import CITES, in_pool, number_keys, sentences
-from .facts_merge import Row, digits
+from .facts_merge import LATERAL, Row, digits
 
+#: Words a sentence must repeat to state a row that has them: its side, and its
+#: severity or degree (a fact with "severe" dropped is a lost fact).
+DEGREE = frozenset(
+    "mild mildly moderate moderately severe severely minimal marked significant acute chronic worsening "
+    "worsened improving improved resolved resolving persistent intermittent constant partial complete".split()
+)
+MUST_MATCH = LATERAL | DEGREE
 WORDS_PER_ROW = 9.5
 RUN = 5
 #: A date in any common spelling (a visit's own dates never make a repeat).
@@ -42,6 +49,10 @@ def _plain(text: str, ignore: Iterable[str] = ()) -> str:
     return digits(t)
 
 
+def _plain_words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z]+", (text or "").lower()))
+
+
 def _negated(sentence: str) -> bool:
     return bool(FORWARD.search(sentence) or BACKWARD.search(sentence))
 
@@ -49,15 +60,19 @@ def _negated(sentence: str) -> bool:
 def stated(row: Row, entry_sentences: list[str], pool: set[str]) -> bool:
     """Every number of `row` in the entry, and in one sentence (a negation cue
     in it too, for a negated row) the row's value numbers, if it has a value,
-    and either every content word of its concept or half its content words."""
+    and either every content word of its concept or half its content words;
+    and every side or degree word of the row (MUST_MATCH) in that sentence."""
     fact = digits(row.fact)
     if not all(in_pool(k, pool) for k in number_keys(fact)):
         return False
     want = set(content(fact))
     concept = set(content(row.concept))
     value = number_keys(digits(row.value))
+    must = _plain_words(row.fact) & MUST_MATCH
     for s in entry_sentences:
         if row.neg and not _negated(s):
+            continue
+        if not must <= _plain_words(s):
             continue
         have = set(content(s))
         if not all(in_pool(k, set(number_keys(digits(s)))) for k in value):

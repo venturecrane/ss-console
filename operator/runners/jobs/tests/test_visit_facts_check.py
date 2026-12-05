@@ -64,6 +64,18 @@ def test_a_value_must_share_the_sentence_that_states_the_row() -> None:
     assert ids(FC.missing_rows(row, "Zentrafan by mouth was given. A dose of 10 mg is listed.")) == ["x"]
 
 
+def test_a_dropped_or_swapped_side_or_degree_word_makes_the_row_missing() -> None:
+    row = [Row("x", "exam", "Severe tenderness of the left trapezius", False)]
+    good = "Exam showed severe tenderness of the left trapezius."
+    assert FC.missing_rows(row, good) == [], "control: all present"
+    assert ids(FC.missing_rows(row, good.replace("severe ", ""))) == ["x"], "severe dropped"
+    assert ids(FC.missing_rows(row, good.replace("left", "right"))) == ["x"], "left swapped for right"
+    assert ids(FC.missing_rows(row, good.replace("the left ", "the "))) == ["x"], "left absent"
+    assert ids(FC.missing_rows(row, "Severe tenderness noted. The left trapezius was examined.")) == ["x"], (
+        "both words, but not in one sentence"
+    )
+
+
 # ---- stray_numbers ------------------------------------------------------------------
 def test_the_control_has_no_stray_number_and_citations_and_header_are_ignored() -> None:
     assert FC.stray_numbers(ROWS, ENTRY, [HEAD]) == []
