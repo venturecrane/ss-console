@@ -57,6 +57,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
+from ..court_words import SIDES
+
 KEY = "response_scope"
 CATEGORIES: tuple[str, ...] = (
     "medical_records",
@@ -591,9 +593,9 @@ def write_packs(data: Path, plan: list[dict[str, Any]], facts: dict[str, Any]) -
 #: record its set type reads was in scope, or every one was over its cap.
 UNREAD_HOLD, OVER_CAP_HOLD = "unread", "over_cap"
 #: Words of a unit and its instruction that rank nothing: every unit has them.
-_FLAT = frozenset(
+_FLAT = SIDES | frozenset(
     "special interrogatory interrogatories request requests response responses responding propounding admission "
-    "production documents document identify describe please answer plaintiff defendant objection objections "
+    "production documents document identify describe please answer objection objections "
     "records record without waiving subject following number".split()
 )
 UNIT_TERMS = 12

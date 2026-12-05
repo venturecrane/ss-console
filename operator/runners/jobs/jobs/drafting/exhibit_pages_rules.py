@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from ..court_words import GENERATIONAL
 from . import exhibit_firm_pages as FP
 
 # ---- what kind of page (code half) ----------------------------------------------------------
@@ -183,7 +184,7 @@ def transcript(text: str) -> bool:
 def client(facts: dict[str, Any]) -> tuple[set[str], set[str], str | None]:
     """(surnames, first names, date of birth as MM/DD/YYYY) of the client."""
     names = [str(n) for n in [facts.get("client_name"), *(facts.get("client_names") or [])] if n]
-    words = [[w for w in re.findall(r"[A-Za-z'\-]+", n) if w.lower().rstrip(".") not in {"jr", "sr", "ii", "iii"}]
+    words = [[w for w in re.findall(r"[A-Za-z'\-]+", n) if w.lower().rstrip(".") not in GENERATIONAL]
              for n in names]  # fmt: skip
     dob = str(facts.get("client_dob") or "")
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", dob)

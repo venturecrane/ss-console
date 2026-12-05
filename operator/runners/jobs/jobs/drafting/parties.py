@@ -67,6 +67,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..court_words import CORPORATE, JOINERS
 from . import caption as caption_mod, person_name, sets
 from .outcome import DraftingFailed
 from .party_words import Undecided, _entity, _ENTITY, _noise, _tokens, _words_all, entities  # the caption's words
@@ -74,7 +75,7 @@ from .party_words import Undecided, _entity, _ENTITY, _noise, _tokens, _words_al
 OVERRIDE = "parties.json"
 
 #: Words that never identify a party on their own.
-_STOP = frozenset("the of a an and inc llc l c corp corporation co company ltd lp llp pc".split())
+_STOP = JOINERS | CORPORATE
 #: Every defendant, in so many words.
 _EVERY = re.compile(
     r"(?i)\b(?:both|all|each|every)\s+(?:of\s+the\s+)?(?:named\s+)?(?:defendants?|responding\s+parties|parties)\b"

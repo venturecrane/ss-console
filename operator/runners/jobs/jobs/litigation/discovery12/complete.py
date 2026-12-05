@@ -32,6 +32,8 @@ import copy
 import re
 from typing import Any
 
+from ...court_words import JOINERS, ROLES
+
 #: Notes on an entry the status list supplied, and the label for its block.
 STATUS_NOTE = "From the status list"
 FILLED_NOTE = "Served date from the status list"
@@ -57,9 +59,13 @@ _KIND = (
 )
 _NUM = {w: i for i, w in enumerate("one two three four five six seven eight nine ten".split(), 1)}
 _ORD = {w: i for i, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth".split(), 1)}
-_STOP = set(
-    "the and of for to on by in a an inc llc corp co ltd lp dba plaintiff plaintiffs defendant defendants "
-    "cross complainant complainants set no number responses response request requests".split()
+_STOP = (
+    JOINERS
+    | ROLES
+    | frozenset(
+        "for to on by in inc llc corp co ltd lp dba cross complainant complainants set no number responses "
+        "response request requests".split()
+    )
 )
 
 

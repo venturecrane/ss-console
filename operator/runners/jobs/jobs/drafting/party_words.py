@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from ..court_words import CAPTION_ROLES, CORPORATE, GENERATIONAL, JOINERS
+
 
 #: "DOES 1 through 50", "Does 1 - 100", "ROES 1 to 10": fictitious defendants, never a party served.
 _DOE_RANGE = r"(?:does?|roes?)\s+\d+\s*(?:-|–|to|through|thru)\s*\d+\b"
@@ -74,10 +76,12 @@ def _noise(text: str) -> bool:
 
 #: Words a party line prints around its names: role words, joiners, a generational
 #: suffix, a corporate suffix, "et al." and its kin. Never a party's own word.
-LINE_FILLER = frozenset(
-    "plaintiff plaintiffs defendant defendants cross petitioner petitioners respondent respondents appellant "
-    "appellants claimant claimants complainant complainants intervenor intervenors the of a an and et al inclusive "
-    "individually jointly severally jr sr ii iii iv inc llc l c corp corporation co company ltd lp llp pc".split()
+LINE_FILLER = (
+    CAPTION_ROLES
+    | JOINERS
+    | frozenset("et al inclusive individually jointly severally".split())
+    | GENERATIONAL
+    | CORPORATE
 )
 #: What an "as <X>" phrase names runs to the next comma, semicolon or " and "
 #: (where a second responding party may start), never past it.
