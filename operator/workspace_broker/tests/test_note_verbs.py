@@ -582,7 +582,7 @@ def test_a_mailbox_that_cannot_be_read_is_its_own_refusal(tmp_path: Path) -> Non
 
 
 def test_the_check_never_opens_the_agents_request_index(tmp_path: Path, monkeypatch) -> None:
-    """FALSIFIER: on a seat the broker's uid cannot read /opt/data/requests.db.
+    """FALSIFIER: on a seat the broker's uid cannot read the request index.
     The proof is placed from the mailbox alone, so a sqlite open of any path
     but the audit db would fail this test."""
     broker, _ = _seat(tmp_path)

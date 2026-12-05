@@ -7,7 +7,7 @@ another matter, or for another request, is no evidence for this note's numbers.
 The job's request email is placed in a thread by asking the seat's own
 mailbox which conversation it is in (``thread_of``: its Graph id, or its RFC
 id, to its ``conversationId``). Until 2026-12-04 it read the agent's request
-index ``/opt/data/requests.db``, which the broker's uid cannot open on a seat
+index (``seat_layout.REQUESTS_DB``), which the broker's uid cannot open on a seat
 (hermes 0700/0640): every hand-filed note with ``filed`` was refused as "not
 recorded as filed" on A&P that evening although its proof row existed. The
 mailbox is the authority the broker already reads for the answered email, and
