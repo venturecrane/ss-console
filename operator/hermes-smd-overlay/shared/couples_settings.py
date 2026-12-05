@@ -283,6 +283,45 @@ def _until(value: Any, today: date) -> str:
     return when.isoformat()
 
 
+def _routine_fields(
+    item: dict[str, Any],
+    op: str,
+    keys: set[str],
+    f: dict[str, Any],
+    cfg: space_mod.SpaceConfig,
+    today: date,
+) -> None:
+    """The routine half of one change: days, time, kind, text, for, routine,
+    until. Writes into ``f``; raises :class:`SettingsError`."""
+    if "days" in item:
+        f["days"] = _days(item["days"])
+    if "time" in item:
+        # The quarter-hour rule depends on the routine's kind, which a
+        # change_routine only knows once the stored routine is found:
+        # decided in _apply_one.
+        f["time"] = _hhmm(item["time"], quarter=False)
+    if "kind" in item:
+        if item["kind"] not in ALL_KINDS:
+            raise SettingsError(f"kind must be one of: {', '.join(ALL_KINDS)}")
+        f["kind"] = item["kind"]
+    if "text" in item:
+        f["text"] = _text(item["text"])
+    if op == "add_routine" and (f["kind"] in CODE_KINDS) != ("text" in f):
+        if "text" in f:
+            raise SettingsError(f"only a {WRITTEN_MESSAGE} routine carries text")
+        raise SettingsError(f"a {WRITTEN_MESSAGE} routine needs the message text")
+    if "for" in item:
+        f["for"] = _person_id(item["for"], cfg, allow_shared=True)
+    if "routine" in item:
+        if not isinstance(item["routine"], str) or not _ROUTINE_ID_RE.match(item["routine"]):
+            raise SettingsError(f"{item['routine']!r} is not a routine id")
+        f["routine"] = item["routine"]
+    if "until" in item:
+        f["until"] = _until(item["until"], today)
+    if op == "change_routine" and not ({"days", "time", "text"} & keys):
+        raise SettingsError("change_routine needs new days, a new time, or new text")
+
+
 def parse_changes(
     raw: Any, cfg: space_mod.SpaceConfig, *, today: date | None = None
 ) -> list[Change]:
@@ -321,33 +360,7 @@ def parse_changes(
             ):
                 raise SettingsError(f"lead_days must be a whole number from 0 to {MAX_LEAD_DAYS}")
             f["lead_days"] = lead
-        if "days" in item:
-            f["days"] = _days(item["days"])
-        if "time" in item:
-            # The quarter-hour rule depends on the routine's kind, which a
-            # change_routine only knows once the stored routine is found:
-            # decided in _apply_one.
-            f["time"] = _hhmm(item["time"], quarter=False)
-        if "kind" in item:
-            if item["kind"] not in ALL_KINDS:
-                raise SettingsError(f"kind must be one of: {', '.join(ALL_KINDS)}")
-            f["kind"] = item["kind"]
-        if "text" in item:
-            f["text"] = _text(item["text"])
-        if op == "add_routine" and (f["kind"] in CODE_KINDS) != ("text" in f):
-            if "text" in f:
-                raise SettingsError(f"only a {WRITTEN_MESSAGE} routine carries text")
-            raise SettingsError(f"a {WRITTEN_MESSAGE} routine needs the message text")
-        if "for" in item:
-            f["for"] = _person_id(item["for"], cfg, allow_shared=True)
-        if "routine" in item:
-            if not isinstance(item["routine"], str) or not _ROUTINE_ID_RE.match(item["routine"]):
-                raise SettingsError(f"{item['routine']!r} is not a routine id")
-            f["routine"] = item["routine"]
-        if "until" in item:
-            f["until"] = _until(item["until"], today)
-        if op == "change_routine" and not ({"days", "time", "text"} & keys):
-            raise SettingsError("change_routine needs new days, a new time, or new text")
+        _routine_fields(item, op, keys, f, cfg, today)
         out.append(Change(op=op, fields=f))
     return out
 
@@ -388,6 +401,76 @@ def _on_quarter(kind: Any, time_: str) -> None:
         _hhmm(time_, quarter=True)
 
 
+def _apply_person(people: dict[str, Any], change: Change) -> None:
+    f = change.fields
+    mine = people.setdefault(f["person"], {})
+    if change.op == "set_quiet_hours":
+        mine["quiet_hours"] = {"start": f["start"], "end": f["end"]}
+    elif change.op == "clear_quiet_hours":
+        mine["quiet_hours"] = None
+    elif change.op == "set_dates_lead_days":
+        mine["dates_lead_days"] = f["lead_days"]
+    else:
+        mine["paused_topics"] = f["topics"]
+
+
+def _add_routine(
+    doc: dict[str, Any], f: dict[str, Any], kinds: frozenset[str], new_id: Any, by: str, stamp: int
+) -> None:
+    kind, who = f["kind"], f["for"]
+    if kind not in kinds:
+        raise SettingsError(f"{kind} is not turned on for this seat")
+    _on_quarter(kind, f["time"])
+    if kind in KINDS and (KINDS[kind] == "shared") != (who == space_mod.SHARED):
+        where = "for both of you together" if KINDS[kind] == "shared" else "for one person"
+        raise SettingsError(f"a {kind} routine is set {where}")
+    if not doc["timezone"]:
+        raise SettingsError("the timezone is not set yet; ask which timezone they are in")
+    if len(doc["routines"]) >= MAX_ROUTINES:
+        raise SettingsError(f"this seat keeps at most {MAX_ROUTINES} routines")
+    target = space_mod.SHARED if who == space_mod.SHARED else space_mod.person_key(who)
+    entry: dict[str, Any] = {
+        "id": new_id(),
+        "kind": kind,
+        "space": target,
+        "days": f["days"],
+        "time": f["time"],
+        "paused_until": None,
+    }
+    if kind in CODE_KINDS:
+        entry.update({"text": f["text"], "set_by": by, "set_at": stamp})
+    doc["routines"].append(entry)
+
+
+def _change_existing(
+    doc: dict[str, Any], change: Change, space: space_mod.Space | None, by: str, stamp: int
+) -> None:
+    f = change.fields
+    routine = _routine(doc, f["routine"], space)
+    coded = routine.get("kind") in CODE_KINDS
+    if change.op == "change_routine":
+        if "text" in f and not coded:
+            raise SettingsError(f"only a {WRITTEN_MESSAGE} routine carries text")
+        if "time" in f:
+            _on_quarter(routine.get("kind"), f["time"])
+        routine.update({k: f[k] for k in ("days", "time", "text") if k in f})
+    elif change.op == "pause_routine":
+        routine["paused_until"] = f["until"]
+    elif change.op == "resume_routine":
+        routine["paused_until"] = None
+    else:
+        doc["routines"].remove(routine)
+        return
+    if coded:
+        # When it was set bounds the sender's catch-up, so any change never
+        # sends a minute already past. Who set it is named to the recipient,
+        # so it moves only with the words: pausing or moving someone else's
+        # message does not make you its author.
+        routine["set_at"] = stamp
+        if change.op == "change_routine" and "text" in f and by:
+            routine["set_by"] = by
+
+
 def _apply_one(
     doc: dict[str, Any],
     change: Change,
@@ -399,69 +482,16 @@ def _apply_one(
 ) -> None:
     f = change.fields
     stamp = int(time.time()) if at is None else at
-    people = doc["people"]
     if change.op == "set_timezone":
         doc["timezone"] = f["timezone"]
     elif change.op == "set_checkin_topics":
         doc["checkin_topics"] = f["topics"]
     elif "person" in f:
-        mine = people.setdefault(f["person"], {})
-        if change.op == "set_quiet_hours":
-            mine["quiet_hours"] = {"start": f["start"], "end": f["end"]}
-        elif change.op == "clear_quiet_hours":
-            mine["quiet_hours"] = None
-        elif change.op == "set_dates_lead_days":
-            mine["dates_lead_days"] = f["lead_days"]
-        else:
-            mine["paused_topics"] = f["topics"]
+        _apply_person(doc["people"], change)
     elif change.op == "add_routine":
-        kind, who = f["kind"], f["for"]
-        if kind not in kinds:
-            raise SettingsError(f"{kind} is not turned on for this seat")
-        _on_quarter(kind, f["time"])
-        if kind in KINDS and (KINDS[kind] == "shared") != (who == space_mod.SHARED):
-            where = "for both of you together" if KINDS[kind] == "shared" else "for one person"
-            raise SettingsError(f"a {kind} routine is set {where}")
-        if not doc["timezone"]:
-            raise SettingsError("the timezone is not set yet; ask which timezone they are in")
-        if len(doc["routines"]) >= MAX_ROUTINES:
-            raise SettingsError(f"this seat keeps at most {MAX_ROUTINES} routines")
-        target = space_mod.SHARED if who == space_mod.SHARED else space_mod.person_key(who)
-        entry: dict[str, Any] = {
-            "id": new_id(),
-            "kind": kind,
-            "space": target,
-            "days": f["days"],
-            "time": f["time"],
-            "paused_until": None,
-        }
-        if kind in CODE_KINDS:
-            entry.update({"text": f["text"], "set_by": by, "set_at": stamp})
-        doc["routines"].append(entry)
+        _add_routine(doc, f, kinds, new_id, by, stamp)
     else:
-        routine = _routine(doc, f["routine"], space)
-        coded = routine.get("kind") in CODE_KINDS
-        if change.op == "change_routine":
-            if "text" in f and not coded:
-                raise SettingsError(f"only a {WRITTEN_MESSAGE} routine carries text")
-            if "time" in f:
-                _on_quarter(routine.get("kind"), f["time"])
-            routine.update({k: f[k] for k in ("days", "time", "text") if k in f})
-        elif change.op == "pause_routine":
-            routine["paused_until"] = f["until"]
-        elif change.op == "resume_routine":
-            routine["paused_until"] = None
-        else:
-            doc["routines"].remove(routine)
-            coded = False
-        if coded:
-            # When it was set bounds the sender's catch-up, so any change never
-            # sends a minute already past. Who set it is named to the recipient,
-            # so it moves only with the words: pausing or moving someone else's
-            # message does not make you its author.
-            routine["set_at"] = stamp
-            if change.op == "change_routine" and "text" in f and by:
-                routine["set_by"] = by
+        _change_existing(doc, change, space, by, stamp)
     _check_unique(doc)
 
 
