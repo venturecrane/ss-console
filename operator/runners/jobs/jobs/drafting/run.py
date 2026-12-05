@@ -58,7 +58,16 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import firm_wording, limits as limits_mod, paid, proof_mode, request_additions, request_size, stop_request
+from .. import (
+    filing,
+    firm_wording,
+    limits as limits_mod,
+    paid,
+    proof_mode,
+    request_additions,
+    request_size,
+    stop_request,
+)
 from ..demand import deliver, preflight, pull, summarize, transcribe
 from ..demand.firm import DemandFirm
 from operator_connector_sdk.library import readers
@@ -456,8 +465,12 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
             raise DraftingFailed(str(rec["said"]))  # the upload stage's sha read-back: not our bytes
         if rec["exit"] == 1:
             raise DraftingHold(f"filing_refused: {rec.get('said') or 'the upload stage refused'}")
-        if rec["exit"] in deliver.UNRESOLVED:  # a person reads the folder; never a short read-back
-            raise DraftingFailed(f"{deliver.UNRESOLVED[rec['exit']]}: {deliver.unresolved(rec['exit'])}")
+        # A send of unknown outcome, or a record older than the sent flag: a person
+        # reads the folder, so neither is a short read-back (review 2026-12-04).
+        if rec["exit"] == filing.EXIT_SEND_UNKNOWN:
+            raise DraftingFailed(f"filing_send_unknown: {deliver.unresolved(rec['exit'])}")
+        if rec["exit"] == filing.EXIT_PRE_FLAG:
+            raise DraftingFailed(f"filing_record_predates: {deliver.unresolved(rec['exit'])}")
         if rec["exit"] != 0:
             raise DraftingFailed(SHORT)
         # Proven, not claimed (2026-10-13): every filed file downloaded by id

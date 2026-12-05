@@ -189,11 +189,11 @@ def file_to_matter(
     return {"exit": code, "said": said[-1] if said else "", **delivery}
 
 
-#: The filing's exits a wait never resolves, by the drafting lane's reason code
-#: for each: a send whose outcome is unknown, and a record older than the
-#: ``sent`` flag. The upload never sends either name again, so a person reads
-#: the folder (review 2026-12-04: both were reported as a short read-back).
-UNRESOLVED = {filing.EXIT_SEND_UNKNOWN: "filing_send_unknown", filing.EXIT_PRE_FLAG: "filing_record_predates"}
+#: The filing's exits a wait never resolves: a send whose outcome is unknown,
+#: and a record older than the ``sent`` flag. The upload never sends either
+#: name again, so a person reads the folder (review 2026-12-04: both were
+#: reported as a short read-back).
+UNRESOLVED = frozenset({filing.EXIT_SEND_UNKNOWN, filing.EXIT_PRE_FLAG})
 
 
 def unresolved(code: int) -> str:
