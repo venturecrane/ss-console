@@ -67,7 +67,11 @@ def find(sections: list[Section], target: str) -> list[Section]:
     otherwise the one whose title equals the target as words, else the one
     whose title contains it, else none (never a guess among several)."""
     if norm_title(target) == DOCUMENT:
-        return [s for s in sections if s.heading]
+        headed = [s for s in sections if s.heading]
+        # A document with no heading at all (a letter) is one section: its
+        # whole text. Before 2026-12-04 nothing in it could be named, so no
+        # change of wording could be made to it.
+        return headed or [s for s in sections if s.body.strip()][:1]
     want = norm_title(target)
     if not want:
         return []
