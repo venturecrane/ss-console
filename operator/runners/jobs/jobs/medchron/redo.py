@@ -197,6 +197,11 @@ def delivery_block(env: dict[str, Any], slug_dir: Path) -> dict[str, Any] | None
         got = visit_counts(slug_dir / "runs" / str(units[0]))
         if got is not None:
             out["visits"] = got
+        from .redo_hold import delivery_fields
+
+        rel = delivery_fields(slug_dir / "runs" / str(units[0]))
+        if rel is not None:
+            out["released"] = rel  # SMD's release of a redo held before filing (``redo_hold``)
     return out
 
 

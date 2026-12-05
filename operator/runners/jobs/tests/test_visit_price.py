@@ -141,7 +141,8 @@ def test_a_redo_is_priced_from_its_visits_and_the_delivered_jobs_later_spend(
     # The delivered job's audit is paid again; its writer is not counted (the redo writes anew).
     assert row["after_usd"] == pytest.approx(1.0)
     assert row["check_usd"] == pytest.approx(VP.CHECK_SHARE * row["map_usd"], abs=0.01)
-    assert got["total_usd"] == pytest.approx(row["map_usd"] * (1 + VP.CHECK_SHARE) + 1.0, abs=0.01)
+    want = row["label_usd"] + row["map_usd"] * (1 + VP.CHECK_SHARE) + 1.0  # the labelling counts too
+    assert got["total_usd"] == pytest.approx(want, abs=0.01)
     # Over the limit: refused before anything is staged.
     over = _project(saved, cfg, monkeypatch, cap=0.5)
     assert over["refused"] and "over the limit" in over["refused"]

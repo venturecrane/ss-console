@@ -554,3 +554,46 @@ def test_the_base_record_is_root_only_and_says_when_smd_filed_by_hand(verbs):
     })  # fmt: skip
     got = call(v, "medchron_job_status", peer_uid=ROOT, job_id=hand, redo_base=True)["job"]["redo_base"]
     assert got["hand_delivered"] is True
+
+
+def test_a_redos_incident_dates_join_the_delivered_jobs_incident(verbs):
+    """``redo_form --incident-date``: root's other incident dates join the
+    delivered job's incident on the queued envelope (job.incident.dates)."""
+    v, _db, queue = verbs
+    old = _delivered(v)
+    got = _submit_redo(v, old, incident_dates=["2025-11-03", "2026-03-09", "2025-11-03"])
+    assert got["accepted"], got
+    queued = json.loads((queue / f"{got['job_id']}.json").read_text())
+    assert queued["incident"] == {
+        "date": "2026-02-01",
+        "source": "administrator_request",
+        "dates": ["2025-11-03", "2026-03-09"],
+    }
+
+
+def test_a_redo_with_no_incident_dates_keeps_the_delivered_incident(verbs):
+    v, _db, queue = verbs
+    old = _delivered(v)
+    got = _submit_redo(v, old)
+    assert "dates" not in json.loads((queue / f"{got['job_id']}.json").read_text())["incident"]
+
+
+def test_a_redos_incident_dates_must_be_dates(verbs):
+    v, _db, _queue = verbs
+    old = _delivered(v)
+    for bad in (["03/09/2026"], "2026-03-09", [20260309]):
+        got = _submit_redo(v, old, incident_dates=bad)
+        assert got["accepted"] is False and "incident_dates" in got["reason"], got
+
+
+def test_an_envelope_keeps_its_other_incident_dates_and_refuses_a_bad_one(verbs):
+    v, _db, queue = verbs
+    env = run_envelope()
+    env["incident"] = {**env["incident"], "dates": ["2025-06-30"]}
+    got = call(v, "medchron_job_submit", envelope=env)
+    assert got["accepted"], got
+    assert json.loads((queue / f"{got['job_id']}.json").read_text())["incident"]["dates"] == ["2025-06-30"]
+    env = run_envelope(matter={"id": "m-9", "number": "2026-PI-999"})
+    env["incident"] = {**env["incident"], "dates": ["June 30"]}
+    got = call(v, "medchron_job_submit", envelope=env)
+    assert got["accepted"] is False and "incident.dates" in got["reason"], got

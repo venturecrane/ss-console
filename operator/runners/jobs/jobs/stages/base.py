@@ -52,6 +52,11 @@ class StageRun:
     #: dollars (``projection.later_usd``; an unprojected stage adds 0). The
     #: driver binds it; None off the driver.
     later_usd: Callable[[str], float] | None = None
+    #: The limits asked about a stage's projected dollars before its first
+    #: paid request, for a stage the driver does not check as paid:
+    #: (stage, rate card -> dollars). ``visit_cut`` asks it about its labelling
+    #: (2026-12-04). The driver binds it; None off the driver.
+    before_paid: Callable[[str, Callable[[Any], float]], None] | None = None
     _seat: Seat | None = field(default=None, repr=False)
     _doorway: Doorway | None = field(default=None, repr=False)
 

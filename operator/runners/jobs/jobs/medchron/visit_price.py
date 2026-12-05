@@ -14,6 +14,15 @@ reasoning tokens stands only until the job's own spend replaces it.
 the writer's spend (``CHECK_SHARE``), the written packets at what they cost
 and the rest as projected.
 
+The fact-list writer (``chronology.visit_writer: fact_list``,
+``stages/compose_facts``) is priced as its two requests: each packet's
+extract, read in chunks (``fact_chunks.count``), each chunk with the extract
+prompt, the packet in and ``FACT_OUT_PER_IN`` of it out; the gap pass when on,
+each chunk again with its rows listed and ``GAP_OUT_PER_IN`` out; and the
+visit's write requests at ``WRITE_SHARE`` of the extract. Both
+are assumptions until ten packets re-price them from ``usage.jsonl``, where
+the write rows count toward the visit's first packet (``NN.write``).
+
 Both are None outside the visit-first form (``map`` then writes windows, which
 carry no projection, as before; ``visit_check`` spends nothing).
 """
@@ -34,6 +43,12 @@ OUT_PER_IN = 0.54
 CHECK_SHARE = 0.33
 #: The writer's figure is re-priced from its own spend every this many packets.
 REPRICE_EVERY = 10
+#: The fact-list writer: the extract's rows out per packet token in, reasoning
+#: included, and its write requests against the extract's cost.
+FACT_OUT_PER_IN = 0.4
+WRITE_SHARE = 0.5
+#: The gap pass's new rows out per packet token in (most chunks miss little).
+GAP_OUT_PER_IN = 0.05
 
 
 def _rec(run_dir: Path, slug_dir: Path, unit: str) -> dict[str, Any] | None:
@@ -42,11 +57,23 @@ def _rec(run_dir: Path, slug_dir: Path, unit: str) -> dict[str, Any] | None:
     return R.read(run_dir) if R.is_visit_first(slug_dir, unit) else None
 
 
-def _system_chars(cfg: Any) -> int:
+def _system_chars(cfg: Any, writer: str = "prose") -> int:
     from . import prompts
+    from .config import WRITER_FACTS
 
+    if writer == WRITER_FACTS:
+        return len(prompts.raw("visit-extract-system"))
     base = prompts.load("map-system", cfg, admin_pages=cfg.admin_pages)
     return len(base) + len(prompts.raw("map-visit-system"))
+
+
+def writer_of(run_dir: Path | None, cfg: Any) -> str:
+    """The unit's recorded visit-first writer, else the firm's setting (``medchron/form.visit_writer``)."""
+    from . import form as FORM
+    from .config import WRITER_FACTS
+
+    got = FORM._record(run_dir.parent.parent, run_dir.name).get("visit_writer") if run_dir is not None else None
+    return str(got or getattr(cfg, "visit_writer", WRITER_FACTS))
 
 
 def _usd(tokens_in: float, tokens_out: float, model: str, pricing: Any) -> float:
@@ -76,9 +103,29 @@ def _split(run_dir: Path, rec: dict[str, Any]) -> tuple[list[dict[str, Any]], li
     return done, [r for r in rows if r not in done]
 
 
-def _each_usd(chars: int, system_chars: int, model: str, pricing: Any) -> float:
+def _each_usd(chars: int, system_chars: int, model: str, pricing: Any, writer: str = "prose",
+              cfg: Any = None) -> float:  # fmt: skip
+    from .config import WRITER_FACTS
+
     packet = chars / CHARS_PER_TOKEN
+    if writer == WRITER_FACTS:
+        return _facts_usd(packet, system_chars / CHARS_PER_TOKEN, model, pricing, cfg)
     return _usd(packet + system_chars / CHARS_PER_TOKEN, packet * OUT_PER_IN, model, pricing)
+
+
+def _facts_usd(packet: float, system: float, model: str, pricing: Any, cfg: Any) -> float:
+    """A packet of `packet` tokens under the fact-list writer: its chunks' extracts, their gap pass, the write."""
+    from .prompts import raw
+    from .visits import fact_chunks as FK
+
+    n = FK.count(int(packet * CHARS_PER_TOKEN), FK.pages_lever(cfg))
+    rows = packet * FACT_OUT_PER_IN
+    extract = _usd(packet + n * system, rows, model, pricing)
+    gap = 0.0
+    if FK.gap_on(cfg):
+        gap_system = system + len(raw("visit-gap-system")) / CHARS_PER_TOKEN
+        gap = _usd(packet + n * gap_system + rows, packet * GAP_OUT_PER_IN, model, pricing)
+    return (1 + WRITE_SHARE) * extract + gap
 
 
 def _measured(done: list[dict[str, Any]], spent: dict[int, float]) -> float | None:
@@ -101,18 +148,21 @@ def writer_usd(run_dir: Path, rec: dict[str, Any], cfg: Any, pricing: Any) -> tu
     if per is not None:
         rest = per * len(todo)
     else:
-        sys_chars = _system_chars(cfg)
-        rest = sum(_each_usd(int(r.get("chars") or 0), sys_chars, model, pricing) for r in todo)
+        writer = writer_of(Path(run_dir), cfg)
+        sys_chars = _system_chars(cfg, writer)
+        rest = sum(_each_usd(int(r.get("chars") or 0), sys_chars, model, pricing, writer, cfg) for r in todo)
     return sum(spent.get(int(r["i"]), 0.0) for r in done), rest
 
 
-def packets_usd(chars: list[int], cfg: Any, pricing: Any) -> float:
+def packets_usd(chars: list[int], cfg: Any, pricing: Any, run_dir: Path | None = None) -> float:
     """The writer's projection for packets of `chars` characters, none written
-    (``redo_plan``: a redo before it starts)."""
+    (``redo_plan``: a redo before it starts, with the firm's writer; the
+    sample, with its scratch unit's)."""
     from .. import llm
 
-    model, sys_chars = llm.model_for(cfg, "composition"), _system_chars(cfg)
-    return sum(_each_usd(c, sys_chars, model, pricing) for c in chars)
+    writer = writer_of(run_dir, cfg)
+    model, sys_chars = llm.model_for(cfg, "composition"), _system_chars(cfg, writer)
+    return sum(_each_usd(c, sys_chars, model, pricing, writer, cfg) for c in chars)
 
 
 def map_usd(slug_dir: Path, unit: str, cfg: Any, pricing: Any) -> float | None:
@@ -132,4 +182,16 @@ def check_usd(slug_dir: Path, unit: str, cfg: Any, pricing: Any) -> float | None
     return CHECK_SHARE * (spent + rest)
 
 
-__all__ = ["CHECK_SHARE", "OUT_PER_IN", "REPRICE_EVERY", "check_usd", "map_usd", "packets_usd", "writer_usd"]
+__all__ = [
+    "CHECK_SHARE",
+    "FACT_OUT_PER_IN",
+    "GAP_OUT_PER_IN",
+    "OUT_PER_IN",
+    "WRITE_SHARE",
+    "writer_of",
+    "REPRICE_EVERY",
+    "check_usd",
+    "map_usd",
+    "packets_usd",
+    "writer_usd",
+]

@@ -143,6 +143,9 @@ class Job:
     # before the submit. ``render`` holds a redo whose new document runs over
     # ``redo.PAGES_SHARE`` of them, or when this is not on record.
     redo_pages_before: int | None = None
+    # A redo only (``redo_form --hold-before-file``): rendered and reviewed,
+    # then held before ``upload`` until SMD releases it (``redo_release``).
+    redo_hold_before_file: bool = False
     # A request covering more than one accident (two matters, two dates of
     # loss): every other incident date, YYYY-MM-DD (``incident.dates``).
     # ``incident_date`` stays the one the rest of the pipeline reads.
@@ -354,6 +357,7 @@ def parse(data: Any, *, path: Path) -> Job:
         redo_of=str(data["redo_of"]) if _JOB_ID.match(str(data.get("redo_of") or "")) else None,
         redo_newer=_redo_newer(data.get("redo_newer")),
         redo_pages_before=_opt_nonneg_int(data, "redo_pages_before") or None,
+        redo_hold_before_file=data.get("redo_hold_before_file") is True,
         other_incident_dates=sorted({str(d) for d in others} - {date}),
     )
 

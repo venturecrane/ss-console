@@ -337,6 +337,14 @@ class Driver:
         call or one batch."""
         self.limits.check_each_call(self.budget.refresh(), stage)
 
+    def _before_paid(self, stage: str, projected: Any) -> None:
+        """``StageRun.before_paid``: the paid stages' check (the job's cap and the
+        month's budget against spent plus projected) for a stage that spends
+        inside an unpaid step, before its first request."""
+        self.limits.check_before_paid(
+            projected_usd=float(projected(self.pricing)), spent_usd=self.budget.refresh(), stage=stage
+        )
+
     def _before_batch(self, stage: str, items: int, chars: int) -> None:
         """The batch-mode twin. A batch is one commitment -- nothing checks
         between its items and the whole thing is billed -- so the limits see
@@ -576,6 +584,7 @@ class Driver:
             before_request=self._before_request,
             before_batch=self._before_batch,
             later_usd=lambda after: projection.later_usd(self, after, unit),
+            before_paid=self._before_paid,
         )
 
     def _execute_in_process(

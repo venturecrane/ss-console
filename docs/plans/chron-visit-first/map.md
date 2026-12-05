@@ -24,6 +24,10 @@ nothing: it is replaced, not kept beside.
    visits whole, every vendor date in its visit, projected 61k words against
    the vendor's 21.6k and today's 293k). Left: the checks' false-hold run, the
    whole-job replay, merge and release.
+   Each visit written from a fact list (12-05): built; scored on two matters,
+   it met the accuracy bar on both (1 key fact missing of 816, 3 wrong of 778
+   sentences); entries ran over hand length, cut since by stating a fact once,
+   one page reference a paragraph and lists written as lists.
 2. **Accident treatment first.** The chronology puts the visits for the
    accident in the request first and the earlier or unrelated history in its
    own section after, nothing dropped. Visits outside the accident treatment

@@ -59,6 +59,7 @@ CODES = frozenset(
         "update_held",
         "upload_held",
         "stage_refused",
+        "redo_held",
         "limit_held",
         "identity_held",
         "repair_unconverged",
