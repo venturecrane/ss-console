@@ -504,6 +504,10 @@ class Ticker:
             return TICK_WAITING
         try:
             taken = set()
+            # A ring whose canary did not prove the release is taken (no second try this
+            # run) but did not move: a run where nothing moved waits (exit 5), so it does
+            # not start the next run at once (release-tick.yml "Start the next ring").
+            moved = False
             while True:
                 rel, plan = self._choose(rings, candidates, tag, taken)
                 if plan.code == TICK_PROGRESS and plan.ring is not None:
@@ -512,11 +516,13 @@ class Ticker:
                             f"tick {rel['release_id']}: ring {hold_ring} waits; the rings before it take "
                             "every release first"
                         )
-                        return TICK_PROGRESS if taken else TICK_WAITING
+                        return TICK_PROGRESS if moved else TICK_WAITING
                     taken.add(plan.ring.number)
                     newer_landed = (lambda: self._newer_than(refresh, newest)) if refresh is not None else yield_when
-                    if self._advance(rings, rel, plan, do_seat_for(rel), holder, lease, stop=newer_landed) == TICK_HALT:
+                    step = self._advance(rings, rel, plan, do_seat_for(rel), holder, lease, stop=newer_landed)
+                    if step == TICK_HALT:
                         return TICK_HALT
+                    moved = moved or step == TICK_PROGRESS
                     if refresh is not None:
                         fresh = refresh()
                         if fresh and fresh[0]["release_id"] != newest:
@@ -532,7 +538,7 @@ class Ticker:
                         )
                         return TICK_PROGRESS
                     continue
-                if taken:
+                if moved:
                     return TICK_PROGRESS
                 if plan.code == TICK_HALTED_STANDING:
                     return plan.code
@@ -599,6 +605,16 @@ class Ticker:
         own last ring is width one, so it rolls one at a time as before. Between waves
         ``stop`` is asked whether a newer release has landed; when it has, the ring is
         left where it is (progress) so the next run can take the newer one.
+
+        "Done" is the canary seat's own outcome. A canary that halts the release halts
+        the tick; one that ends anything else that is not ``done`` (``waiting_idle``:
+        still busy after the idle wait; ``tooling_error``: no verdict) proved nothing,
+        so the rest of the ring waits (TICK_WAITING) and the next tick tries a canary
+        again. That canary is the first seat in ring order whose last row on this
+        release is not stalled, so one seat that stays busy or keeps failing to deploy
+        never holds its ring forever: the next seat proves the release instead.
+        (2026-12-04 review: before this, only a halt stopped the ring, and a stalled
+        canary let every other seat of the ring deploy unproven.)
         """
         rid = release["release_id"]
         if plan.code != TICK_PROGRESS or plan.ring is None or not plan.seats:
@@ -607,6 +623,7 @@ class Ticker:
         seats = list(plan.seats)
         canary = width > 1 and len(seats) > 1 and not self._canary_proven(rid, plan.ring)
         if canary:
+            seats = self._stalled_last(rid, seats)
             self.log(f"tick {rid}: ring {plan.ring.number} canary {seats[0]} first, then {len(seats) - 1} at once")
         rolled = 0
         for wave in _waves(seats, width, canary):
@@ -627,7 +644,23 @@ class Ticker:
             if result.halted:
                 self.log(f"tick {rid}: HALTED at ring {ring.number}")
                 return TICK_HALT
+            if canary and rolled == 1:
+                proved = {o.seat: o.state for o in result.outcomes}.get(wave[0])
+                if proved != "done":
+                    self.log(
+                        f"tick {rid}: ring {plan.ring.number} canary {wave[0]} ended {proved or 'with no outcome'}, "
+                        f"not done; {', '.join(seats[1:])} wait for a canary that proves the release"
+                    )
+                    return TICK_WAITING
         return self._complete(rings, release, TICK_PROGRESS)
+
+    def _stalled_last(self, rid: str, seats: list[str]) -> list[str]:
+        """``seats`` in ring order with the ones whose last row on this release is stalled
+        (``waiting_idle``, ``tooling_error``) moved to the end, so the canary is a seat that
+        has not just failed to prove the release."""
+        rows = self.store.release_latest(rid)
+        stalled = {s for s in seats if (rows.get(s) or {}).get("state") in STALLED}
+        return [s for s in seats if s not in stalled] + [s for s in seats if s in stalled]
 
     def _canary_proven(self, rid: str, ring: Ring) -> bool:
         """A seat of ``ring`` is already done on this release: its canary passed in an earlier run."""
