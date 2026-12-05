@@ -411,9 +411,30 @@ def _bundles_tick(ctx: Any, a: argparse.Namespace, hold_ring: int | None = None)
     )  # fmt: skip
 
 
+def _newest_verified_image(ctx: Any) -> dict[str, Any] | None:
+    """The newest image built from main that at least one seat finished its rollout on.
+
+    A held seat keeps every image release incomplete (tick.plan_tick), so with
+    seats held for days no image is ever "completed" and a merge that builds no
+    image had nothing to build its bundle in (2026-12-05: four seats held since
+    12-02, the bundle for a jobs-only merge was refused). A seat that is done on
+    an image passed its self-test on it, which is the property the base needs.
+    """
+    for cand in ctx.store.recent_releases(IN_FLIGHT_MAX * 3):
+        if (
+            cand.get("kind") == "image"
+            and cand.get("image_ref")
+            and _built_from_main(ctx, cand.get("ss_console_sha"))
+            and ctx.store.release_done_seats(cand["release_id"])
+        ):
+            return cand
+    return None
+
+
 def cmd_bundle_base(ctx: Any, a: argparse.Namespace) -> int:
     """The image a bundle built at ``--sha`` is built inside: the image that commit
-    built, else the newest completed image built from main. Prints its ref."""
+    built, else the newest completed image built from main, else the newest one
+    a seat finished its rollout on. Prints its ref."""
     sha = a.sha
     if not ids.SHA_RE.match(sha):
         raise ValueError(f"--sha must be a 40-hex commit: {sha!r}")
@@ -427,6 +448,8 @@ def cmd_bundle_base(ctx: Any, a: argparse.Namespace) -> int:
             ):
                 rel = cand
                 break
+    if not rel:
+        rel = _newest_verified_image(ctx)
     if not rel or not rel.get("image_ref"):
         raise Refusal(f"no image built at {sha[:8]} and no completed image built from main to build a bundle in")
     ref = ids.image_ref(rel["image_ref"])
