@@ -73,8 +73,12 @@ STARTER = "starter"
 #: (the chat tool's plain kinds), never a firm form and never the starter.
 PLAIN = "plain_working_document"
 NOT_STARTED = "not_started"
+#: The firm's own filed paper of the same kind on this matter (a first draft of
+#: responses laid on the firm's filed responses to an earlier set): taken ahead
+#: of the accepted file and the pin, which the record names as ``overridden``.
+MATTER_PAPER = "matter_filed_paper"
 FALLBACKS = (PINNED, BY_NAME, STARTER, PLAIN)
-SOURCES = (ACCEPTED, *FALLBACKS, NOT_STARTED)
+SOURCES = (ACCEPTED, MATTER_PAPER, *FALLBACKS, NOT_STARTED)
 
 #: Who said yes to a firm's own edit of its accepted file: no person; the code.
 FIRM_MADE = "firm_made"
@@ -236,6 +240,15 @@ def check_used(resolution: Resolution, base: BaseUsed) -> list[str]:
     """Every way ``base`` is not what the resolver's answer allows; empty when it is."""
     if base.source not in SOURCES:
         return [f"base source {base.source!r} is not one of {list(SOURCES)}"]
+    if base.source == MATTER_PAPER:
+        # Taken only where the firm has a file of its own to fall back on.
+        if resolution.status not in (RESOLVED, NONE_ACCEPTED):
+            return [f"the resolver answered {resolution.status}, so nothing may be started, not {base.source!r}"]
+        return (
+            []
+            if base.sha256 is not None and _SHA.match(base.sha256)
+            else [f"a {base.source} base must name its sha256"]
+        )
     if resolution.status == RESOLVED:
         want = resolution.file.sha256 if resolution.file else None
         if base.source != ACCEPTED or base.sha256 != want:
@@ -294,8 +307,8 @@ def build_record(
     if path not in PATHS:
         raise ValueError(f"unknown path {path!r}")
     problems = check_used(resolution, base)
-    if overridden is not None and resolution.status != RESOLVED:
-        problems.append("only an accepted file overrides a pinned input")
+    if overridden is not None and resolution.status != RESOLVED and base.source != MATTER_PAPER:
+        problems.append("only an accepted file or the matter's own paper overrides a pinned input")
     if firm_edit is not None:
         problems += edit_problems(firm_edit)
     if reader is not None:
@@ -417,6 +430,7 @@ __all__ = [
     "FIRM_MADE",
     "FRAME",
     "LAYOUT_PRECEDENCE",
+    "MATTER_PAPER",
     "NOT_STARTED",
     "PATHS",
     "PINNED",

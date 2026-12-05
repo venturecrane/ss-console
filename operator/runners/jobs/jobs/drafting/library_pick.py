@@ -36,7 +36,11 @@ firm's own save, and ``jobs/library_edit`` decides in code whether this draft
 is made in it (design piece 4); the record's ``firm_edit`` says what it decided.
 
 While both an accepted file and a pinned base exist for the class, the
-accepted file wins and the record names the pin it replaced. The record is
+accepted file wins and the record names the pin it replaced. Ahead of both, a
+first draft of discovery responses is laid on the firm's own filed responses to
+an earlier set on the same matter, when the matter holds them (``matter_base``,
+2026-12-04); the record's base is ``matter_filed_paper`` and names the accepted
+file or the pin it replaced. The record is
 ``library-resolution.json`` in the job's data folder. The answer is asked once
 per job run and kept on the run, so every unit of a job is made in one file.
 """
@@ -66,6 +70,7 @@ from operator_connector_sdk.library.caller import (
     ACCEPTED,
     DRAFTING_JOB,
     EDIT_USED,
+    MATTER_PAPER,
     NOT_STARTED,
     PINNED,
     BaseUsed,
@@ -82,7 +87,7 @@ from operator_connector_sdk.library.resolver import replace_status
 
 from .. import library_edit
 from ..attorneys.seat import roster_for
-from . import exemplar_gate
+from . import exemplar_gate, matter_base
 from .brief_base import unfit
 from .firm_rules import _spec_dir
 from .outcome import DraftingFailed, DraftingHold
@@ -108,6 +113,10 @@ class DraftBase:
     replaced: bytes | None = None
     rules: dict[str, Any] | None = None
     precedence: Any = None
+    #: The matter document the file was made from, when the draft is laid on the
+    #: firm's own filed paper on this matter (``matter_base``); no layout
+    #: precedence is decided for it, as none is for a pin.
+    matter_doc: str | None = None
 
 
 def open_store(seat: Any) -> LibraryStore:
@@ -261,6 +270,24 @@ def _accepted(run: Any, res: Resolution) -> DraftBase:
     return DraftBase(res, held=(dest, source))
 
 
+def _on_matter_paper(
+    run: Any, res: Resolution, own: matter_base.MatterPaper, pinned: BaseUsed | None, edit: dict[str, Any] | None
+) -> DraftBase:
+    """The firm's own filed paper on this matter, ahead of the accepted file
+    and the pin (``matter_base``); the record names the file it replaced."""
+    if res.status == NONE_ACCEPTED:
+        overridden = pinned
+    else:
+        assert res.file is not None and res.data is not None  # refusal() passed it
+        overridden = BaseUsed.of(ACCEPTED, res.data, contract=res.file.contract)
+    used = BaseUsed.of(MATTER_PAPER, own.data, name=f"the matter's filed paper {own.doc_id}", contract=STYLES)
+    write_record(
+        run.data,
+        build_record(DRAFTING_JOB, res, used, overridden=overridden, firm_edit=edit, reader=_reader(run)),
+    )
+    return DraftBase(res, styles=own.data, matter_doc=own.doc_id)
+
+
 #: What was done before the file is chosen at render: the matter was read, nothing filed.
 AT_RENDER = "nothing was filed"
 
@@ -280,7 +307,10 @@ def pick_base(run: Any, *, marked_ok: bool = True) -> DraftBase:
     # SMD's starter is never a drafted document's file: the rule the gate asked
     # before any spend (exemplar_gate.py), asked again of the file chosen here.
     stop_if_refused(run, res, marked_ok=marked_ok, tail=AT_RENDER)
-    if res.status == NONE_ACCEPTED:
+    own = matter_base.for_run(run)
+    if own is not None:
+        out = _on_matter_paper(run, res, own, pinned, edit)
+    elif res.status == NONE_ACCEPTED:
         assert pinned is not None  # refusal() passed a pin
         write_record(run.data, build_record(DRAFTING_JOB, res, pinned, reader=_reader(run)))
         out = DraftBase(res, styles=styles, held=held if marked_ok else None)
@@ -309,7 +339,8 @@ def ranked(run: Any) -> tuple[dict[str, Any], str, DraftBase]:
     if kept is not None:
         return kept
     made_in, fmt, paper = pick_base(run), run.firm.data["format"], run.paper()
-    prec = layout_facts.for_job(run, made_in.resolution, made_in.replaced)
+    on_own = made_in.matter_doc is not None  # the matter's own paper: nothing accepted is laid
+    prec = None if on_own else layout_facts.for_job(run, made_in.resolution, made_in.replaced)
     rules = dict(getattr(run, "rule_layout", None) or {})
     if prec is not None:
         prec.into_library = layout_into_library.settle(run, made_in, prec, LazyStore(lambda: open_store(run.seat)))
