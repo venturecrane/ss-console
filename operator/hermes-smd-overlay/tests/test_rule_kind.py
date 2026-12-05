@@ -115,6 +115,24 @@ def test_a_rule_asking_for_any_made_thing_is_none(kind, text):
     assert wording_rules.kind_checked(kind, text, "voice") == "none"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Add the privacy objection when a request asks for billing records.",
+        "Include the compilation statement in every answer that refers to records.",
+        "Add the standard reservation of rights at the end of each response.",
+        "Never add documents the request does not ask for.",
+        "Do not include a cover letter.",
+        "Give only what is asked; don't attach anything else.",
+    ],
+)
+def test_words_of_the_response_or_a_forbidden_verb_are_the_drafters(text):
+    """Replay 2026-12-04: "add"/"include" alone read 13 of a firm's 51 rules as
+    none, and a none rule stops every job it reaches. Words the response itself
+    carries, and a verb the rule forbids, ask for nothing made."""
+    assert wording_rules.kind_checked(None, text, "voice") == "written"
+
+
 @pytest.mark.parametrize("kind", [None, "word_search", "written"])
 def test_a_quote_after_a_made_thing_verb_is_not_words_to_find(kind):
     text = 'Include a page headed "Verification of Responses" signed by the client.'

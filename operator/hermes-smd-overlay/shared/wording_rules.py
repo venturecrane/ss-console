@@ -162,15 +162,31 @@ _ANY_QUOTE = re.compile(r"[\"“][^\"“”]*[\"”]")
 _Q = "§Q§"
 
 
+#: An object that is words inside the response the drafter writes, never a
+#: made thing ("add the privacy objection", "include the compilation
+#: statement"): replay 2026-12-04, 13 of 51 of a firm's rules read ``none``
+#: on "add"/"include" alone, and a ``none`` rule stops every job it reaches.
+_WORDS = re.compile(
+    r"\b(?:objections?|statements?|sentences?|phrases?|language|words?|wording|answers?|reservations?"
+    r"|caveats?|disclaimers?|qualifiers?|clauses?|definitions?|citations?|references?)\b",
+    re.IGNORECASE,
+)
+#: A verb the rule forbids ("never add", "do not include") asks for nothing made.
+_NEGATED = re.compile(r"\b(?:never|not|don'?t|no)\s+(?:\w+\s+)?$", re.IGNORECASE)
+
+
 def _made(words: str) -> str:
     """``""`` when no verb asks for a made thing; ``exhibits`` when every part
-    of every such verb's object is an exhibit; else ``none``."""
+    of every such verb's object is an exhibit; else ``none``. A forbidden verb,
+    or one whose object is words of the response itself, asks for nothing made."""
     asked = _ANY_QUOTE.sub(_Q, words)
     made = ""
     for verb in _MAKE.finditer(asked):
         tail = asked[verb.end() :]
         obj = tail[: m.start()] if (m := _OBJECT_END.search(tail)) else tail
-        if not obj.strip() or obj.strip().startswith(_Q):
+        if not obj.strip() or obj.strip().startswith(_Q) or _NEGATED.search(asked[: verb.start()]):
+            continue
+        if _WORDS.search(obj) and not _EXHIBIT.search(obj):
             continue
         if not all(_EXHIBIT.search(part) for part in _PARTS.split(obj) if part.strip()):
             return KIND_NONE
