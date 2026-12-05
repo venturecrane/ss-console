@@ -127,6 +127,7 @@ codes:
       prior_filed_by_smd,
       prior_several_drafts,
       prior_unidentified,
+      demand_letter_unplaced,
       request_graph_unresolved,
       revise_of_root_only,
       revise_of_unknown,

@@ -87,6 +87,8 @@ SEVERAL_DRAFTS = "prior_several_drafts"
 #: (review 2026-12-02): revising the responses alone would leave the filed
 #: exhibits and their index as they were, silently.
 EXHIBITS_BY_SMD = "prior_exhibits_by_smd"
+#: A demand-letter revision with no delivered letter to change (``demand_revision``).
+DEMAND_UNPLACED = "demand_letter_unplaced"
 #: The failed jobs of a class on a matter read for a thread match, newest first.
 _FAILED_SQL = (
     "SELECT * FROM drafting_jobs WHERE matter_id=? AND document_class=? AND state='failed' "

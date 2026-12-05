@@ -113,6 +113,8 @@ TITLES = {
     "discovery_response": "Discovery Responses",
     "memo": "Memo",
     "depo_outline": "Deposition Outline",
+    # Revised only (``job.REVISE_ONLY_CLASSES``): the demand lane drafts it.
+    "demand_letter": "Demand Letter",
 }
 CONDENSE_PROMPT = (
     "Condense these record digests to about the target length. Keep every citation exactly as written, every "

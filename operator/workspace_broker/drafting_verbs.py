@@ -59,12 +59,12 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
-from . import drafting_lane_held, drafting_waiting, page_store_meta, smd_owed
+from . import demand_revision, drafting_lane_held, drafting_waiting, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .drafting_intake import operator_library_number, resolve_request_graph_id
-from .drafting_route import EXHIBITS_BY_SMD, FILED_BY_SMD, SEVERAL_DRAFTS, RouteRefused, route
+from .drafting_route import DEMAND_UNPLACED, EXHIBITS_BY_SMD, FILED_BY_SMD, SEVERAL_DRAFTS, RouteRefused, route
 from .drafting_threads import ThreadUnknown, graph_thread_of
 from .drafting_ledger import (
     ALLOWANCE_KEY,
@@ -74,6 +74,7 @@ from .drafting_ledger import (
     CLASSES_KEY,
     DOCUMENT_CLASSES,
     REPORT_LISTS,
+    REVISE_ONLY_CLASSES,
     SKILL_NAME,
     STATES,
     DraftingLedger,
@@ -192,10 +193,12 @@ REFUSAL_OUR_CODES = frozenset(
         REVISION_UNDERWAY,
         PARTLY_FILED,
     }
-) | {EXHIBITS_BY_SMD}
+) | {EXHIBITS_BY_SMD, DEMAND_UNPLACED}
 #: SMD's hand work on filed documents (``drafting_route``): the refusal's sentence,
 #: which names job ids only, rides on the owed item so SMD sees which job.
-REFUSAL_HAND_CODES = frozenset({FILED_BY_SMD, SEVERAL_DRAFTS, EXHIBITS_BY_SMD, REVISION_UNDERWAY, PARTLY_FILED})
+REFUSAL_HAND_CODES = frozenset(
+    {FILED_BY_SMD, SEVERAL_DRAFTS, EXHIBITS_BY_SMD, REVISION_UNDERWAY, PARTLY_FILED, DEMAND_UNPLACED}
+)
 #: The same request email already queued a job: not a refusal of the request.
 REFUSAL_DUPLICATE_CODE = "already_queued"
 REFUSAL_CODES = REFUSAL_FIRM_CODES | REFUSAL_OUR_CODES | {REFUSAL_DUPLICATE_CODE}
@@ -356,7 +359,10 @@ class DraftingVerbs:
         self, envelope: dict[str, Any], revise_of: str, peer_uid: int | None
     ) -> dict[str, Any] | RouteRefused | None:
         """REVISE OR DRAFT (``drafting_route``): the runner's ``revise`` block,
-        None for a fresh draft, or a refusal sentence carrying its code."""
+        None for a fresh draft, or a refusal sentence carrying its code. A
+        revise-only class (a demand letter) has its own route, never None."""
+        if envelope["document_class"] in REVISE_ONLY_CLASSES:
+            return demand_revision.route(self._db, self._thread_lookup, envelope, revise_of, peer_uid)
         return route(self._db, self._thread_lookup, envelope, revise_of, peer_uid)
 
     def _owe_addition(self, row: dict[str, Any], request_ref: str, state: str) -> bool:
@@ -432,7 +438,9 @@ class DraftingVerbs:
             )
         # After the requester check, so someone who may not ask never learns
         # which classes the firm has switched on.
-        if klass not in enabled_classes_of(settings):
+        # A revise-only class (a demand letter) is on wherever its lane filed
+        # one: its route refuses unless a delivered letter is there to change.
+        if klass not in enabled_classes_of(settings) and klass not in REVISE_ONLY_CLASSES:
             label = CLASS_LABEL[klass]
             return refused(
                 f"{label[0].upper()}{label[1:]} isn't switched on for your firm; nothing was queued",
