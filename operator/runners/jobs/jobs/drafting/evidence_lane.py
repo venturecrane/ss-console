@@ -39,7 +39,7 @@ from .. import firm_wording
 from ..demand import draft as d_mod
 from ..demand.gapaudit import output_max
 from ..demand.summarize import sha
-from . import caption_stage, compose, evidence_config, gate, library_examples, render
+from . import caption_stage, compose, evidence_config, example_names, gate, library_examples, render
 from .evidence import extract, images, index, lint as lint_mod, prompts as ev_prompts, render as ev_render, verify
 from .evidence.shapes import Candidate, DocPages, Ledger, Span
 from .outcome import WALL_SENTENCE, DraftingFailed, DraftingHold
@@ -477,6 +477,7 @@ class EvidenceLane:
                 f"gate_refused: {len(rep.problems)} code-written span(s) changed or untraced after render: "
                 + json.dumps(codes)
             )
+        example_names.check(self, u, md)  # no name only the firm's example carries (example_names.py)
         g["spans"] = {"spans": rep.spans, "traced": rep.traced}
         (u.data / "gate.json").write_text(json.dumps({**g, "repairs": []}, indent=1), encoding="utf-8")
         self._done(u.stage("gate"))

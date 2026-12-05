@@ -240,6 +240,11 @@ COMPOSE_FALLBACK_MAX = 64_000
 #: little but context.
 EXEMPLARS_USED = 1
 EXEMPLAR_CHARS = 120_000
+#: What each exemplar's heading tells the model (``Drafter.exemplars``).
+EXEMPLAR_LABEL = (
+    "the firm's own document, written for another matter: take its FORMAT and VOICE only; copy no party name, "
+    "date, injury, answer or other fact from it"
+)
 #: The largest compose request, system plus user, in characters (about 600K
 #: tokens): with the 128K-token output ceiling it stays inside a 1M-token
 #: context window. Asserted before the call, never discovered by a 400.
@@ -355,23 +360,23 @@ class Drafter:
             raise DraftingError(f"{stage} output still unfinished after {d.CONTINUATIONS} continuations")
         return SimpleNamespace(text=text, stop_reason=r.stop_reason)
 
+    def example_texts(self) -> list[tuple[str, str]]:
+        """Each example this unit's compose shows the model, as (label, text),
+        trimmed exactly as the prompt carries it: the library's when set, else
+        the firm file's paths. Read by ``example_names`` after drafting."""
+        if self.library is not None:
+            return [(ex.label, ex.text[:EXEMPLAR_CHARS]) for ex in self.library[:EXEMPLARS_USED]]
+        return [
+            (p.name, exemplar_text(p)[:EXEMPLAR_CHARS])
+            for p in self.firm.exemplar_paths(self.cls, self.set_type)[:EXEMPLARS_USED]
+        ]
+
     def exemplars(self) -> str:
         """The firm's own documents of this unit's kind, trimmed: the same bytes
-        for the same firm inputs and set type (the paths in authored order)."""
-        parts = []
-        if self.library is not None:
-            for ex in self.library[:EXEMPLARS_USED]:
-                t = ex.text[:EXEMPLAR_CHARS]
-                parts.append(
-                    f"=== EXEMPLAR: {ex.label} (the firm's own document; its FORMAT and VOICE, never its facts) ===\n{t}"
-                )
-            return "\n\n".join(parts)
-        for p in self.firm.exemplar_paths(self.cls, self.set_type)[:EXEMPLARS_USED]:
-            t = exemplar_text(p)[:EXEMPLAR_CHARS]
-            parts.append(
-                f"=== EXEMPLAR: {p.name} (the firm's own document; its FORMAT and VOICE, never its facts) ===\n{t}"
-            )
-        return "\n\n".join(parts)
+        for the same firm inputs and set type (the paths in authored order).
+        Each is another matter's finished paper: the label says to copy none of
+        its facts, and ``example_names`` stops a draft that did."""
+        return "\n\n".join(f"=== EXEMPLAR: {label} ({EXEMPLAR_LABEL}) ===\n{t}" for label, t in self.example_texts())
 
     # ---- compose ---------------------------------------------------------------------
     def compose_system(self) -> str:
