@@ -51,6 +51,7 @@ from urllib.parse import urlsplit
 
 from shared import job_lanes, seat_config
 from shared.reply_hold_reasons import REPLY_HOLD_REASONS
+from shared.sender_enrollment import FAILURE_OUTCOMES
 
 logger = logging.getLogger("hermes-smd-heartbeat")
 
@@ -1711,21 +1712,10 @@ def read_audit_timestamps(db_path: str | None) -> tuple[str | None, str | None]:
 
 #: The broker's attempt row (ss-console workspace_broker/enrollment_verbs.py
 #: AUDIT_TYPE) and its failure outcomes (workspace_broker/sender_enrollment.py
-#: FAILURES). Two repos' worth of strings in one tree; the pin lives in
+#: FAILURES, mirrored in shared/sender_enrollment.py). The pin lives in
 #: tests/test_heartbeat.py, which reads the broker's own module.
 SENDER_ENROLLMENT_ACTION = "SENDER_ENROLLMENT_ATTEMPT"
-SENDER_ENROLLMENT_FAILURES = frozenset(
-    {
-        "unauthenticated",
-        "wrong_code",
-        "expired",
-        "used_up",
-        "revoked",
-        "code_not_in_message",
-        "sender_mismatch",
-        "removed",
-    }
-)
+SENDER_ENROLLMENT_FAILURES = FAILURE_OUTCOMES
 #: The broker's seat-wide lockout (sender_enrollment.py SEAT_MAX_FAILURES in
 #: SEAT_WINDOW): at this many failures in the trailing hour it refuses every
 #: attempt, so the beat reports the seat as locked.

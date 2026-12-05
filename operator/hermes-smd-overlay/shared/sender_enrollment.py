@@ -52,6 +52,23 @@ KIND = "demo"
 CODE_PATTERN = r"\bSMD-[A-HJKMNP-TV-Z2-9]{4}-[A-HJKMNP-TV-Z2-9]{4}-[A-HJKMNP-TV-Z2-9]{4}\b"
 _CODE_RE = re.compile(CODE_PATTERN, re.IGNORECASE)
 
+#: The broker's refused outcomes that count toward its lockouts (ss-console
+#: ``workspace_broker/sender_enrollment.py`` FAILURES): the heartbeat counts
+#: these as guessing. ``tests/test_heartbeat.py`` reads the broker's module and
+#: pins the two sets equal.
+FAILURE_OUTCOMES = frozenset(
+    {
+        "unauthenticated",
+        "wrong_code",
+        "expired",
+        "used_up",
+        "revoked",
+        "code_not_in_message",
+        "sender_mismatch",
+        "removed",
+    }
+)
+
 #: A person's name as an administrator gives it. Mirrors the broker's
 #: NAME_PATTERN (same test pins both): letters (any script), spaces,
 #: apostrophes, hyphens and periods, 1-60 characters, starting with a letter.
