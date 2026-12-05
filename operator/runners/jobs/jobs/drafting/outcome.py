@@ -166,6 +166,15 @@ REASON_CODES = (
     # recorded; only drafting_job_finish_resume finishes it, never the finisher or the lane again.
     "finisher_unfiled",
     "finisher_partial",
+    # The firm's installed wording rules cannot be trusted (``firm_wording.hold_reason``): held before
+    # anything is paid, SMD's. Before 2026-12-04 it was not listed, so the run wrote ``unexpected: ...``.
+    "rule_store_unusable",
+    # The upload stage's own exits other than filed, refused and short (``stages/upload.EXITS``): a send
+    # whose outcome is unknown, and a filing record older than the ``sent`` flag. Failed, SMD alerted, a
+    # person reads the folder on the matter; a re-run resolves neither. Before 2026-12-04 both read
+    # "the read-back is short".
+    "filing_send_unknown",
+    "filing_record_predates",
 )
 REASON = re.compile(r"^(" + "|".join(REASON_CODES) + r"): ")
 

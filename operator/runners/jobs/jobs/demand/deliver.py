@@ -189,6 +189,21 @@ def file_to_matter(
     return {"exit": code, "said": said[-1] if said else "", **delivery}
 
 
+#: The filing's exits a wait never resolves: a send whose outcome is unknown,
+#: and a record older than the ``sent`` flag. The upload never sends either
+#: name again, so a person reads the folder (review 2026-12-04: both were
+#: reported as a short read-back).
+UNRESOLVED = frozenset({filing.EXIT_SEND_UNKNOWN, filing.EXIT_PRE_FLAG})
+
+
+def unresolved(code: int) -> str:
+    """The upload stage's own sentence for an exit in :data:`UNRESOLVED`
+    (``stages/upload.EXITS``), else "" (filed, refused, or short)."""
+    from ..stages.upload import EXITS
+
+    return EXITS[code][1] if code in UNRESOLVED else ""
+
+
 def prove(
     data: Path,
     seat: Any,
