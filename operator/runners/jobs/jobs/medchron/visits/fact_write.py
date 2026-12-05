@@ -10,22 +10,30 @@ only name a page a row was read from. Over ``SPLIT_AT`` rows the rows are cut
 by heading group (``GROUPS``) into separate requests over disjoint rows, and
 the paragraphs are joined in menu order.
 
-LENGTH. An answer over ``OVER`` times its ceiling gets ONE request to write it
-again shorter, every row still stated; still over, it is kept and counted
-(``over``), never held.
+THE ORDER (checkpoint 2026-12-04: a repair after the shorten re-inflated
+entries past their ceiling, and rows dropped to fit it passed):
 
-CHECK, by code (``facts_check``). (a) every row stated: its numbers, and half
-its content words in one sentence; (b) every number of the entry, "three days"
-included, held by some row. Rows missing or stray numbers go to ONE repair
-request, and the answer is checked again: a row still missing is counted, a
-stray number still there is held under the number class by ``visit_check``
-(``held_numbers``). (c) a repeat across paragraphs is reported only.
+1. WRITE.
+2. CHECK, by code (``facts_check``): (a) every row stated; (b) every number
+   of the entry, "three days" included, held by some row. Rows missing or
+   stray numbers go to ONE repair request, checked again.
+3. APPEND, by code: a row still missing after the repair is written by code,
+   one plain sentence from its fact clause under the heading its category
+   sits under, cited from its own pages (``code_appended``). No row is ever
+   missing from an entry.
+4. LENGTH, measured as the entry counts it (``facts_check.words``: headings
+   and text, citations and the two header lines out). Over ``OVER`` times the
+   ceiling: ONE request to write it shorter. The shorter answer is checked
+   again; one that drops a row or adds a stray number is refused and the
+   longer one kept. Still over, it is kept and counted (``over``), never held.
+
+A stray number still there is held under the number class by ``visit_check``
+(``held_numbers``). A repeat across paragraphs is reported only.
 """
 
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -66,6 +74,10 @@ class Written:
     missing: list[str] = field(default_factory=list)
     stray: list[str] = field(default_factory=list)
     calls: int = 0
+    #: Rows code wrote itself after the repair still missed them.
+    appended: list[str] = field(default_factory=list)
+    #: A shorter answer refused because it dropped a row or added a number.
+    refused: int = 0
 
 
 def groups(rows: list[Row], split_at: int | None = None) -> list[list[Row]]:
@@ -113,7 +125,32 @@ def body(paras: list[Para]) -> str:
 
 
 def words(paras: list[Para]) -> int:
-    return len(re.findall(r"\S+", body(paras)))
+    """The paragraphs' words as the entry counts them (``facts_check.words``): the headings after the first and
+    the text; the date line, the facility line with its first heading, and the citations out."""
+    if not paras:
+        return 0
+    lines, cur = ["date", f"facility | {paras[0].heading}"], paras[0].heading
+    for p in paras:
+        if p.heading != cur:
+            lines, cur = lines + [p.heading], p.heading
+        lines.append(p.text)
+    return FC.words("\n".join(lines))
+
+
+def appended(rows: list[Row], missing: list[Row], paras: list[Para], hd: Any) -> list[Para]:
+    """`paras` with each missing row written by code: its fact clause as one sentence, under the heading the
+    paragraphs give its category (else the menu's last), naming only that row so it cites its own pages."""
+    cat_of = {r.id: r.cat for r in rows}
+    home: dict[str, str] = {}
+    for p in paras:
+        for rid in p.rows:
+            home.setdefault(cat_of.get(rid, ""), p.heading)
+    out = list(paras)
+    for r in missing:
+        text = " ".join(r.fact.split()).rstrip(".;, ")
+        out.append(Para(home.get(r.cat) or hd.canon[-1], f"{text[:1].upper()}{text[1:]}.", [r.id]))
+    order = {h: i for i, h in enumerate(hd.canon)}
+    return sorted(out, key=lambda p: order.get(p.heading, len(order)))
 
 
 def _ask(ask: Ask, task: str, rows: list[Row], at_most: int, hd: Any, key: str, w: Written, **more: Any) -> list[Para]:
@@ -126,12 +163,10 @@ def _shown(paras: list[Para]) -> list[dict[str, Any]]:
 
 
 def write_group(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ignore: list[str]) -> Written:
-    """One request's paragraphs: written, shortened once if over, checked and repaired once."""
+    """One request's paragraphs, in THE ORDER: written, repaired once, missing rows appended by code, then
+    shortened once if over, the shorter answer kept only when it still states every row."""
     w = Written(ceiling=FC.ceiling(rows, per_row))
     paras = _ask(ask, "write", rows, w.ceiling, hd, key, w)
-    if words(paras) > OVER * w.ceiling:
-        w.shortened = 1
-        paras = _ask(ask, "shorten", rows, w.ceiling, hd, key, w, paragraphs=_shown(paras))
     missing = FC.missing_rows(rows, body(paras))
     stray = FC.stray_numbers(rows, body(paras), ignore)
     if missing or stray:
@@ -140,9 +175,18 @@ def write_group(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ig
                      missing=[r.id for r in missing], stray=stray)  # fmt: skip
         missing = FC.missing_rows(rows, body(paras))
         stray = FC.stray_numbers(rows, body(paras), ignore)
-    w.paras, w.words = paras, words(paras)
+    w.missing = [r.id for r in missing]  # after the repair, before code wrote them
+    if missing:
+        paras, w.appended = appended(rows, missing, paras, hd), [r.id for r in missing]
+    if words(paras) > OVER * w.ceiling:
+        w.shortened = 1
+        short = _ask(ask, "shorten", rows, w.ceiling, hd, key, w, paragraphs=_shown(paras))
+        if FC.missing_rows(rows, body(short)) or set(FC.stray_numbers(rows, body(short), ignore)) - set(stray):
+            w.refused = 1
+        else:
+            paras = short
+    w.paras, w.words, w.stray = paras, words(paras), stray
     w.over = int(w.words > OVER * w.ceiling)
-    w.missing, w.stray = [r.id for r in missing], stray
     return w
 
 
@@ -159,9 +203,12 @@ def write(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ignore: 
         out.missing += w.missing
         out.stray += w.stray
         out.calls += w.calls
+        out.appended += w.appended
+        out.refused += w.refused
     order = {h: i for i, h in enumerate(hd.canon)}
     out.paras.sort(key=lambda p: order.get(p.heading, len(order)))
     out.words = words(out.paras)
+    out.over = int(out.words > OVER * out.ceiling)  # the visit's entry against the visit's ceiling
     return out
 
 

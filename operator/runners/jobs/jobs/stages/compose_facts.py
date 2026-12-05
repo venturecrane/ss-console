@@ -147,7 +147,8 @@ def rows_of_visit(ctx: Ctx, mine: list[dict[str, Any]], replies: dict[int, dict[
     merged, stats = FM.merge(rows)
     clean = [replace(r, id=f"R{n}") for n, r in enumerate(merged, 1)]
     return {"rows": clean, "texts": texts, "extracted": len(rows), "unparsed": bad,
-            "merged": stats.get("rows_out", len(clean))}  # fmt: skip
+            "merged": stats.get("rows_out", len(clean)), "by_key": stats.get("merged_by_key", 0),
+            "by_words": stats.get("merged_by_words", 0)}  # fmt: skip
 
 
 def _maps(ctx: Ctx, mine: list[dict[str, Any]], got: dict[str, Any], replies: dict[int, dict[str, Any]],
@@ -182,7 +183,8 @@ def write_visit(ctx: Ctx, vid: str, visit: dict[str, Any], mine: list[dict[str, 
     index = f"{iso} | {fac} | {FR.codes([replies[int(p['i'])] for p in mine])} | {names[0] if names else '--'}"
     _maps(ctx, mine, got, replies, entry, index)
     rec = {"vid": vid, "packets": [int(p["i"]) for p in mine], "rows_extracted": got["extracted"],
-           "rows_unparsed": got["unparsed"], "rows_after_merge": got["merged"],
+           "rows_unparsed": got["unparsed"], "rows_after_merge": got["merged"], "merged_by_key": got["by_key"],
+           "merged_by_words": got["by_words"], "code_appended": w.appended, "shorten_refused": w.refused,
            "words": FC.words(entry), "ceiling": w.ceiling,
            "over_ceiling": w.over, "shortened": w.shortened, "repaired": w.repaired,
            "missing_after_repair": w.missing, "stray_after_repair": w.stray,

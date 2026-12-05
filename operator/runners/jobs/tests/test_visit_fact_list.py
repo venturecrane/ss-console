@@ -238,6 +238,56 @@ def test_the_writer_is_recorded_at_the_first_map_and_kept(tmp_path: Path, writer
     assert FORM.visit_writer(sr) == form, "a resumed job keeps the writer it began with"
 
 
+def test_a_row_the_repair_still_misses_is_written_by_code_under_its_category_with_its_own_citation(
+    tmp_path: Path,
+) -> None:
+    def writer(req: dict[str, Any]) -> list[dict[str, Any]]:
+        return each(req)[:1]  # never states R2, not even when asked to repair
+
+    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint"), row("trapezius spasm", "a.pdf", 3)]}, writer)
+    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1, 3]})], c)
+    assert run(sr, d) == 0
+    assert [w["task"] for w in c.writes] == ["write", "repair"]
+    rec = CF.read(d, "v001")
+    assert rec and rec["missing_after_repair"] == ["R2"] and rec["code_appended"] == ["R2"]
+    entry = CV.entries_of((d / "map-01.md").read_text(encoding="utf-8"))[0]
+    assert "Trapezius spasm. (FILE: a.pdf, p. 3)" in entry, entry
+
+
+def test_a_repair_that_runs_long_is_then_shortened(tmp_path: Path) -> None:
+    def writer(req: dict[str, Any]) -> list[dict[str, Any]]:
+        got = each(req)
+        if req["task"] == "write":
+            return got[:1]
+        if req["task"] == "repair":
+            got[0]["text"] += " " + " ".join(["Neck"] * 60) + "."
+        return got
+
+    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint"), row("trapezius spasm", "a.pdf", 1)]}, writer)
+    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1]})], c)
+    assert run(sr, d) == 0
+    assert [w["task"] for w in c.writes] == ["write", "repair", "shorten"], "length is measured after the repair"
+    rec = CF.read(d, "v001")
+    assert rec and rec["over_ceiling"] == 0 and rec["words"] <= rec["ceiling"] * FW.OVER
+
+
+def test_a_shorter_answer_that_drops_a_row_is_refused_and_the_longer_one_kept_and_counted(tmp_path: Path) -> None:
+    def writer(req: dict[str, Any]) -> list[dict[str, Any]]:
+        got = each(req)
+        if req["task"] == "write":
+            got[0]["text"] += " " + " ".join(["Neck"] * 60) + "."
+            return got
+        return got[:1]  # the shorten drops R2
+
+    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint"), row("trapezius spasm", "a.pdf", 1)]}, writer)
+    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1]})], c)
+    assert run(sr, d) == 0
+    assert [w["task"] for w in c.writes] == ["write", "shorten"]
+    rec = CF.read(d, "v001")
+    assert rec and rec["shorten_refused"] == 1 and rec["over_ceiling"] == 1
+    assert "Trapezius spasm" in CV.entries_of((d / "map-01.md").read_text(encoding="utf-8"))[0]
+
+
 def test_a_row_carries_its_canonical_key_and_a_missing_or_unknown_field_reads_empty() -> None:
     from jobs.medchron.visits import fact_rows as FR
 
