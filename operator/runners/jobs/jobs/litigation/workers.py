@@ -20,6 +20,17 @@ failure: it stops the whole stage, exactly as it does one matter at a time.
 A stopped sibling's matter is not marked unread (it did not fail; a resume
 reads it), exactly like the one matter a serial stop interrupts.
 
+THE CHECKPOINT (2026-12-04, a release's pause). A Machine stop or a release's
+pause (``stop_request.StopRequested``, never SMD's own stop) is not a limit:
+nothing is wrong with spending on. So it PARKS the stage rather than tripping
+the halt: no new matter starts, every matter already reading finishes and
+saves its review, and the stop is raised once they have. Halting them would
+throw away the paid turns of every matter in flight, and the resume would pay
+for them again. ``checkpoint`` (the caller's stop check) is asked before each
+new matter starts; a worker that meets the stop itself (the case file's yield
+wait) parks the same way. SMD's stop (``SmdStopRequested``) still trips the
+halt: SMD ended the job, so nothing more is spent on it.
+
 THE SEAT. A read may fetch a document the fetch stage did not (``tools``); the
 seat holds the firm's delegated token, so seat calls take turns
 (:class:`SerialSeat`) rather than risk two token refreshes at once.
@@ -31,6 +42,8 @@ import threading
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from typing import Any, Callable, Iterator
+
+from ..stop_request import SmdStopRequested, StopRequested
 
 
 class Halted(BaseException):
@@ -46,10 +59,30 @@ class Halt:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self.first: BaseException | None = None
+        #: A checkpoint stop: nothing new starts, the matters in flight finish.
+        self.parked: StopRequested | None = None
 
     @property
     def tripped(self) -> bool:
         return self.first is not None
+
+    @property
+    def closed(self) -> bool:
+        """No new matter starts: a stop tripped, or a checkpoint parked the stage."""
+        return self.first is not None or self.parked is not None
+
+    def stop(self, exc: BaseException) -> None:
+        """A checkpoint stop parks; anything else (a limit, SMD's stop, a signal) trips."""
+        if isinstance(exc, StopRequested) and not isinstance(exc, SmdStopRequested):
+            with self._lock:
+                if self.parked is None:
+                    self.parked = exc
+            return
+        self.trip(exc)
+
+    def raised(self) -> BaseException | None:
+        """What the stage raises once its workers are done: a trip before a park."""
+        return self.first if self.first is not None else self.parked
 
     def trip(self, exc: BaseException) -> None:
         with self._lock:
@@ -93,30 +126,45 @@ def _shared(r: Any, halt: Halt) -> Iterator[None]:
         r._seat, r._halt = seat, None
 
 
-def in_parallel(r: Any, items: list[tuple[Any, ...]], fn: Callable[..., None], width: int) -> None:
+def in_parallel(
+    r: Any,
+    items: list[tuple[Any, ...]],
+    fn: Callable[..., None],
+    width: int,
+    checkpoint: Callable[[], None] | None = None,
+) -> None:
     """Run ``fn(*item)`` for every item, at most ``width`` at once. ``fn``
-    handles a matter's own failure; whatever escapes it is a STOP: it trips
-    the halt, nothing new starts, and the first one is raised here, once."""
+    handles a matter's own failure; whatever escapes it is a STOP: nothing new
+    starts, and the first one is raised here, once. A checkpoint stop parks
+    (the matters in flight finish); any other stop trips the halt (they end at
+    their next paid call). ``checkpoint``, when given, is asked before each
+    item starts."""
     if not items:
         return
     halt = Halt()
 
     def guarded(item: tuple[Any, ...]) -> None:
-        if halt.tripped:
+        if halt.closed:
             return
         try:
             fn(*item)
         except Halted:
             return
         except BaseException as exc:  # noqa: BLE001 - a stop of any kind stops the stage; raised below, once
-            halt.trip(exc)
+            halt.stop(exc)
 
     with _shared(r, halt), ThreadPoolExecutor(max_workers=width, thread_name_prefix="read") as pool:
         live: set[Future[None]] = set()
         try:
             for item in items:
-                if halt.tripped:
+                if halt.closed:
                     break
+                if checkpoint is not None:
+                    try:
+                        checkpoint()
+                    except StopRequested as stop:
+                        halt.stop(stop)
+                        break
                 live.add(pool.submit(guarded, item))
                 if len(live) >= width:
                     _done, live = wait(live, return_when=FIRST_COMPLETED)
@@ -125,5 +173,6 @@ def in_parallel(r: Any, items: list[tuple[Any, ...]], fn: Callable[..., None], w
             halt.trip(exc)
             pool.shutdown(wait=True, cancel_futures=True)
             raise
-    if halt.first is not None:
-        raise halt.first
+    stopped = halt.raised()
+    if stopped is not None:
+        raise stopped

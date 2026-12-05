@@ -60,12 +60,15 @@ def _judge(target: dict[str, str] | None) -> Any:
 
 # -- the configuration ------------------------------------------------------------------
 def test_the_drain_list_is_valid_and_holds_no_lane_that_re_pays_work() -> None:
-    # FALSIFIER: list a lane the contract does not declare, or list records or
-    # casefile, whose checkpoints do not save paid work yet, and this fails.
+    # FALSIFIER: list a lane the contract does not declare, or a lane whose
+    # runner keeps no Machine-stop checkpoint (demand, negotiation, litigation
+    # arm SMD's stop only), and this fails. records and casefile keep every
+    # paid answer at their checkpoints since 2026-12-04; the seat marks each lane
+    # it can pause (runners/jobs/tests/test_release_drain.py checks they agree).
     lanes = drain.load_lanes()
-    assert lanes == {"drafting", "medchron"}
+    assert lanes == {"casefile", "drafting", "medchron", "records"}
     assert lanes <= set(job_lanes.QUEUED_LANES)
-    assert not lanes & {"records", "casefile"}
+    assert not lanes & {"demand", "negotiation", "litigation"}
 
 
 def test_a_drain_list_naming_an_unknown_lane_is_refused(tmp_path: Path) -> None:

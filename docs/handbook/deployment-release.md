@@ -406,10 +406,12 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 - **A running job can be paused instead of waited on** (`operator/bin/lib/fleet/drain.py`,
   2026-12-02). A job pauses for a release only when the release does not change that kind of
   job's own code. The kinds a release may pause are listed in `operator/fleet/drain-lanes.yaml`:
-  drafting and the chronology, whose safe points come after work already saved, so a resumed job
-  pays for nothing twice. Records and casefile are not listed because their safe points do not yet
-  save the paid work done so far (a resumed records job asks the matching question again, a
-  casefile job drops a matter's review part way); each is listed once its lane saves that work.
+  drafting, the chronology, records and casefile, whose safe points come after work already saved,
+  so a resumed job pays for nothing twice. Since 2026-12-04 a records job stops only before a stage
+  or between two files it checks for a record, keeping each check's answer, and a casefile job stops
+  only before a stage up to the filing or before a matter starts, once the matters already being
+  read have finished and saved their reviews. From the filing on a casefile job has no safe point,
+  so the release waits for it.
   Changing the list is an ordinary PR and needs no seat release. The first real pause on each
   lane is read back from its "paused for this release:" line (below). Only a release that
   changes the jobs bundle alone can pause a job; an image release waits as before, because drafting

@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from .. import paid
+from .. import paid, stop_request
 from ..limits import LimitHold
 from ..matter import paid as matter_paid
 from . import eventmode, extract as extract_mod, fetch as fetch_mod, inventory
@@ -75,6 +75,11 @@ class RunBase(RunPlumbing):
     _progress: Progress | None = None
     #: Set while a read stage runs matters at once (``workers.in_parallel``).
     _halt: Any = None
+    #: The stages a stop may end the run before (the drafting run's ``_stage``
+    #: checkpoint, shared): every earlier stage is on disk and none of these
+    #: sits between a document filed and its delivery recorded. Empty for a
+    #: lane that keeps no Machine-stop checkpoint (litigation arms SMD's only).
+    CHECKPOINT_STAGES: frozenset[str] = frozenset()
 
     def _plan(self) -> dict[str, Any]:
         raise NotImplementedError
@@ -207,6 +212,8 @@ class RunBase(RunPlumbing):
     def _stage(self, name: str, fn: Callable[[], Any]) -> None:
         if self._is_done(name):
             return
+        if name in self.CHECKPOINT_STAGES:
+            stop_request.check(name)  # a stop or a release's pause: every earlier stage is on disk
         t0 = time.time()
         self.log(f"[{name}] start")
         fn()

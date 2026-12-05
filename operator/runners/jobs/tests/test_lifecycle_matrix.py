@@ -130,6 +130,31 @@ def test_a_drafting_row_agrees_with_the_lanes_tables_and_names_a_test_that_exist
     assert inspect.isfunction(getattr(importlib.import_module(mod_file[:-3]), fn))
 
 
+# ---- a release's pause on records and case file (``lifecycle_matrix.RELEASE_PAUSE_ROWS``) ---------
+
+
+@pytest.mark.parametrize("row", __import__("lifecycle_matrix").RELEASE_PAUSE_ROWS, ids=lambda r: r[0])
+def test_a_release_pause_row_names_a_lane_that_pauses_and_a_test_that_exists(row):
+    """Each pause row's lane is one the fleet may pause and the seat marks as
+    able to, the firm is told nothing, and the test the row names exists."""
+    import inspect
+    from pathlib import Path
+
+    import yaml
+
+    import test_release_pause_records_casefile as pause_t
+    from jobs import casefile_lane, records_lane
+
+    _name, lane, _where, told, test = row
+    listed = yaml.safe_load((Path(__file__).resolve().parents[3] / "fleet" / "drain-lanes.yaml").read_text())["lanes"]
+    cls = {"records": records_lane.RecordsLane, "casefile": casefile_lane.CasefileLane}[lane]
+    assert lane in listed and cls.DRAINS_FOR_RELEASE is True
+    assert told == ""
+    mod_file, _, fn = test.partition("::")
+    assert mod_file == Path(pause_t.__file__).name, test
+    assert inspect.isfunction(getattr(pause_t, fn, None)), test
+
+
 # ---- the chronology's visit-first endings (``lifecycle_matrix.VISIT_FIRST_ROWS``) -----------------
 
 

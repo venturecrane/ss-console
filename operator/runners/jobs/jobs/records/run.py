@@ -29,6 +29,13 @@
 
 A cost limit (:class:`limits.LimitHold`, from the doorway or the page
 finder's hook) is caught only at the top, and becomes the hold reason.
+
+SAFE POINTS (a Machine stop, or a release's pause, ``release_drain.py``). The
+run stops before each stage (:data:`CHECKPOINT_STAGES`, every stage here: the
+files go to the matter after the child has ended, never inside it) and between
+two (record, file) pairs of ``locate`` (``search.locate``), where each pair's
+end state is kept so the resume asks no match again. A resume skips every
+finished stage and pays for nothing twice.
 """
 
 from __future__ import annotations
@@ -61,6 +68,8 @@ from . import (
 from .outcome import REASON, RecordsFailed, RecordsHold, Verdict, proof_ending
 
 STAGES = ("parse", "resolve", "preflight", "locate", "cut", "facts")
+#: The stages a stop may end the run before: all of them (the child files nothing).
+CHECKPOINT_STAGES = frozenset(STAGES)
 #: The statuses a matter named by its number is resolved among.
 MATTER_STATUSES = ("Open", "Pending")
 
@@ -133,6 +142,7 @@ class _ListingCache:
 class RecordsRun(RunBase):
     #: A records job reads no seat: a plain None, shadowing ``RunPlumbing.seat``.
     seat: Any = None
+    CHECKPOINT_STAGES = CHECKPOINT_STAGES
 
     def __init__(
         self,
@@ -190,6 +200,8 @@ class RecordsRun(RunBase):
         for s in STAGES[first:]:
             if s in self._state():
                 self._put(s, {"status": "reopened"})
+        if first <= STAGES.index("locate"):
+            search.forget_tried(self.data)  # a reopened locate asks every pair again
 
     def _records(self) -> list[dict[str, Any]]:
         return list(self._json("records.json"))
@@ -601,4 +613,4 @@ class RecordsRun(RunBase):
         )
 
 
-__all__ = ["STAGES", "CapHook", "RecordsRun"]
+__all__ = ["CHECKPOINT_STAGES", "STAGES", "CapHook", "RecordsRun"]

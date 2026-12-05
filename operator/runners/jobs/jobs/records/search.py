@@ -65,6 +65,16 @@ Item holds live in ``data/item_holds.json`` ``{n: reason}``; the order each
 record tries its files in ``data/order.json``; their scores in
 ``data/scores.json``. A re-run reads the same files in the same order and pays
 for nothing twice.
+
+THE CHECKPOINT (a Machine stop, or a release's pause). ``locate`` stops only
+between two (record, file) pairs. A pair's saved result already pays nothing
+again, but some pairs end with nothing saved (a free extra not found, a match
+that did not answer, a match on a dear file's read pages that did not find),
+and the resume would ask their match again. So each pair's end state is kept
+in ``data/tried.json`` as it ends, and the resumed pass replays it rather than
+asking. The file lives only across a stop: a pass that ends any other way
+removes it, and so does reopening ``locate``, so a held job resumed later, or
+a re-run, decides every pair afresh exactly as before.
 """
 
 from __future__ import annotations
@@ -85,6 +95,8 @@ from .outcome import RecordsHold
 ORDER = "order.json"
 HOLDS = "item_holds.json"
 SCORES = "scores.json"
+#: Each (record, file) pair's end state while a stopped ``locate`` waits to resume.
+TRIED = "tried.json"
 #: Characters of a file id a hold or log line names it by.
 ID_PREFIX = 8
 NO_FILE = "scope_unresolved: no file on the matter is named for this record"
@@ -383,11 +395,30 @@ def _try_one(
     return "next", ""
 
 
+def forget_tried(data: Path) -> None:
+    """No pair is replayed: the next ``locate`` decides every pair afresh."""
+    (data / TRIED).unlink(missing_ok=True)
+
+
 def locate(run: Any, hook: Any, stop_cls: type[BaseException]) -> None:
-    """Every record through its candidates, best first, until it is found."""
+    """Every record through its candidates, best first, until it is found.
+    Stopped between two pairs, the pairs already tried are kept for the
+    resume (:data:`TRIED`); any other ending forgets them."""
+    try:
+        _locate(run, hook, stop_cls)
+    except stop_request.StopRequested:
+        raise
+    except BaseException:
+        forget_tried(run.data)
+        raise
+    forget_tried(run.data)
+
+
+def _locate(run: Any, hook: Any, stop_cls: type[BaseException]) -> None:
     files = run._json("files.json")
     holds = item_holds(run.data)
     scores = _read(run.data / SCORES, {}) or {}
+    tried: dict[str, dict[str, list[str]]] = _read(run.data / TRIED, {}) or {}
     for rec in run._records():
         n = int(rec["n"])
         if n in holds:
@@ -399,7 +430,13 @@ def locate(run: Any, hook: Any, stop_cls: type[BaseException]) -> None:
             stop_request.check("records")
             extra = int((scores.get(str(n)) or {}).get(fid, 1)) == 0
             named = named or not extra
-            state, reason = _try(run, n, fid, rec, files[fid], hook, stop_cls, extra, fid in documents)
+            done = tried.get(str(n), {}).get(fid)
+            if done is not None:
+                state, reason = str(done[0]), str(done[1])
+            else:
+                state, reason = _try(run, n, fid, rec, files[fid], hook, stop_cls, extra, fid in documents)
+                tried.setdefault(str(n), {})[fid] = [state, reason]
+                dump(run.data / TRIED, tried)
             if state == "found":
                 found = True
                 if rec.get("every"):
@@ -427,6 +464,8 @@ __all__ = [
     "NO_FILE",
     "ORDER",
     "SCORES",
+    "TRIED",
+    "forget_tried",
     "item_holds",
     "locate",
     "locate_one",

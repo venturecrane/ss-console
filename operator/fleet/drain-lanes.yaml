@@ -17,11 +17,15 @@
 # the release's usual idle wait is left running and the seat is skipped as
 # waiting_idle, as before. Nothing is ever killed.
 #
-# Not listed, and why:
-#   * records and casefile: their checkpoints do not save paid work yet. A
-#     records job resumed re-asks the match call for every unsaved pair, and a
-#     casefile job abandons a matter's review part way. Each is added once its
-#     lane saves that work at the checkpoint (the seat must mark it too).
+# records (a colleague's documents) is listed because it stops only before a
+# stage or between two (record, file) pairs, each pair's end state kept
+# (records/search.py TRIED), so the resume asks no match again; its files go to
+# the matter after the job's own process has ended.
+#
+# casefile (the Case File Manager) is listed because it stops only before a
+# stage up to the filing, or before a matter starts, after every matter already
+# reading has finished and saved its review (litigation/workers.py
+# in_parallel); from the filing on it has no safe point, so a release waits.
 #
 # medchron (the chronology) is listed because its safe points sit after saved
 # work (stage boundaries; vision batches re-attach; calls in flight finish and
@@ -30,5 +34,7 @@
 # Lane names must be queued lanes of operator/contracts/job-lanes.yaml
 # (operator/bin/tests/test_fleet_drain.py fails otherwise).
 lanes:
+  - casefile
   - drafting
   - medchron
+  - records
