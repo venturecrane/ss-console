@@ -43,6 +43,7 @@ import re
 from typing import Any, Hashable, Iterable
 
 from ..medchron.update.values import clinical_values, fact_number_list, fact_numbers, norm_number
+from ..medchron.visits.signals import date_spans
 from . import visit_check_negation as N
 from .visit_check_negation import NEGATION as NEGATION, content as content, stem as stem
 
@@ -92,14 +93,30 @@ def _level(m: re.Match[str]) -> str:
 _SLASH = re.compile(r"(?<=\d)[ \t]*/[ \t]*(?=\d)")
 #: A score out of ten in words ("6 of 10", "6 out of 10"): the same value as "6/10".
 _OUT_OF_TEN = re.compile(r"(?i)\b(\d{1,2})\s+(?:out\s+)?of\s+10\b(?![./]?\d)")
+#: A comma between two numbers with no space, not a thousands separator ("68,21", "Sep 5,2024").
+_BARE_COMMA = re.compile(r"(?<=\d),(?=\d)(?!\d{3}(?!\d))")
 
 
-def prep(text: str) -> str:
-    """Citations out; a slash between numbers closed up and a score "of 10" as "/10"; dates
-    in one spelling (m/d/yyyy); thousands separators out."""
+def _dates(t: str) -> str:
+    """Every date the cut reads (``visits.signals``), in one spelling (m/d/yyyy), a time
+    glued to its year set apart."""
+    out, at = [], 0
+    for a, b, iso in date_spans(t):
+        if a >= at:
+            y, m, d = iso.split("-")
+            out += [t[at:a], f"{int(m)}/{int(d)}/{y}", " " * t[b : b + 1].isdigit()]
+            at = b
+    return "".join([*out, t[at:]])
+
+
+def prep(text: str, *, v1: bool = False) -> str:
+    """Citations out; dates in one spelling (m/d/yyyy); thousands separators out. Not `v1`
+    (the spelling ``facts_check`` keeps): a slash between numbers closed up, a score "of 10"
+    as "/10", a bare comma between numbers spaced, and every date the cut reads."""
     t = CITES.sub(" ", text or "")
     t = _PHONE.sub(" ", t)
-    t = _OUT_OF_TEN.sub(r"\1/10", _SLASH.sub("/", t))
+    if not v1:
+        t = _dates(_BARE_COMMA.sub(", ", _OUT_OF_TEN.sub(r"\1/10", _SLASH.sub("/", t))))
     t = _LEVEL.sub(_level, _LEVEL_RUN.sub(_level, _OCR_YEAR.sub(r"\1\2", t)))
     t = _MDY_NAME.sub(lambda m: f"{MONTHS[m.group(1).lower()]}/{int(m.group(2))}/{m.group(3)}", t)
     t = _DMY_NAME.sub(lambda m: f"{MONTHS[m.group(2).lower()]}/{int(m.group(1))}/{m.group(3)}", t)
@@ -120,9 +137,9 @@ def key_of(tok: str) -> str:
     return f"t {int(m.group(1)):02d}:{m.group(2)}" if m else tok
 
 
-def number_keys(text: str) -> list[str]:
-    """The values `text` states outside its citations, one key each."""
-    return sorted({key_of(t) for t in fact_numbers(prep(text))})
+def number_keys(text: str, *, v1: bool = False) -> list[str]:
+    """The values `text` states outside its citations, one key each (``prep``'s `v1`)."""
+    return sorted({key_of(t) for t in fact_numbers(prep(text, v1=v1))})
 
 
 def key_pool(text: str) -> set[str]:
@@ -174,11 +191,14 @@ def _place(sents: list[str], j: int) -> str:
     return f"{m.group(1) if m else ''} {heading}"
 
 
-def negated_in(objs: tuple[str, ...], text: str) -> bool:
+def negated_in(objs: tuple[str, ...], text: str, *, v1: bool = False) -> bool:
     """One sentence of `text` (a dangling cue carried) negates every key word of `objs`, or
-    negates some of them and names the rest in its label or the heading just before it
-    ("No eye itching" is "Eyes: negative for redness and itching")."""
+    (not `v1`, the reading ``facts_check`` keeps) negates some of them and names the rest in
+    its label or the heading just before it ("No eye itching" is "Eyes: negative for redness
+    and itching")."""
     sents = N.carried(sentences(text))
+    if v1:
+        return any(N.states(objs, N.negated_text(s, v1=True)) for s in sents)
     for j, s in enumerate(sents):
         neg = N.negated_text(s)
         inside = tuple(w for w in objs if N.states((w,), neg))
@@ -188,10 +208,10 @@ def negated_in(objs: tuple[str, ...], text: str) -> bool:
     return not objs and bool(sents)
 
 
-def parts(sentence: str) -> list[tuple[str, bool]]:
-    """The sentence as (text, inside a negation's scope) segments."""
+def parts(sentence: str, *, v1: bool = False) -> list[tuple[str, bool]]:
+    """The sentence as (text, inside a negation's scope) segments (``N.spans``' `v1`)."""
     out, at = [], 0
-    for a, b in N.spans(sentence):
+    for a, b in N.spans(sentence, v1=v1):
         out += [(sentence[at:a], False), (sentence[a:b], True)]
         at = b
     return [*out, (sentence[at:], False)]

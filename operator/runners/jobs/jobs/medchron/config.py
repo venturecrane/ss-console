@@ -122,8 +122,11 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         "visit_check_hold": ("list[str]", False),
         # Which visit_check flags ask the model for a paid repair (stages/
         # visit_check.py REPAIR_CLASSES); the rest are recorded, never asked.
-        # Absent means citation, number, negation, length.
+        # Absent means citation, number, length.
         "visit_repair_on": ("list[str]", False),
+        # New paid requests a resume of a held map may make (stages/
+        # map_resume.py); over it the job holds before paying. Absent means 5.
+        "resume_new_paid_max": ("int", False),
         # Each visit's word ceiling (medchron/visits/words.py): the lesser of
         # kept pages x visit_words_per_page and visit_words_cap by the visit's
         # kind (own, discharge, study, session), never under visit_words_floor.

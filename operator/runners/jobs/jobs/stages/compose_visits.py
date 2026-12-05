@@ -133,6 +133,12 @@ def run(sr: StageRun, d: Path, system: str, max_tokens: int) -> int:
     system = system_prompt(system)
     rows = _rows(d)
     sr.log(f"compose: {len(rows)} visit packets and residual windows (visit_cut), max_tokens={max_tokens}")
+    if (d / HOLDS).is_file():  # a resume of a held map: never silently re-buy its entries (``map_resume``)
+        from ..medchron import form as FORM
+        from ..medchron.config import WRITER_FACTS
+        from . import map_resume as MR
+
+        sr = MR.guard(sr, d, rows, FORM.visit_writer(sr) == WRITER_FACTS)
     rc = _write(sr, d, rows, system, max_tokens)
     if rc:
         return rc

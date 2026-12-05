@@ -19,11 +19,20 @@ from __future__ import annotations
 
 import math
 import re
+from functools import partial
 from typing import Iterable
 
+from ...stages import visit_check_rules as R
 from ...stages.visit_check_negation import BACKWARD, FORWARD, carried, content, key
-from ...stages.visit_check_rules import CITES, in_pool, negated_in, number_keys, parts, sentences
+from ...stages.visit_check_rules import CITES, in_pool, sentences
 from .facts_merge import LATERAL, Row, digits, weak
+
+# The page check's later readings (a list's last item, a label naming the place, a
+# loosely spaced score) stay out of here: a held job's written entries keep the verdicts
+# they were written against (``tests/test_visit_facts_check_pinned.py``).
+number_keys = partial(R.number_keys, v1=True)
+parts = partial(R.parts, v1=True)
+negated_in = partial(R.negated_in, v1=True)
 
 #: Words a sentence must repeat to state a row that has them: its side, and its
 #: severity or degree (a fact with "severe" dropped is a lost fact).
@@ -99,15 +108,30 @@ def _item_negated(segs: list[tuple[str, bool]], i: int) -> bool:
     return True
 
 
+#: A negated list's last item that ``parts`` leaves outside the scope: ", or neck stiffness".
+_LAST_ITEM = re.compile(r"\s*,?\s*(?:or|and|nor)\s+(?P<item>.*?)\s*(?:;|\bbut\b|$)", re.I | re.S)
+
+
+def _last_item(segs: list[tuple[str, bool]], i: int) -> str:
+    """Segment `i`'s text that is the last item of the negated list before it, else "" (``parts``
+    alternates, so a segment after the first follows a negation's scope)."""
+    m = _LAST_ITEM.match(segs[i][0])
+    if not m or i == 0 or FORWARD.search(m["item"]):
+        return ""
+    return m["item"]
+
+
 def _only_negated(word: str, text: str) -> bool:
-    """`text` states `word`, and every time inside a negated list item (``_item_negated``)."""
+    """`text` states `word`, and every time inside a negated list item (``_item_negated``),
+    a list's last item after ", or" counted as one."""
     seen = False
     for s in carried(sentences(text)):
         segs = parts(s)
         for i, (seg, neg) in enumerate(segs):
             if word not in content(seg):
                 continue
-            if not (neg and _item_negated(segs, i)):
+            item = seg if neg else _last_item(segs, i)
+            if not (word in content(item) and _item_negated(segs, i)):
                 return False
             seen = True
     return seen

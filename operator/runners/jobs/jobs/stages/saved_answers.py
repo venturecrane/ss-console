@@ -99,6 +99,18 @@ def saved_path(cache_dir: Path, kind: str, system: str, model: str, user: str) -
     return Path(cache_dir) / f"{kind}-{request_hash(system, model, user)[:32]}.json"
 
 
+def saved(
+    system: str, model: str, user: str, cache_dir: Path, kind: str, validate: Callable[[Any, int], Any] | None = None
+) -> Any:
+    """The saved answer `ask` would return without paying, or None: $0, nothing written (a resume's count)."""
+    h = request_hash(system, model, user)
+    got = _read(Path(cache_dir) / f"{kind}-{h[:32]}.json")
+    if got is None or got.get("hash") != h or got.get("stop_reason") in ("max_tokens", "refusal"):
+        return None
+    check = validate or (lambda data, _attempt: data)
+    return check(parse_json(str(got.get("text") or "")), int(got.get("attempt") or 1))
+
+
 def ask(
     client: Any,
     system: str,

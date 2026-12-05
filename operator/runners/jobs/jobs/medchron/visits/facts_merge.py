@@ -49,10 +49,15 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Iterable
 
+from ...stages import visit_check_rules as R
 from ...stages.visit_check_negation import NEGATION, stem
-from ...stages.visit_check_rules import number_keys
+
+#: The page check's later number spellings stay out: a held job's saved rows merge as
+#: they did when its entries were written (``facts_check`` keeps the same reading).
+number_keys = partial(R.number_keys, v1=True)
 
 #: The categories a row may carry.
 CATS = ("history", "complaint", "exam", "vital", "result", "impression", "medication", "treatment", "plan")

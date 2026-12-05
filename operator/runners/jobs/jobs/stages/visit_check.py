@@ -41,9 +41,11 @@ default ``citation``, ``number``, ``repeats``): a citation of a page that is
 not a kept, set-aside or addendum page of the visit; a number on no kept
 page of the visit (one on another kept page widens the citation by code); a
 visit with more than one entry, or a non-history visit with none. Negation,
-"finding" and coverage problems are named in the repair request and, left
-after it, counted in ``reported_by_class`` and never hold, unless the firm
-lists their class (``coverage`` then holds over ``visit_check_max_misses``).
+"finding" and coverage problems are counted in ``reported_by_class`` and never
+hold, unless the firm lists their class (``coverage`` then holds over
+``visit_check_max_misses``). Which flags ask for the paid repair is its own
+lever (``levers.visit_repair_on``, REPAIR_CLASSES; default ``citation``,
+``number``, ``length``): a flag of another class is recorded, never asked.
 
 Exits: 0 delivered (entries rewritten, a ``check`` counts row in visits.json);
 2 held (a held class left after the repair, or a visit with no entry); 3 held
@@ -105,11 +107,11 @@ DEFAULT_HOLD = ("citation", "number", "repeats")
 #: The flags that ask the model for a paid repair (``levers.visit_repair_on``); the others are recorded and
 #: reported and never asked about. 2026-12-05: under the fact-list writer the coverage rule asked back what the
 #: list leaves out on purpose and lengthened correct entries (105 repairs on one real job, most for coverage
-#: or a finding), so by default only a wrong citation, number or negation, or an entry over its ceiling, is.
-#: A ``bare_number`` (a number found only on another page) is of the number class here.
+#: or a finding); then 100 of 102 were for negation, 9 of 10 sampled false. So by default only a wrong citation
+#: or number, or an entry over its ceiling, is. A ``bare_number`` (on another page only) is of the number class.
 REPAIR_CLASSES = ("citation", "number", "negation", "finding", "coverage", "length")
 REPAIR_LEVER = "visit_repair_on"
-DEFAULT_REPAIR_ON = ("citation", "number", "negation", "length")
+DEFAULT_REPAIR_ON = ("citation", "number", "length")
 RECORD, ANSWERS, ORIG = "visit_check.json", "visit_answers", "visit_check"
 FILES = ("entries.md", "merged.md")
 PROMPT = "visit-check-repair-system"
@@ -301,6 +303,8 @@ class Result:
     words: int = 0
     long: int = 0
     dropped: int = 0
+    #: Paragraphs with a held flag the repair removed: no page of the visit states them.
+    removed: int = 0
     #: The repair request was too large for the model and never sent: the entry stands as code checked it.
     unsent: bool = False
 
@@ -317,8 +321,16 @@ def _rewidth(e: Entry, problems: list[dict], alias: dict[str, Hashable]) -> int:
     return n
 
 
+def own_names(v: VisitPages, alias: dict[str, Hashable]) -> dict[str, Hashable]:
+    """`alias` with this visit's own file names numbered as its pages are (by file id): the exhibit map
+    spells a file name+ext, so two files can share one spelling there, and a ``(FILE: name, ...)`` cite
+    of the visit's own file read as the other file's exhibit, a false citation flag (2026-12-05)."""
+    return {**alias, **{nm: k[0] for k, nm in v.names.items() if isinstance(k[0], int)}}
+
+
 def check(e: Entry, v: VisitPages, alias: dict[str, Hashable], cover: bool = True) -> Result:
     """Fabrication (citations widened in place); coverage only for a visit's entry."""
+    alias = own_names(v, alias)
     paras = [e.blocks[i] for i in e.paras()]
     r = Result(problems=fabrication(paras, v.pages, alias, v.also, bare=cover))
     r.widened = _rewidth(e, r.problems, alias)
@@ -356,7 +368,7 @@ def apply_repair(
     A ``(FILE: name, ...)`` cite in a returned text numbers as this visit's own
     page of that name does (its packet's file id), else as ``alias``."""
     paras = e.paras()
-    own = {**alias, **{nm: k[0] for k, nm in v.names.items() if isinstance(k[0], int)}}
+    own = alias = own_names(v, alias)
 
     def problems(text: str) -> list[dict]:
         return unfixable(fabrication([text], v.pages, alias, v.also))
@@ -383,9 +395,14 @@ def apply_repair(
             r.accepted += 1
         else:
             r.rejected += 1
-    gone = droppable(e, [paras[int(x[1:]) - 1] for x in reply.get("drop") or []]) if r.long else []
+    asked = [paras[int(x[1:]) - 1] for x in reply.get("drop") or []]
+    # A paragraph with a held flag may be removed: no page of the visit states it (re-cite or remove).
+    unsupported = [i for i in asked if any(p["kind"] in hold for p in problems(e.blocks[i]))]
+    gone = droppable(e, [i for i in asked if i not in unsupported]) if r.long else []
     r.dropped += len(gone)
-    r.rejected += len(reply.get("drop") or []) - len(gone)
+    r.removed += len(unsupported)
+    r.rejected += len(asked) - len(gone) - len(unsupported)
+    gone += unsupported
     for i in gone:
         e.blocks[i] = ""  # emptied in place, so the added paragraphs' places hold
     for at, text in sorted(adds, key=lambda a: -a[0]):
@@ -468,6 +485,7 @@ def run_visit(
     apply_repair(e, v, reply, alias, done, hold)
     after = check(e, v, alias, cover)
     after.repaired, after.accepted, after.rejected, after.dropped = True, done.accepted, done.rejected, done.dropped
+    after.removed = done.removed
     after.widened += r.widened
     return after
 
@@ -564,8 +582,19 @@ def counts(
         "misses_by_kind": dict(Counter(k for r in rs for k, _ in r.missed)),
         "held": sum(held(r, hold, max_misses) for r in rs),
         "over_ceiling": sum(bool(r.long) for r in rs), "dropped_for_length": sum(r.dropped for r in rs),
+        "removed_unsupported": sum(r.removed for r in rs),
         "repair_too_large": sum(r.unsent for r in rs),
     }  # fmt: skip
+
+
+def held_visits(p: Plan, results: dict[str, Result], hold: tuple[str, ...], max_misses: int) -> list[dict]:
+    """Each held visit (or residual entry) by id, date and the held classes left on it, so it can be
+    fixed by hand: ids, dates and class names only, never a word of the record."""
+    out = [{"visit": k, "date": p.visits[k].date if k in p.visits else "",
+            "classes": sorted({x["kind"] for x in r.problems if x["kind"] in hold}
+                              | ({"coverage"} if "coverage" in hold and len(r.missed) > max_misses else set()))}
+           for k, r in results.items() if held(r, hold, max_misses)]  # fmt: skip
+    return out + [{"visit": k, "date": p.visits[k].date, "classes": ["no entry"]} for k in p.empty]
 
 
 def run(sr: Any) -> int:
@@ -606,9 +635,13 @@ def run(sr: Any) -> int:
             return EXIT_INFRA
     row = record({}, results)
     if row["held"] or (p.empty and "repeats" in hold):
-        record({"held": "a held class left after the repair, or a visit with no entry"}, results)
+        named = held_visits(p, results, hold, max_misses)
+        record({"held": "a held class left after the repair, or a visit with no entry", "held_visits": named},
+               results)  # fmt: skip
         sr.log(f"visit_check: HELD, {row['held']} visit(s) or residual entries fail "
                f"({row['held_by_class']}), {len(p.empty)} visit(s) without an entry")  # fmt: skip
+        for h in named[:20]:
+            sr.log(f"  held {h['visit']} {h['date']}: {', '.join(h['classes'])}")
         return EXIT_HELD
     if row["reported_by_class"]:
         sr.log(f"visit_check: reported, not held: {row['reported_by_class']}")

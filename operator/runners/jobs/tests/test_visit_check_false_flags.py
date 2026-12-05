@@ -48,11 +48,39 @@ def test_a_pain_score_off_its_page_widens_to_the_page_printing_it() -> None:
     assert [(p["kind"], p["widen_to"]) for p in got] == [("number", [("a.pdf", 2)])]
 
 
-def test_facts_check_reads_the_same_spellings() -> None:
+def test_a_date_in_another_spelling_is_the_same_date() -> None:
+    """Dates compare as dates, in every spelling the cut reads (``visits.signals``)."""
+    printed = ("Seen 09/05/2024.", "Seen Sep 5, 2024.", "Seen September 5 2024.", "Seen 9/5/24.",
+               "Seen Sep 5,2024.", "Seen 05-Sep-2024.", "Seen 5-SEP-24.", "Seen 05Sep2024.",
+               "Seen 2024-09-05T10:15.", "Seen 05-Sep-202410:15 AM.", "Seen 9/ 5/ 2024.")  # fmt: skip
+    for page in printed:
+        for entry in ("Seen on 9/5/2024.", "Seen on September 5, 2024."):
+            assert flags(entry, page) == [], (entry, page)
+    assert ("number", "9/6/2024") in flags("Seen on 9/6/2024.", "Seen 05-Sep-2024.")
+    assert ("number", "9/6/2024") in flags("Seen on 9/6/2024.", "Seen Sep 5,2024.")
+
+
+def test_numbers_joined_by_a_bare_comma_are_each_on_the_page() -> None:
+    """ "68,21" (a table's columns, no space) is two values; "1,234" is still one."""
+    for entry in ("Heart rate 68.", "Respiratory rate 21."):
+        assert flags(entry, "Vitals 128/68,68,21,98.6") == [], entry
+    assert R.key_pool("Count 1,234 and 12,345,678") == {"1234", "12345678"}
+    assert ("number", "67") in flags("Heart rate 67.", "Vitals 68,21")
+
+
+def test_a_signed_scale_value_is_the_same_magnitude_on_the_page() -> None:
+    for page in ("Pain change of -3/10.", "Pain 7/10 -> 4/10 (-3/10).", "Pain change: +3/10", "Pain change - 3 /10"):
+        assert flags("Pain improved by 3/10.", page) == [], page
+    assert ("number", "3/10") in flags("Pain improved by 3/10.", "Pain change of -4/10.")
+
+
+def test_facts_check_keeps_its_own_spellings() -> None:
+    """The page check's looser score spelling stays out of facts_check: a held job's written
+    entries keep their verdicts (``test_visit_facts_check_pinned``)."""
     row = Row("p", "complaint", "Neck pain 6/10", False)
-    assert FC.missing_rows([row], "Neck pain was 6 /10.") == []
-    assert FC.missing_rows([row], "Neck pain was rated 6 out of 10.") == []
-    assert FC.missing_rows([row], "Neck pain was 7 /10.") == [row]
+    assert FC.missing_rows([row], "Neck pain was 6/10.") == []
+    assert FC.missing_rows([row], "Neck pain was 6 /10.") == [row]
+    assert FC.missing_rows([row], "Neck pain was rated 6 out of 10.") == [row]
 
 
 # ---- 2. one negation across a list covers every item --------------------------------------

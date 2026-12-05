@@ -296,7 +296,7 @@ def test_the_control_passes_with_report_only_counts_recorded(tmp_path: Path) -> 
         ("BP 124/88", "BP 134/88"),
         ("Cyclobenzaprine 10 mg", "Cyclobenzaprine 15 mg"),
         ("(Exhibit 1 - p. 2)", "(Exhibit 3 - p. 1)"),
-    ],  # fmt: skip
+    ],
     ids=["changed vital", "changed dose", "citation moved to another visit"],
 )
 def test_each_mutation_of_a_held_class_holds(tmp_path: Path, change: tuple[str, str]) -> None:
@@ -308,25 +308,37 @@ def test_each_mutation_of_a_held_class_holds(tmp_path: Path, change: tuple[str, 
 
 
 @pytest.mark.parametrize(
-    "change, kind, paid",
+    "change, kind, widen",
     [
-        (("No loss of consciousness.", "Loss of consciousness."), "finding", False),
-        (("No loss of consciousness.", ""), "coverage", False),
-        (("No loss of consciousness.", "No loss of consciousness. No chest pain."), "negation", True),
-    ],  # fmt: skip
-    ids=["dropped negation", "deleted no loss of consciousness", "negation not on the page"],
+        (("No loss of consciousness.", "Loss of consciousness."), "finding", None),
+        (("No loss of consciousness.", ""), "coverage", None),
+        (("No loss of consciousness.", "No loss of consciousness. No chest pain."), "negation", None),
+        (("No loss of consciousness.", "No loss of consciousness. No chest pain."), "negation", "negation"),
+    ],
+    ids=[
+        "dropped negation",
+        "deleted no loss of consciousness",
+        "negation not on the page",
+        "negation not on the page, the firm widens the lever",
+    ],
 )
-def test_negation_finding_and_coverage_are_reported_never_held_and_only_a_negation_is_repaired(
-    tmp_path: Path, change: tuple[str, str], kind: str, paid: bool
+def test_negation_finding_and_coverage_are_reported_never_held_and_repaired_only_when_a_firm_asks(
+    tmp_path: Path, change: tuple[str, str], kind: str, widen: str | None
 ) -> None:
-    """A finding or coverage flag is recorded and reported and asks for no paid repair (``visit_repair_on``):
-    under the fact-list writer it asked back what the list leaves out and lengthened correct entries."""
+    """A negation, finding or coverage flag is recorded and reported and asks for no paid repair by default
+    (``visit_repair_on``): on one real job 100 of 102 repair requests were for negation, and 9 of 10 sampled
+    were false; coverage asked back what the fact list leaves out. A firm may widen the lever."""
     d = build2(tmp_path, FAITHFUL.replace(*change))
-    code, rec, asked = outcome(d, Client([EMPTY]) if paid else Raises())
+    lever = {V.REPAIR_LEVER: [*V.DEFAULT_REPAIR_ON, widen]} if widen else None
+    code, rec, asked = outcome(d, Client([EMPTY]) if widen else Raises(), lever)
     assert code == 0 and rec["held"] == 0 and rec["held_by_class"] == {}, rec
     assert rec["reported_by_class"].get(kind), rec["reported_by_class"]
-    assert ("chest" in asked) if paid else asked == "", "only a negation asks for a repair"
+    assert ("chest" in asked) if widen else asked == "", "a repair only for a class the firm asked for"
     assert "check" in json.loads((d / "visits.json").read_text(encoding="utf-8"))
+
+
+def test_the_default_repair_classes_are_citation_number_and_length() -> None:
+    assert V.DEFAULT_REPAIR_ON == ("citation", "number", "length")
 
 
 def test_a_repair_asked_for_a_number_does_not_list_a_coverage_miss_unless_the_firm_widens_it(

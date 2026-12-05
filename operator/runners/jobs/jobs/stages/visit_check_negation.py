@@ -187,15 +187,17 @@ def noun_like(item: str) -> bool:
     return not any(w in FINITE for w in words)
 
 
-def spans(sentence: str, backward: bool = True) -> list[tuple[int, int]]:
-    """The negated stretches of one sentence (the module's scope rule)."""
+def spans(sentence: str, backward: bool = True, *, v1: bool = False) -> list[tuple[int, int]]:
+    """The negated stretches of one sentence (the module's scope rule). `v1`: the reading
+    before a list's last item ran on (``facts_check`` keeps it, so a held job's written
+    entries get the verdicts they were written against)."""
     s = mask(sentence)
     out: list[tuple[int, int]] = []
     for ca, cb in _clauses(s):
         active = per_item = False
         for a, b in _items(s, ca, cb):
             t = s[a:b]
-            if not t.strip():  # between ", and" / ", or": the list runs on to its last item
+            if not t.strip() and not v1:  # between ", and" / ", or": the list runs on to its last item
                 continue
             m = FORWARD.search(t)
             if m:
@@ -284,8 +286,8 @@ def objects(sentence: str, backward: bool = True) -> list[tuple[str, ...]]:
     return out
 
 
-def negated_text(sentence: str) -> str:
-    return " ".join(sentence[a:b] for a, b in spans(sentence))
+def negated_text(sentence: str, *, v1: bool = False) -> str:
+    return " ".join(sentence[a:b] for a, b in spans(sentence, v1=v1))
 
 
 def _squash(text: str) -> str:
