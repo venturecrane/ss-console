@@ -44,7 +44,7 @@ from . import library_examples as examples
 from . import grounding, notes as notes_mod, parties as parties_mod, settle as settle_mod, response_owned, unit_holds
 from . import amended, exhibit_index, exhibit_plan, exhibit_stage, repair_budget, repair_guard, served as served_mod
 from .meetconfer import memo as mc_memo
-from .paper import conform
+from .paper import conform, habits as paper_habits
 from .forms import lane_hook as form_hook
 from .rulebook import hook as rule_hook
 from .finish_review import FINAL, FinishReview
@@ -514,6 +514,7 @@ class Finish(FinishReview):
             raise DraftingFailed(
                 "format_check: the format check refused the rendered document: " + "; ".join(res.fails)[:400]
             )
+        paper_habits.stop_if_departs(self, u, path)  # every firm paper of its kind shares it (paper/habits.py)
         index = self._alone_index(u, dest, fmt, paper, made_in, digest, cites)
         self._uwrite(
             u,

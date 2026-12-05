@@ -83,6 +83,7 @@ REASON_CODES = (
     # no finished document of the firm's): failed before anything is paid, SMD's, the firm told
     # nothing; never SMD's starter in its place (exemplar_gate.py).
     "no_firm_exemplar",
+    "firm_paper_departure",
     # The request serves a set on a name that is none of the matter's parties, or two of them (parties.py):
     # failed before any compose, SMD alerted; never a guess.
     "party_unknown",

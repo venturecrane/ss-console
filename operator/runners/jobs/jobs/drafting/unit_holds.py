@@ -19,6 +19,10 @@ response job: a later set was never composed. Each served set is its own unit
   set's reason named (one set: its own reason, exactly as before).
 
 A propounded set (``discovery_set``) or a one-document job ends as it always did.
+
+2026-12-04: a served set whose rendered draft departs from a habit every one
+of the firm's own papers of its kind shares (``paper/habits.CODE``) is held the
+same way: one set on the wrong paper holds that set, not the whole job.
 """
 
 from __future__ import annotations
@@ -30,9 +34,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .outcome import DraftingFailed
+from .paper.habits import CODE as PAPER
 
 HOLDS = "unit-holds.json"
 CODE = "audit_unrepaired"
+#: The endings a served set is held on, the job going on without it.
+HELD_CODES = (CODE, PAPER)
 _WHY = "held for SMD; the other sets went on"
 _LOCK = threading.Lock()
 
@@ -52,7 +59,7 @@ def guarded(run: Any, unit: Any, work: Callable[[], None]) -> None:
     try:
         work()
     except DraftingFailed as exc:
-        if not (_holdable(run, unit) and str(exc).startswith(CODE + ":")):
+        if not (_holdable(run, unit) and str(exc).startswith(tuple(c + ":" for c in HELD_CODES))):
             raise
         with _LOCK:
             held = load(run.data)
@@ -74,7 +81,11 @@ def _page(run: Any, unit: Any, reason: str) -> None:
         "job_id": str(run.job.job_id),
         "set": unit.label,
         # Each finding kind's name, however the reason words its places ("DRIFTS at No. 2").
-        "kinds": [*(dict.fromkeys(re.findall(r"\b[A-Z][A-Z_]{2,}\b", m.group(2))) if m else []), "held for SMD"],
+        "kinds": [
+            *(dict.fromkeys(re.findall(r"\b[A-Z][A-Z_]{2,}\b", m.group(2))) if m else []),
+            *(["firm paper"] if reason.startswith(PAPER + ":") else []),
+            "held for SMD",
+        ],
         "count": int(m.group(1)) if m else 1,
         "why": _WHY,
     }
@@ -106,9 +117,12 @@ def after(run: Any) -> None:
             rb._write(p, [r for r in rec if r.get("why") != _WHY])
     if len(rows) == 1:
         raise DraftingFailed(rows[0]["reason"])
+    # The sets' own code when they share one (every set off the firm's paper), else the audit's, as before.
+    codes = {r["reason"].partition(":")[0] for r in rows}
+    code = codes.pop() if len(codes) == 1 else CODE
     raise DraftingFailed(
-        f"{CODE}: every served set was held for SMD: "
-        + "; ".join(f"{r['label']}: {r['reason'].removeprefix(CODE + ': ')}" for r in rows)
+        f"{code}: every served set was held for SMD: "
+        + "; ".join(f"{r['label']}: {r['reason'].removeprefix(code + ': ')}" for r in rows)
     )
 
 
@@ -139,4 +153,4 @@ def mark(rows: list[dict[str, Any]], plan: list[dict[str, Any]], data: Path) -> 
     ]
 
 
-__all__ = ["CODE", "HOLDS", "after", "guarded", "live", "load", "mark", "note_lines"]
+__all__ = ["CODE", "HELD_CODES", "HOLDS", "after", "guarded", "live", "load", "mark", "note_lines"]

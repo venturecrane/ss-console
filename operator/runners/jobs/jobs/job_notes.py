@@ -179,6 +179,7 @@ DRAFTING_NEXT = {
     "rule_uncoded": "a rule the firm recorded has no code yet; finish this request by hand",
     "no_firm_exemplar": "no firm Word file for this kind, or the pin is SMD's starter: pin or accept one, then resume",
     "firm_base_unfit": "the firm's file cannot be used (reason says why): fix the pin or library, then resume",
+    "firm_paper_departure": "the draft is off a habit all the firm's papers of its kind share: fix its paper, then resume",
 }
 
 
