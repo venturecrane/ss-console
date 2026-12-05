@@ -1081,6 +1081,13 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
      "test_drafting_rulebook_stage.py::test_a_sentence_that_also_says_something_else_is_never_cut"),
     ("email_change_left_still_holds", "held_for_smd", "smd", ("failed",), "", "smd_resume",
      "test_drafting_revise_onepath_review.py::test_an_email_change_left_still_holds_beside_a_firm_rule_left"),
+    # Firm style matcher (2026-12-04): a first draft of responses is laid on the firm's own filed
+    # responses to an earlier set on the matter, ahead of the library's file and the pin; a matter
+    # with none, or none usable, is drafted on the library's file or the pin as before.
+    ("first_draft_on_the_matters_own_filed_paper", "", "firm", ("delivered",), "", "",
+     "test_drafting_matter_base.py::test_the_drafting_job_lays_the_draft_on_the_matters_own_paper_ahead_of_the_pin"),
+    ("no_filed_paper_on_the_matter_drafts_as_before", "", "firm", ("delivered",), "", "",
+     "test_drafting_matter_base.py::test_a_matter_with_no_filed_responses_is_drafted_on_the_pin_as_before"),
 )  # fmt: skip
 
 
