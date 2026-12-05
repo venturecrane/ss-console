@@ -55,6 +55,7 @@ answer is unchanged). A visit with no row after that:
 from __future__ import annotations
 
 import json
+import re
 import threading
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -311,7 +312,12 @@ def care_on(packet: str) -> bool:
     from ..medchron.visits import listing as LS
 
     body = "\n".join(x for x in packet.splitlines() if not x.startswith("[visit ") and not FR.headers(x))
-    return bool(LS.CARE.search(body) or LS._blocks(body))
+    if LS._blocks(body):
+        return True
+    # A bare "cc" heading alone is a cover sheet's carbon-copy line ("Cc: ..."), not a chief complaint:
+    # it counts only beside a second care signal (2026-12-05).
+    hits = {m.group(0).strip().lower() for m in LS.CARE.finditer(body)}
+    return len(hits) > 1 or any(not re.match(r"cc\s*(?::|$)", h) for h in hits)
 
 
 def prose_rows(d: Path, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

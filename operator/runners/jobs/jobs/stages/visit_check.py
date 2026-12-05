@@ -64,12 +64,13 @@ import os
 import re
 import sys
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Hashable
 
 from ..medchron.visits import words as W
 from . import compose_facts as CF
+from .visit_check_request import repair_request, request_pages, validator
 from .visit_check_rules import (
     CITES,
     FILE_CITE,
@@ -101,6 +102,14 @@ DEFAULT_MAX_MISSES = 0
 HOLD_CLASSES = ("citation", "number", "repeats", "negation", "finding", "coverage")
 HOLD_LEVER = "visit_check_hold"
 DEFAULT_HOLD = ("citation", "number", "repeats")
+#: The flags that ask the model for a paid repair (``levers.visit_repair_on``); the others are recorded and
+#: reported and never asked about. 2026-12-05: under the fact-list writer the coverage rule asked back what the
+#: list leaves out on purpose and lengthened correct entries (105 repairs on one real job, most for coverage
+#: or a finding), so by default only a wrong citation, number or negation, or an entry over its ceiling, is.
+#: A ``bare_number`` (a number found only on another page) is of the number class here.
+REPAIR_CLASSES = ("citation", "number", "negation", "finding", "coverage", "length")
+REPAIR_LEVER = "visit_repair_on"
+DEFAULT_REPAIR_ON = ("citation", "number", "negation", "length")
 RECORD, ANSWERS, ORIG = "visit_check.json", "visit_answers", "visit_check"
 FILES = ("entries.md", "merged.md")
 PROMPT = "visit-check-repair-system"
@@ -292,6 +301,8 @@ class Result:
     words: int = 0
     long: int = 0
     dropped: int = 0
+    #: The repair request was too large for the model and never sent: the entry stands as code checked it.
+    unsent: bool = False
 
 
 def _rewidth(e: Entry, problems: list[dict], alias: dict[str, Hashable]) -> int:
@@ -330,61 +341,6 @@ def by_class(results: list[Result], hold: tuple[str, ...], keep: bool) -> dict[s
     n = Counter(p["kind"] for r in results for p in r.problems)
     n["coverage"] = sum(len(r.missed) for r in results)
     return {k: c for k, c in sorted(n.items()) if c and (k in hold) == keep}
-
-
-def page_id(k: Key) -> str:
-    return f"E{k[0]}-p{k[1]}" if isinstance(k[0], int) else f"F:{k[0]}-p{k[1]}"
-
-
-def repair_request(e: Entry, v: VisitPages, r: Result) -> str:
-    paras = e.paras()
-    where: dict[str, str] = {}
-    for k, t in v.pages.items():
-        for label in items_of(t, regions=True):
-            where.setdefault(label, page_id(k))
-    body = {
-        "paragraphs": [{"id": f"P{n + 1}", "text": e.blocks[i]} for n, i in enumerate(paras)],
-        "problems": [{"id": f"P{p['para'] + 1}", "kind": p["kind"], "item": p["item"]} for p in r.problems],
-        "missing": [{"kind": k, "item": label.split(" ", 1)[1], "page": where.get(label, "")} for k, label in r.missed],
-        "pages": [{"id": page_id(k), "text": t} for k, t in sorted(v.pages.items(), key=lambda kv: str(kv[0]))],
-    }
-    if r.long:
-        body["shorten"] = {"to_words": r.long, "words_now": r.words,
-                           "rule": f"at most {r.long} words: remove only repeats and administrative text, "
-                                   "never a finding"}  # fmt: skip
-    return json.dumps(body, indent=0)
-
-
-def validator(e: Entry, v: VisitPages) -> Any:
-    ids = {f"P{n + 1}" for n in range(len(e.paras()))}
-    pids = {page_id(k): k for k in v.pages}
-
-    def one(row: Any, need_id: bool) -> dict[str, Any] | None:
-        if not isinstance(row, dict) or not str(row.get("t") or "").strip():
-            return None
-        pg = [pids.get(str(p)) for p in row.get("pages") or []]
-        rid = str(row.get("id" if need_id else "after") or "")
-        if not pg or None in pg or (need_id and rid not in ids) or (rid and rid not in ids):
-            return None
-        return {"id": rid, "t": str(row["t"]).strip(), "pages": pg}
-
-    def validate(data: Any, _attempt: int) -> dict[str, list] | None:
-        if not isinstance(data, dict):
-            return None
-        out: dict[str, list] = {"replace": [], "add": [], "drop": []}
-        for part, need in (("replace", True), ("add", False)):
-            for row in data.get(part) or []:
-                got = one(row, need)
-                if got is None:
-                    return None
-                out[part].append(got)
-        drop = data.get("drop") or []
-        if not isinstance(drop, list) or any(str(x) not in ids for x in drop):
-            return None
-        out["drop"] = sorted({str(x) for x in drop})
-        return out
-
-    return validate
 
 
 def apply_repair(
@@ -489,14 +445,26 @@ def run_visit(
     key: str,
     cover: bool = True,
     hold: tuple[str, ...] = DEFAULT_HOLD,
+    repair_on: tuple[str, ...] = DEFAULT_REPAIR_ON,
 ) -> Result:
-    """Check; if anything fails, held class or reported, one repair request
-    naming all of it (`ask(user, validate, key)`); check again."""
+    """Check; if a flag of a class in `repair_on` is up, one repair request
+    naming those flags (`ask(user, validate, key)`); check again. Every flag
+    is recorded either way."""
+    from ..request_size import RequestTooLarge
+
     r = check(e, v, alias, cover)
-    if not r.problems and not r.missed and not r.long:
+    asked = replace(r, problems=[p for p in r.problems if p["kind"].removeprefix("bare_") in repair_on],
+                    missed=r.missed if "coverage" in repair_on else [],
+                    long=r.long if "length" in repair_on else 0)  # fmt: skip
+    if not asked.problems and not asked.missed and not asked.long:
         return r
-    reply = ask(repair_request(e, v, r), validator(e, v), key)
-    done = Result(repaired=True, long=r.long)
+    rv = request_pages(e, v, alias, cover)
+    try:
+        reply = ask(repair_request(e, rv, asked), validator(e, rv), key)
+    except RequestTooLarge:  # never sent, nothing billed: the entry stands as code checked it, and is counted
+        r.unsent = True
+        return r
+    done = Result(repaired=True, long=asked.long)
     apply_repair(e, v, reply, alias, done, hold)
     after = check(e, v, alias, cover)
     after.repaired, after.accepted, after.rejected, after.dropped = True, done.accepted, done.rejected, done.dropped
@@ -596,6 +564,7 @@ def counts(
         "misses_by_kind": dict(Counter(k for r in rs for k, _ in r.missed)),
         "held": sum(held(r, hold, max_misses) for r in rs),
         "over_ceiling": sum(bool(r.long) for r in rs), "dropped_for_length": sum(r.dropped for r in rs),
+        "repair_too_large": sum(r.unsent for r in rs),
     }  # fmt: skip
 
 
@@ -611,6 +580,7 @@ def run(sr: Any) -> int:
         return 0
     max_misses = int(sr.cfg.get("levers", LEVER, DEFAULT_MAX_MISSES) or 0)
     hold = tuple(sr.cfg.get("levers", HOLD_LEVER) or DEFAULT_HOLD)
+    repair_on = tuple(sr.cfg.get("levers", REPAIR_LEVER) or DEFAULT_REPAIR_ON)
     p = plan(d, rec, keep=True)
 
     def record(extra: dict[str, Any], results: dict[str, Result]) -> dict[str, Any]:
@@ -626,7 +596,7 @@ def run(sr: Any) -> int:
     results: dict[str, Result] = {}
     for key, e, v, cover in checks(p):
         try:
-            results[key] = run_visit(e, v, p.alias, ask, key, cover, hold)
+            results[key] = run_visit(e, v, p.alias, ask, key, cover, hold, repair_on)
             results[key].problems += CF.held_numbers(d, key)  # stray after the fact-list repair
         except LimitHold:
             raise
@@ -654,6 +624,7 @@ def run(sr: Any) -> int:
 
 def _asker(sr: Any, d: Path, SA: Any) -> Any:
     from .. import llm
+    from ..request_size import RequestTooLarge
     from ..medchron import form as FORM, prompts
 
     state: dict[str, Any] = {}
@@ -663,7 +634,7 @@ def _asker(sr: Any, d: Path, SA: Any) -> Any:
             state["system"] = prompts.load(PROMPT, sr.cfg, admin_pages=FORM.of(sr))
             state["model"] = llm.model_for(sr.cfg, "composition")
         return SA.ask(sr.doorway, state["system"], state["model"], user, d / ANSWERS, stage=STAGE, kind="repair",
-                      key=key, validate=validate, log=sr.log)  # fmt: skip
+                      key=key, validate=validate, log=sr.log, reraise=(RequestTooLarge,))  # fmt: skip
 
     return ask
 

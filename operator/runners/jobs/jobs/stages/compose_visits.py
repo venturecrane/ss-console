@@ -169,7 +169,46 @@ def _write(sr: StageRun, d: Path, rows: list[dict[str, Any]], system: str, max_t
     rc = _compose(sr, d, windows, system, max_tokens) if windows else 0
     rc = CF.run(sr, d, rows) or rc
     prose = CF.prose_rows(d, rows)  # a visit with no row whose pages carry care (``compose_facts``)
-    return (_compose(sr, d, prose, system, max_tokens) if prose else 0) or rc
+    got = _compose(sr, d, prose, system, max_tokens) if prose else 0
+    if prose and not got:
+        _settle_prose(sr, d, prose)
+    return got or rc
+
+
+def _settle_prose(sr: StageRun, d: Path, prose: list[dict[str, Any]]) -> None:
+    """A visit the prose writer was sent (``compose_facts.to_prose``) whose every map holds no entry: no medical
+    fact after all (2026-12-05: a fax cover whose "Cc:" line read as a care heading). Recorded and left out as
+    ``compose_facts`` leaves out a visit with no row, never a visit without an entry."""
+    import re
+
+    from . import compose_facts as CF
+    from ..medchron.visits import fact_rows as FR
+
+    by: dict[str, list[dict[str, Any]]] = {}
+    for r in sorted(prose, key=lambda r: int(r["part"])):
+        by.setdefault(str(r["vid"]), []).append(r)
+    for vid, mine in by.items():
+        texts = [x for r in mine for x in map_texts(d, int(r["i"]))]
+        if not texts or any(K.entry_count(x) for x in texts):
+            continue
+        # Pages the prose writer could not read are named unread in the Limitations already: never also "read".
+        unread = any(_unread(x) for x in texts)
+        pages: dict[str, set[int]] = {}
+        for r in mine:
+            for name, ps in FR.pages(R.packet_text(d, r)).items():
+                pages.setdefault(name, set()).update(ps)
+        from .compose import outputs_for
+
+        whole, parts = outputs_for(d, int(mine[0]["i"]))
+        first = whole if whole.is_file() else parts[0]
+        body = first.read_text(encoding="utf-8")
+        if not unread:
+            first.write_text(re.sub(r"(?ms)^(##\s*ENTRIES\s*\n).*?(?=^##\s|\Z)",
+                                    lambda m: f"{m.group(1)}{CF.NO_FACT}\n\n", body, count=1), encoding="utf-8")  # fmt: skip
+        rec = {**(CF.read(d, vid) or {"vid": vid}), "no_fact": True, "prose_no_entry": True,
+               "no_fact_pages": [] if unread else [[n, sorted(ps)] for n, ps in pages.items() if ps]}  # fmt: skip
+        (d / CF.DIR / f"{vid}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
+        sr.log(f"compose: visit {vid}: the prose writer found no entry either; left out as holding no medical fact")
 
 
 def _compose(sr: StageRun, d: Path, rows: list[dict[str, Any]], system: str, max_tokens: int) -> int:

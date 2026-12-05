@@ -609,3 +609,33 @@ def test_a_unit_whose_every_sentence_is_unreadable_is_counted(scene) -> None:
     sr, doc, log = scene(client)
     assert EA.run(sr) == 0, log
     assert _record(sr)["units_all_unreadable"] == 1
+
+
+# ---- a visit-first chronology: the Other Medical History section ------------------------------
+HISTORY = (
+    "## Other Medical History\n\n"
+    "Visits before the incident, and visits whose records name an unrelated reason. Each is listed with its pages.\n\n"
+    "03/14/2019\nSample Family Practice | Other Medical History\n\nRoutine physical. (Exhibit 1 - p. 6)\n\n"
+)
+VISIT_FIRST = DOC.replace("## Exhibit List\n", HISTORY + "## Exhibit List\n")
+
+
+def test_a_visit_first_chronology_is_audited_and_its_history_entries_are_skipped_by_rule(scene) -> None:
+    client = Client()
+    sr, doc, log = scene(client, doc=VISIT_FIRST)
+    n, done, _tin, _tout = IO.tokens(sr.slug_dir, "alpha", sr.cfg)  # the projection never refuses the document
+    assert (n, done) == (2, 0)
+    assert EA.run(sr) == 0, log
+    out = doc.read_text(encoding="utf-8")
+    assert "The pulse was 78 at triage during the visit. (Exhibit 1 - p. 2)" in out
+    assert HISTORY in out and out.index(HISTORY) < out.index("## Exhibit List")  # written back where it stood
+    assert client.calls.count("read") == 2 and not any("03/14/2019" in t for t in client.texts)
+    rec = _record(sr)
+    assert rec["complete"] is True and rec["applied"] == 1
+    assert rec["history_entries_skipped"] == 1 and "skipped by rule" in rec["history_rule"]
+
+
+def test_the_view_and_rejoin_round_trip_a_chronology_with_and_without_history() -> None:
+    assert IO.view(DOC) == (DOC, "") and IO.rejoin(DOC, "") == DOC
+    md, hist = IO.view(VISIT_FIRST)
+    assert md == DOC and hist == HISTORY and IO.rejoin(md, hist) == VISIT_FIRST

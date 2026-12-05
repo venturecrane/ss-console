@@ -120,6 +120,10 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # HOLD_CLASSES); every other class is reported in visit_check.json and
         # the job goes on. Absent means citation, number, repeats.
         "visit_check_hold": ("list[str]", False),
+        # Which visit_check flags ask the model for a paid repair (stages/
+        # visit_check.py REPAIR_CLASSES); the rest are recorded, never asked.
+        # Absent means citation, number, negation, length.
+        "visit_repair_on": ("list[str]", False),
         # Each visit's word ceiling (medchron/visits/words.py): the lesser of
         # kept pages x visit_words_per_page and visit_words_cap by the visit's
         # kind (own, discharge, study, session), never under visit_words_floor.
@@ -413,11 +417,12 @@ def _audit_lever_checks(levers: dict[str, Any]) -> list[str]:
     workers = levers.get("audit_workers")
     if workers is not None and not 1 <= int(workers) <= MAX_AUDIT_WORKERS:
         out.append(f"levers.audit_workers: between 1 and {MAX_AUDIT_WORKERS}")
-    from ..stages.visit_check import HOLD_CLASSES  # lazy: the stage imports this module's siblings
+    from ..stages.visit_check import HOLD_CLASSES, REPAIR_CLASSES  # lazy: the stage imports this module's siblings
 
-    bad = sorted({str(c) for c in levers.get("visit_check_hold") or ()} - set(HOLD_CLASSES))
-    if bad:
-        out.append(f"levers.visit_check_hold: unknown class(es) {bad}; expected among {list(HOLD_CLASSES)}")
+    for lever, known in (("visit_check_hold", HOLD_CLASSES), ("visit_repair_on", REPAIR_CLASSES)):
+        bad = sorted({str(c) for c in levers.get(lever) or ()} - set(known))
+        if bad:
+            out.append(f"levers.{lever}: unknown class(es) {bad}; expected among {list(known)}")
     return out
 
 

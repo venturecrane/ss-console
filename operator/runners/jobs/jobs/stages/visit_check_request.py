@@ -1,0 +1,83 @@
+"""``visit_check``'s repair request: what it carries and what a reply must be. $0.
+
+Split from ``visit_check`` (the module ceiling) when a residual entry's
+request began to carry only the pages its own citations name (2026-12-05).
+``visit_check`` re-exports every name here.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any, Hashable
+
+from .visit_check_rules import Key, cites_of, items_of
+
+if TYPE_CHECKING:
+    from .visit_check import Entry, Result, VisitPages
+
+
+def page_id(k: Key) -> str:
+    return f"E{k[0]}-p{k[1]}" if isinstance(k[0], int) else f"F:{k[0]}-p{k[1]}"
+
+
+def repair_request(e: Entry, v: VisitPages, r: Result) -> str:
+    paras = e.paras()
+    where: dict[str, str] = {}
+    for k, t in v.pages.items():
+        for label in items_of(t, regions=True):
+            where.setdefault(label, page_id(k))
+    body = {
+        "paragraphs": [{"id": f"P{n + 1}", "text": e.blocks[i]} for n, i in enumerate(paras)],
+        "problems": [{"id": f"P{p['para'] + 1}", "kind": p["kind"], "item": p["item"]} for p in r.problems],
+        "missing": [{"kind": k, "item": label.split(" ", 1)[1], "page": where.get(label, "")} for k, label in r.missed],
+        "pages": [{"id": page_id(k), "text": t} for k, t in sorted(v.pages.items(), key=lambda kv: str(kv[0]))],
+    }
+    if r.long:
+        body["shorten"] = {"to_words": r.long, "words_now": r.words,
+                           "rule": f"at most {r.long} words: remove only repeats and administrative text, "
+                                   "never a finding"}  # fmt: skip
+    return json.dumps(body, indent=0)
+
+
+def request_pages(e: Entry, v: VisitPages, alias: dict[str, Hashable], cover: bool) -> VisitPages:
+    """The pages a repair request carries. A visit's entry: its visit's pages. A residual entry: only the pages
+    its own citations name (2026-12-05: every page of the file, about 2.9M characters, was over the model's
+    window, and the stage stopped on it on every resume). Code checks either against `v` as before."""
+    if cover:
+        return v
+    own = cites_of(e.text, alias)
+    return replace(v, pages={k: t for k, t in v.pages.items() if k in own},
+                   names={k: n for k, n in v.names.items() if k in own})  # fmt: skip
+
+
+def validator(e: Entry, v: VisitPages) -> Any:
+    ids = {f"P{n + 1}" for n in range(len(e.paras()))}
+    pids = {page_id(k): k for k in v.pages}
+
+    def one(row: Any, need_id: bool) -> dict[str, Any] | None:
+        if not isinstance(row, dict) or not str(row.get("t") or "").strip():
+            return None
+        pg = [pids.get(str(p)) for p in row.get("pages") or []]
+        rid = str(row.get("id" if need_id else "after") or "")
+        if not pg or None in pg or (need_id and rid not in ids) or (rid and rid not in ids):
+            return None
+        return {"id": rid, "t": str(row["t"]).strip(), "pages": pg}
+
+    def validate(data: Any, _attempt: int) -> dict[str, list] | None:
+        if not isinstance(data, dict):
+            return None
+        out: dict[str, list] = {"replace": [], "add": [], "drop": []}
+        for part, need in (("replace", True), ("add", False)):
+            for row in data.get(part) or []:
+                got = one(row, need)
+                if got is None:
+                    return None
+                out[part].append(got)
+        drop = data.get("drop") or []
+        if not isinstance(drop, list) or any(str(x) not in ids for x in drop):
+            return None
+        out["drop"] = sorted({str(x) for x in drop})
+        return out
+
+    return validate

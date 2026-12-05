@@ -8,15 +8,18 @@ one spelling so a value is compared, never its spelling; ``number_keys`` and
 * ``fabrication(entry_paras, pages)``: per paragraph, a number on no cited
   page (``widen_to`` the other kept pages printing its labelled clinical
   value, else the first kept page whose numbers hold it), a negation whose object words share no negated sentence on a
-  cited page, a positive finding the cited pages state only negated, and a
-  citation of a page not given.
+  cited page (a word the sentence's label or the heading before it names counts: "Eyes: negative
+  for itching" states "no eye itching"), a positive finding the cited pages state only negated (an
+  instruction or a code's description on the page is no finding), and a citation of a page not
+  given. An entry sentence holding a code's description is read for numbers only.
 * ``coverage(entry_text, sections)``: the clinical values, drug names and
   negated findings the sections state and the entry does not; grid lines and
   home-medication lists are never items.
 
 How a negation is read (cue, scope, object key, which ones coverage counts,
 wrapped lines, OCR spaces) is ``visit_check_negation``. ``prep`` also drops
-phone and fax numbers, spells a spinal level one way ("C6-7" = "C67" = "C6 7")
+phone and fax numbers, closes up a slash between numbers ("6 /10" = "6/10"), reads a
+score "6 of 10" as "6/10", spells a spinal level one way ("C6-7" = "C67" = "C6 7")
 and mends "y ear"; a clock time matches on a 12-hour dial (``same_time``); one
 bracket may hold several citations split at ";".
 
@@ -85,10 +88,18 @@ def _level(m: re.Match[str]) -> str:
     return m.group(0)
 
 
+#: Spaces around a slash between two numbers ("6 /10", "128 / 84"): one value, printed loosely.
+_SLASH = re.compile(r"(?<=\d)[ \t]*/[ \t]*(?=\d)")
+#: A score out of ten in words ("6 of 10", "6 out of 10"): the same value as "6/10".
+_OUT_OF_TEN = re.compile(r"(?i)\b(\d{1,2})\s+(?:out\s+)?of\s+10\b(?![./]?\d)")
+
+
 def prep(text: str) -> str:
-    """Citations out; dates in one spelling (m/d/yyyy); thousands separators out."""
+    """Citations out; a slash between numbers closed up and a score "of 10" as "/10"; dates
+    in one spelling (m/d/yyyy); thousands separators out."""
     t = CITES.sub(" ", text or "")
     t = _PHONE.sub(" ", t)
+    t = _OUT_OF_TEN.sub(r"\1/10", _SLASH.sub("/", t))
     t = _LEVEL.sub(_level, _LEVEL_RUN.sub(_level, _OCR_YEAR.sub(r"\1\2", t)))
     t = _MDY_NAME.sub(lambda m: f"{MONTHS[m.group(1).lower()]}/{int(m.group(2))}/{m.group(3)}", t)
     t = _DMY_NAME.sub(lambda m: f"{MONTHS[m.group(2).lower()]}/{int(m.group(1))}/{m.group(3)}", t)
@@ -152,9 +163,29 @@ def negated_objects(sentence: str, backward: bool = True) -> list[tuple[str, ...
     return N.objects(sentence, backward)
 
 
+#: A sentence's label ("Eyes: negative for itching"): the place its findings belong to.
+_LABEL = re.compile(r"^\s*([A-Za-z][A-Za-z /&()-]{0,40}):")
+
+
+def _place(sents: list[str], j: int) -> str:
+    """Sentence `j`'s label, and the heading line just before it ("EYES:")."""
+    m = _LABEL.match(sents[j])
+    heading = sents[j - 1] if j and _HEADING.match(sents[j - 1]) else ""
+    return f"{m.group(1) if m else ''} {heading}"
+
+
 def negated_in(objs: tuple[str, ...], text: str) -> bool:
-    """One sentence of `text` (a dangling cue carried) negates every key word of `objs`."""
-    return any(N.states(objs, N.negated_text(s)) for s in N.carried(sentences(text)))
+    """One sentence of `text` (a dangling cue carried) negates every key word of `objs`, or
+    negates some of them and names the rest in its label or the heading just before it
+    ("No eye itching" is "Eyes: negative for redness and itching")."""
+    sents = N.carried(sentences(text))
+    for j, s in enumerate(sents):
+        neg = N.negated_text(s)
+        inside = tuple(w for w in objs if N.states((w,), neg))
+        rest = tuple(w for w in objs if w not in inside)
+        if inside and (not rest or N.states(rest, _place(sents, j))):
+            return True
+    return not objs and bool(sents)
 
 
 def parts(sentence: str) -> list[tuple[str, bool]]:
@@ -294,7 +325,8 @@ def _number_problems(
         held = clinical(k, para)
         if in_pool(k, pool) or (not held and in_fused(k, text)):
             continue
-        cvs = [cv for cv in values(para) if value_number(cv) == k]
+        pain = _PAIN.fullmatch(k)
+        cvs = [cv for cv in values(para) if value_number(cv) == k or (pain and cv == f"pain {pain.group(1)}")]
         others = sorted((pk for pk in pages if pk not in cited), key=str)
         # A labelled value widens to every kept page printing it; a bare number
         # to the first kept page whose numbers hold it when `bare` (by code, no repair).
@@ -335,12 +367,15 @@ def fabrication(
         cited = [k for k in cites if k in pages]
         text = "\n".join(pages[k] for k in cited)
         out += _number_problems(i, para, cited, pages, bare)
+        findings = "\n".join(s for s in sentences(text) if N.counted_sentence(s))
         for s in sentences(para):
+            if N.CODE.search(s):  # a code's description: its words are the code's
+                continue
             for objs in negated_objects(s):
                 if not negated_in(objs, text):
                     out.append({"para": i, "kind": "negation", "item": " ".join(objs), "widen_to": None})
             for w in dict.fromkeys(w for seg, neg in parts(s) if not neg for w in content(seg)):
-                if len(w) >= 4 and only_negated(w, text):
+                if len(w) >= 4 and only_negated(w, findings):
                     out.append({"para": i, "kind": "finding", "item": w, "widen_to": None})
     return out
 

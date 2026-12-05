@@ -21,7 +21,9 @@ The rules (closed, each pinned by ``tests/test_visit_check_negation.py``):
   with a state word ("pleasant", "alert", "supple", ...) or a subject ("she",
   "the patient", ...), or carries a finite verb ("reports", "has", ...), ends
   it. A list written with the cue repeated item by item ("no swelling, no
-  deformity, ...") is read item by item: a bare item in it is affirmed. A
+  deformity, ...") is read item by item: a bare item in it is affirmed. The
+  empty item of ", and" or ", or" is skipped, so the run reaches the list's
+  last item ("negative for redness, swelling, and itching"). A
   forward cue left with nothing after it at a sentence's end ("Denies:",
   "denies the following:")
   carries into the next sentence.
@@ -33,7 +35,8 @@ The rules (closed, each pinned by ``tests/test_visit_check_negation.py``):
   split ("sign ificant") matches with the spaces taken out.
 * Coverage (``clinical_negations``) counts only a forward negation whose key
   is clinical, in a sentence that is not an instruction ("do not drive",
-  "call if", "you may") or a signer's statement ("I understand ..."), on a
+  "call if", "you may"), a signer's statement ("I understand ...") or a
+  diagnosis code's description ("S16.1XXA ..., initial encounter"), on a
   line of the page under no consent, financial, insurance, authorization or
   patient-education heading (a care heading switches back).
 """
@@ -121,6 +124,13 @@ INSTRUCTION = re.compile(
 SIGNER = re.compile(
     r"(?i)^\W*i\s+(?:understand|authori[sz]e|agree|consent|acknowledge|certify|hereby|have (?:read|been))\b|\bhereby\b"
 )
+#: A diagnosis code's description: an ICD-10 injury code with its encounter letter ("S16.1XXA",
+#: "S62.101A"; never a temperature "T98.6F"), an encounter or sequela phrase, or the word ICD.
+#: Its words are the code's, never a finding.
+CODE = re.compile(
+    r"(?<![A-Za-z0-9])[A-Z]\d{2}\.[0-9X]{1,4}[ADS](?![A-Za-z0-9])|"
+    r"(?i:\b(?:initial|subsequent) encounter\b|,\s*sequela\b|\bICD(?:-?(?:9|10)(?:-CM)?)?\b)"
+)
 #: What may follow a cue that carries into the next sentence ("Denies the following:").
 _DANGLE = re.compile(r"(?i)(?:\W|\b(?:any|all|of|the|following|these)\b)*")
 _END = re.compile(r"[.!?:;]\s*$")
@@ -185,6 +195,8 @@ def spans(sentence: str, backward: bool = True) -> list[tuple[int, int]]:
         active = per_item = False
         for a, b in _items(s, ca, cb):
             t = s[a:b]
+            if not t.strip():  # between ", and" / ", or": the list runs on to its last item
+                continue
             m = FORWARD.search(t)
             if m:
                 at_start = not t[: m.start()].strip()
@@ -306,5 +318,6 @@ def clinical_lines(lines: Iterable[str]) -> list[list[str]]:
 
 
 def counted_sentence(sentence: str) -> bool:
-    """A sentence coverage reads: no instruction to the patient, no signer's statement."""
-    return not INSTRUCTION.match(sentence) and not SIGNER.search(sentence)
+    """A sentence read for findings: no instruction to the patient, no signer's
+    statement, no diagnosis code's description (``CODE``)."""
+    return not INSTRUCTION.match(sentence) and not SIGNER.search(sentence) and not CODE.search(sentence)

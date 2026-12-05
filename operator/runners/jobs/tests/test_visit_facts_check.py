@@ -248,7 +248,7 @@ def test_verdict_polarity_for_a_positive_row_only_negated() -> None:
 def test_verdict_polarity_for_a_negated_row_only_affirmed() -> None:
     assert FC.verdict(NO_LUMBAR, ["Tenderness of the lumbar spine."], [NO_LUMBAR]) == "polarity"
     assert FC.verdict(NO_LUMBAR, ["No tenderness of the lumbar spine."], [NO_LUMBAR]) == "stated"
-    assert FC.verdict(NO_LUMBAR, ["Lumbar spine: no tenderness."], [NO_LUMBAR]) == "loose", "cue before, site after"
+    assert FC.verdict(NO_LUMBAR, ["Lumbar spine: no tenderness."], [NO_LUMBAR]) == "stated", "the label names the site"
 
 
 def test_verdict_loose_for_a_negated_row_split_across_sentences() -> None:

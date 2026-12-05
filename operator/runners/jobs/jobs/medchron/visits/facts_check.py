@@ -99,30 +99,15 @@ def _item_negated(segs: list[tuple[str, bool]], i: int) -> bool:
     return True
 
 
-#: A negated list's last item that ``parts`` leaves outside the scope: ", or neck stiffness".
-_LAST_ITEM = re.compile(r"\s*,?\s*(?:or|and|nor)\s+(?P<item>.*?)\s*(?:;|\bbut\b|$)", re.I | re.S)
-
-
-def _last_item(segs: list[tuple[str, bool]], i: int) -> str:
-    """Segment `i`'s text that is the last item of the negated list before it, else "" (``parts``
-    alternates, so a segment after the first follows a negation's scope)."""
-    m = _LAST_ITEM.match(segs[i][0])
-    if not m or i == 0 or FORWARD.search(m["item"]):
-        return ""
-    return m["item"]
-
-
 def _only_negated(word: str, text: str) -> bool:
-    """`text` states `word`, and every time inside a negated list item (``_item_negated``),
-    a list's last item after ", or" counted as one."""
+    """`text` states `word`, and every time inside a negated list item (``_item_negated``)."""
     seen = False
     for s in carried(sentences(text)):
         segs = parts(s)
         for i, (seg, neg) in enumerate(segs):
             if word not in content(seg):
                 continue
-            item = seg if neg else _last_item(segs, i)
-            if not (word in content(item) and _item_negated(segs, i)):
+            if not (neg and _item_negated(segs, i)):
                 return False
             seen = True
     return seen
