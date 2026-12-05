@@ -23,8 +23,10 @@ THE STORE, under ``SMD_SENDER_ENROLLMENT_DIR`` (default
 * ``enrolled.json`` (0640): ``{"schema": 1, "enrolled": [{address, label,
   code_id, enrolled_at}]}``. The ONLY file anything outside the broker reads.
 * ``private/codes.db`` (0600, dir 0700): the issued codes, each a per-code
-  salted scrypt hash, never the code; and every attempt (time, sender key,
-  outcome) for the lockouts.
+  salted scrypt hash, never the code; every attempt (time, sender key,
+  outcome) for the lockouts; and every removal (sender key, time), so a
+  removed person cannot enroll again with a code that existed before the
+  removal (see ``EnrollmentStore.remove``).
 * ``private/lock``: serializes every read-modify-write of ``enrolled.json``
   between the broker and SMD's command line.
 
@@ -96,6 +98,12 @@ SENDER_WINDOW = timedelta(hours=24)
 SEAT_MAX_FAILURES = 20
 SEAT_WINDOW = timedelta(hours=1)
 
+#: The longest a code lives (``issue`` refuses more days). A removal row is
+#: needed only while a code issued before the removal can still be redeemed,
+#: so it is pruned once this has passed since the removal.
+MAX_CODE_DAYS = 90
+REMOVAL_KEPT = timedelta(days=MAX_CODE_DAYS)
+
 #: The closed outcome vocabulary of an attempt (audit metadata ``outcome``).
 ENROLLED = "enrolled"
 ALREADY_LISTED = "already_listed"
@@ -109,6 +117,9 @@ SEAT_LOCKED = "seat_locked"
 NOT_IN_MESSAGE = "code_not_in_message"
 SENDER_MISMATCH = "sender_mismatch"
 DISABLED = "disabled"
+#: The sender was removed by SMD after the code was issued: a removal sticks
+#: against every code that existed then; only a code issued after it works.
+REMOVED = "removed"
 OUTCOMES = frozenset(
     {
         ENROLLED,
@@ -123,12 +134,13 @@ OUTCOMES = frozenset(
         NOT_IN_MESSAGE,
         SENDER_MISMATCH,
         DISABLED,
+        REMOVED,
     }
 )
 #: Outcomes that count toward a lockout. ``already_listed`` and ``disabled``
 #: are not guesses; a lockout refusal is not counted again (it would extend
 #: itself forever).
-FAILURES = frozenset({UNAUTHENTICATED, WRONG_CODE, EXPIRED, USED_UP, REVOKED, NOT_IN_MESSAGE, SENDER_MISMATCH})
+FAILURES = frozenset({UNAUTHENTICATED, WRONG_CODE, EXPIRED, USED_UP, REVOKED, NOT_IN_MESSAGE, SENDER_MISMATCH, REMOVED})
 
 _CREATE_SQL = (
     """CREATE TABLE IF NOT EXISTS codes (
@@ -148,6 +160,10 @@ _CREATE_SQL = (
   at          TEXT NOT NULL,
   sender_key  TEXT NOT NULL,
   outcome     TEXT NOT NULL
+)""",
+    """CREATE TABLE IF NOT EXISTS removals (
+  sender_key  TEXT PRIMARY KEY,
+  removed_at  TEXT NOT NULL
 )""",
 )
 
@@ -350,20 +366,41 @@ class EnrollmentStore:
             Path(tmp).unlink(missing_ok=True)
             raise
 
-    def remove(self, address: str) -> bool:
-        """SMD removes one enrolled address. True when it was there."""
+    def remove(self, address: str, now: datetime | None = None) -> bool:
+        """SMD removes one enrolled address. True when it was there.
+
+        THE REMOVAL STICKS. Taking the row off the list alone would let the
+        person email the same code again: a multi-use code with uses left (or
+        any other code they hold) would enroll them straight back. So the
+        removal is recorded as the sender's key (the sha256 of the address the
+        audit ledger already carries, never the address) and its time, and
+        ``redeem`` refuses that sender any code issued at or before the
+        removal. Other people sharing the code are untouched, and an
+        administrator who wants the person back issues a fresh code, which is
+        issued after the removal and so works. The row is pruned once every
+        code that existed at the removal has expired (``REMOVAL_KEPT``)."""
         wanted = normalize_address(address)
+        moment = now or _now()
         with self._locked():
             entries = self.enrolled()
             kept = [e for e in entries if normalize_address(e["address"]) != wanted]
             if len(kept) == len(entries):
                 return False
-            self._write_enrolled(kept)
-            # The person's name goes with them: off the code it was issued on.
+            # The removal is recorded before the row goes: a crash between the
+            # two leaves the person listed (a rerun removes them), never off the
+            # list with their old code still good.
             gone = {str(e.get("code_id")) for e in entries if e not in kept and e.get("name")}
             with self._db() as conn:
+                conn.execute(
+                    "INSERT INTO removals (sender_key, removed_at) VALUES (?,?) "
+                    "ON CONFLICT(sender_key) DO UPDATE SET removed_at = excluded.removed_at",
+                    (sender_key(wanted) or "", _iso(moment)),
+                )
+                conn.execute("DELETE FROM removals WHERE removed_at < ?", (_iso(moment - REMOVAL_KEPT),))
+                # The person's name goes with them: off the code it was issued on.
                 for code_id in gone:
                     conn.execute("UPDATE codes SET name = NULL WHERE code_id = ?", (code_id,))
+            self._write_enrolled(kept)
             return True
 
     # -- codes ----------------------------------------------------------
@@ -376,7 +413,7 @@ class EnrollmentStore:
             raise EnrollmentError("name: plain letters, spaces, apostrophes, hyphens and periods, at most 60")
         if not isinstance(label, str) or not _LABEL_RE.match(label):
             raise EnrollmentError("label: 1-64 letters, digits, spaces, dots, dashes or underscores")
-        if not isinstance(days, int) or not 1 <= days <= 90:
+        if not isinstance(days, int) or not 1 <= days <= MAX_CODE_DAYS:
             raise EnrollmentError("days: a whole number from 1 to 90")
         if not isinstance(max_uses, int) or not 1 <= max_uses <= 100:
             raise EnrollmentError("max uses: a whole number from 1 to 100")
@@ -457,7 +494,7 @@ class EnrollmentStore:
             match = self._match(conn, wanted) if wanted else None
             if match is None:
                 return self._log(conn, key, Attempt(WRONG_CODE), moment)
-            code_id, label, expires_at, max_uses, uses, revoked_at, name = match
+            code_id, label, created_at, expires_at, max_uses, uses, revoked_at, name = match
             name = name if valid_name(name) else None
             if revoked_at:
                 return self._log(conn, key, Attempt(REVOKED, label, code_id), moment)
@@ -465,6 +502,9 @@ class EnrollmentStore:
                 return self._log(conn, key, Attempt(EXPIRED, label, code_id), moment)
             if uses >= max_uses:
                 return self._log(conn, key, Attempt(USED_UP, label, code_id), moment)
+            removed = conn.execute("SELECT removed_at FROM removals WHERE sender_key = ?", (key,)).fetchone()
+            if removed is not None and _parse(created_at) <= _parse(removed[0]):
+                return self._log(conn, key, Attempt(REMOVED, label, code_id), moment)
             entries = self.enrolled()
             if address not in {normalize_address(e["address"]) for e in entries}:
                 entry = {"address": address, "label": label, "code_id": code_id, "enrolled_at": _iso(moment)}
@@ -476,15 +516,17 @@ class EnrollmentStore:
             return self._log(conn, key, Attempt(ENROLLED, label, code_id, name), moment)
 
     @staticmethod
-    def _match(conn: sqlite3.Connection, code: str) -> tuple[str, str, str, int, int, str | None, str | None] | None:
+    def _match(
+        conn: sqlite3.Connection, code: str
+    ) -> tuple[str, str, str, str, int, int, str | None, str | None] | None:
         """The issued row this code hashes to. Every row is checked (no early
         exit), so the time taken does not say which row matched."""
         found = None
-        for code_id, label, salt, digest, expires_at, max_uses, uses, revoked_at, name in conn.execute(
-            "SELECT code_id,label,salt,digest,expires_at,max_uses,uses,revoked_at,name FROM codes"
+        for code_id, label, salt, digest, created_at, expires_at, max_uses, uses, revoked_at, name in conn.execute(
+            "SELECT code_id,label,salt,digest,created_at,expires_at,max_uses,uses,revoked_at,name FROM codes"
         ).fetchall():
             if hmac.compare_digest(_digest(code, bytes(salt)), bytes(digest)) and found is None:
-                found = (code_id, label, expires_at, int(max_uses), int(uses), revoked_at, name)
+                found = (code_id, label, created_at, expires_at, int(max_uses), int(uses), revoked_at, name)
         return found
 
     @staticmethod

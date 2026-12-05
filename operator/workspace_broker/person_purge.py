@@ -58,6 +58,10 @@ report and the probe never claim them):
   holds a hash of an address, never the text;
 * the enrollment store's attempt rows (``private/codes.db``): a hash of the
   sender, pruned after 48 hours;
+* the enrollment store's removal row (``private/codes.db`` ``removals``): a
+  hash of the removed sender and the time, so a code issued before the
+  removal cannot enroll them again; pruned once every such code has expired
+  (90 days, ``sender_enrollment.REMOVAL_KEPT``);
 * Hermes' tool-result spillover files (``cache/spillover/``), which this code
   cannot attribute to a person;
 * sent-line files and request rows written before this module, or after their

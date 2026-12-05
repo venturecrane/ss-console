@@ -1723,6 +1723,7 @@ SENDER_ENROLLMENT_FAILURES = frozenset(
         "revoked",
         "code_not_in_message",
         "sender_mismatch",
+        "removed",
     }
 )
 #: The broker's seat-wide lockout (sender_enrollment.py SEAT_MAX_FAILURES in
