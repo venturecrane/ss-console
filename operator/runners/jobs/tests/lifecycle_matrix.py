@@ -1014,6 +1014,13 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # firm's, pinned or accepted, stops before anything is paid; SMD pins or accepts one, then resumes.
     ("no_firm_file_stops_before_spend", "no_firm_exemplar", "smd", ("failed",), "", "smd_resume",
      "test_drafting_exemplar_gate.py::test_a_class_with_no_pinned_and_no_accepted_file_stops_before_any_spend"),
+    # The quality checker (2026-12-04, ``paper/habits.py``): a rendered first draft off a habit every one of
+    # the firm's own papers of its kind shares is stopped before filing, the firm told nothing; a served set
+    # off it is held alone (SMD paged once) and the other sets are delivered.
+    ("first_draft_off_the_firms_paper_files_nothing", "firm_paper_departure", "smd", ("failed",), "", "smd_resume",
+     "test_drafting_paper_habits.py::test_a_single_set_off_the_firms_paper_files_nothing_and_ends_with_the_code"),
+    ("served_set_off_the_firms_paper_is_held_alone", "", "firm", ("delivered",), "", "",
+     "test_drafting_paper_habits.py::test_a_served_set_departing_from_the_firms_paper_is_held_alone_and_the_other_delivers"),
     # Example 4 / Named risk 3: the stand-alone index delivers as its own file, or none when no exhibit.
     ("standalone_index_delivers", "", "firm", ("delivered",), "", "",
      "test_drafting_standalone_index.py::test_with_the_switch_on_the_index_is_its_own_document_and_the_response_holds_none"),

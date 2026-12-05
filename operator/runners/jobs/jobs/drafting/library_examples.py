@@ -122,8 +122,8 @@ def choose(run: Any, cls: str, set_type: str | None) -> dict[str, Any] | None:
     return {"source": FIRM_INPUTS if firm_pick else NONE, "set_type": kind, "files": [], "replaced": []}
 
 
-def _loaded(run: Any, cls: str, files: list[dict[str, Any]]) -> list[Example]:
-    """Each chosen file's text, read through the SDK and checked against its digest."""
+def example_bytes(run: Any, cls: str, files: list[dict[str, Any]]) -> list[bytes]:
+    """Each chosen file's bytes, read through the SDK and checked against its digest."""
     from .library_pick import open_store
 
     store = LazyStore(lambda: open_store(run.seat))
@@ -133,8 +133,16 @@ def _loaded(run: Any, cls: str, files: list[dict[str, Any]]) -> list[Example]:
         res = resolve_entry(store, entry, copies_dir(_spec_dir()))
         if res.status != RESOLVED or res.data is None or hashlib.sha256(res.data).hexdigest() != f["sha256"]:
             raise unfit(f"the firm's document library cannot give this document's example ({res.status})")
-        out.append(Example(f"the firm's Document Library file {f['file_id']}", word.docx_text(res.data)))
+        out.append(res.data)
     return out
+
+
+def _loaded(run: Any, cls: str, files: list[dict[str, Any]]) -> list[Example]:
+    """Each chosen file's text (:func:`example_bytes`)."""
+    return [
+        Example(f"the firm's Document Library file {f['file_id']}", word.docx_text(b))
+        for f, b in zip(files, example_bytes(run, cls, files), strict=True)
+    ]
 
 
 def attach(drafter: Any, run: Any, key: str) -> Any:
@@ -194,4 +202,15 @@ def notes(run: Any, data: Path, firm_note: list[str]) -> list[str]:
     return firm_note
 
 
-__all__ = ["CHOICE", "FIRM_INPUTS", "LIBRARY", "NONE", "Example", "attach", "candidates", "choose", "notes"]
+__all__ = [
+    "CHOICE",
+    "FIRM_INPUTS",
+    "LIBRARY",
+    "NONE",
+    "Example",
+    "attach",
+    "candidates",
+    "choose",
+    "example_bytes",
+    "notes",
+]

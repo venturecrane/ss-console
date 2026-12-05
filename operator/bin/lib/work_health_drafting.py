@@ -52,6 +52,11 @@ STEPS: dict[str, str] = {
 #: ``smd_noted`` line ("named in the notes") sent SMD looking for a line that
 #: is not there.
 CODE_STEPS: dict[str, str] = {
+    # The quality checker (paper/habits.py): nothing was filed and the firm was told nothing.
+    "firm_paper_departure": (
+        "Stopped before filing: the draft departs from a habit every one of the firm's own papers of its kind "
+        "shares (the reason names the field). Fix the paper the draft is laid on, then resume."
+    ),
     # Not "outside what the Operator drafts": a firm rule code could not meet on this document, and
     # running it again stops the same way (endings.py: not resumable).
     "rule_unmet": (
@@ -120,6 +125,7 @@ TRIAGE: dict[str, str] = {
     "firm_base_unfit": "smd_resume",
     "firm_base_lost": "smd_resume",
     "no_firm_exemplar": "smd_resume",
+    "firm_paper_departure": "smd_resume",
     "party_unknown": "smd_resume",
     "party_mismatch": "smd_resume",
     "attorney_not_rostered": "firm_told",
