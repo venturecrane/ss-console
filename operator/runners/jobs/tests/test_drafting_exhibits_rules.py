@@ -373,3 +373,14 @@ def test_the_second_guard_names_relatives_companions_and_copies(line):
     from jobs.drafting import exhibit_pages_rules as P
 
     assert P.NOT_SUBJECT.search(line)
+
+
+@pytest.mark.parametrize("name", ["Avery Testerman IV", "Avery Testerman III", "Avery Testerman Jr."])
+def test_a_generational_suffix_is_never_the_clients_surname(name):
+    """FALSIFIER (2026-12-04): before the court words had one home this reader
+    skipped "jr sr ii iii" but not "iv", so "Avery Testerman IV" read the
+    surname as "IV", and a page saying "IV fluids" named the client."""
+    from jobs.drafting import exhibit_pages_rules as P
+
+    surnames, firsts, _dob = P.client({"client_name": name})
+    assert surnames == {"Testerman"} and firsts == {"Avery"}

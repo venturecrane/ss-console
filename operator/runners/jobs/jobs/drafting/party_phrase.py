@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import re
 
+from ..court_words import ROLES, TITLES
 from .parties import (
     _ENTITY,
     _STOP,
@@ -59,8 +60,6 @@ from .parties import (
 )
 
 SENDING = frozenset({"to", "on", "upon"})
-#: A person's title before a surname ("Mr. Smith"): its period never ends a list.
-TITLES = frozenset("mr mrs ms miss dr".split())
 #: Words that end a party's name: an entity word or a corporate suffix.
 ENDS = _ENTITY | frozenset("llp lp ltd co pc".split())
 _JOIN = frozenset({"and", "or"})
@@ -72,11 +71,12 @@ _ITEM = re.compile(r"[,&]")
 KIND = frozenset("middle high elementary junior senior unified public community".split())
 #: Leading words an item drops before it is read as a name.
 _LEAD = frozenset({"the", "defendant", *SENDING})
-#: An item carrying one of these is no party served.
-NOT_PARTY = frozenset(
-    "plaintiff plaintiffs plaintiff's counsel attorney attorneys me us our my him her them you "
+#: An item carrying one of these is no party served. A lone "defendant" is
+#: not here: it leads a name ("defendant Alpha Corp") and ``_LEAD`` drops it.
+NOT_PARTY = (ROLES - {"defendant"}) | frozenset(
+    "plaintiff's counsel attorney attorneys me us our my him her them you "
     "rfa rfas rfp rfps rfpd srog srogs frog frogs interrogatories requests admission admissions production "
-    "discovery set sets copy copies all each both every defendants".split()
+    "discovery set sets copy copies all each both every".split()
 )
 
 Tok = tuple[str, int, int]

@@ -30,9 +30,10 @@ from __future__ import annotations
 import hashlib
 import re
 
+from ...court_words import TITLES
 from . import letter as letter_mod, letter_foot as foot
 
-HONORIFICS = frozenset({"mr", "mrs", "ms", "mx", "miss", "dr", "judge", "hon", "honorable", "professor", "prof"})
+HONORIFICS = TITLES | frozenset({"mx", "judge", "hon", "honorable", "professor", "prof"})
 #: Salutation words that name a role, not a person: kept as written.
 _ROLE_WORDS = frozenset(
     {"counsel", "sir", "sirs", "madam", "madams", "colleague", "colleagues", "adjuster", "claims", "team", "all"}

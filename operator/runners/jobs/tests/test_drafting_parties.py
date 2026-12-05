@@ -576,6 +576,17 @@ NF_TD = "Northfield Transit District"
             None,
         ),
         ("NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, JOHN ROE", (NF_TD, NF_CITY, "John Roe Jr."), None),
+        # The case system's party list names the "A ..." / "An ..." defendant: it settles the caption.
+        (
+            "NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, A PLUS TOWING, and DOES 1-50",
+            (NF_TD, NF_CITY, "A Plus Towing"),
+            3,
+        ),
+        (
+            "NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, AN EXAMPLE SERVICES CORP, and DOES 1-50",
+            (NF_TD, NF_CITY, "An Example Services Corp"),
+            3,
+        ),
     ],
 )
 def test_the_record_splits_a_caption_only_when_it_covers_every_party(value, record, want):
@@ -608,3 +619,12 @@ def test_an_a_or_an_name_is_a_party_and_an_a_or_an_description_is_not(value, wan
 def test_every_defendant_counts_a_party_named_a_or_an():
     value = "CITY OF EXAMPLETOWN, a public entity; A PLUS TOWING; and DOES 1 to 5"
     assert parties.resolve("Draft RFAs set one to all defendants.", [value]).planned == [CITY, "A PLUS TOWING"]
+
+
+def test_every_defendant_plans_an_a_named_defendant_the_party_list_settles():
+    """A caption code cannot split alone: the case system's party list names
+    "A Plus Towing", so all three defendants are planned, the Does never."""
+    value = "NORTHFIELD TRANSIT DISTRICT, CITY OF NORTHFIELD, A PLUS TOWING, and DOES 1-50"
+    record = (NF_TD, NF_CITY, "A Plus Towing")
+    got = parties.resolve("Draft RFAs set one to all defendants.", [value], record=record).planned
+    assert got == ["NORTHFIELD TRANSIT DISTRICT", "CITY OF NORTHFIELD", "A PLUS TOWING"]

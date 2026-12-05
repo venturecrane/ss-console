@@ -31,6 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 
+from ...court_words import GENERATIONAL
 from . import body as B
 from .encounter import cited_pages
 
@@ -94,7 +95,7 @@ def _words(text: str) -> list[str]:
 
 
 #: Words after a name that are no part of the surname.
-_SUFFIX = frozenset({"jr", "sr", "ii", "iii", "iv"})
+_SUFFIX = GENERATIONAL
 #: Credentials as written once their dots and hyphens are gone ("Ph.D." is
 #: "phd", "PA-C" is "pac"): never a name word.
 _CREDS = frozenset(

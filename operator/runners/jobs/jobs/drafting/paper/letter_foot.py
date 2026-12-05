@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from ...court_words import GENERATIONAL
 from .model import Block
 
 _INITIALS = re.compile(r"^[A-Za-z]{2,4}\s*[/:]\s*[A-Za-z]{2,4}$")
@@ -42,8 +43,8 @@ FIRM_LINES = 3
 #: (title, firm, direct line, email, bar number).
 SIGNER_LINES = 6
 #: Words a line may end on with a stop and still be no sentence ("Esq.", "Ltd.").
-_ABBREVIATIONS = frozenset(
-    {"esq", "jr", "sr", "ii", "iii", "iv", "inc", "ltd", "co", "corp", "llc", "llp", "pc", "pa", "apc", "no", "st"}
+_ABBREVIATIONS = GENERATIONAL | frozenset(
+    {"esq", "inc", "ltd", "co", "corp", "llc", "llp", "pc", "pa", "apc", "no", "st"}
 )
 
 #: (firm ids, each signer's ids, trailing ids).
