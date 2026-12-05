@@ -138,6 +138,16 @@ REASON_CODES = (
     "rule_changed",
     "phrase_missing",
     "exhibit_unresolved",
+    # The firm-rules stage never halts a request over a firm rule (rule keeper R1, 2026-12-04,
+    # rulebook/left_notes.py): delivered, what a rule could not confirm named in the attorney notes.
+    # ``rule_left``: a rule left and nothing worse, never paging SMD. The other four lead the reason
+    # when one of our own faults left the rule: a clause in conflict, a recheck miss (the whole
+    # document as given), the rules unread, the grid refused; the hourly triage names each.
+    "rule_left",
+    "rule_unmet_conflict",
+    "rule_unmet_recheck",
+    "rule_unchecked_read",
+    "rule_unchecked_grid",
     # A first draft still names an exhibit that will not be delivered (no document left in it, or
     # not in the firm's table) after its repairs: nothing is filed; SMD finishes the set by hand.
     "exhibit_missing",
