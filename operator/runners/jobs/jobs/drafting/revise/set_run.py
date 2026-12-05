@@ -64,7 +64,7 @@ from ..outcome import DraftingFailed, DraftingHold, Verdict
 from ..rulebook import hook as rule_hook, left_notes
 from ..served import stop_note
 from ..paper import carry, target as tg
-from . import book_run as br, checklist as ck, fetch_filed, rules as rules_mod, set_units as su
+from . import book_run as br, checklist as ck, exhibits_run, fetch_filed, rules as rules_mod, set_units as su
 from . import staff_kept, versions
 from .run import ReviseRun
 
@@ -73,6 +73,7 @@ STAGES = (
     "facts",
     "revise-rules",
     "revise-base",
+    "revise-exhibits",
     "revise-estimate",
     "revise-values",
     "revise-render",
@@ -89,6 +90,8 @@ class ReviseSetRun(ReviseRun):
         if "units" not in self.revise:
             raise DraftingFailed("unexpected: ReviseSetRun on a revise block without units")
         self.units: list[dict[str, Any]] = self.revise["units"]
+        # What an exhibit build already spent raises the revision's cap by as much (``exhibits_run``).
+        exhibits_run.resume_cap(self)
 
     # ---- plumbing ---------------------------------------------------------------
     def _udir(self, k: int) -> Path:
@@ -267,6 +270,13 @@ class ReviseSetRun(ReviseRun):
         except DraftingFailed as exc:
             stop_note(self.job.job_dir, self.data, str(exc), served_shape=False)
             raise
+
+    def _exhibits(self) -> None:
+        """A production response with no Index of Exhibits: the first draft's
+        exhibit build, priced before any read under its own limit; a hold is
+        recorded and the revision goes on as without it (``exhibits_run``)."""
+        if exhibits_run.wanted(self):
+            exhibits_run.build(self)
 
     def _estimate_set(self) -> None:
         if br.on(self):
@@ -470,6 +480,7 @@ class ReviseSetRun(ReviseRun):
         ]
         if held:  # a change would lose an edit staff saved mid-job (``staff_kept``): SMD's, nothing more filed
             raise tg.held("staff_edit", "; ".join(held), *self._at_firm(sent))
+        exhibits_run.index(self)  # from the responses as rendered last, any rebase included
         self._write_notes()
         plan = []
         for k in self._changed_units():
@@ -513,10 +524,13 @@ class ReviseSetRun(ReviseRun):
 
     def _file(self) -> Verdict:
         plan = self._plan()
-        files = [{"name": p["name"], "size": p["bytes"], "role": p["role"]} for p in plan]
+        built = exhibits_run.manifest(self)  # the exhibit PDFs and the Index this revision built, if any
+        files = [{"name": p["name"], "size": p["bytes"], "role": p["role"]} for p in [*built, *plan]]
         if proof_mode.active():
             return Verdict(proof_mode.OUTCOME, stage="file", files=files)
         self._base_moved(plan)
+        # New files first, so the responses that cite them are never filed without them.
+        added = exhibits_run.file(self)
         proven: list[dict[str, Any]] = []
         for folder in dict.fromkeys(p["folder_id"] for p in plan):
             group = [p for p in plan if p["folder_id"] == folder]
@@ -528,15 +542,18 @@ class ReviseSetRun(ReviseRun):
         proof = {
             "readback": "confirmed",
             "folder_id": self.revise["folder_id"],
-            "files": proven,
+            # The new files too, so a later revision pairs the index and never builds again.
+            "files": [*added, *proven],
             "review": "passed",
             "review_model": review_mod.model_for(self.firm),
             "mode": "revise",
             "revise_of": self.revise["prior_job_id"],
             "documents": len(self.units),
         }
-        # Changes left for SMD first, then a firm rule's defect or a firm rule left (``left_notes.reason``).
-        left = left_notes.reason(br.rule_rows(self), br.left_reason(self)) if br.on(self) else None
+        # Exhibits held first (SMD paged), then changes left for SMD, then a firm rule's
+        # defect or a firm rule left (``left_notes.compose``, as a first draft's verdict).
+        hold = exhibits_run.held(self)
+        left = left_notes.compose(br.rule_rows(self), hold, br.left_reason(self)) if br.on(self) else None
         return Verdict(
             "delivered", stage="file", folder_id=self.revise["folder_id"], files=files, proof=proof, reason=left
         )
@@ -550,6 +567,7 @@ class ReviseSetRun(ReviseRun):
         self._close_request()
         self._stage("revise-rules", self._rules)
         self._stage("revise-base", self._base)
+        self._stage("revise-exhibits", self._exhibits)
         self._stage("revise-estimate", self._estimate_set)
         self._stage("revise-values", self._values)
         self._stage("revise-render", self._render_set)

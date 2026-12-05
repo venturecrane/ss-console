@@ -190,6 +190,14 @@ def rebuild(data: Path, response_md: str, firm_data: dict[str, Any] | None = Non
     ``data``). WHY (review r32, 2026-12-02): a change always wrote the index
     into the response, against the firm's placement."""
     data = Path(data)
+    built = build_checked(data)
+    return index_rows(data, response_md, firm_data, unit_data, built)
+
+
+def build_checked(data: Path) -> list[dict[str, Any]]:
+    """The build half of :func:`rebuild`: the exhibits built and held to a first
+    build's checks; ``Stopped`` (``exhibit_hold``) when one fails."""
+    data = Path(data)
     _first_build_holds(data)
     built = X.build(data, data / X.OUT_DIR)
     miss = X.check(data, built) or next(
@@ -197,8 +205,21 @@ def rebuild(data: Path, response_md: str, firm_data: dict[str, Any] | None = Non
          for b in built if Path(b["path"]).stat().st_size > S.MAX_EXHIBIT_BYTES), None)  # fmt: skip
     if miss:
         raise Stopped("exhibit_hold", miss.split(": ", 1)[1])
+    return built
+
+
+def index_rows(data: Path, response_md: str, firm_data: dict[str, Any] | None, unit_data: Path | None = None,
+               built: list[dict[str, Any]] | None = None) -> tuple[str, list[tuple[str, Path]]]:  # fmt: skip
+    """The index half of :func:`rebuild`, on exhibits already built: the Index
+    written from the letters ``response_md`` cites, where the firm places it,
+    and the rows to file (``exhibit_stage.manifest_rows``: every letter the
+    Index lists has its built file). ``built`` given: the build record is
+    written from it (a rebuild); None: the record the build stage wrote is kept
+    (a revision's, ``revise/exhibits_run.py``), so nothing is built twice."""
+    data = Path(data)
     plan = xp.load(data)
-    assert plan is not None  # build returned on a plan
+    if plan is None:
+        raise Stopped("exhibit_hold", "the exhibit plan is gone")
     empty = xi.findings(response_md, plan)
     if empty:
         raise Stopped("exhibit_cited_empty", f"the response names an exhibit with nothing in it (No. {empty[0][0]})")
@@ -208,9 +229,12 @@ def rebuild(data: Path, response_md: str, firm_data: dict[str, Any] | None = Non
     listed = {x["letter"] for x in rec["listed"]}
     if not listed:
         raise Stopped("exhibit_not_cited", "no response names an exhibit, so there is no Index to write")
-    rows = (X._read(data / X.PAGE_MAP) or {}).get("rows") or []
-    X._atomic(data / X.BUILT, {"built": built, "hold": None, "summary": X.summary(data, rows, built),
-                               "delivery": S.delivery(data, rows, built)})  # fmt: skip
+    if built is not None:
+        rows = (X._read(data / X.PAGE_MAP) or {}).get("rows") or []
+        X._atomic(data / X.BUILT, {"built": built, "hold": None, "summary": X.summary(data, rows, built),
+                                   "delivery": S.delivery(data, rows, built)})  # fmt: skip
+    else:
+        xi.keep(unit, rec)
     out = S.manifest_rows(data, listed)
     return md, [*out, ("exhibit_index", unit / xi.ALONE_MD)] if alone else out
 
@@ -240,4 +264,5 @@ def change(data: Path, firm_data: dict[str, Any] | None, ask: Ask, units: list[d
                 (data / n).write_bytes(b)
 
 
-__all__ = ["ACTIONS", "Ask", "CODES", "OVERRIDES", "Stopped", "apply", "change", "entries", "rebuild", "resolve"]
+__all__ = ["ACTIONS", "Ask", "CODES", "OVERRIDES", "Stopped", "apply", "build_checked", "change", "entries",
+           "index_rows", "rebuild", "resolve"]  # fmt: skip

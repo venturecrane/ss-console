@@ -41,7 +41,7 @@ from ..outcome import DraftingFailed, DraftingHold
 from ..rulebook import book as book_mod, hook as rule_hook, left_notes, reading as rule_reading, stage as rule_stage
 from ..rulebook.types import SET_DOC, Applied, Finding, Instruction, Left, StageDoc, StageJob, StageResult
 from ..paper import carry, target as tg
-from . import fetch_filed, index_fix, instructions as ins_mod, markers, notes_book, prior as prior_mod
+from . import exhibits_run, fetch_filed, index_fix, instructions as ins_mod, markers, notes_book, prior as prior_mod
 from . import instructions_replay as replay, set_units as su, staff_kept, write_asks
 
 INSTRUCTIONS = "instructions.json"
@@ -115,7 +115,7 @@ def _paired_index(run: Any, k: int) -> str:
             if doc.index is not None:
                 lines = [doc.blocks[i] for i in doc.index.blocks]
                 return "\n" + "\n\n".join(["INDEX OF EXHIBITS", *lines]) + "\n"
-    return ""
+    return exhibits_run.region(run, k)  # no index filed: the exhibits this revision built, if any
 
 
 def _read(run: Any) -> ins_mod.Read:
@@ -201,7 +201,7 @@ def rule_rows(run: Any) -> list[tuple[str, str, str, str]]:
     for k in run._scoped():
         for x in (run._ujson(k, STAGE_FILE) or {}).get("left") or []:
             out.append((f"unit {k:02d}", str(x["item"]), str(x["reason"]), str(x.get("source", ""))))
-    return out
+    return out + exhibits_run.refused(run)  # a letter with no built file: that response as filed
 
 
 def _doable(exc: ins_mod.InstructionsRefused) -> ins_mod.Read:
@@ -443,6 +443,7 @@ def staged(run: Any, k: int) -> tuple[tg.Document, dict[str, list[str]], dict[st
         plan["left"] += [[n, LEFT, ""] for n in dict.fromkeys(n for x in _left(run) for n in x.numbers)]
     with _refused(run, k):
         bodies = _stage_bodies(doc, res, run._hint(k), plan["why_changed"])
+        exhibits_run.refuse(run, k, doc, bodies, plan, res.applied)  # a letter with no PDF: that response as filed
         _settle(run, k, doc, bodies, plan)
         _facts(run, k, doc, bodies, plan)
     return doc, bodies, plan, res
@@ -479,6 +480,8 @@ def render(run: Any, k: int) -> dict[str, Any]:
                 run._uwrite(target[0], INDEX_PLAN, {"edits": {str(i): t for i, t in change.edits.items()}})
         notes_at = _notes_edits(run, k, doc, plan) if bodies or edits else {}
         new_md = carry.build(doc, bodies, {**edits, **notes_at})
+        if exhibits_run.active(run) == k:  # its Index is written from these responses (``exhibits_run.index``)
+            (d / exhibits_run.FINAL).write_text(new_md, encoding="utf-8")
         plan["asks"] = tg.asks(plan["why_changed"], _read(run).instructions.get(f"{k:02d}", ()), plan["facts"])
         rec = carry.prove(
             base_md, d / "filed.docx", new_md, d / "out" / run.units[k]["name"], set(bodies),
@@ -587,6 +590,8 @@ def notes(run: Any) -> str:
             rec = {"kept": "Not in this request's scope; left as filed."}
         rec["newer_than_delivery"] = bool(base.get("newer_than_delivery"))
         units.append((u["name"], rec))
+    index = exhibits_run.notes_unit(run)  # the Index this revision built: every document in every exhibit
+    units += [index] if index else []
     rules = run._rules_in_force()
     return notes_book.write("The firm's rules and your instructions, made in the filed responses", units, rules)
 

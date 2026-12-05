@@ -553,17 +553,8 @@ class Finish(FinishReview):
             return {}
         out = dest.with_name(exhibit_index.alone_name(dest.name))
         md = alone.read_text(encoding="utf-8")
-        path, _r, _laid, checked = base_lay.lay_out(
-            md, out, self.cls, fmt, paper, made_in.held, made_in.rules, styles=made_in.styles
-        )
         attachments = self.firm.data["attachments"]
-        res = format_check.check(
-            path, self.cls, checked, digest, self.corpus(), paper, cites, attachments, requests=False
-        )
-        if not res.ok:
-            raise DraftingFailed(
-                "format_check: the format check refused the rendered document: " + "; ".join(res.fails)[:400]
-            )
+        path = lay_alone_index(md, out, self.cls, fmt, paper, made_in, attachments, digest, self.corpus(), cites)
         return {"index_path": str(path)}
 
     def _rendered(self, u: Unit) -> dict[str, Any]:
@@ -657,3 +648,22 @@ class Finish(FinishReview):
         deliver.write_manifest(out, nm["folder"], files)
         self._done("manifest")
         self._done("render", markers=self._all_markers())
+
+
+def lay_alone_index(
+    md: str, out: Path, cls: str, fmt: dict[str, Any], paper: str, made_in: Any, attachments: Any,
+    digest: str = "", corpus: Any = None, cites: Any = None,
+) -> Path:  # fmt: skip
+    """The firm's stand-alone Index of Exhibits laid out in the file ``made_in``
+    (what the caller got from ``library_pick``) and held to the format check
+    of a document that carries no requests; a refusal fails the job, nothing
+    filed. One function for a first draft (``Finish._alone_index``) and a
+    revision that builds its exhibits (``revise/exhibits_run.py``)."""
+    path, _r, _laid, checked = base_lay.lay_out(md, out, cls, fmt, paper, made_in.held, made_in.rules,
+                                                styles=made_in.styles)  # fmt: skip
+    res = format_check.check(path, cls, checked, digest, corpus, paper, cites, attachments, requests=False)
+    if not res.ok:
+        raise DraftingFailed(
+            "format_check: the format check refused the rendered document: " + "; ".join(res.fails)[:400]
+        )
+    return path
