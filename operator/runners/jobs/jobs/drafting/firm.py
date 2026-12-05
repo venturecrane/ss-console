@@ -67,9 +67,11 @@ The schema (the engagements author writes to exactly this)::
     response_scope: {patterns: {<category>: [regex, ...]}}   OPTIONAL, how a
                  response job sorts the file's folders and names into categories
                  (response_scope.py); absent, its generic default list
-    phrase_book: {path, stages: [revise | first_draft, ...]}   OPTIONAL, the firm's
-                 standard wording and the modes the rules stage runs in
-                 (rulebook/book.py); absent, no rules stage runs
+    phrase_book: {path, stages: [revise | first_draft, ...][, check_after: [...]]}
+                 OPTIONAL, the firm's standard wording and the modes the rules
+                 stage runs in (rulebook/book.py); absent, no rules stage runs.
+                 check_after: the modes whose finished documents are checked
+                 against every rule code did not make (rulebook/check.py)
     rules_without_code: [{rule_id, set_types: [<set type>, ...]}]   OPTIONAL, the
                  recorded rules no code applies yet; a response job drafting a
                  set one rides on stops before spend (rules_uncoded.py)

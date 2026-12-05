@@ -83,6 +83,15 @@ CODE_STEPS: dict[str, str] = {
         "Delivered with a firm rule not checked: the rule grid was refused. Read rulebook/refused-<document>.json "
         "beside the job; fix the cause in code."
     ),
+    "rule_unmet_checked": (
+        "Delivered with a firm rule not met: the check after drafting found it missed on a response and code "
+        "cannot make the change it asks. The notes name it. Read rulebook/check-<document>.json beside the job; "
+        "build the code that makes it."
+    ),
+    "rule_unchecked_check": (
+        "Delivered with firm rules not confirmed: the check after drafting was refused. Read "
+        "rulebook/refused-<document>-check.json beside the job; fix the cause in code."
+    ),
 }
 
 #: Reason code -> triage class.
@@ -151,6 +160,8 @@ TRIAGE: dict[str, str] = {
     "rule_unmet_recheck": "smd_noted",
     "rule_unchecked_read": "smd_noted",
     "rule_unchecked_grid": "smd_noted",
+    "rule_unmet_checked": "smd_noted",
+    "rule_unchecked_check": "smd_noted",
     "exhibit_missing": "smd_hand",
     "exhibit_hold": "smd_noted",
     "revise_item_left": "smd_noted",
