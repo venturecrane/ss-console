@@ -19,7 +19,10 @@ Per document, one model call reads the responses and returns VALUES only::
 
 Code keeps a value only when its request is one of the document's responses,
 its rule is in force, its phrase exists, and a replaced sentence is in that
-response's own paragraphs exactly once (:func:`check`). A refused answer is
+response's own paragraphs exactly once and is one whole sentence of it, with
+at most a bare transition beside it (:func:`cut_problem`, the firm-rules
+stage's removal guard: a rule never cuts words it did not name, and
+:func:`apply` checks it again on the blocks as they stand). A refused answer is
 asked for once more, told what failed; failing again, nothing is filed. A
 ``conflict`` is never applied: the response as staff wrote it stands, and the
 job's notes name it.
@@ -42,6 +45,7 @@ from typing import Any, Callable
 
 from ..verify.items import parse_json
 from ..paper import target as tg
+from ..rulebook import parts as parts_mod
 
 Ask = Callable[[str, str, str, int], str]
 STAGE = "revise-values"
@@ -108,12 +112,46 @@ def _bare(phrase: str) -> str:
     return " ".join(phrase.split()).rstrip(" .;,")
 
 
-def _place(blocks: list[str], r: tg.Response, v: Value, phrase: str) -> str:
+#: Why a replace is refused: the sentence it names is not in the response once.
+NOT_IN = "the sentence it replaces is not in the response as filed now"
+#: Why a replace is refused: its words are not whole sentences of the response.
+PART_OF = "the words it replaces are part of a sentence, not the whole of one"
+#: Why a replace is refused: it would cut a sentence the rule did not name.
+SAYS_MORE = "the words it replaces say more than the one sentence the rule takes the place of"
+#: End punctuation a copied sentence may leave off (``_place`` keeps it).
+_END = " .;,"
+
+
+def cut_problem(doc: tg.Document, blocks: list[str], r: tg.Response, sentence: str) -> str:
+    """Empty when replacing ``sentence`` in response ``r`` (as ``blocks`` hold it
+    now) cuts only the one sentence it names, else why not. The firm-rules
+    stage's removal guard (``rulebook.parts.asked``), the one implementation
+    for both paths: beside the sentence named, a replace may cut only a
+    transition with no answer behind it ("Without waiving,"). Never part of a
+    sentence, never a second one: review 2026-12-04, a "sentence" spanning the
+    objection and the answer replaced both with the firm's objection, and the
+    answer was gone."""
+    at = [i for i in r.editable if sentence and blocks[i].count(sentence) == 1]
+    if len(at) != 1:
+        return NOT_IN
+    i = at[0]
+    a = blocks[i].find(sentence)
+    b = a + len(sentence)
+    now = tg.Document(list(blocks), doc.responses, doc.index, doc.notes)
+    hit = [p for p in parts_mod.item_parts(now, r, None) if p.block == i and p.at < b and a < p.at + len(p.text)]
+    if not hit or any(p.at < a or blocks[i][b : p.at + len(p.text)].strip(_END) for p in hit):
+        return PART_OF
+    named = next((p for p in hit if parts_mod.asked([p], set(), "") is None), None)
+    return "" if parts_mod.asked(hit, {named} if named else set(), "") is not None else SAYS_MORE
+
+
+def _place(doc: tg.Document, blocks: list[str], r: tg.Response, v: Value, phrase: str) -> str:
     """``phrase`` placed in ``blocks`` as ``v`` says; "" when placed, else why not."""
     if v.action == "replace":
-        at = [i for i in r.editable if v.sentence and blocks[i].count(v.sentence) == 1]
-        if len(at) != 1:
-            return "the sentence it replaces is not in the response as filed now"
+        why = cut_problem(doc, blocks, r, v.sentence)
+        if why:
+            return f"{why}; left as filed"
+        at = [i for i in r.editable if blocks[i].count(v.sentence) == 1]
         after = blocks[at[0]].split(v.sentence, 1)[1][:1]
         if after and after in ".;," and phrase.endswith("."):
             phrase = phrase[:-1]  # the sentence's own end punctuation stays
@@ -151,7 +189,7 @@ def apply(doc: tg.Document, values: list[Value]) -> tuple[tg.Document, list[str]
         if _bare(phrase) in " ".join(tg.plain(here).split()):
             skipped.append(f"{v.request} ({v.rule}): already reads as the rule says; left as filed")
             continue
-        why = _place(blocks, r, v, phrase)
+        why = _place(doc, blocks, r, v, phrase)
         if why:
             skipped.append(f"{v.request} ({v.rule}): {why}")
             continue
@@ -244,6 +282,10 @@ def check(raw: Any, rules: list[dict[str, Any]], doc: tg.Document) -> tuple[list
         value = Value(req, rid, str(act), by_rule[rid][k - 1], sentence, exhibits)
         if act == "replace" and len(holds(doc, value)) != 1:
             problems.append(f"{where}: the sentence is not copied exactly from that response's own paragraphs")
+            continue
+        cut = cut_problem(doc, doc.blocks, doc.by_number()[req], sentence) if act == "replace" else ""
+        if cut:
+            problems.append(f"{where}: {cut}: copy only the one sentence the phrase takes the place of")
             continue
         values.append(value)
     return values, conflicts, problems
