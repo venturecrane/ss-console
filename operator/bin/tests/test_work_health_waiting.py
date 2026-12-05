@@ -200,6 +200,28 @@ def test_a_rule_to_record_is_ours_and_never_a_firm_person_waiting(kind):
     assert len(src.could_not_items(SEAT, _waiting_rows(130), CFG, NOW, owed=owed_wh.owed_refs(open_owed))) == 1
 
 
+def test_a_rule_with_no_code_is_listed_as_ours_to_build():
+    """2026-12-03: an installed rule the seat sorted as kind ``none`` is listed
+    for SMD as ours to build, never a firm person waiting. FALSIFIER: drop
+    ``rule_uncoded`` from the internal kinds or its wording, and this fails."""
+    row = {
+        "id": "01UNCODED",
+        "kind": "rule_uncoded",
+        "request_ref": VID,
+        "created_at": (NOW - timedelta(hours=3)).isoformat(),
+        "detail": "rule 0badc0de installed as kind none on memo: no code applies it yet; no job stops for it",
+    }
+    open_owed = {"owed": [row], "owed_jobs": []}
+    (line,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed=open_owed)
+    assert line.kind == owed_wh.KIND_RULE_TASK and line.job == "01UNCODED"
+    assert line.what.startswith("Ours to build") and "rule 0badc0de" in line.what
+    # Review 2026-12-04: the line says a job stops only where its detail does.
+    assert "discovery" not in line.what and "no job stops for it" in line.what
+    assert "rules_without_code" in line.todo and "01UNCODED" in line.todo
+    assert waiting.due([line], {}, NOW, frozenset()) == []
+    assert owed_wh.owed_refs(open_owed) == frozenset()
+
+
 def test_the_internal_kinds_have_one_home():
     """Review 2026-12-02: the broker's ``smd_owed.INTERNAL_KINDS`` is the one
     list of SMD's own rule tasks. Work-health imports it, and the seat's

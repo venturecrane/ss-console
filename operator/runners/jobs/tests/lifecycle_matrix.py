@@ -1004,6 +1004,10 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     # code knows stops the whole job before spend, the same ending, so the firm reads nothing new.
     ("scoped_rule_on_a_set_of_no_known_type_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
      "test_drafting_rule_set_types.py::test_the_stop_ends_the_real_job_failed_before_any_call_with_smds_note"),
+    # The rule's own kind (2026-12-04): a rule the seat's intake sorted as one no code applies
+    # (kind none, or exhibits off the exhibit build) stops before spend with no hand-list entry.
+    ("rule_sorted_as_uncoded_stops_before_spend", "rule_uncoded", "smd", ("failed",), "", "smd_hand",
+     "test_drafting_rule_kind_stop.py::test_a_rule_of_kind_none_stops_with_no_hand_list_naming_id_kind_and_set_type"),
     # Example 7 / Named risk 7: the first real rule read refused by its own check fails as today.
     ("first_rule_read_refused", "rule_unchecked", "smd", ("failed",), "", "smd_resume",
      "test_drafting_rulebook_first_draft.py::test_a_refused_topic_answer_holds_unchecked"),

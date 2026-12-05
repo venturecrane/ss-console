@@ -2848,10 +2848,11 @@ def test_a_rule_to_record_pages_nobody_but_owed_work_still_does(tmp_path):
     2026-12-02: the skip is only for an ``smd_owed`` row; a delivery proof of
     another code that happens to carry one of those kinds still pages. FALSIFIER:
     drop the code check and the ``proof_missing`` row is skipped too."""
-    assert hb.SMD_TASK_KINDS == {"rule_stated", "rule_needs_person"}
+    assert hb.SMD_TASK_KINDS == {"rule_stated", "rule_needs_person", "rule_uncoded"}
     rows = (
         ("smd_owed", "rule_stated"),
         ("smd_owed", "rule_needs_person"),
+        ("smd_owed", "rule_uncoded"),
         ("smd_owed", "help_question"),
         ("proof_missing", "rule_stated"),
     )

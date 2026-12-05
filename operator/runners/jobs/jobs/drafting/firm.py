@@ -70,9 +70,12 @@ The schema (the engagements author writes to exactly this)::
     phrase_book: {path, stages: [revise | first_draft, ...]}   OPTIONAL, the firm's
                  standard wording and the modes the rules stage runs in
                  (rulebook/book.py); absent, no rules stage runs
-    rules_without_code: [{rule_id, set_types: [<set type>, ...]}]   OPTIONAL, the
-                 recorded rules no code applies yet; a response job drafting a
-                 set one rides on stops before spend (rules_uncoded.py)
+    rules_without_code: [{rule_id, set_types: [<set type>, ...][, coded_by | kind]}]
+                 OPTIONAL, the recorded rules no code applies yet; a response job
+                 drafting a set one rides on stops before spend (rules_uncoded.py).
+                 A rule whose stored kind is none (or exhibits, off the exhibit
+                 build) stops without an entry; an entry's ``kind`` overrides the
+                 stored kind on the set types it lists
     discovery_counts: {<variant>: {min?, max?}}   OPTIONAL, a propounded set's
                  request count targets (counts.py); absent, counts as before
     paper_profiles: {<paper type>: {path}}   OPTIONAL, the style profile a filed

@@ -291,7 +291,7 @@ def test_the_ceiling_is_the_appliers_own_and_its_lines_are_read() -> None:
 def _cli(broker, monkeypatch: pytest.MonkeyPatch, *extra: str) -> int:
     monkeypatch.setattr(rule_record, "_call", lambda req, _sock: rr._root(broker, **req))
     args = ["--sender", rr.ATTORNEY, "--message-id", rb.GRAPH_ID, "--text", POINTING]
-    args += ["--doc-kinds", "discovery_response", "--by", rr.SMD, "--reason", rr.REASON, *extra]
+    args += ["--doc-kinds", "discovery_response", "--kind", "written", "--by", rr.SMD, "--reason", rr.REASON, *extra]
     return rule_record.main(args)
 
 

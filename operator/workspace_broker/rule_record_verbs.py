@@ -249,7 +249,7 @@ def preview(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
         raise RecordRefused("reason is required: say why SMD records this rule on the client's instruction")
     subject_raw = request.get("subject")
     if not isinstance(subject_raw, dict):
-        raise RecordRefused("subject must be {output_class, property, doc_kinds[, attorney, set_types]}")
+        raise RecordRefused("subject must be {output_class, property, doc_kinds[, attorney, set_types, kind]}")
     subject = firm_subject(subject_raw, set_types_checked=True)
     refers_to = "" if request.get("refers_to") is None else normalize_rule_text(request.get("refers_to"))
     part = normalize_rule_text(request.get("text"))
@@ -425,6 +425,13 @@ def _proposal_for(broker: BrokerContext, p: dict[str, Any], source_ref: str) -> 
     if proposed["for_admin"]:  # an open twin is always at this reach (find_open_duplicate)
         raise RecordRefused(
             f"an open proposal {twin} of these words exists, waiting on an administrator; "
+            f"end it with `python -m workspace_broker.rule_close {twin}` and record again. Nothing was recorded"
+        )
+    # The twin is committed with its own subject, so its kind of rule must be this record's.
+    theirs = ((_store(broker).pending.get(str(twin)) or {}).get("subject") or {}).get("kind")
+    if theirs != p["subject"].get("kind"):
+        raise RecordRefused(
+            f"an open proposal {twin} of these words names another kind of rule ({theirs or 'none given'}); "
             f"end it with `python -m workspace_broker.rule_close {twin}` and record again. Nothing was recorded"
         )
     return str(twin), True

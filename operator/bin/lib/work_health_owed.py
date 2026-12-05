@@ -29,7 +29,8 @@ stops returning it) or a job for the same request is accepted (the broker
 closes it then).
 
 SMD's own "record this rule" tasks (``rule_stated``, ``rule_needs_person``;
-Captain, 2026-12-02) are listed too, so a rule is never lost, but as
+Captain, 2026-12-02), and rules installed with no code to apply them
+(``rule_uncoded``, 2026-12-03), are listed too, so a rule is never lost, but as
 :data:`KIND_RULE_TASK`: the firm person was given the one acknowledgment and
 waits on nothing, so the line never says they are waiting, is never a
 two-hour "still waiting" reminder to the Captain (``work_health_waiting``), and
@@ -113,6 +114,9 @@ _WHAT = {
         "the Operator could not do it, or that it would look into it and reply in the thread, so the answer is "
         "owed. Request email {ref}."
     ),
+    "rule_uncoded": (
+        "Ours to build: a firm rule installed at {at} that code does not fully apply ({detail}). Rule email {ref}."
+    ),
     "rule_needs_person": (
         "Ours to record: a rule a firm person stated was read back twice with no plain yes at {at} ({detail}). They "
         "were told we'll do it that way from now on and are waiting on nothing. Request email {ref}."
@@ -126,6 +130,11 @@ _TODO = {
     ),
     "rule_needs_person": (
         "Read the thread and record the rule with the administrator path. Send the firm nothing about it. Then "
+        "close it in work-health-closed.yaml (job: {owed})."
+    ),
+    "rule_uncoded": (
+        "Build the code that applies the rule (an exhibits rule: switch the firm's exhibit build on), then "
+        "name it in the firm file's rules_without_code with its kind (runbook smd-records-client-rule) and "
         "close it in work-health-closed.yaml (job: {owed})."
     ),
     "rule_not_recorded": (

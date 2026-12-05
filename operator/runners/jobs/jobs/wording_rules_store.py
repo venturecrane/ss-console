@@ -113,6 +113,16 @@ SET_TYPES: tuple[str, ...] = (
 #: is refused: the limit would bind nothing.
 SET_TYPE_KINDS: tuple[str, ...] = ("discovery_response",)
 
+#: What kind of rule a rule is (2026-12-03), recorded with it at intake and
+#: checked there by code (overlay ``shared/wording_rules.py`` ``kind_checked``):
+#: ``written`` the drafter applies in its words, ``word_search`` code applies by
+#: searching for a quoted passage, ``layout`` the layout compiler applies,
+#: ``judgment`` a person's call the drafter weighs, ``exhibits`` the exhibit
+#: build applies, ``none`` no code applies (a job it rides on stops before any
+#: spend: the drafting lane's ``rules_uncoded.py``). Absent on a rule recorded
+#: before kinds were. The broker's ``rule_reach.RULE_KINDS`` is pinned equal.
+RULE_KINDS: tuple[str, ...] = ("written", "word_search", "layout", "judgment", "exhibits", "none")
+
 #: How each set type is said to a person.
 SET_TYPE_WORDS: dict[str, str] = {
     "special_interrogatories": "special interrogatories",
@@ -186,12 +196,15 @@ def _rule_problems(rule: Any) -> list[str]:
 def _later_problems(rid: str, rule: dict[str, Any]) -> list[str]:
     """The keys recorded since the first schema, each optional: ``set_types``
     (known set types), ``replaces`` and ``aliases`` (rule ids), ``stated_on``
-    (the date the firm reads). A reader older than these ignores them."""
+    (the date the firm reads), ``kind`` (one of :data:`RULE_KINDS`). A reader
+    older than these ignores them."""
     set_types = rule.get("set_types")
     if set_types is not None and (
         not _strings(set_types) or not set_types or any(t not in SET_TYPES for t in set_types)
     ):
         return [f"rule {rid} names no known set type"]
+    if "kind" in rule and rule["kind"] not in RULE_KINDS:
+        return [f"rule {rid} names no known kind of rule"]
     for key in ("replaces", "aliases"):
         if rule.get(key) is not None and not _strings(rule[key]):
             return [f"rule {rid} has a malformed {key} list"]
@@ -314,6 +327,7 @@ __all__ = [
     "READERS",
     "READER_WORDS",
     "RULE_CLASS",
+    "RULE_KINDS",
     "SCHEMA_VERSION",
     "SET_TYPES",
     "SET_TYPE_KINDS",

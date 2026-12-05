@@ -28,6 +28,14 @@ conditional write ``EstablishmentStore.status`` makes), a store that cannot be
 trusted is read again on the next check, and only a rule absent from a usable
 store is a failure.
 
+A RULE NO CODE APPLIES (2026-12-03). The seat's intake sorts each new rule
+into its kind (overlay ``shared/wording_rules.py`` ``kind_checked``) and stores
+it in ``wording.json``. When an install is observed, a rule stored as
+:data:`UNCODED_KINDS` is owed to SMD as ``rule_uncoded`` (:func:`owe_uncoded`),
+once per rule, its line saying where a job stops for it (:func:`uncoded_detail`),
+so the list of rules waiting on code is the seat's own and nobody keeps it by
+hand.
+
 Every close is recorded on the item itself (``closed_at``, ``closed_why`` naming
 the proposal), the way ``smd_owed.close_for_job`` records its close.
 """
@@ -41,6 +49,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from . import rule_record_replace, rule_store_read, smd_owed
+from .rule_record_kind import STOPPING_KIND
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .establishment_validation import build_result_row
@@ -249,9 +258,72 @@ def closed_for(db_path: str | None, proposal_id: str) -> list[str]:
         return []
 
 
+#: The stored kind of rule no code applies anywhere (a discovery-response job it
+#: covers stops before spend: the drafting lane's ``drafting/rules_uncoded.py``).
+#: An ``exhibits`` rule is not listed: the exhibit build applies it.
+#: ``exhibits`` too: only the exhibit build applies it, on requests for
+#: production, and while that build is off the job stops (the drafting lane's
+#: ``rules_uncoded._stops``). Whether it is on is the seat's lane proof, which
+#: the broker does not read, so the line says both (review 2026-12-04).
+UNCODED_KINDS = ("none", "exhibits")
+
+
+def uncoded_detail(proposal_id: str, kind: str, doc_kinds: Any) -> str:
+    """The detail of a ``rule_uncoded`` item: names the rule first, never its
+    words, and says where a job stops for it and where none does."""
+    kinds = [str(k) for k in doc_kinds or ()]
+    applies = "only the exhibit build applies it" if kind == "exhibits" else "no code applies it yet"
+    if STOPPING_KIND not in kinds:
+        stops = "no job stops for it"
+    elif kind == "exhibits":
+        stops = (
+            "a discovery response job it covers stops before any spend, except requests for "
+            "production while the exhibit build is on"
+        )
+    else:
+        stops = "a discovery response job it covers stops before any spend"
+    others = [k for k in kinds if k != STOPPING_KIND]
+    if others and STOPPING_KIND in kinds:
+        stops += f"; a job on {', '.join(others)} does not stop"
+    where = ", ".join(kinds) or "its documents"
+    return f"rule {proposal_id} installed as kind {kind} on {where}: {applies}; {stops}"
+
+
+def owe_uncoded(broker: BrokerContext, proposal_id: str, root: Any = None) -> bool:
+    """List an installed rule the seat sorted as one no code applies, once.
+    True when an item was written; never raises."""
+    db = broker.audit_db_path
+    rules, why = rule_store_read.wording_rules(root if root is not None else rule_store_read.spec_dir())
+    if rules is None:
+        logger.warning("rule %s installed; its kind could not be read (%s)", proposal_id, why)
+        return False
+    rule = next((r for r in rules if isinstance(r, dict) and r.get("rule_id") == proposal_id), {})
+    kind = rule.get("kind")
+    if not db or kind not in UNCODED_KINDS:
+        return False
+    try:
+        conn = smd_owed._connect(db)
+        try:
+            seen = conn.execute(
+                "SELECT 1 FROM smd_owed WHERE kind=? AND detail LIKE ?",
+                (smd_owed.KIND_UNCODED, f"rule {proposal_id} %"),
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        logger.exception("rule %s: whether it is already listed as uncoded could not be read", proposal_id)
+        return False
+    if seen is not None:
+        return False
+    append = broker.ledger.append if broker.ledger is not None else None
+    detail = uncoded_detail(proposal_id, str(kind), rule.get("doc_kinds"))
+    return smd_owed.record(db, append, smd_owed.KIND_UNCODED, proposal_ref(db, proposal_id), detail)
+
+
 def on_installed(broker: BrokerContext, proposal_id: str) -> list[str]:
-    """An install was observed: close what was owed for it, and stamp the
-    rules it replaces (``rule_record_replace``; never before it installs)."""
+    """An install was observed: close what was owed for it, stamp the rules it
+    replaces (``rule_record_replace``; never before it installs), and list it
+    for SMD when no code applies it (:func:`owe_uncoded`)."""
     pending = getattr(broker.establishment, "pending", None)
     if pending is not None:
         try:
@@ -259,7 +331,9 @@ def on_installed(broker: BrokerContext, proposal_id: str) -> list[str]:
         except (sqlite3.Error, ValueError):  # unreadable or malformed: the owed rows still close
             logger.exception("rule %s installed but the rules it replaces could not be stamped", proposal_id)
     db = broker.audit_db_path
-    return close_for_installed(db, proposal_id, proposal_ref(db, proposal_id) if db else "")
+    closed = close_for_installed(db, proposal_id, proposal_ref(db, proposal_id) if db else "")
+    owe_uncoded(broker, proposal_id)
+    return closed
 
 
 def _key(row: dict[str, Any]) -> str:
@@ -332,6 +406,7 @@ __all__ = [
     "INSTALLED",
     "RETRY",
     "RETRY_GIVE_UP_S",
+    "UNCODED_KINDS",
     "UNREADABLE",
     "close_for_installed",
     "close_restated",
@@ -342,9 +417,11 @@ __all__ = [
     "norm_ref",
     "on_installed",
     "owe_failed",
+    "owe_uncoded",
     "owed_why",
     "proposal_ref",
     "refs_by_proposal",
     "restated_why",
+    "uncoded_detail",
     "unreadable_why",
 ]
