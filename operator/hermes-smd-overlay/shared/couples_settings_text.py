@@ -6,11 +6,17 @@ code, from validated values: the confirmation the agent restates and the
 text a partner reads is exactly the setting that applies, and it carries none
 of the conversation that led to it (a partner's private words are never
 relayed; the setting is).
+
+The one exception is a written message (``couples_settings.CODE_KINDS``): its
+words ARE the setting, so the confirmation quotes the stored text back, as a
+JSON string, for the partner to check that it was copied right. The settings
+log gets the same lines without the text (``quote=False``).
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import json
 from typing import Any
 
 from shared import couples_settings as cs
@@ -31,6 +37,7 @@ _KIND_NAMES = {
     "dates-to-remember": "dates-to-remember reminder",
     "weekly-checkin-agenda": "weekly check-in agenda",
     "travel": "travel price check",
+    "written-message": "written message",
 }
 
 
@@ -62,7 +69,15 @@ def _name(pid: str, cfg: space_mod.SpaceConfig) -> str:
     return (person.name or person.id) if person is not None else pid
 
 
-def routine_text(routine: dict[str, Any], cfg: space_mod.SpaceConfig, tz: str | None) -> str:
+def routine_text(
+    routine: dict[str, Any],
+    cfg: space_mod.SpaceConfig,
+    tz: str | None,
+    *,
+    quote: bool = True,
+) -> str:
+    """One routine in words. A written message ends with its stored text as a
+    JSON string when ``quote`` (the person reads it); never in the log."""
     kind = _KIND_NAMES.get(str(routine.get("kind")), str(routine.get("kind")))
     when = f"{days_text(routine['days'])} at {clock(routine['time'])}"
     if tz:
@@ -70,12 +85,21 @@ def routine_text(routine: dict[str, Any], cfg: space_mod.SpaceConfig, tz: str | 
     line = f"{kind} for {_who(str(routine.get('space')), cfg)}, {when}"
     if routine.get("paused_until"):
         line += f", paused through {routine['paused_until']}"
+    if quote and routine.get("kind") in cs.CODE_KINDS and isinstance(routine.get("text"), str):
+        line += ": " + json.dumps(routine["text"], ensure_ascii=False)
     return line
 
 
-def describe(changes: list[cs.Change], before: dict[str, Any], cfg: space_mod.SpaceConfig) -> str:
-    """One line per change, from the validated values."""
-    after = cs.simulate(changes, before, frozenset(cs.KINDS), None)
+def describe(
+    changes: list[cs.Change],
+    before: dict[str, Any],
+    cfg: space_mod.SpaceConfig,
+    *,
+    quote: bool = True,
+) -> str:
+    """One line per change, from the validated values. ``quote=False`` leaves a
+    written message's text out (the settings log)."""
+    after = cs.simulate(changes, before, frozenset(cs.KINDS) | cs.CODE_KINDS, None)
     tz = after.get("timezone")
     by_id = {r["id"]: r for r in before.get("routines") or []}
     lines: list[str] = []
@@ -105,21 +129,26 @@ def describe(changes: list[cs.Change], before: dict[str, Any], cfg: space_mod.Sp
         elif op == "add_routine":
             target = space_mod.SHARED if f["for"] == space_mod.SHARED else f"person:{f['for']}"
             new = {"kind": f["kind"], "space": target, "days": f["days"], "time": f["time"]}
-            lines.append("New: " + routine_text(new, cfg, tz))
+            if "text" in f:
+                new["text"] = f["text"]
+            lines.append("New: " + routine_text(new, cfg, tz, quote=quote))
         else:
             old = by_id.get(f["routine"])
             if old is None:
                 lines.append(f"Routine {f['routine']}")
                 continue
             if op == "change_routine":
-                new = {**old, **{k: f[k] for k in ("days", "time") if k in f}}
-                lines.append("Changed: " + routine_text(new, cfg, tz))
+                new = {**old, **{k: f[k] for k in ("days", "time", "text") if k in f}}
+                lines.append("Changed: " + routine_text(new, cfg, tz, quote=quote))
             elif op == "pause_routine":
-                lines.append(f"Paused through {f['until']}: " + routine_text(old, cfg, tz))
+                lines.append(
+                    f"Paused through {f['until']}: " + routine_text(old, cfg, tz, quote=quote)
+                )
             elif op == "resume_routine":
-                lines.append("Resumed: " + routine_text({**old, "paused_until": None}, cfg, tz))
+                resumed = {**old, "paused_until": None}
+                lines.append("Resumed: " + routine_text(resumed, cfg, tz, quote=quote))
             else:
-                lines.append("Removed: " + routine_text(old, cfg, tz))
+                lines.append("Removed: " + routine_text(old, cfg, tz, quote=quote))
     return "\n".join(f"- {line}" for line in lines)
 
 
@@ -156,6 +185,7 @@ def view(
                 "kind": r["kind"],
                 "space": r["space"],
                 "description": routine_text(r, cfg, tz),
+                **({"text": r.get("text")} if r.get("kind") in cs.CODE_KINDS else {}),
             }
             for r in doc.get("routines") or []
             if cs.routine_visible(r, current)

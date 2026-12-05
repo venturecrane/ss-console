@@ -25,7 +25,6 @@ seats:
   captain-mark:
     purpose: client
     provisioned: true
-    paused: 'Stopped 2026-12-02 by the Captain to cut Fly cost; not supporting revenue. Remove this key and run fleet unhold to bring it back.'
   pilot-smokeball:
     purpose: demo
     provisioned: true
