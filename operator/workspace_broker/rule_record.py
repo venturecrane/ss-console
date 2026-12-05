@@ -2,7 +2,7 @@
 
     python -m workspace_broker.rule_record --sender <attorney> --message-id <graph id> \\
       --text "<the rule, verbatim from that email>" --doc-kinds discovery_response \\
-      [--output-class work_product] [--property voice] [--attorney "<name>"] \\
+      [--kind <kind>] [--output-class work_product] [--property voice] [--attorney "<name>"] \\
       --by <smd address> --reason "<why>" --dry-run
     ... the same, with --confirm <digest> in place of --dry-run
     python -m workspace_broker.rule_record --probe <proposal_id> [--specs /var/lib/smd-config/specs]
@@ -43,6 +43,15 @@ must name each. A record that restates an installed rule of his narrower
 replaces it automatically; ``--replaces <id,...>`` names others. The dry run
 prints each replaced rule with its reach, and the slots the property has left.
 
+THE KIND OF RULE (2026-12-03). The seat's intake sorts every rule into its kind
+(written, word_search, layout, judgment, exhibits, none: how a job applies it)
+from its words. ``--kind`` is optional: it may pick between kinds the words
+bear (``judgment`` over ``written``) or say ``none``, and is never stored where
+the words do not bear it. The dry run prints the kind that will be stored and
+one line saying what it makes a job do (``rule_record_kind``). A rule of kind
+``none`` on discovery responses stops such a job before any spend, and is
+listed for SMD once installed (``rule_owed_close``).
+
 Exit status: 0 recorded (or a clean dry run, or already recorded), 2 refused,
 3 the broker could not be reached.
 """
@@ -56,7 +65,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import ops_close, seat_layout
+from . import ops_close, rule_record_kind, seat_layout
+from .rule_reach import RULE_KINDS
 from .rule_record_words import POINTING_WORDS, may_not_stand_alone  # noqa: F401 - one rule, the verb's; the CLI warns early
 from .rule_store_read import WORDING_REL, wording_rules  # noqa: F401 - re-exported: the tests and --probe read them here
 
@@ -84,6 +94,9 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--property", default="voice", choices=("voice", "format"))
     ap.add_argument("--doc-kinds", help="comma-separated document kinds, e.g. discovery_response")
     ap.add_argument("--attorney", help="only this attorney's documents (optional)")
+    ap.add_argument(
+        "--kind", choices=RULE_KINDS, help="the kind of rule, when SMD knows it (optional; the seat sorts it)"
+    )
     ap.add_argument(
         "--set-types", help="comma-separated served sets, e.g. form_interrogatories (his words must name each)"
     )
@@ -137,6 +150,15 @@ def _print_counts(adjustments: Any, replaces: Any) -> None:
     print(f"slots left on {key} after this record: {adjustments.get('slots_left')} of {cap}", file=sys.stderr)
 
 
+def _print_kind(a: argparse.Namespace, reply: dict[str, Any]) -> None:
+    """The kind the seat's intake will store, after its checks, and what it makes a job do."""
+    got = reply.get("subject")
+    subject: dict[str, Any] = got if isinstance(got, dict) else {}
+    kind, why = rule_record_kind.stored_kind(a.kind, str(reply.get("text") or ""), a.property)
+    print(f"kind after the checks: {kind if kind else f'not computed ({why})'}", file=sys.stderr)
+    print(rule_record_kind.consequence(kind, subject), file=sys.stderr)
+
+
 def _listed(value: str | None) -> list[str]:
     return [v.strip() for v in (value or "").split(",") if v.strip()]
 
@@ -149,6 +171,8 @@ def _request(a: argparse.Namespace, text: str, refers_to: str) -> dict[str, Any]
     }
     if a.attorney:
         subject["attorney"] = a.attorney
+    if a.kind:
+        subject["kind"] = a.kind
     if a.set_types:
         subject["set_types"] = _listed(a.set_types)
     request = {
@@ -198,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(reply, indent=1, sort_keys=True))
     if a.dry_run:
         _print_counts(reply.get("adjustments"), reply.get("replaces"))
+        _print_kind(a, reply)
         if pointing:
             print(
                 "WARNING: this rule opens with a word that may point at an earlier sentence, so it may not "

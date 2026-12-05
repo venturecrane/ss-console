@@ -49,8 +49,10 @@ SWITCH = logic_in_code.WORDING_RULES
 MAX_ATTORNEY_CHARS = 120
 
 
-def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list[str]]:
-    """``({doc_kinds, attorney, reader, set_types, replaces}, errors)``, each only when present.
+def reach_fields(
+    item: dict[str, Any], where: str, prop: str | None = None
+) -> tuple[dict[str, Any], list[str]]:
+    """``({doc_kinds, attorney, reader, set_types, replaces, kind}, errors)``, each only when present.
 
     ``doc_kinds`` is a non-empty list of distinct kinds from
     :data:`shared.wording_rules_store.KINDS`; ``attorney`` is a non-empty name;
@@ -60,6 +62,9 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
     is :func:`_set_types`; ``replaces``, the rules a restatement replaces, is
     :func:`_replaces`, and ``refers_to`` :func:`_refers_to` (not reach, but
     checked here so the intake and the applier check them the same way).
+    ``kind``, the kind of rule (2026-12-03), is optional: a slug outside
+    :data:`shared.wording_rules_store.RULE_KINDS` is refused, and a known one is
+    stored as :func:`kind_checked` leaves it for the rule's text and ``prop``.
     """
     out: dict[str, Any] = {}
     errors: list[str] = []
@@ -101,7 +106,10 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
     set_types, set_error = _set_types(item.get("set_types"), out.get("doc_kinds"), kinds, where)
     replaces, replace_error = _replaces(item, where)
     refers_to, refers_error = _refers_to(item, where)
-    errors.extend(e for e in (set_error, replace_error, refers_error) if e)
+    kind, kind_error = _kind(item, kinds, where, prop)
+    errors.extend(e for e in (set_error, replace_error, refers_error, kind_error) if e)
+    if kind:
+        out["kind"] = kind
     if set_types:
         out["set_types"] = set_types
     if replaces:
@@ -109,6 +117,95 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
     if refers_to:
         out["refers_to"] = refers_to
     return out, errors
+
+
+def _kind(item: dict[str, Any], kinds: Any, where: str, prop: str | None) -> tuple[str, str]:
+    """``(the kind as code leaves it, "")``, ``("", "")`` absent, or ``("", why refused)``."""
+    raw = item.get("kind")
+    if raw is None:
+        return "", ""
+    if not isinstance(raw, str) or raw not in wording_rules_store.RULE_KINDS:
+        return "", f"{where}.kind: must be one of {list(wording_rules_store.RULE_KINDS)}"
+    if kinds is None:
+        return "", f"{where}.kind: a rule naming its kind must name its doc_kinds"
+    return kind_checked(raw, item.get("text"), prop), ""
+
+
+#: The kind stored when code finds a rule is not the kind proposed.
+KIND_NONE = "none"
+#: A verb that asks a job to MAKE something and put it in the document
+#: (2026-12-04). Its object, unless quoted words, is a thing no drafter's words
+#: make, so the rule is ``none`` unless every part of that object is an exhibit,
+#: which the exhibit build makes. Only these verbs count: a noun alone asks for
+#: nothing ("Proofs of service go last" is the drafter's).
+_MAKE = re.compile(
+    r"\b(?:makes?\b(?!\s+(?:sure|certain)\b)|attach(?:es)?\b|(?:include|add|enclose|prepare"
+    r"|append|serve|insert)s?\b|carr(?:y|ies)\b)",
+    re.IGNORECASE,
+)
+#: A verb that asks code to find quoted words in a draft: only then is a quoted
+#: passage ``word_search``.
+_FIND = re.compile(
+    r"\b(?:strikes?|replaces?|removes?|deletes?)\b"
+    r"|\b(?:never|do not|don'?t)\s+(?:use|write|say)\b",
+    re.IGNORECASE,
+)
+_EXHIBIT = re.compile(r"\bexhibits?\b", re.IGNORECASE)
+#: The end of what a verb's object can run to, and the joins between its parts.
+_OBJECT_END = re.compile(r"[.;:!?\n]")
+_PARTS = re.compile(r",|\b(?:and|or|with|plus)\b", re.IGNORECASE)
+#: A quoted passage: the drafting lane's ``drafting/rulebook/reading.py``
+#: ``_QUOTED``, which an overlay test pins equal to this one.
+_QUOTED = re.compile(r"[\"“]([^\"“”]{12,600})[\"”]")
+#: Any quoted words, however short: never read as a verb or its object.
+_ANY_QUOTE = re.compile(r"[\"“][^\"“”]*[\"”]")
+_Q = "§Q§"
+
+
+def _made(words: str) -> str:
+    """``""`` when no verb asks for a made thing; ``exhibits`` when every part
+    of every such verb's object is an exhibit; else ``none``."""
+    asked = _ANY_QUOTE.sub(_Q, words)
+    made = ""
+    for verb in _MAKE.finditer(asked):
+        tail = asked[verb.end() :]
+        obj = tail[: m.start()] if (m := _OBJECT_END.search(tail)) else tail
+        if not obj.strip() or obj.strip().startswith(_Q):
+            continue
+        if not all(_EXHIBIT.search(part) for part in _PARTS.split(obj) if part.strip()):
+            return KIND_NONE
+        made = "exhibits"
+    return made
+
+
+def kind_checked(kind: Any, text: Any, prop: Any) -> str:
+    """The kind a rule is stored with, decided by code from its words and
+    property. Pure; never refuses. ``kind`` is what the caller (SMD, or the
+    model through ``subject.kind``) proposed, or ``None``: it may pick between
+    kinds the words bear (``judgment`` over ``written``) or say ``none``, and
+    is never stored when the words do not bear it.
+
+    A verb asking for a made thing (:data:`_MAKE`) makes the rule ``none``, or
+    ``exhibits`` when that thing is only exhibits, whatever else it says (the
+    layout compiler reads past "and attach a proof of service"). Else a
+    ``format`` rule the layout compiler compiles WHOLE is ``layout``, and
+    ``layout`` stands on nothing else. A quoted passage is ``word_search`` only beside a verb that
+    finds words (:data:`_FIND`). Anything else is the drafter's: ``written``
+    when nothing was proposed. A kind outside the closed list is ``none``."""
+    words = text if isinstance(text, str) else ""
+    if kind == KIND_NONE or (kind is not None and kind not in wording_rules_store.RULE_KINDS):
+        return KIND_NONE
+    made = _made(words)
+    if made or kind == "exhibits":
+        return made or KIND_NONE
+    compiled = prop == layout_rules.LAYOUT_PROPERTY and layout_rules.compile_rule(words)
+    whole = bool(compiled and compiled["compiled"] and not compiled["prose"])
+    if kind == "layout" or (kind is None and whole):
+        return "layout" if whole else KIND_NONE
+    found = bool(_QUOTED.search(words) and _FIND.search(_ANY_QUOTE.sub(_Q, words)))
+    if kind == "word_search" or (kind is None and found):
+        return "word_search" if found else KIND_NONE
+    return str(kind or "written")
 
 
 def _refers_to(item: dict[str, Any], where: str) -> tuple[str, str]:
@@ -328,6 +425,8 @@ def _rule(prop: str, adj: dict[str, Any], zone: ZoneInfo | None = None) -> dict[
     # replaced are its aliases: a hand list naming one still finds this rule.
     if adj.get("set_types"):
         rule["set_types"] = list(adj["set_types"])
+    if adj.get("kind"):
+        rule["kind"] = adj["kind"]
     if adj.get("replaces"):
         rule["aliases"] = list(adj["replaces"])
     if (day := stated_on(adj.get("at"), zone)) is not None:
@@ -380,6 +479,26 @@ def reach_required(output_class: str, adjustment: dict[str, Any] | None) -> list
         "a rule about the firm's documents must name the kinds of document it covers; "
         "ask the person which documents it is for, then propose it again"
     ]
+
+
+def with_kind(output_class: str, adjustment: dict[str, Any] | None, prop: str) -> dict[str, Any]:
+    """A new rule as the intake installs it, switched on (2026-12-03): a rule
+    about the firm's documents with document kinds is sorted into its kind of
+    rule by code (:func:`kind_checked`), whether or not one was proposed, so a
+    rule no code applies is stored ``none`` (a job it rides on stops before
+    spend; SMD's broker lists it, ``workspace_broker/rule_owed_close.py``).
+    Off, or any other rule, it is returned as it is. Only the intake sorts: a
+    rule installed before kinds were keeps no kind, so nothing it rides on starts
+    stopping on a release. The intake calls it past its problems check, so a
+    missing adjustment is a fault, raised."""
+    if adjustment is None:
+        raise ValueError("with_kind: no adjustment past the intake's problems check")
+    if output_class != RULE_CLASS or not adjustment.get("doc_kinds") or not switched_on():
+        return adjustment
+    return {
+        **adjustment,
+        "kind": kind_checked(adjustment.get("kind"), adjustment.get("text"), prop),
+    }
 
 
 def lane_truth(
@@ -441,6 +560,7 @@ def lane_reads(output_class: Any, doc_kinds: Any, on: bool | None = None) -> tup
 
 
 __all__ = [
+    "KIND_NONE",
     "MAX_ATTORNEY_CHARS",
     "MAX_REPLACES",
     "PROPERTIES",
@@ -450,10 +570,12 @@ __all__ = [
     "compile_adjustments",
     "firm_zone",
     "fold_text",
+    "kind_checked",
     "lane_reads",
     "lane_truth",
     "reach_fields",
     "reach_required",
+    "with_kind",
     "render",
     "stated_on",
     "switched_on",

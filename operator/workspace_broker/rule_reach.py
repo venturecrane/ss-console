@@ -16,6 +16,15 @@ set type must be named in the sender's own words (:data:`SET_TYPE_WORDS`,
 :func:`set_types_named`), else the record is refused, never widened to every
 set. The agent's propose path has no such check, so a ``set_types`` there is
 refused rather than dropped (``set_types_checked`` false).
+
+THE KIND OF RULE (2026-12-03). A rule may carry its kind (``kind``, one of
+:data:`RULE_KINDS`): how a job applies it, and whether one can. The caller
+may name it (SMD's recorder ``--kind``, the agent's ``subject.kind``); the
+seat's intake sorts every rule from its words either way, keeping a named kind
+only where the words bear it (overlay ``shared/wording_rules.py`` ``kind_checked``). The broker
+checks only its shape and carries it to the adjustment. It is not reach: two
+rules of the same words and reach are one rule whatever their kinds
+(:func:`canon_subject`).
 """
 
 from __future__ import annotations
@@ -37,6 +46,9 @@ SET_TYPES: tuple[str, ...] = (
     "form_interrogatories",
     "requests_for_admission",
 )
+#: The kinds of rule (overlay ``shared/wording_rules_store.py`` ``RULE_KINDS``;
+#: ``test_the_broker_rule_kinds_are_the_stores`` pins the two).
+RULE_KINDS: tuple[str, ...] = ("written", "word_search", "layout", "judgment", "exhibits", "none")
 #: The document kinds a set type may narrow.
 SET_TYPE_KINDS = frozenset({"discovery_response"})
 #: Each set type's names in a sender's own words, matched against the words
@@ -93,7 +105,7 @@ def _set_types(raw: Any, kinds: list[str] | None, checked: bool) -> list[str]:
 
 
 def reach_of(subject_raw: dict[str, Any], *, set_types_checked: bool = False) -> dict[str, Any]:
-    """``{doc_kinds?, attorney?, reader?, set_types?}`` from a proposal's subject,
+    """``{doc_kinds?, attorney?, reader?, set_types?, kind?}`` from a proposal's subject,
     each only when given. ``set_types`` only when the caller checked it against
     the sender's own words (``set_types_checked``); otherwise it is refused."""
     out: dict[str, Any] = {}
@@ -132,6 +144,13 @@ def reach_of(subject_raw: dict[str, Any], *, set_types_checked: bool = False) ->
         out["reader"] = reader
     if subject_raw.get("set_types") is not None:
         out["set_types"] = _set_types(subject_raw["set_types"], out.get("doc_kinds"), set_types_checked)
+    kind = subject_raw.get("kind")
+    if kind is not None:
+        if not isinstance(kind, str) or kind not in RULE_KINDS:
+            raise EstablishmentValidationError(f"subject.kind must be one of {list(RULE_KINDS)}")
+        if "doc_kinds" not in out:
+            raise EstablishmentValidationError("subject.kind needs subject.doc_kinds beside it")
+        out["kind"] = kind
     return out
 
 
@@ -144,15 +163,18 @@ def firm_subject(subject_raw: dict[str, Any], *, set_types_checked: bool = False
     }
 
 
-#: The reach fields an adjustment carries from its row's subject.
-REACH_KEYS = ("doc_kinds", "attorney", "reader", "set_types")
+#: The fields an adjustment carries from its row's subject: the reach, and the kind of rule.
+REACH_KEYS = ("doc_kinds", "attorney", "reader", "set_types", "kind")
 
 
 def canon_subject(subject: Any) -> dict[str, Any]:
-    """A subject as two are compared: its document kinds and set types in sorted order."""
+    """A subject as two are compared: its document kinds and set types in sorted
+    order, its kind of rule left out (the same words at the same reach are one
+    rule, whatever kind each was named)."""
     if not isinstance(subject, dict):
         return {}
-    return {**subject, **{k: sorted(subject[k]) for k in ("doc_kinds", "set_types") if subject.get(k)}}
+    plain = {k: v for k, v in subject.items() if k != "kind"}
+    return {**plain, **{k: sorted(plain[k]) for k in ("doc_kinds", "set_types") if plain.get(k)}}
 
 
 def adjustment_for(
@@ -192,6 +214,7 @@ __all__ = [
     "MAX_ATTORNEY_CHARS",
     "MAX_KINDS",
     "REACH_KEYS",
+    "RULE_KINDS",
     "SET_TYPES",
     "SET_TYPE_KINDS",
     "SET_TYPE_SAID",

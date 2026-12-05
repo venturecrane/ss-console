@@ -776,7 +776,7 @@ DELIVERY_PROOF_CODES = frozenset(
 #: ``smd_owed`` row is not sent up, so it pages nobody; the hourly triage lists
 #: it as ours to record. Pinned to ss-console ``workspace_broker/smd_owed.py``
 #: ``INTERNAL_KINDS``.
-SMD_TASK_KINDS = frozenset(("rule_stated", "rule_needs_person"))
+SMD_TASK_KINDS = frozenset(("rule_stated", "rule_needs_person", "rule_uncoded"))
 
 #: The job lanes that write a delivery-proof row (``delivery_proof.LANES``):
 #: every lane in operator/contracts/job-lanes.yaml. An event's tool is
@@ -1249,8 +1249,8 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
         " FROM audit_log WHERE action_type = 'DELIVERY_PROOF_FAILED'"
         " AND substr(ts,1,19) >= ? AND substr(ts,1,19) <= ?"
         # SMD's own task to record a rule (an smd_owed row of SMD_TASK_KINDS): nobody waits on it.
-        " AND IFNULL(json_extract(metadata,'$.code'),'')||'/'||IFNULL(json_extract(metadata,'$.kind'),'') NOT IN (?, ?)"
-        " ORDER BY ts, id",
+        " AND IFNULL(json_extract(metadata,'$.code'),'')||'/'||IFNULL(json_extract(metadata,'$.kind'),'')"
+        f" NOT IN ({', '.join('?' * len(SMD_TASK_KINDS))}) ORDER BY ts, id",  # noqa: S608 - placeholders only
         (horizon, cutoff, *(f"smd_owed/{kind}" for kind in sorted(SMD_TASK_KINDS))),
     ).fetchall()
     rejected = _review_rejected_jobs(conn, horizon, cutoff)

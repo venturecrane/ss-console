@@ -35,6 +35,7 @@ could not reach it; he is given the revise acknowledgment and SMD makes the
 change by hand; the ended job is kept as ``{"job_id": ...}`` in
 ``envelope_json``, never shown to the firm, and delivering that job closes the
 item), ``rule_install_failed`` (the broker's own, from ``own_rule_verbs``),
+``rule_uncoded`` (the broker's own, from ``rule_owed_close``),
 and ``help_question`` / ``rule_not_recorded`` (the agent's, through
 ``smd_owed_record``, keyed on the email that asked), and
 ``reply_not_fulfilled`` (the reply plugin's, through ``smd_owed_record``: a
@@ -81,6 +82,11 @@ KIND_NEEDS_PERSON = "rule_needs_person"
 #: the same email (2026-11-25: a looking-into reply wrote no item and sat 19
 #: hours). ``refusal_code`` carries the could-not code.
 KIND_NOT_FULFILLED = "reply_not_fulfilled"
+#: An installed rule the seat sorted as one no code applies yet (stored kind
+#: ``none``, ``rule_owed_close.owe_uncoded``), keyed on the email that stated
+#: it, once per rule (2026-12-03). A job it covers stops before spend
+#: until code applies it. SMD's own task: nobody waits on it.
+KIND_UNCODED = "rule_uncoded"
 #: SMD's own "record this rule" tasks (Captain, 2026-12-02). The firm person
 #: was given the one acknowledgment and is owed no further message, so these
 #: never page SMD as a person waiting: the heartbeat does not send their audit
@@ -88,7 +94,7 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: they never stand in for a reply the same email is owed (:func:`_open_for`).
 #: The hourly triage still lists each, as ours to record, until it is closed,
 #: so a rule is never lost.
-INTERNAL_KINDS = frozenset({KIND_RULE, KIND_NEEDS_PERSON})
+INTERNAL_KINDS = frozenset({KIND_RULE, KIND_NEEDS_PERSON, KIND_UNCODED})
 #: The kinds the agent may record (the others are the broker's own).
 AGENT_KINDS = frozenset({KIND_HELP, KIND_RULE, KIND_NOT_RECORDED, KIND_NOT_FULFILLED})
 _LANE = {
@@ -98,6 +104,7 @@ _LANE = {
     KIND_RULE: "operator",
     KIND_INSTALL: "operator",
     KIND_NEEDS_PERSON: "operator",
+    KIND_UNCODED: "operator",
     KIND_NOT_RECORDED: "operator",
     KIND_NOT_FULFILLED: "operator",
 }

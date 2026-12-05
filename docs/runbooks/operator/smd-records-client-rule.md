@@ -47,6 +47,31 @@ PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
 `--output-class` defaults to `work_product` and `--property` to `voice` (use
 `format` for a layout rule). `--doc-kinds` is one or more of the wording store's
 kinds, comma separated; `--attorney "<name>"` limits the rule to his documents.
+
+The seat sorts every rule into its kind, how a job applies it, from his words,
+and a rule is `none` unless code finds what applies it. A rule asking a job to
+make, attach, include, add, enclose, prepare, append, serve, insert or carry
+something (a privilege log, an index, a chart, a cover letter, a proof of
+service) is `none`, or `exhibits` when that thing is only exhibits, whatever
+else it says. A thing merely named ("the signature block should read...") asks
+for nothing. `layout` is a `format` rule the layout compiler reads whole;
+`word_search` one quoting a passage to strike, replace or never use; `written`
+anything else. `--kind` is optional: it may choose `judgment` (a call weighed
+case by case) over `written`, or say `none`, and is never stored where his words
+do not bear it. The dry run prints the kind it will store and one line saying
+what that does. A discovery-response job planning a set a `none` rule covers
+stops before any spend, as does one an `exhibits` rule covers, except requests
+for production while the firm's exhibit build is on; nothing else stops, and
+memos, briefs and demands never stop on a rule's kind. A `coded_by:
+exhibits_build` entry never lifts a rule stored as `none`.
+
+Nobody keeps the list of rules waiting on code. Once a rule stored as `none` or
+`exhibits` installs, the seat lists it for SMD (`rule_uncoded`, in the hourly
+work-health email) once, its line saying where a job stops for it. To let such a
+job draft after code can apply the rule, add an entry to the firm file's
+`rules_without_code` with `kind:` (for example `kind: written`) on the set types
+it lists, then close the item in
+`work-health-closed.yaml`.
 The dry run prints the rule, the subject, the email it cites and a digest, and
 writes nothing. The live run must repeat that digest. It prints the new rule's
 id and its install run. One rule per run: five rules are five dry runs and five

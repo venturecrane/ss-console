@@ -995,12 +995,13 @@ class EstablishIntake:
             problems.append(f"output_class {output_class!r} outside the permitted charset")
         if prop not in SPEC_PROPERTIES:
             problems.append(f"property must be one of {SPEC_PROPERTIES}; got {prop!r}")
-        adjustment, adjustment_problems = self._verify_adjustment(sub.get("adjustment"))
+        adjustment, adjustment_problems = self._verify_adjustment(sub.get("adjustment"), prop)
         problems.extend(adjustment_problems)
         problems.extend(wording_rules.reach_required(output_class, adjustment))
         if problems:
             return self._result(run_id, phase, STATUS_REJECTED, reasons=problems)
-        assert adjustment is not None  # noqa: S101 — narrowed by the problems check above
+        # Never None past the problems check; sorted into its kind of rule by code.
+        adjustment = wording_rules.with_kind(output_class, adjustment, prop)
 
         warnings: list[str] = []
         if not self._class_declared(output_class):
@@ -1054,7 +1055,7 @@ class EstablishIntake:
         )
 
     @staticmethod
-    def _verify_adjustment(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
+    def _verify_adjustment(raw: Any, prop: Any = None) -> tuple[dict[str, Any] | None, list[str]]:
         """Re-verify the broker's adjustment record, field by field.
 
         Defense in depth behind the broker (design §4): root's input surface
@@ -1094,7 +1095,7 @@ class EstablishIntake:
         at = raw.get("at")
         if not isinstance(at, str) or not at.strip():
             problems.append("adjustment.at missing or empty")
-        reach, reach_problems = wording_rules.reach_fields(raw, "adjustment")
+        reach, reach_problems = wording_rules.reach_fields(raw, "adjustment", prop)
         problems.extend(reach_problems)
         if problems:
             return None, problems

@@ -357,7 +357,7 @@ def test_the_cli_carries_set_types_refers_to_and_replaces(tmp_path: Path, specs:
     _store(specs, ["0badc0de"])
     monkeypatch.setattr(rule_record, "_call", lambda req, _sock: rr._root(broker, **req))
     args = ["--sender", rr.ATTORNEY, "--message-id", rb.GRAPH_ID, "--text", BARE, "--refers-to", BEFORE]
-    args += ["--doc-kinds", "discovery_response", "--set-types", PROD, "--replaces", "0badc0de"]
+    args += ["--doc-kinds", "discovery_response", "--kind", "written", "--set-types", PROD, "--replaces", "0badc0de"]
     args += ["--by", rr.SMD, "--reason", rr.REASON, "--dry-run"]
     assert rule_record.main(args) == 0
     cap = rule_store_read.adjustment_cap()
