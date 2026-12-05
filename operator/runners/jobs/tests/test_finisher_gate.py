@@ -37,8 +37,9 @@ def _texts(blob: bytes) -> list[str]:
     return [p.text for p in docx.Document(io.BytesIO(blob)).paragraphs]
 
 
-def _one(quote: str) -> list[dict[str, Any]]:
-    return [{"i": 1, "quote": quote}]
+def _one(quote: str) -> list[asks.Ask]:
+    """One ask, as code freezes it (``asks.verified``)."""
+    return [asks.Ask(1, quote)]
 
 
 LIST = [
@@ -241,39 +242,57 @@ def test_a_citation_line_is_one_quotable_line_and_the_ps_is_own_text() -> None:
     assert own[-1] == "P.S. change 2 to 3" and "delete paragraph 5" not in asks.own_text(REQUEST)
 
 
-def test_quotes_compare_as_words_so_curly_quotes_match() -> None:
-    """MUTATION: compare quotes as raw strings in ``asks._quoted`` and the straight-quoted copy is refused."""
-    got = gate.accept(BASE, REQUEST, [ROW], {}, asks=_one('Please change "routine" to "brief" in paragraph 2.'))
-    assert isinstance(got, gate.Accepted), got
+def _raw(span: str, line: int, numbers: list[str] | None = None, keep: bool = False) -> dict[str, Any]:
+    return {"line": line, "span": span, "numbers_named": numbers or [], "keep": keep}
 
 
-def test_a_quote_from_the_quoted_history_is_refused() -> None:
-    """MUTATION: drop the ``ask_not_in_email`` check in ``asks.coverage`` and it is accepted."""
-    got = gate.accept(BASE, REQUEST, [ROW], {}, asks=_one("Please delete paragraph 5."))
-    assert isinstance(got, gate.Refused) and got.codes == ["ask_not_in_email"], got
+def test_a_span_from_the_quoted_history_is_held_unread() -> None:
+    """MUTATION: drop the verbatim check in ``asks._item`` and history reaches the agent as an ask."""
+    own = asks.own_lines(REQUEST)
+    with pytest.raises(asks.Hold) as exc:
+        asks.verified([_raw("Please delete paragraph 5.", 3)], own)
+    assert exc.value.code == "ask_unread"
 
 
 @pytest.mark.parametrize(
-    "asks_,rows,code",
+    "rows,code",
     [
-        (None, [ROW], "asks_missing"),
-        ([], [ROW], "asks_malformed"),
-        ([{"i": 1, "text": "x"}], [ROW], "asks_malformed"),
-        ([{"i": 1, "quote": "change 2 to 3"}, {"i": 1, "quote": "Hi Example"}], [ROW], "asks_malformed"),
-        ([{"i": k, "quote": "Chris"} for k in range(1, asks.MAX_ASKS + 2)], [ROW], "asks_too_many"),
-        (_one("change 2 to 3") + [{"i": 2, "quote": "Chris"}], [ROW], "ask_uncovered"),
-        (_one("change 2 to 3"), [{**ROW, "ask": 2}], "ask_unknown"),
-        (_one("change 2 to 3"), [{k: v for k, v in ROW.items() if k != "ask"}], "ask_missing"),
+        ([{**ROW, "ask": 2}], "ask_unknown"),
+        ([{k: v for k, v in ROW.items() if k != "ask"}], "ask_missing"),
     ],
 )
-def test_ask_refusals(asks_: Any, rows: list[dict[str, Any]], code: str) -> None:
-    got = gate.accept(BASE, REQUEST, rows, {}, asks=asks_)
+def test_ask_refusals(rows: list[dict[str, Any]], code: str) -> None:
+    got = gate.accept(BASE, REQUEST, rows, {}, asks=_one("change 2 to 3"))
     assert isinstance(got, gate.Refused) and code in got.codes, got
 
 
-def test_the_tool_answer_shape_carries_its_asks() -> None:
-    got = gate.accept(BASE, REQUEST, {"asks": _one("change 2 to 3"), "rows": [ROW]}, {})
+def test_every_frozen_ask_needs_a_row() -> None:
+    """MUTATION: drop the ``ask_uncovered`` line in ``asks.coverage`` and an ask is left undone."""
+    got = gate.accept(BASE, REQUEST, [ROW], {}, asks=_one("change 2 to 3") + [asks.Ask(2, "Chris")])
+    assert isinstance(got, gate.Refused) and "ask_uncovered" in got.codes, got
+
+
+def test_no_frozen_asks_is_refused() -> None:
+    got = gate.accept(BASE, REQUEST, [ROW], {})
+    assert isinstance(got, gate.Refused) and got.codes == ["asks_missing"], got
+
+
+def test_asks_in_a_submission_are_malformed() -> None:
+    """The agent no longer declares asks. MUTATION: take the submission's asks in ``accept._take``."""
+    got = gate.accept(BASE, REQUEST, {"asks": [{"i": 1, "quote": "x"}], "rows": [ROW]}, {}, asks=_one("x"))
+    assert isinstance(got, gate.Refused) and got.codes == ["edit_malformed"], got
+
+
+def test_the_rows_shape_is_taken() -> None:
+    got = gate.accept(BASE, REQUEST, {"rows": [ROW]}, {}, asks=_one("change 2 to 3"))
     assert isinstance(got, gate.Accepted), got
+
+
+def test_a_none_row_is_malformed() -> None:
+    """MUTATION: let a row declare that its ask needs no change and an ask is never edited."""
+    rows = [ROW, {"ask": 2, "none": "already reads correctly"}]
+    got = gate.accept(BASE, REQUEST, rows, {}, asks=_one("change 2 to 3") + [asks.Ask(2, "Chris")])
+    assert isinstance(got, gate.Refused) and "edit_malformed" in got.codes, got
 
 
 def test_the_residue_and_the_quotes_reassemble_the_own_text() -> None:
@@ -287,14 +306,13 @@ def test_the_residue_and_the_quotes_reassemble_the_own_text() -> None:
 
 
 def test_the_report_lists_every_own_line_and_what_answered_it() -> None:
-    q = [{"i": 1, "quote": 'change "routine" to "brief"'}, {"i": 2, "quote": "Also see Cal. Civ. Proc. Code"}]
-    rows = [ROW, {"ask": 2, "none": "the citation is already in the response"}]
-    got = gate.accept(BASE, REQUEST, rows, {}, asks=q)
+    q = [asks.Ask(1, "Please change “routine” to “brief”")]
+    got = gate.accept(BASE, REQUEST, [ROW], {}, asks=q)
     assert isinstance(got, gate.Accepted), got
     lines = got.report["lines"]
-    assert [x["status"] for x in lines] == ["not_asked", "none", "edited", "not_asked", "not_asked", "not_asked"]
-    assert lines[2]["blocks"] == [3] and lines[1]["none"] == "the citation is already in the response"
-    assert lines[5] == {"i": 6, "text": "P.S. change 2 to 3", "status": "not_asked", "blocks": [], "none": None}
+    assert [x["status"] for x in lines] == ["not_asked", "not_asked", "edited", "not_asked", "not_asked", "not_asked"]
+    assert lines[2]["blocks"] == [3]
+    assert lines[5] == {"i": 6, "text": "P.S. change 2 to 3", "status": "not_asked", "blocks": []}
     reading = got.report["reader"]
     assert reading["asks"][0]["blocks"] == [{"block": 3, "before": LIST[2], "after": "2. The visit was brief."}]
     assert {"line": 6, "text": "P.S. change 2 to 3"} in reading["residue"]
@@ -309,8 +327,7 @@ def test_a_value_from_the_email_is_marked_so() -> None:
 
 # ---- the hold-only reader --------------------------------------------------------------------
 def _accepted() -> gate.Accepted:
-    q = [{"i": 1, "quote": 'change "routine" to "brief"'}]
-    got = gate.accept(BASE, REQUEST, [ROW], {}, asks=q)
+    got = gate.accept(BASE, REQUEST, [ROW], {}, asks=[asks.Ask(1, "Please change “routine” to “brief”")])
     assert isinstance(got, gate.Accepted), got
     return got
 

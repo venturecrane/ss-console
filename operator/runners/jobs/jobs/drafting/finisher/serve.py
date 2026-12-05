@@ -88,7 +88,7 @@ def answer(d: Any, req: dict[str, Any], **kw: Any) -> dict[str, Any]:
         spent = _round(d, job_id, key)
         if spent is not None:
             return spent
-        out = finish_mod.finish(d, job_id, edits, asks=asks, **kw)
+        out = finish_mod.finish(d, job_id, edits, asks=asks, **_only(kw, FINISH_KW))
         if keepable(out):
             p = _kept(d, job_id, key)
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -131,7 +131,8 @@ def _round(d: Any, job_id: str, key: str) -> dict[str, Any] | None:
 
 
 #: The keyword arguments ``inputs`` takes (``finish`` takes the rest too).
-INPUTS_KW = ("seat_factory",)
+INPUTS_KW = ("seat_factory", "classify_factory", "preflight_fn")
+FINISH_KW = ("seat_factory", "firm_name", "ask_factory", "lane_check_fn")
 
 
 def _only(kw: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:

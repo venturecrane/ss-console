@@ -39,10 +39,24 @@ where the attorney sees each line of his email, each value changed and each
 paragraph added or removed (``notes.py``). A job whose filed draft has no
 notes file is refused ``no_notes_file``.
 
+THE ASKS AND THE PULL. Before the agent reads anything, ``inputs`` reads the
+firm (``firm_unread``), runs the lane's preflight on the base (``lane.py``:
+``lane_unread``, ``rules_unread``, ``rule_uncoded``) and fixes the email's
+asks (``asks.classify`` on the firm's review model, its cost on the job's
+usage ledger, then ``asks.verified``: ``ask_unread``,
+``ask_names_no_response``, ``ask_keep``, ``ask_compound``,
+``ask_outside_responses``, ``ask_reference``). Any of these is a ``Stop``: the
+pull fails with its code and no agent session starts. The verified list is
+frozen in ``finisher/inputs.json``, tied to the base's sha and to the
+email's own text: a later email added to the thread is read again, never
+reused. ``finish`` reads the frozen list; a submission carrying asks of its
+own, or a ``none`` row, is ``edit_malformed``.
+
 THE LANE'S CHECKS. After the gate accepts and before the reader, the revision
 passes the checks the revise lane's own delivery of the same kind passes
-(``lane.py``): the request match, the change's proof, the format and the
-firm's rules. A refusal goes back to the agent like any refusal; a revision
+(``lane.py``): the preflight again at $0 (the rules can change), the request
+match against the frozen asks, the change's proof, the format and the firm's
+rules. A refusal goes back to the agent like any refusal; a revision
 no round can make deliverable is held, nothing filed. A kind whose lane
 checks are not wired there is held ``no_lane_checks`` before the agent reads
 anything: it is never finished, and SMD finishes it by hand as before.
@@ -65,7 +79,7 @@ import io
 import json
 import logging
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 from ... import hand_notify
 from ...matter import pull as matter_pull
@@ -236,11 +250,72 @@ def _write(path: Path, data: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+def _kept(here: Path) -> dict[str, Any]:
+    try:
+        got = json.loads((here / "inputs.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def _firm(d: Any) -> Any:
+    from .. import firm as firm_mod
+
+    try:
+        return firm_mod.load(d.inputs_dir)
+    except Exception as exc:  # noqa: BLE001 - any unreadable firm holds: nothing files unchecked
+        raise lane.Held("firm_unread", f"the firm's drafting inputs do not read ({type(exc).__name__})") from None
+
+
+def lane_job(d: Any, job_id: str, env: dict[str, Any], asks: Sequence[asks_mod.Ask] = ()) -> lane.Job:
+    """The lane's view of the job: its class and set type, the firm, its
+    frozen rules, the email's own words and the asks code froze."""
+    draft = next((f for f in (env.get("revise") or {}).get("files") or [] if f.get("role") == "draft"), {})
+    return lane.Job(
+        cls=str(env.get("document_class") or ""),
+        set_type=str(draft.get("set_type") or "") or None,
+        firm=_firm(d),
+        data=d.job_dir(job_id) / "data",
+        request=asks_mod.own_text(str(env.get("request_text") or "")),
+        asks=tuple(asks),
+    )
+
+
+def preflight(d: Any, job_id: str, env: dict[str, Any], base: bytes) -> lane.Pre:
+    """``lane.preflight`` on the base, for the job as the lane reads it ($0)."""
+    return lane.preflight(base, lane_job(d, job_id, env), d.job_dir(job_id) / DIR / "lane")
+
+
+def _asks_for(
+    d: Any, job_id: str, request: str, sha: str, pre: Any, classify_factory: Callable[[Any, str], Any]
+) -> list[asks_mod.Ask]:
+    """The asks frozen for this base and this email, else classified and
+    verified now (paid, on the job's ledger); ``asks.Hold`` when code will not
+    hand them out."""
+    got = asks_mod.frozen(_kept(d.job_dir(job_id) / DIR).get("asks"), sha, request)
+    if got is not None:
+        return got
+    try:
+        model = classify_factory(d, job_id)
+    except Exception as exc:  # noqa: BLE001 - a pull never fails without a code: any failure to reach the model holds
+        raise asks_mod.Hold(asks_mod.UNREAD, f"the classifier could not be reached ({type(exc).__name__})") from None
+    raw = asks_mod.classify(request, model)
+    return asks_mod.verified(raw, asks_mod.own_lines(request), getattr(pre, "dotted", frozenset()))
+
+
 def inputs(
-    d: Any, job_id: str, *, seat_factory: Callable[[], Any] = hand_notify._seat_client, **_: Any
+    d: Any,
+    job_id: str,
+    *,
+    seat_factory: Callable[[], Any] = hand_notify._seat_client,
+    classify_factory: Callable[[Any, str], Any] | None = None,
+    preflight_fn: Callable[..., Any] | None = None,
+    **_: Any,
 ) -> dict[str, Any]:
-    """What the finisher reads: the request, its asks, the base and its blocks,
-    the sources. Records the base it handed out (``finish`` holds the rows to it).
+    """What the finisher reads: the request, the asks code fixed, the base and
+    its blocks, the sources. Records the base it handed out and the frozen
+    asks (``finish`` holds the rows to both). A preflight hold or asks code
+    will not hand out is a ``Stop`` before any session (module docstring).
     Refused while a filing of this job is in flight (``flight.py``)."""
     _row(d, job_id)
     env = _envelope(d, job_id)
@@ -249,15 +324,21 @@ def inputs(
     here = d.job_dir(job_id) / DIR
     cur = _current(seat_factory(), matter, str(draft["file_id"]), here / "base.docx")
     base = gate.newest([{k: v for k, v in cur.items() if k != "bytes"}])
-    _write(here / "inputs.json", {"file_id": draft["file_id"], "matter": matter, **base})
-    sources, omitted = sources_for(d, job_id, env)
     request = str(env.get("request_text") or "")
+    try:
+        pre = (preflight_fn or preflight)(d, job_id, env, cur["bytes"])
+        asks = _asks_for(d, job_id, request, str(base["sha256"]), pre, classify_factory or reader_ask)
+    except (lane.Held, asks_mod.Hold) as exc:
+        raise Stop(exc.code, f"{exc.why}; nothing was handed out") from None
+    kept = asks_mod.tied(asks, str(base["sha256"]), request)
+    _write(here / "inputs.json", {"file_id": draft["file_id"], "matter": matter, **base, "asks": kept})
+    sources, omitted = sources_for(d, job_id, env)
     return {
         "ok": True,
         "job_id": job_id,
         "kind": kind_of(env),
         "request_text": request,
-        "asks": asks_mod.listed_lines(request),
+        "asks": [{"i": a.i, "quote": a.quote, "numbers": list(a.numbers)} for a in asks],
         "base": {"name": str(draft.get("name") or "draft.docx"), "docx_b64": base64.b64encode(cur["bytes"]).decode()},
         "blocks": blocks_of(cur["bytes"]),
         "sources": [{"file": k, "text": v} for k, v in sources.items()],
@@ -372,6 +453,17 @@ def request_days(job_id: str, now: Any = None) -> list[Any]:
     return sorted(set(out))
 
 
+def frozen_asks(d: Any, job_id: str, env: dict[str, Any], sha: str) -> list[asks_mod.Ask]:
+    """The asks ``inputs`` froze for this base and the email as it stands;
+    ``Stop(inputs_first)`` when there are none (a later email re-reads)."""
+    got = asks_mod.frozen(_kept(d.job_dir(job_id) / DIR).get("asks"), sha, str(env.get("request_text") or ""))
+    if got is None:
+        raise Stop(
+            "inputs_first", "the email's asks were not fixed for this base and this email; read the inputs again"
+        )
+    return got
+
+
 def lane_check(
     d: Any,
     job_id: str,
@@ -381,28 +473,14 @@ def lane_check(
     *,
     ask_factory: Callable[[Any, str], Any] = audit_ask,
 ) -> list[Any]:
-    """The revise lane's own checks on the accepted revision (``lane.check``):
-    its refusals, or ``lane.Held``. The firm, the frozen rules and the email
-    are the job's own; the asks are those the agent quoted; ``ask_factory``
-    makes the rules reader's paid call (``audit_ask``)."""
-    from .. import firm as firm_mod
-
-    try:
-        firm = firm_mod.load(d.inputs_dir)
-    except Exception as exc:  # noqa: BLE001 - any unreadable firm holds: nothing files unchecked
-        raise lane.Held("firm_unread", f"the firm's drafting inputs do not read ({type(exc).__name__})") from None
-    asks = [a for a in got.report.get("asks") or [] if isinstance(a, dict)]
-    draft = next((f for f in (env.get("revise") or {}).get("files") or [] if f.get("role") == "draft"), {})
-    job = lane.Job(
-        cls=str(env.get("document_class") or ""),
-        set_type=str(draft.get("set_type") or "") or None,
-        firm=firm,
-        data=d.job_dir(job_id) / "data",
-        request="\n".join(asks_mod.own_lines(str(env.get("request_text") or ""))),
-        edited=tuple(str(a.get("text") or "") for a in asks if a.get("edited")),
-        declared=tuple(str(a.get("text") or "") for a in asks if not a.get("edited")),
-    )
-    return lane.check(base, got.docx_bytes, job, d.job_dir(job_id) / DIR / "lane", ask_factory(d, job_id))
+    """The revise lane's own checks on the accepted revision: the preflight
+    again ($0: the rules can change), then ``lane.check`` against the frozen
+    asks; its refusals, or ``lane.Held``. ``ask_factory`` makes the rules
+    reader's paid call (``audit_ask``)."""
+    asks = frozen_asks(d, job_id, env, hashlib.sha256(base).hexdigest())
+    job = lane_job(d, job_id, env, asks)
+    pre = lane.preflight(base, job, d.job_dir(job_id) / DIR / "lane")
+    return lane.check(pre, got.docx_bytes, job, ask_factory(d, job_id))
 
 
 def read_check(base: bytes, got: Any, request: str, sources: dict[str, str], *, ask: Any) -> list[Any]:
@@ -426,7 +504,9 @@ def finish(
     ask_factory: Callable[[Any, str], Any] | None = None,
     lane_check_fn: Callable[..., list[Any]] | None = None,
 ) -> dict[str, Any]:
-    """Accepted and filed, refused with reasons, or a ``Stop``. Answers once per
+    """Accepted and filed, refused with reasons, or a ``Stop``. ``asks`` is
+    the wire's old field: any value is refused ``edit_malformed`` (code froze
+    the asks at ``inputs``). Answers once per
     (job, submission, base): ``serve`` keeps the answer and gives it again on a
     repeat. A filing in flight is never redone here: ``_row`` refuses it, and
     ``flight.advance`` finishes it from its own record."""
@@ -443,6 +523,10 @@ def finish(
         raise Stop("inputs_first", "read the job with drafting_job_finish_inputs first") from exc
     if hashlib.sha256(base).hexdigest() != handed.get("sha256"):
         raise Stop("inputs_first", "the base read at inputs time is not on disk as read; read the inputs again")
+    if asks is not None:  # the agent's own asks: an old-shape submission
+        detail = "submit the rows alone: the asks are the email's, fixed by code at pull time"
+        return refused([{"code": "edit_malformed", "edit": None, "detail": detail}])
+    frozen = frozen_asks(d, job_id, env, str(handed["sha256"]))
     seat = seat_factory()
     now = _current(seat, matter, str(draft["file_id"]), work / "readback" / "now.docx")
     versions: list[Mapping[str, Any]] = [{k: v for k, v in x.items() if k != "bytes"} for x in (now, handed)]
@@ -451,7 +535,7 @@ def finish(
         return refused([{"code": "base_changed", "edit": None, "detail": detail}])
     sources, _omitted = sources_for(d, job_id, env)
     request = str(env.get("request_text") or "")
-    got = gate.accept(base, request, edits, sources, asks=asks, notes_file=True, dates=request_days(job_id))
+    got = gate.accept(base, request, edits, sources, asks=frozen, dates=request_days(job_id))
     if isinstance(got, gate.Refused):
         return refused([r.as_dict() for r in got.reasons])
     try:
@@ -483,12 +567,15 @@ __all__ = [
     "blocks_of",
     "eligible_code",
     "finish",
+    "frozen_asks",
     "handed_sha",
     "in_flight",
     "inputs",
     "key_of",
     "kind_of",
     "lane_check",
+    "lane_job",
+    "preflight",
     "queued",
     "read_check",
     "reader_ask",

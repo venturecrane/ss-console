@@ -23,6 +23,7 @@ import io
 from typing import Any
 
 import docx
+import pytest
 
 from jobs.drafting.finisher import accept as gate, asks as asks_mod, notes, reader, replay
 
@@ -56,7 +57,7 @@ REQ = "Please fix the document."
 
 def _accept(rows: list[dict[str, Any]], req: str = REQ, sources: dict[str, str] | None = None) -> Any:
     rows = [{"ask": 1, **r} for r in rows]
-    return gate.accept(BASE, req, rows, sources or {}, asks=[{"i": 1, "quote": req}])
+    return gate.accept(BASE, req, rows, sources or {}, asks=[asks_mod.Ask(1, req)])
 
 
 def _refused(got: Any, code: str) -> bool:
@@ -259,7 +260,7 @@ SET = _doc(
 
 
 def _set(rows: list[dict[str, Any]]) -> Any:
-    return gate.accept(SET, REQ, [{"ask": 1, **r} for r in rows], {}, asks=[{"i": 1, "quote": REQ}])
+    return gate.accept(SET, REQ, [{"ask": 1, **r} for r in rows], {}, asks=[asks_mod.Ask(1, REQ)])
 
 
 def _ins(after: int, text: str) -> dict[str, Any]:
@@ -326,18 +327,17 @@ def test_twenty_one_in_words_is_one_number() -> None:
 OWN = ["Paragraph 2: delete the last sentence.", "Paragraph 4: delete the last sentence."]
 
 
-def test_an_ask_quote_occurring_twice_is_ambiguous() -> None:
-    """MUTATION: drop the ``ask_ambiguous`` check in ``asks.coverage`` and the quote passes."""
-    asked = [asks_mod.Ask(1, "delete the last sentence")]
-    codes = [r.code for r in asks_mod.coverage(asked, "\n".join(OWN), [1], [])]
-    assert codes == ["ask_ambiguous"]
-    unique = [asks_mod.Ask(1, "Paragraph 2: delete the last sentence")]
-    assert asks_mod.coverage(unique, "\n".join(OWN), [1], []) == []
+def test_a_span_occurring_twice_is_held_unread() -> None:
+    """MUTATION: drop the placed-once check in ``asks.verified`` and the span names either line."""
+    raw = [{"line": 1, "span": "delete the last sentence", "numbers_named": [], "keep": False}]
+    with pytest.raises(asks_mod.Hold) as exc:
+        asks_mod.verified(raw, OWN)
+    assert exc.value.code == "ask_unread"
 
 
 def test_an_ambiguous_quote_marks_no_line_edited() -> None:
     """MUTATION: credit every occurrence in ``asks._cover`` and both lines read as edited."""
-    got = asks_mod.lines(OWN, [asks_mod.Ask(1, "delete the last sentence")], {1: [2]}, [])
+    got = asks_mod.lines(OWN, [asks_mod.Ask(1, "delete the last sentence")], {1: [2]})
     assert [x["status"] for x in got] == ["not_asked", "not_asked"]
 
 

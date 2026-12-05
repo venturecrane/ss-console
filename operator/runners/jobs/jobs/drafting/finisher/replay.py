@@ -1,7 +1,8 @@
 """The $0 replay of the finisher's gate against a revision a person made by hand.
 
     python -m jobs.drafting.finisher.replay --prior p.docx --final f.docx --request r.txt [--sources dir]
-    python -m jobs.drafting.finisher.replay --prior p.docx --final f.docx --wrong w.docx --request r.txt
+    python -m jobs.drafting.finisher.replay --prior p.docx --final f.docx --wrong w.docx --request r.txt \
+        --asks asks.json
 
 Default mode: edit rows are derived from the prior -> final difference (a
 replace row per changed paragraph, the smallest run of words that differs,
@@ -19,7 +20,7 @@ an insert row per added paragraph), then
 * the protected regions the readers find (``regions``; ``regions_read: false``
   when none reads), and a seeded delete of the caption's and the signature
   block's first block, each refused ``delete_protected`` where a reader found it;
-* the request's own lines quoted one per ask: the quotes and the residue must
+* the request's own lines taken one per ask: the asks and the residue must
   reassemble the own text (``asks``);
 * five seeded WRONG variants, each refused for its reason (an ``old`` not in
   the base, an ``old`` that occurs twice, new facts found nowhere with no
@@ -28,16 +29,31 @@ an insert row per added paragraph), then
   into a row) that must be ACCEPTED and shown in the report's ``values``: code
   cannot tell it from a good revision; the hold-only reader reads it.
 
-``--wrong``: rows are derived prior -> wrong (a first round a later round
-corrected) and go through ``accept``, then the lane's checks (``lane.control``:
-the correct final first, as the control); the report says which reasons
-fired, "control_failed" when the checks refuse the correct final too (not a
-catch), or "accepted", and how many paragraphs of the wrong round differ from
-the final.
+``--wrong``: a REHEARSAL that can fail (:func:`rehearsal`, the one function
+that sets the exit code). ``--asks`` is the hand answer key: the email's asks
+in the classifier's shape (``[{"line", "span", "numbers_named", "keep"}]``,
+``asks.classify``), verified as at pull time (``asks.verified``). Rows are
+derived prior -> final and prior -> wrong and go through the gate
+(``accept``, no asks) and the lane's checks (``lane.rehearse``):
 
-No model, no network, nothing written: a JSON report on stdout. Exit 1 only when
-a seed's outcome is not its expected one, or the mechanics refuse a hand
-revision the rows can express.
+* the CONTROL, the correct final, must pass the gate AND the lane, else
+  ``control_failed``, exit 1;
+* the wrong round must be refused by the gate or the lane (refused or held),
+  else ``accepted``, exit 1;
+* for each response the key's asks name, the control is run again, the key
+  whole, with that response put back as the prior had it: it must be refused
+  ``ask_partly_done``, else ``revert_not_refused``, exit 1 (the check that
+  every named response changed is shown able to fail on this case);
+* a case whose verdict needs the paid rules reader (``rule_unchecked``) is
+  "not rehearsable": exit 2, never a pass. The control is judged first, so a
+  failed control is always exit 1.
+
+The key is a hand answer key: the rehearsal never calls the classifier, so it
+proves code's checks on the asks a person read, not the classifier's reading.
+
+No model, no network, nothing written: a JSON report on stdout. Default mode
+exits 1 only when a seed's outcome is not its expected one, or the mechanics
+refuse a hand revision the rows can express.
 """
 
 from __future__ import annotations
@@ -365,16 +381,16 @@ def nowhere(prior: bytes, rows: list[dict[str, Any]], request: str, sources: dic
 
 
 def asks_check(request: str) -> dict[str, Any]:
-    """Each own-text line quoted as an ask: the quotes and the residue must
-    reassemble the own text, and every quote is found in it."""
+    """Each own-text line taken as an ask: the asks and the residue must
+    reassemble the own text, and every line is placed once in it."""
     own = asks_mod.own_lines(request)
-    quoted = [asks_mod.Ask(k, t) for k, t in enumerate(own, start=1)]
-    found = not asks_mod.coverage(quoted, "\n".join(own), [a.i for a in quoted], [])
+    taken = [asks_mod.Ask(k, t) for k, t in enumerate(own, start=1)]
+    words = [t[3] for t in asks_mod._tokens(own)]
     return {
         "own_lines": len(own),
-        "reassembles": asks_mod.reassembles(own, quoted),
-        "residue": len(asks_mod.residue(own, quoted)),
-        "quotes_found": found,
+        "reassembles": asks_mod.reassembles(own, taken),
+        "residue": len(asks_mod.residue(own, taken)),
+        "quotes_found": all(len(asks_mod._places(words, t)) == 1 for t in own),
     }
 
 
@@ -442,21 +458,77 @@ def replay(prior: bytes, final: bytes, request: str, sources: dict[str, str]) ->
     return rep
 
 
-def replay_wrong(prior: bytes, final: bytes, wrong: bytes, request: str, sources: dict[str, str]) -> dict[str, Any]:
-    rows, cannot = derive(prior, wrong)
-    rep: dict[str, Any] = {"mode": "wrong", "rows": len(rows), "not_expressible": cannot}
-    rep["gate"] = (
-        _verdict(gate.accept(prior, request, rows, sources, coverage=False, dates=DATES))
-        if rows
-        else {"accepted": False, "note": "no rows"}
-    )
-    rep["lane"] = (
-        lane.control(prior, final, wrong, request) if rep["gate"].get("accepted") else {"skipped": "gate refused"}
-    )
-    rep["verdict"] = lane.wrong_verdict(rep["gate"], rep["lane"])
+UNREHEARSABLE = "rule_unchecked"
+#: What a control with one named response put back must end in.
+PARTLY = "ask_partly_done"
+
+
+def _gate(prior: bytes, target: bytes, request: str, sources: dict[str, str]) -> dict[str, Any]:
+    rows, _cannot = derive(prior, target)
+    if not rows:
+        return {"accepted": False, "note": "no rows"}
+    return _verdict(gate.accept(prior, request, rows, sources, coverage=False, dates=DATES))
+
+
+def _codes_of(ln: dict[str, Any]) -> set[str]:
+    return set(ln.get("refused") or []) | ({ln["held"]} if ln.get("held") else set())
+
+
+def _apply(prior: bytes, rows: list[dict[str, Any]], request: str, sources: dict[str, str]) -> bytes | None:
+    if not rows:
+        return prior
+    got = gate.accept(prior, request, rows, sources, coverage=False, dates=DATES)
+    return got.docx_bytes if isinstance(got, gate.Accepted) else None
+
+
+def _reverts(
+    prior: bytes, final: bytes, request: str, sources: dict[str, str], key: Any, named: list[str]
+) -> list[dict[str, Any]]:
+    """The control again, the key whole, with each response the asks name
+    put back as the prior had it (the rows that change it left out): each must
+    be refused ``ask_partly_done``, so the check that every named response
+    changed is shown able to fail on this case."""
+    rows, _cannot = derive(prior, final)
+    out = []
+    for n in named:
+        kept = []
+        for r in rows:
+            one = _apply(prior, [r], request, sources)
+            if one is None or n not in lane.changed(prior, one):
+                kept.append(r)
+        doc = _apply(prior, kept, request, sources)
+        ln = lane.rehearse(prior, doc, request, key) if doc is not None else {"held": "revert_unbuilt"}
+        out.append({"reverted": n, "lane": ln, "ok": PARTLY in (ln.get("refused") or [])})
+    return out
+
+
+def rehearsal(
+    prior: bytes, final: bytes, wrong: bytes, request: str, sources: dict[str, str], key: Any
+) -> dict[str, Any]:
+    """The rehearsal's report and its ``exit``: 0 every check held as it must,
+    1 one did not (``verdict`` names it), 2 not rehearsable at $0. The control
+    is judged first: a control the gate or the lane refuses is exit 1, never 2."""
+    rep: dict[str, Any] = {"mode": "wrong"}
+    rep["control"] = {"gate": _gate(prior, final, request, sources), "lane": lane.rehearse(prior, final, request, key)}
     tw, tf = _texts(wrong), _texts(final)
     rep["wrong_vs_final"] = {"paragraphs_wrong": len(tw), "paragraphs_final": len(tf), "differing": _differing(tw, tf)}
-    return rep
+    ctl = rep["control"]["lane"]
+    if not rep["control"]["gate"].get("accepted") or not (ctl.get("accepted") or ctl.get("held") == UNREHEARSABLE):
+        return {**rep, "verdict": "control_failed", "exit": 1}
+    if ctl.get("held") == UNREHEARSABLE:
+        return {**rep, "verdict": "not_rehearsable", "exit": 2}
+    rep["gate"] = _gate(prior, wrong, request, sources)
+    rep["lane"] = lane.rehearse(prior, wrong, request, key)
+    rep["reverted"] = _reverts(prior, final, request, sources, key, list(ctl.get("named") or []))
+    lanes = [rep["lane"]] + [d["lane"] for d in rep["reverted"]]
+    if any(x.get("held") == UNREHEARSABLE for x in lanes):
+        return {**rep, "verdict": "not_rehearsable", "exit": 2}
+    if rep["gate"].get("accepted") and rep["lane"].get("accepted"):
+        return {**rep, "verdict": "accepted", "exit": 1}
+    if not rep["reverted"] or not all(d["ok"] for d in rep["reverted"]):
+        return {**rep, "verdict": "revert_not_refused", "exit": 1}
+    caught = rep["gate"].get("codes") if not rep["gate"].get("accepted") else sorted(_codes_of(rep["lane"]))
+    return {**rep, "verdict": caught, "exit": 0}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -468,6 +540,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--request", type=Path, required=True)
     ap.add_argument("--sources", type=Path)
     ap.add_argument("--wrong", type=Path)
+    ap.add_argument("--asks", type=Path, help="the hand answer key: the asks in the classifier's shape (with --wrong)")
     ap.add_argument(
         "--request-date", action="append", default=[], help="YYYY-MM-DD the request email was sent (repeatable)"
     )
@@ -479,17 +552,20 @@ def main(argv: list[str] | None = None) -> int:
     request = a.request.read_text(encoding="utf-8", errors="replace")
     prior, final = a.prior.read_bytes(), a.final.read_bytes()
     if a.wrong:
-        rep = replay_wrong(prior, final, a.wrong.read_bytes(), request, sources)
-        bad = False
+        if a.asks is None:
+            ap.error("--wrong needs --asks, the hand answer key")
+        key = json.loads(a.asks.read_text(encoding="utf-8"))
+        rep = rehearsal(prior, final, a.wrong.read_bytes(), request, sources, key)
+        code = int(rep["exit"])
     else:
         rep = replay(prior, final, request, sources)
         seeded = rep.get("seeded", []) + rep["regions"]["seeded"]
         bad = any(s["ok"] is False for s in seeded) or not rep["asks"]["reassembles"]
-        bad = bad or (not rep["not_expressible"] and not rep["mechanics"].get("accepted"))
+        code = int(bad or (not rep["not_expressible"] and not rep["mechanics"].get("accepted")))
     rep["sources"] = {"read": sorted(sources), "skipped": skipped}
     json.dump(rep, sys.stdout, indent=1, default=str)
     sys.stdout.write("\n")
-    return 1 if bad else 0
+    return code
 
 
 if __name__ == "__main__":

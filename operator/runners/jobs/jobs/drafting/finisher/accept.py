@@ -9,15 +9,11 @@ refused with named reasons. Code decides; the model only proposed.
   ``old_not_found``, ``old_not_unique``, ``old_outside_region``,
   ``edits_overlap``): ``edits.locate``; an insert's or a delete's
   (``delete_text_mismatch``, ``template_not_paragraph``): ``structure.locate``;
-* the submitted asks (``asks_missing``, ``asks_malformed``,
-  ``asks_too_many``), a quote not in the email's own lines
-  (``ask_not_in_email``) or occurring there more than once
-  (``ask_ambiguous``), an ask no row serves and no ``{"ask": N, "none":
-  ...}`` declares (``ask_uncovered``), a row or declaration naming no
-  submitted ask (``ask_missing``, ``ask_unknown``), an ask both edited and
-  declared or declared twice (``ask_conflict``), no row serving an undeclared
-  ask (``nothing_to_file``), or a declaration on a job with no attorney notes
-  to show it (``none_without_notes``): ``asks.py``;
+* the asks code froze at pull time (``asks.verified``; the agent submits
+  none, and a submission carrying ``asks`` or a ``none`` row is
+  ``edit_malformed``): a row naming no frozen ask (``ask_missing``,
+  ``ask_unknown``), a frozen ask no row serves (``ask_uncovered``), no frozen
+  list given (``asks_missing``): ``asks.coverage``;
 * a delete of a table, of a paragraph ending a section, or of a block in a
   region a reader returns (caption, signature block, title, declaration,
   verification, service, index), an insert inside one, or a replace row
@@ -309,12 +305,9 @@ def _values(o: _Opened, own: str) -> list[dict[str, Any]]:
     return facts.changed_values(changes, blocks, own, quotes, deleted=gone)
 
 
-def _reader_input(
-    o: _Opened, asked: list[asks_mod.Ask], declared: list[asks_mod.NoChange], residue: list[dict[str, Any]]
-) -> dict[str, Any]:
+def _reader_input(o: _Opened, asked: list[asks_mod.Ask], residue: list[dict[str, Any]]) -> dict[str, Any]:
     """What the hold-only reader reads (``reader.py``): per ask its quote and
     the before and after of every block its rows touched; the residue."""
-    why = {d.ask: d.why for d in declared}
     out = []
     for a in asked:
         blocks: list[dict[str, Any]] = []
@@ -327,26 +320,23 @@ def _reader_input(
                 blocks.append({"after_block": p.block + 1, "before": "", "after": o.rows[p.edit].new})
             else:
                 blocks.append({"block": p.block + 1, "before": ed_mod.block_text(o.paras, p.block), "after": ""})
-        out.append({"i": a.i, "quote": a.quote, "blocks": blocks, "none": why.get(a.i)})
+        out.append({"i": a.i, "quote": a.quote, "blocks": blocks})
     return {"asks": out, "residue": residue}
 
 
-def _report(
-    o: _Opened, asked: list[asks_mod.Ask], declared: list[asks_mod.NoChange], own: list[str], found: structure.Regions
-) -> dict[str, Any]:
+def _report(o: _Opened, asked: list[asks_mod.Ask], own: list[str], found: structure.Regions) -> dict[str, Any]:
     by_ask: dict[int, list[int]] = {}
     for i, b in [(s.edit, s.para.block) for s in o.spots] + [(p.edit, p.block) for p in o.places]:
         a = o.rows[i].ask
         if a is not None:
             by_ask.setdefault(a, []).append(b + 1)
-    why = {d.ask: d.why for d in declared}
     residue = asks_mod.residue(own, asked) if asked else []
     return {
-        "lines": asks_mod.lines(own, asked, by_ask, declared) if asked else [],
+        "lines": asks_mod.lines(own, asked, by_ask) if asked else [],
         "values": _values(o, "\n".join(own)),
-        "asks": [{"i": a.i, "text": a.quote, "edited": a.i in by_ask, "none": why.get(a.i)} for a in asked],
+        "asks": [{"i": a.i, "text": a.quote, "numbers": list(a.numbers), "edited": a.i in by_ask} for a in asked],
         "residue": residue,
-        "reader": _reader_input(o, asked, declared, residue),
+        "reader": _reader_input(o, asked, residue),
         "regions": found.report(),
         "regions_unread": found.failed,
     }
@@ -387,12 +377,16 @@ def _unfinished(base: bytes) -> Reason | None:
     return Reason(got.why.split(":", 1)[0], None, got.why.split(": ", 1)[-1])
 
 
-def _take(edits: Any, asks: Any) -> tuple[Any, Any]:
-    """(rows, asks) from ``edits``: a row list, or the tool's whole answer
-    ``{"asks": [...], "rows": [...]}``; ``asks`` given wins."""
-    if isinstance(edits, dict) and edits and set(edits) <= {"asks", "rows"}:
-        return edits.get("rows"), (edits.get("asks") if asks is None else asks)
-    return edits, asks
+def _take(edits: Any) -> tuple[Any, list[Reason]]:
+    """The rows of a submission: a row list, or ``{"rows": [...]}``. The
+    agent submits no asks and declares none (code froze them at pull): an
+    old-shape submission carrying ``asks`` is ``edit_malformed`` (a ``none``
+    row is malformed by ``edits.parse``)."""
+    if isinstance(edits, dict) and "asks" in edits:
+        return None, [Reason("edit_malformed", None, "submit the rows alone: the asks are the email's, fixed by code")]
+    if isinstance(edits, dict) and set(edits) == {"rows"}:
+        return edits["rows"], []
+    return edits, []
 
 
 def accept(
@@ -401,45 +395,36 @@ def accept(
     edits: Any,
     sources: Mapping[str, str],
     *,
-    asks: Any = None,
+    asks: list[asks_mod.Ask] | None = None,
     coverage: bool = True,
-    notes_file: bool = True,
     dates: Iterable[Any] = (),
 ) -> Accepted | Refused:
     """The rows applied and proven, every new fact found or sourced, nothing
     deleted or inserted inside a protected region (``structure.protect``), and
-    (with ``coverage``) every submitted ask quoted from the email's own lines
-    and answered by a row naming it or a declaration (``asks.py``); or refused.
+    (with ``coverage``) every row naming one of the frozen ``asks`` and every
+    one of them served (``asks.coverage``); or refused.
 
-    ``asks`` is ``[{"i": N, "quote": "..."}]``, or rides in ``edits`` as
-    ``{"asks": [...], "rows": [...]}``; with ``coverage`` and none it is
-    ``asks_missing``. A declaration needs an attorney-notes file to show it
-    (``notes_file``): without one it is ``none_without_notes``.
-    ``dates`` are the request's own days (the email's, the filing's), which
-    a revision note may state though the email's text does not.
-    ``coverage=False`` is the replay's: a hand revision's derived rows name no
-    ask. The report carries ``lines``, ``values``, ``inserted``, ``deleted``
-    and ``reader`` (what ``reader.check`` reads)."""
+    ``asks`` is the list code froze at pull time (``asks.verified``); with
+    ``coverage`` and none it is ``asks_missing``. ``dates`` are the request's
+    own days (the email's, the filing's), which a revision note may state
+    though the email's text does not. ``coverage=False`` is the replay's: a
+    hand revision's derived rows name no ask. The report carries ``lines``,
+    ``values``, ``inserted``, ``deleted`` and ``reader`` (what
+    ``reader.check`` reads)."""
     stop = _unfinished(base_docx_bytes)
     if stop is not None:
         return Refused([stop])
-    edits, asks = _take(edits, asks)
-    rows, declared, why = asks_mod.take_declarations(edits)
-    asked: list[asks_mod.Ask] = []
-    if coverage and asks is None:
-        why.append(Reason("asks_missing", None, 'submit the asks: [{"i": N, "quote": "<the email\'s words>"}]'))
-    elif coverage:
-        asked, bad = asks_mod.take_asks(asks)
-        why += bad
-    if declared and not notes_file:
-        why.append(Reason("none_without_notes", None, "this job files no attorney notes, so no ask may be declared"))
-    if coverage and not why and isinstance(rows, list) and not rows and declared:
-        return Refused([Reason("nothing_to_file", None, "every ask is declared as needing no change")])
+    rows, why = _take(edits)
+    if why:
+        return Refused(why)
+    asked = list(asks or []) if coverage else []
+    if coverage and not asked:
+        why.append(Reason("asks_missing", None, "no asks were fixed for this job; read the inputs again"))
     got, more = _open(base_docx_bytes, rows)
     why += more
     own = asks_mod.own_lines(request_text)
     if got is not None and asked:
-        why += asks_mod.coverage(asked, "\n".join(own), [e.ask for e in got.rows], declared)
+        why += asks_mod.coverage(asked, [e.ask for e in got.rows])
     found = structure.Regions()
     if got is not None:
         found = structure.regions(got.doc, got.tops)
@@ -452,7 +437,7 @@ def accept(
     )
     if fact_why:
         return Refused(fact_why)
-    report = _report(got, asked, declared, own, found)  # read from the base, before the rows are made
+    report = _report(got, asked, own, found)  # read from the base, before the rows are made
     out = _made(got, base_docx_bytes, None)
     if isinstance(out, Accepted):
         maybe = facts.possible_names(sourced)
