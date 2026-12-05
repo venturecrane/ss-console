@@ -76,6 +76,22 @@ def test_a_dropped_or_swapped_side_or_degree_word_makes_the_row_missing() -> Non
     )
 
 
+def test_a_filled_site_must_be_stated_in_the_same_sentence() -> None:
+    row = [Row("x", "exam", "Spasm and tenderness on palpation", False, site="lumbar spine")]
+    assert FC.missing_rows(row, "Exam found spasm and tenderness of the lumbar spines on palpation.") == []
+    assert ids(FC.missing_rows(row, "Exam found spasm and tenderness on palpation.")) == ["x"], "site dropped"
+    lumbar_only = "Exam found spasm and tenderness of the lumbar region on palpation."
+    assert ids(FC.missing_rows(row, lumbar_only)) == ["x"], "one site word of two"
+    assert ids(FC.missing_rows(row, "Exam found spasm and tenderness of the cervical spine on palpation.")) == ["x"], (
+        "half the site"
+    )
+    assert ids(FC.missing_rows(row, "Exam found spasm and tenderness on palpation. Lumbar spine films ordered.")) == [
+        "x"
+    ], "site in another sentence"
+    plain = [Row("y", "exam", row[0].fact, False)]
+    assert FC.missing_rows(plain, "Exam found spasm and tenderness on palpation.") == [], "empty site: no requirement"
+
+
 # ---- stray_numbers ------------------------------------------------------------------
 def test_the_control_has_no_stray_number_and_citations_and_header_are_ignored() -> None:
     assert FC.stray_numbers(ROWS, ENTRY, [HEAD]) == []

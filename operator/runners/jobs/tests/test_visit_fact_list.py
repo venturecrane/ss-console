@@ -30,6 +30,7 @@ HEAD = "History of Present Illness"
 MENU = [HEAD, "Physical Examination", "Assessment and Plan"]
 DATE, ISO, FAC = "03/04/2025", "2025-03-04", "Northgate Clinic"
 EXTRACT_SYS = "You read one part of the record of ONE medical visit"
+GAP_SYS = "You check one part of the record of ONE medical visit"
 
 
 def cfg() -> FirmConfig:
@@ -53,19 +54,29 @@ def packet(vid: str, files: dict[str, list[int]], part: int = 1, parts: int = 1)
 
 
 class Client:
-    """The doorway: an extract answered from `rows` by packet text, a write by `writer(request)`."""
+    """The doorway: an extract answered from `rows` by the chunk's first file, its gap pass from `gaps` (none
+    by default), a write by `writer(request)`."""
 
-    def __init__(self, rows: dict[str, list[dict[str, Any]]], writer: Callable[[dict[str, Any]], list[dict]]):
-        self.rows, self.writer = rows, writer
+    def __init__(self, rows: dict[str, list[dict[str, Any]]], writer: Callable[[dict[str, Any]], list[dict]],
+                 gaps: dict[str, list[dict[str, Any]]] | None = None):  # fmt: skip
+        self.rows, self.writer, self.gap_rows = rows, writer, gaps or {}
         self.extracts: list[str] = []
+        self.gaps: list[str] = []
         self.writes: list[dict[str, Any]] = []
 
     def call(self, stage: str, *, system: str, messages: list[dict[str, Any]], **_kw: Any) -> NS:
         text = messages[0]["content"]
+        m = re.search(r"=== FILE: (.+?) \(", text)
+        key = m.group(1) if m else ""
         if system.startswith(EXTRACT_SYS):
             self.extracts.append(text)
-            key = re.search(r"=== FILE: (.+?) \(", text).group(1)  # type: ignore[union-attr]
-            reply = json.dumps({"rows": self.rows[key], "codes": ["S13.4XXA"]})
+            rows = self.rows[key]
+            if isinstance(rows, list):  # a chunk lists only the rows on its own pages
+                rows = [r for r in rows if f"[p.{r['p']}]" in text]
+            reply = json.dumps({"rows": rows, "codes": ["S13.4XXA"]})
+        elif system.startswith(GAP_SYS):
+            self.gaps.append(text)
+            reply = json.dumps({"rows": [r for r in self.gap_rows.get(key, []) if f"[p.{r['p']}]" in text]})
         else:
             req = json.loads(text)
             self.writes.append(req)
@@ -205,7 +216,7 @@ def test_a_resume_pays_nothing(tmp_path: Path) -> None:
     first = (d / "map-01.md").read_text(encoding="utf-8")
     calls = len(c.extracts) + len(c.writes)
     usage = (d / "usage.jsonl").read_text(encoding="utf-8").splitlines()
-    assert {json.loads(u)["chunk"] for u in usage} == {"1", "1.write"}
+    assert {json.loads(u)["chunk"] for u in usage} == {"1", "1.g1", "1.write"}
     assert run(sr, d) == 0
     assert len(c.extracts) + len(c.writes) == calls, "every answer read from visit_answers/"
     assert (d / "map-01.md").read_text(encoding="utf-8") == first
@@ -286,6 +297,82 @@ def test_a_shorter_answer_that_drops_a_row_is_refused_and_the_longer_one_kept_an
     rec = CF.read(d, "v001")
     assert rec and rec["shorten_refused"] == 1 and rec["over_ceiling"] == 1
     assert "Trapezius spasm" in CV.entries_of((d / "map-01.md").read_text(encoding="utf-8"))[0]
+
+
+THIRTY = {"a.pdf": list(range(1, 31))}
+SPREAD = {"a.pdf": [row("neck pain", "a.pdf", 1, "complaint"), row("trapezius spasm", "a.pdf", 15),
+                    row("cervical strain", "a.pdf", 28, "impression")]}  # fmt: skip
+
+
+def chunk_labels(d: Path) -> set[str]:
+    return {json.loads(u)["chunk"] for u in (d / "usage.jsonl").read_text(encoding="utf-8").splitlines()}
+
+
+def test_a_thirty_page_packet_is_read_in_three_chunks_and_written_to_one_map_file(tmp_path: Path) -> None:
+    c = Client(SPREAD, each)
+    sr, d = unit(tmp_path, [("v001", THIRTY)], c)
+    assert run(sr, d) == 0
+    assert len(c.extracts) == 3 and len(c.gaps) == 3
+    assert all(t.startswith("[visit v001 | date of service") for t in c.extracts), "each chunk carries the header"
+    assert sorted(len(re.findall(r"(?m)^\[p\.\d+\]", t)) for t in c.extracts) == [6, 12, 12]
+    assert (d / "map-01.md").is_file() and not (d / "map-02.md").exists()
+    assert facts_of(c.writes[0]) == ["neck pain", "trapezius spasm", "cervical strain"]
+    assert chunk_labels(d) == {"1.x1", "1.x2", "1.x3", "1.g1", "1.g2", "1.g3", "1.write"}
+
+
+def test_gap_rows_are_appended_and_merged(tmp_path: Path) -> None:
+    gaps = {"a.pdf": [row("neck pain", "a.pdf", 1, "complaint"), row("paraspinal tenderness", "a.pdf", 2)]}
+    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint")]}, each, gaps)
+    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1, 2]})], c)
+    assert run(sr, d) == 0
+    assert '"fact": "neck pain"' in c.gaps[0], "the gap request lists the rows found so far"
+    assert facts_of(c.writes[0]) == ["neck pain", "paraspinal tenderness"]
+    rec = CF.read(d, "v001")
+    assert rec and rec["gap_rows"] == 2 and rec["rows_extracted"] == 3 and rec["rows_after_merge"] == 2
+
+
+def test_an_empty_gap_answer_costs_one_call_and_changes_nothing(tmp_path: Path) -> None:
+    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint")]}, each)
+    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1]})], c)
+    assert run(sr, d) == 0
+    assert len(c.gaps) == 1 and facts_of(c.writes[0]) == ["neck pain"]
+    assert CF.read(d, "v001")["gap_rows"] == 0  # type: ignore[index]
+
+
+def test_both_levers_off_read_each_packet_whole_once(tmp_path: Path) -> None:
+    c = Client(SPREAD, each)
+    sr, d = unit(tmp_path, [("v001", THIRTY)], c)
+    sr.cfg = FirmConfig(Path("f"), {**sr.cfg.data, "levers": {"visit_extract_pages": 0, "visit_gap_pass": False}})
+    assert run(sr, d) == 0
+    assert len(c.extracts) == 1 and not c.gaps and len(re.findall(r"(?m)^\[p\.\d+\]", c.extracts[0])) == 30
+    assert chunk_labels(d) == {"1", "1.write"}
+    assert facts_of(c.writes[0]) == ["neck pain", "trapezius spasm", "cervical strain"]
+
+
+def test_a_resume_reuses_every_chunk_answer(tmp_path: Path) -> None:
+    c = Client(SPREAD, each)
+    sr, d = unit(tmp_path, [("v001", THIRTY)], c)
+    assert run(sr, d) == 0
+    calls = (len(c.extracts), len(c.gaps), len(c.writes))
+    assert run(sr, d) == 0
+    assert (len(c.extracts), len(c.gaps), len(c.writes)) == calls
+
+
+def test_the_projection_counts_the_chunks_and_the_gap_pass() -> None:
+    from jobs.medchron import visit_price as VP
+
+    class Pricing:
+        def price_row(self, r: dict[str, Any]) -> float:
+            return (int(r.get("in") or 0) * 4 + int(r.get("out") or 0) * 20) / 1e6
+
+    def priced(levers: dict[str, Any]) -> float:
+        c = FirmConfig(Path("f"), {**cfg().data, "chronology": {"visits": "visit_first", "visit_writer": "fact_list"},
+                                   "levers": levers})  # fmt: skip
+        return VP.packets_usd([75_000], c, Pricing())
+
+    whole, chunked, gapped = priced({"visit_extract_pages": 0, "visit_gap_pass": False}), priced(
+        {"visit_gap_pass": False}), priced({})  # fmt: skip
+    assert whole < chunked < gapped, "three chunks carry three system prompts; the gap pass is one call a chunk"
 
 
 def test_a_row_carries_its_canonical_key_and_a_missing_or_unknown_field_reads_empty() -> None:

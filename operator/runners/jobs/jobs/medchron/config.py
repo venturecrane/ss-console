@@ -126,6 +126,13 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # Absent means 60 a page, caps 2600/3200/1200/600, floor 500: a guard,
         # never a target (the writer keeps every finding and stops when stated).
         "visit_words_per_page": ("int", False),
+        # The fact-list writer (stages/compose_facts): words an entry may run
+        # to a row (absent 9.5), the pages an extract request reads at most
+        # (absent 12; 0 reads a packet whole), and the gap pass that reads each
+        # chunk again for what its rows missed (absent means on).
+        "visit_words_per_row": ("float", False),
+        "visit_extract_pages": ("int", False),
+        "visit_gap_pass": ("bool", False),
         "visit_words_cap": ("map", False),
         "visit_words_floor": ("int", False),
     },

@@ -120,6 +120,8 @@ class StandInWriter:
             reply = json.dumps({"pages": [{"page": int(p), "dates": []} for p in PAGE.findall(text)]})
         elif system.startswith("You read one part of the record of ONE medical visit"):
             reply = self.extract(text)
+        elif system.startswith("You check one part of the record of ONE medical visit"):
+            reply = json.dumps({"rows": []})  # the gap pass: nothing missed
         elif system.startswith("You write ONE entry"):
             reply = self.write(text)
         else:

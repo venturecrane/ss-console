@@ -137,6 +137,8 @@ class _Client(_NoNetwork):
             return "label"
         if sysm.startswith("You read one part of the record of ONE medical visit"):
             return "visit"
+        if sysm.startswith("You check one part of the record of ONE medical visit"):
+            return "visit_gap"
         if sysm.startswith("You write ONE entry"):
             return "visit_write"
         return "other"
@@ -145,6 +147,8 @@ class _Client(_NoNetwork):
         content = kw["messages"][0]["content"]
         text = content if isinstance(content, str) else "".join(b.get("text", "") for b in content)
         self.calls.append(kw)
+        if kind == "visit_gap":
+            return _text_msg(json.dumps({"rows": []}))
         return _text_msg(_extract_answer(text) if kind == "visit" else _write_answer(text))
 
     def __init__(self) -> None:
@@ -153,7 +157,7 @@ class _Client(_NoNetwork):
 
     def create(self, **kw: Any) -> Any:
         self.kinds.append(self._kind(kw))
-        if self.kinds[-1] in ("visit", "visit_write"):
+        if self.kinds[-1] in ("visit", "visit_gap", "visit_write"):
             return self._facts(self.kinds[-1], kw)
         if self.kinds[-1] == "summarize":
             self.calls.append(kw)
@@ -163,7 +167,7 @@ class _Client(_NoNetwork):
     def stream(self, **kw: Any) -> Any:
         self.kinds.append(self._kind(kw))
         kind = self.kinds[-1]
-        if kind in ("visit", "visit_write"):
+        if kind in ("visit", "visit_gap", "visit_write"):
             return _Stream(self._facts(kind, kw))
         if kind == "filter":
             self.calls.append(kw)
@@ -266,6 +270,7 @@ def test_a_seeded_redo_files_its_own_visits_and_pays_only_for_what_it_wrote_anew
     # visit. No 12-page window is written, and no scanned-page label is paid again.
     # Three writes: the after-collision row runs 12 words against a 10-word ceiling, so it is asked once to be shorter.
     assert again.kinds.count("visit") == 2 and again.kinds.count("visit_write") == 3, again.kinds
+    assert again.kinds.count("visit_gap") == 2, "one gap pass a chunk; each visit here is one chunk"
     assert "other" not in again.kinds and "classify" not in again.kinds
     assert again.kinds.count("label") >= 1 and "label" not in first.kinds, again.kinds
     assert "filter" not in again.kinds and "summarize" not in again.kinds, again.kinds

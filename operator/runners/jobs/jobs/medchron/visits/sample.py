@@ -133,7 +133,8 @@ class VisitRow:
     def line(self) -> str:
         state = "not checked" if self.held is None else ("HELD" if self.held else "passed")
         f = self.facts
-        rows = (f"rows extracted {f.get('rows_extracted', 0)}, rows after merge {f.get('rows_after_merge', 0)} "
+        rows = (f"rows extracted {f.get('rows_extracted', 0)} (gap pass {f.get('gap_rows', 0)}), "
+                f"rows after merge {f.get('rows_after_merge', 0)} "
                 f"(merged by key {f.get('merged_by_key', 0)}, by words {f.get('merged_by_words', 0)}), "
                 f"ceiling {f.get('ceiling', 0)}{' (OVER)' if f.get('over_ceiling') else ''}, "
                 f"shortened {f.get('shortened', 0)}{' (refused)' if f.get('shorten_refused') else ''}, "

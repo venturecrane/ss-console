@@ -1,9 +1,12 @@
 """`map` in the visit-first form with the fact-list writer
 (``chronology.visit_writer: fact_list``). Paid.
 
-For each visit, every packet is EXTRACTED on its own (one request per packet,
-``prompts/visit-extract-system.md``: rows, never prose; a later part never
-sees an earlier part's answer), the rows of all its packets are MERGED and
+For each visit, every packet is EXTRACTED on its own, in chunks of at most
+``levers.visit_extract_pages`` pages (``medchron/visits/fact_chunks``), one
+request per chunk (``prompts/visit-extract-system.md``: rows, never prose; a
+later part never sees an earlier part's answer), each chunk then read once
+more for what its rows missed (the GAP PASS, ``prompts/visit-gap-system.md``,
+``levers.visit_gap_pass``), the rows of all its packets are MERGED and
 nothing in a row's words is changed (``medchron/visits/facts_merge``), and the
 entry is WRITTEN once from the list (``medchron/visits/fact_write``),
 checked by code and repaired once. Each packet's map file is written by code
@@ -15,8 +18,9 @@ Every paid answer is saved by the hash of its request (``saved_answers``,
 was, pays nothing for it. Each visit is worked through on every run, the
 saved answers making the unchanged ones $0, so a visit that a re-cut changed
 is written again from its new rows. Usage rows go to ``usage.jsonl`` labelled
-by packet (``NN`` the extract, ``NN.write`` the visit's write requests, under
-its first packet), so ``visit_price`` re-prices from what was spent.
+by packet (``NN`` the extract of a packet read whole, ``NN.xK`` and ``NN.gK``
+chunk K's extract and gap, ``NN.write`` the visit's write requests, under its
+first packet), so ``visit_price`` re-prices from what was spent.
 
 What each visit came to is recorded in ``visit_facts/<vid>.json``: rows
 extracted, rows that did not parse, rows after the merge, the
@@ -39,11 +43,18 @@ from typing import Any, Callable
 
 from .. import llm
 from ..limits import LimitHold
-from ..medchron.visits import fact_rows as FR, fact_write as FW, facts_check as FC, facts_merge as FM, record as R
+from ..medchron.visits import (
+    fact_chunks as FK,
+    fact_rows as FR,
+    fact_write as FW,
+    facts_check as FC,
+    facts_merge as FM,
+    record as R,
+)
 from . import saved_answers as SA
 from .base import StageRun, append_jsonl
 
-EXTRACT, WRITE = "visit-extract-system", "visit-write-system"
+EXTRACT, WRITE, GAP = "visit-extract-system", "visit-write-system", "visit-gap-system"
 ANSWERS = "visit_answers"
 DIR = "visit_facts"
 STAGE = "compose"
@@ -95,7 +106,8 @@ def context(sr: StageRun, d: Path) -> Ctx:
     from .merge_falsify import Headings
 
     admin = FORM.of(sr)
-    systems = {p: prompts.load(p, sr.cfg, admin_pages=admin) for p in (EXTRACT, WRITE)}
+    systems = {p: prompts.load(p, sr.cfg, admin_pages=admin) for p in (EXTRACT, WRITE, GAP)}
+    systems[GAP] = f"{systems[GAP].rstrip()}\n\n{systems[EXTRACT]}"  # the gap's own task, then the extract's rules
     per_row = float(sr.cfg.get("levers", FW.LEVER) or FC.WORDS_PER_ROW)
     return Ctx(sr, d, llm.model_for(sr.cfg, "composition"), systems, Headings.from_config(sr.cfg),
                admin == ADMIN_OMIT, per_row)  # fmt: skip
@@ -121,18 +133,38 @@ def _guarded(ctx: Ctx, what: str, fn: Callable[[], object]) -> Callable[[], None
     return task
 
 
+def _chunk(ctx: Ctx, row: dict[str, Any], k: int, text: str, n: int) -> tuple[dict[str, Any], list[Any], int]:
+    """(chunk k's extract answer, its gap rows, how many of them parse) of packet `row` read in `n` chunks."""
+    i, at = int(row["i"]), f"{row['vid']}.p{row['i']}.c{k}"
+    got = ctx.ask(EXTRACT, "extract", str(i) if n == 1 else f"{i}.x{k}", text, FR.valid, at, EXTRACT_TOKENS)
+    if not FK.gap_on(ctx.sr.cfg):
+        return got, [], 0
+    found = FR.rows_of(got, text, f"c{k}")[0]
+    gap = ctx.ask(GAP, "gap", f"{i}.g{k}", FK.gap_request(text, found), FR.valid, f"{at}.gap", EXTRACT_TOKENS)
+    return got, list(gap.get("rows") or []), len(FR.rows_of(gap, text, "g")[0])
+
+
 def extract_all(ctx: Ctx, rows: list[dict[str, Any]]) -> dict[int, dict[str, Any]]:
-    """Every packet's extract answer, by packet number (a failed one is absent and named in ``ctx.failed``)."""
-    out: dict[int, dict[str, Any]] = {}
+    """Every packet's answer, by packet number: its chunks' extract answers joined, the gap rows appended
+    (``gap_rows`` counts them). A packet with a failed chunk is absent and named in ``ctx.failed``."""
+    most = FK.pages_lever(ctx.sr.cfg)
+    cut = {int(r["i"]): FK.chunks(R.packet_text(ctx.d, r), most) for r in rows}
+    got: dict[tuple[int, int], tuple[dict[str, Any], list[Any], int]] = {}
 
-    def one(row: dict[str, Any]) -> None:
-        i = int(row["i"])
-        got = ctx.ask(EXTRACT, "extract", str(i), R.packet_text(ctx.d, row), FR.valid, f"{row['vid']}.p{i}",
-                      EXTRACT_TOKENS)  # fmt: skip
+    def one(row: dict[str, Any], k: int, text: str) -> None:
+        ans = _chunk(ctx, row, k, text, len(cut[int(row["i"])]))
         with ctx.lock:
-            out[i] = got
+            got[(int(row["i"]), k)] = ans
 
-    _pool([_guarded(ctx, f"packet {r['i']} extract", lambda r=r: one(r)) for r in rows])
+    _pool([_guarded(ctx, f"packet {r['i']} chunk {k} extract", lambda r=r, k=k, c=c: one(r, k, c))
+           for r in rows for k, c in enumerate(cut[int(r["i"])], 1)])  # fmt: skip
+    out: dict[int, dict[str, Any]] = {}
+    for i, parts in cut.items():
+        mine = [got.get((i, k)) for k in range(1, len(parts) + 1)]
+        if all(m is not None for m in mine):
+            joined = {key: [x for m in mine if m for x in m[0].get(key) or []] for key in ("rows", *FR.LISTS)}
+            joined["rows"] += [x for m in mine if m for x in m[1]]
+            out[i] = {**joined, "gap_rows": sum(m[2] for m in mine if m)}
     return out
 
 
@@ -146,7 +178,8 @@ def rows_of_visit(ctx: Ctx, mine: list[dict[str, Any]], replies: dict[int, dict[
         rows, bad = rows + got, bad + n
     merged, stats = FM.merge(rows)
     clean = [replace(r, id=f"R{n}") for n, r in enumerate(merged, 1)]
-    return {"rows": clean, "texts": texts, "extracted": len(rows), "unparsed": bad,
+    gap = sum(int(replies[int(p["i"])].get("gap_rows") or 0) for p in mine)
+    return {"rows": clean, "texts": texts, "extracted": len(rows), "unparsed": bad, "gap": gap,
             "merged": stats.get("rows_out", len(clean)), "by_key": stats.get("merged_by_key", 0),
             "by_words": stats.get("merged_by_words", 0)}  # fmt: skip
 
@@ -183,7 +216,7 @@ def write_visit(ctx: Ctx, vid: str, visit: dict[str, Any], mine: list[dict[str, 
     index = f"{iso} | {fac} | {FR.codes([replies[int(p['i'])] for p in mine])} | {names[0] if names else '--'}"
     _maps(ctx, mine, got, replies, entry, index)
     rec = {"vid": vid, "packets": [int(p["i"]) for p in mine], "rows_extracted": got["extracted"],
-           "rows_unparsed": got["unparsed"], "rows_after_merge": got["merged"], "merged_by_key": got["by_key"],
+           "rows_unparsed": got["unparsed"], "gap_rows": got["gap"], "rows_after_merge": got["merged"], "merged_by_key": got["by_key"],
            "merged_by_words": got["by_words"], "code_appended": w.appended, "shorten_refused": w.refused,
            "words": FC.words(entry), "ceiling": w.ceiling,
            "over_ceiling": w.over, "shortened": w.shortened, "repaired": w.repaired,
