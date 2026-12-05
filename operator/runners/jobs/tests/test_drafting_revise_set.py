@@ -338,6 +338,29 @@ def test_a_save_after_the_base_was_read_is_rebased_never_written_over(world, mon
     assert json.loads((jd / "data" / "units" / "00" / "base.json").read_text())["rebased"] == 1
 
 
+def test_a_save_that_leaves_nothing_to_change_is_never_reported_delivered(world, monkeypatch) -> None:
+    """Review 2026-12-04: staff saved the only changed document after the
+    manifest, already carrying the firm's words, so the rebase made nothing and
+    the job returned "delivered" with no file filed. FALSIFIER: report it
+    delivered and the attorney is told new versions went back when none did."""
+    from jobs.drafting.revise import set_run
+
+    seat = _three()
+    later = response_doc("special", {"2": f"Responding party answers item 2. {NO_DOCS}"})
+    real = set_run.ReviseSetRun._manifest_set
+
+    def manifest_then_save(self):
+        real(self)
+        seat.staff_save("file-special", later)
+
+    monkeypatch.setattr(set_run.ReviseSetRun, "_manifest_set", manifest_then_save)
+    v, _c, _jd = _run(
+        world, seat, ANSWERS, request="Please apply the new rules to the special interrogatory responses."
+    )
+    assert seat.sent == []
+    assert v.outcome == "held" and v.reason.startswith("revise_unchanged:"), (v.outcome, v.reason)
+
+
 def test_one_document_refused_files_nothing(world) -> None:
     """All or nothing before filing. FALSIFIER: file each unit as it is made
     and the special responses go out while the production set is refused."""
@@ -423,6 +446,34 @@ def test_code_refuses_a_value_it_cannot_place() -> None:
     }
     values, _c, problems = rules_mod.check(raw, RULES[:2], doc)
     assert len(problems) == 4 and [v.request for v in values] == ["3"] and values[0].phrase == NEVER
+
+
+def test_a_replace_never_cuts_words_outside_the_one_sentence_it_names() -> None:
+    """Review 2026-12-04 (the failure class of #4373, on this path): a model's
+    "sentence" spanning the objection AND the answer was replaced whole by the
+    firm's objection, and the answer was gone with no problem named. FALSIFIER:
+    accept a span of two sentences, or part of one, and the answer is cut."""
+    md = (
+        "SPECIAL INTERROGATORY NO. 1:\n\nState every provider.\n\nRESPONSE TO SPECIAL INTERROGATORY NO. 1:\n\n"
+        "Responding Party objects that the request is vague. Without waiving, Plaintiff saw Dr. Example on "
+        "May 3, 2024 and was billed $4,500.\n"
+    )
+    doc = rs.read(md, "special_interrogatories")
+    rule = {"rule_id": "r1", "wording": ["Use the vague objection"], "phrases": [OBJECT]}
+    body = doc.text_of(doc.by_number()["1"])
+    objection = "Responding Party objects that the request is vague."
+    for sentence in (body, "objects that the request is vague"):
+        raw = {"values": [_value("1", "r1", "replace", 1, sentence)]}
+        values, _c, problems = rules_mod.check(raw, [rule], doc)
+        assert values == [] and len(problems) == 1, problems
+        # Code checks again where it makes the change: a value read before is never trusted.
+        new, did, skipped = rules_mod.apply(doc, [rules_mod.Value("1", "r1", "replace", OBJECT, sentence)])
+        assert did == [] and new.text_of(new.by_number()["1"]) == body and "left as filed" in skipped[0]
+    # The one sentence the rule names is still replaced, the answer kept.
+    values, _c, problems = rules_mod.check({"values": [_value("1", "r1", "replace", 1, objection)]}, [rule], doc)
+    assert problems == []
+    new, did, _s = rules_mod.apply(doc, values)
+    assert new.text_of(new.by_number()["1"]) == body.replace(objection, OBJECT) and did
 
 
 def test_a_rule_item_is_sourced_by_its_rule_id_not_the_request() -> None:
