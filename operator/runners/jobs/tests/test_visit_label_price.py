@@ -148,6 +148,7 @@ def test_a_redos_projection_prices_its_labelling(tmp_path: Path, firm_config_pat
     row = got["units"]["alpha"]
     assert row["label_usd"] > 0 and row["labelling"].startswith("labeller projected $")
     assert got["labelling"].startswith("labeller projected $")
+    assert "a floor, not an estimate" in got["floor"], "pages with no saved label make the map figure a floor"
     want = row["label_usd"] + row["map_usd"] + row["check_usd"] + row["after_usd"]
     assert got["total_usd"] == pytest.approx(want, abs=0.02)
 

@@ -560,7 +560,7 @@ def plan(d: Path, rec: dict[str, Any], keep: bool) -> Plan:
     match(entries, visits, alias, read_labels(d))
     n = Counter(e.vid for e in entries if e.vid)
     return Plan(entries, visits, alias, sorted(k for k, c in n.items() if c > 1),
-                sorted(k for k in visits if k != RESIDUAL and not n.get(k)))  # fmt: skip
+                sorted(k for k in visits if k != RESIDUAL and not n.get(k) and not (CF.read(d, k) or {}).get("no_fact")))  # fmt: skip
 
 
 def checks(p: Plan) -> list[tuple[str, Entry, VisitPages, bool]]:
