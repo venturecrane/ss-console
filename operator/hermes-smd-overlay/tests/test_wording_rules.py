@@ -332,7 +332,7 @@ def plugin(monkeypatch, tmp_path):
 def _args(kinds):
     return {
         "scope": "firm_adjust",
-        "subject": _subject(doc_kinds=kinds),
+        "subject": _subject(doc_kinds=kinds, kind="written"),
         "text": "In mediation briefs, write persuasively.",
         "instructed_by": ADMIN,
         "source_ref": "msg-1",

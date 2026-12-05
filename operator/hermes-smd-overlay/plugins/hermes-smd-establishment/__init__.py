@@ -306,8 +306,6 @@ from shared.pending_acts import PENDING_ACTS, ConfirmedAct
 from shared.pending_send import PENDING_SEND
 from shared.result_unwrap import peel_envelopes
 from shared.tool_registration import register_wrapped_tool
-from shared.wording_rules_store import KINDS as WORDING_KINDS
-from shared.wording_rules_store import READERS as WORDING_READERS
 
 from . import (  # noqa: F401 - tests reach these here
     already_recorded,
@@ -759,23 +757,6 @@ _STAGE_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
-#: The reach of a firm rule about the firm's documents (shared/rule_reach.py).
-_DOC_KINDS_HELP = (
-    "For a work_product rule: the kinds of document it covers, ONLY the kinds the "
-    "person's own message names (or every kind when they say all of the firm's "
-    "documents). The seat checks this against their words and refuses more."
-)
-_ATTORNEY_HELP = (
-    "For a work_product rule limited to one attorney's documents: that attorney's "
-    "full name. Only when the person is that attorney or names them; otherwise null."
-)
-
-_READER_HELP = (
-    "For a work_product rule limited to documents written to one reader: that "
-    "reader. Only when the person's own message says so; otherwise null, which "
-    "covers every reader."
-)
-
 _PROPOSE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -802,17 +783,8 @@ _PROPOSE_SCHEMA: dict[str, Any] = {
                     "description": _CLASS_CHOICE_MAP,
                 },
                 "property": {"type": ["string", "null"], "enum": [*SPEC_PROPERTIES, None]},
-                "doc_kinds": {
-                    "type": ["array", "null"],
-                    "items": {"type": "string", "enum": list(WORDING_KINDS)},
-                    "description": _DOC_KINDS_HELP,
-                },
-                "attorney": {"type": ["string", "null"], "description": _ATTORNEY_HELP},
-                "reader": {
-                    "type": ["string", "null"],
-                    "enum": [*WORDING_READERS, None],
-                    "description": _READER_HELP,
-                },
+                # The reach and the kind of rule (shared/rule_reach.py).
+                **rule_reach.SUBJECT_REACH_PROPERTIES,
             },
         },
         "text": {

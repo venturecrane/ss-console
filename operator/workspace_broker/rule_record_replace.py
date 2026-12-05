@@ -61,7 +61,7 @@ def _same_words(old_text: str, p: dict[str, Any]) -> bool:
 
 
 def _reach_but_sets(subject: dict[str, Any]) -> dict[str, Any]:
-    out = {k: v for k, v in subject.items() if k != "set_types"}
+    out = {k: v for k, v in subject.items() if k not in ("set_types", "kind")}
     return {**out, **({"doc_kinds": sorted(out["doc_kinds"])} if out.get("doc_kinds") else {})}
 
 

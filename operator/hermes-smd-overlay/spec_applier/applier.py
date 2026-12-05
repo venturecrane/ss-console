@@ -381,7 +381,9 @@ def parse_and_verify(
     return specs, errors
 
 
-def _parse_adjustments(path: str, raw: Any) -> tuple[tuple[dict, ...], list[str]]:
+def _parse_adjustments(
+    path: str, raw: Any, prop: str | None = None
+) -> tuple[tuple[dict, ...], list[str]]:
     """Parse the optional standing-adjustments list for one property.
 
     Refused the same way assertions and provenance are refused: a malformed
@@ -448,7 +450,7 @@ def _parse_adjustments(path: str, raw: Any) -> tuple[tuple[dict, ...], list[str]
             entry["applied_by"] = applied_by
         # The document kinds and attorney the rule covers, recorded at proposal
         # and carried here only when present (``shared/wording_rules.py``).
-        reach, reach_errors = wording_rules.reach_fields(item, where)
+        reach, reach_errors = wording_rules.reach_fields(item, where, prop)
         if reach_errors:
             errors.extend(reach_errors)
             continue
@@ -472,7 +474,7 @@ def _parse_one(
     path = f"classes.{slug}.{prop}"
     if not isinstance(raw, dict):
         return None, [f"{path}: must be an object with `body` and `sha256`"]
-    adjustments, adjustment_errors = _parse_adjustments(path, raw.get("adjustments"))
+    adjustments, adjustment_errors = _parse_adjustments(path, raw.get("adjustments"), prop)
     if adjustment_errors:
         return None, adjustment_errors
     body = raw.get("body")

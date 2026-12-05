@@ -238,6 +238,55 @@ def reach_sentence(kinds: Any, attorney: Any, reader: Any = None) -> str:
     )
 
 
+#: The help the propose tool gives the model for each reach field and the kind of rule.
+_DOC_KINDS_HELP = (
+    "For a work_product rule: the kinds of document it covers, ONLY the kinds the "
+    "person's own message names (or every kind when they say all of the firm's "
+    "documents). The seat checks this against their words and refuses more."
+)
+_RULE_KIND_HELP = (
+    "For a work_product rule with doc_kinds: how a job applies it. written: the "
+    "drafter follows it in its words. word_search: it quotes a passage to find. "
+    "layout: a format rule about the page. judgment: a call weighed case by case. "
+    "exhibits: it asks for exhibits. none: it asks for anything else to be made "
+    "(an index, a table, a declaration, a proof of service, a verification). "
+    "Optional: null lets the seat sort it; the seat sorts it from the rule's words "
+    "either way and never asks the person."
+)
+_ATTORNEY_HELP = (
+    "For a work_product rule limited to one attorney's documents: that attorney's "
+    "full name. Only when the person is that attorney or names them; otherwise null."
+)
+
+_READER_HELP = (
+    "For a work_product rule limited to documents written to one reader: that "
+    "reader. Only when the person's own message says so; otherwise null, which "
+    "covers every reader."
+)
+
+#: The propose tool's ``subject`` properties for the reach and the kind of rule
+#: (``plugins/hermes-smd-establishment`` ``_PROPOSE_SCHEMA``): each list is the
+#: store's own, so the model is offered exactly what the seat accepts.
+SUBJECT_REACH_PROPERTIES: dict[str, Any] = {
+    "doc_kinds": {
+        "type": ["array", "null"],
+        "items": {"type": "string", "enum": list(wording_rules_store.KINDS)},
+        "description": _DOC_KINDS_HELP,
+    },
+    "attorney": {"type": ["string", "null"], "description": _ATTORNEY_HELP},
+    "reader": {
+        "type": ["string", "null"],
+        "enum": [*wording_rules_store.READERS, None],
+        "description": _READER_HELP,
+    },
+    "kind": {
+        "type": ["string", "null"],
+        "enum": [*wording_rules_store.RULE_KINDS, None],
+        "description": _RULE_KIND_HELP,
+    },
+}
+
+
 # ---- the establishment plugin's three call sites --------------------------------------
 def _applies(args: dict[str, Any]) -> bool:
     subject = args.get("subject")
@@ -276,6 +325,11 @@ def gate(args: dict[str, Any], entry: dict[str, Any] | None, cfg: Any, on: bool)
     return None
 
 
+def _kind(subject: dict[str, Any]) -> str | None:
+    kind = subject.get("kind")
+    return kind if isinstance(kind, str) and kind in wording_rules_store.RULE_KINDS else None
+
+
 def subject_for_broker(
     args: dict[str, Any], entry: dict[str, Any] | None, cfg: Any, on: bool
 ) -> Any:
@@ -285,7 +339,9 @@ def subject_for_broker(
     subject = args.get("subject")
     if not isinstance(subject, dict):
         return subject
-    base = {k: v for k, v in subject.items() if k not in ("doc_kinds", "attorney", "reader")}
+    base = {
+        k: v for k, v in subject.items() if k not in ("doc_kinds", "attorney", "reader", "kind")
+    }
     if not _applies(args):
         return base
     if on:
@@ -297,6 +353,10 @@ def subject_for_broker(
             reach.update({"reader": reader} if reader else {})
     else:
         reach = narrowed(subject, _own(entry), _requester_name(entry, cfg))
+    # The kind of rule rides only with a reach: it says how a job applies the
+    # rule, and a rule a job does not select is applied by none.
+    if reach.get("doc_kinds") and (kind := _kind(subject)):
+        reach["kind"] = kind
     return {**base, **reach}
 
 
@@ -347,6 +407,7 @@ __all__ = [
     "LATER_EDIT_SENTENCE",
     "RULE_CLASS",
     "Reach",
+    "SUBJECT_REACH_PROPERTIES",
     "check",
     "gate",
     "kinds_named",

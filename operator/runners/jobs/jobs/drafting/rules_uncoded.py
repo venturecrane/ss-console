@@ -32,6 +32,19 @@ by ``firm_wording.covers``). A listed rule then stops only the set types the
 frozen rule itself covers, and a job that froze such a rule while a planned
 set is of no type code knows stops the same way, so the rule is never left off
 that set in silence.
+
+THE RULE'S OWN KIND (2026-12-03). Rule intake now stores each rule's kind
+(``kind``, the store's ``RULE_KINDS``, checked by code at intake), so the hand
+list is no longer the only source. After the hand entries, unchanged, each
+frozen rule carrying a kind that no hand entry names (by id or alias) stops on
+its own: ``none`` (no code applies it) on every set type it covers, and
+``exhibits`` as ``coded_by: exhibits_build`` on ``requests_for_production`` and
+a stop on every other set type it covers. The set types are the rule's own
+``set_types``, else all four. Every other kind stops nothing. Such a stop's
+reason reads ``rule_uncoded: rule <id> (<kind>) on <set type>``. A hand entry
+may carry ``kind:`` instead of ``coded_by``: it then overrides the stored kind
+for that rule on the set types it lists (``kind: written`` lifts a stop the
+stored kind would make) and stops nothing by itself.
 """
 
 from __future__ import annotations
@@ -40,12 +53,13 @@ import re
 from pathlib import Path
 from typing import Any
 
+from ..wording_rules_store import RULE_KINDS
 from .outcome import DraftingFailed
 from .set_types import SET_TYPES
 
 KEY = "rules_without_code"
 REASON = "rule_uncoded"
-ENTRY_KEYS = ("rule_id", "set_types", "coded_by")
+ENTRY_KEYS = ("rule_id", "set_types", "coded_by", "kind")
 #: The code an entry may name as now applying its rule (``_coded`` says when it is on).
 CODED_BY = ("exhibits_build",)
 #: The set types each such code applies its rule to (review 2026-12-02).
@@ -69,6 +83,8 @@ def validate(body: Any) -> list[str]:
         if not isinstance(rid, str) or not RULE_ID.fullmatch(rid):
             out.append(f"{where}.rule_id: expected a recorded rule id")
         st = e.get("set_types")
+        if "kind" in e and ("coded_by" in e or e["kind"] not in RULE_KINDS):
+            out.append(f"{where}.kind: expected one of {list(RULE_KINDS)}, and no coded_by beside it")
         if "coded_by" in e and e["coded_by"] not in CODED_BY:
             out.append(f"{where}.coded_by: expected one of {list(CODED_BY)}")
         elif "coded_by" in e and st != list(CODED_SETS[e["coded_by"]]):
@@ -140,20 +156,69 @@ def _unknown_set(run: Any) -> None:
         )
 
 
-def before_spend(run: Any) -> None:
-    """Raise ``rule_uncoded`` when a planned set carries a listed rule frozen for
-    this job and the code its entry names (``coded_by``) is not on, or a
-    set-scoped rule is frozen and a planned set has no known type."""
-    _unknown_set(run)
-    firm_data = getattr(getattr(run, "firm", None), "data", None) or {}
-    listed = [e for e in firm_data.get(KEY) or [] if not _coded(firm_data, e)]
-    if not listed:
-        return
+def _kinded(
+    hand: list[Any], frozen: list[dict[str, Any]], set_types: list[str], kind: Any, firm_data: dict[str, Any]
+) -> list[tuple[str, str, str]]:
+    """(rule id, kind, set type) for each frozen rule whose own kind stops a set
+    type this job drafts and the rule covers. A rule a hand entry without
+    ``kind`` names is the hand list's alone, except that a ``coded_by`` entry
+    never releases a rule the seat stored as ``none`` (its words ask for a made
+    thing beyond what that code makes: "exhibits plus an index"); a hand
+    ``kind:`` entry overrides the stored kind on the set types it lists."""
     from .. import firm_wording
 
+    entries = [e for e in hand if isinstance(e, dict)]
+    out: list[tuple[str, str, str]] = []
+    for r in frozen:
+        if not isinstance(r, dict):
+            continue
+        ids = {str(r.get("rule_id")), *(str(a) for a in r.get("aliases") or [])}
+        named = [e for e in entries if str(e.get("rule_id")) in ids]
+        if any("kind" not in e and not ("coded_by" in e and r.get("kind") == "none") for e in named):
+            continue
+        for t in [t for t in SET_TYPES if t in (r.get("set_types") or SET_TYPES)]:
+            said = [e["kind"] for e in named if "kind" in e and t in (e.get("set_types") or [])]
+            got = said[0] if said else r.get("kind")
+            if t not in set_types or not firm_wording.covers(r, kind, t):
+                continue
+            if _stops(got, t, firm_data):
+                out.append((str(r.get("rule_id")), str(got), t))
+    return out
+
+
+def _stops(kind: Any, set_type: str, firm_data: dict[str, Any]) -> bool:
+    """Whether a rule of ``kind`` stops a set of ``set_type``: ``none`` always;
+    ``exhibits`` unless the exhibit build applies it to that set and is on."""
+    from . import exhibit_stage
+
+    if kind == "none":
+        return True
+    if kind != "exhibits":
+        return False
+    return not (set_type in CODED_SETS["exhibits_build"] and exhibit_stage.on(firm_data))
+
+
+def before_spend(run: Any) -> None:
+    """Raise ``rule_uncoded`` when a planned set carries a listed rule frozen for
+    this job and the code its entry names (``coded_by``) is not on, a frozen
+    rule's own kind says no code applies it on that set, or a set-scoped rule
+    is frozen and a planned set has no known type."""
+    _unknown_set(run)
+    from .. import firm_wording
+
+    firm_data = getattr(getattr(run, "firm", None), "data", None) or {}
+    hand = list(firm_data.get(KEY) or [])
+    listed = [e for e in hand if not _coded(firm_data, e) and not (isinstance(e, dict) and "kind" in e)]
     types = [str(getattr(u, "variant", "") or "") for u in run.units()]
     kind = (firm_wording.record(run.data) or {}).get("kind")
-    hits = carried(listed, _frozen_by_id(run.data), types, kind)
+    hits = carried(listed, _frozen_by_id(run.data), types, kind) if listed else []
+    own = _kinded(hand, firm_wording.frozen(run.data), types, kind, firm_data)
+    if not hits and not own:
+        return
+    parts = []
     if hits:
         named = ", ".join(f"{rid} on {t}" for rid, t in hits)
-        raise DraftingFailed(f"{REASON}: the firm's rule(s) {named} have no code yet; stopped before drafting")
+        parts.append(f"the firm's rule(s) {named} have no code yet")
+    if own:
+        parts.append(", ".join(f"rule {rid} ({k}) on {t}" for rid, k, t in own))
+    raise DraftingFailed(f"{REASON}: {'; '.join(parts)}; stopped before drafting")

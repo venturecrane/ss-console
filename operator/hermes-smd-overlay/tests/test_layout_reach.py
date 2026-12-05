@@ -132,7 +132,7 @@ def test_the_intake_refuses_a_rule_that_records_no_kinds_only_when_on(
 
     _seat(tmp_path, monkeypatch, on=on)
     intake, _s3, spool = make_intake(tmp_path, classes=("work_product",))
-    reach = {"doc_kinds": kinds} if kinds else {}
+    reach = {"doc_kinds": kinds, "kind": "written"} if kinds else {}
     build_run(spool, output_class="work_product", property="format", adjustment=adjustment(**reach))
     intake.process_run(spool / "runs" / "run-a1")
     result = _result(spool)
