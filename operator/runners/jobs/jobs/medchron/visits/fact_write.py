@@ -29,9 +29,9 @@ entries past their ceiling, and rows dropped to fit it passed):
 4. LENGTH, measured after the appends as the entry counts it
    (``facts_check.words``: headings and text, citations and the two header
    lines out). Over ``OVER`` times the ceiling: ONE request to write it
-   shorter. The shorter answer is checked again; one that leaves a row absent
-   or wrong that was not before, or adds a stray number, is refused and the
-   longer one kept (a row it leaves loose is fine). Still over, it is kept
+   shorter. The shorter answer is kept unless it adds a stray number or is
+   not shorter; the rows it left absent or wrong are appended by code, as in
+   step 3 (``appended_after_shorten``; a row it leaves loose is stated). Still over, it is kept
    and counted, never held. The same one request is made when a row is stated
    a second time (``restated``): it is told to state each listed row once, in
    the paragraph that names it, under the same refusal rule.
@@ -111,6 +111,10 @@ class Written:
     conflicts: list[str] = field(default_factory=list)
     #: Rows the final entry states loosely (``facts_check.verdict`` "loose"): counted as stated.
     loose: list[str] = field(default_factory=list)
+    #: Rows the accepted shorter answer left absent or wrong, appended by code after it.
+    appended_after_shorten: list[str] = field(default_factory=list)
+    #: Write requests (heading groups) the visit took.
+    groups: int = 0
 
 
 def groups(rows: list[Row], split_at: int | None = None) -> list[list[Row]]:
@@ -285,14 +289,11 @@ def _shown(paras: list[Para]) -> list[dict[str, Any]]:
     return [{"heading": p.heading, "text": p.text, "rows": p.rows} for p in paras]
 
 
-def _bad(v: dict[str, str]) -> set[str]:
-    return set(_of(v, ("absent", *WRONG)))
-
-
 def write_group(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ignore: list[str]) -> Written:
     """One request's paragraphs, in THE ORDER: written; repaired once (rows left out to add, rows stated wrongly
     to correct; a loose row is stated and sent nowhere); rows still left out or wrong appended by code; then
-    shortened once if over or restated, the shorter answer kept unless a row becomes left out or wrong."""
+    shortened once if over or restated: the shorter answer is kept unless it adds a stray number or is not
+    shorter, and the rows it left absent or wrong are appended by code again."""
     w = Written(ceiling=FC.ceiling(rows, per_row))
     by_id = {r.id: r for r in rows}
     paras = _ask(ask, "write", rows, w.ceiling, hd, key, w)
@@ -313,11 +314,14 @@ def write_group(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ig
     if words(paras) > OVER * w.ceiling or w.restated:
         w.shortened = 1
         short = _ask(ask, "shorten", rows, w.ceiling, hd, key, w, paragraphs=_shown(paras), restated=w.restated)
-        worse = _bad(verdicts(rows, short)) - _bad(verdicts(rows, paras))
-        if worse or set(FC.stray_numbers(rows, body(short), ignore)) - set(stray):
+        if words(short) >= words(paras) or set(FC.stray_numbers(rows, body(short), ignore)) - set(stray):
             w.refused = 1
         else:
-            paras = short
+            v = verdicts(rows, short)
+            lost = _of(v, ("absent", *WRONG))
+            w.conflicts += [x for x in _of(v, WRONG) if x not in w.conflicts]
+            paras = appended(rows, [by_id[x] for x in lost], short, hd) if lost else short
+            w.appended_after_shorten = lost
     paras, w.attached, more = attach(rows, paras, hd)
     w.appended += more
     # the final paragraphs' strays and loose rows: an accepted shorter answer may have dropped a number
@@ -347,6 +351,8 @@ def write(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ignore: 
         out.absent += w.absent
         out.conflicts += w.conflicts
         out.loose += w.loose
+        out.appended_after_shorten += w.appended_after_shorten
+        out.groups += 1
     order = {h: i for i, h in enumerate(hd.canon)}
     out.paras.sort(key=lambda p: order.get(p.heading, len(order)))
     out.words = words(out.paras)
