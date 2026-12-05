@@ -21,7 +21,11 @@ WHAT IS IN IT.
   (``{"start","end"}`` or ``null``), ``dates_lead_days``, ``paused_topics``.
 * ``routines``: each ``{id, kind, space, days, time, paused_until}``. ``kind``
   is the skill that runs; ``space`` is ``person:<id>`` or ``shared``, an
-  authored id, never an address. Delivery follows the space, in code.
+  authored id, never an address. Delivery follows the space, in code. A
+  ``written-message`` routine (:data:`CODE_KINDS`) also carries ``text`` (a
+  partner's own words, stored byte for byte), ``set_by`` (the person id who
+  set or last changed it) and ``set_at`` (epoch seconds of that change); it
+  runs no skill and wakes no model (``shared.written_messages``).
 * ``log``: a bounded record of what changed, when, and who asked.
 
 WHO MAY CHANGE WHAT (Captain, 2026-10-19). Either partner changes any setting
@@ -43,6 +47,7 @@ import os
 import re
 import tempfile
 import time
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -65,8 +70,16 @@ KINDS: dict[str, str] = {
     "weekly-checkin-agenda": "shared",
     "travel": "shared",
 }
-#: Check-ins are visible to both partners whoever they reach.
-VISIBLE_TO_BOTH_KINDS = frozenset({"couples-checkin"})
+#: Routines sent by code with no model and no slot job: a partner's own words,
+#: delivered word for word at the exact minute they chose (``shared.written_messages``).
+#: Kept apart from :data:`KINDS` so ``couples_slots`` makes no slot for them and
+#: the quarter-hour rule, which exists for the slot jobs, does not apply.
+WRITTEN_MESSAGE = "written-message"
+CODE_KINDS = frozenset({WRITTEN_MESSAGE})
+#: Every kind a routine may have, in the order the tool schema lists them.
+ALL_KINDS: tuple[str, ...] = (*KINDS, *sorted(CODE_KINDS))
+#: Check-ins and written messages are visible to both partners whoever they reach.
+VISIBLE_TO_BOTH_KINDS = frozenset({"couples-checkin", WRITTEN_MESSAGE})
 
 MAX_ROUTINES = 20
 MAX_TOPICS = 8
@@ -75,6 +88,9 @@ MAX_CHANGES = 6
 MAX_LEAD_DAYS = 60
 MAX_PAUSE_DAYS = 366
 MAX_LOG = 100
+#: A written message: at most this many characters and lines.
+MAX_TEXT_CHARS = 1000
+MAX_TEXT_LINES = 10
 
 OPS = (
     "set_timezone",
@@ -97,8 +113,8 @@ _FIELDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "clear_quiet_hours": (frozenset({"person"}), frozenset()),
     "set_dates_lead_days": (frozenset({"person", "lead_days"}), frozenset()),
     "set_paused_topics": (frozenset({"person", "topics"}), frozenset()),
-    "add_routine": (frozenset({"kind", "for", "days", "time"}), frozenset()),
-    "change_routine": (frozenset({"routine"}), frozenset({"days", "time"})),
+    "add_routine": (frozenset({"kind", "for", "days", "time"}), frozenset({"text"})),
+    "change_routine": (frozenset({"routine"}), frozenset({"days", "time", "text"})),
     "pause_routine": (frozenset({"routine", "until"}), frozenset()),
     "resume_routine": (frozenset({"routine"}), frozenset()),
     "remove_routine": (frozenset({"routine"}), frozenset()),
@@ -107,6 +123,9 @@ _HHMM_RE = re.compile(r"^([01][0-9]|2[0-3]):([0-5][0-9])$")
 _ROUTINE_ID_RE = re.compile(r"^r[0-9a-f]{8}$")
 _ZONE_RE = re.compile(r"^(UTC|[A-Z][A-Za-z_]+(/[A-Za-z0-9_+\-]+){1,2})$")
 _TOPIC_RE = re.compile(r"^[^\x00-\x1f\x7f]+$")
+#: Control, lone surrogate, and line/paragraph separators (which would break
+#: the line count). Format characters (emoji joiners) are kept.
+_TEXT_REFUSED_CATEGORIES = frozenset({"Cc", "Cs", "Zl", "Zp"})
 
 
 class SettingsError(ValueError):
@@ -199,6 +218,24 @@ def _hhmm(value: Any, *, quarter: bool) -> str:
     return value
 
 
+def _text(value: Any) -> str:
+    """A written message, kept exactly as given: never stripped, re-spaced or
+    rendered. 1 to :data:`MAX_TEXT_CHARS` characters, at most
+    :data:`MAX_TEXT_LINES` lines, and no control character but the newline."""
+    if not isinstance(value, str) or not value.strip():
+        raise SettingsError("the message text must be their words, not empty")
+    if len(value) > MAX_TEXT_CHARS:
+        raise SettingsError(f"the message can be at most {MAX_TEXT_CHARS} characters")
+    if value.count("\n") + 1 > MAX_TEXT_LINES:
+        raise SettingsError(f"the message can be at most {MAX_TEXT_LINES} lines")
+    for ch in value:
+        if ch != "\n" and unicodedata.category(ch) in _TEXT_REFUSED_CATEGORIES:
+            raise SettingsError(
+                "the message holds a control character; only ordinary text and line breaks"
+            )
+    return value
+
+
 def _days(value: Any) -> list[str]:
     if not isinstance(value, list) or not value:
         raise SettingsError("days must be a non-empty list like ['tue', 'fri']")
@@ -287,11 +324,20 @@ def parse_changes(
         if "days" in item:
             f["days"] = _days(item["days"])
         if "time" in item:
-            f["time"] = _hhmm(item["time"], quarter=True)
+            # The quarter-hour rule depends on the routine's kind, which a
+            # change_routine only knows once the stored routine is found:
+            # decided in _apply_one.
+            f["time"] = _hhmm(item["time"], quarter=False)
         if "kind" in item:
-            if item["kind"] not in KINDS:
-                raise SettingsError(f"kind must be one of: {', '.join(KINDS)}")
+            if item["kind"] not in ALL_KINDS:
+                raise SettingsError(f"kind must be one of: {', '.join(ALL_KINDS)}")
             f["kind"] = item["kind"]
+        if "text" in item:
+            f["text"] = _text(item["text"])
+        if op == "add_routine" and (f["kind"] in CODE_KINDS) != ("text" in f):
+            if "text" in f:
+                raise SettingsError(f"only a {WRITTEN_MESSAGE} routine carries text")
+            raise SettingsError(f"a {WRITTEN_MESSAGE} routine needs the message text")
         if "for" in item:
             f["for"] = _person_id(item["for"], cfg, allow_shared=True)
         if "routine" in item:
@@ -300,8 +346,8 @@ def parse_changes(
             f["routine"] = item["routine"]
         if "until" in item:
             f["until"] = _until(item["until"], today)
-        if op == "change_routine" and not ({"days", "time"} & keys):
-            raise SettingsError("change_routine needs new days, a new time, or both")
+        if op == "change_routine" and not ({"days", "time", "text"} & keys):
+            raise SettingsError("change_routine needs new days, a new time, or new text")
         out.append(Change(op=op, fields=f))
     return out
 
@@ -335,14 +381,24 @@ def _routine(doc: dict[str, Any], rid: str, space: space_mod.Space | None) -> di
     raise SettingsError(f"there is no routine {rid}")
 
 
+def _on_quarter(kind: Any, time_: str) -> None:
+    """Slot kinds run from quarter-hour jobs; a written message is sent by code
+    at any minute."""
+    if kind not in CODE_KINDS:
+        _hhmm(time_, quarter=True)
+
+
 def _apply_one(
     doc: dict[str, Any],
     change: Change,
     kinds: frozenset[str],
     space: space_mod.Space | None,
     new_id: Any,
+    by: str = "",
+    at: int | None = None,
 ) -> None:
     f = change.fields
+    stamp = int(time.time()) if at is None else at
     people = doc["people"]
     if change.op == "set_timezone":
         doc["timezone"] = f["timezone"]
@@ -362,7 +418,8 @@ def _apply_one(
         kind, who = f["kind"], f["for"]
         if kind not in kinds:
             raise SettingsError(f"{kind} is not turned on for this seat")
-        if (KINDS[kind] == "shared") != (who == space_mod.SHARED):
+        _on_quarter(kind, f["time"])
+        if kind in KINDS and (KINDS[kind] == "shared") != (who == space_mod.SHARED):
             where = "for both of you together" if KINDS[kind] == "shared" else "for one person"
             raise SettingsError(f"a {kind} routine is set {where}")
         if not doc["timezone"]:
@@ -370,34 +427,49 @@ def _apply_one(
         if len(doc["routines"]) >= MAX_ROUTINES:
             raise SettingsError(f"this seat keeps at most {MAX_ROUTINES} routines")
         target = space_mod.SHARED if who == space_mod.SHARED else space_mod.person_key(who)
-        doc["routines"].append(
-            {
-                "id": new_id(),
-                "kind": kind,
-                "space": target,
-                "days": f["days"],
-                "time": f["time"],
-                "paused_until": None,
-            }
-        )
+        entry: dict[str, Any] = {
+            "id": new_id(),
+            "kind": kind,
+            "space": target,
+            "days": f["days"],
+            "time": f["time"],
+            "paused_until": None,
+        }
+        if kind in CODE_KINDS:
+            entry.update({"text": f["text"], "set_by": by, "set_at": stamp})
+        doc["routines"].append(entry)
     else:
         routine = _routine(doc, f["routine"], space)
+        coded = routine.get("kind") in CODE_KINDS
         if change.op == "change_routine":
-            routine.update({k: f[k] for k in ("days", "time") if k in f})
+            if "text" in f and not coded:
+                raise SettingsError(f"only a {WRITTEN_MESSAGE} routine carries text")
+            if "time" in f:
+                _on_quarter(routine.get("kind"), f["time"])
+            routine.update({k: f[k] for k in ("days", "time", "text") if k in f})
         elif change.op == "pause_routine":
             routine["paused_until"] = f["until"]
         elif change.op == "resume_routine":
             routine["paused_until"] = None
         else:
             doc["routines"].remove(routine)
+            coded = False
+        if coded:
+            # When it was set bounds the sender's catch-up, so any change never
+            # sends a minute already past. Who set it is named to the recipient,
+            # so it moves only with the words: pausing or moving someone else's
+            # message does not make you its author.
+            routine["set_at"] = stamp
+            if change.op == "change_routine" and "text" in f and by:
+                routine["set_by"] = by
     _check_unique(doc)
 
 
 def _check_unique(doc: dict[str, Any]) -> None:
-    seen: set[tuple[str, str, str, str]] = set()
+    seen: set[tuple[str, str, str, str, str]] = set()
     for r in doc["routines"]:
         for day in r["days"]:
-            key = (r["kind"], r["space"], day, r["time"])
+            key = (r["kind"], r["space"], day, r["time"], str(r.get("text") or ""))
             if key in seen:
                 raise SettingsError("that would set the same routine twice at the same time")
             seen.add(key)
@@ -408,11 +480,16 @@ def simulate(
     doc: dict[str, Any],
     kinds: frozenset[str],
     space: space_mod.Space | None,
+    *,
+    by: str = "",
+    at: int | None = None,
 ) -> dict[str, Any]:
-    """The document after ``changes``, without writing. Raises SettingsError."""
+    """The document after ``changes``, without writing. Raises SettingsError.
+    ``by`` and ``at`` stamp a written message's ``set_by`` / ``set_at``."""
     out = copy.deepcopy(doc)
+    stamp = int(time.time()) if at is None else at
     for change in changes:
-        _apply_one(out, change, kinds, space, lambda: f"r{uuid.uuid4().hex[:8]}")
+        _apply_one(out, change, kinds, space, lambda: f"r{uuid.uuid4().hex[:8]}", by, stamp)
     return out
 
 
@@ -424,8 +501,12 @@ def apply_changes(
     summary: str,
     space: space_mod.Space | None = None,
 ) -> dict[str, Any]:
-    """Validate against the stored document, write, and log. Returns the new document."""
-    doc = simulate(changes, load(), kinds, space)
+    """Validate against the stored document, write, and log. Returns the new document.
+
+    ``summary`` is what the log keeps: the caller renders it WITHOUT a written
+    message's text (``couples_settings_text.describe(..., quote=False)``), so
+    the log never holds a partner's words."""
+    doc = simulate(changes, load(), kinds, space, by=changed_by)
     doc["log"] = (doc["log"] + [{"at": int(time.time()), "by": changed_by, "summary": summary}])[
         -MAX_LOG:
     ]
@@ -435,7 +516,9 @@ def apply_changes(
 
 def available_kinds(customer: dict[str, Any]) -> frozenset[str]:
     """The schedulable skills this seat's persona has enabled with
-    ``initiation.scheduled`` (the same rule the cron materializer applies)."""
+    ``initiation.scheduled`` (the same rule the cron materializer applies),
+    plus the code-sent kinds (:data:`CODE_KINDS`), which run no skill and are
+    available on every seat the settings tool is registered on."""
     out: set[str] = set()
     for persona in customer.get("personas") or []:
         if not isinstance(persona, dict):
@@ -446,11 +529,16 @@ def available_kinds(customer: dict[str, Any]) -> frozenset[str]:
             name, initiation = skill.get("name"), skill.get("initiation")
             if name in KINDS and isinstance(initiation, dict) and initiation.get("scheduled"):
                 out.add(name)
-    return frozenset(out)
+    return frozenset(out | CODE_KINDS)
 
 
 __all__ = [
+    "ALL_KINDS",
+    "CODE_KINDS",
     "KINDS",
+    "MAX_TEXT_CHARS",
+    "MAX_TEXT_LINES",
+    "WRITTEN_MESSAGE",
     "MAX_ROUTINES",
     "SCHEMA",
     "Change",
