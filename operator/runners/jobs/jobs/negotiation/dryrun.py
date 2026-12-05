@@ -95,6 +95,10 @@ class NegotiationDryRun(NegotiationRun):
     def _set_attempts(self, value: dict[str, int]) -> None:
         return None
 
+    # -- the offers a retried document already handled are read, never recorded --
+    def _set_handled(self, handled: dict[str, Any], mid: str, mine: dict[str, list[dict[str, Any]]]) -> None:
+        return None
+
     # -- the observation hooks -------------------------------------------------------
     def _planned(self, matter: dict[str, Any], f: dict[str, Any], events: list, plan: dict, tabs: list) -> None:
         self._open = {
