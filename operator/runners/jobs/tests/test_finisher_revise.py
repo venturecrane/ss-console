@@ -277,14 +277,19 @@ FINAL = [
 
 
 def test_replay_wrong_round(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """These paragraphs are no response set the lane's checks read: the
+    control proves nothing, so the case fails (exit 1, ``control_failed``)
+    before the wrong round is judged, and never counts as a pass."""
+    req = "For No. 1, please say twice."
+    final = [FINAL[0], PRIOR[1], PRIOR[2]]
     wrong = [PRIOR[0].replace("once", "on June 9, 2030"), PRIOR[1], PRIOR[2]]
-    (tmp_path / "r.txt").write_text("Please say twice.", encoding="utf-8")
-    args = ["--prior", str(_save(tmp_path / "p.docx", PRIOR)), "--final", str(_save(tmp_path / "f.docx", FINAL))]
+    (tmp_path / "r.txt").write_text(req, encoding="utf-8")
+    key = {"items": [{"quote": req, "numbers": ["1"], "set_type": "", "mode": "replace", "part": "answer"}]}
+    (tmp_path / "asks.json").write_text(json.dumps(key))
+    args = ["--prior", str(_save(tmp_path / "p.docx", PRIOR)), "--final", str(_save(tmp_path / "f.docx", final))]
     args += ["--wrong", str(_save(tmp_path / "w.docx", wrong)), "--request", str(tmp_path / "r.txt")]
-    assert replay.main(args) == 0
+    args += ["--asks", str(tmp_path / "asks.json")]
+    assert replay.main(args) == 1
     rep = json.loads(capsys.readouterr().out)
-    assert rep["verdict"] == ["unsourced_fact"] and rep["wrong_vs_final"]["differing"] == 2
-    right = [FINAL[0], PRIOR[1], PRIOR[2]]
-    args[args.index("--wrong") + 1] = str(_save(tmp_path / "w2.docx", right))
-    assert replay.main(args) == 0
-    assert json.loads(capsys.readouterr().out)["verdict"] == "accepted"
+    assert rep["verdict"] == "control_failed" and rep["control"]["lane"] == {"held": "lane_unread"}
+    assert rep["control"]["gate"]["accepted"] and rep["wrong_vs_final"]["differing"] == 1

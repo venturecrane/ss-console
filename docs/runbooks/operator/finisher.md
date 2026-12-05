@@ -44,16 +44,36 @@ A kind is the job's `document_class` for a new draft (`discovery_response`,
 Only `revise_discovery_response` can be switched on: it is the one kind whose
 delivery checks the finisher runs (`finisher/lane.py`: the request match, the
 change's proof, the format, the firm's objection words and rules). Every other
-kind is refused at the pull (`no_lane_checks`, held `pull_failed`) before
-the agent reads anything, whatever this list says, and SMD finishes it by
-hand. A job whose checks cannot run (its filed document or the firm's rules
-do not read, or a rule has no code) stops at the submit and holds as
-`refused_*:<code>`; nothing is filed.
+kind is never a candidate (`finisher/candidates.py` `FINISHABLE`, pinned to
+`lane.KINDS` by a test) and is refused at the pull (`no_lane_checks`)
+whatever this list says, and SMD finishes it by hand.
 
-1. Rehearse it at $0 on saved wrong revisions of past jobs
-   (`python -m jobs.drafting.finisher.replay --prior p.docx --final f.docx --wrong w.docx --request r.txt`):
-   each must read `"verdict"` other than `"accepted"`; its `lane` key shows the
-   delivery checks' refusal where the gate's mechanics alone would pass it.
+The pull also holds, before any session is paid for, a job whose checks
+cannot run (its filed document or the firm's rules do not read, or a rule
+has no code) and a job whose asks code will not hand to the agent. Code, not
+the agent, fixes the asks, and it reads the email exactly as the revision
+job itself does (`revise/instructions.py`): the reading that job already
+saved, else the same one call on the firm's audit model, with the same code
+checks of every quote and response number (`finisher/asks.py`). What that
+reading refuses (`ask_unread`), a change to no response's words
+(`ask_outside_responses`) and a change naming no response
+(`ask_names_no_response`) are held at the pull as `pull_failed:<code>`;
+nothing is filed.
+
+1. Rehearse it at $0 on saved wrong revisions of past jobs, each with a hand
+   answer key of the email's changes (`asks.json`, in the revision job's
+   reading shape: `{"items": [{"quote": "<his words>", "set_type": "...",
+   "numbers": ["4"], "mode": "replace", "part": "answer", ...}]}`):
+   `python -m jobs.drafting.finisher.replay --prior p.docx --final f.docx --wrong w.docx --request r.txt --asks asks.json`.
+   The bar: exit 0 on every case. Exit 0 means the correct final passed the
+   gate and the delivery checks, the wrong round was refused, and the correct
+   final with any one named response put back as the prior had it was
+   refused `ask_partly_done`. Exit 1 is a failed case (`"verdict"` names it:
+   `control_failed`, `accepted`, `revert_not_refused`); a failed control is
+   always exit 1. Exit 2 is "not rehearsable": the verdict needs the paid
+   rules reader; it is never counted as a pass. The rehearsal uses the hand
+   answer key and never calls the reading model: it proves code's checks on
+   the changes a person read, not the model's reading of the email.
 2. Run the canary on the workspace and read its `finisher:` lines (all PASS):
    `fly ssh console -a ops-<slug> -u ops -C /opt/ops/bin/ops-selftest`.
 3. In a reviewed PR, add the kind to that workspace's entry in
@@ -72,22 +92,23 @@ do not read, or a rule has no code) stops at the submit and holds as
 The email reads `[SMD Ops] Finisher held: <workspace> drafting job <ref>` and
 names the job id, its kind, the attempts used and why it held:
 
-| Reason                                 | Meaning                                                                                                               |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `refused_twice:<codes>`                | The code refused both rounds of edits; the codes are the gate's or the delivery checks' reasons.                      |
-| `refused_then_stopped:<codes>`         | One round was refused and the session ended without a second.                                                         |
-| `wall_clock`, `turn_cap`, `budget_cap` | The session reached a cap.                                                                                            |
-| `budget_exhausted`                     | Attempt 1 spent the job's dollars, or did not report its spend (counted as the whole $8); attempt 2 was not started.  |
-| `no_submit`                            | The session ended without submitting anything.                                                                        |
-| `pull_failed`, `not_on_volume`         | The inputs could not be fetched, or the job dir is not on the volume.                                                 |
-| `no_tool_key`                          | The workspace has no tool key in `~/.ops-secrets`.                                                                    |
-| `expired`                              | Two attempts were cut off (the Machine stopped or the runner died) without recording an end.                          |
-| `crash_rc<N>`                          | The session exited with code N.                                                                                       |
-| `pending_unfiled`                      | A filing still on it past the wrapper's bound, settled later: nothing was filed, and no attempt was left.             |
-| `pending_<code>`                       | A pending claim the seat refused to look at, by its code.                                                             |
-| `sent_unanswered`                      | DO NOT FINISH BY HAND. A submit was sent and no answer came back: the filing may be on the matter.                    |
-| `finisher_partial`                     | DO NOT FINISH BY HAND. A version is on the matter and the delivery is not recorded: run `drafting_job_finish_resume`. |
-| `filing_in_flight`                     | DO NOT FINISH BY HAND. The Operator holds a filing of this job (a submit or a pull was refused for it).               |
+| Reason                                 | Meaning                                                                                                                                                                    |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `refused_twice:<codes>`                | The code refused both rounds of edits; the codes are the gate's or the delivery checks' reasons.                                                                           |
+| `refused_then_stopped:<codes>`         | One round was refused and the session ended without a second.                                                                                                              |
+| `wall_clock`, `turn_cap`, `budget_cap` | The session reached a cap.                                                                                                                                                 |
+| `budget_exhausted`                     | Attempt 1 spent the job's dollars, or did not report its spend (counted as the whole $8); attempt 2 was not started.                                                       |
+| `no_submit`                            | The session ended without submitting anything.                                                                                                                             |
+| `pull_failed:<code>`                   | The pull held the job before any session: `ask_names_no_response`, `ask_outside_responses`, `ask_unread`, `rule_uncoded`, `lane_unread`, `no_lane_checks`, or the seat's other refusal. |
+| `pull_failed`, `not_on_volume`         | The inputs could not be fetched (no code recorded), or the job dir is not on the volume.                                                                                   |
+| `no_tool_key`                          | The workspace has no tool key in `~/.ops-secrets`.                                                                                                                         |
+| `expired`                              | Two attempts were cut off (the Machine stopped or the runner died) without recording an end.                                                                               |
+| `crash_rc<N>`                          | The session exited with code N.                                                                                                                                            |
+| `pending_unfiled`                      | A filing still on it past the wrapper's bound, settled later: nothing was filed, and no attempt was left.                                                                  |
+| `pending_<code>`                       | A pending claim the seat refused to look at, by its code.                                                                                                                  |
+| `sent_unanswered`                      | DO NOT FINISH BY HAND. A submit was sent and no answer came back: the filing may be on the matter.                                                                         |
+| `finisher_partial`                     | DO NOT FINISH BY HAND. A version is on the matter and the delivery is not recorded: run `drafting_job_finish_resume`.                                                      |
+| `filing_in_flight`                     | DO NOT FINISH BY HAND. The Operator holds a filing of this job (a submit or a pull was refused for it).                                                                    |
 
 Read the claims and the attempt's log on the workspace (codes and ids only):
 

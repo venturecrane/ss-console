@@ -1,41 +1,64 @@
-"""The request's asks, as the finisher quotes them, and the check that every
-one is answered.
+"""The request's asks, read as the revise lane reads them, fixed before the
+agent reads anything, and the check that every one is answered.
 
 WHY (2026-11-30). The redo census of the drafting lane's later rounds found the
 top real failure was an ask the earlier round missed (9 of 20), and never a
 wrong fact (0). So the finisher's edits answer the request ask by ask.
 
-THE CONTRACT (v4). Code no longer splits the email into sentences: two review
-rounds of splitting rules broke real requests ("Cal. Civ. Proc. Code
-§ 2030.300" cut at its periods, a "P.S." under the signature dropped). The
-session submits its asks alongside its rows:
-``asks: [{"i": 1, "quote": "<verbatim from the email's own lines>"}]``.
+WHY THE REVISE LANE'S READING (2026-12-04). The finisher finishes a revision
+the revise lane began, so it reads the email exactly as that lane does
+(``revise/instructions.py``: one model call listing every change he asks, in
+his order, then code's checks of every quote and number) and never with a
+reader of its own. A reader of its own, a finisher classifier with code's
+"one simple ask" checks, held all 20 of the A&P revision requests in the $0
+replay of 2026-12-04, 5 of them falsely. The agent still never chooses or
+declares asks.
 
-* a quote must be in the email's own text (quoted history cut,
-  :func:`strip_history`), compared as ``revise.checklist`` compares a quote:
-  words only, so curly and straight quotes, dashes and spacing do not matter
-  (``ask_not_in_email``);
-* every row names a submitted ask (``ask_missing`` / ``ask_unknown``), and an
-  ask the session decides needs no change is declared, with its reason, as
-  ``{"ask": N, "none": "<why>"}`` among the rows; an ask with neither is
-  ``ask_uncovered``;
-* a quote whose words occur more than once in the own text is
-  ``ask_ambiguous`` (quote more of the line so it occurs once): it cannot
-  say which line it answers, and it is credited to none;
-* the RESIDUE (:func:`residue`) is every run of the own text's words that no
-  quote covers. Code cannot tell a greeting from an instruction, so it does
-  not try: the residue goes to the hold-only reader (``reader.py``), which may
-  only refuse, and the report lists every own-text line with what answered it
-  (:func:`lines`).
+THE LIST (:func:`read`), fixed at pull time and frozen beside the base
+(``finish.inputs``):
+
+* the revise lane's own reading of this job when it made one
+  (``data/instructions.json``, or the refused read it kept,
+  ``instructions.refused.json``, checked again by the lane's own
+  ``instructions.check`` at $0), and only when no later email was added to
+  the thread; else the lane's ``instructions.read`` now, on the firm's audit
+  model as the lane asks it, its cost on the job's ledger;
+* a reading the lane itself refuses (a quote not in the email, a number no
+  kept quote holds, two tries) is ``ask_unread``, as the lane holds it;
+* every change becomes one ask, in his order, its numbers the ones code read
+  in his quote: what the lane makes, what it leaves because no standard
+  change writes it in a response, and a fact for several responses;
+* two changes the lane leaves cannot be finished here, and hold before any
+  session: one to no response's words (a caption, a table, a new response:
+  ``ask_outside_responses``, as the lane's checks refuse any change outside
+  the responses) and one naming no response (``ask_names_no_response``: no
+  response may change for it, ``lane.py``'s ``response_unasked``);
+* each ask names response numbers, and each must change (``lane.py``:
+  ``ask_partly_done``); no response another ask does not name may change.
+
+At finish (:func:`coverage`): every row names a frozen ask (``ask_missing`` /
+``ask_unknown``) and every frozen ask has a row (``ask_uncovered``). The
+RESIDUE (:func:`residue`) is every run of the own text's words no quote covers;
+the hold-only reader (``reader.py``) reads it.
+
+WHAT IS STILL TRUSTED TO A MODEL. The lane's reading lists the changes; code
+checks each quote is his and every response number he names is inside one.
+A change he asks with no response number that the reading leaves out of its
+list is caught only by the reader's residue read, and a two-part change
+inside one numbered quote only by the reader's ``met``: the same trust the
+revise lane's own delivery carries.
 """
 
 from __future__ import annotations
 
+import json
 import re
-from dataclasses import dataclass
-from typing import Any, TypeGuard
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
 
-from ..revise.checklist import _words
+from ..revise import instructions as ins_mod
+from ..verify.items import parse_json
 from .edits import Reason
 
 #: Where the quoted history of a reply starts: nothing below it is this email's
@@ -52,8 +75,22 @@ _WROTE = re.compile(r"^.{0,200}\bwrote:\s*$", re.I)
 _ADDED = re.compile(r"^\s*Added by .{1,200} in the same email thread:\s*$")
 _WORD = re.compile(r"\w+")
 MAX_ASKS = 60
-MAX_QUOTE = 2_000
-MAX_NONE = 500
+#: The revise lane's saved reading (``revise/book_run.INSTRUCTIONS``) and its
+#: kept refusal (``revise/instructions_replay.REFUSED``), in the job's data dir.
+SAVED, REFUSED = "instructions.json", "instructions.refused.json"
+OUTSIDE = "ask_outside_responses"
+UNREAD, NO_RESPONSE = "ask_unread", "ask_names_no_response"
+#: The lane's reasons for a change it leaves that the finisher cannot finish.
+CANNOT = {"no_standard_change": OUTSIDE, "no_response_named": NO_RESPONSE}
+ModelAsk = Callable[[str, str, str, int], str]
+
+
+class Hold(Exception):
+    """An ask list code will not hand to the agent: the job is held at pull."""
+
+    def __init__(self, code: str, why: str) -> None:
+        super().__init__(f"{code}: {why}")
+        self.code, self.why = code, why
 
 
 def strip_history(text: str) -> list[str]:
@@ -81,142 +118,159 @@ def strip_history(text: str) -> list[str]:
 def own_lines(request_text: str) -> list[str]:
     """The email's own lines that hold a word, in order: history cut, the
     attributed lines dropped, nothing else (a signature, a P.S., a greeting
-    all stay; the reader judges what asks)."""
+    all stay; the reader's residue read sees what no quote covers)."""
     return [x.strip() for x in strip_history(request_text) if not _ADDED.match(x) and _WORD.search(x)]
 
 
 def own_text(request_text: str) -> str:
     """The request's own words, quoted history cut: where a new fact may be
-    found (``facts.py``)."""
+    found (``facts.py``), and what the frozen asks are tied to."""
     return "\n".join(own_lines(request_text))
-
-
-def listed_lines(request_text: str) -> list[dict[str, Any]]:
-    """The own lines as the inputs verb hands them to the session, numbered
-    from 1: each is a quote the session may submit as an ask as it is."""
-    return [{"i": k, "text": t} for k, t in enumerate(own_lines(request_text), start=1)]
-
-
-#: Deprecated: the inputs verb's old name. It now returns the own lines, never sentences.
-def split(request_text: str) -> list[str]:
-    return own_lines(request_text)
-
-
-def listed(asks: list[str]) -> list[dict[str, Any]]:
-    """Deprecated: the old inputs shape over :func:`split`."""
-    return [{"i": k, "text": t} for k, t in enumerate(asks, start=1)]
 
 
 @dataclass(frozen=True)
 class Ask:
-    """One ask the session submitted: its number and the attorney's words."""
+    """One frozen ask: its number, the attorney's words (``quote``), the own
+    line it stands in (1-based) and the response numbers code read in it."""
 
     i: int
     quote: str
+    line: int = 0
+    numbers: tuple[str, ...] = field(default=())
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"i": self.i, "quote": self.quote, "line": self.line, "numbers": list(self.numbers)}
 
 
+def thawed(raw: Any) -> list[Ask]:
+    """The frozen list as ``as_dict`` wrote it; [] for anything else."""
+    out = []
+    for a in raw if isinstance(raw, list) else []:
+        if isinstance(a, dict) and isinstance(a.get("i"), int) and isinstance(a.get("quote"), str):
+            nums = tuple(str(n) for n in a.get("numbers") or [])
+            out.append(Ask(a["i"], a["quote"], int(a.get("line") or 0), nums))
+    return out
+
+
+# ---- the reading: the revise lane's, for this job ----------------------------------------
 @dataclass(frozen=True)
-class NoChange:
-    """An ask the session answers with no edit, and why (the notes say so)."""
+class Reading:
+    """What reading the email needs: the firm's phrase book and the audit
+    model's call (paid, made only when the lane's own reading is not saved)."""
 
-    ask: int
-    why: str
-
-
-def _index(v: Any) -> TypeGuard[int]:
-    return isinstance(v, int) and not isinstance(v, bool) and v >= 1
+    book: Any
+    ask: ModelAsk | None
 
 
-def take_asks(raw: Any) -> tuple[list[Ask], list[Reason]]:
-    """The submitted asks, or ``asks_malformed`` / ``asks_too_many``."""
-    bad = lambda d: ([], [Reason("asks_malformed", None, d)])  # noqa: E731 - a one-line local builder of the malformed-asks result
-    if not isinstance(raw, list) or not raw:
-        return bad('asks are a non-empty list of {"i": N, "quote": "<the email\'s words>"}')
-    if len(raw) > MAX_ASKS:
-        return [], [Reason("asks_too_many", None, f"{len(raw)} asks; at most {MAX_ASKS} are finished")]
-    out: list[Ask] = []
-    for k, a in enumerate(raw):
-        if not isinstance(a, dict) or set(a) != {"i", "quote"} or not _index(a.get("i")):
-            return bad(f'ask {k + 1} is exactly {{"i": N, "quote": "..."}}')
-        q = a["quote"]
-        if not isinstance(q, str) or not _WORD.search(q) or len(q) > MAX_QUOTE:
-            return bad(f"ask {a['i']}'s quote is the email's words, at most {MAX_QUOTE} characters")
-        out.append(Ask(a["i"], q))
-    if len({a.i for a in out}) != len(out):
-        return bad("two asks share a number")
-    return out, []
+def docs_of(data: Path, pre: Any) -> list[ins_mod.Doc]:
+    """The documents in scope as the revise lane listed them
+    (``units/NN/base.json``), else the finisher's base as the preflight read it."""
+    out = []
+    units = data / "units"
+    for p in sorted(units.glob("*/base.json")) if units.is_dir() else []:
+        try:
+            b = json.loads(p.read_text(encoding="utf-8"))
+            out.append(ins_mod.Doc(p.parent.name, str(b["set_type"]), tuple(str(n) for n in b["numbers"])))
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+    if out or pre is None:
+        return out
+    return [ins_mod.Doc("00", str(pre.set_type or ""), tuple(str(n) for n in pre.doc.by_number()))]
 
 
-def take_declarations(rows: Any) -> tuple[Any, list[NoChange], list[Reason]]:
-    """(the edit rows, the declared no-change asks, refusals of a malformed
-    declaration). A row with a ``none`` key is a declaration and nothing else."""
-    if not isinstance(rows, list):
-        return rows, [], []
-    edits: list[Any] = []
-    decl: list[NoChange] = []
-    why: list[Reason] = []
-    for i, r in enumerate(rows):
-        if not (isinstance(r, dict) and "none" in r):
-            edits.append(r)
-            continue
-        n, text = r.get("ask"), r.get("none")
-        if set(r) != {"ask", "none"} or not _index(n) or not isinstance(text, str) or not text.strip():
-            why.append(Reason("edit_malformed", i, 'a declaration is exactly {"ask": N, "none": "<why>"}'))
-        elif len(text) > MAX_NONE:
-            why.append(Reason("edit_malformed", i, f"a declaration's reason is at most {MAX_NONE} characters"))
-        else:
-            decl.append(NoChange(int(n), " ".join(text.split())))
-    return edits, decl, why
+def _added(request: str) -> bool:
+    return any(_ADDED.match(x) for x in str(request or "").splitlines())
 
 
-def _quoted(quote: str, own: str) -> bool:
-    q = _words(quote)
-    return bool(q) and f" {q} " in f" {_words(own)} "
+def saved(data: Path, request: str, docs: list[ins_mod.Doc], book: Any) -> ins_mod.Read | None:
+    """The revise lane's own reading of this job, when it kept one and no later
+    email was added since; ``Hold(ask_unread)`` when the lane refused it."""
+    if _added(request):
+        return None
+    try:
+        return ins_mod.Read.from_dict(json.loads((data / SAVED).read_text(encoding="utf-8")))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        body = json.loads((data / REFUSED).read_text(encoding="utf-8"))
+        answer = str(body["answers"][-1])
+        kept = [
+            ins_mod.Doc(str(x["key"]), str(x["set_type"]), tuple(str(n) for n in x["numbers"])) for x in body["docs"]
+        ]
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return None
+    if str(body.get("email") or "") != str(request or ""):
+        return None  # the email changed since the lane read it: read it again
+    return _checked(parse_json(answer), request, kept or docs, book)
 
 
-def coverage(asks: list[Ask], own: str, served: list[int | None], declared: list[NoChange]) -> list[Reason]:
-    """Every quote in the email's own text; every row and declaration naming a
-    submitted ask; every ask answered by a row or by one declaration."""
-    ids = {a.i for a in asks}
-    why = [
-        Reason("ask_not_in_email", None, f"ask {a.i}'s quote is not in the email's own lines: {a.quote[:120]!r}")
-        for a in asks
-        if not _quoted(a.quote, own)
-    ]
-    words = [t[3] for t in _tokens(own.split("\n"))]
-    why += [
-        Reason(
-            "ask_ambiguous",
-            None,
-            f"ask {a.i}'s quote occurs more than once in the email; quote more of the line so it occurs once: "
-            f"{a.quote[:120]!r}",
-        )
-        for a in asks
-        if len(_places(words, a.quote)) > 1
-    ]
-    for i, a in enumerate(served):
-        if a is None:
-            why.append(Reason("ask_missing", i, "every row names the ask it serves"))
-        elif a not in ids:
-            why.append(Reason("ask_unknown", i, f"ask {a} is not one of the submitted asks"))
-    seen: set[int] = set()
-    for d in declared:
-        if d.ask not in ids:
-            why.append(Reason("ask_unknown", None, f"ask {d.ask} is not one of the submitted asks"))
-        elif d.ask in seen:
-            why.append(Reason("ask_conflict", None, f"ask {d.ask} is declared twice"))
-        elif d.ask in served:
-            why.append(Reason("ask_conflict", None, f"ask {d.ask} has edits and is also declared as needing none"))
-        seen.add(d.ask)
-    if not any(a is not None and a in ids and a not in seen for a in served):
-        why.append(Reason("nothing_to_file", None, "no row serves an ask that is not declared as needing none"))
-    for a in asks:
-        if a.i not in served and a.i not in seen:
-            why.append(Reason("ask_uncovered", None, f"ask {a.i} has no edit and no declaration: {a.quote[:160]!r}"))
-    return why
+def _checked(raw: Any, request: str, docs: list[ins_mod.Doc], book: Any) -> ins_mod.Read:
+    """The lane's own check of a reading (``instructions.check``, $0);
+    ``Hold(ask_unread)`` for any problem it finds, as the lane refuses it."""
+    got, problems = ins_mod.check(raw, request, docs, book)
+    if problems:
+        raise Hold(UNREAD, "the revise lane could not read the email: " + "; ".join(problems)[:240])
+    return got
 
 
-# ---- the residue and the lines --------------------------------------------------------------
+def answered(raw: Any, request: str, docs: list[ins_mod.Doc], book: Any) -> list[Ask]:
+    """The asks a reading in the lane's shape (``{"items": [...]}``, a saved
+    model answer or a hand answer key) makes, through the lane's own check ($0)."""
+    return from_read(_checked(raw, request, docs, book), request)
+
+
+def read(data: Path, request: str, docs: list[ins_mod.Doc], reading: Reading) -> list[Ask]:
+    """The frozen ask list: the lane's saved reading, else the lane's reading
+    now (paid); ``Hold`` when the lane refuses it or a change cannot be finished."""
+    got = saved(data, request, docs, reading.book)
+    if got is None:
+        if reading.ask is None:
+            raise Hold(UNREAD, "no model to read the email's changes with")
+        try:
+            got = ins_mod.read(request, docs, reading.book, reading.ask)
+        except ins_mod.InstructionsLeft as exc:
+            got = exc.read
+        except ins_mod.InstructionsRefused as exc:
+            raise Hold(UNREAD, f"the revise lane could not read the email: {exc}"[:300]) from None
+        except Exception as exc:  # noqa: BLE001 - a failed reading holds; it never passes
+            raise Hold(UNREAD, f"the email was not read ({type(exc).__name__})") from None
+    return from_read(got, request)
+
+
+def _where(quote: str, own: list[str]) -> int:
+    """The own line (1-based) the quote stands in, else 0."""
+    return next((n for n, x in enumerate(own, start=1) if quote in " ".join(x.split())), 0)
+
+
+def from_read(got: ins_mod.Read, request: str) -> list[Ask]:
+    """One ask per quote the reading kept, in his order, its numbers every
+    response the reading placed under that quote; ``Hold`` for a change the
+    finisher cannot finish (``CANNOT``) or a reading of no change."""
+    items: list[tuple[str, tuple[str, ...]]] = []
+    for x in got.left:
+        if x.why in CANNOT:
+            raise Hold(CANNOT[x.why], f"{ins_mod.LEFT_WHY.get(x.why, x.why)}: {x.quote[:160]!r}")
+        items.append((x.quote, x.numbers))
+    items += [(i.quote, i.numbers) for v in got.instructions.values() for i in v]
+    items += [(f.quote, (f.number,)) for f in got.facts]
+    merged: dict[str, tuple[str, ...]] = {}
+    for quote, nums in items:
+        merged[quote] = tuple(dict.fromkeys([*merged.get(quote, ()), *nums]))
+    if not merged:
+        raise Hold(UNREAD, "the email was read as asking no change")
+    if len(merged) > MAX_ASKS:
+        raise Hold(UNREAD, f"{len(merged)} asks; at most {MAX_ASKS} are finished")
+    own = own_lines(request)
+    words = [t[3] for t in _tokens(own)]
+
+    def at(quote: str) -> int:
+        p = _places(words, quote)
+        return p[0] if p else len(words)
+
+    order = sorted(merged, key=at)
+    return [Ask(k, q, _where(q, own), merged[q]) for k, q in enumerate(order, start=1)]
+
+
 def _tokens(lines: list[str]) -> list[tuple[int, int, int, str]]:
     """(line, start, end, lowercased word) for every word of the own lines."""
     return [(n, m.start(), m.end(), m.group(0).lower()) for n, x in enumerate(lines) for m in _WORD.finditer(x)]
@@ -230,11 +284,46 @@ def _places(words: list[str], quote: str) -> list[int]:
     return [s for s in range(len(words) - len(q) + 1) if words[s : s + len(q)] == q]
 
 
+def tied(asks: list[Ask], base_sha: str, request: str) -> dict[str, Any]:
+    """The frozen list as ``inputs.json`` keeps it: tied to the base it was
+    read against and to the email's own text (a later email re-reads)."""
+    return {"base_sha256": base_sha, "request_sha256": request_sha(request), "list": [a.as_dict() for a in asks]}
+
+
+def request_sha(request: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(json.dumps(own_lines(request)).encode("utf-8")).hexdigest()
+
+
+def frozen(kept: Any, base_sha: str, request: str) -> list[Ask] | None:
+    """The frozen list when ``kept`` is tied to this base and this email; else None."""
+    if not isinstance(kept, dict) or kept.get("base_sha256") != base_sha:
+        return None
+    if kept.get("request_sha256") != request_sha(request):
+        return None
+    got = thawed(kept.get("list"))
+    return got or None
+
+
+# ---- finish: coverage, the residue and the lines --------------------------------------------
+def coverage(asks: list[Ask], served: list[int | None]) -> list[Reason]:
+    """Every row names a frozen ask; every frozen ask has a row."""
+    ids = {a.i for a in asks}
+    why = []
+    for i, a in enumerate(served):
+        if a is None:
+            why.append(Reason("ask_missing", i, "every row names the ask it serves"))
+        elif a not in ids:
+            why.append(Reason("ask_unknown", i, f"ask {a} is not one of the email's asks"))
+    why += [
+        Reason("ask_uncovered", None, f"ask {a.i} has no edit: {a.quote[:160]!r}") for a in asks if a.i not in served
+    ]
+    return why
+
+
 def _cover(lines: list[str], asks: list[Ask]) -> list[set[int]]:
-    """Per word of the own lines, the ask whose quote covers it. Only a quote
-    placed once covers anything: one occurring twice (``ask_ambiguous``) is
-    credited to no line, so no line reads as edited for an ask that may have
-    meant another (round 5)."""
+    """Per word of the own lines, the ask whose quote covers it (a quote placed once)."""
     toks = _tokens(lines)
     words = [t[3] for t in toks]
     by: list[set[int]] = [set() for _ in toks]
@@ -242,8 +331,7 @@ def _cover(lines: list[str], asks: list[Ask]) -> list[set[int]]:
         at = _places(words, a.quote)
         if len(at) != 1:
             continue
-        n = len(_WORD.findall(a.quote))
-        for k in range(at[0], at[0] + n):
+        for k in range(at[0], at[0] + len(_WORD.findall(a.quote))):
             by[k].add(a.i)
     return by
 
@@ -279,39 +367,39 @@ def reassembles(lines: list[str], asks: list[Ask]) -> bool:
     return covered + left == len(by)
 
 
-def lines(
-    own: list[str], asks: list[Ask], blocks_by_ask: dict[int, list[int]], declared: list[NoChange]
-) -> list[dict[str, Any]]:
+def lines(own: list[str], asks: list[Ask], blocks_by_ask: dict[int, list[int]]) -> list[dict[str, Any]]:
     """Each own-text line, in order, with what answered it: ``edited`` (the
-    blocks the rows of its asks touched), ``none`` (its asks were declared,
-    and why) or ``not_asked`` (no quote covers a word of it)."""
+    blocks the rows of its asks touched) or ``not_asked`` (no ask's words)."""
     toks, by = _tokens(own), _cover(own, asks)
-    why = {d.ask: d.why for d in declared}
     out: list[dict[str, Any]] = []
     for n, text in enumerate(own):
         hit = set().union(*[by[k] for k, t in enumerate(toks) if t[0] == n] or [set()])
         edited = sorted({b for a in hit for b in blocks_by_ask.get(a, [])})
-        nones = [why[a] for a in sorted(hit) if a in why]
-        status = "edited" if edited else ("none" if nones else "not_asked")
-        out.append(
-            {"i": n + 1, "text": text, "status": status, "blocks": edited, "none": "; ".join(nones) if nones else None}
-        )
+        out.append({"i": n + 1, "text": text, "status": "edited" if edited else "not_asked", "blocks": edited})
     return out
 
 
 __all__ = [
+    "NO_RESPONSE",
+    "OUTSIDE",
+    "UNREAD",
     "Ask",
-    "NoChange",
+    "Hold",
+    "Reading",
+    "docs_of",
+    "answered",
+    "from_read",
+    "read",
+    "saved",
     "coverage",
+    "frozen",
     "lines",
-    "listed",
-    "listed_lines",
     "own_lines",
     "own_text",
     "reassembles",
+    "request_sha",
     "residue",
-    "split",
     "strip_history",
-    "take_asks",
-    "take_declarations",
+    "thawed",
+    "tied",
 ]

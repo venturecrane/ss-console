@@ -56,8 +56,8 @@ def _texts(blob: bytes) -> list[str]:
 
 
 ASKS = [
-    {"i": 1, "quote": 'Please change "routine" to "brief" in the second paragraph.'},
-    {"i": 2, "quote": "Also add a sentence saying the responding party will supplement."},
+    asks.Ask(1, 'Please change "routine" to "brief" in the second paragraph.'),
+    asks.Ask(2, "Also add a sentence saying the responding party will supplement."),
 ]
 
 
@@ -99,7 +99,7 @@ def test_own_lines_drop_the_attributed_line_and_keep_the_later_email() -> None:
 def test_every_ask_served_is_accepted_and_the_report_lists_them() -> None:
     got = _accept([ROW1, INS2])
     assert isinstance(got, gate.Accepted), got
-    assert [(a["i"], a["edited"], a["none"]) for a in got.report["asks"]] == [(1, True, None), (2, True, None)]
+    assert [(a["i"], a["edited"]) for a in got.report["asks"]] == [(1, True), (2, True)]
 
 
 def test_a_missed_ask_is_refused() -> None:
@@ -108,20 +108,12 @@ def test_a_missed_ask_is_refused() -> None:
     assert "ask 2" in got.reasons[0].detail
 
 
-def test_a_declared_ask_is_accepted_and_carried_to_the_notes() -> None:
-    got = _accept([ROW1, {"ask": 2, "none": "the response already says the party will supplement"}])
-    assert isinstance(got, gate.Accepted), got
-    assert got.report["asks"][1]["none"] == "the response already says the party will supplement"
-
-
 @pytest.mark.parametrize(
     "rows,code",
     [
         ([ROW1, INS2, {**ROW1, "ask": 3, "old": "reserves", "new": "keeps", "region": "block:3"}], "ask_unknown"),
-        ([ROW1, INS2, {"ask": 2, "none": "already there"}], "ask_conflict"),
-        ([{"ask": 1, "none": "x"}, {"ask": 2, "none": "y"}], "nothing_to_file"),
-        ([ROW1, {"ask": 2, "none": ""}], "edit_malformed"),
-        ([ROW1, {"ask": 2, "none": "x", "region": "block:2"}], "edit_malformed"),
+        ([ROW1, INS2, {"ask": 2, "none": "already there"}], "edit_malformed"),
+        ([{"ask": 1, "none": "x"}, {"ask": 2, "none": "y"}], "edit_malformed"),
         ([{**ROW1, "ask": 0}, INS2], "edit_malformed"),
     ],
 )
@@ -271,7 +263,7 @@ def test_a_date_elsewhere_in_the_document_is_found_and_shown_in_values() -> None
 def test_a_fact_only_in_the_request_needs_no_source() -> None:
     request = REQUEST.replace("Also add", "Also say the visit cost $412.50 and add")
     row = {**ROW1, "new": "brief and cost $412.50"}
-    asks_ = [ASKS[0], {"i": 2, "quote": "Also say the visit cost $412.50 and add a sentence"}]
+    asks_ = [ASKS[0], asks.Ask(2, "Also say the visit cost $412.50 and add a sentence")]
     got = gate.accept(BASE, request, [row, INS2], {}, asks=asks_)
     assert isinstance(got, gate.Accepted), got
     assert got.report["sourced_facts"][0]["facts"][0]["found_in"] == "request"

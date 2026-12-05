@@ -7,19 +7,22 @@ two subcommands (docs/runbooks/operator/finisher.md).
 pull <job>
     Asks the seat's broker for the job's inputs (``drafting_job_finish_inputs``)
     and writes them, owned by finisher, into /home/finisher/jobs/<job>/:
-    request.txt, asks.json, base.docx, base-blocks.txt ("[block N] text"),
+    request.txt, asks.json (the asks code fixed from the email, each
+    ``{i, quote, numbers}``), base.docx, base-blocks.txt ("[block N] text"),
     sources/<n>.txt and inputs.json (the index: kind, base name, the asks, and
     each source's cited name beside its path). The matter is the job's own,
-    read by the broker from the job: no argument names it.
+    read by the broker from the job: no argument names it. A pull the seat
+    refuses (a hold before any session: ``ask_unread``, ``rule_uncoded``, ...)
+    records its code as ``pull_error``.
 
 submit <job> <edits.json>
     Checks the file (inside that job dir, opened by a walk that follows no
-    link, a regular file, at most 2 MB, a JSON object ``{"asks": [...],
-    "rows": [...]}``: each ask ``{i, quote}``, the quote one of the email's own
-    lines word for word, numbered from 1; each row naming its ask:
-    ``{ask, region, old, new, source?}``, an op row ``{ask, op, region|after,
-    like?, old?, new?, source?}``, or exactly ``{ask, none}``; a bare list of
-    rows is still taken), then sends it to the broker (``drafting_job_finish``),
+    link, a regular file, at most 2 MB, a JSON object ``{"rows": [...]}`` or a
+    bare list of rows, each naming the ask of asks.json it serves: ``{ask,
+    region, old, new, source?}`` or an op row ``{ask, op, region|after, like?,
+    old?, new?, source?}``; asks of the session's own and ``{ask, none}`` rows
+    are refused here, the asks being the email's, fixed by code), then sends
+    it to the broker (``drafting_job_finish``),
     which applies the edit gate and the reader, files and replies. A "still on
     it" answer (``finish_pending``, ``finish_underway``) is asked again with
     the same rows by this wrapper, never the model, within a fixed bound; past
@@ -91,7 +94,6 @@ MAX_BASE_BYTES = 25 * 1024 * 1024
 MAX_SUBMITS = 2
 ROW_KEYS = {"ask", "region", "old", "new", "source"}
 OP_KEYS = {"ask", "op", "region", "after", "like", "old", "new", "source"}
-MAX_ASKS = 200
 #: The broker's answers that mean "the daemon is still on it": the same rows are
 #: sent again, by this wrapper, at most this many times within this many seconds.
 PENDING = ("finish_pending", "finish_underway")
@@ -267,26 +269,14 @@ def pull(job: str) -> int:
     return 0
 
 
-def split_submission(sub: object) -> tuple[object, object]:
-    """(asks or None, rows) of an edits file: ``{"asks", "rows"}`` or a bare list."""
-    if isinstance(sub, dict) and set(sub) <= {"asks", "rows"} and "rows" in sub:
-        return sub.get("asks"), sub["rows"]
-    return None, sub
-
-
-def check_asks(asks: object) -> list[str]:
-    """Each ask the session treats as a request: ``{i, quote}``, numbered from 1."""
-    if asks is None:
-        return []
-    if not isinstance(asks, list) or not asks or len(asks) > MAX_ASKS:
-        return [f"asks is a list of 1 to {MAX_ASKS} objects {{i, quote}}"]
-    why = []
-    for k, a in enumerate(asks):
-        ok = isinstance(a, dict) and set(a) == {"i", "quote"} and isinstance(a.get("quote"), str)
-        i = a.get("i") if isinstance(a, dict) else None
-        if not ok or not isinstance(i, int) or isinstance(i, bool) or i < 1 or not a["quote"].strip():
-            why.append(f"ask {k}: an ask is exactly {{i, quote}}: its number from 1 and a line of the email")
-    return why
+def split_submission(sub: object) -> tuple[list[str], object]:
+    """(shape refusals, rows) of an edits file: ``{"rows": [...]}`` or a bare
+    list. Asks of the session's own are refused: code fixed them at pull."""
+    if isinstance(sub, dict) and "asks" in sub:
+        return ["submit the rows alone: the asks are asks.json's, fixed by code"], sub.get("rows")
+    if isinstance(sub, dict) and set(sub) == {"rows"}:
+        return [], sub["rows"]
+    return [], sub
 
 
 def check_rows(rows: object) -> list[str]:
@@ -301,15 +291,14 @@ def check_rows(rows: object) -> list[str]:
         if not isinstance(ask, int) or isinstance(ask, bool) or ask < 1:
             why.append(f"row {i}: every row is an object with the number (1 or more) of the ask it serves")
             continue
-        if set(r) == {"ask", "none"}:
-            if not isinstance(r["none"], str) or not r["none"].strip():
-                why.append(f"row {i}: none gives the reason the ask needs no edit")
+        if "none" in r:
+            why.append(f"row {i}: every ask is edited; a row never declares that an ask needs no change")
             continue
         keys = OP_KEYS if "op" in r else ROW_KEYS
         texts = [k for k in ("op", "region", "after", "like", "old", "new") if k in r]
         shaped = set(r) <= keys and all(isinstance(r[k], str) for k in texts)
         if not shaped or ("op" not in r and not {"region", "old", "new"} <= set(r)):
-            why.append(f"row {i}: a row is {{ask, region, old, new, source?}}, an op row, or exactly {{ask, none}}")
+            why.append(f"row {i}: a row is {{ask, region, old, new, source?}} or an op row")
         elif "source" in r and not isinstance(r["source"], dict):
             why.append(f"row {i}: source is an object")
     return why
@@ -374,14 +363,12 @@ def _lock(job: str) -> int:
     return fd
 
 
-def _send(job: str, rows: list, asks: object = None) -> dict:
+def _send(job: str, rows: list) -> dict:
     """The broker's answer to the rows. A "still on it" answer is asked again
     with the same rows by this wrapper, never by the model, within a bound:
     at most MAX_POLLS more calls, all inside POLL_DEADLINE_SECONDS."""
     deadline = time.monotonic() + POLL_DEADLINE_SECONDS
     req = {"action": "drafting_job_finish", "job_id": job, "edits": rows}
-    if asks is not None:
-        req["asks"] = asks
     resp = call_seat(req, timeout=POLL_DEADLINE_SECONDS)
     for _ in range(MAX_POLLS):
         if resp.get("ok") is True or resp.get("error") not in PENDING:
@@ -413,8 +400,8 @@ def _submit(job: str, path: str) -> int:
         raise Refused(f"{job} was already accepted")
     if int(st.get("submits") or 0) >= MAX_SUBMITS:
         raise Refused(f"{job} has had its {MAX_SUBMITS} submits")
-    asks, rows = split_submission(_read_edits(job, path))
-    why = check_asks(asks) + check_rows(rows)
+    why, rows = split_submission(_read_edits(job, path))
+    why += check_rows(rows)
     if why:
         print("REFUSED_SHAPE (not sent, not counted)")
         for w in why[:50]:
@@ -435,7 +422,7 @@ def _submit(job: str, path: str) -> int:
             "at": int(time.time()),
         },
     )
-    resp = _send(job, rows, asks)
+    resp = _send(job, rows)
     if resp.get("ok") is not True and resp.get("error") in PENDING:
         # Past the bound, the daemon is still on it: a filing it started is finished from
         # its own record (finisher/flight.py), so this is no hold and nobody is mailed.

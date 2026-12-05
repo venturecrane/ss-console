@@ -23,6 +23,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import docx
@@ -30,12 +31,13 @@ import pytest
 
 from bin.lib import work_health_drafting as triage
 from jobs.drafting import endings
-from jobs.drafting.finisher import filing, finish, serve
+from jobs.drafting.finisher import asks, filing, finish, serve
 from jobs.drafting.outcome import DraftingFailed, DraftingHold
+from jobs.drafting.revise import numbers as revise_numbers
 
 MATTER = "b041dd06-30a4-4c1f-912b-27724bd77a64"
 FOLDER = "folder-1"
-REQUEST = "Please change routine to brief in the second paragraph.\nAlso remove the reservation sentence."
+REQUEST = "In No. 2, please change routine to brief.\nRemove the reservation sentence in No. 3."
 JOB = "01JOBFINISHER0000000000000"
 PRIOR = "01JOBPRIOR00000000000000000"
 DRAFT_NAME = "Example Responses.docx"
@@ -219,18 +221,59 @@ def lane_passes(*_a: Any) -> list[Any]:
     return []
 
 
+def preflight_passes(*_a: Any) -> Any:
+    """The lane's preflight stood in for, as ``lane_passes`` is: the base read
+    as one invented set with responses 1 to 9 (``asks.docs_of`` reads it)."""
+    numbers = {str(n): n for n in range(1, 10)}
+    return SimpleNamespace(set_type="special_interrogatories", doc=SimpleNamespace(by_number=lambda: numbers))
+
+
+def item(quote: str, numbers: list[str], mode: str = "replace", part: str = "answer") -> dict[str, Any]:
+    """One change in the revise lane's reading shape (``revise/instructions.py``)."""
+    return {"quote": quote, "numbers": numbers, "set_type": "", "mode": mode, "part": part, "grounds": []}
+
+
+def _email(user: str) -> str:
+    """The email the reading's prompt carries (``instructions.user``)."""
+    return user.split("THE ATTORNEY'S EMAIL:\n", 1)[1].split("\n\nTHE DOCUMENTS IT MAY CHANGE:", 1)[0]
+
+
+def reading(items: list[dict[str, Any]] | None = None, calls: list[str] | None = None) -> Any:
+    """The revise lane's reading model, faked (``finish.reading_for``): one call
+    for the whole email; each own line naming a response one change, its
+    numbers the ones it names, unless ``items`` gives the answer. ``calls``
+    gets each call's stage."""
+
+    def ask(stage: str, system: str, user: str, max_tokens: int) -> str:
+        if calls is not None:
+            calls.append(stage)
+        if items is not None:
+            return json.dumps({"items": items})
+        got = []
+        for line in asks.own_lines(_email(user)):
+            nums = [n for _at, _e, ns in revise_numbers.mentions(line) for n in ns]
+            if nums:
+                got.append(item(line, nums, "remove" if line.startswith("Remove") else "replace"))
+        return json.dumps({"items": got})
+
+    return lambda _d, _j: asks.Reading(None, ask)
+
+
 def _kw(seat: Seat) -> dict[str, Any]:
     return {
         "seat_factory": lambda: seat,
         "firm_name": lambda: "Example Firm",
         "ask_factory": reader(),
+        "read_factory": reading(),
+        "preflight_fn": preflight_passes,
         "lane_check_fn": lane_passes,
     }
 
 
+#: The asks code fixes from REQUEST (the whole of each line, as ``reading`` answers).
 ASKS = [
-    {"i": 1, "quote": "Please change routine to brief in the second paragraph."},
-    {"i": 2, "quote": "Also remove the reservation sentence."},
+    {"i": 1, "quote": "In No. 2, please change routine to brief.", "line": 1, "numbers": ["2"]},
+    {"i": 2, "quote": "Remove the reservation sentence in No. 3.", "line": 2, "numbers": ["3"]},
 ]
 ROWS = [
     {"ask": 1, "region": "block:2", "old": "routine", "new": "brief"},
@@ -243,10 +286,13 @@ ROWS = [
 ]
 
 
-def _fin(lane: Lane, seat: Seat, rows: Any = None, asks: Any = None, **kw: Any) -> dict[str, Any]:
-    return finish.finish(
-        lane, JOB, ROWS if rows is None else rows, asks=ASKS if asks is None else asks, **{**_kw(seat), **kw}
-    )
+def _fin(lane: Lane, seat: Seat, rows: Any = None, **kw: Any) -> dict[str, Any]:
+    return finish.finish(lane, JOB, ROWS if rows is None else rows, **_fkw(seat, **kw))
+
+
+def _fkw(seat: Seat, **kw: Any) -> dict[str, Any]:
+    """``_kw`` as ``serve`` hands it to ``finish`` (``serve.FINISH_KW``)."""
+    return {k: v for k, v in {**_kw(seat), **kw}.items() if k in serve.FINISH_KW}
 
 
 # ---- inputs --------------------------------------------------------------------------------
@@ -254,7 +300,7 @@ def test_inputs_hand_the_agent_everything_it_reads(world: Any) -> None:
     lane, seat = world
     got = finish.inputs(lane, JOB, **_kw(seat))
     assert got["ok"] and got["kind"] == "revise_discovery_response" and got["request_text"] == REQUEST
-    assert [a["i"] for a in got["asks"]] == [1, 2]
+    assert got["asks"] == [{k: v for k, v in a.items() if k != "line"} for a in ASKS]
     assert got["blocks"][1] == {"n": 2, "text": "The responding party states that the visit was routine."}
     assert got["sources"] == [
         {"file": "EX-1 Example Ledger.pdf", "text": "Exampletown Clinic billed $412.50 for the visit."}
@@ -264,6 +310,8 @@ def test_inputs_hand_the_agent_everything_it_reads(world: Any) -> None:
     assert base64.b64decode(got["base"]["docx_b64"]) == BASE and got["base"]["name"] == DRAFT_NAME
     kept = json.loads((lane.job_dir(JOB) / "finisher" / "inputs.json").read_text())
     assert kept["sha256"] == hashlib.sha256(BASE).hexdigest() and kept["versionId"] == "v1"
+    # The asks are frozen beside the base, tied to its sha and to the email's own words.
+    assert kept["asks"]["list"] == ASKS and kept["asks"]["base_sha256"] == kept["sha256"]
 
 
 @pytest.mark.parametrize(
@@ -323,7 +371,7 @@ def test_accepted_rows_are_filed_recorded_and_replied_to(world: Any) -> None:
     # V1: each line of the email, what was done by block; never "met" or "verified" (code did not judge it).
     nd = docx.Document(io.BytesIO(seat.blobs["N1"]))
     cells = " ".join(c.text for t in nd.tables for r in t.rows for c in r.cells)
-    assert "Please change routine to brief" in cells and "Edited (block 2)" in cells and "Edited (block 3)" in cells
+    assert "please change routine to brief" in cells and "Edited (block 2)" in cells and "Edited (block 3)" in cells
     assert not any(w in (cells + notes).lower() for w in ("measured", "verified", " met "))
     # V3: the removed paragraph by its first words.
     assert 'Removed block 3, which began: "The responding party reserves every objection' in notes
@@ -358,15 +406,23 @@ def test_a_held_job_moves_to_failed_first(world: Any) -> None:
     assert wake["pending"] and "Outcome: delivered." in wake["task"] and wake["attempts"] == 0
 
 
-def test_a_declared_ask_is_listed_in_the_notes(world: Any) -> None:
+@pytest.mark.parametrize(
+    "rows,asks",
+    [
+        ([ROWS[0], {"ask": 2, "none": "the reservation sentence is required by the firm's standard"}], None),
+        (ROWS, ASKS),
+        ({"asks": ASKS, "rows": ROWS}, None),
+    ],
+)
+def test_an_old_shape_submission_is_malformed(world: Any, rows: Any, asks: Any) -> None:
+    """The agent no longer declares an ask needs no change, nor submits asks of
+    its own. MUTATION: take the submission's asks and a no-number ask the
+    agent declared would never be questioned (second review of #4351)."""
     lane, seat = world
     finish.inputs(lane, JOB, **_kw(seat))
-    rows = [ROWS[0], {"ask": 2, "none": "the reservation sentence is required by the firm's standard"}]
-    got = _fin(lane, seat, rows)
-    assert got["filed"], got
-    nd = docx.Document(io.BytesIO(seat.blobs["N1"]))
-    cells = " ".join(c.text for t in nd.tables for r in t.rows for c in r.cells)
-    assert "No change: the reservation sentence is required by the firm's standard" in cells
+    got = finish.finish(lane, JOB, rows, asks=asks, **_fkw(seat))
+    assert got["ok"] and not got["accepted"] and "edit_malformed" in {r["code"] for r in got["reasons"]}, got
+    assert seat.sent == [] and lane.broker.records == []
 
 
 def test_refused_rows_file_nothing_and_send_nothing(world: Any) -> None:
@@ -463,12 +519,12 @@ def test_markers_are_answered_and_a_repeat_gets_the_kept_answer(world: Any) -> N
     _marker(lane, {"op": "inputs", "job_id": JOB, "key": "k-in"})
     assert serve.take(lane, spawn=_inline, **_kw(seat)) == [JOB]
     assert _answer(lane, "k-in")["ok"]
-    key = finish.key_of(JOB, ROWS, ASKS)
-    _marker(lane, {"op": "finish", "job_id": JOB, "key": key, "edits": ROWS, "asks": ASKS})
+    key = finish.key_of(JOB, ROWS)
+    _marker(lane, {"op": "finish", "job_id": JOB, "key": key, "edits": ROWS})
     serve.take(lane, spawn=_inline, **_kw(seat))
     first = _answer(lane, key)
     assert first["filed"] and seat.sent == ["D1", "N1"]
-    _marker(lane, {"op": "finish", "job_id": JOB, "key": key, "edits": ROWS, "asks": ASKS})
+    _marker(lane, {"op": "finish", "job_id": JOB, "key": key, "edits": ROWS})
     serve.take(lane, spawn=_inline, **_kw(seat))
     assert _answer(lane, key) == first and seat.sent == ["D1", "N1"]  # nothing filed twice
 
@@ -549,7 +605,221 @@ def test_a_reader_that_raises_holds(world: Any) -> None:
     assert exc.value.error == "reader_failed" and seat.sent == []
 
 
-def test_the_inputs_hand_the_emails_own_lines() -> None:
-    from jobs.drafting.finisher import asks
+def test_the_reading_is_the_revise_lanes_one_call_for_the_whole_email(world: Any) -> None:
+    """The asks are the revise lane's reading of the email (``instructions.read``,
+    its stage and prompt), one call whatever the email's length."""
+    from jobs.drafting.revise import instructions as ins
 
-    assert asks.listed_lines(REQUEST) == [{"i": 1, "text": ASKS[0]["quote"]}, {"i": 2, "text": ASKS[1]["quote"]}]
+    lane, seat = world
+    seen: list[str] = []
+    request = "In No. 2 fix it.\nIn No. 3 fix it.\nIn No. 4 fix it.\nThanks."
+    _request(lane, request)
+    got = finish.inputs(lane, JOB, **{**_kw(seat), "read_factory": reading(calls=seen)})
+    assert seen == [ins.STAGE]
+    assert [a["numbers"] for a in got["asks"]] == [["2"], ["3"], ["4"]]
+
+
+# ---- the asks code fixes at pull time (asks.read: the revise lane's reading) ----------------
+def _request(lane: Lane, request: str) -> None:
+    env = {**_envelope(), "request_text": request}
+    (lane.job_dir(JOB) / "envelope.json").write_text(json.dumps(env), encoding="utf-8")
+
+
+def _held_at_pull(lane: Lane, seat: Seat, error: str, **kw: Any) -> None:
+    with pytest.raises(finish.Stop) as exc:
+        finish.inputs(lane, JOB, **{**_kw(seat), **kw})
+    assert exc.value.error == error, exc.value.message
+    kept = lane.job_dir(JOB) / "finisher" / "inputs.json"
+    assert not kept.exists(), "nothing is handed out: no session starts"
+
+
+def test_a_change_to_no_responses_words_is_held_at_the_pull(world: Any) -> None:
+    """Example 1: only No. 3 would be done and the verification date left as
+    it was. The lane leaves it (``no_standard_change``) and its checks refuse
+    any change outside the responses. MUTATION: hand ``CANNOT`` items out as
+    asks and the agent is paid for a revision no check can pass."""
+    lane, seat = world
+    line = "Fix the date in No. 3. Also correct the verification date to December 1."
+    _request(lane, line)
+    two = [
+        item("Fix the date in No. 3.", ["3"]),
+        item("Also correct the verification date to December 1.", [], "other", "whole"),
+    ]
+    _held_at_pull(lane, seat, "ask_outside_responses", read_factory=reading(two))
+
+
+def test_a_change_naming_no_response_is_held_at_the_pull(world: Any) -> None:
+    """The lane leaves it (``no_response_named``); no response may change for it
+    (``lane.py``: ``response_unasked``)."""
+    lane, seat = world
+    line = "Fix the date in No. 3. Also fix the spelling of the doctor's name."
+    _request(lane, line)
+    two = [item("Fix the date in No. 3.", ["3"]), item("Also fix the spelling of the doctor's name.", [])]
+    _held_at_pull(lane, seat, "ask_names_no_response", read_factory=reading(two))
+
+
+@pytest.mark.parametrize(
+    "line,quotes",
+    [  # the two false-hold classes of the 2026-12-04 replay, read as the lane reads them
+        ("In No. 4 add the dates, the providers and the amounts.", [["4"]]),
+        ("In No. 3 the visit was not in March; change it to April.", [["3"]]),
+        ("Fix No. 3 so it does not say she was treated twice.", [["3"]]),
+        ("In Nos. 4 and 7 add the Bates range HART000120-000188.", [["4", "7"]]),
+    ],
+)
+def test_an_and_in_a_list_or_a_not_that_names_the_defect_is_handed_out(
+    world: Any, line: str, quotes: list[list[str]]
+) -> None:
+    """MUTATION: put back a finisher reader of its own (an "and" cut, a "not"
+    keep check) and these lines are held, as 5 of 20 past requests were."""
+    lane, seat = world
+    _request(lane, line)
+    got = finish.inputs(lane, JOB, **{**_kw(seat), "read_factory": reading()})
+    assert [a["numbers"] for a in got["asks"]] == quotes
+
+
+def test_a_change_the_lane_leaves_for_the_finisher_is_handed_out(world: Any) -> None:
+    """A change the lane's writers cannot make inside a response (``Left``,
+    a fact for several responses) is what the finisher is for: one ask on its
+    numbers, every one of which must change (``ask_partly_done``)."""
+    from jobs.drafting.revise import instructions as ins
+
+    got = ins.Read({}, (), (ins.Left("In Nos. 2 and 3 add the second visit.", ("2", "3"), "fact_spans_responses"),))
+    request = "In Nos. 2 and 3 add the second visit."
+    assert [a.as_dict() for a in asks.from_read(got, request)] == [
+        {"i": 1, "quote": request, "line": 1, "numbers": ["2", "3"]}
+    ]
+
+
+def test_the_lanes_saved_reading_is_used_with_no_call(world: Any) -> None:
+    """The job's own ``data/instructions.json`` (``book_run.INSTRUCTIONS``) is
+    the reading: no call. MUTATION: read again whatever was saved and the
+    finisher pays for, and may differ from, what the lane read."""
+    from jobs.drafting.revise import instructions as ins
+
+    lane, seat = world
+    saved = ins.Read({"00": (ins.Instruction("email", ASKS[0]["quote"], ("2",), "special_interrogatories",
+                                             "rewrite_answer", (), ()),
+                             ins.Instruction("email", ASKS[1]["quote"], ("3",), "special_interrogatories",
+                                             "remove_sentence", (), ()))})  # fmt: skip
+    data = lane.job_dir(JOB) / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    (data / asks.SAVED).write_text(json.dumps(saved.to_dict()), encoding="utf-8")
+    seen: list[str] = []
+    got = finish.inputs(lane, JOB, **{**_kw(seat), "read_factory": reading(calls=seen)})
+    assert seen == [] and [{k: a[k] for k in ("i", "quote", "numbers")} for a in got["asks"]] == [
+        {k: a[k] for k in ("i", "quote", "numbers")} for a in ASKS
+    ]
+
+
+def test_the_lanes_refused_reading_is_checked_again_at_no_cost(world: Any) -> None:
+    """The refused reading the lane kept (``instructions.refused.json``) is
+    checked again by the lane's own check: a reading of every change it could
+    not write is handed out; one it refused for a problem holds ``ask_unread``."""
+    lane, seat = world
+    data = lane.job_dir(JOB) / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    docs = [{"key": "00", "set_type": "special_interrogatories", "numbers": [str(n) for n in range(1, 10)]}]
+    good = {"items": [item(ASKS[0]["quote"], ["2"]), item(ASKS[1]["quote"], ["3"], "remove")]}
+    body = {"email": REQUEST, "docs": docs, "problems": ["x"], "answers": [json.dumps(good)]}
+    (data / asks.REFUSED).write_text(json.dumps(body), encoding="utf-8")
+    seen: list[str] = []
+    got = finish.inputs(lane, JOB, **{**_kw(seat), "read_factory": reading(calls=seen)})
+    assert seen == [] and [a["numbers"] for a in got["asks"]] == [["2"], ["3"]]
+    (lane.job_dir(JOB) / "finisher" / "inputs.json").unlink()
+    bad = {"items": [item(ASKS[0]["quote"], ["2"])]}  # No. 3 in words no change kept
+    (data / asks.REFUSED).write_text(json.dumps({**body, "answers": [json.dumps(bad)]}), encoding="utf-8")
+    _held_at_pull(lane, seat, "ask_unread", read_factory=reading(calls=seen))
+    assert seen == []
+
+
+def test_a_reading_that_cannot_be_made_holds_unread(world: Any) -> None:
+    """A pull never fails without a code: the factory's own failure holds."""
+    lane, seat = world
+
+    def unreachable(_d: Any, _j: str) -> Any:
+        raise KeyError("models")
+
+    _held_at_pull(lane, seat, "ask_unread", read_factory=unreachable)
+
+
+def test_a_response_number_no_change_holds_is_held_unread(world: Any) -> None:
+    """Example 5: the reading leaves out "Redo No. 9." The lane's own check
+    refuses it (``instructions.uncovered``), twice, and it holds."""
+    lane, seat = world
+    line = "Update No. 2. Redo No. 9."
+    _request(lane, line)
+    _held_at_pull(lane, seat, "ask_unread", read_factory=reading([item("Update No. 2.", ["2"])]))
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "not json",
+        json.dumps({"items": "No. 2"}),
+        json.dumps({"items": [item("change routine to brief", [])]}),
+        json.dumps({"items": [item("In No. 2, please change routine to brief.", ["2"], "swap")]}),
+    ],
+)
+def test_a_reading_code_cannot_take_is_held_unread(world: Any, answer: str) -> None:
+    """Unparseable, the wrong shape, a number the quote does not hold, a mode
+    not in its set: the lane's own check refuses it, and it holds."""
+    lane, seat = world
+    _held_at_pull(lane, seat, "ask_unread", read_factory=lambda _d, _j: asks.Reading(None, lambda *_a: answer))
+
+
+def test_a_reading_that_fails_or_reads_no_change_is_held_unread(world: Any) -> None:
+    lane, seat = world
+
+    def boom(*_a: Any) -> str:
+        raise OSError("the model is away")
+
+    _held_at_pull(lane, seat, "ask_unread", read_factory=lambda _d, _j: asks.Reading(None, boom))
+    _request(lane, "Thanks for the draft.")
+    _held_at_pull(lane, seat, "ask_unread", read_factory=reading([]))
+
+
+def test_a_preflight_hold_ends_the_pull_before_the_reading_is_paid(world: Any) -> None:
+    from jobs.drafting.finisher import lane as lane_mod
+
+    lane, seat = world
+    seen: list[str] = []
+
+    def held(*_a: Any) -> None:
+        raise lane_mod.Held("rule_uncoded", "a rule with no code")
+
+    _held_at_pull(lane, seat, "rule_uncoded", preflight_fn=held, read_factory=reading(calls=seen))
+    assert seen == []
+
+
+def test_the_frozen_asks_are_reused_and_a_later_email_is_read_again(world: Any) -> None:
+    """MUTATION: reuse the frozen asks whatever the email says, and a later
+    email's ask in the same thread reaches no check."""
+    lane, seat = world
+    seen: list[str] = []
+    kw = {**_kw(seat), "read_factory": reading(calls=seen)}
+    finish.inputs(lane, JOB, **kw)
+    finish.inputs(lane, JOB, **kw)
+    assert len(seen) == 1  # read once: the second pull reused the frozen list
+    later = REQUEST + "\nAdded by pat@example.test in the same email thread:\nIn No. 4 add the Bates range."
+    _request(lane, later)
+    with pytest.raises(finish.Stop) as exc:  # the rows were written against the old asks
+        _fin(lane, seat)
+    assert exc.value.error == "inputs_first"
+    got = finish.inputs(lane, JOB, **kw)
+    assert len(seen) == 2 and [a["numbers"] for a in got["asks"]] == [["2"], ["3"], ["4"]]
+
+
+def test_the_reading_is_paid_on_the_audit_model_and_the_jobs_own_ledger(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no fake, the reading is ``reading_for``: the firm's audit model (as
+    ``book_run.values`` reads the email) through the paid doorway, on the
+    job's usage ledger."""
+    lane, seat = world
+    used: list[str] = []
+    monkeypatch.setattr(finish, "_firm", lambda _d: SimpleNamespace(data={}))
+    monkeypatch.setattr(finish, "audit_ask", lambda d, j: (used.append(j), reading()(d, j).ask)[1])
+    kw = {k: v for k, v in _kw(seat).items() if k != "read_factory"}
+    finish.inputs(lane, JOB, **kw)
+    assert used == [JOB]

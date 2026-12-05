@@ -130,6 +130,32 @@ def test_a_drafting_row_agrees_with_the_lanes_tables_and_names_a_test_that_exist
     assert inspect.isfunction(getattr(importlib.import_module(mod_file[:-3]), fn))
 
 
+# ---- the stuck-draft finisher's endings (``lifecycle_matrix.FINISHER_ROWS``) ----------------------
+
+
+@pytest.mark.parametrize("row", __import__("lifecycle_matrix").FINISHER_ROWS, ids=lambda r: r[0])
+def test_a_finisher_row_names_a_code_the_finisher_raises_and_a_test_that_exists(row):
+    """Each finisher ending's test exists, and a pull hold or a partly-done
+    refusal is one of the finisher's own named codes. FALSIFIER: rename a code
+    constant in asks.py or replay.py and its row fails."""
+    import test_finisher_finish
+    import test_finisher_lane
+
+    from jobs.drafting.finisher import asks, replay
+
+    _name, code, ends, where = row
+    assert ends in ("filed", "held", "refused"), row
+    mod_file, _, fn = where.partition("::")
+    mod = {"test_finisher_finish.py": test_finisher_finish, "test_finisher_lane.py": test_finisher_lane}[mod_file]
+    assert callable(getattr(mod, fn, None)), where
+    if not code:
+        assert ends == "filed"
+        return
+    named = {asks.OUTSIDE, asks.UNREAD, asks.NO_RESPONSE, replay.PARTLY}
+    if code.startswith("ask_"):
+        assert code in named, code
+
+
 # ---- the chronology's visit-first endings (``lifecycle_matrix.VISIT_FIRST_ROWS``) -----------------
 
 

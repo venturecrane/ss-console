@@ -20,22 +20,21 @@ finisher never files a kind whose lane checks it cannot run.
 
 THE CHECKS, each the lane's own code on the base as filed and the revision:
 
-* the read (``set_units.read_base``): both read as the same numbered
-  responses, proven to write back element for element; a base the lane
-  cannot read is held (``lane_unread``), a revision it cannot read refused;
-* the rule stop (``rules_uncoded.before_spend``): a set carrying a firm rule
-  no code applies yet is held ``rule_uncoded``, as the lane holds it; a seat
-  whose rules are on and a job that never froze them is held
+* :func:`preflight`, at pull time before any spend and again at finish (the
+  rules can change): the base read (``set_units.read_base``) as numbered
+  responses proven to write back element for element, else held
+  ``lane_unread``; a set carrying a firm rule no code applies yet held
+  ``rule_uncoded``, as the lane holds it (``rules_uncoded.before_spend``); a
+  seat whose rules are on and a job that never froze them held
   ``rules_unread``;
-* the request match (``instructions.py``'s code half): every response number
-  the email's own lines name sits inside a quoted ask
-  (``instructions.uncovered``); every number an edited ask names is changed,
-  and no ask that names a number is declared as needing no change
-  (``ask_partly_done``); an edited ask quotes whole sentences of the email,
-  never part of one (``ask_not_whole``: "No. 3" out of "Leave No. 3 as it
-  is."); a response changes only when an ask names it, or when the change
-  only adds a rule's words that the rules' reader puts in that response, a
-  rule of that set type (else ``response_unasked``);
+* the revision's read: it reads as the same numbered responses, else refused;
+* the request match (``instructions.py``'s code half), on the asks code
+  froze at pull time (``asks.read``): every response number the email's
+  own lines name sits inside an ask (``instructions.uncovered``); every number
+  an ask names is changed (``ask_partly_done``), a series as each response of
+  it the document has; a response changes only when an ask names it, or when
+  the change only adds a rule's words that the rules' reader puts in that
+  response, a rule of that set type (else ``response_unasked``);
 * the change's proof (``carry.prove``): the responses numbered as filed and
   each request restated as filed, nothing outside the responses changed
   (``region_change``), an objection added only in the firm's own words, no part
@@ -58,7 +57,7 @@ import copy
 import re
 import shutil
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Iterable
@@ -91,16 +90,33 @@ class Held(Exception):
 class Job:
     """What the checks read of the job: its class, the set type it was
     delivered as (None: read from the headings), the firm, its data dir (the
-    frozen rules), the email's own words and the asks the agent quoted."""
+    frozen rules), the email's own words and the asks code froze for it."""
 
     cls: str
     set_type: str | None
     firm: Any
     data: Path
     request: str
-    edited: tuple[str, ...]
-    declared: tuple[str, ...] = ()
+    asks: tuple[asks_mod.Ask, ...] = ()
     rules: tuple[dict[str, Any], ...] | None = None
+
+
+@dataclass(frozen=True)
+class Pre:
+    """The base as :func:`preflight` read it: its work dir (``base.docx`` in
+    it), its markdown and document, its set type and the rules of that type."""
+
+    work: Path
+    base: bytes
+    md: str
+    doc: tg.Document
+    set_type: str
+    rules: list[dict[str, Any]]
+
+    @property
+    def dotted(self) -> frozenset[str]:
+        """The dotted response numbers the base has (``numbers.mentions(known=)``)."""
+        return frozenset(n for n in self.doc.by_number() if "." in str(n))
 
 
 def supported(kind: str) -> bool:
@@ -133,13 +149,22 @@ def _uncoded(job: Job, set_type: str) -> None:
         raise Held("rule_uncoded", str(exc)[:300]) from None
 
 
-def _named(quotes: Iterable[str], numbers: list[str]) -> set[str]:
-    """The response numbers the quotes name, a series ``N.*`` as each N.k the document has."""
+def _named(asks: Iterable[asks_mod.Ask], numbers: list[str]) -> tuple[set[str], list[str]]:
+    """(the response numbers the asks name, each series ``N.*`` as each N.k
+    the document has; the series that name none of its responses)."""
     out: set[str] = set()
-    for q in quotes:
-        for n in num.numbers_in(q):
-            out |= {x for x in numbers if x.startswith(n[:-1])} if n.endswith(".*") else {n}
-    return out
+    empty: list[str] = []
+    for a in asks:
+        for n in a.numbers:
+            head = num.series_head(n)
+            if head is None:
+                out.add(n)
+                continue
+            got = {x for x in numbers if x.startswith(f"{head}.")}
+            out |= got
+            if not got:
+                empty.append(n)
+    return out, empty
 
 
 def _words(text: str) -> list[str]:
@@ -172,44 +197,22 @@ def _phrases(rules: list[dict[str, Any]]) -> list[list[str]]:
     return [w for r in rules for p in rules_mod.phrases(r) if (w := _words(p))]
 
 
-#: A sentence ends at . ! ? (closing quotes after it) before a capital; never
-#: after a short form such as "No." in "No. 3".
-_END = re.compile(r"[.!?][\"”')\]]*(?=\s+[\"“(\[]?[A-Z])")
-_SHORT = re.compile(r"\b(?:nos?|mrs?|ms|dr|st|vs?|ex|exh|para|pg?)\.$", re.I)
+def _changed(a: tg.Document, b: tg.Document) -> set[str]:
+    """The response numbers both documents have whose text differs."""
+    an, bn = a.by_number(), b.by_number()
+    return {n for n in an if n in bn and tg.plain(a.text_of(an[n])) != tg.plain(b.text_of(bn[n]))}
 
 
-def _sentence_bounds(text: str) -> set[int]:
-    out = {0, len(text)}
-    for m in _END.finditer(text):
-        if _SHORT.search(text[: m.start() + 1]):
-            continue
-        k = m.end()
-        out.add(k)
-        while k < len(text) and text[k].isspace():
-            k += 1
-        out.add(k)
-    return out
-
-
-def _whole(quote: str, request: str) -> bool:
-    """``quote`` is one or more whole sentences (or lines) of the email's own
-    words: an ask's authority is its whole sentence, so "No. 3" cannot stand
-    for "Leave No. 3 as it is."."""
-    q = " ".join(quote.split())
-    text, bounds = "", {0}
-    for line in request.splitlines():
-        line = " ".join(line.split())
-        if not line:
-            continue
-        start = len(text) + (1 if text else 0)
-        text = f"{text} {line}" if text else line
-        bounds |= {start + k for k in _sentence_bounds(line)}
-    at = text.find(q) if q else -1
-    while at >= 0:
-        if at in bounds and at + len(q) in bounds:
-            return True
-        at = text.find(q, at + 1)
-    return False
+def changed(base: bytes, revised: bytes) -> set[str]:
+    """The responses ``revised`` changes from ``base``, as the lane reads both
+    (the rehearsal's revert step, ``replay._reverts``)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        w = Path(tmp)
+        (w / "a.docx").write_bytes(base)
+        (w / "b.docx").write_bytes(revised)
+        _ma, a = _read(w / "a.docx", w / "ra", None)
+        _mb, b = _read(w / "b.docx", w / "rb", None)
+    return _changed(a, b)
 
 
 def _match(
@@ -219,22 +222,15 @@ def _match(
     the request-match refusals). A rule-words-only change stands only where
     the rules' reader puts those words (``_applied``)."""
     an, bn = a.by_number(), b.by_number()
-    changed = {n for n in an if n in bn and tg.plain(a.text_of(an[n])) != tg.plain(b.text_of(bn[n]))}
-    why = [Reason("ask_uncovered", None, x) for x in ins_mod.uncovered(job.request, [*job.edited, *job.declared])]
-    for q in job.edited:
-        if not _whole(q, job.request):
-            why.append(
-                Reason("ask_not_whole", None, f"an edited ask quotes part of a sentence of the email: {q[:120]!r}")
-            )
-    named = _named(job.edited, list(an))
-    for n in sorted(named - set(an), key=str):
-        why.append(Reason("ask_not_in_document", None, f"an edited ask names response {n}, which this document lacks"))
+    changed = _changed(a, b)
+    known = frozenset(n for n in an if "." in str(n))
+    why = [Reason("ask_uncovered", None, x) for x in ins_mod.uncovered(job.request, [x.quote for x in job.asks], known)]
+    named, empty = _named(job.asks, list(an))
+    for n in sorted({*empty, *(named - set(an))}, key=str):
+        why.append(Reason("ask_not_in_document", None, f"an ask names response {n}, which this document lacks"))
     named &= set(an)
-    for q in job.declared:
-        if _named([q], list(an)):
-            why.append(Reason("ask_partly_done", None, f"an ask naming responses is declared unchanged: {q[:120]!r}"))
     for n in sorted(named - changed):
-        why.append(Reason("ask_partly_done", None, f"response {n} is named by an edited ask and did not change"))
+        why.append(Reason("ask_partly_done", None, f"response {n} is named by an ask and did not change"))
     extra = {n for n in changed - named if _rule_only(a.text_of(an[n]), b.text_of(bn[n]), phrases)}
     for n in sorted(changed - named - extra):
         why.append(Reason("response_unasked", None, f"response {n} changed and no ask names it"))
@@ -378,47 +374,63 @@ def _applied(
     return why + [Reason("rule_not_applied", None, f"a rule in force still applies to {x}") for x in left]
 
 
-def check(base: bytes, revised: bytes, job: Job, work: Path, ask: Ask | None) -> list[Reason]:
-    """The lane's refusals of the revision ([] when it passes them all);
-    ``Held`` when no round can make it deliverable. Code checks first; the
-    rules' reading (``ask``, paid) only when every one passes."""
+def preflight(base: bytes, job: Job, work: Path) -> Pre:
+    """The base read as the lane reads it, the job's rules for its set type,
+    and the uncoded-rule stop: ``Held`` (``lane_unread``, ``rules_unread``,
+    ``rule_uncoded``) before any model is paid. ``finish.inputs`` runs it at
+    pull time; ``finish`` again before the checks (the rules can change)."""
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    paths = (work / "base.docx", work / "revised.docx", work)
-    paths[0].write_bytes(base)
-    paths[1].write_bytes(revised)
+    (work / "base.docx").write_bytes(base)
     try:
-        base_md, a = _read(paths[0], work / "read-base", job.set_type)
+        md, a = _read(work / "base.docx", work / "read-base", job.set_type)
     except (su.BaseUnproven, tg.ResponsesUnread) as exc:
         raise Held("lane_unread", f"the filed document does not read as the lane reads it: {exc}"[:300]) from None
+    set_type = a.set_type or job.set_type or ""
+    scoped = _rules(job, set_type or None)
+    _uncoded(job, set_type)
+    return Pre(work, base, md, a, set_type, scoped)
+
+
+def check(pre: Pre, revised: bytes, job: Job, ask: Ask | None) -> list[Reason]:
+    """The lane's refusals of the revision against the base :func:`preflight`
+    read ([] when it passes them all); ``Held`` when no round can make it
+    deliverable. Code checks first; the rules' reading (``ask``, paid) only
+    when every one passes."""
+    work = pre.work
+    paths = (work / "base.docx", work / "revised.docx", work)
+    paths[1].write_bytes(revised)
+    shutil.rmtree(work / "read-revised", ignore_errors=True)
     try:
         new_md, b = _read(paths[1], work / "read-revised", job.set_type)
     except (su.BaseUnproven, tg.ResponsesUnread) as exc:
         return [Reason("lane_unread", None, f"the revision no longer reads as numbered responses: {exc}"[:300])]
-    set_type = a.set_type or job.set_type or ""
-    scoped = _rules(job, set_type or None)
-    _uncoded(job, set_type)
-    phrases = _phrases(scoped)
+    a, phrases = pre.doc, _phrases(pre.rules)
     named, extra, why = _match(job, a, b, phrases)
     why += _kept_rules(a, b, phrases)
-    why += _prove(job, paths, (base_md, new_md), named | extra, _firm_words(job, scoped, set_type))
+    why += _prove(job, paths, (pre.md, new_md), named | extra, _firm_words(job, pre.rules, pre.set_type))
     if why:
         return why
-    return _applied(job, (a, b), (base_md, new_md), scoped, extra, ask)
+    return _applied(job, (a, b), (pre.md, new_md), pre.rules, extra, ask)
 
 
 def rehearse(
     base: bytes,
     revised: bytes,
     request: str,
+    raw_asks: Any,
     *,
     cls: str = "discovery_response",
     firm: Any = None,
     data: Path | None = None,
 ) -> dict[str, Any]:
-    """The $0 replay's reading (``replay --wrong``): the lane's checks on a
-    revision with every own line of the email taken as an edited ask and no
-    model call, so a rule the reader would have to read is ``rule_unchecked``.
+    """The $0 replay's reading (``replay --wrong``): a hand answer key in the
+    revise lane's reading shape (``raw_asks``: ``{"items": [...]}``, as
+    ``revise/instructions.py``'s model answers) checked by the lane's own
+    ``instructions.check`` and made the asks as at pull time (``asks.answered``),
+    then the lane's checks on the revision with no model call, so a rule the
+    reader would have to read is held ``rule_unchecked``.
+    ``named``: the responses the asks name (the rehearsal reverts each).
     ``firm``: the firm's inputs (the book and the format; none, neither is
     checked); ``data``: a job data dir holding its frozen rules (none, no rules)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -427,41 +439,17 @@ def rehearse(
             data, rules = Path(tmp) / "data", ()
             data.mkdir()
         own = asks_mod.own_lines(request)
-        job = Job(cls, None, firm or SimpleNamespace(data={}), data, "\n".join(own), tuple(own), (), rules)
+        job = Job(cls, None, firm or SimpleNamespace(data={}), data, "\n".join(own), (), rules)
         try:
-            why = check(base, revised, job, Path(tmp) / "lane", None)
-        except Held as exc:
+            pre = preflight(base, job, Path(tmp) / "lane")
+            book = book_mod.load(firm) if firm is not None else None
+            got = asks_mod.answered(raw_asks, request, asks_mod.docs_of(data, pre), book)
+            job = replace(job, asks=tuple(got))
+            named = sorted(_named(job.asks, list(pre.doc.by_number()))[0] & set(pre.doc.by_number()), key=str)
+            why = check(pre, revised, job, None)
+        except (Held, asks_mod.Hold) as exc:
             return {"held": exc.code}
-    return {"refused": sorted({r.code for r in why})} if why else {"accepted": True}
+    return {"refused": sorted({r.code for r in why}), "named": named} if why else {"accepted": True, "named": named}
 
 
-def control(prior: bytes, final: bytes, wrong: bytes, request: str) -> dict[str, Any]:
-    """The lane's checks (``rehearse``: every own line of the email an
-    edited ask, no model call) on the CORRECT final as a control, then on the
-    wrong round. A wrong round is caught only when the control reads accepted
-    and the wrong one does not; a control the checks refuse is its own count
-    (``control_failed``), never a catch. A prior the lane cannot read is not a
-    numbered response set: no lane checks apply, and ``finish`` never files
-    such a job (it holds it ``no_lane_checks`` or ``lane_unread``)."""
-    control = rehearse(prior, final, request)
-    if control.get("held") == "lane_unread":
-        return {"applies": False, "control": control}
-    out: dict[str, Any] = {"applies": True, "control": control, "wrong": rehearse(prior, wrong, request)}
-    out["control_failed"] = not control.get("accepted")
-    out["caught"] = bool(control.get("accepted")) and not out["wrong"].get("accepted")
-    return out
-
-
-def wrong_verdict(gate: dict[str, Any], ln: dict[str, Any]) -> Any:
-    """The gate's codes, else "control_failed", the lane's refusal of the
-    wrong round, or "accepted" (the wrong round would be filed)."""
-    if not gate.get("accepted"):
-        return gate.get("codes", [])
-    if not ln.get("applies"):
-        return "accepted"
-    if ln["control_failed"]:
-        return "control_failed"
-    return ln["wrong"] if ln["caught"] else "accepted"
-
-
-__all__ = ["KINDS", "Held", "Job", "check", "control", "rehearse", "supported", "wrong_verdict"]
+__all__ = ["KINDS", "Held", "Job", "Pre", "check", "preflight", "rehearse", "supported"]

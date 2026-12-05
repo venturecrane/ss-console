@@ -10,8 +10,9 @@ rule that tried). Both are made visible in the gate's report and read here.
 
 THE SHAPE (Law 18, as ``revise/reading.py``). The model sees, per ask, the
 attorney's quoted words and the before and after text of every block its rows
-touched (or the declared reason it needs none), and the RESIDUE: the email's
-own words no ask quoted. It answers JSON only; code parses it and maps:
+touched, and the RESIDUE: the email's own words no ask covers (code fixed the
+asks at pull time, ``asks.py``: the residue is where an ask the reading
+missed would stand). It answers JSON only; code parses it and maps:
 
 * any ask ``met: false`` -> ``reader_not_met``;
 * ``residue_instruction: true`` -> ``reader_residue_ask`` (the residue asks
@@ -50,7 +51,7 @@ SYSTEM = (
     "You check a revision of a legal document against the attorney's emailed requests. You did not make the "
     "revision. For each numbered ask you get the attorney's own words and, for every paragraph the revision "
     "changed for it, the text BEFORE and AFTER (an empty BEFORE is a new paragraph, an empty AFTER a deleted "
-    "one), or the reviser's reason that no change was needed. Decide whether the revision does ALL of what the "
+    "one). Decide whether the revision does ALL of what the "
     "ask says: every part of it, at the place it names, with the values it gives. A value copied from another "
     "part of the document into the wrong place is not met. Then read the RESIDUE: the email's words no ask "
     "quoted. residue_instruction is true only when the residue asks for a change to the document; greetings, "
@@ -80,10 +81,7 @@ def user(reading: Mapping[str, Any]) -> str:
             }
             for b in a.get("blocks") or []
         ]
-        entry: dict[str, Any] = {"i": a.get("i"), "attorney_said": a.get("quote"), "changes": blocks}
-        if a.get("none"):
-            entry["no_change_because"] = a["none"]
-        asks.append(entry)
+        asks.append({"i": a.get("i"), "attorney_said": a.get("quote"), "changes": blocks})
     residue = [_cut(r.get("text", "")) for r in reading.get("residue") or []]
     maybe = [
         {"word": m.get("word"), "paragraph": m.get("block")}
