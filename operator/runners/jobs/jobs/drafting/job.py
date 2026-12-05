@@ -34,6 +34,11 @@ from typing import Any
 from ..job_lanes import LANE_REVISE_MAX_UNITS
 from .firm import CLASSES
 
+#: Classes a drafting job only REVISES: the document was filed by another
+#: lane (a demand letter, by the demand lane), so a fresh draft of it is never
+#: this lane's. Accepted only with a ``revise`` block.
+REVISE_ONLY_CLASSES = ("demand_letter",)
+
 JOB_FILE = "job.json"
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _UUID = re.compile(r"^[0-9a-fA-F-]{32,40}$")
@@ -102,7 +107,7 @@ def parse(data: Any, job_dir: Path) -> DraftingJob:
     if not _UUID.match(mid) or not _NUMBER.match(number):
         raise DraftingJobError("matter_id and matter_number must name the matter")
     cls = data.get("document_class")
-    if cls not in CLASSES:
+    if cls not in CLASSES and not (cls in REVISE_ONLY_CLASSES and data.get("revise") is not None):
         raise DraftingJobError(f"document_class must be one of {list(CLASSES)}")
     requester = _str(data, "requester")
     if not _EMAIL.match(requester):

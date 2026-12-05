@@ -109,7 +109,14 @@ CLASS_LABEL = {
     "discovery_response": "discovery responses",
     "memo": "a memo",
     "depo_outline": "a deposition outline",
+    "demand_letter": "the demand letter",
 }
+#: Classes this lane only REVISES (2026-12-04): the document was filed by
+#: another lane (a demand letter, by the demand lane), so a change of its
+#: wording is a revision of that filed file under the revise cap, never a new
+#: paid letter. Queued only by the broker (``demand_revision``) with a revise
+#: route; the agent's drafting tool never offers it.
+REVISE_ONLY_CLASSES = ("demand_letter",)
 ALLOWANCE_KEY = "drafting_allowance_per_cycle"
 CLASSES_KEY = "enabled_classes"
 SKILL_NAME = "document-drafter"
@@ -257,7 +264,7 @@ def validate_envelope(req: Any) -> dict[str, Any]:
     if not (isinstance(text, str) and text.strip() and len(text) <= MAX_REQUEST_TEXT):
         raise EnvelopeError(f"request_text must be the request verbatim, 1 to {MAX_REQUEST_TEXT} characters")
     klass = req["document_class"]
-    if klass not in DOCUMENT_CLASSES:
+    if klass not in DOCUMENT_CLASSES and klass not in REVISE_ONLY_CLASSES:
         raise EnvelopeError(f"document_class must be one of {list(DOCUMENT_CLASSES)}")
     out = {
         "matter": matter,
@@ -400,13 +407,40 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         finally:
             conn.close()
 
-    def proven_files(self, job_id: str) -> list[dict[str, Any]] | None:
+    def delivered_demands_on_matter(self, matter_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        """Demand jobs delivered on this matter, newest first, each marked
+        ``lane: demand`` (the demand lane's table, on this same ledger file).
+        A seat with no demand lane has none."""
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM demand_jobs WHERE matter_id=? AND state='delivered' ORDER BY created_at DESC LIMIT ?",
+                (matter_id, int(limit)),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            return []  # no demand_jobs table on this seat
+        finally:
+            conn.close()
+        return [{**dict(r), "lane": "demand"} for r in rows]
+
+    def _demand_row(self, job_id: str) -> dict[str, Any] | None:
+        conn = self._connect()
+        try:
+            r = conn.execute("SELECT * FROM demand_jobs WHERE id=?", (job_id,)).fetchone()
+        except sqlite3.OperationalError:
+            return None
+        finally:
+            conn.close()
+        return dict(r) if r else None
+
+    def proven_files(self, job_id: str, lane: str = "drafting") -> list[dict[str, Any]] | None:
         """The delivered job's filed files, each {role, file_id, name, size,
         sha256}: the names and roles from the job's own delivery report, the
         ids and hashes from the LAST ``DELIVERY_PROVEN`` audit row of the job
         (the daemon's read-back by id), paired in manifest order and required
-        to agree on size. None when they cannot be paired (never a guess)."""
-        row = self.read(job_id)
+        to agree on size. None when they cannot be paired (never a guess).
+        ``lane="demand"``: a demand job's, read from the demand lane's table."""
+        row = self._demand_row(job_id) if lane == "demand" else self.read(job_id)
         if row is None or row["state"] != "delivered" or not row.get("delivery_json"):
             return None
         files = (json.loads(row["delivery_json"]) or {}).get("files") or []
@@ -414,9 +448,9 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         try:
             proof = conn.execute(
                 "SELECT metadata FROM audit_log WHERE action_type='DELIVERY_PROVEN' "
-                "AND json_extract(metadata,'$.lane')='drafting' AND json_extract(metadata,'$.job_id')=? "
+                "AND json_extract(metadata,'$.lane')=? AND json_extract(metadata,'$.job_id')=? "
                 "ORDER BY rowid DESC LIMIT 1",
-                (job_id,),
+                (lane, job_id),
             ).fetchone()
         except sqlite3.OperationalError:
             return None

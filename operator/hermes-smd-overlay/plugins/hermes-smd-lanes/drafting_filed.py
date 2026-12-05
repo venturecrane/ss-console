@@ -54,6 +54,8 @@ HAND_CODES = frozenset(
         "prior_exhibits_by_smd",
         "revision_underway",
         "revision_partly_filed",
+        # ``drafting_route.DEMAND_UNPLACED``: no filed demand letter to change.
+        "demand_letter_unplaced",
     }
 )
 #: What the Operator says when the follow-up is SMD's: it owns it, names no one.

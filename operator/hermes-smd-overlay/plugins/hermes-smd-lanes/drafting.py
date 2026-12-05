@@ -145,6 +145,7 @@ _DOCUMENT = {
     "discovery_set": "propounded discovery",
     "discovery_response": "discovery responses",
     "memo": "memo",
+    "demand_letter": "demand letter",
     "depo_outline": "deposition outline",
 }
 #: The broker waits up to 25 s for the runner's daemon; this outlasts that.
@@ -538,6 +539,30 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
         "say": acknowledgment(queued_class, resolved, revising=revising),
     }
     return json.dumps(out, ensure_ascii=False)
+
+
+def demand_revision_answer(resp: dict[str, Any], number: str) -> str:
+    """``demand_job_submit``'s answer when the broker queued (or refused) a
+    change to a filed demand letter as its revision (``mode: revise``,
+    ss-console ``demand_revision``): the say is code's, as for any drafting
+    submit, and nothing about a new demand is said."""
+    klass = "demand_letter"
+    if resp.get("accepted"):
+        resolved = _number(resp.get("matter_number")) or number
+        return json.dumps(
+            {
+                "accepted": True,
+                "document_class": klass,
+                "say": acknowledgment(klass, resolved, revising=True),
+            },
+            ensure_ascii=False,
+        )
+    code = str(resp.get("code") or "")
+    if code == DUPLICATE_CODE:
+        return _duplicate(resp, klass, number)
+    return _refused_say(
+        code or "not_accepted", klass, number, smd_told=resp.get("smd_told") is True
+    )
 
 
 def drafting_job_status(args: dict[str, Any], **_: Any) -> str:

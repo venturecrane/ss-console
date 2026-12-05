@@ -442,7 +442,32 @@ def demand_dispatch(
         if "refused" in resolved:
             return {"ok": True, "accepted": False, "reason": resolved["refused"]}
         request = {**request, "envelope": resolved["envelope"]}
+    if action == "demand_job_submit":
+        revised = _as_revision(broker, request.get("envelope"), peer_uid)
+        if revised is not None:
+            return revised
     return verbs.handle(action, request, peer_uid)
+
+
+def _as_revision(broker: BrokerContext, envelope: Any, peer_uid: int | None) -> dict[str, Any] | None:
+    """A change to a demand letter already filed on the matter (``demand_revision``):
+    queued as the drafting lane's revision of that file, never a new paid
+    letter. None: a new demand, for the demand verbs as before."""
+    from . import demand_revision
+
+    drafting = broker.drafting
+    if drafting is None or drafting.ledger is None or not isinstance(envelope, dict):
+        return None
+    found = demand_revision.revision_of(drafting.ledger, drafting._thread_lookup, envelope)
+    if found is None:
+        return None
+    keys = ("matter", "file_to", "requested_by", "request_ref", "request_text")
+    env = {k: envelope.get(k) for k in keys} | {"document_class": demand_revision.DEMAND_LETTER}
+    if isinstance(found, str):  # the mailbox could not say: never a new letter on a guess; SMD's
+        out = drafting._refused(env, str(found), found.code)
+    else:
+        out = drafting.handle("drafting_job_submit", {"envelope": env}, peer_uid)
+    return {**out, "mode": "revise", "document_class": demand_revision.DEMAND_LETTER}
 
 
 def _resolve_request_graph_id(broker: BrokerContext, envelope: dict[str, Any], peer_uid: int | None) -> dict[str, Any]:

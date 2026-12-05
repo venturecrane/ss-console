@@ -1081,6 +1081,13 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
      "test_drafting_rulebook_stage.py::test_a_sentence_that_also_says_something_else_is_never_cut"),
     ("email_change_left_still_holds", "held_for_smd", "smd", ("failed",), "", "smd_resume",
      "test_drafting_revise_onepath_review.py::test_an_email_change_left_still_holds_beside_a_firm_rule_left"),
+    # 2026-12-04: a wording change to a filed demand letter is the drafting lane's revision of that file
+    # (a new version, the rest kept), never a new demand. The broker's own ending, no letter to change
+    # (``demand_letter_unplaced``, SMD's), is ``test_demand_letter_revise.py`` in the broker's tests.
+    ("demand_letter_wording_change_files_a_new_version", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_demand_letter.py::test_a_wording_change_to_a_filed_demand_letter_files_its_new_version"),
+    ("demand_lane_house_letter_revised_in_place", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_demand_letter.py::test_a_letter_the_demand_lane_rendered_is_revised_in_place"),
 )  # fmt: skip
 
 

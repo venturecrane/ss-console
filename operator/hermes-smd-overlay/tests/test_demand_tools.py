@@ -297,3 +297,43 @@ def test_an_unbound_email_chronology_submits_nothing_and_never_the_model_values(
     out = json.loads(plugin._medchron_job_submit(dict(_CHRONOLOGY)))
     assert out["accepted"] is False and "nothing was queued" in out["reason"]
     assert client.envelopes == []
+
+
+# ---- a change to a filed demand letter (2026-12-04, ss-console ``demand_revision``) -----
+
+
+@pytest.mark.parametrize(
+    ("resp", "say"),
+    [
+        (
+            {
+                "ok": True,
+                "accepted": True,
+                "mode": "revise",
+                "job_id": "01J1",
+                "matter_number": "900201",
+            },
+            "Received. We'll make those changes to the demand letter for matter 900201 and reply in this "
+            "thread when the new version is filed.",
+        ),
+        (
+            {
+                "ok": True,
+                "accepted": False,
+                "mode": "revise",
+                "code": "demand_letter_unplaced",
+                "smd_told": True,
+            },
+            "Let me look into that. I'll reply in this thread.",
+        ),
+    ],
+)
+def test_a_change_to_the_filed_letter_is_answered_as_its_revision(demand, resp, say) -> None:
+    """FALSIFIER: drop the ``mode == "revise"`` branch and the model is handed a
+    demand job ticket ("The gap audit and draft demand are filed...")."""
+    mod, client = demand
+    client.demand_submit = lambda envelope: resp
+    _email(text="Please change the deadline in the demand letter to twenty days.")
+    out = json.loads(mod.demand_job_submit(MATTER))
+    assert out.get("say") == say
+    assert "gap audit" not in json.dumps(out)
