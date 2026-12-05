@@ -130,6 +130,31 @@ def test_a_drafting_row_agrees_with_the_lanes_tables_and_names_a_test_that_exist
     assert inspect.isfunction(getattr(importlib.import_module(mod_file[:-3]), fn))
 
 
+# ---- the stuck-draft finisher's endings (``lifecycle_matrix.FINISHER_ROWS``) ----------------------
+
+
+@pytest.mark.parametrize("row", __import__("lifecycle_matrix").FINISHER_ROWS, ids=lambda r: r[0])
+def test_a_finisher_row_names_a_code_the_finisher_raises_and_a_test_that_exists(row):
+    """Each finisher ending is a code the finisher's own source raises, and the
+    test the row names exists. FALSIFIER: rename a code in asks.py or lane.py
+    and its row fails."""
+    from pathlib import Path
+
+    from jobs.drafting import finisher
+
+    _name, code, ends, where = row
+    assert ends in ("filed", "held", "refused"), row
+    mod_file, _, fn = where.partition("::")
+    test_file = Path(__file__).parent / mod_file
+    assert test_file.is_file(), where
+    assert f"\ndef {fn}(" in test_file.read_text(), where
+    if not code:
+        assert ends == "filed"
+        return
+    src = "".join(p.read_text() for p in Path(finisher.__file__).parent.glob("*.py"))
+    assert f'"{code}"' in src, code
+
+
 # ---- the chronology's visit-first endings (``lifecycle_matrix.VISIT_FIRST_ROWS``) -----------------
 
 

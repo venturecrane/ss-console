@@ -1084,6 +1084,39 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
 )  # fmt: skip
 
 
+# ---- the stuck-draft finisher's endings (code-owned asks, 2026-12-04) -----------------------------
+# The finisher works a drafting job already held or failed; it has no state of
+# its own on the seat. A hold at the pull ends its claim ``pull_failed:<code>``
+# before any agent spend and leaves the job exactly as it was (SMD finishes it,
+# as today); a refused round goes back to the agent; two refused rounds end the
+# claim ``refused_twice``. The firm is told nothing on any hold or refusal.
+# Each row: (name, code or "" for the filed path, how the claim ends, the test).
+FINISHER_ROWS: tuple[tuple[str, str, str, str], ...] = (
+    ("every_asked_response_changed_is_filed", "", "filed",
+     "test_finisher_lane.py::test_an_ask_naming_two_responses_both_edited_is_filed_with_one_reply"),
+    ("an_ask_naming_no_response_holds_at_the_pull", "ask_names_no_response", "held",
+     "test_finisher_finish.py::test_an_ask_on_the_verification_is_held_at_the_pull"),
+    ("a_leave_it_alone_holds_at_the_pull", "ask_keep", "held",
+     "test_finisher_finish.py::test_a_keep_phrase_holds_whatever_the_model_said"),
+    ("a_two_part_ask_holds_at_the_pull", "ask_compound", "held",
+     "test_finisher_finish.py::test_each_check_holds_on_its_own"),
+    ("an_ask_outside_the_responses_holds_at_the_pull", "ask_outside_responses", "held",
+     "test_finisher_finish.py::test_each_check_holds_on_its_own"),
+    ("an_ask_relating_two_responses_holds_at_the_pull", "ask_reference", "held",
+     "test_finisher_finish.py::test_each_check_holds_on_its_own"),
+    ("an_unread_request_holds_at_the_pull", "ask_unread", "held",
+     "test_finisher_finish.py::test_a_classifier_that_fails_or_reads_no_asks_is_held_unread"),
+    ("an_uncoded_firm_rule_holds_at_the_pull", "rule_uncoded", "held",
+     "test_finisher_lane.py::test_a_set_carrying_an_uncoded_firm_rule_is_held_at_the_pull"),
+    ("an_ask_half_done_is_refused", "ask_partly_done", "refused",
+     "test_finisher_lane.py::test_an_ask_half_done_is_refused_and_the_second_round_files"),
+    ("an_unasked_response_changed_is_refused", "response_unasked", "refused",
+     "test_finisher_lane.py::test_an_unasked_response_reworded_is_refused_both_rounds"),
+    ("an_old_shape_submission_is_refused", "edit_malformed", "refused",
+     "test_finisher_finish.py::test_an_old_shape_submission_is_malformed"),
+)  # fmt: skip
+
+
 # ---- the chronology's visit-first endings (plan "chron-visit-first", piece 1, "7. Endings") ---------
 # Written before the build, from the plan's endings table, by an agent that is
 # not the builder. Each row is an exit the dag must declare (``dag.stages()``);
