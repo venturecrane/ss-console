@@ -1,4 +1,4 @@
-"""The fact-list writer's row merge and word mending, at $0.
+"""The fact-list writer's row merge, at $0.
 
 Every name, word and number here is invented.
 """
@@ -42,7 +42,7 @@ def merged(*facts: str | Row) -> list[Row]:
 def test_one_fact_printed_twice_merges(a: str, b: str) -> None:
     out = merged(a, b)
     assert len(out) == 1 and out[0].fact == a and out[0].id == "r0"
-    assert out[0].cites == (("f0", "x.pdf", 0), ("f1", "x.pdf", 1)), "the first kept, the other's cites appended"
+    assert out[0].cites == (("f0", "x.pdf", 0), ("f1", "x.pdf", 1)), "a tie keeps the first, the other's cites appended"
 
 
 def test_three_diagnosis_labels_are_one_row_and_the_category_is_ignored() -> None:
@@ -67,6 +67,8 @@ def test_three_diagnosis_labels_are_one_row_and_the_category_is_ignored() -> Non
         ("Tenderness of the left shoulder", "Tenderness of the right shoulder"),
         ("Tenderness of the left shoulder", "Tenderness of the shoulder"),
         ("BP 124/88", "BP 134/88"),
+        ("BP 124/88 at 14:10", "BP 124/88 at 15:30"),
+        ("Follow-up in 2 days", "Follow-up in 3 days"),
     ],
     ids=[
         "exacerbation vs history",
@@ -76,6 +78,8 @@ def test_three_diagnosis_labels_are_one_row_and_the_category_is_ignored() -> Non
         "left vs right",
         "left vs none",
         "numbers differ",
+        "same reading two times",
+        "follow-up 2 vs 3 days",
     ],  # fmt: skip
 )
 def test_different_facts_stay_two(a: str, b: str) -> None:
@@ -93,49 +97,46 @@ def test_a_negated_row_never_merges_with_its_positive() -> None:
     assert len(merged(row("Loss of consciousness", neg=True), row("Loss of consciousness"))) == 2
 
 
-def test_containment_merges_at_ninety_percent_with_three_tokens_or_more() -> None:
-    long = "Paraspinal muscle spasm cervical region moderate tenderness range motion reduced flexion extension"
-    assert len(merged(long, long + " noted")) == 1, "10 of 10 inside 11"
-    assert len(merged("neck pain", "neck pain radiating")) == 2, "a 2-token clause never merges by containment"
+def test_the_fuller_row_is_kept_with_its_category_and_every_cite() -> None:
+    rows = [
+        row("Whiplash", "history", cites=(A,), id="short"),
+        row("Whiplash injury of the neck after the collision", "impression", cites=(B,), id="full"),
+    ]
+    out, stats = FM.merge(rows)
+    assert [(r.id, r.cat) for r in out] == [("full", "impression")] and out[0].cites == (A, B)
+    assert stats == {"rows_in": 2, "rows_out": 1, "merged_groups": 1}
+    out, _ = FM.merge(list(reversed(rows)))
+    assert [r.id for r in out] == ["full"] and out[0].cites == (B, A), "either order keeps the fuller"
+
+
+def test_a_row_wholly_inside_another_joins_it_with_no_token_minimum() -> None:
+    assert len(merged("neck pain", "neck pain radiating to the arm")) == 1
+    assert len(merged("Ibuprofen", "Ibuprofen 600 mg by mouth every 8 hours as needed")) == 1
+    assert len(merged("Cervical strain", "Visit diagnosis: cervical strain with paraspinal spasm")) == 1
+    assert merged("neck pain", "neck pain radiating to the arm")[0].fact == "neck pain radiating to the arm"
+
+
+def test_a_contained_row_needs_every_token_and_its_numbers_inside() -> None:
+    assert len(merged("neck pain radiating", "neck pain after the collision")) == 2, "one token outside"
+    assert len(merged("Ibuprofen 800 mg", "Ibuprofen 600 mg by mouth every 8 hours")) == 2, "800 not in B"
+    assert len(merged("BP 124/88 seated", "BP 124/88 at 14:10 seated in triage")) == 1, "control: a number subset joins"
+    ten = "paraspinal spasm cervical region moderate tenderness reduced flexion extension rotation"
+    assert len(merged(ten, ten.replace("rotation", "guarding") + " noted on exam")) == 2, "9 of 10 inside is not inside"
+
+
+def test_a_lone_generic_word_never_vanishes_into_a_fuller_row() -> None:
+    assert len(merged("pain", "neck pain radiating to the arm")) == 2
+    assert len(merged("Normal", "Normal gait and station")) == 2
+    assert len(merged("tenderness", "paraspinal tenderness of the cervical spine")) == 2
+    assert len(merged("Seated", "BP 124/88 seated in triage")) == 2, "not a drug or finding word"
+    assert len(merged("whiplash", "whiplash injury of the neck")) == 1, "control: a finding word joins"
+
+
+def test_a_lone_word_must_still_match_polarity_and_side() -> None:
+    assert len(merged(row("Whiplash", neg=True), row("Whiplash injury of the neck"))) == 2
+    assert len(merged("Strain", "Strain of the left trapezius")) == 2
 
 
 def test_number_words_count_as_their_digits() -> None:
     assert len(merged("Return in three days", "Return in 3 days")) == 1
     assert len(merged("Return in three days", "Return in 4 days")) == 2
-
-
-# ---- clean_words -------------------------------------------------------------------
-PAGES = [
-    "Cyclobenzaprine 10 mg given. Cyclobenzaprine continued.",
-    "Home on cyclobenzaprine. Ibuprofen and naproxen listed; naproxen held.",
-    "Naproxen allergy denied. Hydrocodone and hydromorphone discussed.",
-]
-
-
-def test_a_garbled_drug_name_takes_its_clean_twin_in_its_own_case() -> None:
-    out, done = FM.clean_words([row("Cyclobenzaprlne 10 mg by mouth")], PAGES, set())
-    assert out[0].fact == "Cyclobenzaprine 10 mg by mouth" and done == [("Cyclobenzaprlne", "Cyclobenzaprine")]
-    out, _ = FM.clean_words([row("NAPROXFN held")], PAGES, set())
-    assert out[0].fact == "NAPROXEN held"
-
-
-def test_known_words_digit_tokens_and_ambiguous_twins_are_untouched() -> None:
-    known = {"hydrocodone", "hydromorphone"}
-    pages = [*PAGES, "hydrocodone hydrocodone hydrocodone hydromorphone hydromorphone hydromorphone"]
-    assert FM.clean_words([row("hydromorphone 2 mg")], pages, known)[1] == []
-    assert FM.clean_words([row("Cyclobenzaprin3 10 mg")], PAGES, set())[1] == []
-    twins = ["coldpack coldpack coldpack coldpick coldpick coldpick"]
-    assert FM.clean_words([row("coldpuck applied")], twins, set())[1] == [], "two twins at distance 1: untouched"
-    one = ["coldpack coldpack coldpack"]
-    assert FM.clean_words([row("coldpuck applied")], one, set())[1] == [("coldpuck", "coldpack")], "control"
-
-
-def test_a_real_near_twin_pair_of_known_words_is_untouched() -> None:
-    pages = ["Zentrafan 5 mg. Zentrafan held. Zentrafan resumed."]
-    assert FM.clean_words([row("Zentrafen 5 mg")], pages, {"zentrafen", "zentrafan"})[1] == []
-    assert FM.clean_words([row("Zentrafen 5 mg")], pages, set())[1] == [("Zentrafen", "Zentrafan")], "control"
-
-
-def test_a_word_seen_twice_on_the_pages_is_not_garbled() -> None:
-    pages = [*PAGES, "Cyclobenzaprlne once. Cyclobenzaprlne twice."]
-    assert FM.clean_words([row("Cyclobenzaprlne 10 mg")], pages, set())[1] == []

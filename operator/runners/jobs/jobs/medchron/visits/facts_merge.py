@@ -1,33 +1,37 @@
-"""A visit's fact rows merged and their words cleaned, by code. $0, no model.
+"""A visit's fact rows merged by code. $0, no model.
 
 The fact-list writer asks the model for a visit's medical facts as rows, one
 call per packet (``Row``); a visit printed in several files states one fact
-several times. ``merge`` keeps each fact once, with every page that states it;
-``clean_words`` mends a word the reader garbled once when the visit's pages
-print its clean spelling often.
+several times, and one print states it in full where another names it bare.
+``merge`` keeps each fact once, in its fullest row, with every page that
+states it.
 
-Two rows are one fact (``same``) when all of these hold:
+Row A joins row B (``joins``) when all of these hold:
 
 * the same polarity (``neg``);
-* the same numbers (``visit_check_rules.number_keys``: one spelling of a
-  date, a time, a spinal level; number words one to twelve as digits);
 * the same laterality words (left, right, bilateral), or neither has one;
-* the same clause: lowercased, punctuation and stop words out, a leading
-  section label out (LABELS, a closed list), then equal token sets, or the
-  smaller (3 tokens or more) inside the larger at 0.9 or more.
+* A's numbers are B's (``visit_check_rules.number_keys``: one spelling of a
+  date, a time, a spinal level; number words one to twelve as digits): equal
+  for equal clauses, a subset when A is inside B;
+* the clause: lowercased, punctuation and stop words out, a leading section
+  label out (LABELS, a closed list); then equal token sets, or every token of
+  A in B. A single token joins a fuller row only when it is a drug or a
+  finding word, never a generic one (``strong``: "pain" or "normal" alone
+  never vanishes into a fuller line).
 
 The category is never compared: one diagnosis is listed as an impression in
-one print and as history in another. The first row in input order is kept and
-takes the others' citations, deduplicated, in order.
+one print and as history in another. Of two joined rows the one with more
+clause tokens is kept (a tie keeps the earlier), with its own category and id
+and both rows' citations, deduplicated, in input order.
 """
 
 from __future__ import annotations
 
 import re
-from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Iterable
 
+from ...stages.visit_check_negation import clinical_word, stem
 from ...stages.visit_check_rules import number_keys
 
 #: The categories a row may carry.
@@ -48,11 +52,14 @@ STOP = frozenset(
     "this that these those it its his her their patient pt".split()
 )
 LATERAL = frozenset({"left", "right", "bilateral"})
+#: Finding words too general to stand alone as a fact another row could absorb.
+WEAK = frozenset(
+    "pain painful ache aching tender tenderness normal abnormal stable unremarkable negative positive "
+    "injury injuries trauma swelling discomfort soreness sore symptom symptoms complaint".split()
+)
 NUMBER_WORDS = {w: str(i) for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve".split()) if i}  # fmt: skip
 _NUMBER_WORD = re.compile(r"(?i)\b(" + "|".join(NUMBER_WORDS) + r")\b")
-CONTAIN = 0.9
-MIN_TOKENS = 3
 
 Cite = tuple[str, str, int]
 
@@ -83,24 +90,30 @@ def tokens(text: str) -> frozenset[str]:
     return frozenset(w for w in re.findall(r"[a-z][a-z'\-]*", body) if w not in STOP)
 
 
-def same_clause(a: frozenset[str], b: frozenset[str]) -> bool:
-    if a == b:
-        return bool(a)
-    small, large = (a, b) if len(a) <= len(b) else (b, a)
-    return len(small) >= MIN_TOKENS and len(small & large) >= CONTAIN * len(small)
+def strong(word: str) -> bool:
+    """A word that is a fact on its own: a drug or a finding word, not a generic one."""
+    return word not in WEAK and stem(word) not in WEAK and clinical_word(word)
+
+
+def joins(a: Row, b: Row) -> bool:
+    """`a` is the fact `b` states: equal clauses and numbers, or `a` wholly inside `b`."""
+    ta, tb = tokens(a.fact), tokens(b.fact)
+    if a.neg != b.neg or not ta or ta & LATERAL != tb & LATERAL:
+        return False
+    na, nb = numbers(a.fact), numbers(b.fact)
+    if ta == tb:
+        return na == nb
+    return ta < tb and na <= nb and (len(ta) > 1 or strong(next(iter(ta))))
 
 
 def same(a: Row, b: Row) -> bool:
-    """One fact: polarity, numbers, laterality and clause all agree (the category never counts)."""
-    if a.neg != b.neg or numbers(a.fact) != numbers(b.fact):
-        return False
-    ta, tb = tokens(a.fact), tokens(b.fact)
-    return ta & LATERAL == tb & LATERAL and same_clause(ta, tb)
+    """One fact, either row the fuller (the category never counts)."""
+    return joins(a, b) or joins(b, a)
 
 
 def merge(rows: Iterable[Row]) -> tuple[list[Row], dict[str, int]]:
-    """Each fact once, the first row kept with every row's citations; and
-    ``{"rows_in", "rows_out", "merged_groups"}``."""
+    """Each fact once, in its fullest row, with every joined row's citations;
+    and ``{"rows_in", "rows_out", "merged_groups"}``."""
     kept: list[Row] = []
     grown: set[int] = set()
     n = 0
@@ -111,67 +124,11 @@ def merge(rows: Iterable[Row]) -> tuple[list[Row], dict[str, int]]:
             kept.append(r)
             continue
         k = kept[at]
-        kept[at] = replace(k, cites=tuple(dict.fromkeys((*k.cites, *r.cites))))
+        cites = tuple(dict.fromkeys((*k.cites, *r.cites)))
+        keep = r if len(tokens(r.fact)) > len(tokens(k.fact)) else k
+        kept[at] = replace(keep, cites=cites)
         grown.add(at)
     return kept, {"rows_in": n, "rows_out": len(kept), "merged_groups": len(grown)}
 
 
-# ---- words the reader garbled once --------------------------------------------------
-_WORD = re.compile(r"[A-Za-z0-9]+")
-SHORTEST = 5
-TWIN_SEEN = 3
-LONG = 8
-
-
-def distance(a: str, b: str, cap: int) -> int:
-    """Levenshtein distance, or ``cap + 1`` once it passes ``cap``."""
-    if abs(len(a) - len(b)) > cap:
-        return cap + 1
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        cur = [i]
-        for j, cb in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
-        if min(cur) > cap:
-            return cap + 1
-        prev = cur
-    return prev[-1]
-
-
-def _shape(model: str, word: str) -> str:
-    if model.isupper():
-        return word.upper()
-    return word[:1].upper() + word[1:].lower() if model[:1].isupper() else word.lower()
-
-
-def twin(tok: str, seen: Counter[str], known: frozenset[str]) -> str | None:
-    """The one clean spelling of a garbled `tok`, or None (a known word, seen
-    twice on the pages, a digit in it, no twin, or two)."""
-    low = tok.lower()
-    if len(tok) < SHORTEST or any(c.isdigit() for c in tok) or low in known or seen[low] > 1:
-        return None
-    cap = 2 if len(tok) >= LONG else 1
-    found = [w for w, c in seen.items() if c >= TWIN_SEEN and w != low and distance(low, w, cap) <= cap]
-    return _shape(tok, found[0]) if len(found) == 1 else None
-
-
-def clean_words(
-    rows: Iterable[Row], page_texts: Iterable[str], known_words: Iterable[str]
-) -> tuple[list[Row], list[tuple[str, str]]]:
-    """Each row with its garbled words mended (``twin``); and the (old, new) pairs replaced."""
-    seen = Counter(w.lower() for t in page_texts for w in _WORD.findall(t or ""))
-    known = frozenset(w.lower() for w in known_words)
-    out: list[Row] = []
-    done: list[tuple[str, str]] = []
-    for r in rows:
-        fix = {t: new for t in dict.fromkeys(_WORD.findall(r.fact)) if (new := twin(t, seen, known))}
-        if not fix:
-            out.append(r)
-            continue
-        fact = re.sub(r"[A-Za-z0-9]+", lambda m: fix.get(m.group(0), m.group(0)), r.fact)
-        out.append(replace(r, fact=fact))
-        done += list(fix.items())
-    return out, done
-
-
-__all__ = ["CATS", "LABELS", "Row", "clean_words", "digits", "merge", "numbers", "same", "tokens", "twin"]
+__all__ = ["CATS", "LABELS", "Row", "digits", "joins", "merge", "numbers", "same", "strong", "tokens"]
