@@ -161,6 +161,17 @@ def test_an_offer_already_on_the_tab_is_already_present():
     assert not plan["tabs"][0].args and plan["offers"] == []
 
 
+def test_an_offer_entered_date_only_is_already_present_when_its_amount_is_confirmed():
+    """FALSIFIER (JR1, 2026-12-04): the confirmed amount did not match the
+    date-only row, so the same offer went in again on a new row."""
+    tab = _tab([{"row": 0, "offer_date": "2026-10-07", "note": "Example Mutual offer (amount to be checked)"}],
+               "Entered 10/9/26.")  # fmt: skip
+    plan = R.plan_document([_offer(amount_confirmed=True)], DOC, [tab], set())
+    assert not plan["tabs"][0].args and plan["offers"] == []
+    other_day = R.plan_document([_offer(date="2026-10-20")], DOC, [tab], set())
+    assert other_day["tabs"][0].args[0]["row"] == 1
+
+
 def test_the_same_amount_on_another_date_is_a_possible_duplicate_not_written():
     tab = _tab([{"row": 0, "offer_amount": 15000, "offer_date": "2026-09-07"}], "Entered 10/9/26.")
     plan = R.plan_document([_offer()], DOC, [tab], set())
