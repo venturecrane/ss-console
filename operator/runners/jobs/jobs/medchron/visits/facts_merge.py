@@ -7,17 +7,18 @@ several times, and one print states it in full where another names it bare.
 states it. A lost fact is worse than a leftover repeat, so every rule leans
 to keeping two rows.
 
-KEY MERGE (``key_same``), the primary rule. The reader fills a key on each row
-(concept, site, side, status, value, when). Two rows are one fact when the
+Two rules, either one merges. The WORD rule (``joins``, below) is primary and
+applies to every row whatever its concept. The KEY rule (``key_same``) is
+narrow: the reader fills a key on each row (concept, site, side, status,
+value, when), and the reader's concept is too coarse to name a fact on its own
+(a procedure, a study, an organ). So two rows merge by key only when the
 concept is non-empty and equal (lowercased, whitespace collapsed), site, side,
-status and ``neg`` are equal, and the value and the when are compatible: equal
-after number normalisation (``visit_check_rules.number_keys``; a value keeps
-its unit words), or one side empty. For a vital, and whenever both rows carry
-a value, the values must be equal: another value or another time is another
-reading. The category is never compared. Rows whose concepts both exist and
-differ never merge.
-
-WORD FALLBACK (``joins``), only when either row has no concept.
+status and ``neg`` are equal, BOTH values hold a number and are equal after
+number normalisation (``visit_check_rules.number_keys``; a value keeps its unit
+words, so 10 mg is not 10 mcg): one reading or one dose printed twice under
+different framing. An empty value, or one with no number ("negative"), never
+merges by key. Under either rule, two rows whose whens are both filled and
+differ (after number normalisation) are two facts.
 
 A clause is the row's words in order: lowercased, punctuation and stop words
 out, a leading section label out (LABELS, a closed list), number words one to
@@ -184,18 +185,18 @@ def key_same(a: Row, b: Row) -> bool:
         return False
     if any(norm(getattr(a, f)) != norm(getattr(b, f)) for f in ("site", "side", "status")):
         return False
-    va, vb = reading(a.value), reading(b.value)
-    strict = "vital" in (a.cat, b.cat) or (any(va) and any(vb))
-    if not (va == vb if strict else _fits(va, vb)):
-        return False
-    return _fits(reading(a.when, units=False), reading(b.when, units=False))
+    va = reading(a.value)
+    return bool(va[0]) and va == reading(b.value)  # the whens are checked by `same`
 
 
 def same(a: Row, b: Row) -> str:
-    """How `a` and `b` are one fact: "key", "words", or "" (two facts)."""
-    if norm(a.concept) and norm(b.concept):
-        return "key" if key_same(a, b) else ""
-    return "words" if joins(a, b) or joins(b, a) else ""
+    """How `a` and `b` are one fact: "words", "key", or "" (two facts). Two
+    rows the reader dated or timed differently are never one fact."""
+    if not _fits(reading(a.when, units=False), reading(b.when, units=False)):
+        return ""
+    if joins(a, b) or joins(b, a):
+        return "words"
+    return "key" if key_same(a, b) else ""
 
 
 def merge(rows: Iterable[Row]) -> tuple[list[Row], dict[str, int]]:

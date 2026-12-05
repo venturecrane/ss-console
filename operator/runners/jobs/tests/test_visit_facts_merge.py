@@ -190,9 +190,15 @@ def test_one_vital_reading_under_two_frames_is_one_row() -> None:
     assert len(merged(v("Pulse 92 room air"), v("Pulse 92"))) == 1, "room air framing elsewhere"
 
 
-# ---- round 4: the reader's key ------------------------------------------------------
+# ---- round 5: the narrow key ---------------------------------------------------------
 def k(
-    fact: str, concept: str, cat: str = "medication", id: str = "r", cites: tuple = (A,), neg: bool = False, **key: str
+    fact: str,
+    concept: str,
+    cat: str = "medication",
+    id: str = "r",
+    cites: tuple = (A,),
+    neg: bool = False,
+    **key: str,
 ) -> Row:
     return Row(id, cat, fact, neg, cites, concept=concept, **key)
 
@@ -201,94 +207,126 @@ def n_out(*rows: Row) -> int:
     return len(FM.merge(rows)[0])
 
 
-def test_a_brand_and_its_generic_with_one_concept_merge_by_key() -> None:
-    out, stats = FM.merge(
-        [
-            k("Korvalin 10 mg daily", "zentrafan", value="10 mg"),
-            k("Zentrafan 10mg", "Zentrafan ", cites=(B,), value="10 MG"),
-        ]
-    )
+def test_one_dose_printed_twice_under_two_names_merges_by_key() -> None:
+    rows = [
+        k("Korvalin 10 mg tablet daily", "zentrafan", value="10 mg"),
+        k("Zentrafan 10mg", "Zentrafan ", cites=(B,), value="10 MG"),
+    ]
+    out, stats = FM.merge(rows)
     assert len(out) == 1 and out[0].cites == (A, B)
     assert (stats["merged_by_key"], stats["merged_by_words"]) == (1, 0)
 
 
-def test_one_concept_with_another_dose_status_site_or_side_stays_apart() -> None:
-    assert (
-        n_out(k("Zentrafan 10 mg", "zentrafan", value="10 mg"), k("Zentrafan 20 mg", "zentrafan", value="20 mg")) == 2
-    )
-    assert (
-        n_out(k("Zentrafan 10 mg", "zentrafan", value="10 mg"), k("Zentrafan 10 mcg", "zentrafan", value="10 mcg")) == 2
-    )
+def test_one_vital_reading_with_and_without_a_time_merges_by_key() -> None:
+    def bp(fact: str, **key: str) -> Row:
+        return k(fact, "blood pressure", "vital", **key)
+
+    out, stats = FM.merge(
+        [bp("Triage BP 124/88", value="124/88"), bp("BP 124/88 at 14:10", value="124/88", when="14:10", cites=(B,))]
+    )  # type: ignore[arg-type]
+    assert len(out) == 1 and stats["merged_by_key"] == 1
     assert (
         n_out(
-            k("Zentrafan held", "zentrafan", status="held"), k("Zentrafan continued", "zentrafan", status="continued")
+            bp("BP 124/88 at 14:10", value="124/88", when="14:10"),
+            bp("BP 124/88 at 15:30", value="124/88", when="3:30 PM"),
         )
         == 2
     )
     assert (
-        n_out(k("Spasm, neck", "spasm", "exam", site="neck"), k("Spasm, low back", "spasm", "exam", site="low back"))
-        == 2
-    )
-    assert (
-        n_out(k("Strain, left", "strain", "exam", side="left"), k("Strain, right", "strain", "exam", side="right")) == 2
-    )
-
-
-def test_a_finding_present_and_absent_stays_apart() -> None:
-    lost = "loss of consciousness"
-    assert (
-        n_out(k("Loss of consciousness", lost, "history"), k("No loss of consciousness", lost, "history", neg=True))
-        == 2
-    )
-
-
-def test_one_vital_at_two_times_or_with_one_value_missing_stays_apart() -> None:
-    def bp(fact: str, **key: str) -> Row:
-        return k(fact, "blood pressure", "vital", **key)
-
-    assert n_out(bp("BP 124/88", value="124/88", when="14:10"), bp("BP 124/88", value="124/88", when="3:30 PM")) == 2
-    assert (
-        n_out(bp("BP 124/88", value="124/88", when="14:10"), bp("BP 124/88 triage", value="124/88", when="2:10 PM"))
+        n_out(
+            bp("BP 124/88 at 14:10", value="124/88", when="14:10"),
+            bp("BP 124/88 noted 2:10 PM", value="124/88", when="2:10 PM"),
+        )
         == 1
     )
-    assert n_out(bp("BP 124/88", value="124/88"), bp("Blood pressure taken")) == 2, "a vital needs both values"
+    assert n_out(bp("BP 124/88 at 14:10", value="124/88"), bp("BP recorded at 15:00")) == 2, (
+        "an empty value never merges by key"
+    )
 
 
-def test_one_diagnosis_in_three_sections_merges_by_key() -> None:
-    rows = [
-        k("Admitted with a strain of the neck muscles", "cervical strain", "history", id="a"),
-        k(
-            "Final diagnosis: acute cervical strain after a collision",
-            "cervical strain",
-            "impression",
-            id="b",
-            cites=(B,),
-        ),
-        k("Cervical strain", "Cervical  strain", "plan", id="c"),
-    ]
-    out, stats = FM.merge(rows)
-    assert [r.id for r in out] == ["b"] and out[0].cites == (A, B) and stats["merged_by_key"] == 2
+def test_one_concept_with_another_dose_status_site_or_side_stays_apart() -> None:
+    dose = dict(value="10 mg")
+    assert (
+        n_out(k("Zentrafan 10 mg tablet", "zentrafan", **dose), k("Korvalin 10 mg by mouth", "korvalin", **dose)) == 2
+    )
+    assert (
+        n_out(k("Zentrafan 10 mg", "zentrafan", value="10 mg"), k("Zentrafan 20 mg given", "zentrafan", value="20 mg"))
+        == 2
+    )
+    assert (
+        n_out(
+            k("Zentrafan 10 mg", "zentrafan", value="10 mg"), k("Zentrafan 10 mcg given", "zentrafan", value="10 mcg")
+        )
+        == 2
+    )
+    assert (
+        n_out(
+            k("Zentrafan held", "zentrafan", status="held", **dose),
+            k("Zentrafan continued", "zentrafan", status="continued", **dose),
+        )
+        == 2
+    )
+    assert (
+        n_out(
+            k("Injection to the neck", "zentrafan", site="neck", **dose),
+            k("Injection to the back", "zentrafan", site="back", **dose),
+        )
+        == 2
+    )
+    assert (
+        n_out(
+            k("Injection on one side", "zentrafan", side="left", **dose),
+            k("Injection on the other", "zentrafan", side="right", **dose),
+        )
+        == 2
+    )
+    assert n_out(k("Zentrafan given", "zentrafan", **dose), k("Zentrafan refused", "zentrafan", neg=True, **dose)) == 2
 
 
-def test_different_concepts_with_identical_words_never_merge() -> None:
-    assert n_out(k("Zentrafan 10 mg", "zentrafan", value="10 mg"), k("Zentrafan 10 mg", "korvalin", value="10 mg")) == 2
+def test_two_rows_dated_differently_never_merge_even_by_words() -> None:
+    a = k("Zentrafan 10 mg", "zentrafan", value="10 mg", when="12/04/2026")
+    assert n_out(a, k("Zentrafan 10 mg dose", "zentrafan", value="10 mg", when="12/05/2026")) == 2
+    assert n_out(a, k("Zentrafan 10 mg dose", "korvalin", when="12/05/2026")) == 2
+    assert n_out(a, k("Zentrafan 10 mg dose", "korvalin")) == 1, "control: one when empty"
 
 
-def test_an_empty_concept_falls_back_to_the_word_rules() -> None:
-    out, stats = FM.merge([k("Zentrafan", ""), k("Zentrafan 10 mg by mouth daily", "zentrafan", cites=(B,))])
+def test_a_coarse_concept_with_no_number_never_merges_by_key() -> None:
+    assert (
+        n_out(
+            k("Colonoscopy with removal of one polyp", "colonoscopy", "treatment"),
+            k("Colonoscopy scheduled next month", "colonoscopy", "treatment"),
+        )
+        == 2
+    )
+    advice = ["Keep a regular bedtime", "Avoid screens before bed", "Limit caffeine after noon"]
+    assert n_out(*(k(a, "sleep hygiene", "plan") for a in advice)) == 3
+    assert (
+        n_out(
+            k("Neck pain after the collision", "cervical strain", "complaint"),
+            k("Cervical strain", "cervical strain", "impression"),
+        )
+        == 2
+    )
+    neg = dict(value="negative")
+    assert (
+        n_out(
+            k("CT of the head negative", "imaging", "result", **neg),
+            k("Chest film negative", "imaging", "result", **neg),
+        )
+        == 2
+    )
+
+
+def test_the_word_rules_apply_whatever_the_concept() -> None:
+    assert n_out(k("Zentrafan 10 mg", "zentrafan"), k("Zentrafan 10 mg", "korvalin")) == 1
+    out, stats = FM.merge([k("Zentrafan", ""), k("Zentrafan 10 mg by mouth daily", "korvalin", cites=(B,))])
     assert len(out) == 1 and stats["merged_by_words"] == 1
-    assert n_out(k("Zentrafan", ""), k("Korvalin 10 mg by mouth daily", "korvalin")) == 2
 
 
-def test_the_fuller_row_is_kept_and_takes_the_missing_value_and_when() -> None:
+def test_the_fuller_row_is_kept_and_takes_the_missing_when() -> None:
     rows = [
         k("Zentrafan 10 mg", "zentrafan", id="short", value="10 mg", when="12/04/2026"),
-        k("Zentrafan by mouth twice daily for spasm", "zentrafan", id="full", cites=(B,)),
+        k("Korvalin 10 mg by mouth twice daily for spasm", "zentrafan", id="full", cites=(B,), value="10 mg"),
     ]
     out, _ = FM.merge(rows)
-    assert [(r.id, r.value, r.when) for r in out] == [("full", "10 mg", "12/04/2026")] and out[0].cites == (A, B)
-    day = (
-        k("Zentrafan 10 mg", "zentrafan", value="10 mg", when="12/04/2026"),
-        k("Zentrafan 10 mg", "zentrafan", value="10 mg", when="12/05/2026"),
-    )
-    assert n_out(*day) == 2, "another day is another fact"
+    assert [(r.id, r.when) for r in out] == [("full", "12/04/2026")] and out[0].cites == (A, B)
