@@ -23,7 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
-from workspace_broker import thread_recent
+from workspace_broker import filed_record, thread_recent
+from workspace_broker.audit_ledger import CREATE_TABLE_SQL
 from workspace_broker.drafting_ledger import DraftingLedger
 from workspace_broker.drafting_verbs import DraftingVerbs
 from workspace_broker.litigation_ledger import LitigationLedger
@@ -439,7 +440,7 @@ def test_every_delivering_lane_is_read_and_a_missing_table_is_skipped(tmp_path: 
     assert [f["document"] for f in out["filed"]] == ["special_interrogatories", "deadlines report"]
     assert "scope" not in out["filed"][0] and out["filed"][1]["scope"] == "every open litigated matter"
     # Each lane's own table: one the seat never made reads as no jobs.
-    assert {t for t, _l, _s in thread_recent._DELIVERING} >= {"demand_jobs", "medchron_jobs", "records_jobs"}
+    assert set(filed_record.LANES) >= {"demand", "medchron", "records", "litigation", "casefile", "drafting"}
 
 
 def test_a_failed_filed_read_keeps_the_sent_section(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -449,7 +450,7 @@ def test_a_failed_filed_read_keeps_the_sent_section(tmp_path: Path, monkeypatch:
     def broken(*_a: object) -> list:
         raise sqlite3.OperationalError("database disk image is malformed")
 
-    monkeypatch.setattr(thread_recent, "delivered_for_refs", broken)
+    monkeypatch.setattr(thread_recent, "jobs_for_refs", broken)
     out = _ask(broker)
     assert out["filed"] is None and out["filed_error"]
     assert [s["text"] for s in out["sent"]] == [NOTE]
@@ -465,3 +466,31 @@ def test_thread_recent_is_the_gateways_only(tmp_path: Path) -> None:
     broker, _box = _seat(tmp_path)
     with pytest.raises(PermissionError):
         _ask(broker, pid=rb.GATEWAY_PID + 1)
+
+
+def test_a_list_smd_filed_by_hand_is_filed_in_the_thread_and_nothing_is_in_flight(tmp_path: Path) -> None:
+    """FALSIFIER (12-03): the list's job had stopped and SMD filed it by hand,
+    recorded with a delivery proof; the thread showed nothing filed, and the
+    follow-up about that list was asked whose cases were meant."""
+    broker, _box = _seat(tmp_path, drafting=True)
+    _litigation_row(broker, rb.IMID, "failed", {"people": {"names": ["Dana Example"]}})
+    out = _ask(broker)
+    assert out["filed"] == [] and [u["document"] for u in out["unfiled"]] == ["litigation status list"]
+    conn = sqlite3.connect(broker.audit_db_path)
+    try:
+        conn.execute(CREATE_TABLE_SQL)
+        conn.execute(
+            "INSERT INTO audit_log (id, ts, action_type, actor, metadata) VALUES (?,?,?,?,?)",
+            (
+                "p1",
+                "2099-01-01T00:00:00.000Z",
+                "DELIVERY_PROVEN",
+                "workspace-broker",
+                json.dumps({"lane": "litigation", "job_id": "LfailedNone", "files": []}),
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    out = _ask(broker)
+    assert [f["scope"] for f in out["filed"]] == ["cases of Dana Example"] and out["unfiled"] == []

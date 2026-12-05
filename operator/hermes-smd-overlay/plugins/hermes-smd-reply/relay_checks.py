@@ -47,6 +47,7 @@ from shared import (
 )
 
 from . import binding, held_notice, job_reply, limit_check, notice, relay, working_drafts
+from .negation_check import negation_held
 from .question_check import question_held
 
 _PACKAGE = __name__.rpartition(".")[0]
@@ -369,6 +370,8 @@ def body_and_facts(
         _plugin._held(limit_check.LIMIT_HOLD_REASON, origin, rule=lim[0], _detail=lim[1])
         return None
     if question_held(cfg, origin, bound, reply_to, send_text, send_html, say, session_id):
+        return None
+    if negation_held(cfg, origin, bound, reply_to, send_text, send_html):
         return None
     if facts is not None and not facts_hold:
         # The invariant, checked on the body that would go: no marker, and
