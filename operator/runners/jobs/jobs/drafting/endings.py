@@ -159,6 +159,12 @@ ENDINGS: dict[str, Ending] = {
     # A version IS on the matter, the delivery is not recorded: never resumed by the lane
     # (drafting_job_resume refuses it), finished only by drafting_job_finish_resume.
     "finisher_partial": _f(False),
+    # SMD's, before anything is paid; the firm hears nothing of a store of ours (firm_wording.hold_reason).
+    "rule_store_unusable": Ending("smd", ("held",), False, "none"),
+    # A person reads the folder on the matter: the upload never sends these names again, so a resume
+    # would stop the same way.
+    "filing_send_unknown": _f(False),
+    "filing_record_predates": _f(False),
 }
 
 
