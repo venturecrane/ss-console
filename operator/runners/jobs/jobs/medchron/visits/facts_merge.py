@@ -199,6 +199,14 @@ def same(a: Row, b: Row) -> str:
     return "key" if key_same(a, b) else ""
 
 
+def combine(k: Row, r: Row) -> Row:
+    """One row for two that state one fact: the fuller (`k` on a tie), with both
+    rows' citations in order and the other's value or when where its own is empty."""
+    keep, other = (r, k) if len(tokens(r.fact)) > len(tokens(k.fact)) else (k, r)
+    cites = tuple(dict.fromkeys((*k.cites, *r.cites)))
+    return replace(keep, cites=cites, value=keep.value or other.value, when=keep.when or other.when)
+
+
 def merge(rows: Iterable[Row]) -> tuple[list[Row], dict[str, int]]:
     """Each fact once, in its fullest row, with every joined row's citations; and
     ``{"rows_in", "rows_out", "merged_groups", "merged_by_key", "merged_by_words"}``."""
@@ -213,10 +221,7 @@ def merge(rows: Iterable[Row]) -> tuple[list[Row], dict[str, int]]:
             kept.append(r)
             continue
         at, how = max(fits, key=lambda f: (len(tokens(kept[f[0]].fact)), -f[0]))
-        k = kept[at]
-        keep, other = (r, k) if len(tokens(r.fact)) > len(tokens(k.fact)) else (k, r)
-        cites = tuple(dict.fromkeys((*k.cites, *r.cites)))
-        kept[at] = replace(keep, cites=cites, value=keep.value or other.value, when=keep.when or other.when)
+        kept[at] = combine(kept[at], r)
         grown.add(at)
         by[how] += 1
     stats = {"rows_in": n, "rows_out": len(kept), "merged_groups": len(grown)}
@@ -224,6 +229,6 @@ def merge(rows: Iterable[Row]) -> tuple[list[Row], dict[str, int]]:
 
 
 __all__ = [
-    "CATS", "LABELS", "Row", "digits", "joins", "key_same", "merge", "norm", "numbers", "reading", "same",
+    "CATS", "LABELS", "Row", "combine", "digits", "joins", "key_same", "merge", "norm", "numbers", "reading", "same",
     "tokens", "weak", "words",
 ]  # fmt: skip
