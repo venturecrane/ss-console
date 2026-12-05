@@ -141,6 +141,8 @@ ENDINGS: dict[str, Ending] = {
     "rule_unmet_recheck": Ending("smd", ("delivered",), False, "none"),
     "rule_unchecked_read": Ending("smd", ("delivered",), False, "none"),
     "rule_unchecked_grid": Ending("smd", ("delivered",), False, "none"),
+    "rule_unmet_checked": Ending("smd", ("delivered",), False, "none"),
+    "rule_unchecked_check": Ending("smd", ("delivered",), False, "none"),
     # A response naming an exhibit that is not delivered is never filed (exhibit_index.missing).
     "exhibit_missing": _f(),
     # The responses filed, the exhibits held (exhibit_stage.py): SMD finishes them, the reply names only what
@@ -179,6 +181,8 @@ SILENT_DELIVERED = frozenset(
         "rule_unmet_recheck",
         "rule_unchecked_read",
         "rule_unchecked_grid",
+        "rule_unmet_checked",
+        "rule_unchecked_check",
     }
 )
 

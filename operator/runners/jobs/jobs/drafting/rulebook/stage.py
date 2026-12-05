@@ -14,7 +14,8 @@ the firm's words by code, check again (design C).
    written: an objection is only the firm's book words or a rule's phrase (r22);
    a removal cuts only words the rule asked to cut (``parts.asked``);
 6. the check again: every sentence made is in its response, every sentence
-   removed is gone.
+   removed is gone; then, when the firm switched it on, the finished document
+   against every rule code did not make (``check.py``).
 
 Nothing here halts a request over a firm rule (rule keeper R1, 2026-12-04):
 what the stage cannot do is LEFT, the response as given, the notes naming it
@@ -38,7 +39,7 @@ from typing import Any, Iterable
 from ... import firm_wording
 from ..endings import FIRM_MESSAGES
 from ..paper import target as tg
-from . import book as book_mod, grid, left_notes, makers, parts as parts_mod, reading, sets_check
+from . import book as book_mod, check, grid, left_notes, makers, parts as parts_mod, reading, sets_check
 from .book import Book
 from .types import (
     ITEM_WORD,
@@ -439,8 +440,9 @@ def _responses(job: StageJob, doc: StageDoc, rules: list[dict[str, Any]], base: 
     if not dtype:
         return StageResult(md=doc.md)
     clauses, book, pre = _clauses(job, doc, rules, dtype)
-    if not clauses:
-        return _ended(job, doc, rules, StageResult(doc.md, left=tuple(pre))) if pre else StageResult(md=doc.md)
+    if not clauses:  # nothing for code to make; still checked once more (check.py)
+        res = check.after(job, doc, StageResult(doc.md, left=tuple(pre)), rules, dtype)
+        return _ended(job, doc, rules, res) if res.left or res.notes else StageResult(md=doc.md)
     d = _Doc(doc.md, doc.hint, book)
     cells, more = _cells(job, doc, d, clauses)
     pre += more
@@ -453,9 +455,8 @@ def _responses(job: StageJob, doc: StageDoc, rules: list[dict[str, Any]], base: 
         reading.refused(job.data, f"{doc.key}-recheck", f"{left_notes.UNMET_RECHECK}: document {doc.key}", off)
         left = (*pre, *make.left, *make.undone(cells, by_id))
         return _ended(job, doc, rules, StageResult(doc.md, (), left, (), tuple(make.kept)))
-    return _ended(
-        job, doc, rules, StageResult(d.doc.md, tuple(make.applied), (*pre, *make.left), (), tuple(make.notes))
-    )
+    res = StageResult(d.doc.md, tuple(make.applied), (*pre, *make.left), (), tuple(make.notes))
+    return _ended(job, doc, rules, check.after(job, doc, res, rules, dtype))  # then checked once more (check.py)
 
 
 def _ended(job: StageJob, doc: StageDoc, rules: list[dict[str, Any]], res: StageResult) -> StageResult:
@@ -486,7 +487,7 @@ def plan_chars(job: StageJob, docs: Iterable[StageDoc]) -> int:
         types.append(_set_type(doc, base.set_type))
         rules = frozen(job.data, types[-1])
         stand_in = [Clause(str(r["rule_id"]), 1, reading.rule_text(r), True, (), "add_objection") for r in rules]
-        total += grid.plan_chars(stand_in, base, book) if rules else 0
+        total += (grid.plan_chars(stand_in, base, book) + check.plan_chars(job, rules, base)) if rules else 0
     kind = (firm_wording.record(job.data) or {}).get("kind")
     read = [r for r in every if any(firm_wording.covers(r, kind, t) for t in types)]
     return reading.plan_chars(read, book, Path(job.data)) + total
