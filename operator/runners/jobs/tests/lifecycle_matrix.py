@@ -1080,10 +1080,12 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
     ("rule_shared_sentence_never_cut", "rule_left", "smd", ("delivered",), "", "notes_only",
      "test_drafting_rulebook_stage.py::test_a_sentence_that_also_says_something_else_is_never_cut"),
     # The after-draft check (rulebook/check.py, 2026-12-04, phrase_book.check_after): a rule a reader finds
-    # missed is made by code where a clause of it is code's (delivered, nothing left); one code cannot make,
-    # or makes only in part, is delivered and named; a check code refused twice is delivered unconfirmed.
+    # missed is made by code where it can, else one response rewritten and checked again (delivered); one neither meets,
+    # is delivered and named; a check code refused twice is delivered unconfirmed.
     ("rule_missed_after_draft_made_by_code", "", "firm", ("delivered",), "", "",
      "test_drafting_rulebook_check.py::test_a_rule_the_grid_missed_on_one_response_is_added_there_by_code"),
+    ("rule_missed_after_draft_rewritten_and_checked", "", "firm", ("delivered",), "", "",
+     "test_drafting_rulebook_check.py::test_a_rule_still_unmet_is_rewritten_once_per_response_and_kept_when_checked_met"),
     ("rule_missed_after_draft_no_code_delivers_named", "rule_unmet_checked", "smd", ("delivered",), "", "smd_noted",
      "test_drafting_rulebook_check.py::test_a_rule_no_code_makes_is_named_on_each_response_it_is_not_met_on"),
     ("rule_check_refused_delivers_unconfirmed", "rule_unchecked_check", "smd", ("delivered",), "", "smd_noted",

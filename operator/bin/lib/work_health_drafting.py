@@ -84,8 +84,8 @@ CODE_STEPS: dict[str, str] = {
         "beside the job; fix the cause in code."
     ),
     "rule_unmet_checked": (
-        "Delivered with a firm rule not met: the check after drafting found it missed on a response and code "
-        "cannot make the change it asks. The notes name it. Read rulebook/check-<document>.json beside the job; "
+        "Delivered with a firm rule not met: the check after drafting found it missed on a response, and neither "
+        "code nor one checked rewrite of that response met it. The notes name it. Read rulebook/check-<document>.json beside the job; "
         "build the code that makes it."
     ),
     "rule_unchecked_check": (

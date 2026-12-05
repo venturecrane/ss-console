@@ -17,7 +17,8 @@ import pytest
 
 from jobs import firm_wording
 from jobs.drafting import endings, outcome
-from jobs.drafting.rulebook import book as book_mod, check, grid, hook, left_notes, reading, stage
+from jobs.drafting.paper import target as tg
+from jobs.drafting.rulebook import book as book_mod, check, grid, hook, left_notes, reading, rewrite, stage
 from jobs.drafting.rulebook.types import StageDoc, StageJob
 
 from test_drafting_rulebook import BOOK_ROWS, MD
@@ -58,7 +59,8 @@ class Model:
     """The model's answers by stage, in turn when a list; each call recorded."""
 
     def __init__(self, **answers) -> None:
-        self.answers = answers
+        #: A rewrite the test does not answer is refused (no JSON): the response stays as code left it.
+        self.answers = {rewrite.STAGE: "no answer", **answers}
         self.calls: list[tuple[str, str]] = []
 
     def __call__(self, stage_name, system, user, max_tokens):
@@ -101,7 +103,7 @@ def test_a_rule_the_grid_missed_on_one_response_is_added_there_by_code(tmp_path)
     assert res.left == ()
     assert "Response 2: the firm's objection added, by rule w1." in res.notes
     kept = json.loads((tmp_path / stage.DIR / "check-00.json").read_text())
-    assert kept == {"asked": ["w1"], "unmet": [["w1", "2"]], "made": [["w1", "2"]]}
+    assert kept == {"asked": ["w1"], "unmet": [["w1", "2"]], "made": [["w1", "2"]], "rewritten": []}
     again = Model()
     assert stage.run(_job(tmp_path, again, [WAGE]), _doc()).md == res.md and again.calls == []  # kept: $0
 
@@ -111,7 +113,7 @@ def test_a_rule_no_code_makes_is_named_on_each_response_it_is_not_met_on(tmp_pat
     check finds it unmet twice and the notes name the rule by its own words."""
     model = Model(**{reading.STAGE: ONLY_READ, check.STAGE: _verdict((1, ["1", "2"]))})
     res = stage.run(_job(tmp_path, model, [ONLY]), _doc())
-    assert model.stages() == [reading.STAGE, check.STAGE]
+    assert model.stages() == [reading.STAGE, check.STAGE, rewrite.STAGE, rewrite.STAGE]
     assert res.md == MD
     assert [(x.source, x.item, x.reason) for x in res.left] == [
         ("rule:o2", "1", check.UNMET),
@@ -119,7 +121,7 @@ def test_a_rule_no_code_makes_is_named_on_each_response_it_is_not_met_on(tmp_pat
     ]
     assert res.notes == (
         "Responses 1, 2: the firm's rule \"Give only what each request asks; never add documents it does not ask "
-        'for." was checked after drafting and is not met; it asks a change code cannot make.',
+        'for." was checked after drafting and is still not met.',
     )
     assert (
         left_notes.mark([("00", x.item, x.reason, x.source) for x in res.left])
@@ -136,6 +138,79 @@ def test_a_rule_code_makes_only_in_part_is_made_and_still_named(tmp_path):
     assert PRIV in _response(res.md, "1") and PRIV in _response(res.md, "2")
     assert {(x.item, x.reason) for x in res.left} == {("1", check.UNMET), ("2", check.UNMET)}
     assert [(a.source, a.item) for a in res.applied] == [("rule:p3", "1"), ("rule:p3", "2")]
+
+
+ONE = (
+    "Responding Party objects to this Request on the ground that it is overbroad. Without waiving said objections, "
+    "Responding Party responds as follows: Responding Party will produce the photographs of the scene."
+)
+TWO = "Responding Party will produce the bills from Invented Clinic."
+
+
+def test_a_rule_still_unmet_is_rewritten_once_per_response_and_kept_when_checked_met(tmp_path):
+    """R22's shape, fixed: one rewrite per response, the same check asked again
+    over the rewritten responses finds the rule met, and nothing is left."""
+    model = Model(**{reading.STAGE: ONLY_READ, rewrite.STAGE: [{"text": ONE}, {"text": TWO}],
+                     check.STAGE: [_verdict((1, ["1", "2"])), _verdict((1, []))]})  # fmt: skip
+    res = stage.run(_job(tmp_path, model, [ONLY]), _doc())
+    assert model.stages() == [reading.STAGE, check.STAGE, rewrite.STAGE, rewrite.STAGE, check.STAGE]
+    assert "=== REQUEST 1 ===" in model.calls[-1][1] and "=== REQUEST 2 ===" in model.calls[-1][1]
+    assert _response(res.md, "1").strip() == ONE and _response(res.md, "2").strip().startswith(TWO + "\n")
+    assert tg.changed(MD, res.md, "requests_for_production") == (["1", "2"], False)
+    assert res.left == ()
+    assert res.notes == tuple(f"Response {n}: rewritten to follow the firm's rules, then checked again." for n in "12")
+    kept = json.loads((tmp_path / stage.DIR / "check-00.json").read_text())
+    assert kept["rewritten"] == ["1", "2"]
+    again = Model()
+    assert stage.run(_job(tmp_path, again, [ONLY]), _doc()).md == res.md and again.calls == []  # kept: $0
+
+
+def test_a_rewrite_the_check_still_finds_unmet_is_dropped_and_the_rule_named(tmp_path):
+    model = Model(**{reading.STAGE: ONLY_READ, rewrite.STAGE: [{"text": ONE}, {"text": TWO}],
+                     check.STAGE: [_verdict((1, ["1", "2"])), _verdict((1, ["2"]))]})  # fmt: skip
+    res = stage.run(_job(tmp_path, model, [ONLY]), _doc())
+    assert _response(res.md, "1").strip() == ONE and _response(res.md, "2") == _response(MD, "2")
+    assert [(x.item, x.reason) for x in res.left] == [("2", check.UNMET)]
+
+
+def test_a_refused_recheck_keeps_no_rewrite(tmp_path):
+    model = Model(**{reading.STAGE: ONLY_READ, rewrite.STAGE: [{"text": ONE}, {"text": TWO}],
+                     check.STAGE: [_verdict((1, ["1", "2"])), "{}", "{}"]})  # fmt: skip
+    res = stage.run(_job(tmp_path, model, [ONLY]), _doc())
+    assert res.md == MD and sorted(x.item for x in res.left) == ["1", "2"]
+
+
+def test_a_rule_code_makes_in_part_is_finished_by_a_rewrite_that_keeps_codes_sentence(tmp_path):
+    """R03's shape, fixed: code adds the firm's objection; the rewrite cuts the
+    other objection ("no other objection") and keeps the one code added. A
+    rewrite that drops code's sentence is refused before any check."""
+    one = f"{PRIV} Without waiving said objections, Responding Party responds as follows: Responding Party will produce all documents, which can be found at Exhibit A."
+    model = Model(**{reading.STAGE: PART_READ, grid.STAGE: NO_GRID, rewrite.STAGE: [{"text": one}, {"text": TWO}],
+                     check.STAGE: [_verdict((1, ["1", "2"])), _verdict((1, []))]})  # fmt: skip
+    res = stage.run(_job(tmp_path, model, [PART]), _doc())
+    assert "overbroad" not in _response(res.md, "1") and PRIV in _response(res.md, "1")
+    assert PRIV in _response(res.md, "2")  # the rewrite of 2 dropped it: refused
+    assert [(x.item, x.reason) for x in res.left] == [("2", check.UNMET)]
+    assert "=== REQUEST 2 ===" not in model.calls[-1][1]  # only the kept rewrite is checked again
+
+
+@pytest.mark.parametrize(
+    "text, why",
+    [
+        (TWO + " Produced within 30 days.", "adds the number 30"),
+        (TWO + " {{EXHIBIT}}", "changes a {{...}} marker"),
+        ("RESPONSE TO REQUEST FOR PRODUCTION NO. 1:\n\n" + TWO, "does not read back"),
+    ],
+)
+def test_the_rewrite_guards(text, why):
+    new = rewrite.splice(MD, "requests_for_production", "2", text)
+    assert new is not None
+    assert any(p.startswith(why) for p in rewrite.problems(MD, new, "requests_for_production", "2", []))
+
+
+def test_a_clean_rewrite_passes_the_guards():
+    new = rewrite.splice(MD, "requests_for_production", "2", TWO)
+    assert new is not None and rewrite.problems(MD, new, "requests_for_production", "2", []) == []
 
 
 def test_every_rule_met_changes_nothing(tmp_path):
@@ -236,7 +311,7 @@ def test_a_first_draft_gate_carries_the_rows_into_the_delivered_reason(tmp_path)
                           job=SimpleNamespace(request_text="invented"))  # fmt: skip
     unit = SimpleNamespace(key="u1", variant="requests_for_production")
     out = hook.at_gate(run, unit, MD)
-    assert "was checked after drafting and is not met" in out
+    assert "was checked after drafting and is still not met" in out
     reason = left_notes.reason(left_notes.kept(tmp_path), None)
     assert reason == "rule_unmet_checked: rule_unmet_checked 1"
 
@@ -244,7 +319,7 @@ def test_a_first_draft_gate_carries_the_rows_into_the_delivered_reason(tmp_path)
 def test_the_plan_counts_the_check_when_on(tmp_path):
     on = _job(tmp_path / "on", None, [ONLY])
     off = _job(tmp_path / "off", None, [ONLY], after=None)
-    assert stage.plan_chars(on, [_doc()]) - stage.plan_chars(off, [_doc()]) >= check.ROUNDS * len(MD)
+    assert stage.plan_chars(on, [_doc()]) - stage.plan_chars(off, [_doc()]) >= (check.ROUNDS + 2) * len(MD)
 
 
 def test_the_setting_is_validated():

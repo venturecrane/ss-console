@@ -31,7 +31,12 @@ each response document the stage finished is put to a reader:
    :data:`FIXED_BY`), and the whole fix is rechecked; a recheck miss keeps the
    document as the stage finished it. A rule is called fixed on a response
    only when every clause it asks is one code made there; what code cannot
-   fix, or fixed only in part, is left :data:`UNMET` on that response.
+   fix, or fixed only in part, goes to step 4.
+4. A response still unmet is rewritten once by a model, only that response,
+   to follow the rules named on it (``rewrite.py``); code keeps the rewrite
+   only when it changes nothing outside that response, adds no number, keeps
+   the firm's book sentences, and the same check asked again finds it met.
+   Otherwise it goes out as code left it, :data:`UNMET` on that response.
 
 Nothing here halts the request (rule keeper R1): a rule left is named in the
 attorney notes by its stored words (``left_notes.LINES``), and the delivered
@@ -49,7 +54,7 @@ from typing import Any
 
 from ..paper import target as tg
 from ..verify.items import parse_json
-from . import book as book_mod, grid, left_notes, reading
+from . import book as book_mod, grid, left_notes, reading, rewrite
 from .book import Book
 from .types import ITEM_WORD, MADE, Cell, Clause, Left, StageDoc, StageJob, StageResult
 
@@ -248,14 +253,26 @@ def _act(
         if (f"rule:{r['rule_id']}", item) not in noted
         and not (str(r["rule_id"]) in whole and (f"rule:{r['rule_id']}", item) in made)
     ]
+    md = res.md if off or not made else d.doc.md
+    still: dict[str, list[dict[str, Any]]] = {}
+    for x in unmet if doc.fix else []:
+        still.setdefault(x.item, []).append(next(r for r in want if f"rule:{r['rule_id']}" == x.source))
+    keep: dict[str, list[str]] = {}
+    for a in [*res.applied, *([] if off else make.applied)]:
+        if a.key in book.entries and "{exhibit}" not in book.entries[a.key].text:
+            keep.setdefault(a.item, []).append(book.text(a.key, ITEM_WORD[dtype]))
+    md, rewritten = rewrite.run(job, doc.key, md, doc.hint, still, want, keep) if still else (md, [])
     record = {
         "asked": [str(r["rule_id"]) for r in want],
         "unmet": [[str(r["rule_id"]), item] for r, item in misses],
         "made": sorted([s.removeprefix("rule:"), i] for s, i in made),
+        "rewritten": rewritten,
     }
+    left = [x for x in unmet if x.item not in rewritten]
+    notes = [f"Response {i}: rewritten to follow the firm's rules, then checked again." for i in rewritten]
     if off or not made:
-        return _done(job, doc, res, res.md, [], [], unmet, [], record)
-    return _done(job, doc, res, d.doc.md, make.applied, make.left, unmet, make.notes, record)
+        return _done(job, doc, res, md, [], [], left, notes, record)
+    return _done(job, doc, res, md, make.applied, make.left, left, [*make.notes, *notes], record)
 
 
 def _done(
@@ -284,7 +301,7 @@ def plan_chars(job: StageJob, rules: list[dict[str, Any]], doc: tg.Document) -> 
     for the estimate before spend; 0 when it is off or no rule reaches it."""
     if not rules or not on(job.firm, job.mode):
         return 0
-    return ROUNDS * (len(SYSTEM) + len(user(rules, doc)))
+    return ROUNDS * (len(SYSTEM) + len(user(rules, doc))) + rewrite.plan_chars(rules, doc)
 
 
 __all__ = ["MAX_TOKENS", "ROUNDS", "STAGE", "SYSTEM", "UNCHECKED", "UNMET", "after", "answer", "asked", "on", "verify"]

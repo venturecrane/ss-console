@@ -442,7 +442,7 @@ def _responses(job: StageJob, doc: StageDoc, rules: list[dict[str, Any]], base: 
     clauses, book, pre = _clauses(job, doc, rules, dtype)
     if not clauses:  # nothing for code to make; still checked once more (check.py)
         res = check.after(job, doc, StageResult(doc.md, left=tuple(pre)), rules, dtype)
-        return _ended(job, doc, rules, res) if res.left or res.applied else StageResult(md=doc.md)
+        return _ended(job, doc, rules, res) if res.left or res.notes else StageResult(md=doc.md)
     d = _Doc(doc.md, doc.hint, book)
     cells, more = _cells(job, doc, d, clauses)
     pre += more
