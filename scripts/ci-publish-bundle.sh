@@ -10,7 +10,8 @@
 # AVAILABLE. It writes NO per-seat pointer.
 #
 # HOW IT IS BUILT. Inside the published core seat image (the image this merge
-# built, else the newest completed image built from main: `fleet bundle-base`),
+# built, else the newest completed image built from main, else the newest one a
+# seat finished its rollout on: `fleet bundle-base`),
 # at the image's own /opt paths, by operator/templates/jobs-runtime.sh, the same
 # script the Dockerfile runs, from this merge's tree. The paths are the ones a
 # seat bind-mounts the bundle on, so no shebang or venv prefix moves. As root,
