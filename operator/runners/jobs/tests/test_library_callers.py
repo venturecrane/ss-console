@@ -64,7 +64,11 @@ WRAPPERS = {(f"{JOBS}/drafting/library_pick.py", "pick_base"): [(f"{JOBS}/drafti
 #: Where each path makes its documents: the functions that ask the adapter.
 CALLERS = {
     "chat_tool": [(f"{CONNECTOR}/server.py", "_render_with_format")],
-    "drafting_job": [(f"{JOBS}/drafting/finish.py", "_render_unit"), (f"{JOBS}/drafting/placing.py", "_place_unit")],
+    "drafting_job": [
+        (f"{JOBS}/drafting/finish.py", "_render_unit"),
+        (f"{JOBS}/drafting/placing.py", "_place_unit"),
+        (f"{JOBS}/drafting/revise/exhibits_run.py", "_lay_index"),
+    ],
     "demand_job": [(f"{JOBS}/demand/run.py", "_select_format"), (f"{JOBS}/demand/run.py", "_build_deliverables")],
 }
 #: The functions that write a document's Word bytes.
@@ -84,6 +88,9 @@ THROUGH = {
     # The stand-alone Index of Exhibits, laid in the file its response was:
     # ``made_in`` is what ``_render_unit`` got from ``library_pick.ranked``.
     (f"{JOBS}/drafting/finish.py", "_alone_index"): "made_in",
+    # The one function both lay the index through (a revision's caller asks
+    # ``pick_base`` itself: ``revise/exhibits_run._lay_index``, in CALLERS).
+    (f"{JOBS}/drafting/finish.py", "lay_alone_index"): "made_in",
     (f"{JOBS}/demand/deliver.py", "render_demand"): "reference",
 }
 #: Chain ends that are not a firm's document made from a library file, each with its reason.

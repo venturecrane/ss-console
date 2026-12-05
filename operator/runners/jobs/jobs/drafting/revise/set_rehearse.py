@@ -219,15 +219,70 @@ def main_set(a: Any) -> int:
     return 0 if rep["ok"] else 1
 
 
-def _main_book(a: Any, rules: list[dict[str, Any]], rec: Path, fmt: dict[str, Any] | None) -> int:
-    """``--book``: the firm-rules path (``book_rehearse.py``), scored per kind of change."""
+def _client(a: Any, rows: dict[str, dict[str, Any]]) -> recorded.RecordedClient:
+    """Recordings by sha; with ``--answers``, keyed answers too (``replay/keyed.py``)."""
+    answers = getattr(a, "answers", None)
+    if answers is None:
+        return recorded.RecordedClient(rows)
+    from ..replay import keyed
+
+    return keyed.KeyedClient(rows, answers=keyed.load(answers))
+
+
+def _book_rep(a: Any, rules: list[dict[str, Any]], rows: dict[str, Any], fmt: Any, work: Path) -> dict[str, Any]:
     from . import book_rehearse
+
+    request = a.request.read_text(encoding="utf-8")
+    client = _client(a, rows)
+    if getattr(a, "exhibits", None) is None:
+        return book_rehearse.rehearse(a.units, request, rules, rows, a.book, work, fmt, client=client)
+    from .. import firm as firm_mod
+    from . import exhibits_rehearse as xr
+
+    if not a.inputs:
+        raise SystemExit("--exhibits needs --inputs (the firm's exhibit table, budget and models)")
+    with xr.offline(a.exhibits, a.page_store) as off:
+        step = xr.ExhibitStep(a.exhibits, firm_mod.load(a.inputs), a.book, off, a.pricing, a.baseline, a.expect)
+        return book_rehearse.rehearse(a.units, request, rules, rows, a.book, work, fmt, client=client, exhibits=step)
+
+
+def print_exhibits(x: dict[str, Any] | None) -> bool:
+    """The exhibit score's lines; True when it found no mismatch."""
+    if x is None:
+        print("  exhibits: not scored (the request held before its base was read)")
+        return False
+    p = x["phrases"]
+    print(f"  exhibits: {x['outcome']}" + (f" ({x['hold']})" if x["hold"] else ""))
+    print(f"  production phrases with a letter: {p['with_letter']} of {p['total']}")
+    print(f"  exhibit_unresolved rows: {len(x['unresolved'])}"
+          + "".join(f"\n    {u['document']} response {u['item']}" for u in x["unresolved"]))  # fmt: skip
+    index = ", ".join(x["index"]) or "none" if x["made_index"] else "no index made"
+    print(f"  index letters: {index}; cited letters: {', '.join(x['cited']) or 'none'}")
+    print(f"  built PDFs: {', '.join(x['pdfs']) or 'none'}")
+    for c in x["categories"]:
+        print(f"    {'OK' if c['ok'] else 'NO'} {c['document']} request {c['request']} Exhibit {c['letter']}: "
+              f"asked {c['expected']} ({c['basis']}), holds {c['found']}")  # fmt: skip
+    for doc, same in x["baseline"].items():
+        print(f"  baseline {doc}: {'byte-identical' if same else 'DIFFERS'}")
+    print(f"  pages needing a read (no stored read, never paid): {x['pages_needing_read']}")
+    print(f"  whose-page looks with no saved answer (never paid): {x['looks_unanswered']}")
+    if not x.get("index_laid_out", True):
+        print("  index layout unproven: written as plain paragraphs; the firm's library file is on the seat")
+    for m in x["mismatches"]:
+        print(f"  MISMATCH: {m}")
+    return bool(x["ok"])
+
+
+def _main_book(a: Any, rules: list[dict[str, Any]], rec: Path, fmt: dict[str, Any] | None) -> int:
+    """``--book``: the firm-rules path (``book_rehearse.py``), scored per kind of change;
+    with ``--exhibits``, the exhibit stage offline and its score (``exhibits_rehearse.py``)."""
+    from ..replay import keyed
 
     rows = _rows(rec) if rec.is_file() else {}
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(a.out or tmp)
         work.mkdir(parents=True, exist_ok=True)
-        rep = book_rehearse.rehearse(a.units, a.request.read_text(encoding="utf-8"), rules, rows, a.book, work, fmt)
+        rep = _book_rep(a, rules, rows, fmt, work)
         (work / "rehearsal.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
     for d in rep["documents"]:
         r = d["responses"]
@@ -242,7 +297,17 @@ def _main_book(a: Any, rules: list[dict[str, Any]], rec: Path, fmt: dict[str, An
     req = rep["request"]
     print(f"request: {req['outcome']}" + (f" ({req['reason']})" if req["reason"] else ""))
     for n in rep["needed"]:
-        print(f"  NEEDS A RECORDING: stage {n['stage']} sha {n['sha']}")
+        print(
+            f"  NEEDS A RECORDING: stage {n['stage']} sha {n['sha']}"
+            + (" (two keyed answers fit)" if n.get("ambiguous") else "")
+        )
+    for k in rep.get("keyed") or []:
+        print(f"  KEYED: stage {k['stage']} answered by {k['id']} (sha {k['sha'][:12]})")
+    for stage in keyed.unproven(rep.get("keyed") or []):
+        n = sum(k["stage"] == stage for k in rep["keyed"])
+        print(f"  {keyed.label(stage)} unproven: {n} answer(s) keyed, not the model's")
     ok = req["outcome"] == "delivered" and all(d["responses"]["extra"] == 0 for d in rep["documents"])
+    if "exhibits" in rep:
+        ok = print_exhibits(rep["exhibits"]) and ok
     print("REHEARSAL OK" if ok else "REHEARSAL REFUSED")
     return 0 if ok else 1

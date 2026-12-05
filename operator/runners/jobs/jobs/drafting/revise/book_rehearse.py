@@ -68,6 +68,15 @@ class RehearsalRun:
         p = self.dirs[k] / "set_type"
         return (p.read_text(encoding="utf-8").strip() or None) if p.is_file() else None
 
+    def _doc(self, k: int) -> tg.Document:
+        return tg.read((self._udir(k) / "base.md").read_text(encoding="utf-8"), self._hint(k))
+
+    def paper(self) -> str:
+        """The paper the job lays a new document on (``Finish.paper``): the firm's format, the request's words."""
+        from ..pleading import paper_for
+
+        return paper_for(self.firm.data["format"], self.cls, str(self.job.request_text or ""))
+
     def _scoped(self) -> list[int]:
         return [k for k in range(len(self.units)) if (self._ujson(k, "base.json") or {}).get("in_scope")]
 
@@ -105,9 +114,11 @@ def _scores(run: RehearsalRun, bk: Any) -> list[dict[str, Any]]:
 
 def rehearse(
     units_dir: Path, request: str, rules: list[dict[str, Any]], recordings: dict[str, Any], book_path: Path,
-    work: Path, fmt: Any = None,
+    work: Path, fmt: Any = None, *, client: recorded.RecordedClient | None = None, exhibits: Any = None,
 ) -> dict[str, Any]:  # fmt: skip
-    client = recorded.RecordedClient(recordings)
+    """``client``: the model's answers (default: ``recordings`` by sha; ``replay/keyed.py`` adds keyed
+    answers). ``exhibits``: an :class:`ExhibitStep` to run the exhibit stage offline and score it."""
+    client = client if client is not None else recorded.RecordedClient(recordings)
     door = recorded.doorway(work, client)
 
     def ask(stage: str, system: str, user: str, max_tokens: int) -> str:
@@ -116,13 +127,19 @@ def rehearse(
         return door.call(stage, model="recorded", system=system, messages=msgs, max_tokens=max_tokens).text
 
     run = RehearsalRun(units_dir, work, request, book_path, ask, fmt)
+    if exhibits is not None:
+        exhibits.attach(run, client)
     outcome = {"outcome": "delivered", "reason": ""}
     based = False  # a request held at the base check has no base to score (no ``base.md`` was written)
     try:
         run.base(rules)
         based = True
+        if exhibits is not None:
+            exhibits.before_values(run)
         book_run.values(run)
         book_run.render_set(run)
+        if exhibits is not None:
+            exhibits.after_render(run)
         if not any((run._ujson(k, "render.json") or {}).get("out") for k in range(len(run.units))):
             outcome = {"outcome": "held", "reason": "revise_unchanged: no filed response would change"}
     except recorded.NeedsModelCall as exc:
@@ -132,7 +149,7 @@ def rehearse(
     docs = _scores(run, book_run.book(run)) if based and outcome["outcome"] != "incomplete" else []
     kinds = {kind: {c: sum(d["kinds"][kind][c] for d in docs) for c in ("correct", "missed", "extra")}
              for kind in score.KINDS}  # fmt: skip
-    return {
+    rep: dict[str, Any] = {
         "request": outcome,
         "documents": docs,
         "totals": {
@@ -141,7 +158,11 @@ def rehearse(
             "kinds": kinds,
         },  # fmt: skip
         "needed": client.needed,
+        "keyed": list(getattr(client, "keyed", [])),
     }
+    if exhibits is not None:
+        rep["exhibits"] = exhibits.score(run, book_run.book(run)) if based else None
+    return rep
 
 
 __all__ = ["RehearsalRun", "rehearse"]

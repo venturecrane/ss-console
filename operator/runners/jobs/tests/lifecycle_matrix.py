@@ -1073,8 +1073,37 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
      "test_drafting_rulebook_stage.py::test_a_conflict_is_left_on_its_response_and_named"),
     ("rule_recheck_miss_delivers_as_given", "rule_unmet_recheck", "smd", ("delivered",), "", "smd_noted",
      "test_drafting_rulebook_stage.py::test_a_made_sentence_the_recheck_cannot_find_returns_the_whole_document_as_given"),
-    ("rule_no_index_production_set_files", "rule_left", "smd", ("delivered",), "", "notes_only",
+    # Rule keeper R2 (2026-12-04) narrowed this row: a production set with no index files as R1 files
+    # it only where the firm's exhibit build is off or unproven. With the build on, the rows below.
+    # Its ending is R1's on main, unchanged (lead's ruling, 2026-12-04): rule_left, notes only.
+    ("rule_no_index_production_set_files_with_the_exhibit_build_off", "rule_left", "smd", ("delivered",), "",
+     "notes_only",
      "test_drafting_revise_onepath_review.py::test_a_firm_rule_the_stage_left_files_the_change_and_names_the_rule"),
+    # Rule keeper R2 (2026-12-04): a revision of production responses with no index gets the first
+    # draft's exhibit build. Example 1: the exhibit PDFs and the index filed first, then the responses.
+    ("revise_delivers_exhibits_and_index", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_exhibits.py::test_example_1_the_exhibits_and_the_index_are_filed_first_then_the_responses"),
+    # Example 2: a letter with no document; that response as filed, the notes name the letter.
+    ("revise_cited_letter_with_no_pdf_left_as_filed", "exhibit_unresolved", "smd", ("delivered",),
+     "{item}: the exhibit it names could not be matched to a file, so it is left as drafted", "smd_noted",
+     "test_drafting_revise_exhibits.py::test_example_2_a_letter_with_no_document_leaves_that_response_as_filed_and_names_it"),
+    # Example 3: a hand-filed index pairs by name; hand-filed exhibits it cannot pair hold before spend.
+    ("revise_hand_filed_index_paired_by_name", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_exhibits.py::test_example_3_a_hand_filed_index_is_paired_by_name_and_nothing_is_built"),
+    ("revise_hand_filed_exhibits_held_before_spend", "exhibit_hold", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_revise_exhibits.py::test_example_3_hand_filed_exhibits_it_cannot_pair_hold_before_any_spend"),
+    # Example 4: over the exhibit limit the exhibits hold; the revision is still delivered.
+    ("revise_exhibits_over_limit_held_revision_delivered", "exhibit_hold", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_revise_exhibits.py::test_example_4_over_the_exhibit_limit_the_exhibits_hold_and_the_revision_is_delivered"),
+    # Example 5: an index already pairs; nothing is built and the output is today's.
+    ("revise_index_already_paired_builds_nothing", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_exhibits.py::test_example_5_an_index_already_paired_builds_nothing_and_files_what_it_files_today"),
+    # Example 6: a stop after an upload; the resume files each file exactly once.
+    ("revise_exhibits_resume_files_each_once", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_exhibits.py::test_example_6_a_stop_after_each_upload_resumes_and_files_each_file_once"),
+    # The plan's falsifier: a source document deleted on the matter holds the exhibits.
+    ("revise_exhibit_source_deleted_held", "exhibit_hold", "smd", ("delivered",), "", "smd_noted",
+     "test_drafting_revise_exhibits.py::test_a_source_document_deleted_on_the_matter_holds_the_exhibits_and_files_no_letter"),
     ("rule_missing_book_ground_delivers", "rule_left", "smd", ("delivered",), "", "notes_only",
      "test_drafting_rulebook_first_draft.py::test_a_first_draft_gated_before_the_check_is_gated_again_and_named"),
     ("rule_shared_sentence_never_cut", "rule_left", "smd", ("delivered",), "", "notes_only",
