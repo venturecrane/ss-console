@@ -32,6 +32,7 @@ _PROOF_WORDS = {
     "update_held": "the update into the delivered chronology could not go on",
     "upload_held": "filing or retiring the document on the matter did not finish",
     "stage_refused": "a stage refused its own input",
+    "redo_held": "a redo SMD asked to hold before filing is rendered and reviewed and waits on SMD, not a failure; the firm was told nothing",
     "limit_held": "a cost cap, budget or page allowance held it",
     "identity_held": "a record in the file names another person; the firm was asked",
     "job_stopped": "it held, failed or is waiting on its lane's proof; the requester was told nothing, by design",

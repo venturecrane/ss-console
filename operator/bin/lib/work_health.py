@@ -34,7 +34,7 @@ from typing import Any, Optional
 
 import yaml
 
-from bin.lib import job_lanes, seat_purpose, work_health_drafting
+from bin.lib import job_lanes, seat_purpose, work_health_drafting, work_health_smd_holds
 
 CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "work-health.yaml"
 
@@ -555,24 +555,38 @@ def job_items(
                 # Ended on purpose by a person ("superseded": a relaunch replaced
                 # this attempt): decided work, not open work.
                 continue
-            why = f" ({reason})" if reason else ""
-            kind = "job_held" if state == "HELD" else "job_failed"
-            out.append(
-                item(
-                    seat,
-                    kind,
-                    f"{job.lane}:{job.job_id}:{state}:{len(job.events)}",
-                    ts,
-                    f"The {name} {ENDED_BAD[state]}{why} at {hhmm(ts)}.",
-                    work_health_drafting.next_step(job.lane, reason)
-                    or "Decide: rerun, release, or tell the requester why; nothing reaches them until someone does.",
-                    job=job.job_id,
-                )
-            )
+            out.append(_waiting_on_smd(seat, job, name, state, reason) or _ended_item(seat, job, name))
         elif state == "DELIVERED":
             out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now))
                     if i is not None]  # fmt: skip
     return out
+
+
+def _ended_item(seat: str, job: Job, name: str) -> Item:
+    """A job that ended held or failed: open work until someone decides."""
+    ts, state, reason = job.last
+    why = f" ({reason})" if reason else ""
+    kind = "job_held" if state == "HELD" else "job_failed"
+    return item(
+        seat,
+        kind,
+        f"{job.lane}:{job.job_id}:{state}:{len(job.events)}",
+        ts,
+        f"The {name} {ENDED_BAD[state]}{why} at {hhmm(ts)}.",
+        work_health_drafting.next_step(job.lane, reason)
+        or "Decide: rerun, release, or tell the requester why; nothing reaches them until someone does.",
+        job=job.job_id,
+    )
+
+
+def _waiting_on_smd(seat: str, job: Job, name: str, state: str, reason: Optional[str]) -> Optional[Item]:
+    """The waiting line for a hold SMD asked for (``work_health_smd_holds``), else None."""
+    said = work_health_smd_holds.said(job.lane, state, reason)
+    if said is None:
+        return None
+    ts = job.last[0]
+    return item(seat, "job_held", f"{job.lane}:{job.job_id}:{reason}:{len(job.events)}", ts,
+                f"The {name} {said[0]} (since {hhmm(ts)}).", said[1], job=job.job_id)  # fmt: skip
 
 
 def _noted_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> Optional[Item]:

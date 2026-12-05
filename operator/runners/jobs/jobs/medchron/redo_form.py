@@ -443,6 +443,11 @@ def _parser() -> argparse.ArgumentParser:
         metavar="YYYY-MM-DD",
         help="another incident the claim names; joins the delivered job's incident dates (repeatable)",
     )
+    ap.add_argument(
+        "--hold-before-file",
+        action="store_true",
+        help="render and review the redo, then hold it for SMD before it files (jobs.medchron.redo_release)",
+    )
     return ap
 
 
@@ -475,6 +480,8 @@ def main(argv: list[str] | None = None) -> int:
             request["redo"]["handled"] = list(a.handled)
         if a.incident_date:
             request["redo"]["incident_dates"] = incident_dates(a.incident_date)
+        if a.hold_before_file:
+            request["redo"]["hold_before_file"] = True
         from . import config as config_mod, redo_plan
 
         cfg = config_mod.load(d.firm_config)

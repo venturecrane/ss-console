@@ -738,12 +738,7 @@ class MedchronVerbs:
         if redone is not None:
             meta["redo"] = redone
         if state == "delivered" and isinstance(fields.get("delivery"), dict):
-            d = fields["delivery"]
-            meta["files"] = [
-                {"name": f.get("name"), "sha256": f.get("sha256"), "bytes": f.get("bytes")}
-                for f in (d.get("files") or [])
-                if isinstance(f, dict)
-            ][:50]
+            meta.update(medchron_redo.delivered_meta(fields["delivery"]))
         self._audit(AUDIT_TYPE[state], run_meta.add(page_store_meta.add(meta, store), run), row["matter_id"])
         return {"ok": True, "job": self._db.project(row)}
 

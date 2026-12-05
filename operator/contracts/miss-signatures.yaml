@@ -268,6 +268,11 @@ codes:
       redo_no_collapse,
       redo_unseeded,
       redo_refused,
+      # 2026-12-04 (medchron/redo_hold.py): a redo SMD asked to hold before it
+      # files (redo_form --hold-before-file) parks at upload exit 6 or 8 as
+      # redo_held_for_smd, SMD's own wait and never a failure; upload exit 7
+      # (SMD's replacement over 85% of the delivered pages) is redo_no_collapse.
+      redo_held_for_smd,
       merge_lost_citation,
       merge_lost_paragraph,
       merge_lost_entry,
