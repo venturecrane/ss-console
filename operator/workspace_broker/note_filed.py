@@ -4,27 +4,30 @@ command passes as ``filed``, and which of them a delivery proof vouches for.
 A sha vouches only when it is on a ``DELIVERY_PROVEN`` row whose job is a job
 in the answered email's thread (2026-12-02, review r39): a document filed on
 another matter, or for another request, is no evidence for this note's numbers.
-The job's request email is placed in a thread the way the hand-filing gate
-places it (``runners/jobs/jobs/hand_filing_gate.py``, which this package cannot
-import): its row in the request index ``requests.db``, by its Graph id or its
-RFC id, and that row's ``thread_ref`` (the Graph conversation id). Anything
-that cannot be read vouches for nothing.
+The job's request email is placed in a thread by asking the seat's own
+mailbox which conversation it is in (``thread_of``: its Graph id, or its RFC
+id, to its ``conversationId``). Until 2026-12-04 it read the agent's request
+index ``/opt/data/requests.db``, which the broker's uid cannot open on a seat
+(hermes 0700/0640): every hand-filed note with ``filed`` was refused as "not
+recorded as filed" on A&P that evening although its proof row existed. The
+mailbox is the authority the broker already reads for the answered email, and
+an agent-written store is no basis for the broker's check anyway. A job whose
+request the mailbox does not hold vouches for nothing; a mailbox that cannot
+be read raises ``ThreadUnreadable``, a refusal of its own, never "not filed".
 """
 
 from __future__ import annotations
 
-import os
 import re
 import sqlite3
-from typing import Any
+from typing import Any, Callable
 
-from . import job_lanes, seat_layout
+from . import job_lanes
 
 #: The documents a reply note may cite as filed with it, and their text in all.
 MAX_FILED = 20
 MAX_FILED_CHARS = 2_000_000
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
-REQUEST_INDEX_ENV = "SMD_REQUEST_INDEX_DB_PATH"
 
 #: Each lane's job's request email: every lane's jobs are ``<lane>_jobs`` in
 #: the audit db, keyed ``id`` (the records lane's ``job_id``). The lanes are
@@ -41,11 +44,21 @@ _PROVEN_SQL = (
     "FROM audit_log a, json_each(CASE WHEN json_valid(a.metadata) THEN a.metadata ELSE '{}' END,'$.files') f "
     "WHERE a.action_type='DELIVERY_PROVEN'"
 )
-_THREAD_SQL = "SELECT thread_ref FROM requests WHERE vendor_message_id=? OR internet_message_id=?"
 
 
 class FiledRefused(ValueError):
     """``filed`` is malformed; nothing was recorded."""
+
+
+class ThreadUnreadable(RuntimeError):
+    """The mailbox could not say which conversation a job's request email is
+    in: "could not tell" is refused as itself, never as "not filed"."""
+
+    def reason(self) -> str:
+        return (
+            "the mailbox could not say which conversation the filing job's request email is in "
+            f"({self}); nothing was recorded. Run it again; if it repeats, the mailbox read is failing"
+        )
 
 
 def filed_of(raw: Any) -> list[dict[str, str]]:
@@ -67,8 +80,24 @@ def filed_of(raw: Any) -> list[dict[str, str]]:
     return [{"sha256": k, "text": out[k]} for k in sorted(out)]
 
 
-def request_index_path() -> str:
-    return os.environ.get(REQUEST_INDEX_ENV) or seat_layout.REQUESTS_DB
+def mailbox_thread(ops: Any) -> Callable[[str], str]:
+    """A job's request email's conversation id, read from this seat's mailbox
+    by its RFC id (``<...>``) or its Graph id; "" when the mailbox does not
+    hold it as a received message. Raises ``ThreadUnreadable`` when it cannot look."""
+    from . import msgraph_lookup
+    from .msgraph_ops import MsGraphRefused, MsGraphTransportError
+
+    def thread_of(ref: str) -> str:
+        try:
+            if ref.strip().startswith("<"):
+                found = msgraph_lookup.find_received(ops, ref)
+            else:
+                found = msgraph_lookup.received_by_graph_id(ops, ref)
+        except (MsGraphTransportError, MsGraphRefused) as exc:
+            raise ThreadUnreadable(str(exc)[:200]) from None
+        return str((found or {}).get("conversation_id") or "")
+
+    return thread_of
 
 
 def _proofs(audit_db: str, shas: set[str]) -> dict[str, set[tuple[str, str]]]:
@@ -105,29 +134,23 @@ def _request_ref(conn: sqlite3.Connection, lane: str, job_id: str) -> str:
     return str(row[0]) if row and row[0] else ""
 
 
-def _in_thread(audit_db: str, request_db: str, jobs: set[tuple[str, str]], thread: str) -> set[tuple[str, str]]:
-    """The jobs whose request email is in ``thread``."""
+def _in_thread(
+    audit_db: str, jobs: set[tuple[str, str]], thread: str, thread_of: Callable[[str], str]
+) -> set[tuple[str, str]]:
+    """The jobs whose request email is in ``thread``. ``thread_of`` raises
+    ``ThreadUnreadable`` when the mailbox cannot be read."""
     audit = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
     try:
         refs = {job: _request_ref(audit, *job) for job in jobs}
     finally:
         audit.close()
-    index = sqlite3.connect(f"file:{request_db}?mode=ro", uri=True, timeout=5.0)
-    try:
-        here = set()
-        for job, ref in refs.items():
-            row = index.execute(_THREAD_SQL, (ref, ref)).fetchone() if ref else None
-            if row is not None and row[0] and str(row[0]) == thread:
-                here.add(job)
-    finally:
-        index.close()
-    return here
+    return {job for job, ref in refs.items() if ref and thread_of(ref) == thread}
 
 
-def unproven(audit_db: str | None, shas: list[str], thread: str, request_db: str | None = None) -> list[str]:
+def unproven(audit_db: str | None, shas: list[str], thread: str, thread_of: Callable[[str], str]) -> list[str]:
     """The shas no ``DELIVERY_PROVEN`` row of a job in ``thread`` (the answered
-    email's conversation id) carries. Every sha when ``thread`` is unknown or a
-    store cannot be read (fail closed)."""
+    email's conversation id) carries. Every sha when ``thread`` is unknown or
+    the audit db cannot be read (fail closed); ``ThreadUnreadable`` propagates."""
     if not shas:
         return []
     if not audit_db or not thread:
@@ -135,10 +158,10 @@ def unproven(audit_db: str | None, shas: list[str], thread: str, request_db: str
     try:
         proofs = _proofs(audit_db, set(shas))
         jobs = {job for pairs in proofs.values() for job in pairs}
-        here = _in_thread(audit_db, request_db or request_index_path(), jobs, thread) if jobs else set()
+        here = _in_thread(audit_db, jobs, thread, thread_of) if jobs else set()
     except sqlite3.Error:
         return list(shas)
     return [s for s in shas if not (proofs.get(s, set()) & here)]
 
 
-__all__ = ["MAX_FILED", "MAX_FILED_CHARS", "REQUEST_INDEX_ENV", "FiledRefused", "filed_of", "unproven"]
+__all__ = ["MAX_FILED", "MAX_FILED_CHARS", "FiledRefused", "ThreadUnreadable", "filed_of", "mailbox_thread", "unproven"]

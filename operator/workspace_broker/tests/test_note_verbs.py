@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+import urllib.error
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -45,9 +47,47 @@ def _message(**over) -> dict:
     }
 
 
+class _Box(rb.FakeMailbox):
+    """The fake mailbox, also holding each filing job's request email
+    (``requests``), found by its Graph id or its RFC id the way Graph answers
+    them; ``requests_fail`` makes those reads fail the way a mailbox outage does."""
+
+    def __init__(self, **over) -> None:
+        super().__init__(**over)
+        self.requests: list[dict] = []
+        self.requests_fail = False
+
+    def __call__(self, request, timeout=None):
+        url = request.full_url
+        decoded = urllib.parse.unquote(url)
+        hit = None
+        if request.method == "GET" and "internetMessageId eq" in decoded:
+            asked = decoded.split("internetMessageId eq '", 1)[1].split("'", 1)[0]
+            hit = [m for m in self.requests if m["internetMessageId"] == asked] or None
+        elif request.method == "GET" and "/messages/" in url and rb.GRAPH_ID not in url:
+            asked = urllib.parse.unquote(url.split("/messages/", 1)[1].split("?", 1)[0])
+            hit = [m for m in self.requests if m["id"] == asked]
+            if not hit:  # Graph answers an id the mailbox does not hold with 404
+                self.calls.append((request.method, url))
+                raise urllib.error.HTTPError(url, 404, "nf", {}, None)  # type: ignore[arg-type]
+        if hit is None:
+            return super().__call__(request, timeout)
+        self.calls.append((request.method, url))
+        if self.requests_fail:
+            raise urllib.error.HTTPError(url, 503, "busy", {}, None)  # type: ignore[arg-type]
+        body = {"value": hit} if "internetMessageId eq" in decoded else hit[0]
+        return rb._Response(json.dumps(body))
+
+
+#: Each test broker's mailbox, so a job's request email can be put in it.
+_BOXES: dict[str, _Box] = {}
+
+
 def _seat(tmp_path: Path, **over) -> tuple[rb.Broker, rb.FakeMailbox]:
-    box = rb.FakeMailbox(**_message(**over))
-    return rb._broker(tmp_path, box), box
+    box = _Box(**_message(**over))
+    broker = rb._broker(tmp_path, box)
+    _BOXES[broker.audit_db_path] = box
+    return broker, box
 
 
 def _call(broker, action: str, uid: int | None = 0, pid: int = ROOT_PID, **req) -> dict:
@@ -306,16 +346,10 @@ _JOB_SQL = {
 }
 
 
-@pytest.fixture(autouse=True)
-def _request_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every test's request index is its own (``note_filed.REQUEST_INDEX_ENV``)."""
-    monkeypatch.setenv(note_filed.REQUEST_INDEX_ENV, str(tmp_path / "requests.db"))
-
-
 def _place(broker, lane: str, job_id: str, request_ref: str, thread: str) -> None:
     """A job of ``lane`` whose request email is in ``thread``: its row in the
-    audit db's job table and the request's row in the request index, keyed the
-    way the seat keys them (the Graph id, else the RFC id)."""
+    audit db's job table, and the request email in the seat's mailbox, found by
+    the job's request_ref (its RFC id, else its Graph id)."""
     create, insert = _JOB_SQL[lane]
     conn = sqlite3.connect(broker.audit_db_path)
     try:
@@ -324,17 +358,20 @@ def _place(broker, lane: str, job_id: str, request_ref: str, thread: str) -> Non
         conn.commit()
     finally:
         conn.close()
-    index = sqlite3.connect(str(Path(broker.audit_db_path).parent / "requests.db"))
-    try:
-        index.execute(
-            "CREATE TABLE IF NOT EXISTS requests (vendor_message_id TEXT PRIMARY KEY, internet_message_id TEXT, "
-            "thread_ref TEXT)"
-        )
-        graph, rfc = (None, request_ref) if request_ref.startswith("<") else (request_ref, None)
-        index.execute("INSERT OR REPLACE INTO requests VALUES (?, ?, ?)", (graph or f"G-{job_id}", rfc, thread))
-        index.commit()
-    finally:
-        index.close()
+    rfc = request_ref if request_ref.startswith("<") else f"<req-{job_id}@firm.example>"
+    graph = f"AAMkREQ{job_id}=" if request_ref.startswith("<") else request_ref
+    _BOXES[broker.audit_db_path].requests.append(
+        {
+            "id": graph,
+            "from": {"emailAddress": {"address": COLLEAGUE}},
+            "replyTo": [],
+            "conversationId": thread,
+            "receivedDateTime": rb.RECEIVED,
+            "isDraft": False,
+            "internetMessageId": rfc,
+            "parentFolderId": rb.INBOX,
+        }
+    )
 
 
 def _prove(broker, *shas: str, lane: str = "drafting", job_id: str = HERE_JOB, thread: str = "CONV-1") -> None:
@@ -505,27 +542,59 @@ def test_a_proof_of_a_job_in_another_thread_vouches_for_nothing(tmp_path: Path) 
     assert _record_facts(broker)["accepted"] is True
 
 
-@pytest.mark.parametrize("why", ["no job row", "no request index row", "unknown lane", "index unreadable"])
-def test_a_proof_whose_thread_cannot_be_placed_vouches_for_nothing(tmp_path: Path, why: str, monkeypatch) -> None:
+@pytest.mark.parametrize("why", ["no job row", "request not in the mailbox", "unknown lane"])
+def test_a_proof_whose_thread_cannot_be_placed_vouches_for_nothing(tmp_path: Path, why: str) -> None:
     broker, _ = _seat(tmp_path)
-    _prove(broker, SHA_A)
+    if why == "request not in the mailbox":  # a Graph-id request, not the answered email itself
+        _prove(broker, SHA_A, lane="records", job_id="01HEREJOBRECORDSAAAAAAAAAA")
+    else:
+        _prove(broker, SHA_A)
     conn = sqlite3.connect(broker.audit_db_path)
-    index = sqlite3.connect(str(tmp_path / "requests.db"))
     try:
         if why == "no job row":
             conn.execute("DELETE FROM drafting_jobs")
-        elif why == "no request index row":
-            index.execute("DELETE FROM requests")
         elif why == "unknown lane":
             conn.execute("UPDATE audit_log SET metadata=replace(metadata,'\"drafting\"','\"elsewhere\"')")
         conn.commit()
-        index.commit()
     finally:
         conn.close()
-        index.close()
-    if why == "index unreadable":
-        monkeypatch.setenv(note_filed.REQUEST_INDEX_ENV, str(tmp_path / "missing" / "requests.db"))
-    assert _record_facts(broker)["accepted"] is False
+    if why == "request not in the mailbox":
+        _BOXES[broker.audit_db_path].requests.clear()
+    out = _record_facts(broker)
+    assert out["accepted"] is False and "not recorded as filed" in out["reason"]
+    assert _notes(broker) == []
+
+
+def test_a_mailbox_that_cannot_be_read_is_its_own_refusal(tmp_path: Path) -> None:
+    """FALSIFIER (2026-12-04, A&P): the broker could not open the agent's
+    request index, and every hand-filed note was refused as "not recorded as
+    filed" although its proof row existed. A read failure now says so, and
+    nothing is recorded; the same note passes once the mailbox answers."""
+    broker, box = _seat(tmp_path)
+    _prove(broker, SHA_A)
+    box.requests_fail = True
+    out = _record_facts(broker)
+    assert out["accepted"] is False and "mailbox could not say" in out["reason"]
+    assert "not recorded as filed" not in out["reason"]
+    assert _notes(broker) == []
+    box.requests_fail = False
+    assert _record_facts(broker)["accepted"] is True
+
+
+def test_the_check_never_opens_the_agents_request_index(tmp_path: Path, monkeypatch) -> None:
+    """FALSIFIER: on a seat the broker's uid cannot read /opt/data/requests.db.
+    The proof is placed from the mailbox alone, so a sqlite open of any path
+    but the audit db would fail this test."""
+    broker, _ = _seat(tmp_path)
+    _prove(broker, SHA_A)
+    real = sqlite3.connect
+
+    def only_audit(target, *a, **k):
+        assert "requests.db" not in str(target)
+        return real(target, *a, **k)
+
+    monkeypatch.setattr(note_filed.sqlite3, "connect", only_audit)
+    assert _record_facts(broker)["accepted"] is True
 
 
 @pytest.mark.parametrize("bad", ["not json {", json.dumps({"lane": "drafting", "files": ["x", 3]})])
