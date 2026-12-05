@@ -39,6 +39,7 @@ INSTALLS = "/opt/data/installs"
 JOBS_BIN = "/opt/jobs/.venv/bin/jobs"
 JOBS_BUNDLE = "/opt/jobs"
 JOBS_DATA = "/opt/data/jobs"
+JOBS_PAGE_INDEX = "/opt/data/jobs/page-index"
 JOBS_PRICING = "/opt/jobs/anthropic_pricing.json"
 JOBS_PYTHON = "/opt/jobs/.venv/bin/python"
 JOBS_QUEUE = "/run/smd-jobs/queue"
@@ -101,6 +102,7 @@ PATHS: dict[str, str] = {
     "jobs_bin": JOBS_BIN,
     "jobs_bundle": JOBS_BUNDLE,
     "jobs_data": JOBS_DATA,
+    "jobs_page_index": JOBS_PAGE_INDEX,
     "jobs_pricing": JOBS_PRICING,
     "jobs_python": JOBS_PYTHON,
     "jobs_queue": JOBS_QUEUE,
