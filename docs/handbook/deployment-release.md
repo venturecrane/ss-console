@@ -571,7 +571,11 @@ Two workflows run the release (ADR 0096).
   in `scripts/lib/seat-registries.ts` and written into
   `operator/fleet/rings.yaml`). Twenty client seats cost about two seat
   restarts after staging, not four waves or a two-hour line, and a defect only
-  a client seat shows stops at the canary. Between waves the run asks whether a
+  a client seat shows stops at the canary. A canary that does not finish (still
+  busy with a client job after the wait, or no verdict on whether the release
+  works) proves nothing, so the rest of the ring waits; the next run tries the
+  release on another seat of the ring first, so one stuck seat never holds the
+  ring back (2026-12-04). Between waves the run asks whether a
   newer image has landed and hands off to the next run if so. Each ring takes the newest
   release that has baked on the ring before it: the newest goes as far as its
   own bakes allow, and while it waits, an older release that already passed the

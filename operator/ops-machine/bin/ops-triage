@@ -212,7 +212,18 @@ report_err="$STATE/triage-report-$now.err"
      "Bash(operator/bin/seat-probe.sh:*)" "Bash(python3 operator/bin/work-health.py:*)" \
      "Bash(.claude/bin/requests:*)" "Bash(.claude/bin/register list:*)" "Bash(gh pr list:*)" "Bash(gh issue list:*)" \
    --output-format text) > "$report" 2> "$report_err"
-echo "agent exit=$?"
+agent_rc=$?
+echo "agent exit=$agent_rc"
+# A failed agent with no report has triaged nothing. Until 2026-12-04 its exit
+# was only echoed: empty stdout fell to "format not followed", the email body
+# came out empty, the empty-body branch committed the window and the heartbeat
+# pinged healthy, so the NEW items were never looked at. Now the window stays
+# where it was, the non-zero exit pings /fail, and the next hour retries.
+# A failed agent that still wrote a well-formed report is handled as before.
+if [ "$agent_rc" -ne 0 ] && ! grep -q '^Subject: ' "$report"; then
+  echo "agent failed (exit $agent_rc) and wrote no Subject line; window not committed, next hour retries; stdout $report, stderr $report_err"
+  exit "$agent_rc"
+fi
 
 # The subject is the FIRST "Subject: " line, wherever it is; that line (and the
 # blank line after it) is dropped from the emailed body.
@@ -255,7 +266,16 @@ email="$STATE/triage-email-$now.txt"
 } > "$email"
 # An email with nothing in it is not sent: Resend refuses an empty text with a
 # 422, which would keep the window and report this run as failed.
-if ! grep -q '[^[:space:]]' "$email"; then echo "empty email body; nothing sent; report kept at $report"; commit_window; exit 0; fi
+# The window moves on only for a report the agent finished: one that exited 0
+# and carried its Subject line. An empty body from anything else is a run that
+# triaged nothing, so it keeps the window and fails (tests/ops-triage.test.ts).
+if ! grep -q '[^[:space:]]' "$email"; then
+  if [ "$agent_rc" -ne 0 ] || [ -z "$subject_line" ]; then
+    echo "empty email body from an unfinished agent run (exit $agent_rc); window not committed; report kept at $report"
+    exit 1
+  fi
+  echo "empty email body; nothing sent; report kept at $report"; commit_window; exit 0
+fi
 send_email "$subject" "$email"
 sent=$?
 # An unsent report keeps the window, so the same items are triaged next hour,

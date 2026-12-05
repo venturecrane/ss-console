@@ -14,7 +14,7 @@
  * GIT_* IS STRIPPED and `git` is a stub: the script fetches and detaches its
  * repo clone, and this fixture must never touch the real repository.
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -62,7 +62,13 @@ const SIZE_OK: SizeCheck = {
 function runTriageSilently(
   agentOut: string,
   agentErr = '',
-  opts: { size?: SizeCheck; home?: string; miss?: { out: string; rc: number } } = {}
+  opts: {
+    size?: SizeCheck
+    home?: string
+    miss?: { out: string; rc: number }
+    agentRc?: number
+    expectExit?: number
+  } = {}
 ): string {
   const home = opts.home ?? mkdtempSync(join(tmpdir(), 'ops-triage-'))
   if (!opts.home) homes.push(home)
@@ -71,6 +77,7 @@ function runTriageSilently(
   writeFileSync(join(home, 'wh-body.txt'), WORK_HEALTH_BODY)
   writeFileSync(join(home, 'agent-out.txt'), agentOut)
   writeFileSync(join(home, 'agent-err.txt'), agentErr)
+  writeFileSync(join(home, 'agent-rc.txt'), String(opts.agentRc ?? 0))
   const size = opts.size ?? SIZE_OK
   writeFileSync(join(home, 'size-out.txt'), size.out)
   writeFileSync(join(home, 'size-rc.txt'), String(size.rc))
@@ -87,7 +94,7 @@ if [ "$1" = bash ] && [ "\${2##*/}" = ops-workspace-size ] && [ "$3" = check ]; 
   cat "$HOME/size-out.txt"; exit "$(cat "$HOME/size-rc.txt")"
 fi
 if [ "$1" = python3 ] && [ "$2" = bin/miss-collect.py ]; then cat "$HOME/miss-out.txt"; exit "$(cat "$HOME/miss-rc.txt")"; fi
-if [ "$1" = claude ]; then cat "$HOME/agent-out.txt"; cat "$HOME/agent-err.txt" >&2; exit 0; fi
+if [ "$1" = claude ]; then cat "$HOME/agent-out.txt"; cat "$HOME/agent-err.txt" >&2; exit "$(cat "$HOME/agent-rc.txt")"; fi
 if [ "$1" = python3 ] && [ "$2" = - ]; then
   cat >/dev/null
   printf '%s' "$3" > "$HOME/sent-subject"; cp "$4" "$HOME/sent-body"; printf '%s\\n' "$3" >> "$HOME/sent-all"
@@ -122,7 +129,13 @@ esac
     if (v !== undefined && !k.startsWith('GIT_')) env[k] = v
   env.HOME = home
   env.PATH = `${join(home, 'fakebin')}:${process.env.PATH ?? '/usr/bin:/bin'}`
-  execFileSync('bash', [SCRIPT], { env, stdio: 'pipe' })
+  const run = spawnSync('bash', [SCRIPT], { env, stdio: 'pipe' })
+  if (run.status !== (opts.expectExit ?? 0)) {
+    throw new Error(
+      `ops-triage exited ${run.status}, expected ${opts.expectExit ?? 0}; log:\n` +
+        execFileSync('bash', ['-c', 'cat "$1"/logs/*', '_', home]).toString()
+    )
+  }
   return home
 }
 
@@ -233,6 +246,45 @@ describe('ops-triage report subject', () => {
     const { subject, body } = runTriage('I could not finish.\n')
     expect(subject).toBe('[SMD Ops] Triage: report (format not followed)')
     expect(body).toContain('I could not finish.')
+  })
+
+  // 2026-12-04 review: a failed agent with empty stdout and only infisical's
+  // banner on stderr used to fall to an empty email, commit the window and
+  // ping healthy, so the new items were never triaged.
+  it('keeps the window and fails when the agent exits non-zero without a report', () => {
+    const home = mkdtempSync(join(tmpdir(), 'ops-triage-'))
+    homes.push(home)
+    writeFileSync(join(home, '.ops-hc-url'), 'https://hc.invalid/x')
+    runTriageSilently('', '', { home, agentRc: 1, expectExit: 1 })
+    expect(existsSync(join(home, 'sent-subject'))).toBe(false)
+    expect(existsSync(join(home, 'state', 'triage-since'))).toBe(false)
+    const pinged = readFileSync(join(home, 'curl-log'), 'utf8')
+    expect(pinged).toContain('https://hc.invalid/x/fail')
+    expect(pinged).not.toMatch(/hc\.invalid\/x\s*$/m)
+  })
+
+  it('keeps the window when the agent exits non-zero with text but no Subject line', () => {
+    const home = runTriageSilently('Stopped: budget reached.\n', '', {
+      agentRc: 1,
+      expectExit: 1,
+    })
+    expect(existsSync(join(home, 'sent-subject'))).toBe(false)
+    expect(existsSync(join(home, 'state', 'triage-since'))).toBe(false)
+  })
+
+  it('handles a well-formed report as before even when the agent exits non-zero', () => {
+    const home = runTriageSilently(REPORT, '', { agentRc: 1 })
+    expect(readFileSync(join(home, 'sent-subject'), 'utf8')).toBe(
+      '[SMD Ops] Triage: 1 handled, 2 need you'
+    )
+    expect(readFileSync(join(home, 'state', 'triage-since'), 'utf8')).toMatch(/^20/)
+  })
+
+  it('does not commit an empty-body report from an agent that exited non-zero', () => {
+    const report = 'Subject: [SMD Ops] Triage: 1 handled, 1 need you\n\nHANDLED (1)\n- one.\n'
+    const home = runTriageSilently(report, '', { agentRc: 1, expectExit: 1 })
+    expect(existsSync(join(home, 'sent-subject'))).toBe(false)
+    expect(existsSync(join(home, 'state', 'triage-since'))).toBe(false)
   })
 
   it('keeps agent stderr out of the email, naming the file only when it holds more than infisical', () => {

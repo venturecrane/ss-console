@@ -529,6 +529,93 @@ def test_smds_own_last_ring_still_rolls_one_seat_at_a_time(tmp_path, monkeypatch
     assert not any("ring 2 canary" in line for line in w.logs)
 
 
+def _stalling(w: World, stuck: str, state: str, release: dict):
+    """A seat function where ``stuck`` ends ``state`` (recorded, as ImageRollout records it)
+    and every other seat deploys for real."""
+    from bin.lib.fleet.rollout import SeatOutcome
+
+    plan = ImagePlan(release, "3" * 40, verify="selftest", selftest_capable=True, ssh_fallback=False)
+
+    def do(seat: str, ring: int) -> SeatOutcome:
+        if seat == stuck:
+            rid = f"stuck-{len(w.store.rollouts)}"
+            w.store.start_rollout({"rollout_id": rid, "customer_slug": seat, "release_id": release["release_id"]})
+            w.store.update_rollout(rid, state, detail="the canary did not take the release")
+            return SeatOutcome(seat, state, "the canary did not take the release")
+        return w.roll.run(seat, ring, plan)
+
+    return do
+
+
+@pytest.mark.parametrize("state", ["waiting_idle", "tooling_error"])
+def test_a_canary_that_is_not_done_holds_the_rest_of_its_ring(tmp_path, monkeypatch, state) -> None:
+    """2026-12-04 review: the rest of a ring rolls only when the canary is DONE. A canary still busy
+    after the idle wait, or one with no verdict, proved nothing. FALSIFIER: stop the ring only on a
+    halt and pilot-smokeball, scott and brokery deploy beside an unproven release."""
+    w = _tick_world(tmp_path)
+    calls = _spy_waves(monkeypatch)
+    rings = [Ring(0, list(CLIENTS), 20, 0)]
+    w.clock.t = T0
+    ticker = Ticker(w.store, w.logs.append, w.clock)  # type: ignore[arg-type]
+    assert ticker.run(rings, w.rel, _stalling(w, "ashton-price", state, w.rel), "h") == TICK_WAITING
+    assert calls == [["ashton-price"]]
+    assert _deployed(w) == []
+    for seat in CLIENTS[1:]:
+        assert seat not in w.store.states()
+    assert any(f"canary ashton-price ended {state}, not done" in line for line in w.logs)
+    assert w.rel["release_id"] not in w.store.completed
+
+
+def test_a_stalled_canary_holds_the_client_ring_through_a_promoting_tick(tmp_path, monkeypatch) -> None:
+    """The path release-tick runs. FALSIFIER: as above; the three other client seats deploy."""
+    w = _tick_world(tmp_path)
+    calls = _spy_waves(monkeypatch)
+    rings = [Ring(0, ["ap-staging"], None, 0), Ring(1, list(CLIENTS), 20, 0)]
+    w.clock.t = T0
+    ticker = Ticker(w.store, w.logs.append, w.clock)  # type: ignore[arg-type]
+    code = ticker.run_promoting(
+        rings, [w.rel], lambda rel: _stalling(w, "ashton-price", "waiting_idle", rel), "h", refresh=lambda: [w.rel]
+    )
+    assert code == TICK_PROGRESS  # ring 0 moved this run
+    assert calls == [["ap-staging"], ["ashton-price"]]
+    assert _deployed(w) == ["hermes-ap-staging"]
+
+
+def test_a_promoting_tick_whose_only_ring_held_at_its_canary_waits(tmp_path, monkeypatch) -> None:
+    """Nothing moved, so the run exits waiting (5) and does not start the next run at once.
+    FALSIFIER: report any ring taken as progress and the run exits 0 although no seat took it."""
+    w = _tick_world(tmp_path)
+    rid = w.rel["release_id"]
+    w.store.start_rollout({"rollout_id": "r0", "customer_slug": "ap-staging", "release_id": rid})
+    w.store.update_rollout("r0", "done")
+    calls = _spy_waves(monkeypatch)
+    rings = [Ring(0, ["ap-staging"], None, 0), Ring(1, list(CLIENTS), 20, 0)]
+    w.clock.t = T0
+    ticker = Ticker(w.store, w.logs.append, w.clock)  # type: ignore[arg-type]
+    code = ticker.run_promoting(
+        rings, [w.rel], lambda rel: _stalling(w, "ashton-price", "waiting_idle", rel), "h", refresh=lambda: [w.rel]
+    )
+    assert code == TICK_WAITING
+    assert calls == [["ashton-price"]]
+
+
+def test_the_next_tick_tries_another_canary_so_one_stuck_seat_never_holds_the_ring(tmp_path, monkeypatch) -> None:
+    """The next tick resumes the ring with a canary that has not just stalled; once it is done the rest
+    roll, the stuck seat last in line. FALSIFIER: always take the first seat in ring order as the canary
+    and ashton-price stalls the ring on every tick."""
+    w = _tick_world(tmp_path)
+    calls = _spy_waves(monkeypatch)
+    rings = [Ring(0, list(CLIENTS), 20, 0)]
+    w.clock.t = T0
+    ticker = Ticker(w.store, w.logs.append, w.clock)  # type: ignore[arg-type]
+    stuck = _stalling(w, "ashton-price", "tooling_error", w.rel)
+    assert ticker.run(rings, w.rel, stuck, "h") == TICK_WAITING
+    assert ticker.run(rings, w.rel, stuck, "h") == TICK_PROGRESS
+    assert calls == [["ashton-price"], ["pilot-smokeball"], ["scott", "brokery", "ashton-price"]]
+    assert w.store.release_done_seats(w.rel["release_id"]) == {"pilot-smokeball", "scott", "brokery"}
+    assert w.store.states()["ashton-price"] == "tooling_error"
+
+
 def test_a_skills_or_bundle_step_yields_the_lane_when_a_newer_image_lands(tmp_path) -> None:
     """The image step hands off through ``refresh``; the skills and bundle steps hand off through
     ``yield_when``, asked between waves and after each ring. 2026-11-05: run 41982023842's bundle step
