@@ -168,6 +168,18 @@ def _every_lane_proven(request: pytest.FixtureRequest, monkeypatch: pytest.Monke
     monkeypatch.setattr(lane_proof, "admits", lambda *a, **k: True)
 
 
+#: The switches under which a test writes goldens rather than checks them.
+GOLDEN_WRITERS = (
+    "JOBS_GOLDENS_OUT",
+    "JOBS_WRITE_FILING_FROZEN",
+    "JOBS_WRITE_HOST_GOLDENS",
+    "JOBS_WRITE_KIT_GOLDENS",
+    "JOBS_WRITE_LANE_GOLDENS",
+    "JOBS_WRITE_LIFECYCLE_GOLDENS",
+    "JOBS_WRITE_WIRE",
+)
+
+
 class RequestBehindTheDoor:
     """A drafting job whose request cannot be read while its door is open
     (``request_additions.py``): an attorney's addition the daemon answers
@@ -199,7 +211,15 @@ def _request_read_only_behind_the_door(monkeypatch: pytest.MonkeyPatch) -> None:
     The job is guarded while the run is built and while it walks, across every
     end-to-end test in the suite; a test that calls one stage directly is not a
     walk and reads freely. ReviseRun walks by its own ``_walk`` and closes its
-    door first (``test_drafting_door_in_the_walk.py``)."""
+    door first (``test_drafting_door_in_the_walk.py``).
+
+    A golden writer stands it down: the goldens job lays this suite over the
+    merge-base tree to RECORD the base's behaviour (``bin/goldens/
+    integrity_families.OVERLAY``), and a guard that ended the base's walks would
+    record a failure the base never had. A writer asserts nothing; the suite run
+    on this tree is where the guard holds."""
+    if any(os.environ.get(k) for k in GOLDEN_WRITERS):
+        return
     import contextvars
 
     from jobs.drafting import run as run_mod
