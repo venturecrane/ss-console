@@ -1,0 +1,207 @@
+"""The negotiation watch's state on the volume, and how a matter leaves it.
+
+    <state>/arrivals/negotiation/manifest/<matter_id>.json
+                          the matter's file cursor (``arrivals``)
+    <state>/attempts.json {file id: failed reads, "held:<file id>": held retries}
+    <state>/seed-quiet.json {matter id: [file ids whose offers enter quietly]}
+    <state>/held.json     the rows a document's last try still held, for SMD
+                          (``offer_check.remember``)
+    <state>/handled.json  {matter id: {file id: [offers already handled]}}
+
+HANDLED OFFERS (2026-12-04). A document one of whose rows the pre-write check
+held stays NEW and is read again next run, up to three times. Every other offer
+in it was already entered or already announced on the first read, so without a
+record of them each retry planned them again and emailed the firm "New offer on
+matter ..." once per run (an offer not entered: three identical emails), and an
+offer first entered with its date only was entered a second time when a re-read
+confirmed its amount. ``handled.json`` records, per document, each offer the
+run entered or announced (its kind, side, amount, date); a retry plans only the
+events that are not in it. The entry goes when the document's cursor moves on.
+
+Client data: matter ids, file ids and offer amounts. This directory is a
+runtime layer of the seat's volume, removed with the seat ("gone means gone");
+one matter is purged with ``python -m jobs.negotiation.state purge --matter
+<id>`` and ``probe --matter <id>`` exits nonzero while anything still names it.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from .. import arrivals
+from . import rows as rows_mod
+
+LANE = "negotiation"
+STATE_ENV = "JOBS_NEGOTIATION_STATE_DIR"
+ATTEMPTS = "attempts.json"
+QUIET = "seed-quiet.json"
+HELD = "held.json"
+HANDLED = "handled.json"
+#: The prefix of a document's held-retry counter in ``attempts.json``.
+HELD_KEY = "held:"
+
+
+def state_dir(override: str | Path | None = None) -> Path:
+    """The lane's persistent state: an explicit directory, the lane's env, or
+    ``<jobs data>/negotiation/state``."""
+    if override:
+        return Path(override)
+    if os.environ.get(STATE_ENV):
+        return Path(os.environ[STATE_ENV])
+    return Path(os.environ.get(arrivals.DATA_ENV) or arrivals.DEFAULT_DATA_DIR) / "negotiation" / "state"
+
+
+def load(path: Path, default: Any) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def dump(path: Path, obj: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(obj, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+# ---- handled offers -----------------------------------------------------------------
+
+
+def handled_entry(rec: dict[str, Any], ours: bool) -> dict[str, Any]:
+    """What is kept of one offer the run entered or announced."""
+    e = rec.get("event") or {}
+    amt = rows_mod.amount_text(e.get("amount"))
+    return {
+        "kind": str(e.get("kind") or ""),
+        "ours": bool(ours),
+        "amount": amt,
+        "amount_confirmed": e.get("amount_confirmed") is True,
+        "date": rows_mod.real_date(e.get("date")),
+        "plaintiff_index": e.get("plaintiff_index") if isinstance(e.get("plaintiff_index"), int) else None,
+        "status": str(rec.get("status") or ""),
+    }
+
+
+def same_offer(e: dict[str, Any], ours: bool, seen: dict[str, Any]) -> bool:
+    """Whether event ``e``, re-read from the SAME document, is the offer
+    ``seen`` records. Same kind and side (and plaintiff, when both name one);
+    then the same amount, or, when either read did not confirm the amount
+    (an offer entered date-only), the same date. A re-read that moves only the
+    date of a confirmed amount is the same offer read again, never a new one."""
+    if str(e.get("kind") or "") != seen.get("kind") or bool(ours) != bool(seen.get("ours")):
+        return False
+    pidx = e.get("plaintiff_index") if isinstance(e.get("plaintiff_index"), int) else None
+    if pidx is not None and seen.get("plaintiff_index") is not None and pidx != seen["plaintiff_index"]:
+        return False
+    amt = rows_mod.amount_text(e.get("amount"))
+    confirmed = e.get("amount_confirmed") is True
+    if amt and amt == seen.get("amount"):
+        return True
+    date = rows_mod.real_date(e.get("date"))
+    both_confirmed = confirmed and seen.get("amount_confirmed") and amt and seen.get("amount")
+    return bool(date and date == seen.get("date") and not both_confirmed)
+
+
+def unhandled(events: list[dict[str, Any]], seen: list[dict[str, Any]], tokens: set[str]) -> list[dict[str, Any]]:
+    """The events a document's retry still has to plan: every event that is
+    not an offer this document already had entered or announced. Events that
+    never make a row (acceptances, rejections) stay: they still mark an offer
+    accepted."""
+    if not seen:
+        return list(events)
+    out = []
+    for e in events:
+        ours = rows_mod.is_ours(e, tokens)
+        if str(e.get("kind")) not in rows_mod.SKIP_KINDS and any(same_offer(e, ours, s) for s in seen):
+            continue
+        out.append(e)
+    return out
+
+
+# ---- one matter out ---------------------------------------------------------------
+
+
+def _matter_files(state: Path, matter_id: str) -> set[str]:
+    """The file ids the lane's state ties to the matter: its cursor and its handled offers."""
+    try:
+        cur = arrivals.cursor(LANE, matter_id, data=state) or {}
+    except arrivals.ArrivalsError:
+        cur = {}
+    handled = load(state / HANDLED, {})
+    own = handled.get(matter_id) if isinstance(handled, dict) else None
+    return set(cur) | set(own or {})
+
+
+def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str, int]:
+    """Remove one matter from the lane's state ("gone means gone"): its cursor,
+    its quiet-seed list, its handled offers, its documents' attempt counters
+    and the holds kept for SMD. Counts what was (or, with ``dry_run``, would
+    be) removed; all zero means nothing names the matter."""
+    fids = _matter_files(state, matter_id)
+    out = {"cursor": 0, "quiet": 0, "handled": 0, "attempts": 0, "held": 0}
+    cur = arrivals.lane_dir(LANE, state) / "manifest" / f"{matter_id}.json"
+    if cur.is_file():
+        out["cursor"] = 1
+        if not dry_run:
+            cur.unlink()
+    for name, key in ((QUIET, "quiet"), (HANDLED, "handled")):
+        got = load(state / name, {})
+        if isinstance(got, dict) and matter_id in got:
+            out[key] = 1
+            if not dry_run:
+                dump(state / name, {k: v for k, v in got.items() if k != matter_id})
+    attempts = load(state / ATTEMPTS, {})
+    if isinstance(attempts, dict):
+        drop = {k for k in attempts if k in fids or (k.startswith(HELD_KEY) and k[len(HELD_KEY) :] in fids)}
+        out["attempts"] = len(drop)
+        if drop and not dry_run:
+            dump(state / ATTEMPTS, {k: v for k, v in attempts.items() if k not in drop})
+    held = load(state / HELD, [])
+    if isinstance(held, list):
+        keep = [h for h in held if not (h.get("matter_id") == matter_id or str(h.get("file_id")) in fids)]
+        out["held"] = len(held) - len(keep)
+        if out["held"] and not dry_run:
+            dump(state / HELD, keep)
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m jobs.negotiation.state purge|probe --matter <id> [--state-dir D] [--dry-run]``.
+    ``probe`` removes nothing and exits 1 while anything still names the matter."""
+    import argparse
+    import sys
+
+    ap = argparse.ArgumentParser(prog="jobs.negotiation.state")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for cmd, text in (("purge", "remove one matter from the negotiation watch's state"),
+                      ("probe", "exit nonzero while the negotiation watch's state names the matter")):  # fmt: skip
+        p = sub.add_parser(cmd, help=text)
+        p.add_argument("--matter", required=True)
+        p.add_argument("--state-dir", default=None)
+        if cmd == "purge":
+            p.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args(argv)
+    probe = args.cmd == "probe"
+    got = purge_matter(state_dir(args.state_dir), args.matter, dry_run=probe or args.dry_run)
+    print(json.dumps(got), file=sys.stdout)
+    return 1 if probe and any(got.values()) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+__all__ = [
+    "HANDLED",
+    "STATE_ENV",
+    "handled_entry",
+    "main",
+    "purge_matter",
+    "same_offer",
+    "state_dir",
+    "unhandled",
+]
