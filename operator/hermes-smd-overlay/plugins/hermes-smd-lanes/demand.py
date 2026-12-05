@@ -110,6 +110,14 @@ def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> s
         resp = JobsBrokerClient().demand_submit(envelope)
     except JobsBrokerError as exc:
         return _refuse(f"the request could not be queued: {exc}")
+    if resp.get("mode") == "revise":
+        # A change to the demand letter already filed: the broker queued it as
+        # that file's revision (never a new demand); the reply is code's.
+        from . import drafting  # drafting imports this module
+
+        return drafting.demand_revision_answer(
+            resp, str((envelope["matter"] or {}).get("number") or "")
+        )
     if not resp.get("accepted"):
         out = {"accepted": False, "reason": resp.get("reason")}
         if resp.get("job_id"):

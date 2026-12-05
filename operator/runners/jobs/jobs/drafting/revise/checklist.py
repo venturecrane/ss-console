@@ -298,6 +298,10 @@ SYSTEM = (
 
 def user(request_text: str, brief: list[sec.Section], problems: list[str] | None = None) -> str:
     titles = "\n".join(f"- {s.title}" for s in brief if s.heading)
+    if not titles:
+        # A letter set in bold lines, not headings, is one section (``sections.find``):
+        # every item names it as the whole document.
+        titles = f"- {sec.DOCUMENT} (no section headings: name every item's target '{sec.DOCUMENT}')"
     out = f"THE ATTORNEY'S EMAIL:\n{request_text}\n\nTHE BRIEF'S SECTION TITLES:\n{titles}\n"
     if problems:
         out += "\nYOUR LAST CHECKLIST WAS REFUSED BY CODE FOR:\n" + "\n".join(f"- {p}" for p in problems)

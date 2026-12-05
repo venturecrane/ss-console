@@ -1092,6 +1092,13 @@ DRAFTING_ROWS: tuple[tuple[str, str, str, tuple[str, ...], str, str, str], ...] 
      "test_drafting_revise_format.py::test_a_letter_whose_closing_is_not_found_once_holds_unplaced"),
     ("format_only_page_allowance_alone", "revise_unchanged", "firm", ("held",), "", "firm_told",
      "test_drafting_revise_format.py::test_example_a_page_allowance_alone_changes_nothing"),
+    # 2026-12-04: a wording change to a filed demand letter is the drafting lane's revision of that file
+    # (a new version, the rest kept), never a new demand. The broker's own ending, no letter to change
+    # (``demand_letter_unplaced``, SMD's), is ``test_demand_letter_revise.py`` in the broker's tests.
+    ("demand_letter_wording_change_files_a_new_version", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_demand_letter.py::test_a_wording_change_to_a_filed_demand_letter_files_its_new_version"),
+    ("demand_lane_house_letter_revised_in_place", "", "firm", ("delivered",), "", "",
+     "test_drafting_revise_demand_letter.py::test_a_letter_the_demand_lane_rendered_is_revised_in_place"),
 )  # fmt: skip
 
 
