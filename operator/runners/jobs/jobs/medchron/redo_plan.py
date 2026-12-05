@@ -59,12 +59,17 @@ def _after_usd(saved: Path, unit: str, pricing: Any) -> float:
 
 
 def _read(saved: Path) -> Any:
-    """A unit file's page text: its ``text_path``, else the same name under
-    the saved job's ``text/`` (a saved copy moved from where it was written)."""
+    """A unit file's page text where the redo will read it: a path into a
+    job's data folder in the saved work as the seed points it
+    (``redo_seed.local``), and a missing one raises, so the projection refuses
+    (``project``); any other path as written, else the same name under the
+    saved ``text/`` (a copy moved from where it was written)."""
+    from .redo_seed import foreign, local
 
     def read(f: dict[str, Any]) -> str:
-        p = Path(str(f.get("text_path") or ""))
-        if not p.is_file():
+        raw = str(f.get("text_path") or "")
+        p = local(saved, raw)
+        if not p.is_file() and foreign(raw, Path(saved).name) is None:
             p = saved / "text" / p.name
         return p.read_text(encoding="utf-8", errors="replace")
 
@@ -90,6 +95,8 @@ def _cut(saved: Path, unit: str, cfg: Any, pricing: Any) -> tuple[dict[str, Any]
         c = cut(files, cfg, _read(saved), labels=lab)
     except PartitionError as exc:
         return f"visit_cut would refuse: the partition invariant failed ({exc})"
+    except OSError as exc:
+        return f"visit_cut would fail: a page text file the saved work names is not there ({exc.filename})"
     packets = build(c, int(cfg.get("levers", "compose_max_tokens", 128000)))
     due = LP.Due(lab.due_pages, lab.due_requests, LP.usd(lab.due_requests, lab.due_pages, lab.due_chars, cfg, pricing))
     return counts(c, packets), [len(p.text) for p in packets], due

@@ -368,6 +368,9 @@ def plan(
         )
     own = saved.resolve() == saved_work(d, old, None).resolve()
     check_saved_work(saved, units, base, env, own=own)
+    gone = redo_seed.missing_refusal(saved)  # the dry run too: every file its data files name is there
+    if gone is not None:
+        raise Refused(gone)
     return {
         "work": {"source": str(saved), "units": units},
         "action": "medchron_job_submit",
