@@ -128,3 +128,26 @@ def test_words_leave_out_citations_and_the_header_and_ceiling_rounds_up() -> Non
     entry = f"{HEAD}\n\nNeck pain was noted today. (Exhibit 1 - p. 2)\n\nNo fracture. (FILE: ed a.pdf, p. 3)"
     assert FC.words(entry) == 7
     assert FC.ceiling(ROWS) == 57 and FC.ceiling(ROWS[:1]) == 10 and FC.ceiling([], 9.5) == 0
+
+
+# ---- review fixes: polarity and anchored numbers -----------------------------------------
+def test_a_positive_row_is_not_stated_by_a_sentence_that_negates_it() -> None:
+    row = [Row("x", "exam", "tenderness lumbar spine", False, concept="tenderness", site="lumbar spine")]
+    assert ids(FC.missing_rows(row, "No tenderness of the lumbar spine.")) == ["x"]
+    assert FC.missing_rows(row, "Tenderness of the lumbar spine; no tenderness of the knee.") == [], "control"
+    own = [Row("y", "result", "CT of the head without acute bleed", False)]
+    assert FC.missing_rows(own, "CT of the head showed no acute bleed.") == [], "the row's own wording negates"
+
+
+def test_a_negated_row_needs_its_key_words_inside_the_negation() -> None:
+    row = [Row("x", "exam", "no tenderness lumbar spine", True, concept="tenderness", site="lumbar spine")]
+    assert FC.missing_rows(row, "No tenderness of the lumbar spine.") == [], "control"
+    assert ids(FC.missing_rows(row, "Tenderness of the lumbar spine, no tenderness of the knee.")) == ["x"]
+
+
+def test_a_rows_numbers_must_share_a_sentence_with_its_own_words() -> None:
+    rows = [Row("n", "complaint", "neck pain 8/10", False), Row("b", "complaint", "back pain 3/10", False)]
+    assert ids(FC.missing_rows(rows, "Neck pain 3/10. Back pain 8/10.")) == ["n", "b"]
+    assert FC.missing_rows(rows, "Neck pain 8/10. Back pain 3/10.") == [], "control"
+    keyed = [Row("k", "complaint", "rated 8/10", False, concept="neck pain")]
+    assert ids(FC.missing_rows(keyed, "Neck pain was rated. Back pain was rated 8/10.")) == ["k"], "concept anchors"

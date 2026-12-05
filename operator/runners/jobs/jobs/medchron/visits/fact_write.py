@@ -31,7 +31,12 @@ entries past their ceiling, and rows dropped to fit it passed):
    lines out). Over ``OVER`` times the ceiling: ONE request to write it
    shorter. The shorter answer is checked again; one that drops a row or adds
    a stray number is refused and the longer one kept. Still over, it is kept
-   and counted, never held.
+   and counted, never held. The same one request is made when a row is stated
+   a second time (``restated``): it is told to state each listed row once, in
+   the paragraph that names it, under the same refusal rule.
+5. NAME, by code (``attach``), on the final paragraphs: a row no paragraph
+   names is named by the paragraph that states it, else appended, so every
+   row's pages are cited; the stray numbers are counted again on them.
 
 CITATIONS (``entry``): the paragraphs under one heading are joined, up to
 ``JOIN_WORDS`` words a paragraph, and each paragraph ends with ONE citation of
@@ -51,8 +56,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from ...stages.visit_check_negation import BACKWARD, FORWARD, content
-from ...stages.visit_check_rules import CITES, cite_text, in_pool, number_keys, sentences
+from ...stages.visit_check_negation import content
+from ...stages.visit_check_rules import CITES, cite_text, number_keys, sentences
 from . import facts_check as FC
 from .facts_merge import Row, digits
 
@@ -95,6 +100,10 @@ class Written:
     appended: list[str] = field(default_factory=list)
     #: A shorter answer refused because it dropped a row or added a number.
     refused: int = 0
+    #: Rows a paragraph states without naming them, named there by code so it cites their pages.
+    attached: list[str] = field(default_factory=list)
+    #: Rows the answer stated a second time (``restated``), before the one shorter request.
+    restated: list[str] = field(default_factory=list)
 
 
 def groups(rows: list[Row], split_at: int | None = None) -> list[list[Row]]:
@@ -159,22 +168,47 @@ def _words_of(text: str) -> set[str]:
 
 
 def in_paragraph(row: Row, para: str) -> bool:
-    """`row` stated across one paragraph: every number, side, site and degree word of it in `para` and half
-    its content words; a negated row's cue in the same sentence as its finding word (its concept, else any
-    content word of it)."""
+    """`row` stated across one paragraph: every number of it in a sentence naming the row's own words
+    (``facts_check.anchored``), every side, site and degree word of it in `para` and half its content words,
+    with its polarity (``facts_check.polarity``: a negated row's key words inside one sentence's negation, a
+    positive row's finding words not only negated)."""
     text = digits(CITES.sub(" ", para))
-    pool = set(number_keys(text))
-    if not all(in_pool(k, pool) for k in number_keys(digits(row.fact))):
+    if not FC.anchored(row, sentences(text)):
         return False
     if not _words_of(row.fact) & FC.MUST_MATCH <= _words_of(text):
         return False
     have, want = set(content(text)), set(content(digits(row.fact)))
     if not set(content(row.site)) <= have or 2 * len(want & have) < len(want):
         return False
-    finding = set(content(row.concept)) or want
-    return not row.neg or any(
-        bool(FORWARD.search(s) or BACKWARD.search(s)) and bool(finding & set(content(s))) for s in sentences(text)
-    )
+    return FC.polarity(row, text)
+
+
+def _covers(a: Row, b: Row) -> bool:
+    """Every content word of `b`'s fact is one of `a`'s."""
+    return set(content(digits(b.fact))) <= set(content(digits(a.fact)))
+
+
+def restated(rows: list[Row], paras: list[Para]) -> list[str]:
+    """The rows stated a second time: named by two paragraphs, or stated whole (one sentence holding every
+    content word of it, ``facts_check.stated`` on that sentence) in a paragraph that does not name it. A
+    paragraph naming a row of its own that holds those words is not a repeat: two rows the record states
+    (an impression that repeats a finding) are each kept."""
+    by_id = {r.id: r for r in rows}
+    out = []
+    for r in rows:
+        want = set(content(digits(r.fact)))
+        if sum(r.id in p.rows for p in paras) > 1:
+            out.append(r.id)
+            continue
+        for p in paras:
+            if not want or r.id in p.rows or any(_covers(by_id[x], r) for x in p.rows if x in by_id):
+                continue
+            text = digits(CITES.sub(" ", p.text))
+            pool = set(number_keys(text))
+            if any(want <= set(content(s)) and FC.stated(r, [s], pool) for s in sentences(text)):
+                out.append(r.id)
+                break
+    return out
 
 
 def unstated(rows: list[Row], paras: list[Para]) -> list[Row]:
@@ -199,6 +233,24 @@ def appended(rows: list[Row], missing: list[Row], paras: list[Para], hd: Any) ->
         home.rows.append(r.id)
     order = {h: i for i, h in enumerate(hd.canon)}
     return sorted(out, key=lambda p: order.get(p.heading, len(order)))
+
+
+def attach(rows: list[Row], paras: list[Para], hd: Any) -> tuple[list[Para], list[str], list[str]]:
+    """(paragraphs, rows attached, rows appended): each row no paragraph names is named by the paragraph that
+    states it (``unstated``), else written by code (``appended``), so every row's pages are cited."""
+    out = [Para(p.heading, p.text, list(p.rows)) for p in paras]
+    named = {rid for p in out for rid in p.rows}
+    attached, gone = [], []
+    for r in rows:
+        if r.id in named:
+            continue
+        home = next((p for p in out if not unstated([r], [p])), None)
+        if home is None:
+            gone.append(r)
+        else:
+            home.rows.append(r.id)
+            attached.append(r.id)
+    return (appended(rows, gone, out, hd) if gone else out), attached, [r.id for r in gone]
 
 
 def _ask(ask: Ask, task: str, rows: list[Row], at_most: int, hd: Any, key: str, w: Written, **more: Any) -> list[Para]:
@@ -226,14 +278,18 @@ def write_group(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ig
     w.missing = [r.id for r in missing]  # after the repair, before code wrote them
     if missing:
         paras, w.appended = appended(rows, missing, paras, hd), [r.id for r in missing]
-    if words(paras) > OVER * w.ceiling:
+    w.restated = restated(rows, paras)
+    if words(paras) > OVER * w.ceiling or w.restated:
         w.shortened = 1
-        short = _ask(ask, "shorten", rows, w.ceiling, hd, key, w, paragraphs=_shown(paras))
+        short = _ask(ask, "shorten", rows, w.ceiling, hd, key, w, paragraphs=_shown(paras), restated=w.restated)
         if unstated(rows, short) or set(FC.stray_numbers(rows, body(short), ignore)) - set(stray):
             w.refused = 1
         else:
             paras = short
-    w.paras, w.words, w.stray = paras, words(paras), stray
+    paras, w.attached, more = attach(rows, paras, hd)
+    w.appended += more
+    # the final paragraphs' strays: an accepted shorter answer may have dropped one
+    w.paras, w.words, w.stray = paras, words(paras), FC.stray_numbers(rows, body(paras), ignore)
     w.over = int(w.words > OVER * w.ceiling)
     return w
 
@@ -253,6 +309,8 @@ def write(ask: Ask, rows: list[Row], hd: Any, key: str, per_row: float, ignore: 
         out.calls += w.calls
         out.appended += w.appended
         out.refused += w.refused
+        out.attached += w.attached
+        out.restated += w.restated
     order = {h: i for i, h in enumerate(hd.canon)}
     out.paras.sort(key=lambda p: order.get(p.heading, len(order)))
     out.words = words(out.paras)

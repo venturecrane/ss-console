@@ -180,7 +180,9 @@ def test_a_row_that_fits_several_joins_the_fullest() -> None:
 
 
 def test_one_vital_reading_under_two_frames_is_one_row() -> None:
-    v = lambda fact: row(fact, "vital")  # noqa: E731
+    def v(fact: str) -> Row:
+        return row(fact, "vital")
+
     assert len(merged(v("Triage BP 124/88 HR 92 sitting"), v("ED vitals: BP 124/88, HR 92"))) == 1
     assert len(merged(v("Temp 98.6 F tympanic"), v("Temp 98.6 F oral"))) == 1
     assert len(merged(v("Triage BP 124/88"), v("Supine BP 130/88"))) == 2, "another number"
@@ -207,10 +209,10 @@ def n_out(*rows: Row) -> int:
     return len(FM.merge(rows)[0])
 
 
-def test_one_dose_printed_twice_under_two_names_merges_by_key() -> None:
+def test_one_dose_printed_twice_in_another_word_order_merges_by_key() -> None:
     rows = [
-        k("Korvalin 10 mg tablet daily", "zentrafan", value="10 mg"),
-        k("Zentrafan 10mg", "Zentrafan ", cites=(B,), value="10 MG"),
+        k("10 mg of Zentrafan", "zentrafan", value="10 mg"),
+        k("Zentrafan tablet 10mg", "Zentrafan ", cites=(B,), value="10 MG"),
     ]
     out, stats = FM.merge(rows)
     assert len(out) == 1 and out[0].cites == (A, B)
@@ -245,42 +247,20 @@ def test_one_vital_reading_with_and_without_a_time_merges_by_key() -> None:
 
 
 def test_one_concept_with_another_dose_status_site_or_side_stays_apart() -> None:
-    dose = dict(value="10 mg")
-    assert (
-        n_out(k("Zentrafan 10 mg tablet", "zentrafan", **dose), k("Korvalin 10 mg by mouth", "korvalin", **dose)) == 2
-    )
-    assert (
-        n_out(k("Zentrafan 10 mg", "zentrafan", value="10 mg"), k("Zentrafan 20 mg given", "zentrafan", value="20 mg"))
-        == 2
-    )
-    assert (
-        n_out(
-            k("Zentrafan 10 mg", "zentrafan", value="10 mg"), k("Zentrafan 10 mcg given", "zentrafan", value="10 mcg")
-        )
-        == 2
-    )
-    assert (
-        n_out(
-            k("Zentrafan held", "zentrafan", status="held", **dose),
-            k("Zentrafan continued", "zentrafan", status="continued", **dose),
-        )
-        == 2
-    )
-    assert (
-        n_out(
-            k("Injection to the neck", "zentrafan", site="neck", **dose),
-            k("Injection to the back", "zentrafan", site="back", **dose),
-        )
-        == 2
-    )
-    assert (
-        n_out(
-            k("Injection on one side", "zentrafan", side="left", **dose),
-            k("Injection on the other", "zentrafan", side="right", **dose),
-        )
-        == 2
-    )
-    assert n_out(k("Zentrafan given", "zentrafan", **dose), k("Zentrafan refused", "zentrafan", neg=True, **dose)) == 2
+    """Each pair would merge by key (nested words in another order) but for one field."""
+    short, full = "10 mg of Zentrafan", "Zentrafan tablet 10 mg"
+    base = dict(concept="zentrafan", value="10 mg")
+    assert n_out(k(short, **base), k(full, **base)) == 1, "control"
+    for change in (
+        dict(concept="korvalin"),
+        dict(value="10 mcg"),
+        dict(status="held"),
+        dict(site="neck"),
+        dict(side="left"),
+        dict(neg=True),
+    ):
+        other = {**base, **change}
+        assert n_out(k(short, **base), k(full, **other)) == 2, change  # type: ignore[arg-type]
 
 
 def test_two_rows_dated_differently_never_merge_even_by_words() -> None:
@@ -326,7 +306,49 @@ def test_the_word_rules_apply_whatever_the_concept() -> None:
 def test_the_fuller_row_is_kept_and_takes_the_missing_when() -> None:
     rows = [
         k("Zentrafan 10 mg", "zentrafan", id="short", value="10 mg", when="12/04/2026"),
-        k("Korvalin 10 mg by mouth twice daily for spasm", "zentrafan", id="full", cites=(B,), value="10 mg"),
+        k("Zentrafan by mouth 10 mg twice daily for spasm", "zentrafan", id="full", cites=(B,), value="10 mg"),
     ]
     out, _ = FM.merge(rows)
     assert [(r.id, r.when) for r in out] == [("full", "12/04/2026")] and out[0].cites == (A, B)
+
+
+# ---- review fixes: order, negation inside, key nesting ---------------------------------
+def test_equal_word_sets_in_another_order_stay_apart() -> None:
+    assert (
+        n_out(
+            k("decreased flexion, normal extension", "", "exam"), k("normal flexion, decreased extension", "", "exam")
+        )
+        == 2
+    )
+    assert n_out(k("left knee pain, right hip pain", "", "exam"), k("right knee pain, left hip pain", "", "exam")) == 2
+    assert n_out(k("Cervical strain", "", "history"), k("Final diagnosis: cervical strain", "", "impression")) == 1, (
+        "control"
+    )
+
+
+def test_a_row_is_never_absorbed_by_a_row_that_negates_beside_it() -> None:
+    a = k("tenderness lumbar spine", "", "exam")
+    assert n_out(a, k("tenderness cervical spine, no tenderness lumbar spine", "", "exam")) == 2
+    assert n_out(a, k("tenderness lumbar spine, no swelling", "", "exam")) == 2, "a negation word A lacks"
+    assert n_out(k("Zentrafan", ""), k("Zentrafan held, not Korvalin", "")) == 2, "one-word A too"
+    neg = k("no tenderness lumbar", "", "exam", neg=True)
+    assert n_out(neg, k("no tenderness cervical, no tenderness lumbar region", "", "exam", neg=True)) == 2, "between"
+    assert n_out(a, k("tenderness lumbar spine on palpation", "", "exam")) == 1, "control"
+
+
+def test_a_key_merge_needs_one_category_and_nested_words() -> None:
+    dose = dict(value="800 mg")
+    assert (
+        n_out(
+            k("Ibuprofen 800 mg every 8 hours", "ibuprofen", **dose),
+            k("Ibuprofen 800 mg, 30 tablets", "ibuprofen", **dose),
+        )
+        == 2
+    )
+    assert (
+        n_out(k("800 mg of Zentrafan", "zentrafan", **dose), k("Zentrafan 800 mg", "zentrafan", "plan", **dose)) == 2
+    ), "category"
+    out, stats = FM.merge(
+        [k("800 mg of Zentrafan", "zentrafan", **dose), k("Zentrafan tablet 800 mg", "zentrafan", **dose)]
+    )
+    assert len(out) == 1 and stats["merged_by_key"] == 1, "control: nested words, another order"

@@ -21,9 +21,9 @@ import math
 import re
 from typing import Iterable
 
-from ...stages.visit_check_negation import BACKWARD, FORWARD, content
-from ...stages.visit_check_rules import CITES, in_pool, number_keys, sentences
-from .facts_merge import LATERAL, Row, digits
+from ...stages.visit_check_negation import BACKWARD, FORWARD, content, key
+from ...stages.visit_check_rules import CITES, in_pool, negated_in, number_keys, only_negated, sentences
+from .facts_merge import LATERAL, Row, digits, weak
 
 #: Words a sentence must repeat to state a row that has them: its side, and its
 #: severity or degree (a fact with "severe" dropped is a lost fact).
@@ -57,14 +57,48 @@ def _negated(sentence: str) -> bool:
     return bool(FORWARD.search(sentence) or BACKWARD.search(sentence))
 
 
+def _anchor(row: Row) -> set[str]:
+    """The row's own words a sentence holding its numbers must name: its concept and
+    site words, else its content words; generic words ("pain") out."""
+    words = [*content(row.concept), *content(row.site)] or content(digits(row.fact))
+    return {w for w in words if not weak(w)}
+
+
+def anchored(row: Row, sents: list[str]) -> bool:
+    """Every number of the row (fact and value) in a sentence that also names one of
+    its own words (``_anchor``): another row's sentence never lends its numbers."""
+    nums = {*number_keys(digits(row.fact)), *number_keys(digits(row.value))}
+    anchor = _anchor(row)
+    for k in nums:
+        homes = [s for s in sents if in_pool(k, set(number_keys(digits(s))))]
+        if not any(not anchor or anchor & set(content(s)) for s in homes):
+            return False
+    return True
+
+
+def polarity(row: Row, text: str) -> bool:
+    """`text` states the row with its polarity: a negated row's key words (fact and
+    site) inside one sentence's negation; a positive row's finding words not ONLY
+    inside negation (unless the row's own wording carries the negation)."""
+    if row.neg:
+        objs = tuple(dict.fromkeys((*key(row.fact), *key(row.site))))
+        return _negated(text) and (not objs or negated_in(objs, text))
+    if _negated(row.fact):
+        return True
+    finding = content(row.concept) or content(digits(row.fact))
+    present = [w for w in dict.fromkeys(finding) if w in set(content(text))]
+    return not present or not all(only_negated(w, text) for w in present)
+
+
 def stated(row: Row, entry_sentences: list[str], pool: set[str]) -> bool:
-    """Every number of `row` in the entry, and in one sentence (a negation cue
-    in it too, for a negated row) the row's value numbers, if it has a value,
-    and either every content word of its concept or half its content words;
-    and every side or degree word of the row (MUST_MATCH) and every content word
-    of its filled site (stemmed: "spines" states "spine") in that sentence."""
+    """Every number of `row` in the entry, each in a sentence naming the row's own
+    words (``anchored``); and in one sentence, with the row's polarity
+    (``polarity``), the row's value numbers, if it has a value, and either every
+    content word of its concept or half its content words; and every side or
+    degree word of the row (MUST_MATCH) and every content word of its filled site
+    (stemmed: "spines" states "spine") in that sentence."""
     fact = digits(row.fact)
-    if not all(in_pool(k, pool) for k in number_keys(fact)):
+    if not all(in_pool(k, pool) for k in number_keys(fact)) or not anchored(row, entry_sentences):
         return False
     want = set(content(fact))
     concept = set(content(row.concept))
@@ -72,9 +106,7 @@ def stated(row: Row, entry_sentences: list[str], pool: set[str]) -> bool:
     value = number_keys(digits(row.value))
     must = _plain_words(row.fact) & MUST_MATCH
     for s in entry_sentences:
-        if row.neg and not _negated(s):
-            continue
-        if not must <= _plain_words(s):
+        if not polarity(row, s) or not must <= _plain_words(s):
             continue
         have = set(content(s))
         if not site <= have:

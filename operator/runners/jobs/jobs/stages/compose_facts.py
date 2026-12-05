@@ -137,11 +137,15 @@ def _chunk(ctx: Ctx, row: dict[str, Any], k: int, text: str, n: int) -> tuple[di
     """(chunk k's extract answer, its gap rows, how many of them parse) of packet `row` read in `n` chunks."""
     i, at = int(row["i"]), f"{row['vid']}.p{row['i']}.c{k}"
     got = ctx.ask(EXTRACT, "extract", str(i) if n == 1 else f"{i}.x{k}", text, FR.valid, at, EXTRACT_TOKENS)
+    mine, dropped = FR.on_pages(got.get("rows") or [], text)
+    got = {**got, "rows": mine, "dropped": dropped}
     if not FK.gap_on(ctx.sr.cfg):
         return got, [], 0
     found = FR.rows_of(got, text, f"c{k}")[0]
     gap = ctx.ask(GAP, "gap", f"{i}.g{k}", FK.gap_request(text, found), FR.valid, f"{at}.gap", EXTRACT_TOKENS)
-    return got, list(gap.get("rows") or []), len(FR.rows_of(gap, text, "g")[0])
+    extra, off = FR.on_pages(gap.get("rows") or [], text)
+    got["dropped"] = dropped + off
+    return got, extra, len(extra)
 
 
 def extract_all(ctx: Ctx, rows: list[dict[str, Any]]) -> dict[int, dict[str, Any]]:
@@ -164,7 +168,8 @@ def extract_all(ctx: Ctx, rows: list[dict[str, Any]]) -> dict[int, dict[str, Any
         if all(m is not None for m in mine):
             joined = {key: [x for m in mine if m for x in m[0].get(key) or []] for key in ("rows", *FR.LISTS)}
             joined["rows"] += [x for m in mine if m for x in m[1]]
-            out[i] = {**joined, "gap_rows": sum(m[2] for m in mine if m)}
+            out[i] = {**joined, "gap_rows": sum(m[2] for m in mine if m),
+                      "dropped": sum(int(m[0].get("dropped") or 0) for m in mine if m)}  # fmt: skip
     return out
 
 
@@ -175,7 +180,7 @@ def rows_of_visit(ctx: Ctx, mine: list[dict[str, Any]], replies: dict[int, dict[
     bad = 0
     for p, text in zip(mine, texts):
         got, n = FR.rows_of(replies[int(p["i"])], text, f"p{p['i']}")
-        rows, bad = rows + got, bad + n
+        rows, bad = rows + got, bad + n + int(replies[int(p["i"])].get("dropped") or 0)
     merged, stats = FM.merge(rows)
     clean = [replace(r, id=f"R{n}") for n, r in enumerate(merged, 1)]
     gap = sum(int(replies[int(p["i"])].get("gap_rows") or 0) for p in mine)
@@ -217,11 +222,11 @@ def write_visit(ctx: Ctx, vid: str, visit: dict[str, Any], mine: list[dict[str, 
     _maps(ctx, mine, got, replies, entry, index)
     rec = {"vid": vid, "packets": [int(p["i"]) for p in mine], "rows_extracted": got["extracted"],
            "rows_unparsed": got["unparsed"], "gap_rows": got["gap"], "rows_after_merge": got["merged"], "merged_by_key": got["by_key"],
-           "merged_by_words": got["by_words"], "code_appended": w.appended, "shorten_refused": w.refused,
+           "merged_by_words": got["by_words"], "code_appended": w.appended, "attached": w.attached, "restated": w.restated, "shorten_refused": w.refused,
            "words": FC.words(entry), "cite_words": FW.cite_words(entry), "ceiling": w.ceiling,
            "over_ceiling": int(FC.words(entry) > w.ceiling), "shortened": w.shortened, "repaired": w.repaired,
            "missing_after_repair": w.missing, "stray_after_repair": w.stray,
-           "repeats": FW.repeats(w.paras, [date, iso]), "write_calls": w.calls,
+           "repeats": FW.repeats(FW.joined(w.paras), [date, iso]), "write_calls": w.calls,
            "rows": [{"id": r.id, "cat": r.cat, "fact": r.fact, "neg": r.neg, **FR.key_fields(r),
                      "cites": [list(c) for c in r.cites]} for r in got["rows"]]}  # fmt: skip
     (ctx.d / DIR).mkdir(exist_ok=True)

@@ -142,7 +142,8 @@ class VisitRow:
                 f"shortened {f.get('shortened', 0)}{' (refused)' if f.get('shorten_refused') else ''}, "
                 f"missing rows after repair {len(f.get('missing_after_repair') or [])}, "
                 f"code appended {len(f.get('code_appended') or [])}, "
-                f"stray numbers {len(f.get('stray_after_repair') or [])}, repeats {f.get('repeats', 0)}, ") if f else ""  # fmt: skip
+                f"stray numbers {len(f.get('stray_after_repair') or [])}, restated {len(f.get('restated') or [])}, "
+                f"repeats {f.get('repeats', 0)}, ") if f else ""  # fmt: skip
         return (f"{self.vid}: packets {self.packets}, {rows}entry words {self.words} (citations {self.cite_words}), {state}, held_by_class "
                 f"{self.held_by_class or {}}, reported_by_class {self.reported_by_class or {}}, "
                 f"spend {self.spend:.2f} USD{'; ' + self.note if self.note else ''}")  # fmt: skip

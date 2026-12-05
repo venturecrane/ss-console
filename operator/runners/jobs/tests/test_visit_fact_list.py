@@ -389,10 +389,11 @@ def test_a_row_carries_its_canonical_key_and_a_missing_or_unknown_field_reads_em
     assert FR.key_fields(rows[1]) == dict.fromkeys(("concept", "site", "side", "status", "value", "when"), "")
 
 
-def test_a_brand_and_its_generic_in_two_packets_share_a_concept_and_reach_the_write_once(tmp_path: Path) -> None:
+def test_one_dose_in_two_packets_shares_a_key_and_reaches_the_write_once(tmp_path: Path) -> None:
+    # a key merge needs one category and one row's words inside the other's (facts_merge, review 2026-12-05)
     key = {"concept": "ibuprofen", "status": "given", "value": "400 mg"}
-    c = Client({"a.pdf": [{**row("Advil 400 mg by mouth", "a.pdf", 1, "medication"), **key}],
-                "b.pdf": [{**row("ibuprofen 400 mg", "b.pdf", 2, "treatment"), **key}]}, each)  # fmt: skip
+    c = Client({"a.pdf": [{**row("ibuprofen 400 mg by mouth", "a.pdf", 1, "medication"), **key}],
+                "b.pdf": [{**row("ibuprofen 400 mg", "b.pdf", 2, "medication"), **key}]}, each)  # fmt: skip
     sr, d = unit(tmp_path, [("v001", {"a.pdf": [1]}), ("v001", {"b.pdf": [2]})], c)
     assert run(sr, d) == 0
     assert len(c.writes[0]["rows"]) == 1
@@ -407,3 +408,65 @@ def test_a_unit_whose_packets_already_have_prose_maps_keeps_the_prose_writer(tmp
     (d / "form.json").write_text(json.dumps({"visits": "visit_first"}), encoding="utf-8")
     (d / "map-01.md").write_text("## ENTRIES\n", encoding="utf-8")
     assert FORM.visit_writer(sr) == "prose"
+
+
+# ---- review findings 7 to 10 -------------------------------------------------------------
+def test_a_row_stated_but_not_named_is_attached_and_its_pages_cited(tmp_path: Path) -> None:
+    def writer(req: dict[str, Any]) -> list[dict[str, Any]]:
+        return [{"heading": HEAD, "text": "Neck pain. Trapezius spasm.", "rows": ["R1"]}]  # states R2, names R1
+
+    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint"), row("trapezius spasm", "a.pdf", 4)]}, writer)
+    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1, 4]})], c)
+    assert run(sr, d) == 0
+    rec = CF.read(d, "v001")
+    assert rec and rec["code_appended"] == [] and rec["attached"] == ["R2"]
+    entry = CV.entries_of((d / "map-01.md").read_text(encoding="utf-8"))[0]
+    assert "Neck pain. Trapezius spasm. (FILE: a.pdf, p. 1, 4)" in entry, entry
+
+
+def test_a_stray_number_the_accepted_shorter_answer_dropped_is_not_held(tmp_path: Path) -> None:
+    def writer(req: dict[str, Any]) -> list[dict[str, Any]]:
+        got = each(req)
+        if req["task"] in ("write", "repair"):
+            got[0]["text"] += " For 5 days. " + " ".join(["Neck"] * 60) + "."
+        return got
+
+    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint"), row("trapezius spasm", "a.pdf", 1)]}, writer)
+    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1]})], c)
+    assert run(sr, d) == 0
+    assert [w["task"] for w in c.writes] == ["write", "repair", "shorten"]
+    rec = CF.read(d, "v001")
+    assert rec and rec["shortened"] == 1 and not rec["shorten_refused"] and rec["stray_after_repair"] == []
+    assert CF.held_numbers(d, "v001") == []
+
+
+class OffChunk(Client):
+    """Chunk 1's extract also returns a row on a page only chunk 2 shows."""
+
+    def call(self, stage: str, *, system: str, messages: list[dict[str, Any]], **kw: Any) -> NS:
+        got = super().call(stage, system=system, messages=messages, **kw)
+        text = messages[0]["content"]
+        if system.startswith(EXTRACT_SYS) and "[p.1]" in text:
+            reply = json.loads(got.text)
+            reply["rows"].append(row("deltoid spasm", "a.pdf", 20))
+            got.text = json.dumps(reply)
+        return got
+
+
+def test_a_chunk_row_on_a_page_the_chunk_does_not_show_is_dropped_and_counted(tmp_path: Path) -> None:
+    c = OffChunk(SPREAD, each)
+    sr, d = unit(tmp_path, [("v001", THIRTY)], c)
+    assert run(sr, d) == 0
+    assert "deltoid spasm" not in facts_of(c.writes[0])
+    rec = CF.read(d, "v001")
+    assert rec and rec["rows_unparsed"] == 1
+
+
+def test_left_out_pages_that_are_not_one_run_are_each_listed() -> None:
+    from jobs.medchron import left_out as LO
+    from jobs.medchron.visits import fact_rows as FR
+
+    packet = "=== FILE: a.pdf (fileId f1) ===\n[p.2]\nx\n[p.3]\nx\n[p.5]\nx\n"
+    reply = {"left_out": [{"class": "consent", "file": "a.pdf", "p": [2, 3, 5]}]}
+    text = FR.map_text(packet, reply, "", "", set(), True)
+    assert {(r["file"], r["page"]) for r in LO.split(text)[1]} == {("a.pdf", 2), ("a.pdf", 3), ("a.pdf", 5)}, text

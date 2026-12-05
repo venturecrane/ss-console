@@ -52,16 +52,20 @@ def test_a_rephrased_row_is_stated_and_never_repaired_or_appended() -> None:
 
 def test_a_row_split_over_two_sentences_of_one_paragraph_is_accepted() -> None:
     row = r("R1", "left neck pain rated 7/10, worsened by rotation", "complaint", concept="neck pain", side="left")
-    para = "Neck pain worsened by rotation was reported. It was rated 7/10 on the left."
+    para = "Neck pain worsened by rotation was reported. Neck: 7/10, on the left."
     assert FC.missing_rows([row], para) and FW.in_paragraph(row, para)
-    assert not FW.in_paragraph(row, "Neck pain worsened by rotation was reported. It was rated 7/10."), "side"
+    assert not FW.in_paragraph(row, "Neck pain worsened by rotation was reported. Neck: 7/10."), "side"
+    assert not FW.in_paragraph(row, "Neck pain worsened by rotation was reported. It was rated 7/10 on the left."), (
+        "a number needs the row's own word in its sentence; a pronoun is not checked"
+    )
     assert not FW.in_paragraph(row, "Neck pain worsened by rotation on the left was reported."), "number"
     assert not FW.unstated([row], [FW.Para(HEAD, para, ["R1"])])
 
 
 def test_a_negated_row_needs_its_cue_in_the_sentence_of_its_finding() -> None:
     row = r("R1", "no numbness in the right hand", neg=True, concept="numbness", site="hand", side="right")
-    assert FW.in_paragraph(row, "The right hand was examined. There was no numbness in it.")
+    assert FW.in_paragraph(row, "The right hand was examined. There was no numbness in the right hand.")
+    assert not FW.in_paragraph(row, "The right hand was examined. There was no numbness in it."), "site in the negation"
     assert not FW.in_paragraph(row, "There was no swelling of the right hand. Numbness was reported.")
 
 
@@ -148,3 +152,62 @@ def test_joined_paragraphs_stop_at_the_word_limit() -> None:
     long = " ".join(["word"] * 300)
     got = FW.joined([FW.Para(HEAD, long, ["R1"]), FW.Para(HEAD, long, ["R2"]), FW.Para(HEAD, "Short.", ["R3"])])
     assert [p.rows for p in got] == [["R1"], ["R2", "R3"]]
+
+
+# ---- review fixes: the paragraph level --------------------------------------------------
+def test_a_paragraph_that_only_negates_a_positive_row_does_not_state_it() -> None:
+    row = r("R1", "tenderness lumbar spine", concept="tenderness", site="lumbar spine")
+    assert not FW.in_paragraph(row, "The back was examined. No tenderness of the lumbar spine.")
+    assert FW.in_paragraph(row, "The back was examined. Tenderness of the lumbar spine.")
+
+
+def test_a_negated_row_needs_its_site_in_the_negating_sentence() -> None:
+    row = r("R1", "no tenderness lumbar spine", neg=True, concept="tenderness", site="lumbar spine")
+    assert not FW.in_paragraph(row, "Tenderness of the lumbar spine. No tenderness of the knee.")
+    assert FW.in_paragraph(row, "The back was examined. No tenderness of the lumbar spine.")
+
+
+def test_a_paragraph_pairs_each_number_with_its_own_rows_words() -> None:
+    neck = r("R1", "neck pain 8/10", "complaint")
+    para = "Neck pain 3/10 was reported. Back pain 8/10 was reported."
+    assert not FW.in_paragraph(neck, para)
+    assert FW.in_paragraph(neck, "Neck pain was reported. Neck: 8/10.")
+
+
+# ---- a row stated twice: one shorter request removes the second statement -----------------------
+HIST = "past surgical history: knee arthroscopy in 2016"
+
+
+def test_a_row_stated_in_two_paragraphs_is_reduced_to_one_and_still_passes_the_check() -> None:
+    rows = [r("R1", HIST, "history"), r("R2", "trapezius spasm", "exam", (2,))]
+    twice = [{"heading": HEAD, "text": "Past surgical history: knee arthroscopy in 2016.", "rows": ["R1"]},
+             {"heading": EXAM, "text": "Trapezius spasm. Past surgical history: knee arthroscopy in 2016.",
+              "rows": ["R2"]}]  # fmt: skip
+    once = [twice[0], {"heading": EXAM, "text": "Trapezius spasm.", "rows": ["R2"]}]
+    ask, seen = asker([twice, once])
+    w = FW.write_group(ask, rows, HD, "v1", 30.0, [])
+    assert [q["task"] for q in seen] == ["write", "shorten"] and seen[1]["restated"] == ["R1"]
+    assert w.restated == ["R1"] and not w.refused and [p.text for p in w.paras][1] == "Trapezius spasm."
+    assert FW.unstated(rows, w.paras) == [] and FW.restated(rows, w.paras) == []
+
+
+def test_a_shorter_answer_that_drops_the_restated_row_entirely_is_refused() -> None:
+    rows = [r("R1", HIST, "history"), r("R2", "trapezius spasm", "exam", (2,))]
+    twice = [{"heading": HEAD, "text": "Past surgical history: knee arthroscopy in 2016.", "rows": ["R1"]},
+             {"heading": EXAM, "text": "Trapezius spasm. Past surgical history: knee arthroscopy in 2016.",
+              "rows": ["R2"]}]  # fmt: skip
+    ask, seen = asker([twice, [{"heading": EXAM, "text": "Trapezius spasm.", "rows": ["R2"]}]])
+    w = FW.write_group(ask, rows, HD, "v1", 30.0, [])
+    assert [q["task"] for q in seen] == ["write", "shorten"] and w.refused == 1
+    assert FW.unstated(rows, w.paras) == []
+
+
+def test_an_impression_row_that_repeats_a_finding_row_is_untouched() -> None:
+    rows = [r("R1", "lumbar radiculopathy", "exam"), r("R2", "lumbar radiculopathy", "impression"),
+            r("R3", "cervical paraspinal tenderness", "exam"), r("R4", "cervical strain", "impression")]  # fmt: skip
+    answer = [{"heading": EXAM, "text": "Lumbar radiculopathy. Cervical paraspinal tenderness.", "rows": ["R1", "R3"]},
+              {"heading": PLAN, "text": "Lumbar radiculopathy. Cervical strain.", "rows": ["R2", "R4"]}]  # fmt: skip
+    ask, seen = asker([answer])
+    w = FW.write_group(ask, rows, HD, "v1", 30.0, [])
+    assert [q["task"] for q in seen] == ["write"] and w.restated == [] and not w.shortened
+    assert [p.text for p in w.paras] == [a["text"] for a in answer]

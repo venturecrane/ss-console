@@ -47,6 +47,18 @@ class Writer(StandInWriter):
         return super().answer(text)
 
 
+#: The console's rate card, read from this checkout: CI installs the runner as a package, so the sample's own
+#: fallback (beside its installed file) does not reach the checkout.
+CARD = Path(__file__).resolve().parents[3] / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
+
+
+@pytest.fixture(autouse=True)
+def _card(monkeypatch: pytest.MonkeyPatch) -> None:
+    from jobs import budget
+
+    monkeypatch.setenv(budget.PRICING_ENV, str(CARD))
+
+
 @pytest.fixture(scope="module")
 def built(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     plan = spec.load(SPECS / f"{MATTER}.yaml")

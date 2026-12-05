@@ -30,6 +30,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from ...stages.visit_check_rules import page_spec
 from .facts_merge import CATS, Row
 
 _FILE = re.compile(r"^=== FILE: (.+?) \(fileId ([^)]*)\) ===$")
@@ -144,6 +145,15 @@ def rows_of(reply: dict[str, Any], packet: str, label: str) -> tuple[list[Row], 
     return [r for r in got if r is not None], sum(r is None for r in got)
 
 
+def on_pages(raw_rows: list[Any], text: str) -> tuple[list[Any], int]:
+    """(the reply rows that parse against the pages `text` shows, how many do not): a chunk's row on a page
+    the chunk does not show is dropped and counted, never kept because another chunk shows that page."""
+    ids = {name: fid for _, name, fid in headers(text)}
+    have = pages(text)
+    keep = [r for n, r in enumerate(raw_rows, 1) if row_of(r, ids, have, n, "c") is not None]
+    return keep, len(raw_rows) - len(keep)
+
+
 def _lines(items: list[Any], empty: str) -> str:
     out = [str(x).strip() for x in items if isinstance(x, str) and str(x).strip()]
     return "\n".join(out) if out else empty
@@ -155,9 +165,8 @@ def _left_out(items: list[Any]) -> str:
         if not isinstance(x, dict):
             continue
         ps = sorted(set(_pages(x.get("p"))))
-        if ps and x.get("file"):
-            span = f"{ps[0]}-{ps[-1]}" if ps[-1] - ps[0] == len(ps) - 1 and len(ps) > 1 else str(ps[0])
-            out.append(f"{x.get('class')} | (FILE: {x['file']}, p. {span})")
+        if ps and x.get("file"):  # one line a run: ``left_out.split`` reads one page or one range a line
+            out += [f"{x.get('class')} | (FILE: {x['file']}, p. {span})" for span in page_spec(ps).split(", ")]
     return "\n".join(out) if out else "none in this chunk"
 
 

@@ -51,7 +51,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Iterable
 
-from ...stages.visit_check_negation import stem
+from ...stages.visit_check_negation import NEGATION, stem
 from ...stages.visit_check_rules import number_keys
 
 #: The categories a row may carry.
@@ -137,13 +137,30 @@ def weak(word: str) -> bool:
     return word in WEAK or stem(word) in WEAK
 
 
-def _in_order(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
-    rest = iter(b)
-    return all(w in rest for w in a)
+def _in_order(a: tuple[str, ...], b: tuple[str, ...]) -> list[int] | None:
+    """The positions in `b` where `a`'s words fall in order (each at its first chance), or None."""
+    at, out = 0, []
+    for w in a:
+        while at < len(b) and b[at] != w:
+            at += 1
+        if at == len(b):
+            return None
+        out.append(at)
+        at += 1
+    return out
+
+
+def _negation_beside(wa: tuple[str, ...], wb: tuple[str, ...], hits: list[int]) -> bool:
+    """`b` negates something `a` does not: a negation word `a` lacks, or an unmatched
+    one before or between `a`'s words in `b`."""
+    if (frozenset(wb) - frozenset(wa)) & NEGATION:
+        return True
+    return any(w in NEGATION and i not in hits for i, w in enumerate(wb[: hits[-1]]))
 
 
 def joins(a: Row, b: Row) -> bool:
-    """`a` is the fact `b` states: equal clauses, or `a` inside `b` in one category."""
+    """`a` is the fact `b` states: the same clause word for word in order, or `a`
+    inside `b` in one category with no negation in `b` that `a` lacks."""
     vital = a.cat == b.cat == "vital"
     wa, wb = words(a.fact, vital), words(b.fact, vital)
     ta, tb = frozenset(wa), frozenset(wb)
@@ -151,12 +168,13 @@ def joins(a: Row, b: Row) -> bool:
         return False
     na, nb = numbers(a.fact), numbers(b.fact)
     if ta == tb:
-        return na == nb
+        return wa == wb and na == nb
     if a.cat != b.cat or not ta < tb or not (na == nb if vital else na <= nb):
         return False
-    if len(ta) == 1:
-        return wa[0] == wb[0] and not weak(wa[0])
-    return _in_order(wa, wb)
+    if len(ta) == 1 and (wa[0] != wb[0] or weak(wa[0])):
+        return False
+    hits = _in_order(wa, wb)
+    return hits is not None and not _negation_beside(wa, wb, hits)
 
 
 def norm(text: str) -> str:
@@ -186,7 +204,11 @@ def key_same(a: Row, b: Row) -> bool:
     if any(norm(getattr(a, f)) != norm(getattr(b, f)) for f in ("site", "side", "status")):
         return False
     va = reading(a.value)
-    return bool(va[0]) and va == reading(b.value)  # the whens are checked by `same`
+    if a.cat != b.cat or not va[0] or va != reading(b.value):
+        return False
+    vital = a.cat == "vital"
+    ta, tb = frozenset(words(a.fact, vital)), frozenset(words(b.fact, vital))
+    return ta <= tb or tb <= ta  # nested: the shorter row's words all kept; whens checked by `same`
 
 
 def same(a: Row, b: Row) -> str:
