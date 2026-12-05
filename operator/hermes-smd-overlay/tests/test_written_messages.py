@@ -20,6 +20,7 @@ import pytest
 from shared import couples_settings as cs
 from shared import send_anchor, send_dispatch, space, telegram_bot
 from shared import written_messages as wm
+from shared import written_messages_store as store
 from shared.send_dispatch import DispatchResult
 from tests.conftest import load_plugin
 from tests.couples_fixtures import (
@@ -94,7 +95,7 @@ def seat(monkeypatch, tmp_path):
     space._reset_cache_for_tests()
 
 
-def run(seat, doc: dict[str, Any], now: datetime, send=_tg) -> list[wm.Record]:
+def run(seat, doc: dict[str, Any], now: datetime, send=_tg) -> list[store.Record]:
     return wm.tick(now, cfg=seat["cfg"], state=doc, telegram_send=send)
 
 
@@ -110,9 +111,9 @@ def test_her_dm_gets_exactly_the_words_at_the_minute(seat):
     (rec,) = run(seat, doc, at(5, 14, 27))
     assert SENT == [(B_TG, TEXT)]
     assert SENT[0][1].encode("utf-8") == TEXT.encode("utf-8")
-    assert rec.status == wm.STATUS_SENT and rec.channel == "telegram"
+    assert rec.status == store.STATUS_SENT and rec.channel == "telegram"
     assert rec.scheduled == "2026-12-05 14:27" and rec.recipients == ["p2"]
-    (line,) = wm.load()
+    (line,) = store.load()
     assert line.text == TEXT and line.set_by == "p1"
 
 
@@ -137,7 +138,7 @@ def test_the_words_go_with_no_parse_mode(seat, monkeypatch):
     monkeypatch.setattr(telegram_bot, "get_secret", lambda name: "123:abc")
     monkeypatch.setattr(telegram_bot.urllib.request, "urlopen", _open)
     (rec,) = wm.tick(at(5, 14, 27), cfg=seat["cfg"], state=state(routine()))
-    assert rec.status == wm.STATUS_SENT
+    assert rec.status == store.STATUS_SENT
     from urllib.parse import parse_qs
 
     form = parse_qs(posted[0].decode())
@@ -163,22 +164,22 @@ def test_quiet_hours_skip_the_minute_and_do_not_release_it_later(seat):
     FALSIFIER: judge quiet hours at the tick's own minute."""
     doc = state(routine(), p2={"quiet_hours": {"start": "13:00", "end": "14:30"}})
     (rec,) = run(seat, doc, at(5, 14, 27))
-    assert rec.status == wm.STATUS_SKIPPED and rec.reason == "quiet hours" and rec.text == ""
+    assert rec.status == store.STATUS_SKIPPED and rec.reason == "quiet hours" and rec.text == ""
     assert run(seat, doc, at(5, 14, 30)) == []
     assert SENT == []
-    assert (wm.claims_dir() / "r0000abcd.2026-12-05.1427").exists()
+    assert (store.claims_dir() / "r0000abcd.2026-12-05.1427").exists()
 
 
 def test_quiet_hours_hold_even_when_the_ticker_first_wakes_after_they_end(seat):
     doc = state(routine(), p2={"quiet_hours": {"start": "13:00", "end": "14:30"}})
     (rec,) = run(seat, doc, at(5, 14, 31))
-    assert rec.status == wm.STATUS_SKIPPED and SENT == []
+    assert rec.status == store.STATUS_SKIPPED and SENT == []
 
 
 def test_a_shared_message_waits_when_either_partner_is_quiet(seat):
     doc = state(routine(space="shared"), p1={"quiet_hours": {"start": "14:00", "end": "15:00"}})
     (rec,) = run(seat, doc, at(5, 14, 27))
-    assert rec.status == wm.STATUS_SKIPPED and SENT == []
+    assert rec.status == store.STATUS_SKIPPED and SENT == []
 
 
 # --------------------------------------------------------------- example 4
@@ -187,9 +188,9 @@ def test_a_shared_message_waits_when_either_partner_is_quiet(seat):
 def test_a_pause_holds_through_its_date_and_it_resumes_the_next_day(seat):
     doc = state(routine(paused_until="2026-12-12"))
     (rec,) = run(seat, doc, at(12, 14, 27))
-    assert rec.status == wm.STATUS_SKIPPED and rec.reason == "paused" and SENT == []
+    assert rec.status == store.STATUS_SKIPPED and rec.reason == "paused" and SENT == []
     (rec,) = run(seat, doc, at(13, 14, 27))
-    assert rec.status == wm.STATUS_SENT and SENT == [(B_TG, TEXT)]
+    assert rec.status == store.STATUS_SENT and SENT == [(B_TG, TEXT)]
 
 
 # --------------------------------------------------------------- example 5
@@ -199,7 +200,7 @@ def test_a_ticker_down_over_the_minute_sends_once_on_waking(seat):
     """FALSIFIER: drop the O_EXCL claim, or the catch-up window."""
     doc = state(routine())
     (rec,) = run(seat, doc, at(5, 14, 31))
-    assert rec.status == wm.STATUS_SENT
+    assert rec.status == store.STATUS_SENT
     for minute in range(32, 40):
         assert run(seat, doc, at(5, 14, minute)) == []
     assert SENT == [(B_TG, TEXT)]
@@ -209,7 +210,7 @@ def test_a_minute_more_than_ten_minutes_past_is_not_caught_up(seat):
     doc = state(routine())
     assert run(seat, doc, at(5, 14, 37)) != []
     SENT.clear()
-    wm.release("r0000abcd.2026-12-05.1427")
+    store.release("r0000abcd.2026-12-05.1427")
     assert run(seat, doc, at(5, 14, 38)) == []
     assert SENT == []
 
@@ -230,13 +231,13 @@ def test_a_routine_set_after_its_minute_first_goes_tomorrow(seat):
     assert run(seat, doc, at(5, 14, 30, 30)) == []
     assert SENT == []
     (rec,) = run(seat, doc, at(6, 14, 27))
-    assert rec.status == wm.STATUS_SENT and SENT == [(B_TG, TEXT)]
+    assert rec.status == store.STATUS_SENT and SENT == [(B_TG, TEXT)]
 
 
 def test_a_routine_set_during_its_minute_goes_that_minute(seat):
     doc = state(routine(set_at=int(at(5, 14, 27, 20).timestamp())))
     (rec,) = run(seat, doc, at(5, 14, 27, 40))
-    assert rec.status == wm.STATUS_SENT
+    assert rec.status == store.STATUS_SENT
 
 
 # --------------------------------------------------------------- ordering
@@ -281,9 +282,9 @@ def test_a_definite_failure_is_retried_within_the_window(seat):
 
     doc = state(routine())
     (rec,) = run(seat, doc, at(5, 14, 27), send=refuse)
-    assert rec.status == wm.STATUS_FAILED
+    assert rec.status == store.STATUS_FAILED
     (rec,) = run(seat, doc, at(5, 14, 28), send=refuse)
-    assert rec.status == wm.STATUS_SENT and SENT == [(B_TG, TEXT)]
+    assert rec.status == store.STATUS_SENT and SENT == [(B_TG, TEXT)]
 
 
 def test_an_unknown_outcome_is_never_resent(seat):
@@ -296,7 +297,7 @@ def test_an_unknown_outcome_is_never_resent(seat):
 
     doc = state(routine())
     (rec,) = run(seat, doc, at(5, 14, 27), send=timeout)
-    assert rec.status == wm.STATUS_UNKNOWN
+    assert rec.status == store.STATUS_UNKNOWN
     assert run(seat, doc, at(5, 14, 28)) == []
     assert SENT == []
 
@@ -318,7 +319,7 @@ def test_a_5xx_is_not_definite_so_the_message_is_never_resent(seat, monkeypatch)
     monkeypatch.setattr(telegram_bot.urllib.request, "urlopen", _open)
     doc = state(routine())
     (rec,) = wm.tick(at(5, 14, 27), cfg=seat["cfg"], state=doc)
-    assert rec.status == wm.STATUS_UNKNOWN
+    assert rec.status == store.STATUS_UNKNOWN
     assert wm.tick(at(5, 14, 28), cfg=seat["cfg"], state=doc) == []
     assert codes == [500]
     with pytest.raises(telegram_bot.TelegramSendError) as refused:
@@ -331,9 +332,53 @@ def test_a_failure_not_retried_is_not_later_called_a_stopped_send(seat):
     doc = state(routine(space="person:p9"))
     cs.save(doc)
     (rec,) = run(seat, doc, at(5, 14, 27))
-    assert rec.status == wm.STATUS_FAILED
-    assert wm.reconcile(at(5, 14, 28)) == []
-    assert [r.status for r in wm.load()] == [wm.STATUS_FAILED]
+    assert rec.status == store.STATUS_FAILED
+    assert store.reconcile(at(5, 14, 28)) == []
+    assert [r.status for r in store.load()] == [store.STATUS_FAILED]
+
+
+def test_a_final_failure_whose_claim_could_not_be_closed_is_not_called_unknown(seat, monkeypatch):
+    """The seat stops (or the disk refuses) between the ``failed`` ledger line
+    and closing the claim. FALSIFIER: drop ``retry`` from the ledger line, or
+    read every ``failed`` line as a retry in flight."""
+    doc = state(routine(space="person:p9"))
+    cs.save(doc)
+
+    def refuse_close(*args: Any, **kwargs: Any) -> Any:
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(store.tempfile, "mkstemp", refuse_close)
+        (rec,) = run(seat, doc, at(5, 14, 27))
+    assert rec.status == store.STATUS_FAILED and rec.retry is False
+    claim_file = store.claims_dir() / "r0000abcd.2026-12-05.1427"
+    assert json.loads(claim_file.read_text())["status"] == store.SENDING
+    assert store.reconcile(at(5, 14, 28)) == []
+    assert [r.status for r in store.load()] == [store.STATUS_FAILED]
+
+
+def test_an_old_failed_line_without_retry_still_reads_as_a_retry_in_flight(seat):
+    """A ledger line written before ``retry`` existed keeps today's reading."""
+    key = "r0000abcd.2026-12-05.1427"
+    assert store.claim(key, store.SENDING)
+    store.ledger_path().write_text(
+        json.dumps(
+            {
+                "key": key,
+                "routine": "r0000abcd",
+                "space": "person:p2",
+                "recipients": ["p2"],
+                "set_by": "p1",
+                "scheduled": "2026-12-05 14:27",
+                "timezone": "America/Phoenix",
+                "at": "2026-12-05T21:27:05+00:00",
+                "status": "failed",
+            }
+        )
+        + "\n"
+    )
+    (rec,) = store.reconcile(at(5, 14, 28))
+    assert rec.status == store.STATUS_UNKNOWN
 
 
 def test_a_minute_retried_to_the_end_is_told_once_and_truly(seat):
@@ -346,7 +391,7 @@ def test_a_minute_retried_to_the_end_is_told_once_and_truly(seat):
     doc = state(routine())
     for minute in range(27, 38):
         (rec,) = run(seat, doc, at(5, 14, minute), send=refuse)
-        assert rec.status == wm.STATUS_FAILED
+        assert rec.status == store.STATUS_FAILED
     assert run(seat, doc, at(5, 14, 38), send=refuse) == []
     cfg = seat["cfg"]
     mine = wm.context_block(cfg.space_for_key("person:p1", source="t"), cfg, now=at(5, 15, 0))
@@ -359,10 +404,10 @@ def test_a_minute_retried_to_the_end_is_told_once_and_truly(seat):
 def test_a_claim_left_open_by_a_stop_is_never_resent_and_the_setter_is_told(seat, monkeypatch):
     """Critic fix 6. FALSIFIER: treat an open claim as unclaimed at start."""
     cs.save(state(routine()))
-    assert wm.claim("r0000abcd.2026-12-05.1427", "sending")
-    (rec,) = wm.reconcile(at(5, 14, 28))
-    assert rec.status == wm.STATUS_UNKNOWN and rec.set_by == "p1" and rec.recipients == ["p2"]
-    assert wm.reconcile(at(5, 14, 29)) == []  # recorded once
+    assert store.claim("r0000abcd.2026-12-05.1427", "sending")
+    (rec,) = store.reconcile(at(5, 14, 28))
+    assert rec.status == store.STATUS_UNKNOWN and rec.set_by == "p1" and rec.recipients == ["p2"]
+    assert store.reconcile(at(5, 14, 29)) == []  # recorded once
     assert run(seat, state(routine()), at(5, 14, 29)) == []
     assert SENT == []
     cfg = seat["cfg"]
@@ -381,7 +426,7 @@ def test_a_person_reached_by_email_gets_it_on_the_space_lane(seat, monkeypatch, 
     write_seat(monkeypatch, tmp_path, doc)
     seat["cfg"] = space.space_config()
     (rec,) = run(seat, state(routine()), at(5, 14, 27))
-    assert rec.channel == "email" and rec.status == wm.STATUS_SENT and SENT == []
+    assert rec.channel == "email" and rec.status == store.STATUS_SENT and SENT == []
     (mail,) = MAILED
     assert mail["to"] == [B_EMAIL] and mail["text"] == TEXT
     assert mail["lane"] == send_anchor.LANE_SPACE and mail["anchor"] is None
@@ -427,13 +472,13 @@ def test_old_claims_and_ledger_lines_are_pruned(seat):
     doc = state(routine())
     run(seat, doc, at(1, 14, 27))
     run(seat, doc, at(5, 14, 27))
-    wm.prune(at(1, 14, 27) + timedelta(days=wm.RETENTION_DAYS + 1))
-    assert [r.scheduled for r in wm.load()] == ["2026-12-05 14:27"]
-    assert sorted(p.name for p in wm.claims_dir().iterdir()) == ["r0000abcd.2026-12-05.1427"]
+    store.prune(at(1, 14, 27) + timedelta(days=store.RETENTION_DAYS + 1))
+    assert [r.scheduled for r in store.load()] == ["2026-12-05 14:27"]
+    assert sorted(p.name for p in store.claims_dir().iterdir()) == ["r0000abcd.2026-12-05.1427"]
 
 
 def test_the_state_lives_beside_the_settings(seat):
-    assert wm.state_dir() == cs.settings_path().parent / "written-messages"
+    assert store.state_dir() == cs.settings_path().parent / "written-messages"
 
 
 def test_the_ticker_starts_only_in_the_gateway_and_once(seat, monkeypatch):
@@ -452,7 +497,7 @@ def test_the_ticker_starts_only_in_the_gateway_and_once(seat, monkeypatch):
 def test_a_tick_reads_the_stored_settings(seat):
     cs.save(state(routine()))
     (rec,) = wm.tick(at(5, 14, 27), telegram_send=_tg)
-    assert rec.status == wm.STATUS_SENT and SENT == [(B_TG, TEXT)]
+    assert rec.status == store.STATUS_SENT and SENT == [(B_TG, TEXT)]
 
 
 def test_the_other_kinds_are_not_sent_by_the_ticker(seat):
