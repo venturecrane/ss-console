@@ -224,6 +224,32 @@ def test_a_failed_job_status_is_a_shortfall_for_smd(demand, monkeypatch) -> None
     assert emit._outcome_from_result(result) == ("shortfall", "demand_job_failed")
 
 
+def test_a_failed_state_is_never_read_as_nothing_filed(demand, monkeypatch) -> None:
+    """2026-12-03: a job that stopped may since have been filed by SMD by hand,
+    so a failed row comes with the note that its state is not a filing."""
+    from shared import filed_claims
+
+    mod, _client = demand
+    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Status("failed"))
+    one = json.loads(mod.demand_job_status({"job_id": "01J0000000000000000000000Z"}))
+    assert one["filed_note"] == filed_claims.STATE_IS_NOT_FILING
+
+    class _List:
+        def demand_status(self, job_id=None):
+            return {
+                "ok": True,
+                "jobs": [{"id": "D1", "state": "failed"}, {"id": "D2", "state": "delivered"}],
+            }
+
+    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _List())
+    listed = json.loads(mod.demand_job_status({}))
+    assert listed["filed_note"] == filed_claims.STATE_IS_NOT_FILING and len(listed["jobs"]) == 2
+    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Status("delivered"))
+    assert "filed_note" not in json.loads(
+        mod.demand_job_status({"job_id": "01J0000000000000000000000Z"})
+    )
+
+
 def test_a_delivered_job_status_is_an_ordinary_read(demand, monkeypatch) -> None:
     from tests.conftest import load_plugin
 

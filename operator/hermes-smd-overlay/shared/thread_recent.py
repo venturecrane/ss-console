@@ -11,8 +11,9 @@ asks the broker (``thread_recent``, gateway only; ss-console
 ``operator/workspace_broker/thread_recent.py``) for the messages this mailbox
 sent in that email's conversation (in-turn replies, SMD notes, job deliveries,
 SMD's own replies), newest :data:`MAX_SHOWN`, each its time, the start of its
-text and its attachment names, and the drafting files delivered for a request in
-that thread. :func:`render` turns them into a short block the model reads with
+text and its attachment names, the jobs whose work is filed for a request in
+that thread (by the lane or by SMD's hand), and the jobs asked for there whose work is not filed yet.
+:func:`render` turns them into a short block the model reads with
 the rule: never contradict them; if the thing asked is already done, say so in
 one line.
 
@@ -61,9 +62,22 @@ MANY_FILED = (
     "which, the whole reply is exactly: " + LOOK_INTO
 )
 
+#: Jobs asked for in the thread whose work the filed record does not show
+#: filed yet (broker ``filed_record``): the only work a reply may call not
+#: filed. Everything listed above it IS filed, by the lane or by SMD's hand.
+NOT_FILED = (
+    "Asked for in this thread and not filed yet (only these may be called not filed; never say a job failed or "
+    "did not complete):"
+)
+
 #: A delivery that recorded no file names (a records job sends the documents
 #: in its own message, which the lines above show).
 NO_FILE_NAMES = "the documents went out in the message listed above"
+#: A filing whose names the record does not carry (SMD's hand filing is read
+#: from the case system's write record, which names no file).
+FILED_NO_NAMES = "filed in the matter"
+#: The records lane's deliverable: it sends documents, it files none.
+_SENT_DOCUMENTS = "documents from the matter's file"
 
 
 def _when(at: str) -> str:
@@ -99,9 +113,16 @@ def render(answer: dict[str, Any] | None) -> str:
     if filed:
         lines.append("Delivered for a request in this thread:")
         for f in filed[-MAX_SHOWN:]:
-            names = ", ".join(str(n) for n in f.get("files") or [] if n) or NO_FILE_NAMES
+            names = ", ".join(str(n) for n in f.get("files") or [] if n) or (
+                NO_FILE_NAMES if f.get("document") == _SENT_DOCUMENTS else FILED_NO_NAMES
+            )
             lines.append(f"- {_when(f.get('at', ''))}: {', '.join(_target(f))}: {names}")
         lines.append(FOLLOW_UP if len({_target(f) for f in filed}) == 1 else MANY_FILED)
+    unfiled = [u for u in answer.get("unfiled") or [] if isinstance(u, dict)]
+    if unfiled:
+        lines.append(NOT_FILED)
+        for u in unfiled[-MAX_SHOWN:]:
+            lines.append(f"- asked {_when(u.get('at', ''))}: {', '.join(_target(u))}")
     if not lines:
         return ""
     return HEADER + "\n" + "\n".join(lines)
@@ -130,11 +151,13 @@ def context_for(session_id: str, user_message: Any, client: Any = None) -> str:
 
 
 __all__ = [
+    "FILED_NO_NAMES",
     "FOLLOW_UP",
     "HEADER",
     "MANY_FILED",
     "MAX_SHOWN",
     "NO_FILE_NAMES",
+    "NOT_FILED",
     "context_for",
     "render",
 ]

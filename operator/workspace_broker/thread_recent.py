@@ -17,12 +17,14 @@ replies) and what was filed for it were invisible to it.
   first, each its sent time, its recipients, the start of its OWN text (Graph's
   ``bodyPreview`` cut at the first quoted-history marker, then to
   :data:`PREVIEW_CHARS`) and the names of its attachments;
-* ``filed``: the jobs delivered for a request email in that conversation
-  within the window, in every lane whose job ends in a deliverable (a draft,
-  a demand, a chronology, the litigation status list, a case file status, a
-  matter's records), each its time, what it is, its matter number, whose
-  cases or which matters when the lane is a list, and its file names
-  (:func:`delivered_for_refs`, read from the lane tables in the audit db).
+* ``filed``: the jobs whose work is filed for a request email in that
+  conversation within the window, in every lane whose job ends in a
+  deliverable (a draft, a demand, a chronology, the litigation status list, a
+  case file status, a matter's records), each its time, what it is, its matter
+  number, whose cases or which matters when the lane is a list, and its file
+  names (:func:`jobs_for_refs`);
+* ``unfiled``: the jobs asked for in that conversation whose work the filed
+  record does not show filed, in the same shape.
 
 WHY EVERY LANE (2026-12-03). A firm staff member asked for the litigation
 status list in a thread; it was filed and sent there. Her next email in that
@@ -30,6 +32,15 @@ thread was about that list, and the reply asked her whose cases she wanted:
 the turn had no record of the list, because ``filed`` read the drafting lane
 alone. A follow-up in the thread of a delivered job is about THAT job, and
 the turn can read it so only when it sees the job, whatever its lane.
+
+FILED IS READ FROM THE FILED RECORD (2026-12-03, ``filed_record``). That
+litigation list had stopped and SMD had filed it by hand: a job row's state is
+not whether its work was filed. Each job is filed when its row says
+``delivered``, when a delivery proof names it (SMD's recording of a hand
+delivery writes one), or when the case system's own write record shows a
+file's bytes landing by SMD's hand on the matter it files into, after it was
+asked for. The reply's check (overlay ``shared/filed_claims.py``) reads
+``unfiled`` before a reply may say that something is not filed.
 
 Each section is read on its own: a failed read drops that section (``null``,
 with its ``*_error``), never the other. The gateway calls this under a short
@@ -47,12 +58,11 @@ from __future__ import annotations
 import json
 import logging
 import re
-import sqlite3
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import msgraph_lookup
+from . import filed_record, msgraph_lookup
 from .broker_context import BrokerContext
 from .msgraph_ops import SENT_ITEMS_FOLDER, MsGraphRefused
 from .recipient_policy import normalize_address
@@ -160,62 +170,6 @@ def _request_refs(ops: Any, conversation_id: str) -> list[str]:
     return [str(m["internetMessageId"]) for m in rows]
 
 
-#: Each lane whose job ends in a deliverable the firm gets in the request's
-#: thread: its table, what the deliverable is called ("": the row's
-#: ``document_class``), and its read, written out per lane (no SQL is
-#: composed): the time, the files, the class, the litigation report, the matter
-#: and the scope of a list lane, each NULL where the lane has none.
-_DELIVERING: tuple[tuple[str, str, str], ...] = (
-    (
-        "drafting_jobs",
-        "",
-        "SELECT updated_at, delivery_json, document_class AS klass, NULL AS report, matter_number AS matter, "
-        "NULL AS scope, NULL AS requester FROM drafting_jobs "
-        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at DESC LIMIT 20",
-    ),
-    (
-        "demand_jobs",
-        "demand",
-        "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_number AS matter, "
-        "NULL AS scope, NULL AS requester FROM demand_jobs "
-        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at DESC LIMIT 20",
-    ),
-    (
-        "medchron_jobs",
-        "medical chronology",
-        "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_number AS matter, "
-        "NULL AS scope, NULL AS requester FROM medchron_jobs "
-        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at DESC LIMIT 20",
-    ),
-    (
-        "litigation_jobs",
-        "litigation status list",
-        "SELECT updated_at, delivery_json, NULL AS klass, report, NULL AS matter, scope_json AS scope, requester "
-        "FROM litigation_jobs "
-        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at DESC LIMIT 20",
-    ),
-    (
-        "casefile_jobs",
-        "case file status",
-        "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, NULL AS matter, scope_json AS scope, requester "
-        "FROM casefile_jobs "
-        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at DESC LIMIT 20",
-    ),
-    (
-        "records_jobs",
-        "documents from the matter's file",
-        "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_id AS matter, "
-        "NULL AS scope, NULL AS requester FROM records_jobs "
-        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at DESC LIMIT 20",
-    ),
-)
-_LITIGATION_REPORTS = {"deadlines": "deadlines report", "reassign": "staff reassignment"}
 MAX_FILED = 20
 
 
@@ -258,68 +212,42 @@ def scope_words(raw: str | None, requester: str = "") -> str:
     return ""
 
 
-def _one(label: str, row: sqlite3.Row) -> dict[str, Any]:
-    try:
-        files = (json.loads(row["delivery_json"] or "{}") or {}).get("files") or []
-    except (ValueError, AttributeError):
-        files = []
-    what = label or str(row["klass"] or "") or "document"
-    if row["report"]:
-        what = _LITIGATION_REPORTS.get(str(row["report"]), what)
-    matter = str(row["matter"] or "")
+def _entry(job: dict[str, Any]) -> dict[str, Any]:
+    """One job as the thread context shows it: its time, what it is, its
+    matter, its scope when the lane is a list, and its file names."""
     out: dict[str, Any] = {
-        "at": str(row["updated_at"] or ""),
-        "document": what,
-        # A records job may hold the matter's Smokeball uuid, which is no name
-        # the firm knows the matter by: the line then names no matter.
-        "matter": "" if _UUID.fullmatch(matter) else matter,
-        "files": [str(f.get("name") or "")[:200] for f in files if isinstance(f, dict) and f.get("name")],
+        "at": str(job.get("at") or ""),
+        "document": str(job.get("document") or "document"),
+        "matter": str(job.get("matter") or ""),
+        "files": list(job.get("files") or []),
     }
-    if row["scope"] is not None:
-        out["scope"] = scope_words(row["scope"], str(row["requester"] or ""))
+    if "scope_json" in job:
+        out["scope"] = scope_words(job["scope_json"], str(job.get("requester") or ""))
     return out
 
 
-_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-
-
-def _lane(conn: sqlite3.Connection, table: str, label: str, sql: str, args: tuple[str, str]) -> list[dict[str, Any]]:
-    """One lane's newest deliveries, or none when its read fails (an older
-    table without a column this read names): one lane never costs the rest."""
-    try:
-        return [_one(label, row) for row in conn.execute(sql, args).fetchall()]
-    except sqlite3.Error as exc:
-        logger.warning("thread_recent: %s not read (%s)", table, type(exc).__name__)
-        return []
+def jobs_for_refs(db_path: str, refs: list[str], since: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """``(filed, unfiled)`` for these request emails (internet message ids):
+    each job asked for by one of them and touched at or after ``since``, read
+    from the filed record (``filed_record.thread_jobs``: the row, its delivery
+    proof, the case system's write record), oldest first, the newest
+    :data:`MAX_FILED` of each. A job SMD filed by hand is filed."""
+    jobs = filed_record.thread_jobs(db_path, refs, since)
+    filed = [_entry(j) for j in jobs if j["filed"]]
+    unfiled = [_entry(j) for j in jobs if not j["filed"]]
+    return filed[-MAX_FILED:], unfiled[-MAX_FILED:]
 
 
 def delivered_for_refs(db_path: str, refs: list[str], since: str) -> list[dict[str, Any]]:
-    """Jobs in any delivering lane delivered at or after ``since`` for any of
-    these request emails (internet message ids), oldest first, the newest
-    :data:`MAX_FILED`. A lane whose table this seat never made, or whose read
-    fails, is skipped."""
-    wanted = json.dumps([r for r in refs if isinstance(r, str) and r][:MAX_REFS])
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    conn.row_factory = sqlite3.Row
-    try:
-        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        out = [
-            f
-            for table, label, sql in _DELIVERING
-            if table in tables
-            for f in _lane(conn, table, label, sql, (since, wanted))
-        ]
-    finally:
-        conn.close()
-    out.sort(key=lambda f: f["at"])
-    return out[-MAX_FILED:]
+    """The filed jobs of :func:`jobs_for_refs`."""
+    return jobs_for_refs(db_path, refs, since)[0]
 
 
-def _filed(broker: BrokerContext, ops: Any, conversation_id: str, since: str) -> list[dict[str, Any]]:
+def _jobs(broker: BrokerContext, ops: Any, conversation_id: str, since: str) -> tuple[Any, Any]:
     if not broker.audit_db_path:
-        return []
+        return [], []
     refs = _request_refs(ops, conversation_id)
-    return delivered_for_refs(str(broker.audit_db_path), refs, since) if refs else []
+    return jobs_for_refs(str(broker.audit_db_path), refs, since) if refs else ([], [])
 
 
 def _section(name: str, read: Any) -> tuple[Any, dict[str, str]]:
@@ -351,7 +279,8 @@ def recent(broker: BrokerContext, request: dict[str, Any], *, now: datetime | No
     moment = now or datetime.now(timezone.utc)
     since = (moment - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     sent, sent_err = _section("sent", lambda: _sent(ops, conversation_id, since, sender))
-    filed, filed_err = _section("filed", lambda: _filed(broker, ops, conversation_id, since))
+    jobs, filed_err = _section("filed", lambda: _jobs(broker, ops, conversation_id, since))
+    filed, unfiled = jobs if jobs is not None else (None, None)
     return {
         "ok": True,
         "accepted": True,
@@ -359,6 +288,7 @@ def recent(broker: BrokerContext, request: dict[str, Any], *, now: datetime | No
         "sender": sender,
         "sent": sent,
         "filed": filed,
+        "unfiled": unfiled,
         **sent_err,
         **filed_err,
     }
@@ -376,6 +306,7 @@ __all__ = [
     "VERBS",
     "WINDOW_DAYS",
     "delivered_for_refs",
+    "jobs_for_refs",
     "own_words",
     "recent",
     "recent_verb",
