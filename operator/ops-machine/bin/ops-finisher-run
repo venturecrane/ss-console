@@ -102,7 +102,7 @@ case ",$codes," in *,finisher_partial,*) end held finisher_partial; exit 0 ;; es
 case ",$codes,$pull_error," in *,filing_in_flight,*) end held filing_in_flight; exit 0 ;; esac
 if [ "${submits:-0}" -ge 2 ]; then end held "refused_twice:${codes:-none}"; exit 0; fi
 case "$cap" in
-  # A pull the seat refused carries its code (ask_unread, ask_keep, rule_uncoded, ...): passed through as is.
+  # A pull the seat refused carries its code (ask_unread, ask_outside_responses, rule_uncoded, ...): passed through as is.
   pull_failed) end held "pull_failed${pull_error:+:$pull_error}"; exit 0 ;;
   wall_clock|turn_cap|budget_cap|not_on_volume) end held "$cap"; exit 0 ;;
 esac

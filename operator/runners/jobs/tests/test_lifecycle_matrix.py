@@ -151,7 +151,7 @@ def test_a_finisher_row_names_a_code_the_finisher_raises_and_a_test_that_exists(
     if not code:
         assert ends == "filed"
         return
-    named = {asks.COMPOUND, asks.OUTSIDE, asks.REFERENCE, asks.UNREAD, asks.NO_RESPONSE, asks.KEEP, replay.PARTLY}
+    named = {asks.OUTSIDE, asks.UNREAD, asks.NO_RESPONSE, replay.PARTLY}
     if code.startswith("ask_"):
         assert code in named, code
 

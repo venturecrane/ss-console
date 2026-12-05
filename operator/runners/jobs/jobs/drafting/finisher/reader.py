@@ -11,7 +11,7 @@ rule that tried). Both are made visible in the gate's report and read here.
 THE SHAPE (Law 18, as ``revise/reading.py``). The model sees, per ask, the
 attorney's quoted words and the before and after text of every block its rows
 touched, and the RESIDUE: the email's own words no ask covers (code fixed the
-asks at pull time, ``asks.py``: the residue is where an ask the classifier
+asks at pull time, ``asks.py``: the residue is where an ask the reading
 missed would stand). It answers JSON only; code parses it and maps:
 
 * any ask ``met: false`` -> ``reader_not_met``;

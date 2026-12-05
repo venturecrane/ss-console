@@ -131,7 +131,7 @@ def _round(d: Any, job_id: str, key: str) -> dict[str, Any] | None:
 
 
 #: The keyword arguments ``inputs`` takes (``finish`` takes the rest too).
-INPUTS_KW = ("seat_factory", "classify_factory", "preflight_fn")
+INPUTS_KW = ("seat_factory", "read_factory", "preflight_fn")
 FINISH_KW = ("seat_factory", "firm_name", "ask_factory", "lane_check_fn")
 
 

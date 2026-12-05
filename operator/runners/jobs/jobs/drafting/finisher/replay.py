@@ -30,9 +30,10 @@ an insert row per added paragraph), then
   cannot tell it from a good revision; the hold-only reader reads it.
 
 ``--wrong``: a REHEARSAL that can fail (:func:`rehearsal`, the one function
-that sets the exit code). ``--asks`` is the hand answer key: the email's asks
-in the classifier's shape (``[{"line", "span", "numbers_named", "keep"}]``,
-``asks.classify``), verified as at pull time (``asks.verified``). Rows are
+that sets the exit code). ``--asks`` is the hand answer key: the email's
+changes in the revise lane's reading shape (``{"items": [...]}``, as
+``revise/instructions.py``'s model answers), checked by the lane's own
+``instructions.check`` and made the asks as at pull time (``asks.answered``). Rows are
 derived prior -> final and prior -> wrong and go through the gate
 (``accept``, no asks) and the lane's checks (``lane.rehearse``):
 
@@ -48,8 +49,9 @@ derived prior -> final and prior -> wrong and go through the gate
   "not rehearsable": exit 2, never a pass. The control is judged first, so a
   failed control is always exit 1.
 
-The key is a hand answer key: the rehearsal never calls the classifier, so it
-proves code's checks on the asks a person read, not the classifier's reading.
+The key is a hand answer key: the rehearsal never calls the lane's reading
+model, so it proves code's checks on the changes a person read, not the
+model's reading of them.
 
 No model, no network, nothing written: a JSON report on stdout. Default mode
 exits 1 only when a seed's outcome is not its expected one, or the mechanics
@@ -540,7 +542,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--request", type=Path, required=True)
     ap.add_argument("--sources", type=Path)
     ap.add_argument("--wrong", type=Path)
-    ap.add_argument("--asks", type=Path, help="the hand answer key: the asks in the classifier's shape (with --wrong)")
+    ap.add_argument(
+        "--asks", type=Path, help='the hand answer key: the revise lane reading shape, {"items": [...]} (with --wrong)'
+    )
     ap.add_argument(
         "--request-date", action="append", default=[], help="YYYY-MM-DD the request email was sent (repeatable)"
     )
