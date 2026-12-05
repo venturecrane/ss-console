@@ -4,8 +4,8 @@ report alone (``accept.py``): no model words.
 Three visible layers, so the attorney can see everything that changed without
 comparing documents:
 
-* V1, his email line by line, in order: each "Edited (blocks N, ...)",
-  "No change: <the reason given>" or "Not treated as a request";
+* V1, his email line by line, in order: each "Edited (blocks N, ...)" or
+  "Not treated as a request" (every ask code fixed is edited: ``asks.py``);
 * V2, every value that changed, old to new, by block, with the other blocks
   where the new value also appears and where the old value still appears
   once every edit is made; every quotation shortened with an ellipsis, with
@@ -36,7 +36,7 @@ ACROSS = (
     "Every part of the brief no edit named is unchanged, word for word.",
     "Each new value is listed below with where else it appears.",
 )
-EDITED, NONE, NOT_ASKED = "edited", "none", "not_asked"
+EDITED, NOT_ASKED = "edited", "not_asked"
 
 
 def _cell(s: Any) -> str:
@@ -60,19 +60,13 @@ def _line_rows(report: dict[str, Any]) -> list[tuple[str, str]]:
             if not isinstance(ln, dict):
                 continue
             st = ln.get("status")
-            if st == EDITED:
-                done = f"Edited{_blocks(ln.get('blocks'))}"
-            elif st == NONE:
-                done = f"No change: {ln.get('none') or 'no reason was given'}"
-            else:
-                done = "Not treated as a request"
+            done = f"Edited{_blocks(ln.get('blocks'))}" if st == EDITED else "Not treated as a request"
             out.append((str(ln.get("text") or ""), done))
         return out
     out = []
     for a in report.get("asks") or []:
         if isinstance(a, dict):
-            done = "Edited" if a.get("edited") else f"No change: {a.get('none') or 'no reason was given'}"
-            out.append((str(a.get("text") or ""), done))
+            out.append((str(a.get("text") or ""), "Edited" if a.get("edited") else "Not treated as a request"))
     return out
 
 

@@ -134,7 +134,12 @@ describe('finisher candidates', () => {
 
   it('a revise job and a draft job are different kinds', () => {
     expect(candidates(['discovery_response'])).toBe('')
-    expect(candidates(['memo'])).toContain(`${JOB_D}\tmemo\tunexpected`)
+  })
+
+  it('a kind switched on that the seat cannot finish is never taken, and the seat is not read', () => {
+    // FINISHABLE (candidates.py) is pinned to lane.KINDS by a jobs-suite test:
+    // a memo job is SMD-owned and ended, but the seat would hold it no_lane_checks.
+    expect(candidates(['memo'])).toBe('')
   })
 
   it('no kind switched on: nothing, and the seat is not read', () => {
@@ -143,7 +148,7 @@ describe('finisher candidates', () => {
 
   it('an unreadable seat is a line, never silence', () => {
     const d = tmp('fin-cand-')
-    writeFileSync(join(d, 'ws.json'), JSON.stringify(workspaces(['memo'])))
+    writeFileSync(join(d, 'ws.json'), JSON.stringify(workspaces(['revise_discovery_response'])))
     mkdirSync(join(d, 'rows'))
     const out = execFileSync(
       'python3',
@@ -450,7 +455,7 @@ describe('finisher-seat', () => {
     const root = seatRoot('running')
     mkdirSync(jobDir(root))
     const f = join(jobDir(root), 'edits.json')
-    writeFileSync(f, JSON.stringify([ROW_OK, { ask: 2, none: 'nothing in the files supports it' }]))
+    writeFileSync(f, JSON.stringify([ROW_OK, { ...ROW_OK, ask: 2, region: 'block:4' }]))
     const refused = JSON.stringify({
       ok: true,
       accepted: false,
@@ -543,28 +548,26 @@ describe('finisher-seat', () => {
     })
   })
 
-  it('submit takes the asks beside the rows and sends them', () => {
-    const asks = [{ i: 1, quote: 'Please change thirty days to forty-five days.' }]
+  it('submit sends the rows alone; asks of the session and none rows never leave', () => {
+    // The asks are fixed by code at the pull (asks.json); the session submits rows only.
     const root = seatRoot('running')
     mkdirSync(jobDir(root))
     const f = join(jobDir(root), 'edits.json')
     writeFileSync(join(root, 'answer-1.json'), JSON.stringify({ ok: true, accepted: true }))
-    writeFileSync(f, JSON.stringify({ asks, rows: [ROW_OK] }))
+    writeFileSync(f, JSON.stringify({ rows: [ROW_OK] }))
     expect(seat(root, ['submit', JOB_A, f]).out).toBe('ACCEPTED')
     const sent = JSON.parse(readFileSync(join(root, 'request-1.json'), 'utf8'))
-    expect(sent).toMatchObject({ action: 'drafting_job_finish', asks, edits: [ROW_OK] })
-    // A malformed ask never leaves.
+    expect(sent).toEqual({ action: 'drafting_job_finish', job_id: JOB_A, edits: [ROW_OK] })
     const bad = seatRoot('running')
     mkdirSync(jobDir(bad))
     const g = join(jobDir(bad), 'edits.json')
-    for (const a of [
-      [],
-      [{ i: 0, quote: 'x' }],
-      [{ i: 1, text: 'x' }],
-      [{ i: 1, quote: ' ' }],
-      'x',
+    for (const sub of [
+      { asks: [{ i: 1, quote: 'Please change thirty days to forty-five days.' }], rows: [ROW_OK] },
+      { asks: [], rows: [ROW_OK] },
+      [ROW_OK, { ask: 2, none: 'nothing in the files supports it' }],
+      { rows: [{ ask: 1, none: 'already reads correctly' }] },
     ]) {
-      writeFileSync(g, JSON.stringify({ asks: a, rows: [ROW_OK] }))
+      writeFileSync(g, JSON.stringify(sub))
       expect(seat(bad, ['submit', JOB_A, g]).out).toMatch(/^REFUSED_SHAPE/)
     }
     expect(existsSync(join(bad, 'calls'))).toBe(false)

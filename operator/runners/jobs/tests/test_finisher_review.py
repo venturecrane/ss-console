@@ -17,7 +17,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt
 
-from jobs.drafting.finisher import accept as gate
+from jobs.drafting.finisher import accept as gate, asks
 
 
 def _blob(d: Any) -> bytes:
@@ -37,7 +37,7 @@ def _doc(paras: list[str]) -> bytes:
 # from the email) were replaced on 2026-11-30 (v4): see test_finisher_gate.py.
 
 
-SUPPLEMENT = [{"i": 1, "quote": "Please add a supplement sentence."}]
+SUPPLEMENT = [asks.Ask(1, "Please add a supplement sentence.")]
 
 
 # ---- C7: the insert's formatting, and rows on word boundaries --------------------------------

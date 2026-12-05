@@ -14,7 +14,7 @@ per drafting job that
 * on a stop SMD owns: the leading code of its reason maps, in
   ``bin.lib.work_health_drafting.TRIAGE``, to one of ``OWNED`` below (a stop the
   firm was told about, ``firm_told``, is never taken);
-* of an enabled kind. A job's kind is its ``document_class`` for a new draft,
+* of an enabled kind the seat's finisher files (``FINISHABLE``). A job's kind is its ``document_class`` for a new draft,
   and ``revise_<document_class>`` for a revision (the SUBMITTED row's
   ``document_class`` and ``mode``): the lane-key spelling of
   ``document-drafter.revise_<class>``.
@@ -52,6 +52,12 @@ STATE_ROW = re.compile(r"^DRAFTING_JOB_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|
 REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+#: The kinds the seat's finisher files (``jobs.drafting.finisher.lane.KINDS``:
+#: the seat holds every other kind ``no_lane_checks`` before a session). smd-ops
+#: cannot import the seat package, so a test pins the two equal
+#: (``runners/jobs/tests/test_finisher_lane.py``); a kind switched on that is not
+#: here is never taken, so no session is paid for a job the seat would refuse.
+FINISHABLE = frozenset({"revise_discovery_response"})
 DEFAULT_WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
 
 
@@ -77,11 +83,12 @@ def _ts(value: Any) -> Optional[datetime]:
 
 
 def enabled(workspaces: dict[str, Any]) -> list[tuple[str, str, str, frozenset[str]]]:
-    """(workspace, app, seat slug, kinds) for each workspace with kinds on."""
+    """(workspace, app, seat slug, kinds) for each workspace with kinds on;
+    only a kind the seat's finisher has lane checks for (``FINISHABLE``)."""
     out = []
     for name, ws in sorted((workspaces.get("workspaces") or {}).items()):
         kinds = ((ws or {}).get("finisher") or {}).get("enabled_kinds") or []
-        good = frozenset(k for k in kinds if isinstance(k, str) and KIND.match(k))
+        good = frozenset(k for k in kinds if isinstance(k, str) and KIND.match(k) and k in FINISHABLE)
         seat_app = str((ws or {}).get("seat_app") or "")
         if not good or not seat_app.startswith("hermes-") or not ws.get("app"):
             continue
