@@ -39,8 +39,9 @@ export JOBS_RECORDS_STATE_DIR="${JOBS_RUN_DIR}/records-state"
 
 # The page finder's index (what each page of a matter PDF says, per file
 # sha256): the child's alone. Purge a matter with
-# `python -m smokeball_connector.page_finder purge --matter <id>` under
-# SMOKEBALL_PAGE_INDEX_DIR. ONE-TIME MOVE: the in-turn page finder (removed
+# `python -m smokeball_connector.page_finder purge --matter <id>` (its default is
+# this directory, seat_layout.JOBS_PAGE_INDEX) and prove it with `probe --matter
+# <id>`. ONE-TIME MOVE: the in-turn page finder (removed
 # from every seat, ADR 0102 amendment 4) kept its index at
 # /opt/data/smokeball-page-index, hermes-only. Each index there is moved here,
 # never overwriting one already here (mv -n), and chowned to the child, so no

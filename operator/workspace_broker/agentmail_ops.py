@@ -44,6 +44,7 @@ from .agentmail_auth import (
     sender_key,
 )
 from .request_errors import BrokerRefusal
+from .same_origin_redirects import open_same_origin
 from .space_people import seat_people_emails
 
 API_BASE = "https://api.agentmail.to/v0"
@@ -204,7 +205,7 @@ class AgentMailOps:
             },
         )
         try:
-            opener = self._opener or urllib.request.urlopen
+            opener = self._opener or open_same_origin
             # base_url is https-checked at construction; the path is a module literal.
             # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             with opener(request, timeout=TIMEOUT_S) as response:

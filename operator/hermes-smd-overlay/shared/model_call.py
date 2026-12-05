@@ -18,6 +18,11 @@ as root, at boot.
 THE TRANSPORT is a parameter. The sealed reader passes ``safe_fetch``'s own
 (address checks on every hop, one deadline), so its behaviour is unchanged; the
 broker uses ``https_post`` below, which reaches one fixed host and nothing else.
+It follows NO redirect: ``urlopen``'s default handler would follow a 30x to any
+host with the ``x-api-key`` header copied onto the new request, and the
+Messages API never answers a POST with one, so any redirect is refused before a
+byte goes to the new location (``shared/same_origin_redirects.py`` states the
+rule; this fixed-host POST takes its strictest form, no redirect at all).
 
 Stdlib only: the broker venv carries no overlay package.
 """
@@ -30,8 +35,9 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from http.client import HTTPMessage
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 API_HOST = "api.anthropic.com"
 API_PATH = "/v1/messages"
@@ -47,6 +53,31 @@ Post = Callable[[str, str, str, dict, bytes, float], Any]
 class ModelCallError(RuntimeError):
     """The call could not be made, or its answer could not be read. The text is
     ours (a status code or a class name), never the vendor's body."""
+
+
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    """Every 30x is an error: the key stays on the one host it was sent to."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        raise urllib.error.HTTPError(
+            req.full_url,
+            code,
+            "redirect refused (the model key stays on the Messages API host)",
+            headers,
+            fp,
+        )
+
+
+#: The one opener ``https_post`` sends through (a test may replace it).
+OPENER = urllib.request.build_opener(_RefuseRedirects)
 
 
 def request_headers(key: str) -> dict[str, str]:
@@ -68,7 +99,7 @@ def https_post(
     try:
         # The URL is the fixed Messages API host, checked above.
         # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-        with urllib.request.urlopen(request, timeout=remaining) as response:  # noqa: S310 - https Messages host, checked above
+        with OPENER.open(request, timeout=remaining) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as exc:
         raise ModelCallError(f"model call failed: HTTP {exc.code}") from exc

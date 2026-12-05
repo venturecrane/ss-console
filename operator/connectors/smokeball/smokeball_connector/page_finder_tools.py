@@ -14,11 +14,16 @@ do, without the documents leaving that workspace::
 
     python -m smokeball_connector.page_finder locate --pdf FILE --what "WORDS" [--all] [--pages 1-120]
     python -m smokeball_connector.page_finder check --pdf FILE [--pages 3-11]
-    python -m smokeball_connector.page_finder purge (--matter ID | --all)
+    python -m smokeball_connector.page_finder purge (--matter ID | --all) [--index-dir DIR]
+    python -m smokeball_connector.page_finder probe --matter ID [--index-dir DIR]
 
 ``locate`` prints each record asked for with its page ranges and per-page
 evidence, then (unless ``--no-check``) the send check of every range it found.
-``check`` runs the send check alone: the connector's cut or restage (embedded
+``purge`` deletes a matter's cached page indexes and ``probe`` exits 1 while
+any index still names it; both read the seat's index directory unless
+``--index-dir`` or ``SMOKEBALL_PAGE_INDEX_DIR`` names another, and both exit 2
+when that directory does not exist, never reporting a count of nothing from a
+wrong path. ``check`` runs the send check alone: the connector's cut or restage (embedded
 files removed), the overlay's structural PDF check, the broker's byte scan,
 and the per-file size cap. Run from a checkout of the repo (``pip install -e
 operator/connectors/_sdk -e operator/connectors/smokeball``): the overlay and
@@ -37,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from . import matter_files as mf
-from .page_finder import FinderRefused, build_index, locate, parse_window, purge
+from .page_finder import FinderRefused, build_index, index_dir, locate, parse_window, probe, purge
 
 TOOL_NOTE = (
     "If a record found here also exists on the matter as its OWN file (find_files_on_matter by "
@@ -235,6 +240,24 @@ def _cmd_locate(args: argparse.Namespace) -> int:
     return 0
 
 
+_INDEX_DIR_HELP = "the page index directory (default: SMOKEBALL_PAGE_INDEX_DIR, else the seat's)"
+
+
+def _cmd_cache(args: argparse.Namespace) -> int:
+    """``purge`` or ``probe`` against one index directory. A directory that does
+    not exist is refused: it means a wrong path, and a count of nothing from it
+    would read as proof that a matter's index is gone while it survives."""
+    base = Path(args.index_dir) if args.index_dir else index_dir()
+    if not base.is_dir():
+        raise FinderRefused(f"no page index directory at {base}; name the seat's with --index-dir")
+    if args.cmd == "purge":
+        print(f"{purge(matter_id=args.matter, everything=args.all, base=base)} cached index(es) removed from {base}")
+        return 0
+    left = probe(args.matter, base=base)
+    print(json.dumps({"matter": args.matter, "dir": str(base), "names_it": len(left), "indexes": left[:50]}))
+    return 1 if left else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m smokeball_connector.page_finder")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -256,6 +279,10 @@ def main(argv: list[str] | None = None) -> int:
     group = pur.add_mutually_exclusive_group(required=True)
     group.add_argument("--matter")
     group.add_argument("--all", action="store_true")
+    pur.add_argument("--index-dir", help=_INDEX_DIR_HELP)
+    prb = sub.add_parser("probe", help="exit 1 while any cached page index names the matter")
+    prb.add_argument("--matter", required=True)
+    prb.add_argument("--index-dir", help=_INDEX_DIR_HELP)
     args = parser.parse_args(argv)
     try:
         if args.cmd == "locate":
@@ -266,8 +293,7 @@ def main(argv: list[str] | None = None) -> int:
             result = check_cut(Path(args.pdf), parse_window(args.pages), _import_send_checks(args.repo))
             print(json.dumps(result))
             return 0 if result["passes"] else 1
-        print(f"{purge(matter_id=args.matter, everything=args.all)} cached index(es) removed")
-        return 0
+        return _cmd_cache(args)
     except FinderRefused as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
