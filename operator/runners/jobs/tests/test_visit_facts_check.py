@@ -51,6 +51,19 @@ def test_half_the_content_words_must_share_one_sentence() -> None:
     assert FC.missing_rows(row, ENTRY) == [], "control: 4 of 6 in one sentence"
 
 
+def test_the_concept_in_one_sentence_states_a_wordy_row() -> None:
+    row = [Row("x", "exam", "Paraspinal muscle spasm with guarding and reduced rotation noted", False, concept="spasm")]
+    entry = "Exam found spasm of the neck."
+    assert FC.missing_rows(row, entry) == []
+    assert ids(FC.missing_rows([Row("x", "exam", row[0].fact, False)], entry)) == ["x"], "control: no concept"
+
+
+def test_a_value_must_share_the_sentence_that_states_the_row() -> None:
+    row = [Row("x", "medication", "Zentrafan by mouth", False, concept="zentrafan", value="10 mg")]
+    assert FC.missing_rows(row, "Zentrafan 10 mg by mouth was given.") == []
+    assert ids(FC.missing_rows(row, "Zentrafan by mouth was given. A dose of 10 mg is listed.")) == ["x"]
+
+
 # ---- stray_numbers ------------------------------------------------------------------
 def test_the_control_has_no_stray_number_and_citations_and_header_are_ignored() -> None:
     assert FC.stray_numbers(ROWS, ENTRY, [HEAD]) == []

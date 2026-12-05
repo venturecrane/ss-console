@@ -47,16 +47,22 @@ def _negated(sentence: str) -> bool:
 
 
 def stated(row: Row, entry_sentences: list[str], pool: set[str]) -> bool:
-    """Every number of `row` in the entry, and half its content words in one
-    sentence (a negation cue in it too, for a negated row)."""
+    """Every number of `row` in the entry, and in one sentence (a negation cue
+    in it too, for a negated row) the row's value numbers, if it has a value,
+    and either every content word of its concept or half its content words."""
     fact = digits(row.fact)
     if not all(in_pool(k, pool) for k in number_keys(fact)):
         return False
     want = set(content(fact))
+    concept = set(content(row.concept))
+    value = number_keys(digits(row.value))
     for s in entry_sentences:
         if row.neg and not _negated(s):
             continue
-        if not want or 2 * len(want & set(content(s))) >= len(want):
+        have = set(content(s))
+        if not all(in_pool(k, set(number_keys(digits(s)))) for k in value):
+            continue
+        if not want or (concept and concept <= have) or 2 * len(want & have) >= len(want):
             return True
     return False
 

@@ -53,7 +53,7 @@ def test_three_diagnosis_labels_are_one_row_and_the_category_is_ignored() -> Non
     ]
     out, stats = FM.merge(rows)
     assert [r.cat for r in out] == ["history"] and out[0].cites == (A, B)
-    assert stats == {"rows_in": 3, "rows_out": 1, "merged_groups": 1}
+    assert stats == {"rows_in": 3, "rows_out": 1, "merged_groups": 1, "merged_by_key": 0, "merged_by_words": 2}
 
 
 # ---- must not merge ----------------------------------------------------------------
@@ -104,7 +104,7 @@ def test_the_fuller_row_is_kept_with_every_cite() -> None:
     ]
     out, stats = FM.merge(rows)
     assert [r.id for r in out] == ["full"] and out[0].cites == (A, B)
-    assert stats == {"rows_in": 2, "rows_out": 1, "merged_groups": 1}
+    assert stats == {"rows_in": 2, "rows_out": 1, "merged_groups": 1, "merged_by_key": 0, "merged_by_words": 1}
     out, _ = FM.merge(list(reversed(rows)))
     assert [r.id for r in out] == ["full"] and out[0].cites == (B, A), "either order keeps the fuller"
 
@@ -188,3 +188,107 @@ def test_one_vital_reading_under_two_frames_is_one_row() -> None:
     assert len(merged(v("BP 124/88"), v("Triage BP 124/88 HR 92"))) == 2, "a vital needs equal numbers"
     assert len(merged(v("SpO2 98% on room air"), v("SpO2 98% on oxygen"))) == 2, "room air kept for oxygen"
     assert len(merged(v("Pulse 92 room air"), v("Pulse 92"))) == 1, "room air framing elsewhere"
+
+
+# ---- round 4: the reader's key ------------------------------------------------------
+def k(
+    fact: str, concept: str, cat: str = "medication", id: str = "r", cites: tuple = (A,), neg: bool = False, **key: str
+) -> Row:
+    return Row(id, cat, fact, neg, cites, concept=concept, **key)
+
+
+def n_out(*rows: Row) -> int:
+    return len(FM.merge(rows)[0])
+
+
+def test_a_brand_and_its_generic_with_one_concept_merge_by_key() -> None:
+    out, stats = FM.merge(
+        [
+            k("Korvalin 10 mg daily", "zentrafan", value="10 mg"),
+            k("Zentrafan 10mg", "Zentrafan ", cites=(B,), value="10 MG"),
+        ]
+    )
+    assert len(out) == 1 and out[0].cites == (A, B)
+    assert (stats["merged_by_key"], stats["merged_by_words"]) == (1, 0)
+
+
+def test_one_concept_with_another_dose_status_site_or_side_stays_apart() -> None:
+    assert (
+        n_out(k("Zentrafan 10 mg", "zentrafan", value="10 mg"), k("Zentrafan 20 mg", "zentrafan", value="20 mg")) == 2
+    )
+    assert (
+        n_out(k("Zentrafan 10 mg", "zentrafan", value="10 mg"), k("Zentrafan 10 mcg", "zentrafan", value="10 mcg")) == 2
+    )
+    assert (
+        n_out(
+            k("Zentrafan held", "zentrafan", status="held"), k("Zentrafan continued", "zentrafan", status="continued")
+        )
+        == 2
+    )
+    assert (
+        n_out(k("Spasm, neck", "spasm", "exam", site="neck"), k("Spasm, low back", "spasm", "exam", site="low back"))
+        == 2
+    )
+    assert (
+        n_out(k("Strain, left", "strain", "exam", side="left"), k("Strain, right", "strain", "exam", side="right")) == 2
+    )
+
+
+def test_a_finding_present_and_absent_stays_apart() -> None:
+    lost = "loss of consciousness"
+    assert (
+        n_out(k("Loss of consciousness", lost, "history"), k("No loss of consciousness", lost, "history", neg=True))
+        == 2
+    )
+
+
+def test_one_vital_at_two_times_or_with_one_value_missing_stays_apart() -> None:
+    def bp(fact: str, **key: str) -> Row:
+        return k(fact, "blood pressure", "vital", **key)
+
+    assert n_out(bp("BP 124/88", value="124/88", when="14:10"), bp("BP 124/88", value="124/88", when="3:30 PM")) == 2
+    assert (
+        n_out(bp("BP 124/88", value="124/88", when="14:10"), bp("BP 124/88 triage", value="124/88", when="2:10 PM"))
+        == 1
+    )
+    assert n_out(bp("BP 124/88", value="124/88"), bp("Blood pressure taken")) == 2, "a vital needs both values"
+
+
+def test_one_diagnosis_in_three_sections_merges_by_key() -> None:
+    rows = [
+        k("Admitted with a strain of the neck muscles", "cervical strain", "history", id="a"),
+        k(
+            "Final diagnosis: acute cervical strain after a collision",
+            "cervical strain",
+            "impression",
+            id="b",
+            cites=(B,),
+        ),
+        k("Cervical strain", "Cervical  strain", "plan", id="c"),
+    ]
+    out, stats = FM.merge(rows)
+    assert [r.id for r in out] == ["b"] and out[0].cites == (A, B) and stats["merged_by_key"] == 2
+
+
+def test_different_concepts_with_identical_words_never_merge() -> None:
+    assert n_out(k("Zentrafan 10 mg", "zentrafan", value="10 mg"), k("Zentrafan 10 mg", "korvalin", value="10 mg")) == 2
+
+
+def test_an_empty_concept_falls_back_to_the_word_rules() -> None:
+    out, stats = FM.merge([k("Zentrafan", ""), k("Zentrafan 10 mg by mouth daily", "zentrafan", cites=(B,))])
+    assert len(out) == 1 and stats["merged_by_words"] == 1
+    assert n_out(k("Zentrafan", ""), k("Korvalin 10 mg by mouth daily", "korvalin")) == 2
+
+
+def test_the_fuller_row_is_kept_and_takes_the_missing_value_and_when() -> None:
+    rows = [
+        k("Zentrafan 10 mg", "zentrafan", id="short", value="10 mg", when="12/04/2026"),
+        k("Zentrafan by mouth twice daily for spasm", "zentrafan", id="full", cites=(B,)),
+    ]
+    out, _ = FM.merge(rows)
+    assert [(r.id, r.value, r.when) for r in out] == [("full", "10 mg", "12/04/2026")] and out[0].cites == (A, B)
+    day = (
+        k("Zentrafan 10 mg", "zentrafan", value="10 mg", when="12/04/2026"),
+        k("Zentrafan 10 mg", "zentrafan", value="10 mg", when="12/05/2026"),
+    )
+    assert n_out(*day) == 2, "another day is another fact"

@@ -7,6 +7,18 @@ several times, and one print states it in full where another names it bare.
 states it. A lost fact is worse than a leftover repeat, so every rule leans
 to keeping two rows.
 
+KEY MERGE (``key_same``), the primary rule. The reader fills a key on each row
+(concept, site, side, status, value, when). Two rows are one fact when the
+concept is non-empty and equal (lowercased, whitespace collapsed), site, side,
+status and ``neg`` are equal, and the value and the when are compatible: equal
+after number normalisation (``visit_check_rules.number_keys``; a value keeps
+its unit words), or one side empty. For a vital, and whenever both rows carry
+a value, the values must be equal: another value or another time is another
+reading. The category is never compared. Rows whose concepts both exist and
+differ never merge.
+
+WORD FALLBACK (``joins``), only when either row has no concept.
+
 A clause is the row's words in order: lowercased, punctuation and stop words
 out, a leading section label out (LABELS, a closed list), number words one to
 twelve as digits. Numbers are ``visit_check_rules.number_keys`` (one spelling
@@ -26,10 +38,10 @@ A vital's framing words (triage, sitting, oral and the like; room air unless
 the row is an oxygen reading) are dropped before comparing, so one reading
 under two frames is one row.
 
-Of joined rows the one with more clause words is kept (a tie keeps the
-earlier), with its own category and id and every joined row's citations,
-deduplicated, in input order; a row that fits several kept rows joins the
-fullest.
+Of joined rows the one with more clause words in ``fact`` is kept (a tie
+keeps the earlier), with its own category and id, every joined row's
+citations, deduplicated, in input order, and the other's value or when where
+its own is empty; a row that fits several kept rows joins the fullest.
 """
 
 from __future__ import annotations
@@ -87,6 +99,12 @@ class Row:
     fact: str
     neg: bool
     cites: tuple[Cite, ...] = ()
+    concept: str = ""
+    site: str = ""
+    side: str = ""
+    status: str = ""
+    value: str = ""
+    when: str = ""
 
 
 def digits(text: str) -> str:
@@ -140,30 +158,71 @@ def joins(a: Row, b: Row) -> bool:
     return _in_order(wa, wb)
 
 
-def same(a: Row, b: Row) -> bool:
-    """One fact, either row the fuller."""
-    return joins(a, b) or joins(b, a)
+def norm(text: str) -> str:
+    return " ".join((text or "").lower().split())
+
+
+Reading = tuple[tuple[str, ...], tuple[str, ...]]
+
+
+def reading(text: str, units: bool = True) -> Reading:
+    """A value or a when in one spelling: its numbers, and (a value) its unit words."""
+    t = digits(text or "")
+    keys = tuple(number_keys(t))
+    if keys and not units:
+        return keys, ()
+    return keys, tuple(re.findall(r"[a-z]+", re.sub(r"\d", " ", t.lower())))
+
+
+def _fits(x: Reading, y: Reading) -> bool:
+    return x == y or not any(x) or not any(y)
+
+
+def key_same(a: Row, b: Row) -> bool:
+    """One fact by the reader's key (see the module note)."""
+    if not norm(a.concept) or norm(a.concept) != norm(b.concept) or a.neg != b.neg:
+        return False
+    if any(norm(getattr(a, f)) != norm(getattr(b, f)) for f in ("site", "side", "status")):
+        return False
+    va, vb = reading(a.value), reading(b.value)
+    strict = "vital" in (a.cat, b.cat) or (any(va) and any(vb))
+    if not (va == vb if strict else _fits(va, vb)):
+        return False
+    return _fits(reading(a.when, units=False), reading(b.when, units=False))
+
+
+def same(a: Row, b: Row) -> str:
+    """How `a` and `b` are one fact: "key", "words", or "" (two facts)."""
+    if norm(a.concept) and norm(b.concept):
+        return "key" if key_same(a, b) else ""
+    return "words" if joins(a, b) or joins(b, a) else ""
 
 
 def merge(rows: Iterable[Row]) -> tuple[list[Row], dict[str, int]]:
-    """Each fact once, in its fullest row, with every joined row's citations;
-    and ``{"rows_in", "rows_out", "merged_groups"}``."""
+    """Each fact once, in its fullest row, with every joined row's citations; and
+    ``{"rows_in", "rows_out", "merged_groups", "merged_by_key", "merged_by_words"}``."""
     kept: list[Row] = []
     grown: set[int] = set()
+    by = {"key": 0, "words": 0}
     n = 0
     for r in rows:
         n += 1
-        fits = [i for i, k in enumerate(kept) if same(k, r)]
+        fits = [(i, how) for i, k in enumerate(kept) if (how := same(k, r))]
         if not fits:
             kept.append(r)
             continue
-        at = max(fits, key=lambda i: (len(tokens(kept[i].fact)), -i))
+        at, how = max(fits, key=lambda f: (len(tokens(kept[f[0]].fact)), -f[0]))
         k = kept[at]
+        keep, other = (r, k) if len(tokens(r.fact)) > len(tokens(k.fact)) else (k, r)
         cites = tuple(dict.fromkeys((*k.cites, *r.cites)))
-        keep = r if len(tokens(r.fact)) > len(tokens(k.fact)) else k
-        kept[at] = replace(keep, cites=cites)
+        kept[at] = replace(keep, cites=cites, value=keep.value or other.value, when=keep.when or other.when)
         grown.add(at)
-    return kept, {"rows_in": n, "rows_out": len(kept), "merged_groups": len(grown)}
+        by[how] += 1
+    stats = {"rows_in": n, "rows_out": len(kept), "merged_groups": len(grown)}
+    return kept, {**stats, "merged_by_key": by["key"], "merged_by_words": by["words"]}
 
 
-__all__ = ["CATS", "LABELS", "Row", "digits", "joins", "merge", "numbers", "same", "tokens", "weak", "words"]
+__all__ = [
+    "CATS", "LABELS", "Row", "digits", "joins", "key_same", "merge", "norm", "numbers", "reading", "same",
+    "tokens", "weak", "words",
+]  # fmt: skip
