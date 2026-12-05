@@ -4,25 +4,32 @@ The fact-list writer asks the model for a visit's medical facts as rows, one
 call per packet (``Row``); a visit printed in several files states one fact
 several times, and one print states it in full where another names it bare.
 ``merge`` keeps each fact once, in its fullest row, with every page that
-states it.
+states it. A lost fact is worse than a leftover repeat, so every rule leans
+to keeping two rows.
 
-Row A joins row B (``joins``) when all of these hold:
+A clause is the row's words in order: lowercased, punctuation and stop words
+out, a leading section label out (LABELS, a closed list), number words one to
+twelve as digits. Numbers are ``visit_check_rules.number_keys`` (one spelling
+of a date, a time, a spinal level). Row A joins row B (``joins``) when the
+polarity (``neg``) and the laterality words (left, right, bilateral) match and:
 
-* the same polarity (``neg``);
-* the same laterality words (left, right, bilateral), or neither has one;
-* A's numbers are B's (``visit_check_rules.number_keys``: one spelling of a
-  date, a time, a spinal level; number words one to twelve as digits): equal
-  for equal clauses, a subset when A is inside B;
-* the clause: lowercased, punctuation and stop words out, a leading section
-  label out (LABELS, a closed list); then equal token sets, or every token of
-  A in B. A single token joins a fuller row only when it is a drug or a
-  finding word, never a generic one (``strong``: "pain" or "normal" alone
-  never vanishes into a fuller line).
+* EQUAL clauses (as sets) with equal numbers, in any category: one diagnosis
+  listed as an admission, a final and a visit diagnosis; or
+* A INSIDE B, only within one category: A's words appear in B in the same
+  order, and A's numbers are among B's (a vital: equal numbers, since a vital
+  with another number or another time is another reading). A one-word A joins
+  only as B's first word and never as a generic word (WEAK: "pain" or
+  "normal" alone never vanishes into a fuller line); this takes a bare drug
+  name into its own full line.
 
-The category is never compared: one diagnosis is listed as an impression in
-one print and as history in another. Of two joined rows the one with more
-clause tokens is kept (a tie keeps the earlier), with its own category and id
-and both rows' citations, deduplicated, in input order.
+A vital's framing words (triage, sitting, oral and the like; room air unless
+the row is an oxygen reading) are dropped before comparing, so one reading
+under two frames is one row.
+
+Of joined rows the one with more clause words is kept (a tie keeps the
+earlier), with its own category and id and every joined row's citations,
+deduplicated, in input order; a row that fits several kept rows joins the
+fullest.
 """
 
 from __future__ import annotations
@@ -31,7 +38,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Iterable
 
-from ...stages.visit_check_negation import clinical_word, stem
+from ...stages.visit_check_negation import stem
 from ...stages.visit_check_rules import number_keys
 
 #: The categories a row may carry.
@@ -61,6 +68,13 @@ NUMBER_WORDS = {w: str(i) for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve".split()) if i}  # fmt: skip
 _NUMBER_WORD = re.compile(r"(?i)\b(" + "|".join(NUMBER_WORDS) + r")\b")
 
+#: Framing words of a vital reading, dropped before two vitals are compared.
+FRAME = frozenset(
+    "triage ed er vitals vital signs sitting seated standing supine lying oral tympanic temporal axillary rectal".split()
+)
+ROOM_AIR = frozenset({"room", "air"})
+_OXYGEN = re.compile(r"(?i)\b(?:spo2|o2|sat(?:uration)?s?|pulse ox)\b")
+
 Cite = tuple[str, str, int]
 
 
@@ -84,30 +98,50 @@ def numbers(text: str) -> frozenset[str]:
     return frozenset(number_keys(digits(text)))
 
 
-def tokens(text: str) -> frozenset[str]:
-    """The clause's words: label out, lowercased, punctuation and stop words out."""
+def words(text: str, vital: bool = False) -> tuple[str, ...]:
+    """The clause in order: label out, lowercased, punctuation and stop words
+    out; a vital's framing words out too."""
     body = LABELS.sub("", digits(text), count=1).lower()
-    return frozenset(w for w in re.findall(r"[a-z][a-z'\-]*", body) if w not in STOP)
+    out = [w for w in re.findall(r"[a-z][a-z'\-]*", body) if w not in STOP]
+    if vital:
+        drop = FRAME if _OXYGEN.search(text) else FRAME | ROOM_AIR
+        out = [w for w in out if w not in drop]
+    return tuple(out)
 
 
-def strong(word: str) -> bool:
-    """A word that is a fact on its own: a drug or a finding word, not a generic one."""
-    return word not in WEAK and stem(word) not in WEAK and clinical_word(word)
+def tokens(text: str) -> frozenset[str]:
+    return frozenset(words(text))
+
+
+def weak(word: str) -> bool:
+    """A word too general to stand alone as a fact a fuller row could absorb."""
+    return word in WEAK or stem(word) in WEAK
+
+
+def _in_order(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
+    rest = iter(b)
+    return all(w in rest for w in a)
 
 
 def joins(a: Row, b: Row) -> bool:
-    """`a` is the fact `b` states: equal clauses and numbers, or `a` wholly inside `b`."""
-    ta, tb = tokens(a.fact), tokens(b.fact)
+    """`a` is the fact `b` states: equal clauses, or `a` inside `b` in one category."""
+    vital = a.cat == b.cat == "vital"
+    wa, wb = words(a.fact, vital), words(b.fact, vital)
+    ta, tb = frozenset(wa), frozenset(wb)
     if a.neg != b.neg or not ta or ta & LATERAL != tb & LATERAL:
         return False
     na, nb = numbers(a.fact), numbers(b.fact)
     if ta == tb:
         return na == nb
-    return ta < tb and na <= nb and (len(ta) > 1 or strong(next(iter(ta))))
+    if a.cat != b.cat or not ta < tb or not (na == nb if vital else na <= nb):
+        return False
+    if len(ta) == 1:
+        return wa[0] == wb[0] and not weak(wa[0])
+    return _in_order(wa, wb)
 
 
 def same(a: Row, b: Row) -> bool:
-    """One fact, either row the fuller (the category never counts)."""
+    """One fact, either row the fuller."""
     return joins(a, b) or joins(b, a)
 
 
@@ -119,10 +153,11 @@ def merge(rows: Iterable[Row]) -> tuple[list[Row], dict[str, int]]:
     n = 0
     for r in rows:
         n += 1
-        at = next((i for i, k in enumerate(kept) if same(k, r)), None)
-        if at is None:
+        fits = [i for i, k in enumerate(kept) if same(k, r)]
+        if not fits:
             kept.append(r)
             continue
+        at = max(fits, key=lambda i: (len(tokens(kept[i].fact)), -i))
         k = kept[at]
         cites = tuple(dict.fromkeys((*k.cites, *r.cites)))
         keep = r if len(tokens(r.fact)) > len(tokens(k.fact)) else k
@@ -131,4 +166,4 @@ def merge(rows: Iterable[Row]) -> tuple[list[Row], dict[str, int]]:
     return kept, {"rows_in": n, "rows_out": len(kept), "merged_groups": len(grown)}
 
 
-__all__ = ["CATS", "LABELS", "Row", "digits", "joins", "merge", "numbers", "same", "strong", "tokens"]
+__all__ = ["CATS", "LABELS", "Row", "digits", "joins", "merge", "numbers", "same", "tokens", "weak", "words"]

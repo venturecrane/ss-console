@@ -97,13 +97,13 @@ def test_a_negated_row_never_merges_with_its_positive() -> None:
     assert len(merged(row("Loss of consciousness", neg=True), row("Loss of consciousness"))) == 2
 
 
-def test_the_fuller_row_is_kept_with_its_category_and_every_cite() -> None:
+def test_the_fuller_row_is_kept_with_every_cite() -> None:
     rows = [
-        row("Whiplash", "history", cites=(A,), id="short"),
-        row("Whiplash injury of the neck after the collision", "impression", cites=(B,), id="full"),
+        row("Whiplash", cites=(A,), id="short"),
+        row("Whiplash injury of the neck after the collision", cites=(B,), id="full"),
     ]
     out, stats = FM.merge(rows)
-    assert [(r.id, r.cat) for r in out] == [("full", "impression")] and out[0].cites == (A, B)
+    assert [r.id for r in out] == ["full"] and out[0].cites == (A, B)
     assert stats == {"rows_in": 2, "rows_out": 1, "merged_groups": 1}
     out, _ = FM.merge(list(reversed(rows)))
     assert [r.id for r in out] == ["full"] and out[0].cites == (B, A), "either order keeps the fuller"
@@ -140,3 +140,51 @@ def test_a_lone_word_must_still_match_polarity_and_side() -> None:
 def test_number_words_count_as_their_digits() -> None:
     assert len(merged("Return in three days", "Return in 3 days")) == 1
     assert len(merged("Return in three days", "Return in 4 days")) == 2
+
+
+# ---- round 3: containment only within a category, in order -------------------------
+def test_containment_never_crosses_categories() -> None:
+    pairs = [
+        (row("Cervical strain", "impression"), row("Reports a cervical strain years ago, treated with therapy", "history")),
+        (row("Neck pain after the collision", "complaint"), row("Handout on neck pain after the collision and when to return", "plan")),
+        (row("Zentrafan", "medication"), row("Zentrafan injection to the knee in 2019", "history")),
+    ]  # fmt: skip
+    for a, b in pairs:
+        assert len(merged(a, b)) == 2, a.fact
+    assert len(merged(row("Cervical strain", "history"), row("Final diagnosis: cervical strain"))) == 1, (
+        "control: equal clauses still join across categories"
+    )
+
+
+def test_containment_needs_the_same_word_order() -> None:
+    assert len(merged(row("Gait normal", "exam"), row("Normal gait and station, steady", "exam"))) == 2
+    assert len(merged(row("Gait normal", "exam"), row("Gait normal and station steady", "exam"))) == 1, "control"
+
+
+def test_a_bare_drug_name_joins_its_own_full_line_only_as_its_first_word() -> None:
+    full = row("Zentrafan 5 mg by mouth daily", "medication")
+    assert len(merged(row("Zentrafan", "medication"), full)) == 1, "a drug not in the word list"
+    assert (
+        len(merged(row("Zentrafan", "medication"), row("Korvalin started after Zentrafan stopped", "medication"))) == 2
+    )
+    assert len(merged(row("Pain", "complaint"), row("Pain in the neck after the collision", "complaint"))) == 2
+
+
+def test_a_row_that_fits_several_joins_the_fullest() -> None:
+    out = merged("neck pain radiating", "neck pain worse at night after work", "neck pain")
+    assert [len(r.cites) for r in out] == [1, 2], "the bare row joins the fuller of the two it fits"
+    out = FM.merge(
+        [row("neck spasm", id="a"), row("back stiffness", id="b"), row("neck spasm and back stiffness", id="c")]
+    )
+    assert len(out[0]) == 2, "a fuller row joins one kept row; the other repeat stays"
+
+
+def test_one_vital_reading_under_two_frames_is_one_row() -> None:
+    v = lambda fact: row(fact, "vital")  # noqa: E731
+    assert len(merged(v("Triage BP 124/88 HR 92 sitting"), v("ED vitals: BP 124/88, HR 92"))) == 1
+    assert len(merged(v("Temp 98.6 F tympanic"), v("Temp 98.6 F oral"))) == 1
+    assert len(merged(v("Triage BP 124/88"), v("Supine BP 130/88"))) == 2, "another number"
+    assert len(merged(v("BP 124/88 at 14:10 sitting"), v("BP 124/88 at 15:30"))) == 2, "another time"
+    assert len(merged(v("BP 124/88"), v("Triage BP 124/88 HR 92"))) == 2, "a vital needs equal numbers"
+    assert len(merged(v("SpO2 98% on room air"), v("SpO2 98% on oxygen"))) == 2, "room air kept for oxygen"
+    assert len(merged(v("Pulse 92 room air"), v("Pulse 92"))) == 1, "room air framing elsewhere"
