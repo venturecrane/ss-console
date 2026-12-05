@@ -44,6 +44,7 @@ import yaml
 from . import agentmail_attachments, attachment_intake
 from .msgraph_redirect import _addresses, _create_draft, _discard, _read
 from .recipient_policy import RecipientPolicy, normalize_address
+from .same_origin_redirects import open_same_origin
 
 CONFIG_BLOCK = "matter_file_delivery"
 PDF_CONTENT_TYPE = "application/pdf"
@@ -172,7 +173,7 @@ def _raw_get(ops: Any, path: str) -> bytes:
         method="GET",
         headers={"Authorization": f"Bearer {ops._bearer(ops._read_credential_path, role='read')}"},
     )
-    opener = ops._opener or urllib.request.urlopen
+    opener = ops._opener or open_same_origin
     # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected - graph_base is https-checked by MsGraphOps and the path is built in this module
     with opener(request, timeout=60) as response:
         return response.read()

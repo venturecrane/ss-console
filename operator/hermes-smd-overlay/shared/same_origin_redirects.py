@@ -13,6 +13,12 @@ received it; anything else is refused as an ``HTTPError`` before a byte goes to
 the new host. Same-origin redirects keep working, so a vendor that moves a path
 under its own host is unaffected. Refusing is the fail-closed choice: the call
 fails and is reported; it never succeeds against a host it was not pointed at.
+
+The workspace broker carries a generated copy (``operator/contracts/skill-
+shared-modules.yaml``, module ``same_origin_redirects``) for its own Graph and
+AgentMail transports. Edit this file, never the copy. A POST to one fixed host
+that never redirects may take the stricter form, no redirect at all
+(``model_call.https_post``).
 """
 
 from __future__ import annotations
@@ -20,7 +26,8 @@ from __future__ import annotations
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any
+from http.client import HTTPMessage
+from typing import IO, Any
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
@@ -49,7 +56,15 @@ class SameOriginRedirects(urllib.request.HTTPRedirectHandler):
     the origin one step at a time.
     """
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
         if not same_origin(req.full_url, newurl):
             raise urllib.error.HTTPError(
                 req.full_url,
@@ -66,7 +81,8 @@ SAME_ORIGIN_OPENER = urllib.request.build_opener(SameOriginRedirects)
 
 def open_same_origin(req: urllib.request.Request, *, timeout: float) -> Any:
     """``urlopen`` with every redirect hop held to the request's own origin."""
-    return SAME_ORIGIN_OPENER.open(req, timeout=timeout)  # noqa: S310 - origin checked per hop
+    # Origin checked per hop by SameOriginRedirects.
+    return SAME_ORIGIN_OPENER.open(req, timeout=timeout)
 
 
 __all__ = ["SAME_ORIGIN_OPENER", "SameOriginRedirects", "open_same_origin", "same_origin"]

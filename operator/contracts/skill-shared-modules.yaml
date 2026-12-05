@@ -200,3 +200,11 @@ modules:
     source: operator/hermes-smd-overlay/shared/model_call.py
     copies:
       - operator/workspace_broker/model_call.py
+
+  # Keep a credential on its own host across redirects: the gateway's Graph and
+  # AgentMail clients and the broker's Graph and AgentMail transports send a
+  # bearer through it (urlopen would carry Authorization to any 30x target).
+  same_origin_redirects:
+    source: operator/hermes-smd-overlay/shared/same_origin_redirects.py
+    copies:
+      - operator/workspace_broker/same_origin_redirects.py

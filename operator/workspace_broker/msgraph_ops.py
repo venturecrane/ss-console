@@ -74,6 +74,7 @@ from .msgraph_auth import load_credential, seat_mailbox
 from .msgraph_redirect import send_redirected
 from .recipient_policy import RecipientPolicy, authored_policy, normalize_address, sender_key
 from .request_errors import BrokerRefusal
+from .same_origin_redirects import open_same_origin
 
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 TOKEN_HOST = "https://login.microsoftonline.com"
@@ -371,7 +372,7 @@ class MsGraphOps:
             },
         )
         try:
-            opener = self._opener or urllib.request.urlopen
+            opener = self._opener or open_same_origin
             # token_host is https-checked at construction; the tenant id is url-quoted.
             # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             with opener(request, timeout=TIMEOUT_S) as response:
@@ -418,7 +419,7 @@ class MsGraphOps:
             },
         )
         try:
-            opener = self._opener or urllib.request.urlopen
+            opener = self._opener or open_same_origin
             # graph_base is https-checked at construction; the path is built in this module.
             # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             with opener(request, timeout=TIMEOUT_S) as response:
