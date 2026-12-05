@@ -45,6 +45,7 @@ from .limitations_rules import (
     _unattributed_lines,
     _review_left_out_lines,
     _admin_left_out_lines,
+    _no_fact_lines,
     _shown,
 )
 
@@ -418,6 +419,7 @@ def section(slug_dir: Path, unit: str | None, log: Callable[[str], None], cfg: A
     o += _relation_lines(slug_dir, unit)
     o += _review_left_out_lines(slug_dir, unit, log)
     o += _admin_left_out_lines(slug_dir, unit)
+    o += _no_fact_lines(slug_dir, unit)
     o += _not_used_lines(slug_dir, byid, unit, cfg)
     o += _duplicate_lines(slug_dir, byid, dupes, unit, log)
     o += _merge_lines(slug_dir, unit)
