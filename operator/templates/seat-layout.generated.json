@@ -141,6 +141,10 @@
       "kind": "dir",
       "when": "lanes"
     },
+    "jobs_page_index": {
+      "path": "/opt/data/jobs/page-index",
+      "when": "always"
+    },
     "jobs_pricing": {
       "path": "/opt/jobs/anthropic_pricing.json",
       "env": [

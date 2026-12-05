@@ -33,6 +33,7 @@ export const SEAT_LAYOUT = {
   jobs_bin: '/opt/jobs/.venv/bin/jobs',
   jobs_bundle: '/opt/jobs',
   jobs_data: '/opt/data/jobs',
+  jobs_page_index: '/opt/data/jobs/page-index',
   jobs_pricing: '/opt/jobs/anthropic_pricing.json',
   jobs_python: '/opt/jobs/.venv/bin/python',
   jobs_queue: '/run/smd-jobs/queue',

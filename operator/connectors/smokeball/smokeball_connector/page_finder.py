@@ -54,11 +54,17 @@ inside :data:`CALL_DEADLINE_SECONDS` (the rest on the next call), a runaway guar
 file, :data:`BATCH_PAGES` pages per request. Pages go as header and footer strips (page_split.py), which cost less than whole pages; the full-page figure above is the ceiling.
 
 RUNTIME LAYER. The index holds what page headers say (dates, providers,
-headings) for a firm's files: client content on the seat volume. The records
-lane keeps it at ``/opt/data/jobs/page-index/`` (``SMOKEBALL_PAGE_INDEX_DIR``,
-entrypoint-records.sh moved the older ``/opt/data/smokeball-page-index/`` there);
-the CLI default is the old path. Purge with
-``python -m smokeball_connector.page_finder purge --matter <id>`` (or ``--all``).
+headings) for a firm's files: client content on the seat volume, at
+``seat_layout.JOBS_PAGE_INDEX`` (``/opt/data/jobs/page-index/``; entrypoint-records.sh
+moved the older ``/opt/data/smokeball-page-index/`` there and hands the records
+lane child the same directory through the run dir as ``SMOKEBALL_PAGE_INDEX_DIR``).
+That is the default when the variable is unset, so a command run from a console
+shell reads the index the lane wrote. Purge a matter with
+``python -m smokeball_connector.page_finder purge --matter <id>`` (or ``--all``)
+and prove it gone with ``probe --matter <id>``, which exits nonzero while any
+index still names the matter. A purge or probe whose index directory does not
+exist refuses rather than report nothing found: an absent directory is a wrong
+path, not proof of absence.
 """
 
 from __future__ import annotations
@@ -73,7 +79,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import vision
+from . import seat_layout, vision
 from .page_finder_match import (
     SCHEMA_VERSION,
     cached_match,
@@ -96,7 +102,7 @@ from .page_finder_prompts import (
 )
 
 INDEX_DIR_ENV = "SMOKEBALL_PAGE_INDEX_DIR"
-DEFAULT_INDEX_DIR = "/opt/data/smokeball-page-index"
+DEFAULT_INDEX_DIR = seat_layout.JOBS_PAGE_INDEX
 MODEL_ENV = "SMOKEBALL_PAGE_FINDER_MODEL"
 #: Bumped when the index prompt or schema changes; an index of another version is
 #: not reused, and every page is paid for again. It is the on-disk key ``version``
@@ -228,19 +234,32 @@ def save_index(index: dict[str, Any], base: Path | None = None) -> None:
     os.replace(tmp, path)
 
 
-def purge(*, matter_id: str | None = None, everything: bool = False, base: Path | None = None) -> int:
-    """Delete cached indexes for one matter (or all). Returns how many."""
-    base = base or index_dir()
-    removed = 0
+def _index_files(base: Path) -> list[tuple[Path, list[str]]]:
+    """Each cached index in ``base`` with the matter ids it names (lowercased).
+    An index that cannot be read names none."""
+    out = []
     for path in sorted(base.glob("*.json")) if base.is_dir() else []:
         try:
             matters = json.loads(path.read_text(encoding="utf-8")).get("matters") or []
         except (OSError, ValueError, AttributeError):
             matters = []
-        if everything or (matter_id and matter_id.lower() in [str(m).lower() for m in matters]):
+        out.append((path, [str(m).lower() for m in matters]))
+    return out
+
+
+def purge(*, matter_id: str | None = None, everything: bool = False, base: Path | None = None) -> int:
+    """Delete cached indexes for one matter (or all). Returns how many."""
+    removed = 0
+    for path, matters in _index_files(base or index_dir()):
+        if everything or (matter_id and matter_id.lower() in matters):
             path.unlink(missing_ok=True)
             removed += 1
     return removed
+
+
+def probe(matter_id: str, base: Path | None = None) -> list[str]:
+    """The cached indexes that still name the matter (file names)."""
+    return [path.name for path, matters in _index_files(base or index_dir()) if matter_id.lower() in matters]
 
 
 # ---------------------------------------------------------------------------
@@ -718,6 +737,7 @@ __all__ = [
     "locate_index",
     "match",
     "parse_window",
+    "probe",
     "purge",
     "save_index",
 ]

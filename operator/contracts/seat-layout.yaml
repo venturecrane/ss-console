@@ -17,6 +17,7 @@
 #   operator/workspace_broker/seat_layout.py       the workspace broker
 #   operator/hermes-smd-overlay/shared/seat_layout.py  the overlay (gateway, appliers)
 #   operator/bin/lib/seat_layout.py                fleet tools on the laptop and in CI
+#   operator/connectors/smokeball/smokeball_connector/seat_layout.py  the Smokeball connector (its own venv)
 #   src/lib/operator/seat-layout.generated.ts      the console (the record-store fence)
 #
 # Shell reads a path as ${SMD_LAYOUT_<ID>} after sourcing the generated file
@@ -168,6 +169,15 @@ paths:
     volume: true
   records_state:
     path: '{jobs_data}/records-state'
+    volume: true
+  # The page finder's index (what each page of a matter PDF says, per file
+  # sha256; smokeball_connector/page_finder.py). Client data. The records lane
+  # child reads it through the run dir (entrypoint-records.sh exports
+  # SMOKEBALL_PAGE_INDEX_DIR=<jobs_run>/page-index); this is the same directory
+  # on the volume, the connector's default, so a purge or probe run from a
+  # console shell with no env reads the index the lane wrote.
+  jobs_page_index:
+    path: '{jobs_data}/page-index'
     volume: true
 
   # ---- root-owned config (the 2026-06-15 keystone) ----

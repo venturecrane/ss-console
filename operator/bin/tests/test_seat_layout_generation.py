@@ -46,6 +46,7 @@ PINNED = {
             "escalation_ledger": "/opt/data/audit/escalation-ledger.jsonl",
             "installs": "/opt/data/installs",
             "jobs_data": "/opt/data/jobs",
+            "jobs_page_index": "/opt/data/jobs/page-index",
             "profiles": "/opt/data/profiles",
             "records_queue_volume": "/opt/data/jobs/records-queue",
             "records_state": "/opt/data/jobs/records-state",
