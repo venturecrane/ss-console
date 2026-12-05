@@ -64,12 +64,14 @@ def _drafter(tmp_path: Path, firm: Any, cls: str, set_type: str | None) -> compo
 
 
 def _exemplars_before(d: compose.Drafter) -> str:
-    """``compose.Drafter.exemplars`` at the parent commit: the first path, whatever the set type."""
+    """``compose.Drafter.exemplars`` at the parent commit: the first path, whatever the set type
+    (its heading's label as it reads since 2026-12-04, ``compose.EXEMPLAR_LABEL``)."""
     parts = []
     for p in [d.firm.root / x for x in d.firm.data["classes"][d.cls]["exemplars"]][: compose.EXEMPLARS_USED]:
         t = compose.exemplar_text(p)[: compose.EXEMPLAR_CHARS]
         parts.append(
-            f"=== EXEMPLAR: {p.name} (the firm's own document; its FORMAT and VOICE, never its facts) ===\n{t}"
+            f"=== EXEMPLAR: {p.name} (the firm's own document, written for another matter: take its FORMAT and "
+            f"VOICE only; copy no party name, date, injury, answer or other fact from it) ===\n{t}"
         )
     return "\n\n".join(parts)
 
@@ -136,7 +138,8 @@ def test_the_exemplar_bytes_are_pinned(tmp_path):
         got[0]
         == got[1]
         == (
-            "=== EXEMPLAR: r-requests_for_admission.md (the firm's own document; its FORMAT and VOICE, never its facts) ===\n"
+            "=== EXEMPLAR: r-requests_for_admission.md (the firm's own document, written for another matter: "
+            "take its FORMAT and VOICE only; copy no party name, date, injury, answer or other fact from it) ===\n"
             "EXEMPLAR TEXT R-REQUESTS_FOR_ADMISSION\nThe invented firm's words for r-requests_for_admission.\n"
         )
     )

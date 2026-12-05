@@ -42,6 +42,7 @@ from . import caption_stage, citefix, compose, converge, format_check, gate, nes
 from . import base_lay, counts, firm_frame, library_pick, pleading, prerender, render, review as review_mod, sets
 from . import library_examples as examples
 from . import grounding, notes as notes_mod, parties as parties_mod, settle as settle_mod, response_owned, unit_holds
+from . import example_names
 from . import amended, exhibit_index, exhibit_plan, exhibit_stage, repair_budget, repair_guard, served as served_mod
 from .meetconfer import memo as mc_memo
 from .paper import conform
@@ -430,6 +431,7 @@ class Finish(FinishReview):
                 f"gate_refused: the drafting gate refused the document ({g['disposition']}): "
                 + "; ".join(g["refusals"])[:400]
             )
+        example_names.check(self, u, md)  # no name only the firm's example carries (example_names.py)
         staged = rule_hook.at_gate(self, u, md)  # the firm's rules stage: a no-op unless phrase_book switches it on
         staged = firm_frame.at_gate(self, u, staged)  # the firm's own opening and closing words (firm_frame.py)
         if exhibit_index.applies(self.data, u.variant):
