@@ -26,8 +26,8 @@ if "You are checking" in task:
     n = int(state.read_text()) if state.exists() else 0
     state.write_text(str(n + 1))
     # findings: a finding that holds the draft, every check; notes: one an attorney may review, every check.
-    bad = mode in ("findings", "notes") or (mode == "fix" and n == 0)
-    code = "wrong_number" if mode == "findings" else "text_not_as_served"
+    bad = mode in ("findings", "notes", "ownword") or (mode == "fix" and n == 0)
+    code = {"findings": "wrong_number", "ownword": "exhibit_made"}.get(mode, "text_not_as_served")
     verdicts = [{"request": str(i), "verdict": "ok"} for i in (1, 2)]
     if mode != "partial":  # partial: request 3 gets no verdict
         verdicts.append({"request": "3", "findings": [{"code": code}]} if bad else {"request": "3", "verdict": "ok"})
@@ -142,6 +142,15 @@ def test_the_notes_words_are_the_kinds_own_sentences_in_a_word_file_built_withou
     assert sentences["outside_definition"] in said and sentences["rule_broken"] in said
     assert "Rule 2: Use the firm's name." in said
     assert "outside_definition" not in said and "rule_broken" not in said  # plain words, never a code name
+
+
+def test_a_finding_the_checker_names_in_its_own_word_is_kept_and_the_draft_is_filed_with_the_note(
+    tmp_path: Path,
+) -> None:
+    # A real matter's check named one finding "exhibit_made" among 85 requests (2026-12-06) and the job was held.
+    line = _job(tmp_path, "ownword")
+    assert line["ending"]["state"] == "finished" and line["filed"] == 2
+    assert line["findings_first_check"] == {"unclassified": 1} and line["noted"] == {"unclassified": 1}
 
 
 def test_a_check_that_leaves_a_request_without_a_verdict_is_refused(tmp_path: Path) -> None:

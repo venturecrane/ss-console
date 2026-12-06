@@ -46,6 +46,12 @@ NOTE_CODES = (
     "rule_broken",
     "outside_definition",
 )
+#: The codes the checker is offered. A finding it names by any other word is kept as UNCLASSIFIED, never
+#: dropped and never a reason to throw the whole check away (a real matter's check used a word of its own
+#: on one finding among 85 requests, 2026-12-06, and the job was held with its documents made).
+CHECKER_CODES = HOLD_CODES + NOTE_CODES
+UNCLASSIFIED = "unclassified"
+NOTE_CODES = (*NOTE_CODES, UNCLASSIFIED)
 FINDING_CODES = HOLD_CODES + NOTE_CODES
 NEED_CODES = ("example_needed", "which_set", "served_missing")
 
@@ -160,4 +166,4 @@ def draft(*, ask: str, answers: dict[str, str], findings: list[dict[str, object]
 
 def check(*, documents: list[dict[str, object]]) -> str:
     named = "; ".join(f"{d.get('file')} ({d.get('set_type')}, set {d.get('set_number')})" for d in documents)
-    return CHECK.format(documents=named, reading=READING, codes=", ".join(FINDING_CODES))
+    return CHECK.format(documents=named, reading=READING, codes=", ".join(CHECKER_CODES))

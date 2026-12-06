@@ -14,3 +14,6 @@ text = "The response may not follow one of the firm's recorded rules."
 
 [notes.outside_definition]
 text = "The response may not apply one of the set's defined terms as the set defines it; read it against the set's definitions."
+
+[notes.unclassified]
+text = "The check raised a concern about this response that it did not name; read the response against the served request and the file."

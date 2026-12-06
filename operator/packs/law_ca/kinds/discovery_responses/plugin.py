@@ -120,12 +120,17 @@ def _missing_exhibits(drafted: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _finding(file: Any, request: Any, raw: Any) -> dict[str, Any] | None:
-    """One finding in its closed form, or None: an unknown code, or a broken rule named by no number."""
-    code = raw.get("code") if isinstance(raw, dict) else None
-    rule = raw.get("rule") if isinstance(raw, dict) else None
-    if code not in briefs.FINDING_CODES or (code == "rule_broken" and not isinstance(rule, int)):
+    """One finding in its closed form, or None when it is not a finding at all (not an object).
+
+    A code outside the checker's list is kept as unclassified; a broken rule with no number stays a broken
+    rule, named by no number. Either is noted for the attorney, so one odd word never loses the check.
+    """
+    if not isinstance(raw, dict):
         return None
-    return {"file": file, "request": request, "code": code, "rule": rule}
+    code, rule = raw.get("code"), raw.get("rule")
+    if code not in briefs.CHECKER_CODES:
+        code = briefs.UNCLASSIFIED
+    return {"file": file, "request": request, "code": code, "rule": rule if isinstance(rule, int) else None}
 
 
 def _document_findings(want: dict[str, Any], got: dict[str, Any]) -> list[dict[str, Any]] | None:
@@ -143,8 +148,8 @@ def _document_findings(want: dict[str, Any], got: dict[str, Any]) -> list[dict[s
 def _verdict(ctx: Ctx, call_key: str, drafted: dict[str, Any]) -> list[dict[str, Any]] | None:
     """Every finding across the documents ([] when all are clean), or None when the check is unreadable.
 
-    Refused as unreadable: no check.json, a finding outside the closed codes, a broken rule with no number,
-    or a document of result.json with a request that has no verdict.
+    Refused as unreadable: no check.json, a finding that is not an object, or a document of result.json
+    with a request that has no verdict.
     """
     reads = [*_inputs(ctx), *({**d, "name": f"draft/{d['name']}"} for d in drafted["documents"])]
     wanted = [d for d in drafted["result"].get("documents") or [] if isinstance(d, dict)]
