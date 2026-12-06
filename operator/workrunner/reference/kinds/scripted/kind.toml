@@ -1,0 +1,84 @@
+# A kind whose plug-in obeys its inputs: block, ask, hang, retry, vary calls, plant a wrong result, hold.
+kind = "scripted"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+[inputs.label]
+type = "str"
+
+[inputs.note]
+type = "str"
+required = false
+
+# The control inputs the work step obeys (scenario schema, SCRIPTED_INPUTS).
+[inputs.block_times]
+type = "int"
+required = false
+
+[inputs.ask]
+type = "str"
+required = false
+
+[inputs.plant_wrong]
+type = "bool"
+required = false
+
+[inputs.hang]
+type = "bool"
+required = false
+
+[inputs.vary_calls]
+type = "bool"
+required = false
+
+[inputs.retry_times]
+type = "int"
+required = false
+
+[inputs.hold]
+type = "bool"
+required = false
+
+[cost]
+cap_micros = 1000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[questions.detail_needed]
+text = "one more detail about what you asked for."
+
+[stops.scripted_block]
+text = "the scripted step was told to block"
+
+[effects.send_message]
+text = "send one message to an outside receiver"
+
+[[step]]
+id = "prepare"
+mode = "code"
+reads = ["label"]
+timeout_s = 30
+
+# Reads the control inputs as well as label and note: Ctx gives a step only the
+# inputs it declares, and this step must see what it is told to do.
+[[step]]
+id = "work"
+mode = "agent"
+paid = true
+reads = ["label", "note", "block_times", "ask", "plant_wrong", "hang", "vary_calls", "retry_times", "hold"]
+after = ["prepare"]
+asks = ["detail_needed"]
+check = true
+timeout_s = 5
+
+[[step]]
+id = "send"
+mode = "code"
+after = ["work"]
+effects = ["send_message"]
+timeout_s = 30

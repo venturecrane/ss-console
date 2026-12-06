@@ -1,0 +1,24 @@
+# A short question answered in one unpaid step, with no outside act.
+kind = "quick_answer"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+# Zero: a retry runs again at once in the same claim (scenario table, D18).
+retry_backoff_s = 0
+
+[inputs.question]
+type = "str"
+
+[cost]
+cap_micros = 1000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[[step]]
+id = "answer"
+mode = "code"
+reads = ["question"]
+timeout_s = 30

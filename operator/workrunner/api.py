@@ -1,0 +1,182 @@
+"""The only import surface for a plug-in: Ctx, the four outcomes, the check verdict, the ports.
+
+A step cannot end a job or summon a person. It returns one of four outcomes;
+the runner decides everything else (the order of steps, limits, cost, what is
+filed and sent, the words of every response, and when a person checks).
+
+Everything that crosses Ctx is JSON: a step's inputs, results, the requests it
+makes and the payloads it stages. The step runs in a child process and every
+Ctx call is one JSON line each way.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from workrunner.ports.approver import Approver
+from workrunner.ports.client import ClientAnswers
+from workrunner.ports.clock import Clock
+from workrunner.ports.doorway import Doorway
+from workrunner.ports.errors import (
+    CostLimitReached,
+    LeaseLost,
+    LibraryUnavailable,
+    NotSupported,
+    ReceiverError,
+    StopRequested,
+)
+from workrunner.ports.helper import Helper
+from workrunner.ports.level import LevelPort
+from workrunner.ports.library import LibraryPort
+from workrunner.ports.model import Model, ModelReply
+from workrunner.ports.responder import Responder
+
+__all__ = [
+    "Approver",
+    "Ask",
+    "CheckVerdict",
+    "ClientAnswers",
+    "Clock",
+    "CostLimitReached",
+    "Ctx",
+    "Done",
+    "Doorway",
+    "Helper",
+    "LeaseLost",
+    "LevelPort",
+    "LibraryPort",
+    "LibraryUnavailable",
+    "LibraryView",
+    "Model",
+    "ModelReply",
+    "NeedHelp",
+    "NotSupported",
+    "Outcome",
+    "Plugin",
+    "ReceiverError",
+    "Responder",
+    "Retry",
+    "StopRequested",
+    "outcome_to_wire",
+]
+
+
+@dataclass(frozen=True)
+class Done:
+    """The step's result, saved once and never paid for twice."""
+
+    result: Any
+
+
+@dataclass(frozen=True)
+class Retry:
+    """Run the step again. The attempt is counted against ``max_attempts``."""
+
+
+@dataclass(frozen=True)
+class Ask:
+    """Ask the client the question the kind declares under this code. The words are the declaration's."""
+
+    question_code: str
+
+
+@dataclass(frozen=True)
+class NeedHelp:
+    """Blocked: ask the ops workspace. ``stop_code`` is declared in ``[stops.<code>]``."""
+
+    stop_code: str
+    tried: str = ""
+
+
+Outcome = Done | Retry | Ask | NeedHelp
+
+
+@dataclass(frozen=True)
+class CheckVerdict:
+    ok: bool
+    detail: str = ""
+
+
+def outcome_to_wire(outcome: Outcome) -> dict[str, Any]:
+    if isinstance(outcome, Done):
+        return {"type": "done", "result": outcome.result}
+    if isinstance(outcome, Retry):
+        return {"type": "retry"}
+    if isinstance(outcome, Ask):
+        return {"type": "ask", "code": outcome.question_code}
+    if isinstance(outcome, NeedHelp):
+        return {"type": "need_help", "stop_code": outcome.stop_code, "tried": outcome.tried}
+    raise TypeError(f"a step returned {type(outcome).__name__}, not Done, Retry, Ask or NeedHelp")
+
+
+class LibraryView(Protocol):
+    """The client's library as a step sees it. Every document read is fingerprinted into the step's memo."""
+
+    def examples(self, document_kind: str) -> list[dict[str, Any]]: ...
+
+    def read(self, doc_id: str) -> dict[str, Any]: ...
+
+
+class Ctx(Protocol):
+    """What a step may touch. Each method is one round trip to the runner."""
+
+    library: LibraryView
+
+    def inputs(self) -> dict[str, Any]:
+        """Only the inputs the step declares in ``reads``."""
+        ...
+
+    def result_of(self, step_id: str) -> Any:
+        """The saved result of a step named in this step's ``after``; any other is refused."""
+        ...
+
+    def answer(self, question_code: str) -> str | None:
+        """The client's answer to this declared question, if one is held for the job."""
+        ...
+
+    def clearance(self) -> str | None:
+        """What the helper said when it cleared this step's obstacle, if it did."""
+        ...
+
+    def saved(self) -> Any:
+        """What this step saved on an earlier attempt in this generation, or None."""
+        ...
+
+    def save(self, value: Any) -> None:
+        """Keep a value across attempts of this step (an agent's finished passes)."""
+        ...
+
+    def model(self, call_key: str, request: dict[str, Any]) -> ModelReply:
+        """The only path to the model. Reserves first; raises CostLimitReached at a limit.
+
+        A call whose key and request match a settled call replays it at no cost.
+        """
+        ...
+
+    def effect(self, key: str, target: str, payload: dict[str, Any]) -> None:
+        """Stage an outside act for when the step commits.
+
+        ``key`` names the act: its verb as declared in the step's ``effects``,
+        optionally followed by ``:<suffix>`` when the step makes two of one verb.
+        ``target`` says where in the receiver it goes.
+        """
+        ...
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        """What the client's system holds now, through the doorway."""
+        ...
+
+    def should_pause(self) -> bool:
+        """True when the runner is releasing: return promptly. May raise StopRequested."""
+        ...
+
+    def now(self) -> float: ...
+
+
+class Plugin(Protocol):
+    """A kind's plugin.py: two module-level functions."""
+
+    def run_step(self, step_id: str, ctx: Ctx) -> Outcome: ...
+
+    def check_step(self, step_id: str, ctx: Ctx, result: Any) -> CheckVerdict: ...
