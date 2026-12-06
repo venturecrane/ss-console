@@ -1,0 +1,224 @@
+{
+  "outcome": {
+    "kind": "read"
+  },
+  "candidates": [
+    {
+      "file": "f02",
+      "propounded_by": "TESSALY FREIGHT, INC.",
+      "propounded_to": "ROWAN PELL",
+      "set_type": "requests_for_production",
+      "set_number": 1,
+      "date_served": "2026-10-03",
+      "response_on_matter": false,
+      "owed": true,
+      "not_owed_because": null
+    }
+  ],
+  "owed_sets": [
+    {
+      "file": "f02",
+      "set_type": "requests_for_production",
+      "set_number": 1,
+      "request_count": 31,
+      "requests": [
+        {
+          "number": 1,
+          "page": 2,
+          "text": "All DOCUMENTS that describe the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 2,
+          "page": 2,
+          "text": "All photographs of the scene of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 3,
+          "page": 2,
+          "text": "All photographs of the vehicle YOU were driving at the time of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 4,
+          "page": 2,
+          "text": "All repair estimates for the vehicle YOU were driving at the time of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 5,
+          "page": 3,
+          "text": "All invoices for repairs made to that vehicle after the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 6,
+          "page": 3,
+          "text": "All medical records for treatment YOU received because of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 7,
+          "page": 3,
+          "text": "All bills for medical treatment YOU received because of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 8,
+          "page": 3,
+          "text": "All receipts for medication YOU purchased because of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 9,
+          "page": 4,
+          "text": "All DOCUMENTS showing income YOU claim to have lost because of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 10,
+          "page": 4,
+          "text": "YOUR income tax returns for the three years before the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 11,
+          "page": 4,
+          "text": "All written statements of any witness to the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 12,
+          "page": 4,
+          "text": "All recorded statements of any witness to the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 13,
+          "page": 5,
+          "text": "All DOCUMENTS YOU sent to any insurer about the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 14,
+          "page": 5,
+          "text": "All DOCUMENTS YOU received from any insurer about the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 15,
+          "page": 5,
+          "text": "All diaries, journals or calendars in which YOU recorded YOUR injuries.",
+          "read_from_scan": true
+        },
+        {
+          "number": 16,
+          "page": 5,
+          "text": "All messages YOU sent to any person about the INCIDENT in the week after it.",
+          "read_from_scan": true
+        },
+        {
+          "number": 17,
+          "page": 6,
+          "text": "All posts YOU made on any social media account about the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 18,
+          "page": 6,
+          "text": "All DOCUMENTS showing where YOU were traveling from on the day of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 19,
+          "page": 6,
+          "text": "All records of calls made or received on YOUR mobile telephone on the day of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 20,
+          "page": 6,
+          "text": "All DOCUMENTS showing any prior injury to the same parts of YOUR body.",
+          "read_from_scan": true
+        },
+        {
+          "number": 21,
+          "page": 7,
+          "text": "All DOCUMENTS showing any claim for personal injury YOU made before the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 22,
+          "page": 7,
+          "text": "All DOCUMENTS that support YOUR contention that DEFENDANT was negligent.",
+          "read_from_scan": true
+        },
+        {
+          "number": 23,
+          "page": 7,
+          "text": "All DOCUMENTS that support YOUR claim for future medical expenses.",
+          "read_from_scan": true
+        },
+        {
+          "number": 24,
+          "page": 7,
+          "text": "All DOCUMENTS that support YOUR claim for future loss of earnings.",
+          "read_from_scan": true
+        },
+        {
+          "number": 25,
+          "page": 8,
+          "text": "All reports of any examination of YOU by a HEALTH CARE PROVIDER since the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 26,
+          "page": 8,
+          "text": "All DOCUMENTS showing payments made to YOU by any person because of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 27,
+          "page": 8,
+          "text": "All DOCUMENTS showing the ownership of the vehicle YOU were driving at the time of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 28,
+          "page": 8,
+          "text": "All maps or drawings of the scene of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 29,
+          "page": 9,
+          "text": "All video recordings of the scene of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 30,
+          "page": 9,
+          "text": "All DOCUMENTS showing the weather at the scene at the time of the INCIDENT.",
+          "read_from_scan": true
+        },
+        {
+          "number": 31,
+          "page": 9,
+          "text": "All DOCUMENTS identified in YOUR responses to the special interrogatories served with these requests.",
+          "read_from_scan": true
+        }
+      ]
+    }
+  ],
+  "caption": {
+    "file": "f01",
+    "page": 1,
+    "court": ["SUPERIOR COURT OF THE STATE OF CALIFORNIA", "COUNTY OF ALDER"],
+    "case_number": "ALD-26-004417",
+    "plaintiffs": ["ROWAN PELL"],
+    "defendants": ["TESSALY FREIGHT, INC.", "MARLOW QUINCE"]
+  },
+  "caption_differences": [],
+  "notes": "A 9-page scan: every request is transcribed and flagged read_from_scan."
+}

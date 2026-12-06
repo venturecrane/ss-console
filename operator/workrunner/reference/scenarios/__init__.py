@@ -1,25 +1,22 @@
 """The scenario table: every made-up job and the ending it must reach, as data.
 
 ALL is every row; by_id() finds one. problems() checks one row against the
-closed vocabularies in schema.py and returns what is wrong with it, so the
+closed vocabularies in schema.py and schema_agent.py and returns what is wrong with it, so the
 table can be checked with no runner (tests/test_scenario_table.py, and the
 selfcheck that runs the same table without pytest).
 """
 
 from __future__ import annotations
 
-from . import a_rows, b_rows, c_rows, lead_rows
+from . import a_rows, b_rows, c_rows, e_rows, lead_rows
 from .schema import (
-    ACTIONS,
     COST_QUESTION,
     CRASH_POINTS,
     DECLARATION_DEFECTS,
     EFFECT_STATES,
     EVENTS,
-    KIND_SKETCHES,
     LEVELS,
     REASON_CODES,
-    REFERENCE_KINDS,
     RESPONSES,
     SCRIPTED_INPUTS,
     SIGNAL_TYPES,
@@ -34,8 +31,15 @@ from .schema import (
     Scenario,
     Signal,
 )
+from .schema_agent import TABLE_ACTIONS as ACTIONS
+from .schema_agent import TABLE_KIND_SKETCHES as KIND_SKETCHES
+from .schema_agent import TABLE_REFERENCE_KINDS as REFERENCE_KINDS
+from .schema_agent import parse_turn_moment
 
-ALL: tuple[Scenario, ...] = lead_rows.ROWS + a_rows.ROWS + b_rows.ROWS + c_rows.ROWS
+# e_rows (the agent loop and kept files, piece 2 step 1b) are checked here as data; no runner test runs
+# them until run_agent and Ctx.keep exist. FRAME_ADDITION_ROWS names them for a runner that must skip them.
+ALL: tuple[Scenario, ...] = lead_rows.ROWS + a_rows.ROWS + b_rows.ROWS + c_rows.ROWS + e_rows.ROWS
+FRAME_ADDITION_ROWS: frozenset[str] = frozenset(r.id for r in e_rows.ROWS)
 
 _STOP_REASONS = ("stop_requested",)
 
@@ -152,7 +156,9 @@ def _script_problems(row: Scenario) -> list[str]:
             out.append(f"script: {row.id} uses {name}, not a scripted input")
             continue
         when = act.when
-        if not (when in ("quiet", "with_previous", "before_claim") or when.removeprefix("during:") in steps):
+        turn = parse_turn_moment(when)
+        named = when.removeprefix("during:") in steps or (turn is not None and turn[0] in steps)
+        if not (when in ("quiet", "with_previous", "before_claim") or named):
             out.append(f"script: {row.id} {name} has moment {when!r}")
         if isinstance(act, AnswerClient) and act.code not in questions:
             out.append(f"script: {row.id} answers {act.code!r}, not a question its kind declares")

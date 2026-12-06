@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 
 from workrunner.reference import scenarios
-from workrunner.reference.scenarios import schema
+from workrunner.reference.scenarios import schema, schema_agent
 from workrunner.reference.scenarios.schema import (
     Act,
     AnswerClient,
@@ -75,6 +75,16 @@ COVERAGE: dict[str, tuple[str, ...]] = {
     "design: a step returns Retry": ("a_retry_once",),
     "design: help past its time limit becomes a step-in": ("b_help_time_limit_step_in",),
     "design: an act at the handles level goes out at once": ("a_posting_handles",),
+    # Piece 2, step 1b (docs/plans/job-runner/piece-2-discovery-responses.md): the agent loop and kept files.
+    "agent: finds the item in three turns and the job finishes": ("e_lookup_three_turns",),
+    "agent: kill after turn 2 settled, turns 1 and 2 replay free": ("e_lookup_kill_after_second_turn_settled",),
+    "agent: kill at call_returned mid-loop": ("e_lookup_kill_at_call_returned",),
+    "agent: a tool not offered is an error result, not a crash": ("e_lookup_unknown_tool",),
+    "agent: max_turns reached, retry, then help attempts_exhausted": ("e_lookup_max_turns",),
+    "agent: drain between turns pauses at the turn boundary": ("e_lookup_drain_between_turns",),
+    "agent: cost cap at a turn, yes, earlier turns replay free": ("e_lookup_cost_limit_at_turn",),
+    "kept: a later generation reuses the step and reads its kept file": ("e_lookup_rerun_reads_kept_file",),
+    "kept: a kept file whose source changed runs the step again": ("e_lookup_source_changed",),
 }
 
 
@@ -122,6 +132,20 @@ def test_requirement_is_covered(requirement: str) -> None:
 def test_kill_matrix_requirement_rows_run_the_matrix() -> None:
     for row_id in COVERAGE["also: every row re-run with a kill at each crash point"]:
         assert scenarios.by_id(row_id).kill_matrix
+
+
+def test_frame_addition_rows_are_the_lookup_kind_and_named() -> None:
+    rows = [r for r in ROWS if r.id in scenarios.FRAME_ADDITION_ROWS]
+    assert len(rows) == 9 and {r.kind for r in rows} == {"lookup"}
+    for requirement, ids in COVERAGE.items():
+        if requirement.startswith(("agent:", "kept:")):
+            assert set(ids) <= scenarios.FRAME_ADDITION_ROWS, requirement
+
+
+def test_turn_moment_round_trips_and_refuses_junk() -> None:
+    assert schema_agent.parse_turn_moment(schema_agent.turn_moment("find", 2)) == ("find", 2)
+    for junk in ("after_turn:find", "after_turn:find:0", "after_turn::2", "during:find", "after_turn:find:x"):
+        assert schema_agent.parse_turn_moment(junk) is None, junk
 
 
 def test_by_id_refuses_unknown() -> None:
@@ -193,6 +217,17 @@ _FALSIFIERS: dict[str, tuple[str, Scenario]] = {
     "terminal event missing": ("terminal:", replace(_GOOD, expect=replace(_E, events=_E.events[:-1]))),
     "input no step reads": ("inputs:", replace(_GOOD, inputs={**_GOOD.inputs, "colour": "red"})),
     "defect planted but not expected": ("defect:", replace(_GOOD, plant_defect="step_cycle")),
+    "turn moment on a step the kind lacks": (
+        "script:",
+        replace(_GOOD, script=(AnswerClient(code="example_needed", value="x", when="after_turn:nowhere:2"),)),
+    ),
+    "lookup row expecting an undeclared verb": (
+        "act:",
+        replace(
+            scenarios.by_id("e_lookup_three_turns"),
+            expect=replace(scenarios.by_id("e_lookup_three_turns").expect, acts=(Act("file_note", 1, "confirmed"),)),
+        ),
+    ),
 }
 
 

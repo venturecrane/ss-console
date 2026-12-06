@@ -80,6 +80,7 @@ D24 The kill matrix asserts the row's ending state and reason, each response
     sent at most once, each act applied exactly once (or `unknown` and help
     where the row's receivers have no lookup), and spend within the row's max
     plus one call per kill. Points in `kill_skip` are left out of the matrix.
+D25 onward (the agent loop and kept files, piece 2): schema_agent.py.
 """
 
 from __future__ import annotations

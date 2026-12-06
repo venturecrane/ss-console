@@ -1,0 +1,170 @@
+{
+  "outcome": {
+    "kind": "read"
+  },
+  "candidates": [
+    {
+      "file": "f02",
+      "propounded_by": "TESSALY FREIGHT, INC.",
+      "propounded_to": "ROWAN PELL",
+      "set_type": "special_interrogatories",
+      "set_number": 1,
+      "date_served": "2026-10-03",
+      "response_on_matter": false,
+      "owed": true,
+      "not_owed_because": null
+    }
+  ],
+  "owed_sets": [
+    {
+      "file": "f02",
+      "set_type": "special_interrogatories",
+      "set_number": 1,
+      "request_count": 22,
+      "requests": [
+        {
+          "number": 1,
+          "text": "State the name of each person who saw the INCIDENT.",
+          "read_from_scan": false,
+          "page": 2
+        },
+        {
+          "number": 2,
+          "text": "Describe how the INCIDENT happened, in your own words.",
+          "read_from_scan": false,
+          "page": 3
+        },
+        {
+          "number": 3,
+          "text": "State the speed of the vehicle YOU were driving immediately before the INCIDENT.",
+          "read_from_scan": false,
+          "page": 3
+        },
+        {
+          "number": 4,
+          "text": "State where YOU were traveling from and where YOU were going at the time of the INCIDENT.",
+          "read_from_scan": false,
+          "page": 3
+        },
+        {
+          "number": 5,
+          "text": "Identify each DOCUMENT that describes the INCIDENT.",
+          "read_from_scan": false,
+          "page": 3
+        },
+        {
+          "number": 6,
+          "text": "State whether YOU were using a mobile telephone at the time of the INCIDENT.",
+          "read_from_scan": false,
+          "page": 3
+        },
+        {
+          "number": 7,
+          "text": "Describe each injury YOU claim was caused by the INCIDENT.",
+          "read_from_scan": false,
+          "page": 3
+        },
+        {
+          "number": 8,
+          "text": "State the date YOU first sought medical care after the INCIDENT.",
+          "read_from_scan": false,
+          "page": 3
+        },
+        {
+          "number": 9,
+          "text": "For each HEALTH CARE PROVIDER who treated YOU for an injury YOU attribute to the INCIDENT, state: (a) the provider's name and address; (b) the dates of treatment; and (c) the amount charged.",
+          "read_from_scan": false,
+          "page": 3
+        },
+        {
+          "number": 10,
+          "text": "State the total amount of medical expenses YOU claim to date.",
+          "read_from_scan": false,
+          "page": 4
+        },
+        {
+          "number": 11,
+          "text": "State whether YOU expect to receive further medical care for injuries from the INCIDENT.",
+          "read_from_scan": false,
+          "page": 4
+        },
+        {
+          "number": 12,
+          "text": "State each period of time YOU were unable to work because of the INCIDENT.",
+          "read_from_scan": false,
+          "page": 4
+        },
+        {
+          "number": 13,
+          "text": "State the name of each employer YOU worked for in the five years before the INCIDENT.",
+          "read_from_scan": false,
+          "page": 4
+        },
+        {
+          "number": 14,
+          "text": "State the amount of income YOU claim to have lost because of the INCIDENT.",
+          "read_from_scan": false,
+          "page": 4
+        },
+        {
+          "number": 15,
+          "text": "State all facts that support YOUR contention that DEFENDANT was negligent.",
+          "read_from_scan": false,
+          "page": 4
+        },
+        {
+          "number": 16,
+          "text": "Identify each person who has knowledge of the facts stated in YOUR response to Special Interrogatory No. 15.",
+          "read_from_scan": false,
+          "page": 5
+        },
+        {
+          "number": 17,
+          "text": "Identify each DOCUMENT that supports YOUR contention that DEFENDANT was negligent.",
+          "read_from_scan": false,
+          "page": 5
+        },
+        {
+          "number": 18,
+          "text": "State whether YOU had consumed any alcoholic beverage in the twelve hours before the INCIDENT.",
+          "read_from_scan": false,
+          "page": 5
+        },
+        {
+          "number": 19,
+          "text": "Describe any injury to the same parts of YOUR body that YOU had before the INCIDENT.",
+          "read_from_scan": false,
+          "page": 5
+        },
+        {
+          "number": 20,
+          "text": "State the name of each insurer that has paid any part of YOUR medical expenses.",
+          "read_from_scan": false,
+          "page": 5
+        },
+        {
+          "number": 21,
+          "text": "State whether YOU have made any other claim for personal injury in the ten years before the INCIDENT.",
+          "read_from_scan": false,
+          "page": 5
+        },
+        {
+          "number": 22,
+          "text": "State all facts that support YOUR claim for damages for future loss of earnings.",
+          "read_from_scan": false,
+          "page": 5
+        }
+      ]
+    }
+  ],
+  "caption": {
+    "file": "f01",
+    "page": 1,
+    "court": ["SUPERIOR COURT OF THE STATE OF CALIFORNIA", "COUNTY OF ALDER"],
+    "case_number": "ALD-26-004417",
+    "plaintiffs": ["ROWAN PELL"],
+    "defendants": ["TESSALY FREIGHT, INC.", "MARLOW QUINCE"]
+  },
+  "caption_differences": [],
+  "notes": "22 requests on 6 pleading pages, definitions numbered 1 to 5 before request 1, request 9 has subparts (a) to (c), at least one word hyphenated across a page break."
+}

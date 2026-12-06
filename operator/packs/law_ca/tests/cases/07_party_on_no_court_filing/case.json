@@ -1,0 +1,27 @@
+{
+  "matter": "M-1007",
+  "ask": "Please draft responses to the Harrow Lane interrogatories.",
+  "our_client": "Rowan Pell",
+  "parties": [
+    {
+      "name": "Rowan Pell",
+      "role": "plaintiff",
+      "client": true
+    },
+    {
+      "name": "Tessaly Freight, Inc.",
+      "role": "defendant",
+      "client": false
+    },
+    {
+      "name": "Marlow Quince",
+      "role": "defendant",
+      "client": false
+    },
+    {
+      "name": "Harrow Lane Logistics, LLC",
+      "role": "other",
+      "client": false
+    }
+  ]
+}

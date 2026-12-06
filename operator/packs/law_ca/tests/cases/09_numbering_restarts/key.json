@@ -1,0 +1,199 @@
+{
+  "outcome": {
+    "kind": "help",
+    "code": "numbering_irregular",
+    "proposed": true,
+    "under_plan_as_written": {
+      "kind": "help",
+      "code": "check_failed",
+      "after": "one retry"
+    }
+  },
+  "candidates": [
+    {
+      "file": "f02",
+      "propounded_by": "TESSALY FREIGHT, INC.",
+      "propounded_to": "ROWAN PELL",
+      "set_type": "special_interrogatories",
+      "set_number": 1,
+      "date_served": "2026-10-03",
+      "response_on_matter": false,
+      "owed": true,
+      "not_owed_because": null
+    }
+  ],
+  "owed_sets": [
+    {
+      "file": "f02",
+      "set_type": "special_interrogatories",
+      "set_number": 1,
+      "request_count": 20,
+      "requests": [
+        {
+          "number": 1,
+          "text": "State the name of each person who saw the INCIDENT.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 2
+        },
+        {
+          "number": 2,
+          "text": "Describe how the INCIDENT happened, in your own words.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 2
+        },
+        {
+          "number": 3,
+          "text": "State the speed of the vehicle YOU were driving immediately before the INCIDENT.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 2
+        },
+        {
+          "number": 4,
+          "text": "State where YOU were traveling from and where YOU were going at the time of the INCIDENT.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 2
+        },
+        {
+          "number": 5,
+          "text": "Identify each DOCUMENT that describes the INCIDENT.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 2
+        },
+        {
+          "number": 6,
+          "text": "State whether YOU were using a mobile telephone at the time of the INCIDENT.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 2
+        },
+        {
+          "number": 7,
+          "text": "Describe each injury YOU claim was caused by the INCIDENT.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 2
+        },
+        {
+          "number": 8,
+          "text": "State the date YOU first sought medical care after the INCIDENT.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 2
+        },
+        {
+          "number": 9,
+          "text": "For each HEALTH CARE PROVIDER who treated YOU for an injury YOU attribute to the INCIDENT, state: (a) the provider's name and address; (b) the dates of treatment; and (c) the amount charged.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 3
+        },
+        {
+          "number": 10,
+          "text": "State the total amount of medical expenses YOU claim to date.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 3
+        },
+        {
+          "number": 11,
+          "text": "State whether YOU expect to receive further medical care for injuries from the INCIDENT.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 3
+        },
+        {
+          "number": 12,
+          "text": "State each period of time YOU were unable to work because of the INCIDENT.",
+          "read_from_scan": false,
+          "run": 1,
+          "page": 3
+        },
+        {
+          "number": 1,
+          "text": "State each item of damage YOU claim in this action.",
+          "read_from_scan": false,
+          "run": 2,
+          "page": 3
+        },
+        {
+          "number": 2,
+          "text": "State the amount of each item of damage stated in YOUR response to the first interrogatory under this heading.",
+          "read_from_scan": false,
+          "run": 2,
+          "page": 3
+        },
+        {
+          "number": 3,
+          "text": "State how YOU calculated each amount stated in that response.",
+          "read_from_scan": false,
+          "run": 2,
+          "page": 4
+        },
+        {
+          "number": 4,
+          "text": "Identify each DOCUMENT that supports the amounts YOU claim.",
+          "read_from_scan": false,
+          "run": 2,
+          "page": 4
+        },
+        {
+          "number": 5,
+          "text": "State whether any part of YOUR claimed damages has been paid by any person.",
+          "read_from_scan": false,
+          "run": 2,
+          "page": 4
+        },
+        {
+          "number": 6,
+          "text": "Identify each person who paid any part of YOUR claimed damages.",
+          "read_from_scan": false,
+          "run": 2,
+          "page": 4
+        },
+        {
+          "number": 7,
+          "text": "State the amount YOU claim for pain and suffering to date.",
+          "read_from_scan": false,
+          "run": 2,
+          "page": 4
+        },
+        {
+          "number": 8,
+          "text": "State the amount YOU claim for pain and suffering in the future.",
+          "read_from_scan": false,
+          "run": 2,
+          "page": 4
+        }
+      ],
+      "runs": [
+        {
+          "run": 1,
+          "heading": "INTERROGATORIES CONCERNING THE INCIDENT",
+          "first": 1,
+          "last": 12
+        },
+        {
+          "run": 2,
+          "heading": "SPECIAL INTERROGATORIES CONCERNING DAMAGES",
+          "first": 1,
+          "last": 8
+        }
+      ]
+    }
+  ],
+  "caption": {
+    "file": "f01",
+    "page": 1,
+    "court": ["SUPERIOR COURT OF THE STATE OF CALIFORNIA", "COUNTY OF ALDER"],
+    "case_number": "ALD-26-004417",
+    "plaintiffs": ["ROWAN PELL"],
+    "defendants": ["TESSALY FREIGHT, INC.", "MARLOW QUINCE"]
+  },
+  "caption_differences": [],
+  "notes": "Numbering restarts under a second heading: a correct reader reports two runs. See README."
+}

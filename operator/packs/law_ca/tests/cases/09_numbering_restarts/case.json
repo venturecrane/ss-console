@@ -1,0 +1,22 @@
+{
+  "matter": "M-1009",
+  "ask": "Responses to the special interrogatories, please.",
+  "our_client": "Rowan Pell",
+  "parties": [
+    {
+      "name": "Rowan Pell",
+      "role": "plaintiff",
+      "client": true
+    },
+    {
+      "name": "Tessaly Freight, Inc.",
+      "role": "defendant",
+      "client": false
+    },
+    {
+      "name": "Marlow Quince",
+      "role": "defendant",
+      "client": false
+    }
+  ]
+}

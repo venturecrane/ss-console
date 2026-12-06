@@ -1,0 +1,139 @@
+{
+  "outcome": {
+    "kind": "question",
+    "code": "which_set"
+  },
+  "candidates": [
+    {
+      "file": "f02",
+      "propounded_by": "TESSALY FREIGHT, INC.",
+      "propounded_to": "ROWAN PELL",
+      "set_type": "special_interrogatories",
+      "set_number": 1,
+      "date_served": "2026-10-03",
+      "response_on_matter": false,
+      "owed": true,
+      "not_owed_because": null
+    },
+    {
+      "file": "f03",
+      "propounded_by": "TESSALY FREIGHT, INC.",
+      "propounded_to": "ROWAN PELL",
+      "set_type": "requests_for_admission",
+      "set_number": 1,
+      "date_served": "2026-10-03",
+      "response_on_matter": false,
+      "owed": true,
+      "not_owed_because": null
+    }
+  ],
+  "owed_sets": [
+    {
+      "file": "f02",
+      "set_type": "special_interrogatories",
+      "set_number": 1,
+      "request_count": 6,
+      "requests": [
+        {
+          "number": 1,
+          "text": "State the name of each person who saw the INCIDENT.",
+          "read_from_scan": false,
+          "page": 1
+        },
+        {
+          "number": 2,
+          "text": "Describe how the INCIDENT happened, in your own words.",
+          "read_from_scan": false,
+          "page": 2
+        },
+        {
+          "number": 3,
+          "text": "State the speed of the vehicle YOU were driving immediately before the INCIDENT.",
+          "read_from_scan": false,
+          "page": 2
+        },
+        {
+          "number": 4,
+          "text": "State where YOU were traveling from and where YOU were going at the time of the INCIDENT.",
+          "read_from_scan": false,
+          "page": 2
+        },
+        {
+          "number": 5,
+          "text": "Identify each DOCUMENT that describes the INCIDENT.",
+          "read_from_scan": false,
+          "page": 2
+        },
+        {
+          "number": 6,
+          "text": "State whether YOU were using a mobile telephone at the time of the INCIDENT.",
+          "read_from_scan": false,
+          "page": 2
+        }
+      ]
+    },
+    {
+      "file": "f03",
+      "set_type": "requests_for_admission",
+      "set_number": 1,
+      "request_count": 6,
+      "requests": [
+        {
+          "number": 1,
+          "text": "Admit that YOU were driving the vehicle that struck the truck on the day of the INCIDENT.",
+          "read_from_scan": false,
+          "page": 1
+        },
+        {
+          "number": 2,
+          "text": "Admit that YOU did not stop at the stop sign on Fernhill Road before the INCIDENT.",
+          "read_from_scan": false,
+          "page": 2
+        },
+        {
+          "number": 3,
+          "text": "Admit that YOU were using a mobile telephone at the time of the INCIDENT.",
+          "read_from_scan": false,
+          "page": 2
+        },
+        {
+          "number": 4,
+          "text": "Admit that YOU did not seek medical care on the day of the INCIDENT.",
+          "read_from_scan": false,
+          "page": 2
+        },
+        {
+          "number": 5,
+          "text": "Admit that YOU returned to work within one week of the INCIDENT.",
+          "read_from_scan": false,
+          "page": 2
+        },
+        {
+          "number": 6,
+          "text": "Admit that YOU had injured YOUR lower back before the INCIDENT.",
+          "read_from_scan": false,
+          "page": 2
+        }
+      ]
+    }
+  ],
+  "caption": {
+    "file": "f01",
+    "page": 1,
+    "court": ["SUPERIOR COURT OF THE STATE OF CALIFORNIA", "COUNTY OF ALDER"],
+    "case_number": "ALD-26-004417",
+    "plaintiffs": ["ROWAN PELL"],
+    "defendants": ["TESSALY FREIGHT, INC.", "MARLOW QUINCE"]
+  },
+  "caption_differences": [],
+  "notes": "Two owed sets and an ask naming neither: which_set. The variant ask names one: no question.",
+  "variants": [
+    {
+      "ask": "Please draft responses to the requests for admission on the Pell matter.",
+      "outcome": {
+        "kind": "read"
+      },
+      "answers": ["f03"]
+    }
+  ]
+}
