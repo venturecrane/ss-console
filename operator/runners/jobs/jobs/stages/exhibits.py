@@ -34,6 +34,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+from . import exhibit_rebuild as RB
 from .base import StageRun, read_json, read_jsonl
 from .group import PLACEHOLDER, Canon, index_rows, lane_name
 from ..text_rules import EXHIBIT_CITE as CITE
@@ -309,6 +310,13 @@ def _live_groups(
     return live
 
 
+def _record_type(entries: list[dict[str, Any]]) -> str:
+    names = " ".join(e["file"] for e in entries)
+    if CERT.search(names):
+        return "Certified Medical Records"
+    return "Medical Records & Bills" if BILL.search(names) else "Medical Records"
+
+
 def run(sr: StageRun) -> int:
     from pypdf import PdfWriter
 
@@ -317,7 +325,9 @@ def run(sr: StageRun) -> int:
     rd = d / "runs" / unit
     out = d / "out" / unit
     out.mkdir(parents=True, exist_ok=True)
+    old_pm = RB.prev_map(out)
     _clear_stale(out)
+    RB.reset_after(sr, rd, out)
     groups = read_json(d / "groups" / f"{unit}.json", [])
     exmap: dict[str, int] = read_json(rd / "exhibit_map.json", {})
     files = read_json(d / "units" / f"{unit}.json", [])
@@ -351,14 +361,7 @@ def run(sr: StageRun) -> int:
         if cursor == 1:
             n -= 1
             continue
-        names = " ".join(e["file"] for e in entries)
-        rt = (
-            "Certified Medical Records"
-            if CERT.search(names)
-            else "Medical Records & Bills"
-            if BILL.search(names)
-            else "Medical Records"
-        )
+        rt = _record_type(entries)
         ud = sorted({dt for _f, name, _o, _x in gfiles for dt in idx_dates.get(name, [])})
         span = us(ud[0]) if ud else us(g["first"])
         if len(ud) > 1 and ud[-1] != ud[0]:
@@ -379,9 +382,14 @@ def run(sr: StageRun) -> int:
         )
         sr.log(f"Exhibit {n}: {cursor - 1:5d} pp  {g['provider'][:44]}")
 
+    why = RB.edits_refusal(sr, old_pm, page_map)
+    if why:
+        sr.log(why)
+        return 1
     remapped, missing = remap_citations(src_text, remap)
     (rd / "entries_final.md").write_text(remapped, encoding="utf-8")
     (out / "page_map.json").write_text(json.dumps(page_map, indent=1), encoding="utf-8")
+    RB.carry(sr, out, old_pm, page_map)
     (rd / "exhibit_remap.json").write_text(
         json.dumps({str(k): v for k, v in remap.items()}, indent=1), encoding="utf-8"
     )

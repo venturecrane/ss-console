@@ -347,3 +347,68 @@ def uncached_claims(sr: StageRun) -> list[str]:
         if retest_exhibit(int(r["exhibit"]), int(used) if used.isdigit() else -1, pdfs) is not None:
             todo.append(k)
     return todo
+
+
+# ---- a rebuild from the original records -------------------------------------------
+#: What an exhibit rebuild retires (``exhibits._reset_after``): the audit's and
+#: the review's ledgers of the earlier document, on its exhibit numbers and
+#: pages. The rebuild reopens build_doc, the audit and the review, which write
+#: them again for the document that is built now.
+RETIRED_ON_REBUILD = ("repair-edits.jsonl", "review-left-out.json")
+
+
+def retire_merge(sr: StageRun, log: Callable[[str], None]) -> bool:
+    """``exhibits`` rebuilds every exhibit from the original records, on the
+    numbers before any merge, so the merge's record (``exhibit_merges.json``)
+    describes exhibits that no longer exist: kept, a merge that does not
+    happen again would still be disclosed, and one that does would be recorded
+    twice, its earlier rows renumbered a second time. ``exhibit_merge``
+    records what it merges now. False when no merge is on record. An
+    interrupted merge (its ``.part``) is left for ``exhibit_merge`` to refuse."""
+    rd = sr.slug_dir / "runs" / sr.unit.unit
+    rec = rd / MERGES_FILE
+    if not rec.is_file() or (rd / (MERGES_FILE + ".part")).exists():
+        return False
+    rec.unlink()
+    log(f"rebuild: the earlier merge record ({MERGES_FILE}) is retired; exhibit_merge records what it merges now")
+    return True
+
+
+def _file_pages(pm: list[dict[str, Any]]) -> dict[int, list[tuple[str, int, int]]]:
+    """Per exhibit, (file id, first page, pages) of every file paged into it."""
+    out: dict[int, list[tuple[str, int, int]]] = {}
+    for e in pm:
+        for f in e.get("files") or []:
+            if f.get("id") and f.get("start_page") and f.get("pages"):
+                out.setdefault(int(e["exhibit"]), []).append((str(f["id"]), int(f["start_page"]), int(f["pages"])))
+    return out
+
+
+def drops_by_file(
+    old_pm: list[dict[str, Any]], new_pm: list[dict[str, Any]], manual: dict[str, Any]
+) -> tuple[dict[str, list[Any]], list[str]]:
+    """SMD's authored page drops (``drops.json`` ``manual_drops``, exhibit ->
+    [page, why], pages before the strip) carried from the earlier build's
+    exhibits to the rebuilt ones BY FILE: the page of a file is the same page
+    of that file wherever the file now sits. (the carried drops, the ones no
+    file holds now, as "Exhibit n p.p"). A drop that cannot be placed is left
+    out: keeping a page never removes evidence."""
+    old, new = _file_pages(old_pm), _file_pages(new_pm)
+    where = {fid: (ex, start, n) for ex, rows in new.items() for fid, start, n in rows}
+    out: dict[str, list[Any]] = {}
+    lost: list[str] = []
+    for k, rows in manual.items():
+        if not str(k).isdigit():
+            out[k] = rows
+            continue
+        for row in rows or []:
+            page = int(row[0])
+            hit = next(((fid, s) for fid, s, n in old.get(int(k), []) if s <= page < s + n), None)
+            # The file's page must exist in its rebuilt copy too (a file read
+            # with fewer pages now would otherwise drop a page of the next file).
+            if hit is None or hit[0] not in where or page - hit[1] >= where[hit[0]][2]:
+                lost.append(f"Exhibit {k} p.{page}")
+                continue
+            ex, start, _n = where[hit[0]]
+            out.setdefault(str(ex), []).append([start + page - hit[1], *row[1:]])
+    return out, lost
