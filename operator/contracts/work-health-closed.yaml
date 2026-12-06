@@ -229,3 +229,69 @@ closed:
     closed_by: SMD request session
     reason: >-
       The reply was followed in the same thread by the single filed letter the attorney then described.
+  - seat: ashton-price
+    job: 01M8X2JYD8F8KSA86VT3A2B6CN
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The cannot-find reply itself answered the question asked, and the document requested in the same email was filed later in the thread.
+  - seat: ashton-price
+    job: 01M8X2T76G4XRGC38YRS8SETSA
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The looking-into reply was followed in the same thread by the filed demand the attorney asked for.
+  - seat: ashton-price
+    job: 01M8X2V61HV32ATV94BGY1GRM2
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The reply answered the question with a stated reason, and the requested document followed in the same thread.
+  - seat: ashton-price
+    job: 01M8YCWA6TA8K1Z4CMSECPKA5P
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The reply carried the answer to the question, and the later request in the thread was filed too.
+  - seat: ashton-price
+    job: 01M8YNV781ZB4MH77F32Q48XHP
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The looking-into reply was followed in the same thread by the corrected letter, filed as a new version.
+  - seat: ashton-price
+    job: 01M8Z3XSPBZSCVSRDZGG585APC
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The looking-into reply was followed in the same thread by the filed pleading draft the attorney asked for.
+  - seat: ashton-price
+    job: 01M8Z50Y97PC8WPFFZNV72M34S
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The looking-into reply was followed in the same thread by the filed application draft.
+  - seat: ashton-price
+    job: 01M8Z5XMQB040HDASQ35YYMBDH
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The looking-into reply was followed in the same thread by the updated application and the filed order.
+  - seat: ashton-price
+    job: 01M8ZAXNA5DCEXME65KAWAVAGH
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The looking-into reply was followed in the same thread by the filed responses and demand.
+  - seat: ashton-price
+    job: 01M91PZBJQ565CNNRERE9E6M3Y
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The looking-into reply was followed in the same thread by the revised letter and stipulation.
+  - seat: ashton-price
+    job: 01M942SWD4KVHAQEMJREE1TM9G
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The looking-into reply was followed in the same thread by the revised letter, finished by hand.
