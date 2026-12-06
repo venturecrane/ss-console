@@ -19,11 +19,20 @@ from __future__ import annotations
 
 import math
 import re
+from functools import partial
 from typing import Iterable
 
+from ...stages import visit_check_rules as R
 from ...stages.visit_check_negation import BACKWARD, FORWARD, carried, content, key
-from ...stages.visit_check_rules import CITES, in_pool, negated_in, number_keys, parts, sentences
+from ...stages.visit_check_rules import CITES, in_pool, sentences
 from .facts_merge import LATERAL, Row, digits, weak
+
+# The page check's later readings (a list's last item, a label naming the place, a
+# loosely spaced score) stay out of here: a held job's written entries keep the verdicts
+# they were written against (``tests/test_visit_facts_check_pinned.py``).
+number_keys = partial(R.number_keys, v1=True)
+parts = partial(R.parts, v1=True)
+negated_in = partial(R.negated_in, v1=True)
 
 #: Words a sentence must repeat to state a row that has them: its side, and its
 #: severity or degree (a fact with "severe" dropped is a lost fact).

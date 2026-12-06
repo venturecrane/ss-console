@@ -28,6 +28,9 @@ nothing: it is replaced, not kept beside.
    it met the accuracy bar on both (1 key fact missing of 816, 3 wrong of 778
    sentences); entries ran over hand length, cut since by stating a fact once,
    one page reference a paragraph and lists written as lists.
+   Running on the A&P seat since 12-05 (fact-list writer, redo from kept
+   files, no-fact visits left out). Later stages (page checks, final review,
+   resume without re-buying) fixed and walked at $0 on the paused redo's copy.
 2. **Accident treatment first.** The chronology puts the visits for the
    accident in the request first and the earlier or unrelated history in its
    own section after, nothing dropped. Visits outside the accident treatment
@@ -36,8 +39,10 @@ nothing: it is replaced, not kept beside.
 3. **The A&P redo.** Job 01M8TBR8's chronology is redone with pieces 1 and 2,
    proven at $0 in the workspace against the vendor key (every vendor fact
    present, no visit repeated, every number and negation traced to its page),
-   then run once within $120 and filed with one message to the attorney.
-   State: not started.
+   then run once and filed with one message to the attorney.
+   State: running (12-05): every visit written and saved; paused before the
+   page checks; resumes once the later-stage fixes are on the seat, holds
+   before filing for the sample check, then files.
 
 ## Contract for piece 1 (/wired, 12-03)
 

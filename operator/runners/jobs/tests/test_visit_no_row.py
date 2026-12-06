@@ -164,3 +164,61 @@ def test_a_job_held_at_map_on_no_row_visits_resumes_to_the_end_paying_nothing_ag
     assert len(c.extracts) + len(c.gaps) + len(c.writes) == calls, "every saved answer reused"
     assert not (d / CV.HOLDS).exists()
     assert (redo.visit_counts(d) or {}).get("no_medical_content") == 1
+
+
+def test_a_cover_sheets_cc_line_alone_is_not_care_and_beside_a_second_signal_it_is() -> None:
+    head = "[visit v002 | date of service 03/04/2025 | a clinic]\n=== FILE: b.pdf (fileId f2) ===\n[p.4]\n"
+    assert not CF.care_on(head + "Fax cover sheet\nCc: Records Department\nPages: 3\n")
+    assert CF.care_on(head + "Cc: Records Department\nAssessment: cervical strain\n")
+    assert CF.care_on(head + "Tenderness over the trapezius.\n")
+
+
+def _prose_writes(text: str) -> Any:
+    def compose(sr, d, rows, *a):  # the prose writer's map for each packet it was sent
+        for r in rows:
+            (d / f"map-{int(r['i']):02d}.md").write_text(text, encoding="utf-8")
+        return 0
+
+    return compose
+
+
+def test_a_care_guard_visit_the_prose_writer_finds_no_entry_in_is_left_out_not_held(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from jobs.stages import visit_check as VC
+
+    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint")], "b.pdf": []}, each)
+    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1]}), ("v002", {"b.pdf": [4]})], c)
+    none = "## ENTRIES\nnone in this chunk\n\n## INDEX\nnone in this chunk\n\n## FILES-SEEN\nb.pdf | nothing\n"
+    monkeypatch.setattr(CV, "_compose", _prose_writes(none))
+    assert CV._write(sr, d, _rows(d), "system", 1000) == 0  # type: ignore[arg-type]
+    rec = CF.read(d, "v002")
+    assert rec and rec["no_fact"] and rec["no_fact_pages"] == [["b.pdf", [4]]]
+    assert CF.NO_FACT in (d / "map-02.md").read_text(encoding="utf-8")
+    assert CV.counts(d, _rows(d)) == []
+    (d / "entries.md").write_text(CV.entries_of((d / "map-01.md").read_text(encoding="utf-8"))[0] + "\n",
+                                  encoding="utf-8")  # fmt: skip
+    assert VC.plan(d, json.loads((d / "visits.json").read_text(encoding="utf-8")), keep=False).empty == []
+
+
+def test_a_care_guard_visit_the_prose_writer_could_not_read_is_left_out_but_never_called_read(
+    tmp_path: Path, monkeypatch
+) -> None:
+    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint")], "b.pdf": []}, each)
+    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1]}), ("v002", {"b.pdf": [4]})], c)
+    unread = "## ENTRIES\nnone in this chunk\n\n## FILES-SEEN\nb.pdf | nothing extractable: not read (refused)\n"
+    monkeypatch.setattr(CV, "_compose", _prose_writes(unread))
+    assert CV._write(sr, d, _rows(d), "system", 1000) == 0  # type: ignore[arg-type]
+    rec = CF.read(d, "v002")
+    assert rec and rec["no_fact"] and rec["no_fact_pages"] == []
+    assert _no_fact_lines(tmp_path / "slug", "u1") == []
+
+
+def test_a_care_guard_visit_the_prose_writer_wrote_keeps_its_entry(tmp_path: Path, monkeypatch) -> None:
+    c = Client({"a.pdf": [row("neck pain", "a.pdf", 1, "complaint")], "b.pdf": []}, each)
+    sr, d = unit(tmp_path, [("v001", {"a.pdf": [1]}), ("v002", {"b.pdf": [4]})], c)
+    one = "## ENTRIES\n03/04/2025\nA clinic | History\n\nTenderness was noted. (FILE: b.pdf, p. 4)\n\n## INDEX\nx\n"
+    monkeypatch.setattr(CV, "_compose", _prose_writes(one))
+    assert CV._write(sr, d, _rows(d), "system", 1000) == 0  # type: ignore[arg-type]
+    assert not (CF.read(d, "v002") or {}).get("no_fact")
+    assert "Tenderness was noted." in (d / "map-02.md").read_text(encoding="utf-8")

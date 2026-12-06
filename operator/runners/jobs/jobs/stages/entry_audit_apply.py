@@ -220,10 +220,13 @@ def edit_document(md: str, edits: list[EC.Edit]) -> tuple[str, Counter]:
 BREAKS_STRUCTURE = "breaks_structure"
 
 
-def apply(sr: StageRun, doc: Path, md: str, decisions: list[EC.Decision]) -> tuple[str, dict[str, str] | None, Counter]:
+def apply(sr: StageRun, doc: Path, md: str, decisions: list[EC.Decision],
+          history: str = "") -> tuple[str, dict[str, str] | None, Counter]:  # fmt: skip
     """('', SMD's release when one was used, invariants broken) when the
     surviving edits were written (or none were due), else (why held, None,
-    ...) with the document untouched. Writes the document once."""
+    ...) with the document untouched. Writes the document once. `md` is the
+    document read (``IO.view``); `history`, its Other Medical History section,
+    is written back where it stood (``IO.rejoin``)."""
     edits = [d[1] for d in decisions if d[0] == "apply"]
     new, broke = edit_document(md, edits)
     kept = [e for e in edits if e.outcome == "applied"]
@@ -239,7 +242,7 @@ def apply(sr: StageRun, doc: Path, md: str, decisions: list[EC.Decision]) -> tup
             return why, None, broke
         sr.log(f"entry read: {why}; released by {rel['by']} ({rel['why'][:200]})")
     if new != md:
-        doc.write_text(new, encoding="utf-8")
+        doc.write_text(IO.rejoin(new, history), encoding="utf-8")
         sync_entries(sr, md, new)
     return "", rel, broke
 
@@ -325,6 +328,8 @@ def record(sr: StageRun, ask: IO.Asker, doc: Path, pl: IO.Plan, reads: list[IO.R
     }
     if released is not None:
         rec["tripwire_release"] = released
+    if pl.history_entries:
+        rec["history_entries_skipped"], rec["history_rule"] = pl.history_entries, IO.HISTORY_RULE
     rec["breaks_structure_by_invariant"] = dict(broke or {})
     p = sr.slug_dir / "runs" / sr.unit.unit / IO.RECORD
     p.write_text(json.dumps(rec, indent=1), encoding="utf-8")

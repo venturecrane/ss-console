@@ -131,7 +131,7 @@ def test_an_added_paragraph_closes_a_coverage_miss(tmp_path: Path) -> None:
     fixed = ENTRY.replace("BP 142/88", "BP 124/88")
     d = build(tmp_path, merged=fixed)
     add = {"replace": [], "add": [{"after": "P1", "t": "There was no loss of consciousness.", "pages": ["E1-p1"]}]}
-    assert V.run(sr(d, Client([add]))) == 0
+    assert V.run(sr(d, Client([add]), {V.REPAIR_LEVER: [*V.DEFAULT_REPAIR_ON, "coverage"]})) == 0
     out = (d / "merged.md").read_text(encoding="utf-8")
     assert out.index("no loss of consciousness") < out.index("Cyclobenzaprine")
 
@@ -296,7 +296,7 @@ def test_the_control_passes_with_report_only_counts_recorded(tmp_path: Path) -> 
         ("BP 124/88", "BP 134/88"),
         ("Cyclobenzaprine 10 mg", "Cyclobenzaprine 15 mg"),
         ("(Exhibit 1 - p. 2)", "(Exhibit 3 - p. 1)"),
-    ],  # fmt: skip
+    ],
     ids=["changed vital", "changed dose", "citation moved to another visit"],
 )
 def test_each_mutation_of_a_held_class_holds(tmp_path: Path, change: tuple[str, str]) -> None:
@@ -308,23 +308,55 @@ def test_each_mutation_of_a_held_class_holds(tmp_path: Path, change: tuple[str, 
 
 
 @pytest.mark.parametrize(
-    "change, kind",
+    "change, kind, widen",
     [
-        (("No loss of consciousness.", "Loss of consciousness."), "finding"),
-        (("No loss of consciousness.", ""), "coverage"),
-        (("No loss of consciousness.", "No loss of consciousness. No chest pain."), "negation"),
-    ],  # fmt: skip
-    ids=["dropped negation", "deleted no loss of consciousness", "negation not on the page"],
+        (("No loss of consciousness.", "Loss of consciousness."), "finding", None),
+        (("No loss of consciousness.", ""), "coverage", None),
+        (("No loss of consciousness.", "No loss of consciousness. No chest pain."), "negation", None),
+        (("No loss of consciousness.", "No loss of consciousness. No chest pain."), "negation", "negation"),
+    ],
+    ids=[
+        "dropped negation",
+        "deleted no loss of consciousness",
+        "negation not on the page",
+        "negation not on the page, the firm widens the lever",
+    ],
 )
-def test_negation_finding_and_coverage_are_reported_and_asked_never_held(
-    tmp_path: Path, change: tuple[str, str], kind: str
+def test_negation_finding_and_coverage_are_reported_never_held_and_repaired_only_when_a_firm_asks(
+    tmp_path: Path, change: tuple[str, str], kind: str, widen: str | None
 ) -> None:
+    """A negation, finding or coverage flag is recorded and reported and asks for no paid repair by default
+    (``visit_repair_on``): on one real job 100 of 102 repair requests were for negation, and 9 of 10 sampled
+    were false; coverage asked back what the fact list leaves out. A firm may widen the lever."""
     d = build2(tmp_path, FAITHFUL.replace(*change))
-    code, rec, asked = outcome(d, Client([EMPTY]))
+    lever = {V.REPAIR_LEVER: [*V.DEFAULT_REPAIR_ON, widen]} if widen else None
+    code, rec, asked = outcome(d, Client([EMPTY]) if widen else Raises(), lever)
     assert code == 0 and rec["held"] == 0 and rec["held_by_class"] == {}, rec
     assert rec["reported_by_class"].get(kind), rec["reported_by_class"]
-    assert "consciousness" in asked or "chest" in asked, "the repair request names it"
+    assert ("chest" in asked) if widen else asked == "", "a repair only for a class the firm asked for"
     assert "check" in json.loads((d / "visits.json").read_text(encoding="utf-8"))
+
+
+def test_the_default_repair_classes_are_citation_number_and_length() -> None:
+    assert V.DEFAULT_REPAIR_ON == ("citation", "number", "length")
+
+
+def test_a_repair_asked_for_a_number_does_not_list_a_coverage_miss_unless_the_firm_widens_it(
+    tmp_path: Path,
+) -> None:
+    """ENTRY has a wrong pressure (number) and leaves out "no loss of consciousness" (coverage)."""
+    _code, _rec, asked = outcome(build(tmp_path), Client([EMPTY, EMPTY]))
+    body = json.loads(asked)
+    assert [p["kind"] for p in body["problems"]] == ["number"] and body["missing"] == [], body
+    wide = {V.REPAIR_LEVER: [*V.DEFAULT_REPAIR_ON, "coverage"]}
+    _code, _rec, asked = outcome(build(tmp_path / "b"), Client([EMPTY, EMPTY]), wide)
+    assert any("consciousness" in m["item"] for m in json.loads(asked)["missing"]), asked
+
+
+def test_an_unknown_repair_class_is_refused_by_the_config_check() -> None:
+    data = {**FIRM_CONFIG, "levers": {**(FIRM_CONFIG.get("levers") or {}), V.REPAIR_LEVER: ["citation", "spelling"]}}
+    errs = config_mod.validate(data)
+    assert any("visit_repair_on" in e and "spelling" in e for e in errs), errs
 
 
 def test_a_firm_can_switch_a_reported_class_back_to_holding(tmp_path: Path) -> None:
@@ -354,3 +386,28 @@ def test_a_visit_with_no_entry_holds_unless_repeats_is_reported(tmp_path: Path) 
     assert V.run(sr(build(tmp_path, merged=""), Raises())) == V.EXIT_HELD
     lever = {V.HOLD_LEVER: ["citation", "number"]}
     assert V.run(sr(build(tmp_path / "b", merged=""), Raises(), lever)) == 0
+
+
+def test_a_residual_repair_carries_only_the_pages_its_entry_cites(tmp_path: Path) -> None:
+    d = build(tmp_path, merged=FAITHFUL, singles=RESIDUAL_ENTRY)
+    c = Client([RES_GOOD])
+    assert V.run(sr(d, c)) == 0
+    pages = json.loads(c.calls[0][1]["messages"][0]["content"])["pages"]
+    assert [p["id"] for p in pages] == ["E2-p1"], "never every page of the file (2026-12-05: 2.9M characters)"
+
+
+class TooLarge(Client):
+    def call(self, stage: str, **kw: Any) -> NS:
+        from jobs.request_size import RequestTooLarge
+
+        self.calls.append((stage, kw))
+        raise RequestTooLarge(stage=stage, model="m", custom_id=None, measured=None, limit=1, max_tokens=1)
+
+
+def test_a_repair_too_large_to_send_ends_the_stage_on_codes_check_and_is_counted(tmp_path: Path) -> None:
+    d = build(tmp_path, merged=FAITHFUL, singles=RESIDUAL_ENTRY)
+    c = TooLarge()
+    assert V.run(sr(d, c)) == V.EXIT_HELD, "a number off its page still holds by code; never a resumable stop"
+    assert len(c.calls) == 1, "asked once, never retried"
+    row = json.loads((d / V.RECORD).read_text(encoding="utf-8"))
+    assert row["repair_too_large"] == 1 and "failed" not in row

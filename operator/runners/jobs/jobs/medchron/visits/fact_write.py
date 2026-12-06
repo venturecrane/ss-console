@@ -215,7 +215,7 @@ def restated(rows: list[Row], paras: list[Para]) -> list[str]:
             if not want or r.id in p.rows or any(_covers(by_id[x], r) for x in p.rows if x in by_id):
                 continue
             text = digits(CITES.sub(" ", p.text))
-            pool = set(number_keys(text))
+            pool = set(number_keys(text, v1=True))  # the held job was written against this reading
             if any(want <= set(content(s)) and FC.stated(r, [s], pool) for s in sentences(text)):
                 out.append(r.id)
                 break
