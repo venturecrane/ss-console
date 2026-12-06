@@ -150,6 +150,28 @@ def test_a_faithful_entry_asks_nothing(tmp_path: Path) -> None:
     assert V.run(sr(d, Raises())) == 0
 
 
+def test_a_new_assembly_is_checked_not_the_copy_saved_from_the_earlier_one(tmp_path: Path) -> None:
+    """2026-12-06: a held job resumed from map down. assemble and merge wrote a
+    new merged.md (the changed visit), but visit_check read the copy it had
+    saved on the first run, so the earlier entries, with the earlier exhibit
+    citations, went on into the document and the new ones were thrown away."""
+    d = build(tmp_path)
+    assert V.run(sr(d, Client([GOOD]))) == 0
+    assert "124/88" in (d / "merged.md").read_text(encoding="utf-8")
+    # merge runs again on the changed visit.
+    new = ENTRY.replace("BP 142/88 and HR 92.", "BP 124/88 and HR 92. No loss of consciousness.")
+    new = new.replace("was given by mouth.", "was given by mouth at triage.")
+    (d / "merged.md").write_text(new, encoding="utf-8")
+    assert V.run(sr(d, Raises())) == 0
+    out = (d / "merged.md").read_text(encoding="utf-8")
+    assert "at triage" in out and out.count("Cyclobenzaprine") == 1
+    assert (d / V.ORIG / "merged.md.orig").read_text(encoding="utf-8") == new
+    # A resume of visit_check over its own delivered file keeps that copy.
+    assert V.run(sr(d, Raises())) == 0
+    assert (d / V.ORIG / "merged.md.orig").read_text(encoding="utf-8") == new
+    assert "at triage" in (d / "merged.md").read_text(encoding="utf-8")
+
+
 def test_two_entries_for_one_visit_hold_before_any_call(tmp_path: Path) -> None:
     d = build(tmp_path, singles=ENTRY)
     assert V.run(sr(d, Raises())) == V.EXIT_REPEAT

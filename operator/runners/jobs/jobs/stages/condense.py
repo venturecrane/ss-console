@@ -143,10 +143,9 @@ def condense(sr: StageRun, src: str, incident: str, pause: float = PAUSE_SECONDS
 
 def run(sr: StageRun) -> int:
     d = sr.slug_dir / "runs" / sr.unit.unit
-    src_p = d / "entries_scoped_final.md"
-    if not src_p.is_file():
-        src_p = d / "entries_final.md"
-    src = src_p.read_text(encoding="utf-8")
+    # Always the body before summarize: entries_scoped_final.md is summarize's own
+    # later output, so on a rerun it is the earlier run's summarized body.
+    src = (d / "entries_final.md").read_text(encoding="utf-8")
     body, s = condense(sr, src, sr.job.incident_date)
     (d / "entries_condensed.md").write_text(body, encoding="utf-8")
     sr.log(f"condensed {s['condensed']}, kept long {s['kept_long']}, failed {s['failed']}")

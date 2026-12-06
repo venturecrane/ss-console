@@ -61,6 +61,7 @@ word of the record (the threshold is set from it on the client workspace).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -504,16 +505,42 @@ def _atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _wrote(d: Path, name: str) -> Path:
+    """The sha256 of what this stage last wrote over ``name`` (``run``)."""
+    return d / ORIG / f"{name}.wrote"
+
+
 def originals(d: Path, keep: bool) -> dict[str, str]:
-    """entries.md and merged.md as merge left them (saved once, so a resume asks the same requests)."""
+    """entries.md and merged.md as merge left them: saved the first time, so a
+    resume of this stage asks the same requests of the same text it already
+    repaired. The copy holds only while the file on disk is that copy or this
+    stage's own rewrite of it (``_wrote``). Anything else means assemble or
+    merge ran again (a redo from map down, 2026-12-06): the saved copy is the
+    earlier assembly, and reading it threw away every changed visit and carried
+    the earlier exhibit citations into the document, so it is saved again from
+    the file as it stands."""
     out = {}
     for name in FILES:
-        saved = d / ORIG / f"{name}.orig"
+        saved, cur = d / ORIG / f"{name}.orig", d / name
+        now = cur.read_text(encoding="utf-8") if cur.is_file() else ""
+        if saved.is_file():
+            ours = {_sha(saved.read_text(encoding="utf-8"))}
+            if _wrote(d, name).is_file():
+                ours.add(_wrote(d, name).read_text(encoding="utf-8").strip())
+            if _sha(now) not in ours:
+                if not keep:
+                    out[name] = now
+                    continue
+                saved.unlink()
+                _wrote(d, name).unlink(missing_ok=True)
         if not saved.is_file() and keep:
             saved.parent.mkdir(parents=True, exist_ok=True)
-            _atomic(saved, (d / name).read_text(encoding="utf-8") if (d / name).is_file() else "")
-        src = saved if saved.is_file() else d / name
-        out[name] = src.read_text(encoding="utf-8") if src.is_file() else ""
+            _atomic(saved, now)
+        out[name] = saved.read_text(encoding="utf-8") if saved.is_file() else now
     return out
 
 
@@ -654,7 +681,11 @@ def run(sr: Any) -> int:
         sr.log(f"visit_check: reported, not held: {row['reported_by_class']}")
     for name in FILES:
         text = "\n\n".join(e.text for e in p.entries if e.file == name)
-        _atomic(d / name, text + "\n\n" if text else "")
+        body = text + "\n\n" if text else ""
+        # The stamp first: a kill between the two leaves the original on disk,
+        # which still matches the saved copy (``originals``).
+        _atomic(_wrote(d, name), _sha(body) + "\n")
+        _atomic(d / name, body)
     rec["check"] = row
     _atomic(d / R.NAME, json.dumps(rec, indent=1) + "\n")
     sr.log(f"visit_check: delivered; {row['checked']} visits checked, {row['repaired']} repaired, "
