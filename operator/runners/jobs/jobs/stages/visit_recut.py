@@ -52,12 +52,17 @@ RULES = 2
 
 
 def current(d: Path) -> bool:
-    """The pass ran under today's rules (the cap holds)."""
+    """The cap holds: the pass ran under today's rules, or an older pass moved
+    nothing the rules decide (no writer row and no residual entry), so today's
+    rules would cut the same."""
     try:
         rec = json.loads((d / RECORD).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    return int(rec.get("rules") or 1) >= RULES
+    if int(rec.get("rules") or 1) >= RULES:
+        return True
+    got = rec.get("inputs") if isinstance(rec, dict) else None
+    return not (isinstance(got, dict) and (got.get("not_this_visit") or got.get("residual_entries")))
 
 
 def saved_inputs(d: Path) -> dict[str, Any] | None:
