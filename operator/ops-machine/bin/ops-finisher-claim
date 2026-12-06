@@ -14,10 +14,16 @@
 #                        older than the wall clock plus a grace is expired: it
 #                        is taken again as attempt 2, or after attempt 2 it ends
 #                        held, "expired". Prints one line: STARTED, SKIP, BUSY,
-#                        DONE, HELD, PENDING or ENDED. A `retry` claim starts its
-#                        next attempt at once.
-#   end <job> <attempt> done|held|pending <reason>
-#                        record how an attempt ended (bin/ops-finisher-run).
+#                        DONE, HELD, PENDING, ASKED or ENDED. A `retry` claim
+#                        starts its next attempt at once. An `asked` claim (the
+#                        work runner asked the firm for a library example) is
+#                        started again, same attempt, once ASK_BEAT has passed
+#                        since it ended; before that it prints
+#                        "ASKED <job> <reason> <epoch it is due>".
+#   end <job> <attempt> done|held|pending|asked <reason>
+#                        record how an attempt ended (bin/ops-finisher-run,
+#                        bin/ops-workrunner-run). `asked` is waiting on the firm,
+#                        not failed: never reported, offered again on the beat.
 #                        `pending`: a filing was still on it past the wrapper's
 #                        bound; it never expires, only `settle` ends it.
 #   settle               for each pending claim, ask root's wrapper where the
@@ -52,6 +58,9 @@ WALL="${OPS_FINISHER_WALL_SECONDS:-2700}"
 # The work runner's wall: its kind's own step timeouts (draft 7200 s, check 14400 s,
 # packs/law_ca/kinds/discovery_responses/kind.toml) and the seat pulls before them.
 WR_WALL="${OPS_WORKRUNNER_WALL_SECONDS:-25200}"
+# How often a job asked for a library example is offered again: each offer reads the firm's
+# library once and nothing more until an example is there (workrunner_adapters/seat_job.py).
+ASK_BEAT="${OPS_WORKRUNNER_ASK_BEAT_SECONDS:-3600}"
 # A live attempt can outlast the wall clock: the pull before it (finisher-seat
 # call_seat, 900 s), the kill-after (30 s), and a submit still asking the seat
 # after the session was killed (finisher-seat POLL_DEADLINE_SECONDS, 1200 s).
@@ -107,6 +116,7 @@ cmd_start() {
       held) echo "HELD $job $(field "$job" reason)"; return 0 ;;
       # A filing still on it: only `settle` ends this claim, never an expiry.
       pending) echo "PENDING $job"; return 0 ;;
+      asked) start_asked "$job" "$kind"; return 0 ;;
     esac
     if [ "$state" = retry ]; then
       : # `settle` found the pending filing did not land: the next attempt starts now
@@ -140,11 +150,33 @@ cmd_start() {
   echo "STARTED $job attempt $attempt"
 }
 
+# start_asked <job> <kind>: an asked claim, offered again once the beat has passed. The claim is
+# O_EXCL on a marker named for the ending it follows, so of two racing ticks one starts it.
+start_asked() {
+  local job="$1" kind="$2" ended attempt due free
+  ended=$(field "$job" ended_at); attempt=$(field "$job" attempt)
+  due=$(( ${ended:-0} + ASK_BEAT ))
+  if [ "$now" -lt "$due" ]; then
+    echo "ASKED $job $(field "$job" reason) $due"; return 0
+  fi
+  free=$(free_mb)
+  if [ "${free:-0}" -lt "$FLOOR" ]; then
+    echo "SKIP $job disk ${free:-0}MB free, floor ${FLOOR}MB"; return 0
+  fi
+  if ! (set -o noclobber; printf '%s
+' "$now" > "$CLAIMS/$job.asked${ended:-0}") 2>/dev/null; then
+    echo "BUSY $job attempt $attempt (claimed by another tick)"; return 0
+  fi
+  write "$job" '.kind = $k | .state = "running" | .started_at = $t | .reason = null | .ended_at = null'     --arg k "$kind" --argjson t "$now"
+  launch "$job" "$attempt" workrunner
+  echo "STARTED $job attempt $attempt"
+}
+
 cmd_end() {
-  [ $# -eq 4 ] || die "usage: ops-finisher-claim end <job> <attempt> done|held|pending <reason>"
+  [ $# -eq 4 ] || die "usage: ops-finisher-claim end <job> <attempt> done|held|pending|asked <reason>"
   local job="$1" attempt="$2" ending="$3" reason="$4"
   job_ok "$job"
-  [[ "$ending" =~ ^(done|held|pending)$ ]] || die "ending is done, held or pending"
+  [[ "$ending" =~ ^(done|held|pending|asked)$ ]] || die "ending is done, held, pending or asked"
   [[ "$reason" =~ ^[a-z0-9_.:,-]{1,200}$ ]] || die "reason is a code"
   [ -f "$(rec "$job")" ] || die "no claim for $job"
   # Only the attempt that still holds the claim may end it.

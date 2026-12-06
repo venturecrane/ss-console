@@ -184,3 +184,11 @@ def test_a_draft_that_lists_no_request_numbers_is_held_before_any_check(tmp_path
     line = _job(tmp_path, "norequests")
     assert line["ending"]["help"] == "work_failed" and line["filed"] == 0
     assert not (tmp_path / "checks").exists()  # the check never ran on a document it could not be held to
+
+
+def test_an_account_out_of_usage_is_told_apart_from_a_failed_run() -> None:
+    from workrunner_adapters.worker_cli import _error
+
+    said = {"is_error": True, "result": "You've hit your weekly limit, resets Dec 10, 10am"}
+    assert _error(1, said, []) == "usage_limit"
+    assert _error(1, {"is_error": True, "result": "something else broke"}, []) == "bad_exit"

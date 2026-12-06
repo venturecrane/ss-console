@@ -12,8 +12,15 @@
 #
 # The ending is the driver's last line, "WORKRUNNER_END <job> <code>":
 #   delivered, already_delivered -> the claim ends done
-#   needs_firm:<question code>  -> held with that code: the firm must answer
-#                                  the kind's question; the tick mails team@
+#   asked_firm:example_needed  -> asked: the runner asked the firm for an example
+#                                  in the requester's thread; not mailed, and the
+#                                  claim is offered again on a slow beat
+#                                  (ops-finisher-claim, OPS_WORKRUNNER_ASK_BEAT_SECONDS)
+#                                  to read the library for it
+#   asked_firm:<other code>    -> held with that code: the firm was asked in the
+#                                  thread and its reply is carried back by SMD
+#   needs_firm:<question code>  -> held with that code: the question could not be
+#                                  asked; the tick mails team@ so SMD asks
 #   anything else (a question for the firm, help, could not, a seat refusal)
 #                               -> the claim ends held with that code; the tick
 #                                  mails it to team@ once, and the seat job is
@@ -48,9 +55,10 @@ printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "
 code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
 case "$code" in
   delivered|already_delivered) end "done" "$code" ;;
-  # The firm must answer the kind's question (example_needed and the rest): the tick mails it to
-  # team@ so SMD asks the firm; the seat job stays waiting, nothing filed or sent.
-  needs_firm:*) end held "$code" ;;
+  # The one rule for a job waiting on the firm: asked for a library example, it waits and is offered
+  # again; any other question waits for SMD.
+  asked_firm:example_needed) end asked "$code" ;;
+  asked_firm:*|needs_firm:*) end held "$code" ;;
   "") end held "crash_rc$rc" ;;
   *) end held "workrunner_$code" ;;
 esac

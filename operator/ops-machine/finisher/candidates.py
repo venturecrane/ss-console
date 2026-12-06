@@ -58,6 +58,10 @@ OWNED = frozenset({"smd_resume", "smd_fix", "smd_hand", "smd_check", "smd_reques
 ENDED = {"DRAFTING_JOB_HELD": "held", "DRAFTING_JOB_FAILED": "failed"}
 #: A job still waiting this long after its last state row is the work runner's to take.
 QUEUED_MINUTES = 3
+#: How far back a workspace with the work runner on is read: a job the runner asked the firm about
+#: waits on the seat up to the question's deadline (workrunner/core/waits.py WAIT_S, 7 days), and
+#: is offered again only while its SUBMITTED row is inside the read. A day more covers the edge.
+QUEUED_WINDOW_HOURS = 8 * 24
 WORKRUNNER_REASON = "workrunner_queued"
 STATE_ROW = re.compile(r"^DRAFTING_JOB_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|FAILED)$")
 REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
@@ -197,8 +201,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     assert now is not None
     # The window reaches back past --hours so a job's SUBMITTED row (its kind)
     # is read even when it ended near the window's edge.
-    since = now - timedelta(hours=a.hours + 24)
     for name, app, slug, kinds, waiting in enabled(workspaces):
+        since = now - timedelta(hours=max(a.hours + 24, QUEUED_WINDOW_HOURS if waiting else 0))
         try:
             if a.rows_dir:
                 rows = json.loads((Path(a.rows_dir) / f"{slug}.json").read_text(encoding="utf-8"))

@@ -37,6 +37,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -53,6 +54,8 @@ WALLED_AGENT = ("sudo", "-n", "/opt/ops/bin/workrunner-agent")
 WALLED_MAX_USD = 50.0
 WALLED_GRACE_S = 180
 TOOLS = "Read,Glob,Grep,Write,Edit,Bash"
+#: What the agent program answers when its account has no usage left.
+USAGE_LIMIT = re.compile(r"hit your [a-z0-9 -]*limit|usage limit", re.IGNORECASE)
 #: The no-network prefix: a new user and network namespace with loopback only.
 OFFLINE = "unshare -rn"
 #: Programs that read and cannot start another program: allowed as they are.
@@ -175,7 +178,9 @@ def _error(code: int | None, report: dict[str, Any], files: list[dict[str, Any]]
     if "budget" in str(report.get("subtype", "")):
         return "budget"
     if code != 0 or report.get("is_error"):
-        return "bad_exit"
+        # The account the agent runs on is out of usage: not a fault of the job (all three real matters
+        # ended this way at once, 2026-12-06), so it has its own code.
+        return "usage_limit" if USAGE_LIMIT.search(str(report.get("result") or "")) else "bad_exit"
     return None if files else "no_output"
 
 

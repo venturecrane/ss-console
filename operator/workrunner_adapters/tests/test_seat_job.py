@@ -21,15 +21,19 @@ JOB = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
 
 
 class FakeSeat:
-    def __init__(self, *, readback: str = "ok", examples: int = 1) -> None:
+    def __init__(self, *, readback: str = "ok", examples: int = 1, ref: str = "", ask: str = "ok") -> None:
         self.ops: list[str] = []
         self.readback = readback
         self.examples = examples
+        self.ref, self.ask = ref, ask
+        self.asked: list[dict[str, Any]] = []
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        self.ops.append(op if op != "deliver" else f"deliver:{'confirm' if args['confirm'] else 'dry'}")
+        sends = op in ("deliver", "ask")
+        self.ops.append(f"{op}:{'confirm' if args['confirm'] else 'dry'}" if sends else op)
         if op == "envelope":
             job = {"job_id": JOB, "matter_id": "m-1", "matter_number": "M-1", "document_class": "discovery_response"}
+            job |= {"message_ref": self.ref} if self.ref else {}
             return {"ok": True, "job": {**job, "requester": "a@firm.example", "request_text": "responses please"}}
         if op == "pull_matter":
             (Path(args["dest"]) / "Special Interrogatories.pdf").write_bytes(b"%PDF fake")
@@ -57,6 +61,11 @@ class FakeSeat:
             return {"ok": True}
         if op == "deliver":
             return {"ok": True, "digest": "abc123" if not args["confirm"] else None}
+        if op == "ask":
+            if self.ask == "refused":
+                return {"ok": False, "error": "note_refused_2"}
+            self.asked.append(args)
+            return {"ok": True, "digest": "d1"} if not args["confirm"] else {"ok": True, "asked": "recorded"}
         return {"ok": False, "error": "no_such_op"}
 
 
@@ -118,3 +127,54 @@ def test_no_finished_example_waits_on_the_firm_with_nothing_filed_or_sent(tmp_pa
     assert _run(tmp_path, seat, "ok") == "needs_firm:example_needed"
     assert seat.ops == ["envelope", "pull_matter", "library", "rules"]  # no filing, no stop, no delivery
     assert not (tmp_path / "checks").exists()  # and no paid run
+
+
+REF = "<request-1@firm.example>"
+SENDS = {"file", "stop", "deliver:dry", "deliver:confirm"}
+
+
+def test_the_firm_is_asked_the_kinds_question_once_across_two_runs(tmp_path: Path) -> None:
+    from workrunner.core import responses
+    from workrunner.core.declaration import load
+
+    first = FakeSeat(examples=0, ref=REF)
+    assert _run(tmp_path, first, "ok") == "asked_firm:example_needed"
+    assert first.ops[-2:] == ["ask:dry", "ask:confirm"] and not SENDS & set(first.ops)
+    decl = load(seat_job.PACK_KINDS / "discovery_responses" / "kind.toml")
+    assert first.asked[0]["text"] == responses.NEED_PREFIX + responses.question_text(decl, "example_needed")
+    assert first.asked[0]["request_ref"] == REF and first.asked[1]["confirm"] == "d1"
+    again = FakeSeat(examples=0, ref=REF)
+    assert _run(tmp_path, again, "ok") == "asked_firm:example_needed"
+    assert again.ops == ["envelope", "library"]  # the library read alone: no matter, no run, no second ask
+
+
+def test_a_refused_dry_run_sends_nothing_and_leaves_it_to_smd(tmp_path: Path) -> None:
+    seat = FakeSeat(examples=0, ref=REF, ask="refused")
+    assert _run(tmp_path, seat, "ok") == "needs_firm:example_needed"
+    assert "ask:dry" in seat.ops and "ask:confirm" not in seat.ops and not SENDS & set(seat.ops)
+    assert not (tmp_path / "workrunner" / JOB / "asked.json").exists()
+
+
+def test_an_example_added_later_answers_the_question_and_the_job_is_delivered(tmp_path: Path) -> None:
+    assert _run(tmp_path, FakeSeat(examples=0, ref=REF), "ok") == "asked_firm:example_needed"
+    later = FakeSeat(examples=1, ref=REF)
+    assert _run(tmp_path, later, "ok") == "delivered"
+    assert later.ops == ["envelope", "library", "file", "stop", "deliver:dry", "deliver:confirm"]
+
+
+def test_a_request_with_no_graph_id_on_the_seat_sends_no_note(monkeypatch: Any) -> None:
+    import subprocess
+
+    from workrunner_adapters import seat_calls
+
+    seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
+    ran: list[list[str]] = []
+
+    def root(argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
+        ran.append(argv)
+        return subprocess.CompletedProcess(argv, 0, b'@@SEAT@@{"ok": true, "graph_id": ""}\n', b"")
+
+    monkeypatch.setattr(seat, "_root", root)
+    args = {"job": JOB, "request_ref": REF, "text": "t", "approved_by": "w"}
+    assert seat("ask", {**args, "confirm": None}) == {"ok": False, "error": "no_request_email"}
+    assert len(ran) == 1 and "jobs.note_by_smd" not in ran[0]  # the index read only: no text placed, no note
