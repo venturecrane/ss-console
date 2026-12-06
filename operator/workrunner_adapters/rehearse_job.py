@@ -192,8 +192,13 @@ def report(conn: Any, job_id: int, started: float, laid_out: dict[str, Any]) -> 
     first = final.get("findings") if "check" in results else (json.loads(kept[0]) or {}).get("findings") if kept else []
     for f in first or []:
         findings[f["code"]] = findings.get(f["code"], 0) + 1
+    refused: dict[str, int] = {}
+    for (reply,) in conn.execute("SELECT reply_json FROM calls WHERE job_id = ? AND reply_json IS NOT NULL", (job_id,)):
+        for code in ((json.loads(reply) or {}).get("result") or {}).get("refused") or []:
+            refused[code] = refused.get(code, 0) + 1
     keys = ("set_type", "set_number", "request_count", "highlighted")
     return {
+        "refused": refused,
         "ending": {"state": row["state"], "question": wait[0] if wait else None, "help": helped[0] if helped else None},
         "documents": [{k: d.get(k) for k in keys} for d in documents],
         "filed": (results.get("file") or {}).get("filed", 0),

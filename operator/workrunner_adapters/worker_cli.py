@@ -164,7 +164,31 @@ class CliWorker:
         files = _files(Path(task["out_dir"]))
         error = _error(code, report, files)
         result = {k: report[k] for k in ("subtype", "num_turns", "duration_ms") if k in report}
+        result["refused"] = refusals(report)
         return WorkerReply(ok=error is None, files=files, result=result, usage_micros=usage, error_code=error)
+
+
+#: What a refused command was made of, beside its program: what the fence most often trips on.
+SHAPES = (("pipe", "|"), ("and", "&&"), ("then", ";"), ("redirect", ">"), ("heredoc", "<<"), ("subshell", "$("))
+
+
+def refusals(report: dict[str, Any]) -> list[str]:
+    """Each tool call the fence refused, as a code: the tool, a command's program and what it was made of.
+
+    Never a path or an argument: a job that ended with nothing made must say what it was refused (three
+    real matters ended in under a minute and nothing recorded why, 2026-12-06), in codes a report may carry.
+    """
+    out = []
+    for denied in report.get("permission_denials") or []:
+        if not isinstance(denied, dict):
+            continue
+        tool = str(denied.get("tool_name") or "tool")
+        command = str((denied.get("tool_input") or {}).get("command") or "") if tool == "Bash" else ""
+        words = command.split()
+        program = " ".join(words[:3]) if words[:1] == ["unshare"] else (words[0] if words else "")
+        made_of = [name for name, mark in SHAPES if mark in command]
+        out.append(":".join([tool, program.rsplit("/", 1)[-1], *made_of]).rstrip(":")[:80])
+    return out
 
 
 def walled() -> CliWorker:
