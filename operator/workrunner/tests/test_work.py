@@ -110,3 +110,85 @@ def test_a_kill_after_the_work_run_settled_does_not_run_it_again(tmp_path: Path)
     done = _run(tmp_path)
     assert json.loads(done.stdout.strip().splitlines()[-1])["state"] == "finished", done.stderr
     assert (tmp_path / "runs.txt").read_text().count("run") == 1  # replayed from the settled call, not run again
+
+
+CLEARED_KIND = """\
+kind = "cleared_work"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+[cost]
+cap_micros = 1000000
+[stops.again]
+text = "the run did not do it"
+[[step]]
+id = "work"
+mode = "agent"
+paid = true
+check = true
+timeout_s = 60
+"""
+
+CLEARED_PLUGIN = """\
+from workrunner.api import CheckVerdict, Done, NeedHelp
+
+def run_step(step_id, ctx):
+    reply = ctx.work("whole", "do the task", reads=[], timeout_s=30)
+    if not reply["result"].get("done"):
+        return NeedHelp("again", tried="not done")
+    return Done({"runs": reply["result"]["run"]})
+
+def check_step(step_id, ctx, result):
+    return CheckVerdict(ok=True)
+"""
+
+
+def test_a_step_a_helper_cleared_asks_a_new_work_run_not_the_settled_one(tmp_path: Path) -> None:
+    import time
+
+    from workrunner.core import intake, signals, store
+    from workrunner.core.registry import Registry
+    from workrunner.core.runner import Runner
+    from workrunner.core.runtime import Runtime
+    from workrunner.ports.worker import WorkerReply, WorkTask
+    from workrunner.standins.clock import SystemClock
+    from workrunner.standins.kit import standin_ports
+    from workrunner.standins.worker import StandinWorker
+
+    (tmp_path / "kinds" / "cleared_work").mkdir(parents=True)
+    (tmp_path / "kinds" / "cleared_work" / "kind.toml").write_text(CLEARED_KIND)
+    (tmp_path / "kinds" / "cleared_work" / "plugin.py").write_text(CLEARED_PLUGIN)
+    runs: list[int] = []
+
+    def job(task: WorkTask) -> WorkerReply:  # the first run leaves the step undone; a second, new run does it
+        runs.append(1)
+        return WorkerReply(ok=True, result={"done": len(runs) > 1, "run": len(runs)}, usage_micros=10)
+
+    ports = standin_ports(tmp_path / "standins.db", clock=SystemClock())
+    ports.worker = StandinWorker(job)
+    st = store.Store(tmp_path / "state.db")
+    registry = Registry([tmp_path / "kinds"])
+    now = SystemClock().now()
+    job_id = intake.submit(st, registry, kind="cleared_work", inputs={}, routine_id="r", reply_to=None, now=now)
+    runner = Runner(Runtime(st, registry, ports, tmp_path), slots=1)
+    runner.start()
+
+    def drive() -> str:
+        end = time.monotonic() + 30
+        runner.tick()  # applies a signal received since the last drive
+        while time.monotonic() < end and str(store.job(st.conn, job_id)["state"]) in ("queued", "running"):
+            runner.tick()
+            if runner.sessions:
+                runner.wait_io(0.05)
+        return str(store.job(st.conn, job_id)["state"])
+
+    try:
+        assert drive() == "waiting_help" and len(runs) == 1
+        help_id = int(st.conn.execute("SELECT id FROM help_requests WHERE job_id = ?", (job_id,)).fetchone()[0])
+        payload = {"type": "help_clear", "clearance": "try again", "help": help_id}
+        signals.receive(st, job_id=job_id, idem_key="clear-1", payload=payload, now=SystemClock().now())
+        assert drive() == "finished"
+    finally:
+        runner.close()
+    assert len(runs) == 2  # a new run after the clearance, not the settled one replayed

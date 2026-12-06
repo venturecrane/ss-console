@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import firm_rules
+from workrunner_adapters.names import fit_name
 
 SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 TIMEOUT_S = 900
@@ -197,7 +198,7 @@ class RealSeat:
                 ext = str(row.get("ext") or "").lstrip(".")
                 if ext and not name.lower().endswith("." + ext.lower()):
                     name = f"{name}.{ext}"
-                shutil.copyfile(row["path"], Path(dest) / f"{row['id']} {name}")
+                shutil.copyfile(row["path"], fit_name(Path(dest), f"{row['id']} {name}"))
                 laid += 1
         return {"ok": True, "files": laid, "failed": len(rows) - laid}
 

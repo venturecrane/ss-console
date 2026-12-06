@@ -50,10 +50,8 @@ MAX_TIMEOUT_S = 4 * 3600
 TURNS = 400
 #: The prefix every python run takes: an unprivileged user and network namespace, loopback only.
 OFFLINE = "unshare -rn"
-OFFLINE_NOTE = (
-    "\n\nRun Python only as `unshare -rn python3 <script>` (it has no network). "
-    "Use pdftotext for a PDF's text and python-docx (`import docx`) to build the Word file.\n"
-)
+BASH_PLAIN = ("cd", "ls", "cat", "head", "tail", "wc", "grep", "file", "diff", "pdftotext")
+BASH_OFFLINE = ("python3", "find", "sed", "sort", "unzip")
 
 
 def _refuse(why: str) -> int:
@@ -106,11 +104,12 @@ def _argv(job: str, budget: float) -> list[str]:
         f"Glob(/{job}/**)",
         f"Write(/{job}/out/**)",
         f"Edit(/{job}/out/**)",
-        # Python only inside a new network namespace with no interface but loopback: it can build a
-        # Word file and read the inputs, and reach nothing. Claude's permission rules cannot fence what
-        # an allowed program does on the network; the kernel can.
-        f"Bash({OFFLINE} python3 *)",
-        "Bash(pdftotext *)",
+        # The same list as workrunner_adapters/worker_cli.py ``bash_rules`` (its test compares them):
+        # readers as they are, and every program that can start another only inside a new network
+        # namespace with loopback only. Claude's rules cannot fence what an allowed program does on
+        # the network; the kernel can. Writes are fenced by this user: finisher writes its job dir only.
+        *[f"Bash({program} *)" for program in BASH_PLAIN],
+        *[f"Bash({OFFLINE} {program} *)" for program in BASH_OFFLINE],
         "--disallowedTools",
         f"Write(/{conf}/**)",
         f"Edit(/{conf}/**)",
@@ -187,7 +186,8 @@ def main(argv: list[str]) -> int:
         print("NOT_ON_VOLUME")
         return 3
     job = f"{JOBS}/wr-{secrets.token_hex(8)}"
-    task = sys.stdin.read().replace(inputs, f"{job}/inputs").replace(out, f"{job}/out") + OFFLINE_NOTE
+    # The task already says how to work under this fence (worker_cli.HOW_TO); only its folders change.
+    task = sys.stdin.read().replace(inputs, f"{job}/inputs").replace(out, f"{job}/out")
     try:
         _owned_copy(inputs, f"{job}/inputs", "finisher")
         _owned_copy(out, f"{job}/out", "finisher")

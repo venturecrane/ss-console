@@ -53,13 +53,36 @@ WALLED_AGENT = ("sudo", "-n", "/opt/ops/bin/workrunner-agent")
 WALLED_MAX_USD = 50.0
 WALLED_GRACE_S = 180
 TOOLS = "Read,Glob,Grep,Write,Edit,Bash"
-BASH_ALLOWED = ("python3", "pdftotext")
+#: The no-network prefix: a new user and network namespace with loopback only.
+OFFLINE = "unshare -rn"
+#: Programs that read and cannot start another program: allowed as they are.
+BASH_PLAIN = ("cd", "ls", "cat", "head", "tail", "wc", "grep", "file", "diff", "pdftotext")
+#: Programs that can start another (python3, find -exec, sed's e command, sort --compress-program) or
+#: unpack archives: allowed ONLY behind the no-network prefix, so nothing they start reaches a network.
+BASH_OFFLINE = ("python3", "find", "sed", "sort", "unzip")
+#: What the agent is told about the fence, once, whichever command runs it (the run's first lines matter:
+#: the first real runs refused every compound command and the agents could not open a Word file).
+HOW_TO = (
+    "\nHOW TO WORK HERE. Bash runs only these programs: " + ", ".join(BASH_PLAIN)
+    + "; and " + ", ".join(BASH_OFFLINE) + " ONLY as `unshare -rn <program> ...` (no network). "
+    "Read a Word file with `unshare -rn python3` and python-docx (`import docx; docx.Document(path)`), or "
+    "`unshare -rn unzip -p <file.docx> word/document.xml`. Read a PDF with `pdftotext -layout <file.pdf> -` "
+    "(to the screen). Write only into your out folder: with the Write tool, or with an `unshare -rn python3` "
+    "script that writes there (that is how a Word file is built). No other program runs.\n"
+)  # fmt: skip
+
+
+def bash_rules() -> list[str]:
+    """The Bash allow-list every command runs under: the walled wrapper holds the same list (its test checks)."""
+    plain = [f"Bash({program} *)" for program in BASH_PLAIN]
+    return plain + [f"Bash({OFFLINE} {program} *)" for program in BASH_OFFLINE]
 
 
 def default_command(task: WorkTask) -> list[str]:
+    """The agent as the caller's own user. Write and Edit are fenced to the out folder; what an allowed
+    program writes is fenced only by the unix user, so a client run uses ``walled_command``."""
     out = task["out_dir"]
-    allowed = ["Read", "Glob", "Grep", f"Write(/{out}/**)", f"Edit(/{out}/**)"]
-    allowed += [f"Bash({program} *)" for program in BASH_ALLOWED]
+    allowed = ["Read", "Glob", "Grep", f"Write(/{out}/**)", f"Edit(/{out}/**)", *bash_rules()]
     budget = max(task["limits"]["max_cost_micros"], 0) / 1_000_000
     return [
         *PROGRAM,
@@ -93,7 +116,7 @@ def walled_command(task: WorkTask) -> list[str]:
 def prompt(task: WorkTask) -> str:
     return (
         f"{task['brief']}\n\nYour inputs folder: {task['inputs_dir']}\n"
-        f"Your out folder (write only here): {task['out_dir']}\n"
+        f"Your out folder (write only here): {task['out_dir']}\n{HOW_TO}"
     )
 
 

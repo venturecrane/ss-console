@@ -5,7 +5,9 @@ Doorway gives as a path) in a fresh folder under the state directory, gives the
 worker an empty out folder and the job's whole remaining room under its cap,
 then keeps every file the run left in the out folder. The reply, with those
 files as kept references, is settled in the calls table like a model reply:
-a run that settled is replayed from there after a kill, never run again.
+a run that settled is replayed from there after a kill, never run again. The
+job's help round is part of the request, so a step run again after a helper
+cleared it is a new run.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from workrunner.core import kept, spend
+from workrunner.core import kept, spend, store
 from workrunner.core.runtime import CtxRefused, Runtime, StepRun
 from workrunner.ports.errors import CostLimitReached
 from workrunner.ports.model import ModelReply
@@ -24,7 +26,11 @@ from workrunner.ports.worker import WorkTask
 
 
 def ctx_work(rt: Runtime, run: StepRun, call_key: str, brief: str, reads: list[Any], timeout_s: int) -> dict[str, Any]:
-    request = {"brief": brief, "reads": reads, "timeout_s": int(timeout_s)}
+    # The job's help round rides in the request: a step a helper cleared asks a NEW run, never the settled
+    # one whose ending sent it to help (a check that could not read its inputs replayed that failure after
+    # each clearance, 2026-12-06), while a kill, which moves no round, still replays a run that settled.
+    help_round = int(store.job(rt.store.conn, run.job_id)["help_round"])
+    request = {"brief": brief, "reads": reads, "timeout_s": int(timeout_s), "round": help_round}
 
     def price() -> int:
         left = spend.room(rt, run)

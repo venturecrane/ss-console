@@ -38,6 +38,7 @@ from workrunner.core.runtime import Runtime
 from workrunner.ports.errors import NotSupported
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
+from workrunner_adapters.names import fit_name
 from workrunner_adapters.worker_cli import CliWorker
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
@@ -93,7 +94,7 @@ def lay_out_matter(src: Path, dest: Path) -> dict[str, Any]:
             continue
         for name, data in found:
             if Path(name).suffix.lower() in PAPERS:
-                target = dest / rel.parent / f"{path.stem} - {Path(name).name}"
+                target = fit_name(dest / rel.parent, f"{path.stem} - {Path(name).name}")
                 target.write_bytes(data)
                 counts["attachments"] += 1
             else:
@@ -186,7 +187,10 @@ def report(conn: Any, job_id: int, started: float, laid_out: dict[str, Any]) -> 
     final = results.get("check") or results.get("draft") or {}
     documents = list((final.get("result") or {}).get("documents") or [])
     findings: dict[str, int] = {}
-    for f in final.get("findings") or []:
+    # A held job has no check result: its first findings are what the check step kept before it stopped.
+    kept = conn.execute("SELECT value_json FROM checkpoints WHERE job_id = ? AND step = 'check'", (job_id,)).fetchone()
+    first = final.get("findings") if "check" in results else (json.loads(kept[0]) or {}).get("findings") if kept else []
+    for f in first or []:
         findings[f["code"]] = findings.get(f["code"], 0) + 1
     keys = ("set_type", "set_number", "request_count", "highlighted")
     return {

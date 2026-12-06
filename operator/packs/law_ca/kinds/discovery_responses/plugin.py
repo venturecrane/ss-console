@@ -52,8 +52,17 @@ def _json_file(ctx: Ctx, reply: dict[str, Any], name: str) -> dict[str, Any] | N
     return value if isinstance(value, dict) else None
 
 
+def _exhibits(result: dict[str, Any]) -> list[str]:
+    """Every exhibit file the documents and the index name, in result.json's own order."""
+    named = [str(x) for d in result.get("documents") or [] if isinstance(d, dict) for x in d.get("exhibits") or []]
+    return list(dict.fromkeys(named))
+
+
 def _drafted(ctx: Ctx, reply: dict[str, Any]) -> Outcome:
-    """A draft run's reply as the step's result, or the question it needs, or help."""
+    """A draft run's reply as the step's result, or the question it needs, or help.
+
+    The documents to file are every Word file the run made and every exhibit result.json names that it made.
+    """
     if not reply.get("ok"):
         return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
     result = _json_file(ctx, reply, "result.json")
@@ -62,7 +71,13 @@ def _drafted(ctx: Ctx, reply: dict[str, Any]) -> Outcome:
     need = result.get("need")
     if need in briefs.NEED_CODES:
         return Ask(str(need))
-    docs = [f for f in reply["files"] if str(f.get("name", "")).lower().endswith(".docx")]
+    # Every response document lists its request numbers: the check is held to a verdict on each, so a
+    # document that lists none would pass with nothing checked.
+    listed = [d for d in result.get("documents") or [] if isinstance(d, dict)]
+    if any(d.get("set_type") != "index" and not d.get("requests") for d in listed):
+        return NeedHelp("work_failed", tried="no_request_list")
+    exhibits = set(_exhibits(result))
+    docs = [f for f in reply["files"] if str(f.get("name", "")).lower().endswith(".docx") or f.get("name") in exhibits]
     return Done({"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)})
 
 
@@ -80,40 +95,82 @@ def _draft(ctx: Ctx, call_key: str = "draft", findings: list[dict[str, Any]] | N
     return _drafted(ctx, ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S))
 
 
+def _missing_exhibits(drafted: dict[str, Any]) -> list[dict[str, Any]]:
+    """Code's own check after a draft: every exhibit the documents or the index name was made."""
+    made = {str(d.get("name")) for d in drafted["documents"]}
+    return [
+        {"file": name, "request": None, "code": "exhibit_not_made", "rule": None}
+        for name in _exhibits(drafted["result"])
+        if name not in made
+    ]
+
+
+def _finding(file: Any, request: Any, raw: Any) -> dict[str, Any] | None:
+    """One finding in its closed form, or None: an unknown code, or a broken rule named by no number."""
+    code = raw.get("code") if isinstance(raw, dict) else None
+    rule = raw.get("rule") if isinstance(raw, dict) else None
+    if code not in briefs.FINDING_CODES or (code == "rule_broken" and not isinstance(rule, int)):
+        return None
+    return {"file": file, "request": request, "code": code, "rule": rule}
+
+
+def _document_findings(want: dict[str, Any], got: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """One document's findings, or None when the check left a request of it without a verdict."""
+    file = want.get("file")
+    verdicts = {str(r.get("request")): r for r in got.get("requests") or [] if isinstance(r, dict)}
+    if not {str(n) for n in want.get("requests") or []} <= set(verdicts):
+        return None
+    raws = [(n, f) for n, r in verdicts.items() for f in r.get("findings") or []]
+    raws += [(None, f) for f in got.get("document_findings") or []]
+    found = [_finding(file, n, f) for n, f in raws]
+    return None if any(f is None for f in found) else [f for f in found if f is not None]
+
+
 def _verdict(ctx: Ctx, call_key: str, drafted: dict[str, Any]) -> list[dict[str, Any]] | None:
-    """The checker's findings across the documents ([] when every one is ok), or None when unreadable."""
-    reads = [i for i in _inputs(ctx)] + [{**d, "name": f"draft/{d['name']}"} for d in drafted["documents"]]
-    brief = briefs.check(documents=list(drafted["result"].get("documents") or []))
-    reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S)
+    """Every finding across the documents ([] when all are clean), or None when the check is unreadable.
+
+    Refused as unreadable: no check.json, a finding outside the closed codes, a broken rule with no number,
+    or a document of result.json with a request that has no verdict.
+    """
+    reads = [*_inputs(ctx), *({**d, "name": f"draft/{d['name']}"} for d in drafted["documents"])]
+    wanted = [d for d in drafted["result"].get("documents") or [] if isinstance(d, dict)]
+    reply = ctx.work(call_key, briefs.check(documents=wanted), reads=reads, timeout_s=RUN_TIMEOUT_S)
     verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
     if verdict is None or not isinstance(verdict.get("documents"), list):
         return None
-    findings = []
-    for doc in verdict["documents"]:
-        for f in doc.get("findings") or [] if isinstance(doc, dict) else []:
-            code = f.get("code") if isinstance(f, dict) else None
-            if code not in briefs.FINDING_CODES:
-                return None
-            findings.append({"file": doc.get("file"), "request": f.get("request"), "code": code, "rule": f.get("rule")})
+    got = {d.get("file"): d for d in verdict["documents"] if isinstance(d, dict)}
+    findings = _missing_exhibits(drafted)
+    for want in wanted:
+        one = _document_findings(want, got.get(want.get("file")) or {})
+        if one is None:
+            return None
+        findings += one
     return findings
+
+
+def _held(ctx: Ctx, code: str, tried: str, findings: list[dict[str, Any]]) -> Outcome:
+    """Help, with the findings kept so a report of a held job can read them."""
+    ctx.save({"findings": findings})
+    return NeedHelp(code, tried=tried)
 
 
 def _check(ctx: Ctx) -> Outcome:
     drafted = ctx.result_of("draft")
     findings = _verdict(ctx, "check", drafted)
     if findings is None:
-        return NeedHelp("check_unreadable", tried="check")
+        return _held(ctx, "check_unreadable", "check", [])
     if not findings:
         return Done({**drafted, "findings": [], "revised": False})
+    ctx.save({"findings": findings})
     revised = _draft(ctx, "redraft", findings)
     if not isinstance(revised, Done):
         return revised
     again = _verdict(ctx, "recheck", revised.result)
     if again is None:
-        return NeedHelp("check_unreadable", tried="recheck")
+        return _held(ctx, "check_unreadable", "recheck", findings)
     if again:
         codes = sorted({f["code"] for f in again})
-        return NeedHelp("draft_check_failed", tried=f"{len(again)} findings: {', '.join(codes)}")
+        return _held(ctx, "draft_check_failed", f"{len(again)} findings: {', '.join(codes)}", findings)
     return Done({**revised.result, "findings": findings, "revised": True})
 
 

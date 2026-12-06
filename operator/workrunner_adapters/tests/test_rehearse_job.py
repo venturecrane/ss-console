@@ -26,13 +26,16 @@ if "You are checking" in task:
     n = int(state.read_text()) if state.exists() else 0
     state.write_text(str(n + 1))
     bad = mode == "findings" or (mode == "fix" and n == 0)
-    found = [{"request": 3, "code": "text_not_as_served"}] if bad else []
-    doc = {"file": "Responses SI 1.docx", **({"findings": found} if found else {"verdict": "ok"})}
+    verdicts = [{"request": str(i), "verdict": "ok"} for i in (1, 2)]
+    if mode != "partial":  # partial: request 3 gets no verdict
+        verdicts.append({"request": "3", "findings": [{"code": "text_not_as_served"}]} if bad else {"request": "3", "verdict": "ok"})
+    doc = {"file": "Responses SI 1.docx", "requests": verdicts, "document_findings": []}
     (out / "check.json").write_text(json.dumps({"documents": [doc]}))
 else:
     need = "served_missing" if mode == "missing" else None
-    docs = [] if need else [{"file": "Responses SI 1.docx", "set_type": "special_interrogatories",
-                             "set_number": 1, "request_count": 22, "highlighted": 4}]
+    exhibits = ["Exhibit 1.pdf"] if mode == "noexhibit" else []
+    docs = [] if need else [{"file": "Responses SI 1.docx", "set_type": "special_interrogatories", "set_number": 1,
+                             "requests": [] if mode == "norequests" else ["1", "2", "3"], "request_count": 3, "highlighted": 4, "exhibits": exhibits}]
     if not need:
         (out / "Responses SI 1.docx").write_bytes(b"PK fake word file")
     (out / "result.json").write_text(json.dumps({"documents": docs, "need": need}))
@@ -69,7 +72,7 @@ def test_a_clean_draft_and_check_files_each_document_once(tmp_path: Path) -> Non
     line = _job(tmp_path, "ok")
     assert line["ending"] == {"state": "finished", "question": None, "help": None}
     assert line["documents"] == [
-        {"set_type": "special_interrogatories", "set_number": 1, "request_count": 22, "highlighted": 4}
+        {"set_type": "special_interrogatories", "set_number": 1, "request_count": 3, "highlighted": 4}
     ]
     assert (
         line["filed"] == 1 and (tmp_path / "out" / "filed" / "Responses SI 1.docx").read_bytes() == b"PK fake word file"
@@ -77,10 +80,22 @@ def test_a_clean_draft_and_check_files_each_document_once(tmp_path: Path) -> Non
     assert line["usage_micros"] == 1_000_000 and not line["revised"]  # a draft run and a check run, 0.5 each
 
 
-def test_findings_get_one_revision_then_help(tmp_path: Path) -> None:
+def test_findings_get_one_revision_then_help_and_the_report_reads_them(tmp_path: Path) -> None:
     line = _job(tmp_path, "findings")
     assert line["ending"]["help"] == "draft_check_failed"
     assert line["filed"] == 0 and not (tmp_path / "out" / "filed").exists()
+    assert line["findings_first_check"] == {"text_not_as_served": 1}  # read for a held job too
+
+
+def test_a_check_that_leaves_a_request_without_a_verdict_is_refused(tmp_path: Path) -> None:
+    line = _job(tmp_path, "partial")
+    assert line["ending"]["help"] == "check_unreadable" and line["filed"] == 0
+
+
+def test_an_exhibit_named_and_never_made_is_a_finding_and_nothing_is_filed(tmp_path: Path) -> None:
+    line = _job(tmp_path, "noexhibit")
+    assert line["findings_first_check"] == {"exhibit_not_made": 1}
+    assert line["ending"]["help"] == "draft_check_failed" and line["filed"] == 0
 
 
 def test_findings_fixed_by_the_one_revision_are_filed(tmp_path: Path) -> None:
@@ -113,9 +128,9 @@ def test_the_default_command_allows_only_the_fenced_tools_and_never_asks(tmp_pat
         argv[argv.index("--permission-mode") + 1] == "dontAsk"
         and argv[argv.index("--permission-prompts") + 1] == "none"
     )
-    assert (
-        "Write(//out/**)" in argv and "Bash(python3 *)" in argv and argv[argv.index("--max-budget-usd") + 1] == "2.50"
-    )
+    assert "Write(//out/**)" in argv and argv[argv.index("--max-budget-usd") + 1] == "2.50"
+    # The readers the real runs needed, and python only behind the no-network prefix.
+    assert "Bash(pdftotext *)" in argv and "Bash(unshare -rn python3 *)" in argv and "Bash(python3 *)" not in argv
     assert "--restricted" in argv and "--strict-mcp-config" in argv and "--no-session-persistence" in argv
 
 
@@ -139,3 +154,33 @@ def test_a_run_past_its_time_limit_is_killed_with_its_children(tmp_path: Path) -
     except ProcessLookupError:
         alive = False
     assert not alive
+
+
+def test_the_task_says_how_to_read_word_and_pdf_and_where_to_write() -> None:
+    from workrunner_adapters.worker_cli import prompt
+
+    said = prompt(
+        {"brief": "b", "inputs_dir": "/in", "out_dir": "/out", "limits": {"max_cost_micros": 1, "timeout_s": 1}}
+    )  # type: ignore[arg-type]
+    assert "pdftotext -layout" in said and "python-docx" in said and "Write only into your out folder" in said
+
+
+def test_a_long_attachment_name_is_laid_out_shortened_and_unique(tmp_path: Path) -> None:
+    from email.message import EmailMessage
+
+    long = "Responses " * 30 + ".pdf"
+    message = EmailMessage()
+    message.set_content("x")
+    for _ in range(2):
+        message.add_attachment(b"%PDF a", maintype="application", subtype="pdf", filename=long)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / ("Served papers " * 10 + ".eml")).write_bytes(message.as_bytes())
+    counts = rehearse_job.lay_out_matter(tmp_path / "src", tmp_path / "matter")
+    laid = sorted(p.name for p in (tmp_path / "matter").iterdir() if p.suffix == ".pdf")
+    assert counts["attachments"] == 2 and len(laid) == 2 and all(len(n.encode()) <= 210 for n in laid)
+
+
+def test_a_draft_that_lists_no_request_numbers_is_held_before_any_check(tmp_path: Path) -> None:
+    line = _job(tmp_path, "norequests")
+    assert line["ending"]["help"] == "work_failed" and line["filed"] == 0
+    assert not (tmp_path / "checks").exists()  # the check never ran on a document it could not be held to
