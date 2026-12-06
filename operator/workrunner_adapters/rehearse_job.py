@@ -108,12 +108,24 @@ def _skip(counts: dict[str, Any], kind: str) -> None:
 # -- the Doorway: the folders as the firm's system, filing into out/filed ---------------------------
 
 
+def library_counts(folders: dict[str, Path]) -> dict[str, int]:
+    """How many accepted bases and finished examples the run was given: the kind's ``library`` step reads it."""
+
+    def count(key: str) -> int:
+        folder = folders.get(key)
+        return sum(1 for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder and folder.is_dir() else 0
+
+    return {"base": count("firm_base"), "examples": count("examples")}
+
+
 class FolderDoorway:
     def __init__(self, *, matter: str, folders: dict[str, Path], filed: Path, state_dir: Path) -> None:
         self.matter, self.folders, self.filed, self.state_dir = matter, folders, filed, state_dir
         self.receipts = filed / "receipts.json"
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
+        if target == "library" and query.get("matter") == self.matter:
+            return library_counts(self.folders)
         if query.get("matter") != self.matter or target not in self.folders:
             raise KeyError(f"no read {target!r} for matter {query.get('matter')!r}")
         return {"path": str(self.folders[target])}

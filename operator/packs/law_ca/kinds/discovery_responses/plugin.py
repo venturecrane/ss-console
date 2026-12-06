@@ -1,5 +1,10 @@
 """Responses to served discovery: one agent drafts the whole job, a separate agent checks it, code files it.
 
+``library`` is code and costs nothing: with no accepted base or no accepted
+finished example of this kind in the firm's Document Library, the job asks the
+firm for one before any paid work (the firm's own format and voice come only
+from its library).
+
 ``draft`` is one work run on the matter's files, the firm's base and examples,
 its rules and the request. It leaves Word files and result.json; a ``need`` in
 result.json becomes the declared question. ``check`` is a separate run that
@@ -89,7 +94,7 @@ def _verdict(ctx: Ctx, call_key: str, drafted: dict[str, Any]) -> list[dict[str,
             code = f.get("code") if isinstance(f, dict) else None
             if code not in briefs.FINDING_CODES:
                 return None
-            findings.append({"file": doc.get("file"), "request": f.get("request"), "code": code})
+            findings.append({"file": doc.get("file"), "request": f.get("request"), "code": code, "rule": f.get("rule")})
     return findings
 
 
@@ -112,6 +117,15 @@ def _check(ctx: Ctx) -> Outcome:
     return Done({**revised.result, "findings": findings, "revised": True})
 
 
+def _library(ctx: Ctx) -> Outcome:
+    """Code decides before any paid work: no accepted base, or no accepted example of this kind, asks the firm."""
+    held = ctx.read("library", {"matter": ctx.inputs()["matter"]})
+    base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
+    if base == 0 or examples == 0:
+        return Ask("example_needed")
+    return Done({"base": base, "examples": examples})
+
+
 def _file(ctx: Ctx) -> Outcome:
     checked = ctx.result_of("check")
     matter = ctx.inputs()["matter"]
@@ -122,7 +136,7 @@ def _file(ctx: Ctx) -> Outcome:
     return Done({"filed": len(checked["documents"])})
 
 
-_STEPS: dict[str, Callable[[Ctx], Outcome]] = {"draft": _draft, "check": _check, "file": _file}
+_STEPS: dict[str, Callable[[Ctx], Outcome]] = {"library": _library, "draft": _draft, "check": _check, "file": _file}
 
 
 def run_step(step_id: str, ctx: Ctx) -> Outcome:

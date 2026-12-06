@@ -40,16 +40,20 @@ print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "to
 """
 
 
-def _job(tmp: Path, mode: str) -> dict:
+def _job(tmp: Path, mode: str, *, examples: bool = True) -> dict:
     (tmp / "src").mkdir()
     (tmp / "src" / "Special Interrogatories.pdf").write_bytes(b"%PDF fake")
     (tmp / "base.docx").write_bytes(b"PK base")
     (tmp / "rules.txt").write_text("Use the firm's caption format.")
+    (tmp / "examples").mkdir()
+    if examples:
+        (tmp / "examples" / "Responses on another matter.docx").write_bytes(b"PK example")
     (tmp / "fake.py").write_text(FAKE)
     os.environ["FAKE_MODE"] = mode
     args = rehearse_job.build_parser().parse_args(
         [
             "--src", str(tmp / "src"), "--base", str(tmp / "base.docx"), "--rules", str(tmp / "rules.txt"),
+            "--examples", str(tmp / "examples"),
             "--ask", "responses to the discovery", "--matter", "M-1", "--out", str(tmp / "out"),
             "--state", str(tmp / "state"), "--worker-cmd", f"{sys.executable} {tmp / 'fake.py'} {tmp}",
             "--timeout-s", "60",
@@ -83,6 +87,12 @@ def test_findings_fixed_by_the_one_revision_are_filed(tmp_path: Path) -> None:
     line = _job(tmp_path, "fix")
     assert line["ending"]["state"] == "finished" and line["revised"] is True and line["filed"] == 1
     assert line["findings_first_check"] == {"text_not_as_served": 1}
+
+
+def test_no_finished_example_asks_the_firm_before_any_paid_run(tmp_path: Path) -> None:
+    line = _job(tmp_path, "ok", examples=False)
+    assert line["ending"]["question"] == "example_needed"
+    assert line["usage_micros"] == 0 and not (tmp_path / "checks").exists()  # no draft or check run at all
 
 
 def test_a_need_becomes_the_declared_question(tmp_path: Path) -> None:

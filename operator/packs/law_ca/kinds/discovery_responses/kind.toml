@@ -24,7 +24,7 @@ time_limit_s = 86400
 step_in_limit_s = 172800
 
 [questions.example_needed]
-text = "a finished set of discovery responses, or the base document you build them on: we could not find a usable one in your Document Library."
+text = "a finished example of this kind of document: discovery responses your firm has delivered before on another matter (any set type), as a Word file, and the Word file you build them on if it is not already there. Please add them to your Document Library; we follow your own format and voice, and we start once they are there."
 
 [questions.which_set]
 text = "which discovery to answer: your request could mean more than one set served on our client that is waiting for responses. Please name the set (for example, the requests for admission, set one)."
@@ -44,11 +44,22 @@ text = "The draft still had problems after one revision: the independent check's
 [effects.file_document]
 text = "file the draft responses on the matter"
 
+# Code, unpaid, before any paid work: no accepted base or no accepted finished example of this kind in
+# the firm's Document Library asks the firm for one (the firm's own format and voice come from them).
+[[step]]
+id = "library"
+mode = "code"
+fresh = true
+reads = ["matter"]
+asks = ["example_needed"]
+timeout_s = 60
+
 [[step]]
 id = "draft"
 mode = "agent"
 paid = true
 reads = ["matter", "ask"]
+after = ["library"]
 check = true
 asks = ["example_needed", "which_set", "served_missing"]
 timeout_s = 7200

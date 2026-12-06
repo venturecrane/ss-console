@@ -20,10 +20,20 @@ job of a kind whose lane proof is absent waits QUEUED on the seat, unrun
    records the filed documents as its delivery with the Operator's own bound
    reply in the requester's thread (``deliver_by_smd --notify``, dry run, then
    confirm), so nobody at SMD steps in;
-4. on any other ending (a question for the firm, help, could not): files and
-   sends nothing more, leaves the seat job waiting, and returns the ending as a
-   code for the claim (bin/ops-finisher-claim end), which the tick mails to
-   team@ and the hourly check shows.
+4. on any other ending: files and sends nothing more, leaves the seat job
+   waiting, and returns the ending as a code for the claim
+   (bin/ops-finisher-claim end), which the tick mails to team@ and the hourly
+   check shows. A job waiting on the firm (the kind asked its declared
+   question, ``example_needed`` above all) ends ``needs_firm:<question code>``:
+   SMD asks the firm. NEXT PIECE: the runner sends that fixed-text question
+   itself, in the requester's thread, through the seat's existing SMD-note path
+   (``python -m jobs.note_by_smd <request graph id> --text-file F --approved-by
+   WHO --dry-run | --confirm DIGEST``, runners/jobs/jobs/note_by_smd.py:1-50,
+   docs/runbooks/operator/smd-note.md), which answers in a request's own thread
+   on a job that has not ended; its hand-filing gate
+   (runners/jobs/jobs/hand_filing_gate.py) refuses only a thread whose job SMD
+   STOPPED, so a waiting job's thread is open. What it needs decided, not
+   built: who ``--approved-by`` names for words the kind declares.
 
 A second run of the same job continues the same runner state (the job is
 submitted under the seat's job id), so nothing is filed or sent twice, and a
@@ -52,6 +62,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
+from workrunner_adapters.rehearse_job import library_counts
 from workrunner_adapters.seat_calls import SeatCall
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
@@ -72,6 +83,8 @@ class SeatDoorway:
         self.receipts = home / "filed.json"
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
+        if target == "library" and query.get("matter") == self.matter:
+            return library_counts(self.folders)
         if query.get("matter") != self.matter or target not in self.folders:
             raise KeyError(f"no read {target!r} for this job's matter")
         return {"path": str(self.folders[target])}
@@ -129,7 +142,7 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
             "examples_dir": str(folders["examples"]),
         },
     )
-    rules = seat("rules", {"dest": str(folders["rules"])})
+    rules = seat("rules", {"kind": job["document_class"], "dest": str(folders["rules"])})
     ok = all(x.get("ok") for x in (pulled, library, rules))
     if ok:
         (inputs / ".ready").write_text("ready\n")
@@ -187,7 +200,7 @@ def ending(conn: Any, job_id: int) -> str:
         "SELECT stop_code FROM help_requests WHERE job_id = ? AND state = 'open'", (job_id,)
     ).fetchone()
     if wait is not None:
-        return f"question_{wait[0]}"
+        return f"needs_firm:{wait[0]}"
     if helped is not None:
         return f"help_{helped[0]}"
     return f"{state}_{row['reason_code'] or 'none'}"

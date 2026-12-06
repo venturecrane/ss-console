@@ -156,6 +156,10 @@ while IFS=$'\t' read -r ws app; do
     body="$HOME/state/finisher-held-$job.txt"
     {
       case "$reason" in
+        needs_firm:*)
+          # The work runner's job waits on the firm: nothing is filed or sent, and SMD asks.
+          echo "A drafting job on the $ws workspace waits on the firm: the work runner needs ${reason#needs_firm:} from them."
+          echo "Nothing was filed or sent. Ask the firm in the requester's thread (an SMD note); the job stays waiting on the seat." ;;
         finisher_partial|filing_in_flight|sent_unanswered)
           # A filing may already be on the matter: a hand delivery would file beside it.
           echo "A finisher stopped on a drafting job on the $ws workspace while a filing may be on the matter."

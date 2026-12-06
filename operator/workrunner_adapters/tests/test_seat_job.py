@@ -21,9 +21,10 @@ JOB = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
 
 
 class FakeSeat:
-    def __init__(self, *, readback: str = "ok") -> None:
+    def __init__(self, *, readback: str = "ok", examples: int = 1) -> None:
         self.ops: list[str] = []
         self.readback = readback
+        self.examples = examples
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.ops.append(op if op != "deliver" else f"deliver:{'confirm' if args['confirm'] else 'dry'}")
@@ -35,7 +36,9 @@ class FakeSeat:
             return {"ok": True, "files": 1}
         if op == "library":
             (Path(args["base_dir"]) / "base-1.docx").write_bytes(b"PK base")
-            return {"ok": True, "base": 1, "examples": 0}
+            for i in range(self.examples):
+                (Path(args["examples_dir"]) / f"examples-{i + 1}.docx").write_bytes(b"PK example")
+            return {"ok": True, "base": 1, "examples": self.examples}
         if op == "rules":
             Path(args["dest"]).write_text("Use the firm's caption.")
             return {"ok": True, "rules": True}
@@ -80,7 +83,7 @@ def test_a_finished_job_files_once_then_stops_then_delivers_dry_run_then_confirm
 
 def test_a_question_for_the_firm_files_nothing_and_sends_nothing(tmp_path: Path) -> None:
     seat = FakeSeat()
-    assert _run(tmp_path, seat, "missing") == "question_served_missing"
+    assert _run(tmp_path, seat, "missing") == "needs_firm:served_missing"
     assert not {"file", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
 
 
@@ -108,3 +111,10 @@ def test_a_filing_for_another_matter_is_refused_before_the_seat(tmp_path: Path) 
     except seat_job.ReceiverError:
         raised = True
     assert raised and seat.ops == []
+
+
+def test_no_finished_example_waits_on_the_firm_with_nothing_filed_or_sent(tmp_path: Path) -> None:
+    seat = FakeSeat(examples=0)
+    assert _run(tmp_path, seat, "ok") == "needs_firm:example_needed"
+    assert seat.ops == ["envelope", "pull_matter", "library", "rules"]  # no filing, no stop, no delivery
+    assert not (tmp_path / "checks").exists()  # and no paid run

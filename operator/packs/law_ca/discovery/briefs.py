@@ -74,14 +74,19 @@ not support; every rule in rules.txt is kept; the document is built on the firm'
 
 Write check.json into your out folder, and nothing else:
 {{"documents": [{{"file": "<draft file name>", "verdict": "ok"}} or
-  {{"file": "<draft file name>", "findings": [{{"request": <request number or null>, "code": "<code>"}}]}}]}}
+  {{"file": "<draft file name>", "findings": [{{"request": <request number or null>, "code": "<code>",
+    "rule": <for rule_broken, the number of the rule in rules.txt, else null>}}]}}]}}
 Each code is one of: {codes}.
 """
 
 
 def draft(*, ask: str, answers: dict[str, str], findings: list[dict[str, object]]) -> str:
     said = "".join(ANSWERS.format(code=code, answer=answer) for code, answer in sorted(answers.items()))
-    lines = "\n".join(f"- {f.get('file')}: request {f.get('request')}: {f.get('code')}" for f in findings)
+    lines = "\n".join(
+        f"- {f.get('file')}: request {f.get('request')}: {f.get('code')}"
+        + (f" (rule {f['rule']})" if f.get("rule") else "")
+        for f in findings
+    )
     return DRAFT.format(ask=ask, answers=said, findings=FINDINGS.format(lines=lines) if findings else "")
 
 

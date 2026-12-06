@@ -13,8 +13,10 @@ code, so no seat release is needed:
   ``files/<sha256>.docx`` under /var/lib/smd-config/specs/library, connector
   SDK library/ledger.py): the accepted base of the job's document class and its
   accepted examples, root on the seat.
-- ``rules``: the firm's recorded wording rules
-  (``classes/work_product/wording.json``, jobs/wording_rules_store.py), root.
+- ``rules``: the firm's recorded wording and layout rules
+  (``classes/work_product/wording.json`` and ``layout.json``), root, written
+  as one plain numbered rules.txt of the rules that reach this kind
+  (firm_rules.py).
 - ``pull_matter``: the matter's files, listed and minted on the seat and
   fetched here over https: the jobs runner's own ssh seat (jobs/seat.py
   ``SshSeat``, through operator/bin/seat-probe.sh) and downloader
@@ -48,6 +50,8 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+from workrunner_adapters import firm_rules
 
 SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 TIMEOUT_S = 900
@@ -164,11 +168,15 @@ class RealSeat:
             "examples": len(got.get("examples") or []),
         }
 
-    def op_rules(self, dest: str) -> dict[str, Any]:
-        done = self._root(["cat", f"{SPECS}/classes/work_product/wording.json"])
-        found = done.returncode == 0 and bool(done.stdout.strip())
-        Path(dest).write_bytes(done.stdout if found else b"The firm has recorded no wording rules.\n")
-        return {"ok": True, "rules": found}
+    def op_rules(self, kind: str, dest: str) -> dict[str, Any]:
+        """The firm's wording and layout rules for this kind, as one numbered rules.txt (firm_rules.py)."""
+        stores = {}
+        for name in ("wording", "layout"):
+            done = self._root(["cat", f"{SPECS}/classes/work_product/{name}.json"])
+            stores[name] = done.stdout if done.returncode == 0 else b""
+        text, count = firm_rules.compose(kind, stores["wording"], stores["layout"])
+        Path(dest).write_text(text, encoding="utf-8")
+        return {"ok": True, "rules": count}
 
     def _ssh_seat(self) -> Any:
         from jobs.seat import SshSeat  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
