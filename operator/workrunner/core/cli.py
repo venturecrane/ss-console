@@ -1,0 +1,112 @@
+"""``python -m workrunner``: submit, signal, run, show.
+
+Piece 1 has no real ports, so ``run`` wires the stand-ins (their file sits in
+the state directory) on the system clock. Every command takes ``--state-dir``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from workrunner.core import events, intake, signals, store
+from workrunner.core.registry import Registry
+from workrunner.core.runner import Runner
+from workrunner.core.runtime import Runtime
+from workrunner.standins.clock import SystemClock
+from workrunner.standins.kit import standin_ports
+
+DEFAULT_KINDS = Path(__file__).resolve().parents[1] / "reference" / "kinds"
+
+
+def _store(args: argparse.Namespace) -> store.Store:
+    state_dir = Path(args.state_dir)
+    state_dir.mkdir(parents=True, exist_ok=True)
+    return store.Store(state_dir / "state.db")
+
+
+def _registry(args: argparse.Namespace) -> Registry:
+    return Registry([Path(k) for k in (args.kinds or [str(DEFAULT_KINDS)])])
+
+
+def cmd_submit(args: argparse.Namespace) -> int:
+    st = _store(args)
+    job_id = intake.submit(
+        st,
+        _registry(args),
+        kind=args.kind,
+        inputs=json.loads(args.inputs),
+        routine_id=args.routine,
+        reply_to=args.reply_to,
+        now=SystemClock().now(),
+        submit_key=args.submit_key,
+    )
+    print(job_id)
+    return 0
+
+
+def cmd_signal(args: argparse.Namespace) -> int:
+    signals.receive(
+        _store(args), job_id=args.job, idem_key=args.idem_key, payload=json.loads(args.payload), now=SystemClock().now()
+    )
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    state_dir = Path(args.state_dir)
+    st = _store(args)
+    ports = standin_ports(state_dir / "standins.db", level=args.level, clock=SystemClock())
+    runner = Runner(Runtime(st, _registry(args), ports, state_dir), slots=args.slots)
+    runner.start()
+    try:
+        if args.once:
+            runner.tick()
+        else:
+            runner.run_forever()
+    finally:
+        runner.close()
+    return 0
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    st = _store(args)
+    row = store.job(st.conn, args.job)
+    out = {k: row[k] for k in row.keys()}
+    out["events"] = events.types(st.conn, args.job)
+    print(json.dumps(out, indent=2, sort_keys=True))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="python -m workrunner", description="submit, signal, run, show")
+    ap.add_argument("--state-dir", required=True)
+    ap.add_argument("--kinds", action="append", help="a directory of kinds (repeatable)")
+    sub = ap.add_subparsers(dest="command", required=True)
+    s = sub.add_parser("submit")
+    s.add_argument("--kind", required=True)
+    s.add_argument("--inputs", default="{}")
+    s.add_argument("--routine", default="default")
+    s.add_argument("--reply-to")
+    s.add_argument("--submit-key")
+    s.set_defaults(func=cmd_submit)
+    g = sub.add_parser("signal")
+    g.add_argument("--job", type=int, required=True)
+    g.add_argument("--idem-key", required=True)
+    g.add_argument("--payload", required=True)
+    g.set_defaults(func=cmd_signal)
+    r = sub.add_parser("run")
+    r.add_argument("--once", action="store_true")
+    r.add_argument("--slots", type=int, default=2)
+    r.add_argument("--level", default="handles")
+    r.set_defaults(func=cmd_run)
+    w = sub.add_parser("show")
+    w.add_argument("--job", type=int, required=True)
+    w.set_defaults(func=cmd_show)
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv if argv is not None else sys.argv[1:])
+    return int(args.func(args))

@@ -258,7 +258,7 @@ jobs:
           done
           exit $fail
 
-      - name: Run pytest suites (adapter + evidence + invariants + bin + skills + templates + migrations)
+      - name: Run pytest suites (adapter + evidence + invariants + bin + skills + templates + migrations + workrunner)
         if: steps.changes.outputs.relevant == 'true'
         working-directory: operator
         # #1688: full-directory invocation, replacing the prior hand-named
@@ -288,7 +288,7 @@ jobs:
           GOLDENS_BASE="$(git merge-base "${BASE_SHA:-HEAD}" HEAD)"
           export GOLDENS_BASE
           echo "golden readers' base: $GOLDENS_BASE"
-          python3 -m pytest adapter/tests adapter/evidence/tests safety_substrate/tests bin/tests rehearsal/tests workspace_broker/tests templates/tests templates/drafting/tests tests skills -q -rs --numprocesses=4
+          python3 -m pytest adapter/tests adapter/evidence/tests safety_substrate/tests bin/tests rehearsal/tests workspace_broker/tests workrunner/tests templates/tests templates/drafting/tests tests skills -q -rs --numprocesses=4
 
       # (The SEC-32 "fetch the overlay at its pin and hash the runtime twins" step
       # that stood here until 2026-10-22 is gone with the pin: the overlay is
