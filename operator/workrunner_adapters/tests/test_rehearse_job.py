@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from workrunner_adapters import rehearse_job
-from workrunner_adapters.worker_cli import CliWorker, default_command
+from workrunner_adapters.worker_cli import OFFLINE, CliWorker, default_command
 
 FAKE = """\
 import json, os, re, sys
@@ -39,7 +39,13 @@ else:
     if not need:
         (out / "Responses SI 1.docx").write_bytes(b"PK fake word file")
     (out / "result.json").write_text(json.dumps({"documents": docs, "need": need}))
-print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": 0.5}))
+denied = [] if "You are checking" in task else [
+    {"tool_name": "Bash", "tool_input": {"command": "for f in *; do cat $f; done"}},
+    {"tool_name": "Write", "tool_input": {"file_path": "/etc/elsewhere.docx"}},
+    {"tool_name": "Edit", "tool_input": {"file_path": str(out / "Responses SI 1.docx")}},
+]
+print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": 0.5,
+                  "permission_denials": denied}))
 """
 
 
@@ -78,6 +84,8 @@ def test_a_clean_draft_and_check_files_each_document_once(tmp_path: Path) -> Non
         line["filed"] == 1 and (tmp_path / "out" / "filed" / "Responses SI 1.docx").read_bytes() == b"PK fake word file"
     )
     assert line["usage_micros"] == 1_000_000 and not line["revised"]  # a draft run and a check run, 0.5 each
+    # What the draft run was refused, read from the settled reply, as codes only.
+    assert line["refused"] == {"Bash:for:then": 1, "Write:outside": 1, "Edit:in_out": 1}
 
 
 def test_findings_get_one_revision_then_help_and_the_report_reads_them(tmp_path: Path) -> None:
@@ -129,8 +137,10 @@ def test_the_default_command_allows_only_the_fenced_tools_and_never_asks(tmp_pat
         and argv[argv.index("--permission-prompts") + 1] == "none"
     )
     assert "Write(//out/**)" in argv and argv[argv.index("--max-budget-usd") + 1] == "2.50"
-    # The readers the real runs needed, and python only behind the no-network prefix.
-    assert "Bash(pdftotext *)" in argv and "Bash(unshare -rn python3 *)" in argv and "Bash(python3 *)" not in argv
+    # The readers the real runs needed, and python only through the no-network runner, never `unshare`
+    # (the agent program refuses every command that starts with it).
+    assert "Bash(pdftotext *)" in argv and f"Bash({OFFLINE} python3 *)" in argv and "Bash(python3 *)" not in argv
+    assert not any(a.startswith("Bash(unshare") for a in argv)
     assert "--restricted" in argv and "--strict-mcp-config" in argv and "--no-session-persistence" in argv
 
 
@@ -163,6 +173,7 @@ def test_the_task_says_how_to_read_word_and_pdf_and_where_to_write() -> None:
         {"brief": "b", "inputs_dir": "/in", "out_dir": "/out", "limits": {"max_cost_micros": 1, "timeout_s": 1}}
     )  # type: ignore[arg-type]
     assert "pdftotext -layout" in said and "python-docx" in said and "Write only into your out folder" in said
+    assert f"`{OFFLINE} python3`" in said and "unshare" not in said and "no for or while loop" in said
 
 
 def test_a_long_attachment_name_is_laid_out_shortened_and_unique(tmp_path: Path) -> None:

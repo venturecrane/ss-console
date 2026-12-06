@@ -195,7 +195,10 @@ def report(conn: Any, job_id: int, started: float, laid_out: dict[str, Any]) -> 
         findings[f["code"]] = findings.get(f["code"], 0) + 1
     refused: dict[str, int] = {}
     for (reply,) in conn.execute("SELECT reply_json FROM calls WHERE job_id = ? AND reply_json IS NOT NULL", (job_id,)):
-        for code in ((json.loads(reply) or {}).get("result") or {}).get("refused") or []:
+        # A settled call keeps the whole ModelReply wire (spend._settle): a work run's reply is its content.
+        content = (json.loads(reply) or {}).get("content")
+        result = content.get("result") if isinstance(content, dict) else None
+        for code in (result.get("refused") if isinstance(result, dict) else None) or []:
             refused[code] = refused.get(code, 0) + 1
     keys = ("set_type", "set_number", "request_count", "highlighted")
     return {

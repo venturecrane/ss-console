@@ -19,17 +19,22 @@ while the runner that lays out the run's inputs runs as ops:
    of /home/ops, /etc, /opt, /var/lib), its own config dir beside the job dir,
    print mode (nothing ever waits on a question: a tool not allowed is
    refused), read tools on the job dir, Write and Edit on its out folder only,
-   Bash for pdftotext and for python3 ONLY as ``unshare -rn python3`` (a new
-   user and network namespace with nothing but loopback: python builds the
-   Word file and reaches no network; the permission rules cannot fence a
-   program's network, the kernel can), under a wall clock, a turn cap and the
-   budget given;
+   Bash for the readers, and for python3 and four others ONLY through
+   ``/opt/ops/finisher/offline`` (root-owned, from the image: it runs one of
+   those five in a new user and network namespace with nothing but loopback,
+   so python builds the Word file and reaches no network; the permission rules
+   cannot fence a program's network, the kernel can. Not ``unshare -rn``
+   itself: the agent program refuses every command that starts with
+   ``unshare``, measured on a real matter 2026-12-06), under a wall clock, a
+   turn cap and the budget given;
 4. every regular file the run left in its out folder is copied back into
    ``out_dir``, owned by ops; the job dir and the config dir are removed,
    whatever happened.
 
-Prints the program's own output (its JSON result line); exit is the program's
-(124 or 137 when the wall clock killed it). 2 refused here, 3 not on the volume.
+Prints the program's own output (its JSON result line) with the job dir's
+folder names put back to the caller's, so what it reports (a refused write's
+path) is in the folders the caller gave; exit is the program's (124 or 137 when
+the wall clock killed it). 2 refused here, 3 not on the volume.
 """
 
 from __future__ import annotations
@@ -48,9 +53,10 @@ SETTINGS = "/opt/ops/finisher/settings.json"
 MAX_BUDGET_USD = 50.0
 MAX_TIMEOUT_S = 4 * 3600
 TURNS = 400
-#: The prefix every python run takes: an unprivileged user and network namespace, loopback only.
-OFFLINE = "unshare -rn"
-BASH_PLAIN = ("cd", "ls", "cat", "head", "tail", "wc", "grep", "file", "diff", "pdftotext")
+#: The no-network runner every python run goes through (ops-machine/finisher/offline, installed root-owned
+#: by the Dockerfile): an unprivileged user and network namespace, loopback only. Its case list is these five.
+OFFLINE = "/opt/ops/finisher/offline"
+BASH_PLAIN = ("cd", "ls", "cat", "head", "tail", "wc", "grep", "file", "diff", "pdftotext", "pdfinfo")
 BASH_OFFLINE = ("python3", "find", "sed", "sort", "unzip")
 
 
@@ -105,8 +111,8 @@ def _argv(job: str, budget: float) -> list[str]:
         f"Write(/{job}/out/**)",
         f"Edit(/{job}/out/**)",
         # The same list as workrunner_adapters/worker_cli.py ``bash_rules`` (its test compares them):
-        # readers as they are, and every program that can start another only inside a new network
-        # namespace with loopback only. Claude's rules cannot fence what an allowed program does on
+        # readers as they are, and every program that can start another only through the runner, inside a
+        # new network namespace with loopback only. Claude's rules cannot fence what an allowed program does on
         # the network; the kernel can. Writes are fenced by this user: finisher writes its job dir only.
         *[f"Bash({program} *)" for program in BASH_PLAIN],
         *[f"Bash({OFFLINE} {program} *)" for program in BASH_OFFLINE],
@@ -120,7 +126,7 @@ def _argv(job: str, budget: float) -> list[str]:
     ]
 
 
-def _run(job: str, task: str, budget: float, timeout: int) -> int:
+def _run(job: str, task: str, budget: float, timeout: int, back: dict[str, str]) -> int:
     conf = f"{JOBS}/.config-{os.path.basename(job)}"
     os.makedirs(conf, mode=0o700)
     pw = pwd.getpwnam("finisher")
@@ -142,7 +148,10 @@ def _run(job: str, task: str, budget: float, timeout: int) -> int:
         cwd=job,
         check=False,
     )
-    sys.stdout.write(done.stdout)
+    said = done.stdout
+    for here, theirs in back.items():
+        said = said.replace(here, theirs)
+    sys.stdout.write(said)
     return done.returncode
 
 
@@ -150,17 +159,21 @@ CANARY = "import socket\ntry:\n    socket.create_connection(('1.1.1.1', 443), 5)
 
 
 def canary() -> int:
-    """PASS/FAIL lines for the wall this wrapper relies on: python as finisher, offline, and docx importable."""
+    """PASS/FAIL lines for the wall this wrapper relies on, each through the runner the agent is given:
+    python as finisher has no network, python-docx imports, and a program not on the runner's list is refused."""
     rc = 0
     for name, code, want in (
-        ("no network for python", CANARY, "NET_CLOSED"),
-        ("python-docx importable", "import docx;print('DOCX_OK')", "DOCX_OK"),
+        ("no network for python", ["python3", "-c", CANARY], "NET_CLOSED"),
+        ("python-docx importable", ["python3", "-c", "import docx;print('DOCX_OK')"], "DOCX_OK"),
+        ("the runner refuses any other program", ["curl", "--version"], "REFUSED"),
     ):
-        done = subprocess.run(  # noqa: S603 - fixed argv: runuser, the namespace tool and python with a literal script
-            ["runuser", "-u", "finisher", "--", *OFFLINE.split(), "python3", "-c", code],
+        done = subprocess.run(  # noqa: S603 - fixed argv: runuser, the root-owned runner and a literal command
+            ["runuser", "-u", "finisher", "--", OFFLINE, *code],
             capture_output=True, text=True, timeout=30, check=False,
         )  # fmt: skip
-        ok = want in done.stdout
+        # The refusal must be the runner's own words: a runner that is missing or not executable also exits 126.
+        refused = done.returncode == 126 and "is not allowed" in done.stderr
+        ok = refused if want == "REFUSED" else want in done.stdout
         rc |= 0 if ok else 1
         print(f"{'PASS' if ok else 'FAIL'} workrunner-agent: {name}")
     return rc
@@ -191,7 +204,7 @@ def main(argv: list[str]) -> int:
     try:
         _owned_copy(inputs, f"{job}/inputs", "finisher")
         _owned_copy(out, f"{job}/out", "finisher")
-        rc = _run(job, task, budget, timeout)
+        rc = _run(job, task, budget, timeout, {f"{job}/inputs": inputs, f"{job}/out": out})
         _owned_copy(f"{job}/out", out, "ops")
         return rc
     finally:

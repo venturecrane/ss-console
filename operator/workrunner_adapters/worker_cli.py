@@ -8,7 +8,8 @@ machine that holds no client papers):
 - ``--tools Read,Glob,Grep,Write,Edit,Bash``: the only built-in tools that exist
   for the run; no web tools, no agents.
 - ``--allowedTools``: what runs without asking. Read, Glob and Grep; Write and
-  Edit only under the out folder; Bash only for ``python3`` and ``pdftotext``.
+  Edit only under the out folder; Bash for the readers in ``BASH_PLAIN`` and,
+  through the no-network runner ``offline`` beside this file, ``BASH_OFFLINE``.
 - ``--permission-mode dontAsk`` and ``--permission-prompts none``: anything not
   allowed above is refused at once, never waits for a person.
 - ``--restricted``: no user, project or local settings (so no hooks and no
@@ -63,29 +64,39 @@ WALLED_GRACE_S = 180
 TOOLS = "Read,Glob,Grep,Write,Edit,Bash"
 #: What the agent program answers when its account has no usage left.
 USAGE_LIMIT = re.compile(r"hit your [a-z0-9 -]*limit|usage limit", re.IGNORECASE)
-#: The no-network prefix: a new user and network namespace with loopback only.
-OFFLINE = "unshare -rn"
+#: The no-network runner: a fixed script that runs one of ``BASH_OFFLINE`` in a new user and network
+#: namespace with loopback only. Not ``unshare -rn`` itself: the agent program refuses every command that
+#: starts with ``unshare``, whatever the allow-list says (measured on a real matter, 2026-12-06).
+OFFLINE = str(Path(__file__).resolve().parent / "offline")
+#: The same script as the walled agent sees it: the image's root-owned copy (ops-machine/Dockerfile), which
+#: the ``finisher`` user may run and not change.
+WALLED_OFFLINE = "/opt/ops/finisher/offline"
 #: Programs that read and cannot start another program: allowed as they are.
-BASH_PLAIN = ("cd", "ls", "cat", "head", "tail", "wc", "grep", "file", "diff", "pdftotext")
+BASH_PLAIN = ("cd", "ls", "cat", "head", "tail", "wc", "grep", "file", "diff", "pdftotext", "pdfinfo")
 #: Programs that can start another (python3, find -exec, sed's e command, sort --compress-program) or
-#: unpack archives: allowed ONLY behind the no-network prefix, so nothing they start reaches a network.
+#: unpack archives: allowed ONLY through the no-network runner, so nothing they start reaches a network.
+#: The runner's own case list is the same five (the fence test compares all three lists).
 BASH_OFFLINE = ("python3", "find", "sed", "sort", "unzip")
-#: What the agent is told about the fence, once, whichever command runs it (the run's first lines matter:
-#: the first real runs refused every compound command and the agents could not open a Word file).
-HOW_TO = (
-    "\nHOW TO WORK HERE. Bash runs only these programs: " + ", ".join(BASH_PLAIN)
-    + "; and " + ", ".join(BASH_OFFLINE) + " ONLY as `unshare -rn <program> ...` (no network). "
-    "Read a Word file with `unshare -rn python3` and python-docx (`import docx; docx.Document(path)`), or "
-    "`unshare -rn unzip -p <file.docx> word/document.xml`. Read a PDF with `pdftotext -layout <file.pdf> -` "
-    "(to the screen). Write only into your out folder: with the Write tool, or with an `unshare -rn python3` "
-    "script that writes there (that is how a Word file is built). No other program runs.\n"
-)  # fmt: skip
 
 
-def bash_rules() -> list[str]:
+def how_to(offline: str = OFFLINE) -> str:
+    """What the agent is told about the fence, once, whichever command runs it (the run's first lines
+    matter: the first real runs refused every compound command and the agents could not open a Word file)."""
+    return (
+        "\nHOW TO WORK HERE. Bash runs only these programs: " + ", ".join(BASH_PLAIN)
+        + "; and " + ", ".join(BASH_OFFLINE) + f" ONLY as `{offline} <program> ...` (no network). "
+        f"Read a Word file with `{offline} python3` and python-docx (`import docx; docx.Document(path)`), or "
+        f"`{offline} unzip -p <file.docx> word/document.xml`. Read a PDF with `pdftotext -layout <file.pdf> -` "
+        f"(to the screen). Write only into your out folder: with the Write tool, or with a `{offline} python3` "
+        "script that writes there (that is how a Word file is built). Run no for or while loop in Bash (loops "
+        "are refused): put the loop in a python3 script. No other program runs.\n"
+    )  # fmt: skip
+
+
+def bash_rules(offline: str = OFFLINE) -> list[str]:
     """The Bash allow-list every command runs under: the walled wrapper holds the same list (its test checks)."""
     plain = [f"Bash({program} *)" for program in BASH_PLAIN]
-    return plain + [f"Bash({OFFLINE} {program} *)" for program in BASH_OFFLINE]
+    return plain + [f"Bash({offline} {program} *)" for program in BASH_OFFLINE]
 
 
 def default_command(task: WorkTask) -> list[str]:
@@ -123,10 +134,10 @@ def walled_command(task: WorkTask) -> list[str]:
     return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], f"{budget:.2f}", str(task["limits"]["timeout_s"])]
 
 
-def prompt(task: WorkTask) -> str:
+def prompt(task: WorkTask, offline: str = OFFLINE) -> str:
     return (
         f"{task['brief']}\n\nYour inputs folder: {task['inputs_dir']}\n"
-        f"Your out folder (write only here): {task['out_dir']}\n{HOW_TO}"
+        f"Your out folder (write only here): {task['out_dir']}\n{how_to(offline)}"
     )
 
 
@@ -160,12 +171,14 @@ class CliWorker:
         builder: Builder = default_command,
         grace_s: int = 0,
         accounts: Accounts | None = None,
+        offline: str = OFFLINE,
     ) -> None:
         # With a command given, it is run as written; the task's folders reach it in the prompt.
         self.command: list[str] | None = shlex.split(command) if command else None
         self.builder = builder
         self.grace_s = grace_s
         self.accounts = accounts
+        self.offline = offline  # the no-network runner's path as the agent sees it
 
     def argv(self, task: WorkTask) -> Sequence[str]:
         return self.command if self.command is not None else self.builder(task)
@@ -190,13 +203,13 @@ class CliWorker:
         """One run of the program: its reply, and what it said (the limit message, when it hit one)."""
         wait = task["limits"]["timeout_s"] + self.grace_s
         with tempfile.TemporaryDirectory(prefix="work-scratch-") as scratch:
-            code, stdout = _execute(self.argv(task), prompt(task), scratch, wait, env)
+            code, stdout = _execute(self.argv(task), prompt(task, self.offline), scratch, wait, env)
         report = _report(stdout)
         usage = int(round(float(report.get("total_cost_usd") or 0) * 1_000_000))
         files = _files(Path(task["out_dir"]))
         error = _error(code, report, files)
         result = {k: report[k] for k in ("subtype", "num_turns", "duration_ms") if k in report}
-        result["refused"] = refusals(report)
+        result["refused"] = refusals(report, task["out_dir"])
         reply = WorkerReply(ok=error is None, files=files, result=result, usage_micros=usage, error_code=error)
         return reply, str(report.get("result") or "")
 
@@ -205,28 +218,49 @@ class CliWorker:
 SHAPES = (("pipe", "|"), ("and", "&&"), ("then", ";"), ("redirect", ">"), ("heredoc", "<<"), ("subshell", "$("))
 
 
-def refusals(report: dict[str, Any]) -> list[str]:
-    """Each tool call the fence refused, as a code: the tool, a command's program and what it was made of.
+def refusals(report: dict[str, Any], out_dir: str) -> list[str]:
+    """Each tool call the fence refused, as a code: the tool, a command's program and what it was made of,
+    and for a Write or Edit whether its path was inside the out folder (``Write:in_out``, ``Write:outside``).
 
     Never a path or an argument: a job that ended with nothing made must say what it was refused (three
     real matters ended in under a minute and nothing recorded why, 2026-12-06), in codes a report may carry.
+    A ``;`` or ``>`` inside quotes counts as a shape too: an over-count, kept for its simplicity.
     """
     out = []
     for denied in report.get("permission_denials") or []:
         if not isinstance(denied, dict):
             continue
         tool = str(denied.get("tool_name") or "tool")
-        command = str((denied.get("tool_input") or {}).get("command") or "") if tool == "Bash" else ""
+        raw = denied.get("tool_input")
+        given: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        if tool in ("Write", "Edit"):
+            out.append(f"{tool}:{'in_out' if _inside(str(given.get('file_path') or ''), out_dir) else 'outside'}")
+            continue
+        command = str(given.get("command") or "") if tool == "Bash" else ""
         words = command.split()
-        program = " ".join(words[:3]) if words[:1] == ["unshare"] else (words[0] if words else "")
+        # The runner script, or a bare unshare, is named with the program it was asked to run.
+        first = words[0] if words else ""
+        if first == "unshare":
+            program = " ".join(words[:3])
+        elif first.endswith("/offline"):
+            program = " ".join(words[:2])
+        else:
+            program = first
         made_of = [name for name, mark in SHAPES if mark in command]
-        out.append(":".join([tool, program.rsplit("/", 1)[-1], *made_of]).rstrip(":")[:80])
+        named = " ".join(w.rsplit("/", 1)[-1] for w in program.split())
+        out.append(":".join([tool, named, *made_of]).rstrip(":")[:80])
     return out
+
+
+def _inside(path: str, folder: str) -> bool:
+    if not path or not folder:
+        return False
+    return Path(os.path.normpath(path)).is_relative_to(Path(os.path.normpath(folder)))
 
 
 def walled() -> CliWorker:
     """The worker a client workspace runs: the walled agent, waited on past its own wall clock."""
-    return CliWorker(builder=walled_command, grace_s=WALLED_GRACE_S)
+    return CliWorker(builder=walled_command, grace_s=WALLED_GRACE_S, offline=WALLED_OFFLINE)
 
 
 def _error(code: int | None, report: dict[str, Any], files: list[dict[str, Any]]) -> str | None:
