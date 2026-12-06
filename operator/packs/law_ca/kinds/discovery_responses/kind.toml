@@ -43,7 +43,7 @@ text = "The drafting or checking run did not finish: it ran out of time or budge
 text = "The independent check of the draft did not give a verdict in the expected form."
 
 [stops.draft_check_failed]
-text = "After one revision the independent check still found something that keeps the draft from being filed: its findings are listed."
+text = "After one revision a document still names an exhibit that was never made: the findings are listed."
 
 [effects.file_document]
 text = "file the draft responses on the matter"

@@ -11,10 +11,10 @@ result.json becomes the declared question. ``check`` is a separate run that
 sees the served papers, the rules, the base and the draft documents, never the
 drafter's result.json, and returns a closed verdict per document. Findings get
 one revision with the findings in the brief and one more check. What the recheck
-still finds decides the ending (briefs.HOLD_CODES and NOTE_CODES): any HOLD
-finding opens help; NOTE findings only are filed with the documents as one
-note, "Check before serving.docx", that code writes (discovery/companion.py),
-in the kind's own sentences (notes.toml). ``file`` stages one filing per
+still finds is advice: it is filed with the documents as one note, "Check
+before serving.docx", that code writes (discovery/companion.py) in the kind's
+own sentences (notes.toml). The job is held only on what code verifies itself:
+an exhibit a document names that was never made. ``file`` stages one filing per
 document and the note. Code checks nothing about what the agents read: the
 record, the cost limit, filing once and the reply are the runner's.
 """
@@ -187,10 +187,9 @@ def _check(ctx: Ctx) -> Outcome:
     again = _verdict(ctx, "recheck", revised.result)
     if again is None:
         return _held(ctx, "check_unreadable", "recheck", findings)
-    holds = [f for f in again if f["code"] in briefs.HOLD_CODES]
+    holds = _missing_exhibits(revised.result)  # code's own finding; the checker's are advice, noted below
     if holds:
-        codes = sorted({f["code"] for f in holds})
-        return _held(ctx, "draft_check_failed", f"{len(holds)} findings: {', '.join(codes)}", findings)
+        return _held(ctx, "draft_check_failed", f"{len(holds)} findings: exhibit_not_made", findings)
     done = {**revised.result, "findings": findings, "noted": again, "revised": True}
     if again:
         note = companion.docx(again, NOTES, companion.rules_of(_rules_text(ctx)))

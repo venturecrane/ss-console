@@ -17,3 +17,21 @@ text = "The response may not apply one of the set's defined terms as the set def
 
 [notes.unclassified]
 text = "The check raised a concern about this response that it did not name; read the response against the served request and the file."
+
+[notes.missing_request]
+text = "A served request may be missing from the response; count the requests against the served set."
+
+[notes.wrong_number]
+text = "A request may carry a different number than the served set gives it; compare the numbering."
+
+[notes.not_on_firm_base]
+text = "The document may not follow the firm's base document; compare its layout with the firm's form."
+
+[notes.exhibit_not_made]
+text = "The response may refer to an exhibit that does not hold what it says; open the exhibit and compare."
+
+[notes.could_not_read]
+text = "The check could not read part of this; review it by hand."
+
+[notes.no_disposition]
+text = "The response to this request for production may not say whether documents are produced, none were found, or an objection is made."

@@ -90,11 +90,11 @@ def test_a_clean_draft_and_check_files_each_document_once(tmp_path: Path) -> Non
     assert line["refused"] == {"Bash:for:then": 1, "Write:outside": 1, "Edit:in_out": 1}
 
 
-def test_a_finding_that_holds_the_draft_after_the_revision_opens_help_and_files_nothing(tmp_path: Path) -> None:
+def test_what_the_checker_still_finds_after_the_revision_is_noted_and_never_holds_the_job(tmp_path: Path) -> None:
+    # Two of three real jobs were held by the checker, and readers judged 14 of its 47 findings not real (2026-12-06).
     line = _job(tmp_path, "findings")
-    assert line["ending"]["help"] == "draft_check_failed"
-    assert line["filed"] == 0 and not (tmp_path / "out" / "filed").exists()
-    assert line["findings_first_check"] == {"wrong_number": 1}  # read for a held job too
+    assert line["ending"]["state"] == "finished" and line["filed"] == 2
+    assert line["findings_first_check"] == {"wrong_number": 1} and line["noted"] == {"wrong_number": 1}
 
 
 def test_findings_left_for_the_attorney_are_filed_with_the_note_and_the_job_finishes(tmp_path: Path) -> None:

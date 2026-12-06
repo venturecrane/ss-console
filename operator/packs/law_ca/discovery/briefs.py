@@ -23,36 +23,34 @@ disposition in the firm's own wording, and builds each exhibit from pages it rea
 the index's dates from the pages; the checker checks the definitions and the dispositions and compares
 request text by program.
 
-What a finding means after the one revision is decided here, in one place: a HOLD finding means the draft
-is not fit to file and the job waits for a person; a NOTE finding is one an attorney reviewing a first
-draft may meet, so the documents are filed with a note naming it (companion.py).
+What a finding means after the one revision: the checker's findings are advice. Whatever it still finds is
+written into the note filed beside the documents for the attorney (companion.py), and never holds the job.
+On three real matters readers judged 14 of the checker's 47 findings not real and it held two of three
+jobs (2026-12-06). A job is held only on what code verifies itself: an exhibit a document names that was
+never made (the kind's plugin).
 """
 
 from __future__ import annotations
 
-#: The draft is not fit to file: the job is held for a person.
-HOLD_CODES = (
+#: The codes the checker is offered. Each is advice an attorney reviewing a first draft is given in the note.
+CHECKER_CODES = (
     "missing_request",
     "wrong_number",
     "not_on_firm_base",
     "exhibit_not_made",
     "could_not_read",
     "no_disposition",
-)
-#: A first draft an attorney reviews may carry it: filed, with the note naming it.
-NOTE_CODES = (
     "text_not_as_served",
     "states_something_not_in_file",
     "rule_broken",
     "outside_definition",
 )
-#: The codes the checker is offered. A finding it names by any other word is kept as UNCLASSIFIED, never
-#: dropped and never a reason to throw the whole check away (a real matter's check used a word of its own
-#: on one finding among 85 requests, 2026-12-06, and the job was held with its documents made).
-CHECKER_CODES = HOLD_CODES + NOTE_CODES
+#: A finding the checker names by any other word is kept as UNCLASSIFIED, never dropped and never a reason
+#: to throw the whole check away (a real matter's check used a word of its own on one finding among 85
+#: requests, 2026-12-06, and the job was held with its documents made).
 UNCLASSIFIED = "unclassified"
-NOTE_CODES = (*NOTE_CODES, UNCLASSIFIED)
-FINDING_CODES = HOLD_CODES + NOTE_CODES
+#: Every code a filed draft's note can carry; each has its sentence in the kind's notes.toml.
+NOTE_CODES = (*CHECKER_CODES, UNCLASSIFIED)
 NEED_CODES = ("example_needed", "which_set", "served_missing")
 
 READING = """\
