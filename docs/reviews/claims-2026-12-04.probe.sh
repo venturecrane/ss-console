@@ -236,7 +236,7 @@ rm -f "$DS1_STUB"
 DB1_PY='from datetime import datetime,timezone; from bin.lib import work_health as wh, work_health_proof as src
 cfg=wh.load_config(); now=datetime(2026,10,16,20,tzinfo=timezone.utc); R=lambda i,t,a,m:{"id":i,"ts":t,"action_type":a,"metadata":m}
 rows=[R("1","2026-10-16T10:00:00Z","MEDCHRON_JOB_SUBMITTED",{"job_id":"j1"}),R("2","2026-10-16T11:00:00Z","MEDCHRON_JOB_HELD",{"job_id":"j1","reason":"review_held"}),R("3","2026-10-16T12:00:00Z","MEDCHRON_JOB_DELIVERED",{"job_id":"j1"}),R("4","2026-10-16T12:05:00Z","DELIVERY_PROOF_FAILED",{"job_id":"j1","lane":"medchron","code":"readback_mismatch"})]
-print(len([i for i in wh.job_items("s",rows,cfg,now) if i.kind!="job_hand_step"]), len(src.delivery_proof_items("s",rows,cfg,now)))'
+print(len([i for i in wh.job_items("s",rows,cfg,now) if i.kind not in ("job_hand_step","job_hand_helped")]), len(src.delivery_proof_items("s",rows,cfg,now)))'
 check KDB1 FIXED exact "0 1" "$(PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=operator uv run -q --no-project --with pyyaml python3 -c "$DB1_PY" 2>&1 | tail -1)" "a proof failure after a released hold reaches work-health"
 # KDB2/KDB3 RESTATED 10-18: fixed by #3269 (smd-ops session). The shell offboard
 # script was replaced by laptop-offboard.py, which unlinks hash-matched files only.

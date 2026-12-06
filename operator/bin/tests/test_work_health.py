@@ -286,7 +286,7 @@ def test_real_rows_a_job_delivered_only_after_hand_resumes_is_an_item():
     rows = _real_rows()
     now = datetime(2026, 11, 9, 17, 0, tzinfo=UTC)
     items = wh.job_items(SEAT, rows, CFG, now)
-    assert [i.kind for i in items] == ["job_hand_step"]
+    assert [i.kind for i in items] == ["job_hand_helped"]
     hand = items[0]
     assert _HAND_JOB in hand.key and _CLEAN_JOB not in hand.key
     assert "only after a person stepped in 10 times" in hand.what
@@ -302,7 +302,7 @@ def test_real_rows_the_clean_job_alone_is_no_item_and_the_hand_job_is_by_its_res
     assert clean and wh.job_items(SEAT, clean, CFG, now) == []
     # The resume rows alone make it a hand step: drop every FAILED row and it is still one.
     no_fail = [r for r in rows if not r["action_type"].endswith("_FAILED")]
-    assert [i.kind for i in wh.job_items(SEAT, no_fail, CFG, now)] == ["job_hand_step"]
+    assert [i.kind for i in wh.job_items(SEAT, no_fail, CFG, now)] == ["job_hand_helped"]
     # And with no resume and no bad ending, the same delivery is clean.
     straight = [r for r in no_fail if not r["action_type"].endswith("_RESUME_REQUESTED")]
     assert wh.job_items(SEAT, straight, CFG, now) == []
@@ -328,7 +328,7 @@ def test_a_delivery_after_the_lane_gate_hold_counts_as_a_hand_step():
         _job("MEDCHRON", "DELIVERED", NOW - timedelta(hours=1), job_id="M1"),
     ]
     items = wh.job_items(SEAT, rows, CFG, NOW)
-    assert [i.kind for i in items] == ["job_hand_step"] and "lane proof" in items[0].what
+    assert [i.kind for i in items] == ["job_hand_helped"] and "lane proof" in items[0].what
 
 
 def test_a_job_the_finisher_delivered_says_the_operator_finished_it():
@@ -343,7 +343,7 @@ def test_a_job_the_finisher_delivered_says_the_operator_finished_it():
         _job("DRAFTING", "DELIVERED", NOW - timedelta(minutes=50), job_id="D1", finished_by="operator"),
     ]
     items = wh.job_items(SEAT, rows, CFG, NOW)
-    assert [i.kind for i in items] == ["job_hand_step"]
+    assert [i.kind for i in items] == ["job_hand_helped"]
     assert "was finished by the Operator" in items[0].what and "person stepped in" not in items[0].what
     rows[-1] = _job("DRAFTING", "DELIVERED", NOW - timedelta(minutes=50), job_id="D1")
     assert "only after a person stepped in" in wh.job_items(SEAT, rows, CFG, NOW)[0].what
@@ -1096,7 +1096,7 @@ def test_a_proof_failure_after_a_released_hold_is_reported():
     ]  # fmt: skip
     # job_items sees a delivery that needed a hand (the release): that is its own
     # fact, the hand step, and never stands in for the proof failure below.
-    assert _kinds(wh.job_items(SEAT, rows, CFG, NOW)) == ["job_hand_step"]
+    assert _kinds(wh.job_items(SEAT, rows, CFG, NOW)) == ["job_hand_helped"]
     assert _kinds(proof.delivery_proof_items(SEAT, rows, CFG, NOW)) == ["job_failed"]
     # A hold AFTER the proof failure is the job's own line already: one line, not two.
     later = [*rows, _job("MEDCHRON", "HELD", NOW - timedelta(hours=7), job_id="J9", reason="update_held: x")]
