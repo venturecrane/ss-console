@@ -96,3 +96,18 @@ def test_a_date_with_a_number_printed_straight_after_it_is_still_the_date() -> N
 def test_three_scores_printed_in_a_run_are_three_scores() -> None:
     assert flags("Pain was 3/10, then 7/10, then 10/10.", "Pain -3/107/1010/10") == []
     assert ("number", "4/10") in flags("Pain was 4/10.", "Pain -3/107/1010/10")
+
+
+# ---- the redo's hold (2026-12-06): a print whose text layer is glyph codes ---------------
+GLYPHS = "\x01\x02 \x03\x04\x05 \x06\x07 \x08\x0e\x0f"
+
+
+def test_numbers_cited_to_a_page_with_no_readable_number_are_reported_not_held() -> None:
+    got = flags("Seen 9/5/2024, BP 142/88.", GLYPHS)
+    assert got and {k for k, _ in got} == {"unread_page"}
+    r = V.Result(problems=R.fabrication(["Seen 9/5/2024. (FILE: a.pdf, p. 1)"], {A1: GLYPHS}))
+    assert not V.held(r, V.DEFAULT_HOLD, 0)
+
+
+def test_a_readable_page_with_a_changed_vital_still_holds() -> None:
+    assert ("number", "142/88") in flags("BP 142/88.", "BP 124/88 on 09/05/2024")

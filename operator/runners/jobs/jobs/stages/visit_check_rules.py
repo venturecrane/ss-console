@@ -33,6 +33,10 @@ page text (minutes into a code, "5/5" into "4/5") is still found, at a
 digit boundary on one side. A held value is never looked for so: a changed
 vital or dose digit must still fail.
 
+A paragraph whose cited pages hold no readable number at all (a text layer
+of glyph codes, read by the writer from the page image) cannot be judged by
+code: each of its numbers is ``unread_page``, reported, never held.
+
 Not seen, by design: a change of wording with no number, negation, value or
 drug in it. That rests on the single request reading every print.
 """
@@ -354,6 +358,12 @@ def _number_problems(
     pool = set().union(*(key_pool(pages[k]) for k in cited)) if cited else set()
     text = "\n".join(pages[k] for k in cited)
     out = []
+    if cited and not pool:
+        # Not one number readable on any cited page: a text layer of glyph codes
+        # (a Type 3 font print) that the writer read from the page image. Code
+        # cannot judge a number there, so it is reported, never held.
+        return [{"para": i, "kind": "unread_page", "item": k.removeprefix("t "), "widen_to": None}
+                for k in number_keys(para)]  # fmt: skip
     for k in number_keys(para):
         held = clinical(k, para)
         if in_pool(k, pool) or (not held and in_fused(k, text)):
