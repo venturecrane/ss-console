@@ -1,0 +1,52 @@
+#!/bin/bash
+# ops-workrunner-run <job> <attempt>: one work-runner attempt on a drafting job
+# still waiting on the seat, run as ops under ops-job on a client workspace
+# (started by `ops-finisher-claim start <job> <kind> workrunner`, detached).
+#
+# It runs operator/workrunner_adapters/seat_job.py from this workspace's
+# checkout (OPS_REPO, default ~/dev/ss-console) with the jobs runner's venv when
+# the checkout has one (the driver reads the matter through the jobs runner's own
+# ssh seat), reaching the seat with the workspace's seat token and handing the
+# agent the client's own metered tool key (both from ~/.ops-secrets). The agent
+# itself runs walled, as the unix user finisher, through bin/workrunner-agent.
+#
+# The ending is the driver's last line, "WORKRUNNER_END <job> <code>":
+#   delivered, already_delivered -> the claim ends done
+#   anything else (a question for the firm, help, could not, a seat refusal)
+#                               -> the claim ends held with that code; the tick
+#                                  mails it to team@ once, and the seat job is
+#                                  left waiting, nothing more filed or sent
+#   no line at all              -> held "crash_rc<N>"
+# Codes only in its log (~/logs/workrunner-<job>-a<attempt>.log).
+set -uo pipefail
+job="${1:-}"; attempt="${2:-}"
+[[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] && [[ "$attempt" =~ ^[12]$ ]] \
+  || { echo "usage: ops-workrunner-run <job> <attempt 1|2>" >&2; exit 2; }
+BIN="${OPS_FINISHER_BIN:-/opt/ops/bin}"
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+log="$HOME/logs/workrunner-$job-a$attempt.log"
+mkdir -p "$HOME/logs" "$HOME/workrunner"
+chmod 0700 "$HOME/workrunner"
+
+end() { "$BIN/ops-finisher-claim" end "$job" "$attempt" "$1" "$2" | tee -a "$log"; }
+
+# shellcheck disable=SC1091
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+if [ -z "${ANTHROPIC_API_KEY:-}" ]; then end held no_tool_key; exit 0; fi
+if [ -z "${FLY_API_TOKEN:-}" ] || [ -z "${OPS_SEAT_APP:-}" ]; then end held no_seat_token; exit 0; fi
+export ANTHROPIC_API_KEY FLY_API_TOKEN
+
+PY="$REPO/operator/runners/jobs/.venv/bin/python"
+[ -x "$PY" ] || PY=python3
+out=$(cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -m workrunner_adapters.seat_job \
+  "$job" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner" 2>>"$log")
+rc=$?
+line=$(printf '%s\n' "$out" | grep '^WORKRUNNER_END ' | tail -1)
+printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "$log"
+code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
+case "$code" in
+  delivered|already_delivered) end "done" "$code" ;;
+  "") end held "crash_rc$rc" ;;
+  *) end held "workrunner_$code" ;;
+esac
+exit 0

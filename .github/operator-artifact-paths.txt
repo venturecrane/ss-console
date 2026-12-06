@@ -47,3 +47,4 @@ operator/requirements/connector-smokeball.txt
 operator/workrunner/**
 operator/workrunner_adapters/**
 operator/packs/**
+operator/ops-machine/finisher/**

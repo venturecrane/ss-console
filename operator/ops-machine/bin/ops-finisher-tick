@@ -7,7 +7,9 @@
 # 1. finisher/candidates.py (under ss-env, the same seam read work-health
 #    uses) lists "CAND <workspace> <app> <job> <kind> <reason>" for jobs that
 #    ended held or failed on an SMD-owned stop, of a kind in the workspace's
-#    workspaces.json `finisher.enabled_kinds` (empty or absent: off).
+#    workspaces.json `finisher.enabled_kinds` (empty or absent: off), and for
+#    jobs still waiting on the seat, of a kind in `workrunner.enabled_kinds`
+#    (reason `workrunner_queued`: the claim starts bin/ops-workrunner-run).
 # 2. Each workspace with a candidate is woken (its Machine started if stopped,
 #    then probed until it answers over ssh), and each candidate is handed to
 #    `ops-finisher-claim start` there, which checks the disk floor, claims the
@@ -89,7 +91,7 @@ wake() {
 }
 
 # The workspaces with a kind switched on: "<ws>\t<app>" lines.
-enabled() { jq -r '.workspaces | to_entries[] | select((.value.finisher.enabled_kinds // []) | length > 0) | "\(.key)\t\(.value.app)"' "$reg" 2>/dev/null; }
+enabled() { jq -r '.workspaces | to_entries[] | select(((.value.finisher.enabled_kinds // []) + (.value.workrunner.enabled_kinds // [])) | length > 0) | "\(.key)\t\(.value.app)"' "$reg" 2>/dev/null; }
 
 if [ "${1:-}" = --probe ]; then
   prc=0; n=0
@@ -132,7 +134,9 @@ while IFS=$'\t' read -r tag ws app job kind reason; do
     if wake "$ws" "$app"; then woke="$woke$ws=up "; else woke="$woke$ws=down "; fi
   fi
   [ "$(woke_of "$ws")" = up ] || continue
-  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED) ' | tail -1)
+  mode=""
+  [ "$reason" = workrunner_queued ] && mode=" workrunner"
+  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind$mode" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED) ' | tail -1)
   echo "$(stamp) $ws $job $kind ($reason): ${out:-no answer from ops-finisher-claim}"
 done <<<"$cands"
 

@@ -55,6 +55,7 @@ operator/workspace_broker/**
 operator/workrunner/**
 operator/workrunner_adapters/**
 operator/packs/**
+operator/ops-machine/finisher/**
 # ss#2613: the chronology-package runner. Its tests need the connector
 # client's deps, so it runs in its own venv step; a runner change must run it.
 operator/runners/**
