@@ -140,6 +140,12 @@ _STRIP_COMMON: dict[int, tuple[str, str]] = {
 }
 
 
+#: What a rebuilt exhibit set reopens (``build_doc`` reopens the gates and
+#: the audit in turn).
+EXHIBIT_NUMBERING = ("condense", "summarize", "build_doc", "classify_nonrecord", "decide_control")
+EXHIBIT_NUMBERING += ("classify_scanned", "strip_falsify", "strip_dry", "strip_apply", "exhibit_merge")
+
+
 STAGES: tuple[Stage, ...] = (
     # ---- $0: selection, pull, extract ------------------------------------
     Stage(
@@ -345,6 +351,8 @@ STAGES: tuple[Stage, ...] = (
         lambda c: [*_slug_unit_date(c), c.job.injuries],
         paid=True,
         requires=("group", "visit_check"),
+        # A redone filter rewrites entries_scoped.md, which exhibits reads.
+        invalidates=("exhibits",),
         runner=_scope.run,
         exit_map={1: (REFUSED, "filter refused: merged clusters missing")},
     ),
@@ -353,9 +361,14 @@ STAGES: tuple[Stage, ...] = (
         "",
         _slug_unit,
         requires=("filter",),
+        # A rebuild starts the exhibit numbering over from the original records
+        # (``exhibit_rebuild.reset_after``): every stage that reads or writes on the
+        # numbers reopens, so a resume that names exhibits alone cannot keep a
+        # body, labels, a strip or a merge made on the earlier numbers.
+        invalidates=EXHIBIT_NUMBERING,
         runner=_exhibits.run,
         # A cited file in the unresolved lane is settled by rule since 2026-10-24.
-        exit_map={1: (REFUSED, "exhibits: a citation names no built exhibit, or entries_scoped.md is missing")},
+        exit_map={1: (REFUSED, "exhibits: a citation names no exhibit, no entries_scoped.md, or SMD edits renumbered")},
     ),
     Stage("condense", "", _slug_unit, paid=True, requires=("exhibits",), runner=_condense.run),
     Stage(

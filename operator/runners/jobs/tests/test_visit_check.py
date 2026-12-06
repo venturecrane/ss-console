@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from jobs.medchron import config as config_mod
-from jobs.stages import saved_answers as SA, visit_check as V
+from jobs.stages import saved_answers as SA, visit_check as V, visit_check_orig as VO
 from jobs_testkit import FIRM_CONFIG
 
 UNIT = "u1"
@@ -150,6 +150,54 @@ def test_a_faithful_entry_asks_nothing(tmp_path: Path) -> None:
     assert V.run(sr(d, Raises())) == 0
 
 
+def test_a_new_assembly_is_checked_not_the_copy_saved_from_the_earlier_one(tmp_path: Path) -> None:
+    """2026-12-06: a held job resumed from map down. assemble and merge wrote a
+    new merged.md (the changed visit), but visit_check read the copy it had
+    saved on the first run, so the earlier entries, with the earlier exhibit
+    citations, went on into the document and the new ones were thrown away."""
+    d = build(tmp_path)
+    assert V.run(sr(d, Client([GOOD]))) == 0
+    assert "124/88" in (d / "merged.md").read_text(encoding="utf-8")
+    # merge runs again on the changed visit.
+    new = ENTRY.replace("BP 142/88 and HR 92.", "BP 124/88 and HR 92. No loss of consciousness.")
+    new = new.replace("was given by mouth.", "was given by mouth at triage.")
+    (d / "merged.md").write_text(new, encoding="utf-8")
+    assert V.run(sr(d, Raises())) == 0
+    out = (d / "merged.md").read_text(encoding="utf-8")
+    assert "at triage" in out and out.count("Cyclobenzaprine") == 1
+    assert (d / VO.ORIG / "merged.md.orig").read_text(encoding="utf-8") == new
+    # A resume of visit_check over its own delivered file keeps that copy.
+    assert V.run(sr(d, Raises())) == 0
+    assert (d / VO.ORIG / "merged.md.orig").read_text(encoding="utf-8") == new
+    assert "at triage" in (d / "merged.md").read_text(encoding="utf-8")
+
+
+def test_a_second_run_killed_between_its_stamp_and_its_file_keeps_the_saved_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every write visit_check stamped counts as its own: a later run killed
+    after its stamp leaves the earlier delivered file on disk, which must not
+    read as a new assembly (the saved copy thrown away, repaired text re-checked)."""
+    d = build(tmp_path)
+    original = (d / "merged.md").read_text(encoding="utf-8")
+    assert V.run(sr(d, Client([GOOD]))) == 0
+    delivered = (d / "merged.md").read_text(encoding="utf-8")
+    real = VO._atomic
+
+    def killed(path: Path, text: str) -> None:
+        if path.name == "merged.md":
+            raise KeyboardInterrupt
+        real(path, text)
+
+    monkeypatch.setattr(VO, "_atomic", killed)
+    with pytest.raises(KeyboardInterrupt):
+        VO.write(d, "merged.md", delivered + "a later repair\n\n")
+    monkeypatch.setattr(VO, "_atomic", real)
+    assert (d / "merged.md").read_text(encoding="utf-8") == delivered
+    assert VO.originals(d, keep=True)["merged.md"] == original
+    assert (d / VO.ORIG / "merged.md.orig").read_text(encoding="utf-8") == original
+
+
 def test_two_entries_for_one_visit_hold_before_any_call(tmp_path: Path) -> None:
     d = build(tmp_path, singles=ENTRY)
     assert V.run(sr(d, Raises())) == V.EXIT_REPEAT
@@ -181,7 +229,7 @@ def test_measure_prints_counts_and_no_word_of_the_record(tmp_path: Path, capsys:
     assert "v001" in out and "number" in out and "negated" in out
     for word in ("142", "124", "Northgate", "consciousness", "Cyclobenzaprine", "ed-a"):
         assert word.lower() not in out.lower(), word
-    assert not (d / V.ORIG).exists()  # measure writes nothing
+    assert not (d / VO.ORIG).exists()  # measure writes nothing
 
 
 def test_saved_answers_reuse_a_valid_answer_and_raise_typed_errors(tmp_path: Path) -> None:
