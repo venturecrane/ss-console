@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner.core.runtime import CtxRefused, Runtime, StepRun
-from workrunner.ports.kept import MAX_KEPT_BYTES
+from workrunner.ports.kept import MAX_KEPT_BYTES, MAX_WORK_FILE_BYTES
 
 MAX_NAME_CHARS = 256
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -70,7 +70,7 @@ def _read_at(dir_fd: int, name: str) -> bytes | None:
     except FileNotFoundError:
         return None
     with os.fdopen(fd, "rb") as fh:
-        return fh.read(MAX_KEPT_BYTES + 1)
+        return fh.read(MAX_WORK_FILE_BYTES + 1)
 
 
 def _write_at(dir_fd: int, name: str, data: bytes) -> None:
@@ -175,6 +175,52 @@ def ctx_keep(rt: Runtime, run: StepRun, name: str, data_b64: str) -> dict[str, A
     return {"name": name, "sha256": sha, "size": len(data)}
 
 
+_PIECE = 1024 * 1024
+
+
+def _sha_of(path: Path) -> tuple[str, int]:
+    digest, size = hashlib.sha256(), 0
+    with open(path, "rb") as fh:
+        while piece := fh.read(_PIECE):
+            digest.update(piece)
+            size += len(piece)
+    return digest.hexdigest(), size
+
+
+def _copy_at(dir_fd: int, name: str, source: Path) -> None:
+    tmp = f".{name}.{os.getpid()}.tmp"
+    _unlink_quietly(tmp, dir_fd)
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NO_LINK, 0o600, dir_fd=dir_fd)
+        with os.fdopen(fd, "wb") as out, open(source, "rb") as fh:
+            while piece := fh.read(_PIECE):
+                out.write(piece)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(tmp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+    except BaseException:
+        _unlink_quietly(tmp, dir_fd)
+        raise
+
+
+def keep_path(rt: Runtime, run: StepRun, name: str, source: Path) -> dict[str, Any]:
+    """Keep a file a work run left on disk, copied in pieces and never held whole; returns its reference.
+
+    The runner's own call, for ``work``: the bytes cross no pipe, so the ceiling is the work file's.
+    """
+    if not name or len(name) > MAX_NAME_CHARS:
+        raise CtxRefused(f"a kept file's name is 1 to {MAX_NAME_CHARS} characters")
+    try:
+        if source.stat().st_size > MAX_WORK_FILE_BYTES:
+            raise CtxRefused(f"a work file is at most {MAX_WORK_FILE_BYTES} bytes")
+        sha, size = _sha_of(source)
+        with _job_dir(rt.state_dir, run.job_id) as job:
+            _copy_at(job, sha, source)
+    except OSError as exc:
+        raise CtxRefused(f"work file could not be stored: {type(exc).__name__}") from exc
+    return {"name": name, "sha256": sha, "size": size}
+
+
 class KeptFileRefused(ValueError):
     """A reference this job never kept, whose bytes no longer match, or that cannot be read safely."""
 
@@ -204,6 +250,10 @@ def read_kept(state_dir: Path, job_id: int, ref: dict[str, Any]) -> bytes:
 def ctx_kept(rt: Runtime, run: StepRun, ref: dict[str, Any]) -> str:
     """Ctx.kept on the runner's side: the bytes of a reference this job kept, base64-encoded."""
     try:
+        if int(ref.get("size") or 0) > MAX_KEPT_BYTES:
+            # A work file over the pipe's ceiling is passed on by reference (a work read, a filing),
+            # never read whole into a step.
+            raise KeptFileRefused(f"a step reads a kept file of at most {MAX_KEPT_BYTES} bytes")
         data = read_kept(rt.state_dir, run.job_id, ref)
     except KeptFileRefused as exc:
         raise CtxRefused(str(exc)) from exc

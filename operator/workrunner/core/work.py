@@ -12,7 +12,6 @@ cleared it is a new run.
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import shutil
 from pathlib import Path
@@ -91,11 +90,17 @@ def _run(rt: Runtime, run: StepRun, idem_key: str, request: dict[str, Any], rese
         "limits": {"max_cost_micros": reserved, "timeout_s": int(request["timeout_s"])},
     }
     reply = rt.ports.worker.run(idem_key, task)
-    files = []
-    for path in sorted(p for p in (folder / "out").rglob("*") if p.is_file()):
+    # A run that came back is paid for and is settled whatever its files are: one that cannot be kept
+    # is named in the reply for the kind to act on. Raising here lost three finished runs' replies and
+    # left their reservations to read as a cost limit (2026-12-06).
+    files, refused = [], []
+    for path in sorted(p for p in (folder / "out").rglob("*") if p.is_file() and not p.is_symlink()):
         name = str(path.relative_to(folder / "out"))
-        files.append(kept.ctx_keep(rt, run, name, base64.b64encode(path.read_bytes()).decode("ascii")))
-    wire = {**reply.to_wire(), "files": files}
+        try:
+            files.append(kept.keep_path(rt, run, name, path))
+        except CtxRefused as exc:
+            refused.append({"name": name, "size": path.stat().st_size, "why": str(exc)})
+    wire = {**reply.to_wire(), "files": files, "files_refused": refused}
     return ModelReply(
         content=wire, cost_micros=int(reply.usage_micros), usage={"usage_micros": int(reply.usage_micros)}
     )

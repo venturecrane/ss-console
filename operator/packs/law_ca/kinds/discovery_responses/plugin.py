@@ -77,6 +77,8 @@ def _drafted(ctx: Ctx, reply: dict[str, Any]) -> Outcome:
     """
     if not reply.get("ok"):
         return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
+    if reply.get("files_refused"):
+        return NeedHelp("work_failed", tried="output_not_stored")
     result = _json_file(ctx, reply, "result.json")
     if result is None:
         return NeedHelp("work_failed", tried="no result.json")

@@ -37,7 +37,10 @@ from workrunner.api import CheckVerdict, Done
 
 def run_step(step_id, ctx):
     reply = ctx.work("whole", "do the task", reads=[], timeout_s=30)
-    return Done({"ok": reply["ok"], "files": [f["name"] for f in reply["files"]], "spent": reply["usage_micros"]})
+    out = {"ok": reply["ok"], "files": [f["name"] for f in reply["files"]], "spent": reply["usage_micros"]}
+    if reply["files_refused"]:
+        out["refused"] = [f["name"] for f in reply["files_refused"]]
+    return Done(out)
 
 def check_step(step_id, ctx, result):
     return CheckVerdict(ok=True)
@@ -56,11 +59,17 @@ from workrunner.standins.kit import standin_ports
 from workrunner.standins.worker import StandinWorker
 
 tmp = Path(sys.argv[1])
+big, ceiling = int(sys.argv[2]), int(sys.argv[3])
+if ceiling:
+    from workrunner.core import kept
+    kept.MAX_WORK_FILE_BYTES = ceiling
 
 def job(task):
     with (tmp / "runs.txt").open("a") as fh:
         fh.write("run\\n")
     (Path(task["out_dir"]) / "answer.txt").write_text("done")
+    if big:
+        (Path(task["out_dir"]) / "exhibit.pdf").write_bytes(b"x" * big)
     return WorkerReply(ok=True, usage_micros=250)
 
 ports = standin_ports(tmp / "standins.db", clock=SystemClock())
@@ -82,10 +91,15 @@ print(json.dumps({"state": str(store.job(st.conn, 1)["state"]), "result": json.l
 """
 
 
-def _run(tmp: Path, fault: str = "") -> subprocess.CompletedProcess[str]:
+def _run(tmp: Path, fault: str = "", big: int = 0, ceiling: int = 0) -> subprocess.CompletedProcess[str]:
     env = {"PYTHONPATH": str(OPERATOR), crashpoint.ENV: fault}
     return subprocess.run(  # noqa: S603 - argv is the interpreter and a literal script; no shell
-        [sys.executable, "-c", RUN, str(tmp)], cwd=OPERATOR, env=env, capture_output=True, text=True, check=False
+        [sys.executable, "-c", RUN, str(tmp), str(big), str(ceiling)],
+        cwd=OPERATOR,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
@@ -101,6 +115,25 @@ def test_a_kind_with_one_work_step_finishes_with_the_files_kept(tmp_path: Path) 
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert out == {"state": "finished", "result": {"ok": True, "files": ["answer.txt"], "spent": 250}}, done.stderr
     assert (tmp_path / "runs.txt").read_text().count("run") == 1
+
+
+def test_a_work_file_larger_than_a_step_may_keep_is_kept(tmp_path: Path) -> None:
+    # Three real matters each left an exhibit of 20 to 21.5 MB (2026-12-06); a step's own keep stops at 16 MiB.
+    _kind(tmp_path)
+    done = _run(tmp_path, big=17 * 1024 * 1024)
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    assert out["state"] == "finished" and out["result"]["files"] == ["answer.txt", "exhibit.pdf"], done.stderr
+    stored = [p.stat().st_size for p in (tmp_path / "kept" / "1").iterdir()]
+    assert sorted(stored) == [4, 17 * 1024 * 1024]
+
+
+def test_a_work_file_that_cannot_be_kept_is_named_and_the_run_is_still_settled(tmp_path: Path) -> None:
+    _kind(tmp_path)
+    done = _run(tmp_path, big=2000, ceiling=1000)
+    out = json.loads(done.stdout.strip().splitlines()[-1])
+    assert out["state"] == "finished", done.stderr
+    assert out["result"] == {"ok": True, "files": ["answer.txt"], "spent": 250, "refused": ["exhibit.pdf"]}
+    assert (tmp_path / "runs.txt").read_text().count("run") == 1  # paid once, never run again as a cost stop
 
 
 def test_a_kill_after_the_work_run_settled_does_not_run_it_again(tmp_path: Path) -> None:
