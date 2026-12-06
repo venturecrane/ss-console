@@ -136,8 +136,10 @@ class Runner:
     # So the job is set aside for the life of this process: not claimed, not sent for, its
     # step child killed, one line in defects.log. The transaction that raised rolled back,
     # so nothing half-written stays. The next start returns it to queued and tries again.
-    # It is not help with kind_defect: the kind did nothing wrong, and the helper cannot
-    # clear a defect in the runner. Telling a person needs a runner stop code (see report).
+    # It is not help with kind_defect: the kind did nothing wrong. A person is told with the
+    # runner's own stop code, runner_defect, in a fresh transaction after the failed one rolled
+    # back; once that help is open the job is in a person's hands, so it leaves set_aside and is
+    # claimed again only when the help is cleared (or the helper steps in).
 
     @contextmanager
     def _guard(self, job_id: int) -> Iterator[None]:
@@ -167,6 +169,13 @@ class Runner:
             self._drop(session)
         self.to_advance = [c for c in self.to_advance if c.job_id != job_id]
         self._log_defect(job_id, exc)
+        try:
+            asked = help.open_for_runner_defect(self.rt, job_id, type(exc).__name__)
+        except (sqlite3.Error, store.StoreFault) as again:
+            self._log_defect(job_id, again)  # help could not be opened either: the job stays aside
+            return
+        if asked:
+            self.rt.set_aside.discard(job_id)
 
     def _log_defect(self, job_id: int | None, exc: BaseException) -> None:
         with (self.rt.state_dir / "defects.log").open("a", encoding="utf-8") as fh:

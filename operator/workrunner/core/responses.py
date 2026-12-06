@@ -86,9 +86,16 @@ def _stage(
     if job["reply_to"] is None:
         return None
     key = idem_key(int(job["id"]), int(job["generation"]), which, wait_id)
-    found = conn.execute("SELECT id FROM effects WHERE idem_key = ?", (key,)).fetchone()
+    found = conn.execute("SELECT id, state, attempted FROM effects WHERE idem_key = ?", (key,)).fetchone()
     if found is not None:
-        return int(found[0])
+        # A tell that was withdrawn before it was ever sent (a re-run cancelled the act it reported
+        # on) is revived for the new act. Same key, so it is still sent at most once.
+        if not found["attempted"] and found["state"] in ("pending", "cancelled"):
+            conn.execute(
+                "UPDATE effects SET state = 'pending', needs = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(list(needs)), now, int(found["id"])),
+            )
+        return int(found["id"])
     cur = conn.execute(
         "INSERT INTO effects (job_id, generation, step, idem_key, act, verb, target, payload_json, needs, state, "
         "staged_at, updated_at) VALUES (?, ?, NULL, ?, 'tell', ?, ?, ?, ?, 'pending', ?, ?)",
@@ -98,7 +105,9 @@ def _stage(
             key,
             which,
             job["reply_to"],
-            json.dumps(message(which, code, text, job), sort_keys=True),
+            json.dumps(
+                message(which, code, text, job) | ({} if wait_id is None else {"wait": wait_id}), sort_keys=True
+            ),
             json.dumps(list(needs)),
             now,
             now,

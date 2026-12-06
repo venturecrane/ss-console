@@ -66,10 +66,33 @@ def incompatibility(conn: sqlite3.Connection, job_id: int, generation: int, save
     gone = [str(r[0]) for r in rows if str(r[0]) not in declared]
     if gone:
         return f"version {decl.version} no longer has steps {gone} that hold saved results"
+    unrun = _unrun_before_cursor(conn, job_id, decl)
+    if unrun is not None:
+        return unrun
     try:
         decl.validate_inputs(json.loads(store.job(conn, job_id)["inputs_json"]))
     except ValueError as exc:
         return f"version {decl.version} refuses the job's inputs: {exc}"
+    return None
+
+
+def _unrun_before_cursor(conn: sqlite3.Connection, job_id: int, decl: KindDecl) -> str | None:
+    """Resuming at the cursor skips every step ordered before it, so each must already hold a result.
+
+    A new version that adds a step before the job's cursor would otherwise
+    never run that step for this job, and the steps after it would read
+    nothing where the declaration promises its result.
+    """
+    cursor = store.job(conn, job_id)["cursor_step"]
+    if cursor is None:
+        return None  # the walk starts from the first step and runs whatever has no result
+    if cursor and cursor not in decl.order:
+        return f"version {decl.version} no longer has the step {cursor!r} the job stands at"
+    before = decl.order if not cursor else decl.order[: decl.order.index(cursor)]
+    held = {str(r[0]) for r in conn.execute("SELECT DISTINCT step FROM step_results WHERE job_id = ?", (job_id,))}
+    missing = [s for s in before if s not in held]
+    if missing:
+        return f"version {decl.version} has steps {missing} before the job's place that it never ran"
     return None
 
 

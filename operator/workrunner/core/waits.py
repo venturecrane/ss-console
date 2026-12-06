@@ -9,9 +9,14 @@ An answer is held in the ``waits`` table, never in the job: ``ctx_answer``
 reads the newest answered client wait for the code, so the step that asked
 reads exactly what was recorded, after a kill as before one.
 
-The ending helpers (``end_could_not``, ``cancel_held_acts``) live here because
+The ending helpers (``end_could_not``, ``settle_at_ending``) live here because
 every way a person's silence or refusal ends a job goes through them, help's
-included, so "could not" is told the same way whichever wait ended it.
+included, so "could not" is told the same way whichever wait ended it, and
+nothing but the ending's own response is ever sent for a job after it ends.
+
+Every request to a person carries the id of the wait it opens (the question's
+idem key, the approver's ``wait``), and an answer is applied only to the wait
+it names: a late or redelivered answer can never settle a newer question.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from typing import Any
 from workrunner.core import effects, events, responses, store
 from workrunner.core.declaration import KindDecl
 from workrunner.core.runtime import CtxRefused, Next, Runtime, RunnerDefect, StepRun
+from workrunner.ports.errors import NotSupported
 
 WAIT_S = 604_800
 COST_QUESTION = responses.COST_QUESTION
@@ -67,12 +73,66 @@ def cancel_held_acts(conn: sqlite3.Connection, job_id: int, *, now: float) -> No
         events.append(conn, job_id, "effect_cancelled", now, {"verb": row["verb"], "effect": row["id"]})
 
 
+def lookup_of(rt: Runtime, eff: sqlite3.Row) -> bool | None:
+    """Whether the receiver holds this effect: True, False, or None when it keeps no lookup."""
+    key, act = str(eff["idem_key"]), str(eff["act"])
+    try:
+        if act in effects.ACT_KINDS:
+            return rt.ports.doorway.lookup(key) is not None
+        if act == "tell":
+            return bool(rt.ports.responder.lookup(key))
+        if act == "ask_approver":
+            return bool(rt.ports.approver.lookup(key))
+        return bool(rt.ports.helper.lookup(key))
+    except NotSupported:
+        return None
+
+
+def settle_at_ending(rt: Runtime, conn: sqlite3.Connection, job_id: int, *, now: float) -> None:
+    """Every effect of the job still on its way is settled once, so nothing goes out after the ending.
+
+    Never attempted (or held): cancelled. Attempted and unconfirmed: asked of
+    the receiver once; found is confirmed, not found is cancelled, and with no
+    lookup it is recorded unknown and never sent again. Performed (``sent``):
+    it happened, so it is confirmed.
+    """
+    rows = conn.execute(
+        "SELECT * FROM effects WHERE job_id = ? AND state IN ('held', 'pending', 'sent') ORDER BY id", (job_id,)
+    ).fetchall()
+    for eff in rows:
+        if eff["state"] == "sent":
+            found: bool | None = True
+        elif eff["state"] == "held" or not eff["attempted"]:
+            found = False
+        else:
+            found = lookup_of(rt, eff)
+        _settle_one(conn, eff, found, now=now)
+
+
+_SETTLED = {
+    True: ("confirmed", "effect_confirmed"),
+    False: ("cancelled", "effect_cancelled"),
+    None: ("unknown", "effect_unknown"),
+}
+
+
+def _settle_one(conn: sqlite3.Connection, eff: sqlite3.Row, found: bool | None, *, now: float) -> None:
+    state, event = _SETTLED[found]
+    conn.execute("UPDATE effects SET state = ?, updated_at = ? WHERE id = ?", (state, now, eff["id"]))
+    job_id = int(eff["job_id"])
+    if eff["act"] in effects.ACT_KINDS:
+        events.append(conn, job_id, event, now, {"verb": eff["verb"], "effect": eff["id"], "at_ending": True})
+    elif eff["act"] == "tell" and found:
+        events.append(conn, job_id, "response_sent", now, {"which": eff["verb"]})
+
+
 def end_could_not(
     rt: Runtime, conn: sqlite3.Connection, job_id: int, reason: str, *, now: float, epoch: int | None = None
 ) -> None:
-    """Inside the caller's transaction: ``could_not`` with its reason, and the could-not response (D6)."""
+    """Inside the caller's transaction: ``could_not`` with its reason, and the could-not response (D6).
+    Everything else of the job still on its way is settled first (``settle_at_ending``)."""
     row = store.job(conn, job_id)
-    cancel_stale_tells(conn, job_id, now=now)
+    settle_at_ending(rt, conn, job_id, now=now)
     store.transition(conn, job_id, "could_not", "could_not", now=now, epoch=epoch, reason=reason)
     responses.stage_could_not(conn, job_id, decl_of(rt, row), reason, now=now)
 
@@ -84,14 +144,20 @@ def close_wait(conn: sqlite3.Connection, wait_id: int, state: str, *, now: float
     )
 
 
-def open_wait(conn: sqlite3.Connection, job_id: int, kind: str, code: str | None, *, now: float) -> sqlite3.Row | None:
-    """The job's open wait of this kind (and code, for a client answer), if any."""
-    sql = "SELECT * FROM waits WHERE job_id = ? AND wait_kind = ? AND state = 'open'"
-    args: tuple[Any, ...] = (job_id, kind)
-    if code is not None:
-        sql += " AND code = ?"
-        args += (code,)
-    return conn.execute(sql + " ORDER BY id DESC", args).fetchone()
+def named_wait(conn: sqlite3.Connection, job_id: int, wait_id: int, kind: str) -> sqlite3.Row | None:
+    """The open wait an answer names, if it is this job's and of this kind; any other answers nothing."""
+    return conn.execute(
+        "SELECT * FROM waits WHERE id = ? AND job_id = ? AND wait_kind = ? AND state = 'open'",
+        (wait_id, job_id, kind),
+    ).fetchone()
+
+
+def has_open_question(conn: sqlite3.Connection, job_id: int, code: str) -> bool:
+    found = conn.execute(
+        "SELECT 1 FROM waits WHERE job_id = ? AND wait_kind = 'client_answer' AND code = ? AND state = 'open'",
+        (job_id, code),
+    ).fetchone()
+    return found is not None
 
 
 def _insert_wait(
@@ -149,8 +215,6 @@ def _expire_one(rt: Runtime, conn: sqlite3.Connection, wait_id: int, *, now: flo
         raise RunnerDefect(f"job {job_id}: wait {wait_id} is open but the job is not waiting on it", job_id)
     close_wait(conn, wait_id, "expired", now=now)
     events.append(conn, job_id, "wait_expired", now, {"wait": wait_id, "kind": wait["wait_kind"]})
-    if wait["wait_kind"] == "approval":
-        cancel_held_acts(conn, job_id, now=now)
     end_could_not(rt, conn, job_id, EXPIRY_REASON[wait["wait_kind"]], now=now)
 
 
@@ -213,10 +277,12 @@ def ctx_answer(rt: Runtime, run: StepRun, code: str) -> str | None:
     return value
 
 
-def resolve_answer(rt: Runtime, conn: sqlite3.Connection, job_id: int, code: str, value: str, *, now: float) -> bool:
-    """A client answer meets the open question for its code: ``answered`` and back to queued (D8)."""
-    wait = open_wait(conn, job_id, "client_answer", code, now=now)
-    if wait is None:
+def resolve_answer(
+    rt: Runtime, conn: sqlite3.Connection, job_id: int, wait_id: int, code: str, value: str, *, now: float
+) -> bool:
+    """A client answer meets the question it names: ``answered`` and back to queued (D8)."""
+    wait = named_wait(conn, job_id, wait_id, "client_answer")
+    if wait is None or wait["code"] != code:
         return False
     close_wait(conn, int(wait["id"]), "answered", now=now, answer=value)
     store.transition(conn, job_id, "queued", "answered", now=now, data={"code": code, "wait": int(wait["id"])})
@@ -252,15 +318,21 @@ def open_approval(
     )
 
 
-def resolve_approval(rt: Runtime, conn: sqlite3.Connection, job_id: int, approved: bool, *, now: float) -> bool:
-    """The approver's answer to the open approval: release the held acts, or cancel them and end."""
-    wait = open_wait(conn, job_id, "approval", None, now=now)
+def resolve_approval(
+    rt: Runtime, conn: sqlite3.Connection, job_id: int, wait_id: int, approved: bool, *, now: float
+) -> bool:
+    """The approver's answer to the approval it names: release the held acts, or cancel them and end.
+
+    The level is read again at release: a routine lowered to "surfaces" while
+    the act waited may no longer act at all, so its approval counts as a refusal.
+    """
+    wait = named_wait(conn, job_id, wait_id, "approval")
     if wait is None:
         return False
     close_wait(conn, int(wait["id"]), "answered", now=now, answer=approved)
-    if not approved:
-        events.append(conn, job_id, "refused", now, {"wait": int(wait["id"])})
-        cancel_held_acts(conn, job_id, now=now)
+    lowered = approved and rt.ports.level.level(str(store.job(conn, job_id)["routine_id"])) == "surfaces"
+    if not approved or lowered:
+        events.append(conn, job_id, "refused", now, {"wait": int(wait["id"]), "level_lowered": lowered})
         end_could_not(rt, conn, job_id, "not_approved", now=now)
         return True
     store.transition(conn, job_id, "queued", "approved", now=now, data={"wait": int(wait["id"])})
@@ -302,11 +374,11 @@ def open_cost_wait(rt: Runtime, run: StepRun, limit: str) -> Next:
     return "release"
 
 
-def resolve_cost(rt: Runtime, conn: sqlite3.Connection, job_id: int, yes: bool, *, now: float) -> bool:
+def resolve_cost(rt: Runtime, conn: sqlite3.Connection, job_id: int, wait_id: int, yes: bool, *, now: float) -> bool:
     """The client's yes or no to the cost question. Yes records ONE grant against the limit that was
     hit and requeues at the same step; no ends ``could_not / cost_declined``. A closed wait takes no second grant.
     """
-    wait = open_wait(conn, job_id, "cost_consent", None, now=now)
+    wait = named_wait(conn, job_id, wait_id, "cost_consent")
     if wait is None:
         return False
     close_wait(conn, int(wait["id"]), "answered", now=now, answer="yes" if yes else "no")

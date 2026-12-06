@@ -1,7 +1,10 @@
 """Re-runs (D11, D12). Builder C owns this file.
 
-On a queued or waiting job a re-run merges into the same generation (later
-values win per key); while running or in help it is held (``rerun_held``,
+On a queued job a re-run merges into the same generation (later values win
+per key). On a job waiting on the client or an approver it merges too, and the
+open wait, its held acts and any reply not yet sent are withdrawn in the same
+transaction, so the walk asks again from the new inputs and an act prepared
+from the old ones can never go out. While running or in help it is held (``rerun_held``,
 ``jobs.pending_rerun_json``) until the step boundary or the end of help. On an
 ended job it starts a new generation (``rerun_started``, a new "Got it.").
 
@@ -20,10 +23,11 @@ import json
 import sqlite3
 from typing import Any
 
-from workrunner.core import events, hashing, responses, states, store
+from workrunner.core import events, hashing, responses, states, store, waits
 from workrunner.core.runtime import Claim, Runtime
 
 HELD_STATES = ("running", "waiting_help")
+WITHDRAWN_STATES = ("waiting_client", "waiting_approval")
 
 
 def receive(rt: Runtime, conn: sqlite3.Connection, job_id: int, inputs: dict[str, Any], *, now: float) -> str:
@@ -47,6 +51,8 @@ def receive(rt: Runtime, conn: sqlite3.Connection, job_id: int, inputs: dict[str
         events.append(conn, job_id, "rerun_held", now, {"keys": sorted(inputs)})
     elif state in states.TERMINAL:
         _new_generation(conn, row, merged, now=now)
+    elif state in WITHDRAWN_STATES:
+        _withdraw_and_merge(conn, job_id, merged, now=now)
     else:
         _merge(conn, job_id, merged, now=now)
     return "applied"
@@ -61,7 +67,8 @@ def after_help(rt: Runtime, conn: sqlite3.Connection, job_id: int, *, now: float
     """
     row = store.job(conn, job_id)
     held = _pending(row)
-    if row["pending_rerun_json"] is None:
+    # A stop during help drops the held re-run: a person asked for the job to stop, so it stays stopped.
+    if row["pending_rerun_json"] is None or row["state"] == "stopped":
         return
     merged = {**json.loads(row["inputs_json"]), **held}
     if str(row["state"]) in states.TERMINAL:
@@ -101,14 +108,29 @@ def _inputs_valid(rt: Runtime, row: sqlite3.Row, merged: dict[str, Any]) -> bool
     return True
 
 
-def _merge(conn: sqlite3.Connection, job_id: int, merged: dict[str, Any], *, now: float) -> None:
+def _merge(conn: sqlite3.Connection, job_id: int, merged: dict[str, Any], *, now: float, record: bool = True) -> None:
     """Same generation: no new "Got it." (D11). The cursor goes back so the walk decides what to redo."""
     conn.execute(
         "UPDATE jobs SET inputs_json = ?, inputs_hash = ?, pending_rerun_json = NULL, cursor_step = NULL, "
         "attempt = 0, updated_at = ? WHERE id = ?",
         (json.dumps(merged, sort_keys=True), hashing.sha256_of(merged), now, job_id),
     )
-    events.append(conn, job_id, "rerun_applied", now, {"inputs_hash": hashing.sha256_of(merged)})
+    if record:
+        events.append(conn, job_id, "rerun_applied", now, {"inputs_hash": hashing.sha256_of(merged)})
+
+
+def _withdraw_and_merge(conn: sqlite3.Connection, job_id: int, merged: dict[str, Any], *, now: float) -> None:
+    """A waiting job asked again: what it waits on was built from the old inputs, so it is all withdrawn.
+
+    The open wait (a question, the cost question, an approval) and every act
+    it held are cancelled, and a reply staged but not yet attempted is taken
+    back; the job is queued so the walk runs from the new inputs and asks
+    again only if it still needs to.
+    """
+    waits.cancel_open_waits(conn, job_id, now=now)
+    waits.cancel_stale_tells(conn, job_id, now=now)
+    _merge(conn, job_id, merged, now=now, record=False)
+    store.transition(conn, job_id, "queued", "rerun_applied", now=now, data={"inputs_hash": hashing.sha256_of(merged)})
 
 
 def _new_generation(conn: sqlite3.Connection, row: sqlite3.Row, merged: dict[str, Any], *, now: float) -> None:

@@ -202,3 +202,25 @@ def on_limit(rt: Runtime, run: StepRun) -> Next:
             )
             return "release"
     return waits.open_cost_wait(rt, run, limit)
+
+
+def absorb_presumed(conn: sqlite3.Connection, job_id: int, generation: int) -> int:
+    """Inside the caller's transaction (help_cleared on a ``presumed_spend_at_cap`` obstacle): we
+    absorb our own crash. The generation's presumed spend is counted as spent (it may have been
+    paid, so the job's total does not change) and granted on top of the cap by the same amount,
+    so the room it took is given back and the next limit asks the client. Returns the amount.
+
+    A second call finds nothing presumed and changes nothing, so a repeated clearance is harmless.
+    """
+    presumed = int(
+        conn.execute("SELECT presumed FROM runs WHERE job_id = ? AND generation = ?", (job_id, generation)).fetchone()[
+            0
+        ]
+    )
+    if presumed:
+        conn.execute(
+            "UPDATE runs SET presumed = 0, spent = spent + ?, cost_granted = cost_granted + ? "
+            "WHERE job_id = ? AND generation = ?",
+            (presumed, presumed, job_id, generation),
+        )
+    return presumed

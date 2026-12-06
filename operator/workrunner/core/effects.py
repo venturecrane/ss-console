@@ -8,23 +8,27 @@ again (D14). A tell whose ``needs`` are not all confirmed waits, so "Here it
 is." never goes out before the act it reports is read back. Nothing is told
 to the client while the job is ``waiting_help``.
 
-Ownership: the tell path, sending order and finishing are the skeleton's; the
-act path's failure branches (a raise, an unknown, a read-back mismatch) and the
-level's ``prepares`` branch are builder A's (approval waits are builder B's).
+Every act enters the outbox through ``stage_acts``, from a step's commit or a
+helper's step-in; there is no other staging path. What happens when an act
+goes wrong (a raise, an unknown, a read-back mismatch) is in acts.py.
+
+Ownership: the tell path, sending order and finishing are the skeleton's; act
+staging, the level's ``prepares`` branch and acts.py are builder A's (approval
+waits are builder B's).
 """
 
 from __future__ import annotations
 
 import json
 import sqlite3
+from dataclasses import dataclass
 from typing import Any
 
-from workrunner.core import crashpoint, events, help, store, waits
+from workrunner.core import acts, crashpoint, events, help, store, waits
 from workrunner.core.runtime import Claim, CtxRefused, Next, Runtime, RunnerDefect, StepRun
 from workrunner.ports.errors import NotSupported, ReceiverError
 
 ACT_KINDS = ("act", "prepare")
-ASK_KINDS = ("ask_helper", "ask_approver")
 
 
 # -- staging -----------------------------------------------------------------------------------
@@ -40,78 +44,120 @@ def ctx_effect(rt: Runtime, run: StepRun, key: str, target: str, payload: dict[s
     run.effects.append({"key": key, "verb": verb, "target": target, "payload": payload})
 
 
+class LevelRefuses(Exception):
+    """An act staged where the level only surfaces: a kind defect (D17). Check ``level_of`` first."""
+
+
+@dataclass(frozen=True)
+class ActSite:
+    """Where acts are staged from: one step of one generation, under one input hash."""
+
+    job_id: int
+    generation: int
+    step: str
+    input_hash: str
+    declared: tuple[str, ...]  # the step's declared effect verbs
+
+    @staticmethod
+    def of(run: StepRun) -> ActSite:
+        return ActSite(run.job_id, run.claim.generation, run.step.id, run.input_hash, run.step.effects)
+
+
+@dataclass(frozen=True)
+class Staged:
+    ids: tuple[int, ...]  # every act of the step under these inputs, already staged ones included
+    new: tuple[int, ...]  # the ones this call wrote
+    held: bool  # the new ones wait for an approval the caller must open
+
+
+def level_of(rt: Runtime, job_id: int) -> str:
+    """The job's routine level now, read at the moment of staging, never copied onto the job."""
+    return rt.ports.level.level(str(store.job(rt.store.conn, job_id)["routine_id"]))
+
+
 def level_refuses(rt: Runtime, run: StepRun) -> bool:
     """An act staged where the level only surfaces is a kind defect (D17)."""
-    return bool(run.effects) and _level(rt, run) == "surfaces"
+    return bool(run.effects) and level_of(rt, run.job_id) == "surfaces"
 
 
-def _level(rt: Runtime, run: StepRun) -> str:
-    routine = store.job(rt.store.conn, run.job_id)["routine_id"]
-    return rt.ports.level.level(str(routine))
+def stage_acts(
+    rt: Runtime, conn: sqlite3.Connection, site: ActSite, acts: list[dict[str, Any]], *, now: float
+) -> Staged:
+    """The one way an act enters the outbox, inside the caller's transaction (a step's commit, or a
+    helper's step-in). Each act is ``{"key", "target", "payload"}``; its verb is the key up to ":".
+
+    The idem key carries the step's input hash. A step committed again under the same inputs
+    stages nothing new; under changed inputs (a re-run merged into the same generation, D11) it
+    stages new acts and cancels any earlier act of the step never attempted, so the job does not
+    do both. Held below the ``handles`` level; at ``surfaces`` it raises LevelRefuses.
+    """
+    level = level_of(rt, site.job_id)
+    if acts and level == "surfaces":
+        raise LevelRefuses(f"job {site.job_id}: an act at step {site.step!r} where the level only surfaces")
+    for a in acts:
+        _check_declared(site, str(a["key"]))
+    keys = [f"{site.job_id}:{site.generation}:{site.step}:{site.input_hash[:16]}:{a['key']}" for a in acts]
+    if len(set(keys)) != len(keys):
+        raise CtxRefused(f"step {site.step!r} stages one act key twice")
+    _cancel_superseded(conn, site, keys, now=now)
+    ids: list[int] = []
+    new: list[int] = []
+    for a, key in zip(acts, keys, strict=True):
+        found = conn.execute("SELECT id FROM effects WHERE idem_key = ?", (key,)).fetchone()
+        if found is None:
+            new.append(_insert_act(conn, site, a, key, level, now=now))
+        ids.append(new[-1] if found is None else int(found[0]))
+    return Staged(tuple(ids), tuple(new), level != "handles" and bool(new))
 
 
 def stage_step_effects(
     rt: Runtime, conn: sqlite3.Connection, run: StepRun, *, now: float
 ) -> tuple[tuple[int, ...], bool]:
-    """Write the attempt's acts inside the step's commit, after its step_committed (D4).
+    """A step's commit: its acts after its step_committed (D4), and the approval wait when held.
 
-    The idem key carries the step's input hash. A re-run merged into the same
-    generation (D11) commits the step again: with the same inputs that stages
-    nothing new; with changed inputs it stages new acts, and any earlier act of
-    the step that was never attempted is cancelled in the same transaction, so
-    the job does not do both the old and the new act.
-
-    Returns (act ids, held): held is True when the level only prepares and an
-    approval wait was opened, so the claim must be released.
+    Returns (act ids, held): held is True when an approval wait was opened, so the claim must be released.
     """
-    level = _level(rt, run)
-    keys = [act_idem_key(run, e["key"]) for e in run.effects]
-    _cancel_superseded(conn, run, keys, now=now)
-    ids: list[int] = []
-    new: list[int] = []
-    for e, key in zip(run.effects, keys, strict=True):
-        found = conn.execute("SELECT id FROM effects WHERE idem_key = ?", (key,)).fetchone()
-        if found is not None:
-            ids.append(int(found[0]))
-            continue
-        new.append(_insert_act(conn, run, e, key, level, now=now))
-        ids.append(new[-1])
-    held = level != "handles" and bool(new)
-    if held:
-        waits.open_approval(rt, conn, run, tuple(new), now=now)
-    return tuple(ids), held
+    staged = stage_acts(rt, conn, ActSite.of(run), run.effects, now=now)
+    if staged.held:
+        waits.open_approval(rt, conn, run, staged.new, now=now)
+    return staged.ids, staged.held
 
 
-def act_idem_key(run: StepRun, key: str) -> str:
-    return f"{run.job_id}:{run.claim.generation}:{run.step.id}:{run.input_hash[:16]}:{key}"
+def _check_declared(site: ActSite, key: str) -> None:
+    verb = key.partition(":")[0]
+    if verb not in site.declared:
+        raise CtxRefused(f"step {site.step!r} declares no effect {verb!r}")
 
 
-def _cancel_superseded(conn: sqlite3.Connection, run: StepRun, keys: list[str], *, now: float) -> None:
+def _cancel_superseded(conn: sqlite3.Connection, site: ActSite, keys: list[str], *, now: float) -> None:
     rows = conn.execute(
         "SELECT id, idem_key, verb FROM effects WHERE job_id = ? AND generation = ? AND step = ? "
         "AND act IN ('act', 'prepare') AND attempted = 0 AND state IN ('held', 'pending') ORDER BY id",
-        (run.job_id, run.claim.generation, run.step.id),
+        (site.job_id, site.generation, site.step),
     ).fetchall()
     for row in rows:
         if row["idem_key"] in keys:
             continue
         conn.execute("UPDATE effects SET state = 'cancelled', updated_at = ? WHERE id = ?", (now, row["id"]))
-        events.append(conn, run.job_id, "effect_cancelled", now, {"verb": row["verb"], "effect": row["id"]})
+        events.append(conn, site.job_id, "effect_cancelled", now, {"verb": row["verb"], "effect": row["id"]})
 
 
-def _insert_act(conn: sqlite3.Connection, run: StepRun, e: dict[str, Any], key: str, level: str, *, now: float) -> int:
+def _insert_act(
+    conn: sqlite3.Connection, site: ActSite, act: dict[str, Any], key: str, level: str, *, now: float
+) -> int:
     state, event = ("pending", "effect_staged") if level == "handles" else ("held", "effect_held")
+    verb = str(act["key"]).partition(":")[0]
     cur = conn.execute(
         "INSERT INTO effects (job_id, generation, step, idem_key, act, verb, target, payload_json, "
         "level_at_stage, state, staged_at, updated_at) VALUES (?, ?, ?, ?, 'act', ?, ?, ?, ?, ?, ?, ?)",
         (
-            run.job_id,
-            run.claim.generation,
-            run.step.id,
+            site.job_id,
+            site.generation,
+            site.step,
             key,
-            e["verb"],
-            e["target"],
-            json.dumps(e["payload"], sort_keys=True),
+            verb,
+            str(act["target"]),
+            json.dumps(act["payload"], sort_keys=True),
             level,
             state,
             now,
@@ -119,7 +165,7 @@ def _insert_act(conn: sqlite3.Connection, run: StepRun, e: dict[str, Any], key: 
         ),
     )
     effect_id = int(cur.lastrowid or 0)
-    events.append(conn, run.job_id, event, now, {"verb": e["verb"], "effect": effect_id})
+    events.append(conn, site.job_id, event, now, {"verb": verb, "effect": effect_id})
     return effect_id
 
 
@@ -219,7 +265,7 @@ def _perform(rt: Runtime, eff: sqlite3.Row) -> bool:
         try:
             receipt = _lookup(rt, eff)
         except NotSupported:
-            on_unknown(rt, eff)
+            acts.on_unknown(rt, eff)
             return False
         if receipt is not None:
             _mark_sent(rt, eff, receipt)
@@ -230,7 +276,7 @@ def _perform(rt: Runtime, eff: sqlite3.Row) -> bool:
     try:
         receipt = _do_perform(rt, eff)
     except ReceiverError:
-        on_raise(rt, eff)
+        acts.on_raise(rt, eff, has_lookup=_has_lookup(rt, eff))
         return False
     crashpoint.hit("effect_performed", int(eff["job_id"]))
     rt.performed[effect_id] = receipt
@@ -259,7 +305,7 @@ def _confirm(rt: Runtime, eff: sqlite3.Row) -> None:
         except NotSupported:
             ok = True  # a receiver with no lookup confirms at send (D14)
         if not ok:
-            on_unknown(rt, eff)
+            acts.on_unknown(rt, eff)
             return
         _mark_confirmed(rt, eff, "response_sent", {"which": eff["verb"]})
     elif eff["act"] in ACT_KINDS:
@@ -268,7 +314,7 @@ def _confirm(rt: Runtime, eff: sqlite3.Row) -> None:
         except NotSupported:
             held = json.loads(eff["payload_json"])
         if held != json.loads(eff["payload_json"]):
-            on_readback_mismatch(rt, eff)
+            acts.on_readback_mismatch(rt, eff)
             return
         _mark_confirmed(rt, eff, "effect_confirmed", {"verb": eff["verb"], "effect": eff["id"]})
     else:
@@ -315,75 +361,13 @@ def _lookup(rt: Runtime, eff: sqlite3.Row) -> dict[str, Any] | None:
     return {} if found else None
 
 
-# -- builder A: what happens when an outside act goes wrong ------------------------------------
-
-
-# Where a job can be when one of its effects goes wrong and help may still open for it. A job
-# already waiting (on a person, or on help for another obstacle) is not asked again: the
-# effect's state records the obstacle, and finish() opens help for it if the job comes back.
-_HELP_FROM = ("running", "queued")
-
-
-def on_raise(rt: Runtime, eff: sqlite3.Row) -> None:
-    """The receiver raised while performing (D14): ``effect_raised`` and requeue, or unknown and help.
-
-    Whether the receiver keeps a lookup is asked of the receiver itself (a
-    lookup that raises NotSupported). With one, the effect stays pending and
-    ``attempted``, so the next send looks it up before performing; a job
-    running under a claim goes back to queued for that. Without one the act
-    may or may not have happened, so it is never sent again.
-    """
-    lookup = _has_lookup(rt, eff)
-    now = rt.now()
-    job_id = int(eff["job_id"])
-    with rt.store.tx() as conn:
-        events.append(conn, job_id, "effect_raised", now, {"verb": eff["verb"], "effect": eff["id"]})
-        if not lookup:
-            _record_unknown(rt, conn, eff, now=now)
-        elif store.job(conn, job_id)["state"] == "running":
-            store.transition(conn, job_id, "queued", "requeued", now=now, bump_epoch=True)
-
-
 def _has_lookup(rt: Runtime, eff: sqlite3.Row) -> bool:
+    """Whether the receiver keeps a lookup, asked of the receiver itself (NotSupported says no)."""
     try:
         _lookup(rt, eff)
     except NotSupported:
         return False
     return True
-
-
-def on_unknown(rt: Runtime, eff: sqlite3.Row) -> None:
-    """The outcome cannot be known: ``effect_unknown``, never sent again, help with ``effect_unknown``."""
-    with rt.store.tx() as conn:
-        _record_unknown(rt, conn, eff, now=rt.now())
-
-
-def _record_unknown(rt: Runtime, conn: sqlite3.Connection, eff: sqlite3.Row, *, now: float) -> None:
-    conn.execute("UPDATE effects SET state = 'unknown', updated_at = ? WHERE id = ?", (now, eff["id"]))
-    events.append(conn, int(eff["job_id"]), "effect_unknown", now, {"verb": eff["verb"], "effect": eff["id"]})
-    _open_effect_help(rt, conn, eff, "effect_unknown", now=now)
-
-
-def on_readback_mismatch(rt: Runtime, eff: sqlite3.Row) -> None:
-    """Mark the act ``failed``, record ``readback_mismatch`` and open help (D15)."""
-    now = rt.now()
-    with rt.store.tx() as conn:
-        conn.execute("UPDATE effects SET state = 'failed', updated_at = ? WHERE id = ?", (now, eff["id"]))
-        events.append(conn, int(eff["job_id"]), "readback_mismatch", now, {"verb": eff["verb"], "effect": eff["id"]})
-        _open_effect_help(rt, conn, eff, "readback_mismatch", now=now)
-
-
-def _open_effect_help(rt: Runtime, conn: sqlite3.Connection, eff: sqlite3.Row, code: str, *, now: float) -> None:
-    """Help over one effect, inside the caller's transaction.
-
-    A request to a person (a helper or an approver) whose delivery is unknown
-    opens no help of its own: the job already waits on that person, and that
-    wait's deadline decides what happens next.
-    """
-    job_id = int(eff["job_id"])
-    if eff["act"] in ASK_KINDS or store.job(conn, job_id)["state"] not in _HELP_FROM:
-        return
-    help.open_help(rt, conn, job_id, step=eff["step"], stop_code=code, tried=f"{eff['verb']} {eff['id']}", now=now)
 
 
 # -- finishing ---------------------------------------------------------------------------------

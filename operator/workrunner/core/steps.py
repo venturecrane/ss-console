@@ -69,10 +69,16 @@ def _reuse(rt: Runtime, claim: Claim, step_id: str) -> bool:
     """Keep the step's saved result when it still holds; True when the cursor moved past the step."""
     step = claim.decl.step(step_id)
     row = rt.store.conn.execute(
-        "SELECT generation, fingerprints_json FROM step_results WHERE job_id = ? AND step = ? AND input_hash = ?",
+        "SELECT generation, source, fingerprints_json FROM step_results "
+        "WHERE job_id = ? AND step = ? AND input_hash = ?",
         (claim.job_id, step_id, _pre_hash(rt, claim, step_id)),
     ).fetchone()
-    if row is None or (step.fresh and int(row["generation"]) != claim.generation):
+    if row is None:
+        return False
+    # A helper's handed-back result carries no record of what it read, so like a fresh step's
+    # it holds only inside the generation that made it.
+    own_generation_only = step.fresh or row["source"] == "step_in"
+    if own_generation_only and int(row["generation"]) != claim.generation:
         return False
     if not _still_reads_the_same(rt, json.loads(row["fingerprints_json"])):
         return False

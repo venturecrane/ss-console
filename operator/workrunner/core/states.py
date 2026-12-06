@@ -27,6 +27,8 @@ TRANSITIONS: frozenset[tuple[str, str, str]] = frozenset(
         ("running", "queued", "paused_for_release"),
         ("running", "waiting_client", "question_asked"),
         ("running", "waiting_approval", "approval_requested"),
+        # A helper's handed-back act that still needs a person's check is held like any other.
+        ("queued", "waiting_approval", "approval_requested"),
         ("running", "waiting_help", "help_requested"),
         # An effect found unknown, or a read-back mismatch, while the job is not claimed.
         ("queued", "waiting_help", "help_requested"),
@@ -35,6 +37,9 @@ TRANSITIONS: frozenset[tuple[str, str, str]] = frozenset(
         ("waiting_client", "queued", "answered"),
         ("waiting_client", "queued", "cost_yes"),
         ("waiting_approval", "queued", "approved"),
+        # A re-run withdraws the open question or approval and starts the walk again.
+        ("waiting_client", "queued", "rerun_applied"),
+        ("waiting_approval", "queued", "rerun_applied"),
         ("waiting_help", "queued", "help_cleared"),
         ("waiting_help", "queued", "step_in_result"),
         # "Could not" is reached only through a wait refused or expired, or help failing.

@@ -39,6 +39,14 @@ class _Recorder:
         ).fetchone()
         return int(row[0]) > 0
 
+    def echo(self, job_id: int, field: str) -> int | None:
+        """The id named by ``field`` in the newest request delivered for the job: what a person replies to."""
+        found = None
+        for request in self.requests():
+            if request["body"].get("job_id") == job_id and field in request["body"]:
+                found = int(request["body"][field])
+        return found
+
     def requests(self) -> list[dict[str, Any]]:
         rows = self._conn.execute(
             "SELECT kind, idem_key, body_json FROM people_requests WHERE who = ? ORDER BY seq", (self.who,)

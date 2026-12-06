@@ -7,10 +7,13 @@ duplicate (same payload) or a conflict (different payload): the first wins and
 the later one is recorded, at apply time, so the record keeps arrival order.
 
 Payloads (``type`` is one of SIGNAL_TYPES):
-  answer        {"code": <question code or "cost_limit">, "value": str}
-  approval      {"approved": bool}
-  help_clear    {"clearance": str}
-  help_step_in  {"result": <the blocked step's result>}
+  answer        {"code": <question code or "cost_limit">, "value": str, "wait": <wait id from the question>}
+                (no "wait": kept for when the job asks that code, D10; never a cost answer)
+  approval      {"approved": bool, "wait": <wait id from the approval request>}
+  help_clear    {"help": <help row id>, "clearance": str, "applied": bool (over an act only)}
+  help_step_in  {"help": <help row id>, "result": <the blocked step's result>,
+                 "effects": {<key>: {"target": str, "payload": {...}}} (each act the step declares),
+                 or over an act only: "applied": bool}
   stop          {}
   rerun         {"inputs": {...}}
 
@@ -107,29 +110,40 @@ def _decide(rt: Runtime, conn: sqlite3.Connection, sig: sqlite3.Row, *, now: flo
     state = str(job(conn, job_id)["state"])
     decided = handler(rt, conn, job_id, payload, now) if state in applies else None
     if decided is not None:
+        if decided == "stored":
+            events.append(conn, job_id, "signal_stored", now, {"signal": int(sig["id"]), "code": payload.get("code")})
         return decided
-    if sig["type"] == "answer" and state not in _ENDED and payload.get("code") != waits.COST_QUESTION:
-        events.append(conn, job_id, "signal_stored", now, {"signal": int(sig["id"]), "code": payload.get("code")})
-        return "stored"
     events.append(conn, job_id, "signal_ignored", now, {"signal": int(sig["id"]), "type": sig["type"]})
     return "ignored"
 
 
+def _wait_id(payload: dict[str, Any]) -> int | None:
+    found = payload.get("wait")
+    return found if isinstance(found, int) and not isinstance(found, bool) else None
+
+
 def _answer(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float) -> str | None:
-    code, value = str(payload.get("code", "")), str(payload.get("value", ""))
+    """An answer applies only to the question it names (``wait``). One naming none, for a question
+    that is not open, is kept for when the job asks it (D10); for an open question it must name it.
+    """
+    code, value, wait_id = str(payload.get("code", "")), str(payload.get("value", "")), _wait_id(payload)
+    if wait_id is None:
+        if code == waits.COST_QUESTION or waits.has_open_question(conn, job_id, code):
+            return None
+        return "stored"
     if code != waits.COST_QUESTION:
-        return "applied" if waits.resolve_answer(rt, conn, job_id, code, value, now=now) else None
+        return "applied" if waits.resolve_answer(rt, conn, job_id, wait_id, code, value, now=now) else None
     said = value.strip().lower()
     if said not in ("yes", "no"):
         return None  # not a clear yes or no: the question stays open and its deadline decides
-    return "applied" if waits.resolve_cost(rt, conn, job_id, said == "yes", now=now) else None
+    return "applied" if waits.resolve_cost(rt, conn, job_id, wait_id, said == "yes", now=now) else None
 
 
 def _approval(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float) -> str | None:
-    approved = payload.get("approved")
-    if not isinstance(approved, bool):
+    approved, wait_id = payload.get("approved"), _wait_id(payload)
+    if not isinstance(approved, bool) or wait_id is None:
         return None
-    return "applied" if waits.resolve_approval(rt, conn, job_id, approved, now=now) else None
+    return "applied" if waits.resolve_approval(rt, conn, job_id, wait_id, approved, now=now) else None
 
 
 def _help_clear(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float) -> str | None:
@@ -139,9 +153,7 @@ def _help_clear(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dic
 def _help_step_in(
     rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float
 ) -> str | None:
-    if "result" not in payload:
-        return None
-    return "applied" if help.step_in_result(rt, conn, job_id, payload["result"], now=now) else None
+    return "applied" if help.step_in_result(rt, conn, job_id, payload, now=now) else None
 
 
 def _stop(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float) -> str | None:
@@ -149,13 +161,14 @@ def _stop(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str,
     row = job(conn, job_id)
     if row["stop_requested"]:
         return None
-    conn.execute("UPDATE jobs SET stop_requested = 1 WHERE id = ?", (job_id,))
+    # A re-run held before the stop is dropped: only one asked for after the stop restarts the job.
+    conn.execute("UPDATE jobs SET stop_requested = 1, pending_rerun_json = NULL WHERE id = ?", (job_id,))
     events.append(conn, job_id, "stop_requested", now, None)
     if row["state"] == "running":
         return "applied"
     waits.cancel_open_waits(conn, job_id, now=now)
     helped = help.cancel_open(conn, job_id, now=now)
-    end_stopped(conn, job_id, now=now)
+    end_stopped(rt, conn, job_id, now=now)
     if helped:
         reruns.after_help(rt, conn, job_id, now=now)
     return "applied"
@@ -174,7 +187,7 @@ _ANY = _LIVE + _ENDED
 
 # The one rule table: signal type -> (job states it can act in, the handler that tries).
 RULES: dict[str, tuple[tuple[str, ...], Handler]] = {
-    "answer": (("waiting_client",), _answer),
+    "answer": (_LIVE, _answer),
     "approval": (("waiting_approval",), _approval),
     "help_clear": (("waiting_help",), _help_clear),
     "help_step_in": (("waiting_help",), _help_step_in),
@@ -183,19 +196,11 @@ RULES: dict[str, tuple[tuple[str, ...], Handler]] = {
 }
 
 
-def end_stopped(conn: sqlite3.Connection, job_id: int, *, now: float, epoch: int | None = None) -> None:
-    """``stopped / stop_requested``. A stopped job is told nothing (D7), and nothing staged for it
-    and not yet attempted goes out: acts are cancelled, stale tells withdrawn.
+def end_stopped(rt: Runtime, conn: sqlite3.Connection, job_id: int, *, now: float, epoch: int | None = None) -> None:
+    """``stopped / stop_requested``. A stopped job is told nothing (D7), and nothing staged for it goes
+    out after the stop: whatever is still on its way is settled once (waits.settle_at_ending).
     """
-    rows = conn.execute(
-        "SELECT id, verb FROM effects WHERE job_id = ? AND act IN ('act', 'prepare') AND attempted = 0 "
-        "AND state IN ('held', 'pending') ORDER BY id",
-        (job_id,),
-    ).fetchall()
-    for row in rows:
-        conn.execute("UPDATE effects SET state = 'cancelled', updated_at = ? WHERE id = ?", (now, row["id"]))
-        events.append(conn, job_id, "effect_cancelled", now, {"verb": row["verb"], "effect": row["id"]})
-    waits.cancel_stale_tells(conn, job_id, now=now)
+    waits.settle_at_ending(rt, conn, job_id, now=now)
     store.transition(conn, job_id, "stopped", "stopped", now=now, epoch=epoch, reason="stop_requested")
 
 
@@ -225,5 +230,5 @@ def on_stopped(rt: Runtime, run: StepRun) -> Next:
     with rt.store.tx() as conn:
         store.fence(conn, run.job_id, run.claim.epoch)
         conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'stopped' WHERE id = ?", (now, run.attempt_id))
-        end_stopped(conn, run.job_id, now=now, epoch=run.claim.epoch)
+        end_stopped(rt, conn, run.job_id, now=now, epoch=run.claim.epoch)
     return "release"

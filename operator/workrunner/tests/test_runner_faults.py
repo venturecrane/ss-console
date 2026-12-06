@@ -147,11 +147,12 @@ def test_an_sqlite_error_on_one_job_neither_crashes_the_runner_nor_stops_the_oth
     try:
         assert _drive(runner, rt, fine, ("finished",)) == "finished"
         for _ in range(5):
-            runner.tick()  # the quarantined job is not claimed again, and nothing escapes the tick
+            runner.tick()  # the failed job is not claimed again, and nothing escapes the tick
     finally:
         runner.close()
-    assert broken in rt.set_aside
-    assert store.job(rt.store.conn, broken)["state"] == "running"  # recovered at the next start
+    # The runner's own failure is an obstacle like any other: the job waits on help.
+    assert broken not in rt.set_aside
+    assert store.job(rt.store.conn, broken)["state"] == "waiting_help"
     assert (rt.state_dir / "defects.log").read_text().count(f"job {broken}") == 1
 
 

@@ -42,40 +42,38 @@ NEVER_IMPORTED = frozenset({"jobs", "workspace_broker", "connectors"})
 
 
 def seat_terms(operator: Path = OPERATOR) -> set[str]:
+    """Every seat directory, live or decommissioned, by its slug."""
     names = {DECOMMISSIONED.sub("", d.name) for d in (operator / "customers").iterdir() if d.is_dir()}
-    return {n for n in names if "-" in n and n != "_template"}
+    return names - {"_template"}
 
 
 def lane_terms(operator: Path = OPERATOR) -> set[str]:
-    lanes = yaml.safe_load((operator / "contracts" / "job-lanes.yaml").read_text(encoding="utf-8"))
-    found: set[str] = set()
-
-    def walk(node: object) -> None:
-        if isinstance(node, dict):
-            for key, value in node.items():
-                if key == "skill" and isinstance(value, str) and "-" in value:
-                    found.add(value)
-                walk(value)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-
-    walk(lanes)
-    return found
+    """Every lane key in the job-lanes contract and every skill a lane names."""
+    lanes = yaml.safe_load((operator / "contracts" / "job-lanes.yaml").read_text(encoding="utf-8"))["lanes"]
+    return set(lanes) | {str(lane["skill"]) for lane in lanes.values() if lane.get("skill")}
 
 
 def connector_terms(operator: Path = OPERATOR) -> set[str]:
     return {d.name for d in (operator / "connectors").iterdir() if d.is_dir() and not d.name.startswith("_")}
 
 
-def hand_terms(path: Path = HAND_LIST) -> set[str]:
+def _hand_list(path: Path = HAND_LIST) -> dict[str, object]:
     with path.open("rb") as fh:
-        data = tomllib.load(fh)
-    return {term for words in data.values() for term in words}
+        return tomllib.load(fh)
+
+
+def hand_terms(path: Path = HAND_LIST) -> set[str]:
+    data = _hand_list(path)
+    return {str(term) for key, words in data.items() if key != "ordinary_words" for term in words}  # type: ignore[union-attr]
+
+
+def ordinary_words(path: Path = HAND_LIST) -> dict[str, str]:
+    """Data terms the runner may say because they are plain English it needs, each with its reason."""
+    return {str(k): str(v) for k, v in dict(_hand_list(path).get("ordinary_words", {})).items()}  # type: ignore[arg-type]
 
 
 def all_terms() -> set[str]:
-    return seat_terms() | lane_terms() | connector_terms() | hand_terms()
+    return (seat_terms() | lane_terms() | connector_terms() | hand_terms()) - set(ordinary_words())
 
 
 def connector_packages(operator: Path = OPERATOR) -> set[str]:
@@ -230,6 +228,14 @@ def test_every_source_yields_terms(source: object) -> None:
     assert source(), f"{source} yields no term: an emptied source would pass the scan silently"  # type: ignore[operator]
 
 
+def test_every_ordinary_word_is_still_a_data_term() -> None:
+    """The exemptions cannot rot: a word no longer a seat, lane or connector name leaves the list."""
+    data = seat_terms() | lane_terms() | connector_terms()
+    stale = sorted(set(ordinary_words()) - data)
+    assert stale == [], f"no longer a seat, lane or connector name, take out of ordinary_words: {stale}"
+    assert all(reason.strip() for reason in ordinary_words().values())
+
+
 def test_connector_packages_are_found() -> None:
     assert connector_packages(), "no connector package found: the import ban would name none"
 
@@ -296,3 +302,15 @@ def test_planted_rule_breaks_are_named(planted: Path) -> None:
     }
     for path, needle in expected.items():
         assert any(p.startswith(path + ":") and needle in p for p in problems), (path, problems)
+
+
+def test_a_one_word_seat_and_a_lane_key_are_named(planted: Path) -> None:
+    """Finding 10: names with no hyphen were never collected, so these passed the scan."""
+    lane = sorted(
+        set(yaml.safe_load((OPERATOR / "contracts" / "job-lanes.yaml").read_text())["lanes"]) - set(ordinary_words())
+    )[0]
+    seat = sorted(s for s in seat_terms() if "-" not in s and s not in ordinary_words())[0]
+    _append(planted / "core" / "drain.py", f"def run_{lane}_lane():\n    return {seat!r}\n")
+    hits = term_hits(planted, all_terms())
+    assert any(h.startswith("core/drain.py:") and repr(lane) in h for h in hits), hits
+    assert any(h.startswith("core/drain.py:") and repr(seat) in h for h in hits), hits

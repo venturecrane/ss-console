@@ -8,7 +8,14 @@ a kill cannot lose it. Nothing is told to the client while ``waiting_help``.
 Round trips are counted per generation from the help rows themselves, so a new
 generation starts with a fresh count and nothing has to remember to reset one.
 Once a generation has stepped in, every later block in it is a step-in too:
-the helper hands back the result of any step that blocks after that.
+the helper hands back the result of any step that blocks after that. A help
+row with no step (the kind could not be loaded, say) has no result to hand
+back, so it never becomes a step-in: it stays clearable for the time limit and
+the step-in limit together, then ends ``could_not``.
+
+Every answer from the helper names the help row it answers (``help`` in the
+signal, echoed from the request); an answer naming any other row, a closed
+one included, changes nothing.
 """
 
 from __future__ import annotations
@@ -17,7 +24,7 @@ import json
 import sqlite3
 from typing import Any
 
-from workrunner.core import crashpoint, effects, events, reruns, responses, steps, store, waits
+from workrunner.core import crashpoint, effects, events, reruns, responses, spend, steps, store, waits
 from workrunner.core.declaration import DEFAULT_HELP
 from workrunner.core.runtime import Claim, Next, Runtime, StepRun
 
@@ -58,8 +65,10 @@ def open_help(
         "SELECT COUNT(*), COALESCE(SUM(mode = 'step_in'), 0) FROM help_requests WHERE job_id = ? AND generation = ?",
         (job_id, generation),
     ).fetchone()
-    step_in = int(stepped) > 0 or int(opened) + 1 > limits["max_round_trips"]
+    step_in = step is not None and (int(stepped) > 0 or int(opened) + 1 > limits["max_round_trips"])
     window = limits["step_in_limit_s"] if step_in else limits["time_limit_s"]
+    if step is None:
+        window = limits["time_limit_s"] + limits["step_in_limit_s"]
     cur = conn.execute(
         "INSERT INTO help_requests (job_id, generation, step, stop_code, tried, mode, state, deadline, "
         "step_in_deadline, opened_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
@@ -144,66 +153,112 @@ def ctx_clearance(rt: Runtime, run: StepRun) -> str | None:
 # -- the helper's answers (called by signals.apply_pending, inside its transaction) ----------------
 
 
-def open_row(conn: sqlite3.Connection, job_id: int) -> sqlite3.Row | None:
+def named_row(conn: sqlite3.Connection, job_id: int, payload: dict[str, Any]) -> sqlite3.Row | None:
+    """The open help row an answer names, if it is this job's; a redelivered answer to a closed row is not."""
+    help_id = payload.get("help")
+    if not isinstance(help_id, int) or isinstance(help_id, bool):
+        return None
     return conn.execute(
-        "SELECT * FROM help_requests WHERE job_id = ? AND state = 'open' ORDER BY id DESC", (job_id,)
+        "SELECT * FROM help_requests WHERE id = ? AND job_id = ? AND state = 'open'", (help_id, job_id)
     ).fetchone()
 
 
-def _settle_acts(conn: sqlite3.Connection, help_row: sqlite3.Row, applied: bool, *, now: float) -> None:
-    """The helper's word on an act whose outcome was unknown or failed its read-back."""
+def _settle_acts(
+    rt: Runtime, conn: sqlite3.Connection, help_row: sqlite3.Row, applied: bool, *, now: float
+) -> list[int]:
+    """The helper's word on an act whose outcome was unknown or failed its read-back.
+
+    Not applied: back to pending under the same idem key. Applied, on a
+    receiver with a lookup: marked sent, so the normal read-back confirms it
+    (or finds it wrong again). Applied, with no lookup: confirmed on the
+    helper's word; those ids are returned so the help row records it.
+    """
     rows = conn.execute(
-        "SELECT id FROM effects WHERE job_id = ? AND generation = ? AND state IN ('unknown', 'failed') "
+        "SELECT * FROM effects WHERE job_id = ? AND generation = ? AND state IN ('unknown', 'failed') "
         "AND (? IS NULL OR step = ?) ORDER BY id",
         (help_row["job_id"], help_row["generation"], help_row["step"], help_row["step"]),
     ).fetchall()
-    for (effect_id,) in rows:
-        effects.resolve_after_help(conn, int(effect_id), applied=applied, now=now)
+    on_word: list[int] = []
+    for eff in rows:
+        effect_id = int(eff["id"])
+        if not applied:
+            effects.resolve_after_help(conn, effect_id, applied=False, now=now)
+        elif waits.lookup_of(rt, eff) is None:
+            effects.resolve_after_help(conn, effect_id, applied=True, now=now)
+            on_word.append(effect_id)
+        else:
+            conn.execute("UPDATE effects SET state = 'sent', updated_at = ? WHERE id = ?", (now, effect_id))
+    return on_word
+
+
+def _act_answer(
+    rt: Runtime, conn: sqlite3.Connection, help_row: sqlite3.Row, payload: dict[str, Any], *, now: float
+) -> dict[str, Any] | None:
+    """An answer over an act must say whether it happened; one that does not settles nothing."""
+    applied = payload.get("applied")
+    if not isinstance(applied, bool):
+        return None
+    return {"applied": applied, "confirmed_on_helpers_word": _settle_acts(rt, conn, help_row, applied, now=now)}
+
+
+def _close(conn: sqlite3.Connection, help_row: sqlite3.Row, state: str, *, now: float, **saved: Any) -> None:
+    conn.execute(
+        "UPDATE help_requests SET state = ?, clearance_json = ?, result_json = ?, closed_at = ? WHERE id = ?",
+        (
+            state,
+            json.dumps(saved["clearance"]) if "clearance" in saved else None,
+            json.dumps(saved["result"], sort_keys=True) if "result" in saved else None,
+            now,
+            help_row["id"],
+        ),
+    )
 
 
 def clear(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], *, now: float) -> bool:
     """``help_cleared``: back to queued at the same step with the clearance. An act obstacle needs the
     helper to say whether the act happened (``applied``); a clearance without it settles nothing.
     """
-    row = open_row(conn, job_id)
+    row = named_row(conn, job_id, payload)
     if row is None or row["mode"] != "clear":
         return False
-    applied = payload.get("applied")
+    saved: dict[str, Any] = {"clearance": str(payload.get("clearance", ""))}
     if row["stop_code"] in ACT_OBSTACLES:
-        if not isinstance(applied, bool):
+        settled = _act_answer(rt, conn, row, payload, now=now)
+        if settled is None:
             return False
-        _settle_acts(conn, row, applied, now=now)
-    clearance = str(payload.get("clearance", ""))
-    conn.execute(
-        "UPDATE help_requests SET state = 'cleared', clearance_json = ?, closed_at = ? WHERE id = ?",
-        (json.dumps(clearance), now, row["id"]),
-    )
+        saved["result"] = settled
+    if row["stop_code"] == "presumed_spend_at_cap":
+        spend.absorb_presumed(conn, job_id, int(row["generation"]))
+    _close(conn, row, "cleared", now=now, **saved)
     conn.execute("UPDATE jobs SET attempt = 0 WHERE id = ?", (job_id,))
     store.transition(conn, job_id, "queued", "help_cleared", now=now, data={"help": int(row["id"])})
     reruns.after_help(rt, conn, job_id, now=now)
     return True
 
 
-def step_in_result(rt: Runtime, conn: sqlite3.Connection, job_id: int, result: Any, *, now: float) -> bool:
-    """The helper hands back the blocked step's result: saved as that step's commit (D13) and the job goes
-    on from the next step, so the runner, not the helper, files and replies. On an act obstacle the
-    step-in means the helper did the act.
+def step_in_result(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], *, now: float) -> bool:
+    """The helper hands back the blocked step's result: saved as that step's commit (D13), with the acts
+    the step declares staged by the runner as if the step had staged them, and the job goes on from the
+    next step, so the runner, not the helper, files and replies. On an act obstacle the step-in says
+    whether the act happened, exactly as a clearance does.
     """
-    row = open_row(conn, job_id)
+    row = named_row(conn, job_id, payload)
     if row is None or row["mode"] != "step_in":
         return False
-    claim = _claim_for(rt, conn, row)
-    if row["stop_code"] not in ACT_OBSTACLES and claim is None:
-        return False
-    conn.execute(
-        "UPDATE help_requests SET state = 'stepped_in', result_json = ?, closed_at = ? WHERE id = ?",
-        (json.dumps(result, sort_keys=True), now, row["id"]),
-    )
-    store.transition(conn, job_id, "queued", "step_in_result", now=now, data={"help": int(row["id"])})
+    data = {"help": int(row["id"])}
     if row["stop_code"] in ACT_OBSTACLES:
-        _settle_acts(conn, row, True, now=now)
-    elif claim is not None:
-        _commit_handed_back(conn, claim, str(row["step"]), result, now=now)
+        settled = _act_answer(rt, conn, row, payload, now=now)
+        if settled is None:
+            return False
+        _close(conn, row, "stepped_in", now=now, result=settled)
+        store.transition(conn, job_id, "queued", "step_in_result", now=now, data=data)
+    else:
+        run = _handed_back_run(rt, conn, row, payload)
+        if run is None:
+            return False
+        _close(conn, row, "stepped_in", now=now, result=payload["result"])
+        store.transition(conn, job_id, "queued", "step_in_result", now=now, data=data)
+        _commit_handed_back(rt, conn, run, payload["result"], now=now)
     conn.execute("UPDATE jobs SET attempt = 0 WHERE id = ?", (job_id,))
     reruns.after_help(rt, conn, job_id, now=now)
     return True
@@ -219,16 +274,55 @@ def _claim_for(rt: Runtime, conn: sqlite3.Connection, help_row: sqlite3.Row) -> 
     return Claim(int(job["id"]), int(job["lease_epoch"]), int(job["generation"]), kind.decl, kind.dir)
 
 
-def _commit_handed_back(conn: sqlite3.Connection, claim: Claim, step_id: str, result: Any, *, now: float) -> None:
-    """Saved under the input hash of the step's last attempt, as if the step had returned it."""
+def _handed_back_run(
+    rt: Runtime, conn: sqlite3.Connection, help_row: sqlite3.Row, payload: dict[str, Any]
+) -> StepRun | None:
+    """The step attempt a step-in stands for, or None when the hand-back cannot be taken as it is.
+
+    Refused: no result, an act the step declares left out (or one it does not
+    declare), or acts the level does not let this routine take now.
+    """
+    claim = _claim_for(rt, conn, help_row)
+    if claim is None or "result" not in payload:
+        return None
+    step = claim.decl.step(str(help_row["step"]))
+    acts = _handed_back_acts(step.effects, payload.get("effects"))
+    if acts is None:
+        return None
     found = conn.execute(
         "SELECT input_hash FROM attempts WHERE job_id = ? AND generation = ? AND step = ? ORDER BY id DESC",
-        (claim.job_id, claim.generation, step_id),
+        (claim.job_id, claim.generation, step.id),
     ).fetchone()
-    input_hash = "" if found is None else str(found[0])
-    run = StepRun(claim=claim, step=claim.decl.step(step_id), number=0, input_hash=input_hash, attempt_id=0)
+    run = StepRun(claim=claim, step=step, number=0, input_hash="" if found is None else str(found[0]), attempt_id=0)
+    run.effects.extend(acts)
+    if effects.level_refuses(rt, run):
+        return None
+    return run
+
+
+def _handed_back_acts(declared: tuple[str, ...], given: Any) -> list[dict[str, Any]] | None:
+    """Each declared act as ``{key: {"target", "payload"}}``, in the shape Ctx.effect stages."""
+    if not declared:
+        return [] if not given else None
+    if not isinstance(given, dict):
+        return None
+    out: list[dict[str, Any]] = []
+    for key, spec in given.items():
+        verb = str(key).partition(":")[0]
+        if verb not in declared or not isinstance(spec, dict):
+            return None
+        if not isinstance(spec.get("target"), str) or not isinstance(spec.get("payload"), dict):
+            return None
+        out.append({"key": str(key), "verb": verb, "target": spec["target"], "payload": spec["payload"]})
+    return out if {a["verb"] for a in out} == set(declared) else None
+
+
+def _commit_handed_back(rt: Runtime, conn: sqlite3.Connection, run: StepRun, result: Any, *, now: float) -> None:
+    """Saved under the input hash of the step's last attempt, its acts staged through the one staging path."""
+    claim = run.claim
     steps.commit_result(conn, run, result, source="step_in", now=now)
-    following = claim.decl.next_after(step_id)
+    effects.stage_step_effects(rt, conn, run, now=now)
+    following = claim.decl.next_after(run.step.id)
     conn.execute(
         "UPDATE jobs SET cursor_step = ? WHERE id = ?",
         (following if following is not None else steps.DONE_CURSOR, claim.job_id),
@@ -238,12 +332,35 @@ def _commit_handed_back(conn: sqlite3.Connection, claim: Claim, step_id: str, re
         responses.stage_here_it_is(conn, claim.job_id, needs, now=now)
 
 
+def newest_open(conn: sqlite3.Connection, job_id: int) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT * FROM help_requests WHERE job_id = ? AND state = 'open' ORDER BY id DESC", (job_id,)
+    ).fetchone()
+
+
 def cancel_open(conn: sqlite3.Connection, job_id: int, *, now: float) -> bool:
     """A stop during help closes the help row. True when one was open."""
-    row = open_row(conn, job_id)
+    row = newest_open(conn, job_id)
     if row is None:
         return False
     conn.execute("UPDATE help_requests SET state = 'cancelled', closed_at = ? WHERE id = ?", (now, row["id"]))
+    return True
+
+
+def open_for_runner_defect(rt: Runtime, job_id: int, detail: str) -> bool:
+    """The runner failed on this job and set it aside: a person is asked, in a fresh transaction.
+
+    Only from running or queued (a job waiting on a person is already in a
+    person's hands). A reservation the killed step left is presumed spend, as
+    after a kill. True when help was opened.
+    """
+    with rt.store.tx() as conn:
+        row = store.job(conn, job_id)
+        if row["state"] not in ("running", "queued"):
+            return False
+        store.presume_reserved(conn, job_id)
+        step = row["cursor_step"] or None
+        open_help(rt, conn, job_id, step=step, stop_code="runner_defect", tried=detail, now=rt.now())
     return True
 
 
@@ -251,8 +368,8 @@ def cancel_open(conn: sqlite3.Connection, job_id: int, *, now: float) -> bool:
 
 
 def expire_due(rt: Runtime) -> None:
-    """Tick phase 2: a help row past ``time_limit_s`` turns step-in (``step_in_started``); a step-in past
-    ``step_in_limit_s`` records ``help_expired`` and ends ``could_not / step_in_unanswered``.
+    """Tick phase 2: a help row past ``time_limit_s`` turns step-in (``step_in_started``); a step-in, or a
+    row with no step past both limits, records ``help_expired`` and ends ``could_not / step_in_unanswered``.
     """
     now = rt.now()
     rows = rt.store.conn.execute(
@@ -267,10 +384,10 @@ def expire_due(rt: Runtime) -> None:
             row = conn.execute("SELECT * FROM help_requests WHERE id = ?", (help_id,)).fetchone()
             if row is None or row["state"] != "open":
                 continue
-            if row["mode"] == "clear":
+            if row["mode"] == "clear" and row["step"] is not None:
                 _switch_to_step_in(rt, conn, row, now=now)
             else:
-                _expire_step_in(rt, conn, row, now=now)
+                _expire(rt, conn, row, now=now)
 
 
 def _switch_to_step_in(rt: Runtime, conn: sqlite3.Connection, row: sqlite3.Row, *, now: float) -> None:
@@ -286,7 +403,7 @@ def _switch_to_step_in(rt: Runtime, conn: sqlite3.Connection, row: sqlite3.Row, 
     _stage_request(conn, job, int(row["id"]), "step_in", data, now=now)
 
 
-def _expire_step_in(rt: Runtime, conn: sqlite3.Connection, row: sqlite3.Row, *, now: float) -> None:
+def _expire(rt: Runtime, conn: sqlite3.Connection, row: sqlite3.Row, *, now: float) -> None:
     job_id = int(row["job_id"])
     conn.execute("UPDATE help_requests SET state = 'expired', closed_at = ? WHERE id = ?", (now, row["id"]))
     events.append(conn, job_id, "help_expired", now, {"help": int(row["id"])})
