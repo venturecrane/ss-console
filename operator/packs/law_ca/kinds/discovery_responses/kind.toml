@@ -24,7 +24,7 @@ time_limit_s = 86400
 step_in_limit_s = 172800
 
 [questions.which_set]
-text = "which discovery to answer: more than one set served on our client is waiting for responses. Please name the set (for example, the requests for admission, set one)."
+text = "which discovery to answer: your request could mean more than one set served on our client that is waiting for responses. Please name the set (for example, the requests for admission, set one)."
 
 [questions.named_set_not_awaiting]
 text = "which discovery to answer: a paper your request named is not waiting for our client's response (it is our client's own set, one already answered, or one served on another party). Please name the discovery served on our client that you want answered."

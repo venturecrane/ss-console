@@ -173,12 +173,13 @@ def _form_item(r: dict[str, Any], pages: Pages, out: dict[str, Any]) -> str | No
         return f"item {number!r}: a form item number must be a string such as '2.1'"
     number = number.strip()
     out["number"], out["text"] = number, FORM_ITEMS.get(number)  # the public form's words, never the reader's
+    # A checked box is a drawn mark: the reader sees it on the page image, and code cannot check it on
+    # any page, text layer or not, since every item number is printed whether or not it is checked.
+    out["checked_by"] = "agent"
     page = r.get("page")
     raw = pages.get(page) if isinstance(page, int) else None
     if raw is None:
         return None
-    # On a text layer every item number is printed, checked or not: only the reader saw which boxes are checked.
-    out["checked_by"] = "agent"
     if re.search(rf"(?<![\d.]){re.escape(number)}(?![\d])(?!\.\d)", margins.page_text(raw)) is None:
         return f"item {number}: not on page {page}"
     return None
@@ -251,7 +252,7 @@ def read_set(finding: dict[str, Any], set_type: str, pages: Pages) -> SetReading
         "requests": out,
         "runs": [{"heading": _anchor(x.get("heading")), "first": x.get("first"), "last": x.get("last")} for x in runs],
     }
-    if any(o.get("checked_by") == "agent" for o in out):
+    if numbering_of(set_type) == "form":
         result["form_selection_unverified"] = True  # a flag for the draft's notes, not a stop
     irregular = ""
     if not failures:

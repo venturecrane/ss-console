@@ -144,7 +144,8 @@ class ScriptedModel:
                     "tool_call": {"name": "open_pages", "input": {"file": file_id, "first": unopened[0], "last": last}}
                 }
         for (file_id, page), text in sorted(seen["pages"].items()):
-            if text is None and (file_id, page) not in seen["images"]:
+            # A scan has only its image; a form's checked boxes show only on the image (ruling R2).
+            if (text is None or file_id in self._form_files()) and (file_id, page) not in seen["images"]:
                 return {"tool_call": {"name": "page_image", "input": {"file": file_id, "page": page}}}
         return None
 
@@ -164,6 +165,7 @@ class ScriptedModel:
                     "propounded_by": c["propounded_by"],
                     "propounded_to": c["propounded_to"],
                     "set_type": c["set_type"] or "other",
+                    "kind": c.get("kind", "other") if c["set_type"] is None else None,
                     "set_number": c["set_number"],
                     "date_served": c["date_served"],
                     "is_response": c.get("not_owed_because") == "is_a_response",
@@ -176,7 +178,7 @@ class ScriptedModel:
         for owed in self.key["owed_sets"]:
             sets.append(self._read_set(owed, seen, brief))
         return {
-            "ask_names": variants[0]["answers"] if variants else [],
+            "ask_refers": [[f] for f in variants[0]["answers"]] if variants else [],
             "candidates": candidates,
             "sets": sets,
             "caption": {k: v for k, v in (self.key.get("caption") or {}).items()} or None,
@@ -250,13 +252,16 @@ class ScriptedModel:
             return True
         return self.fault == "wrong_anchor_once" and "An earlier reading" not in brief
 
+    def _form_files(self) -> set[str]:
+        return {o["file"] for o in self.key["owed_sets"] if o["set_type"] == "form_interrogatories"}
+
     def _form_items(self, file_id: str, seen: dict[str, Any]) -> list[dict[str, Any]]:
         """The checked boxes, read off each page as shown: text or image."""
         items = []
         for (fid, page), shown in sorted(seen["pages"].items()):
             if fid != file_id:
                 continue
-            text = shown if shown is not None else seen["images"][(fid, page)]
+            text = seen["images"].get((fid, page)) or shown or ""
             items += [{"number": n, "page": page} for n in _CHECKED.findall(text)]
         return items
 

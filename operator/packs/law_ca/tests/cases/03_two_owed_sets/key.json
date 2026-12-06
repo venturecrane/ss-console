@@ -1,7 +1,6 @@
 {
   "outcome": {
-    "kind": "question",
-    "code": "which_set"
+    "kind": "read"
   },
   "candidates": [
     {

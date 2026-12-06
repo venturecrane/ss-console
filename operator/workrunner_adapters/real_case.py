@@ -10,15 +10,23 @@ reach the output. It runs in the client's workspace, where the papers are;
 pymupdf (and python-docx, for a Word file) are imported inside the commands
 that need them, so this module imports with the standard library alone.
 
-BUILD. Each PDF or DOCX under ``--src`` (any depth, sorted by path) becomes
-``files/<id>/`` with ``meta.json`` (name, folder as found under --src, date of
-the file, page count) and one file per page:
+BUILD. Each PDF or DOCX under ``--src`` (any depth, sorted by path), and each
+PDF or DOCX attached to a saved email there (``.eml`` read with the standard
+library; ``.msg`` with extract-msg, imported inside the command: without it
+every .msg is counted in ``msg_skipped`` and the summary says so), becomes
+``files/<id>/`` with ``meta.json`` (name, folder as found under --src or, for
+an attachment, the email it came in, date of the file or of the email, page
+count), the paper itself as ``source.pdf`` (so any page can be rendered as an
+image when the reader asks: a form's checked boxes show only on the image) and
+one file per page:
 
 - ``pages/<n>.txt``: a page WITH a text layer, its text in reading order
   (pymupdf ``get_text("text", sort=True)``). The pleading line numbers come out
   at line starts or as a block of their own; the pack's margin rule strips both.
-- ``pages/<n>.png``: a page with NO usable text layer, rendered at 150 dpi in
-  grey. There is no text file for it, so code can never treat it as text.
+- ``pages/<n>.scan``: an empty marker for a page with NO usable text layer, so
+  code can never treat it as text.
+
+Every other file is skipped and counted by type (``skipped_by_type``).
 
 The text-layer rule is the reading's own (packs/law_ca/discovery/pages.py,
 ``usable_text_layer``): at least 200 letters, and a page 60% or more covered by
@@ -48,6 +56,7 @@ import json
 import secrets
 import string
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -71,28 +80,28 @@ def _image_cover(page: Any) -> float:
     return min(covered / area, 1.0)
 
 
-def extract_pdf(path: Path, pages_dir: Path) -> tuple[int, int]:
-    """Write one file per page; returns (pages with text, pages rendered as images)."""
+def extract_pdf(source: Path, pages_dir: Path) -> tuple[int, int]:
+    """One file per page beside the kept source PDF; returns (pages with text, pages with none)."""
     import pymupdf  # pyright: ignore[reportMissingImports] - here, not at the top: CI collects this module without it
 
     texts = scans = 0
-    with pymupdf.open(path) as doc:
+    with pymupdf.open(source) as doc:
         for number, page in enumerate(doc, start=1):
             text = page.get_text("text", sort=True)
             if usable_text_layer(text, _image_cover(page)):
                 (pages_dir / f"{number}.txt").write_text(text, encoding="utf-8")
                 texts += 1
             else:
-                pix = page.get_pixmap(dpi=RENDER_DPI, colorspace=pymupdf.csGRAY)
-                (pages_dir / f"{number}.png").write_bytes(pix.tobytes("png"))
+                # A marker only: the case-folder Doorway renders the page from source.pdf when it is asked.
+                (pages_dir / f"{number}.scan").write_bytes(b"")
                 scans += 1
     return texts, scans
 
 
-def extract_docx(path: Path, pages_dir: Path) -> tuple[int, int]:
+def extract_docx(source: Path, pages_dir: Path) -> tuple[int, int]:
     import docx  # pyright: ignore[reportMissingImports] - python-docx, here for the same reason as pymupdf
 
-    document = docx.Document(str(path))
+    document = docx.Document(str(source))
     lines = [p.text for p in document.paragraphs]
     lines += [cell.text for table in document.tables for row in table.rows for cell in row.cells]
     text = "\n".join(line for line in lines if line.strip())
@@ -101,6 +110,98 @@ def extract_docx(path: Path, pages_dir: Path) -> tuple[int, int]:
 
 
 EXTRACTORS = {".pdf": extract_pdf, ".docx": extract_docx}
+EMAILS = (".eml", ".msg")
+
+
+@dataclass
+class Paper:
+    """One paper to become a file of the case: a file under --src, or an attachment of a saved email."""
+
+    name: str
+    folder: str
+    date: str
+    data: bytes
+
+    @property
+    def suffix(self) -> str:
+        return Path(self.name).suffix.lower()
+
+
+@dataclass
+class Found:
+    papers: list[Paper] = field(default_factory=list)
+    skipped_by_type: dict[str, int] = field(default_factory=dict)
+    msg_skipped: int = 0
+    attachments: int = 0
+
+    def skip(self, kind: str) -> None:
+        self.skipped_by_type[kind] = self.skipped_by_type.get(kind, 0) + 1
+
+    def attach(self, name: str, data: Any, folder: str, date: str) -> None:
+        """An email attachment: a PDF or DOCX becomes a paper; anything else is counted by its type."""
+        kind = Path(name or "").suffix.lower() or "(none)"
+        if kind in EXTRACTORS and isinstance(data, bytes):
+            self.papers.append(Paper(name, folder, date, data))
+            self.attachments += 1
+        else:
+            self.skip(f"attachment {kind}")
+
+
+def _file_date(path: Path) -> str:
+    return dt.date.fromtimestamp(path.stat().st_mtime).isoformat()
+
+
+def _from_eml(path: Path, folder: str, found: Found) -> None:
+    import email
+    import email.policy
+    import email.utils
+
+    message = email.message_from_bytes(path.read_bytes(), policy=email.policy.default)
+    try:
+        date = email.utils.parsedate_to_datetime(str(message["Date"])).date().isoformat()
+    except (TypeError, ValueError):
+        date = _file_date(path)
+    for part in message.walk():
+        name = part.get_filename()
+        if name:
+            found.attach(name, part.get_payload(decode=True), folder, date)
+
+
+def _from_msg(path: Path, folder: str, found: Found) -> None:
+    try:
+        import extract_msg  # pyright: ignore[reportMissingImports] - here: CI imports this module without it
+    except ImportError:
+        found.msg_skipped += 1
+        return
+    message = extract_msg.openMsg(str(path))
+    try:
+        when = getattr(message, "date", None)
+        date = when.date().isoformat() if isinstance(when, dt.datetime) else _file_date(path)
+        for att in message.attachments:
+            name = getattr(att, "longFilename", None) or getattr(att, "shortFilename", None) or ""
+            found.attach(str(name), getattr(att, "data", None), folder, date)
+    finally:
+        message.close()
+
+
+def gather(src: Path) -> Found:
+    """Every paper under --src, emails opened for their attachments; what is left out, counted by type."""
+    found = Found()
+    for path in sorted(p for p in src.rglob("*") if p.is_file()):
+        rel = str(path.parent.relative_to(src)) if path.parent != src else ""
+        kind = path.suffix.lower()
+        if kind in EXTRACTORS:
+            found.papers.append(Paper(path.name, rel, _file_date(path), path.read_bytes()))
+        elif kind in EMAILS:
+            # An attachment's folder is the email it came in, so a person can find the paper again.
+            in_email = f"{rel}/{path.name}" if rel else path.name
+            try:
+                (_from_eml if kind == ".eml" else _from_msg)(path, in_email, found)
+            except Exception:  # noqa: BLE001 - one unreadable email is counted; the rest of the matter still builds
+                found.skip(f"unreadable {kind}")
+        else:
+            found.skip(kind or "(none)")
+    return found
 
 
 def _parties(client: str, parties: list[str]) -> list[dict[str, Any]]:
@@ -119,34 +220,30 @@ def _same(a: str, b: str) -> bool:
     return " ".join(a.casefold().split()) == " ".join(b.casefold().split())
 
 
+def _write_paper(paper: Paper, folder: Path) -> tuple[int, int] | None:
+    """The paper's pages beside its kept source; None when it cannot be read."""
+    (folder / "pages").mkdir(parents=True)
+    source = folder / f"source{paper.suffix}"
+    source.write_bytes(paper.data)
+    try:
+        return EXTRACTORS[paper.suffix](source, folder / "pages")
+    except Exception:  # noqa: BLE001 - one broken or locked file is counted; the rest of the matter still builds
+        return None
+
+
 def build(src: Path, out: Path, *, matter: str, ask: str, client: str, parties: list[str]) -> dict[str, Any]:
     if out.exists() and any(out.iterdir()):
         raise SystemExit(f"{out} is not empty; a case is built into a new folder")
-    found = sorted(p for p in src.rglob("*") if p.is_file())
-    papers = [p for p in found if p.suffix.lower() in EXTRACTORS]
-    width = max(2, len(str(len(papers))))
-    counts = {
-        "files": 0,
-        "pages": 0,
-        "text_pages": 0,
-        "scan_pages": 0,
-        "unreadable": 0,
-        "skipped": len(found) - len(papers),
-    }
-    for i, path in enumerate(papers, start=1):
+    out.mkdir(parents=True, exist_ok=True)  # a matter with no paper still gets its case.json
+    found = gather(src)
+    width = max(2, len(str(len(found.papers))))
+    counts = {"files": 0, "pages": 0, "text_pages": 0, "scan_pages": 0, "unreadable": 0}
+    for i, paper in enumerate(found.papers, start=1):
         folder = out / "files" / f"f{i:0{width}d}"
-        (folder / "pages").mkdir(parents=True)
-        try:
-            texts, scans = EXTRACTORS[path.suffix.lower()](path, folder / "pages")
-        except Exception:  # noqa: BLE001 - one broken or locked file is counted; the rest of the matter still builds
-            counts["unreadable"] += 1
-            texts = scans = 0
-        meta = {
-            "name": path.name,
-            "folder": str(path.parent.relative_to(src)) if path.parent != src else "",
-            "date": dt.date.fromtimestamp(path.stat().st_mtime).isoformat(),
-            "pages": texts + scans,
-        }
+        pages = _write_paper(paper, folder)
+        texts, scans = pages if pages is not None else (0, 0)
+        counts["unreadable"] += pages is None
+        meta = {"name": paper.name, "folder": paper.folder, "date": paper.date, "pages": texts + scans}
         (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
         counts["files"] += 1
         counts["pages"] += texts + scans
@@ -154,7 +251,14 @@ def build(src: Path, out: Path, *, matter: str, ask: str, client: str, parties: 
         counts["scan_pages"] += scans
     case = {"matter": matter, "ask": ask, "our_client": client, "parties": _parties(client, parties)}
     (out / "case.json").write_text(json.dumps(case, indent=2) + "\n", encoding="utf-8")
-    return {"built": out.name, **counts}
+    return {
+        "built": out.name,
+        **counts,
+        "attachments": found.attachments,
+        "skipped": sum(found.skipped_by_type.values()),
+        "skipped_by_type": dict(sorted(found.skipped_by_type.items())),
+        "msg_skipped": found.msg_skipped,
+    }
 
 
 # -- the key template ------------------------------------------------------------------------------
@@ -183,7 +287,7 @@ def _file_listing(case: Path) -> list[dict[str, Any]]:
     out = []
     for d in sorted((case / "files").iterdir()):
         meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-        scans = sorted(int(p.name.split(".")[0]) for p in (d / "pages").glob("*.png"))
+        scans = sorted(int(p.name.split(".")[0]) for p in (d / "pages").iterdir() if p.suffix in (".scan", ".png"))
         out.append(
             {"id": d.name, "name": meta["name"], "folder": meta["folder"], "pages": meta["pages"], "scan_pages": scans}
         )
@@ -305,6 +409,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         line = _run_check_image(args)
     print(json.dumps(line, sort_keys=True))
+    if line.get("msg_skipped"):
+        # Loud, not a quiet count: served papers often arrive only as attachments to saved emails.
+        print(f"msg_skipped: {line['msg_skipped']} .msg emails were not opened: install extract-msg", file=sys.stderr)
     return 0 if line.get("ok", True) else 1
 
 

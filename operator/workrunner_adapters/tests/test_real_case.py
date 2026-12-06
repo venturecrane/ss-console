@@ -8,6 +8,8 @@ library.
 
 from __future__ import annotations
 
+import base64
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -56,7 +58,7 @@ def _build(tmp_path: Path) -> Path:
     src = tmp_path / "src" / "Discovery"
     src.mkdir(parents=True)
     _pleading_pdf(src / "Special Interrogatories Set One.pdf")
-    (src / "notes.eml").write_text("not a paper")
+    (src / "notes.txt").write_text("not a paper")
     out = tmp_path / "case"
     line = real_case.build(
         tmp_path / "src",
@@ -73,7 +75,10 @@ def _build(tmp_path: Path) -> Path:
         "text_pages": 1,
         "scan_pages": 1,
         "unreadable": 0,
+        "attachments": 0,
         "skipped": 1,
+        "skipped_by_type": {".txt": 1},
+        "msg_skipped": 0,
     }
     return out
 
@@ -81,7 +86,8 @@ def _build(tmp_path: Path) -> Path:
 def test_a_pleading_page_keeps_its_text_and_an_image_page_is_rendered(tmp_path: Path) -> None:
     case = _build(tmp_path)
     pages = case / "files" / "f01" / "pages"
-    assert sorted(p.name for p in pages.iterdir()) == ["1.txt", "2.png"]
+    assert sorted(p.name for p in pages.iterdir()) == ["1.txt", "2.scan"]
+    assert (case / "files" / "f01" / "source.pdf").is_file()
     meta = json.loads((case / "files" / "f01" / "meta.json").read_text())
     assert meta["folder"] == "Discovery" and meta["pages"] == 2
     text = margins.page_text((pages / "1.txt").read_text())
@@ -95,6 +101,9 @@ def test_the_doorway_serves_a_rendered_page_as_its_image_and_no_text(tmp_path: P
     assert doorway.read("page_text", {"matter": "M-1", "file": "f01", "page": 2}) == {"text": None}
     image = doorway.read("page_image", {"matter": "M-1", "file": "f01", "page": 2})
     assert image["extension"] == "png"
+    # A page WITH a text layer is rendered too: a form's checked boxes show only on the image (R2).
+    text_page = doorway.read("page_image", {"matter": "M-1", "file": "f01", "page": 1})
+    assert text_page["extension"] == "png" and base64.b64decode(text_page["data_b64"]).startswith(b"\x89PNG")
     assert doorway.read("files", {"matter": "M-1"})[0]["pages"] == 2
 
 
@@ -195,6 +204,8 @@ def test_cases_mode_runs_every_case_writes_the_result_file_and_reports_no_key(tm
     assert lines[2]["compare"] == "no_key" and lines[2]["outcome"]["kind"] == "could_not_run"
     summary = lines[3]["summary"]
     assert (summary["cases"], summary["read"], summary["question"], summary["could_not_run"]) == (3, 1, 1, 1)
+    assert all(isinstance(line["wall_s"], float) for line in lines[:3])
+    assert set(summary["wall_s_per_case"]) == {line["case"] for line in lines[:3]}
 
 
 def test_the_module_imports_with_the_standard_library_alone() -> None:
@@ -208,3 +219,39 @@ def test_the_module_imports_with_the_standard_library_alone() -> None:
         [sys.executable, "-c", probe], cwd=operator, capture_output=True, text=True, check=False
     )
     assert done.returncode == 0 and done.stdout.strip() == "True", done.stderr
+
+
+def _email_with(tmp: Path, attachment: tuple[str, bytes] | None) -> bytes:
+    from email.message import EmailMessage
+
+    message = EmailMessage()
+    message["Subject"], message["Date"] = "served papers", "Mon, 05 Oct 2026 09:00:00 -0700"
+    message.set_content("attached")
+    if attachment is not None:
+        message.add_attachment(attachment[1], maintype="application", subtype="pdf", filename=attachment[0])
+    message.add_attachment(b"picture", maintype="image", subtype="jpeg", filename="photo.jpg")
+    return message.as_bytes()
+
+
+def test_papers_attached_to_saved_emails_become_files_and_skips_are_counted_by_type(tmp_path: Path) -> None:
+    pymupdf = pytest.importorskip("pymupdf")
+    pdf = tmp_path / "made.pdf"
+    _pleading_pdf(pdf)
+    src = tmp_path / "src" / "Mail"
+    src.mkdir(parents=True)
+    (src / "From opposing counsel.eml").write_bytes(
+        _email_with(tmp_path, ("Special Interrogatories.pdf", pdf.read_bytes()))
+    )
+    (src / "Saved.msg").write_bytes(b"not opened here")
+    (src / "scan.jpg").write_bytes(b"x")
+    line = real_case.build(tmp_path / "src", tmp_path / "case", matter="M-1", ask="a", client="Rowan Pell", parties=[])
+    meta = json.loads((tmp_path / "case" / "files" / "f01" / "meta.json").read_text())
+    assert (meta["name"], meta["folder"], meta["date"]) == (
+        "Special Interrogatories.pdf",
+        "Mail/From opposing counsel.eml",
+        "2026-10-05",
+    )
+    assert line["files"] == 1 and line["attachments"] == 1 and pymupdf is not None
+    assert line["skipped_by_type"][".jpg"] == 1 and line["skipped_by_type"]["attachment .jpg"] == 1
+    if importlib.util.find_spec("extract_msg") is None:
+        assert line["msg_skipped"] == 1  # never silently: the summary and the command's stderr both say so

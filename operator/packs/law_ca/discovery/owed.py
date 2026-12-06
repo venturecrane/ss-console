@@ -117,16 +117,17 @@ def decide(
         reason = "is_a_response"
     elif names_party(candidate.get("propounded_by"), our_client):
         reason = "propounded_by_our_client"
-    elif answered:
+    if set_type_of(candidate.get("set_type")) is None:
+        # A paper on no list (a notice, a declaration) is listed apart; who it names decides nothing.
+        return Decision(owed=None, not_owed_because=None, excluded=reason is not None)
+    if reason is None and answered:
         reason = "already_answered"
-    else:
+    elif reason is None:
         responding = _responding(candidate, our_client, parties)
         if responding == "other":
             reason = "served_on_another_party"
         elif responding == "unknown":
             return Decision(owed=None, not_owed_because=None, excluded=False, party_unknown=True)
-    if set_type_of(candidate.get("set_type")) is None:
-        return Decision(owed=None, not_owed_because=None, excluded=reason is not None)
     return Decision(owed=reason is None, not_owed_because=reason, excluded=reason is not None)
 
 
@@ -139,23 +140,43 @@ class Selection:
     named_not_owed: tuple[str, ...] = ()
 
 
-def select(owed_files: list[str], not_owed_files: list[str], ask_names: list[str]) -> Selection:
+def select(owed_files: list[str], not_owed_files: list[str], ask_refers: list[list[str]]) -> Selection:
     """Which owed sets to answer, or which question to ask.
 
-    An ask that names a paper that is not awaiting our client's response asks
-    ``named_set_not_awaiting``; an ask naming owed sets only goes on with all of
-    them. With no paper named: one owed set goes on, none asks
-    ``served_missing``, more than one asks ``which_set``.
+    ``ask_refers`` holds, per thing the request names, the papers it could mean.
+    A request that names no paper means every set awaiting our client's
+    response: all of them go on (none: ``served_missing``). Each thing named
+    must fit exactly one awaiting set: one that fits only papers not awaiting
+    us asks ``named_set_not_awaiting``; one that fits more than one awaiting
+    set asks ``which_set``.
     """
-    named = set(ask_names)
-    named_not_owed = tuple(f for f in not_owed_files if f in named)
+    owed, not_owed = set(owed_files), set(not_owed_files)
+    groups = [[f for f in g if f in owed or f in not_owed] for g in ask_refers]
+    groups = [g for g in groups if g]
+    if not groups:
+        return Selection(tuple(owed_files), None) if owed_files else Selection((), "served_missing")
+    chosen: list[str] = []
+    named_not_owed: list[str] = []
+    ambiguous = False
+    for g in groups:
+        awaiting = [f for f in g if f in owed]
+        if not awaiting:
+            named_not_owed += [f for f in g if f not in named_not_owed]
+        elif len(awaiting) > 1:
+            ambiguous = True
+        elif awaiting[0] not in chosen:
+            chosen.append(awaiting[0])
     if named_not_owed:
-        return Selection((), "named_set_not_awaiting", named_not_owed)
-    chosen = tuple(f for f in owed_files if f in named)
-    if chosen:
-        return Selection(chosen, None)
-    if not owed_files:
-        return Selection((), "served_missing")
-    if len(owed_files) == 1:
-        return Selection(tuple(owed_files), None)
-    return Selection((), "which_set")
+        return Selection((), "named_set_not_awaiting", tuple(named_not_owed))
+    if ambiguous:
+        return Selection((), "which_set")
+    return Selection(tuple(f for f in owed_files if f in chosen), None)
+
+
+def type_from_title(text: str) -> str | None:
+    """The set type a paper's printed title names for certain, from its text layer; None when none does."""
+    for key, entry in SET_TYPES.items():
+        for title in entry.get("titles", []):
+            if re.search(loose(title), text, re.IGNORECASE):
+                return key
+    return None

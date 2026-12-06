@@ -6,15 +6,25 @@ system's adapter will on a seat. Nothing is filed in step 1b, so ``perform``
 refuses: a rehearsal that tries to act is a fault, not a quiet success.
 
 A page is ``pages/<n>.txt`` (a text layer), or a page with NO text layer:
-``pages/<n>.png``, the rendered page of a real case (real_case.py), or
+``pages/<n>.scan``, an empty marker in a case built from real papers
+(real_case.py), ``pages/<n>.png`` in a case built before the marker, or
 ``pages/<n>.scan.txt`` in a fictional case, a careful reader's transcription
-standing in for the picture. ``page_text`` returns None for either, and
-``page_image`` returns the file's bytes.
+standing in for the picture. ``page_text`` returns None for each of them.
+
+``page_image`` works for ANY page, because a form's checked boxes are drawn
+marks that only the image shows: a real case keeps its source PDF as
+``files/<id>/source.pdf`` and the page is rendered from it when asked
+(pymupdf imported inside the call, so this module imports with the standard
+library alone); otherwise the page's own file is the image.
+
+The listing carries each file's ``sha256`` (of its source PDF, else of its
+pages), so the same bytes filed twice can be known as one paper.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -23,6 +33,8 @@ from workrunner.ports.errors import NotSupported
 
 SNIPPET_CHARS = 160
 MAX_HITS = 50
+RENDER_DPI = 150
+SOURCE_PDF = "source.pdf"
 
 
 class CaseFolderDoorway:
@@ -57,7 +69,7 @@ class CaseFolderDoorway:
         out = []
         for d in self._file_dirs():
             meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-            out.append({"id": d.name, **meta, "pages": self._page_count(d), "by_runner": False})
+            out.append({"id": d.name, **meta, "pages": self._page_count(d), "sha256": _digest(d), "by_runner": False})
         return out
 
     def _page_path(self, file_id: str, page: int) -> tuple[Path, str]:
@@ -65,7 +77,13 @@ class CaseFolderDoorway:
         folder = self.case_dir / "files" / file_id / "pages"
         if "/" in file_id or ".." in file_id or not folder.is_dir():
             raise KeyError(f"no file {file_id!r}")
-        for kind, name in (("text", f"{page}.txt"), ("scan.txt", f"{page}.scan.txt"), ("png", f"{page}.png")):
+        kinds = (
+            ("text", f"{page}.txt"),
+            ("scan", f"{page}.scan"),
+            ("scan.txt", f"{page}.scan.txt"),
+            ("png", f"{page}.png"),
+        )
+        for kind, name in kinds:
             if (folder / name).is_file():
                 return folder / name, kind
         raise KeyError(f"{file_id} has no page {page}")
@@ -75,12 +93,16 @@ class CaseFolderDoorway:
         return {"text": path.read_text(encoding="utf-8") if kind == "text" else None}
 
     def _page_image(self, file_id: str, page: int) -> dict[str, Any]:
-        """A scan's image: the rendered page of a real case, or a fictional case's transcription file."""
+        """Any page as an image: rendered from the source PDF when the case keeps one, else the page's own file."""
         path, kind = self._page_path(file_id, page)
-        return {
-            "data_b64": base64.b64encode(path.read_bytes()).decode("ascii"),
-            "extension": "txt" if kind == "text" else kind,
-        }
+        source = self.case_dir / "files" / file_id / SOURCE_PDF
+        if source.is_file():
+            data, kind = _render(source, page), "png"
+        elif kind == "scan":
+            raise KeyError(f"{file_id} page {page} has no text layer and the case keeps no source to render")
+        else:
+            data = path.read_bytes()
+        return {"data_b64": base64.b64encode(data).decode("ascii"), "extension": "txt" if kind == "text" else kind}
 
     def _search(self, text: str) -> list[dict[str, Any]]:
         """Case-insensitive search over the text layers only (a scan has none), whitespace collapsed."""
@@ -109,3 +131,20 @@ class CaseFolderDoorway:
 
     def read_back(self, idem_key: str, receipt: dict[str, Any]) -> dict[str, Any]:
         raise NotSupported("the case-folder Doorway files nothing in step 1b")
+
+
+def _render(source: Path, page: int) -> bytes:
+    import pymupdf  # pyright: ignore[reportMissingImports] - here, not at the top: CI imports this module without it
+
+    with pymupdf.open(source) as doc:
+        return doc[page - 1].get_pixmap(dpi=RENDER_DPI, colorspace=pymupdf.csGRAY).tobytes("png")
+
+
+def _digest(file_dir: Path) -> str:
+    source = file_dir / SOURCE_PDF
+    if source.is_file():
+        return hashlib.sha256(source.read_bytes()).hexdigest()
+    h = hashlib.sha256()
+    for path in sorted((file_dir / "pages").iterdir()):
+        h.update(path.name.encode() + b"\0" + path.read_bytes())
+    return h.hexdigest()

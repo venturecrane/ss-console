@@ -127,7 +127,7 @@ def _outcome(key: dict[str, Any]) -> list[str]:
     if code == "numbering_irregular" and not key["outcome"].get("proposed"):
         return ["outcome: numbering_irregular is a proposal and must say so"]
     owed = [c for c in key["candidates"] if c["owed"]]
-    expected = {"read": len(owed) == 1, "which_set": len(owed) >= 2, "served_missing": not owed}
+    expected = {"read": len(owed) >= 1, "which_set": len(owed) >= 2, "served_missing": not owed}
     ok = expected.get(code or kind, True)
     out = [] if ok else [f"outcome: {kind}/{code} with {len(owed)} owed sets"]
     owed_files = {c["file"] for c in owed}

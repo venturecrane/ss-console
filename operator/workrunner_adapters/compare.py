@@ -8,6 +8,12 @@ from a scan are counted apart, because code cannot verify their words. A key
 written from ``real_case key-template`` holds each request's first eight words
 (``first_words``) rather than its whole text: those are compared as a prefix
 and counted apart from full-text matches.
+
+Files are matched by content: given ``same`` (file id to the id of the first
+file with the same bytes), a byte-identical copy is the same paper on both
+sides, and copies are counted once. A paper on no set-type list is compared by
+its kind code only, and a key with no caption (a matter with no court filing)
+matches a reading with none.
 """
 
 from __future__ import annotations
@@ -81,6 +87,11 @@ def _candidates(key: dict[str, Any], reading: dict[str, Any], v: Verdicts) -> No
         if mine is None:
             v.check(item, False)
             continue
+        if c["set_type"] is None:
+            v.check(
+                f"{item}:kind", mine.get("set_type") is None and mine.get("kind") == c.get("kind", mine.get("kind"))
+            )
+            continue
         v.check(f"{item}:owed", (mine["owed"], mine["not_owed_because"]) == (c["owed"], c["not_owed_because"]))
         v.check(f"{item}:type", mine["set_type"] == c["set_type"] and mine["set_number"] == c["set_number"])
         v.check(
@@ -125,6 +136,7 @@ def _sets(key: dict[str, Any], want: list[str], reading: dict[str, Any], v: Verd
 def _caption(key: dict[str, Any], reading: dict[str, Any], v: Verdicts) -> None:
     cap, mine = key.get("caption"), reading.get("caption")
     if cap is None:
+        v.check("caption", mine is None)
         return
     if not isinstance(mine, dict):
         v.check("caption", False)
@@ -134,13 +146,46 @@ def _caption(key: dict[str, Any], reading: dict[str, Any], v: Verdicts) -> None:
         v.check(f"caption:{field}", [_flat(x) for x in mine.get(field) or []] == [_flat(x) for x in cap[field]])
     v.check("caption:case_number", _flat(mine.get("case_number")) == _flat(cap["case_number"]))
     # str(): a difference with no caption name to pair carries None, which does not sort beside text.
-    want = sorted((d["role"], d["record"], str(d["court"])) for d in key["caption_differences"])
-    got = sorted((d["role"], d["record"], str(d["court"])) for d in reading.get("caption_differences") or [])
+    want = sorted((d["role"], str(d["record"]), str(d["court"])) for d in key["caption_differences"])
+    got = sorted((d["role"], str(d["record"]), str(d["court"])) for d in reading.get("caption_differences") or [])
     v.check("caption:differences", got == want)
 
 
-def compare(key: dict[str, Any], got_outcome: dict[str, Any], reading: Any, variant: int | None) -> Verdicts:
+def same_paper(doc: dict[str, Any], same: dict[str, str]) -> dict[str, Any]:
+    """A key or a reading with every file id put as its first byte-identical copy, and copies counted once."""
+
+    def canon(fid: Any) -> Any:
+        return same.get(fid, fid) if isinstance(fid, str) else fid
+
+    out = dict(doc)
+    seen: set[Any] = set()
+    out["candidates"] = []
+    for c in doc.get("candidates") or []:
+        if canon(c["file"]) not in seen:
+            seen.add(canon(c["file"]))
+            out["candidates"].append({**c, "file": canon(c["file"])})
+    sets = {canon(x.get("file")): {**x, "file": canon(x.get("file"))} for x in reversed(doc.get("owed_sets") or [])}
+    out["owed_sets"] = list(reversed(sets.values()))
+    if isinstance(doc.get("caption"), dict):
+        out["caption"] = {**doc["caption"], "file": canon(doc["caption"].get("file"))}
+    if "variants" in doc:
+        out["variants"] = [
+            {**x, "answers": list(dict.fromkeys(canon(a) for a in x["answers"]))} for x in doc["variants"]
+        ]
+    return out
+
+
+def compare(
+    key: dict[str, Any],
+    got_outcome: dict[str, Any],
+    reading: Any,
+    variant: int | None,
+    same: dict[str, str] | None = None,
+) -> Verdicts:
     v = Verdicts()
+    if same:
+        key = same_paper(key, same)
+        reading = same_paper(reading, same) if isinstance(reading, dict) else reading
     key_outcome, want = expected(key, variant)
     _outcome(key_outcome, got_outcome, v)
     if not isinstance(reading, dict):

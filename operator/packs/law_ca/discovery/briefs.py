@@ -19,14 +19,21 @@ The request from the firm: {ask}
 Tools: list_files shows every file on the matter (name, folder, date, page count). open_pages shows
 pages of one file as text, with the pleading line numbers, footers and line-end hyphens already
 removed (a word broken across a page end is shown whole, at the end of its page); a page with no
-usable text layer is marked, and page_image then shows that page as an image. search finds words
-in the pages that have a text layer.
+usable text layer is marked. page_image shows any page as an image, text layer or not. search
+finds words in the pages that have a text layer.
 
 Find every discovery paper on the matter: special interrogatories, form interrogatories, requests
 for production, requests for admission, any other demand served in discovery, and any response to
 one. For each, report what the paper itself says. Do not decide whether our client owes a
 response; report the facts and code decides. When a response to a paper is on the matter, give
-that response's file id as "response_file" on the paper it answers.
+that response's file id as "response_file" on the paper it answers. A paper that is not a set
+calling for written responses (a deposition notice, an inspection demand, a declaration) is
+reported too, with set_type "other" and a short "kind" code such as deposition_notice,
+inspection_demand or declaration. Saved emails may carry papers as attachments: they are files too.
+
+For "ask_refers", list one entry per thing the request names (a kind of set, a party's set, a set
+number): the file ids of every paper that thing could mean. A request that names no particular
+set ("the discovery served on this matter") names nothing: give [].
 
 Then read the requests of every paper served on our client by another party that is not itself a
 response and has no response on the matter yet. Read them exactly as served:
@@ -39,21 +46,22 @@ response and has no response on the matter yet. Read them exactly as served:
   without its heading. If a request begins on a page with text but runs onto a page with no text
   layer, give its anchors and also its whole "text", read across both pages.
 - For form interrogatories, give only the numbers of the checked items, such as "2.1", and the
-  page each is on.
+  page each is on. A checked box is a drawn mark that only the page image shows: look at every
+  page of a form set with page_image, even a page that has text.
 - Never renumber. If the numbering restarts under a new heading, report each run with its heading.
 - If the paper states how many requests it holds, give that count.
 
 Finally, name one court filing (a complaint, an answer or an order, not a discovery paper) and the
 page with its caption, and copy from that page exactly: the court lines, the case number, and each
 plaintiff's and each defendant's name as the caption gives it, leaving out fictitious defendants
-such as "DOES 1 to 20".
+such as "DOES 1 to 20". If the matter holds no court filing at all, give "caption": null.
 
 Finish with one JSON value of this shape:
 {shape}
 {earlier}"""
 
 FINISH_SHAPE = {
-    "ask_names": ["the file ids of the papers the request (or the firm's answer) names, or []"],
+    "ask_refers": [["the file ids one thing the request (or the firm's answer) names could mean"]],
     "candidates": [
         {
             "file": "file id",
@@ -62,6 +70,7 @@ FINISH_SHAPE = {
             "propounded_to": "the responding party as named on the paper",
             "set_type": "special_interrogatories | form_interrogatories | requests_for_production | "
             "requests_for_admission | other",
+            "kind": "for set_type other only: deposition_notice, inspection_demand, declaration, ...",
             "set_number": 1,
             "date_served": "YYYY-MM-DD",
             "is_response": False,

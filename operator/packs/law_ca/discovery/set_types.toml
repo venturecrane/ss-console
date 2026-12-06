@@ -6,6 +6,8 @@
 # headings: what a plain set prints before each request, followed by "NO." and the request's
 # number (letter case, spacing and a closing colon or period forgiven). Code checks that the
 # words just before each request's start are its own heading with the number the reader gave.
+# titles: words printed on the paper that name its type for certain (letter case and spacing
+# forgiven). Code uses them to recognise a paper the reader left untyped, from its text layer.
 
 [special_interrogatories]
 label = "Special Interrogatories"
@@ -16,6 +18,7 @@ headings = ["SPECIAL INTERROGATORY", "INTERROGATORY"]
 label = "Form Interrogatories"
 numbering = "form"
 headings = []
+titles = ["FORM INTERROGATORIES"]
 
 [requests_for_production]
 label = "Requests for Production"

@@ -200,6 +200,7 @@ def summary_line(lines: list[dict[str, Any]]) -> dict[str, Any]:
             "requests": sum(line["requests"] for line in lines),
             "read_from_scan": sum(line["read_from_scan"] for line in lines),
             "usage_per_case": {line["case"]: line["usage"] for line in lines},
+            "wall_s_per_case": {line["case"]: line.get("wall_s") for line in lines},
         }
     }
 
@@ -223,6 +224,7 @@ def rehearse_one(case_dir: Path, state_dir: Path, args: argparse.Namespace) -> d
     """One case to its line. A runner fault ends that case as could-not-run; the run goes on."""
     key = _read_key(case_dir)
     ask = key["variants"][args.variant]["ask"] if args.variant is not None and key else None
+    started = time.monotonic()
     try:
         observed = run_case(
             case_dir, state_dir, _model_factory(args, case_dir), step=args.step, ask=ask, timeout_s=args.timeout_s
@@ -230,12 +232,24 @@ def rehearse_one(case_dir: Path, state_dir: Path, args: argparse.Namespace) -> d
     except Exception as exc:  # noqa: BLE001 - one case's fault is reported as its code; the other cases still run
         observed = {"outcome": {"kind": "could_not_run", "code": f"runner_error:{type(exc).__name__}"}, "reading": None}
     line = case_line(case_dir, observed)
+    line["wall_s"] = round(time.monotonic() - started, 1)
     if args.compare_key:
         if key is None:
             line["compare"] = "no_key"
         else:
-            line["compare"] = compare(key, observed["outcome"], observed.get("reading"), args.variant).summary()
+            same = same_files(case_dir)
+            line["compare"] = compare(key, observed["outcome"], observed.get("reading"), args.variant, same).summary()
     return line
+
+
+def same_files(case_dir: Path) -> dict[str, str]:
+    """Each file id to the first file id holding the same bytes, from the case folder's own listing."""
+    doorway = CaseFolderDoorway(case_dir)
+    first: dict[str, str] = {}
+    out: dict[str, str] = {}
+    for f in doorway.read("files", {"matter": doorway.case["matter"]}):
+        out[f["id"]] = first.setdefault(f["sha256"], f["id"])
+    return out
 
 
 def build_parser() -> argparse.ArgumentParser:

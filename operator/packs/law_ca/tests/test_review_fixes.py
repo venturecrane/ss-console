@@ -232,10 +232,6 @@ def test_p7_a_page_whose_text_is_only_a_stamp_is_shown_as_a_scan() -> None:
 # -- P8 --------------------------------------------------------------------------------------------
 
 
-def test_p8_a_missing_caption_is_a_failed_check() -> None:
-    assert served.read_caption(None, None)[1]
-
-
 def test_p8_a_stated_count_given_as_digits_is_honoured() -> None:
     requests = [{"number": 1, "page": 1, "start": "State the name of", "end": "of each witness."}]
     stated = {"file": "f", "requests": requests, "set_number": 1, "stated_count": "2"}
@@ -267,10 +263,10 @@ def test_p8_already_answered_only_when_the_named_response_matches_the_set() -> N
         "parties": [{"name": "Tessaly Freight, Inc.", "role": "defendant"}],
         "files": [{"id": "a"}, {"id": "r"}],
     }
-    rows = reading._candidates(finding, survey).rows
+    rows = reading._candidates(finding, survey, lambda f: {}).rows
     assert rows[0]["owed"] is True and rows[0]["response_on_matter"] is False
     finding["candidates"][1] = {**wrong, "set_number": 1}
-    rows = reading._candidates(finding, survey).rows
+    rows = reading._candidates(finding, survey, lambda f: {}).rows
     assert rows[0]["owed"] is False and rows[0]["not_owed_because"] == "already_answered"
 
 

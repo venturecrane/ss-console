@@ -95,7 +95,7 @@ must not appear in the joined text from the next page onward.
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | 01   | 22 special interrogatories on 6 pleading pages; numbered definitions first; no. 9 has subparts (a) to (c); a page-break hyphen               | read                                 |
 | 02   | the other side's production requests (owed), our client's interrogatories, an answered admissions set and our responses; ask "the discovery" | read, one set, no question           |
-| 03   | special interrogatories and admission requests, both owed, and an ask naming neither; a variant ask naming the admissions                    | question `which_set`; variant: read  |
+| 03   | special interrogatories and admission requests, both owed, and an ask naming neither; a variant ask naming the admissions                    | read, both sets; variant: read       |
 | 04   | form interrogatories served as a scan; items 1.1, 2.1, 2.2, 6.1, 6.2 and 12.1 checked                                                        | read, every item `read_from_scan`    |
 | 05   | a 9-page scan of 31 production requests                                                                                                      | read, every request `read_from_scan` |
 | 06   | the record spells the propounding party "Tesaly Freight"; the court's caption says "TESSALY FREIGHT, INC."                                   | read, one difference listed          |
