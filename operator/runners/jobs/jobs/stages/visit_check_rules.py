@@ -98,12 +98,15 @@ _BARE_COMMA = re.compile(r"(?<=\d),(?=\d)(?!\d{3}(?!\d))")
 #: Two table cells printed with no space between them (2026-12-05): a date's year run into the next
 #: date ("Oct 09, 2024Sep 05, 2024", "10/09/202409/05/2024"), or a score out of ten run into the next
 #: ("-3/107/10"). Read as one number, a true value is "on no page"; set apart, each is itself.
-_GLUED_YEAR = re.compile(r"(\b\d{1,2}/\d{1,2}/\d{4}(?=\d{1,2}/\d{1,2}/\d{4}\b)|\d{4}(?=[A-Z][a-z]{2,8}\.? \d))")
-_GLUED_TEN = re.compile(r"(?<=\d/10)(?=\d{1,2}/10\b)")
+_GLUED_YEAR = re.compile(
+    r"(\b\d{1,2}/\d{1,2}/\d{4}(?=\d)|\b[A-Z][a-z]{2,8}\.? \d{1,2}, \d{4}(?=\d)|\d{4}(?=[A-Z][a-z]{2,8}\.? \d))"
+)
+_GLUED_TEN = re.compile(r"(?<=\d/10)(?=\d{1,2}/10(?:\b|\d{1,2}/10))")
 
 
 def unglue(t: str) -> str:
-    """Adjacent table cells set apart (``_GLUED_YEAR``, ``_GLUED_TEN``)."""
+    """Adjacent table cells set apart (``_GLUED_YEAR``, ``_GLUED_TEN``): two dates, a date and the
+    number printed after it, and two or more n/10 scores in a run."""
     return _GLUED_TEN.sub(" ", _GLUED_YEAR.sub(r"\1 ", t))
 
 
