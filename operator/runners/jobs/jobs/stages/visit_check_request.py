@@ -8,6 +8,7 @@ request began to carry only the pages its own citations name (2026-12-05).
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Hashable
 
@@ -40,13 +41,39 @@ def repair_request(e: Entry, v: VisitPages, r: Result) -> str:
     return json.dumps(body, indent=0)
 
 
-def request_pages(e: Entry, v: VisitPages, alias: dict[str, Hashable], cover: bool) -> VisitPages:
-    """The pages a repair request carries. A visit's entry: its visit's pages. A residual entry: only the pages
+#: Pages a residual repair is shown per flagged value that its cited pages do not print.
+PAGES_PER_VALUE = 3
+
+
+def printing(item: str, v: VisitPages, near: set[Key]) -> list[Key]:
+    """Up to ``PAGES_PER_VALUE`` pages of `v` that print `item`, pages of the entry's own files first."""
+    from .visit_check_rules import in_pool, key_pool
+
+    files = {k[0] for k in near}
+    order = sorted(v.pages, key=lambda k: (k[0] not in files, str(k)))
+    hit = []
+    for k in order:
+        if k not in near and in_pool(item, key_pool(v.pages[k])):
+            hit.append(k)
+            if len(hit) == PAGES_PER_VALUE:
+                break
+    return hit
+
+
+def request_pages(
+    e: Entry, v: VisitPages, alias: dict[str, Hashable], cover: bool, problems: list[dict] | tuple = ()
+) -> VisitPages:
+    """The pages a repair request carries. A visit's entry: its visit's pages. A residual entry: the pages
     its own citations name (2026-12-05: every page of the file, about 2.9M characters, was over the model's
-    window, and the stage stopped on it on every resume). Code checks either against `v` as before."""
+    window, and the stage stopped on it on every resume), and, for each flagged number, the pages that print
+    it, so the writer can re-cite a true value rather than strip it. Code checks either against `v` as before."""
     if cover:
         return v
-    own = cites_of(e.text, alias)
+    own = set(cites_of(e.text, alias))
+    for p in problems:
+        if str(p.get("kind", "")).removeprefix("bare_") == "number":
+            item = str(p["item"])
+            own |= set(printing(("t " + item) if re.fullmatch(r"\d{2}:\d{2}(?::\d{2})?", item) else item, v, own))
     return replace(v, pages={k: t for k, t in v.pages.items() if k in own},
                    names={k: n for k, n in v.names.items() if k in own})  # fmt: skip
 

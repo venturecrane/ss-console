@@ -83,6 +83,7 @@ from .visit_check_rules import (
     coverage,
     fabrication,
     items_of,
+    key_pool,
     misses,
     negated_objects,
     number_keys,
@@ -163,6 +164,9 @@ class VisitPages:
     also: set[Key] = field(default_factory=set)
     #: The word ceiling its packets stated (``words``); 0 when none was set.
     words: int = 0
+    #: Pages no visit kept that print this visit's date (2026-12-05: the cut left some of a visit's own
+    #: pages in the residual; its entry cites them truly). A citation of one counts as the visit's own.
+    near: dict[Key, str] = field(default_factory=dict)
 
 
 RESIDUAL = "residual"
@@ -232,7 +236,31 @@ def visit_pages(run_dir: Path, rec: dict[str, Any], exhibit: dict[str, int]) -> 
         if v is not None and row.get("kind") == "visit":
             _read_packet(path, exhibit, v, ids)
     out[RESIDUAL] = every
+    kept = {k for vid, v in out.items() if vid != RESIDUAL for k in v.pages}
+    unkept = {k: t for k, t in every.pages.items() if k not in kept}
+    pools = {k: key_pool(t) for k, t in unkept.items()}
+    for v in out.values():
+        if v.vid != RESIDUAL and v.date:
+            v.near = same_date(unkept, v.date, pools)
     return out
+
+
+def same_date(pages: dict[Key, str], iso: str, pools: dict[Key, set[str]] | None = None) -> dict[Key, str]:
+    """The pages of `pages` printing the date `iso` (yyyy-mm-dd), in any spelling the check reads."""
+    y, m, d = iso.split("-")
+    day = f"{int(m)}/{int(d)}/{y}"
+    return {k: t for k, t in pages.items() if day in ((pools or {}).get(k) or key_pool(t))}
+
+
+def with_cited(e: Entry, v: VisitPages, alias: dict[str, Hashable]) -> VisitPages:
+    """`v` with the `near` pages the entry cites added to its pages (``VisitPages.near``)."""
+    if not v.near:
+        return v
+    own = cites_of(e.text, own_names(v, alias))
+    add = {k: t for k, t in v.near.items() if k in own}
+    if not add:
+        return v
+    return replace(v, pages={**v.pages, **add})
 
 
 def packet_names(d: Path, ids: dict[str, int]) -> dict[str, int]:
@@ -332,7 +360,8 @@ def check(e: Entry, v: VisitPages, alias: dict[str, Hashable], cover: bool = Tru
     """Fabrication (citations widened in place); coverage only for a visit's entry."""
     alias = own_names(v, alias)
     paras = [e.blocks[i] for i in e.paras()]
-    r = Result(problems=fabrication(paras, v.pages, alias, v.also, bare=cover))
+    seen = with_cited(e, v, alias) if cover else v
+    r = Result(problems=fabrication(paras, seen.pages, alias, v.also, bare=cover))
     r.widened = _rewidth(e, r.problems, alias)
     r.problems = unfixable(r.problems)
     r.missed = misses(e.text, v.pages.values()) if cover else []
@@ -362,8 +391,10 @@ def apply_repair(
     alias: dict[str, Hashable],
     r: Result,
     hold: tuple[str, ...] = DEFAULT_HOLD,
+    bare: bool = True,
 ) -> None:
-    """Each returned paragraph re-checked by code: one with a problem of a held
+    """Each returned paragraph re-checked by code (`bare` as ``check``'s `cover`: a residual entry's
+    value off its cited pages is a flag here too, so stripping it is a flagged loss, 2026-12-05): one with a problem of a held
     class, or more reported problems than the paragraph it replaces, changes nothing.
     A ``(FILE: name, ...)`` cite in a returned text numbers as this visit's own
     page of that name does (its packet's file id), else as ``alias``."""
@@ -371,7 +402,7 @@ def apply_repair(
     own = alias = own_names(v, alias)
 
     def problems(text: str) -> list[dict]:
-        return unfixable(fabrication([text], v.pages, alias, v.also))
+        return unfixable(fabrication([text], v.pages, alias, v.also, bare=bare))
 
     def ok(text: str, before: str = "") -> bool:
         got = problems(text)
@@ -475,14 +506,15 @@ def run_visit(
                     long=r.long if "length" in repair_on else 0)  # fmt: skip
     if not asked.problems and not asked.missed and not asked.long:
         return r
-    rv = request_pages(e, v, alias, cover)
+    seen = with_cited(e, v, alias) if cover else v
+    rv = request_pages(e, seen, alias, cover, asked.problems)
     try:
         reply = ask(repair_request(e, rv, asked), validator(e, rv), key)
     except RequestTooLarge:  # never sent, nothing billed: the entry stands as code checked it, and is counted
         r.unsent = True
         return r
     done = Result(repaired=True, long=asked.long)
-    apply_repair(e, v, reply, alias, done, hold)
+    apply_repair(e, seen, reply, alias, done, hold, bare=cover)
     after = check(e, v, alias, cover)
     after.repaired, after.accepted, after.rejected, after.dropped = True, done.accepted, done.rejected, done.dropped
     after.removed = done.removed

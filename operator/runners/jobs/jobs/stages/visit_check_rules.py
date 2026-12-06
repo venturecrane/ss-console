@@ -95,6 +95,16 @@ _SLASH = re.compile(r"(?<=\d)[ \t]*/[ \t]*(?=\d)")
 _OUT_OF_TEN = re.compile(r"(?i)\b(\d{1,2})\s+(?:out\s+)?of\s+10\b(?![./]?\d)")
 #: A comma between two numbers with no space, not a thousands separator ("68,21", "Sep 5,2024").
 _BARE_COMMA = re.compile(r"(?<=\d),(?=\d)(?!\d{3}(?!\d))")
+#: Two table cells printed with no space between them (2026-12-05): a date's year run into the next
+#: date ("Oct 09, 2024Sep 05, 2024", "10/09/202409/05/2024"), or a score out of ten run into the next
+#: ("-3/107/10"). Read as one number, a true value is "on no page"; set apart, each is itself.
+_GLUED_YEAR = re.compile(r"(\b\d{1,2}/\d{1,2}/\d{4}(?=\d{1,2}/\d{1,2}/\d{4}\b)|\d{4}(?=[A-Z][a-z]{2,8}\.? \d))")
+_GLUED_TEN = re.compile(r"(?<=\d/10)(?=\d{1,2}/10\b)")
+
+
+def unglue(t: str) -> str:
+    """Adjacent table cells set apart (``_GLUED_YEAR``, ``_GLUED_TEN``)."""
+    return _GLUED_TEN.sub(" ", _GLUED_YEAR.sub(r"\1 ", t))
 
 
 def _dates(t: str) -> str:
@@ -112,11 +122,11 @@ def _dates(t: str) -> str:
 def prep(text: str, *, v1: bool = False) -> str:
     """Citations out; dates in one spelling (m/d/yyyy); thousands separators out. Not `v1`
     (the spelling ``facts_check`` keeps): a slash between numbers closed up, a score "of 10"
-    as "/10", a bare comma between numbers spaced, and every date the cut reads."""
+    as "/10", a bare comma between numbers spaced, glued table cells set apart, and every date the cut reads."""
     t = CITES.sub(" ", text or "")
     t = _PHONE.sub(" ", t)
     if not v1:
-        t = _dates(_BARE_COMMA.sub(", ", _OUT_OF_TEN.sub(r"\1/10", _SLASH.sub("/", t))))
+        t = _dates(_BARE_COMMA.sub(", ", _OUT_OF_TEN.sub(r"\1/10", unglue(_SLASH.sub("/", t)))))
     t = _LEVEL.sub(_level, _LEVEL_RUN.sub(_level, _OCR_YEAR.sub(r"\1\2", t)))
     t = _MDY_NAME.sub(lambda m: f"{MONTHS[m.group(1).lower()]}/{int(m.group(2))}/{m.group(3)}", t)
     t = _DMY_NAME.sub(lambda m: f"{MONTHS[m.group(2).lower()]}/{int(m.group(1))}/{m.group(3)}", t)
