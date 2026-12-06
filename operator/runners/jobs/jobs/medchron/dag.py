@@ -362,13 +362,13 @@ STAGES: tuple[Stage, ...] = (
         _slug_unit,
         requires=("filter",),
         # A rebuild starts the exhibit numbering over from the original records
-        # (``exhibits._reset_after``): every stage that reads or writes on the
+        # (``exhibit_rebuild.reset_after``): every stage that reads or writes on the
         # numbers reopens, so a resume that names exhibits alone cannot keep a
         # body, labels, a strip or a merge made on the earlier numbers.
         invalidates=EXHIBIT_NUMBERING,
         runner=_exhibits.run,
         # A cited file in the unresolved lane is settled by rule since 2026-10-24.
-        exit_map={1: (REFUSED, "exhibits: a citation names no built exhibit, or entries_scoped.md is missing")},
+        exit_map={1: (REFUSED, "exhibits: a citation names no exhibit, no entries_scoped.md, or SMD edits renumbered")},
     ),
     Stage("condense", "", _slug_unit, paid=True, requires=("exhibits",), runner=_condense.run),
     Stage(

@@ -394,7 +394,7 @@ def drops_by_file(
     file holds now, as "Exhibit n p.p"). A drop that cannot be placed is left
     out: keeping a page never removes evidence."""
     old, new = _file_pages(old_pm), _file_pages(new_pm)
-    where = {fid: (ex, start) for ex, rows in new.items() for fid, start, _n in rows}
+    where = {fid: (ex, start, n) for ex, rows in new.items() for fid, start, n in rows}
     out: dict[str, list[Any]] = {}
     lost: list[str] = []
     for k, rows in manual.items():
@@ -404,9 +404,11 @@ def drops_by_file(
         for row in rows or []:
             page = int(row[0])
             hit = next(((fid, s) for fid, s, n in old.get(int(k), []) if s <= page < s + n), None)
-            if hit is None or hit[0] not in where:
+            # The file's page must exist in its rebuilt copy too (a file read
+            # with fewer pages now would otherwise drop a page of the next file).
+            if hit is None or hit[0] not in where or page - hit[1] >= where[hit[0]][2]:
                 lost.append(f"Exhibit {k} p.{page}")
                 continue
-            ex, start = where[hit[0]]
+            ex, start, _n = where[hit[0]]
             out.setdefault(str(ex), []).append([start + page - hit[1], *row[1:]])
     return out, lost

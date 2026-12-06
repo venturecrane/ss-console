@@ -172,6 +172,32 @@ def test_a_new_assembly_is_checked_not_the_copy_saved_from_the_earlier_one(tmp_p
     assert "at triage" in (d / "merged.md").read_text(encoding="utf-8")
 
 
+def test_a_second_run_killed_between_its_stamp_and_its_file_keeps_the_saved_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every write visit_check stamped counts as its own: a later run killed
+    after its stamp leaves the earlier delivered file on disk, which must not
+    read as a new assembly (the saved copy thrown away, repaired text re-checked)."""
+    d = build(tmp_path)
+    original = (d / "merged.md").read_text(encoding="utf-8")
+    assert V.run(sr(d, Client([GOOD]))) == 0
+    delivered = (d / "merged.md").read_text(encoding="utf-8")
+    real = VO._atomic
+
+    def killed(path: Path, text: str) -> None:
+        if path.name == "merged.md":
+            raise KeyboardInterrupt
+        real(path, text)
+
+    monkeypatch.setattr(VO, "_atomic", killed)
+    with pytest.raises(KeyboardInterrupt):
+        VO.write(d, "merged.md", delivered + "a later repair\n\n")
+    monkeypatch.setattr(VO, "_atomic", real)
+    assert (d / "merged.md").read_text(encoding="utf-8") == delivered
+    assert VO.originals(d, keep=True)["merged.md"] == original
+    assert (d / VO.ORIG / "merged.md.orig").read_text(encoding="utf-8") == original
+
+
 def test_two_entries_for_one_visit_hold_before_any_call(tmp_path: Path) -> None:
     d = build(tmp_path, singles=ENTRY)
     assert V.run(sr(d, Raises())) == V.EXIT_REPEAT

@@ -34,6 +34,8 @@ from jobs.stages import (
     condense as condense_stage,
     coverage,
     exhibit_merge,
+    exhibit_merge_io,
+    exhibit_rebuild,
     exhibits,
     limitations,
     strip,
@@ -287,3 +289,99 @@ def test_a_rebuilt_exhibit_set_reopens_every_stage_on_its_numbers() -> None:
     assert {"strip_falsify", "strip_dry", "strip_apply", "exhibit_merge"} <= reopened
     assert {"coverage_gate", "audit"} <= set(by["build_doc"].invalidates)
     assert not dag.validate_dag()
+
+
+def _held(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[StageRun, list[str], Path]:
+    """The held job, built, stripped and merged once (Kaiser West into Kaiser)."""
+    held, log = _sr(tmp_path / "held", _firm(tmp_path))
+    _inputs(held, "Example Clinic")
+    _through(held, monkeypatch)
+    return held, log, held.slug_dir / "out" / "alpha"
+
+
+def _drop(sr: StageRun, edits: list | None = None) -> None:
+    body = {"manual_drops": {"3": [[1, "a vendor cover page"]]}, "citation_edits": edits or []}
+    (sr.slug_dir / "drops.json").write_text(json.dumps(body))
+
+
+def test_a_rebuild_killed_before_its_drops_are_carried_carries_them_on_resume(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The new page map is written before the drops are carried: a kill between
+    them must not leave the new map read as the earlier one on resume (the
+    drop would then strip a page of whatever exhibit now has number 3)."""
+    held, _log, out = _held(tmp_path, monkeypatch)
+    _drop(held)
+    _inputs(held, "Valley Imaging")
+    real = exhibit_merge_io.drops_by_file
+
+    def killed(*_a: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(exhibit_merge_io, "drops_by_file", killed)
+    with pytest.raises(KeyboardInterrupt):
+        exhibits.run(held)
+    assert (out / exhibit_rebuild.PREV).is_file()
+    monkeypatch.setattr(exhibit_merge_io, "drops_by_file", real)
+    _through(held, monkeypatch)
+    drops = json.loads((held.slug_dir / "drops.json").read_text())["manual_drops"]
+    assert drops == {"4": [[1, "a vendor cover page"]]}
+    assert not (out / exhibit_rebuild.PREV).exists()
+
+
+def test_an_interrupted_merge_on_file_leaves_the_drops_and_the_earlier_map(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held, log, out = _held(tmp_path, monkeypatch)
+    _drop(held)
+    (held.slug_dir / "runs" / "alpha" / "exhibit_merges.json.part").write_text("{}")
+    assert exhibits.run(held) == 0
+    drops = json.loads((held.slug_dir / "drops.json").read_text())["manual_drops"]
+    assert drops == {"3": [[1, "a vendor cover page"]]}
+    assert (out / exhibit_rebuild.PREV).is_file()
+    assert any("interrupted merge" in m for m in log)
+
+
+def test_citation_edits_on_numbers_the_rebuild_changes_refuse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """SMD's citation edits name exhibits inside their text and cannot be
+    carried by file: a renumbering rebuild refuses, the earlier map untouched."""
+    held, log, out = _held(tmp_path, monkeypatch)
+    _drop(held, [{"find": "Seen in the emergency department.", "replace": "Seen in the ED. (Exhibit 2 - p. 2)"}])
+    before = (out / "page_map.json").read_text()
+    _inputs(held, "Valley Imaging")
+    assert exhibits.run(held) == 1
+    assert any("exhibits_refused:citation_edits_renumbered:drops.json" in m for m in log)
+    assert (out / "page_map.json").read_text() == before
+    assert exhibit_rebuild.edits_refusal(held, None, []) is None  # a first build has nothing to renumber
+
+
+def test_audit_verdicts_on_an_exhibit_whose_files_changed_are_retired(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A verdict is keyed by exhibit, page and claim text: kept on a renumbered
+    exhibit, a same-text claim would reuse a verdict read from another file."""
+    held, _log, out = _held(tmp_path, monkeypatch)
+    rows = [
+        {"key": "k1", "kind": "real", "exhibit": 1, "verdict": "SUPPORTED"},
+        {"key": "k2", "kind": "real", "exhibit": 3, "verdict": "SUPPORTED"},
+        {"key": "k1-ctl2", "kind": "control", "exhibit": 1, "verdict": "UNSUPPORTED"},
+    ]
+    (out / "audit-results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (out / "audit-retired-controls.json").write_text(
+        json.dumps({"retired": [{"key": "k1-ctl2", "reason": "r"}, {"key": "k9-ctl1", "reason": "r"}]})
+    )
+    # Same inputs: Exhibit 1 keeps its files; 2 to 4 change (the merge is undone until exhibit_merge runs).
+    assert exhibits.run(held) == 0
+    left = [json.loads(ln)["key"] for ln in (out / "audit-results.jsonl").read_text().splitlines()]
+    assert left == ["k1"]
+    retired = json.loads((out / "audit-retired-controls.json").read_text())["retired"]
+    assert [r["key"] for r in retired] == ["k9-ctl1"]
+
+
+def test_a_drop_past_the_files_rebuilt_page_count_is_lost_not_moved() -> None:
+    old = [{"exhibit": 1, "files": [{"id": "a", "start_page": 1, "pages": 3}]}]
+    new = [
+        {"exhibit": 2, "files": [{"id": "a", "start_page": 1, "pages": 2}, {"id": "b", "start_page": 3, "pages": 4}]}
+    ]
+    out, lost = exhibit_merge_io.drops_by_file(old, new, {"1": [[3, "cover"], [2, "blank"]]})
+    assert out == {"2": [[2, "blank"]]} and lost == ["Exhibit 1 p.3"]

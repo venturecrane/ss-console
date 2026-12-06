@@ -34,6 +34,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+from . import exhibit_rebuild as RB
 from .base import StageRun, read_json, read_jsonl
 from .group import PLACEHOLDER, Canon, index_rows, lane_name
 from ..text_rules import EXHIBIT_CITE as CITE
@@ -160,66 +161,6 @@ def _clear_stale(out: Path) -> None:
     for p in out.iterdir():
         if EXHIBIT_FILE.match(p.name):
             p.unlink()
-
-
-#: Files a later stage wrote on THIS build's numbering that a rebuild makes
-#: stale (``_reset_after``): the body summarize wrote and the audit and review
-#: edited (condense reads it ahead of ``entries_final.md``), condense's short
-#: forms, and an unfinished strip's pre-strip chronology.
-STALE_AFTER = ("entries_scoped_final.md", "entries_condensed.md", "final-chronology.md.prestrip")
-
-
-def _reset_after(sr: StageRun, rd: Path, out: Path) -> None:
-    """A rebuild starts the numbering over from the original records, so every
-    later artefact that carries the earlier build's numbers goes with it.
-
-    WHY (2026-12-06, a held chronology resumed from map down). The changed
-    visits legitimately regrouped one provider's files, and every later
-    exhibit moved up by two. ``condense`` reads ``entries_scoped_final.md``
-    before ``entries_final.md``; on a first run that file does not exist yet,
-    but on the resume it was the earlier run's body on the earlier (merged,
-    stripped) numbers, so the document was built from it against the new
-    exhibits: "Exhibit 24, p. 2" on a one-page exhibit, three files left
-    uncited, and the coverage gate held. The earlier merge record stayed on
-    disk and was disclosed though no merge happened. Removing these makes the
-    rebuild read exactly what a first run reads."""
-    from . import exhibit_merge_io as IO
-
-    for name in STALE_AFTER:
-        p = rd / name
-        if p.is_file():
-            p.unlink()
-            sr.log(f"rebuild: removed {name}, written on the earlier exhibits' numbers")
-    sfx = f"-{sr.unit.unit}" if sr.job.joint else ""
-    (sr.slug_dir / f"strip_result{sfx}.json").unlink(missing_ok=True)
-    for name in IO.RETIRED_ON_REBUILD:
-        if (out / name).is_file():
-            (out / name).unlink()
-            sr.log(f"rebuild: retired {name}, the earlier document's ledger; the audit and review write it again")
-    cache = out / "auditpages"
-    if cache.is_dir():
-        for f in cache.iterdir():
-            if f.is_file():
-                f.unlink()
-    IO.retire_merge(sr, sr.log)
-
-
-def _carry_drops(sr: StageRun, old_pm: Any, new_pm: list[dict[str, Any]]) -> None:
-    """SMD's authored page drops, carried onto the rebuilt exhibits by file
-    (``exhibit_merge_io.drops_by_file``): on the earlier build's numbers they
-    would remove pages of whatever exhibit now has that number."""
-    from . import exhibit_merge_io as IO
-
-    sfx = f"-{sr.unit.unit}" if sr.job.joint else ""
-    p = sr.slug_dir / f"drops{sfx}.json"
-    body = read_json(p, None) if p.is_file() else None
-    if not isinstance(body, dict) or not body.get("manual_drops") or not isinstance(old_pm, list):
-        return
-    body["manual_drops"], lost = IO.drops_by_file(old_pm, new_pm, body["manual_drops"])
-    IO.write_json(p, body)
-    sr.log("rebuild: authored page drops carried to the rebuilt exhibits by file")
-    if lost:
-        sr.log(f"  !! authored drop(s) no rebuilt exhibit holds, so the page stays: {', '.join(lost)}")
 
 
 def remap_citations(text: str, remap: dict[int, tuple[int, int]]) -> tuple[str, set[int]]:
@@ -377,9 +318,9 @@ def run(sr: StageRun) -> int:
     rd = d / "runs" / unit
     out = d / "out" / unit
     out.mkdir(parents=True, exist_ok=True)
-    old_pm = read_json(out / "page_map.json", None)
+    old_pm = RB.prev_map(out)
     _clear_stale(out)
-    _reset_after(sr, rd, out)
+    RB.reset_after(sr, rd, out)
     groups = read_json(d / "groups" / f"{unit}.json", [])
     exmap: dict[str, int] = read_json(rd / "exhibit_map.json", {})
     files = read_json(d / "units" / f"{unit}.json", [])
@@ -441,10 +382,14 @@ def run(sr: StageRun) -> int:
         )
         sr.log(f"Exhibit {n}: {cursor - 1:5d} pp  {g['provider'][:44]}")
 
+    why = RB.edits_refusal(sr, old_pm, page_map)
+    if why:
+        sr.log(why)
+        return 1
     remapped, missing = remap_citations(src_text, remap)
     (rd / "entries_final.md").write_text(remapped, encoding="utf-8")
     (out / "page_map.json").write_text(json.dumps(page_map, indent=1), encoding="utf-8")
-    _carry_drops(sr, old_pm, page_map)
+    RB.carry(sr, out, old_pm, page_map)
     (rd / "exhibit_remap.json").write_text(
         json.dumps({str(k): v for k, v in remap.items()}, indent=1), encoding="utf-8"
     )
