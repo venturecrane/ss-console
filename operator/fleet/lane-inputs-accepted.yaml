@@ -117,3 +117,14 @@
     visit_words_floor), each with a default when absent. No existing key or
     type changed, so every chronology input staged before it still validates;
     no seat sets a new key; nothing to re-stage.
+- since: 3f77f35f5e97316b8cef432bf846360b4eb439d6
+  lanes: [medchron]
+  date: '2026-12-05'
+  by: session chronology-visit-deduplication (scottdurgan), for #4394
+  why: >-
+    #4394 adds optional keys only to the chronology firm schema
+    (levers.visit_repair_on, levers.resume_new_paid_max), each with a default
+    when absent, and checks visit_repair_on's classes as visit_check_hold's
+    already were. No existing key or type changed, so every chronology input
+    staged before it still validates; no seat sets a new key; nothing to
+    re-stage.
