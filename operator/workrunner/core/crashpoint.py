@@ -1,0 +1,70 @@
+"""Named crash points. A no-op unless WORKRUNNER_FAULT is set.
+
+A crash point is named by (point, job, ordinal): the ordinal-th time THIS job
+reaches the point in this process. Counting per job is what makes a kill land
+in the same place on every run: with two jobs in two slots, the order in which
+their points interleave is the scheduler's, but each job's own sequence is not.
+
+``WORKRUNNER_FAULT=<point>:<job>:<ordinal>`` ends the process with
+``os._exit(137)`` there: no cleanup, no flush, no ``finally``, which is what a
+kill looks like to the store. ``WORKRUNNER_FAULT=record`` appends each
+``<point>:<job>:<ordinal>`` reached to the file named by WORKRUNNER_FAULT_LOG,
+so the kill matrix knows every place to kill.
+"""
+
+from __future__ import annotations
+
+import os
+
+POINTS: tuple[str, ...] = (
+    "after_submit",
+    "after_claim",
+    "call_reserved",
+    "call_returned",
+    "call_settled",
+    "step_committed",
+    "effect_performed",
+    "effect_sent",
+    "effect_confirmed",
+    "request_staged",
+)
+ENV = "WORKRUNNER_FAULT"
+LOG_ENV = "WORKRUNNER_FAULT_LOG"
+KILL_CODE = 137
+
+# Per process on purpose: a restarted runner counts from one again.
+_counts: dict[tuple[str, int], int] = {}
+
+
+def parse(spec: str) -> tuple[str, int, int]:
+    """(point, job, ordinal) of a ``<point>:<job>:<ordinal>`` spec. Anything else is refused, never ignored."""
+    point, job, ordinal = spec.split(":")
+    if point not in POINTS or not job.isdigit() or not ordinal.isdigit() or int(ordinal) < 1:
+        raise ValueError(f"{ENV}={spec!r} is not <point>:<job>:<ordinal>")
+    return point, int(job), int(ordinal)
+
+
+def hit(point: str, job_id: int) -> None:
+    if point not in POINTS:
+        raise ValueError(f"{point!r} is not a crash point")
+    spec = os.environ.get(ENV, "")
+    if not spec:
+        return
+    n = _counts[(point, job_id)] = _counts.get((point, job_id), 0) + 1
+    if spec == "record":
+        with open(os.environ[LOG_ENV], "a", encoding="utf-8") as fh:
+            fh.write(f"{point}:{job_id}:{n}\n")
+        return
+    if parse(spec) == (point, job_id, n):
+        os._exit(KILL_CODE)
+
+
+def arm(point: str, job_id: int, ordinal: int) -> None:
+    """Arm a kill at the ordinal-th time ``job_id`` reaches ``point`` from now on (the harness's KillAt)."""
+    os.environ[ENV] = f"{point}:{job_id}:{ordinal}"
+    parse(os.environ[ENV])
+    _counts[(point, job_id)] = 0
+
+
+def reset() -> None:
+    _counts.clear()

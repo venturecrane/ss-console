@@ -1,0 +1,291 @@
+"""A kind of work's kind.toml: a closed key set, checked before anything runs.
+
+A key outside the set refuses the whole kind, so nothing is accepted by
+accident. The checks run in order from CHECKS; each raises DeclarationError
+with a defect code. Hardening adds a check to CHECKS rather than editing the
+parser.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from workrunner.core import states
+
+TOP_KEYS = frozenset(
+    {
+        "kind",
+        "version",
+        "resumes_from",
+        "plugin",
+        "max_attempts",
+        "retry_backoff_s",
+        "inputs",
+        "cost",
+        "help",
+        "questions",
+        "reasons",
+        "stops",
+        "effects",
+        "step",
+    }
+)
+COST_KEYS = frozenset({"cap_micros"})
+HELP_KEYS = frozenset({"max_round_trips", "time_limit_s", "step_in_limit_s"})
+TEXT_KEYS = frozenset({"text"})
+INPUT_KEYS = frozenset({"type", "required"})
+INPUT_TYPES = {"str": str, "int": int, "bool": bool}
+STEP_KEYS = frozenset({"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks"})
+TABLES_OF_TEXT = ("questions", "reasons", "stops", "effects")
+
+DEFAULT_RETRY_BACKOFF_S = 30
+DEFAULT_HELP = {"max_round_trips": 2, "time_limit_s": 86_400, "step_in_limit_s": 172_800}
+
+
+class DeclarationError(ValueError):
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(f"{code}: {detail}")
+        self.code = code
+        self.detail = detail
+
+
+@dataclass(frozen=True)
+class InputSpec:
+    type: str
+    required: bool
+
+
+@dataclass(frozen=True)
+class StepDecl:
+    id: str
+    rev: int
+    mode: str
+    paid: bool
+    fresh: bool
+    reads: tuple[str, ...]
+    after: tuple[str, ...]
+    timeout_s: int
+    check: bool
+    effects: tuple[str, ...]
+    asks: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class KindDecl:
+    kind: str
+    version: int
+    resumes_from: tuple[int, ...]
+    plugin: str
+    max_attempts: int
+    retry_backoff_s: int
+    inputs: dict[str, InputSpec]
+    cap_micros: int
+    max_round_trips: int
+    time_limit_s: int
+    step_in_limit_s: int
+    questions: dict[str, str]
+    reasons: dict[str, str]
+    stops: dict[str, str]
+    effects: dict[str, str]
+    steps: tuple[StepDecl, ...]
+    order: tuple[str, ...]
+
+    def step(self, step_id: str) -> StepDecl:
+        for s in self.steps:
+            if s.id == step_id:
+                return s
+        raise KeyError(step_id)
+
+    def first_step(self) -> str:
+        return self.order[0]
+
+    def next_after(self, step_id: str) -> str | None:
+        i = self.order.index(step_id)
+        return self.order[i + 1] if i + 1 < len(self.order) else None
+
+    def validate_inputs(self, inputs: dict[str, Any]) -> None:
+        """Refuse inputs the kind does not declare, a missing required one, or a wrong type."""
+        extra = set(inputs) - set(self.inputs)
+        if extra:
+            raise ValueError(f"{self.kind} declares no input {sorted(extra)}")
+        for name, spec in self.inputs.items():
+            if name not in inputs:
+                if spec.required:
+                    raise ValueError(f"{self.kind} needs input {name!r}")
+                continue
+            if type(inputs[name]) is not INPUT_TYPES[spec.type]:
+                raise ValueError(f"{self.kind} input {name!r} must be {spec.type}")
+
+
+Check = Callable[[dict[str, Any]], None]
+
+
+def _unknown(where: str, keys: Any, allowed: frozenset[str]) -> None:
+    extra = sorted(set(keys) - allowed)
+    if extra:
+        raise DeclarationError("unknown_key", f"{where}: {extra}")
+
+
+def check_closed_keys(raw: dict[str, Any]) -> None:
+    _unknown("top level", raw, TOP_KEYS)
+    _unknown("[cost]", _table(raw, "cost"), COST_KEYS)
+    _unknown("[help]", _table(raw, "help"), HELP_KEYS)
+    for table in TABLES_OF_TEXT:
+        for code, entry in _table(raw, table).items():
+            _unknown(f"[{table}.{code}]", _require_table(entry, f"[{table}.{code}]"), TEXT_KEYS)
+    for name, entry in _table(raw, "inputs").items():
+        _unknown(f"[inputs.{name}]", _require_table(entry, f"[inputs.{name}]"), INPUT_KEYS)
+    for i, step in enumerate(_steps(raw)):
+        _unknown(f"[[step]] #{i + 1}", _require_table(step, f"[[step]] #{i + 1}"), STEP_KEYS)
+
+
+def check_codes(raw: dict[str, Any]) -> None:
+    for code in _table(raw, "reasons"):
+        if code not in states.REASON_CODES:
+            raise DeclarationError("undeclared_reason_code", f"[reasons.{code}] is not a runner reason code")
+    for code in _table(raw, "stops"):
+        if code in states.RUNNER_STOP_CODES:
+            raise DeclarationError("runner_stop_code", f"[stops.{code}] is the runner's own stop code")
+    questions, verbs = set(_table(raw, "questions")), set(_table(raw, "effects"))
+    for step in _steps(raw):
+        for verb in step.get("effects", []):
+            if verb not in verbs:
+                raise DeclarationError("undeclared_effect_verb", f"step {step.get('id')!r} lists effect {verb!r}")
+        for code in step.get("asks", []):
+            if code not in questions:
+                raise DeclarationError("undeclared_question_code", f"step {step.get('id')!r} asks {code!r}")
+
+
+def check_agent_steps(raw: dict[str, Any]) -> None:
+    for step in _steps(raw):
+        if step.get("mode") == "agent" and not step.get("check", False):
+            raise DeclarationError("agent_step_without_check", f"step {step.get('id')!r} is an agent step")
+
+
+def check_steps_order(raw: dict[str, Any]) -> None:
+    _topo_order(_steps(raw))
+
+
+CHECKS: tuple[Check, ...] = (check_closed_keys, check_codes, check_agent_steps, check_steps_order)
+
+
+def load(path: Path) -> KindDecl:
+    with path.open("rb") as fh:
+        try:
+            raw = tomllib.load(fh)
+        except tomllib.TOMLDecodeError as exc:
+            raise DeclarationError("invalid_toml", str(exc)) from exc
+    return parse(raw)
+
+
+def parse(raw: dict[str, Any]) -> KindDecl:
+    for check in CHECKS:
+        check(raw)
+    try:
+        return _build(raw)
+    except (KeyError, TypeError, ValueError) as exc:
+        if isinstance(exc, DeclarationError):
+            raise
+        raise DeclarationError("invalid_value", repr(exc)) from exc
+
+
+def _build(raw: dict[str, Any]) -> KindDecl:
+    steps = tuple(_step(s) for s in _steps(raw))
+    if not steps:
+        raise DeclarationError("invalid_value", "a kind needs at least one [[step]]")
+    help_ = {**DEFAULT_HELP, **_table(raw, "help")}
+    inputs = {n: InputSpec(str(e["type"]), bool(e.get("required", True))) for n, e in _table(raw, "inputs").items()}
+    for name, spec in inputs.items():
+        if spec.type not in INPUT_TYPES:
+            raise DeclarationError("invalid_value", f"[inputs.{name}] type {spec.type!r}")
+    for s in steps:
+        if s.mode not in ("code", "agent") or set(s.reads) - set(inputs):
+            raise DeclarationError("invalid_value", f"step {s.id!r}: mode {s.mode!r} or reads {s.reads}")
+    return KindDecl(
+        kind=_str(raw["kind"]),
+        version=_int(raw["version"]),
+        resumes_from=tuple(_int(v) for v in raw.get("resumes_from", [])),
+        plugin=_str(raw.get("plugin", "plugin.py")),
+        max_attempts=_int(raw.get("max_attempts", 2)),
+        retry_backoff_s=_int(raw.get("retry_backoff_s", DEFAULT_RETRY_BACKOFF_S)),
+        inputs=inputs,
+        cap_micros=_int(_table(raw, "cost")["cap_micros"]),
+        max_round_trips=_int(help_["max_round_trips"]),
+        time_limit_s=_int(help_["time_limit_s"]),
+        step_in_limit_s=_int(help_["step_in_limit_s"]),
+        questions={c: _str(e["text"]) for c, e in _table(raw, "questions").items()},
+        reasons={c: _str(e["text"]) for c, e in _table(raw, "reasons").items()},
+        stops={c: _str(e["text"]) for c, e in _table(raw, "stops").items()},
+        effects={c: _str(e["text"]) for c, e in _table(raw, "effects").items()},
+        steps=steps,
+        order=_topo_order(_steps(raw)),
+    )
+
+
+def _step(raw: dict[str, Any]) -> StepDecl:
+    return StepDecl(
+        id=_str(raw["id"]),
+        rev=_int(raw.get("rev", 1)),
+        mode=_str(raw["mode"]),
+        paid=bool(raw.get("paid", False)),
+        fresh=bool(raw.get("fresh", False)),
+        reads=tuple(_str(v) for v in raw.get("reads", [])),
+        after=tuple(_str(v) for v in raw.get("after", [])),
+        timeout_s=_int(raw.get("timeout_s", 30)),
+        check=bool(raw.get("check", False)),
+        effects=tuple(_str(v) for v in raw.get("effects", [])),
+        asks=tuple(_str(v) for v in raw.get("asks", [])),
+    )
+
+
+def _topo_order(steps: list[dict[str, Any]]) -> tuple[str, ...]:
+    """Declared order, except that a step waits for every step in its ``after``. A cycle refuses the kind."""
+    ids = [str(s.get("id")) for s in steps]
+    if len(set(ids)) != len(ids):
+        raise DeclarationError("invalid_value", f"step ids repeat: {ids}")
+    after = {str(s.get("id")): [str(a) for a in s.get("after", [])] for s in steps}
+    for sid, deps in after.items():
+        missing = [d for d in deps if d not in after]
+        if missing:
+            raise DeclarationError("unknown_step", f"step {sid!r} comes after {missing}")
+    order: list[str] = []
+    while len(order) < len(ids):
+        ready = [s for s in ids if s not in order and all(d in order for d in after[s])]
+        if not ready:
+            raise DeclarationError("step_cycle", f"the after lists of {sorted(set(ids) - set(order))} form a cycle")
+        order.append(ready[0])
+    return tuple(order)
+
+
+def _table(raw: dict[str, Any], key: str) -> dict[str, Any]:
+    value = raw.get(key, {})
+    return _require_table(value, f"[{key}]")
+
+
+def _require_table(value: Any, where: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise DeclarationError("invalid_value", f"{where} must be a table")
+    return value
+
+
+def _steps(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    value = raw.get("step", [])
+    if not isinstance(value, list):
+        raise DeclarationError("invalid_value", "[[step]] must be an array of tables")
+    return value
+
+
+def _str(value: Any) -> str:
+    if not isinstance(value, str):
+        raise DeclarationError("invalid_value", f"{value!r} is not a string")
+    return value
+
+
+def _int(value: Any) -> int:
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise DeclarationError("invalid_value", f"{value!r} is not an integer")
+    return value
