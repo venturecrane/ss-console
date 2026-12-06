@@ -310,6 +310,13 @@ def _live_groups(
     return live
 
 
+def _record_type(entries: list[dict[str, Any]]) -> str:
+    names = " ".join(e["file"] for e in entries)
+    if CERT.search(names):
+        return "Certified Medical Records"
+    return "Medical Records & Bills" if BILL.search(names) else "Medical Records"
+
+
 def run(sr: StageRun) -> int:
     from pypdf import PdfWriter
 
@@ -354,14 +361,7 @@ def run(sr: StageRun) -> int:
         if cursor == 1:
             n -= 1
             continue
-        names = " ".join(e["file"] for e in entries)
-        rt = (
-            "Certified Medical Records"
-            if CERT.search(names)
-            else "Medical Records & Bills"
-            if BILL.search(names)
-            else "Medical Records"
-        )
+        rt = _record_type(entries)
         ud = sorted({dt for _f, name, _o, _x in gfiles for dt in idx_dates.get(name, [])})
         span = us(ud[0]) if ud else us(g["first"])
         if len(ud) > 1 and ud[-1] != ud[0]:
