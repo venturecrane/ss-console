@@ -28,8 +28,13 @@ side waits ``WALLED_GRACE_S`` longer.
 The command comes from one injectable builder (``default_command``,
 ``walled_command``, or a fixed command line). A run past its time limit is
 killed with its whole process group. Error codes: ``timeout``, ``budget``, ``no_output``,
-``bad_exit``. Files are what the run left in the out folder; the runner keeps
+``bad_exit``, ``usage_limit``. Files are what the run left in the out folder; the runner keeps
 them.
+
+Given the Machine's accounts (accounts.py), a run that ends ``usage_limit`` marks its account used up
+and runs again on the next one, from an empty out folder, inside this one ``run``: the frame sees one
+reply, so its never-run-twice rule is untouched. The reply's usage is every try's. When every
+account is used up the reply is ``usage_limit``.
 """
 
 from __future__ import annotations
@@ -39,6 +44,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -47,6 +53,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner.ports.worker import WorkerReply, WorkTask
+from workrunner_adapters.accounts import Accounts
 
 Builder = Callable[[WorkTask], list[str]]
 PROGRAM = ("claude", "-p")
@@ -146,26 +153,52 @@ def _report(stdout: str) -> dict[str, Any]:
 
 
 class CliWorker:
-    def __init__(self, command: str | None = None, *, builder: Builder = default_command, grace_s: int = 0) -> None:
+    def __init__(
+        self,
+        command: str | None = None,
+        *,
+        builder: Builder = default_command,
+        grace_s: int = 0,
+        accounts: Accounts | None = None,
+    ) -> None:
         # With a command given, it is run as written; the task's folders reach it in the prompt.
         self.command: list[str] | None = shlex.split(command) if command else None
         self.builder = builder
         self.grace_s = grace_s
+        self.accounts = accounts
 
     def argv(self, task: WorkTask) -> Sequence[str]:
         return self.command if self.command is not None else self.builder(task)
 
     def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
+        if self.accounts is None:
+            return self._once(task, None)[0]
+        tried: list[str] = []
+        spent = 0
+        while (account := self.accounts.next(tried)) is not None:
+            reply, said = self._once(task, self.accounts.env(account))
+            spent += reply.usage_micros
+            if reply.error_code != "usage_limit":
+                return WorkerReply(reply.ok, reply.files, reply.result, spent, reply.error_code)
+            self.accounts.mark(account, said)
+            tried.append(account)
+            _empty(Path(task["out_dir"]))  # the next account starts from nothing, as a killed run does
+        # Every account is used up (or none was free to start on): nothing was made.
+        return WorkerReply(ok=False, files=[], result={}, usage_micros=spent, error_code="usage_limit")
+
+    def _once(self, task: WorkTask, env: dict[str, str] | None) -> tuple[WorkerReply, str]:
+        """One run of the program: its reply, and what it said (the limit message, when it hit one)."""
         wait = task["limits"]["timeout_s"] + self.grace_s
         with tempfile.TemporaryDirectory(prefix="work-scratch-") as scratch:
-            code, stdout = _execute(self.argv(task), prompt(task), scratch, wait)
+            code, stdout = _execute(self.argv(task), prompt(task), scratch, wait, env)
         report = _report(stdout)
         usage = int(round(float(report.get("total_cost_usd") or 0) * 1_000_000))
         files = _files(Path(task["out_dir"]))
         error = _error(code, report, files)
         result = {k: report[k] for k in ("subtype", "num_turns", "duration_ms") if k in report}
         result["refused"] = refusals(report)
-        return WorkerReply(ok=error is None, files=files, result=result, usage_micros=usage, error_code=error)
+        reply = WorkerReply(ok=error is None, files=files, result=result, usage_micros=usage, error_code=error)
+        return reply, str(report.get("result") or "")
 
 
 #: What a refused command was made of, beside its program: what the fence most often trips on.
@@ -208,11 +241,22 @@ def _error(code: int | None, report: dict[str, Any], files: list[dict[str, Any]]
     return None if files else "no_output"
 
 
-def _execute(argv: Sequence[str], stdin: str, cwd: str, timeout_s: int) -> tuple[int | None, str]:
+def _empty(folder: Path) -> None:
+    for path in folder.iterdir():
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
+
+def _execute(
+    argv: Sequence[str], stdin: str, cwd: str, timeout_s: int, env: dict[str, str] | None = None
+) -> tuple[int | None, str]:
     """(exit code, stdout); exit code None when the time limit killed the whole process group."""
     proc = subprocess.Popen(  # noqa: S603 - argv is the operator's --worker-cmd or default_command; no shell
         list(argv),
         cwd=cwd,
+        env=env,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,

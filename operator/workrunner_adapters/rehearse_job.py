@@ -38,6 +38,7 @@ from workrunner.core.runtime import Runtime
 from workrunner.ports.errors import NotSupported
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
+from workrunner_adapters.accounts import MachineAccounts
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.worker_cli import CliWorker
 
@@ -223,7 +224,13 @@ def run_job(args: argparse.Namespace) -> dict[str, Any]:
     state.mkdir(parents=True, exist_ok=True)
     ports = standin_ports(state / "standins.db", clock=SystemClock())
     ports.doorway = FolderDoorway(matter=args.matter, folders=folders, filed=out / "filed", state_dir=state)
-    ports.worker = CliWorker(args.worker_cmd)
+    # The default agent runs through the ops machine's claude shim: when the Machine has accounts to
+    # move between, a run that meets one's limit goes on the next (accounts.py). A given command is
+    # run as written, on nothing but itself.
+    # Only when asked (--move-accounts): a rehearsal must not drift onto the account a client's
+    # hand-finishing runs on because another ran out.
+    accounts = MachineAccounts.detect() if args.move_accounts and not args.worker_cmd else None
+    ports.worker = CliWorker(args.worker_cmd, accounts=accounts)
     st = store.Store(state / "state.db")
     registry = Registry([PACK_KINDS])
     if registry.get(KIND) is None:
@@ -259,6 +266,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--state", required=True, help="an empty folder for the runner's state")
     ap.add_argument("--worker-cmd", default=None, help="run this instead of the default agent command")
     ap.add_argument("--cap-usd", type=float, default=20.0, help="the job's cost cap")
+    ap.add_argument("--move-accounts", action="store_true", help="on a usage limit, go on to the next account")
     ap.add_argument("--timeout-s", type=float, default=6 * 3600.0)
     return ap
 
