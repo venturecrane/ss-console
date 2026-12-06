@@ -22,7 +22,11 @@ chunk text and sha, so ``map`` composes only the changed packets and
 ``assemble`` never reads a retired answer.
 
 ``visit_recut.json`` records the pass (its inputs, what moved, what joined,
-the packets kept and retired); its presence is the cap.
+the packets kept and retired, and the ``RULES`` it ran under); its presence
+is the cap. A record from older rules is not: ``map`` run again (a resume
+naming it) redoes the pass under today's rules from the record's own inputs,
+never from the answers, because the answers that carried them belong to
+packets the first pass retired. The old record is kept as ``PREV``.
 """
 
 from __future__ import annotations
@@ -40,6 +44,40 @@ from .base import StageRun
 from .chunking import sha
 
 RECORD = "visit_recut.json"
+PREV = "visit_recut.prev.json"
+#: The re-cut's rules. Raised when a change to ``recut`` would move sections
+#: differently, so a held unit's pass is redone under the fix (2: a writer's
+#: date must be a date some visit of the cut has, 2026-12-06).
+RULES = 2
+
+
+def current(d: Path) -> bool:
+    """The cap holds: the pass ran under today's rules, or an older pass moved
+    nothing the rules decide (no writer row and no residual entry), so today's
+    rules would cut the same."""
+    try:
+        rec = json.loads((d / RECORD).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if int(rec.get("rules") or 1) >= RULES:
+        return True
+    got = rec.get("inputs") if isinstance(rec, dict) else None
+    return not (isinstance(got, dict) and (got.get("not_this_visit") or got.get("residual_entries")))
+
+
+def saved_inputs(d: Path) -> dict[str, Any] | None:
+    """The inputs an older pass recorded; its record is moved aside as ``PREV``."""
+    p = d / RECORD
+    if not p.is_file():
+        return None
+    try:
+        got = json.loads(p.read_text(encoding="utf-8")).get("inputs")
+    except ValueError:
+        return None
+    p.replace(d / PREV)
+    return got if isinstance(got, dict) else None
+
+
 NOT_THIS_VISIT = re.compile(r"(?mi)^\s*[-*]?\s*NOT-THIS-VISIT\s*\|\s*([^|]+?)\s*\|\s*(.*?)\s*(?:\||$)")
 CITE = re.compile(r"\(FILE:\s*(?P<name>[^,()]+?)\s*,\s*pp?\.\s*(?P<pages>\d[\d,\s\-–]*)\)")
 
@@ -183,8 +221,12 @@ def run(sr: StageRun, d: Path, rows: list[dict[str, Any]], holds: list[dict[str,
     from .visit_cut import unit_files
 
     rec = R.read(d) or {}
-    got = inputs(d, rec, rows, holds)
-    out: dict[str, Any] = {"inputs": got, "changed": False}
+    got = saved_inputs(d)
+    if got is not None:
+        sr.log(f"visit re-cut {sr.unit.unit}: redone under rules {RULES} from the earlier pass's recorded inputs")
+    else:
+        got = inputs(d, rec, rows, holds)
+    out: dict[str, Any] = {"inputs": got, "changed": False, "rules": RULES}
     if not (got["not_this_visit"] or got["residual_entries"] or holds):
         _write(d, out)
         return False

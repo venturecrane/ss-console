@@ -123,7 +123,7 @@ def write(sr: StageRun, d: Path, c: Any, labeller: Any) -> dict[str, Any]:
     words = W.ceilings(c, sr.cfg)
     packets = build(c, max_tokens, RL.history(rel) if SHORT_HISTORY else (), LY.left_out_pages({"left_out": lo}), words)
     rec = R.write(d, c, packets, packet_chars(max_tokens), {"page_labels": labeller.recorded, W.KEY: words})
-    for stale in (RV.RECORD, CV.HOLDS):  # a new cut gets its own one re-cut pass and its own holds
+    for stale in (RV.RECORD, RV.PREV, CV.HOLDS):  # a new cut gets its own one re-cut pass and its own holds
         (d / stale).unlink(missing_ok=True)
     n = rec["counts"]
     dated = sum(1 for v in labeller.recorded.values() if v.get("date"))
