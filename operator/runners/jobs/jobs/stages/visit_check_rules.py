@@ -33,6 +33,11 @@ page text (minutes into a code, "5/5" into "4/5") is still found, at a
 digit boundary on one side. A held value is never looked for so: a changed
 vital or dose digit must still fail.
 
+A paragraph whose every cited page is a text layer of glyph codes (few
+words, most letters scattered outside words; the writer read it from the page
+image) cannot be judged by code: each of its numbers is ``unread_page``,
+reported, never held.
+
 Not seen, by design: a change of wording with no number, negation, value or
 drug in it. That rests on the single request reading every print.
 """
@@ -348,12 +353,33 @@ def _on(k: str, text: str, held: bool) -> bool:
     return in_pool(k, key_pool(text)) or (not held and in_fused(k, text))
 
 
+_WORD = re.compile(r"[A-Za-z]{4,}")
+
+
+def unreadable(text: str) -> bool:
+    """A page's text layer that is glyph codes, not words: under 40 words of
+    four or more letters, at least 500 letters and digits, and under half of
+    its letters inside those words (a glyph print scatters thousands of
+    letters among a handful of words; a real page's letters sit in words)."""
+    text = text or ""
+    words = _WORD.findall(text)
+    letters = sum(c.isalpha() for c in text)
+    digits = sum(c.isdigit() for c in text)
+    return len(words) < 40 and letters + digits >= 500 and sum(map(len, words)) < 0.5 * letters
+
+
 def _number_problems(
     i: int, para: str, cited: list[Key], pages: dict[Key, str], bare: bool = True
 ) -> list[dict[str, Any]]:
     pool = set().union(*(key_pool(pages[k]) for k in cited)) if cited else set()
     text = "\n".join(pages[k] for k in cited)
     out = []
+    if cited and all(unreadable(pages[k]) for k in cited):
+        # Every cited page is a text layer of glyph codes (a Type 3 font print)
+        # that the writer read from the page image. Code cannot judge a number
+        # there, so it is reported, never held.
+        return [{"para": i, "kind": "unread_page", "item": k.removeprefix("t "), "widen_to": None}
+                for k in number_keys(para)]  # fmt: skip
     for k in number_keys(para):
         held = clinical(k, para)
         if in_pool(k, pool) or (not held and in_fused(k, text)):
