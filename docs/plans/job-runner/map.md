@@ -1,84 +1,80 @@
-# The Operator finishes a firm's request: the map
+# The Operator's job runner, rebuilt: the map
 
-One page. Approved by the Captain 2026-12-01. Each piece is designed only when the one before it is running. Change this page when it proves wrong; do not write a new plan for the same goal.
+One page. Rewritten 2026-12-05 on the Captain's order to redesign and rebuild the job runner from the ground up. It replaces the map approved 2026-12-01, which spread the same loop one kind of work at a time on top of the runner that existed. Each piece is designed only when the one before it is running. Change this page when it proves wrong; do not write a new plan for the same goal.
 
 ## The objective, in the Captain's words
 
-The firm emails a request in its own words and gets the right finished document back, done the firm's way, with nobody at SMD involved. The Operator does everything it can. When it cannot finish, the ops workspace helps, and the job is delivered, automatically. That holds for every kind of job, not only drafting. A feedback loop captures what failed and continuously fixes it.
+Any client, in any trade, asks for any kind of work and the Operator finishes it, correctly, with nobody at SMD involved. The runner carries no code for one client or one kind of work. When the Operator is stuck, the client's ops workspace clears the obstacle and hands the job back; the Operator finishes. Every obstacle is recorded and fixed. "My only objective is quality product": nothing already built is kept because it was built.
 
-## The whole, as one loop
+## Why a rebuild (measured 2026-12-05)
 
-1. **The Operator works the request** by two standards: every rule the firm has stated, applied every time, and the firm's own finished documents of that kind.
-2. **When it is stuck, the ops workspace helps.** The Operator hands over the specific thing it cannot do; the workspace works that out and hands it back; the Operator finishes and delivers. The Operator stays the one doing the job.
-3. **Every miss is captured by code:** where a job stopped, what help it needed, and what the firm corrected afterwards. A revision request counts as a miss.
-4. **Every miss is fixed, continuously:** each becomes a test case and a fix, so the same miss cannot happen twice. Over time the Operator does more alone and the workspace is needed less.
+- On the client seat since 2026-11-06: 165 requests, 84 jobs, 5 delivered first time. Of 75 real discovery requests, 73 were finished by hand.
+- The runner grew from one job (the chronology). Adding a kind of work touches about 50 files; there are nine job tables, 51 separate commands to the record-keeper, about nine hand-written step runners.
+- Its core is tied to one practice system, one model vendor and California injury law; one firm's demand letters are written as code.
+- The top cause of failure is scripted steps misreading what the client sent or producing wrong work. Second is a check stopping the job. Third is the runner losing the job.
+- A design for one set of rails with declared jobs was decided in June (ADR 0050, ADR 0051) and never used by any real kind of work.
 
-Rules, the test set, layout and revisions are not separate projects. They are what flows around the loop.
+## The design objective
+
+**Three words.**
+
+- A **routine** is the standing agreement with a client: what work, what sets it off (an email, a schedule, a change in a system, a person's chosen minute), and the level it runs at (surfaces it, prepares it, handles it).
+- A **kind of work** is declared once, as data plus one plug-in: its inputs, its steps, what it needs from the client's systems, its cost cap, whether it produces a document.
+- A **job** is one run of a kind of work under a routine. Every request gets a job, including one answered in conversation and one the Operator could not do. Running a job again with refinements, new inputs or updated sources is the same job run again: it keeps what is still valid and redoes what the change touches.
+
+**What every job gets from the runner, the same way for every kind and every client.**
+
+1. One record and one set of states, read by the request card, the hourly check, the client's audit record and the obligation register.
+2. Steps whose finished results are saved once and never paid for twice, across a crash, a restart or a release.
+3. The level from its routine, checked at every act; a person's check and a wait that lasts days when the level calls for one.
+4. A cost cap per job and the client's allowance, enforced in one place. Reaching a limit never ends in a flat refusal: the job pauses and asks an authorized person at the client whether to go over, saying there will be an added cost without quoting one, and continues on their yes. A no ends it as "I could not, and why". The pause is what keeps spend from running wild.
+5. The Operator's responses, written by code, once each, in the right place: got it; I need something from you; here it is; I could not, and why.
+6. A question to the client and a wait for the answer, with the job shown as waiting on the client.
+7. For any step that produces a document: the client's own starting document from their Document Library, and the right voice, both checked before delivery. No library example for the document asked for: the job stops and asks the client for one.
+8. The client's standing corrections and rules, read by every kind of work, and a revision recorded against the job it corrects.
+9. The client's systems behind one doorway, so a second system is an adapter; anything filed or sent happens exactly once and is read back.
+10. Help. A blocked job asks the client's ops workspace by itself. The workspace clears that one obstacle and hands the job back at the step it stopped; the Operator finishes, files and replies. After repeated or uncleared obstacles, or a time limit, the workspace finishes the job and that is recorded as a full step-in. No person and no laptop takes part.
+11. An obstacle record for every round trip: the step, what stopped it, what cleared it. It is the list of things to fix.
+12. Stop, pause and release without losing work; client documents only on the seat or the sealed workspace.
+
+**What the runner never contains.** A client's name or slug, a practice system's name, a model vendor's name, a trade's rules, or the name of a kind of work. A test fails the build when one appears.
+
+**Where the intelligence sits.** Reading what the client sent and writing the work are steps the agent does with judgment, inside the limits above. Code decides the order of steps, the limits, the cost, what is filed and sent, and the words of every response. Each agent step's result is checked by code where code can check it, and by a second independent read where it cannot.
+
+**A trade's knowledge is a pack.** California injury law (forms, discovery rules, document kinds) lives in a law pack that the law kinds of work belong to, not in the runner.
+
+**Proof before clients.** The runner is proven on made-up jobs of every shape with no client data (ADR 0050's reference suite) before any real kind runs on it. A kind of work is proven for a client at no cost on that client's saved inputs before a real request.
 
 ## The pieces
 
-A piece is the whole loop for one kind of job, end to end. The first piece builds the loop thin; each later piece widens it to another kind.
+| #   | Piece                                 | Once it exists...                                                                                                                                                                                                        | State       |
+| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| 1   | The frame                             | made-up jobs of every shape run to every ending: finished, waiting on the client, waiting on a person's check, helped, could not, stopped, restarted mid-step, released mid-step, cap reached. No client is touched yet. | not started |
+| 2   | The door, routines and responses      | every request on a seat becomes a job under a routine, with its kind recorded, and gets the Operator's responses from code. Small requests and "could not" are the first real kinds.                                     | not started |
+| 3   | Help from the workspace               | a blocked job on a seat gets its obstacle cleared and is handed back with nobody involved; the fallback finishes it; the obstacle is on the record.                                                                      | not started |
+| 4   | Documents, with the most-asked kind   | a firm asks for discovery responses, or a change to ones delivered, and gets them from the firm's own library, in its voice, filed once. Library, voice, the systems doorway and the law pack arrive here.               | not started |
+| 5   | The other law kinds, most-asked first | chronology, records, demand, case file, litigation list, negotiation and note each run on the new runner. Each old lane is removed when its replacement is running.                                                      | not started |
+| 6   | Self-serve seats and roles            | a couple's written message, a reminder and the other role routines run as jobs on the same runner.                                                                                                                       | not started |
+| 7   | The old runner is gone                | nothing of the old runner is left in the repository or on any seat, proven by a probe of every layer.                                                                                                                    | not started |
 
-| #   | Piece                                                                  | Once it exists, a real request can...                                                                                                                                                                     | State        |
-| --- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| 0   | Known faults cleared                                                   | get a first draft when the firm has a rule on file; name a party by its short name; get a proof of service with no blank; have the right chronology updated; get records sent without a hold              | partly built |
-| 0a  | A running job does not hold up a release                               | have a request already being worked still finished when new code goes out, so a fix can be released at any hour                                                                                           | not started  |
-| 1   | The loop, thin: first-draft discovery response                         | be answered by the Operator using the firm's rules and finished documents; get help from the workspace when the Operator is stuck; be delivered with nobody at SMD; and leave its miss captured and fixed | in progress  |
-| 2   | The loop for revisions                                                 | ask for a change to a delivered document and get that change by the same loop                                                                                                                             | not started  |
-| 3   | The loop for propounded sets and exhibits                              | the same, for those kinds                                                                                                                                                                                 | not started  |
-| 4   | The loop for chronology and its updates                                | the same                                                                                                                                                                                                  | not started  |
-| 5   | The loop for records, demand, case file, litigation, negotiation, note | the same, each kind in order of how often firms ask                                                                                                                                                       | not started  |
-| 6   | Kinds of document the Operator cannot produce yet                      | ask for a new kind and have it enter the same loop, most-requested first                                                                                                                                  | not started  |
+Until a kind of work is running on the new runner, its requests are finished as they are today. Work on the old runner is limited to fixes that stop a client request; no new steps are built on it.
 
-Today a release waits for a seat's running job to finish and does not kill it, so a job that runs for hours holds every fix back for hours, and while a release waits the seat starts no new job. The loop's last step, fixing every miss continuously, depends on being able to release. Chronology, drafting, records and case file already save their progress and resume after a restart; demand, negotiation and litigation do not yet. Before this piece is built it needs a rehearsed restart in the middle of a chronology, a rule for a job that began on old code and resumes on new code, and a time limit so a stuck job cannot hold releases forever.
+## Carried forward as lessons, not as code
 
-## Inside piece 1 (changed 2026-12-01 after its design and critique)
+File once and read back. Pause at a safe point when a release lands. A job with no record is never run. The $0 rehearsal on real inputs. The neutral library interface in the connector kit. The record of rules a firm has stated. The automatic hand-off's rehearsal result of 2026-12-02: it accepted between 7 and 15 of 22 wrong attempts, so piece 3 starts from knowing when work is right.
 
-The first design tied applying a rule to shipping code and decided each rule again on every job. The Captain asked for a rule to take effect at once, and the critic found the same fault from the code. Piece 1 is now five steps, each designed only after the one before it has run.
+## The Captain's calls on file (2026-12-05)
 
-| Step | What it is                                                                                                                                                                                              | State               |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| 1    | One release: a first draft can read the firm's rules; the two rules promised on 2026-12-01 are applied by code; a set carrying a rule nothing can apply stops before any spend and SMD finishes it      | live 2026-12-02     |
-| 2    | Rule intake: a rule is recorded the moment the firm states it and sorted once into a closed class stored with the rule; the stating request takes its own rules; the seventeen waiting rules go through | designed in outline |
-| 3    | Word rules ("never say X") are checked by code                                                                                                                                                          | not started         |
-| 4    | The ops workspace applies a rule we have no code for to the finished file; code proves no word changed; the Operator files; the miss becomes the fix that writes permanent code                         | not started         |
-| 5    | A second check on wording that needs judgment, only after its error is measured on real answers                                                                                                         | not started         |
+Rebuild from the ground up. Library and voice for every document. No library example: stop and ask the client. Create and revise are one job. A job is not only a document. Every request is a job. Self-serve seats use the same runner. Responses are built in. The workspace helps and hands back; the fallback finishes.
 
-Step 1 went live on the client seat on 2026-12-02 with the firm's settings switched on. The firm named no measure for the subpart indent, so half an inch was chosen, the only value two of its own finished documents share. A fourth rule recorded with the two promised ones, lead-in phrases for form interrogatory responses, is a word rule and belongs to step 3.
+Also settled that day:
 
-What the automatic hand-off's rehearsals showed, read on 2026-12-02 before step 4 is designed (eight runs on 22 real hand-finished documents and 22 real wrong attempts). It accepted between 7 and 15 of the 22 wrong attempts, so it cannot yet tell a wrong revision from a right one. It takes only documents with headed sections, and 21 of the 22 real documents have none. Of 17 revisions that did not finish in 30 days, 9 were stopped by SMD by hand, which it never takes. Its walls, its proof that no other word changed, and the Operator doing the filing are sound. It stays switched off on the ops machine until it passes a no-cost rehearsal on the kinds it is switched on for. Step 4 starts from the 22 wrong attempts: what tells wrong from right comes first.
-
-What the night of 2026-12-02 settled about rules, read from the seat and the code.
-
-- Every rule the firm had stated is recorded. The count of "seventeen waiting" was wrong: they were open reminders, and recording a rule did not close its reminder. That is fixed and live: a rule seen installed closes its own reminder, one per rule, and a rule that is in the store is never reported as failed.
-- The Operator does not yet record a rule by itself. The parts a model would supply (which sentence is the rule, which kind of document it covers) cannot be proven before a real request, and a wrong recording changes every later document. It is designed and its critique is done; it is built behind a switch as the next rule step.
-- The next rule step, in this order: store the kind of document set with each rule; let a narrower restatement replace a wider rule (today both stay and the wider one still applies); refuse a rule that cannot stand alone; then the switch that lets the Operator record. Dates the firm reads are shown in the firm's own time, not UTC.
-- The seat accepts 50 rules of each type for a firm and refuses the next one. This firm's largest type holds 33. A firm that keeps stating rules reaches the limit, so the step above also needs an answer for it.
-
-What the night settled about releasing while a job runs (piece 0a).
-
-- Built: a release that changes only the job-running code asks a running drafting job or chronology to pause at a safe point, where its paid work is saved; the job resumes after the restart. Nothing is killed, and a document being filed or sent finishes first.
-- A job pauses only when the release leaves that kind of job's own code unchanged.
-- A release that replaces the whole seat image still waits, because drafting uses a checker and a converter that live in the image. In November about a third of releases changed only the job-running code. Counting the image-side pieces a job uses is the next step on this piece, and it is what lets most releases stop waiting.
-- Records and case file jobs do not pause yet: a pause would make them pay again for work they had not saved.
-
-After step 1 one real first draft runs. Its rule read is the first that has ever existed, and steps 2 to 5 are designed from it.
-
-Two calls are the Captain's before steps 2 and 4: recording a rule without a confirmation question, with one line in the attorney's notes; and letting the workspace's helper edit a document file.
-
-## Where each part of the loop stands today
-
-| Part                                 | Today                                                                                                                      |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Works by the firm's rules and finals | Rules are recorded; some are applied by no code. The document check measures the paper, not the firm's finished documents. |
-| Workspace helps when stuck           | Done by hand. The automatic hand-off is kept and switched off until it passes a rehearsal.                                 |
-| Misses captured                      | Partly: the hourly check writes fix reports; the job record a seat posts drops the reason a job stopped.                   |
-| Misses fixed continuously            | No. Fix reports pile up; nothing turns a miss into a test case.                                                            |
+- A stopped job tells the firm nothing while the workspace is helping. "I could not, and why" goes out only at a true end, after help and the fallback have both failed. This narrows his rule of 2026-11-06.
+- A job may ask the firm a question written by code from a fixed list (a missing example, a missing input, going over a cost limit). Nothing free-form.
+- Inside a declared reading or writing step the agent chooses what to read and how many passes to make, within the job's cost cap (Law 18, amended the same day).
+- A firm's past requests and finished documents are kept as standing test cases for a rolling 30 days, inside that client's workspace only.
+- Going over a cost limit is the client's choice, asked for and acknowledged, never a refusal (after the chronology allowance refusal of 2026-12-05).
 
 ## Not on this map
 
 New measuring tools or dashboards. Anything for a kind of request no client has made.
-
-## Open question for the Captain, before the test cases are kept
-
-Keeping past requests and the firm's finished documents in the client's ops workspace as standing test cases: whether that is within what the firm was told about how long we keep their material is his call.
