@@ -1,0 +1,120 @@
+"""The seat driver against a fake seat and a fake agent program: what it files, stops and sends, and in what order.
+
+No seat, workspace or model is reached: every seat call goes to ``FakeSeat``,
+which records the op and answers as the seat would, and the agent is the fake
+command of test_rehearse_job.py.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+from workrunner_adapters import seat_job
+from workrunner_adapters.tests.test_rehearse_job import FAKE
+from workrunner_adapters.worker_cli import CliWorker
+
+JOB = "01HZZZZZZZZZZZZZZZZZZZZZZZ"
+
+
+class FakeSeat:
+    def __init__(self, *, readback: str = "ok", examples: int = 1) -> None:
+        self.ops: list[str] = []
+        self.readback = readback
+        self.examples = examples
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        self.ops.append(op if op != "deliver" else f"deliver:{'confirm' if args['confirm'] else 'dry'}")
+        if op == "envelope":
+            job = {"job_id": JOB, "matter_id": "m-1", "matter_number": "M-1", "document_class": "discovery_response"}
+            return {"ok": True, "job": {**job, "requester": "a@firm.example", "request_text": "responses please"}}
+        if op == "pull_matter":
+            (Path(args["dest"]) / "Special Interrogatories.pdf").write_bytes(b"%PDF fake")
+            return {"ok": True, "files": 1}
+        if op == "library":
+            (Path(args["base_dir"]) / "base-1.docx").write_bytes(b"PK base")
+            for i in range(self.examples):
+                (Path(args["examples_dir"]) / f"examples-{i + 1}.docx").write_bytes(b"PK example")
+            return {"ok": True, "base": 1, "examples": self.examples}
+        if op == "rules":
+            Path(args["dest"]).write_text("Use the firm's caption.")
+            return {"ok": True, "rules": True}
+        if op == "file":
+            data = Path(args["path"]).read_bytes()
+            sha = hashlib.sha256(data).hexdigest() if self.readback == "ok" else "mismatch"
+            return {
+                "ok": True,
+                "folder_id": "fo-1",
+                "file_id": f"fi-{len(self.ops)}",
+                "name": args["name"],
+                "bytes": len(data),
+                "sha256": sha,
+            }
+        if op == "stop":
+            return {"ok": True}
+        if op == "deliver":
+            return {"ok": True, "digest": "abc123" if not args["confirm"] else None}
+        return {"ok": False, "error": "no_such_op"}
+
+
+def _run(tmp: Path, seat: FakeSeat, mode: str) -> str:
+    (tmp / "fake.py").write_text(FAKE)
+    os.environ["FAKE_MODE"] = mode
+    try:
+        return seat_job.run_job(
+            JOB,
+            home_root=tmp / "workrunner",
+            seat=seat,
+            make_worker=lambda: CliWorker(f"{sys.executable} {tmp / 'fake.py'} {tmp}"),
+            cap_usd=20.0,
+        )
+    finally:
+        del os.environ["FAKE_MODE"]
+
+
+def test_a_finished_job_files_once_then_stops_then_delivers_dry_run_then_confirm(tmp_path: Path) -> None:
+    seat = FakeSeat()
+    assert _run(tmp_path, seat, "ok") == "delivered"
+    assert seat.ops == ["envelope", "pull_matter", "library", "rules", "file", "stop", "deliver:dry", "deliver:confirm"]
+
+
+def test_a_question_for_the_firm_files_nothing_and_sends_nothing(tmp_path: Path) -> None:
+    seat = FakeSeat()
+    assert _run(tmp_path, seat, "missing") == "needs_firm:served_missing"
+    assert not {"file", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
+
+
+def test_a_filing_whose_read_back_differs_is_never_delivered(tmp_path: Path) -> None:
+    seat = FakeSeat(readback="mismatch")
+    end = _run(tmp_path, seat, "ok")
+    assert end.startswith("help_")
+    assert seat.ops.count("file") == 1 and "stop" not in seat.ops and not any(o.startswith("deliver") for o in seat.ops)
+
+
+def test_a_second_run_after_delivery_files_and_sends_nothing(tmp_path: Path) -> None:
+    first = FakeSeat()
+    assert _run(tmp_path, first, "ok") == "delivered"
+    again = FakeSeat()
+    assert _run(tmp_path, again, "ok") == "already_delivered"
+    assert again.ops == []
+
+
+def test_a_filing_for_another_matter_is_refused_before_the_seat(tmp_path: Path) -> None:
+    seat = FakeSeat()
+    door = seat_job.SeatDoorway(seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path)
+    try:
+        door.perform("1:1:file:x:file_document:0", "file_document", "M-2", {"matter": "M-2", "name": "x.docx"})
+        raised = False
+    except seat_job.ReceiverError:
+        raised = True
+    assert raised and seat.ops == []
+
+
+def test_no_finished_example_waits_on_the_firm_with_nothing_filed_or_sent(tmp_path: Path) -> None:
+    seat = FakeSeat(examples=0)
+    assert _run(tmp_path, seat, "ok") == "needs_firm:example_needed"
+    assert seat.ops == ["envelope", "pull_matter", "library", "rules"]  # no filing, no stop, no delivery
+    assert not (tmp_path / "checks").exists()  # and no paid run

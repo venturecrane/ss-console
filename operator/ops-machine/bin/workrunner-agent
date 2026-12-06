@@ -1,0 +1,203 @@
+#!/usr/bin/python3 -I
+"""workrunner-agent <inputs_dir> <out_dir> <budget_usd> <timeout_s> | --canary: one work run of the work runner's
+agent, walled as the finisher is (docs/runbooks/operator/finisher.md).
+
+Root-owned, run as root through sudo by ops and nobody else
+(/etc/sudoers.d/smd-finisher), keeping ANTHROPIC_API_KEY, the client's own
+metered tool key, and nothing else from ops's environment. It exists because
+the agent must run as the unix user ``finisher``, which cannot read /home/ops,
+while the runner that lays out the run's inputs runs as ops:
+
+1. both folders must be real directories (no link on the way) under
+   /home/ops/workrunner/, where bin/ops-workrunner-run keeps each job;
+2. the inputs are copied into a fresh /home/finisher/jobs/wr-<random>/inputs
+   (the encrypted volume's bind mount, never anything else), links dropped,
+   owned by finisher; an empty out folder beside it;
+3. the task, read on stdin, has its folder names rewritten to those copies,
+   and ``claude -p`` runs on it AS finisher, from that folder, with the
+   finisher's settings (finisher/settings.json: no web, no agents, no reads
+   of /home/ops, /etc, /opt, /var/lib), its own config dir beside the job dir,
+   print mode (nothing ever waits on a question: a tool not allowed is
+   refused), read tools on the job dir, Write and Edit on its out folder only,
+   Bash for pdftotext and for python3 ONLY as ``unshare -rn python3`` (a new
+   user and network namespace with nothing but loopback: python builds the
+   Word file and reaches no network; the permission rules cannot fence a
+   program's network, the kernel can), under a wall clock, a turn cap and the
+   budget given;
+4. every regular file the run left in its out folder is copied back into
+   ``out_dir``, owned by ops; the job dir and the config dir are removed,
+   whatever happened.
+
+Prints the program's own output (its JSON result line); exit is the program's
+(124 or 137 when the wall clock killed it). 2 refused here, 3 not on the volume.
+"""
+
+from __future__ import annotations
+
+import os
+import pwd
+import secrets
+import shutil
+import subprocess
+import sys
+
+OPS_WORK = "/home/ops/workrunner/"
+JOBS = "/home/finisher/jobs"
+CLAUDE = "/usr/local/bin/claude"
+SETTINGS = "/opt/ops/finisher/settings.json"
+MAX_BUDGET_USD = 50.0
+MAX_TIMEOUT_S = 4 * 3600
+TURNS = 400
+#: The prefix every python run takes: an unprivileged user and network namespace, loopback only.
+OFFLINE = "unshare -rn"
+BASH_PLAIN = ("cd", "ls", "cat", "head", "tail", "wc", "grep", "file", "diff", "pdftotext")
+BASH_OFFLINE = ("python3", "find", "sed", "sort", "unzip")
+
+
+def _refuse(why: str) -> int:
+    print(f"REFUSED_HERE {why}")
+    return 2
+
+
+def _real_dir(path: str) -> bool:
+    return os.path.isdir(path) and os.path.realpath(path) == os.path.normpath(path) and path.startswith(OPS_WORK)
+
+
+def _owned_copy(src: str, dst: str, user: str) -> None:
+    """Regular files and folders only, owned by ``user``; a link anywhere is left out."""
+    pw = pwd.getpwnam(user)
+    os.makedirs(dst, mode=0o700, exist_ok=True)
+    os.chown(dst, pw.pw_uid, pw.pw_gid)
+    for root, dirs, files in os.walk(src, followlinks=False):
+        rel = os.path.relpath(root, src)
+        for d in dirs:
+            target = os.path.join(dst, rel, d)
+            if not os.path.islink(os.path.join(root, d)):
+                os.makedirs(target, mode=0o700, exist_ok=True)
+                os.chown(target, pw.pw_uid, pw.pw_gid)
+        for f in files:
+            source = os.path.join(root, f)
+            if os.path.islink(source) or not os.path.isfile(source):
+                continue
+            target = os.path.join(dst, rel, f)
+            shutil.copyfile(source, target, follow_symlinks=False)
+            os.chown(target, pw.pw_uid, pw.pw_gid)
+            os.chmod(target, 0o600)
+
+
+def _argv(job: str, budget: float) -> list[str]:
+    conf = f"{JOBS}/.config-{os.path.basename(job)}"
+    return [
+        CLAUDE,
+        "-p",
+        "--settings",
+        SETTINGS,
+        "--permission-mode",
+        "default",
+        "--max-turns",
+        str(TURNS),
+        "--max-budget-usd",
+        f"{budget:.2f}",
+        "--allowedTools",
+        f"Read(/{job}/**)",
+        f"Grep(/{job}/**)",
+        f"Glob(/{job}/**)",
+        f"Write(/{job}/out/**)",
+        f"Edit(/{job}/out/**)",
+        # The same list as workrunner_adapters/worker_cli.py ``bash_rules`` (its test compares them):
+        # readers as they are, and every program that can start another only inside a new network
+        # namespace with loopback only. Claude's rules cannot fence what an allowed program does on
+        # the network; the kernel can. Writes are fenced by this user: finisher writes its job dir only.
+        *[f"Bash({program} *)" for program in BASH_PLAIN],
+        *[f"Bash({OFFLINE} {program} *)" for program in BASH_OFFLINE],
+        "--disallowedTools",
+        f"Write(/{conf}/**)",
+        f"Edit(/{conf}/**)",
+        f"Write(/{job}/.claude/**)",
+        f"Edit(/{job}/.claude/**)",
+        "--output-format",
+        "json",
+    ]
+
+
+def _run(job: str, task: str, budget: float, timeout: int) -> int:
+    conf = f"{JOBS}/.config-{os.path.basename(job)}"
+    os.makedirs(conf, mode=0o700)
+    pw = pwd.getpwnam("finisher")
+    os.chown(conf, pw.pw_uid, pw.pw_gid)
+    env = [
+        "HOME=/home/finisher",
+        "PATH=/usr/local/bin:/usr/bin:/bin",
+        f"ANTHROPIC_API_KEY={os.environ.get('ANTHROPIC_API_KEY', '')}",
+        f"CLAUDE_CONFIG_DIR={conf}",
+        "DISABLE_AUTOUPDATER=1",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+    ]
+    wall = ["timeout", "--kill-after=30", str(timeout)]
+    done = subprocess.run(  # noqa: S603 - fixed argv: runuser, env, timeout and the agent binary; no shell
+        ["runuser", "-u", "finisher", "--", "env", "-i", *env, *wall, *_argv(job, budget)],
+        input=task,
+        capture_output=True,
+        text=True,
+        cwd=job,
+        check=False,
+    )
+    sys.stdout.write(done.stdout)
+    return done.returncode
+
+
+CANARY = "import socket\ntry:\n    socket.create_connection(('1.1.1.1', 443), 5)\n    print('NET_OPEN')\nexcept OSError:\n    print('NET_CLOSED')\n"
+
+
+def canary() -> int:
+    """PASS/FAIL lines for the wall this wrapper relies on: python as finisher, offline, and docx importable."""
+    rc = 0
+    for name, code, want in (
+        ("no network for python", CANARY, "NET_CLOSED"),
+        ("python-docx importable", "import docx;print('DOCX_OK')", "DOCX_OK"),
+    ):
+        done = subprocess.run(  # noqa: S603 - fixed argv: runuser, the namespace tool and python with a literal script
+            ["runuser", "-u", "finisher", "--", *OFFLINE.split(), "python3", "-c", code],
+            capture_output=True, text=True, timeout=30, check=False,
+        )  # fmt: skip
+        ok = want in done.stdout
+        rc |= 0 if ok else 1
+        print(f"{'PASS' if ok else 'FAIL'} workrunner-agent: {name}")
+    return rc
+
+
+def main(argv: list[str]) -> int:
+    if os.geteuid() != 0:
+        return _refuse("runs as root through sudo only")
+    if argv == ["--canary"]:
+        return canary()
+    if len(argv) != 4:
+        return _refuse("usage: workrunner-agent <inputs_dir> <out_dir> <budget_usd> <timeout_s>")
+    inputs, out, budget_s, timeout_s = argv
+    if not (_real_dir(inputs) and _real_dir(out)):
+        return _refuse("the folders must be real directories under /home/ops/workrunner/")
+    try:
+        budget, timeout = float(budget_s), int(timeout_s)
+    except ValueError:
+        return _refuse("the budget is dollars and the timeout seconds")
+    if not (0 < budget <= MAX_BUDGET_USD and 0 < timeout <= MAX_TIMEOUT_S):
+        return _refuse(f"budget 0 to {MAX_BUDGET_USD}, timeout 1 to {MAX_TIMEOUT_S}")
+    if os.path.islink(JOBS) or not os.path.ismount(JOBS):
+        print("NOT_ON_VOLUME")
+        return 3
+    job = f"{JOBS}/wr-{secrets.token_hex(8)}"
+    # The task already says how to work under this fence (worker_cli.HOW_TO); only its folders change.
+    task = sys.stdin.read().replace(inputs, f"{job}/inputs").replace(out, f"{job}/out")
+    try:
+        _owned_copy(inputs, f"{job}/inputs", "finisher")
+        _owned_copy(out, f"{job}/out", "finisher")
+        rc = _run(job, task, budget, timeout)
+        _owned_copy(f"{job}/out", out, "ops")
+        return rc
+    finally:
+        shutil.rmtree(job, ignore_errors=True)
+        shutil.rmtree(f"{JOBS}/.config-{os.path.basename(job)}", ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

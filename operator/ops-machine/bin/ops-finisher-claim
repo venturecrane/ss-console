@@ -3,7 +3,11 @@
 # (docs/runbooks/operator/finisher.md). One claim per drafting job, at most two
 # attempts, ids and codes only (never request or document text).
 #
-#   start <job> <kind>   claim the job and start its finisher session, unless:
+#   start <job> <kind> [workrunner]
+#                        claim the job and start its finisher session (with
+#                        `workrunner`: bin/ops-workrunner-run, the work runner on
+#                        a job still waiting on the seat, under its own longer
+#                        wall clock, OPS_WORKRUNNER_WALL_SECONDS), unless:
 #                        free space on the home volume is under the floor
 #                        ("SKIP <job> disk ..."), a live claim holds it ("BUSY"),
 #                        or it already ended ("DONE" / "HELD"). A running claim
@@ -45,6 +49,9 @@ set -uo pipefail
 CLAIMS="$HOME/finisher/claims"
 FLOOR="${OPS_FINISHER_DISK_FLOOR_MB:-4096}"
 WALL="${OPS_FINISHER_WALL_SECONDS:-2700}"
+# The work runner's wall: its kind's own step timeouts (draft 7200 s, check 14400 s,
+# packs/law_ca/kinds/discovery_responses/kind.toml) and the seat pulls before them.
+WR_WALL="${OPS_WORKRUNNER_WALL_SECONDS:-25200}"
 # A live attempt can outlast the wall clock: the pull before it (finisher-seat
 # call_seat, 900 s), the kill-after (30 s), and a submit still asking the seat
 # after the session was killed (finisher-seat POLL_DEADLINE_SECONDS, 1200 s).
@@ -74,19 +81,22 @@ free_mb() {
 }
 
 launch() {
-  local job="$1" attempt="$2"
+  local job="$1" attempt="$2" mode="${3:-finisher}" run=/opt/ops/bin/ops-finisher-run
+  [ "$mode" = workrunner ] && run=/opt/ops/bin/ops-workrunner-run
   if [ -n "${OPS_FINISHER_LAUNCH:-}" ]; then
-    $OPS_FINISHER_LAUNCH "$job" "$attempt"
+    $OPS_FINISHER_LAUNCH "$job" "$attempt" "$mode"
     return
   fi
   # Detached, under ops-job: its lock keeps ops-idle-stop from stopping the
   # Machine mid-session, whoever is or is not attached.
-  setsid nohup /opt/ops/bin/ops-job /opt/ops/bin/ops-finisher-run "$job" "$attempt" </dev/null >/dev/null 2>&1 &
+  setsid nohup /opt/ops/bin/ops-job "$run" "$job" "$attempt" </dev/null >/dev/null 2>&1 &
 }
 
 cmd_start() {
-  [ $# -eq 2 ] || die "usage: ops-finisher-claim start <job> <kind>"
-  local job="$1" kind="$2" attempt=1 state started free
+  [ $# -eq 2 ] || [ $# -eq 3 ] || die "usage: ops-finisher-claim start <job> <kind> [workrunner]"
+  local job="$1" kind="$2" mode="${3:-finisher}" attempt=1 state started free wall="$WALL"
+  [[ "$mode" =~ ^(finisher|workrunner)$ ]] || die "the mode is finisher or workrunner"
+  [ "$mode" = workrunner ] && wall="$WR_WALL"
   job_ok "$job"
   [[ "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ ]] || die "not a kind: $kind"
   mkdir -p "$CLAIMS" && chmod 0700 "$HOME/finisher" "$CLAIMS"
@@ -100,7 +110,7 @@ cmd_start() {
     esac
     if [ "$state" = retry ]; then
       : # `settle` found the pending filing did not land: the next attempt starts now
-    elif [ $((now - ${started:-0})) -le $((WALL + GRACE)) ]; then
+    elif [ $((now - ${started:-0})) -le $((wall + GRACE)) ]; then
       echo "BUSY $job attempt $attempt"; return 0
     fi
     if [ "${attempt:-0}" -ge "$MAX_ATTEMPTS" ]; then
@@ -111,7 +121,7 @@ cmd_start() {
   elif [ -f "$CLAIMS/$job.attempt1" ]; then
     # A tick that created the marker and stopped before writing the record.
     started=$(head -1 "$CLAIMS/$job.attempt1" 2>/dev/null)
-    if [ $((now - ${started:-0})) -le $((WALL + GRACE)) ]; then
+    if [ $((now - ${started:-0})) -le $((wall + GRACE)) ]; then
       echo "BUSY $job attempt 1"; return 0
     fi
     attempt=2
@@ -124,9 +134,9 @@ cmd_start() {
   if ! (set -o noclobber; printf '%s\n' "$now" > "$CLAIMS/$job.attempt$attempt") 2>/dev/null; then
     echo "BUSY $job attempt $attempt (claimed by another tick)"; return 0
   fi
-  write "$job" '{job: $j, kind: $k, attempt: $a, started_at: $t, state: "running", reason: null, ended_at: null, reported: false}' \
-    --arg j "$job" --arg k "$kind" --argjson a "$attempt" --argjson t "$now"
-  launch "$job" "$attempt"
+  write "$job" '{job: $j, kind: $k, mode: $m, attempt: $a, started_at: $t, state: "running", reason: null, ended_at: null, reported: false}' \
+    --arg j "$job" --arg k "$kind" --arg m "$mode" --argjson a "$attempt" --argjson t "$now"
+  launch "$job" "$attempt" "$mode"
   echo "STARTED $job attempt $attempt"
 }
 

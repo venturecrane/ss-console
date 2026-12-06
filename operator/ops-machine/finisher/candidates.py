@@ -1,4 +1,4 @@
-"""The drafting jobs a finisher may take, read from each enabled seat's ledger.
+"""The drafting jobs a finisher or the work runner may take, read from each enabled seat's ledger.
 
     python3 operator/ops-machine/finisher/candidates.py [--workspaces F] [--hours H]
         [--rows-dir D] [--now ISO]
@@ -18,6 +18,14 @@ per drafting job that
   and ``revise_<document_class>`` for a revision (the SUBMITTED row's
   ``document_class`` and ``mode``): the lane-key spelling of
   ``document-drafter.revise_<class>``.
+
+And, for the work runner (operator/workrunner, run by bin/ops-workrunner-run),
+each drafting job that is still WAITING on the seat: its newest state row is
+``DRAFTING_JOB_SUBMITTED`` or ``DRAFTING_JOB_QUEUED``, written more than
+``QUEUED_MINUTES`` ago (a job of a kind whose lane proof is absent stays queued
+and unrun on the seat, lane_proof.py), of a kind in the workspace's
+``workrunner.enabled_kinds`` (empty or absent: off). Its reason code is
+``workrunner_queued``.
 
     CAND <workspace> <app> <job_id> <kind> <reason code>
     UNREAD <workspace> <why>          (a seat this run could not read; never "none")
@@ -48,6 +56,9 @@ from bin.lib import work_health_drafting  # noqa: E402 - imported after the sys.
 #: The triage classes whose stop is SMD's to finish (work_health_drafting.STEPS).
 OWNED = frozenset({"smd_resume", "smd_fix", "smd_hand", "smd_check", "smd_request"})
 ENDED = {"DRAFTING_JOB_HELD": "held", "DRAFTING_JOB_FAILED": "failed"}
+#: A job still waiting this long after its last state row is the work runner's to take.
+QUEUED_MINUTES = 3
+WORKRUNNER_REASON = "workrunner_queued"
 STATE_ROW = re.compile(r"^DRAFTING_JOB_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|FAILED)$")
 REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
@@ -76,16 +87,20 @@ def _ts(value: Any) -> Optional[datetime]:
     return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
 
 
-def enabled(workspaces: dict[str, Any]) -> list[tuple[str, str, str, frozenset[str]]]:
-    """(workspace, app, seat slug, kinds) for each workspace with kinds on."""
+def _kinds(ws: dict[str, Any], key: str) -> frozenset[str]:
+    kinds = ((ws or {}).get(key) or {}).get("enabled_kinds") or []
+    return frozenset(k for k in kinds if isinstance(k, str) and KIND.match(k))
+
+
+def enabled(workspaces: dict[str, Any]) -> list[tuple[str, str, str, frozenset[str], frozenset[str]]]:
+    """(workspace, app, seat slug, finisher kinds, work runner kinds) for each workspace with kinds on."""
     out = []
     for name, ws in sorted((workspaces.get("workspaces") or {}).items()):
-        kinds = ((ws or {}).get("finisher") or {}).get("enabled_kinds") or []
-        good = frozenset(k for k in kinds if isinstance(k, str) and KIND.match(k))
+        finisher, workrunner = _kinds(ws, "finisher"), _kinds(ws, "workrunner")
         seat_app = str((ws or {}).get("seat_app") or "")
-        if not good or not seat_app.startswith("hermes-") or not ws.get("app"):
+        if not (finisher or workrunner) or not seat_app.startswith("hermes-") or not ws.get("app"):
             continue
-        out.append((name, str(ws["app"]), seat_app[len("hermes-") :], good))
+        out.append((name, str(ws["app"]), seat_app[len("hermes-") :], finisher, workrunner))
     return out
 
 
@@ -129,6 +144,18 @@ def candidates(
     return sorted(out)
 
 
+def queued(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime) -> list[tuple[str, str, str]]:
+    """(job_id, kind, ``workrunner_queued``) for each job still waiting on the seat, of a switched-on kind."""
+    out = []
+    for job_id, job in jobs(rows).items():
+        if job["state"] not in ("SUBMITTED", "QUEUED") or job["kind"] not in kinds:
+            continue
+        if job["at"] is None or now - job["at"] < timedelta(minutes=QUEUED_MINUTES):
+            continue
+        out.append((job_id, job["kind"], WORKRUNNER_REASON))
+    return sorted(out)
+
+
 def _seam_rows(slug: str, since: datetime) -> list[dict[str, Any]]:
     from bin.lib import seam_pull  # the network read, only off the test seam
 
@@ -155,7 +182,7 @@ def _ulid_floor(ts: datetime) -> str:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--workspaces", default=str(DEFAULT_WORKSPACES))
     ap.add_argument("--hours", type=int, default=48, help="how far back an ended job is still taken")
     ap.add_argument("--rows-dir", help="test seam: <dir>/<seat slug>.json holds the rows")
@@ -171,7 +198,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     # The window reaches back past --hours so a job's SUBMITTED row (its kind)
     # is read even when it ended near the window's edge.
     since = now - timedelta(hours=a.hours + 24)
-    for name, app, slug, kinds in enabled(workspaces):
+    for name, app, slug, kinds, waiting in enabled(workspaces):
         try:
             if a.rows_dir:
                 rows = json.loads((Path(a.rows_dir) / f"{slug}.json").read_text(encoding="utf-8"))
@@ -180,7 +207,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         except Exception as exc:  # noqa: BLE001 - an unread seat is a line, never "nothing to do"
             print(f"UNREAD\t{name}\t{type(exc).__name__}")
             continue
-        for job_id, kind, reason in candidates(rows, kinds, now, a.hours):
+        for job_id, kind, reason in candidates(rows, kinds, now, a.hours) + queued(rows, waiting, now):
             print(f"CAND\t{name}\t{app}\t{job_id}\t{kind}\t{reason}")
     return 0
 

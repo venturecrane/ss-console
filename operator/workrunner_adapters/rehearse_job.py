@@ -1,0 +1,274 @@
+"""Run one whole discovery-responses job on the real runner, with the agent program as the worker.
+
+    python -m workrunner_adapters.rehearse_job --src <matter files dir> --base <firm base .docx>
+        [--examples <dir>] --rules <rules file> --ask "<words>" --matter <number>
+        --out <dir> --state <dir> [--worker-cmd "<command>"] [--cap-usd <n>]
+
+The real runner: the Registry over the law pack's kinds, a Doorway over the
+given folders whose filing copies each document into ``<out>/filed/`` and
+reads it back, the file stand-in responder, and the agent program
+(worker_cli.py). The matter folder is laid out in ``<out>/matter/``: every
+file under --src, and every PDF or Word file attached to a saved email there
+(.eml with the standard library, .msg with extract-msg when it is installed),
+so a paper that came only by email is on the matter too.
+
+Prints ONE JSON line of codes and counts, never document text: the ending,
+each document made (set type and number, request count, highlighted count),
+the check's findings by code, whether a revision ran, usage, wall time, and
+what laying out the matter skipped.
+"""
+
+from __future__ import annotations
+
+import argparse
+import email
+import email.policy
+import hashlib
+import json
+import shutil
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from workrunner.core import intake, kept, spend, store
+from workrunner.core.registry import Registry
+from workrunner.core.runner import Runner
+from workrunner.core.runtime import Runtime
+from workrunner.ports.errors import NotSupported
+from workrunner.standins.clock import SystemClock
+from workrunner.standins.kit import standin_ports
+from workrunner_adapters.names import fit_name
+from workrunner_adapters.worker_cli import CliWorker
+
+PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
+KIND = "discovery_responses"
+PAPERS = (".pdf", ".docx", ".doc", ".txt", ".rtf")
+
+
+# -- the matter folder ------------------------------------------------------------------------------
+
+
+def _attachments_eml(path: Path) -> list[tuple[str, bytes]]:
+    message = email.message_from_bytes(path.read_bytes(), policy=email.policy.default)
+    out = []
+    for part in message.walk():
+        name, data = part.get_filename(), part.get_payload(decode=True)
+        if name and isinstance(data, bytes):
+            out.append((name, data))
+    return out
+
+
+def _attachments_msg(path: Path) -> list[tuple[str, bytes]] | None:
+    try:
+        import extract_msg  # pyright: ignore[reportMissingImports] - optional: CI imports this module without it
+    except ImportError:
+        return None
+    message = extract_msg.openMsg(str(path))
+    try:
+        found = [
+            (getattr(a, "longFilename", None) or getattr(a, "shortFilename", None), a.data) for a in message.attachments
+        ]
+        return [(str(n), d) for n, d in found if n and isinstance(d, bytes)]
+    finally:
+        message.close()
+
+
+def lay_out_matter(src: Path, dest: Path) -> dict[str, Any]:
+    """Copy the matter's files and the papers attached to its saved emails; count what was left out, by type."""
+    counts: dict[str, Any] = {"files": 0, "attachments": 0, "msg_skipped": 0, "skipped_by_type": {}}
+    for path in sorted(p for p in src.rglob("*") if p.is_file()):
+        rel = path.relative_to(src)
+        (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, dest / rel)
+        counts["files"] += 1
+        if path.suffix.lower() not in (".eml", ".msg"):
+            continue
+        try:
+            found = _attachments_eml(path) if path.suffix.lower() == ".eml" else _attachments_msg(path)
+        except Exception:  # noqa: BLE001 - one unreadable email is counted; the rest of the matter is laid out
+            found = []
+            _skip(counts, f"unreadable {path.suffix.lower()}")
+        if found is None:
+            counts["msg_skipped"] += 1
+            continue
+        for name, data in found:
+            if Path(name).suffix.lower() in PAPERS:
+                target = fit_name(dest / rel.parent, f"{path.stem} - {Path(name).name}")
+                target.write_bytes(data)
+                counts["attachments"] += 1
+            else:
+                _skip(counts, f"attachment {Path(name).suffix.lower() or '(none)'}")
+    return counts
+
+
+def _skip(counts: dict[str, Any], kind: str) -> None:
+    counts["skipped_by_type"][kind] = counts["skipped_by_type"].get(kind, 0) + 1
+
+
+# -- the Doorway: the folders as the firm's system, filing into out/filed ---------------------------
+
+
+def library_counts(folders: dict[str, Path]) -> dict[str, int]:
+    """How many accepted bases and finished examples the run was given: the kind's ``library`` step reads it."""
+
+    def count(key: str) -> int:
+        folder = folders.get(key)
+        return sum(1 for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder and folder.is_dir() else 0
+
+    return {"base": count("firm_base"), "examples": count("examples")}
+
+
+class FolderDoorway:
+    def __init__(self, *, matter: str, folders: dict[str, Path], filed: Path, state_dir: Path) -> None:
+        self.matter, self.folders, self.filed, self.state_dir = matter, folders, filed, state_dir
+        self.receipts = filed / "receipts.json"
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        if target == "library" and query.get("matter") == self.matter:
+            return library_counts(self.folders)
+        if query.get("matter") != self.matter or target not in self.folders:
+            raise KeyError(f"no read {target!r} for matter {query.get('matter')!r}")
+        return {"path": str(self.folders[target])}
+
+    def _held(self) -> dict[str, Any]:
+        return json.loads(self.receipts.read_text()) if self.receipts.exists() else {}
+
+    def perform(self, idem_key: str, verb: str, target: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if verb != "file_document":
+            raise NotSupported(f"this Doorway files documents only, not {verb}")
+        data = kept.read_kept(self.state_dir, spend.parse_call_idem_key(idem_key)[0], payload)
+        self.filed.mkdir(parents=True, exist_ok=True)
+        (self.filed / Path(str(payload["name"])).name).write_bytes(data)
+        held = self._held()
+        held[idem_key] = {"name": Path(str(payload["name"])).name}
+        self.receipts.write_text(json.dumps(held, indent=1))
+        return held[idem_key]
+
+    def lookup(self, idem_key: str) -> dict[str, Any] | None:
+        return self._held().get(idem_key)
+
+    def read_back(self, idem_key: str, receipt: dict[str, Any]) -> dict[str, Any]:
+        """What is filed now, in the payload's own terms, so the runner compares it with what it sent."""
+        data = (self.filed / str(receipt["name"])).read_bytes()
+        sha = hashlib.sha256(data).hexdigest()
+        return {"name": receipt["name"], "sha256": sha, "size": len(data), "matter": self.matter}
+
+
+# -- the run ----------------------------------------------------------------------------------------
+
+
+def _drive(runner: Runner, st: store.Store, job_id: int, deadline: float) -> None:
+    while time.monotonic() < deadline:
+        runner.tick()
+        state = str(store.job(st.conn, job_id)["state"])
+        if state not in ("queued", "running"):
+            return
+        if runner.sessions:
+            runner.wait_io(0.5)
+    raise TimeoutError("the job did not end in time")
+
+
+def _results(conn: Any, job_id: int) -> dict[str, Any]:
+    return {
+        str(step): json.loads(value)
+        for step, value in conn.execute("SELECT step, result_json FROM step_results WHERE job_id = ?", (job_id,))
+    }
+
+
+def report(conn: Any, job_id: int, started: float, laid_out: dict[str, Any]) -> dict[str, Any]:
+    """The run as codes and counts only."""
+    row = store.job(conn, job_id)
+    wait = conn.execute("SELECT code FROM waits WHERE job_id = ? AND state = 'open'", (job_id,)).fetchone()
+    helped = conn.execute(
+        "SELECT stop_code FROM help_requests WHERE job_id = ? AND state = 'open'", (job_id,)
+    ).fetchone()
+    results = _results(conn, job_id)
+    final = results.get("check") or results.get("draft") or {}
+    documents = list((final.get("result") or {}).get("documents") or [])
+    findings: dict[str, int] = {}
+    # A held job has no check result: its first findings are what the check step kept before it stopped.
+    kept = conn.execute("SELECT value_json FROM checkpoints WHERE job_id = ? AND step = 'check'", (job_id,)).fetchone()
+    first = final.get("findings") if "check" in results else (json.loads(kept[0]) or {}).get("findings") if kept else []
+    for f in first or []:
+        findings[f["code"]] = findings.get(f["code"], 0) + 1
+    keys = ("set_type", "set_number", "request_count", "highlighted")
+    return {
+        "ending": {"state": row["state"], "question": wait[0] if wait else None, "help": helped[0] if helped else None},
+        "documents": [{k: d.get(k) for k in keys} for d in documents],
+        "filed": (results.get("file") or {}).get("filed", 0),
+        "findings_first_check": findings,
+        "revised": bool(final.get("revised")),
+        "usage_micros": spend.spend_of(conn, job_id),
+        "wall_s": round(time.monotonic() - started, 1),
+        "matter_laid_out": laid_out,
+    }
+
+
+def run_job(args: argparse.Namespace) -> dict[str, Any]:
+    started = time.monotonic()
+    out, state = Path(args.out), Path(args.state)
+    laid_out = lay_out_matter(Path(args.src), out / "matter")
+    examples = Path(args.examples) if args.examples else out / "no-examples"
+    examples.mkdir(parents=True, exist_ok=True)
+    base = out / "base"
+    base.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(args.base, base / Path(args.base).name)
+    folders = {"matter_files": out / "matter", "firm_base": base, "examples": examples, "rules": Path(args.rules)}
+    state.mkdir(parents=True, exist_ok=True)
+    ports = standin_ports(state / "standins.db", clock=SystemClock())
+    ports.doorway = FolderDoorway(matter=args.matter, folders=folders, filed=out / "filed", state_dir=state)
+    ports.worker = CliWorker(args.worker_cmd)
+    st = store.Store(state / "state.db")
+    registry = Registry([PACK_KINDS])
+    if registry.get(KIND) is None:
+        raise SystemExit(f"the pack's kind did not load: {[(r.code, r.detail) for r in registry.refused]}")
+    job_id = intake.submit(
+        st,
+        registry,
+        kind=KIND,
+        inputs={"matter": args.matter, "ask": args.ask},
+        routine_id="rehearsal",
+        reply_to="requester",
+        now=SystemClock().now(),
+        cost_cap_micros=int(args.cap_usd * 1_000_000),
+    )
+    runner = Runner(Runtime(st, registry, ports, state), slots=1)
+    runner.start()
+    try:
+        _drive(runner, st, job_id, time.monotonic() + args.timeout_s)
+    finally:
+        runner.close()
+    return report(st.conn, job_id, started, laid_out)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.rehearse_job")
+    ap.add_argument("--src", required=True, help="the matter's files")
+    ap.add_argument("--base", required=True, help="the firm's base document (.docx)")
+    ap.add_argument("--examples", default=None, help="a folder of the firm's finished responses")
+    ap.add_argument("--rules", required=True, help="the firm's recorded rules, as a text file")
+    ap.add_argument("--ask", required=True)
+    ap.add_argument("--matter", required=True)
+    ap.add_argument("--out", required=True, help="an empty folder: the matter laid out, and what is filed")
+    ap.add_argument("--state", required=True, help="an empty folder for the runner's state")
+    ap.add_argument("--worker-cmd", default=None, help="run this instead of the default agent command")
+    ap.add_argument("--cap-usd", type=float, default=20.0, help="the job's cost cap")
+    ap.add_argument("--timeout-s", type=float, default=6 * 3600.0)
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv if argv is not None else sys.argv[1:])
+    line = run_job(args)
+    print(json.dumps(line, sort_keys=True))
+    if line["matter_laid_out"]["msg_skipped"]:
+        print(
+            f"msg_skipped: {line['matter_laid_out']['msg_skipped']} .msg emails not opened: install extract-msg",
+            file=sys.stderr,
+        )
+    return 0 if line["ending"]["state"] == "finished" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
