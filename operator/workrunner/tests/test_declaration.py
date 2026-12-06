@@ -24,7 +24,7 @@ def _raw(kind: str) -> dict[str, Any]:
 def test_every_reference_kind_loads() -> None:
     reg = Registry([KINDS])
     assert reg.refused == []
-    assert reg.names() == ("paper", "posting", "quick_answer", "scripted")
+    assert reg.names() == ("lookup", "paper", "posting", "quick_answer", "scripted")
 
 
 @pytest.mark.parametrize(

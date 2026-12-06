@@ -13,6 +13,7 @@ the parent: if the runner dies (a kill), this process exits rather than run on.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import sys
@@ -23,7 +24,9 @@ from typing import IO, Any
 
 from workrunner.api import (
     CheckVerdict,
+    MAX_KEPT_BYTES,
     CostLimitReached,
+    KeptRef,
     LeaseLost,
     ModelReply,
     StopRequested,
@@ -100,6 +103,17 @@ class PipeCtx:
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         return self._pipe.call("read", target=target, query=query)
+
+    def keep(self, name: str, data: bytes) -> KeptRef:
+        if not isinstance(data, bytes | bytearray):
+            raise TypeError("keep takes bytes")
+        if len(data) > MAX_KEPT_BYTES:
+            raise ValueError(f"a kept file is at most {MAX_KEPT_BYTES} bytes")
+        ref = self._pipe.call("keep", name=name, data=base64.b64encode(data).decode("ascii"))
+        return {"name": str(ref["name"]), "sha256": str(ref["sha256"]), "size": int(ref["size"])}
+
+    def kept(self, ref: KeptRef) -> bytes:
+        return base64.b64decode(self._pipe.call("kept", ref=dict(ref)), validate=True)
 
     def should_pause(self) -> bool:
         return bool(self._pipe.call("should_pause"))

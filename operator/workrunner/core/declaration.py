@@ -38,7 +38,8 @@ COST_KEYS = frozenset({"cap_micros"})
 HELP_KEYS = frozenset({"max_round_trips", "time_limit_s", "step_in_limit_s"})
 TEXT_KEYS = frozenset({"text"})
 INPUT_KEYS = frozenset({"type", "required"})
-INPUT_TYPES = {"str": str, "int": int, "bool": bool}
+# "list": a JSON array; inputs travel as JSON, so a kind that takes several values says so here.
+INPUT_TYPES = {"str": str, "int": int, "bool": bool, "list": list}
 STEP_KEYS = frozenset({"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks"})
 TABLES_OF_TEXT = ("questions", "reasons", "stops", "effects")
 

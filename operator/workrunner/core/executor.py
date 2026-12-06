@@ -17,7 +17,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import IO, Any
 
-from workrunner.core import drain, effects, help, signals, spend, steps, waits
+from workrunner.core import drain, effects, help, kept, signals, spend, steps, waits
 from workrunner.core.runtime import CtxRefused, Runtime, StepRun
 from workrunner.ports.errors import CostLimitReached, StopRequested
 
@@ -45,7 +45,9 @@ class Child:
     def __init__(self, proc: subprocess.Popen[bytes], deadline: float) -> None:
         self.proc = proc
         self.deadline = deadline
-        self._buf = b""
+        # A bytearray: a long line (a kept file's bytes) arrives in many chunks, and appending to
+        # bytes would copy the whole line again for each one.
+        self._buf = bytearray()
         stdout = proc.stdout
         if stdout is None:
             raise RuntimeError("child has no stdout")
@@ -98,7 +100,8 @@ class Child:
         return self._take_lines()
 
     def _take_lines(self) -> list[dict[str, Any]]:
-        *whole, self._buf = self._buf.split(b"\n")
+        *whole, rest = self._buf.split(b"\n")
+        self._buf = rest
         return [json.loads(line) for line in whole if line.strip()]
 
     def timed_out(self, monotonic_now: float) -> bool:
@@ -144,6 +147,8 @@ OPS: dict[str, Op] = {
     "read": lambda rt, run, a: steps.ctx_read(rt, run, str(a["target"]), dict(a["query"])),
     "library.examples": lambda rt, run, a: steps.ctx_library_examples(rt, run, str(a["document_kind"])),
     "library.read": lambda rt, run, a: steps.ctx_library_read(rt, run, str(a["doc_id"])),
+    "keep": lambda rt, run, a: kept.ctx_keep(rt, run, str(a["name"]), str(a["data"])),
+    "kept": lambda rt, run, a: kept.ctx_kept(rt, run, dict(a["ref"])),
     "should_pause": _should_pause,
     "now": lambda rt, run, a: rt.now(),
 }

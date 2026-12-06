@@ -15,6 +15,9 @@ enforced_by:
   - operator/workrunner/tests/test_c_second_kind_by_declaration_only.py
   - operator/workrunner/tests/test_store.py
   - operator/workrunner/tests/test_scenario_table.py
+  - operator/workrunner/tests/test_e_scenarios.py
+  - operator/workrunner/tests/test_kept_files.py
+  - operator/workrunner/tests/test_reference_kinds.py
   - operator/workrunner/reference/selfcheck.py
   - operator/workrunner/reference/in_image.sh
 ---
@@ -55,6 +58,11 @@ A new package beside `workspace_broker/`, standard library only (SQLite and `tom
 - **Help hands back; a step-in hands back a result.** A step cannot end a job or summon a person. It returns done, retry, a declared question, or a request for help. Help clears the obstacle and the job goes back to the same step; past the round-trip cap the helper hands back the step's result and the runner files and answers.
 - **Agent steps under Law 18 as amended 2026-12-05.** Code decides the order of steps, the limits, the cap, what is filed or sent, when to stop and the words of every reply. Inside a declared step the agent may choose what to read and how many passes to make, and its result is checked by code before it counts.
 - **New code meets old jobs safely.** A release drains the runner: the running step pauses at its next check and the job is queued at the same step. A job continues on a new version of its kind only when the declaration lists the old version in `resumes_from`, every step with a saved result still exists, and the job's inputs still pass; otherwise it asks for help with `kind_version_incompatible`. A kind with no loadable declaration asks for help with `kind_missing`. A job is never run blind.
+
+### 3a. One agent loop, and kept files (piece 2, step 1b)
+
+- **The shared agent loop.** Every agent step of every kind runs `run_agent(ctx, *, brief, tools, max_turns)` (`operator/workrunner/agent.py`, exported from `workrunner.api`). It is plug-in-side code that touches only Ctx, so it adds no rule of its own: each turn is one `ctx.model("t<N>", request)`, counted from 1 on every attempt, so every turn reserves before it is made and settles once, and a retry, a resume after a kill or a release replays its settled turns at no cost. The request is a neutral tool-call exchange (the brief, the tool definitions, every earlier call and result) naming no model vendor, so a model adapter passes it through or translates it. A tool the step did not offer, or a reply that is neither a tool call nor a finish, is answered with an error and counts as a turn. The pause check runs between turns, never mid-call. Turns used up with no finish fail the attempt; the finish is the step's result, which code checks before it counts.
+- **Kept files.** `Ctx.keep(name, data)` stores bytes for the job under the state directory, `kept/<job>/<sha256>`, written whole before it returns, the same bytes once; it returns a reference (name, sha256, size). `Ctx.kept(ref)` returns the bytes, and refuses a reference another job kept or whose bytes no longer match. A kept file is at most 16 MiB. Paths under the state directory are opened without following links, directories 0700 and files 0600. Tools return references, never documents, so a transcript stays small and a changed file is a new request while an unchanged one replays. Reading a kept file adds no fingerprint; what a tool read from the client's system does, so a re-run whose source changed runs the reading step again.
 
 ### 4. Atomic and single
 

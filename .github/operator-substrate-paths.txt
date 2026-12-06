@@ -53,6 +53,8 @@ operator/workspace_broker/**
 # piece-1-frame.md). Its suites run here; it is on the artifact list, so a change
 # to it alone builds no seat image.
 operator/workrunner/**
+operator/workrunner_adapters/**
+operator/packs/**
 # ss#2613: the chronology-package runner. Its tests need the connector
 # client's deps, so it runs in its own venv step; a runner change must run it.
 operator/runners/**

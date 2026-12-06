@@ -1,0 +1,21 @@
+# The closed list of discovery set types the pack answers. A paper whose type is not here
+# opens help (set_type_unknown); the reader never guesses a type onto this list.
+# numbering: "plain" is one run of whole numbers in order (from 1, or, for a set after the
+# first, continuing an earlier set's numbering); "form" is the public form's own item
+# numbers such as 1.1 and 2.1, each once and in order.
+
+[special_interrogatories]
+label = "Special Interrogatories"
+numbering = "plain"
+
+[form_interrogatories]
+label = "Form Interrogatories"
+numbering = "form"
+
+[requests_for_production]
+label = "Requests for Production"
+numbering = "plain"
+
+[requests_for_admission]
+label = "Requests for Admission"
+numbering = "plain"

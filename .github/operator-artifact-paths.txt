@@ -45,3 +45,5 @@ operator/requirements/connector-smokeball.txt
 # test_every_file_the_seat_image_copies_is_on_the_image_path_list would not catch
 # that, because an artifact path is allowed as a COPY source.
 operator/workrunner/**
+operator/workrunner_adapters/**
+operator/packs/**

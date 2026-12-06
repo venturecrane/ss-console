@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS doorway_applied (
 );
 CREATE TABLE IF NOT EXISTS doorway_records (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, target TEXT NOT NULL, record TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS doorway_items (
+    target TEXT NOT NULL, item TEXT NOT NULL, content TEXT NOT NULL, PRIMARY KEY (target, item)
 )
 """
 
@@ -38,6 +41,19 @@ class StandinDoorway:
     def seed_records(self, target: str, records: tuple[str, ...]) -> None:
         for record in records:
             self._conn.execute("INSERT INTO doorway_records (target, record) VALUES (?, ?)", (target, record))
+
+    def seed_items(self, target: str, items: tuple[tuple[str, str], ...]) -> None:
+        """Items one at a time by id: listed as records, each opened with the query {"item": id}."""
+        self.seed_records(target, tuple(item for item, _ in items))
+        for item, content in items:
+            self.change_item(target, item, content)
+
+    def change_item(self, target: str, item: str, content: str) -> None:
+        self._conn.execute(
+            "INSERT INTO doorway_items (target, item, content) VALUES (?, ?, ?) "
+            "ON CONFLICT (target, item) DO UPDATE SET content = excluded.content",
+            (target, item, content),
+        )
 
     def perform(self, idem_key: str, verb: str, target: str, payload: dict[str, Any]) -> dict[str, Any]:
         before = self.applied_count(idem_key)
@@ -67,6 +83,11 @@ class StandinDoorway:
         return held
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
+        if "item" in query:
+            row = self._conn.execute(
+                "SELECT content FROM doorway_items WHERE target = ? AND item = ?", (target, str(query["item"]))
+            ).fetchone()
+            return row[0] if row is not None else None
         rows = self._conn.execute("SELECT record FROM doorway_records WHERE target = ? ORDER BY seq", (target,))
         return [r[0] for r in rows]
 

@@ -32,8 +32,8 @@ from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Hooks, Runtime, StepRun
 from workrunner.core.store import Store, job
-from workrunner.reference import actions_a, actions_b, actions_c, scenarios
-from workrunner.reference.scenarios import schema
+from workrunner.reference import actions_a, actions_b, actions_c, actions_e, scenarios
+from workrunner.reference.scenarios import schema, schema_agent
 from workrunner.standins.clock import START, ManualClock
 from workrunner.standins.doorway import StandinDoorway
 from workrunner.standins.kit import standin_ports
@@ -96,6 +96,7 @@ HANDLERS: dict[type, Handler] = {
     schema.Drain: actions_c.drain,
     schema.RestartWithKindVersion: actions_c.restart_with_kind_version,
     schema.RemoveKind: actions_c.remove_kind,
+    schema_agent.ItemChanged: actions_e.item_changed,
 }
 
 
@@ -112,6 +113,7 @@ class Driver:
         self.dir = state_dir
         self.kinds_dir = state_dir / "kinds"
         self._progress_path = state_dir / "progress.json"
+        self._turns = actions_e.TurnCounter()
         fresh = not self._progress_path.exists()
         if fresh:
             shutil.copytree(KINDS_SOURCE, self.kinds_dir, ignore=shutil.ignore_patterns("__pycache__"))
@@ -159,6 +161,7 @@ class Driver:
             raise TypeError("the harness seeds the stand-ins")
         library.seed(DOCUMENT_KIND, self.row.world.library_examples)
         doorway.seed_records(SOURCE_TARGET, self.row.world.source_records)
+        actions_e.seed(self)
         if self.row.allowance_micros is not None:
             spend.set_allowance(self.store, self.row.allowance_micros)
 
@@ -219,9 +222,11 @@ class Driver:
 
     def _on_ctx(self, run: StepRun, op: str) -> None:
         nxt = self._next()
-        if nxt is None or run.job_id != self.progress.primary or run.number != 1 or run.ctx_calls != 1:
+        if nxt is None or run.job_id != self.progress.primary:
             return
-        if nxt.when == f"during:{run.step.id}":
+        if self._turns.at_moment(run, op, nxt.when):
+            self.perform_chain()
+        elif run.number == 1 and run.ctx_calls == 1 and nxt.when == f"during:{run.step.id}":
             self.perform_chain()
 
     def drive(self) -> None:

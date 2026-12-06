@@ -1,0 +1,60 @@
+# Responses to served discovery (plan: docs/plans/job-runner/piece-2-discovery-responses.md).
+# Step 1b holds only the reading: survey the matter, then read the served set. Facts, writing,
+# the document and filing are added in step 1c.
+kind = "discovery_responses"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+[inputs.matter]
+type = "str"
+
+[inputs.ask]
+type = "str"
+
+# A ceiling on paid model calls per job. The firm's real limit is decided in step 2 with
+# measured token counts (plan, gate G12); this one only bounds a run that goes wrong.
+[cost]
+cap_micros = 5000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[questions.which_set]
+text = "which discovery to answer: more than one set served on our client is waiting for responses. Please name the set (for example, the requests for admission, set one)."
+
+[questions.served_missing]
+text = "the discovery to answer: we found no discovery served on our client in this matter's files. Please file the served papers on the matter, or tell us where they are."
+
+[stops.served_unreadable]
+text = "The served papers could not be read: a page or file the reading needs could not be opened."
+
+[stops.party_unmatched]
+text = "The party that served this discovery appears on no court filing in the matter."
+
+[stops.set_type_unknown]
+text = "A served paper is not one of the set types this work answers; a person decides what it is."
+
+[stops.numbering_irregular]
+text = "The requests are numbered in a way the set type does not allow (for example, numbering that restarts under a second heading); they were read as served and not renumbered."
+
+# Fresh: what the matter holds now, every generation.
+[[step]]
+id = "survey"
+mode = "code"
+fresh = true
+reads = ["matter"]
+timeout_s = 60
+
+[[step]]
+id = "read_served"
+mode = "agent"
+paid = true
+reads = ["ask"]
+after = ["survey"]
+check = true
+asks = ["which_set", "served_missing"]
+timeout_s = 3600

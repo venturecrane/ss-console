@@ -27,12 +27,14 @@ from workrunner.ports.errors import (
     StopRequested,
 )
 from workrunner.ports.helper import Helper
+from workrunner.ports.kept import MAX_KEPT_BYTES, KeptRef
 from workrunner.ports.level import LevelPort
 from workrunner.ports.library import LibraryPort
 from workrunner.ports.model import Model, ModelReply
 from workrunner.ports.responder import Responder
 
 __all__ = [
+    "MAX_KEPT_BYTES",
     "Approver",
     "Ask",
     "CheckVerdict",
@@ -43,6 +45,7 @@ __all__ = [
     "Done",
     "Doorway",
     "Helper",
+    "KeptRef",
     "LeaseLost",
     "LevelPort",
     "LibraryPort",
@@ -58,7 +61,10 @@ __all__ = [
     "Responder",
     "Retry",
     "StopRequested",
+    "Tool",
+    "ToolError",
     "outcome_to_wire",
+    "run_agent",
 ]
 
 
@@ -167,6 +173,20 @@ class Ctx(Protocol):
         """What the client's system holds now, through the doorway."""
         ...
 
+    def keep(self, name: str, data: bytes) -> KeptRef:
+        """Store bytes for this job and return their reference, written whole before it returns.
+
+        At most MAX_KEPT_BYTES. The same bytes kept twice are stored once.
+        """
+        ...
+
+    def kept(self, ref: KeptRef) -> bytes:
+        """The bytes of a reference this job kept. Refused for another job's reference, or bytes that changed.
+
+        Not a source read: it adds nothing to the step's fingerprints (the sha256 already fixes the bytes).
+        """
+        ...
+
     def should_pause(self) -> bool:
         """True when the runner is releasing: return promptly. May raise StopRequested."""
         ...
@@ -180,3 +200,8 @@ class Plugin(Protocol):
     def run_step(self, step_id: str, ctx: Ctx) -> Outcome: ...
 
     def check_step(self, step_id: str, ctx: Ctx, result: Any) -> CheckVerdict: ...
+
+
+# Last, because the loop is written against the names above: it is plug-in-side code that touches
+# only Ctx, kept in this package so every kind uses the one loop.
+from workrunner.agent import Tool, ToolError, run_agent  # noqa: E402

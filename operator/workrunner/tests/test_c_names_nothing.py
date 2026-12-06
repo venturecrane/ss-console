@@ -109,9 +109,9 @@ def _texts(tree: ast.AST) -> Iterator[tuple[int, str]]:
 
 
 def scanned_files(pkg: Path) -> list[Path]:
-    """The runner proper: core, ports, standins and the plug-in surface."""
+    """The runner proper: core, ports, standins, the plug-in surface and the shared agent loop."""
     files = [p for d in ("core", "ports", "standins") for p in sorted((pkg / d).rglob("*.py"))]
-    return files + [pkg / "api.py"]
+    return files + [pkg / "api.py", pkg / "agent.py"]
 
 
 def term_hits(pkg: Path, terms: set[str]) -> list[str]:
@@ -189,7 +189,9 @@ def allowed_prefixes(rel: str) -> tuple[str, ...] | None:
     if rel.startswith("standins/"):
         return ("workrunner.ports", "workrunner.standins")
     if rel == "api.py":
-        return ("workrunner.ports",)
+        return ("workrunner.ports", "workrunner.agent")
+    if rel == "agent.py":
+        return ("workrunner.api",)
     if re.fullmatch(r"reference/kinds/[^/]+/[^/]+\.py", rel):
         return ("workrunner.api",)
     return None
@@ -272,7 +274,9 @@ def test_a_planted_function_import_and_term_are_named(planted: Path) -> None:
         f"def _planted():\n    import workspace_broker\n\n    return {seat!r}, workspace_broker\n",
     )
     _append(planted / "ports" / "clock.py", f"class {vendor.capitalize()}Clock:\n    pass\n")
+    _append(planted / "agent.py", f"def _planted():\n    return {vendor!r}\n")
     hits = term_hits(planted, all_terms())
+    assert any(h.startswith("agent.py:") and repr(vendor) in h for h in hits), hits
     assert any(h.startswith("core/store.py:") and repr(seat) in h for h in hits), hits
     assert any(h.startswith("ports/clock.py:") and repr(vendor) in h for h in hits), hits
     problems = import_problems(planted)
@@ -293,8 +297,10 @@ def test_planted_rule_breaks_are_named(planted: Path) -> None:
         "def _planted():\n    from workrunner.core import store\n\n    return store\n",
     )
     _append(planted / "reference" / "harness.py", f"def _planted():\n    return __import__({connector!r})\n")
+    _append(planted / "agent.py", "def _planted():\n    from workrunner.core import spend\n\n    return spend\n")
     problems = import_problems(planted)
     expected = {
+        "agent.py": "workrunner.core",
         "core/steps.py": "computed name",
         "ports/level.py": "workrunner.standins",
         "reference/kinds/quick_answer/plugin.py": "workrunner.core",
