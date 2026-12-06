@@ -55,6 +55,7 @@ answer is unchanged). A visit with no row after that:
 from __future__ import annotations
 
 import json
+import re
 import threading
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -103,6 +104,10 @@ class Ctx:
     #: One lock per request text: two visits asking the same thing at once pay once
     #: and never write the same saved-answer file together.
     asking: dict[str, threading.Lock] = field(default_factory=dict)
+    #: A $0 count (``map_resume``): saved answers are read, nothing is asked; `reused` and `wanted` tally them.
+    dry: bool = False
+    reused: int = 0
+    wanted: int = 0
 
     def usage(self, label: str, max_tokens: int) -> Callable[[Any], None]:
         def row(r: Any) -> None:
@@ -121,6 +126,13 @@ class Ctx:
             return self._ask(prompt, kind, label, user, validate, key, max_tokens)
 
     def _ask(self, prompt: str, kind: str, label: str, user: str, validate: Any, key: str, max_tokens: int) -> Any:
+        if self.dry:
+            got = SA.saved(self.systems[prompt], self.model, user, self.d / ANSWERS, kind, validate)
+            with self.lock:
+                self.reused, self.wanted = self.reused + (got is not None), self.wanted + (got is None)
+            if got is None:
+                raise SA.AskFailed(kind, key, 0, "not saved (a $0 count)")
+            return got
         return SA.ask(self.sr.doorway, self.systems[prompt], self.model, user, self.d / ANSWERS, stage=STAGE,
                       kind=kind, key=key, validate=validate, max_tokens=max_tokens, retry_max_tokens=RETRY_TOKENS,
                       log=self.sr.log, on_reply=self.usage(label, max_tokens))  # fmt: skip
@@ -154,7 +166,8 @@ def _guarded(ctx: Ctx, what: str, fn: Callable[[], object]) -> Callable[[], None
         except SA.AskFailed as exc:
             with ctx.lock:
                 ctx.failed.append(f"{what}: {exc.reason}")
-            ctx.sr.log(f"compose: {what} FAILED (resumable): {exc}")
+            if not ctx.dry:
+                ctx.sr.log(f"compose: {what} FAILED (resumable): {exc}")
 
     return task
 
@@ -311,7 +324,12 @@ def care_on(packet: str) -> bool:
     from ..medchron.visits import listing as LS
 
     body = "\n".join(x for x in packet.splitlines() if not x.startswith("[visit ") and not FR.headers(x))
-    return bool(LS.CARE.search(body) or LS._blocks(body))
+    if LS._blocks(body):
+        return True
+    # A bare "cc" heading alone is a cover sheet's carbon-copy line ("Cc: ..."), not a chief complaint:
+    # it counts only beside a second care signal (2026-12-05).
+    hits = {m.group(0).strip().lower() for m in LS.CARE.finditer(body)}
+    return len(hits) > 1 or any(not re.match(r"cc\s*(?::|$)", h) for h in hits)
 
 
 def prose_rows(d: Path, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -330,6 +348,20 @@ def run(sr: StageRun, d: Path, rows: list[dict[str, Any]]) -> int:
     from .compose import INFRA_EXIT
 
     ctx = context(sr, d)
+    return _run(ctx, rows, INFRA_EXIT)
+
+
+def count_unpaid(sr: StageRun, d: Path, rows: list[dict[str, Any]]) -> tuple[int, int]:
+    """(saved answers reused, new requests wanted) for `rows`, at $0: the run with every unsaved request
+    counted and not asked. A request behind an unsaved one is not reached, so `wanted` is a floor."""
+    ctx = context(sr, d)
+    ctx.dry = True
+    _run(ctx, rows, 0)
+    return ctx.reused, ctx.wanted
+
+
+def _run(ctx: Ctx, rows: list[dict[str, Any]], infra: int) -> int:
+    sr, d = ctx.sr, ctx.d
     rows = [r for r in rows if r["kind"] == R.VISIT]
     visits = R.visits_by_id(R.read(d) or {})
     replies = extract_all(ctx, rows)
@@ -337,13 +369,14 @@ def run(sr: StageRun, d: Path, rows: list[dict[str, Any]]) -> int:
     for r in sorted(rows, key=lambda r: (str(r["vid"]), int(r["part"]))):
         by_vid.setdefault(str(r["vid"]), []).append(r)
     ready = {v: m for v, m in by_vid.items() if all(int(p["i"]) in replies for p in m)}
-    sr.log(f"compose (fact list): {len(rows)} packets of {len(by_vid)} visits extracted, "
-           f"{len(by_vid) - len(ready)} visit(s) waiting on a failed extract")  # fmt: skip
+    if not ctx.dry:
+        sr.log(f"compose (fact list): {len(rows)} packets of {len(by_vid)} visits extracted, "
+               f"{len(by_vid) - len(ready)} visit(s) waiting on a failed extract")  # fmt: skip
     _pool([_guarded(ctx, f"visit {v} write", lambda v=v, m=m: write_visit(ctx, v, visits[v], m, replies))
            for v, m in ready.items()])  # fmt: skip
-    if ctx.failed:
+    if ctx.failed and not ctx.dry:
         sr.log(f"MAP INCOMPLETE (fact list, resumable; saved answers are kept): {ctx.failed[:8]}")
-        return INFRA_EXIT
+        return infra
     return 0
 
 

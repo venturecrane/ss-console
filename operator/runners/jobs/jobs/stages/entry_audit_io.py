@@ -253,11 +253,51 @@ class Plan:
     keep: set[int]
     heads: set[str]
     npages: Callable[[int], int]
+    #: The document read (the Other Medical History section taken out), and that section's text.
+    md: str = ""
+    history: str = ""
+
+    @property
+    def history_entries(self) -> int:
+        return len(B.HEAD.findall(self.history))
 
 
-def plan(slug_dir: Path, unit: str, cfg: Any, md: str) -> Plan:
+#: Why the Other Medical History entries are not read (the audit record says it when there are any).
+HISTORY_RULE = (
+    "the Other Medical History entries are written by code from the visit's own date, facility and pages "
+    "(medchron/visits/relation.entry), with no model text to audit; they are skipped by rule"
+)
+
+
+def view(md: str) -> tuple[str, str]:
+    """(the chronology without its Other Medical History section, that section's text; '' when it has none).
+    A visit-first chronology has the section (``visits/layout``); the read is of the treatment entries."""
+    from ..medchron.visits import layout as LY
+
+    m = re.search(rf"(?m)^{re.escape(LY.HEAD_LINE)}\s*$", md)
+    if m is None:
+        return md, ""
+    nxt = re.search(r"(?m)^## ", md[m.end() :])
+    end = m.end() + nxt.start() if nxt else len(md)
+    return md[: m.start()] + md[end:], md[m.start() : end]
+
+
+def rejoin(md: str, history: str) -> str:
+    """`md` (read without its history section, ``view``) with `history` put back where it stood: after the
+    last treatment entry, before the next section."""
+    if not history:
+        return md
+    head = re.search(r"(?m)^## Medical Chronology\s*$", md)
+    nxt = re.search(r"(?m)^## ", md[head.end() :]) if head else None
+    at = head.end() + nxt.start() if head and nxt else len(md)
+    return md[:at] + history + md[at:]
+
+
+def plan(slug_dir: Path, unit: str, cfg: Any, whole: str) -> Plan:
     """The document's units, and the writer's index gaps counted for the
-    record only (never shown to the read: 2026-11-18, round 3)."""
+    record only (never shown to the read: 2026-11-18, round 3). The read is of
+    the treatment entries (``view``); the history section rides along unread."""
+    md, history = view(whole)
     out = slug_dir / "out" / unit
     keep, heads, npages = set(exhibit_paths(out)), headings(cfg), page_counts(out)
     units = ER.plan(md, keep, heads, npages)
@@ -268,7 +308,7 @@ def plan(slug_dir: Path, unit: str, cfg: Any, md: str) -> Plan:
         g, b = IG.scan(m.read_text(encoding="utf-8"), ents)
         gaps += g
         bad += b
-    return Plan(units, gaps, bad, keep, heads, npages)
+    return Plan(units, gaps, bad, keep, heads, npages, md, history)
 
 
 # ---- the projection ---------------------------------------------------------------

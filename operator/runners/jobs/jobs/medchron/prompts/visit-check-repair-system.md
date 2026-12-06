@@ -15,6 +15,7 @@ RULES:
 - State only what the pages state. Add nothing they do not.
 - Never write a citation, an exhibit number or a page number in the text. Name the pages a paragraph rests on in `pages`, by their ids from `pages`; code writes the citation.
 - If an item cannot be stated from the pages, leave it out. Do not explain why.
+- For a `citation` or `number` problem: re-cite the statement to a page in `pages` that states it, or, when no page in `pages` states it, remove the statement. To remove a whole paragraph, list its id in `drop`.
 - When `shorten` is present, remove ONLY repeats (a fact another paragraph already states) and administrative text (consent, registration, financial and insurance text, screening-question boilerplate, flowsheet arithmetic, general handout text that is not this patient's instruction). Never remove or shorten a medical finding to reach `to_words`: an entry still over it once the repeats and administrative text are gone is right. A paragraph you return keeps every number, negation, drug and finding word it states; a paragraph whose every number, negation, drug and finding word another paragraph states may be dropped by listing its id in `drop`. Code checks both and refuses a shortening that loses one.
 - No em dashes.
 

@@ -1,0 +1,86 @@
+"""Four faults a $0 walk of a held redo found in ``visit_check`` (2026-12-05). $0.
+
+1. Two table cells printed with no space ("Oct 09, 2024Sep 05, 2024", "-3/107/10") read
+   as one number, so a true value was "on no page".
+2. A residual entry's shortened repair that strips a value its cited pages do not print was
+   rejected: the re-check found the value on some other page and did not count it as flagged.
+3. A residual entry's repair was shown only the pages it cites, so a true value could only be
+   stripped, never re-cited to the page that prints it.
+4. A visit's own pages left in the residual by the cut: its entry's true citations of them
+   were flags, and the repair could only delete true sentences.
+
+Every name and value here is invented.
+"""
+
+from __future__ import annotations
+
+from jobs.stages import visit_check as V, visit_check_rules as R
+from jobs.stages.visit_check_request import request_pages
+
+A1, A2, A3 = ("a.pdf", 1), ("a.pdf", 2), ("a.pdf", 3)
+ALIAS: dict = {}
+
+
+def flags(entry: str, page: str) -> list[tuple[str, str]]:
+    return [(p["kind"], p["item"]) for p in R.fabrication([f"{entry} (FILE: a.pdf, p. 1)"], {A1: page})]
+
+
+# ---- 1. glued table cells ---------------------------------------------------------------
+def test_two_dates_printed_with_no_space_are_two_dates() -> None:
+    for page in ("Oct 09, 2024Sep 05, 2024", "10/09/202409/05/2024"):
+        assert flags("Seen 10/9/2024 and 9/5/2024.", page) == [], page
+    assert ("number", "9/6/2024") in flags("Seen 9/6/2024.", "Oct 09, 2024Sep 05, 2024")
+
+
+def test_two_scores_printed_with_no_space_are_two_scores() -> None:
+    assert flags("Pain improved to 7/10.", "Pain -3/107/10") == []
+    assert ("number", "8/10") in flags("Pain improved to 8/10.", "Pain -3/107/10")
+
+
+# ---- 2 and 3. a residual entry's repair -------------------------------------------------
+def residual() -> tuple[V.Entry, V.VisitPages]:
+    e = V.Entry(["09/05/2024\nLakeside Clinic | Office visit",
+                 "Seen 9/5/2024 for neck pain, first injured 3/1/2024. (FILE: a.pdf, p. 1)"], "x.md")  # fmt: skip
+    v = V.VisitPages(V.RESIDUAL, "", "", pages={A1: "Office visit 09/05/2024 neck pain", A2: "Injury date 03/01/2024",
+                                                A3: "Unrelated page"})  # fmt: skip
+    return e, v
+
+
+def test_a_residual_entry_flags_a_value_its_cited_pages_do_not_print() -> None:
+    e, v = residual()
+    r = V.check(e, v, ALIAS, cover=False)
+    assert [(p["kind"], p["item"]) for p in r.problems] == [("number", "3/1/2024")]
+
+
+def test_a_shortened_residual_repair_may_strip_the_flagged_value() -> None:
+    e, v = residual()
+    stripped = "Seen 9/5/2024 for neck pain, first injured earlier."
+    reply = {"replace": [{"id": "P1", "t": stripped, "pages": [A1]}], "add": [], "drop": []}
+    r = V.Result(long=5)
+    V.apply_repair(e, v, reply, ALIAS, r, bare=False)
+    assert (r.accepted, r.rejected) == (1, 0)
+    assert V.check(e, v, ALIAS, cover=False).problems == []
+
+
+def test_a_residual_repair_is_shown_the_page_that_prints_a_flagged_value() -> None:
+    e, v = residual()
+    r = V.check(e, v, ALIAS, cover=False)
+    shown = request_pages(e, v, ALIAS, False, r.problems)
+    assert set(shown.pages) == {A1, A2}, "its own page and the one printing 3/1/2024, not the unrelated one"
+    reply = {"replace": [{"id": "P1", "t": "Seen 9/5/2024 for neck pain, first injured 3/1/2024.", "pages": [A1, A2]}],
+             "add": [], "drop": []}  # fmt: skip
+    done = V.Result()
+    V.apply_repair(e, v, reply, ALIAS, done, bare=False)
+    assert done.accepted == 1 and V.check(e, v, ALIAS, cover=False).problems == []
+
+
+# ---- 4. a visit's own pages left in the residual -----------------------------------------
+def test_a_visits_entry_may_cite_an_unkept_page_printing_its_own_date() -> None:
+    v = V.VisitPages("v1", "2026-01-22", "Lakeside Clinic", pages={A1: "Visit Date: 01/22/2026 neck pain 6/10"},
+                     near=V.same_date({A2: "Visit Date: Jan 22, 2026 BMI 27.1", A3: "Visit Date: 02/03/2026 BMI 30.2"},
+                                      "2026-01-22"))  # fmt: skip
+    assert set(v.near) == {A2}
+    ok = V.Entry(["01/22/2026\nLakeside Clinic | Evaluation", "BMI was 27.1. (FILE: a.pdf, p. 2)"], "x.md")
+    assert V.check(ok, v, ALIAS).problems == []
+    other = V.Entry(["01/22/2026\nLakeside Clinic | Evaluation", "BMI was 30.2. (FILE: a.pdf, p. 3)"], "x.md")
+    assert "citation" in {p["kind"] for p in V.check(other, v, ALIAS).problems}, "a page of another date"

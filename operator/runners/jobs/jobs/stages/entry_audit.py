@@ -127,7 +127,7 @@ def _start(sr: StageRun) -> int:
     ask = IO.Asker(sr, IO.model(sr.cfg), rd / IO.DIR, IO.replaying(), prior=PriorAnswers(sr))
     c = Ctx(sr, ask, _image_source(sr), modes, _client(sr), workers, pl.npages, FORM.of(sr))
     try:
-        return _run(c, doc, md, pl)
+        return _run(c, doc, pl.md, pl)
     finally:
         modes.close()
 
@@ -151,7 +151,7 @@ def _run(c: Ctx, doc: Path, md: str, pl: IO.Plan) -> int:
     if c.ask.pending:
         return _pending(c, "verify")
     decisions = AP.decide(proposals, verifies)
-    held, released, broke = AP.apply(sr, doc, md, decisions)
+    held, released, broke = AP.apply(sr, doc, md, decisions, pl.history)
     AP.record(sr, c.ask, doc, pl, reads, decisions, items, held=held, released=released, broke=broke)
     if held:
         sr.log(f"entry read HELD: {held}; the document is unchanged")
