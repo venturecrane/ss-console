@@ -81,9 +81,12 @@ def _printed(sec: Section, date: str) -> bool:
 
 def _other_date(s: Section, own: str, want: str | None, dates: set[str]) -> str | None:
     """A heading date of another visit printed on `s`: `want` when given, else a
-    date of another visit of the cut; None when code finds none."""
+    date of another visit of the cut; None when code finds none. `want` must be
+    a date some visit of the cut has: a history date a re-print carries (a
+    problem-list "09/20/2018") is no visit, and moving the section there wrote
+    a twin of the real visit under a date nothing happened on (2026-12-06)."""
     if want:
-        return want if want != own and _printed(s, want) else None
+        return want if want != own and want in dates and _printed(s, want) else None
     for d in sorted({d for _, _, t in s.lines for d in S.dates_in(t)} & dates):
         if d != own and _printed(s, d):
             return d

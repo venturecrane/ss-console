@@ -358,3 +358,15 @@ def test_a_new_cut_clears_the_last_cuts_recut_cap_and_holds_so_its_map_recuts_ag
         (sr.d / f"map-{int(row['i']):02d}.md").write_text(text, encoding="utf-8")
     assert CV.run(sr, sr.d, "system", 1000) == CV.EXIT_HELD
     assert ran == [1, 1], "the second map re-cuts"
+
+
+def test_a_writer_date_no_visit_of_the_cut_has_moves_nothing_even_when_printed_as_a_heading():
+    """The redo's twins: a re-print of the 03/04 note carries a problem-list
+    line dated 09/20/2018; the writer named that date. No visit is on it, so
+    the section stays in its visit."""
+    files = moved_files()
+    files["a.pdf"] = files["a.pdf"].replace("Patient education", "Problem list - 09/20/2018\nPatient education")
+    c = CUT.cut(files)
+    m = Moves()
+    same = recut(c, [{"vid": "v001", "date": "2018-09-20", "file_id": "a.pdf", "page": 2}], moves=m)
+    assert sorted(same.visits) == sorted(c.visits) and m.moved == [] and m.refused

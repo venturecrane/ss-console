@@ -512,3 +512,20 @@ def test_a_system_sentence_in_three_entries_is_still_deleted(job_dir, firm_confi
     md = _md(sr)
     assert SYS not in md and md.count("Pain eased.") == 3
     assert out.findings[0].finding.startswith("removed before delivery, system wording: ")
+
+
+def test_system_words_in_many_entries_are_still_deleted(job_dir, firm_config_path, data_root):
+    """Falsifier for the record-wording rule: the system's own line, printed
+    in four entries, is still deleted (the 2026-12-06 replay: "Pages of this
+    visit:" and "in this chunk" survived a guard that only counted entries)."""
+    line = "Pages of this visit: (Exhibit 1 - p. {p})"
+    entries = "".join(
+        f"0{m}/0{m}/2026\nExample Clinic | X\n\nPain eased. (Exhibit 1 - p. {m})\n\n{line.format(p=m)}\n\n"
+        for m in range(4, 8)
+    )
+    doc = DOC.replace("## Exhibit List", entries + "## Exhibit List")
+    sr, _ = _package(job_dir, firm_config_path, data_root, doc)
+    out = _settle(sr, [_model("3 system language", '"Pages of this visit:" is the system wording')])
+    md = _md(sr)
+    assert "Pages of this visit" not in md and md.count("Pain eased.") == 4
+    assert out.findings[0].finding.startswith("removed before delivery, system wording: ")

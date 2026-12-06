@@ -15,7 +15,7 @@ from typing import Any
 from .. import wording
 from ..medchron.audit import claims as CL
 from ..medchron.visits.layout import HEAD_LINE as _HIST
-from ..proof import review
+from ..proof import checks, review
 from .base import StageRun
 from .group import PLACEHOLDER
 from .review_settle_sync import RECORD_WORDING_ENTRIES, body_entries, rename_in_tables, sync_edits
@@ -260,6 +260,10 @@ def _scrub_lines(
             lines[i] = new
 
 
+def _system_words(phrase: str) -> bool:
+    return bool(checks.system_vocabulary(phrase) or checks.extraction_vocabulary(phrase) or checks.sentinels(phrase))
+
+
 def _scrubbable(f: review.Finding) -> bool:
     """A MUST check 3 finding on the chronology itself: the model's, or
     code's on "the chronology" or an entry (never a file name or the
@@ -295,7 +299,10 @@ def scrub_system(sr: StageRun, doc: Path, out: Outcome, stats: dict[str, int]) -
             # first; a joint chronology, 2026-10-28) and does not block the rest.
             continue
         frags = [fr for fr in frags if fr not in gone]
-        wide = max(body_entries(body, lambda ln, fr=fr: _has(ln, fr), _DATE_LINE) for fr in frags)
+        # The system's own words stay deletable however many entries print
+        # them: a code finding, or a phrase the code's own lists name.
+        system = f.by == "code" or any(_system_words(p) for p in _phrases(f))
+        wide = 0 if system else max(body_entries(body, lambda ln, fr=fr: _has(ln, fr), _DATE_LINE) for fr in frags)
         for fr in frags:
             _scrub_lines(lines, lo, hi, fr, edits, headings_only=wide >= RECORD_WORDING_ENTRIES)
         if wide >= RECORD_WORDING_ENTRIES:
