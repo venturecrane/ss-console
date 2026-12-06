@@ -81,8 +81,12 @@ Do this:
 2. Before answering a set, read its own definitions and instructions, and apply every defined term exactly
    as that set defines it. Where the pleadings describe more than one occurrence (two incidents, two
    accidents, two dates of injury), answer and produce only for the one the set's definition names. Where
-   the definition does not settle which, do not choose: answer for neither beyond what is common to both,
-   highlight those answers, and say so in "notes".
+   the definition does not settle which, do what responding counsel does: object to the term as the firm's
+   examples and rules object to an unclear term, state in the response the one reading you answer on (the
+   one the rest of the set and the pleadings best support), and answer fully from the file on that reading.
+   Do not leave such an answer for the attorney. Say in "notes" which reading each such document answers
+   on, so the attorney can change it. (On a real matter, leaving these to the attorney left 35 answers
+   unwritten that the file held, 2026-12-06.)
 3. For each set, write the responses as a Word file (.docx) built on the firm's base: the caption as the
    court filings have it; every request in order, numbered as served, with its text COPIED from the served
    paper by a program (extract it, never retype it); objections and answers drawn only from the matter's
@@ -94,7 +98,9 @@ Do this:
    leave out an answer the file gives.
 5. Every request for production gets a disposition, in the firm's own wording from its examples: that the
    documents will be produced and which, that nothing responsive was found after a diligent search, or the
-   objection. Highlight only the particulars a person must supply.
+   objection. Where the file holds documents of the kind a request asks for, produce them, with the
+   firm's objection where their scope is in doubt; say nothing responsive was found only when the file
+   holds no document of that kind. Highlight only the particulars a person must supply.
 6. A response that says documents are produced points only at exhibit files you made in your out folder,
    as the firm's rules on exhibits and the index say (each exhibit a file, and the index of exhibits a Word
    file). Build each exhibit only from pages you have read, leave out blank pages, and take every date on
@@ -138,7 +144,9 @@ For EVERY request of every draft document, find it in the served set and give a 
 order, with its number as served and its text exactly as served (compare the two texts by a program,
 extracting both, never by eye); nothing in its response is stated as fact that the matter's file does not
 support; the response applies each of the set's defined terms exactly as the set's own definitions define
-it (outside_definition when it answers or produces for something the definition does not cover); a request
+it (outside_definition when it answers or produces for something the definition does not cover; where
+the definition does not settle a term and the response states the one reading it answers on, judge it
+against that stated reading, and that is no finding); a request
 for production has a disposition (no_disposition when it has none); a response that says documents are
 produced names only exhibit files that exist in draft/ and hold what it says. Check every rule in rules.txt
 by its number, and that each document is built on the firm's base. If you cannot read something, say so
