@@ -84,3 +84,15 @@ def test_a_visits_entry_may_cite_an_unkept_page_printing_its_own_date() -> None:
     assert V.check(ok, v, ALIAS).problems == []
     other = V.Entry(["01/22/2026\nLakeside Clinic | Evaluation", "BMI was 30.2. (FILE: a.pdf, p. 3)"], "x.md")
     assert "citation" in {p["kind"] for p in V.check(other, v, ALIAS).problems}, "a page of another date"
+
+
+# ---- a fourth walk (2026-12-05): two glues the first fix did not read ---------------------
+def test_a_date_with_a_number_printed_straight_after_it_is_still_the_date() -> None:
+    pages = {A2: "Visit Date: Jan 22, 20261234567 BMI 27.1", A3: "Visit Date: 01/22/202698765 BMI 27.1"}
+    assert set(V.same_date(pages, "2026-01-22")) == {A2, A3}
+    assert V.same_date({A2: "Visit Date: Jan 22, 20251234567"}, "2026-01-22") == {}, "another year is not this date"
+
+
+def test_three_scores_printed_in_a_run_are_three_scores() -> None:
+    assert flags("Pain was 3/10, then 7/10, then 10/10.", "Pain -3/107/1010/10") == []
+    assert ("number", "4/10") in flags("Pain was 4/10.", "Pain -3/107/1010/10")
