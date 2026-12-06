@@ -10,24 +10,36 @@ its rules and the request. It leaves Word files and result.json; a ``need`` in
 result.json becomes the declared question. ``check`` is a separate run that
 sees the served papers, the rules, the base and the draft documents, never the
 drafter's result.json, and returns a closed verdict per document. Findings get
-one revision with the findings in the brief and one more check; findings again
-open help. ``file`` stages one filing per document. Code checks nothing about
-what the agents read: the record, the cost limit, filing once and the reply
-are the runner's.
+one revision with the findings in the brief and one more check. What the recheck
+still finds decides the ending (briefs.HOLD_CODES and NOTE_CODES): any HOLD
+finding opens help; NOTE findings only are filed with the documents as one
+note, "Check before serving.docx", that code writes (discovery/companion.py),
+in the kind's own sentences (notes.toml). ``file`` stages one filing per
+document and the note. Code checks nothing about what the agents read: the
+record, the cost limit, filing once and the reply are the runner's.
 """
 
 from __future__ import annotations
 
 import json
+import tomllib
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
-from packs.law_ca.discovery import briefs
+from packs.law_ca.discovery import briefs, companion
 from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
 # One run's time limit. A matter's whole file is read in one run, so it is generous; the cost cap
 # bounds a run that wanders.
 RUN_TIMEOUT_S = 3600
+#: The kind's sentence for each NOTE code, as the note says it (notes.toml, beside kind.toml).
+NOTES: dict[str, str] = {
+    code: entry["text"]
+    for code, entry in tomllib.loads((Path(__file__).parent / "notes.toml").read_text(encoding="utf-8"))[
+        "notes"
+    ].items()
+}
 
 
 def _inputs(ctx: Ctx) -> list[dict[str, Any]]:
@@ -168,10 +180,24 @@ def _check(ctx: Ctx) -> Outcome:
     again = _verdict(ctx, "recheck", revised.result)
     if again is None:
         return _held(ctx, "check_unreadable", "recheck", findings)
+    holds = [f for f in again if f["code"] in briefs.HOLD_CODES]
+    if holds:
+        codes = sorted({f["code"] for f in holds})
+        return _held(ctx, "draft_check_failed", f"{len(holds)} findings: {', '.join(codes)}", findings)
+    done = {**revised.result, "findings": findings, "noted": again, "revised": True}
     if again:
-        codes = sorted({f["code"] for f in again})
-        return _held(ctx, "draft_check_failed", f"{len(again)} findings: {', '.join(codes)}", findings)
-    return Done({**revised.result, "findings": findings, "revised": True})
+        note = companion.docx(again, NOTES, companion.rules_of(_rules_text(ctx)))
+        done["documents"] = [*revised.result["documents"], ctx.keep(companion.NAME, note)]
+    return Done(done)
+
+
+def _rules_text(ctx: Ctx) -> str:
+    """rules.txt as the runs read it, for a broken rule's own words in the note; "" when it cannot be read."""
+    try:
+        found = ctx.read("rules", {"matter": ctx.inputs()["matter"]})
+        return Path(str(found["path"])).read_text(encoding="utf-8")
+    except Exception:  # noqa: BLE001 - a refused read or an unreadable file: the note gives the rule's number alone
+        return ""
 
 
 def _library(ctx: Ctx) -> Outcome:
@@ -190,7 +216,9 @@ def _file(ctx: Ctx) -> Outcome:
         # The document's identity, never its words: the runner's tables hold no document text.
         payload = {"name": doc["name"], "sha256": doc["sha256"], "size": doc["size"], "matter": matter}
         ctx.effect(f"file_document:{i}", matter, payload)
-    return Done({"filed": len(checked["documents"])})
+    # The count a reply can say: how many requests the filed note names (0 when nothing was noted).
+    noted = companion.noted_requests(checked.get("noted") or [])
+    return Done({"filed": len(checked["documents"]), "noted_requests": noted})
 
 
 _STEPS: dict[str, Callable[[Ctx], Outcome]] = {"library": _library, "draft": _draft, "check": _check, "file": _file}

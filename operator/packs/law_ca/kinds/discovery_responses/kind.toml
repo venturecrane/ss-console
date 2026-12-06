@@ -1,8 +1,12 @@
 # Responses to served discovery: one agent drafts the whole job, as the ops workspace does by hand; a
 # second, separate agent checks the draft; code files each document once and replies.
-# Version 2 replaces version 1's step-by-step reading; a version 1 job does not resume here.
+# Version 2 replaced version 1's step-by-step reading; a version 1 job does not resume here.
+# Version 3: what the recheck still finds after the one revision decides the ending (a finding that keeps
+# the draft from being filed holds it; findings an attorney may review are filed with a note, notes.toml).
+# Its steps and their results are version 2's with more in them, so a version 2 job goes on here.
 kind = "discovery_responses"
-version = 2
+version = 3
+resumes_from = [2]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -39,7 +43,7 @@ text = "The drafting or checking run did not finish: it ran out of time or budge
 text = "The independent check of the draft did not give a verdict in the expected form."
 
 [stops.draft_check_failed]
-text = "The draft still had problems after one revision: the independent check's findings are listed."
+text = "After one revision the independent check still found something that keeps the draft from being filed: its findings are listed."
 
 [effects.file_document]
 text = "file the draft responses on the matter"

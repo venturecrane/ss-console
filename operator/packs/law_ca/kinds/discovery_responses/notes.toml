@@ -1,0 +1,16 @@
+# What the note filed beside a first draft says for each finding an attorney may review, one sentence a
+# code (packs/law_ca/discovery/companion.py writes the note). Beside kind.toml rather than in it: the
+# runner's declaration admits no table of its own for these, and they are the kind's words all the same.
+# Plain words a lawyer reads; never a code name. A broken rule's line adds the rule's number and its text.
+
+[notes.text_not_as_served]
+text = "The request's text in the response may not match the served set word for word; compare it with the served paper."
+
+[notes.states_something_not_in_file]
+text = "The response states something the matter's file may not support; confirm it before serving."
+
+[notes.rule_broken]
+text = "The response may not follow one of the firm's recorded rules."
+
+[notes.outside_definition]
+text = "The response may not apply one of the set's defined terms as the set defines it; read it against the set's definitions."

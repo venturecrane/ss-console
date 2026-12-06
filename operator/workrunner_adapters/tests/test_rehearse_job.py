@@ -25,10 +25,12 @@ if "You are checking" in task:
     state = Path(sys.argv[1]) / "checks"
     n = int(state.read_text()) if state.exists() else 0
     state.write_text(str(n + 1))
-    bad = mode == "findings" or (mode == "fix" and n == 0)
+    # findings: a finding that holds the draft, every check; notes: one an attorney may review, every check.
+    bad = mode in ("findings", "notes") or (mode == "fix" and n == 0)
+    code = "wrong_number" if mode == "findings" else "text_not_as_served"
     verdicts = [{"request": str(i), "verdict": "ok"} for i in (1, 2)]
     if mode != "partial":  # partial: request 3 gets no verdict
-        verdicts.append({"request": "3", "findings": [{"code": "text_not_as_served"}]} if bad else {"request": "3", "verdict": "ok"})
+        verdicts.append({"request": "3", "findings": [{"code": code}]} if bad else {"request": "3", "verdict": "ok"})
     doc = {"file": "Responses SI 1.docx", "requests": verdicts, "document_findings": []}
     (out / "check.json").write_text(json.dumps({"documents": [doc]}))
 else:
@@ -88,11 +90,58 @@ def test_a_clean_draft_and_check_files_each_document_once(tmp_path: Path) -> Non
     assert line["refused"] == {"Bash:for:then": 1, "Write:outside": 1, "Edit:in_out": 1}
 
 
-def test_findings_get_one_revision_then_help_and_the_report_reads_them(tmp_path: Path) -> None:
+def test_a_finding_that_holds_the_draft_after_the_revision_opens_help_and_files_nothing(tmp_path: Path) -> None:
     line = _job(tmp_path, "findings")
     assert line["ending"]["help"] == "draft_check_failed"
     assert line["filed"] == 0 and not (tmp_path / "out" / "filed").exists()
-    assert line["findings_first_check"] == {"text_not_as_served": 1}  # read for a held job too
+    assert line["findings_first_check"] == {"wrong_number": 1}  # read for a held job too
+
+
+def test_findings_left_for_the_attorney_are_filed_with_the_note_and_the_job_finishes(tmp_path: Path) -> None:
+    import zipfile
+
+    line = _job(tmp_path, "notes")
+    assert line["ending"] == {"state": "finished", "question": None, "help": None} and line["revised"] is True
+    filed = tmp_path / "out" / "filed"
+    assert line["filed"] == 2 and sorted(p.name for p in filed.iterdir() if p.suffix == ".docx") == [
+        "Check before serving.docx",
+        "Responses SI 1.docx",
+    ]
+    assert line["noted"] == {"text_not_as_served": 1}
+    said = zipfile.ZipFile(filed / "Check before serving.docx").read("word/document.xml").decode()
+    assert "Responses SI 1.docx" in said and "Request 3:" in said
+    assert _sentences()["text_not_as_served"] in said  # the kind's own sentence, from notes.toml
+
+
+NOTES_TOML = Path(rehearse_job.__file__).resolve().parents[1] / "packs/law_ca/kinds/discovery_responses/notes.toml"
+
+
+def _sentences() -> dict[str, str]:
+    import tomllib
+
+    return {code: entry["text"] for code, entry in tomllib.loads(NOTES_TOML.read_text())["notes"].items()}
+
+
+def test_the_notes_words_are_the_kinds_own_sentences_in_a_word_file_built_without_python_docx() -> None:
+    import zipfile
+    from io import BytesIO
+
+    from packs.law_ca.discovery import briefs, companion
+
+    sentences = _sentences()
+    assert set(sentences) == set(briefs.NOTE_CODES)  # every code a draft can be filed with has its sentence
+    findings = [
+        {"file": "Responses SI 1.docx", "request": "3", "code": "outside_definition", "rule": None},
+        {"file": "Responses SI 1.docx", "request": "4", "code": "rule_broken", "rule": 2},
+    ]
+    rules = companion.rules_of("The firm's rules.\n\n1. [layout] Use the caption.\n2. [wording] Use the firm's name.\n")
+    data = companion.docx(findings, sentences, rules)
+    parts = zipfile.ZipFile(BytesIO(data))
+    assert set(parts.namelist()) == {"[Content_Types].xml", "_rels/.rels", "word/document.xml"}
+    said = parts.read("word/document.xml").decode()
+    assert sentences["outside_definition"] in said and sentences["rule_broken"] in said
+    assert "Rule 2: Use the firm's name." in said
+    assert "outside_definition" not in said and "rule_broken" not in said  # plain words, never a code name
 
 
 def test_a_check_that_leaves_a_request_without_a_verdict_is_refused(tmp_path: Path) -> None:

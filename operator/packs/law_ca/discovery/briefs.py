@@ -14,20 +14,39 @@ leaves that response highlighted (no exhibit was made in any job), and lists
 each document's request numbers and exhibits; the checker gives a verdict on
 every request and every rule by its number, checks each production statement
 against files that exist, and says what it could not read.
+
+Changed after a real draft was compared request by request with what the firm delivered (2026-12-06):
+the drafter applies each served set's own definitions (the job had read a defined term for the incident as
+covering a second occurrence the pleadings describe, and answered and produced for it), writes every
+answer the file gives instead of leaving it highlighted for the client, gives every production request a
+disposition in the firm's own wording, and builds each exhibit from pages it read, with no blank pages and
+the index's dates from the pages; the checker checks the definitions and the dispositions and compares
+request text by program.
+
+What a finding means after the one revision is decided here, in one place: a HOLD finding means the draft
+is not fit to file and the job waits for a person; a NOTE finding is one an attorney reviewing a first
+draft may meet, so the documents are filed with a note naming it (companion.py).
 """
 
 from __future__ import annotations
 
-FINDING_CODES = (
+#: The draft is not fit to file: the job is held for a person.
+HOLD_CODES = (
     "missing_request",
     "wrong_number",
-    "text_not_as_served",
-    "states_something_not_in_file",
-    "rule_broken",
     "not_on_firm_base",
     "exhibit_not_made",
     "could_not_read",
+    "no_disposition",
 )
+#: A first draft an attorney reviews may carry it: filed, with the note naming it.
+NOTE_CODES = (
+    "text_not_as_served",
+    "states_something_not_in_file",
+    "rule_broken",
+    "outside_definition",
+)
+FINDING_CODES = HOLD_CODES + NOTE_CODES
 NEED_CODES = ("example_needed", "which_set", "served_missing")
 
 READING = """\
@@ -53,17 +72,29 @@ Do this:
 1. Find the discovery served on our client that is waiting for a response: special interrogatories, form
    interrogatories, requests for production, requests for admission. Leave out sets our client served, sets
    already answered, and responses. Answer every such set unless the request names one.
-2. For each set, write the responses as a Word file (.docx) built on the firm's base: the caption as the
+2. Before answering a set, read its own definitions and instructions, and apply every defined term exactly
+   as that set defines it. Where the pleadings describe more than one occurrence (two incidents, two
+   accidents, two dates of injury), answer and produce only for the one the set's definition names. Where
+   the definition does not settle which, do not choose: answer for neither beyond what is common to both,
+   highlight those answers, and say so in "notes".
+3. For each set, write the responses as a Word file (.docx) built on the firm's base: the caption as the
    court filings have it; every request in order, numbered as served, with its text COPIED from the served
    paper by a program (extract it, never retype it); objections and answers drawn only from the matter's
-   file; every answer the client or the attorney must supply highlighted yellow; the verification and the
-   proof of service left blank, kept where the firm's examples and rules put them (in each response file or
-   as separate files; with nothing saying, in each response file, and say so in "notes").
-3. A response that says documents are produced points only at exhibit files you made in your out folder,
+   file; the verification and the proof of service left blank, kept where the firm's examples and rules put
+   them (in each response file or as separate files; with nothing saying, in each response file, and say
+   so in "notes").
+4. Where the matter's file answers a request, write the answer. Highlight yellow only what the file does
+   not answer, for the client or the attorney to supply. That the client would know a fact is no reason to
+   leave out an answer the file gives.
+5. Every request for production gets a disposition, in the firm's own wording from its examples: that the
+   documents will be produced and which, that nothing responsive was found after a diligent search, or the
+   objection. Highlight only the particulars a person must supply.
+6. A response that says documents are produced points only at exhibit files you made in your out folder,
    as the firm's rules on exhibits and the index say (each exhibit a file, and the index of exhibits a Word
-   file). Where you cannot make an exhibit from the matter's files, do not name it: leave that response
-   highlighted for the attorney.
-4. Write result.json:
+   file). Build each exhibit only from pages you have read, leave out blank pages, and take every date on
+   the index from the pages themselves. Where you cannot make an exhibit from the matter's files, do not
+   name it: leave that response highlighted for the attorney.
+7. Write result.json:
    {{"documents": [{{"file": "<file name>", "set_type": "<one of the four types, or index>", "set_number": <n>,
       "requests": ["<each request number as served, in order>"], "request_count": <n>,
       "highlighted": <count of highlighted answers>, "exhibits": ["<each exhibit file it names>"]}}],
@@ -98,11 +129,14 @@ Your inputs folder holds:
 {reading}
 
 For EVERY request of every draft document, find it in the served set and give a verdict: it is there, in
-order, with its number as served and its text exactly as served; nothing in its response is stated as fact
-that the matter's file does not support; a response that says documents are produced names only exhibit
-files that exist in draft/ and hold what it says. Check every rule in rules.txt by its number, and that each
-document is built on the firm's base. If you cannot read something, say so with could_not_read; never leave
-a request without a verdict and never write nothing.
+order, with its number as served and its text exactly as served (compare the two texts by a program,
+extracting both, never by eye); nothing in its response is stated as fact that the matter's file does not
+support; the response applies each of the set's defined terms exactly as the set's own definitions define
+it (outside_definition when it answers or produces for something the definition does not cover); a request
+for production has a disposition (no_disposition when it has none); a response that says documents are
+produced names only exhibit files that exist in draft/ and hold what it says. Check every rule in rules.txt
+by its number, and that each document is built on the firm's base. If you cannot read something, say so
+with could_not_read; never leave a request without a verdict and never write nothing.
 
 Write check.json into your out folder, and nothing else:
 {{"documents": [{{"file": "<draft file name>",

@@ -193,6 +193,10 @@ def report(conn: Any, job_id: int, started: float, laid_out: dict[str, Any]) -> 
     first = final.get("findings") if "check" in results else (json.loads(kept[0]) or {}).get("findings") if kept else []
     for f in first or []:
         findings[f["code"]] = findings.get(f["code"], 0) + 1
+    # What the recheck left for the attorney, filed in the note beside the documents.
+    noted: dict[str, int] = {}
+    for f in (results.get("check") or {}).get("noted") or []:
+        noted[f["code"]] = noted.get(f["code"], 0) + 1
     refused: dict[str, int] = {}
     for (reply,) in conn.execute("SELECT reply_json FROM calls WHERE job_id = ? AND reply_json IS NOT NULL", (job_id,)):
         # A settled call keeps the whole ModelReply wire (spend._settle): a work run's reply is its content.
@@ -207,6 +211,7 @@ def report(conn: Any, job_id: int, started: float, laid_out: dict[str, Any]) -> 
         "documents": [{k: d.get(k) for k in keys} for d in documents],
         "filed": (results.get("file") or {}).get("filed", 0),
         "findings_first_check": findings,
+        "noted": noted,
         "revised": bool(final.get("revised")),
         "usage_micros": spend.spend_of(conn, job_id),
         "wall_s": round(time.monotonic() - started, 1),
