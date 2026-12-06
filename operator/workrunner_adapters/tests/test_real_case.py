@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -197,7 +198,13 @@ def test_cases_mode_runs_every_case_writes_the_result_file_and_reports_no_key(tm
 
 
 def test_the_module_imports_with_the_standard_library_alone() -> None:
-    # pymupdf and python-docx are imported only inside the commands that need them.
-    source = Path(real_case.__file__).read_text()
-    top = source.split("\ndef ", 1)[0]
-    assert "import pymupdf" not in top and "import docx" not in top
+    # Import it in a fresh interpreter where pymupdf and python-docx cannot be imported at all.
+    probe = (
+        "import sys; sys.modules['pymupdf'] = None; sys.modules['docx'] = None; "
+        "import workrunner_adapters.real_case as m; print(callable(m.build))"
+    )
+    operator = Path(__file__).resolve().parents[2]
+    done = subprocess.run(  # noqa: S603 - argv is this interpreter and a fixed probe; no shell
+        [sys.executable, "-c", probe], cwd=operator, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0 and done.stdout.strip() == "True", done.stderr

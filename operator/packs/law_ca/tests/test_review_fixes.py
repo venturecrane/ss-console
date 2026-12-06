@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.discovery import margins, pages, reading, served, tools
+from packs.law_ca.discovery import pages, reading, served, tools
 from workrunner.api import ToolError
 from workrunner.core import signals, store
 from workrunner.standins.clock import SystemClock
@@ -63,11 +63,6 @@ class FakeCtx:
     def keep(self, name: str, data: bytes) -> dict[str, Any]:
         self.store[name] = data
         return {"name": name, "sha256": "0" * 64, "size": len(data)}
-
-
-def _pages(case: Path, fid: str) -> served.Pages:
-    folder = case / "files" / fid / "pages"
-    return {int(p.name.split(".")[0]): None if ".scan" in p.name else p.read_text() for p in folder.iterdir()}
 
 
 # -- P1 --------------------------------------------------------------------------------------------
@@ -201,15 +196,29 @@ def test_p6_a_clearance_accepting_the_reading_becomes_a_flag_and_any_other_is_a_
 # -- P7 --------------------------------------------------------------------------------------------
 
 
+# Two pleading pages, the second request's words broken across the page end.
+_FILLER = "word " * 45
+_BROKEN: served.Pages = {
+    1: f"1  {_FILLER}\n2  SPECIAL INTERROGATORY NO. 1:\n3  State the name of each witness.\n"
+    "4  SPECIAL INTERROGATORY NO. 2:\n5  For each HEALTH CARE PROVIDER, state: (a) the provi-\nFOOT - 1",
+    2: f"1  der's name and address; and (b) the dates of treatment.\n2  {_FILLER}\nFOOT - 2",
+}
+
+
 def test_p7_each_page_is_shown_as_its_slice_of_the_text_code_searches() -> None:
-    raw = _pages(CASE01, "f02")
-    usable = {p: (t if pages.usable_text_layer(t) else None) for p, t in raw.items()}
-    shown = pages.shown(usable)
-    joined = margins.file_text(usable).text
-    for text in shown.values():
-        if text:
-            assert text in joined and not text.endswith("-")
-            assert " ".join(text.split()[-3:]) in joined  # an end anchor copied at a page's end is found
+    shown = pages.shown(_BROKEN)
+    # What the agent sees at the end of page 1 is an anchor code finds, so the request reads cleanly.
+    end_of_page = " ".join(str(shown[1]).split()[-3:])
+    requests = [
+        {"number": 1, "page": 1, "start": "State the name of", "end": "of each witness."},
+        {"number": 2, "page": 1, "start": "For each HEALTH CARE", "end": "dates of treatment."},
+    ]
+    sr = served.read_set({"file": "f", "requests": requests, "set_number": 1}, "special_interrogatories", _BROKEN)
+    assert sr.failures == []
+    assert end_of_page == "(a) the provi"
+    early = [requests[0], {**requests[1], "end": end_of_page}]
+    cut = served.read_set({"file": "f", "requests": early, "set_number": 1}, "special_interrogatories", _BROKEN)
+    assert not any("end anchor not found" in f for f in cut.failures)  # found; the leftover words then fail the gap
 
 
 def test_p7_a_page_whose_text_is_only_a_stamp_is_shown_as_a_scan() -> None:
@@ -228,24 +237,12 @@ def test_p8_a_missing_caption_is_a_failed_check() -> None:
 
 
 def test_p8_a_stated_count_given_as_digits_is_honoured() -> None:
-    raw = _pages(CASE01, "f02")
-    usable = {p: (t if pages.usable_text_layer(t) else None) for p, t in raw.items()}
-    key = json.loads((CASE01 / "key.json").read_text())["owed_sets"][0]["requests"]
-    shown = pages.shown(usable)
-    requests = [
-        {
-            "number": r["number"],
-            "page": r["page"],
-            "start": " ".join(r["text"].split()[:6]),
-            "end": " ".join(r["text"].split()[-5:]),
-        }
-        for r in key
-    ]
-    assert shown  # the pages are read
-    sr = served.read_set(
-        {"file": "f02", "requests": requests, "set_number": 1, "stated_count": "21"}, "special_interrogatories", usable
-    )
-    assert sr.failures == [] and "states 21" in sr.irregular
+    requests = [{"number": 1, "page": 1, "start": "State the name of", "end": "of each witness."}]
+    stated = {"file": "f", "requests": requests, "set_number": 1, "stated_count": "2"}
+    one_page = {1: _BROKEN[1].split("4  SPECIAL")[0] + "FOOT - 1"}
+    sr = served.read_set(stated, "special_interrogatories", one_page)
+    assert sr.failures == [] and sr.irregular == "the paper states 2 requests and 1 were read"
+    assert served.read_set({**stated, "stated_count": "1"}, "special_interrogatories", one_page).irregular == ""
 
 
 def test_p8_already_answered_only_when_the_named_response_matches_the_set() -> None:
