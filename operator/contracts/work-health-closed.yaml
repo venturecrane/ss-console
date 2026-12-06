@@ -295,3 +295,9 @@ closed:
     closed_by: SMD seat-watch session
     reason: >-
       The looking-into reply was followed in the same thread by the revised letter, finished by hand.
+  - seat: ashton-price
+    job: 01M8Z5XD4XSC2988QYJZ0TGF7M
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      The looking-into reply was followed in the same thread by a note naming where the requested letter is filed; the earlier note had been held by the outgoing check and never sent.
