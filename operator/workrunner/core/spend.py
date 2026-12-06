@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from typing import Any
 
 from workrunner.core import crashpoint, events, hashing, help, store, waits
@@ -46,11 +47,31 @@ def parse_call_idem_key(key: str) -> tuple[int, int, str]:
 
 
 def ctx_model(rt: Runtime, run: StepRun, call_key: str, request: dict[str, Any]) -> dict[str, Any]:
-    """Ctx.model on the runner's side. Returns the reply in wire form.
+    """Ctx.model on the runner's side. Returns the reply in wire form."""
+    return paid_call(
+        rt,
+        run,
+        call_key,
+        request,
+        price=lambda: int(rt.ports.model.price(request)),
+        call=lambda idem_key, price: rt.ports.model.call(idem_key, request),
+    )
+
+
+def paid_call(
+    rt: Runtime,
+    run: StepRun,
+    call_key: str,
+    request: dict[str, Any],
+    *,
+    price: Callable[[], int],
+    call: Callable[[str, int], ModelReply],
+) -> dict[str, Any]:
+    """Every paid call, a model turn or a whole work run: reserve, call, settle; a settled call replays.
 
     A store fault while settling leaves the reply on the attempt
     (``run.unsettled``); the runner retries the same Ctx call, which settles
-    that reply and never calls the model again (risk 8: a fault changes nothing).
+    that reply and never calls again (risk 8: a fault changes nothing).
     """
     rhash = hashing.request_hash(request)
     memo = f"{call_key}:{rhash}"
@@ -63,16 +84,25 @@ def ctx_model(rt: Runtime, run: StepRun, call_key: str, request: dict[str, Any])
     row = _call_row(rt.store.conn, run, call_key, rhash)
     if row is not None and row["settled"] is not None:
         return json.loads(row["reply_json"])
-    price = int(rt.ports.model.price(request))
-    call_id = _reserve(rt, run, call_key, rhash, price, row)
+    reserved = price()
+    call_id = _reserve(rt, run, call_key, rhash, reserved, row)
     crashpoint.hit("call_reserved", run.job_id)
-    reply = rt.ports.model.call(call_idem_key(run, call_key, rhash), request)
+    reply = call(call_idem_key(run, call_key, rhash), reserved)
     crashpoint.hit("call_returned", run.job_id)
-    run.unsettled[memo] = {"call_id": call_id, "price": price, "reply": reply.to_wire()}
-    _settle(rt, run, call_id, price, reply)
+    run.unsettled[memo] = {"call_id": call_id, "price": reserved, "reply": reply.to_wire()}
+    _settle(rt, run, call_id, reserved, reply)
     del run.unsettled[memo]
     crashpoint.hit("call_settled", run.job_id)
     return reply.to_wire()
+
+
+def room(rt: Runtime, run: StepRun) -> int:
+    """What this generation may still spend under its cap and grants: a work run reserves all of it."""
+    row = rt.store.conn.execute(
+        "SELECT * FROM runs WHERE job_id = ? AND generation = ?", (run.job_id, run.claim.generation)
+    ).fetchone()
+    used = int(row["spent"]) + int(row["reserved"]) + int(row["presumed"])
+    return max(0, int(row["cost_cap"]) + int(row["cost_granted"]) - used)
 
 
 def _call_row(conn: sqlite3.Connection, run: StepRun, call_key: str, rhash: str) -> sqlite3.Row | None:

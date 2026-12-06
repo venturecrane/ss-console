@@ -13,6 +13,7 @@ from workrunner.standins.library import StandinLibrary
 from workrunner.standins.model import StandinModel
 from workrunner.standins.people import StandinApprover, StandinClient, StandinHelper
 from workrunner.standins.responder import FileResponder
+from workrunner.standins.worker import StandinWorker
 
 DEFAULT_CALL_MICROS = 100_000
 
@@ -36,4 +37,5 @@ def standin_ports(
         client=StandinClient(db),
         approver=StandinApprover(db),
         helper=StandinHelper(db),
+        worker=StandinWorker(),
     )

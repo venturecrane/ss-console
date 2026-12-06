@@ -16,6 +16,7 @@ from workrunner.ports.level import LevelPort
 from workrunner.ports.library import LibraryPort
 from workrunner.ports.model import Model
 from workrunner.ports.responder import Responder
+from workrunner.ports.worker import Worker
 
 
 @dataclass
@@ -29,3 +30,4 @@ class Ports:
     client: ClientAnswers
     approver: Approver
     helper: Helper
+    worker: Worker

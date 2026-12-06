@@ -17,7 +17,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import IO, Any
 
-from workrunner.core import drain, effects, help, kept, signals, spend, steps, waits
+from workrunner.core import drain, effects, help, kept, signals, spend, steps, waits, work
 from workrunner.core.runtime import CtxRefused, Runtime, StepRun
 from workrunner.ports.errors import CostLimitReached, StopRequested
 
@@ -150,6 +150,9 @@ OPS: dict[str, Op] = {
     "saved": lambda rt, run, a: steps.ctx_saved(rt, run),
     "save": lambda rt, run, a: steps.ctx_save(rt, run, a["value"]),
     "model": lambda rt, run, a: spend.ctx_model(rt, run, str(a["call_key"]), dict(a["request"])),
+    "work": lambda rt, run, a: work.ctx_work(
+        rt, run, str(a["call_key"]), str(a["brief"]), list(a["reads"]), int(a["timeout_s"])
+    ),
     "effect": lambda rt, run, a: effects.ctx_effect(rt, run, str(a["key"]), str(a["target"]), dict(a["payload"])),
     "read": lambda rt, run, a: steps.ctx_read(rt, run, str(a["target"]), dict(a["query"])),
     "library.examples": lambda rt, run, a: steps.ctx_library_examples(rt, run, str(a["document_kind"])),

@@ -1,64 +1,128 @@
-"""Responses to served discovery, step 1b: survey the matter, then read the served set.
+"""Responses to served discovery: one agent drafts the whole job, a separate agent checks it, code files it.
 
-``read_served`` is the one agent step: the shared loop with four reading tools.
-The agent returns values (the papers found, anchors, the caption) and code
-decides everything after that (discovery/reading.py). Its check passes only a
-reading with no failed finding; the frame then retries once, with the findings
-saved, and the second failure opens help.
+``draft`` is one work run on the matter's files, the firm's base and examples,
+its rules and the request. It leaves Word files and result.json; a ``need`` in
+result.json becomes the declared question. ``check`` is a separate run that
+sees the served papers, the rules, the base and the draft documents, never the
+drafter's result.json, and returns a closed verdict per document. Findings get
+one revision with the findings in the brief and one more check; findings again
+open help. ``file`` stages one filing per document. Code checks nothing about
+what the agents read: the record, the cost limit, filing once and the reply
+are the runner's.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Any
 
-from packs.law_ca.discovery import briefs, reading
-from packs.law_ca.discovery.pages import FILES, MATTER, PARTIES
-from packs.law_ca.discovery.tools import TOOLS
-from workrunner.api import CheckVerdict, Ctx, Done, Outcome, Retry, run_agent
+from packs.law_ca.discovery import briefs
+from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
-# Enough to list, search, open every page of a few papers and look at a nine-page scan page by
-# page; the cost cap and the check bound a reading that wanders.
-MAX_TURNS = 40
+# One run's time limit. A matter's whole file is read in one run, so it is generous; the cost cap
+# bounds a run that wanders.
+RUN_TIMEOUT_S = 3600
 
 
-def _survey(ctx: Ctx) -> Outcome:
+def _inputs(ctx: Ctx) -> list[dict[str, Any]]:
+    """What every run reads: named sources the Doorway gives as paths, laid out by the runner."""
+    matter = {"matter": ctx.inputs()["matter"]}
+    return [
+        {"source": "matter_files", "query": matter, "as": "matter"},
+        {"source": "firm_base", "query": matter, "as": "base"},
+        {"source": "examples", "query": matter, "as": "examples"},
+        {"source": "rules", "query": matter, "as": "rules.txt"},
+    ]
+
+
+def _json_file(ctx: Ctx, reply: dict[str, Any], name: str) -> dict[str, Any] | None:
+    ref = next((f for f in reply.get("files") or [] if f.get("name") == name), None)
+    if ref is None:
+        return None
+    try:
+        value = json.loads(ctx.kept(ref))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _drafted(ctx: Ctx, reply: dict[str, Any]) -> Outcome:
+    """A draft run's reply as the step's result, or the question it needs, or help."""
+    if not reply.get("ok"):
+        return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
+    result = _json_file(ctx, reply, "result.json")
+    if result is None:
+        return NeedHelp("work_failed", tried="no result.json")
+    need = result.get("need")
+    if need in briefs.NEED_CODES:
+        return Ask(str(need))
+    docs = [f for f in reply["files"] if str(f.get("name", "")).lower().endswith(".docx")]
+    return Done({"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)})
+
+
+def _answers(ctx: Ctx) -> dict[str, str]:
+    found = {code: ctx.answer(code) for code in briefs.NEED_CODES}
+    return {code: answer for code, answer in found.items() if answer}
+
+
+def _draft(ctx: Ctx, call_key: str = "draft", findings: list[dict[str, Any]] | None = None) -> Outcome:
+    brief = briefs.draft(ask=ctx.inputs()["ask"], answers=_answers(ctx), findings=findings or [])
+    reads = _inputs(ctx)
+    if findings:
+        earlier = ctx.result_of("draft")["documents"]
+        reads += [{**doc, "name": f"earlier/{doc['name']}"} for doc in earlier]
+    return _drafted(ctx, ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S))
+
+
+def _verdict(ctx: Ctx, call_key: str, drafted: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """The checker's findings across the documents ([] when every one is ok), or None when unreadable."""
+    reads = [i for i in _inputs(ctx)] + [{**d, "name": f"draft/{d['name']}"} for d in drafted["documents"]]
+    brief = briefs.check(documents=list(drafted["result"].get("documents") or []))
+    reply = ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S)
+    verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
+    if verdict is None or not isinstance(verdict.get("documents"), list):
+        return None
+    findings = []
+    for doc in verdict["documents"]:
+        for f in doc.get("findings") or [] if isinstance(doc, dict) else []:
+            code = f.get("code") if isinstance(f, dict) else None
+            if code not in briefs.FINDING_CODES:
+                return None
+            findings.append({"file": doc.get("file"), "request": f.get("request"), "code": code})
+    return findings
+
+
+def _check(ctx: Ctx) -> Outcome:
+    drafted = ctx.result_of("draft")
+    findings = _verdict(ctx, "check", drafted)
+    if findings is None:
+        return NeedHelp("check_unreadable", tried="check")
+    if not findings:
+        return Done({**drafted, "findings": [], "revised": False})
+    revised = _draft(ctx, "redraft", findings)
+    if not isinstance(revised, Done):
+        return revised
+    again = _verdict(ctx, "recheck", revised.result)
+    if again is None:
+        return NeedHelp("check_unreadable", tried="recheck")
+    if again:
+        codes = sorted({f["code"] for f in again})
+        return NeedHelp("draft_check_failed", tried=f"{len(again)} findings: {', '.join(codes)}")
+    return Done({**revised.result, "findings": findings, "revised": True})
+
+
+def _file(ctx: Ctx) -> Outcome:
+    checked = ctx.result_of("check")
     matter = ctx.inputs()["matter"]
-    fields = ctx.read(MATTER, {"matter": matter})
-    files = ctx.read(FILES, {"matter": matter})
-    return Done(
-        {
-            "matter": matter,
-            "our_client": fields["our_client"],
-            "parties": ctx.read(PARTIES, {"matter": matter}),
-            # Only what later steps should hash: the runner's own output on the matter is left out,
-            # so filing a draft does not make the next generation read the served set again.
-            "files": [f for f in files if not f.get("by_runner")],
-        }
-    )
+    for i, doc in enumerate(checked["documents"]):
+        # The document's identity, never its words: the runner's tables hold no document text.
+        payload = {"name": doc["name"], "sha256": doc["sha256"], "size": doc["size"], "matter": matter}
+        ctx.effect(f"file_document:{i}", matter, payload)
+    return Done({"filed": len(checked["documents"])})
 
 
-def _read_served(ctx: Ctx) -> Outcome:
-    survey = ctx.result_of("survey")
-    saved = ctx.saved() or {}
-    # A helper who cleared a stop either accepted the reading as read (the brief is unchanged, so every
-    # settled turn replays free and code carries the acceptance as a flag) or said what to correct.
-    clearance = reading.parse_clearance(ctx.clearance())
-    answers = [a for a in (ctx.answer("named_set_not_awaiting"), ctx.answer("which_set")) if a]
-    brief = briefs.read_served(
-        our_client=survey["our_client"],
-        ask=ctx.inputs()["ask"],
-        answer=answers[0] if answers else None,
-        failures=list(saved.get("failed") or []),
-        correction=clearance.correction if clearance else "",
-    )
-    outcome = run_agent(ctx, brief=brief, tools=TOOLS, max_turns=MAX_TURNS)
-    if not isinstance(outcome, Done):
-        return outcome
-    return reading.conclude(ctx, survey, outcome.result, clearance)
-
-
-_STEPS: dict[str, Callable[[Ctx], Outcome]] = {"survey": _survey, "read_served": _read_served}
+_STEPS: dict[str, Callable[[Ctx], Outcome]] = {"draft": _draft, "check": _check, "file": _file}
 
 
 def run_step(step_id: str, ctx: Ctx) -> Outcome:
@@ -68,10 +132,5 @@ def run_step(step_id: str, ctx: Ctx) -> Outcome:
 
 
 def check_step(step_id: str, ctx: Ctx, result: Any) -> CheckVerdict:
-    """A reading counts only when every anchor and caption entry was found where the reader said."""
-    if step_id != "read_served":
-        return CheckVerdict(ok=True)
-    failed = result.get("failed") if isinstance(result, dict) else ["the result is not a reading"]
-    if failed:
-        return CheckVerdict(ok=False, detail=f"{len(failed)} findings failed: {failed[0]}")
+    """The runner checks nothing about what an agent read: the independent check run is the check."""
     return CheckVerdict(ok=True)

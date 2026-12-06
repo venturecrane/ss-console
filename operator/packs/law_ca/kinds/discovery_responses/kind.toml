@@ -1,8 +1,8 @@
-# Responses to served discovery (plan: docs/plans/job-runner/piece-2-discovery-responses.md).
-# Step 1b holds only the reading: survey the matter, then read the served set. Facts, writing,
-# the document and filing are added in step 1c.
+# Responses to served discovery: one agent drafts the whole job, as the ops workspace does by hand; a
+# second, separate agent checks the draft; code files each document once and replies.
+# Version 2 replaces version 1's step-by-step reading; a version 1 job does not resume here.
 kind = "discovery_responses"
-version = 1
+version = 2
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -13,51 +13,60 @@ type = "str"
 [inputs.ask]
 type = "str"
 
-# A ceiling on paid model calls per job. The firm's real limit is decided in step 2 with
-# measured token counts (plan, gate G12); this one only bounds a run that goes wrong.
+# A ceiling on what one job may spend. The firm's own limit is decided with measured costs (plan, gate
+# G12); a rehearsal passes its own cap at submit.
 [cost]
-cap_micros = 5000000
+cap_micros = 20000000
 
 [help]
 max_round_trips = 2
 time_limit_s = 86400
 step_in_limit_s = 172800
 
+[questions.example_needed]
+text = "a finished set of discovery responses, or the base document you build them on: we could not find a usable one in your Document Library."
+
 [questions.which_set]
 text = "which discovery to answer: your request could mean more than one set served on our client that is waiting for responses. Please name the set (for example, the requests for admission, set one)."
 
-[questions.named_set_not_awaiting]
-text = "which discovery to answer: a paper your request named is not waiting for our client's response (it is our client's own set, one already answered, or one served on another party). Please name the discovery served on our client that you want answered."
-
 [questions.served_missing]
-text = "the discovery to answer: we found no discovery served on our client in this matter's files. Please file the served papers on the matter, or tell us where they are."
+text = "the discovery to answer: we found no discovery served on our client in this matter's files that is waiting for a response. Please file the served papers on the matter, or tell us where they are."
 
-[stops.served_unreadable]
-text = "The served papers could not be read: a page or file the reading needs could not be opened."
+[stops.work_failed]
+text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
 
-[stops.party_unmatched]
-text = "A party could not be matched: the party that served this discovery appears on no court filing in the matter, or the party it was served on matches nobody in the matter's record."
+[stops.check_unreadable]
+text = "The independent check of the draft did not give a verdict in the expected form."
 
-[stops.set_type_unknown]
-text = "A served paper is not one of the set types this work answers; a person decides what it is."
+[stops.draft_check_failed]
+text = "The draft still had problems after one revision: the independent check's findings are listed."
 
-[stops.numbering_irregular]
-text = "The requests are numbered in a way the set type does not allow (for example, numbering that restarts under a second heading); they were read as served and not renumbered."
-
-# Fresh: what the matter holds now, every generation.
-[[step]]
-id = "survey"
-mode = "code"
-fresh = true
-reads = ["matter"]
-timeout_s = 60
+[effects.file_document]
+text = "file the draft responses on the matter"
 
 [[step]]
-id = "read_served"
+id = "draft"
 mode = "agent"
 paid = true
-reads = ["ask"]
-after = ["survey"]
+reads = ["matter", "ask"]
 check = true
-asks = ["which_set", "named_set_not_awaiting", "served_missing"]
-timeout_s = 3600
+asks = ["example_needed", "which_set", "served_missing"]
+timeout_s = 7200
+
+[[step]]
+id = "check"
+mode = "agent"
+paid = true
+reads = ["matter", "ask"]
+after = ["draft"]
+check = true
+asks = ["example_needed", "which_set", "served_missing"]
+timeout_s = 14400
+
+[[step]]
+id = "file"
+mode = "code"
+reads = ["matter"]
+after = ["check"]
+effects = ["file_document"]
+timeout_s = 60

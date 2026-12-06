@@ -35,6 +35,7 @@ from workrunner.ports.level import LevelPort
 from workrunner.ports.library import LibraryPort
 from workrunner.ports.model import Model, ModelReply
 from workrunner.ports.responder import Responder
+from workrunner.ports.worker import Worker, WorkerReply
 
 __all__ = [
     "MAX_KEPT_BYTES",
@@ -64,6 +65,8 @@ __all__ = [
     "Responder",
     "Retry",
     "StopRequested",
+    "Worker",
+    "WorkerReply",
     "Tool",
     "ToolError",
     "outcome_to_wire",
@@ -160,6 +163,17 @@ class Ctx(Protocol):
         """The only path to the model. Reserves first; raises CostLimitReached at a limit.
 
         A call whose key and request match a settled call replays it at no cost.
+        """
+        ...
+
+    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
+        """One whole agent run on a task, through the same cost choke point as ``model``.
+
+        ``reads`` are kept-file references, or ``{"source", "query", "as"}`` naming a Doorway read that
+        gives a path, laid out in the run's inputs folder. Reserves the job's remaining room first and
+        raises CostLimitReached when none is left. Returns ``{ok, files, result, usage_micros,
+        error_code}``, ``files`` being kept references to what the run left in its out folder. A run
+        whose key and request match a settled one is replayed, never run again.
         """
         ...
 

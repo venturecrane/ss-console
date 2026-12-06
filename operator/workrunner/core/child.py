@@ -98,6 +98,10 @@ class PipeCtx:
     def model(self, call_key: str, request: dict[str, Any]) -> ModelReply:
         return ModelReply.from_wire(self._pipe.call("model", call_key=call_key, request=request))
 
+    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
+        reply = self._pipe.call("work", call_key=call_key, brief=brief, reads=reads, timeout_s=timeout_s)
+        return dict(ModelReply.from_wire(reply).content)
+
     def effect(self, key: str, target: str, payload: dict[str, Any]) -> None:
         self._pipe.call("effect", key=key, target=target, payload=payload)
 
