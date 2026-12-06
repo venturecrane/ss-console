@@ -168,6 +168,7 @@ RANK = {
     "job_held": 22,
     "job_failed": 24,
     "job_hand_step": 26,
+    "job_hand_helped": 26,
     "rule_to_record": 27,
     "auth_failed": 30,
     "connector_alert": 31,
@@ -604,6 +605,14 @@ def _noted_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> O
                 job=job.job_id)  # fmt: skip
 
 
+#: A job that DELIVERED, but only after a person stepped in. The requester has
+#: the work and waits on nothing; the cause is SMD's to make code. Its own kind,
+#: not ``job_hand_step`` (work SMD still owes a firm person), so the two-hour
+#: "still waiting" reminder never mails it as owed (2026-12-05: two such lines
+#: reached the Captain worded as a firm person waiting on us).
+HAND_HELPED = "job_hand_helped"
+
+
 def _hand_step_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> Optional[Item]:
     """Delivered, but only because a person stepped in: the requester got the
     work, and the cause of the hand step is still in the code. Every manual fix
@@ -616,7 +625,7 @@ def _hand_step_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) 
         return None
     return item(
         seat,
-        "job_hand_step",
+        HAND_HELPED,
         f"{job.lane}:{job.job_id}:DELIVERED",
         ts,
         (
