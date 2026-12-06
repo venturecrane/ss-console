@@ -96,3 +96,29 @@ def test_a_date_with_a_number_printed_straight_after_it_is_still_the_date() -> N
 def test_three_scores_printed_in_a_run_are_three_scores() -> None:
     assert flags("Pain was 3/10, then 7/10, then 10/10.", "Pain -3/107/1010/10") == []
     assert ("number", "4/10") in flags("Pain was 4/10.", "Pain -3/107/1010/10")
+
+
+# ---- the redo's hold (2026-12-06): a print whose text layer is glyph codes ---------------
+GLYPHS = "q04x17 2b2 31f 9k 8 0r42 3d3 17s 55h09 1j2 09v11 7w 3 88z20 1n14 4c 6 0p0 72 39y 1u5 " * 20 + "Page"
+
+
+def test_numbers_cited_to_a_page_with_no_readable_number_are_reported_not_held() -> None:
+    got = flags("Seen 9/5/2024, BP 142/88.", GLYPHS)
+    assert got and {k for k, _ in got} == {"unread_page"}
+    r = V.Result(problems=R.fabrication(["Seen 9/5/2024. (FILE: a.pdf, p. 1)"], {A1: GLYPHS}))
+    assert not V.held(r, V.DEFAULT_HOLD, 0)
+
+
+def test_a_readable_page_with_a_changed_vital_still_holds() -> None:
+    assert ("number", "142/88") in flags("BP 142/88.", "BP 124/88 on 09/05/2024")
+
+
+def test_a_lab_grid_is_a_readable_page() -> None:
+    grid = "Component Value Range Units Sodium 138 135-145 mmol/L Potassium 4.1 3.5-5.1 mmol/L " * 3
+    assert not R.unreadable(grid)
+    assert ("number", "142/88") in flags("BP 142/88.", grid)
+
+
+def test_a_page_of_prose_is_a_readable_page() -> None:
+    prose = "Patient presents with neck pain after a rear impact collision on 09/05/2024. " * 4
+    assert not R.unreadable(prose)
