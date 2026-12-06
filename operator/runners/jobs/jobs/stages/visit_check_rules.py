@@ -33,9 +33,10 @@ page text (minutes into a code, "5/5" into "4/5") is still found, at a
 digit boundary on one side. A held value is never looked for so: a changed
 vital or dose digit must still fail.
 
-A paragraph whose cited pages hold no readable number at all (a text layer
-of glyph codes, read by the writer from the page image) cannot be judged by
-code: each of its numbers is ``unread_page``, reported, never held.
+A paragraph whose every cited page is a text layer of glyph codes (few
+words, digits far outnumbering letters; the writer read it from the page
+image) cannot be judged by code: each of its numbers is ``unread_page``,
+reported, never held.
 
 Not seen, by design: a change of wording with no number, negation, value or
 drug in it. That rests on the single request reading every print.
@@ -352,16 +353,29 @@ def _on(k: str, text: str, held: bool) -> bool:
     return in_pool(k, key_pool(text)) or (not held and in_fused(k, text))
 
 
+_WORD = re.compile(r"[A-Za-z]{4,}")
+
+
+def unreadable(text: str) -> bool:
+    """A page's text layer that is glyph codes, not words: under 40 words of
+    four or more letters, at least 200 digits, and four digits for every letter (a real
+    page, a lab grid included, prints its test names, units and headings)."""
+    words = len(_WORD.findall(text or ""))
+    letters = sum(c.isalpha() for c in text or "")
+    digits = sum(c.isdigit() for c in text or "")
+    return words < 40 and digits >= 200 and digits >= 4 * max(letters, 1)
+
+
 def _number_problems(
     i: int, para: str, cited: list[Key], pages: dict[Key, str], bare: bool = True
 ) -> list[dict[str, Any]]:
     pool = set().union(*(key_pool(pages[k]) for k in cited)) if cited else set()
     text = "\n".join(pages[k] for k in cited)
     out = []
-    if cited and not pool:
-        # Not one number readable on any cited page: a text layer of glyph codes
-        # (a Type 3 font print) that the writer read from the page image. Code
-        # cannot judge a number there, so it is reported, never held.
+    if cited and all(unreadable(pages[k]) for k in cited):
+        # Every cited page is a text layer of glyph codes (a Type 3 font print)
+        # that the writer read from the page image. Code cannot judge a number
+        # there, so it is reported, never held.
         return [{"para": i, "kind": "unread_page", "item": k.removeprefix("t "), "widen_to": None}
                 for k in number_keys(para)]  # fmt: skip
     for k in number_keys(para):

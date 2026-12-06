@@ -99,7 +99,7 @@ def test_three_scores_printed_in_a_run_are_three_scores() -> None:
 
 
 # ---- the redo's hold (2026-12-06): a print whose text layer is glyph codes ---------------
-GLYPHS = "\x01\x02 \x03\x04\x05 \x06\x07 \x08\x0e\x0f"
+GLYPHS = "0417 2231 9 8 0042 3317 5509 12 0911 7 3 8820 1144 6 0072 39 15 Page " * 20
 
 
 def test_numbers_cited_to_a_page_with_no_readable_number_are_reported_not_held() -> None:
@@ -111,3 +111,9 @@ def test_numbers_cited_to_a_page_with_no_readable_number_are_reported_not_held()
 
 def test_a_readable_page_with_a_changed_vital_still_holds() -> None:
     assert ("number", "142/88") in flags("BP 142/88.", "BP 124/88 on 09/05/2024")
+
+
+def test_a_lab_grid_is_a_readable_page() -> None:
+    grid = "Component Value Range Units Sodium 138 135-145 mmol/L Potassium 4.1 3.5-5.1 mmol/L " * 3
+    assert not R.unreadable(grid)
+    assert ("number", "142/88") in flags("BP 142/88.", grid)
