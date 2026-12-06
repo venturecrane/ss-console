@@ -481,3 +481,34 @@ def test_a_review_whose_only_musts_settle_by_rule_files_with_the_notes(job_dir, 
     assert "the records differ on this point" in notes and "removed before delivery, system wording" in notes
     pol = _policy(sr)
     assert pol["system_scrubbed"] == 3 and pol["differ_disclosed"] == 1 and pol["must_fix_left"] == 0
+
+
+# ---- the redo's scrub (2026-12-06): a phrase the records print in many entries ----
+def test_a_quoted_heading_word_printed_in_many_entries_cuts_no_body_line(job_dir, firm_config_path, data_root):
+    """Falsifier pair: "Medical History:" quoted off a provider heading. The
+    words sit in the body of four entries (their history heading and
+    sentence): the provider heading is cut, every body line stays, and the
+    finding is a note, never a hold."""
+    hist = "HPI & Prior Medical History\n\nNo past medical history of neck injury. (Exhibit 1 - p. {p})"
+    entries = "".join(
+        f"0{m}/0{m}/2026\nExample Clinic | Medical History: notes\n\n{hist.format(p=m)}\n\n" for m in range(4, 8)
+    )
+    doc = DOC.replace("## Exhibit List", entries + "## Exhibit List")
+    sr, _ = _package(job_dir, firm_config_path, data_root, doc)
+    out = _settle(sr, [_model("3 system language", 'the heading "Medical History:" is system wording')])
+    md = _md(sr)
+    assert md.count("HPI & Prior Medical History") == 4 and md.count("No past medical history of neck injury") == 4
+    assert out.findings[0].grade == proof_review.NOTE and out.findings[0].finding.startswith("kept, the records' own")
+    assert _policy(sr)["record_wording_kept"] == 1
+
+
+def test_a_system_sentence_in_three_entries_is_still_deleted(job_dir, firm_config_path, data_root):
+    entries = "".join(
+        f"0{m}/0{m}/2026\nExample Clinic | X\n\nPain eased. {SYS} (Exhibit 1 - p. {m})\n\n" for m in range(4, 7)
+    )
+    doc = DOC.replace("## Exhibit List", entries + "## Exhibit List")
+    sr, _ = _package(job_dir, firm_config_path, data_root, doc)
+    out = _settle(sr, [_model("3 system language", f'"{SYS}" describes the text extraction')])
+    md = _md(sr)
+    assert SYS not in md and md.count("Pain eased.") == 3
+    assert out.findings[0].finding.startswith("removed before delivery, system wording: ")
