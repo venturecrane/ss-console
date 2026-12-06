@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from jobs.medchron import config as config_mod
-from jobs.stages import saved_answers as SA, visit_check as V
+from jobs.stages import saved_answers as SA, visit_check as V, visit_check_orig as VO
 from jobs_testkit import FIRM_CONFIG
 
 UNIT = "u1"
@@ -165,10 +165,10 @@ def test_a_new_assembly_is_checked_not_the_copy_saved_from_the_earlier_one(tmp_p
     assert V.run(sr(d, Raises())) == 0
     out = (d / "merged.md").read_text(encoding="utf-8")
     assert "at triage" in out and out.count("Cyclobenzaprine") == 1
-    assert (d / V.ORIG / "merged.md.orig").read_text(encoding="utf-8") == new
+    assert (d / VO.ORIG / "merged.md.orig").read_text(encoding="utf-8") == new
     # A resume of visit_check over its own delivered file keeps that copy.
     assert V.run(sr(d, Raises())) == 0
-    assert (d / V.ORIG / "merged.md.orig").read_text(encoding="utf-8") == new
+    assert (d / VO.ORIG / "merged.md.orig").read_text(encoding="utf-8") == new
     assert "at triage" in (d / "merged.md").read_text(encoding="utf-8")
 
 
@@ -203,7 +203,7 @@ def test_measure_prints_counts_and_no_word_of_the_record(tmp_path: Path, capsys:
     assert "v001" in out and "number" in out and "negated" in out
     for word in ("142", "124", "Northgate", "consciousness", "Cyclobenzaprine", "ed-a"):
         assert word.lower() not in out.lower(), word
-    assert not (d / V.ORIG).exists()  # measure writes nothing
+    assert not (d / VO.ORIG).exists()  # measure writes nothing
 
 
 def test_saved_answers_reuse_a_valid_answer_and_raise_typed_errors(tmp_path: Path) -> None:

@@ -142,18 +142,8 @@ _STRIP_COMMON: dict[int, tuple[str, str]] = {
 
 #: What a rebuilt exhibit set reopens (``build_doc`` reopens the gates and
 #: the audit in turn).
-EXHIBIT_NUMBERING = (
-    "condense",
-    "summarize",
-    "build_doc",
-    "classify_nonrecord",
-    "decide_control",
-    "classify_scanned",
-    "strip_falsify",
-    "strip_dry",
-    "strip_apply",
-    "exhibit_merge",
-)
+EXHIBIT_NUMBERING = ("condense", "summarize", "build_doc", "classify_nonrecord", "decide_control")
+EXHIBIT_NUMBERING += ("classify_scanned", "strip_falsify", "strip_dry", "strip_apply", "exhibit_merge")
 
 
 STAGES: tuple[Stage, ...] = (
