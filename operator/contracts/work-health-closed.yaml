@@ -301,3 +301,9 @@ closed:
     closed_by: SMD seat-watch session
     reason: >-
       The looking-into reply was followed in the same thread by a note naming where the requested letter is filed; the earlier note had been held by the outgoing check and never sent.
+  - seat: ashton-price
+    job: 01M8Z6N55JAC47YTDZ9MP05S8F
+    closed: '2026-12-05'
+    closed_by: SMD seat-watch session
+    reason: >-
+      This note was held by the outgoing check and never sent; a reworded note went to the same thread as job 01M94N4VWZ7NDBM6KR75PPZHEJ, delivered and read back from Sent Items.

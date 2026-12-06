@@ -15,7 +15,8 @@ import pytest
 from bin.lib import work_health_owed as owed_wh
 from bin.lib import work_health_sources as src
 from bin.lib import work_health_waiting as waiting
-from bin.tests.test_work_health import CFG, NOW, SEAT, VID, _inbound, _offline, _row, cli
+from bin.lib import work_health as wh
+from bin.tests.test_work_health import CFG, NOW, SEAT, VID, _inbound, _job, _offline, _row, cli
 
 CAPTAIN = waiting.DEFAULT_CAPTAIN
 #: Rule-task details as written since 2026-12-02 (``shared.rules_by_hand``,
@@ -276,3 +277,20 @@ def test_a_rule_row_opened_before_the_change_keeps_the_promise_it_was_given(kind
     new = _rule_line(3, kind, NEW_DETAIL if kind == "rule_stated" else NEW_NEEDS_PERSON)
     assert new.kind == owed_wh.KIND_RULE_TASK and "waiting on nothing" in new.what
     assert "Send the firm nothing" in new.todo
+
+
+def test_a_job_delivered_after_a_hand_step_is_never_a_firm_person_waiting():
+    """A drafting job that failed, was finished by a person and recorded
+    delivered: the firm has the work and waits on nothing. It stays listed as
+    SMD's to make code, but the two-hour reminder never says a firm person was
+    told we would get back to them (2026-12-05: two such lines reached the
+    Captain worded as owed). FALSIFIER: give the line the owed kind
+    ``job_hand_step`` and the reminder is due."""
+    rows = [
+        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=8), job_id="D1"),
+        _job("DRAFTING", "FAILED", NOW - timedelta(hours=7), job_id="D1", reason="rule_uncoded"),
+        _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=3), job_id="D1"),
+    ]
+    (line,) = wh.job_items(SEAT, rows, CFG, NOW)
+    assert line.kind == wh.HAND_HELPED and "only after a person stepped in" in line.what
+    assert waiting.due([line], {}, NOW, frozenset()) == []
