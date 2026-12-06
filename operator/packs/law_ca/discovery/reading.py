@@ -1,54 +1,78 @@
 """Code's half of ``read_served``: what happens to the values the reader returned.
 
 The reader found papers and named anchors; this module decides. In order:
-a finish that is not the shape asked for, or a set type on no list, or a
-question for the firm (which set, or none served), comes first because no
-reading can settle it; then the checks a re-read can fix (an anchor not found
-or found twice, a caption entry not on its page), which fail the step's check
-so the frame retries once with these findings saved and then opens help; then
-the stops a person must settle on a correct reading (a propounding party on no
-court filing, numbering the set type does not allow). Every ending saves the
-reading first, so a retry names exactly what failed and a person sees what
-was read.
+a finish that is not the shape asked for; a set type on no list, or a
+responding party that names nobody in the record (help, since no reading can
+settle them); a question for the firm (a named paper not awaiting our client,
+which set, or none served); then the checks a re-read can fix (an anchor, a
+heading, a caption entry), which fail the step's check so the frame retries
+once with these findings saved and then opens help; then the stops a person
+must settle on a correct reading (a propounding party on no court filing,
+numbering the set type does not allow). A person who clears one of those two
+with ``{"accept": "as_read"}`` turns it into a flag carried in the result.
+Every ending saves the reading first, so a retry names exactly what failed and
+a person sees what was read.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from packs.law_ca.discovery import owed as rules
+from packs.law_ca.discovery import pages as paging
 from packs.law_ca.discovery import served
-from packs.law_ca.discovery.tools import PAGE_TEXT
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome
 
 PageReader = Callable[[str], served.Pages | None]
 
+_CANDIDATE_FIELDS = ("file", "title", "propounded_by", "propounded_to", "set_number", "date_served", "response_file")
+# Why a paper the request named is not awaiting our client's response, in the question's declared codes.
+_NOT_AWAITING = {
+    "propounded_by_our_client": "our_own_set",
+    "already_answered": "already_answered",
+    "served_on_another_party": "served_on_another_party",
+    "is_a_response": "is_a_response",
+}
+# The stops a person may clear "as read", and the flag each becomes.
+ACCEPTABLE = {"numbering_irregular": "numbering_accepted_as_read", "party_unmatched": "party_accepted_as_read"}
 
-class Unreadable(Exception):
-    """A page the reading needs could not be opened through the Doorway: help, never a guess."""
+
+@dataclass(frozen=True)
+class Clearance:
+    """What the helper said when clearing this step: an acceptance of the reading, or a correction for the reader."""
+
+    accept_as_read: bool
+    ident: str
+    correction: str
 
 
-_CANDIDATE_FIELDS = ("file", "title", "propounded_by", "propounded_to", "set_number", "date_served")
+def parse_clearance(text: str | None) -> Clearance | None:
+    if not text:
+        return None
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError:
+        value = None
+    ident = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+    if isinstance(value, dict) and value.get("accept") == "as_read":
+        return Clearance(True, str(value.get("id") or ident), "")
+    return Clearance(False, ident, text)
 
 
 def page_reader(ctx: Ctx, survey: dict[str, Any]) -> PageReader:
     """Every page of a file through the Doorway, read once per step; None for a file not on the matter."""
-    sizes = {f["id"]: f["pages"] for f in survey["files"]}
+    sizes = {f["id"]: int(f["pages"]) for f in survey["files"]}
     cache: dict[str, served.Pages] = {}
 
     def read(file_id: str) -> served.Pages | None:
         if file_id not in sizes:
             return None
         if file_id not in cache:
-            query = {"matter": survey["matter"], "file": file_id}
-            pages: served.Pages = {}
-            for p in range(1, int(sizes[file_id]) + 1):
-                got = ctx.read(PAGE_TEXT, {**query, "page": p})
-                if not isinstance(got, dict) or not isinstance(got.get("text"), str | None) or got.get("error"):
-                    raise Unreadable(f"{file_id} page {p}")
-                pages[p] = got["text"]
-            cache[file_id] = pages
+            cache[file_id] = paging.read_file_pages(ctx, survey["matter"], file_id, sizes[file_id])
         return cache[file_id]
 
     return read
@@ -61,27 +85,37 @@ def _shape_ok(finding: Any) -> bool:
     return all(isinstance(finding.get(k, []), list) for k in lists) and isinstance(finding.get("candidates"), list)
 
 
-def _candidates(finding: dict[str, Any], survey: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
-    """The candidates on the matter with code's verdict on each, and the files of unknown type to stop on."""
+@dataclass
+class _Candidates:
+    rows: list[dict[str, Any]]
+    unknown_type: list[str]
+    unknown_party: list[str]
+
+
+def _candidates(finding: dict[str, Any], survey: dict[str, Any]) -> _Candidates:
+    """The candidates on the matter with code's verdict on each, and what to stop on."""
     on_matter = {f["id"] for f in survey["files"]}
-    out, unknown, seen = [], [], set()
-    for c in finding["candidates"]:
-        if not isinstance(c, dict) or c.get("file") not in on_matter or c.get("file") in seen:
-            continue
-        seen.add(c["file"])
-        decision = rules.decide(c, survey["our_client"])
+    given = [c for c in finding["candidates"] if isinstance(c, dict) and c.get("file") in on_matter]
+    by_file = {c["file"]: c for c in reversed(given)}
+    found = _Candidates([], [], [])
+    for c in [by_file[f] for f in dict.fromkeys(c["file"] for c in given)]:
+        response = by_file.get(c.get("response_file"))
+        answered = response is not None and rules.answers(response, c)  # the response file is checked, not trusted
+        decision = rules.decide(c, survey["our_client"], survey["parties"], answered)
         row = {k: c.get(k) for k in _CANDIDATE_FIELDS}
         row.update(
             set_type=rules.set_type_of(c.get("set_type")),
             is_response=bool(c.get("is_response")),
-            response_on_matter=bool(c.get("response_on_matter")),
+            response_on_matter=answered,
             owed=decision.owed,
             not_owed_because=decision.not_owed_because,
         )
-        out.append(row)
-        if decision.owed is None and not decision.excluded:
-            unknown.append(c["file"])
-    return out, unknown
+        found.rows.append(row)
+        if decision.party_unknown:
+            found.unknown_party.append(f"{c['file']}: responding party read as '{c.get('propounded_to')}'")
+        elif decision.owed is None and not decision.excluded:
+            found.unknown_type.append(c["file"])
+    return found
 
 
 def _owed_sets(finding: dict[str, Any], candidates: list[dict[str, Any]], pages: PageReader) -> list[served.SetReading]:
@@ -117,47 +151,99 @@ def _irregular_tried(reading: served.SetReading) -> str:
     return f"{reading.result['file']}: {reading.irregular}" + (f" (runs: {runs})" if runs else "")
 
 
-def conclude(ctx: Ctx, survey: dict[str, Any], finding: Any) -> Outcome:
+def conclude(ctx: Ctx, survey: dict[str, Any], finding: Any, clearance: Clearance | None = None) -> Outcome:
     """Turn the reader's finish into one of the step's endings. Saves the reading before every ending."""
     try:
-        return _conclude(ctx, survey, finding)
-    except Unreadable as exc:
+        return _conclude(ctx, survey, finding, clearance)
+    except paging.Unreadable as exc:
         return NeedHelp("served_unreadable", tried=f"could not open {exc}")
 
 
-def _conclude(ctx: Ctx, survey: dict[str, Any], finding: Any) -> Outcome:
+def _not_awaiting(rows: list[dict[str, Any]], files: tuple[str, ...]) -> list[dict[str, Any]]:
+    by_file = {r["file"]: r for r in rows}
+    return [
+        {
+            "file": f,
+            "set_type": by_file[f]["set_type"],
+            "set_number": by_file[f]["set_number"],
+            "why": _NOT_AWAITING.get(by_file[f]["not_owed_because"] or "", "not_awaiting"),
+        }
+        for f in files
+    ]
+
+
+def _conclude(ctx: Ctx, survey: dict[str, Any], finding: Any, clearance: Clearance | None) -> Outcome:
     if not _shape_ok(finding):
         failures = ["the finish was not one JSON object with candidates, sets and caption"]
         ctx.save({"reading": None, "failed": failures})
         return Done({"failed": failures})
     pages = page_reader(ctx, survey)
-    candidates, unknown = _candidates(finding, survey)
-    readings = _owed_sets(finding, candidates, pages)
+    found = _candidates(finding, survey)
+    readings = _owed_sets(finding, found.rows, pages)
     caption, diffs, failures = _caption(finding, survey, pages)
-    ask_names = [str(x) for x in finding.get("ask_names") or []]
-    selection = rules.select([c["file"] for c in candidates if c["owed"]], ask_names)
+    selection = rules.select(
+        [c["file"] for c in found.rows if c["owed"]],
+        [c["file"] for c in found.rows if c["owed"] is False],
+        [str(x) for x in finding.get("ask_names") or []],
+    )
     # Only the sets the job goes on with must read cleanly; before a question, every owed set is shown.
     chosen = [r for r in readings if r.result["file"] in selection.files] if not selection.question else readings
     failures += [f for r in chosen for f in r.failures]
-    reading = {
-        "candidates": candidates,
+    reading: dict[str, Any] = {
+        "candidates": found.rows,
         "owed_sets": [r.result for r in chosen],
         "caption": caption,
         "caption_differences": diffs,
         "failed": failures,
     }
-    ctx.save({"reading": reading, "failed": failures})
-    if unknown:
-        return NeedHelp("set_type_unknown", tried=f"papers of a type on no list: {', '.join(unknown)}")
+    if selection.named_not_owed:
+        reading["named_not_awaiting"] = _not_awaiting(found.rows, selection.named_not_owed)
+    return _ending(ctx, reading, found, selection, chosen, clearance)
+
+
+def _stop(ctx: Ctx, reading: dict[str, Any], code: str, tried: str, stopped: str = "") -> Outcome:
+    ctx.save({"reading": reading, "failed": reading["failed"], "stopped": stopped})
+    return NeedHelp(code, tried=tried)
+
+
+def _accepted(ctx: Ctx, clearance: Clearance | None, stop: str) -> bool:
+    """Whether the helper cleared this very stop by accepting the reading as read."""
+    saved = ctx.saved() or {}
+    return clearance is not None and clearance.accept_as_read and saved.get("stopped") == stop
+
+
+def _ending(
+    ctx: Ctx,
+    reading: dict[str, Any],
+    found: _Candidates,
+    selection: rules.Selection,
+    chosen: list[served.SetReading],
+    clearance: Clearance | None,
+) -> Outcome:
+    if found.unknown_type:
+        return _stop(ctx, reading, "set_type_unknown", f"papers of a type on no list: {', '.join(found.unknown_type)}")
+    if found.unknown_party:
+        return _stop(ctx, reading, "party_unmatched", " | ".join(found.unknown_party))
     if selection.question:
+        ctx.save({"reading": reading, "failed": reading["failed"]})
         return Ask(selection.question)
-    if failures:
+    if reading["failed"]:
+        ctx.save({"reading": reading, "failed": reading["failed"]})
         return Done(reading)  # the check fails it: the frame retries once with these findings, then help
-    names = served.caption_names(caption)
-    strangers = [r.result["file"] for r in chosen if rules.norm(r.result["propounded_by"]) not in names]
+    names = served.caption_names(reading["caption"])
+    strangers = [
+        r.result["file"] for r in chosen if not any(rules.names_party(r.result["propounded_by"], n) for n in names)
+    ]
     if strangers:
-        return NeedHelp("party_unmatched", tried=f"propounding party on no court filing: {', '.join(strangers)}")
+        if not _accepted(ctx, clearance, "party_unmatched"):
+            tried = f"propounding party on no court filing: {', '.join(strangers)}"
+            return _stop(ctx, reading, "party_unmatched", tried, "party_unmatched")
+        reading[ACCEPTABLE["party_unmatched"]] = clearance.ident if clearance else ""
     irregular = [r for r in chosen if r.irregular]
     if irregular:
-        return NeedHelp("numbering_irregular", tried=" | ".join(_irregular_tried(r) for r in irregular))
+        if not _accepted(ctx, clearance, "numbering_irregular"):
+            tried = " | ".join(_irregular_tried(r) for r in irregular)
+            return _stop(ctx, reading, "numbering_irregular", tried, "numbering_irregular")
+        reading[ACCEPTABLE["numbering_irregular"]] = clearance.ident if clearance else ""
+    ctx.save({"reading": reading, "failed": []})
     return Done(reading)

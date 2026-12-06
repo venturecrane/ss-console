@@ -18,13 +18,15 @@ The request from the firm: {ask}
 {answer}
 Tools: list_files shows every file on the matter (name, folder, date, page count). open_pages shows
 pages of one file as text, with the pleading line numbers, footers and line-end hyphens already
-removed; a page with no text layer is marked, and page_image then shows that page as an image.
-search finds words in the pages that have a text layer.
+removed (a word broken across a page end is shown whole, at the end of its page); a page with no
+usable text layer is marked, and page_image then shows that page as an image. search finds words
+in the pages that have a text layer.
 
 Find every discovery paper on the matter: special interrogatories, form interrogatories, requests
 for production, requests for admission, any other demand served in discovery, and any response to
 one. For each, report what the paper itself says. Do not decide whether our client owes a
-response; report the facts and code decides.
+response; report the facts and code decides. When a response to a paper is on the matter, give
+that response's file id as "response_file" on the paper it answers.
 
 Then read the requests of every paper served on our client by another party that is not itself a
 response and has no response on the matter yet. Read them exactly as served:
@@ -34,7 +36,8 @@ response and has no response on the matter yet. Read them exactly as served:
   shows them, long enough to occur once on that page and once before the next request. Do not
   copy the whole request: code copies it between your anchors.
 - On a page with no text layer, give "text": the request's words as you read them from the image,
-  without its heading.
+  without its heading. If a request begins on a page with text but runs onto a page with no text
+  layer, give its anchors and also its whole "text", read across both pages.
 - For form interrogatories, give only the numbers of the checked items, such as "2.1", and the
   page each is on.
 - Never renumber. If the numbering restarts under a new heading, report each run with its heading.
@@ -42,7 +45,8 @@ response and has no response on the matter yet. Read them exactly as served:
 
 Finally, name one court filing (a complaint, an answer or an order, not a discovery paper) and the
 page with its caption, and copy from that page exactly: the court lines, the case number, and each
-plaintiff's and each defendant's name as the caption gives it.
+plaintiff's and each defendant's name as the caption gives it, leaving out fictitious defendants
+such as "DOES 1 to 20".
 
 Finish with one JSON value of this shape:
 {shape}
@@ -61,7 +65,7 @@ FINISH_SHAPE = {
             "set_number": 1,
             "date_served": "YYYY-MM-DD",
             "is_response": False,
-            "response_on_matter": False,
+            "response_file": None,
         }
     ],
     "sets": [
@@ -82,17 +86,20 @@ FINISH_SHAPE = {
     },
 }
 
-ANSWER = "The firm answered which set to answer: {answer}"
+ANSWER = "The firm answered which discovery to answer: {answer}"
 EARLIER = """
 An earlier reading of this matter failed these checks. Read those places again with care:
 {failures}"""
+CORRECTION = """
+A person who checked an earlier reading of this matter said: {correction}"""
 
 
-def read_served(*, our_client: str, ask: str, which_set_answer: str | None, failures: list[str]) -> str:
+def read_served(*, our_client: str, ask: str, answer: str | None, failures: list[str], correction: str = "") -> str:
     return READ_SERVED.format(
         our_client=our_client,
         ask=ask,
-        answer=ANSWER.format(answer=which_set_answer) if which_set_answer else "",
+        answer=ANSWER.format(answer=answer) if answer else "",
         shape=json.dumps(FINISH_SHAPE, indent=1),
-        earlier=EARLIER.format(failures="\n".join(f"- {f}" for f in failures)) if failures else "",
+        earlier=(EARLIER.format(failures="\n".join(f"- {f}" for f in failures)) if failures else "")
+        + (CORRECTION.format(correction=correction) if correction else ""),
     )

@@ -1,19 +1,26 @@
 """Pleading paper's margin tokens, stripped by code before any request text is copied.
 
-A page's text layer, as a PDF extractor gives it, interleaves the line numbers
-1 to 28 with the words, ends in a footer, and breaks words with a hyphen at a
-line or page end. The reader never copies request text; it names anchors, and
+A page's text layer, as a PDF extractor gives it, carries the pleading line
+numbers 1 to 28 (at the start of each line, or as a block of their own), ends
+in a footer, and breaks words with a hyphen at a line or page end. The reader never copies request text; it names anchors, and
 code copies the span between them from the text this module makes. So the
 model and the code see one and the same text: ``open_pages`` shows the agent
 exactly what ``FileText`` searches.
 
 The rule (tests/cases/README.md, "Stripping margin tokens"):
-1. drop the page's last non-empty line, the footer;
-2. a line that is a margin number 1 to 28, alone or followed by two or more
-   spaces, keeps only what follows the spaces;
+1. a line that is a margin number 1 to 28, alone or followed by two or more
+   spaces, keeps only what follows the spaces; so the numbers interleaved at
+   line starts and a block of the numbers alone (the shape a real extractor
+   gives when the number column is its own block) both leave nothing behind;
+2. drop the last line left when it ends in a number, allowing trailing
+   punctuation ("SET ONE - 2", "- 2 -", "Page 2 of 6"): the footer;
 3. join lines, page after page, with one space; a line ending in a letter then
    ``-`` joins the next with no space and no hyphen;
 4. collapse runs of spaces.
+
+Margins come off before the footer is looked for, so a number column that an
+extractor gives after the text cannot hide the footer. A last line that does
+not end in a number is kept: a page with no footer loses no words.
 """
 
 from __future__ import annotations
@@ -24,24 +31,30 @@ from dataclasses import dataclass
 _MARGIN = re.compile(r"^\s*([1-9]|1[0-9]|2[0-8])(?:\s{2,}(.*))?\s*$")
 
 
-def footer(raw: str) -> str:
-    """The page's last non-empty line, or "" for an empty page."""
-    lines = [line for line in raw.splitlines() if line.strip()]
-    return lines[-1].strip() if lines else ""
+_FOOTER = re.compile(r"\d\W*$")
 
 
-def page_lines(raw: str) -> list[str]:
-    """The page's text lines with the footer and the margin numbers gone, blank lines dropped."""
-    lines = raw.splitlines()
-    while lines and not lines[-1].strip():
-        lines.pop()
+def _stripped(raw: str) -> list[str]:
+    """Every non-empty line with its margin number gone (rule 1)."""
     out: list[str] = []
-    for line in lines[:-1]:
+    for line in raw.splitlines():
         found = _MARGIN.match(line)
         text = (found.group(2) or "") if found else line
         if text.strip():
             out.append(text.strip())
     return out
+
+
+def footer(raw: str) -> str:
+    """The page's footer (rule 2), or "" when its last line is not one."""
+    lines = _stripped(raw)
+    return lines[-1] if lines and _FOOTER.search(lines[-1]) else ""
+
+
+def page_lines(raw: str) -> list[str]:
+    """The page's text lines with the margin numbers and the footer gone, blank lines dropped."""
+    lines = _stripped(raw)
+    return lines[:-1] if lines and _FOOTER.search(lines[-1]) else lines
 
 
 def _append(text: str, line: str) -> str:

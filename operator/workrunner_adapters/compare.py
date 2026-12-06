@@ -4,7 +4,10 @@ Item ids are codes (file ids, request numbers, field names); a verdict never
 carries document text, so a rehearsal in a client's workspace can print it.
 Request text is compared after the margin rule both sides share (whitespace
 collapsed here; the copy was already stripped by code), and the requests read
-from a scan are counted apart, because code cannot verify their words.
+from a scan are counted apart, because code cannot verify their words. A key
+written from ``real_case key-template`` holds each request's first eight words
+(``first_words``) rather than its whole text: those are compared as a prefix
+and counted apart from full-text matches.
 """
 
 from __future__ import annotations
@@ -20,27 +23,42 @@ def _norm(value: Any) -> str:
     return " ".join(str(value or "").casefold().split())
 
 
+# Request-text verdicts are kept apart from everything else: a scan's words cannot be verified by
+# code, and a key that holds only a request's first words checks less than one that holds it all.
+TEXT_GROUPS = ("scan_text", "prefix", "scan_prefix")
+
+
 class Verdicts:
     def __init__(self) -> None:
-        self.passed: list[str] = []
-        self.failed: list[str] = []
-        self.scan_passed: list[str] = []
-        self.scan_failed: list[str] = []
+        self.passed: dict[str, list[str]] = {g: [] for g in ("", *TEXT_GROUPS)}
+        self.failed: dict[str, list[str]] = {g: [] for g in ("", *TEXT_GROUPS)}
 
-    def check(self, item: str, ok: bool, *, scan: bool = False) -> None:
-        if scan:
-            (self.scan_passed if ok else self.scan_failed).append(item)
-        else:
-            (self.passed if ok else self.failed).append(item)
+    def check(self, item: str, ok: bool, *, group: str = "") -> None:
+        (self.passed if ok else self.failed)[group].append(item)
 
     def summary(self) -> dict[str, Any]:
-        return {
-            "pass": len(self.passed),
-            "fail": len(self.failed),
-            "scan_text_pass": len(self.scan_passed),
-            "scan_text_fail": len(self.scan_failed),
-            "failing": self.failed + self.scan_failed,
-        }
+        out: dict[str, Any] = {"pass": len(self.passed[""]), "fail": len(self.failed[""])}
+        for g in TEXT_GROUPS:
+            out[f"{g}_pass"], out[f"{g}_fail"] = len(self.passed[g]), len(self.failed[g])
+        out["failing"] = [item for g in ("", *TEXT_GROUPS) for item in self.failed[g]]
+        return out
+
+
+def first_words(text: Any, count: int) -> str:
+    return " ".join(str(text or "").split()[:count])
+
+
+def _text(r: dict[str, Any], m: dict[str, Any], item: str, v: Verdicts) -> None:
+    """Full text when the key holds it; else the first words a key written from a template holds."""
+    scan = bool(r["read_from_scan"])
+    if "text" in r:
+        v.check(f"{item}:text", _flat(m["text"]) == _flat(r["text"]), group="scan_text" if scan else "")
+        return
+    wanted = r.get("first_words")
+    if wanted is None:
+        return  # a form item: its number is the reading; its words come from the public form's table
+    ok = first_words(m["text"], len(str(wanted).split())) == _flat(wanted)
+    v.check(f"{item}:first_words", ok, group="scan_prefix" if scan else "prefix")
 
 
 def expected(key: dict[str, Any], variant: int | None) -> tuple[dict[str, Any], list[str]]:
@@ -84,7 +102,7 @@ def _requests(key_set: dict[str, Any], mine: dict[str, Any], v: Verdicts) -> Non
             continue
         v.check(f"{item}:number", m["number"] == r["number"] and m.get("run", 1) == r.get("run", 1))
         v.check(f"{item}:page", m["page"] == r["page"] and m["read_from_scan"] == r["read_from_scan"])
-        v.check(f"{item}:text", _flat(m["text"]) == _flat(r["text"]), scan=r["read_from_scan"])
+        _text(r, m, item, v)
 
 
 def _sets(key: dict[str, Any], want: list[str], reading: dict[str, Any], v: Verdicts) -> None:

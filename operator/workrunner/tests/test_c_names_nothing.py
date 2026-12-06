@@ -72,8 +72,15 @@ def ordinary_words(path: Path = HAND_LIST) -> dict[str, str]:
     return {str(k): str(v) for k, v in dict(_hand_list(path).get("ordinary_words", {})).items()}  # type: ignore[arg-type]
 
 
+def pack_terms(operator: Path = OPERATOR) -> set[str]:
+    """Every pack directory and every kind a pack ships: the frame must never name a pack or its kinds."""
+    packs = [d for d in (operator / "packs").iterdir() if d.is_dir() and not d.name.startswith(("_", "."))]
+    kinds = {k.name for p in packs if (p / "kinds").is_dir() for k in (p / "kinds").iterdir() if k.is_dir()}
+    return {p.name for p in packs} | {k for k in kinds if not k.startswith(("_", "."))}
+
+
 def all_terms() -> set[str]:
-    return (seat_terms() | lane_terms() | connector_terms() | hand_terms()) - set(ordinary_words())
+    return (seat_terms() | lane_terms() | connector_terms() | pack_terms() | hand_terms()) - set(ordinary_words())
 
 
 def connector_packages(operator: Path = OPERATOR) -> set[str]:
@@ -225,14 +232,16 @@ def import_problems(pkg: Path) -> list[str]:
 # -- the checks -------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("source", [seat_terms, lane_terms, connector_terms, hand_terms], ids=lambda f: f.__name__)
+@pytest.mark.parametrize(
+    "source", [seat_terms, lane_terms, connector_terms, pack_terms, hand_terms], ids=lambda f: f.__name__
+)
 def test_every_source_yields_terms(source: object) -> None:
     assert source(), f"{source} yields no term: an emptied source would pass the scan silently"  # type: ignore[operator]
 
 
 def test_every_ordinary_word_is_still_a_data_term() -> None:
     """The exemptions cannot rot: a word no longer a seat, lane or connector name leaves the list."""
-    data = seat_terms() | lane_terms() | connector_terms()
+    data = seat_terms() | lane_terms() | connector_terms() | pack_terms()
     stale = sorted(set(ordinary_words()) - data)
     assert stale == [], f"no longer a seat, lane or connector name, take out of ordinary_words: {stale}"
     assert all(reason.strip() for reason in ordinary_words().values())
@@ -275,8 +284,11 @@ def test_a_planted_function_import_and_term_are_named(planted: Path) -> None:
     )
     _append(planted / "ports" / "clock.py", f"class {vendor.capitalize()}Clock:\n    pass\n")
     _append(planted / "agent.py", f"def _planted():\n    return {vendor!r}\n")
+    pack_kind = sorted(pack_terms() - set(ordinary_words()))[-1]
+    _append(planted / "core" / "kept.py", f"def _planted():\n    return {pack_kind!r}\n")
     hits = term_hits(planted, all_terms())
     assert any(h.startswith("agent.py:") and repr(vendor) in h for h in hits), hits
+    assert any(h.startswith("core/kept.py:") and repr(pack_kind) in h for h in hits), hits
     assert any(h.startswith("core/store.py:") and repr(seat) in h for h in hits), hits
     assert any(h.startswith("ports/clock.py:") and repr(vendor) in h for h in hits), hits
     problems = import_problems(planted)

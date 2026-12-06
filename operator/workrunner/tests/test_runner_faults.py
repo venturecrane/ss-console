@@ -7,6 +7,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from workrunner.core import signals, spend, steps, store, versions
 from workrunner.core.executor import Child
 from workrunner.core.runner import Runner, Session
@@ -47,6 +49,24 @@ def _drive(runner: Runner, rt: Runtime, job_id: int, until: tuple[str, ...], tic
             return state
         runner.wait_io(0.02)
     return str(store.job(rt.store.conn, job_id)["state"])
+
+
+def _tick_until(runner: Runner, rt: Runtime, job_id: int, state: str, *, deadline_s: float) -> int:
+    """Tick, waiting on the step children between ticks, until the job is in ``state``; the loops it took.
+
+    Bounded by time, not a tick count: how many ticks a child needs depends on the machine's load.
+    """
+    deadline = time.monotonic() + deadline_s
+    loops = 0
+    while True:
+        runner.tick()
+        loops += 1
+        now = str(store.job(rt.store.conn, job_id)["state"])
+        if now == state:
+            return loops
+        if time.monotonic() > deadline:
+            pytest.fail(f"job {job_id} still {now!r} after {deadline_s}s ({loops} ticks), never {state!r}")
+        runner.wait_io(0.05)
 
 
 def _here_it_is_sent(rt: Runtime) -> bool:
@@ -146,8 +166,10 @@ def test_an_sqlite_error_on_one_job_neither_crashes_the_runner_nor_stops_the_oth
     runner.start()
     try:
         assert _drive(runner, rt, fine, ("finished",)) == "finished"
-        for _ in range(5):
-            runner.tick()  # the failed job is not claimed again, and nothing escapes the tick
+        # The broken job's child runs in its own process and may return after the fine job ends (it
+        # did, under load), so tick until its outcome is handled: nothing escapes a tick meanwhile.
+        loops = _tick_until(runner, rt, broken, "waiting_help", deadline_s=60.0)
+        assert loops >= 1
     finally:
         runner.close()
     # The runner's own failure is an obstacle like any other: the job waits on help.

@@ -14,7 +14,11 @@ bytes of a fictional case), as a real reader must.
 ``wrong_anchor_once`` only until the brief names it as failed; ``hands_text``
 also returns made-up request text for text-layer pages; ``drop_ours`` leaves
 out the sets our client propounded; ``include_ours`` reports them and reads
-their requests as if they were owed.
+their requests as if they were owed; ``skip_first`` leaves out the first request
+and numbers the rest from 1; ``drop_last`` leaves out the last request;
+``early_end`` ends a request with subparts at the end of its subpart (a);
+``role_in_party`` prints the responding party as "Plaintiff <name>.";
+``stranger_party`` names a responding party that is in no record.
 """
 
 from __future__ import annotations
@@ -27,7 +31,19 @@ from typing import Any
 from workrunner.ports.model import ModelReply
 from workrunner_adapters.kept import KeptReader
 
-FAULTS = ("none", "wrong_anchor", "wrong_anchor_once", "hands_text", "drop_ours", "include_ours")
+FAULTS = (
+    "none",
+    "wrong_anchor",
+    "wrong_anchor_once",
+    "hands_text",
+    "drop_ours",
+    "include_ours",
+    "skip_first",
+    "drop_last",
+    "early_end",
+    "role_in_party",
+    "stranger_party",
+)
 PAGES_PER_OPEN = 10
 _CHECKED = re.compile(r"\[X\]\s+(\d+\.\d+)")
 NOT_ON_PAGE = "words that appear on no page of this paper"
@@ -151,9 +167,10 @@ class ScriptedModel:
                     "set_number": c["set_number"],
                     "date_served": c["date_served"],
                     "is_response": c.get("not_owed_because") == "is_a_response",
-                    "response_on_matter": c["response_on_matter"],
+                    "response_file": self._response_file(c),
                 }
             )
+            candidates[-1]["propounded_to"] = self._responding_as_printed(c["propounded_to"])
             if ours and self.fault == "include_ours":
                 sets.append(self._made_up_set(c["file"]))
         for owed in self.key["owed_sets"]:
@@ -164,6 +181,25 @@ class ScriptedModel:
             "sets": sets,
             "caption": {k: v for k, v in (self.key.get("caption") or {}).items()} or None,
         }
+
+    def _response_file(self, served: dict[str, Any]) -> str | None:
+        """The response on the matter that answers this paper, as a careful reader would name it."""
+        if not served["response_on_matter"]:
+            return None
+        for c in self.key["candidates"]:
+            swapped = (_flat(c["propounded_by"]).casefold(), _flat(c["propounded_to"]).casefold()) == (
+                _flat(served["propounded_to"]).casefold(),
+                _flat(served["propounded_by"]).casefold(),
+            )
+            same = (c["set_type"], c["set_number"]) == (served["set_type"], served["set_number"])
+            if c.get("not_owed_because") == "is_a_response" and swapped and same:
+                return c["file"]
+        return None
+
+    def _responding_as_printed(self, name: str) -> str:
+        if self.fault == "role_in_party":
+            return f"Plaintiff {name}."
+        return "SOMEONE NAMED IN NO RECORD" if self.fault == "stranger_party" else name
 
     def _made_up_set(self, file_id: str) -> dict[str, Any]:
         """A set our client propounded, read as if owed: code must drop it whatever it holds."""
@@ -177,7 +213,7 @@ class ScriptedModel:
         if owed["set_type"] == "form_interrogatories":
             out["requests"] = self._form_items(file_id, seen)
             return out
-        for i, r in enumerate(owed["requests"]):
+        for i, r in enumerate(self._requests_as_read(owed["requests"])):
             item: dict[str, Any] = {"number": r["number"], "page": r["page"]}
             if "run" in r:
                 item["run"] = r["run"]
@@ -188,13 +224,26 @@ class ScriptedModel:
                 item["text"] = self._transcribe([s for s in shown if s is not None], r["number"], r["text"])
             else:
                 item["start"] = _unique_prefix(r["text"], page)
-                item["end"] = _unique_suffix(r["text"])
+                item["end"] = self._end_anchor(r["text"])
                 if i == 0 and self._anchor_wrong(brief):
                     item["start"] = NOT_ON_PAGE
                 if self.fault == "hands_text":
                     item["text"] = MADE_UP_TEXT
             out["requests"].append(item)
         return out
+
+    def _requests_as_read(self, requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The key's requests, or the faulty reading a falsifier asks for."""
+        if self.fault == "skip_first":
+            return [{**r, "number": i + 1} for i, r in enumerate(requests[1:])]
+        if self.fault == "drop_last":
+            return requests[:-1]
+        return requests
+
+    def _end_anchor(self, text: str) -> str:
+        if self.fault == "early_end" and "(b)" in text:
+            return " ".join(text.split("(b)")[0].split()[-4:])  # the end of subpart (a), inside the request
+        return _unique_suffix(text)
 
     def _anchor_wrong(self, brief: str) -> bool:
         if self.fault == "wrong_anchor":

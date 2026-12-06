@@ -82,4 +82,5 @@ The answer key (`operator/workrunner/reference/scenarios/`) is a table of made-u
 - Two runners stand side by side until piece 7: the old one carries every real request; the new one carries none until a later piece moves a kind of work onto it.
 - ADR 0051's in-gateway worker, its fold into the broker's database and its delivery states do not apply to the new runner. ADR 0103's naming and its runner-core rule keep governing `operator/runners/jobs/` until it is removed.
 - What the frame does not yet do: drop the step child's privileges and cap its memory, open files without following links, take signals over a socket, and mirror events to the broker's audit ledger. Each lands with the piece that first ships the runner to a seat.
+- When kept files are removed on a seat is deferred to that same piece: `python -m workrunner purge-kept --job N` removes a job's kept files and `probe-kept --job N` exits non-zero while any remain, but nothing calls the purge yet.
 - Who clears a drain on a real seat is deferred to that same piece. In the frame every runner start clears it; on a seat, a supervisor restart of the same release must not.

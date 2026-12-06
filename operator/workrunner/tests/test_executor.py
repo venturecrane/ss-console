@@ -147,3 +147,30 @@ def test_a_child_that_dies_reports_gone(tmp_path: Path) -> None:
         pass
     else:
         raise AssertionError("a dead child must read as gone")
+
+
+_LONG_LINES = """
+import json, sys
+sys.stdout.write(json.dumps({"n": 1, "data": "A" * (4 * 1024 * 1024)}) + "\\n" + json.dumps({"n": 2}))
+sys.stdout.flush()
+sys.stdout.write("\\n")
+"""
+
+
+def test_a_long_line_arrives_whole_across_many_reads() -> None:
+    """Review F3: lines are taken by scanning only new bytes; a multi-megabyte line, read in pipe-sized
+    pieces, and the short line after it written in two parts, still arrive whole and in order."""
+    proc = subprocess.Popen([sys.executable, "-c", _LONG_LINES], stdout=subprocess.PIPE)  # noqa: S603 - argv is this interpreter and a fixed script; no shell
+    child = Child(proc, time.monotonic() + 30)
+    got: list[dict[str, Any]] = []
+    try:
+        while len(got) < 2:
+            try:
+                got += child.read_messages()
+            except ChildGone:
+                break
+            time.sleep(0.001)
+    finally:
+        child.kill()
+    assert [m["n"] for m in got] == [1, 2]
+    assert len(got[0]["data"]) == 4 * 1024 * 1024

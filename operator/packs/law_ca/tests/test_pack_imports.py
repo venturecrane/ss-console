@@ -4,7 +4,10 @@ A pack is trade knowledge the runner loads by declaration. If it reached into
 the runner's core, a connector, the broker or the old runner, a second pack or
 a runner change would mean editing both, and the runner would stop being one
 runner for every kind of work. Every import is checked, function-level ones
-included, by walking each module's syntax tree.
+included, by walking each module's syntax tree; so is every
+``importlib.import_module(...)`` and ``__import__(...)`` call, whose module must
+be a literal string the rule allows: a module named at run time cannot be
+checked, so it is refused.
 """
 
 from __future__ import annotations
@@ -13,6 +16,8 @@ import ast
 import shutil
 import sys
 from pathlib import Path
+
+import pytest
 
 PACK = Path(__file__).resolve().parents[1]
 ALLOWED_PREFIXES = ("packs.law_ca",)
@@ -25,10 +30,25 @@ def _allowed(module: str) -> bool:
     return module.split(".")[0] in sys.stdlib_module_names
 
 
+DYNAMIC = "<a module named at run time>"
+
+
+def _dynamic(node: ast.Call) -> str | None:
+    """The module a dynamic import call names, DYNAMIC when it is not a literal, None for any other call."""
+    func = node.func
+    name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+    if name not in ("import_module", "__import__"):
+        return None
+    first = node.args[0] if node.args else None
+    return first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) else DYNAMIC
+
+
 def _imports(tree: ast.AST) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
+        if isinstance(node, ast.Call) and (named := _dynamic(node)) is not None:
+            found.append((node.lineno, named))
+        elif isinstance(node, ast.Import):
             found += [(node.lineno, alias.name) for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
             if node.level:
@@ -46,7 +66,7 @@ def violations(root: Path) -> list[str]:
             continue
         for line, module in _imports(ast.parse(path.read_text(encoding="utf-8"), str(path))):
             # A relative import could step outside the pack unseen; the pack writes absolute ones.
-            if module.startswith(".") or not _allowed(module):
+            if module == DYNAMIC or module.startswith(".") or not _allowed(module):
                 out.append(f"{path.relative_to(root)}:{line} imports {module}")
     return out
 
@@ -76,3 +96,21 @@ def test_a_planted_relative_import_is_found(tmp_path: Path) -> None:
     target = copy / "discovery" / "owed.py"
     target.write_text(target.read_text(encoding="utf-8") + "\nfrom ..runners import jobs\n")
     assert any("..runners" in v for v in violations(copy))
+
+
+@pytest.mark.parametrize(
+    "planted",
+    [
+        "import importlib\n\ndef _sneak():\n    return importlib.import_module('workrunner.core.store')\n",
+        "def _sneak():\n    return __import__('runners.jobs')\n",
+        "import importlib\n\ndef _sneak(name):\n    return importlib.import_module(name)\n",
+    ],
+    ids=["import_module_literal", "dunder_import_literal", "import_module_at_run_time"],
+)
+def test_a_planted_dynamic_import_is_found(planted: str, tmp_path: Path) -> None:
+    copy = tmp_path / "law_ca"
+    shutil.copytree(PACK, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+    target = copy / "discovery" / "owed.py"
+    target.write_text(target.read_text(encoding="utf-8") + "\n" + planted)
+    found = violations(copy)
+    assert any(("workrunner.core" in v or "runners" in v or DYNAMIC in v) for v in found), found

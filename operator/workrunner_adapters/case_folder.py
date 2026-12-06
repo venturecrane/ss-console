@@ -5,11 +5,11 @@ It answers the read targets the law pack asks for (``matter``, ``parties``,
 system's adapter will on a seat. Nothing is filed in step 1b, so ``perform``
 refuses: a rehearsal that tries to act is a fault, not a quiet success.
 
-A page is ``pages/<n>.txt`` (a text layer) or ``pages/<n>.scan.txt`` (a scan).
-A scan has NO text layer: ``page_text`` returns None for it, and its "image" is
-the file's bytes, which in a fictional case are a careful reader's
-transcription standing in for the picture. A real case will give a rendered
-page here instead.
+A page is ``pages/<n>.txt`` (a text layer), or a page with NO text layer:
+``pages/<n>.png``, the rendered page of a real case (real_case.py), or
+``pages/<n>.scan.txt`` in a fictional case, a careful reader's transcription
+standing in for the picture. ``page_text`` returns None for either, and
+``page_image`` returns the file's bytes.
 """
 
 from __future__ import annotations
@@ -60,26 +60,26 @@ class CaseFolderDoorway:
             out.append({"id": d.name, **meta, "pages": self._page_count(d), "by_runner": False})
         return out
 
-    def _page_path(self, file_id: str, page: int) -> tuple[Path, bool]:
+    def _page_path(self, file_id: str, page: int) -> tuple[Path, str]:
+        """The page's file and its kind: ``text`` (a text layer), ``scan.txt`` or ``png`` (no text layer)."""
         folder = self.case_dir / "files" / file_id / "pages"
         if "/" in file_id or ".." in file_id or not folder.is_dir():
             raise KeyError(f"no file {file_id!r}")
-        text, scan = folder / f"{page}.txt", folder / f"{page}.scan.txt"
-        if text.is_file():
-            return text, False
-        if scan.is_file():
-            return scan, True
+        for kind, name in (("text", f"{page}.txt"), ("scan.txt", f"{page}.scan.txt"), ("png", f"{page}.png")):
+            if (folder / name).is_file():
+                return folder / name, kind
         raise KeyError(f"{file_id} has no page {page}")
 
     def _page_text(self, file_id: str, page: int) -> dict[str, Any]:
-        path, scan = self._page_path(file_id, page)
-        return {"text": None if scan else path.read_text(encoding="utf-8")}
+        path, kind = self._page_path(file_id, page)
+        return {"text": path.read_text(encoding="utf-8") if kind == "text" else None}
 
     def _page_image(self, file_id: str, page: int) -> dict[str, Any]:
-        path, scan = self._page_path(file_id, page)
+        """A scan's image: the rendered page of a real case, or a fictional case's transcription file."""
+        path, kind = self._page_path(file_id, page)
         return {
             "data_b64": base64.b64encode(path.read_bytes()).decode("ascii"),
-            "extension": "scan.txt" if scan else "txt",
+            "extension": "txt" if kind == "text" else kind,
         }
 
     def _search(self, text: str) -> list[dict[str, Any]]:

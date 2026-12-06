@@ -26,6 +26,9 @@ step_in_limit_s = 172800
 [questions.which_set]
 text = "which discovery to answer: more than one set served on our client is waiting for responses. Please name the set (for example, the requests for admission, set one)."
 
+[questions.named_set_not_awaiting]
+text = "which discovery to answer: a paper your request named is not waiting for our client's response (it is our client's own set, one already answered, or one served on another party). Please name the discovery served on our client that you want answered."
+
 [questions.served_missing]
 text = "the discovery to answer: we found no discovery served on our client in this matter's files. Please file the served papers on the matter, or tell us where they are."
 
@@ -33,7 +36,7 @@ text = "the discovery to answer: we found no discovery served on our client in t
 text = "The served papers could not be read: a page or file the reading needs could not be opened."
 
 [stops.party_unmatched]
-text = "The party that served this discovery appears on no court filing in the matter."
+text = "A party could not be matched: the party that served this discovery appears on no court filing in the matter, or the party it was served on matches nobody in the matter's record."
 
 [stops.set_type_unknown]
 text = "A served paper is not one of the set types this work answers; a person decides what it is."
@@ -56,5 +59,5 @@ paid = true
 reads = ["ask"]
 after = ["survey"]
 check = true
-asks = ["which_set", "served_missing"]
+asks = ["which_set", "named_set_not_awaiting", "served_missing"]
 timeout_s = 3600

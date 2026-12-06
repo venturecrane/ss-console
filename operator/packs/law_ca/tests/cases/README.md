@@ -21,7 +21,9 @@ built to it, and `../test_cases_are_wellformed.py` checks the data alone.
 ```
 
 Pages are numbered from 1 with no gap, and each page is exactly one of the two
-files.
+files. A case built from REAL papers (`python -m workrunner_adapters.real_case
+build`) has a third kind of page, `pages/<n>.png`, the rendered image of a page
+with no usable text layer; the fictional set has none.
 
 - `case.json`: `matter` (the practice system's matter number), `ask` (the
   request in the requester's own words), `our_client`, and `parties` as the
@@ -70,12 +72,18 @@ is written `[X] <number>`.
 
 ### Stripping margin tokens (the one rule the checker and the key share)
 
-1. Drop the page's last non-empty line: the footer.
-2. A line that is a margin number 1 to 28, alone or followed by two or more
-   spaces, keeps only what follows the spaces.
+1. A line that is a margin number 1 to 28, alone or followed by two or more
+   spaces, keeps only what follows the spaces. This takes off both shapes an
+   extractor gives: numbers at line starts, and a block of the numbers alone.
+2. Drop the last line left when it ends in a number, allowing trailing
+   punctuation: the footer. A last line that does not is kept.
 3. Join the page's lines, page after page, with one space; a line ending in a
    letter then `-` joins the next line with no space and no hyphen.
 4. Collapse runs of spaces.
+
+On every fictional page the footer is the raw last line and ends in its page
+number, so `../test_cases_are_wellformed.py`, which drops the footer before
+the margins, makes the same text as the pack's `discovery/margins.py`.
 
 The request texts avoid hyphenated compounds so rule 3 cannot join one wrongly.
 A request's `text` must appear in the joined text from its `page` onward and

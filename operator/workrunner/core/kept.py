@@ -75,17 +75,71 @@ def _read_at(dir_fd: int, name: str) -> bytes | None:
 
 def _write_at(dir_fd: int, name: str, data: bytes) -> None:
     tmp = f".{name}.{os.getpid()}.tmp"
+    _unlink_quietly(tmp, dir_fd)
     try:
-        os.unlink(tmp, dir_fd=dir_fd)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NO_LINK, 0o600, dir_fd=dir_fd)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        # rename replaces a link planted at the final name; it never writes through one.
+        os.replace(tmp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+    except BaseException:
+        _unlink_quietly(tmp, dir_fd)  # a full disk must not leave a partial file behind
+        raise
+
+
+def _unlink_quietly(name: str, dir_fd: int) -> None:
+    try:
+        os.unlink(name, dir_fd=dir_fd)
     except FileNotFoundError:
         pass
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NO_LINK, 0o600, dir_fd=dir_fd)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(data)
-        fh.flush()
-        os.fsync(fh.fileno())
-    # rename replaces a link planted at the final name; it never writes through one.
-    os.replace(tmp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+
+
+@contextmanager
+def _existing(state_dir: Path, job_id: int) -> Iterator[tuple[int, int] | None]:
+    """(kept directory, job directory) when both exist, else None. Never creates; a link raises (ELOOP)."""
+    opened = [os.open(str(state_dir), os.O_RDONLY | os.O_DIRECTORY)]
+    try:
+        for name in ("kept", str(job_id)):
+            try:
+                opened.append(os.open(name, _DIR_FLAGS, dir_fd=opened[-1]))
+            except FileNotFoundError:
+                break
+        yield (opened[1], opened[2]) if len(opened) == 3 else None
+    finally:
+        for fd in opened:
+            os.close(fd)
+
+
+def purge_job(state_dir: Path, job_id: int) -> int:
+    """Remove the job's kept files and then its directory; returns how many entries were removed.
+
+    A link is removed as a link, never followed. Anything keep never writes (a
+    directory) is left in place, so probe_job still counts it. Nothing calls
+    this yet: when a running machine removes kept files is decided with the
+    piece that first ships the runner to one.
+    """
+    removed = 0
+    with _existing(state_dir, job_id) as dirs:
+        if dirs is None:
+            return 0
+        kept_fd, job = dirs
+        for name in os.listdir(job):
+            try:
+                os.unlink(name, dir_fd=job)
+            except (IsADirectoryError, PermissionError):
+                continue
+            removed += 1
+        if not os.listdir(job):
+            os.rmdir(str(job_id), dir_fd=kept_fd)
+    return removed
+
+
+def probe_job(state_dir: Path, job_id: int) -> int:
+    """How many entries remain in the job's kept directory; 0 when it is gone. A link raises, never 0."""
+    with _existing(state_dir, job_id) as dirs:
+        return 0 if dirs is None else len(os.listdir(dirs[1]))
 
 
 def decode(data_b64: str) -> bytes:

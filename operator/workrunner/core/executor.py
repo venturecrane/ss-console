@@ -48,6 +48,8 @@ class Child:
         # A bytearray: a long line (a kept file's bytes) arrives in many chunks, and appending to
         # bytes would copy the whole line again for each one.
         self._buf = bytearray()
+        # How far into _buf is known to hold no newline, so each read scans only the new bytes.
+        self._scanned = 0
         stdout = proc.stdout
         if stdout is None:
             raise RuntimeError("child has no stdout")
@@ -100,9 +102,14 @@ class Child:
         return self._take_lines()
 
     def _take_lines(self) -> list[dict[str, Any]]:
-        *whole, rest = self._buf.split(b"\n")
-        self._buf = rest
-        return [json.loads(line) for line in whole if line.strip()]
+        last = self._buf.rfind(b"\n", self._scanned)
+        if last < 0:
+            self._scanned = len(self._buf)
+            return []
+        whole = bytes(self._buf[:last])
+        del self._buf[: last + 1]
+        self._scanned = len(self._buf)  # what is left after the last newline holds none
+        return [json.loads(line) for line in whole.split(b"\n") if line.strip()]
 
     def timed_out(self, monotonic_now: float) -> bool:
         return monotonic_now >= self.deadline

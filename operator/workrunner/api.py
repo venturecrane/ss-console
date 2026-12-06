@@ -14,6 +14,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+# The shared agent loop: plug-in-side code that touches only Ctx, kept in this package so every
+# kind uses the one loop. agent.py imports this module only inside run_agent, so there is no cycle.
+from workrunner.agent import Tool, ToolError, run_agent
 from workrunner.ports.approver import Approver
 from workrunner.ports.client import ClientAnswers
 from workrunner.ports.clock import Clock
@@ -200,8 +203,3 @@ class Plugin(Protocol):
     def run_step(self, step_id: str, ctx: Ctx) -> Outcome: ...
 
     def check_step(self, step_id: str, ctx: Ctx, result: Any) -> CheckVerdict: ...
-
-
-# Last, because the loop is written against the names above: it is plug-in-side code that touches
-# only Ctx, kept in this package so every kind uses the one loop.
-from workrunner.agent import Tool, ToolError, run_agent  # noqa: E402

@@ -1,4 +1,4 @@
-"""``python -m workrunner``: submit, signal, run, show.
+"""``python -m workrunner``: submit, signal, run, show, purge-kept, probe-kept.
 
 Piece 1 has no real ports, so ``run`` wires the stand-ins (their file sits in
 the state directory) on the system clock. Every command takes ``--state-dir``.
@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from workrunner.core import events, intake, signals, store
+from workrunner.core import events, intake, kept, signals, store
 from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Runtime
@@ -79,8 +79,22 @@ def cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_purge_kept(args: argparse.Namespace) -> int:
+    print(kept.purge_job(Path(args.state_dir), args.job))
+    return 0
+
+
+def cmd_probe_kept(args: argparse.Namespace) -> int:
+    """Prints what remains of the job's kept files; non-zero while anything does."""
+    remaining = kept.probe_job(Path(args.state_dir), args.job)
+    print(remaining)
+    return 1 if remaining else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="python -m workrunner", description="submit, signal, run, show")
+    ap = argparse.ArgumentParser(
+        prog="python -m workrunner", description="submit, signal, run, show, purge-kept, probe-kept"
+    )
     ap.add_argument("--state-dir", required=True)
     ap.add_argument("--kinds", action="append", help="a directory of kinds (repeatable)")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -104,6 +118,10 @@ def build_parser() -> argparse.ArgumentParser:
     w = sub.add_parser("show")
     w.add_argument("--job", type=int, required=True)
     w.set_defaults(func=cmd_show)
+    for name, func in (("purge-kept", cmd_purge_kept), ("probe-kept", cmd_probe_kept)):
+        k = sub.add_parser(name)
+        k.add_argument("--job", type=int, required=True)
+        k.set_defaults(func=func)
     return ap
 
 
