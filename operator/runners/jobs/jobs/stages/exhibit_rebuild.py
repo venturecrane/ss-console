@@ -136,8 +136,8 @@ def _retire_verdicts(sr: StageRun, out: Path, moved: set[int]) -> None:
     for r in rows:
         key = str(r.get("key") or "")
         used = key.rpartition("-ctl")[2] if "-ctl" in key else ""
-        ex = r.get("exhibit")
-        if (str(ex).isdigit() and int(ex) in moved) or (used.isdigit() and int(used) in moved):
+        ex = str(r.get("exhibit"))
+        if (ex.isdigit() and int(ex) in moved) or (used.isdigit() and int(used) in moved):
             gone.add(key)
         else:
             kept.append(r)
