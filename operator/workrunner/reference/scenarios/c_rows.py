@@ -184,7 +184,7 @@ ROWS: tuple[Scenario, ...] = (
         script=(
             HelperClear(clearance="cleared-1"),
             HelperClear(clearance="cleared-2"),
-            Rerun(inputs={"note": "second"}),
+            Rerun(inputs={"note": "second", "block_times": 0}),
             HelperSilent(),
             AdvanceClock(seconds=STEP_IN_LIMIT_S + 1),
         ),
@@ -208,7 +208,7 @@ ROWS: tuple[Scenario, ...] = (
             step_in=True,
             spend_min=_C,
             spend_max=_C,
-            final_inputs={"label": "note-1", "note": "second", "block_times": 3},
+            final_inputs={"label": "note-1", "note": "second", "block_times": 0},
             generation=2,
         ),
     ),

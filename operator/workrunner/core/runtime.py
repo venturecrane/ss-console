@@ -14,15 +14,7 @@ from typing import Any, Literal
 from workrunner.core.declaration import KindDecl, StepDecl
 from workrunner.core.registry import Registry
 from workrunner.core.store import Store
-from workrunner.ports.approver import Approver
-from workrunner.ports.client import ClientAnswers
-from workrunner.ports.clock import Clock
-from workrunner.ports.doorway import Doorway
-from workrunner.ports.helper import Helper
-from workrunner.ports.level import LevelPort
-from workrunner.ports.library import LibraryPort
-from workrunner.ports.model import Model
-from workrunner.ports.responder import Responder
+from workrunner.ports.bundle import Ports
 
 # What a handler tells the runner after a step attempt ends:
 #   "continue": the job is still running under this claim; go to the next step or finish.
@@ -41,19 +33,6 @@ class RunnerDefect(Exception):
     def __init__(self, detail: str, job_id: int | None = None) -> None:
         super().__init__(detail)
         self.job_id = job_id
-
-
-@dataclass
-class Ports:
-    responder: Responder
-    model: Model
-    doorway: Doorway
-    library: LibraryPort
-    level: LevelPort
-    clock: Clock
-    client: ClientAnswers
-    approver: Approver
-    helper: Helper
 
 
 @dataclass

@@ -240,7 +240,7 @@ ROWS: tuple[Scenario, ...] = (
         inputs=_TOPIC,
         cost_cap_micros=150_000,
         script=(Signal(idem_key="yes-1", payload=_YES), Signal(idem_key="yes-1", payload=_YES, when="with_previous")),
-        kill_skip=("call_reserved",),
+        kill_skip=("call_reserved", "call_returned"),  # a kill there is our crash: help, not the client
         expect=Expect(
             state="finished",
             events=_START
@@ -309,7 +309,7 @@ ROWS: tuple[Scenario, ...] = (
         title="A re-run arrives during help; when the helper hands back, the re-run applies first, then the step runs",
         kind="scripted",
         inputs={"label": "note-1", "note": "first", "block_times": 1},
-        script=(Rerun(inputs={"note": "second"}), HelperClear(clearance="cleared-1")),
+        script=(Rerun(inputs={"note": "second", "block_times": 0}), HelperClear(clearance="cleared-1")),
         expect=Expect(
             state="finished",
             events=_START
@@ -322,7 +322,7 @@ ROWS: tuple[Scenario, ...] = (
             obstacles=(Obstacle("work", "scripted_block"),),
             spend_min=_C,
             spend_max=_C,
-            final_inputs={"label": "note-1", "note": "second", "block_times": 1},
+            final_inputs={"label": "note-1", "note": "second", "block_times": 0},
         ),
     ),
 )

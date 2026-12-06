@@ -7,9 +7,9 @@ settled is ``presumed`` (still counted) and made again; a settled call replays
 only when its request hash matches, so a step that asks something different on
 its next attempt pays for it (plan, risk 10).
 
-The skeleton implements reserve, call, settle, replay and presumed. What
-happens at a limit (``on_limit``: the cost question, or help when presumed
-spend is above zero) is builder A's, with the wait itself builder B's.
+At a limit (``on_limit``) the client is asked the cost question, or, when the
+cap is reached with presumed spend above zero, a person is asked for help; the
+wait itself is builder B's.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import json
 import sqlite3
 from typing import Any
 
-from workrunner.core import crashpoint, hashing, store
+from workrunner.core import crashpoint, events, hashing, help, store, waits
 from workrunner.core.runtime import Next, Runtime, StepRun
 from workrunner.ports.errors import CostLimitReached
 from workrunner.ports.model import ModelReply
@@ -162,5 +162,43 @@ def on_limit(rt: Runtime, run: StepRun) -> Next:
     harness), then asks the client the cost question (no figure) through
     builder B's wait, or, with presumed spend above zero, opens help with
     ``presumed_spend_at_cap``. Not an attempt (D9).
+
+    The cost wait is builder B's own transaction, so the event and the
+    uncounted attempt are written once per attempt (keyed by the attempt id in
+    the event): a store fault in the wait's commit runs this again and finds
+    them already there, rather than recording the limit twice.
     """
-    raise NotImplementedError("builder A: spend.on_limit (the cost limit; the wait itself is builder B's)")
+    limit = run.limit_hit or "cap"
+    claim = run.claim
+    now = rt.now()
+    with rt.store.tx() as conn:
+        store.fence(conn, claim.job_id, claim.epoch)
+        data = {"limit": limit, "step": run.step.id, "attempt": run.attempt_id}
+        seen = conn.execute(
+            "SELECT 1 FROM events WHERE job_id = ? AND type = 'cost_limit_reached' AND data_json = ?",
+            (claim.job_id, json.dumps(data, sort_keys=True)),
+        ).fetchone()
+        if seen is None:
+            events.append(conn, claim.job_id, "cost_limit_reached", now, data)
+            conn.execute(
+                "UPDATE jobs SET attempt = ? WHERE id = ? AND lease_epoch = ?",
+                (run.number - 1, claim.job_id, claim.epoch),
+            )
+        presumed = conn.execute(
+            "SELECT presumed FROM runs WHERE job_id = ? AND generation = ?", (claim.job_id, claim.generation)
+        ).fetchone()[0]
+        if limit == "cap" and int(presumed) > 0:
+            # The client is never asked to pay for our own crash: a person looks first.
+            conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'cost_limit' WHERE id = ?", (now, run.attempt_id))
+            help.open_help(
+                rt,
+                conn,
+                claim.job_id,
+                step=run.step.id,
+                stop_code="presumed_spend_at_cap",
+                tried=f"presumed {int(presumed)} micros at the cap",
+                now=now,
+                epoch=claim.epoch,
+            )
+            return "release"
+    return waits.open_cost_wait(rt, run, limit)

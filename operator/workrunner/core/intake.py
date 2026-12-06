@@ -39,7 +39,7 @@ def submit(
             found = conn.execute("SELECT id FROM jobs WHERE submit_key = ?", (submit_key,)).fetchone()
             if found is not None:
                 return int(found[0])
-        job_id = store.create_job(
+        job_id = store.insert_job(
             conn,
             submit_key=submit_key,
             kind=kind,

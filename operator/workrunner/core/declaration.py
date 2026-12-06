@@ -170,7 +170,19 @@ def check_steps_order(raw: dict[str, Any]) -> None:
     _topo_order(_steps(raw))
 
 
-CHECKS: tuple[Check, ...] = (check_closed_keys, check_codes, check_agent_steps, check_steps_order)
+def check_versions(raw: dict[str, Any]) -> None:
+    """A kind resumes only from versions before its own: a job is never carried onto older code by a declaration."""
+    version, earlier = raw.get("version"), raw.get("resumes_from", [])
+    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+        raise DeclarationError("invalid_version", f"version {version!r} must be an integer of 1 or more")
+    if not isinstance(earlier, list) or any(not isinstance(v, int) or isinstance(v, bool) for v in earlier):
+        raise DeclarationError("invalid_version", f"resumes_from {earlier!r} must be a list of integers")
+    later = [v for v in earlier if not 1 <= v < version]
+    if later:
+        raise DeclarationError("invalid_version", f"version {version} cannot resume from {later}")
+
+
+CHECKS: tuple[Check, ...] = (check_closed_keys, check_codes, check_agent_steps, check_steps_order, check_versions)
 
 
 def load(path: Path) -> KindDecl:

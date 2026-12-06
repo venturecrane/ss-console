@@ -143,7 +143,7 @@ ROWS: tuple[Scenario, ...] = (
         inputs={"topic": "quarterly summary", "length": "full"},
         cost_cap_micros=150_000,
         script=(AnswerClient(code="cost_limit", value="yes"),),
-        kill_skip=("call_reserved",),
+        kill_skip=("call_reserved", "call_returned"),  # a kill there is our crash: help, not the client
         expect=Expect(
             state="finished",
             events=_PAPER_TO_GATHER
@@ -168,7 +168,7 @@ ROWS: tuple[Scenario, ...] = (
         inputs={"topic": "quarterly summary", "length": "full"},
         cost_cap_micros=150_000,
         script=(AnswerClient(code="cost_limit", value="no"),),
-        kill_skip=("call_reserved",),
+        kill_skip=("call_reserved", "call_returned"),  # a kill there is our crash: help, not the client
         expect=Expect(
             state="could_not",
             reason="cost_declined",

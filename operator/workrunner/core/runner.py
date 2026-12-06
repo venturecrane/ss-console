@@ -78,7 +78,11 @@ class Runner:
         self._lock = store.RunnerLock(self.rt.state_dir / "runner.lock")
         self._lock.acquire()
         self._log = (self.rt.state_dir / "steps.log").open("ab")
-        return store.recover(self.rt.store, self.rt.now())
+        recovered = store.recover(self.rt.store, self.rt.now())
+        # A drain belongs to the process that was asked to stop for a release. A runner
+        # that is started afterwards is the new release, and must not inherit it.
+        drain.clear(self.rt.store)
+        return recovered
 
     def close(self) -> None:
         """Kill every step child and let go of the lock. Running jobs stay running until the next start."""
@@ -186,11 +190,22 @@ class Runner:
     # -- claiming --------------------------------------------------------------------------------
 
     def _claimable(self) -> int | None:
+        # While draining nothing new starts: a paused job would otherwise be claimed again at once.
+        if drain.is_draining(self.rt.store):
+            return None
         rows = self.rt.store.conn.execute(
             "SELECT id FROM jobs WHERE state = 'queued' AND (run_after IS NULL OR run_after <= ?) ORDER BY id",
             (self.rt.now(),),
         )
-        return next((int(r[0]) for r in rows if int(r[0]) not in self.rt.set_aside), None)
+        conn = self.rt.store.conn
+        for row in rows:
+            job_id = int(row[0])
+            # A requeued job with something still to send is not claimed in the same tick:
+            # the outbox goes first (D2), or the job would be claimed and requeued in a loop.
+            if job_id in self.rt.set_aside or effects.sendable_ids(conn, job_id):
+                continue
+            return job_id
+        return None
 
     def _claim_free_slots(self) -> None:
         while len(self.sessions) + len(self.to_advance) < self.slots:

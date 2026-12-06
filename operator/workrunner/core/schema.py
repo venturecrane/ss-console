@@ -110,11 +110,11 @@ CREATE TABLE calls (
 
 CREATE TABLE checkpoints (
     job_id INTEGER NOT NULL REFERENCES jobs (id),
-    generation INTEGER NOT NULL,
     step TEXT NOT NULL,
+    input_hash TEXT NOT NULL,
     value_json TEXT NOT NULL,
     saved_at REAL NOT NULL,
-    PRIMARY KEY (job_id, generation, step)
+    PRIMARY KEY (job_id, step, input_hash)
 );
 
 CREATE TABLE effects (

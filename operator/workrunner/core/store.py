@@ -132,7 +132,7 @@ def transition(
     return current + bump
 
 
-def create_job(
+def insert_job(
     conn: sqlite3.Connection,
     *,
     submit_key: str | None,

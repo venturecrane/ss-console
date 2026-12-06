@@ -1,0 +1,77 @@
+---
+title: The work runner
+date: 2026-12-05
+status: accepted
+captain: Scott Durgan
+supersedes: docs/adr/0051-operator-durable-task-execution-substrate.md (tenets 1, 2, 3 and 7), docs/adr/0103-the-jobs-runner.md (decisions 1 and 2, for new work only)
+amends: docs/adr/0050-operator-task-execution-framework.md
+related-adr: docs/adr/0050-operator-task-execution-framework.md, docs/adr/0051-operator-durable-task-execution-substrate.md, docs/adr/0103-the-jobs-runner.md, docs/adr/0104-logic-in-code-six-mechanisms.md, docs/adr/0007-per-customer-machine-isolation.md
+enforced_by:
+  - operator/workrunner/tests/test_lead_scenarios.py
+  - operator/workrunner/tests/test_a_scenarios.py
+  - operator/workrunner/tests/test_b_scenarios.py
+  - operator/workrunner/tests/test_c_scenarios.py
+  - operator/workrunner/tests/test_c_names_nothing.py
+  - operator/workrunner/tests/test_c_second_kind_by_declaration_only.py
+  - operator/workrunner/tests/test_store.py
+  - operator/workrunner/tests/test_scenario_table.py
+  - operator/workrunner/reference/selfcheck.py
+  - operator/workrunner/reference/in_image.sh
+---
+
+# ADR 0108: The work runner
+
+- **Status:** Accepted (2026-12-05)
+- **Decider:** Captain (the order to rebuild the job runner from the ground up); mechanism by the agent
+- **Supersedes:** ADR 0051 tenets 1, 2, 3 and 7; ADR 0103 decisions 1 and 2 for new work only. The old runner (`operator/runners/jobs/`) stands, and keeps those decisions, until piece 7 of the map (`docs/plans/job-runner/map.md`) removes it.
+- **Keeps:** ADR 0051 tenets 4 (lease fencing) and 5 (cost enforced before the spend).
+- **Amends:** ADR 0050: fulfils its 2026-06-23 amendment, which asked for a synthetic reference suite that proves the rails before any real job rides them.
+
+## The winning line
+
+"Any client's request for any kind of work runs through one job runner that needs no client-specific or job-specific code."
+
+## Context
+
+On the client seat, 84 jobs ran between 2026-11-06 and 2026-12-05 and 5 were delivered first time (`.claude/bin/lanes`, measured 2026-12-05). The plan for piece 1 (`docs/plans/job-runner/piece-1-frame.md`) names what the old runner does with a job killed mid-step: a claim is two writes with nothing joining them, state is a bare file write that a kill can tear, a finished stage is skipped on its status alone with its input hash never compared, nothing is remembered inside a stage, and nothing stops two daemons running at once. Every kind of work after the first was added by code in the runner's own package, so the runner grew with each lane instead of carrying them.
+
+## Decision
+
+### 1. One runner, rebuilt, at `operator/workrunner/`
+
+A new package beside `workspace_broker/`, standard library only (SQLite and `tomllib`). It is not under `operator/runners/`, which the seat image copies whole. No code of the old runner is reused or imported.
+
+### 2. The model: routine, kind of work, job
+
+- A **routine** is what a client has switched on, with its level (surfaces, prepares, handles). The level is read at the moment each effect is staged, so a routine lowered while a job waits is honoured.
+- A **kind of work** is one declaration (`kind.toml`, a closed key set) and one plug-in (`plugin.py`). A declaration with an unknown key, an undeclared effect verb or question code, a step cycle, an agent step with no check, or a version that resumes from itself or later is refused at load, each by its own defect code. A plug-in imports only `workrunner.api`.
+- A **job** is one request. It moves through one closed state machine of eight states (queued, running, waiting on the client, on an approver or on help; finished, could not, stopped), written as data. One function writes a job's state and refuses any change the table lacks.
+
+### 3. How the runner keeps its word
+
+- **Steps are remembered by their input hash**: the step's revision, the inputs it reads, the results it comes after, and what it consumed. A re-run redoes exactly the steps its new inputs touch.
+- **Every effect goes through an outbox** and is read back before it counts. A response, an outside act, a request to a helper or an approver is a row first, written in the transaction that decided it. A receiver that cannot be asked what happened makes an uncertain act unknown and asks for help; it is never sent twice. "Here it is." is not sent before the act it reports is read back.
+- **One cost choke point.** A paid call reserves against the job's cap and the seat's allowance before it is made. At a limit the client is asked, with no figure, and the answer is theirs. A limit reached because of our own crash opens help instead: the client is never asked to pay for it.
+- **Help hands back; a step-in hands back a result.** A step cannot end a job or summon a person. It returns done, retry, a declared question, or a request for help. Help clears the obstacle and the job goes back to the same step; past the round-trip cap the helper hands back the step's result and the runner files and answers.
+- **Agent steps under Law 18 as amended 2026-12-05.** Code decides the order of steps, the limits, the cap, what is filed or sent, when to stop and the words of every reply. Inside a declared step the agent may choose what to read and how many passes to make, and its result is checked by code before it counts.
+- **New code meets old jobs safely.** A release drains the runner: the running step pauses at its next check and the job is queued at the same step. A job continues on a new version of its kind only when the declaration lists the old version in `resumes_from`, every step with a saved result still exists, and the job's inputs still pass; otherwise it asks for help with `kind_version_incompatible`. A kind with no loadable declaration asks for help with `kind_missing`. A job is never run blind.
+
+### 4. Atomic and single
+
+Every transition is one transaction holding the state change, its event and what rides with it. Every write on a claimed job is fenced by its lease epoch (ADR 0051 tenet 4, kept). One runner process per database, held by a file lock; at start every job left running goes back to queued, so recovery waits on no timer. Each step attempt runs in its own child process, so a step's timeout is enforced by killing it.
+
+### 5. Why a small core of our own and not an adopted framework
+
+The parts that are ours whatever we adopt are most of the work: the closed state machine, the event ledger, the level check, the cost choke point with the client's consent, the outbox with read-back, and the help loop. A durable-execution framework would add step memoisation, here three tables and one hash. Its recovery model fits neither waits of days on one small machine, nor resuming a job on new code, nor the split between the root runner and an unprivileged step.
+
+### 6. Proven by made-up jobs, the same in CI and in the seat image
+
+The answer key (`operator/workrunner/reference/scenarios/`) is a table of made-up jobs, each with the exact ending and event list it must reach, written before the runner. Every row runs through the real runner, and again with a kill at every crash point it reaches. The same table runs without pytest (`python -m workrunner.reference.selfcheck matrix`), and `reference/in_image.sh` runs it inside the seat image as the jobs uid, after killing the container mid-step and starting it again. A test proves the runner names no seat, lane, connector, model vendor or trade, and that its imports keep the dependency rule; another adds a kind of work in a temporary directory and runs it to finished with every runner file unchanged.
+
+## Consequences
+
+- Adding a kind of work is a declaration and a plug-in. A change to the runner for one kind of work is a defect, and the tests above fail on it.
+- Two runners stand side by side until piece 7: the old one carries every real request; the new one carries none until a later piece moves a kind of work onto it.
+- ADR 0051's in-gateway worker, its fold into the broker's database and its delivery states do not apply to the new runner. ADR 0103's naming and its runner-core rule keep governing `operator/runners/jobs/` until it is removed.
+- What the frame does not yet do: drop the step child's privileges and cap its memory, open files without following links, take signals over a socket, and mirror events to the broker's audit ledger. Each lands with the piece that first ships the runner to a seat.
+- Who clears a drain on a real seat is deferred to that same piece. In the frame every runner start clears it; on a seat, a supervisor restart of the same release must not.

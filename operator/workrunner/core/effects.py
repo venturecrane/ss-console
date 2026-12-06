@@ -318,19 +318,72 @@ def _lookup(rt: Runtime, eff: sqlite3.Row) -> dict[str, Any] | None:
 # -- builder A: what happens when an outside act goes wrong ------------------------------------
 
 
+# Where a job can be when one of its effects goes wrong and help may still open for it. A job
+# already waiting (on a person, or on help for another obstacle) is not asked again: the
+# effect's state records the obstacle, and finish() opens help for it if the job comes back.
+_HELP_FROM = ("running", "queued")
+
+
 def on_raise(rt: Runtime, eff: sqlite3.Row) -> None:
-    """The receiver raised while performing (D14): ``effect_raised`` and requeue, or unknown and help."""
-    raise NotImplementedError("builder A: effects.on_raise (a receiver that raised; D14)")
+    """The receiver raised while performing (D14): ``effect_raised`` and requeue, or unknown and help.
+
+    Whether the receiver keeps a lookup is asked of the receiver itself (a
+    lookup that raises NotSupported). With one, the effect stays pending and
+    ``attempted``, so the next send looks it up before performing; a job
+    running under a claim goes back to queued for that. Without one the act
+    may or may not have happened, so it is never sent again.
+    """
+    lookup = _has_lookup(rt, eff)
+    now = rt.now()
+    job_id = int(eff["job_id"])
+    with rt.store.tx() as conn:
+        events.append(conn, job_id, "effect_raised", now, {"verb": eff["verb"], "effect": eff["id"]})
+        if not lookup:
+            _record_unknown(rt, conn, eff, now=now)
+        elif store.job(conn, job_id)["state"] == "running":
+            store.transition(conn, job_id, "queued", "requeued", now=now, bump_epoch=True)
+
+
+def _has_lookup(rt: Runtime, eff: sqlite3.Row) -> bool:
+    try:
+        _lookup(rt, eff)
+    except NotSupported:
+        return False
+    return True
 
 
 def on_unknown(rt: Runtime, eff: sqlite3.Row) -> None:
     """The outcome cannot be known: ``effect_unknown``, never sent again, help with ``effect_unknown``."""
-    raise NotImplementedError("builder A: effects.on_unknown (an act whose outcome cannot be known)")
+    with rt.store.tx() as conn:
+        _record_unknown(rt, conn, eff, now=rt.now())
+
+
+def _record_unknown(rt: Runtime, conn: sqlite3.Connection, eff: sqlite3.Row, *, now: float) -> None:
+    conn.execute("UPDATE effects SET state = 'unknown', updated_at = ? WHERE id = ?", (now, eff["id"]))
+    events.append(conn, int(eff["job_id"]), "effect_unknown", now, {"verb": eff["verb"], "effect": eff["id"]})
+    _open_effect_help(rt, conn, eff, "effect_unknown", now=now)
 
 
 def on_readback_mismatch(rt: Runtime, eff: sqlite3.Row) -> None:
     """Mark the act ``failed``, record ``readback_mismatch`` and open help (D15)."""
-    raise NotImplementedError("builder A: effects.on_readback_mismatch (D15)")
+    now = rt.now()
+    with rt.store.tx() as conn:
+        conn.execute("UPDATE effects SET state = 'failed', updated_at = ? WHERE id = ?", (now, eff["id"]))
+        events.append(conn, int(eff["job_id"]), "readback_mismatch", now, {"verb": eff["verb"], "effect": eff["id"]})
+        _open_effect_help(rt, conn, eff, "readback_mismatch", now=now)
+
+
+def _open_effect_help(rt: Runtime, conn: sqlite3.Connection, eff: sqlite3.Row, code: str, *, now: float) -> None:
+    """Help over one effect, inside the caller's transaction.
+
+    A request to a person (a helper or an approver) whose delivery is unknown
+    opens no help of its own: the job already waits on that person, and that
+    wait's deadline decides what happens next.
+    """
+    job_id = int(eff["job_id"])
+    if eff["act"] in ASK_KINDS or store.job(conn, job_id)["state"] not in _HELP_FROM:
+        return
+    help.open_help(rt, conn, job_id, step=eff["step"], stop_code=code, tried=f"{eff['verb']} {eff['id']}", now=now)
 
 
 # -- finishing ---------------------------------------------------------------------------------

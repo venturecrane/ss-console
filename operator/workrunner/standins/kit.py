@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from workrunner.core.runtime import Ports
+from workrunner.ports.bundle import Ports
 from workrunner.ports.clock import Clock
 from workrunner.standins.clock import ManualClock
 from workrunner.standins.doorway import StandinDoorway

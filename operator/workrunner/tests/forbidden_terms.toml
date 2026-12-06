@@ -1,0 +1,21 @@
+# Words the runner's own code (core, ports, standins, api) must never say: the
+# runner knows no model vendor and no client's trade. Everything client- or
+# job-specific is built at test time from data (seat directories, lane skills,
+# connector directories); this list holds only what no data source names.
+# Matched whole-word, case-blind, with - and _ and CamelCase read as spaces.
+
+model_vendors = ["anthropic", "openai", "claude", "gemini", "groq", "mistral", "hermes"]
+
+trade_words = [
+    "attorney",
+    "paralegal",
+    "plaintiff",
+    "defendant",
+    "deposition",
+    "litigation",
+    "lawsuit",
+    "subpoena",
+    "chronology",
+    "medical",
+    "firm",
+]

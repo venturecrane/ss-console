@@ -77,6 +77,7 @@ RUNNER_STOP_CODES: dict[str, str] = {
     "effect_unknown": "an act's outcome cannot be known",
     "readback_mismatch": "an act's read-back did not match",
     "presumed_spend_at_cap": "the cap was reached while presumed spend is above zero",
+    "runner_defect": "the runner itself failed on this job; never a kind's fault",
 }
 
 

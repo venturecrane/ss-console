@@ -241,7 +241,7 @@ REFERENCE_KINDS: dict[str, str] = {
 }
 
 # The scripted plug-in reads these inputs. block_times: the work step returns
-# NeedHelp(scripted_block) on its first N runs in the job's life. ask: work asks
+# NeedHelp(scripted_block) on its first N runs with the same inputs. ask: work asks
 # that question once. plant_wrong: every result fails the check. hang: work never
 # returns. vary_calls: the model request differs on each attempt. retry_times:
 # work returns Retry on its first N runs, before any call. hold: work waits on a
@@ -335,10 +335,14 @@ class AdvanceClock(Action):
 
 @dataclass(frozen=True, kw_only=True)
 class KillAt(Action):
-    """Arm a kill (os._exit(137)) at the ordinal-th time the point is reached."""
+    """Arm a kill (os._exit(137)) at the ordinal-th time the primary job reaches the point.
+
+    Armed before the first claim by default: a kill armed once the runner is quiet would never fire.
+    """
 
     point: str
     ordinal: int = 1
+    when: str = "before_claim"
 
 
 @dataclass(frozen=True, kw_only=True)

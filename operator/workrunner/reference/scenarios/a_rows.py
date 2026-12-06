@@ -96,7 +96,7 @@ ROWS: tuple[Scenario, ...] = (
         inputs=_TOPIC,
         allowance_micros=150_000,
         script=(AnswerClient(code="cost_limit", value="yes"),),
-        kill_skip=("call_reserved",),
+        kill_skip=("call_reserved", "call_returned"),  # a kill there is our crash: help, not the client
         expect=_paper_finished(
             events=_START
             + ("step_committed",) * 3
@@ -162,7 +162,7 @@ ROWS: tuple[Scenario, ...] = (
         kind="scripted",
         inputs={"label": "note-1"},
         world=_NO_LOOKUP,
-        script=(KillAt(point="effect_performed", ordinal=1),),
+        script=(KillAt(point="effect_performed", ordinal=2),),  # 1 is the "Got it." tell
         kill_matrix=False,
         expect=Expect(
             state="waiting_help",

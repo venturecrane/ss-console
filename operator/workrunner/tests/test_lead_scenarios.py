@@ -23,11 +23,7 @@ from workrunner.reference.scenarios import lead_rows
 from workrunner.reference.scenarios.schema import Scenario
 
 # row id -> (module under core/, function, builder) it waits on.
-WAITS_ON: dict[str, tuple[str, str, str]] = {
-    "lead_posting_refused": ("waits", "open_approval", "B"),
-    "lead_cost_limit_yes": ("spend", "on_limit", "A"),
-    "lead_cost_limit_no": ("spend", "on_limit", "A"),
-}
+WAITS_ON: dict[str, tuple[str, str, str]] = {}
 
 
 def waiting_problems(stderr: str, module: str, function: str, builder: str) -> list[str]:

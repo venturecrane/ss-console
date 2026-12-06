@@ -13,14 +13,23 @@ Payloads (``type`` is one of SIGNAL_TYPES):
   help_step_in  {"result": <the blocked step's result>}
   stop          {}
   rerun         {"inputs": {...}}
+
+Which signal applies to which state is one table, ``RULES``: each type names
+the job states in which it can resolve something and the handler that tries.
+A handler returns the signal's new state; when nothing open matches, an
+answer is kept for later (``signal_stored``, D10) while the job lives, and any
+other signal is recorded and changes nothing (``signal_ignored``).
 """
 
 from __future__ import annotations
 
+import json
+import sqlite3
+from collections.abc import Callable
 from typing import Any
 
-from workrunner.core import hashing
-from workrunner.core.runtime import Next, Runtime, StepRun
+from workrunner.core import events, hashing, help, reruns, store, waits
+from workrunner.core.runtime import Next, Runtime, RunnerDefect, StepRun
 from workrunner.core.store import Store, job
 from workrunner.ports.errors import StopRequested
 
@@ -43,21 +52,178 @@ def receive(st: Store, *, job_id: int, idem_key: str, payload: dict[str, Any], n
 
 
 def pending_count(rt: Runtime) -> int:
-    return int(rt.store.conn.execute("SELECT COUNT(*) FROM signals WHERE state = 'new'").fetchone()[0])
+    """New signals the runner can still apply (a job it set aside waits for the next start)."""
+    rows = rt.store.conn.execute("SELECT job_id FROM signals WHERE state = 'new'").fetchall()
+    return sum(1 for (job_id,) in rows if int(job_id) not in rt.set_aside)
 
 
 def apply_pending(rt: Runtime) -> None:
-    """Tick phase 1: apply every new signal in arrival order (answers, approvals, help, stop, re-run)."""
-    if pending_count(rt):
-        raise NotImplementedError("builder B: signals.apply_pending (re-runs within it are builder C's rules)")
+    """Tick phase 1: apply every new signal in arrival order (answers, approvals, help, stop, re-run).
+
+    One transaction per signal, so a store fault leaves the later ones for the
+    next tick and each decision is written with the signal's own new state.
+    """
+    rows = rt.store.conn.execute("SELECT id, job_id FROM signals WHERE state = 'new' ORDER BY id").fetchall()
+    for signal_id, job_id in rows:
+        if int(job_id) not in rt.set_aside:
+            _apply_one(rt, int(signal_id))
+
+
+def _apply_one(rt: Runtime, signal_id: int) -> None:
+    now = rt.now()
+    with rt.store.tx() as conn:
+        sig = conn.execute("SELECT * FROM signals WHERE id = ?", (signal_id,)).fetchone()
+        if sig is None or sig["state"] != "new":
+            return
+        job_id = int(sig["job_id"])
+        try:
+            state = _repeat_of(conn, sig, now=now) or _decide(rt, conn, sig, now=now)
+        except sqlite3.Error as exc:
+            raise RunnerDefect(f"job {job_id}: applying signal {signal_id}: {exc!r}", job_id) from exc
+        conn.execute("UPDATE signals SET state = ?, applied_at = ? WHERE id = ?", (state, now, signal_id))
+
+
+def _repeat_of(conn: sqlite3.Connection, sig: sqlite3.Row, *, now: float) -> str | None:
+    """Risk 7: an idem key seen before. Same payload is a no-op; a different one is a conflict. The first wins."""
+    first = conn.execute(
+        "SELECT id, payload_hash FROM signals WHERE idem_key = ? AND id < ? ORDER BY id", (sig["idem_key"], sig["id"])
+    ).fetchone()
+    if first is None:
+        return None
+    state = "duplicate" if first["payload_hash"] == sig["payload_hash"] else "conflict"
+    events.append(
+        conn, int(sig["job_id"]), f"signal_{state}", now, {"signal": int(sig["id"]), "first": int(first["id"])}
+    )
+    return state
+
+
+Handler = Callable[[Runtime, sqlite3.Connection, int, dict[str, Any], float], str | None]
+
+
+def _decide(rt: Runtime, conn: sqlite3.Connection, sig: sqlite3.Row, *, now: float) -> str:
+    job_id = int(sig["job_id"])
+    payload = json.loads(sig["payload_json"])
+    applies, handler = RULES[str(sig["type"])]
+    state = str(job(conn, job_id)["state"])
+    decided = handler(rt, conn, job_id, payload, now) if state in applies else None
+    if decided is not None:
+        return decided
+    if sig["type"] == "answer" and state not in _ENDED and payload.get("code") != waits.COST_QUESTION:
+        events.append(conn, job_id, "signal_stored", now, {"signal": int(sig["id"]), "code": payload.get("code")})
+        return "stored"
+    events.append(conn, job_id, "signal_ignored", now, {"signal": int(sig["id"]), "type": sig["type"]})
+    return "ignored"
+
+
+def _answer(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float) -> str | None:
+    code, value = str(payload.get("code", "")), str(payload.get("value", ""))
+    if code != waits.COST_QUESTION:
+        return "applied" if waits.resolve_answer(rt, conn, job_id, code, value, now=now) else None
+    said = value.strip().lower()
+    if said not in ("yes", "no"):
+        return None  # not a clear yes or no: the question stays open and its deadline decides
+    return "applied" if waits.resolve_cost(rt, conn, job_id, said == "yes", now=now) else None
+
+
+def _approval(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float) -> str | None:
+    approved = payload.get("approved")
+    if not isinstance(approved, bool):
+        return None
+    return "applied" if waits.resolve_approval(rt, conn, job_id, approved, now=now) else None
+
+
+def _help_clear(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float) -> str | None:
+    return "applied" if help.clear(rt, conn, job_id, payload, now=now) else None
+
+
+def _help_step_in(
+    rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float
+) -> str | None:
+    if "result" not in payload:
+        return None
+    return "applied" if help.step_in_result(rt, conn, job_id, payload["result"], now=now) else None
+
+
+def _stop(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float) -> str | None:
+    """D7: a queued or waiting job stops now; a running one is told at its next should_pause()."""
+    row = job(conn, job_id)
+    if row["stop_requested"]:
+        return None
+    conn.execute("UPDATE jobs SET stop_requested = 1 WHERE id = ?", (job_id,))
+    events.append(conn, job_id, "stop_requested", now, None)
+    if row["state"] == "running":
+        return "applied"
+    waits.cancel_open_waits(conn, job_id, now=now)
+    helped = help.cancel_open(conn, job_id, now=now)
+    end_stopped(conn, job_id, now=now)
+    if helped:
+        reruns.after_help(rt, conn, job_id, now=now)
+    return "applied"
+
+
+def _rerun(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float) -> str | None:
+    inputs = payload.get("inputs")
+    if not isinstance(inputs, dict):
+        return None
+    return reruns.receive(rt, conn, job_id, inputs, now=now)
+
+
+_ENDED = ("finished", "could_not", "stopped")
+_LIVE = ("queued", "running", "waiting_client", "waiting_approval", "waiting_help")
+_ANY = _LIVE + _ENDED
+
+# The one rule table: signal type -> (job states it can act in, the handler that tries).
+RULES: dict[str, tuple[tuple[str, ...], Handler]] = {
+    "answer": (("waiting_client",), _answer),
+    "approval": (("waiting_approval",), _approval),
+    "help_clear": (("waiting_help",), _help_clear),
+    "help_step_in": (("waiting_help",), _help_step_in),
+    "stop": (_LIVE, _stop),
+    "rerun": (_ANY, _rerun),
+}
+
+
+def end_stopped(conn: sqlite3.Connection, job_id: int, *, now: float, epoch: int | None = None) -> None:
+    """``stopped / stop_requested``. A stopped job is told nothing (D7), and nothing staged for it
+    and not yet attempted goes out: acts are cancelled, stale tells withdrawn.
+    """
+    rows = conn.execute(
+        "SELECT id, verb FROM effects WHERE job_id = ? AND act IN ('act', 'prepare') AND attempted = 0 "
+        "AND state IN ('held', 'pending') ORDER BY id",
+        (job_id,),
+    ).fetchall()
+    for row in rows:
+        conn.execute("UPDATE effects SET state = 'cancelled', updated_at = ? WHERE id = ?", (now, row["id"]))
+        events.append(conn, job_id, "effect_cancelled", now, {"verb": row["verb"], "effect": row["id"]})
+    waits.cancel_stale_tells(conn, job_id, now=now)
+    store.transition(conn, job_id, "stopped", "stopped", now=now, epoch=epoch, reason="stop_requested")
 
 
 def ctx_stop_check(rt: Runtime, run: StepRun) -> None:
-    """Inside should_pause(): a job with a stop recorded raises StopRequested in the step."""
+    """Inside should_pause(): a job with a stop recorded raises StopRequested in the step.
+
+    A stop that arrived while the step runs is applied here, with every signal
+    of this job before it in arrival order, so the step stops before its next
+    paid call rather than at the next tick.
+    """
+    waiting = rt.store.conn.execute(
+        "SELECT MAX(id) FROM signals WHERE job_id = ? AND state = 'new' AND type = 'stop'", (run.job_id,)
+    ).fetchone()[0]
+    if waiting is not None:
+        for (signal_id,) in rt.store.conn.execute(
+            "SELECT id FROM signals WHERE job_id = ? AND state = 'new' AND id <= ? ORDER BY id",
+            (run.job_id, int(waiting)),
+        ).fetchall():
+            _apply_one(rt, int(signal_id))
     if job(rt.store.conn, run.job_id)["stop_requested"]:
         raise StopRequested(f"job {run.job_id}")
 
 
 def on_stopped(rt: Runtime, run: StepRun) -> Next:
     """The step's child raised StopRequested: ``stopped / stop_requested``, no response (D7). ``release``."""
-    raise NotImplementedError("builder B: signals.on_stopped (a stop during a running step)")
+    now = rt.now()
+    with rt.store.tx() as conn:
+        store.fence(conn, run.job_id, run.claim.epoch)
+        conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'stopped' WHERE id = ?", (now, run.attempt_id))
+        end_stopped(conn, run.job_id, now=now, epoch=run.claim.epoch)
+    return "release"
