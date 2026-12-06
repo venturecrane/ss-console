@@ -15,9 +15,10 @@ from typing import Any
 from .. import wording
 from ..medchron.audit import claims as CL
 from ..medchron.visits.layout import HEAD_LINE as _HIST
-from ..proof import review
+from ..proof import checks, review
 from .base import StageRun
 from .group import PLACEHOLDER
+from .review_settle_sync import RECORD_WORDING_ENTRIES, body_entries, rename_in_tables, sync_edits
 from .review_policy import _DATE, _EXHIBIT_PAGE, _QUOTED, Outcome, _norm, _phrases, _text, check_no
 
 # ---- step 3b: the system's own words, deleted from the entries --------------------
@@ -226,16 +227,25 @@ def _only_content(lines: list[str | None], i: int, lo: int, hi: int) -> bool:
 
 
 def _scrub_lines(
-    lines: list[str | None], lo: int, hi: int, frags: list[str], edits: list[tuple[str, str | None]]
+    lines: list[str | None],
+    lo: int,
+    hi: int,
+    frags: list[str],
+    edits: list[tuple[str, str | None]],
+    headings_only: bool = False,
 ) -> None:
     """Every occurrence of the phrase in lines [lo, hi), deleted in place (a
-    deleted line becomes None); `edits` collects (old, new) per line."""
+    deleted line becomes None); `edits` collects (old, new) per line. With
+    ``headings_only``, an entry's provider heading alone is cut and every
+    other line stays."""
     for i in range(lo, hi):
         ln = lines[i]
         if ln is None or not _has(ln, frags) or _DATE_LINE.match(ln):
             continue
         if i > lo and _DATE_LINE.match(lines[i - 1] or ""):
             new: str | None = _heading_cut(ln, frags)  # the entry's provider heading
+        elif headings_only:
+            continue
         else:
             new = _cut(ln, frags)
             if new is None and _content(ln) and _only_content(lines, i, lo, hi):
@@ -248,6 +258,10 @@ def _scrub_lines(
         if new != ln:
             edits.append((ln, new))
             lines[i] = new
+
+
+def _system_words(phrase: str) -> bool:
+    return bool(checks.system_vocabulary(phrase) or checks.extraction_vocabulary(phrase) or checks.sentinels(phrase))
 
 
 def _scrubbable(f: review.Finding) -> bool:
@@ -285,55 +299,31 @@ def scrub_system(sr: StageRun, doc: Path, out: Outcome, stats: dict[str, int]) -
             # first; a joint chronology, 2026-10-28) and does not block the rest.
             continue
         frags = [fr for fr in frags if fr not in gone]
+        # The system's own words stay deletable however many entries print
+        # them: a code finding, or a phrase the code's own lists name.
+        system = f.by == "code" or any(_system_words(p) for p in _phrases(f))
+        wide = 0 if system else max(body_entries(body, lambda ln, fr=fr: _has(ln, fr), _DATE_LINE) for fr in frags)
         for fr in frags:
-            _scrub_lines(lines, lo, hi, fr, edits)
+            _scrub_lines(lines, lo, hi, fr, edits, headings_only=wide >= RECORD_WORDING_ENTRIES)
+        if wide >= RECORD_WORDING_ENTRIES:
+            out.findings[k] = replace(
+                f, grade=review.NOTE, finding=f"kept, the records' own wording in {wide} entries: {f.finding}"
+            )
+            stats["record_wording_kept"] = stats.get("record_wording_kept", 0) + 1
+            continue
         if any(_has(ln, fr) for ln in lines[lo:hi] for fr in frags):
             continue
         out.findings[k] = replace(f, grade=review.NOTE, finding=f"removed before delivery, system wording: {f.finding}")
         stats["system_scrubbed"] += 1
     if not edits:
         return
-    out.renamed = _rename_in_tables(lines, lo, edits)
+    out.renamed = rename_in_tables(lines, lo, edits)
     doc.write_text(re.sub(r"\n{3,}", "\n\n", "\n".join(ln for ln in lines if ln is not None)), encoding="utf-8")
     out.changed = True
-    _sync_edits(sr, edits)
+    sync_edits(sr, edits)
     sr.log(f"review: {len(edits)} line(s) of system wording deleted from the entries")
     if out.renamed:
         sr.log(f"review: {out.renamed} summary-table cell(s) carry the shortened provider heading")
-
-
-def _rename_in_tables(lines: list[str | None], lo: int, edits: list[tuple[str, str | None]]) -> int:
-    """A provider heading the scrub shortened is shortened in the summary
-    tables before the entries too (the Treatment Timeline's provider cell), so
-    the document names one provider one way. Exact cells only; the count."""
-    names = {}
-    for old, new in edits:
-        if new is not None and " | " in old and " | " in new:
-            a, b = old.partition(" | ")[0].strip(), new.partition(" | ")[0].strip()
-            if a != b and b:
-                names[a] = b
-    n = 0
-    for i in range(lo):
-        ln = lines[i]
-        if ln is None or not ln.lstrip().startswith("|"):
-            continue
-        for a, b in names.items():
-            if f"| {a} |" in ln:
-                lines[i] = ln = ln.replace(f"| {a} |", f"| {b} |")
-                n += 1
-    return n
-
-
-def _sync_edits(sr: StageRun, edits: list[tuple[str, str | None]]) -> None:
-    """Best effort, as ``review_policy._sync_entries``: each edited line, where it stands
-    verbatim in ``entries_scoped_final.md``, edited there too."""
-    p = sr.slug_dir / "runs" / sr.unit.unit / "entries_scoped_final.md"
-    if not p.is_file():
-        return
-    lines: list[str | None] = list(p.read_text(encoding="utf-8").split("\n"))
-    for old, new in edits:
-        lines = [new if ln == old else ln for ln in lines]
-    p.write_text(re.sub(r"\n{3,}", "\n\n", "\n".join(ln for ln in lines if ln is not None)), encoding="utf-8")
 
 
 # ---- step 5: two confirmed statements that differ, disclosed ----------------------

@@ -57,14 +57,16 @@ _SYSTEM = re.compile(
 #: of this page", "reported in the index"), the reader's own bookkeeping
 #: ("10/20/2022 entries:", "entries complete") and its "other:" bucket label.
 #: A record's own "printed on this page" and "continues as follows" stay
-#: unflagged: both are in correctly delivered chronologies.
+#: unflagged: both are in correctly delivered chronologies. "Pages of this
+#: visit:" is the line code hands the visit writer (relation.py), copied into
+#: an entry on the 2026-12-06 redo.
 _EXTRACTION = re.compile(
     r"(?im)\b(in the transcription|the transcription|transcribed text|text on the following page|the image carries no"
     r"|substituted[- ]characters?|(?:unreadable|garbled) character encoding|(?:the )?extracted (?:record )?text"
     r"|as legible(?!\s+as\b)|as transcribed|not named in (?:this|that|the) (?:passage|sentence)"
     r"|(?:no|not)\b[^.\n]{0,40}?\b(?:appears?|printed|shown) on (?:this|these) pages?"
     r"|at the (?:foot|top|bottom|head) of this page|reported in the index|does not attribute each (?:line|entry)"
-    r"|entries complete|^\d{1,2}/\d{1,2}/\d{2,4}(?:\s+and\s+\d{1,2}/\d{1,2}/\d{2,4})?\s+entries(?=:))\b"
+    r"|entries complete|pages of this visit(?=:)|^\d{1,2}/\d{1,2}/\d{2,4}(?:\s+and\s+\d{1,2}/\d{1,2}/\d{2,4})?\s+entries(?=:))\b"
     r"|^[ \t]*[-*][ \t]+(?-i:other):"
 )
 _MONEY = re.compile(r"\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?")
