@@ -12,7 +12,7 @@ import re
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Hashable
 
-from .visit_check_rules import Key, cites_of, items_of
+from .visit_check_rules import Key, cites_of, items_of, key_pool
 
 if TYPE_CHECKING:
     from .visit_check import Entry, Result, VisitPages
@@ -108,3 +108,28 @@ def validator(e: Entry, v: VisitPages) -> Any:
         return out
 
     return validate
+
+
+def own_names(v: VisitPages, alias: dict[str, Hashable]) -> dict[str, Hashable]:
+    """`alias` with this visit's own file names numbered as its pages are (by file id): the exhibit map
+    spells a file name+ext, so two files can share one spelling there, and a ``(FILE: name, ...)`` cite
+    of the visit's own file read as the other file's exhibit, a false citation flag (2026-12-05)."""
+    return {**alias, **{nm: k[0] for k, nm in v.names.items() if isinstance(k[0], int)}}
+
+
+def same_date(pages: dict[Key, str], iso: str, pools: dict[Key, set[str]] | None = None) -> dict[Key, str]:
+    """The pages of `pages` printing the date `iso` (yyyy-mm-dd), in any spelling the check reads."""
+    y, m, d = iso.split("-")
+    day = f"{int(m)}/{int(d)}/{y}"
+    return {k: t for k, t in pages.items() if day in ((pools or {}).get(k) or key_pool(t))}
+
+
+def with_cited(e: Entry, v: VisitPages, alias: dict[str, Hashable]) -> VisitPages:
+    """`v` with the `near` pages the entry cites added to its pages (``VisitPages.near``)."""
+    if not v.near:
+        return v
+    own = cites_of(e.text, own_names(v, alias))
+    add = {k: t for k, t in v.near.items() if k in own}
+    if not add:
+        return v
+    return replace(v, pages={**v.pages, **add})
