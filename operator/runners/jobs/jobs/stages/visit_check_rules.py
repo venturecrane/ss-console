@@ -34,7 +34,7 @@ digit boundary on one side. A held value is never looked for so: a changed
 vital or dose digit must still fail.
 
 A paragraph whose every cited page is a text layer of glyph codes (few
-words, digits far outnumbering letters; the writer read it from the page
+words, most letters scattered outside words; the writer read it from the page
 image) cannot be judged by code: each of its numbers is ``unread_page``,
 reported, never held.
 
@@ -358,12 +358,14 @@ _WORD = re.compile(r"[A-Za-z]{4,}")
 
 def unreadable(text: str) -> bool:
     """A page's text layer that is glyph codes, not words: under 40 words of
-    four or more letters, at least 200 digits, and four digits for every letter (a real
-    page, a lab grid included, prints its test names, units and headings)."""
-    words = len(_WORD.findall(text or ""))
-    letters = sum(c.isalpha() for c in text or "")
-    digits = sum(c.isdigit() for c in text or "")
-    return words < 40 and digits >= 200 and digits >= 4 * max(letters, 1)
+    four or more letters, at least 500 letters and digits, and under half of
+    its letters inside those words (a glyph print scatters thousands of
+    letters among a handful of words; a real page's letters sit in words)."""
+    text = text or ""
+    words = _WORD.findall(text)
+    letters = sum(c.isalpha() for c in text)
+    digits = sum(c.isdigit() for c in text)
+    return len(words) < 40 and letters + digits >= 500 and sum(map(len, words)) < 0.5 * letters
 
 
 def _number_problems(
