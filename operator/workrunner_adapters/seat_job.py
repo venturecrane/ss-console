@@ -57,6 +57,8 @@ job already delivered is left alone. Prints one line of codes only.
 from __future__ import annotations
 
 import argparse
+import os
+import re
 import json
 import shutil
 import sys
@@ -75,7 +77,7 @@ from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
-from workrunner_adapters.seat_revise import lay_out_delivered
+from workrunner_adapters.seat_revise import KEPT, lay_out_delivered
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
 #: The seat's document class -> the pack's kind that does it. A class whose kind the pack does not
@@ -89,7 +91,14 @@ KIND_OF = {
     "depo_outline": "depo_outline",
 }
 DEFAULT_CAP_USD = 20.0
-RUN_DEADLINE_S = 7 * 3600
+SHA256 = re.compile(r"[0-9a-f]{64}")
+#: The claim's wall clock (bin/ops-finisher-claim ``WR_WALL``, the same setting), at which
+#: bin/ops-workrunner-run stops this process; the runner stops taking steps this long before it, so the
+#: filings it has made are delivered inside the wall.
+WALL_S = int(os.environ.get("OPS_WORKRUNNER_WALL_SECONDS") or 25200)
+DELIVER_MARGIN_S = 1800
+#: When this process started: the runner's deadline counts from here, not from the end of the pulls.
+STARTED = time.monotonic()
 #: The one question a later run can see answered without the firm's reply: the library holds it.
 LIBRARY_QUESTION = "example_needed"
 
@@ -187,7 +196,7 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     runner = Runner(Runtime(st, registry, ports, state), slots=1)
     runner.start()
     try:
-        _drive(runner, st, job_id, time.monotonic() + RUN_DEADLINE_S)
+        _drive(runner, st, job_id, STARTED + WALL_S - DELIVER_MARGIN_S)
     finally:
         runner.close()
     return ending(st.conn, job_id)
@@ -252,6 +261,10 @@ def ask_firm(seat: SeatCall, home: Path, job: dict[str, Any], kind: str) -> str:
         return f"needs_firm:{code}"
     live = seat("ask", {**ask, "confirm": dry["digest"]})
     if not live.get("ok"):
+        # The note may be recorded on the seat though the call's answer was lost (an ssh timeout): the
+        # same confirm again answers "already recorded" then, so the firm is never asked twice.
+        live = seat("ask", {**ask, "confirm": dry["digest"]})
+    if not live.get("ok"):
         return f"needs_firm:{code}"
     asked[f"{code}:{wait_id}"] = {"at": time.time(), "asked": live.get("asked")}
     marks.write_text(json.dumps(asked, indent=1))
@@ -312,6 +325,16 @@ def picked_up(seat: SeatCall, home: Path, job: dict[str, Any]) -> str | None:
     return None
 
 
+def record_problem(files: list[dict[str, Any]]) -> str | None:
+    """Why the delivery record could not be recorded, before the seat job is stopped for it: every file
+    read back (a file id, its sha256), and a draft among them (deliver_by_smd ``parse_record``)."""
+    if any(not f.get("file_id") or not SHA256.fullmatch(str(f.get("sha256") or "")) for f in files):
+        return "deliver_unproven_filing"
+    if not any(f["role"] == "draft" for f in files):
+        return "deliver_no_draft"
+    return None
+
+
 def deliver(seat: SeatCall, job_id: str, receipts: dict[str, Any], folder_id: str = "") -> str:
     """End the seat's job and record the filed documents as its delivery, with the Operator's one reply.
 
@@ -320,16 +343,19 @@ def deliver(seat: SeatCall, job_id: str, receipts: dict[str, Any], folder_id: st
     """
     files = [
         {
-            "file_id": r["file_id"],
-            "name": r["name"],
-            "bytes": r["bytes"],
-            "sha256": r["sha256"],
+            "file_id": r.get("file_id"),  # absent on a filing a kill cut short: refused below, nothing stopped
+            "name": r.get("name") or r.get("document"),
+            "bytes": r.get("bytes"),
+            "sha256": r.get("sha256"),
             "role": r.get("role") or "draft",
         }
         for r in receipts.values()
     ]
     if not files:
         return "nothing_filed"
+    unproven = record_problem(files)
+    if unproven:
+        return unproven  # the seat job is left waiting, nothing stopped: a filing may be on the matter
     stopped = seat("stop", {"job": job_id})
     if not stopped.get("ok"):
         return f"stop_{stopped.get('error')}"
@@ -351,11 +377,18 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     if marker.exists():
         return "already_delivered"
     got = seat("envelope", {"job": job_id})
+    kept = home / "envelope.json"
     if not got.get("ok"):
+        moved = got.get("error") == "not_queued" and kept.exists()
+        if moved and ended_finished(home, job_id):
+            # The seat job was stopped for its delivery and the delivery did not finish: finish it.
+            return finish_delivery(seat, home, job_id)
         return f"envelope_{got.get('error')}"
     job = got["job"]
     if job.get("job_id") != job_id:
         return "envelope_mismatch"
+    if not kept.exists():
+        kept.write_text(json.dumps(job))
     klass = str(job.get("document_class"))
     if unbuilt([klass]):
         return f"kind_not_built:{klass}"  # switched on with no kind in the pack: held and mailed, never skipped
@@ -384,9 +417,31 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
         return ask_firm(seat, home, job, kind)
     if end != "finished":
         return end
-    result = deliver(seat, job_id, doorway._held(), str((doorway.delivered or {}).get("folder_id") or ""))
+    return finish_delivery(seat, home, job_id)
+
+
+def ended_finished(home: Path, job_id: str) -> bool:
+    """Whether the runner finished this seat job (its documents filed and read back)."""
+    db = home / "state" / "state.db"
+    if not db.exists():
+        return False
+    st = store.Store(db)
+    try:
+        row = st.conn.execute("SELECT id FROM jobs WHERE submit_key = ?", (job_id,)).fetchone()
+        return row is not None and ending(st.conn, int(row[0])) == "finished"
+    finally:
+        st.conn.close()
+
+
+def finish_delivery(seat: SeatCall, home: Path, job_id: str) -> str:
+    """The filed documents recorded as the job's delivery, from what this job's home holds: its receipts
+    (filed.json) and, for a revision, its delivered folder."""
+    receipts = json.loads((home / "filed.json").read_text()) if (home / "filed.json").exists() else {}
+    kept = home / "inputs" / KEPT
+    folder = str(json.loads(kept.read_text()).get("folder_id") or "") if kept.exists() else ""
+    result = deliver(seat, job_id, receipts, folder)
     if result == "delivered":
-        marker.write_text(json.dumps({"job": job_id, "at": time.time()}))
+        (home / "delivered.json").write_text(json.dumps({"job": job_id, "at": time.time()}))
     return result
 
 
@@ -405,7 +460,8 @@ def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.worker_cli import walled
 
     args = build_parser().parse_args(argv if argv is not None else sys.argv[1:])
-    seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr))
+    scratch = Path(args.home) / args.job_id / "readback"
+    seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
     end = run_job(args.job_id, home_root=Path(args.home), seat=seat, make_worker=walled, cap_usd=args.cap_usd)
     print(f"WORKRUNNER_END {args.job_id} {end}")
     return 0 if end in ("delivered", "already_delivered") else 1

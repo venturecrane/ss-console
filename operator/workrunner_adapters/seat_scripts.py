@@ -25,12 +25,12 @@ FILE_SCRIPT = """
 import json, os, sys
 from smokeball_connector.client import build_client_from_env
 mid, folder_id, folder_name, path, name = sys.argv[1:6]
+data = open(path, "rb").read()
+os.remove(path)  # first: whatever fails below, the draft's bytes do not stay in /tmp
 c = build_client_from_env()
 if not folder_id:
     made = c.create_folder(mid, folder_name) or {}
     folder_id = str(made.get("id") or made.get("folderId") or "")
-data = open(path, "rb").read()
-os.remove(path)
 if not folder_id:
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
     raise SystemExit
