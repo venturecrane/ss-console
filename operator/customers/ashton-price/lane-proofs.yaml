@@ -211,4 +211,13 @@ lanes:
       here: every outline is printed on the firm's own outline (best of 95 of
       its finals, recipes adopted 2026-12-03). The first real request is its
       paid run, watched by the hourly triage.
-revoked: []
+revoked:
+  - key: document-drafter.discovery_response
+    why: >-
+      Closed 2026-12-07 on the Captain's yes: this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+  - key: document-drafter.mediation_brief
+    why: >-
+      Closed 2026-12-07 on the Captain's yes: this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+  - key: document-drafter.memo
+    why: >-
+      Closed 2026-12-07 on the Captain's yes: this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
