@@ -1,0 +1,77 @@
+# A mediation brief: the law pack's document job (packs/law_ca/documents/job.py). One agent drafts the
+# whole document from the matter's file on the firm's base, after the firm's finished example of the same
+# kind; a second, separate agent checks it; code files it once with a note of what the check left.
+kind = "mediation_brief"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+[inputs.matter]
+type = "str"
+
+[inputs.ask]
+type = "str"
+
+# A revision of documents the firm already has (served as the read "delivered"); a fresh draft does not
+# pass it.
+[inputs.revise]
+type = "bool"
+required = false
+
+# A ceiling on what one job may spend. The firm's own limit is decided with measured costs; a rehearsal
+# passes its own cap at submit.
+[cost]
+cap_micros = 20000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[questions.example_needed]
+text = "a finished example of this kind of document: a mediation brief your firm has submitted before on another matter, as a Word file, and the Word file you build it on if it is not already there. Please add them to your Document Library; we follow your own format and voice, and we start once they are there."
+
+[stops.work_failed]
+text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
+
+[effects.file_document]
+text = "file the draft mediation brief on the matter"
+
+# Code, unpaid, before any paid work: no accepted base or no accepted finished example of this kind in
+# the firm's Document Library asks the firm for one (the firm's own format and voice come from them).
+[[step]]
+id = "library"
+mode = "code"
+fresh = true
+reads = ["matter"]
+asks = ["example_needed"]
+timeout_s = 60
+
+[[step]]
+id = "draft"
+mode = "agent"
+paid = true
+reads = ["matter", "ask", "revise"]
+after = ["library"]
+check = true
+asks = ["example_needed"]
+timeout_s = 7200
+
+[[step]]
+id = "check"
+mode = "agent"
+paid = true
+reads = ["matter", "ask", "revise"]
+after = ["draft"]
+check = true
+asks = ["example_needed"]
+timeout_s = 14400
+
+[[step]]
+id = "file"
+mode = "code"
+reads = ["matter", "revise"]
+after = ["check"]
+effects = ["file_document"]
+timeout_s = 60

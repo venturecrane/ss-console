@@ -37,6 +37,18 @@ job of a kind whose lane proof is absent waits QUEUED on the seat, unrun
    on. The other questions are answered in the thread, which nothing carries
    back yet, so they wait for SMD.
 
+A REVISION (lane key ``document-drafter.revise_<class>``) is the same kind run
+again on the firm's change: the job's envelope carries ``revise`` (the broker's
+routing, workspace_broker/drafting_route.py: the delivered documents by file
+id, ``units`` for a set class, ``files`` otherwise, and the attorney notes), and
+``request_text`` is the firm's instruction. The delivered documents are fetched
+by id as the firm has them now, whoever filed them (the old lane, SMD by hand,
+or this driver), into the read target ``delivered``; the kind is submitted with
+``revise: true``; a document whose payload ``revises`` one of them is filed as a
+new version of that file id, in place (seat_calls ``file_version``), so the next
+revision in the thread still finds one document per set; any other document is
+filed new in the delivered folder.
+
 A second run of the same job continues the same runner state (the job is
 submitted under the seat's job id), so nothing is filed or sent twice, and a
 job already delivered is left alone. Prints one line of codes only.
@@ -48,94 +60,82 @@ import argparse
 import json
 import shutil
 import sys
-import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from workrunner.core import intake, responses, signals, store
-from workrunner.core.kept import read_kept
 from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Runtime
-from workrunner.core.spend import parse_call_idem_key
-from workrunner.ports.errors import ReceiverError
 from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters.rehearse_job import library_counts
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
+from workrunner_adapters.seat_revise import lay_out_delivered
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
-#: The seat's document class -> the pack's kind that does it. A class not listed is not built.
-KIND_OF = {"discovery_response": "discovery_responses"}
-FOLDER = "Draft responses {date}"
-#: A filing that failed before any byte reached the seat's connector: safe to try again.
-NOTHING_SENT = ("spool_failed", "no_such_op")
+#: The seat's document class -> the pack's kind that does it. A class whose kind the pack does not
+#: hold ends the job ``kind_not_built:<class>``, which the claim holds and the tick mails: never a skip.
+KIND_OF = {
+    "discovery_response": "discovery_responses",
+    "discovery_set": "discovery_set",
+    "mediation_brief": "mediation_brief",
+    # The pack cannot call a kind "memo": that is one of the runner's own words (test_c_names_nothing.py).
+    "memo": "legal_memo",
+    "depo_outline": "depo_outline",
+}
+#: The old drafting lane's title of each class (runners/jobs/jobs/drafting/run.py ``TITLES``, pinned
+#: equal by a test): the filing folder is named as that lane names it (drafting/finish.py ``_names``).
+TITLES = {
+    "mediation_brief": "Mediation Brief",
+    "discovery_set": "Discovery Set",
+    "discovery_response": "Discovery Responses",
+    "memo": "Memo",
+    "depo_outline": "Deposition Outline",
+}
 DEFAULT_CAP_USD = 20.0
 RUN_DEADLINE_S = 7 * 3600
 #: The one question a later run can see answered without the firm's reply: the library holds it.
 LIBRARY_QUESTION = "example_needed"
 
 
-class SeatDoorway:
-    """The client's practice system as the runner sees it: folders laid out for reads, filing on one matter."""
+def unbuilt(enabled: list[str]) -> list[str]:
+    """The switched-on job kinds (``<class>`` or ``revise_<class>``) with no kind in the pack to run them.
 
-    def __init__(self, *, seat: SeatCall, matter: str, matter_id: str, folders: dict[str, Path], home: Path) -> None:
-        self.seat, self.matter, self.matter_id, self.folders, self.home = seat, matter, matter_id, folders, home
-        self.receipts = home / "filed.json"
+    Read at every job, and by a test over workspaces.json, so switching on a class the pack cannot do
+    fails before merge and, if it ever reaches a workspace, holds each of its jobs loudly.
+    """
+    registry = Registry([PACK_KINDS])
+    out = []
+    for name in enabled:
+        kind = KIND_OF.get(name.removeprefix("revise_"))
+        if kind is None or registry.get(kind) is None:
+            out.append(name)
+    return out
 
-    def read(self, target: str, query: dict[str, Any]) -> Any:
-        if target == "library" and query.get("matter") == self.matter:
-            return library_counts(self.folders)
-        if query.get("matter") != self.matter or target not in self.folders:
-            raise KeyError(f"no read {target!r} for this job's matter")
-        return {"path": str(self.folders[target])}
 
-    def _held(self) -> dict[str, Any]:
-        return json.loads(self.receipts.read_text()) if self.receipts.exists() else {}
-
-    def perform(self, idem_key: str, verb: str, target: str, payload: dict[str, Any]) -> dict[str, Any]:
-        if verb != "file_document" or target != self.matter or payload.get("matter") != self.matter:
-            raise ReceiverError("refused: a filing for another matter, or not a filing")
-        data = read_kept(self.home / "state", parse_call_idem_key(idem_key)[0], payload)
-        held = self._held()
-        folder = next((r["folder_id"] for r in held.values() if r.get("folder_id")), "")
-        with tempfile.TemporaryDirectory(dir=self.home) as scratch:
-            path = Path(scratch) / Path(str(payload["name"])).name
-            path.write_bytes(data)
-            today = time.strftime("%Y-%m-%d")
-            got = self.seat(
-                "file",
-                {"matter_id": self.matter_id, "folder_id": folder, "folder_name": FOLDER.format(date=today),
-                 "name": path.name, "path": str(path)},
-            )  # fmt: skip
-        if not got.get("ok") and got.get("error") in NOTHING_SENT:
-            raise ReceiverError(f"filing {got.get('error')}")  # nothing reached the matter: the runner may try again
-        if not got.get("ok"):
-            # It may be on the matter and was not proven there: never sent again, and the read-back
-            # below cannot match, so a person looks (help), never a second copy.
-            got = {**got, "name": path.name, "bytes": len(data), "sha256": "unproven"}
-        held[idem_key] = {k: got.get(k) for k in ("folder_id", "file_id", "name", "bytes", "sha256")}
-        self.receipts.write_text(json.dumps(held, indent=1))
-        return held[idem_key]
-
-    def lookup(self, idem_key: str) -> dict[str, Any] | None:
-        return self._held().get(idem_key)
-
-    def read_back(self, idem_key: str, receipt: dict[str, Any]) -> dict[str, Any]:
-        """The filing as the seat read it back, in the payload's own terms; a changed sha256 is a mismatch."""
-        return {"name": receipt["name"], "sha256": receipt["sha256"], "size": receipt["bytes"], "matter": self.matter}
+def folder_name(document_class: str, job_id: str, day: time.struct_time) -> str:
+    """The folder a new draft is filed in: "<title> <mm-dd-yy> (Operator <last six of the job id>)"."""
+    return f"{TITLES[document_class]} {time.strftime('%m-%d-%y', day)} (Operator {job_id[-6:]})"
 
 
 def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]:
-    """The run's inputs, once: the matter's files, the accepted base and examples, the recorded rules."""
+    """The run's inputs, once: the matter's files, the accepted base and examples, the recorded rules,
+    and for a revision the documents it revises."""
     folders = {"matter_files": inputs / "matter", "firm_base": inputs / "base", "examples": inputs / "examples"}
     folders["rules"] = inputs / "rules.txt"
+    delivered = None
+    if job.get("revise"):
+        folders["delivered"] = inputs / "delivered"
+        delivered = lay_out_delivered(seat, job, inputs)
+        if delivered is None:
+            return {"folders": folders, "ok": False, "delivered": None}
     if (inputs / ".ready").exists():
-        return {"folders": folders, "ok": True}
+        return {"folders": folders, "ok": True, "delivered": delivered}
     for key in ("matter_files", "firm_base", "examples"):
         folders[key].mkdir(parents=True, exist_ok=True)
     pulled = seat("pull_matter", {"matter_id": job["matter_id"], "dest": str(folders["matter_files"])})
@@ -151,7 +151,7 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     ok = all(x.get("ok") for x in (pulled, library, rules))
     if ok:
         (inputs / ".ready").write_text("ready\n")
-    return {"folders": folders, "ok": ok}
+    return {"folders": folders, "ok": ok, "delivered": delivered}
 
 
 def _drive(runner: Runner, st: store.Store, job_id: int, deadline: float) -> None:
@@ -175,11 +175,14 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     ports.level = FixedLevel("handles")
     st = store.Store(state / "state.db")
     registry = Registry([PACK_KINDS])
+    inputs: dict[str, Any] = {"matter": doorway.matter, "ask": str(job["request_text"])}
+    if doorway.delivered is not None:
+        inputs["revise"] = True
     job_id = intake.submit(
         st,
         registry,
         kind=kind,
-        inputs={"matter": doorway.matter, "ask": str(job["request_text"])},
+        inputs=inputs,
         routine_id=f"seat:{kind}",
         reply_to=None,  # the runner sends nothing: the seat's own reply goes out on delivery
         now=SystemClock().now(),
@@ -314,10 +317,20 @@ def picked_up(seat: SeatCall, home: Path, job: dict[str, Any]) -> str | None:
     return None
 
 
-def deliver(seat: SeatCall, job_id: str, receipts: dict[str, Any]) -> str:
-    """End the seat's job and record the filed documents as its delivery, with the Operator's one reply."""
+def deliver(seat: SeatCall, job_id: str, receipts: dict[str, Any], folder_id: str = "") -> str:
+    """End the seat's job and record the filed documents as its delivery, with the Operator's one reply.
+
+    ``folder_id``: a revision's delivered folder, recorded as before so its next revision routes the same;
+    a fresh draft's is the folder its filings made.
+    """
     files = [
-        {"file_id": r["file_id"], "name": r["name"], "bytes": r["bytes"], "sha256": r["sha256"], "role": "draft"}
+        {
+            "file_id": r["file_id"],
+            "name": r["name"],
+            "bytes": r["bytes"],
+            "sha256": r["sha256"],
+            "role": r.get("role") or "draft",
+        }
         for r in receipts.values()
     ]
     if not files:
@@ -325,7 +338,7 @@ def deliver(seat: SeatCall, job_id: str, receipts: dict[str, Any]) -> str:
     stopped = seat("stop", {"job": job_id})
     if not stopped.get("ok"):
         return f"stop_{stopped.get('error')}"
-    record = {"folder_id": next(iter(receipts.values()))["folder_id"], "files": files}
+    record = {"folder_id": folder_id or next(iter(receipts.values()))["folder_id"], "files": files}
     dry = seat("deliver", {"job": job_id, "record": record, "confirm": None})
     if dry.get("error") == "already_delivered":
         return "delivered"
@@ -348,9 +361,10 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     job = got["job"]
     if job.get("job_id") != job_id:
         return "envelope_mismatch"
-    kind = KIND_OF.get(str(job.get("document_class")))
-    if kind is None:
-        return "kind_not_built"
+    klass = str(job.get("document_class"))
+    if unbuilt([klass]):
+        return f"kind_not_built:{klass}"  # switched on with no kind in the pack: held and mailed, never skipped
+    kind = KIND_OF[klass]
     waiting = picked_up(seat, home, job)
     if waiting is not None:
         return waiting  # still waiting on the firm: the library was read, and nothing else
@@ -358,13 +372,24 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     if not laid["ok"]:
         return "inputs_not_pulled"
     matter = str(job.get("matter_number") or job["matter_id"])
-    doorway = SeatDoorway(seat=seat, matter=matter, matter_id=str(job["matter_id"]), folders=laid["folders"], home=home)
-    end = run_runner(home, kind, job, doorway, make_worker(), cap_usd)
+    doorway = SeatDoorway(
+        seat=seat,
+        matter=matter,
+        matter_id=str(job["matter_id"]),
+        folders=laid["folders"],
+        home=home,
+        folder=folder_name(klass, job_id, time.localtime()),
+        delivered=laid["delivered"],
+    )
+    try:
+        end = run_runner(home, kind, job, doorway, make_worker(), cap_usd)
+    except ValueError:
+        return f"kind_refused_inputs:{kind}"  # the kind does not take these inputs (a revision it was not built for)
     if end.startswith("needs_firm:"):
         return ask_firm(seat, home, job, kind)
     if end != "finished":
         return end
-    result = deliver(seat, job_id, doorway._held())
+    result = deliver(seat, job_id, doorway._held(), str((doorway.delivered or {}).get("folder_id") or ""))
     if result == "delivered":
         marker.write_text(json.dumps({"job": job_id, "at": time.time()}))
     return result

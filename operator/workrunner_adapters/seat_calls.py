@@ -27,6 +27,17 @@ code, so no seat release is needed:
   names the writer (``SMD_DIRECT_WRITE_ACTOR``), and the file is read back by
   the jobs runner's own proof (jobs/filing.py ``prove_one``: in its folder at
   its size, downloaded, sha256 compared).
+- ``pull_files``: the delivered documents a revision changes, by file id, as
+  the firm has them now: the same listing and downloader as ``pull_matter``,
+  each laid out under the name it was filed with.
+- ``file_version``: a revision's document as a NEW VERSION of the delivered
+  file, in place, by id, the way the old lane revises
+  (jobs/drafting/revise/versions.py): the file's version and its current bytes
+  are read first, and nothing is sent unless the bytes are still the ones the
+  revision read (``base_sha256``); the connector's own compare-and-stop
+  (``add_file_version`` handed the version read) refuses a change made between;
+  then the file is downloaded by id and its sha256 compared. A file already
+  holding our bytes is the same filing, done: a resume never versions twice.
 - ``stop``: ``python -m jobs.stop drafting <job>``, root (jobs/stop.py): a
   queued job's envelope moves into its job dir and it ends stopped by SMD.
 - ``deliver``: ``python -m jobs.drafting.deliver_by_smd <job> <record> --by
@@ -133,6 +144,30 @@ print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
 """
 
 
+#: One file's version id, folder, full name and whether it is deleted, read by id on the seat.
+META_SCRIPT = """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+mid, fid = sys.argv[1:3]
+m = build_client_from_env().request("GET", "/matters/" + mid + "/documents/files/" + fid) or {}
+print("@@SEAT@@" + json.dumps({"ok": True, "version": str(m.get("versionId") or ""),
+    "folder_id": str((m.get("folder") or {}).get("id") or ""),
+    "name": str(m.get("name") or "") + str(m.get("fileExtension") or ""), "deleted": m.get("isDeleted") is not False}))
+"""
+
+#: A new version of one file, in place, handed the version, folder and name just read (compare and stop).
+VERSION_SCRIPT = """
+import json, os, sys
+from smokeball_connector.client import build_client_from_env
+mid, fid, version, folder, name, path = sys.argv[1:7]
+data = open(path, "rb").read()
+os.remove(path)
+build_client_from_env().add_file_version(
+    mid, fid, data, expected_version=version, expected_folder=folder, expected_name=name)
+print("@@SEAT@@" + json.dumps({"ok": True}))
+"""
+
+
 #: The request email's Graph id by its internetMessageId, read only. The index keeps the Graph id as
 #: ``vendor_message_id``, the column note_by_smd's own ``--recent`` lists as the Graph id.
 GRAPH_ID_SCRIPT = """
@@ -227,13 +262,18 @@ class RealSeat:
 
         return SshSeat(self.slug, probe=str(self.probe))
 
-    def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
+    def _pull(self, matter_id: str, dest: str, ids: frozenset[str] | None) -> list[dict[str, Any]]:
+        """The matter's files (or only ``ids``) fetched over https; each row carries its local ``path``."""
         from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
         seat = self._ssh_seat()
-        targets = [pull.target(f) for f in seat.list_files(matter_id) if not f.get("deleted")]
-        work = Path(dest).parent / ".pull"
-        rows = pull.fetch_all(seat, matter_id, targets, work, lambda _line: None)
+        listed = [f for f in seat.list_files(matter_id) if not f.get("deleted")]
+        targets = [pull.target(f) for f in listed if ids is None or str(f["id"]) in ids]
+        work = Path(dest).parent / (".pull" if ids is None else ".pull-delivered")
+        return pull.fetch_all(seat, matter_id, targets, work, lambda _line: None)
+
+    def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
+        rows = self._pull(matter_id, dest, None)
         laid = 0
         for row in rows:
             if row.get("ok") and row.get("path"):
@@ -244,6 +284,20 @@ class RealSeat:
                 shutil.copyfile(row["path"], fit_name(Path(dest), f"{row['id']} {name}"))
                 laid += 1
         return {"ok": True, "files": laid, "failed": len(rows) - laid}
+
+    def op_pull_files(self, matter_id: str, files: dict[str, str], dest: str) -> dict[str, Any]:
+        """``files``: file id -> the name to lay it out under. Answers each file's sha256 as fetched now."""
+        fetched = self._pull(matter_id, dest, frozenset(files))
+        rows = {str(r["id"]): r for r in fetched if r.get("ok") and r.get("path")}
+        got = {}
+        for file_id, name in files.items():
+            row = rows.get(file_id)
+            if row is None:
+                return {"ok": False, "error": "delivered_file_missing"}
+            data = Path(row["path"]).read_bytes()
+            (Path(dest) / Path(name).name).write_bytes(data)
+            got[file_id] = hashlib.sha256(data).hexdigest()
+        return {"ok": True, "sha256": got}
 
     def op_file(self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str) -> dict[str, Any]:
         data = Path(path).read_bytes()
@@ -291,6 +345,53 @@ class RealSeat:
             "bytes": size,
             "sha256": sha,
         }
+
+    def _connector(self, script: str, *args: str) -> dict[str, Any]:
+        """One connector script on the seat as the hermes user, through seat-probe.sh (it names the writer)."""
+        code = f"import sys;sys.argv=['seat',{','.join(json.dumps(a) for a in args)}];exec({script!r})"
+        done = subprocess.run(  # noqa: S603 - argv is the checkout's seat-probe.sh, the slug and a fixed script; no shell
+            [str(self.probe), self.slug, CONNECTOR_PYTHON, "-c", code],
+            capture_output=True,
+            timeout=TIMEOUT_S,
+            env={**os.environ, "SMD_ACTOR": BY},
+            check=False,
+        )
+        return self._payload(done.stdout)
+
+    def _remote_sha(self, matter_id: str, file_id: str) -> str | None:
+        from jobs.proof.readback import remote_sha  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
+        scratch = self.repo.parent / ".workrunner-readback"
+        try:
+            return remote_sha(self._ssh_seat(), matter_id, file_id, scratch)
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+    def op_file_version(self, matter_id: str, file_id: str, base_sha256: str, path: str) -> dict[str, Any]:
+        """A new version of a delivered file, in place: ``ok`` with the read-back, else a code."""
+        data = Path(path).read_bytes()
+        sha = hashlib.sha256(data).hexdigest()
+        meta = self._connector(META_SCRIPT, matter_id, file_id)
+        if not meta.get("ok") or not meta.get("version"):
+            return {"ok": False, "error": "spool_failed"}  # nothing read, nothing sent: safe to try again
+        if meta.get("deleted") or Path(str(meta["name"])).suffix.lower() != Path(path).suffix.lower():
+            return {"ok": False, "error": "delivered_file_gone"}
+        current = self._remote_sha(matter_id, file_id)
+        done = {"ok": True, "folder_id": meta["folder_id"], "file_id": file_id, "name": meta["name"]}
+        done["bytes"] = len(data)
+        if current == sha:
+            return {**done, "sha256": sha}  # already this revision: the same filing, never a second version
+        if current != base_sha256:
+            return {"ok": False, "error": "delivered_file_changed"}  # the firm changed it after the revision read it
+        spool = f"/tmp/smd-workrunner-{sha[:16]}"
+        put = self._root(["sh", "-c", f"umask 077; cat > {spool}; chown hermes {spool}"], stdin=data)
+        if put.returncode != 0:
+            return {"ok": False, "error": "spool_failed"}
+        args = (matter_id, file_id, meta["version"], meta["folder_id"], meta["name"], spool)
+        if not self._connector(VERSION_SCRIPT, *args).get("ok"):
+            return {"ok": False, "error": "version_refused"}
+        after = self._remote_sha(matter_id, file_id)
+        return {**done, "sha256": sha if after == sha else "mismatch"}
 
     def op_stop(self, job: str) -> dict[str, Any]:
         argv = [

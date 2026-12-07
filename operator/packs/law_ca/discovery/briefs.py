@@ -62,7 +62,7 @@ DRAFT = """\
 You are preparing first-draft responses to written discovery for a law firm, as a careful paralegal would.
 
 The firm's request, in the requester's own words: {ask}
-{answers}
+{answers}{revising}
 Your inputs folder holds:
 - matter/: every file on the matter (pleadings, discovery, correspondence, records; papers that came as email
   attachments are there too).
@@ -126,6 +126,15 @@ Write only into your out folder: the Word files, the exhibits and result.json. N
 
 ANSWERS = "The firm answered your earlier question ({code}): {answer}\n"
 
+#: On a revision, before the rest: the documents the firm has are the ones to change, not to start over.
+REVISING = """
+This is a revision. delivered/ holds the responses the firm already has, as it has them now, and the
+request above is the firm's change. Revise those documents: make the change the request asks, keep
+everything it does not change, and keep each document's file name as it is in delivered/. The steps below
+say how responses are made; apply them only to what the change touches. In result.json, give each
+document that replaces one in delivered/ "revises": "<its file name in delivered/>".
+"""
+
 FINDINGS = """
 A colleague read your earlier draft as the firm would and sent it back with these points. Your earlier
 documents are in your inputs folder under earlier/. Write the documents again, fixing every one:
@@ -170,7 +179,7 @@ out documents the file holds, wording unlike the firm's own.
 """
 
 
-def draft(*, ask: str, answers: dict[str, str], findings: list[dict[str, object]]) -> str:
+def draft(*, ask: str, answers: dict[str, str], findings: list[dict[str, object]], revising: bool = False) -> str:
     said = "".join(ANSWERS.format(code=code, answer=answer) for code, answer in sorted(answers.items()))
     lines = "\n".join(
         f"- {f.get('file')}: request {f.get('request')}: {f.get('code')}"
@@ -179,7 +188,7 @@ def draft(*, ask: str, answers: dict[str, str], findings: list[dict[str, object]
         for f in findings
     )
     found = FINDINGS.format(lines=lines) if findings else ""
-    return DRAFT.format(ask=ask, answers=said, reading=READING, findings=found)
+    return DRAFT.format(ask=ask, answers=said, revising=REVISING if revising else "", reading=READING, findings=found)
 
 
 def check(*, documents: list[dict[str, object]]) -> str:

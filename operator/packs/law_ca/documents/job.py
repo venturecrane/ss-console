@@ -1,0 +1,369 @@
+"""One document job, the same for every drafting kind: one agent drafts, a separate agent checks, code files.
+
+``library`` is code and costs nothing: with no accepted base or no accepted
+finished example of this kind in the firm's Document Library, the job asks the
+firm for one before any paid work (the firm's own format and voice come only
+from its library).
+
+``draft`` is one work run on the matter's files, the firm's base and examples,
+its rules and the request. It leaves Word files and result.json; a ``need`` in
+result.json becomes the kind's declared question. ``check`` is a separate run
+that sees the matter, the rules, the base, the examples and the draft documents,
+never the drafter's result.json, and returns a verdict per document. Findings
+get one revision with the findings in the brief and one more check. What the
+recheck still finds is advice: it is filed with the documents as one note,
+"Check before serving.docx", that code writes (discovery/companion.py) in the
+kind's own sentences (its notes.toml). The job is held only on what code
+verifies itself: an exhibit a document names that was never made. ``file``
+stages one filing per document and the note. Code checks nothing about what the
+agents read: the record, the cost limit, filing once and the reply are the
+runner's.
+
+A revision (input ``revise`` true) is the same job on the documents the firm already has: the Doorway
+serves them as the read ``delivered``, the request is the firm's change, and each document that replaces
+a delivered one is filed with ``revises`` naming that file, so the receiver files it as a new version in
+place. The note is filed with ``role`` ``attorney_notes``. A fresh draft carries neither.
+
+What differs between kinds is a ``Spec``: its briefs, the codes its checker is
+offered, the questions it may ask, and whether its documents carry numbered
+requests (each must then get a verdict) and exhibits. Each kind's plugin.py is
+its Spec and nothing else.
+"""
+
+from __future__ import annotations
+
+import json
+import tomllib
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+from packs.law_ca.discovery import companion
+from packs.law_ca.documents import briefs
+from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
+
+# One run's time limit. A matter's whole file is read in one run, so it is generous; the cost cap
+# bounds a run that wanders.
+RUN_TIMEOUT_S = 3600
+#: The most of a reviewer's own words one finding carries back to the drafter.
+SAY_MAX = 600
+#: A finding the checker names by any other word is kept as this, never dropped and never a reason to
+#: throw the whole check away (a real matter's check used a word of its own, 2026-12-06).
+UNCLASSIFIED = "unclassified"
+
+DraftBrief = Callable[..., str]
+CheckBrief = Callable[..., str]
+
+
+@dataclass(frozen=True)
+class Spec:
+    """What one drafting kind is: its words to the agents and the shape of its documents."""
+
+    draft_brief: DraftBrief  # (ask=, answers=, findings=, revising=) -> the drafter's task
+    check_brief: CheckBrief  # (documents=) -> the checker's task
+    checker_codes: tuple[str, ...]
+    need_codes: tuple[str, ...]  # the questions a draft may stop on; each declared in kind.toml
+    numbered: bool  # its documents list numbered requests, and the check gives each a verdict
+    exhibits: bool  # its documents may name exhibit files the draft makes
+
+    @property
+    def note_codes(self) -> tuple[str, ...]:
+        """Every code a filed draft's note can carry; each has its sentence in the kind's notes.toml."""
+        return (*self.checker_codes, UNCLASSIFIED)
+
+
+def general(kind: briefs.Kind) -> Spec:
+    """The Spec of a kind with no numbered requests and no exhibits: the short general task (documents/briefs.py)."""
+    return Spec(
+        draft_brief=partial(briefs.draft, kind),
+        check_brief=partial(briefs.check, kind),
+        checker_codes=briefs.CHECKER_CODES,
+        need_codes=("example_needed", *kind.questions),
+        numbered=False,
+        exhibits=False,
+    )
+
+
+def notes_of(kind_dir: Path) -> dict[str, str]:
+    """The kind's sentence for each note code, as the note says it (notes.toml, beside kind.toml)."""
+    raw = tomllib.loads((kind_dir / "notes.toml").read_text(encoding="utf-8"))
+    return {code: entry["text"] for code, entry in raw["notes"].items()}
+
+
+def _revising(ctx: Ctx) -> bool:
+    return ctx.inputs().get("revise") is True
+
+
+def _inputs(ctx: Ctx) -> list[dict[str, Any]]:
+    """What every run reads: named sources the Doorway gives as paths, laid out by the runner."""
+    matter = {"matter": ctx.inputs()["matter"]}
+    reads = [
+        {"source": "matter_files", "query": matter, "as": "matter"},
+        {"source": "firm_base", "query": matter, "as": "base"},
+        {"source": "examples", "query": matter, "as": "examples"},
+        {"source": "rules", "query": matter, "as": "rules.txt"},
+    ]
+    if _revising(ctx):
+        reads.append({"source": "delivered", "query": matter, "as": "delivered"})
+    return reads
+
+
+def _delivered_names(ctx: Ctx) -> set[str]:
+    """The file names of the documents the firm already has, on a revision; empty on a fresh draft."""
+    if not _revising(ctx):
+        return set()
+    found = ctx.read("delivered", {"matter": ctx.inputs()["matter"]})
+    return {p.name for p in Path(str(found["path"])).iterdir() if p.is_file()}
+
+
+def _revises(result: dict[str, Any], delivered: set[str]) -> dict[str, str]:
+    """Each made document -> the delivered file it replaces: the one result.json names in ``revises``, or
+    the delivered file of its own name. A name that is not a delivered file replaces nothing: the document
+    is filed new beside them, never over a file the firm does not have."""
+    out: dict[str, str] = {}
+    for d in _listed(result):
+        file, named = str(d.get("file") or ""), str(d.get("revises") or "")
+        target = named if named in delivered else file if file in delivered else ""
+        if file and target:
+            out[file] = target
+    return out
+
+
+def _json_file(ctx: Ctx, reply: dict[str, Any], name: str) -> dict[str, Any] | None:
+    ref = next((f for f in reply.get("files") or [] if f.get("name") == name), None)
+    if ref is None:
+        return None
+    try:
+        value = json.loads(ctx.kept(ref))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _kept(doc: dict[str, Any], name: str) -> dict[str, Any]:
+    """A kept document as a work read under ``name``: its reference only, never what the job adds to it."""
+    return {"name": name, "sha256": doc["sha256"], "size": doc["size"]}
+
+
+def _listed(result: dict[str, Any]) -> list[dict[str, Any]]:
+    return [d for d in result.get("documents") or [] if isinstance(d, dict)]
+
+
+def _exhibits(result: dict[str, Any]) -> list[str]:
+    """Every exhibit file the documents and the index name, in result.json's own order."""
+    named = [str(x) for d in _listed(result) for x in d.get("exhibits") or []]
+    return list(dict.fromkeys(named))
+
+
+def _missing_exhibits(drafted: dict[str, Any]) -> list[dict[str, Any]]:
+    """Code's own check after a draft: every exhibit the documents or the index name was made."""
+    made = {str(d.get("name")) for d in drafted["documents"]}
+    return [
+        {"file": name, "request": None, "code": "exhibit_not_made", "rule": None}
+        for name in _exhibits(drafted["result"])
+        if name not in made
+    ]
+
+
+def _finding(spec: Spec, file: Any, request: Any, raw: Any) -> dict[str, Any] | None:
+    """One finding in its closed form, or None when it is not a finding at all (not an object).
+
+    A code outside the kind's list is kept as unclassified; a broken rule with no number stays a broken
+    rule, named by no number. Either is noted for the attorney, so one odd word never loses the check.
+    """
+    if not isinstance(raw, dict):
+        return None
+    code, rule = raw.get("code"), raw.get("rule")
+    if code not in spec.checker_codes:
+        code = UNCLASSIFIED
+    out = {"file": file, "request": request, "code": code, "rule": rule if isinstance(rule, int) else None}
+    say = raw.get("say")
+    if isinstance(say, str) and say.strip():
+        out["say"] = " ".join(say.split())[:SAY_MAX]  # for the drafter's next brief only; the note never carries it
+    return out
+
+
+def _document_findings(spec: Spec, want: dict[str, Any], got: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """One document's findings, or None when the check left a numbered request of it without a verdict.
+
+    Only a kind whose documents carry numbered requests holds the check to a verdict on each; any other
+    kind's findings are the document's own.
+    """
+    file = want.get("file")
+    verdicts = {str(r.get("request")): r for r in got.get("requests") or [] if isinstance(r, dict)}
+    required = {str(n) for n in want.get("requests") or []} if spec.numbered else set()
+    if not required <= set(verdicts):
+        return None
+    raws = [(n, f) for n, r in verdicts.items() for f in r.get("findings") or []] if spec.numbered else []
+    raws += [(None, f) for f in got.get("document_findings") or []]
+    found = [_finding(spec, file, n, f) for n, f in raws]
+    return None if any(f is None for f in found) else [f for f in found if f is not None]
+
+
+def _unchecked(drafted: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the note says when the check gave no usable verdict: each document was not checked."""
+    return [
+        {"file": d.get("file"), "request": None, "code": "could_not_read", "rule": None}
+        for d in _listed(drafted["result"])
+    ]
+
+
+def _rules_text(ctx: Ctx) -> str:
+    """rules.txt as the runs read it, for a broken rule's own words in the note; "" when it cannot be read."""
+    try:
+        found = ctx.read("rules", {"matter": ctx.inputs()["matter"]})
+        return Path(str(found["path"])).read_text(encoding="utf-8")
+    except Exception:  # noqa: BLE001 - a refused read or an unreadable file: the note gives the rule's number alone
+        return ""
+
+
+def _held(ctx: Ctx, code: str, tried: str, findings: list[dict[str, Any]]) -> Outcome:
+    """Help, with the findings kept so a report of a held job can read them."""
+    ctx.save({"findings": findings})
+    return NeedHelp(code, tried=tried)
+
+
+class Job:
+    """The four steps for one kind, from its Spec and its folder (where its notes.toml is)."""
+
+    def __init__(self, spec: Spec, kind_dir: Path) -> None:
+        self.spec = spec
+        self.notes = notes_of(kind_dir)
+        self.steps: dict[str, Callable[[Ctx], Outcome]] = {
+            "library": self._library,
+            "draft": self._draft,
+            "check": self._check,
+            "file": self._file,
+        }
+
+    def run_step(self, step_id: str, ctx: Ctx) -> Outcome:
+        if ctx.should_pause():
+            return Retry()
+        return self.steps[step_id](ctx)
+
+    def check_step(self, step_id: str, ctx: Ctx, result: Any) -> CheckVerdict:
+        """The runner checks nothing about what an agent read: the independent check run is the check."""
+        return CheckVerdict(ok=True)
+
+    # -- the steps --------------------------------------------------------------------------------------
+
+    def _library(self, ctx: Ctx) -> Outcome:
+        """Code decides before any paid work: no accepted base, or no accepted example of this kind, asks."""
+        held = ctx.read("library", {"matter": ctx.inputs()["matter"]})
+        base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
+        if base == 0 or examples == 0:
+            return Ask("example_needed")
+        return Done({"base": base, "examples": examples})
+
+    def _draft(self, ctx: Ctx, call_key: str = "draft", findings: list[dict[str, Any]] | None = None) -> Outcome:
+        found = {code: ctx.answer(code) for code in self.spec.need_codes}
+        answers = {code: answer for code, answer in found.items() if answer}
+        brief = self.spec.draft_brief(
+            ask=ctx.inputs()["ask"], answers=answers, findings=findings or [], revising=_revising(ctx)
+        )
+        reads = _inputs(ctx)
+        if findings:
+            earlier = ctx.result_of("draft")["documents"]
+            reads += [_kept(doc, f"earlier/{doc['name']}") for doc in earlier]
+        return self._drafted(ctx, ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S))
+
+    def _drafted(self, ctx: Ctx, reply: dict[str, Any]) -> Outcome:
+        """A draft run's reply as the step's result, or the question it needs, or help.
+
+        The documents to file are every Word file the run made and every exhibit result.json names that it
+        made.
+        """
+        if not reply.get("ok"):
+            return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
+        if reply.get("files_refused"):
+            return NeedHelp("work_failed", tried="output_not_stored")
+        result = _json_file(ctx, reply, "result.json")
+        if result is None:
+            return NeedHelp("work_failed", tried="no result.json")
+        need = result.get("need")
+        if need in self.spec.need_codes:
+            return Ask(str(need))
+        # A document of a numbered kind lists its request numbers: the check is held to a verdict on each,
+        # so a document that lists none would pass with nothing checked.
+        if self.spec.numbered and any(d.get("set_type") != "index" and not d.get("requests") for d in _listed(result)):
+            return NeedHelp("work_failed", tried="no_request_list")
+        exhibits = set(_exhibits(result)) if self.spec.exhibits else set()
+        docs = [
+            f for f in reply["files"] if str(f.get("name", "")).lower().endswith(".docx") or f.get("name") in exhibits
+        ]
+        revises = _revises(result, _delivered_names(ctx))
+        docs = [{**d, "revises": revises[d["name"]]} if d.get("name") in revises else d for d in docs]
+        return Done({"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)})
+
+    def _verdict(self, ctx: Ctx, call_key: str, drafted: dict[str, Any]) -> list[dict[str, Any]] | None:
+        """Every finding across the documents ([] when all are clean), or None when the check is unreadable.
+
+        Refused as unreadable: no check.json, a finding that is not an object, or a document of result.json
+        with a numbered request that has no verdict.
+        """
+        reads = [*_inputs(ctx), *(_kept(d, f"draft/{d['name']}") for d in drafted["documents"])]
+        wanted = _listed(drafted["result"])
+        reply = ctx.work(call_key, self.spec.check_brief(documents=wanted), reads=reads, timeout_s=RUN_TIMEOUT_S)
+        verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
+        if verdict is None or not isinstance(verdict.get("documents"), list):
+            return None
+        got = {d.get("file"): d for d in verdict["documents"] if isinstance(d, dict)}
+        findings = _missing_exhibits(drafted) if self.spec.exhibits else []
+        for want in wanted:
+            one = _document_findings(self.spec, want, got.get(want.get("file")) or {})
+            if one is None:
+                return None
+            findings += one
+        return findings
+
+    def _filed_with_note(
+        self, ctx: Ctx, drafted: dict[str, Any], first: list[dict[str, Any]], noted: list[dict[str, Any]]
+    ) -> Outcome:
+        """The draft goes on to filing with what is left for the attorney; held only on code's own finding."""
+        holds = _missing_exhibits(drafted) if self.spec.exhibits else []  # the checker's findings are advice
+        if holds:
+            return _held(ctx, "draft_check_failed", f"{len(holds)} findings: exhibit_not_made", first or holds)
+        done = {**drafted, "findings": first, "noted": noted}
+        if noted:
+            note = companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx)))
+            done["documents"] = [*drafted["documents"], ctx.keep(companion.NAME, note)]
+        return Done(done)
+
+    def _check(self, ctx: Ctx) -> Outcome:
+        """One check, one revision when it finds something, one more check; then filed with its note.
+
+        A check that gives no usable verdict never holds a finished draft (two of two real jobs were held
+        that way on 2026-12-06 with their documents made): the note says the documents were not checked.
+        """
+        drafted = ctx.result_of("draft")
+        findings = self._verdict(ctx, "check", drafted)
+        if findings is None:
+            return self._filed_with_note(ctx, {**drafted, "revised": False}, [], _unchecked(drafted))
+        if not findings:
+            return Done({**drafted, "findings": [], "revised": False})
+        ctx.save({"findings": findings})
+        revised = self._draft(ctx, "redraft", findings)
+        if not isinstance(revised, Done):
+            return revised
+        again = self._verdict(ctx, "recheck", revised.result)
+        if again is None:
+            again = _unchecked(revised.result)
+        return self._filed_with_note(ctx, {**revised.result, "revised": True}, findings, again)
+
+    def _file(self, ctx: Ctx) -> Outcome:
+        checked = ctx.result_of("check")
+        matter = ctx.inputs()["matter"]
+        revising = _revising(ctx)
+        for i, doc in enumerate(checked["documents"]):
+            # The document's identity, never its words: the runner's tables hold no document text.
+            payload = {"name": doc["name"], "sha256": doc["sha256"], "size": doc["size"], "matter": matter}
+            if revising and doc.get("revises"):
+                payload["revises"] = doc["revises"]  # a new version of that delivered file, in place
+            if revising and doc["name"] == companion.NAME:
+                payload["role"] = "attorney_notes"
+            ctx.effect(f"file_document:{i}", matter, payload)
+        # The count a reply can say: how many requests (or whole documents) the filed note names.
+        noted = companion.noted_requests(checked.get("noted") or [])
+        return Done({"filed": len(checked["documents"]), "noted_requests": noted})
