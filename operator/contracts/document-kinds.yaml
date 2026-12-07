@@ -21,6 +21,9 @@
 #                    drafting_job  the queued drafting lane
 #                                  (workspace_broker/drafting_ledger.py)
 #                    demand_job    the queued demand lane (jobs/demand/)
+#                    chronology_job  the chronology job (packs/law_ca/chronology,
+#                                  run by the job runner); no chat turn makes it,
+#                                  so it is not one of the renderer's classes
 #
 # NOT HERE, deliberately: the firm's fill-in forms (rep letters, fax covers, DMV
 # forms). A form's library file name is authored per firm in customer.yaml
@@ -36,7 +39,8 @@
 #                  demand goes to defense counsel, not to a carrier
 #                  (readers.py VARIANT_READERS).
 #
-# Order is the renderer's (docx_format.py DOCUMENT_CLASSES).
+# Order is the renderer's (docx_format.py DOCUMENT_CLASSES) for the kinds a chat
+# turn makes; a kind no chat turn makes comes after them.
 # ============================================================================
 
 version: 1
@@ -125,4 +129,14 @@ kinds:
     library_title: Production List
     variants: []
     produced_by: [chat_tool]
+    reader: internal
+
+  # The medical chronology of a matter, made by the chronology job from the
+  # matter's records (2026-12-07), never in a chat turn. Declared so a firm's
+  # Document Library can hold its chronology base and finished chronologies
+  # (jobs library-stock --kind medical_chronology), which the job reads.
+  - key: medical_chronology
+    library_title: Medical Chronology
+    variants: []
+    produced_by: [chronology_job]
     reader: internal

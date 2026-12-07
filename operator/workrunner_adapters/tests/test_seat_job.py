@@ -189,3 +189,49 @@ def test_a_library_file_is_named_for_whose_it_is_and_the_kind_of_set() -> None:
     named = library_name("examples", 3, {"attorney": "j.doe", "set_type": "special_interrogatories"})
     assert named == "example - special interrogatories - j doe - 3.docx"
     assert library_name("examples", 1, {"attorney": "../x", "set_type": None}) == "example - any set - x - 1.docx"
+
+
+def test_a_chronology_base_and_example_in_the_ledger_are_laid_into_the_jobs_inputs(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """The seat's ledger holding one ``medical_chronology`` base (contract ``styles``, as ``jobs library-stock
+    --kind medical_chronology`` makes it) and one finished chronology (``example``): the chronology job's read
+    answers one of each and lays each file under the name its kind expects. LIBRARY_SCRIPT runs here, not on
+    a seat: only the ssh hop is replaced."""
+    import json
+    import subprocess
+
+    from workrunner_adapters import seat_calls
+    from workrunner_adapters.chron_waits import LIBRARY_KIND
+
+    specs = tmp_path / "specs"
+    (specs / "library" / "files").mkdir(parents=True)
+    files = {"base": b"PK chronology base", "example": b"PK finished chronology", "memo": b"PK memo base"}
+    sha = {k: hashlib.sha256(v).hexdigest() for k, v in files.items()}
+    for k, v in files.items():
+        (specs / "library" / "files" / f"{sha[k]}.docx").write_bytes(v)
+    entry = {"attorney": None, "file_id": "f", "version": "filed", "accepted_by": "smd", "replaces": None}
+    entries = [
+        {**entry, "kind": LIBRARY_KIND, "contract": "styles", "sha256": sha["base"]},
+        {**entry, "kind": LIBRARY_KIND, "contract": "example", "sha256": sha["example"]},
+        {**entry, "kind": "memo", "contract": "styles", "sha256": sha["memo"]},
+    ]
+    (specs / "library" / "accepted.json").write_text(json.dumps({"version": 1, "entries": entries}))
+
+    seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
+
+    def root(argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
+        assert argv[:4] == ["python3", "-I", "-c", seat_calls.LIBRARY_SCRIPT] and argv[5] == LIBRARY_KIND
+        here = [sys.executable, "-I", "-c", argv[3], str(specs), argv[5]]
+        return subprocess.run(here, capture_output=True, check=True)  # noqa: S603 - this interpreter, a fixed script
+
+    monkeypatch.setattr(seat, "_root", root)
+    base_dir, examples_dir = tmp_path / "firm_base", tmp_path / "examples"
+    base_dir.mkdir()
+    examples_dir.mkdir()
+    got = seat("library", {"kind": LIBRARY_KIND, "base_dir": str(base_dir), "examples_dir": str(examples_dir)})
+    assert got == {"ok": True, "base": 1, "examples": 1}
+    assert {p.name: p.read_bytes() for p in base_dir.iterdir()} == {"base - firm - 1.docx": files["base"]}
+    assert {p.name: p.read_bytes() for p in examples_dir.iterdir()} == {
+        "example - any set - firm - 1.docx": files["example"]
+    }
