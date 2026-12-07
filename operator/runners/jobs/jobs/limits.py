@@ -41,13 +41,27 @@ class LimitHold(Exception):
     """One limit held the run. ``setting`` is the key a person changes to lift
     it; ``reason`` is the whole sentence, which already begins with it."""
 
-    def __init__(self, setting: str, reason: str, allowance: dict[str, int] | None = None) -> None:
+    def __init__(
+        self,
+        setting: str,
+        reason: str,
+        allowance: dict[str, int] | None = None,
+        cost: dict[str, int] | None = None,
+    ) -> None:
         self.setting = setting
         self.reason = reason
         # An allowance hold's figures (pages, remaining, over) for SMD's alert
         # and the approve command's default. Never part of ``reason``.
         self.allowance = allowance
+        # A dollar hold's figures in integer cents (projected, spent, month,
+        # limit), so ``jobs.medchron.allowance resume-limit`` can tell whether a
+        # raised limit now fits. Never part of ``reason``.
+        self.cost = cost
         super().__init__(reason)
+
+
+def _cents(usd: float) -> int:
+    return int(round(usd * 100))
 
 
 @dataclass(frozen=True)
@@ -145,17 +159,30 @@ class Limits:
         # "at" reads right for one batch inside a stage; "before" for the stage.
         when = "at" if batch else "before"
         month = self.month_spent_usd + spent_usd
+        cost = self._cost(projected_usd, spent_usd)
         if month >= self.monthly_budget_usd or month + projected_usd > self.monthly_budget_usd:
             raise LimitHold(
                 BUDGET_SETTING,
                 f"{BUDGET_SETTING}: {what} added to the month's spend to date would exceed the "
                 f"monthly cost budget; {tail} {when} {stage}",
+                cost=cost,
             )
         if spent_usd >= self.cap_usd or spent_usd + projected_usd > self.cap_usd:
             raise LimitHold(
                 CAP_SETTING,
                 f"{CAP_SETTING}: {what} would exceed {self.cap_label} {when} {stage}; {tail}",
+                cost=cost,
             )
+
+    def _cost(self, projected_usd: float, spent_usd: float) -> dict[str, int]:
+        """A dollar hold's figures, in cents: what the next step was projected to
+        add, what the job had spent, and the two limits as they stood."""
+        return {
+            "projected_cents": _cents(projected_usd),
+            "spent_cents": _cents(spent_usd),
+            "budget_cents": _cents(self.monthly_budget_usd),
+            "cap_cents": _cents(self.cap_usd),
+        }
 
     # ---- before every paid call ---------------------------------------------
     def check_each_call(self, spent_usd: float, stage: str) -> None:
@@ -165,9 +192,11 @@ class Limits:
             raise LimitHold(
                 BUDGET_SETTING,
                 f"{BUDGET_SETTING}: the month's spend reached the monthly cost budget during {stage}; the run stopped",
+                cost=self._cost(0.0, spent_usd),
             )
         if spent_usd >= self.cap_usd:
             raise LimitHold(
                 CAP_SETTING,
                 f"{CAP_SETTING}: the run's spend reached {self.cap_label} during {stage}; the run stopped",
+                cost=self._cost(0.0, spent_usd),
             )

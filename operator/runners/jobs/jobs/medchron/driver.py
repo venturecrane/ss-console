@@ -94,6 +94,10 @@ class Outcome:
     # (pages, remaining, over, projected_cents) for SMD's alert and the approve
     # command's default (``allowance.py``). Never in ``reason``.
     allowance: dict[str, int] | None = None
+    # A hold on ``monthly_budget_usd`` or ``per_job_cap_usd`` carries its
+    # figures in cents (``limits.LimitHold.cost``) for ``allowance resume-limit``,
+    # which checks a raised limit against them. Never in ``reason``.
+    cost: dict[str, int] | None = None
     # 2026-11-06: ``{file id: sha256}`` of each source file this unit's
     # chronology cites (``prior_reading.cited_by_id``), kept in the delivered
     # job's ledger record so a later update recognises a re-pulled cited file
@@ -552,6 +556,7 @@ class Driver:
         st.end("held", hold.reason)
         out = Outcome(unit.unit, "held", hold.reason, stage.name, self.budget.spent(), pages, notes)
         out.allowance = hold.allowance
+        out.cost = hold.cost
         return out
 
     def _open_seat(self):
