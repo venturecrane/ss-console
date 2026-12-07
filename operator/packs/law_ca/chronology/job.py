@@ -1,0 +1,174 @@
+"""The medical chronology as a kind of work: one agent reads and writes, a second checks, code decides the rest.
+
+Steps (kind.toml declares them; this module and its neighbours run them):
+
+1. ``library`` (code): no chronology base or no example in the firm's Document Library asks for them.
+2. ``inventory`` (code) and ``sort`` (agent, one cheap run per group of files): which files are medical
+   records or bills (sorting.py); every other file is listed in the review notes, never read.
+   ``pages`` (code, unpaid): the allowance check on the records' and bills' pages, then the batch plan
+   (plan.py). Over the allowance the declared question is asked and nothing is read until a plain yes; a
+   no or anything else goes to a person. The plan and the brief version are saved in the result.
+3. ``read`` (agent): one run per batch under its own ceiling, key ``read:<n>``, values only (reading.py).
+   A settled batch replays free; the runner is asked before every batch whether to pause.
+4. ``whose`` (code): whose each page is, what is kept, which merges stand (whose.py).
+5. ``write`` and 6. ``check`` (agents): write_check.py.
+7. ``cite``, 8. ``exhibits``, 9. ``file`` (code; ``cite`` pays for its image reads): finish.py.
+
+An update (input ``revise``) plans only the files the covered record lacks and inserts its rows into the
+chronology as it stands on the matter (update.py).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from packs.law_ca.chronology import common, filing, finish, pages, plan, reading, sorting, whose, write_check
+from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
+
+
+def _matter(ctx: Ctx) -> str:
+    return str(ctx.inputs()["matter"])
+
+
+def _revising(ctx: Ctx) -> bool:
+    return ctx.inputs().get("revise") is True
+
+
+def library(ctx: Ctx) -> Outcome:
+    """Code decides before any paid work: no accepted base, or no accepted example, asks the firm."""
+    held = ctx.read("library", {"matter": _matter(ctx)})
+    base, examples = int(held.get("base") or 0), int(held.get("examples") or 0)
+    if base == 0 or examples == 0:
+        return Ask("example_needed")
+    return Done({"base": base, "examples": examples})
+
+
+def _allowance(ctx: Ctx, count: int) -> Outcome | None:
+    """None when the job may read ``count`` pages; else the question, or help on any answer but yes."""
+    left = ctx.inputs()["pages_left"]  # 0 or below when the firm's cycle is already past its allowance
+    approved = ctx.inputs().get("allowance_approved_pages")
+    room = max(left, 0) + (approved if type(approved) is int and approved > 0 else 0)
+    if count <= room:
+        return None  # within what is left, or SMD's approval past it covers the rest
+    answer = ctx.answer("over_page_allowance")
+    if answer is None:
+        ctx.save(
+            {"pages": count, "pages_left": left, "approved_pages": approved}
+        )  # the counts a report of the waiting job reads
+        return Ask("over_page_allowance")
+    said = pages.answer_is(answer)
+    if said == "yes":
+        return None
+    return NeedHelp("allowance_declined" if said == "no" else "allowance_answer_unclear", tried=f"{count} pages")
+
+
+def pages_step(ctx: Ctx) -> Outcome:
+    """The records and bills to read (sorting.py), the allowance check on their pages, the batch plan."""
+    listed = ctx.result_of("inventory")
+    todo = [{**f, "pages": [pages.from_json(p) for p in f["pages"]]} for f in listed["todo"]]
+    read, aside = sorting.split(todo, ctx.result_of("sort")["sorted"])
+    if not read:
+        return NeedHelp("no_records", tried=f"{len(aside)} files, none of them medical records or bills")
+    count = pages.page_count(read)
+    held = _allowance(ctx, count)
+    if held is not None:
+        return held
+    folder = Path(str(ctx.read("records", {"matter": _matter(ctx)})["path"]))
+    flat = [p for f in read for p in f["pages"]]
+    batches = [plan.keep_batch(ctx, folder, n, b) for n, b in enumerate(plan.batches(flat))]
+    return Done(
+        {
+            "briefs": listed["briefs"],
+            "inventory": listed["inventory"],
+            "files": sorting.listed(read),
+            "set_aside": aside,
+            "not_read": listed["not_read"],
+            "words": sorting.word_notes(listed["words"], ctx.result_of("sort")["sorted"]),
+            "duplicates": listed["duplicates"],
+            "batches": batches,
+            "pages": count,
+            "pages_left": ctx.inputs()["pages_left"],
+        }
+    )
+
+
+def read_step(ctx: Ctx) -> Outcome:
+    """One saved run per batch. A pause between batches is not an attempt; a usage limit is the runner's."""
+    planned = ctx.result_of("pages")
+    brief = common.brief("read", planned["briefs"])
+    out: list[dict[str, Any]] = []
+    spent = 0
+    for n, batch in enumerate(planned["batches"]):
+        if ctx.should_pause():
+            return Retry()
+        reads = [common.ref(batch["input"], "batch.json"), *(common.ref(i) for i in batch["images"])]
+        reply = ctx.work(
+            f"read:{n}",
+            brief,
+            reads=reads,
+            timeout_s=common.READ_TIMEOUT_S,
+            max_cost_micros=common.READ_CEILING_MICROS,
+        )
+        spent += common.usage(reply)
+        if not reply.get("ok"):
+            return NeedHelp("work_failed", tried=f"read batch {n + 1}: {reply.get('error_code') or 'failed'}")
+        try:
+            out.append(reading.parse(n, common.json_out(ctx, reply, "read.json"), batch["pages"]))
+        except reading.ReadError as exc:
+            return NeedHelp("work_failed", tried=f"read batch {n + 1}: {exc}")
+    return Done({"batches": out, "usage_micros": spent})
+
+
+def whose_step(ctx: Ctx) -> Outcome:
+    planned = ctx.result_of("pages")
+    read = ctx.result_of("read")
+    reported: dict[str, dict[str, Any]] = {}
+    for batch in read["batches"]:
+        reported.update(batch["pages"])
+    files = [{"file": f["file"], "pages": f["pages"]} for f in planned["files"]]
+    inputs = ctx.inputs()
+    client = {"name": inputs["client_name"], "birth_date": inputs.get("client_birth_date")}
+    client["other_names"] = inputs.get("client_other_names") or []
+    co = [c for c in inputs.get("co_clients") or [] if isinstance(c, dict) and isinstance(c.get("name"), str)]
+    today = datetime.fromtimestamp(ctx.now(), tz=UTC).date()
+    verdicts = whose.decide(files, reported, client, today, co)
+    counts = whose.by_verdict(verdicts)
+    if whose.mostly_others(verdicts):
+        others, of = counts.get("other_patient", 0), len(verdicts) - counts.get("co_client", 0)
+        return NeedHelp("client_identity_unclear", tried=f"{others} of {of} pages name another patient")
+    kept = whose.keep(read["batches"], verdicts)
+    done = {**kept, "verdicts": verdicts, "left_out": whose.left_out(verdicts), "by_verdict": counts}
+    done |= {"co_client_pages": whose.co_client_pages(verdicts), "unreported_kept": whose.unreported_kept(verdicts)}
+    return Done({**done, "unnamed_files": whose.unnamed_files(verdicts)})
+
+
+class Chronology:
+    """The kind's steps, with its words from the kind's folder."""
+
+    def __init__(self, kind_dir: Path) -> None:
+        self.words = common.words(kind_dir)
+        self.steps: dict[str, Callable[[Ctx], Outcome]] = {
+            "library": library,
+            "inventory": sorting.inventory_step,
+            "sort": sorting.sort_step,
+            "pages": pages_step,
+            "read": read_step,
+            "whose": whose_step,
+            "write": write_check.write_step,
+            "check": write_check.check_step,
+            "cite": lambda ctx: finish.cite_step(ctx, self.words),
+            "exhibits": lambda ctx: finish.exhibits_step(ctx, self.words),
+            "file": lambda ctx: filing.file_step(ctx, self.words),
+        }
+
+    def run_step(self, step_id: str, ctx: Ctx) -> Outcome:
+        if ctx.should_pause():
+            return Retry()
+        return self.steps[step_id](ctx)
+
+    def check_step(self, step_id: str, ctx: Ctx, result: Any) -> CheckVerdict:
+        """The runner checks nothing an agent read: the separate check run and code's own checks are the check."""
+        return CheckVerdict(ok=True)

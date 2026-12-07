@@ -1,0 +1,7 @@
+Read the page pictures listed in inputs/pages.json: each entry names a records file, a page number and its
+picture under inputs/images/. Open and read every picture. Write one file, out/seen.json, and nothing else:
+{"pages": [{"file": "...", "page": 1,
+            "dates": ["every date printed on the page, as printed"],
+            "amounts": ["every money amount printed on the page, as printed, with its cents"],
+            "numbers": ["only where the entry says numbers_too: every other number printed on the page, as printed"]}]}
+One entry per listed page. List only what each picture shows; leave out a value you cannot read.

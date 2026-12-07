@@ -44,6 +44,7 @@ from typing import Any, Callable
 
 from .broker_context import BrokerContext
 from .logic_in_code import FIXED_WORDING, load_switch
+from .medchron_take import reply_in_code
 
 logger = logging.getLogger(__name__)
 
@@ -60,8 +61,12 @@ def code_sent(kind: str, row: dict[str, Any] | None) -> bool:
     """Whether this job's reply is sent in the broker's words whatever the seat's
     switch says: a ``CODE_SENT_KINDS`` kind, or SMD's redo of a delivered
     chronology (``medchron_redo``, 2026-12-02), whose reply is one fixed sentence
-    with measured page counts that no model may reword."""
-    return kind in CODE_SENT_KINDS or (kind == "medchron_job" and bool(row) and bool((row or {}).get("redo_of")))
+    with measured page counts that no model may reword; or (2026-12-07) a
+    chronology the work runner delivered from the firm's workspace
+    (``medchron_take.reply_in_code``), new or update."""
+    if kind in CODE_SENT_KINDS:
+        return True
+    return kind == "medchron_job" and bool(row) and (bool((row or {}).get("redo_of")) or reply_in_code(row))
 
 
 def wording_reads(broker: BrokerContext, kind: str, row: dict[str, Any]) -> dict[str, Any]:

@@ -66,6 +66,126 @@ envelope (no requester or request email to answer), a hold reply still to go,
 a delivered reply already claimed, and a record missing its folder, files or
 covered set. A refusal writes nothing.
 
+**A confirm digest.** The dry run prints a `digest` of exactly what would be
+recorded: the job, the folder, each file's id, name, size and sha256, the
+exhibits, the covered set, the pages read, the pages, the documents and the
+cost. A live run given `--confirm <digest>` refuses a record that differs from
+the dry run's. By hand it is optional; the work runner must give it.
+
+## The work runner's delivery (from the firm's workspace)
+
+A chronology the Operator finishes on the rebuilt job runner is recorded by the
+same tool, called by the work runner (`workrunner_adapters/seat_calls.py`), never
+by a person:
+
+```bash
+python -m jobs.medchron.deliver_by_smd <job_id> record.json --by workrunner --notify [--update] --dry-run
+python -m jobs.medchron.deliver_by_smd <job_id> record.json --by workrunner --notify [--update] --confirm <digest>
+```
+
+Before it delivers, the workspace takes the job and reports on it with
+`python -m jobs.medchron.workspace_job` (root, on the seat; one line each; exit
+0 done, 4 already so and nothing written, 2 refused, 3 failed partway and the
+same command again finishes it):
+
+```bash
+python -m jobs.medchron.workspace_job take <job_id> --by workrunner
+python -m jobs.medchron.workspace_job progress <job_id> <marker> --by workrunner [--cents N]
+python -m jobs.medchron.workspace_job hold-allowance <job_id> <pages> <left> <over> --by workrunner
+python -m jobs.medchron.workspace_job release <job_id> --by workrunner
+python -m jobs.medchron.workspace_job end <job_id> could-not <reason_code> --by workrunner [--cents N]
+python -m jobs.medchron.workspace_job approved <job_id> --by workrunner
+```
+
+- **Take** sets the daemon state `workrunner` (the seat's own route never claims,
+  resumes or wipes the job, even if its lane proof is re-opened), keeps the
+  envelope readable at `<queue>/<job>.json` with a copy in the job dir, and
+  records the row `running` with the reason
+  `workrunner: taken by the firm's workspace (<lane key>)`; the lane key says new
+  or update. A second take by the same workspace is already so; by another,
+  refused.
+- **Cost so far.** `--cents N` on `progress` and `end` keeps the job's recorded
+  cost on its row, so the month's budget (every other job's limit check) counts a
+  running job's spend; it replaces the earlier figure, never adds. Pages are
+  debited only at delivery. A could-not or released job keeps its last figure.
+- **The cycle.** A work-runner job's row is dated at each record of its spend and
+  at its delivery (`medchron_take.DEBIT_NOW`), so its pages and final cost debit
+  the cycle it is DELIVERED in, and the reply's "remain" figure is that cycle's.
+  An old-route row stays on the cycle it was created in.
+- **Progress** is the row's stage (`a-z`, `0-9`, `_`, from a letter, 60 at
+  most), what a status question reads, and the marker the workspace's
+  `continue:` line names. It writes no audit row.
+- **Hold-allowance** keeps the row `running` with the reason
+  `workrunner: waiting on page allowance approval: ...` and the figures; the ops
+  machine sends the one email to team@ and the seat pages nobody; the firm is
+  told nothing. SMD runs `python -m jobs.medchron.allowance approve <job_id> --by
+NAME`: the approval file and the billable approval row the old route writes,
+  the row still `running` in the workspace (`workrunner: allowance overage
+approved by SMD: ...`), no daemon woken and no queue marker. `decline <job_id>
+--by NAME` ends it `failed` (run code `allowance_declined`), nothing to the
+  firm. `approved` prints the pages approved, as an integer.
+- **Take at every sitting.** A take of a job in the allowance wait puts it back
+  running (exit 0): a new cycle or a raised allowance may have freed it. The
+  recorder still refuses a delivery whose pages exceed the cycle's pages left
+  plus SMD's approved pages, read from the ledger at delivery
+  (`over_allowance_unapproved`).
+- **Approvals add, never twice.** As on the old route, each approval appends to
+  the job's approval file and bills its own pages. On a workspace job, `approve`
+  takes the pages over IN ALL (the wait's `over`, or `--pages`): an approval the
+  file already covers is already so (no file, no billing row; the job goes back
+  running), and a larger one bills only the difference.
+- **Release** keeps SMD's approval file and the attempts, decision and cost in
+  the job dir (a later take restores them), removes the rest, and puts the row
+  back `submitted` with its `lane_unproven:` note. **End** records `failed` with the workspace's code and
+  sets the envelope aside.
+- The recorder below requires the take and closes it.
+
+What differs from SMD's hand delivery:
+
+- **Who.** The run block is `event: workrunner_delivery, by: code` and the
+  daemon state says `delivered_by: workrunner`, so the hourly triage
+  (`work-health.py --runs`) and the miss collector count it delivered by the
+  Operator with nobody stepping in. A hand delivery stays `hand_delivery, by: smd`.
+- **Read back, never dated.** With `--notify`, every filed file is read back from
+  the matter by id, at its size, and its sha256 compared; the hand route's
+  filed-today rule does not apply, so a delivery recorded the day after its
+  filing is accepted. A file that does not read back is refused.
+- **From which state.** Only an open take: the daemon state `workrunner`, the
+  row `running` with a `workrunner` reason (not the allowance wait), the
+  envelope still in the queue (set aside at delivery). Anything else is refused.
+- **The reply is code's words.** The delivery's record says `by: workrunner`, so
+  the broker words the one reply in code and the seat sends exactly those words,
+  never a model's, whatever the seat's `fixed_wording` mode
+  (`medchron_take.reply_in_code`): the usual chronology sentences, then how many
+  files were filed, the chronology's file name, and each count the record
+  carries, pointing to the review notes. The counts are optional whole numbers
+  at the record's top level (`rows_unconfirmed`, `rows_from_images`,
+  `files_not_read`) or as `notes: {"unconfirmed": N, "from_image": M}`;
+  `files_not_read`. An old-route or hand delivery's reply is unchanged.
+- **Pages, and what debits the cycle.** The record adds `read`, one entry per
+  covered file: `{"file_id": "<id>", "pages": [1, 2, 3]}`. A covered file with
+  no pages, a page listed twice, or a file read that is not covered is refused.
+  The row's `pages` is the total of `read` (a `pages` given must agree), and
+  `documents`, when absent, is the number of files read. The row's pages are
+  what move the firm's cycle allowance: they count against the cycle the job
+  was created in once the row carries cents, and one piece of work counts once
+  (`medchron_ledger._DEBITS_SQL`). An update lists only the files it read; one
+  an earlier delivery on the matter already covers is refused, because its
+  pages would be debited twice.
+- **Cost.** `cents` is the run's own recorded cost, written once as the row's
+  cost (set, never added), and counted against the firm's month budget. A job
+  that already carries a cost from the seat's own run is refused, and so is a
+  record with pages read and no cost (its pages would never debit the cycle).
+- **Once.** `--confirm` is required, and the digest is of the record, not of the
+  row's state. If the answer to the confirm is lost and the same confirm is
+  sent again, a delivery cut short is finished (the proof row and the daemon
+  state, never a second ledger record) and one that fully landed prints
+  `Nothing was written: ... already recorded` and exits 0. No second wake is
+  written, so the firm gets one reply.
+
+Exit codes: 0 recorded, dry run, or already recorded; 2 refused, nothing
+written; 3 a write failed partway, and the same confirm run again finishes it.
+
 **After:** confirm the reply in the requester's thread (Sent Items) and record a
 `crane_verify` for it. Then close the request's ops card with that `vfy_` id
 ([ops-close-by-smd](ops-close-by-smd.md)); left open, it lapses after seven days
@@ -74,6 +194,7 @@ into a "lapsed unanswered" letter to the requester.
 Code: `operator/runners/jobs/jobs/medchron/deliver_by_smd.py`, with its
 lane-neutral half in `operator/runners/jobs/jobs/hand_delivery.py`, shared with
 [drafting-deliver-by-smd](drafting-deliver-by-smd.md) (tests:
-`operator/runners/jobs/tests/test_deliver_by_smd.py`). The reply binds when
+`operator/runners/jobs/tests/test_deliver_by_smd.py`, and for the work runner
+`operator/runners/jobs/tests/test_medchron_deliver_workrunner.py`). The reply binds when
 the job's request reference is a mailbox Graph id as well as an RFC Message-ID
 (`operator/workspace_broker/reply_binding.py`, 2026-10-14).

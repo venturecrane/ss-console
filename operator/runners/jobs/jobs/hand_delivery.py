@@ -75,6 +75,7 @@ def check_job(
     reply_kind: str,
     finishable: Callable[[dict[str, Any]], bool] | None = None,
     owner: str | None = None,
+    queued_ok: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """(ledger row, daemon state, envelope) of a job this tool may record. Raises Refused.
 
@@ -107,7 +108,9 @@ def check_job(
     )
     if row.get("state") not in set(recordable) and not resumable:
         raise Refused(f"job {job_id} is {row.get('state')}; {refused_why}")
-    if (d.queue / f"{job_id}.json").exists():
+    # ``queued_ok``: a job the firm's workspace took keeps its envelope readable in the
+    # queue, and the daemon never claims it (``lane_proof.WORKSPACE_STATE``).
+    if not queued_ok and (d.queue / f"{job_id}.json").exists():
         raise Refused(f"job {job_id} is still queued; the daemon would run it. Nothing was written.")
     jd = d.job_dir(job_id)
     try:

@@ -1,0 +1,99 @@
+# A stand-in for the law pack's medical_chronology (packs/law_ca/kinds/medical_chronology), with its inputs,
+# its page-allowance question and the shape of its file step's result, so the seat driver is tested on the
+# driver's own behaviour: a records count, one paid run per file, one filing.
+kind = "medical_chronology"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+[inputs.matter]
+type = "str"
+
+[inputs.ask]
+type = "str"
+
+[inputs.client_name]
+type = "str"
+
+[inputs.client_birth_date]
+type = "str"
+required = false
+
+[inputs.client_other_names]
+type = "list"
+required = false
+
+[inputs.co_clients]
+type = "list"
+required = false
+
+[inputs.pages_left]
+type = "int"
+
+[inputs.allowance_approved_pages]
+type = "int"
+required = false
+
+[inputs.revise]
+type = "bool"
+required = false
+
+[cost]
+cap_micros = 450000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[questions.example_needed]
+text = "a medical chronology your firm has delivered before."
+
+[questions.over_page_allowance]
+text = "whether to go past this month's page allowance."
+
+[questions.no_new_records]
+text = "the new records to add."
+
+[questions.named_file_not_read]
+text = "a file your request names could not be opened."
+
+[stops.work_failed]
+text = "A run did not finish."
+
+[effects.file_document]
+text = "file the medical chronology on the matter"
+
+[[step]]
+id = "library"
+mode = "code"
+fresh = true
+reads = ["matter"]
+asks = ["example_needed"]
+timeout_s = 60
+
+[[step]]
+id = "pages"
+mode = "code"
+reads = ["matter", "ask", "revise", "pages_left", "allowance_approved_pages", "client_name"]
+after = ["library"]
+asks = ["over_page_allowance", "no_new_records", "named_file_not_read"]
+timeout_s = 60
+
+[[step]]
+id = "read"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["pages"]
+check = true
+timeout_s = 600
+
+[[step]]
+id = "file"
+mode = "code"
+reads = ["matter", "revise", "client_name"]
+after = ["pages", "read"]
+effects = ["file_document"]
+timeout_s = 60

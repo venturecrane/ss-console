@@ -3,6 +3,12 @@
     python -m jobs.medchron.allowance approve <job_id> --by "<name>" [--pages N] [--dry-run]
     python -m jobs.medchron.allowance decline <job_id> --by "<name>" [--dry-run]
     python -m jobs.medchron.allowance resume-limit <job_id> --by "<name>" [--dry-run]
+    python -m jobs.medchron.allowance approved <job_id>     (read only: the pages approved for the job)
+
+A job the firm's workspace took and held on the allowance (``workspace.py``
+``hold-allowance``, 2026-12-07) is approved and declined the same way: approve
+writes the same approval file and the same billable approval row, through the
+record that puts the job back ``running`` in the workspace, and wakes no daemon.
     python -m jobs.medchron.allowance credit --pages N --by "<name>" --why "<reason>" [--job <job_id>] [--dry-run]
 
 Root only, on the seat, with the jobs venv's python: the same uid and
@@ -163,6 +169,22 @@ def on_hold(d: Any, job_id: str, outcomes: list[Any], reason: str) -> str | None
 
 
 # ---- the decisions --------------------------------------------------------------
+#: The reason of a job the firm's workspace runs while it waits for SMD's approval of
+#: pages past the allowance (``workspace_job.hold_allowance``). The row stays
+#: ``running``: the ops machine's pickup re-offers only a ``workrunner`` row.
+WORKSPACE_WAITING = "workrunner: waiting on page allowance approval"
+
+
+def workspace_held(st: dict[str, Any], row: dict[str, Any] | None = None) -> bool:
+    """A job the firm's workspace took that waits on the allowance (its row, when given, says so too)."""
+    from ..lane_proof import WORKSPACE_STATE
+
+    waits = row is None or (
+        row.get("state") == "running" and str(row.get("reason") or "").startswith(WORKSPACE_WAITING)
+    )
+    return st.get("state") == WORKSPACE_STATE and isinstance(st.get("allowance_hold"), dict) and waits
+
+
 def _held_on(
     d: Any, job_id: str, by: str, settings: tuple[str, ...], what: str
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -174,6 +196,10 @@ def _held_on(
     if row is None:
         raise Refused(f"there is no chronology job {job_id}")
     reason = str(row.get("reason") or "")
+    if ALLOWANCE_SETTING in settings and workspace_held(d._daemon_state(job_id), row):
+        # The firm's workspace runs it (workspace_job.py): no daemon holds it, and its
+        # envelope stays readable in the queue while the take is open.
+        return row, d._daemon_state(job_id)
     if row.get("state") != "held" or not reason.startswith(settings):
         raise Refused(f"job {job_id} is {row.get('state')} ({reason[:80]}), not held on {what}")
     st = d._daemon_state(job_id)
@@ -323,6 +349,8 @@ def plan_approve(d: Any, job_id: str, *, by: str, pages: int | None) -> dict[str
     if dollars is not None:
         raise Refused(dollars)
     attempt = int(st.get("attempts") or 1)
+    if workspace_held(st):
+        return _plan_workspace_approve(d, job_id, n=n, by=by.strip(), attempt=attempt)
     return {
         "job_id": job_id,
         "decision": {"decision": "approved", "pages": n, "by": by.strip(), "attempt": attempt},
@@ -337,12 +365,48 @@ def plan_approve(d: Any, job_id: str, *, by: str, pages: int | None) -> dict[str
     }
 
 
+def _plan_workspace_approve(d: Any, job_id: str, *, n: int, by: str, attempt: int) -> dict[str, Any]:
+    """A workspace job's approval: no daemon to resume, so the record that puts the job
+    back running in the workspace carries the approval, and its audit row is the one the
+    overage is billed from.
+
+    ``n`` is the pages past the allowance the job needs IN ALL (the wait's ``over``, or
+    ``--pages``). Approvals ADD, as the old route's do: each approval appends to the
+    approval file and bills its own pages (``approved_pages`` sums them). So an
+    approval the file already covers is ALREADY SO, writes no approval and no billing
+    row, and only moves the job back to running; a larger one writes, and bills, only
+    the difference. One job's pages are never billed twice (a release keeps the file,
+    ``workspace_job._keep_only``)."""
+    have = approved_pages(d.job_dir(job_id))
+    if have >= n:
+        reason = f"workrunner: allowance overage already approved: {have:,} pages"
+        return {"job_id": job_id, "already": True, "approved_pages": have, "record": ("running", {"reason": reason})}
+    add = n - have
+    reason = f"workrunner: allowance overage approved by SMD: {add:,} pages ({by})"
+    return {
+        "job_id": job_id,
+        "decision": {"decision": "approved", "pages": add, "by": by, "attempt": attempt},
+        "record": (
+            "running",
+            {
+                "reason": reason,
+                "allowance_overage": {"pages": add, "by": by},
+                # SMD's step, said so: a run whose overage SMD approved is not one that needed nobody.
+                **run_record.fields_for(d, "release", by="smd", code="allowance_overage"),
+            },
+        ),
+    }
+
+
 def apply_approve(d: Any, p: dict[str, Any]) -> None:
     """The approval file first, then the broker's resume: a marker the daemon
     could claim before the file existed would only hold again. A refused
     resume takes the approval back out."""
     from ..broker_client import BrokerError
 
+    if p.get("already"):  # covered by an approval already on file: no file, no billing row
+        d.broker.record(p["job_id"], *p["record"])
+        return
     job_id, dec = p["job_id"], p["decision"]
     jd = d.job_dir(job_id)
     path = jd / APPROVAL_FILE
@@ -351,7 +415,10 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
     write_approval(jd, pages=dec["pages"], by=dec["by"], attempt=dec["attempt"], at=at)
     d._chown_child(path)
     try:
-        d.broker._request(p["resume"])
+        if "record" in p:  # a workspace-held job (plan_approve): back to the workspace, no daemon woken
+            d.broker.record(job_id, *p["record"])
+        else:
+            d.broker._request(p["resume"])
     except (BrokerError, OSError, ValueError) as exc:
         if before is None:
             path.unlink(missing_ok=True)
@@ -480,12 +547,17 @@ def main(argv: list[str] | None = None) -> int:
     c_ap.add_argument("--why", required=True, help="what is not charged, and why (no patient names)")
     c_ap.add_argument("--job", default=None, help="the job the waived pages are read by (optional)")
     c_ap.add_argument("--dry-run", action="store_true")
+    sub.add_parser("approved", help="print the pages SMD approved past the allowance for a job").add_argument("job_id")
     a = ap.parse_args(argv)
     from . import lane as lane_mod
 
     d = lane_mod.build()
     if a.cmd == "credit":
         return _main_credit(d, a)
+    if a.cmd == "approved":
+        jd = d.job_dir(a.job_id)
+        print(json.dumps({"job_id": a.job_id, "approved_pages": approved_pages(jd), "approvals": _approvals(jd)}))
+        return 0
     plans = {"approve": lambda: plan_approve(d, a.job_id, by=a.by, pages=a.pages)}
     plans["decline"] = lambda: plan_decline(d, a.job_id, by=a.by)
     plans["resume-limit"] = lambda: plan_resume_limit(d, a.job_id, by=a.by)
@@ -499,12 +571,15 @@ def main(argv: list[str] | None = None) -> int:
     except (Refused, OSError, ValueError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
+    if p.get("already"):
+        print(f"already approved: {p['approved_pages']:,} pages cover {a.job_id}; no approval written, nothing billed")
+        return 0
     print(_DONE[a.cmd].format(job=a.job_id, pages=p.get("decision", {}).get("pages", 0)))
     return 0
 
 
 _DONE = {
-    "approve": "approved {pages:,} pages on {job}; the daemon re-queues it on its next tick",
+    "approve": "approved {pages:,} pages on {job}; it goes on where it waits (the daemon's queue, or the workspace)",
     "decline": "declined {job}; the job ended failed and the requester has not been told",
     "resume-limit": "resumed {job} at the stage it held; the daemon re-queues it on its next tick",
 }

@@ -179,13 +179,15 @@ def _page_unread(wake: tuple[str, str], exc: BaseException) -> None:
 
 
 def redo_row(wake: tuple[str, str]) -> bool:
-    """A chronology job's row is a redo (its reply is code-sent; ss-console
-    ``medchron_verbs`` puts ``redo_of`` on the status read only for one).
+    """A chronology job whose reply is code-sent: a redo (ss-console
+    ``medchron_verbs`` puts ``redo_of`` on the status read only for one), or,
+    since 2026-12-07, a chronology the work runner delivered from the firm's
+    workspace (``reply_in_code``, ``medchron_take.reply_in_code``).
     Raises when the broker cannot be read (:func:`owed` counts that owed)."""
     from shared.workspace_broker import request
 
     job = request({"action": "medchron_job_status", "job_id": wake[1]}).get("job")
-    return isinstance(job, dict) and bool(job.get("redo_of"))
+    return isinstance(job, dict) and bool(job.get("redo_of") or job.get("reply_in_code") is True)
 
 
 def plain_html(text: str) -> str:

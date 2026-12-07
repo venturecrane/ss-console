@@ -21,6 +21,22 @@
 #                                  thread and its reply is carried back by SMD
 #   needs_firm:<question code>  -> held with that code: the question could not be
 #                                  asked; the tick mails team@ so SMD asks
+#   continue:<progress marker>  -> continue (a chronology's run stopped at a safe
+#                                  point, 40 minutes before its wall or on a usage
+#                                  limit; the marker, a-z0-9_.,- only, says how far
+#                                  it got): no attempt counted, nothing mailed, the
+#                                  next tick runs it again. The same marker three
+#                                  times running ends it held workrunner_no_progress
+#                                  (ops-finisher-claim end).
+#   waiting_allowance:<n>_pages,<n>_left,<n>_approved
+#   needs_smd:<code>            -> waiting: the job waits on SMD (an approval past
+#                                  the page allowance, or an answer only SMD can
+#                                  give); nothing was sent to the firm. No attempt
+#                                  counted; team@ is mailed once per job and code;
+#                                  offered again at most once an hour.
+#   waiting_usage:<marker>      -> waiting: the Claude accounts' usage limit stopped
+#                                  the sitting; offered again after 30 minutes,
+#                                  mailed once only if the same marker waits 3 hours.
 #   anything else (a question for the firm, help, could not, a seat refusal)
 #                               -> the claim ends held with that code; the tick
 #                                  mails it to team@ once, and the seat job is
@@ -91,6 +107,13 @@ case "$code" in
   # again; any other question waits for SMD.
   asked_firm:example_needed) end asked "$code" ;;
   asked_firm:*|needs_firm:*) end held "$code" ;;
+  # A chronology that stopped at a safe point before the wall or on a usage limit: not an attempt, not
+  # mailed; the claim offers it again next tick, and holds it once the same marker repeats three times.
+  continue|continue:*) end continue "$code" ;;
+  # Waiting on SMD (an approval past the page allowance, or an answer only SMD gives); nothing was sent to
+  # the firm. Not an attempt; mailed once per job and code; offered again at most once an hour.
+  # A usage limit's wait: the same ending, offered again after 30 minutes and mailed only after 3 hours.
+  waiting_allowance:*|needs_smd:*|waiting_usage:*) end waiting "$code" ;;
   "") end held "crash_rc$rc" ;;
   *) end held "workrunner_$code" ;;
 esac

@@ -1,0 +1,444 @@
+"""The records a medical chronology reads, laid out once for the kind (the ``records`` read), and pages served.
+
+The matter's files are pulled into the job's home on the workspace volume
+(seat_calls ``pull_matter``); this lays them out as the kind reads them, one
+``manifest.json`` (paths relative to its folder):
+
+    {"files": [{"file", "file_id", "page_count", "parent_file_id"?, "page_offset"?,
+                "pages": [{"page", "has_text_layer", "text": relpath|null, "image": relpath|null}]}],
+     "documents": [{"file", "file_id", "text": relpath}],
+     "duplicates": [{"file", "file_id", "duplicate_of"}],
+     "not_read": [{"file", "file_id", "why"}],
+     "own_delivery": [{"file", "file_id"}],
+     "skipped_attachments": {<class>: <count>}}
+
+- A PDF: every page, and its text where it has a text layer. No picture is
+  made up front: a scanned matter's pictures run to many gigabytes, and the
+  kind asks for each one it needs (``page_image``, chron_pages.py: the sort reads a file's
+  first pages, the reading and the checks the pages of records and bills),
+  rendered then, once, as a grayscale JPEG at RENDER_DPI, and kept under the
+  job's home. Every write first leaves SPARE_BYTES free on the volume (a page's
+  picture counted at IMAGE_ESTIMATE); a full volume raises NoSpace, which ends
+  the sitting held ``no_space`` and never lists a file as unread.
+- A loose image file (.jpg, .jpeg, .png): one page with no text layer, its
+  image the file itself.
+- A saved email (.msg through the connector's one reader of a saved email,
+  ``smokeball_connector.msg_read``; .eml through the standard library, as the
+  document rehearsal reads it): each PDF or image attached is laid out as a
+  file of its own, ``file_id`` ``<email id>#<n>``, ``parent_file_id`` the
+  email's, ``page_offset`` its first page's place among the email's pages
+  (what the delivery record debits the email for). Every attached PDF and
+  image is kept but an image under the old route's floor (``attachment_kind``);
+  what is not kept is counted by kind in ``skipped_attachments``, and an
+  attachment that could not be read is listed unread.
+- A Word file (.docx): in ``documents``, beside the records and not among
+  them (a file of the records has pages), its text in ``text``; a .doc or
+  .rtf is listed unread (``word_format_not_read``).
+- Every file is listed under a name no other file has: a second file of one
+  name gets " (2)" before its extension (the kind keys pages by name).
+- The same bytes twice (an attachment forwarded in a thread, a PDF also saved
+  loose) are laid out once; the others are listed in ``duplicates``.
+- Anything else, and every file the pull could not fetch, is listed in
+  ``not_read`` with its reason code, and the kind lists it as unread.
+- An update's own earlier delivery (every file in the delivered chronology's
+  folder: the chronology, its notes, worksheet and exhibits) is listed by name
+  in ``own_delivery``: not records, never "not read"; the kind numbers new
+  exhibits on from it.
+
+Nothing holds a matter in memory: one file is read at a time, a PDF's text is
+written by ``pdftotext`` to disk and split page by page from there, a file is
+hashed in pieces. The tools are the poppler programs the workspace image
+already carries (ops-machine/Dockerfile ``poppler-utils``).
+"""
+
+from __future__ import annotations
+
+import errno
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+from collections.abc import Callable, Iterable, Iterator
+from pathlib import Path
+from typing import Any, Protocol
+
+MANIFEST = "manifest.json"
+#: Where each laid-out file is on disk, by its file id: what the cut and the render read. Not the kind's.
+INDEX = ".index.json"
+PDF = ".pdf"
+IMAGES = (".jpg", ".jpeg", ".png")
+WORD = ".docx"
+OLD_WORD = (".doc", ".rtf")
+EMAILS = (".msg", ".eml")
+#: The old route's floor for an attached image (jobs/stages/msg.py ``IMAGE_MIN``).
+IMAGE_MIN = 50_000
+#: Fewer letters and digits than this on a page and it is read from its image: a scanned page often carries
+#: a stray line of OCR noise or a fax header, which is not a text layer the facts can be read from.
+TEXT_FLOOR = 25
+#: A page's picture: grayscale JPEG at a resolution that keeps a letter page readable, about 150 to 400 KB.
+RENDER_DPI = "110"
+IMAGE_ESTIMATE = 512 * 1024
+#: What every write leaves free on the volume: a full disk ends the sitting held, never a file half written.
+SPARE_BYTES = 1024**3
+TOOL_TIMEOUT_S = 900
+CHUNK = 1 << 20
+#: The reason codes a file is listed unread under, beside the pull's own (seat_errors ``why_not_read``).
+NOT_A_RECORD = "not_a_record_format"
+UNREADABLE_PDF = "pdf_unreadable"
+NO_PAGES = "no_pages"
+WORD_NOT_READ = "word_format_not_read"
+WORD_UNREADABLE = "word_unreadable"
+EMAIL_UNREADABLE = "email_unreadable"
+EMAIL_READER_MISSING = "email_reader_missing"
+WORD_READER_MISSING = "word_reader_missing"
+ATTACHMENT_UNREADABLE = "attachment_unreadable"
+
+
+class PdfTools(Protocol):
+    def page_count(self, pdf: Path) -> int: ...
+    def page_texts(self, pdf: Path, count: int, work: Path) -> Iterable[str]: ...
+    def render(self, pdf: Path, page: int, dest: Path) -> None: ...
+    def cut(self, pdf: Path, pages: list[int], dest: Path) -> None: ...
+
+
+class ToolFailed(RuntimeError):
+    """A poppler program failed on a file: the file is listed unread, the rest go on."""
+
+
+class NoSpace(Exception):
+    """The volume is full, or would be past its spare: never a file listed unread, always the sitting held
+    (``no_space``) with nothing more written. Not an OSError, so no file's own handler swallows it."""
+
+
+def no_space(exc: BaseException) -> bool:
+    return isinstance(exc, OSError) and exc.errno == errno.ENOSPC
+
+
+def ensure_room(folder: Path, need: int) -> None:
+    """Raise NoSpace unless the volume holding ``folder`` keeps SPARE_BYTES free after ``need`` more bytes."""
+    probe = folder if folder.exists() else folder.parent
+    if shutil.disk_usage(probe).free < need + SPARE_BYTES:
+        raise NoSpace("the volume would pass its spare")
+
+
+def _split_pages(path: Path) -> Iterator[str]:
+    """The pages of a pdftotext output file, split at the form feed, read a piece at a time."""
+    held = ""
+    with path.open(encoding="utf-8", errors="replace") as fh:
+        while piece := fh.read(CHUNK):
+            held += piece
+            *done, held = held.split("\f")
+            yield from done
+    yield held
+
+
+class Poppler:
+    """The poppler programs, each run on one file with a time limit; no shell."""
+
+    def _run(self, argv: list[str]) -> bytes:
+        try:
+            done = subprocess.run(argv, capture_output=True, timeout=TOOL_TIMEOUT_S, check=False)  # noqa: S603 - fixed argv: a poppler program and paths this module laid out; no shell
+        except OSError as exc:
+            if no_space(exc):
+                raise NoSpace(Path(argv[0]).name) from exc
+            raise ToolFailed(type(exc).__name__) from exc
+        except subprocess.SubprocessError as exc:
+            raise ToolFailed(type(exc).__name__) from exc
+        if done.returncode != 0:
+            if b"No space left" in done.stderr:
+                raise NoSpace(Path(argv[0]).name)  # a page or text that could not be written: not the file's fault
+            raise ToolFailed(f"{Path(argv[0]).name} exit {done.returncode}")
+        return done.stdout
+
+    def page_count(self, pdf: Path) -> int:
+        for line in self._run(["pdfinfo", str(pdf)]).decode("utf-8", "replace").splitlines():
+            if line.startswith("Pages:"):
+                return int(line.split(":", 1)[1].strip() or 0)
+        raise ToolFailed("pdfinfo gave no page count")
+
+    def page_texts(self, pdf: Path, count: int, work: Path) -> Iterator[str]:
+        text = work / ".pdftotext.txt"
+        self._run(["pdftotext", "-layout", "-enc", "UTF-8", str(pdf), str(text)])
+        try:
+            pages = _split_pages(text)
+            for _ in range(count):
+                yield next(pages, "")
+        finally:
+            text.unlink(missing_ok=True)
+
+    def render(self, pdf: Path, page: int, dest: Path) -> None:
+        stem = dest.with_suffix("")
+        argv = ["pdftoppm", "-f", str(page), "-l", str(page), "-r", RENDER_DPI, "-gray", "-jpeg", "-singlefile"]
+        self._run([*argv, str(pdf), str(stem)])
+        if not dest.is_file():
+            raise ToolFailed("pdftoppm wrote no image")
+
+    def cut(self, pdf: Path, pages: list[int], dest: Path) -> None:
+        work = dest.parent / f".cut-{dest.stem}"
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir(parents=True)
+        try:
+            parts = []
+            for n in pages:
+                part = work / f"p{n}.pdf"
+                self._run(["pdfseparate", "-f", str(n), "-l", str(n), str(pdf), str(part)])
+                parts.append(str(part))
+            if len(parts) == 1:
+                shutil.copyfile(parts[0], dest)
+            else:
+                self._run(["pdfunite", *parts, str(dest)])
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def split_id(laid_name: str) -> tuple[str, str]:
+    """(file id, name shown on the matter) of a pulled file, laid out as "<id> <name>" (seat_calls ``pull_matter``)."""
+    head, sep, rest = laid_name.partition(" ")
+    return (head, rest) if sep and rest else ("", laid_name)
+
+
+def has_text(text: str) -> bool:
+    return sum(1 for c in text if c.isalnum()) >= TEXT_FLOOR
+
+
+def sha256_of(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while piece := fh.read(CHUNK):
+            h.update(piece)
+    return h.hexdigest()
+
+
+def _link(source: Path, target: Path) -> None:
+    try:
+        os.link(source, target)
+    except OSError:
+        shutil.copyfile(source, target)
+
+
+def attachment_kind(name: str, size: int) -> str:
+    """What an email's attachment is to the records: ``pdf`` and ``image`` are laid out; an image under the
+    old route's floor (jobs/stages/msg.py ``IMAGE_MIN``: inline logos and signature glyphs) is
+    ``skipped-tiny``; any other kind is ``skipped-<ext>``. Every PDF is kept, however small: a one-page
+    record can be. Decided here and not imported, so a run does not decide differently by what its venv holds."""
+    ext = Path(name).suffix.lower()
+    if ext == PDF:
+        return "pdf"
+    if ext in IMAGES:
+        return "image" if size >= IMAGE_MIN else "skipped-tiny"
+    return f"skipped-{ext.lstrip('.') or 'none'}"
+
+
+def email_attachments(path: Path) -> list[tuple[str, bytes | None, str | None]]:
+    """(name, bytes or None, error or None) of each attachment of a saved email, one email in memory."""
+    if path.suffix.lower() == ".eml":
+        from workrunner_adapters.rehearse_job import _attachments_eml
+
+        return [(n, d, None) for n, d in _attachments_eml(path)]
+    from smokeball_connector.msg_read import open_msg  # pyright: ignore[reportMissingImports] - the connector
+
+    return [(a.name, a.data, a.error) for a in open_msg(str(path)).attachments]
+
+
+class _Layout:
+    """One pass over the matter's files, writing the page texts and the index as it goes."""
+
+    def __init__(self, out: Path, tools: PdfTools) -> None:
+        self.out, self.tools = out, tools
+        self.files: list[dict[str, Any]] = []
+        self.unread: list[dict[str, Any]] = []
+        self.duplicates: list[dict[str, Any]] = []
+        self.documents: list[dict[str, Any]] = []
+        self.own: list[dict[str, Any]] = []
+        self.names: set[str] = set()
+        self.skipped: dict[str, int] = {}
+        self.index: dict[str, str] = {}
+        self.seen: dict[str, str] = {}
+        self.n = 0
+
+    def _folder(self) -> tuple[Path, Path]:
+        self.n += 1
+        rel = Path("pages") / f"{self.n:05d}"
+        (self.out / rel).mkdir(parents=True, exist_ok=True)
+        return self.out / rel, rel
+
+    def unique(self, name: str) -> str:
+        """The name a file is listed under: its own, or with " (n)" before its extension when another file of
+        the matter already has it (two folders, or two emails, can hold the same name; the kind keys pages by
+        name)."""
+        shown, n = name, 2
+        while shown.casefold() in self.names:
+            shown = f"{Path(name).stem} ({n}){Path(name).suffix}"
+            n += 1
+        self.names.add(shown.casefold())
+        return shown
+
+    def unread_file(self, name: str, file_id: str, why: str) -> None:
+        self.unread.append({"file": name, "file_id": file_id, "why": why})
+
+    def record(self, path: Path, name: str, file_id: str, extra: dict[str, Any] | None = None) -> int:
+        """A PDF or an image laid out as a file of the records; returns its page count (0 when not laid out)."""
+        digest = sha256_of(path)
+        if digest in self.seen:
+            self.duplicates.append({"file": name, "file_id": file_id, "duplicate_of": self.seen[digest]})
+            return 0
+        ensure_room(self.out, path.stat().st_size)  # its texts are at most its size; the spare stays free
+        folder, rel = self._folder()
+        try:
+            if path.suffix.lower() in IMAGES:
+                image = folder / f"page-0001{path.suffix.lower()}"
+                _link(path, image)
+                pages = [{"page": 1, "has_text_layer": False, "text": None, "image": str(rel / image.name)}]
+            else:
+                pages = self._pdf_pages(path, folder, rel)
+        except OSError as exc:
+            if no_space(exc):
+                raise NoSpace("a page could not be written") from exc
+            self.unread_file(name, file_id, UNREADABLE_PDF)
+            return 0
+        except (ToolFailed, ValueError) as exc:
+            self.unread_file(name, file_id, NO_PAGES if str(exc) == NO_PAGES else UNREADABLE_PDF)
+            return 0
+        self.seen[digest] = file_id
+        shown = self.unique(name)
+        self.files.append(
+            {"file": shown, "file_id": file_id, "page_count": len(pages), **(extra or {}), "pages": pages}
+        )
+        self.index[file_id or shown] = str(path)
+        return len(pages)
+
+    def _pdf_pages(self, path: Path, folder: Path, rel: Path) -> list[dict[str, Any]]:
+        count = self.tools.page_count(path)
+        if count <= 0:
+            raise ToolFailed(NO_PAGES)
+        pages = []
+        for page, text in enumerate(self.tools.page_texts(path, count, folder), start=1):
+            row: dict[str, Any] = {"page": page, "has_text_layer": has_text(text), "text": None, "image": None}
+            if row["has_text_layer"]:
+                (folder / f"page-{page:05d}.txt").write_text(text, encoding="utf-8")
+                row["text"] = str(rel / f"page-{page:05d}.txt")
+            pages.append(row)  # no picture made here: the kind asks for each one it needs (page_image)
+        return pages
+
+    def word(self, path: Path, name: str, file_id: str) -> None:
+        if path.suffix.lower() in OLD_WORD:
+            self.unread_file(name, file_id, WORD_NOT_READ)
+            return
+        try:
+            # The jobs runner's own Word reader (jobs/matter/word.py, the chronology lanes' form), in the jobs
+            # venv the driver runs in: one reader of a Word file for every lane.
+            from jobs.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the jobs runner
+
+            text = record_docx_text(path)
+        except ImportError:
+            self.unread_file(name, file_id, WORD_READER_MISSING)  # listed, never an empty text
+            return
+        except OSError as exc:
+            if no_space(exc):
+                raise NoSpace("a Word file could not be read") from exc
+            self.unread_file(name, file_id, WORD_UNREADABLE)
+            return
+        except Exception:  # noqa: BLE001 - a file the reader cannot open is listed; the rest of the matter goes on
+            self.unread_file(name, file_id, WORD_UNREADABLE)
+            return
+        folder, rel = self._folder()
+        (folder / "text.txt").write_text(text, encoding="utf-8")
+        self.documents.append({"file": self.unique(name), "file_id": file_id, "text": str(rel / "text.txt")})
+
+    def email(self, path: Path, name: str, file_id: str) -> None:
+        try:
+            attached = email_attachments(path)
+        except ImportError:
+            self.unread_file(name, file_id, EMAIL_READER_MISSING)
+            return
+        except Exception:  # noqa: BLE001 - one unreadable email is listed; the rest of the matter is laid out
+            self.unread_file(name, file_id, EMAIL_UNREADABLE)
+            return
+        work = self.out / ".attachments" / file_id.replace("/", "_")
+        offset = 0
+        for k, (att, data, error) in enumerate(attached, start=1):
+            shown = f"{Path(name).stem} - {Path(att).name}"
+            if error is not None or data is None:
+                self.unread_file(shown, f"{file_id}#{k}", ATTACHMENT_UNREADABLE)
+                continue
+            kind = attachment_kind(att, len(data))
+            if kind not in ("pdf", "image"):
+                self.skipped[kind] = self.skipped.get(kind, 0) + 1
+                continue
+            work.mkdir(parents=True, exist_ok=True)
+            laid = work / f"{k}{Path(att).suffix.lower()}"
+            ensure_room(self.out, len(data))
+            laid.write_bytes(data)
+            del data
+            extra = {"parent_file_id": file_id, "page_offset": offset}
+            offset += self.record(laid, shown, f"{file_id}#{k}", extra)
+
+    def manifest(self) -> dict[str, Any]:
+        return {
+            "files": self.files,
+            "duplicates": self.duplicates,
+            "documents": self.documents,
+            "not_read": self.unread,
+            "own_delivery": self.own,
+            "skipped_attachments": self.skipped,
+        }
+
+
+def lay_out(
+    matter: Path,
+    out: Path,
+    tools: PdfTools,
+    not_pulled: list[dict[str, Any]] | None = None,
+    ids: Callable[[str], tuple[str, str]] | None = None,
+    own: set[str] | None = None,
+) -> dict[str, Any]:
+    """``out/manifest.json`` for the files in ``matter``; answers the counts (files, pages, image pages, unread).
+
+    ``not_pulled``: the files the pull could not fetch, ``{"name", "why"}`` (seat_calls ``pull_matter``),
+    listed unread under the pull's code. ``own``: the file ids of the job's own earlier delivery (an update's
+    chronology folder), listed by name under ``own_delivery``: neither records nor files not read.
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    lay = _Layout(out, tools)
+    for path in sorted(p for p in matter.iterdir() if p.is_file() and not p.name.startswith((".", "_"))):
+        file_id, name = (ids or split_id)(path.name)
+        ext = path.suffix.lower()
+        if file_id in (own or set()):
+            lay.own.append({"file": name, "file_id": file_id})
+        elif ext in (PDF, *IMAGES):
+            lay.record(path, name, file_id)
+        elif ext in (WORD, *OLD_WORD):
+            lay.word(path, name, file_id)
+        elif ext in EMAILS:
+            lay.email(path, name, file_id)
+        else:
+            lay.unread_file(name, file_id, NOT_A_RECORD)
+    for row in not_pulled or []:
+        lay.unread_file(str(row.get("name") or ""), str(row.get("id") or ""), str(row["why"]))
+    (out / MANIFEST).write_text(json.dumps(lay.manifest(), indent=1), encoding="utf-8")
+    (out / INDEX).write_text(json.dumps(lay.index), encoding="utf-8")
+    return counts_of(lay.manifest())
+
+
+def counts_of(manifest: dict[str, Any]) -> dict[str, Any]:
+    """A manifest's counts: files, pages, image pages, unread, duplicates, attachments."""
+    files = manifest["files"]
+    pages_all = [p for f in files for p in f["pages"]]
+    return {
+        "files": len(files),
+        "pages": len(pages_all),
+        "image_pages": sum(1 for p in pages_all if not p["has_text_layer"]),
+        "not_read": len(manifest.get("not_read") or []),
+        "duplicates": len(manifest.get("duplicates") or []),
+        "attachments": sum(1 for f in files if f.get("parent_file_id")),
+    }
+
+
+def expand_covered(records: Path, covered: list[str]) -> list[str]:
+    """The covered file ids with every file of the records laid out from a covered email (its attachments),
+    so an update plans neither the email nor anything in it."""
+    manifest = json.loads((records / MANIFEST).read_text(encoding="utf-8"))
+    have = set(covered)
+    kids = [f["file_id"] for f in manifest["files"] if f.get("parent_file_id") in have]
+    return sorted(have | set(kids))

@@ -36,6 +36,13 @@ so a response to requests for admission follows the firm's own response to
 requests for admission; a discovery example must name it. Only a kind the
 drafting lane reads examples for (:data:`EXAMPLE_KINDS`) takes one. Its contract
 is ``example``; it joins the slot's list and replaces nothing.
+
+A MEDICAL CHRONOLOGY (``--kind medical_chronology``, 2026-12-07) is stocked from
+one of the firm's finished chronologies (``chronology_make``): its styles, page
+setup, headers and footers, its headings and its table's header row are kept,
+and every other paragraph and table row of the case is removed. The chronology
+job writes its rows into that table. Its contract is ``styles`` (the body is
+written fresh); an example of it is the firm's finished chronology, kept whole.
 """
 
 from __future__ import annotations
@@ -58,8 +65,14 @@ MADE, SIDECAR = "library-file.docx", "library-file.json"
 
 
 DEMAND_KINDS = ("demand_letter.pre_suit", "demand_letter.litigation")
-#: The drafting kinds an example may be stocked for (``jobs/drafting/firm.CLASSES``).
-EXAMPLE_KINDS = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
+#: The kinds stocked as a styles frame made from a filed paper (``frame_make``).
+FRAME_KINDS = ("discovery_response", "discovery_set")
+#: The chronology's kind (``chronology_make.KIND``): a base made from a finished chronology.
+CHRONOLOGY = "medical_chronology"
+#: The kinds an example may be stocked for: the drafting kinds
+#: (``jobs/drafting/firm.CLASSES``) and the chronology the chronology job writes
+#: (``packs/law_ca/chronology``), each of which reads its kind's examples.
+EXAMPLE_KINDS = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline", "medical_chronology")
 EXAMPLE = "example"
 
 
@@ -108,6 +121,29 @@ def demand_made(blob: bytes, layout: str, identity: list[str]) -> tuple[Any, dic
         return made, {**answer, "check": "root_writer"}
     tags = [s for s in made.fixed_strings if s.startswith("PROTO:")]
     checked = blank_form.check(made.data, made.fixed_strings, document_fixed=tags)
+    if not checked.ok:
+        return None, {"status": "refused", "code": "no_client_text_check", "problems": len(checked.problems)}
+    return made, {**answer, "check": "passed"}
+
+
+def chronology_made(blob: bytes, identity: list[str]) -> tuple[Any, dict[str, Any]]:
+    """A chronology base (``chronology_make``) and its answer, the root writer's
+    own check run on it where the overlay can be imported."""
+    from ..firmbase.adopt import operator_authored
+    from .chronology_make import make_chronology_base
+
+    if operator_authored(blob):
+        return None, {"status": "refused", "code": "operator_authored"}
+    try:
+        made = make_chronology_base(blob, identity)
+    except Unusable as exc:
+        return None, {"status": "refused", "code": exc.code}
+    answer = {"status": "made", "contract": "styles", "counts": made.counts}
+    try:
+        from establish_intake import blank_form
+    except ImportError:
+        return made, {**answer, "check": "root_writer"}
+    checked = blank_form.check(made.data, made.fixed_strings)
     if not checked.ok:
         return None, {"status": "refused", "code": "no_client_text_check", "problems": len(checked.problems)}
     return made, {**answer, "check": "passed"}
@@ -165,23 +201,27 @@ def write(
     (out / SIDECAR).write_text(json.dumps(side, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _made(args: argparse.Namespace, blob: bytes, identity: list[str], blocks: Any) -> tuple[Any, dict[str, Any], str]:
+    """(the made file or None, the answer, its contract) for the kind asked."""
+    if args.example:
+        made, answer = example_made(args.kind, blob, args.set_type)
+        return made, answer, EXAMPLE
+    if args.set_type or args.kind not in (*FRAME_KINDS, *DEMAND_KINDS, CHRONOLOGY):
+        return None, {"status": "refused", "code": "example_only"}, ""
+    if args.kind in DEMAND_KINDS:
+        return (*demand_made(blob, args.layout, identity), "prototypes")
+    if args.kind == CHRONOLOGY:
+        return (*chronology_made(blob, identity), "styles")
+    return (*made_for(args.kind, blob, identity, blocks, args.allow_partial), "styles")
+
+
 def cmd(args: argparse.Namespace) -> int:
     inputs = args.inputs or os.environ.get(INPUTS_ENV) or None
     with contextlib.redirect_stdout(sys.stderr):
         blocks = accept_mod.attorney_blocks(inputs)
         identity = accept_mod.identity(inputs)
         blob = Path(args.docx).read_bytes()
-        if args.example:
-            made, answer = example_made(args.kind, blob, args.set_type)
-            contract = EXAMPLE
-        elif args.kind not in ("discovery_response", "discovery_set", *DEMAND_KINDS) or args.set_type:
-            made, answer, contract = None, {"status": "refused", "code": "example_only"}, ""
-        elif args.kind in DEMAND_KINDS:
-            made, answer = demand_made(blob, args.layout, identity)
-            contract = "prototypes"
-        else:
-            made, answer = made_for(args.kind, blob, identity, blocks, args.allow_partial)
-            contract = "styles"
+        made, answer, contract = _made(args, blob, identity, blocks)
         if made is not None:
             write(Path(args.out), made, args.kind, args.source_file_id, args.source_version, args.attorney, contract)
             answer["wrote"] = str(Path(args.out))
@@ -190,7 +230,9 @@ def cmd(args: argparse.Namespace) -> int:
 
 
 def add_parser(sub: Any) -> None:
-    p = sub.add_parser("library-stock", help="make a firm's discovery or demand library file from its own papers")
+    p = sub.add_parser(
+        "library-stock", help="make a firm's discovery, demand or chronology library file from its own papers"
+    )
     p.add_argument("--kind", required=True, choices=tuple(dict.fromkeys((*EXAMPLE_KINDS, *DEMAND_KINDS))))
     p.add_argument("--example", action="store_true", help="stock the paper whole, as a wording and voice example")
     p.add_argument("--set-type", default=None, help="an example's kind of discovery set (requests_for_admission)")
@@ -210,13 +252,16 @@ def add_parser(sub: Any) -> None:
 
 
 __all__ = [
+    "CHRONOLOGY",
     "DEMAND_KINDS",
     "EXAMPLE",
     "EXAMPLE_KINDS",
+    "FRAME_KINDS",
     "MADE",
     "SIDECAR",
     "Example",
     "add_parser",
+    "chronology_made",
     "cmd",
     "demand_made",
     "example_made",

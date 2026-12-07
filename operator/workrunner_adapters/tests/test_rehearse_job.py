@@ -167,7 +167,8 @@ def test_every_kind_loads_and_its_note_has_a_sentence_for_every_code_its_check_c
     from workrunner.core.registry import Registry, load_plugin
 
     registry = Registry([rehearse_job.PACK_KINDS])
-    assert registry.names() == KINDS and not registry.refused
+    # The pack's kinds are the drafting lane's and the medical chronology (packs/law_ca/kinds/medical_chronology).
+    assert registry.names() == tuple(sorted((*KINDS, "medical_chronology"))) and not registry.refused
     for name in KINDS:
         kind = registry.get(name)
         assert kind is not None

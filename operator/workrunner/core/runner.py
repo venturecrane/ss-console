@@ -28,6 +28,7 @@ from workrunner.core import (
     drain,
     effects,
     help,
+    kept,
     reruns,
     signals,
     spend,
@@ -35,6 +36,7 @@ from workrunner.core import (
     store,
     versions,
     waits,
+    work,
 )
 from workrunner.core.executor import Child, ChildGone, note_call, serve, wait_readable
 from workrunner.core.registry import private_module_name
@@ -220,7 +222,7 @@ class Runner:
             job_id = int(row[0])
             # A requeued job with something still to send is not claimed in the same tick:
             # the outbox goes first (D2), or the job would be claimed and requeued in a loop.
-            if job_id in self.rt.set_aside or effects.sendable_ids(conn, job_id):
+            if job_id in self.rt.set_aside or job_id in self.rt.out_of_time or effects.sendable_ids(conn, job_id):
                 continue
             return job_id
         return None
@@ -338,6 +340,7 @@ class Runner:
 
     def _conclude(self, session: Session) -> None:
         session.child.kill()
+        kept.drop_scratch(self.rt.state_dir, session.run.job_id)  # the attempt's own folder goes with it
         try:
             nxt = self._dispatch(session.run, session.outcome or {})
         except LeaseLost:
@@ -370,6 +373,8 @@ class Runner:
             return signals.on_stopped(rt, run)
         if run.limit_hit is not None:
             return spend.on_limit(rt, run)
+        if run.deferred is not None:
+            return work.on_deferred(rt, run)
         if run.paused:
             return drain.on_paused(rt, run)
         kind = outcome.get("type")

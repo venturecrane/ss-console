@@ -14,8 +14,10 @@ the parent: if the runner dies (a kill), this process exits rather than run on.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
+import secrets
 import sys
 import threading
 import time
@@ -30,11 +32,18 @@ from workrunner.api import (
     LeaseLost,
     ModelReply,
     StopRequested,
+    WorkDeferred,
     outcome_to_wire,
 )
 from workrunner.core.registry import load_plugin
+from workrunner.ports.kept import PIECE_BYTES
 
-_RAISES = {"cost_limit": CostLimitReached, "stop": StopRequested, "lease_lost": LeaseLost}
+_RAISES = {
+    "cost_limit": CostLimitReached,
+    "stop": StopRequested,
+    "lease_lost": LeaseLost,
+    "deferred": WorkDeferred,
+}
 
 
 class StepCallRefused(Exception):
@@ -98,8 +107,13 @@ class PipeCtx:
     def model(self, call_key: str, request: dict[str, Any]) -> ModelReply:
         return ModelReply.from_wire(self._pipe.call("model", call_key=call_key, request=request))
 
-    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
-        reply = self._pipe.call("work", call_key=call_key, brief=brief, reads=reads, timeout_s=timeout_s)
+    def work(
+        self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, max_cost_micros: int | None = None
+    ) -> dict[str, Any]:
+        args: dict[str, Any] = {"call_key": call_key, "brief": brief, "reads": reads, "timeout_s": timeout_s}
+        if max_cost_micros is not None:
+            args["max_cost_micros"] = max_cost_micros
+        reply = self._pipe.call("work", **args)
         return dict(ModelReply.from_wire(reply).content)
 
     def effect(self, key: str, target: str, payload: dict[str, Any]) -> None:
@@ -113,17 +127,46 @@ class PipeCtx:
             raise TypeError("keep takes bytes")
         if len(data) > MAX_KEPT_BYTES:
             raise ValueError(f"a kept file is at most {MAX_KEPT_BYTES} bytes")
-        ref = self._pipe.call("keep", name=name, data=base64.b64encode(data).decode("ascii"))
+        view, extra = memoryview(data), {}
+        if len(data) > PIECE_BYTES:  # in pieces: the runner never holds more than one at a time
+            part, offset = secrets.token_hex(16), 0
+            while len(data) - offset > PIECE_BYTES:
+                piece = _b64(view[offset : offset + PIECE_BYTES])
+                offset = int(self._pipe.call("keep.piece", part=part, offset=offset, data=piece))
+            view, extra = view[offset:], {"part": part, "offset": offset}
+        ref = self._pipe.call("keep", name=name, data=_b64(view), **extra)
+        return {"name": str(ref["name"]), "sha256": str(ref["sha256"]), "size": int(ref["size"])}
+
+    def scratch(self) -> str:
+        return str(self._pipe.call("scratch"))
+
+    def keep_file(self, name: str, file: str) -> KeptRef:
+        ref = self._pipe.call("keep_file", name=name, file=file)
         return {"name": str(ref["name"]), "sha256": str(ref["sha256"]), "size": int(ref["size"])}
 
     def kept(self, ref: KeptRef) -> bytes:
-        return base64.b64decode(self._pipe.call("kept", ref=dict(ref)), validate=True)
+        size = int(ref.get("size") or 0)
+        if size <= PIECE_BYTES:
+            return base64.b64decode(self._pipe.call("kept", ref=dict(ref)), validate=True)
+        whole = bytearray()
+        while len(whole) < size:
+            piece = base64.b64decode(self._pipe.call("kept", ref=dict(ref), offset=len(whole)), validate=True)
+            if not piece:
+                break
+            whole += piece
+        if len(whole) != size or hashlib.sha256(whole).hexdigest() != ref.get("sha256"):
+            raise StepCallRefused(f"kept file {str(ref.get('sha256'))[:12]} no longer matches its reference")
+        return bytes(whole)
 
     def should_pause(self) -> bool:
         return bool(self._pipe.call("should_pause"))
 
     def now(self) -> float:
         return float(self._pipe.call("now"))
+
+
+def _b64(data: bytes | memoryview) -> str:
+    return base64.b64encode(data).decode("ascii")
 
 
 def run(plugin: Any, step: str, check: bool, ctx: PipeCtx) -> dict[str, Any]:
@@ -142,8 +185,13 @@ def run(plugin: Any, step: str, check: bool, ctx: PipeCtx) -> dict[str, Any]:
         return {"type": "raised", "what": "stop"}
     except LeaseLost:
         return {"type": "raised", "what": "lease_lost"}
+    except WorkDeferred:
+        return {"type": "raised", "what": "deferred"}
     except Exception as exc:  # noqa: BLE001 - a plug-in's own error is reported as an outcome; the runner counts the attempt
-        return {"type": "error", "detail": f"{type(exc).__name__}: {exc}"}
+        detail = f"{type(exc).__name__}: {exc}"
+        # The step's log is this process's stderr: what failed it is read there, never in the runner's tables.
+        print(f"step {step} failed: {detail}", file=sys.stderr, flush=True)
+        return {"type": "error", "detail": detail}
 
 
 def _watch_parent() -> None:

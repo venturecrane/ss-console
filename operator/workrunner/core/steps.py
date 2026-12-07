@@ -288,12 +288,28 @@ def ctx_saved(rt: Runtime, run: StepRun) -> Any:
 
 
 def ctx_save(rt: Runtime, run: StepRun, value: Any) -> None:
+    """Keep the value, and the step's newest call id as its save point (``call_mark``).
+
+    Saving the value already held changes nothing, its save point included: a step that replays to the
+    same point after a clearance must not move it past the runs made after it the first time.
+    """
     now = rt.now()
+    canonical = hashing.canonical(value)
     with rt.store.tx() as conn:
         store.fence(conn, run.job_id, run.claim.epoch)
+        held = conn.execute(
+            "SELECT value_json FROM checkpoints WHERE job_id = ? AND step = ? AND input_hash = ?",
+            (run.job_id, run.step.id, run.input_hash),
+        ).fetchone()
+        if held is not None and held[0] == canonical:
+            return
+        mark = conn.execute(
+            "SELECT COALESCE(MAX(id), 0) FROM calls WHERE job_id = ? AND step = ?", (run.job_id, run.step.id)
+        ).fetchone()[0]
         conn.execute(
-            "INSERT OR REPLACE INTO checkpoints (job_id, step, input_hash, value_json, saved_at) VALUES (?, ?, ?, ?, ?)",
-            (run.job_id, run.step.id, run.input_hash, hashing.canonical(value), now),
+            "INSERT OR REPLACE INTO checkpoints (job_id, step, input_hash, value_json, saved_at, call_mark) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (run.job_id, run.step.id, run.input_hash, canonical, now, int(mark)),
         )
 
 

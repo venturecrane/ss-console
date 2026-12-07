@@ -280,6 +280,36 @@ def test_an_untyped_example_of_a_kind_with_no_set_types_is_accepted(tmp_path: Pa
     assert [e.kind for e in _ledger(fake).examples_for("memo", None, None)] == ["memo"]
 
 
+def test_a_chronology_base_and_a_finished_chronology_are_accepted_for_the_firm(
+    tmp_path: Path,
+) -> None:
+    """``medical_chronology`` is a slot: a blanked base under ``styles`` and the firm's finished
+    chronology as an untyped example, both in the firm's slot, the way a memo's are."""
+    fake = FakeVault()
+    vault = _vault(tmp_path, fake)
+    base = _acc(
+        kind="medical_chronology",
+        contract=L.STYLES,
+        set_type=None,
+        fixed_strings=FIXED,
+        data=docx(),
+    )
+    assert LA.accept_file(base, vault).status == "installed"
+    out = LA.accept_file(_acc(kind="medical_chronology", set_type=None, file_id="f-chron"), vault)
+    assert out.status == "installed", out.reasons
+    ledger = _ledger(fake)
+    assert ledger.entry_for("medical_chronology", None).contract == L.STYLES
+    assert [e.sha256 for e in ledger.examples_for("medical_chronology", None, None)] == [
+        sha(FINISHED)
+    ]
+    typed = LA.accept_file(_acc(kind="medical_chronology", file_id="f-typed"), vault)
+    assert typed.status == "rejected"  # a chronology names no set type
+    held = LA.accept_file(
+        _acc(kind="medical_chronology", contract=L.STYLES, set_type=None, file_id="f-b2"), vault
+    )
+    assert held.status == "rejected"  # a base with the case's words is refused, as every base is
+
+
 def test_the_ledgers_typed_kinds_are_the_writers() -> None:
     assert tuple(LA.EXAMPLE_SET_TYPES) == L.TYPED_EXAMPLE_KINDS
     assert set(L.TYPED_EXAMPLE_KINDS) <= set(LA.EXAMPLE_KINDS)

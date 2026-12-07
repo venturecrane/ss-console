@@ -59,6 +59,7 @@ CLASS_TITLES: dict[str, str] = {
     "minors_compromise": "Minors Compromise",
     "trial_binder": "Trial Binder",
     "production_list": "Production List",
+    "medical_chronology": "Medical Chronology",
 }
 
 
