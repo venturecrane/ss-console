@@ -215,9 +215,20 @@ revoked:
   - key: document-drafter.discovery_response
     why: >-
       Closed 2026-12-07 on the Captain's yes: this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: document-drafter.mediation_brief
     why: >-
       Closed 2026-12-07 on the Captain's yes: this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: document-drafter.memo
     why: >-
       Closed 2026-12-07 on the Captain's yes: this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: medical-chronology-maintainer
+    why: >-
+      Closed 2026-12-07 on the Captain's order: chronologies run on the work runner in the firm's workspace; the seat's older chronology route must not also take them.
+    taken_by: workrunner
+  - key: medical-chronology-maintainer.update_delivered
+    why: >-
+      Closed 2026-12-07 on the Captain's order: chronologies run on the work runner in the firm's workspace; the seat's older chronology route must not also take them.
+    taken_by: workrunner

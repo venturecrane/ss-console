@@ -1,0 +1,61 @@
+#!/bin/bash
+# watch-pr <number> [stall-minutes]: wait on a pull request and exit the moment
+# ANYTHING needs the session, not only when it merges.
+#
+# Why (2026-12-07): three watchers that day looked only for the ending the
+# session hoped for. One missed a STOPPED outcome (an hour), one missed a PR
+# dropped from the merge queue by a failed check (an hour), one missed a merge
+# queue whose check runs never started (45 minutes). Each sat silent until the
+# Captain asked. Silence is not progress: a watcher exits on every ending AND
+# when nothing has changed for longer than the step normally takes.
+#
+# Exits (one line, then the evidence):
+#   MERGED                 the PR merged
+#   CLOSED                 the PR was closed
+#   CHECK_FAILED           a PR check failed (names it)
+#   DROPPED                the PR left the merge queue without merging
+#   QUEUE_RUN_BAD          a merge-queue check run ended in anything but success
+#                          (failure, cancelled, startup_failure, timed_out)
+#   NOT_QUEUED             checks are all green and the PR is neither queued nor
+#                          set to merge (nothing will ever merge it)
+#   STALLED                no change of state for <stall-minutes> (default 40:
+#                          one run of the operator checks is 22 to 35 minutes)
+set -uo pipefail
+pr="${1:?usage: watch-pr <number> [stall-minutes]}"
+stall_min="${2:-40}"
+repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+owner="${repo%/*}"; name="${repo#*/}"
+q='query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){state isInMergeQueue autoMergeRequest{enabledAt} headRefOid mergeQueueEntry{state position headCommit{oid}}}}}'
+last=""; last_change=$(date +%s); was_queued=0
+say() { printf '%s %s\n' "$(date '+%H:%M MST')" "$*"; }
+while :; do
+  j=$(gh api graphql -f query="$q" -f o="$owner" -f n="$name" -F p="$pr" --jq '.data.repository.pullRequest' 2>/dev/null) || { sleep 30; continue; }
+  state=$(jq -r .state <<<"$j"); queued=$(jq -r .isInMergeQueue <<<"$j")
+  auto=$(jq -r '.autoMergeRequest!=null' <<<"$j"); qhead=$(jq -r '.mergeQueueEntry.headCommit.oid // ""' <<<"$j")
+  checks=$(gh pr checks "$pr" 2>/dev/null | awk -F'\t' '{print $2}' | sort | uniq -c | tr '\n' ' ')
+  failed=$(gh pr checks "$pr" 2>/dev/null | awk -F'\t' '$2=="fail"{print $1}' | tr '\n' ' ')
+  qruns=""
+  if [ -n "$qhead" ]; then
+    qruns=$(gh run list --commit "$qhead" --json workflowName,status,conclusion \
+      --jq '.[]|[.workflowName,.status,(.conclusion // "")]|@tsv' 2>/dev/null | tr '\t' ':' | tr '\n' ' ')
+  fi
+  now="$state|$queued|$auto|$checks|$qruns"
+  [ "$now" != "$last" ] && { last="$now"; last_change=$(date +%s); }
+  case "$state" in
+    MERGED) say "MERGED"; exit 0 ;;
+    CLOSED) say "CLOSED"; exit 0 ;;
+  esac
+  [ -n "$failed" ] && { say "CHECK_FAILED $failed"; exit 0; }
+  if [ "$queued" = true ]; then was_queued=1; fi
+  if [ "$queued" = false ] && [ "$was_queued" = 1 ]; then say "DROPPED from the merge queue; checks: $checks"; exit 0; fi
+  bad=$(printf '%s\n' $qruns | awk -F: '$2=="completed" && $3!="success" && $3!="skipped" && $3!="neutral"{print $1":"$3}' | tr '\n' ' ')
+  [ -n "$bad" ] && { say "QUEUE_RUN_BAD $bad"; exit 0; }
+  pending=$(gh pr checks "$pr" 2>/dev/null | awk -F'\t' '$2=="pending"' | wc -l | tr -d ' ')
+  if [ "$queued" = false ] && [ "$auto" = false ] && [ "$pending" = 0 ] && [ -n "$checks" ]; then
+    say "NOT_QUEUED checks: $checks; nothing is set to merge this"; exit 0
+  fi
+  if [ $(( $(date +%s) - last_change )) -ge $(( stall_min * 60 )) ]; then
+    say "STALLED ${stall_min}m with no change: state=$state queued=$queued auto=$auto checks: $checks queue runs: ${qruns:-none}"; exit 0
+  fi
+  sleep 45
+done

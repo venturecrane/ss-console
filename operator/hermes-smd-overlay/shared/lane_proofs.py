@@ -44,6 +44,13 @@ class Proofs:
     proven: dict[str, dict[str, Any]] = field(default_factory=dict)
     revoked: set[str] = field(default_factory=set)
     problems: list[str] = field(default_factory=list)
+    #: Why and when each key's proof was revoked: the authored file's ``revoked``
+    #: entries, and every key whose LAST runtime event is ``revoked`` (``jobs
+    #: lane-proof revoke``). Before 2026-12-07 a runtime revocation read as
+    #: ``never_proven``, and a job waiting on a lane SMD had closed on purpose (the
+    #: work runner in the firm's workspace takes that kind) paged team@ as a new kind
+    #: of ask, with a proof run to make.
+    closed: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def is_proven(self, key: str) -> bool:
         return key in self.proven and key not in self.revoked
@@ -56,9 +63,37 @@ class Proofs:
 
     def why(self, key: str) -> str:
         """The card's closed reason vocabulary."""
-        if key in self.revoked:
+        if key in self.revoked or key in self.closed:
             return "revoked"
         return "unreadable" if self.problems else "never_proven"
+
+    def card_why(self, key: str) -> dict[str, str]:
+        """A held job's card fields: ``why``, and a revoked key's ``revocation``."""
+        return {"why": self.why(key), **self.revocation(key)}
+
+    def revocation(self, key: str) -> dict[str, str]:
+        """``{"revoked_why", "revoked_at"}`` for a revoked key (each "" when not
+        recorded), or {}: what the card says about a route that was closed."""
+        got = self.closed.get(key)
+        if got is None:
+            return {}
+        out = {"revoked_why": got.get("why", "")[:300], "revoked_at": got.get("at", "")[:40]}
+        return {**out, **({"revoked_taken_by": got["taken_by"]} if got.get("taken_by") else {})}
+
+
+#: Who may take a kind whose seat route is closed (a revocation's ``taken_by``,
+#: ss-console ``jobs/lane_proof.TAKERS``): only then does the card say who takes it.
+TAKERS = frozenset({"workrunner"})
+
+
+def _closed(entry: dict) -> dict[str, str]:
+    """A revocation as the card reads it: why, when, and who takes the kind now."""
+    taken = entry.get("taken_by")
+    return {
+        "why": str(entry.get("why") or ""),
+        "at": str(entry.get("at") or ""),
+        "taken_by": str(taken) if taken in TAKERS else "",
+    }
 
 
 def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
@@ -79,6 +114,7 @@ def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
         key = str(item.get("key") or "") if isinstance(item, dict) else ""
         if KEY_RE.match(key):
             out.revoked.add(key)
+            out.closed[key] = _closed(item)
     return {str(k): dict(v or {}) for k, v in lanes.items() if KEY_RE.match(str(k))}
 
 
@@ -103,8 +139,11 @@ def load(directory: str | Path | None = None) -> Proofs:
             continue
         if e.get("event") == "proven":
             proven[key] = dict(e)
+            if key not in out.revoked:
+                out.closed.pop(key, None)
         elif e.get("event") == "revoked":
             proven.pop(key, None)
+            out.closed[key] = _closed(e)
     out.proven = proven
     return out
 

@@ -544,7 +544,9 @@ def _hold_cards(
             "key": h["key"],
             "job_lane": h["lane"],
             "held_job": h["id"],
-            "why": proofs.why(h["key"]),
+            # why, and for a route SMD closed on purpose its why and when, so the card
+            # says the work runner takes it (ss-console request-card-email ``forWorkRunner``).
+            **proofs.card_why(h["key"]),
         }
         req = by_ref.get(str(h["ref"] or ""))
         if req is not None:

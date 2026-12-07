@@ -1,0 +1,128 @@
+"""Jobs that wait on a lane SMD closed on purpose: the work runner takes them.
+
+WHY (2026-12-07). The seat's older route for a kind of job is closed by revoking
+its lane proof once the work runner in the firm's workspace takes that kind
+(``operator/customers/<slug>/lane-proofs.yaml`` ``revoked:``). A request of that
+kind still waits on the seat with the lane gate's note, and the hourly reading
+said "waiting on SMD's proof run" with a proof command to run: the one act that
+would send the job down the closed route. This module says what is true instead,
+and only once the wait is long enough to mean something.
+
+What it reads: the authored ``revoked:`` keys for the seat, from this checkout
+(the hand-over writes every revocation there as well as at runtime on the seat;
+a revocation made only at runtime is not seen here and the job reads as before).
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+import yaml
+
+CUSTOMERS = Path(__file__).resolve().parents[2] / "customers"
+#: The ops machine offers a waiting job within the hour; past this it is worth a line.
+PICKUP_MINUTES = 90
+#: Where to look (the handbook's work-runner section).
+PAGE = 'docs/handbook/ops-machine.md, "Document requests the workspace finishes by itself"'
+
+
+def revoked_keys(seat: str, root: Path = CUSTOMERS) -> set[str]:
+    """The lane keys the seat's authored file revokes for the work runner (``taken_by:
+    workrunner``); empty when unreadable or absent."""
+    try:
+        doc = yaml.safe_load((root / seat / "lane-proofs.yaml").read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return set()
+    items = doc.get("revoked") if isinstance(doc, dict) else None
+    # Only a revocation that names the work runner as the kind's taker (``taken_by``):
+    # a lane closed for a defect reads as it always did.
+    return {
+        str(i.get("key"))
+        for i in items or []
+        if isinstance(i, dict) and i.get("key") and i.get("taken_by") == "workrunner"
+    }
+
+
+#: A lane key (``jobs/lane_proof.KEY_RE``): a code-authored key, never free text.
+_KEY = re.compile(r"\A[a-z0-9][a-z0-9-]{0,63}(?:\.[a-z0-9_]{1,40})?\Z")
+_NOTE = "lane_unproven:"
+
+
+def note_key(reason: Any) -> Optional[str]:
+    """The lane key a ``lane_unproven: <key>`` reason names, or None."""
+    if not isinstance(reason, str) or not reason.startswith(_NOTE):
+        return None
+    key = reason[len(_NOTE) :].strip()
+    return key if _KEY.match(key) else None
+
+
+def hold_key(job: Any) -> Optional[str]:
+    """The lane key the job's lane note names (``Job.lane_note``), or None when there
+    is none or a row the work runner wrote came after it (the workspace took the job).
+    ``job.events`` carry reason tokens only (``work_health.reason_token``)."""
+    for _t, _s, token in reversed(job.events):
+        if token == "workrunner":
+            return None
+        if token == "lane_unproven":
+            return job.lane_note
+    return None
+
+
+def lane_hold(job: Any, holds: Optional[list[dict]], parse_ts: Callable[[Any], Optional[datetime]]) -> Optional[str]:
+    """The lane key a queued job is held on by the lane gate (PR #3148), or None.
+
+    Moved from ``work_health._lane_hold`` (2026-12-07). Medchron writes the hold as
+    a second SUBMITTED row with reason "lane_unproven: <key>"; a later row the work
+    runner wrote (``workrunner: ...``) means the firm's workspace took the job, so it
+    is not held. The other lanes record the hold as a same-state ledger note, which
+    writes NO audit row, so their signal is the seat's ``lane_unproven`` request card
+    (D1 operator_request_cards, job_lane set) for the same lane at the job's submit time."""
+    for _t, _s, reason in reversed(job.events):
+        if reason and reason.startswith("workrunner"):
+            return None
+        if reason and reason.startswith("lane_unproven"):
+            return "unproven lane"
+    for card in holds or []:
+        at = parse_ts(card.get("event_at"))
+        if card.get("job_lane") != job.lane or at is None:
+            continue
+        if job.submitted_at - timedelta(minutes=5) <= at <= job.submitted_at + timedelta(minutes=30):
+            return str(card.get("lane_key") or "unproven lane")
+    return None
+
+
+def closed_wait(
+    seat: str, job: Any, name: str, lane_key: Optional[str], closed: set[str], now: datetime, item: Callable[..., Any]
+) -> Optional[list[Any]]:
+    """None when the job does not wait on a revoked lane; else its line ([] while the
+    wait is short). The lane is the job's own note (medchron), else the seat's card's key."""
+    key = (hold_key(job) or lane_key) if lane_key else None
+    if key not in closed:
+        return None
+    line = waiting_item(seat, job, name, str(key), job.last[0], now, item)
+    return [line] if line else []
+
+
+def waiting_item(
+    seat: str, job: Any, name: str, key: str, ts: datetime, now: datetime, item: Callable[..., Any]
+) -> Optional[Any]:
+    """The line for a job waiting for the work runner, or None while the wait is short."""
+    if now - ts < timedelta(minutes=PICKUP_MINUTES):
+        return None
+    waited = int((now - ts).total_seconds() // 60)
+    return item(
+        seat,
+        "job_held",
+        f"{job.lane}:{job.job_id}:workrunner_waiting",
+        ts,
+        f"The {name} is waiting for the work runner in the firm's workspace: {key} (waiting {waited} min). "
+        "The seat's older route for this kind is closed; nothing runs it there.",
+        f"Check that the workspace takes it: {PAGE}.",
+        job=job.job_id,
+    )
+
+
+__all__ = ["PAGE", "PICKUP_MINUTES", "closed_wait", "hold_key", "lane_hold", "note_key", "revoked_keys", "waiting_item"]
