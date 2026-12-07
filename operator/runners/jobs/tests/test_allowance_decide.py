@@ -156,6 +156,34 @@ def test_a_refused_resume_takes_the_approval_back_out(tmp_path):
     assert "allowance_decision" not in d._daemon_state(JOB)
 
 
+# ---- a request queued on a spent allowance (2026-12-05) -------------------------
+SPENT_HOLD = (
+    "chronology_package_page_allowance_per_month: the matter's file is 900 pages and 0 pages "
+    "remain in the cycle ending Dec 14's allowance; the package was not started"
+)
+SPENT_FIG = {"pages": 900, "remaining": 0, "over": 900, "projected_cents": 1900}
+
+
+def _spent(tmp_path: Path):
+    return _held(tmp_path, pd._unit(outcome="held", reason=SPENT_HOLD, stage="vision", allowance=SPENT_FIG))
+
+
+def test_approve_on_a_spent_allowance_releases_the_whole_read(tmp_path):
+    d, broker, state = _spent(tmp_path)
+    assert state == "held"
+    allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
+    (req,) = broker.resumes
+    assert req["allowance_approved_pages"] == 900
+    assert allowance.approved_pages(d.job_dir(JOB)) == 900
+
+
+def test_decline_on_a_spent_allowance_ends_the_job_with_nothing_charged(tmp_path):
+    d, broker, _ = _spent(tmp_path)
+    allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))
+    job, state, fields = broker.records[-1]
+    assert (job, state, fields["pages"]) == (JOB, "failed", 0)
+
+
 # ---- decline -----------------------------------------------------------------
 def test_decline_ends_the_job_tells_smd_and_writes_no_wake(tmp_path):
     d, broker, _ = _held(tmp_path)
