@@ -14,6 +14,8 @@ if TYPE_CHECKING:
 
 # The lookup kind's plug-in reads its list here (reference/kinds/lookup/plugin.py TARGET).
 ITEMS_TARGET = "items"
+# The Ctx calls counted as turns: a model turn, or a work run (one batch of a many-run step, D42).
+PAID_OPS = ("model", "work")
 
 
 def _doorway(driver: Driver) -> StandinDoorway:
@@ -35,7 +37,7 @@ def item_changed(driver: Driver, action: ItemChanged, index: int) -> None:
 
 
 class TurnCounter:
-    """Model calls served per attempt, so a should_pause() can be placed after turn N (D33).
+    """Paid calls served per attempt, so a should_pause() can be placed after turn (or batch) N (D33).
 
     Counted per attempt from the Ctx calls the harness sees, not from anything
     the runner keeps, because the moment belongs to the harness. The moment
@@ -49,10 +51,18 @@ class TurnCounter:
     def __init__(self) -> None:
         self._calls: dict[int, int] = {}
 
+    def count(self, run: StepRun, op: str) -> None:
+        """Count a paid call (a model turn or a work run, a batch's) of this attempt."""
+        if op in PAID_OPS:
+            self._calls[run.attempt_id] = self._calls.get(run.attempt_id, 0) + 1
+
+    def calls(self, run: StepRun) -> int:
+        return self._calls.get(run.attempt_id, 0)
+
     def at_moment(self, run: StepRun, op: str, when: str) -> bool:
         """Count this call; True when it is the should_pause() that moment ``when`` names."""
-        if op == "model":
-            self._calls[run.attempt_id] = self._calls.get(run.attempt_id, 0) + 1
+        if op in PAID_OPS:
+            self.count(run, op)
             return False
         turn = parse_turn_moment(when)
         if op != "should_pause" or turn is None:

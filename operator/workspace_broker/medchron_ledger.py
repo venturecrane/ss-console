@@ -54,12 +54,13 @@ from .medchron_update import ADDED_COLUMNS, client_keys, update_block
 from .medchron_redo import headroom
 from .medchron_coverage import parse_covered, parse_why, union_coverage, validate_covered
 from . import medchron_progress, seat_config
+from .medchron_take import DEBIT_NOW, WORKRUNNER_PREFIX, WorkspaceRelease
 
 # Re-exported: `validate_covered` moved to medchron_coverage at ss#2834 when this
 # module crossed the size ceiling, and the runner, the verbs and the tests all
 # import it from here. Keeping the name reachable at its old home makes the split
 # a refactor rather than a rename every caller has to follow.
-__all__ = ["validate_covered"]
+__all__ = ["WORKRUNNER_PREFIX", "validate_covered"]
 
 STATES = ("submitted", "running", "held", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -469,7 +470,7 @@ def allowance_from_customer_yaml(path: str | Path) -> int | None:
     return None
 
 
-class MedchronLedger(StateRecord, ReplyOnce, medchron_credits.CreditLedger):
+class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.CreditLedger):
     """The chronology lane on the shared ledger (``lane_ledger``): its table,
     its DDL, its page credits and its UPDATE. Kept as they were: a record takes
     no write lock first (``BEGIN = None``) and its row after carries no
@@ -914,6 +915,11 @@ class MedchronLedger(StateRecord, ReplyOnce, medchron_credits.CreditLedger):
         if "delivery" in fields and isinstance(fields["delivery"], dict):
             sets.append("delivery_json=?")
             vals.append(json.dumps(fields["delivery"], sort_keys=True))
+        if fields.get(DEBIT_NOW) is True:
+            # A work-runner job's spend (and, at delivery, its pages) debit the
+            # cycle it is recorded in (``medchron_take.debit_now``).
+            sets.append("created_at=?")
+            vals.append(now)
         vals.append(job_id)
         conn.execute(f"UPDATE medchron_jobs SET {', '.join(sets)} WHERE id=?", vals)  # noqa: S608 - sets holds only the literal 'col=?' fragments built above; values are bound
 

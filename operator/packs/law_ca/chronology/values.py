@@ -1,0 +1,137 @@
+"""Dates, numbers, amounts and names as code compares them: each read the same way wherever it was written.
+
+A record prints a date as 03/04/2025, 3/4/25, 2025-03-04 or March 4, 2025; an amount as $385.00 or
+385.00; a name as "Dana Whitcombe" or "WHITCOMBE, DANA M." Code compares values, never spellings, so
+every comparison in the chronology goes through these readers. A value they cannot read is None, and
+None never agrees with anything.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+_MONTHS = {
+    name: i + 1
+    for i, names in enumerate(
+        (
+            ("january", "jan"),
+            ("february", "feb"),
+            ("march", "mar"),
+            ("april", "apr"),
+            ("may",),
+            ("june", "jun"),
+            ("july", "jul"),
+            ("august", "aug"),
+            ("september", "sep", "sept"),
+            ("october", "oct"),
+            ("november", "nov"),
+            ("december", "dec"),
+        )
+    )
+    for name in names
+}
+_MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
+#: Every way a date is spelled that code reads, each a named group set.
+_DATES = (
+    re.compile(r"(?<!\d)(?P<y>\d{4})-(?P<m>\d{1,2})-(?P<d>\d{1,2})(?!\d)"),
+    re.compile(r"(?<![\d/.-])(?P<m>\d{1,2})[/.-](?P<d>\d{1,2})[/.-](?P<y>\d{4}|\d{2})(?![\d/])"),
+    re.compile(rf"(?i)\b(?P<mn>{_MONTH})\.?\s+(?P<d>\d{{1,2}})(?:st|nd|rd|th)?,?\s+(?P<y>\d{{4}})\b"),
+    re.compile(rf"(?i)\b(?P<d>\d{{1,2}})\s+(?P<mn>{_MONTH})\.?,?\s+(?P<y>\d{{4}})\b"),
+)
+_NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
+_AMOUNT = re.compile(r"(?<![\w.])\$?\s?(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?!\d)")
+#: Two-digit years at or below this are this century's.
+_PIVOT = 40
+
+
+def _iso(year: str, month: int, day: str) -> str | None:
+    y = int(year)
+    if len(year) == 2:
+        y += 2000 if y <= _PIVOT else 1900
+    try:
+        return date(y, month, int(day)).isoformat()
+    except ValueError:
+        return None
+
+
+def _of(match: re.Match[str]) -> str | None:
+    found = match.groupdict()
+    month = _MONTHS[found["mn"].lower()] if found.get("mn") else int(found["m"])
+    return _iso(found["y"], month, found["d"])
+
+
+def dates_in(text: str) -> set[str]:
+    """Every date printed in ``text``, as ISO dates."""
+    out: set[str] = set()
+    for pattern in _DATES:
+        out |= {iso for m in pattern.finditer(text) if (iso := _of(m))}
+    return out
+
+
+def date_of(value: object) -> str | None:
+    """The one date ``value`` spells, as ISO; None for anything that is not exactly one date."""
+    if not isinstance(value, str):
+        return None
+    found = dates_in(value)
+    return next(iter(found)) if len(found) == 1 else None
+
+
+def number_of(value: object) -> str | None:
+    """A number as code compares it: 385, 385.00 and 385.0 are one number; None when it is not one."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    text = str(value).strip().lstrip("$").replace(",", "")
+    try:
+        number = Decimal(text)
+    except InvalidOperation:
+        return None
+    if not number.is_finite():
+        return None
+    return format(number.normalize(), "f")
+
+
+def numbers_in(text: str) -> set[str]:
+    """Every number printed in ``text``, as number_of gives it."""
+    return {n for m in _NUMBER.finditer(text) if (n := number_of(m.group(0).rstrip(",")))}
+
+
+def amounts_in(text: str) -> set[int]:
+    """Every amount printed with cents in ``text`` ($385.00, 1,250.00), in cents."""
+    return {int(m.group(1).replace(",", "")) * 100 + int(m.group(2)) for m in _AMOUNT.finditer(text)}
+
+
+def cents_of(value: object) -> int | None:
+    """An amount as cents, from a printed amount ("$385.00") or a whole number of cents; None otherwise."""
+    if type(value) is int:
+        return value if value >= 0 else None
+    if not isinstance(value, str):
+        return None
+    found = amounts_in(value)
+    return next(iter(found)) if len(found) == 1 else None
+
+
+def us_date(iso: str | None) -> str:
+    """An ISO date as the notes and worksheet print it: 03/04/2025 ("" for none)."""
+    if not iso:
+        return ""
+    year, month, day = iso.split("-")
+    return f"{month}/{day}/{year}"
+
+
+def money(cents: int) -> str:
+    """Cents as the worksheet prints them: $1,250.00."""
+    return f"${cents // 100:,}.{cents % 100:02d}"
+
+
+def name_words(value: object) -> list[str]:
+    """A printed name's words, lower case, without punctuation or single-letter initials."""
+    if not isinstance(value, str):
+        return []
+    return [w for w in re.split(r"[^a-z']+", value.lower().replace("'", "")) if len(w) > 1]
+
+
+def provider_key(value: object) -> str:
+    """A provider's name as code compares two of them: case, spacing and punctuation do not count."""
+    return " ".join(re.split(r"[^a-z0-9]+", str(value or "").lower())).strip()

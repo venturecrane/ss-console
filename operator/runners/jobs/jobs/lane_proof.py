@@ -59,6 +59,11 @@ AUTHORED_NAME = "lane-proofs.yaml"
 RUNTIME_NAME = "lane-proofs.runtime.json"
 HOLDS_DIR = "lane-holds"
 HOLD_PREFIX = "lane_unproven: "
+#: A job the firm's workspace took (``medchron/workspace_job.py``, 2026-12-07): its daemon
+#: state. ``admits`` never admits it, proven or not, so a lane proof re-opened by a
+#: rollback cannot put the seat's own route on it too; with ``claimed`` false no
+#: restart resumes it, and with no ``finished_at`` no wipe ends it.
+WORKSPACE_STATE = "workrunner"
 
 #: The skill that queues each daemon lane's jobs (the lane's ``LANE``).
 SKILLS = {lane: job_lanes.LANE_SKILL[lane] for lane in job_lanes.QUEUED_LANES}
@@ -261,7 +266,10 @@ def set_aside_hold(d: Any, job_id: str, dest: Path) -> Path | None:
 
 def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     """True when the daemon may claim this envelope now. Records the hold once,
-    and clears it once, through the lane's own broker ``record``."""
+    and clears it once, through the lane's own broker ``record``. Never a job the
+    firm's workspace has taken (``WORKSPACE_STATE``)."""
+    if d._daemon_state(job_id).get("state") == WORKSPACE_STATE:
+        return False
     try:
         env = json.loads(env_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -304,6 +312,17 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     return False
 
 
+def claim_move(src: Path, dst: Path) -> bool:
+    """The claim's rename of a queued envelope into its job dir; False when it is
+    gone: the workspace's take made the same atomic rename first, so of the two
+    exactly one holds the envelope."""
+    try:
+        Path(src).replace(dst)
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def validate(path: Path) -> list[str]:
     """Problems with an authored ``lane-proofs.yaml``; empty when it is good.
     The provisioner refuses to stage a file with any: a typo in a key would
@@ -338,6 +357,8 @@ def validate(path: Path) -> list[str]:
 __all__ = [
     "AUTHORED_NAME",
     "HOLD_PREFIX",
+    "WORKSPACE_STATE",
+    "claim_move",
     "KEY_RE",
     "Proofs",
     "RUNTIME_NAME",

@@ -12,6 +12,9 @@ file under --src, and every PDF or Word file attached to a saved email there
 (.eml with the standard library, .msg with extract-msg when it is installed),
 so a paper that came only by email is on the matter too.
 
+A medical chronology is rehearsed on a saved case folder instead (``--kind
+medical_chronology --case <folder>``, case_folder.py), and scored.
+
 Prints ONE JSON line of codes and counts, never document text: the ending,
 each document made (set type and number, request count, highlighted count),
 the check's findings by code, whether a revision ran, usage, wall time, and
@@ -270,14 +273,17 @@ def run_job(args: argparse.Namespace) -> dict[str, Any]:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.rehearse_job")
-    ap.add_argument("--src", required=True, help="the matter's files")
-    ap.add_argument("--base", required=True, help="the firm's base document (.docx)")
+    ap.add_argument("--src", default=None, help="the matter's files")
+    ap.add_argument("--base", default=None, help="the firm's base document (.docx)")
+    ap.add_argument("--case", default=None, help="a medical chronology's saved case folder (case_folder.py)")
+    ap.add_argument("--pages-left", type=int, default=100_000, help="a chronology's pages left in the cycle")
+    ap.add_argument("--approved-pages", type=int, default=0, help="a chronology's overage pages SMD approved")
     ap.add_argument("--kind", default=KIND, help="the law pack's kind to rehearse (packs/law_ca/kinds/<kind>)")
     ap.add_argument("--delivered", default=None, help="a revision: the documents the firm already has")
     ap.add_argument("--examples", default=None, help="a folder of the firm's finished documents of the kind")
-    ap.add_argument("--rules", required=True, help="the firm's recorded rules, as a text file")
-    ap.add_argument("--ask", required=True)
-    ap.add_argument("--matter", required=True)
+    ap.add_argument("--rules", default=None, help="the firm's recorded rules, as a text file")
+    ap.add_argument("--ask", default=None)
+    ap.add_argument("--matter", default=None)
     ap.add_argument("--out", required=True, help="an empty folder: the matter laid out, and what is filed")
     ap.add_argument("--state", required=True, help="an empty folder for the runner's state")
     ap.add_argument("--worker-cmd", default=None, help="run this instead of the default agent command")
@@ -288,7 +294,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv if argv is not None else sys.argv[1:])
+    parser = build_parser()
+    args = parser.parse_args(argv if argv is not None else sys.argv[1:])
+    if args.case:
+        from workrunner_adapters import case_folder  # the chronology's case, scored; nothing filed anywhere
+
+        line = case_folder.run_case(args)
+        print(json.dumps(line, sort_keys=True))
+        return 0 if line["ending"]["state"] == "finished" else 1
+    missing = [f"--{k}" for k in ("src", "base", "rules", "ask", "matter") if getattr(args, k) is None]
+    if missing:
+        parser.error(f"the arguments are required without --case: {', '.join(missing)}")
     line = run_job(args)
     print(json.dumps(line, sort_keys=True))
     if line["matter_laid_out"]["msg_skipped"]:

@@ -1,0 +1,155 @@
+"""A dry sitting: the real driver's own sitting against the seat, writing nothing to it.
+
+Run twice on the same seat and the same stand-in agents, once for real and once dry: the dry one makes no
+seat write of any kind (every op the seat saw is a read) and leaves in its out folder the same documents the
+real one filed. Once on the stand-in kind, once on the law pack's REAL kind with the shared fictional matter
+(packs/law_ca/tests/fixtures/chronology) laid out as the seat would pull it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import time
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from packs.law_ca.tests import chron_support as kind
+from workrunner_adapters import dry_sitting, seat_chron_job, seat_job
+from workrunner_adapters.tests.chron_fakes import JOB, ChronSeat, FakeTools, FakeWorker
+from workrunner_adapters.tests.test_real_kind_case import KindAgents
+
+STAND_IN = Path(__file__).parent / "chron_kind"
+
+
+def _args(out: Path, **over: Any) -> argparse.Namespace:
+    base = {"job_id": JOB, "out": str(out), "cap_usd": 450.0, "worker": "subscription", "ask_file": None}
+    base |= {k: None for k in ("matter", "matter_number", "client", "birth_date", "chronology_file_id")}
+    return argparse.Namespace(**{**base, "revise": False, **over})
+
+
+def _real(tmp: Path, seat: ChronSeat, make: Any) -> str:
+    return seat_job.run_job(JOB, home_root=tmp / "real", seat=seat, make_worker=make, cap_usd=20.0)
+
+
+def _same_documents(real: ChronSeat, out: Path) -> None:
+    dry = {p.name: p.read_bytes() for p in (out / "filed").iterdir()}
+    assert dry.keys() == real.filed.keys() and dry.keys()
+    for name, data in real.filed.items():
+        if name.endswith(".docx") and zipfile.is_zipfile(io.BytesIO(data)):
+            assert kind.text_of(dry[name]) == kind.text_of(data), name  # the same words; a zip's times may differ
+        else:
+            assert dry[name] == data, name
+
+
+def test_a_dry_sitting_makes_no_seat_write_and_leaves_what_a_real_one_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
+    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
+    real = ChronSeat()
+    assert _real(tmp_path, real, FakeWorker) == "delivered"
+    seen = ChronSeat()
+    line = dry_sitting.run(_args(tmp_path / "dry"), seen, FakeWorker)
+    assert line["ending"] == "delivered"
+    assert set(seen.ops) <= dry_sitting.READ_OPS, set(seen.ops) - dry_sitting.READ_OPS  # not one write reached it
+    writes = (tmp_path / "dry" / "seat-writes.log").read_text().splitlines()
+    assert writes[0].endswith(f"jobs.medchron.workspace_job take {JOB} --by workrunner")
+    assert any(" --confirm " in w and "deliver_by_smd" in w for w in writes)
+    record = json.loads((tmp_path / "dry" / "record.json").read_text())
+    assert record["read"] == real.delivered["record"]["read"] and record["cents"] == real.delivered["record"]["cents"]
+    assert (
+        json.loads((tmp_path / "dry" / "score.json").read_text())["pages_read"] == 5
+    )  # every page of the two files read
+    _same_documents(real, tmp_path / "dry")
+
+
+def _recorder() -> None:
+    """The seat recorder's code, as the workspace's jobs venv holds it (it needs the connector and httpx)."""
+    import sys
+
+    for rel in ("connectors/smokeball", "connectors/_sdk"):
+        path = str(Path(__file__).resolve().parents[2] / rel)
+        if path not in sys.path:
+            sys.path.append(path)
+    pytest.importorskip("httpx", reason="the recorder's dependencies are the jobs venv's")
+    pytest.importorskip("jobs.medchron.deliver_by_smd")
+
+
+def test_a_record_the_recorder_would_refuse_is_caught_in_the_dry_sitting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _recorder()
+    monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
+    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
+    line = dry_sitting.run(_args(tmp_path / "dry"), ChronSeat(), lambda: FakeWorker(cost=0))
+    assert line["ending"] == "deliver_refused_locally"  # pages read at no recorded cost: the seat would refuse
+    assert "cents" in (tmp_path / "dry" / "record-refused.txt").read_text()
+
+
+# -- the real kind on the shared fictional matter -----------------------------------------------------
+
+
+def _fixture_pdf(f: dict[str, Any]) -> bytes:
+    """One fixture file as the seat would hand it: each page's text layer, and what its picture shows."""
+    texts, images = [], []
+    for p in f["pages"]:
+        text = (kind.FIXTURE / p["text"]).read_text() if p.get("text") else ""
+        texts.append(text if p["has_text_layer"] else "")
+        images.append((kind.FIXTURE / p["image"]).read_text() if p.get("image") else text)
+    return json.dumps({"pages": texts, "images": images}).encode()
+
+
+class FixtureSeat(ChronSeat):
+    def matter(self) -> dict[str, tuple[str, bytes]]:
+        return {f"f{n}": (f["file"], _fixture_pdf(f)) for n, f in enumerate(kind.manifest("new")["files"], 1)}
+
+    def op_matter_listing(self, matter_id: str) -> dict[str, Any]:
+        rows = [
+            {"id": k, "name": n, "ext": "", "size": len(d), "folderId": "fo-records"}
+            for k, (n, d) in self.matter().items()
+        ]
+        return {"ok": True, "files": rows}
+
+
+class FixtureTools(FakeTools):
+    def render(self, pdf: Path, page: int, dest: Path) -> None:
+        self.rendered.append((pdf.name, page))
+        dest.write_text(json.loads(pdf.read_bytes())["images"][page - 1])
+
+
+def test_the_real_kind_dry_on_the_fixture_writes_nothing_and_files_what_the_real_sitting_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FixtureTools)
+    real = FixtureSeat()
+    assert _real(tmp_path, real, lambda: KindAgents("new")) == "delivered"
+    seen = FixtureSeat()
+    started = time.monotonic()
+    line = dry_sitting.run(_args(tmp_path / "dry"), seen, lambda: KindAgents("new"))
+    assert line["ending"] == "delivered", line
+    assert set(seen.ops) <= dry_sitting.READ_OPS
+    _same_documents(real, tmp_path / "dry")
+    score = json.loads((tmp_path / "dry" / "score.json").read_text())
+    assert score["pages_read"] == kind.KEY["new"]["pages_read"] and score["rows"] == len(kind.KEY["new"]["visits"])
+    assert score["left_out"] == {"other_patient": 1} and time.monotonic() - started < 60
+
+
+def test_the_command_line_takes_a_job_or_a_matter_and_builds_the_brokers_envelope_shape() -> None:
+    common = ["--dry", "--seat-app", "hermes-firm", "--repo", "/repo", "--out", "/out"]
+    by_job = dry_sitting.build_parser().parse_args([JOB, *common])
+    assert by_job.job_id == JOB and by_job.worker == "subscription"
+    by_matter = dry_sitting.build_parser().parse_args(
+        [*common, "--matter", "m-1", "--matter-number", "FX-0412", "--client", "Dana  Whitcombe",
+         "--birth-date", "1984-03-17", "--ask-file", "/ask.txt", "--revise", "--chronology-file-id", "c-1"]
+    )  # fmt: skip
+    env = dry_sitting.synthetic_envelope(by_matter)
+    assert env["units"] == [
+        {"unit": "whitcombe", "client_name": "Dana Whitcombe", "surname": "Whitcombe", "name_token": "Whitcombe",
+         "dob": "03/17/1984"}
+    ]  # fmt: skip
+    assert env["matter"]["number"] == "FX-0412" and env["update"]["chronology_file_id"] == "c-1"

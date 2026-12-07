@@ -24,12 +24,14 @@ import json
 import sqlite3
 from typing import Any
 
-from workrunner.core import crashpoint, effects, events, reruns, responses, spend, steps, store, waits
+from workrunner.core import crashpoint, effects, events, reruns, responses, spend, states, steps, store, waits, work
 from workrunner.core.declaration import DEFAULT_HELP
 from workrunner.core.runtime import Claim, Next, Runtime, StepRun
 
 # Obstacles over an outside act: clearing one settles the act (effects.resolve_after_help).
 ACT_OBSTACLES = ("effect_unknown", "readback_mismatch")
+# The runner's own stop codes that are the step's ending (its attempts used up, its check failed twice).
+STEP_ENDINGS = ("attempts_exhausted", "check_failed")
 
 
 def _limits(rt: Runtime, row: sqlite3.Row) -> dict[str, int]:
@@ -85,6 +87,9 @@ def open_help(
         ),
     )
     help_id = int(cur.lastrowid or 0)
+    if step is not None and (stop_code not in states.RUNNER_STOP_CODES or stop_code in STEP_ENDINGS):
+        # The step's own ending sent it here: the run behind that ending is asked anew after a clearance.
+        work.set_aside_last_run(conn, job_id, step)
     conn.execute(
         "UPDATE jobs SET help_round = ?, step_in = MAX(step_in, ?) WHERE id = ? AND lease_epoch = ?",
         (int(opened) + 1, int(step_in), job_id, int(row["lease_epoch"])),

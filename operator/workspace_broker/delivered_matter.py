@@ -17,6 +17,8 @@ from typing import Any
 
 from .delivered_wording import OUTSIDE, and_list, compose, files_of, fill, first, lines, name, names, obj, paragraph
 from .delivered_wording import positive, whole
+from .medchron_redo import chronology_file
+from .medchron_take import reply_in_code
 
 SENTENCES: dict[str, dict[str, str]] = {
     "medchron": {
@@ -31,6 +33,17 @@ SENTENCES: dict[str, dict[str, str]] = {
         ),
         "documents": "Documents read: {n}.",
         "pages": "Pages: {n}.",
+        # 2026-12-07: a chronology the work runner delivered from the firm's
+        # workspace (``medchron_take.reply_in_code``) also says what it filed and
+        # the review notes' counts its record carries. Counts and the
+        # chronology's own file name only, from the delivery record.
+        "files_filed": "Files filed in that folder: {n}.",
+        "chronology_file": 'The chronology is "{name}".',
+        "rows_unconfirmed": (
+            "Rows marked as not confirmed against their cited page: {n}. Each is listed in the review notes."
+        ),
+        "rows_from_images": "Rows read from a page image: {n}. Each is listed in the review notes.",
+        "files_not_read": "Files on the matter not read: {n}. The review notes say why for each.",
         "allowance": "This delivery used {consumed} {unit}; {remaining} {unit} remain for {month}.",
         "current_lead": "The chronology for matter {number} already includes these records.",
         "current_named_inside": "Of the {named} files named (and the {inside} found inside them), none adds a visit:",
@@ -344,8 +357,29 @@ def medchron(row: dict[str, Any], reads: dict[str, Any]) -> str:
             _s("medchron", "documents", n=positive(row.get("documents"))),
             _s("medchron", "pages", n=positive(row.get("pages"))),
         ),
+        _workspace_lines(row, delivery),
         allowance or "",
     )
+
+
+def _workspace_lines(row: dict[str, Any], delivery: dict[str, Any]) -> str:
+    """What the work runner's delivery adds, from its record only: how many files
+    it filed, the chronology's file name, and each review-notes count the record
+    carries; "" for every other delivery, whose reply is unchanged."""
+    if not reply_in_code(row):
+        return ""
+    chron = chronology_file(row) or {}
+    raw = delivery.get("counts")
+    counts: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    return paragraph(
+        _s("medchron", "files_filed", n=positive(len(files_of(row)))),
+        _s("medchron", "chronology_file", name=str(chron.get("name") or "").strip() or None),
+        *(_s("medchron", key, n=positive(counts.get(key))) for key in WORKSPACE_COUNTS),
+    )
+
+
+#: The review-notes counts a work-runner record may carry (``jobs.medchron.deliver_by_smd`` ``NOTE_COUNTS``).
+WORKSPACE_COUNTS = ("rows_unconfirmed", "rows_from_images", "files_not_read")
 
 
 # -- the demand -------------------------------------------------------------------

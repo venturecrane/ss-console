@@ -67,9 +67,92 @@ do not read, or a rule has no code) stops at the submit and holds as
    (ops-triage moves that checkout to main every hour). Off is the same edit
    with the kind removed.
 
+## The work runner's medical chronology
+
+The same tick and claims also start the work runner (`bin/ops-workrunner-run`)
+on a request still waiting on the seat, for the kinds in a workspace's
+`workrunner.enabled_kinds` (the handbook's "Client Ops Workspaces" page). Two
+of those kinds are the medical chronology: `medical_chronology` (a new one) and
+`revise_medical_chronology` (new records added to a delivered one). No
+workspace lists either yet.
+
+- **Which requests.** `candidates.py` reads the chronology's own seat rows
+  (`MEDCHRON_JOB_*`). A chronology is offered when its newest row is the seat
+  runner's same-state SUBMITTED note `lane_unproven: medical-chronology-maintainer`
+  (new) or `lane_unproven: medical-chronology-maintainer.update_delivered`
+  (update), written because that lane's proof is revoked on the seat, or a
+  RUNNING row whose reason starts `workrunner` (the workspace already has it,
+  an open take). Never a redo (`redo_of` on its first row), never a job the
+  seat's own route is running, holding or has ended. A waiting request is read
+  from the last 8 days; an open take is found at any age: the seat's chronology
+  ledger (the `medchron_jobs` read) lists it, the audit read then starts at its
+  submission, and its kind comes from the take row,
+  `workrunner: taken by the firm's workspace (<lane key>)`.
+- **One at a time.** For a second chronology, `ops-finisher-claim start`
+  answers `WAIT <job> chronology <other job>` while another has a live claim on
+  that workspace: running, continuing, pending or retrying. A chronology asked
+  of the firm or waiting on SMD does not count, since those waits can last
+  days. Document kinds are not counted.
+- **Continue.** A run that stops at a safe point (40 minutes before its wall, or
+  on a usage limit) ends `WORKRUNNER_END <job> continue:<progress marker>`;
+  the claim is released as `continue` with no attempt counted and nothing
+  mailed, and the next tick starts the same attempt again. The same marker
+  three times running ends it held `workrunner_no_progress`.
+- **An abandoned claim.** A work-runner claim between runs (`continue` or
+  `retry`) whose job the seat no longer offers (stopped, delivered by hand,
+  its take ended) ends held `workrunner_claim_stale`, mailed once, and frees
+  the workspace's one chronology place, on a tick that has read the seat and
+  does not offer it (`ops-finisher-claim orphans <offered jobs>`). That is the
+  only way such a claim ends without being started: never for its age, and
+  never on a `SKIP` (disk floor) or `WAIT` answer, so a seat the tick cannot
+  read or a full disk only delays it. A running claim is never ended this way.
+  A `pending` claim is left to `settle`, which asks the seat where its filing
+  stands.
+- **A usage limit.** A run stopped by the Claude accounts' usage limit ends
+  `WORKRUNNER_END <job> waiting_usage:<marker>`. The claim waits with no attempt
+  counted and is offered again after 30 minutes. It never counts toward
+  `workrunner_no_progress`, it is not emailed at first, and only when the same
+  marker has waited 3 hours is one email sent,
+  `[SMD Ops] Finisher waiting on SMD: <workspace> <kind> <ref> usage limit`.
+- **A restart.** The claim records the Machine's boot id. A running chronology
+  claim from an earlier boot whose job has no `filed.json` or `delivered.json`
+  in `~/workrunner/<job>/` is started again at once, same attempt, and never
+  ended `workrunner_claim_stale`. With a filing begun, it expires as before
+  and is mailed "do not finish by hand".
+
+## A job waiting on SMD
+
+A work-runner run can end waiting on SMD, with nothing sent to the firm:
+
+- `WORKRUNNER_END <job> waiting_allowance:<n>_pages,<n>_left,<n>_approved`:
+  reading the job would go past the firm's page allowance.
+- `WORKRUNNER_END <job> needs_smd:<code>`: it needs an answer only SMD can
+  give for now.
+
+The claim ends `waiting`. No attempt is counted. `team@` gets an email,
+`[SMD Ops] Finisher waiting on SMD: <workspace> <kind> <ref>`, with the job id,
+the code and the counts, when the wait begins, and the same email again every
+3 days while it lasts, its subject ending `(waiting N days)`. The allowance
+wait is one code whatever its counts, and each `needs_smd` code is its own. The
+claim is offered again at most once an hour, however long the wait
+(`start` answers `WAITING <job> <reason> <due>` until then), and those offers
+send nothing. A wait does not hold a second chronology back, and repeating it
+never ends in `workrunner_no_progress`. When a later run ends any other way,
+the wait is cleared, so a new wait after that is emailed at once.
+`ops-finisher-claim waiting` (and `ops-selftest`) prints how many chronologies
+on the workspace wait on SMD and the oldest wait's age in days.
+
+What clears it:
+
+| Wait                | What to do                                                                                                                                                                                                                                                                                                                                   |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `waiting_allowance` | Approve the pages on the seat, as root with the jobs venv: `python -m jobs.medchron.allowance approve <job> --by NAME` (`--dry-run` first; `decline` refuses them). The 2026-10-28 entry in the handbook's incident-response page says what the approval records. The workspace takes the job again within the hour.                         |
+| `needs_smd:<code>`  | The code names what is missing (for example `example_needed`: the firm's Document Library has no chronology base or example; `no_new_records`: an update found no records newer than the delivered chronology; `named_file_not_read`: a file the request names could not be read). Settle it, and the workspace looks again within the hour. |
+
 ## A held claim
 
-The email reads `[SMD Ops] Finisher held: <workspace> drafting job <ref>` and
+The email reads `[SMD Ops] Finisher held: <workspace> drafting job <ref>` (for
+a chronology, `... medical chronology <ref>`) and
 names the job id, its kind, the attempts used and why it held:
 
 | Reason                                 | Meaning                                                                                                               |
@@ -88,6 +171,7 @@ names the job id, its kind, the attempts used and why it held:
 | `sent_unanswered`                      | DO NOT FINISH BY HAND. A submit was sent and no answer came back: the filing may be on the matter.                    |
 | `finisher_partial`                     | DO NOT FINISH BY HAND. A version is on the matter and the delivery is not recorded: run `drafting_job_finish_resume`. |
 | `filing_in_flight`                     | DO NOT FINISH BY HAND. The Operator holds a filing of this job (a submit or a pull was refused for it).               |
+| `workrunner_no_progress`               | A medical chronology stopped at the same point three runs in a row. Check `~/workrunner/<job>/filed.json` first.      |
 
 Read the claims and the attempt's log on the workspace (codes and ids only):
 

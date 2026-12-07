@@ -1,0 +1,58 @@
+# A plan, a step that reads in many paid work runs under one ceiling each, one kept exhibit, one filing.
+kind = "batches"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+# How many work runs ``read`` makes.
+[inputs.batches]
+type = "int"
+
+# The stand-in worker's failures (scenario table, D38): a test knob.
+[inputs.fail]
+type = "list"
+
+# The size of the one file ``exhibits`` keeps; 0 keeps none.
+[inputs.exhibit_bytes]
+type = "int"
+
+[cost]
+cap_micros = 1000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[effects.file_folder]
+text = "file one folder in the client's system"
+
+[[step]]
+id = "plan"
+mode = "code"
+reads = ["batches"]
+timeout_s = 30
+
+[[step]]
+id = "read"
+mode = "agent"
+paid = true
+reads = ["batches", "fail"]
+after = ["plan"]
+check = true
+timeout_s = 60
+
+[[step]]
+id = "exhibits"
+mode = "code"
+reads = ["exhibit_bytes"]
+after = ["read"]
+timeout_s = 30
+
+[[step]]
+id = "deliver"
+mode = "code"
+after = ["exhibits"]
+effects = ["file_folder"]
+timeout_s = 30

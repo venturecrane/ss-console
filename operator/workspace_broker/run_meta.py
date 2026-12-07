@@ -29,7 +29,8 @@ VERSION = 1
 #: What happened. ``start``/``end``/``stop`` are the runner's own; the rest are
 #: a step someone (or something) took: SMD's resume, redo and release, each
 #: ``*_decide`` tool, a document rebuilt by hand, SMD's hand delivery, an
-#: infrastructure retry, and a submission that replaces an earlier job.
+#: infrastructure retry, a submission that replaces an earlier job, and the work
+#: runner's delivery from the firm's workspace (``by: code``).
 EVENTS = frozenset(
     {
         "start",
@@ -44,6 +45,10 @@ EVENTS = frozenset(
         "decide_update",
         "redo_doc",
         "hand_delivery",
+        # The work runner's delivery from the firm's workspace (2026-12-07,
+        # ``jobs/medchron/deliver_by_smd.py --by workrunner``): the Operator's
+        # own, ``by: code``, so it grades unaided like a seat run's ``end``.
+        "workrunner_delivery",
         "infra_requeue",
         "replaces",
         "resume_refused",

@@ -221,10 +221,20 @@ CREATE TRIGGER events_no_delete BEFORE DELETE ON events
     BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 """
 
-# One entry per schema version; entry i takes user_version i to i + 1.
-MIGRATIONS: tuple[str, ...] = (_V1,)
+# A checkpoint's save point in the step's calls: the newest call id of the step when the value was
+# saved. After help, a step of single work runs runs anew every run made after it (work.py,
+# set_aside_last_run). NULL on a checkpoint saved before this column: every run of the step then.
+# An attempt's ``progressed``: it settled a successful work run of its own (not a replay). A run of
+# usage-limit deferrals of a step is counted back to the last attempt that progressed (work.py).
+_V2 = """
+ALTER TABLE checkpoints ADD COLUMN call_mark INTEGER;
+ALTER TABLE attempts ADD COLUMN progressed INTEGER NOT NULL DEFAULT 0;
+"""
 
-_VERSION_SET: tuple[str, ...] = ("PRAGMA user_version=1",)
+# One entry per schema version; entry i takes user_version i to i + 1.
+MIGRATIONS: tuple[str, ...] = (_V1, _V2)
+
+_VERSION_SET: tuple[str, ...] = ("PRAGMA user_version=1", "PRAGMA user_version=2")
 
 
 def migrate(conn: sqlite3.Connection) -> int:

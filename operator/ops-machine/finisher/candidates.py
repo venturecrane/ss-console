@@ -27,6 +27,32 @@ and unrun on the seat, lane_proof.py), of a kind in the workspace's
 ``workrunner.enabled_kinds`` (empty or absent: off). Its reason code is
 ``workrunner_queued``.
 
+And, for the work runner, each MEDICAL CHRONOLOGY waiting on the seat
+(``chron_waiting``), of ``medical_chronology`` (a new one) or
+``revise_medical_chronology`` (an update to a delivered one) in the workspace's
+``workrunner.enabled_kinds``. The chronology lane writes its own rows
+(``MEDCHRON_JOB_*``, workspace_broker/medchron_verbs.py) and has no QUEUED
+state: a job the seat's runner will not take because its lane proof is revoked
+stays ``submitted``, and the runner writes one same-state SUBMITTED note whose
+reason is ``lane_unproven: <lane key>`` (runners/jobs/jobs/lane_proof.py
+``admits``). That note is what makes it the work runner's, and its lane key is
+what says new or update: ``medical-chronology-maintainer`` is a new chronology,
+``medical-chronology-maintainer.update_delivered`` an update. A job SMD ordered
+redone (``redo_of`` on its SUBMITTED row, medchron_redo.py) is never offered: a
+redo stays a hand act. A job whose first SUBMITTED row is outside the read is
+never offered either, since nothing then says it is not a redo. A job the old
+route runs, holds, delivered or failed is never offered; one the workspace
+already holds shows on the seat as RUNNING with a reason that starts
+``workrunner`` (WORKSPACE_RUNNING) and is offered again, so a run that stopped
+at a safe point (``continue``), on a Machine restart, or waiting on SMD goes on
+at a later tick. Such an OPEN TAKE is found whatever its age: the seat's
+chronology ledger (the ``medchron_jobs`` read) lists it, and the audit read
+then starts at its submission (``read_since``), since a wait on SMD can last
+far longer than the usual window. Its kind comes from the take row's lane key,
+``workrunner: taken by the firm's workspace (<lane key>)``.
+Its reason code is ``workrunner_queued``, the same as a drafting job's. With
+neither chronology kind listed, nothing here changes what is printed.
+
     CAND <workspace> <app> <job_id> <kind> <reason code>
     UNREAD <workspace> <why>          (a seat this run could not read; never "none")
 
@@ -67,6 +93,19 @@ STATE_ROW = re.compile(r"^DRAFTING_JOB_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|
 REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+#: The chronology lane's state rows (no QUEUED: a waiting chronology stays SUBMITTED).
+CHRON_ROW = re.compile(r"^MEDCHRON_JOB_(SUBMITTED|RUNNING|DELIVERED|HELD|FAILED)$")
+#: The note the seat's runner writes on a job whose lane proof is absent (lane_proof.HOLD_PREFIX).
+LANE_HOLD = "lane_unproven: "
+#: The chronology's lane keys (lane_proof.lane_key) -> the work runner's kind for each.
+CHRON_KINDS = {
+    "medical-chronology-maintainer": "medical_chronology",
+    "medical-chronology-maintainer.update_delivered": "revise_medical_chronology",
+}
+#: The reason on a seat row the workspace's driver moved to RUNNING while it holds the job.
+WORKSPACE_RUNNING = "workrunner"
+#: The lane key a take row names in brackets (jobs.medchron.workspace_job TAKEN).
+TAKE_KEY = re.compile(r"\((medical-chronology-maintainer(?:\.[a-z_]{1,40})?)\)")
 DEFAULT_WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
 
 
@@ -160,12 +199,108 @@ def queued(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime) -> 
     return sorted(out)
 
 
-def _seam_rows(slug: str, since: datetime) -> list[dict[str, Any]]:
+def chron_jobs(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """job_id -> {kind, state, at, reason, submitted, redo} from the chronology's state rows, in ledger
+    order. ``submitted``: its first SUBMITTED row (the one carrying ``units``) was read; ``redo``: any of
+    its rows names ``redo_of``; ``kind``: from its newest lane-hold note's lane key (None for a key this
+    file does not know); ``reason``: the newest row's whole reason."""
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        m = CHRON_ROW.match(str(row.get("action_type") or ""))
+        if not m:
+            continue
+        md = _meta(row)
+        job_id = md.get("job_id")
+        if not isinstance(job_id, str) or not ULID.match(job_id):
+            continue
+        job = out.setdefault(
+            job_id, {"kind": None, "state": None, "at": None, "reason": "", "submitted": False, "redo": False}
+        )
+        reason = md["reason"] if isinstance(md.get("reason"), str) else ""
+        if m.group(1) == "SUBMITTED" and "units" in md and "state" not in md:
+            job["submitted"] = True
+        if md.get("redo_of"):
+            job["redo"] = True
+        if reason.startswith(LANE_HOLD):
+            job["kind"] = CHRON_KINDS.get(reason[len(LANE_HOLD) :].strip())
+        elif reason.startswith(WORKSPACE_RUNNING) and (key := TAKE_KEY.search(reason)):
+            # The take row names the lane key: "workrunner: taken by the firm's workspace (<key>)".
+            job["kind"] = CHRON_KINDS.get(key.group(1))
+        job["state"] = m.group(1)
+        job["at"] = _ts(row.get("ts"))
+        job["reason"] = reason
+    return out
+
+
+def chron_waiting(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime) -> list[tuple[str, str, str]]:
+    """(job_id, kind, ``workrunner_queued``) for each chronology the work runner may take or go on with:
+    held unrun on the seat by its lane proof, or already the workspace's; never a redo, never one the old
+    route runs, holds or ended, never one whose first row was not read."""
+    if not kinds & frozenset(CHRON_KINDS.values()):
+        return []
+    out = []
+    for job_id, job in chron_jobs(rows).items():
+        if not job["submitted"] or job["redo"] or job["kind"] not in kinds or job["at"] is None:
+            continue
+        if job["state"] == "SUBMITTED" and job["reason"].startswith(LANE_HOLD):
+            if now - job["at"] < timedelta(minutes=QUEUED_MINUTES):
+                continue
+        elif not (job["state"] == "RUNNING" and job["reason"].startswith(WORKSPACE_RUNNING)):
+            continue
+        out.append((job_id, job["kind"], WORKRUNNER_REASON))
+    return sorted(out)
+
+
+def open_takes(entries: Iterable[dict[str, Any]]) -> list[str]:
+    """The job ids of chronologies the workspace holds now, of ANY age, from the seat's chronology ledger
+    (the ``medchron_jobs`` read): running with a reason that starts ``workrunner``, and not a redo. A take can
+    wait on SMD for weeks (a page-allowance approval held to the next cycle, or an answer only SMD gives),
+    far past the audit read's window; these ids move that window back so the job is still found."""
+    out = []
+    for e in entries:
+        job_id, reason = e.get("id"), e.get("reason")
+        if not isinstance(job_id, str) or not ULID.match(job_id) or e.get("redo_of"):
+            continue
+        if e.get("state") == "running" and isinstance(reason, str) and reason.startswith(WORKSPACE_RUNNING):
+            out.append(job_id)
+    return sorted(out)
+
+
+def ulid_time(ulid: str) -> datetime:
+    """When a ULID was made (its first ten characters are milliseconds since the epoch)."""
+    alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+    ms = 0
+    for ch in ulid[:10]:
+        ms = ms * 32 + alphabet.index(ch)
+    return datetime.fromtimestamp(ms / 1000, tz=timezone.utc)
+
+
+def read_since(now: datetime, hours: int, waiting: bool, takes: list[str]) -> datetime:
+    """Where a seat's audit read starts: back past ``--hours`` (a job's SUBMITTED row is read even when it
+    ended near the window's edge), back QUEUED_WINDOW_HOURS when the work runner is on, and back to the
+    oldest open take's submission, whatever its age, so its first SUBMITTED row and its take row are read."""
+    since = now - timedelta(hours=max(hours + 24, QUEUED_WINDOW_HOURS if waiting else 0))
+    if takes:
+        since = min(since, min(ulid_time(t) for t in takes) - timedelta(minutes=5))
+    return since
+
+
+def _seam_client(slug: str) -> Any:
     from bin.lib import seam_pull  # the network read, only off the test seam
 
     client = seam_pull.seam_client_from_env(slug)
     if client is None:
         raise RuntimeError("no runtime-read credential in this environment")
+    return client
+
+
+def _seam_takes(slug: str) -> list[str]:
+    page = _seam_client(slug).read_page("medchron_jobs")
+    return open_takes(e for e in page.get("entries") or [] if isinstance(e, dict))
+
+
+def _seam_rows(slug: str, since: datetime) -> list[dict[str, Any]]:
+    client = _seam_client(slug)
     floor = _ulid_floor(since)
     rows: list[dict[str, Any]] = []
     cursor: Optional[str] = floor
@@ -199,19 +334,19 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
     now = _ts(a.now) if a.now else datetime.now(timezone.utc)
     assert now is not None
-    # The window reaches back past --hours so a job's SUBMITTED row (its kind)
-    # is read even when it ended near the window's edge.
     for name, app, slug, kinds, waiting in enabled(workspaces):
-        since = now - timedelta(hours=max(a.hours + 24, QUEUED_WINDOW_HOURS if waiting else 0))
         try:
             if a.rows_dir:
                 rows = json.loads((Path(a.rows_dir) / f"{slug}.json").read_text(encoding="utf-8"))
             else:
-                rows = _seam_rows(slug, since)
+                # Only a workspace with a chronology kind on reads the chronology ledger for open takes.
+                takes = _seam_takes(slug) if waiting & frozenset(CHRON_KINDS.values()) else []
+                rows = _seam_rows(slug, read_since(now, a.hours, bool(waiting), takes))
         except Exception as exc:  # noqa: BLE001 - an unread seat is a line, never "nothing to do"
             print(f"UNREAD\t{name}\t{type(exc).__name__}")
             continue
-        for job_id, kind, reason in candidates(rows, kinds, now, a.hours) + queued(rows, waiting, now):
+        found = candidates(rows, kinds, now, a.hours) + queued(rows, waiting, now) + chron_waiting(rows, waiting, now)
+        for job_id, kind, reason in found:
             print(f"CAND\t{name}\t{app}\t{job_id}\t{kind}\t{reason}")
     return 0
 

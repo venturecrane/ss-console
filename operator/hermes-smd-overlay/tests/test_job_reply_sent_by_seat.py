@@ -328,6 +328,25 @@ def test_the_seat_reads_whether_a_chronology_job_is_a_redo(monkeypatch) -> None:
     assert asked[0] == {"action": "medchron_job_status", "job_id": "R"}
 
 
+def test_a_chronology_the_work_runner_delivered_is_code_sent(monkeypatch) -> None:
+    """The broker marks the work runner's delivery ``reply_in_code``
+    (ss-console ``medchron_take.reply_in_code``); its reply is the broker's
+    words, new or update. FALSIFIER: reading ``redo_of`` alone sends the
+    model's words for it. A truthy non-True value is not the broker's mark."""
+    from shared import workspace_broker
+
+    mod = load_plugin("hermes-smd-reply")
+    rows = {"W": {"reply_in_code": True}, "O": {}, "X": {"reply_in_code": "yes"}}
+    monkeypatch.setattr(
+        workspace_broker,
+        "request",
+        lambda payload, **_kw: {"ok": True, "job": rows[payload["job_id"]]},
+    )
+    assert mod.job_reply.redo_row(("medchron_job", "W")) is True
+    assert mod.job_reply.redo_row(("medchron_job", "O")) is False
+    assert mod.job_reply.redo_row(("medchron_job", "X")) is False
+
+
 def _redo_wake(mod, redo_line: bool = True) -> None:
     mod.on_pre_llm_call(
         session_id=WAKE,
@@ -352,6 +371,48 @@ def test_a_redo_wakes_draft_is_replaced_by_the_brokers_words(seat, monkeypatch) 
     assert broker.sends[0]["binding"] == {"kind": "medchron_job", "job_id": JOB}
     mod.on_turn_end(session_id=WAKE)
     assert len(broker.sends) == 1 and not _alerts(d1)
+
+
+def test_the_work_runners_chronology_wake_sends_the_brokers_words_once_never_the_models(
+    seat, monkeypatch
+) -> None:
+    """A chronology delivered from the firm's workspace, read through
+    the broker's own status answer (``reply_in_code``), not a patched
+    ``redo_row``. The model's draft is replaced by the broker's words, the
+    turn's end sends nothing more, and a second wake for the same delivery
+    sends nothing (the broker's claim refuses it). FALSIFIER: drop the
+    ``reply_in_code`` read in ``redo_row`` and the model's words go out."""
+    from shared import workspace_broker
+
+    mod, d1, broker = seat
+    monkeypatch.setattr(
+        workspace_broker,
+        "request",
+        lambda payload, **_kw: {"ok": True, "job": {"state": "delivered", "reply_in_code": True}},
+    )
+    _redo_wake(mod, redo_line=False)
+    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    _draft(mod, [ADMIN], body=OWN)
+    assert [s["comment"] for s in broker.sends] == [WORDS]
+    mod.on_turn_end(session_id=WAKE)
+    mod.binding.TURN_SOURCES._reset_for_tests()
+    _redo_wake(mod, redo_line=False)
+    mod.on_turn_end(session_id=WAKE)
+    assert [s["comment"] for s in broker.sends] == [WORDS] and not _alerts(d1)
+
+
+def test_an_old_route_chronology_wake_keeps_the_models_reply(seat, monkeypatch) -> None:
+    from shared import workspace_broker
+
+    mod, _d1, broker = seat
+    monkeypatch.setattr(
+        workspace_broker,
+        "request",
+        lambda payload, **_kw: {"ok": True, "job": {"state": "delivered"}},
+    )
+    _redo_wake(mod, redo_line=False)
+    mod.on_turn_end(session_id=WAKE)
+    assert broker.sends == []  # nothing in code: the model's own turn answers, as today
 
 
 def test_an_ordinary_chronology_is_the_models_when_the_row_cannot_be_read(

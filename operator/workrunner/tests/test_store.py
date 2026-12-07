@@ -15,6 +15,7 @@ from workrunner.core.runtime import Runtime
 from workrunner.ports.errors import LeaseLost
 from workrunner.reference import scenarios
 from workrunner.reference.scenarios import schema as table
+from workrunner.reference.scenarios.schema_batch import BATCH_TABLE_EVENTS
 
 NOW = 1_800_000_000.0
 OPERATOR = Path(__file__).resolve().parents[2]
@@ -33,11 +34,12 @@ def _job(rt: Runtime) -> int:
 
 
 def test_vocabularies_match_the_scenario_table() -> None:
-    assert set(events.EVENT_TYPES) == set(table.EVENTS)
+    assert set(events.EVENT_TYPES) == set(BATCH_TABLE_EVENTS)
     assert states.STATES == table.STATES and states.TERMINAL == table.TERMINAL_STATES
     assert set(states.REASON_CODES) == set(table.REASON_CODES)
-    # The runner's own stop codes are the table's, less the one a kind declares for itself.
-    assert set(states.RUNNER_STOP_CODES) == set(table.STOP_CODES) - {"scripted_block"}
+    # The runner's own stop codes are the table's, less the one a kind declares for itself, plus
+    # usage_limit, which no row reaches (tests/test_work_limits.py pins it).
+    assert set(states.RUNNER_STOP_CODES) == set(table.STOP_CODES) - {"scripted_block"} | {"usage_limit"}
 
 
 def test_every_transition_event_is_in_some_row() -> None:
