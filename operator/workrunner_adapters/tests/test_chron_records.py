@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from workrunner_adapters import chron_pages, chron_records, seat_chron
-from workrunner_adapters.tests.chron_fakes import MATTER, TEXT, FakeTools, fake_eml, fake_pdf
+from workrunner_adapters.tests.chron_fakes import MATTER, TEXT, FakeTools, fake_docx, fake_eml, fake_pdf
 
 
 def _matter(tmp: Path) -> Path:
@@ -24,6 +24,7 @@ def _matter(tmp: Path) -> Path:
     folder.mkdir()
     for fid, (name, data) in MATTER.items():
         (folder / f"{fid} {name}").write_bytes(data)
+    (folder / "f3 Intake Letter.docx").write_bytes(fake_docx("Intake letter from the client."))
     (folder / "f4 Wound photo.JPG").write_bytes(b"\xff\xd8 photo")
     (folder / "f5 Old letter.doc").write_bytes(b"\xd0\xcf old word")
     (folder / "f6 Visit video.mp4").write_bytes(b"video")
@@ -49,14 +50,45 @@ def test_every_page_has_its_text_or_is_marked_for_its_image_and_every_unread_fil
     photo = by["Wound photo.JPG"]
     assert photo["page_count"] == 1 and photo["pages"][0]["image"] and not photo["pages"][0]["has_text_layer"]
     assert "Intake Letter.docx" not in by  # a Word file is beside the records, never a file without pages
-    letter = next(d for d in _manifest(tmp_path)["documents"] if d["file"] == "Intake Letter.docx")
-    assert (tmp_path / "records" / letter["text"]).read_text() == "Intake letter from the client."
-    assert sorted((r["file"], r["why"]) for r in _manifest(tmp_path)["not_read"]) == [
+    unread = [(r["file"], r["why"]) for r in _manifest(tmp_path)["not_read"] if r["file"] != "Intake Letter.docx"]
+    assert sorted(unread) == [
         ("Old Bill.pdf", "refused"),
         ("Old letter.doc", "word_format_not_read"),
         ("Visit video.mp4", "not_a_record_format"),
-    ]
-    assert counts == {"files": 3, "pages": 6, "image_pages": 2, "not_read": 3, "duplicates": 0, "attachments": 0}
+    ]  # the Word letter's own outcome is the Word reader tests' below
+    counts.pop("not_read")
+    assert counts == {"files": 3, "pages": 6, "image_pages": 2, "duplicates": 0, "attachments": 0}
+
+
+def _word_matter(tmp: Path) -> Path:
+    folder = tmp / "matter"
+    folder.mkdir()
+    return folder
+
+
+def test_a_word_files_text_is_read_by_the_jobs_runners_one_word_reader(tmp_path: Path) -> None:
+    docx = pytest.importorskip("docx", reason="the Word reader's library is the jobs venv's")
+    folder = _word_matter(tmp_path)
+    doc = docx.Document()
+    doc.add_paragraph("Intake letter from the client.")
+    doc.save(str(folder / "w1 Intake Letter.docx"))
+    chron_records.lay_out(folder, tmp_path / "records", FakeTools())
+    letter = next(d for d in _manifest(tmp_path)["documents"] if d["file"] == "Intake Letter.docx")
+    assert (tmp_path / "records" / letter["text"]).read_text() == "Intake letter from the client."
+
+
+def test_without_the_word_reader_a_word_file_is_listed_unread_never_an_empty_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    monkeypatch.setitem(sys.modules, "jobs.matter.word", None)  # the jobs runner not on this path
+    folder = _word_matter(tmp_path)
+    (folder / "w1 Intake Letter.docx").write_bytes(fake_docx("Intake letter from the client."))
+    chron_records.lay_out(folder, tmp_path / "records", FakeTools())
+    manifest = _manifest(tmp_path)
+    assert manifest["documents"] == []
+    assert manifest["not_read"] == [{"file": "Intake Letter.docx", "file_id": "w1", "why": "word_reader_missing"}]
 
 
 def test_a_saved_emails_records_are_laid_out_as_files_of_their_own_once_each(tmp_path: Path) -> None:

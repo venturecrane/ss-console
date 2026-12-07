@@ -854,3 +854,14 @@ def test_a_page_the_reader_did_not_report_is_settled_like_an_unnamed_page_and_li
     assert s.run(ctx)[0] == "file"
     notes = s.text_of(s.filed(ctx, "Medical Chronology - Review Notes.docx"))
     assert "Palo_Verde_PT_Records.pdf p. 3: the reader did not report a patient name for this page" in notes
+
+
+def test_every_reason_a_file_is_not_read_has_its_sentence_and_a_word_reader_missing_is_listed(tmp_path: Path) -> None:
+    said = s.load_words()
+    assert all(f"not_read_{code}" in said for code in pages.NOT_READ)
+    ctx = s.Ctx(tmp_path)
+    s.add_not_read(ctx, {"file": "Intake notes.docx", "file_id": "w-2", "why": "word_reader_missing"})
+    assert s.run(ctx)[0] == "file"
+    assert ctx.results["pages"]["not_read"][0]["reason"] == "word_reader_missing"
+    notes = s.text_of(s.filed(ctx, "Medical Chronology - Review Notes.docx"))
+    assert "Intake notes.docx is a Word file that could not be opened here; it was not read." in notes
