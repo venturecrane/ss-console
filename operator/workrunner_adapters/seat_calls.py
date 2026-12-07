@@ -75,6 +75,7 @@ from workrunner_adapters import firm_rules
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
+from workrunner_adapters.seat_errors import shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_scripts import (
     LIBRARY_SCRIPT,
@@ -245,17 +246,25 @@ class RealSeat:
         return pull.fetch_all(seat, matter_id, targets, work, lambda _line: None)
 
     def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
+        """The matter's files in ``dest``, one copy: each download MOVED from the download folder, which is
+        removed after and before (a killed attempt's cache names files already moved). A file not fetched
+        is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``."""
+        shutil.rmtree(Path(dest).parent / ".pull", ignore_errors=True)
         rows = self._pull(matter_id, dest, None)
-        laid = 0
+        folder = Path(dest)
+        for old in folder.iterdir():  # a pull run again lays out afresh, never beside an earlier one
+            shutil.rmtree(old) if old.is_dir() else old.unlink()
+        laid, not_read = 0, []
         for row in rows:
             if row.get("ok") and row.get("path"):
-                name = Path(str(row.get("name") or row["id"])).name
-                ext = str(row.get("ext") or "").lstrip(".")
-                if ext and not name.lower().endswith("." + ext.lower()):
-                    name = f"{name}.{ext}"
-                shutil.copyfile(row["path"], fit_name(Path(dest), f"{row['id']} {name}"))
+                os.replace(row["path"], fit_name(folder, f"{row['id']} {shown_name(row)}"))
                 laid += 1
-        return {"ok": True, "files": laid, "failed": len(rows) - laid}
+            elif not row.get("ok"):
+                not_read.append({"name": shown_name(row), "why": why_not_read(row)})
+        shutil.rmtree(folder.parent / ".pull", ignore_errors=True)
+        if any(f["why"] == "no_space" for f in not_read):
+            return {"ok": False, "error": "no_space", "files": laid}
+        return {"ok": True, "files": laid, "not_read": not_read}
 
     def op_pull_files(self, matter_id: str, files: dict[str, str], dest: str) -> dict[str, Any]:
         """``files``: file id -> the name to lay it out under. Answers each file's sha256 as fetched now."""
@@ -271,6 +280,7 @@ class RealSeat:
             data = Path(row["path"]).read_bytes()
             (Path(dest) / Path(name).name).write_bytes(data)
             got[file_id] = hashlib.sha256(data).hexdigest()
+        shutil.rmtree(Path(dest).parent / ".pull-delivered", ignore_errors=True)
         return {"ok": True, "sha256": got}
 
     def op_file(self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str) -> dict[str, Any]:

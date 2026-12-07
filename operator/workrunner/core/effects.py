@@ -184,17 +184,25 @@ def act_ids(conn: sqlite3.Connection, job_id: int, generation: int) -> tuple[int
 def sendable_ids(
     conn: sqlite3.Connection, job_id: int | None = None, *, skip: set[int] | frozenset[int] = frozenset()
 ) -> list[int]:
-    """Effects to send now, in staging order. ``skip`` is the jobs the runner has set aside."""
+    """Effects to send now, in staging order. ``skip`` is the jobs the runner has set aside.
+
+    Read again before every send (send_outbox), so an act that goes unknown holds the acts after it in
+    the same pass (acts.acts_held). A ``sent`` act still awaiting its read-back is not held: reading
+    back sends nothing.
+    """
     rows = conn.execute(
-        "SELECT e.id, e.job_id, e.act, e.needs, j.state FROM effects e JOIN jobs j ON j.id = e.job_id "
-        "WHERE e.state IN ('pending', 'sent') ORDER BY e.id"
+        "SELECT e.id, e.job_id, e.act, e.state AS effect_state, e.needs, j.state FROM effects e "
+        "JOIN jobs j ON j.id = e.job_id WHERE e.state IN ('pending', 'sent') ORDER BY e.id"
     ).fetchall()
+    held = acts.acts_held(conn) if rows else set()
     out: list[int] = []
     for row in rows:
         owner = int(row["job_id"])
         if (job_id is not None and owner != job_id) or owner in skip:
             continue
         if row["act"] == "tell" and row["state"] == "waiting_help":
+            continue
+        if row["act"] in ACT_KINDS and row["effect_state"] == "pending" and owner in held:
             continue
         if not _needs_met(conn, json.loads(row["needs"])):
             continue
@@ -214,8 +222,10 @@ def send_outbox(rt: Runtime, job_id: int | None = None) -> None:
     """Send everything sendable, in staging order; with job_id, only that job's (D3).
 
     A job the runner has set aside (``rt.set_aside``) is skipped. An SQLite
-    error while sending is the runner's defect about that job, raised as
-    RunnerDefect so the runner sets the job aside and goes on with the rest.
+    error, or an OS error (a receiver's own file it cannot read or write), while
+    sending is the runner's defect about that job, raised as RunnerDefect so the
+    runner sets the job aside with help and goes on with the rest: left pending,
+    the act would keep the runner from ever being idle and starve every other job.
     """
     tried: set[int] = set()
     while True:
@@ -225,7 +235,7 @@ def send_outbox(rt: Runtime, job_id: int | None = None) -> None:
         tried.add(ids[0])
         try:
             _send_one(rt, ids[0])
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, OSError) as exc:
             owner = int(_effect(rt, ids[0])["job_id"])
             raise RunnerDefect(f"job {owner}: sending effect {ids[0]}: {exc!r}", owner) from exc
 
@@ -277,6 +287,10 @@ def _perform(rt: Runtime, eff: sqlite3.Row) -> bool:
         receipt = _do_perform(rt, eff)
     except ReceiverError:
         acts.on_raise(rt, eff, has_lookup=_has_lookup(rt, eff))
+        return False
+    except NotSupported:
+        # The receiver says the act can be neither done nor known safely: unknown, help, never sent again.
+        acts.on_unknown(rt, eff)
         return False
     crashpoint.hit("effect_performed", int(eff["job_id"]))
     rt.performed[effect_id] = receipt

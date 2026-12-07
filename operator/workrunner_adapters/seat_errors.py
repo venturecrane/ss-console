@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import re
 import subprocess
+from pathlib import Path
+from typing import Any
 
 
 class SeatUnreachable(RuntimeError):
@@ -34,3 +36,26 @@ def error_code(exc: BaseException) -> str:
     head = str(exc).split(":", 1)[0].lower()
     cause = re.sub(r"[^a-z0-9]+", "_", head).strip("_")[:60]
     return f"{kind}:{cause}" if cause else kind
+
+
+def shown_name(row: dict[str, Any]) -> str:
+    """A pulled row's file name with its extension, as the matter shows it."""
+    name = Path(str(row.get("name") or row["id"])).name
+    ext = str(row.get("ext") or "").lstrip(".")
+    return f"{name}.{ext}" if ext and not name.lower().endswith("." + ext.lower()) else name
+
+
+def why_not_read(row: dict[str, Any]) -> str:
+    """A failed pull row's reason, as a code (jobs/matter/pull.py records the status and the error)."""
+    error, status = str(row.get("error") or ""), row.get("http_status")
+    if "No space left" in error or "Errno 28" in error:
+        return "no_space"
+    if status == 403 or "HTTP 403" in error:
+        return "refused"
+    if status == 404 or "HTTP 404" in error:
+        return "not_held"
+    if "size mismatch" in error:
+        return "changed_while_read"
+    if "no url" in error:
+        return "not_served"
+    return "not_downloaded"
