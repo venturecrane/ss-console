@@ -49,7 +49,6 @@ def fake_eml(*attachments: tuple[str, bytes]) -> bytes:
 MATTER = {
     "f1": ("Ortho Notes.pdf", fake_pdf(TEXT, TEXT, "")),
     "f2": ("PT Records.pdf", fake_pdf(TEXT, TEXT)),
-    "f3": ("Intake Letter.docx", fake_docx("Intake letter from the client.")),
 }
 
 #: An update's earlier delivery on the matter: id -> (name, bytes, folder).

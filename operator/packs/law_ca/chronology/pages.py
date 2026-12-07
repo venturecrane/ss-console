@@ -165,6 +165,7 @@ NOT_READ = (
     "not_downloaded",
     "word_format_not_read",
     "word_unreadable",
+    "word_reader_missing",
     "email_unreadable",
     "email_reader_missing",
     "attachment_unreadable",

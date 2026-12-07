@@ -57,10 +57,8 @@ import errno
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
-import zipfile
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any, Protocol
@@ -93,6 +91,7 @@ WORD_NOT_READ = "word_format_not_read"
 WORD_UNREADABLE = "word_unreadable"
 EMAIL_UNREADABLE = "email_unreadable"
 EMAIL_READER_MISSING = "email_reader_missing"
+WORD_READER_MISSING = "word_reader_missing"
 ATTACHMENT_UNREADABLE = "attachment_unreadable"
 
 
@@ -218,14 +217,6 @@ def _link(source: Path, target: Path) -> None:
         shutil.copyfile(source, target)
 
 
-def docx_text(path: Path) -> str:
-    """A Word file's text, paragraph by paragraph, from its document part; raises on a file that is not one."""
-    with zipfile.ZipFile(path) as z, z.open("word/document.xml") as fh:
-        xml = fh.read().decode("utf-8", "replace")
-    paras = re.split(r"</w:p>", xml)
-    return "\n".join(re.sub(r"<[^>]+>", "", p) for p in paras).strip()
-
-
 def attachment_kind(name: str, size: int) -> str:
     """What an email's attachment is to the records: ``pdf`` and ``image`` are laid out; an image under the
     old route's floor (jobs/stages/msg.py ``IMAGE_MIN``: inline logos and signature glyphs) is
@@ -335,8 +326,20 @@ class _Layout:
             self.unread_file(name, file_id, WORD_NOT_READ)
             return
         try:
-            text = docx_text(path)
-        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            # The jobs runner's own Word reader (jobs/matter/word.py, the chronology lanes' form), in the jobs
+            # venv the driver runs in: one reader of a Word file for every lane.
+            from jobs.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the jobs runner
+
+            text = record_docx_text(path)
+        except ImportError:
+            self.unread_file(name, file_id, WORD_READER_MISSING)  # listed, never an empty text
+            return
+        except OSError as exc:
+            if no_space(exc):
+                raise NoSpace("a Word file could not be read") from exc
+            self.unread_file(name, file_id, WORD_UNREADABLE)
+            return
+        except Exception:  # noqa: BLE001 - a file the reader cannot open is listed; the rest of the matter goes on
             self.unread_file(name, file_id, WORD_UNREADABLE)
             return
         folder, rel = self._folder()

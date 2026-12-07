@@ -95,6 +95,7 @@ not_read_not_downloaded = "{file} could not be downloaded; it was not read."
 not_read_unreadable = "{file} could not be opened; it was not read."
 
 not_read_word_format_not_read = "{file} is an older Word or rich-text file that cannot be read; it was not read."
+not_read_word_reader_missing = "{file} is a Word file that could not be opened here; it was not read."
 not_read_word_unreadable = "{file} could not be opened as a Word file; it was not read."
 not_read_email_unreadable = "{file} is a saved email that could not be opened; nothing in it was read."
 not_read_email_reader_missing = "{file} is a saved email that could not be opened here; nothing in it was read."
