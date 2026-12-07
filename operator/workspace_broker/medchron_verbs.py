@@ -51,8 +51,12 @@ Peer gating, per verb:
                            approve``), audited on the resume row; and an update
                            HELD by its independent review (``update_held: the
                            independent review ...``), after SMD records the
-                           correction with ``jobs.medchron.update_decide``. Every
-                           other hold stays refused.
+                           correction with ``jobs.medchron.update_decide``; and a
+                           job HELD on ``monthly_budget_usd`` or
+                           ``per_job_cap_usd`` when the request carries
+                           ``limit_raised_by`` (``jobs.medchron.allowance
+                           resume-limit``, after SMD raised it). Every other
+                           hold stays refused.
     medchron_allowance_credit
                            uid 0 only, with NO agent tool (2026-10-29). SMD
                            waives pages from the firm's cycle page allowance (a
@@ -86,6 +90,13 @@ from . import (
 )
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
+from .medchron_resumable import (  # the prefixes are re-exported: tests and callers read them here
+    AUDIT_GATE_HOLD_PREFIX as AUDIT_GATE_HOLD_PREFIX,
+    UPDATE_REVIEW_HOLD_PREFIX as UPDATE_REVIEW_HOLD_PREFIX,
+    allowance_overage,
+    audit_gate_hold,
+    limit_raised,
+)
 from .medchron_ledger import (
     ALLOWANCE_KEY,
     AUDIT_TYPE,
@@ -125,73 +136,12 @@ VERBS = (
     "medchron_update_files",
 )
 
+
 #: The coverage arrays, replaced by counts on the LIST paths. A matter can carry
 #: several hundred document ids, and `project()` returns them three times over
 #: (the raw `covered_json` plus both parsed keys), so twenty rows of them is
 #: hundreds of kilobytes landing in a client-facing turn on a 1 vCPU / 1GB seat.
 #: The arrays are what an update needs, and an update asks by matter or by job.
-# The reason the runner records for a hold at the final audit gate: the audit
-# stage's exit-1 text in the runner's `dag.py`, which the daemon passes through
-# as the row's reason. Pinned there by `test_audit_gate_hold_reason_is_the_one_the_broker_resumes`.
-AUDIT_GATE_HOLD_PREFIX = "audit coverage:"
-#: The update's independent review held on a must-fix its finisher could not
-#: correct (``dag_update.py``, the ``update_review`` stage's exit-2 text, and
-#: ``update_review_settle.hold_line``). Pinned by
-#: `test_update_review_hold_reason_is_the_one_the_broker_resumes`.
-UPDATE_REVIEW_HOLD_PREFIX = "update_held: the independent review of the update"
-
-
-def _audit_gate_hold(row: dict[str, Any]) -> bool:
-    """A job held at the final audit gate, which a resume re-enters (2026-10-07).
-
-    That hold is OURS: the loop left a claim it exists to weaken or drop, which
-    is a pipeline defect, and once the fix ships the audit stage re-runs from its
-    cached verdicts for the price of the handful of claims still open. A limit
-    hold lifts through the limit, a seat-pause hold self-resumes, and a question
-    for the firm (``identity:``) waits for the firm, so none of those resumes."""
-    # The pre-delivery review's hold (proof/review.py, 2026-10-13) is the same
-    # kind: resumable by SMD, as a redo of the review or a release past it; and
-    # so is a dry run that reached the ledger (nothing was filed).
-    reason = str(row.get("reason") or "")
-    if row.get("state") != "held":
-        return False
-    if reason.startswith((AUDIT_GATE_HOLD_PREFIX, "review_held", "dry_run_reported")):
-        return True
-    # The update's independent review held on a finding the finisher could not
-    # correct: "SMD finishes it" in its own words. 2026-10-29: Oleksandra's
-    # update held there with the reviewer right and the audit wrong, and this
-    # rule refused the resume, so SMD had no way to finish what the hold says
-    # SMD finishes. The correction is recorded first (``jobs.medchron.update_decide``,
-    # root on the seat, which writes its own marker); a bare resume settles the
-    # held findings again by today's rules at $0 and holds again if any is left.
-    if reason.startswith(UPDATE_REVIEW_HOLD_PREFIX):
-        return True
-    # A stage refusal is a pipeline integrity stop the hold classifier already
-    # pages to SMD as ours (``stage_refused``); once the fix ships, SMD resumes
-    # it. 2026-10-24: Pamplona held at strip_falsify on a cited page the
-    # classifier called non-record (#3460) and this rule, which still read
-    # every refusal as the firm's decision, refused the resume.
-    return hold_class.classify("medchron", reason) == (hold_class.SMD_FINISHING, "stage_refused")
-
-
-def _allowance_overage(request: dict[str, Any], row: dict[str, Any]) -> dict[str, Any] | None:
-    """SMD's approval of pages past the cycle allowance (``jobs.medchron.allowance
-    approve``, root only, no agent tool): the one resume a page-allowance hold
-    takes. None when the request carries no approval; refused when it carries
-    a malformed one or the job is not held on the allowance."""
-    pages = request.get("allowance_approved_pages")
-    if pages is None:
-        return None
-    if not isinstance(pages, int) or isinstance(pages, bool) or pages <= 0:
-        raise ValueError("allowance_approved_pages must be a positive integer")
-    by = request.get("allowance_approved_by")
-    if not isinstance(by, str) or not by.strip() or len(by) > 120:
-        raise ValueError("allowance_approved_by must name who approved (at most 120 characters)")
-    if row.get("state") != "held" or not str(row.get("reason") or "").startswith(ALLOWANCE_KEY):
-        raise ValueError(f"job {row.get('id')} is not held on the page allowance; an approved overage does not apply")
-    return {"allowance_approved_pages": pages, "allowance_approved_by": by.strip()}
-
-
 def _with_hold_class(job: dict[str, Any], lane: str) -> dict[str, Any]:
     """A held job carries its firm-safe ``hold_class`` beside the reason
     (2026-10-13): the token is what the DELIVER turn may word for the firm; the
@@ -465,9 +415,10 @@ class MedchronVerbs:
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
         """Ask the runner daemon to re-run a FAILED job, one HELD at the final
-        audit gate (`_audit_gate_hold`), or one HELD on the cycle page allowance
-        when the request carries SMD's approved overage (`_allowance_overage`),
-        from where it stopped.
+        audit gate (`medchron_resumable.audit_gate_hold`), one HELD on the cycle
+        page allowance when the request carries SMD's approved overage
+        (`allowance_overage`), or one HELD on a dollar limit SMD raised
+        (`limit_raised`), from where it stopped.
 
         This writes a MARKER into the queue dir and nothing else. It cannot do
         the re-queue itself: `jobs/` is root:jobs 0710 and this process is
@@ -499,8 +450,9 @@ class MedchronVerbs:
         row = self._db.read(job_id)
         if row is None:
             raise ValueError(f"no such job {job_id}")
-        overage = _allowance_overage(request, row)
-        if overage is None and row["state"] != "failed" and not _audit_gate_hold(row):
+        overage = allowance_overage(request, row)
+        raised = limit_raised(request, row)
+        if overage is None and raised is None and row["state"] != "failed" and not audit_gate_hold(row):
             raise ValueError(
                 f"job {job_id} is {row['state']}, not failed; only a failed job or one held at the audit gate resumes"
             )
@@ -525,7 +477,14 @@ class MedchronVerbs:
             # (or past a dry run); a stage refusal has nothing to release past.
             raise ValueError(f"job {job_id} is not held by the pre-delivery review; release_review does not apply")
         stages = [s.strip() for s in redo] + [s for s in extras.pop("redo", []) if s not in redo]
-        payload = {"job_id": job_id, "reason": reason[:500], "redo": stages, **extras, **(overage or {})}
+        payload = {
+            "job_id": job_id,
+            "reason": reason[:500],
+            "redo": stages,
+            **extras,
+            **(overage or {}),
+            **(raised or {}),
+        }
         marker.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
         meta: dict[str, Any] = {"job_id": job_id, "resume_requested": True, "reason": reason[:500], "redo": len(redo)}
         if overage is not None:
@@ -535,6 +494,8 @@ class MedchronVerbs:
                 "pages": overage["allowance_approved_pages"],
                 "by": overage["allowance_approved_by"],
             }
+        if raised is not None:
+            meta["limit_raised_by"] = raised["limit_raised_by"]
         self._audit("MEDCHRON_JOB_RUNNING", meta, row["matter_id"])
         return {"ok": True, "job_id": job_id, "queued": True, "redo": [s.strip() for s in redo]}
 

@@ -197,6 +197,38 @@ def test_an_approval_the_monthly_budget_cannot_pay_for_is_refused_until_the_budg
     assert broker.resumes[0]["allowance_approved_pages"] == 900
 
 
+# ---- a hold on a dollar limit (2026-12-06) -----------------------------------------
+BUDGET_HOLD = (
+    "monthly_budget_usd: this run's projected cost added to the month's spend to date would exceed "
+    "the monthly cost budget; the package was not started before compose"
+)
+# The synthetic firm's 500 USD budget, the test job's own 25 USD cap; it spent 5, its next step projects 10.
+COST = {"projected_cents": 1000, "spent_cents": 500, "budget_cents": 50000, "cap_cents": 2500}
+
+
+def _budget_held(tmp_path: Path, month_cents_of_others: int):
+    d, broker, state = _held(tmp_path, pd._unit(outcome="held", reason=BUDGET_HOLD, stage="compose", cost=COST))
+    broker.month["cents_used"] = month_cents_of_others
+    return d, broker, state
+
+
+def test_resume_limit_resumes_a_dollar_hold_once_the_raised_limit_fits(tmp_path):
+    d, broker, state = _budget_held(tmp_path, 40_000)  # 400 + 5 spent + 10 next = 415 of 500
+    assert state == "held"
+    allowance.apply_resume_limit(d, allowance.plan_resume_limit(d, JOB, by="Scott"))
+    (req,) = broker.resumes
+    assert req["limit_raised_by"] == "Scott" and req["redo"] == []
+
+
+def test_resume_limit_refuses_while_the_held_step_still_does_not_fit(tmp_path):
+    d, broker, _ = _budget_held(tmp_path, 49_000)  # 490 + 5 + 10 = 505 of 500
+    with pytest.raises(allowance.Refused, match="Raise monthly_budget_usd"):
+        allowance.plan_resume_limit(d, JOB, by="Scott")
+    assert broker.resumes == []
+    with pytest.raises(allowance.Refused, match="not held on a dollar limit"):
+        allowance.plan_resume_limit(_spent(tmp_path / "other")[0], JOB, by="Scott")
+
+
 def test_decline_on_a_spent_allowance_ends_the_job_with_nothing_charged(tmp_path):
     d, broker, _ = _spent(tmp_path)
     allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))

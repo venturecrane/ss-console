@@ -527,8 +527,8 @@ def test_resume_refuses_when_a_twin_already_delivered_the_same_work(verbs):
     assert not (queue / f".resume-{stale}.json").exists()
 
 
-def _held_job(v, reason: str) -> str:
-    j = call(v, "medchron_job_submit", envelope=envelope())["job_id"]
+def _held_job(v, reason: str, **env) -> str:
+    j = call(v, "medchron_job_submit", envelope=envelope(**env))["job_id"]
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields={})
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="held", fields={"reason": reason, "pages": 10})
     return j
@@ -547,6 +547,38 @@ def test_a_job_held_at_the_audit_gate_resumes_through_the_same_verb(verbs):
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields={})
     with pytest.raises(PermissionError):
         call(v, "medchron_job_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[])
+
+
+BUDGET_HOLD = (
+    "monthly_budget_usd: this run's projected cost added to the month's spend to date would exceed "
+    "the monthly cost budget; the package was not started before compose"
+)
+
+
+def test_a_job_held_on_a_dollar_limit_resumes_once_smd_raised_it(verbs):
+    """2026-12-06: nothing released a dollar hold. Root's resume with
+    ``limit_raised_by`` (``jobs.medchron.allowance resume-limit``) queues it at
+    the stage it held; a resume without it, or on another hold, is refused."""
+    v, _ledger, queue = verbs
+    j = _held_job(v, BUDGET_HOLD)
+    with pytest.raises(ValueError, match="not failed"):
+        call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="budget raised", redo=[])
+    out = call(
+        v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="budget raised", redo=[], limit_raised_by="Scott"
+    )
+    marker = json.loads((queue / f".resume-{j}.json").read_text())
+    assert out["queued"] is True and marker["limit_raised_by"] == "Scott" and marker["redo"] == []
+    other = _held_job(v, AUDIT_HOLD, matter={"id": "m-9", "number": "2026-PI-109", "title": "Other v. Other"})
+    with pytest.raises(ValueError, match="not held on a dollar limit"):
+        call(v, "medchron_job_resume", peer_uid=ROOT, job_id=other, reason="x", redo=[], limit_raised_by="Scott")
+
+
+def test_only_root_resumes_a_dollar_hold(verbs):
+    v, _ledger, queue = verbs
+    j = _held_job(v, BUDGET_HOLD)
+    with pytest.raises(PermissionError):
+        call(v, "medchron_job_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[], limit_raised_by="Scott")
+    assert not (queue / f".resume-{j}.json").exists()
 
 
 AUDIT_HOLD = "audit coverage: a live claim is not finally SUPPORTED; last output: GATE FAIL"

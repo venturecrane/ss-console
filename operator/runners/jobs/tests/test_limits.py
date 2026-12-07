@@ -81,6 +81,16 @@ def test_a_job_queued_on_a_spent_allowance_holds_before_reading_and_its_approval
     assert capped.setting == "per_job_cap_usd"
 
 
+def test_a_dollar_hold_carries_its_figures_in_cents_and_never_in_its_reason() -> None:
+    """``allowance resume-limit`` checks a raised limit against these (2026-12-06)."""
+    lim = _limits(month_cents_used=79_000)
+    hold = _hold(lim.check_before_paid, projected_usd=15.0, spent_usd=2.5, stage="compose")
+    assert hold.setting == "monthly_budget_usd"
+    assert hold.cost == {"projected_cents": 1500, "spent_cents": 250, "budget_cents": 80000, "cap_cents": 15000}
+    assert "$" not in hold.reason and "1500" not in hold.reason
+    assert _hold(lim.check_each_call, spent_usd=200.0, stage="compose").cost["projected_cents"] == 0
+
+
 def test_an_unknown_allowance_is_not_a_zero_allowance() -> None:
     """A laptop run carries no month state. None must read as "not metered
     here", never as "nothing remains"; coercing it to 0 would refuse every
