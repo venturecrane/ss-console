@@ -88,3 +88,26 @@ def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_
     subprocess.run([str(tick)], env=env, check=True, timeout=60)  # noqa: S603 - the script under test
     mail = (tmp_path / "mail.txt").read_text()
     assert "Do not finish by hand" in mail and "SMD's to finish by hand" not in mail
+
+
+def test_a_work_runner_claim_that_died_without_an_ending_is_held_and_reported_once(tmp_path: Path) -> None:
+    """A run killed between the seat job's stop and its delivery leaves a claim "running" that nothing
+    offers again: past its wall and grace, report ends it held ``workrunner_claim_stale``, once."""
+    claims = tmp_path / "finisher" / "claims"
+    claims.mkdir(parents=True)
+    started = 1_000_000
+    record = {"job": JOB, "kind": "discovery_response", "mode": "workrunner", "attempt": 1, "started_at": started,
+              "state": "running", "reason": None, "ended_at": None, "reported": False}  # fmt: skip
+    (claims / f"{JOB}.json").write_text(json.dumps(record))
+    claim = str(BIN / "ops-finisher-claim")
+
+    def run(*args: str, now: int) -> str:
+        env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "OPS_FINISHER_NOW": str(now)}
+        argv = [claim, *args]
+        return subprocess.run(argv, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
+
+    assert run("report", now=started + 60) == ""  # still inside its wall: left running
+    late = started + 25200 + 2190 + 1
+    assert run("report", now=late).split() == ["HELD", JOB, "discovery_response", "1", "workrunner_claim_stale"]
+    run("ack", JOB, now=late)
+    assert run("report", now=late + 600) == ""  # mailed once

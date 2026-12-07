@@ -92,6 +92,11 @@ def notes_of(kind_dir: Path) -> dict[str, str]:
     return {code: entry["text"] for code, entry in raw["notes"].items()}
 
 
+def clean_of(kind_dir: Path) -> str:
+    """The kind's sentence for a revision whose check left nothing: notes.toml's [clean] table."""
+    return str(tomllib.loads((kind_dir / "notes.toml").read_text(encoding="utf-8"))["clean"]["text"])
+
+
 def _revising(ctx: Ctx) -> bool:
     return ctx.inputs().get("revise") is True
 
@@ -248,6 +253,7 @@ class Job:
     def __init__(self, spec: Spec, kind_dir: Path) -> None:
         self.spec = spec
         self.notes = notes_of(kind_dir)
+        self.clean = clean_of(kind_dir)
         self.steps: dict[str, Callable[[Ctx], Outcome]] = {
             "library": self._library,
             "draft": self._draft,
@@ -312,6 +318,9 @@ class Job:
         # filed unchecked, and a file named as code's own note is code's to make, never the drafter's.
         listed = {d["file"] for d in _listed(result) if d["file"].lower().endswith(".docx")}
         wanted = (listed | (set(_exhibits(result)) if self.spec.exhibits else set())) - {companion.NAME}
+        left = {str(f.get("name")) for f in reply["files"]}
+        if any(name not in left for name in listed - {companion.NAME}):
+            return NeedHelp("work_failed", tried="listed_not_made")  # saved under another name: never one short
         docs = [f for f in reply["files"] if f.get("name") in wanted]
         revises = _revises(result, _delivered_names(ctx))
         docs = [{**d, "revises": revises[d["name"]]} if d.get("name") in revises else d for d in docs]
@@ -356,13 +365,19 @@ class Job:
         made = {d["name"] for d in drafted["documents"]}
         noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]
         done = {**drafted, "findings": first, "noted": noted}
+        replaces = companion.NAME in _delivered_names(ctx)
         if noted:
-            note = dict(
-                ctx.keep(companion.NAME, companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx))))
-            )
-            if companion.NAME in _delivered_names(ctx):
-                note["revises"] = companion.NAME  # a new version of the firm's note, never a second one
-            done["documents"] = [*drafted["documents"], note]
+            data = companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx)))
+        elif replaces:
+            # The firm's note listed the earlier draft's problems: left as it was, it would sit beside the
+            # revised document saying so. A new version says the check after this revision left nothing.
+            data = companion.docx([], {}, {}, lead=self.clean)
+        else:
+            return Done(done)
+        note = dict(ctx.keep(companion.NAME, data))
+        if replaces:
+            note["revises"] = companion.NAME  # a new version of the firm's note, never a second one
+        done["documents"] = [*drafted["documents"], note]
         return Done(done)
 
     def _check(self, ctx: Ctx) -> Outcome:
@@ -378,7 +393,7 @@ class Job:
             if not findings:
                 return self._filed_with_note(ctx, {**drafted, "revised": False}, [], _unchecked(drafted))
         if not findings:
-            return Done({**drafted, "findings": [], "revised": False})
+            return self._filed_with_note(ctx, {**drafted, "revised": False}, [], [])
         ctx.save({"findings": findings})
         revised = self._draft(ctx, "redraft", findings)
         if not isinstance(revised, Done):

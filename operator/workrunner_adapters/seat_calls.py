@@ -73,6 +73,9 @@ from typing import Any
 
 from workrunner_adapters import firm_rules
 from workrunner_adapters.names import fit_name
+from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
+from workrunner_adapters.seat_errors import error_code as error_code
+from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_scripts import (
     LIBRARY_SCRIPT,
     FILE_SCRIPT,
@@ -82,6 +85,14 @@ from workrunner_adapters.seat_scripts import (
 )
 
 SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
+#: The ops that only read the seat. One whose connection failed is asked again inside the run, READ_TRIES
+#: times READ_PAUSE_S apart: a revision's first read failed once on the twin and passed asked again alone
+#: (2026-12-06). A write (file, file_version, stop, deliver, ask) is asked once: it may have landed.
+READS = frozenset({"envelope", "pull_files", "pull_matter", "library", "rules", "read_sha"})
+READ_TRIES = 3
+READ_PAUSE_S = 10.0
+
+
 TIMEOUT_S = 900
 SPECS = "/var/lib/smd-config/specs"
 CONNECTOR_PYTHON = "/opt/connectors/smokeball/.venv/bin/python3"
@@ -138,10 +149,17 @@ class RealSeat:
         handler = getattr(self, f"op_{op}", None)
         if handler is None:
             return {"ok": False, "error": "no_such_op"}
-        try:
-            out = handler(**args)
-        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-            out = {"ok": False, "error": type(exc).__name__}
+        tries = READ_TRIES if op in READS else 1  # a write is never repeated here
+        for n in range(1, tries + 1):
+            try:
+                out = handler(**args)
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                out = {"ok": False, "error": error_code(exc)}
+                if n < tries and transient(exc):
+                    self.log(f"seat {op}: {out['error']}, try {n} of {tries}")
+                    time.sleep(READ_PAUSE_S)
+                    continue
+            break
         self.log(f"seat {op}: {'ok' if out.get('ok') else out.get('error')}")
         return out
 
@@ -168,15 +186,31 @@ class RealSeat:
 
     # -- the ops --------------------------------------------------------------------------------------
 
+    def _read_file(self, path: str) -> bytes | None:
+        """A root-only file's bytes, or None when the seat says it is not there. An answer with neither
+        mark raises SeatUnreachable: a dropped connection is never read as an absent file."""
+        q = shlex.quote(path)
+        script = f"if [ -e {q} ]; then echo {SENTINEL}HAVE; cat {q}; else echo {SENTINEL}NONE; fi"
+        out = self._root(["sh", "-c", script]).stdout
+        # The mark is looked for anywhere: whatever the ssh session printed first is not the file.
+        have, none = f"{SENTINEL}HAVE\n".encode(), f"{SENTINEL}NONE".encode()
+        if have in out:
+            return out.split(have, 1)[1]
+        if none in out:
+            return None
+        raise SeatUnreachable("no answer from the seat")
+
     def op_envelope(self, job: str) -> dict[str, Any]:
-        done = self._root(["cat", f"{self.layout['DRAFTING_QUEUE']}/{job}.json"])
-        if done.returncode != 0:
-            return {"ok": False, "error": "not_queued"}
-        return {"ok": True, "job": json.loads(done.stdout)}
+        data = self._read_file(f"{self.layout['DRAFTING_QUEUE']}/{job}.json")
+        if data is None:
+            return {"ok": False, "error": "not_queued"}  # proven absent: the queue file is not there
+        return {"ok": True, "job": json.loads(data)}
 
     def op_library(self, kind: str, base_dir: str, examples_dir: str) -> dict[str, Any]:
         done = self._root(["python3", "-I", "-c", LIBRARY_SCRIPT, SPECS, kind])
         got = self._payload(done.stdout)
+        if got.get("error") == "no_payload":
+            raise SeatUnreachable("no library from the seat")
         for folder, key in ((base_dir, "base"), (examples_dir, "examples")):
             for i, entry in enumerate(got.get(key) or []):
                 (Path(folder) / library_name(key, i + 1, entry)).write_bytes(base64.b64decode(entry["data"]))
@@ -190,8 +224,7 @@ class RealSeat:
         """The firm's wording and layout rules for this kind, as one numbered rules.txt (firm_rules.py)."""
         stores = {}
         for name in ("wording", "layout"):
-            done = self._root(["cat", f"{SPECS}/classes/work_product/{name}.json"])
-            stores[name] = done.stdout if done.returncode == 0 else b""
+            stores[name] = self._read_file(f"{SPECS}/classes/work_product/{name}.json") or b""
         text, count = firm_rules.compose(kind, stores["wording"], stores["layout"])
         Path(dest).write_text(text, encoding="utf-8")
         return {"ok": True, "rules": count}
@@ -286,19 +319,6 @@ class RealSeat:
         sha = self._remote_sha(matter_id, file_id)
         return {"ok": sha is not None, "sha256": sha, "folder_id": meta["folder_id"], "name": meta["name"]}
 
-    def op_find_filed(self, matter_id: str, name: str, sha256: str, size: int) -> dict[str, Any]:
-        """A file on the matter under ``name`` at ``size`` whose bytes are ``sha256``: its receipt, or
-        ``found: None`` when none is there now. Read only."""
-        from jobs.filing import full_name  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
-
-        listed = [f for f in self._ssh_seat().list_files(matter_id) if not f.get("deleted")]
-        for f in listed:
-            if full_name(f) == name and int(f.get("size") or -1) == int(size):
-                if self._remote_sha(matter_id, str(f["id"])) == sha256:
-                    found = {"folder_id": str(f.get("folderId") or ""), "file_id": str(f["id"]), "name": name}
-                    return {"ok": True, "found": {**found, "bytes": int(size), "sha256": sha256}}
-        return {"ok": True, "found": None}
-
     def _connector(self, script: str, *args: str) -> dict[str, Any]:
         """One connector script on the seat as the hermes user, through seat-probe.sh (it names the writer)."""
         code = f"import sys;sys.argv=['seat',{','.join(json.dumps(a) for a in args)}];exec({script!r})"
@@ -377,7 +397,15 @@ class RealSeat:
             # Exit 3: the stop is requested and not yet read back (jobs/stop.py ``_read_back``); asking
             # again reads it back, or answers "already stopped" (exit 0).
             done = self._root(argv)
-        return {"ok": done.returncode == 0, "error": None if done.returncode == 0 else f"stop_exit_{done.returncode}"}
+        if done.returncode != 0:
+            return {"ok": False, "error": f"stop_exit_{done.returncode}"}
+        # Exit 0 is also "already stopped by <someone>" and "already ended failed": only a stop read back
+        # as the work runner's own (jobs/stop.py prints who stopped it) lets this job be delivered.
+        lines = done.stdout.decode("utf-8", "replace").splitlines()
+        ours = any(
+            ln.startswith((f"after: state=stopped_by_smd by={BY} ", f"already stopped by {BY}:")) for ln in lines
+        )
+        return {"ok": True} if ours else {"ok": False, "error": "stopped_by_another"}
 
     @contextmanager
     def _placed(self, path: str, data: bytes, owner: str = "") -> Iterator[bool]:

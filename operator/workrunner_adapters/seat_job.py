@@ -377,18 +377,11 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     if marker.exists():
         return "already_delivered"
     got = seat("envelope", {"job": job_id})
-    kept = home / "envelope.json"
     if not got.get("ok"):
-        moved = got.get("error") == "not_queued" and kept.exists()
-        if moved and ended_finished(home, job_id):
-            # The seat job was stopped for its delivery and the delivery did not finish: finish it.
-            return finish_delivery(seat, home, job_id)
         return f"envelope_{got.get('error')}"
     job = got["job"]
     if job.get("job_id") != job_id:
         return "envelope_mismatch"
-    if not kept.exists():
-        kept.write_text(json.dumps(job))
     klass = str(job.get("document_class"))
     if unbuilt([klass]):
         return f"kind_not_built:{klass}"  # switched on with no kind in the pack: held and mailed, never skipped
@@ -420,19 +413,6 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     return finish_delivery(seat, home, job_id)
 
 
-def ended_finished(home: Path, job_id: str) -> bool:
-    """Whether the runner finished this seat job (its documents filed and read back)."""
-    db = home / "state" / "state.db"
-    if not db.exists():
-        return False
-    st = store.Store(db)
-    try:
-        row = st.conn.execute("SELECT id FROM jobs WHERE submit_key = ?", (job_id,)).fetchone()
-        return row is not None and ending(st.conn, int(row[0])) == "finished"
-    finally:
-        st.conn.close()
-
-
 def finish_delivery(seat: SeatCall, home: Path, job_id: str) -> str:
     """The filed documents recorded as the job's delivery, from what this job's home holds: its receipts
     (filed.json) and, for a revision, its delivered folder."""
@@ -462,7 +442,15 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv if argv is not None else sys.argv[1:])
     scratch = Path(args.home) / args.job_id / "readback"
     seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
-    end = run_job(args.job_id, home_root=Path(args.home), seat=seat, make_worker=walled, cap_usd=args.cap_usd)
+    # No agent run outlives the wall: each is held to the time left before the runner's own deadline.
+    deadline = STARTED + WALL_S - DELIVER_MARGIN_S
+    end = run_job(
+        args.job_id,
+        home_root=Path(args.home),
+        seat=seat,
+        make_worker=lambda: walled(deadline=deadline),
+        cap_usd=args.cap_usd,
+    )
     print(f"WORKRUNNER_END {args.job_id} {end}")
     return 0 if end in ("delivered", "already_delivered") else 1
 

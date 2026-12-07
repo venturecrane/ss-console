@@ -180,10 +180,11 @@ while IFS=$'\t' read -r ws app; do
           # Asked in the thread; nothing carries the firm's reply back to the job yet.
           echo "A drafting job on the $ws workspace waits on the firm: the Operator asked them ${reason#asked_firm:} in the requester's thread."
           echo "Nothing was filed. When the firm answers in that thread, carry the answer to the job; it stays waiting on the seat." ;;
-        finisher_partial|filing_in_flight|sent_unanswered|workrunner_help_readback_mismatch|workrunner_help_effect_unknown|workrunner_stop_*|workrunner_deliver_*|workrunner_wall_clock|crash_rc*)
+        finisher_partial|filing_in_flight|sent_unanswered|workrunner_help_readback_mismatch|workrunner_help_effect_unknown|workrunner_stop_*|workrunner_deliver_*|workrunner_wall_clock|workrunner_claim_stale|crash_rc*)
           # A filing may already be on the matter: a hand delivery would file beside it. The work runner's
           # codes here: a filing not proven at its read-back or cut short (help), its seat job not stopped
-          # or its delivery not recorded after filing, or the run stopped at the wall or crashed mid-way.
+          # or its delivery not recorded after filing, or the run stopped at the wall, crashed mid-way, or
+          # died with no ending at all (its claim stale).
           echo "A finisher stopped on a drafting job on the $ws workspace while a filing may be on the matter."
           echo "Do not finish by hand: check the ledger and the matter first; for a partial filing run drafting_job_finish_resume." ;;
         *)

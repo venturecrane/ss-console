@@ -13,10 +13,13 @@ A FILING IS WRITTEN DOWN BEFORE IT IS SENT. Its intent (name, sha256, size,
 and for a new version the file id) goes into ``filed.json`` before the seat is
 called, and the receipt replaces it when the call returns. A driver killed in
 between (a Machine restart during the upload or its read-back) leaves the
-intent, and the runner's lookup of that filing then finds it on the matter
-(a new file by name, size and sha256, seat_calls ``find_filed``; a new version
-by its file id's bytes, ``read_sha``) or, when it is not there, calls the
-filing unknown, which opens help: never None, so never a second copy.
+intent, and the runner's lookup of that filing never answers None, so it is
+never filed a second time. A new version is checked by its own file id's bytes
+(seat_calls ``read_sha``): the id is known, so the answer is about that file
+alone. A new file is never searched for on the matter: the same name, size and
+bytes can be another job's file (a findings note is the same bytes twice), and
+taking it would deliver another job's document. It is unknown, which opens
+help, and the tick mails it as a filing that may be on the matter.
 """
 
 from __future__ import annotations
@@ -131,21 +134,18 @@ class SeatDoorway:
         return self.seat("file", {**args, "name": path.name, "path": str(path)})
 
     def lookup(self, idem_key: str) -> dict[str, Any] | None:
-        """The filing's receipt; for one a kill cut short, found on the matter now, else unknown (help)."""
+        """The filing's receipt. For one a kill cut short: a new version read back by its file id, and
+        anything else unknown (help), never None."""
         held = self._held()
         entry = held.get(idem_key)
         if entry is None or not entry.get("in_flight"):
             return entry
-        if entry.get("version_of"):
-            got = self.seat("read_sha", {"matter_id": self.matter_id, "file_id": entry["version_of"]})
-            found = {"file_id": entry["version_of"], "folder_id": got.get("folder_id"), "name": got.get("name")}
-            found = found if got.get("ok") and got.get("sha256") == entry["sha256"] else None
-        else:
-            args = {"name": entry["document"], "sha256": entry["sha256"], "size": entry["bytes"]}
-            got = self.seat("find_filed", {"matter_id": self.matter_id, **args})
-            found = got.get("found") if got.get("ok") else None
-        if not found:
-            raise NotSupported("a filing cut short is not on the matter now: it may yet land, so a person looks")
+        if not entry.get("version_of"):
+            raise NotSupported("a new file cut short is never looked for by name: a person looks")
+        got = self.seat("read_sha", {"matter_id": self.matter_id, "file_id": entry["version_of"]})
+        if not got.get("ok") or got.get("sha256") != entry["sha256"]:
+            raise NotSupported("a new version cut short is not on its file now: it may yet land, so a person looks")
+        found = {"file_id": entry["version_of"], "folder_id": got.get("folder_id"), "name": got.get("name")}
         keep = {k: entry[k] for k in ("document", "role", "echo")}
         held[idem_key] = {**found, "bytes": entry["bytes"], "sha256": entry["sha256"], **keep}
         self.receipts.write_text(json.dumps(held, indent=1))

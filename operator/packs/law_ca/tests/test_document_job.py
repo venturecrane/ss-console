@@ -135,13 +135,15 @@ def test_4_a_kind_without_numbered_requests_keeps_findings_filed_under_requests(
 
 
 def test_5_the_checkers_words_never_become_a_request_or_a_heading_in_the_note(tmp_path: Path) -> None:
-    listed = [{"file": "Set.docx", "requests": ["1"]}, {"file": "Gone.docx", "requests": ["2"]}]
-    drafted = {"Set.docx": b"PK", "result.json": {"documents": listed}}
+    # A listed document that was never made now holds the job (test_a_listed_document_saved_under_another_name),
+    # so the check's words about a file nobody listed are what could still reach a heading.
+    drafted = {"Set.docx": b"PK", "result.json": {"documents": [{"file": "Set.docx", "requests": ["1"]}]}}
     stray = {"request": "Please read the whole set again", "findings": [{"code": "rule_broken"}]}
+    flagged = [{"code": "rule_broken", "rule": 1}]
     check = {
         "documents": [
-            {"file": "Set.docx", "requests": [{"request": "1", "verdict": "ok"}, stray]},
-            {"file": "Gone.docx", "requests": [{"request": "2", "findings": [{"code": "rule_broken", "rule": 1}]}]},
+            {"file": "Set.docx", "requests": [{"request": "1", "verdict": "ok"}, stray], "document_findings": flagged},
+            {"file": "Gone.docx", "requests": [{"request": "2", "findings": flagged}]},
         ]
     }
     ctx = Ctx(runs=_runs(drafted, check), tmp=tmp_path)
@@ -191,3 +193,23 @@ def test_a_file_name_that_is_not_a_string_makes_the_check_unusable_and_never_cra
     ctx = Ctx(runs=_runs(MEMO, check), tmp=tmp_path)
     checked = _through(GENERAL, ctx)
     assert {f["code"] for f in checked.result["noted"]} == {"could_not_read"}
+
+
+def test_a_listed_document_saved_under_another_name_holds_the_job_and_files_nothing(tmp_path: Path) -> None:
+    listed = [{"file": "Responses RFA 1.docx", "requests": ["1"]}]
+    drafted = {"Responses to RFA Set One.docx": b"PK", "result.json": {"documents": listed}}
+    ctx = Ctx(runs=_runs(drafted, {"documents": []}), tmp=tmp_path)
+    outcome = job.Job(RESPONSES, KINDS / "discovery_responses").run_step("draft", ctx)
+    assert isinstance(outcome, job.NeedHelp) and outcome.tried == "listed_not_made" and ctx.effects == []
+
+
+def test_a_clean_revision_files_a_new_version_of_the_firms_note_saying_nothing_is_left(tmp_path: Path) -> None:
+    import tomllib
+
+    clean = {"documents": [{"file": "Memo.docx", "document_findings": []}]}
+    ctx = Ctx(runs=_runs(MEMO, clean), tmp=tmp_path, revise=True, delivered=("Memo.docx", companion.NAME))
+    _through(GENERAL, ctx)
+    notes = [p for p in ctx.effects if p["name"] == companion.NAME]
+    assert len(notes) == 1 and notes[0]["revises"] == companion.NAME and notes[0]["role"] == "attorney_notes"
+    sentence = tomllib.loads((KINDS / "legal_memo" / "notes.toml").read_text())["clean"]["text"]
+    assert sentence in _note(ctx)
