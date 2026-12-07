@@ -47,3 +47,7 @@ entries:
     lines:
       - A staff request for matter records now covers documents asked for by kind as well as by name, such as every statement of one kind in a file, emails on the matter included. A document named by its title goes whole, exactly as the matter holds it.
     library_sha256: c8da7cee94f874b43a368e2b254323b0eba504fdb96611dd813d9dc2f7fe92a7
+  - id: 7
+    lines:
+      - A medical chronology that would go past the monthly page allowance is no longer refused. The request is taken and waits before any paid step until the overage the client agreed to is recorded, then it runs.
+    library_sha256: d78279da2fb62289d488d62260a886b25bc94236c9d83674902d1032b8d08969
