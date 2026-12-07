@@ -64,7 +64,7 @@ def lines(findings: list[dict[str, Any]], sentences: dict[str, str], rules: dict
         seen.add(key)
         where = f"Request {f['request']}: " if f.get("request") not in (None, "") else "The whole document: "
         said = sentences[str(f["code"])]
-        if f.get("code") == "rule_broken" and isinstance(f.get("rule"), int):
+        if f.get("code") == "rule_broken" and type(f.get("rule")) is int:  # true is not rule 1
             rule = int(f["rule"])
             said += f" Rule {rule}" + (f": {rules[rule]}" if rule in rules else ".")
         out.append((str(f.get("file") or "the documents"), where + said))
@@ -76,9 +76,10 @@ def _paragraph(text: str, *, bold: bool = False) -> str:
     return f'<w:p><w:r>{run}<w:t xml:space="preserve">{escape(text, quote=False)}</w:t></w:r></w:p>'
 
 
-def docx(findings: list[dict[str, Any]], sentences: dict[str, str], rules: dict[int, str]) -> bytes:
-    """The note as a Word file's bytes."""
-    body = [_paragraph(TITLE, bold=True), _paragraph(LEAD)]
+def docx(findings: list[dict[str, Any]], sentences: dict[str, str], rules: dict[int, str], lead: str = LEAD) -> bytes:
+    """The note as a Word file's bytes. ``lead`` is its opening sentence: a revision whose check left nothing
+    gives the kind's own sentence for that, with no findings under it."""
+    body = [_paragraph(TITLE, bold=True), _paragraph(lead)]
     current = None
     for document, line in lines(findings, sentences, rules):
         if document != current:

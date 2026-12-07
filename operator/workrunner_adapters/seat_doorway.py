@@ -1,0 +1,158 @@
+"""The client's practice system as the runner sees it, for one seat job: reads and filing on its matter.
+
+Reads are the folders the driver laid out (seat_job ``lay_out``). Filing puts
+each document on the job's own matter and reads it back by sha256; any other
+matter is refused before the seat is called. On a revision a document that
+``revises`` a delivered one is filed as a new version of that file id, in
+place (seat_calls ``file_version``); any other is filed new in the delivered
+folder. The read-back answers in the payload's own terms, ``revises`` and
+``role`` included, since the runner compares the two whole
+(workrunner/core/effects.py ``_confirm``).
+
+A FILING IS WRITTEN DOWN BEFORE IT IS SENT. Its intent (name, sha256, size,
+and for a new version the file id) goes into ``filed.json`` before the seat is
+called, and the receipt replaces it when the call returns. A driver killed in
+between (a Machine restart during the upload or its read-back) leaves the
+intent, and the runner's lookup of that filing never answers None, so it is
+never filed a second time. A new version is checked by its own file id's bytes
+(seat_calls ``read_sha``): the id is known, so the answer is about that file
+alone. A new file is never searched for on the matter: the same name, size and
+bytes can be another job's file (a findings note is the same bytes twice), and
+taking it would deliver another job's document. It is unknown, which opens
+help, and the tick mails it as a filing that may be on the matter.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from workrunner.core.kept import read_kept
+from workrunner.core.spend import parse_call_idem_key
+from workrunner.ports.errors import NotSupported, ReceiverError
+from workrunner_adapters.rehearse_job import library_counts
+from workrunner_adapters.seat_calls import SeatCall
+
+#: A filing that failed before any byte reached the seat's connector: safe to try again.
+NOTHING_SENT = ("spool_failed", "no_such_op")
+
+
+class SeatDoorway:
+    """The client's practice system as the runner sees it: folders laid out for reads, filing on one matter."""
+
+    def __init__(
+        self,
+        *,
+        seat: SeatCall,
+        matter: str,
+        matter_id: str,
+        folders: dict[str, Path],
+        home: Path,
+        folder: str = "",
+        delivered: dict[str, Any] | None = None,
+    ) -> None:
+        self.seat, self.matter, self.matter_id, self.folders, self.home = seat, matter, matter_id, folders, home
+        self.receipts = home / "filed.json"
+        #: The name a new folder is made under; a revision files into its delivered folder instead.
+        self.folder = folder
+        #: A revision's delivered documents: {"folder_id", "files": {file id: {"name", "base_sha256"}}}.
+        self.delivered = delivered
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        if target == "library" and query.get("matter") == self.matter:
+            return library_counts(self.folders)
+        if query.get("matter") != self.matter or target not in self.folders:
+            raise KeyError(f"no read {target!r} for this job's matter")
+        return {"path": str(self.folders[target])}
+
+    def _held(self) -> dict[str, Any]:
+        return json.loads(self.receipts.read_text()) if self.receipts.exists() else {}
+
+    def perform(self, idem_key: str, verb: str, target: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if verb != "file_document" or target != self.matter or payload.get("matter") != self.matter:
+            raise ReceiverError("refused: a filing for another matter, or not a filing")
+        data = read_kept(self.home / "state", parse_call_idem_key(idem_key)[0], payload)
+        held = self._held()
+        name = Path(str(payload["name"])).name
+        intent = {"in_flight": True, "document": name, "sha256": hashlib.sha256(data).hexdigest()}
+        intent |= {"bytes": len(data), "version_of": self._revises(payload), **self._said(payload)}
+        held[idem_key] = intent
+        self.receipts.write_text(json.dumps(held, indent=1))
+        with tempfile.TemporaryDirectory(dir=self.home) as scratch:
+            path = Path(scratch) / name
+            path.write_bytes(data)
+            got = self._file(held, payload, path)
+        if not got.get("ok") and got.get("error") in NOTHING_SENT:
+            del held[idem_key]  # nothing reached the matter: no intent is left, and the runner may try again
+            self.receipts.write_text(json.dumps(held, indent=1))
+            raise ReceiverError(f"filing {got.get('error')}")
+        if not got.get("ok"):
+            # It may be on the matter and was not proven there: never sent again, and the read-back
+            # below cannot match, so a person looks (help), never a second copy.
+            got = {**got, "name": path.name, "bytes": len(data), "sha256": "unproven"}
+        held[idem_key] = {**{k: got.get(k) for k in ("folder_id", "file_id", "name", "bytes", "sha256")}}
+        held[idem_key] |= {"document": name, **self._said(payload)}
+        self.receipts.write_text(json.dumps(held, indent=1))
+        return held[idem_key]
+
+    @staticmethod
+    def _said(payload: dict[str, Any]) -> dict[str, Any]:
+        """What the payload said, kept so the read-back answers in its terms (its revises and role), and the
+        role the delivery record files it under."""
+        role = "attorney_notes" if payload.get("role") == "attorney_notes" else "draft"
+        return {"role": role, "echo": {k: payload[k] for k in ("revises", "role") if k in payload}}
+
+    def _revises(self, payload: dict[str, Any]) -> str | None:
+        """The file id of the delivered document this payload's document is a new version of, if any."""
+        revises = payload.get("revises")
+        if self.delivered is None or not revises:
+            return None
+        ids = [fid for fid, e in self.delivered["files"].items() if e["name"] == str(revises)]
+        return ids[0] if len(ids) == 1 else None
+
+    def _file(self, held: dict[str, Any], payload: dict[str, Any], path: Path) -> dict[str, Any]:
+        """One document onto the matter: a new version of the delivered file it revises, else a new file."""
+        if self.delivered is not None and payload.get("revises"):
+            # The drafter names the laid-out file; each name stands for one file id (seat_revise.py).
+            file_id = self._revises(payload)
+            if file_id is None:
+                # Names no delivered document: nothing is sent, and the unmatched read-back opens help.
+                return {"ok": False, "error": "revises_unknown"}
+            entry = self.delivered["files"][file_id]
+            args = {"matter_id": self.matter_id, "file_id": file_id, "base_sha256": entry["base_sha256"]}
+            return self.seat("file_version", {**args, "path": str(path)})
+        # A revision's new file goes in the folder its delivery was recorded in, not wherever staff have
+        # since moved a revised file; a fresh draft's go in the one folder its first filing made.
+        if self.delivered is not None:
+            folder = str(self.delivered["folder_id"])
+        else:
+            folder = next((r["folder_id"] for r in held.values() if r.get("folder_id")), "")
+        args = {"matter_id": self.matter_id, "folder_id": folder, "folder_name": self.folder}
+        return self.seat("file", {**args, "name": path.name, "path": str(path)})
+
+    def lookup(self, idem_key: str) -> dict[str, Any] | None:
+        """The filing's receipt. For one a kill cut short: a new version read back by its file id, and
+        anything else unknown (help), never None."""
+        held = self._held()
+        entry = held.get(idem_key)
+        if entry is None or not entry.get("in_flight"):
+            return entry
+        if not entry.get("version_of"):
+            raise NotSupported("a new file cut short is never looked for by name: a person looks")
+        got = self.seat("read_sha", {"matter_id": self.matter_id, "file_id": entry["version_of"]})
+        if not got.get("ok") or got.get("sha256") != entry["sha256"]:
+            raise NotSupported("a new version cut short is not on its file now: it may yet land, so a person looks")
+        found = {"file_id": entry["version_of"], "folder_id": got.get("folder_id"), "name": got.get("name")}
+        keep = {k: entry[k] for k in ("document", "role", "echo")}
+        held[idem_key] = {**found, "bytes": entry["bytes"], "sha256": entry["sha256"], **keep}
+        self.receipts.write_text(json.dumps(held, indent=1))
+        return held[idem_key]
+
+    def read_back(self, idem_key: str, receipt: dict[str, Any]) -> dict[str, Any]:
+        """The filing as the seat read it back, in the payload's own terms; a changed sha256 is a mismatch."""
+        name = receipt.get("document") or receipt["name"]
+        held = {"name": name, "sha256": receipt["sha256"], "size": receipt["bytes"], "matter": self.matter}
+        return {**held, **(receipt.get("echo") or {})}
