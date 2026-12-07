@@ -96,6 +96,7 @@ DOCUMENT_CLASSES = (
     "minors_compromise",
     "trial_binder",
     "production_list",
+    "medical_chronology",
 )
 
 #: The registry's variants, for the kinds that have them (the rest have none).
@@ -121,10 +122,18 @@ EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {
         "requests_for_admission",
     ),
 }
-#: The kinds the drafting lane reads examples for (``jobs/library_setup/stock.
-#: EXAMPLE_KINDS``, pinned by the same test): an example of any other kind, a
-#: demand's say, would sit in the library and never be read.
-EXAMPLE_KINDS = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
+#: The kinds a job reads examples for, the drafting lane's and the chronology
+#: job's (``jobs/library_setup/stock.EXAMPLE_KINDS``, pinned by the same test):
+#: an example of any other kind, a demand's say, would sit in the library and
+#: never be read.
+EXAMPLE_KINDS = (
+    "mediation_brief",
+    "discovery_set",
+    "discovery_response",
+    "memo",
+    "depo_outline",
+    "medical_chronology",
+)
 #: A demand prototype's tag, the only words its body may hold (``demand/house.py``).
 PROTO_TAG = re.compile(r"\APROTO:\w+\Z")
 #: Why a prototypes file with no declared tag is refused.

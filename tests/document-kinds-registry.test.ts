@@ -3,8 +3,9 @@
  * one list of kinds of document the Operator makes in a firm's Word files.
  * Every other copy of that list is read here, out of its own file, and must
  * agree with it: equal where the copy means "every kind", a subset where the
- * copy is one path's kinds (the drafting lane makes five of the eight; the
- * demand lane and the chat tool make the others).
+ * copy is one path's kinds (the drafting lane makes five; the demand lane and
+ * the chat tool make the others, and the chronology job alone makes the medical
+ * chronology, which is why the renderer's copies are the chat_tool kinds).
  *
  * Each pinned copy is read from source, never restated here, so editing any one
  * of them to disagree fails this file. The last block proves the comparison
@@ -23,7 +24,7 @@ interface Kind {
   variant_readers?: Record<string, string>
 }
 
-const PRODUCERS = ['chat_tool', 'drafting_job', 'demand_job'] as const
+const PRODUCERS = ['chat_tool', 'drafting_job', 'demand_job', 'chronology_job'] as const
 
 const read = (p: string) => readFileSync(p, 'utf-8')
 
@@ -34,6 +35,8 @@ const registry = parseYaml(read('operator/contracts/document-kinds.yaml')) as {
 const KINDS = registry.kinds.map((k) => k.key)
 const byProducer = (p: string) =>
   registry.kinds.filter((k) => k.produced_by.includes(p)).map((k) => k.key)
+/** The kinds a chat turn makes: the renderer's classes. A kind only a job makes is not one of them. */
+const RENDERED = byProducer('chat_tool')
 
 /** The quoted members of the first match of ``list`` (a literal regex whose group 1 is the list body). */
 function members(path: string, list: RegExp, quote: RegExp): string[] {
@@ -120,10 +123,10 @@ function disagreement(
 }
 
 describe('the registry itself', () => {
-  it('declares thirteen kinds, each once, each with a known producer', () => {
+  it('declares fourteen kinds, each once, each with a known producer', () => {
     expect(registry.version).toBe(1)
-    expect(KINDS).toHaveLength(13)
-    expect(new Set(KINDS).size).toBe(13)
+    expect(KINDS).toHaveLength(14)
+    expect(new Set(KINDS).size).toBe(14)
     for (const k of registry.kinds) {
       expect(k.library_title, k.key).toMatch(/^[A-Z][A-Za-z ]+$/)
       expect(Array.isArray(k.variants), k.key).toBe(true)
@@ -193,8 +196,8 @@ describe('every copy of the kind list agrees with the registry', () => {
   const LEDGER = 'operator/workspace_broker/drafting_ledger.py'
   const LANE = 'operator/hermes-smd-overlay/plugins/hermes-smd-lanes/drafting.py'
 
-  it("the renderer's DOCUMENT_CLASSES is the registry, in its order", () => {
-    expect(disagreement(members(DOCX, PY_DOCUMENT_CLASSES, DQ), KINDS, 'ordered')).toBeNull()
+  it("the renderer's DOCUMENT_CLASSES is the registry's chat_tool kinds, in its order", () => {
+    expect(disagreement(members(DOCX, PY_DOCUMENT_CLASSES, DQ), RENDERED, 'ordered')).toBeNull()
   })
 
   it("the library's CLASS_TITLES names every kind by its library title", () => {
@@ -216,8 +219,20 @@ describe('every copy of the kind list agrees with the registry', () => {
     expect(disagreement(members(ACCEPT, PY_DOCUMENT_CLASSES, DQ), KINDS, 'ordered')).toBeNull()
   })
 
-  it('every kind is made by the chat tool, which accepts the renderer list', () => {
-    expect(disagreement(byProducer('chat_tool'), KINDS, 'equal')).toBeNull()
+  it('every kind is made by the chat tool but the chronology, which only its job makes', () => {
+    // A medical chronology is made by the chronology job alone (packs/law_ca/chronology):
+    // no chat turn renders one, so it is in the library's lists and not the renderer's.
+    expect(byProducer('chronology_job')).toEqual(['medical_chronology'])
+    expect(registry.kinds.find((k) => k.key === 'medical_chronology')?.produced_by).toEqual([
+      'chronology_job',
+    ])
+    expect(
+      disagreement(
+        RENDERED,
+        KINDS.filter((k) => k !== 'medical_chronology'),
+        'ordered'
+      )
+    ).toBeNull()
   })
 
   it("the drafting ledger's kinds are exactly the registry's drafting_job kinds, a subset of all", () => {
@@ -268,32 +283,34 @@ describe('every copy of the kind list agrees with the registry', () => {
     expect(problems).toEqual([])
   })
 
-  it("the library-sequence test's renderer list is every kind", () => {
+  it("the library-sequence test's renderer list is every kind a chat turn makes", () => {
     expect(
       disagreement(
         members('tests/self-initiation-sequence.test.ts', TS_DOCUMENT_CLASSES, /'([a-z_]+)'/g),
-        KINDS,
+        RENDERED,
         'equal'
       )
     ).toBeNull()
   })
 
-  it("the drafting discipline's document_class sentence names every kind", () => {
+  it("the drafting discipline's document_class sentence names every kind a chat turn makes", () => {
     const text = read('operator/templates/drafting/drafting-discipline.md').replace(/\s+/g, ' ')
     const m = text.match(/with a `document_class` \(([^)]*)\)/)
     if (!m) throw new Error('the document_class sentence is gone from drafting-discipline.md')
     const listed = [...m[1].matchAll(/`([a-z_]+)`/g)].map((x) => x[1])
-    expect(disagreement(listed, KINDS, 'equal')).toBeNull()
+    expect(disagreement(listed, RENDERED, 'equal')).toBeNull()
   })
 
-  it("the establishment skill's class table and its description name every kind", () => {
+  it("the establishment skill's class table and its description name every kind the renderer knows", () => {
     const skill = read('operator/skills/document-library-establishment/SKILL.md')
     const table = [...skill.matchAll(/^\| `([a-z_]+)`\s+\|/gm)].map((x) => x[1])
-    expect(disagreement(table, KINDS, 'ordered')).toBeNull()
+    expect(disagreement(table, RENDERED, 'ordered')).toBeNull()
     const desc = skill.replace(/\s+/g, ' ').match(/drafting renderer knows \(([^)]*)\)/)
     if (!desc) throw new Error('the class list is gone from the skill description')
     const names = desc[1].split(',').map((s) => s.trim())
-    const titles = registry.kinds.map((k) => k.library_title.toLowerCase())
+    const titles = registry.kinds
+      .filter((k) => RENDERED.includes(k.key))
+      .map((k) => k.library_title.toLowerCase())
     expect(disagreement(names, titles, 'ordered')).toBeNull()
   })
 })
