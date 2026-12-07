@@ -41,7 +41,11 @@ decision needs, and these two commands are the decision:
   patient names; it is stored on the seat, never shown on the console.
 
 What approve and decline refuse: a job not held on the page allowance; a job the daemon is
-running or has queued; a decision already recorded for this hold.
+running or has queued; a decision already recorded for this hold. Approve also
+refuses (2026-12-05) when the hold's projected cost of reading the pages would not
+fit the month's ``monthly_budget_usd`` or the job's cap: approved, the job would
+hold on that dollar limit instead, and no command releases a dollar hold, so the
+limit is raised first and the job waits in this hold meanwhile.
 """
 
 from __future__ import annotations
@@ -110,12 +114,16 @@ def _figures(outcomes: list[Any]) -> dict[str, int] | None:
     return None
 
 
-def _matter_number(d: Any, job_id: str) -> str:
+def _envelope(d: Any, job_id: str) -> dict[str, Any]:
     try:
         env = json.loads((d.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return "?"
-    return str((env.get("matter") or {}).get("number") or "?")
+        return {}
+    return env if isinstance(env, dict) else {}
+
+
+def _matter_number(d: Any, job_id: str) -> str:
+    return str((_envelope(d, job_id).get("matter") or {}).get("number") or "?")
 
 
 def alert_detail(job_id: str, matter: str, fig: dict[str, int]) -> str:
@@ -165,13 +173,58 @@ def _check_held(d: Any, job_id: str, by: str) -> tuple[dict[str, Any], dict[str,
     return row, st
 
 
+def _dollar_refusal(d: Any, job_id: str, row: dict[str, Any], hold: dict[str, Any]) -> str | None:
+    """Why an approval would only move the job into a dollar hold, or None.
+
+    An approved job whose reading the month's budget (or the job's cap) cannot
+    pay for holds at its first paid stage on ``monthly_budget_usd`` (or
+    ``per_job_cap_usd``), a hold nothing can release: neither approve nor the
+    resume takes it, and the daemon never re-queues it (2026-12-05). So the
+    approval is refused while the job is still in the page-allowance hold, the
+    one hold an approval releases. The figure is the hold's ``projected_cents``,
+    the cost of READING the job's pages only; the later paid stages are not in
+    it, so passing here is necessary, not sufficient. Same comparisons as
+    ``limits.check_before_paid``."""
+    from . import config as config_mod
+
+    try:
+        cfg = config_mod.load(getattr(d, "firm_config", None))
+    except config_mod.ConfigError as exc:
+        return f"the firm config could not be read to check the cost limits ({exc}); nothing was written"
+    proj = int(hold.get("projected_cents") or 0)
+    month = int(d.broker.allowance().get("cents_used") or 0)
+    budget = int(round(cfg.monthly_budget_usd * 100))
+    if month >= budget or month + proj > budget:
+        return (
+            f"approving would only hold job {job_id} on monthly_budget_usd: reading its pages is projected at "
+            f"{proj:,} cents and {month:,} of the month's {budget:,} cents are used. Raise monthly_budget_usd in "
+            "the firm's medchron-firm.yaml first, then approve; the job stays held on the page allowance"
+        )
+    cap = cfg.per_job_cap_usd
+    env_cap = _envelope(d, job_id).get("cap_usd")
+    if isinstance(env_cap, (int, float)) and not isinstance(env_cap, bool):
+        cap = min(cap, float(env_cap))
+    cap_cents, spent = int(round(cap * 100)), int(row.get("cents") or 0)
+    if spent >= cap_cents or spent + proj > cap_cents:
+        return (
+            f"approving would only hold job {job_id} on per_job_cap_usd: reading its pages is projected at "
+            f"{proj:,} cents, {spent:,} are spent and the job's cap is {cap_cents:,} cents. Raise the cap first "
+            "(per_job_cap_usd in the firm's medchron-firm.yaml, or the job's own cap_usd), then approve; the job "
+            "stays held on the page allowance"
+        )
+    return None
+
+
 def plan_approve(d: Any, job_id: str, *, by: str, pages: int | None) -> dict[str, Any]:
-    _row, st = _check_held(d, job_id, by)
+    row, st = _check_held(d, job_id, by)
     raw = st.get("allowance_hold")
     hold: dict[str, Any] = raw if isinstance(raw, dict) else {}
     n = pages if pages is not None else hold.get("over")
     if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
         raise Refused("the hold carries no overrun figure; name the pages to approve with --pages N (N > 0)")
+    dollars = _dollar_refusal(d, job_id, row, hold)
+    if dollars is not None:
+        raise Refused(dollars)
     attempt = int(st.get("attempts") or 1)
     return {
         "job_id": job_id,
