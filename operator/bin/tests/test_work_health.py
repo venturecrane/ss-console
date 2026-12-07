@@ -1403,3 +1403,64 @@ def test_the_could_not_shortfall_is_not_listed_twice():
     }
     items, _ = src.shortfall_items(SEAT, [row], CFG, NOW, [])
     assert items == []
+
+
+# -- a lane SMD closed on purpose: the work runner takes it (2026-12-07) ---------------
+
+CHRON = "medical-chronology-maintainer"
+
+
+def test_a_job_waiting_on_a_revoked_lane_is_the_work_runners_not_a_proof_to_run():
+    """The firm's seat, 12:23 MST: a chronology waited on a lane revoked because the work
+    runner in the firm's workspace takes that kind, and the reading said "waiting on SMD's
+    proof run" with the proof command, the one act that would send it down the closed
+    route. FALSIFIER: drop the revoked check in ``job_items`` and this reads proof run."""
+    note = f"lane_unproven: {CHRON}"
+    fresh = [_job("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=20), job_id="M1", reason=note)]
+    assert wh.job_items(SEAT, fresh, CFG, NOW, revoked={CHRON}) == []  # the pickup has not had its hour yet
+    late = [_job("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=2), job_id="M1", reason=note)]
+    items = wh.job_items(SEAT, late, CFG, NOW, revoked={CHRON})
+    assert _kinds(items) == ["job_held"]
+    assert "waiting for the work runner in the firm's workspace: medical-chronology-maintainer" in items[0].what
+    assert "ops-machine.md" in items[0].todo
+    assert "proof" not in items[0].what + items[0].todo and "lane-proof.sh" not in items[0].todo
+
+
+def test_a_drafting_job_on_a_revoked_lane_reads_from_the_seats_card():
+    rows = [_job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3))]
+    card = {
+        "job_lane": "drafting",
+        "lane_key": "document-drafter.memo",
+        "event_at": (NOW - timedelta(hours=3) + timedelta(seconds=40)).isoformat(),
+    }
+    items = wh.job_items(SEAT, rows, CFG, NOW, None, [card], revoked={"document-drafter.memo"})
+    assert _kinds(items) == ["job_held"] and "waiting for the work runner" in items[0].what
+
+
+def test_a_job_the_workspace_took_is_not_waiting_on_a_proof():
+    """After the take the newest row is RUNNING with a ``workrunner`` reason: the job
+    runs in the firm's workspace. FALSIFIER: read any lane note in the job's history and
+    this running job reads "waiting on SMD's proof run"."""
+    rows = [
+        _job("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=50), job_id="M2"),
+        _job("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=49), job_id="M2", reason=f"lane_unproven: {CHRON}"),
+        _job("MEDCHRON", "RUNNING", NOW - timedelta(minutes=30), job_id="M2",
+             reason=f"workrunner: taken by the firm's workspace ({CHRON})"),
+    ]  # fmt: skip
+    for revoked in (set(), {CHRON}):
+        assert wh.job_items(SEAT, rows, CFG, NOW, revoked=revoked) == []
+
+
+def test_the_seats_authored_revocations_are_read_from_the_checkout(tmp_path):
+    from bin.lib import work_health_revoked as rv
+
+    (tmp_path / "seat-a").mkdir()
+    (tmp_path / "seat-a" / "lane-proofs.yaml").write_text(
+        "schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.memo\n    why: closed\n    taken_by: workrunner\n"
+        "  - key: demand-letter-drafter\n    why: a defect, fix first\n"
+    )
+    # Only the work runner's: a lane closed for a defect reads as it always did.
+    assert rv.revoked_keys("seat-a", tmp_path) == {"document-drafter.memo"}
+    assert rv.revoked_keys("no-such-seat", tmp_path) == set()
+    firm = rv.revoked_keys(SEAT)  # the firm's own file, this checkout
+    assert {"document-drafter.memo", CHRON, f"{CHRON}.update_delivered"} <= firm

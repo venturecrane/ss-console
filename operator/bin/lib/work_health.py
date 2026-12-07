@@ -34,7 +34,7 @@ from typing import Any, Optional
 
 import yaml
 
-from bin.lib import job_lanes, seat_purpose, work_health_drafting, work_health_smd_holds
+from bin.lib import job_lanes, seat_purpose, work_health_drafting, work_health_revoked, work_health_smd_holds
 
 CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "work-health.yaml"
 
@@ -296,6 +296,9 @@ class Job:
     #: files-pulled count changed, 2026-11-24). A long pull that keeps moving is
     #: not stuck; one whose count froze is, from the last move. Not a state.
     moved: Optional[datetime] = None
+    #: The lane key the job's lane-gate note names (``lane_unproven: <key>``), a code key
+    #: only: what ``work_health_revoked`` matches against the seat's revoked lanes.
+    lane_note: Optional[str] = None
     #: Who finished a job delivered after a hold or failure: "operator" when the
     #: finisher filed it (``finished_by`` on its DELIVERED row), else a person.
     finished_by: Optional[str] = None
@@ -370,6 +373,7 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         if state == "DELIVERED":  # every code it carries: an exhibit hold and a firm rule's defect both
             token = work_health_drafting.carried(lane, md.get("reason")) or token
         job.events.append((ts, state, token))
+        job.lane_note = work_health_revoked.note_key(md.get("reason")) or job.lane_note
         if state == "DELIVERED":
             job.finished_by = "operator" if md.get("finished_by") == "operator" else None
         if isinstance(md.get("matter_number"), str) and md["matter_number"]:
@@ -446,26 +450,6 @@ def load_closed(path: Path = CLOSED_PATH) -> set[tuple[str, str]]:
     return out
 
 
-def _lane_hold(job: Job, holds: Optional[list[dict]]) -> Optional[str]:
-    """The lane key a queued job is held on by the lane gate (PR #3148), or None.
-
-    Medchron writes the hold as a second SUBMITTED row with reason
-    "lane_unproven: <key>". The other lanes record it as a same-state ledger
-    note, which writes NO audit row, so their signal is the seat's
-    ``lane_unproven`` request card (D1 operator_request_cards, job_lane set)
-    for the same lane at the job's submit time."""
-    for _t, _s, reason in reversed(job.events):
-        if reason and reason.startswith("lane_unproven"):
-            return "unproven lane"
-    for card in holds or []:
-        at = parse_ts(card.get("event_at"))
-        if card.get("job_lane") != job.lane or at is None:
-            continue
-        if job.submitted_at - timedelta(minutes=5) <= at <= job.submitted_at + timedelta(minutes=30):
-            return str(card.get("lane_key") or "unproven lane")
-    return None
-
-
 def _queue_clock(job: Job, jobs: list[Job], cfg: Config, now: datetime) -> Optional[datetime]:
     """When a queued job's wait began to count, or None while it is still
     rightly waiting.
@@ -506,8 +490,12 @@ def job_items(
     now: datetime,
     closed: Optional[set[tuple[str, str]]] = None,
     holds: Optional[list[dict]] = None,
+    revoked: Optional[set[str]] = None,
 ) -> list[Item]:
+    """``revoked``: the lane keys the seat's authored file revokes (a job waiting on one
+    is the work runner's, ``work_health_revoked``); None reads them from this checkout."""
     jobs = jobs_from_rows(rows)
+    closed_lanes = work_health_revoked.revoked_keys(seat) if revoked is None else revoked
     out: list[Item] = []
     for job in jobs:
         if closed and (seat, job.job_id) in closed:
@@ -515,7 +503,11 @@ def job_items(
         ts, state, reason = job.last
         lane = cfg.lanes[job.lane]
         name = _job_name(job, cfg)
-        lane_key = _lane_hold(job, holds) if state in IN_FLIGHT else None
+        lane_key = work_health_revoked.lane_hold(job, holds, parse_ts) if state in IN_FLIGHT else None
+        waiting = work_health_revoked.closed_wait(seat, job, name, lane_key, closed_lanes, now, item)
+        if waiting is not None:  # a lane SMD closed on purpose: the work runner's, never a proof to run
+            out += waiting
+            continue
         if lane_key:
             # Held by the lane gate (PR #3148) until SMD's proof run: waiting,
             # not running and not stuck.

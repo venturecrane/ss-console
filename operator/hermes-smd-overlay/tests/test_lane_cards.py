@@ -273,3 +273,97 @@ def test_the_rule_matches_the_contract_cases_ss_console_also_reads(tmp_path):
         (d / "lane-proofs.runtime.json").write_text(json.dumps({"events": case["events"]}))
         p = lane_proofs.load(d)
         assert {k: p.is_proven(k) for k in case["expect"]} == case["expect"], case["name"]
+
+
+# -- a lane SMD closed on purpose: the work runner takes it (2026-12-07) -------------------
+
+CLOSED_WHY = "Closed on the Captain's yes: the work runner in the firm's workspace takes this kind."
+
+
+def test_a_runtime_revocation_reads_revoked_with_its_why_and_when(ledger, tmp_path):
+    """The firm's seat, 12:23 MST: a chronology waited on a lane revoked at runtime,
+    and the card said it had never been proven. FALSIFIER: read only the authored
+    file's revoked list and this card says never_proven, with no why."""
+    _hold(ledger, "medchron_jobs", "medical-chronology-maintainer")
+    events = [
+        {"event": "proven", "key": "medical-chronology-maintainer", "at": "2026-09-24T17:00:00Z"},
+        {
+            "event": "revoked",
+            "key": "medical-chronology-maintainer",
+            "why": CLOSED_WHY,
+            "at": "2026-12-07T15:02:11Z",
+            "taken_by": "workrunner",
+        },
+    ]
+    cards = _lane_cards(
+        _decide(ledger, [_request(minutes_ago=2)], _proofs(tmp_path, events=events))
+    )
+    assert len(cards) == 1
+    assert cards[0]["lane"] == {
+        "key": "medical-chronology-maintainer",
+        "job_lane": "medchron",
+        "held_job": HELD,
+        "why": "revoked",
+        "revoked_why": CLOSED_WHY,
+        "revoked_at": "2026-12-07T15:02:11Z",
+        "revoked_taken_by": "workrunner",
+    }
+
+
+def test_an_authored_revocation_carries_its_why(ledger, tmp_path):
+    _hold(ledger, "drafting_jobs", "document-drafter.memo")
+    d = tmp_path / "proofs"
+    d.mkdir(exist_ok=True)
+    (d / "lane-proofs.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "schema": 1,
+                "lanes": {},
+                "revoked": [{"key": "document-drafter.memo", "why": CLOSED_WHY}],
+            }
+        )
+    )
+    cards = _lane_cards(_decide(ledger, [_request(minutes_ago=2)], lane_proofs.load(d)))
+    assert cards[0]["lane"]["why"] == "revoked" and cards[0]["lane"]["revoked_why"] == CLOSED_WHY
+    assert cards[0]["lane"]["revoked_at"] == ""
+    # No taker named: the console's closed-kind card, never the work runner's.
+    assert "revoked_taken_by" not in cards[0]["lane"]
+
+
+@pytest.mark.parametrize(
+    ("taken", "carried"), [("workrunner", "workrunner"), ("someone", None), (None, None)]
+)
+def test_only_a_revocation_naming_the_work_runner_carries_its_taker(
+    ledger, tmp_path, taken, carried
+):
+    """Who takes a closed kind is explicit data on the revocation, never read from its why."""
+    _hold(ledger, "drafting_jobs", "document-drafter.memo")
+    d = tmp_path / "proofs"
+    d.mkdir(exist_ok=True)
+    entry = {
+        "key": "document-drafter.memo",
+        "why": CLOSED_WHY,
+        **({"taken_by": taken} if taken else {}),
+    }
+    (d / "lane-proofs.yaml").write_text(
+        yaml.safe_dump({"schema": 1, "lanes": {}, "revoked": [entry]})
+    )
+    lane = _lane_cards(_decide(ledger, [_request(minutes_ago=2)], lane_proofs.load(d)))[0]["lane"]
+    assert lane.get("revoked_taken_by") == carried
+
+
+def test_a_lane_proven_again_after_a_runtime_revocation_is_not_revoked(tmp_path):
+    p = _proofs(
+        tmp_path,
+        events=[
+            {
+                "event": "revoked",
+                "key": "negotiation-watch",
+                "why": "x",
+                "at": "2026-12-01T00:00:00Z",
+            },
+            {"event": "proven", "key": "negotiation-watch", "at": "2026-12-02T00:00:00Z"},
+        ],
+    )
+    assert p.is_proven("negotiation-watch") and p.revocation("negotiation-watch") == {}
+    assert p.why("never-heard-of-it") == "never_proven" and p.revocation("never-heard-of-it") == {}
