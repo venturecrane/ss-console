@@ -1,0 +1,23 @@
+"""The worker stand-in: runs an injected callable on the task, and counts its runs so a replay is visible."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from workrunner.ports.worker import WorkerReply, WorkTask
+
+Job = Callable[[WorkTask], WorkerReply]
+
+
+def _nothing(task: WorkTask) -> WorkerReply:
+    return WorkerReply(ok=False, error_code="no_output")
+
+
+class StandinWorker:
+    def __init__(self, job: Job = _nothing) -> None:
+        self.job = job
+        self.runs: list[str] = []
+
+    def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
+        self.runs.append(idem_key)
+        return self.job(task)

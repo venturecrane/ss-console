@@ -43,6 +43,7 @@ operator/
 ├── safety_substrate/               # citation refusal, fabrication filter, adversarial tests
 ├── skills/                         # canonical SKILL.md library
 ├── connectors/                     # BUILD wrappers — only filevine/, lawpay/, no_pm/ per ADR 0020
+├── workrunner/                     # the rebuilt job runner (ADR 0108); runs made-up jobs only until a later piece moves a kind of work onto it
 ├── templates/                      # Dockerfile, fly.toml.template, bootstrap.sh
 ├── bin/                            # provision-customer.sh, pause-customer.sh, fleet (releases; skill rollback = fleet release --skills <previous>)
 ├── fixtures/                       # synthetic data per vertical

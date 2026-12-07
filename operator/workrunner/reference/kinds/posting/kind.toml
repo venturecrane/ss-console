@@ -1,0 +1,33 @@
+# An entry prepared and posted to an outside board; the level decides if an approver holds it.
+kind = "posting"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+[inputs.entry]
+type = "str"
+
+[cost]
+cap_micros = 1000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[effects.post_entry]
+text = "post one entry to the outside board"
+
+[[step]]
+id = "prepare_entry"
+mode = "code"
+reads = ["entry"]
+timeout_s = 30
+
+[[step]]
+id = "post"
+mode = "code"
+after = ["prepare_entry"]
+effects = ["post_entry"]
+timeout_s = 30

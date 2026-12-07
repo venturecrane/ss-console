@@ -1,0 +1,309 @@
+"""The Worker port over an agent program run once per task in print mode: a whole job, tools on, fenced.
+
+Default command (each flag read from ``claude --help``; no prompt is run on a
+machine that holds no client papers):
+
+- ``-p`` with the task on stdin, ``--output-format json`` for the result and
+  its reported cost, ``--max-budget-usd`` from the task's limit.
+- ``--tools Read,Glob,Grep,Write,Edit,Bash``: the only built-in tools that exist
+  for the run; no web tools, no agents.
+- ``--allowedTools``: what runs without asking. Read, Glob and Grep; Write and
+  Edit only under the out folder; Bash for the readers in ``BASH_PLAIN`` and,
+  through the no-network runner ``offline`` beside this file, ``BASH_OFFLINE``.
+- ``--permission-mode dontAsk`` and ``--permission-prompts none``: anything not
+  allowed above is refused at once, never waits for a person.
+- ``--restricted``: no user, project or local settings (so no hooks and no
+  wider allow-list from them), file tools confined to the working folders.
+- ``--add-dir <inputs> <out>``, the working folder a fresh scratch folder.
+- ``--strict-mcp-config`` with no config: no MCP server. ``--no-session-persistence``.
+
+``walled_command``: on a client workspace the agent runs the way the finisher
+does, through ``sudo -n /opt/ops/bin/workrunner-agent`` (ops-machine/bin): as
+the unix user ``finisher``, on the client's metered tool key, with the
+finisher's proven flags (print mode, ``--permission-mode default`` with
+path-scoped allow-lists, the finisher's settings), under the wrapper's own wall
+clock, turn cap and the budget given. That wrapper runs as root, which this
+process cannot kill, so its own wall clock is the one that ends a run; this
+side waits ``WALLED_GRACE_S`` longer.
+
+The command comes from one injectable builder (``default_command``,
+``walled_command``, or a fixed command line). A run past its time limit is
+killed with its whole process group. Error codes: ``timeout``, ``budget``, ``no_output``,
+``bad_exit``, ``usage_limit``. Files are what the run left in the out folder; the runner keeps
+them.
+
+Given the Machine's accounts (accounts.py), a run that ends ``usage_limit`` marks its account used up
+and runs again on the next one, from an empty out folder, inside this one ``run``: the frame sees one
+reply, so its never-run-twice rule is untouched. The reply's usage is every try's. When every
+account is used up the reply is ``usage_limit``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import tempfile
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+from workrunner.ports.worker import WorkerReply, WorkTask
+from workrunner_adapters.accounts import Accounts
+
+Builder = Callable[[WorkTask], list[str]]
+PROGRAM = ("claude", "-p")
+WALLED_AGENT = ("sudo", "-n", "/opt/ops/bin/workrunner-agent")
+WALLED_MAX_USD = 50.0
+WALLED_GRACE_S = 180
+TOOLS = "Read,Glob,Grep,Write,Edit,Bash"
+#: What the agent program answers when its account has no usage left.
+USAGE_LIMIT = re.compile(r"hit your [a-z0-9 -]*limit|usage limit", re.IGNORECASE)
+#: The no-network runner: a fixed script that runs one of ``BASH_OFFLINE`` in a new user and network
+#: namespace with loopback only. Not ``unshare -rn`` itself: the agent program refuses every command that
+#: starts with ``unshare``, whatever the allow-list says (measured on a real matter, 2026-12-06).
+OFFLINE = str(Path(__file__).resolve().parent / "offline")
+#: The same script as the walled agent sees it: the image's root-owned copy (ops-machine/Dockerfile), which
+#: the ``finisher`` user may run and not change.
+WALLED_OFFLINE = "/opt/ops/finisher/offline"
+#: Programs that read and cannot start another program: allowed as they are.
+BASH_PLAIN = ("cd", "ls", "cat", "head", "tail", "wc", "grep", "file", "diff", "pdftotext", "pdfinfo")
+#: Programs that can start another (python3, find -exec, sed's e command, sort --compress-program) or
+#: unpack archives: allowed ONLY through the no-network runner, so nothing they start reaches a network.
+#: The runner's own case list is the same five (the fence test compares all three lists).
+BASH_OFFLINE = ("python3", "find", "sed", "sort", "unzip")
+
+
+def how_to(offline: str = OFFLINE) -> str:
+    """What the agent is told about the fence, once, whichever command runs it (the run's first lines
+    matter: the first real runs refused every compound command and the agents could not open a Word file)."""
+    return (
+        "\nHOW TO WORK HERE. Bash runs only these programs: " + ", ".join(BASH_PLAIN)
+        + "; and " + ", ".join(BASH_OFFLINE) + f" ONLY as `{offline} <program> ...` (no network). "
+        f"Read a Word file with `{offline} python3` and python-docx (`import docx; docx.Document(path)`), or "
+        f"`{offline} unzip -p <file.docx> word/document.xml`. Read a PDF with `pdftotext -layout <file.pdf> -` "
+        f"(to the screen). Write only into your out folder: with the Write tool, or with a `{offline} python3` "
+        "script that writes there (that is how a Word file is built). Run no for or while loop in Bash (loops "
+        "are refused): put the loop in a python3 script. No other program runs.\n"
+    )  # fmt: skip
+
+
+def bash_rules(offline: str = OFFLINE) -> list[str]:
+    """The Bash allow-list every command runs under: the walled wrapper holds the same list (its test checks)."""
+    plain = [f"Bash({program} *)" for program in BASH_PLAIN]
+    return plain + [f"Bash({offline} {program} *)" for program in BASH_OFFLINE]
+
+
+def default_command(task: WorkTask) -> list[str]:
+    """The agent as the caller's own user. Write and Edit are fenced to the out folder; what an allowed
+    program writes is fenced only by the unix user, so a client run uses ``walled_command``."""
+    out = task["out_dir"]
+    allowed = ["Read", "Glob", "Grep", f"Write(/{out}/**)", f"Edit(/{out}/**)", *bash_rules()]
+    budget = max(task["limits"]["max_cost_micros"], 0) / 1_000_000
+    return [
+        *PROGRAM,
+        "--output-format",
+        "json",
+        "--max-budget-usd",
+        f"{budget:.2f}",
+        "--tools",
+        TOOLS,
+        "--permission-mode",
+        "dontAsk",
+        "--permission-prompts",
+        "none",
+        "--restricted",
+        "--strict-mcp-config",
+        "--no-session-persistence",
+        "--allowedTools",
+        *allowed,
+        "--add-dir",
+        task["inputs_dir"],
+        out,
+    ]
+
+
+def walled_command(task: WorkTask) -> list[str]:
+    """The agent as the finisher user, through the root wrapper that copies its folders in and out."""
+    budget = min(max(task["limits"]["max_cost_micros"], 0) / 1_000_000, WALLED_MAX_USD)
+    return [*WALLED_AGENT, task["inputs_dir"], task["out_dir"], f"{budget:.2f}", str(task["limits"]["timeout_s"])]
+
+
+def prompt(task: WorkTask, offline: str = OFFLINE) -> str:
+    return (
+        f"{task['brief']}\n\nYour inputs folder: {task['inputs_dir']}\n"
+        f"Your out folder (write only here): {task['out_dir']}\n{how_to(offline)}"
+    )
+
+
+def _files(out_dir: Path) -> list[dict[str, Any]]:
+    out = []
+    for path in sorted(p for p in out_dir.rglob("*") if p.is_file()):
+        data = path.read_bytes()
+        out.append(
+            {"name": str(path.relative_to(out_dir)), "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+        )
+    return out
+
+
+def _report(stdout: str) -> dict[str, Any]:
+    """The program's JSON result: its last JSON object line, or {} when it printed none."""
+    for line in reversed(stdout.strip().splitlines()):
+        try:
+            value = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            return value
+    return {}
+
+
+class CliWorker:
+    def __init__(
+        self,
+        command: str | None = None,
+        *,
+        builder: Builder = default_command,
+        grace_s: int = 0,
+        accounts: Accounts | None = None,
+        offline: str = OFFLINE,
+    ) -> None:
+        # With a command given, it is run as written; the task's folders reach it in the prompt.
+        self.command: list[str] | None = shlex.split(command) if command else None
+        self.builder = builder
+        self.grace_s = grace_s
+        self.accounts = accounts
+        self.offline = offline  # the no-network runner's path as the agent sees it
+
+    def argv(self, task: WorkTask) -> Sequence[str]:
+        return self.command if self.command is not None else self.builder(task)
+
+    def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
+        if self.accounts is None:
+            return self._once(task, None)[0]
+        tried: list[str] = []
+        spent = 0
+        while (account := self.accounts.next(tried)) is not None:
+            reply, said = self._once(task, self.accounts.env(account))
+            spent += reply.usage_micros
+            if reply.error_code != "usage_limit":
+                return WorkerReply(reply.ok, reply.files, reply.result, spent, reply.error_code)
+            self.accounts.mark(account, said)
+            tried.append(account)
+            _empty(Path(task["out_dir"]))  # the next account starts from nothing, as a killed run does
+        # Every account is used up (or none was free to start on): nothing was made.
+        return WorkerReply(ok=False, files=[], result={}, usage_micros=spent, error_code="usage_limit")
+
+    def _once(self, task: WorkTask, env: dict[str, str] | None) -> tuple[WorkerReply, str]:
+        """One run of the program: its reply, and what it said (the limit message, when it hit one)."""
+        wait = task["limits"]["timeout_s"] + self.grace_s
+        with tempfile.TemporaryDirectory(prefix="work-scratch-") as scratch:
+            code, stdout = _execute(self.argv(task), prompt(task, self.offline), scratch, wait, env)
+        report = _report(stdout)
+        usage = int(round(float(report.get("total_cost_usd") or 0) * 1_000_000))
+        files = _files(Path(task["out_dir"]))
+        error = _error(code, report, files)
+        result = {k: report[k] for k in ("subtype", "num_turns", "duration_ms") if k in report}
+        result["refused"] = refusals(report, task["out_dir"])
+        reply = WorkerReply(ok=error is None, files=files, result=result, usage_micros=usage, error_code=error)
+        return reply, str(report.get("result") or "")
+
+
+#: What a refused command was made of, beside its program: what the fence most often trips on.
+SHAPES = (("pipe", "|"), ("and", "&&"), ("then", ";"), ("redirect", ">"), ("heredoc", "<<"), ("subshell", "$("))
+
+
+def refusals(report: dict[str, Any], out_dir: str) -> list[str]:
+    """Each tool call the fence refused, as a code: the tool, a command's program and what it was made of,
+    and for a Write or Edit whether its path was inside the out folder (``Write:in_out``, ``Write:outside``).
+
+    Never a path or an argument: a job that ended with nothing made must say what it was refused (three
+    real matters ended in under a minute and nothing recorded why, 2026-12-06), in codes a report may carry.
+    A ``;`` or ``>`` inside quotes counts as a shape too: an over-count, kept for its simplicity.
+    """
+    out = []
+    for denied in report.get("permission_denials") or []:
+        if not isinstance(denied, dict):
+            continue
+        tool = str(denied.get("tool_name") or "tool")
+        raw = denied.get("tool_input")
+        given: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        if tool in ("Write", "Edit"):
+            out.append(f"{tool}:{'in_out' if _inside(str(given.get('file_path') or ''), out_dir) else 'outside'}")
+            continue
+        command = str(given.get("command") or "") if tool == "Bash" else ""
+        words = command.split()
+        # The runner script, or a bare unshare, is named with the program it was asked to run.
+        first = words[0] if words else ""
+        if first == "unshare":
+            program = " ".join(words[:3])
+        elif first.endswith("/offline"):
+            program = " ".join(words[:2])
+        else:
+            program = first
+        made_of = [name for name, mark in SHAPES if mark in command]
+        named = " ".join(w.rsplit("/", 1)[-1] for w in program.split())
+        out.append(":".join([tool, named, *made_of]).rstrip(":")[:80])
+    return out
+
+
+def _inside(path: str, folder: str) -> bool:
+    if not path or not folder:
+        return False
+    return Path(os.path.normpath(path)).is_relative_to(Path(os.path.normpath(folder)))
+
+
+def walled() -> CliWorker:
+    """The worker a client workspace runs: the walled agent, waited on past its own wall clock."""
+    return CliWorker(builder=walled_command, grace_s=WALLED_GRACE_S, offline=WALLED_OFFLINE)
+
+
+def _error(code: int | None, report: dict[str, Any], files: list[dict[str, Any]]) -> str | None:
+    if code is None or code in (124, 137):
+        return "timeout"
+    if "budget" in str(report.get("subtype", "")):
+        return "budget"
+    if code != 0 or report.get("is_error"):
+        # The account the agent runs on is out of usage: not a fault of the job (all three real matters
+        # ended this way at once, 2026-12-06), so it has its own code.
+        return "usage_limit" if USAGE_LIMIT.search(str(report.get("result") or "")) else "bad_exit"
+    return None if files else "no_output"
+
+
+def _empty(folder: Path) -> None:
+    for path in folder.iterdir():
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
+
+def _execute(
+    argv: Sequence[str], stdin: str, cwd: str, timeout_s: int, env: dict[str, str] | None = None
+) -> tuple[int | None, str]:
+    """(exit code, stdout); exit code None when the time limit killed the whole process group."""
+    proc = subprocess.Popen(  # noqa: S603 - argv is the operator's --worker-cmd or default_command; no shell
+        list(argv),
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        start_new_session=True,  # its own process group, so a kill reaches every child it started
+    )
+    try:
+        stdout, _ = proc.communicate(stdin, timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except PermissionError:
+            pass  # a root wrapper is not ours to kill: its own wall clock ends it, and we wait for that
+        proc.communicate()
+        return None, ""
+    return proc.returncode, stdout

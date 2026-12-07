@@ -1,0 +1,37 @@
+# What the note filed beside a first draft says for each finding an attorney may review, one sentence a
+# code (packs/law_ca/discovery/companion.py writes the note). Beside kind.toml rather than in it: the
+# runner's declaration admits no table of its own for these, and they are the kind's words all the same.
+# Plain words a lawyer reads; never a code name. A broken rule's line adds the rule's number and its text.
+
+[notes.text_not_as_served]
+text = "The request's text in the response may not match the served set word for word; compare it with the served paper."
+
+[notes.states_something_not_in_file]
+text = "The response states something the matter's file may not support; confirm it before serving."
+
+[notes.rule_broken]
+text = "The response may not follow one of the firm's recorded rules."
+
+[notes.outside_definition]
+text = "The response may not apply one of the set's defined terms as the set defines it; read it against the set's definitions."
+
+[notes.unclassified]
+text = "The check raised a concern about this response that it did not name; read the response against the served request and the file."
+
+[notes.missing_request]
+text = "A served request may be missing from the response; count the requests against the served set."
+
+[notes.wrong_number]
+text = "A request may carry a different number than the served set gives it; compare the numbering."
+
+[notes.not_on_firm_base]
+text = "The document may not follow the firm's base document; compare its layout with the firm's form."
+
+[notes.exhibit_not_made]
+text = "The response may refer to an exhibit that does not hold what it says; open the exhibit and compare."
+
+[notes.could_not_read]
+text = "The independent check did not cover this; review it by hand before serving."
+
+[notes.no_disposition]
+text = "The response to this request for production may not say whether documents are produced, none were found, or an objection is made."
