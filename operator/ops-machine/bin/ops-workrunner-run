@@ -1,0 +1,97 @@
+#!/bin/bash
+# ops-workrunner-run <job> <attempt>: one work-runner attempt on a drafting job
+# still waiting on the seat, run as ops under ops-job on a client workspace
+# (started by `ops-finisher-claim start <job> <kind> workrunner`, detached).
+#
+# It runs operator/workrunner_adapters/seat_job.py from this workspace's
+# checkout (OPS_REPO, default ~/dev/ss-console) with the jobs runner's venv when
+# the checkout has one (the driver reads the matter through the jobs runner's own
+# ssh seat), reaching the seat with the workspace's seat token and handing the
+# agent the client's own metered tool key (both from ~/.ops-secrets). The agent
+# itself runs walled, as the unix user finisher, through bin/workrunner-agent.
+#
+# The ending is the driver's last line, "WORKRUNNER_END <job> <code>":
+#   delivered, already_delivered -> the claim ends done
+#   asked_firm:example_needed  -> asked: the runner asked the firm for an example
+#                                  in the requester's thread; not mailed, and the
+#                                  claim is offered again on a slow beat
+#                                  (ops-finisher-claim, OPS_WORKRUNNER_ASK_BEAT_SECONDS)
+#                                  to read the library for it
+#   asked_firm:<other code>    -> held with that code: the firm was asked in the
+#                                  thread and its reply is carried back by SMD
+#   needs_firm:<question code>  -> held with that code: the question could not be
+#                                  asked; the tick mails team@ so SMD asks
+#   anything else (a question for the firm, help, could not, a seat refusal)
+#                               -> the claim ends held with that code; the tick
+#                                  mails it to team@ once, and the seat job is
+#                                  left waiting, nothing more filed or sent
+#   no line at all              -> held "crash_rc<N>"
+# Codes only in its log (~/logs/workrunner-<job>-a<attempt>.log).
+set -uo pipefail
+job="${1:-}"; attempt="${2:-}"
+[[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] && [[ "$attempt" =~ ^[12]$ ]] \
+  || { echo "usage: ops-workrunner-run <job> <attempt 1|2>" >&2; exit 2; }
+BIN="${OPS_FINISHER_BIN:-/opt/ops/bin}"
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+log="$HOME/logs/workrunner-$job-a$attempt.log"
+mkdir -p "$HOME/logs" "$HOME/workrunner"
+chmod 0700 "$HOME/workrunner"
+
+end() { "$BIN/ops-finisher-claim" end "$job" "$attempt" "$1" "$2" | tee -a "$log"; }
+
+# shellcheck disable=SC1091
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+if [ -z "${ANTHROPIC_API_KEY:-}" ]; then end held no_tool_key; exit 0; fi
+if [ -z "${FLY_API_TOKEN:-}" ] || [ -z "${OPS_SEAT_APP:-}" ]; then end held no_seat_token; exit 0; fi
+export ANTHROPIC_API_KEY FLY_API_TOKEN
+
+# The driver and the pack run from this checkout, so it takes main's newest commit first, the way a
+# session start does (bin/ops-start, bin/ops-session): fast-forward only, so a checkout a person is
+# working in (another branch, or changes not committed) is left as it is. The commit run is logged.
+git -C "$REPO" pull -q --ff-only 2>/dev/null || true
+echo "$(date -u +%FT%TZ) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)" >> "$log"
+
+PY="$REPO/operator/runners/jobs/.venv/bin/python"
+[ -x "$PY" ] || PY=python3
+# THE WALL. The claim takes this job again as attempt 2 once WALL plus its grace has passed
+# (bin/ops-finisher-claim, WR_WALL and GRACE, the same setting), so this attempt must be over by then:
+# at WALL the driver and every process it started (its own process group) are stopped, TERM and then KILL
+# after KILL_AFTER, well inside the grace. A run stopped there ends held "workrunner_wall_clock", which
+# the tick mails as a filing that may be on the matter. The driver itself stops taking steps half an hour
+# before WALL, counted from its own start (seat_job.py WALL_S), so a normal run delivers inside it.
+WALL="${OPS_WORKRUNNER_WALL_SECONDS:-25200}"
+KILL_AFTER="${OPS_WORKRUNNER_KILL_AFTER_SECONDS:-60}"
+outf="$HOME/workrunner/.out-$job-a$attempt"
+walled="$HOME/workrunner/.wall-$job-a$attempt"
+rm -f "$outf" "$walled"
+set -m  # each background job its own process group, so a kill reaches the whole driver
+(cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" exec "$PY" -m workrunner_adapters.seat_job \
+  "$job" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner") >"$outf" 2>>"$log" &
+drv=$!
+(sleep "$WALL"; : > "$walled"; kill -TERM -- "-$drv" 2>/dev/null; sleep "$KILL_AFTER"; kill -KILL -- "-$drv" 2>/dev/null) &
+dog=$!
+set +m
+wait "$drv"
+rc=$?
+kill -TERM -- "-$dog" 2>/dev/null
+out=$(cat "$outf" 2>/dev/null)
+rm -f "$outf"
+if [ -e "$walled" ]; then
+  rm -f "$walled"
+  printf '%s rc=%s stopped at the wall (%ss)\n' "$(date -u +%FT%TZ)" "$rc" "$WALL" >> "$log"
+  end held workrunner_wall_clock
+  exit 0
+fi
+line=$(printf '%s\n' "$out" | grep '^WORKRUNNER_END ' | tail -1)
+printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "$log"
+code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
+case "$code" in
+  delivered|delivered:not_marked|already_delivered) end "done" "$code" ;;
+  # The one rule for a job waiting on the firm: asked for a library example, it waits and is offered
+  # again; any other question waits for SMD.
+  asked_firm:example_needed) end asked "$code" ;;
+  asked_firm:*|needs_firm:*) end held "$code" ;;
+  "") end held "crash_rc$rc" ;;
+  *) end held "workrunner_$code" ;;
+esac
+exit 0

@@ -1,0 +1,58 @@
+"""What a seat job keeps in its home on the workspace (~/workrunner/<job>), and when it lets it go.
+
+A job's home holds the matter's files laid out once, the runner's state and the documents it kept. The
+files a pull could not fetch are listed among the matter's files for the drafter and counted for the
+run's ending line; at delivery the copies go and the rest is marked as delivered work, which the daily
+sweep deletes 30 days later. A held job keeps everything: a person finishes it from there.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import time
+from pathlib import Path
+from typing import Any
+
+
+#: The list of matter files a job could not fetch, laid out among the matter's files so the drafter reads
+#: it there (the kind's brief names it). Only written when there is something on it.
+NOT_READ = "_files not read.txt"
+WHY_NOT_READ = {
+    "refused": "the practice system refused to give it",
+    "not_held": "the practice system no longer holds it",
+    "changed_while_read": "it changed while it was being read",
+    "not_served": "the practice system gave no download for it",
+    "not_downloaded": "it could not be downloaded",
+}
+
+
+def note_not_read(matter: Path, home: Path, not_read: list[dict[str, Any]]) -> None:
+    """The files a pull could not fetch: listed for the drafter, and counted in ``pull.json`` for the
+    run's ending line. A job still drafts without them, never silently."""
+    (home / "pull.json").write_text(json.dumps({"not_read": len(not_read)}))
+    if not not_read:
+        return
+    lines = [f"{f['name']} - {WHY_NOT_READ.get(f['why'], WHY_NOT_READ['not_downloaded'])}" for f in not_read]
+    head = "These files are on the matter but could not be read for this job, so they are not in this folder:"
+    (matter / NOT_READ).write_text("\n".join([head, *lines]) + "\n", encoding="utf-8")
+
+
+def write_whole(path: Path, text: str) -> None:
+    """A file replaced whole or not at all: a full disk mid-write leaves the old one, never an empty file
+    that every later read fails on."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def keep_as_delivered(home: Path) -> None:
+    """Delivered work kept as the workspace keeps all delivered work (docs/handbook/ops-machine.md,
+    "Delivered work is kept 30 days after delivery, then deleted"): the marker ``ops-deliver`` writes,
+    the date it was delivered, at the top of the job's directory, which the daily sweep (bin/ops-sweep)
+    finds and deletes 30 days later. The matter's files and every run's working copies go now: the
+    delivered documents are on the matter and kept here, and nothing reads the inputs again."""
+    for copy in (home / "inputs", home / "state" / "work"):
+        shutil.rmtree(copy, ignore_errors=True)  # first: on a full disk this is what makes room
+    write_whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")

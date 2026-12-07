@@ -1,5 +1,5 @@
 {
-  "_comment": "Client ops workspaces: one Fly app per client that holds that client's documents (matter files, medical records, chronologies, anything made from them) and nothing else. Created, updated and destroyed only by bin/ops-workspace; read by the laptop launcher (laptop/ops), the daily sweep (.github/workflows/ops-workspace-sweep.yml) and decommission. vm_size and memory_mb are the workspace's only size: bin/ops-workspace-size reads them, refuses a workspace without them, and checks the running Machine against them hourly (bin/ops-triage). smd-ops is SMD's own machine, not a client workspace, and is not listed. Handbook: docs/handbook/ops-machine.md. finisher.enabled_kinds lists the drafting job kinds (document_class, or revise_<document_class>) the finisher may finish on that workspace (bin/ops-finisher-tick); empty is off. Runbook: docs/runbooks/operator/finisher.md.",
+  "_comment": "Client ops workspaces: one Fly app per client that holds that client's documents (matter files, medical records, chronologies, anything made from them) and nothing else. Created, updated and destroyed only by bin/ops-workspace; read by the laptop launcher (laptop/ops), the daily sweep (.github/workflows/ops-workspace-sweep.yml) and decommission. vm_size and memory_mb are the workspace's only size: bin/ops-workspace-size reads them, refuses a workspace without them, and checks the running Machine against them hourly (bin/ops-triage). smd-ops is SMD's own machine, not a client workspace, and is not listed. Handbook: docs/handbook/ops-machine.md. finisher.enabled_kinds lists the drafting job kinds (document_class, or revise_<document_class>) the finisher may finish on that workspace (bin/ops-finisher-tick); empty is off. Runbook: docs/runbooks/operator/finisher.md. workrunner.enabled_kinds lists the drafting job kinds the work runner (operator/workrunner, bin/ops-workrunner-run) takes over while they wait on the seat unrun; empty is off.",
   "workspaces": {
     "ashton-price": {
       "app": "ops-ashton-price",
@@ -10,6 +10,9 @@
       "vm_size": "shared-cpu-8x",
       "memory_mb": 16384,
       "finisher": {
+        "enabled_kinds": []
+      },
+      "workrunner": {
         "enabled_kinds": []
       }
     }

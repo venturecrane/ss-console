@@ -1,0 +1,89 @@
+"""A revision's delivered documents: which they are (the broker's revise block) and where they are laid out.
+
+A seat revise job's envelope carries ``revise`` from the broker's routing
+(workspace_broker/drafting_route.py ``route``): ``prior_job_id``,
+``folder_id``, and the delivered documents by file id, as ``units`` for a
+discovery response or a propounded set (one per filed set, deduplicated by file
+id across the thread's deliveries, drafting_revise_units.py) and as ``files``
+(role ``draft`` or ``attorney_notes``) for any other class, plus ``notes`` (the
+newest attorney notes) when a set delivery filed them. Each is fetched by id as
+the firm has it now, whoever filed it, so a revision of the old lane's draft is
+the same as one of ours.
+
+A DOCUMENT IS ITS FILE ID. Each is kept by its file id from the envelope to
+the new version (``delivered-by-id.json``: id -> the name it is laid out under
+and the sha256 it was read at), and each is revised in place by that id, as
+the drafting lane revises each unit (jobs/drafting/revise/set_run.py, by unit,
+never by name). The drafter sees only names, in the ``delivered`` folder, and
+names the one a document revises, so each laid-out name stands for one file
+id. Two filed documents may carry one name (one thread holding two deliveries
+of one set, 2026-12-06: both "Responses SI 1.docx", in different folders):
+each such copy is laid out as "<name> (filed copy N of M)<ext>", N in the
+envelope's order, so both are revised. Only names that still collide after
+that end the run ``revise_ambiguous_delivery``, and a delivered file that is
+gone from the matter ends it ``revise_delivered_file_missing``: both before
+any paid work and before anything is written.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from workrunner_adapters.seat_calls import SeatCall
+
+AMBIGUOUS = "revise_ambiguous_delivery"
+#: Named for its keying: a file from before the id keying (keyed by name) is never read as this one.
+KEPT = "delivered-by-id.json"
+
+
+def delivered_of(revise: dict[str, Any]) -> dict[str, str]:
+    """A revise block's delivered documents: file id -> the name it was filed under."""
+    rows = [*(revise.get("units") or []), *(revise.get("files") or [])]
+    if isinstance(revise.get("notes"), dict):
+        rows.append(revise["notes"])
+    return {str(r["file_id"]): Path(str(r["name"])).name for r in rows if r.get("file_id") and r.get("name")}
+
+
+def laid_names(named: dict[str, str]) -> dict[str, str] | None:
+    """File id -> the name it is laid out under: its filed name, or, when other delivered files share that
+    name (compared as a case-blind file system would), "<stem> (filed copy N of M)<ext>". None when two
+    would still share a laid-out name."""
+    groups: dict[str, list[str]] = {}
+    for fid, name in named.items():
+        groups.setdefault(name.casefold(), []).append(fid)
+    out = {}
+    for ids in groups.values():
+        for n, fid in enumerate(ids, start=1):
+            name = Path(named[fid])
+            out[fid] = name.name if len(ids) == 1 else f"{name.stem} (filed copy {n} of {len(ids)}){name.suffix}"
+    return out if len({v.casefold() for v in out.values()}) == len(out) else None
+
+
+def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]:
+    """A revision's delivered documents fetched by id as the firm has them now.
+
+    Returns {"folder_id", "files": {file id: {"name", "base_sha256"}}}, or {"error": code} when they
+    could not all be laid out. The sha256 is what a new version must still find on the matter before it
+    is sent (seat_calls ``file_version``).
+    """
+    revise, kept = job["revise"], inputs / KEPT
+    if kept.exists():
+        return json.loads(kept.read_text())
+    named = delivered_of(revise)
+    if not named:
+        return {"error": "revise_nothing_delivered"}
+    laid = laid_names(named)
+    if laid is None:
+        return {"error": AMBIGUOUS}
+    folder = inputs / "delivered"
+    folder.mkdir(parents=True, exist_ok=True)
+    got = seat("pull_files", {"matter_id": job["matter_id"], "files": laid, "dest": str(folder)})
+    if not got.get("ok"):
+        return {"error": f"revise_{got.get('error') or 'not_pulled'}"}
+    shas = got["sha256"]
+    files = {fid: {"name": name, "base_sha256": shas[fid]} for fid, name in laid.items()}
+    out = {"folder_id": str(revise.get("folder_id") or ""), "files": files}
+    kept.write_text(json.dumps(out, indent=1))
+    return out

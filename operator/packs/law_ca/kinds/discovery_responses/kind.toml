@@ -1,0 +1,95 @@
+# Responses to served discovery: one agent drafts the whole job, as the ops workspace does by hand; a
+# second, separate agent checks the draft; code files each document once and replies.
+# Version 2 replaced version 1's step-by-step reading; a version 1 job does not resume here.
+# Version 3: what the recheck still finds after the one revision decides the ending (a finding that keeps
+# the draft from being filed holds it; findings an attorney may review are filed with a note, notes.toml).
+# Its steps and their results are version 2's with more in them, so a version 2 job goes on here.
+# Version 4: the optional input revise (a revision of delivered documents); a job without it runs as
+# version 3 did, so a version 2 or 3 job goes on here.
+kind = "discovery_responses"
+version = 4
+resumes_from = [2, 3]
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+[inputs.matter]
+type = "str"
+
+[inputs.ask]
+type = "str"
+
+# A revision of documents the firm already has (served as the read "delivered"); a fresh draft does not
+# pass it.
+[inputs.revise]
+type = "bool"
+required = false
+
+# A ceiling on what one job may spend. The firm's own limit is decided with measured costs (plan, gate
+# G12); a rehearsal passes its own cap at submit.
+[cost]
+cap_micros = 20000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[questions.example_needed]
+text = "a finished example of this kind of document: discovery responses your firm has delivered before on another matter (any set type), as a Word file, and the Word file you build them on if it is not already there. Please add them to your Document Library; we follow your own format and voice, and we start once they are there."
+
+[questions.which_set]
+text = "which discovery to answer: your request could mean more than one set served on our client that is waiting for responses. Please name the set (for example, the requests for admission, set one)."
+
+[questions.served_missing]
+text = "the discovery to answer: we found no discovery served on our client in this matter's files that is waiting for a response. Please file the served papers on the matter, or tell us where they are."
+
+[stops.work_failed]
+text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
+
+[stops.draft_check_failed]
+text = "After one revision a document still names an exhibit that was never made: the findings are listed."
+
+[stops.markup_in_text]
+text = "After one revision a document still shows Word markup as visible text, so it was not filed."
+
+[effects.file_document]
+text = "file the draft responses on the matter"
+
+# Code, unpaid, before any paid work: no accepted base or no accepted finished example of this kind in
+# the firm's Document Library asks the firm for one (the firm's own format and voice come from them).
+[[step]]
+id = "library"
+mode = "code"
+fresh = true
+reads = ["matter"]
+asks = ["example_needed"]
+timeout_s = 60
+
+[[step]]
+id = "draft"
+mode = "agent"
+paid = true
+reads = ["matter", "ask", "revise"]
+after = ["library"]
+check = true
+asks = ["example_needed", "which_set", "served_missing"]
+timeout_s = 7200
+
+[[step]]
+id = "check"
+mode = "agent"
+paid = true
+reads = ["matter", "ask", "revise"]
+after = ["draft"]
+check = true
+asks = ["example_needed", "which_set", "served_missing"]
+timeout_s = 14400
+
+[[step]]
+id = "file"
+mode = "code"
+reads = ["matter", "revise"]
+after = ["check"]
+effects = ["file_document"]
+timeout_s = 60
