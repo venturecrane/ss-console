@@ -104,7 +104,7 @@ A workspace runs these only from the image it was last built with, so they reach
 
 For the kinds of document listed under `workrunner.enabled_kinds` in `operator/ops-machine/workspaces.json`, a firm's request is finished in its workspace with nobody at SMD involved. The request waits on the firm's seat. Every ten minutes `smd-ops` looks for one, wakes the workspace and starts the job there. The job reads the matter, the firm's Document Library and its recorded rules, writes and checks the document, files it once on the matter, and the Operator replies in the requester's thread. The agent that writes runs walled off as its own user: no network, no reach into the seat, the mailbox or the rest of the workspace.
 
-No kind is on for any firm yet. Three are proven and ready for Ashton & Price (discovery responses, mediation briefs and memos). They go on only after the seat's older drafting route for those kinds is closed, in that order, so that no request is ever taken by both.
+Ashton & Price has three kinds on since 2026-12-07: discovery responses, mediation briefs and memos. The seat's older drafting route for those three was closed first, the same morning, so no request is taken by both; a kind goes on for a firm only in that order. Revisions of a delivered document and every other kind are still finished by hand.
 
 When a job cannot finish, it stops, files and sends nothing more, and `team@smd.services` gets one email, "[SMD Ops] Finisher held", with the reason. The firm hears nothing from a held job, so that email is the signal to finish the request by hand in the workspace. The seat also pages `team@` once for each request of a switched-on kind when it starts waiting; that page is expected and needs no action.
 
