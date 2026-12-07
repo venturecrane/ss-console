@@ -205,7 +205,11 @@ report_err="$STATE/triage-report-$now.err"
 # (stderr, ANSI-coloured) became line 1, `head -1` never matched the Subject,
 # and every triage email from at least 10-17 was titled "report (format not
 # followed)", hiding "N need you" from the subject. tests/ops-triage.test.ts.
-(cd "$REPO" && "$HOME/bin/ss-env" claude -p "$prompt" \
+# The prompt goes in on STDIN, never as an argument. One argument is capped at 128 KB by the kernel, and
+# the prompt carries every fix still waiting: on 2026-12-05 those reached 141 KB, every run from 23:47 UTC
+# ended "ss-env: Argument list too long" (exit 126) before the agent started, the window never advanced,
+# and nothing was triaged until a session noticed on 12-07.
+(cd "$REPO" && printf '%s' "$prompt" | "$HOME/bin/ss-env" claude -p \
    --max-budget-usd 5 \
    --permission-mode default \
    --allowedTools "Read" "Grep" "Glob" "Bash(fly status:*)" "Bash(fly logs:*)" \
