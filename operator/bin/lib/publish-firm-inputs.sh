@@ -175,7 +175,11 @@ fi
 
 vrc=0
 if [ "${LANE}" = "medchron" ]; then
-  vout="$(PYTHONPATH="${PYPATH}" uv run --quiet --with pyyaml python3 - "${VMOD}" "${STAGE}/${MARKER}" 2>&1 <<'PY'
+  # httpx: the runner's config check reaches the stage modules for two lists of class names, and those import
+  # the seat client (2026-12-06: a publish of a one-line budget change was reported "refused" with a traceback,
+  # because the runner the seat ran needed httpx and this environment had only pyyaml). A check that crashes
+  # for any reason other than the config's own refusal is "could not run" (4), never "refused" (1).
+  vout="$(PYTHONPATH="${PYPATH}" uv run --quiet --with pyyaml --with httpx python3 - "${VMOD}" "${STAGE}/${MARKER}" 2>&1 <<'PY'
 import importlib, sys
 try:
     config = importlib.import_module(sys.argv[1])
@@ -187,6 +191,9 @@ try:
 except config.ConfigError as exc:
     print(f"medchron firm config: {exc}")
     sys.exit(1)
+except Exception as exc:  # the check crashed: the file was not judged
+    print(f"medchron firm validator could not run: {type(exc).__name__}: {exc}")
+    sys.exit(4)
 print(f"medchron firm config OK ({cfg.slug})")
 PY
 )" || vrc=$?
