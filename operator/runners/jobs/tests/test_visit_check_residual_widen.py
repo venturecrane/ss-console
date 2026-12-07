@@ -137,3 +137,30 @@ def test_a_request_of_two_files_widens_only_within_the_cited_file() -> None:
     reach = {k: set(pages) for k in pages}
     para = "A referral was written on 05/12/2025. (Exhibit 3 - p. 107)"
     assert [p["widen_to"] for p in fabrication([para], pages, bare=False, reach=reach)] == [None]
+
+
+def test_an_age_a_nearby_page_prints_by_chance_still_holds() -> None:
+    """Review finding, 2026-12-07: an age is one short number. A page of the same
+    request that prints "45" as a pulse does not support "45-year-old"."""
+    from jobs.stages.visit_check_rules import fabrication
+
+    pages = {(3, 107): "The patient is a 54-year-old man.", (3, 109): "Pulse 45. Seen at 8:00."}
+    reach = {k: set(pages) for k in pages}
+    para = "The patient, a 45-year-old man, was referred. (Exhibit 3 - p. 107)"
+    got = fabrication([para], pages, bare=False, reach=reach)
+    assert got and all(p["widen_to"] is None for p in got)
+
+
+def test_a_visit_packet_sharing_the_cited_page_lends_no_reach(tmp_path: Path) -> None:
+    """Review finding, 2026-12-07: a page can sit in a visit's packet and in the
+    residual window. Only the residual writer's own request is its reach."""
+    d = build(tmp_path, "05/19/2025")
+    visit = WINDOW + "[p.140]\nBilling summary for 05/19/2025.\n"
+    (d / "visit-packets" / "004.txt").write_text(visit, encoding="utf-8")
+    doc = json.loads((d / "visits.json").read_text(encoding="utf-8"))
+    doc["packets"].append({"i": 4, "kind": "visit", "vid": "v1", "file": "visit-packets/004.txt"})
+    doc["visits"].append({"vid": "v1", "date": "2025-05-01", "facility": "Records Office"})
+    (d / "visits.json").write_text(json.dumps(doc), encoding="utf-8")
+    exhibit = json.loads((d / "exhibit_map.json").read_text(encoding="utf-8"))
+    every = V.visit_pages(d, doc, exhibit)[V.RESIDUAL]
+    assert (3, 140) not in every.reach[(3, 107)]

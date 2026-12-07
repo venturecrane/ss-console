@@ -142,7 +142,8 @@ def test_a_held_visit_check_has_a_way_out(tmp_path, monkeypatch, real_lane_gate)
         return observe(life, jid), life.acts, [row["argv"] for row in life.run.launches.rows]
 
     got, acts, argvs = _scene(tmp_path, monkeypatch, body)
-    assert ("medchron_job_resume", "accepted") in acts and got["state"] == "delivered"
+    assert ("medchron_job_resume", "accepted") in acts
+    assert (got["state"], got["firm_messages"]) == ("delivered", 1)
     assert len(argvs) == 2 and "--redo" not in argvs[1]
 
 

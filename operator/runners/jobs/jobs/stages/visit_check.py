@@ -233,8 +233,12 @@ def visit_pages(run_dir: Path, rec: dict[str, Any], exhibit: dict[str, int]) -> 
     every = VisitPages(RESIDUAL, "", "")
     for row in rec.get("packets") or []:
         path = Path(run_dir) / str(row["file"])
-        for k in (got := _read_packet(path, exhibit, every, ids)):
-            every.reach.setdefault(k, set()).update(got)
+        got = _read_packet(path, exhibit, every, ids)
+        if row.get("kind") == "residual":
+            # Only the residual writer's own request: a page that also holds a visit's lines is in
+            # that visit's packet too, and its pages were never put before the residual writer.
+            for k in got:
+                every.reach.setdefault(k, set()).update(got)
         v = out.get(str(row.get("vid") or ""))
         if v is not None and row.get("kind") == "visit":
             _read_packet(path, exhibit, v, ids)

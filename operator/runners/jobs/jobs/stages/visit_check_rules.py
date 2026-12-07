@@ -8,8 +8,8 @@ one spelling so a value is compared, never its spelling; ``number_keys`` and
 * ``fabrication(entry_paras, pages)``: per paragraph, a number on no cited
   page (``widen_to`` the other kept pages printing its labelled clinical
   value, else the first kept page whose numbers hold it; in a residual entry a
-  date, age or dose widens only to the nearest page of the cited page's own
-  file and request, ``near``), a negation whose object words share no negated sentence on a
+  full date, and only a date, widens to the nearest page of the cited page's own
+  file and residual request, ``near``), a negation whose object words share no negated sentence on a
   cited page (a word the sentence's label or the heading before it names counts: "Eyes: negative
   for itching" states "no eye itching"), a positive finding the cited pages state only negated (an
   instruction or a code's description on the page is no finding), and a citation of a page not
@@ -412,10 +412,12 @@ def _number_problems(
         widen = [pk for pk in others if any(cv in values(pages[pk]) for cv in cvs)] if cvs else []
         if bare:
             widen = widen or next(([pk] for pk in others if _on(k, pages[pk], held)), [])
-        elif held and not widen:
-            # A residual entry's date, age or dose (2026-12-07): the page it cites prints it
-            # misread in the text layer and another page of the same request prints it, read
-            # by the same rule as the cited pages (a held value as printed, never fused).
+        elif _DATE_KEY.fullmatch(k) and not widen:
+            # A residual entry's full date (2026-12-07): the page it cites prints it misread in
+            # the text layer and another page of the same residual request prints it, read by
+            # the same rule as the cited pages (as printed, never fused). Dates only: an age or
+            # a dose without its unit is one short number, which a nearby page prints by chance
+            # (a pulse, a clock time), so those still hold on their cited page.
             widen = next(([pk] for pk in near(cited, reach) if pk in pages and _on(k, pages[pk], True)), [])
         out.append(
             {
