@@ -31,7 +31,7 @@ text = "The document may not follow the firm's base document; compare its layout
 text = "The response may refer to an exhibit that does not hold what it says; open the exhibit and compare."
 
 [notes.could_not_read]
-text = "The check could not read part of this; review it by hand."
+text = "The independent check did not cover this; review it by hand before serving."
 
 [notes.no_disposition]
 text = "The response to this request for production may not say whether documents are produced, none were found, or an objection is made."

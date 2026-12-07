@@ -153,9 +153,11 @@ def test_a_finding_the_checker_names_in_its_own_word_is_kept_and_the_draft_is_fi
     assert line["findings_first_check"] == {"unclassified": 1} and line["noted"] == {"unclassified": 1}
 
 
-def test_a_check_that_leaves_a_request_without_a_verdict_is_refused(tmp_path: Path) -> None:
+def test_a_check_that_gives_no_usable_verdict_never_holds_the_draft_and_the_note_says_so(tmp_path: Path) -> None:
     line = _job(tmp_path, "partial")
-    assert line["ending"]["help"] == "check_unreadable" and line["filed"] == 0
+    # Not a hold: the draft is filed and the note says the document was not checked.
+    assert line["ending"]["state"] == "finished" and line["filed"] == 2
+    assert line["noted"] == {"could_not_read": 1}
 
 
 def test_an_exhibit_named_and_never_made_is_a_finding_and_nothing_is_filed(tmp_path: Path) -> None:

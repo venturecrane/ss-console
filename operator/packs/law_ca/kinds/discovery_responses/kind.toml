@@ -39,9 +39,6 @@ text = "the discovery to answer: we found no discovery served on our client in t
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
 
-[stops.check_unreadable]
-text = "The independent check of the draft did not give a verdict in the expected form."
-
 [stops.draft_check_failed]
 text = "After one revision a document still names an exhibit that was never made: the findings are listed."
 

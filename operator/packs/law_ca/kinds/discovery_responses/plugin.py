@@ -173,11 +173,36 @@ def _held(ctx: Ctx, code: str, tried: str, findings: list[dict[str, Any]]) -> Ou
     return NeedHelp(code, tried=tried)
 
 
+def _unchecked(drafted: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the note says when the check gave no usable verdict: each document was not checked."""
+    wanted = [d for d in drafted["result"].get("documents") or [] if isinstance(d, dict)]
+    return [{"file": d.get("file"), "request": None, "code": "could_not_read", "rule": None} for d in wanted]
+
+
+def _filed_with_note(
+    ctx: Ctx, drafted: dict[str, Any], first: list[dict[str, Any]], noted: list[dict[str, Any]]
+) -> Outcome:
+    """The draft goes on to filing with what is left for the attorney; held only on code's own finding."""
+    holds = _missing_exhibits(drafted)  # code verifies this itself; the checker's findings are advice
+    if holds:
+        return _held(ctx, "draft_check_failed", f"{len(holds)} findings: exhibit_not_made", first or holds)
+    done = {**drafted, "findings": first, "noted": noted}
+    if noted:
+        note = companion.docx(noted, NOTES, companion.rules_of(_rules_text(ctx)))
+        done["documents"] = [*drafted["documents"], ctx.keep(companion.NAME, note)]
+    return Done(done)
+
+
 def _check(ctx: Ctx) -> Outcome:
+    """One check, one revision when it finds something, one more check; then the draft is filed with its note.
+
+    A check that gives no usable verdict never holds a finished draft (two of two real jobs were held that
+    way on 2026-12-06 with their documents made): the note says the documents were not checked.
+    """
     drafted = ctx.result_of("draft")
     findings = _verdict(ctx, "check", drafted)
     if findings is None:
-        return _held(ctx, "check_unreadable", "check", [])
+        return _filed_with_note(ctx, {**drafted, "revised": False}, [], _unchecked(drafted))
     if not findings:
         return Done({**drafted, "findings": [], "revised": False})
     ctx.save({"findings": findings})
@@ -186,15 +211,8 @@ def _check(ctx: Ctx) -> Outcome:
         return revised
     again = _verdict(ctx, "recheck", revised.result)
     if again is None:
-        return _held(ctx, "check_unreadable", "recheck", findings)
-    holds = _missing_exhibits(revised.result)  # code's own finding; the checker's are advice, noted below
-    if holds:
-        return _held(ctx, "draft_check_failed", f"{len(holds)} findings: exhibit_not_made", findings)
-    done = {**revised.result, "findings": findings, "noted": again, "revised": True}
-    if again:
-        note = companion.docx(again, NOTES, companion.rules_of(_rules_text(ctx)))
-        done["documents"] = [*revised.result["documents"], ctx.keep(companion.NAME, note)]
-    return Done(done)
+        again = _unchecked(revised.result)
+    return _filed_with_note(ctx, {**revised.result, "revised": True}, findings, again)
 
 
 def _rules_text(ctx: Ctx) -> str:
