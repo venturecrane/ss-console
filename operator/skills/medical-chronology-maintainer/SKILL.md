@@ -357,11 +357,14 @@ seat does not queue a second full run on a delivered matter.
    parse it. The allowance is
    metered in the unit the response's `unit` field names, which is pages: quote
    that field, say "pages", and never restate the setting's key name to a
-   requester. If it is not authored or the remainder is zero, relay the tool's
-   refusal sentence verbatim and stop - the Operator stops at the crossing and
-   surfaces the item; it never runs past it. A matter larger than the remaining
-   pages is refused by the runner before anything is read, so a big matter near
-   the end of a period is a conversation to have now, not after a build.
+   requester. If it is not authored, `medchron_job_submit` refuses with a
+   sentence: relay it verbatim and stop. A remainder of zero is NOT a stop, and
+   neither is a matter larger than what remains: submit exactly as below. Going
+   over the allowance is the firm's choice, never a refusal, so the job is queued
+   and holds before anything is read or charged until SMD records the overage the
+   firm agreed to (or declines it); the Operator never runs past the allowance on
+   its own. Say nothing about the hold yourself: the firm hears next when the
+   chronology is filed.
 5. **Submit.** Call `medchron_job_submit` with the resolved matter id and number,
    the units (name, surname, DOB, folder prefix when joint), the incident date and
    its source, the claimed injuries when authored, and `requested_by` +

@@ -596,17 +596,13 @@ class MedchronVerbs:
         # every check passed and nothing queued (``medchron_redo.not_queued``).
         if routed is not None or (redo is not None and redo["check_only"]):
             return medchron_redo.not_queued(routed, envelope)
-        # A redo is not charged to the cycle allowance (its pages are never
-        # debited, ``medchron_ledger._DEBITS_SQL``), so a spent allowance does
-        # not refuse it.
-        if state["remaining"] <= 0 and redo is None:
-            return {
-                "ok": True,
-                "accepted": False,
-                "reason": f"the page allowance is spent ({state['used']:,} of "
-                f"{state['allowance']:,} pages in {state['month']}); the Operator stops here "
-                "and surfaces the item",
-            }
+        # A spent allowance does not refuse (the Captain, 2026-12-05: going over
+        # a cost limit is the client's choice, never a refusal). The job is
+        # queued with what remains, possibly 0 pages, and holds on the page
+        # allowance before its first paid stage, exactly as an over-allowance
+        # job always has (``limits.check_before_first_paid``); SMD's
+        # ``jobs.medchron.allowance approve`` releases it with the overage the
+        # firm agreed to, and ``decline`` ends it. The dollar limits bind as ever.
         # An update carries the delivered rows' cited sources: the delivered
         # job dirs it would otherwise read them from are wiped after 72 hours.
         envelope = {**envelope, **cited_block(self._db, envelope)}

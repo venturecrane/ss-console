@@ -190,8 +190,8 @@ def _deliver(v, job_id, **fields):
     call(v, "medchron_job_record", peer_uid=ROOT, job_id=job_id, state="delivered", fields=fields)
 
 
-def test_allowance_counts_the_cycles_pages_and_submit_stops_at_the_crossing(verbs):
-    v, _, _ = verbs
+def test_allowance_counts_the_cycles_pages_and_a_spent_allowance_still_takes_the_request(verbs):
+    v, _, queue = verbs
     a = call(v, "medchron_allowance")
     assert (a["allowance"], a["used"], a["remaining"], a["authored"]) == (1000, 0, 1000, True)
     assert a["unit"] == "pages" and a["pages_used"] == 0 and a["cents_used"] == 0
@@ -208,9 +208,15 @@ def test_allowance_counts_the_cycles_pages_and_submit_stops_at_the_crossing(verb
     r = call(v, "medchron_job_submit", envelope=second)
     assert r["accepted"] and r["allowance_remaining_pages"] == 400 and r["unit"] == "pages"
     _deliver(v, r["job_id"], documents=45, pages=450, cents=100)
+    # Used above the allowance (1,050 of 1,000): nothing goes negative, and the
+    # request is accepted with 0 pages left, so the runner holds it on the page
+    # allowance before anything is read, for SMD to approve the overage the firm
+    # agreed to or decline it (the Captain, 2026-12-05: never a refusal).
+    a = call(v, "medchron_allowance")
+    assert (a["used"], a["remaining"]) == (1050, 0)
     r = call(v, "medchron_job_submit", envelope=third)
-    assert r["accepted"] is False
-    assert "page allowance is spent (1,050 of 1,000 pages in" in r["reason"]
+    assert r["accepted"] is True and r["allowance_remaining_pages"] == 0
+    assert json.loads((queue / f"{r['job_id']}.json").read_text())["allowance_remaining_pages"] == 0
 
 
 def test_submit_refuses_when_no_allowance_is_authored(verbs, tmp_path):
