@@ -138,6 +138,15 @@ export interface CardLane {
   jobLane: (typeof JOB_LANES)[number] | null
   heldJob: string | null
   why: (typeof LANE_WHY)[number]
+  /**
+   * For a revoked lane, why and when SMD closed the seat's older route for this
+   * kind (the authored `revoked:` entry or the runtime revoke event), as the seat
+   * read them (2026-12-07). Null when not recorded, or from an older seat.
+   */
+  revokedWhy?: string | null
+  revokedAt?: string | null
+  /** Who takes a revoked kind now (the revocation's `taken_by`): `workrunner` only. */
+  revokedTakenBy?: 'workrunner' | null
 }
 
 /**
@@ -342,7 +351,24 @@ function parseLane(v: unknown, keyLane: string | undefined): CardLane | null | u
   if (!why || jobLane === undefined || heldJob === undefined) return undefined
   // A held job belongs to a job lane; an in-turn first use has neither.
   if ((heldJob === null) !== (jobLane === null)) return undefined
-  return { key: lane.key, jobLane, heldJob, why }
+  const revokedWhy = revokedText(lane.revoked_why, 300)
+  const revokedAt = revokedText(lane.revoked_at, 40)
+  return {
+    key: lane.key,
+    jobLane,
+    heldJob,
+    why,
+    ...(revokedWhy ? { revokedWhy } : {}),
+    ...(revokedAt ? { revokedAt } : {}),
+    ...(lane.revoked_taken_by === 'workrunner' ? { revokedTakenBy: 'workrunner' as const } : {}),
+  }
+}
+
+/** A revocation's why or when as the seat sent it: a short plain string, else null. */
+function revokedText(v: unknown, cap: number): string | null {
+  if (typeof v !== 'string') return null
+  const text = v.replace(/\s+/g, ' ').trim()
+  return text ? text.slice(0, cap) : null
 }
 
 interface Identity {

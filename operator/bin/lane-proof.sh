@@ -14,7 +14,7 @@
 #   operator/bin/lane-proof.sh <slug> keep <job_id>
 #   operator/bin/lane-proof.sh <slug> pull <job_id> [DEST]
 #   operator/bin/lane-proof.sh <slug> accept <job_id> --evidence vfy_... --by <name>
-#   operator/bin/lane-proof.sh <slug> revoke <lane-key> --why "..." --by <name>
+#   operator/bin/lane-proof.sh <slug> revoke <lane-key> --why "..." --by <name> [--taken-by workrunner]
 #   operator/bin/lane-proof.sh <slug> withdraw <lane> <job_id> --by <name> --why "..."
 #
 # Runs as ROOT on the seat, on purpose and unlike seat-probe.sh: the proof
@@ -37,7 +37,7 @@ set -euo pipefail
 SLUG="${1:-}"
 ACTION="${2:-}"
 [ -n "${SLUG}" ] && [ -n "${ACTION}" ] || {
-  echo "usage: $0 <slug> status | dry-run <job> [--wait S] | keep <job> | pull <job> [DEST] | accept <job> --evidence vfy_... --by NAME | revoke <key> --why ... --by NAME | withdraw <lane> <job> --by NAME --why ..." >&2
+  echo "usage: $0 <slug> status | dry-run <job> [--wait S] | keep <job> | pull <job> [DEST] | accept <job> --evidence vfy_... --by NAME | revoke <key> --why ... --by NAME [--taken-by workrunner] | withdraw <lane> <job> --by NAME --why ..." >&2
   exit 2
 }
 shift 2
