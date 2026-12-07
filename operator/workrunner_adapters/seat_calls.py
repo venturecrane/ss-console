@@ -65,12 +65,20 @@ import shlex
 import shutil
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import firm_rules
 from workrunner_adapters.names import fit_name
+from workrunner_adapters.seat_scripts import (
+    LIBRARY_SCRIPT,
+    FILE_SCRIPT,
+    META_SCRIPT,
+    VERSION_SCRIPT,
+    GRAPH_ID_SCRIPT,
+)
 
 SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 TIMEOUT_S = 900
@@ -90,25 +98,6 @@ def layout(repo: Path) -> dict[str, str]:
     return out
 
 
-LIBRARY_SCRIPT = """
-import base64, json, sys
-root = sys.argv[1] + "/library"
-kind = sys.argv[2]
-try:
-    doc = json.load(open(root + "/accepted.json"))
-except (OSError, ValueError):
-    print("@@SEAT@@" + json.dumps({"ok": True, "base": [], "examples": []}))
-    raise SystemExit
-def blob(e):
-    data = base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
-    return {"data": data, "attorney": e.get("attorney"), "set_type": e.get("set_type")}
-mine = [e for e in doc.get("entries") or [] if isinstance(e, dict) and e.get("kind") == kind]
-base = [e for e in mine if e.get("contract") != "example"]
-examples = [e for e in mine if e.get("contract") == "example"]
-print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples]}))
-"""
-
-
 def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     """A library file's name in a job's inputs: whose it is and, for an example, the kind of set.
 
@@ -125,65 +114,6 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     if key == "base":
         return f"base - {whose} - {n}.docx"
     return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
-
-
-FILE_SCRIPT = """
-import json, os, sys
-from smokeball_connector.client import build_client_from_env
-mid, folder_id, folder_name, path, name = sys.argv[1:6]
-c = build_client_from_env()
-if not folder_id:
-    made = c.create_folder(mid, folder_name) or {}
-    folder_id = str(made.get("id") or made.get("folderId") or "")
-data = open(path, "rb").read()
-os.remove(path)
-if not folder_id:
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
-    raise SystemExit
-c.add_file(mid, name, data, folder_id=folder_id)
-print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
-"""
-
-
-#: One file's version id, folder, full name and whether it is deleted, read by id on the seat.
-META_SCRIPT = """
-import json, sys
-from smokeball_connector.client import build_client_from_env
-mid, fid = sys.argv[1:3]
-m = build_client_from_env().request("GET", "/matters/" + mid + "/documents/files/" + fid) or {}
-print("@@SEAT@@" + json.dumps({"ok": True, "version": str(m.get("versionId") or ""),
-    "folder_id": str((m.get("folder") or {}).get("id") or ""),
-    "name": str(m.get("name") or "") + str(m.get("fileExtension") or ""), "deleted": m.get("isDeleted") is not False}))
-"""
-
-#: A new version of one file, in place, handed the version, folder and name just read (compare and stop).
-VERSION_SCRIPT = """
-import json, os, sys
-from smokeball_connector.client import build_client_from_env
-mid, fid, version, folder, name, path = sys.argv[1:7]
-data = open(path, "rb").read()
-os.remove(path)
-build_client_from_env().add_file_version(
-    mid, fid, data, expected_version=version, expected_folder=folder, expected_name=name)
-print("@@SEAT@@" + json.dumps({"ok": True}))
-"""
-
-
-#: The request email's Graph id by its internetMessageId, read only. The index keeps the Graph id as
-#: ``vendor_message_id``, the column note_by_smd's own ``--recent`` lists as the Graph id.
-GRAPH_ID_SCRIPT = """
-import json, sqlite3, sys
-db, ref = sys.argv[1:3]
-try:
-    c = sqlite3.connect("file:" + db + "?mode=ro", uri=True, timeout=5.0)
-    row = c.execute(
-        "SELECT vendor_message_id FROM requests WHERE internet_message_id = ? AND internet_message_id != '' "
-        "ORDER BY received_at DESC LIMIT 1", (ref,)).fetchone()
-except sqlite3.Error:
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "index_unreadable"}))
-    raise SystemExit
-print("@@SEAT@@" + json.dumps({"ok": True, "graph_id": str(row[0] or "") if row else ""}))
-"""
 
 
 class RealSeat:
@@ -424,11 +354,21 @@ class RealSeat:
         done = self._root(argv)
         return {"ok": done.returncode == 0, "error": None if done.returncode == 0 else f"stop_exit_{done.returncode}"}
 
+    @contextmanager
+    def _placed(self, path: str, data: bytes) -> Iterator[bool]:
+        """A root-only file in the seat's /tmp for one command, removed when the call ends, whatever its end."""
+        put = self._root(["sh", "-c", f"umask 077; cat > {path}"], stdin=data)
+        try:
+            yield put.returncode == 0
+        finally:
+            self._root(["rm", "-f", path])
+
     def op_deliver(self, job: str, record: dict[str, Any], confirm: str | None) -> dict[str, Any]:
         path = f"/tmp/workrunner-record-{job}.json"
-        put = self._root(["sh", "-c", f"umask 077; cat > {path}"], stdin=json.dumps(record).encode())
-        if put.returncode != 0:
-            return {"ok": False, "error": "record_not_placed"}
+        with self._placed(path, json.dumps(record).encode()) as placed:
+            return self._deliver(job, path, confirm) if placed else {"ok": False, "error": "record_not_placed"}
+
+    def _deliver(self, job: str, path: str, confirm: str | None) -> dict[str, Any]:
         argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.drafting.deliver_by_smd", job, path, "--by", BY, "--notify"]
         done = self._root(argv + (["--confirm", confirm] if confirm else ["--dry-run"]))
         if done.returncode != 0:
@@ -464,9 +404,15 @@ class RealSeat:
         from jobs import daemon, seat_config  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
         path = f"/tmp/workrunner-ask-{job}.txt"
-        put = self._root(["sh", "-c", f"umask 077; cat > {path}"], stdin=text.encode())
-        if put.returncode != 0:
-            return {"ok": False, "error": "text_not_placed"}
+        with self._placed(path, text.encode()) as placed:
+            if not placed:
+                return {"ok": False, "error": "text_not_placed"}
+            return self._note(found, path, approved_by, confirm, daemon, seat_config)
+
+    def _note(
+        self, found: dict[str, Any], path: str, approved_by: str, confirm: str | None, daemon: Any, seat_config: Any
+    ) -> dict[str, Any]:
+        """note_by_smd on the placed text: the dry run's digest, or the confirm run's record."""
         argv = [
             "env", f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}",
             f"{daemon.RUN_DIR_ENV}={self.layout['JOBS_RUN']}", f"{seat_config.SLUG_VAR}={self.slug}",

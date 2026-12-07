@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from workrunner_adapters import seat_job
-from workrunner_adapters.tests.test_seat_job import JOB, FakeSeat, _run
+from workrunner_adapters.tests.test_seat_job import JOB, REF, FakeSeat, _run
 
 
 def test_every_class_switched_on_has_the_drafting_lanes_folder_title() -> None:
@@ -89,10 +89,14 @@ def test_a_revision_files_a_new_version_of_the_delivered_file_and_its_note_besid
     assert seat.ops[-3:] == ["stop", "deliver:dry", "deliver:confirm"]
 
 
-def test_two_delivered_documents_under_one_name_end_the_revision_before_anything_is_fetched_or_written(
-    tmp_path: Path,
+def test_two_filed_copies_under_one_name_are_each_revised_in_place_by_their_own_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Review fault B (2026-12-06): one thread, two deliveries of one set, both named the same."""
+    """Like the drafting lane (revise/set_run.py, by unit): one thread, two deliveries of one set, both named
+    the same (2026-12-06). Each is laid out under a name of its own and versioned by its own id; only names
+    that still collide stop the run, before anything is fetched."""
+    from workrunner_adapters import seat_revise
+
     twice = {
         **REVISE,
         "units": [
@@ -101,8 +105,24 @@ def test_two_delivered_documents_under_one_name_end_the_revision_before_anything
         ],
     }
     seat = _Revise(twice)
-    assert _run(tmp_path, seat, "ok") == "revise_ambiguous_delivery"
-    assert seat.ops == ["envelope"]
+    delivered = seat_revise.lay_out_delivered(seat, {"job_id": JOB, "matter_id": "m-1", "revise": twice}, tmp_path)
+    names = {fid: e["name"] for fid, e in delivered["files"].items()}
+    assert names == {
+        "fi-first": "Responses SI 1 (filed copy 1 of 2).docx",
+        "fi-second": "Responses SI 1 (filed copy 2 of 2).docx",
+    }
+    assert sorted(p.name for p in (tmp_path / "delivered").iterdir()) == sorted(names.values())
+    monkeypatch.setattr("workrunner_adapters.seat_doorway.read_kept", lambda *_a: b"revised")
+    door = seat_job.SeatDoorway(
+        seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path, folder="unused", delivered=delivered
+    )
+    for i, name in enumerate(names.values()):
+        door.perform(
+            f"1:1:file:{i}:file_document:{i}", "file_document", "M-1", {"matter": "M-1", "name": name, "revises": name}
+        )
+    assert [v["file_id"] for v in seat.versioned] == ["fi-first", "fi-second"]
+    clash = {"fi-1": DELIVERED, "fi-2": DELIVERED, "fi-3": "Responses SI 1 (filed copy 1 of 2).docx"}
+    assert seat_revise.laid_names(clash) is None
 
 
 def test_a_new_version_is_read_back_until_it_lands(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -141,3 +161,28 @@ def test_a_new_version_is_read_back_until_it_lands(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(seat, "_root", lambda argv, stdin=b"": subprocess.CompletedProcess(argv, 0, b"", b""))
     got = seat("file_version", {"matter_id": "m-1", "file_id": "fi-si", "base_sha256": "base", "path": str(doc)})
     assert got["ok"] and got["sha256"] == ours and sent == ["fi-si"]
+
+
+def test_the_root_files_a_delivery_or_a_question_puts_in_the_seats_tmp_are_removed_however_it_ends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    from workrunner_adapters import seat_calls
+
+    seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
+    ran: list[list[str]] = []
+
+    def root(argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
+        ran.append(argv)
+        if "jobs.drafting.deliver_by_smd" in argv:
+            return subprocess.CompletedProcess(argv, 1, b"", b"refused")  # the delivery fails
+        if "jobs.note_by_smd" in argv:
+            return subprocess.CompletedProcess(argv, 0, b"recorded note job 1\n", b"")  # the question succeeds
+        return subprocess.CompletedProcess(argv, 0, b'@@SEAT@@{"ok": true, "graph_id": "g-1"}\n', b"")
+
+    monkeypatch.setattr(seat, "_root", root)
+    assert not seat("deliver", {"job": JOB, "record": {"files": []}, "confirm": None})["ok"]
+    assert seat("ask", {"job": JOB, "request_ref": REF, "text": "t", "approved_by": "w", "confirm": "d1"})["ok"]
+    removed = [argv[-1] for argv in ran if argv[:2] == ["rm", "-f"]]
+    assert removed == [f"/tmp/workrunner-record-{JOB}.json", f"/tmp/workrunner-ask-{JOB}.txt"]

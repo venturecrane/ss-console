@@ -12,13 +12,17 @@ the same as one of ours.
 
 A DOCUMENT IS ITS FILE ID. Each is kept by its file id from the envelope to
 the new version (``delivered-by-id.json``: id -> the name it is laid out under
-and the sha256 it was read at). The drafter sees only names, in the
-``delivered`` folder, and names the one a document revises, so each laid-out
-name must stand for exactly one file id. Two delivered documents under one
-name (one thread holding two deliveries of one set, 2026-12-06: both
-"Responses SI 1.docx", their ids and folders different) cannot be told apart
-by the drafter, so the run ends ``revise_ambiguous_delivery`` before anything
-is fetched or written, never picking one.
+and the sha256 it was read at), and each is revised in place by that id, as
+the drafting lane revises each unit (jobs/drafting/revise/set_run.py, by unit,
+never by name). The drafter sees only names, in the ``delivered`` folder, and
+names the one a document revises, so each laid-out name stands for one file
+id. Two filed documents may carry one name (one thread holding two deliveries
+of one set, 2026-12-06: both "Responses SI 1.docx", in different folders):
+each such copy is laid out as "<name> (filed copy N of M)<ext>", N in the
+envelope's order, so both are revised. Only names that still collide after
+that end the run ``revise_ambiguous_delivery``, and a delivered file that is
+gone from the matter ends it ``revise_delivered_file_missing``: both before
+any paid work and before anything is written.
 """
 
 from __future__ import annotations
@@ -42,12 +46,19 @@ def delivered_of(revise: dict[str, Any]) -> dict[str, str]:
     return {str(r["file_id"]): Path(str(r["name"])).name for r in rows if r.get("file_id") and r.get("name")}
 
 
-def shared_names(named: dict[str, str]) -> list[str]:
-    """Names more than one file id would be laid out under (compared as a case-blind file system would)."""
-    seen: dict[str, int] = {}
-    for name in named.values():
-        seen[name.casefold()] = seen.get(name.casefold(), 0) + 1
-    return sorted(n for n, count in seen.items() if count > 1)
+def laid_names(named: dict[str, str]) -> dict[str, str] | None:
+    """File id -> the name it is laid out under: its filed name, or, when other delivered files share that
+    name (compared as a case-blind file system would), "<stem> (filed copy N of M)<ext>". None when two
+    would still share a laid-out name."""
+    groups: dict[str, list[str]] = {}
+    for fid, name in named.items():
+        groups.setdefault(name.casefold(), []).append(fid)
+    out = {}
+    for ids in groups.values():
+        for n, fid in enumerate(ids, start=1):
+            name = Path(named[fid])
+            out[fid] = name.name if len(ids) == 1 else f"{name.stem} (filed copy {n} of {len(ids)}){name.suffix}"
+    return out if len({v.casefold() for v in out.values()}) == len(out) else None
 
 
 def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]:
@@ -63,15 +74,16 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict
     named = delivered_of(revise)
     if not named:
         return {"error": "revise_nothing_delivered"}
-    if shared_names(named):
+    laid = laid_names(named)
+    if laid is None:
         return {"error": AMBIGUOUS}
     folder = inputs / "delivered"
     folder.mkdir(parents=True, exist_ok=True)
-    got = seat("pull_files", {"matter_id": job["matter_id"], "files": named, "dest": str(folder)})
+    got = seat("pull_files", {"matter_id": job["matter_id"], "files": laid, "dest": str(folder)})
     if not got.get("ok"):
         return {"error": f"revise_{got.get('error') or 'not_pulled'}"}
     shas = got["sha256"]
-    files = {fid: {"name": name, "base_sha256": shas[fid]} for fid, name in named.items()}
+    files = {fid: {"name": name, "base_sha256": shas[fid]} for fid, name in laid.items()}
     out = {"folder_id": str(revise.get("folder_id") or ""), "files": files}
     kept.write_text(json.dumps(out, indent=1))
     return out

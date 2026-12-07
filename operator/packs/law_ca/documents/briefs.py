@@ -64,6 +64,9 @@ This is a revision. delivered/ holds the documents the firm already has, as it h
 request above is the firm's change. Revise those documents: make the change the request asks, keep
 everything it does not change, and keep each document's file name as it is in delivered/. In result.json,
 give each document that replaces one in delivered/ "revises": "<its file name in delivered/>".
+A name ending "(filed copy N of M)" means the matter holds separate filed documents of one name, which may
+hold different text: revise each one the change applies to, and give "revises" its exact name in
+delivered/, the copy ending included.
 """
 
 FINDINGS = """
