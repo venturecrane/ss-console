@@ -79,6 +79,14 @@ if [ -f /etc/smd-ops-workspace ]; then
     printf '%s\n' "$canary" | grep -E '^(PASS|FAIL) '
     printf '%s\n' "$canary" | grep -q '^PASS finisher: runs as finisher' || bad "finisher canary did not run (sudo -u finisher: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
     [ "$crc" -eq 0 ] || rc=1
+    # The work runner's walled agent (bin/workrunner-agent): python has no network, python-docx imports as
+    # the finisher user, any other program is refused. Not run here until 2026-12-07, when the first image
+    # that carried it had no python-docx for that user and only a hand-run canary showed it.
+    wr=$(sudo -n /opt/ops/bin/workrunner-agent --canary 2>&1)
+    wrc=$?
+    printf '%s\n' "$wr" | grep -E '^(PASS|FAIL) '
+    printf '%s\n' "$wr" | grep -q '^PASS workrunner-agent: ' || bad "workrunner-agent canary did not run ($(printf '%s' "$wr" | head -1 | cut -c1-80))"
+    [ "$wrc" -eq 0 ] || rc=1
   else
     bad "no finisher user in this image"
   fi

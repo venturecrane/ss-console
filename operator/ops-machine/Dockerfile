@@ -24,7 +24,12 @@ RUN apt-get update \
       ca-certificates curl git tmux jq ripgrep sqlite3 openssh-client less procps \
       python3 python3-venv python3-pip build-essential unzip cron gnupg sudo locales \
       poppler-utils chromium \
+      python3-docx \
  && rm -rf /var/lib/apt/lists/*
+# python3-docx: the work runner's walled agent builds and reads Word files with the system python3 as the
+# finisher user (bin/workrunner-agent), which sees no venv and has no network to install anything. Its own
+# canary, `workrunner-agent --canary`, failed "python-docx importable" on the first image that carried it
+# (2026-12-07); the rehearsals had run as the ops user, whose tools venv has the library.
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
