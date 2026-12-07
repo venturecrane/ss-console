@@ -72,15 +72,67 @@ function cardHeadline(card: RequestCard): string {
     case 'job_done':
       return `${laneWords(card)} ${card.job?.state ?? 'ended'}`
     case 'lane_unproven':
-      return card.lane?.heldJob
-        ? `NEW KIND OF ASK, job waiting: ${card.lane.key}`
-        : `NEW KIND OF ASK, first use: ${card.lane?.key ?? 'unknown'}`
+      return laneHeadline(card)
     case 'held_reply':
       return `REQUESTER WROTE on held ${laneWords(card)}`
     case 'followup':
       return `later reply${declined}`
   }
 }
+
+/** The words of a card about a job waiting on a lane SMD closed (its proof revoked). */
+interface ClosedWords {
+  head: string
+  happened: string
+  todo: string
+  tail: string[]
+}
+
+/**
+ * A job waiting on a lane whose proof SMD REVOKED on purpose (2026-12-07). The
+ * revocation says who takes the kind now (`taken_by: workrunner`, explicit data,
+ * never read from its why): then the card is the work runner's. Without it the
+ * kind is closed on this seat and the card says so. Neither suggests the proof
+ * run (re-opening a closed kind is a decision, not a command to paste), and
+ * neither calls the kind new. Null for any other card.
+ */
+function closedWords(card: RequestCard): ClosedWords | null {
+  const lane = card.lane
+  if (card.kind !== 'lane_unproven' || lane?.why !== 'revoked' || !lane.heldJob) return null
+  if (lane.revokedTakenBy === 'workrunner') {
+    return {
+      head: `Job waiting for the work runner: ${lane.key}`,
+      happened:
+        "They asked for a kind of job the firm's workspace takes. The job is waiting for the work runner.",
+      todo: 'Nothing yet. If it is still waiting after 30 minutes, give this email to an agent.',
+      tail: [
+        "The firm's workspace takes it: the work runner picks it up from the seat and replies in the thread.",
+        `If it is still waiting after 30 minutes, check the work runner: ${WORK_RUNNER_PAGE}.`,
+      ],
+    }
+  }
+  return {
+    head: `Job waiting: this kind is closed on this seat: ${lane.key}`,
+    happened: 'They asked for a kind of job that is closed on this seat. The job is waiting.',
+    todo: 'Give this email to an agent.',
+    tail: [
+      'Nothing on the seat takes this kind while it is closed. Re-opening it is a decision for SMD.',
+    ],
+  }
+}
+
+/** A lane_unproven card's headline: a closed kind's wait, or a new kind of ask. */
+function laneHeadline(card: RequestCard): string {
+  const closed = closedWords(card)
+  if (closed) return closed.head
+  return card.lane?.heldJob
+    ? `NEW KIND OF ASK, job waiting: ${card.lane.key}`
+    : `NEW KIND OF ASK, first use: ${card.lane?.key ?? 'unknown'}`
+}
+
+/** Where to look when a job the workspace takes is still waiting. */
+const WORK_RUNNER_PAGE =
+  'docs/handbook/ops-machine.md, "Document requests the workspace finishes by itself"'
 
 /** "Chris Price" when the firm authored a name, else the address. */
 function askedBy(card: RequestCard): string {
@@ -132,9 +184,7 @@ function whatHappened(card: RequestCard): string {
       return `The ${laneWords(card)} failed and has not been delivered.`
     }
     case 'lane_unproven':
-      return card.lane?.heldJob
-        ? 'They asked for a kind of job this seat has never done. The job is waiting.'
-        : 'They asked for something this seat has never done. The Operator answered it directly.'
+      return closedWords(card)?.happened ?? neverDone(card)
     case 'held_reply':
       return `They wrote again about a ${laneWords(card)} that is held.`
     case 'followup':
@@ -157,9 +207,12 @@ function whatToDo(card: RequestCard): string {
         ? 'Nothing.'
         : 'Give this email to an agent to find out why, and decide what they are told.'
     case 'lane_unproven':
-      return card.lane?.heldJob
-        ? 'Nothing yet. An agent tests this kind of job, then you accept or decline it.'
-        : "Nothing yet. An agent checks the Operator's answer."
+      return (
+        closedWords(card)?.todo ??
+        (card.lane?.heldJob
+          ? 'Nothing yet. An agent tests this kind of job, then you accept or decline it.'
+          : "Nothing yet. An agent checks the Operator's answer.")
+      )
     case 'held_reply':
       return 'Read what they wrote. If it answers the hold, give this email to an agent to resume the job.'
   }
@@ -191,9 +244,31 @@ const LANE_WHY_TEXT: Record<(typeof LANE_WHY)[number], string> = {
   unreadable: "the seat could not read its proven-lane record (see the seat's lane-proof status)",
 }
 
+/** What happened on a never-proven lane's card, as it always read. */
+function neverDone(card: RequestCard): string {
+  return card.lane?.heldJob
+    ? 'They asked for a kind of job this seat has never done. The job is waiting.'
+    : 'They asked for something this seat has never done. The Operator answered it directly.'
+}
+
+/** A revoked lane's job: the job, when and why the route closed, who takes it or not. */
+function closedLines(card: RequestCard, closed: ClosedWords): string[] {
+  const lane = card.lane
+  if (!lane) return []
+  const when = lane.revokedAt ? ` on ${lane.revokedAt.slice(0, 10)}` : ''
+  const why = lane.revokedWhy ? ` ("${lane.revokedWhy}")` : ''
+  return [
+    `Job: ${lane.heldJob} (${lane.key}), matter ${card.matter ?? 'not named on the card'}.`,
+    `The seat's older route for this kind was closed${when}${why}.`,
+    ...closed.tail,
+  ]
+}
+
 function laneLines(slug: string, card: RequestCard): string[] {
   const lane = card.lane
   if (!lane) return []
+  const closed = closedWords(card)
+  if (closed) return closedLines(card, closed)
   const head = `Lane: ${lane.key} is not proven on this seat: ${LANE_WHY_TEXT[lane.why]}.`
   if (!lane.heldJob) {
     return [

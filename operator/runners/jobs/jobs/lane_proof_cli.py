@@ -13,7 +13,7 @@ on the seat (``operator/bin/lane-proof.sh`` wraps it from a laptop).
 * ``keep ID``     keep a finished job's envelope past its job dir's 72 h, for
                  14 days, so a lane still being fixed can be proved on it
                  again (``proof_run.keep``); the request only, never records.
-* ``revoke KEY --why ... --by NAME``
+* ``revoke KEY --why ... --by NAME [--taken-by workrunner]``
                  un-prove a lane (new jobs of that kind wait again).
 
 A lane is opened in one of two ways. This command opens it from a passed proof
@@ -150,11 +150,17 @@ def _accept(run_dir: Path, job_id: str, evidence: str, by: str) -> int:
     return 0
 
 
-def _revoke(run_dir: Path, key: str, why: str, by: str) -> int:
+def _revoke(run_dir: Path, key: str, why: str, by: str, taken_by: str = "") -> int:
     if not lane_proof.KEY_RE.match(key) or not why.strip():
         print("revoke needs a lane key and a reason")
         return 2
-    row = lane_proof.append_event(run_dir, {"event": "revoked", "key": key, "why": why.strip()[:300], "by": by})
+    if taken_by and taken_by not in lane_proof.TAKERS:
+        print(f"--taken-by must be one of {sorted(lane_proof.TAKERS)}")
+        return 2
+    event = {"event": "revoked", "key": key, "why": why.strip()[:300], "by": by}
+    # ``--taken-by workrunner``: the work runner in the firm's workspace takes this kind,
+    # so a waiting job's page and card say so (``lane_proof.closed_note``).
+    row = lane_proof.append_event(run_dir, {**event, **({"taken_by": taken_by} if taken_by else {})})
     print(f"{key} revoked at {row['at']}; new jobs of that kind wait for a proof again")
     return 0
 
@@ -175,7 +181,7 @@ def run(args: argparse.Namespace) -> int:
         return 2
     if args.action == "accept":
         return _accept(run_dir, args.target, args.evidence, args.by.strip())
-    return _revoke(run_dir, args.target, args.why, args.by.strip())
+    return _revoke(run_dir, args.target, args.why, args.by.strip(), getattr(args, "taken_by", "") or "")
 
 
 def add(sub: Any) -> None:
@@ -187,6 +193,7 @@ def add(sub: Any) -> None:
     lp.add_argument("--evidence", default="", help="accept: the crane_verify id of reading the artifacts")
     lp.add_argument("--why", default="", help="revoke: the reason")
     lp.add_argument("--by", default="", help="accept/revoke: who")
+    lp.add_argument("--taken-by", default="", help="revoke: who takes this kind now (workrunner)")
     lp.set_defaults(fn=run)
 
 

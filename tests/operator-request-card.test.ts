@@ -916,7 +916,12 @@ describe('POST /api/internal/operator-request-card', () => {
     const res = await post(
       laneBody({
         card_key: `${HASH}:lane_unproven:negotiation-watch`,
-        lane: { key: 'negotiation-watch', job_lane: 'negotiation', held_job: HELD, why: 'revoked' },
+        lane: {
+          key: 'negotiation-watch',
+          job_lane: 'negotiation',
+          held_job: HELD,
+          why: 'never_proven',
+        },
       })
     )
     expect(res.status).toBe(200)
@@ -929,9 +934,130 @@ describe('POST /api/internal/operator-request-card', () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
     expect(sent.subject).toContain('NEW KIND OF ASK, job waiting: negotiation-watch')
-    expect(sent.text).toContain(`operator/bin/lane-proof.sh ${SLUG} dry-run ${HELD}`)
-    expect(sent.text).toContain('QUEUED and will not run until the lane is proven')
+    // A lane with no proof and no revocation keeps today's card word for word.
+    expect(sent.text).toContain(
+      [
+        'Lane: negotiation-watch is not proven on this seat: it has never been proven on this seat.',
+        `The negotiation job ${HELD} is QUEUED and will not run until the lane is proven.`,
+        'The requester has the acknowledgement the Operator already sent; nothing more goes out.',
+        `Prove it: operator/bin/lane-proof.sh ${SLUG} dry-run ${HELD} --wait 3600`,
+        'Runbook: docs/runbooks/operator/lane-proof.md',
+      ].join('\n')
+    )
+    expect(sent.text).toContain(
+      'WHAT HAPPENED: They asked for a kind of job this seat has never done. The job is waiting.'
+    )
     expect(sent.text).not.toMatch(/\u2014/)
+  })
+
+  it('a job waiting on a lane SMD revoked is the work runner card, never a proof run (2026-12-07)', async () => {
+    // The firm's seat, 12:23 MST: a chronology waited on a lane revoked at runtime
+    // because the work runner in the firm's workspace takes that kind, and team@
+    // was told the kind was new and to run the dry run down the closed route.
+    // FALSIFIER: drop forWorkRunner and the subject reads NEW KIND OF ASK.
+    const why =
+      'Closed 2026-12-07 on the Captain yes: the work runner in the firm workspace takes this kind.'
+    const res = await post(
+      laneBody({
+        card_key: `${HASH}:lane_unproven:medical-chronology-maintainer`,
+        matter: '24-118',
+        lane: {
+          key: 'medical-chronology-maintainer',
+          job_lane: 'medchron',
+          held_job: HELD,
+          why: 'revoked',
+          revoked_why: why,
+          revoked_at: '2026-12-07T15:02:11Z',
+          revoked_taken_by: 'workrunner',
+        },
+      })
+    )
+    expect(res.status).toBe(200)
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
+    expect(sent.subject).toContain(
+      `[SMD Ops] ${SLUG}: Job waiting for the work runner: medical-chronology-maintainer`
+    )
+    expect(sent.text).toContain(
+      [
+        `Job: ${HELD} (medical-chronology-maintainer), matter 24-118.`,
+        `The seat's older route for this kind was closed on 2026-12-07 ("${why}").`,
+        "The firm's workspace takes it: the work runner picks it up from the seat and replies in the thread.",
+        'If it is still waiting after 30 minutes, check the work runner: docs/handbook/ops-machine.md, ' +
+          '"Document requests the workspace finishes by itself".',
+      ].join('\n')
+    )
+    expect(sent.text).toContain(
+      'WHAT YOU NEED TO DO: Nothing yet. If it is still waiting after 30 minutes, give this email to an agent.'
+    )
+    expect(sent.subject).not.toContain('NEW KIND OF ASK')
+    expect(sent.text).not.toContain('dry-run')
+    expect(sent.text).not.toContain('never')
+    expect(sent.text).not.toMatch(/\u2014/)
+  })
+
+  it('a lane closed with no one named to take it is a closed-kind card, never the work runner (2026-12-07)', async () => {
+    // A lane revoked for a defect: no `taken_by`. FALSIFIER: treat every revoked lane
+    // as the work runner's and this card says the firm's workspace takes the job.
+    const why = 'Closed 2026-12-07: the memo lane filed to the wrong folder; fix first.'
+    const res = await post(
+      laneBody({
+        card_key: `${HASH}:lane_unproven:document-drafter.memo`,
+        lane: {
+          key: 'document-drafter.memo',
+          job_lane: 'drafting',
+          held_job: HELD,
+          why: 'revoked',
+          revoked_why: why,
+          revoked_at: '2026-12-07T16:40:00Z',
+        },
+      })
+    )
+    expect(res.status).toBe(200)
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
+    expect(sent.subject).toContain(
+      `[SMD Ops] ${SLUG}: Job waiting: this kind is closed on this seat: document-drafter.memo`
+    )
+    expect(sent.text).toContain('WHAT YOU NEED TO DO: Give this email to an agent.')
+    expect(sent.text).toContain(
+      [
+        `Job: ${HELD} (document-drafter.memo), matter UNIQUEMATTERMARK 2026-001.`,
+        `The seat's older route for this kind was closed on 2026-12-07 ("${why}").`,
+        'Nothing on the seat takes this kind while it is closed. Re-opening it is a decision for SMD.',
+      ].join('\n')
+    )
+    for (const never of [
+      'work runner',
+      "firm's workspace",
+      'dry-run',
+      'NEW KIND OF ASK',
+      'never',
+    ]) {
+      expect(sent.subject + sent.text).not.toContain(never)
+    }
+  })
+
+  it('a taken_by other than workrunner is not the work runner card', async () => {
+    const res = await post(
+      laneBody({
+        card_key: `${HASH}:lane_unproven:document-drafter.memo`,
+        lane: {
+          key: 'document-drafter.memo',
+          job_lane: 'drafting',
+          held_job: HELD,
+          why: 'revoked',
+          revoked_taken_by: 'someone-else',
+        },
+      })
+    )
+    expect(res.status).toBe(200)
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const sent = JSON.parse(String(init.body)) as { subject: string; text: string }
+    expect(sent.subject).toContain(
+      'Job waiting: this kind is closed on this seat: document-drafter.memo'
+    )
+    expect(sent.text).toContain("The seat's older route for this kind was closed.")
   })
 
   it('a first-use lane card never claims the Operator did nothing (2026-10-30)', async () => {
