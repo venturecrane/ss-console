@@ -230,7 +230,7 @@ def test_the_real_tools_find_the_text_layer_render_a_scanned_page_and_cut_pages(
         image = chron_pages.page_image(tmp_path / "records", tmp_path / "cuts", "d1", n, tools)
         assert pages[n - 1]["image"] is None and image.suffix == ".jpg" and image.read_bytes()[:3] == b"\xff\xd8\xff"
     cut = chron_pages.cut_pages(tmp_path / "records", tmp_path / "cuts", "d1", [1, 3], tools)
-    info = subprocess.run(["pdfinfo", str(cut)], capture_output=True, text=True, check=True).stdout  # noqa: S603
+    info = subprocess.run(["pdfinfo", str(cut)], capture_output=True, text=True, check=True).stdout  # noqa: S603 - fixed argv: pdfinfo on a file this test made; no shell
     assert re.search(r"^Pages:\s+2$", info, re.MULTILINE)
 
 

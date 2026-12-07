@@ -138,7 +138,7 @@ class Poppler:
 
     def _run(self, argv: list[str]) -> bytes:
         try:
-            done = subprocess.run(argv, capture_output=True, timeout=TOOL_TIMEOUT_S, check=False)  # noqa: S603
+            done = subprocess.run(argv, capture_output=True, timeout=TOOL_TIMEOUT_S, check=False)  # noqa: S603 - fixed argv: a poppler program and paths this module laid out; no shell
         except OSError as exc:
             if no_space(exc):
                 raise NoSpace(Path(argv[0]).name) from exc

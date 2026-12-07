@@ -279,10 +279,10 @@ def main(argv: list[str]) -> int:
     out = Path(a.out)
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=out / "readback")
     deadline = seat_job.STARTED + seat_job.WALL_S - seat_job.DELIVER_MARGIN_S
-    if a.worker == "walled":
-        make: Callable[[], Any] = lambda: walled(deadline=deadline)  # noqa: E731
-    else:
-        make = lambda: CliWorker(None, deadline=deadline)  # noqa: E731
+
+    def make() -> Any:
+        return walled(deadline=deadline) if a.worker == "walled" else CliWorker(None, deadline=deadline)
+
     line = run(a, seat, make)
     print(json.dumps(line, sort_keys=True))
     return 0 if str(line["ending"]).startswith("delivered") else 1
