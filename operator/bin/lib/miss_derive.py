@@ -44,7 +44,9 @@ from bin.lib import miss_subs as subs
 from bin.lib import work_health as wh
 from bin.lib.miss_signature import UNKNOWN_RELEASE, Miss, Registry, clean
 
-_JOB_ROW = re.compile(r"\A([A-Z]+)_JOB_(SUBMITTED|RUNNING|HELD|FAILED|DELIVERED|PROGRESS|REQUEST_ADDED|LANE_HELD)\Z")
+_JOB_ROW = re.compile(
+    r"\A([A-Z]+)_JOB_(SUBMITTED|RUNNING|HELD|FAILED|DELIVERED|PROGRESS|REQUEST_ADDED|LANE_HELD|RELEASED)\Z"
+)
 _SET_PREFIX = re.compile(r"\Aset-\d+:")
 _STAGE = re.compile(r"[^a-z0-9_-]+")
 _REQ = re.compile(r"\A[\x21-\x7e]{1,200}\Z")
@@ -221,14 +223,20 @@ class Deriver:
                                       job.release, ts, "smd"))  # fmt: skip
             else:
                 job.hands.append((ts, job.release))
-        if what == "LANE_HELD" and str(md.get("reason") or "").startswith(LANE_HOLD):
-            # A job waiting on its lane's proof (lane_proof.py; the broker's
-            # DRAFTING_JOB_LANE_HELD row): a hold at the lane gate.
+        noted = what in ("LANE_HELD", "RELEASED") or (what == "SUBMITTED" and "state" in md)
+        if noted and str(md.get("reason") or "").startswith(LANE_HOLD):
+            # A job waiting on its lane's proof (lane_proof.py): the broker's *_JOB_LANE_HELD row, the
+            # *_JOB_RELEASED row of a job the firm's workspace handed back to that wait, or the
+            # chronology's, which notes its waiting job on a SUBMITTED row carrying the state (no LANE_HELD
+            # type). A submission row has no state, so a reason on it is never a hold.
             code = "lane_unproven"
             _add(job.misses, Miss(lane, job.kind or _kind(lane, md), "held", "lane_gate", code,
                                   subs.derive(self.reg, code, str(md["reason"])), job_id, job.request,
                                   job.release, ts, "code"))  # fmt: skip
-        if what == "SUBMITTED":
+        if what == "SUBMITTED" and "state" not in md:
+            # The submission row only: every broker writes it with no ``state``. A later SUBMITTED row (the
+            # chronology's same-state lane note; a release written before *_JOB_RELEASED) carries a state and
+            # no request, and once blanked the job's request and kind (2026-12-07).
             job.kind = _kind(lane, md)
             job.request = ref(md.get("request_ref"))
             job.submitted_at = job.submitted_at or ts

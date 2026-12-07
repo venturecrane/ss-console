@@ -305,6 +305,25 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
   DECOMMISSION_FINAL: 'INTERNAL. Decommission pipeline boundary, run by us.',
   DRAFTING_JOB_PROGRESS:
     'INSTRUMENT. A running drafting job moved a stage or a files-pulled count, for SMD to tell a long pull from a stuck one. The firm sees the job start and finish, already mapped.',
+  MEDCHRON_JOB_RELEASED:
+    'INSTRUMENT. The firm’s workspace handed a chronology it took back to the wait for its kind of job. The firm sees the job’s own started and finished lines, already mapped; a second "started" line here is what this row replaced.',
+  MEDCHRON_COVERAGE_BACKFILLED:
+    'INTERNAL. SMD recorded what a chronology delivered before coverage was kept covers. Bookkeeping on our record of the job, not an act on the matter.',
+  MEDCHRON_UNITS_BACKFILLED:
+    'INTERNAL. SMD kept an older chronology job’s count of document units. Bookkeeping on our record of the job.',
+  MEDCHRON_COVERAGE_RECOMPUTED:
+    'INTERNAL. SMD recomputed a delivered chronology’s coverage record. Bookkeeping on our record of the job.',
+  MEDCHRON_JOB_PROGRESS:
+    'INSTRUMENT. A chronology the firm’s workspace runs recorded its cost so far, a wait on SMD’s approval of pages past the allowance, or that approval. The firm sees the job’s one "Is building" line and its finished line, already mapped.',
+  // The records lane's rows. Not shown to the firm before they were declared here;
+  // client wording for them is a separate proposal to the Captain.
+  RECORDS_JOB_SUBMITTED: 'not shown to the firm before; unchanged by this fix',
+  RECORDS_JOB_RUNNING: 'not shown to the firm before; unchanged by this fix',
+  RECORDS_JOB_HELD: 'not shown to the firm before; unchanged by this fix',
+  RECORDS_JOB_REVIEW: 'not shown to the firm before; unchanged by this fix',
+  RECORDS_JOB_DELIVERED: 'not shown to the firm before; unchanged by this fix',
+  RECORDS_JOB_FAILED: 'not shown to the firm before; unchanged by this fix',
+  RECORDS_JOB_RESUME_REQUESTED: 'not shown to the firm before; unchanged by this fix',
   DRAFTING_JOB_LANE_HELD:
     'INSTRUMENT. A queued drafting job is held until its kind of job is proven on the seat, recorded so SMD’s miss collector counts the hold. Kept off this feed, and written with no matter, so the firm’s per-matter audit record and its export do not list it; the firm sees the job’s own submitted and finished lines, already mapped.',
 }

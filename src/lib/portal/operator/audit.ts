@@ -192,6 +192,21 @@ export const AUDIT_ACTION_TYPES = [
   // 2026-10-29: SMD waived pages from the cycle page allowance (root-only verb).
   'MEDCHRON_ALLOWANCE_CREDITED',
   'MEDCHRON_JOB_FAILED',
+  // 2026-12-07: the firm's workspace handed a chronology back to its lane gate's wait.
+  'MEDCHRON_JOB_RELEASED',
+  'MEDCHRON_JOB_PROGRESS',
+  // SMD's root-only coverage bookkeeping for a chronology.
+  'MEDCHRON_COVERAGE_BACKFILLED',
+  'MEDCHRON_UNITS_BACKFILLED',
+  'MEDCHRON_COVERAGE_RECOMPUTED',
+  // The records lane: one row per records-job transition, its lane-gate note and the release.
+  'RECORDS_JOB_SUBMITTED',
+  'RECORDS_JOB_RUNNING',
+  'RECORDS_JOB_HELD',
+  'RECORDS_JOB_REVIEW',
+  'RECORDS_JOB_DELIVERED',
+  'RECORDS_JOB_FAILED',
+  'RECORDS_JOB_RESUME_REQUESTED',
   'DEMAND_JOB_SUBMITTED',
   'DEMAND_JOB_RUNNING',
   'DEMAND_JOB_HELD',

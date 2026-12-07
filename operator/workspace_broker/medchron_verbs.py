@@ -113,7 +113,7 @@ from .medchron_ledger import (
     validate_envelope,
     work_digest,
 )
-from .medchron_take import reply_in_code
+from .medchron_take import reply_in_code, workspace_audit_type
 from .medchron_update import cited_block, delivered_count, delivered_refusal
 
 #: Addresses inside a free-text ``requested_by`` ("Christa Barrera
@@ -683,6 +683,7 @@ class MedchronVerbs:
         # A work-runner job's own record: its debit date, SMD's approved overage (``medchron_resumable``).
         overage = workspace_record(fields, state, self._db.read, job_id)
         medchron_redo.mark_hand(state, fields, run)
+        before = self._db.read(job_id) or {}  # this lane's row carries no prev_state
         row = self._db.record(job_id, state, fields)
         # A redo's delivery supersedes the chronology it rebuilt (once) and
         # names a newer delivery it left live (``medchron_redo``).
@@ -712,7 +713,12 @@ class MedchronVerbs:
             }
         if state == "delivered" and isinstance(fields.get("delivery"), dict):
             meta.update(medchron_redo.delivered_meta(fields["delivery"]))
-        self._audit(AUDIT_TYPE[state], run_meta.add(page_store_meta.add(meta, store), run), row["matter_id"])
+        # The workspace's release and its notes on a running job: rows of their own, never a second
+        # submission or a second "Is building" line on the firm's feed (``medchron_take``).
+        action = workspace_audit_type(before, state) or AUDIT_TYPE[state]
+        if action != AUDIT_TYPE[state]:
+            meta["prev_state"] = before["state"]
+        self._audit(action, run_meta.add(page_store_meta.add(meta, store), run), row["matter_id"])
         return {"ok": True, "job": self._db.project(row)}
 
     def _backfill(self, request: dict[str, Any]) -> dict[str, Any]:

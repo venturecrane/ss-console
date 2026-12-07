@@ -47,7 +47,8 @@ LANE_PREFIXES = dict(job_lanes.AUDIT_PREFIX_LANE)
 #: (``operator/runners/jobs/jobs/smd_stop.py``), which records who stopped the
 #: job and why: decided work, not open work (triage, 2026-11-06).
 _CLOSED_REASONS = frozenset({"superseded", "closed", "cancelled", "canceled", "stopped_by_smd"})
-IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RUNNING": "running"}
+#: ``RELEASED``: the firm's workspace handed the job back to its lane gate's wait (``*_JOB_RELEASED``).
+IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RELEASED": "queued", "RUNNING": "running"}
 #: A running job's progress row: not a state, the instant it last moved (``Job.moved``).
 PROGRESS = "PROGRESS"
 ENDED_BAD = {"HELD": "held", "FAILED": "failed"}

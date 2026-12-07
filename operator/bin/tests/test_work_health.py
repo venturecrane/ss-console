@@ -1451,6 +1451,22 @@ def test_a_job_the_workspace_took_is_not_waiting_on_a_proof():
         assert wh.job_items(SEAT, rows, CFG, NOW, revoked=revoked) == []
 
 
+@pytest.mark.parametrize("lane,key", [("MEDCHRON", CHRON), ("RECORDS", "matter-records")])
+def test_a_job_the_workspace_handed_back_waits_again(lane, key):
+    """The release writes ``*_JOB_RELEASED`` (never a second SUBMITTED). FALSIFIER: skip
+    that row and the job reads as the workspace's, running, long after it was handed back."""
+    took = f"workrunner: taken by the firm's workspace ({key})"
+    rows = [
+        _job(lane, "SUBMITTED", NOW - timedelta(hours=4), job_id="M3"),
+        _job(lane, "RUNNING", NOW - timedelta(hours=3), job_id="M3", reason=took),
+        _row(f"{lane}_JOB_RELEASED", NOW - timedelta(hours=2), job_id="M3", state="submitted", prev_state="running",
+             reason=f"lane_unproven: {key}"),
+    ]  # fmt: skip
+    items = wh.job_items(SEAT, rows, CFG, NOW, revoked={key})
+    assert _kinds(items) == ["job_held"]
+    assert f"waiting for the work runner in the firm's workspace: {key}" in items[0].what
+
+
 def test_the_seats_authored_revocations_are_read_from_the_checkout(tmp_path):
     from bin.lib import work_health_revoked as rv
 

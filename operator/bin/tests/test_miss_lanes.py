@@ -184,3 +184,45 @@ def test_each_visit_first_ending_reads_as_a_known_chronology_code(reg, reason, c
 
 def test_the_retired_visit_once_ending_stays_known_for_rows_written_before_the_release(reg):
     assert reg.known("medchron", "visit_once")
+
+
+# -- a job's request and kind come from its submission only (2026-12-07) ---------------------
+
+TAKEN = "workrunner: taken by the firm's workspace (medical-chronology-maintainer)"
+NOTE = "lane_unproven: medical-chronology-maintainer"
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        # The lane gate's same-state note on a waiting chronology is a SUBMITTED row of its own.
+        {"state": "submitted", "reason": NOTE},
+        # A release written before RELEASED existed: a transition row, back to the waiting state.
+        {"state": "submitted", "prev_state": "running", "reason": NOTE},
+    ],
+)
+def test_a_later_submitted_row_never_blanks_the_jobs_request_or_kind(reg, note):
+    """FALSIFIER: let every SUBMITTED row set the request and the miss loses the
+    request it came from, so the hourly collector misattributes it."""
+    rows = [_row("MEDCHRON_JOB_SUBMITTED", 1, job_id=J1, request_ref="<chron@firm>", units=3),
+            _row("MEDCHRON_JOB_RUNNING", 2, job_id=J1, state="running", reason=TAKEN),
+            _row("MEDCHRON_JOB_SUBMITTED", 3, job_id=J1, **note),
+            _row("MEDCHRON_JOB_FAILED", 4, job_id=J1, state="failed", reason="vision: x")]  # fmt: skip
+    misses = md.Deriver(reg).feed(rows).misses()
+    assert {(m.request, m.kind, m.code) for m in misses} == {
+        ("<chron@firm>", "medchron", "vision"),
+        # The note is the chronology's lane-gate hold, counted as the drafting lane's LANE_HELD row is.
+        ("<chron@firm>", "medchron", "lane_unproven"),
+    }
+
+
+def test_a_released_row_keeps_the_jobs_request(reg):
+    rows = [_row("RECORDS_JOB_SUBMITTED", 1, job_id=J1, request_ref="<rec@firm>", requested_by="a@firm"),
+            _row("RECORDS_JOB_RUNNING", 2, job_id=J1, state="running", reason=TAKEN),
+            _row("RECORDS_JOB_RELEASED", 3, job_id=J1, state="queued", prev_state="running", reason=NOTE),
+            _row("RECORDS_JOB_FAILED", 4, job_id=J1, state="failed", reason="scope_unresolved: x")]  # fmt: skip
+    misses = md.Deriver(reg).feed(rows).misses()
+    assert {(m.request, m.kind, m.code) for m in misses} == {
+        ("<rec@firm>", "records", "scope_unresolved"),
+        ("<rec@firm>", "records", "lane_unproven"),  # handed back to the lane gate's wait: a hold there
+    }

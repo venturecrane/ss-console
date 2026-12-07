@@ -19,39 +19,45 @@ import json
 import sqlite3
 from typing import Any
 
-#: Every row of an open take carries a reason starting with this.
-WORKRUNNER_PREFIX = "workrunner"
+# The rule every lane shares lives in ``lane_take``; these names are its, kept here
+# for the chronology's readers.
+from .lane_take import DEBIT_NOW as DEBIT_NOW
+from .lane_take import WAITING_PREFIX as WAITING_PREFIX
+from .lane_take import WORKRUNNER_PREFIX as WORKRUNNER_PREFIX
+from .lane_take import debit_now as debit_now
+from .lane_take import guard_release, release_table
+
 #: A taken job waiting on SMD's approval of pages past the allowance: still ``running``
 #: (``jobs.medchron.allowance.WORKSPACE_WAITING``).
 WORKSPACE_WAITING = "workrunner: waiting on page allowance approval"
-#: The waiting note a release returns the row to (``jobs.lane_proof.HOLD_PREFIX``).
-WAITING_PREFIX = "lane_unproven: "
-#: The one move off the table: a taken job released by the workspace.
+#: The chronology's release edge (``lane_take.release_table``).
 RELEASE_EDGE = ("running", "submitted")
+#: The release's own audit row. Never MEDCHRON_JOB_SUBMITTED: that is the job's submission, and a
+#: second one with no request on it blanked the job's request in the hourly miss collector
+#: (``bin/lib/miss_derive.py``) and showed the firm a second "Started" line.
+RELEASED_AUDIT_TYPE = "MEDCHRON_JOB_RELEASED"
 
 
-#: A record field (root's ``medchron_job_record`` only): date the row's debit now.
-#:
-#: WHY (2026-12-07). A row's pages and cents debit the cycle of its ``created_at``
-#: (``medchron_ledger._DEBITS_SQL``). A work-runner job submitted in one cycle can be
-#: taken, held and run in the next, so its cost and pages would land in a cycle
-#: that never saw the work, and the reply's "remain" figure would be the wrong
-#: cycle's. A work-runner job's records of spend (``progress --cents``, ``end
-#: --cents``) and its delivery carry this, and the row is dated at that record, so
-#: its running cost counts in the cycle it is spent in and its pages and final cost
-#: in the cycle it is DELIVERED in. The console reads the same ``created_at``, so the
-#: two surfaces still agree. An old-route row never carries it.
-DEBIT_NOW = "debit_now"
+#: A note on a chronology the workspace runs (its cost so far, a wait on SMD's approval of pages past
+#: the allowance, that approval): not a new start. Under MEDCHRON_JOB_RUNNING each showed the firm's
+#: portal another "Is building a medical chronology package" line; this row is kept off its feed.
+PROGRESS_AUDIT_TYPE = "MEDCHRON_JOB_PROGRESS"
 
 
-def debit_now(fields: dict[str, Any], state: str, row: dict[str, Any] | None) -> None:
-    """Refuse ``debit_now`` off a work-runner job's own records (ValueError)."""
-    if DEBIT_NOW not in fields:
-        return
-    cur = row or {}
-    ours = cur.get("state") == "running" and str(cur.get("reason") or "").startswith(WORKRUNNER_PREFIX)
-    if fields[DEBIT_NOW] is not True or not ours or state not in ("running", "delivered", "failed"):
-        raise ValueError(f"{DEBIT_NOW} dates only a running work-runner job's spend, delivery or ending")
+def released(prev: str | None, state: str) -> bool:
+    """The move is the release edge: the firm's workspace handed the job back to the lane gate's wait."""
+    return (prev, state) == RELEASE_EDGE
+
+
+def workspace_audit_type(before: dict[str, Any] | None, state: str) -> str | None:
+    """The audit type of a record on a job the firm's workspace handles, when it is not the state's own:
+    RELEASED for the release, PROGRESS for any later record while the workspace runs it. None otherwise,
+    so the take and every old-route record keep the state's own type."""
+    prev = (before or {}).get("state")
+    if released(prev, state):
+        return RELEASED_AUDIT_TYPE
+    ours = str((before or {}).get("reason") or "").startswith(WORKRUNNER_PREFIX)
+    return PROGRESS_AUDIT_TYPE if prev == state == "running" and ours else None
 
 
 #: Who delivered, on a delivered row's ``delivery_json`` (``jobs.medchron.deliver_by_smd --by workrunner``).
@@ -76,25 +82,17 @@ class WorkspaceRelease:
     """The release edge, mixed into ``MedchronLedger`` ahead of the shared ledger."""
 
     def _next(self) -> dict[str, Any]:
-        """The lane's table of moves plus the release edge, which ``_guard``
-        admits only off a workspace take."""
-        table = dict(self._rules()._ALLOWED_NEXT)  # type: ignore[attr-defined]
-        src, dst = RELEASE_EDGE
-        table[src] = set(table[src]) | {dst}
-        return table
+        """The lane's table of moves plus the release edge (``lane_take``)."""
+        return release_table(self._rules()._ALLOWED_NEXT, RELEASE_EDGE)  # type: ignore[attr-defined]
 
     def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
-        if (cur["state"], state) != RELEASE_EDGE:
-            return
-        if not str(cur["reason"] or "").startswith(WORKRUNNER_PREFIX):
-            # Word for word the refusal the table gave before the edge existed.
-            raise ValueError("illegal transition running -> submitted")
-        if not str(fields.get("reason") or "").startswith(WAITING_PREFIX):
-            raise ValueError(f"job {job_id} released goes back to waiting with its lane_unproven note as its reason")
+        guard_release(job_id, cur, state, fields, RELEASE_EDGE)
 
 
 __all__ = [
     "DEBIT_NOW",
+    "PROGRESS_AUDIT_TYPE",
+    "RELEASED_AUDIT_TYPE",
     "RELEASE_EDGE",
     "WAITING_PREFIX",
     "WORKRUNNER_BY",
@@ -102,5 +100,7 @@ __all__ = [
     "WORKSPACE_WAITING",
     "WorkspaceRelease",
     "debit_now",
+    "released",
     "reply_in_code",
+    "workspace_audit_type",
 ]

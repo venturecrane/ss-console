@@ -211,11 +211,12 @@ def test_an_allowance_wait_stays_running_pages_nobody_and_approve_keeps_it_in_th
         }
 
     got = _scene(tmp_path, monkeypatch, body)
-    assert got["waiting"][0] == "MEDCHRON_JOB_RUNNING"
+    # Notes on the running job, not new starts: kept off the firm's feed (medchron_take.PROGRESS_AUDIT_TYPE).
+    assert got["waiting"][0] == "MEDCHRON_JOB_PROGRESS"
     assert got["waiting"][1]["reason"].startswith("workrunner: waiting on page allowance approval")
     assert "over by 1,700" in got["waiting"][1]["reason"] and got["new_alerts"] == 0
     atype, meta = got["newest"]
-    assert atype == "MEDCHRON_JOB_RUNNING" and meta["reason"].startswith("workrunner: allowance overage approved")
+    assert atype == "MEDCHRON_JOB_PROGRESS" and meta["reason"].startswith("workrunner: allowance overage approved")
     assert meta["allowance_overage_approved"] == {"pages": 1700, "by": "Scott"}
     assert meta["run"]["by"] == "smd"  # SMD's step, said so
     assert got["row"]["state"] == "running" and got["approved"] == 1700
@@ -255,7 +256,9 @@ def test_release_puts_the_job_back_waiting_as_the_pickup_reads_it(tmp_path, monk
         }
 
     got = _scene(tmp_path, monkeypatch, body)
-    assert got["newest"][0] == "MEDCHRON_JOB_SUBMITTED"
+    # Its own row (never a second SUBMITTED, which the miss collector read as a new submission).
+    assert got["newest"][0] == "MEDCHRON_JOB_RELEASED"
+    assert (got["newest"][1]["state"], got["newest"][1]["prev_state"]) == ("submitted", "running")
     assert got["newest"][1]["reason"] == f"lane_unproven: {KEY}" == got["out"]["waiting"]
     assert got["queued"] and got["holds"] == [got["jid"]] and got["launches"] == []
     assert got["again"] == KEY

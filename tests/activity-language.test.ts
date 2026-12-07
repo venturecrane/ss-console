@@ -417,3 +417,39 @@ describe('RULE_RETIRED_BY_SMD', () => {
     expect(mod.SUPPRESSED_ACTION_REASONS['RULE_RETIRED_BY_SMD']).toMatch(/audit record/i)
   })
 })
+
+describe("a chronology the firm's workspace runs shows the firm one building line (2026-12-07)", () => {
+  // The broker writes the take as MEDCHRON_JOB_RUNNING, every later note on the
+  // running job (cost so far, the allowance wait, SMD's approval) as
+  // MEDCHRON_JOB_PROGRESS, and a release as MEDCHRON_JOB_RELEASED
+  // (operator/workspace_broker/medchron_take.py). These are the rows of
+  // test_medchron_allowance_overage.py's take-progress-wait-approval sequence.
+  it('a take, three cost notes, the wait and the approval read as one line', () => {
+    const rows = [
+      'MEDCHRON_JOB_SUBMITTED',
+      'MEDCHRON_JOB_RUNNING',
+      ...Array<string>(5).fill('MEDCHRON_JOB_PROGRESS'),
+    ]
+    const lines = rows.map((a) => clientSummaryFor(entry(a))).filter((s) => s !== null)
+    expect(lines).toEqual([
+      'Started a medical chronology package for a matter',
+      'Is building a medical chronology package',
+    ])
+  })
+
+  it('a release shows the firm nothing, never a second start', () => {
+    expect(clientSummaryFor(entry('MEDCHRON_JOB_RELEASED'))).toBeNull()
+  })
+
+  it('no records row shows the firm a line it did not see before', async () => {
+    const mod = await import('../src/lib/portal/operator/activity-language')
+    const records = AUDIT_ACTION_TYPES.filter((a) => a.startsWith('RECORDS_JOB_'))
+    expect(records.length).toBe(7)
+    for (const a of records) {
+      expect(clientSummaryFor(entry(a)), a).toBeNull()
+      expect(mod.SUPPRESSED_ACTION_REASONS[a]).toBe(
+        'not shown to the firm before; unchanged by this fix'
+      )
+    }
+  })
+})
