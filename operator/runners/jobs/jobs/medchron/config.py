@@ -25,6 +25,7 @@ import yaml
 from .. import seat_layout
 from ..deadline import NETWORK_RETRY_S
 from ..firm_inputs import pin
+from .visit_classes import HOLD_CLASSES, REPAIR_CLASSES
 
 ENV_PATH = "MEDCHRON_FIRM_CONFIG"
 DEFAULT_PATH = seat_layout.MEDCHRON_FIRM_YAML
@@ -420,8 +421,6 @@ def _audit_lever_checks(levers: dict[str, Any]) -> list[str]:
     workers = levers.get("audit_workers")
     if workers is not None and not 1 <= int(workers) <= MAX_AUDIT_WORKERS:
         out.append(f"levers.audit_workers: between 1 and {MAX_AUDIT_WORKERS}")
-    from ..stages.visit_check import HOLD_CLASSES, REPAIR_CLASSES  # lazy: the stage imports this module's siblings
-
     for lever, known in (("visit_check_hold", HOLD_CLASSES), ("visit_repair_on", REPAIR_CLASSES)):
         bad = sorted({str(c) for c in levers.get(lever) or ()} - set(known))
         if bad:
