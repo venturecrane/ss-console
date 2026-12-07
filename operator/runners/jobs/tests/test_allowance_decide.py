@@ -23,7 +23,7 @@ HOLD = (
     "chronology_package_page_allowance_per_month: the matter's file is 4,210 pages and 3,000 pages "
     "remain in the cycle ending Nov 14's allowance; the package was not started"
 )
-FIG = {"pages": 4210, "remaining": 3000, "over": 1210, "projected_cents": 8734}
+FIG = {"pages": 4210, "remaining": 3000, "over": 1210, "projected_cents": 1834}  # under the test job's 25 USD cap
 
 
 class _Broker(ud.FakeBroker):
@@ -73,7 +73,7 @@ def test_the_allowance_hold_pages_smd_with_the_figures_and_both_commands(tmp_pat
     detail = a["detail"]
     assert detail == (
         "allowance hold: matter 2026-PI-102; the job reads 4,210 pages, 3,000 remain, over by 1,210; "
-        "projected_cents 8,734. Approve: python -m jobs.medchron.allowance approve 01A --by NAME | "
+        "projected_cents 1,834. Approve: python -m jobs.medchron.allowance approve 01A --by NAME | "
         "Decline: python -m jobs.medchron.allowance decline 01A --by NAME"
     )
     # Nothing a client reads: no name, no DOB, no dollar text, and within the
@@ -154,6 +154,54 @@ def test_a_refused_resume_takes_the_approval_back_out(tmp_path):
         allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
     assert allowance.approved_pages(d.job_dir(JOB)) == 0
     assert "allowance_decision" not in d._daemon_state(JOB)
+
+
+# ---- a request queued on a spent allowance (2026-12-05) -------------------------
+SPENT_HOLD = (
+    "chronology_package_page_allowance_per_month: the matter's file is 900 pages and 0 pages "
+    "remain in the cycle ending Dec 14's allowance; the package was not started"
+)
+SPENT_FIG = {"pages": 900, "remaining": 0, "over": 900, "projected_cents": 1900}
+
+
+def _spent(tmp_path: Path):
+    return _held(tmp_path, pd._unit(outcome="held", reason=SPENT_HOLD, stage="vision", allowance=SPENT_FIG))
+
+
+def test_approve_on_a_spent_allowance_releases_the_whole_read(tmp_path):
+    d, broker, state = _spent(tmp_path)
+    assert state == "held"
+    allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
+    (req,) = broker.resumes
+    assert req["allowance_approved_pages"] == 900
+    assert allowance.approved_pages(d.job_dir(JOB)) == 900
+
+
+def test_an_approval_the_monthly_budget_cannot_pay_for_is_refused_until_the_budget_is_raised(tmp_path):
+    """Approved anyway, the job would hold on monthly_budget_usd, which nothing
+    can release (2026-12-05). So the approval is refused and the job stays in
+    the page-allowance hold; with the budget raised the same approval goes."""
+    import yaml
+
+    d, broker, _ = _spent(tmp_path)
+    broker.month["cents_used"] = 49_000  # 490 of the synthetic firm's 500 USD; reading costs 19
+    with pytest.raises(allowance.Refused, match="Raise monthly_budget_usd"):
+        allowance.plan_approve(d, JOB, by="Scott", pages=None)
+    assert broker.resumes == [] and allowance.approved_pages(d.job_dir(JOB)) == 0
+    assert broker.rows[JOB]["reason"] == SPENT_HOLD and d._daemon_state(JOB)["state"] == "held"
+    firm = Path(d.firm_config)
+    cfg = yaml.safe_load(firm.read_text(encoding="utf-8"))
+    cfg["budget"]["monthly_budget_usd"] = 600.0
+    firm.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
+    assert broker.resumes[0]["allowance_approved_pages"] == 900
+
+
+def test_decline_on_a_spent_allowance_ends_the_job_with_nothing_charged(tmp_path):
+    d, broker, _ = _spent(tmp_path)
+    allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))
+    job, state, fields = broker.records[-1]
+    assert (job, state, fields["pages"]) == (JOB, "failed", 0)
 
 
 # ---- decline -----------------------------------------------------------------

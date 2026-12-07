@@ -120,7 +120,7 @@ Explainer view: #jobs
 
 View 5, queued jobs. Big jobs run as queued work, with proof at both ends. Work that takes many steps or real cost does not run in a chat reply. It runs as a queued job with fixed stages written in code. Figure 5 shows eight stages, left to right, each with what happens when it fails; stages 2 and 7 are proof steps a job cannot skip:
 
-1. **Submit.** The requester and the monthly allowance are checked. If refused: the requester is told why.
+1. **Submit.** The requester and the monthly allowance are checked. If refused: the requester is told why. Going over an allowance is the client's choice, never a refusal: a chronology past the page allowance is queued and holds before any paid step until SMD records the overage the client agreed to.
 2. **Proof gate (proof step).** For the first job of its kind only: a proof run and SMD's yes. Until then it waits, and SMD is paged.
 3. **Estimate.** The cost is projected before any paid step. Over the cost limit: it holds, and SMD is paged.
 4. **Run.** The cost limit is checked before every paid step. Over the cost limit: it holds, and SMD is paged.

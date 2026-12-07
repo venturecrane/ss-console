@@ -65,6 +65,22 @@ def test_the_allowance_proceeds_at_the_remainder_and_holds_one_page_over() -> No
     assert "41 pages" in hold.reason and "40 pages remain in 2026-09's allowance" in hold.reason
 
 
+def test_a_job_queued_on_a_spent_allowance_holds_before_reading_and_its_approval_releases_it() -> None:
+    """A request on a spent allowance is queued with 0 pages left (2026-12-05).
+    It holds here, before the first paid stage, with the whole read as the
+    overage; SMD's approval of exactly that overage lets the page check pass,
+    and the dollar cap still binds as it always did."""
+    lim = _limits(allowance_remaining_pages=0, allowance_month="2026-12")
+    hold = _hold(lim.check_before_first_paid, pages=900, projected_usd=1.0, spent_usd=0.0, stage="vision")
+    assert hold.setting == "chronology_package_page_allowance_per_month"
+    assert hold.allowance == {"pages": 900, "remaining": 0, "over": 900}
+    lim.check_before_first_paid(pages=900, projected_usd=1.0, spent_usd=0.0, stage="vision", approved_pages=900)
+    capped = _hold(
+        lim.check_before_first_paid, pages=900, projected_usd=500.0, spent_usd=0.0, stage="vision", approved_pages=900
+    )
+    assert capped.setting == "per_job_cap_usd"
+
+
 def test_an_unknown_allowance_is_not_a_zero_allowance() -> None:
     """A laptop run carries no month state. None must read as "not metered
     here", never as "nothing remains"; coercing it to 0 would refuse every
