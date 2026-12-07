@@ -1,0 +1,64 @@
+# A report: survey the client's system, find a library example, gather, write, file one note.
+kind = "paper"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+[inputs.topic]
+type = "str"
+
+[inputs.length]
+type = "str"
+
+[cost]
+cap_micros = 1000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[questions.example_needed]
+text = "an example of a report."
+
+[effects.file_note]
+text = "file one note in the client's system"
+
+# Fresh: a survey of what the client's system holds now, run every generation.
+[[step]]
+id = "survey"
+mode = "code"
+fresh = true
+timeout_s = 30
+
+[[step]]
+id = "find_example"
+mode = "code"
+asks = ["example_needed"]
+timeout_s = 30
+
+[[step]]
+id = "gather"
+mode = "agent"
+paid = true
+reads = ["topic"]
+after = ["survey"]
+check = true
+timeout_s = 30
+
+[[step]]
+id = "write"
+mode = "agent"
+paid = true
+reads = ["length"]
+after = ["gather", "find_example"]
+check = true
+timeout_s = 30
+
+[[step]]
+id = "file"
+mode = "code"
+after = ["write"]
+effects = ["file_note"]
+timeout_s = 30

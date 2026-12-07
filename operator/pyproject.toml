@@ -75,7 +75,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["adapter", "workspace_broker", "bin", "rehearsal", "safety_substrate"]
+packages = ["adapter", "workspace_broker", "bin", "rehearsal", "safety_substrate", "workrunner", "workrunner_adapters", "packs"]
 
 # pyright, basic mode, ratcheted. bin/pyright-ratchet.py compares a
 # `pyright --outputjson` report against contracts/operator-pyright-baseline.json
@@ -86,7 +86,7 @@ packages = ["adapter", "workspace_broker", "bin", "rehearsal", "safety_substrate
 # httpx, boto3, the Hermes runtime) report as warnings, not errors, so the
 # error count measures our code, not the venv.
 [tool.pyright]
-include = ["adapter", "safety_substrate", "workspace_broker", "bin", "skills", "runners", "templates", "rehearsal"]
+include = ["adapter", "safety_substrate", "workspace_broker", "bin", "skills", "runners", "templates", "rehearsal", "workrunner", "workrunner_adapters", "packs"]
 exclude = ["**/.venv", "**/__pycache__", "**/tests", "**/test_*.py", "**/.rendered", "**/node_modules"]
 typeCheckingMode = "basic"
 pythonVersion = "3.11"
