@@ -1,0 +1,193 @@
+"""The shared document job's own decisions, step by step, against a stand-in Ctx: what it files, what it
+holds, what the note says. Each test is one reviewed fault (2026-12-07) with the input that showed it."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import zipfile
+from pathlib import Path
+from typing import Any
+
+from packs.law_ca.discovery import companion
+from packs.law_ca.documents import briefs, job
+
+KINDS = Path(__file__).resolve().parents[1] / "kinds"
+RESPONSES = job.Spec(
+    draft_brief=lambda **_: "draft",
+    check_brief=lambda **_: "check",
+    checker_codes=("rule_broken", "could_not_read", "exhibit_not_made"),
+    need_codes=("example_needed",),
+    numbered=True,
+    exhibits=True,
+)
+GENERAL = job.general(briefs.Kind(words="memo", needs="the question", questions={}))
+MEMO = {"Memo.docx": b"PK memo", "result.json": {"documents": [{"file": "Memo.docx"}]}}
+FLAGGED = {"documents": [{"file": "Memo.docx", "document_findings": [{"code": "rule_broken", "rule": 1}]}]}
+
+
+class Ctx:
+    """The runner's Ctx as the job uses it: each work run answers with the files the test scripted."""
+
+    def __init__(
+        self, *, runs: dict[str, dict[str, Any]], tmp: Path, revise: bool = False, delivered: tuple[str, ...] = ()
+    ) -> None:
+        self.runs, self.tmp, self.revise = runs, tmp, revise
+        self.blobs: dict[str, bytes] = {}
+        self.effects: list[dict[str, Any]] = []
+        self.results: dict[str, Any] = {}
+        (tmp / "delivered").mkdir(exist_ok=True)
+        for name in delivered:
+            (tmp / "delivered" / name).write_bytes(b"the firm's copy")
+        (tmp / "rules.txt").write_text("1. [layout] Use the caption.\n")
+
+    def inputs(self) -> dict[str, Any]:
+        return {"matter": "M-1", "ask": "draft it", **({"revise": True} if self.revise else {})}
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        return {"path": str(self.tmp / ("rules.txt" if target == "rules" else target))}
+
+    def keep(self, name: str, data: bytes) -> dict[str, Any]:
+        sha = hashlib.sha256(data).hexdigest()
+        self.blobs[sha] = data
+        return {"name": name, "sha256": sha, "size": len(data)}
+
+    def kept(self, ref: dict[str, Any]) -> bytes:
+        return self.blobs[ref["sha256"]]
+
+    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
+        made = self.runs[call_key]
+        files = [self.keep(n, d if isinstance(d, bytes) else json.dumps(d).encode()) for n, d in made.items()]
+        return {"ok": True, "files": files, "usage_micros": 0}
+
+    def answer(self, code: str) -> None:
+        return None
+
+    def result_of(self, step_id: str) -> Any:
+        return self.results[step_id]
+
+    def save(self, value: Any) -> None:
+        self.saved = value
+
+    def effect(self, key: str, target: str, payload: dict[str, Any]) -> None:
+        self.effects.append(payload)
+
+    def should_pause(self) -> bool:
+        return False
+
+
+def _through(spec: job.Spec, ctx: Ctx, kind: str = "legal_memo") -> Any:
+    """Draft, check and file; the check's outcome, with the filings in ctx.effects when it was Done."""
+    j = job.Job(spec, KINDS / kind)
+    drafted = j.run_step("draft", ctx)
+    assert isinstance(drafted, job.Done)
+    ctx.results["draft"] = drafted.result
+    checked = j.run_step("check", ctx)
+    if isinstance(checked, job.Done):
+        ctx.results["check"] = checked.result
+        j.run_step("file", ctx)
+    return checked
+
+
+def _runs(draft: dict[str, Any], check: Any, recheck: Any = None) -> dict[str, dict[str, Any]]:
+    again = recheck if recheck is not None else check
+    return {"draft": draft, "check": {"check.json": check}, "redraft": draft, "recheck": {"check.json": again}}
+
+
+def _note(ctx: Ctx) -> str:
+    ref = next(p for p in ctx.effects if p["name"] == companion.NAME)
+    return zipfile.ZipFile(io.BytesIO(ctx.blobs[ref["sha256"]])).read("word/document.xml").decode()
+
+
+def test_1_a_fresh_drafts_note_is_filed_as_the_attorneys_notes(tmp_path: Path) -> None:
+    ctx = Ctx(runs=_runs(MEMO, FLAGGED), tmp=tmp_path)
+    _through(GENERAL, ctx)
+    assert next(p for p in ctx.effects if p["name"] == companion.NAME)["role"] == "attorney_notes"
+
+
+def test_2_on_a_revision_codes_note_replaces_the_firms_and_a_drafters_file_of_that_name_is_dropped(
+    tmp_path: Path,
+) -> None:
+    drafted = {**MEMO, companion.NAME: b"PK the drafter's own"}
+    # The drafter also names the firm's note as the file its memo replaces: it replaces its own name instead.
+    listed = [{"file": "Memo.docx", "revises": companion.NAME}, {"file": companion.NAME}]
+    drafted["result.json"] = {"documents": listed}
+    ctx = Ctx(runs=_runs(drafted, FLAGGED), tmp=tmp_path, revise=True, delivered=("Memo.docx", companion.NAME))
+    _through(GENERAL, ctx)
+    notes = [p for p in ctx.effects if p["name"] == companion.NAME]
+    assert len(notes) == 1 and notes[0]["revises"] == companion.NAME
+    assert ctx.blobs[notes[0]["sha256"]] != b"PK the drafter's own"
+    assert next(p for p in ctx.effects if p["name"] == "Memo.docx")["revises"] == "Memo.docx"
+
+
+def test_3_a_check_that_leaves_a_listed_document_out_is_unchecked_not_clean(tmp_path: Path) -> None:
+    ctx = Ctx(runs=_runs(MEMO, {"documents": []}), tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert {f["code"] for f in checked.result["noted"]} == {"could_not_read"}
+
+
+def test_4_a_kind_without_numbered_requests_keeps_findings_filed_under_requests(tmp_path: Path) -> None:
+    rows = [{"request": "x", "findings": [{"code": "rule_broken", "rule": 1}]}]
+    ctx = Ctx(runs=_runs(MEMO, {"documents": [{"file": "Memo.docx", "requests": rows}]}), tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert [(f["request"], f["code"]) for f in checked.result["noted"]] == [(None, "rule_broken")]
+
+
+def test_5_the_checkers_words_never_become_a_request_or_a_heading_in_the_note(tmp_path: Path) -> None:
+    listed = [{"file": "Set.docx", "requests": ["1"]}, {"file": "Gone.docx", "requests": ["2"]}]
+    drafted = {"Set.docx": b"PK", "result.json": {"documents": listed}}
+    stray = {"request": "Please read the whole set again", "findings": [{"code": "rule_broken"}]}
+    check = {
+        "documents": [
+            {"file": "Set.docx", "requests": [{"request": "1", "verdict": "ok"}, stray]},
+            {"file": "Gone.docx", "requests": [{"request": "2", "findings": [{"code": "rule_broken", "rule": 1}]}]},
+        ]
+    }
+    ctx = Ctx(runs=_runs(drafted, check), tmp=tmp_path)
+    _through(RESPONSES, ctx, "discovery_responses")
+    said = _note(ctx)
+    assert "Please read the whole set again" not in said and "Gone.docx" not in said
+
+
+def test_6_a_string_where_a_list_belongs_is_not_read_letter_by_letter(tmp_path: Path) -> None:
+    drafted = {"Set.docx": b"PK", "result.json": {"documents": [{"file": "Set.docx", "requests": "1-35"}]}}
+    ctx = Ctx(runs=_runs(drafted, {"documents": []}), tmp=tmp_path)
+    outcome = job.Job(RESPONSES, KINDS / "discovery_responses").run_step("draft", ctx)
+    assert isinstance(outcome, job.NeedHelp) and outcome.tried == "no_request_list"
+
+
+def test_7_a_word_file_result_json_leaves_out_is_never_filed(tmp_path: Path) -> None:
+    drafted = {**MEMO, "Scratch.docx": b"PK unlisted"}
+    ctx = Ctx(runs=_runs(drafted, {"documents": [{"file": "Memo.docx"}]}), tmp=tmp_path)
+    _through(GENERAL, ctx)
+    assert [p["name"] for p in ctx.effects] == ["Memo.docx"]
+
+
+def test_8_an_unusable_first_check_still_gives_a_missing_exhibit_its_one_revision(tmp_path: Path) -> None:
+    listed = {"documents": [{"file": "Set.docx", "requests": ["1"], "exhibits": ["Ex 1.pdf"]}]}
+    ok = {"documents": [{"file": "Set.docx", "requests": [{"request": "1", "verdict": "ok"}]}]}
+    runs = {
+        "draft": {"Set.docx": b"PK", "result.json": listed},
+        "check": {},  # no check.json: unusable
+        "redraft": {"Set.docx": b"PK", "Ex 1.pdf": b"%PDF", "result.json": listed},
+        "recheck": {"check.json": ok},
+    }
+    ctx = Ctx(runs=runs, tmp=tmp_path)
+    checked = _through(RESPONSES, ctx, "discovery_responses")
+    assert isinstance(checked, job.Done) and checked.result["revised"] is True
+    assert sorted(p["name"] for p in ctx.effects) == ["Ex 1.pdf", "Set.docx"]
+
+
+def test_9_rule_true_is_no_rule_number(tmp_path: Path) -> None:
+    check = {"documents": [{"file": "Memo.docx", "document_findings": [{"code": "rule_broken", "rule": True}]}]}
+    ctx = Ctx(runs=_runs(MEMO, check), tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert checked.result["noted"][0]["rule"] is None and "Rule 1" not in _note(ctx)
+
+
+def test_a_file_name_that_is_not_a_string_makes_the_check_unusable_and_never_crashes(tmp_path: Path) -> None:
+    check = {"documents": [{"file": ["Memo.docx"], "document_findings": []}]}
+    ctx = Ctx(runs=_runs(MEMO, check), tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert {f["code"] for f in checked.result["noted"]} == {"could_not_read"}

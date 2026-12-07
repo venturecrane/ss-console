@@ -124,9 +124,10 @@ def _revises(result: dict[str, Any], delivered: set[str]) -> dict[str, str]:
     is filed new beside them, never over a file the firm does not have."""
     out: dict[str, str] = {}
     for d in _listed(result):
-        file, named = str(d.get("file") or ""), str(d.get("revises") or "")
+        file, named = d["file"], str(d.get("revises") or "")
+        named = "" if named == companion.NAME else named  # the firm's note is code's to replace, never a drafter's
         target = named if named in delivered else file if file in delivered else ""
-        if file and target:
+        if target and target != companion.NAME:
             out[file] = target
     return out
 
@@ -148,12 +149,20 @@ def _kept(doc: dict[str, Any], name: str) -> dict[str, Any]:
 
 
 def _listed(result: dict[str, Any]) -> list[dict[str, Any]]:
-    return [d for d in result.get("documents") or [] if isinstance(d, dict)]
+    """result.json's documents, each with a file name that is a string; any other entry names nothing."""
+    documents = result.get("documents")
+    listed = documents if isinstance(documents, list) else []
+    return [d for d in listed if isinstance(d, dict) and isinstance(d.get("file"), str) and d["file"]]
+
+
+def _names(value: Any) -> list[str] | None:
+    """A list of names as given, or None for anything that is not a list (a string is not read letter by letter)."""
+    return [str(x) for x in value] if isinstance(value, list) else None
 
 
 def _exhibits(result: dict[str, Any]) -> list[str]:
     """Every exhibit file the documents and the index name, in result.json's own order."""
-    named = [str(x) for d in _listed(result) for x in d.get("exhibits") or []]
+    named = [x for d in _listed(result) for x in _names(d.get("exhibits")) or []]
     return list(dict.fromkeys(named))
 
 
@@ -178,7 +187,7 @@ def _finding(spec: Spec, file: Any, request: Any, raw: Any) -> dict[str, Any] | 
     code, rule = raw.get("code"), raw.get("rule")
     if code not in spec.checker_codes:
         code = UNCLASSIFIED
-    out = {"file": file, "request": request, "code": code, "rule": rule if isinstance(rule, int) else None}
+    out = {"file": file, "request": request, "code": code, "rule": rule if type(rule) is int else None}
     say = raw.get("say")
     if isinstance(say, str) and say.strip():
         out["say"] = " ".join(say.split())[:SAY_MAX]  # for the drafter's next brief only; the note never carries it
@@ -191,22 +200,30 @@ def _document_findings(spec: Spec, want: dict[str, Any], got: dict[str, Any]) ->
     Only a kind whose documents carry numbered requests holds the check to a verdict on each; any other
     kind's findings are the document's own.
     """
-    file = want.get("file")
-    verdicts = {str(r.get("request")): r for r in got.get("requests") or [] if isinstance(r, dict)}
-    required = {str(n) for n in want.get("requests") or []} if spec.numbered else set()
-    if not required <= set(verdicts):
+    file = want["file"]
+    listed = set(_names(want.get("requests")) or []) if spec.numbered else set()
+    rows = _list(got.get("requests"))
+    # A verdict counts only for a request the document lists: the checker's own words never become a request
+    # the note names.
+    verdicts = {str(r.get("request")): r for r in rows if isinstance(r, dict) and str(r.get("request")) in listed}
+    if not listed <= set(verdicts):
         return None
-    raws = [(n, f) for n, r in verdicts.items() for f in r.get("findings") or []] if spec.numbered else []
-    raws += [(None, f) for f in got.get("document_findings") or []]
+    # A kind with no numbered requests keeps what the checker filed under requests, as the document's own.
+    raws = [(n, f) for n, r in verdicts.items() for f in _list(r.get("findings"))]
+    raws += [(None, f) for r in rows if isinstance(r, dict) and not spec.numbered for f in _list(r.get("findings"))]
+    raws += [(None, f) for f in _list(got.get("document_findings"))]
     found = [_finding(spec, file, n, f) for n, f in raws]
     return None if any(f is None for f in found) else [f for f in found if f is not None]
+
+
+def _list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
 
 
 def _unchecked(drafted: dict[str, Any]) -> list[dict[str, Any]]:
     """What the note says when the check gave no usable verdict: each document was not checked."""
     return [
-        {"file": d.get("file"), "request": None, "code": "could_not_read", "rule": None}
-        for d in _listed(drafted["result"])
+        {"file": d["file"], "request": None, "code": "could_not_read", "rule": None} for d in _listed(drafted["result"])
     ]
 
 
@@ -287,12 +304,15 @@ class Job:
             return Ask(str(need))
         # A document of a numbered kind lists its request numbers: the check is held to a verdict on each,
         # so a document that lists none would pass with nothing checked.
-        if self.spec.numbered and any(d.get("set_type") != "index" and not d.get("requests") for d in _listed(result)):
+        if self.spec.numbered and any(
+            d.get("set_type") != "index" and not _names(d.get("requests")) for d in _listed(result)
+        ):
             return NeedHelp("work_failed", tried="no_request_list")
-        exhibits = set(_exhibits(result)) if self.spec.exhibits else set()
-        docs = [
-            f for f in reply["files"] if str(f.get("name", "")).lower().endswith(".docx") or f.get("name") in exhibits
-        ]
+        # Filed: the Word files result.json lists, and the exhibits it names. A file it leaves out is never
+        # filed unchecked, and a file named as code's own note is code's to make, never the drafter's.
+        listed = {d["file"] for d in _listed(result) if d["file"].lower().endswith(".docx")}
+        wanted = (listed | (set(_exhibits(result)) if self.spec.exhibits else set())) - {companion.NAME}
+        docs = [f for f in reply["files"] if f.get("name") in wanted]
         revises = _revises(result, _delivered_names(ctx))
         docs = [{**d, "revises": revises[d["name"]]} if d.get("name") in revises else d for d in docs]
         return Done({"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)})
@@ -309,26 +329,40 @@ class Job:
         verdict = _json_file(ctx, reply, "check.json") if reply.get("ok") else None
         if verdict is None or not isinstance(verdict.get("documents"), list):
             return None
-        got = {d.get("file"): d for d in verdict["documents"] if isinstance(d, dict)}
-        findings = _missing_exhibits(drafted) if self.spec.exhibits else []
+        entries = [d for d in verdict["documents"] if isinstance(d, dict)]
+        if any(not isinstance(d.get("file"), str) for d in entries):
+            return None
+        got = {d["file"]: d for d in entries}
+        findings = self._missing(drafted)
         for want in wanted:
-            one = _document_findings(self.spec, want, got.get(want.get("file")) or {})
+            if want["file"] not in got:
+                return None  # a listed document the check never covered: not clean, unchecked
+            one = _document_findings(self.spec, want, got[want["file"]])
             if one is None:
                 return None
             findings += one
         return findings
 
+    def _missing(self, drafted: dict[str, Any]) -> list[dict[str, Any]]:
+        return _missing_exhibits(drafted) if self.spec.exhibits else []
+
     def _filed_with_note(
         self, ctx: Ctx, drafted: dict[str, Any], first: list[dict[str, Any]], noted: list[dict[str, Any]]
     ) -> Outcome:
         """The draft goes on to filing with what is left for the attorney; held only on code's own finding."""
-        holds = _missing_exhibits(drafted) if self.spec.exhibits else []  # the checker's findings are advice
+        holds = self._missing(drafted)  # the checker's findings are advice
         if holds:
             return _held(ctx, "draft_check_failed", f"{len(holds)} findings: exhibit_not_made", first or holds)
+        made = {d["name"] for d in drafted["documents"]}
+        noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]
         done = {**drafted, "findings": first, "noted": noted}
         if noted:
-            note = companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx)))
-            done["documents"] = [*drafted["documents"], ctx.keep(companion.NAME, note)]
+            note = dict(
+                ctx.keep(companion.NAME, companion.docx(noted, self.notes, companion.rules_of(_rules_text(ctx))))
+            )
+            if companion.NAME in _delivered_names(ctx):
+                note["revises"] = companion.NAME  # a new version of the firm's note, never a second one
+            done["documents"] = [*drafted["documents"], note]
         return Done(done)
 
     def _check(self, ctx: Ctx) -> Outcome:
@@ -340,7 +374,9 @@ class Job:
         drafted = ctx.result_of("draft")
         findings = self._verdict(ctx, "check", drafted)
         if findings is None:
-            return self._filed_with_note(ctx, {**drafted, "revised": False}, [], _unchecked(drafted))
+            findings = self._missing(drafted)  # code's own finding gets its one revision all the same
+            if not findings:
+                return self._filed_with_note(ctx, {**drafted, "revised": False}, [], _unchecked(drafted))
         if not findings:
             return Done({**drafted, "findings": [], "revised": False})
         ctx.save({"findings": findings})
@@ -361,8 +397,8 @@ class Job:
             payload = {"name": doc["name"], "sha256": doc["sha256"], "size": doc["size"], "matter": matter}
             if revising and doc.get("revises"):
                 payload["revises"] = doc["revises"]  # a new version of that delivered file, in place
-            if revising and doc["name"] == companion.NAME:
-                payload["role"] = "attorney_notes"
+            if doc["name"] == companion.NAME:
+                payload["role"] = "attorney_notes"  # never listed later as a document to revise
             ctx.effect(f"file_document:{i}", matter, payload)
         # The count a reply can say: how many requests (or whole documents) the filed note names.
         noted = companion.noted_requests(checked.get("noted") or [])

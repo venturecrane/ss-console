@@ -64,7 +64,7 @@ def lines(findings: list[dict[str, Any]], sentences: dict[str, str], rules: dict
         seen.add(key)
         where = f"Request {f['request']}: " if f.get("request") not in (None, "") else "The whole document: "
         said = sentences[str(f["code"])]
-        if f.get("code") == "rule_broken" and isinstance(f.get("rule"), int):
+        if f.get("code") == "rule_broken" and type(f.get("rule")) is int:  # true is not rule 1
             rule = int(f["rule"])
             said += f" Rule {rule}" + (f": {rules[rule]}" if rule in rules else ".")
         out.append((str(f.get("file") or "the documents"), where + said))
