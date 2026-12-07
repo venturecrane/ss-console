@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from workrunner.ports.errors import ReceiverError
 from workrunner_adapters import seat_job
 from workrunner_adapters.tests.test_rehearse_job import FAKE
 from workrunner_adapters.worker_cli import CliWorker
@@ -117,7 +118,7 @@ def test_a_filing_for_another_matter_is_refused_before_the_seat(tmp_path: Path) 
     try:
         door.perform("1:1:file:x:file_document:0", "file_document", "M-2", {"matter": "M-2", "name": "x.docx"})
         raised = False
-    except seat_job.ReceiverError:
+    except ReceiverError:
         raised = True
     assert raised and seat.ops == []
 

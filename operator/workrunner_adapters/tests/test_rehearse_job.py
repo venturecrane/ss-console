@@ -21,7 +21,16 @@ from pathlib import Path
 task = sys.stdin.read()
 out = Path(re.search(r"Your out folder \\(write only here\\): (.+)", task).group(1).strip())
 mode = os.environ.get("FAKE_MODE", "ok")
-if "You are checking" in task:
+if "a first draft of a" in task:  # a kind with no numbered requests (packs/law_ca/documents/briefs.py)
+    if "You are checking" in task:
+        found = [{"code": "states_something_not_in_file", "say": "The file gives the date."}] if mode == "notes" else []
+        doc = {"file": "Draft.docx", "requests": [], "document_findings": found}
+        (out / "check.json").write_text(json.dumps({"documents": [doc]}))
+    else:
+        (out / "Draft.docx").write_bytes(b"PK fake word file")
+        doc = {"file": "Draft.docx", **({"revises": "Draft.docx"} if "This is a revision" in task else {})}
+        (out / "result.json").write_text(json.dumps({"documents": [doc], "need": None}))
+elif "You are checking" in task:
     state = Path(sys.argv[1]) / "checks"
     n = int(state.read_text()) if state.exists() else 0
     state.write_text(str(n + 1))
@@ -53,7 +62,7 @@ print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "to
 """
 
 
-def _job(tmp: Path, mode: str, *, examples: bool = True) -> dict:
+def _job(tmp: Path, mode: str, *, examples: bool = True, kind: str | None = None, delivered: bool = False) -> dict:
     (tmp / "src").mkdir()
     (tmp / "src" / "Special Interrogatories.pdf").write_bytes(b"%PDF fake")
     (tmp / "base.docx").write_bytes(b"PK base")
@@ -62,6 +71,9 @@ def _job(tmp: Path, mode: str, *, examples: bool = True) -> dict:
     if examples:
         (tmp / "examples" / "Responses on another matter.docx").write_bytes(b"PK example")
     (tmp / "fake.py").write_text(FAKE)
+    if delivered:
+        (tmp / "delivered").mkdir()
+        (tmp / "delivered" / "Draft.docx").write_bytes(b"PK the firm's copy")
     os.environ["FAKE_MODE"] = mode
     args = rehearse_job.build_parser().parse_args(
         [
@@ -69,7 +81,8 @@ def _job(tmp: Path, mode: str, *, examples: bool = True) -> dict:
             "--examples", str(tmp / "examples"),
             "--ask", "responses to the discovery", "--matter", "M-1", "--out", str(tmp / "out"),
             "--state", str(tmp / "state"), "--worker-cmd", f"{sys.executable} {tmp / 'fake.py'} {tmp}",
-            "--timeout-s", "60",
+            "--timeout-s", "60", *(["--kind", kind] if kind else []),
+            *(["--delivered", str(tmp / "delivered")] if delivered else []),
         ]
     )  # fmt: skip
     try:
@@ -144,6 +157,36 @@ def test_the_notes_words_are_the_kinds_own_sentences_in_a_word_file_built_withou
     assert sentences["outside_definition"] in said and sentences["rule_broken"] in said
     assert "Rule 2: Use the firm's name." in said
     assert "outside_definition" not in said and "rule_broken" not in said  # plain words, never a code name
+
+
+#: The law pack's drafting kinds, as the seat's drafting lane names its document classes.
+KINDS = ("depo_outline", "discovery_responses", "discovery_set", "legal_memo", "mediation_brief")
+
+
+def test_every_kind_loads_and_its_note_has_a_sentence_for_every_code_its_check_can_leave() -> None:
+    from workrunner.core.registry import Registry, load_plugin
+
+    registry = Registry([rehearse_job.PACK_KINDS])
+    assert registry.names() == KINDS and not registry.refused
+    for name in KINDS:
+        kind = registry.get(name)
+        assert kind is not None
+        plugin = load_plugin(kind.plugin_path, f"_notes_{name}")
+        assert set(plugin.JOB.notes) == set(plugin.JOB.spec.note_codes), name
+
+
+def test_a_kind_with_no_numbered_requests_is_checked_as_whole_documents_and_filed_with_its_note(
+    tmp_path: Path,
+) -> None:
+    import zipfile
+
+    line = _job(tmp_path, "notes", kind="legal_memo")
+    # No request list and no per-request verdicts: neither trips the "request without a verdict" rule.
+    assert line["ending"] == {"state": "finished", "question": None, "help": None} and line["revised"] is True
+    assert line["filed"] == 2 and line["noted"] == {"states_something_not_in_file": 1}
+    said = zipfile.ZipFile(tmp_path / "out" / "filed" / "Check before serving.docx").read("word/document.xml").decode()
+    assert "Draft.docx" in said and "The whole document: The document may state something" in said
+    assert "Request" not in said
 
 
 def test_a_finding_the_checker_names_in_its_own_word_is_kept_and_the_draft_is_filed_with_the_note(
@@ -275,3 +318,15 @@ def test_an_account_out_of_usage_is_told_apart_from_a_failed_run() -> None:
     said = {"is_error": True, "result": "You've hit your weekly limit, resets Dec 10, 10am"}
     assert _error(1, said, []) == "usage_limit"
     assert _error(1, {"is_error": True, "result": "something else broke"}, []) == "bad_exit"
+
+
+def test_a_revision_files_each_document_over_the_delivered_one_it_replaces_and_the_note_as_notes(
+    tmp_path: Path,
+) -> None:
+    import json
+
+    line = _job(tmp_path, "notes", kind="legal_memo", delivered=True)
+    assert line["ending"]["state"] == "finished" and line["filed"] == 2
+    receipts = sorted(json.loads((tmp_path / "out" / "filed" / "receipts.json").read_text()).values(), key=str)
+    assert {"name": "Draft.docx", "revises": "Draft.docx"} in receipts
+    assert {"name": "Check before serving.docx", "role": "attorney_notes"} in receipts

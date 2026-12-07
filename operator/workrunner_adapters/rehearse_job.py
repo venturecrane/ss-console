@@ -142,7 +142,10 @@ class FolderDoorway:
         self.filed.mkdir(parents=True, exist_ok=True)
         (self.filed / Path(str(payload["name"])).name).write_bytes(data)
         held = self._held()
-        held[idem_key] = {"name": Path(str(payload["name"])).name}
+        # What a revision's filing carries beside the document (the file it replaces, a note's role) is kept
+        # with the receipt and read back with it, as a receiver that files in place would.
+        extra = {k: payload[k] for k in ("revises", "role") if k in payload}
+        held[idem_key] = {"name": Path(str(payload["name"])).name, **extra}
         self.receipts.write_text(json.dumps(held, indent=1))
         return held[idem_key]
 
@@ -153,7 +156,8 @@ class FolderDoorway:
         """What is filed now, in the payload's own terms, so the runner compares it with what it sent."""
         data = (self.filed / str(receipt["name"])).read_bytes()
         sha = hashlib.sha256(data).hexdigest()
-        return {"name": receipt["name"], "sha256": sha, "size": len(data), "matter": self.matter}
+        extra = {k: receipt[k] for k in ("revises", "role") if k in receipt}
+        return {"name": receipt["name"], "sha256": sha, "size": len(data), "matter": self.matter, **extra}
 
 
 # -- the run ----------------------------------------------------------------------------------------
@@ -229,6 +233,8 @@ def run_job(args: argparse.Namespace) -> dict[str, Any]:
     base.mkdir(parents=True, exist_ok=True)
     shutil.copy2(args.base, base / Path(args.base).name)
     folders = {"matter_files": out / "matter", "firm_base": base, "examples": examples, "rules": Path(args.rules)}
+    if args.delivered:
+        folders["delivered"] = Path(args.delivered)
     state.mkdir(parents=True, exist_ok=True)
     ports = standin_ports(state / "standins.db", clock=SystemClock())
     ports.doorway = FolderDoorway(matter=args.matter, folders=folders, filed=out / "filed", state_dir=state)
@@ -241,13 +247,13 @@ def run_job(args: argparse.Namespace) -> dict[str, Any]:
     ports.worker = CliWorker(args.worker_cmd, accounts=accounts)
     st = store.Store(state / "state.db")
     registry = Registry([PACK_KINDS])
-    if registry.get(KIND) is None:
+    if registry.get(args.kind) is None:
         raise SystemExit(f"the pack's kind did not load: {[(r.code, r.detail) for r in registry.refused]}")
     job_id = intake.submit(
         st,
         registry,
-        kind=KIND,
-        inputs={"matter": args.matter, "ask": args.ask},
+        kind=args.kind,
+        inputs={"matter": args.matter, "ask": args.ask, **({"revise": True} if args.delivered else {})},
         routine_id="rehearsal",
         reply_to="requester",
         now=SystemClock().now(),
@@ -266,7 +272,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.rehearse_job")
     ap.add_argument("--src", required=True, help="the matter's files")
     ap.add_argument("--base", required=True, help="the firm's base document (.docx)")
-    ap.add_argument("--examples", default=None, help="a folder of the firm's finished responses")
+    ap.add_argument("--kind", default=KIND, help="the law pack's kind to rehearse (packs/law_ca/kinds/<kind>)")
+    ap.add_argument("--delivered", default=None, help="a revision: the documents the firm already has")
+    ap.add_argument("--examples", default=None, help="a folder of the firm's finished documents of the kind")
     ap.add_argument("--rules", required=True, help="the firm's recorded rules, as a text file")
     ap.add_argument("--ask", required=True)
     ap.add_argument("--matter", required=True)

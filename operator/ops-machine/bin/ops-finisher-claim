@@ -35,7 +35,14 @@
 #                        held "pending_<code>". Prints one line per claim.
 #   report               "HELD <job> <kind> <attempt> <reason>" for each held
 #                        claim not yet acknowledged (bin/ops-finisher-tick mails
-#                        each one, then acks it).
+#                        each one, then acks it). First, a work-runner claim still
+#                        "running" past its wall clock and grace is ended held
+#                        "workrunner_claim_stale": its run died without an ending
+#                        (a Machine restart, or a kill between the seat job's stop
+#                        and its delivery), so nothing would ever offer it again
+#                        or say so. The tick mails it once, as a filing that may be
+#                        on the matter. A job still waiting on the seat was already
+#                        taken again by `start` earlier in the same tick.
 #   ack <job>            mark a held claim reported.
 #   list                 every claim: job, kind, attempt, state, reason, start.
 #
@@ -189,7 +196,14 @@ cmd_end() {
 }
 
 cmd_report() {
-  local f
+  local f job
+  for f in "$CLAIMS"/*.json; do
+    [ -f "$f" ] || continue
+    job=$(jq -r --argjson now "$now" --argjson limit "$((WR_WALL + GRACE))" \
+      'select(.mode == "workrunner" and .state == "running" and ($now - (.started_at // 0)) > $limit) | .job' "$f" 2>/dev/null)
+    [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
+    write "$job" '.state = "held" | .reason = "workrunner_claim_stale" | .ended_at = $t | .reported = false' --argjson t "$now"
+  done
   for f in "$CLAIMS"/*.json; do
     [ -f "$f" ] || continue
     jq -r 'select(.state == "held" and (.reported | not)) | "HELD \(.job) \(.kind) \(.attempt) \(.reason)"' "$f" 2>/dev/null
