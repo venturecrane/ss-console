@@ -45,7 +45,7 @@ class SeatDoorway:
         self.receipts = home / "filed.json"
         #: The name a new folder is made under; a revision files into its delivered folder instead.
         self.folder = folder
-        #: A revision's delivered documents: {"folder_id", "files": {name: {"file_id", "base_sha256"}}}.
+        #: A revision's delivered documents: {"folder_id", "files": {file id: {"name", "base_sha256"}}}.
         self.delivered = delivered
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
@@ -86,11 +86,13 @@ class SeatDoorway:
         """One document onto the matter: a new version of the delivered file it revises, else a new file."""
         revises = payload.get("revises")
         if self.delivered is not None and revises:
-            entry = self.delivered["files"].get(str(revises))
-            if entry is None:
+            # The drafter names the laid-out file; each name stands for one file id (seat_revise.py).
+            ids = [fid for fid, e in self.delivered["files"].items() if e["name"] == str(revises)]
+            if len(ids) != 1:
                 # Names no delivered document: nothing is sent, and the unmatched read-back opens help.
                 return {"ok": False, "error": "revises_unknown"}
-            args = {"matter_id": self.matter_id, "file_id": entry["file_id"], "base_sha256": entry["base_sha256"]}
+            entry = self.delivered["files"][ids[0]]
+            args = {"matter_id": self.matter_id, "file_id": ids[0], "base_sha256": entry["base_sha256"]}
             return self.seat("file_version", {**args, "path": str(path)})
         # A revision's new file goes in the folder its delivery was recorded in, not wherever staff have
         # since moved a revised file; a fresh draft's go in the one folder its first filing made.

@@ -127,8 +127,8 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     if job.get("revise"):
         folders["delivered"] = inputs / "delivered"
         delivered = lay_out_delivered(seat, job, inputs)
-        if delivered is None:
-            return {"folders": folders, "ok": False, "delivered": None}
+        if "error" in delivered:
+            return {"folders": folders, "ok": False, "delivered": None, "error": delivered["error"]}
     if (inputs / ".ready").exists():
         return {"folders": folders, "ok": True, "delivered": delivered}
     for key in ("matter_files", "firm_base", "examples"):
@@ -365,7 +365,7 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
         return waiting  # still waiting on the firm: the library was read, and nothing else
     laid = lay_out(seat, job, home / "inputs")
     if not laid["ok"]:
-        return "inputs_not_pulled"
+        return str(laid.get("error") or "inputs_not_pulled")  # a revision that cannot be laid out names why
     matter = str(job.get("matter_number") or job["matter_id"])
     doorway = SeatDoorway(
         seat=seat,

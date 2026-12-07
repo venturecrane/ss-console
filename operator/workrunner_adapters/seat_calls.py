@@ -64,6 +64,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -287,6 +288,8 @@ class RealSeat:
 
     def op_pull_files(self, matter_id: str, files: dict[str, str], dest: str) -> dict[str, Any]:
         """``files``: file id -> the name to lay it out under. Answers each file's sha256 as fetched now."""
+        if len({Path(n).name.casefold() for n in files.values()}) != len(files):
+            return {"ok": False, "error": "ambiguous_delivery"}  # two ids, one path: never one over the other
         fetched = self._pull(matter_id, dest, frozenset(files))
         rows = {str(r["id"]): r for r in fetched if r.get("ok") and r.get("path")}
         got = {}
@@ -390,8 +393,21 @@ class RealSeat:
         args = (matter_id, file_id, meta["version"], meta["folder_id"], meta["name"], spool)
         if not self._connector(VERSION_SCRIPT, *args).get("ok"):
             return {"ok": False, "error": "version_refused"}
-        after = self._remote_sha(matter_id, file_id)
-        return {**done, "sha256": sha if after == sha else "mismatch"}
+        return {**done, "sha256": sha if self._version_landed(matter_id, file_id, sha) else "mismatch"}
+
+    def _version_landed(self, matter_id: str, file_id: str, sha: str) -> bool:
+        """Whether the file by id reads back at our bytes, with the same tries and pause a new file's
+        read-back takes (``op_file``, jobs/proof/readback.py): the practice system materializes a new
+        version some time after the upload, and one read at once found the old bytes (2026-12-06, the
+        version there minutes later). Never a second upload: a read-back that never matches opens help."""
+        from jobs.proof import readback  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
+        for attempt in range(readback.READBACK_TRIES):
+            if attempt:
+                time.sleep(readback.READBACK_PAUSE_SECONDS)
+            if self._remote_sha(matter_id, file_id) == sha:
+                return True
+        return False
 
     def op_stop(self, job: str) -> dict[str, Any]:
         argv = [

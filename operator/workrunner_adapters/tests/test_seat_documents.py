@@ -52,8 +52,9 @@ REVISE = {
 class _Revise(FakeSeat):
     """A revise job: its envelope carries the delivered set; the seat answers a pull by id and a new version."""
 
-    def __init__(self) -> None:
+    def __init__(self, revise: dict[str, Any] | None = None) -> None:
         super().__init__()
+        self.revise = revise or REVISE
         self.versioned: list[dict[str, Any]] = []
         self.filed_new: list[dict[str, Any]] = []
 
@@ -71,7 +72,7 @@ class _Revise(FakeSeat):
             return {**got, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
         got = super().__call__(op, args)
         if op == "envelope":
-            got["job"]["revise"] = REVISE
+            got["job"]["revise"] = self.revise
             got["job"]["request_text"] = "Please shorten the objections to 3."
         if op == "file":
             self.filed_new.append(args)
@@ -86,3 +87,57 @@ def test_a_revision_files_a_new_version_of_the_delivered_file_and_its_note_besid
     # The findings note is a new file in the delivered folder, never a version of the firm's document.
     assert [a["folder_id"] for a in seat.filed_new] == ["fo-prior"]
     assert seat.ops[-3:] == ["stop", "deliver:dry", "deliver:confirm"]
+
+
+def test_two_delivered_documents_under_one_name_end_the_revision_before_anything_is_fetched_or_written(
+    tmp_path: Path,
+) -> None:
+    """Review fault B (2026-12-06): one thread, two deliveries of one set, both named the same."""
+    twice = {
+        **REVISE,
+        "units": [
+            {"file_id": "fi-first", "name": DELIVERED, "size": 9, "sha256": "a", "folder_id": "fo-1"},
+            {"file_id": "fi-second", "name": DELIVERED, "size": 9, "sha256": "b", "folder_id": "fo-2"},
+        ],
+    }
+    seat = _Revise(twice)
+    assert _run(tmp_path, seat, "ok") == "revise_ambiguous_delivery"
+    assert seat.ops == ["envelope"]
+
+
+def test_a_new_version_is_read_back_until_it_lands(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Review fault A (2026-12-06): the new version materializes after the upload; one read at once saw the
+    old bytes. It is read back with the filing's own tries and pause, and uploaded once."""
+    import subprocess
+    import sys
+    import types
+
+    import jobs.proof
+
+    from workrunner_adapters import seat_calls
+
+    # The read-back's tries and pause (jobs/proof/readback.py) without its seat client, which needs the jobs
+    # venv: eight tries, as there, and no pause, so the test does not wait.
+    readback = types.ModuleType("jobs.proof.readback")
+    readback.READBACK_TRIES, readback.READBACK_PAUSE_SECONDS = 8, 0  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "jobs.proof.readback", readback)
+    monkeypatch.setattr(jobs.proof, "readback", readback, raising=False)
+
+    seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
+    doc = tmp_path / "Responses SI 1.docx"
+    doc.write_bytes(b"revised")
+    ours = hashlib.sha256(b"revised").hexdigest()
+    reads = iter(["base", "base", "base", ours])  # before the upload, then twice still the old bytes, then ours
+    sent: list[str] = []
+
+    def connector(script: str, *args: str) -> dict[str, Any]:
+        if script == seat_calls.VERSION_SCRIPT:
+            sent.append(args[1])
+            return {"ok": True}
+        return {"ok": True, "version": "v1", "folder_id": "fo-1", "name": doc.name, "deleted": False}
+
+    monkeypatch.setattr(seat, "_connector", connector)
+    monkeypatch.setattr(seat, "_remote_sha", lambda _m, _f: next(reads))
+    monkeypatch.setattr(seat, "_root", lambda argv, stdin=b"": subprocess.CompletedProcess(argv, 0, b"", b""))
+    got = seat("file_version", {"matter_id": "m-1", "file_id": "fi-si", "base_sha256": "base", "path": str(doc)})
+    assert got["ok"] and got["sha256"] == ours and sent == ["fi-si"]
