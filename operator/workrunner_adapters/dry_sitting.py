@@ -20,6 +20,12 @@ with the id, size and sha256 a read-back would give; the delivery record is writ
 ``record_digest``): a record it would refuse ends the sitting ``deliver_refused_locally`` with the reason in
 ``<out>/record-refused.txt``. ``<out>/score.json`` is rehearse_job's score (case_folder.py ``score``).
 
+``--approved-pages N`` gives the job's approved overage pages in place of the seat's read of them (a seat
+released before ``workspace_job approved`` cannot answer it): passed to the kind as the seat's would be, and
+recorded as ``approved_pages_supplied`` in ``dry-sitting.json`` and ``dry-manifest.json``. Without it, a
+seat that cannot answer is read through the approval file itself. Each such fallback is a line of
+``<out>/dry-fallbacks.log``. The finish (finish_from.py) always reads the seat's own approval again.
+
 ``--worker subscription`` (the default here) runs the agent on the workspace's own subscription, as a
 rehearsal does (worker_cli ``CliWorker``), so a dry sitting costs nothing metered; ``walled`` is the real
 sitting's walled agent on the client's key.
@@ -46,8 +52,8 @@ from workrunner_adapters.seat_chron import chron_argv
 
 #: The ops that only read the seat: passed through. Every other op is a write and never sent.
 READ_OPS = frozenset(
-    {"envelope", "chron_envelope", "chron_facts", "chron_approved", "client_names", "matter_listing",
-     "pull_matter", "pull_files", "library", "rules", "read_sha"}
+    {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
+     "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha"}
 )  # fmt: skip
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
@@ -58,8 +64,12 @@ SYNTHETIC = "dry-sitting"
 class DrySeat:
     """The real seat for reads; every write logged as the command it would send and answered as done."""
 
-    def __init__(self, inner: SeatCall, out: Path, layout: dict[str, str] | None = None) -> None:
+    def __init__(
+        self, inner: SeatCall, out: Path, layout: dict[str, str] | None = None, approved_supplied: int | None = None
+    ) -> None:
         self.inner, self.out = inner, out
+        #: ``--approved-pages``: the approved pages given here, in place of the seat's read of them.
+        self.approved_supplied = approved_supplied
         self.layout = layout or getattr(inner, "layout", None) or {"JOBS_PYTHON": "<JOBS_PYTHON>"}
         self.writes: list[str] = []
         self.filed = 0
@@ -77,6 +87,8 @@ class DrySeat:
         if op in READ_OPS:
             if op == "chron_approved" and str(args.get("job")).startswith(SYNTHETIC):
                 return {"ok": True, "approved_pages": 0}
+            if op == "chron_approved":
+                return self._approved(args)
             got = self.inner(op, args)
             if op == "matter_listing" and got.get("ok"):
                 self.last_listing = list(got.get("files") or [])
@@ -91,6 +103,24 @@ class DrySeat:
             log.write(line + "\n")
         handler = getattr(self, f"dry_{op}", None)
         return handler(**args) if handler else {"ok": True, "dry": True, "digest": "dry"}
+
+    def _approved(self, args: dict[str, Any]) -> dict[str, Any]:
+        """The job's approved pages: as supplied (``--approved-pages``, no seat call); else the seat's
+        ``workspace_job approved``; else, on a seat released before that command, the approval file itself."""
+        if self.approved_supplied is not None:
+            self.fallback(
+                f"approved pages {self.approved_supplied}: supplied (--approved-pages), not read from the seat"
+            )
+            return {"ok": True, "approved_pages": self.approved_supplied}
+        got = self.inner("chron_approved", args)
+        if got.get("ok"):
+            return got
+        self.fallback(f"approved pages: workspace_job approved failed ({got.get('error')}); read the approval file")
+        return self.inner("chron_approval_file", {"job": args["job"]})
+
+    def fallback(self, line: str) -> None:
+        with (self.out / "dry-fallbacks.log").open("a", encoding="utf-8") as log:
+            log.write(line + "\n")
 
     # -- what it would have sent ----------------------------------------------------------------------
 
@@ -247,6 +277,10 @@ def build_parser() -> argparse.ArgumentParser:
     for flag in ("--matter", "--matter-number", "--client", "--birth-date", "--ask-file", "--chronology-file-id"):
         ap.add_argument(flag, default=None)
     ap.add_argument("--revise", action="store_true")
+    ap.add_argument(
+        "--approved-pages", type=int, default=None,
+        help="a job's approved overage pages, given in place of the seat's read (a dry sitting only)",
+    )  # fmt: skip
     return ap
 
 
@@ -256,7 +290,8 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
 
     started = time.monotonic()
     out = Path(a.out)
-    dry = DrySeat(seat, out)
+    supplied = getattr(a, "approved_pages", None)
+    dry = DrySeat(seat, out, approved_supplied=supplied)
     job_id = str(a.job_id or f"{SYNTHETIC}-{a.matter}")
     home = out / "home" / job_id
     score: dict[str, Any] = {}
@@ -286,6 +321,8 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
     if a.job_id is not None and str(ending).startswith("delivered"):
         write_finish_manifest(out, job_id, home, dry)
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
+    if supplied is not None:
+        line["approved_pages_supplied"] = supplied
     (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
     return line
 
@@ -310,6 +347,9 @@ def write_finish_manifest(out: Path, job_id: str, home: Path, dry: DrySeat) -> N
         "listing_at_pull": [{k: f.get(k) for k in keep} for f in dry.listing_at_pull or []],
         "read_shas": dry.read_shas,
     }
+    if dry.approved_supplied is not None:
+        # Supplied to this dry run, not read from the seat: the finish reads the seat's own approval again.
+        manifest["approved_pages_supplied"] = dry.approved_supplied
     (out / FINISH).write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
 
 
