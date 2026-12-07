@@ -86,7 +86,9 @@ print("@@SEAT@@" + json.dumps(out))
 """
 
 #: The chronology's ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
-CHRON_READS = frozenset({"chron_envelope", "chron_facts", "matter_listing", "chron_approved", "client_names"})
+CHRON_READS = frozenset(
+    {"chron_envelope", "chron_facts", "matter_listing", "chron_approved", "chron_approval_file", "client_names"}
+)
 #: The matter's clients' other names, read only through the Smokeball connector on the seat: each client
 #: contact's ``person.previousNames`` (the contact card's Other Names, split at , ; / and line ends) and its
 #: name at birth (``birthFirstName``/``birthLastName``) where that differs, and its birth date
@@ -223,6 +225,21 @@ class ChronOps:
         if got.get("error") == "no_payload":
             raise SeatUnreachable("no client names from the seat")
         return got
+
+    def op_chron_approval_file(self, job: str) -> dict[str, Any]:
+        """The pages SMD approved for the job, from the approval file itself (``allowance-approval.json`` in
+        its job dir, jobs/medchron/allowance.py ``approved_pages``): read only, on a seat of any release.
+        A dry sitting's fallback when the seat has no ``workspace_job approved`` yet."""
+        data = self._read_file(f"{self.layout['JOBS_RUN']}/jobs/{job}/allowance-approval.json")  # type: ignore[attr-defined]
+        try:
+            rows = (json.loads(data) or {}).get("approvals") if data else []
+        except ValueError:
+            rows = []
+        pages = [r.get("pages") for r in rows or [] if isinstance(r, dict)]
+        return {
+            "ok": True,
+            "approved_pages": sum(p for p in pages if isinstance(p, int) and not isinstance(p, bool) and p > 0),
+        }
 
     def op_chron_approved(self, job: str) -> dict[str, Any]:
         """The pages SMD approved past the allowance for the job: the one integer the seat prints."""
