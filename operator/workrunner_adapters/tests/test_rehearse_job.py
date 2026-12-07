@@ -30,10 +30,12 @@ if "You are checking" in task:
     code = {"findings": "wrong_number", "ownword": "exhibit_made"}.get(mode, "text_not_as_served")
     verdicts = [{"request": str(i), "verdict": "ok"} for i in (1, 2)]
     if mode != "partial":  # partial: request 3 gets no verdict
-        verdicts.append({"request": "3", "findings": [{"code": code}]} if bad else {"request": "3", "verdict": "ok"})
+        verdicts.append({"request": "3", "findings": [{"code": code, "say": "The intake sheet gives the date."}]} if bad else {"request": "3", "verdict": "ok"})
     doc = {"file": "Responses SI 1.docx", "requests": verdicts, "document_findings": []}
     (out / "check.json").write_text(json.dumps({"documents": [doc]}))
 else:
+    if "A colleague read your earlier draft" in task:
+        (Path(sys.argv[1]) / "said").write_text(str("The reviewer says: The intake sheet gives the date." in task))
     need = "served_missing" if mode == "missing" else None
     exhibits = ["Exhibit 1.pdf"] if mode == "noexhibit" else []
     docs = [] if need else [{"file": "Responses SI 1.docx", "set_type": "special_interrogatories", "set_number": 1,
@@ -164,6 +166,16 @@ def test_an_exhibit_named_and_never_made_is_a_finding_and_nothing_is_filed(tmp_p
     line = _job(tmp_path, "noexhibit")
     assert line["findings_first_check"] == {"exhibit_not_made": 1}
     assert line["ending"]["help"] == "draft_check_failed" and line["filed"] == 0
+
+
+def test_the_reviewers_own_words_reach_the_drafter_and_never_the_note(tmp_path: Path) -> None:
+    import zipfile
+
+    line = _job(tmp_path, "notes")
+    assert line["revised"] is True
+    assert [p.read_text() for p in tmp_path.rglob("said")] == ["True"]  # the redraft brief carried them
+    note = zipfile.ZipFile(tmp_path / "out" / "filed" / "Check before serving.docx").read("word/document.xml")
+    assert b"intake sheet" not in note  # the attorney's note is the kind's own sentences only
 
 
 def test_findings_fixed_by_the_one_revision_are_filed(tmp_path: Path) -> None:

@@ -127,8 +127,8 @@ Write only into your out folder: the Word files, the exhibits and result.json. N
 ANSWERS = "The firm answered your earlier question ({code}): {answer}\n"
 
 FINDINGS = """
-An independent check of your earlier draft found these problems. Your earlier documents are in your inputs
-folder under earlier/. Write the documents again, fixing every one:
+A colleague read your earlier draft as the firm would and sent it back with these points. Your earlier
+documents are in your inputs folder under earlier/. Write the documents again, fixing every one:
 {lines}
 """
 
@@ -158,9 +158,15 @@ with could_not_read; never leave a request without a verdict and never write not
 Write check.json into your out folder, and nothing else:
 {{"documents": [{{"file": "<draft file name>",
    "requests": [{{"request": "<number as served>", "verdict": "ok"}} or
-                {{"request": "<number as served>", "findings": [{{"code": "<code>", "rule": <rule number or null>}}]}}],
-   "document_findings": [{{"code": "<code>", "rule": <rule number or null>}}]}}]}}
+                {{"request": "<number as served>",
+                 "findings": [{{"code": "<code>", "rule": <rule number or null>, "say": "<what to fix>"}}]}}],
+   "document_findings": [{{"code": "<code>", "rule": <rule number or null>, "say": "<what to fix>"}}]}}]}}
 A rule_broken finding names the number of the rule in rules.txt. Each code is one of: {codes}.
+"say" is for the person who wrote the draft and no one else: in one or two plain sentences, as a colleague
+sending the draft back would, say what is wrong and where in the matter's file or the served paper the
+right answer is. Read each document as the firm would, beside its examples, and send back whatever would
+make the firm return it: an answer the file gives that was left for the attorney, an exhibit that leaves
+out documents the file holds, wording unlike the firm's own.
 """
 
 
@@ -169,6 +175,7 @@ def draft(*, ask: str, answers: dict[str, str], findings: list[dict[str, object]
     lines = "\n".join(
         f"- {f.get('file')}: request {f.get('request')}: {f.get('code')}"
         + (f" (rule {f['rule']})" if f.get("rule") else "")
+        + (f". The reviewer says: {f['say']}" if f.get("say") else "")
         for f in findings
     )
     found = FINDINGS.format(lines=lines) if findings else ""

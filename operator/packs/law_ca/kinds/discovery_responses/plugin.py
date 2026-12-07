@@ -119,6 +119,10 @@ def _missing_exhibits(drafted: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+#: The most of a reviewer's own words one finding carries back to the drafter.
+SAY_MAX = 600
+
+
 def _finding(file: Any, request: Any, raw: Any) -> dict[str, Any] | None:
     """One finding in its closed form, or None when it is not a finding at all (not an object).
 
@@ -130,7 +134,11 @@ def _finding(file: Any, request: Any, raw: Any) -> dict[str, Any] | None:
     code, rule = raw.get("code"), raw.get("rule")
     if code not in briefs.CHECKER_CODES:
         code = briefs.UNCLASSIFIED
-    return {"file": file, "request": request, "code": code, "rule": rule if isinstance(rule, int) else None}
+    out = {"file": file, "request": request, "code": code, "rule": rule if isinstance(rule, int) else None}
+    say = raw.get("say")
+    if isinstance(say, str) and say.strip():
+        out["say"] = " ".join(say.split())[:SAY_MAX]  # for the drafter's next brief only; the note never carries it
+    return out
 
 
 def _document_findings(want: dict[str, Any], got: dict[str, Any]) -> list[dict[str, Any]] | None:
