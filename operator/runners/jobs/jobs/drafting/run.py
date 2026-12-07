@@ -85,6 +85,7 @@ from . import (
     served as served_mod,
 )
 from .evidence_lane import CHARGES_LINE, EvidenceLane
+from .folder import TITLES as TITLES, date_stamp
 from .forms import lane_hook as form_hook
 from .placing import Placing
 from .rulebook import left_notes
@@ -107,13 +108,6 @@ SHORT = "stage_unfinished: file: the read-back is short after its retries; the f
 DIGEST_BUDGET_CHARS = 1_600_000
 COURT_CLASSES = ("mediation_brief", "discovery_set", "discovery_response")
 CHARGES_CLASSES = ("mediation_brief", "memo")
-TITLES = {
-    "mediation_brief": "Mediation Brief",
-    "discovery_set": "Discovery Set",
-    "discovery_response": "Discovery Responses",
-    "memo": "Memo",
-    "depo_outline": "Deposition Outline",
-}
 CONDENSE_PROMPT = (
     "Condense these record digests to about the target length. Keep every citation exactly as written, every "
     "date, figure and name; drop repetition only. Never add a fact. Time window: {{WINDOW}}."
@@ -307,7 +301,7 @@ class DraftingRun(EvidenceLane, Placing, DiscoveryPlan, FreeStages, DoorwayAsk):
     def _frozen_date(self, t: time.struct_time) -> str:
         stamp = self._state().get("date")
         if not stamp:
-            stamp = time.strftime("%m-%d-%y", t)
+            stamp = date_stamp(t)
             self._put("date", stamp)
         return str(stamp)
 

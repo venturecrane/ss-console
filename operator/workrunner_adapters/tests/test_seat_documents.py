@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import hashlib
 import time
 from pathlib import Path
@@ -13,24 +12,11 @@ import pytest
 from workrunner_adapters import seat_job
 from workrunner_adapters.tests.test_seat_job import JOB, FakeSeat, _run
 
-DRAFTING = Path(__file__).resolve().parents[2] / "runners" / "jobs" / "jobs" / "drafting"
 
+def test_every_class_switched_on_has_the_drafting_lanes_folder_title() -> None:
+    from jobs.drafting import folder  # the one home of the folder name, which the drafting lane also uses
 
-def _old_lane_titles() -> dict[str, str]:
-    tree = ast.parse((DRAFTING / "run.py").read_text(encoding="utf-8"))
-    node = next(
-        n for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "TITLES" for t in n.targets)
-    )
-    return ast.literal_eval(node.value)
-
-
-def test_each_class_is_filed_in_the_folder_the_old_lane_names() -> None:
-    assert seat_job.TITLES == _old_lane_titles() and set(seat_job.KIND_OF) == set(seat_job.TITLES)
-    # The old lane's own spelling (drafting/finish.py _names, run.py _frozen_date), so a drift fails here.
-    assert 'f"{self._title} {self.date_stamp} (Operator {self.job.job_id[-6:]})"' in (DRAFTING / "finish.py").read_text(
-        encoding="utf-8"
-    )
-    assert 'time.strftime("%m-%d-%y", t)' in (DRAFTING / "run.py").read_text(encoding="utf-8")
+    assert set(seat_job.KIND_OF) == set(folder.TITLES)
     day = time.strptime("2026-12-06", "%Y-%m-%d")
     assert seat_job.folder_name("depo_outline", JOB, day) == "Deposition Outline 12-06-26 (Operator ZZZZZZ)"
 

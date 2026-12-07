@@ -88,15 +88,6 @@ KIND_OF = {
     "memo": "legal_memo",
     "depo_outline": "depo_outline",
 }
-#: The old drafting lane's title of each class (runners/jobs/jobs/drafting/run.py ``TITLES``, pinned
-#: equal by a test): the filing folder is named as that lane names it (drafting/finish.py ``_names``).
-TITLES = {
-    "mediation_brief": "Mediation Brief",
-    "discovery_set": "Discovery Set",
-    "discovery_response": "Discovery Responses",
-    "memo": "Memo",
-    "depo_outline": "Deposition Outline",
-}
 DEFAULT_CAP_USD = 20.0
 RUN_DEADLINE_S = 7 * 3600
 #: The one question a later run can see answered without the firm's reply: the library holds it.
@@ -119,8 +110,12 @@ def unbuilt(enabled: list[str]) -> list[str]:
 
 
 def folder_name(document_class: str, job_id: str, day: time.struct_time) -> str:
-    """The folder a new draft is filed in: "<title> <mm-dd-yy> (Operator <last six of the job id>)"."""
-    return f"{TITLES[document_class]} {time.strftime('%m-%d-%y', day)} (Operator {job_id[-6:]})"
+    """The folder a new draft is filed in, named by the drafting lane's own code (jobs/drafting/folder.py),
+    so a draft is found where the firm finds the old lane's. The jobs runner is on the path wherever this
+    runs: the workspace's PYTHONPATH (bin/ops-workrunner-run) and the tests' conftest."""
+    from jobs.drafting import folder  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
+    return folder.folder_name(folder.TITLES[document_class], folder.date_stamp(day), job_id)
 
 
 def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]:
