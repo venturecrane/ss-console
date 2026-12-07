@@ -15,6 +15,7 @@ decides twice.
 
 from __future__ import annotations
 
+import errno
 import sqlite3
 import time
 from collections.abc import Callable, Iterator
@@ -141,11 +142,16 @@ class Runner:
     # back; once that help is open the job is in a person's hands, so it leaves set_aside and is
     # claimed again only when the help is cleared (or the helper steps in).
 
+    #
+    # An OSError while serving one job (a full disk laying out a run's inputs, a file that cannot be
+    # opened) is the same kind of failure: the machine, not the kind, failed on that job. It sets the
+    # job aside with help (runner_defect, tried "io_failed:<errno name>") and the other jobs go on.
+
     @contextmanager
     def _guard(self, job_id: int) -> Iterator[None]:
         try:
             yield
-        except (sqlite3.Error, RunnerDefect) as exc:
+        except (sqlite3.Error, RunnerDefect, OSError) as exc:
             self._set_aside(exc.job_id if isinstance(exc, RunnerDefect) and exc.job_id else job_id, exc)
 
     def _phase(self, phase: Callable[[Runtime], None]) -> None:
@@ -159,7 +165,7 @@ class Runner:
                     self._log_defect(None, exc)
                     return
                 self._set_aside(exc.job_id, exc)
-            except sqlite3.Error as exc:
+            except (sqlite3.Error, OSError) as exc:
                 self._log_defect(None, exc)  # no job to blame: skip the phase this tick, never crash
                 return
 
@@ -170,7 +176,7 @@ class Runner:
         self.to_advance = [c for c in self.to_advance if c.job_id != job_id]
         self._log_defect(job_id, exc)
         try:
-            asked = help.open_for_runner_defect(self.rt, job_id, type(exc).__name__)
+            asked = help.open_for_runner_defect(self.rt, job_id, defect_detail(exc))
         except (sqlite3.Error, store.StoreFault) as again:
             self._log_defect(job_id, again)  # help could not be opened either: the job stays aside
             return
@@ -178,8 +184,11 @@ class Runner:
             self.rt.set_aside.discard(job_id)
 
     def _log_defect(self, job_id: int | None, exc: BaseException) -> None:
-        with (self.rt.state_dir / "defects.log").open("a", encoding="utf-8") as fh:
-            fh.write(f"{self.rt.now():.0f} job {job_id}: {type(exc).__name__}: {exc}\n")
+        try:
+            with (self.rt.state_dir / "defects.log").open("a", encoding="utf-8") as fh:
+                fh.write(f"{self.rt.now():.0f} job {job_id}: {type(exc).__name__}: {exc}\n")
+        except OSError:
+            pass  # the disk that failed the job may be the one this line goes to: help is opened anyway
 
     def idle(self) -> bool:
         """Nothing to do until the world moves: no step running, nothing to apply, send, expire or claim."""
@@ -380,6 +389,14 @@ class Runner:
         if what == "lease_lost":
             return "release"
         raise RunnerDefect(f"job {run.job_id}: the step reported {what!r}, which was never served", run.job_id)
+
+
+def defect_detail(exc: BaseException) -> str:
+    """What help's ``tried`` says of the runner's own failure: the type, or for an OS error
+    ``io_failed:<errno name>`` (ENOSPC, EACCES...), never its message, which may hold a path."""
+    if isinstance(exc, OSError):
+        return f"io_failed:{errno.errorcode.get(exc.errno or 0, 'unknown')}"
+    return type(exc).__name__
 
 
 def open_runner(rt: Runtime, *, slots: int = DEFAULT_SLOTS) -> Runner:

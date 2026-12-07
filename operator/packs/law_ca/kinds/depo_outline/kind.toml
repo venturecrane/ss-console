@@ -38,6 +38,9 @@ text = "which witness the outline is for: your request does not name the witness
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
 
+[stops.markup_in_text]
+text = "After one revision a document still shows Word markup as visible text, so it was not filed."
+
 [effects.file_document]
 text = "file the draft deposition outline on the matter"
 

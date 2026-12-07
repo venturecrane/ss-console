@@ -213,3 +213,39 @@ def test_a_clean_revision_files_a_new_version_of_the_firms_note_saying_nothing_i
     assert len(notes) == 1 and notes[0]["revises"] == companion.NAME and notes[0]["role"] == "attorney_notes"
     sentence = tomllib.loads((KINDS / "legal_memo" / "notes.toml").read_text())["clean"]["text"]
     assert sentence in _note(ctx)
+
+
+COUNTED = job.general(briefs.Kind(words="set", needs="the parties", questions={}, counted=True))
+MARKED = companion.docx([], {}, {}, lead='<w:t xml:space="preserve">Special Interrogatory No. 1</w:t>')
+CLEAN_SET = {"documents": [{"file": "Set.docx", "document_findings": []}]}
+
+
+def test_word_markup_shown_as_text_gets_the_one_revision_then_holds_the_job_unfiled(tmp_path: Path) -> None:
+    drafted = {"Set.docx": MARKED, "result.json": {"documents": [{"file": "Set.docx"}]}}
+    ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert isinstance(checked, job.NeedHelp) and checked.stop_code == "markup_in_text" and ctx.effects == []
+    assert ctx.saved["findings"][0]["code"] == "markup_in_text"  # it was sent back once before holding
+
+
+def test_a_set_short_of_the_count_asked_is_revised_once_then_filed_with_the_shortfall_noted(tmp_path: Path) -> None:
+    short = {"documents": [{"file": "Set.docx", "count_asked": 125, "count_written": 75}]}
+    ctx = Ctx(runs=_runs({"Set.docx": b"PK set", "result.json": short}, CLEAN_SET), tmp=tmp_path)
+    checked = _through(COUNTED, ctx, "discovery_set")
+    assert isinstance(checked, job.Done) and checked.result["revised"] is True
+    assert [f["code"] for f in checked.result["noted"]] == ["count_short"]
+    assert sorted(p["name"] for p in ctx.effects) == [companion.NAME, "Set.docx"]
+
+
+def test_the_general_check_always_writes_its_verdict_and_confirms_what_the_kind_adds() -> None:
+    kind = briefs.Kind(words="set", needs="x", questions={}, check_also="Confirm the numbering.")
+    said = briefs.check(kind, documents=[])
+    assert "Confirm the numbering." in said and "Never end without it." in said
+
+
+def test_a_propounded_set_for_one_of_several_named_parties_asks_rather_than_chooses() -> None:
+    from workrunner.core.registry import load_plugin
+
+    plugin = load_plugin(KINDS / "discovery_set" / "plugin.py", "_set_unclear_probe")
+    said = plugin.JOB.spec.draft_brief(ask="special interrogatories to both defendants", answers={}, findings=[])
+    assert 'do not choose: stop with "set_unclear"' in said and '"set_unclear" (' in said

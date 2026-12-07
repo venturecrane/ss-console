@@ -184,17 +184,25 @@ def act_ids(conn: sqlite3.Connection, job_id: int, generation: int) -> tuple[int
 def sendable_ids(
     conn: sqlite3.Connection, job_id: int | None = None, *, skip: set[int] | frozenset[int] = frozenset()
 ) -> list[int]:
-    """Effects to send now, in staging order. ``skip`` is the jobs the runner has set aside."""
+    """Effects to send now, in staging order. ``skip`` is the jobs the runner has set aside.
+
+    Read again before every send (send_outbox), so an act that goes unknown holds the acts after it in
+    the same pass (acts.acts_held). A ``sent`` act still awaiting its read-back is not held: reading
+    back sends nothing.
+    """
     rows = conn.execute(
-        "SELECT e.id, e.job_id, e.act, e.needs, j.state FROM effects e JOIN jobs j ON j.id = e.job_id "
-        "WHERE e.state IN ('pending', 'sent') ORDER BY e.id"
+        "SELECT e.id, e.job_id, e.act, e.state AS effect_state, e.needs, j.state FROM effects e "
+        "JOIN jobs j ON j.id = e.job_id WHERE e.state IN ('pending', 'sent') ORDER BY e.id"
     ).fetchall()
+    held = acts.acts_held(conn) if rows else set()
     out: list[int] = []
     for row in rows:
         owner = int(row["job_id"])
         if (job_id is not None and owner != job_id) or owner in skip:
             continue
         if row["act"] == "tell" and row["state"] == "waiting_help":
+            continue
+        if row["act"] in ACT_KINDS and row["effect_state"] == "pending" and owner in held:
             continue
         if not _needs_met(conn, json.loads(row["needs"])):
             continue

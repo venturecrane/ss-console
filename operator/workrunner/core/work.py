@@ -3,7 +3,11 @@
 The runner lays out the inputs (kept files, and folders a named source in the
 Doorway gives as a path) in a fresh folder under the state directory, gives the
 worker an empty out folder and the job's whole remaining room under its cap,
-then keeps every file the run left in the out folder. The reply, with those
+then keeps every file the run left in the out folder, and removes the folder.
+A source's files are laid out as hard links, a copy only across devices: a
+matter can be gigabytes, and a copy per run filled a small disk twice
+(2026-12-06). The worker never writes its inputs: it reads them, and a walled
+agent reads its own copy. The reply, with those
 files as kept references, is settled in the calls table like a model reply:
 a run that settled is replayed from there after a kill, never run again. The
 job's help round is part of the request, so a step run again after a helper
@@ -13,6 +17,7 @@ cleared it is a new run.
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 from pathlib import Path
 from typing import Any
@@ -67,9 +72,18 @@ def _lay_out(rt: Runtime, run: StepRun, reads: list[Any], inputs: Path) -> None:
         source = Path(str(found["path"]))
         target = _inside(inputs, str(item.get("as") or item["source"]))
         if source.is_dir():
-            shutil.copytree(source, target)
+            shutil.copytree(source, target, copy_function=_link_or_copy)
         else:
-            shutil.copy2(source, target)
+            _link_or_copy(str(source), str(target))
+
+
+def _link_or_copy(source: str, target: str) -> str:
+    """The file at ``target`` as a hard link to ``source``, or a copy where a link cannot be made."""
+    try:
+        os.link(source, target, follow_symlinks=False)
+    except OSError:
+        shutil.copy2(source, target, follow_symlinks=False)  # another device, or links not allowed there
+    return target
 
 
 def _inside(folder: Path, name: str) -> Path:
@@ -82,6 +96,16 @@ def _inside(folder: Path, name: str) -> Path:
 
 def _run(rt: Runtime, run: StepRun, idem_key: str, request: dict[str, Any], reserved: int) -> ModelReply:
     folder = _folder(rt, run, idem_key)
+    try:
+        return _run_in(rt, run, idem_key, request, reserved, folder)
+    finally:
+        # Its files are kept, its reply is settled: the folder is a duplicate of the inputs from here on.
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _run_in(
+    rt: Runtime, run: StepRun, idem_key: str, request: dict[str, Any], reserved: int, folder: Path
+) -> ModelReply:
     _lay_out(rt, run, list(request["reads"]), folder / "inputs")
     task: WorkTask = {
         "brief": str(request["brief"]),

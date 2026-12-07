@@ -76,6 +76,11 @@ class SeatDoorway:
             raise ReceiverError("refused: a filing for another matter, or not a filing")
         data = read_kept(self.home / "state", parse_call_idem_key(idem_key)[0], payload)
         held = self._held()
+        if self._folder_lost(held, idem_key):
+            # An earlier filing of this job was cut short before its receipt, so the folder it made (if it
+            # made one) is not known: a new file would make a second folder of the same name. Nothing is
+            # sent; raised again on the next send, the filing goes unknown and a person looks (help).
+            raise ReceiverError("refused: the job's folder is not known after a filing cut short")
         name = Path(str(payload["name"])).name
         intent = {"in_flight": True, "document": name, "sha256": hashlib.sha256(data).hexdigest()}
         intent |= {"bytes": len(data), "version_of": self._revises(payload), **self._said(payload)}
@@ -97,6 +102,14 @@ class SeatDoorway:
         held[idem_key] |= {"document": name, **self._said(payload)}
         self.receipts.write_text(json.dumps(held, indent=1))
         return held[idem_key]
+
+    def _folder_lost(self, held: dict[str, Any], idem_key: str) -> bool:
+        """A fresh draft's new file whose folder no receipt names while another filing is cut short."""
+        if self.delivered is not None:
+            return False  # a revision files into its delivered folder, known from the start
+        if any(r.get("folder_id") for r in held.values() if not r.get("in_flight")):
+            return False
+        return any(r.get("in_flight") for k, r in held.items() if k != idem_key)
 
     @staticmethod
     def _said(payload: dict[str, Any]) -> dict[str, Any]:

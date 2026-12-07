@@ -77,6 +77,7 @@ from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
+from workrunner_adapters.seat_home import keep_as_delivered, note_not_read
 from workrunner_adapters.seat_revise import KEPT, lay_out_delivered
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
@@ -151,6 +152,10 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
             "examples_dir": str(folders["examples"]),
         },
     )
+    if pulled.get("error") == "no_space":
+        return {"folders": folders, "ok": False, "delivered": delivered, "error": "inputs_no_space"}
+    if pulled.get("ok"):
+        note_not_read(folders["matter_files"], inputs.parent, list(pulled.get("not_read") or []))
     rules = seat("rules", {"kind": job["document_class"], "dest": str(folders["rules"])})
     ok = all(x.get("ok") for x in (pulled, library, rules))
     if ok:
@@ -422,6 +427,7 @@ def finish_delivery(seat: SeatCall, home: Path, job_id: str) -> str:
     result = deliver(seat, job_id, receipts, folder)
     if result == "delivered":
         (home / "delivered.json").write_text(json.dumps({"job": job_id, "at": time.time()}))
+        keep_as_delivered(home)
     return result
 
 
@@ -451,7 +457,9 @@ def main(argv: list[str] | None = None) -> int:
         make_worker=lambda: walled(deadline=deadline),
         cap_usd=args.cap_usd,
     )
-    print(f"WORKRUNNER_END {args.job_id} {end}")
+    pulled = Path(args.home) / args.job_id / "pull.json"
+    not_read = json.loads(pulled.read_text()).get("not_read", 0) if pulled.exists() else 0
+    print(f"WORKRUNNER_END {args.job_id} {end} not_read={not_read}")
     return 0 if end in ("delivered", "already_delivered") else 1
 
 
