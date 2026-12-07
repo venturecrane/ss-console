@@ -45,13 +45,15 @@ What approve and decline refuse: a job not held on the page allowance; a job the
 running or has queued; a decision already recorded for this hold. Approve also
 refuses (2026-12-05) when the hold's projected cost of reading the pages would not
 fit the month's ``monthly_budget_usd`` or the job's cap: approved, the job would
-hold on that dollar limit instead, and no command releases a dollar hold, so the
-limit is raised first and the job waits in this hold meanwhile.
+hold on that dollar limit instead, so the limit is raised first and the job
+waits in this hold meanwhile.
 
 * **resume-limit** (2026-12-06) is for a job that held on ``monthly_budget_usd``
   or ``per_job_cap_usd`` anyway (the real cost ran past the projection). Raise
   the limit in the firm's ``medchron-firm.yaml`` first; it refuses until the held
-  step's projected cost fits the live limits, then resumes the job at the stage
+  step's projected cost fits the live limits (a hold that stopped mid-stage, at a
+  paid call, recorded no projection: it is checked only for the limit no longer
+  being reached, and may hold again at no cost), then resumes the job at the stage
   it held (finished stages and their paid work are kept) through the broker's
   ``medchron_job_resume`` with ``limit_raised_by``. The runner re-checks both
   limits before every paid stage and call.
@@ -191,9 +193,12 @@ def _check_held(d: Any, job_id: str, by: str) -> tuple[dict[str, Any], dict[str,
     return row, st
 
 
-def _live_limits(d: Any, job_id: str) -> tuple[int, int]:
+def _live_limits(d: Any, job_id: str) -> tuple[int, int, bool]:
     """The month's budget and this job's cap, in cents, from the firm config
-    as it is NOW (the applier swaps it live) and the job's own ``cap_usd``."""
+    as it is NOW (the applier swaps it live) and the job's own ``cap_usd``
+    (a redo's, ``redo_form``), plus whether that own cap is the one binding:
+    it can only lower the firm's (``driver``), so raising the firm's
+    ``per_job_cap_usd`` does nothing for such a job."""
     from . import config as config_mod
 
     try:
@@ -202,11 +207,21 @@ def _live_limits(d: Any, job_id: str) -> tuple[int, int]:
         raise Refused(
             f"the firm config could not be read to check the cost limits ({exc}); nothing was written"
         ) from exc
-    cap = cfg.per_job_cap_usd
+    cap, own = cfg.per_job_cap_usd, False
     env_cap = _envelope(d, job_id).get("cap_usd")
-    if isinstance(env_cap, (int, float)) and not isinstance(env_cap, bool):
-        cap = min(cap, float(env_cap))
-    return int(round(cfg.monthly_budget_usd * 100)), int(round(cap * 100))
+    if isinstance(env_cap, (int, float)) and not isinstance(env_cap, bool) and float(env_cap) < cap:
+        cap, own = float(env_cap), True
+    return int(round(cfg.monthly_budget_usd * 100)), int(round(cap * 100)), own
+
+
+def _raise_what(setting: str, own_cap: bool) -> str:
+    """The one limit a person raises to lift ``setting``, where it lives."""
+    if setting == CAP_SETTING and own_cap:
+        return (
+            "the job's own cap_usd (in its envelope.json, set by the redo that made it; "
+            "it is below the firm's per_job_cap_usd)"
+        )
+    return f"{setting} in the firm's medchron-firm.yaml"
 
 
 def _misfit(budget: int, cap: int, *, proj: int, month: int, spent: int) -> str | None:
@@ -229,7 +244,7 @@ def _dollar_refusal(d: Any, job_id: str, row: dict[str, Any], hold: dict[str, An
     anyway. The figure is the hold's ``projected_cents``, the cost of READING
     the job's pages only; the later paid stages are not in it, so passing here
     is necessary, not sufficient."""
-    budget, cap = _live_limits(d, job_id)
+    budget, cap, own = _live_limits(d, job_id)
     proj = int(hold.get("projected_cents") or 0)
     month, spent = int(d.broker.allowance().get("cents_used") or 0), int(row.get("cents") or 0)
     setting = _misfit(budget, cap, proj=proj, month=month, spent=spent)
@@ -238,7 +253,7 @@ def _dollar_refusal(d: Any, job_id: str, row: dict[str, Any], hold: dict[str, An
     return (
         f"approving would only hold job {job_id} on {setting}: reading its pages is projected at {proj:,} cents; "
         f"{month:,} of the month's {budget:,} cents are used and the job has spent {spent:,} of its {cap:,}. "
-        f"Raise {setting} in the firm's medchron-firm.yaml first (or the job's own cap_usd), then approve; "
+        f"Raise {_raise_what(setting, own)} first, then approve; "
         "the job stays held on the page allowance"
     )
 
@@ -264,7 +279,7 @@ def plan_resume_limit(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
     before every paid stage and call. A hold with no recorded figures (written
     before 2026-12-06) is checked only for the limit no longer being reached."""
     row, _st = _held_on(d, job_id, by, (BUDGET_SETTING, CAP_SETTING), "a dollar limit")
-    budget, cap = _live_limits(d, job_id)
+    budget, cap, own = _live_limits(d, job_id)
     fig = _cost_figures(d, job_id) or {"projected_cents": 0, "spent_cents": int(row.get("cents") or 0)}
     proj, spent = fig["projected_cents"], fig["spent_cents"]
     month = int(d.broker.allowance(exclude_job_id=job_id).get("cents_used") or 0) + spent
@@ -273,7 +288,7 @@ def plan_resume_limit(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
         raise Refused(
             f"job {job_id} would hold again on {setting}: its next step is projected at {proj:,} cents; "
             f"{month:,} of the month's {budget:,} cents are used and the job has spent {spent:,} of its {cap:,}. "
-            f"Raise {setting} in the firm's medchron-firm.yaml first (or the job's own cap_usd), then resume"
+            f"Raise {_raise_what(setting, own)} first, then resume"
         )
     return {
         "job_id": job_id,

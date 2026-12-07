@@ -229,6 +229,26 @@ def test_resume_limit_refuses_while_the_held_step_still_does_not_fit(tmp_path):
         allowance.plan_resume_limit(_spent(tmp_path / "other")[0], JOB, by="Scott")
 
 
+def test_a_refusal_names_the_one_limit_that_binds(tmp_path):
+    """A budget hold is lifted by the budget alone; a cap hold on a job whose own
+    cap_usd (a redo's) is below the firm's is lifted only by that cap_usd, since
+    the envelope can only lower the firm's cap. Before, every refusal said
+    "raise <setting> in medchron-firm.yaml (or the job's own cap_usd)": wrong
+    for a budget hold, and for this job raising per_job_cap_usd does nothing."""
+    d, _broker, _ = _budget_held(tmp_path, 49_000)
+    with pytest.raises(allowance.Refused) as budget:
+        allowance.plan_resume_limit(d, JOB, by="Scott")
+    assert "monthly_budget_usd in the firm's medchron-firm.yaml" in str(budget.value)
+    assert "cap_usd" not in str(budget.value)
+    cap_hold = "per_job_cap_usd: the run's spend reached the job's cost cap during compose; the run stopped"
+    spent_all = {"projected_cents": 0, "spent_cents": 2500, "budget_cents": 50000, "cap_cents": 2500}
+    d2, _b, _ = _held(tmp_path / "cap", pd._unit(outcome="held", reason=cap_hold, stage="compose", cost=spent_all))
+    with pytest.raises(allowance.Refused) as cap:
+        allowance.plan_resume_limit(d2, JOB, by="Scott")
+    assert "per_job_cap_usd" in str(cap.value) and "the job's own cap_usd (in its envelope.json" in str(cap.value)
+    assert "Raise per_job_cap_usd in" not in str(cap.value)
+
+
 def test_decline_on_a_spent_allowance_ends_the_job_with_nothing_charged(tmp_path):
     d, broker, _ = _spent(tmp_path)
     allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))
