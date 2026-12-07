@@ -23,6 +23,9 @@ text = "The document may leave out a part a document of this kind has; compare i
 [notes.could_not_read]
 text = "The independent check did not cover this; review it by hand before it goes out."
 
+[notes.count_short]
+text = "The set may have fewer requests than the firm's request asked for; count them against the request."
+
 [notes.unclassified]
 text = "The check raised a concern about this document that it did not name; read it against the matter's file and the firm's examples."
 

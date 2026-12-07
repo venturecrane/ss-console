@@ -41,8 +41,8 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.discovery import companion
-from packs.law_ca.documents import briefs
-from workrunner.api import Ask, CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
+from packs.law_ca.documents import briefs, code_checks
+from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
 # One run's time limit. A matter's whole file is read in one run, so it is generous; the cost cap
 # bounds a run that wanders.
@@ -67,11 +67,12 @@ class Spec:
     need_codes: tuple[str, ...]  # the questions a draft may stop on; each declared in kind.toml
     numbered: bool  # its documents list numbered requests, and the check gives each a verdict
     exhibits: bool  # its documents may name exhibit files the draft makes
+    counted: bool = False  # result.json states the count of requests asked for and written (code_checks)
 
     @property
     def note_codes(self) -> tuple[str, ...]:
         """Every code a filed draft's note can carry; each has its sentence in the kind's notes.toml."""
-        return (*self.checker_codes, UNCLASSIFIED)
+        return (*self.checker_codes, *(("count_short",) if self.counted else ()), UNCLASSIFIED)
 
 
 def general(kind: briefs.Kind) -> Spec:
@@ -83,6 +84,7 @@ def general(kind: briefs.Kind) -> Spec:
         need_codes=("example_needed", *kind.questions),
         numbered=False,
         exhibits=False,
+        counted=kind.counted,
     )
 
 
@@ -148,9 +150,24 @@ def _json_file(ctx: Ctx, reply: dict[str, Any], name: str) -> dict[str, Any] | N
     return value if isinstance(value, dict) else None
 
 
-def _kept(doc: dict[str, Any], name: str) -> dict[str, Any]:
+def _kept(doc: dict[str, Any], name: str) -> KeptRef:
     """A kept document as a work read under ``name``: its reference only, never what the job adds to it."""
     return {"name": name, "sha256": doc["sha256"], "size": doc["size"]}
+
+
+def _readable(ctx: Ctx, doc: dict[str, Any]) -> bytes:
+    """A made file's bytes for code's own markup check, or b"" when a step may not read it whole.
+
+    A step reads a kept file of at most MAX_KEPT_BYTES (a work file may be far larger: a brief with its
+    photographs embedded). Such a document is not checked for markup at all, rather than failing the check
+    and the filing on every attempt; a refused read is no finding either, never a crash.
+    """
+    if int(doc.get("size") or 0) > MAX_KEPT_BYTES:
+        return b""
+    try:
+        return ctx.kept(_kept(doc, doc["name"]))
+    except Exception:  # noqa: BLE001 - a read the runner refused: this check finds nothing, the job goes on
+        return b""
 
 
 def _listed(result: dict[str, Any]) -> list[dict[str, Any]]:
@@ -342,7 +359,7 @@ class Job:
         if any(not isinstance(d.get("file"), str) for d in entries):
             return None
         got = {d["file"]: d for d in entries}
-        findings = self._missing(drafted)
+        findings = self._code(ctx, drafted)
         for want in wanted:
             if want["file"] not in got:
                 return None  # a listed document the check never covered: not clean, unchecked
@@ -352,16 +369,24 @@ class Job:
             findings += one
         return findings
 
-    def _missing(self, drafted: dict[str, Any]) -> list[dict[str, Any]]:
-        return _missing_exhibits(drafted) if self.spec.exhibits else []
+    def _code(self, ctx: Ctx, drafted: dict[str, Any]) -> list[dict[str, Any]]:
+        """Code's own findings on a draft (code_checks): what it verifies itself, never what it judges."""
+        found = _missing_exhibits(drafted) if self.spec.exhibits else []
+        found += code_checks.markup_findings(drafted["documents"], lambda d: _readable(ctx, d))
+        if self.spec.counted:
+            found += code_checks.count_findings(_listed(drafted["result"]))
+        return found
 
     def _filed_with_note(
         self, ctx: Ctx, drafted: dict[str, Any], first: list[dict[str, Any]], noted: list[dict[str, Any]]
     ) -> Outcome:
         """The draft goes on to filing with what is left for the attorney; held only on code's own finding."""
-        holds = self._missing(drafted)  # the checker's findings are advice
+        # The checker's findings are advice; code's own HOLD findings keep the draft from being filed.
+        holds = [f for f in self._code(ctx, drafted) if f["code"] in code_checks.HOLD]
         if holds:
-            return _held(ctx, "draft_check_failed", f"{len(holds)} findings: exhibit_not_made", first or holds)
+            codes = sorted({f["code"] for f in holds})
+            stop = "markup_in_text" if "markup_in_text" in codes else "draft_check_failed"
+            return _held(ctx, stop, f"{len(holds)} findings: {', '.join(codes)}", first or holds)
         made = {d["name"] for d in drafted["documents"]}
         noted = [{**f, "file": f["file"] if f.get("file") in made else None} for f in noted]
         done = {**drafted, "findings": first, "noted": noted}
@@ -389,7 +414,7 @@ class Job:
         drafted = ctx.result_of("draft")
         findings = self._verdict(ctx, "check", drafted)
         if findings is None:
-            findings = self._missing(drafted)  # code's own finding gets its one revision all the same
+            findings = self._code(ctx, drafted)  # code's own findings get their one revision all the same
             if not findings:
                 return self._filed_with_note(ctx, {**drafted, "revised": False}, [], _unchecked(drafted))
         if not findings:
@@ -400,7 +425,8 @@ class Job:
             return revised
         again = self._verdict(ctx, "recheck", revised.result)
         if again is None:
-            again = _unchecked(revised.result)
+            # Not checked, and what code itself still finds is noted beside it (a HOLD finding holds below).
+            again = _unchecked(revised.result) + self._code(ctx, revised.result)
         return self._filed_with_note(ctx, {**revised.result, "revised": True}, findings, again)
 
     def _file(self, ctx: Ctx) -> Outcome:

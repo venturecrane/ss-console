@@ -24,6 +24,24 @@ RAISES_BEFORE_HELP = 2
 _HELP_FROM = ("running", "queued")
 
 
+def acts_held(conn: sqlite3.Connection) -> set[int]:
+    """The jobs none of whose outside acts may be performed now.
+
+    A job waiting on help, or with an act of its current generation whose outcome is unknown or whose
+    read-back failed, sends no act until a person settles it (help_cleared): its acts were staged
+    together, and doing the later ones over an earlier one that may not have landed is a second wrong
+    thing, not a recovery. (Twin, 2026-12-07: a draft cut short by a kill went unknown, and the note
+    staged in the same step was still filed, into a second folder, in the same outbox pass.) Requests
+    to a helper or an approver are not acts here: help could never be asked if they were held.
+    """
+    rows = conn.execute(
+        "SELECT j.id FROM jobs j WHERE j.state = 'waiting_help' UNION "
+        "SELECT e.job_id FROM effects e JOIN jobs j ON j.id = e.job_id WHERE e.generation = j.generation "
+        "AND e.act IN ('act', 'prepare') AND e.state IN ('unknown', 'failed')"
+    )
+    return {int(r[0]) for r in rows}
+
+
 def on_raise(rt: Runtime, eff: sqlite3.Row, *, has_lookup: bool) -> None:
     """The receiver raised while performing (D14).
 

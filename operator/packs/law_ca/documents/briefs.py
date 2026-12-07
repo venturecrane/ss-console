@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from packs.law_ca.discovery.briefs import READING
+from packs.law_ca.discovery.briefs import NOT_READ, READING
 
 #: What the checker of any of these kinds may name; anything else is kept as unclassified.
 CHECKER_CODES = (
@@ -33,6 +33,8 @@ class Kind:
     words: str  # how the kind is said: "mediation brief"
     needs: str  # what this kind needs that an example alone does not give
     questions: dict[str, str]  # each question the drafter may stop on -> when to stop on it
+    check_also: str = ""  # what the checker of this kind confirms beside the general reading
+    counted: bool = False  # result.json gives each document's count_asked and count_written
 
 
 DRAFT = """\
@@ -43,12 +45,14 @@ The firm's request, in the requester's own words: {ask}
 Your inputs folder holds matter/ (every file on the matter), base/ (the firm's base document), examples/
 (the firm's finished documents; a file's name says whose it is and what kind) and rules.txt (the firm's
 recorded rules, numbered).
+{not_read}
 
 {reading}
 
 Make this {words} for this matter. Build it on the firm's base. Follow the firm's finished example of the
 same kind: the handling attorney's own first, then the firm's. Obey every rule in rules.txt. State nothing
-the matter's file does not support. Highlight in yellow only what a person must supply.
+the matter's file does not support. Highlight in yellow only what a person must supply. Build each Word
+file with python-docx and put plain text in it; never write Word's XML as text.
 This kind also needs: {needs}
 
 Write each document as a Word file (.docx) in your out folder, then result.json:
@@ -84,7 +88,9 @@ recorded rules, numbered) and draft/: {documents}
 {reading}
 
 Read each draft document as the firm would, beside its examples, and send back whatever would make the
-firm return it. Check every rule in rules.txt by its number.
+firm return it. Check every rule in rules.txt by its number.{also}
+Write check.json even when you could not read all of a document: name what you could not read with
+could_not_read. Never end without it.
 
 Write check.json into your out folder, and nothing else:
 {{"documents": [{{"file": "<draft file name>", "requests": [],
@@ -116,6 +122,7 @@ def draft(
         ask=ask,
         answers=said,
         revising=REVISING if revising else "",
+        not_read=NOT_READ,
         reading=READING,
         needs=kind.needs,
         stops=_stops(kind),
@@ -125,4 +132,5 @@ def draft(
 
 def check(kind: Kind, *, documents: list[dict[str, object]]) -> str:
     named = "; ".join(str(d.get("file")) for d in documents)
-    return CHECK.format(words=kind.words, documents=named, reading=READING, codes=", ".join(CHECKER_CODES))
+    also = f" {kind.check_also}" if kind.check_also else ""
+    return CHECK.format(words=kind.words, documents=named, reading=READING, codes=", ".join(CHECKER_CODES), also=also)
