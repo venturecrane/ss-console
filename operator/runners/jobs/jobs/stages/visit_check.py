@@ -70,6 +70,14 @@ from pathlib import Path
 from typing import Any, Hashable
 
 from .visit_check_orig import FILES, _atomic, originals, write
+from ..medchron.visit_classes import (  # a leaf, shared with the firm config's validator
+    DEFAULT_HOLD as DEFAULT_HOLD,
+    DEFAULT_REPAIR_ON as DEFAULT_REPAIR_ON,
+    HOLD_CLASSES as HOLD_CLASSES,
+    HOLD_LEVER as HOLD_LEVER,
+    REPAIR_CLASSES as REPAIR_CLASSES,
+    REPAIR_LEVER as REPAIR_LEVER,
+)
 from ..medchron.visits import words as W
 from . import compose_facts as CF
 from .visit_check_request import own_names, repair_request, request_pages, same_date, validator, with_cited
@@ -97,22 +105,6 @@ EXIT_HELD, EXIT_REPEAT, EXIT_INFRA = 2, 3, 75
 #: Coverage misses a visit may keep after its repair (the firm's lever).
 LEVER = "visit_check_max_misses"
 DEFAULT_MAX_MISSES = 0
-#: The classes a firm may set to hold (``levers.visit_check_hold``): a citation
-#: of a page not the visit's; a number on no kept page of the visit; a visit
-#: with more than one entry or a non-history visit with none; a negation; a
-#: positive finding the cited pages state only negated; coverage misses over
-#: ``visit_check_max_misses``. A class not held is reported, never held.
-HOLD_CLASSES = ("citation", "number", "repeats", "negation", "finding", "coverage")
-HOLD_LEVER = "visit_check_hold"
-DEFAULT_HOLD = ("citation", "number", "repeats")
-#: The flags that ask the model for a paid repair (``levers.visit_repair_on``); the others are recorded and
-#: reported and never asked about. 2026-12-05: under the fact-list writer the coverage rule asked back what the
-#: list leaves out on purpose and lengthened correct entries (105 repairs on one real job, most for coverage
-#: or a finding); then 100 of 102 were for negation, 9 of 10 sampled false. So by default only a wrong citation
-#: or number, or an entry over its ceiling, is. A ``bare_number`` (on another page only) is of the number class.
-REPAIR_CLASSES = ("citation", "number", "negation", "finding", "coverage", "length")
-REPAIR_LEVER = "visit_repair_on"
-DEFAULT_REPAIR_ON = ("citation", "number", "length")
 RECORD, ANSWERS = "visit_check.json", "visit_answers"
 PROMPT = "visit-check-repair-system"
 
