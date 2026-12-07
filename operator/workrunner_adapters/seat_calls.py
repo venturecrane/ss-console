@@ -27,6 +27,17 @@ code, so no seat release is needed:
   names the writer (``SMD_DIRECT_WRITE_ACTOR``), and the file is read back by
   the jobs runner's own proof (jobs/filing.py ``prove_one``: in its folder at
   its size, downloaded, sha256 compared).
+- ``pull_files``: the delivered documents a revision changes, by file id, as
+  the firm has them now: the same listing and downloader as ``pull_matter``,
+  each laid out under the name it was filed with.
+- ``file_version``: a revision's document as a NEW VERSION of the delivered
+  file, in place, by id, the way the old lane revises
+  (jobs/drafting/revise/versions.py): the file's version and its current bytes
+  are read first, and nothing is sent unless the bytes are still the ones the
+  revision read (``base_sha256``); the connector's own compare-and-stop
+  (``add_file_version`` handed the version read) refuses a change made between;
+  then the file is downloaded by id and its sha256 compared. A file already
+  holding our bytes is the same filing, done: a resume never versions twice.
 - ``stop``: ``python -m jobs.stop drafting <job>``, root (jobs/stop.py): a
   queued job's envelope moves into its job dir and it ends stopped by SMD.
 - ``deliver``: ``python -m jobs.drafting.deliver_by_smd <job> <record> --by
@@ -53,19 +64,42 @@ import os
 import shlex
 import shutil
 import subprocess
-from collections.abc import Callable
+import tempfile
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import firm_rules
 from workrunner_adapters.names import fit_name
+from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
+from workrunner_adapters.seat_errors import error_code as error_code
+from workrunner_adapters.seat_errors import transient as transient
+from workrunner_adapters.seat_scripts import (
+    LIBRARY_SCRIPT,
+    FILE_SCRIPT,
+    META_SCRIPT,
+    VERSION_SCRIPT,
+    GRAPH_ID_SCRIPT,
+)
 
 SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
+#: The ops that only read the seat. One whose connection failed is asked again inside the run, READ_TRIES
+#: times READ_PAUSE_S apart: a revision's first read failed once on the twin and passed asked again alone
+#: (2026-12-06). A write (file, file_version, stop, deliver, ask) is asked once: it may have landed.
+READS = frozenset({"envelope", "pull_files", "pull_matter", "library", "rules", "read_sha"})
+READ_TRIES = 3
+READ_PAUSE_S = 10.0
+
+
 TIMEOUT_S = 900
 SPECS = "/var/lib/smd-config/specs"
 CONNECTOR_PYTHON = "/opt/connectors/smokeball/.venv/bin/python3"
 SENTINEL = "@@SEAT@@"
 BY = "workrunner"
+#: jobs.stop's exit when its stop is requested and not yet recorded by the lane.
+NOT_YET_RECORDED = 3
 
 
 def layout(repo: Path) -> dict[str, str]:
@@ -76,25 +110,6 @@ def layout(repo: Path) -> dict[str, str]:
         if sep and key.startswith("SMD_LAYOUT_"):
             out[key[len("SMD_LAYOUT_") :]] = value.strip("'")
     return out
-
-
-LIBRARY_SCRIPT = """
-import base64, json, sys
-root = sys.argv[1] + "/library"
-kind = sys.argv[2]
-try:
-    doc = json.load(open(root + "/accepted.json"))
-except (OSError, ValueError):
-    print("@@SEAT@@" + json.dumps({"ok": True, "base": [], "examples": []}))
-    raise SystemExit
-def blob(e):
-    data = base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
-    return {"data": data, "attorney": e.get("attorney"), "set_type": e.get("set_type")}
-mine = [e for e in doc.get("entries") or [] if isinstance(e, dict) and e.get("kind") == kind]
-base = [e for e in mine if e.get("contract") != "example"]
-examples = [e for e in mine if e.get("contract") == "example"]
-print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples]}))
-"""
 
 
 def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
@@ -115,48 +130,18 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
 
 
-FILE_SCRIPT = """
-import json, os, sys
-from smokeball_connector.client import build_client_from_env
-mid, folder_id, folder_name, path, name = sys.argv[1:6]
-c = build_client_from_env()
-if not folder_id:
-    made = c.create_folder(mid, folder_name) or {}
-    folder_id = str(made.get("id") or made.get("folderId") or "")
-data = open(path, "rb").read()
-os.remove(path)
-if not folder_id:
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
-    raise SystemExit
-c.add_file(mid, name, data, folder_id=folder_id)
-print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
-"""
-
-
-#: The request email's Graph id by its internetMessageId, read only. The index keeps the Graph id as
-#: ``vendor_message_id``, the column note_by_smd's own ``--recent`` lists as the Graph id.
-GRAPH_ID_SCRIPT = """
-import json, sqlite3, sys
-db, ref = sys.argv[1:3]
-try:
-    c = sqlite3.connect("file:" + db + "?mode=ro", uri=True, timeout=5.0)
-    row = c.execute(
-        "SELECT vendor_message_id FROM requests WHERE internet_message_id = ? AND internet_message_id != '' "
-        "ORDER BY received_at DESC LIMIT 1", (ref,)).fetchone()
-except sqlite3.Error:
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "index_unreadable"}))
-    raise SystemExit
-print("@@SEAT@@" + json.dumps({"ok": True, "graph_id": str(row[0] or "") if row else ""}))
-"""
-
-
 class RealSeat:
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
-    def __init__(self, seat_app: str, repo: Path, log: Callable[[str], None] = print) -> None:
+    def __init__(
+        self, seat_app: str, repo: Path, log: Callable[[str], None] = print, scratch: Path | None = None
+    ) -> None:
         if not seat_app.startswith("hermes-"):
             raise ValueError("the seat app is hermes-<slug>")
         self.app, self.slug, self.repo, self.log = seat_app, seat_app[len("hermes-") :], repo, log
+        #: Where read-backs download, emptied after each: the job's own (seat_job ``main``), so two jobs
+        #: filing at once never remove each other's download.
+        self.scratch = scratch or Path(tempfile.mkdtemp(prefix="workrunner-readback-"))
         self.layout = layout(repo)
         self.probe = repo / "operator" / "bin" / "seat-probe.sh"
 
@@ -164,10 +149,17 @@ class RealSeat:
         handler = getattr(self, f"op_{op}", None)
         if handler is None:
             return {"ok": False, "error": "no_such_op"}
-        try:
-            out = handler(**args)
-        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-            out = {"ok": False, "error": type(exc).__name__}
+        tries = READ_TRIES if op in READS else 1  # a write is never repeated here
+        for n in range(1, tries + 1):
+            try:
+                out = handler(**args)
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                out = {"ok": False, "error": error_code(exc)}
+                if n < tries and transient(exc):
+                    self.log(f"seat {op}: {out['error']}, try {n} of {tries}")
+                    time.sleep(READ_PAUSE_S)
+                    continue
+            break
         self.log(f"seat {op}: {'ok' if out.get('ok') else out.get('error')}")
         return out
 
@@ -194,15 +186,31 @@ class RealSeat:
 
     # -- the ops --------------------------------------------------------------------------------------
 
+    def _read_file(self, path: str) -> bytes | None:
+        """A root-only file's bytes, or None when the seat says it is not there. An answer with neither
+        mark raises SeatUnreachable: a dropped connection is never read as an absent file."""
+        q = shlex.quote(path)
+        script = f"if [ -e {q} ]; then echo {SENTINEL}HAVE; cat {q}; else echo {SENTINEL}NONE; fi"
+        out = self._root(["sh", "-c", script]).stdout
+        # The mark is looked for anywhere: whatever the ssh session printed first is not the file.
+        have, none = f"{SENTINEL}HAVE\n".encode(), f"{SENTINEL}NONE".encode()
+        if have in out:
+            return out.split(have, 1)[1]
+        if none in out:
+            return None
+        raise SeatUnreachable("no answer from the seat")
+
     def op_envelope(self, job: str) -> dict[str, Any]:
-        done = self._root(["cat", f"{self.layout['DRAFTING_QUEUE']}/{job}.json"])
-        if done.returncode != 0:
-            return {"ok": False, "error": "not_queued"}
-        return {"ok": True, "job": json.loads(done.stdout)}
+        data = self._read_file(f"{self.layout['DRAFTING_QUEUE']}/{job}.json")
+        if data is None:
+            return {"ok": False, "error": "not_queued"}  # proven absent: the queue file is not there
+        return {"ok": True, "job": json.loads(data)}
 
     def op_library(self, kind: str, base_dir: str, examples_dir: str) -> dict[str, Any]:
         done = self._root(["python3", "-I", "-c", LIBRARY_SCRIPT, SPECS, kind])
         got = self._payload(done.stdout)
+        if got.get("error") == "no_payload":
+            raise SeatUnreachable("no library from the seat")
         for folder, key in ((base_dir, "base"), (examples_dir, "examples")):
             for i, entry in enumerate(got.get(key) or []):
                 (Path(folder) / library_name(key, i + 1, entry)).write_bytes(base64.b64decode(entry["data"]))
@@ -216,8 +224,7 @@ class RealSeat:
         """The firm's wording and layout rules for this kind, as one numbered rules.txt (firm_rules.py)."""
         stores = {}
         for name in ("wording", "layout"):
-            done = self._root(["cat", f"{SPECS}/classes/work_product/{name}.json"])
-            stores[name] = done.stdout if done.returncode == 0 else b""
+            stores[name] = self._read_file(f"{SPECS}/classes/work_product/{name}.json") or b""
         text, count = firm_rules.compose(kind, stores["wording"], stores["layout"])
         Path(dest).write_text(text, encoding="utf-8")
         return {"ok": True, "rules": count}
@@ -227,13 +234,18 @@ class RealSeat:
 
         return SshSeat(self.slug, probe=str(self.probe))
 
-    def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
+    def _pull(self, matter_id: str, dest: str, ids: frozenset[str] | None) -> list[dict[str, Any]]:
+        """The matter's files (or only ``ids``) fetched over https; each row carries its local ``path``."""
         from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
         seat = self._ssh_seat()
-        targets = [pull.target(f) for f in seat.list_files(matter_id) if not f.get("deleted")]
-        work = Path(dest).parent / ".pull"
-        rows = pull.fetch_all(seat, matter_id, targets, work, lambda _line: None)
+        listed = [f for f in seat.list_files(matter_id) if not f.get("deleted")]
+        targets = [pull.target(f) for f in listed if ids is None or str(f["id"]) in ids]
+        work = Path(dest).parent / (".pull" if ids is None else ".pull-delivered")
+        return pull.fetch_all(seat, matter_id, targets, work, lambda _line: None)
+
+    def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
+        rows = self._pull(matter_id, dest, None)
         laid = 0
         for row in rows:
             if row.get("ok") and row.get("path"):
@@ -245,23 +257,30 @@ class RealSeat:
                 laid += 1
         return {"ok": True, "files": laid, "failed": len(rows) - laid}
 
+    def op_pull_files(self, matter_id: str, files: dict[str, str], dest: str) -> dict[str, Any]:
+        """``files``: file id -> the name to lay it out under. Answers each file's sha256 as fetched now."""
+        if len({Path(n).name.casefold() for n in files.values()}) != len(files):
+            return {"ok": False, "error": "ambiguous_delivery"}  # two ids, one path: never one over the other
+        fetched = self._pull(matter_id, dest, frozenset(files))
+        rows = {str(r["id"]): r for r in fetched if r.get("ok") and r.get("path")}
+        got = {}
+        for file_id, name in files.items():
+            row = rows.get(file_id)
+            if row is None:
+                return {"ok": False, "error": "delivered_file_missing"}
+            data = Path(row["path"]).read_bytes()
+            (Path(dest) / Path(name).name).write_bytes(data)
+            got[file_id] = hashlib.sha256(data).hexdigest()
+        return {"ok": True, "sha256": got}
+
     def op_file(self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str) -> dict[str, Any]:
         data = Path(path).read_bytes()
         sha = hashlib.sha256(data).hexdigest()
         spool = f"/tmp/smd-workrunner-{sha[:16]}"
-        put = self._root(["sh", "-c", f"umask 077; cat > {spool}; chown hermes {spool}"], stdin=data)
-        if put.returncode != 0:
-            return {"ok": False, "error": "spool_failed"}
-        env = {**os.environ, "SMD_ACTOR": BY}
-        code = f"import sys;sys.argv=['seat',{','.join(json.dumps(a) for a in (matter_id, folder_id, folder_name, spool, name))}];exec({FILE_SCRIPT!r})"
-        done = subprocess.run(  # noqa: S603 - argv is the checkout's seat-probe.sh, the slug and a fixed script; no shell
-            [str(self.probe), self.slug, CONNECTOR_PYTHON, "-c", code],
-            capture_output=True,
-            timeout=TIMEOUT_S,
-            env=env,
-            check=False,
-        )
-        got = self._payload(done.stdout)
+        with self._placed(spool, data, owner="hermes") as placed:
+            if not placed:
+                return {"ok": False, "error": "spool_failed"}
+            got = self._connector(FILE_SCRIPT, matter_id, folder_id, folder_name, spool, name)
         if not got.get("ok"):
             return got
         return self._read_back(matter_id, str(got["folder_id"]), name, sha, len(data))
@@ -270,8 +289,8 @@ class RealSeat:
         from jobs import filing  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
         from jobs.proof import readback  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
-        scratch = self.repo.parent / ".workrunner-readback"
-        scratch.mkdir(exist_ok=True)
+        scratch = self.scratch
+        scratch.mkdir(parents=True, exist_ok=True)
         try:
             row = filing.prove_one(
                 self._ssh_seat(), matter_id, folder_id, name, sha, size, scratch,
@@ -292,6 +311,75 @@ class RealSeat:
             "sha256": sha,
         }
 
+    def op_read_sha(self, matter_id: str, file_id: str) -> dict[str, Any]:
+        """One file's current bytes' sha256, folder and name, by id. Read only."""
+        meta = self._connector(META_SCRIPT, matter_id, file_id)
+        if not meta.get("ok") or meta.get("deleted"):
+            return {"ok": False, "error": "not_readable"}
+        sha = self._remote_sha(matter_id, file_id)
+        return {"ok": sha is not None, "sha256": sha, "folder_id": meta["folder_id"], "name": meta["name"]}
+
+    def _connector(self, script: str, *args: str) -> dict[str, Any]:
+        """One connector script on the seat as the hermes user, through seat-probe.sh (it names the writer)."""
+        code = f"import sys;sys.argv=['seat',{','.join(json.dumps(a) for a in args)}];exec({script!r})"
+        done = subprocess.run(  # noqa: S603 - argv is the checkout's seat-probe.sh, the slug and a fixed script; no shell
+            [str(self.probe), self.slug, CONNECTOR_PYTHON, "-c", code],
+            capture_output=True,
+            timeout=TIMEOUT_S,
+            env={**os.environ, "SMD_ACTOR": BY},
+            check=False,
+        )
+        return self._payload(done.stdout)
+
+    def _remote_sha(self, matter_id: str, file_id: str) -> str | None:
+        from jobs.proof.readback import remote_sha  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
+        scratch = self.scratch
+        try:
+            return remote_sha(self._ssh_seat(), matter_id, file_id, scratch)
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+    def op_file_version(self, matter_id: str, file_id: str, base_sha256: str, path: str) -> dict[str, Any]:
+        """A new version of a delivered file, in place: ``ok`` with the read-back, else a code."""
+        data = Path(path).read_bytes()
+        sha = hashlib.sha256(data).hexdigest()
+        meta = self._connector(META_SCRIPT, matter_id, file_id)
+        if not meta.get("ok") or not meta.get("version"):
+            return {"ok": False, "error": "spool_failed"}  # nothing read, nothing sent: safe to try again
+        if meta.get("deleted") or Path(str(meta["name"])).suffix.lower() != Path(path).suffix.lower():
+            return {"ok": False, "error": "delivered_file_gone"}
+        current = self._remote_sha(matter_id, file_id)
+        done = {"ok": True, "folder_id": meta["folder_id"], "file_id": file_id, "name": meta["name"]}
+        done["bytes"] = len(data)
+        if current == sha:
+            return {**done, "sha256": sha}  # already this revision: the same filing, never a second version
+        if current != base_sha256:
+            return {"ok": False, "error": "delivered_file_changed"}  # the firm changed it after the revision read it
+        spool = f"/tmp/smd-workrunner-{sha[:16]}"
+        with self._placed(spool, data, owner="hermes") as placed:
+            if not placed:
+                return {"ok": False, "error": "spool_failed"}
+            args = (matter_id, file_id, meta["version"], meta["folder_id"], meta["name"], spool)
+            sent = self._connector(VERSION_SCRIPT, *args)
+        if not sent.get("ok"):
+            return {"ok": False, "error": "version_refused"}
+        return {**done, "sha256": sha if self._version_landed(matter_id, file_id, sha) else "mismatch"}
+
+    def _version_landed(self, matter_id: str, file_id: str, sha: str) -> bool:
+        """Whether the file by id reads back at our bytes, with the same tries and pause a new file's
+        read-back takes (``op_file``, jobs/proof/readback.py): the practice system materializes a new
+        version some time after the upload, and one read at once found the old bytes (2026-12-06, the
+        version there minutes later). Never a second upload: a read-back that never matches opens help."""
+        from jobs.proof import readback  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
+        for attempt in range(readback.READBACK_TRIES):
+            if attempt:
+                time.sleep(readback.READBACK_PAUSE_SECONDS)
+            if self._remote_sha(matter_id, file_id) == sha:
+                return True
+        return False
+
     def op_stop(self, job: str) -> dict[str, Any]:
         argv = [
             self.layout["JOBS_PYTHON"],
@@ -305,13 +393,37 @@ class RealSeat:
             "answered by the work runner",
         ]
         done = self._root(argv)
-        return {"ok": done.returncode == 0, "error": None if done.returncode == 0 else f"stop_exit_{done.returncode}"}
+        if done.returncode == NOT_YET_RECORDED:
+            # Exit 3: the stop is requested and not yet read back (jobs/stop.py ``_read_back``); asking
+            # again reads it back, or answers "already stopped" (exit 0).
+            done = self._root(argv)
+        if done.returncode != 0:
+            return {"ok": False, "error": f"stop_exit_{done.returncode}"}
+        # Exit 0 is also "already stopped by <someone>" and "already ended failed": only a stop read back
+        # as the work runner's own (jobs/stop.py prints who stopped it) lets this job be delivered.
+        lines = done.stdout.decode("utf-8", "replace").splitlines()
+        ours = any(
+            ln.startswith((f"after: state=stopped_by_smd by={BY} ", f"already stopped by {BY}:")) for ln in lines
+        )
+        return {"ok": True} if ours else {"ok": False, "error": "stopped_by_another"}
+
+    @contextmanager
+    def _placed(self, path: str, data: bytes, owner: str = "") -> Iterator[bool]:
+        """A file in the seat's /tmp for one command (root's, or ``owner``'s for the connector), removed when
+        the call ends, whatever its end: a draft's bytes never wait there for the Machine's next restart."""
+        give = f"; chown {owner} {path}" if owner else ""
+        put = self._root(["sh", "-c", f"umask 077; cat > {path}{give}"], stdin=data)
+        try:
+            yield put.returncode == 0
+        finally:
+            self._root(["rm", "-f", path])
 
     def op_deliver(self, job: str, record: dict[str, Any], confirm: str | None) -> dict[str, Any]:
         path = f"/tmp/workrunner-record-{job}.json"
-        put = self._root(["sh", "-c", f"umask 077; cat > {path}"], stdin=json.dumps(record).encode())
-        if put.returncode != 0:
-            return {"ok": False, "error": "record_not_placed"}
+        with self._placed(path, json.dumps(record).encode()) as placed:
+            return self._deliver(job, path, confirm) if placed else {"ok": False, "error": "record_not_placed"}
+
+    def _deliver(self, job: str, path: str, confirm: str | None) -> dict[str, Any]:
         argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.drafting.deliver_by_smd", job, path, "--by", BY, "--notify"]
         done = self._root(argv + (["--confirm", confirm] if confirm else ["--dry-run"]))
         if done.returncode != 0:
@@ -347,9 +459,15 @@ class RealSeat:
         from jobs import daemon, seat_config  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
         path = f"/tmp/workrunner-ask-{job}.txt"
-        put = self._root(["sh", "-c", f"umask 077; cat > {path}"], stdin=text.encode())
-        if put.returncode != 0:
-            return {"ok": False, "error": "text_not_placed"}
+        with self._placed(path, text.encode()) as placed:
+            if not placed:
+                return {"ok": False, "error": "text_not_placed"}
+            return self._note(found, path, approved_by, confirm, daemon, seat_config)
+
+    def _note(
+        self, found: dict[str, Any], path: str, approved_by: str, confirm: str | None, daemon: Any, seat_config: Any
+    ) -> dict[str, Any]:
+        """note_by_smd on the placed text: the dry run's digest, or the confirm run's record."""
         argv = [
             "env", f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}",
             f"{daemon.RUN_DIR_ENV}={self.layout['JOBS_RUN']}", f"{seat_config.SLUG_VAR}={self.slug}",

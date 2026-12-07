@@ -49,9 +49,10 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from workrunner.ports.worker import WorkerReply, WorkTask
 from workrunner_adapters.accounts import Accounts
@@ -61,6 +62,10 @@ PROGRAM = ("claude", "-p")
 WALLED_AGENT = ("sudo", "-n", "/opt/ops/bin/workrunner-agent")
 WALLED_MAX_USD = 50.0
 WALLED_GRACE_S = 180
+#: The least time left in which an agent run is started: 20 minutes, the shortest real run measured on
+#: real matters on 2026-12-06 (a check took 1,092 s, a draft 1,505 s or longer), rounded up. Less than
+#: that, the run would be cut before it could finish and its spend would buy nothing.
+MIN_RUN_S = 1200
 TOOLS = "Read,Glob,Grep,Write,Edit,Bash"
 #: What the agent program answers when its account has no usage left.
 USAGE_LIMIT = re.compile(r"hit your [a-z0-9 -]*limit|usage limit", re.IGNORECASE)
@@ -172,6 +177,7 @@ class CliWorker:
         grace_s: int = 0,
         accounts: Accounts | None = None,
         offline: str = OFFLINE,
+        deadline: float | None = None,
     ) -> None:
         # With a command given, it is run as written; the task's folders reach it in the prompt.
         self.command: list[str] | None = shlex.split(command) if command else None
@@ -179,11 +185,18 @@ class CliWorker:
         self.grace_s = grace_s
         self.accounts = accounts
         self.offline = offline  # the no-network runner's path as the agent sees it
+        #: A monotonic time no run may outlive (the claim's wall, less the time to deliver), or None.
+        self.deadline = deadline
 
     def argv(self, task: WorkTask) -> Sequence[str]:
         return self.command if self.command is not None else self.builder(task)
 
     def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
+        held = self._held_to_deadline(task)
+        if held is None:
+            # Too little time left for a run that could finish: nothing is started and nothing spent.
+            return WorkerReply(ok=False, files=[], result={}, usage_micros=0, error_code="no_time_left")
+        task = held
         if self.accounts is None:
             return self._once(task, None)[0]
         tried: list[str] = []
@@ -198,6 +211,22 @@ class CliWorker:
             _empty(Path(task["out_dir"]))  # the next account starts from nothing, as a killed run does
         # Every account is used up (or none was free to start on): nothing was made.
         return WorkerReply(ok=False, files=[], result={}, usage_micros=spent, error_code="usage_limit")
+
+    def _held_to_deadline(self, task: WorkTask) -> WorkTask | None:
+        """The task with its timeout cut to the time left, or None when less than MIN_RUN_S is left.
+
+        Here and not in the kind: the runner keeps each run under the timeout the kind asked for, so a
+        settled run replays the same. The agent enforces the cut timeout itself (it runs as root, out of
+        reach of the driver's process-group kill), so no run outlives the wall.
+        """
+        if self.deadline is None:
+            return task
+        left = int(self.deadline - time.monotonic())
+        if left < MIN_RUN_S:
+            return None
+        if left >= task["limits"]["timeout_s"]:
+            return task
+        return cast(WorkTask, {**task, "limits": {**task["limits"], "timeout_s": left}})
 
     def _once(self, task: WorkTask, env: dict[str, str] | None) -> tuple[WorkerReply, str]:
         """One run of the program: its reply, and what it said (the limit message, when it hit one)."""
@@ -258,9 +287,10 @@ def _inside(path: str, folder: str) -> bool:
     return Path(os.path.normpath(path)).is_relative_to(Path(os.path.normpath(folder)))
 
 
-def walled() -> CliWorker:
-    """The worker a client workspace runs: the walled agent, waited on past its own wall clock."""
-    return CliWorker(builder=walled_command, grace_s=WALLED_GRACE_S, offline=WALLED_OFFLINE)
+def walled(deadline: float | None = None) -> CliWorker:
+    """The worker a client workspace runs: the walled agent, waited on past its own wall clock, each run
+    held to the time left before ``deadline``."""
+    return CliWorker(builder=walled_command, grace_s=WALLED_GRACE_S, offline=WALLED_OFFLINE, deadline=deadline)
 
 
 def _error(code: int | None, report: dict[str, Any], files: list[dict[str, Any]]) -> str | None:
