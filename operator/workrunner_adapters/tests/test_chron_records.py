@@ -144,6 +144,34 @@ def test_pages_are_cut_once_by_name_or_id_and_a_page_outside_the_file_is_refused
             chron_pages.cut_pages(tmp_path / "records", tmp_path / "cuts", file, pages, tools)
 
 
+def test_a_photo_is_a_one_page_pdf_made_once_and_a_second_page_of_it_is_refused(tmp_path: Path) -> None:
+    tools, made = FakeTools(), []
+
+    def photo(image: Path, dest: Path) -> None:
+        made.append(image.name)
+        dest.write_bytes(b"%PDF photo page")
+
+    chron_records.lay_out(_matter(tmp_path), tmp_path / "records", tools)
+    cut = chron_pages.cut_pages(tmp_path / "records", tmp_path / "cuts", "f4", [1], tools, photo)
+    assert cut.read_bytes() == b"%PDF photo page" and cut.suffix == ".pdf"
+    assert chron_pages.cut_pages(tmp_path / "records", tmp_path / "cuts", "Wound photo.JPG", [1], tools, photo) == cut
+    assert made == ["f4 Wound photo.JPG"]  # made once, from the photo itself; the PDF tools never cut it
+    with pytest.raises(KeyError):
+        chron_pages.cut_pages(tmp_path / "records", tmp_path / "cuts", "f4", [2], tools, photo)
+
+
+def test_a_real_photo_becomes_a_pdf_of_one_page(tmp_path: Path) -> None:
+    pymupdf = pytest.importorskip("pymupdf")
+    picture = tmp_path / "photo.png"
+    pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 30), False).save(str(picture))
+    chron_pages.photo_pdf(picture, tmp_path / "photo.pdf")
+    with pymupdf.open(str(tmp_path / "photo.pdf")) as made:
+        assert made.is_pdf and made.page_count == 1
+    (tmp_path / "broken.jpg").write_bytes(b"not a picture")
+    with pytest.raises(chron_records.ToolFailed):
+        chron_pages.photo_pdf(tmp_path / "broken.jpg", tmp_path / "no.pdf")
+
+
 def test_any_page_is_rendered_when_first_asked_for_and_once(tmp_path: Path) -> None:
     tools = FakeTools()
     chron_records.lay_out(_matter(tmp_path), tmp_path / "records", tools)

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from workrunner_adapters.chron_records import (
     MANIFEST,
     NoSpace,
     PdfTools,
+    ToolFailed,
     ensure_room,
     no_space,
 )
@@ -50,11 +52,34 @@ def index_laid_out(records: Path, sources: Path) -> None:
     (records / INDEX).write_text(json.dumps(index), encoding="utf-8")
 
 
-def cut_pages(records: Path, dest_dir: Path, file: str, pages: list[int], tools: PdfTools) -> Path:
+def photo_pdf(image: Path, dest: Path) -> None:
+    """A one-page PDF of a photo, the page the size of the picture. Raises ToolFailed when the picture
+    cannot be read, or when the PDF library is not installed (the jobs environment has it)."""
+    try:
+        import pymupdf  # only a photo needs it: the adapters import without the PDF library
+    except ImportError as exc:
+        raise ToolFailed("no library to make a PDF of a photo") from exc
+    try:
+        with pymupdf.open(str(image)) as picture:
+            data = picture.convert_to_pdf()
+    except (RuntimeError, ValueError, OSError, pymupdf.mupdf.FzErrorBase) as exc:
+        raise ToolFailed("the photo could not be read") from exc
+    dest.write_bytes(data)
+
+
+def cut_pages(
+    records: Path,
+    dest_dir: Path,
+    file: str,
+    pages: list[int],
+    tools: PdfTools,
+    photo: Callable[[Path, Path], None] = photo_pdf,
+) -> Path:
     """A PDF of just ``pages`` of one laid-out file, cut once per (file, pages) and kept in ``dest_dir``.
 
-    Raises KeyError for a file the manifest does not hold, a page it does not have, or a photo (one page,
-    nothing to cut), before anything is cut.
+    A photo is one page: its PDF is that picture on a page of its own (``photo``), so a photographed
+    record can stand in an exhibit beside the pages cut from PDFs. Raises KeyError for a file the manifest
+    does not hold or a page it does not have, before anything is cut.
     """
     found = _row(records, file)
     if found is None:
@@ -63,8 +88,6 @@ def cut_pages(records: Path, dest_dir: Path, file: str, pages: list[int], tools:
     count = int(row["page_count"])
     if not pages or any(not isinstance(p, int) or isinstance(p, bool) or not 1 <= p <= count for p in pages):
         raise KeyError("pages outside the file")
-    if path.suffix.lower() in IMAGES:
-        raise KeyError("a photo is one page and is not cut")
     key = hashlib.sha256(json.dumps([_key(row), pages]).encode()).hexdigest()[:24]
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / f"cut-{key}.pdf"
@@ -72,7 +95,10 @@ def cut_pages(records: Path, dest_dir: Path, file: str, pages: list[int], tools:
         return dest
     ensure_room(dest_dir, path.stat().st_size if path.is_file() else 0)
     partial = dest_dir / f".cut-{key}.pdf"
-    tools.cut(path, list(pages), partial)
+    if path.suffix.lower() in IMAGES:
+        photo(path, partial)
+    else:
+        tools.cut(path, list(pages), partial)
     partial.replace(dest)
     return dest
 
