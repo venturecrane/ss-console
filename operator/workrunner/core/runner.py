@@ -394,8 +394,9 @@ class Runner:
 def defect_detail(exc: BaseException) -> str:
     """What help's ``tried`` says of the runner's own failure: the type, or for an OS error
     ``io_failed:<errno name>`` (ENOSPC, EACCES...), never its message, which may hold a path."""
-    if isinstance(exc, OSError):
-        return f"io_failed:{errno.errorcode.get(exc.errno or 0, 'unknown')}"
+    cause = exc.__cause__ if isinstance(exc, RunnerDefect) else exc  # a send's fault, raised as a defect
+    if isinstance(cause, OSError):
+        return f"io_failed:{errno.errorcode.get(cause.errno or 0, 'unknown')}"
     return type(exc).__name__
 
 

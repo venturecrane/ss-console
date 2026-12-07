@@ -78,3 +78,78 @@ def test_an_os_error_in_one_jobs_call_opens_its_help_and_the_runner_goes_on(tmp_
         runner.close()
     row = rt.store.conn.execute("SELECT stop_code, tried FROM help_requests WHERE job_id = ?", (broken,)).fetchone()
     assert (row[0], row[1]) == ("runner_defect", "io_failed:ENOSPC")  # the errno name, never the path
+
+
+class _Failing:
+    """An outside receiver whose act for one job fails with ``err``."""
+
+    def __init__(self, inner: Any, broken: str, err: BaseException) -> None:
+        self.inner, self.broken, self.err = inner, broken, err
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.inner, name)
+
+    def perform(self, idem_key: str, verb: str, target: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if idem_key.startswith(self.broken):
+            raise self.err
+        return self.inner.perform(idem_key, verb, target, payload)
+
+
+def _two_papers(tmp_path: Path, err: BaseException) -> tuple[Runtime, int]:
+    """Two paper jobs to their filing, the first one's act failing with ``err``; returns (rt, broken)."""
+    rt = make_runtime(tmp_path)
+    rt.ports.library.seed("report", ("example-report-1",))  # type: ignore[attr-defined]
+    broken = submit(rt, "paper", {"topic": "broken", "length": "l"})
+    fine = submit(rt, "paper", {"topic": "fine", "length": "l"})
+    rt.ports.doorway = _Failing(rt.ports.doorway, f"{broken}:", err)  # type: ignore[assignment]
+    runner = Runner(rt)
+    runner.start()
+    deadline = time.monotonic() + 30
+    try:
+        while (
+            store.job(rt.store.conn, broken)["state"] != "waiting_help"
+            or store.job(rt.store.conn, fine)["state"] != "finished"
+        ):
+            assert time.monotonic() < deadline, "the jobs never reached their endings"
+            runner.tick()
+            runner.wait_io(0.05)
+    finally:
+        runner.close()
+    return rt, broken
+
+
+def test_a_disk_fault_while_the_tick_sends_an_act_is_that_jobs_defect_not_a_skipped_phase(rt: Runtime) -> None:
+    """The tick's own sending phase meets a receiver that fails on its own disk (its record unreadable): the
+    fault is that job's, raised as its defect (help, io_failed:<errno>), never swallowed as a phase with no
+    job to blame, which left the act pending and the runner never idle."""
+    from workrunner.core import effects
+    from workrunner.core.runner import defect_detail
+    from workrunner.core.runtime import RunnerDefect
+
+    job_id = submit(rt, "paper", {"topic": "t", "length": "l"})
+    site = effects.ActSite(job_id, 1, "file", "h" * 16, ("file_note",))
+    with rt.store.tx() as conn:
+        effects.stage_acts(rt, conn, site, [{"key": "file_note", "target": "notes", "payload": {}}], now=rt.now())
+
+    class _Unreadable:
+        def perform(self, *_a: Any) -> dict[str, Any]:
+            raise OSError(errno.EIO, "Input/output error", "/home/ops/workrunner/x/filed.json")
+
+    rt.ports.doorway = _Unreadable()  # type: ignore[assignment]
+    try:
+        effects.send_outbox(rt)
+        raised: BaseException | None = None
+    except RunnerDefect as exc:
+        raised = exc
+    assert isinstance(raised, RunnerDefect) and raised.job_id == job_id
+    assert defect_detail(raised) == "io_failed:EIO"
+
+
+def test_an_act_its_receiver_cannot_do_or_know_is_unknown_at_once_and_help_is_asked_once(tmp_path: Path) -> None:
+    from workrunner.ports.errors import NotSupported
+
+    rt, broken = _two_papers(tmp_path, NotSupported("the job's folder is not known"))
+    conn = rt.store.conn
+    codes = [r[0] for r in conn.execute("SELECT stop_code FROM help_requests WHERE job_id = ?", (broken,))]
+    states = [r[0] for r in conn.execute("SELECT state FROM effects WHERE job_id = ? AND act = 'act'", (broken,))]
+    assert codes == ["effect_unknown"] and states == ["unknown"]

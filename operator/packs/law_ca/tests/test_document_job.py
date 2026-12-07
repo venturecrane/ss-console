@@ -12,6 +12,7 @@ from typing import Any
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.documents import briefs, job
+from workrunner.api import MAX_KEPT_BYTES
 
 KINDS = Path(__file__).resolve().parents[1] / "kinds"
 RESPONSES = job.Spec(
@@ -54,6 +55,8 @@ class Ctx:
         return {"name": name, "sha256": sha, "size": len(data)}
 
     def kept(self, ref: dict[str, Any]) -> bytes:
+        if ref["size"] > MAX_KEPT_BYTES:  # as the runner does (core/kept.py ctx_kept): never read whole
+            raise RuntimeError("a step reads a kept file of at most MAX_KEPT_BYTES bytes")
         return self.blobs[ref["sha256"]]
 
     def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
@@ -249,3 +252,12 @@ def test_a_propounded_set_for_one_of_several_named_parties_asks_rather_than_choo
     plugin = load_plugin(KINDS / "discovery_set" / "plugin.py", "_set_unclear_probe")
     said = plugin.JOB.spec.draft_brief(ask="special interrogatories to both defendants", answers={}, findings=[])
     assert 'do not choose: stop with "set_unclear"' in said and '"set_unclear" (' in said
+
+
+def test_a_word_file_over_the_steps_read_ceiling_is_not_checked_for_markup_and_is_filed(tmp_path: Path) -> None:
+    big = b"PK" + bytes(17 * 1024 * 1024)  # a brief with its photographs embedded
+    drafted = {"Brief.docx": big, "result.json": {"documents": [{"file": "Brief.docx"}]}}
+    clean = {"documents": [{"file": "Brief.docx", "document_findings": []}]}
+    ctx = Ctx(runs=_runs(drafted, clean), tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert isinstance(checked, job.Done) and [p["name"] for p in ctx.effects] == ["Brief.docx"]

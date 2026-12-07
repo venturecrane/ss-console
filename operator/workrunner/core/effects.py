@@ -222,8 +222,10 @@ def send_outbox(rt: Runtime, job_id: int | None = None) -> None:
     """Send everything sendable, in staging order; with job_id, only that job's (D3).
 
     A job the runner has set aside (``rt.set_aside``) is skipped. An SQLite
-    error while sending is the runner's defect about that job, raised as
-    RunnerDefect so the runner sets the job aside and goes on with the rest.
+    error, or an OS error (a receiver's own file it cannot read or write), while
+    sending is the runner's defect about that job, raised as RunnerDefect so the
+    runner sets the job aside with help and goes on with the rest: left pending,
+    the act would keep the runner from ever being idle and starve every other job.
     """
     tried: set[int] = set()
     while True:
@@ -233,7 +235,7 @@ def send_outbox(rt: Runtime, job_id: int | None = None) -> None:
         tried.add(ids[0])
         try:
             _send_one(rt, ids[0])
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, OSError) as exc:
             owner = int(_effect(rt, ids[0])["job_id"])
             raise RunnerDefect(f"job {owner}: sending effect {ids[0]}: {exc!r}", owner) from exc
 
@@ -285,6 +287,10 @@ def _perform(rt: Runtime, eff: sqlite3.Row) -> bool:
         receipt = _do_perform(rt, eff)
     except ReceiverError:
         acts.on_raise(rt, eff, has_lookup=_has_lookup(rt, eff))
+        return False
+    except NotSupported:
+        # The receiver says the act can be neither done nor known safely: unknown, help, never sent again.
+        acts.on_unknown(rt, eff)
         return False
     crashpoint.hit("effect_performed", int(eff["job_id"]))
     rt.performed[effect_id] = receipt

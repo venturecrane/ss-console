@@ -35,6 +35,7 @@ from workrunner.core.spend import parse_call_idem_key
 from workrunner.ports.errors import NotSupported, ReceiverError
 from workrunner_adapters.rehearse_job import library_counts
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_home import write_whole
 
 #: A filing that failed before any byte reached the seat's connector: safe to try again.
 NOTHING_SENT = ("spool_failed", "no_such_op")
@@ -79,20 +80,21 @@ class SeatDoorway:
         if self._folder_lost(held, idem_key):
             # An earlier filing of this job was cut short before its receipt, so the folder it made (if it
             # made one) is not known: a new file would make a second folder of the same name. Nothing is
-            # sent; raised again on the next send, the filing goes unknown and a person looks (help).
-            raise ReceiverError("refused: the job's folder is not known after a filing cut short")
+            # sent, and never will be on a helper's word that the first one landed (the folder is still not
+            # known): the act is unknown at once, and a person finishes the job.
+            raise NotSupported("the job's folder is not known after a filing cut short; a person finishes the job")
         name = Path(str(payload["name"])).name
         intent = {"in_flight": True, "document": name, "sha256": hashlib.sha256(data).hexdigest()}
         intent |= {"bytes": len(data), "version_of": self._revises(payload), **self._said(payload)}
         held[idem_key] = intent
-        self.receipts.write_text(json.dumps(held, indent=1))
+        write_whole(self.receipts, json.dumps(held, indent=1))
         with tempfile.TemporaryDirectory(dir=self.home) as scratch:
             path = Path(scratch) / name
             path.write_bytes(data)
             got = self._file(held, payload, path)
         if not got.get("ok") and got.get("error") in NOTHING_SENT:
             del held[idem_key]  # nothing reached the matter: no intent is left, and the runner may try again
-            self.receipts.write_text(json.dumps(held, indent=1))
+            write_whole(self.receipts, json.dumps(held, indent=1))
             raise ReceiverError(f"filing {got.get('error')}")
         if not got.get("ok"):
             # It may be on the matter and was not proven there: never sent again, and the read-back
@@ -100,7 +102,7 @@ class SeatDoorway:
             got = {**got, "name": path.name, "bytes": len(data), "sha256": "unproven"}
         held[idem_key] = {**{k: got.get(k) for k in ("folder_id", "file_id", "name", "bytes", "sha256")}}
         held[idem_key] |= {"document": name, **self._said(payload)}
-        self.receipts.write_text(json.dumps(held, indent=1))
+        write_whole(self.receipts, json.dumps(held, indent=1))
         return held[idem_key]
 
     def _folder_lost(self, held: dict[str, Any], idem_key: str) -> bool:
@@ -161,7 +163,7 @@ class SeatDoorway:
         found = {"file_id": entry["version_of"], "folder_id": got.get("folder_id"), "name": got.get("name")}
         keep = {k: entry[k] for k in ("document", "role", "echo")}
         held[idem_key] = {**found, "bytes": entry["bytes"], "sha256": entry["sha256"], **keep}
-        self.receipts.write_text(json.dumps(held, indent=1))
+        write_whole(self.receipts, json.dumps(held, indent=1))
         return held[idem_key]
 
     def read_back(self, idem_key: str, receipt: dict[str, Any]) -> dict[str, Any]:

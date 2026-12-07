@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from workrunner.ports.errors import NotSupported, ReceiverError
+from workrunner.ports.errors import NotSupported
 from workrunner_adapters import seat_calls, seat_job
 from workrunner_adapters.tests.test_seat_job import JOB, REF, FakeSeat, _run
 
@@ -245,6 +245,6 @@ def test_after_a_first_filing_cut_short_no_new_file_makes_a_second_folder(
     with pytest.raises(SystemExit):
         door.perform(ID_A, "file_document", "M-1", {"matter": "M-1", "name": "Responses SI 1.docx"})
     note = {"matter": "M-1", "name": "Check before serving.docx", "role": "attorney_notes"}
-    with pytest.raises(ReceiverError):
+    with pytest.raises(NotSupported, match="a person finishes the job"):  # terminal: help once, not every send
         door.perform("1:1:file:x:file_document:1", "file_document", "M-1", note)
     assert calls == ["file"]  # only the draft's own, cut-short filing ever reached the seat

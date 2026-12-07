@@ -9,6 +9,7 @@ sweep deletes 30 days later. A held job keeps everything: a person finishes it f
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import time
 from pathlib import Path
@@ -38,12 +39,20 @@ def note_not_read(matter: Path, home: Path, not_read: list[dict[str, Any]]) -> N
     (matter / NOT_READ).write_text("\n".join([head, *lines]) + "\n", encoding="utf-8")
 
 
+def write_whole(path: Path, text: str) -> None:
+    """A file replaced whole or not at all: a full disk mid-write leaves the old one, never an empty file
+    that every later read fails on."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def keep_as_delivered(home: Path) -> None:
     """Delivered work kept as the workspace keeps all delivered work (docs/handbook/ops-machine.md,
     "Delivered work is kept 30 days after delivery, then deleted"): the marker ``ops-deliver`` writes,
     the date it was delivered, at the top of the job's directory, which the daily sweep (bin/ops-sweep)
     finds and deletes 30 days later. The matter's files and every run's working copies go now: the
     delivered documents are on the matter and kept here, and nothing reads the inputs again."""
-    (home / ".DELIVERED").write_text(time.strftime("%Y-%m-%d") + "\n")
     for copy in (home / "inputs", home / "state" / "work"):
-        shutil.rmtree(copy, ignore_errors=True)
+        shutil.rmtree(copy, ignore_errors=True)  # first: on a full disk this is what makes room
+    write_whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")

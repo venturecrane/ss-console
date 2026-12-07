@@ -28,7 +28,7 @@ def _pulled(tmp_path: Path, rows: list[dict[str, Any]], monkeypatch: pytest.Monk
 def test_a_matter_file_that_could_not_be_fetched_is_listed_for_the_drafter_and_counted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    cache = tmp_path / "inputs" / ".pull"
+    cache = tmp_path / "downloaded"  # where jobs.matter.pull left the file (it runs before the move)
     cache.mkdir(parents=True)
     (cache / "1.pdf").write_bytes(b"%PDF one")
     rows = [
@@ -38,7 +38,7 @@ def test_a_matter_file_that_could_not_be_fetched_is_listed_for_the_drafter_and_c
     ]
     got, dest = _pulled(tmp_path, rows, monkeypatch)
     assert got == {"ok": True, "files": 1, "not_read": [{"name": "Scan of records.pdf", "why": "refused"}]}
-    assert [p.name for p in dest.iterdir()] == ["1 Intake.pdf"] and not cache.exists()  # moved, one copy
+    assert [p.name for p in dest.iterdir()] == ["1 Intake.pdf"] and not (cache / "1.pdf").exists()  # moved
 
     seat_home.note_not_read(dest, tmp_path, got["not_read"])
     listed = (dest / seat_home.NOT_READ).read_text()
@@ -82,3 +82,54 @@ def test_delivered_work_is_marked_for_the_sweep_and_its_copies_go_at_once(tmp_pa
         )
         == "already_delivered"
     )
+
+
+def test_a_stale_download_cache_is_never_resumed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A kill while files were being moved out of the cache leaves rows ok at paths that are gone: the next
+    pull starts with no cache at all."""
+    seat = seat_calls.RealSeat("hermes-example", REPO, log=lambda _line: None, scratch=tmp_path / "rb")
+    dest = tmp_path / "inputs" / "matter"
+    dest.mkdir(parents=True)
+    stale = tmp_path / "inputs" / ".pull"
+    stale.mkdir()
+    (stale / "pulled.jsonl").write_text('{"id": "1", "ok": true, "path": "/gone/1.pdf"}\n')
+    seen: list[bool] = []
+
+    def pull(*_a: Any) -> list[dict[str, Any]]:
+        seen.append(stale.exists())
+        return []
+
+    monkeypatch.setattr(seat, "_pull", pull)
+    assert seat("pull_matter", {"matter_id": "m-1", "dest": str(dest)})["ok"]
+    assert seen == [False]
+
+
+def test_a_delivered_job_ends_delivered_when_its_marks_cannot_be_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A full disk at delivery: the copies go first, and the run still ends delivered, saying so. The
+    workspace's own records are replaced whole or not at all."""
+    home = tmp_path / "workrunner" / JOB
+    (home / "inputs").mkdir(parents=True)
+
+    def full(*_a: Any, **_k: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(seat_home, "write_whole", full)
+    monkeypatch.setattr(seat_job, "write_whole", full)
+    monkeypatch.setattr(seat_job, "deliver", lambda *_a: "delivered")
+    assert seat_job.finish_delivery(FakeSeat(), home, JOB) == "delivered:not_marked"
+    assert not (home / "inputs").exists()  # removed before the marker was tried
+    monkeypatch.undo()
+    record = tmp_path / "filed.json"
+    record.write_text("{}")
+
+    def truncate_then_fail(self: Path, *_a: Any, **_k: Any) -> None:
+        self.open("w").close()  # what a full disk leaves: the file opened for writing, nothing written
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Path, "write_text", truncate_then_fail)
+    with pytest.raises(OSError):
+        seat_home.write_whole(record, '{"k": 1}')
+    monkeypatch.undo()
+    assert record.read_text() == "{}"  # never left empty

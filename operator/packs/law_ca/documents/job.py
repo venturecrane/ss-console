@@ -42,7 +42,7 @@ from typing import Any
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.documents import briefs, code_checks
-from workrunner.api import Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
+from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
 # One run's time limit. A matter's whole file is read in one run, so it is generous; the cost cap
 # bounds a run that wanders.
@@ -153,6 +153,21 @@ def _json_file(ctx: Ctx, reply: dict[str, Any], name: str) -> dict[str, Any] | N
 def _kept(doc: dict[str, Any], name: str) -> KeptRef:
     """A kept document as a work read under ``name``: its reference only, never what the job adds to it."""
     return {"name": name, "sha256": doc["sha256"], "size": doc["size"]}
+
+
+def _readable(ctx: Ctx, doc: dict[str, Any]) -> bytes:
+    """A made file's bytes for code's own markup check, or b"" when a step may not read it whole.
+
+    A step reads a kept file of at most MAX_KEPT_BYTES (a work file may be far larger: a brief with its
+    photographs embedded). Such a document is not checked for markup at all, rather than failing the check
+    and the filing on every attempt; a refused read is no finding either, never a crash.
+    """
+    if int(doc.get("size") or 0) > MAX_KEPT_BYTES:
+        return b""
+    try:
+        return ctx.kept(_kept(doc, doc["name"]))
+    except Exception:  # noqa: BLE001 - a read the runner refused: this check finds nothing, the job goes on
+        return b""
 
 
 def _listed(result: dict[str, Any]) -> list[dict[str, Any]]:
@@ -357,7 +372,7 @@ class Job:
     def _code(self, ctx: Ctx, drafted: dict[str, Any]) -> list[dict[str, Any]]:
         """Code's own findings on a draft (code_checks): what it verifies itself, never what it judges."""
         found = _missing_exhibits(drafted) if self.spec.exhibits else []
-        found += code_checks.markup_findings(drafted["documents"], lambda d: ctx.kept(_kept(d, d["name"])))
+        found += code_checks.markup_findings(drafted["documents"], lambda d: _readable(ctx, d))
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
         return found

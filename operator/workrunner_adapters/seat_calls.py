@@ -246,10 +246,10 @@ class RealSeat:
         return pull.fetch_all(seat, matter_id, targets, work, lambda _line: None)
 
     def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
-        """The matter's files laid out in ``dest``, one copy: each downloaded file is MOVED there from the
-        download folder, which is then removed. Answers each file that could not be fetched, by name with
-        a reason code (``not_read``): a job drafts without it, never silently. A full disk is its own
-        ending (``no_space``), never a draft from what happened to fit."""
+        """The matter's files in ``dest``, one copy: each download MOVED from the download folder, which is
+        removed after and before (a killed attempt's cache names files already moved). A file not fetched
+        is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``."""
+        shutil.rmtree(Path(dest).parent / ".pull", ignore_errors=True)
         rows = self._pull(matter_id, dest, None)
         folder = Path(dest)
         for old in folder.iterdir():  # a pull run again lays out afresh, never beside an earlier one
