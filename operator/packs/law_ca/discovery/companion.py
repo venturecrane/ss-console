@@ -13,7 +13,7 @@ import io
 import re
 import zipfile
 from typing import Any
-from xml.sax.saxutils import escape
+from html import escape
 
 NAME = "Check before serving.docx"
 TITLE = "Check before serving"
@@ -73,7 +73,7 @@ def lines(findings: list[dict[str, Any]], sentences: dict[str, str], rules: dict
 
 def _paragraph(text: str, *, bold: bool = False) -> str:
     run = "<w:rPr><w:b/></w:rPr>" if bold else ""
-    return f'<w:p><w:r>{run}<w:t xml:space="preserve">{escape(text)}</w:t></w:r></w:p>'
+    return f'<w:p><w:r>{run}<w:t xml:space="preserve">{escape(text, quote=False)}</w:t></w:r></w:p>'
 
 
 def docx(findings: list[dict[str, Any]], sentences: dict[str, str], rules: dict[int, str]) -> bytes:
