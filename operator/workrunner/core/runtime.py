@@ -56,6 +56,9 @@ class Runtime:
     # Jobs the runner set aside after its own defect about them (RunnerDefect, an SQLite error
     # that is not a store fault): not claimed, not sent for, until the next start retries them.
     set_aside: set[int] = field(default_factory=set)
+    # Jobs whose work run found no time left in this sitting (work.on_deferred): not claimed again by
+    # this process. The caller's next sitting, a new process, claims them at once.
+    out_of_time: set[int] = field(default_factory=set)
 
     def now(self) -> float:
         return self.ports.clock.now()
@@ -88,6 +91,8 @@ class StepRun:
     paused: bool = False
     limit_hit: str | None = None
     stop_served: bool = False
+    # A work run that did no work (its error code): the job goes back to the queue, not as an attempt.
+    deferred: str | None = None
     # Model replies received but not yet recorded, by "<call_key>:<request hash>": a store
     # fault while settling is retried from here, never by calling the model again.
     unsettled: dict[str, dict[str, Any]] = field(default_factory=dict)

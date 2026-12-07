@@ -32,8 +32,8 @@ from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Hooks, Runtime, StepRun
 from workrunner.core.store import Store, job
-from workrunner.reference import actions_a, actions_b, actions_c, actions_e, scenarios
-from workrunner.reference.scenarios import schema, schema_agent
+from workrunner.reference import actions_a, actions_b, actions_c, actions_e, actions_f, scenarios
+from workrunner.reference.scenarios import schema, schema_agent, schema_batch
 from workrunner.standins.clock import START, ManualClock
 from workrunner.standins.doorway import StandinDoorway
 from workrunner.standins.kit import standin_ports
@@ -97,6 +97,7 @@ HANDLERS: dict[type, Handler] = {
     schema.RestartWithKindVersion: actions_c.restart_with_kind_version,
     schema.RemoveKind: actions_c.remove_kind,
     schema_agent.ItemChanged: actions_e.item_changed,
+    schema_batch.DrainInCall: actions_f.drain_in_call,
 }
 
 
@@ -114,6 +115,7 @@ class Driver:
         self.kinds_dir = state_dir / "kinds"
         self._progress_path = state_dir / "progress.json"
         self._turns = actions_e.TurnCounter()
+        self._last_run: StepRun | None = None
         fresh = not self._progress_path.exists()
         if fresh:
             shutil.copytree(KINDS_SOURCE, self.kinds_dir, ignore=shutil.ignore_patterns("__pycache__"))
@@ -140,6 +142,7 @@ class Driver:
             receiver_fault=world.receiver_fault,
             call_micros=schema.STANDIN_CALL_MICROS,
         )
+        self.ports.worker = actions_f.BatchWorker(self.dir / "standins.db", on_run=self._on_work_run)
         clock = self.ports.clock
         if not isinstance(clock, ManualClock):
             raise TypeError("the harness runs on the manual clock")
@@ -221,12 +224,26 @@ class Driver:
         HANDLERS[type(action)](self, action, index)
 
     def _on_ctx(self, run: StepRun, op: str) -> None:
+        self._last_run = run
         nxt = self._next()
         if nxt is None or run.job_id != self.progress.primary:
+            self._turns.count(run, op)
             return
         if self._turns.at_moment(run, op, nxt.when):
             self.perform_chain()
+        elif isinstance(nxt, schema_batch.DrainInCall):
+            return  # performed from the worker, while the call is with it (_on_work_run)
         elif run.number == 1 and run.ctx_calls == 1 and nxt.when == f"during:{run.step.id}":
+            self.perform_chain()
+
+    def _on_work_run(self) -> None:
+        """D42: a DrainInCall acts while the step's N-th paid call of an attempt is with the worker."""
+        nxt, run = self._next(), self._last_run
+        if not isinstance(nxt, schema_batch.DrainInCall) or run is None or run.job_id != self.progress.primary:
+            return
+        # As D33's moments do, it fires on the first attempt that reaches that call: the step's first, or the
+        # one resumed after a kill before it. The driver saves its progress first, so it never fires twice.
+        if nxt.when == f"during:{run.step.id}" and self._turns.calls(run) == nxt.call:
             self.perform_chain()
 
     def drive(self) -> None:
@@ -245,6 +262,11 @@ class Driver:
             if self._done():
                 return
             if self.runner.idle():
+                if self.progress.primary is not None and self.primary in self.rt.out_of_time:
+                    # A work run found no time left in this sitting: the caller (the seat's next tick)
+                    # starts a new one, a fresh runner on the same directory, which claims it at once.
+                    self.restart()
+                    continue
                 nxt = self._next()
                 if nxt is None:
                     return

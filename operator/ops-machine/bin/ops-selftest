@@ -90,6 +90,16 @@ if [ -f /etc/smd-ops-workspace ]; then
   else
     bad "no finisher user in this image"
   fi
+  # A medical chronology runs over several ticks; a Machine restart mid-way resumes it only when the claim
+  # can tell this boot from the one it started under (bin/ops-finisher-claim, BOOT). Then what is open now,
+  # in plain counts: a chronology "continuing" between ticks is normal, not a fault.
+  [ -s /proc/sys/kernel/random/boot_id ] && ok "boot id readable (a restart mid-chronology resumes it)" \
+    || bad "no boot id at /proc/sys/kernel/random/boot_id (a restart mid-chronology would wait out its wall)"
+  open=$(/opt/ops/bin/ops-finisher-claim list 2>/dev/null | awk '$2 ~ /^(revise_)?medical_chronology$/ {print $5}' | sort | uniq -c | awk '{printf "%s %s, ", $1, $2}')
+  ok "chronology claims on this workspace: ${open:-none}"
+  # Chronologies waiting on SMD (an allowance approval or an answer only SMD gives), and the oldest wait.
+  wt=$(/opt/ops/bin/ops-finisher-claim waiting 2>/dev/null | awk '/^WAITING_CHRONOLOGIES / {print $2 " waiting on SMD, oldest " $4 " days"}')
+  ok "chronologies ${wt:-waiting on SMD: unread}"
   for r in ss-console engagements; do
     [ -d "$HOME/dev/$r/.git" ] && ok "repo $r cloned" || bad "repo $r missing (run ops-bootstrap)"
   done

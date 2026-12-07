@@ -16,6 +16,11 @@ class StopRequested(BaseException):
     """A person asked for the job to stop; the step must not go on."""
 
 
+class WorkDeferred(BaseException):
+    """A work run did no work for a reason outside its task (every account at its usage limit, or no
+    time left to start one). The runner puts the job back in the queue at the same step; not an attempt."""
+
+
 class LeaseLost(BaseException):
     """The job's lease epoch moved under this writer; nothing it writes may land."""
 

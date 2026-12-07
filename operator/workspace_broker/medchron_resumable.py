@@ -15,7 +15,7 @@ in ``audit_gate_hold``), a page-allowance hold with an approved overage
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 from . import hold_class
 from .medchron_ledger import ALLOWANCE_KEY
@@ -115,3 +115,53 @@ def limit_raised(request: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]
     if row.get("state") != "held" or not str(row.get("reason") or "").startswith(DOLLAR_LIMIT_KEYS):
         raise ValueError(f"job {row.get('id')} is not held on a dollar limit; limit_raised_by does not apply")
     return {"limit_raised_by": by}
+
+
+#: The record field that carries SMD's approval of a workspace-held job's overage.
+WORKSPACE_OVERAGE_FIELD = "allowance_overage"
+
+
+def workspace_record(
+    fields: dict[str, Any], state: str, read: Callable[[str], dict[str, Any] | None], job_id: str
+) -> dict[str, Any] | None:
+    """The work-runner fields a ``medchron_job_record`` may carry, checked against
+    the row before the move: its debit date (``medchron_take.debit_now``) and
+    SMD's approved overage (``workspace_overage``, returned for the audit row).
+    Reads the row only when one of them is there."""
+    from .medchron_take import DEBIT_NOW, debit_now
+
+    if DEBIT_NOW not in fields and WORKSPACE_OVERAGE_FIELD not in fields:
+        return None
+    row = read(job_id)
+    debit_now(fields, state, row)
+    return workspace_overage(fields, state, row) if WORKSPACE_OVERAGE_FIELD in fields else None
+
+
+def workspace_overage(fields: dict[str, Any], state: str, row: dict[str, Any] | None) -> dict[str, Any] | None:
+    """SMD's approved overage on a job the firm's workspace took and held on the
+    page allowance (``jobs.medchron.allowance approve``, 2026-12-07), popped
+    from a ``medchron_job_record``'s fields. The workspace job has no daemon to
+    resume and never leaves ``running`` (the ops machine's pickup re-offers only
+    a ``workrunner`` row), so the approval rides a same-state record from the
+    wait (``workrunner: waiting on page allowance approval``) to another
+    ``workrunner`` reason. Its audit row carries the same
+    ``allowance_overage_approved`` the resume writes for the old route: the
+    record the overage is billed from. None when the record carries none;
+    refused when malformed or off that move."""
+    from .medchron_take import WORKRUNNER_PREFIX, WORKSPACE_WAITING
+
+    raw = fields.pop(WORKSPACE_OVERAGE_FIELD, None)
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError(f"{WORKSPACE_OVERAGE_FIELD} must be an object with pages and by")
+    if state != "running" or not str(fields.get("reason") or "").startswith(WORKRUNNER_PREFIX):
+        raise ValueError(f"{WORKSPACE_OVERAGE_FIELD} rides only a record that keeps the job in the workspace")
+    cur = row or {}
+    if cur.get("state") != "running" or not str(cur.get("reason") or "").startswith(WORKSPACE_WAITING):
+        raise ValueError(f"job {cur.get('id')} does not wait in the workspace on the page allowance")
+    pages, by = raw.get("pages"), raw.get("by")
+    if not isinstance(pages, int) or isinstance(pages, bool) or pages <= 0:
+        raise ValueError("allowance_approved_pages must be a positive integer")
+    key = "allowance_approved_by"
+    return {"allowance_approved_pages": pages, key: _by({key: by}, key, "approved")}

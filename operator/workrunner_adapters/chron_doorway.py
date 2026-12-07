@@ -1,0 +1,172 @@
+"""The firm's practice system as a medical chronology sees it, for one client of one seat job.
+
+The reads the kind makes (packs/law_ca/kinds/medical_chronology), each for this
+job's matter only:
+
+- ``library``: how many accepted bases and examples were laid out (as the
+  document kinds); ``firm_base``, ``examples``, ``rules``: their folders.
+- ``records``: the folder holding ``manifest.json`` (chron_records.py).
+- ``covered`` (an update): a JSON file ``{"covered": [file ids]}``, the files
+  every delivered chronology on the matter covers, as the seat read them at this
+  sitting's start.
+- ``delivered`` (an update): a folder with the chronology .docx as it stands on
+  the matter NOW, fetched again by id at every read, so the version the file
+  step inserts into is the one the firm has at filing time; the new version is
+  filed only while the matter still holds those bytes (seat_calls
+  ``file_version``), so a change the firm makes in between is never overwritten.
+- ``cut_pages`` ``{matter, file, pages}``: a PDF of just those pages.
+
+Filing is the drafting doorway's (seat_doorway.py), each filing written down
+before it is sent, with two differences: the receipts in ``filed.json`` are kept
+per client (a joint matter's clients are one runner job each, in a runner
+state of their own, so their filing keys would meet), and a new chronology's
+files go in the client's own folder, named as the firm names it.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from workrunner.ports.errors import WorkDeferred
+from workrunner_adapters import chron_pages, chron_records
+from workrunner_adapters.rehearse_job import library_counts
+from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_doorway import SeatDoorway
+from workrunner_adapters.seat_errors import shown_name
+from workrunner_adapters.seat_home import write_whole
+
+FOLDER_TARGETS = ("firm_base", "examples", "rules", "records")
+#: In the delivered folder of an update: the names of the files filed beside the chronology, and its exhibits.
+EXHIBITS = "exhibits.json"
+
+
+class ChronDoorway(SeatDoorway):
+    def __init__(
+        self,
+        *,
+        seat: SeatCall,
+        matter: str,
+        matter_id: str,
+        folders: dict[str, Path],
+        home: Path,
+        unit: str,
+        state_dir: Path,
+        folder: str = "",
+        chronology_id: str = "",
+        tools: chron_records.PdfTools | None = None,
+    ) -> None:
+        super().__init__(seat=seat, matter=matter, matter_id=matter_id, folders=folders, home=home, folder=folder)
+        self.state_dir = state_dir
+        self.unit = unit
+        #: An update's delivered chronology, by file id; "" for a new chronology.
+        self.chronology_id = chronology_id
+        self.tools = tools or chron_records.Poppler()
+        #: Set when a picture or a cut found the volume full: the driver ends the sitting no_space.
+        self.no_space = False
+        if chronology_id:
+            kept = self._kept_delivered()
+            self.delivered = kept if kept else {"folder_id": "", "files": {}}
+
+    # -- reads ------------------------------------------------------------------------------------
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        if query.get("matter") != self.matter:
+            raise KeyError(f"no read {target!r} for this job's matter")
+        if target == "library":
+            return library_counts(self.folders)
+        if target in FOLDER_TARGETS and target in self.folders:
+            return {"path": str(self.folders[target])}
+        if target == "covered" and "covered" in self.folders:
+            return {"path": str(self.folders["covered"])}
+        if target == "delivered" and self.chronology_id:
+            return {"path": str(self._fetch_delivered())}
+        try:
+            return self._made(target, query)
+        except chron_records.NoSpace:
+            # Not the step's failure and not an attempt: the job goes back to the queue where it is, the
+            # sitting ends held no_space, and the next sitting goes on once SMD frees the volume.
+            self.no_space = True
+            raise WorkDeferred("no_space") from None
+
+    def _made(self, target: str, query: dict[str, Any]) -> Any:
+        """A read that makes a file: pages cut, or a page's picture."""
+        if target == "cut_pages":
+            pages = [int(p) for p in query.get("pages") or []]
+            cut = chron_pages.cut_pages(
+                self.folders["records"], self.home / "cuts", str(query.get("file") or ""), pages, self.tools
+            )
+            return {"path": str(cut)}
+        if target == "page_image":
+            got = chron_pages.page_image(
+                self.folders["records"], self.home / "cuts", str(query.get("file") or ""), query.get("page"), self.tools
+            )
+            return {"path": str(got)}
+        raise KeyError(f"no read {target!r} for this job's matter")
+
+    def _kept_delivered(self) -> dict[str, Any] | None:
+        path = self.home / f"delivered-{self.unit}.json"
+        return json.loads(path.read_text()) if path.exists() else None
+
+    def _fetch_delivered(self) -> Path:
+        """The delivered chronology fetched by id as the matter holds it now, and its folder and bytes kept
+        as the base a new version must still find (``base_sha256``)."""
+        folder = self.home / "inputs" / f"delivered-{self.unit}"
+        for old in folder.glob("*") if folder.exists() else []:
+            old.unlink()
+        folder.mkdir(parents=True, exist_ok=True)
+        meta = self.seat("read_sha", {"matter_id": self.matter_id, "file_id": self.chronology_id})
+        if not meta.get("ok"):
+            raise KeyError("the delivered chronology is not readable on the matter")
+        name = Path(str(meta["name"])).name
+        got = self.seat(
+            "pull_files", {"matter_id": self.matter_id, "files": {self.chronology_id: name}, "dest": str(folder)}
+        )
+        if not got.get("ok"):
+            raise KeyError("the delivered chronology could not be fetched")
+        files = {self.chronology_id: {"name": name, "base_sha256": got["sha256"][self.chronology_id]}}
+        self.delivered = {"folder_id": str(meta.get("folder_id") or ""), "files": files}
+        self._list_beside(folder, str(meta.get("folder_id") or ""))
+        write_whole(self.home / f"delivered-{self.unit}.json", json.dumps(self.delivered))
+        return folder
+
+    def _list_beside(self, folder: Path, folder_id: str) -> None:
+        """``exhibits.json`` in the delivered folder: the names of the files filed beside the chronology now,
+        and among them the exhibits, so new exhibits continue the numbering. Names only, never bytes."""
+        listed = self.seat("matter_listing", {"matter_id": self.matter_id})
+        if not listed.get("ok"):
+            raise KeyError("the delivered chronology's folder could not be listed")
+        beside = [
+            shown_name(f)
+            for f in listed["files"]
+            if str(f.get("folderId") or "") == folder_id and str(f.get("id")) != self.chronology_id
+        ]
+        exhibits = sorted(n for n in beside if n.casefold().startswith("exhibit"))
+        (folder / EXHIBITS).write_text(json.dumps({"exhibits": exhibits, "files": sorted(beside)}), encoding="utf-8")
+        for name in exhibits:  # and each as an empty file of its name: the kind numbers on from the folder's names
+            (folder / Path(name).name).touch()
+
+    def perform(self, idem_key: str, verb: str, target: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if self.chronology_id and not (self.delivered or {}).get("folder_id"):
+            self._fetch_delivered()  # an update files beside the chronology it updates, never in a new folder
+        return super().perform(idem_key, verb, target, payload)
+
+    # -- receipts, per client ---------------------------------------------------------------------
+
+    def _all(self) -> dict[str, Any]:
+        return json.loads(self.receipts.read_text()) if self.receipts.exists() else {}
+
+    def _held(self) -> dict[str, Any]:
+        return dict(self._all().get(self.unit) or {})
+
+    def _save(self, held: dict[str, Any]) -> None:
+        whole = self._all()
+        whole[self.unit] = held
+        write_whole(self.receipts, json.dumps(whole, indent=1))
+
+
+def receipts_of(home: Path) -> dict[str, dict[str, Any]]:
+    """Every client's filing receipts of a chronology job: unit -> {filing key: receipt}."""
+    path = home / "filed.json"
+    return json.loads(path.read_text()) if path.exists() else {}

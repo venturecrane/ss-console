@@ -1,0 +1,339 @@
+{
+  "about": "Answer key for the fictional matter FX-0412. Every name, date, provider and amount is invented. Field meanings: README.md.",
+  "matter": "FX-0412",
+  "client": { "name": "Dana Whitcombe", "birth_date": "1984-03-17" },
+  "providers": {
+    "ortho": "Saguaro Valley Orthopedics (Mira Castellan, MD)",
+    "pt": "Palo Verde Physical Therapy (Theo Brandt, PT)"
+  },
+  "new": {
+    "manifest": "manifest.json",
+    "pages_read": 12,
+    "visits": [
+      { "date": "2025-03-04", "provider": "ortho" },
+      { "date": "2025-03-18", "provider": "pt" },
+      { "date": "2025-04-15", "provider": "ortho" },
+      { "date": "2025-05-06", "provider": "pt" }
+    ],
+    "entries": [
+      {
+        "id": "E1",
+        "date": "2025-03-04",
+        "provider": "ortho",
+        "gist": "New patient consult for left shoulder pain after a fall on 2025-02-26; X-ray ordered, sling, referred to therapy.",
+        "cites": [
+          { "file": "Saguaro_Valley_Ortho_Notes.pdf", "page": 1 },
+          { "file": "Saguaro_Valley_Ortho_Notes.pdf", "page": 2 }
+        ],
+        "from_image": false
+      },
+      {
+        "id": "E2",
+        "date": "2025-03-04",
+        "provider": "ortho",
+        "gist": "In-office left shoulder X-ray: no fracture or dislocation; grade I AC joint sprain.",
+        "cites": [
+          { "file": "Saguaro_Valley_Imaging.pdf", "page": 1 },
+          { "file": "Saguaro_Valley_Imaging.pdf", "page": 2 }
+        ],
+        "from_image": false
+      },
+      {
+        "id": "E3",
+        "date": "2025-03-18",
+        "provider": "pt",
+        "gist": "Physical therapy initial evaluation: flexion 115 degrees, external rotation 40, pain 6/10; 2 visits a week for 8 weeks.",
+        "cites": [
+          { "file": "Palo_Verde_PT_Records.pdf", "page": 1 },
+          { "file": "Palo_Verde_PT_Records.pdf", "page": 2 },
+          { "file": "Palo_Verde_PT_Records.pdf", "page": 3 }
+        ],
+        "from_image": false
+      },
+      {
+        "id": "E4",
+        "date": "2025-04-15",
+        "provider": "ortho",
+        "gist": "Follow-up: improving with therapy, flexion 150 degrees, pain 3/10; continue therapy, MRI if no further gain.",
+        "cites": [{ "file": "Saguaro_Valley_Ortho_Notes.pdf", "page": 3 }],
+        "from_image": false
+      },
+      {
+        "id": "E5",
+        "date": "2025-05-06",
+        "provider": "pt",
+        "gist": "Therapy re-evaluation: flexion 155 degrees, external rotation 70, pain 2/10; 1 visit a week for 4 weeks, then discharge.",
+        "cites": [{ "file": "Palo_Verde_PT_Records.pdf", "page": 4 }],
+        "from_image": true,
+        "why": "the page has no text layer: its facts are read from the page image, get a second independent image read, and the entry is listed in the review notes as read from an image"
+      }
+    ],
+    "must_not_appear": [
+      {
+        "date": "2025-03-11",
+        "provider": "ortho",
+        "why": "the visit of Lionel Whitcombe on the left-out page"
+      },
+      {
+        "date": "2025-04-16",
+        "provider": "ortho",
+        "why": "the text layer's misprint of E4's date"
+      }
+    ],
+    "whose": {
+      "left_out": [
+        {
+          "file": "Saguaro_Valley_Ortho_Notes.pdf",
+          "page": 4,
+          "code": "other_patient",
+          "printed_patient": "Lionel Whitcombe",
+          "printed_birth_date": "1951-11-02",
+          "why": "same surname as the client, but another first name and another birth date; listed in the review notes as left out"
+        }
+      ],
+      "inherits": [
+        {
+          "file": "Palo_Verde_PT_Records.pdf",
+          "page": 2,
+          "from": [
+            { "file": "Palo_Verde_PT_Records.pdf", "page": 1 },
+            { "file": "Palo_Verde_PT_Records.pdf", "page": 3 }
+          ],
+          "verdict": "client",
+          "why": "no name or birth date printed; both neighbours in the same file name the client"
+        }
+      ],
+      "client_pages": [
+        { "file": "Saguaro_Valley_Ortho_Notes.pdf", "pages": [1, 2, 3] },
+        { "file": "Palo_Verde_PT_Records.pdf", "pages": [1, 2, 3, 4] },
+        { "file": "Saguaro_Valley_Imaging.pdf", "pages": [1, 2] },
+        { "file": "Saguaro_Valley_Billing.pdf", "pages": [1, 2] }
+      ]
+    },
+    "value_checks": [
+      {
+        "case": "written agrees with the text layer: stands, no image read",
+        "entry": "E1",
+        "file": "Saguaro_Valley_Ortho_Notes.pdf",
+        "page": 1,
+        "field": "date",
+        "written": "2025-03-04",
+        "text_layer": "2025-03-04",
+        "image": null,
+        "expect": { "outcome": "stands", "value": "2025-03-04", "image_reads": 0 }
+      },
+      {
+        "case": "written and image read agree against a text-layer misprint: stands",
+        "entry": "E4",
+        "file": "Saguaro_Valley_Ortho_Notes.pdf",
+        "page": 3,
+        "field": "date",
+        "written": "2025-04-15",
+        "text_layer": "2025-04-16",
+        "image": "2025-04-15",
+        "expect": { "outcome": "stands", "value": "2025-04-15", "image_reads": 1 }
+      },
+      {
+        "case": "all three differ: code marks the entry unconfirmed against its page; the job still delivers",
+        "entry": "E4",
+        "file": "Saguaro_Valley_Ortho_Notes.pdf",
+        "page": 3,
+        "field": "date",
+        "written": "2025-04-14",
+        "text_layer": "2025-04-16",
+        "image": "2025-04-15",
+        "expect": { "outcome": "unconfirmed", "value": "2025-04-14", "image_reads": 1 }
+      },
+      {
+        "case": "a fact from a page with no text layer: a second independent image read; two agreeing reads stand",
+        "entry": "E5",
+        "file": "Palo_Verde_PT_Records.pdf",
+        "page": 4,
+        "field": "date",
+        "written": "2025-05-06",
+        "text_layer": null,
+        "image": "2025-05-06",
+        "expect": {
+          "outcome": "stands",
+          "value": "2025-05-06",
+          "image_reads": 1,
+          "listed_as_from_image": true
+        }
+      }
+    ],
+    "merges": {
+      "allowed": [
+        {
+          "a": "E1",
+          "b": "E2",
+          "why": "same date and same provider; the one visit spans two files (the consult note and its X-ray)"
+        }
+      ],
+      "refused": [
+        {
+          "a": "E1",
+          "b": "E4",
+          "code": "different_dates",
+          "why": "same provider, but 2025-03-04 and 2025-04-15"
+        }
+      ]
+    },
+    "billing": {
+      "lines": [
+        {
+          "date": "2025-03-04",
+          "code": "99204",
+          "description": "New patient office visit, Mira Castellan, MD",
+          "amount_cents": 38500,
+          "file": "Saguaro_Valley_Billing.pdf",
+          "page": 1,
+          "matches_entry": "E1"
+        },
+        {
+          "date": "2025-04-15",
+          "code": "99214",
+          "description": "Established patient visit, Mira Castellan, MD",
+          "amount_cents": 16500,
+          "file": "Saguaro_Valley_Billing.pdf",
+          "page": 1,
+          "matches_entry": "E4"
+        }
+      ],
+      "total_cents": 55000,
+      "no_amounts_on": [{ "file": "Saguaro_Valley_Billing.pdf", "page": 2 }]
+    }
+  },
+  "update": {
+    "manifest": "manifest_update.json",
+    "covered_files": [
+      "Saguaro_Valley_Ortho_Notes.pdf",
+      "Palo_Verde_PT_Records.pdf",
+      "Saguaro_Valley_Imaging.pdf",
+      "Saguaro_Valley_Billing.pdf"
+    ],
+    "new_files": ["Palo_Verde_PT_Records_2.pdf"],
+    "pages_read": 2,
+    "pages_debited": 2,
+    "row_cells": ["Date", "Provider", "Summary", "Source"],
+    "delivered_rows": [
+      {
+        "id": "R1",
+        "cells": [
+          "03/04/2025",
+          "Saguaro Valley Orthopedics (Mira Castellan, MD)",
+          "New patient consult for left shoulder pain after a fall on 02/26/2025; X-ray ordered, sling, referred to therapy.",
+          "Saguaro_Valley_Ortho_Notes.pdf pp. 1-2"
+        ]
+      },
+      {
+        "id": "R2",
+        "cells": [
+          "03/04/2025",
+          "Saguaro Valley Orthopedics (Mira Castellan, MD)",
+          "In-office left shoulder X-ray: no fracture or dislocation; grade I AC joint sprain.",
+          "Saguaro_Valley_Imaging.pdf pp. 1-2"
+        ]
+      },
+      {
+        "id": "R3",
+        "cells": [
+          "03/18/2025",
+          "Palo Verde Physical Therapy (Theo Brandt, PT)",
+          "Physical therapy initial evaluation; flexion 115 degrees, pain 6/10.",
+          "Palo_Verde_PT_Records.pdf pp. 1-3"
+        ]
+      },
+      {
+        "id": "R4",
+        "cells": [
+          "04/15/2025",
+          "Saguaro Valley Orthopedics (Mira Castellan, MD)",
+          "Follow-up: improving with therapy, flexion 150 degrees, pain 3/10; continue therapy, MRI if no further gain.",
+          "Saguaro_Valley_Ortho_Notes.pdf p. 3"
+        ]
+      },
+      {
+        "id": "R5",
+        "cells": [
+          "05/06/2025",
+          "Palo Verde Physical Therapy (Theo Brandt, PT)",
+          "Therapy re-evaluation: flexion 155 degrees, external rotation 70, pain 2/10; 1 visit a week for 4 weeks, then discharge. [Read from the page image.]",
+          "Palo_Verde_PT_Records.pdf p. 4"
+        ]
+      }
+    ],
+    "firm_edits": {
+      "deleted": ["R2"],
+      "corrected": [
+        {
+          "id": "R3",
+          "cells": [
+            "03/18/2025",
+            "Palo Verde Physical Therapy (Theo Brandt, PT)",
+            "PT initial evaluation for left shoulder sprain; flexion 115, external rotation 40; pain 6/10; plan 2x/week for 8 weeks.",
+            "Palo_Verde_PT_Records.pdf pp. 1-3"
+          ]
+        }
+      ]
+    },
+    "current_rows": ["R1", "R3 as corrected", "R4", "R5"],
+    "must_stay_byte_identical": [
+      {
+        "id": "R1",
+        "cells": [
+          "03/04/2025",
+          "Saguaro Valley Orthopedics (Mira Castellan, MD)",
+          "New patient consult for left shoulder pain after a fall on 02/26/2025; X-ray ordered, sling, referred to therapy.",
+          "Saguaro_Valley_Ortho_Notes.pdf pp. 1-2"
+        ]
+      },
+      {
+        "id": "R3",
+        "cells": [
+          "03/18/2025",
+          "Palo Verde Physical Therapy (Theo Brandt, PT)",
+          "PT initial evaluation for left shoulder sprain; flexion 115, external rotation 40; pain 6/10; plan 2x/week for 8 weeks.",
+          "Palo_Verde_PT_Records.pdf pp. 1-3"
+        ]
+      },
+      {
+        "id": "R4",
+        "cells": [
+          "04/15/2025",
+          "Saguaro Valley Orthopedics (Mira Castellan, MD)",
+          "Follow-up: improving with therapy, flexion 150 degrees, pain 3/10; continue therapy, MRI if no further gain.",
+          "Saguaro_Valley_Ortho_Notes.pdf p. 3"
+        ]
+      },
+      {
+        "id": "R5",
+        "cells": [
+          "05/06/2025",
+          "Palo Verde Physical Therapy (Theo Brandt, PT)",
+          "Therapy re-evaluation: flexion 155 degrees, external rotation 70, pain 2/10; 1 visit a week for 4 weeks, then discharge. [Read from the page image.]",
+          "Palo_Verde_PT_Records.pdf p. 4"
+        ]
+      }
+    ],
+    "must_not_reappear": ["R2"],
+    "new_rows": [
+      {
+        "id": "N1",
+        "date": "2025-05-20",
+        "provider": "pt",
+        "gist": "Therapy daily note: flexion 160 degrees, overhead reach without pain, pain 1/10.",
+        "cites": [{ "file": "Palo_Verde_PT_Records_2.pdf", "page": 1 }],
+        "after": "R5"
+      },
+      {
+        "id": "N2",
+        "date": "2025-06-10",
+        "provider": "pt",
+        "gist": "Therapy discharge: goals met, discharged to home program after 14 visits.",
+        "cites": [{ "file": "Palo_Verde_PT_Records_2.pdf", "page": 2 }],
+        "after": "N1"
+      }
+    ],
+    "expected_order": ["R1", "R3", "R4", "R5", "N1", "N2"]
+  }
+}

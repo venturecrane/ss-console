@@ -8,13 +8,12 @@ selfcheck that runs the same table without pytest).
 
 from __future__ import annotations
 
-from . import a_rows, b_rows, c_rows, e_rows, lead_rows
+from . import a_rows, b_rows, c_rows, e_rows, f_rows, lead_rows
 from .schema import (
     COST_QUESTION,
     CRASH_POINTS,
     DECLARATION_DEFECTS,
     EFFECT_STATES,
-    EVENTS,
     LEVELS,
     REASON_CODES,
     RESPONSES,
@@ -31,15 +30,18 @@ from .schema import (
     Scenario,
     Signal,
 )
-from .schema_agent import TABLE_ACTIONS as ACTIONS
-from .schema_agent import TABLE_KIND_SKETCHES as KIND_SKETCHES
-from .schema_agent import TABLE_REFERENCE_KINDS as REFERENCE_KINDS
 from .schema_agent import parse_turn_moment
+from .schema_batch import BATCH_TABLE_ACTIONS as ACTIONS
+from .schema_batch import BATCH_TABLE_EVENTS
+from .schema_batch import BATCH_TABLE_KIND_SKETCHES as KIND_SKETCHES
+from .schema_batch import BATCH_TABLE_REFERENCE_KINDS as REFERENCE_KINDS
 
 # e_rows (the agent loop and kept files, piece 2 step 1b) are checked here as data; no runner test runs
 # them until run_agent and Ctx.keep exist. FRAME_ADDITION_ROWS names them for a runner that must skip them.
-ALL: tuple[Scenario, ...] = lead_rows.ROWS + a_rows.ROWS + b_rows.ROWS + c_rows.ROWS + e_rows.ROWS
+ALL: tuple[Scenario, ...] = lead_rows.ROWS + a_rows.ROWS + b_rows.ROWS + c_rows.ROWS + e_rows.ROWS + f_rows.ROWS
 FRAME_ADDITION_ROWS: frozenset[str] = frozenset(r.id for r in e_rows.ROWS)
+# f_rows: a step of many paid work runs, each under its own ceiling (schema_batch.py, BATCHES.md).
+FRAME_BATCH_ROWS: frozenset[str] = f_rows.FRAME_BATCH_ROWS
 
 _STOP_REASONS = ("stop_requested",)
 
@@ -94,7 +96,7 @@ def _ending_problems(row: Scenario) -> list[str]:
     elif e.reason is not None:
         out.append(f"reason: {row.id} names a reason but ends {e.state}")
     for ev in e.events:
-        if ev not in EVENTS:
+        if ev not in BATCH_TABLE_EVENTS:
             out.append(f"event: {row.id} expects unknown event {ev!r}")
     if not e.events or e.events[0] != "submitted":
         out.append(f"event: {row.id} must start with 'submitted'")

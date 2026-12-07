@@ -45,6 +45,14 @@ def test_unknown_keys_are_dropped_and_an_unknown_event_is_no_block():
     assert run_meta.check("end") is None
 
 
+def test_the_work_runners_delivery_is_kept_as_the_runners_own():
+    """FALSIFIER (2026-12-07): without ``workrunner_delivery`` in ``EVENTS`` the
+    block is dropped, and a chronology the Operator finished from the firm's
+    workspace reads ``unrecorded`` in the hourly triage, never unaided."""
+    raw = {"v": 1, "event": "workrunner_delivery", "by": "code", "release": "img:0123456789ab"}
+    assert run_meta.check(raw) == raw
+
+
 def test_an_unattributed_step_reads_unknown_never_code():
     """A missing or foreign ``by`` must never grade a run unaided."""
     assert run_meta.check({"event": "resume"})["by"] == "unknown"

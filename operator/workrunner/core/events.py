@@ -49,6 +49,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "response_sent",
         "stop_requested",
         "paused_for_release",
+        "step_deferred",
         "rerun_held",
         "rerun_applied",
         "rerun_started",

@@ -14,6 +14,13 @@ Directories are 0700 and files 0600.
 
 Reading a kept file adds no fingerprint: its bytes are fixed by the sha256
 that already rides in the result hash of the step that kept it.
+
+A step's file crosses the pipe in pieces of at most PIECE_BYTES. A keep larger
+than one piece is written, piece by piece in order, to ``.part-<id>`` in the
+job's directory (the id is the step's own random hex), and the last piece
+hashes it and renames it to its sha256. A read larger than one piece is served
+a piece at a time by offset; the step checks the whole against its sha256. A
+part a kill left behind is removed with the job's other kept files.
 """
 
 from __future__ import annotations
@@ -25,14 +32,16 @@ import os
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+import shutil
 from pathlib import Path
 from typing import Any
 
 from workrunner.core.runtime import CtxRefused, Runtime, StepRun
-from workrunner.ports.kept import MAX_KEPT_BYTES, MAX_WORK_FILE_BYTES
+from workrunner.ports.kept import MAX_KEPT_BYTES, MAX_WORK_FILE_BYTES, PIECE_BYTES
 
 MAX_NAME_CHARS = 256
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+_PART_ID = re.compile(r"[0-9a-f]{32}")
 _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 _NO_LINK = getattr(os, "O_CLOEXEC", 0) | os.O_NOFOLLOW
 
@@ -143,22 +152,31 @@ def probe_job(state_dir: Path, job_id: int) -> int:
 
 
 def decode(data_b64: str) -> bytes:
-    """The bytes a step sent, refused when they are not base64 or are over the ceiling."""
-    if len(data_b64) > (MAX_KEPT_BYTES + 2) // 3 * 4:
-        raise CtxRefused(f"a kept file is at most {MAX_KEPT_BYTES} bytes")
+    """The bytes of one piece a step sent, refused when they are not base64 or are over one piece."""
+    if len(data_b64) > (PIECE_BYTES + 2) // 3 * 4:
+        raise CtxRefused(f"one piece of a kept file is at most {PIECE_BYTES} bytes")
     try:
-        return base64.b64decode(data_b64, validate=True)
+        data = base64.b64decode(data_b64, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise CtxRefused("keep takes base64 bytes") from exc
+    if len(data) > PIECE_BYTES:
+        raise CtxRefused(f"one piece of a kept file is at most {PIECE_BYTES} bytes")
+    return data
 
 
-def ctx_keep(rt: Runtime, run: StepRun, name: str, data_b64: str) -> dict[str, Any]:
-    """Ctx.keep on the runner's side: store the bytes for this job and return their reference."""
+def ctx_keep(
+    rt: Runtime, run: StepRun, name: str, data_b64: str, part: str | None = None, offset: int = 0
+) -> dict[str, Any]:
+    """Ctx.keep on the runner's side: store the bytes for this job and return their reference.
+
+    With ``part``, ``data_b64`` is the last piece of a file whose earlier pieces ``ctx_keep_piece``
+    wrote at offsets before ``offset``.
+    """
     if not name or len(name) > MAX_NAME_CHARS:
         raise CtxRefused(f"a kept file's name is 1 to {MAX_NAME_CHARS} characters")
+    if part is not None:
+        return _finish_part(rt, run, name, part, offset, decode(data_b64))
     data = decode(data_b64)
-    if len(data) > MAX_KEPT_BYTES:
-        raise CtxRefused(f"a kept file is at most {MAX_KEPT_BYTES} bytes")
     sha = hashlib.sha256(data).hexdigest()
     try:
         with _job_dir(rt.state_dir, run.job_id) as job:
@@ -173,6 +191,66 @@ def ctx_keep(rt: Runtime, run: StepRun, name: str, data_b64: str) -> dict[str, A
         # attempt fails as any refused call does. It must never reach the runner's loop.
         raise CtxRefused(f"kept file {sha[:12]} could not be stored: {type(exc).__name__}") from exc
     return {"name": name, "sha256": sha, "size": len(data)}
+
+
+def _part_name(part: str) -> str:
+    if not isinstance(part, str) or not _PART_ID.fullmatch(part):
+        raise CtxRefused("a kept file's part id is 32 hex characters")
+    return f".part-{part}"
+
+
+def _write_piece(job: int, part: str, offset: int, data: bytes) -> int:
+    """Append ``data`` at ``offset`` of the part, which must hold exactly ``offset`` bytes. Returns its new size."""
+    if offset < 0 or offset + len(data) > MAX_KEPT_BYTES:
+        raise CtxRefused(f"a kept file is at most {MAX_KEPT_BYTES} bytes")
+    if offset == 0:
+        _unlink_quietly(part, job)  # a part a killed attempt left with this id starts again
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NO_LINK
+    else:
+        flags = os.O_WRONLY | _NO_LINK
+    try:
+        fd = os.open(part, flags, 0o600, dir_fd=job)
+    except FileNotFoundError:
+        raise CtxRefused("a kept file's pieces arrive in order, each once") from None
+    with os.fdopen(fd, "wb") as fh:
+        if os.fstat(fh.fileno()).st_size != offset:
+            raise CtxRefused("a kept file's pieces arrive in order, each once")
+        fh.seek(offset)
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+        return offset + len(data)
+
+
+def ctx_keep_piece(rt: Runtime, run: StepRun, part: str, offset: int, data_b64: str) -> int:
+    """One piece, not the last, of a keep larger than one piece. Returns the part's size so far."""
+    name, data = _part_name(part), decode(data_b64)
+    try:
+        with _job_dir(rt.state_dir, run.job_id) as job:
+            return _write_piece(job, name, int(offset), data)
+    except OSError as exc:
+        raise CtxRefused(f"kept file part could not be stored: {type(exc).__name__}") from exc
+
+
+def _finish_part(rt: Runtime, run: StepRun, name: str, part: str, offset: int, data: bytes) -> dict[str, Any]:
+    tmp = _part_name(part)
+    try:
+        with _job_dir(rt.state_dir, run.job_id) as job:
+            try:
+                size = _write_piece(job, tmp, int(offset), data)
+                digest = hashlib.sha256()
+                fd = os.open(tmp, os.O_RDONLY | _NO_LINK, dir_fd=job)
+                with os.fdopen(fd, "rb") as fh:
+                    while piece := fh.read(_PIECE):
+                        digest.update(piece)
+                sha = digest.hexdigest()
+                os.replace(tmp, sha, src_dir_fd=job, dst_dir_fd=job)
+            except BaseException:
+                _unlink_quietly(tmp, job)  # a refused or failed keep leaves no part behind
+                raise
+    except OSError as exc:
+        raise CtxRefused(f"kept file could not be stored: {type(exc).__name__}") from exc
+    return {"name": name, "sha256": sha, "size": size}
 
 
 _PIECE = 1024 * 1024
@@ -221,6 +299,110 @@ def keep_path(rt: Runtime, run: StepRun, name: str, source: Path) -> dict[str, A
     return {"name": name, "sha256": sha, "size": size}
 
 
+# -- a step's scratch folder, and keeping a file from it by name -------------------------------------
+#
+# A step that makes a file too large to hold in memory writes it in its own scratch folder,
+# ``<state dir>/scratch/<job id>/<attempt id>``, and keeps it by name: the runner copies it from
+# disk in pieces, so its bytes never cross the pipe. One attempt of a job runs at a time, so the
+# folder of any earlier attempt is removed when a new one is made, and the runner removes the job's
+# scratch when each attempt ends (``drop_scratch``). Nothing in it outlives its attempt.
+
+_SCRATCH = "scratch"
+
+
+def ctx_scratch(rt: Runtime, run: StepRun) -> str:
+    """Ctx.scratch on the runner's side: this attempt's folder, made empty (0700) on first ask."""
+    job = rt.state_dir / _SCRATCH / str(run.job_id)
+    mine = job / str(run.attempt_id)
+    try:
+        job.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for entry in os.listdir(job):
+            if entry != str(run.attempt_id):
+                _remove_tree(job / entry)  # an earlier attempt's, left by a kill
+        mine.mkdir(mode=0o700, exist_ok=True)
+    except OSError as exc:
+        raise CtxRefused(f"scratch folder could not be made: {type(exc).__name__}") from exc
+    return str(mine)
+
+
+def drop_scratch(state_dir: Path, job_id: int) -> None:
+    """Remove the job's scratch folders. Nothing to remove is not an error."""
+    _remove_tree(state_dir / _SCRATCH / str(job_id))
+
+
+def _remove_tree(path: Path) -> None:
+    if path.is_symlink() or path.is_file():
+        path.unlink(missing_ok=True)
+    elif path.exists():
+        shutil.rmtree(path, ignore_errors=True)  # rmtree never follows a link inside the tree
+
+
+def ctx_keep_file(rt: Runtime, run: StepRun, name: str, file: str) -> dict[str, Any]:
+    """Ctx.keep_file on the runner's side: keep the file named ``file`` in this attempt's scratch folder.
+
+    Opened without following a link, its size refused against the step's ceiling before a byte is
+    read, then hashed and copied in pieces; returns its reference.
+    """
+    if not name or len(name) > MAX_NAME_CHARS:
+        raise CtxRefused(f"a kept file's name is 1 to {MAX_NAME_CHARS} characters")
+    if not file or "/" in file or file in (".", ".."):
+        raise CtxRefused("keep_file names a file in the step's scratch folder, by its name there")
+    folder = rt.state_dir / _SCRATCH / str(run.job_id) / str(run.attempt_id)
+    try:
+        dir_fd = os.open(str(folder), _DIR_FLAGS)
+    except FileNotFoundError:
+        raise CtxRefused("this attempt has no scratch folder: ask for scratch() first") from None
+    except OSError as exc:
+        raise CtxRefused(f"scratch folder cannot be read safely: {type(exc).__name__}") from exc
+    try:
+        try:
+            fd = os.open(file, os.O_RDONLY | _NO_LINK, dir_fd=dir_fd)
+        except FileNotFoundError:
+            raise CtxRefused("no such file in the scratch folder") from None
+        with os.fdopen(fd, "rb") as fh:
+            if os.fstat(fh.fileno()).st_size > MAX_KEPT_BYTES:
+                raise CtxRefused(f"a kept file is at most {MAX_KEPT_BYTES} bytes")
+            sha, size = _sha_of_open(fh)
+            if size > MAX_KEPT_BYTES:  # it grew while it was read
+                raise CtxRefused(f"a kept file is at most {MAX_KEPT_BYTES} bytes")
+            fh.seek(0)
+            with _job_dir(rt.state_dir, run.job_id) as job:
+                _copy_open(job, sha, fh)
+    except OSError as exc:
+        raise CtxRefused(f"kept file could not be stored: {type(exc).__name__}") from exc
+    finally:
+        os.close(dir_fd)
+    return {"name": name, "sha256": sha, "size": size}
+
+
+def _sha_of_open(fh: Any) -> tuple[str, int]:
+    hasher, size = hashlib.sha256(), 0
+    while piece := fh.read(_PIECE):
+        hasher.update(piece)
+        size += len(piece)
+    return hasher.hexdigest(), size
+
+
+def _copy_open(dir_fd: int, name: str, source: Any) -> None:
+    tmp = f".{name}.{os.getpid()}.tmp"
+    _unlink_quietly(tmp, dir_fd)
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NO_LINK, 0o600, dir_fd=dir_fd)
+        with os.fdopen(fd, "wb") as out:
+            hasher = hashlib.sha256()
+            while piece := source.read(_PIECE):
+                hasher.update(piece)
+                out.write(piece)
+            out.flush()
+            os.fsync(out.fileno())
+        if hasher.hexdigest() != name:
+            raise CtxRefused("the file changed while it was kept")
+        os.replace(tmp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+    except BaseException:
+        _unlink_quietly(tmp, dir_fd)
+        raise
+
+
 class KeptFileRefused(ValueError):
     """A reference this job never kept, whose bytes no longer match, or that cannot be read safely."""
 
@@ -247,14 +429,45 @@ def read_kept(state_dir: Path, job_id: int, ref: dict[str, Any]) -> bytes:
     return data
 
 
-def ctx_kept(rt: Runtime, run: StepRun, ref: dict[str, Any]) -> str:
-    """Ctx.kept on the runner's side: the bytes of a reference this job kept, base64-encoded."""
+def ctx_kept(rt: Runtime, run: StepRun, ref: dict[str, Any], offset: int | None = None) -> str:
+    """Ctx.kept on the runner's side: the bytes of a reference this job kept, base64-encoded.
+
+    A file of at most one piece comes whole, checked against its sha256 here. A larger one comes one
+    piece at a time from ``offset``, its size checked here and its sha256 by the step over the whole.
+    """
     try:
-        if int(ref.get("size") or 0) > MAX_KEPT_BYTES:
-            # A work file over the pipe's ceiling is passed on by reference (a work read, a filing),
+        size = int(ref.get("size") or 0)
+        if size > MAX_KEPT_BYTES:
+            # A work file over a step's ceiling is passed on by reference (a work read, a filing),
             # never read whole into a step.
             raise KeptFileRefused(f"a step reads a kept file of at most {MAX_KEPT_BYTES} bytes")
-        data = read_kept(rt.state_dir, run.job_id, ref)
+        if offset is None:
+            if size > PIECE_BYTES:
+                raise KeptFileRefused(f"a kept file over {PIECE_BYTES} bytes is read in pieces")
+            data = read_kept(rt.state_dir, run.job_id, ref)
+        else:
+            data = _read_piece(rt.state_dir, run.job_id, ref, int(offset))
     except KeptFileRefused as exc:
         raise CtxRefused(str(exc)) from exc
     return base64.b64encode(data).decode("ascii")
+
+
+def _read_piece(state_dir: Path, job_id: int, ref: dict[str, Any], offset: int) -> bytes:
+    sha = ref.get("sha256")
+    if not isinstance(sha, str) or not _SHA256.fullmatch(sha):
+        raise KeptFileRefused("a kept-file reference carries a sha256")
+    if offset < 0:
+        raise KeptFileRefused("a piece's offset is not negative")
+    try:
+        with _job_dir(state_dir, job_id) as job:
+            try:
+                fd = os.open(sha, os.O_RDONLY | _NO_LINK, dir_fd=job)
+            except FileNotFoundError:
+                raise KeptFileRefused(f"this job kept no file {sha[:12]}") from None
+            with os.fdopen(fd, "rb") as fh:
+                if os.fstat(fh.fileno()).st_size != ref.get("size"):
+                    raise KeptFileRefused(f"kept file {sha[:12]} no longer matches its reference")
+                fh.seek(offset)
+                return fh.read(PIECE_BYTES)
+    except OSError as exc:
+        raise KeptFileRefused(f"kept file {sha[:12]} cannot be read safely: {type(exc).__name__}") from exc

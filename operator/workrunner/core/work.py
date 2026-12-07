@@ -3,15 +3,28 @@
 The runner lays out the inputs (kept files, and folders a named source in the
 Doorway gives as a path) in a fresh folder under the state directory, gives the
 worker an empty out folder and the job's whole remaining room under its cap,
-then keeps every file the run left in the out folder, and removes the folder.
+then keeps every file the run left in the out folder, and removes the folder. A
+caller may give a ceiling for one run (one batch of a many-run step): the run
+reserves that and no more, and the worker's own budget for it is the ceiling.
 A source's files are laid out as hard links, a copy only across devices: a
 matter can be gigabytes, and a copy per run filled a small disk twice
 (2026-12-06). The worker never writes its inputs: it reads them, and a walled
 agent reads its own copy. The reply, with those
 files as kept references, is settled in the calls table like a model reply:
-a run that settled is replayed from there after a kill, never run again. The
-job's help round is part of the request, so a step run again after a helper
-cleared it is a new run.
+a run that settled is replayed from there after a kill, a retry, a pause or a
+clearance, never run again. The one exception is the run whose ending sent the
+step to help: when help opens, that run is set aside (``set_aside_last_run``),
+so after a clearance it runs anew while the step's other settled runs replay
+(a check that could not read its inputs replayed its failure after every
+clearance, 2026-12-06; a step of many runs re-paid every one of them after a
+clearance, 2026-12-07).
+
+A run that never got to work, because every account it could use was at its
+usage limit or no time was left to start one, is settled for what it cost but
+is not the key's answer: the call raises WorkDeferred, the job goes back to the
+queue at the same step without counting an attempt (after a usage limit, not
+before DEFER_USAGE_LIMIT_S), and the next call with the same key runs again.
+Any other failed run is the key's answer as it always was.
 """
 
 from __future__ import annotations
@@ -22,31 +35,317 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from workrunner.core import kept, spend, store
-from workrunner.core.runtime import CtxRefused, Runtime, StepRun
-from workrunner.ports.errors import CostLimitReached
+import json
+import sqlite3
+
+from workrunner.core import crashpoint, effects, help, kept, spend, store
+from workrunner.core.runtime import CtxRefused, Next, Runtime, StepRun
+from workrunner.ports.errors import CostLimitReached, WorkDeferred
 from workrunner.ports.model import ModelReply
 from workrunner.ports.worker import WorkTask
 
+# The worker reply's error codes for a run that did no work for a reason outside the task: run again.
+NOT_AN_ANSWER = ("usage_limit", "no_time_left")
+# After a usage limit every account the worker could use was tried already: the job waits this long.
+DEFER_USAGE_LIMIT_S = 1_800
+# A step whose runs keep meeting the usage limit goes to help (stop code ``usage_limit``, one request to
+# the ops workspace) at the earlier of: its MAX_USAGE_LIMIT_DEFERRALS-th usage limit in a row, or the first
+# usage limit at least USAGE_LIMIT_HELP_AFTER_S after the first of that row. A successful run of the step,
+# or a clearance from help, starts the count again; a no-time-left deferral neither counts nor resets it.
+MAX_USAGE_LIMIT_DEFERRALS = 4
+USAGE_LIMIT_HELP_AFTER_S = 3 * 3_600
+# An attempt that went to help on the usage limit (its outcome): the count stops there.
+USAGE_LIMIT_HELP = "usage_limit_help"
+# Marks a settled reply as a work run's, so help sets aside a work run and never a model turn.
+WORK_RUN = "work_run"
+# On a settled reply, the ceiling the run was asked under: one batch of a many-run step.
+CEILING = "ceiling"
 
-def ctx_work(rt: Runtime, run: StepRun, call_key: str, brief: str, reads: list[Any], timeout_s: int) -> dict[str, Any]:
-    # The job's help round rides in the request: a step a helper cleared asks a NEW run, never the settled
-    # one whose ending sent it to help (a check that could not read its inputs replayed that failure after
-    # each clearance, 2026-12-06), while a kill, which moves no round, still replays a run that settled.
-    help_round = int(store.job(rt.store.conn, run.job_id)["help_round"])
-    request = {"brief": brief, "reads": reads, "timeout_s": int(timeout_s), "round": help_round}
+
+def keeps(reply: ModelReply) -> bool:
+    """Whether a settled work run's reply is its key's answer: every reply but one that never got to work."""
+    content = reply.content if isinstance(reply.content, dict) else {}
+    return content.get("ok") is not False or content.get("error_code") not in NOT_AN_ANSWER
+
+
+def ctx_work(
+    rt: Runtime,
+    run: StepRun,
+    call_key: str,
+    brief: str,
+    reads: list[Any],
+    timeout_s: int,
+    max_cost_micros: int | None = None,
+) -> dict[str, Any]:
+    if max_cost_micros is not None and (isinstance(max_cost_micros, bool) or int(max_cost_micros) <= 0):
+        raise CtxRefused("a work run's ceiling is a positive number of micros")
+    request: dict[str, Any] = {"brief": brief, "reads": reads, "timeout_s": int(timeout_s)}
+    if max_cost_micros is not None:
+        # Only when given, so a run asked without one hashes as it always did and still replays.
+        request["max_cost_micros"] = int(max_cost_micros)
 
     def price() -> int:
+        if max_cost_micros is not None:
+            return int(max_cost_micros)  # the reservation checks it against the cap and the allowance
         left = spend.room(rt, run)
         if left <= 0:
             run.limit_hit = run.limit_hit or "cap"
             raise CostLimitReached("cap")
         return left
 
-    def call(idem_key: str, reserved: int) -> ModelReply:
-        return _run(rt, run, idem_key, request, reserved)
+    ran: list[bool] = []
 
-    return spend.paid_call(rt, run, call_key, request, price=price, call=call)
+    def call(idem_key: str, reserved: int) -> ModelReply:
+        ran.append(True)
+        reply = _run(rt, run, idem_key, request, reserved)
+        if max_cost_micros is not None:
+            reply.usage[CEILING] = int(max_cost_micros)  # a batch: help sets aside this run alone
+        return reply
+
+    if _limited_since(rt.store.conn, run, call_key, rt.now()) is not None and not _cleared_from_limit(rt, run):
+        # This key's newest run met the usage limit too recently: running it again now only spends the
+        # wait, so the job waits again. Kept in the calls table, so it holds across a kill or a restart.
+        # A person clearing the step from help over the limit is the one exception: they ask for a run.
+        raise WorkDeferred("usage_limit")
+    wire = spend.paid_call(rt, run, call_key, request, price=price, call=call, keeps=keeps)
+    if not keeps(ModelReply.from_wire(wire)):
+        raise WorkDeferred(str(wire["content"].get("error_code")))
+    if ran and wire["content"].get("ok") is True:
+        _progressed(rt, run)
+    return wire
+
+
+def _progressed(rt: Runtime, run: StepRun) -> None:
+    """This attempt settled a successful run of its own: a run of usage limits is counted from after it."""
+    with rt.store.tx() as conn:
+        store.fence(conn, run.job_id, run.claim.epoch)
+        conn.execute("UPDATE attempts SET progressed = 1 WHERE id = ?", (run.attempt_id,))
+
+
+def _cleared_from_limit(rt: Runtime, run: StepRun) -> bool:
+    """Whether the step's previous attempt went to help on the usage limit (so this one follows a clearance)."""
+    prev = rt.store.conn.execute(
+        "SELECT outcome FROM attempts WHERE job_id = ? AND step = ? AND id < ? ORDER BY id DESC LIMIT 1",
+        (run.job_id, run.step.id, run.attempt_id),
+    ).fetchone()
+    return prev is not None and prev[0] == USAGE_LIMIT_HELP
+
+
+def _limit_streak(conn: sqlite3.Connection, run: StepRun, now: float) -> tuple[int, float]:
+    """The run of usage limits this deferral ends, as (how many, this one included; when the first was).
+
+    Walked back through the step's attempts in this generation: a usage-limit deferral counts, a
+    no-time-left one is passed over, and an attempt that progressed or went to help on the limit ends
+    the walk. The current attempt is counted first; its own progress (a batch done before the limit)
+    starts the run at this deferral.
+    """
+    codes = {
+        int(data["attempt"]): str(data.get("code"))
+        for data in (
+            json.loads(r[0] or "{}")
+            for r in conn.execute(
+                "SELECT data_json FROM events WHERE job_id = ? AND type = 'step_deferred'", (run.job_id,)
+            )
+        )
+        if "attempt" in data
+    }
+    times = {
+        int(r[0]): float(r[1])
+        for r in conn.execute(
+            "SELECT id, ended_at FROM attempts WHERE job_id = ? AND ended_at IS NOT NULL", (run.job_id,)
+        )
+    }
+    current = conn.execute("SELECT progressed FROM attempts WHERE id = ?", (run.attempt_id,)).fetchone()
+    count, first = 1, now
+    if current is not None and int(current[0]):
+        return count, first
+    for row in conn.execute(
+        "SELECT id, outcome, progressed FROM attempts WHERE job_id = ? AND step = ? AND generation = ? AND id < ? "
+        "ORDER BY id DESC",
+        (run.job_id, run.step.id, run.claim.generation, run.attempt_id),
+    ):
+        attempt, outcome, progressed = int(row[0]), row[1], int(row[2])
+        if outcome == USAGE_LIMIT_HELP:
+            break
+        if outcome == "deferred" and codes.get(attempt) == "usage_limit":
+            count += 1
+            first = times.get(attempt, first)
+        if progressed:
+            break
+    return count, first
+
+
+def on_deferred(rt: Runtime, run: StepRun) -> Next:
+    """After a step whose work run did no work (``run.deferred``, its error code): back to the queue.
+
+    Not an attempt: the attempt row is closed as ``deferred`` and the job's count given back, as a
+    pause is. After a usage limit the job is not claimed again before DEFER_USAGE_LIMIT_S; after no
+    time left this runner process does not claim it again. Whatever the step staged is dropped with the
+    attempt. A step whose usage limits keep coming (MAX_USAGE_LIMIT_DEFERRALS, USAGE_LIMIT_HELP_AFTER_S)
+    goes to help with stop code ``usage_limit`` instead of back to the queue.
+    """
+    code = str(run.deferred)
+    now = rt.now()
+    with rt.store.tx() as conn:
+        store.fence(conn, run.job_id, run.claim.epoch)
+        count, first = _limit_streak(conn, run, now) if code == "usage_limit" else (0, now)
+        to_help = code == "usage_limit" and (
+            count >= MAX_USAGE_LIMIT_DEFERRALS or now - first >= USAGE_LIMIT_HELP_AFTER_S
+        )
+        if to_help:
+            _limit_to_help(rt, conn, run, count, now)
+        else:
+            _requeue(rt, conn, run, code, count, now)
+    if to_help:
+        crashpoint.hit("request_staged", run.job_id)
+        effects.send_outbox(rt, run.job_id)  # the request to the ops workspace goes now, as NeedHelp's does
+    return "release"
+
+
+def _requeue(rt: Runtime, conn: sqlite3.Connection, run: StepRun, code: str, count: int, now: float) -> None:
+    """Inside on_deferred's transaction: back to the queue at the same step, not as an attempt."""
+    conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'deferred' WHERE id = ?", (now, run.attempt_id))
+    run_after = None
+    if code == "no_time_left":
+        # This sitting has no time for a run: the runner does not claim the job again in this
+        # process, so a driver near its wall ends the sitting rather than spin (see ``deferral``).
+        rt.out_of_time.add(run.job_id)
+    if code == "usage_limit":
+        met = _limited_since(conn, run, None, now)
+        run_after = (now if met is None else met) + DEFER_USAGE_LIMIT_S
+    conn.execute(
+        "UPDATE jobs SET attempt = MAX(attempt - 1, 0), run_after = ? WHERE id = ? AND lease_epoch = ?",
+        (run_after, run.job_id, run.claim.epoch),
+    )
+    store.transition(
+        conn,
+        run.job_id,
+        "queued",
+        "step_deferred",
+        now=now,
+        epoch=run.claim.epoch,
+        bump_epoch=True,
+        data={"step": run.step.id, "code": code, "attempt": run.attempt_id, "in_a_row": count},
+    )
+
+
+def _limit_to_help(rt: Runtime, conn: sqlite3.Connection, run: StepRun, count: int, now: float) -> None:
+    """Inside on_deferred's transaction: the step's runs keep meeting the usage limit. Help, not the queue."""
+    conn.execute("UPDATE attempts SET ended_at = ?, outcome = ? WHERE id = ?", (now, USAGE_LIMIT_HELP, run.attempt_id))
+    conn.execute(
+        "UPDATE jobs SET attempt = MAX(attempt - 1, 0), run_after = NULL WHERE id = ? AND lease_epoch = ?",
+        (run.job_id, run.claim.epoch),
+    )
+    help.open_help(
+        rt,
+        conn,
+        run.job_id,
+        step=run.step.id,
+        stop_code="usage_limit",
+        tried=f"{count} usage limits in a row",
+        now=now,
+        epoch=run.claim.epoch,
+    )
+
+
+def deferral(conn: sqlite3.Connection, job_id: int) -> dict[str, Any] | None:
+    """Why a queued job is waiting on a deferred work run, for a driver to end its sitting on.
+
+    ``{"code": "no_time_left" | "usage_limit", "step": ..., "run_after": <time or None>}`` when the job is
+    queued and its newest event is ``step_deferred``; else None. After ``no_time_left`` this runner process
+    never claims the job again (``Runtime.out_of_time``); after ``usage_limit`` no runner claims it before
+    ``run_after``. Either way a driver gains nothing by waiting in this sitting.
+    """
+    job = store.job(conn, job_id)
+    if str(job["state"]) != "queued":
+        return None
+    last = conn.execute(
+        "SELECT type, data_json FROM events WHERE job_id = ? ORDER BY id DESC LIMIT 1", (job_id,)
+    ).fetchone()
+    if last is None or last[0] != "step_deferred":
+        return None
+    data = json.loads(last[1] or "{}")
+    return {"code": data.get("code"), "step": data.get("step"), "run_after": job["run_after"]}
+
+
+def _limited_since(conn: sqlite3.Connection, run: StepRun, call_key: str | None, now: float) -> float | None:
+    """When the newest settled run of this step (of ``call_key``, or of any key) met the usage limit, if it
+    did and DEFER_USAGE_LIMIT_S has not passed since; else None. Read from the calls table, never memory."""
+    sql = "SELECT reply_json, settled_at FROM calls WHERE job_id = ? AND step = ? AND step_input_hash = ? "
+    args: list[Any] = [run.job_id, run.step.id, run.input_hash]
+    if call_key is not None:
+        sql += "AND call_key = ? "
+        args.append(call_key)
+    row = conn.execute(sql + "AND settled IS NOT NULL ORDER BY id DESC LIMIT 1", args).fetchone()
+    if row is None or row["settled_at"] is None:
+        return None
+    content = (json.loads(row["reply_json"]) or {}).get("content")
+    if not isinstance(content, dict) or content.get("ok") is not False or content.get("error_code") != "usage_limit":
+        return None
+    met = float(row["settled_at"])
+    return met if now < met + DEFER_USAGE_LIMIT_S else None
+
+
+def set_aside_last_run(conn: sqlite3.Connection, job_id: int, step: str) -> None:
+    """Inside the caller's transaction (help opening at ``step``): set aside the runs whose ending sent the
+    step to help, so after a clearance they run anew while the step's other settled runs replay.
+
+    Which runs depends on the step's shape, read from its newest settled run that got to work:
+
+    - one batch of many (asked with a ceiling): that run alone. Every other batch replays free.
+    - single runs (asked with no ceiling, a document drafted, checked, redrafted and checked again):
+      every work run made after the step's save point (``ctx.save``, its ``call_mark``), or every work
+      run of the step when it saved nothing. A redraft and its recheck go together: replaying the
+      redraft would only check the same draft again and be held again, every clearance.
+
+    A newest call that is a model turn sets nothing aside, as a clearance never re-asked one; a row
+    already set aside is left alone.
+    """
+    newest = _newest_answer(conn, job_id, step)
+    if newest is None:
+        return
+    row, reply = newest
+    if reply.usage.get(CEILING) is not None:
+        _aside(conn, int(row["id"]))
+        return
+    mark = conn.execute(
+        "SELECT call_mark FROM checkpoints WHERE job_id = ? AND step = ? AND input_hash = ?",
+        (job_id, step, row["step_input_hash"]),
+    ).fetchone()
+    after = int(mark[0]) if mark is not None and mark[0] is not None else 0
+    rows = conn.execute(
+        "SELECT id, request_hash, reply_json FROM calls WHERE job_id = ? AND step = ? AND step_input_hash = ? "
+        "AND settled IS NOT NULL AND id > ? ORDER BY id",
+        (job_id, step, row["step_input_hash"], after),
+    ).fetchall()
+    for each in rows:
+        if str(each["request_hash"]).endswith(spend.ASIDE):
+            continue
+        answer = ModelReply.from_wire(json.loads(each["reply_json"]))
+        if answer.usage.get(WORK_RUN) and keeps(answer):
+            _aside(conn, int(each["id"]))
+
+
+def _newest_answer(conn: sqlite3.Connection, job_id: int, step: str) -> tuple[sqlite3.Row, ModelReply] | None:
+    """The step's newest settled call that is an answer, when it is a work run not already set aside."""
+    rows = conn.execute(
+        "SELECT id, request_hash, step_input_hash, reply_json FROM calls WHERE job_id = ? AND step = ? "
+        "AND settled IS NOT NULL ORDER BY id DESC",
+        (job_id, step),
+    )
+    for row in rows:
+        if str(row["request_hash"]).endswith(spend.ASIDE):
+            return None
+        reply = ModelReply.from_wire(json.loads(row["reply_json"]))
+        if not reply.usage.get(WORK_RUN):
+            return None
+        if keeps(reply):
+            return row, reply
+    return None
+
+
+def _aside(conn: sqlite3.Connection, call_id: int) -> None:
+    conn.execute("UPDATE calls SET request_hash = request_hash || ? WHERE id = ?", (spend.ASIDE, call_id))
 
 
 def _folder(rt: Runtime, run: StepRun, idem_key: str) -> Path:
@@ -126,5 +425,7 @@ def _run_in(
             refused.append({"name": name, "size": path.stat().st_size, "why": str(exc)})
     wire = {**reply.to_wire(), "files": files, "files_refused": refused}
     return ModelReply(
-        content=wire, cost_micros=int(reply.usage_micros), usage={"usage_micros": int(reply.usage_micros)}
+        content=wire,
+        cost_micros=int(reply.usage_micros),
+        usage={"usage_micros": int(reply.usage_micros), WORK_RUN: True},
     )

@@ -49,6 +49,8 @@ new version of that file id, in place (seat_calls ``file_version``), so the next
 revision in the thread still finds one document per set; any other document is
 filed new in the delivered folder.
 
+A medical chronology (the chronology lane's own queue) is seat_chron_job.py's; ``--dry`` is dry_sitting.py.
+
 A second run of the same job continues the same runner state (the job is
 submitted under the seat's job id), so nothing is filed or sent twice, and a
 job already delivered is left alone. Prints one line of codes only.
@@ -67,7 +69,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workrunner.core import intake, responses, signals, store
+from workrunner.core import intake, responses, signals, store, work
 from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Runtime
@@ -76,6 +78,7 @@ from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.sitting_end import deferred_ending, marker
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
 from workrunner_adapters.seat_home import keep_as_delivered, note_not_read, write_whole
 from workrunner_adapters.seat_revise import KEPT, lay_out_delivered
@@ -91,6 +94,8 @@ KIND_OF = {
     "memo": "legal_memo",
     "depo_outline": "depo_outline",
 }
+#: Not a drafting class: the chronology lane's own job (seat_chron_job.py), checked against the pack like the rest.
+CHRONOLOGY = "medical_chronology"
 DEFAULT_CAP_USD = 30.0
 SHA256 = re.compile(r"[0-9a-f]{64}")
 #: The claim's wall clock (bin/ops-finisher-claim ``WR_WALL``, the same setting), at which
@@ -113,7 +118,8 @@ def unbuilt(enabled: list[str]) -> list[str]:
     registry = Registry([PACK_KINDS])
     out = []
     for name in enabled:
-        kind = KIND_OF.get(name.removeprefix("revise_"))
+        bare = name.removeprefix("revise_")
+        kind = CHRONOLOGY if bare == CHRONOLOGY else KIND_OF.get(bare)
         if kind is None or registry.get(kind) is None:
             out.append(name)
     return out
@@ -168,6 +174,8 @@ def _drive(runner: Runner, st: store.Store, job_id: int, deadline: float) -> Non
         runner.tick()
         if str(store.job(st.conn, job_id)["state"]) not in ("queued", "running"):
             return
+        if work.deferral(st.conn, job_id) is not None:
+            return  # a work run with no time left, or every account at its limit: this sitting gains nothing
         if runner.sessions:
             runner.wait_io(1.0)
         elif runner.idle():
@@ -201,17 +209,21 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     runner = Runner(Runtime(st, registry, ports, state), slots=1)
     runner.start()
     try:
+        first = marker(st.conn, job_id)
         _drive(runner, st, job_id, STARTED + WALL_S - DELIVER_MARGIN_S)
     finally:
         runner.close()
-    return ending(st.conn, job_id)
+    return ending(st.conn, job_id, first)
 
 
-def ending(conn: Any, job_id: int) -> str:
+def ending(conn: Any, job_id: int, first_marker: str | None = None) -> str:
     row = store.job(conn, job_id)
     state = str(row["state"])
     if state == "finished":
         return "finished"
+    deferred = deferred_ending(conn, job_id, marker(conn, job_id), first_marker)
+    if deferred is not None:
+        return deferred
     wait = conn.execute("SELECT code FROM waits WHERE job_id = ? AND state = 'open'", (job_id,)).fetchone()
     helped = conn.execute(
         "SELECT stop_code FROM help_requests WHERE job_id = ? AND state = 'open'", (job_id,)
@@ -299,9 +311,9 @@ def example_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
     return True
 
 
-def answer_wait(home: Path, job_id: str, runner_job: int, wait_id: int) -> None:
+def answer_wait(home: Path, job_id: str, runner_job: int, wait_id: int, state_dir: Path | None = None) -> None:
     """The open example question answered through the runner's own signal; applied at its next tick."""
-    st = store.Store(home / "state" / "state.db")
+    st = store.Store((state_dir or home / "state") / "state.db")
     try:
         signals.receive(
             st,
@@ -381,7 +393,17 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     marker = home / "delivered.json"
     if marker.exists():
         return "already_delivered"
+    from workrunner_adapters import seat_chron_job  # a chronology's driver, which builds on this one
+
+    if seat_chron_job.is_chronology(home):
+        return seat_chron_job.run_chron(job_id, home=home, seat=seat, make_worker=make_worker)
     got = seat("envelope", {"job": job_id})
+    if not got.get("ok") and got.get("error") == "not_queued":
+        chron = seat("chron_envelope", {"job": job_id})
+        if chron.get("ok"):
+            return seat_chron_job.run_chron(
+                job_id, home=home, seat=seat, make_worker=make_worker, envelope=chron["job"]
+            )
     if not got.get("ok"):
         return f"envelope_{got.get('error')}"
     job = got["job"]
@@ -451,7 +473,12 @@ def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.seat_calls import RealSeat
     from workrunner_adapters.worker_cli import walled
 
-    args = build_parser().parse_args(argv if argv is not None else sys.argv[1:])
+    argv = argv if argv is not None else sys.argv[1:]
+    if "--dry" in argv or "--finish-from" in argv:  # writing nothing to the seat, or filing that (dry_sitting.py)
+        from workrunner_adapters import dry_sitting
+
+        return dry_sitting.main(argv)
+    args = build_parser().parse_args(argv)
     scratch = Path(args.home) / args.job_id / "readback"
     seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
     # No agent run outlives the wall: each is held to the time left before the runner's own deadline.

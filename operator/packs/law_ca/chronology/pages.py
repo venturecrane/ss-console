@@ -1,0 +1,258 @@
+"""The records as code counts them: every file and page, whether it has a text layer, and what is still to read.
+
+The Doorway's ``records`` read gives a folder holding ``manifest.json`` (laid out by the seat's driver,
+which can open a PDF; the pack cannot): per file its name, its id on the matter and its pages, per page
+whether it has a text layer, the path of its text and, where it has none, of its image. Nothing here reads
+what a page says about whose it is: the manifest's own guesses, if it carries any, are never used. That is
+the reader's to report and code's to decide (whose.py).
+
+On an update the ``covered`` read lists the files an earlier delivery covered (by id or by name); only the
+files it lacks are planned and read, so only their pages are debited.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+#: The plain words a firm's yes to going past its allowance is read from. Anything else is not a yes.
+YES = frozenset({"yes", "y", "yes please", "approved", "go ahead"})
+NO = frozenset({"no", "n", "no thanks", "no thank you", "do not", "don't", "stop"})
+
+
+class RecordsError(ValueError):
+    """The records folder's manifest is missing or not in the shape code reads."""
+
+
+@dataclass(frozen=True)
+class Page:
+    file: str
+    page: int
+    has_text: bool
+    text: str | None  # path relative to the records folder
+    image: str | None
+
+    @property
+    def key(self) -> str:
+        return key(self.file, self.page)
+
+
+def key(file: str, page: int) -> str:
+    """One page's name in code's tables: ``file#page``."""
+    return f"{file}#{page}"
+
+
+def _page(file: str, raw: Any) -> Page:
+    if not isinstance(raw, dict) or type(raw.get("page")) is not int or raw["page"] < 1:
+        raise RecordsError(f"{file}: a page without a page number")
+    has_text = raw.get("has_text_layer") is True
+    text, image = raw.get("text"), raw.get("image")
+    if has_text and not isinstance(text, str):
+        raise RecordsError(f"{file} p. {raw['page']}: a text layer with no text file")
+    # A page with no text layer has an image path only when its file is itself a picture; any other page's
+    # picture is rendered on request (the ``page_image`` read, picture() below).
+    return Page(file, raw["page"], has_text, text if has_text else None, image if isinstance(image, str) else None)
+
+
+def _manifest(folder: Path) -> dict[str, Any]:
+    try:
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise RecordsError(f"no readable manifest.json: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise RecordsError("manifest.json is not an object")
+    return manifest
+
+
+def _paged(f: Any) -> bool:
+    """A file with pages to read; a Word file (page_count 0, its text in ``text``) has none."""
+    return not (isinstance(f, dict) and f.get("page_count") == 0 and not f.get("pages"))
+
+
+def words(folder: Path) -> list[dict[str, Any]]:
+    """The Word files of the records (page_count 0): their names and the path of their text. Never paged,
+    never counted; the sorter sees their opening text and code lists them in the review notes."""
+    listed = _manifest(folder).get("files")
+    out = []
+    for f in listed if isinstance(listed, list) else []:
+        if _paged(f) or not isinstance(f.get("file"), str) or not isinstance(f.get("text"), str):
+            continue
+        file_id = f.get("file_id")
+        out.append({"file": f["file"], "file_id": file_id if isinstance(file_id, str) else None, "text": f["text"]})
+    return out
+
+
+def duplicates(folder: Path) -> list[dict[str, Any]]:
+    """Files whose bytes another file of the records already holds: ``{file, file_id, duplicate_of}``, the
+    last the kept file's id. Laid out once by the driver, so never read twice."""
+    listed = _manifest(folder).get("duplicates")
+    return [
+        {"file": d["file"], "file_id": d.get("file_id"), "duplicate_of": d.get("duplicate_of")}
+        for d in (listed if isinstance(listed, list) else [])
+        if isinstance(d, dict) and isinstance(d.get("file"), str)
+    ]
+
+
+def own_delivery(folder: Path) -> list[str]:
+    """The names of the files of the chronology's own earlier delivery on the matter (an update).
+
+    Not records: never sorted, read, counted, listed as unread or matched as a file the request names.
+    Used only to number new exhibits on from the delivered ones.
+    """
+    listed = _manifest(folder).get("own_delivery")
+    names = []
+    for item in listed if isinstance(listed, list) else []:
+        name = item.get("file") if isinstance(item, dict) else item
+        if isinstance(name, str) and name:
+            names.append(name)
+    return names
+
+
+def picture(ctx: Any, folder: Path, page: Page) -> tuple[bytes, str]:
+    """A page's picture and its extension: the file itself for a picture, else rendered by the seat on request."""
+    if page.image is not None:
+        path = folder / page.image
+    else:
+        query = {"matter": ctx.inputs()["matter"], "file": page.file, "page": page.page}
+        path = Path(str(ctx.read("page_image", query)["path"]))
+    return path.read_bytes(), path.suffix or ".img"
+
+
+def inventory(folder: Path) -> list[dict[str, Any]]:
+    """Every file of the records with pages: ``{file, file_id, pages: [Page], ...}`` in the manifest's order.
+
+    A Word file is not here (words()); an attachment of a saved email keeps its ``parent_file_id`` and
+    ``page_offset`` and is cited by its own name and page.
+    """
+    files = _manifest(folder).get("files")
+    if not isinstance(files, list):
+        raise RecordsError("manifest.json lists no files")
+    out = []
+    for f in [f for f in files if _paged(f)]:
+        name = f.get("file") if isinstance(f, dict) else None
+        if not isinstance(name, str) or not name:
+            raise RecordsError("a file without a name")
+        pages = [_page(name, p) for p in f.get("pages") or []]
+        numbers = [p.page for p in pages]
+        if not pages or len(set(numbers)) != len(numbers):
+            raise RecordsError(f"{name}: no pages, or a page listed twice")
+        file_id = f.get("file_id")
+        parent = f.get("parent_file_id")  # a PDF that came out of a saved email names the email's file
+        entry = {"file": name, "file_id": file_id if isinstance(file_id, str) else None, "pages": pages}
+        offset = f.get("page_offset")
+        entry |= {"parent_file_id": parent if isinstance(parent, str) else None}
+        out.append({**entry, "page_offset": offset if type(offset) is int else None})
+    if len({f["file"] for f in out}) != len(out):
+        raise RecordsError("a file name listed twice")
+    return out
+
+
+#: Why a file of the matter was not read, as the seat's driver names it (workrunner_adapters chron_records
+#: and seat_errors ``why_not_read``). Any other word reads as ``unreadable``. Each has its sentence in the
+#: kind's notes.toml (``not_read_<code>``).
+NOT_READ = (
+    "not_a_record_format",
+    "pdf_unreadable",
+    "no_pages",
+    "no_space",
+    "refused",
+    "not_held",
+    "changed_while_read",
+    "not_served",
+    "not_downloaded",
+    "word_format_not_read",
+    "word_unreadable",
+    "word_reader_missing",
+    "email_unreadable",
+    "email_reader_missing",
+    "attachment_unreadable",
+    "delivered_chronology_folder",
+    "unreadable",
+)
+
+
+def not_read(folder: Path) -> list[dict[str, Any]]:
+    """The files the driver could not pull or open (manifest.json's ``not_read``), each with its reason code.
+
+    They are never read, counted or covered; the review notes list each one.
+    """
+    listed = _manifest(folder).get("not_read")
+    out = []
+    for item in listed if isinstance(listed, list) else []:
+        if not isinstance(item, dict) or not isinstance(item.get("file"), str) or not item["file"]:
+            continue
+        why = item.get("why", item.get("reason"))
+        file_id = item.get("file_id")
+        out.append(
+            {
+                "file": item["file"],
+                "file_id": file_id if isinstance(file_id, str) else None,
+                "reason": why if why in NOT_READ else "unreadable",
+            }
+        )
+    return out
+
+
+def _spaced(text: str) -> str:
+    return " ".join(text.lower().replace("_", " ").replace("-", " ").split())
+
+
+def named_in(ask: str, file: str) -> bool:
+    """Whether a request names a file: by its whole name with its extension, or by its name without the
+    extension when that is at least two words (underscores and dashes read as spaces), always as whole
+    words, case aside. A one-word name ("Records", "Bills") is a word of ordinary requests and never
+    names a file by itself."""
+    whole = re.compile(rf"(?<![\w.]){re.escape(file.lower())}(?![\w.])")
+    if whole.search(ask.lower()):
+        return True
+    stem = _spaced(Path(file).stem)
+    if len(stem.split()) < 2:
+        return False
+    return re.search(rf"(?<!\w){re.escape(stem)}(?!\w)", _spaced(ask)) is not None
+
+
+def covered_names(raw: Any) -> set[str]:
+    """The ids or names the covered record lists."""
+    listed = raw.get("covered") if isinstance(raw, dict) else raw
+    if not isinstance(listed, list):
+        raise RecordsError("the covered record lists no files")
+    return {str(x) for x in listed if isinstance(x, (str, int))}
+
+
+def to_read(files: list[dict[str, Any]], covered: set[str]) -> list[dict[str, Any]]:
+    """The files an earlier delivery did not cover: matched by id where the file has one, else by name."""
+    return [f for f in files if f["file"] not in covered and (f["file_id"] is None or f["file_id"] not in covered)]
+
+
+def page_count(files: list[dict[str, Any]]) -> int:
+    return sum(len(f["pages"]) for f in files)
+
+
+def answer_is(answer: str | None) -> str | None:
+    """A firm's answer to the allowance question: "yes", "no", or None for anything else (a person reads it)."""
+    if answer is None:
+        return None
+    said = " ".join(answer.strip().lower().replace(".", " ").replace("!", " ").replace(",", " ").split())
+    if said in YES:
+        return "yes"
+    if said in NO:
+        return "no"
+    return None
+
+
+def text(folder: Path, page: Page) -> str:
+    """A text-layer page's words."""
+    if page.text is None:
+        return ""
+    return (folder / page.text).read_text(encoding="utf-8", errors="replace")
+
+
+def as_json(page: Page) -> dict[str, Any]:
+    return {"file": page.file, "page": page.page, "has_text": page.has_text, "text": page.text, "image": page.image}
+
+
+def from_json(raw: dict[str, Any]) -> Page:
+    return Page(str(raw["file"]), int(raw["page"]), bool(raw["has_text"]), raw.get("text"), raw.get("image"))

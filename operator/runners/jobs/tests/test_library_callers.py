@@ -155,6 +155,10 @@ WORD_WRITERS = {
         "makes a firm's demand library file from its tagged house reference (`jobs library-stock`): "
         "each prototype keeps its formatting and only its tag; it is the file later demands are made in"
     ),
+    f"{JOBS}/library_setup/chronology_make.py": (
+        "makes a firm's chronology base from one of its finished chronologies (`jobs library-stock`): "
+        "its headings and table header row kept, the case removed; it is the file later chronologies are made in"
+    ),
     f"{JOBS}/firmbase/base.py": "repackages a firm base's document part",
     f"{JOBS}/stages/render.py": "a record product (the chronology), which reads no library file",
     f"{JOBS}/stages/billing_docx.py": "a record product (the billing summary)",
@@ -279,9 +283,21 @@ def graph():
 # ---- guard 1: through the resolver ------------------------------------------------------
 
 
+#: A producing path outside the connector and the jobs runner, with where it reads the library instead.
+OUTSIDE = {
+    "chronology_job": (
+        "the chronology job (packs/law_ca/chronology) is run by the job runner: it reads the seat's "
+        "accepted ledger for its kind, base and examples, through workrunner_adapters/seat_scripts.py "
+        "LIBRARY_SCRIPT (tested in workrunner_adapters/tests), and its write step makes the document in "
+        "that base"
+    ),
+}
+
+
 def test_every_producing_path_in_the_registry_has_a_caller_and_an_adapter():
     kinds = yaml.safe_load(REGISTRY.read_text("utf-8"))["kinds"]
-    paths = {p for k in kinds for p in k["produced_by"]}
+    paths = {p for k in kinds for p in k["produced_by"]} - set(OUTSIDE)
+    assert set(OUTSIDE) <= {p for k in kinds for p in k["produced_by"]}, "an OUTSIDE path the registry no longer names"
     assert paths == set(ADAPTERS) == set(CALLERS), (
         f"registry paths {sorted(paths)}: a new producing path needs its adapter and caller here"
     )

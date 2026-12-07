@@ -99,6 +99,7 @@ from .medchron_resumable import (  # the prefixes are re-exported: tests and cal
     allowance_overage,
     audit_gate_hold,
     limit_raised,
+    workspace_record,
 )
 from .medchron_ledger import (
     ALLOWANCE_KEY,
@@ -112,6 +113,7 @@ from .medchron_ledger import (
     validate_envelope,
     work_digest,
 )
+from .medchron_take import reply_in_code
 from .medchron_update import cited_block, delivered_count, delivered_refusal
 
 #: Addresses inside a free-text ``requested_by`` ("Christa Barrera
@@ -404,6 +406,8 @@ class MedchronVerbs:
                 # A redo: the seat sends its reply, and the runner holds it
                 # when the firm has had a newer chronology since (``medchron_redo``).
                 job.update({"redo_of": row["redo_of"], "redo_newer": medchron_redo.newer_delivery(self._db, job_id)})
+            if reply_in_code(row):  # the work runner's delivery: the seat sends the broker's words
+                job["reply_in_code"] = True
             if request.get("redo_base") and peer_uid == 0:
                 # Root's redo_form only: the filed chronology to prove the base against.
                 job["redo_base"] = medchron_redo.base(self._db, job_id)
@@ -676,6 +680,8 @@ class MedchronVerbs:
         wake = fields.pop("wake", None)  # audit-only metadata (a lost deliver wake), never a column
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py)
+        # A work-runner job's own record: its debit date, SMD's approved overage (``medchron_resumable``).
+        overage = workspace_record(fields, state, self._db.read, job_id)
         medchron_redo.mark_hand(state, fields, run)
         row = self._db.record(job_id, state, fields)
         # A redo's delivery supersedes the chronology it rebuilt (once) and
@@ -698,6 +704,12 @@ class MedchronVerbs:
             meta["wake"] = {k: wake.get(k) for k in ("wake_failed", "outcome")}
         if redone is not None:
             meta["redo"] = redone
+        if overage is not None:
+            # The same billable record the resume writes for the old route.
+            meta["allowance_overage_approved"] = {
+                "pages": overage["allowance_approved_pages"],
+                "by": overage["allowance_approved_by"],
+            }
         if state == "delivered" and isinstance(fields.get("delivery"), dict):
             meta.update(medchron_redo.delivered_meta(fields["delivery"]))
         self._audit(AUDIT_TYPE[state], run_meta.add(page_store_meta.add(meta, store), run), row["matter_id"])

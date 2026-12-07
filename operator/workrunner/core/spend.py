@@ -66,14 +66,20 @@ def paid_call(
     *,
     price: Callable[[], int],
     call: Callable[[str, int], ModelReply],
+    keeps: Callable[[ModelReply], bool] | None = None,
 ) -> dict[str, Any]:
     """Every paid call, a model turn or a whole work run: reserve, call, settle; a settled call replays.
 
     A store fault while settling leaves the reply on the attempt
     (``run.unsettled``); the runner retries the same Ctx call, which settles
     that reply and never calls again (risk 8: a fault changes nothing).
+
+    ``keeps`` says whether a reply is the key's answer. One it does not keep
+    (a run that never got to work) is settled for what it cost, and the next
+    call with the same key and request makes a new try on its own row, with
+    its own idem key: the money is never lost and the reply never replayed.
     """
-    rhash = hashing.request_hash(request)
+    rhash = _try_hash(rt.store.conn, run, call_key, request, keeps)
     memo = f"{call_key}:{rhash}"
     held = run.unsettled.get(memo)
     if held is not None:
@@ -83,7 +89,10 @@ def paid_call(
         return held["reply"]
     row = _call_row(rt.store.conn, run, call_key, rhash)
     if row is not None and row["settled"] is not None:
-        return json.loads(row["reply_json"])
+        reply_wire = json.loads(row["reply_json"])
+        if keeps is None or keeps(ModelReply.from_wire(reply_wire)):
+            return reply_wire
+        # A refused run that cost nothing (_try_hash): reserved and run again on its own row.
     reserved = price()
     call_id = _reserve(rt, run, call_key, rhash, reserved, row)
     crashpoint.hit("call_reserved", run.job_id)
@@ -96,8 +105,44 @@ def paid_call(
     return reply.to_wire()
 
 
+def _try_hash(
+    conn: sqlite3.Connection,
+    run: StepRun,
+    call_key: str,
+    request: dict[str, Any],
+    keeps: Callable[[ModelReply], bool] | None,
+) -> str:
+    """The request hash of the try this call is: the first whose row is not a settled reply ``keeps`` refused.
+
+    The first try's hash is the request's own, so a call that never has a reply refused hashes as it
+    always did and a row settled before this existed still replays. A row set aside after help holds
+    its try as a refused one does. A refused run that cost nothing (no time left to start one) is tried
+    again on its own row, so the walk grows only with refused runs that were paid for and with help
+    rounds, both bounded, never with every claim that found no time.
+    """
+    tries = 0
+    while True:
+        rhash = hashing.request_hash(request if tries == 0 else {"request": request, "try": tries})
+        if keeps is None:
+            return rhash
+        row = _call_row(conn, run, call_key, rhash)
+        if row is None:
+            if _call_row(conn, run, call_key, rhash + ASIDE) is None:
+                return rhash
+        elif row["settled"] is None or int(row["settled"]) == 0:
+            return rhash  # pending, or a refused run that cost nothing: tried again on the same row
+        elif keeps(ModelReply.from_wire(json.loads(row["reply_json"]))):
+            return rhash
+        tries += 1
+
+
+# A settled row set aside (its request hash carries this suffix) is no longer its key's answer, and
+# still holds its try, so the next call makes a new try with its own idem key (work.set_aside_last_run).
+ASIDE = "~aside"
+
+
 def room(rt: Runtime, run: StepRun) -> int:
-    """What this generation may still spend under its cap and grants: a work run reserves all of it."""
+    """What this generation may still spend under its cap and grants: a work run given no ceiling reserves all of it."""
     row = rt.store.conn.execute(
         "SELECT * FROM runs WHERE job_id = ? AND generation = ?", (run.job_id, run.claim.generation)
     ).fetchone()
@@ -133,7 +178,12 @@ def _reserve(rt: Runtime, run: StepRun, call_key: str, rhash: str, price: int, r
             call_id = int(cur.lastrowid or 0)
         else:
             call_id = int(row["id"])
-            conn.execute("UPDATE calls SET reserved = ?, price = ? WHERE id = ?", (price, price, call_id))
+            # A refused run's row is pending again: unsettled, so a kill now is presumed as any other.
+            conn.execute(
+                "UPDATE calls SET reserved = ?, price = ?, settled = NULL, reply_json = NULL, settled_at = NULL "
+                "WHERE id = ?",
+                (price, price, call_id),
+            )
         conn.execute(
             "UPDATE runs SET reserved = reserved + ? WHERE job_id = ? AND generation = ?", (price, run.job_id, gen)
         )

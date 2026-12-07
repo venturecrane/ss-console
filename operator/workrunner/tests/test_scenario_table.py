@@ -24,6 +24,26 @@ ROWS = scenarios.ALL
 
 # Every requirement of the plan (docs/plans/job-runner/piece-1-frame.md) -> the rows that cover it.
 COVERAGE: dict[str, tuple[str, ...]] = {
+    "batches: six batches settle, each reserving its own ceiling": ("f_batches_all_settle",),
+    "batches: kill mid-batch, settled batches replay free": ("f_batches_kill_during_batch_4",),
+    "batches: drain at a batch boundary and during a run": (
+        "f_batches_drain_after_batch_2",
+        "f_batches_drain_during_batch_2",
+    ),
+    "batches: usage limit and no time left are not settled": (
+        "f_batches_usage_limit_waits",
+        "f_batches_usage_limit_then_runs",
+        "f_batches_no_time_left_then_runs",
+    ),
+    "batches: an ordinary bad run goes to help; a clearance re-runs only it": (
+        "f_batches_bad_result_twice_help",
+        "f_batches_bad_result_cleared",
+    ),
+    "batches: cap below one ceiling, yes, earlier batches replay free": ("f_batches_cap_before_batch_5",),
+    "kept: a code step keeps a 40 MiB file; over 256 MiB is refused": (
+        "f_batches_keeps_40_mib_exhibit",
+        "f_batches_exhibit_over_ceiling_refused",
+    ),
     "example 1: quick request answered once each": ("lead_quick_answer",),
     "example 1: answered while another job's long step runs": ("lead_quick_answer_beside_long_step",),
     "example 2: no library example, asked, filed and read back": ("b_paper_asks_for_example",),
@@ -118,7 +138,12 @@ def test_every_event_is_used_by_some_row() -> None:
 
 
 def test_most_rows_run_the_kill_matrix() -> None:
-    assert sum(r.kill_matrix for r in ROWS) >= len(ROWS) - 6
+    rest = [r for r in ROWS if r.id not in scenarios.FRAME_BATCH_ROWS]
+    assert sum(r.kill_matrix for r in rest) >= len(rest) - 6
+    # The batch rows leave out two, each saying why: a kill with a batch in flight is the row itself,
+    # and a 256 MiB file per crash point ends in help either way.
+    batches = [r for r in ROWS if r.id in scenarios.FRAME_BATCH_ROWS]
+    assert sum(not r.kill_matrix for r in batches) <= 2
 
 
 @pytest.mark.parametrize("requirement", sorted(COVERAGE))
@@ -139,7 +164,15 @@ def test_frame_addition_rows_are_the_lookup_kind_and_named() -> None:
     assert len(rows) == 9 and {r.kind for r in rows} == {"lookup"}
     for requirement, ids in COVERAGE.items():
         if requirement.startswith(("agent:", "kept:")):
-            assert set(ids) <= scenarios.FRAME_ADDITION_ROWS, requirement
+            assert set(ids) <= scenarios.FRAME_ADDITION_ROWS | scenarios.FRAME_BATCH_ROWS, requirement
+
+
+def test_frame_batch_rows_are_the_batches_kind_and_named() -> None:
+    rows = [r for r in ROWS if r.id in scenarios.FRAME_BATCH_ROWS]
+    assert len(rows) == 12 and {r.kind for r in rows} == {"batches"}
+    for requirement, ids in COVERAGE.items():
+        if requirement.startswith("batches:"):
+            assert set(ids) <= scenarios.FRAME_BATCH_ROWS, requirement
 
 
 def test_turn_moment_round_trips_and_refuses_junk() -> None:

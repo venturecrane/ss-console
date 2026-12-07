@@ -9,6 +9,7 @@ receiver has no lookup), and spend within the row's bounds plus one call per kil
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
@@ -17,7 +18,12 @@ from typing import Any
 
 from workrunner.core import responses, spend
 from workrunner.core.registry import Registry
+from workrunner.reference import actions_f
 from workrunner.reference.scenarios.schema import STANDIN_CALL_MICROS, Scenario
+from workrunner.reference.scenarios.schema_batch import BatchExpect
+
+# The refusal a step sees for a keep over its ceiling, as its log records it (core/child.py).
+_KEEP_REFUSED = re.compile(r"a kept file is at most (\d+) bytes")
 
 
 @dataclass
@@ -38,6 +44,12 @@ class Observed:
     cost_limit_hit: str | None
     companions: tuple[str, ...]
     refused: tuple[str, ...] = field(default_factory=tuple)
+    # The many-batch rows (D43): worker runs per call key in generation 1, the ceilings the runs were
+    # given and the call rows reserved, the kept exhibit's size, and a refused keep's ceiling.
+    worker_runs: dict[str, int] = field(default_factory=dict)
+    run_ceilings: frozenset[int] = frozenset()
+    kept_exhibit_bytes: int | None = None
+    keep_refused_at: int | None = None
 
 
 def _ro(path: Path) -> sqlite3.Connection:
@@ -51,7 +63,10 @@ def observe(row: Scenario, state_dir: Path) -> Observed:
     primary = int(progress["primary"])
     db, sdb = _ro(state_dir / "state.db"), _ro(state_dir / "standins.db")
     try:
-        return _observe(db, sdb, primary, tuple(progress["companions"]), state_dir)
+        obs = _observe(db, sdb, primary, tuple(progress["companions"]), state_dir)
+        if isinstance(row.expect, BatchExpect):
+            _observe_batches(obs, db, sdb, primary, state_dir)
+        return obs
     finally:
         db.close()
         sdb.close()
@@ -106,6 +121,37 @@ def _observe(
     )
 
 
+def _observe_batches(
+    obs: Observed, db: sqlite3.Connection, sdb: sqlite3.Connection, primary: int, state_dir: Path
+) -> None:
+    if actions_f.has_runs_table(sdb):
+        for (key,) in sdb.execute("SELECT DISTINCT call_key FROM worker_runs WHERE job_id = ?", (primary,)):
+            obs.worker_runs[key] = actions_f.worker_runs(sdb, primary, key)
+        reserved = {int(r[0]) for r in db.execute("SELECT price FROM calls WHERE job_id = ?", (primary,))}
+        obs.run_ceilings = frozenset(actions_f.ceilings(sdb, primary) | reserved)
+    found = db.execute(
+        "SELECT result_json FROM step_results WHERE job_id = ? AND step = 'exhibits'", (primary,)
+    ).fetchone()
+    exhibit = (json.loads(found[0]) or {}).get("exhibit") if found else None
+    obs.kept_exhibit_bytes = int(exhibit["size"]) if exhibit else None
+    log = state_dir / "steps.log"
+    hit = _KEEP_REFUSED.search(log.read_text(errors="replace")) if log.exists() else None
+    obs.keep_refused_at = int(hit.group(1)) if hit else None
+
+
+def _check_batches(e: BatchExpect, obs: Observed, out: list[str]) -> None:
+    if e.worker_runs is not None:
+        got = tuple(obs.worker_runs.get(f"b{n}", 0) for n in range(1, len(e.worker_runs) + 1))
+        if got != e.worker_runs:
+            out.append(f"worker runs: got {got!r}, expected {e.worker_runs!r}")
+    if e.run_ceiling_micros is not None and obs.run_ceilings - {e.run_ceiling_micros}:
+        out.append(f"run ceilings: got {sorted(obs.run_ceilings)}, expected only {e.run_ceiling_micros}")
+    if e.kept_exhibit_bytes is not None and obs.kept_exhibit_bytes != e.kept_exhibit_bytes:
+        out.append(f"kept exhibit: got {obs.kept_exhibit_bytes!r} bytes, expected {e.kept_exhibit_bytes}")
+    if e.keep_refused_at is not None and obs.keep_refused_at != e.keep_refused_at:
+        out.append(f"keep refused at: got {obs.keep_refused_at!r}, expected {e.keep_refused_at}")
+
+
 def check_expect(row: Scenario, obs: Observed) -> list[str]:
     e = row.expect
     out: list[str] = []
@@ -132,6 +178,8 @@ def check_expect(row: Scenario, obs: Observed) -> list[str]:
     if e.kind_refused is not None and e.kind_refused not in obs.refused:
         out.append(f"kind_refused: {e.kind_refused} not among {obs.refused}")
     same("companions", obs.companions, tuple(c.state_at_primary_end for c in row.companions))
+    if isinstance(e, BatchExpect):
+        _check_batches(e, obs, out)
     return out
 
 
