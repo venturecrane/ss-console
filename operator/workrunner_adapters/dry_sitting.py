@@ -63,6 +63,12 @@ class DrySeat:
         self.layout = layout or getattr(inner, "layout", None) or {"JOBS_PYTHON": "<JOBS_PYTHON>"}
         self.writes: list[str] = []
         self.filed = 0
+        #: What a finish (finish_from.py) files and checks: each filing in order, the matter's listing as it
+        #: was just before the pull, and the bytes each delivered file was read at.
+        self.filings: list[dict[str, Any]] = []
+        self.last_listing: list[dict[str, Any]] = []
+        self.listing_at_pull: list[dict[str, Any]] | None = None
+        self.read_shas: dict[str, str] = {}
         #: Called with the record when the delivery would be confirmed (the score is taken then).
         self.on_record: Callable[[dict[str, Any]], None] | None = None
         out.mkdir(parents=True, exist_ok=True)
@@ -71,7 +77,14 @@ class DrySeat:
         if op in READ_OPS:
             if op == "chron_approved" and str(args.get("job")).startswith(SYNTHETIC):
                 return {"ok": True, "approved_pages": 0}
-            return self.inner(op, args)
+            got = self.inner(op, args)
+            if op == "matter_listing" and got.get("ok"):
+                self.last_listing = list(got.get("files") or [])
+            if op == "pull_matter":
+                self.listing_at_pull = list(self.last_listing)
+            if op == "pull_files" and got.get("ok"):
+                self.read_shas.update(got.get("sha256") or {})
+            return got
         line = self.would_send(op, args)
         self.writes.append(line)
         with (self.out / "seat-writes.log").open("a", encoding="utf-8") as log:
@@ -114,21 +127,26 @@ class DrySeat:
 
     # -- writes answered as done ----------------------------------------------------------------------
 
-    def _keep(self, path: str, name: str) -> tuple[int, str]:
+    def _keep(self, path: str, name: str, filing: dict[str, Any]) -> tuple[int, str]:
         folder = self.out / "filed"
         folder.mkdir(parents=True, exist_ok=True)
         data = Path(path).read_bytes()
-        shutil.copyfile(path, fit_name(folder, Path(name).name))
+        kept = fit_name(folder, Path(name).name)
+        shutil.copyfile(path, kept)
         self.filed += 1
-        return len(data), hashlib.sha256(data).hexdigest()
+        sha = hashlib.sha256(data).hexdigest()
+        self.filings.append({**filing, "name": Path(name).name, "kept": kept.name, "bytes": len(data), "sha256": sha})
+        return len(data), sha
 
     def dry_file(self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str) -> dict[str, Any]:
-        size, sha = self._keep(path, name)
-        return {"ok": True, "folder_id": folder_id or "dry-folder", "file_id": f"dry-file-{self.filed}",
+        file_id = f"dry-file-{self.filed + 1}"
+        size, sha = self._keep(path, name, {"kind": "new", "folder_name": folder_name, "dry_file_id": file_id})
+        return {"ok": True, "folder_id": folder_id or "dry-folder", "file_id": file_id,
                 "name": name, "bytes": size, "sha256": sha}  # fmt: skip
 
     def dry_file_version(self, matter_id: str, file_id: str, base_sha256: str, path: str) -> dict[str, Any]:
-        size, sha = self._keep(path, Path(path).name)
+        filing = {"kind": "version", "file_id": file_id, "base_sha256": base_sha256, "dry_file_id": file_id}
+        size, sha = self._keep(path, Path(path).name, filing)
         return {"ok": True, "folder_id": "dry-delivered-folder", "file_id": file_id, "name": Path(path).name,
                 "bytes": size, "sha256": sha}  # fmt: skip
 
@@ -265,12 +283,41 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
     if NOT_CHECKED:
         (out / "record-check.txt").write_text(NOT_CHECKED[-1] + "\n", encoding="utf-8")
         NOT_CHECKED.clear()
+    if a.job_id is not None and str(ending).startswith("delivered"):
+        write_finish_manifest(out, job_id, home, dry)
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
     (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
     return line
 
 
+FINISH = "dry-manifest.json"
+
+
+def write_finish_manifest(out: Path, job_id: str, home: Path, dry: DrySeat) -> None:
+    """What ``--finish-from`` needs to file this dry run for real (finish_from.py), written only for a dry run of
+    a real waiting job that reached its delivery: the job, its matter and request, every filing in order with
+    its size and sha256, the record's sha256, and the matter's listing just before the pull."""
+    env = json.loads((home / "envelope.json").read_text())
+    keep = ("id", "name", "ext", "size", "folderId", "updated")
+    manifest = {
+        "job_id": job_id,
+        "matter_id": str(env["matter"]["id"]),
+        "request_ref": str(env.get("request_ref") or ""),
+        "update": bool(env.get("update")),
+        "clients": [str(u["client_name"]) for u in env["units"]],
+        "filings": dry.filings,
+        "record_sha256": hashlib.sha256((out / "record.json").read_bytes()).hexdigest(),
+        "listing_at_pull": [{k: f.get(k) for k in keep} for f in dry.listing_at_pull or []],
+        "read_shas": dry.read_shas,
+    }
+    (out / FINISH).write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
+
+
 def main(argv: list[str]) -> int:
+    if "--finish-from" in argv:  # file a checked dry run for real (finish_from.py)
+        from workrunner_adapters import finish_from
+
+        return finish_from.main(argv)
     from workrunner_adapters import seat_job
     from workrunner_adapters.seat_calls import RealSeat
     from workrunner_adapters.worker_cli import CliWorker, walled

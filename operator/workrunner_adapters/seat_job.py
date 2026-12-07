@@ -474,7 +474,7 @@ def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.worker_cli import walled
 
     argv = argv if argv is not None else sys.argv[1:]
-    if "--dry" in argv:  # the same sitting against the real seat, writing nothing to it (dry_sitting.py)
+    if "--dry" in argv or "--finish-from" in argv:  # writing nothing to the seat, or filing that (dry_sitting.py)
         from workrunner_adapters import dry_sitting
 
         return dry_sitting.main(argv)
