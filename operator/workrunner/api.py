@@ -28,6 +28,7 @@ from workrunner.ports.errors import (
     NotSupported,
     ReceiverError,
     StopRequested,
+    WorkDeferred,
 )
 from workrunner.ports.helper import Helper
 from workrunner.ports.kept import MAX_KEPT_BYTES, KeptRef
@@ -66,6 +67,7 @@ __all__ = [
     "Retry",
     "StopRequested",
     "Worker",
+    "WorkDeferred",
     "WorkerReply",
     "Tool",
     "ToolError",
@@ -166,14 +168,22 @@ class Ctx(Protocol):
         """
         ...
 
-    def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
+    def work(
+        self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, max_cost_micros: int | None = None
+    ) -> dict[str, Any]:
         """One whole agent run on a task, through the same cost choke point as ``model``.
 
         ``reads`` are kept-file references, or ``{"source", "query", "as"}`` naming a Doorway read that
-        gives a path, laid out in the run's inputs folder. Reserves the job's remaining room first and
-        raises CostLimitReached when none is left. Returns ``{ok, files, result, usage_micros,
-        error_code}``, ``files`` being kept references to what the run left in its out folder. A run
-        whose key and request match a settled one is replayed, never run again.
+        gives a path, laid out in the run's inputs folder. With ``max_cost_micros`` (one batch of a
+        many-run step), the run reserves that ceiling against the job's cap and allowance and the agent's
+        budget for it is the ceiling; without it, the run reserves the job's whole remaining room. Raises
+        CostLimitReached when the reservation does not fit. Returns ``{ok, files, files_refused, result,
+        usage_micros, error_code}``, ``files`` being kept references to what the run left in its out
+        folder. A run whose key and request match a settled one is replayed, never run again, except one
+        that ended ``usage_limit`` or ``no_time_left``: that is paid for, the call raises WorkDeferred
+        (the runner puts the job back in the queue, not as an attempt), and the next call runs again.
+        After help is cleared, the one run whose ending sent the step to help runs anew; the step's
+        other settled runs replay.
         """
         ...
 
@@ -194,6 +204,17 @@ class Ctx(Protocol):
         """Store bytes for this job and return their reference, written whole before it returns.
 
         At most MAX_KEPT_BYTES. The same bytes kept twice are stored once.
+        """
+        ...
+
+    def scratch(self) -> str:
+        """An empty folder of this attempt's own, for a file too large to hold in memory; removed after it."""
+        ...
+
+    def keep_file(self, name: str, file: str) -> KeptRef:
+        """Keep a file the step wrote in its ``scratch()`` folder, by its name there, and return its reference.
+
+        The bytes never cross the pipe. At most MAX_KEPT_BYTES, refused by its size before it is read.
         """
         ...
 

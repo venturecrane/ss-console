@@ -25,6 +25,8 @@ TRANSITIONS: frozenset[tuple[str, str, str]] = frozenset(
         ("running", "queued", "recovered"),
         ("running", "queued", "requeued"),
         ("running", "queued", "paused_for_release"),
+        # A work run that did no work (usage limit, no time left): back to the queue, not an attempt.
+        ("running", "queued", "step_deferred"),
         ("running", "waiting_client", "question_asked"),
         ("running", "waiting_approval", "approval_requested"),
         # A helper's handed-back act that still needs a person's check is held like any other.
@@ -83,6 +85,7 @@ RUNNER_STOP_CODES: dict[str, str] = {
     "readback_mismatch": "an act's read-back did not match",
     "presumed_spend_at_cap": "the cap was reached while presumed spend is above zero",
     "runner_defect": "the runner itself failed on this job; never a kind's fault",
+    "usage_limit": "a step's work runs kept meeting the usage limit of every account the worker could use",
 }
 
 

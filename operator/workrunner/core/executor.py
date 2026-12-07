@@ -19,7 +19,7 @@ from typing import IO, Any
 
 from workrunner.core import drain, effects, help, kept, signals, spend, steps, waits, work
 from workrunner.core.runtime import CtxRefused, Runtime, StepRun
-from workrunner.ports.errors import CostLimitReached, StopRequested
+from workrunner.ports.errors import CostLimitReached, StopRequested, WorkDeferred
 
 _PACKAGE_PARENT = str(Path(__file__).resolve().parents[2])
 # -P (3.11+): no working directory or script directory on sys.path. The one import path is
@@ -151,14 +151,27 @@ OPS: dict[str, Op] = {
     "save": lambda rt, run, a: steps.ctx_save(rt, run, a["value"]),
     "model": lambda rt, run, a: spend.ctx_model(rt, run, str(a["call_key"]), dict(a["request"])),
     "work": lambda rt, run, a: work.ctx_work(
-        rt, run, str(a["call_key"]), str(a["brief"]), list(a["reads"]), int(a["timeout_s"])
+        rt,
+        run,
+        str(a["call_key"]),
+        str(a["brief"]),
+        list(a["reads"]),
+        int(a["timeout_s"]),
+        None if a.get("max_cost_micros") is None else int(a["max_cost_micros"]),
     ),
     "effect": lambda rt, run, a: effects.ctx_effect(rt, run, str(a["key"]), str(a["target"]), dict(a["payload"])),
     "read": lambda rt, run, a: steps.ctx_read(rt, run, str(a["target"]), dict(a["query"])),
     "library.examples": lambda rt, run, a: steps.ctx_library_examples(rt, run, str(a["document_kind"])),
     "library.read": lambda rt, run, a: steps.ctx_library_read(rt, run, str(a["doc_id"])),
-    "keep": lambda rt, run, a: kept.ctx_keep(rt, run, str(a["name"]), str(a["data"])),
-    "kept": lambda rt, run, a: kept.ctx_kept(rt, run, dict(a["ref"])),
+    "keep": lambda rt, run, a: kept.ctx_keep(
+        rt, run, str(a["name"]), str(a["data"]), a.get("part"), int(a.get("offset") or 0)
+    ),
+    "keep.piece": lambda rt, run, a: kept.ctx_keep_piece(rt, run, str(a["part"]), int(a["offset"]), str(a["data"])),
+    "scratch": lambda rt, run, a: kept.ctx_scratch(rt, run),
+    "keep_file": lambda rt, run, a: kept.ctx_keep_file(rt, run, str(a["name"]), str(a["file"])),
+    "kept": lambda rt, run, a: kept.ctx_kept(
+        rt, run, dict(a["ref"]), None if a.get("offset") is None else int(a["offset"])
+    ),
     "should_pause": _should_pause,
     "now": lambda rt, run, a: rt.now(),
 }
@@ -186,3 +199,6 @@ def serve(rt: Runtime, run: StepRun, request: dict[str, Any]) -> dict[str, Any]:
     except StopRequested as exc:
         run.stop_served = True  # the runner decides from this, whatever the child reports next
         return {"raise": "stop", "detail": str(exc)}
+    except WorkDeferred as exc:
+        run.deferred = run.deferred or str(exc) or "deferred"
+        return {"raise": "deferred", "detail": str(exc)}

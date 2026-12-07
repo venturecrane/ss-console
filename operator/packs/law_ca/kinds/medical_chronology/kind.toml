@@ -1,0 +1,207 @@
+# A medical chronology from a matter's records, or new records added to one: the law pack's chronology job
+# (packs/law_ca/chronology/job.py). One agent reads the records batch by batch and writes, a second separate
+# agent checks; code decides whose each page is, which merges stand, every citation, every date and number
+# against its page, the billing totals, the exhibits, what counts as read, and files once.
+kind = "medical_chronology"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+[inputs.matter]
+type = "str"
+
+[inputs.ask]
+type = "str"
+
+# The matter's client as the seat's envelope gives them: whose each page is is decided against these. A
+# joint matter is one job per client.
+[inputs.client_name]
+type = "str"
+
+[inputs.client_birth_date]
+type = "str"
+required = false
+
+# On a joint matter, the other clients, each {name, birth_date, other_names}: their pages are theirs, left
+# out of this client's chronology and never counted as another patient's.
+[inputs.co_clients]
+type = "list"
+required = false
+
+# Other names the matter's client record holds for them (a maiden or married name), each "First Last".
+[inputs.client_other_names]
+type = "list"
+required = false
+
+# The pages left in the firm's cycle allowance; 0 or below when the cycle is already past it. Read by code
+# at the pages step: a job over what is left asks before anything is read.
+[inputs.pages_left]
+type = "int"
+
+# Pages past the allowance SMD has already approved for this job (the approval row the overage is billed
+# from). When what is left plus this covers the job's pages, it proceeds without asking.
+[inputs.allowance_approved_pages]
+type = "int"
+required = false
+
+# New records added to a chronology the firm already has (served as the reads "covered" and "delivered").
+[inputs.revise]
+type = "bool"
+required = false
+
+# A ceiling on what one job may spend; the seat passes the firm's own at submit.
+[cost]
+cap_micros = 450000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[questions.example_needed]
+text = "a medical chronology your firm has delivered before on another matter, as a Word file, and the Word file you build chronologies on if it is not already there. Please add them to your Document Library; we follow your own format and voice, and we start once they are there."
+
+[questions.over_page_allowance]
+text = "whether to go past this month's page allowance: the records for this chronology run past the pages left in your allowance, and reading them would add a cost to your account. Nothing has been read yet. Please reply yes to go ahead, or no to stop here."
+
+[questions.no_new_records]
+text = "the new records to add: we found no records on the matter that the chronology does not already cover. Please file them on the matter, or tell us where they are."
+
+[questions.named_file_not_read]
+text = "a file your request names: it is on the matter, but we could not open it (it may be in a form we cannot read, or it could not be downloaded). Please file a PDF copy of it on the matter, or reply yes to go ahead without it."
+
+[stops.named_file_not_read]
+text = "The firm's request names a file that could not be opened, and its answer was not a plain yes to going ahead without it."
+
+[stops.work_failed]
+text = "A reading, writing or checking run did not finish: it ran out of time or budget, failed, or left no usable result."
+
+[stops.records_unreadable]
+text = "The matter's records could not be listed page by page, so nothing was read."
+
+[stops.allowance_declined]
+text = "The firm answered no to going past its page allowance; nothing was read."
+
+[stops.allowance_answer_unclear]
+text = "The firm's answer to going past its page allowance was not a plain yes or no; nothing was read until a person reads it."
+
+[stops.no_records]
+text = "No file of the matter's records looks like a medical record or bill, so nothing was read."
+
+[stops.client_identity_unclear]
+text = "More than half of the pages read name another patient than the client, so the chronology was not written: the client's name or birth date may not be what the records show."
+
+[stops.no_entries]
+text = "No visit was kept from the records: every page was left out or nothing was read as a visit."
+
+[stops.citation_missing]
+text = "A row of the chronology cites no page, so it was not filed."
+
+[stops.citation_impossible]
+text = "A row of the chronology cites a page that is not in the records, not the client's, or entries that are not one visit, so it was not filed."
+
+[stops.chronology_rows_changed]
+text = "Adding the new rows would have changed a row the firm already has, so nothing was filed."
+
+[stops.chronology_unreadable]
+text = "The chronology's Word file could not be read or written, so nothing was filed."
+
+[effects.file_document]
+text = "file the medical chronology, its review notes, billing worksheet and exhibits on the matter"
+
+[[step]]
+id = "library"
+mode = "code"
+fresh = true
+reads = ["matter"]
+asks = ["example_needed"]
+timeout_s = 60
+
+# Code, unpaid: every file of the records (on an update, only those the covered record lacks), and each
+# file's first two pages kept for the sorter.
+[[step]]
+id = "inventory"
+mode = "code"
+reads = ["matter", "ask", "revise"]
+after = ["library"]
+asks = ["no_new_records", "named_file_not_read"]
+timeout_s = 1800
+
+# One cheap run per group of files: medical record, medical bill, or other. Code decides from it.
+[[step]]
+id = "sort"
+mode = "agent"
+paid = true
+after = ["inventory"]
+check = true
+timeout_s = 14400
+
+# Code, unpaid: the allowance check on the records' and bills' pages, then the batch plan. Nothing is
+# read by an agent past the allowance before a yes.
+[[step]]
+id = "pages"
+mode = "code"
+reads = ["matter", "pages_left", "allowance_approved_pages"]
+after = ["inventory", "sort"]
+asks = ["over_page_allowance"]
+timeout_s = 1800
+
+# One saved run per batch, each under its own ceiling.
+[[step]]
+id = "read"
+mode = "agent"
+paid = true
+after = ["pages"]
+check = true
+timeout_s = 25200
+
+[[step]]
+id = "whose"
+mode = "code"
+reads = ["client_name", "client_birth_date", "client_other_names", "co_clients"]
+after = ["pages", "read"]
+timeout_s = 600
+
+[[step]]
+id = "write"
+mode = "agent"
+paid = true
+reads = ["matter", "ask", "revise"]
+after = ["pages", "whose"]
+check = true
+timeout_s = 7200
+
+[[step]]
+id = "check"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["pages", "whose", "write"]
+check = true
+timeout_s = 14400
+
+# Code decides every citation and value; it pays only for the image reads it asks for.
+[[step]]
+id = "cite"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["pages", "whose", "write", "check"]
+check = true
+timeout_s = 7200
+
+[[step]]
+id = "exhibits"
+mode = "code"
+reads = ["matter", "revise"]
+after = ["cite"]
+timeout_s = 3600
+
+[[step]]
+id = "file"
+mode = "code"
+reads = ["matter", "revise", "client_name"]
+after = ["pages", "read", "whose", "write", "check", "cite", "exhibits"]
+effects = ["file_document"]
+timeout_s = 600

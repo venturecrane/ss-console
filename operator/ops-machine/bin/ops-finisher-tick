@@ -27,6 +27,17 @@
 #    for again until then: ~/state/workrunner-due-<job> holds that epoch. One
 #    that answers HELD waits a day the same way (a person may clear its claim).
 #    An asked claim is never mailed: it waits on the firm, it has not failed.
+# 5. A medical chronology takes several ticks: a run that stopped at a safe
+#    point (`continue`) is offered again on the next tick and never mailed; a
+#    second chronology on the same workspace answers WAIT until the first is
+#    over. Only one held at the same point three runs in a row
+#    (workrunner_no_progress) is mailed, once.
+# 6. A job WAITING on SMD (an approval past the page allowance, or an answer
+#    only SMD gives): `report` lists it once per job and code, and again every
+#    3 days while it lasts, mailed as "[SMD Ops] Finisher waiting on SMD"
+#    (with "(waiting N days)" on a reminder) with what clears it, then acked. Its
+#    `start` answers WAITING with when it is next due (an hour after it ended),
+#    kept in ~/state/workrunner-due-<job> like an asked claim's.
 #
 # Every line it logs is ids and codes; it never reads request or document text.
 # Log: ~/logs/finisher-tick.log. Test seams: OPS_WORKSPACES_JSON, OPS_REPO,
@@ -145,16 +156,75 @@ while IFS=$'\t' read -r tag ws app job kind reason; do
   [ "$(woke_of "$ws")" = up ] || continue
   mode=""
   [ "$reason" = workrunner_queued ] && mode=" workrunner"
-  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind$mode" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED) ' | tail -1)
+  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind$mode" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED|WAITING|WAIT) ' | tail -1)
   if [ "$reason" = workrunner_queued ]; then
     case "$out" in
-      ASKED\ *) printf '%s' "$out" | awk '{print $4}' | tr -cd '0-9' > "$due" ;;
+      ASKED\ *|WAITING\ *) printf '%s' "$out" | awk '{print $4}' | tr -cd '0-9' > "$due" ;;
       HELD\ *) echo $(($(date +%s) + 86400)) > "$due" ;;
       *) rm -f "$due" ;;
     esac
   fi
   echo "$(stamp) $ws $job $kind ($reason): ${out:-no answer from ops-finisher-claim}"
 done <<<"$cands"
+
+# waiting_mail <ws> <app> <job> <kind> <what> <reason> <body file> <age in days>: the email for a job
+# waiting on SMD (ops-finisher-claim end ... waiting): ids, codes and counts only, and what clears it.
+# Sent when the wait begins and every 3 days while it lasts (ops-finisher-claim report), the subject then
+# carrying its age. Acknowledged once sent; a failed send is tried next tick.
+waiting_mail() {
+  local ws="$1" app="$2" job="$3" kind="$4" what="$5" reason="$6" body="$7" age="${8:-0}" pages left approved subject
+  subject="[SMD Ops] Finisher waiting on SMD: $ws $what ${job: -8}"
+  [[ "$reason" == waiting_usage:* ]] && subject="$subject usage limit"
+  [ "${age:-0}" -ge 1 ] 2>/dev/null && subject="$subject (waiting $age days)"
+  {
+    [ "${age:-0}" -ge 1 ] 2>/dev/null && { echo "Still waiting after $age days."; echo; }
+    case "$reason" in
+      waiting_allowance:*)
+        IFS=, read -r pages left approved <<<"${reason#waiting_allowance:}"
+        echo "A $what on the $ws workspace is waiting on SMD: reading it would go past the firm's page allowance."
+        echo "Nothing was sent to the firm, and nothing is read until SMD decides."
+        echo
+        echo "Pages it needs: ${pages%_pages}"
+        echo "Pages left in the cycle: ${left%_left}"
+        echo "Pages already approved: ${approved%_approved}"
+        echo
+        echo "To let it go on, approve the pages on the seat, as root, with the allowance approve command:"
+        echo "  python -m jobs.medchron.allowance approve $job --by <your name>"
+        echo "(decline instead with: python -m jobs.medchron.allowance decline $job --by <your name>)."
+        echo "The workspace looks again within the hour; nothing else is needed." ;;
+      waiting_usage:*)
+        echo "A $what on the $ws workspace has been stopped by the Claude accounts' usage limit for 3 hours, at the same point (${reason#waiting_usage:})."
+        echo "Nothing was sent to the firm. The workspace tries again every 30 minutes and goes on by itself once an account has room."
+        echo
+        echo "To see the accounts and when each resets: ops-claude-accounts status C B A on the workspace."
+        echo "The handbook's \"Client Ops Workspaces\" page, \"The Claude accounts\", says what happens when every account is spent." ;;
+      *)
+        echo "A $what on the $ws workspace is waiting on SMD for an answer only SMD can give: ${reason#needs_smd:}."
+        echo "Nothing was sent to the firm."
+        echo
+        echo "What clears each code is in docs/runbooks/operator/finisher.md, \"A job waiting on SMD\"."
+        echo "The workspace looks again within the hour once it is cleared." ;;
+    esac
+    echo
+    echo "Job: $job (ref ${job: -8})"
+    echo "Kind: $kind"
+    echo "Waiting on: $reason"
+    echo "Waiting for: ${age:-0} days"
+    if [[ "$reason" == waiting_usage:* ]]; then
+      echo "No attempt was used. This email is sent once for this wait."
+    else
+      echo "No attempt was used. This email comes again every 3 days until the wait ends."
+    fi
+    echo "Runbook: docs/runbooks/operator/finisher.md, \"A job waiting on SMD\"."
+  } > "$body"
+  if "$here/ops-triage" --mail "$subject" "$body"; then
+    wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim ack $job" >/dev/null
+    echo "$(stamp) $ws $job waiting ${age:-0} days ($reason): mailed"
+  else
+    echo "$(stamp) $ws $job waiting ${age:-0} days ($reason): mail not sent; tried again next tick"
+  fi
+  rm -f "$body"
+}
 
 # Held claims, from every enabled workspace that is running now.
 # A workspace this tick could not wake (or list) is down: not asked again.
@@ -167,11 +237,29 @@ while IFS=$'\t' read -r ws app; do
   esac
   # Claims a filing left pending: ended from where the seat says the job stands.
   wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim settle" | grep '^SETTLED ' | sed "s/^/$(stamp) $ws /"
-  wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim report" | grep '^HELD ' | while read -r _ job kind attempt reason; do
+  # A work-runner claim between runs (continue, retry) whose job the seat no longer offers is ended held
+  # now, so it is mailed and frees the workspace's one chronology place. Only when this tick READ the
+  # seat: an unread seat offers nothing and would end every such claim.
+  if [ "$rc" -eq 0 ] && ! printf '%s\n' "$cands" | grep -q "^UNREAD"$'\t'"$ws"$'\t'; then
+    offered=$(printf '%s\n' "$cands" | awk -F'\t' -v w="$ws" '$1 == "CAND" && $2 == w && $6 == "workrunner_queued" {print $4}' \
+      | grep -E '^[0-9A-HJKMNP-TV-Z]{26}$' | tr '\n' ' ')
+    wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim orphans $offered" | grep '^ORPHANED ' | sed "s/^/$(stamp) $ws /"
+  fi
+  wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim report" | grep -E '^(HELD|WAITING) ' | while read -r tag job kind attempt reason age; do
     [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
     body="$HOME/state/finisher-held-$job.txt"
+    what="drafting job"
+    [[ "$kind" =~ ^(revise_)?medical_chronology$ ]] && what="medical chronology"
+    if [ "$tag" = WAITING ]; then
+      waiting_mail "$ws" "$app" "$job" "$kind" "$what" "$reason" "$body" "$(printf '%s' "${age:-0}" | tr -cd '0-9')"
+      continue
+    fi
     {
       case "$reason" in
+        workrunner_no_progress)
+          # Three runs in a row stopped at the same point (ops-finisher-claim end, continue).
+          echo "A medical chronology on the $ws workspace stopped at the same point three runs in a row, so it is not run again."
+          echo "Read its log on the workspace first: if ~/workrunner/$job/filed.json exists a filing may be on the matter; do not finish by hand until you have checked." ;;
         needs_firm:*)
           # The work runner could not ask its question: nothing is filed or sent, and SMD asks.
           echo "A drafting job on the $ws workspace waits on the firm: the work runner needs ${reason#needs_firm:} from them and could not ask."
@@ -199,7 +287,7 @@ while IFS=$'\t' read -r ws app; do
       echo "Read the claim and its log on the workspace, then follow"
       echo "docs/runbooks/operator/finisher.md, \"A held claim\", for this reason."
     } > "$body"
-    if "$here/ops-triage" --mail "[SMD Ops] Finisher held: $ws drafting job ${job: -8}" "$body"; then
+    if "$here/ops-triage" --mail "[SMD Ops] Finisher held: $ws $what ${job: -8}" "$body"; then
       wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim ack $job" >/dev/null
       echo "$(stamp) $ws $job held ($reason): mailed"
     else

@@ -1,7 +1,8 @@
 """The worker port: one agent program doing a whole task, as the ops workspace's agent does by hand.
 
-The runner reaches it only through ``Ctx.work``, which reserves the job's
-remaining room under its cost cap first, settles what the run reports it cost,
+The runner reaches it only through ``Ctx.work``, which reserves the run's own
+ceiling (or, given none, the job's remaining room) under its cost cap first and
+passes the same amount as ``limits.max_cost_micros``, settles what the run reports it cost,
 and replays a settled run's reply after a kill, so a finished run is never run
 twice. The task names a folder of inputs the runner laid out and an empty
 folder for the work; everything the program leaves in ``out_dir`` comes back
@@ -26,7 +27,9 @@ class WorkTask(TypedDict):
     limits: WorkLimits
 
 
-ERROR_CODES = ("timeout", "budget", "no_output", "bad_exit")
+# usage_limit and no_time_left: the run did no work (every account at its limit, or no time to start one);
+# the runner defers the job rather than keeping the reply as the run's answer (core/work.py).
+ERROR_CODES = ("timeout", "budget", "no_output", "bad_exit", "usage_limit", "no_time_left")
 
 
 @dataclass(frozen=True)

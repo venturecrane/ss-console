@@ -1,0 +1,142 @@
+"""The law pack's REAL medical_chronology kind on the fictional matter FX-0412, through the practice run.
+
+The records are the shared fixture (packs/law_ca/tests/fixtures/chronology, laid out as a job's records are),
+the doorway is the practice run's (case_folder.py, the seat driver's in shape), the runner is the real one,
+and only the agents are stand-ins: the kind builder's own correct reader, writer, checker, sorter and image
+reader (packs/law_ca/tests/chron_support.py), answering from the answer key. The score is held to key.json.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from packs.law_ca.tests import chron_support as kind
+from workrunner.ports.worker import WorkerReply, WorkTask
+from workrunner_adapters import case_folder, rehearse_job
+
+KEY = kind.KEY
+
+
+class FixtureTools:
+    """The fixture keeps each file as a folder of page texts; a page's "picture" is its image text where the
+    fixture has one, else its text (the stand-in image reader reads text)."""
+
+    def page_count(self, pdf: Path) -> int:
+        raise AssertionError("the fixture's records are laid out already")
+
+    def page_texts(self, pdf: Path, count: int, work: Path) -> list[str]:
+        raise AssertionError("the fixture's records are laid out already")
+
+    def render(self, pdf: Path, page: int, dest: Path) -> None:
+        image = pdf / f"page-{page:02d}.image.txt"
+        shutil.copyfile(image if image.exists() else pdf / f"page-{page:02d}.txt", dest)
+
+    def cut(self, pdf: Path, pages: list[int], dest: Path) -> None:
+        dest.write_bytes(b"%PDF " + json.dumps([pdf.name, pages]).encode())
+
+
+class KindAgents:
+    """The kind builder's stand-in agents behind the worker port: each run answered by its call key."""
+
+    def __init__(self, case: str) -> None:
+        self.case, self.runs = case, 0
+        self.read, self.write, self.sort = kind.reader(case), kind.writer(case), kind.sorter()
+
+    def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
+        self.runs += 1
+        call_key = ":".join(idem_key.split(":")[3:-1])
+        inputs = Path(task["inputs_dir"])
+        kept = {str(p.relative_to(inputs)): p.read_bytes() for p in inputs.rglob("*") if p.is_file()}
+        for name, data in self._made(call_key, kept).items():
+            out = Path(task["out_dir"]) / name
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(data if isinstance(data, bytes) else json.dumps(data).encode())
+        return WorkerReply(ok=True, usage_micros=1_000)
+
+    def _made(self, call_key: str, kept: dict[str, bytes]) -> dict[str, Any]:
+        if call_key.startswith("read:"):
+            return {"read.json": self.read(json.loads(kept["batch.json"]))}
+        if call_key == "write":
+            made: dict[str, Any] = {"rows.json": self.write(json.loads(kept["entries.json"]))}
+            if self.case == "new":
+                made["chronology.docx"] = kind.table_docx([["x", "x", "x", "x"]])
+            return made
+        if call_key.startswith("check"):
+            return {"check.json": {"findings": []}}
+        if call_key.startswith("sort:"):
+            return {"sort.json": self.sort(json.loads(kept["files.json"]))}
+        if call_key.startswith("images:"):
+            return {"seen.json": kind.images_reader(kept)}
+        raise KeyError(call_key)
+
+
+def _case(tmp: Path, case: str) -> Path:
+    folder = tmp / "case"
+    (folder / "records").mkdir(parents=True)
+    (folder / "records" / "manifest.json").write_text(json.dumps(kind.manifest(case)))
+    (folder / "records" / "records").symlink_to(kind.FIXTURE / "records")
+    client = {"matter": "FX-0412", "name": KEY["client"]["name"], "birth_date": KEY["client"]["birth_date"]}
+    (folder / "client.json").write_text(json.dumps(client))
+    (folder / "request.txt").write_text("Please prepare a medical chronology.")
+    for part in ("base", "examples"):
+        (folder / "library" / part).mkdir(parents=True)
+        (folder / "library" / part / f"{part}.docx").write_bytes(b"PK firm")
+    if case == "update":
+        (folder / "delivered").mkdir()
+        rows = {r["id"]: r["cells"] for r in KEY["update"]["must_stay_byte_identical"]}
+        (folder / "delivered" / kind.CHRONOLOGY).write_bytes(
+            kind.table_docx([rows[i] for i in ("R1", "R3", "R4", "R5")])
+        )
+        (folder / "delivered" / "Exhibit 3 - Palo_Verde_PT_Records.pdf").write_bytes(b"%PDF")
+        (folder / "covered.json").write_text(json.dumps({"covered": KEY["update"]["covered_files"]}))
+    return folder
+
+
+def _run(tmp: Path, case: str) -> dict[str, Any]:
+    args = rehearse_job.build_parser().parse_args(
+        ["--kind", "medical_chronology", "--case", str(_case(tmp, case)), "--out", str(tmp / "out"),
+         "--state", str(tmp / "state"), "--pages-left", "1000", "--cap-usd", "450"]
+    )  # fmt: skip
+    return case_folder.run_case(args, tools=FixtureTools(), worker=KindAgents(case))
+
+
+def test_a_new_chronology_on_the_fixture_is_scored_to_its_answer_key(tmp_path: Path) -> None:
+    score = _run(tmp_path, "new")
+    assert score["ending"] == {"state": "finished", "question": None, "help": None}, score["ending"]
+    new = KEY["new"]
+    assert score["pages_read"] == new["pages_read"]
+    assert score["rows"] == len(new["visits"])
+    assert score["entries"] == len(new["entries"])
+    assert score["left_out"] == {w["code"]: 1 for w in new["whose"]["left_out"]}
+    assert score["citations"]["made"] == score["citations"]["resolve"] > 0
+    # A correct writer writes the true values: every value checked stands (the misprinted text layer is
+    # outvoted by the image read), and the one visit read from a page image is a row read from an image.
+    assert set(score["value_checks"]) == {"stands"} and score["value_checks"]["stands"] >= len(new["visits"])
+    assert score["rows_from_images"] == sum(1 for e in new["entries"] if e.get("from_image"))
+    assert score["exhibits"] > 0 and score["filed"] >= 3
+    assert score["pages"]["image_pages"] == sum(
+        1 for f in kind.manifest("new")["files"] for p in f["pages"] if not p["has_text_layer"]
+    )
+    assert score["usage_micros_per_page"] is not None and score["wall_s_per_page"] is not None
+
+
+def test_an_update_on_the_fixture_reads_and_debits_only_the_new_file(tmp_path: Path) -> None:
+    score = _run(tmp_path, "update")
+    assert score["ending"]["state"] == "finished", score["ending"]
+    assert score["pages_read"] == KEY["update"]["pages_read"] == KEY["update"]["pages_debited"]
+    filed = sorted(p.name for p in (tmp_path / "out" / "filed").iterdir() if p.name != "receipts.json")
+    assert kind.CHRONOLOGY in filed
+    exhibits = [n for n in filed if n.startswith("Exhibit ")]
+    assert exhibits and all(n.startswith("Exhibit 4 ") for n in exhibits)  # numbered on from the delivered Exhibit 3
+
+
+@pytest.fixture(autouse=True)
+def _real_kind(monkeypatch: pytest.MonkeyPatch) -> None:
+    from workrunner_adapters import rehearse_job as rj
+
+    monkeypatch.setattr(case_folder, "PACK_KINDS", rj.PACK_KINDS)

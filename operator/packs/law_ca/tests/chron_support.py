@@ -1,0 +1,433 @@
+"""A stand-in runner for the chronology kind: the fictional matter FX-0412 (fixtures/chronology) end to end.
+
+Each step runs in declared order through the kind's own plugin, seeing only the inputs its ``reads``
+declare and the results of the steps in its ``after``, and every result goes through JSON as the runner
+sends it. The agents are stand-ins answering from the answer key (key.json) as a correct reader, writer,
+checker and image reader would; a test changes one answer to show what code does with it.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import re
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from packs.law_ca.chronology import paper, values
+from workrunner.api import Done
+from workrunner.core import declaration
+from workrunner.core.registry import load_plugin
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "chronology"
+KIND = Path(__file__).resolve().parents[1] / "kinds" / "medical_chronology"
+KEY = json.loads((FIXTURE / "key.json").read_text())
+PROVIDERS = KEY["providers"]
+COLUMNS = KEY["update"]["row_cells"]
+CHRONOLOGY = "Medical Chronology - Dana Whitcombe.docx"
+
+
+def provider_code(name: str) -> str:
+    return next(code for code, full in PROVIDERS.items() if values.provider_key(full) == values.provider_key(name))
+
+
+def table_docx(rows: list[list[str]]) -> bytes:
+    """A chronology Word file: the header the key names and ``rows`` under it."""
+    return paper.docx([("title", "Medical Chronology"), ("table", [COLUMNS, *rows])])
+
+
+def manifest(case: str) -> dict[str, Any]:
+    return json.loads((FIXTURE / ("manifest.json" if case == "new" else "manifest_update.json")).read_text())
+
+
+def _printed(case: str) -> dict[str, tuple[Any, Any]]:
+    return {
+        f"{f['file']}#{p['page']}": (p["printed_patient"], p["printed_birth_date"])
+        for f in manifest(case)["files"]
+        for p in f["pages"]
+    }
+
+
+# -- the stand-in agents ---------------------------------------------------------------------------------
+
+LIONEL = {"id": "L1", "date": "2025-03-11", "provider": PROVIDERS["ortho"], "gist": "Right knee consult."}
+LIONEL["cites"] = [{"file": "Saguaro_Valley_Ortho_Notes.pdf", "page": 4}]
+FACTS = {
+    "E3": [{"value": "115", "file": "Palo_Verde_PT_Records.pdf", "page": 1}],
+    "E4": [{"value": "150", "file": "Saguaro_Valley_Ortho_Notes.pdf", "page": 3}],
+}
+
+
+def key_entries(case: str) -> list[dict[str, Any]]:
+    if case == "new":
+        return [
+            {**e, "provider": PROVIDERS[e["provider"]], "facts": FACTS.get(e["id"], [])} for e in KEY["new"]["entries"]
+        ]
+    return [{**e, "provider": PROVIDERS[e["provider"]], "facts": []} for e in KEY["update"]["new_rows"]]
+
+
+def reader(case: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """A correct reader: every page's printed name and birth date, the key's entries, merges and billing."""
+    printed = _printed(case)
+
+    def read(batch: dict[str, Any]) -> dict[str, Any]:
+        given = {f"{p['file']}#{p['page']}" for p in batch["pages"]}
+        pages = [{"file": k.rsplit("#", 1)[0], "page": int(k.rsplit("#", 1)[1])} for k in sorted(given)]
+        pages = [{**p, "patient": printed[f"{p['file']}#{p['page']}"][0]} for p in pages]
+        pages = [{**p, "birth_date": printed[f"{p['file']}#{p['page']}"][1]} for p in pages]
+        within = [
+            e for e in [*key_entries(case), LIONEL] if all(f"{c['file']}#{c['page']}" in given for c in e["cites"])
+        ]
+        billing = [
+            {
+                **{k: b[k] for k in ("date", "code", "description", "file", "page")},
+                "amount": values.money(b["amount_cents"]),
+            }
+            | {"entry": b["matches_entry"]}
+            for b in (KEY["new"]["billing"]["lines"] if case == "new" else [])
+            if f"{b['file']}#{b['page']}" in given
+        ]
+        return {"pages": pages, "entries": within, "merges": [["E1", "E2"], ["E1", "E4"]], "billing": billing}
+
+    return read
+
+
+def writer(case: str, dates: dict[str, str] | None = None) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """A correct writer: one row per visit (a group is one row), cells in the key's columns."""
+
+    def write(entries: dict[str, Any]) -> dict[str, Any]:
+        grouped = {i for g in entries["groups"] for i in g}
+        units = [list(g) for g in entries["groups"]] + [[e["id"]] for e in entries["entries"] if e["id"] not in grouped]
+        by_id = {e["id"]: e for e in entries["entries"]}
+        rows = []
+        for ids in units:
+            first = by_id[ids[0]]
+            short = first["id"].split(".", 1)[1]
+            when = (dates or {}).get(short, first["date"])
+            gist = " ".join(by_id[i]["gist"] for i in ids)
+            facts = [f for i in ids for f in by_id[i]["facts"]]
+            rows.append({"entries": ids, "cells": [values.us_date(when), first["provider"], gist, ""], "facts": facts})
+        out: dict[str, Any] = {"columns": COLUMNS, "date_column": 0, "summary_column": 2, "source_column": 3}
+        out["rows"] = rows
+        if case == "update":
+            out["revises"] = CHRONOLOGY
+        return out
+
+    return write
+
+
+#: Invented files that are not medical records, added to a copy of the manifest by a test (never the fixture).
+LETTER = {
+    "file": "Letter_to_Fictional_Mutual.pdf",
+    "parent_file_id": "email-0007",
+    "pages": [
+        "FICTIONAL LAW GROUP\nRe: Dana Whitcombe, claim FMH-000-1234\nDear adjuster, please find enclosed ...",
+        "Sincerely,\nAn Invented Associate",
+    ],
+}
+PHOTO = {"file": "Scene_photo_1.jpg", "image": "A photograph of a step stool on a kitchen floor."}
+
+
+def sorter(sort: dict[str, str] | None = None) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """A correct sorter: the key's files are records (billing a bill); a letter is correspondence, a photo a
+    photograph. ``sort`` overrides a file's kind."""
+
+    def judge(listed: dict[str, Any]) -> dict[str, Any]:
+        out = []
+        for f in listed["files"]:
+            name = f["file"]
+            kind, reason = ("medical_bill" if "Billing" in name else "medical_record"), ""
+            if name == LETTER["file"]:
+                kind, reason = "other", "correspondence"
+            if name == PHOTO["file"]:
+                kind, reason = "other", "photograph"
+            if name.endswith(".docx"):
+                kind, reason = "other", "correspondence"
+            kind = (sort or {}).get(name, kind)
+            out.append({"file": name, "kind": kind, "reason": reason})
+        return {"files": out}
+
+    return judge
+
+
+def add_files(ctx: "Ctx", letter: bool = True, photo: bool = False) -> None:
+    """A copy of the case's manifest, in the test's own folder, with invented non-medical files added."""
+    folder = ctx.records / "extra"
+    folder.mkdir(exist_ok=True)
+    data = json.loads((ctx.records / "manifest.json").read_text())
+    if letter:
+        listed = []
+        for n, text in enumerate(LETTER["pages"], start=1):
+            (folder / f"letter-{n}.txt").write_text(text)
+            listed.append({"page": n, "has_text_layer": True, "text": f"extra/letter-{n}.txt", "image": None})
+        data["files"].append({"file": LETTER["file"], "parent_file_id": LETTER["parent_file_id"], "pages": listed})
+    if photo:
+        (folder / "photo.txt").write_text(PHOTO["image"])
+        page = {"page": 1, "has_text_layer": False, "text": None, "image": "extra/photo.txt"}
+        data["files"].append({"file": PHOTO["file"], "pages": [page]})
+    (ctx.records / "manifest.json").write_text(json.dumps(data))
+
+
+def as_seat_lays_it_out(ctx: "Ctx", tmp: Path) -> None:
+    """The case's manifest as the seat's driver now writes it: a page with no text layer has no image path
+    (the seat renders it on request), every file states its page_count; copied into the test's own folder."""
+    data = json.loads((ctx.records / "manifest.json").read_text())
+    for f in data["files"]:
+        f["page_count"] = len(f["pages"])
+        for p in f["pages"]:
+            if not p["has_text_layer"]:
+                p["image"] = None
+    (ctx.records / "manifest.json").write_text(json.dumps(data))
+
+
+def add_word_and_duplicate(ctx: "Ctx") -> None:
+    """A Word file (page_count 0, its text) and a duplicate of the imaging file, in a copy of the manifest."""
+    (ctx.records / "extra").mkdir(exist_ok=True)
+    (ctx.records / "extra" / "word.txt").write_text("Dear Dr. Castellan, please send the records. " * 100)
+    data = json.loads((ctx.records / "manifest.json").read_text())
+    for f in data["files"]:
+        f.setdefault("file_id", "id-" + f["file"])
+    data["files"].append(
+        {"file": "Request_letter.docx", "file_id": "w-1", "page_count": 0, "text": "extra/word.txt", "pages": []}
+    )
+    data["duplicates"] = [
+        {"file": "Imaging copy (from email).pdf", "file_id": "e-9#1", "duplicate_of": "id-Saguaro_Valley_Imaging.pdf"}
+    ]
+    (ctx.records / "manifest.json").write_text(json.dumps(data))
+
+
+def add_not_read(ctx: "Ctx", *items: dict[str, Any]) -> None:
+    """The case's manifest, copied in the test's own folder, with files the driver could not open."""
+    data = json.loads((ctx.records / "manifest.json").read_text())
+    data["not_read"] = list(items)
+    (ctx.records / "manifest.json").write_text(json.dumps(data))
+
+
+_SERVICE = re.compile(r"(?i)(date of service|date):\s*(\d{1,2}/\d{1,2}/\d{4})")
+_OTHER = {
+    "dob": "birth",
+    "date of injury": "injury",
+    "next appointment": "next_appointment",
+    "statement date": "statement",
+}
+_LINE = re.compile(r"(\d{1,2}/\d{1,2}/\d{4})\s+\d{5}\s+.*?(\$\d[\d,]*\.\d{2})")
+
+
+def image_reader(text: str, numbers_too: bool) -> dict[str, Any]:
+    """A correct image reader: the dates of service and the charges one page picture shows, labelled, and
+    every other date and amount with its kind (and its numbers when asked)."""
+    others = []
+    for label, kind in _OTHER.items():
+        others += [
+            {"date": d, "kind": kind} for d in re.findall(rf"(?i){label}:\s*(\d{{1,2}}/\d{{1,2}}/\d{{4}})", text)
+        ]
+    seen: dict[str, Any] = {
+        "service_dates": [{"date": m.group(2), "label": m.group(1)} for m in _SERVICE.finditer(text)],
+        "other_dates": others,
+        "charges": [{"amount": m.group(2), "date": m.group(1)} for m in _LINE.finditer(text)],
+        "other_amounts": [
+            {"amount": a, "kind": k.lower()}
+            for k, a in re.findall(r"(?i)(payment|adjustment|balance)\D*?(\$\d[\d,]*\.\d{2})", text)
+        ],
+    }
+    if numbers_too:
+        seen["numbers"] = [n.rstrip(",") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)]
+    return seen
+
+
+def images_reader(kept: dict[str, bytes]) -> dict[str, Any]:
+    """The stand-in for one batched image-read run: each listed page's picture read on its own."""
+    listed = json.loads(kept["pages.json"])
+    return {
+        "pages": [
+            {"file": p["file"], "page": p["page"], **image_reader(kept[p["image"]].decode(), p["numbers_too"])}
+            for p in listed
+        ]
+    }
+
+
+# -- the stand-in runner's Ctx -----------------------------------------------------------------------------
+
+
+class Ctx:
+    def __init__(self, tmp: Path, case: str = "new", **over: Any) -> None:
+        self.tmp, self.case = tmp, case
+        self.records = tmp / "records_folder"
+        self.records.mkdir()
+        (self.records / "manifest.json").write_text(json.dumps(manifest(case)))
+        (self.records / "records").symlink_to(FIXTURE / "records")
+        self.inputs_all: dict[str, Any] = {
+            "matter": "FX-0412",
+            "ask": "Please prepare a medical chronology.",
+            "client_name": KEY["client"]["name"],
+            "client_birth_date": KEY["client"]["birth_date"],
+            "pages_left": 1000,
+            **({"revise": True} if case == "update" else {}),
+        }
+        self.inputs_all.update(over.pop("inputs", {}))
+        self.read_answer = over.pop("reader", reader(case))
+        self.write_answer = over.pop("writer", writer(case))
+        self.check_answer: Any = over.pop("check", {"findings": []})
+        self.image_answer: Callable[[dict[str, bytes]], Any] = over.pop("images", images_reader)
+        self.sort_answer: Callable[[dict[str, Any]], Any] = over.pop("sorter", sorter())
+        self.answers: dict[str, str] = over.pop("answers", {})
+        self.pause_after: int | None = over.pop("pause_after", None)
+        self.raises: dict[str, Exception] = over.pop("raises", {})
+        self.briefs: dict[str, str] = {}
+        self.blobs: dict[str, bytes] = {}
+        self.calls: list[tuple[str, int | None]] = []
+        self.reads: list[tuple[str, dict[str, Any]]] = []
+        self.effects: list[dict[str, Any]] = []
+        self.results: dict[str, Any] = {}
+        self.saved_value: Any = None
+        self.step = ""
+        self.allowed_inputs: tuple[str, ...] = ()
+        self.allowed_after: tuple[str, ...] = ()
+        self.scratch_dir = tmp / "scratch"
+        self.scratch_dir.mkdir()
+        (tmp / "delivered").mkdir()
+        (tmp / "covered.json").write_text(json.dumps({"covered": KEY["update"]["covered_files"]}))
+
+    # reads and kept files
+    def inputs(self) -> dict[str, Any]:
+        return {k: v for k, v in self.inputs_all.items() if k in self.allowed_inputs}
+
+    def read(self, target: str, query: dict[str, Any]) -> Any:
+        self.reads.append((target, query))
+        if target == "library":
+            return {"base": 1, "examples": 1}
+        if target == "records":
+            return {"path": str(self.records)}
+        if target == "covered":
+            return {"path": str(self.tmp / "covered.json")}
+        if target == "delivered":
+            return {"path": str(self.tmp / "delivered")}
+        if target == "page_image":
+            # The page's picture as the fixture shows it: its .image.txt where it has one, else its text.
+            stem = Path(query["file"]).stem
+            folder = FIXTURE / "records" / stem
+            seen = folder / f"page-{query['page']:02d}.image.txt"
+            return {"path": str(seen if seen.is_file() else folder / f"page-{query['page']:02d}.txt")}
+        if target == "cut_pages":
+            out = self.tmp / f"cut-{len(self.reads)}.pdf"
+            out.write_bytes(b"%PDF " + json.dumps(query, sort_keys=True).encode() + b"x" * 50 * len(query["pages"]))
+            return {"path": str(out)}
+        raise KeyError(target)
+
+    def keep(self, name: str, data: bytes) -> dict[str, Any]:
+        sha = hashlib.sha256(data).hexdigest()
+        self.blobs[sha] = data
+        return {"name": name, "sha256": sha, "size": len(data)}
+
+    def kept(self, ref: dict[str, Any]) -> bytes:
+        return self.blobs[ref["sha256"]]
+
+    def scratch(self) -> str:
+        return str(self.scratch_dir)
+
+    def keep_file(self, name: str, file: str) -> dict[str, Any]:
+        return self.keep(name, (self.scratch_dir / file).read_bytes())
+
+    # the paid runs
+    def work(
+        self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, max_cost_micros: int | None = None
+    ) -> dict[str, Any]:
+        self.calls.append((call_key, max_cost_micros))
+        self.briefs[call_key] = brief
+        if call_key in self.raises:
+            raise self.raises[call_key]
+        kept = {r["name"]: self.blobs[r["sha256"]] for r in reads if "sha256" in r}
+        made = self._made(call_key, kept)
+        files = [self.keep(n, d if isinstance(d, bytes) else json.dumps(d).encode()) for n, d in made.items()]
+        return {"ok": True, "files": files, "usage_micros": 1000}
+
+    def _made(self, call_key: str, kept: dict[str, bytes]) -> dict[str, Any]:
+        if call_key.startswith("read:"):
+            return {"read.json": self.read_answer(json.loads(kept["batch.json"]))}
+        if call_key == "write":
+            made: dict[str, Any] = {"rows.json": self.write_answer(json.loads(kept["entries.json"]))}
+            if self.case == "new":
+                made["chronology.docx"] = table_docx([["x", "x", "x", "x"]])
+            return made
+        if call_key.startswith("check"):
+            return {"check.json": self.check_answer} if self.check_answer is not None else {}
+        if call_key.startswith("sort:"):
+            return {"sort.json": self.sort_answer(json.loads(kept["files.json"]))}
+        if call_key.startswith("images:"):
+            return {"seen.json": self.image_answer(kept)}
+        raise KeyError(call_key)
+
+    # the rest of Ctx
+    def answer(self, code: str) -> str | None:
+        return self.answers.get(code)
+
+    def result_of(self, step_id: str) -> Any:
+        assert step_id in self.allowed_after, f"{self.step} reads {step_id} without it in after"
+        return copy.deepcopy(self.results[step_id])
+
+    def save(self, value: Any) -> None:
+        self.saved_value = json.loads(json.dumps(value))
+
+    def saved(self) -> Any:
+        return self.saved_value
+
+    def effect(self, key: str, target: str, payload: dict[str, Any]) -> None:
+        self.effects.append({"key": key, "target": target, **payload})
+
+    def should_pause(self) -> bool:
+        reads = sum(1 for k, _ in self.calls if k.startswith("read:"))
+        return self.pause_after is not None and self.step == "read" and reads >= self.pause_after
+
+    def now(self) -> float:
+        return 1796601600.0  # 2026-12-07, the day this was built
+
+
+def run(ctx: Ctx, until: str | None = None) -> tuple[str, Any]:
+    """The kind's steps in order; the last step's id and outcome (stops at the first that is not Done).
+
+    A step that already has a result is not run again, as the runner keeps a saved result.
+    """
+    decl = declaration.load(KIND / "kind.toml")
+    plugin = load_plugin(KIND / "plugin.py", f"_chron_{id(ctx)}")
+    outcome: Any = None
+    for step_id in decl.order:
+        if step_id in ctx.results:
+            continue
+        step = decl.step(step_id)
+        ctx.step, ctx.allowed_inputs, ctx.allowed_after = step_id, step.reads, step.after
+        outcome = plugin.run_step(step_id, ctx)
+        if not isinstance(outcome, Done):
+            return step_id, outcome
+        ctx.results[step_id] = json.loads(json.dumps(outcome.result))  # the runner's results are JSON
+        if step_id == until:
+            break
+    return step_id, outcome
+
+
+def docx_rows(data: bytes) -> list[list[str]]:
+    from packs.law_ca.chronology import update
+
+    return update.existing_rows(data, COLUMNS)
+
+
+def filed(ctx: Ctx, name: str) -> bytes:
+    ref = next(e for e in ctx.effects if e["name"] == name)
+    return ctx.blobs[ref["sha256"]]
+
+
+def load_words() -> dict[str, str]:
+    from packs.law_ca.chronology import common
+
+    return common.words(KIND)
+
+
+def text_of(data: bytes) -> str:
+    """A Word file's visible words."""
+    import io
+    import zipfile
+
+    from packs.law_ca.chronology import table
+
+    return table.text_of(zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").decode())

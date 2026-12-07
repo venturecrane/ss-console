@@ -315,7 +315,8 @@ class Daemon(BackOff):
                     continue
                 jd = self.job_dir(job_id)
                 jd.mkdir(parents=True, exist_ok=True, mode=0o700)
-                env_path.replace(jd / "envelope.json")
+                if not lane_proof.claim_move(env_path, jd / "envelope.json"):
+                    continue  # the firm's workspace took it between the scan and this claim
                 self._write_state(job_id, claimed=True, state="submitted", claimed_at=self.clock(), attempts=0)
             return job_id
         return None
