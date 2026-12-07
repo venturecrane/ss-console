@@ -8,7 +8,8 @@ The incidents (``git log origin/main --grep='#NNNN'``): #2823 a resume metered
 against its own spend; #3108 a deploy stop became terminal; #3615 a held update
 review had no way out; #3914 a redo that did not reach the stage it named;
 #2901/#2905 a duplicate set filed; #3443 the firm heard nothing for 21 hours;
-#3617 four emails for one update; #2818 a stdout banner ahead of the verdict.
+#3617 four emails for one update; #2818 a stdout banner ahead of the verdict;
+2026-12-07 a held visit check had no way out.
 And the five cells the lifecycle matrix was predicted to show red.
 """
 
@@ -121,6 +122,43 @@ def test_3615_a_held_update_review_has_a_way_out(tmp_path, monkeypatch, real_lan
 
     got, acts = _scene(tmp_path, monkeypatch, body)
     assert ("medchron_job_resume", "accepted") in acts and got["state"] == "delivered"
+
+
+def test_a_held_visit_check_has_a_way_out(tmp_path, monkeypatch, real_lane_gate):
+    """2026-12-07: a chronology held at the visit check on one entry, the cause
+    corrected, and the root resume refused it: the only way out was root
+    writing the daemon's marker by hand. Now the verb takes it and the job runs
+    again from the stage that held."""
+    from jobs.medchron.dag_visits import CHECK_HELD, VISIT_CHECK_EXITS
+
+    def body(life: Life) -> tuple[dict[str, Any], list[tuple[str, str]], list[list[str]]]:
+        jid = life.submit()
+        life.children.append(ended("held", "visit_check", VISIT_CHECK_EXITS[CHECK_HELD][1]))
+        life.tick()
+        held = observe(life, jid)
+        assert "medchron_job_resume" in held["way_out"], held
+        _resume(life, jid)
+        life.settle()
+        return observe(life, jid), life.acts, [row["argv"] for row in life.run.launches.rows]
+
+    got, acts, argvs = _scene(tmp_path, monkeypatch, body)
+    assert ("medchron_job_resume", "accepted") in acts
+    assert (got["state"], got["firm_messages"]) == ("delivered", 1)
+    assert len(argvs) == 2 and "--redo" not in argvs[1]
+
+
+def test_visit_check_holds_are_the_ones_the_broker_resumes():
+    """Every hold the visit check records starts with the broker's prefix, and
+    its resumable failure is not mistaken for one."""
+    from jobs.medchron.dag_visits import HELD, VISIT_CHECK_EXITS
+    from workspace_broker.medchron_resumable import VISIT_CHECK_HOLD_PREFIX, audit_gate_hold
+
+    holds = [why for outcome, why in VISIT_CHECK_EXITS.values() if outcome == HELD]
+    assert len(holds) == 2
+    assert all(audit_gate_hold({"state": "held", "reason": f"{why}; last output: x"}) for why in holds)
+    assert all(why.startswith(VISIT_CHECK_HOLD_PREFIX) for why in holds)
+    failed = [why for outcome, why in VISIT_CHECK_EXITS.values() if outcome != HELD]
+    assert failed and not any(why.startswith(VISIT_CHECK_HOLD_PREFIX) for why in failed)
 
 
 def test_3914_a_redo_reaches_the_stage_it_names(tmp_path, monkeypatch, real_lane_gate):

@@ -549,6 +549,42 @@ def test_a_job_held_at_the_audit_gate_resumes_through_the_same_verb(verbs):
         call(v, "medchron_job_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[])
 
 
+VISIT_CHECK_HOLD = (
+    "visit_check held: a number, drug or negation is not on a page its entry cites, or the entries leave out "
+    "more of their kept pages than the threshold, after the repair; the firm is told nothing; last output: "
+    "visit_check: HELD, 1 visit(s) or residual entries fail ({'number': 1}), 0 visit(s) without an entry"
+)
+
+
+def test_a_job_held_at_the_visit_check_resumes_through_the_same_verb(verbs):
+    """2026-12-07: a chronology held at the visit check on one residual entry
+    whose date its cited page's text layer misprinted. The cause was ours and
+    was corrected, and the verb refused the resume: the only way out was root
+    writing the daemon's marker by hand. Same marker, reason and redo rules."""
+    v, _ledger, queue = verbs
+    j = _held_job(v, VISIT_CHECK_HOLD)
+    out = call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="date widens to its page", redo=[])
+    marker = json.loads((queue / f".resume-{j}.json").read_text())
+    assert out["queued"] is True and marker["redo"] == [] and marker["reason"] == "date widens to its page"
+    with pytest.raises(PermissionError):
+        call(v, "medchron_job_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[])
+    repeat = VISIT_CHECK_HOLD.replace("a number, drug or negation is not on a page its entry cites", "a visit has")
+    other = _held_job(v, repeat, matter={"id": "m-9", "number": "2026-PI-109", "title": "Other v. Other"})
+    assert call(v, "medchron_job_resume", peer_uid=ROOT, job_id=other, reason="re-cut", redo=[])["queued"] is True
+
+
+def test_a_visit_check_hold_takes_no_release_and_no_limit_flag(verbs):
+    """The visit check's hold resumes as a plain re-run: it has no review to
+    release past and no dollar limit to have been raised."""
+    v, _ledger, queue = verbs
+    j = _held_job(v, VISIT_CHECK_HOLD)
+    with pytest.raises(ValueError, match="not held by the pre-delivery review"):
+        call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review=True)
+    with pytest.raises(ValueError, match="not held on a dollar limit"):
+        call(v, "medchron_job_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], limit_raised_by="Scott")
+    assert not (queue / f".resume-{j}.json").exists()
+
+
 BUDGET_HOLD = (
     "monthly_budget_usd: this run's projected cost added to the month's spend to date would exceed "
     "the monthly cost budget; the package was not started before compose"
@@ -666,6 +702,7 @@ def test_an_update_review_hold_resumes_through_the_same_verb(verbs):
         "per_job_cap_usd: this run's projected cost would exceed the job's cost cap before audit",
         "the per-job spending cap was reached (cap_usd)",
         "seat paused (sticky stop HARD_STOP)",
+        "a note naming visit_check held: in the middle is not a visit check hold",
         "",
     ],
 )

@@ -7,7 +7,9 @@ one spelling so a value is compared, never its spelling; ``number_keys`` and
 
 * ``fabrication(entry_paras, pages)``: per paragraph, a number on no cited
   page (``widen_to`` the other kept pages printing its labelled clinical
-  value, else the first kept page whose numbers hold it), a negation whose object words share no negated sentence on a
+  value, else the first kept page whose numbers hold it; in a residual entry a
+  full date, and only a date, widens to the nearest page of the cited page's own
+  file and residual request, ``near``), a negation whose object words share no negated sentence on a
   cited page (a word the sentence's label or the heading before it names counts: "Eyes: negative
   for itching" states "no eye itching"), a positive finding the cited pages state only negated (an
   instruction or a code's description on the page is no finding), and a citation of a page not
@@ -45,7 +47,7 @@ drug in it. That rests on the single request reading every print.
 from __future__ import annotations
 
 import re
-from typing import Any, Hashable, Iterable
+from typing import Any, Hashable, Iterable, Mapping
 
 from ..medchron.update.values import clinical_values, fact_number_list, fact_numbers, norm_number
 from ..medchron.visits.signals import date_spans
@@ -368,8 +370,26 @@ def unreadable(text: str) -> bool:
     return len(words) < 40 and letters + digits >= 500 and sum(map(len, words)) < 0.5 * letters
 
 
+def near(cited: list[Key], reach: Mapping[Key, Iterable[Key]] | None) -> list[Key]:
+    """The pages a held value off its cited pages may widen to in a residual entry: the
+    other pages of the cited pages' own file that the writer was given with them
+    (``VisitPages.reach``, one request's pages), nearest a cited page first."""
+    own = {c[0] for c in cited}
+    got = {pk for c in cited for pk in (reach or {}).get(c, ()) if pk not in cited and pk[0] in own}
+
+    def gap(pk: Key) -> tuple[int, int]:
+        return min(abs(pk[1] - c[1]) for c in cited if c[0] == pk[0]), pk[1]
+
+    return sorted(got, key=gap)
+
+
 def _number_problems(
-    i: int, para: str, cited: list[Key], pages: dict[Key, str], bare: bool = True
+    i: int,
+    para: str,
+    cited: list[Key],
+    pages: dict[Key, str],
+    bare: bool = True,
+    reach: Mapping[Key, Iterable[Key]] | None = None,
 ) -> list[dict[str, Any]]:
     pool = set().union(*(key_pool(pages[k]) for k in cited)) if cited else set()
     text = "\n".join(pages[k] for k in cited)
@@ -392,6 +412,13 @@ def _number_problems(
         widen = [pk for pk in others if any(cv in values(pages[pk]) for cv in cvs)] if cvs else []
         if bare:
             widen = widen or next(([pk] for pk in others if _on(k, pages[pk], held)), [])
+        elif _DATE_KEY.fullmatch(k) and not widen:
+            # A residual entry's full date (2026-12-07): the page it cites prints it misread in
+            # the text layer and another page of the same residual request prints it, read by
+            # the same rule as the cited pages (as printed, never fused). Dates only: an age or
+            # a dose without its unit is one short number, which a nearby page prints by chance
+            # (a pulse, a clock time), so those still hold on their cited page.
+            widen = next(([pk] for pk in near(cited, reach) if pk in pages and _on(k, pages[pk], True)), [])
         out.append(
             {
                 "para": i,
@@ -409,12 +436,15 @@ def fabrication(
     alias: dict[str, Hashable] | None = None,
     also: Iterable[Any] = (),
     bare: bool = True,
+    reach: Mapping[Any, Iterable[Any]] | None = None,
 ) -> list[dict]:
     """One dict per problem: ``{"para", "kind", "item", "widen_to"}``. `pages` is
     {(file, page): text} of the visit's KEPT pages; `also` the visit's other
     pages a citation may name (set-aside prints, addenda), carrying no text.
     `bare` False (a residual entry, whose pages are every packet's): a bare
-    number off its cited pages goes to the repair, never a widened citation."""
+    number off its cited pages goes to the repair, never a widened citation; a
+    held one (a date, an age, a dose) widens to the nearest page of the cited
+    page's own file and request (`reach`, ``near``) that prints it."""
     allowed = set(pages) | set(also)
     out: list[dict[str, Any]] = []
     for i, para in enumerate(entry_paras):
@@ -425,7 +455,7 @@ def fabrication(
             out.append({"para": i, "kind": "citation", "item": f"{k[0]} p. {k[1]}", "widen_to": None})
         cited = [k for k in cites if k in pages]
         text = "\n".join(pages[k] for k in cited)
-        out += _number_problems(i, para, cited, pages, bare)
+        out += _number_problems(i, para, cited, pages, bare, reach)
         findings = "\n".join(s for s in sentences(text) if N.counted_sentence(s))
         for s in sentences(para):
             if N.CODE.search(s):  # a code's description: its words are the code's
