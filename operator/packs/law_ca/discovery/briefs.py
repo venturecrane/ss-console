@@ -66,8 +66,13 @@ The firm's request, in the requester's own words: {ask}
 Your inputs folder holds:
 - matter/: every file on the matter (pleadings, discovery, correspondence, records; papers that came as email
   attachments are there too).
-- base/: the firm's own base document for discovery responses. Build every document on it.
-- examples/: finished responses the firm has delivered before. Follow their format and voice.
+- base/: the firm's own base document for discovery responses, from its Document Library. Build every
+  document on it. Where base/ holds more than one, a file's name says whose it is: use the one named for
+  the attorney responding in this matter, and the firm's when none is.
+- examples/: the firm's own finished responses, from its Document Library. Follow their format, their
+  wording for objections and dispositions, and their voice. A file's name says the kind of set and whose
+  it is: for each set follow the example of the same kind of set, the responding attorney's own first,
+  then the firm's. Where no example of a set's kind is there, follow the nearest and say so in "notes".
 - rules.txt: the firm's recorded rules for this work, numbered. Follow every one.
 
 {reading}

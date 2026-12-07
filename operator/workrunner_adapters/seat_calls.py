@@ -88,12 +88,32 @@ except (OSError, ValueError):
     print("@@SEAT@@" + json.dumps({"ok": True, "base": [], "examples": []}))
     raise SystemExit
 def blob(e):
-    return base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
+    data = base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
+    return {"data": data, "attorney": e.get("attorney"), "set_type": e.get("set_type")}
 mine = [e for e in doc.get("entries") or [] if isinstance(e, dict) and e.get("kind") == kind]
-base = [e for e in mine if e.get("contract") != "example"][:1]
+base = [e for e in mine if e.get("contract") != "example"]
 examples = [e for e in mine if e.get("contract") == "example"]
 print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples]}))
 """
+
+
+def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
+    """A library file's name in a job's inputs: whose it is and, for an example, the kind of set.
+
+    The firm keeps a base and examples for the firm and for each attorney whose papers differ (two formats
+    were found on the first firm, 2026-12-06), and an example for each kind of set; the name is how the
+    drafter tells them apart. Only letters, digits, spaces and dashes of the ledger's own words are kept.
+    """
+
+    def word(value: object, default: str) -> str:
+        kept = "".join(c if c.isalnum() or c in " -" else " " for c in str(value or "")).split()
+        return " ".join(kept) or default
+
+    whose = word(entry.get("attorney"), "firm")
+    if key == "base":
+        return f"base - {whose} - {n}.docx"
+    return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
+
 
 FILE_SCRIPT = """
 import json, os, sys
@@ -184,8 +204,8 @@ class RealSeat:
         done = self._root(["python3", "-I", "-c", LIBRARY_SCRIPT, SPECS, kind])
         got = self._payload(done.stdout)
         for folder, key in ((base_dir, "base"), (examples_dir, "examples")):
-            for i, b64 in enumerate(got.get(key) or []):
-                (Path(folder) / f"{key}-{i + 1}.docx").write_bytes(base64.b64decode(b64))
+            for i, entry in enumerate(got.get(key) or []):
+                (Path(folder) / library_name(key, i + 1, entry)).write_bytes(base64.b64decode(entry["data"]))
         return {
             "ok": bool(got.get("ok")),
             "base": len(got.get("base") or []),

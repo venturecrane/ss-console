@@ -178,3 +178,13 @@ def test_a_request_with_no_graph_id_on_the_seat_sends_no_note(monkeypatch: Any) 
     args = {"job": JOB, "request_ref": REF, "text": "t", "approved_by": "w"}
     assert seat("ask", {**args, "confirm": None}) == {"ok": False, "error": "no_request_email"}
     assert len(ran) == 1 and "jobs.note_by_smd" not in ran[0]  # the index read only: no text placed, no note
+
+
+def test_a_library_file_is_named_for_whose_it_is_and_the_kind_of_set() -> None:
+    from workrunner_adapters.seat_calls import library_name
+
+    assert library_name("base", 1, {"attorney": None}) == "base - firm - 1.docx"
+    assert library_name("base", 2, {"attorney": "j.doe"}) == "base - j doe - 2.docx"
+    named = library_name("examples", 3, {"attorney": "j.doe", "set_type": "special_interrogatories"})
+    assert named == "example - special interrogatories - j doe - 3.docx"
+    assert library_name("examples", 1, {"attorney": "../x", "set_type": None}) == "example - any set - x - 1.docx"
