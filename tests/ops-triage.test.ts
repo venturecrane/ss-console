@@ -94,7 +94,7 @@ if [ "$1" = bash ] && [ "\${2##*/}" = ops-workspace-size ] && [ "$3" = check ]; 
   cat "$HOME/size-out.txt"; exit "$(cat "$HOME/size-rc.txt")"
 fi
 if [ "$1" = python3 ] && [ "$2" = bin/miss-collect.py ]; then cat "$HOME/miss-out.txt"; exit "$(cat "$HOME/miss-rc.txt")"; fi
-if [ "$1" = claude ]; then cat "$HOME/agent-out.txt"; cat "$HOME/agent-err.txt" >&2; exit "$(cat "$HOME/agent-rc.txt")"; fi
+if [ "$1" = claude ]; then printf '%s\\n' "$#" > "$HOME/agent-argc"; cat > "$HOME/agent-stdin"; cat "$HOME/agent-out.txt"; cat "$HOME/agent-err.txt" >&2; exit "$(cat "$HOME/agent-rc.txt")"; fi
 if [ "$1" = python3 ] && [ "$2" = - ]; then
   cat >/dev/null
   printf '%s' "$3" > "$HOME/sent-subject"; cp "$4" "$HOME/sent-body"; printf '%s\\n' "$3" >> "$HOME/sent-all"
@@ -261,6 +261,27 @@ describe('ops-triage report subject', () => {
     const pinged = readFileSync(join(home, 'curl-log'), 'utf8')
     expect(pinged).toContain('https://hc.invalid/x/fail')
     expect(pinged).not.toMatch(/hc\.invalid\/x\s*$/m)
+  })
+
+  // 2026-12-05: 141 KB of waiting fixes went to the agent as one argument, past the kernel's 128 KB cap
+  // on a single argument; every run ended "Argument list too long" before the agent started and nothing
+  // was triaged for over a day. The prompt now goes in on stdin.
+  it('hands the agent its prompt on stdin, however many fixes are waiting', () => {
+    const home = mkdtempSync(join(tmpdir(), 'ops-triage-'))
+    homes.push(home)
+    mkdirSync(join(home, 'state', 'fixes'), { recursive: true })
+    const waiting = ('- WAITING-FIX-MARKER ' + 'x'.repeat(180) + '\n').repeat(1000)
+    writeFileSync(join(home, 'state', 'fixes', 'old.txt'), waiting)
+    runTriageSilently(REPORT, '', { home })
+    const stdin = readFileSync(join(home, 'agent-stdin'), 'utf8')
+    expect(stdin.length).toBeGreaterThan(128 * 1024)
+    expect(stdin).toContain('WAITING-FIX-MARKER')
+    expect(stdin).toContain("You are SMD's ops triage agent")
+    // No argument carries the prompt: every argument is a short flag or tool name.
+    expect(Number(readFileSync(join(home, 'agent-argc'), 'utf8'))).toBeLessThan(40)
+    expect(readFileSync(join(home, 'sent-subject'), 'utf8')).toBe(
+      '[SMD Ops] Triage: 1 handled, 2 need you'
+    )
   })
 
   it('keeps the window when the agent exits non-zero with text but no Subject line', () => {
