@@ -1,0 +1,122 @@
+"""A job meets new code: its kind's declaration changed between its claims. Builder C owns this file.
+
+A job continues when its saved version is the current one, or is in the new
+declaration's ``resumes_from`` and every step with a saved result in this
+generation still exists, and its inputs still pass the declaration
+(``kind_version_moved``). Otherwise help opens with
+``kind_version_incompatible``: a job is never run blind on code it was not
+written for. A kind with no loadable declaration at claim opens help with
+``kind_missing`` (D16).
+
+A job submitted while its kind could not be loaded carries version 0 and has
+run nothing, so the first declaration that loads adopts it, provided its
+inputs pass.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+
+from workrunner.core import events, help, store
+from workrunner.core.declaration import KindDecl
+from workrunner.core.runtime import Claim, Runtime
+
+NEVER_BOUND = 0  # intake.UNKNOWN_KIND_VERSION; restated so this module stays below intake
+
+
+def check_at_claim(rt: Runtime, claim: Claim) -> bool:
+    """True when the claim may run its steps on ``claim.decl``; False after opening help (claim released)."""
+    saved = int(store.job(rt.store.conn, claim.job_id)["kind_version"])
+    if saved == claim.decl.version:
+        return True
+    now = rt.now()
+    with rt.store.tx() as conn:
+        store.fence(conn, claim.job_id, claim.epoch)
+        problem = incompatibility(conn, claim.job_id, claim.generation, saved, claim.decl)
+        if problem is None:
+            conn.execute(
+                "UPDATE jobs SET kind_version = ?, max_attempts = ? WHERE id = ? AND lease_epoch = ?",
+                (claim.decl.version, claim.decl.max_attempts, claim.job_id, claim.epoch),
+            )
+            events.append(conn, claim.job_id, "kind_version_moved", now, {"from": saved, "to": claim.decl.version})
+            return True
+        help.open_help(
+            rt,
+            conn,
+            claim.job_id,
+            step=_cursor_step(conn, claim.job_id),
+            stop_code="kind_version_incompatible",
+            tried=problem,
+            now=now,
+            epoch=claim.epoch,
+        )
+    return False
+
+
+def incompatibility(conn: sqlite3.Connection, job_id: int, generation: int, saved: int, decl: KindDecl) -> str | None:
+    """Why a job saved on version ``saved`` cannot go on under ``decl``; None when it can."""
+    if saved != NEVER_BOUND and saved not in decl.resumes_from:
+        return f"version {decl.version} does not resume from version {saved}"
+    declared = {s.id for s in decl.steps}
+    rows = conn.execute(
+        "SELECT DISTINCT step FROM step_results WHERE job_id = ? AND generation = ? ORDER BY step",
+        (job_id, generation),
+    ).fetchall()
+    gone = [str(r[0]) for r in rows if str(r[0]) not in declared]
+    if gone:
+        return f"version {decl.version} no longer has steps {gone} that hold saved results"
+    unrun = _unrun_before_cursor(conn, job_id, decl)
+    if unrun is not None:
+        return unrun
+    try:
+        decl.validate_inputs(json.loads(store.job(conn, job_id)["inputs_json"]))
+    except ValueError as exc:
+        return f"version {decl.version} refuses the job's inputs: {exc}"
+    return None
+
+
+def _unrun_before_cursor(conn: sqlite3.Connection, job_id: int, decl: KindDecl) -> str | None:
+    """Resuming at the cursor skips every step ordered before it, so each must already hold a result.
+
+    A new version that adds a step before the job's cursor would otherwise
+    never run that step for this job, and the steps after it would read
+    nothing where the declaration promises its result.
+    """
+    cursor = store.job(conn, job_id)["cursor_step"]
+    if cursor is None:
+        return None  # the walk starts from the first step and runs whatever has no result
+    if cursor and cursor not in decl.order:
+        return f"version {decl.version} no longer has the step {cursor!r} the job stands at"
+    before = decl.order if not cursor else decl.order[: decl.order.index(cursor)]
+    held = {str(r[0]) for r in conn.execute("SELECT DISTINCT step FROM step_results WHERE job_id = ?", (job_id,))}
+    missing = [s for s in before if s not in held]
+    if missing:
+        return f"version {decl.version} has steps {missing} before the job's place that it never ran"
+    return None
+
+
+def on_kind_missing(rt: Runtime, job_id: int, epoch: int) -> None:
+    """At claim, the job's kind has no loadable declaration: help with ``kind_missing`` at the job's
+    cursor step (None when it never reached one). The job keeps its state until claimed (risk 6).
+    """
+    now = rt.now()
+    with rt.store.tx() as conn:
+        store.fence(conn, job_id, epoch)
+        kind = str(store.job(conn, job_id)["kind"])
+        help.open_help(
+            rt,
+            conn,
+            job_id,
+            step=_cursor_step(conn, job_id),
+            stop_code="kind_missing",
+            tried=f"no loadable declaration for kind {kind!r}",
+            now=now,
+            epoch=epoch,
+        )
+
+
+def _cursor_step(conn: sqlite3.Connection, job_id: int) -> str | None:
+    """The step the job stands at; None before its first step and after its last."""
+    cursor = store.job(conn, job_id)["cursor_step"]
+    return str(cursor) if cursor else None

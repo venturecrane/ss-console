@@ -1,0 +1,52 @@
+# A survey of an outside list, an agent that opens items until one matches, then one note sent.
+kind = "lookup"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+# What the found item must contain.
+[inputs.wanted]
+type = "str"
+
+# The stand-in model's replies, turn by turn (scenario table, D35): a test knob.
+[inputs.turns]
+type = "list"
+
+[inputs.note]
+type = "str"
+
+[cost]
+cap_micros = 1000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+
+[effects.send_note]
+text = "send one note about the item found"
+
+# Fresh: the outside list as it is now, run every generation.
+[[step]]
+id = "survey"
+mode = "code"
+fresh = true
+timeout_s = 30
+
+[[step]]
+id = "find"
+mode = "agent"
+paid = true
+reads = ["wanted", "turns"]
+after = ["survey"]
+check = true
+timeout_s = 30
+
+[[step]]
+id = "send"
+mode = "code"
+reads = ["note"]
+after = ["find"]
+effects = ["send_note"]
+timeout_s = 30

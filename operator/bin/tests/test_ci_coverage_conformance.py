@@ -926,6 +926,16 @@ def test_every_file_the_seat_image_copies_is_on_the_image_path_list() -> None:
 # -- ADR 0100 W3: artifacts leave the image trigger; base(S) reads the same list ----------
 
 
+def test_the_work_runner_runs_the_suites_and_builds_no_image() -> None:
+    """The rebuilt runner (docs/plans/job-runner/piece-1-frame.md) ships to no seat until
+    piece 2 gives it a publisher, so a change to it runs the suites and builds no image.
+    FALSIFIER: drop operator/workrunner/** from the artifact list and the first assertion
+    fails; drop it from the substrate list and the second does."""
+    path = "operator/workrunner/core/runner.py"
+    assert not _is_image_path(path)
+    assert _detect.relevant_paths([path], _detect.load_patterns(PATHS_FILE))
+
+
 def test_skills_left_the_image_trigger_but_not_the_suites() -> None:
     """A skills-only merge builds no image (a skills release ships it) and still runs
     the suites. FALSIFIER: drop operator/skills/** from the artifact list and the
