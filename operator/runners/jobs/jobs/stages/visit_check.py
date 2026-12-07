@@ -23,7 +23,11 @@ merge's joined ones, citations already ``(Exhibit N - p. M)``) and
   prints are not kept sections, so they never are either.
 * An entry no visit holds (a residual window's) gets the fabrication check
   against every page the packets carry, with the same widening, repair and
-  hold; it skips coverage, having no visit sections to cover.
+  hold; it skips coverage, having no visit sections to cover. A date, age or
+  dose it states that its cited page does not print (a text layer that
+  misreads the print the writer read from the image) widens to the nearest
+  page of the same file the writer's request carried that prints it
+  (``visit_check_rules.near``); a value no such page prints is not widened.
 * The pure checks live in ``visit_check_rules``.
 * Length (``medchron/visits/words``): a visit's entry over ``words.OVER``
   times the ceiling its packet stated is named in the repair request, told
@@ -158,6 +162,9 @@ class VisitPages:
     #: Pages no visit kept that print this visit's date (2026-12-05: the cut left some of a visit's own
     #: pages in the residual; its entry cites them truly). A citation of one counts as the visit's own.
     near: dict[Key, str] = field(default_factory=dict)
+    #: Under RESIDUAL: each page and the pages one writer request (a packet) carried with it, what a
+    #: residual entry's held value may widen to (``visit_check_rules.near``, 2026-12-07).
+    reach: dict[Key, set[Key]] = field(default_factory=dict)
 
 
 RESIDUAL = "residual"
@@ -196,10 +203,12 @@ def _also(v: dict[str, Any], exhibit: dict[str, int], ids: dict[str, int] | None
             for r in rows for p in r.get("pages") or []}  # fmt: skip
 
 
-def _read_packet(path: Path, exhibit: dict[str, int], v: VisitPages, ids: dict[str, int] | None = None) -> None:
+def _read_packet(path: Path, exhibit: dict[str, int], v: VisitPages, ids: dict[str, int] | None = None) -> set[Key]:
     """A packet's page texts into `v`, keyed (exhibit, page) where the file is
-    numbered: by the file id its header carries (``exhibit_ids``), else its name."""
+    numbered: by the file id its header carries (``exhibit_ids``), else its name.
+    Returns the keys it read."""
     name, fid, page = "", "", 0
+    read: set[Key] = set()
     for line in path.read_text(encoding="utf-8").splitlines():
         if m := re.match(r"=== FILE: (.+?) \(fileId ([^)]*)\) ===", line):
             name, fid = m.group(1), m.group(2).strip()
@@ -209,6 +218,8 @@ def _read_packet(path: Path, exhibit: dict[str, int], v: VisitPages, ids: dict[s
             k: Key = (_number(name, fid, exhibit, ids or {}), page)
             v.pages[k] = v.pages.get(k, "") + line + "\n"
             v.names[k] = name
+            read.add(k)
+    return read
 
 
 def visit_pages(run_dir: Path, rec: dict[str, Any], exhibit: dict[str, int]) -> dict[str, VisitPages]:
@@ -222,7 +233,12 @@ def visit_pages(run_dir: Path, rec: dict[str, Any], exhibit: dict[str, int]) -> 
     every = VisitPages(RESIDUAL, "", "")
     for row in rec.get("packets") or []:
         path = Path(run_dir) / str(row["file"])
-        _read_packet(path, exhibit, every, ids)
+        got = _read_packet(path, exhibit, every, ids)
+        if row.get("kind") == "residual":
+            # Only the residual writer's own request: a page that also holds a visit's lines is in
+            # that visit's packet too, and its pages were never put before the residual writer.
+            for k in got:
+                every.reach.setdefault(k, set()).update(got)
         v = out.get(str(row.get("vid") or ""))
         if v is not None and row.get("kind") == "visit":
             _read_packet(path, exhibit, v, ids)
@@ -327,7 +343,7 @@ def check(e: Entry, v: VisitPages, alias: dict[str, Hashable], cover: bool = Tru
     alias = own_names(v, alias)
     paras = [e.blocks[i] for i in e.paras()]
     seen = with_cited(e, v, alias) if cover else v
-    r = Result(problems=fabrication(paras, seen.pages, alias, v.also, bare=cover))
+    r = Result(problems=fabrication(paras, seen.pages, alias, v.also, bare=cover, reach=v.reach))
     r.widened = _rewidth(e, r.problems, alias)
     r.problems = unfixable(r.problems)
     r.missed = misses(e.text, v.pages.values()) if cover else []
@@ -368,7 +384,7 @@ def apply_repair(
     own = alias = own_names(v, alias)
 
     def problems(text: str) -> list[dict]:
-        return unfixable(fabrication([text], v.pages, alias, v.also, bare=bare))
+        return unfixable(fabrication([text], v.pages, alias, v.also, bare=bare, reach=v.reach))
 
     def ok(text: str, before: str = "") -> bool:
         got = problems(text)

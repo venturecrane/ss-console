@@ -5,9 +5,10 @@ took that module over the size ceiling: these rules are one decision, "may
 SMD restart this held job", read by the resume verb alone.
 
 A held job is parked by default (the daemon never re-runs one: re-running
-changes nothing but the audit log). Four kinds of hold are SMD's to restart:
+changes nothing but the audit log). Five kinds of hold are SMD's to restart:
 a hold at the final audit gate or another hold that is our own pipeline's
-(``audit_gate_hold``), a page-allowance hold with an approved overage
+(``audit_gate_hold``), a hold at the visit check (``VISIT_CHECK_HOLD_PREFIX``,
+in ``audit_gate_hold``), a page-allowance hold with an approved overage
 (``allowance_overage``), and a hold on a dollar limit SMD has raised
 (``limit_raised``).
 """
@@ -28,6 +29,10 @@ AUDIT_GATE_HOLD_PREFIX = "audit coverage:"
 #: ``update_review_settle.hold_line``). Pinned by
 #: `test_update_review_hold_reason_is_the_one_the_broker_resumes`.
 UPDATE_REVIEW_HOLD_PREFIX = "update_held: the independent review of the update"
+#: The visit check's holds (``dag_visits.VISIT_CHECK_EXITS``: a held class left
+#: after the repair, or a visit with more than one entry). Pinned by
+#: `test_visit_check_holds_are_the_ones_the_broker_resumes` (runner tests).
+VISIT_CHECK_HOLD_PREFIX = "visit_check held:"
 #: The dollar limits a held chronology can be resumed past once SMD raised them.
 DOLLAR_LIMIT_KEYS = ("monthly_budget_usd", "per_job_cap_usd")
 
@@ -57,6 +62,14 @@ def audit_gate_hold(row: dict[str, Any]) -> bool:
     # root on the seat, which writes its own marker); a bare resume settles the
     # held findings again by today's rules at $0 and holds again if any is left.
     if reason.startswith(UPDATE_REVIEW_HOLD_PREFIX):
+        return True
+    # The visit check held on an entry code could not prove against its pages
+    # (2026-12-07): a citation the check's widening did not yet reach, or an
+    # entry SMD corrects on the seat. Ours either way, and until then nothing
+    # restarted it short of root writing the daemon's marker by hand. The
+    # stage never finished, so the resume re-runs it in full on the corrected
+    # text (``visit_check_orig.originals``) and holds again if anything is left.
+    if reason.startswith(VISIT_CHECK_HOLD_PREFIX):
         return True
     # A stage refusal is a pipeline integrity stop the hold classifier already
     # pages to SMD as ours (``stage_refused``); once the fix ships, SMD resumes

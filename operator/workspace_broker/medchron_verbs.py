@@ -55,8 +55,10 @@ Peer gating, per verb:
                            job HELD on ``monthly_budget_usd`` or
                            ``per_job_cap_usd`` when the request carries
                            ``limit_raised_by`` (``jobs.medchron.allowance
-                           resume-limit``, after SMD raised it). Every other
-                           hold stays refused.
+                           resume-limit``, after SMD raised it); and a job HELD
+                           at the visit check (``visit_check held: ...``), which
+                           re-runs that check in full. Every other hold stays
+                           refused.
     medchron_allowance_credit
                            uid 0 only, with NO agent tool (2026-10-29). SMD
                            waives pages from the firm's cycle page allowance (a
@@ -93,6 +95,7 @@ from .cycle_window import AnchorInvalid
 from .medchron_resumable import (  # the prefixes are re-exported: tests and callers read them here
     AUDIT_GATE_HOLD_PREFIX as AUDIT_GATE_HOLD_PREFIX,
     UPDATE_REVIEW_HOLD_PREFIX as UPDATE_REVIEW_HOLD_PREFIX,
+    VISIT_CHECK_HOLD_PREFIX as VISIT_CHECK_HOLD_PREFIX,
     allowance_overage,
     audit_gate_hold,
     limit_raised,
@@ -415,7 +418,7 @@ class MedchronVerbs:
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
         """Ask the runner daemon to re-run a FAILED job, one HELD at the final
-        audit gate (`medchron_resumable.audit_gate_hold`), one HELD on the cycle
+        audit gate or the visit check (`medchron_resumable.audit_gate_hold`), one HELD on the cycle
         page allowance when the request carries SMD's approved overage
         (`allowance_overage`), or one HELD on a dollar limit SMD raised
         (`limit_raised`), from where it stopped.
@@ -454,7 +457,8 @@ class MedchronVerbs:
         raised = limit_raised(request, row)
         if overage is None and raised is None and row["state"] != "failed" and not audit_gate_hold(row):
             raise ValueError(
-                f"job {job_id} is {row['state']}, not failed; only a failed job or one held at the audit gate resumes"
+                f"job {job_id} is {row['state']}, not failed; only a failed job or one held at the audit gate "
+                "or the visit check resumes"
             )
         # The refusal a person cannot reasonably work out alone: a LATER job for
         # the same work may already have delivered it. `active_duplicate` does

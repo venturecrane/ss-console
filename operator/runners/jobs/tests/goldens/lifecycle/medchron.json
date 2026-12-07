@@ -4705,7 +4705,7 @@
       "second": null,
       "state": "held",
       "told_while_away": 0,
-      "way_out": ["audit_decide", "coverage_decide"],
+      "way_out": ["audit_decide", "coverage_decide", "medchron_job_resume"],
       "wiped": false
     },
     "running/exit.run.visit_check.3": {
@@ -4729,7 +4729,7 @@
       "second": null,
       "state": "held",
       "told_while_away": 0,
-      "way_out": ["audit_decide", "coverage_decide"],
+      "way_out": ["audit_decide", "coverage_decide", "medchron_job_resume"],
       "wiped": false
     },
     "running/exit.run.visit_check.75": {
