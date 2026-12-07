@@ -91,7 +91,7 @@ KIND_OF = {
     "memo": "legal_memo",
     "depo_outline": "depo_outline",
 }
-DEFAULT_CAP_USD = 20.0
+DEFAULT_CAP_USD = 30.0
 SHA256 = re.compile(r"[0-9a-f]{64}")
 #: The claim's wall clock (bin/ops-finisher-claim ``WR_WALL``, the same setting), at which
 #: bin/ops-workrunner-run stops this process; the runner stops taking steps this long before it, so the
