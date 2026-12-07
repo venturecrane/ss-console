@@ -13,7 +13,7 @@
         "enabled_kinds": []
       },
       "workrunner": {
-        "enabled_kinds": []
+        "enabled_kinds": ["discovery_response", "mediation_brief", "memo"]
       }
     }
   }

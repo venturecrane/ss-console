@@ -100,6 +100,16 @@ A message typed into a task session is a new turn for it: the session answers, e
 
 A workspace runs these only from the image it was last built with, so they reach a workspace at its next `bin/ops-workspace update <slug>`; that boot also adds the watch to a workspace whose schedule was made before it existed. The `--say` line reaches a laptop with its next session start (the tools sync).
 
+## Document requests the workspace finishes by itself
+
+For the kinds of document listed under `workrunner.enabled_kinds` in `operator/ops-machine/workspaces.json`, a firm's request is finished in its workspace with nobody at SMD involved. The request waits on the firm's seat. Every ten minutes `smd-ops` looks for one, wakes the workspace and starts the job there. The job reads the matter, the firm's Document Library and its recorded rules, writes and checks the document, files it once on the matter, and the Operator replies in the requester's thread. The agent that writes runs walled off as its own user: no network, no reach into the seat, the mailbox or the rest of the workspace.
+
+Ashton & Price has three kinds on since 2026-12-07: discovery responses, mediation briefs and memos. Revisions of a delivered document and every other kind are still finished by hand.
+
+When a job cannot finish, it stops, files and sends nothing more, and `team@smd.services` gets one email, "[SMD Ops] Finisher held", with the reason. The firm hears nothing from a held job, so that email is the signal to finish the request by hand in the workspace. The seat also pages `team@` once for each request of a switched-on kind when it starts waiting; that page is expected and needs no action.
+
+To switch a kind off, remove it from `enabled_kinds` in a merged change. Requests of that kind then wait on the seat until someone finishes them by hand, because the seat's own older drafting route for that kind stays closed (`operator/bin/lane-proof.sh <slug> status` shows it).
+
 ## The Claude accounts, and what happens at a usage limit
 
 The Captain has three Claude subscriptions, A, B and C (C, an Ultra plan, added 2026-11-21), each with its own usage limit. On 2026-11-08 the A&P workspace's account hit its weekly limit and every session there sat at Claude's limit prompt until the reset, while the other account went unused. Now a session that reaches the limit moves to the other account by itself, in the same window and the same conversation, with nobody typing.
