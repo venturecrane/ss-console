@@ -142,7 +142,7 @@ def run(sr: StageRun, d: Path, system: str, max_tokens: int) -> int:
     rc = _write(sr, d, rows, system, max_tokens)
     if rc:
         return rc
-    if not (d / RV.RECORD).exists():
+    if not RV.current(d):
         if RV.run(sr, d, rows, counts(d, rows)):
             rows = _rows(d)
             rc = _write(sr, d, rows, system, max_tokens)

@@ -62,7 +62,6 @@ word of the record (the threshold is set from it on the client workspace).
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 from collections import Counter
@@ -70,6 +69,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Hashable
 
+from .visit_check_orig import FILES, _atomic, originals, write
 from ..medchron.visits import words as W
 from . import compose_facts as CF
 from .visit_check_request import own_names, repair_request, request_pages, same_date, validator, with_cited
@@ -113,8 +113,7 @@ DEFAULT_HOLD = ("citation", "number", "repeats")
 REPAIR_CLASSES = ("citation", "number", "negation", "finding", "coverage", "length")
 REPAIR_LEVER = "visit_repair_on"
 DEFAULT_REPAIR_ON = ("citation", "number", "length")
-RECORD, ANSWERS, ORIG = "visit_check.json", "visit_answers", "visit_check"
-FILES = ("entries.md", "merged.md")
+RECORD, ANSWERS = "visit_check.json", "visit_answers"
 PROMPT = "visit-check-repair-system"
 
 __all__ = ["coverage", "fabrication", "run", "measure", "main"]
@@ -498,25 +497,6 @@ def run_visit(
 
 
 # ---- the stage ------------------------------------------------------------------------------
-def _atomic(path: Path, text: str) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
-
-
-def originals(d: Path, keep: bool) -> dict[str, str]:
-    """entries.md and merged.md as merge left them (saved once, so a resume asks the same requests)."""
-    out = {}
-    for name in FILES:
-        saved = d / ORIG / f"{name}.orig"
-        if not saved.is_file() and keep:
-            saved.parent.mkdir(parents=True, exist_ok=True)
-            _atomic(saved, (d / name).read_text(encoding="utf-8") if (d / name).is_file() else "")
-        src = saved if saved.is_file() else d / name
-        out[name] = src.read_text(encoding="utf-8") if src.is_file() else ""
-    return out
-
-
 @dataclass
 class Plan:
     entries: list[Entry]
@@ -654,7 +634,7 @@ def run(sr: Any) -> int:
         sr.log(f"visit_check: reported, not held: {row['reported_by_class']}")
     for name in FILES:
         text = "\n\n".join(e.text for e in p.entries if e.file == name)
-        _atomic(d / name, text + "\n\n" if text else "")
+        write(d, name, text + "\n\n" if text else "")
     rec["check"] = row
     _atomic(d / R.NAME, json.dumps(rec, indent=1) + "\n")
     sr.log(f"visit_check: delivered; {row['checked']} visits checked, {row['repaired']} repaired, "

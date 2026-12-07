@@ -358,3 +358,40 @@ def test_a_new_cut_clears_the_last_cuts_recut_cap_and_holds_so_its_map_recuts_ag
         (sr.d / f"map-{int(row['i']):02d}.md").write_text(text, encoding="utf-8")
     assert CV.run(sr, sr.d, "system", 1000) == CV.EXIT_HELD
     assert ran == [1, 1], "the second map re-cuts"
+
+
+def test_a_writer_date_no_visit_of_the_cut_has_moves_nothing_even_when_printed_as_a_heading():
+    """The redo's twins: a re-print of the 03/04 note carries a problem-list
+    line dated 09/20/2018; the writer named that date. No visit is on it, so
+    the section stays in its visit."""
+    files = moved_files()
+    files["a.pdf"] = files["a.pdf"].replace("Patient education", "Problem list - 09/20/2018\nPatient education")
+    c = CUT.cut(files)
+    m = Moves()
+    same = recut(c, [{"vid": "v001", "date": "2018-09-20", "file_id": "a.pdf", "page": 2}], moves=m)
+    assert sorted(same.visits) == sorted(c.visits) and m.moved == [] and m.refused
+
+
+def test_a_recut_from_older_rules_is_redone_once_from_its_recorded_inputs(tmp_path, monkeypatch):
+    """The held redo of 2026-12-06: its pass moved two re-prints to dates no visit has. A resume naming
+    ``map`` redoes the pass under today's rules from the record's own inputs; the answers of today's
+    packets no longer carry the writer's rows, so reading them would undo every good move too."""
+    ntv = "NOT-THIS-VISIT | 03/11/2025 | (FILE: a.pdf, p. 2) | the therapy summary is the next session"
+    sr, rows = cut_and_answer(tmp_path, {"v001": answer(entry("03/04/2025", "a.pdf"), conflicts=ntv),
+                                         "v002": answer(entry("03/11/2025", "b.pdf"))})  # fmt: skip
+    assert RV.run(sr, sr.d, rows, CV.counts(sr.d, rows)) is True
+    (sr.d / "map-03.md").write_text(answer(entry("03/11/2025", "a.pdf", 2)), encoding="utf-8")
+    p = sr.d / RV.RECORD
+    old = json.loads(p.read_text(encoding="utf-8"))
+    del old["rules"]
+    p.write_text(json.dumps(old), encoding="utf-8")
+    assert not RV.current(sr.d)
+    composed: list[list[int]] = []
+    monkeypatch.setattr(CV, "_compose", lambda _sr, _d, rs, *_a: composed.append([int(r["i"]) for r in rs]) or 0)
+    assert CV.run(sr, sr.d, "system", 1000) == 0
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    assert rec["rules"] == RV.RULES and rec["inputs"]["not_this_visit"], "the recorded inputs, not the answers"
+    assert rec["moves"]["moved"] and [r["i"] for r in CV._rows(sr.d)] == [3], "the same cut, packet 3 kept"
+    assert (sr.d / RV.PREV).is_file()
+    assert CV.run(sr, sr.d, "system", 1000) == 0 and RV.current(sr.d)
+    assert json.loads(p.read_text(encoding="utf-8")) == rec, "redone once"
