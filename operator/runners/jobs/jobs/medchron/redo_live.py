@@ -33,6 +33,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from ..child_file import write_for_child
+
 ASK = "redo-newer.ask"
 ANSWER = "redo-newer.answer"
 #: How long the child waits for the lane's answer: the lane answers within a
@@ -86,7 +88,8 @@ def answer(jobs: Path, read: Callable[[str], str]) -> int:
         nonce = _read(p).get("nonce")
         if not nonce or _read(p.parent / ANSWER).get("nonce") == nonce:
             continue
-        (p.parent / ANSWER).write_text(json.dumps({"nonce": nonce, "newer": read(p.parent.name)}), encoding="utf-8")
+        # Root writes it; the jobs-uid child reads it (``child_file``).
+        write_for_child(p.parent / ANSWER, json.dumps({"nonce": nonce, "newer": read(p.parent.name)}))
         n += 1
     return n
 
