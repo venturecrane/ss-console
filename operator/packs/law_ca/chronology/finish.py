@@ -122,7 +122,12 @@ def _row_checks(
     cells = row["cells"]
     written_date = values.date_of(cells[spec["date_column"]])
     texts = {pages.key(c["file"], c["page"]): src.text(pages.key(c["file"], c["page"])) for c in found}
-    out = [plan_value(src, "date", written_date, cites.date_page(found, written_date, texts))]
+    # An entry of undated pages states no date: there is none to confirm.
+    out = (
+        []
+        if row["date"] is None
+        else [plan_value(src, "date", written_date, cites.date_page(found, written_date, texts))]
+    )
     summary = cells[spec["summary_column"]]
     for fact in row["facts"]:
         pair = _fact_field(fact["value"], summary)
@@ -154,20 +159,42 @@ def _judged(src: Pages, planned: dict[str, Any]) -> dict[str, Any]:
     return planned if "outcome" in planned else check_value(src, planned)
 
 
+def written(ctx: Ctx) -> dict[str, Any]:
+    """The table's rows as written: the ``write`` result, or for the visit-facts method the ``check`` result
+    (its page check may have repaired an entry)."""
+    method = common.method(ctx.result_of("pages"))
+    return ctx.result_of("check" if method == common.VISIT_FACTS else "write")
+
+
+def _entries(ctx: Ctx, held: dict[str, Any], rows_from: dict[str, Any]) -> tuple[list[dict[str, Any]], list[Any]]:
+    """The entries the rows are written from and the groups that may share a row: ``whose``'s, or for the
+    visit-facts method one entry per visit, written by code."""
+    source = rows_from if common.method(ctx.result_of("pages")) == common.VISIT_FACTS else held
+    return source["entries"], source["groups"]
+
+
+def _earliest(dates: list[str | None]) -> str | None:
+    known = [d for d in dates if d]
+    return min(known) if known else None
+
+
 def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
-    planned, held, written = ctx.result_of("pages"), ctx.result_of("whose"), ctx.result_of("write")
-    by_id = {e["id"]: e for e in held["entries"]}
+    planned, held, written_rows = ctx.result_of("pages"), ctx.result_of("whose"), written(ctx)
+    entries, groups = _entries(ctx, held, written_rows)
+    by_id = {e["id"]: e for e in entries}
     client = {k for k, v in held["verdicts"].items() if v["verdict"] == "client"}
     src = Pages(ctx, planned["inventory"], planned["briefs"])
     rows, checks, holds = [], [], []
-    for i, row in enumerate(written["rows"]):
-        found, code = cites.row_cites(row, by_id, held["groups"], client)
+    for i, row in enumerate(written_rows["rows"]):
+        found, code = cites.row_cites(row, by_id, groups, client)
         if code is not None:
             holds.append({"row": i + 1, "code": code, "entries": row["entries"]})
             continue
         kinds = [{"has_text": src.pages[pages.key(c["file"], c["page"])].has_text} for c in found]
-        rows.append({**row, "cites": found, "page_kinds": kinds, "date": min(by_id[e]["date"] for e in row["entries"])})
-        checks += [{**c, "row": len(rows)} for c in _row_checks(src, rows[-1], found, written)]
+        rows.append(
+            {**row, "cites": found, "page_kinds": kinds, "date": _earliest([by_id[e]["date"] for e in row["entries"]])}
+        )
+        checks += [{**c, "row": len(rows)} for c in _row_checks(src, rows[-1], found, written_rows)]
     if holds:
         ctx.save({"holds": holds})
         first = holds[0]
@@ -188,10 +215,11 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     for n, row in enumerate(rows, start=1):
         mine = [c for c in checks if c["row"] == n]
         from_image = any(not k["has_text"] for k in row["page_kinds"])
-        cells = _mark(row, mine, written, words)
+        cells = _mark(row, mine, written_rows, words)
         finished.append({k: row[k] for k in ("entries", "cites", "date")} | {"cells": cells, "from_image": from_image})
     written_ids = {e for r in rows for e in r["entries"]}
-    missing = [{"date": e["date"], "provider": e["provider"]} for e in held["entries"] if e["id"] not in written_ids]
+    missing = [{"date": e["date"], "provider": e["provider"]} for e in entries if e["id"] not in written_ids]
+    missing += [{"date": n["date"], "provider": n["provider"]} for n in written_rows.get("no_row") or []]
     done = {"rows": finished, "checks": checks, "billing": billing, "not_written": missing}
     return Done({**done, "image_reads": len(src.seen), "image_runs": src.runs, "usage_micros": src.spent})
 

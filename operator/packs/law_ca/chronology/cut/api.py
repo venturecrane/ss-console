@@ -34,8 +34,9 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
 from packs.law_ca.chronology import pages as P, values
-from packs.law_ca.chronology.cut import cut as C, labels as L, signals as S, switches as SW
+from packs.law_ca.chronology.cut import cut as C, labels as L, packets as PK, signals as S, switches as SW
 from packs.law_ca.chronology.cut.canon import AliasCanon
+from packs.law_ca.chronology.pagecheck import words as PW
 from packs.law_ca.chronology.cut.sections import Page, Section
 
 
@@ -74,6 +75,11 @@ class Visit:
     kept: tuple[Part, ...] = ()
     #: The lines repeat prints add (addenda), each a part of the print that carries them.
     added: tuple[Part, ...] = ()
+    #: The visit's pages as the fact readers read them: one packet, or its parts in order (``packets``).
+    packets: tuple[str, ...] = ()
+    #: The visit's word ceiling: its kept pages and their kinds (``pagecheck.words.ceiling``, the firm's levers
+    #: at the old route's defaults).
+    words: int = 0
 
     @property
     def pages(self) -> tuple[tuple[str, int], ...]:
@@ -126,7 +132,10 @@ def _visit(v: C.Visit, order: dict[str, int]) -> Visit:
     kept = tuple(_part(s, order) for s in v.prints.kept)
     added = tuple(_part(a.section, order) for a in v.prints.addenda)
     key = S.facility_key(v.facility)
-    return Visit(v.vid, v.date, v.facility, key, _ordered(read, order), _ordered(aside, order), kept, added)
+    spans, aside_spans = _ordered(read, order), _ordered(aside, order)
+    words = PW.ceiling(len({(s.file_id, p) for s in v.prints.kept for p in s.pages}), {s.kind for s in v.prints.kept})
+    packets = tuple(PK.visit_packets(v, words))
+    return Visit(v.vid, v.date, v.facility, key, spans, aside_spans, kept, added, packets, words)
 
 
 def _ordered(addrs: set[tuple[str, int, int]], order: dict[str, int]) -> tuple[Span, ...]:
@@ -136,8 +145,10 @@ def _ordered(addrs: set[tuple[str, int, int]], order: dict[str, int]) -> tuple[S
 
 def _undated(sec: Section, n: int, order: dict[str, int]) -> Visit:
     fac = sec.facility or ""
-    spans = _ordered(_addrs([sec]), order)
-    return Visit(f"u{n:03d}", None, fac, S.facility_key(fac), spans, kept=(_part(sec, order),))
+    spans, vid = _ordered(_addrs([sec]), order), f"u{n:03d}"
+    words = PW.ceiling(len(sec.pages), {sec.kind})
+    packet = (PK.undated_packet(vid, sec, words),)
+    return Visit(vid, None, fac, S.facility_key(fac), spans, kept=(_part(sec, order),), packets=packet, words=words)
 
 
 def _files(pages: Iterable[Mapping[str, Any]]) -> list[tuple[dict[str, Any], list[Page]]]:

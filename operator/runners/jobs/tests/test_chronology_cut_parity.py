@@ -7,7 +7,8 @@ the cut recorded), and the cases below that only this file needs, goes through b
 the old route called it ({file: text with page marks}, a labeller, the firm's aliases and settings), the
 new one as the kind calls it (pages, the reader's rows, the birth date). Both must give the same visits
 (id, date, facility, the lines each reads and the lines it sets aside, every line addressed by file, page
-and line on its page), the same undated runs and the same residual pages with the same reasons.
+and line on its page; its word ceiling; its packets, the fact readers' text, character for character), the
+same undated runs and the same residual pages with the same reasons.
 
 Every file, name and date here is invented.
 """
@@ -21,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from jobs.medchron.visits import cut as OLD, labels as OLD_L, switches as OLD_SW
+from jobs.medchron.visits import cut as OLD, labels as OLD_L, packets as OLD_K, switches as OLD_SW, words as OLD_W
 from packs.law_ca.chronology.cut import api as NEW
 from packs.law_ca.tests import cut_support as cs
 
@@ -80,6 +81,10 @@ def _addr_map(text: str) -> dict[int, tuple[int, int]]:
     return out
 
 
+#: The old route's packet size (``packets.packet_chars`` of the firm's 128,000 output tokens).
+OLD_LIMIT = OLD_K.packet_chars(128_000)
+
+
 def _old(case: Case) -> tuple[list[Any], list[Any], dict[Any, str]]:
     assert case.aliases or not case.classes, "a case with firm settings names the firm's facilities too"
     cfg = _Cfg(case.classes) if case.classes else None
@@ -95,7 +100,10 @@ def _old(case: Case) -> tuple[list[Any], list[Any], dict[Any, str]]:
     visits = []
     for v in c.visits.values():
         read = addrs(v.prints.kept) | addrs(a.section for a in v.prints.addenda)
-        visits.append((v.vid, v.date, v.facility, sorted(read), sorted(addrs(a.section for a in v.set_aside) - read)))
+        aside = sorted(addrs(a.section for a in v.set_aside) - read)
+        words = OLD_W.ceiling(v)
+        packets = [p.text for p in OLD_K.visit_packets(v, OLD_LIMIT, words)]
+        visits.append((v.vid, v.date, v.facility, sorted(read), aside, words, packets))
     undated = [(u.facility or "", sorted(addrs([u]))) for fc in c.files for u in fc.undated]
     residual = {(str(fc.file["id"]), p): why for fc in c.files for p, why in fc.residual_pages.items()}
     return visits, undated, residual
@@ -119,7 +127,8 @@ def _new(case: Case) -> tuple[list[Any], list[Any], dict[Any, str]]:
     def addrs(spans: Any) -> list[tuple[str, int, int]]:
         return sorted((s.file, s.page, i) for s in spans for i in range(s.first, s.last))
 
-    visits = [(v.vid, v.date, v.facility, addrs(v.spans), addrs(v.set_aside)) for v in got.visits if v.date]
+    visits = [(v.vid, v.date, v.facility, addrs(v.spans), addrs(v.set_aside), v.words, list(v.packets))
+              for v in got.visits if v.date]  # fmt: skip
     undated = [(v.facility, addrs(v.spans)) for v in got.visits if v.date is None]
     return visits, undated, dict(got.residual)
 
