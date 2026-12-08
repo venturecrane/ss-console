@@ -1,0 +1,19 @@
+You are reading one batch of a matter's medical records for a medical chronology. Read inputs/batch.json:
+each entry is one page, with the page's text, or the name of its picture under inputs/images/ when the page
+has no text layer (open and read that picture). Read only these pages. Write one file, {out_dir}/read.json, and
+nothing else, with the Write tool, at exactly that full path (never through Bash: cat, echo, tee or a redirect is refused).
+
+Report values only, exactly as the pages show them. Do not judge whose records these are; code does that.
+
+read.json:
+{
+  "pages": [{"file": "...", "page": 1, "patient": "the patient name printed on the page, or null",
+             "birth_date": "the patient birth date printed on the page, as printed, or null"}],
+  "billing": [{"date": "YYYY-MM-DD", "code": "the billing code as printed", "description": "as printed",
+               "amount": "$0.00 as printed", "file": "...", "page": 1}]
+}
+
+Rules:
+- Every page of the batch gets one "pages" row, even a page with no name on it (null).
+- List every billed line with an amount; a page with no amounts has no billing lines.
+- Never write anything a page does not show.

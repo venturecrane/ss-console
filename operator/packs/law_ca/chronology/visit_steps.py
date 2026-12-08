@@ -17,10 +17,13 @@ passes through them at no cost, holding only its method, and reads nothing.
    heading lines and page titles alone.
 
 The page texts are kept once (``texts.json``) and the labels are the result, ``{file#page: row}``: exactly
-what ``cut.visits`` takes.
+what ``cut.visits`` takes. The pages whose transcription failed are listed (``failed_pages``) for the notes.
 
 ``visits`` (code) is the cut (``cut.cut_records``): the client's visits, each with its pages and its packet,
-then the runs of undated care pages no visit took, each a visit with no date; and the residual pages.
+then the runs of undated care pages no visit took, each a visit with no date; and the residual pages: each
+page no visit holds whole, with why ("billing", "nonrecord", "undated"), and each page some of whose lines no
+visit holds ("partial"). ``left_out`` gives the review notes every one but a billing page (the bills are read
+for the worksheet), and every page whose transcription failed.
 """
 
 from __future__ import annotations
@@ -160,7 +163,40 @@ def labels_step(ctx: Ctx) -> Outcome:
     done = {"method": common.VISIT_FACTS, "texts": common.ref(kept, "texts.json"), "labels": labels}
     done |= {"pages": len(mine), "transcribed": sum(not p.has_text for p in mine), "again": runs.again}
     done["text_pages"] = [p.key for p in mine if p.has_text]
+    done["failed_pages"] = [p.key for p in mine if texts[p.key] == FAILED_PAGE]
     return Done({**done, "usage_micros": runs.spent})
+
+
+def left_out(ctx: Ctx) -> list[dict[str, Any]]:
+    """The client's pages the method's chronology does not hold, for the review notes' "Pages left out", each
+    {"file", "page", "code"}: a page whose transcription failed, then the cut's residual pages (a non-record or
+    undated page no visit holds, a page with lines no visit holds), never a billing page. Nothing for a gist job."""
+    if common.method(ctx.result_of("pages")) != common.VISIT_FACTS:
+        return []
+    failed = list(ctx.result_of("labels").get("failed_pages") or [])
+    out = [{"file": k.rpartition("#")[0], "page": int(k.rpartition("#")[2]), "code": "transcription_failed"}
+           for k in failed]  # fmt: skip
+    out += [{"file": f, "page": p, "code": why} for f, p, why in ctx.result_of("visits")["residual"]
+            if why != "billing" and f"{f}#{p}" not in failed]  # fmt: skip
+    return out
+
+
+def bills_to_visits(ctx: Ctx, lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each billed line tied to its visit BY CODE (its ``entry``, the visit's id): the one dated visit of the
+    line's date whose facility key is the bill page's letterhead facility's, or one place with it
+    (``cut.signals.same_place``). A line no visit, or more than one, matches stays unmatched (None), as a gist
+    line the reader tied to no entry does. A gist job's lines are returned as they are."""
+    if common.method(ctx.result_of("pages")) != common.VISIT_FACTS:
+        return lines
+    texts = texts_of(ctx, ctx.result_of("labels"))
+    dated = [v for v in ctx.result_of("visits")["visits"] if v["date"]]
+    out = []
+    for line in lines:
+        key = CS.facility_key(CS.facility(texts.get(f"{line['file']}#{line['page']}", ""), None))
+        hits = [v["vid"] for v in dated if v["date"] == line["date"] and key and v["key"]
+                and (v["key"] == key or CS.same_place(v["key"], key))]  # fmt: skip
+        out.append({**line, "entry": hits[0] if len(hits) == 1 else None})
+    return out
 
 
 def texts_of(ctx: Ctx, labelled: dict[str, Any]) -> dict[str, str]:
@@ -191,5 +227,8 @@ def visits_step(ctx: Ctx) -> Outcome:
     near = {v.vid: [list(k) for k in got.printing(v.date)] for v in got.visits if v.date}
     visits = [_visit_json(v, ctx) for v in got.visits]
     residual = [[f, p, why] for (f, p), why in got.residual.items()]
+    residual += [
+        [f, p, "partial"] for (f, p), t in got.residual_text.items() if (f, p) not in got.residual and t.strip()
+    ]
     done = {"method": common.VISIT_FACTS, "visits": visits, "packets": common.ref(packets, "packets.json")}
     return Done({**done, "near": near, "residual": residual})

@@ -16,7 +16,8 @@ method (job.py); a gist job runs write_check.py as before.
    prose writer instead (``visit_prose``, key ``prose:<vid>.<part>``). Either way a paragraph an earlier one
    of the visit already holds is removed by code (``repeats``), as the old route's assembly did.
 
-``check`` (agent, then code): each entry through the page check (``pagecheck.run_visit``) against its visit's
+``check`` (agent, then code): each PROSE entry through the page check (``pagecheck.run_visit``), and every entry
+when ``PAGE_CHECK`` is on (it is off: the measured method ran none after the reviser), against its visit's
 pages and its word ceiling (``pagecheck.words``: the firm's levers at the old route's defaults, as no firm
 setting reaches the kind), with at most one repair run (key ``repair:<vid>``, brief ``repair``). An entry the check still holds
 stops the job at help with ``entry_held``, naming the visit and what was not found on its pages: nothing is
@@ -219,19 +220,21 @@ def _row(e: dict[str, Any], text: str, form: dict[str, Any]) -> dict[str, Any]:
     return {"entries": [e["id"]], "cells": cells, "facts": e["facts"]}
 
 
-#: The page check in the visit-facts flow. OFF: the measured method (the workspace's copy B, 0.58% of key facts
-#: missing) ran no page check after the reviser, so this flow runs none; its code and tests stay, to be turned
-#: on only if a practice run shows it helps.
+#: The page check of entries written from rows. OFF: the measured method (the workspace's copy B, 0.58% of key
+#: facts missing) ran no page check after the reviser; it is turned on only if a practice run shows it helps. A
+#: prose entry is checked either way: it has no rows, so nothing else checks its numbers against its pages.
 PAGE_CHECK = False
 
 
-def _page_check(ctx: Ctx, runs: Runs, cut: dict[str, Any], written: dict[str, Any]) -> tuple[dict[str, str], dict[str, Any]] | Outcome:  # fmt: skip
-    """Each entry through the page check with its one repair run; help on an entry it still holds."""
+def _page_check(ctx: Ctx, runs: Runs, cut: dict[str, Any], written: dict[str, Any], vids: set[str]) -> tuple[dict[str, str], dict[str, Any]] | Outcome:  # fmt: skip
+    """Each entry of `vids` through the page check with its one repair run; help on an entry it still holds."""
     texts = texts_of(ctx, ctx.result_of("labels"))
     ask = runs.asker("repair", "request.json", FB.repair(runs.version), FB.REPAIR, common.REPAIR_CEILING_MICROS)
     by_vid = {v["vid"]: v for v in cut["visits"]}
     final, checked = {}, {}
     for vid, text in written["entry_texts"].items():
+        if vid not in vids:
+            continue
         v = by_vid[vid]
         e = Entry(text.split("\n\n"), vid, vid)
         r = PC.run_visit(e, _visit_pages(v, texts, cut["near"].get(vid, [])), {}, ask, vid)
@@ -246,14 +249,17 @@ def check_visits(ctx: Ctx) -> Outcome:
     planned, cut, written = ctx.result_of("pages"), ctx.result_of("visits"), ctx.result_of("revise")
     runs = Runs(ctx, planned["briefs"])
     final, checked = dict(written["entry_texts"]), {}
-    if PAGE_CHECK:
+    prose = {vid for vid, s in written["written"].items() if s.get("prose")}
+    vids = set(final) if PAGE_CHECK else prose & set(final)
+    if vids:
         try:
-            got = _page_check(ctx, runs, cut, written)
+            got = _page_check(ctx, runs, cut, written, vids)
         except Failed as exc:
             return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
         if not isinstance(got, tuple):
             return got
-        final, checked = got
+        final |= got[0]
+        checked = got[1]
     form = written["form"]
     rows = [_row(e, final[e["id"]], form) for e in written["entries"]]
     spec = {k: form[k] for k in ("columns", "date_column", "summary_column", "source_column")}

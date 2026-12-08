@@ -23,15 +23,20 @@ headings and paragraphs, no citation), ``rows.txt`` (the whole row list, one ``R
 
 CODE, after every chunk of the visit:
 
-* the number check: every number an addition states must be printed on a page it cites; if one is not, the
-  WHOLE addition is dropped, never sent back and never held. An addition citing a page its chunk did not
-  show, or under a heading that is not an existing heading of the entry, is dropped the same way;
+* the number check, in the page check's reading (``pagecheck.reading``, as ``pagecheck.rules`` reads a
+  paragraph against its pages): every number an addition states must be among the numbers of the pages it
+  cites, each page's text as the CHUNK showed it (a page another visit shares vouches only with this visit's
+  lines). If one is not, the WHOLE addition is dropped, never sent back and never held. An addition citing a
+  page its chunk did not show, or under a heading that is not an existing heading of the entry, is dropped the
+  same way;
 * each kept addition is inserted after the last paragraph under its heading, cited to its file and pages by
-  code as every citation is;
+  code as every citation is, and its pages join the entry's cites, so the Source cell names them;
 * duplicates are removed: an addition proposed twice is inserted once, and a paragraph an earlier one already
   holds goes (``repeats``).
 
-The step's result counts, per visit and in all: proposed, dropped (and why), kept and inserted.
+The reviser only proposes: a chunk whose run leaves no usable answer twice proposes nothing, is counted
+(``empty``) and the step goes on. The step's result counts, per visit and in all: proposed, dropped (and why),
+kept, inserted and empty runs.
 """
 
 from __future__ import annotations
@@ -41,16 +46,17 @@ from typing import Any
 
 from packs.law_ca.chronology import common, repeats
 from packs.law_ca.chronology.facts import reading as RD, write as FW
-from packs.law_ca.chronology.facts.numbers import CITES, cite_text, number_keys
+from packs.law_ca.chronology.facts.numbers import CITES, cite_text, in_pool
 from packs.law_ca.chronology.pagecheck import reading as PR
 from packs.law_ca.chronology.facts.rows import Row
 from packs.law_ca.chronology.visit_facts import packets_of, row_of
 from packs.law_ca.chronology.visit_runs import Failed, Runs
-from packs.law_ca.chronology.visit_steps import passing, texts_of
+from packs.law_ca.chronology.visit_steps import passing
 from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
 
 ANSWER = "additions.json"
-COUNTS: tuple[str, ...] = ("proposed", "dropped_number", "dropped_page", "dropped_heading", "kept", "inserted")
+COUNTS: tuple[str, ...] = ("proposed", "dropped_number", "dropped_page", "dropped_heading", "kept", "inserted", "empty")
+Kept = tuple[str, str, str, tuple[int, ...]]
 
 
 def rows_text(rows: list[Row]) -> str:
@@ -61,11 +67,6 @@ def rows_text(rows: list[Row]) -> str:
 def fact_chunks(packets: list[str]) -> list[tuple[str, str]]:
     """(``<packet>.<chunk>``, the chunk's text) for every chunk the fact reading read, in its order."""
     return [(f"{p}.{c}", text) for p, packet in enumerate(packets) for c, text in enumerate(RD.chunks(packet))]
-
-
-def shown(chunk: str) -> set[tuple[str, int]]:
-    """The (file, page) marks a chunk shows."""
-    return {(file, p) for file, ps in RD.pages(chunk).items() for p in ps}
 
 
 def _valid(data: Any, _attempt: int) -> list[Any] | None:
@@ -97,25 +98,26 @@ def entry_text(entry: str, hd: FW.Headings) -> str:
     return "\n\n".join(out) + "\n"
 
 
-def judged(raw: Any, shown: set[tuple[str, int]], texts: dict[str, str], headings: set[str], hd: FW.Headings) -> tuple[str, Any]:  # fmt: skip
-    """One proposed addition: ("kept", (heading, text, file, pages)) or ("dropped_<why>", None)."""
+def judged(raw: Any, shown: dict[tuple[str, int], str], headings: set[str], hd: FW.Headings) -> tuple[str, Any]:
+    """One proposed addition: ("kept", (heading, text, file, pages)) or ("dropped_<why>", None). `shown` is each
+    page the chunk showed with its text there (``facts.reading.page_texts``)."""
     pages = raw.get("p") if isinstance(raw, dict) else None
     if not isinstance(raw, dict) or not isinstance(raw.get("file"), str) or not isinstance(pages, list):
         return "dropped_page", None
     cited = tuple(dict.fromkeys((raw["file"], p) for p in pages if type(p) is int))
     text = " ".join(str(raw.get("text") or "").split())
-    if not cited or len(cited) != len(pages) or not set(cited) <= shown or not text:
+    if not cited or len(cited) != len(pages) or not set(cited) <= set(shown) or not text:
         return "dropped_page", None
     heading = hd.canon_heading(str(raw.get("heading") or ""))
     if heading is None or heading not in headings:
         return "dropped_heading", None  # not an existing heading of the entry
-    printed = set().union(*(set(PR.number_keys(texts.get(f"{f}#{p}", ""))) for f, p in cited))
-    if not set(number_keys(text)) <= printed:
+    printed = set().union(*(PR.key_pool(shown[c]) for c in cited))
+    if not all(in_pool(k, printed) for k in PR.number_keys(text)):
         return "dropped_number", None  # the whole addition: never sent back, never held
     return "kept", (heading, text, raw["file"], tuple(p for _, p in cited))
 
 
-def inserted(entry: str, kept: list[tuple[str, str, str, tuple[int, ...]]], hd: FW.Headings) -> str:
+def inserted(entry: str, kept: list[Kept], hd: FW.Headings) -> str:
     """The entry with each kept addition after the last paragraph under its heading, each cited to its file and
     pages by code."""
     (date, facility), sections = _sections(entry, hd)
@@ -128,47 +130,61 @@ def inserted(entry: str, kept: list[tuple[str, str, str, tuple[int, ...]]], hd: 
     return "\n\n".join(out)
 
 
-def revise_entry(runs: Runs, vid: str, rows: list[Row], entry: str, texts: dict[str, str], hd: FW.Headings, packets: list[str]) -> tuple[str, dict[str, int]]:  # fmt: skip
-    """One entry's chunks run, its additions judged, the kept ones inserted; the entry and its counts."""
+def revise_entry(runs: Runs, vid: str, rows: list[Row], entry: str, hd: FW.Headings, packets: list[str]) -> tuple[str, dict[str, int], list[tuple[str, int]]]:  # fmt: skip
+    """One entry's chunks run, its additions judged, the kept ones inserted; the entry, its counts and the pages
+    its inserted additions cite."""
     counts = dict.fromkeys(COUNTS, 0)
-    keep: list[tuple[str, str, str, tuple[int, ...]]] = []
+    keep: list[Kept] = []
     brief = common.brief("revise", runs.version)
     headings = {h for s, _ in _sections(entry, hd)[1] if (h := hd.canon_heading(s)) is not None}
     for name, chunk in fact_chunks(packets):
         reads = [runs.text_input("entry.txt", entry_text(entry, hd)), runs.text_input("rows.txt", rows_text(rows)),
                  runs.text_input("pages.txt", chunk)]  # fmt: skip
-        for raw in runs.run(f"revise:{vid}:{name}", brief, reads, ANSWER, common.VISIT_WRITE_CEILING_MICROS,
-                            valid=_valid):  # fmt: skip
+        got_all = runs.run(f"revise:{vid}:{name}", brief, reads, ANSWER, common.VISIT_WRITE_CEILING_MICROS,
+                           valid=_valid, proposes=True)  # fmt: skip
+        counts["empty"] += got_all is None
+        for raw in got_all or []:
             counts["proposed"] += 1
-            why, got = judged(raw, shown(chunk), texts, headings, hd)
+            why, got = judged(raw, RD.page_texts(chunk), headings, hd)
             counts[why] += 1
             if got is not None and got not in keep:
                 keep.append(got)
     out = repeats.entry_without_repeats(inserted(entry, keep, hd))[0] if keep else entry
-    counts["inserted"] = sum(1 for _, text, _, _ in keep if text in out)  # a duplicate of a paragraph goes
-    return out, counts
+    went_in = [k for k in keep if k[1] in out]  # a duplicate of a paragraph goes
+    counts["inserted"] = len(went_in)
+    return out, counts, list(dict.fromkeys((f, p) for _, _, f, ps in went_in for p in ps))
+
+
+def _cited(entries: list[dict[str, Any]], added: dict[str, list[tuple[str, int]]]) -> list[dict[str, Any]]:
+    """The entries with each inserted addition's pages among their cites, for the Source cell."""
+    out = []
+    for e in entries:
+        have = [(c["file"], c["page"]) for c in e["cites"]]
+        more = [{"file": f, "page": p} for f, p in added.get(e["id"], []) if (f, p) not in have]
+        out.append({**e, "cites": [*e["cites"], *more]} if more else e)
+    return out
 
 
 def revise_step(ctx: Ctx) -> Outcome:
     if (passed := passing(ctx)) is not None:
         return passed
     planned, cut, merged, written = (ctx.result_of(s) for s in ("pages", "visits", "merge", "write"))
-    labelled = ctx.result_of("labels")
     runs = Runs(ctx, planned["briefs"])
     rows_of = {vid: [row_of(r) for r in rs] for vid, rs in json.loads(ctx.kept(merged["rows"])).items()}
-    texts, packets = texts_of(ctx, labelled), packets_of(ctx, cut)
+    packets = packets_of(ctx, cut)
     hd = FW.Headings(tuple(written["form"]["headings"]))
-    final, counts = dict(written["entry_texts"]), {}
+    final, counts, added = dict(written["entry_texts"]), {}, {}
     try:
         for vid, text in written["entry_texts"].items():
             if not rows_of.get(vid):
                 continue  # a prose entry: copy B revised only entries written from rows
             if ctx.should_pause():
                 return Retry()
-            final[vid], counts[vid] = revise_entry(runs, vid, rows_of[vid], text, texts, hd, packets[vid])
+            final[vid], counts[vid], added[vid] = revise_entry(runs, vid, rows_of[vid], text, hd, packets[vid])
     except Failed as exc:
         return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
     total = {k: sum(c[k] for c in counts.values()) for k in COUNTS}
     return Done(
-        {**written, "entry_texts": final, "additions": counts, "additions_total": total, "usage_micros": runs.spent}
+        {**written, "entry_texts": final, "entries": _cited(written["entries"], added), "additions": counts}
+        | {"additions_total": total, "usage_micros": runs.spent}
     )

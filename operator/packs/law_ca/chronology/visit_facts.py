@@ -10,6 +10,8 @@ pages (``facts.reading.chunks``). Per chunk, in the old route's order (``facts.v
    returned named a page the chunk does not show, it runs once more with the old route's note added
    (``:reread``), and that answer stands;
 2. the gap run on the chunk's pages and the rows found (key ``gap:<vid>:<packet>.<chunk>``, brief ``gap``).
+   It only adds rows, so one that leaves no usable answer twice adds none and is listed in the result's
+   ``empty``; a facts run that does is not (no rows is a real ending, the no-row rules').
 
 ``merge`` (code): each visit's rows, every fact once (``facts.visit.visit_rows``), numbered R1, R2, ... A
 visit with no row follows the old rule (``facts.visit.no_row``): rows were dropped, the job goes to help
@@ -47,8 +49,8 @@ def _chunk(runs: Runs, key: str, k: int, text: str, version: str) -> dict[str, A
                          "rows.json", common.FACTS_CEILING_MICROS, valid=RD.valid)  # fmt: skip
     gap_in = FV.gap_input(text, facts, k)
     gap = runs.run(f"gap:{key}", FB.gap(version), [runs.text_input("pages.txt", gap_in)], "rows.json",
-                   common.FACTS_CEILING_MICROS, valid=RD.valid)  # fmt: skip
-    return {"facts": facts, "gap": gap}
+                   common.FACTS_CEILING_MICROS, valid=RD.valid, proposes=True)  # fmt: skip
+    return {"facts": facts, "gap": gap if gap is not None else RD.valid({"rows": []})}
 
 
 def facts_step(ctx: Ctx) -> Outcome:
@@ -73,6 +75,7 @@ def facts_step(ctx: Ctx) -> Outcome:
         return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
     kept = common.keep_json(ctx, "facts.json", replies)
     done = {"method": common.VISIT_FACTS, "replies": common.ref(kept, "facts.json"), "again": runs.again}
+    done["empty"] = runs.empty
     return Done({**done, "usage_micros": runs.spent})
 
 
