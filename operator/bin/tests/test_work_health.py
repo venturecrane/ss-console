@@ -1467,6 +1467,22 @@ def test_a_job_the_workspace_handed_back_waits_again(lane, key):
     assert f"waiting for the work runner in the firm's workspace: {key}" in items[0].what
 
 
+@pytest.mark.parametrize("note", ["MEDCHRON_JOB_LANE_HELD", "MEDCHRON_JOB_SUBMITTED"])
+def test_the_chronologys_lane_note_is_read_in_either_shape(note):
+    """The lane gate's note is MEDCHRON_JOB_LANE_HELD since 2026-12-07; a job already waiting on the seat
+    carries the SUBMITTED note written before. FALSIFIER: skip the new row and a waiting chronology reads as
+    a queued job past its limit, never as the work runner's or a proof to run."""
+    rows = [
+        _job("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=2, minutes=1), job_id="M4"),
+        _row(note, NOW - timedelta(hours=2), job_id="M4", state="submitted", reason=f"lane_unproven: {CHRON}"),
+    ]
+    items = wh.job_items(SEAT, rows, CFG, NOW, revoked={CHRON})
+    assert _kinds(items) == ["job_held"]
+    assert f"waiting for the work runner in the firm's workspace: {CHRON}" in items[0].what
+    items = wh.job_items(SEAT, rows, CFG, NOW, revoked=set())
+    assert _kinds(items) == ["job_held"] and "waiting on SMD's proof run" in items[0].what
+
+
 def test_the_seats_authored_revocations_are_read_from_the_checkout(tmp_path):
     from bin.lib import work_health_revoked as rv
 

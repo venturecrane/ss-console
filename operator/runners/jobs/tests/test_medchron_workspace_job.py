@@ -59,7 +59,7 @@ def _waiting(life: Life, **kw: Any) -> str:
     jid = life.submit(**kw)
     life.tick()
     atype, meta = _newest(life, jid)
-    assert atype == "MEDCHRON_JOB_SUBMITTED" and meta["reason"] == f"lane_unproven: {KEY}"
+    assert atype == "MEDCHRON_JOB_LANE_HELD" and meta["reason"] == f"lane_unproven: {KEY}"
     return jid
 
 

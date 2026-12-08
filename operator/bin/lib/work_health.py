@@ -51,6 +51,11 @@ _CLOSED_REASONS = frozenset({"superseded", "closed", "cancelled", "canceled", "s
 IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RELEASED": "queued", "RUNNING": "running"}
 #: A running job's progress row: not a state, the instant it last moved (``Job.moved``).
 PROGRESS = "PROGRESS"
+#: The lane gate's note row. The chronology wrote it as a same-state SUBMITTED row until 2026-12-07
+#: (``medchron_take.LANE_HELD_AUDIT_TYPE``), and a job still waiting on a seat carries that shape; its
+#: LANE_HELD row is read as that note was. Another lane's LANE_HELD row is read from its card, as before.
+LANE_NOTE = "LANE_HELD"
+NOTE_AS_SUBMITTED = frozenset({"medchron"})
 ENDED_BAD = {"HELD": "held", "FAILED": "failed"}
 #: A state that is neither in flight nor ended: the records lane's reply waiting
 #: on SMD's review (``RECORDS_JOB_REVIEW``). Not graded as stuck; the lane's own
@@ -348,6 +353,8 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         if not match:
             continue
         state = match.group(2)
+        if state == LANE_NOTE and LANE_PREFIXES[match.group(1)] in NOTE_AS_SUBMITTED:
+            state = "SUBMITTED"  # read exactly as the same-state SUBMITTED note it replaced
         if state == PROGRESS:
             md = meta(row)
             if isinstance(md.get("job_id"), str) and md["job_id"]:

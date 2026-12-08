@@ -424,16 +424,23 @@ describe("a chronology the firm's workspace runs shows the firm one building lin
   // MEDCHRON_JOB_PROGRESS, and a release as MEDCHRON_JOB_RELEASED
   // (operator/workspace_broker/medchron_take.py). These are the rows of
   // test_medchron_allowance_overage.py's take-progress-wait-approval sequence.
-  it('a take, three cost notes, the wait and the approval read as one line', () => {
+  it('a whole workspace chronology reads as one start, one building line and the filing', () => {
+    // The rows of test_medchron_allowance_overage.py's replay: submitted, the lane gate's note, the
+    // take, three cost notes, the allowance wait, the approval, a release, the take again, delivered.
     const rows = [
       'MEDCHRON_JOB_SUBMITTED',
+      'MEDCHRON_JOB_LANE_HELD',
       'MEDCHRON_JOB_RUNNING',
       ...Array<string>(5).fill('MEDCHRON_JOB_PROGRESS'),
+      'MEDCHRON_JOB_RELEASED',
+      'MEDCHRON_JOB_PROGRESS',
+      'MEDCHRON_JOB_DELIVERED',
     ]
     const lines = rows.map((a) => clientSummaryFor(entry(a))).filter((s) => s !== null)
     expect(lines).toEqual([
       'Started a medical chronology package for a matter',
       'Is building a medical chronology package',
+      'Filed a medical chronology package on the matter',
     ])
   })
 

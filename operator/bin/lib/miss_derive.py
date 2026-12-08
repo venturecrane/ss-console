@@ -44,9 +44,7 @@ from bin.lib import miss_subs as subs
 from bin.lib import work_health as wh
 from bin.lib.miss_signature import UNKNOWN_RELEASE, Miss, Registry, clean
 
-_JOB_ROW = re.compile(
-    r"\A([A-Z]+)_JOB_(SUBMITTED|RUNNING|HELD|FAILED|DELIVERED|PROGRESS|REQUEST_ADDED|LANE_HELD|RELEASED)\Z"
-)
+_JOB_ROW = re.compile(r"\A([A-Z]+)_JOB_(SUBMITTED|RUNNING|HELD|FAILED|DELIVERED|PROGRESS|REQUEST_ADDED|LANE_HELD)\Z")
 _SET_PREFIX = re.compile(r"\Aset-\d+:")
 _STAGE = re.compile(r"[^a-z0-9_-]+")
 _REQ = re.compile(r"\A[\x21-\x7e]{1,200}\Z")
@@ -167,15 +165,24 @@ def _add(misses: list[Miss], m: Miss) -> None:
 class Deriver:
     """One pass over one seat's rows."""
 
-    def __init__(self, registry: Registry, rules: Optional[Rules] = None) -> None:
+    def __init__(
+        self, registry: Registry, rules: Optional[Rules] = None, workspace_keys: frozenset[str] = frozenset()
+    ) -> None:
         self.reg = registry
         self.rules = rules or Rules()
+        #: The lane keys the seat closed FOR the firm's workspace (its lane-proofs revoke them with
+        #: ``taken_by: workrunner``, ``work_health_revoked.revoked_keys``): a job waiting at that lane's
+        #: gate waits for the workspace on purpose, never a miss.
+        self.workspace_keys = workspace_keys
         self.jobs: dict[tuple[str, str], _Job] = {}
         self.loose: list[Miss] = []
         self.latest = UNKNOWN_RELEASE  # the newest release any row named
         #: (job or request, code) -> a stop's free sentence. Memory only, for the
         #: classifier in the workspace; never on a Miss, a report or a queue line.
         self.why: dict[tuple[str, str], str] = {}
+
+    def _workspace_lane(self, reason: str) -> bool:
+        return reason[len(LANE_HOLD) :].strip() in self.workspace_keys
 
     def _sub(self, code: str, run: dict[str, Any], md: dict[str, Any]) -> str:
         return self.reg.sub(code, run.get("sub") if "sub" in run else md.get("sub_code"))
@@ -223,12 +230,11 @@ class Deriver:
                                       job.release, ts, "smd"))  # fmt: skip
             else:
                 job.hands.append((ts, job.release))
-        noted = what in ("LANE_HELD", "RELEASED") or (what == "SUBMITTED" and "state" in md)
-        if noted and str(md.get("reason") or "").startswith(LANE_HOLD):
-            # A job waiting on its lane's proof (lane_proof.py): the broker's *_JOB_LANE_HELD row, the
-            # *_JOB_RELEASED row of a job the firm's workspace handed back to that wait, or the
-            # chronology's, which notes its waiting job on a SUBMITTED row carrying the state (no LANE_HELD
-            # type). A submission row has no state, so a reason on it is never a hold.
+        reason = str(md.get("reason") or "")
+        if what == "LANE_HELD" and reason.startswith(LANE_HOLD) and not self._workspace_lane(reason):
+            # A job waiting on its lane's proof (lane_proof.py; the broker's
+            # *_JOB_LANE_HELD row): a hold at the lane gate. Not on a lane the seat
+            # closed for the firm's workspace: that job waits for it on purpose.
             code = "lane_unproven"
             _add(job.misses, Miss(lane, job.kind or _kind(lane, md), "held", "lane_gate", code,
                                   subs.derive(self.reg, code, str(md["reason"])), job_id, job.request,

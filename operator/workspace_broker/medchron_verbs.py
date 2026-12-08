@@ -113,7 +113,7 @@ from .medchron_ledger import (
     validate_envelope,
     work_digest,
 )
-from .medchron_take import reply_in_code, workspace_audit_type
+from .medchron_take import record_audit_type, reply_in_code
 from .medchron_update import cited_block, delivered_count, delivered_refusal
 
 #: Addresses inside a free-text ``requested_by`` ("Christa Barrera
@@ -713,10 +713,10 @@ class MedchronVerbs:
             }
         if state == "delivered" and isinstance(fields.get("delivery"), dict):
             meta.update(medchron_redo.delivered_meta(fields["delivery"]))
-        # The workspace's release and its notes on a running job: rows of their own, never a second
-        # submission or a second "Is building" line on the firm's feed (``medchron_take``).
-        action = workspace_audit_type(before, state) or AUDIT_TYPE[state]
-        if action != AUDIT_TYPE[state]:
+        # The lane gate's note, the workspace's release, its notes on a running job and its take after a
+        # release: rows of their own, never a second "Started" or "Is building" line (``medchron_take``).
+        action = record_audit_type(before, state, lambda: self._db.was_released(job_id)) or AUDIT_TYPE[state]
+        if action != AUDIT_TYPE[state] and before.get("state") != state:  # a move, said from where
             meta["prev_state"] = before["state"]
         self._audit(action, run_meta.add(page_store_meta.add(meta, store), run), row["matter_id"])
         return {"ok": True, "job": self._db.project(row)}

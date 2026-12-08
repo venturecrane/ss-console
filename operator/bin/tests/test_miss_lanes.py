@@ -186,43 +186,62 @@ def test_the_retired_visit_once_ending_stays_known_for_rows_written_before_the_r
     assert reg.known("medchron", "visit_once")
 
 
-# -- a job's request and kind come from its submission only (2026-12-07) ---------------------
+# -- a chronology the firm's workspace runs (2026-12-07) ----------------------------------------
 
-TAKEN = "workrunner: taken by the firm's workspace (medical-chronology-maintainer)"
-NOTE = "lane_unproven: medical-chronology-maintainer"
+KEY = "medical-chronology-maintainer"
+TAKEN = f"workrunner: taken by the firm's workspace ({KEY})"
+NOTE = f"lane_unproven: {KEY}"
+#: The lane keys the seat's lane-proofs revoke FOR the firm's workspace (``taken_by: workrunner``).
+WORKSPACE = frozenset({KEY})
 
 
-@pytest.mark.parametrize(
-    "note",
-    [
-        # The lane gate's same-state note on a waiting chronology is a SUBMITTED row of its own.
-        {"state": "submitted", "reason": NOTE},
-        # A release written before RELEASED existed: a transition row, back to the waiting state.
-        {"state": "submitted", "prev_state": "running", "reason": NOTE},
-    ],
-)
-def test_a_later_submitted_row_never_blanks_the_jobs_request_or_kind(reg, note):
-    """FALSIFIER: let every SUBMITTED row set the request and the miss loses the
-    request it came from, so the hourly collector misattributes it."""
+def _whole(note: str) -> list[dict]:
+    """A chronology the workspace took, handed back, took again and delivered, as the seat wrote it:
+    ``note`` is the lane gate's row type, MEDCHRON_JOB_LANE_HELD now, MEDCHRON_JOB_SUBMITTED (with a state)
+    before 2026-12-07, which a job already waiting on the seat still carries."""
+    return [_row("MEDCHRON_JOB_SUBMITTED", 1, job_id=J1, request_ref="<chron@firm>", units=3),
+            _row(note, 2, job_id=J1, state="submitted", reason=NOTE),
+            _row("MEDCHRON_JOB_RUNNING", 3, job_id=J1, state="running", reason=TAKEN),
+            _row("MEDCHRON_JOB_PROGRESS", 4, job_id=J1, state="running", cents=40),
+            _row("MEDCHRON_JOB_RELEASED", 5, job_id=J1, state="submitted", prev_state="running", reason=NOTE),
+            _row("MEDCHRON_JOB_PROGRESS", 6, job_id=J1, state="running", reason=TAKEN),
+            _row("MEDCHRON_JOB_DELIVERED", 7, job_id=J1, state="delivered", pages=9, cents=300)]  # fmt: skip
+
+
+@pytest.mark.parametrize("note", ["MEDCHRON_JOB_LANE_HELD", "MEDCHRON_JOB_SUBMITTED"])
+def test_a_chronology_the_workspace_delivered_is_no_miss(reg, note):
+    """FALSIFIER: count the lane gate's note or the release on a lane the seat closed FOR the workspace, and
+    every chronology it delivers opens a fix report as held at the lane gate."""
+    d = md.Deriver(reg, workspace_keys=WORKSPACE).feed(_whole(note))
+    assert d.misses() == []
+    assert [(p.lane, p.job) for p in d.passes()] == [("medchron", J1)]
+
+
+def test_a_later_row_never_blanks_the_jobs_request_or_kind(reg):
+    """FALSIFIER: let every SUBMITTED row set the request and a miss loses the request it came from, so the
+    hourly collector misattributes it."""
+    rows = _whole("MEDCHRON_JOB_SUBMITTED")[:-1] + [
+        _row("MEDCHRON_JOB_FAILED", 8, job_id=J1, state="failed", reason="vision: x")
+    ]
+    (miss,) = md.Deriver(reg, workspace_keys=WORKSPACE).feed(rows).misses()
+    assert (miss.request, miss.kind, miss.code) == ("<chron@firm>", "medchron", "vision")
+
+
+def test_a_hold_on_a_lane_not_closed_for_the_workspace_is_a_miss_as_drafting_s_is(reg):
     rows = [_row("MEDCHRON_JOB_SUBMITTED", 1, job_id=J1, request_ref="<chron@firm>", units=3),
-            _row("MEDCHRON_JOB_RUNNING", 2, job_id=J1, state="running", reason=TAKEN),
-            _row("MEDCHRON_JOB_SUBMITTED", 3, job_id=J1, **note),
-            _row("MEDCHRON_JOB_FAILED", 4, job_id=J1, state="failed", reason="vision: x")]  # fmt: skip
-    misses = md.Deriver(reg).feed(rows).misses()
-    assert {(m.request, m.kind, m.code) for m in misses} == {
-        ("<chron@firm>", "medchron", "vision"),
-        # The note is the chronology's lane-gate hold, counted as the drafting lane's LANE_HELD row is.
-        ("<chron@firm>", "medchron", "lane_unproven"),
-    }
+            _row("MEDCHRON_JOB_LANE_HELD", 2, job_id=J1, state="submitted", reason=NOTE)]  # fmt: skip
+    (miss,) = md.Deriver(reg).feed(rows).misses()
+    assert (miss.request, miss.event, miss.stage, miss.code) == ("<chron@firm>", "held", "lane_gate", "lane_unproven")
 
 
-def test_a_released_row_keeps_the_jobs_request(reg):
-    rows = [_row("RECORDS_JOB_SUBMITTED", 1, job_id=J1, request_ref="<rec@firm>", requested_by="a@firm"),
-            _row("RECORDS_JOB_RUNNING", 2, job_id=J1, state="running", reason=TAKEN),
-            _row("RECORDS_JOB_RELEASED", 3, job_id=J1, state="queued", prev_state="running", reason=NOTE),
-            _row("RECORDS_JOB_FAILED", 4, job_id=J1, state="failed", reason="scope_unresolved: x")]  # fmt: skip
-    misses = md.Deriver(reg).feed(rows).misses()
-    assert {(m.request, m.kind, m.code) for m in misses} == {
-        ("<rec@firm>", "records", "scope_unresolved"),
-        ("<rec@firm>", "records", "lane_unproven"),  # handed back to the lane gate's wait: a hold there
-    }
+def test_the_old_shape_note_is_never_a_miss_as_on_main(reg):
+    """A SUBMITTED note (before 2026-12-07) was never counted, whatever the lane: unchanged."""
+    rows = [_row("MEDCHRON_JOB_SUBMITTED", 1, job_id=J1, request_ref="<chron@firm>", units=3),
+            _row("MEDCHRON_JOB_SUBMITTED", 2, job_id=J1, state="submitted", reason=NOTE)]  # fmt: skip
+    assert md.Deriver(reg).feed(rows).misses() == []
+
+
+def test_the_collector_reads_the_seats_workspace_lanes_from_its_lane_proofs():
+    from bin.lib import work_health_revoked as rv
+
+    assert KEY in rv.revoked_keys("ashton-price")  # the firm's own file, this checkout

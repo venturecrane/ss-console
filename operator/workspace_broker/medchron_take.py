@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any
+from typing import Any, Callable
 
 # The rule every lane shares lives in ``lane_take``; these names are its, kept here
 # for the chronology's readers.
@@ -42,6 +42,11 @@ RELEASED_AUDIT_TYPE = "MEDCHRON_JOB_RELEASED"
 #: the allowance, that approval): not a new start. Under MEDCHRON_JOB_RUNNING each showed the firm's
 #: portal another "Is building a medical chronology package" line; this row is kept off its feed.
 PROGRESS_AUDIT_TYPE = "MEDCHRON_JOB_PROGRESS"
+#: The lane gate's note on a waiting chronology, ``lane_unproven: <key>`` or its clearing (""), written
+#: in the same ``submitted`` state (``jobs/lane_proof.py``). Under MEDCHRON_JOB_SUBMITTED it showed the
+#: firm a second "Started a medical chronology package"; this row is kept off its feed. The drafting
+#: lane's twin is ``drafting_lane_held.LANE_HELD_AUDIT_TYPE``.
+LANE_HELD_AUDIT_TYPE = "MEDCHRON_JOB_LANE_HELD"
 
 
 def released(prev: str | None, state: str) -> bool:
@@ -49,15 +54,22 @@ def released(prev: str | None, state: str) -> bool:
     return (prev, state) == RELEASE_EDGE
 
 
-def workspace_audit_type(before: dict[str, Any] | None, state: str) -> str | None:
-    """The audit type of a record on a job the firm's workspace handles, when it is not the state's own:
-    RELEASED for the release, PROGRESS for any later record while the workspace runs it. None otherwise,
-    so the take and every old-route record keep the state's own type."""
+def record_audit_type(before: dict[str, Any] | None, state: str, was_released: Callable[[], bool]) -> str | None:
+    """The audit type of a chronology record when it is not the state's own, so the firm's feed shows one
+    "Started" and one "Is building" line however the job moved; None keeps the state's own type.
+
+    LANE_HELD: the lane gate's same-state note. RELEASED: the workspace handed the job back. PROGRESS: a
+    later record while the workspace runs it, and the take of a job it handed back before
+    (``was_released``, read only then): the firm already read that it is being built."""
     prev = (before or {}).get("state")
+    if prev == state == "submitted":
+        return LANE_HELD_AUDIT_TYPE
     if released(prev, state):
         return RELEASED_AUDIT_TYPE
     ours = str((before or {}).get("reason") or "").startswith(WORKRUNNER_PREFIX)
-    return PROGRESS_AUDIT_TYPE if prev == state == "running" and ours else None
+    if prev == state == "running" and ours:
+        return PROGRESS_AUDIT_TYPE
+    return PROGRESS_AUDIT_TYPE if (prev, state) == ("submitted", "running") and was_released() else None
 
 
 #: Who delivered, on a delivered row's ``delivery_json`` (``jobs.medchron.deliver_by_smd --by workrunner``).
@@ -88,9 +100,25 @@ class WorkspaceRelease:
     def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         guard_release(job_id, cur, state, fields, RELEASE_EDGE)
 
+    def was_released(self, job_id: str) -> bool:
+        """The workspace handed this job back before: a RELEASED row of it is on the ledger (the same
+        database file, ``audit_log``), so its next take is not a new start."""
+        conn = self._connect()  # type: ignore[attr-defined]
+        try:
+            hit = conn.execute(_RELEASED_SQL, (RELEASED_AUDIT_TYPE, job_id)).fetchone()
+        except sqlite3.OperationalError:
+            return False  # no audit table on this file yet: nothing was released
+        finally:
+            conn.close()
+        return hit is not None
+
+
+_RELEASED_SQL = "SELECT 1 FROM audit_log WHERE action_type=? AND json_extract(metadata,'$.job_id')=? LIMIT 1"
+
 
 __all__ = [
     "DEBIT_NOW",
+    "LANE_HELD_AUDIT_TYPE",
     "PROGRESS_AUDIT_TYPE",
     "RELEASED_AUDIT_TYPE",
     "RELEASE_EDGE",
@@ -100,7 +128,7 @@ __all__ = [
     "WORKSPACE_WAITING",
     "WorkspaceRelease",
     "debit_now",
+    "record_audit_type",
     "released",
     "reply_in_code",
-    "workspace_audit_type",
 ]

@@ -126,6 +126,60 @@ def test_with_neither_chronology_kind_listed_the_output_is_what_it_was(tmp_path:
     ]
 
 
+def _new_shape(rows: list[dict[str, object]]) -> list[dict[str, object]]:
+    """The same jobs as the broker writes them since 2026-12-07: the lane gate's same-state note on a waiting
+    chronology is MEDCHRON_JOB_LANE_HELD (workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE)."""
+    out = []
+    for r in rows:
+        md = json.loads(str(r["metadata"]))
+        same = r["action_type"] == "MEDCHRON_JOB_SUBMITTED" and md.get("state") == "submitted"
+        out.append({**r, "action_type": "MEDCHRON_JOB_LANE_HELD"} if same else r)
+    return out
+
+
+def test_the_lane_note_is_read_in_its_new_row_and_its_old(tmp_path: Path) -> None:
+    """A job already waiting on the firm's seat carries the old SUBMITTED note; a job noted after the release
+    carries MEDCHRON_JOB_LANE_HELD. FALSIFIER: read only one shape and those jobs are never offered (or a job
+    proven again, its note cleared, is offered anyway)."""
+    kinds = ["medical_chronology", "revise_medical_chronology"]
+    assert any(r["action_type"] == "MEDCHRON_JOB_LANE_HELD" for r in _new_shape(CHRON_ROWS))
+    assert _candidates(tmp_path, _new_shape(CHRON_ROWS), kinds) == _candidates(tmp_path, CHRON_ROWS, kinds)
+
+
+GIVEN = "01HCGGGGGGGGGGGGGGGGGGGGGG"  # taken, then handed back to wait (released)
+AGAIN = "01HCAAAAAAAAAAAAAAAAAAAAAA"  # taken, handed back, taken again (the re-take is a PROGRESS row)
+TAKEN = "workrunner: taken by the firm's workspace (medical-chronology-maintainer)"
+
+
+def _cycle(job: str, released_at: str, retake: bool) -> list[dict[str, object]]:
+    rows = [
+        _submitted("2031-03-04T09:00:00Z", job),
+        _m("2031-03-04T09:00:30Z", "LANE_HELD", job_id=job, state="submitted", reason=KEY_NEW),
+        _m("2031-03-04T09:10:00Z", "RUNNING", job_id=job, state="running", reason=TAKEN),
+        _m("2031-03-04T09:20:00Z", "PROGRESS", job_id=job, state="running", reason=TAKEN, cents=40),
+        _m(released_at, "RELEASED", job_id=job, state="submitted", prev_state="running", reason=KEY_NEW),
+    ]
+    if retake:
+        rows.append(_m("2031-03-04T11:58:00Z", "PROGRESS", job_id=job, state="running", reason=TAKEN))
+    return rows
+
+
+def test_a_job_handed_back_waits_like_any_noted_job(tmp_path: Path) -> None:
+    """FALSIFIER: skip RELEASED and the job's newest row is the take, so it is offered at once as an open
+    take; read it as SUBMITTED and it waits QUEUED_MINUTES like any noted job."""
+    old = _cycle(GIVEN, "2031-03-04T10:00:00Z", retake=False)
+    fresh = _cycle(GIVEN, "2031-03-04T11:59:00Z", retake=False)
+    assert _candidates(tmp_path, old, ["medical_chronology"]).splitlines() == [_line(GIVEN, "medical_chronology")]
+    assert _candidates(tmp_path, fresh, ["medical_chronology"]) == ""
+
+
+def test_a_job_taken_again_after_a_release_is_the_workspaces(tmp_path: Path) -> None:
+    """The take after a release is a PROGRESS row (no second "Is building" on the firm's feed): read as the
+    workspace's RUNNING take, offered as an open take whatever its age, like the first one."""
+    rows = _cycle(AGAIN, "2031-03-04T11:57:00Z", retake=True)
+    assert _candidates(tmp_path, rows, ["medical_chronology"]).splitlines() == [_line(AGAIN, "medical_chronology")]
+
+
 # -- the claim ------------------------------------------------------------------------------------------------
 
 

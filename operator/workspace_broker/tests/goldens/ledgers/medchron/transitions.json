@@ -3226,7 +3226,7 @@
       "submitted": {
         "audit": [
           {
-            "action_type": "MEDCHRON_JOB_SUBMITTED",
+            "action_type": "MEDCHRON_JOB_LANE_HELD",
             "matter_ref": "m-1",
             "metadata": {
               "cents": 0,

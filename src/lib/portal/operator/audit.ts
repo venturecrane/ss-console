@@ -195,6 +195,7 @@ export const AUDIT_ACTION_TYPES = [
   // 2026-12-07: the firm's workspace handed a chronology back to its lane gate's wait.
   'MEDCHRON_JOB_RELEASED',
   'MEDCHRON_JOB_PROGRESS',
+  'MEDCHRON_JOB_LANE_HELD',
   // SMD's root-only coverage bookkeeping for a chronology.
   'MEDCHRON_COVERAGE_BACKFILLED',
   'MEDCHRON_UNITS_BACKFILLED',

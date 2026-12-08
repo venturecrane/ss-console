@@ -334,6 +334,9 @@ ACCEPTED_ACTION_TYPES = frozenset(
         # SMD's approval of pages past the allowance, that approval
         # (operator/workspace_broker/medchron_take.py PROGRESS_AUDIT_TYPE).
         "MEDCHRON_JOB_PROGRESS",
+        # The lane gate's same-state note on a waiting chronology, or its clearing
+        # (operator/workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE).
+        "MEDCHRON_JOB_LANE_HELD",
         # SMD's root-only bookkeeping of what a chronology covers: a pre-record
         # chronology's coverage or its units registered, and coverage recomputed
         # (operator/workspace_broker/medchron_verbs.py).

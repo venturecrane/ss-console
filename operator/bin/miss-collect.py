@@ -58,6 +58,7 @@ from bin.lib import miss_derive as md
 from bin.lib import miss_history as mh
 from bin.lib import miss_signature as ms
 from bin.lib import miss_subs as mx
+from bin.lib import work_health_revoked
 
 EXIT_OK, EXIT_BAR, EXIT_ARGS, EXIT_SELFCHECK, EXIT_NO_REPLAY = 0, 1, 2, 3, 4
 REPO = Path(__file__).resolve().parents[2]
@@ -141,7 +142,9 @@ def _seats(path: Path) -> list[str]:
 
 def _seat_misses(slug: str, rows: list[dict], reg: ms.Registry, files: dict[str, str]) -> ch.Seat:
     """One seat's misses, with a hand finish inferred where its matter file feed is given."""
-    d = md.Deriver(reg).feed(rows)
+    # A job waiting at a lane the seat closed for the firm's workspace waits for it on purpose: no miss.
+    workspace = frozenset(work_health_revoked.revoked_keys(slug))
+    d = md.Deriver(reg, workspace_keys=workspace).feed(rows)
     misses = d.misses()
     if slug in files:
         misses += mx.hand_finishes(misses, d.facts(), mx.read_files(Path(files[slug])))
