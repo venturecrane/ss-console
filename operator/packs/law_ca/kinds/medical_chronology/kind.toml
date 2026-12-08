@@ -251,7 +251,7 @@ id = "cite"
 mode = "agent"
 paid = true
 reads = ["matter"]
-after = ["pages", "whose", "labels", "visits", "write", "check"]
+after = ["pages", "whose", "write", "check"]
 check = true
 timeout_s = 7200
 

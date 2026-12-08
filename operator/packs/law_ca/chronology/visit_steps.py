@@ -181,22 +181,16 @@ def left_out(ctx: Ctx) -> list[dict[str, Any]]:
     return out
 
 
-def bills_to_visits(ctx: Ctx, lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each billed line tied to its visit BY CODE (its ``entry``, the visit's id): the one dated visit of the
-    line's date whose facility key is the bill page's letterhead facility's, or one place with it
-    (``cut.signals.same_place``). A line no visit, or more than one, matches stays unmatched (None), as a gist
-    line the reader tied to no entry does. A gist job's lines are returned as they are."""
+def empty_reads(ctx: Ctx) -> list[dict[str, Any]]:
+    """The visits a gap run or a reviser run of which came back with no usable answer twice (the job went on
+    without it), in visit order, each {"date", "provider"}, for the review notes. Nothing for a gist job."""
     if common.method(ctx.result_of("pages")) != common.VISIT_FACTS:
-        return lines
-    texts = texts_of(ctx, ctx.result_of("labels"))
-    dated = [v for v in ctx.result_of("visits")["visits"] if v["date"]]
-    out = []
-    for line in lines:
-        key = CS.facility_key(CS.facility(texts.get(f"{line['file']}#{line['page']}", ""), None))
-        hits = [v["vid"] for v in dated if v["date"] == line["date"] and key and v["key"]
-                and (v["key"] == key or CS.same_place(v["key"], key))]  # fmt: skip
-        out.append({**line, "entry": hits[0] if len(hits) == 1 else None})
-    return out
+        return []
+    vids = {k.split(":")[1] for k in ctx.result_of("facts").get("empty") or []}
+    vids |= {vid for vid, c in (ctx.result_of("revise").get("additions") or {}).items() if c.get("empty")}
+    return [
+        {"date": v["date"], "provider": v["facility"]} for v in ctx.result_of("visits")["visits"] if v["vid"] in vids
+    ]
 
 
 def texts_of(ctx: Ctx, labelled: dict[str, Any]) -> dict[str, str]:

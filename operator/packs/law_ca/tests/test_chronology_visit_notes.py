@@ -65,3 +65,24 @@ def test_each_left_out_reason_has_its_line_and_an_undated_visit_reads_as_one() -
     assert "a.pdf p. 3 names no date of service" in notes and "a.pdf p. 4: some of its lines" in notes
     assert "A visit with no date of service (no facility named) was read" in notes
     assert "A visit of 03/04/2025 (Clinic) was read" in notes and "A visit of  (" not in notes
+
+
+def test_a_visit_whose_reviser_or_gap_run_came_back_empty_twice_is_named_in_the_notes(tmp_path: Path) -> None:
+    ctx = vs.Ctx(tmp_path)
+    ctx.over["revise:v002:0.0"] = {"additions.json": {"proposals": "none"}}  # and its :again
+    ctx.over["gap:v003:0.0"] = {"rows.json": {"none": True}}  # and its :again
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    notes = cs.text_of(cs.filed(ctx, NOTES))
+    line = "({}): its second read returned nothing; check that this visit is complete."
+    assert f"The visit of 04/02/2025 {line.format(vs.DESERT)}" in notes
+    assert f"The visit of 04/09/2025 {line.format(vs.DESERT)}" in notes
+    assert "03/04/2025 (NORTHGATE" not in notes.split("Readings that returned nothing", 1)[1]
+
+
+def test_a_visit_with_no_date_whose_read_came_back_empty_reads_as_one() -> None:
+    said = common.words(cs.KIND)
+    found = {"empty_reads": [{"date": "", "provider": said["no_facility"]}]}
+    assert "The visit with no date of service (no facility named): its second read returned nothing" in cs.text_of(
+        paper.review_notes(said, found)
+    )

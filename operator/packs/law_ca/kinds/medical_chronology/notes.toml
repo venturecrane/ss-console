@@ -67,6 +67,10 @@ not_written_line = "A visit of {date} ({provider}) was read from the records but
 not_written_undated_line = "A visit with no date of service ({provider}) was read from the records but is not in the chronology; check whether it belongs."
 no_facility = "no facility named"
 
+heading_empty_reads = "Readings that returned nothing"
+empty_read_line = "The visit of {date} ({provider}): its second read returned nothing; check that this visit is complete."
+empty_read_undated_line = "The visit with no date of service ({provider}): its second read returned nothing; check that this visit is complete."
+
 heading_checker = "From the independent check"
 check_not_on_page = "The entry of {row} may state something its pages do not show."
 check_wrong_date = "The entry of {row} may carry the wrong date."

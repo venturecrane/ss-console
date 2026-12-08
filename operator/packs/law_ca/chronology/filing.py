@@ -83,10 +83,8 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
             for name, files in held["co_client_pages"].items()
         ],
         "refused_merges": refused,
-        "not_written": [
-            {"date": values.us_date(m["date"]) if m["date"] else "", "provider": m["provider"] or words["no_facility"]}
-            for m in cited["not_written"]
-        ],
+        "not_written": [_visit(m, words) for m in cited["not_written"]],
+        "empty_reads": [_visit(m, words) for m in visit_steps.empty_reads(ctx)],
         "checker": checker,
         "exhibits_too_large": made["too_large"],
         "set_aside": ctx.result_of("pages")["set_aside"],
@@ -94,6 +92,11 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         "words": ctx.result_of("pages")["words"],
         "duplicates": _duplicates(ctx.result_of("pages")),
     }
+
+
+def _visit(m: dict[str, Any], words: dict[str, str]) -> dict[str, str]:
+    """A visit as a notes line names it: its date as written ('' when it has none) and its provider."""
+    return {"date": values.us_date(m["date"]) if m["date"] else "", "provider": m["provider"] or words["no_facility"]}
 
 
 def _duplicates(planned: dict[str, Any]) -> list[dict[str, Any]]:
