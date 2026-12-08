@@ -39,8 +39,9 @@ def _amount(value: Any) -> float | None:
 
 def naming(raw: Any, messages: int, joint: bool = False) -> dict[str, Any] | None:
     """One event as a read names it, or None when it is not an event at all (no kind the brief lists). On a
-    joint matter (``joint``: the index lists its plaintiffs) it carries the read's ``plaintiff_index``, an
-    index of 0 or more or None (joint or not stated); the seat enters it on a tab only when two reads agree."""
+    matter with more than one plaintiff (``joint``: the index lists its plaintiffs) it carries the read's
+    ``plaintiff``, the name it gives or None (joint or not stated): the seat enters the event only when the
+    name matches exactly one plaintiff's tab (runners/jobs/jobs/negotiation/enter_outcomes.py)."""
     if not isinstance(raw, dict) or raw.get("kind") not in KINDS:
         return None
     n = _int(raw.get("message"))
@@ -53,8 +54,8 @@ def naming(raw: Any, messages: int, joint: bool = False) -> dict[str, Any] | Non
         "by": str(raw.get("by") or "")[:MAX_BY],
     }
     if joint:
-        who = _int(raw.get("plaintiff_index"))
-        out["plaintiff_index"] = who if who is not None and who >= 0 else None
+        who = raw.get("plaintiff")
+        out["plaintiff"] = who.strip()[:MAX_BY] or None if isinstance(who, str) else None
     return out
 
 

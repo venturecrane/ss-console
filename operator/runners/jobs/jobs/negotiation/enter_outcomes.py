@@ -29,12 +29,17 @@ from pathlib import Path
 from typing import Any
 
 from .. import arrivals
-from . import decide, messages as msgs, notice as notice_mod, rows as rows_mod, scan as scan_mod, state as state_mod
+from . import decide, messages as msgs, notice as notice_mod, plaintiff as plaintiff_mod, rows as rows_mod
+from . import scan as scan_mod, state as state_mod
 from .place import FIRM_EMAIL, Outcome
 
 GAVE_UP = "the Operator could not read it after three tries"
 NO_TAB = "this file has no Negotiation Details tab"
 OTHER_PLAINTIFF = "the read names a plaintiff other than the first; only the first plaintiff's tab is written"
+UNNAMED_PLAINTIFF = (
+    "on a matter with more than one plaintiff an event is entered only when the reads name its plaintiff"
+    " and the name matches one plaintiff's tab"
+)
 
 
 @dataclass
@@ -51,21 +56,28 @@ class Context:
         return got if isinstance(got, dict) else {}
 
 
-def _reads(rd: dict[str, Any], host: int, multi: bool) -> tuple[list[list[decide.Named]], set[int]]:
-    """All three reads as ``decide`` takes them (``decide.named_from_json``), and on a matter with more
-    than one plaintiff's tab the messages a read put on a plaintiff other than the first: only the first
-    plaintiff's tab is written, so such an event is surfaced, never entered on the wrong tab."""
-    other: set[int] = set()
+def _reads(
+    rd: dict[str, Any], host: dict[str, Any], tabs: list[dict[str, Any]], multi: bool
+) -> tuple[list[list[decide.Named]], dict[int, str]]:
+    """All three reads as ``decide`` takes them (``decide.named_from_json``), and on a matter with more than
+    one plaintiff's tab why each message a read named was set aside. There a naming is kept only when its
+    ``plaintiff`` names exactly one tab and that tab is the first (the only one written: plaintiff.py), so
+    ``decide``'s two of three counts only reads that placed the event on that tab. A message set aside is
+    surfaced, never entered on the wrong tab (``matter_plan``)."""
+    aside: dict[int, str] = {}
     kept = []
     for read in rd["reads"]:
         keep = []
         for n in read:
-            if multi and n.get("plaintiff_index") not in (None, host):
-                other.add(n.get("message"))
-                continue
+            if multi:
+                tab = plaintiff_mod.tab_of(n.get("plaintiff"), tabs)
+                if tab is None or tab.get("plaintiff_index") != host.get("plaintiff_index"):
+                    if isinstance(n.get("message"), int):
+                        aside.setdefault(n["message"], OTHER_PLAINTIFF if tab is not None else UNNAMED_PLAINTIFF)
+                    continue
             keep.append(n)
         kept.append(keep)
-    return decide.named_from_json(kept), {m for m in other if isinstance(m, int)}
+    return decide.named_from_json(kept), aside
 
 
 def _event(o: Outcome, rd: dict[str, Any], doc: decide.Doc) -> dict[str, Any]:
@@ -220,14 +232,8 @@ def _failed(pm: _Matter, fid: str, meta: dict[str, Any]) -> None:
 
 
 def _plaintiff(pm: _Matter, rd: dict[str, Any], o: Outcome) -> str:
-    if not pm.multi:
-        return ""
-    named = [n for r in rd["reads"] for n in r if n.get("message") == o.message]
-    return (
-        str(pm.tab.get("name") or "")
-        if named and all(n.get("plaintiff_index") is not None for n in named)
-        else "all plaintiffs"
-    )
+    # On a matter with more than one plaintiff an entered event was matched to the first plaintiff's tab.
+    return str(pm.tab.get("name") or "") if pm.multi else ""
 
 
 def _no_tab(o: Outcome) -> Outcome:
@@ -250,13 +256,20 @@ def matter_plan(
     pm.counts["matters_seeded"] += int(m.seed)
     by_fid = {d["file_id"]: d for d in rm["docs"]}
     reads: dict[str, Sequence[Sequence[decide.Named]]] = {}
-    others: dict[str, set[int]] = {}
+    aside: dict[str, dict[int, str]] = {}
     for fid, doc in docs.items():
-        reads[fid], others[fid] = _reads(by_fid[fid], int(host.get("plaintiff_index") or 0), pm.multi)
+        reads[fid], aside[fid] = _reads(by_fid[fid], host, tabs, pm.multi)
     _plan, outcomes = decide.decide_batch(list(docs.values()), reads, host, ctx.firm, other)
-    for fid, msgs_other in others.items():
-        for mi in sorted(msgs_other):
-            outcomes.append(Outcome("surfaced", fid, mi, reason=OTHER_PLAINTIFF, channel="triage", votes=0))
+    # A message set aside is surfaced once, with that reason: in place of decide's own reason when decide
+    # surfaced it too (fewer than two reads were left), never when it was entered or already present.
+    for fid, why in aside.items():
+        for mi in sorted(why):
+            same = [o for o in outcomes if (o.file_id, o.message) == (fid, mi)]
+            if not same:
+                outcomes.append(Outcome("surfaced", fid, mi, reason=why[mi], channel="triage", votes=0))
+            for o in same:
+                if o.status == "surfaced":
+                    o.reason, o.channel = why[mi], "triage"
     outcomes = [o if tabs else _no_tab(o) for o in outcomes]
     listed = {str(f["id"]): f for f in m.files}
     # Oldest saved first, as ``decide.decide_batch`` placed them: a file's rows are written before a later one's.
