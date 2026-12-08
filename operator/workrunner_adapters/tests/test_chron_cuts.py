@@ -525,3 +525,38 @@ def test_pieces_past_the_room_their_shares_ask_are_refused_before_a_byte_is_writ
     _free(monkeypatch, 1_100_000)
     chron_pages.cut_pieces(pieces, tmp_path / "joined.pdf", FakeTools())
     assert json.loads((tmp_path / "joined.pdf").read_bytes())["pages"] == ["page 4", "page 4"]
+
+
+def _through_a_pattern(pymupdf: object, path: Path) -> None:
+    """Two pages; the first draws a heavy scan only through a tiling Pattern, which the weighing does not see."""
+    doc = pymupdf.open()  # type: ignore[attr-defined]
+    page = doc.new_page()
+    page.insert_image(pymupdf.Rect(0, 0, 1, 1), stream=_noise(pymupdf, 2000, 2000))  # type: ignore[attr-defined]
+    image = page.get_images()[0][0]
+    pattern = doc.get_new_xref()
+    doc.update_object(pattern, "<<>>")
+    doc.update_stream(pattern, b"q 612 0 0 792 0 0 cm /I Do Q")
+    for key, value in (
+        ("Type", "/Pattern"), ("PatternType", "1"), ("PaintType", "1"), ("TilingType", "1"),
+        ("BBox", "[0 0 612 792]"), ("XStep", "612"), ("YStep", "792"),
+        ("Resources", f"<< /XObject << /I {image} 0 R >> >>"),
+    ):  # fmt: skip
+        doc.xref_set_key(pattern, key, value)
+    doc.xref_set_key(page.xref, "Resources", f"<< /Pattern << /P0 {pattern} 0 R >> >>")
+    doc.update_stream(page.get_contents()[0], b"/Pattern cs /P0 scn 0 0 612 792 re f")
+    doc.new_page()
+    doc.save(str(path), garbage=4, deflate=True)
+
+
+def test_a_page_drawn_through_a_pattern_is_bounded_by_its_share_and_kept(tmp_path: Path) -> None:
+    # The second review (2026-12-08): a 12 MB scan drawn through a /Pattern weighed 42 bytes, and its cut
+    # was refused. The bound after a cut is the larger of what the pages are weighed to carry and their
+    # share of the source, so what the weighing cannot see is still allowed its share.
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    source = tmp_path / "via pattern.pdf"
+    _through_a_pattern(pymupdf, source)
+    assert chron_records.referenced_bytes(source, [1]) < 1024  # the weighing misses the pattern's image
+    records = _laid_real(tmp_path, source, 2)
+    cut = chron_pages.cut_pages(records, tmp_path / "cuts", "h1", [1], chron_records.Poppler())
+    assert cut.stat().st_size > chron_pages.CUT_FLOOR * 1.25  # the scan, whole: past the floor alone
+    assert _drawn(pymupdf, cut, 1)[1] == _drawn(pymupdf, source, 1)[1]  # rendered, the page is its source page

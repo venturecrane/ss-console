@@ -7,11 +7,13 @@ volume raises NoSpace before anything is written.
 
 A cut is weighed twice. Before: the room it needs is its pages' share of the source times CUT_FACTOR plus
 CUT_FLOOR, never the whole source (the volume's spare covers a page heavier than its share). After: a cut
-larger than what its pages really carry (``PdfTools.weighs``: their contents, the images they draw, their
-fonts and forms, each once) times CUT_MARGIN plus CUT_FLOOR is removed and refused (``CutRefused``,
+larger than what its pages carry times CUT_MARGIN plus CUT_FLOOR is removed and refused (``CutRefused``,
 ``cut_oversize``); a cut that size copied what its pages never use, and kept, it filled the volume
 (2026-12-07). A heavy page (a colour photograph of an injury, its scan lossless) is not refused for being
-heavier than its share of the file. A cut is the step's to remove once it
+heavier than its share of the file. What pages carry is the larger of their weight (``PdfTools.weighs``:
+their contents, the images they draw, their fonts and forms, each once) and their share of the file, since
+the weighing does not see an image drawn through a Pattern, a Shading or a Type3 font. A cut is the step's
+to remove once it
 has kept the exhibit (packs/law_ca/chronology/exhibits.py); asked again on a resume, it is cut again.
 """
 
@@ -170,7 +172,7 @@ def _cut(
         partial.unlink(missing_ok=True)
         raise CutRefused(UNREADABLE, f"{named(pieces)}: {exc}") from exc
     made = partial.stat().st_size
-    limit = int(sum(_carried(tools, path, pages) for path, pages in pieces) * CUT_MARGIN) + CUT_FLOOR
+    limit = int(sum(_carried(tools, path, pages, count) for path, pages, count in counted) * CUT_MARGIN) + CUT_FLOOR
     if made > limit:
         partial.unlink(missing_ok=True)
         raise CutRefused("cut_oversize", f"{named(pieces)} came out at {made} bytes, past {limit}")
@@ -213,12 +215,16 @@ def _size(path: Path) -> int:
     return path.stat().st_size if path.is_file() else 0
 
 
-def _carried(tools: PdfTools, path: Path, pages: list[int]) -> int:
-    """What ``pages`` of ``path`` really carry: a photo, its picture; a PDF, its pages' own objects."""
+def _carried(tools: PdfTools, path: Path, pages: list[int], count: int) -> int:
+    """What ``pages`` of ``path`` may carry: a photo, its picture; a PDF, the larger of its pages' own objects
+    as weighed and their share of the file. The weighing misses what a page draws through a Pattern, a
+    Shading or a Type3 font (a 12 MB scan drawn through a Pattern weighed 42 bytes and was refused, second
+    review 2026-12-08); the share still allows it, and a pooled file's cut is still far past both."""
     if path.suffix.lower() in IMAGES:
         return _size(path)
+    share = _size(path) * len(pages) // max(count, 1)
     try:
-        return tools.weighs(path, pages)
+        return max(tools.weighs(path, pages), share)
     except ToolFailed:
         return _size(path)  # unweighable: no larger than the file itself, plus the margin
 

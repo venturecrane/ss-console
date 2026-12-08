@@ -126,13 +126,22 @@ def _chronology(ctx: Ctx, words: dict[str, str]) -> tuple[bytes, str, str | None
 
 
 def _covered(planned: dict[str, Any], read: dict[str, Any]) -> list[dict[str, Any]]:
-    """Each planned file whose every page is in a settled batch, with the pages read of it."""
-    settled = {pages.key(p["file"], p["page"]) for b in planned["batches"] for p in b["pages"]}
-    settled = settled if len(read["batches"]) == len(planned["batches"]) else set()
+    """Each planned file whose every page is settled, with the pages read of it (what is debited).
+
+    A page is settled when it is in a settled batch, or when the seat could not render it (``unshown``): such
+    a page fails every time, and leaving its file uncovered had every later update read the file's other
+    pages again, paid for, and insert their visits twice (second review, 2026-12-08). It is never debited:
+    ``pages`` lists only the pages read. The notes name it to be read by hand. A file none of whose pages
+    could be read is not covered.
+    """
+    done = len(read["batches"]) == len(planned["batches"])
+    was_read = {pages.key(p["file"], p["page"]) for b in planned["batches"] for p in b["pages"]} if done else set()
+    unshown = {pages.key(u["file"], u["page"]) for u in planned.get("unshown") or []} if done else set()
     out = []
     for f in planned["files"]:
-        numbers = [p["page"] for p in f["pages"]]
-        if all(pages.key(f["file"], n) in settled for n in numbers):
+        keys = {p["page"]: pages.key(f["file"], p["page"]) for p in f["pages"]}
+        numbers = [n for n, k in keys.items() if k in was_read]
+        if numbers and all(k in was_read or k in unshown for k in keys.values()):
             out.append({"file": f["file"], "file_id": f["file_id"], "pages": numbers} | _email(f))
     return out
 
