@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -183,9 +184,12 @@ def test_the_workspaces_own_waits_are_mailed_once_whichever_cause_an_offer_meets
 
 
 def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, Path, Path]:
-    """A checkout with our four packages, a pin file, the real lane check, and a venv whose python reads them
-    (one ``outside`` the checkout when named) and a stand-in for every other module a lane imports (in
-    ``site``, beside the venv); a uv that records what it is asked, and exits ``uv_rc`` on an install."""
+    """A checkout with our four packages, a pin file, the real lane check, and a real venv (its own
+    site-packages, as the workspace's is) whose python reads them as editable installs do (one ``outside`` the
+    checkout when named) and a stand-in for every other module a lane imports (in ``site``, beside the venv); a
+    uv that records what it is asked, and exits ``uv_rc`` on an install. Never a wrapper around the python
+    running the tests: that one's site-packages is the host's (CI's holds a plain install of
+    connectors/_contract), and the lane check rightly reports a copy of ours there."""
     repo, venv, fake, site = tmp / "repo", tmp / "venv", tmp / "bin", tmp / "site"
     op = repo / "operator"
     (op / "requirements").mkdir(parents=True)
@@ -209,8 +213,9 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
         base = Path(paths[1 + list(ours).index(top)]) if top in ours else site
         (base / top).mkdir(parents=True, exist_ok=True)
         (base / top / (f"{sub}.py" if sub else "__init__.py")).write_text("")
-    # The venv's python reads the packages as an editable install would (-I is dropped: a stand-in only).
-    _exe(venv / "bin" / "python", f'[ "$1" = -I ] && shift\nPYTHONPATH={":".join(paths)} exec python3 "$@"')
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)  # noqa: S603 - this python, fixed arguments
+    venv_site = next((venv / "lib").glob("python3*/site-packages"))
+    (venv_site / "_fixture_editable.pth").write_text("\n".join(paths) + "\n")  # read under -I too
     _exe(fake / "uv", f'echo "$@" >> {tmp}/uv.log\ncase "$*" in *install*) exit {uv_rc} ;; esac')
     return repo, venv, fake
 
