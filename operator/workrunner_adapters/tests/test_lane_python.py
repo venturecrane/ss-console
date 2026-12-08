@@ -24,6 +24,9 @@ def _only_the_stood_in_imports(monkeypatch: pytest.MonkeyPatch) -> None:
     is read from, are the real-venv tests' subject (ops-machine/finisher/tests/test_workrunner_venv_copies.py)."""
     monkeypatch.setattr(lane_python, "installed_copies", lambda: [])
     monkeypatch.setattr(lane_python, "FRAME", ())
+    # The stand-in import_module replaces every import, sysconfig's own lazy one too (Python 3.15 reads its
+    # config vars on first use), so the site-packages is the stand-ins' own, never asked of sysconfig.
+    monkeypatch.setattr(lane_python, "_sites", lambda: [Path("/venv/lib/python3.13/site-packages")])
 
 
 #: Each lane's own code in the pack; every other file of the pack (shared modules, the document kinds) is
@@ -143,7 +146,9 @@ def test_a_stale_copy_of_the_jobs_runner_beside_an_editable_connector_and_contra
         if name.split(".")[0] == "jobs":
             return types.SimpleNamespace(__file__="/venv/lib/python3.13/site-packages/jobs/__init__.py")
         if name.split(".")[0] in lane_python.OURS:
-            return types.SimpleNamespace(__file__=str(OPERATOR / "connectors" / "x" / "__init__.py"))
+            top = name.split(".")[0]  # read from the folder its project builds it from
+            where = {"smokeball_connector": "smokeball", "records_contract": "_contract"}[top]
+            return types.SimpleNamespace(__file__=str(OPERATOR / "connectors" / where / top / "__init__.py"))
         return types.SimpleNamespace(__file__="/venv/lib/python3.13/site-packages/docx/__init__.py")
 
     monkeypatch.setattr(importlib, "import_module", from_where)
@@ -167,3 +172,24 @@ def test_the_check_of_every_lane_reports_a_pinned_module_any_lane_imports(monkey
     assert lane_python.main(["--check-all"]) == 1
     monkeypatch.setattr(importlib, "import_module", lambda name, *a: types.SimpleNamespace())
     assert lane_python.main(["--check-all"]) == 0
+
+
+def test_a_module_imported_from_the_jobs_venv_inside_the_checkout_is_a_copy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The workspace's jobs venv is operator/runners/jobs/.venv, inside the checkout: a module read from its
+    site-packages resolves under the checkout and is still an installed copy. Only the folder a project builds
+    the package from (runners/jobs/jobs) is the checkout's own source (2026-12-08)."""
+    import importlib
+
+    site = OPERATOR / "runners" / "jobs" / ".venv" / "lib" / "python3.13" / "site-packages"
+
+    def from_where(name: str, *a: Any) -> Any:
+        if name.split(".")[0] == "jobs":
+            return types.SimpleNamespace(__file__=str(site / "jobs" / "__init__.py"))
+        if name.split(".")[0] == "smokeball_connector":
+            return types.SimpleNamespace(__file__=str(OPERATOR / "connectors/smokeball/smokeball_connector/x.py"))
+        return types.SimpleNamespace(__file__=str(site / "docx" / "__init__.py"))
+
+    monkeypatch.setattr(importlib, "import_module", from_where)
+    monkeypatch.setattr(lane_python, "pins_current", lambda: True)
+    monkeypatch.setattr(lane_python, "_sites", lambda: [site])
+    assert lane_python.missing("drafting") == ["jobs (an installed copy, not this checkout)"]
