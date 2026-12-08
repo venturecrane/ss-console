@@ -1,0 +1,68 @@
+"""Which lane's driver a seat job is: a document job (seat_job.py), or a job of a lane with its own queue on
+the seat, one row of ``LANE_JOBS`` each (lane_sitting.py ``LaneJob``).
+
+A job already sat once keeps its lane's envelope in its home and goes straight to that lane. Otherwise the
+document queue is read first (``envelope``); a job not queued there is looked for in each lane's queue in
+the table's order, each read only when the one before has no such job.
+
+Adding a lane the firm's workspace runs is one row here (and its seat ops, its kind, its row in
+ops-machine/finisher/candidates.py); nothing else in this file changes.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from workrunner.ports.worker import Worker
+from workrunner_adapters import seat_chron_job
+from workrunner_adapters.lane_sitting import LaneJob
+from workrunner_adapters.seat_calls import SeatCall
+
+
+def _chronology(
+    job_id: str,
+    *,
+    home: Path,
+    seat: SeatCall,
+    make_worker: Callable[[], Worker],
+    cap_usd: float,
+    envelope: dict[str, Any] | None = None,
+) -> str:
+    """The chronology's own driver (its clients each run a runner job; its cap is the seat's, per client)."""
+    return seat_chron_job.run_chron(job_id, home=home, seat=seat, make_worker=make_worker, envelope=envelope)
+
+
+#: Every lane with its own queue on the seat, in the order a job not yet sat is looked for.
+LANE_JOBS: tuple[LaneJob, ...] = (
+    LaneJob(lane="chron", envelope_op="chron_envelope", envelope_file=seat_chron_job.ENVELOPE, driver=_chronology),
+)
+
+
+def lane_of_home(home: Path) -> LaneJob | None:
+    """The lane whose envelope this job's home keeps, or None (a job not yet sat, or a document job)."""
+    return next((lane for lane in LANE_JOBS if lane.kept(home)), None)
+
+
+def run_lane(
+    job_id: str, *, home: Path, seat: SeatCall, make_worker: Callable[[], Worker], cap_usd: float
+) -> tuple[str | None, dict[str, Any]]:
+    """(the ending, {}) when the job is one of a lane in ``LANE_JOBS``; else (None, the document queue's
+    answer for it) for seat_job to go on with."""
+    kept = lane_of_home(home)
+    if kept is not None:
+        return kept.run(job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd), {}
+    got = seat("envelope", {"job": job_id})
+    if got.get("ok") or got.get("error") != "not_queued":
+        return None, got
+    for lane in LANE_JOBS:
+        found = seat(lane.envelope_op, {"job": job_id})
+        if found.get("ok"):
+            return lane.run(
+                job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd, envelope=found["job"]
+            ), {}
+    return None, got
+
+
+__all__ = ["LANE_JOBS", "lane_of_home", "run_lane"]

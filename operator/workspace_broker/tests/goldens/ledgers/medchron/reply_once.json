@@ -14,6 +14,7 @@
     "matter_id": "m-1",
     "matter_number": "2026-PI-101",
     "pages": 30,
+    "pages_debit": 0,
     "reason": null,
     "redo_of": null,
     "reply_key": "reply",

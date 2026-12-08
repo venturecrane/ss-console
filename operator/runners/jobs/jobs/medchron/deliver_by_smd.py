@@ -242,31 +242,40 @@ def parse_record(rec: Any, *, workrunner: bool = False) -> dict[str, Any]:
     if "pages" in rec and _int(rec, "pages") != pages:
         raise Refused(f"record.pages is {rec['pages']} but record.read lists {pages} pages read")
     cents = _int(rec, "cents")
-    # Whether the job's agent ran metered (on the firm's key) or on SMD's subscription, as the workspace
-    # recorded it. A record that does not say is taken as metered. A metered run that read pages at no
-    # cost reported none: refused, as before 2026-12-07. A run on the subscription costs the firm nothing.
+    delivery["metered"] = _metered(rec, pages, cents)
+    delivery["pages_read"] = read
+    unread = _covered_unread(rec)
+    if unread:
+        delivery["covered_unread"] = sorted(unread)
+    counts = _note_counts(rec)
+    if counts:
+        delivery["counts"] = counts
+    documents = _int(rec, "documents") if "documents" in rec else len(read)
+    return {"documents": documents, "pages": pages, "cents": cents, PAGES_DEBIT: True, **out}
+
+
+def _metered(rec: dict[str, Any], pages: int, cents: int) -> bool:
+    """Whether the job's agent ran metered (on the firm's key) or on SMD's subscription, as the workspace
+    recorded it. A record that does not say is taken as metered. A metered run that read pages at no cost
+    reported none: refused, as before 2026-12-07. A run on the subscription costs the firm nothing."""
     metered = rec.get("metered", True)
     if not isinstance(metered, bool):
         raise Refused("record.metered is true (the agent ran on the firm's key) or false (on SMD's subscription)")
     if pages and not cents and metered:
         raise Refused("record.cents is 0 with pages read on a metered run: the run's recorded cost is required")
-    delivery["metered"] = metered
-    delivery["pages_read"] = read
-    unread = _covered_unread(rec)
-    if unread:
-        delivery["covered_unread"] = sorted(unread)
-    # The review notes' counts the reply states (``delivered_matter.medchron``), each
-    # optional: counts only, never a row or a file name.
+    return metered
+
+
+def _note_counts(rec: dict[str, Any]) -> dict[str, int]:
+    """The review notes' counts the reply states (``delivered_matter.medchron``), each optional: counts
+    only, never a row or a file name."""
     counts = {k: _int(rec, k) for k in NOTE_COUNTS if k in rec}
     notes = rec.get("notes")  # the same counts as ``notes: {unconfirmed, from_image}``
     if notes is not None:
         if not isinstance(notes, dict) or set(notes) - set(NOTES_ALIAS):
             raise Refused(f"record.notes may carry only {sorted(NOTES_ALIAS)}, each a count")
         counts.update({NOTES_ALIAS[k]: _int(notes, k) for k in notes})
-    if counts:
-        delivery["counts"] = counts
-    documents = _int(rec, "documents") if "documents" in rec else len(read)
-    return {"documents": documents, "pages": pages, "cents": cents, PAGES_DEBIT: True, **out}
+    return counts
 
 
 def _page_numbers(rec: dict[str, Any]) -> dict[str, list[int]] | None:

@@ -161,6 +161,18 @@ def test_it_lists_the_accounts_it_holds_a_token_for_in_order_by_name(
     assert wall["ran"] == []
 
 
+def test_a_fourth_account_is_read_and_the_machines_order_is_honoured(
+    wall: dict[str, Any], monkeypatch: Any, capsys: Any
+) -> None:
+    # 2026-12-08: the Captain added account D and set the workspace's order to "D C B A".
+    with (wall["home"] / ".claude-oauth").open("a") as fh:
+        fh.write("export CLAUDE_OAUTH_TOKEN_D=tok-account-d\n")
+    (wall["home"] / ".claude-account-order").write_text("D C B A\n")
+    assert _main(wall, monkeypatch, capsys, "--accounts") == (0, "D B A\n")  # C holds no token here
+    rc, _ = _run_job(wall, monkeypatch, capsys, "D")
+    assert rc == 0 and wall["ran"][-1][1]["env"]["CLAUDE_CODE_OAUTH_TOKEN"] == "tok-account-d"
+
+
 def test_a_link_or_another_users_file_is_never_read(wall: dict[str, Any], monkeypatch: Any, capsys: Any) -> None:
     real = wall["home"] / ".claude-oauth"
     real.rename(wall["home"] / "elsewhere")

@@ -156,15 +156,16 @@ def _owned_copy(src: str, dst: str, user: str) -> None:
 
 
 def _ops_file(path: str) -> str:
-    """The text of ``path`` when it is a regular file owned by OPS_USER, opened without following a link; else
-    "" (root reads it, so a link ops left there must not point root at another file)."""
+    """The text of ``path`` when it is a regular file owned by OPS_USER or root (a person on the Machine as root
+    may write the account order), opened without following a link; else "" (root reads it, so a link ops
+    left there must not point root at another file)."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
         return ""
     with os.fdopen(fd, "rb") as fh:
         info = os.fstat(fh.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != pwd.getpwnam(OPS_USER).pw_uid:
+        if not stat.S_ISREG(info.st_mode) or info.st_uid not in (pwd.getpwnam(OPS_USER).pw_uid, 0):
             return ""
         return fh.read(1 << 16).decode("utf-8", "replace")
 

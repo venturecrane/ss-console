@@ -49,7 +49,7 @@ new version of that file id, in place (seat_calls ``file_version``), so the next
 revision in the thread still finds one document per set; any other document is
 filed new in the delivered folder.
 
-A medical chronology (the chronology lane's own queue) is seat_chron_job.py's; ``--dry`` is dry_sitting.py.
+A job of a lane with its own queue (a medical chronology) is sitting_lanes.py's; ``--dry`` is dry_sitting.py.
 
 A second run of the same job continues the same runner state (the job is
 submitted under the seat's job id), so nothing is filed or sent twice, and a
@@ -400,17 +400,11 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     marker = home / "delivered.json"
     if marker.exists():
         return "already_delivered"
-    from workrunner_adapters import seat_chron_job  # a chronology's driver, which builds on this one
+    from workrunner_adapters.sitting_lanes import run_lane  # a chronology's and a records request's drivers
 
-    if seat_chron_job.is_chronology(home):
-        return seat_chron_job.run_chron(job_id, home=home, seat=seat, make_worker=make_worker)
-    got = seat("envelope", {"job": job_id})
-    if not got.get("ok") and got.get("error") == "not_queued":
-        chron = seat("chron_envelope", {"job": job_id})
-        if chron.get("ok"):
-            return seat_chron_job.run_chron(
-                job_id, home=home, seat=seat, make_worker=make_worker, envelope=chron["job"]
-            )
+    lane_end, got = run_lane(job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd)
+    if lane_end is not None:
+        return lane_end
     if not got.get("ok"):
         return f"envelope_{got.get('error')}"
     job = got["job"]

@@ -87,10 +87,9 @@ from workrunner_adapters.seat_scripts import (
 )
 
 SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
-#: The ops that only read the seat. One whose connection failed is asked again inside the run, READ_TRIES
-#: times READ_PAUSE_S apart: a revision's first read failed once on the twin and passed asked again alone
-#: (2026-12-06). A write (file, file_version, stop, deliver, ask) is asked once: it may have landed.
-READS = frozenset({"envelope", "pull_files", "pull_matter", "library", "rules", "read_sha"}) | CHRON_READS
+#: The ops that only read the seat, asked again READ_TRIES times READ_PAUSE_S apart when the connection fails (a
+#: first read failed once on the twin, 2026-12-06). A write (file, stop, deliver, ask) is asked once: it may have landed.
+READS = frozenset("envelope pull_files pull_matter library rules read_sha".split()) | CHRON_READS
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
 
