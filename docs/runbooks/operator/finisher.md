@@ -133,7 +133,18 @@ first, so an install stopped part way reads as stale). It changes nothing in a
 venv that is already right: the pins the checkout's, our own packages read from
 the checkout, and every module any lane imports importable, the pinned
 third-party ones too (the lists are `lane_python.py`'s `NEEDED`, the one place
-they are written).
+they are written), and no copy of a package of ours in its site-packages. A
+plain (not editable) install of the operator project or a wheel leaves such
+copies (`workrunner`, `packs` and the rest that `operator/pyproject.toml`
+builds); they are stale from the next pull, and a child started without the
+runner's PYTHONPATH would run them. A refresh removes each one, by its
+distribution where that is one of our projects, else its folder
+(`lane_python.py --copies` lists them). A copy another distribution owns (a
+third party's folder that shares one of our names) is never removed. Anything
+left, or a removal that failed, stops the refresh before it installs, naming
+it, and the job waits `needs_smd:workrunner_stale_install`: as ops, read the
+`installed copies remain` lines in the run's log and remove or uninstall what
+they name by hand.
 
 Before the driver starts, `bin/ops-workrunner-run`:
 
@@ -152,8 +163,10 @@ Before the driver starts, `bin/ops-workrunner-run`:
   (`~/logs/workrunner-<job>-a<n>.log`) says which check stopped it;
 - asks the jobs venv whether it can run the claimed job's own lane
   (`python -m workrunner_adapters.lane_python --check-kind <kind>`): every
-  module the lane imports, our own packages read from the checkout, and the
-  pins the checkout's. A chronology is never held for the records contract.
+  module the lane imports, our own packages read from the checkout (the runner
+  itself too), no copy of ours installed in the venv even where the checkout
+  shadows it, and the pins the checkout's. A chronology is never held for the
+  records contract.
   If not, it runs `ops-jobs-venv`, all under one lock beside the venv
   (`.venv.lock`, ignored by git), so a second claim checks again there and
   never refreshes under another job's check. Still not right, the job waits
@@ -242,7 +255,7 @@ What clears it:
 | `waiting_allowance`                                                                                            | Approve the pages on the seat, as root with the jobs venv: `python -m jobs.medchron.allowance approve <job> --by NAME` (`--dry-run` first; `decline` refuses them). The 2026-10-28 entry in the handbook's incident-response page says what the approval records. The workspace takes the job again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `needs_smd:<code>`                                                                                             | The code names what is missing (for example `example_needed`: the firm's Document Library has no chronology base or example; `no_new_records`: an update found no records newer than the delivered chronology; `named_file_not_read`: a file the request names could not be read). Settle it, and the workspace looks again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `needs_smd:workrunner_checkout_stuck`                                                                          | The workspace's `~/dev/ss-console` is not on a commit main had, or cannot fetch. The run's log (`~/logs/workrunner-<job>-a<n>.log`) names the check. As ops on the workspace: `git -C ~/dev/ss-console status`; put changes and any commit of its own on a branch, back on main; or, for a fetch that has failed for a day, `git -C ~/dev/ss-console fetch origin main` and fix what it prints (the network, the credential). The next offer runs the job. A stale git lock (the log says `cannot lock ref ... File exists` or `Unable to create ... index.lock`) does not show in `git status`: with no git process running (`pgrep -u ops git` prints nothing), remove the `.lock` file under `~/dev/ss-console/.git` that the log names, and the next offer runs. |
-| `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install`, `needs_smd:workrunner_lock_timeout` | The jobs venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-finisher-claim list` for a claim still refreshing, then `/opt/ops/bin/ops-jobs-venv ~/dev/ss-console`, read what it prints (a package index or the disk), fix that, and run it again until it says `jobs venv ready` or `current`. The next offer runs the job.                                                                                                                                                                                                                                                                                                                                                                    |
+| `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install`, `needs_smd:workrunner_lock_timeout` | The jobs venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-finisher-claim list` for a claim still refreshing, then `/opt/ops/bin/ops-jobs-venv ~/dev/ss-console`, read what it prints (a package index or the disk, or `installed copies remain`: remove what it names; a `conflict` line is another distribution's folder, see "The work runner's python"), fix that, and run it again until it says `jobs venv ready` or `current`. The next offer runs the job.                                                                                                                                                                                                                            |
 
 ## A held claim
 
