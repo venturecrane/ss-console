@@ -35,8 +35,3 @@ text = "The independent check did not cover this; review it by hand before servi
 
 [notes.no_disposition]
 text = "The response to this request for production may not say whether documents are produced, none were found, or an objection is made."
-
-# What a revision's note says when the check after it left nothing: a new version of the firm's note,
-# so the earlier draft's points never stay beside the revised document.
-[clean]
-text = "The independent check after this revision left nothing to note. The points this note listed for the earlier draft no longer apply."

@@ -28,8 +28,3 @@ text = "The set may have fewer requests than the firm's request asked for; count
 
 [notes.unclassified]
 text = "The check raised a concern about this document that it did not name; read it against the matter's file and the firm's examples."
-
-# What a revision's note says when the check after it left nothing: a new version of the firm's note,
-# so the earlier draft's points never stay beside the revised document.
-[clean]
-text = "The independent check after this revision left nothing to note. The points this note listed for the earlier draft no longer apply."
