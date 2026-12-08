@@ -1,0 +1,6 @@
+From: Ann Lawyer <ann.lawyer@samplemutual.example>
+To: Pat Lawyer <pat@firmlaw.example>
+Date: Wed, 07 Oct 2026 11:00:00 -0700
+Subject: Claim EX-0001
+
+Sample Mutual offers $16,500 to resolve all claims of your client.

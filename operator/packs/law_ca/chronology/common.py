@@ -60,18 +60,20 @@ def _number(version: str) -> int:
     return int(version.lstrip("v"))
 
 
-def brief(name: str, version: str) -> str:
+def brief(name: str, version: str, folder: Path | None = None, latest: str | None = None) -> str:
     """A brief's text as it stood at the version the job was planned with: the brief of that version, or
     of the latest version before it when that brief did not change (image_v2 came with v2; sort_v1 did not change at v2).
+    ``folder`` and ``latest``: another kind's briefs and its newest version (the negotiation watch's).
 
-    A version newer than ``BRIEFS`` raises BriefTooNew, never a quiet older brief: the requests it settled
+    A version newer than ``latest`` raises BriefTooNew, never a quiet older brief: the requests it settled
     were made with that version's words, and running another would change every one and pay for each again.
     """
-    if _number(version) > _number(BRIEFS):
-        raise BriefTooNew(f"planned on briefs {version}; this code has briefs up to {BRIEFS}")
+    folder, latest = folder or BRIEF_DIR, latest or BRIEFS
+    if _number(version) > _number(latest):
+        raise BriefTooNew(f"planned on briefs {version}; this code has briefs up to {latest}")
     held = sorted(
         (_number(p.stem.rsplit("_", 1)[1]), p)
-        for p in BRIEF_DIR.glob(f"{name}_v*.txt")
+        for p in folder.glob(f"{name}_v*.txt")
         # The glob for "write" also finds write_visit_v4: only this brief's own versions count.
         if p.stem.rsplit("_", 1)[0] == name and p.stem.rsplit("_", 1)[1][1:].isdigit()
     )
