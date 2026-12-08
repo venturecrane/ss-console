@@ -5,7 +5,8 @@ holds 600. Pages go in file order, so a document's neighbouring pages are usuall
 does not need it: it reads every batch's answers at once).
 
 Each batch's input is kept by the ``pages`` step, once: ``batch.json`` with every text page's words and the
-name of every image page's picture, and the pictures themselves. The read run's request is those
+name of every image page's picture, and the pictures themselves. A page the seat cannot render is left out
+of its batch and listed (``unshown``); a batch left with no page is not kept. The read run's request is those
 references and the brief of the version the plan recorded, so a settled batch is the same request on every
 tick after, whatever a release changes in the briefs (named risk 2).
 """
@@ -16,7 +17,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology.pages import Page, picture, text
+from packs.law_ca.chronology.pages import Page, picture, text, where
 
 TEXT_UNITS = 4
 IMAGE_UNITS = 15
@@ -46,19 +47,28 @@ def image_name(n: int, suffix: str) -> str:
 
 
 def keep_batch(ctx: Any, folder: Path, n: int, batch: list[Page]) -> dict[str, Any]:
-    """Keep batch ``n``'s input; its references, for the read run."""
+    """Keep batch ``n``'s input; its references, for the read run. A page the seat cannot render is not in
+    the batch: it is listed in ``unshown``, never read, so its file is never covered nor its pages debited
+    (filing ``_covered``: every page of a covered file is in a settled batch)."""
     listed: list[dict[str, Any]] = []
     images: list[dict[str, Any]] = []
-    for i, page in enumerate(batch):
+    held: list[Page] = []
+    unshown: list[dict[str, Any]] = []
+    for page in batch:
         entry: dict[str, Any] = {"file": page.file, "page": page.page}
         if page.has_text:
             entry["text"] = text(folder, page)
         else:
-            data, suffix = picture(ctx, folder, page)
-            name = image_name(i, suffix)
-            images.append(dict(ctx.keep(name, data)))
+            shown = picture(ctx, folder, page)
+            if shown is None:
+                unshown.append(where(page))
+                continue
+            name = image_name(len(images), shown[1])
+            images.append(dict(ctx.keep(name, shown[0])))
             entry["image"] = name
         listed.append(entry)
+        held.append(page)
     data = json.dumps({"batch": n, "pages": listed}, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ref = dict(ctx.keep("batch.json", data))
-    return {"input": ref, "images": images, "pages": [{"file": p.file, "page": p.page} for p in batch]}
+    pages_held = [{"file": p.file, "page": p.page} for p in held]
+    return {"input": ref, "images": images, "pages": pages_held, "unshown": unshown}
