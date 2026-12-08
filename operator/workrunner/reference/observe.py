@@ -18,9 +18,10 @@ from typing import Any
 
 from workrunner.core import responses, spend
 from workrunner.core.registry import Registry
-from workrunner.reference import actions_f
+from workrunner.reference import actions_f, actions_g
 from workrunner.reference.scenarios.schema import STANDIN_CALL_MICROS, Scenario
 from workrunner.reference.scenarios.schema_batch import BatchExpect
+from workrunner.reference.scenarios.schema_second import SecondExpect
 
 # The refusal a step sees for a keep over its ceiling, as its log records it (core/child.py).
 _KEEP_REFUSED = re.compile(r"a kept file is at most (\d+) bytes")
@@ -50,6 +51,11 @@ class Observed:
     run_ceilings: frozenset[int] = frozenset()
     kept_exhibit_bytes: int | None = None
     keep_refused_at: int | None = None
+    # The second-agent rows (D46): help rows the second agent cleared, the draft step's result, and what each
+    # consult was shown.
+    second_rounds: int = 0
+    draft_note: str | None = None
+    consults: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
 
 def _ro(path: Path) -> sqlite3.Connection:
@@ -64,8 +70,10 @@ def observe(row: Scenario, state_dir: Path) -> Observed:
     db, sdb = _ro(state_dir / "state.db"), _ro(state_dir / "standins.db")
     try:
         obs = _observe(db, sdb, primary, tuple(progress["companions"]), state_dir)
-        if isinstance(row.expect, BatchExpect):
+        if isinstance(row.expect, (BatchExpect, SecondExpect)):
             _observe_batches(obs, db, sdb, primary, state_dir)
+        if isinstance(row.expect, SecondExpect):
+            _observe_second(obs, db, sdb, primary)
         return obs
     finally:
         db.close()
@@ -110,7 +118,9 @@ def _observe(
         calls=dict(calls),
         obstacles=tuple(
             (r[0], r[1])
-            for r in db.execute("SELECT step, stop_code FROM obstacles WHERE job_id = ? ORDER BY id", (primary,))
+            for r in db.execute(
+                "SELECT step, stop_code FROM obstacles WHERE job_id = ? AND cleared_by IS NULL ORDER BY id", (primary,)
+            )
         ),
         step_in=bool(jobrow["step_in"]),
         spend=spend.spend_of(db, primary),
@@ -137,6 +147,32 @@ def _observe_batches(
     log = state_dir / "steps.log"
     hit = _KEEP_REFUSED.search(log.read_text(errors="replace")) if log.exists() else None
     obs.keep_refused_at = int(hit.group(1)) if hit else None
+
+
+def _observe_second(obs: Observed, db: sqlite3.Connection, sdb: sqlite3.Connection, primary: int) -> None:
+    obs.second_rounds = int(
+        db.execute(
+            "SELECT COUNT(*) FROM help_requests WHERE job_id = ? AND cleared_by = 'second'", (primary,)
+        ).fetchone()[0]
+    )
+    found = db.execute(
+        "SELECT result_json FROM step_results WHERE job_id = ? AND step = 'draft'", (primary,)
+    ).fetchone()
+    obs.draft_note = (json.loads(found[0]) or {}).get("note") if found else None
+    obs.consults = tuple((key, tuple(files)) for key, files, _ in actions_g.consults_seen(sdb, primary))
+
+
+def _check_second(e: SecondExpect, obs: Observed, out: list[str]) -> None:
+    runs = obs.worker_runs
+    if e.draft_runs is not None and runs.get("draft", 0) != e.draft_runs:
+        out.append(f"draft runs: got {runs.get('draft', 0)}, expected {e.draft_runs}")
+    consults = sum(n for key, n in runs.items() if key.startswith("second-"))
+    if e.second_runs is not None and consults != e.second_runs:
+        out.append(f"consult runs: got {consults}, expected {e.second_runs}")
+    if e.second_rounds is not None and obs.second_rounds != e.second_rounds:
+        out.append(f"rows the second agent cleared: got {obs.second_rounds}, expected {e.second_rounds}")
+    if e.note_reached is not None and (obs.draft_note is not None) != e.note_reached:
+        out.append(f"note reached the draft: got {obs.draft_note!r}, expected {e.note_reached}")
 
 
 def _check_batches(e: BatchExpect, obs: Observed, out: list[str]) -> None:
@@ -180,6 +216,8 @@ def check_expect(row: Scenario, obs: Observed) -> list[str]:
     same("companions", obs.companions, tuple(c.state_at_primary_end for c in row.companions))
     if isinstance(e, BatchExpect):
         _check_batches(e, obs, out)
+    if isinstance(e, SecondExpect):
+        _check_second(e, obs, out)
     return out
 
 

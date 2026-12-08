@@ -1,0 +1,56 @@
+# One paid draft run whose failure the second agent may send back with a note, then one filing (D44).
+kind = "advised"
+version = 1
+plugin = "plugin.py"
+max_attempts = 2
+retry_backoff_s = 0
+
+# The stand-in worker's knobs (scenario table, D45): how many draft runs fail and with what code, the second
+# agent's answers in order, and the first consults' error codes.
+[inputs.fails]
+type = "int"
+
+[inputs.code]
+type = "str"
+
+[inputs.answers]
+type = "list"
+
+[inputs.second_codes]
+type = "list"
+
+[cost]
+cap_micros = 1000000
+
+[help]
+max_round_trips = 2
+time_limit_s = 86400
+step_in_limit_s = 172800
+second_rounds = 2
+second_cost_micros = 100000
+second_timeout_s = 60
+
+[stops.work_failed]
+text = "the draft run failed"
+second = true
+
+[stops.blocked]
+text = "the draft run was blocked on something only a person can settle"
+
+[effects.file_note]
+text = "file one note in the client's system"
+
+[[step]]
+id = "draft"
+mode = "agent"
+paid = true
+reads = ["fails", "code", "answers", "second_codes"]
+check = true
+timeout_s = 60
+
+[[step]]
+id = "deliver"
+mode = "code"
+after = ["draft"]
+effects = ["file_note"]
+timeout_s = 30

@@ -1,8 +1,11 @@
 # A mediation brief: the law pack's document job (packs/law_ca/documents/job.py). One agent drafts the
 # whole document from the matter's file on the firm's base, after the firm's finished example of the same
 # kind; a second, separate agent checks it; code files it once with a note of what the check left.
+# Version 2: a failed run may get a second look, and code's own hold one more revision; the steps and
+# their results are unchanged, so a job of an earlier version goes on here.
 kind = "mediation_brief"
-version = 1
+version = 2
+resumes_from = [1]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -34,9 +37,13 @@ text = "a finished example of this kind of document: a mediation brief your firm
 
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
+second = true
+
+[stops.shorter_than_held]
+text = "After a second look sent the run back with a note, the new run named fewer documents, requests or exhibits than the run it replaced, so it was not filed."
 
 [stops.markup_in_text]
-text = "After one revision a document still shows Word markup as visible text, so it was not filed."
+text = "After its revisions a document still shows Word markup as visible text, so it was not filed."
 
 [effects.file_document]
 text = "file the draft mediation brief on the matter"

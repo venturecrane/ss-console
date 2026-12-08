@@ -17,7 +17,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import IO, Any
 
-from workrunner.core import drain, effects, help, kept, signals, spend, steps, waits, work
+from workrunner.core import drain, effects, help, kept, second, signals, spend, steps, waits, work
 from workrunner.core.runtime import CtxRefused, Runtime, StepRun
 from workrunner.ports.errors import CostLimitReached, StopRequested, WorkDeferred
 
@@ -147,6 +147,7 @@ OPS: dict[str, Op] = {
     "result_of": lambda rt, run, a: steps.ctx_result_of(rt, run, str(a["step_id"])),
     "answer": lambda rt, run, a: waits.ctx_answer(rt, run, str(a["code"])),
     "clearance": lambda rt, run, a: help.ctx_clearance(rt, run),
+    "second_note": lambda rt, run, a: second.ctx_second_note(rt, run),
     "saved": lambda rt, run, a: steps.ctx_saved(rt, run),
     "save": lambda rt, run, a: steps.ctx_save(rt, run, a["value"]),
     "model": lambda rt, run, a: spend.ctx_model(rt, run, str(a["call_key"]), dict(a["request"])),

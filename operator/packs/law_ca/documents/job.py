@@ -19,6 +19,12 @@ stages one filing per document and the note. Code checks nothing about what the
 agents read: the record, the cost limit, filing once and the reply are the
 runner's.
 
+When a draft or revision run fails, the runner may have a second agent look (``work_failed`` is marked
+``second = true``): it sends the step back with a note for the drafter, which reaches the draft and revision
+briefs only (documents/second_look.py), and the rerun is never filed naming fewer documents, requests or
+exhibits than the run it replaced (``shorter_than_held``). What code itself holds (``HOLD``) gets one more
+code-written revision from its own findings before the job is held; no agent is asked about it.
+
 A revision (input ``revise`` true) is the same job on the documents the firm already has: the Doorway
 serves them as the read ``delivered``, the request is the firm's change, and each document that replaces
 a delivered one is filed with ``revises`` naming that file, so the receiver files it as a new version in
@@ -41,7 +47,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.discovery import companion
-from packs.law_ca.documents import briefs, code_checks
+from packs.law_ca.documents import briefs, code_checks, second_look
 from workrunner.api import MAX_KEPT_BYTES, Ask, CheckVerdict, Ctx, Done, KeptRef, NeedHelp, Outcome, Retry
 
 # One run's time limit. A matter's whole file is read in one run, so it is generous; the cost cap
@@ -297,23 +303,32 @@ class Job:
             return Ask("example_needed")
         return Done({"base": base, "examples": examples})
 
-    def _draft(self, ctx: Ctx, call_key: str = "draft", findings: list[dict[str, Any]] | None = None) -> Outcome:
+    def _draft(
+        self,
+        ctx: Ctx,
+        call_key: str = "draft",
+        findings: list[dict[str, Any]] | None = None,
+        earlier: list[dict[str, Any]] | None = None,
+    ) -> Outcome:
         found = {code: ctx.answer(code) for code in self.spec.need_codes}
         answers = {code: answer for code, answer in found.items() if answer}
         brief = self.spec.draft_brief(
             ask=ctx.inputs()["ask"], answers=answers, findings=findings or [], revising=_revising(ctx)
         )
+        second = ctx.second_note()
+        brief = second_look.with_note(brief, second)
         reads = _inputs(ctx)
         if findings:
-            earlier = ctx.result_of("draft")["documents"]
-            reads += [_kept(doc, f"earlier/{doc['name']}") for doc in earlier]
-        return self._drafted(ctx, ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S))
+            docs = ctx.result_of("draft")["documents"] if earlier is None else earlier
+            reads += [_kept(doc, f"earlier/{doc['name']}") for doc in docs]
+        held = second_look.held_counts(second, ctx.kept, _listed, _exhibits)
+        return self._drafted(ctx, ctx.work(call_key, brief, reads=reads, timeout_s=RUN_TIMEOUT_S), held)
 
-    def _drafted(self, ctx: Ctx, reply: dict[str, Any]) -> Outcome:
+    def _drafted(self, ctx: Ctx, reply: dict[str, Any], held: second_look.Counts | None = None) -> Outcome:
         """A draft run's reply as the step's result, or the question it needs, or help.
 
         The documents to file are every Word file the run made and every exhibit result.json names that it
-        made.
+        made. ``held``: what the run the second agent set aside named; a rerun naming less is held.
         """
         if not reply.get("ok"):
             return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))
@@ -338,6 +353,9 @@ class Job:
         left = {str(f.get("name")) for f in reply["files"]}
         if any(name not in left for name in listed - {companion.NAME}):
             return NeedHelp("work_failed", tried="listed_not_made")  # saved under another name: never one short
+        less = second_look.shorter(second_look.counts(result, _listed, _exhibits), held)
+        if less:
+            return NeedHelp("shorter_than_held", tried=less)
         docs = [f for f in reply["files"] if f.get("name") in wanted]
         revises = _revises(result, _delivered_names(ctx))
         docs = [{**d, "revises": revises[d["name"]]} if d.get("name") in revises else d for d in docs]
@@ -378,11 +396,28 @@ class Job:
         return found
 
     def _filed_with_note(
-        self, ctx: Ctx, drafted: dict[str, Any], first: list[dict[str, Any]], noted: list[dict[str, Any]]
+        self,
+        ctx: Ctx,
+        drafted: dict[str, Any],
+        first: list[dict[str, Any]],
+        noted: list[dict[str, Any]],
+        hold_round: bool = True,
     ) -> Outcome:
-        """The draft goes on to filing with what is left for the attorney; held only on code's own finding."""
+        """The draft goes on to filing with what is left for the attorney; held only on code's own finding.
+
+        Code's own HOLD finding first gets one more revision, written from those findings alone (no agent is
+        asked whether to make it); what that revision still holds keeps the draft from being filed.
+        """
         # The checker's findings are advice; code's own HOLD findings keep the draft from being filed.
         holds = [f for f in self._code(ctx, drafted) if f["code"] in code_checks.HOLD]
+        if holds and hold_round:
+            fixed = self._draft(ctx, "holdfix", holds, earlier=drafted["documents"])
+            if not isinstance(fixed, Done):
+                return fixed
+            # The checker's advice stands; code's own findings are its findings on the revised documents.
+            kept = [f for f in noted if f["code"] not in code_checks.OWN]
+            again = kept + [f for f in self._code(ctx, fixed.result) if f["code"] not in code_checks.HOLD]
+            return self._filed_with_note(ctx, {**fixed.result, "revised": True}, first, again, hold_round=False)
         if holds:
             codes = sorted({f["code"] for f in holds})
             stop = "markup_in_text" if "markup_in_text" in codes else "draft_check_failed"

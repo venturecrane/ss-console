@@ -6,9 +6,11 @@
 # Its steps and their results are version 2's with more in them, so a version 2 job goes on here.
 # Version 4: the optional input revise (a revision of delivered documents); a job without it runs as
 # version 3 did, so a version 2 or 3 job goes on here.
+# Version 5: a failed run may get a second look, and code's own hold one more revision; the steps and
+# their results are unchanged, so a job of an earlier version goes on here.
 kind = "discovery_responses"
-version = 4
-resumes_from = [2, 3]
+version = 5
+resumes_from = [2, 3, 4]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -46,12 +48,16 @@ text = "the discovery to answer: we found no discovery served on our client in t
 
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
+second = true
 
 [stops.draft_check_failed]
-text = "After one revision a document still names an exhibit that was never made: the findings are listed."
+text = "After its revisions a document still names an exhibit that was never made: the findings are listed."
+
+[stops.shorter_than_held]
+text = "After a second look sent the run back with a note, the new run named fewer documents, requests or exhibits than the run it replaced, so it was not filed."
 
 [stops.markup_in_text]
-text = "After one revision a document still shows Word markup as visible text, so it was not filed."
+text = "After its revisions a document still shows Word markup as visible text, so it was not filed."
 
 [effects.file_document]
 text = "file the draft responses on the matter"
