@@ -88,11 +88,15 @@ workspace lists either yet.
   ledger (the `medchron_jobs` read) lists it, the audit read then starts at its
   submission, and its kind comes from the take row,
   `workrunner: taken by the firm's workspace (<lane key>)`.
-- **One at a time.** For a second chronology, `ops-finisher-claim start`
-  answers `WAIT <job> chronology <other job>` while another has a live claim on
-  that workspace: running, continuing, pending or retrying. A chronology asked
+- **One at a time.** A kind in one of the claim's one-at-a-time groups
+  (`ONE_AT_A_TIME` in `ops-finisher-claim`, the one place a group is written;
+  today one group, `chronology`, the two chronology kinds) runs one claim at a
+  time per workspace: for a second, `ops-finisher-claim start` answers
+  `WAIT <job> <group> <other job>` (for a chronology,
+  `WAIT <job> chronology <other job>`) while another of its group has a live
+  claim on that workspace: running, continuing, pending or retrying. One asked
   of the firm or waiting on SMD does not count, since those waits can last
-  days. Document kinds are not counted.
+  days. A kind in no group (the document kinds) is not counted.
 - **Continue.** A run that stops at a safe point (40 minutes before its wall, or
   on a usage limit) ends `WORKRUNNER_END <job> continue:<progress marker>`;
   the claim is released as `continue` with no attempt counted and nothing

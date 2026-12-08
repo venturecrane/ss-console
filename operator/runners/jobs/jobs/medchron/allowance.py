@@ -376,7 +376,7 @@ def _plan_workspace_approve(d: Any, job_id: str, *, n: int, by: str, attempt: in
     approval the file already covers is ALREADY SO, writes no approval and no billing
     row, and only moves the job back to running; a larger one writes, and bills, only
     the difference. One job's pages are never billed twice (a release keeps the file,
-    ``workspace_job._keep_only``)."""
+    ``workspace_take.keep_only``, bound by ``workspace_job.BINDING``)."""
     have = approved_pages(d.job_dir(job_id))
     if have >= n:
         reason = f"workrunner: allowance overage already approved: {have:,} pages"

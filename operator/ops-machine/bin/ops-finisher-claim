@@ -47,12 +47,14 @@
 #                        Any other ending clears what was mailed, and resets the
 #                        continue count (a wait never trips the no-progress hold).
 #
+# ONE AT A TIME (ONE_AT_A_TIME): a kind in one of its groups runs one claim at a time per
+# workspace. While another claim of the same group is live (running, continuing, pending
+# or retrying; not asked or waiting), `start` prints "WAIT <job> <group> <other job>" and
+# claims nothing (a kind in no group is not counted and not held back). Today one group:
+# chronology, the two chronology kinds (CHRON), which take hours and many runs.
+#
 # A MEDICAL CHRONOLOGY (kind medical_chronology or revise_medical_chronology,
-# CHRON) takes hours and many runs, so two more rules hold for it:
-# * one at a time per workspace: while another chronology's claim is live
-#   (running, continuing, pending or retrying; not asked or waiting), `start` prints
-#   "WAIT <job> chronology <other job>" and claims nothing (document kinds are
-#   not counted and not held back);
+# CHRON) has one more rule:
 # * a Machine restart is not a failure: the claim records the Machine's boot id
 #   (BOOT) when it starts, and a running chronology claim whose boot id is not
 #   this boot's, with nothing filed (no filed.json or delivered.json in the job's
@@ -141,6 +143,9 @@ MAX_ATTEMPTS=2
 now="${OPS_FINISHER_NOW:-$(date +%s)}"
 # The chronology's kinds, and how many `continue` endings with the same progress marker hold it.
 CHRON='^(revise_)?medical_chronology$'
+# The kinds that run one claim at a time per workspace: "<group> <kind pattern>" per line, and the only place
+# a group is written. A kind matching no pattern runs beside anything.
+ONE_AT_A_TIME="chronology $CHRON"
 STALLS=3
 WR_HOME="${OPS_WORKRUNNER_HOME:-$HOME/workrunner}"
 # This boot of the Machine: a claim started under another one lost its run to a restart. Empty when it
@@ -168,17 +173,37 @@ free_mb() {
 
 is_chron() { [[ "$1" =~ $CHRON ]]; }
 
-# chron_busy <job>: another chronology's LIVE claim on this workspace (running, continuing between ticks,
-# a filing pending, or a retry about to start), or nothing. A claim waiting on the firm (asked) or on SMD
-# (waiting) does not count: those waits can last days.
-chron_busy() {
+# group_of <kind>: "<group> <kind pattern>" of the ONE_AT_A_TIME group the kind is in, or nothing.
+group_of() {
+  local group re
+  while read -r group re; do
+    [ -n "$group" ] || continue
+    if [[ "$1" =~ $re ]]; then echo "$group $re"; return 0; fi
+  done <<< "$ONE_AT_A_TIME"
+}
+
+# group_busy <job> <kind pattern>: another LIVE claim of a kind in the same group on this workspace (running,
+# continuing between ticks, a filing pending, or a retry about to start), or nothing. A claim waiting on the
+# firm (asked) or on SMD (waiting) does not count: those waits can last days.
+group_busy() {
   local f
   for f in "$CLAIMS"/*.json; do
     [ -f "$f" ] || continue
-    jq -r --arg j "$1" --arg re "$CHRON" \
+    jq -r --arg j "$1" --arg re "$2" \
       'select(.job != $j and ((.kind // "") | test($re)) and ((.state // "") | IN("running", "continue", "pending", "retry"))) | .job' \
       "$f" 2>/dev/null
   done | head -1
+}
+
+# one_at_a_time <job> <kind>: prints "WAIT <job> <group> <other job>" and returns 0 when another claim of the
+# kind's group is live; returns 1 (prints nothing) when the job may start.
+one_at_a_time() {
+  local group re other
+  read -r group re <<< "$(group_of "$2")"
+  [ -n "$group" ] || return 1
+  other=$(group_busy "$1" "$re")
+  [ -n "$other" ] || return 1
+  echo "WAIT $1 $group $other"
 }
 
 # restarted <job>: its run was lost to a Machine restart (started under another boot) before any filing.
@@ -192,13 +217,10 @@ restarted() {
 # start_again <job> <kind> continue|resume|waiting: the same attempt run again, no attempt counted. The
 # claim is O_EXCL on a marker named for the run it follows, so of two racing ticks one starts it.
 start_again() {
-  local job="$1" kind="$2" why="$3" attempt after free other
+  local job="$1" kind="$2" why="$3" attempt after free
   attempt=$(field "$job" attempt)
   after=$(field "$job" ended_at); [ "$why" = resume ] && after=$(field "$job" started_at)
-  if is_chron "$kind"; then
-    other=$(chron_busy "$job")
-    if [ -n "$other" ]; then echo "WAIT $job chronology $other"; return 0; fi
-  fi
+  if one_at_a_time "$job" "$kind"; then return 0; fi
   free=$(free_mb)
   if [ "${free:-0}" -lt "$FLOOR" ]; then
     echo "SKIP $job disk ${free:-0}MB free, floor ${FLOOR}MB"; return 0
@@ -273,11 +295,7 @@ cmd_start() {
     fi
     attempt=2
   fi
-  if is_chron "$kind"; then
-    local other
-    other=$(chron_busy "$job")
-    if [ -n "$other" ]; then echo "WAIT $job chronology $other"; return 0; fi
-  fi
+  if one_at_a_time "$job" "$kind"; then return 0; fi
   free=$(free_mb)
   if [ "${free:-0}" -lt "$FLOOR" ]; then
     echo "SKIP $job disk ${free:-0}MB free, floor ${FLOOR}MB"; return 0
