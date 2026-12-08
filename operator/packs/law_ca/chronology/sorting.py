@@ -83,14 +83,15 @@ def _words(folder: Path, covered: set[str]) -> list[dict[str, Any]]:
 
 
 def _method(ctx: Ctx, revising: bool) -> tuple[str | None, Outcome | None]:
-    """The method the job is planned with: ``gist`` unless the ``method`` input names another; a name the
-    kind does not know, or a method that cannot yet add to a delivered chronology, goes to a person."""
+    """The method the job is planned with: ``visit_facts`` for a new chronology and ``gist`` for an update,
+    unless the ``method`` input names another; a name the kind does not know, or a method that cannot yet add to
+    a delivered chronology, goes to a person."""
     named = ctx.inputs().get("method")
     if named is None:
-        return common.GIST, None
+        return (common.GIST if revising else common.VISIT_FACTS), None
     if named not in common.METHODS:
         return None, NeedHelp("method_unknown", tried=f"method {str(named)[:40]!r}")
-    if revising:
+    if revising and named != common.GIST:
         return None, NeedHelp("method_unknown", tried=f"method {named!r} does not add to a delivered chronology")
     return str(named), None
 
