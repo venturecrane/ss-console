@@ -41,7 +41,10 @@ def test_a_finish_files_and_records_exactly_what_the_dry_run_produced_once(tmp_p
     for key in ("read", "covered", "cents", "files_not_read", "rows_unconfirmed", "rows_from_images"):
         assert recorded[key] == produced[key], key
     assert all(f["file_id"].startswith("new-") for f in recorded["files"])  # the real ids, never the dry run's
-    assert (tmp_path / "workrunner" / JOB / "filed.json").is_file()  # every filing written down before it was sent
+    assert (
+        tmp_path / "workrunner" / JOB / "finish-filed.json"
+    ).is_file()  # every filing written down before it was sent
+    assert not (tmp_path / "workrunner" / JOB / "filed.json").exists()  # never in a sitting's receipts
 
 
 def test_a_second_finish_does_nothing(tmp_path: Path, dry: Path) -> None:

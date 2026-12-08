@@ -66,7 +66,9 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict
 
     Returns {"folder_id", "files": {file id: {"name", "base_sha256"}}}, or {"error": code} when they
     could not all be laid out. The sha256 is what a new version must still find on the matter before it
-    is sent (seat_calls ``file_version``).
+    is sent (seat_calls ``file_version``). The delivered exhibits are laid out with the documents, by their
+    names; the size and role kept here say which is which and what each weighs, and the kind reads a file's
+    size and pages through the Doorway (doc_pages.py ``pdf_facts``) before it cuts anything.
     """
     revise, kept = job["revise"], inputs / KEPT
     if kept.exists():
@@ -82,8 +84,17 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict
     got = seat("pull_files", {"matter_id": job["matter_id"], "files": laid, "dest": str(folder)})
     if not got.get("ok"):
         return {"error": f"revise_{got.get('error') or 'not_pulled'}"}
-    shas = got["sha256"]
-    files = {fid: {"name": name, "base_sha256": shas[fid]} for fid, name in laid.items()}
+    shas, roles = got["sha256"], roles_of(revise)
+    files = {
+        fid: {"name": name, "base_sha256": shas[fid], "bytes": (folder / name).stat().st_size, "role": roles.get(fid)}
+        for fid, name in laid.items()
+    }
     out = {"folder_id": str(revise.get("folder_id") or ""), "files": files}
     kept.write_text(json.dumps(out, indent=1))
     return out
+
+
+def roles_of(revise: dict[str, Any]) -> dict[str, str]:
+    """Each delivered file id's role as the delivery recorded it (draft, attorney_notes, exhibit)."""
+    rows = [*(revise.get("units") or []), *(revise.get("files") or [])]
+    return {str(r["file_id"]): str(r.get("role") or "draft") for r in rows if r.get("file_id")}
