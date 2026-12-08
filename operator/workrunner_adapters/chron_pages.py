@@ -4,6 +4,12 @@ The kind asks for each picture it needs (the ``page_image`` read) and for the pa
 (``cut_pages``); both are made from the laid-out file (chron_records.py, its ``.index.json``), once, and kept
 under the job's home. Each first checks the volume keeps its spare (chron_records ``ensure_room``): a full
 volume raises NoSpace before anything is written.
+
+A cut is weighed twice. Before: the room it needs is its pages' share of the source, bounded as below, never
+the whole source. After: a cut larger than its source, or than its pages' share times CUT_FACTOR plus
+CUT_FLOOR, is removed and refused (``CutRefused``, ``cut_oversize``); a cut that size means the cut copied
+what its pages never use, and kept, it filled the volume (2026-12-07). A cut is the step's to remove once it
+has kept the exhibit (packs/law_ca/chronology/exhibits.py); asked again on a resume, it is cut again.
 """
 
 from __future__ import annotations
@@ -15,10 +21,13 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters.chron_records import (
+    CUT_FACTOR,
+    CUT_FLOOR,
     IMAGE_ESTIMATE,
     IMAGES,
     INDEX,
     MANIFEST,
+    CutRefused,
     NoSpace,
     PdfTools,
     ToolFailed,
@@ -93,14 +102,38 @@ def cut_pages(
     dest = dest_dir / f"cut-{key}.pdf"
     if dest.is_file():
         return dest
-    ensure_room(dest_dir, path.stat().st_size if path.is_file() else 0)
+    source = path.stat().st_size if path.is_file() else 0
+    bound = cut_bound(source, len(pages), count, photo=path.suffix.lower() in IMAGES)
+    ensure_room(dest_dir, bound)  # what the cut may weigh at most, never the whole source
     partial = dest_dir / f".cut-{key}.pdf"
-    if path.suffix.lower() in IMAGES:
-        photo(path, partial)
-    else:
-        tools.cut(path, list(pages), partial)
+    try:
+        if path.suffix.lower() in IMAGES:
+            photo(path, partial)
+        else:
+            tools.cut(path, list(pages), partial)
+    except OSError as exc:
+        partial.unlink(missing_ok=True)
+        if no_space(exc):
+            raise NoSpace("a cut could not be written") from exc
+        raise
+    made = partial.stat().st_size
+    if made > bound:
+        partial.unlink(missing_ok=True)
+        raise CutRefused(
+            "cut_oversize", f"{len(pages)} of {count} pages came out at {made} bytes, past {bound} (source {source})"
+        )
     partial.replace(dest)
     return dest
+
+
+def cut_bound(source: int, asked: int, count: int, *, photo: bool = False) -> int:
+    """The most a cut of ``asked`` of ``count`` pages may weigh: its share of the source times CUT_FACTOR plus
+    CUT_FLOOR, and never more than the source itself, give or take a twentieth for a PDF's own framing. A
+    photo's PDF is the picture on a page: the picture's size plus CUT_FLOOR."""
+    if photo:
+        return source + CUT_FLOOR
+    share = source * asked // max(count, 1)
+    return min(share * CUT_FACTOR + CUT_FLOOR, source + max(source // 20, 256 * 1024))
 
 
 def page_image(records: Path, dest_dir: Path, file: str, page: Any, tools: PdfTools) -> Path:

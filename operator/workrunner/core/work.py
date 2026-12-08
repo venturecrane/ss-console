@@ -206,9 +206,10 @@ def _requeue(rt: Runtime, conn: sqlite3.Connection, run: StepRun, code: str, cou
     """Inside on_deferred's transaction: back to the queue at the same step, not as an attempt."""
     conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'deferred' WHERE id = ?", (now, run.attempt_id))
     run_after = None
-    if code == "no_time_left":
-        # This sitting has no time for a run: the runner does not claim the job again in this
-        # process, so a driver near its wall ends the sitting rather than spin (see ``deferral``).
+    if code in ("no_time_left", "no_space"):
+        # This sitting has no time for a run, or no room on the volume for what the step keeps: the
+        # runner does not claim the job again in this process, so a driver ends the sitting rather than
+        # spin (see ``deferral``). The next sitting claims it at once (after SMD frees the volume).
         rt.out_of_time.add(run.job_id)
     if code == "usage_limit":
         met = _limited_since(conn, run, None, now)
@@ -251,7 +252,7 @@ def _limit_to_help(rt: Runtime, conn: sqlite3.Connection, run: StepRun, count: i
 def deferral(conn: sqlite3.Connection, job_id: int) -> dict[str, Any] | None:
     """Why a queued job is waiting on a deferred work run, for a driver to end its sitting on.
 
-    ``{"code": "no_time_left" | "usage_limit", "step": ..., "run_after": <time or None>}`` when the job is
+    ``{"code": "no_time_left" | "usage_limit" | "no_space", "step": ..., "run_after": <time or None>}`` when the job is
     queued and its newest event is ``step_deferred``; else None. After ``no_time_left`` this runner process
     never claims the job again (``Runtime.out_of_time``); after ``usage_limit`` no runner claims it before
     ``run_after``. Either way a driver gains nothing by waiting in this sitting.
