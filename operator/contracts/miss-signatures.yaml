@@ -525,17 +525,17 @@ sub_codes:
     subs: [fresh, revise, amended, library_setup, unknown]
     emitted_by: {}
     derived_by:
-      fresh: 'the key names a first draft of a class (<skill>.<class>)'
-      revise: 'the key names a revision (<skill>.revise_<class>)'
+      fresh: 'the key names a first draft of a class (<skill>.<class>), or is a bare skill (a first chronology)'
+      revise: "the key names a revision (<skill>.revise_<class>, or a chronology's <skill>.update_delivered)"
       amended: 'the key names amended responses (<skill>.amended_discovery_response)'
       library_setup: 'the key names a library setup or its accept'
       unknown: 'the key names no readable class or lane'
     words:
-      revise: '\blane_unproven: [a-z0-9-]+\.revise_'
+      revise: '\blane_unproven: [a-z0-9-]+\.(?:revise_|update_delivered\b)'
       amended: '\blane_unproven: [a-z0-9-]+\.amended_'
       library_setup: '\blane_unproven: [a-z0-9-]+\.library_setup'
       unknown: '\blane_unproven: (?:unknown-lane\.|[a-z0-9-]+\.unknown\b)'
-      fresh: '\blane_unproven: (?!unknown-lane\.)[a-z0-9-]+\.(?!revise_|amended_|library_setup|unknown\b)[a-z_]'
+      fresh: '\blane_unproven: (?!unknown-lane\.)[a-z0-9-]+(?:\.(?!revise_|update_delivered\b|amended_|library_setup|unknown\b)[a-z_]|(?![a-z0-9.-]))'
   update_held:
     # The chronology's update hold (medchron/update/*, dag_update.py exit 2).
     # Its causes are the needles proof/holds.py _UPDATE_HELD classifies; a

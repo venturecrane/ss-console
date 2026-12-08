@@ -766,6 +766,71 @@
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/enrollment_verbs.py",
       "reason": "Broker-written (operator/workspace_broker/enrollment_verbs.py, ADR 0106) when an administrator of a guide seat is sent an invite code: the administrator's hashed key, the code id, its terms and whether the message went. Never the code."
+    },
+    "MEDCHRON_JOB_RELEASED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/medchron_take.py",
+      "reason": "2026-12-07. The firm's workspace handed a chronology it took back to the lane gate's wait (the release edge running -> submitted, medchron_take.RELEASE_EDGE; reason 'lane_unproven: <key>'). Its own row so it is never read as a second submission. The job id, the states, the reason, the counts."
+    },
+    "MEDCHRON_COVERAGE_BACKFILLED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/medchron_verbs.py",
+      "reason": "SMD registered what a chronology delivered before the coverage record existed covered (medchron_backfill_covered, root only). The job id and counts; never the ids or a word of a record."
+    },
+    "MEDCHRON_UNITS_BACKFILLED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/medchron_verbs.py",
+      "reason": "SMD kept a pre-2026-10-29 job's units, read from its job dir on the seat (medchron_units_backfill, root only). The job id and the unit count only."
+    },
+    "MEDCHRON_COVERAGE_RECOMPUTED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/medchron_verbs.py",
+      "reason": "SMD replaced a delivered job's coverage record with one recomputed from its delivery (medchron_covered_recompute, root only). The job id and counts; never the ids."
+    },
+    "RECORDS_JOB_SUBMITTED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "A records job was queued: a colleague asked for documents from one matter's file (records_job_submit). The job id, who asked, the request reference and the month's spend; never the request text."
+    },
+    "RECORDS_JOB_RUNNING": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "The runner (or the firm's workspace) started a records job (records_job_record, root only). Ids, the state, cents and the stage."
+    },
+    "RECORDS_JOB_HELD": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "A records job was held with a reason code (records_job_record, root only)."
+    },
+    "RECORDS_JOB_REVIEW": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "A records job's reply waits on SMD's review before it is sent (records_job_record, root only). The job id and the review id."
+    },
+    "RECORDS_JOB_DELIVERED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "A records job sent the colleague the documents (records_job_record, root only). Ids, cents and the stage."
+    },
+    "RECORDS_JOB_FAILED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "A records job ended unfinished, by the runner or by SMD's close (records_job_record, records_job_close; root only). The reason is a code or SMD's sentence."
+    },
+    "RECORDS_JOB_RESUME_REQUESTED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "SMD asked the runner to resume a failed records job (records_job_resume, root only), with a reason."
+    },
+    "MEDCHRON_JOB_PROGRESS": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/medchron_take.py",
+      "reason": "2026-12-07. A note on a chronology the firm's workspace runs: its cost so far (progress --cents), a wait on SMD's approval of pages past the allowance, or that approval with its billing fields (allowance_overage_approved). Not a new start, so never a second MEDCHRON_JOB_RUNNING row. Ids, counts, cents and the reason."
+    },
+    "MEDCHRON_JOB_LANE_HELD": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/medchron_take.py",
+      "reason": "2026-12-07. The lane gate's same-state note on a waiting chronology (operator/runners/jobs/jobs/lane_proof.py): 'lane_unproven: <key>' when its kind is not proven on the seat, or the note cleared when it is proven again. Not a new submission, so never a second MEDCHRON_JOB_SUBMITTED row. The job id, its state, counts and the reason. The drafting lane's twin is DRAFTING_JOB_LANE_HELD."
     }
   }
 }

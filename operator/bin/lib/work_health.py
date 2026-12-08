@@ -47,7 +47,8 @@ LANE_PREFIXES = dict(job_lanes.AUDIT_PREFIX_LANE)
 #: (``operator/runners/jobs/jobs/smd_stop.py``), which records who stopped the
 #: job and why: decided work, not open work (triage, 2026-11-06).
 _CLOSED_REASONS = frozenset({"superseded", "closed", "cancelled", "canceled", "stopped_by_smd"})
-IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RUNNING": "running"}
+#: ``RELEASED``: the firm's workspace handed the job back to its lane gate's wait (``*_JOB_RELEASED``).
+IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RELEASED": "queued", "RUNNING": "running"}
 #: A running job's progress row: not a state, the instant it last moved (``Job.moved``).
 PROGRESS = "PROGRESS"
 ENDED_BAD = {"HELD": "held", "FAILED": "failed"}
@@ -346,7 +347,7 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
         match = _JOB_TYPE.match(str(row.get("action_type") or ""))
         if not match:
             continue
-        state = match.group(2)
+        state = work_health_revoked.row_state(LANE_PREFIXES[match.group(1)], match.group(2), meta(row))
         if state == PROGRESS:
             md = meta(row)
             if isinstance(md.get("job_id"), str) and md["job_id"]:
@@ -387,16 +388,17 @@ def jobs_from_rows(rows: list[dict]) -> list[Job]:
     return [job for job in jobs.values() if job.events]
 
 
-def hand_steps(job: Job) -> list[str]:
+def hand_steps(job: Job, closed: frozenset[str] | set[str] = frozenset()) -> list[str]:
     """Each point a person had to step in before this job delivered, in ledger
     order: a hold or failure it came back from (only a person releases a held
     job or resumes a failed one), and every resume a person asked for. Empty for
-    a job that ran straight through."""
+    a job that ran straight through. ``closed``: the lane keys the seat closed FOR
+    the firm's workspace; a wait at one is the route to it, not a person's step."""
     steps: list[tuple[datetime, str]] = []
     for ts, state, reason in job.events[:-1]:
         if state in ENDED_BAD:
             steps.append((ts, f"{ENDED_BAD[state]}{f' ({reason})' if reason else ''} {hhmm(ts)}"))
-        elif reason and reason.startswith("lane_unproven"):
+        elif reason and reason.startswith("lane_unproven") and job.lane_note not in closed:
             steps.append((ts, f"held for SMD's lane proof {hhmm(ts)}"))
     steps += [(ts, f"resumed by hand {hhmm(ts)}") for ts in job.resumes]
     return [text for _ts, text in sorted(steps, key=lambda pair: pair[0])]
@@ -553,7 +555,7 @@ def job_items(
                 continue
             out.append(_waiting_on_smd(seat, job, name, state, reason) or _ended_item(seat, job, name))
         elif state == "DELIVERED":
-            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now))
+            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now, closed_lanes))
                     if i is not None]  # fmt: skip
     return out
 
@@ -605,14 +607,16 @@ def _noted_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> O
 HAND_HELPED = "job_hand_helped"
 
 
-def _hand_step_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> Optional[Item]:
+def _hand_step_item(
+    seat: str, job: Job, name: str, cfg: Config, now: datetime, closed: frozenset[str] | set[str] = frozenset()
+) -> Optional[Item]:
     """Delivered, but only because a person stepped in: the requester got the
     work, and the cause of the hand step is still in the code. Every manual fix
     becomes code, so this is work too, not a success."""
     ts = job.last[0]
     if now - ts > timedelta(hours=cfg.ended_job_hours):
         return None
-    steps = hand_steps(job)
+    steps = hand_steps(job, closed)
     if not steps:
         return None
     return item(

@@ -97,10 +97,11 @@ def run(
     rows: list[dict],
     requests: list[mh.Request],
     extra: Callable[[md.Deriver, list[ms.Miss]], list[ms.Miss]],
+    workspace_keys: frozenset[str] = frozenset(),
 ) -> Run:
     """One variant over the same rows and census; ``extra`` adds the hand finishes."""
     reqs = copy.deepcopy(requests)
-    d = md.Deriver(reg, v.rules).feed(rows)
+    d = md.Deriver(reg, v.rules, workspace_keys).feed(rows)
     misses = d.misses()
     if not v.hand_finishes:
         extra = _no_extra
@@ -175,8 +176,9 @@ def attribute(
     rows: list[dict],
     requests: list[mh.Request],
     extra: Callable[[md.Deriver, list[ms.Miss]], list[ms.Miss]],
+    workspace_keys: frozenset[str] = frozenset(),
 ) -> list[str]:
-    runs = {v.name: run(v, reg, rows, requests, extra) for v in VARIANTS}
+    runs = {v.name: run(v, reg, rows, requests, extra, workspace_keys) for v in VARIANTS}
     now = _separated(runs["now"])
     lines = [f"ATTRIBUTE {name} separated={_separated(r)} vs_now={_separated(r) - now:+d}" for name, r in runs.items()]
     moved = sorted(
