@@ -1,15 +1,13 @@
-"""The visit-facts method end to end on a made-up matter, and the opt-in that keeps every other job as it was.
+"""The chronology's one method end to end on a made-up matter, and a job planned on the retired one.
 
-A job planned with the ``method`` input ``visit_facts`` labels the client's pages, cuts them into visits by
-code, reads each visit's facts as a list, merges them, writes each visit's entry in the firm's form and checks
-it against its pages before cite, exhibits and file. A job planned without it runs exactly as before: no run
-of the method, the same requests word for word, and a job held before the release resumes where it stood.
+Every chronology, new or an update, labels the client's pages, cuts them into visits by code, reads each visit's
+facts as a list, merges them, writes each visit's entry in the firm's form and checks it before cite, exhibits
+and file. A job a seat planned on the retired gist method goes to a person at its next step and pays for nothing.
 Every file, name and date here is invented.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -22,10 +20,6 @@ from packs.law_ca.tests import chron_support as cs, visit_support as vs
 from workrunner.api import Done, NeedHelp
 from workrunner.core import declaration, intake, store, versions
 from workrunner.core.registry import Registry
-
-#: The runs only the visit-facts method makes.
-METHOD_RUNS = ("transcribe:", "labels:", "facts:", "gap:", "form", "write:", "prose:", "revise:", "repair:")
-NEW_STEPS = ("labels", "visits", "facts", "merge", "revise")
 
 
 def test_three_visits_go_from_their_pages_to_a_filed_chronology(tmp_path: Path) -> None:
@@ -49,65 +43,33 @@ def test_three_visits_go_from_their_pages_to_a_filed_chronology(tmp_path: Path) 
     assert {k for k in keys if k.startswith("repair:")} == set(), "a faithful entry needs no repair"
 
 
-class Recording(cs.Ctx):
-    """chron_support's runner, keeping every run's key, brief and inputs."""
-
-    def __init__(self, tmp: Path) -> None:
-        tmp.mkdir()
-        super().__init__(tmp)
-        self.sent: list[tuple[str, str, str]] = []
-
-    def work(self, call_key: str, brief: str, *, reads: list[Any], **kw: Any) -> dict[str, Any]:
-        digest = hashlib.sha256(json.dumps(reads, sort_keys=True).encode()).hexdigest()
-        self.sent.append((call_key, hashlib.sha256(brief.encode()).hexdigest(), digest))
-        return super().work(call_key, brief, reads=reads, **kw)
-
-
-def test_a_new_chronology_naming_no_method_is_planned_with_visit_facts(tmp_path: Path) -> None:
-    ctx = vs.Ctx(tmp_path, method=None)
-    assert "method" not in ctx.inputs_all
+def test_every_chronology_new_or_an_update_is_planned_on_the_one_method(tmp_path: Path) -> None:
+    decl = declaration.load(cs.KIND / "kind.toml")
+    assert "method" not in decl.inputs, "no job can name another way"
+    ctx = vs.Ctx(tmp_path)
     step, outcome = cs.run(ctx)
     assert ctx.results["inventory"]["method"] == common.VISIT_FACTS
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    (tmp_path / "update").mkdir()
+    update = cs.Ctx(tmp_path / "update", case="update")
+    cs.run(update, until="inventory")
+    assert update.results["inventory"]["method"] == common.VISIT_FACTS
 
 
-def test_an_update_naming_no_method_is_planned_on_visit_facts_and_one_naming_gist_on_gist(tmp_path: Path) -> None:
-    (tmp_path / "a").mkdir()
-    (tmp_path / "b").mkdir()
-    plain = cs.Ctx(tmp_path / "a", case="update", inputs={"method": None})
-    assert "method" not in plain.inputs_all
-    cs.run(plain, until="inventory")
-    assert plain.results["inventory"]["method"] == common.VISIT_FACTS
-    named = cs.Ctx(tmp_path / "b", case="update")
-    cs.run(named, until="inventory")
-    assert named.results["inventory"]["method"] == common.GIST
-
-
-def test_a_job_on_the_gist_method_runs_no_run_of_visit_facts_and_sends_the_v3_briefs_word_for_word(
-    tmp_path: Path,
+@pytest.mark.parametrize("planned", [{"method": "gist"}, {}], ids=["gist", "before methods were recorded"])
+def test_a_job_planned_on_the_retired_method_goes_to_a_person_at_its_next_step(
+    tmp_path: Path, planned: dict[str, str]
 ) -> None:
-    ctx = cs.Ctx(tmp_path)
+    ctx = vs.Ctx(tmp_path)
+    cs.run(ctx, until="pages")
+    for step in ("inventory", "pages"):
+        ctx.results[step].pop("method")
+        ctx.results[step] |= planned
+    paid = len(ctx.calls)
     step, outcome = cs.run(ctx)
-    assert step == "file" and isinstance(outcome, Done), (step, outcome)
-    assert ctx.results["inventory"]["method"] == common.GIST
-    assert all(ctx.results[s] == {"method": common.GIST} for s in NEW_STEPS), "the new steps pass at no cost"
-    assert not [k for k, _ in ctx.calls if k.startswith(METHOD_RUNS)]
-    named = {"read": "read", "sort": "sort", "write": "write", "check": "check", "images": "image"}
-    for key, _ in ctx.calls:
-        assert ctx.briefs[key] == common.brief(named[key.split(":")[0]], "v3"), key
-
-
-def test_a_job_planned_before_the_release_and_one_planned_after_send_the_same_requests(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(common, "BRIEFS", "v3")  # planned by yesterday's release
-    before = Recording(tmp_path / "before")
-    cs.run(before)
-    monkeypatch.setattr(common, "BRIEFS", "v4")
-    after = Recording(tmp_path / "after")
-    cs.run(after)
-    assert before.sent and before.sent == after.sent, "every run's key, brief and inputs alike: each replays free"
-    assert before.results["inventory"]["briefs"] == "v3", "a held job keeps the version it was planned with"
+    assert step == "read" and isinstance(outcome, NeedHelp) and outcome.stop_code == common.METHOD_RETIRED, outcome
+    assert len(ctx.calls) == paid, "nothing more is run or paid for"
+    assert common.METHOD_RETIRED in declaration.load(cs.KIND / "kind.toml").stops
 
 
 def test_a_held_job_of_version_one_resumes_unless_it_stood_past_whose(tmp_path: Path) -> None:
@@ -131,14 +93,6 @@ def test_a_held_job_of_version_one_resumes_unless_it_stood_past_whose(tmp_path: 
             conn.execute("UPDATE jobs SET cursor_step = ? WHERE id = ?", (cursor, job_id))
         problem = versions.incompatibility(st.conn, job_id, 1, 1, decl)
         assert (problem is None) is resumes, (cursor, problem)
-
-
-@pytest.mark.parametrize("given", ["something_else", "VISIT_FACTS"])
-def test_a_method_the_kind_does_not_know_goes_to_a_person_before_anything_is_read(tmp_path: Path, given: str) -> None:
-    ctx = vs.Ctx(tmp_path, method=given)
-    step, outcome = cs.run(ctx)
-    assert step == "inventory" and isinstance(outcome, NeedHelp) and outcome.stop_code == "method_unknown"
-    assert ctx.calls == []
 
 
 def _page_check_on(monkeypatch: pytest.MonkeyPatch) -> None:

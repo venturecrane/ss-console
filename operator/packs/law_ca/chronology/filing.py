@@ -43,8 +43,7 @@ def _label(cells: list[str], spec: dict[str, Any]) -> str:
 def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
     """Everything the review notes list, in code's values; paper.py puts the kind's sentences to them."""
     held, written = ctx.result_of("whose"), finish.written(ctx)
-    cited, checked, made = ctx.result_of("cite"), ctx.result_of("check"), ctx.result_of("exhibits")
-    by_id = {e["id"]: e for e in held["entries"]}
+    cited, made = ctx.result_of("cite"), ctx.result_of("exhibits")
     unconfirmed = [
         {**_where(c), "field": c["field"], "written": _shown(c["field"], c["written"])}
         | ({"matched": c["matched"]} if c.get("matched") else {})
@@ -56,17 +55,6 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         | ({"matched": b["matched"]} if b.get("matched") else {})
         for b in cited["billing"]
         if b["unconfirmed"]
-    ]
-    refused = []
-    for r in held["refused"]:
-        a, b = by_id.get(r["a"]), by_id.get(r["b"])
-        if a and b:
-            dates = {"date_a": values.us_date(a["date"]), "date_b": values.us_date(b["date"])}
-            refused.append({"code": r["code"], **dates, "provider_a": a["provider"], "provider_b": b["provider"]})
-    rows = written["rows"]
-    checker = [
-        {"code": f["code"], "row": _label(rows[f["row"] - 1]["cells"], written) if f["row"] else ""}
-        for f in checked["findings"]
     ]
     return {
         "unconfirmed": unconfirmed,
@@ -84,10 +72,8 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
             {"name": name, "pages": sum(len(f["pages"]) for f in files)}
             for name, files in held["co_client_pages"].items()
         ],
-        "refused_merges": refused,
         "not_written": [_visit(m, words) for m in cited["not_written"]],
         "empty_reads": [_visit(m, words) for m in visit_steps.empty_reads(ctx)],
-        "checker": checker,
         "unshown": _unshown(ctx),
         "exhibits_too_large": made["too_large"],
         "set_aside": ctx.result_of("pages")["set_aside"],

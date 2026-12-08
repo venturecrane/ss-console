@@ -86,7 +86,7 @@ JOINT = {"matter": "FX-0412", "id_prefixed": True, "clients": [
 ]}  # fmt: skip
 
 
-def test_one_client_of_a_joint_case_runs_with_the_others_as_co_clients_and_the_method_it_names(
+def test_one_client_of_a_joint_case_runs_with_the_others_as_co_clients(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(case_folder, "PACK_KINDS", STAND_IN)
@@ -95,14 +95,14 @@ def test_one_client_of_a_joint_case_runs_with_the_others_as_co_clients_and_the_m
     args = rehearse_job.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", str(case), "--out", str(tmp_path / "out"), "--state",
          str(tmp_path / "state"), "--worker-cmd", f"{sys.executable} {tmp_path / 'agent.py'}", "--pages-left", "100",
-         "--client", "dana  WHITCOMBE", "--method", "visit_facts"]
+         "--client", "dana  WHITCOMBE"]
     )  # fmt: skip
     line = case_folder.run_case(args, tools=FakeTools())
     assert line["ending"]["state"] == "finished"
     raw = sqlite3.connect(tmp_path / "state" / "state.db").execute("SELECT inputs_json FROM jobs").fetchone()[0]
     inputs = json.loads(raw)
-    assert (inputs["client_name"], inputs["client_birth_date"], inputs["method"]) == (
-        "Dana Whitcombe", "1984-03-17", "visit_facts")  # fmt: skip
+    assert (inputs["client_name"], inputs["client_birth_date"]) == ("Dana Whitcombe", "1984-03-17")
+    assert "method" not in inputs
     assert inputs["client_other_names"] == ["Dana Fictional"]
     assert inputs["co_clients"] == [{"name": "Lionel Whitcombe", "birth_date": "1951-11-02"}]
     assert json.loads((tmp_path / "out" / "visits.json").read_text()) == [], "the stand-in kind cuts no visits"

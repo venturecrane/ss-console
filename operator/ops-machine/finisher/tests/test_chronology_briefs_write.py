@@ -121,4 +121,4 @@ def test_each_brief_names_a_write_the_wall_allows_at_its_exact_path(name: str, m
 
 def test_a_brief_from_before_the_paths_is_left_as_it_was() -> None:
     """A job planned with an earlier brief version reads it unchanged, so its settled runs still replay."""
-    assert worker_cli.OUT_DIR not in common.brief("read", "v2")
+    assert worker_cli.OUT_DIR not in common.brief("sort", "v2")

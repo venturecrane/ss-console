@@ -8,18 +8,16 @@ from pathlib import Path
 from typing import Any
 
 #: The brief version a job is planned with; recorded in the ``pages`` result and used for the whole job,
-#: so a release that adds read_v2.txt never changes a running job's requests (named risk 2). v4 adds only the
-#: visit-facts method's briefs (labels, transcribe, facts, gap, form, write_visit, repair): a job of the gist
-#: method planned at v4 is sent the v3 briefs, word for word, since no brief of its own changed.
+#: so a release that adds a brief never changes a running job's requests (named risk 2).
 BRIEFS = "v4"
 
-#: How a chronology is made. ``visit_facts`` cuts the client's pages into visits by code and reads each visit's
-#: facts as a list (visit_steps.py, visit_write.py): every chronology, new or an update of a delivered one, is made
-#: this way unless the ``method`` input names another. ``gist`` reads each batch into entries and writes the table
-#: from them: every job planned before v4 keeps it (a job resumes on the method it recorded), and the practice
-#: tool can name it for comparison.
+#: How a chronology is made: ONE method, ``visit_facts``, cuts the client's pages into visits by code and reads
+#: each visit's facts as a list (visit_steps.py, visit_write.py), for a new chronology and an update alike. The
+#: inventory records it. ``gist``, the retired method (each batch read into short entries), is named only to
+#: recognise a job a seat planned on it before it was removed: that job goes to a person (METHOD_RETIRED).
 GIST, VISIT_FACTS = "gist", "visit_facts"
-METHODS = (VISIT_FACTS, GIST)
+#: The help stop of a job planned on a method this code no longer has (kind.toml [stops]).
+METHOD_RETIRED = "method_retired"
 BRIEF_DIR = Path(__file__).resolve().parent / "briefs"
 
 #: One read batch's own ceiling (about 150 text pages or 40 image pages): it reserves this, never the
@@ -64,7 +62,7 @@ def _number(version: str) -> int:
 
 def brief(name: str, version: str) -> str:
     """A brief's text as it stood at the version the job was planned with: the brief of that version, or
-    of the latest version before it when that brief did not change (image_v2 came with v2; read_v1 did not).
+    of the latest version before it when that brief did not change (image_v2 came with v2; sort_v1 did not change at v2).
 
     A version newer than ``BRIEFS`` raises BriefTooNew, never a quiet older brief: the requests it settled
     were made with that version's words, and running another would change every one and pay for each again.
@@ -119,5 +117,5 @@ def usage(reply: dict[str, Any]) -> int:
 
 def method(planned: dict[str, Any]) -> str:
     """The method a job was planned with (its ``inventory`` or ``pages`` result); a job planned before methods
-    existed is ``gist``."""
+    were recorded is ``gist``."""
     return str(planned.get("method") or GIST)
