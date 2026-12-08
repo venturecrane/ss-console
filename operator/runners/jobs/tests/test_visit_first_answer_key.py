@@ -157,7 +157,7 @@ def ct_report() -> str:
     return (
         "LAKESIDE IMAGING ASSOCIATES\nCT Chest Report\nExam Date: 03/04/2025\n"
         f"Findings: Lungs are clear. No pneumothorax. Heart size normal. {body}\n"
-        "Impression: No acute cardiopulmonary process.\nSigned by R. Moss, MD"
+        "Impression: No acute cardiopulmonary process.\nSigned by R. Example, MD"
     )
 
 
@@ -532,10 +532,10 @@ def test_risk_11_two_same_day_encounters_at_one_facility_are_one_visit_both_stat
 def stay_files() -> dict[str, str]:
     banner = "SAGUARO GENERAL HOSPITAL\nAdmission Date: 02/28/2025   Discharge Date: 03/03/2025"
     return {"stay.pdf": doc(
-        f"{banner}\nProgress Note\nDate of Service: 03/01/2025\nAuthor: K. Patel, MD\n"
+        f"{banner}\nProgress Note\nDate of Service: 03/01/2025\nAuthor: K. Example, MD\n"
         "Seen on rounds, neck pain improving, ambulating with assistance.\nNext visit: 04/16/2025\n"
         "Electronically signed by Dr. X 03/06/2025",
-        f"{banner}\nProgress Note\nDate of Service: 03/02/2025\nAuthor: K. Patel, MD\n"
+        f"{banner}\nProgress Note\nDate of Service: 03/02/2025\nAuthor: K. Example, MD\n"
         "Tolerating diet, pain controlled on oral medication.",
         f"{banner}\nNursing Note\nDate of Service: 03/02/2025\nVitals stable overnight, patient slept well.",
         f"{banner}\nDischarge Summary\nDate of Service: 03/03/2025\n"
