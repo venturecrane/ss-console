@@ -239,6 +239,9 @@ const EXPECTED_VERBS = [
   // (records_verbs.py): submit and status gateway or root; record, resume and
   // close root only. The reply itself is sent by SMD review, never by a verb.
   'records_job_close',
+  // 2026-12-07: every open records job for the seat's runtime read; the reason only when it is
+  // the code's lane bookkeeping (lane_unproven, workrunner). Gateway, agent or root, read-only.
+  'records_job_list',
   'records_job_record',
   'records_job_resume',
   'records_job_status',

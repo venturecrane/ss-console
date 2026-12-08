@@ -331,7 +331,7 @@ jobs:
             venv="/tmp/connv-${name}"
             uv venv --python 3.13 "$venv"
             uv pip install --python "$venv/bin/python" --no-config --require-hashes -r "../requirements/connector-${name}.txt"
-            uv pip install --python "$venv/bin/python" --no-deps ./_sdk "$cdir"
+            uv pip install --python "$venv/bin/python" --no-deps ./_sdk ./_contract "$cdir"
             uv pip install --python "$venv/bin/python" pytest
             PATH="$venv/bin:$PATH" "$venv/bin/python" -m pytest "${cdir}tests" -q -rs
           done

@@ -65,6 +65,25 @@ STAGES = ("parse", "resolve", "preflight", "locate", "cut", "facts")
 MATTER_STATUSES = ("Open", "Pending")
 
 
+def matter_by_number(client: Any, number: str) -> str:
+    """The case file lane's resolution of a matter named by its number: against the
+    firm's open (and pending) matters, exactly one, or a hold (the runner here, and
+    the workspace's send, ``send_by_workspace``)."""
+    from ..arrivals import open_matters
+
+    want = " ".join(number.split()).casefold()
+    try:
+        rows = open_matters(SimpleNamespace(client=client), MATTER_STATUSES)
+    except Exception as exc:  # could not look is never "no such matter"
+        raise RecordsFailed(f"unexpected: the matter could not be looked up ({type(exc).__name__})") from exc
+    ids = {str(m["id"]) for m in rows if " ".join(str(m["number"]).split()).casefold() == want}
+    if len(ids) != 1:
+        raise RecordsHold(
+            "scope_unresolved: the matter number names " + ("no matter" if not ids else "more than one matter")
+        )
+    return str(next(iter(ids))).lower()
+
+
 class CapStop(pf.CallRefused):
     """A cost limit reached inside the page finder: carries the LimitHold, and
     passes out of ``locate`` unchanged (``page_finder.CallRefused``)."""
@@ -241,21 +260,7 @@ class RecordsRun(RunBase):
             return self.job.matter_id
         if not self.job.matter_number:
             raise RecordsHold("scope_unresolved: the request named no matter")
-        from ..arrivals import open_matters
-
-        # The case file lane's resolution: the number against the firm's open
-        # (and pending) matters, exactly one or a hold.
-        want = " ".join(self.job.matter_number.split()).casefold()
-        try:
-            rows = open_matters(SimpleNamespace(client=self.client), MATTER_STATUSES)
-        except Exception as exc:  # could not look is never "no such matter"
-            raise RecordsFailed(f"unexpected: the matter could not be looked up ({type(exc).__name__})") from exc
-        ids = {str(m["id"]) for m in rows if " ".join(str(m["number"]).split()).casefold() == want}
-        if len(ids) != 1:
-            raise RecordsHold(
-                "scope_unresolved: the matter number names " + ("no matter" if not ids else "more than one matter")
-            )
-        return str(next(iter(ids))).lower()
+        return matter_by_number(self.client, self.job.matter_number)
 
     def _fetch(self, mid: str, file_id: str, files: dict[str, Any]) -> bool:
         """Download one candidate once. False (with the reason noted) when it is
@@ -601,4 +606,4 @@ class RecordsRun(RunBase):
         )
 
 
-__all__ = ["STAGES", "CapHook", "RecordsRun"]
+__all__ = ["STAGES", "CapHook", "RecordsRun", "matter_by_number"]

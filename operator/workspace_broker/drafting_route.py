@@ -57,6 +57,8 @@ from typing import Any, Callable
 
 from . import drafting_new_ask, drafting_revise_units as revise_units
 from .drafting_threads import ThreadUnknown
+from .job_lanes import LANE_SKILL
+from .lane_takers import taken_by_workspace
 
 
 class RouteRefused(str):
@@ -246,15 +248,38 @@ def _exhibits_by_smd(db: Any, prior: dict[str, Any], got: Any) -> RouteRefused |
     )
 
 
+def _workspace_takes(klass: str, taken: Callable[[str], bool]) -> bool:
+    """The firm's workspace takes this class's revisions on this seat (``lane_takers``: the seat closed
+    ``document-drafter.revise_<class>`` with ``taken_by: workrunner``, the runner gate's key)."""
+    return taken(f"{LANE_SKILL['drafting']}.revise_{klass}")
+
+
+def _for_workspace(db: Any, delivered: list[dict[str, Any]], prior: dict[str, Any], got: dict[str, Any]) -> dict:
+    """A set revision the workspace makes: the block as routed, with the filed exhibits beside the
+    sets (``files``, by file id and role) when any delivery it names filed them."""
+    jobs = {str(prior["id"]), *(str(u.get("prior_job_id") or "") for u in got["units"])} - {""}
+    exhibits = revise_units.exhibit_files(db, delivered, jobs)
+    return {**got, "files": exhibits} if exhibits else got
+
+
 def route(
     db: Any,
     lookup: Callable[[], Callable[[str], str] | None],
     envelope: dict[str, Any],
     revise_of: str,
     peer_uid: int | None,
+    taken: Callable[[str], bool] = taken_by_workspace,
 ) -> dict[str, Any] | RouteRefused | None:
     """The runner's ``revise`` block, None for a fresh draft, or a refusal.
-    ``lookup`` gives the mailbox's conversation-id lookup as it stands now."""
+    ``lookup`` gives the mailbox's conversation-id lookup as it stands now.
+
+    THE OLD ROUTE'S LIMITS ARE NOT THE WORKSPACE'S (2026-12-07). Responses filed with
+    exhibits and a delivery of more sets than the old runner revises at once are
+    SMD's by hand on the seat's own route. When the firm's workspace takes the
+    class's revisions (``_workspace_takes``), it revises them itself, exhibits and
+    index included, so the request is queued as the revision that waits for it. The
+    switch is read only when one of those rules would refuse, so every other request
+    routes byte for byte as before."""
     whole_set = envelope["document_class"] in revise_units.SET_CLASSES
     delivered = db.delivered_on_matter(
         envelope["matter"]["id"], envelope["document_class"], revise_units.MAX_JOBS if whole_set else 10
@@ -303,17 +328,7 @@ def route(
             # redraft; an unfiled failure asked again drafts afresh.
             return _filed_by_smd(str(hand["id"])) if hand is not None and _smd_filed(db, hand) else None
     if whole_set:
-        got = _route_set(db, delivered, prior, thread_of)
-        refused = _exhibits_by_smd(db, prior, got)
-        if refused is not None:
-            return refused
-        if isinstance(got, dict) and len(got["units"]) > revise_units.MAX_UNITS:
-            return RouteRefused(
-                f"this email asks about the {len(got['units'])} sets filed as job {prior['id']}, more than one "
-                f"revision takes ({revise_units.MAX_UNITS}), so SMD revises the sets; nothing was queued",
-                SEVERAL_DRAFTS,
-            )
-        return got
+        return _whole_set(db, delivered, prior, thread_of, lambda: _workspace_takes(envelope["document_class"], taken))
     files = db.proven_files(prior["id"])
     if not files or not prior.get("folder_id"):
         return RouteRefused(
@@ -326,6 +341,31 @@ def route(
         # delivery of a set class are revised whole by _route_set, above.
         return None
     return {"prior_job_id": prior["id"], "folder_id": prior["folder_id"], "files": files}
+
+
+def _whole_set(
+    db: Any,
+    delivered: list[dict[str, Any]],
+    prior: dict[str, Any],
+    thread_of: Callable[[str], str] | None,
+    workspace: Callable[[], bool],
+) -> dict[str, Any] | RouteRefused:
+    """A set class's revision: every filed set by file id, or the old route's refusal for SMD; never
+    that refusal when the firm's workspace takes the class's revisions (``workspace``, read only then)."""
+    got = _route_set(db, delivered, prior, thread_of)
+    refused = _exhibits_by_smd(db, prior, got)
+    over = isinstance(got, dict) and len(got["units"]) > revise_units.MAX_UNITS
+    if isinstance(got, dict) and (refused is not None or over) and workspace():
+        return _for_workspace(db, delivered, prior, got)
+    if refused is not None:
+        return refused
+    if over:
+        return RouteRefused(
+            f"this email asks about the {len(got['units'])} sets filed as job {prior['id']}, more than one "
+            f"revision takes ({revise_units.MAX_UNITS}), so SMD revises the sets; nothing was queued",
+            SEVERAL_DRAFTS,
+        )
+    return got
 
 
 def _route_set(

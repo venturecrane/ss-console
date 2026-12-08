@@ -1,0 +1,13 @@
+{
+ "matter": "24-200",
+ "files": [
+  {
+   "file_id": "g01",
+   "name": "Police Report.pdf",
+   "folder": "Investigation",
+   "size": 380000,
+   "page_count": 5,
+   "ext": "pdf"
+  }
+ ]
+}

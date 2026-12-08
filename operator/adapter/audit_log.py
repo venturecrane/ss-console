@@ -327,6 +327,35 @@ ACCEPTED_ACTION_TYPES = frozenset(
         # 2026-10-29: SMD waived pages from the cycle page allowance (root-only
         # medchron_allowance_credit; operator/workspace_broker/medchron_credits.py).
         "MEDCHRON_ALLOWANCE_CREDITED",
+        # The firm's workspace handed a chronology back to its lane gate's wait
+        # (operator/workspace_broker/medchron_take.py RELEASED_AUDIT_TYPE).
+        "MEDCHRON_JOB_RELEASED",
+        # A note on a chronology the workspace runs: its cost so far, a wait on
+        # SMD's approval of pages past the allowance, that approval
+        # (operator/workspace_broker/medchron_take.py PROGRESS_AUDIT_TYPE).
+        "MEDCHRON_JOB_PROGRESS",
+        # The lane gate's same-state note on a waiting chronology, or its clearing
+        # (operator/workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE).
+        "MEDCHRON_JOB_LANE_HELD",
+        # SMD's root-only bookkeeping of what a chronology covers: a pre-record
+        # chronology's coverage or its units registered, and coverage recomputed
+        # (operator/workspace_broker/medchron_verbs.py).
+        "MEDCHRON_COVERAGE_BACKFILLED",
+        "MEDCHRON_UNITS_BACKFILLED",
+        "MEDCHRON_COVERAGE_RECOMPUTED",
+        # The records lane (operator/workspace_broker/records_verbs.py): a job
+        # that sends a colleague the documents they asked for from one matter's
+        # file, one row per transition; its lane-gate note and the workspace's
+        # release are rows of their own. Ids, states, cents and reason codes.
+        "RECORDS_JOB_SUBMITTED",
+        "RECORDS_JOB_RUNNING",
+        "RECORDS_JOB_HELD",
+        "RECORDS_JOB_REVIEW",
+        "RECORDS_JOB_DELIVERED",
+        "RECORDS_JOB_FAILED",
+        "RECORDS_JOB_RESUME_REQUESTED",
+        "RECORDS_JOB_LANE_HELD",
+        "RECORDS_JOB_RELEASED",
         # The verified reply binding's verdicts (operator/workspace_broker/reply_binding.py).
         "REPLY_BINDING",
         # Proven delivery (operator/workspace_broker/delivery_proof.py): a job whose

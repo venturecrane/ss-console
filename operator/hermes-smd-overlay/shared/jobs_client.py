@@ -190,6 +190,11 @@ class JobsBrokerClient:
     def list_all(self) -> list[dict[str, Any]]:
         return list(self._request({"action": "medchron_job_list"}).get("jobs") or [])
 
+    def records_list(self) -> list[dict[str, Any]]:
+        """The records lane's jobs not yet ended (``records_job_list``): ids, states, times, and a reason only
+        where it is the lane's own bookkeeping (a lane note, a take). Never a requester, matter or request."""
+        return list(self._request({"action": "records_job_list"}).get("jobs") or [])
+
     def list_with_credits(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """The jobs and SMD's page credits (2026-10-29) from one read, so the
         console's cycle figure subtracts the same credits the seat does."""

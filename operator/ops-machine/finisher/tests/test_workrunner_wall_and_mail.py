@@ -28,7 +28,7 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
     (home / ".ops-secrets").write_text("ANTHROPIC_API_KEY=k\nFLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
     _exe(
         repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
-        f"#!/bin/sh\nsleep 60 &\necho $! > {tmp_path}/child\nwait\n",
+        f'#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\nsleep 60 &\necho $! > {tmp_path}/child\nwait\n',
     )
     _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
     env = {

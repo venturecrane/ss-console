@@ -100,6 +100,7 @@ class PdfTools(Protocol):
     def page_texts(self, pdf: Path, count: int, work: Path) -> Iterable[str]: ...
     def render(self, pdf: Path, page: int, dest: Path) -> None: ...
     def cut(self, pdf: Path, pages: list[int], dest: Path) -> None: ...
+    def join(self, parts: list[Path], dest: Path) -> None: ...
 
 
 class ToolFailed(RuntimeError):
@@ -190,6 +191,10 @@ class Poppler:
                 self._run(["pdfunite", *parts, str(dest)])
         finally:
             shutil.rmtree(work, ignore_errors=True)
+
+    def join(self, parts: list[Path], dest: Path) -> None:
+        """PDFs one after another, their pages copied as they are (never rendered)."""
+        self._run(["pdfunite", *(str(p) for p in parts), str(dest)])
 
 
 def split_id(laid_name: str) -> tuple[str, str]:

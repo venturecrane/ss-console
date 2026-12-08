@@ -12,14 +12,15 @@ exhibit number already in the delivered folder.
 
 from __future__ import annotations
 
-import re
 import shutil
 from pathlib import Path
 from typing import Any
 
+from packs.law_ca import exhibits as cutting
+from packs.law_ca.exhibits import first_number
 from workrunner.api import MAX_KEPT_BYTES
 
-_NUMBERED = re.compile(r"^Exhibit (\d+)\b")
+__all__ = ["cited_pages", "first_number", "make"]
 
 
 def cited_pages(rows: list[dict[str, Any]]) -> dict[str, list[int]]:
@@ -31,28 +32,13 @@ def cited_pages(rows: list[dict[str, Any]]) -> dict[str, list[int]]:
     return {f: sorted(p) for f, p in out.items()}
 
 
-def first_number(delivered_names: list[str]) -> int:
-    """The number the first new exhibit takes: one past the highest already delivered."""
-    found = [int(m.group(1)) for n in delivered_names if (m := _NUMBERED.match(n))]
-    return max(found, default=0) + 1
-
-
-def _cut(ctx: Any, matter: str, file: str, pages: list[int]) -> list[tuple[list[int], Path]]:
-    """The PDF parts of ``pages``, each within the keep ceiling; a single page over it comes back alone."""
-    got = Path(str(ctx.read("cut_pages", {"matter": matter, "file": file, "pages": pages})["path"]))
-    if got.stat().st_size <= MAX_KEPT_BYTES or len(pages) == 1:
-        return [(pages, got)]
-    half = len(pages) // 2
-    return _cut(ctx, matter, file, pages[:half]) + _cut(ctx, matter, file, pages[half:])
-
-
 def make(ctx: Any, matter: str, rows: list[dict[str, Any]], names: dict[str, str], start: int) -> dict[str, Any]:
     """Every exhibit, kept: ``{"exhibits": [{name, sha256, size, file, pages}], "too_large": [...]}``."""
     made: list[dict[str, Any]] = []
     too_large: list[dict[str, Any]] = []
     scratch = Path(str(ctx.scratch()))
     for n, (file, pages) in enumerate(cited_pages(rows).items(), start=start):
-        parts = _cut(ctx, matter, file, pages)
+        parts = cutting.cut(ctx, matter, file, pages, MAX_KEPT_BYTES)
         for k, (part_pages, path) in enumerate(parts, start=1):
             if path.stat().st_size > MAX_KEPT_BYTES:
                 too_large.append({"file": file, "page": part_pages[0]})

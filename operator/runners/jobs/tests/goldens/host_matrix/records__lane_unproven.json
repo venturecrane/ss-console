@@ -47,7 +47,19 @@
     "wire": []
   },
   {
-    "audit": [],
+    "audit": [
+      {
+        "action_type": "RECORDS_JOB_LANE_HELD",
+        "actor": "workspace-broker",
+        "matter_ref": null,
+        "metadata": {
+          "job_id": "<ULID1>",
+          "reason": "lane_unproven: matter-records",
+          "state": "queued"
+        },
+        "skill": "matter-records"
+      }
+    ],
     "cgroup": {},
     "children": [],
     "daemon": {},

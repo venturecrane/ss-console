@@ -120,6 +120,41 @@ workspace lists either yet.
   ended `workrunner_claim_stale`. With a filing begun, it expires as before
   and is mailed "do not finish by hand".
 
+## The work runner's records requests
+
+The kind `records` (a firm member asks for documents from one matter's file)
+is taken the same way. No workspace lists it yet.
+
+- **Which requests.** `candidates.py` reads the records lane's rows
+  (`RECORDS_JOB_*`) through the same table as the chronology's (`LANES`). A
+  request is offered when the lane gate has noted it
+  `lane_unproven: matter-records`: the broker's `RECORDS_JOB_LANE_HELD` row, a
+  `RECORDS_JOB_RELEASED` row (a take given back; read as waiting again), or the
+  note on its row in the seat's records ledger (the `records_jobs` read, which
+  also finds a note written before those rows existed). It is also offered when
+  the workspace already holds it (RUNNING,
+  `workrunner: taken by the firm's workspace (matter-records)`), at any age.
+  A request with no note is the seat's own route's.
+- **A seat on an older release.** A seat that does not serve `records_jobs`
+  answers "unknown kind": the tick reads the audit rows alone and says so on
+  stderr once a day per workspace, never `UNREAD` each tick.
+## The work runner's python
+
+Every work-runner job runs in the workspace's jobs venv,
+`~/dev/ss-console/operator/runners/jobs/.venv`, made by `bin/ops-jobs-venv`
+(which `bin/ops-bootstrap` runs): the pinned third-party set with its hashes,
+then our own packages (the jobs runner, the Smokeball connector, the records
+contract and the SDK) installed EDITABLE, so a `git pull` keeps them current.
+A step runs in a child that sees only that venv's own packages, so a copy
+installed beside the checkout would go stale at the next pull. Before the
+driver starts, `bin/ops-workrunner-run` asks that python whether it can run
+the claimed job's own lane (`python -m workrunner_adapters.lane_python
+--check-kind <kind>`): every module the lane imports, and our own packages
+read from the checkout. If not, it runs `ops-jobs-venv` once, then holds the
+job `workrunner_no_jobs_venv` (no venv) or `workrunner_stale_install`. A
+chronology is never held for the records contract. There is no fallback to
+any other python.
+
 ## A job waiting on SMD
 
 A work-runner run can end waiting on SMD, with nothing sent to the firm:

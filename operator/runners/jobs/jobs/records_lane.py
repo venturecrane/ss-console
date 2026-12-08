@@ -55,9 +55,19 @@ from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
 from .daemon import RUNNER_BIN, TERMINAL, Daemon
 from .drafting_lane import DraftingLane
-from .proof import holds as proof_holds, watch as proof_watch
+from .proof import watch as proof_watch
 from . import seat_layout
 from . import seat_config
+from .records.lane_writes import (
+    FINISHED,
+    decide,
+    decision_for,
+    drop_matter_bytes,
+    held_alert,
+    review_row,
+    spooled,
+    sweep_send_scratch,
+)
 
 logger = logging.getLogger("jobs.records")
 
@@ -353,9 +363,7 @@ class RecordsLane(DraftingLane):
         if proof:
             self._write_state(job_id, state=verdict, finished_at=self.clock())
             return verdict
-        decision = None
-        if verdict == "delivered" and not self._review_by_smd():
-            decision = self._decide(job_id, row)
+        decision = decision_for(self, job_id, verdict, row)
         fields = {
             "verdict": verdict,
             "stage": v.get("stage"),
@@ -378,9 +386,7 @@ class RecordsLane(DraftingLane):
             job_id, state="review", review_watch={"id": row["id"], "since": self.clock(), "alerted": False}
         )
         if verdict == "held":
-            code = proof_holds.classify(self.LANE, fields.get("reason"))[1]
-            if code is not None:
-                proof_watch.alert(self, job_id, code, fields["reason"])
+            held_alert(self, job_id, str(fields.get("reason") or ""))
         return "review"
 
     @staticmethod
@@ -389,25 +395,14 @@ class RecordsLane(DraftingLane):
         return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else []
 
     def _spooled(self, job_id: str, jd: Path, cut: dict[str, Any], proof: bool) -> dict[str, Any]:
-        """One cut as a review-row file, spooled ONCE (the handle is saved)."""
-        key = f"{cut['n']}-{cut['k']}"
-        handles = dict(self._daemon_state(job_id).get("spooled") or {})
-        if key not in handles:
-            if proof:
-                handles[key] = ""
-            else:
-                blob = (jd / "data" / cut["path"]).read_bytes()
-                handles[key] = self.broker.put(blob, cut["sha256"])
-            self._write_state(job_id, spooled=handles)
-        return {
-            "file_id": cut["file_id"],
-            "name": cut["name"],
-            "sha256": cut["sha256"],
-            "size": int(cut["size"]),
-            "handle": handles[key],
-            "pages": cut["pages"],
-            "page_count": int(cut["page_count"]),
-        }
+        return spooled(self, job_id, jd, cut, proof)
+
+    def _write_state(self, job_id: str, **fields: Any) -> dict[str, Any]:
+        """The daemon's write; a job that ended for good also removes the matter's bytes it fetched and cut."""
+        st = super()._write_state(job_id, **fields)
+        if fields.get("state") in FINISHED:
+            drop_matter_bytes(self.job_dir(job_id))
+        return st
 
     def _review_dirs(self, job_id: str) -> tuple[Path, Path]:
         from records_contract import review_row as rr
@@ -420,45 +415,7 @@ class RecordsLane(DraftingLane):
     def _row(
         self, job_id: str, v: dict[str, Any], facts: dict[str, Any], files: list[dict[str, Any]], proof: bool
     ) -> dict[str, Any]:
-        """The one review row: rebuilt from the saved dict on re-entry, never a second id."""
-        from records_contract import batches as batches_mod, review_row as rr
-
-        st = self._daemon_state(job_id)
-        row = st.get("row")
-        if not isinstance(row, dict):
-            env = self._envelope(job_id)
-            delivered = str(v.get("verdict")) == "delivered" or (
-                str(v.get("verdict")) == "dry_run" and v.get("would_be") != "held"
-            )
-            row = rr.hold_row(
-                message_id=str(env.get("message_ref") or ""),
-                to=str(env.get("requester") or ""),
-                text=str(facts.get("reply_text") or ""),
-                html=str(facts.get("reply_html") or ""),
-                batches=batches_mod.batches(files) if delivered or files else [],
-                matter_id=self._resolved_matter(job_id) or str(env.get("matter_id") or ""),
-                session_id=f"records:{job_id}",
-                reason="" if delivered else str(v.get("reason") or "")[: rr.REASON_CHARS],
-                now=self.clock(),
-            )
-            self._write_state(job_id, row=row)
-        review, _ = self._review_dirs(job_id)
-        created = not review.is_dir()
-        path = review / f"{row['id']}.json"
-        if path.exists() or path.is_symlink():
-            # Written on an earlier pass of this report. The gateway's sweeper
-            # may have moved it on since (sending, sent), and ROOT's approve
-            # still names its id and digest: rewriting it as `review` would
-            # send the records a second time. A row this job wrote is never
-            # written again.
-            return row
-        path = rr.write_row(row, review)
-        if not proof:
-            uid, gid = self.gateway_ids()
-            if created:
-                self.chown(str(review), uid, gid)
-            self.chown(str(path), uid, gid)
-        return row
+        return review_row(self, job_id, v, facts, files, proof)
 
     def _resolved_matter(self, job_id: str) -> str:
         """The matter's Smokeball id as the runner resolved it (the envelope may
@@ -470,14 +427,7 @@ class RecordsLane(DraftingLane):
         return str(data.get("matter_id") or "") if isinstance(data, dict) else ""
 
     def _decide(self, job_id: str, row: dict[str, Any]) -> str | None:
-        from records_contract import review_row as rr
-
-        _, decisions = self._review_dirs(job_id)
-        try:
-            rr.decision_file(decisions, row["id"], row["digest"], "approve")
-        except FileExistsError:
-            pass
-        return "approve"
+        return decide(self, job_id, row)
 
     def _review_by_smd(self) -> bool:
         from records_contract import review_row as rr
@@ -488,6 +438,12 @@ class RecordsLane(DraftingLane):
     def dispatch_wakes(self) -> None:
         """No DELIVER wakes on this lane: the review watch instead."""
         self.check_review_watches()
+
+    def wipe_expired(self) -> list[str]:
+        """The daemon's wipe, and a records send's scratch folder a killed run left past its hour."""
+        wiped = super().wipe_expired()
+        sweep_send_scratch(Path(self.run_dir), self.clock())
+        return wiped
 
     def check_review_watches(self) -> None:
         if not self.jobs.is_dir() or proof_watch.in_proof_run(self):
@@ -589,4 +545,10 @@ def start_lane(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> t
     return t
 
 
-__all__ = ["RecordsBroker", "RecordsLane", "build_lane", "review_by_smd", "start_lane"]
+__all__ = [
+    "RecordsBroker",
+    "RecordsLane",
+    "build_lane",
+    "review_by_smd",
+    "start_lane",
+]

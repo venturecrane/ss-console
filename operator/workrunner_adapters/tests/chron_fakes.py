@@ -79,6 +79,9 @@ class FakeTools:
         texts = self._pages(pdf)
         dest.write_bytes(fake_pdf(*(texts[p - 1] for p in pages)))
 
+    def join(self, parts: list[Path], dest: Path) -> None:
+        dest.write_bytes(fake_pdf(*(t for part in parts for t in self._pages(part))))
+
 
 class FakeWorker:
     """Each run costs ``cost`` micros; ``limit_on`` lists the runs (1-based) that meet a usage limit, and

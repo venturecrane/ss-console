@@ -50,6 +50,10 @@ ALLOWED_NEXT = {
     "delivered": set(),
     "failed": {"running"},
 }
+#: The one move off the table (2026-12-07, ``lane_take``): a records job the firm's
+#: workspace took (its reason starts ``workrunner``) and released goes back to waiting,
+#: with its ``lane_unproven: matter-records`` note. Illegal off any other row.
+RELEASE_EDGE = ("running", "queued")
 SKILL_NAME = "matter-records"
 KIND = "records"
 ACKS = ("turn", "none")
@@ -320,6 +324,7 @@ __all__ = [
     "LIVE_STATES",
     "MAX_REQUEST_TEXT",
     "PROJECTION",
+    "RELEASE_EDGE",
     "REVIEW_REASON",
     "SKILL_NAME",
     "STATES",

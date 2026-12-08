@@ -25,61 +25,19 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
-import unicodedata
 from typing import Any
+
+# The internal-paper test lives in the records contract, which the work runner's matter_records kind reads
+# too: one copy (records_contract.internal). Every name is used here or re-exported for the lane.
+from records_contract.internal import NO_MARKS, Marks, internal, names_folder, phrase
+from records_contract.internal import _INTERNAL  # noqa: F401 - the lane's tests pin the shared default by this name
+
+# How a file's name relates to the record's words lives there too (records_contract.relate), so the kind
+# and this ranking relate a file to a request alike.
+from records_contract.relate import _MONTHS, CREDENTIALS, STOP, _words, date_tokens, score, tokens
 
 #: Files kept for a record before the tie-break (the job then keeps the best 3).
 TOP = 8
-STOP = frozenset(
-    "a an and any all as at by for from in into me my of on or our please send the their this to with records record "
-    "copy copies file files documents document notes note report reports visit visits every each attached attach "
-    "email emails".split()
-)
-CREDENTIALS = frozenset("md m d do psyd phd abpp atr bc faaos faoa dr np pa rn".split())
-_MONTHS = "january february march april may june july august september october november december".split()
-_WORD = re.compile(r"[a-z0-9]+")
-_MDY = re.compile(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b")
-
-
-def _norm(token: str) -> str:
-    return token.lstrip("0") or "0" if token.isdigit() else token
-
-
-def tokens(text: Any) -> set[str]:
-    """Casefolded letter-or-digit runs, numbers without leading zeros."""
-    return {_norm(t) for t in _WORD.findall(str(text or "").casefold())}
-
-
-def date_tokens(dates: Any) -> set[str]:
-    """Each date's year, month (number, name, 3-letter name) and day."""
-    out: set[str] = set()
-    for d in dates if isinstance(dates, list) else [dates] if dates else []:
-        out |= tokens(d) - CREDENTIALS
-        for m, day, year in _MDY.findall(str(d)):
-            if 1 <= int(m) <= 12:
-                name = _MONTHS[int(m) - 1]
-                out |= {name, name[:3], _norm(m), _norm(day), year[-2:] if len(year) == 2 else year}
-    for name in list(out):
-        if name in _MONTHS:
-            out.add(name[:3])
-    return out
-
-
-def _words(rec: dict[str, Any]) -> tuple[set[str], set[str], set[str]]:
-    hints = rec.get("hints") or {}
-    provider = tokens(hints.get("provider")) - STOP - CREDENTIALS
-    dates = date_tokens(hints.get("dates") or hints.get("date"))
-    asked = tokens(rec.get("asked")) - STOP - CREDENTIALS - provider - dates
-    return provider, asked, dates
-
-
-def score(name: Any, rec: dict[str, Any]) -> int:
-    have = tokens(name)
-    provider, asked, dates = _words(rec)
-    return 2 * len(provider & have) + len(asked & have) + len(dates & have)
-
-
 #: Words a request can carry beside a file's own name and still mean the whole file.
 _WHOLE_EXTRA = frozenset("whole entire full complete copy attached attach pdf page pages pp folder".split())
 
@@ -99,18 +57,6 @@ _MATTER_REF = re.compile(r"\bmatter\s+(?:no\.?\s*|number\s+|#\s*)?[\w./-]*\d[\w.
 _PAGE_COUNT = re.compile(r"\b(\d+)[\s-]pages?\b", re.I)
 
 
-def names_folder(rec: dict[str, Any], folder: Any) -> bool:
-    """Do the record's words name ``folder`` as a folder: its name followed by
-    the word "folder" ("from the Discovery folder")? Only then do the folder's
-    words frame a file's name (re-review of #4210: "the Banner ER records" is
-    the ER part of Banner.pdf, never Banner.pdf because it sits in a folder ER)."""
-    name = " ".join(_WORD.findall(str(folder or "").casefold()))
-    if not name:
-        return False
-    asked = " ".join(_WORD.findall(str(rec.get("asked") or "").casefold()))
-    return re.search(rf"\b{re.escape(name)} folder\b", asked) is not None
-
-
 def narrowed(rec: dict[str, Any]) -> bool:
     """Does the record ask for a PART of a document: a date of service or a
     page range in its hints, or a page range in its own words ("page 3 of",
@@ -121,86 +67,10 @@ def narrowed(rec: dict[str, Any]) -> bool:
     return _PAGE_RANGE.search(str(rec.get("asked") or "")) is not None
 
 
-#: Our own and the firm's internal papers: never a record sent out, unless the
-#: request names one ("the attorney notes re the MRI"). The shared default every
-#: firm keeps: a firm's ``records-firm.yaml`` ADDS words and folders
-#: (:class:`Marks`), and can never remove one of these.
-_SEP = r"[\s_-]+"
-_INTERNAL = re.compile(
-    rf"\b(?:attorney{_SEP}notes?|notes?\s+re(?=[\s.:,;)]|$)|privileged|work{_SEP}product"
-    rf"|internal(?!{_SEP}med)|smd|memo{_SEP}to{_SEP}file|drafts?)\b"
-)
-
-
-@dataclass(frozen=True)
-class Marks:
-    """One firm's own internal-paper marks, beside :data:`_INTERNAL`: words a
-    file's name carries (``internal_name_words``) and whole folder names
-    (``internal_folder_names``), from ``records-firm.yaml`` (``firm.py``)."""
-
-    words: tuple[str, ...] = ()
-    folders: tuple[str, ...] = ()
-
-
-#: No firm marks: the shared default alone.
-NO_MARKS = Marks()
-
-
-#: A letter or digit run in any script (``_`` is a separator, not a letter).
-_ALNUM = re.compile(r"[^\W_]+")
-
-
-def phrase(text: Any) -> str:
-    """A firm mark's matching form, and a file name's or folder's: accents
-    folded ("Privilégié" is "privilegie"), casefolded, every run of letters or
-    digits joined by one space, so any other character (an apostrophe, a dot,
-    "&", "_", "-") separates words: "Attorney's Eyes Only" is "attorney s
-    eyes only" and "case.memo" is "case memo". Empty when the text has no
-    letter or digit (``firm.py`` refuses such an entry)."""
-    folded = "".join(
-        c for c in unicodedata.normalize("NFKD", str(text or "")) if not unicodedata.combining(c)
-    ).casefold()
-    return " ".join(_ALNUM.findall(folded))
-
-
-def _has(text: str, mark: str) -> bool:
-    """Does the :func:`phrase` ``text`` carry the phrase ``mark`` as whole words?"""
-    return bool(mark) and f" {mark} " in f" {text} "
-
-
 def marks_of(run: Any) -> Marks:
     """The marks of the firm a job runs for (``run.firm``), or :data:`NO_MARKS`."""
     firm = getattr(run, "firm", None)
     return firm.internal_marks() if firm is not None else NO_MARKS
-
-
-def _internal_folder(rec: dict[str, Any], folder: Any, folders: tuple[str, ...]) -> bool:
-    """Is any folder of the path ``folder`` ("Medical/Attorney Work") one of the
-    firm's internal folder names, whole and case-insensitive, and not a folder
-    the record itself names (:func:`names_folder`)?"""
-    wanted = {phrase(f) for f in folders} - {""}
-    return any(
-        phrase(seg) in wanted and not names_folder(rec, seg) for seg in str(folder or "").split("/") if phrase(seg)
-    )
-
-
-def internal(name: Any, rec: dict[str, Any], marks: Marks = NO_MARKS, folder: Any = "") -> bool:
-    """Does the file's name mark it internal (:data:`_INTERNAL`, and the firm's
-    own ``marks.words``) in words the record does not itself ask with, or does
-    it sit in one of the firm's internal folders (``marks.folders``, by its
-    ``folder`` path)? Such a file is never a records candidate. Read on the
-    name as written, so "Notes Re-Evaluation" (a hyphen) and "Internal Med"
-    are a clinic's words, not ours. A firm's words are matched on the
-    :func:`phrase` of the name, the request's words on its phrase too."""
-    text = str(name or "").casefold()
-    found = {" ".join(_WORD.findall(m.group(0))) for m in _INTERNAL.finditer(text)}
-    asked = " ".join(_WORD.findall(str(rec.get("asked") or "").casefold()))
-    if any(re.search(rf"\b{re.escape(m)}\b", asked) is None for m in found):
-        return True
-    named, asked_phrase = phrase(name), phrase(rec.get("asked"))
-    if any(_has(named, w) and not _has(asked_phrase, w) for w in {phrase(w) for w in marks.words}):
-        return True
-    return bool(marks.folders) and _internal_folder(rec, folder, tuple(marks.folders))
 
 
 #: Kinds of document: filler for scoring (:data:`STOP`), but "the MRI report"

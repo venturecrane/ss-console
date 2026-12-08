@@ -1,0 +1,13 @@
+Another reader chose files from one matter's listing for a firm member's request; you did not choose them.
+Read inputs/request.txt, inputs/listing.json and inputs/selection.json (each item: the request's words,
+the reason, the chosen files or candidates). Check each item against the request and the listing.
+
+Write one file, out/check.json, and nothing else:
+{"findings": [{"n": 1, "code": "one code below"}]}
+
+Codes: wrong_file (a chosen file is not the document asked for), missed_item (the request asks for a
+document no item covers), another_matter (a chosen file looks like another matter's), internal_paper (a
+chosen file looks like the firm's internal notes or work product), about_another_person (the item asks for
+a record about someone other than the matter's own client: a relative, a different patient, another party),
+unclassified (anything else). Items are
+numbered from 1 in selection.json's order. An empty list means you found nothing. Always write check.json.

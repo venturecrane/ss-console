@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from packs.law_ca import wordxml
 from packs.law_ca.chronology import table, values
 
 
@@ -85,6 +86,7 @@ def _prove(xml: str, found: table.Table, out: str, columns: list[str], kept: lis
             position += 1
     if position != len(before):
         raise Unchanged("the rows the document had are not all there in order")
-    head, tail = xml[: found.rows[found.header].end], xml[found.rows[-1].end :]
-    if not out.startswith(head) or not out.endswith(tail):
+    was = table.Span(found.rows[found.header].end, found.rows[-1].end)
+    now = table.Span(again.rows[again.header].end, again.rows[-1].end)
+    if not wordxml.outside_unchanged(xml, out, [(was, now)]):
         raise Unchanged("the document outside the chronology's new rows changed")

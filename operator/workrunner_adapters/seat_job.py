@@ -49,7 +49,7 @@ new version of that file id, in place (seat_calls ``file_version``), so the next
 revision in the thread still finds one document per set; any other document is
 filed new in the delivered folder.
 
-A medical chronology (the chronology lane's own queue) is seat_chron_job.py's; ``--dry`` is dry_sitting.py.
+A medical chronology or a records request (each lane's own queue) is sitting_lanes.py's; ``--dry`` is dry_sitting.py.
 
 A second run of the same job continues the same runner state (the job is
 submitted under the seat's job id), so nothing is filed or sent twice, and a
@@ -82,6 +82,7 @@ from workrunner_adapters.sitting_end import deferred_ending, marker
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
 from workrunner_adapters.seat_home import keep_as_delivered, note_not_read, write_whole
 from workrunner_adapters.seat_revise import KEPT, lay_out_delivered
+from workrunner_adapters.lane_python import check_lanes
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
 #: The seat's document class -> the pack's kind that does it. A class whose kind the pack does not
@@ -393,17 +394,13 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     marker = home / "delivered.json"
     if marker.exists():
         return "already_delivered"
-    from workrunner_adapters import seat_chron_job  # a chronology's driver, which builds on this one
+    if (home / "finish-filed.json").exists():
+        return "finish_in_progress"  # a finish from a dry run is filing this job: a sitting never files beside it
+    from workrunner_adapters.sitting_lanes import run_lane  # a chronology's and a records request's drivers
 
-    if seat_chron_job.is_chronology(home):
-        return seat_chron_job.run_chron(job_id, home=home, seat=seat, make_worker=make_worker)
-    got = seat("envelope", {"job": job_id})
-    if not got.get("ok") and got.get("error") == "not_queued":
-        chron = seat("chron_envelope", {"job": job_id})
-        if chron.get("ok"):
-            return seat_chron_job.run_chron(
-                job_id, home=home, seat=seat, make_worker=make_worker, envelope=chron["job"]
-            )
+    lane_end, got = run_lane(job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd)
+    if lane_end is not None:
+        return lane_end
     if not got.get("ok"):
         return f"envelope_{got.get('error')}"
     job = got["job"]
@@ -479,6 +476,7 @@ def main(argv: list[str] | None = None) -> int:
 
         return dry_sitting.main(argv)
     args = build_parser().parse_args(argv)
+    check_lanes()  # a job of a lane this python cannot run ends stale_install:<lane>, nothing taken
     scratch = Path(args.home) / args.job_id / "readback"
     seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
     # No agent run outlives the wall: each is held to the time left before the runner's own deadline.
