@@ -1,6 +1,6 @@
 """A visit holds only its own day's pages (plan chron-visit-first, "Sections code cannot date").
 
-Causes found on the sample's oversized visits (whitfield, chen, ramirez):
+Causes found on the sample's oversized visits:
 
 1. A document that prints no date of its own (patient education, a health
    summary or results print-out "as of" a later day, a disclosure log) rode
