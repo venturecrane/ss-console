@@ -282,6 +282,13 @@ def test_a_job_debits_the_month_whenever_it_recorded_cents(verbs):
     a = call(v, "medchron_allowance")
     assert a["used"] == 150 and a["cents_used"] == 440  # a ZERO-CENT hold does NOT debit
 
+    # A chronology read on SMD's subscription is delivered at zero cents: its pages are the firm's all the
+    # same, debited once, and the month's money (cents_used, the firm's month budget) is untouched.
+    _deliver(v, free, pages=400, cents=0, documents=12, folder_id="f-sub")
+    a = call(v, "medchron_allowance")
+    assert a["used"] == 550 and a["cents_used"] == 440  # 400 pages, not the hold's 9,000; no money
+    assert call(v, "medchron_allowance")["used"] == 550  # read again: still once
+
 
 def test_exclude_job_id_leaves_out_exactly_that_row(verbs):
     """What a resume needs: the run must not be metered against the cents it

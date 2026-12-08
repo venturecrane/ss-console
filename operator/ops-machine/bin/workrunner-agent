@@ -1,12 +1,30 @@
 #!/usr/bin/python3 -I
-"""workrunner-agent <inputs_dir> <out_dir> <budget_usd> <timeout_s> | --canary: one work run of the work runner's
-agent, walled as the finisher is (docs/runbooks/operator/finisher.md).
+"""workrunner-agent <inputs_dir> <out_dir> <account> <timeout_s> | --accounts | --canary: one work run of the
+work runner's agent, walled as the finisher is (docs/runbooks/operator/finisher.md).
 
 Root-owned, run as root through sudo by ops and nobody else
-(/etc/sudoers.d/smd-finisher), keeping ANTHROPIC_API_KEY, the client's own
-metered tool key, and nothing else from ops's environment. It exists because
-the agent must run as the unix user ``finisher``, which cannot read /home/ops,
-while the runner that lays out the run's inputs runs as ops:
+(/etc/sudoers.d/smd-finisher), keeping nothing from ops's environment. It
+exists because the agent must run as the unix user ``finisher``, which cannot
+read /home/ops, while the runner that lays out the run's inputs runs as ops.
+
+The agent runs on SMD's Claude subscription, never on a metered API key (the
+Captain, 2026-12-07: "The Operator uses the API key, ops workspace uses the
+subscription"). ``<account>`` is one of the Machine's lettered accounts, as the
+claude shim (bin/claude) names them: root reads that one account's token
+(``CLAUDE_OAUTH_TOKEN_<letter>``) from /home/ops/.claude-oauth, the file the
+entrypoint writes for the shim, and hands the agent that token alone as
+``CLAUDE_CODE_OAUTH_TOKEN``, with ``CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`` so no
+program the agent starts inherits it. The finisher user never reads the file,
+ops's login or any other account's token; ANTHROPIC_API_KEY is never in the
+agent's environment, whatever ops's holds. An account with no token there is
+refused before anything is copied (``NO_SUBSCRIPTION``, exit 2), never run on
+a key instead. ``--accounts`` prints the accounts it holds a token for, names
+only, in the Machine's order (/home/ops/.claude-account-order, else the
+shim's default ``C B A``); the runner picks among them and marks one used up
+with ops-claude-accounts, as the shim does, so a usage limit moves the run to
+the next account and, with every one used up, defers the job.
+
+The run:
 
 1. both folders must be real directories (no link on the way) under
    /home/ops/workrunner/, where bin/ops-workrunner-run keeps each job;
@@ -25,8 +43,9 @@ while the runner that lays out the run's inputs runs as ops:
    so python builds the Word file and reaches no network; the permission rules
    cannot fence a program's network, the kernel can. Not ``unshare -rn``
    itself: the agent program refuses every command that starts with
-   ``unshare``, measured on a real matter 2026-12-06), under a wall clock, a
-   turn cap and the budget given;
+   ``unshare``, measured on a real matter 2026-12-06), under a wall clock and
+   a turn cap: no dollar budget, as the subscription bills none; the
+   account's usage limit is the third bound;
 4. every regular file the run left in its out folder is copied back into
    ``out_dir``, owned by ops; the job dir and the config dir are removed,
    whatever happened.
@@ -34,15 +53,20 @@ while the runner that lays out the run's inputs runs as ops:
 Prints the program's own output (its JSON result line) with the job dir's
 folder names put back to the caller's, so what it reports (a refused write's
 path) is in the folders the caller gave; exit is the program's (124 or 137 when
-the wall clock killed it). 2 refused here, 3 not on the volume.
+the wall clock killed it). 2 refused here (``NO_SUBSCRIPTION ...`` when the
+account has no token), 3 not on the volume.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import pwd
+import re
 import secrets
+import shlex
 import shutil
+import stat
 import subprocess
 import sys
 
@@ -50,7 +74,6 @@ OPS_WORK = "/home/ops/workrunner/"
 JOBS = "/home/finisher/jobs"
 CLAUDE = "/usr/local/bin/claude"
 SETTINGS = "/opt/ops/finisher/settings.json"
-MAX_BUDGET_USD = 50.0
 MAX_TIMEOUT_S = 4 * 3600
 TURNS = 400
 #: The no-network runner every python run goes through (ops-machine/finisher/offline, installed root-owned
@@ -58,6 +81,17 @@ TURNS = 400
 OFFLINE = "/opt/ops/finisher/offline"
 BASH_PLAIN = ("cd", "ls", "cat", "head", "tail", "wc", "grep", "file", "diff", "pdftotext", "pdfinfo")
 BASH_OFFLINE = ("python3", "find", "sed", "sort", "unzip")
+#: Where the claude shim's account tokens and order live (bin/claude, the entrypoint), and whose they are.
+OPS_USER = "ops"
+OAUTH = "/home/ops/.claude-oauth"
+ORDER = "/home/ops/.claude-account-order"
+DEFAULT_ORDER = ("C", "B", "A")
+TOKEN_LINE = re.compile(r"^export CLAUDE_OAUTH_TOKEN_([A-Z])=(.+)$")
+ACCOUNT = re.compile(r"^[A-Z]$")
+NO_SUBSCRIPTION = "NO_SUBSCRIPTION"
+#: Never handed to the agent, whatever the caller's environment holds: the client's metered key and any token
+#: but the one account's, which goes as CLAUDE_CODE_OAUTH_TOKEN.
+NEVER = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 
 
 def _refuse(why: str) -> int:
@@ -91,7 +125,61 @@ def _owned_copy(src: str, dst: str, user: str) -> None:
             os.chmod(target, 0o600)
 
 
-def _argv(job: str, budget: float) -> list[str]:
+def _ops_file(path: str) -> str:
+    """The text of ``path`` when it is a regular file owned by OPS_USER, opened without following a link; else
+    "" (root reads it, so a link ops left there must not point root at another file)."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return ""
+    with os.fdopen(fd, "rb") as fh:
+        info = os.fstat(fh.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != pwd.getpwnam(OPS_USER).pw_uid:
+            return ""
+        return fh.read(1 << 16).decode("utf-8", "replace")
+
+
+def _tokens() -> dict[str, str]:
+    """Each lettered account's token in the shim's file (``export CLAUDE_OAUTH_TOKEN_<L>=<printf %q>``), its
+    line breaks and spaces removed as the shim removes them. Never printed."""
+    out = {}
+    for line in _ops_file(OAUTH).splitlines():
+        found = TOKEN_LINE.match(line.strip())
+        if not found:
+            continue
+        try:
+            value = "".join(shlex.split(found.group(2)))
+        except ValueError:
+            continue
+        value = "".join(value.split())
+        if value:
+            out[found.group(1)] = value
+    return out
+
+
+def accounts() -> list[str]:
+    """The accounts this wrapper can run on, in the Machine's order: lettered, with a token. Names only."""
+    order = [a for a in _ops_file(ORDER).split() if ACCOUNT.match(a)] or list(DEFAULT_ORDER)
+    held = _tokens()
+    return [a for a in dict.fromkeys(order) if a in held]
+
+
+def _env(conf: str, token: str) -> list[str]:
+    """The agent's whole environment: fixed, the one account's token, and no API key whatever ops's holds."""
+    env = [
+        "HOME=/home/finisher",
+        "PATH=/usr/local/bin:/usr/bin:/bin",
+        f"CLAUDE_CODE_OAUTH_TOKEN={token}",
+        # The agent's Bash, hooks and helpers start without Anthropic credentials in their environment.
+        "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1",
+        f"CLAUDE_CONFIG_DIR={conf}",
+        "DISABLE_AUTOUPDATER=1",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+    ]
+    return [e for e in env if e.split("=", 1)[0] not in NEVER]
+
+
+def _argv(job: str) -> list[str]:
     conf = f"{JOBS}/.config-{os.path.basename(job)}"
     return [
         CLAUDE,
@@ -102,8 +190,6 @@ def _argv(job: str, budget: float) -> list[str]:
         "default",
         "--max-turns",
         str(TURNS),
-        "--max-budget-usd",
-        f"{budget:.2f}",
         "--allowedTools",
         f"Read(/{job}/**)",
         f"Grep(/{job}/**)",
@@ -126,22 +212,14 @@ def _argv(job: str, budget: float) -> list[str]:
     ]
 
 
-def _run(job: str, task: str, budget: float, timeout: int, back: dict[str, str]) -> int:
+def _run(job: str, task: str, token: str, timeout: int, back: dict[str, str]) -> int:
     conf = f"{JOBS}/.config-{os.path.basename(job)}"
     os.makedirs(conf, mode=0o700)
     pw = pwd.getpwnam("finisher")
     os.chown(conf, pw.pw_uid, pw.pw_gid)
-    env = [
-        "HOME=/home/finisher",
-        "PATH=/usr/local/bin:/usr/bin:/bin",
-        f"ANTHROPIC_API_KEY={os.environ.get('ANTHROPIC_API_KEY', '')}",
-        f"CLAUDE_CONFIG_DIR={conf}",
-        "DISABLE_AUTOUPDATER=1",
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-    ]
     wall = ["timeout", "--kill-after=30", str(timeout)]
     done = subprocess.run(  # noqa: S603 - fixed argv: runuser, env, timeout and the agent binary; no shell
-        ["runuser", "-u", "finisher", "--", "env", "-i", *env, *wall, *_argv(job, budget)],
+        ["runuser", "-u", "finisher", "--", "env", "-i", *_env(conf, token), *wall, *_argv(job)],
         input=task,
         capture_output=True,
         text=True,
@@ -158,9 +236,60 @@ def _run(job: str, task: str, budget: float, timeout: int, back: dict[str, str])
 CANARY = "import socket\ntry:\n    socket.create_connection(('1.1.1.1', 443), 5)\n    print('NET_OPEN')\nexcept OSError:\n    print('NET_CLOSED')\n"
 
 
+#: What the subscription check asks the agent: one word, no tools, one turn (a few cents of the account's usage).
+SUBSCRIPTION_PROBE = "Reply with the single word READY."
+
+
+def subscription_canary() -> tuple[bool, str]:
+    """(passed, why): the agent, as finisher, in the environment a run gets, answers on the first account this
+    wrapper holds a token for, and says it used no API key (its init message's ``apiKeySource`` is ``none``),
+    whatever key this process was given."""
+    held = accounts()
+    if not held:
+        return False, "no lettered account with a token in /home/ops/.claude-oauth"
+    conf = f"{JOBS}/.config-canary-{secrets.token_hex(4)}"
+    env = _env(conf, _tokens()[held[0]])
+    if any(e.split("=", 1)[0] in NEVER for e in env):
+        return False, "an API key is in the agent's environment"
+    argv = [CLAUDE, "-p", "--settings", SETTINGS, "--max-turns", "1", "--output-format", "stream-json", "--verbose"]
+    try:
+        os.makedirs(conf, mode=0o700)
+        pw = pwd.getpwnam("finisher")
+        os.chown(conf, pw.pw_uid, pw.pw_gid)
+        done = subprocess.run(  # noqa: S603 - fixed argv: runuser, env and the agent binary; no shell
+            ["runuser", "-u", "finisher", "--", "env", "-i", *env, *argv],
+            input=SUBSCRIPTION_PROBE, capture_output=True, text=True, timeout=120, check=False, cwd=JOBS,
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f"the agent could not be run ({type(exc).__name__})"
+    finally:
+        shutil.rmtree(conf, ignore_errors=True)
+    said = _json_lines(done.stdout)
+    sources = {str(m.get("apiKeySource")) for m in said if m.get("type") == "system" and "apiKeySource" in m}
+    ended = [m for m in said if m.get("type") == "result"]
+    if done.returncode != 0 or not ended or ended[-1].get("is_error"):
+        return False, f"the agent did not answer on account {held[0]} (exit {done.returncode})"
+    if sources != {"none"}:
+        return False, f"the agent's key source was {sorted(sources) or 'not reported'}, not the subscription"
+    return True, f"answered on account {held[0]}"
+
+
+def _json_lines(stdout: str) -> list[dict]:
+    out = []
+    for line in stdout.splitlines():
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            out.append(value)
+    return out
+
+
 def canary() -> int:
     """PASS/FAIL lines for the wall this wrapper relies on, each through the runner the agent is given:
-    python as finisher has no network, python-docx imports, and a program not on the runner's list is refused."""
+    python as finisher has no network, python-docx imports, and a program not on the runner's list is refused;
+    then the agent itself answers on the subscription, with no API key in its environment."""
     rc = 0
     for name, code, want in (
         ("no network for python", ["python3", "-c", CANARY], "NET_CLOSED"),
@@ -176,6 +305,9 @@ def canary() -> int:
         ok = refused if want == "REFUSED" else want in done.stdout
         rc |= 0 if ok else 1
         print(f"{'PASS' if ok else 'FAIL'} workrunner-agent: {name}")
+    ok, why = subscription_canary()
+    rc |= 0 if ok else 1
+    print(f"{'PASS' if ok else 'FAIL'} workrunner-agent: the agent runs on the subscription, no API key ({why})")
     return rc
 
 
@@ -184,17 +316,26 @@ def main(argv: list[str]) -> int:
         return _refuse("runs as root through sudo only")
     if argv == ["--canary"]:
         return canary()
+    if argv == ["--accounts"]:
+        print(" ".join(accounts()))
+        return 0
     if len(argv) != 4:
-        return _refuse("usage: workrunner-agent <inputs_dir> <out_dir> <budget_usd> <timeout_s>")
-    inputs, out, budget_s, timeout_s = argv
+        return _refuse("usage: workrunner-agent <inputs_dir> <out_dir> <account> <timeout_s>")
+    inputs, out, account, timeout_s = argv
     if not (_real_dir(inputs) and _real_dir(out)):
         return _refuse("the folders must be real directories under /home/ops/workrunner/")
     try:
-        budget, timeout = float(budget_s), int(timeout_s)
+        timeout = int(timeout_s)
     except ValueError:
-        return _refuse("the budget is dollars and the timeout seconds")
-    if not (0 < budget <= MAX_BUDGET_USD and 0 < timeout <= MAX_TIMEOUT_S):
-        return _refuse(f"budget 0 to {MAX_BUDGET_USD}, timeout 1 to {MAX_TIMEOUT_S}")
+        return _refuse("the timeout is seconds")
+    if not 0 < timeout <= MAX_TIMEOUT_S:
+        return _refuse(f"timeout 1 to {MAX_TIMEOUT_S}")
+    token = _tokens().get(account) if ACCOUNT.match(account) else None
+    if not token:
+        # Never a run on a metered key instead: the runner passes the account over, and with none left the
+        # job waits on SMD (workrunner_adapters/worker_cli.py ``no_subscription``).
+        print(f"{NO_SUBSCRIPTION} account {account[:1] if ACCOUNT.match(account) else '?'} has no token here")
+        return 2
     if os.path.islink(JOBS) or not os.path.ismount(JOBS):
         print("NOT_ON_VOLUME")
         return 3
@@ -204,7 +345,7 @@ def main(argv: list[str]) -> int:
     try:
         _owned_copy(inputs, f"{job}/inputs", "finisher")
         _owned_copy(out, f"{job}/out", "finisher")
-        rc = _run(job, task, budget, timeout, {f"{job}/inputs": inputs, f"{job}/out": out})
+        rc = _run(job, task, token, timeout, {f"{job}/inputs": inputs, f"{job}/out": out})
         _owned_copy(f"{job}/out", out, "ops")
         return rc
     finally:

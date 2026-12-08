@@ -261,7 +261,6 @@ def test_the_takes_envelope_left_readable_in_the_queue_is_set_aside_at_delivery(
         ({"read": [{"file_id": "d1", "pages": [1, 1]}, {"file_id": "d2", "pages": [1]}]}, "each once"),
         ({"read": [{"file_id": "d1", "pages": [0]}, {"file_id": "d2", "pages": [1]}]}, "from 1"),
         ({"pages": 4}, "lists 5 pages"),
-        ({"cents": 0}, "recorded cost"),
         ({"files": [{**RECORD["files"][0], "sha256": ""}]}, "sha256"),
         ({"read": None}, "record.read"),
     ],
@@ -281,6 +280,16 @@ def test_the_row_carries_the_pages_read_and_the_runs_cost(tmp_path):
     assert fields["pages"] == 5 and fields["cents"] == 2750 and fields["documents"] == 2
     assert fields["delivery"]["pages_read"] == {"d1": 3, "d2": 2}
     assert "counts" not in fields["delivery"]  # none given: the reply states none
+
+
+def test_a_run_on_the_subscription_is_recorded_at_no_cost_with_its_pages(tmp_path):
+    # The workspace's agent runs on SMD's subscription: no metered cost, and the pages read are recorded
+    # all the same (the ledger debits a delivered row's pages at any cents, medchron_ledger._DEBITS_SQL).
+    d, broker = _seat(tmp_path)
+    dbs.apply(d, dbs.plan(d, JOB, _rec(cents=0), update=False, by=dbs.WORKRUNNER))
+    fields = broker.records[-1][2]
+    assert fields["pages"] == 5 and fields["cents"] == 0
+    assert fields["delivery"]["pages_read"] == {"d1": 3, "d2": 2}
 
 
 def test_the_review_notes_counts_ride_the_delivery_for_the_reply(tmp_path):

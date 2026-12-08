@@ -183,7 +183,8 @@ class Sitting:
         return store.Store(self.state_dir(unit) / "state.db")
 
     def cents(self) -> int:
-        """The job's recorded cost so far, in cents, every client's runner job together."""
+        """The job's recorded cost so far, in cents, every client's runner job together: metered spend only, so
+        0 for runs on SMD's subscription (what those would have cost stays on the runner's own record)."""
         return math.ceil(sum(self.spent(str(u["unit"])) for u in self.units) / 10_000)
 
     def spent(self, unit: str) -> int:
@@ -192,6 +193,17 @@ class Sitting:
             return sum(spend.spend_of(st.conn, int(r[0])) for r in st.conn.execute("SELECT id FROM jobs"))
         finally:
             st.conn.close()
+
+    def worked(self) -> bool:
+        """Whether any client's runner job has a settled paid call: work done, metered or on the subscription."""
+        for u in self.units:
+            st = self.store_of(str(u["unit"]))
+            try:
+                if st.conn.execute("SELECT 1 FROM calls WHERE settled IS NOT NULL LIMIT 1").fetchone():
+                    return True
+            finally:
+                st.conn.close()
+        return False
 
 
 # -- the runner -----------------------------------------------------------------------------------
@@ -371,10 +383,10 @@ def run_chron(
 
 def not_laid_out(s: Sitting, why: str) -> str:
     """The inputs could not be laid out (a pull or a full volume). Given back to wait on the seat only when
-    nothing was paid and nothing approved (a take that was never runnable); otherwise the take is kept, so
-    an approval and paid work are never lost: held ``no_space``, or continued at the next tick."""
-    paid = s.cents() > 0
-    if not paid and not int(s.facts.get("approved_pages") or 0):
+    no work was done and nothing approved (a take that was never runnable); otherwise the take is kept, so
+    an approval and work done are never lost: held ``no_space``, or continued at the next tick. Work done,
+    not cents: a run on SMD's subscription costs nothing metered and is work all the same."""
+    if not s.worked() and not int(s.facts.get("approved_pages") or 0):
         s.seat("chron_release", {"job": s.job_id})
         return why
     return why if why == "no_space" else f"continue:{as_marker(why)}"

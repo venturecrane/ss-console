@@ -25,6 +25,15 @@ is not the key's answer: the call raises WorkDeferred, the job goes back to the
 queue at the same step without counting an attempt (after a usage limit, not
 before DEFER_USAGE_LIMIT_S), and the next call with the same key runs again.
 Any other failed run is the key's answer as it always was.
+
+A run on no metered key (a worker that says ``metered = False``: an agent on a
+subscription rather than a key billed per use) reserves nothing and settles at 0
+metered micros, here and nowhere else: the job's cost cap and the month
+allowance neither count it nor stop it. What it reported it would have cost is
+kept on its reply as ``NOTIONAL``, information only. Such a run is bounded by its wall clock, its turn cap and the
+subscription's own usage limit (a usage limit defers the job, as above). A run
+that found no subscription login to run on did no work either, and defers the
+same way; the driver ends its sitting waiting on SMD.
 """
 
 from __future__ import annotations
@@ -42,10 +51,10 @@ from workrunner.core import crashpoint, effects, help, kept, spend, store
 from workrunner.core.runtime import CtxRefused, Next, Runtime, StepRun
 from workrunner.ports.errors import CostLimitReached, WorkDeferred
 from workrunner.ports.model import ModelReply
-from workrunner.ports.worker import WorkTask
+from workrunner.ports.worker import NOTIONAL, WorkTask, metered
 
 # The worker reply's error codes for a run that did no work for a reason outside the task: run again.
-NOT_AN_ANSWER = ("usage_limit", "no_time_left")
+NOT_AN_ANSWER = ("usage_limit", "no_time_left", "no_subscription")
 # After a usage limit every account the worker could use was tried already: the job waits this long.
 DEFER_USAGE_LIMIT_S = 1_800
 # A step whose runs keep meeting the usage limit goes to help (stop code ``usage_limit``, one request to
@@ -85,6 +94,8 @@ def ctx_work(
         request["max_cost_micros"] = int(max_cost_micros)
 
     def price() -> int:
+        if not metered(rt.ports.worker):
+            return 0  # billed to no metered key: nothing reserved, so no cap or allowance stops the run
         if max_cost_micros is not None:
             return int(max_cost_micros)  # the reservation checks it against the cap and the allowance
         left = spend.room(rt, run)
@@ -206,9 +217,9 @@ def _requeue(rt: Runtime, conn: sqlite3.Connection, run: StepRun, code: str, cou
     """Inside on_deferred's transaction: back to the queue at the same step, not as an attempt."""
     conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'deferred' WHERE id = ?", (now, run.attempt_id))
     run_after = None
-    if code == "no_time_left":
-        # This sitting has no time for a run: the runner does not claim the job again in this
-        # process, so a driver near its wall ends the sitting rather than spin (see ``deferral``).
+    if code in ("no_time_left", "no_subscription"):
+        # This sitting has no time for a run, or no subscription login to run one on: the runner does not
+        # claim the job again in this process, so the driver ends the sitting rather than spin (``deferral``).
         rt.out_of_time.add(run.job_id)
     if code == "usage_limit":
         met = _limited_since(conn, run, None, now)
@@ -251,9 +262,9 @@ def _limit_to_help(rt: Runtime, conn: sqlite3.Connection, run: StepRun, count: i
 def deferral(conn: sqlite3.Connection, job_id: int) -> dict[str, Any] | None:
     """Why a queued job is waiting on a deferred work run, for a driver to end its sitting on.
 
-    ``{"code": "no_time_left" | "usage_limit", "step": ..., "run_after": <time or None>}`` when the job is
-    queued and its newest event is ``step_deferred``; else None. After ``no_time_left`` this runner process
-    never claims the job again (``Runtime.out_of_time``); after ``usage_limit`` no runner claims it before
+    ``{"code": "no_time_left" | "usage_limit" | "no_subscription", "step": ..., "run_after": <time or None>}``
+    when the job is queued and its newest event is ``step_deferred``; else None. After ``no_time_left`` or
+    ``no_subscription`` this runner process never claims the job again (``Runtime.out_of_time``); after ``usage_limit`` no runner claims it before
     ``run_after``. Either way a driver gains nothing by waiting in this sitting.
     """
     job = store.job(conn, job_id)
@@ -423,9 +434,11 @@ def _run_in(
             files.append(kept.keep_path(rt, run, name, path))
         except CtxRefused as exc:
             refused.append({"name": name, "size": path.stat().st_size, "why": str(exc)})
-    wire = {**reply.to_wire(), "files": files, "files_refused": refused}
-    return ModelReply(
-        content=wire,
-        cost_micros=int(reply.usage_micros),
-        usage={"usage_micros": int(reply.usage_micros), WORK_RUN: True},
-    )
+    reported = int(reply.usage_micros)
+    # The one place a work run's cost is decided: what it reported on a metered key, 0 on no metered key.
+    cost = reported if metered(rt.ports.worker) else 0
+    wire = {**reply.to_wire(), "usage_micros": cost, "files": files, "files_refused": refused}
+    usage: dict[str, Any] = {"usage_micros": cost, WORK_RUN: True}
+    if not metered(rt.ports.worker):
+        wire[NOTIONAL] = usage[NOTIONAL] = reported
+    return ModelReply(content=wire, cost_micros=cost, usage=usage)

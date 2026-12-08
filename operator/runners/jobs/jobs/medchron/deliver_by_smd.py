@@ -21,11 +21,13 @@ writes as SMD's hand delivery, with four differences, each a gate of the move:
   written, no second wake, no second reply).
 * PAGES: ``read`` lists each covered file's pages; one with none is refused. The
   row's ``pages`` is their total, and THAT debits the cycle allowance
-  (``medchron_ledger._DEBITS_SQL``: a row's pages, once it carries cents, in its
+  (``medchron_ledger._DEBITS_SQL``: a delivered row's pages, at any cents, in its
   job's cycle, once per piece of work). An update lists only what it read; a
   file an earlier delivery on the matter covers is refused (paid twice).
-* COST: ``cents``, the run's own cost, is SET on the row once and counts in the
-  month budget; a job already carrying a cost, or pages read at no cost, is refused.
+* COST: ``cents``, the run's own METERED cost, is SET on the row once and counts
+  in the month budget; a job already carrying a cost is refused. A run on SMD's
+  Claude subscription costs the firm nothing metered: its ``cents`` is 0, and its
+  pages debit all the same.
 Detail: docs/runbooks/operator/medchron-deliver-by-smd.md.
 
 RECORDING SENDS NO EMAIL (2026-11-24). By default this records the delivery
@@ -207,8 +209,6 @@ def parse_record(rec: Any, *, workrunner: bool = False) -> dict[str, Any]:
     if "pages" in rec and _int(rec, "pages") != pages:
         raise Refused(f"record.pages is {rec['pages']} but record.read lists {pages} pages read")
     cents = _int(rec, "cents")
-    if pages and not cents:
-        raise Refused("record.cents is 0 with pages read: the run's recorded cost is required, or no page debits")
     delivery["pages_read"] = read
     # The review notes' counts the reply states (``delivered_matter.medchron``), each
     # optional: counts only, never a row or a file name.

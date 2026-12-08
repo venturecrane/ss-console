@@ -38,7 +38,7 @@ def _agent():
 
 def _walls() -> dict[str, tuple[list[str], list[str]]]:
     """Each wall's (allowed, refused) rules for a run whose out folder is OUT."""
-    argv = _agent()._argv(JOB, 5.0)
+    argv = _agent()._argv(JOB)
     i, j = argv.index("--allowedTools"), argv.index("--disallowedTools")
     walled = (argv[i + 1 : j], [a for a in argv[j + 1 :] if "(" in a])
     task = {

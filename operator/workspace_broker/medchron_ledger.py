@@ -163,12 +163,17 @@ _ACTIVE_TWIN_SQL = (
 HELD_STALE_AFTER = timedelta(hours=24 * 7)
 
 # ONE debit rule for pages, documents and cents: a job DEBITS THE MONTH IT WAS
-# CREATED IN whenever it recorded cents, in whatever state it ended. Two halves:
+# CREATED IN whenever it recorded cents, in whatever state it ended, or was
+# delivered. Two halves:
 #
-# * `cents > 0`, any state. Counting delivered jobs only (the rule before
-#   2026-09-09) let a run that read thousands of pages and spent real money
-#   leave no mark, because it held or failed after the money had moved. A hold
-#   at zero cents is not a debit: nothing was read and nothing was spent.
+# * `cents > 0`, any state, or `delivered` at any cents. Counting delivered jobs
+#   only (the rule before 2026-09-09) let a run that read thousands of pages and
+#   spent real money leave no mark, because it held or failed after the money
+#   had moved. A hold or failure at zero cents is not a debit: nothing was read
+#   and nothing was spent. A delivery at zero cents IS (2026-12-07): the firm's
+#   workspace reads a chronology on SMD's Claude subscription, so its delivery
+#   carries no metered cost, and its pages are the firm's all the same. Cents
+#   are metered money only; pages never ride on them.
 # * Keyed on `created_at`, NOT on the period the cents landed in. A period-of-
 #   charge key was tried first and reverted the same day: `month_charged` is not
 #   in PROJECTION, and PROJECTION's shape is pinned by the overlay's
@@ -218,7 +223,7 @@ _DEBITS_SQL = (
     "SELECT MAX(CASE WHEN redo_of IS NULL THEN pages ELSE 0 END) AS p, "
     "MAX(CASE WHEN redo_of IS NULL THEN documents ELSE 0 END) AS d, "
     "SUM(cents) AS c FROM medchron_jobs "
-    "WHERE cents > 0 AND created_at >= ? AND created_at < ? "
+    "WHERE (cents > 0 OR state = 'delivered') AND created_at >= ? AND created_at < ? "
     "GROUP BY COALESCE(work_digest, id))"
 )
 _DEBITS_SQL_EXCLUDING = (
@@ -227,7 +232,7 @@ _DEBITS_SQL_EXCLUDING = (
     "SELECT MAX(CASE WHEN redo_of IS NULL THEN pages ELSE 0 END) AS p, "
     "MAX(CASE WHEN redo_of IS NULL THEN documents ELSE 0 END) AS d, "
     "SUM(cents) AS c FROM medchron_jobs "
-    "WHERE cents > 0 AND created_at >= ? AND created_at < ? "
+    "WHERE (cents > 0 OR state = 'delivered') AND created_at >= ? AND created_at < ? "
     "AND COALESCE(work_digest, id) NOT IN "
     "(SELECT COALESCE(work_digest, id) FROM medchron_jobs WHERE id = ?) "
     "GROUP BY COALESCE(work_digest, id))"
@@ -692,8 +697,8 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         `delivered_coverage` ignores them by state.
 
         `pages`, `cents` and `documents` are all zero, so the row is invisible to
-        the meter twice over: `_DEBITS_SQL` counts only rows with `cents > 0`, and
-        `created_at` is the REAL delivery date, which puts these rows outside the
+        the meter twice over: it debits nothing though `_DEBITS_SQL` counts a
+        delivered row, and `created_at` is the REAL delivery date, which puts these rows outside the
         current billing cycle's window entirely. The firm is not billed for
         history being written down.
         """

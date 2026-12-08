@@ -203,7 +203,9 @@ export function monthTotals(
   // window and is excluded.
   const inMonth = jobs.filter((j) => j.createdAt >= window.start && j.createdAt < window.end)
   const delivered = inMonth.filter((j) => j.state === 'delivered')
-  const debited = groupedDebits(inMonth.filter((j) => j.cents > 0))
+  // The seat's debit rule (medchron_ledger `_DEBITS_SQL`): a row that recorded cents, in any state, or a
+  // delivery at any cents (a chronology read on SMD's subscription carries no metered cost).
+  const debited = groupedDebits(inMonth.filter((j) => j.cents > 0 || j.state === 'delivered'))
   // The seat's rule: used = debited minus credited in the window, floored at 0.
   const credited = credits
     .filter((c) => c.appliesAt >= window.start && c.appliesAt < window.end)

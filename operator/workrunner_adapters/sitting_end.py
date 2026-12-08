@@ -19,13 +19,21 @@ def marker(conn: Any, job_id: int) -> str:
     return re.sub(r"[^a-z0-9_]+", "_", text)[:60]
 
 
+#: The ending of a sitting with no Claude subscription login for the walled agent to run on: the job waits on
+#: SMD (bin/ops-workrunner-run ``needs_smd:*``), never runs on the client's metered key instead.
+NO_SUBSCRIPTION = "needs_smd:workrunner_no_subscription"
+
+
 def deferred_ending(conn: Any, job_id: int, now_marker: str, first_marker: str | None) -> str | None:
     """A sitting that ends on a deferred work run (workrunner/core/work.py ``deferral``): ``continue:<marker>``
     after no time left (the next sitting claims it at once) or a usage limit met after progress;
-    ``waiting_usage:<marker>`` when every account was at its limit and nothing moved this sitting."""
+    ``waiting_usage:<marker>`` when every account was at its limit and nothing moved this sitting;
+    ``NO_SUBSCRIPTION`` when the walled agent found no subscription login to run on."""
     d = work.deferral(conn, job_id)
     if d is None:
         return None
+    if d.get("code") == "no_subscription":
+        return NO_SUBSCRIPTION
     if d.get("code") == "usage_limit" and now_marker == first_marker:
         return f"waiting_usage:{now_marker}"
     return f"continue:{now_marker}"

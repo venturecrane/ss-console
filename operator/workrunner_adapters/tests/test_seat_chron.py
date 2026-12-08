@@ -419,6 +419,20 @@ def test_a_take_never_runnable_is_given_back_and_one_with_paid_work_or_an_approv
     assert "chron_release" not in paid.ops  # paid work kept: never given back
 
 
+def test_work_done_on_the_subscription_is_kept_though_it_cost_nothing_metered(tmp_path: Path) -> None:
+    worker = FakeWorker(limit_on=(2,))
+    worker.metered = False  # type: ignore[attr-defined]  # the walled agent: settled at 0 metered micros
+    first = ChronSeat()
+    assert _run(tmp_path, first, worker, pause_at=time.monotonic() + 3600).startswith("continue:")
+    progress = [a for op, a in first.calls if op == "chron_progress"]
+    assert progress and all(a["cents"] == 0 for a in progress)  # the seat is told metered cost only
+    (tmp_path / "workrunner" / JOB / "inputs" / ".ready").unlink()
+    again = ChronSeat()
+    again.pull_error = "seat_unreachable"
+    assert _run(tmp_path, again, worker, pause_at=time.monotonic() + 3600) == "continue:pull_seat_unreachable"
+    assert "chron_release" not in again.ops  # its work kept: never given back for want of cents
+
+
 def test_an_update_counts_only_true_files_not_read_and_a_request_naming_the_chronology_is_no_question(
     tmp_path: Path,
 ) -> None:
