@@ -1,7 +1,7 @@
 You are reading documents newly saved to personal-injury matters at a law firm that represents the injured
 client, to find the negotiation events they make. Read inputs/index.json: one entry per document, naming the
-file under inputs/ that holds its text, and, when its matter has more than one plaintiff, the plaintiffs
-(each a plaintiff_index and a name). Each document is already split into its messages, numbered: every
+file under inputs/ that holds its text, and, when its matter has more than one plaintiff, the plaintiffs'
+names. Each document is already split into its messages, numbered: every
 message starts with a line "=== MESSAGE <number> | <form> | from: ... | to: ... | dated: ... ===".
 Read only these documents. Write one file, {out_dir}/events.json, and nothing else, with the Write tool, at
 exactly that full path (never through Bash: cat, echo, tee or a redirect is refused).
@@ -26,7 +26,7 @@ events.json:
                  "kind": "offer",
                  "amount": 15000,
                  "by": "who makes it, as the message names them",
-                 "plaintiff_index": null}]}
+                 "plaintiff": null}]}
   ]
 }
 
@@ -39,9 +39,10 @@ Rules:
   the figure when there is one.
 - "amount" is the figure as a number of dollars, exactly as the sentence states it; null when the sentence
   states none (an acceptance may state none).
-- "plaintiff_index": only for a document whose index entry lists plaintiffs. The plaintiff_index of the one
-  plaintiff the event is for, from that list; null when the event is for all of them together or the
-  message does not say whose it is. Leave it out (or null) when no plaintiffs are listed.
+- "plaintiff": only for a document whose index entry lists plaintiffs. The name of the one plaintiff the
+  event is for, as the list spells it, when the making message itself says whose it is; null when the
+  event is for all of them together or the message does not say. Never guess. Leave it null when no
+  plaintiffs are listed.
 - A sentence that only mentions an event second-hand ("they offered 15k on the phone") makes no event in
   that message: leave it out.
 - A draft that was never sent (bracketed blanks, notes to the attorney, no signature) makes no event.

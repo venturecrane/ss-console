@@ -55,21 +55,19 @@ def before_take(s: LaneSitting, cap_micros: int) -> str | None:
     return None
 
 
-def plaintiffs_of(plan: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    """Each matter's plaintiffs as the readers are shown them (index and name), for a matter with more than
-    one plaintiff tab only: on a joint matter each read says whose an event is, and the seat enters a row on
-    a tab only when two reads agree (else it surfaces it); a matter with one tab needs no answer."""
-    out: dict[str, list[dict[str, Any]]] = {}
+def plaintiffs_of(plan: dict[str, Any]) -> dict[str, list[str]]:
+    """Each matter's plaintiffs' names as the readers are shown them, for a matter with more than one
+    plaintiff tab only: there each read names whose an event is, and the seat enters it only when that name
+    matches exactly one plaintiff's tab (else it surfaces it); a matter with one tab needs no answer."""
+    out: dict[str, list[str]] = {}
     for m in plan.get("matters") or []:
         tabs = [t for t in m.get("tabs") or [] if isinstance(t, dict)]
         if len(tabs) > 1:
-            out[str(m.get("matter_id"))] = [
-                {"plaintiff_index": t.get("plaintiff_index"), "name": str(t.get("name") or "")} for t in tabs
-            ]
+            out[str(m.get("matter_id"))] = [str(t.get("name") or "") for t in tabs]
     return out
 
 
-def split(document: dict[str, Any], plaintiffs: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def split(document: dict[str, Any], plaintiffs: list[str] | None = None) -> dict[str, Any]:
     """One planned document as the readers get it: its messages split and numbered by the seat's code, and
     its matter's plaintiffs when it has more than one."""
     from jobs.negotiation import messages  # pyright: ignore[reportMissingImports] - the jobs runner
