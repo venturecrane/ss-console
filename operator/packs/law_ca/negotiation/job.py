@@ -68,7 +68,7 @@ def documents_step(ctx: Ctx) -> Outcome:
                 {
                     "doc": n, "file": name, "file_id": str(doc["file_id"]), "name": str(doc["name"]),
                     "matter": str(doc.get("matter") or ""), "messages": int(doc["messages"]),
-                    "sha256": str(doc.get("sha256") or ""),
+                    "sha256": str(doc.get("sha256") or ""), "plaintiffs": list(doc.get("plaintiffs") or []),
                 }
             )  # fmt: skip
         ref = common.keep_json(ctx, f"index-{len(batches) + 1}.json", index)

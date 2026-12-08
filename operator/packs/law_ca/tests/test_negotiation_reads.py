@@ -86,3 +86,17 @@ def test_a_read_names_at_most_as_many_events_in_a_document_as_the_seat_writer_ta
     many = [{"message": 0, "sentence": SAID, "kind": "offer", "amount": n + 1} for n in range(reads.MAX_EVENTS + 5)]
     got = reads.parse({"documents": [{"doc": 1, "events": many}]}, INDEX)["f1"]
     assert len(got) == reads.MAX_EVENTS and got[0]["amount"] == 1.0
+
+
+JOINT = [{**INDEX[0], "plaintiffs": [{"plaintiff_index": 0, "name": "A"}, {"plaintiff_index": 1, "name": "B"}]}]
+
+
+@pytest.mark.parametrize(("said", "kept"), [(1, 1), (0, 0), (None, None), (-1, None), (True, None), ("1", None)])
+def test_on_a_joint_matter_each_event_carries_whose_the_read_says_it_is(said: object, kept: object) -> None:
+    event = {"message": 0, "sentence": SAID, "kind": "offer", "plaintiff_index": said}
+    assert reads.parse({"documents": [{"doc": 1, "events": [event]}]}, JOINT)["f1"][0]["plaintiff_index"] == kept
+
+
+def test_on_a_matter_with_one_plaintiff_no_event_carries_an_index() -> None:
+    event = {"message": 0, "sentence": SAID, "kind": "offer", "plaintiff_index": 1}
+    assert "plaintiff_index" not in reads.parse({"documents": [{"doc": 1, "events": [event]}]}, INDEX)["f1"][0]
