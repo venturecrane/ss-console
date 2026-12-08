@@ -135,6 +135,52 @@ def test_an_update_on_the_fixture_reads_and_debits_only_the_new_file(tmp_path: P
     assert exhibits and all(n.startswith("Exhibit 4 ") for n in exhibits)  # numbered on from the delivered Exhibit 3
 
 
+class EmptyOnce(KindAgents):
+    """The first run of read batch 1 leaves nothing (as an agent that never wrote its file does), at
+    ``cost``; every other run answers. Through the real runner: the one more run is settled under its own key."""
+
+    def __init__(self, case: str, cost: int = 1_000) -> None:
+        super().__init__(case)
+        self.cost, self.keys = cost, []
+
+    def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
+        key = ":".join(idem_key.split(":")[3:-1])
+        self.keys.append(key)
+        if key == "read:0":
+            self.runs += 1
+            return WorkerReply(ok=False, error_code="no_output", usage_micros=self.cost)
+        return super().run(idem_key, task)
+
+
+def test_a_read_batch_that_left_nothing_is_read_once_more_and_the_chronology_finishes(tmp_path: Path) -> None:
+    args = rehearse_job.build_parser().parse_args(
+        ["--kind", "medical_chronology", "--case", str(_case(tmp_path, "new")), "--out", str(tmp_path / "out"),
+         "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "450"]
+    )  # fmt: skip
+    agents = EmptyOnce("new")
+    score = case_folder.run_case(args, tools=FixtureTools(), worker=agents)
+    assert score["ending"] == {"state": "finished", "question": None, "help": None}, score["ending"]
+    assert score["rows"] == len(KEY["new"]["visits"])
+
+
+def test_a_read_again_the_cap_has_no_room_for_asks_the_firm_as_any_refused_run_does(tmp_path: Path) -> None:
+    """Pinned on purpose (2026-12-07, the money reads of the one-more-run change): the one more run reserves
+    under the cap like any run, so when the cap has no room for it the firm is asked the cost question, with
+    the empty run the only read paid. A change to this is a decision, not a side effect."""
+    case = str(_case(tmp_path, "new"))
+    # Room for the first read's ceiling (8 dollars) and the sorting before it, not for a second one once the
+    # first has spent 30 cents.
+    args = rehearse_job.build_parser().parse_args(
+        ["--kind", "medical_chronology", "--case", case, "--out", str(tmp_path / "out"),
+         "--state", str(tmp_path / "state"), "--pages-left", "1000", "--cap-usd", "8.2"]
+    )  # fmt: skip
+    agents = EmptyOnce("new", cost=300_000)
+    score = case_folder.run_case(args, tools=FixtureTools(), worker=agents)
+    assert score["ending"] == {"state": "waiting_client", "question": "cost_limit", "help": None}, score["ending"]
+    reads = [k for k in agents.keys if k.startswith("read:")]
+    assert reads == ["read:0"]  # the one more run was refused before it ran: one read paid
+
+
 @pytest.fixture(autouse=True)
 def _real_kind(monkeypatch: pytest.MonkeyPatch) -> None:
     from workrunner_adapters import rehearse_job as rj

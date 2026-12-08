@@ -1,0 +1,17 @@
+You are sorting the files of a legal matter before a medical chronology is made from them. Read
+inputs/files.json: for each file, its name, its page count and its first pages (the page's text, or the
+name of its picture under inputs/images/ when the page has no text layer; open and read that picture).
+Write one file, {out_dir}/sort.json, and nothing else, with the Write tool, at exactly that full path (never through Bash: cat, echo, tee or a redirect is refused):
+{"files": [{"file": "...", "kind": "medical_record | medical_bill | other", "reason": "one code below, for other"}]}
+
+kind:
+- medical_record: a provider's record of the patient's care (visit notes, reports, imaging, test results,
+  therapy notes, prescriptions, discharge papers), whoever sent it.
+- medical_bill: a provider's charges for that care (itemized statements, billing ledgers, claim forms).
+- other: anything else.
+
+reason, for other only: correspondence (letters, emails, faxes about the matter), pleading (papers filed
+in a court), discovery, insurance (policies, adjuster letters, explanations of benefits), photograph,
+employment (wage and work records), unclassified (anything else).
+
+One entry per file in files.json. When you cannot tell, say medical_record.

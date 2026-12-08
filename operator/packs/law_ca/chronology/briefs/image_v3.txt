@@ -1,0 +1,21 @@
+Read the page pictures listed in inputs/pages.json: each entry names a records file, a page number and its
+picture under inputs/images/. Open and read every picture. Write one file, {out_dir}/seen.json, and nothing else,
+with the Write tool, at exactly that full path (never through Bash: cat, echo, tee or a redirect is refused):
+{"pages": [{"file": "...", "page": 1,
+            "service_dates": [{"date": "as printed", "label": "the words printed beside it"}],
+            "other_dates": [{"date": "as printed", "kind": "birth | injury | next_appointment | printed | statement | other"}],
+            "charges": [{"amount": "as printed, with its cents", "date": "the charge line's date as printed, or null"}],
+            "other_amounts": [{"amount": "as printed, with its cents", "kind": "payment | adjustment | balance | other"}],
+            "numbers": ["only where the entry says numbers_too: every other number printed on the page, as printed"]}]}
+
+service_dates: the date the care on this page was given, as the page labels it: date of service, visit
+date, encounter, admission or discharge date, exam or procedure date. Only when the page labels none of
+these, the date beside the clinician's signature. Every other date goes in other_dates with its kind:
+the patient's birth date, the date of injury or accident, the next appointment or follow-up date, the
+date the page was printed or faxed, a statement date.
+
+charges: each amount billed for a service line (a charge, billed amount or fee), with that line's date.
+Every other amount goes in other_amounts with its kind: a payment, an adjustment or write-off, a balance
+or total due.
+
+One entry per listed page. List only what each picture shows; leave out a value you cannot read.

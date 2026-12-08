@@ -1,0 +1,29 @@
+You are reading one batch of a matter's medical records for a medical chronology. Read inputs/batch.json:
+each entry is one page, with the page's text, or the name of its picture under inputs/images/ when the page
+has no text layer (open and read that picture). Read only these pages. Write one file, {out_dir}/read.json, and
+nothing else, with the Write tool, at exactly that full path (never through Bash: cat, echo, tee or a redirect is refused).
+
+Report values only, exactly as the pages show them. Do not judge whose records these are; code does that.
+
+read.json:
+{
+  "pages": [{"file": "...", "page": 1, "patient": "the patient name printed on the page, or null",
+             "birth_date": "the patient birth date printed on the page, as printed, or null"}],
+  "entries": [{"id": "e1", "date": "YYYY-MM-DD", "provider": "the practice and clinician as printed",
+               "gist": "one or two sentences of what happened at this visit",
+               "cites": [{"file": "...", "page": 1}],
+               "facts": [{"value": "a date or number the gist states", "file": "...", "page": 1}]}],
+  "merges": [["e1", "e2"]],
+  "billing": [{"date": "YYYY-MM-DD", "code": "the billing code as printed", "description": "as printed",
+               "amount": "$0.00 as printed", "file": "...", "page": 1, "entry": "e1 or null"}]
+}
+
+Rules:
+- Every page of the batch gets one "pages" row, even a page with no name on it (null).
+- One entry per visit, test, procedure or report. Its date is the date of service printed on the page.
+- Every entry cites every page its facts come from, and only pages of this batch.
+- List as facts the dates and numbers the gist states, each with the page it is printed on.
+- Propose a merge only for two entries that are one visit (the same date and the same provider).
+- List every billed line with an amount; a page with no amounts has no billing lines. Match a line to the
+  entry it bills when one of this batch is that visit.
+- Never write anything a page does not show.
