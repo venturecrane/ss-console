@@ -15,8 +15,9 @@ workspace decides; only the seat writes, through one root command per lane in th
 kind wrote the first such command; this is what every lane's shares, lifted so there is one rule and no
 copies: the gates, the digests, the saved plan, the exit codes.
 
-ONCE. A live run writes only for an open take (``workspace_take.mine``, the row ``running`` with a
-``workrunner`` reason). The record's digest and the plan are saved in the job's daemon state
+ONCE. A live run starts writing only for an open take (``workspace_take.mine``, the row ``running`` with a
+``workrunner`` reason); a write that record began is finished by its own confirm whatever the take reads
+then (a lane's apply may end the job itself before ``written`` is saved). The record's digest and the plan are saved in the job's daemon state
 (``writing``) BEFORE the first write, so a repeat of that confirm after a lost answer reuses the saved plan
 and never re-plans: the lane's ``apply`` finishes what was cut short and writes nothing twice. When the
 lane's ``apply`` returns, ``written`` holds the digest; a repeat then writes nothing and says so. A
@@ -96,11 +97,18 @@ def busy(st: dict[str, Any]) -> str:
 
 
 def _gate(lane: Any, job_id: str, w: Writer, dig: str) -> None:
-    """The open take, and no other record begun on it. Refused otherwise."""
-    row, st = workspace_take.mine(lane, job_id, WORKRUNNER, w.binding)
+    """The open take, and no other record begun on it. Refused otherwise.
+
+    A write this very record began is finished by its own confirm whatever the take now reads: it began
+    under an open take (checked then), and a lane's apply may end the job itself (its delivered record and
+    daemon state) before ``written`` is saved, so a crash between the two must not refuse the repeat."""
+    st = lane._daemon_state(job_id)
     saved = st.get(WRITING) or {}
-    if saved and saved.get("digest") != dig:
+    if saved and saved.get("digest") == dig:
+        return
+    if saved:
         raise Refused(f"job {job_id} is already being written with another record; one record per job")
+    row, _ = workspace_take.mine(lane, job_id, WORKRUNNER, w.binding)
     if not workspace_take.ours(row):
         raise Refused(f"job {job_id} is {row.get('state')}; only a job the workspace runs is written")
 
