@@ -98,7 +98,8 @@ def review_notes(said: dict[str, str], found: dict[str, Any]) -> bytes:
         ("unshown", lambda f: said["unshown_line"].format(where=_where(f["file"], f["page"]))),
         ("co_clients", lambda f: said["co_client_line"].format(**f)),
         ("refused_merges", lambda f: said[f"merge_{f['code']}"].format(**f)),
-        ("not_written", lambda f: said["not_written_line"].format(**f)),
+        ("not_written", lambda f: said["not_written_line" if f["date"] else "not_written_undated_line"].format(**f)),
+        ("empty_reads", lambda f: said["empty_read_line" if f["date"] else "empty_read_undated_line"].format(**f)),
         ("checker", lambda f: said[f"check_{f['code']}"].format(row=f["row"])),
         (
             "exhibits_too_large",

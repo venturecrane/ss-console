@@ -127,26 +127,14 @@ def test_nothing_a_row_does_not_hold_reaches_the_entry() -> None:
 
 
 # ---- briefs ---------------------------------------------------------------------------------------------
-@pytest.fixture
-def v4(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Briefs at v4, as the release that wires the fact list will plan new jobs; until then no job reads them."""
-    monkeypatch.setattr(common, "BRIEFS", "v4")
-
-
-def test_no_job_is_served_a_fact_list_brief_until_the_brief_version_is_raised() -> None:
-    assert common.BRIEFS == "v3"
-    with pytest.raises(common.BriefTooNew):
-        common.brief("facts", "v4")
-
-
-def test_the_briefs_come_with_v4_and_not_before(v4: None) -> None:
+def test_the_briefs_come_with_v4_and_not_before() -> None:
     for name in ("facts", "gap", "write_visit", "repair"):
         assert common.brief(name, "v4")
         with pytest.raises(FileNotFoundError):
             common.brief(name, "v3")
 
 
-def test_each_brief_names_its_input_and_its_one_answer_file(v4: None) -> None:
+def test_each_brief_names_its_input_and_its_one_answer_file() -> None:
     facts, gap = FB.facts("v4"), FB.gap("v4")
     assert "inputs/pages.txt" in facts and "{out_dir}/rows.json" in facts and "Write tool" in facts
     assert gap.startswith(common.brief("gap", "v4").rstrip()) and gap.endswith(facts), "its task, then the rules"
@@ -159,7 +147,7 @@ def test_each_brief_names_its_input_and_its_one_answer_file(v4: None) -> None:
     assert "inputs/request.json" in repair and "{out_dir}/repair.json" in repair and "Write tool" in repair
 
 
-def test_the_write_brief_needs_the_firms_menu_and_its_word_for_the_incident(v4: None) -> None:
+def test_the_write_brief_needs_the_firms_menu_and_its_word_for_the_incident() -> None:
     with pytest.raises(ValueError):
         FB.write_visit("v4", W.Headings(()), "the Subject Incident")
     with pytest.raises(ValueError):

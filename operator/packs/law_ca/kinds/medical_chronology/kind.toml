@@ -3,7 +3,11 @@
 # agent checks; code decides whose each page is, which merges stand, every citation, every date and number
 # against its page, the billing totals, the exhibits, what counts as read, and files once.
 kind = "medical_chronology"
-version = 1
+# Version 2 adds the visit-facts method's steps (labels, visits, facts, merge, revise). A job of version 1 goes on
+# under it; one already past ``whose`` when it lands goes to help, as the frame refuses new steps behind a
+# job's place (workrunner/core/versions.py).
+version = 2
+resumes_from = [1]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -50,6 +54,13 @@ required = false
 type = "bool"
 required = false
 
+# How the chronology is made: "visit_facts" cuts the client's pages into visits by code and reads each visit's
+# facts as a list (packs/law_ca/chronology/visit_steps.py). Only the practice tool passes it until the method
+# meets the accuracy bar; a job without it is made as before. Any other value goes to a person.
+[inputs.method]
+type = "str"
+required = false
+
 # A ceiling on what one job may spend; the seat passes the firm's own at submit.
 [cost]
 cap_micros = 450000000
@@ -76,6 +87,12 @@ text = "The firm's request names a file that could not be opened, and its answer
 
 [stops.brief_version_unknown]
 text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run: run it on the release it was planned on, or start it again."
+
+[stops.method_unknown]
+text = "The job names a way of making the chronology this release does not know, so nothing was read."
+
+[stops.entry_held]
+text = "An entry of the chronology still states something its visit's pages do not, after one correction, so nothing was filed. The reason names the visit and what was not found."
 
 [stops.work_failed]
 text = "A reading, writing or checking run did not finish: it ran out of time or budget, failed, or left no usable result."
@@ -126,7 +143,7 @@ timeout_s = 60
 [[step]]
 id = "inventory"
 mode = "code"
-reads = ["matter", "ask", "revise"]
+reads = ["matter", "ask", "revise", "method"]
 after = ["library"]
 asks = ["no_new_records", "named_file_not_read"]
 timeout_s = 1800
@@ -166,23 +183,67 @@ reads = ["client_name", "client_birth_date", "client_other_names", "co_clients"]
 after = ["pages", "read"]
 timeout_s = 600
 
+# The visit-facts method's steps (visit_steps.py, visit_facts.py); a job of any other method passes each at no
+# cost. Labels: page pictures transcribed, then every record page of the client's labelled, 10 pages a run.
+[[step]]
+id = "labels"
+mode = "agent"
+paid = true
+reads = ["matter"]
+after = ["pages", "whose"]
+check = true
+timeout_s = 28800
+
+# Code, unpaid: the client's pages cut into visits (packs/law_ca/chronology/cut).
+[[step]]
+id = "visits"
+mode = "code"
+reads = ["client_birth_date"]
+after = ["pages", "whose", "labels"]
+timeout_s = 1800
+
+# One visit at a time, 12 pages a run, then a gap run.
+[[step]]
+id = "facts"
+mode = "agent"
+paid = true
+after = ["pages", "visits"]
+check = true
+timeout_s = 43200
+
+[[step]]
+id = "merge"
+mode = "code"
+after = ["pages", "visits", "facts"]
+timeout_s = 600
+
 [[step]]
 id = "write"
 mode = "agent"
 paid = true
 reads = ["matter", "ask", "revise"]
-after = ["pages", "whose"]
+after = ["pages", "whose", "visits", "merge"]
 check = true
-timeout_s = 7200
+timeout_s = 28800
+
+# The visit-facts method's reviser (visit_revise.py): each entry written from rows read again against the
+# chunks its facts were read from, its additions checked and inserted by code. A gist job passes at no cost.
+[[step]]
+id = "revise"
+mode = "agent"
+paid = true
+after = ["pages", "labels", "visits", "merge", "write"]
+check = true
+timeout_s = 28800
 
 [[step]]
 id = "check"
 mode = "agent"
 paid = true
 reads = ["matter"]
-after = ["pages", "whose", "write"]
+after = ["pages", "whose", "labels", "visits", "write", "revise"]
 check = true
-timeout_s = 14400
+timeout_s = 28800
 
 # Code decides every citation and value; it pays only for the image reads it asks for.
 [[step]]
@@ -205,6 +266,6 @@ timeout_s = 3600
 id = "file"
 mode = "code"
 reads = ["matter", "revise", "client_name"]
-after = ["pages", "read", "whose", "write", "check", "cite", "exhibits"]
+after = ["pages", "read", "whose", "labels", "visits", "facts", "write", "revise", "check", "cite", "exhibits"]
 effects = ["file_document"]
 timeout_s = 600

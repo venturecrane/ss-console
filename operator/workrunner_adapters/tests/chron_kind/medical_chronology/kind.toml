@@ -39,6 +39,10 @@ required = false
 type = "bool"
 required = false
 
+[inputs.method]
+type = "str"
+required = false
+
 [cost]
 cap_micros = 450000000
 
