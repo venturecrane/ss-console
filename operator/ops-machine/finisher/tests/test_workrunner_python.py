@@ -16,8 +16,8 @@ from pathlib import Path
 from workrunner_adapters import lane_python
 
 BIN = Path(__file__).resolve().parents[2] / "bin"
-#: A checkout on main whose fetch and fast-forward land; --git-path names a file under HOME.
-GIT_ON_MAIN = 'case "$*" in *symbolic-ref*) echo main ;; *--git-path*) echo "$HOME/git-mark" ;; *) echo abc1234 ;; esac'
+#: A checkout on main whose fetch and fast-forward land; --git-dir names HOME.
+GIT_ON_MAIN = 'case "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac'
 JOB = "01HRJJJJJJJJJJJJJJJJJJJJJJ"
 
 
@@ -272,3 +272,27 @@ def test_the_venv_lock_is_ignored_so_it_never_reads_as_a_change_in_the_checkout(
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)  # noqa: S603 - git init of a throwaway repo, fixed arguments
     argv = ["git", "-C", str(tmp_path), "check-ignore", "-q", "operator/runners/jobs/.venv.lock"]
     assert subprocess.run(argv, check=False).returncode == 0  # noqa: S603 - git on a throwaway repo, fixed arguments
+
+
+def test_the_bounds_before_the_driver_leave_the_wall_inside_the_claims_grace() -> None:
+    """The claim takes a job again as attempt 2 once its wall plus GRACE has passed since the claim started
+    (ops-finisher-claim), but the runner's wall starts only after the fetch, the venv lock and the refresh,
+    and stops the driver KILL_AFTER past it. Their bounds together, with a margin, must stay under GRACE, or
+    a slow start runs attempt 1 into attempt 2."""
+    import re
+
+    run = (BIN / "ops-workrunner-run").read_text()
+    claim = (BIN / "ops-finisher-claim").read_text()
+
+    def default(name: str) -> int:
+        found = {int(v) for v in re.findall(rf"\$\{{{name}:-(\d+)\}}", run)}
+        assert len(found) == 1, (name, found)  # one default however often it is written
+        return found.pop()
+
+    grace = re.search(r"^GRACE=\$\(\(([\d +]+)\)\)$", claim, re.M)
+    assert grace, "GRACE in ops-finisher-claim"
+    before_driver = sum(default(f"OPS_WORKRUNNER_{n}_SECONDS") for n in ("FETCH", "LOCK", "REFRESH"))
+    margin = 120  # the checks between the bounds (git, the claim's own writes), a minute or two at most
+    assert before_driver + default("OPS_WORKRUNNER_KILL_AFTER_SECONDS") + margin < sum(
+        int(x) for x in grace.group(1).split("+")
+    )

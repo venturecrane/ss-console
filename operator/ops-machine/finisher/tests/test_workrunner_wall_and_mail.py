@@ -33,7 +33,7 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
     _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
     _exe(
         fake / "git",
-        '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-path*) echo "$HOME/git-mark" ;; *) echo abc1234 ;; esac\n',
+        '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )  # a checkout the run brings to main
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
     env = {

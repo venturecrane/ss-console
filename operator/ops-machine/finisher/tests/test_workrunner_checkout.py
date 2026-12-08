@@ -6,6 +6,7 @@ fast-forwarded; a fetch that fails runs on the commit it has only while a fetch 
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -147,3 +148,21 @@ def test_a_fetch_that_hangs_is_stopped_at_its_bound_and_counts_as_failed(tmp_pat
     assert _ran(root, OPS_WORKRUNNER_FETCH_SECONDS="2")[0] == "held"  # ran on its commit, as for any failed fetch
     assert time.monotonic() - began < 30
     assert "fetch stopped after 2s" in _log(root) and "fetch failed, running on" in _log(root)
+
+
+def test_the_good_fetch_mark_is_made_with_a_git_older_than_path_format(tmp_path: Path) -> None:
+    """A git before 2.31 does not know ``rev-parse --path-format``: like any rev-parse option it does not know,
+    it prints it back and exits 0. The mark is named from ``--git-dir``, so such a git still records a good
+    fetch, and a fetch that then fails still runs on main's commit."""
+    root, repo, _ = _workspace(tmp_path, "old-git")
+    real = shutil.which("git")
+    # As a git before 2.31 answers: an unknown rev-parse option is printed back, with exit 0.
+    _exe(
+        root / "bin" / "git",
+        f'case "$*" in *--path-format=*) echo --path-format=absolute; exit 0 ;; esac\nexec {real} "$@"',
+    )
+    assert _ran(root)[0] == "held"
+    assert (repo / ".git" / "smd-workrunner-fetched").exists()
+    _break_origin(repo)
+    assert _ran(root)[0] == "held"
+    assert "fetch failed, running on" in _log(root)

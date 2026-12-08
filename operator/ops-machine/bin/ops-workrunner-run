@@ -91,7 +91,15 @@ except subprocess.TimeoutExpired:
     sys.exit(124)
 ' "$REPO" "${OPS_WORKRUNNER_FETCH_SECONDS:-300}" 2>>"$log"
 }
-fetched_mark() { git -C "$REPO" rev-parse --path-format=absolute --git-path smd-workrunner-fetched 2>/dev/null; }
+# The mark sits in the checkout's git directory. `rev-parse --git-dir` (every git) and not
+# `--path-format=absolute` (git 2.31+): an older git echoes an option it does not know and exits 0, so the
+# newer form would name no file there and the mark would never be made.
+fetched_mark() {
+  local dir
+  dir=$(git -C "$REPO" rev-parse --git-dir 2>/dev/null) || return 1
+  case "$dir" in /*) ;; *) dir="$REPO/$dir" ;; esac
+  echo "$dir/smd-workrunner-fetched"
+}
 fetched_within_a_day() {
   local mark
   mark=$(fetched_mark) || return 1

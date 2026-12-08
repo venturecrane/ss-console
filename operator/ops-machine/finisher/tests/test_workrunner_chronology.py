@@ -325,7 +325,7 @@ def _checkout_on_main(repo: Path, fake: Path) -> None:
     """A checkout the run can bring to main (its pull lands) and that holds the lane check."""
     _exe(
         fake / "git",
-        '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-path*) echo "$HOME/git-mark" ;; *) echo abc1234 ;; esac\n',
+        '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
 
