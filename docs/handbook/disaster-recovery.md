@@ -65,32 +65,33 @@ an `incidents/` folder of incident notes) and `hosted-agent/` (2 files). They ar
 the agent doing the work; you need to know they exist and which one applies. Each runbook's
 first heading states its job; grouped by when an agent would reach for it:
 
-| When | Runbook (`docs/runbooks/...`) | Covers |
-|---|---|---|
-| Standing up a client | `operator/implementation-playbook.md` | The end-to-end method for taking a client from signed to live |
-| | `operator/first-boot.md` | Standing up a client's Operator Machine for the first time |
-| | `operator/keyless-build-handoff.md` | Building a seat without client keys, injecting them at handoff |
-| | `operator/ms-graph-azure-ad-setup.md` | Microsoft Graph app registration for a client's Microsoft tenant |
-| | `operator/voice-distillation.md` | Distilling a firm's voice for its Operator |
-| | `hosted-agent/concierge.md`, `hosted-agent/couples-setup.md` | Standing up a self-serve Operator seat, and the couples role |
-| Changing what a seat does | `operator/routine-lifecycle.md` | Defining, changing, adding and retiring a routine |
-| | `operator/enable-gate-checklist.md` | The checks before a routine is promoted to a higher level |
-| | `operator/lane-proof.md` | A firm asked for a kind of job its seat has never done |
-| | `operator/curator-supervised-consolidation.md` | Consolidating a seat's skill inventory safely |
-| SMD acting through a seat | `operator/smd-note.md`, `operator/staged-send.md` | Having the Operator tell a colleague something; sending SMD's exact words and files from the seat |
-| | `operator/ops-close-by-smd.md`, `operator/medchron-deliver-by-smd.md` | Closing a request SMD already answered; recording a chronology SMD filed by hand |
-| | `operator/drafting-deliver-by-smd.md` | Recording a drafted document SMD filed by hand, so the attorney's next change revises it |
-| | `operator/finisher.md` | Switching on, reading and stopping the session that finishes a stopped drafting job without SMD |
-| | `operator/drafting-rules-by-reply.md` | Seeding each attorney's signature block after a release, so his plain yes confirms his drafting rule |
-| | `operator/smd-records-client-rule.md` | Recording a firm rule an attorney asked for in writing, checked against his own email; retiring a rule stored twice |
-| | `operator/drafting-served-sets.md` | Naming the discovery sets the other side served, so the Operator drafts the responses it can |
-| Something is wrong | `operator/sticky-stop-clear.md` | Seeing, investigating and resuming a stopped seat |
-| | `operator/msgraph-dead-letter.md` | Microsoft Graph dead letters: what pages, how to replay |
-| | `operator/hold-ledger-remediation.md` | Releasing held work that never resumed |
-| | `operator/agentmail-vendor-ask-deliverability.md` | Email deliverability controls the AgentMail vendor holds |
-| Upgrades and rehearsal | `operator/hermes-v0.18-upgrade-plan.md`, `hermes-v0.20-upgrade-plan.md`, `hermes-v0.21-upgrade-plan.md`, `hermes-v0.22-upgrade-plan.md` | The staged Hermes runtime upgrades, including the defaults diff and rollback rehearsal to repeat at every bump |
-| | `operator/shadow-firm.md` | The standing adversarial rehearsal against a fake firm |
-| | `operator/cost-telemetry-enable.md` | Turning on the cost telemetry pipeline |
+| When                      | Runbook (`docs/runbooks/...`)                                                                                                           | Covers                                                                                                              |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Standing up a client      | `operator/implementation-playbook.md`                                                                                                   | The end-to-end method for taking a client from signed to live                                                       |
+|                           | `operator/first-boot.md`                                                                                                                | Standing up a client's Operator Machine for the first time                                                          |
+|                           | `operator/keyless-build-handoff.md`                                                                                                     | Building a seat without client keys, injecting them at handoff                                                      |
+|                           | `operator/ms-graph-azure-ad-setup.md`                                                                                                   | Microsoft Graph app registration for a client's Microsoft tenant                                                    |
+|                           | `operator/voice-distillation.md`                                                                                                        | Distilling a firm's voice for its Operator                                                                          |
+|                           | `hosted-agent/concierge.md`, `hosted-agent/couples-setup.md`                                                                            | Standing up a self-serve Operator seat, and the couples role                                                        |
+| Changing what a seat does | `operator/routine-lifecycle.md`                                                                                                         | Defining, changing, adding and retiring a routine                                                                   |
+|                           | `operator/enable-gate-checklist.md`                                                                                                     | The checks before a routine is promoted to a higher level                                                           |
+|                           | `operator/lane-proof.md`                                                                                                                | A firm asked for a kind of job its seat has never done                                                              |
+|                           | `operator/curator-supervised-consolidation.md`                                                                                          | Consolidating a seat's skill inventory safely                                                                       |
+| SMD acting through a seat | `operator/smd-note.md`, `operator/staged-send.md`                                                                                       | Having the Operator tell a colleague something; sending SMD's exact words and files from the seat                   |
+|                           | `operator/ops-close-by-smd.md`, `operator/medchron-deliver-by-smd.md`                                                                   | Closing a request SMD already answered; recording a chronology SMD filed by hand                                    |
+|                           | `operator/drafting-deliver-by-smd.md`                                                                                                   | Recording a drafted document SMD filed by hand, so the attorney's next change revises it                            |
+|                           | `operator/chronology-short-form.md`                                                                                                     | What the firm's short-form chronology is, the bar every chronology meets and how it is scored                       |
+|                           | `operator/finisher.md`                                                                                                                  | Switching on, reading and stopping the session that finishes a stopped drafting job without SMD                     |
+|                           | `operator/drafting-rules-by-reply.md`                                                                                                   | Seeding each attorney's signature block after a release, so his plain yes confirms his drafting rule                |
+|                           | `operator/smd-records-client-rule.md`                                                                                                   | Recording a firm rule an attorney asked for in writing, checked against his own email; retiring a rule stored twice |
+|                           | `operator/drafting-served-sets.md`                                                                                                      | Naming the discovery sets the other side served, so the Operator drafts the responses it can                        |
+| Something is wrong        | `operator/sticky-stop-clear.md`                                                                                                         | Seeing, investigating and resuming a stopped seat                                                                   |
+|                           | `operator/msgraph-dead-letter.md`                                                                                                       | Microsoft Graph dead letters: what pages, how to replay                                                             |
+|                           | `operator/hold-ledger-remediation.md`                                                                                                   | Releasing held work that never resumed                                                                              |
+|                           | `operator/agentmail-vendor-ask-deliverability.md`                                                                                       | Email deliverability controls the AgentMail vendor holds                                                            |
+| Upgrades and rehearsal    | `operator/hermes-v0.18-upgrade-plan.md`, `hermes-v0.20-upgrade-plan.md`, `hermes-v0.21-upgrade-plan.md`, `hermes-v0.22-upgrade-plan.md` | The staged Hermes runtime upgrades, including the defaults diff and rollback rehearsal to repeat at every bump      |
+|                           | `operator/shadow-firm.md`                                                                                                               | The standing adversarial rehearsal against a fake firm                                                              |
+|                           | `operator/cost-telemetry-enable.md`                                                                                                     | Turning on the cost telemetry pipeline                                                                              |
 
 Incident notes go in `docs/runbooks/operator/incidents/` (see
 [Incident Response](/admin/playbook/incident-response)).
