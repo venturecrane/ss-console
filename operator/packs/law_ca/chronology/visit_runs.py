@@ -4,8 +4,9 @@ more when it left none. $0 itself.
 Every run of the method reads one kept input file under ``inputs/`` and writes one JSON file. A run that left
 no usable answer (no file, not JSON, or not the shape asked for) is run ONCE more under ``<key>:again``, a new
 paid run inside the job's cap that replays once settled, as a read batch is; when that one too leaves none,
-the step goes to help naming the run (``Failed``). A run that failed otherwise (time, budget, its own exit)
-is not run again. The fact runs of the old route are asked through ``ask``: the ported fact list and page
+the step goes to help naming the run (``Failed``), unless the run only proposes (the reviser, the gap run):
+then two empty answers are no answer, ``None``, listed in ``empty``. A run that failed otherwise (time,
+budget, its own exit) is not run again. The fact runs of the old route are asked through ``ask``: the ported fact list and page
 check call it with the request's text, a validator and a key, as the old route's model calls were made.
 """
 
@@ -36,6 +37,8 @@ class Runs:
         self.ctx, self.version = ctx, version
         self.spent = 0
         self.again: list[str] = []
+        #: The runs that left no usable answer twice and only propose, so the step went on without them.
+        self.empty: list[str] = []
 
     def run(
         self,
@@ -46,9 +49,10 @@ class Runs:
         ceiling: int,
         timeout_s: int = common.READ_TIMEOUT_S,
         valid: Valid | None = None,
+        proposes: bool = False,
     ) -> Any:
         """The run's answer as ``valid`` reads it (the JSON itself without one); ``Failed`` when two runs left
-        none, or the first failed outright."""
+        none (``None`` for a run that only `proposes`), or the first failed outright."""
         for n, k in enumerate((key, f"{key}:again")):
             reply = self.ctx.work(k, brief, reads=reads, timeout_s=timeout_s, max_cost_micros=ceiling)
             self.spent += common.usage(reply)
@@ -60,6 +64,9 @@ class Runs:
                 return got
             if n == 0:
                 self.again.append(key)
+        if proposes:
+            self.empty.append(key)
+            return None
         raise Failed(key, f"no usable {answer}, twice")
 
     def text_input(self, name: str, text: str) -> dict[str, Any]:

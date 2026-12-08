@@ -1,0 +1,67 @@
+"""The visit-facts method's review notes: the pages its chronology does not hold are listed, as the gist method
+lists the pages it leaves out, and a visit with no date of service reads as one. Every file, name and date here
+is invented.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from packs.law_ca.chronology import common, paper, visit_steps
+from packs.law_ca.tests import chron_support as cs, visit_support as vs
+from workrunner.api import Done
+
+NOTES = "Medical Chronology - Review Notes.docx"
+
+
+def test_a_page_whose_transcription_failed_is_listed_in_the_notes(tmp_path: Path) -> None:
+    ctx = vs.Ctx(tmp_path)
+    ctx.over["transcribe:"] = {"transcripts.json": {"pages": []}}  # the picture page comes back unread
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    notes = cs.text_of(cs.filed(ctx, NOTES))
+    assert f"{vs.PT} p. 2 has no text layer and could not be read from its image" in notes
+
+
+class _Held:
+    """The results ``left_out`` reads, as a job of the method holds them."""
+
+    def __init__(self, method: str, failed: list[str], residual: list[list[Any]]) -> None:
+        self.results = {
+            "pages": {"method": method},
+            "labels": {"failed_pages": failed},
+            "visits": {"residual": residual, "visits": []},
+        }
+
+    def result_of(self, step: str) -> Any:
+        return self.results[step]
+
+
+RESIDUAL = [["a.pdf", 1, "billing"], ["a.pdf", 2, "nonrecord"], ["a.pdf", 3, "undated"], ["a.pdf", 4, "partial"],
+            ["b.pdf", 1, "undated"]]  # fmt: skip
+
+
+def test_the_cuts_residual_pages_but_bills_and_failed_transcriptions_are_the_methods_left_out_pages() -> None:
+    held = _Held(common.VISIT_FACTS, ["b.pdf#1"], RESIDUAL)
+    assert visit_steps.left_out(held) == [
+        {"file": "b.pdf", "page": 1, "code": "transcription_failed"},
+        {"file": "a.pdf", "page": 2, "code": "nonrecord"},
+        {"file": "a.pdf", "page": 3, "code": "undated"},
+        {"file": "a.pdf", "page": 4, "code": "partial"},
+    ]
+    assert visit_steps.left_out(_Held(common.GIST, ["b.pdf#1"], RESIDUAL)) == []
+
+
+def test_each_left_out_reason_has_its_line_and_an_undated_visit_reads_as_one() -> None:
+    said = common.words(cs.KIND)
+    found = {
+        "left_out": [{"file": "a.pdf", "page": n, "code": c} for n, c in
+                     enumerate(("transcription_failed", "nonrecord", "undated", "partial"), 1)],
+        "not_written": [{"date": "", "provider": said["no_facility"]}, {"date": "03/04/2025", "provider": "Clinic"}],
+    }  # fmt: skip
+    notes = cs.text_of(paper.review_notes(said, found))
+    assert "a.pdf p. 1 has no text layer" in notes and "a.pdf p. 2 is not a medical record page" in notes
+    assert "a.pdf p. 3 names no date of service" in notes and "a.pdf p. 4: some of its lines" in notes
+    assert "A visit with no date of service (no facility named) was read" in notes
+    assert "A visit of 03/04/2025 (Clinic) was read" in notes and "A visit of  (" not in notes

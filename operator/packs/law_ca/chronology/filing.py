@@ -17,7 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import finish, pages, paper, update, values
+from packs.law_ca.chronology import finish, pages, paper, update, values, visit_steps
 from packs.law_ca.chronology.table import TableError
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -75,7 +75,7 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
             for r in cited["rows"]
             if r["from_image"]
         ],
-        "left_out": [{**_where(f), "code": f["code"]} for f in held["left_out"]],
+        "left_out": [{**_where(f), "code": f["code"]} for f in held["left_out"]] + visit_steps.left_out(ctx),
         "unnamed_files": [{"file": f} for f in held["unnamed_files"]],
         "unreported_kept": held["unreported_kept"],
         "co_clients": [
@@ -83,7 +83,10 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
             for name, files in held["co_client_pages"].items()
         ],
         "refused_merges": refused,
-        "not_written": [{"date": values.us_date(m["date"]), "provider": m["provider"]} for m in cited["not_written"]],
+        "not_written": [
+            {"date": values.us_date(m["date"]) if m["date"] else "", "provider": m["provider"] or words["no_facility"]}
+            for m in cited["not_written"]
+        ],
         "checker": checker,
         "exhibits_too_large": made["too_large"],
         "set_aside": ctx.result_of("pages")["set_aside"],

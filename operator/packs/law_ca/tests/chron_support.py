@@ -344,7 +344,7 @@ class Ctx:
         return {"ok": True, "files": files, "usage_micros": 1000}
 
     def _made(self, call_key: str, kept: dict[str, bytes]) -> dict[str, Any]:
-        if call_key.startswith("read:"):
+        if call_key.startswith(("read:", "records:")):
             return {"read.json": self.read_answer(json.loads(kept["batch.json"]))}
         if call_key == "write":
             made: dict[str, Any] = {"rows.json": self.write_answer(json.loads(kept["entries.json"]))}

@@ -108,6 +108,19 @@ def headers(packet: str) -> list[tuple[str, str, str]]:
     return out
 
 
+def page_texts(packet: str) -> dict[tuple[str, int], str]:
+    """{(file name, page): the lines the packet gives that page}, each page as its ``[p.N]`` mark opens it: a
+    page another visit shares holds only this packet's lines of it."""
+    out: dict[tuple[str, int], str] = {}
+    for head, _key, text in _units(packet)[1]:
+        f, (mark, *rest) = _FILE.match(head.splitlines()[0].strip()), text.split("\n")
+        p = _PAGE.match(mark.strip())
+        if f and p:
+            at, body = (f.group(1), int(p.group(1))), "\n".join([mark.strip()[p.end() :].strip(), *rest]).strip()
+            out[at] = f"{out[at]}\n{body}" if at in out else body
+    return out
+
+
 def pages(packet: str) -> dict[str, set[int]]:
     """{file name: the pages its ``[p.N]`` marks give}."""
     out: dict[str, set[int]] = {}
