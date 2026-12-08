@@ -124,7 +124,7 @@ def test_connectors_runs_exactly_the_replaced_connector_loop(box: dict[str, Path
     assert _log(box) == [
         f"uv venv {v}",
         f"uv pip install --python {v}/bin/python --no-cache --no-config --require-hashes -r /app/requirements/connector-smokeball.txt",
-        f"uv pip install --python {v}/bin/python --no-cache --no-deps /app/connectors/_sdk /app/connectors/smokeball/",
+        f"uv pip install --python {v}/bin/python --no-cache --no-deps /app/connectors/_sdk /app/connectors/_contract /app/connectors/smokeball/",
         "chmod -R a+rX /opt/connectors",
     ]
 
@@ -156,7 +156,7 @@ def _expected_connector_lines() -> list[str]:
     return [
         f"uv venv {v}",
         f"uv pip install --python {v}/bin/python --no-cache --no-config --require-hashes -r /app/requirements/connector-smokeball.txt",
-        f"uv pip install --python {v}/bin/python --no-cache --no-deps /app/connectors/_sdk /app/connectors/smokeball/",
+        f"uv pip install --python {v}/bin/python --no-cache --no-deps /app/connectors/_sdk /app/connectors/_contract /app/connectors/smokeball/",
     ]
 
 

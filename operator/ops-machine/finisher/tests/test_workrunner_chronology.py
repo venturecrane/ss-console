@@ -273,7 +273,7 @@ def test_the_run_reads_continue_from_the_drivers_last_line(tmp_path: Path) -> No
     (home / ".ops-secrets").write_text("ANTHROPIC_API_KEY=k\nFLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
     _exe(
         repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
-        f"#!/bin/sh\necho 'WORKRUNNER_END {NEW} continue:batches_12_of_35 not_read=0'\nexit 1\n",
+        f"#!/bin/sh\ncase \"$*\" in *--check-kind*) exit 0 ;; esac\necho 'WORKRUNNER_END {NEW} continue:batches_12_of_35 not_read=0'\nexit 1\n",
     )
     _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
     env = {"PATH": os.environ["PATH"], "HOME": str(home), "OPS_REPO": str(repo), "OPS_FINISHER_BIN": str(fake)}
@@ -384,7 +384,10 @@ def _run_with_line(tmp_path: Path, line: str) -> list[str]:
     home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
     home.mkdir(parents=True)
     (home / ".ops-secrets").write_text("ANTHROPIC_API_KEY=k\nFLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
-    _exe(repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python", f"#!/bin/sh\necho '{line}'\nexit 1\n")
+    _exe(
+        repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
+        f"#!/bin/sh\ncase \"$*\" in *--check-kind*) exit 0 ;; esac\necho '{line}'\nexit 1\n",
+    )
     _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
     env = {"PATH": os.environ["PATH"], "HOME": str(home), "OPS_REPO": str(repo), "OPS_FINISHER_BIN": str(fake)}
     subprocess.run([str(BIN / "ops-workrunner-run"), NEW, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test

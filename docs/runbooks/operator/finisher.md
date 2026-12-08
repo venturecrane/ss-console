@@ -120,6 +120,23 @@ workspace lists either yet.
   ended `workrunner_claim_stale`. With a filing begun, it expires as before
   and is mailed "do not finish by hand".
 
+## The work runner's python
+
+Every work-runner job runs in the workspace's jobs venv,
+`~/dev/ss-console/operator/runners/jobs/.venv`, made by `bin/ops-jobs-venv`
+(which `bin/ops-bootstrap` runs): the pinned third-party set with its hashes,
+then our own packages (the jobs runner, the Smokeball connector, the records
+contract and the SDK) installed EDITABLE, so a `git pull` keeps them current.
+A step runs in a child that sees only that venv's own packages, so a copy
+installed beside the checkout would go stale at the next pull. Before the
+driver starts, `bin/ops-workrunner-run` asks that python whether it can run
+the claimed job's own lane (`python -m workrunner_adapters.lane_python
+--check-kind <kind>`): every module the lane imports, and our own packages
+read from the checkout. If not, it runs `ops-jobs-venv` once, then holds the
+job `workrunner_no_jobs_venv` (no venv) or `workrunner_stale_install`. A
+chronology is never held for the records contract. There is no fallback to
+any other python.
+
 ## A job waiting on SMD
 
 A work-runner run can end waiting on SMD, with nothing sent to the firm:

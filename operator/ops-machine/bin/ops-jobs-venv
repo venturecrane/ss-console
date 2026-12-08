@@ -1,0 +1,24 @@
+#!/bin/bash
+# ops-jobs-venv [<repo>]: create, or bring up to date, the jobs runner's venv the work runner runs in
+# (<repo>/operator/runners/jobs/.venv; repo default OPS_REPO, else ~/dev/ss-console), as run as ops on a
+# client workspace by bin/ops-bootstrap and, when a needed module is missing or stale, by
+# bin/ops-workrunner-run once before it holds the job.
+#
+# The same install CI's jobs-runner env makes (.github/workflows/operator-substrate.yml, the jobs runner's
+# tests): the pinned third-party set with its hashes (operator/requirements/jobs.txt, --require-hashes),
+# then our own packages with no dependencies of their own (connectors/_sdk, connectors/_contract,
+# connectors/smokeball, runners/jobs). Ours are EDITABLE here, so a `git pull` of the checkout keeps the
+# venv current with no reinstall; only a changed pin set needs this run again. A work-runner step runs in a
+# child that sees only this python's own site-packages (workrunner/core/executor.py CHILD_ENV), so whatever
+# a kind imports must be installed here, never on a PYTHONPATH.
+#
+# OPS_JOBS_VENV names another venv path (tests). Idempotent. Exit nonzero when the install fails.
+set -euo pipefail
+REPO="${1:-${OPS_REPO:-$HOME/dev/ss-console}}"
+op="$REPO/operator"
+venv="${OPS_JOBS_VENV:-$op/runners/jobs/.venv}"
+[ -x "$venv/bin/python" ] || uv venv -q --python 3.13 "$venv"
+uv pip install -q --python "$venv/bin/python" --no-config --require-hashes -r "$op/requirements/jobs.txt"
+uv pip install -q --python "$venv/bin/python" --no-deps \
+  -e "$op/connectors/_sdk" -e "$op/connectors/_contract" -e "$op/connectors/smokeball" -e "$op/runners/jobs"
+echo "jobs venv ready: $venv"
