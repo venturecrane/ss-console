@@ -12,7 +12,9 @@ blocks (``map.md``). Code reads its ENTRIES block (``entries_of``):
 
 * one entry (a part may also have none, when it adds nothing): its first two lines are written again
   from the visit's key, date of service and facility (``rewrite``), and a later part's body is joined to the
-  entry so far. The entry then goes through the page check like every other.
+  entry so far. The entry then goes through the page check (``pagecheck.run_visit``, with its one repair run)
+  at ``check``. A prose entry is the only one checked there while ``visit_write.PAGE_CHECK`` is off: it has no
+  rows, so nothing else checks its numbers against its pages.
 * no entry at all: the visit holds no medical fact after all (the old route's ``_settle_prose``), and it is
   listed as such in the review notes.
 * any other count: the old route held the map; here the job goes to help naming the visit.

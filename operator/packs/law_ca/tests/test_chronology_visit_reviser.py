@@ -85,7 +85,8 @@ def test_a_proposed_addition_is_inserted_under_its_heading_cited_to_its_page_by_
     treatment = entry.split("Treatment Given", 1)[1].split("Recommendations", 1)[0]
     assert treatment.index("Ibuprofen 600 mg") < treatment.index("Ice pack applied"), "after the heading's paragraphs"
     assert ctx.results["revise"]["additions"]["v001"] == {
-        "proposed": 2, "dropped_number": 0, "dropped_page": 0, "dropped_heading": 0, "kept": 2, "inserted": 1}  # fmt: skip
+        "proposed": 2, "dropped_number": 0, "dropped_page": 0, "dropped_heading": 0, "kept": 2, "inserted": 1,
+        "empty": 0}  # fmt: skip
     assert "Ice pack applied to the neck." in vs.rows_filed(ctx)[0][2]
 
 
@@ -173,3 +174,67 @@ def test_an_unparseable_reviser_answer_runs_once_more(tmp_path: Path) -> None:
     step, outcome = cs.run(ctx)
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
     assert "revise:v002:0.0:again" in [k for k, _ in ctx.calls]
+
+
+# ---------------------------------------------------------------------------
+# The number check reads both sides the page check's way, from the chunk
+# ---------------------------------------------------------------------------
+
+HD = vr.FW.Headings(tuple(vs.FORM["headings"]))
+#: Spellings a page prints (the review's 31): an addition copying one as printed is kept.
+SPELLINGS = [
+    "BP 142/90", "Pulse 88", "Temp 98.6 F", "WBC 1,200", "Seen 03/04/2025", "Seen 3/4/25", "at 14:30",
+    "on 04-Mar-2025", "on March 4, 2025", "pain 6/10", "pain 6 of 10", "ROM 10 degrees", "C5-C6", "L4-5",
+    "x2", "2x", "0.5 mg", ".5 mg", "1000 mg", "1,000 mg", "5'10\"", "BMI 27.4", "SpO2 98%", "#3", "T 37.2C",
+    "on 4 March 2025", "2 weeks", "two weeks", "ibuprofen 600mg", "Hgb 13.0", "Hgb 13",
+]  # fmt: skip
+
+
+def _judge(text: str, page: str) -> str:
+    raw = {"heading": "Findings", "text": text, "file": vs.ED, "p": [1]}
+    return vr.judged(raw, {(vs.ED, 1): page}, {"Findings"}, HD)[0]
+
+
+@pytest.mark.parametrize("printed", SPELLINGS)
+def test_an_addition_copying_a_value_as_its_page_prints_it_is_kept(printed: str) -> None:
+    assert _judge(f"Recorded {printed}.", f"Nursing note. Recorded {printed}. Patient resting.") == "kept"
+
+
+def test_a_score_and_a_date_copied_as_printed_are_kept_and_a_number_no_page_prints_drops_the_addition() -> None:
+    page = vs.TEXTS[(vs.PT, 1)] + "\nTriage time 04-Mar-2025 14:30."
+    assert _judge("Neck pain was 6 of 10.", page) == "kept"
+    assert _judge("Triage was recorded on 04-Mar-2025 at 14:30.", page) == "kept"
+    assert _judge("Neck pain was 7 of 10.", page) == "dropped_number"
+    assert _judge("Neck pain was 6 of 10 at 15:30.", page) == "dropped_number", "one number off drops it whole"
+
+
+def test_a_shared_page_vouches_only_with_the_lines_the_visits_chunk_showed(tmp_path: Path) -> None:
+    other = {"heading": "Treatment Given", "text": "Manual therapy 15 minutes.", "file": vs.PT, "p": [1]}
+    ctx = vs.Ctx(tmp_path)
+    ctx.over["revise:v002"] = {"additions.json": {"additions": [other]}}  # 15 is printed in v003's half of p. 1
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    assert ctx.results["revise"]["additions"]["v002"]["dropped_number"] == 1
+    assert "Manual therapy 15 minutes" not in ctx.results["revise"]["entry_texts"]["v002"]
+
+
+def test_an_inserted_additions_page_reaches_the_entrys_source_cell(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(vs, "FACTS", {**vs.FACTS, (vs.ED, 2): []})  # the rows cite ED p. 1 only
+    ctx = vs.Ctx(tmp_path)
+    add = {"heading": "Findings", "text": "Assessment of cervical strain.", "file": vs.ED, "p": [2]}
+    ctx.over["revise:v001"] = {"additions.json": {"additions": [add]}}
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    ed = next(r for r in vs.rows_filed(ctx) if "Assessment of cervical strain" in r[2])
+    assert ed[3].endswith("p. 1-2"), ed[3]
+
+
+def test_a_reviser_run_empty_twice_proposes_nothing_and_the_job_goes_on(tmp_path: Path) -> None:
+    ctx = vs.Ctx(tmp_path)
+    ctx.over["revise:v002:0.0"] = {"additions.json": {"proposals": "none"}}  # and its :again
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    assert ctx.results["revise"]["additions"]["v002"]["empty"] == 1
+    assert ctx.results["revise"]["additions_total"]["empty"] == 1
