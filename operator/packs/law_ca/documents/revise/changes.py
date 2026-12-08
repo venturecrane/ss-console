@@ -207,7 +207,9 @@ def _admit_quote(group: list[Proposed], request: str, docs: dict[str, Any]) -> N
     """The changes that carry one quote touch exactly what code reads in it (a caption quote may leave a
     field as it is), each in a part the quote allows."""
     # An exhibit the quote also asks for is an exhibit change's to make, never one of these.
-    units_read = {(t.file, t.unit): t.part for t in _read(group[0], request, docs) if t.unit != named.EXHIBIT}
+    read = [t for t in _read(group[0], request, docs) if t.unit != named.EXHIBIT]
+    units_read = {(t.file, t.unit): t.part for t in read}
+    may_keep = {(t.file, t.unit) for t in read if t.may_keep}
     for p in group:
         where = (p.file, p.target)
         if where not in units_read:
@@ -216,7 +218,11 @@ def _admit_quote(group: list[Proposed], request: str, docs: dict[str, Any]) -> N
             raise Refused(CHANGE_REFUSED, f"change {p.n}: its quote names the {units_read[where]}, not the {p.part}")
     touched = {(p.file, p.target) for p in group}
     caption = all(u.startswith("caption:") for _f, u in units_read)
-    if touched != set(units_read) and not (caption and touched <= set(units_read)):
+    if (
+        touched != set(units_read)
+        and not (caption and touched <= set(units_read))
+        and not (touched <= set(units_read) and set(units_read) - touched <= may_keep)
+    ):
         left = sorted(f"{u} of {f}" for f, u in set(units_read) - touched)
         raise Refused(CHANGE_REFUSED, f"the quote {group[0].quote!r} also names {', '.join(left)}, left unchanged")
 
@@ -224,7 +230,9 @@ def _admit_quote(group: list[Proposed], request: str, docs: dict[str, Any]) -> N
 def _admit_coverage(proposed: list[Proposed], request: str, docs: dict[str, Any], pinned: list[named.Target]) -> None:
     """Every target the request names has its change, and every number it names sits inside a change's quote."""
     covered = {(p.file, named.EXHIBIT if p.kind == "exhibit_add" else p.target) for p in proposed}
-    left = [t for t in pinned if (t.file, t.unit) not in covered and not t.unit.startswith("caption:")]
+    left = [
+        t for t in pinned if (t.file, t.unit) not in covered and not t.unit.startswith("caption:") and not t.may_keep
+    ]
     if left:
         raise Refused(CHANGE_REFUSED, f"the request names {left[0].unit} of {left[0].file}, and no change makes it")
     missed = named.uncovered(request, (p.quote for p in proposed), docs)
