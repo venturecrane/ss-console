@@ -1,8 +1,9 @@
 """What one records request may carry and cut (ADR 0102): one home for the limits.
 
-Lifted from the Smokeball connector's ``matter_files`` (which imports them from here), so the connector's
-stager, the records lane and the work runner's ``matter_records`` kind hold one set of numbers. The
-per-reply numbers are :mod:`records_contract.batches`'; the per-request ones follow from them.
+The same numbers the Smokeball connector's ``matter_files`` keeps today (9 files, 25 MiB a file, 75 MiB in
+all, a 600 MiB source, 200 pages a cut), here first so the connector's stager, the records lane and the work
+runner can be moved onto one home in a later change; nothing imports this yet. The per-reply numbers are
+:mod:`records_contract.batches`'; the per-request ones follow from them.
 """
 
 from __future__ import annotations

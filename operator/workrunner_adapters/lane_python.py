@@ -14,50 +14,35 @@ an install that COPIED them (not editable) goes stale at the next pull while the
 then runs one version of the pack against another of the contract. Such a copy is reported as stale like a
 missing module, so the run refreshes the venv (editable) once before it would hold the job.
 
+THE PINS. ops-jobs-venv writes the sha256 of the pin file it installed (operator/requirements/jobs.txt)
+beside the venv; a venv whose pins are not this checkout's is stale too, so a new pinned dependency is
+installed before a job needs it, not discovered at an import inside a step.
+
 tests/test_lane_python.py derives each lane's contract modules from the pack's own imports, so NEEDED is the
 one place they are written.
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import sys
 from pathlib import Path
 
 #: This checkout's operator tree: where our own packages must be read from.
 OPERATOR = Path(__file__).resolve().parents[1]
+#: The pin file the venv was installed from (ops-jobs-venv), and where the venv keeps its sha256.
+PINS = OPERATOR / "requirements" / "jobs.txt"
+PINS_STAMP = ".jobs-pins.sha256"
 #: Our own packages: never a copy installed beside the checkout.
 OURS = ("jobs", "smokeball_connector", "records_contract")
 COMMON = ("jobs", "smokeball_connector")
 NEEDED: dict[str, tuple[str, ...]] = {
-    # The document kinds: a revision's new exhibit is checked against the request's words by the contract's
-    # own rule (packs/law_ca/documents/revise/pairing.py).
-    "drafting": (*COMMON, "docx", "records_contract", "records_contract.relate"),
+    "drafting": (*COMMON, "docx"),
     "chron": (*COMMON, "docx", "olefile", "extract_msg"),
-    "records": (
-        *COMMON,
-        "records_contract",
-        "records_contract.asked",
-        "records_contract.batches",
-        "records_contract.internal",
-        "records_contract.limits",
-        "records_contract.relate",
-    ),
 }
 #: The work runner's kinds that are not a document class (seat_job KIND_OF): their lanes.
-LANE_OF_KIND = {"medical_chronology": "chron", "revise_medical_chronology": "chron", "records": "records"}
-#: Whether this process checks a lane's python before it runs it: set by the command lines (seat_job and
-#: dry_sitting ``main``, ``check_lanes``), never by a library caller (a test, a rehearsal in its own venv).
-CHECKING = {"on": False}
-
-
-def check_lanes() -> None:
-    """From here on, a job of a lane this python cannot run ends ``stale_install:<lane>``, nothing taken."""
-    CHECKING["on"] = True
-
-
-def stale(lane: str) -> bool:
-    return CHECKING["on"] and bool(missing(lane))
+LANE_OF_KIND = {"medical_chronology": "chron", "revise_medical_chronology": "chron"}
 
 
 def lane_of_kind(kind: str) -> str:
@@ -75,9 +60,19 @@ def _copied(name: str, module: object) -> bool:
     return OPERATOR not in Path(path).resolve().parents
 
 
+def pins_current(prefix: Path | None = None) -> bool:
+    """Whether this python's venv was installed from this checkout's pin file (the stamp ops-jobs-venv wrote)."""
+    stamp = (prefix or Path(sys.prefix)) / PINS_STAMP
+    try:
+        return stamp.read_text().strip() == hashlib.sha256(PINS.read_bytes()).hexdigest()
+    except OSError:
+        return False
+
+
 def missing(lane: str) -> list[str]:
-    """The modules a run of ``lane`` needs that this python cannot import, or reads from an installed copy."""
-    out = []
+    """The modules a run of ``lane`` needs that this python cannot import, or reads from an installed copy, and
+    the pins when the venv was installed from other ones."""
+    out = [] if pins_current() else ["requirements/jobs.txt (the venv's pins are not this checkout's)"]
     for name in NEEDED[lane]:
         try:
             module = importlib.import_module(name)

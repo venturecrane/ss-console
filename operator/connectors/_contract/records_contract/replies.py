@@ -1,11 +1,11 @@
 """The sentences of a records reply for each item's outcome, rendered by code from the item's values (ADR 0102).
 
 Beside :mod:`records_contract.facts` (the finder's facts block) and :func:`records_contract.batches.continuation_text`
-(a reply in parts). The seat renders every reply with these from the send's values; it never sends a
-sentence a workspace or a model wrote. ``asked`` is always the request's own words (held so by
+(a reply in parts). Once moved onto, the seat renders every reply with these from the send's values,
+never a sentence a workspace or a model wrote. ``asked`` is always the request's own words (held so by
 :func:`records_contract.asked.own_words`), never a model's summary of them.
 
-The values are a send record's items, as the work runner's ``matter_records`` kind stages them:
+Nothing renders with these yet. The values are a send record's items, as a later work-runner kind stages them:
 ``{"asked", "outcome", "files": [{name, folder, pages, page_count}], "refused": [... with "why"],
 "candidates": [{name, folder}], "count", "matter"?}``.
 """

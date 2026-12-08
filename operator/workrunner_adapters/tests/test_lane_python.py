@@ -19,7 +19,6 @@ PACK = OPERATOR / "packs" / "law_ca"
 #: Each lane's own code in the pack; every other file of the pack (shared modules, the document kinds) is
 #: the drafting lane's, and a shared top-level module is every lane's.
 OWN = {
-    "records": [PACK / "records", PACK / "kinds" / "matter_records", OPERATOR / "workrunner_adapters"],
     "chron": [PACK / "chronology", PACK / "kinds" / "medical_chronology"],
 }
 
@@ -50,7 +49,12 @@ def lane_code(lane: str) -> list[Path]:
     return [*own, *shared]
 
 
-@pytest.mark.parametrize("lane", ["records", "chron", "drafting"])
+def test_each_lanes_own_code_is_there() -> None:
+    """A lane whose folders are missing would scan nothing and prove nothing."""
+    assert all(d.is_dir() for dirs in OWN.values() for d in dirs)
+
+
+@pytest.mark.parametrize("lane", ["chron", "drafting"])
 def test_each_lanes_list_holds_every_contract_module_its_code_imports(lane: str) -> None:
     imported = contract_modules(lane_code(lane))
     assert imported <= set(lane_python.NEEDED[lane]), imported - set(lane_python.NEEDED[lane])
@@ -59,20 +63,19 @@ def test_each_lanes_list_holds_every_contract_module_its_code_imports(lane: str)
 def test_a_module_missing_for_one_lane_holds_only_that_lane(monkeypatch: pytest.MonkeyPatch) -> None:
     import importlib
 
-    def only_old_contract(name: str, *a: Any) -> Any:
-        if name == "records_contract.relate":
-            raise ImportError(name)  # an older install of the contract, without the module the pack now uses
+    def no_email_reader(name: str, *a: Any) -> Any:
+        if name == "extract_msg":
+            raise ImportError(name)  # a venv without the chronology's Outlook email reader
         return types.SimpleNamespace()
 
-    monkeypatch.setattr(importlib, "import_module", only_old_contract)
-    assert lane_python.missing("records") == ["records_contract.relate"]
-    assert lane_python.missing("drafting") == ["records_contract.relate"]  # a revision's exhibit check uses it
-    assert lane_python.missing("chron") == []  # a chronology is never held for the records contract
-    assert lane_python.lane_of_kind("records") == "records"
+    monkeypatch.setattr(importlib, "import_module", no_email_reader)
+    monkeypatch.setattr(lane_python, "pins_current", lambda: True)
+    assert lane_python.missing("chron") == ["extract_msg"]
+    assert lane_python.missing("drafting") == []  # a document job is never held for the chronology's reader
     assert lane_python.lane_of_kind("revise_medical_chronology") == "chron"
     assert lane_python.lane_of_kind("discovery_response") == "drafting"
-    assert lane_python.main(["--check-kind", "records"]) == 1
-    assert lane_python.main(["--check-kind", "medical_chronology"]) == 0
+    assert lane_python.main(["--check-kind", "medical_chronology"]) == 1
+    assert lane_python.main(["--check-kind", "discovery_response"]) == 0
 
 
 def test_our_own_package_installed_as_a_copy_beside_the_checkout_is_stale(
@@ -92,6 +95,47 @@ def test_our_own_package_installed_as_a_copy_beside_the_checkout_is_stale(
         return types.SimpleNamespace(__file__="/venv/lib/python3.13/site-packages/docx/__init__.py")
 
     monkeypatch.setattr(importlib, "import_module", from_where)
+    monkeypatch.setattr(lane_python, "pins_current", lambda: True)
     assert lane_python.missing("drafting") == ["smokeball_connector (an installed copy, not this checkout)"]
     assert lane_python.main(["--check-kind", "discovery_response"]) == 1
     assert "an installed copy" in capsys.readouterr().err
+
+
+def test_a_venv_installed_from_other_pins_is_stale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A new pinned dependency in requirements/jobs.txt is installed before a job needs it: ops-jobs-venv writes
+    the sha256 of the pins it installed beside the venv, and a venv whose stamp is not this checkout's pins is
+    stale like a missing module (and so is one with no stamp)."""
+    import hashlib
+
+    pins = tmp_path / "jobs.txt"
+    pins.write_text("pyyaml==6.0.2 --hash=sha256:aa\n")
+    monkeypatch.setattr(lane_python, "PINS", pins)
+    venv = tmp_path / "venv"
+    venv.mkdir()
+    assert not lane_python.pins_current(venv)  # never stamped
+    (venv / lane_python.PINS_STAMP).write_text(hashlib.sha256(pins.read_bytes()).hexdigest() + "\n")
+    assert lane_python.pins_current(venv)
+    pins.write_text(pins.read_text() + "newdep==1.0 --hash=sha256:bb\n")
+    assert not lane_python.pins_current(venv)
+    monkeypatch.setattr(lane_python, "pins_current", lambda: False)
+    monkeypatch.setattr(lane_python, "NEEDED", {"chron": ()})
+    assert lane_python.missing("chron") == ["requirements/jobs.txt (the venv's pins are not this checkout's)"]
+
+
+def test_a_stale_copy_of_the_jobs_runner_beside_an_editable_connector_and_contract_is_stale(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The check reads the venv as a step's child does (PYTHONPATH the operator tree alone), so a venv whose
+    jobs runner is an installed copy fails it even when the connector and the contract read the checkout."""
+    import importlib
+
+    def from_where(name: str, *a: Any) -> Any:
+        if name.split(".")[0] == "jobs":
+            return types.SimpleNamespace(__file__="/venv/lib/python3.13/site-packages/jobs/__init__.py")
+        if name.split(".")[0] in lane_python.OURS:
+            return types.SimpleNamespace(__file__=str(OPERATOR / "connectors" / "x" / "__init__.py"))
+        return types.SimpleNamespace(__file__="/venv/lib/python3.13/site-packages/docx/__init__.py")
+
+    monkeypatch.setattr(importlib, "import_module", from_where)
+    monkeypatch.setattr(lane_python, "pins_current", lambda: True)
+    assert lane_python.missing("chron") == ["jobs (an installed copy, not this checkout)"]

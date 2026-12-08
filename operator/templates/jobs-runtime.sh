@@ -45,8 +45,8 @@ install_connector() {
   reqs="${SRC}/requirements/connector-${name}.txt"
   [ -f "$reqs" ] || { echo "FATAL: connector ${name} has no pinned requirements at operator/requirements/connector-${name}.txt; run operator/requirements/compile.sh and commit the result"; exit 1; }
   uv pip install --python "$venv/bin/python" --no-cache --no-config --require-hashes -r "$reqs"
-  # The records contract beside the SDK: stdlib only, and the Smokeball connector's matter_files takes
-  # its limits from it (records_contract.limits), so a connector venv without it fails at import.
+  # The records contract beside the SDK: stdlib only, and a dependency of the Smokeball connector
+  # (its pyproject.toml), installed so every connector venv carries it.
   uv pip install --python "$venv/bin/python" --no-cache --no-deps "${SRC}/connectors/_sdk" "${SRC}/connectors/_contract" "$cdir"
   ls "$venv"/bin/*-mcp >/dev/null 2>&1 || { echo "FATAL: connector ${name} produced no *-mcp console-script"; exit 1; }
 }

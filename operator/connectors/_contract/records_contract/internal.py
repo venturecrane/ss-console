@@ -1,7 +1,7 @@
 """Our own and the firm's internal papers: never a record sent out, unless the request names one (ADR 0102).
 
-Lifted from the records lane's ``jobs/records/rank.py`` (``internal`` and what it reads), so the lane and
-the work runner's ``matter_records`` kind hold the same files back. ``rank`` imports every name here.
+The same rule as the records lane's ``jobs/records/rank.py`` (``internal`` and what it reads), here first so
+the lane and a later work-runner kind can be moved onto one copy; nothing imports this yet.
 """
 
 from __future__ import annotations

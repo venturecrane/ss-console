@@ -1,9 +1,9 @@
 """How a file's name relates to the words a record was asked for in (ADR 0102).
 
-Lifted from the records lane's ``jobs/records/rank.py`` (``score`` and what it reads), so the lane's
-ranking and the work runner's ``matter_records`` kind relate a file to a request the same way: a file
+The same rule as the records lane's ``jobs/records/rank.py`` (``score`` and what it reads), here first so the
+lane's ranking and a later work-runner kind can be moved onto one copy (nothing imports this yet): a file
 whose name and folder share no word with the request's own words (after stop words and credentials) is
-not shown to be the record asked for. ``rank`` imports every name here.
+not shown to be the record asked for.
 """
 
 from __future__ import annotations

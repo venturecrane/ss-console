@@ -1,8 +1,8 @@
 """What a records request asks for, held to the request's own words (ADR 0102).
 
-Lifted from the records lane's ``jobs/records/parse.py`` (``check``'s test and ``_norm``), so the lane
-and the work runner's ``matter_records`` kind refuse the same paraphrase: a record the model named in
-words the sender did not write is never searched or sent.
+The same test as the records lane's ``jobs/records/parse.py`` (``check``'s test and ``_norm``), here first so
+the lane and a later work-runner kind can be moved onto one copy (nothing imports this yet): a record the
+model named in words the sender did not write is never searched or sent.
 """
 
 from __future__ import annotations

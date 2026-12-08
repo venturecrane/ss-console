@@ -127,15 +127,61 @@ Every work-runner job runs in the workspace's jobs venv,
 (which `bin/ops-bootstrap` runs): the pinned third-party set with its hashes,
 then our own packages (the jobs runner, the Smokeball connector, the records
 contract and the SDK) installed EDITABLE, so a `git pull` keeps them current.
-A step runs in a child that sees only that venv's own packages, so a copy
-installed beside the checkout would go stale at the next pull. Before the
-driver starts, `bin/ops-workrunner-run` asks that python whether it can run
-the claimed job's own lane (`python -m workrunner_adapters.lane_python
---check-kind <kind>`): every module the lane imports, and our own packages
-read from the checkout. If not, it runs `ops-jobs-venv` once, then holds the
-job `workrunner_no_jobs_venv` (no venv) or `workrunner_stale_install`. A
-chronology is never held for the records contract. There is no fallback to
-any other python.
+It writes the sha256 of the pin file it installed beside the venv
+(`.jobs-pins.sha256`), and it changes nothing in a venv that is already
+right, so it never replaces packages under a running job.
+
+Before the driver starts, `bin/ops-workrunner-run`:
+
+- brings the checkout to main (`git pull --ff-only`). A checkout that cannot be
+  (left on another branch, or with changes blocking the fast-forward), or one
+  without `operator/workrunner_adapters/lane_python.py`, is never run on: the
+  job waits `needs_smd:workrunner_checkout_stuck`;
+- asks the jobs venv whether it can run the claimed job's own lane
+  (`python -m workrunner_adapters.lane_python --check-kind <kind>`): every
+  module the lane imports, our own packages read from the checkout, and the
+  pins the checkout's. A chronology is never held for the records contract.
+  If not, it runs `ops-jobs-venv`, all under one lock beside the venv
+  (`.venv.lock`), so a second claim checks again there and never refreshes
+  under another job. Still not right, the job waits
+  `needs_smd:workrunner_no_jobs_venv` (no venv) or
+  `needs_smd:workrunner_stale_install` (a refresh that failed: a package
+  index unreachable, a full disk).
+
+These are waits, not holds: no attempt is counted, team@ is mailed once, and
+the job is offered again within the hour, each offer pulling and refreshing
+again, so a passing failure clears on its own. There is no fallback to any
+other python.
+
+Bringing a workspace onto this, once, after the change merges. The order
+matters: the refresh goes first, by hand from the checkout, while nothing runs.
+The old installed `ops-workrunner-run` runs fine on an editable venv, so doing
+it first leaves no window in which a job meets a half-moved setup.
+
+1. As ops on the workspace (`fly ssh console -a ops-<slug> -u ops`), with no
+   work-runner claim running (`/opt/ops/bin/ops-finisher-claim list`; the update
+   below restarts the Machine): check the venv is Python 3.13 and owned by ops
+   (`~/dev/ss-console/operator/runners/jobs/.venv/bin/python -V`,
+   `stat -c %U` on it), and that the checkout is on main and clean
+   (`git -C ~/dev/ss-console status -sb`).
+2. `git -C ~/dev/ss-console pull --ff-only`, and confirm the change is in it
+   (`git -C ~/dev/ss-console merge-base --is-ancestor <merge commit> HEAD`).
+3. Refresh from the checkout:
+   `~/dev/ss-console/operator/ops-machine/bin/ops-jobs-venv`. It prints
+   `jobs venv ready` (and `jobs venv current` on any rerun). Check, with no
+   PYTHONPATH, that
+   `.venv/bin/python -c 'import jobs, smokeball_connector, records_contract; print(jobs.__file__, smokeball_connector.__file__, records_contract.__file__)'`
+   prints paths under `~/dev/ss-console/operator`, and that from
+   `~/dev/ss-console/operator`,
+   `PYTHONPATH="$PWD" runners/jobs/.venv/bin/python -m workrunner_adapters.lane_python --check-kind discovery_response`
+   and the same with `--check-kind medical_chronology` both exit 0.
+4. Then, from a laptop, with nothing running:
+   `operator/ops-machine/bin/ops-workspace update <slug>`. Check that
+   `/opt/ops/bin/ops-jobs-venv` exists, `grep lane_ok /opt/ops/bin/ops-workrunner-run`
+   finds it, and `ops-selftest` passes.
+5. On the next real claim, `~/logs/workrunner-<job>-a1.log` shows the checkout
+   line and no `ops-jobs-venv failed`, and no claim waits
+   `needs_smd:workrunner_stale_install` or `needs_smd:workrunner_no_jobs_venv`.
 
 ## A job waiting on SMD
 
@@ -161,10 +207,12 @@ on the workspace wait on SMD and the oldest wait's age in days.
 
 What clears it:
 
-| Wait                | What to do                                                                                                                                                                                                                                                                                                                                   |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `waiting_allowance` | Approve the pages on the seat, as root with the jobs venv: `python -m jobs.medchron.allowance approve <job> --by NAME` (`--dry-run` first; `decline` refuses them). The 2026-10-28 entry in the handbook's incident-response page says what the approval records. The workspace takes the job again within the hour.                         |
-| `needs_smd:<code>`  | The code names what is missing (for example `example_needed`: the firm's Document Library has no chronology base or example; `no_new_records`: an update found no records newer than the delivered chronology; `named_file_not_read`: a file the request names could not be read). Settle it, and the workspace looks again within the hour. |
+| Wait                                                                      | What to do                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `waiting_allowance`                                                       | Approve the pages on the seat, as root with the jobs venv: `python -m jobs.medchron.allowance approve <job> --by NAME` (`--dry-run` first; `decline` refuses them). The 2026-10-28 entry in the handbook's incident-response page says what the approval records. The workspace takes the job again within the hour.                         |
+| `needs_smd:<code>`                                                        | The code names what is missing (for example `example_needed`: the firm's Document Library has no chronology base or example; `no_new_records`: an update found no records newer than the delivered chronology; `named_file_not_read`: a file the request names could not be read). Settle it, and the workspace looks again within the hour. |
+| `needs_smd:workrunner_checkout_stuck`                                     | The workspace's `~/dev/ss-console` could not be brought to main. As ops on the workspace: `git -C ~/dev/ss-console status`, then put it back on main with its changes kept aside (`git stash push -u -m <tag>` or a branch) and `git pull --ff-only`. The next offer runs the job.                                                           |
+| `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install` | The jobs venv is absent or could not be refreshed. As ops on the workspace: `/opt/ops/bin/ops-jobs-venv ~/dev/ss-console`, read what it prints (a package index or the disk), fix that, and run it again until it says `jobs venv ready` or `current`. The next offer runs the job.                                                          |
 
 ## A held claim
 
