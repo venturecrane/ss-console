@@ -37,19 +37,25 @@ def _amount(value: Any) -> float | None:
     return float(value)
 
 
-def naming(raw: Any, messages: int) -> dict[str, Any] | None:
-    """One event as a read names it, or None when it is not an event at all (no kind the brief lists)."""
+def naming(raw: Any, messages: int, joint: bool = False) -> dict[str, Any] | None:
+    """One event as a read names it, or None when it is not an event at all (no kind the brief lists). On a
+    joint matter (``joint``: the index lists its plaintiffs) it carries the read's ``plaintiff_index``, an
+    index of 0 or more or None (joint or not stated); the seat enters it on a tab only when two reads agree."""
     if not isinstance(raw, dict) or raw.get("kind") not in KINDS:
         return None
     n = _int(raw.get("message"))
     sentence = raw.get("sentence")
-    return {
+    out = {
         "message": n if n is not None and 0 <= n < messages else NO_MESSAGE,
         "sentence": sentence[:MAX_SENTENCE] if isinstance(sentence, str) else "",
         "kind": str(raw["kind"]),
         "amount": _amount(raw.get("amount")),
         "by": str(raw.get("by") or "")[:MAX_BY],
     }
+    if joint:
+        who = _int(raw.get("plaintiff_index"))
+        out["plaintiff_index"] = who if who is not None and who >= 0 else None
+    return out
 
 
 def parse(raw: Any, index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
@@ -67,7 +73,7 @@ def parse(raw: Any, index: list[dict[str, Any]]) -> dict[str, list[dict[str, Any
         doc = by_doc.get(key) if key is not None else None
         if doc is None or not isinstance(entry.get("events"), list):
             continue
-        named = (naming(e, int(doc["messages"])) for e in entry["events"])
+        named = (naming(e, int(doc["messages"]), bool(doc.get("plaintiffs"))) for e in entry["events"])
         kept = out[str(doc["file_id"])]
         kept.extend(n for n in named if n is not None)
         del kept[MAX_EVENTS:]

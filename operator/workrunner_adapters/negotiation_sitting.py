@@ -55,8 +55,23 @@ def before_take(s: LaneSitting, cap_micros: int) -> str | None:
     return None
 
 
-def split(document: dict[str, Any]) -> dict[str, Any]:
-    """One planned document as the readers get it: its messages split and numbered by the seat's code."""
+def plaintiffs_of(plan: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """Each matter's plaintiffs as the readers are shown them (index and name), for a matter with more than
+    one plaintiff tab only: on a joint matter each read says whose an event is, and the seat enters a row on
+    a tab only when two reads agree (else it surfaces it); a matter with one tab needs no answer."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for m in plan.get("matters") or []:
+        tabs = [t for t in m.get("tabs") or [] if isinstance(t, dict)]
+        if len(tabs) > 1:
+            out[str(m.get("matter_id"))] = [
+                {"plaintiff_index": t.get("plaintiff_index"), "name": str(t.get("name") or "")} for t in tabs
+            ]
+    return out
+
+
+def split(document: dict[str, Any], plaintiffs: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """One planned document as the readers get it: its messages split and numbered by the seat's code, and
+    its matter's plaintiffs when it has more than one."""
     from jobs.negotiation import messages  # pyright: ignore[reportMissingImports] - the jobs runner
 
     ms = messages.split(str(document.get("text") or ""), str(document.get("ext") or ""))
@@ -66,6 +81,7 @@ def split(document: dict[str, Any]) -> dict[str, Any]:
         "matter": str(document.get("matter_id") or ""),
         "sha256": str(document.get("sha256") or ""),
         "messages": len(ms),
+        "plaintiffs": plaintiffs or [],
         "text": messages.render(ms),
     }
 
@@ -81,7 +97,10 @@ def lay_out(s: LaneSitting) -> str | None:
     plan = json.loads(kept.read_text(encoding="utf-8"))
     folder = s.home / DOCUMENTS
     folder.mkdir(parents=True, exist_ok=True)
-    documents = [split(d) for d in plan.get("documents") or [] if not d.get("unreadable")]
+    joint = plaintiffs_of(plan)
+    documents = [
+        split(d, joint.get(str(d.get("matter_id")))) for d in plan.get("documents") or [] if not d.get("unreadable")
+    ]
     write_whole(folder / "documents.json", json.dumps({"documents": documents}))
     return None
 
@@ -186,5 +205,6 @@ __all__ = [
     "inputs_of",
     "kind_of",
     "lay_out",
+    "plaintiffs_of",
     "split",
 ]

@@ -244,6 +244,39 @@ def test_a_document_the_seat_could_not_read_goes_back_failed_and_is_never_read(t
     assert staged["record"]["seen"] == PLAN["seen"] and staged["record"]["cents"] >= 0
 
 
+@pytest.mark.parametrize(
+    "said",
+    [(1, 1, 1), (None, None, None), (0, 1, None)],
+    ids=["agreed_index", "agreed_joint", "split"],
+)
+def test_on_a_joint_matter_the_readers_see_its_plaintiffs_and_each_reads_answer_goes_to_the_seat(
+    tmp_path: Path, said: tuple[int | None, ...]
+) -> None:
+    """Whose an event is, read by read, staged as each read said it: the seat's writer enters it on a tab only
+    when two reads agree, and surfaces any other split (nego-seat's rule beside decide.py)."""
+    two = {**PLAN["matters"][0]}
+    two["tabs"] = [{**two["tabs"][0], "plaintiff_index": 0, "name": "Pat Client"},
+                   {**two["tabs"][0], "plaintiff_index": 1, "name": "Sam Client", "rows": []}]  # fmt: skip
+    seat = Seat({**PLAN, "documents": PLAN["documents"][:1], "matters": [two]})
+    readers = Readers({r: {1: [offer(plaintiff_index=said[r - 1])]} for r in (1, 2, 3)})
+    assert _run(tmp_path, seat, readers) == "delivered"
+    index = json.loads(readers.seen[0]["index.json"])
+    assert index[0]["plaintiffs"] == [
+        {"plaintiff_index": 0, "name": "Pat Client"},
+        {"plaintiff_index": 1, "name": "Sam Client"},
+    ]
+    (staged,) = seat.entered
+    (doc,) = staged["record"]["documents"]
+    assert [read[0]["plaintiff_index"] for read in doc["reads"]] == list(said)
+
+
+def test_on_a_matter_with_one_plaintiff_the_readers_see_none_and_no_index_is_staged(tmp_path: Path) -> None:
+    seat, readers = Seat(), Readers({r: {1: [offer(plaintiff_index=1)]} for r in (1, 2, 3)})
+    assert _run(tmp_path, seat, readers) == "delivered"
+    assert json.loads(readers.seen[0]["index.json"])[0]["plaintiffs"] == []
+    assert all("plaintiff_index" not in e for read in seat.entered[0]["record"]["documents"][0]["reads"] for e in read)
+
+
 def test_two_of_three_reads_are_needed_one_read_alone_is_surfaced_never_entered(tmp_path: Path) -> None:
     alone = {1: {1: [offer()]}, 2: {}, 3: {}}
     seat = Seat()
