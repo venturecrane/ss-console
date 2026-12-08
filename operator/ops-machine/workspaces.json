@@ -13,7 +13,7 @@
         "enabled_kinds": []
       },
       "workrunner": {
-        "enabled_kinds": ["discovery_response", "mediation_brief", "memo"]
+        "enabled_kinds": ["discovery_response", "mediation_brief", "memo", "medical_chronology", "revise_medical_chronology"]
       }
     }
   }
