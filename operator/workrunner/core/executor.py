@@ -20,7 +20,6 @@ from typing import IO, Any
 from workrunner.core import drain, effects, help, kept, signals, spend, steps, waits, work
 from workrunner.core.runtime import CtxRefused, Runtime, StepRun
 from workrunner.ports.errors import CostLimitReached, StopRequested, WorkDeferred
-from workrunner.ports.model import ModelReply
 
 _PACKAGE_PARENT = str(Path(__file__).resolve().parents[2])
 # -P (3.11+): no working directory or script directory on sys.path. The one import path is
@@ -142,34 +141,6 @@ def _should_pause(rt: Runtime, run: StepRun, args: dict[str, Any]) -> bool:
     return False
 
 
-#: What a work run asked with ``reply_at_cap`` gets when its reservation is refused at the job's cap: a reply
-#: saying so, nothing reserved or paid. The step decides (the chronology's one more read run goes to help).
-OVER_CAP = "over_cap"
-
-
-def _work(rt: Runtime, run: StepRun, a: dict[str, Any]) -> Any:
-    """Ctx.work. A run asked with ``reply_at_cap`` and refused at the job's cap, with no limit met before it
-    in this attempt, is answered ``{ok: False, error_code: over_cap}`` instead of ending the attempt at the
-    cost question. The allowance, and every run asked without it, end the attempt as they always have."""
-    before = run.limit_hit
-    try:
-        return work.ctx_work(
-            rt,
-            run,
-            str(a["call_key"]),
-            str(a["brief"]),
-            list(a["reads"]),
-            int(a["timeout_s"]),
-            None if a.get("max_cost_micros") is None else int(a["max_cost_micros"]),
-        )
-    except CostLimitReached as exc:
-        if a.get("reply_at_cap") is not True or before is not None or (str(exc) or "cap") != "cap":
-            raise
-        run.limit_hit = None  # this refusal is the step's to answer: the attempt goes on
-        reply = {"ok": False, "error_code": OVER_CAP, "files": [], "files_refused": [], "result": {}}
-        return ModelReply(content={**reply, "usage_micros": 0}, cost_micros=0).to_wire()
-
-
 Op = Callable[[Runtime, StepRun, dict[str, Any]], Any]
 OPS: dict[str, Op] = {
     "inputs": lambda rt, run, a: steps.ctx_inputs(rt, run),
@@ -179,7 +150,15 @@ OPS: dict[str, Op] = {
     "saved": lambda rt, run, a: steps.ctx_saved(rt, run),
     "save": lambda rt, run, a: steps.ctx_save(rt, run, a["value"]),
     "model": lambda rt, run, a: spend.ctx_model(rt, run, str(a["call_key"]), dict(a["request"])),
-    "work": lambda rt, run, a: _work(rt, run, a),
+    "work": lambda rt, run, a: work.ctx_work(
+        rt,
+        run,
+        str(a["call_key"]),
+        str(a["brief"]),
+        list(a["reads"]),
+        int(a["timeout_s"]),
+        None if a.get("max_cost_micros") is None else int(a["max_cost_micros"]),
+    ),
     "effect": lambda rt, run, a: effects.ctx_effect(rt, run, str(a["key"]), str(a["target"]), dict(a["payload"])),
     "read": lambda rt, run, a: steps.ctx_read(rt, run, str(a["target"]), dict(a["query"])),
     "library.examples": lambda rt, run, a: steps.ctx_library_examples(rt, run, str(a["document_kind"])),

@@ -108,20 +108,11 @@ class PipeCtx:
         return ModelReply.from_wire(self._pipe.call("model", call_key=call_key, request=request))
 
     def work(
-        self,
-        call_key: str,
-        brief: str,
-        *,
-        reads: list[Any],
-        timeout_s: int,
-        max_cost_micros: int | None = None,
-        reply_at_cap: bool = False,
+        self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, max_cost_micros: int | None = None
     ) -> dict[str, Any]:
         args: dict[str, Any] = {"call_key": call_key, "brief": brief, "reads": reads, "timeout_s": timeout_s}
         if max_cost_micros is not None:
             args["max_cost_micros"] = max_cost_micros
-        if reply_at_cap:
-            args["reply_at_cap"] = True
         reply = self._pipe.call("work", **args)
         return dict(ModelReply.from_wire(reply).content)
 

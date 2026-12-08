@@ -169,14 +169,7 @@ class Ctx(Protocol):
         ...
 
     def work(
-        self,
-        call_key: str,
-        brief: str,
-        *,
-        reads: list[Any],
-        timeout_s: int,
-        max_cost_micros: int | None = None,
-        reply_at_cap: bool = False,
+        self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, max_cost_micros: int | None = None
     ) -> dict[str, Any]:
         """One whole agent run on a task, through the same cost choke point as ``model``.
 
@@ -190,9 +183,7 @@ class Ctx(Protocol):
         that ended ``usage_limit`` or ``no_time_left``: that is paid for, the call raises WorkDeferred
         (the runner puts the job back in the queue, not as an attempt), and the next call runs again.
         After help is cleared, the one run whose ending sent the step to help runs anew; the step's
-        other settled runs replay. With ``reply_at_cap``, a run whose reservation the job's cap refuses
-        returns ``{ok: False, error_code: "over_cap"}`` (nothing reserved or paid) for the step to answer,
-        where without it the attempt ends at the cost question; the allowance ends it either way.
+        other settled runs replay.
         """
         ...
 
