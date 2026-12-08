@@ -93,8 +93,14 @@ STATE_ROW = re.compile(r"^DRAFTING_JOB_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|
 REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-#: The chronology lane's state rows (no QUEUED: a waiting chronology stays SUBMITTED).
-CHRON_ROW = re.compile(r"^MEDCHRON_JOB_(SUBMITTED|RUNNING|DELIVERED|HELD|FAILED)$")
+#: The chronology lane's state rows (no QUEUED: a waiting chronology stays SUBMITTED), and since
+#: 2026-12-07 three rows of their own (workspace_broker/medchron_take.py): LANE_HELD, the lane gate's
+#: note in the job's same state (it was a SUBMITTED row before, and a job noted then still carries one);
+#: RELEASED, the workspace handing the job back to that wait (read as SUBMITTED); PROGRESS, a note while
+#: the workspace runs it and its take after a release (read as RUNNING).
+CHRON_ROW = re.compile(r"^MEDCHRON_JOB_(SUBMITTED|RUNNING|DELIVERED|HELD|FAILED|LANE_HELD|RELEASED|PROGRESS)$")
+#: A row read as the state it returns the job to.
+CHRON_AS = {"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"}
 #: The note the seat's runner writes on a job whose lane proof is absent (lane_proof.HOLD_PREFIX).
 LANE_HOLD = "lane_unproven: "
 #: The chronology's lane keys (lane_proof.lane_key) -> the work runner's kind for each.
@@ -213,6 +219,8 @@ def chron_jobs(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         job_id = md.get("job_id")
         if not isinstance(job_id, str) or not ULID.match(job_id):
             continue
+        if m.group(1) == "LANE_HELD" and job_id not in out:
+            continue  # a note on a job whose state rows were not read notes nothing
         job = out.setdefault(
             job_id, {"kind": None, "state": None, "at": None, "reason": "", "submitted": False, "redo": False}
         )
@@ -226,7 +234,10 @@ def chron_jobs(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         elif reason.startswith(WORKSPACE_RUNNING) and (key := TAKE_KEY.search(reason)):
             # The take row names the lane key: "workrunner: taken by the firm's workspace (<key>)".
             job["kind"] = CHRON_KINDS.get(key.group(1))
-        job["state"] = m.group(1)
+        if m.group(1) == "PROGRESS" and not reason.startswith(WORKSPACE_RUNNING):
+            continue  # a note on a job's own state that names no take: changes nothing
+        if m.group(1) != "LANE_HELD":  # the note leaves the job in the state it is in
+            job["state"] = CHRON_AS.get(m.group(1), m.group(1))
         job["at"] = _ts(row.get("ts"))
         job["reason"] = reason
     return out

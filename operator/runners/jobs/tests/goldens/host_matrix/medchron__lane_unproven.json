@@ -49,7 +49,7 @@
   {
     "audit": [
       {
-        "action_type": "MEDCHRON_JOB_SUBMITTED",
+        "action_type": "MEDCHRON_JOB_LANE_HELD",
         "actor": "workspace-broker",
         "matter_ref": "m-1",
         "metadata": {
@@ -320,7 +320,7 @@
   {
     "audit": [
       {
-        "action_type": "MEDCHRON_JOB_SUBMITTED",
+        "action_type": "MEDCHRON_JOB_LANE_HELD",
         "actor": "workspace-broker",
         "matter_ref": "m-1",
         "metadata": {

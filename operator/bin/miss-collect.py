@@ -58,6 +58,7 @@ from bin.lib import miss_derive as md
 from bin.lib import miss_history as mh
 from bin.lib import miss_signature as ms
 from bin.lib import miss_subs as mx
+from bin.lib import work_health_revoked
 
 EXIT_OK, EXIT_BAR, EXIT_ARGS, EXIT_SELFCHECK, EXIT_NO_REPLAY = 0, 1, 2, 3, 4
 REPO = Path(__file__).resolve().parents[2]
@@ -86,10 +87,11 @@ def history(args: argparse.Namespace) -> int:
     if args.key:
         requests = mh.read_key(Path(args.key), requests)
     rows = mh.read_ledger(Path(args.ledger))
-    d = md.Deriver(reg).feed(rows)
+    keys = workspace_keys(args.seat)  # the seats the ledger is from: their workspace lanes wait on purpose
+    d = md.Deriver(reg, workspace_keys=keys).feed(rows)
     misses = d.misses()
     # A second, untouched derivation: the classifier writes subs onto ``misses``.
-    live = md.Deriver(reg).feed(rows).misses()
+    live = md.Deriver(reg, workspace_keys=keys).feed(rows).misses()
     mh.adopt_kinds(requests, {j.job_id: j.kind for j in d.jobs.values()})
     files = mx.read_files(Path(args.files)) if args.files else None
     inferred = mx.hand_finishes(misses, d.facts(), files) if files is not None else []
@@ -103,7 +105,11 @@ def history(args: argparse.Namespace) -> int:
     lines += [f"HANDFINISH from_files={len(inferred)} from_census={marked}", outcome.line()]
     if args.attribute:
         lines += ma.attribute(
-            reg, rows, requests, lambda dv, ms_: mx.hand_finishes(ms_, dv.facts(), files) if files is not None else []
+            reg,
+            rows,
+            requests,
+            lambda dv, ms_: mx.hand_finishes(ms_, dv.facts(), files) if files is not None else [],
+            keys,
         )
     checks, checks_ok = mh.self_check(requests, misses, reg)
     print("\n".join(lines + checks))
@@ -139,9 +145,18 @@ def _seats(path: Path) -> list[str]:
     return sorted(out)
 
 
+def workspace_keys(slugs: list[str]) -> frozenset[str]:
+    """The lane keys these seats' lane-proofs close FOR the firm's workspace (``taken_by: workrunner``): a job
+    waiting at one waits for the workspace on purpose, never a miss."""
+    root = work_health_revoked.CUSTOMERS
+    return frozenset(k for s in slugs for k in work_health_revoked.revoked_keys(s, root))
+
+
 def _seat_misses(slug: str, rows: list[dict], reg: ms.Registry, files: dict[str, str]) -> ch.Seat:
     """One seat's misses, with a hand finish inferred where its matter file feed is given."""
-    d = md.Deriver(reg).feed(rows)
+    # A job waiting at a lane the seat closed for the firm's workspace waits for it on purpose: no miss.
+    workspace = workspace_keys([slug])
+    d = md.Deriver(reg, workspace_keys=workspace).feed(rows)
     misses = d.misses()
     if slug in files:
         misses += mx.hand_finishes(misses, d.facts(), mx.read_files(Path(files[slug])))
