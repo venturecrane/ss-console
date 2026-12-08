@@ -210,17 +210,32 @@ with_timeout() { # <seconds> <command...> -- exit 124 and print the timeout mark
   # caller's $(...) is not held open by it after the command finishes.
   # The watcher touches a flag before it kills, so "it fired" is read from the
   # flag and never inferred from an exit code fly could also produce.
-  local secs="$1" pid watcher rc=0 fired
+  # The watcher waits with the shell's own `read -t` on a FIFO nobody writes,
+  # never with `sleep`, so killing it leaves nothing running. A `sleep` child
+  # outlived the watcher, one per check, until its budget ran out (2026-12-07:
+  # a test run of the whole script left over 1,500 behind and the laptop ran
+  # out of processes); a trap that killed it still lost the race with a kill
+  # landing between the fork and the exec.
+  local secs="$1" pid watcher rc=0 fired nap
   shift
   fired="$(mktemp)"
   rm -f "${fired}"
+  nap="$(mktemp -u)"
+  mkfifo "${nap}"
   "$@" &
   pid=$!
-  ( sleep "${secs}"; touch "${fired}"; kill -TERM "${pid}" 2>/dev/null; sleep 5; kill -KILL "${pid}" 2>/dev/null ) >/dev/null 2>&1 &
+  (
+    read -r -t "${secs}" _ <>"${nap}" || true
+    touch "${fired}"
+    kill -TERM "${pid}" 2>/dev/null
+    read -r -t 5 _ <>"${nap}" || true
+    kill -KILL "${pid}" 2>/dev/null
+  ) >/dev/null 2>&1 &
   watcher=$!
   wait "${pid}" || rc=$?
   kill "${watcher}" 2>/dev/null || true
   wait "${watcher}" 2>/dev/null || true
+  rm -f "${nap}"
   if [ -e "${fired}" ]; then
     rm -f "${fired}"
     echo "${SSH_TIMEOUT_MARK} (no answer in ${secs}s)"

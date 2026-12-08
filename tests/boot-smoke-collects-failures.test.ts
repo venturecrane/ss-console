@@ -251,7 +251,14 @@ function run(
   try {
     const out = execFileSync('bash', [SCRIPT, slug], {
       encoding: 'utf8',
-      env: { ...cleanEnv(), PATH: hermeticPath(dir), SS_ENGAGEMENTS_DIR: dir },
+      // A short ssh budget: the stubbed checks answer at once, and the production
+      // 90s would only bound a hang (boot-smoke-retry.test.ts does the same).
+      env: {
+        ...cleanEnv(),
+        PATH: hermeticPath(dir),
+        SS_ENGAGEMENTS_DIR: dir,
+        BOOT_SMOKE_SSH_TIMEOUT_S: '10',
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     return { out, code: 0 }
@@ -404,7 +411,14 @@ exit 0
     try {
       out = execFileSync('bash', [SCRIPT, 'pilot-smokeball'], {
         encoding: 'utf8',
-        env: { ...process.env, PATH: hermeticPath(dir), SS_ENGAGEMENTS_DIR: dir },
+        // A short ssh budget: the stubbed checks answer at once, and the production
+        // 90s would only bound a hang (boot-smoke-retry.test.ts does the same).
+        env: {
+          ...process.env,
+          PATH: hermeticPath(dir),
+          SS_ENGAGEMENTS_DIR: dir,
+          BOOT_SMOKE_SSH_TIMEOUT_S: '10',
+        },
         stdio: ['ignore', 'pipe', 'pipe'],
       })
     } catch (err) {

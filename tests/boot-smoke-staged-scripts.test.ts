@@ -119,6 +119,9 @@ function run(dataRoot: string): { out: string; code: number } {
         PATH: [dir, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'),
         SS_ENGAGEMENTS_DIR: dir,
         SMD_SMOKE_DATA_ROOT: dataRoot,
+        // A short ssh budget: the stubbed checks answer at once (as in
+        // boot-smoke-retry.test.ts); the production 90s would only bound a hang.
+        BOOT_SMOKE_SSH_TIMEOUT_S: '10',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
