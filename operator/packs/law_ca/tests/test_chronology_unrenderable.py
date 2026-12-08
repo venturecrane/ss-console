@@ -156,3 +156,30 @@ def test_a_read_page_whose_picture_cannot_be_made_for_the_independent_check_is_n
     assert f"{PALO} p. 1 could not be opened as a picture, so its entries were not checked against" in notes
     assert _covered(filed) == EVERY_FILE
     assert filed["pages_read"] == ALL_PAGES
+
+
+IMAGING = "Saguaro_Valley_Imaging.pdf"
+
+
+def test_a_file_no_page_of_which_can_be_rendered_is_covered_with_nothing_debited(tmp_path: Path) -> None:
+    # The third review (2026-12-08): left uncovered, every later update planned it again, read nothing of
+    # it, counted its pages against the allowance and went to help instead of asking no_new_records.
+    ctx = Unrenderable(tmp_path, IMAGING, 1, 2)
+    notes, filed = _delivered(ctx)
+    for n in (1, 2):
+        assert f"{IMAGING} p. {n} could not be opened as a picture, so it was not read" in notes
+    assert _covered(filed) == EVERY_FILE  # covered, so no later update plans it again
+    assert _read_of(filed, IMAGING) == [] and filed["pages_read"] == ALL_PAGES - 2  # nothing of it debited
+
+
+def test_an_update_with_nothing_new_after_an_unrenderable_file_asks_no_new_records(tmp_path: Path) -> None:
+    (tmp_path / "new").mkdir()
+    (tmp_path / "update").mkdir()
+    _notes, filed = _delivered(Unrenderable(tmp_path / "new", IMAGING, 1, 2))
+    update = Unrenderable(tmp_path / "update", IMAGING, 1, 2, case="update")
+    # Nothing new since: the matter's only other file was covered by a delivery between the two.
+    covered = [c["file_id"] or c["file"] for c in filed["covered"]] + ["Palo_Verde_PT_Records_2.pdf"]
+    (update.tmp / "covered.json").write_text(json.dumps({"covered": covered}))
+    last, outcome = kind.run(update, until="inventory")
+    assert (last, getattr(outcome, "question_code", None)) == ("inventory", "no_new_records")
+    assert update.asked == []  # its pages are neither asked for nor counted again

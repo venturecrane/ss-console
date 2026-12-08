@@ -131,8 +131,9 @@ def _covered(planned: dict[str, Any], read: dict[str, Any]) -> list[dict[str, An
     A page is settled when it is in a settled batch, or when the seat could not render it (``unshown``): such
     a page fails every time, and leaving its file uncovered had every later update read the file's other
     pages again, paid for, and insert their visits twice (second review, 2026-12-08). It is never debited:
-    ``pages`` lists only the pages read. The notes name it to be read by hand. A file none of whose pages
-    could be read is not covered.
+    ``pages`` lists only the pages read. The notes name it to be read by hand. A file every page of which is
+    unshown is covered with no page read (``pages`` empty): nothing of it is debited, and no later update
+    plans it again, nor counts its pages against the allowance (third review, 2026-12-08).
     """
     done = len(read["batches"]) == len(planned["batches"])
     was_read = {pages.key(p["file"], p["page"]) for b in planned["batches"] for p in b["pages"]} if done else set()
@@ -141,7 +142,7 @@ def _covered(planned: dict[str, Any], read: dict[str, Any]) -> list[dict[str, An
     for f in planned["files"]:
         keys = {p["page"]: pages.key(f["file"], p["page"]) for p in f["pages"]}
         numbers = [n for n, k in keys.items() if k in was_read]
-        if numbers and all(k in was_read or k in unshown for k in keys.values()):
+        if all(k in was_read or k in unshown for k in keys.values()):
             out.append({"file": f["file"], "file_id": f["file_id"], "pages": numbers} | _email(f))
     return out
 
