@@ -108,6 +108,11 @@ _WHAT = {
     "rule_install_failed": (
         "A rule a firm person was told is recorded did not install at {at} ({detail}). Request email {ref}."
     ),
+    "rule_stated_unrecorded": (
+        "A drafting rule a firm person stated at {at} could not be recorded as stated ({detail}). They were told "
+        "the rule is noted and are waiting on nothing, but no document uses it until we record it. Request "
+        "email {ref}."
+    ),
     "reply_not_fulfilled": (
         "A firm person's request was answered at {at} without what they asked ({detail}): the reply told them "
         "the Operator could not do it, or that it would look into it and reply in the thread, so the answer is "
@@ -155,6 +160,10 @@ _TODO = {
     "help_question": (
         "Answer in that thread through the SMD note lane (it sends from the Operator's mailbox), then close it in "
         "work-health-closed.yaml (job: {owed})."
+    ),
+    "rule_stated_unrecorded": (
+        "Read that email and record the rule now (runbook smd-records-client-rule); recording it closes this. "
+        "Send the firm nothing about it. Close it in work-health-closed.yaml (job: {owed}) if it is not a rule."
     ),
     "rule_stated": (
         "Read that email and record the rule with the administrator path. Send the firm nothing about it. Then "

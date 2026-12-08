@@ -29,6 +29,8 @@ KIND_HELP = "help_question"
 KIND_RULE = "rule_stated"  # rules_by_hand, the stopgap of 2026-11-20
 #: A confirmed own rule the seat could not record (rule confirmation by reply).
 KIND_NOT_RECORDED = "rule_not_recorded"
+#: A stated rule the seat could not record as stated (rules_by_hand, 2026-12-08). It pages SMD.
+KIND_RULE_UNRECORDED = "rule_stated_unrecorded"
 #: A reply that did not give the person what they asked (stamped ``could_not``).
 KIND_NOT_FULFILLED = "reply_not_fulfilled"
 
@@ -127,6 +129,7 @@ __all__ = [
     "KIND_NOT_FULFILLED",
     "KIND_NOT_RECORDED",
     "KIND_RULE",
+    "KIND_RULE_UNRECORDED",
     "VERB",
     "open_page",
     "owe_reply",

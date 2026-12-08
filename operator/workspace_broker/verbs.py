@@ -69,6 +69,7 @@ from . import (
     note_verbs,
     records_order_acts,
     records_verbs,
+    rule_record_stated,
     rule_record_verbs,
     rule_retire_verbs,
     smd_owed,
@@ -207,6 +208,9 @@ VERBS: tuple[Verb, ...] = (
     # confirmed yes takes; and reads where it stands. Root only.
     Verb("rule_record_by_smd", _only(ROOT), rule_record_verbs.record_verb),
     Verb("rule_record_probe", _only(ROOT), rule_record_verbs.probe_verb),
+    # A rule an attorney stated in an email, recorded as stated by the seat itself, on the
+    # same checks and path; only where logic_in_code.rules_by_hand is enforce. Agent only.
+    Verb("rule_record_stated", _only(AGENT), rule_record_stated.record_verb),
     # SMD retires an installed rule as a duplicate of a surviving one, through
     # the same install path; and reads whether the store converged. Root only.
     Verb("rule_retire_by_smd", _only(ROOT), rule_retire_verbs.retire_verb),

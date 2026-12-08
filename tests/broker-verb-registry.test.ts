@@ -252,6 +252,9 @@ const EXPECTED_VERBS = [
   // against his own email, and reads where it stands (rule_record_verbs.py).
   'rule_record_by_smd',
   'rule_record_probe',
+  // Agent only, on a rules-by-hand seat: a rule an attorney stated in an email,
+  // recorded as stated on the same checks and path (rule_record_stated.py).
+  'rule_record_stated',
   // Root only: SMD retires an installed rule as a duplicate of a surviving one,
   // through the install path, and reads whether the store converged (rule_retire_verbs.py).
   'rule_retire_by_smd',

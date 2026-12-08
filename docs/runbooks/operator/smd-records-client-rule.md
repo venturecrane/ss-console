@@ -7,6 +7,20 @@ records it from the seat. The attorney is not asked to confirm it again: his own
 email is the confirmation. The rule goes in through the same path a confirmed
 "yes" takes, and nobody is written to about it. He judges the next document.
 
+**On a seat where SMD records rules by hand** (`logic_in_code.rules_by_hand:
+enforce`), a rule one of the firm's administrators (`scope.admins`) writes in an
+email is recorded by the seat itself in that turn, from their own words, through
+these same checks and this same install path (`workspace_broker/rule_record_stated.py`,
+the agent's `rule_record_stated` verb; its audit row is `RULE_RECORDED_BY_SMD`
+with `automatic: true`, recorded by `team@smd.services`). The reply says "Got it,
+we'll do it that way from now on." only once the rule is installed, and a job
+already running for the request reads it before it drafts
+(`runners/jobs/jobs/firm_wording.refresh`). Anyone else's rule is not recorded,
+and the reply says nothing about later work. SMD hears of a stated rule only
+when the write itself failed: then it is owed as `rule_stated_unrecorded`, which
+pages SMD (its detail says why), the firm is told nothing about it, and you
+record it here, from their email; the owed item closes when the rule installs.
+
 **The rule is his words.** The text you record must appear verbatim in the email
 (spacing, case and curly quotes do not matter), and must say at least 20
 characters beyond "this should be a firm rule". You may drop that closing line

@@ -97,7 +97,7 @@ from .msgraph_ops import MsGraphRefused
 from .recipient_policy import authored_policy
 from .rule_reach import canon_subject as _canon
 from .rule_reach import firm_subject
-from .rule_record_words import RecordRefused, may_not_stand_alone, said, stated_at
+from .rule_record_words import NotTheirRule, RecordRefused, may_not_stand_alone, said, stated_at
 from .rule_record_words import fold as _fold
 
 VERB_RECORD = "rule_record_by_smd"
@@ -189,7 +189,7 @@ def _rule_of(raw: Any) -> str:
     for stock in _STOCK:
         rest = rest.replace(stock, "")
     if len(re.sub(r"[^a-z0-9]+", "", rest)) < MIN_RULE_CHARS:
-        raise RecordRefused(
+        raise NotTheirRule(
             f"the rule must say at least {MIN_RULE_CHARS} characters beyond 'this should be a firm rule'"
         )
     return text
@@ -199,7 +199,7 @@ def _evidence(broker: BrokerContext, sender: str, gid: str) -> tuple[dict[str, s
     """Every check on the client's email, fresh from the mailbox, and what he
     wrote in it (his own words). Raises ``RecordRefused``."""
     if not authored_policy(broker.customer_path).allows_reply_to(sender):
-        raise RecordRefused(f"{sender} is not on this seat's roster (scope.inbound_allow_from)")
+        raise NotTheirRule(f"{sender} is not on this seat's roster (scope.inbound_allow_from)")
     if not _GRAPH_ID.match(gid):
         raise RecordRefused("message_id must be the email's Graph id (the requests index's vendor_message_id)")
     ops = broker.msgraph
@@ -212,7 +212,7 @@ def _evidence(broker: BrokerContext, sender: str, gid: str) -> tuple[dict[str, s
     if found is None or not found["graph_message_id"]:
         raise RecordRefused("that email is not in this seat's Inbox as a received message")
     if found["sender"] != sender:
-        raise RecordRefused(f"that email was sent by {found['sender']}, not {sender}")
+        raise NotTheirRule(f"that email was sent by {found['sender']}, not {sender}")
     if not _arrived(str(broker.audit_db_path), gid):
         raise RecordRefused("the audit log holds no record of that email arriving on this seat")
     source = msgraph_lookup._read(ops, ops._mail_path("messages", gid) + f"?$select={_SOURCE_SELECT}")
@@ -220,7 +220,7 @@ def _evidence(broker: BrokerContext, sender: str, gid: str) -> tuple[dict[str, s
         raise RecordRefused("the mailbox answered for a different message than the one named; refusing")
     subject = str(source.get("subject") or "")
     if _FORWARD_SUBJECT.match(subject):
-        raise RecordRefused("that email is a forward; a rule is recorded from the email its author sent")
+        raise NotTheirRule("that email is a forward; a rule is recorded from the email its author sent")
     email = {
         "graph_message_id": gid,
         "internet_message_id": found["internet_message_id"],
@@ -430,8 +430,9 @@ def _proposal_for(broker: BrokerContext, p: dict[str, Any], source_ref: str) -> 
     return str(twin), True
 
 
-def _record(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
-    """Propose, commit and watch, under the establishment lock. The one install path."""
+def _record(broker: BrokerContext, p: dict[str, Any], *, automatic: bool = False) -> dict[str, Any]:
+    """Propose, commit and watch, under the establishment lock. The one install path.
+    ``automatic``: recorded by the seat as stated (``rule_record_stated``), not by a person."""
     store = _store(broker)
     email = p["email"]
     source_ref = email["internet_message_id"][:200] or email["graph_message_id"][:200]
@@ -482,6 +483,7 @@ def _record(broker: BrokerContext, p: dict[str, Any]) -> dict[str, Any]:
                         "text_sha256": hashlib.sha256(p["text"].encode("utf-8")).hexdigest(),
                         "open_twin_committed": was_twin,
                         "has_reason": True,
+                        **({"automatic": True} if automatic else {}),
                         "has_refers_to": bool(p["refers_to"]),
                         "replaces": replacing,
                         **({"stands_alone_reason": p["stands_alone"]} if p.get("stands_alone") else {}),
