@@ -36,8 +36,12 @@ class FixtureTools:
         image = pdf / f"page-{page:02d}.image.txt"
         shutil.copyfile(image if image.exists() else pdf / f"page-{page:02d}.txt", dest)
 
-    def cut(self, pdf: Path, pages: list[int], dest: Path) -> None:
-        dest.write_bytes(b"%PDF " + json.dumps([pdf.name, pages]).encode())
+    def cut(self, pieces: Any, dest: Path) -> None:
+        dest.write_bytes(b"%PDF " + json.dumps([[pdf.name, pages] for pdf, pages in pieces]).encode())
+
+    def weighs(self, pdf: Path, pages: list[int]) -> int:
+        """What the pages carry: their page files (the fixture keeps a file as a folder of pages)."""
+        return sum(p.stat().st_size for n in pages for p in pdf.glob(f"page-{n:02d}*"))
 
 
 class KindAgents:

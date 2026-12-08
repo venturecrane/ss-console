@@ -60,15 +60,23 @@ def _keep_group(ctx: Ctx, folder: Path, n: int, group: list[dict[str, Any]]) -> 
             if page.has_text:
                 firsts.append({"page": page.page, "text": pages.text(folder, page)})
                 continue
-            data, suffix = pages.picture(ctx, folder, page)
+            shown_page = pages.picture(ctx, folder, page)
+            if shown_page is None:
+                continue  # sorted from its other first pages; the read meets the page again and names it
+            data, suffix = shown_page
             name = f"images/{len(images):05d}{suffix}"
             images.append(dict(ctx.keep(name, data)))
             firsts.append({"page": page.page, "image": name})
         if "words" in f:  # a Word file: no pages, its opening text instead
             firsts = [{"page": None, "text": f["words"]}]
+        if not firsts:
+            # Not one first page could be shown (the seat could not render them): the sorter is not asked
+            # about a file it sees nothing of, which it may set aside unread. Not judged, it is read as a
+            # record, and the read names each page it cannot render (second review, 2026-12-08).
+            continue
         shown.append({"file": f["file"], "page_count": len(f["pages"]), "first_pages": firsts})
     kept = common.keep_json(ctx, "files.json", {"group": n, "files": shown})
-    return {"input": kept, "images": images, "files": [f["file"] for f in group]}
+    return {"input": kept, "images": images, "files": [f["file"] for f in shown]}
 
 
 def _words(folder: Path, covered: set[str]) -> list[dict[str, Any]]:
@@ -116,6 +124,7 @@ def inventory_step(ctx: Ctx) -> Outcome:
         return Ask("no_new_records") if revising else NeedHelp("records_unreadable", tried="no files")
     shown = todo + words
     groups = [_keep_group(ctx, folder, n, shown[i : i + GROUP]) for n, i in enumerate(range(0, len(shown), GROUP))]
+    groups = [g for g in groups if g["files"]]  # a group with no file shown asks the sorter nothing
     done = {"briefs": common.BRIEFS, "method": method, "inventory": listed(files), "todo": listed(todo)}
     done["groups"] = groups
     plain = [{k: w[k] for k in ("file", "file_id")} for w in words]
