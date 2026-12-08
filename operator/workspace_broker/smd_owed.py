@@ -69,6 +69,15 @@ KIND_ADDITION = "drafting_addition"
 KIND_RULE = "rule_stated"
 #: A rule a person confirmed that the seat could not record (the agent's).
 KIND_NOT_RECORDED = "rule_not_recorded"
+#: A rule stated on a rules-by-hand seat that the seat could not record as stated
+#: (``rule_record_stated`` refused it, or the broker was down; the agent's,
+#: 2026-12-08). He was told "I've noted that rule." It PAGES SMD, unlike
+#: ``rule_stated``: a stated rule now normally records itself, so one that did not
+#: is SMD's to record by hand at once. It closes like ``rule_stated`` when the
+#: rule from that email installs (``rule_owed_close``).
+KIND_RULE_UNRECORDED = "rule_stated_unrecorded"
+#: The kinds a stated rule's install closes (``rule_owed_close``).
+STATED_KINDS = (KIND_RULE, KIND_RULE_UNRECORDED)
 #: A rule the person was told is recorded whose install then failed (the broker's).
 KIND_INSTALL = "rule_install_failed"
 #: A rule read back twice with no plain yes, handed to SMD to record (the
@@ -90,7 +99,7 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: so a rule is never lost.
 INTERNAL_KINDS = frozenset({KIND_RULE, KIND_NEEDS_PERSON})
 #: The kinds the agent may record (the others are the broker's own).
-AGENT_KINDS = frozenset({KIND_HELP, KIND_RULE, KIND_NOT_RECORDED, KIND_NOT_FULFILLED})
+AGENT_KINDS = frozenset({KIND_HELP, KIND_RULE, KIND_NOT_RECORDED, KIND_NOT_FULFILLED, KIND_RULE_UNRECORDED})
 _LANE = {
     KIND_DRAFTING: "drafting",
     KIND_ADDITION: "drafting",
@@ -99,6 +108,7 @@ _LANE = {
     KIND_INSTALL: "operator",
     KIND_NEEDS_PERSON: "operator",
     KIND_NOT_RECORDED: "operator",
+    KIND_RULE_UNRECORDED: "operator",
     KIND_NOT_FULFILLED: "operator",
 }
 #: A could-not code as the reply plugin stamps it (``shared/reply_could_not.CODES``).
@@ -458,8 +468,8 @@ def _open_for(db_path: str, request_ref: str) -> bool:
         conn = _connect(db_path)
         try:
             row = conn.execute(
-                "SELECT 1 FROM smd_owed WHERE request_ref=? AND closed_at IS NULL AND kind NOT IN (?, ?, ?) LIMIT 1",
-                (request_ref, KIND_RULE, KIND_NEEDS_PERSON, KIND_INSTALL),
+                "SELECT 1 FROM smd_owed WHERE request_ref=? AND closed_at IS NULL AND kind NOT IN (?, ?, ?, ?) LIMIT 1",
+                (request_ref, KIND_RULE, KIND_NEEDS_PERSON, KIND_INSTALL, KIND_RULE_UNRECORDED),
             ).fetchone()
         finally:
             conn.close()

@@ -465,9 +465,7 @@ def note_say(kwargs: dict[str, Any]) -> None:
         _TURN_SAYS.note(session_id, origin.message_id, say.strip())
         forbid = parsed.get("forbid")
         if isinstance(forbid, dict):
-            entry = turn_says.forbid_entry(
-                str(forbid.get("matter") or ""), list(forbid.get("words") or [])
-            )
+            entry = turn_says.result_forbid(forbid)
             _TURN_SAYS.note(session_id, origin.message_id, entry)
     except Exception:  # noqa: BLE001 - noting never breaks the hook
         logger.warning("hermes-smd-reply: noting the turn's fixed sentence failed", exc_info=True)

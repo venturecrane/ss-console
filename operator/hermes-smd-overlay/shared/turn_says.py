@@ -323,6 +323,40 @@ def forbid_entry(matter_number: str, words: list[str]) -> str:
     return FORBID + json.dumps({"matter": matter_number, "words": [w.lower() for w in words if w]})
 
 
+#: Words that promise how future work will be done (2026-12-08: a firm was told "we'll do it that way from
+#: now on" about rules nothing had recorded). On a turn whose email states a standing rule, a reply may say
+#: what is true now, never this, outside the seat's own sentence.
+PROMISE_PHRASES = (
+    "from now on",
+    "going forward",
+    "moving forward",
+    "from here on",
+    "in the future",
+    "in future",
+    "next time",
+    "do it that way",
+)
+_PROMISE = re.compile(r"(?<!\w)(" + "|".join(re.escape(p) for p in PROMISE_PHRASES) + r")(?!\w)")
+#: The register entry for a turn whose email states a standing rule (:func:`block_problem`).
+PROMISE_ENTRY = FORBID + json.dumps({"promise": True})
+
+
+def result_forbid(forbid: dict[str, object]) -> str:
+    """The register entry a tool result's ``forbid`` names: the promise entry for ``{"promise": true}``,
+    else a "none" point's (``{"matter", "words"}``)."""
+    if forbid.get("promise") is True:
+        return PROMISE_ENTRY
+    return forbid_entry(str(forbid.get("matter") or ""), list(forbid.get("words") or []))
+
+
+def _promise(paragraph: str, entry: str) -> str:
+    """The promise phrase ``paragraph`` carries when ``entry`` is the promise entry, else ''."""
+    if entry != PROMISE_ENTRY:
+        return ""
+    found = _PROMISE.search(paragraph)
+    return found.group(1) if found else ""
+
+
 #: Words that claim a document is in hand: received, started, being prepared.
 _IN_HAND = re.compile(
     r"\b(?:received|with us|start(?:ed|ing)?|prepar\w*|drafting|working on|in hand|underway|queued|on it)\b"
@@ -398,7 +432,15 @@ def block_problem(blocks: tuple[str, ...] | list[str], text: str, mechanics: boo
             return f'must not describe how the work is done ("{found.group(1)}")'
     fixed = {norm(" ".join(_lines(b))).lower() for b in blocks}
     for paragraph in _paragraphs(text):
-        if paragraph not in fixed and any(_claims(paragraph, f) for f in forbids):
+        if paragraph in fixed:
+            continue
+        promised = next((p for p in (_promise(paragraph, f) for f in forbids) if p), "")
+        if promised:
+            return (
+                f'must not promise how later work will be done ("{promised}"): for a standing rule, '
+                "call establish_propose with their exact words and use only the sentence it returns"
+            )
+        if any(_claims(paragraph, f) for f in forbids):
             return "must say nothing about the document this email asked for, which got no fixed sentence"
     return ""
 
@@ -444,6 +486,9 @@ def refusal(problem: str, blocks: tuple[str, ...] | list[str] = ()) -> str:
 __all__ = [
     "FORBID",
     "MECHANICS_PHRASES",
+    "PROMISE_ENTRY",
+    "PROMISE_PHRASES",
+    "result_forbid",
     "TIER1_PHRASES",
     "SAY_NONE",
     "TurnSays",

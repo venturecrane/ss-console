@@ -119,27 +119,12 @@ def test_observe_is_off(seat):
     assert "say" not in _propose(mod)
 
 
-def test_propose_says_one_sentence_records_owed_and_creates_nothing(seat):
-    mod, state = seat("enforce")
-    assert mod.on_pre_tool_call(tool_name=mod.TOOL_PROPOSE, session_id=SESSION, args={}) is None
-    assert _propose(mod) == {"say": rules_by_hand.SAY}
-    assert state["broker"] == []  # no proposal row
-    assert len(state["owed"]) == 1
-    sent = state["owed"][0]
-    assert sent["kind"] == "rule_stated" and sent["request_ref"] == MSG
-    assert "record it by hand" in sent["detail"] and SENDER in sent["detail"]
-    # Work-health tells a new row from one opened before 2026-12-02 by this
-    # (operator/bin/lib/work_health_owed.py NO_SEND); drop it and new rows read
-    # as promised a confirmation.
-    assert "send them nothing" in sent["detail"]
-
-
-def test_the_one_acknowledgment_promises_nothing_later_and_asks_nothing(seat):
+def test_the_one_acknowledgment_promises_nothing_later_and_asks_nothing():
     """Captain, 2026-12-02 ("we need to not be so robotic"): a stated rule is
-    acknowledged once, in plain words, and then recorded and applied. The
-    sentence the firm gets, and every instruction that carries it, promises no
-    later confirmation and asks for no yes. FALSIFIER: the old sentence ("Got
-    it. I'll confirm in this thread once that's in place.") fails here."""
+    acknowledged once, in plain words, and asks for no yes. Since 2026-12-08 it is
+    said for a stated rule only once the rule is in force (test_stated_rules.py).
+    FALSIFIER: the old sentence ("Got it. I'll confirm in this thread once that's in
+    place.") fails here."""
     say = rules_by_hand.SAY
     assert say == "Got it, we'll do it that way from now on."
     lowered = say.lower()
@@ -160,16 +145,6 @@ def test_the_one_acknowledgment_promises_nothing_later_and_asks_nothing(seat):
     handed = import_module("plugins.hermes-smd-establishment.reply_reading").HANDED_OFF_NOTE
     for note in (rules_by_hand.REPLY_NOTE, rules_by_hand.NUDGE, handed):
         assert "will confirm" not in note and "confirm it with the person" not in note
-    mod, state = seat("enforce")
-    assert _propose(mod) == {"say": say}
-    assert len(state["owed"]) == 1  # recorded once, for SMD to record by hand
-
-
-def test_broker_failure_says_none(seat):
-    mod, state = seat("enforce")
-    state["owed_ok"] = False
-    out = _propose(mod)
-    assert out["say"] == "none" and "Say nothing about this rule" in out["instruction"]
 
 
 def test_pending_and_rule_submit_are_blocked(seat):
