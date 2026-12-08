@@ -3,6 +3,8 @@ read from this checkout, never a copy installed beside it.
 
     python -m workrunner_adapters.lane_python --check-kind <kind>     exit 0 yes, 1 no (one line why)
     python -m workrunner_adapters.lane_python --check-all             every lane's modules (ops-jobs-venv)
+    python -m workrunner_adapters.lane_python --copies                copies of ours to remove (ops-jobs-venv)
+    python -m workrunner_adapters.lane_python --pin-collisions        a pin owning one of our names (CI)
 
 bin/ops-workrunner-run asks before it starts a job's driver, with the claim's kind. A job runs in the
 workspace's jobs venv (operator/runners/jobs/.venv, made and kept current by ops-machine/bin/ops-jobs-venv),
@@ -111,14 +113,16 @@ def _sites() -> list[Path]:
 def installed_copies() -> list[tuple[str, Path]]:
     """Copies of our packages installed in this python's own site-packages (a plain ``pip install`` of the
     operator project or a wheel), each (package, path): read or not, they are not this checkout. Only a direct
-    child of site-packages is listed (its parent resolved, never the leaf, so a link is a link), and a link into
-    the checkout is not a copy. An editable install puts no package folder there, so it never shows here."""
+    child of site-packages is ever listed: each name comes from ``our_projects``, which keeps only a plain
+    identifier (never "", ".", ".." or a path), and the path is built as ``site / name``. A link into the
+    checkout is not a copy (the leaf is resolved only for that). An editable install puts no package folder
+    there, so it never shows here."""
     ours = our_packages()
     found: list[tuple[str, Path]] = []
     for site in _sites():
         for name in sorted(ours):
             for path in (site / name, site / f"{name}.py"):
-                if not (path.exists() or path.is_symlink()) or path.parent.resolve() != site.resolve():
+                if not (path.exists() or path.is_symlink()):
                     continue
                 if OPERATOR not in path.resolve().parents:
                     found.append((name, path))
@@ -133,21 +137,63 @@ def _editable(dist: importlib.metadata.Distribution) -> bool:
         return False  # unreadable: not shown to be editable, so its files are looked at
 
 
+def _installed() -> list[tuple[str, importlib.metadata.Distribution]]:
+    """Each distribution installed in this python's own site-packages that has a name, with that name."""
+    out = []
+    for dist in importlib.metadata.distributions(path=[str(s) for s in _sites()]):
+        name = dist.metadata["Name"] if dist.metadata else None
+        if isinstance(name, str) and name:
+            out.append((name, dist))
+    return out
+
+
+def _tops(dist: importlib.metadata.Distribution) -> set[str] | None:
+    """The top-level entries a distribution's record lists (``packs``, ``six.py``), or None when its record
+    cannot be read (importlib.metadata raises TypeError on a malformed RECORD row): such a distribution may own
+    anything, so it is never passed over."""
+    try:
+        files = dist.files or []
+    except TypeError:
+        return None
+    return {Path(str(f)).parts[0] for f in files if Path(str(f)).parts}
+
+
 def _owners() -> list[tuple[str, Path, str | None]]:
-    """Each copy (package, path) with the installed distribution, not editable, whose files hold it, or None."""
+    """Each copy (package, path) with the installed distribution, not editable, whose files hold it, or None.
+    A distribution whose record cannot be read is taken to own every copy, so the copy lists as that
+    distribution's (a conflict unless it is one of ours) rather than as a loose folder to delete."""
     copies = installed_copies()
     if not copies:
         return []  # nothing to own: the installed distributions are not read
     owner: dict[Path, str] = {}
-    for dist in importlib.metadata.distributions(path=[str(s) for s in _sites()]):
-        name = dist.metadata["Name"] if dist.metadata else None
-        if not isinstance(name, str) or not name or _editable(dist):
+    for name, dist in _installed():
+        if _editable(dist):
             continue
-        tops = {Path(str(f)).parts[0] for f in dist.files or [] if Path(str(f)).parts}
+        tops = _tops(dist)
         for _, path in copies:
-            if path.name in tops:
+            if tops is None or path.name in tops:
                 owner.setdefault(path, name)
     return [(pkg, path, owner.get(path)) for pkg, path in copies]
+
+
+def pin_collisions() -> list[tuple[str, str]]:
+    """Each (package, distribution) where a distribution installed here that is not one of our projects ships a
+    top-level folder or module named like one of our packages: in the jobs venv that folder is reported as a
+    conflict and the refresh stops, so every job on the workspace would wait. CI runs this on the venv it builds
+    from the pins (``--pin-collisions``), so such a pin fails there first. A distribution whose record cannot
+    be read is reported with the package ``?``."""
+    packages, names = our_projects()
+    found: set[tuple[str, str]] = set()
+    for name, dist in _installed():
+        if _norm(name) in names:
+            continue
+        tops = _tops(dist)
+        if tops is None:
+            found.add(("?", name))
+            continue
+        modules = {top.removesuffix(".py") for top in tops}
+        found.update((package, name) for package in packages & modules)
+    return sorted(found)
 
 
 def copy_owners() -> list[str]:
@@ -243,17 +289,26 @@ def refused_here(lane: str) -> bool:
 def main(argv: list[str]) -> int:
     """``--check-kind <kind>``: exit 0 when this python can run a job of that kind, else 1 with the one line.
     ``--check-all``: exit 0 when it holds every lane's modules (the pins aside), else 1 with what is missing.
-    ``--copies``: what holds a copy of our packages in this python's site-packages, one line each."""
+    ``--copies``: what holds a copy of our packages in this python's site-packages, one line each.
+    ``--pin-collisions``: exit 1, one line each, when a distribution not ours ships one of our package names."""
     if argv == ["--copies"]:
         print("\n".join(copy_owners()))
         return 0
+    if argv == ["--pin-collisions"]:
+        clashes = pin_collisions()
+        for package, dist in clashes:
+            print(f"{package} is shipped by the distribution {dist}, not one of this checkout's projects")
+        return 1 if clashes else 0
     if argv == ["--check-all"]:
         gone = every_lane_missing()
         if gone:
             print(f"missing for some lane in {sys.executable}: {', '.join(gone)}", file=sys.stderr)
         return 1 if gone else 0
     if len(argv) != 2 or argv[0] != "--check-kind":
-        print("usage: python -m workrunner_adapters.lane_python --check-kind <kind> | --check-all | --copies")
+        print(
+            "usage: python -m workrunner_adapters.lane_python"
+            " --check-kind <kind> | --check-all | --copies | --pin-collisions"
+        )
         return 2
     return 1 if refused_here(lane_of_kind(argv[1])) else 0
 

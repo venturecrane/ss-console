@@ -403,6 +403,10 @@ jobs:
           uv venv --python 3.13 /tmp/jobsv
           uv pip install --python /tmp/jobsv/bin/python --no-config --require-hashes -r requirements/jobs.txt
           uv pip install --python /tmp/jobsv/bin/python --no-deps ./connectors/_sdk ./connectors/_contract ./connectors/smokeball ./runners/jobs
+          # No pinned distribution may ship a top-level folder named like one of
+          # our packages: on a workspace the jobs venv refresh stops on it and
+          # every job waits (workrunner_adapters/lane_python.py, --pin-collisions).
+          /tmp/jobsv/bin/python -I workrunner_adapters/lane_python.py --pin-collisions
           uv pip install --python /tmp/jobsv/bin/python pytest pytest-xdist==3.8.0
           mapfile -t files < <(python3 bin/runner-half.py "$HALF")
           [ "${#files[@]}" -gt 0 ] || { echo "::error::half $HALF has no test files"; exit 1; }

@@ -70,15 +70,17 @@ def _writable_again(tmp_path: Path):  # type: ignore[no-untyped-def]
 
 
 @pytest.mark.parametrize("first", [True, False], ids=["unremovable-first", "unremovable-last"])
-def test_a_copy_that_cannot_be_removed_stops_the_refresh_named_and_unstamped(tmp_path: Path, first: bool) -> None:
-    """R3, R3b: wherever the unremovable copy is listed, the refresh exits 1 naming it, installs nothing and
-    leaves no stamp; the copy that could go, goes."""
+def test_a_copy_that_cannot_be_removed_stops_the_refresh_named_before_any_install(tmp_path: Path, first: bool) -> None:
+    """R3, R3b: wherever the unremovable copy is listed, the refresh exits 1 naming it and installs nothing;
+    the copy that could go, goes. The pins' stamp is left as it was: removing copies never changes which pins
+    are installed, so the venv is not reported as holding other pins."""
     venv, site = _venv(tmp_path)
     op = _checkout(tmp_path, site)
     held = site / ("packs" if first else "workrunner")  # sorted: packs is listed before workrunner
     (held / "__init__.py").parent.mkdir(parents=True, exist_ok=True)
     (held / "__init__.py").write_text("")
     _unremovable(held)
+    stamped = (venv / STAMP).read_text()
     other = _plant(site, owned=False) if first else site / "packs"
     if not first:
         other.mkdir()
@@ -87,7 +89,7 @@ def test_a_copy_that_cannot_be_removed_stops_the_refresh_named_and_unstamped(tmp
     assert done.returncode == 1, done.stdout
     assert f"could not remove installed copy: {held}" in done.stdout
     assert f"path {held}" in done.stderr and "not refreshed" in done.stderr
-    assert not (venv / STAMP).exists() and "jobs venv ready" not in done.stdout
+    assert (venv / STAMP).read_text() == stamped and "jobs venv ready" not in done.stdout
     assert not other.exists()  # the one that could go, went
     assert "--require-hashes" not in _uv_log(tmp_path)  # nothing installed
 
@@ -118,6 +120,19 @@ def test_a_third_partys_folder_with_one_of_our_names_is_never_removed(tmp_path: 
     assert "uninstall" not in _uv_log(tmp_path)
 
 
+def test_a_refresh_stopped_by_a_conflict_leaves_the_held_job_naming_only_the_conflict(tmp_path: Path) -> None:
+    """The refresh stops on a conflict before it installs anything, so the pins installed are still this
+    checkout's: the lane check the job is held on names the conflict and not requirements/jobs.txt, which would
+    send SMD to the pins first."""
+    venv, site = _venv(tmp_path)
+    op = _checkout(tmp_path, site)
+    _dist(site, "sloppy", {"packs/__init__.py": "", "sloppy/__init__.py": ""})
+    assert jobs_venv_run(tmp_path, venv, op).returncode == 1
+    check = _check(venv, op, "--check-kind", "medical_chronology", child=True)
+    assert check.returncode == 1 and "owned by the distribution sloppy" in check.stderr
+    assert "requirements/jobs.txt" not in check.stderr, check.stderr
+
+
 def test_a_project_file_naming_no_package_folder_lists_nothing_outside_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -137,13 +152,49 @@ def test_a_project_file_naming_no_package_folder_lists_nothing_outside_one(
 
 
 def test_only_a_direct_child_of_site_packages_is_ever_listed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Held on its own too, whatever names reach it: site-packages itself ("" or "."), or a folder below a
-    child, is never listed for removal."""
+    """The names installed_copies looks for come only from our_projects, which keeps a plain identifier: a
+    project that names site-packages itself ("", "."), its parent (".."), or a folder below a child, lists
+    nothing for removal, whatever is installed there."""
+    op = tmp_path / "operator"
+    op.mkdir()
+    (op / "pyproject.toml").write_text('[tool.hatch.build.targets.wheel]\npackages = ["", ".", "..", "sub/.."]\n')
     site = tmp_path / "site"
-    (site / "sub" / "b").mkdir(parents=True)
+    (site / "sub").mkdir(parents=True)
+    monkeypatch.setattr(lane_python, "OPERATOR", op)
     monkeypatch.setattr(lane_python, "_sites", lambda: [site])
-    monkeypatch.setattr(lane_python, "our_packages", lambda: {"", ".", "sub/b"})
     assert lane_python.installed_copies() == []
+
+
+def test_a_pin_that_ships_one_of_our_names_is_found_and_a_clean_venv_is_not(tmp_path: Path) -> None:
+    """CI's check on the venv it builds from the pins (--pin-collisions): a distribution that is not one of our
+    projects and ships a top-level `packs` folder, or a `jobs.py` module, fails it naming both; our own
+    distributions, an editable one and stand-ins that are no distribution pass."""
+    venv, site = _venv(tmp_path)
+    op = _checkout(tmp_path, site)
+    _plant(site, owned=True)  # ours: smd-operator ships workrunner
+    clean = _check(venv, op, "--pin-collisions")
+    assert clean.returncode == 0 and clean.stdout == "", clean.stdout + clean.stderr
+    _dist(site, "sloppy", {"packs/__init__.py": "", "jobs.py": "", "sloppy/__init__.py": ""})
+    found = _check(venv, op, "--pin-collisions")
+    assert found.returncode == 1
+    assert found.stdout.splitlines() == [
+        "jobs is shipped by the distribution sloppy, not one of this checkout's projects",
+        "packs is shipped by the distribution sloppy, not one of this checkout's projects",
+    ]
+
+
+def test_a_distribution_whose_record_cannot_be_read_is_never_passed_over(tmp_path: Path) -> None:
+    """importlib.metadata raises TypeError on a RECORD row with too many fields. Such a distribution may own
+    anything: a copy lists as its conflict (never a loose folder to delete), and the pin check names it."""
+    venv, site = _venv(tmp_path)
+    op = _checkout(tmp_path, site)
+    stale = _plant(site, owned=False)
+    _dist(site, "garbled", {"garbled/__init__.py": ""})
+    (site / "garbled-1.0.dist-info" / "RECORD").write_text("garbled/__init__.py,,,extra\n")
+    listed = _check(venv, op, "--copies")
+    assert listed.returncode == 0 and listed.stdout.strip() == f"conflict {stale} garbled", listed.stderr
+    clashes = _check(venv, op, "--pin-collisions")
+    assert clashes.returncode == 1 and "? is shipped by the distribution garbled" in clashes.stdout
 
 
 def test_a_project_file_that_cannot_be_read_or_says_something_odd_adds_nothing(
