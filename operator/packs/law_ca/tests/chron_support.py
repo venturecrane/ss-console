@@ -264,7 +264,8 @@ class Ctx:
             "client_name": KEY["client"]["name"],
             "client_birth_date": KEY["client"]["birth_date"],
             "pages_left": 1000,
-            **({"revise": True} if case == "update" else {}),
+            # the gist method's own tests name it: a new chronology that names none is made by visit_facts
+            **({"revise": True} if case == "update" else {"method": "gist"}),
         }
         self.inputs_all.update(over.pop("inputs", {}))
         self.read_answer = over.pop("reader", reader(case))
