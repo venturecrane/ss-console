@@ -2,6 +2,7 @@
 read from this checkout, never a copy installed beside it.
 
     python -m workrunner_adapters.lane_python --check-kind <kind>     exit 0 yes, 1 no (one line why)
+    python -m workrunner_adapters.lane_python --check-all             every lane's modules (ops-jobs-venv)
 
 bin/ops-workrunner-run asks before it starts a job's driver, with the claim's kind. A job runs in the
 workspace's jobs venv (operator/runners/jobs/.venv, made and kept current by ops-machine/bin/ops-jobs-venv),
@@ -73,7 +74,13 @@ def missing(lane: str) -> list[str]:
     """The modules a run of ``lane`` needs that this python cannot import, or reads from an installed copy, and
     the pins when the venv was installed from other ones."""
     out = [] if pins_current() else ["requirements/jobs.txt (the venv's pins are not this checkout's)"]
-    for name in NEEDED[lane]:
+    return out + modules_missing(NEEDED[lane])
+
+
+def modules_missing(names: tuple[str, ...]) -> list[str]:
+    """Of ``names``, those this python cannot import, or reads from an installed copy of ours."""
+    out = []
+    for name in names:
         try:
             module = importlib.import_module(name)
         except ImportError:
@@ -82,6 +89,13 @@ def missing(lane: str) -> list[str]:
         if _copied(name, module):
             out.append(f"{name} (an installed copy, not this checkout)")
     return out
+
+
+def every_lane_missing() -> list[str]:
+    """What any lane would find missing, the pins aside: ops-jobs-venv reads this (``--check-all``) to decide
+    whether the venv already is what it would make, so a module a lane needs, ours or a pinned one, is
+    installed by a refresh rather than reported current."""
+    return modules_missing(tuple(dict.fromkeys(name for lane in NEEDED.values() for name in lane)))
 
 
 def not_runnable_here(lane: str) -> str | None:
@@ -102,9 +116,15 @@ def refused_here(lane: str) -> bool:
 
 
 def main(argv: list[str]) -> int:
-    """``--check-kind <kind>``: exit 0 when this python can run a job of that kind, else 1 with the one line."""
+    """``--check-kind <kind>``: exit 0 when this python can run a job of that kind, else 1 with the one line.
+    ``--check-all``: exit 0 when it holds every lane's modules (the pins aside), else 1 with what is missing."""
+    if argv == ["--check-all"]:
+        gone = every_lane_missing()
+        if gone:
+            print(f"missing for some lane in {sys.executable}: {', '.join(gone)}", file=sys.stderr)
+        return 1 if gone else 0
     if len(argv) != 2 or argv[0] != "--check-kind":
-        print("usage: python -m workrunner_adapters.lane_python --check-kind <kind>")
+        print("usage: python -m workrunner_adapters.lane_python --check-kind <kind> | --check-all")
         return 2
     return 1 if refused_here(lane_of_kind(argv[1])) else 0
 

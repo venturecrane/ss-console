@@ -33,8 +33,10 @@ sha_of() {
   "$py" -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"
 }
 
-# Whether the venv already is what this would make: its pins the checkout's, and our four packages read
-# from the checkout.
+# Whether the venv already is what this would make: its pins the checkout's, our four packages read from
+# the checkout, and every module any lane imports importable, the pinned third-party ones too (the lists
+# are workrunner_adapters/lane_python.py's NEEDED, read from the checkout, so they have one home): a venv
+# that lost one is repaired here, never reported current.
 healthy() {
   [ -x "$venv/bin/python" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$(sha_of "$pins")" ] || return 1
   "$venv/bin/python" -I -c '
@@ -45,6 +47,11 @@ import jobs, smokeball_connector, records_contract, operator_connector_sdk
 for m in (jobs, smokeball_connector, records_contract, operator_connector_sdk):
     if root not in Path(m.__file__).resolve().parents:
         sys.exit(1)
+import importlib.util
+spec = importlib.util.spec_from_file_location("lane_python", root / "workrunner_adapters" / "lane_python.py")
+lane_python = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(lane_python)
+sys.exit(lane_python.main(["--check-all"]))
 ' "$op" 2>/dev/null
 }
 
@@ -52,6 +59,9 @@ if healthy; then
   echo "jobs venv current: $venv"
   exit 0
 fi
+# The stamp goes first: an install stopped part way (a failed index, the disk, a kill at the run's bound)
+# must not leave a stamp that says these pins are installed.
+rm -f "$stamp"
 [ -x "$venv/bin/python" ] || uv venv -q --python 3.13 "$venv"
 uv pip install -q --python "$venv/bin/python" --no-config --require-hashes -r "$pins"
 uv pip install -q --python "$venv/bin/python" --no-deps \

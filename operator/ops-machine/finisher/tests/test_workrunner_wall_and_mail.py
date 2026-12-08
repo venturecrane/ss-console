@@ -31,7 +31,9 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
         f'#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\nsleep 60 &\necho $! > {tmp_path}/child\nwait\n',
     )
     _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
-    _exe(fake / "git", "#!/bin/sh\necho abc1234\n")  # a checkout the run brings to main
+    _exe(
+        fake / "git", '#!/bin/sh\n[ "$3" = symbolic-ref ] && echo main || echo abc1234\n'
+    )  # a checkout the run brings to main
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",

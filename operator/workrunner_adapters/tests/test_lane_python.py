@@ -139,3 +139,21 @@ def test_a_stale_copy_of_the_jobs_runner_beside_an_editable_connector_and_contra
     monkeypatch.setattr(importlib, "import_module", from_where)
     monkeypatch.setattr(lane_python, "pins_current", lambda: True)
     assert lane_python.missing("chron") == ["jobs (an installed copy, not this checkout)"]
+
+
+def test_the_check_of_every_lane_reports_a_pinned_module_any_lane_imports(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ops-jobs-venv decides a venv is current only when every lane's modules import (``--check-all``): a
+    pinned third-party module only the chronology reads is reported, and the pins are not its question."""
+    import importlib
+
+    def no_ole(name: str, *a: Any) -> Any:
+        if name == "olefile":
+            raise ImportError(name)
+        return types.SimpleNamespace()
+
+    monkeypatch.setattr(importlib, "import_module", no_ole)
+    monkeypatch.setattr(lane_python, "pins_current", lambda: False)
+    assert lane_python.every_lane_missing() == ["olefile"]
+    assert lane_python.main(["--check-all"]) == 1
+    monkeypatch.setattr(importlib, "import_module", lambda name, *a: types.SimpleNamespace())
+    assert lane_python.main(["--check-all"]) == 0
