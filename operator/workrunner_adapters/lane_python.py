@@ -141,7 +141,9 @@ def _installed() -> list[tuple[str, importlib.metadata.Distribution]]:
     """Each distribution installed in this python's own site-packages that has a name, with that name."""
     out = []
     for dist in importlib.metadata.distributions(path=[str(s) for s in _sites()]):
-        name = dist.metadata["Name"] if dist.metadata else None
+        meta = dist.metadata
+        # .get, never [...]: from Python 3.15 a missing field raises KeyError, and a nameless one is passed over
+        name = meta.get("Name") if meta is not None else None
         if isinstance(name, str) and name:
             out.append((name, dist))
     return out
