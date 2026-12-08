@@ -61,7 +61,7 @@ from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Runtime
 from workrunner.ports.model import ModelReply
-from workrunner.ports.worker import Worker
+from workrunner.ports.worker import NOTIONAL, Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
@@ -193,6 +193,20 @@ class Sitting:
             return sum(spend.spend_of(st.conn, int(r[0])) for r in st.conn.execute("SELECT id FROM jobs"))
         finally:
             st.conn.close()
+
+    def ran_metered(self) -> bool:
+        """Whether any client's runner job settled a work run on a metered key: one that kept no notional
+        figure (``workrunner.ports.worker.NOTIONAL``), the mark of a run on the subscription."""
+        for u in self.units:
+            st = self.store_of(str(u["unit"]))
+            try:
+                for (reply,) in st.conn.execute("SELECT reply_json FROM calls WHERE settled IS NOT NULL"):
+                    usage = (json.loads(reply or "{}") or {}).get("usage") or {}
+                    if usage.get(work.WORK_RUN) and NOTIONAL not in usage:
+                        return True
+            finally:
+                st.conn.close()
+        return False
 
     def worked(self) -> bool:
         """Whether any client's runner job has a settled paid call: work done, metered or on the subscription."""

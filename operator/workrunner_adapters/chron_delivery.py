@@ -83,6 +83,9 @@ def record_of(s: Sitting) -> dict[str, Any] | str:
         },
         "read": rows,
         "cents": cents,
+        # Whether any of the job's agent runs billed the firm's key (the wrapper of an image from before the
+        # subscription path): the seat then requires its cost, as it always did.
+        "metered": s.ran_metered(),
     }
     if exhibits:
         record["exhibits"] = exhibits

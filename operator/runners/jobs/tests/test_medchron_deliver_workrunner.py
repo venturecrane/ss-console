@@ -261,6 +261,9 @@ def test_the_takes_envelope_left_readable_in_the_queue_is_set_aside_at_delivery(
         ({"read": [{"file_id": "d1", "pages": [1, 1]}, {"file_id": "d2", "pages": [1]}]}, "each once"),
         ({"read": [{"file_id": "d1", "pages": [0]}, {"file_id": "d2", "pages": [1]}]}, "from 1"),
         ({"pages": 4}, "lists 5 pages"),
+        ({"cents": 0}, "on a metered run"),  # a record that does not say how it ran is metered
+        ({"cents": 0, "metered": True}, "on a metered run"),
+        ({"metered": "no"}, "record.metered"),
         ({"files": [{**RECORD["files"][0], "sha256": ""}]}, "sha256"),
         ({"read": None}, "record.read"),
     ],
@@ -284,12 +287,24 @@ def test_the_row_carries_the_pages_read_and_the_runs_cost(tmp_path):
 
 def test_a_run_on_the_subscription_is_recorded_at_no_cost_with_its_pages(tmp_path):
     # The workspace's agent runs on SMD's subscription: no metered cost, and the pages read are recorded
-    # all the same (the ledger debits a delivered row's pages at any cents, medchron_ledger._DEBITS_SQL).
+    # all the same (the recorder flags the delivery ``pages_debit``: medchron_ledger._DEBITS_SQL).
     d, broker = _seat(tmp_path)
-    dbs.apply(d, dbs.plan(d, JOB, _rec(cents=0), update=False, by=dbs.WORKRUNNER))
+    dbs.apply(d, dbs.plan(d, JOB, _rec(cents=0, metered=False), update=False, by=dbs.WORKRUNNER))
     fields = broker.records[-1][2]
     assert fields["pages"] == 5 and fields["cents"] == 0
     assert fields["delivery"]["pages_read"] == {"d1": 3, "d2": 2}
+    assert fields["delivery"]["metered"] is False  # the delivery record says how the job ran
+    assert fields["pages_debit"] is True  # its pages debit the cycle at 0 cents
+
+
+def test_how_the_job_ran_is_part_of_what_the_confirm_confirms():
+    sub = dbs.parse_record(_rec(cents=0, metered=False), workrunner=True)
+    key = dbs.parse_record(_rec(metered=True), workrunner=True)
+    assert key["delivery"]["metered"] is True
+    one = dbs.record_digest(JOB, sub, update=False, notify=True, by="workrunner")
+    other = dbs.record_digest(JOB, {**sub, "delivery": {**sub["delivery"], "metered": True}}, update=False,
+                              notify=True, by="workrunner")  # fmt: skip
+    assert one != other
 
 
 def test_the_review_notes_counts_ride_the_delivery_for_the_reply(tmp_path):

@@ -129,7 +129,23 @@ environment before anything starts, and sudo hands `bin/workrunner-agent`
 nothing from ops's environment. The wrapper, as root, reads one account's token
 (`CLAUDE_OAUTH_TOKEN_<letter>`) from `/home/ops/.claude-oauth`, the file the
 entrypoint writes for the claude shim, and gives the agent that token alone.
-The finisher user never reads the file or any other account's token.
+The finisher user never reads the file or any other account's token. The
+token goes in the agent's environment only, never on a command line (the
+agent is started as `finisher` directly), and only a token made of letters,
+digits, `-` and `_` is taken.
+
+The agent and the programs it starts can read their own environment, the token
+included. So before anything leaves the job dir, the wrapper scans every file
+the run left and the run's result for that token and for anything shaped like
+an Anthropic key (`sk-ant-`). On a match nothing is copied back, the result is
+not kept, and the job is held for SMD: the claim ends held
+`workrunner_help_credential_in_output`, mailed to team@. Nothing of that run
+reaches the firm. Look at the run's log; the files never left the job dir,
+which was removed.
+
+An account whose token is refused (expired, revoked, mistyped) is passed over
+without being marked used up; with none working the job waits
+`needs_smd:workrunner_no_subscription`.
 
 Which account: the runner asks the wrapper which accounts it holds a token for
 (`sudo -n /opt/ops/bin/workrunner-agent --accounts`, names only, in the
@@ -144,8 +160,9 @@ and the month allowance, and what it reports it would have cost is kept on the
 run as `subscription_notional_micros`, information only, in the workspace's
 own runner record; it is never sent to the seat. The seat is told metered cost
 only (0 for these runs), so the firm's month budget is untouched, and a
-delivered chronology's pages debit the cycle at any cents (ADR 0087, amended
-2026-12-07).
+delivered chronology's pages debit the cycle at any cents: the seat's recorder
+marks each new delivery `pages_debit` (ADR 0087, amended 2026-12-07; rows
+recorded before count as they always did).
 
 With no account to run on (no token in `/home/ops/.claude-oauth`), nothing is
 started and the job waits `needs_smd:workrunner_no_subscription`. It never runs
@@ -159,11 +176,34 @@ run's log (`~/logs/workrunner-<job>-a<n>.log`): "workrunner-agent: this
 workspace's image has the metered wrapper". So no request waits on the release.
 Once the image is released, the subscription is the only path.
 
+**The release gate.** No work-runner job runs on an image until the walled
+agent's canary has passed on it. `bin/ops-workrunner-run` asks
+`workrunner-agent --canary-passed` before every job; not passed, it runs
+`workrunner-agent --canary` once (its lines go to the run's log) and asks
+again. Still not passed, the job waits `needs_smd:workrunner_canary_failed`,
+mailed once, and the next offer tries again. The canary's last line is one
+real run of the agent with a job's own command line and environment, on a
+scratch job dir: it must run `/opt/ops/finisher/offline python3` with
+python-docx and answer `WR_OK`, on the subscription (`apiKeySource` none).
+Every line passing writes a root-owned mark keyed to this image's agent,
+wrapper, settings and runner (`/var/lib/smd-finisher/workrunner-canary.json`),
+so a new image starts unproven. A checkout whose worker is older than this
+wrapper waits `needs_smd:workrunner_checkout_stuck`.
+
 How to tell a workspace has crossed over, as ops on it:
 `sudo -n /opt/ops/bin/workrunner-agent --accounts` prints the account letters
 (exit 0), not `REFUSED_HERE usage: ... <budget_usd> <timeout_s>`; and
 `ops-selftest` shows `PASS workrunner-agent: the agent runs on the subscription,
 no API key`.
+
+**Release order: the seat before the workspaces.** The seat half (the image, for the chronology ledger's page debit in `operator/workspace_broker/medchron_ledger.py`, and the jobs bundle, for `deliver_by_smd`) is released to a firm's seat BEFORE that firm's workspace gets the image with the subscription wrapper (`bin/ops-workspace update <slug>`). A workspace on the subscription delivers a chronology at 0 cents; an older seat refuses that record after the chronology is filed on the matter, so the firm gets no reply and the delivery goes unrecorded. Check the seat first: it reports the release that carries the change (`fleet status`), and only then update the workspace. On the seat, the image (which adds the `pages_debit` column) lands no later than the jobs bundle: a delivery recorded by the new bundle on an older image loses its flag and counts by its cents only.
+
+**Rollback.** Never revert the ledger and console half (`_DEBITS_SQL` in `medchron_ledger.py`, `monthTotals` in `src/lib/admin/medchron-jobs-read.ts`, and the recorder's `pages_debit`) on its own: that drops the pages of every new 0-cent delivery from the firm's debit and lets later deliveries escape the overage check. To roll back, revert the workspace half (`workrunner-agent`, `worker_cli.py`, `accounts.py`), or put the workspaces back on an image with the metered wrapper; the seat half stays.
+
+A run on the metered wrapper in the window keeps the old rule: the chronology's
+delivery record says `metered: true`, and the seat refuses it if it read pages
+at 0 cents (its cost went unreported). A run on the subscription says
+`metered: false` and is recorded at 0 cents.
 
 ## The work runner's python
 
@@ -305,7 +345,8 @@ What clears it:
 | `waiting_allowance`                                                                                            | Approve the pages on the seat, as root with the jobs venv: `python -m jobs.medchron.allowance approve <job> --by NAME` (`--dry-run` first; `decline` refuses them). The 2026-10-28 entry in the handbook's incident-response page says what the approval records. The workspace takes the job again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `needs_smd:<code>`                                                                                             | The code names what is missing (for example `example_needed`: the firm's Document Library has no chronology base or example; `no_new_records`: an update found no records newer than the delivered chronology; `named_file_not_read`: a file the request names could not be read). Settle it, and the workspace looks again within the hour.                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `needs_smd:workrunner_checkout_stuck`                                                                          | The workspace's `~/dev/ss-console` is not on a commit main had, or cannot fetch. The run's log (`~/logs/workrunner-<job>-a<n>.log`) names the check. As ops on the workspace: `git -C ~/dev/ss-console status`; put changes and any commit of its own on a branch, back on main; or, for a fetch that has failed for a day, `git -C ~/dev/ss-console fetch origin main` and fix what it prints (the network, the credential). The next offer runs the job. A stale git lock (the log says `cannot lock ref ... File exists` or `Unable to create ... index.lock`) does not show in `git status`: with no git process running (`pgrep -u ops git` prints nothing), remove the `.lock` file under `~/dev/ss-console/.git` that the log names, and the next offer runs. |
-| `needs_smd:workrunner_no_subscription`                                                                         | No Claude subscription account for the agent: `sudo -n /opt/ops/bin/workrunner-agent --accounts` prints no letter, or no answer. Stage the account tokens (`bin/ops-workspace accounts <slug>` from a laptop). The next offer runs the job.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `needs_smd:workrunner_no_subscription`                                                                         | No Claude subscription account that works for the agent: `sudo -n /opt/ops/bin/workrunner-agent --accounts` prints no letter, or every account's token was refused (the run's log). Stage the account tokens (`bin/ops-workspace accounts <slug>` from a laptop). The next offer runs the job.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `needs_smd:workrunner_canary_failed`                                                                           | The walled agent's canary has not passed on this image. As ops: `sudo -n /opt/ops/bin/workrunner-agent --canary` and read its FAIL line (no account, the agent not on the subscription, or the no-network python without python-docx). Fix that; the next offer runs the canary again and then the job.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install`, `needs_smd:workrunner_lock_timeout` | The jobs venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-finisher-claim list` for a claim still refreshing, then `/opt/ops/bin/ops-jobs-venv ~/dev/ss-console`, read what it prints (a package index or the disk) and fix that. For `installed copies remain`, remove what it names. For a `conflict ... (its files reach outside site-packages)` line, a link in the jobs venv leads into the checkout or outside the venv: remove that link by hand. A `conflict` line without that ending is another distribution's folder (see "The work runner's python"). Then run it again until it says `jobs venv ready` or `current`. The next offer runs the job.                                |
 
 ## A held claim

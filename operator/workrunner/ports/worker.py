@@ -34,10 +34,21 @@ class WorkTask(TypedDict):
     limits: WorkLimits
 
 
-# usage_limit, no_time_left and no_subscription: the run did no work (every account at its limit, no time
-# to start one, or no subscription login to run it on); the runner defers the job rather than keeping the
-# reply as the run's answer (core/work.py).
-ERROR_CODES = ("timeout", "budget", "no_output", "bad_exit", "usage_limit", "no_time_left", "no_subscription")
+# usage_limit, no_time_left, no_subscription and worker_unavailable: the run did no work (every account at
+# its limit, no time to start one, no subscription login to run it on, or the worker's program not reachable);
+# the runner defers the job rather than keeping the reply as the run's answer (core/work.py).
+# credential_in_output: the run's output held a credential, and nothing of it came back.
+ERROR_CODES = (
+    "timeout",
+    "budget",
+    "no_output",
+    "bad_exit",
+    "usage_limit",
+    "no_time_left",
+    "no_subscription",
+    "worker_unavailable",
+    "credential_in_output",
+)
 
 #: On a settled work run's reply (its usage and its content): what a run on no metered key reported it
 #: would have cost, in micros. Information only: never counted against a cap, an allowance or a bill.

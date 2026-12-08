@@ -21,13 +21,16 @@ writes as SMD's hand delivery, with four differences, each a gate of the move:
   written, no second wake, no second reply).
 * PAGES: ``read`` lists each covered file's pages; one with none is refused. The
   row's ``pages`` is their total, and THAT debits the cycle allowance
-  (``medchron_ledger._DEBITS_SQL``: a delivered row's pages, at any cents, in its
+  (``medchron_ledger._DEBITS_SQL``: a delivery recorded with ``pages_debit``, at any cents, in its
   job's cycle, once per piece of work). An update lists only what it read; a
   file an earlier delivery on the matter covers is refused (paid twice).
 * COST: ``cents``, the run's own METERED cost, is SET on the row once and counts
-  in the month budget; a job already carrying a cost is refused. A run on SMD's
-  Claude subscription costs the firm nothing metered: its ``cents`` is 0, and its
-  pages debit all the same.
+  in the month budget; a job already carrying a cost is refused. ``metered`` says
+  whether the agent ran on the firm's key (true, the default) or on SMD's Claude
+  subscription (false), and is kept on the delivery. A metered record with pages
+  read at 0 cents is refused (its cost went unreported); a run on the
+  subscription costs the firm nothing metered: its ``cents`` is 0, and its pages
+  debit all the same.
 Detail: docs/runbooks/operator/medchron-deliver-by-smd.md.
 
 RECORDING SENDS NO EMAIL (2026-11-24). By default this records the delivery
@@ -171,6 +174,11 @@ def _read_pages(rec: dict[str, Any], covered: list[Any]) -> dict[str, int]:
     return dict(sorted(out.items()))
 
 
+#: Set on every delivery this records (2026-12-07): its pages debit the firm's cycle whatever its cents
+#: (``medchron_ledger.PAGES_DEBIT``, the ledger's ``_DEBITS_SQL``). A row recorded before carries none.
+PAGES_DEBIT = "pages_debit"
+
+
 def parse_record(rec: Any, *, workrunner: bool = False) -> dict[str, Any]:
     """The delivery's facts, checked: what `_report` would have been handed.
 
@@ -203,12 +211,27 @@ def parse_record(rec: Any, *, workrunner: bool = False) -> dict[str, Any]:
         delivery["exhibits"] = [x.strip() for x in exhibits]
     out = {"folder_id": folder_id, "covered": covered, "delivery": delivery}
     if not workrunner:
-        return {"documents": _int(rec, "documents"), "pages": _int(rec, "pages"), "cents": _int(rec, "cents"), **out}
+        return {
+            "documents": _int(rec, "documents"),
+            "pages": _int(rec, "pages"),
+            "cents": _int(rec, "cents"),
+            PAGES_DEBIT: True,
+            **out,
+        }
     read = _read_pages(rec, covered["covered"])
     pages = sum(read.values())
     if "pages" in rec and _int(rec, "pages") != pages:
         raise Refused(f"record.pages is {rec['pages']} but record.read lists {pages} pages read")
     cents = _int(rec, "cents")
+    # Whether the job's agent ran metered (on the firm's key) or on SMD's subscription, as the workspace
+    # recorded it. A record that does not say is taken as metered. A metered run that read pages at no
+    # cost reported none: refused, as before 2026-12-07. A run on the subscription costs the firm nothing.
+    metered = rec.get("metered", True)
+    if not isinstance(metered, bool):
+        raise Refused("record.metered is true (the agent ran on the firm's key) or false (on SMD's subscription)")
+    if pages and not cents and metered:
+        raise Refused("record.cents is 0 with pages read on a metered run: the run's recorded cost is required")
+    delivery["metered"] = metered
     delivery["pages_read"] = read
     # The review notes' counts the reply states (``delivered_matter.medchron``), each
     # optional: counts only, never a row or a file name.
@@ -221,7 +244,7 @@ def parse_record(rec: Any, *, workrunner: bool = False) -> dict[str, Any]:
     if counts:
         delivery["counts"] = counts
     documents = _int(rec, "documents") if "documents" in rec else len(read)
-    return {"documents": documents, "pages": pages, "cents": cents, **out}
+    return {"documents": documents, "pages": pages, "cents": cents, PAGES_DEBIT: True, **out}
 
 
 def _page_numbers(rec: dict[str, Any]) -> dict[str, list[int]] | None:
@@ -257,6 +280,7 @@ def record_digest(
         "uncovered": sorted(str(x) for x in cov.get("uncovered") or []),
         "pulled": cov.get("pulled"),
         "counts": dlv.get("counts"),
+        "metered": dlv.get("metered"),
         "read": read if read is not None else dlv.get("pages_read"),
         "pages": fields["pages"],
         "documents": fields["documents"],

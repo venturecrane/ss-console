@@ -26,7 +26,8 @@ OPERATOR = Path(__file__).resolve().parents[2]
 #: which refuses ``--accounts`` with its usage line and runs on a dollar budget; WRAPPER=broken: no answer;
 #: otherwise the subscription one, listing LISTED. A run records its argv and environment, then answers as
 #: Claude does for the account named in its third argument: at its limit when the account is in USED,
-#: refused when it is in TOKENLESS.
+#: refused when it is in TOKENLESS, its token refused when in BROKEN; LEAK: the wrapper found a credential in
+#: the run's output; LIMIT_TEXT: how the limit is worded; FLAKY: the first ``--accounts`` gets no answer.
 AGENT = """\
 import json, os, sys
 from pathlib import Path
@@ -34,6 +35,10 @@ here = Path(__file__).parent
 conf = json.loads((here / "wall.json").read_text())  # beside it: the wall passes on no test variable
 old = conf.get("WRAPPER") == "old"
 if sys.argv[1:] == ["--accounts"]:
+    with open(here / "probes.log", "a") as fh:
+        fh.write("probe\\n")
+    if conf.get("FLAKY") and len((here / "probes.log").read_text().split()) == 1:
+        sys.exit(1)
     if old:
         print("REFUSED_HERE usage: workrunner-agent <inputs_dir> <out_dir> <budget_usd> <timeout_s>")
         sys.exit(2)
@@ -54,8 +59,15 @@ if account in conf.get("TOKENLESS", "").split():
     print(f"NO_SUBSCRIPTION account {account} has no token here")
     sys.exit(2)
 if account in conf.get("USED", "").split():
-    print(json.dumps({"is_error": True, "result": "You've hit your weekly limit, resets Dec 10, 10am", "total_cost_usd": 0.1}))
+    said = conf.get("LIMIT_TEXT", "You've hit your weekly limit, resets Dec 10, 10am")
+    print(json.dumps({"is_error": True, "result": said, "total_cost_usd": 0.1}))
     sys.exit(1)
+if account in conf.get("BROKEN", "").split():
+    print(json.dumps({"is_error": True, "result": "OAuth token has expired. Please run /login", "total_cost_usd": 0}))
+    sys.exit(1)
+if conf.get("LEAK"):
+    print("CREDENTIAL_IN_OUTPUT the run's output held a credential; nothing was copied back")
+    sys.exit(4)
 (Path(out) / f"made on {account}.docx").write_bytes(b"PK")
 print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": 5.0}))
 """
@@ -74,15 +86,17 @@ mode = "agent"
 paid = true
 check = true
 timeout_s = 1500
+[stops.work_failed]
+text = "The run did not finish."
 """
 
 PLUGIN = """\
-from workrunner.api import CheckVerdict, Done, Retry
+from workrunner.api import CheckVerdict, Done, NeedHelp
 
 def run_step(step_id, ctx):
     reply = ctx.work("draft", "write the draft", reads=[], timeout_s=1500)
     if not reply["ok"]:
-        return Retry()
+        return NeedHelp("work_failed", tried=str(reply.get("error_code") or "failed"))  # as the pack's kinds do
     return Done({"made": [f["name"] for f in reply["files"]]})
 
 def check_step(step_id, ctx, result):
@@ -98,7 +112,7 @@ from workrunner.core.runner import Runner
 from workrunner.core.runtime import Runtime
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
-from workrunner_adapters import sitting_end, worker_cli
+from workrunner_adapters import seat_job, sitting_end, worker_cli
 from workrunner_adapters.accounts import WallAccounts
 
 tmp = Path(sys.argv[1])
@@ -136,6 +150,7 @@ print(json.dumps({
     "state": str(store.job(st.conn, 1)["state"]),
     "deferral": work.deferral(st.conn, 1),
     "ending": sitting_end.deferred_ending(st.conn, 1, "m", "m"),
+    "seat_ending": seat_job.ending(st.conn, 1, "m"),
     "spent": spend.spend_of(st.conn, 1),
     "notional": [json.loads(r[0])["usage"].get("subscription_notional_micros") for r in st.conn.execute(
         "SELECT reply_json FROM calls WHERE job_id = 1 AND settled IS NOT NULL")],
@@ -265,6 +280,54 @@ def test_an_installed_pre_subscription_wrapper_runs_the_job_as_before_and_nothin
     assert out["log"].count("the metered wrapper") == 1  # one line in the run's log says so
 
 
-def test_a_wrapper_that_answers_neither_way_runs_nothing(tmp_path: Path) -> None:
+def test_an_account_whose_token_is_refused_is_passed_over_unmarked_and_none_working_waits_on_smd(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "one").mkdir()
+    (tmp_path / "all").mkdir()
+    out = _run(tmp_path / "one", ["C", "B"], BROKEN="C")
+    assert out["state"] == "finished" and out["marked"] == [], out  # never marked used up
+    assert [c["argv"][2] for c in _calls(tmp_path / "one")] == ["C", "B"]
+    out = _run(tmp_path / "all", ["C", "B"], BROKEN="C B")
+    assert out["marked"] == [] and out["deferral"]["code"] == "no_subscription", out  # never the job's answer
+    assert out["ending"] == sitting_end.NO_SUBSCRIPTION
+
+
+def test_a_limit_worded_limit_reached_is_a_usage_limit(tmp_path: Path) -> None:
+    out = _run(tmp_path, ["C", "B"], USED="C B", LIMIT_TEXT="Weekly limit reached \u2219 resets 9pm")
+    assert out["marked"] == ["C", "B"] and out["deferral"]["code"] == "usage_limit", out
+
+
+def test_a_wrapper_that_answers_on_the_second_ask_is_used(tmp_path: Path, monkeypatch: Any) -> None:
+    (tmp_path / "run").mkdir()
+    out = _run(tmp_path / "run", [], FLAKY="1", LISTED="B")
+    assert out["state"] == "finished", out
+    # One question about the wall asks twice when the first gets no answer.
+    (tmp_path / "one").mkdir()
+    (tmp_path / "one" / "agent.py").write_text(AGENT)
+    (tmp_path / "one" / "wall.json").write_text(json.dumps({"FLAKY": "1", "LISTED": "B"}))
+    monkeypatch.setattr(worker_cli, "WALLED_AGENT", (sys.executable, str(tmp_path / "one" / "agent.py")))
+    assert worker_cli.walled().wall() == "subscription"
+    assert (tmp_path / "one" / "probes.log").read_text().split() == ["probe", "probe"]
+
+
+def test_a_wrapper_that_answers_neither_way_ends_the_sitting_to_be_taken_again_and_is_asked_again(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
     out = _run(tmp_path, [], WRAPPER="broken")
-    assert _calls(tmp_path) == [] and out["ending"] == sitting_end.NO_SUBSCRIPTION, out
+    assert _calls(tmp_path) == [] and out["deferral"]["code"] == "worker_unavailable", out
+    assert out["ending"] == "continue:m"  # taken again next tick, not held for SMD
+    # Not kept as a verdict: the same worker asks again, and runs once the wrapper answers.
+    (tmp_path / "probes.log").unlink()
+    monkeypatch.setattr(worker_cli, "WALLED_AGENT", (sys.executable, str(tmp_path / "agent.py")))
+    worker = worker_cli.walled()
+    assert worker.wall() == "unknown" and worker.wall() == "unknown"
+    (tmp_path / "wall.json").write_text(json.dumps({"LISTED": "B"}))
+    assert worker.wall() == "subscription"
+    assert len((tmp_path / "probes.log").read_text().split()) == 5  # twice, twice, then once
+
+
+def test_a_credential_in_the_runs_output_is_held_for_smd_by_name(tmp_path: Path) -> None:
+    out = _run(tmp_path, ["C", "B"], LEAK="1")
+    assert out["seat_ending"] == "help_credential_in_output", out
+    assert [c["argv"][2] for c in _calls(tmp_path)] == ["C"]  # one run; never retried on another account

@@ -54,7 +54,7 @@ from workrunner.ports.model import ModelReply
 from workrunner.ports.worker import NOTIONAL, WorkTask, metered
 
 # The worker reply's error codes for a run that did no work for a reason outside the task: run again.
-NOT_AN_ANSWER = ("usage_limit", "no_time_left", "no_subscription")
+NOT_AN_ANSWER = ("usage_limit", "no_time_left", "no_subscription", "worker_unavailable")
 # After a usage limit every account the worker could use was tried already: the job waits this long.
 DEFER_USAGE_LIMIT_S = 1_800
 # A step whose runs keep meeting the usage limit goes to help (stop code ``usage_limit``, one request to
@@ -217,7 +217,7 @@ def _requeue(rt: Runtime, conn: sqlite3.Connection, run: StepRun, code: str, cou
     """Inside on_deferred's transaction: back to the queue at the same step, not as an attempt."""
     conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'deferred' WHERE id = ?", (now, run.attempt_id))
     run_after = None
-    if code in ("no_time_left", "no_subscription"):
+    if code in ("no_time_left", "no_subscription", "worker_unavailable"):
         # This sitting has no time for a run, or no subscription login to run one on: the runner does not
         # claim the job again in this process, so the driver ends the sitting rather than spin (``deferral``).
         rt.out_of_time.add(run.job_id)

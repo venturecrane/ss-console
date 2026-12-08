@@ -64,7 +64,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from workrunner.ports.worker import WorkerReply, WorkTask
-from workrunner_adapters.accounts import METERED, SUBSCRIPTION, Accounts, WallAccounts
+from workrunner_adapters.accounts import METERED, SUBSCRIPTION, UNKNOWN, Accounts, WallAccounts
 
 Builder = Callable[[WorkTask], list[str]]
 PROGRAM = ("claude", "-p")
@@ -78,7 +78,16 @@ WALLED_MAX_USD = 50.0
 MIN_RUN_S = 1200
 TOOLS = "Read,Glob,Grep,Write,Edit,Bash"
 #: What the agent program answers when its account has no usage left.
-USAGE_LIMIT = re.compile(r"hit your [a-z0-9 -]*limit|usage limit", re.IGNORECASE)
+USAGE_LIMIT = re.compile(r"hit your [a-z0-9 -]*limit|usage limit|limit reached", re.IGNORECASE)
+#: What the agent program answers when the account's own credential does not work (a token revoked, expired
+#: or mistyped): that account is passed over, never marked used up, and never the job's answer.
+ACCOUNT_REFUSED = re.compile(
+    r"authentication_error|invalid (api |x-api-)?key|invalid bearer|oauth|/login|token (has )?expired"
+    r"|unauthori[sz]ed|\b401\b",
+    re.IGNORECASE,
+)
+#: The walled wrapper's own first word when the run's output held a credential: nothing was copied back.
+CREDENTIAL_IN_OUTPUT = "CREDENTIAL_IN_OUTPUT"
 #: The walled wrapper's own first word when it refused for want of the account's token (exit 2, nothing run).
 NO_SUBSCRIPTION = "NO_SUBSCRIPTION"
 #: The no-network runner: a fixed script that runs one of ``BASH_OFFLINE`` in a new user and network
@@ -235,8 +244,12 @@ class CliWorker:
             reply, said = self._once(task, account)
             spent += reply.usage_micros
             tried.append(account)
-            if reply.error_code == "no_subscription":
-                tokenless += 1  # no token for it now: passed over, not marked used up
+            if reply.error_code == "no_subscription" or (
+                reply.error_code == "bad_exit" and ACCOUNT_REFUSED.search(said)
+            ):
+                # No token for it now, or one that does not work: passed over, not marked used up.
+                tokenless += 1
+                _empty(Path(task["out_dir"]))
                 continue
             if reply.error_code != "usage_limit":
                 return WorkerReply(reply.ok, reply.files, reply.result, spent, reply.error_code)
@@ -271,8 +284,12 @@ class CliWorker:
         report = _report(stdout)
         usage = int(round(float(report.get("total_cost_usd") or 0) * 1_000_000))
         files = _files(Path(task["out_dir"]))
-        refused_here = code == 2 and stdout.strip().startswith(NO_SUBSCRIPTION)
-        error = "no_subscription" if refused_here else _error(code, report, files)
+        if code == 2 and stdout.strip().startswith(NO_SUBSCRIPTION):
+            error: str | None = "no_subscription"
+        elif code == 4 and stdout.strip().startswith(CREDENTIAL_IN_OUTPUT):
+            error = "credential_in_output"  # nothing came back; the job is held for SMD
+        else:
+            error = _error(code, report, files)
         result = {k: report[k] for k in ("subtype", "num_turns", "duration_ms") if k in report}
         result["refused"] = refusals(report, task["out_dir"])
         reply = WorkerReply(ok=error is None, files=files, result=result, usage_micros=usage, error_code=error)
@@ -336,7 +353,11 @@ class WalledWorker(CliWorker):
     - the wrapper of an image from before the subscription path: the agent runs exactly as it did, on the
       client's key through sudo and metered, with one line in the run's log saying so. So a firm's request
       never waits on the order SMD releases an image in;
-    - neither answered: nothing is started (``no_subscription``), as no run could be.
+    - neither answered, twice: nothing is started (``worker_unavailable``); the sitting ends to be taken
+      again, and the next run asks again.
+
+    An account whose token does not work is passed over unmarked, as one with no token is; a run whose
+    output held a credential comes back ``credential_in_output`` with nothing copied back.
     """
 
     def __init__(self, *, accounts: Accounts | None = None, deadline: float | None = None) -> None:
@@ -344,16 +365,24 @@ class WalledWorker(CliWorker):
         self._wall: str | None = SUBSCRIPTION if accounts is not None else None
 
     def wall(self) -> str:
-        """What the installed wrapper is, asked once."""
-        if self._wall is None:
-            self._wall, self.accounts = WallAccounts.probe_wall(WALLED_AGENT)
-            if self._wall == METERED:
-                print(
-                    "workrunner-agent: this workspace's image has the metered wrapper, so the agent runs on the "
-                    "firm's key as before; the image with the subscription wrapper moves it onto the subscription",
-                    file=sys.stderr,
-                )
-        return self._wall
+        """What the installed wrapper is: asked once, and once more when it gives no answer. A wrapper that
+        answers neither way is not kept as a verdict: the next question asks again."""
+        if self._wall is not None:
+            return self._wall
+        for _ in range(2):
+            wall, accounts = WallAccounts.probe_wall(WALLED_AGENT)
+            if wall != UNKNOWN:
+                break
+        if wall == UNKNOWN:
+            return UNKNOWN
+        self._wall, self.accounts = wall, accounts
+        if wall == METERED:
+            print(
+                "workrunner-agent: this workspace's image has the metered wrapper, so the agent runs on the "
+                "firm's key as before; the image with the subscription wrapper moves it onto the subscription",
+                file=sys.stderr,
+            )
+        return wall
 
     @property
     def metered(self) -> bool:  # type: ignore[override]
@@ -371,7 +400,11 @@ class WalledWorker(CliWorker):
         wall = self.wall()
         if wall == METERED:
             return super().run(idem_key, task)  # no accounts: one run, as the wrapper always ran it
-        if wall != SUBSCRIPTION or self.accounts is None:
+        if wall == UNKNOWN:
+            # The wrapper gave no answer twice (sudo, a timeout): nothing is started, and the sitting ends to
+            # be taken again, not held for SMD (``worker_unavailable``).
+            return WorkerReply(ok=False, files=[], result={}, usage_micros=0, error_code="worker_unavailable")
+        if self.accounts is None:
             # No account the wrapper holds a token for: nothing is started, nothing is spent, and the job
             # waits on SMD. Never a fall-back to the client's metered key.
             return WorkerReply(ok=False, files=[], result={}, usage_micros=0, error_code="no_subscription")

@@ -1,0 +1,3 @@
+[console_scripts]
+hermes-smd = bootstrap.cli:main
+hermes-smd-webhook-gate = webhook_gate:main

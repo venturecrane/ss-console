@@ -110,14 +110,28 @@ describe('monthTotals', () => {
 
   // 2026-12-07: the firm's workspace reads a chronology on SMD's Claude subscription, so its delivery
   // carries no metered cost. Its pages debit the month as the seat's rule does; its money does not.
-  it('debits the pages of a delivery at zero cents, and no money', () => {
+  it('debits the pages of a delivery recorded with pages_debit at zero cents, and no money', () => {
     const jobs = [
       parseJobRow(row({ id: '01', pages: 100, cents: 500 }))!,
-      parseJobRow(row({ id: '05', matter_number: '2026-PI-105', pages: 400, cents: 0 }))!,
+      parseJobRow(
+        row({ id: '05', matter_number: '2026-PI-105', pages: 400, cents: 0, pages_debit: 1 })
+      )!,
     ]
     const m = monthTotals(jobs, monthOf('2026-08'))
     expect(m.pagesUsed).toBe(500)
     expect(m.centsUsed).toBe(500)
+  })
+
+  // A delivery recorded before the flag existed counts exactly as it did: by its cents. Whether such a
+  // row's pages count is a decision about past work, not this rule's.
+  it('leaves a zero-cent delivery recorded without pages_debit out of the debit', () => {
+    const jobs = [
+      parseJobRow(row({ id: '01', pages: 100, cents: 500 }))!,
+      parseJobRow(row({ id: '06', matter_number: '2026-PI-106', pages: 2474, cents: 0 }))!,
+    ]
+    expect(monthTotals(jobs, monthOf('2026-08')).pagesUsed).toBe(100)
+    expect(parseJobRow(row({ pages_debit: 1 }))?.pagesDebit).toBe(true)
+    expect(parseJobRow(row())?.pagesDebit).toBe(false)
   })
 
   // The keying half of the debit rule, shared with the broker. A month-of-
