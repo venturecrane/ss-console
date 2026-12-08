@@ -41,6 +41,7 @@ from workrunner.core.runtime import Runtime
 from workrunner.ports.errors import NotSupported
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
+from workrunner_adapters import doc_pages
 from workrunner_adapters.accounts import MachineAccounts
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.worker_cli import CliWorker
@@ -131,6 +132,15 @@ class FolderDoorway:
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "library" and query.get("matter") == self.matter:
             return library_counts(self.folders)
+        if target in doc_pages.TARGETS and query.get("matter") == self.matter:
+            # A revision's exhibit pages, cut as the seat's doorway cuts them (doc_pages.py).
+            tools = getattr(self, "tools", None) or doc_pages.default_tools()
+            return doc_pages.serve(target, query, self.folders, self.filed.parent / "cuts", tools)
+        if target == "delivered_unchanged" and query.get("matter") == self.matter and "delivered" in self.folders:
+            # A rehearsal's delivered files are the folder it was given, which nothing changes while it runs:
+            # only a name the folder lacks is unknown (documents/job.py ``_file`` reads this before filing).
+            have = {p.name for p in self.folders["delivered"].iterdir() if p.is_file()}
+            return {"changed": [], "unknown": [n for n in query.get("files") or [] if n not in have]}
         if query.get("matter") != self.matter or target not in self.folders:
             raise KeyError(f"no read {target!r} for matter {query.get('matter')!r}")
         return {"path": str(self.folders[target])}
@@ -147,7 +157,7 @@ class FolderDoorway:
         held = self._held()
         # What a revision's filing carries beside the document (the file it replaces, a note's role) is kept
         # with the receipt and read back with it, as a receiver that files in place would.
-        extra = {k: payload[k] for k in ("revises", "role") if k in payload}
+        extra = {k: payload[k] for k in ("revises", "role", "beside") if k in payload}
         held[idem_key] = {"name": Path(str(payload["name"])).name, **extra}
         self.receipts.write_text(json.dumps(held, indent=1))
         return held[idem_key]
@@ -159,7 +169,7 @@ class FolderDoorway:
         """What is filed now, in the payload's own terms, so the runner compares it with what it sent."""
         data = (self.filed / str(receipt["name"])).read_bytes()
         sha = hashlib.sha256(data).hexdigest()
-        extra = {k: receipt[k] for k in ("revises", "role") if k in receipt}
+        extra = {k: receipt[k] for k in ("revises", "role", "beside") if k in receipt}
         return {"name": receipt["name"], "sha256": sha, "size": len(data), "matter": self.matter, **extra}
 
 
@@ -223,7 +233,24 @@ def report(conn: Any, job_id: int, started: float, laid_out: dict[str, Any]) -> 
         "usage_micros": spend.spend_of(conn, job_id),
         "wall_s": round(time.monotonic() - started, 1),
         "matter_laid_out": laid_out,
+        **({"revision": revision_report(results)} if json.loads(row["inputs_json"]).get("revise") else {}),
     }
+
+
+def revision_report(results: dict[str, Any]) -> dict[str, Any]:
+    """A revision's report, codes and counts only, from the revise path's own step results: each change made
+    (its file, target and part, from a result's ``changes``), the proof that nothing else changed (a result's
+    ``proof``), and the delivered exhibits touched (a result's ``touched``, documents/revise/exhibits.py)."""
+    changed, proof, touched = [], None, []
+    for result in results.values():
+        if not isinstance(result, dict):
+            continue
+        for c in result.get("changes") or []:
+            if isinstance(c, dict):
+                changed.append({k: c.get(k) for k in ("file", "target", "part", "kind")})
+        proof = result.get("proof", proof)
+        touched += [str(x) for x in result.get("touched") or []]
+    return {"changed": changed, "proof": proof, "exhibits_touched": sorted(set(touched))}
 
 
 def run_job(args: argparse.Namespace) -> dict[str, Any]:

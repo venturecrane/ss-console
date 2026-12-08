@@ -34,6 +34,7 @@ from typing import Any
 from workrunner_adapters.seat_calls import SeatCall
 
 AMBIGUOUS = "revise_ambiguous_delivery"
+
 #: Named for its keying: a file from before the id keying (keyed by name) is never read as this one.
 KEPT = "delivered-by-id.json"
 
@@ -66,7 +67,9 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict
 
     Returns {"folder_id", "files": {file id: {"name", "base_sha256"}}}, or {"error": code} when they
     could not all be laid out. The sha256 is what a new version must still find on the matter before it
-    is sent (seat_calls ``file_version``).
+    is sent (seat_calls ``file_version``). The delivered exhibits are laid out with the documents, by their
+    names; the size and role kept here say which is which and what each weighs, and the kind reads a file's
+    size and pages through the Doorway (doc_pages.py ``pdf_facts``) before it cuts anything.
     """
     revise, kept = job["revise"], inputs / KEPT
     if kept.exists():
@@ -82,8 +85,46 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict
     got = seat("pull_files", {"matter_id": job["matter_id"], "files": laid, "dest": str(folder)})
     if not got.get("ok"):
         return {"error": f"revise_{got.get('error') or 'not_pulled'}"}
-    shas = got["sha256"]
-    files = {fid: {"name": name, "base_sha256": shas[fid]} for fid, name in laid.items()}
+    shas, roles, came = got["sha256"], roles_of(revise), deliveries_of(revise)
+    files = {
+        fid: {"name": name, "base_sha256": shas[fid], "bytes": (folder / name).stat().st_size, "role": roles.get(fid),
+              **came.get(fid, {})}
+        for fid, name in laid.items()
+    }  # fmt: skip
     out = {"folder_id": str(revise.get("folder_id") or ""), "files": files}
     kept.write_text(json.dumps(out, indent=1))
     return out
+
+
+def deliveries_of(revise: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """Each delivered file id's delivery (the job that filed it) and the folder it was filed in, as the
+    broker's revise block names them (drafting_revise_units.py: each unit and exhibit file carries its own)."""
+    out: dict[str, dict[str, str]] = {}
+    rows = [*(revise.get("units") or []), *(revise.get("files") or [])]
+    if isinstance(revise.get("notes"), dict):
+        rows.append(revise["notes"])
+    for r in rows:
+        if r.get("file_id"):
+            job = str(r.get("prior_job_id") or revise.get("prior_job_id") or "")
+            out[str(r["file_id"])] = {
+                "delivery": job,
+                "folder_id": str(r.get("folder_id") or revise.get("folder_id") or ""),
+            }
+    return out
+
+
+def came_from(delivered: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """The ``deliveries`` read (packs/law_ca/documents/revise/exhibits.py ``DELIVERIES``): each delivered
+    file's laid-out name -> the delivery that filed it and its role. A new exhibit is labelled on from its
+    own document's delivery, and a separate index file is found in it. A file laid out before deliveries were
+    kept (an older ``delivered-by-id.json``) says none: one delivery, as before."""
+    return {
+        str(e["name"]): {"delivery": str(e.get("delivery") or ""), "role": str(e.get("role") or "")}
+        for e in delivered.get("files", {}).values()
+    }
+
+
+def roles_of(revise: dict[str, Any]) -> dict[str, str]:
+    """Each delivered file id's role as the delivery recorded it (draft, attorney_notes, exhibit)."""
+    rows = [*(revise.get("units") or []), *(revise.get("files") or [])]
+    return {str(r["file_id"]): str(r.get("role") or "draft") for r in rows if r.get("file_id")}
