@@ -48,7 +48,7 @@ def _delivered(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> bytes:
     """The first delivery: a new chronology of the emergency visit, then edited by the firm."""
     with monkeypatch.context() as m:
         m.setattr(vs, "lay_out", _ed_only)
-        first = vs.Ctx(tmp / "first", method=None)
+        first = vs.Ctx(tmp / "first")
         step, outcome = cs.run(first)
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
     return _edited(cs.filed(first, CHRONOLOGY))
@@ -56,7 +56,7 @@ def _delivered(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> bytes:
 
 def _update(tmp: Path, delivered: bytes, **over: object) -> vs.Ctx:
     (tmp / "second").mkdir(parents=True)
-    ctx = vs.Ctx(tmp / "second", method=None, case="update", **over)
+    ctx = vs.Ctx(tmp / "second", case="update", **over)
     (tmp / "second" / "delivered" / CHRONOLOGY).write_bytes(delivered)
     (tmp / "second" / "covered.json").write_text(json.dumps({"covered": [vs.ED]}))
     return ctx

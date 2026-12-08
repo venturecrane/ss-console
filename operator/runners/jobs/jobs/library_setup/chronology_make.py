@@ -1,12 +1,12 @@
 """A firm's medical chronology base: one of its finished chronologies, emptied of
 the case and kept as the firm's format. Pure: bytes in, bytes out. No model call.
 
-HOW THE CHRONOLOGY JOB READS ITS BASE (``packs/law_ca/chronology``). The write
-step lays the firm's base in ``inputs/base/`` and makes ``chronology.docx`` from
+HOW THE CHRONOLOGY JOB READS ITS BASE (``packs/law_ca/chronology``). The form
+run lays the firm's base in ``inputs/base/`` and makes ``chronology.docx`` from
 it: the firm's styles, page setup, margins, headers and footers, its title and
 section headings, and its chronology table, whose header row names the columns
-the rows are written under (``write_check.shape``; code finds the table by that
-header, ``table.find``). So unlike a styles base the body is not cleared
+the rows are written under (``visit_write.form_shape``; code finds the table by
+that header, ``table.find``). So unlike a styles base the body is not cleared
 outright: what lays the document out stays, and every word of the case goes.
 
 KEPT: every part outside the body as a styles base keeps it (styles, numbering,

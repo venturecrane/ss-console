@@ -31,7 +31,6 @@ from packs.law_ca.chronology.cut import kinds
 from packs.law_ca.chronology.facts import briefs as FB, reading as RD, visit as FV
 from packs.law_ca.chronology.facts.rows import Row
 from packs.law_ca.chronology.visit_runs import Failed, Runs
-from packs.law_ca.chronology.visit_steps import passing
 from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
 
 
@@ -54,8 +53,6 @@ def _chunk(runs: Runs, key: str, k: int, text: str, version: str) -> dict[str, A
 
 
 def facts_step(ctx: Ctx) -> Outcome:
-    if (passed := passing(ctx)) is not None:
-        return passed
     planned, cut = ctx.result_of("pages"), ctx.result_of("visits")
     runs = Runs(ctx, planned["briefs"])
     packets = packets_of(ctx, cut)
@@ -110,8 +107,6 @@ def _visit(packets: list[str], replies: list[list[dict[str, Any]]]) -> tuple[lis
 
 
 def merge_step(ctx: Ctx) -> Outcome:
-    if (passed := passing(ctx)) is not None:
-        return passed
     cut, read = ctx.result_of("visits"), ctx.result_of("facts")
     packets, replies = packets_of(ctx, cut), json.loads(ctx.kept(read["replies"]))
     merged: dict[str, list[dict[str, Any]]] = {}

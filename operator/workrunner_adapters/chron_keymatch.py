@@ -10,7 +10,7 @@ by its page set, never by its id:
 * the key visit's pages: every ``[p.N]`` mark under each ``=== FILE: <name> ...`` header of the old run's
   packets of that visit (``<key-run>/visits.json``'s ``packets``, files under ``<key-run>/``), or, when the key
   lists them itself, ``--key-pages <json>`` as ``{"v001": [["file", page], ...]}``;
-* the run's visits: ``<run out>/visits.json`` (``rehearse_job --method visit_facts``), each with its ``pages``
+* the run's visits: ``<run out>/visits.json`` (``rehearse_job``), each with its ``pages``
   and its ``entry`` as checked.
 
 Every run visit holding a page of the key visit is its match, in date order. The key visit's entry for the

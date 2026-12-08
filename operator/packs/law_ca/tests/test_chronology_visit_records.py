@@ -1,6 +1,5 @@
-"""The visit-facts method reads no gist: each batch is a records run that reports who each page is of, for
-whose, and the billed lines, for the worksheet, which code ties to their visits. Every file, name and date here is
-invented.
+"""Each batch is a records run that reports who each page is of, for whose, and the billed lines, for the
+worksheet; anything else its answer holds is not read. Every file, name and date here is invented.
 """
 
 from __future__ import annotations
@@ -15,28 +14,19 @@ from packs.law_ca.tests import chron_support as cs, visit_support as vs
 from workrunner.core import declaration
 from workrunner.api import Done
 
-#: The only parts of read_v3 the records brief leaves out: its entries, merges and the billed line's entry.
-REMOVED = (
-    '  "entries": [{"id": "e1", "date": "YYYY-MM-DD", "provider": "the practice and clinician as printed",\n               "gist": "one or two sentences of what happened at this visit",\n               "cites": [{"file": "...", "page": 1}],\n               "facts": [{"value": "a date or number the gist states", "file": "...", "page": 1}]}],\n  "merges": [["e1", "e2"]],\n',
-    ', "entry": "e1 or null"',
-    "- One entry per visit, test, procedure or report. Its date is the date of service printed on the page.\n- Every entry cites every page its facts come from, and only pages of this batch.\n- List as facts the dates and numbers the gist states, each with the page it is printed on.\n- Propose a merge only for two entries that are one visit (the same date and the same provider).\n",
-    " Match a line to the\n  entry it bills when one of this batch is that visit.",
-)
 
-
-def test_the_records_brief_is_read_v3_with_only_its_entries_and_merges_removed() -> None:
-    read, records = common.brief("read", "v3"), common.brief("records", "v4")
-    for part in REMOVED:
-        assert read.count(part) == 1, part
-        read = read.replace(part, "")
-    assert records == read
+def test_the_records_brief_asks_only_who_each_page_is_of_and_the_billed_lines() -> None:
+    brief = common.brief("records", common.BRIEFS)
+    assert '"pages"' in brief and '"billing"' in brief and "{out_dir}/read.json" in brief
+    assert not any(w in brief for w in ('"entries"', '"merges"', "gist", '"entry"')), "no visit is read here"
 
 
 OTHER = {"name": "Sam Other", "birth_date": "1981-02-03"}
 
 
 def _reader(other_pages: tuple[tuple[str, int], ...] = (), bill: bool = False) -> Any:
-    """A reader that also returns a gist entry and a merge, names `other_pages` as the co-client's, and bills ED p. 2."""
+    """A records run that also returns an entry and a merge (not read), names `other_pages` as the co-client's,
+    and bills ED p. 2."""
 
     base = vs.read_answer
 
@@ -56,7 +46,7 @@ def _reader(other_pages: tuple[tuple[str, int], ...] = (), bill: bool = False) -
     return answer
 
 
-def test_a_job_of_the_method_reads_no_gist_only_who_each_page_is_of_and_its_bills(
+def test_a_records_run_gives_whose_its_pages_and_the_worksheet_its_bills_and_nothing_else_is_kept(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(vs, "read_answer", _reader(bill=True))
@@ -64,10 +54,9 @@ def test_a_job_of_the_method_reads_no_gist_only_who_each_page_is_of_and_its_bill
     step, outcome = cs.run(ctx)
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
     keys = [k for k, _ in ctx.calls]
-    assert not [k for k in keys if k.startswith("read:")] and "records:0" in keys
-    brief = ctx.briefs["records:0"]
-    assert '"pages"' in brief and '"billing"' in brief and "gist" not in brief and "merges" not in brief
-    assert ctx.results["whose"]["entries"] == [] and ctx.results["whose"]["refused"] == []
+    assert "records:0" in keys
+    assert set(ctx.results["read"]["batches"][0]) == {"pages", "billing"}, "the entry and the merge are not read"
+    assert set(ctx.results["whose"]) >= {"verdicts", "billing"} and "entries" not in ctx.results["whose"]
     assert cs.filed(ctx, "Medical Chronology - Billing Worksheet.docx"), "the bills still make the worksheet"
     assert "$120.00" in cs.text_of(cs.filed(ctx, "Medical Chronology - Billing Worksheet.docx"))
 
@@ -99,7 +88,7 @@ def test_cite_reads_what_it_read_before_the_method_and_every_billed_line_reaches
 ) -> None:
     decl = declaration.load(cs.KIND / "kind.toml")
     assert next(s.after for s in decl.steps if s.id == "cite") == ("pages", "whose", "write", "check"), (
-        "a gist job's cite keeps its inputs, so it replays"
+        "cite's inputs as declared before the method's own steps"
     )
     base = vs.read_answer
 
