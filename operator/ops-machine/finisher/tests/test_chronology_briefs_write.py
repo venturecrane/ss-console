@@ -5,7 +5,13 @@ and finished without it. A brief now gives each file it asks for by its full pat
 (``{out_dir}``, filled in by the worker's prompt) and the tool to write it with: the Write tool, or for the
 Word file a python3 script behind the no-network runner. Both are read here from the walls' own lists, the
 walled wrapper's (ops-machine/bin/workrunner-agent) and the runner's own command (worker_cli), never from a
-copy of their words."""
+copy of their words.
+
+Each brief is checked at its own newest version, as a run planned at that version is sent it: a brief newer
+than the code's ``BRIEFS`` is served to no job yet (``common.BriefTooNew``), but its words are already the
+ones the release that raises ``BRIEFS`` will send, so they are held to the same wall now. The gap brief is
+sent joined to the facts brief and writes the facts run's file (``facts.briefs.gap``), so it is checked as
+joined."""
 
 from __future__ import annotations
 
@@ -18,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from packs.law_ca.chronology import common
+from packs.law_ca.chronology.facts import briefs as FB
 from workrunner_adapters import worker_cli
 
 OPERATOR = Path(__file__).resolve().parents[3]
@@ -25,6 +32,17 @@ AGENT = OPERATOR / "ops-machine" / "bin" / "workrunner-agent"
 JOB = "/home/finisher/jobs/wr-x"
 OUT = f"{JOB}/out"
 NAMES = sorted({p.stem.rsplit("_", 1)[0] for p in common.BRIEF_DIR.glob("*_v*.txt")})
+
+
+def _newest(name: str) -> str:
+    """The newest version of brief ``name`` this code holds."""
+    held = [p.stem.rsplit("_", 1)[1] for p in common.BRIEF_DIR.glob(f"{name}_v*.txt")]
+    return max((v for v in held if v[1:].isdigit()), key=lambda v: int(v[1:]))
+
+
+def _sent(name: str, version: str) -> str:
+    """Brief ``name`` as a run planned at ``version`` is given it."""
+    return FB.gap(version) if name == "gap" else common.brief(name, version)
 
 
 def _agent():
@@ -74,8 +92,11 @@ def _method(text: str, at: int) -> str:
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_each_brief_names_a_write_the_wall_allows_at_its_exact_path(name: str) -> None:
-    text = common.brief(name, common.BRIEFS)
+def test_each_brief_names_a_write_the_wall_allows_at_its_exact_path(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    version = _newest(name)
+    if int(version[1:]) > int(common.BRIEFS[1:]):
+        monkeypatch.setattr(common, "BRIEFS", version)  # as the release that serves it will plan jobs
+    text = _sent(name, version)
     assert re.search(r"(?<![\w}/])out/", text) is None  # no folder named only by a relative "out/"
     asked = list(re.finditer(re.escape(worker_cli.OUT_DIR) + r"/([\w.-]+)", text))
     assert asked, f"{name}: the brief names no file in its out folder"
