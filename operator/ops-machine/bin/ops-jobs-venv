@@ -37,21 +37,23 @@ sha_of() {
 # the checkout, and every module any lane imports importable, the pinned third-party ones too (the lists
 # are workrunner_adapters/lane_python.py's NEEDED, read from the checkout, so they have one home), and no
 # copy of a package of ours installed in it: a venv that lost a module or holds a copy is repaired here,
-# never reported current.
+# never reported current. "From the checkout" is lane_python.in_checkout: this venv lives inside the operator
+# tree, so a copy installed in it is inside the tree too and is still not the checkout. The copy check runs
+# every time the pins match; when they do not, the refresh below looks for copies before it installs.
 healthy() {
   [ -x "$venv/bin/python" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$(sha_of "$pins")" ] || return 1
   "$venv/bin/python" -I -c '
 import sys
 from pathlib import Path
 root = Path(sys.argv[1]).resolve()
-import jobs, smokeball_connector, records_contract, operator_connector_sdk
-for m in (jobs, smokeball_connector, records_contract, operator_connector_sdk):
-    if root not in Path(m.__file__).resolve().parents:
-        sys.exit(1)
 import importlib.util
 spec = importlib.util.spec_from_file_location("lane_python", root / "workrunner_adapters" / "lane_python.py")
 lane_python = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lane_python)
+import jobs, smokeball_connector, records_contract, operator_connector_sdk
+for m in (jobs, smokeball_connector, records_contract, operator_connector_sdk):
+    if not lane_python.in_checkout(Path(m.__file__)):
+        sys.exit(1)
 sys.exit(lane_python.main(["--check-all"]))
 ' "$op" 2>/dev/null
 }
@@ -65,7 +67,8 @@ fi
 # project or a wheel) is stale from the next pull on, and a child started without the runner's PYTHONPATH
 # would run it. Each goes, by its distribution where it is one of ours, else its folder; a second look
 # removes what an uninstall left (a file its record did not list). A copy another distribution owns is never
-# removed (lane_python --copies says "conflict"). Anything still listed stops this run before it installs or
+# removed, nor is one of ours whose listed files reach outside this venv (a folder replaced by a link: the
+# uninstall would delete through it); lane_python --copies says "conflict" for both. Anything still listed stops this run before it installs or
 # stamps, named, so the job waits and SMD is told; nothing is swallowed.
 copies() { "$venv/bin/python" -I "$op/workrunner_adapters/lane_python.py" --copies; }
 listed=$(copies) || { echo "could not list installed copies in $venv" >&2; exit 1; }
